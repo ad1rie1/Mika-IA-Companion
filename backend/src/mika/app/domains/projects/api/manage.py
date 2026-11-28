@@ -519,7 +519,8 @@ async def decisions(call: Call) -> dict[str, Any]:
     sc, r = opened_project(call)
     wanted = call.arg("status", c.IN_FORCE, limit=20)
     if wanted not in (*DECISION_WORDS, "all"):
-        raise Denied(400, "« status » : in_force, withdrawn, superseded ou all.", {"status": "statut inconnu"})
+        raise Denied(400, f"« status » : {c.IN_FORCE}, {c.WITHDRAWN}, {c.SUPERSEDED} ou all.",
+                     {"status": "statut inconnu"})
     found = [d for d in reversed(r.p.decisions) if wanted == "all" or d.status == wanted]
     texts = texts_of(call, [ref for d in found for ref in (d.title_ref, d.choice_ref)])
     why = edit_refusal(r)
@@ -570,13 +571,14 @@ async def edit_decision(call: Call) -> dict[str, Any]:
 
 async def move_decision(call: Call) -> dict[str, Any]:
     """``POST …/projets/<id>/decision/statut`` : la retirer (``withdrawn``), ou la remettre en vigueur
-    (``in_force``)."""
+    (``active``)."""
     sc, r = opened_project(call)
     _edits(r)
     d = _decision(call, r)
     status = call.arg("status", limit=12)
     if status not in (c.IN_FORCE, c.WITHDRAWN):
-        raise Denied(400, "« status » : withdrawn ou in_force.", {"status": "withdrawn ou in_force"})
+        raise Denied(400, f"« status » : {c.WITHDRAWN} ou {c.IN_FORCE}.",
+                     {"status": f"{c.WITHDRAWN} ou {c.IN_FORCE}"})
     return done(await call.act("projects.decision_statut", form(
         fixed={"decision": str(d.id), "status": status}), subject=subject_key(r)))
 

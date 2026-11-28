@@ -542,7 +542,12 @@ def test_decisions_are_recorded_read_edited_replaced_and_withdrawn(world):  # no
     gone = _get(client, f"/{pid}/decision", number=second)
     assert gone["status"] == c.WITHDRAWN and gone["can"]["restore"] and not gone["can"]["withdraw"]
     _ok(client, pid, "decision/statut", {"number": second, "status": c.IN_FORCE})
-    assert _post(client, pid, "decision/statut", {"number": second, "status": c.SUPERSEDED}).status_code == 400
+    # un statut refusé : le refus nomme ceux qu'on peut envoyer, tels qu'ils s'écrivent
+    refused = _post(client, pid, "decision/statut", {"number": second, "status": c.SUPERSEDED})
+    assert refused.status_code == 400 and all(word in refused.json()["error"] for word in (c.IN_FORCE, c.WITHDRAWN))
+    unknown = client.get(f"/api/moi/projets/{pid}/decisions", params={"status": "inconnu"})
+    assert unknown.status_code == 400
+    assert all(word in unknown.json()["error"] for word in (c.IN_FORCE, c.WITHDRAWN, c.SUPERSEDED, "all"))
     assert client.get(f"/api/moi/projets/{pid}/decision", params={"number": 99}).status_code == 404
 
 

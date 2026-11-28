@@ -618,15 +618,18 @@ def _demand(sc: Scene, mine: Mapping[int, Reach], names: Mapping[str, str], home
             other: int, *,
             direction: str, sender: str, number: int = 0, status: str = "", at: int = 0, closed_at: int = 0,
             title: str = "") -> dict[str, Any]:
-    """Une demande entre deux projets (ADR 0271), telle qu'elle peut la lire : ``other`` — l'autre projet, nommé
-    seulement si elle le voit ; ``home`` — ce qu'elle a du projet où vit le ticket ; son titre seulement si elle lit
-    ce ticket là-bas (``tracker.veiled``) ; son étape fine et son étape du parcours."""
+    """Une demande entre deux projets (ADR 0271), telle qu'elle peut la lire : ``other`` — l'autre projet, son numéro
+    seulement si elle le voit ; ``home`` — ce qu'elle a du projet où vit le ticket ; son étape fine et son étape du
+    parcours. ``title`` est le titre du ticket, servi seulement si elle lit ce ticket là-bas (``tracker.veiled``) :
+    celui de l'autre projet n'est pas redit ici, les clients le lisent dans le lien du même numéro (``reads``,
+    ``readers``)."""
     status = item.status if item is not None else status
     flow = home is not None and by_pulls(home.p)
     step = tickets.step_of(status, tickets.through_pull(item, flow) if item is not None else flow)
     veil = (tracker.veiled(home.reader, item) if item is not None else "") if home is not None and home.detail \
         else tracker.LEVEL_VEIL
-    return {**_linked(sc, mine, other, names), "direction": direction, "from": sender,
+    seen = _linked(sc, mine, other, names)
+    return {"project": seen["project"], "visible": seen["visible"], "direction": direction, "from": sender,
             "number": (item.number if item is not None else number) if home is not None else 0,
             "title": "" if veil else title, "veiled": bool(veil), "status": status,
             "status_label": tracker.status_words(c.TICKETS, status), "step": step,
