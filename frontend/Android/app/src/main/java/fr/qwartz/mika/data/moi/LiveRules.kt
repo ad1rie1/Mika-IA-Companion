@@ -6,7 +6,7 @@ import fr.qwartz.mika.data.net.Topics
 
 /*
  * Ce qu'un signal du direct fait relire à chaque écran (ADR 0308) : la colonne « Ce qu'on relit » de
- * `backendv2/docs/protocole-moi.md`, § 2 bis, écran par écran. Pur : l'écran relit, ceci décide.
+ * `backend/docs/protocole-moi.md`, § 2 bis, écran par écran. Pur : l'écran relit, ceci décide.
  */
 
 /** Mail : ses boîtes, la page affichée, le mail ouvert, ses brouillons, où elle en est d'une réponse. */

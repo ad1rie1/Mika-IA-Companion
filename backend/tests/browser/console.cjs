@@ -1,5 +1,6 @@
 /* Régressions dans un vrai navigateur, sur l'export fictif de `mika console apercu`.
-   MIKA_CONSOLE_PREVIEW=/tmp/mika-console-apercu node --test tests/browser/console.cjs
+   MIKA_CONSOLE_PREVIEW=../output/console-apercu node --test tests/browser/console.cjs
+   (l'export : `mika console apercu --out ../output/console-apercu` ; jamais dans /tmp, vidé au redémarrage)
    Nécessite Playwright disponible pour Node et Chrome (ou PLAYWRIGHT_CHROMIUM_EXECUTABLE). */
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');

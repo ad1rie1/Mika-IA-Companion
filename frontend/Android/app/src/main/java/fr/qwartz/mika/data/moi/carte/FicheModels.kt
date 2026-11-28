@@ -4,7 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /*
- * Les fiches des lieux, les événements et les photos sur l'API par personne (ADR 0259 ; `backendv2/docs/protocole-moi.md`
+ * Les fiches des lieux, les événements et les photos sur l'API par personne (ADR 0259 ; `backend/docs/protocole-moi.md`
  * § 10, « Les fiches, les événements et les photos » ; le contrat des clients : `output/carte-avis/SUIVI.md`). Trois
  * sources, chacune avec ce qu'il faut citer : OpenStreetMap (l'index de ce serveur), l'office de tourisme (DATAtourisme,
  * Licence Ouverte) et Google Maps (le cache des avis de ce serveur). Des défauts partout, comme les autres formes : une

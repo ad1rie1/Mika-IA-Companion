@@ -31,7 +31,7 @@ private class Carried(override val name: String, override val size: Long) : Size
 fun carriedPieces(m: MailFull): List<Sized> = m.attachments.map { Carried(it.name, it.size) }
 
 /**
- * Mail par l'API par personne (`backendv2/docs/protocole-moi.md` § 3), sous le jeton du téléphone : ses boîtes et
+ * Mail par l'API par personne (`backend/docs/protocole-moi.md` § 3), sous le jeton du téléphone : ses boîtes et
  * leurs dossiers, une page de messages, un mail entier, ses brouillons, ses envoyés, ses correspondants ; écrire,
  * répondre, transférer (en JSON, ou en `multipart` avec des fichiers), ranger, lui demander une réponse, décider de ses
  * brouillons, relever. [uploads] porte les envois avec des pièces : sans délai global, 50 Mo ne passent pas en 60 s

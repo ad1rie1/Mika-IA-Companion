@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 
 /*
- * L'activité d'un projet (`backendv2/docs/protocole-moi.md` § 11, « L'activité d'un projet » ; ADR 0290, 0293) — ses
+ * L'activité d'un projet (`backend/docs/protocole-moi.md` § 11, « L'activité d'un projet » ; ADR 0290, 0293) — ses
  * trente derniers jours, ses totaux, ses exécutions et ce que l'une a fait pas à pas, son carnet — et **la gestion d'un
  * projet** (« Gérer un projet ») : ses réglages en sections, les projets archivés. Une ligne du fil ([Happening]) est
  * dans `ProjectsModels.kt`. Ce que le serveur dit et que l'app ne refait pas : les sortes et leurs mots, les verdicts,

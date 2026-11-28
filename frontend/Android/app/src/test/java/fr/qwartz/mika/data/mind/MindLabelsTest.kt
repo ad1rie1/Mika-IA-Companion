@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MindLabelsTest {
-    /** `backendv2/src/mika/vocab/affect.py::Emotion`, dans l'ordre de `emotions.ts`. */
+    /** `backend/src/mika/vocab/affect.py::Emotion`, dans l'ordre de `emotions.ts`. */
     private val all29 = listOf(
         "neutral", "happy", "excited", "love", "proud", "grateful", "playful", "amused", "hopeful", "relieved",
         "sad", "angry", "scared", "disgusted", "frustrated", "lonely", "anxious", "bored", "jealous",

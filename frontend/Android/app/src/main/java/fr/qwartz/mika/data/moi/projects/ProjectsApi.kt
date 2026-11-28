@@ -19,7 +19,7 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody
 
 /**
- * Les projets par l'API par personne (`backendv2/docs/protocole-moi.md` § 11), sous le jeton du téléphone, qui écrit
+ * Les projets par l'API par personne (`backend/docs/protocole-moi.md` § 11), sous le jeton du téléphone, qui écrit
  * sans jeton CSRF (ADR 0235) : ses projets et ce qui l'y attend, la fiche, le registre, le diagramme, et ses gestes.
  *
  * Un geste est `POST /api/moi/projets/<projet>/<route>` ([gesture]) : sa route et son corps viennent de

@@ -91,7 +91,7 @@ class AddressBook(
 
 /**
  * Le rayon (en mètres) jusqu'où une recherche autour de toi se dit « autour de ta position » : le deuxième cercle où
- * l'index cherche un texte (`TEXT_RADII_KM`, `backendv2/src/mika/adapters/maps/places.py`). Au-delà, il s'est élargi.
+ * l'index cherche un texte (`TEXT_RADII_KM`, `backend/src/mika/adapters/maps/places.py`). Au-delà, il s'est élargi.
  */
 const val NEARBY_M = 20_000.0
 

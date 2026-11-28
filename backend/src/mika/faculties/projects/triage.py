@@ -7,7 +7,7 @@ Les règles du parcours sont pures et ailleurs (``tickets.py``) ; ici, ce qui ag
   Sans geste, le ticket reste « non lu ». Un plan jugé petit, sur un projet qui ne fait valider que ce qui n'est pas
   petit, est validé par elle : son objectif naît dans le même geste.
 - **Ce qui suit** (le processus ``projects.tickets``) : l'objectif constant « Traiter les tickets » naît au premier
-  ticket entre ses mains qu'un autre qu'elle a ouvert — une fois par projet (``Project.triage``), et le réducteur lui
+  ticket entre ses mains, qui que ce soit qui l'ait ouvert, elle comprise (ADR 0280) — une fois par projet (``Project.triage``), et le réducteur lui
   pose aussitôt ce ticket pour cause : il part au rythme du projet, pas hors de son agenda (ADR 0272) ; l'objectif né
   d'un ticket referme son ticket quand il aboutit, le dit quand il bloque, le rend à l'analyse quand on le retire ;
   un ticket fermé retire son objectif, sous une garde plutôt qu'une clé : rouvert, il est retiré de nouveau.

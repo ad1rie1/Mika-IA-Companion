@@ -5,7 +5,7 @@ package fr.qwartz.mika.data.net
  * change une limite, c'est ici seulement qu'on la suit.
  */
 object MikaProtocol {
-    // ── Limites du serveur (backendv2/src/mika/adapters/web/protocol.py) ──
+    // ── Limites du serveur (backend/src/mika/adapters/web/protocol.py) ──
     const val MAX_MESSAGE_CHARS = 2000
     const val MAX_ATTACHMENTS = 5
     const val MAX_FILE_BYTES = 5L * 1024 * 1024

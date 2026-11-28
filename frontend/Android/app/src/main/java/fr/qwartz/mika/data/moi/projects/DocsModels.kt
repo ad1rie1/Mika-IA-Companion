@@ -4,7 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /*
- * La documentation d'un projet dans l'API par personne (`backendv2/docs/protocole-moi.md` § 11, « La documentation d'un
+ * La documentation d'un projet dans l'API par personne (`backend/docs/protocole-moi.md` § 11, « La documentation d'un
  * projet » ; ADR 0289) et ses décisions techniques (« Gérer un projet » ; ADR 0290). Un espace à part de son dépôt : des
  * pages en Markdown rangées en dossiers, leurs versions, des images. Le modèle est le client web
  * (`frontend/Web/src/api/projectDocs.ts`).

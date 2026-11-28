@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
 /*
- * Les formes de l'Agenda dans l'API par personne (`backendv2/docs/protocole-moi.md` § 13, ADR 0309) : ses agendas, une
+ * Les formes de l'Agenda dans l'API par personne (`backend/docs/protocole-moi.md` § 13, ADR 0309) : ses agendas, une
  * période, une occurrence, une date de « L'agenda de Mika », ce que Mika propose, ses comptes, le tableau de droits
  * d'un agenda. Les instants sont en millisecondes (UTC) avec le nom de leur fuseau ; un champ absent prend son défaut.
  * Les mêmes que `frontend/Web/src/api/agenda.ts`.

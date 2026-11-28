@@ -4,7 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /*
- * Le code d'un projet dans l'API par personne (`backendv2/docs/protocole-moi.md` § 11, « Le code d'un projet » ; ADR
+ * Le code d'un projet dans l'API par personne (`backend/docs/protocole-moi.md` § 11, « Le code d'un projet » ; ADR
  * 0288) : ses fichiers, ses commits et leur diff, ses branches, ses pull requests, ses issues, sa CI. Le modèle est le
  * client web (`frontend/Web/src/api/projectCode.ts`).
  *

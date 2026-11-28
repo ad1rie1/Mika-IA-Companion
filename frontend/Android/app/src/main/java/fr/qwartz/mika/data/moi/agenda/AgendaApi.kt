@@ -12,7 +12,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * L'Agenda par l'API par personne (`backendv2/docs/protocole-moi.md` § 13, ADR 0309), sous le jeton du téléphone (sans
+ * L'Agenda par l'API par personne (`backend/docs/protocole-moi.md` § 13, ADR 0309), sous le jeton du téléphone (sans
  * CSRF, ADR 0235) : ses agendas, une période, un événement, chercher, ses invitations et ce que Mika propose ; écrire,
  * répondre, décider ; ses comptes (Paramètres › Agendas) ; le tableau de droits d'un agenda (Outils › Droits) ; le
  * partager (`/shares/set`, § 9). Ouverte : un test JVM des écrans la remplace par une fausse, qui répond quand il veut.

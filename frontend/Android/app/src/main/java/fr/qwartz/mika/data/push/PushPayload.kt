@@ -16,7 +16,7 @@ import javax.crypto.spec.SecretKeySpec
 /**
  * Ce qu'une notification Firebase apporte (ADR 0077) : un message de Mika scellé par le serveur avec la clé que ce
  * téléphone lui a confiée — AES-GCM, nonce de 96 bits, données associées [AAD]. Google ne transporte qu'un chiffré.
- * Le pendant de `backendv2/src/mika/adapters/push/seal.py` ; un vecteur produit par lui est vérifié dans les tests.
+ * Le pendant de `backend/src/mika/adapters/push/seal.py` ; un vecteur produit par lui est vérifié dans les tests.
  *
  * Données du message Firebase : `{"v": "1", "n": <nonce base64>, "c": <chiffré base64>}` ; le clair est une parole,
  * `{"t": "speech", "id", "text", "ts", "files"}`, ou une réponse proposée pour WhatsApp ou Messages (ADR 0120),

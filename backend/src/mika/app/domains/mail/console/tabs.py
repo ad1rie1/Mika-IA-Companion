@@ -8,8 +8,6 @@ actions et ses filtres au-dessus).
   réponse, ranger…), son texte, ses pièces.
 - **Ses brouillons** : ce qui attend ton accord en enveloppes (à qui, depuis quelle boîte, en réponse à quoi, d'où il
   vient, ce qu'il faut vérifier), ce qui est décidé en lignes.
-- **Contacts** : une ligne par adresse (combien de mails dans chaque sens, le dernier échange), ses échanges en un
-  clic, « Écrire » à côté.
 
 Les données restent celles du plugin du courrier : ses vues (leur espace de travail, leurs listes lues par le nom
 de leurs colonnes, leur pagination) et l'onglet « Message » de la fiche d'un mail, que la liseuse ouvre dans la

@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
 /*
- * Les formes des projets dans l'API par personne (`backendv2/docs/protocole-moi.md` § 11 ; ADR 0282, 0290, 0293) : ses
+ * Les formes des projets dans l'API par personne (`backend/docs/protocole-moi.md` § 11 ; ADR 0282, 0290, 0293) : ses
  * projets, ce qui l'y attend (« À faire »), la fiche d'un projet, son registre (tickets), le diagramme de ses
  * objectifs. Le modèle est le client web (`frontend/Web/src/api/projects.ts`).
  *

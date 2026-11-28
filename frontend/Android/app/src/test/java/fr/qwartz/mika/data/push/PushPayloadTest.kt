@@ -14,7 +14,7 @@ import javax.crypto.spec.SecretKeySpec
 class PushPayloadTest {
     private val key = ByteArray(32) { it.toByte() }
 
-    /** Produit par `backendv2/src/mika/adapters/push/seal.py` (clé 0..31, nonce 100..111) : les deux bouts s'accordent. */
+    /** Produit par `backend/src/mika/adapters/push/seal.py` (clé 0..31, nonce 100..111) : les deux bouts s'accordent. */
     private val fromServer = mapOf(
         "v" to "1",
         "n" to "ZGVmZ2hpamtsbW5v",

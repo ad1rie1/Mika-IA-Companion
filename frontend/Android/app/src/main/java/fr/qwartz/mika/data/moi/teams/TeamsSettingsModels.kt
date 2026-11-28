@@ -5,7 +5,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /*
- * Les formes des réglages d'un compte Teams dans l'API par personne (`backendv2/docs/protocole-moi.md` § 7 ; code
+ * Les formes des réglages d'un compte Teams dans l'API par personne (`backend/docs/protocole-moi.md` § 7 ; code
  * `app/domains/teams/account_settings.py`) : ce que Paramètres › Comptes Teams lit et écrit. Chaque champ a son
  * défaut : `MikaJson` ignore ce qu'il ne connaît pas, et un champ absent ne casse rien. Sa règle d'envoi a la forme
  * commune (`settings/SettingsModels.kt`, `SendRules`).

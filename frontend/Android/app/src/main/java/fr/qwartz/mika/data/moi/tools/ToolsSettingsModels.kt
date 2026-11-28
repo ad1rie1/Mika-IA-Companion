@@ -4,7 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /*
- * Les formes des services MCP dans l'API par personne (`backendv2/docs/protocole-moi.md` § 8 ; code
+ * Les formes des services MCP dans l'API par personne (`backend/docs/protocole-moi.md` § 8 ; code
  * `app/domains/tools/api.py`) : ce que Paramètres › Services MCP règle, et que les Outils lisent aussi
  * (`ToolsApi.services`). Chaque champ a son défaut : `MikaJson` ignore ce qu'il ne connaît pas, et un champ absent ne
  * casse rien. Un secret n'est jamais rendu : seulement le fait qu'il est gardé.

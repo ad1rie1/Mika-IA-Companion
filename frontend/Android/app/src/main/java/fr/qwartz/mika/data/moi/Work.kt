@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 /*
  * Où elle en est d'une réponse qu'elle prépare (ADR 0306) : la ligne au-dessus de la saisie, dans Teams et dans Mail.
  * Une seule ligne — l'étape (elle s'y met, elle réfléchit, tel outil tourne) et son chrono, qui court entre deux
- * étapes. Le moteur la dit dans `work` (`backendv2/docs/protocole-moi.md`, « `work`, en direct ») et pousse chaque
+ * étapes. Le moteur la dit dans `work` (`backend/docs/protocole-moi.md`, « `work`, en direct ») et pousse chaque
  * étape qui commence (`mail.work`, `teams.work`, ADR 0308) : l'écran relit alors `work` ; rien n'en est gardé. Porté
  * de `frontend/Web/src/mika/work.ts`, pur et testé sur la JVM.
  */

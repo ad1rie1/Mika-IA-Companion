@@ -51,7 +51,7 @@ import java.time.ZoneId
 
 /**
  * Le studio de la conversation (versions de débogage) : le vrai fil sur la vraie Mika en 3D, sans serveur. Des
- * boutons lui font répondre (« Mika écrit… », puis sa bulle qui s'écrit pendant qu'elle la dit) ou envoient un
+ * boutons lui font répondre (« Mika écrit… », puis sa bulle, arrivée entière, qu'elle dit) ou envoient un
  * message (elle le lit). Assez de fil pour remonter l'historique et la voir se mettre en retrait.
  * `adb shell am start -n fr.qwartz.mika.debug/fr.qwartz.mika.studio.ChatStudioActivity [--ez dark true]`
  */

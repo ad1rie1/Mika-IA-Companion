@@ -6,7 +6,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /*
- * Les formes de Mail dans l'API par personne (`backendv2/docs/protocole-moi.md` § 3). Chaque champ a son défaut :
+ * Les formes de Mail dans l'API par personne (`backend/docs/protocole-moi.md` § 3). Chaque champ a son défaut :
  * `MikaJson` ignore ce qu'il ne connaît pas, et un champ absent ne casse rien. Les instants sont en millisecondes
  * (0 : jamais).
  */

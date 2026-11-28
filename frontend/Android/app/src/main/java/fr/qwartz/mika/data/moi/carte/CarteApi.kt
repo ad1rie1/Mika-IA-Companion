@@ -8,7 +8,7 @@ import okhttp3.HttpUrl
 import java.util.Locale
 
 /**
- * La Carte par l'API par personne (`backendv2/docs/protocole-moi.md` § 10), sous le jeton de ce téléphone : ce qui est
+ * La Carte par l'API par personne (`backend/docs/protocole-moi.md` § 10), sous le jeton de ce téléphone : ce qui est
  * branché, le fond de carte, les lieux de l'index local (rien ne sort du serveur) et les adresses (Géoplateforme,
  * relayée : seul le texte part). Ce qui n'est pas prêt répond 503, en mots ([fr.qwartz.mika.data.moi.MoiError]) ; trop
  * d'adresses d'affilée, 429 ; trop de trajets (20 par minute et par compte), 429 aussi. Un itinéraire (seuls ses points
@@ -133,7 +133,7 @@ fun refOf(text: String?): String? = text?.trim()?.takeIf { REF.matches(it) }
 
 // ── Les fiches, les événements et les photos (ADR 0259) ─────────────────
 
-/** Les identifiants que l'API lit, de la même forme que les siens (`backendv2/src/mika/ports/maps.py`). */
+/** Les identifiants que l'API lit, de la même forme que les siens (`backend/src/mika/ports/maps.py`). */
 private val PLACE_REF = Regex("""^(?:l\d{1,15}|[nwr]\d{1,15}|t:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$""")
 private val EVENT_REF = Regex("""^e:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$""")
 private val PHOTO_REF = Regex("""^p:[0-9a-f]{32}$""")

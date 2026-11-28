@@ -4,7 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /*
- * Les formes communes de Paramètres dans l'API par personne (`backendv2/docs/protocole-moi.md` § 7, 9 ; code
+ * Les formes communes de Paramètres dans l'API par personne (`backend/docs/protocole-moi.md` § 7, 9 ; code
  * `app/me/settings.py`, `app/me/sharing.py`) : la règle d'envoi d'un compte (ADR 0207), le sort d'une écriture, les
  * partages. Celles d'un domaine sont dans son paquet : une boîte dans `mail/MailSettingsModels.kt`, un compte Teams
  * dans `teams/TeamsSettingsModels.kt`, les services MCP dans `tools/ToolsSettingsModels.kt`. Chaque champ a son

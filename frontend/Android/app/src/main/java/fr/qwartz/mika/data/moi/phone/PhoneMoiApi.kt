@@ -7,7 +7,7 @@ import fr.qwartz.mika.data.moi.jsonOf
 import fr.qwartz.mika.data.moi.map
 
 /**
- * Le Téléphone par l'API par personne (`backendv2/docs/protocole-moi.md` § 5), sous le jeton de ce téléphone : ses
+ * Le Téléphone par l'API par personne (`backend/docs/protocole-moi.md` § 5), sous le jeton de ce téléphone : ses
  * conversations et leurs fils, ta dernière position, tes téléphones (et en révoquer un). Rien n'y envoie un message :
  * répondre d'ici passe par l'action « Répondre » de la notification de l'appli, sur ce téléphone même (ADR 0120), et
  * son sort par la porte du téléphone (`POST /api/phone/settled`, `data/phone/PhoneOutbox`). Ouverte : l'écran d'un fil

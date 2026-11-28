@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * Contacts par l'API par personne (`backendv2/docs/protocole-moi.md` § 12, ADR 0298), sous le jeton du téléphone : une
+ * Contacts par l'API par personne (`backend/docs/protocole-moi.md` § 12, ADR 0298), sous le jeton du téléphone : une
  * page de tes contacts (la recherche, la sorte), la fiche d'un contact, l'oublier, qu'elle oublie un fait. Ouverte : un
  * test JVM des écrans la remplace par une fausse, qui répond quand il veut.
  */

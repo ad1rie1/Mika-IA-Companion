@@ -7,7 +7,7 @@ import java.util.concurrent.TimeUnit
 /*
  * « Corriger » (ADR 0307), dans le champ de Mail et de Teams : les fautes de ce que tu écris (orthographe, accents,
  * accords, conjugaison, homophones, ponctuation et ses espaces), sans changer tes mots. `POST /api/moi/correct`
- * (`backendv2/docs/protocole-moi.md` § 2) ; il marche quand un modèle est donné au rôle `correct` (`GET /api/moi` →
+ * (`backend/docs/protocole-moi.md` § 2) ; il marche quand un modèle est donné au rôle `correct` (`GET /api/moi` →
  * `correct`, [Me.correct]). Le texte corrigé remplace le tien aussitôt, et « Annuler » te le rend. Porté de
  * `frontend/Web/src/screens/mail/compose.ts` (`correctField`), pur et testé sur la JVM ; les mots sont dans
  * `strings.xml` ([CorrectWords]).

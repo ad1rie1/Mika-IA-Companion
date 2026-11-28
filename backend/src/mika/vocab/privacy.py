@@ -216,7 +216,7 @@ class TrustPolicy:
     #: la vie d'autrui ne se dit nommément, au-delà de l'anodin, qu'à qui a un lien prouvé avec la personne (une
     #: relation qu'elle a déclarée elle-même, ``tied``) ou qui était là (``witness``) ; à une amie sans ce lien, elle
     #: se raconte sans nom (``untied_level``, ADR 0092). ``False`` : la règle d'avant, une amie entendait le
-    #: personnel nommé (ADR 0058). Ses projets, ses buts, ce qui se passe dans son monde gardent la règle d'une amie
+    #: personnel nommé (ADR 0058). Ses projets et ses buts gardent la règle d'une amie
     named_needs_tie: bool = True
     evidence: Mapping[str, float] = field(default_factory=lambda: EVIDENCE)
     counter_evidence: Mapping[str, float] = field(default_factory=lambda: COUNTER_EVIDENCE)
@@ -322,7 +322,7 @@ def veiled(certainty: float, trust: ChannelTrust, *, closeness: str = "", public
 @dataclass(frozen=True, slots=True)
 class Disclosure:
     """Le niveau d'un tour, en cinq facettes — ce qu'elle peut dire d'autrui
-    (ses projets, ses buts, son monde : la règle d'une amie) ; quand
+    (ses projets, ses buts : la règle d'une amie) ; quand
     l'interlocuteur était là (témoin) ; quand il a un lien avec la personne
     concernée (``tied``) ; ce qu'elle peut dire nommément de la vie de
     quelqu'un à qui n'a ni lien avec lui ni n'était là (``untied_level``, ADR

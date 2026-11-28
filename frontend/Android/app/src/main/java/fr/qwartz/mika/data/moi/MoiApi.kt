@@ -21,7 +21,7 @@ import java.io.IOException
 import java.util.UUID
 
 /**
- * L'API par personne (`/api/moi`, `backendv2/docs/protocole-moi.md`), sous le jeton du téléphone : il lit et, depuis
+ * L'API par personne (`/api/moi`, `backend/docs/protocole-moi.md`), sous le jeton du téléphone : il lit et, depuis
  * l'ADR 0235, écrit comme une session de navigateur, sans CSRF. Jamais d'`Origin` (un navigateur n'a pas de jeton).
  *
  * Une lecture est un `GET`, une écriture un `POST` au corps JSON. Un 401 dit que le jeton ne vaut plus : [onUnauthorized]

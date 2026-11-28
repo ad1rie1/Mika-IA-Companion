@@ -156,7 +156,7 @@ sealed interface ServerFrame {
 }
 
 /**
- * Les sujets de la trame `changed` (ADR 0308), dans l'ordre du contrat — `backendv2/src/mika/ports/changes.py`
+ * Les sujets de la trame `changed` (ADR 0308), dans l'ordre du contrat — `backend/src/mika/ports/changes.py`
  * (`TOPICS`, `KEYS`), `docs/protocole-moi.md` § 2 bis : chacun dit quelle route se relit, et sa clé ce qui y a changé.
  */
 object Topics {

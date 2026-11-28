@@ -10,7 +10,7 @@ import fr.qwartz.mika.data.moi.jsonOf
 import fr.qwartz.mika.data.moi.map
 
 /**
- * Teams par l'API par personne (`backendv2/docs/protocole-moi.md` § 4), sous le jeton du téléphone : ses comptes, ses
+ * Teams par l'API par personne (`backend/docs/protocole-moi.md` § 4), sous le jeton du téléphone : ses comptes, ses
  * conversations et leurs fils, les réponses qu'elle y prépare ; écrire soi-même (ADR 0189), lui demander une réponse,
  * décider des siennes. Chaque écriture porte sa clé d'envoi ([key]) : le même geste redit ne refait rien. [corrections]
  * porte « Corriger » (ADR 0307) : la même API sur un client qui attend la fin d'une correction ([correctClient]).
