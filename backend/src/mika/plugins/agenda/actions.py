@@ -827,9 +827,18 @@ async def _adopt(s: AgendaState, frame: Frame, args: AdoptArgs, ctx: Any) -> Don
                             uid=made.uid, edited=True,
                             about=tuple(dict.fromkeys(x for x in (w.target, w.decider) if x)),
                             dedupe_key=f"agenda-ecrit:{w.proposal}")
+
+    async def undo() -> None:
+        """La proposition a été décidée ailleurs pendant qu'on écrivait chez le fournisseur : ce qu'on vient d'y
+        ajouter se retire, pour que l'événement n'y soit pas deux fois — celui de l'accord, et sa version à elle."""
+        assert desk.provider is not None
+        kept = desk.store.find(desk.calendar, made.uid, made.original) or made
+        await desk.provider.delete(desk.conn, desk.cal, kept, "", ALL)
+        await desk.settle([])
+
     return Done(drafts=(written,), guard=rt.still_pending(w.proposal),
                 decide=(Decision(w.proposal, False, note=phrase("agenda.fallen.edited")),),
-                message=f"Ajouté à {_where(desk)}, avec tes changements.", show=(desk.made(made),))
+                message=f"Ajouté à {_where(desk)}, avec tes changements.", show=(desk.made(made),), undo=undo)
 
 
 __all__ = ["ANSWERS", "KEEP", "SCOPES", "account_level", "alerts_arg", "handles_of", "is_owner", "level_of",

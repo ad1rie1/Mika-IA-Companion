@@ -189,6 +189,7 @@ async def _perform(kernel: Kernel, spec: ActionSpec, args: Any, *, by: str, subj
     planned = [] if isinstance(probe, Failed) else probe
     stray = sorted({d.type.name for d in [*done.drafts, *planned]} - spec.emits)
     if stray:
+        await _undone(spec, done)
         await _audit(kernel, spec, by, subject, (), "refused", correlation, nonce, via)
         return Outcome(False, f"Action refusée : elle émettrait {', '.join(stray)} sans l'avoir déclaré.", "danger")
 
@@ -199,6 +200,7 @@ async def _perform(kernel: Kernel, spec: ActionSpec, args: Any, *, by: str, subj
         if got_.draft is None:
             if _moot(d, got_.status):
                 continue  # décidée entre-temps : ce refus n'a plus d'objet, il ne retient pas le reste du geste
+            await _undone(spec, done)
             await _audit(kernel, spec, by, subject, (), "refused", correlation, nonce, via)
             return Outcome(False, got_.message, "warn")
         resolutions.append((d, got_.draft))
@@ -214,6 +216,7 @@ async def _perform(kernel: Kernel, spec: ActionSpec, args: Any, *, by: str, subj
             commit = await mind.append(keyed, emitter=spec.owner, correlation=correlation, origin=Origin.EXTERNAL,
                                        basis=frame.root, guard=done.guard)
         except Superseded:
+            await _undone(spec, done)
             await _audit(kernel, spec, by, subject, (), "superseded", correlation, nonce, via)
             return Outcome(False, "La situation a changé depuis l'ouverture de la page : rien n'a été fait.", "warn",
                            retry=True)
@@ -250,6 +253,13 @@ async def _perform(kernel: Kernel, spec: ActionSpec, args: Any, *, by: str, subj
         return Outcome(True, "Déjà fait.", "info", seqs=seqs, deduped=True, go=go)
     await _audit(kernel, spec, by, subject, seqs, "done", correlation, nonce, via)
     return Outcome(True, done.message or "Fait.", done.tone, seqs=seqs, go=go, show=done.show)
+
+
+async def _undone(spec: ActionSpec, done: Done) -> None:
+    """Le geste est refusé avant que rien ne s'écrive : ce que l'action a déjà fait dehors se défait (``Done.undo``,
+    ADR 0321). Une panne en le défaisant ne change pas le refus : elle se note comme toute panne d'une action."""
+    if done.undo is not None:
+        await acall(done.undo, label=f"défaire {spec.key}")
 
 
 def _moot(d: Decision, status: str) -> bool:

@@ -42,6 +42,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0223 — Un processus se réévalue à son propre quantum
 - 0306 — « Préremplir » part tout de suite, et se suit en direct
 - 0311 — Un secret ne va ni au journal, ni à un prompt, ni à une trace
+- 0321 — Un geste refusé défait ce qu'il a déjà fait dehors
 
 ## Le stockage
 

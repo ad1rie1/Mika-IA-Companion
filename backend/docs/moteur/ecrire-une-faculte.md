@@ -29,6 +29,8 @@ Ce que leur signature ne dit pas :
   lit ses droits ; exigé, ADR 0208) dans `persona/voix.yaml`. `needs` nomme le port sans lequel il n'est pas offert.
   `owned` l'offre à qui a la ressource, même quand sa famille ne l'ouvre pas (ADR 0185).
 - **Un onglet de fiche** (`@f.inspect`) ne se montre que s'il a quelque chose à dire.
+- **Une action** (`@f.action`) qui écrit hors de la machine avant de rendre donne de quoi le défaire (`Done.undo`,
+  ADR 0321) : le runtime le défait s'il refuse le geste.
 - **Les droits d'une sorte de ressource** : `docs/moteur/ecrire-un-domaine.md`, point 10 (ADR 0316).
 
 ## En ajouter une

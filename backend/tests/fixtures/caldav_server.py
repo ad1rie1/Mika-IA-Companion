@@ -6,7 +6,11 @@ réception), la maison d'agendas et ses agendas (nom, couleur, droits, composant
 ``calendar-query``, ``calendar-multiget``, ``sync-collection`` (RFC 6578, un jeton périmé refusé), ``GET``, ``PUT``
 et ``DELETE`` avec leurs ETag (``If-Match``, ``If-None-Match``), ``OPTIONS`` (son en-tête ``DAV`` dit s'il transmet
 les réponses aux invitations). Il route par l'en-tête ``Host`` : un hôte voisin (iCloud répond d'un autre nom) se
-sert pareil. Chaque requête est notée (``requests``) ; ``fail`` en fait échouer une à la demande.
+sert pareil. Chaque requête est notée (``requests``) ; ``fail`` en fait échouer une à la demande, ``after`` fait
+arriver quelque chose juste après une réponse (un changement venu d'ailleurs entre une lecture et une écriture).
+
+``etags=False`` : un serveur qui ne rend aucun ETag, contre la RFC 4791 — ni en en-tête, ni en ``getetag``. Il dit
+alors seulement ``Last-Modified``, et tient ``If-Unmodified-Since``.
 """
 
 from __future__ import annotations
@@ -15,6 +19,7 @@ import base64
 import itertools
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from email.utils import formatdate, parsedate_to_datetime
 from urllib.parse import unquote, urlsplit
 from xml.etree import ElementTree
 from xml.sax.saxutils import escape
@@ -50,7 +55,8 @@ class FakeCalDav:
     def __init__(self, *, host: str = "caldav.example.org", user: str = "adrien", password: str = "secret",
                  schedules: bool = True, sync: bool = True, ctag: bool = True,
                  addresses: tuple[str, ...] = ("mailto:adrien@example.org",), home_host: str = "",
-                 default: str = "perso") -> None:
+                 default: str = "perso", etags: bool = True) -> None:
+        self.etags = etags
         self.host = host
         self.home_host = home_host or host
         self.user, self.password = user, password
@@ -64,15 +70,21 @@ class FakeCalDav:
         self._tokens = itertools.count(1)
         self.token = next(self._tokens)
         self._etags = itertools.count(1)
+        #: (agenda, ressource) → l'instant de sa dernière écriture, une seconde de plus à chacune
+        self.stamps: dict[tuple[str, str], int] = {}
+        self._stamps = itertools.count(1_800_000_000)
         self.requests: list[Seen] = []
         #: une panne à la demande : (méthode, chemin) → réponse
         self.fail: dict[tuple[str, str], Callable[[], httpx.Response]] = {}
+        #: ce qui arrive juste après la réponse à une requête : (méthode, chemin) → ce qu'on fait alors, une fois
+        self.after: dict[tuple[str, str], Callable[[], object]] = {}
 
     # ── ce que les tests posent ──
     def put(self, coll: str, name: str, text: str) -> str:
         """Une ressource écrite par quelqu'un d'autre (un téléphone, une autre appli)."""
         etag = f'"e{next(self._etags)}"'
         self.collections[coll].items[name] = (etag, text.replace("\r\n", "\n").replace("\n", "\r\n"))
+        self.stamps[(coll, name)] = next(self._stamps)
         self.token = next(self._tokens)
         self.collections[coll].log.append((self.token, name, False))
         return etag
@@ -85,6 +97,22 @@ class FakeCalDav:
     def text(self, coll: str, name: str) -> str:
         return self.collections[coll].items[name][1]
 
+    def modified(self, coll: str, name: str) -> str:
+        """La date de sa dernière écriture, telle que ``Last-Modified`` la dit."""
+        return formatdate(self.stamps[(coll, name)], usegmt=True)
+
+    def _stale(self, request: httpx.Request, coll: str, name: str) -> bool:
+        """``If-Unmodified-Since`` : la ressource a-t-elle été écrite après la date que le client a lue ?"""
+        since = request.headers.get("if-unmodified-since")
+        return bool(since) and (coll, name) in self.stamps \
+            and self.stamps[(coll, name)] > parsedate_to_datetime(since).timestamp()
+
+    def _tags(self, etag: str) -> dict[str, str]:
+        return {"ETag": etag} if self.etags else {}
+
+    def _said(self, etag: str) -> str:
+        return etag if self.etags else ""
+
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.handle)
 
@@ -93,6 +121,13 @@ class FakeCalDav:
 
     # ── le serveur ──
     def handle(self, request: httpx.Request) -> httpx.Response:
+        reply = self._handle(request)
+        after = self.after.pop((request.method, unquote(request.url.path)), None)
+        if after is not None:
+            after()
+        return reply
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
         host = request.headers.get("host", request.url.host).split(":")[0]
         path = unquote(request.url.path)
         body = request.content
@@ -121,7 +156,8 @@ class FakeCalDav:
             if name not in c.items:
                 return httpx.Response(404)
             etag, text = c.items[name]
-            return httpx.Response(200, headers={"ETag": etag, "Content-Type": "text/calendar"}, text=text)
+            return httpx.Response(200, headers={**self._tags(etag), "Last-Modified": self.modified(coll, name),
+                                                "Content-Type": "text/calendar"}, text=text)
         if request.method == "PUT":
             if not c.writable:
                 return httpx.Response(403)
@@ -130,14 +166,18 @@ class FakeCalDav:
             match = request.headers.get("if-match")
             if match and (name not in c.items or c.items[name][0] != match):
                 return httpx.Response(412)
+            if self._stale(request, coll, name):
+                return httpx.Response(412)
             created = name not in c.items
             etag = self.put(coll, name, body.decode())
-            return httpx.Response(201 if created else 204, headers={"ETag": etag})
+            return httpx.Response(201 if created else 204, headers=self._tags(etag))
         if request.method == "DELETE":
             if name not in c.items:
                 return httpx.Response(404)
             match = request.headers.get("if-match")
             if match and c.items[name][0] != match:
+                return httpx.Response(412)
+            if self._stale(request, coll, name):
                 return httpx.Response(412)
             self.remove(coll, name)
             return httpx.Response(204)
@@ -207,7 +247,7 @@ class FakeCalDav:
         c = self.collections[coll]
         base = f"{self.home}{coll}/"
         if root.tag == f"{{{C}}}calendar-query":
-            inner = "".join(self._ok(base + n, f"<d:getetag>{e}</d:getetag>") for n, (e, _t) in c.items.items())
+            inner = "".join(self._ok(base + n, f"<d:getetag>{self._said(e)}</d:getetag>") for n, (e, _t) in c.items.items())
             return self._multistatus(inner)
         if root.tag == f"{{{C}}}calendar-multiget":
             inner = ""
@@ -215,7 +255,7 @@ class FakeCalDav:
                 name = unquote(urlsplit(h.text or "").path).rstrip("/").rsplit("/", 1)[-1]
                 if name in c.items:
                     etag, text = c.items[name]
-                    inner += self._ok(base + name, f"<d:getetag>{etag}</d:getetag><c:calendar-data>"
+                    inner += self._ok(base + name, f"<d:getetag>{self._said(etag)}</d:getetag><c:calendar-data>"
                                                    f"{escape(text)}</c:calendar-data>")
                 else:
                     inner += (f"<d:response><d:href>{base + name}</d:href><d:status>HTTP/1.1 404 Not Found"
@@ -238,7 +278,7 @@ class FakeCalDav:
                     inner += (f"<d:response><d:href>{base + name}</d:href><d:status>HTTP/1.1 404 Not Found"
                               "</d:status></d:response>")
                 else:
-                    inner += self._ok(base + name, f"<d:getetag>{c.items[name][0]}</d:getetag>")
+                    inner += self._ok(base + name, f"<d:getetag>{self._said(c.items[name][0])}</d:getetag>")
             return self._multistatus(inner, token=f"tok-{self.token}")
         return httpx.Response(400)
 

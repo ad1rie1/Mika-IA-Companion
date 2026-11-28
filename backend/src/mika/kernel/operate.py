@@ -17,7 +17,7 @@ effacer (ADR 0230).
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -111,3 +111,7 @@ class Done:
     #: de créer portent son numéro) : ``then(numéros) -> brouillons``, journalisés aussitôt après, sous la même
     #: corrélation et avec les mêmes règles (les siens seulement)
     then: Callable[[tuple[int, ...]], Sequence[Draft[Any]]] | None = None
+    #: ce que l'action a déjà fait hors de la machine (une écriture chez un fournisseur) et qu'il faut défaire si son
+    #: geste est refusé avant que rien ne s'écrive — la situation a changé pendant qu'elle agissait, une proposition
+    #: qu'elle décidait l'a été ailleurs : sans cela, son geste resterait fait dehors, et refusé dedans (ADR 0321)
+    undo: Callable[[], Awaitable[None]] | None = None

@@ -372,6 +372,39 @@ def test_a_conflict_and_a_vanished_event_are_said_and_the_copy_follows(world):
     assert world.shown() == []
 
 
+def test_a_server_without_etag_is_written_under_the_date_it_was_read_at(tmp_path):
+    """Un serveur qui ne rend pas d'ETag (la RFC 4791 en attend un) : l'écriture part sous la date de dernière
+    modification lue (``If-Unmodified-Since``), et ce qui a changé ailleurs entre la lecture et l'écriture est refusé au
+    lieu d'être écrasé."""
+    w = World(tmp_path, FakeCalDav(etags=False))
+    try:
+        master = _series(w)
+        path = "/dav/calendars/adrien/perso/yoga.ics"
+        read_at = w.server.modified("perso", "yoga.ics")
+        w.run(w.provider.edit(w.account, w.cal(), master, "", EventChange(location="Salle Z")))
+        written = w.server.seen("PUT")[-1]
+        assert "if-match" not in written.headers and written.headers["if-unmodified-since"] == read_at
+        assert "LOCATION:Salle Z" in w.server.text("perso", "yoga.ics")
+        # quelqu'un d'autre l'écrit juste après qu'on l'a relue : notre écriture est refusée, la sienne reste
+        w.reread()
+        master = w.store.find(w.cal().key, "serie@example.org")
+        elsewhere = SERIES.replace("SUMMARY:Yoga\n", "SUMMARY:Yoga (changé ailleurs)\n")
+        w.server.after[("GET", path)] = lambda: w.server.put("perso", "yoga.ics", elsewhere)
+        with pytest.raises(AgendaError, match="« Yoga » a changé chez le fournisseur"):
+            w.run(w.provider.edit(w.account, w.cal(), master, "", EventChange(location="Salle Y")))
+        assert "changé ailleurs" in w.server.text("perso", "yoga.ics") and "Salle Y" not in w.server.text(
+            "perso", "yoga.ics")
+        # et une suppression de même
+        w.reread()
+        master = w.store.find(w.cal().key, "serie@example.org")
+        w.server.after[("GET", path)] = lambda: w.server.put("perso", "yoga.ics", SERIES)
+        with pytest.raises(AgendaError, match="a changé chez le fournisseur"):
+            w.run(w.provider.delete(w.account, w.cal(), master, "", ALL))
+        assert "yoga.ics" in w.server.collections["perso"].items
+    finally:
+        w.store.close()
+
+
 def test_a_read_only_calendar_refuses_writing_in_words(world):
     world.sync()
     with pytest.raises(AgendaError, match="lecture seule"):

@@ -160,6 +160,39 @@ def test_a_changed_situation_supersedes(tmp_path):
         BOARD.actions[:] = [a for a in BOARD.actions if a.name != "prudent"]
 
 
+def test_a_refused_gesture_undoes_what_it_did_outside(tmp_path):
+    """Une action qui a déjà écrit hors de la machine donne de quoi le défaire (``Done.undo``, ADR 0321) : refusée
+    avant que rien ne s'écrive, elle le défait, une fois ; menée à bien, elle ne défait rien."""
+    kernel, clock, _ = build(tmp_path, [BOARD])
+    refuse, undone = [True], []
+
+    @BOARD.action("dehors", title="Dehors", args=NoArgs, emits=[PINNED])
+    def _outside(s, frame, args, ctx) -> Done:
+        async def undo() -> None:
+            undone.append("défait")
+
+        return Done(drafts=(PINNED.draft(text="x"),), undo=undo,
+                    guard=Guard("jamais", predicate=lambda view: False) if refuse[0] else None)
+
+    try:
+        kernel, clock, _ = build(tmp_path, [BOARD])
+
+        async def main():
+            await kernel.start()
+            refused = await perform(kernel, "board.dehors", form(), by="user_1", nonce="d1")
+            after_refusal = list(undone)
+            refuse[0] = False
+            done = await perform(kernel, "board.dehors", form(), by="user_1", nonce="d2")
+            await kernel.stop()
+            return refused, after_refusal, done
+
+        refused, after_refusal, done = run_virtual(clock, main)
+        assert not refused.ok and after_refusal == ["défait"]
+        assert done.ok and undone == ["défait"]
+    finally:
+        BOARD.actions[:] = [a for a in BOARD.actions if a.name != "dehors"]
+
+
 def test_an_action_that_acts_outside_the_journal_runs_once_per_form(tmp_path):
     """Une action peut agir hors du journal (recharger une app, revenir à une version
     précédente) : un double envoi du même formulaire ne l'exécute pas deux fois —

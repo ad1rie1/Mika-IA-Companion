@@ -12,7 +12,7 @@ après le commit. Le prompt et les outils : `docs/moteur/prompt.md` ; les modèl
 | Arbitre | `kernel/arbitration.py`, `runtime/arbiter.py` ; seuils, politiques et modes dans `app/composition.py` |
 | Temps et effets | `runtime/scheduler.py`, `runtime/effects.py`, `runtime/decisions.py` |
 | Réglages et gestes | `runtime/params.py`, `runtime/operations.py` |
-| Décisions | 0009, 0014, 0015, 0017, 0021, 0024, 0040, 0054, 0112, 0114, 0116, 0124, 0140, 0149, 0203, 0223, 0234, 0276, 0306 |
+| Décisions | 0009, 0014, 0015, 0017, 0021, 0024, 0040, 0054, 0112, 0114, 0116, 0124, 0140, 0149, 0203, 0223, 0234, 0276, 0306, 0321 |
 
 ## Les règles à ne pas casser
 
@@ -95,3 +95,5 @@ après le commit. Le prompt et les outils : `docs/moteur/prompt.md` ; les modèl
   Le début de la clé d'audit dit d'où il vient (`origin` : nue, `moi.…`, `cli.…`).
 - Une proposition déjà décidée ailleurs refuse le geste, sauf un refus qui ne valait que tant qu'elle attendait
   (`Decision.if_pending`).
+- **Une action qui écrit hors de la machine avant de rendre donne de quoi le défaire** (`Done.undo`, ADR 0321) : le
+  runtime le défait s'il refuse le geste avant que rien ne s'écrive.

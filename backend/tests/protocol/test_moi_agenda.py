@@ -24,11 +24,12 @@ from mika.adapters.agenda import (
     google_signin,
     microsoft_signin,
 )
+from mika.adapters.agenda.system import SystemProvider
 from mika.app.connections import ConnectionSettings
 from mika.app.domains.agenda.live import signed
 from mika.app.domains.agenda.settings import AgendaSettings
 from mika.contracts import runtime as rt
-from mika.kernel.events import Content
+from mika.kernel.events import Content, Origin
 from mika.plugins.agenda import CAPABILITY, DONE, OWNER, SYNC_ASKED, AgendaParams
 from mika.plugins.agenda.sync import sync_account
 from mika.ports.agenda import Calendar, EventDraft, Participant, Span, calendar_key, us_of
@@ -468,6 +469,7 @@ def test_what_mika_proposes_can_be_added_with_your_changes_or_refused(world):  #
     assert post(client, "/agenda/proposal/refuse", {"proposal": second, "note": "pas cette semaine"}).status_code \
         == 200
     assert client.get(API + "/agenda/proposals").json()["items"] == []
+
     third = propose(client, live, cal)
     login(client, "lea")
     assert post(client, "/agenda/proposal/refuse", {"proposal": third}).status_code == 404
@@ -477,6 +479,31 @@ def test_what_mika_proposes_can_be_added_with_your_changes_or_refused(world):  #
     [waiting] = client.get(API + "/agenda/proposals").json()["items"]
     assert waiting["id"] == third and not waiting["decides"] and waiting["preview"] is None
     assert post(client, "/agenda/proposal/refuse", {"proposal": third}).status_code == 403
+
+
+def test_a_proposal_decided_elsewhere_while_your_version_is_written_is_not_there_twice(world, monkeypatch):  # noqa: F811
+    """« Modifier » une proposition pendant qu'on la décide ailleurs (ADR 0321) : sa version, déjà partie chez le
+    fournisseur, en est retirée — le geste dit qu'il n'a rien fait, et l'événement n'est pas là deux fois."""
+    client, live, _ = world
+    bootstrap(client)
+    cal = mine(client)
+    first = propose(client, live, cal)
+    create = SystemProvider.create
+
+    async def create_while_decided(self, account, calendar, draft):
+        made = await create(self, account, calendar, draft)
+        # pendant qu'on écrit, la proposition est refusée ailleurs (un autre écran, son échéance)
+        await live.kernel.mind.append([rt.EFFECT_RESOLVED.draft(
+            proposal=first, approved=False, by="user_1", note=Content.of("non"), capability=CAPABILITY, owner=OWNER,
+            context="user_1", about=("user_1",))], emitter=rt.OWNER, correlation="ailleurs", origin=Origin.EXTERNAL)
+        return made
+
+    monkeypatch.setattr(SystemProvider, "create", create_while_decided)
+    edited = post(client, "/agenda/proposal/edit", {"proposal": first, "title": "Dîner chez Léa et Tom",
+                                                    "start": f"{tomorrow()}T20:30"})
+    assert edited.status_code == 409, edited.text
+    assert period(client)["items"] == []  # sa version n'est pas restée chez le fournisseur
+    assert client.get(API + "/agenda/proposals").json()["items"] == []
 
 
 def propose_on(client, live, calendar: str, item: dict, op: str, summary: str, decider: str = "user_1",

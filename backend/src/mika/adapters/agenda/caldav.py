@@ -17,7 +17,8 @@ réglages).
   exception qu'elle n'a plus part.
 - **Écrire** : chaque écriture relit d'abord la ressource chez le serveur (jamais une copie périmée), y pose le
   changement — ce qui est demandé seulement — et la renvoie (``PUT`` avec ``If-Match`` sur l'ETag lu, ``If-None-Match:
-  *`` pour une ressource neuve ; ``DELETE`` avec ``If-Match``), puis la relit pour rendre l'événement tel que le
+  *`` pour une ressource neuve ; ``DELETE`` avec ``If-Match`` ; sans ETag, ``If-Unmodified-Since`` sur la date lue,
+  ``Version``), puis la relit pour rendre l'événement tel que le
   serveur le garde. Une série se change pour cet événement (une exception), à partir de lui (la série coupée : la
   suite dans une ressource neuve, sous un nouvel UID, ses exceptions avec elle ; la neuve écrite d'abord, retirée si
   la coupe échoue) ou en entier (depuis une occurrence, elle garde son premier jour et prend l'heure ; ses exceptions
@@ -209,6 +210,23 @@ def _same(a: str, b: str) -> bool:
 
 def _etag(value: str) -> str:
     return value.strip()
+
+
+@dataclass(frozen=True, slots=True)
+class Version:
+    """Ce qu'une lecture dit de l'état d'une ressource, pour ne l'écrire que si elle n'a pas bougé depuis : son ETag ;
+    sinon — un serveur qui n'en rend pas, alors que la RFC 4791 en attend un — la date de sa dernière modification."""
+
+    etag: str = ""
+    modified: str = ""
+
+    def condition(self) -> dict[str, str]:
+        """La condition d'une écriture : ``If-Match`` sur l'ETag lu, sinon ``If-Unmodified-Since`` sur la date lue.
+        Vide quand le serveur ne dit ni l'un ni l'autre : il ne donne alors rien pour voir ce qui a bougé entre la
+        lecture et l'écriture."""
+        if self.etag:
+            return {"If-Match": self.etag}
+        return {"If-Unmodified-Since": self.modified} if self.modified else {}
 
 
 # ── ce qu'on sait d'un compte ───────────────────────────────────────────────
@@ -620,8 +638,8 @@ class CalDavProvider:
         return SyncBatch(events=tuple(events), replaced=tuple(sorted(read | set(gone))), cursor=cursor)
 
     # ── écrire ──
-    async def _resource(self, web: Session, url: str, title: str, hint: str) -> tuple[ics.Resource, str]:
-        """La ressource telle que le serveur la garde maintenant, et son ETag."""
+    async def _resource(self, web: Session, url: str, title: str, hint: str) -> tuple[ics.Resource, Version]:
+        """La ressource telle que le serveur la garde maintenant, et de quoi voir si elle bouge avant qu'on l'écrive."""
         reply = await web.send("GET", url, headers={"Accept": "text/calendar"})
         if reply.status in (404, 410):
             raise AgendaError(f"« {title} » n'existe plus chez le fournisseur (supprimé ailleurs ?) : la copie est "
@@ -632,20 +650,17 @@ class CalDavProvider:
             res = ics.Resource(reply.body, hint=hint, year=at_us(self._now()).year)
         except AgendaError as exc:
             raise AgendaError(f"« {title} » ne se relit pas chez le fournisseur : {exc}") from None
-        return res, _etag(reply.headers.get("etag", ""))
+        return res, Version(_etag(reply.headers.get("etag", "")), reply.headers.get("last-modified", "").strip())
 
-    async def _put(self, web: Session, url: str, body: bytes, *, etag: str | None, title: str) -> None:
-        """La ressource écrite : ``etag`` : celle qu'on a lue (``If-Match``) ; ``None`` : une neuve
-        (``If-None-Match: *``)."""
-        headers = {"Content-Type": "text/calendar; charset=utf-8"}
-        if etag:
-            headers["If-Match"] = etag
-        elif etag is None:
-            headers["If-None-Match"] = "*"
+    async def _put(self, web: Session, url: str, body: bytes, *, version: Version | None, title: str) -> None:
+        """La ressource écrite : ``version`` : celle qu'on a lue (``If-Match`` sur son ETag ; sans ETag,
+        ``If-Unmodified-Since`` sur sa date) ; ``None`` : une neuve (``If-None-Match: *``)."""
+        headers = {"Content-Type": "text/calendar; charset=utf-8",
+                   **({"If-None-Match": "*"} if version is None else version.condition())}
         reply = await web.send("PUT", url, headers=headers, body=body)
         if reply.ok:
             return
-        raise AgendaError(self._refused(reply, web.host, title, new=etag is None))
+        raise AgendaError(self._refused(reply, web.host, title, new=version is None))
 
     @staticmethod
     def _refused(reply: Reply, host: str, title: str, *, new: bool) -> str:
@@ -666,8 +681,8 @@ class CalDavProvider:
             return f"{host} refuse « {title} » tel qu'il est écrit (réponse {reply.status})"
         return status_words(reply.status, host, f"« {title} »")
 
-    async def _delete(self, web: Session, url: str, etag: str, title: str) -> None:
-        reply = await web.send("DELETE", url, headers={"If-Match": etag} if etag else {})
+    async def _delete(self, web: Session, url: str, version: Version, title: str) -> None:
+        reply = await web.send("DELETE", url, headers=version.condition())
         if reply.ok or reply.status in (404, 410):
             return
         raise AgendaError(self._refused(reply, web.host, title, new=False))
@@ -677,7 +692,8 @@ class CalDavProvider:
         """L'événement tel que le serveur le garde après l'écriture (relu ; sinon tel qu'on l'a écrit)."""
         path = _norm(url, url)
         try:
-            res, etag = await self._resource(web, url, "l'événement", calendar.zone)
+            res, version = await self._resource(web, url, "l'événement", calendar.zone)
+            etag = version.etag
         except AgendaError:
             res, etag = fallback, ""
         rows = res.events(calendar=calendar.key, mine=self._mine(account), remote=path, etag=etag)
@@ -706,7 +722,7 @@ class CalDavProvider:
         vevent = ics.draft_vevent(draft, uid=uid, now=self._now(), organizer=self._organizer(account))
         res = ics.Resource(ics.new_resource([vevent]), hint=calendar.zone)
         async with self._session(account) as web:
-            await self._put(web, url, res.to_bytes(), etag=None, title=draft.title)
+            await self._put(web, url, res.to_bytes(), version=None, title=draft.title)
             made = await self._returned(web, account, calendar, url, uid, "", res)
         return replace(made, added=draft.added)
 
@@ -716,7 +732,7 @@ class CalDavProvider:
         url = self._url(calendar, event)
         now = self._now()
         async with self._session(account) as web:
-            res, etag = await self._resource(web, url, event.title or "l'événement", calendar.zone)
+            res, version = await self._resource(web, url, event.title or "l'événement", calendar.zone)
             mine = self._mine(account)
             master = res.master()
             master_event = res.event(master) if master is not None else None
@@ -734,19 +750,19 @@ class CalDavProvider:
                     raise AgendaError(f"« {event.title} » n'existe plus chez le fournisseur : la copie est relue")
                 ics.apply_change(one, replace(change, rule=None) if event.original else change, now=now,
                                  organizer=organizer)
-                await self._put(web, url, res.to_bytes(), etag=etag, title=event.title)
+                await self._put(web, url, res.to_bytes(), version=version, title=event.title)
                 out_key = event.original
             elif scope == ONE and key:
                 self._occurs(res, master_event, key, event.title)
                 ics.apply_change(res.instance(key), replace(change, rule=None), now=now, organizer=organizer)
-                await self._put(web, url, res.to_bytes(), etag=etag, title=event.title)
+                await self._put(web, url, res.to_bytes(), version=version, title=event.title)
                 out_key = key
             elif scope == FOLLOWING and key and key != _first_key(master_event):
                 self._occurs(res, master_event, key, event.title)
-                return await self._split(web, account, calendar, res, etag, url, master_event, key, change, now)
+                return await self._split(web, account, calendar, res, version, url, master_event, key, change, now)
             else:
                 self._whole_change(res, master, master_event, key, change, now, organizer)
-                await self._put(web, url, res.to_bytes(), etag=etag, title=event.title)
+                await self._put(web, url, res.to_bytes(), version=version, title=event.title)
                 out_key = ""
             made = await self._returned(web, account, calendar, url, event.uid, out_key, res)
         return replace(made, added=change.added or event.added)
@@ -780,7 +796,7 @@ class CalDavProvider:
         res.inherit(before, change, now=now)
         res.shift(delta)
 
-    async def _split(self, web: Session, account: Connection, calendar: Calendar, res: ics.Resource, etag: str,
+    async def _split(self, web: Session, account: Connection, calendar: Calendar, res: ics.Resource, version: Version,
                      url: str, master: Event, key: str, change: EventChange, now: int) -> Event:
         """Celui-ci et les suivants : la suite dans une ressource neuve (écrite d'abord), la série d'avant coupée
         juste avant (retirée, la neuve, si la coupe échoue)."""
@@ -801,12 +817,12 @@ class CalDavProvider:
         delta = (after.span.start - key_instant(key)) if after is not None else 0
         new.adopt(moved, uid, delta)
         new.inherit(before, change, now=now)
-        await self._put(web, new_url, new.to_bytes(), etag=None, title=master.title)
+        await self._put(web, new_url, new.to_bytes(), version=None, title=master.title)
         try:
-            await self._put(web, url, res.to_bytes(), etag=etag, title=master.title)
+            await self._put(web, url, res.to_bytes(), version=version, title=master.title)
         except AgendaError:
             try:
-                await self._delete(web, new_url, "", master.title)
+                await self._delete(web, new_url, Version(), master.title)
             except AgendaError as exc:
                 log.warning("agenda : la suite d'une série coupée n'a pas pu être retirée : %s", exc)
             raise
@@ -819,14 +835,14 @@ class CalDavProvider:
         url = self._url(calendar, event)
         now = self._now()
         async with self._session(account) as web:
-            res, etag = await self._resource(web, url, event.title or "l'événement", calendar.zone)
+            res, version = await self._resource(web, url, event.title or "l'événement", calendar.zone)
             mine = self._mine(account)
             master = res.master()
             guard = master if master is not None else res.override(event.original)
             found = self._found.get(account.key)
             if guard is not None and not ics.organizes(guard, mine) and found is not None and found.schedules:
                 # une invitation retirée de son agenda : refusée (l'organisateur le sait)
-                await self._answer(web, account, calendar, res, etag, url, event, occurrence, NO,
+                await self._answer(web, account, calendar, res, version, url, event, occurrence, NO,
                                    ONE if scope == ONE else ALL, "", now)
                 return 1
             master_event = res.event(master) if master is not None else None
@@ -837,13 +853,13 @@ class CalDavProvider:
                     if lone is not None:
                         res.cal.subcomponents.remove(lone)
                     if res.vevents:
-                        await self._put(web, url, res.to_bytes(), etag=etag, title=event.title)
+                        await self._put(web, url, res.to_bytes(), version=version, title=event.title)
                         return 1
-                await self._delete(web, url, etag, event.title)
+                await self._delete(web, url, version, event.title)
                 return max(1, len(res.vevents))
             if scope == ALL or not key or (scope == FOLLOWING and key == _first_key(master_event)):
                 n = len(res.vevents)
-                await self._delete(web, url, etag, event.title)
+                await self._delete(web, url, version, event.title)
                 return n
             if scope == ONE:
                 res.exclude(key)
@@ -852,7 +868,7 @@ class CalDavProvider:
                 before_rule, _after = split_rule(master_event, key)
                 gone = 1 + len(res.truncate(key, before_rule))
             ics.stamp(master, now, bump=True)
-            await self._put(web, url, res.to_bytes(), etag=etag, title=event.title)
+            await self._put(web, url, res.to_bytes(), version=version, title=event.title)
             return gone
 
     async def respond(self, account: Connection, calendar: Calendar, event: Event, occurrence: str, response: str,
@@ -869,12 +885,12 @@ class CalDavProvider:
             if not found.schedules:
                 raise AgendaError(f"{web.host} ne transmet pas les réponses aux invitations (pas de planification "
                                   "CalDAV, RFC 6638) : réponds depuis ta messagerie")
-            res, etag = await self._resource(web, url, event.title or "l'invitation", calendar.zone)
-            key = await self._answer(web, account, calendar, res, etag, url, event, occurrence, response, scope,
+            res, version = await self._resource(web, url, event.title or "l'invitation", calendar.zone)
+            key = await self._answer(web, account, calendar, res, version, url, event, occurrence, response, scope,
                                      comment, self._now())
             return await self._returned(web, account, calendar, url, event.uid, key, res)
 
-    async def _answer(self, web: Session, account: Connection, calendar: Calendar, res: ics.Resource, etag: str,
+    async def _answer(self, web: Session, account: Connection, calendar: Calendar, res: ics.Resource, version: Version,
                       url: str, event: Event, occurrence: str, response: str, scope: str, comment: str,
                       now: int) -> str:
         """Sa réponse posée (sur la série et chaque exception où elle est invitée, ou sur une occurrence) et
@@ -903,7 +919,7 @@ class CalDavProvider:
                                                           if res.event(v, mine=mine) else ())):
                     res.answer(v, response, mine, comment=comment, now=now)
             out = ""
-        await self._put(web, url, res.to_bytes(), etag=etag, title=event.title)
+        await self._put(web, url, res.to_bytes(), version=version, title=event.title)
         return out
 
 

@@ -30,10 +30,8 @@ Comment un agenda se lit, se range et s'écrit chez chaque fournisseur. La fiche
 - **« Celui-ci et les suivants »** : la suite s'écrit d'abord, et se retire si la coupe échoue. Une invitation ne se
   modifie que chez qui l'organise ; la supprimer la refuse.
 - **Développer une série est borné**, quels que soient le début et la règle (`occurrences`, `expand`).
-- **Deux défauts connus** (ADR 0309) : un serveur CalDAV qui ne rend pas d'ETag est écrit sans `If-Match` (la RFC en
-  attend un) ; « Modifier » une proposition d'ajout pendant qu'on l'accepte ailleurs peut écrire deux fois chez le
-  fournisseur (`actions._adopt` écrit avant que `still_pending` tranche : il faudrait réserver la proposition avant
-  d'écrire).
+- **Une proposition modifiée ne s'écrit pas deux fois** (ADR 0321) : décidée ailleurs pendant que la version de la
+  personne part chez le fournisseur, elle fait refuser le geste, et cette version en est retirée (`Done.undo`).
 
 ## Le port et la base
 
@@ -63,7 +61,7 @@ Comment un agenda se lit, se range et s'écrit chez chaque fournisseur. La fiche
 - **Abonnement iCal** (`IcalProvider`) : en lecture seule, un agenda par adresse ; un fichier trop gros n'est pas lu
   et la copie d'avant reste.
 - **CalDAV** (`CalDavProvider`) : la découverte, puis `sync-collection` ou les ETag ; les écritures avec `If-Match` sur
-  l'ETag lu. Un serveur qui ne transmet pas les réponses (Radicale) les refuse en mots. Les aides par service :
+  l'ETag lu ; chez un serveur qui n'en rend pas, `If-Unmodified-Since` sur la date lue (`Version`, ADR 0321). Un serveur qui ne transmet pas les réponses (Radicale) les refuse en mots. Les aides par service :
   `SERVICES`.
 - **Google** (`GoogleProvider`, l'API Calendar v3) : une série est une ligne, une exception la sienne.
 - **Microsoft** (`MicrosoftProvider`, Graph) : une vue rend les occurrences, jamais la série ; chaque occurrence est
