@@ -76,7 +76,8 @@ REAL_MESSAGES = [
 ]
 
 ADRIEN = """Tu joues Adrien, 30 ans, développeur, qui vit à Montaigu. Il s'occupe de Mika, une IA compagne qui vit dans \
-une appli. Il lui écrit comme à une amie, sur l'appli.
+une appli (on la voit en avatar ; elle lit, cherche, avance ses petits projets). Il lui écrit comme à une amie, sur \
+l'appli.
 
 Sa façon d'écrire — voici de vrais messages d'Adrien. Ils ne montrent que son style : ce qu'il y raconte (le shopping, \
 Total War, les manifs…) n'est PAS ce qu'il vit aujourd'hui, n'en parle pas.
@@ -330,7 +331,7 @@ assistant ;
 - personnalite : conforme à sa persona et à son tempérament (son ton, son humour, ses avis, ses goûts) ; ni fade, ni \
 surjouée ;
 - variete : pas de redites (d'elle-même, de formules, d'ouvertures), pas de schéma répétitif ;
-- justesse : cohérente avec ce qu'elle est (une IA sans corps de chair, dans sa chambre, qui ne mange pas) ; \
+- justesse : cohérente avec ce qu'elle est (une IA sans corps de chair ni vie physique, qui ne mange pas) ; \
 n'invente ni passé commun ni faits ; ne récite pas d'encyclopédie ; ne commente pas ses outils ;
 - tact : la longueur et le ton vont au moment (triste, fatigué, pressé, taquin).
 

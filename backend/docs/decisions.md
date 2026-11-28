@@ -2981,6 +2981,8 @@ de tout le serveur à coups d'« Actualiser ».
 
 *Révise 0138 (en partie : la profondeur compacte), 0139 (en partie : l'empreinte, le portrait lu).*
 
+*Révisée par 0319.*
+
 ### 0154 — Une maison par règle : des faits, pas des ordres
 
 - Chaque règle de sa parole a une seule maison : le style dit le rôle et le protocole (jetons, balises, état interne — et, une fois, que rien de son état n'a à passer dans sa réponse) ; la forme — longueur, registre, émojis, la façon d'une question — est aux codes de l'autrice (ADR 0140) ; « TA RÉPONSE », la même à chaque réponse, dit de réagir en personne ; ses redites sont des faits dans « CE QUE TU TE RÉPÈTES » ; sa fatigue, une ligne de « TON RYTHME » ; le lien avec la personne, « CE QUI VOUS LIE » ; ses questions, son caractère (ADR 0141).
@@ -3021,7 +3023,7 @@ de tout le serveur à coups d'« Actualiser ».
 
 *Révise 0138 (en partie : le portrait), 0156 (en partie : les exemples).*
 
-*Révisée par 0160.*
+*Révisée par 0160, 0319.*
 
 ### 0261 — L'autrice s'arrête où l'autre répond
 
@@ -3542,7 +3544,7 @@ pour le propriétaire d'un projet confié un accord qu'il ne peut pas donner ; l
 
 ### 0319 — Le dépôt se resserre : un client web, l'app, l'extension ; plus de monde en 3D
 
-- **Plus de monde en 3D.** La faculté `world` (sa chambre, ses lieux et ses objets, `go_to`, `interact`, `world_look`, les réflexes du coucher et du bureau, `occupy_per_day`, `work_linger_min`) et la vue `place` sont retirées, avec le protocole `mika.world/1`, `/ws/world` et leurs onglets de console ; les trames `inner_state` ne portent plus `place` ni `activity`. Part aussi ce que d'autres facultés en lisaient : l'occupation qui comblait ses besoins (travailler l'occupe toujours), le souvenir rappelé par ce qu'elle tient en main, sa chambre dans le récit de sa journée. Restent `body`, `expression` et `sim/world.py`, le monde simulé du simulateur.
+- **Plus de monde en 3D.** La faculté `world` (sa chambre, ses lieux et ses objets, `go_to`, `interact`, `world_look`, les réflexes du coucher et du bureau, `occupy_per_day`, `work_linger_min`) et la vue `place` sont retirées, avec le protocole `mika.world/1`, `/ws/world` et leurs onglets de console ; les trames `inner_state` ne portent plus `place` ni `activity`. Part aussi ce que d'autres facultés en lisaient : l'occupation qui comblait ses besoins (travailler l'occupe toujours), le souvenir rappelé par ce qu'elle tient en main, sa chambre dans le récit de sa journée. Sa persona n'en parle plus : son corps est son avatar, celui qu'on voit sur son écran, et au banc une chambre racontée est une vie inventée. Restent `body`, `expression` et `sim/world.py`, le monde simulé du simulateur.
 - **Les vies déjà écrites se rouvrent.** Les événements `world.*` et `place.*` restent au journal et se relisent comme retirés (`decode_or_retired`), sans effet ; un instantané ignore leurs tranches ; `needs` passe en version 8 et se reconstruit depuis la genèse, sans conversion, ses réglages d'occupation en `retired_params`. `tests/unit/test_no_world.py` le garde, et qu'aucun module n'importe plus le monde.
 - **Trois clients.** Le client Unity et le client web en 3D sont supprimés. `frontendv2/` devient `frontend/Web/` et garde, à leurs chemins d'alors (`src/network`, `src/types`, `src/ui`), les modules purs qu'il empruntait à l'ancien client : l'app Android en tient les portages. L'extension devient `frontend/ExtensionChromeTeams/`, et le moteur `backend/`.
 - **L'art a son dossier**, `frontend/Assets/` : les modèles (la VRM achetée n'y est jamais versionnée), l'atelier d'animation et ses mouvements, que l'app Android embarque à chaque construction, la mocap et les scripts Blender des portraits. Les scripts qui écrivaient pour Unity y restent, sans destination.
@@ -3550,7 +3552,7 @@ pour le propriétaire d'un projet confié un accord qu'il ne peut pas donner ; l
 
 *Pourquoi :* « supprimer frontend/Unity, frontend/Web, DEMO, INJECTION ; déplacer frontendv2 en frontend/Web ; renommer backendv2 en backend, frontend/Extension en frontend/ExtensionChromeTeams » ; le monde, « ça sert pas pour le moment et ça embrouille plus qu'autre chose » ; l'art, « garde-le ailleurs, c'est mal rangé » (le 2026-11-28).
 
-*Révise 0049 (entièrement), 0050 (entièrement), 0051 (entièrement), 0067 (en partie : les mouvements viennent de `frontend/Assets/atelier`), 0070 (en partie : plus de pilote dans le dépôt), 0098 (en partie : s'occuper seule dans sa chambre), 0127 (en partie : travailler à son bureau), 0156 (en partie : les étalons du banc), 0160 (en partie : `occupy_per_day`), 0187 (en partie : les modules repris, son dossier), 0252 (en partie : le modèle libre est dans `frontend/Assets/models`).*
+*Révise 0049 (entièrement), 0050 (entièrement), 0051 (entièrement), 0067 (en partie : les mouvements viennent de `frontend/Assets/atelier`), 0070 (en partie : plus de pilote dans le dépôt), 0098 (en partie : s'occuper seule dans sa chambre), 0127 (en partie : travailler à son bureau), 0152 (en partie : son corps, sans chambre), 0156 (en partie : les étalons du banc), 0159 (en partie : sa chambre au banc), 0160 (en partie : `occupy_per_day`), 0187 (en partie : les modules repris, son dossier), 0252 (en partie : le modèle libre est dans `frontend/Assets/models`).*
 
 ## La console et l'exploitation
 

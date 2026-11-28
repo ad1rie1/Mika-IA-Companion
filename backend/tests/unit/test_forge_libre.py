@@ -380,6 +380,7 @@ def test_what_her_app_finds_for_someone_she_tells_them_herself_once(tmp_path):
     from mika.contracts import forge as forge_c
     from mika.contracts import projects as projects_c
     from mika.contracts import runtime as rt
+    from mika.faculties.needs import NeedsParams
     from mika.faculties.projects.tools import StartArgs, start_project
     from mika.kernel.clock import MINUTE, US
     from mika.kernel.events import Content, Origin
@@ -397,16 +398,16 @@ def test_what_her_app_finds_for_someone_she_tells_them_herself_once(tmp_path):
     from tests.unit.test_projects import _context, events
 
     forge = ForgeHost(tmp_path / "forge", http_get=lambda url: QUOTE, public=lambda host: True)
-    # qui passe d'abord, de la lecture de la trouvaille ou d'une autre prise de parole vers Adrien, est tiré au hasard
-    # (ADR 0015) ; une prise de parole restée sans réponse avant elle la retiendrait jusqu'à ce qu'il réponde : une
-    # graine où la lecture vient d'abord
-    kernel, clock, llm, _ = build(tmp_path, _judging_llm("le CAC a bougé de 2,82 %", ""), seed=1,
+    kernel, clock, llm, _ = build(tmp_path, _judging_llm("le CAC a bougé de 2,82 %", ""),
                                   ports={"forge": forge, "workshop": Atelier()})
 
     async def main():
         await boot(kernel)
         try:
             await connect(kernel, "user_1", "Adrien", operator=True)
+            # aucune autre envie de lui parler : une initiative tirée avant la trouvaille (l'envie de compagnie, de
+            # s'exprimer), restée sans réponse, la retiendrait jusqu'à ce qu'il réponde
+            await kernel.set_params("needs", NeedsParams(social_floor=1.0, expression_floor=1.0))
             here = _context(kernel, "start_project", Kind.REPLY, "user_1", Audience(owner=True))
             await start_project(StartArgs(title="Suivre la bourse", objectives=["Une app qui relève le cours"],
                                           tools=["forge"]), here)
