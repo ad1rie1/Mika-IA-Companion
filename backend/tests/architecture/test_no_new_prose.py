@@ -172,7 +172,7 @@ def test_console_views_are_named_inspect() -> None:
     reconnaît (audit du 2026-11-05, K11-14)."""
     named = sorted(str(p.relative_to(SRC)) for root in ROOTS for p in (SRC / root).rglob("console*")
                    if "__pycache__" not in p.parts)
-    assert not named, "des vues de console sous un autre nom que inspect (ARCHITECTURE.md, « Écrire une faculté ») : " \
+    assert not named, "des vues de console sous un autre nom que inspect (docs/moteur/ecrire-une-faculte.md) : " \
                       + ", ".join(named)
 
 
@@ -184,7 +184,7 @@ CONSOLE_FILES = re.compile(r"(^|/)(inspect(_\w+)?\.py$|inspect/)")
 
 def test_console_declarations_live_in_inspect() -> None:
     """Ce qu'un propriétaire montre à la console se déclare dans ses fichiers ``inspect`` ; ses actions aussi, ou à
-    part dans ``actions.py`` — sans exception (ARCHITECTURE.md, « Écrire une faculté », point 3 ; audit du
+    part dans ``actions.py`` — sans exception (docs/moteur/ecrire-une-faculte.md, point 3 ; audit du
     2026-11-05, K11-14 : le fil de transcript déclarait encore quatre vues dans son ``__init__.py``, à côté de son
     ``inspect.py`` ; K8-10 : presence, camera, rss et sensors, qui tenaient en un fichier, gardaient la leur dans
     leur ``__init__.py``)."""
@@ -202,5 +202,5 @@ def test_console_declarations_live_in_inspect() -> None:
                     if f.attr == "action" and path.name == "actions.py":
                         continue
                     astray.append(f"{rel}:{deco.lineno} @{ast.unparse(f)}")
-    assert not astray, "de la console déclarée hors de ses fichiers inspect (ARCHITECTURE.md, « Écrire une " \
-                       "faculté », point 3) : " + ", ".join(astray)
+    assert not astray, "de la console déclarée hors de ses fichiers inspect (docs/moteur/ecrire-une-faculte.md, " \
+                       "point 3) : " + ", ".join(astray)

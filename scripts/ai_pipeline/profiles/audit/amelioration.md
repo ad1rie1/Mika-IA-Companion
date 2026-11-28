@@ -48,7 +48,7 @@ Qu'est-ce qu'il calcule, décide, montre ? Comment ça se traduit, concrètement
 Suis le code à travers des situations réelles : une journée ordinaire, une semaine sans nouvelles d'une amie, une dispute puis des excuses, un deuil, un rappel promis, une conversation à plusieurs, un téléphone hors ligne pendant deux jours, une nuit blanche. À chaque étape : que fait-elle, et que ferait une personne ?
 
 ### 3. Confronte aux décisions déjà prises
-Lis `backend/ARCHITECTURE.md` et les ADR de ta zone. Ne propose pas l'inverse d'une décision documentée, ni ce qui existe déjà. Les sondes avec un vrai modèle (ADR 0043, 0048, 0054) disent ce qui a déjà été vu et corrigé.
+Lis `backend/ARCHITECTURE.md` (la carte, en entier), la fiche de ta zone sous `backend/docs/moteur/` et les ADR qu'elle cite (`backend/docs/decisions/<numéro>.md`). Ne propose pas l'inverse d'une décision documentée, ni ce qui existe déjà. Les sondes avec un vrai modèle (ADR 0043, 0048, 0054) disent ce qui a déjà été vu et corrigé.
 
 ### 4. Arbitre
 Garde **au plus 3 améliorations** pour ce module, les meilleures. Si le module n'en appelle honnêtement aucune, n'en invente pas : dis-le et arrête-toi.

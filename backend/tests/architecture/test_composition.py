@@ -209,8 +209,8 @@ def independence_faults(pyproject: Path, src: Path) -> list[str]:
         return [f"pyproject.toml : un seul contrat d'indépendance « {INDEPENDENCE} » attendu, {len(found)} trouvé(s)"]
     listed, present = set(found[0]["modules"]), owners_on_disk(src)
     out = [f"{m} n'est pas dans la liste d'indépendance d'import-linter (pyproject.toml, « {INDEPENDENCE} ») : "
-           "l'y inscrire, sinon il peut importer une autre faculté ou un plugin, et l'inverse (ARCHITECTURE.md, "
-           "« Écrire une faculté », point 4)" for m in sorted(present - listed)]
+           "l'y inscrire, sinon il peut importer une autre faculté ou un plugin, et l'inverse (docs/moteur/ecrire-une-faculte.md, "
+           "point 4)" for m in sorted(present - listed)]
     out += [f"{m} est dans la liste d'indépendance d'import-linter (pyproject.toml) mais n'est plus un dossier de "
             f"{' ni de '.join(OWNERS)} : l'en retirer" for m in sorted(listed - present)]
     return out

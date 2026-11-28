@@ -99,7 +99,7 @@ celui-ci s'audite donc par **axe**, chaque passage lisant tout le dépôt vivant
 |---|---|
 | `protocoles` | ce que le serveur envoie et ce que chaque client lit (chat, API par personne, Teams) |
 | `vocabulaire` | les listes fermées recopiées : émotions, phases, statuts, libellés, phrases |
-| `documentation` | README, ARCHITECTURE, ADR, `CLAUDE.md` et docs face au code |
+| `documentation` | README, ARCHITECTURE, ADR, `CLAUDE.md`, les cartes et leurs fiches face au code |
 | `reglages` | limites, délais et seuils recopiés d'une pièce à l'autre |
 | `restes` | code mort entre pièces, références à ce qui n'existe plus, fichiers suivis par erreur |
 | `conventions` | une pièce qui fait autrement que ses sœurs, au point que ça casse ou trompe |

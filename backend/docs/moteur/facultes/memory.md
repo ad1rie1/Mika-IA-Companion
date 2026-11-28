@@ -1,0 +1,87 @@
+# La faculté `memory` : sa mémoire
+
+Souvenirs, croyances, promesses, moments de la vie des autres, ce qu'elle a lu. Chaque conversation est relue par le
+modèle ; ce qu'il en tire entre dans un index de vecteurs, et le rappel est hybride et filtré par ce que l'audience
+peut entendre.
+
+| | |
+|---|---|
+| Faculté | `faculties/memory/` (les modules par sous-sujet : plus bas, « Où va un sous-sujet ») |
+| Contrat | `contracts/memory.py` : ses événements, tous publics ; ses vues ; ses mots |
+| Porte commune | `vocab/knowledge.py`, `vocab/privacy.py` (`admissible`), `vocab/lineage.py` (`admits`) |
+| Outils | `memory_search` (avec `ressenti`), `memory_promise_done` |
+| Décisions | 0010, 0043–0055, 0074–0087, 0091, 0092, 0099, 0102, 0107, 0110, 0111, 0127, 0128, 0153, 0224, 0230, 0314, 0315 |
+
+## Les règles à ne pas casser
+
+- **Une seule porte** (ADR 0078, 0082) : hors de la faculté, ce qu'elle sait ne se lit que par les vues du contrat
+  (`KNOWLEDGE_VIEW`…), chaque ligne avec sa filiation, sous le verdict commun. Ses mots (statuts, provenance
+  `memory:<n>`, origines) sont au contrat : personne ne les récrit en clair.
+- **Un secret explicite ne quitte jamais son confident** : jamais en salon, même devant qui l'a confié, sans laisser
+  deviner qu'il existe. Le privé se tait sans mensonge.
+- **Ce qui en dérive suit ses sources** (`withdrawals`) : un rêve, son journal, son récit, son portrait ne gardent que
+  ce que leurs sources permettent. Le secret que Bob a confié sur Sam ne revient pas à Sam par un rêve.
+- **Ses répliques ne deviennent pas des souvenirs** ; un souvenir à la première personne est toujours le sien.
+- **Ce qui ne peut pas se dire n'étouffe pas le rappel** de ce qui peut se dire.
+- **Qui a raison ne dépend pas de qui l'a entendu** : la personne concernée, un témoin de première main ou le même
+  témoin qui se corrige remplacent une croyance ; une source moins sûre conteste seulement.
+
+## La consolidation (ADR 0111, 0153, 0224)
+
+- La relecture (`consolidation.py`) lit sa persona compacte (`self.portrayed`) : ce qu'elle garde d'elle se juge à ce
+  qui est vrai d'elle. Sa mémoire est prête avant sa première réponse.
+- Ce qu'elle sait déjà lui est montré par `shown.py`, ce que le code en garde décidé par `kept.py` ; les mêmes pour ce
+  qu'on lui montre d'un téléphone (`relayed.py`).
+- Une extraction invalide va dans une file durable, reprenable dans la console, sans bloquer le curseur ; ses deux
+  sources (son fil, ce qui est relayé) y entrent par une seule mise en file (`consolidation.deferral`).
+- Les similarités de l'index sont centrées sur le fond du modèle, pour que les seuils valent pour tout modèle ; une
+  comparaison entre souvenirs passe `document=True`.
+
+## La confidentialité (ADR 0091, 0092)
+
+- Ce qui peut se dire ici, élément par élément, se juge dans `hearing.py` (le verdict, le témoin auquel l'attribuer,
+  ce que cette audience peut entendre) ; le rappel, les outils, la nuit et la console le lisent de là.
+- La personne qu'une clé désigne maintenant, et celle qu'une mention désigne présumément, se lisent par
+  `contracts.identity.resolvers`.
+- Ce qui touche un sujet délicat d'une personne devient une confidence, pour toutes les facultés (`memory.delicate`).
+- **Nommer exige un lien** (ADR 0092) : la vie de quelqu'un ne se dit nommément, au-delà de l'anodin, qu'à qui a un
+  lien déclaré par la personne ou était là. Compte comme raconté ce que sa réponse a repris, pas ce que montrait son
+  prompt.
+- **Raconter sans nommer** (ADR 0091, `veiled.py`) : à qui n'a aucun lien connu, une version sans nom écrite par la
+  relecture. Jamais pour un secret ni pour la vie de sa propriétaire, et seulement en réponse.
+
+## Croyances, vie des autres, ressenti (ADR 0075, 0080, 0081, 0083, 0086, 0107)
+
+- Une croyance est une proposition et ses témoignages (`testimonies.py`, `memory.attested`) ; elle l'attribue à un
+  témoin que l'audience entend. La discrétion demandée par la personne concernée ferme tout.
+- Les moments de la vie des autres (`life.py`) gardent leur fil (`memory.moment_thread`) ; quand quelque chose de
+  grave la touche, le banal se tait (`memory.hard_times`). Ce qu'elle voit venir est `memory.ahead` ; comment un
+  moment a tourné, `memory.resolved`. Une tâche n'est pas un moment de sa vie.
+- Une date garde sa précision (`timespan.py`), la vraisemblance dépend d'où ça vient (`likelihood.py`).
+- Un élément porte ce que la personne en ressent et ce qu'elle-même en ressent, jugé par la relecture, jamais deviné ;
+  cela ne se dit que là où le témoignage qui l'a dit s'entend.
+
+## Ce qu'elle lit, la nuit (ADR 0085, 0110, 0127, 0128)
+
+- Ses lectures (`rss.read`, `mcp.consulted` quand l'accès garde ce qu'elle lit comme un savoir) sont relues la nuit
+  par lots bornés (`reread.py`). Ce qu'elle a lu pour quelqu'un porte son nom : seules les nouvelles et les faits
+  publics en restent.
+- La nuit (`night.py`) réunit les doublons (`memory.joined`) et confronte deux témoins (`memory.confronted`).
+
+## Elle, ses promesses, ses mensonges (ADR 0046, 0076, 0087)
+
+- Ce qu'elle dit d'elle tient : rien de ce qu'elle dit en mentant ne devient une note sur elle.
+- Une promesse datée se tient le jour dit (`promises.py`). Un mensonge pour botter en touche se garde, étiqueté,
+  devant la personne seulement (`lies.py`). L'oubli emporte promesses et temps durs.
+
+## Où va un sous-sujet (ADR 0315)
+
+La mémoire a son modèle, qui n'est pas celui des projets : ses événements sont publics, donc tous au contrat
+(`contracts/memory.py`) ; leurs réducteurs, ses faits et son appréciation sont dans `faculty.py`, seul ; ses
+projections dans `projections.py` (`life_archive.py` pour l'archive de sa vie). Ce qu'un sous-sujet a de propre — ses
+règles pures, son processus, son interprète, sa section — vit dans son module (`consolidation.py`, `night.py`,
+`reread.py`, `life.py`, `promises.py`, `veiled.py`…) ; ses outils sont dans `tools.py`, ses vues dans `inspect.py`,
+ses actions dans `actions.py`. Ce que plusieurs de ses modules partagent a un module à soi (ADR 0314) : les colonnes
+d'une ligne de `memory_items` (`tables.py`), le verdict d'un élément (`hearing.py`), les mots d'une ligne que le rappel,
+ses sections et ses outils écrivent — ce qui en fait douter, ce qu'on en ressent, un jour dit comme on le dit
+(`lines.py`). Une garde le tient : `tests/architecture/test_memory_reduces_in_one_place.py`.

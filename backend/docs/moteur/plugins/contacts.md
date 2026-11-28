@@ -1,0 +1,122 @@
+# Le plugin `contacts` : l'annuaire
+
+Tous ceux qu'elle connaît, même sans leur avoir parlé : les auteurs Teams de chaque compte et les profils que
+l'extension joint, les correspondants de chaque boîte, les expéditeurs du téléphone, les personnes dont on lui parle,
+et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de chacun.
+
+| | |
+|---|---|
+| Plugin | `plugins/contacts/` (`ingest.py` : la collecte ; `portrait.py` ; `matching.py` : le juge ; `tools.py` ; `inspect.py`) |
+| Port | `ports/contacts.py` (`ContactsPort`, `visible_sources`, `OPAQUE_KINDS`) |
+| Adaptateur | `adapters/contacts/` (`contacts.db`) |
+| Domaine | `app/domains/contacts/` (`api.py` : l'API par personne ; `console/` : ses pages dessinées) |
+| Protocole | `docs/protocole-moi.md` (§ 12) ; la console : `docs/console-carte.md` |
+| Décisions | 0298, 0303, 0304 |
+
+## Les règles à ne pas casser
+
+- **Le monde, pas sa vie.** Les contacts vivent dans `contacts.db`, hors du journal ; rien ne s'écrit au journal.
+  Une personne connue de loin n'est pas une interlocutrice : ni lien, ni initiative, ni droits. La faculté `identity`
+  reste celle de qui lui parle (`docs/moteur/facultes/identity.md`).
+- **Réunir sur preuve** : le même identifiant est le même contact, jamais un même nom seul. Un identifiant Teams se
+  range et se compare sous sa forme canonique (`ports.teams.person_key`, ADR 0304).
+- **Ce qu'une opératrice sépare tient** : une preuve ne réunit jamais une paire écartée, et deux contacts reliés à
+  deux personnes différentes de l'identité ne se réunissent jamais.
+- **Elle n'est le contact de personne** : l'identifiant Teams et l'adresse de ses comptes à elle ne se rangent pas.
+- **Deux sortes ne se montrent ni ne se cherchent** (`OPAQUE_KINDS`) : un expéditeur du téléphone (son empreinte) et
+  un nom raconté (la clé `name:…` de sa mémoire).
+- **À qui est un contact se lit à la lecture** : `visible_sources` (pur) donne les (source, compte) qu'une personne
+  voit. Une page ou une fiche lue pour elle (`visible=`) ne dit que ce que ses vues visibles disent, recherche
+  comprise, et jamais de qui d'autre c'est le contact.
+- **L'oubli tient** : un identifiant oublié garde son empreinte et l'instant de l'oubli ; ce qui le revoit daté
+  d'avant ne le ramène pas.
+
+## D'où ils viennent (`contacts.ingest`)
+
+- Des ports `teams` (`people_since`) et `mail` (`correspondents_since`), par lots bornés, chaque lot rangé avec son
+  curseur dans la même écriture ; peu après un message ou un mail remarqué, et sinon à un rythme lent.
+- Un compte supprimé des réglages emporte ce qu'il avait apporté (`drop_source`).
+- **Les profils Teams** (`from_profile`) : le poste et le service vont à la vue de l'identifiant Teams ; l'e-mail est
+  une preuve qui réunit le contact du courrier et celui de Teams ; un numéro rejoint la fiche, sauf déjà à
+  quelqu'un d'autre (un standard). Un profil est daté par le dernier message de sa personne, jamais par sa
+  réception : un historique rechargé ne ramène personne d'oublié.
+- **Le téléphone** : chaque expéditeur d'un `phone.received` se range sous le compte de la personne qui l'a reçu, par
+  l'empreinte de sa clé sans le nom (renommé, il reste le même). Un numéro se range en E.164 (`e164`).
+- **Ce qu'on lui raconte** : la porte de sa mémoire (`contracts.memory.KNOWLEDGE`), chaque élément compté pour chaque
+  personne qui le lui a confié. Un élément secret, gardé pour elle, restreint par ses sources, ou qui ne vient de
+  personne, ne fait connaître personne. Un nom que l'identité relie à une personne (`identity.name_bound`) relie sa
+  fiche.
+
+## Réunir, relier, les organisations
+
+- Un même nom se propose (`suggestions`), jamais réuni seul ; `merge`, `detach`, `dismiss` sont les gestes d'une
+  opératrice.
+- Un domaine de courrier fait une organisation, sauf les webmails publics (`PUBLIC_DOMAINS`) et les hébergements
+  partagés (`HOSTED_DOMAINS`). Une adresse générique (`generic_address`) y est rangée, jamais une personne. Deux
+  organisations à domaine ne se réunissent jamais par leur nom.
+- **Les organisations d'un profil Teams** : son entreprise (`COMPANY`) nomme l'organisation de son domaine tant
+  qu'elle n'a pas de nom à elle ; sans domaine (un webmail), la personne va à l'organisation de ce nom ;
+  l'organisation Teams du compte (`TENANT`) n'est gardée que si elle porte le nom de l'entreprise (un prestataire
+  est souvent hébergé chez une autre). Un nom de connexion d'invité (`#ext#`) n'est pas une adresse.
+- Lue pour quelqu'un, l'appartenance d'une personne à son organisation se prouve dans ce qu'il voit, sinon elle ne
+  se dit pas.
+- **Relier** : l'identifiant Teams d'un compte et l'adresse d'une boîte sont sa personne quand elle est une seule
+  (`account_person`) ; jamais pour un compte à elle, jamais en défaisant un lien posé avant. Un contact relié garde
+  ses identifiants : ils ne deviennent pas des moyens de communication de l'identité.
+
+## Ce qu'elle en sait : les portraits (ADR 0303)
+
+- Le processus `contacts.portrait` (rôle `portrait`, voie de fond, quota d'abonnement respecté) relit, pour une
+  personne avec qui un compte échange vraiment (des messages dans les deux sens, dans la fenêtre), ses derniers
+  messages de chaque vue ; jamais rien d'avant la fenêtre, sauf si l'opératrice coche « Relire tout l'historique ».
+- Des plafonds par passage et par jour bornent le coût (des paramètres du plugin).
+- **Une fiche qui s'enrichit** : le modèle reçoit ce qu'elle en sait déjà dans cette vue et rend ce que les messages
+  lui apprennent. Un fait qu'il ne cite pas reste : une réponse partielle n'efface rien. Après l'appel, la vue se
+  relit : un fait oublié pendant l'appel ne revient pas. La réponse est relue strictement.
+- Le modèle reçoit le nom que cette vue donne, jamais un nom lu dans le compte d'une autre ; un fait qui nomme une
+  autre personne de l'annuaire ne se garde pas (`ContactsPort.naming`).
+- Les faits (`ContactsPort.notes`) se lisent par qui voit leur vue et suivent le contact. Oublier un fait garde
+  l'empreinte de ses mots (`note_print`), jamais redonnée au modèle : le même fait reformulé n'est plus gardé.
+- Sa consigne : `contacts.portrait` dans `persona/voix.yaml`.
+
+## L'outil `contacts_lookup`
+
+- Quand elle répond, réservé à ses propriétaires, seulement en tête-à-tête avec une personne reconnue, et seulement
+  ce que ses comptes à elle, son téléphone, ce qu'elle a raconté et les comptes à personne en montrent : les
+  partages n'y comptent pas.
+- Il donne de quoi agir : ses moyens de la joindre (jamais un identifiant Teams ni une clé du téléphone), les
+  conversations Teams où elle écrit (que `teams_read` relit), ses derniers mails (pour `email_read`), chaque fait daté.
+- `email_contacts` reste : quand elle travaille seule, c'est par lui qu'elle trouve une adresse.
+
+## Le juge des rapprochements (ADR 0304)
+
+- Le processus `contacts.match` (rôle `match`) soumet les fiches qui pourraient être la même personne sans identifiant
+  qui le prouve (`ContactsPort.likenesses`) : les suggestions, et les noms qui partagent des mots rares. Jamais deux
+  fiches écartées, reliées à deux personnes différentes, ni un nom raconté face à quelqu'un qui lui parle.
+- Il voit de chaque fiche ce que l'annuaire en sait, jamais son identifiant Teams. Sa réponse (`MATCH_SCHEMA`) est
+  relue strictement ; sa consigne est `contacts.match` dans `persona/voix.yaml`.
+- Sûr de la même personne : réunies d'office (`ContactsPort.unite`), défait en détachant ses identifiants. Sûr de
+  deux : plus proposées. Sinon, dans À valider › Rapprochements avec son avis.
+- Un avis vaut sur l'empreinte des deux fiches : une fiche qui change se rejuge. Les appels sont plafonnés, et le juge
+  se coupe par un paramètre (`matching`).
+
+## L'oubli
+
+- `contact:<id>`, `teams:<identifiant>`, `mail:<adresse>`, `phone:<empreinte>:<nom>`, `name:…` effacent le contact
+  entier (une adresse générique seule : son organisation reste) ; la clé d'une personne de l'identité, ses contacts
+  reliés et ce que son téléphone et ses récits avaient apporté.
+- Oublier un contact dans la console atteint, par ses alias, ce que Teams, le courrier, le téléphone et sa mémoire
+  gardaient de lui ; jamais ce qui est à une personne qui lui parle.
+- À l'inverse, oublier une personne qui lui parle atteint l'annuaire par ses fiches reliées
+  (`faculties/identity/inspect.py::directory_aliases`).
+- Une organisation qui n'existait que par une personne oubliée part avec elle.
+
+## La console et l'API par personne
+
+- La console (`plugins/contacts/inspect.py`) : la fiche d'un contact (sujet `contact:<n°>`, celui de son oubli) et
+  les gestes audités d'une opératrice : `contacts.reunir`, `contacts.delier`, `contacts.detacher`,
+  `contacts.rapprocher`, `contacts.ecarter`.
+- L'API (`app/domains/contacts/api.py`) lit ses contacts avec `visible=`. L'oubli se juge sur ce qu'elle voit :
+  permis quand tout vient de comptes à elle (sinon 403). Si rien n'en vient d'ailleurs, c'est l'oubli de la console ;
+  sinon seule sa part s'efface (`ContactsPort.drop_places`). La réponse est la même dans les deux cas.
+- Un fait d'un compte à elle s'oublie un à un (l'action `contacts.oublier_fait`).

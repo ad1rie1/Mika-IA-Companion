@@ -82,7 +82,7 @@ def test_the_extension_is_downloaded_behind_the_login_as_the_server_has_it(world
     assert got.headers["cache-control"] == "no-store"
     shipped = set(zipfile.ZipFile(io.BytesIO(got.content)).namelist())
     assert all(n.startswith("mika-teams/") for n in shipped)
-    assert not any(n.startswith("mika-teams/tests/") for n in shipped)
+    assert not any(n.startswith(("mika-teams/tests/", "mika-teams/docs/")) for n in shipped)
     assert "mika-teams/README.md" not in shipped and "mika-teams/package.json" not in shipped
     # tout ce que le manifeste et son service chargent est dans le zip : l'extension décompressée se charge telle quelle
     needed = {manifest["background"]["service_worker"], manifest["action"]["default_popup"],

@@ -1,0 +1,22 @@
+# La faculté `attachments` : ce qu'on lui envoie
+
+Photos, documents, vocaux reçus en conversation : gardés, lus de près en fond (une photo décrite, tout le texte d'un
+document, la transcription d'un vocal : `attachments.kept`), reliés à ce qu'elle sait.
+
+| | |
+|---|---|
+| Faculté | `faculties/attachments/` |
+| Ports | `ports/preprocess.py` (perçus au bord) ; `attachments` (les octets) |
+| Outils | `attachments_search`, `attachment_open`, `attachment_link` |
+| Décisions | 0106, 0205, 0215, 0312 |
+
+## Les règles à ne pas casser
+
+- **Un lien n'est pas une source** : la relecture de la mémoire désigne les pièces d'où vient un souvenir (`pieces`,
+  en plus des messages) ; elle en relie aussi elle-même (`attachments.linked`).
+- **Ses outils ne rouvrent une pièce que devant qui le verdict de sa mémoire le permet.**
+- **La même pièce renvoyée par la même adresse n'en fait qu'une** (`file_id` : l'adresse et l'empreinte des octets).
+- **La personne reprend sa copie dès que ses octets sont gardés** (`GET /files/<id>`, ADR 0215, 0312), sans attendre
+  la lecture de près.
+- Un opérateur en retire une à l'unité (action `attachments.retirer`, ADR 0205) : le même `attachments.expired` que la
+  rétention ; les octets s'effacent, la ligne, sa lecture et ses liens restent.

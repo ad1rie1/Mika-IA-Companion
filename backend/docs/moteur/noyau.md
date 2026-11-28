@@ -1,0 +1,97 @@
+# Le noyau : le journal, les épisodes, l'arbitre
+
+Tout ce qui lui arrive s'ajoute au journal, et l'état de chaque faculté s'en déduit par des réducteurs purs. Le
+runtime le fait vivre : il arbitre ce qu'elle entreprend, compose et livre les épisodes, fait partir les effets
+après le commit. Le prompt et les outils : `docs/moteur/prompt.md` ; les modèles : `docs/moteur/modeles.md`.
+
+| | |
+|---|---|
+| Journal | `kernel/events.py`, `kernel/facts.py`, `runtime/mind.py` (`Mind.append`, `Mind.rebuild`) |
+| Démarrage | `runtime/bootstrap.py` (`Kernel.boot`, puis `live`) |
+| Épisodes | `runtime/pipeline.py`, `runtime/lanes.py`, `runtime/second_pass.py`, `runtime/reply_text.py` |
+| Arbitre | `kernel/arbitration.py`, `runtime/arbiter.py` ; seuils, politiques et modes dans `app/composition.py` |
+| Temps et effets | `runtime/scheduler.py`, `runtime/effects.py`, `runtime/decisions.py` |
+| Réglages et gestes | `runtime/params.py`, `runtime/operations.py` |
+| Décisions | 0009, 0014, 0015, 0017, 0021, 0024, 0040, 0054, 0112, 0114, 0116, 0124, 0140, 0149, 0203, 0223, 0234, 0276, 0306 |
+
+## Les règles à ne pas casser
+
+- **`Mind.append` est le seul point d'écriture** : dédoublonnage, validation, garde, estampille, réducteurs, une
+  transaction qui va au bout (ADR 0021), publication.
+- **Une charge utile ne porte jamais un état recalculé** : des observations, des intentions, des deltas, des tirages
+  enregistrés. Rejouer le journal redonne l'état vivant.
+- **Un réducteur est pur et total** (s'il lève, sa tranche est `tainted`). Il lit les faits des autres *d'avant*
+  l'événement, les paramètres de cet instant, un hasard dérivé de l'événement.
+- **Les facultés ne se lisent que par des faits déclarés** : une lecture non déclarée lève `UndeclaredRead`.
+- **Tout texte libre est un `Content`** effaçable, qui déclare qui il concerne (`subjects=`, ADR 0024).
+- **Rien ne sort avant le commit**, et un épisode supplanté ne livre rien. Un épisode se règle une seule fois
+  (`episode.ended`).
+
+## Le journal
+
+- Un type d'événement est à un propriétaire, qui seul l'émet ; les autres ne le réduisent que s'il est `public`. Il
+  a une version, que `kernel/events.py` sait monter (*upcasters*).
+- Une tranche immuable par faculté ; une tranche dont la version change se reconstruit depuis la genèse, par
+  clôture de lecture.
+- Un épisode écrit **sous garde** (faits lus inchangés, prédicat, baux) ou il est `Superseded`. Une réponse
+  préempte l'initiative ou le pas qui n'écrit pas encore : il se règle `preempted`, sans commit.
+- Le reste de ce qu'une faculté apporte (évaluations, préludes, interprètes, projections, vues) :
+  `docs/moteur/ecrire-une-faculte.md`.
+
+## L'arbitre (ADR 0015, 0149, 0306)
+
+- Des preuves en log-odds par (type d'épisode, cible), des modulations ou des vetos, un déclenchement de Poisson
+  indépendant de la cadence. « Prendre la parole » et « Se mettre au travail » (`RuntimeParams`) y modulent ses
+  initiatives et son travail seule, jamais un réveil par API.
+- Un épisode porte sur un seul **sujet** (un but, un objectif) : seuls les arguments du candidat le plus fort
+  passent, les autres reviennent plus tard.
+- Une ligne **attendue** (`Candidate.awaited` : quelqu'un a demandé ce travail) part au premier plan, même endormie,
+  et supplante ce qu'elle fait d'elle-même sur la même ressource (`gave_way`) ; sinon elle attend sous le veto `busy`.
+
+## Les épisodes (ADR 0009)
+
+- Admission, baux, enrichissements, composition, appel (une seule boucle d'outils), analyse, seconde passe,
+  prélude, commit gardé, règlement. Types et politiques : `vocab/episodes.py`, `app/composition.py::policies()`.
+- Jamais un silence déguisé ni la redite de son dernier message, sauf avec un fichier (`runtime/reply_text.py`).
+- **Une réponse par tour** (`runtime/lanes.py`) : une rafale de messages au même endroit n'a qu'une réponse, au
+  dernier. Jamais deux réponses à la même personne à la fois, ni deux initiatives.
+- Un épisode en cours tient où il en est (`EpisodeRunner.step_of`) : `/api/moi` le rend à qui attend.
+
+## La seconde passe et les autrices (ADR 0112, 0114, 0124, 0140)
+
+- Ses réponses et ses initiatives sont récrites par l'autrice de leur flux (rôle `polish`), qui écrit la suite du
+  fil depuis le premier jet. Sans modèle pour `polish` (pas de repli) ou sans autrice, pas de seconde passe.
+- Une récriture qui perd un nombre ou un lien du premier jet est écartée (`runtime/kept_facts.py`).
+- **La forme n'a qu'une maison, les codes de l'autrice** : quand une seconde passe suit, le premier jet n'en reçoit
+  rien. Le détail : `docs/moteur/facultes/expression.md`.
+
+## Les modes (ADR 0116, 0276)
+
+- Un mode (`EpisodeMode`, `app/composition.py::modes()`) plie la politique d'un type. Le mode pro : un travail
+  demandé dans le chat par une opératrice, sans portrait, tempérament ni seconde passe, sa boucle montrée en direct.
+- Un mode se demande par le candidat choisi, jamais par l'arbitre : la relecture d'un travail de projet (`review`).
+
+## Le temps (ADR 0223, 0234)
+
+- Chaque processus déclare sa prochaine échéance, et le temps seul le réévalue à son rythme : aucun ne compte sur la
+  cadence d'un autre. Un retard donne une exécution avec `missed`.
+- Un échec, ou un passage sans progrès, recule le processus ; une rafale le retient. La console devance la fin d'un
+  recul (`Scheduler.retry_now`), jamais celle d'une rafale.
+- Un processus déclare la voie vide ou `night` (exclusive) ; toute autre est refusée au démarrage. Ses appels de
+  modèle prennent la voie `model` (bornée).
+
+## Les effets (ADR 0040, 0054)
+
+- La file de sortie a deux voies, `delivery` (la parole) et `capability` (un effet lent : la parole n'attend pas
+  derrière un `git push`). Une parole trop vieille ne part plus (`stale`).
+- Une capacité (`@f.capability(preview=…)`) part tout de suite ou après accord ; l'accord porte sur l'aperçu lu, et
+  un aperçu changé le fait refuser (`runtime/decisions.py`).
+
+## Paramètres et gestes (ADR 0203)
+
+- Un paramètre vient de défaut ← tempérament ← réglage ← surcharge, avec un `Knob` borné. Un paramètre retiré
+  (`Faculty.retired_params`) se lit sans effet.
+- **Un seul chemin pour les gestes** (`runtime/operations.py`) : console, espace d'une personne, ligne de commande.
+  Le début de la clé d'audit dit d'où il vient (`origin` : nue, `moi.…`, `cli.…`).
+- Une proposition déjà décidée ailleurs refuse le geste, sauf un refus qui ne valait que tant qu'elle attendait
+  (`Decision.if_pending`).

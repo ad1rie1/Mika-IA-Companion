@@ -1,0 +1,30 @@
+# La faculté `others` : ce qu'elle devine des autres
+
+Ce qu'elle sent des gens en leur répondant, ce qu'elle apprend d'eux (leur ton, leurs délais, leurs heures),
+l'inquiétude, et les motifs d'initiative qui en naissent.
+
+| | |
+|---|---|
+| Faculté | `faculties/others/` (les motifs dans `initiative.py`) |
+| Contrat | `contracts/others.py` |
+| Banc | `tools/banc_lecture/` mesure la lecture de la personne |
+| Décisions | 0028, 0035, 0043, 0046, 0052, 0054, 0093, 0094, 0150, 0154 |
+
+## Les règles à ne pas casser
+
+- **Ce qu'elle sent des gens, c'est le modèle qui le lit** en leur répondant (`[EN_FACE: …]` : des facettes, un geste
+  envers elle, un événement grave), jamais une liste de mots.
+- **Les heures d'une personne ouvrent sa nuit à elle, jamais ne ferment sa journée** (`others.hours`).
+- **Un motif d'initiative se dit comme un fait** (ADR 0154), jamais sur la foi d'un tiers ; ce qu'elle en fait, son
+  caractère le dit.
+
+## Ce qu'elle en fait
+
+- L'inquiétude, née aussi de sa propre réponse, la pousse à prendre des nouvelles (`others.check_in_at`).
+- Les motifs : prendre des nouvelles (`check_in`), un moment prévu, la veille (`cheer`), comment il s'est passé
+  (`follow_up`), un jour qui se fête (`celebrate`), la date d'un deuil d'une proche (`remembrance`). Un suivi est
+  gradué par l'importance et se tait les jours durs.
+- Ses attentions suivent des tables par proximité (`social.ByCloseness`, ADR 0150) : une amie entière, une
+  connaissance un peu, une inconnue rien.
+- Un au revoir se reconnaît à sa forme, à l'arrivée du message (`others.farewell`). Trois réponses d'un mot : faire
+  court.

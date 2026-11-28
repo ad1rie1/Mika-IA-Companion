@@ -1,0 +1,27 @@
+# La faculté `goals` : ce qu'elle se propose de faire ensuite
+
+Rappels, explorations, rêveries, réflexions, tâches : une autorité, des pas silencieux conclus par un verdict, un plan
+de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs/moteur/facultes/projects.md`).
+
+| | |
+|---|---|
+| Faculté | `faculties/goals/` |
+| Contrat | `contracts/goals.py` (les sortes, les autorités) |
+| Outils | `report_step` (clôt la boucle), `goal_*` |
+| Décisions | 0020, 0030, 0043, 0047, 0053, 0054, 0089, 0094, 0096, 0097, 0150, 0160 |
+
+## Les règles à ne pas casser
+
+- **« Fini » n'est cru qu'avec une preuve** : un outil qui a réellement produit quelque chose pendant ce but.
+- **Un but garde la filiation de la pensée d'où il est né** (`faculties/goals/faculty.py`, `audible`).
+- **Une rêverie n'est jamais une nouvelle** : elle se vit d'un trait, se dissipe sans affect, naît de ce qu'on lui a
+  dit, en nombre borné par jour.
+- **Une réflexion ne « bloque » jamais** : elle tient en une séance et apaise quand elle est menée au bout, sans être
+  un exploit.
+
+## Ce qui la fait entreprendre (ADR 0160)
+
+- Une pensée qui la préoccupe ou l'intrigue fait entreprendre à son intensité ; une autre couleur, à une part.
+- Ce qu'elle explore suit la vivacité de ses intérêts. Sans flux ni web, un centre d'intérêt n'ouvre rien (le web
+  compte par le fait `web.available`).
+- Ce qu'elle a pensé de ce qu'une amie lui a confié se dit en prenant de ses nouvelles, pas juste après.

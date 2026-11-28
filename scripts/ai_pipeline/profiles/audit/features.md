@@ -33,7 +33,7 @@ Qu'est-ce qu'il calcule, publie, décide ? Qui le consomme ? Quelque chose est-i
 Un `TODO`, un paramètre accepté et ignoré, un champ rempli et jamais lu, un « restes connus » dans un ADR. Finir coûte toujours moins cher que commencer.
 
 ### 4. Confronte à l'architecture et à ce qui existe
-Lis `backend/ARCHITECTURE.md` (le tableau des facultés) et la liste des ADR **avant** de proposer : beaucoup est déjà fait. Pour chaque idée : quelle faculté la porte ? Quels événements, quels faits, quelle section ? Faut-il un *upcaster* ? Est-ce que ça oblige une faculté à en importer une autre (interdit) ou le runtime à nommer une faculté (interdit) ? Si oui, l'idée est mal posée.
+Lis `backend/ARCHITECTURE.md` (la carte : une ligne par faculté et par plugin), la fiche du sujet que ton idée touche (`backend/docs/moteur/`) et l'index des ADR (`backend/docs/decisions.md`, un titre par ligne) **avant** de proposer : beaucoup est déjà fait. Pour chaque idée : quelle faculté la porte ? Quels événements, quels faits, quelle section ? Faut-il un *upcaster* ? Est-ce que ça oblige une faculté à en importer une autre (interdit) ou le runtime à nommer une faculté (interdit) ? Si oui, l'idée est mal posée.
 
 ### 5. Arbitre
 Garde **au plus 3 propositions** pour ce module, les meilleures. Une proposition solide vaut mieux que cinq vagues. Si le module n'appelle honnêtement aucune idée, n'en invente pas : dis qu'il n'y a rien et arrête-toi.
@@ -59,7 +59,7 @@ Dans le champ `description`, dans cet ordre :
 - Des tests, de la couverture, un CI, du typage, des docstrings, de la documentation, du logging, du refactoring, du Docker, de la télémétrie. Rien de tout cela n'est une fonctionnalité, et c'est traité ailleurs.
 - Une réécriture, un changement de framework, de base de données ou de bibliothèque 3D.
 - Une intégration de service tiers qui demanderait un compte, une clé ou un abonnement de plus.
-- Quelque chose qui existe déjà : vérifie dans `ARCHITECTURE.md` et les ADR.
+- Quelque chose qui existe déjà : vérifie dans `backend/ARCHITECTURE.md`, la fiche du sujet et les ADR.
 - Une fonctionnalité qui reposerait sur la modification d'un choix explicitement documenté comme délibéré.
 
 ### En cas de doute : NE PROPOSE PAS. Trois idées qu'on a envie de coder valent mieux que dix qu'on referme.

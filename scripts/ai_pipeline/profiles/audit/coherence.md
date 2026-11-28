@@ -16,8 +16,8 @@ Le dépôt vivant : `backend/` (le moteur, paquet `mika`), `frontend/Web/`, `fro
 
 Les contrats qui traversent le réseau, lus des deux côtés :
 
-- **Chat (WebSocket et HTTP)** : `backend/src/mika/adapters/web/` (`protocol.py`, `app.py`, `hub.py`, `accounts.py`) et `backend/docs/protocole-chat.md`, face à `frontend/Web/src/types/messages.ts` et `frontend/Web/src/network/`, et à `frontend/Android/app/src/main/java/fr/qwartz/mika/data/net/` (`Frames.kt`, `FrameCodec.kt`, `MikaProtocol.kt`, `ChatFrameWriter.kt`, `OutboxPolicy.kt`).
-- **API par personne** (`/api/moi`, ADR 0187, 0235) : `backend/src/mika/app/me/`, les routes des domaines (`app/domains/<nom>/`) et `backend/docs/protocole-moi.md` (dont la trame `changed` du direct, § 2 bis), face à `frontend/Web/src/api/` et `frontend/Web/src/live/`, et à `frontend/Android/app/src/main/java/fr/qwartz/mika/data/moi/`.
+- **Chat (WebSocket et HTTP)** : `backend/src/mika/adapters/web/` (`protocol.py`, `app.py`, `hub.py`, `accounts.py`) et `backend/docs/protocole-chat.md` (la carte ; ses fiches : `backend/docs/protocole-chat/`), face à `frontend/Web/src/types/messages.ts` et `frontend/Web/src/network/`, et à `frontend/Android/app/src/main/java/fr/qwartz/mika/data/net/` (`Frames.kt`, `FrameCodec.kt`, `MikaProtocol.kt`, `ChatFrameWriter.kt`, `OutboxPolicy.kt`).
+- **API par personne** (`/api/moi`, ADR 0187, 0235) : `backend/src/mika/app/me/`, les routes des domaines (`app/domains/<nom>/`) et `backend/docs/protocole-moi.md` (la carte, dont la trame `changed` du direct, § 2 bis ; une fiche par domaine dans `backend/docs/protocole-moi/`), face à `frontend/Web/src/api/` et `frontend/Web/src/live/`, et à `frontend/Android/app/src/main/java/fr/qwartz/mika/data/moi/`.
 - **Teams** : `backend/src/mika/plugins/teams/`, `contracts/teams.py` et `app/domains/teams/desk.py` (`/api/teams/inbox`, `/api/teams/outbox`, clé `mtk_…`), face à `frontend/ExtensionChromeTeams/` (`background.js`, `lib/outbox.js`, `lib/extract.js`).
 
 Ce qui compte :
@@ -40,7 +40,7 @@ Un mot qui n'existe que d'un côté, une traduction française qui diverge d'un 
 <!-- AXE:documentation | ce que disent les README, ARCHITECTURE, ADR, CLAUDE.md et les docs face au code -->
 ### Axe « documentation »
 
-La doc face au code qu'elle décrit : `backend/README.md`, `backend/ARCHITECTURE.md`, `backend/docs/decisions.md` (les ADR), `backend/docs/*.md`, `backend/deploy/README.md`, les `README.md` des clients, de l'extension et de `scripts/`, et le `CLAUDE.md` racine.
+La doc face au code qu'elle décrit. Elle se lit par cartes et par fiches (ADR 0320) : `backend/ARCHITECTURE.md` et ses fiches (`backend/docs/moteur/`), les ADR (un fichier par numéro dans `backend/docs/decisions/`, leur index `backend/docs/decisions.md`), les cartes `backend/docs/*.md` et leurs fiches (`backend/docs/protocole-chat/`, `backend/docs/protocole-moi/`, `backend/docs/console/`), `backend/README.md`, `backend/deploy/README.md` et `backend/deploy/docs/`, le `README.md` de chaque client et de l'extension avec leurs fiches (`docs/`), celui de `scripts/`, et le `CLAUDE.md` racine. Ne lis que les fiches de ton lot, jamais un dossier entier.
 
 Ce qui compte :
 - Une commande, une option, un port, un chemin, une variable d'environnement documentés qui n'existent plus, ou qui existent sous un autre nom.

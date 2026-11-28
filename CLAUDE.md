@@ -4,14 +4,21 @@ Ce fichier guide Claude Code dans ce dépôt : comment y travailler, et où trou
 Le dépôt contient son moteur psychologique (`backend/`, paquet Python `mika`) et ses clients : le web, Android et
 une extension Teams.
 
-**Les références** — elles font foi, pas ce fichier :
+**Les références** — elles font foi, pas ce fichier. La doc se lit par **cartes** et par **fiches** (ADR 0320) : on
+lit la carte, courte, en entier ; puis la seule fiche du sujet qu'on touche ; puis les décisions qu'elle cite. On ne
+lit pas un dossier de fiches « au cas où ».
 
-- `backend/ARCHITECTURE.md` : l'architecture du moteur, chaque faculté et chaque plugin, le démarrage, le dossier de
-  données et l'environnement, comment écrire une faculté, toutes les commandes ;
-- `backend/docs/decisions.md` : les décisions et leur pourquoi (les « ADR » que le code cite par numéro) ;
+- `backend/ARCHITECTURE.md` : la carte du moteur (les couches, le noyau en bref, une ligne par faculté et par
+  plugin). Ses fiches sont sous `backend/docs/moteur/` : une par faculté (`facultes/`), une par plugin (`plugins/`),
+  le noyau, la persistance, le démarrage, le dossier de données et l'environnement (`demarrage.md`), écrire une
+  faculté ou un domaine, les gardes, les bancs, toutes les commandes (`commandes.md`) ;
+- `backend/docs/decisions.md` : l'index des décisions, un titre par ligne (les « ADR » que le code cite par numéro).
+  Une décision et son pourquoi : un fichier par numéro dans `backend/docs/decisions/` (`0073.md`), qu'on ouvre
+  directement, sans lire l'index ;
 - `backend/README.md` pour démarrer en local ; `backend/deploy/README.md` pour la mise en service ;
-- dans `backend/docs/` : `protocole-chat.md` (`/ws`), `protocole-moi.md` (`/api/moi`, l'API par personne),
-  `console-carte.md` (la console) ;
+- dans `backend/docs/`, trois cartes : `protocole-chat.md` (`/ws`), `protocole-moi.md` (`/api/moi`, l'API par
+  personne), `console-carte.md` (la console). Leurs fiches sont dans le dossier du même nom (`protocole-moi/`,
+  `console/`) ;
 - `.claude/rules/console.md` : les règles du thème et de la disposition de la console (ADR 0176), chargées dès qu'on
   touche un de ses fichiers ;
 - `frontend/Web/README.md`, `frontend/Android/README.md`, `frontend/ExtensionChromeTeams/README.md`, `frontend/Assets/README.md`.
@@ -46,14 +53,19 @@ En cas de désaccord entre une doc et le code, le code fait foi : corriger la do
 
 **La cohérence**
 
-- **Une source par sujet.** Le moteur se décrit dans `backend/ARCHITECTURE.md`, ses protocoles dans `docs/`, chaque
-  client dans son `README.md`. Ne pas recopier ailleurs ce qu'ils disent : y renvoyer.
+- **Une source par sujet.** Le moteur se décrit dans sa carte et ses fiches (`backend/ARCHITECTURE.md`,
+  `backend/docs/moteur/`), ses protocoles dans `docs/`, chaque client dans son `README.md`. Ne pas recopier ailleurs
+  ce qu'ils disent : y renvoyer.
 - **La doc suit le code, dans le même lot.** Un changement qui modifie ce qu'une doc décrit la met à jour en même
   temps. `tests/architecture/test_docs_agree.py` confronte la doc au code (trames du chat, sous-commandes de la CLI,
-  chemins cités, numéros d'ADR et leurs renvois).
-- **Une décision, une entrée.** Une règle qu'on ne doit ni casser ni reproposer s'écrit dans `docs/decisions.md`, au
-  numéro suivant, sous la forme des autres entrées (et « Révisée par » sur celles qu'elle change). Pas de décision
-  prise seulement dans le code.
+  chemins cités, numéros d'ADR et leurs renvois, taille des pages).
+- **Une page reste courte** (ADR 0320). Une fiche dit ce que le code ne dit pas à qui ouvre un seul fichier : le
+  rôle, les règles à ne pas casser, ce qui traverse plusieurs modules, les points d'entrée. Ni les valeurs des
+  constantes, ni les noms internes, ni l'histoire des lots. 20 ko au plus par page, 5 ko par décision, 400 caractères
+  par ligne : au-delà, la page se coupe par sous-sujet.
+- **Une décision, un fichier.** Une règle qu'on ne doit ni casser ni reproposer s'écrit dans un fichier de
+  `docs/decisions/`, au numéro suivant (`NNNN.md`), sous la forme des autres, avec sa ligne dans l'index
+  `docs/decisions.md` (et « Révisée par » sur celles qu'elle change). Pas de décision prise seulement dans le code.
 
 **Les tests de `backend`**
 
@@ -118,7 +130,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[llm,memory,dev]"   # + docu
 .venv/bin/python -m mika --help
 ```
 
-Toutes les sous-commandes, leurs options et les codes de sortie : `backend/ARCHITECTURE.md`, « Commandes ». Le client
+Toutes les sous-commandes et les codes de sortie : `backend/docs/moteur/commandes.md`. Le client
 web : `frontend/Web/README.md` (`npm run dev` sur le port 4173 ; `npm run build` passe par `tsc`, la vraie barrière).
 
 ## Le moteur en bref
@@ -149,7 +161,7 @@ Ce qui fait échouer un changement :
   identifiant lus directement (sauf `adapters/**`, `sim/**`, `plugins/web/server.py`, ADR 0066, et les deux modules
   d'`app` que nomme `pyproject.toml` ; ailleurs dans `app`, seulement avec `# noqa: TID251` et sa raison) : le temps
   vient de `kernel.clock`, le hasard du rng de l'événement, les identifiants de l'`IdGen` injecté.
-- **Les gardes d'architecture** (`tests/architecture/`, leur table dans ARCHITECTURE.md), dont :
+- **Les gardes d'architecture** (`tests/architecture/`, leur table dans `backend/docs/moteur/gardes.md`), dont :
   - `Mind.append` est le seul point d'écriture ;
   - une charge utile ne porte jamais un état recalculé ;
   - un réducteur est pur et total ;
@@ -169,8 +181,8 @@ Ce qui fait échouer un changement :
     calcul ajouté à `vocab/rights.py` ou un tableau rangé par `app/settings.py` ne tiennent qu'à la règle.
 
 La composition (facultés, plugins, politiques d'épisode, arbitrage, modes) est dans `app/composition.py`. Pour écrire
-ou ajouter une faculté : ARCHITECTURE.md, « Écrire une faculté » ; pour ajouter un domaine (son dossier, sa fiche, ses
-parts) : « Écrire un domaine ».
+ou ajouter une faculté : `backend/docs/moteur/ecrire-une-faculte.md` ; pour ajouter un domaine (son dossier, sa
+fiche, ses parts) : `backend/docs/moteur/ecrire-un-domaine.md`.
 
 ## Tester
 
@@ -183,27 +195,11 @@ parts) : « Écrire un domaine ».
   - `tests/fixtures/mika.py::build(tmp, respond)` donne le vrai Kernel composé, avec `boot`, `connect`, `befriend`,
     `said`. La seconde passe (ADR 0114) y est coupée par défaut : `polish=True` ;
   - `tests/fixtures/harness.py` donne des facultés jouets.
-- **Les bancs de mesure** (`tools/`) mesurent le vrai modèle par la CLI Claude Code, avec `claude-haiku-5-5` par défaut :
-  - `tools/banc_lecture` mesure la lecture `[EN_FACE]` ;
-  - `tools/banc_temperament` vérifie que la balise suit chaque profil ;
-  - `tools/banc_conversation` (ADR 0112) fait vivre des conversations au vrai noyau (Sonnet par la CLI, effort high),
-    face à un Adrien simulé (Haiku), jugées par Opus : un score sur 100, des scénarios réservés, chaque mesure sur une
-    copie figée du code (`--variante`, `--profil`, `--voix api:sonnet`). Tout changement de sa voix s'y mesure.
-    `balises.py MESURE…` relit, sans appel au modèle, les balises d'émotion d'une mesure et dit combien de réponses
-    « marquent » aux seuils du jour (ADR 0283) : à refaire quand le modèle de sa voix change.
-  - `tools/banc_travail` (ADR 0145) mesure le travail sur un projet demandé, au regard de la demande :
-    - le vrai noyau, avec la voix en Opus par la CLI ;
-    - une Adrien simulée (Haiku) qui suit une fiche d'intention cachée ;
-    - la Forge réelle, sur des sources figées ;
-    - un juge Opus qui note le plan (/30), le travail (/50) et le suivi (/20).
-    `--sec` fait tout tourner sans modèle ni réseau. Une mesure réelle coûte de 60 à 160 appels Opus par scénario :
-    la demander d'abord.
-  - `tools/banc_profil` (ADR 0156) applique une matrice de personnalité (un profil, ou un YAML) au vrai noyau et lui fait vivre
-    la semaine de ses étalons, `tools/banc_profil/etalons/` (tout en Opus, effort moyen, par la CLI). Chaque message est jugé dès qu'il part contre son
-    caractère et l'étalon écrit à la main ; un écart est diagnostiqué depuis la trace de l'appel qui l'a écrit
-    (`call_id`), passage cité. `--sec` sans modèle ; une vie réelle coûte quelques centaines d'appels : la demander
-    d'abord.
-  - pour les lancer : `PYTHONPATH=src .venv/bin/python tools/<banc>/banc.py [modèle] [parallèle] [sortie.json]`.
+- **Les bancs de mesure** (`tools/`) mesurent le vrai modèle par la CLI Claude Code : la lecture `[EN_FACE]`, le
+  tempérament, la conversation (ADR 0112), le travail sur un projet (ADR 0145), le profil (ADR 0156). Comment les
+  lancer et ce que chacun mesure : `backend/docs/moteur/bancs.md`. Tout changement de sa voix se mesure au banc de
+  conversation. Une mesure réelle du banc de travail ou du banc du profil coûte des dizaines à des centaines
+  d'appels Opus : la demander d'abord.
 - **La sonde** (`sim sonde --semaine 1|2`) fait vivre une semaine au vrai modèle configuré ; elle refuse `claude_code`.
   Après une sonde réelle, on corrige tout ce qu'elle montre, puis on revalide en réel.
 

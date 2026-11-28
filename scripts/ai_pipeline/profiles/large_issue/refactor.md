@@ -8,7 +8,7 @@ Corrige le problème décrit dans l'issue GitHub ci-dessous. L'issue peut venir 
 ## Règles de développement
 
 ### Code
-- Lis `backend/ARCHITECTURE.md` et les ADR qui touchent ta zone AVANT de coder : ils documentent le POURQUOI de choix qui ont l'air d'erreurs vus de loin.
+- Lis `backend/ARCHITECTURE.md` (la carte, en entier), la fiche de ta zone sous `backend/docs/moteur/` et les ADR qu'elle cite (`backend/docs/decisions/<numéro>.md`) AVANT de coder : ils documentent le POURQUOI de choix qui ont l'air d'erreurs vus de loin.
 - Écris du code propre, lisible, cohérent avec le style existant : mêmes conventions de nommage, même densité de commentaires, mêmes idiomes que le fichier autour.
 - Identifiants en anglais ; commentaires, prompts et textes d'interface en français.
 - Ne renomme JAMAIS une fonction existante.
@@ -24,17 +24,17 @@ Corrige le problème décrit dans l'issue GitHub ci-dessous. L'issue peut venir 
 - Les garde-fous de la personne restent gradués : ne remplace pas une gradation par un interdit.
 
 ### Client web (`frontend/Web/`, Vite + TypeScript)
-- Lis `frontend/Web/README.md` ; `maquette/` est la maquette validée, on ne la modifie pas.
+- Lis `frontend/Web/README.md` (la carte), puis la fiche de l'écran que tu touches (`frontend/Web/docs/`) ; `maquette/` est la maquette validée, on ne la modifie pas.
 - `tsc` est le garde-fou dur : si tu modifies `frontend/Web/src/`, termine par `cd frontend/Web && npx tsc --noEmit`.
 - Les types partagés vivent dans `src/types/` et ne se redéclarent jamais par fichier.
 - Rien de commun (`shared/`, `api/`, `live/`, `shell/`, `map/`, `mika/`, `login/`) n'importe un écran, et aucun écran de domaine n'importe Paramètres (`tools/layers.test.ts`).
 - Rien ne se relit à intervalles (ADR 0308) : un écran suit le direct (`live/live.ts`), une minuterie n'est pas la solution.
 - Les modules purs du chat (`network/`, `types/`, `ui/`) ont leurs portages dans l'app Android (`data/chat/ChatSync.kt`, `data/net/MikaSocket.kt`…) : un changement de leur comportement s'y reporte.
 - Les expressions de la VRM du coin (`src/mika/vrm.ts`) s'ACCUMULENT : deux écritures sur la même forme peuvent dépasser 1.0.
-- Les protocoles avec le backend sont `backend/docs/protocole-chat.md` (`/ws`, `backend/src/mika/adapters/web/protocol.py`) et `backend/docs/protocole-moi.md` (`/api/moi`) : un champ changé d'un côté se change de l'autre.
+- Les protocoles avec le backend sont `backend/docs/protocole-chat.md` (`/ws`, `backend/src/mika/adapters/web/protocol.py`) et `backend/docs/protocole-moi.md` (`/api/moi`), deux cartes dont chaque domaine a sa fiche (`backend/docs/protocole-chat/`, `backend/docs/protocole-moi/`) : un champ changé d'un côté se change de l'autre, et dans sa fiche.
 
 ### Client Android (`frontend/Android/`, Kotlin)
-- Lis `frontend/Android/README.md` et l'ADR 0062 ; le protocole est `backend/docs/protocole-chat.md`.
+- Lis `frontend/Android/README.md` (la carte), la fiche de ton sujet (`frontend/Android/docs/`) et l'ADR 0062 (`backend/docs/decisions/0062.md`) ; le protocole est `backend/docs/protocole-chat.md`.
 - Coroutines dans la portée de leur propriétaire (`viewModelScope`, portée du service), jamais `GlobalScope` ; rien de bloquant sur le fil principal.
 - Une entité Room qui change de forme demande une migration (et une version de base), jamais un schéma exporté retouché à la main.
 - Le jeton reste dans le Keystore ; aucune valeur secrète dans un log.

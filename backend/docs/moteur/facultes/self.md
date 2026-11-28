@@ -1,0 +1,51 @@
+# La faculté `self` : qui elle est, qui elle devient
+
+Sa persona, le tempérament dont les autres facultés dérivent leurs paramètres, son caractère, l'estime de soi, son
+récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
+
+| | |
+|---|---|
+| Faculté | `faculties/self/` (la carte de ses modules est dans son `__init__.py`) |
+| Contrat | `contracts/self_.py` |
+| Tempérament | `vocab/temperament.py` (la matrice, `PROFILES`) |
+| Persona | `persona/mika.yaml` ; ses phrases dans `persona/voix.yaml` |
+| Outil | `self_journal` |
+| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226 |
+
+## Les règles à ne pas casser
+
+- **Sa nature et son nom viennent de la persona**, jamais d'un prompt écrit en dur : une IA qui le sait, ou une
+  personne incarnée, et rien ne lui parle alors d'IA.
+- **Une seule maison par chose** (ADR 0138) : qui elle est s'écrit une fois, en prose, dans son portrait ; ce qui est
+  vrai d'elle (`facts`) l'ancre ; ce qu'elle ressent et fait de ses émotions, c'est sa matrice qui le dit.
+- **Rien d'autre que son caractère ne lui dit comment être** (ADR 0141) : le moteur l'informe (trois questions
+  d'affilée, la journée de l'autre inconnue), son caractère tranche.
+- **Ce qu'elle écrit pour elle se garde sans les marques de sa voix** (`vocab/reading.py`, `untagged`).
+- **Ce qu'elle raconte de sa journée est tiré des faits**, jamais écrit par un modèle ; son récit ne porte jamais un
+  prénom.
+
+## La matrice et le caractère (ADR 0100, 0137, 0139, 0152)
+
+- Des curseurs en familles, deux choix (sa réaction quand on la blesse, sa défense quand on la touche), une précision
+  facultative par trait. Chaque faculté à `derive=` en tire ses paramètres, exacts au milieu ; des profils préremplis
+  s'appliquent puis s'ajustent.
+- Son caractère est écrit par le modèle (`character.py`, `self.character_written`) d'après ses mesures et son
+  portrait, et réécrit dès que l'un d'eux, son nom ou sa langue change, jamais autrement. Tant qu'il n'est pas écrit,
+  sa persona ne dit rien de son caractère.
+
+## Sa persona dans les prompts (ADR 0114, 0153)
+
+- Complète (son portrait en tête) quand elle parle à quelqu'un, la nuit, quand elle se raconte ; compacte pour
+  murmurer, travailler, écrire pour elle. Un appel hors du pipeline qui écrit pour elle la lit par `self.portrayed`.
+- Son fil de référence (`reference_thread`) donne à l'autrice la forme d'un vrai fil de SMS, jamais son caractère ni
+  ses sujets.
+
+## Estime, récit, intérêts, nuits (ADR 0087–0090, 0226)
+
+- Une estime qui a des causes (`self.touched`). Ce qu'elle sait d'elle (`self.knows`) : tenir parole, mener au bout,
+  voir venir, dit en mots ; l'estime n'en bouge pas.
+- Son récit part de ce qui a marqué et se réécrit quand elle a changé. Ses centres d'intérêt vivent
+  (`self.interests`) : d'autres naissent la nuit de ses pistes, jugés par le modèle et bornés par le code.
+- Son journal a une version « à raconter », la seule montrée à qui n'en est pas le seul concerné ; `self_journal` la
+  relit, jamais devant une inconnue ni dans un salon. Le modèle dit lui-même la sorte de ses rêves (`[RÊVE: …]`) ;
+  la couleur se pose au réveil (`self.woke_with`).

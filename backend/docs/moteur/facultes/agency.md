@@ -1,0 +1,31 @@
+# La faculté `agency` : quand elle prend la parole
+
+Elle n'émet aucun événement. Le budget d'initiatives, la période réfractaire, les vetos ; une raison par initiative ;
+se raviser. Elle module les candidats que juge l'arbitre.
+
+| | |
+|---|---|
+| Faculté | `faculties/agency/` |
+| Contrat | `contracts/agency.py` (les motifs, déclarés une fois) |
+| Garde | `tests/architecture/test_initiative_reasons_are_classed.py` |
+| Décisions | 0033, 0044, 0047, 0048, 0054, 0058, 0094, 0115, 0118, 0150, 0154 |
+
+## Les règles à ne pas casser
+
+- **Ne pas harceler** : après une initiative sans réponse, plus rien vers la personne, sauf des relances qui prennent
+  de ses nouvelles, en nombre et délai tirés de son tempérament et de leur lien. « CE DONT TU POURRAIS PARLER » se
+  tait alors. Saluer qui ne répond pas, c'est relancer ; un vœu d'anniversaire n'en est pas une.
+- **Pendant une conversation, rien ne part**, pas même ce qui regarde la personne ; seul ce qui prévient passe. Pas
+  d'initiative juste après un au revoir.
+- **La consigne d'une initiative dit des faits** (ADR 0154) : chaque motif (`brief:<faculté>`) dit ce qui est arrivé,
+  jamais la conduite qui irait avec.
+- **Toute raison d'initiative déclarée est rangée** dans un motif du contrat ; la garde le vérifie. Une raison
+  ordinaire l'est exprès (`ORDINARY`).
+
+## Les motifs (`contracts/agency.py`)
+
+- Ce qui est dû (`OWED`) et ce qui prévient (`INFORMS`) passent la rancune ; une seule prise de nouvelles longtemps
+  après (`ONCE_MORE`) ; pas d'écrit à quelqu'un d'absent pendant sa nuit (`NOT_REACHABLE`).
+- « J'allais justement t'écrire » (`CROSSED_MOTIVES`) : un message arrive pendant qu'une initiative ordinaire vers son
+  adresse est en cours ; la réponse le sait, et l'initiative supplantée ne part jamais après coup.
+- Ce qu'une app trouve attend sa réponse, sauf l'urgent (`forge.APP_ALERT`).

@@ -1,0 +1,42 @@
+# Le prompt et les outils
+
+Ce qu'un épisode envoie au modèle : les sections que déclarent les facultés, dans un ordre unique, coupées au
+budget ; puis une seule boucle d'outils, que la même porte offre partout.
+
+| | |
+|---|---|
+| Composeur | `kernel/prompt.py` (`Composer`, `ChatPrompt`, `Fragment`, `cited`, `neutral`) |
+| Ordre de lecture | `app/composition.py` (`READING`) |
+| Outils | `runtime/tools.py` (la boucle), `runtime/tool_offer.py` (`offer`, `judge`, `deferred`) |
+| Décisions | 0022, 0041, 0054, 0122, 0123, 0128, 0151, 0154, 0198, 0239, 0263 |
+
+## Les règles à ne pas casser
+
+- **Une section a sa place dans `READING`** (ADR 0151) : le registre refuse une section absente de cet ordre.
+- **Ce qui vient d'ailleurs est cité** (ADR 0022, 0154) : une section qui en est faite (`untrusted`) l'est en entier
+  et se coupe en premier ; une section à elle ne cite que le texte rendu par un service, une app ou un signal.
+- **La neutralisation ne s'écrit qu'ici** (`neutral`, `cited`, `visible`, ADR 0198) : les ports (`inert`, `cite`)
+  et `vocab` (`neutralize`) l'appellent.
+- **Le cache tient au prompt** : l'historique se coupe avec hystérésis, et la coupe se mémorise par fil.
+- **Une seule porte offre les outils** (`offer`) : un réglage restreint, jamais il n'offre ce que le code n'offre pas.
+
+## Le composeur
+
+- Trois zones (stable, historique, volatile), un rang de coupe et un plancher par section, filtrées par la
+  divulgation. L'ordre : persona, zone stable, historique, son état, le moment, la personne, sa parole en dernier.
+- Le fil porte des repères de temps perçus et, en salon, « Nom : » ; son résumé est épinglé (ADR 0041).
+- Ce que le fil montre déjà ne se redit pas (`Fragment.covered_by`, ADR 0263).
+- `ChatPrompt.bodies` garde le texte de chaque section : la seconde passe y lit qui est l'autre.
+- Cinq textes du composeur restent en dur, exprès : `docs/moteur/voix.md`.
+
+## Les outils
+
+- Les lots hors du socle d'un épisode sont **à la demande** : le modèle les cherche dans un catalogue d'une ligne
+  par lot, sans que leur déclaration pèse (ADR 0239). Un fournisseur qui ne sait pas différer (`defers_tools=False`)
+  reçoit tout.
+- Un outil peut clore la boucle (`ToolSpec.ends_loop`, ADR 0054) ; le tour de clôture part `tool_choice="none"`.
+- Ce qu'un outil venu d'ailleurs rend (`ToolSpec.outside`, `@f.tool(outside=True)`) entre dans le fil cité, borné
+  par la politique de l'épisode. Ce qu'il vaut (`ToolResult.floor`, `unkept`, ADR 0128), l'énoncé le garde.
+- Des outils dynamiques : `Faculty.tool_source`, `Registry.set_dynamic`. La place d'un outil (en main ou à la
+  demande, `Rights.in_hand`) se règle sur sa fiche. Les droits : `docs/moteur/droits.md`.
+- Le runtime nomme `forge_write` et `start_project` (`runtime/tool_offer.py::means`), exception connue aux couches.

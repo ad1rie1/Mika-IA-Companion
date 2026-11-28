@@ -1,8 +1,8 @@
 # Mika v2 — démarrer en local
 
 Ce qu'il faut pour la faire tourner sur ta machine et lui parler, pas à pas.
-L'architecture est dans `ARCHITECTURE.md`, ses décisions dans `docs/decisions.md`, et
-l'installation en service (systemd, MariaDB, sauvegardes, mandataire TLS) dans
+La carte de l'architecture est dans `ARCHITECTURE.md` (ses fiches dans `docs/moteur/`), l'index de ses décisions
+dans `docs/decisions.md`, et l'installation en service (systemd, MariaDB, sauvegardes, mandataire TLS) dans
 `deploy/README.md`.
 
 ## 1. Installer

@@ -289,20 +289,29 @@ Mika : un personnage d'IA compagne, présent en continu, avec un avatar 3D.
     avec MapLibre, Téléphone, Outils, Paramètres) et une petite VRM de Mika
     dans un coin (three.js, `@pixiv/three-vrm`). Protocoles :
     `backend/docs/protocole-chat.md` (`/ws`) et
-    `backend/docs/protocole-moi.md` (`/api/moi`). Lis `frontend/Web/README.md`.
+    `backend/docs/protocole-moi.md` (`/api/moi`), deux cartes : le détail de
+    chaque domaine est dans sa fiche (`backend/docs/protocole-chat/`,
+    `backend/docs/protocole-moi/`). Lis `frontend/Web/README.md`, puis la
+    fiche de l'écran que tu touches (`frontend/Web/docs/`).
   - `frontend/Android/` — Kotlin, Jetpack Compose, Room, avec un compte : une
     messagerie avec Mika, ses fichiers, « ce qu'elle fait », des notifications
     quand l'appli est fermée (ADR 0062, protocole
-    `backend/docs/protocole-chat.md`). Lis `frontend/Android/README.md`.
+    `backend/docs/protocole-chat.md`). Lis `frontend/Android/README.md`, puis
+    la fiche de ton sujet (`frontend/Android/docs/`).
   - `frontend/ExtensionChromeTeams/` — extension Chrome « Mika · Teams » (JS sans build) :
     elle lit ce que Teams web reçoit et pose dans Teams ce que Mika a écrit
-    (ADR 0069). Lis `frontend/ExtensionChromeTeams/README.md`.
+    (ADR 0069). Lis `frontend/ExtensionChromeTeams/README.md`, puis la fiche
+    de ton sujet (`frontend/ExtensionChromeTeams/docs/`).
 - Langues : identifiants de code en anglais ; prompts, interface, commentaires
   et documentation en français.
 
-**Lis AVANT toute analyse : `backend/ARCHITECTURE.md`**, puis les ADR de
-`backend/docs/decisions.md` qui touchent ton périmètre. Le `CLAUDE.md` à la racine
-en donne un résumé ; en cas de désaccord, le code et les ADR font foi.
+**Lis AVANT toute analyse la carte du moteur, `backend/ARCHITECTURE.md`** : elle
+est courte, lis-la en entier. Puis la seule fiche de ton périmètre, sous
+`backend/docs/moteur/` (une par faculté, par plugin, par sujet du noyau), et les
+ADR qu'elle cite : un fichier par numéro dans `backend/docs/decisions/`
+(`0073.md` ; leur index par thème : `backend/docs/decisions.md`). Ne lis jamais
+un dossier de fiches en entier. Le `CLAUDE.md` à la racine en donne un résumé ;
+en cas de désaccord, le code et les ADR font foi.
 
 ## Ce qui fait foi dans backend — ne le « corrige » jamais
 

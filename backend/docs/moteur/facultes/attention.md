@@ -1,0 +1,29 @@
+# La faculté `attention` : ce qu'elle remarque et ce qui l'occupe
+
+Les signaux remarqués (habituation, dosage), ses pensées, ce qu'elle attend de chacun, la digestion nocturne.
+
+| | |
+|---|---|
+| Faculté | `faculties/attention/` |
+| Contrat | `contracts/attention.py` |
+| Outil | `attention_thoughts` |
+| Décisions | 0043, 0046, 0053, 0058, 0076, 0086, 0098, 0100, 0150, 0154 |
+
+## Les règles à ne pas casser
+
+- **D'un signal venu d'ailleurs, seul le texte est cité ; ce qu'elle en ressent est à elle** (« CE QUE TU AS
+  REMARQUÉ ») ; une pensée née d'elle-même va avec ses pensées (ADR 0154).
+- **Une conversation close n'attend rien** (`attention.awaiting`) ; solitude et attente se mesurent au rythme de la
+  personne.
+- **Un souvenir qui revient seul n'est jamais à lui seul une raison d'écrire** (origine `reminiscence`).
+- **« J'ai menti à X » est une gêne devant X seulement**, sans relance.
+
+## Ses pensées et ses attentes
+
+- Une pensée née d'un échange naît quand il s'est posé, de son moment le plus marquant. Des excuses sincères
+  (`self.touched`) allègent celle d'une dispute, qui ne pousse plus à en reparler.
+- Une amie silencieuse lui manque encore, de plus en plus rarement.
+- Le moment qui approche le plus, d'une personne qui compte ou du monde, se ressent une fois par jour : espoir ou
+  inquiétude (`attention.anticipated`).
+- La jalousie : quelqu'un qu'elle attend et qui écrit aux autres la pique (`attention.envied`, ADR 0100), au cran de
+  leur lien, comme le remords et l'envie de reparler d'un bel échange (ADR 0150).

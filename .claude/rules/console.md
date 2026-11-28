@@ -11,13 +11,14 @@ paths:
   - "backend/src/mika/plugins/**/inspect/**"
   - "backend/tests/browser/console.cjs"
   - "backend/docs/console-carte.md"
+  - "backend/docs/console/**"
 ---
 
 # La console : thème et disposition
 
 Ces règles valent pour toute page de la console (`/admin/`), nouvelle ou retouchée. Le pourquoi est dans l'ADR 0176
-(`backend/docs/decisions.md`). Ce que fait chaque page est dans `backend/docs/console-carte.md`, qu'on met à jour
-dans le même lot.
+(`backend/docs/decisions/0176.md`). Ce que fait chaque page est dans la fiche de sa destination, sous
+`backend/docs/console/` (leur carte : `backend/docs/console-carte.md`), qu'on met à jour dans le même lot.
 
 ## Le thème
 

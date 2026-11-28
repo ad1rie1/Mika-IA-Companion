@@ -43,7 +43,7 @@ def misplaced(sources: Mapping[str, str], homes: Mapping[str, frozenset[str]] = 
     """Ce qui n'est pas dans sa maison, en phrases (``sources`` : le texte de chaque module, par son nom)."""
     return [f"{name}:{line} inscrit un « {kind} » hors de {' et '.join(sorted(homes[kind]))} : dans la mémoire, "
             "les réducteurs, les faits et l'appréciation sont dans faculty.py, les projections dans projections.py "
-            "(ADR 0315 ; ARCHITECTURE.md, la mémoire, « Où va un sous-sujet »)"
+            "(ADR 0315 ; docs/moteur/facultes/memory.md, « Où va un sous-sujet »)"
             for name, text in sorted(sources.items()) for line, kind in contributions(text)
             if kind in homes and name not in homes[kind]]
 

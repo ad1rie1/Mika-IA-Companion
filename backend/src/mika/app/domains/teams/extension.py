@@ -26,7 +26,7 @@ from mika.app.me.api import Call, Denied
 #: dépôt)
 EXTENSION_DIR = Path(__file__).resolve().parents[6] / "frontend" / "ExtensionChromeTeams"
 #: ce qui reste au dépôt, à la racine de l'extension : ses tests, ce qui les lance, sa doc
-LEFT_OUT = frozenset({"tests", "node_modules", "package.json", "package-lock.json", "README.md"})
+LEFT_OUT = frozenset({"tests", "node_modules", "package.json", "package-lock.json", "README.md", "docs"})
 #: le dossier que le zip crée en se décompressant
 FOLDER = "mika-teams"
 MAX_BYTES = 8 * 1024 * 1024

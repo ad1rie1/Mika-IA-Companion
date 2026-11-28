@@ -369,7 +369,7 @@ def unlisted(sources: dict[str, str], listed: set[tuple[str, str]],
     source d'``adapters/``, par son chemin sous ``src/mika`` ; ``listed`` : ``STORES`` et ``WRITERS``."""
     found = {(path, cls) for path, text in sources.items() for cls in signalling(text)}
     out = [f"{path}::{cls} dit ses changements (``on_change``, ``Changes``) sans être dans STORES : une base tenue à "
-           "côté du journal y entre, avec sa porte d'écriture (ARCHITECTURE.md, « Écrire un domaine », point 7 ; "
+           "côté du journal y entre, avec sa porte d'écriture (docs/moteur/ecrire-un-domaine.md, point 7 ; "
            "ADR 0308) ; sinon, l'excuser dans NOT_STORES avec sa raison" for path, cls in sorted(found - listed - set(excused))]
     out += [f"{path}::{cls} est excusé dans NOT_STORES mais ne dit plus ses changements : l'en retirer"
             for path, cls in sorted(set(excused) - found)]
@@ -419,7 +419,7 @@ def test_the_list_check_sees_a_forgotten_base_and_a_stale_excuse():
     assert unlisted(sources, listed, excused) == []
     assert unlisted(sources, {("adapters/vault/store.py", "Accounts")}, excused) == [
         "adapters/vault/store.py::Store dit ses changements (``on_change``, ``Changes``) sans être dans STORES : une "
-        "base tenue à côté du journal y entre, avec sa porte d'écriture (ARCHITECTURE.md, « Écrire un domaine », "
+        "base tenue à côté du journal y entre, avec sa porte d'écriture (docs/moteur/ecrire-un-domaine.md, "
         "point 7 ; ADR 0308) ; sinon, l'excuser dans NOT_STORES avec sa raison"]
     assert unlisted(sources, listed, {**excused, ("adapters/vault/store.py", "Plain"): "x",
                                       ("adapters/vault/store.py", "Store"): "y"}) == [

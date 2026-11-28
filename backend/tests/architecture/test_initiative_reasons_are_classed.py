@@ -53,7 +53,7 @@ def unclassed(proposers: Iterable[ProposerSpec], classes: Mapping[str, frozenset
     classed = frozenset().union(*classes.values())
     out = [f"la raison d'initiative « {reason} » ({', '.join(sorted(owners))}) n'est classée nulle part : la ranger "
            f"dans son ensemble de contracts/agency.py ({', '.join(classes)}), ou dans ORDINARY si elle est ordinaire "
-           "exprès (ARCHITECTURE.md, « Écrire une faculté », « Ce qu'elle range ailleurs que chez elle »)"
+           "exprès (docs/moteur/ecrire-une-faculte.md, « Ce qu'elle range ailleurs que chez elle »)"
            for reason, owners in sorted(found.items()) if reason not in classed | ordinary]
     out += [f"ORDINARY nomme « {reason} », qu'aucun proposant d'initiative ne déclare : l'en retirer"
             for reason in sorted(ordinary - set(found))]
@@ -86,8 +86,8 @@ def test_the_check_sees_a_reason_classed_nowhere_and_an_ordinary_one_that_no_lon
     assert unclassed(proposers, classes, frozenset({"envie", "neuve"})) == []
     assert unclassed(proposers, classes, frozenset({"envie"})) == [
         "la raison d'initiative « neuve » (jouet) n'est classée nulle part : la ranger dans son ensemble de "
-        "contracts/agency.py (OWED), ou dans ORDINARY si elle est ordinaire exprès (ARCHITECTURE.md, « Écrire une "
-        "faculté », « Ce qu'elle range ailleurs que chez elle »)"]
+        "contracts/agency.py (OWED), ou dans ORDINARY si elle est ordinaire exprès (docs/moteur/ecrire-une-faculte.md, "
+        "« Ce qu'elle range ailleurs que chez elle »)"]
     assert unclassed(proposers, classes, frozenset({"envie", "neuve", "partie", "due"})) == [
         "ORDINARY nomme « partie », qu'aucun proposant d'initiative ne déclare : l'en retirer",
         "ORDINARY nomme « due », que OWED classe déjà : elle est ordinaire ou elle ne l'est pas"]

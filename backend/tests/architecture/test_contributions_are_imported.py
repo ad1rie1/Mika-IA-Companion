@@ -124,7 +124,7 @@ def unimported(sources: Mapping[str, str]) -> list[str]:
         if module not in imported:
             out.append(f"{module} inscrit une contribution (l. {line} : {what}) sans que {home}/__init__.py l'importe : "
                        "l'ajouter à sa liste « — contributions », sinon elle ne tient qu'à l'import d'un autre module "
-                       "(ARCHITECTURE.md, « Écrire une faculté », point 3)")
+                       "(docs/moteur/ecrire-une-faculte.md, point 3)")
     return out
 
 
@@ -171,7 +171,7 @@ def test_the_check_sees_a_module_kept_only_by_a_neighbour():
     assert unimported(toy) == [
         "mika.faculties.toy.veiled inscrit une contribution (l. 4 : TOY.section) sans que "
         "mika.faculties.toy/__init__.py l'importe : l'ajouter à sa liste « — contributions », sinon elle ne tient "
-        "qu'à l'import d'un autre module (ARCHITECTURE.md, « Écrire une faculté », point 3)"]
+        "qu'à l'import d'un autre module (docs/moteur/ecrire-une-faculte.md, point 3)"]
     toy["mika.faculties.toy.__init__"] = "from mika.faculties.toy import faculty, recall, veiled, inspect\n"
     assert unimported(toy) == []
     toy["mika.faculties.toy.__init__"] = "from . import faculty, recall, veiled\n"  # le sous-paquet n'y est plus

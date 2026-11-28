@@ -1,0 +1,88 @@
+# Le plugin `email` : le courrier
+
+Plusieurs boîtes IMAP/SMTP, chacune à quelqu'un. Elle les relève, trie chaque mail, lit, cherche, range, prépare
+des réponses et envoie.
+
+| | |
+|---|---|
+| Plugin | `plugins/email/` |
+| Port | `ports/mail.py` (`MailPort`) |
+| Adaptateur | `adapters/mail/` (IMAP/SMTP, le cache, `oauth.py`, `idle.py`) |
+| Domaine | `app/domains/mail/` (réglages, console, API par personne) |
+| Protocole | `docs/protocole-moi.md` (§ 3) |
+| Décisions | 0027, 0037, 0132, 0147, 0153, 0166, 0168, 0171, 0172, 0175, 0185, 0214, 0238, 0240, 0243, 0247, 0248, 0249, 0266, 0302, 0308, 0318 |
+
+## Les règles à ne pas casser
+
+- **Une boîte est à quelqu'un.** Ses outils ne voient que les boîtes de qui est en face ; l'accord d'un envoi va
+  dans le chat du propriétaire.
+- **Ranger n'est pas remarquer.** Un mail rangé dans le cache attend son tri ; sa relève le lui rend une seule fois.
+- **Ce qui vient d'avant n'est jamais « nouveau ».** L'historique et ce qu'une recherche ramène ne passent pas par
+  `fetch_new`.
+- **Jamais de suppression définitive** par ses outils.
+- **L'oubli atteint le cache** : un correspondant oublié disparaît aussi de ce que l'historique ou une recherche
+  ramènerait.
+- **Ce que lit son tri part cité** : expéditeur et objet rendus inertes, corps en citation (`ports.preprocess`,
+  ADR 0266).
+- **Seul `serve` démarre le direct** (`serving=True`, `app/domains/mail/wiring.py`) : ni une commande, ni la sonde,
+  ni l'aperçu.
+
+## À qui est une boîte (ADR 0185)
+
+- Chaque boîte a un propriétaire : toi, elle, ou une personne qui a un compte. C'est journalisé.
+- Elle s'en sert avec son propriétaire, ou avec qui on la partage ; la règle est celle de `vocab/ownership.py`,
+  commune à Teams.
+- Ses outils ne s'offrent qu'à qui a une boîte, et ne voient que les siennes (`plugins/email/boxes.py`).
+
+## Se connecter (ADR 0166, 0238, 0318)
+
+- Par mot de passe, ou par un compte Microsoft : OAuth2 par code d'appareil, puis XOAUTH2 en IMAP et en SMTP
+  (`adapters/mail/oauth.py`).
+- La connexion à Microsoft est au cadre, pas au courrier (`adapters/signin/microsoft.py`), comme l'application
+  Microsoft de l'instance (`app/connections.py`, que l'agenda partage). Une boîte peut déclarer la sienne.
+- Le jeton de renouvellement est scellé dans les réglages du courrier, à part des comptes.
+
+## Relever (ADR 0247, 0249, 0308)
+
+- Elle ne remarque que les dossiers **relevés**, cochés dans la liste lue du serveur.
+- « Tout garder en local » tient à jour tous les dossiers, sauf les indésirables et la corbeille ; le processus
+  `email.keep` télécharge leur historique petit à petit, qu'elle dorme ou non.
+- Le direct (`adapters/mail/idle.py`) : une connexion IMAP IDLE par boîte, même quand elle dort, hors de
+  l'ordonnanceur. À chaque réveil, la boîte est rangée dans le cache et ses écrans le voient (trame `changed`).
+  Sans IDLE, la boîte est rangée à intervalle court.
+- Une panne se note sur la boîte et ne se journalise qu'à son changement.
+- Chaque mail neuf attend son tri ; sa relève éveillée (`email.poll`) le lui rend une fois, comme ce qui a été lu
+  ailleurs entre-temps.
+
+## Trier (ADR 0153, 0240, 0243)
+
+- Chaque mail est trié par le modèle (rôle `triage`) : son importance, la réponse attendue, et ce qu'il lui fait,
+  jugé à sa persona. Le nombre trié par relevé est borné ; le reste attend le suivant.
+- Le repli (un tri en panne) devine l'importance, jamais une réponse attendue ni une émotion. Qui a jugé chaque
+  mail est au journal.
+- Les consignes de tri d'une boîte vont au tri avec ses dossiers : le modèle peut ranger le mail ou demander de
+  prévenir.
+
+## Ses outils
+
+- **Lire** (`email_accounts`, `email_list`, `email_read`, `email_contacts`) : le cache, page par page, avec ce que
+  le tri a jugé (ADR 0168).
+- **Chercher** (`email_search`) : le cache, puis le serveur pour ce qui manque, sauf pour une boîte gardée en
+  entier ici.
+- **Relever** (`email_fetch`) : tout de suite ; ce qui arrive est trié aussitôt.
+- **Ranger** (`email_tidy`) : lu, non lu, suivi, archivé, déplacé, corbeille. Crée le dossier au besoin
+  (ADR 0248) ; les déplacements partent en un lot par boîte (ADR 0302).
+
+## Écrire et envoyer (ADR 0132)
+
+- `email_draft` écrit un brouillon, retouchable par un opérateur, puis envoyé par la capacité `email.send` : sur ton
+  accord, ou seul si la règle d'envoi de chaque destinataire le permet (`plugins/email/sending.py`, sur les
+  tableaux des canaux : `docs/moteur/canaux.md`).
+- Là où une règle le dit, elle prépare des réponses d'elle-même, en tâche silencieuse, montrées en privé à qui en a
+  les droits.
+- Le cache garde les pièces reçues et parties (ADR 0172) ; la copie cachée n'est gardée nulle part.
+
+## Dans la console (ADR 0175)
+
+- « Non lu » est celui de l'opérateur (le drapeau du serveur) ; ce qu'elle a lu ou rangé se dit à part.
+- Les images distantes d'un expéditeur ne s'affichent que si l'opérateur l'a voulu.

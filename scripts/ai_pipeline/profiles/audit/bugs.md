@@ -58,7 +58,7 @@ Ce moteur tourne en permanence, sans surveillance, et son état se reconstruit e
 - Limites de pièces jointes qui divergent de celles du serveur.
 
 ### 7. Contrats entre composants
-- Contrat de trame WebSocket ou de route : un champ produit par `adapters/web/protocol.py` ou par `/api/moi` et jamais lu par un client, ou l'inverse. Les contrats sont décrits dans `backend/docs/protocole-chat.md` (`/ws`) et `backend/docs/protocole-moi.md` (`/api/moi`).
+- Contrat de trame WebSocket ou de route : un champ produit par `adapters/web/protocol.py` ou par `/api/moi` et jamais lu par un client, ou l'inverse. Les contrats sont décrits dans `backend/docs/protocole-chat.md` (`/ws`) et `backend/docs/protocole-moi.md` (`/api/moi`), deux cartes, et dans la fiche de chaque domaine (`backend/docs/protocole-chat/`, `backend/docs/protocole-moi/`).
 - Un contrat de faculté (`contracts/`) modifié d'un côté, un lecteur oublié de l'autre.
 
 ## Règles

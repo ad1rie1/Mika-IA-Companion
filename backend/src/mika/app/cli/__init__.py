@@ -2,7 +2,7 @@
 
 Un module par famille de commandes (``FAMILIES``, dans l'ordre où ``mika --help`` les montre) ; chaque
 sous-analyseur nomme sa fonction par ``set_defaults(run=…)``. La liste des sous-commandes, leurs options et
-leurs codes de sortie sont dans ARCHITECTURE.md › Commandes ; ``FIRST_STEPS`` est l'épilogue de l'aide.
+leurs codes de sortie sont dans ``docs/moteur/commandes.md`` ; ``FIRST_STEPS`` est l'épilogue de l'aide.
 
 Avant tout, le ``.env`` du dossier courant entre dans l'environnement, sans rien écraser (``app/envfile.py``,
 ADR 0250 : une clé d'API posée en local).

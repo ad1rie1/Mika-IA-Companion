@@ -320,7 +320,7 @@ def test_the_frame_names_no_domain():
     assert "plugins/forge/access.py" in below and not any(p.startswith("app/") for p in below)
     found = offences(_sources(), packages=PACKAGES, forever=FOREVER, needs={d.name: d.needs for d in DOMAINS},
                      below=below)
-    assert not found, "\n".join([*found, "(ARCHITECTURE.md, « Écrire un domaine » ; ADR 0310)"])
+    assert not found, "\n".join([*found, "(docs/moteur/ecrire-un-domaine.md ; ADR 0310)"])
 
 
 def test_what_the_domains_share_names_none_of_them():
@@ -366,7 +366,7 @@ def unclaimed(found: set[str], packages: Mapping[str, tuple[str, ...]], frame_ow
     un domaine —, un paquet dit des deux côtés, une entrée du cadre qui ne sert plus ou sans raison."""
     claimed = {p for owned in packages.values() for p in owned}
     out = [f"{p} n'est à aucun domaine (PACKAGES) ni au cadre (FRAME_OWNED) : l'inscrire dans PACKAGES s'il est à "
-           "un domaine (ARCHITECTURE.md, « Écrire un domaine », point 2), sinon dans FRAME_OWNED avec sa raison"
+           "un domaine (docs/moteur/ecrire-un-domaine.md, point 2), sinon dans FRAME_OWNED avec sa raison"
            for p in sorted(found - claimed - set(frame_owned))]
     out += [f"{p} est dans PACKAGES et dans FRAME_OWNED : il est à un domaine ou au cadre, pas aux deux"
             for p in sorted(claimed & set(frame_owned))]
@@ -397,7 +397,7 @@ def test_the_claim_check_sees_each_fault(tmp_path):
     assert unclaimed(found, packages, {"ports.sql": "le stockage"}) == []
     assert unclaimed(found, {"mail": ("plugins.email", "ports.mail")}, {"ports.sql": "le stockage"}) == [
         f"{p} n'est à aucun domaine (PACKAGES) ni au cadre (FRAME_OWNED) : l'inscrire dans PACKAGES s'il est à un "
-        "domaine (ARCHITECTURE.md, « Écrire un domaine », point 2), sinon dans FRAME_OWNED avec sa raison"
+        "domaine (docs/moteur/ecrire-un-domaine.md, point 2), sinon dans FRAME_OWNED avec sa raison"
         for p in ("plugins.vault", "ports.vault")]
     assert unclaimed(found, packages, {"ports.sql": "le stockage", "ports.mail": "le courrier", "ports.gone": "x",
                                        "plugins.email": " "}) == [

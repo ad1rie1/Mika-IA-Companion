@@ -19,9 +19,9 @@ et vient vous parler d'elle-même : sur le web, sur votre téléphone, jusque da
 [![PR fermées](https://img.shields.io/github/issues-pr-closed/ad1rie1/Mika-IA-Companion?label=PR%20ferm%C3%A9es&color=22c55e)](https://github.com/ad1rie1/Mika-IA-Companion/pulls?q=is%3Aclosed)
 
 [![Tests](https://img.shields.io/badge/tests-~5_570-22c55e?logo=pytest&logoColor=white)](backend/tests)
-[![Décisions](https://img.shields.io/badge/d%C3%A9cisions_%C3%A9crites-250_ADR-0ea5e9)](backend/docs/decisions.md)
+[![Décisions](https://img.shields.io/badge/d%C3%A9cisions_%C3%A9crites-319_ADR-0ea5e9)](backend/docs/decisions.md)
 [![Facultés](https://img.shields.io/badge/facult%C3%A9s-17-ec4899)](backend/ARCHITECTURE.md#les-facultés)
-[![Plugins](https://img.shields.io/badge/plugins-13-ec4899)](backend/ARCHITECTURE.md#les-plugins)
+[![Plugins](https://img.shields.io/badge/plugins-15-ec4899)](backend/ARCHITECTURE.md#les-plugins)
 
 [![Python](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)](backend)
 [![Claude](https://img.shields.io/badge/Claude-API_%C2%B7_Claude_Code-D97757?logo=claude&logoColor=white)](https://www.anthropic.com/claude)
@@ -147,10 +147,11 @@ Quelques principes qui tiennent l'ensemble :
   fournisseur.
 - **Mesuré plutôt que deviné** : environ 5 570 tests, des gardes d'architecture, un simulateur, et des bancs où de
   vraies conversations sont jouées puis notées par Opus.
-- **Chaque décision est écrite** : 250 décisions argumentées dans
+- **Chaque décision est écrite** : 319 décisions argumentées, une par fichier ; leur index :
   [`docs/decisions.md`](backend/docs/decisions.md).
 
-Pour tout le détail : [`backend/ARCHITECTURE.md`](backend/ARCHITECTURE.md).
+Pour le détail : [`backend/ARCHITECTURE.md`](backend/ARCHITECTURE.md), la carte du moteur, qui mène à la fiche de
+chaque sujet (`backend/docs/moteur/`).
 
 ## 🚀 L'essayer
 
