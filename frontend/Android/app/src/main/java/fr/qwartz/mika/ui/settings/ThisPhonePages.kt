@@ -48,6 +48,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.qwartz.mika.R
+import fr.qwartz.mika.avatar3d.Avatar3DState
 import fr.qwartz.mika.core.AppGraph
 import fr.qwartz.mika.data.phone.PhoneStatus
 import fr.qwartz.mika.data.push.PushState
@@ -243,7 +244,8 @@ internal fun MessagesPage(graph: AppGraph) {
     }
 }
 
-/** Apparence : le thème, Mika en fond (s'il y a des portraits), les couleurs dynamiques (Android 12 et plus). */
+/** Apparence : le thème, Mika en fond (s'il y a de quoi la montrer : son modèle 3D ou ses portraits), les couleurs
+ * dynamiques (Android 12 et plus). */
 @Composable
 internal fun AppearancePage(graph: AppGraph) {
     val settings by graph.settings.settings.collectAsStateWithLifecycle(AppSettings())
@@ -260,9 +262,12 @@ internal fun AppearancePage(graph: AppGraph) {
                 scope.launch { graph.settings.setTheme(ThemeMode.DARK) }
             }
         }
-        // Sans portraits dans cette version de l'app, l'interrupteur dirait une chose qu'il ne peut pas faire.
-        val portraits by produceState(false) { value = graph.avatar.manifest() != null }
-        if (portraits) {
+        // Sans modèle 3D ni portraits dans cette version de l'app, l'interrupteur dirait une chose qu'il ne peut pas
+        // faire ; avec l'un des deux, il doit être là : c'est lui qui l'éteint (`ChatViewModel`, le même réglage).
+        val backdrop by produceState(false) {
+            value = Avatar3DState.available(graph.context) || graph.avatar.manifest() != null
+        }
+        if (backdrop) {
             SetDivider()
             SwitchRow(
                 title = stringResource(R.string.settings_avatar),

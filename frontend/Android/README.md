@@ -85,8 +85,8 @@ par le Keystore, qui vaut jusqu'à ce que tu te déconnectes ou qu'on le révoqu
 ## Se déconnecter, révoquer un téléphone
 
 - **Se déconnecter** (Paramètres) rend le jeton au serveur et efface du téléphone les messages, les fichiers, les
-  vignettes et les notifications ; la file des messages du téléphone se vide, et « Lui dire où je suis » et « Lui
-  montrer mes messages » reviennent à zéro (Firebase oublie aussi ce téléphone). L'adresse et le nom restent
+  vignettes et les notifications ; la file des messages du téléphone se vide, sa position s'efface chez Mika, et
+  « Lui dire où je suis » et « Lui montrer mes messages » reviennent à zéro (Firebase oublie aussi ce téléphone). L'adresse et le nom restent
   pré-remplis. Une déconnexion commencée va au bout, même si l'écran qui l'a déclenchée se ferme.
 - **Révoquer un téléphone perdu** : depuis un autre de tes téléphones ou le web (Paramètres › Téléphones), dans la
   console (Réglages › Comptes, la page du compte : son jeton porte le nom « Android · fabricant modèle »), ou

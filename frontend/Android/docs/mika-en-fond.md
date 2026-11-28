@@ -47,7 +47,8 @@ si elle est fâchée), bâille fatiguée et s'endort la nuit (lumière bleue, é
 - Il ne lit qu'un VRM 0.x : le modèle libre (`frontend/Assets/models/mika-libre.vrm`, ADR 0252), en 1.0, n'arrive pas
   encore sur le téléphone.
 - Sans le modèle, l'app montre les portraits (ADR 0065, `frontend/Assets/blender/portraits.py`) ; sans les deux, pas
-  d'avatar. L'interrupteur « Mika en fond » (Paramètres › Apparence) ne paraît que si les portraits sont là.
+  d'avatar. L'interrupteur « Mika en fond » (Paramètres › Apparence) paraît dès qu'il y a de quoi la montrer, le
+  modèle ou les portraits, et l'éteint dans les deux cas.
 - Le labo des portraits : `avatar-lab/index.html`, une page à ouvrir dans un navigateur.
 
 ## Les studios (versions de débogage, sans serveur ni compte)

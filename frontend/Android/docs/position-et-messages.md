@@ -32,6 +32,8 @@ et lui permet de proposer une réponse. Ce que montre l'écran Téléphone : `do
 - Dans Paramètres › Position et dans Téléphone › Position : le même réglage, la même demande (`WhereSwitch`).
 - L'autorisation se demande en l'activant, précise ou approximative. Refusée, le réglage reste coupé et le dit, avec
   un lien vers les réglages du téléphone ; retirée plus tard, rien ne part et la position s'efface chez Mika.
+- **Couper le réglage** envoie `where` `off` : sa dernière position s'efface chez Mika. **Se déconnecter** l'efface
+  aussi, tant que la connexion l'entend encore (`MikaSocket.withdrawWhere`, appelé par `ConnectionManager.shutdown`).
 - Les mesures sont espacées en temps et en distance (`LocationMonitor`), chacune avec le nom du lieu trouvé par le
   téléphone. La trame `where` (coordonnées exactes, précision, lieu, âge compté au départ) est redite à chaque
   ouverture de la connexion.
