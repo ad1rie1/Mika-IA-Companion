@@ -1,0 +1,290 @@
+{
+ "app": "vitrine",
+ "screen": "chiffres",
+ "page": {
+  "ui": 1,
+  "blocks": [
+   {
+    "type": "stats",
+    "style": "inline",
+    "items": [
+     {
+      "label": "Semis",
+      "value": 14
+     },
+     {
+      "label": "Levés",
+      "value": 11,
+      "tone": "ok"
+     },
+     {
+      "label": "Perdus",
+      "value": 3,
+      "tone": "danger"
+     },
+     {
+      "label": "Taux de levée",
+      "value": "79 %"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "columns": 2,
+    "items": [
+     {
+      "type": "chart",
+      "kind": "line",
+      "title": "Température",
+      "unit": "°C",
+      "x": [
+       "juin",
+       "juil.",
+       "août",
+       "sept.",
+       "oct.",
+       "nov."
+      ],
+      "series": [
+       {
+        "label": "Maximale",
+        "values": [
+         24,
+         28,
+         29,
+         23,
+         17,
+         11
+        ],
+        "color": "orange"
+       },
+       {
+        "label": "Minimale",
+        "values": [
+         13,
+         16,
+         17,
+         12,
+         8,
+         3
+        ],
+        "color": "blue"
+       }
+      ]
+     },
+     {
+      "type": "chart",
+      "kind": "bars",
+      "title": "Pluie",
+      "unit": "mm",
+      "x": [
+       "juin",
+       "juil.",
+       "août",
+       "sept.",
+       "oct.",
+       "nov."
+      ],
+      "mark": 5,
+      "series": [
+       {
+        "label": "2026",
+        "values": [
+         42,
+         18,
+         25,
+         61,
+         88,
+         74
+        ],
+        "color": "cyan"
+       },
+       {
+        "label": "2025",
+        "values": [
+         55,
+         30,
+         12,
+         48,
+         70,
+         92
+        ],
+        "color": "slate"
+       }
+      ]
+     },
+     {
+      "type": "chart",
+      "kind": "stack",
+      "title": "Récoltes par famille",
+      "unit": "kg",
+      "x": [
+       "juin",
+       "juil.",
+       "août",
+       "sept.",
+       "oct.",
+       "nov."
+      ],
+      "series": [
+       {
+        "label": "Fruits",
+        "values": [
+         0,
+         2,
+         5,
+         4,
+         2,
+         0
+        ],
+        "color": "red"
+       },
+       {
+        "label": "Légumes",
+        "values": [
+         1,
+         2,
+         3,
+         5,
+         4,
+         3
+        ]
+       }
+      ]
+     },
+     {
+      "type": "chart",
+      "kind": "donut",
+      "title": "La parcelle",
+      "unit": "m²",
+      "center_label": "cultivés",
+      "series": [
+       {
+        "label": "Légumes",
+        "values": [
+         11
+        ]
+       },
+       {
+        "label": "Aromatiques",
+        "values": [
+         3
+        ],
+        "color": "teal"
+       },
+       {
+        "label": "Allées",
+        "values": [
+         6
+        ],
+        "color": "slate"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "columns": 3,
+    "items": [
+     {
+      "type": "progress",
+      "value": 86,
+      "max": 120,
+      "label": "Budget graines",
+      "text": "86 € sur 120 €"
+     },
+     {
+      "type": "progress",
+      "style": "ring",
+      "value": 7,
+      "max": 12,
+      "text": "7/12",
+      "label": "Arrosés",
+      "color": "cyan"
+     },
+     {
+      "type": "progress",
+      "style": "steps",
+      "value": 3,
+      "max": 5,
+      "label": "Du semis à la récolte"
+     }
+    ]
+   },
+   {
+    "type": "calendar",
+    "month": "2026-11",
+    "today": "2026-11-28",
+    "legend": [
+     "peu",
+     "beaucoup"
+    ],
+    "days": {
+     "2026-11-01": {
+      "level": 1,
+      "label": "3"
+     },
+     "2026-11-03": {
+      "level": 3,
+      "label": "9"
+     },
+     "2026-11-05": {
+      "level": 0,
+      "label": "0"
+     },
+     "2026-11-07": {
+      "level": 2,
+      "label": "6"
+     },
+     "2026-11-09": {
+      "level": 4,
+      "label": "12"
+     },
+     "2026-11-11": {
+      "level": 1,
+      "label": "3"
+     },
+     "2026-11-13": {
+      "level": 3,
+      "label": "9"
+     },
+     "2026-11-15": {
+      "level": 0,
+      "label": "0"
+     },
+     "2026-11-17": {
+      "level": 2,
+      "label": "6"
+     },
+     "2026-11-19": {
+      "level": 4,
+      "label": "12"
+     },
+     "2026-11-21": {
+      "level": 1,
+      "label": "3"
+     },
+     "2026-11-23": {
+      "level": 3,
+      "label": "9"
+     },
+     "2026-11-25": {
+      "level": 0,
+      "label": "0"
+     },
+     "2026-11-27": {
+      "level": 2,
+      "label": "6"
+     }
+    }
+   }
+  ]
+ },
+ "params": [],
+ "actions": {},
+ "notes": [],
+ "can": {
+  "act": false
+ }
+}

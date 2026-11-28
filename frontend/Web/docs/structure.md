@@ -5,7 +5,7 @@ est dans `README.md`.
 
 | | |
 |---|---|
-| Les gardes | `tools/layers.test.ts`, `tools/timers.test.ts`, `tools/dependencies.test.ts`, `tools/styles.test.ts`, `tools/extAssets.test.ts` |
+| Les gardes | `tools/layers.test.ts`, `tools/timers.test.ts`, `tools/dependencies.test.ts`, `tools/styles.test.ts`, `tools/extAssets.test.ts`, `tools/appsKit.test.ts` |
 | La construction | `vite.config.ts`, `tsconfig.json` (`src/`, tests compris), `tsconfig.node.json` (`vite.config.ts` et `tools/`) |
 | Décisions | 0187, 0308, 0319 |
 
@@ -21,6 +21,8 @@ est dans `README.md`.
   `src/` tests compris, et un paquet présent seulement parce que npm l'a hissé casserait la construction le jour où
   npm le rangerait ailleurs.
 - **Aucune minuterie qui relise hors de sa liste** (`tools/timers.test.ts`, `docs/direct.md`).
+- **Le kit des apps suit le serveur** (`tools/appsKit.test.ts`, ADR 0322) : chaque bloc, chaque sorte de cellule et
+  chaque icône qu'un écran d'une app peut nommer côté serveur se dessine ici (`docs/apps.md`).
 - **Les gardes lisent le code par TypeScript** (`preProcessFile`, l'arbre du code), jamais par un motif : un
   commentaire qui nomme `../screens/…` ou `setInterval` ne compte pas. Une garde neuve fait de même.
 - **Les modules repris de l'ancien client en 3D** (`network/`, `types/`, `ui/`) restent à leurs chemins (ADR 0319) :

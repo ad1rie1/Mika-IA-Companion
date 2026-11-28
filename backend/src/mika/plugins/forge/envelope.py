@@ -37,7 +37,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, fields, replace
 from types import MappingProxyType
 from typing import Any, NamedTuple, Protocol
-from urllib.parse import urlsplit
 
 from mika.kernel.inspect import (
     PAGE_PARAM,
@@ -74,6 +73,7 @@ from mika.kernel.inspect import (
     is_page_param,
     tone,
 )
+from mika.plugins.forge.safe import FORBIDDEN, URL_MAX, kind_of, shown, url_problem
 from mika.vocab.affect import Emotion
 
 VERSION = 2
@@ -179,7 +179,6 @@ _ANY_BLOCK = _shape((), tuple(sorted({k for s in _BLOCKS.values() for k in s.all
 _ANY_CELL = _shape((), tuple(sorted({k for s in _CELLS.values() for k in s.allowed})))
 
 _I64 = 2**63 - 1
-_URL_MAX = 2048
 _ALIGNS = ("", "num", "fit")
 _CHART_KINDS = ("line", "bars", "spark")
 _UNITS = ("", "%", "$")
@@ -191,35 +190,16 @@ _PARAM = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,47}")
 _VIEW = re.compile(r"[a-z][a-z0-9_-]{0,47}(?:/[a-z][a-z0-9_-]{0,47}){0,3}")
 _WORD = re.compile(r"[a-z]{1,32}")
 _IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,47}")
-# contrôles C0 (hors tabulation et fins de ligne), DEL, C1, demi-substituts
-# (un substitut isolé ferait échouer l'encodage UTF-8 au rendu)
-_FORBIDDEN = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ud800-\udfff]")
-
-_KIND_FR: tuple[tuple[type, str], ...] = (
-    (dict, "un objet"), (list, "une liste"), (tuple, "une liste"), (str, "un texte"),
-    (bool, "un booléen"), (int, "un entier"), (float, "un nombre"), (type(None), "null"),
-)
-
-
-def _kind(value: Any) -> str:
-    """Le genre d'une valeur, en français (comparaison d'identité : aucun code
-    de la valeur n'est exécuté)."""
-    t = type(value)
-    for known, name in _KIND_FR:
-        if t is known:
-            return name
-    return "une valeur d'un autre type"
+# ce que ce décodeur partage avec celui des écrans (``kit.py``, ADR 0322) est dans ``safe.py``
+_FORBIDDEN = FORBIDDEN
+_URL_MAX = URL_MAX
+_kind = kind_of
+_show = shown
 
 
 def _is_list(value: Any) -> bool:
     t = type(value)
     return t is list or t is tuple
-
-
-def _show(text: str, width: int = 40) -> str:
-    """Un texte non fiable, montrable dans un message : court et imprimable."""
-    head = "".join(c if c.isprintable() else "?" for c in text[:width])
-    return head + ("…" if len(text) > width else "")
 
 
 def _at(path: str, key: str) -> str:
@@ -448,23 +428,9 @@ class _Decoder:
         """Une adresse ``http(s)://hôte…`` : ni identifiants, ni espace, ni
         caractère de contrôle ou invisible, ni barre oblique inverse."""
         text = self.string(value, path)
-        if len(text) > _URL_MAX:
-            raise Invalid(path, f"adresse de plus de {_URL_MAX} caractères")
-        if not text.isprintable() or " " in text or "\\" in text:
-            raise Invalid(path, "caractère interdit dans l'adresse")
-        try:
-            parts = urlsplit(text)
-            port = parts.port
-        except ValueError:
-            raise Invalid(path, "adresse illisible") from None
-        if parts.scheme.lower() not in ("http", "https"):
-            raise Invalid(path, "seules les adresses http(s) sont permises")
-        if not parts.netloc or not parts.hostname:
-            raise Invalid(path, "adresse sans hôte")
-        if "@" in parts.netloc or parts.username is not None or parts.password is not None:
-            raise Invalid(path, "identifiants interdits dans l'adresse")
-        if port == 0:
-            raise Invalid(path, "port invalide")
+        problem = url_problem(text)
+        if problem:
+            raise Invalid(path, problem)
         return text
 
     # ── blocs ──

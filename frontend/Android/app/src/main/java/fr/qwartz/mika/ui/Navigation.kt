@@ -13,8 +13,8 @@ import kotlinx.serialization.builtins.ListSerializer
 /**
  * Les écrans d'une session ouverte. La connexion n'en fait pas partie : c'est la session qui la montre.
  *
- * Les rubriques du tiroir (ADR 0235, 0296, 0298, 0309) sont [isTopLevel] : le chat, Projets, Mail, Teams, Agenda, Carte,
- * Téléphone, Contacts, Outils, Paramètres.
+ * Les rubriques du tiroir (ADR 0235, 0296, 0298, 0309, 0322) sont [isTopLevel] : le chat, Projets, Apps, Mail, Teams,
+ * Agenda, Carte, Téléphone, Contacts, Outils, Paramètres.
  * Les autres s'ouvrent par-dessus l'écran qui les montre (un mail, un fil, un voyage, une page de réglages).
  */
 @Serializable
@@ -82,6 +82,19 @@ sealed interface Route {
      */
     @Serializable @SerialName("project_page")
     data class ProjectPage(val id: Int, val kind: String, val key: String = "", val ref: String = "") : Route
+
+    // ── Apps (ADR 0322) ─────────────────────────────────────────────────
+    /** Les apps de la Forge que tu peux ouvrir : les tiennes, puis celles qu'on t'ouvre. */
+    @Serializable @SerialName("apps")
+    data object Apps : Route
+
+    /**
+     * Un écran d'une app ([screen] vide : celui qui s'ouvre), et les paramètres qui l'ouvrent (ceux d'un lien ; un filtre
+     * changé sur place ne s'y écrit pas). Les écrans d'une app au sommet de la pile forment un tout : sa flèche en sort
+     * ([BackStack.within]).
+     */
+    @Serializable @SerialName("app_page")
+    data class AppPage(val app: String, val screen: String = "", val params: Map<String, String> = emptyMap()) : Route
 
     // ── Mail ────────────────────────────────────────────────────────────
     @Serializable @SerialName("mail")
@@ -220,7 +233,7 @@ sealed interface Route {
 
 /** Une rubrique du tiroir : on y arrive depuis le chat, et « retour » y ramène. */
 val Route.isTopLevel: Boolean
-    get() = this == Route.Chat || this is Route.Projects || this == Route.Mail || this == Route.Teams || this == Route.Agenda ||
+    get() = this == Route.Chat || this is Route.Projects || this == Route.Apps || this == Route.Mail || this == Route.Teams || this == Route.Agenda ||
         this is Route.Carte || this is Route.Phone || this == Route.Contacts || this is Route.Tools || this == Route.Settings
 
 /**
@@ -270,6 +283,22 @@ data class BackStack(val routes: List<Route> = listOf(Route.Chat)) {
     /** Le même écran sous une autre forme (un autre onglet) : il remplace le sommet sans s'empiler. */
     fun replaceTop(route: Route): BackStack =
         if (!canPop || route == Route.Chat) open(route) else BackStack(routes.dropLast(1) + route)
+
+    /**
+     * Dans l'ensemble d'écrans au sommet que [inside] reconnaît (ceux d'une app de la Forge) : revenir au dernier qui
+     * vérifie [target] s'il y en a un ; sinon remplacer tout l'ensemble par [fallback] — `null` : en sortir, vers ce qui
+     * y menait. Un onglet de l'app, un retour d'écran de détail, la flèche qui sort de l'app.
+     */
+    fun within(inside: (Route) -> Boolean, target: (Route) -> Boolean, fallback: Route?): BackStack {
+        var start = routes.size
+        while (start > 1 && inside(routes[start - 1])) start--
+        for (i in routes.indices.reversed()) {
+            if (i < start) break
+            if (target(routes[i])) return BackStack(routes.subList(0, i + 1))
+        }
+        val base = BackStack(routes.subList(0, start))
+        return if (fallback == null) base else base.push(fallback)
+    }
 
     /** Un cran en arrière ; `null` à la racine (le geste « retour » sort alors de l'app). */
     fun pop(): BackStack? = if (canPop) BackStack(routes.dropLast(1)) else null

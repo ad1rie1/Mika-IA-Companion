@@ -1,5 +1,9 @@
 """Le mode d'emploi de la Forge, pour Mika (``forge_help``).
 
+Ses écrans pour les personnes (ADR 0322) ont deux sujets : ``interface`` (les déclarer, les écrire, les essayer, avec
+un exemple **valide**, qu'un test installe et décode) et ``composants`` (le vocabulaire du kit, tiré des tables mêmes
+du décodeur, ``kit.described``).
+
 Du texte seulement : ce qu'un manifeste déclare, comment une vue, une action
 et des réglages s'écrivent, le vocabulaire des blocs d'une vue, sa base, et un exemple
 complet — **valide** (un test l'exécute et décode sa vue).
@@ -7,9 +11,11 @@ complet — **valide** (un test l'exécute et décode sa vue).
 
 from __future__ import annotations
 
+from mika.plugins.forge.kit import described
 from mika.vocab.phrasebook import phrase
 
-TOPICS = ("manifeste", "outils", "reseau", "vues", "actions", "reglages", "blocs", "base", "veille", "exemple")
+TOPICS = ("manifeste", "outils", "reseau", "vues", "actions", "reglages", "blocs", "base", "veille", "exemple",
+          "interface", "composants")
 
 MANIFESTO = """\
 Une app = un manifeste (manifest.yaml) + du code (main.py), écrits ensemble par forge_write.
@@ -33,7 +39,8 @@ Le manifeste (YAML) :
   s'il ne fait que lire (rien ne change ailleurs), sinon il agit ; ses arguments se déclarent comme les champs d'une
   action (voir forge_help outils) ;
 - config : tes réglages typés (voir forge_help reglages) ;
-- views : tes vues pour la console, avec leurs paramètres et leurs actions (voir forge_help vues) ;
+- views : tes vues pour la console (l'opérateur seul), avec leurs paramètres et leurs actions (forge_help vues) ;
+- interface : tes écrans pour les personnes que tu sers, dans leur client (forge_help interface) ;
 - allowed_domains : facultatif, une simple indication (ton réseau est libre : forge_help reseau) ;
 - signals : ce que tu fais de ses signaux — {queue: 20, per_call: 1, quota: 12, instructions: "…"} : chaque
   api.signal va dans la file de l'app (queue : sa taille, de 1 à 100 ; pleine, le plus ancien part) ; tu la lis par
@@ -381,8 +388,107 @@ manifest.yaml :
 main.py :
 {EXAMPLE_CODE}"""
 
+# ── Ses écrans, pour les personnes (ADR 0322) ─────────────────────────────
+
+SCREENS_MANIFEST = """\
+title: Liste partagée
+description: Une liste de courses, cochée à plusieurs.
+interface:
+  icon: cart
+  color: green
+  screens:
+    - key: liste
+      label: Liste
+      icon: list-check
+      actions:
+        - key: ajouter
+          label: Ajouter un article
+          icon: plus
+          submit: Ajouter
+          fields:
+            - {key: nom, type: text, label: Article, required: true, max_length: 60}
+        - key: cocher
+          label: Cocher
+          fields:
+            - {key: id, type: int, required: true}
+            - {key: "on", type: bool}
+        - {key: vider, label: Retirer les pris, icon: trash, danger: true, confirm: "Retirer ce qui est coché ?"}
+    - key: article
+      label: Article
+      parent: liste
+      params:
+        - {key: id, label: Article, kind: int}
+"""
+
+SCREENS_CODE = '''\
+import time
+
+
+def _articles(api):
+    return api.kv_get("articles", [])
+
+
+def screen_liste(api, params):
+    articles = _articles(api)
+    pris = [a for a in articles if a["pris"]]
+    return {"ui": 1, "subtitle": str(len(articles) - len(pris)) + " à prendre",
+            "actions": [{"label": "Ajouter", "icon": "plus", "style": "primary", "action": "ajouter", "form": True}],
+            "blocks": [
+                {"type": "hero", "icon": "cart", "title": "Bonjour " + api.user["name"],
+                 "text": "Ce qu'il reste à prendre.",
+                 "progress": {"value": len(pris), "max": max(1, len(articles)), "label": "pris"}},
+                {"type": "form", "action": "ajouter", "layout": "inline"},
+                {"type": "list", "empty": "La liste est vide.", "items": [
+                    {"title": a["nom"], "subtitle": "ajouté par " + a["qui"],
+                     "check": {"action": "cocher", "args": {"id": a["id"]}, "on": a["pris"]},
+                     "href": {"screen": "article", "params": {"id": a["id"]}}} for a in articles]},
+                {"type": "buttons", "items": [
+                    {"label": "Retirer les pris", "icon": "trash", "style": "plain", "action": "vider", "form": True}]},
+            ]}
+
+
+def screen_article(api, params):
+    a = next((a for a in _articles(api) if a["id"] == params.get("id")), None)
+    if a is None:
+        return {"ui": 1, "title": "Article", "blocks": [
+            {"type": "empty", "icon": "search", "title": "Cet article n'est plus dans la liste"}]}
+    return {"ui": 1, "title": a["nom"], "blocks": [{"type": "facts", "items": [
+        {"label": "Ajouté par", "value": a["qui"]},
+        {"label": "Le", "value": {"kind": "when", "at": a["quand"]}},
+        {"label": "État", "value": {"kind": "badge", "text": "pris" if a["pris"] else "à prendre",
+                                   "tone": "ok" if a["pris"] else "muted"}}]}]}
+
+
+def action_liste_ajouter(api, data):
+    articles = _articles(api)
+    n = max([a["id"] for a in articles] + [0]) + 1
+    articles.append({"id": n, "nom": data["nom"], "pris": False, "qui": api.user["name"],
+                     "quand": int(time.time() * 1000)})
+    api.kv_set("articles", articles[-200:])
+    return {"ok": True, "message": data["nom"] + " ajouté."}
+
+
+def action_liste_cocher(api, data):
+    articles = _articles(api)
+    for a in articles:
+        if a["id"] == data["id"]:
+            a["pris"] = bool(data["on"])
+    api.kv_set("articles", articles)
+    return {"ok": True, "message": ""}
+
+
+def action_liste_vider(api, data):
+    articles = _articles(api)
+    api.kv_set("articles", [a for a in articles if not a["pris"]])
+    return {"ok": True, "message": "Les articles pris sont retirés.", "go": {"screen": "liste"}}
+'''
+
+INTERFACE = phrase("forge.guide.interface", manifest=SCREENS_MANIFEST, code=SCREENS_CODE)  # sa voix
+COMPONENTS = phrase("forge.guide.composants", **described())  # les morceaux : les tables du kit
+
 _TEXTS = {"manifeste": MANIFESTO, "outils": TOOLS, "reseau": NETWORK, "vues": VIEWS, "actions": ACTIONS,
-          "reglages": SETTINGS, "blocs": BLOCKS, "base": BASE, "veille": WATCH, "exemple": EXAMPLE}
+          "reglages": SETTINGS, "blocs": BLOCKS, "base": BASE, "veille": WATCH, "exemple": EXAMPLE,
+          "interface": INTERFACE, "composants": COMPONENTS}
 
 
 def topic(name: str) -> str:

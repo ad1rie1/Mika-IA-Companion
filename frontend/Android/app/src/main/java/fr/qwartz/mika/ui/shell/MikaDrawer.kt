@@ -40,6 +40,9 @@ private val DESTINATIONS = listOf(
     Destination(Route.Chat, R.drawable.ic_m_chat, R.string.nav_chat),
     // juste après la conversation, à la place que la maquette du web lui donne (ADR 0296) : ce qui t'attend dans tes projets
     Destination(Route.Projects(), R.drawable.ic_m_flag, R.string.nav_projects) { it?.counts?.projects ?: 0 },
+    // après Projets (ADR 0322, la maquette validée `ecrans/apps.js`) : les apps de la Forge qui ont des écrans ; sans
+    // pastille, rien n'y attend ta décision
+    Destination(Route.Apps, R.drawable.ic_m_apps, R.string.nav_apps),
     Destination(Route.Mail, R.drawable.ic_m_mail, R.string.nav_mail) { it?.counts?.mail ?: 0 },
     Destination(Route.Teams, R.drawable.ic_m_teams, R.string.nav_teams) { it?.counts?.teams ?: 0 },
     // après Teams (ADR 0309, la maquette validée `ecrans/agenda.js`) : ses invitations et ce que Mika propose

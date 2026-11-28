@@ -5,8 +5,10 @@ fils de la Forge), le port ``forge_settings`` (``store.py`` : ces réglages rend
 câblage (``wiring.py`` : ses réglages, une base par app et l'hôte qui fait tourner ses apps ; puis, le noyau là, ses
 outils et son heure), sa commande (``cli.py`` : ``mika forge promote|demote``), ses apps comme ressources venues
 d'ailleurs (``outside.py`` : leur ligne et leur nom dans l'écran Outils et Réglages › Droits) et sa part de la console
-(``console/`` : l'onglet Apps forgées, son gabarit et sa feuille). Le journal de ses apps est rangé dans la base
-``views`` (``models``) ; ses apps, leurs versions et leurs bases, dans le dossier ``forge/`` (``places``).
+(``console/`` : l'onglet Apps forgées, son gabarit et sa feuille). Ses apps qui ont des écrans s'ouvrent aux personnes
+dans leurs clients (ADR 0322) : ses routes de ``/api/moi/apps`` (``api.py``, sur ``reach.py``) et sa part du direct
+(``live.py``). Le journal de ses apps est rangé dans la base ``views`` (``models``) ; ses apps, leurs versions et leurs
+bases, dans le dossier ``forge/`` (``places``).
 """
 
 from __future__ import annotations
@@ -21,6 +23,8 @@ FORGE = Domain(
     places={"forge": Place("ses apps forgées, leurs versions et leurs bases", made=True)},
     settings="mika.app.domains.forge.settings",
     wiring="mika.app.domains.forge.wiring",
+    api="mika.app.domains.forge.api",
+    live="mika.app.domains.forge.live",
     outside="mika.app.domains.forge.outside",
     console="mika.app.domains.forge.console",
     cli="mika.app.domains.forge.cli",

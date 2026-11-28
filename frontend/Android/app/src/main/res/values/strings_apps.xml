@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Apps (ADR 0322, la maquette validée `maquette/ecrans/apps.js`) : la rubrique du tiroir après Projets, la liste des
+  apps de la Forge que tu peux ouvrir, la page d'une app (sa barre, ses trois navigations, ses feuilles) et le kit qui
+  dessine ses écrans. Ce que l'app écrit vient d'elle ; les refus sont ceux du serveur. Les mots qui se calculent (les
+  instants, les nombres, la pagination) sont dans data/moi/apps/KitText.kt et AppsRules.kt, testés sur la JVM.
+-->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="nav_apps">Apps</string>
+
+    <!-- La liste -->
+    <string name="apps_mine">Tes apps</string>
+    <string name="apps_shared">Partagées avec toi</string>
+    <string name="apps_ask_mika">Demander à Mika</string>
+    <string name="apps_ask_prefill">J\'aimerais une app qui </string>
+    <string name="apps_search">Chercher une app</string>
+    <string name="apps_search_hint">Le nom d\'une app, ce qu\'elle fait</string>
+    <string name="apps_empty_title">Aucune app pour le moment</string>
+    <string name="apps_empty_text">Demande à Mika une app qui t\'aide : elle l\'écrit, et ses écrans paraissent ici.</string>
+    <string name="apps_search_empty">Aucune app ne correspond à « %1$s ».</string>
+    <string name="apps_foot_broken">En panne</string>
+    <string name="apps_foot_repairing">Mika la répare</string>
+    <string name="apps_foot_off">Éteinte</string>
+    <string name="apps_foot_held">Mise de côté</string>
+    <string name="apps_foot_shared_act">de %1$s · tu peux t\'en servir</string>
+    <string name="apps_foot_shared_read">de %1$s · lecture seule</string>
+    <string name="apps_foot_anon_act">partagée · tu peux t\'en servir</string>
+    <string name="apps_foot_anon_read">partagée · lecture seule</string>
+
+    <!-- Une app -->
+    <string name="apps_screens">Tous les écrans de l\'app</string>
+    <string name="apps_menu_line">Le menu de l\'app</string>
+    <string name="apps_menu_refresh">Actualiser</string>
+    <string name="apps_menu_screens">Tous les écrans</string>
+    <string name="apps_menu_access">Qui peut l\'ouvrir</string>
+    <string name="apps_menu_modify">Demander à Mika de la modifier</string>
+    <string name="apps_modify_prefill">Dans l\'app %1$s, j\'aimerais </string>
+    <string name="apps_menu_about">À propos de cette app</string>
+    <string name="apps_read_only">Lecture seule · l\'app de %1$s</string>
+    <string name="apps_read_only_anon">Lecture seule</string>
+    <string name="apps_shared_by">Partagée par %1$s</string>
+    <string name="apps_drawer_exit">Sortir de l\'app</string>
+    <string name="apps_drawer_all">Toutes les apps</string>
+    <string name="apps_drawer_chat">Retour au chat avec Mika</string>
+    <string name="apps_drawer_of">l\'app de %1$s</string>
+    <string name="apps_drawer_yours">à toi</string>
+    <string name="apps_broken_title">« %1$s » est en panne</string>
+    <string name="apps_off_title">« %1$s » est éteinte</string>
+    <string name="apps_held_title">« %1$s » est mise de côté</string>
+    <string name="apps_broken_prefill">Où en est la réparation de l\'app %1$s ?</string>
+    <string name="apps_gone">Cette app ne t\'est plus ouverte.</string>
+    <string name="apps_up_to_date">À jour.</string>
+    <string name="apps_about_by">Écrite par</string>
+    <string name="apps_about_by_value">Mika</string>
+    <string name="apps_about_project">Projet</string>
+    <string name="apps_about_project_none">aucun</string>
+    <string name="apps_about_to">À</string>
+    <string name="apps_about_to_you">toi</string>
+    <string name="apps_about_can">Tu peux</string>
+    <string name="apps_about_can_act">la lire et t\'en servir</string>
+    <string name="apps_about_can_read">la lire</string>
+    <string name="apps_about_data">Ses données</string>
+    <string name="apps_about_data_value">dans sa base à elle, sur le serveur</string>
+
+    <!-- Le kit -->
+    <string name="kit_unknown_title">Bloc « %1$s »</string>
+    <string name="kit_unknown_text">Cette version de l\'app ne sait pas encore le montrer : mets-la à jour.</string>
+    <string name="kit_unknown_cell">à mettre à jour</string>
+    <string name="kit_list_empty">Rien ici pour le moment</string>
+    <string name="kit_table_empty">Aucune ligne</string>
+    <string name="kit_timeline_empty">Rien encore</string>
+    <string name="kit_filter_all">Tout</string>
+    <string name="kit_filter_clear">Effacer</string>
+    <string name="kit_filter_clear_n">Effacer (%1$d)</string>
+    <string name="kit_lines_hint">Une ligne par élément</string>
+    <string name="kit_required">valeur requise</string>
+    <string name="kit_more">Plus</string>
+    <string name="kit_page_prev">Page précédente</string>
+    <string name="kit_page_next">Page suivante</string>
+    <string name="kit_date_placeholder" tools:ignore="Typos">jj/mm/aaaa</string>
+    <string name="kit_date_pick">Choisir un jour</string>
+    <string name="kit_date_clear">Effacer</string>
+    <string name="kit_ok">OK</string>
+</resources>

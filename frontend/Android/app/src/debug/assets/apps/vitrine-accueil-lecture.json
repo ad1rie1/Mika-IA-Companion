@@ -1,0 +1,215 @@
+{
+ "app": "vitrine",
+ "screen": "accueil",
+ "page": {
+  "ui": 1,
+  "subtitle": "le potager de Adrien",
+  "actions": [],
+  "blocks": [
+   {
+    "type": "hero",
+    "icon": "leaf",
+    "kicker": "Potager · novembre",
+    "title": "Bonjour Adrien",
+    "text": "1 plant à arroser cette semaine. Le gel est annoncé jeudi.",
+    "stats": [
+     {
+      "value": 4,
+      "label": "plants"
+     },
+     {
+      "value": "31 kg",
+      "label": "récoltés"
+     }
+    ],
+    "progress": {
+     "value": 3,
+     "max": 4,
+     "text": "3/4",
+     "label": "arrosés"
+    },
+    "actions": [
+     {
+      "label": "Les tâches",
+      "icon": "list-check",
+      "href": {
+       "screen": "listes"
+      }
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "items": [
+     {
+      "label": "Récoltes",
+      "value": 31,
+      "unit": "kg",
+      "icon": "basket",
+      "delta": {
+       "text": "18 %",
+       "dir": "up"
+      },
+      "spark": [
+       2,
+       4,
+       3,
+       6,
+       5,
+       8,
+       7,
+       9
+      ]
+     },
+     {
+      "label": "Eau",
+      "value": 412,
+      "unit": "L",
+      "icon": "droplet",
+      "color": "cyan",
+      "delta": {
+       "text": "9 %",
+       "dir": "down",
+       "tone": "ok"
+      },
+      "sub": "ce mois"
+     },
+     {
+      "label": "Plants",
+      "value": 4,
+      "icon": "leaf",
+      "progress": 0.75
+     },
+     {
+      "label": "Alertes",
+      "value": 1,
+      "icon": "alert",
+      "tone": "warn",
+      "sub": "gel jeudi"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "columns": 3,
+    "items": [
+     {
+      "type": "card",
+      "style": "outline",
+      "title": "Le basilic a soif",
+      "icon": "droplet",
+      "badge": {
+       "text": "urgent",
+       "tone": "danger"
+      },
+      "items": [
+       {
+        "type": "text",
+        "text": "Arrosé il y a **trois jours**."
+       }
+      ],
+      "actions": []
+     },
+     {
+      "type": "card",
+      "style": "tint",
+      "color": "orange",
+      "title": "Potimarrons",
+      "icon": "basket",
+      "items": [
+       {
+        "type": "progress",
+        "value": 6,
+        "max": 8,
+        "label": "Récoltés",
+        "text": "6 sur 8"
+       }
+      ]
+     },
+     {
+      "type": "card",
+      "style": "fill",
+      "color": "teal",
+      "title": "Gel jeudi",
+      "icon": "thermometer",
+      "items": [
+       {
+        "type": "text",
+        "text": "Jusqu'à −3 °C : pense au voile."
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "split",
+    "side_width": "md",
+    "main": [
+     {
+      "type": "chart",
+      "kind": "area",
+      "title": "Récoltes cumulées",
+      "unit": "kg",
+      "x": [
+       "juin",
+       "juil.",
+       "août",
+       "sept.",
+       "oct.",
+       "nov."
+      ],
+      "series": [
+       {
+        "label": "Potager",
+        "values": [
+         1,
+         5,
+         13,
+         22,
+         28,
+         31
+        ]
+       },
+       {
+        "label": "Prévu",
+        "values": [
+         2,
+         6,
+         12,
+         20,
+         26,
+         30
+        ],
+        "color": "slate",
+        "dash": true
+       }
+      ]
+     }
+    ],
+    "side": [
+     {
+      "type": "note",
+      "tone": "accent",
+      "icon": "sparkle",
+      "title": "Une idée",
+      "text": "Pailler les fraisiers ce week-end.",
+      "actions": [
+       {
+        "label": "En parler",
+        "href": {
+         "chat": "Comment pailler les fraisiers ?"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "params": [],
+ "actions": {},
+ "notes": [],
+ "can": {
+  "act": false
+ }
+}

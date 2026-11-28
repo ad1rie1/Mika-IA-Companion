@@ -170,6 +170,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0280 — Ce que le banc de la chaîne a montré : un lecteur s'éveille quand la base avance, un conflit a une issue, une app qui signale est entendue
 - 0289 — La documentation d'un projet : un espace à part de son dépôt, écrit dans le navigateur, par elle et par MCP
 - 0313 — Un sous-sujet des projets garde ses événements dans son module
+- 0322 — Une app de la Forge a des écrans pour les personnes : un kit de blocs que chaque client dessine
 
 ## Les sens et les plugins
 

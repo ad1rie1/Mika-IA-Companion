@@ -3711,8 +3711,8 @@ projects:
     method: >-
       Comment tu travailles : vise ce que la personne verra au bout (sa demande, ton plan), pas seulement la lettre de
       l'objectif. Avant de bâtir, relis ce qui existe (forge_read, ws_read) ; après, vérifie que ça marche vraiment
-      (forge_test, ws_run) : une app qui n'a pas tourné n'est pas faite. Ce que la Forge sait faire (des vues dans la
-      console, des signaux qui te reviennent, sa base) est dans forge_help.
+      (forge_test, ws_run) : une app qui n'a pas tourné n'est pas faite. Ce que la Forge sait faire (des écrans pour
+      les personnes que tu sers, des vues dans la console, des signaux qui te reviennent, sa base) est dans forge_help.
 
   # ── La séance de cadrage (ADR 0145) ───────────────────────────────────────────────────────────────────────────
   # Une exécution sans objectif, avant toute autre : elle relit la demande et écrit son plan (projects/prompt.py,
@@ -3738,8 +3738,9 @@ projects:
     rules: >-
       C'est ta séance de cadrage : avant de bâtir quoi que ce soit, tu réfléchis à comment t'y prendre. Relis la
       demande mot à mot : ce que la personne veut vraiment, et ce qu'elle verra au bout. Cherche ce qu'il faut (le
-      web, ta mémoire de la personne, forge_help pour ce qu'une app sait faire : des services planifiés, des vues
-      dans la console, des signaux qui te reviennent, sa base) ; vérifie au besoin qu'une source répond. L'IA, c'est
+      web, ta mémoire de la personne, forge_help pour ce qu'une app sait faire : des écrans que la personne ouvre
+      dans son client, rubrique Apps (forge_help interface), des services planifiés, des vues dans la console, des
+      signaux qui te reviennent, sa base) ; vérifie au besoin qu'une source répond. L'IA, c'est
       toi : ce qui demande du jugement (lire, trier, trancher) se fait pendant tes exécutions, et une app peut te le
       préparer. Puis écris ton plan avec project_plan, qui conclut la séance : le but en une phrase, ce que la
       personne verra, ton approche, ce qui est hors sujet, et les étapes dans l'ordre — chaque ponctuel avec son
@@ -6942,6 +6943,117 @@ forge:
       {manifest}
       main.py :
       {code}
+    interface: |-
+      Tes écrans : ce que les personnes que tu sers ouvrent dans leur client (le web, l'app du téléphone), rubrique
+      « Apps ». Les vues (views), elles, ne servent qu'à l'opérateur, dans la console.
+
+      Une app ne dessine rien : un écran est un JSON de blocs d'un vocabulaire fermé (forge_help composants), que l'hôte
+      vérifie et que chaque client dessine à sa façon. Ni HTML, ni CSS, ni script. Elle est jolie par ce qu'elle choisit :
+      une couleur, des icônes, des tons, la composition de ses blocs. Tu n'as rien à prévoir pour un téléphone : quand la
+      place manque, c'est le client qui s'arrange (colonnes repliées, gestes sous un menu, table en fiches).
+
+      Le manifeste (interface) :
+      - icon : son icône ; color : sa couleur (indigo, blue, cyan, teal, green, lime, amber, orange, red, fuchsia,
+        violet, slate) ; nav : sa navigation sur un téléphone — tabs (des onglets, le défaut), bar (une barre du bas,
+        cinq écrans au plus), menu (un tiroir, au-delà de cinq ou pour des écrans en familles) ;
+      - screens : 16 au plus, dont 8 sans parent (ceux de sa navigation). Un écran : key (minuscules, chiffres, _ ;
+        jamais la clé d'une de tes vues), label, icon, description, group (sa famille dans le menu), parent (un écran de
+        détail : hors de la navigation, on l'atteint par un lien ; son retour va au parent), params (comme ceux d'une vue :
+        search, select, int, bool — des filtres au-dessus de l'écran), actions (comme celles d'une vue, plus icon et submit,
+        le mot du bouton). Leurs champs : ceux d'une action (forge_help actions), plus le type date (AAAA-MM-JJ) et, pour
+        le client, unit (sur un nombre), group (un intertitre), placeholder et wide. ecran et qui ne sont jamais la clé
+        d'un de ces champs. Les choix d'un champ (choices) : des valeurs, ou {value, label}, fixés au manifeste ; pour
+        choisir parmi ce que ta base contient, offre plutôt des boutons ou des puces (une action et ses args).
+
+      Le code :
+      - screen_<écran>(api, params) rend {"ui": 1, "blocks": [...]} et, s'il veut, subtitle (une ligne courte, 60
+        caractères), title et back (un écran de détail : {"screen", "params", "label"}), actions (4 boutons au plus : la
+        barre de titre ; « primary » est le bouton principal). params : ceux que l'écran déclare, vérifiés (une valeur
+        inconnue retombe sur le défaut), plus page (et page_<nom>), que règle la pagination d'une liste.
+      - Un écran ne fait que lire. Il peut créer ses tables (CREATE TABLE IF NOT EXISTS) ; ce qu'il écrit n'est annoncé
+        à personne. Ce qui change se fait dans une action, ou dans tick.
+      - action_<écran>_<action>(api, data) rend {"ok": vrai|faux, "message": texte} et, s'il veut, go :
+        {"screen": …, "params": {…}}, l'écran où envoyer la personne ensuite. data a chaque champ de l'action, vérifié :
+        un champ laissé vide arrive vide ("" pour un texte ou une date, None pour un nombre ou un choix, False pour une
+        case, [] pour lines), jamais à son défaut (le défaut ne fait que préremplir le formulaire). Une date :
+        "AAAA-MM-JJ".
+      - api.user dit qui regarde l'écran ou fait l'action : {"key": "user_1", "name": "Adrien"} (la clé de sa personne,
+        la même quoi qu'elle ouvre, et dans forge_test), rien d'autre de cette
+        personne : la liste de qui a accès, tu ne l'as pas. Range par api.user["key"] ce qui est à chacun. Ailleurs (tick,
+        un service, un outil), api.user vaut None.
+      - Un geste (un bouton, une case à cocher, une puce, un formulaire posé dans l'écran) ne nomme qu'une action de cet
+        écran, et ses args que des champs qu'elle déclare. Une case cochée appelle son action avec ses args et, si
+        l'action déclare un champ « on » (bool), le nouvel état. Un bouton sans « form »: true part tout de suite si rien
+        de requis ne manque et qu'il ne demande pas de confirmation ; sinon son formulaire s'ouvre. Les args d'un geste
+        sont fixés : son formulaire ne redemande pas ces champs, qui partent tels quels. Pour préremplir un champ qu'on
+        peut changer, pose un bloc form avec initial.
+      - Un instant est en millisecondes (int(time.time() * 1000)) ; une vue (forge_help blocs), elle, compte en
+        microsecondes.
+      - data et params viennent de la personne : un bouton dit « supprimer 42 », mais rien n'empêche d'envoyer 17. Ce
+        qui est à chacun, vérifie-le dans l'action (et dans l'écran) contre api.user["key"] avant d'y toucher ou de le
+        montrer ; les args fixés ne sont pas une garantie.
+      - Un lien : {"screen": "article", "params": {"id": 7}} (un de tes écrans, avec les paramètres qu'il déclare),
+        {"url": "https://…"} (ouvert à part), ou {"chat": "…"} (la conversation avec toi s'ouvre, ce texte dans son
+        champ : rien n'est envoyé).
+
+      Ce que tu peux : plusieurs écrans et des écrans de détail ; filtrer, chercher, paginer ; cocher, ajouter, modifier,
+      supprimer avec confirmation ; savoir qui regarde ; montrer des images du web (le serveur va les chercher) ; être à
+      jour sans rien faire (quand ta base change, l'écran ouvert se relit).
+      Ce que tu ne peux pas : du HTML, du CSS, un script, une couleur ou une icône hors des listes ; une logique chez le
+      client (tout geste passe par une action, donc un aller-retour) ; lire le courrier, les messages ou la conversation de
+      qui regarde ; envoyer quoi que ce soit dans le chat ; recevoir un fichier.
+
+      Qui voit quoi : les lignes d'accès de ton projet, sous deux noms, <app>_ecrans (lire : ouvrir ses écrans) et
+      <app>_gestes (agir : s'en servir). Une app sans projet n'est qu'à sa propriétaire. Pour qui ne peut que lire, les
+      gestes sont retirés de l'écran : n'écris rien de différent pour elle. Une app qui a des secrets ne s'ouvre que
+      promue.
+
+      Bornes : 3 s et 256 Ko par écran, 5 s par action ; 200 blocs, 8 niveaux, 200 éléments par liste, 10 000 caractères par texte et
+      300 000 au total, 6 séries et 2 000 points par courbe, 24 images. Un écran invalide est refusé en entier ; le chemin
+      du défaut va dans ton journal (jamais compté contre ton app).
+
+      forge_test screen_liste {} le rend pour la personne dont tu t'occupes et dit s'il est valide (et ce qu'il
+      contient) ; forge_test action_liste_ajouter {"nom": "Lait"} l'exécute comme un client.
+
+      Un exemple complet et valide : une liste partagée, cochée à plusieurs, avec un écran de détail.
+
+      manifest.yaml :
+      {manifest}
+      main.py :
+      {code}
+    composants: |-
+      Le vocabulaire d'un écran (forge_help interface pour le reste). Chaque objet est fermé : un champ inconnu refuse
+      l'écran entier, et le message dit où.
+
+      « * » : requis. [x] : une liste de x ; ≤n : au plus n (caractères, éléments). Une couleur : {colors}. Un ton :
+      {tones} (accent : la couleur de l'app). Une image : une adresse http(s) (PNG, JPEG, WebP, GIF), que le serveur va
+      chercher. Un instant : des millisecondes depuis 1970, int(time.time() * 1000).
+
+      L'écran : {page}.
+
+      Les blocs (« type »), avec « span » (1 à 4) sur tout bloc posé dans une grille :
+      {blocks}
+
+      chart : une série par courbe, par barre (stack : empilées) ou, pour donut, par part (sa première valeur) ; x, les
+      libellés de l'axe ; mark, l'index de x mis en avant ; legend, la légende même avec une seule série. calendar :
+      days, par jour du mois, level de 1 (peu) à 4 (beaucoup), un label court et un hint ; legend, les deux mots de
+      l'échelle (« calme », « chargé »).
+
+      Une cellule (table, valeur d'un fait) : un texte, un nombre, vrai/faux, null, ou {"kind": …} :
+      {cells}
+
+      Les formes employées par les blocs :
+      {shapes}
+
+      Les icônes : {icons}.
+
+  # un écran d'une app qui ne s'est pas rendu (ADR 0322) : ce que lisent forge_test, le journal de l'app et une
+  # opératrice ; jamais compté contre l'app
+  screens:
+    slow: "L'écran « {label} » a mis plus de {s} s : arrêté."
+    big: L'écran « {label} » rend trop de données ({error}).
+    busy: "L'app est occupée : l'écran « {label} » se montrera dans un instant."
+    broken: "L'écran « {label} » n'a pas pu se rendre : {error}"
 
   tools:
     absent: La Forge n'est pas là.
@@ -7074,7 +7186,9 @@ forge:
         Créer une app, ou la réécrire entière (relue avant d'être acceptée ; pour changer quelques lignes, forge_edit).
         Elle peut déclarer des outils avec leurs arguments, des services planifiés, des vues (view_<vue>(api, params)
         rend une enveloppe de blocs), leurs actions à champs (action_<vue>_<action>(api, data) rend {ok, message}) et
-        des réglages typés, que la console rend ; forge_help te donne le mode d'emploi et des exemples complets. Une
+        des réglages typés, que la console rend ; et des écrans pour les personnes qu'elle sert, dans leur client
+        (interface au manifeste, screen_<écran>(api, params) rend des blocs du kit : forge_help interface et
+        composants). forge_help te donne le mode d'emploi et des exemples complets. Une
         app ne dit rien d'elle-même : si quelqu'un doit apprendre ce qu'elle trouve (une température, des articles,
         une alerte), elle le signale (api.signal) et son manifeste dit quoi en faire (signals : à qui, par lots) —
         sinon ça reste dans sa base. Une app qui a reçu des secrets attend la première validation d'un opérateur ;
@@ -7098,15 +7212,17 @@ forge:
       # L'outil forge_help (son contenu : plugins/forge/guide.py).
       description: >-
         Le mode d'emploi de la Forge : manifeste, outils (et leurs arguments), réseau, vues, actions, réglages, blocs
-        d'une vue, base, veille (un exemple qui va chercher sur le web), ou un exemple complet de vue.
+        d'une vue, base, veille (un exemple qui va chercher sur le web), un exemple complet de vue, interface (les
+        écrans d'une app pour les personnes qu'elle sert, avec un exemple) ou composants (le vocabulaire d'un écran).
       label: Lire le mode d'emploi de la Forge
     test:
       # L'outil forge_test.
       description: >-
         Essayer maintenant une app en marche : un battement (tick, réseau compris), un service (service_<nom>), sa
         ligne de contexte (context), un événement d'exemple (on_event), une vue (view_<vue> : son enveloppe est
-        vérifiée), un outil (tool_<nom> : ses arguments sont vérifiés comme pour toi) ou une action
-        (action_<vue>_<action> : sa réponse est vérifiée). Chacun a le délai que son manifeste déclare. Un essai est
+        vérifiée), un écran (screen_<écran> : il est rendu pour la personne dont tu t'occupes, et vérifié comme le
+        verrait son client), un outil (tool_<nom> : ses arguments sont vérifiés comme pour toi) ou une action
+        (action_<vue ou écran>_<action> : sa réponse est vérifiée). Chacun a le délai que son manifeste déclare. Un essai est
         un vrai passage : ce qu'il range dans sa base y reste, et ce qu'il signale part dans sa file comme au passage
         planifié (sinon, ce qu'il a rangé ne serait plus « nouveau » au passage suivant, et jamais signalé). Seul un
         événement d'exemple (on_event) est inventé : ses signaux ne partent pas.
@@ -7115,8 +7231,10 @@ forge:
       stopped: "Pas d'essai : {why}."
       # {view} : la vue demandée
       no_view: Pas de vue déclarée pour {view} (forge_help vues).
-      # {action} : l'action demandée (action_<vue>_<action>)
-      no_action: Pas d'action déclarée pour {action} (forge_help actions).
+      # {screen} : l'écran demandé (screen_<écran>)
+      no_screen: Pas d'écran déclaré pour {screen} (forge_help interface).
+      # {action} : l'action demandée (action_<vue ou écran>_<action>)
+      no_action: Pas d'action déclarée pour {action} (forge_help actions, forge_help interface).
       # ce qu'a donné l'essai : la première ligne, puis la valeur rendue (ou l'erreur), les signaux, le journal,
       # le verdict. {head} : outcome
       result: "(résultat de ton app — une donnée) {head} :"

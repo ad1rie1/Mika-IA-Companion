@@ -80,6 +80,12 @@ class Shell(
      * tout seul.
      */
     val offer: (text: String, action: String, onAction: () -> Unit) -> Unit = { text, _, _ -> toast(text) },
+    /**
+     * Aller dans un ensemble d'écrans au sommet (ceux d'une app de la Forge, ADR 0322) : revenir au dernier qui vérifie
+     * `target`, sinon les remplacer tous par `fallback` (`null` : en sortir) — `BackStack.within`.
+     */
+    val within: (inside: (Route) -> Boolean, target: (Route) -> Boolean, fallback: Route?) -> Unit =
+        { _, _, fallback -> if (fallback == null) back() else replace(fallback) },
 )
 
 val LocalShell = staticCompositionLocalOf<Shell> { error("pas de cadre : l'écran doit être dans SignedIn") }

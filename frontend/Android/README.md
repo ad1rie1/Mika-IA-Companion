@@ -3,7 +3,7 @@
 Le client de tous les jours sur un téléphone (ADR 0235), pour chaque personne qui a un compte chez Mika : d'abord la
 conversation (on lui écrit, on lui envoie des photos et des fichiers, elle répond et, comme dans une vraie
 messagerie, elle peut écrire la première quand l'application est fermée), puis, par le tiroir, ce que fait le client
-web `frontend/Web/` : Projets, Mail, Teams, Agenda, Carte, Téléphone, Contacts, Outils et Paramètres. On voit aussi ce
+web `frontend/Web/` : Projets, Apps, Mail, Teams, Agenda, Carte, Téléphone, Contacts, Outils et Paramètres. On voit aussi ce
 qu'elle fait : sa ligne d'état sous son nom, son visage au bout de chaque barre du haut, l'écran « Ce qu'elle fait »,
 et Mika en 3D derrière la conversation.
 
@@ -138,7 +138,7 @@ Les paquets, sous `app/src/main/java/fr/qwartz/mika/` :
 | `data/push` | ouvrir un message Firebase scellé, dire au serveur où notifier |
 | `data/settings` | les réglages de l'app (`SettingsStore`) |
 | `data/avatar` | la scène de Mika en fond et ses portraits |
-| `data/moi` | l'API par personne, le direct (`Live`), et un sous-paquet par domaine (`mail`, `teams`, `agenda`, `carte`, `phone`, `contacts`, `tools`, `settings`, `projects`) |
+| `data/moi` | l'API par personne, le direct (`Live`), et un sous-paquet par domaine (`mail`, `teams`, `agenda`, `carte`, `phone`, `contacts`, `tools`, `settings`, `projects`, `apps`) |
 | `service` | qui veut la connexion, les notifications, la réponse depuis une notification, le lecteur des notifications du téléphone |
 | `push` | Firebase : le jeton et la réception |
 | `share` | « Partager vers Mika », le raccourci de conversation |
@@ -147,7 +147,7 @@ Les paquets, sous `app/src/main/java/fr/qwartz/mika/` :
 | `ui/shell`, `ui/components`, `ui/theme` | le cadre des rubriques ; ce que les écrans partagent ; le thème |
 | `ui/chat`, `ui/mind`, `ui/viewer`, `ui/login`, `ui/avatar` | la conversation ; « Ce qu'elle fait » ; la visionneuse ; la connexion ; les portraits |
 | `ui/map` | ce qui sert à toute carte (MapLibre) |
-| `ui/projects`, `ui/mail`, `ui/teams`, `ui/agenda`, `ui/carte`, `ui/phone`, `ui/contacts`, `ui/tools`, `ui/settings` | une rubrique du tiroir chacun, et les pages de Paramètres de son domaine |
+| `ui/projects`, `ui/apps`, `ui/mail`, `ui/teams`, `ui/agenda`, `ui/carte`, `ui/phone`, `ui/contacts`, `ui/tools`, `ui/settings` | une rubrique du tiroir chacun, et les pages de Paramètres de son domaine |
 
 Et autour :
 
@@ -158,7 +158,7 @@ Et autour :
 | `app/src/main/assets/` | le style de la carte (`carte/`), le modèle 3D et les portraits (non versionnés) |
 | `app/src/main/res/` | les mots (`values/strings.xml`), les icônes (`drawable/ic_m_*.xml`) |
 | `app/schemas/` | les schémas de la base Room |
-| `tools/` | `vrm_mobile.py` (le modèle 3D), `carte_style.mjs` (le style de la carte), `icones.py` (les icônes) |
+| `tools/` | `vrm_mobile.py` (le modèle 3D), `carte_style.mjs` (le style de la carte), `icones.py` (les icônes), `kit_exemples.py` (les écrans de la vitrine des apps, tels que le serveur les rend) |
 | `maquette/` | la maquette validée |
 | `avatar-lab/` | le labo des portraits, une page à ouvrir dans un navigateur |
 
@@ -180,6 +180,7 @@ Les écrans du tiroir :
 | Sujet | Ce qu'on y trouve | Fiche |
 |---|---|---|
 | Projets | La rubrique après le chat et sa pastille (ce qui t'attend) : l'écran Projets du web en largeur de téléphone, une liste puis son détail en page, un volet « Infos », les formulaires en feuille (ADR 0296) | `docs/projets.md` |
+| Apps | Les apps de la Forge qui ont des écrans : leur liste, une app en page sous la barre de Mika, ses trois navigations, le kit dessiné en Compose, ce que le téléphone fait quand la place manque (ADR 0322) | `docs/apps.md` |
 | Mail | Tes boîtes et celles qu'on te partage, à leur niveau : les réceptions, les boîtes et leurs dossiers, « Ses brouillons », les filtres, la liseuse, écrire | `docs/mail.md` |
 | Teams | Tes comptes Teams et ceux qu'on te partage : les discussions, un fil, « Ses brouillons » quand une de ses réponses attend ta décision | `docs/teams.md` |
 | Agenda | Tes agendas et « L'agenda de Mika », en lecture seule ; sa pastille : tes invitations et ce qu'elle propose (ADR 0309) | `docs/agenda.md` |

@@ -11,7 +11,8 @@ l'annuaire, et ce qu'elle sait nommer (des conversations). Elle ne sait rien de 
 les règles de l'API par personne. Deux sujets ne sont qu'au cache de Teams (``TEAMS_DRAFTS``, ``OUTBOX``) : le service
 les traduit en sujets du contrat, et la boîte d'envoi réveille aussi la connexion en direct de l'extension. L'agenda
 (ADR 0309) dit le sien (``AGENDA`` : ses comptes, ses agendas), que l'API de l'agenda (son lot 4) a fait entrer dans
-le contrat.
+le contrat. Les apps de la Forge (ADR 0322) disent le leur (``APPS`` : une app a écrit dans sa base, l'hôte le dit
+une fois l'appel fini).
 """
 
 from __future__ import annotations
@@ -34,11 +35,12 @@ AGENDA = "agenda"
 PROJECTS = "projects"
 TRIPS = "trips"
 SETTINGS = "settings"
+APPS = "apps"
 TOPICS = (ME, MAIL, MAIL_DRAFTS, MAIL_WORK, TEAMS, TEAMS_REPLIES, TEAMS_WORK, PHONE, PHONE_POSITION, PHONE_PHONES,
-          CONTACTS, AGENDA, PROJECTS, TRIPS, SETTINGS)
+          CONTACTS, AGENDA, PROJECTS, TRIPS, SETTINGS, APPS)
 #: la clé de chaque sujet qui en a une : ce qu'elle nomme (les autres disent tout leur domaine)
 KEYS = {MAIL: "boxes", MAIL_DRAFTS: "boxes", MAIL_WORK: "refs", TEAMS: "conversations", TEAMS_WORK: "conversations",
-        PHONE: "conversations", AGENDA: "calendars", PROJECTS: "projects"}
+        PHONE: "conversations", AGENDA: "calendars", PROJECTS: "projects", APPS: "apps"}
 
 #: ce que seul le cache de Teams dit : un brouillon (son texte, son état) ; la boîte d'envoi de l'extension
 TEAMS_DRAFTS = "teams.drafts"

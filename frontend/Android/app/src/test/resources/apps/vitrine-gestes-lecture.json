@@ -1,0 +1,56 @@
+{
+ "app": "vitrine",
+ "screen": "gestes",
+ "page": {
+  "ui": 1,
+  "blocks": [
+   {
+    "type": "buttons",
+    "items": [
+     {
+      "label": "Simple",
+      "style": "plain",
+      "href": {
+       "screen": "accueil"
+      }
+     },
+     {
+      "label": "Dangereux",
+      "style": "danger",
+      "icon": "trash",
+      "href": {
+       "screen": "listes"
+      }
+     },
+     {
+      "icon": "refresh",
+      "hint": "Actualiser",
+      "style": "plain",
+      "href": {
+       "screen": "gestes"
+      }
+     }
+    ]
+   },
+   {
+    "type": "section",
+    "title": "Un formulaire posé dans l'écran",
+    "icon": "form",
+    "description": "Ses champs sont ceux du manifeste ; l'hôte les vérifie avant d'appeler l'app.",
+    "items": []
+   },
+   {
+    "type": "empty",
+    "icon": "basket",
+    "title": "Pas encore de récolte cette semaine",
+    "text": "Quand il n'y a rien à montrer : une icône, un titre, un mot, un geste."
+   }
+  ]
+ },
+ "params": [],
+ "actions": {},
+ "notes": [],
+ "can": {
+  "act": false
+ }
+}

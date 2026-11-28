@@ -1,11 +1,13 @@
 """Le câblage de la Forge (ADR 0104, 0310) : ses réglages, une base par app, et l'hôte qui fait tourner ses apps —
 les ports ``forge`` et ``forge_settings`` du noyau. Une fois le noyau là, l'hôte en lit ses outils (une app écrite ou
-effacée : ils sont recalculés) et son heure. Le noyau arrête ses processus avec ses ports (``shutdown``)."""
+effacée : ils sont recalculés) et son heure. Ce que ses apps écrivent dans leurs bases va au direct, comme une base
+tenue à côté (``live.Writes``, ADR 0322). Le noyau arrête ses processus avec ses ports (``shutdown``)."""
 
 from __future__ import annotations
 
 from mika.adapters.forge import ForgeBases, ForgeHost
 from mika.app import schema
+from mika.app.domains.forge.live import Writes
 from mika.app.domains.forge.settings import ForgeAppSettings
 from mika.app.domains.forge.store import ForgeSettingsStore
 from mika.app.wiring import Wiring
@@ -21,6 +23,7 @@ def wire(w: Wiring) -> None:
     forge = forge_settings.host = ForgeHost(w.data / "forge", config=forge_settings.values, bases=forge_bases)
     w.ports[NAME], w.ports["forge_settings"] = forge, forge_settings
     w.parts[NAME] = forge
+    w.watched.append(Writes(forge))  # ses écrans se relisent quand une app écrit dans sa base (ADR 0322)
 
 
 def bind(w: Wiring) -> None:

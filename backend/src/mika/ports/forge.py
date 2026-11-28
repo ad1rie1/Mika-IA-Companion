@@ -16,7 +16,8 @@ langage des arguments est dans ``ports/forge_args.py``.
 Ce qu'une app **déclare** pour la console (ses vues, leurs paramètres et leurs
 actions, ses réglages typés) est décrit ici en données : l'hôte le lit du
 manifeste, le plugin le garde (en JSON canonique, ``AppInfo.ui``) dans sa
-tranche pour rendre les formulaires sans relire le disque.
+tranche pour rendre les formulaires sans relire le disque. Ses **écrans**, pour
+les personnes qu'elle sert (ADR 0322), aussi : ``AppInterface``.
 """
 
 from __future__ import annotations
@@ -133,6 +134,150 @@ class AppViewSpec:
         return next((a for a in self.actions if a.key == key), None)
 
 
+# ── Ce qu'une app déclare pour les personnes : ses écrans (ADR 0322) ──────
+
+
+@dataclass(frozen=True, slots=True)
+class ScreenField:
+    """Un champ d'une action d'écran : ce que l'hôte vérifie (son ``ArgSpec``) et ce que le client montre en plus —
+    les libellés de ses choix, son unité, son groupe, son exemple, s'il prend toute la largeur."""
+
+    key: str
+    type: str = "text"
+    label: str = ""
+    description: str = ""
+    required: bool = False
+    default: Any = None
+    choices: tuple[tuple[str, str], ...] = ()
+    lo: float | None = None
+    hi: float | None = None
+    max_length: int = 0
+    unit: str = ""
+    group: str = ""
+    placeholder: str = ""
+    wide: bool = False
+
+    def json(self) -> dict[str, Any]:
+        """Ce qu'un client reçoit de ce champ (``protocole-moi.md``, les apps)."""
+        out: dict[str, Any] = {"key": self.key, "type": self.type, "label": self.label}
+        for name, value in (("description", self.description), ("unit", self.unit), ("group", self.group),
+                            ("placeholder", self.placeholder)):
+            if value:
+                out[name] = value
+        for name, value in (("default", self.default), ("min", self.lo), ("max", self.hi)):
+            if value is not None:
+                out[name] = value
+        if self.required:
+            out["required"] = True
+        if self.wide:
+            out["wide"] = True
+        if self.max_length:
+            out["max_length"] = self.max_length
+        if self.choices:
+            out["choices"] = [list(c) for c in self.choices]
+        return out
+
+
+@dataclass(frozen=True, slots=True)
+class AppScreenAction:
+    """Une action d'un écran : ``action_<écran>_<clé>(api, data)`` rend ``{ok, message}`` (et ``go``)."""
+
+    key: str
+    label: str
+    function: str
+    description: str = ""
+    confirm: str = ""
+    danger: bool = False
+    icon: str = ""
+    submit: str = ""
+    fields: tuple[ScreenField, ...] = ()
+    #: ses champs dans le vocabulaire commun : ``check_args`` les vérifie avant d'appeler l'app
+    specs: tuple[ArgSpec, ...] = ()
+
+    def json(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"key": self.key, "label": self.label, "fields": [f.json() for f in self.fields]}
+        for name, value in (("description", self.description), ("confirm", self.confirm), ("danger", self.danger),
+                            ("icon", self.icon), ("submit", self.submit)):
+            if value:
+                out[name] = value
+        return out
+
+
+@dataclass(frozen=True, slots=True)
+class AppScreenSpec:
+    """Un écran : ``screen_<clé>(api, params)`` rend un écran du kit (``plugins/forge/kit.py``). Un écran qui a un
+    ``parent`` est un écran de détail : hors de la navigation, on l'atteint par un lien."""
+
+    key: str
+    label: str
+    function: str
+    icon: str = ""
+    description: str = ""
+    parent: str = ""
+    group: str = ""
+    params: tuple[AppParam, ...] = ()
+    actions: tuple[AppScreenAction, ...] = ()
+
+    def action(self, key: str) -> AppScreenAction | None:
+        return next((a for a in self.actions if a.key == key), None)
+
+    def json(self) -> dict[str, Any]:
+        """Ce qu'un client reçoit de cet écran dans la liste des apps (sans ses actions, que l'écran rendu porte)."""
+        out: dict[str, Any] = {"key": self.key, "label": self.label}
+        for name, value in (("icon", self.icon), ("parent", self.parent), ("group", self.group)):
+            if value:
+                out[name] = value
+        return out
+
+
+@dataclass(frozen=True, slots=True)
+class AppInterface:
+    """L'interface d'une app : son icône, sa couleur, sa navigation sur un téléphone, ses écrans."""
+
+    icon: str
+    color: str
+    nav: str
+    screens: tuple[AppScreenSpec, ...] = ()
+
+    def screen(self, key: str) -> AppScreenSpec | None:
+        return next((s for s in self.screens if s.key == key), None)
+
+    @property
+    def first(self) -> AppScreenSpec | None:
+        """L'écran qui s'ouvre : le premier sans parent."""
+        return next((s for s in self.screens if not s.parent), None)
+
+
+def _screen_field(f: Mapping[str, Any]) -> ScreenField:
+    return ScreenField(str(f["key"]), str(f.get("type") or "text"), str(f.get("label") or f["key"]),
+                       str(f.get("description") or ""), bool(f.get("required")), f.get("default"), _pairs(f.get("choices")),
+                       number_or_none(f.get("min")), number_or_none(f.get("max")), int(f.get("max_length") or 0),
+                       str(f.get("unit") or ""), str(f.get("group") or ""), str(f.get("placeholder") or ""),
+                       bool(f.get("wide")))
+
+
+def interface_spec(raw: Mapping[str, Any] | None) -> AppInterface | None:
+    """L'interface normalisée par la relecture (``read_manifest``), en specs ; ``None`` sans interface."""
+    if not raw:
+        return None
+    screens = []
+    for s in raw.get("screens") or ():
+        actions = tuple(AppScreenAction(str(a["key"]), str(a.get("label") or a["key"]), str(a["function"]),
+                                        str(a.get("description") or ""), str(a.get("confirm") or ""),
+                                        bool(a.get("danger")), str(a.get("icon") or ""), str(a.get("submit") or ""),
+                                        tuple(_screen_field(f) for f in a.get("fields") or ()),
+                                        arg_specs(a.get("fields") or ()))
+                        for a in s.get("actions") or ())
+        params = tuple(AppParam(str(p["key"]), str(p.get("label") or p["key"]), str(p.get("kind") or "search"),
+                                _pairs(p.get("choices")), str(p.get("default") or ""))
+                       for p in s.get("params") or ())
+        screens.append(AppScreenSpec(str(s["key"]), str(s.get("label") or s["key"]), str(s["function"]),
+                                     str(s.get("icon") or ""), str(s.get("description") or ""),
+                                     str(s.get("parent") or ""), str(s.get("group") or ""), params, actions))
+    return AppInterface(str(raw.get("icon") or "apps"), str(raw.get("color") or "indigo"), str(raw.get("nav") or "tabs"),
+                        tuple(screens))
+
+
 @dataclass(frozen=True, slots=True)
 class AppUI:
     """La surface déclarée d'une app, relue de son JSON canonique."""
@@ -142,6 +287,8 @@ class AppUI:
     tools: tuple[str, ...] = ()
     #: les fonctions que l'hôte accepte d'appeler (fixes présentes, et déclarées)
     functions: tuple[str, ...] = ()
+    #: ses écrans, pour les personnes (ADR 0322)
+    interface: AppInterface | None = None
 
     def view(self, key: str) -> AppViewSpec | None:
         return next((v for v in self.views if v.key == key), None)
@@ -182,6 +329,8 @@ class AppInfo:
     fingerprint: str = ""
     #: les domaines qu'elle dit appeler (``allowed_domains`` : une indication, son réseau est libre — ADR 0105)
     domains: tuple[str, ...] = ()
+    #: ses écrans, pour les personnes qu'elle sert (ADR 0322) ; ``None`` : elle n'en a pas
+    interface: AppInterface | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -284,12 +433,22 @@ class ForgePort(Protocol):
 
     async def call(self, app: str, method: str, args: dict[str, Any] | None = None, *,
                    timeout_s: float = 5.0, max_result: int = 64_000, cache_s: float = 0.0,
-                   secrets: bool = True) -> CallResult:
-        """Appelle une fonction **déclarée** (ou fixe) de l'app. ``cache_s`` : une vue
-        déjà rendue avec les mêmes paramètres et réglages depuis moins que ça est resservie.
-        ``secrets`` : l'app lit-elle ses réglages secrets (faux : ``api.config`` les rend vides) — l'appelant
-        le décide d'après la version qu'un opérateur a validée."""
+                   secrets: bool = True, user: Mapping[str, str] | None = None) -> CallResult:
+        """Appelle une fonction **déclarée** (ou fixe) de l'app. ``cache_s`` : une vue ou un écran
+        déjà rendus avec les mêmes paramètres et réglages (et pour la même personne) depuis moins que ça sont
+        resservis. ``secrets`` : l'app lit-elle ses réglages secrets (faux : ``api.config`` les rend vides) —
+        l'appelant le décide d'après la version qu'un opérateur a validée. ``user`` : qui regarde un écran ou fait
+        une action (``{"key", "name"}``, ADR 0322) — l'app le lit par ``api.user`` ; ``None`` ailleurs."""
         ...
+
+    async def image(self, app: str, url: str) -> tuple[bytes, str]:
+        """Une image qu'un écran de l'app nomme (ADR 0322), allée chercher par l'hôte comme ses requêtes (Internet
+        seulement), sa sorte reconnue à ses premiers octets : (octets, sorte). ``ForgeRefused`` dit pourquoi pas."""
+        ...
+
+    def on_write(self, fn: Callable[[str], Any]) -> None:
+        """Être prévenu, une fois l'appel fini, qu'une app a écrit dans sa base (son nom) : ce que ses écrans
+        montrent a pu changer (le direct, ADR 0308, 0322). Appelé depuis le fil qui a fait l'appel."""
 
     def logs(self, app: str, n: int = 20) -> list[str]: ...
 
@@ -322,7 +481,8 @@ CONFIG_KINDS: Mapping[str, str] = {"str": "text", "text": "textarea", "int": "in
                                    "bool": "bool", "secret": "secret", "select": "select", "lines": "lines"}
 #: types de champ d'action → sorte de champ de la console
 FIELD_KINDS: Mapping[str, str] = {"text": "text", "textarea": "textarea", "int": "int", "number": "float",
-                                  "bool": "bool", "select": "select", "email": "text", "url": "text", "lines": "lines"}
+                                  "bool": "bool", "select": "select", "email": "text", "url": "text", "lines": "lines",
+                                  "date": "text"}
 
 
 def form_field(key: str, kind: str, label: str, *, help: str = "", group: str = "", required: bool = False,
@@ -379,10 +539,13 @@ def view_specs(raw: Sequence[Mapping[str, Any]]) -> tuple[AppViewSpec, ...]:
 
 
 def ui_dump(views: Sequence[Mapping[str, Any]], config: Sequence[Mapping[str, Any]], tools: Sequence[str] = (),
-            functions: Sequence[str] = ()) -> str:
+            functions: Sequence[str] = (), interface: Mapping[str, Any] | None = None) -> str:
     """Le JSON canonique d'une surface normalisée (ce que l'hôte a validé)."""
-    return json.dumps({"views": list(views), "config": list(config), "tools": list(tools),
-                       "functions": sorted(functions)}, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    surface: dict[str, Any] = {"views": list(views), "config": list(config), "tools": list(tools),
+                               "functions": sorted(functions)}
+    if interface:  # seulement s'il y en a une : la surface des autres apps ne change pas (ADR 0322)
+        surface["interface"] = dict(interface)
+    return json.dumps(surface, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str)
 
 
 @functools.lru_cache(maxsize=128)
@@ -394,6 +557,6 @@ def ui_load(text: str) -> AppUI:
         data = json.loads(text)
         return AppUI(view_specs(data.get("views") or ()), config_form(data.get("config") or ()),
                      tuple(str(t) for t in data.get("tools") or ()),
-                     tuple(str(f) for f in data.get("functions") or ()))
+                     tuple(str(f) for f in data.get("functions") or ()), interface_spec(data.get("interface")))
     except (ValueError, TypeError, KeyError, AttributeError):
         return AppUI()

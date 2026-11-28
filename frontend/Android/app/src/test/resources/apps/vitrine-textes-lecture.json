@@ -1,0 +1,138 @@
+{
+ "app": "vitrine",
+ "screen": "textes",
+ "page": {
+  "ui": 1,
+  "blocks": [
+   {
+    "type": "split",
+    "main": [
+     {
+      "type": "text",
+      "style": "title",
+      "icon": "leaf",
+      "text": "Le potager en novembre"
+     },
+     {
+      "type": "text",
+      "style": "lead",
+      "text": "Le mois où l'on prépare plus qu'on ne récolte."
+     },
+     {
+      "type": "text",
+      "text": "Il reste à **pailler** les fraisiers et à semer la *mâche* :\n- avant le premier gel ;\n- sur un sol encore tiède.\nLe détail est sur [un site de jardinage](https://fr.wikipedia.org/wiki/Potager)."
+     },
+     {
+      "type": "text",
+      "style": "quote",
+      "text": "À la Sainte-Catherine, tout bois prend racine."
+     },
+     {
+      "type": "text",
+      "style": "caption",
+      "text": "Relevé le 25 novembre."
+     }
+    ],
+    "side": [
+     {
+      "type": "note",
+      "tone": "info",
+      "text": "Un encadré « info »."
+     },
+     {
+      "type": "note",
+      "tone": "ok",
+      "text": "Un encadré « ok »."
+     },
+     {
+      "type": "note",
+      "tone": "warn",
+      "text": "Un encadré « warn »."
+     },
+     {
+      "type": "note",
+      "tone": "danger",
+      "text": "Un encadré « danger »."
+     },
+     {
+      "type": "note",
+      "tone": "accent",
+      "text": "Un encadré « accent »."
+     },
+     {
+      "type": "note",
+      "tone": "muted",
+      "text": "Un encadré « muted »."
+     }
+    ]
+   },
+   {
+    "type": "divider",
+    "label": "les images"
+   },
+   {
+    "type": "gallery",
+    "columns": 4,
+    "ratio": "square",
+    "items": [
+     {
+      "src": "/api/moi/apps/vitrine/image?u=https%3A%2F%2Fpicsum.photos%2Fseed%2Ftomates%2F640%2F400&s=c2lnbmF0dXJl",
+      "title": "Tomates",
+      "subtitle": "à récolter",
+      "href": {
+       "screen": "plant",
+       "params": {
+        "nom": "Tomates"
+       }
+      }
+     },
+     {
+      "src": "/api/moi/apps/vitrine/image?u=https%3A%2F%2Fpicsum.photos%2Fseed%2Fcourgettes%2F640%2F400&s=c2lnbmF0dXJl",
+      "title": "Courgettes",
+      "subtitle": "en fleurs",
+      "href": {
+       "screen": "plant",
+       "params": {
+        "nom": "Courgettes"
+       }
+      }
+     },
+     {
+      "src": "/api/moi/apps/vitrine/image?u=https%3A%2F%2Fpicsum.photos%2Fseed%2Fbasilic%2F640%2F400&s=c2lnbmF0dXJl",
+      "title": "Basilic",
+      "subtitle": "à arroser",
+      "href": {
+       "screen": "plant",
+       "params": {
+        "nom": "Basilic"
+       }
+      }
+     },
+     {
+      "src": "/api/moi/apps/vitrine/image?u=https%3A%2F%2Fpicsum.photos%2Fseed%2Fpotimarrons%2F640%2F400&s=c2lnbmF0dXJl",
+      "title": "Potimarrons",
+      "subtitle": "à récolter",
+      "href": {
+       "screen": "plant",
+       "params": {
+        "nom": "Potimarrons"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "type": "image",
+    "src": "/api/moi/apps/vitrine/image?u=https%3A%2F%2Fpicsum.photos%2Fseed%2Fjardin%2F640%2F400&s=c2lnbmF0dXJl",
+    "ratio": "banner",
+    "caption": "Le jardin, vu de la serre."
+   }
+  ]
+ },
+ "params": [],
+ "actions": {},
+ "notes": [],
+ "can": {
+  "act": false
+ }
+}

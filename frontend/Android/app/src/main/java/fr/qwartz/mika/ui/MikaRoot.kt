@@ -48,6 +48,8 @@ import fr.qwartz.mika.data.auth.Session
 import fr.qwartz.mika.data.files.MikaFileRefs
 import fr.qwartz.mika.data.settings.Settings
 import fr.qwartz.mika.ui.agenda.AgendaEventScreen
+import fr.qwartz.mika.ui.apps.AppPageScreen
+import fr.qwartz.mika.ui.apps.AppsScreen
 import fr.qwartz.mika.ui.agenda.AgendaFormScreen
 import fr.qwartz.mika.ui.agenda.AgendaHerScreen
 import fr.qwartz.mika.ui.agenda.AgendaInvitationsScreen
@@ -180,6 +182,7 @@ private fun SignedIn(graph: AppGraph, deepLink: String?, onDeepLinkHandled: () -
             replace = { route -> stack = stack.replaceTop(route) },
             back = { stack.pop()?.let { stack = it } },
             openDrawer = { scope.launch { drawer.open() } },
+            within = { inside, target, fallback -> stack = stack.within(inside, target, fallback) },
         )
     }
     // le sort d'un envoi de Mail fini après qu'on a quitté « Écrire » : dit où qu'on soit
@@ -261,6 +264,9 @@ private fun Screen(graph: AppGraph, stack: BackStack, shell: Shell) {
         is Route.ProjectTicket -> TicketScreen(graph, top)
         is Route.ProjectCode -> CodeScreen(graph, top)
         is Route.ProjectPage -> SheetPageScreen(graph, top)
+        // Apps (ADR 0322) : la rubrique, puis un écran d'une app en page, dessiné par le kit
+        Route.Apps -> AppsScreen(graph, if (stack.routes.size <= 2) BarNav.DRAWER else BarNav.BACK)
+        is Route.AppPage -> AppPageScreen(graph, top)
         Route.Mail -> MailListScreen(graph)
         is Route.MailMessage -> MailReaderScreen(graph, top.ref)
         Route.MailDrafts -> MailDraftsScreen(graph)

@@ -176,16 +176,19 @@ object Topics {
     const val PROJECTS = "projects"
     const val TRIPS = "trips"
     const val SETTINGS = "settings"
+    /** Les apps de la Forge (ADR 0322) : une app nommée a écrit dans sa base ; sans clé, la liste des apps. */
+    const val APPS = "apps"
 
     val ALL: List<String> = listOf(
         ME, MAIL, MAIL_DRAFTS, MAIL_WORK, TEAMS, TEAMS_REPLIES, TEAMS_WORK, PHONE, PHONE_POSITION, PHONE_PHONES,
-        CONTACTS, AGENDA, PROJECTS, TRIPS, SETTINGS,
+        CONTACTS, AGENDA, PROJECTS, TRIPS, SETTINGS, APPS,
     )
 
     /** La clé de chaque sujet qui en a une : ce qu'elle nomme (les autres disent tout leur domaine). */
     val KEYS: Map<String, String> = mapOf(
         MAIL to "boxes", MAIL_DRAFTS to "boxes", MAIL_WORK to "refs", TEAMS to "conversations",
         TEAMS_WORK to "conversations", PHONE to "conversations", AGENDA to "calendars", PROJECTS to "projects",
+        APPS to "apps",
     )
 }
 

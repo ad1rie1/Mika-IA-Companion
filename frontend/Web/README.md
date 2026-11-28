@@ -1,7 +1,7 @@
 # Mika — le client de tous les jours (`frontend/Web`)
 
 Le client web de chaque personne qui a un compte (ADR 0187) : le chat avec Mika (et le mode pro pour une
-opératrice), puis Projets, Outils, Mail, Teams, Téléphone, Agenda, Contacts, Carte et Paramètres. Il a la forme de
+opératrice), puis Projets, Apps, Outils, Mail, Teams, Téléphone, Agenda, Contacts, Carte et Paramètres. Il a la forme de
 la maquette validée (`maquette/`, à ne pas modifier) et parle au moteur par le protocole du chat
 (`backend/docs/protocole-chat.md`) et par l'API par personne (`backend/docs/protocole-moi.md`) : chaque écran ne
 montre que ce qui est à la personne connectée, ou qu'on lui partage (ADR 0188). La console des opérateurs est
@@ -110,6 +110,7 @@ sont :
 |---|---|---|
 | Chat | Le fil, le champ, les cartes d'accord, les fichiers et leur visionneuse, ses notes de carte en miniatures, sa colonne ; le mode pro, 👍/👎, « Tout accepter » pour une opératrice | `docs/chat.md` |
 | Projets | « À faire », la grille, la fiche d'un projet (objectifs et diagramme, tickets, activité, dépendances, listes, réglages), son code (fichiers, commits, pull requests, CI) et sa documentation (l'éditeur Milkdown) | `docs/projets.md` |
+| Apps | Les apps de la Forge qui ont des écrans pour toi : leur accueil, chaque app dessinée par le kit (ADR 0322), ses gestes, son direct | `docs/apps.md` |
 | Mail | Tes boîtes et celles qu'on te partage, la liste et la liseuse, ce que son tri en a fait, ranger, écrire, « Préremplir », « Corriger », ses brouillons ; Paramètres › Comptes mail | `docs/mail.md` |
 | Teams | Tes discussions et leur fil, réactions, photos, « Citer », écrire par l'extension, « Préremplir », ses réponses ; Paramètres › Teams | `docs/teams.md` |
 | Téléphone | Les conversations lues par l'application, ses propositions, ta position sur la carte ; Paramètres › Téléphones | `docs/telephone.md` |

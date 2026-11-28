@@ -84,6 +84,7 @@ from mika.plugins.forge import (
     written_draft,
 )
 from mika.plugins.forge.access import app_lines
+from mika.plugins.forge.screens import WHO_NAME, fields_of, went
 from mika.plugins.forge.signals import calls_today
 from mika.plugins.forge.tools import NoArgs
 from mika.plugins.forge.views import (
@@ -910,14 +911,29 @@ def _declared(s: ForgeState, name: str, fixed: dict[str, str]) -> tuple[AppViewS
     return (view, action) if view is not None and action is not None else None
 
 
+def _screen_action(s: ForgeState, name: str, fixed: dict[str, str]) -> Any:
+    """L'action d'un écran que nomme le formulaire (``ecran``, ``action`` : ADR 0322), ou ``None``."""
+    iface = _ui(s, name).interface
+    screen = iface.screen(str(fixed.get("ecran") or "")) if iface is not None else None
+    return screen.action(str(fixed.get("action") or "")) if screen is not None else None
+
+
 def _act_fields(s: ForgeState, frame: Frame, key: str, fixed: dict[str, str]) -> tuple[FormField, ...]:
-    got = _declared(s, key or str(fixed.get("app") or ""), fixed)
-    if got is None:
-        return ()
-    _, action = got
+    name = key or str(fixed.get("app") or "")
+    if fixed.get("ecran"):  # un geste depuis un écran de l'app, au nom d'une personne (ADR 0322)
+        action = _screen_action(s, name, fixed)
+        if action is None:
+            return ()
+        fields = fields_of(action)
+    else:
+        got = _declared(s, name, fixed)
+        if got is None:
+            return ()
+        action = got[1]
+        fields = action.fields
     confirm = (form_field("confirmer", "bool", f"Je confirme : {action.confirm}", order=10_000),) if action.confirm \
         else ()
-    return (*action.fields, *confirm)
+    return (*fields, *confirm)
 
 
 def _check(action: Any, data: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
@@ -938,6 +954,8 @@ async def _act(s: ForgeState, frame: Frame, data: Any, ctx: ActionContext) -> Do
     if app.broken:
         raise Refused(f"Cette app est cassée ({_clip(app.broken, 200)}) : « Activer » la relance d'abord.")
     info = _info(ctx, name)
+    if data.get("ecran"):
+        return await _act_on_screen(s, frame, data, ctx, name, app, info)
     view = next((v for v in info.views if v.key == data.get("vue")), None)
     action = view.action(str(data.get("action") or "")) if view is not None else None
     if view is None or action is None:
@@ -958,6 +976,40 @@ async def _act(s: ForgeState, frame: Frame, data: Any, ctx: ActionContext) -> Do
     ok = r.value["ok"]
     message = str(r.value.get("message") or ("Fait." if ok else "L'app a refusé."))[:MESSAGE_MAX]
     return Done(drafts=drafts, message=message, tone="ok" if ok else "warn")
+
+
+async def _act_on_screen(s: ForgeState, frame: Frame, data: dict[str, Any], ctx: ActionContext, name: str, app: App,
+                         info: AppInfo) -> Done:
+    """Un geste depuis un écran de l'app (ADR 0322) : l'action déclarée de cet écran, ses données vérifiées comme un
+    formulaire, l'app appelée au nom de qui agit (``api.user`` : sa clé, son nom). Ce que l'app rend en plus de
+    ``{ok, message}`` — l'écran où envoyer la personne (``go``) — va dans ``Done.show``. Qui a le droit d'agir, c'est
+    l'appelant qui l'a jugé (l'API par personne, par les lignes d'accès de son projet)."""
+    screen = info.interface.screen(str(data.get("ecran") or "")) if info.interface is not None else None
+    action = screen.action(str(data.get("action") or "")) if screen is not None else None
+    if screen is None or action is None:
+        raise Refused("Cette action n'existe plus (l'app a changé) : recharge l'écran.")
+    if action.confirm and not data.get("confirmer"):
+        raise Refused("Confirmation manquante.", {"confirmer": f"coche pour confirmer : {action.confirm}"})
+    payload, errors = check_args(action.specs, data, defaults=False, strict=False)
+    if errors:
+        raise Refused("Le formulaire a des erreurs.", errors)
+    payload = {k: v for k, v in payload.items() if k in {f.key for f in action.fields}}  # rien des champs fixes
+    # sa personne, comme l'écran qu'elle regarde et comme forge_test (``identity.person`` de son adresse)
+    who = str(frame.get(identity_c.PERSON(ctx.by)) or ctx.by)
+    user = {"key": who, "name": str(data.get(WHO_NAME) or ctx.by)[:80]}
+    r = await _port(ctx).call(name, action.function, payload, timeout_s=ACTION_TIMEOUT_S, secrets=trusted(app),
+                              user=user)
+    p = params(frame.env.params_of("forge", frame.root))
+    drafts = tuple(outcomes(name, app, [r], ctx.now, p, breaker=False,  # jamais compté contre l'app
+                            concern=concerns(frame, app)))
+    if not r.ok:
+        return Done(drafts=drafts, message=f"L'action de l'app a échoué : {r.error}"[:MESSAGE_MAX], tone="danger")
+    if not _is_answer(r.value):
+        return Done(drafts=drafts, message="L'app n'a pas rendu {ok, message} : rien à dire de plus.", tone="warn")
+    ok = r.value["ok"]
+    message = str(r.value.get("message") or ("Fait." if ok else "L'app a refusé."))[:MESSAGE_MAX]
+    go = went(r.value, info)
+    return Done(drafts=drafts, message=message, tone="ok" if ok else "warn", show=(go,) if go is not None else ())
 
 
 FORGE.action("agir", title="Agir", args=NoArgs, emits=[EMITTED, c.SIGNALED, c.QUEUED, c.RAISED], fields=_act_fields,

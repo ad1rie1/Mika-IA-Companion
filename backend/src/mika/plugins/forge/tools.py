@@ -49,6 +49,7 @@ from mika.plugins.forge import (
     forge_port,
     guide,
     has_secrets,
+    kit,
     outcomes,
     params,
     rules_of,
@@ -59,6 +60,7 @@ from mika.plugins.forge import (
     written_draft,
 )
 from mika.plugins.forge.install import install_draft
+from mika.plugins.forge.screens import SCREEN_MAX_BYTES, SCREEN_TIMEOUT_S, failure, screen_params
 from mika.plugins.forge.views import (
     VIEW_MAX_BYTES,
     VIEW_TIMEOUT_S,
@@ -108,7 +110,8 @@ class WriteArgs(BaseModel):
 #: outils, une action — tout ce qu'elle écrit (ADR 0104). Un essai est un vrai passage (ADR 0105) : ce qu'il range
 #: reste dans sa base, ce qu'il signale part dans sa file ; seul un événement d'exemple est inventé. Jamais compté
 #: contre l'app.
-TESTABLE = r"^(tick|context|on_event|view|view_[a-z0-9_]+|tool_[a-z0-9_]+|action_[a-z0-9_]+|service_[a-z0-9_]+)$"
+TESTABLE = (r"^(tick|context|on_event|view|view_[a-z0-9_]+|screen_[a-z0-9_]+|tool_[a-z0-9_]+|action_[a-z0-9_]+"
+            r"|service_[a-z0-9_]+)$")
 
 
 class TestArgs(BaseModel):
@@ -119,7 +122,7 @@ class TestArgs(BaseModel):
 
 class HelpArgs(BaseModel):
     sujet: Literal["manifeste", "outils", "reseau", "vues", "actions", "reglages", "blocs", "base", "veille",
-                   "exemple"] = "manifeste"
+                   "exemple", "interface", "composants"] = "manifeste"
 
 
 #: les deux fichiers d'une app, par leur nom court (ses outils de fichiers, ADR 0105)
@@ -552,7 +555,7 @@ def _tested(r: Any, verdict: str = "", *, invalid: bool = False, fate: str = "",
 
 #: ce qui prouve, à l'essai : ce que l'app fait pour de vrai — un battement, un service, un outil, une vue, une
 #: action ; ni sa ligne de contexte ni un événement inventé (ADR 0161)
-PROVING = ("tick", "service_", "tool_", "view", "action_")
+PROVING = ("tick", "service_", "tool_", "view", "screen_", "action_")
 
 
 def proves(app: App | None, ctx: Any, method: str) -> bool:
@@ -590,9 +593,13 @@ async def forge_test(args: TestArgs, ctx: Any) -> Any:
     if args.method.startswith("view"):
         return await _settled(ctx, args.app, app, await _test_view(port, args.app, args.method, args.args,
                                                                    trusted(app), made=made))
+    if args.method.startswith("screen_"):
+        return await _settled(ctx, args.app, app, await _test_screen(port, args.app, args.method, args.args,
+                                                                     trusted(app), who_tries(ctx.frame), made=made))
     frame: Frame = ctx.frame
     info = port.info(args.app)
     verdict, payload = "", {}
+    user = None
     if args.method.startswith("tool_"):
         tool = next((t for t in info.tools if t.name == args.method[5:]), None) if info is not None else None
         if tool is None:
@@ -601,8 +608,11 @@ async def forge_test(args: TestArgs, ctx: Any) -> Any:
         if errors:
             return ToolResult(ok=False, content=bad_args(tool, errors))
     elif args.method.startswith("action_"):
-        action = next((a for v in (info.views if info is not None else ()) for a in v.actions
+        screens = info.interface.screens if info is not None and info.interface is not None else ()
+        action = next((a for v in (*(info.views if info is not None else ()), *screens) for a in v.actions
                        if a.function == args.method), None)
+        if any(a.function == args.method for sc in screens for a in sc.actions):
+            user = who_tries(frame)  # une action d'écran sait qui agit (ADR 0322) : celle de qui elle sert
         if action is None:
             return ToolResult(ok=False, content=phrase("forge.tools.test.no_action", action=args.method))
         # vérifiées comme la console les vérifie : chaque champ déclaré présent et typé (ADR 0161)
@@ -615,7 +625,7 @@ async def forge_test(args: TestArgs, ctx: Any) -> Any:
                    **args.args}
     p = params(frame.env.params_of("forge", frame.root))
     r = await port.call(args.app, args.method, payload, timeout_s=timeout_of(info, args.method, p),
-                        secrets=trusted(app))
+                        secrets=trusted(app), user=user)
     # un essai est un vrai passage : ce qu'il range reste dans la base, ce qu'il signale ou émet part comme au passage
     # planifié — sinon ce qu'il a rangé n'est plus « nouveau » au passage suivant, et ne serait jamais signalé (sonde
     # du 2026-10-13) ; seul un événement d'exemple est inventé. Jamais compté contre l'app.
@@ -654,6 +664,34 @@ async def _test_view(port: Any, app: str, method: str, raw: dict[str, Any], secr
     invalid = is_invalid(blocks)
     verdict = phrase("forge.tools.test.invalid", why=blocks[0].text) if invalid else summary(blocks)
     return _tested(r, verdict + said, invalid=invalid, made=made)
+
+
+def who_tries(frame: Frame) -> dict[str, str]:
+    """Qui regarde un écran qu'elle essaie (``api.user``, ADR 0322) : la première personne dont elle s'occupe — un
+    essai est un vrai passage, ce qu'il range l'est à son nom."""
+    owners = tuple(frame.get(identity_c.OWNERS) or ())
+    key = str(owners[0]) if owners else "essai"
+    return {"key": key, "name": (identity_c.person_name(frame, key) or key) if owners else "Essai"}
+
+
+async def _test_screen(port: Any, app: str, method: str, raw: dict[str, Any], secrets: bool, user: dict[str, str],
+                       *, made: bool = False) -> ToolResult:
+    """Un écran rendu et décodé comme pour une personne : valide (et ce qu'il contient), ou le chemin de son premier
+    défaut ; une seconde fois sans ses gestes, pour qui ne peut que lire, ne dit rien de plus (ADR 0322)."""
+    info = port.info(app)
+    iface = info.interface if info is not None else None
+    spec = next((sc for sc in iface.screens if sc.function == method), None) if iface is not None else None
+    if info is None or spec is None:
+        return ToolResult(ok=False, content=phrase("forge.tools.test.no_screen", screen=method))
+    values, notes = screen_params(spec, {k: str(v).lower() if isinstance(v, bool) else str(v) for k, v in raw.items()})
+    r = await port.call(app, method, values, timeout_s=SCREEN_TIMEOUT_S, max_result=SCREEN_MAX_BYTES,
+                        secrets=secrets, user=user)
+    said = "".join(f"\n{n}" for n in notes)
+    if not r.ok:
+        return _tested(r, failure(spec.label, r) + said, made=made)
+    got = kit.decode(r.value, iface, spec)
+    verdict = phrase("forge.tools.test.invalid", why=got.error) if not got.ok else got.summary()
+    return _tested(r, verdict + said, invalid=not got.ok, made=made)
 
 
 @FORGE.tool("forge_logs", description=phrase("forge.tools.logs.description"),

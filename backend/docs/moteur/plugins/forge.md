@@ -4,12 +4,12 @@ Les petites apps qu'elle écrit, essaie et fait tourner, chacune dans un projet,
 
 | | |
 |---|---|
-| Plugin | `plugins/forge/` (`tools.py`, `access.py`, `calls.py`, `install.py`, `guide.py`) |
+| Plugin | `plugins/forge/` (`tools.py`, `access.py`, `calls.py`, `install.py`, `guide.py` ; ses écrans : `kit.py`, `screens.py`) |
 | Port | `ports/forge.py` (`ForgePort`) |
 | Adaptateur | `adapters/forge/` (l'hôte, sous bubblewrap ; une base par app : `bases.py`) |
 | Domaine | `app/domains/forge/` |
-| Exemple | `examples/forge/veille_hn/` |
-| Décisions | 0005, 0023, 0039, 0101, 0104, 0105, 0128, 0133, 0161 |
+| Exemples | `examples/forge/veille_hn/`, `examples/forge/vitrine/` (ses écrans) |
+| Décisions | 0005, 0023, 0039, 0101, 0104, 0105, 0128, 0133, 0161, 0322 |
 
 ## Les règles à ne pas casser
 
@@ -32,3 +32,9 @@ Les petites apps qu'elle écrit, essaie et fait tourner, chacune dans un projet,
   nées de `APP_VITAL`.
 - Sur accord, l'appel est proposé (capacité `forge.call`) ; ce qu'il rend revient comme un contenu (`forge.answered`)
   et porte ce qu'elle en garde (`vocab.access.KEEP_FLOORS`, ADR 0128).
+
+## Ses écrans, pour les personnes (ADR 0322)
+
+Une app peut déclarer une `interface` : des écrans que les personnes qu'elle sert ouvrent dans leurs clients, un JSON
+de blocs du kit que chaque client dessine. Ses règles, son kit, ses droits et son direct :
+`docs/moteur/plugins/forge/interface.md` ; ses routes : `docs/protocole-moi/apps.md`.

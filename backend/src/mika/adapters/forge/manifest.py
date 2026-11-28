@@ -24,11 +24,29 @@ devient la vue « principale ») :
 
 La vue ``jour`` s'écrit ``view_jour(api, params)`` ; l'action,
 ``action_jour_rafraichir(api, data)``.
+
+**Ses écrans** (ADR 0322), pour les personnes qu'elle sert, dans leurs clients :
+
+.. code-block:: yaml
+
+    interface:
+      icon: cart
+      color: green
+      nav: tabs
+      screens:
+        - key: liste
+          label: Liste
+          actions: [{key: ajouter, label: Ajouter, fields: [{key: nom, type: text, required: true}]}]
+        - {key: recette, label: Recette, parent: liste, params: [{key: id, label: Recette}]}
+
+L'écran ``liste`` s'écrit ``screen_liste(api, params)`` ; son action, ``action_liste_ajouter(api, data)``. Une
+clé d'écran n'est jamais celle d'une vue : leurs actions donneraient la même fonction.
 """
 
 from __future__ import annotations
 
 import ast
+import datetime
 import re
 from collections.abc import Mapping
 from typing import Any
@@ -37,6 +55,7 @@ import yaml
 
 from mika.kernel import schedule
 from mika.kernel.inspect import is_page_param
+from mika.ports import forge_kit as kit
 
 TOOL = re.compile(r"^[a-z][a-z0-9_]{1,30}$")
 #: le nom d'un service (``service_<nom>``) — « tick » est celui du rythme principal (``schedule``)
@@ -67,12 +86,18 @@ MAX_SOURCE = 200_000
 MAX_MANIFEST = 16_000
 
 CONFIG_TYPES = ("str", "text", "int", "float", "bool", "secret", "select", "lines")
-FIELD_TYPES = ("text", "textarea", "int", "number", "bool", "select", "email", "url", "lines")
+FIELD_TYPES = ("text", "textarea", "int", "number", "bool", "select", "email", "url", "lines", "date")
+#: un jour, tel qu'un champ ``date`` le porte
+DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 PARAM_KINDS = ("search", "select", "int", "bool")
 #: les paramètres que la console garde pour elle (``page`` est donné à chaque vue)
 RESERVED_PARAMS = frozenset({"page", "taille", "onglet", "vue", "fait", "avant", "q_global", "flash"})
 #: les champs que le formulaire d'une action porte déjà
 RESERVED_FIELDS = frozenset({"app", "vue", "action", "csrf", "confirmer"})
+#: ce que porte en plus le formulaire d'une action d'écran (ADR 0322) : l'écran, le nom de qui agit
+SCREEN_RESERVED_FIELDS = frozenset({"ecran", "qui"})
+#: une clé d'écran que le chemin de l'API prend déjà (``…/apps/<app>/image``)
+SCREEN_RESERVED_KEYS = frozenset({"image"})
 RESERVED_CONFIG = frozenset({"csrf"})
 MAX_VIEWS, MAX_PARAMS, MAX_ACTIONS, MAX_FIELDS, MAX_CONFIG, MAX_CHOICES = 8, 10, 10, 30, 30, 20
 MAX_LENGTH = 10_000
@@ -83,6 +108,11 @@ _ACTION_KEYS = frozenset({"key", "label", "description", "confirm", "danger", "f
 _FIELD_KEYS = frozenset({"key", "type", "label", "description", "required", "default", "choices", "min", "max",
                          "max_length"})
 _CONFIG_KEYS = frozenset({"key", "type", "label", "description", "group", "default", "choices", "min", "max"})
+#: ce qu'un écran (ADR 0322) ajoute à une action et à ses champs : ce que les clients montrent, rien que l'hôte vérifie
+_SCREEN_ACTION_KEYS = _ACTION_KEYS | {"icon", "submit"}
+_SCREEN_FIELD_KEYS = _FIELD_KEYS | {"unit", "group", "placeholder", "wide"}
+_INTERFACE_KEYS = frozenset({"icon", "color", "nav", "screens"})
+_SCREEN_KEYS = frozenset({"key", "label", "icon", "description", "parent", "group", "params", "actions"})
 
 
 class _Problems(list[str]):
@@ -98,6 +128,39 @@ def _is_int(v: Any) -> bool:
 
 def _is_num(v: Any) -> bool:
     return isinstance(v, int | float) and not isinstance(v, bool)
+
+
+def _is_day(text: str) -> bool:
+    """Un jour ``AAAA-MM-JJ`` qui existe (le 31 février n'en est pas un)."""
+    if not DATE.match(text):
+        return False
+    try:
+        datetime.date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
+
+
+def _text(p: _Problems, path: str, raw: Any, name: str, most: int) -> str:
+    """Un texte facultatif d'un écran, borné : refusé s'il n'en est pas un, jamais coupé sans le dire."""
+    if raw is None:
+        return ""
+    if not isinstance(raw, str):
+        p.at(path, f"« {name} » : un texte")
+        return ""
+    if len(raw) > most:
+        p.at(path, f"« {name} » : {most} caractères au plus")
+        return raw[:most]
+    return raw
+
+
+def _icon(p: _Problems, path: str, raw: Any) -> str:
+    if raw is None or raw == "":
+        return ""
+    if not kit.known(raw, kit.ICONS):
+        p.at(path, f"icône inconnue « {str(raw)[:30]} » (forge_help composants : la liste des icônes)")
+        return ""
+    return str(raw)
 
 
 def _where(path: str, key: Any) -> str:
@@ -156,6 +219,12 @@ def _typed_default(p: _Problems, path: str, kind: str, value: Any, choices: list
     """Le défaut s'il a le bon type (et tient dans ses bornes, parmi ses choix), sinon ``None`` et un problème."""
     if value is None:
         return None
+    if kind == "date":  # YAML lit « 2026-10-01 » comme un jour : on le garde en texte
+        text = value.isoformat() if type(value) is datetime.date else value if isinstance(value, str) else ""
+        if not _is_day(text):
+            p.at(path, "« default » doit être un jour AAAA-MM-JJ")
+            return None
+        return text
     ok = {"int": _is_int(value), "float": _is_num(value), "number": _is_num(value), "bool": isinstance(value, bool),
           "lines": isinstance(value, list) and all(isinstance(x, str | int | float) for x in value),
           }.get(kind, isinstance(value, str | int | float) and not isinstance(value, bool))
@@ -294,20 +363,23 @@ def _param(p: _Problems, path: str, raw: Any, seen: set[str]) -> dict[str, Any] 
             "default": text}
 
 
-def _field(p: _Problems, path: str, raw: Any, seen: set[str]) -> dict[str, Any] | None:
+def _field(p: _Problems, path: str, raw: Any, seen: set[str], screen: bool = False) -> dict[str, Any] | None:
+    """Un champ d'action (ou un argument d'outil). ``screen`` : le champ d'une action d'écran, qui peut dire en plus
+    son unité, son groupe, son exemple et s'il prend toute la largeur (ADR 0322)."""
     if not isinstance(raw, dict):
         p.at(path, "un objet {key, type, label, required…} est attendu")
         return None
     key = str(raw.get("key") or "")
     path = _where(path, key)
-    if _unknown(p, path, raw, _FIELD_KEYS):
+    if _unknown(p, path, raw, _SCREEN_FIELD_KEYS if screen else _FIELD_KEYS):
         return None
     if not FIELD_KEY.match(key):
         p.at(path, "« key » : des minuscules, chiffres et _, commençant par une lettre (40 au plus)")
         return None
-    if key in RESERVED_FIELDS or key in seen:
+    reserved = RESERVED_FIELDS | (SCREEN_RESERVED_FIELDS if screen else set())
+    if key in reserved or key in seen:
         p.at(path, "clé en double" if key in seen else
-             f"« {key} » est réservé au formulaire (évite {', '.join(sorted(RESERVED_FIELDS))})")
+             f"« {key} » est réservé au formulaire (évite {', '.join(sorted(reserved))})")
         return None
     seen.add(key)
     kind = str(raw.get("type") or "text")
@@ -328,18 +400,32 @@ def _field(p: _Problems, path: str, raw: Any, seen: set[str]) -> dict[str, Any] 
         p.at(path, f"« max_length » : un entier de 1 à {MAX_LENGTH}, pour un texte seulement")
         max_length = None
     default = _typed_default(p, path, kind, raw.get("default"), choices, lo, hi)
-    return {"key": key, "type": kind, "label": str(raw.get("label") or key)[:64],
-            "description": str(raw.get("description") or "")[:300], "required": required, "default": default,
-            "choices": choices, "min": lo, "max": hi, "max_length": max_length or 0}
+    out = {"key": key, "type": kind, "label": str(raw.get("label") or key)[:64],
+           "description": str(raw.get("description") or "")[:300], "required": required, "default": default,
+           "choices": choices, "min": lo, "max": hi, "max_length": max_length or 0}
+    if screen:
+        unit = _text(p, path, raw.get("unit"), "unit", 12)
+        if unit and kind not in ("int", "number"):
+            p.at(path, "« unit » ne va qu'avec un nombre (int ou number)")
+            unit = ""
+        wide = raw.get("wide", False)
+        if not isinstance(wide, bool):
+            p.at(path, "« wide » doit être vrai ou faux")
+            wide = False
+        out |= {"unit": unit, "group": _text(p, path, raw.get("group"), "group", 40),
+                "placeholder": _text(p, path, raw.get("placeholder"), "placeholder", 80), "wide": wide}
+    return out
 
 
-def _action(p: _Problems, path: str, raw: Any, view: str, seen: set[str]) -> dict[str, Any] | None:
+def _action(p: _Problems, path: str, raw: Any, view: str, seen: set[str], screen: bool = False
+            ) -> dict[str, Any] | None:
+    """Une action d'une vue — ou d'un écran (``screen`` : elle peut dire en plus son icône et le mot de son bouton)."""
     if not isinstance(raw, dict):
         p.at(path, "un objet {key, label, fields…} est attendu")
         return None
     key = str(raw.get("key") or "")
     path = _where(path, key)
-    if _unknown(p, path, raw, _ACTION_KEYS):
+    if _unknown(p, path, raw, _SCREEN_ACTION_KEYS if screen else _ACTION_KEYS):
         return None
     if not KEY.match(key):
         p.at(path, "« key » : des minuscules, chiffres et _, commençant par une lettre (24 au plus)")
@@ -357,11 +443,14 @@ def _action(p: _Problems, path: str, raw: Any, view: str, seen: set[str]) -> dic
         p.at(path, f"« fields » : une liste d'au plus {MAX_FIELDS} champs")
         fields_raw = []
     keys: set[str] = set()
-    fields = [x for x in (_field(p, f"{path}.fields[{i}]", f, keys) for i, f in enumerate(fields_raw))
+    fields = [x for x in (_field(p, f"{path}.fields[{i}]", f, keys, screen) for i, f in enumerate(fields_raw))
               if x is not None]
-    return {"key": key, "label": str(raw.get("label") or key)[:48],
-            "description": str(raw.get("description") or "")[:300], "confirm": str(raw.get("confirm") or "")[:200],
-            "danger": danger, "fields": fields, "function": f"action_{view}_{key}"}
+    out = {"key": key, "label": str(raw.get("label") or key)[:48],
+           "description": str(raw.get("description") or "")[:300], "confirm": str(raw.get("confirm") or "")[:200],
+           "danger": danger, "fields": fields, "function": f"action_{view}_{key}"}
+    if screen:
+        out |= {"icon": _icon(p, path, raw.get("icon")), "submit": _text(p, path, raw.get("submit"), "submit", 40)}
+    return out
 
 
 def _views(p: _Problems, raw: Any) -> list[dict[str, Any]]:
@@ -416,6 +505,117 @@ def _views(p: _Problems, raw: Any) -> list[dict[str, Any]]:
                 p.at("views", f"les actions {other} et {v['key']}.{a['key']} donneraient la même fonction "
                               f"{a['function']} : renomme l'une d'elles")
     return out
+
+
+# ── Ses écrans (ADR 0322) ─────────────────────────────────────────────────
+
+
+def _screen(p: _Problems, path: str, raw: Any, seen: set[str]) -> dict[str, Any] | None:
+    if not isinstance(raw, dict):
+        p.at(path, "un objet {key, label, icon, parent, group, params, actions} est attendu")
+        return None
+    key = str(raw.get("key") or "")
+    path = _where(path, key)
+    if _unknown(p, path, raw, _SCREEN_KEYS):
+        return None
+    if not KEY.match(key):
+        p.at(path, "« key » : des minuscules, chiffres et _, commençant par une lettre (24 au plus)")
+        return None
+    if key in seen:
+        p.at(path, "écran en double")
+        return None
+    if key in SCREEN_RESERVED_KEYS:
+        p.at(path, f"« {key} » est réservé (le chemin des images de ses écrans) : choisis une autre clé")
+        return None
+    seen.add(key)
+    params_raw, actions_raw = raw.get("params") or [], raw.get("actions") or []
+    if not isinstance(params_raw, list) or len(params_raw) > MAX_PARAMS:
+        p.at(path, f"« params » : une liste d'au plus {MAX_PARAMS} paramètres")
+        params_raw = []
+    if not isinstance(actions_raw, list) or len(actions_raw) > MAX_ACTIONS:
+        p.at(path, f"« actions » : une liste d'au plus {MAX_ACTIONS} actions")
+        actions_raw = []
+    pkeys: set[str] = set()
+    params = [x for x in (_param(p, f"{path}.params[{j}]", r, pkeys) for j, r in enumerate(params_raw))
+              if x is not None]
+    akeys: set[str] = set()
+    actions = [x for x in (_action(p, f"{path}.actions[{j}]", r, key, akeys, screen=True)
+                           for j, r in enumerate(actions_raw)) if x is not None]
+    parent = raw.get("parent")
+    if parent is not None and not (isinstance(parent, str) and KEY.match(parent)):
+        p.at(path, "« parent » : la clé d'un autre écran")
+        parent = None
+    return {"key": key, "label": _text(p, path, raw.get("label"), "label", 48) or key,
+            "icon": _icon(p, path, raw.get("icon")), "description": _text(p, path, raw.get("description"),
+                                                                           "description", 300),
+            "parent": parent or "", "group": _text(p, path, raw.get("group"), "group", 40), "params": params,
+            "actions": actions, "function": f"screen_{key}"}
+
+
+def _interface(p: _Problems, raw: Any, views: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """``interface`` : l'icône, la couleur, la navigation et les écrans d'une app (ADR 0322) ; ``None`` sans elle."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        p.at("interface", "un objet {icon, color, nav, screens} est attendu")
+        return None
+    if _unknown(p, "interface", raw, _INTERFACE_KEYS):
+        return None
+    icon = _icon(p, "interface", raw.get("icon")) or kit.DEFAULT_ICON
+    color = raw.get("color", kit.DEFAULT_COLOR)
+    if not kit.known(color, kit.COLORS):
+        p.at("interface", f"couleur inconnue « {str(color)[:20]} » (au choix : {', '.join(kit.COLORS)})")
+        color = kit.DEFAULT_COLOR
+    nav = raw.get("nav", kit.DEFAULT_NAV)
+    if not kit.known(nav, kit.NAVS):
+        p.at("interface", f"« nav » inconnu « {str(nav)[:20]} » (au choix : {', '.join(kit.NAVS)})")
+        nav = kit.DEFAULT_NAV
+    screens_raw = raw.get("screens")
+    if not isinstance(screens_raw, list) or not 1 <= len(screens_raw) <= kit.MAX_SCREENS:
+        p.at("interface.screens", f"une liste de 1 à {kit.MAX_SCREENS} écrans {{key, label, params, actions}}")
+        return None
+    seen: set[str] = set()
+    screens = [x for x in (_screen(p, f"interface.screens[{i}]", s, seen) for i, s in enumerate(screens_raw))
+               if x is not None]
+    keys = {s["key"] for s in screens}
+    for s in screens:
+        path = _where("interface.screens", s["key"])
+        if s["key"] in {v["key"] for v in views}:
+            p.at(path, "une vue a déjà cette clé : leurs actions donneraient la même fonction (renomme l'écran)")
+        if s["parent"] and s["parent"] not in keys:
+            p.at(path, f"« parent » nomme un écran qui n'existe pas : « {s['parent']} »")
+            s["parent"] = ""
+    by_key = {s["key"]: s for s in screens}
+    for s in screens:  # un parent ne mène jamais en boucle
+        walked, cur = {s["key"]}, s["parent"]
+        while cur:
+            if cur in walked:
+                p.at(_where("interface.screens", s["key"]), "« parent » tourne en rond")
+                s["parent"] = ""
+                break
+            walked.add(cur)
+            cur = by_key[cur]["parent"] if cur in by_key else ""
+    navigable = [s for s in screens if not s["parent"]]
+    if not navigable:
+        p.at("interface.screens", "au moins un écran sans « parent » : celui qui s'ouvre")
+    elif len(navigable) > kit.MAX_NAV_SCREENS:
+        p.at("interface.screens", f"{kit.MAX_NAV_SCREENS} écrans au plus sans « parent » (les autres sont des "
+                                  "écrans de détail, qu'on atteint par un lien)")
+    return {"icon": icon, "color": color, "nav": nav, "screens": screens}
+
+
+def _same_functions(p: _Problems, views: list[dict[str, Any]], interface: dict[str, Any] | None) -> None:
+    """Deux actions (d'une vue ou d'un écran) qui donneraient la même fonction : « a_b » et « c » contre « a » et
+    « b_c »."""
+    seen: dict[str, str] = {}
+    places = [(f"views {v['key']}.{a['key']}", a["function"]) for v in views for a in v["actions"]]
+    if interface:
+        places += [(f"interface {s['key']}.{a['key']}", a["function"]) for s in interface["screens"]
+                   for a in s["actions"]]
+    for where, function in places:
+        other = seen.setdefault(function, where)
+        if other != where and not (other.startswith("views") and where.startswith("views")):
+            p.append(f"les actions {other} et {where} donneraient la même fonction {function} : renomme l'une d'elles")
 
 
 # ── Le manifeste ──────────────────────────────────────────────────────────
@@ -578,6 +778,8 @@ def read_manifest(text: str) -> tuple[dict[str, Any], list[str]]:
         events = []
     out["events"] = [str(e) for e in events][:10]
     out["views"] = _views(problems, data.get("views"))
+    out["interface"] = _interface(problems, data.get("interface"), out["views"])
+    _same_functions(problems, out["views"], out["interface"])
     return out, list(problems)
 
 
@@ -607,9 +809,10 @@ def signatures(code: str) -> tuple[list[str], dict[str, int]]:
     functions = {n.name: 99 if n.args.vararg else len(n.args.posonlyargs) + len(n.args.args)
                  for n in tree.body if isinstance(n, ast.FunctionDef)}
     if not set(functions) & {*HANDLERS} and \
-            not any(f.startswith(("tool_", "view_", "action_", "service_")) for f in functions):
+            not any(f.startswith(("tool_", "view_", "action_", "service_", "screen_")) for f in functions):
         problems.append("aucune fonction attendue : tick(api), service_<nom>(api), context(api), view_<vue>(api, "
-                        "params), action_<vue>_<action>(api, data), tool_<nom>(api, args) ou on_event(api, événement)")
+                        "params), screen_<écran>(api, params), action_<vue ou écran>_<action>(api, data), "
+                        "tool_<nom>(api, args) ou on_event(api, événement)")
     return problems, functions
 
 
@@ -638,6 +841,10 @@ def coherence(manifest: Mapping[str, Any], functions: Mapping[str, int]) -> list
         need(v["function"], "api, params", f"la vue « {v['key']} » est déclarée")
         for a in v["actions"]:
             need(a["function"], "api, data", f"l'action « {a['key']} » de la vue « {v['key']} » est déclarée")
+    for s in (manifest.get("interface") or {}).get("screens", []):
+        need(s["function"], "api, params", f"l'écran « {s['key']} » est déclaré")
+        for a in s["actions"]:
+            need(a["function"], "api, data", f"l'action « {a['key']} » de l'écran « {s['key']} » est déclarée")
     if manifest.get("context") and "context" not in functions:
         problems.append("« context: true » sans fonction context(api)")
     try:

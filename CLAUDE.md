@@ -31,7 +31,7 @@ En cas de désaccord entre une doc et le code, le code fait foi : corriger la do
 |---|---|
 | `backend/` | Le moteur : paquet `mika`, Python ≥ 3.12. Il contient `src/mika/`, `tests/`, `persona/` (`mika.yaml`, `voix.yaml`), `deploy/` (unités systemd), `docs/` (décisions et protocoles), `tools/` (bancs de mesure du vrai modèle) et `examples/` (une app forgée). |
 | `services/mika-images/` | Serveur d'images local : stable-diffusion.cpp `sd-server` (Vulkan) avec Qwen-Image 2.1, démarré à la demande par des unités systemd utilisateur. Les poids et le binaire sont dans `/mnt/games/mika-images`. Mika s'y branche comme fournisseur d'images (ADR 0061). |
-| `frontend/Web/` | Le client web de tous les jours (Vite, TypeScript, ADR 0187) : chat et mode pro, Projets, Mail, Teams, Agenda, Contacts, Carte, Téléphone, Outils, Paramètres, pour chaque personne qui a un compte, sur l'API par personne (`/api/moi`, `backend/docs/protocole-moi.md`). `maquette/` est la maquette validée. Commencer par son `README.md`. |
+| `frontend/Web/` | Le client web de tous les jours (Vite, TypeScript, ADR 0187) : chat et mode pro, Projets, Apps (les écrans des apps de la Forge), Mail, Teams, Agenda, Contacts, Carte, Téléphone, Outils, Paramètres, pour chaque personne qui a un compte, sur l'API par personne (`/api/moi`, `backend/docs/protocole-moi.md`). `maquette/` est la maquette validée. Commencer par son `README.md`. |
 | `frontend/Android/` | L'app Android (Kotlin, Compose, paquet `fr.qwartz.mika`) : le chat, puis par un tiroir ce que fait le client web (ADR 0235), sur la même API par personne. Commencer par son `README.md` ; `maquette/` est la maquette validée. Côté serveur, voir les ADR 0062, 0067, 0077 et 0235. |
 | `frontend/ExtensionChromeTeams/` | Extension Chrome MV3 « Mika · Teams » (JS sans build). Elle lit ce que Teams web reçoit déjà et pose dans Teams ce que Mika a écrit (ADR 0069). Tests : `npm test`. |
 | `frontend/Assets/` | L'art des clients (ADR 0319) : les modèles VRM (`models/`, la VRM achetée n'est jamais versionnée), l'atelier d'animation et ses mouvements, la mocap, les scripts Blender des portraits. Commencer par son `README.md`. |
@@ -226,7 +226,7 @@ fiche, ses parts) : `backend/docs/moteur/ecrire-un-domaine.md`.
 
 - **Web** (`frontend/Web/`) : lire son `README.md`. `npm test` (vitest) et `npm run build` (`tsc`, puis Vite).
 - **Android** (`frontend/Android/`) : la conversation (fichiers dans les deux sens, Mika en 3D native avec Filament,
-  portraits pré-rendus en repli), puis par le tiroir Projets (ADR 0296), Mail, Teams, Carte (MapLibre), Téléphone,
-  Outils et Paramètres (ADR 0235). Lire son `README.md` ; les icônes et le style de la carte se tirent de la maquette et
+  portraits pré-rendus en repli), puis par le tiroir Projets (ADR 0296), Apps (ADR 0322), Mail, Teams, Carte (MapLibre),
+  Téléphone, Outils et Paramètres (ADR 0235). Lire son `README.md` ; les icônes et le style de la carte se tirent de la maquette et
   du web par `frontend/Android/tools/icones.py` et `frontend/Android/tools/carte_style.mjs` (`--check`).
 - **Extension** (`frontend/ExtensionChromeTeams/`) : lire son `README.md`.

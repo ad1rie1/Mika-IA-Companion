@@ -74,6 +74,46 @@ s'écrit par-dessus), `repeat`, `video`, `server`, `eye-off` (celles du web), et
 `/brancher/google/sans-appli`, `/brancher/microsoft/code`, `/brancher/caldav/trouves`…) ; `#outils/droits/<agenda>` ;
 `#chat/agenda`. Captures : `output/agenda/maquette-android/` (refaites par `captures.cjs`).
 
+**Validé le 2026-11-28** (« je valide l'app android ») : les Apps (`output/apps-forge/CONCEPTION.md`), l'écran Apps de la
+maquette web (`frontend/Web/maquette/ecrans/apps*.js`) avec les codes d'un téléphone, sur les mêmes apps d'exemple et
+le même kit, lus là où ils sont : une app rend le même JSON aux deux clients, chacun le dessine à sa façon. Il se pose
+par-dessus sans retoucher les écrans validés :
+
+- une rubrique « Apps » dans le tiroir (après Projets dans l'app ; ici après Chat, la maquette n'a pas l'écran
+  Projets), sous « Plus » dans la variante barre ;
+- la liste des apps : les tiennes, puis celles qu'on te partage, chacune avec son icône, sa couleur, son projet, avec
+  qui elle est partagée, ou qu'elle est en panne ; le bouton rose « Demander à Mika » ;
+- la barre du haut est à Mika, jamais à l'app : sa flèche sort de l'app (ou remonte d'un écran de détail), le visage
+  de Mika y reste. Tout ce qui est dessous est à l'app ;
+- la navigation d'une app est celle qu'elle déclare (`nav`) : des onglets qui défilent (le défaut ; toucher son nom
+  montre tous ses écrans en feuille), une barre du bas (« Course à pied » ; cinq destinations au plus, sinon quatre et
+  « Plus »), ou un tiroir à elle (« Rando Cassel »), ouvert par la ligne « ☰ <l'écran ouvert> » posée sous la barre du
+  haut, avec ses écrans par groupes et, en bas, « Toutes les apps » et « Retour au chat avec Mika » ;
+  `_nav=tabs|bar|menu` dans une route force l'une des trois, pour comparer la même app ;
+- une app en page : son icône, son nom et le sous-titre de l'écran en haut, le geste principal de l'écran en bouton
+  flottant, tous les autres sous ⋮, en tête du menu,
+  avant le reste (actualiser, tous les écrans, qui peut l'ouvrir, demander à Mika de la modifier, à propos) ; un écran
+  de détail s'ouvre en page, avec son retour et, sous son titre, d'où l'on vient ;
+- les cas limites, avec l'app « Rando Cassel » (huit écrans, six filtres, quatre gestes, quinze champs, une table de
+  huit colonnes) : les filtres en puces sur une rangée qui défile, les gestes d'une ligne sous ⋯ dès qu'il y en a
+  deux, une table de plus de quatre colonnes en une fiche par ligne, un long formulaire qui défile dans sa feuille ;
+- un formulaire s'ouvre en feuille, avec les champs du téléphone ; une app partagée en lecture seule le dit sous les
+  onglets et n'offre aucun geste ;
+- le kit en Material : des cartes en surface teintée sans filet, des coins de 16, des boutons en pilule, deux tuiles
+  de chiffres par rangée, la colonne de côté passée dessous.
+
+Fichiers : `ecrans/apps.js`, `ecrans/apps.css` (les variables que le kit attend, et ce qui est propre au téléphone).
+Les icônes du kit et trois du cadre (`tag`, `filter`, `upload`) sont dans le sprite (posées au moment du code, les
+tracés d'`apps-icones.js`, qui ne pose plus que ce qui manquerait), et de là dans l'app par `tools/icones.py`. Routes : `#apps`, `#apps/tiroir`, `#apps/courses/liste` (et `/liste/_geste=ajouter`, `/recettes`,
+`/recette/id=ratatouille`, `/depenses`), `#apps/course/bord` (et `/bord/_geste=noter`, `/sorties`, `/objectifs`),
+`#apps/veille/une` (et `/gardees`, `/sujets`), `#apps/rando/accueil` (et `/sorties`, `/sorties/_geste=_menu` son
+tiroir, `/sorties/_nav=bar` en barre du bas, `/sorties/_nav=tabs` en onglets, `/sorties/_nav=tabs&_geste=_ecrans` la
+feuille des écrans, `/sorties/_geste=_plus` le menu ⋮, `/sorties/_geste=proposer`, `/sortie/id=monts`, `/adherents`,
+`/adherent/id=4&de=monts`, `/cotisations/_geste=_ligne` le menu d'une ligne, `/materiel`, `/covoiturage`, `/comptes`,
+`/compte/id=audomarois`, `/reglages`), `#apps/budget/mois` (lecture seule), `#apps/meteo` (en panne), `#apps/vitrine/page` (et
+`/listes`, `/chiffres`, `/textes`, `/gestes`, `/couleurs`). Captures : `output/apps-forge/android/` (refaites par
+`captures.cjs`).
+
 ## L'ouvrir
 
 ```bash
@@ -99,6 +139,8 @@ Paramètres d'adresse : `?theme=dark|light`, `?nav=barre|tiroir`, puis la route 
 - les personnes, l'état de Mika et ses portraits : `frontend/Web/maquette/donnees.js` ;
 - le fond de carte (la France simplifiée, © OpenStreetMap) : `frontend/Web/maquette/ecrans/carte-fond.js` ;
 - les agendas, leurs comptes et leurs événements (proposé) : `frontend/Web/maquette/ecrans/agenda-donnees.js` ;
+- les apps d'exemple, le kit qui les dessine, sa feuille et ses icônes (proposé) : `frontend/Web/maquette/ecrans/apps-donnees.js`,
+  `apps-donnees-rando.js`, `apps-kit.js`, `apps-kit.css`, `apps-icones.js` ;
 - les portraits pré-rendus : `app/src/main/assets/avatar/` (sous licence, non versionnés ; sans eux, un rond coloré) ;
 - la police Inter de la console, si Roboto manque.
 

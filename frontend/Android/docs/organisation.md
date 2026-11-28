@@ -43,15 +43,16 @@ ligne chacun, est dans le README.
   `MoiText` : les instants, les initiales ; `Correct` : « Corriger » (ADR 0307) ; `Live`, `LiveRules` : le direct
   (`docs/direct.md`).
 - **Un sous-paquet par domaine** (`mail`, `teams`, `phone`, `contacts`, `agenda`, `settings`, `tools`, `carte`,
-  `projects`) : ses formes (celles de son § du protocole), son API (une classe ouverte, pour qu'une fausse la
-  remplace), ses règles pures, et ce que ses pages de Paramètres règlent (`…SettingsModels`, `…SettingsRules`).
+  `projects`, `apps`) : ses formes (celles de son § du protocole), son API (une classe ouverte, pour qu'une fausse la
+  remplace), ses règles pures, et ce que ses pages de Paramètres règlent (`…SettingsModels`, `…SettingsRules`). Les
+  écrans des apps de la Forge ont, en plus, le kit en classes scellées et son décodeur (`data/moi/apps/Kit`, `KitDecoder`).
 - Une API se construit sur `AppGraph.moi` : par sa fabrique, au bout du fichier de l'API (`AppGraph.mailApi()`,
   `teamsApi()`, `phoneApi()`, `contactsApi()`, `agendaApi()`, `settingsApi()`), ou dans le ViewModel qui la prend.
 
 ## Les écrans (`ui`)
 
 - **Un paquet par rubrique du tiroir** (`ui/chat`, `ui/mail`, `ui/teams`, `ui/agenda`, `ui/carte`, `ui/phone`,
-  `ui/contacts`, `ui/tools`, `ui/projects`, `ui/settings`), plus `ui/mind` (« Ce qu'elle fait »), `ui/login`,
+  `ui/contacts`, `ui/tools`, `ui/projects`, `ui/apps`, `ui/settings`), plus `ui/mind` (« Ce qu'elle fait »), `ui/login`,
   `ui/viewer` (la visionneuse), `ui/avatar` (les portraits), `ui/map` (ce qui sert à toute carte) et `ui/theme`.
 - **Un ViewModel par écran ou par sorte d'écran**, qui prend ce qu'il lui faut par ses `…Deps` (`MailDeps`,
   `TeamsDeps`, `ProjectsDeps`, `AgendaDeps`, `ContactsDeps`, `TripDeps`, `PhoneThreadDeps`, `SettingsDeps`) : il se

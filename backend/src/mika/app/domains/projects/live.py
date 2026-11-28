@@ -17,7 +17,7 @@ from mika.app.me.touches import EVERYONE, Touch
 from mika.contracts import projects as projects_c
 from mika.faculties.projects import links
 from mika.faculties.projects.faculty import ACCESS_SET, AMENDED, ARCHIVED, LINKS_SET, RESTORED
-from mika.ports.changes import ME, PROJECTS
+from mika.ports.changes import APPS, ME, PROJECTS
 from mika.vocab.episodes import project_of
 
 #: à qui va une touche d'un projet : à qui le voit par ce canal (``api.reach.reaches`` : ``judge``)
@@ -28,8 +28,9 @@ PROJECT_REACH = frozenset(t.name for t in (ACCESS_SET, LINKS_SET, AMENDED, ARCHI
 
 
 def _projects(e: Any, frame: Any, kernel: Any) -> list[Touch]:
-    if e.type.name in PROJECT_REACH:  # qui le voit a peut-être changé : à toutes, sans clé
-        return [Touch(PROJECTS, EVERYONE), Touch(ME, EVERYONE)]
+    if e.type.name in PROJECT_REACH:  # qui le voit a peut-être changé : à toutes, sans clé — ses apps aussi, qui
+        # suivent ses lignes d'accès (ADR 0322) : la liste des apps se relit
+        return [Touch(PROJECTS, EVERYONE), Touch(ME, EVERYONE), Touch(APPS, EVERYONE)]
     pid = e.seq if e.type.name == projects_c.PROJECT_CREATED.name else getattr(e.data, "project", None)
     return _project(pid)
 

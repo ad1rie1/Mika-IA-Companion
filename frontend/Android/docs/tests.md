@@ -35,7 +35,7 @@ BORNE_MEM=5G BORNE_TEMPS=40m ../../scripts/borne.sh ./gradlew --no-daemon testDe
   l'écran ne fait que dessiner.
 - **Une API de domaine est une classe ouverte** (`open class MailApi`…) : ses modèles se testent contre une fausse
   (`FakeMailApi`, `FakeTeamsApi`, `FakeAgendaApi`, `FakeProjectsApi`, `FakeTripsApi`, `FakeContactsApi`,
-  `FakeSettingsApi`), qui répond quand le test le veut. Un ViewModel prend ce qu'il lui faut par ses `…Deps`.
+  `FakeSettingsApi`, `FakeAppsApi`), qui répond quand le test le veut. Un ViewModel prend ce qu'il lui faut par ses `…Deps`.
 - **Une API se teste contre un faux serveur** (`MockWebServer`) : les exemples du protocole recopiés tels quels dans
   le test, ce que chaque appel demande, le corps de chaque écriture (sous le jeton, sans CSRF, avec sa clé d'envoi),
   un refus en mots. Un changement du protocole se reporte dans ces exemples.
@@ -73,6 +73,7 @@ BORNE_MEM=5G BORNE_TEMPS=40m ../../scripts/borne.sh ./gradlew --no-daemon testDe
 | Carte : itinéraires et voyages | `TripRulesTest`, `RouteRulesTest`, `TripRequestsTest`, `TripsApiTest` ; contre `FakeTripsApi` : `TripModelTest`, `TripReadsTest`, `TripEditorRowsTest`, `ShownOrdersTest` |
 | Téléphone | `PhoneRulesTest`, `PhoneMoiApiTest`, `PhoneSettingsRulesTest`, `PhoneThreadModelTest` |
 | Contacts | `ContactsRulesTest`, `ContactsApiTest`, `RecipientSuggesterTest`, `ContactsModelTest` |
+| Apps | `KitDecoderTest` (les écrans de la vitrine tels que le vrai kit du serveur les rend, `app/src/test/resources/apps/` ; le bloc inconnu ; la lecture seule), `AppsRulesTest`, `KitTextTest`, `AppsApiTest`, `AppIconsTest` ; contre `FakeAppsApi` : `AppsModelTest` |
 | Outils | `ToolsRulesTest`, `ToolsApiTest`, `ToolsSettingsRulesTest`, `ServiceModelTest` |
 | Paramètres | `SettingsRulesTest`, `SettingsApiTest`, `PageMovesTest`, `SharesModelTest` ; les règles d'un domaine sont dans son paquet (`MailSettingsRulesTest`…) |
 | Projets | `ProjectsRulesTest`, `ProjectsApiTest`, `ProjectsModelTest` ; le code : `CodeRulesTest`, `CodeApiTest`, `CodeModelTest`, `MergePathTest` ; la documentation et la suite de la fiche : `DocsRulesTest`, `SheetRulesTest`, `SheetApiTest`, `SheetModelTest` |

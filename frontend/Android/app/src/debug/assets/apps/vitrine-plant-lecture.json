@@ -1,0 +1,72 @@
+{
+ "app": "vitrine",
+ "screen": "plant",
+ "page": {
+  "ui": 1,
+  "title": "Basilic",
+  "back": {
+   "screen": "listes",
+   "label": "Les plants"
+  },
+  "blocks": [
+   {
+    "type": "hero",
+    "style": "cover",
+    "image": "/api/moi/apps/vitrine/image?u=https%3A%2F%2Fpicsum.photos%2Fseed%2Fbasilic%2F640%2F400&s=c2lnbmF0dXJl",
+    "kicker": "à arroser",
+    "title": "Basilic"
+   },
+   {
+    "type": "facts",
+    "columns": 2,
+    "items": [
+     {
+      "label": "État",
+      "value": {
+       "kind": "badge",
+       "text": "à arroser",
+       "tone": "danger"
+      }
+     },
+     {
+      "label": "Arrosé",
+      "value": "il y a 0 j",
+      "icon": "droplet"
+     },
+     {
+      "label": "Santé",
+      "value": {
+       "kind": "meter",
+       "ratio": 0.3
+      }
+     },
+     {
+      "label": "Fiche",
+      "value": {
+       "kind": "link",
+       "text": "en savoir plus",
+       "href": {
+        "url": "https://fr.wikipedia.org/wiki/Basilic"
+       }
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "params": [
+  {
+   "key": "nom",
+   "label": "Plant",
+   "kind": "search",
+   "choices": [],
+   "default": "",
+   "value": "Basilic"
+  }
+ ],
+ "actions": {},
+ "notes": [],
+ "can": {
+  "act": false
+ }
+}

@@ -147,4 +147,26 @@ class BackStackTest {
         assertFalse(BackStack().push(Route.Search("chat")).showsChat)
         assertTrue(BackStack().open(Route.Teams).pop()!!.showsChat)
     }
+
+    @Test fun `les écrans d'une app forment un tout - un onglet les remplace, un détail s'empile, la flèche en sort (ADR 0322)`() {
+        val inApp: (Route) -> Boolean = { it is Route.AppPage && it.app == "rando" }
+        val list = BackStack().open(Route.Apps).push(Route.AppPage("rando", "accueil"))
+        assertTrue(Route.Apps.isTopLevel)
+        // un autre onglet : il remplace les écrans de l'app, la flèche sortira vers la liste
+        val sorties = list.within(inApp, { it == Route.AppPage("rando", "sorties") }, Route.AppPage("rando", "sorties"))
+        assertEquals(listOf(Route.Chat, Route.Apps, Route.AppPage("rando", "sorties")), sorties.routes)
+        // un écran de détail s'empile, puis un autre
+        val adherent = sorties.push(Route.AppPage("rando", "sortie", mapOf("id" to "monts"))).push(Route.AppPage("rando", "adherent", mapOf("id" to "4")))
+        // son retour (la sortie d'où l'on vient) : on y redescend
+        val back = adherent.within(inApp, { it is Route.AppPage && it.screen == "sortie" }, Route.AppPage("rando", "sortie"))
+        assertEquals(Route.AppPage("rando", "sortie", mapOf("id" to "monts")), back.top)
+        // un retour qui n'est pas dans la pile : il remplace les écrans de l'app
+        val elsewhere = adherent.within(inApp, { it is Route.AppPage && it.screen == "adherents" }, Route.AppPage("rando", "adherents"))
+        assertEquals(listOf(Route.Chat, Route.Apps, Route.AppPage("rando", "adherents")), elsewhere.routes)
+        // la flèche d'un écran de navigation sort de l'app, vers ce qui y menait
+        assertEquals(listOf(Route.Chat, Route.Apps), adherent.within(inApp, { false }, null).routes)
+        // ouverte depuis le chat (un lien), elle y ramène ; la pile se garde
+        assertEquals(BackStack(), BackStack().push(Route.AppPage("rando")).within(inApp, { false }, null))
+        assertEquals(adherent, BackStack.decode(adherent.encode()))
+    }
 }

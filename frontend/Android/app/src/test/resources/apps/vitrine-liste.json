@@ -1,0 +1,54 @@
+{
+ "items": [
+  {
+   "name": "vitrine",
+   "title": "Vitrine du kit",
+   "description": "Tous les blocs qu'un écran peut montrer, sur l'exemple d'un potager. C'est l'exemple livré avec la Forge (ADR 0322) — on le lit pour écrire ses propres écrans.",
+   "icon": "palette",
+   "color": "green",
+   "nav": "tabs",
+   "first": "accueil",
+   "screens": [
+    {
+     "key": "accueil",
+     "label": "Accueil",
+     "icon": "home"
+    },
+    {
+     "key": "listes",
+     "label": "Listes",
+     "icon": "list"
+    },
+    {
+     "key": "chiffres",
+     "label": "Chiffres",
+     "icon": "chart-bar"
+    },
+    {
+     "key": "textes",
+     "label": "Textes et images",
+     "icon": "type"
+    },
+    {
+     "key": "gestes",
+     "label": "Gestes",
+     "icon": "cursor"
+    },
+    {
+     "key": "plant",
+     "label": "Plant",
+     "parent": "listes"
+    }
+   ],
+   "mine": true,
+   "owner": "",
+   "project": null,
+   "can": {
+    "act": true
+   },
+   "state": "ok",
+   "why": "",
+   "version": 1
+  }
+ ]
+}

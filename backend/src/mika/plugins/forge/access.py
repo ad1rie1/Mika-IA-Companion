@@ -7,7 +7,8 @@ concerne (``app_lines``, ``app_level``) : celle de son projet, sa colonne « lec
 et elle seule). Seule, l'outil appelle l'app ; sur accord, l'appel est proposé (``calls.ask``) ; ce qu'il rend porte ce
 qu'elle en garde (``vocab.access.KEEP_FLOORS``, ADR 0128). Une app qui a des secrets ne sert en conversation que
 promue. ``resource_allowance`` redit à la personne la ligne d'une case d'app (ADR 0219) ; ``app_tool_names`` dit ce
-qu'une ligne d'un projet peut cocher.
+qu'une ligne d'un projet peut cocher. Les écrans d'une app (ADR 0322) suivent les mêmes lignes, sous deux noms :
+``<app>_ecrans`` (lire) et ``<app>_gestes`` (agir) ; ``screen_reach`` dit ce qu'une personne en a.
 
 La source d'outils s'inscrit sur ``FORGE`` à l'import du module, que le paquet fait en fin de fichier. Il lit du paquet
 l'état, les tours et les aides partagées, et ``calls.py`` pour demander un accord.
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -50,7 +52,18 @@ from mika.plugins.forge.views import (
     view_params,
 )
 from mika.ports.forge_args import args_schema, check_args
-from mika.vocab.access import ALONE, CLOSED_TOOLS, INTERNAL, KEEP_FLOORS, NO, OWNER, SELF, ToolRule
+from mika.vocab.access import (
+    ALONE,
+    CARD,
+    CLOSED_TOOLS,
+    INTERNAL,
+    KEEP_FLOORS,
+    NO,
+    OWNER,
+    OWNER_OK,
+    SELF,
+    ToolRule,
+)
 from mika.vocab.episodes import WORKING, Kind
 from mika.vocab.phrasebook import phrase
 from mika.vocab.rights import closeness_of, rights_of, tool_allowance
@@ -120,7 +133,8 @@ def resource_allowance(frame: Frame, resource: str, tool: str, acts: bool, audie
 
 def app_tool_names(frame: Frame, ports: Mapping[str, Any], project: int) -> list[tuple[str, str]]:
     """Les outils des apps d'un projet, tels qu'elle les nomme (``<app>_<outil>``, ``<app>_pages``), et ce qu'ils
-    font (« lit », « agit ») : ce qu'une ligne d'accès de ce projet peut cocher."""
+    font (« lit », « agit ») : ce qu'une ligne d'accès de ce projet peut cocher. Une app qui a des écrans y ajoute
+    ``<app>_ecrans`` (les ouvrir) et ``<app>_gestes`` (s'en servir), ADR 0322."""
     port = ports.get("forge")
     out: list[tuple[str, str]] = []
     for name, app in sorted(frame.state("forge").apps.items()):
@@ -130,7 +144,61 @@ def app_tool_names(frame: Frame, ports: Mapping[str, Any], project: int) -> list
         out += [(f"{name}_{t.name}", "lit" if t.reads else "agit") for t in info.tools]
         if info.views:
             out.append((f"{name}_pages", "lit"))
+        if info.interface is not None:
+            out += [(screens_name(name), "lit"), (gestures_name(name), "agit")]
     return out
+
+
+# ── Ses écrans, pour une personne (ADR 0322) ──────────────────────────────
+
+
+def screens_name(app: str) -> str:
+    """Le nom qu'une ligne d'accès coche pour ouvrir les écrans d'une app."""
+    return f"{app}_ecrans"
+
+
+def gestures_name(app: str) -> str:
+    """Le nom qu'une ligne d'accès coche pour s'en servir (ses actions, ses cases, ses formulaires)."""
+    return f"{app}_gestes"
+
+
+#: pourquoi une personne n'a pas tout des écrans d'une app (``ScreenReach.why``) : ils ne lui sont pas ouverts ; l'app
+#: a des secrets et n'est pas promue ; elle ne peut que les lire. Des codes : les mots sont à qui les montre
+CLOSED, SECRETS, READ_ONLY = "closed", "secrets", "read_only"
+
+
+@dataclass(frozen=True, slots=True)
+class ScreenReach:
+    """Ce qu'une personne a des écrans d'une app : les voir, s'en servir ; ``why`` : pourquoi pas, un code (vide :
+    rien à dire)."""
+
+    see: bool
+    act: bool
+    why: str = ""
+
+
+def screen_reach(frame: Frame, ports: Mapping[str, Any], name: str, audience: Any, kind: str) -> ScreenReach:
+    """Ce qu'une personne (``audience`` : elle seule, par le canal de son client) a des écrans d'une app : les lignes
+    d'accès de son projet (ADR 0133), sous ``<app>_ecrans`` et ``<app>_gestes``. Un geste qui demanderait l'accord du
+    propriétaire n'est offert qu'au propriétaire (son clic est son accord). Une app qui a des secrets ne s'ouvre que
+    promue, comme en conversation."""
+    app = frame.state("forge").apps.get(name)
+    port = ports.get("forge")
+    info = port.info(name) if port is not None and app is not None else None
+    if app is None or info is None or info.interface is None:
+        return ScreenReach(False, False, CLOSED)
+    if not _granted(app_level(frame, name, screens_name(name), True, audience, kind)[0], audience):
+        return ScreenReach(False, False, CLOSED)
+    if not app.promoted and has_secrets(ports, info):
+        return ScreenReach(False, False, SECRETS)
+    act = _granted(app_level(frame, name, gestures_name(name), False, audience, kind)[0], audience)
+    return ScreenReach(True, act, "" if act else READ_ONLY)
+
+
+def _granted(level: str, audience: Any) -> bool:
+    """Un niveau d'une ligne d'accès, pour qui se sert elle-même de son client : seule ou sur une carte, son clic est son
+    accord ; « demande ton accord » n'est qu'au propriétaire — lire comme agir."""
+    return level in (ALONE, CARD) or (level == OWNER_OK and bool(getattr(audience, "owner", False)))
 
 
 def _app_gate(name: str, tool: str, reads: bool) -> Any:

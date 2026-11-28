@@ -33,9 +33,12 @@ la vide ; effacer l'exporte dans la corbeille, puis la supprime.
 
 **Seules les fonctions déclarées s'appellent** : les fixes (``tick``,
 ``context``, ``view``, ``action``, ``on_event``) quand elles existent, et
-celles que le manifeste déclare (``view_<vue>``, ``action_<vue>_<action>``,
-``tool_<nom>``). Une vue rendue pour la console est gardée un instant
-(``cache_s``) ; tout autre appel à l'app l'oublie.
+celles que le manifeste déclare (``view_<vue>``, ``screen_<écran>``,
+``action_<vue ou écran>_<action>``, ``tool_<nom>``). Une vue rendue pour la
+console, un écran rendu pour une personne (ADR 0322 : la personne est dans la
+clé) sont gardés un instant (``cache_s``) ; tout autre appel à l'app les oublie.
+Un appel qui a écrit dans sa base le dit, une fois fini, à qui s'est abonné
+(``on_write``) : ce que ses écrans montrent a pu changer.
 """
 
 from __future__ import annotations
@@ -56,6 +59,7 @@ import subprocess
 import threading
 import time
 from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -86,6 +90,7 @@ from mika.ports.forge import (
     SignalRules,
     StagedVersion,
     config_form,
+    interface_spec,
     ui_dump,
     view_specs,
 )
@@ -118,6 +123,19 @@ class Limits:
     load_timeout_s: float = 5.0
 
 
+def screens_of(manifest: Mapping[str, Any], functions: Mapping[str, int] | set[str]) -> dict[str, Any] | None:
+    """Son interface (ADR 0322), réduite aux écrans et aux actions dont les fonctions existent ; ``None`` sans écran.
+    Un écran dont le parent n'est plus là n'en a plus."""
+    iface = manifest.get("interface")
+    if not iface:
+        return None
+    screens = [{**s, "actions": [a for a in s["actions"] if a["function"] in functions]}
+               for s in iface.get("screens", []) if s["function"] in functions]
+    keys = {s["key"] for s in screens}
+    screens = [{**s, "parent": s["parent"] if s["parent"] in keys else ""} for s in screens]
+    return {**iface, "screens": screens} if screens else None
+
+
 def surface(manifest: Mapping[str, Any], functions: Mapping[str, int] | set[str], title: str
             ) -> tuple[list[dict[str, Any]], list[str], list[str]]:
     """(vues déclarées dont les fonctions existent, outils, fonctions appelables).
@@ -134,6 +152,10 @@ def surface(manifest: Mapping[str, Any], functions: Mapping[str, int] | set[str]
     services = {f"service_{s['name']}" for s in manifest.get("services", [])} & set(functions)
     callable_ = {h for h in HANDLERS if h in functions} | {v["function"] for v in views} \
         | {a["function"] for v in views for a in v["actions"]} | {f"tool_{t}" for t in tools} | services
+    iface = screens_of(manifest, functions)
+    if iface:
+        callable_ |= {s["function"] for s in iface["screens"]} | {a["function"] for s in iface["screens"]
+                                                                  for a in s["actions"]}
     return views, tools, sorted(callable_)
 
 
@@ -156,6 +178,34 @@ class _Call:
     #: ses requêtes sur le réseau pendant cet appel (``HTTP_PER_CALL`` au plus), et celles qui ont échoué
     requests: int = 0
     failed: list[str] = field(default_factory=list)
+    #: il a écrit dans sa base : ses écrans ont pu changer (ADR 0322)
+    wrote: bool = False
+
+
+#: une image qu'un écran nomme (ADR 0322) : sa taille au plus, combien de temps on la garde sur le disque, combien par
+#: app, et les sortes qu'on sert, reconnues à leurs premiers octets (jamais au type que dit le serveur, ni un SVG)
+IMAGE_MAX = 2_000_000
+IMAGE_KEPT_S = 86_400
+IMAGES_PER_APP = 200
+IMAGE_TIMEOUT_S = 10.0
+#: les images vont chercher le dehors sur leurs propres fils, jamais sur ceux du serveur (les écrans, les battements,
+#: les outils de Mika, le direct) : un serveur lent n'en prend que ceux-là ; un échec se retient un moment, une
+#: relecture ne le refait pas
+IMAGE_WORKERS = 4
+IMAGE_RETRY_S = 300.0
+
+
+def image_kind(head: bytes) -> str:
+    """La sorte d'une image, d'après ses premiers octets ; vide : pas une image qu'on sert."""
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if head.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if head.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "image/webp"
+    return ""
 
 
 #: les problèmes d'une app vus hors de ses appels qu'on garde, au plus (ADR 0161)
@@ -205,10 +255,18 @@ class ForgeHost:
         #: les vues rendues : clé → (instant, résultat)
         self._cache: dict[tuple[Any, ...], tuple[float, CallResult]] = {}
         self._cachelock = threading.Lock()
+        #: combien de fois le cache de chaque app a été vidé : un rendu commencé avant un vidage ne s'y range pas (il
+        #: montrerait ce qu'une écriture faite pendant lui vient de changer)
+        self._generation: dict[str, int] = {}
+        self._image_pool = ThreadPoolExecutor(max_workers=IMAGE_WORKERS, thread_name_prefix="forge-image")
+        #: (app, adresse) → (quand, pourquoi) : une image refusée il y a peu l'est encore, sans rien joindre
+        self._image_failed: dict[tuple[str, str], tuple[float, str]] = {}
         #: ses problèmes vus hors de ses appels (une vue invalide dans la console), jusqu'à sa version suivante
         self._problems: dict[str, list[str]] = {}
         #: qui veut savoir que l'offre a changé (une app écrite ou effacée : ses outils aussi, ADR 0104)
         self._listeners: list[Callable[[], Any]] = []
+        #: qui veut savoir qu'une app a écrit dans sa base (ses écrans ont pu changer, ADR 0322)
+        self._writers: list[Callable[[str], Any]] = []
         #: son fuseau (« Europe/Paris »), relu au lancement de chaque processus d'app : l'horloge d'une app est la
         #: sienne, comme ses rythmes (un bac à sable en UTC lui faisait croire ses relevés décalés, sonde du
         #: 2026-10-13) ; ``None`` : UTC
@@ -218,6 +276,17 @@ class ForgeHost:
 
     def on_change(self, fn: Callable[[], Any]) -> None:
         self._listeners.append(fn)
+
+    def on_write(self, fn: Callable[[str], Any]) -> None:
+        self._writers.append(fn)
+
+    def _wrote(self, app: str) -> None:
+        """Une app a écrit dans sa base : qui s'est abonné l'apprend (le direct, ADR 0322)."""
+        for fn in self._writers:
+            try:
+                fn(app)
+            except Exception:  # noqa: BLE001 — un auditeur en panne ne fait pas échouer l'appel
+                log.exception("forge : un auditeur des écritures a échoué")
 
     def keep(self, request: str, result: CallResult) -> None:
         self._kept[request] = result
@@ -296,6 +365,7 @@ class ForgeHost:
         _, functions = signatures(code)
         title = manifest.get("title") or app
         views, tools, callable_ = surface(manifest, functions, title)
+        iface = screens_of(manifest, functions)
         config = manifest.get("config_fields", [])
         return AppInfo(
             name=app, title=title, description=manifest.get("description", ""),
@@ -312,8 +382,9 @@ class ForgeHost:
             events=tuple(manifest.get("events", [])) if "on_event" in functions else (),
             config=tuple(manifest.get("config", {}).items()),
             views=view_specs(views), config_fields=config_form(config),
-            ui=ui_dump(views, config, tools, callable_), callable=tuple(callable_),
-            fingerprint=fingerprint_of(text, code), domains=tuple(manifest.get("allowed_domains", [])))
+            ui=ui_dump(views, config, tools, callable_, iface), callable=tuple(callable_),
+            fingerprint=fingerprint_of(text, code), domains=tuple(manifest.get("allowed_domains", [])),
+            interface=interface_spec(iface))
 
     def source(self, app: str) -> tuple[str, str] | None:
         d = self._dir(app)
@@ -423,8 +494,70 @@ class ForgeHost:
             await asyncio.get_running_loop().run_in_executor(None, self.bases.drop, app, target)
         except (SqlRefused, SQLAlchemyError, OSError) as exc:
             log.warning("forge : la base de « %s » n'a pas pu être supprimée : %s", app, _said(exc))
+        shutil.rmtree(self._images(app), ignore_errors=True)  # ce qu'on gardait de ses écrans
         self._changed()
         return str(target)
+
+    # ── les images de ses écrans (ADR 0322) ──
+    def _images(self, app: str) -> Path:
+        return self.root / "_images" / app
+
+    async def image(self, app: str, url: str) -> tuple[bytes, str]:
+        """Une image qu'un écran de l'app nomme : allée chercher par le chemin de ses requêtes (Internet seulement,
+        vérifié à chaque saut, ADR 0228), ``IMAGE_MAX`` au plus, sa sorte reconnue à ses premiers octets, gardée un
+        jour. Rend (octets, sorte) ; ``ForgeRefused`` dit pourquoi pas (et rien n'est gardé)."""
+        self._dir(app)
+        failed = self._image_failed.get((app, url))
+        if failed is not None and time.monotonic() - failed[0] < IMAGE_RETRY_S:
+            raise ForgeRefused(failed[1])
+        try:
+            return await asyncio.get_running_loop().run_in_executor(self._image_pool, self._image_sync, app, url)
+        except ForgeRefused as exc:
+            if len(self._image_failed) >= IMAGES_PER_APP * 4:
+                self._image_failed.clear()
+            self._image_failed[(app, url)] = (time.monotonic(), str(exc))
+            raise
+
+    def _image_sync(self, app: str, url: str) -> tuple[bytes, str]:
+        folder = self._images(app)
+        key = hashlib.sha256(url.encode()).hexdigest()[:40]
+        kept = folder / key
+        if kept.exists() and time.time() - kept.stat().st_mtime < IMAGE_KEPT_S:
+            data = kept.read_bytes()
+            kind = image_kind(data[:16])
+            if kind:
+                return data, kind
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower()
+        if parts.scheme not in ("http", "https") or not host:
+            raise ForgeRefused("une adresse http(s) complète")
+        try:
+            if self._net is not None:  # un faux réseau entier (les essais)
+                got = dict(self._net("GET", url, {"Accept": "image/*"}, None))
+            else:
+                if not (self._public or public_host)(host):
+                    raise ForgeRefused(f"« {host} » est une adresse privée : refusée")
+                got = real_http("GET", url, headers={"Accept": "image/*"}, timeout_s=IMAGE_TIMEOUT_S,
+                                max_bytes=IMAGE_MAX + 1)
+        except ForgeRefused:
+            raise
+        except (ValueError, RuntimeError, OSError, httpx.HTTPError) as exc:
+            raise ForgeRefused(f"l'image n'a pas pu être lue : {str(exc)[:120]}") from None
+        raw = got.get("body", b"")
+        data = raw.encode() if isinstance(raw, str) else bytes(raw)
+        if int(got.get("status", 200)) >= 400:
+            raise ForgeRefused(f"l'image n'a pas pu être lue : HTTP {got.get('status')}")
+        if got.get("truncated") or len(data) > IMAGE_MAX:
+            raise ForgeRefused(f"image de plus de {IMAGE_MAX // 1_000_000} Mo")
+        kind = image_kind(data[:16])
+        if not kind:
+            raise ForgeRefused("ce n'est pas une image PNG, JPEG, WebP ou GIF")
+        folder.mkdir(parents=True, exist_ok=True)
+        kept.write_bytes(data)
+        older = sorted(folder.iterdir(), key=lambda f: f.stat().st_mtime)
+        for f in older[:max(0, len(older) - IMAGES_PER_APP)]:
+            f.unlink(missing_ok=True)
+        return data, kind
 
     async def reset_storage(self, app: str) -> int:
         """Vide sa base (ses tables, ses vues, son stockage clé/valeur) ; rend combien de lignes il y avait."""
@@ -434,6 +567,7 @@ class ForgeHost:
         except (SqlRefused, SQLAlchemyError) as exc:
             raise ForgeRefused(_said(exc)) from None
         self._drop_cache(app)
+        self._wrote(app)
         return n
 
     # ── sa base, pour Mika et la console ──
@@ -454,6 +588,7 @@ class ForgeHost:
     async def db_execute(self, app: str, sql: str, params: Mapping[str, Any] | None = None) -> dict[str, Any]:
         out = await self._on_base(app, self.bases.execute, sql, dict(params or {}), time.monotonic() + DB_TIMEOUT_S)
         self._drop_cache(app)  # ce qu'elle montre a pu changer
+        self._wrote(app)
         return out
 
     async def reload(self, app: str) -> None:
@@ -476,6 +611,7 @@ class ForgeHost:
         with self._cachelock:
             for key in [k for k in self._cache if k[0] == app]:
                 del self._cache[key]
+            self._generation[app] = self._generation.get(app, 0) + 1
 
     def note(self, app: str, line: str) -> None:
         kept = self._problems.setdefault(app, [])
@@ -497,10 +633,11 @@ class ForgeHost:
     # ── l'exécution ──
     async def call(self, app: str, method: str, args: dict[str, Any] | None = None, *,
                    timeout_s: float = 5.0, max_result: int = MAX_RESULT, cache_s: float = 0.0,
-                   secrets: bool = True) -> CallResult:
+                   secrets: bool = True, user: Mapping[str, str] | None = None) -> CallResult:
         loop = asyncio.get_running_loop()
+        who = {"key": str(user.get("key") or ""), "name": str(user.get("name") or "")} if user else None
         return await loop.run_in_executor(None, self._call_sync, app, method, dict(args or {}), timeout_s,
-                                          max_result, cache_s, secrets)
+                                          max_result, cache_s, secrets, who)
 
     def _lock(self, app: str) -> threading.Lock:
         return self._locks.setdefault(app, threading.Lock())
@@ -601,7 +738,7 @@ class ForgeHost:
         line, w.buffer = w.buffer.split(b"\n", 1)
         try:
             msg = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):  # une ligne trop profonde ne fait pas tomber l'hôte
             return "réponse illisible"
         return msg if isinstance(msg, dict) else "réponse illisible"
 
@@ -615,7 +752,8 @@ class ForgeHost:
             return False
 
     def _call_sync(self, app: str, method: str, args: dict[str, Any], timeout_s: float,
-                   max_result: int = MAX_RESULT, cache_s: float = 0.0, secrets: bool = True) -> CallResult:
+                   max_result: int = MAX_RESULT, cache_s: float = 0.0, secrets: bool = True,
+                   user: Mapping[str, str] | None = None) -> CallResult:
         started = time.monotonic()
         call = _Call(secrets=secrets)
 
@@ -623,6 +761,12 @@ class ForgeHost:
             if call.failed:  # une ligne par appel, pas une par requête : le journal ne se noie pas (ADR 0161)
                 self._log(app, f"{method} : {len(call.failed)} requête(s) sur {call.requests} sans réponse — "
                                f"{call.failed[-1]}")
+            # une fois l'appel fini, une fois par appel : ses écrans ont pu changer — sauf ce qu'écrit un écran (créer
+            # ses tables) : annoncé, il relirait l'écran ouvert, qui réécrirait, sans fin (ADR 0322)
+            if call.wrote:
+                self._drop_cache(app)  # après l'écriture : un rendu gardé pendant elle serait d'avant
+                if not method.startswith("screen_"):
+                    self._wrote(app)
             return CallResult(ok, value, error[:1000], killed, int((time.monotonic() - started) * 1000),
                               tuple(call.logs[-50:]), tuple(call.signals), tuple(call.emits), busy=busy,
                               requests=call.requests, failed=tuple(call.failed[-20:]))
@@ -638,43 +782,50 @@ class ForgeHost:
             known = ", ".join(info.callable) or "aucune"
             return done(False, error=f"« {method[:60]} » n'est pas une fonction déclarée de cette app "
                                      f"(appelables : {known})")
-        key = self._cache_key(app, info, method, args, secrets) if cache_s > 0 else None
+        key = self._cache_key(app, info, method, args, secrets, user) if cache_s > 0 else None
         if key is not None:
             with self._cachelock:
                 hit = self._cache.get(key)
             if hit is not None and time.monotonic() - hit[0] <= cache_s:
                 return hit[1]
-        if not method.startswith("view"):
+        if not method.startswith(("view", "screen_")):
             self._drop_cache(app)  # ce qu'elle fait peut changer ce qu'elle montre
-        result = self._run(app, info, method, args, timeout_s, max_result, call, done)
+        with self._cachelock:
+            generation = self._generation.get(app, 0)
+        result = self._run(app, info, method, args, timeout_s, max_result, call, done, user)
         if key is not None and result.ok:
             with self._cachelock:
+                if self._generation.get(app, 0) != generation:
+                    return result  # le cache a été vidé pendant ce rendu : il est peut-être d'avant
                 if len(self._cache) >= CACHE_MAX:
                     del self._cache[min(self._cache, key=lambda k: self._cache[k][0])]
                 self._cache[key] = (time.monotonic(), result)
         return result
 
     def _cache_key(self, app: str, info: AppInfo, method: str, args: Mapping[str, Any],
-                   secrets: bool = True) -> tuple[Any, ...] | None:
+                   secrets: bool = True, user: Mapping[str, str] | None = None) -> tuple[Any, ...] | None:
+        """La clé d'un rendu gardé : l'app, sa version, la fonction, ses paramètres, ses réglages — et la personne qui
+        regarde (ADR 0322 : l'écran d'Adrien n'est pas celui de Léa)."""
         try:
             config = json.dumps(dict(self._config(app) if self._config else {}), sort_keys=True, default=str)
             return (app, info.version, info.fingerprint, method, json.dumps(args, sort_keys=True, default=str),
-                    config, secrets)
+                    config, secrets, json.dumps(dict(user or {}), sort_keys=True))
         except (TypeError, ValueError):
             return None
 
     def _run(self, app: str, info: AppInfo, method: str, args: dict[str, Any], timeout_s: float, max_result: int,
-             call: _Call, done: Callable[..., CallResult]) -> CallResult:
+             call: _Call, done: Callable[..., CallResult], user: Mapping[str, str] | None = None) -> CallResult:
         lock = self._lock(app)
         if not lock.acquire(timeout=max(0.0, timeout_s)):  # jamais une attente sans fin derrière un autre appel
             return done(False, error="l'app est occupée par un autre appel : réessaie plus tard", busy=True)
         try:
-            return self._run_locked(app, info, method, args, timeout_s, max_result, call, done)
+            return self._run_locked(app, info, method, args, timeout_s, max_result, call, done, user)
         finally:
             lock.release()
 
     def _run_locked(self, app: str, info: AppInfo, method: str, args: dict[str, Any], timeout_s: float,
-                    max_result: int, call: _Call, done: Callable[..., CallResult]) -> CallResult:
+                    max_result: int, call: _Call, done: Callable[..., CallResult],
+                    user: Mapping[str, str] | None = None) -> CallResult:
         w = self._workers.get(app)
         if w is None or w.version != info.version or w.proc.poll() is not None:
             if w is not None:
@@ -685,7 +836,7 @@ class ForgeHost:
                 return done(False, error=got, killed=True)
             w = self._workers[app] = got
         deadline = call.deadline = time.monotonic() + timeout_s
-        if not self._send(w, {"call": method, "args": args}):
+        if not self._send(w, {"call": method, "args": args, "user": dict(user) if user else None}):
             self._stop(app)
             return done(False, error="le processus de l'app ne répond plus", killed=True)
         while True:
@@ -742,15 +893,21 @@ class ForgeHost:
         if name == "kv_get":
             return self.bases.kv_get(app, str(p.get("key")), p.get("default"))
         if name == "kv_set":
-            return self.bases.kv_set(app, str(p.get("key")), p.get("value"))
+            got = self.bases.kv_set(app, str(p.get("key")), p.get("value"))
+            call.wrote = True
+            return got
         if name == "kv_delete":
-            return self.bases.kv_delete(app, str(p.get("key")))
+            got = self.bases.kv_delete(app, str(p.get("key")))
+            call.wrote = True
+            return got
         if name == "kv_keys":
             return self.bases.kv_keys(app, str(p.get("prefix") or ""))
         if name == "sql_query":
             return self.bases.query(app, str(p.get("sql") or ""), p.get("params"), call.deadline)
         if name == "sql_execute":
-            return self.bases.execute(app, str(p.get("sql") or ""), p.get("params"), call.deadline)
+            got = self.bases.execute(app, str(p.get("sql") or ""), p.get("params"), call.deadline)
+            call.wrote = True
+            return got
         if name == "config":
             info = self.info(app)
             defaults = {**dict(info.config), **{f.path: f.default for f in info.config_fields

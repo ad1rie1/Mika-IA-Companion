@@ -7,7 +7,7 @@ changé, jamais le contenu : l'écran relit la route qu'il montre (ADR 0308).
 | | |
 |---|---|
 | Le service | `app/src/main/java/fr/qwartz/mika/data/moi/Live.kt` (un pour l'app, `AppGraph.live`) ; la connexion lui passe chaque trame (`ConnectionManager`) |
-| Ce que chaque écran relit | `app/src/main/java/fr/qwartz/mika/data/moi/LiveRules.kt` (pur) |
+| Ce que chaque écran relit | `app/src/main/java/fr/qwartz/mika/data/moi/LiveRules.kt` (pur) ; les apps de la Forge : `AppsLive` (`app/src/main/java/fr/qwartz/mika/data/moi/apps/AppsRules.kt`) |
 | Un écran face au direct | `app/src/main/java/fr/qwartz/mika/ui/shell/FollowLive.kt` ; dans Projets, `OnResume` |
 | Protocole | `backend/docs/protocole-moi.md` § 2 bis (les sujets, leurs clés) ; la trame : `backend/docs/protocole-chat/serveur/etat.md` |
 | Décisions | 0308 |

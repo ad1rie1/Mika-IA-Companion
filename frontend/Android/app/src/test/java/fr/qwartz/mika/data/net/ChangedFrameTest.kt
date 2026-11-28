@@ -24,7 +24,7 @@ class ChangedFrameTest {
     @Test fun `chaque sujet du contrat est connu, avec sa clé`() {
         assertEquals(
             listOf("me", "mail", "mail.drafts", "mail.work", "teams", "teams.replies", "teams.work", "phone",
-                "phone.position", "phone.phones", "contacts", "agenda", "projects", "trips", "settings"),
+                "phone.position", "phone.phones", "contacts", "agenda", "projects", "trips", "settings", "apps"),
             Topics.ALL,
         )
         val got = changed(
@@ -34,8 +34,11 @@ class ChangedFrameTest {
                 {"topic":"teams.work","conversations":["pro~19:marc"]},
                 {"topic":"phone","conversations":["whatsapp|t1"]},
                 {"topic":"agenda","calendars":["moi:user_1~mon-agenda"]},
-                {"topic":"projects","projects":[12, "7"]}]}""",
+                {"topic":"projects","projects":[12, "7"]},
+                {"topic":"apps","apps":["liste"]}]}""",
         )
+        // une app de la Forge nommée : elle a écrit dans sa base (ADR 0322)
+        assertEquals(setOf("liste"), got["apps"])
         assertEquals(setOf("moi:user_1~mon-agenda"), got["agenda"])
         assertEquals(setOf("pro:<a@x>"), got["mail.work"])
         assertEquals(setOf("pro~19:marc"), got["teams"])

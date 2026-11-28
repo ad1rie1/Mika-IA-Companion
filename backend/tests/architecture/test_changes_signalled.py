@@ -78,9 +78,10 @@ NOT_STORES = {
                                        "(``kernel.refresh_tools``, ``app/domains/tools/wiring.py``, ADR 0064) — ce "
                                        "n'est pas une base tenue à côté du journal",
     ("adapters/forge/__init__.py", "ForgeHost"): "il dit que son offre d'outils a changé (une app écrite ou effacée) : "
-                                                 "le noyau relit ses outils (``kernel.refresh_tools``, "
-                                                 "``app/domains/forge/wiring.py``, ADR 0104) — aucun écran de tous "
-                                                 "les jours ne suit les bases de ses apps",
+                                                 "le noyau relit ses outils (``kernel.refresh_tools``, ADR 0104) ; ce "
+                                                 "qu'une app écrit dans sa base, il le dit une fois l'appel fini "
+                                                 "(``on_write``, que ``app/domains/forge/wiring.py`` mène au direct, "
+                                                 "ADR 0322) — il n'écrit aucune base lui-même : ses apps, si",
 }
 
 

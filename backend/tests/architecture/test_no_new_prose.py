@@ -65,12 +65,21 @@ CEILING = {
     # attend un accord (audit du 2026-11-05, K8-04)
     "plugins/forge/install.py": 4,
     # les erreurs de validation d'une vue forgée, chemin JSON compris (la note « Vue invalide » de la console,
-    # forge_test), pas sa voix ; venues de ``kernel/envelope.py`` le 2026-11-14 (audit du 2026-11-05, K1-01)
-    "plugins/forge/envelope.py": 43,
+    # forge_test), pas sa voix ; venues de ``kernel/envelope.py`` le 2026-11-14 (audit du 2026-11-05, K1-01) ; −2 le
+    # 2026-11-28 : les refus d'une adresse partent dans ``safe.py``, que le kit des écrans lit aussi (ADR 0322)
+    "plugins/forge/envelope.py": 41,
     # mode d'emploi de forge_help (exemples de code) — à migrer ; +2 le 2026-10-12 : le manifeste et le code de
     # l'exemple de veille (ADR 0104), du code qu'un test exécute, pas une phrase qu'elle lit (son texte est dans
-    # la voix, forge.guide.veille)
-    "plugins/forge/guide.py": 11,
+    # la voix, forge.guide.veille) ; +2 le 2026-11-28 : le manifeste et le code de l'exemple d'écrans (ADR 0322),
+    # de même (son texte est dans la voix, forge.guide.interface)
+    "plugins/forge/guide.py": 13,
+    # les erreurs de validation d'un écran forgé, chemin JSON compris (forge_test, le journal de l'app, le détail
+    # d'un 502 pour une opératrice), comme celles d'``envelope.py`` : pas sa voix ; et ce que chaque forme du kit dit
+    # d'elle-même, dans la table que le décodeur lit et que forge_help composants recopie (une seule source : un
+    # bloc ajouté l'est aux deux), ADR 0322
+    "plugins/forge/kit.py": 53,
+    # les refus d'une adresse (une vue, un écran), venus d'``envelope.py`` le 2026-11-28 (ADR 0322)
+    "plugins/forge/safe.py": 2,
     "plugins/forge/views.py": 6,  # rendus de console, aussi lus par forge_test — à migrer
     "plugins/forge/calls.py": 1,  # capacité forge.call (console, ADR 0133)
     # la règle de draw, ce que le gestionnaire revérifie (console, « vérifié à l'exécution » ; ADR 0148)

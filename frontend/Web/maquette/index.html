@@ -27,6 +27,8 @@
 <link rel="stylesheet" href="ecrans/carte.css">
 <link rel="stylesheet" href="ecrans/parametres.css">
 <link rel="stylesheet" href="ecrans/chat-fichiers.css">
+<link rel="stylesheet" href="ecrans/apps-kit.css">
+<link rel="stylesheet" href="ecrans/apps.css">
 <script>
   /* Le thème avant le premier rendu : ?theme=dark|light, sinon le choix retenu, sinon le système. */
   (function () {
@@ -143,6 +145,7 @@
     <nav class="nav" id="nav" aria-label="Rubriques">
       <a href="#chat" data-nav="chat" title="Chat" aria-label="Chat"><svg class="ico"><use href="#i-chat"/></svg><span>Chat</span></a>
       <a href="#projets" data-nav="projets" title="Projets" aria-label="Projets"><svg class="ico"><use href="#i-flag"/></svg><span>Projets</span><b class="badge" data-count="projets"></b></a>
+      <a href="#apps" data-nav="apps" title="Apps" aria-label="Apps"><svg class="ico"><use href="#i-apps"/></svg><span>Apps</span></a>
       <a href="#outils" data-nav="outils" title="Outils" aria-label="Outils"><svg class="ico"><use href="#i-tools"/></svg><span>Outils</span></a>
       <a href="#mail" data-nav="mail" title="Mail" aria-label="Mail"><svg class="ico"><use href="#i-mail"/></svg><span>Mail</span><b class="badge" data-count="mail"></b></a>
       <a href="#teams" data-nav="teams" title="Teams" aria-label="Teams"><svg class="ico"><use href="#i-teams"/></svg><span>Teams</span><b class="badge" data-count="teams"></b></a>
@@ -190,6 +193,7 @@
   <main class="screens" id="screens">
     <section class="screen" data-screen="chat" hidden></section>
     <section class="screen" data-screen="projets" hidden></section>
+    <section class="screen" data-screen="apps" hidden></section>
     <section class="screen" data-screen="outils" hidden></section>
     <section class="screen" data-screen="mail" hidden></section>
     <section class="screen" data-screen="teams" hidden></section>
@@ -210,6 +214,7 @@
     <a href="#telephone" data-nav="telephone"><svg class="ico"><use href="#i-phone"/></svg><span>Tél.</span><b class="badge" data-count="telephone"></b></a>
     <a href="#agenda" data-nav="agenda"><svg class="ico"><use href="#i-agenda"/></svg><span>Agenda</span><b class="badge" data-count="agenda"></b></a>
     <a href="#contacts" data-nav="contacts"><svg class="ico"><use href="#i-users"/></svg><span>Contacts</span></a>
+    <a href="#apps" data-nav="apps" data-plus><svg class="ico"><use href="#i-apps"/></svg><span>Apps</span></a>
     <a href="#carte" data-nav="carte" data-plus><svg class="ico"><use href="#i-map"/></svg><span>Carte</span></a>
     <a href="#outils" data-nav="outils" data-plus><svg class="ico"><use href="#i-tools"/></svg><span>Outils</span></a>
     <a href="#parametres" data-nav="parametres" data-plus><svg class="ico"><use href="#i-settings"/></svg><span>Réglages</span></a>
@@ -260,6 +265,11 @@
 <script src="ecrans/agenda-droits.js"></script>
 <script src="ecrans/agenda-chat.js"></script>
 <script src="ecrans/chat-fichiers.js"></script>
+<script src="ecrans/apps-icones.js"></script>
+<script src="ecrans/apps-kit.js"></script>
+<script src="ecrans/apps-donnees.js"></script>
+<script src="ecrans/apps-donnees-rando.js"></script>
+<script src="ecrans/apps.js"></script>
 <script>M.start();</script>
 <script type="module" src="mika-vrm.js"></script>
 </body>

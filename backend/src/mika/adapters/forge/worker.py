@@ -7,10 +7,12 @@ Protocole, une ligne JSON par message : l'hôte envoie ``{"call": méthode,
 conclut par ``{"result": …}`` ou ``{"error": …}``. ``print`` va au journal.
 
 ``tick(api)``, ``context(api)``, ``view(api)`` ; ``view_<vue>(api, params)``,
-``action_<vue>_<action>(api, data)``, ``tool_<nom>(api, args)``,
-``on_event(api, événement)`` ; l'ancienne ``action(api, nom, args)``. L'hôte
-ne demande que les fonctions déclarées. Sa base (``api.query``,
-``api.execute``), c'est l'hôte qui l'interroge pour elle.
+``screen_<écran>(api, params)``, ``action_<vue ou écran>_<action>(api, data)``,
+``tool_<nom>(api, args)``, ``on_event(api, événement)`` ; l'ancienne
+``action(api, nom, args)``. L'hôte ne demande que les fonctions déclarées. Sa
+base (``api.query``, ``api.execute``), c'est l'hôte qui l'interroge pour elle.
+Pendant un écran ou une action d'écran, ``api.user`` dit qui regarde
+(``{"key", "name"}``, ADR 0322) ; ``None`` le reste du temps.
 """
 
 import json
@@ -49,6 +51,10 @@ def host(name, **params):
 
 class Api:
     """Ce que l'hôte lui offre — rien d'autre ne sort du bac à sable."""
+
+    #: qui regarde l'écran, ou fait l'action, en ce moment : ``{"key": "user_1", "name": "Adrien"}`` ; ``None`` hors
+    #: d'un écran ou d'une action d'écran (un battement, un service, un outil n'ont personne en face)
+    user = None
 
     def kv_get(self, key, default=None):
         return host("kv_get", key=key, default=default)
@@ -153,10 +159,13 @@ def main():
             send({"error": f"pas de fonction « {method} » dans main.py"})
             continue
         args = request.get("args") or {}
+        who = request.get("user")
+        api.user = {"key": str(who.get("key") or ""), "name": str(who.get("name") or "")} \
+            if isinstance(who, dict) else None
         try:
             if method == "action":  # l'ancienne forme : action(api, nom, args)
                 value = fn(api, str(args.get("name") or ""), args.get("args") or {})
-            elif method.startswith(("tool_", "view_", "action_")) or method == "on_event":
+            elif method.startswith(("tool_", "view_", "screen_", "action_")) or method == "on_event":
                 value = fn(api, args)
             else:
                 value = fn(api)
@@ -164,6 +173,8 @@ def main():
         except BaseException as exc:  # noqa: BLE001 — y compris MemoryError : l'hôte décide
             send({"error": f"{type(exc).__name__}: {str(exc)[:700]}{where(exc)}"[:1000],
                   "trace": traceback.format_exc()[-2000:]})
+        finally:
+            api.user = None
 
 
 if __name__ == "__main__":

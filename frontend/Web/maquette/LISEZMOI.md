@@ -44,6 +44,22 @@ conversation » remonte au message. **Fichiers** (en haut à droite) liste tous 
 seulement les messages chargés : chercher par nom, par sorte et par qui l'a envoyé, en liste ou en vignettes, page par
 page. `?panneau=1` ouvre Fichiers, `?grille=1` en vignettes, `?voir=<id>` la visionneuse.
 
+**Validé le 2026-11-28** (« je valide la version web ») : l'écran **Apps** (`ecrans/apps.js`, `apps.css`, d'après
+`output/apps-forge/CONCEPTION.md`) — les apps de la Forge qui ont une interface pour toi. Une rubrique de plus, entre
+Projets et Outils (sous « Plus » sur un téléphone). L'accueil liste tes apps, puis celles qu'on te partage, avec
+l'icône et la couleur que chacune a choisies ; une app s'ouvre sur toute la largeur : son nom et ses écrans dans la
+barre de titre, ses gestes à droite, un formulaire dans un panneau. Ce que l'app montre n'est écrit nulle part dans
+l'écran : c'est un JSON de blocs, que dessine le **kit** (`ecrans/apps-kit.js`, `apps-kit.css`, `apps-icones.js`) —
+23 blocs, 12 couleurs, un jeu fermé d'icônes. Six apps d'exemple (`ecrans/apps-donnees.js`) : une liste de courses
+partagée (cocher, ajouter, des recettes, les dépenses), un suivi de course à pied (chiffres, courbes, calendrier,
+objectifs), la veille Hacker News du dépôt en lecteur de nouvelles (une pépite en tête, un fil à lire, ses sujets),
+un budget partagé en lecture seule (aucun geste n'est offert), une app en panne, et **« Rando Cassel »**
+(`ecrans/apps-donnees-rando.js`), une app volontairement lourde pour les cas limites : huit écrans, trois écrans de
+détail dont un qu'on atteint par deux chemins, six filtres, quatre gestes dans la barre de titre, un formulaire de
+quinze champs, une table de huit colonnes. Et la **vitrine**, qui montre chaque bloc, ses options et le JSON qui le
+donne (`?json=1` les déplie tous). `?vide=1` montre la rubrique sans app ; `_geste=<action>` dans une route ouvre
+son formulaire. Le nom de l'app, dans la barre de titre, liste ses écrans puis les autres apps.
+
 ## L'ouvrir
 
 - **Avec la VRM** (servie en HTTP, depuis la racine du dépôt) :
@@ -69,6 +85,7 @@ mode pro), `?notes=1` (panneau des notes ouvert), et la route après `#` :
 |---|---|
 | Chat | `#chat` (le bouton Pro du champ passe en mode pro), `#chat/fichiers` (tes pièces et les siennes ; `?voir=f-devis`, `f-tableau`, `f-notes`, `f-comp`, `f-budget`, `f-vacances`) |
 | Projets | `#projets/a-faire` (et `/a-faire/3/ticket-4`, `/3/pr-11`…), `#projets/projets`, puis la fiche `#projets/projets/3` et ses onglets : `/objectifs/o2` (et `/rendus`, `/modifier`), `/objectifs/m1`, `/objectifs/diagramme/avancement` et `/objectifs/diagramme/temps` (et `/o2`, `/o2/3` pour un jalon), `/tickets/4` (et `/description`, `/plan`, `/fil`, `/historique`, `/modifier`), `/code/fichiers/<branche>/<chemin>`, `/code/commits/<empreinte>`, `/code/pulls/11` (et `/commits`, `/fichiers`, `/echanges`, `/modifier`), `/code/branches/<branche>`, `/code/issues/9` (et `/echanges`), `/code/ci/57` (et `/journal`), `/documentation/pages/<page>` (et `/modifier/<page>`, `/historique/<page>`, `/images/<image>`, `/decisions/3`, `/decisions/3/options`, `/decisions/3/modifier`), `/activite` (le fil ; et `/executions/61`, `/carnet`), `/dependances/lit-7` (le schéma ; et `/demandes/d3`), `/reglages/general` (« Modifier le projet » ; et `/rythme`, `/accords`, `/depot`, `/outils`) ; `#projets/projets/5/listes/entreprises` (un projet qui a des listes) |
+| Apps | `#apps` (toutes les apps ; `?vide=1` sans aucune), `#apps/courses/liste` (et `/recettes`, `/recette/id=ratatouille`, `/depenses`), `#apps/course/bord` (et `/sorties`, `/objectifs`, `/bord/_geste=noter` : le formulaire ouvert), `#apps/veille/une` (et `/gardees`, `/sujets`, `/activite`), `#apps/rando/accueil` (et `/sorties`, `/sorties/_geste=proposer`, `/sortie/id=monts`, `/adherents`, `/adherent/id=4&de=monts`, `/cotisations`, `/materiel`, `/covoiturage`, `/comptes`, `/compte/id=audomarois`, `/reglages`), `#apps/budget/mois` (partagée en lecture seule ; `/annee`), `#apps/meteo` (en panne), `#apps/vitrine/page` (et `/listes`, `/chiffres`, `/textes`, `/gestes`, `/couleurs`) |
 | Outils | `#outils/droits` (la matrice des droits, ressource par ressource), `#outils/services`, `#outils/accords` |
 | Mail | `#mail/messages`, `#mail/messages/m-claire`, `#mail/messages/d-lefevre` |
 | Teams | `#teams/discussions/lumen`, `#teams/discussions/claire`, `#teams/brouillons` |
@@ -114,6 +131,9 @@ et pas dans l'interface, que la maquette dit ce qui n'existe pas encore.
 | `ecrans/projets2.js`, `-travail.js`, `-diagramme.js`, `-code.js`, `-doc.js`, `-suite.js` | l'écran Projets, seconde maquette : le socle (les trois zones, les formulaires, le panneau qui s'ouvre), « À faire », la grille et la Vue d'ensemble ; Objectifs, Tickets et « Modifier le projet » ; le diagramme des objectifs (leur avancement, ou leur place dans le temps) ; Code ; Documentation (Pages, Images, Décisions, et le petit rendu Markdown de la lecture) ; Activité, Dépendances, Listes |
 | `ecrans/projets2.css`, `projets2-zones.css` | ses styles : le cadre et les morceaux partagés ; les trois zones, les formulaires et les vues refaites (l'éditeur à nos couleurs, le graphique, le schéma) |
 | `ecrans/projets2-donnees.js` | ses données d'exemple, inventées : un projet « Outils réseau » complet (dépôt, commits et diffs, pull requests, tickets, espace de documentation, décisions…) ; les gestes les modifient en mémoire |
+| `ecrans/apps.js`, `apps.css` | l'écran Apps (validé le 2026-11-28) : l'accueil, la barre de titre d'une app, le panneau d'un formulaire, et la vitrine avec son JSON |
+| `ecrans/apps-kit.js`, `apps-kit.css`, `apps-icones.js` | le kit d'interface, lu aussi par la maquette Android : le rendu de chaque bloc, ses graphiques, ses formulaires, ses gestes ; sa feuille, qui ne connaît que des variables que chaque client lui donne ; son jeu d'icônes, posé dans la page au chargement |
+| `ecrans/apps-donnees.js`, `apps-donnees-rando.js` | les apps d'exemple, inventées : ce que chacune déclare et ce que ses écrans rendraient ; les gestes les modifient en mémoire. Le second fichier est l'app des cas limites |
 | `vendor/milkdown-crepe.js`, `.css` | l'éditeur de la documentation : Milkdown, son éditeur Crepe (`@milkdown/crepe`, MIT), en un seul paquet pour navigateur (il expose `window.MikaEditeur`). Fabriqué hors du dépôt : `output/chaines-de-travail/web/v2/editeur/` (`sh empaqueter.sh`). Rien n'est ajouté au `package.json` de `frontend/Web/` : la dépendance du vrai client se décidera au moment du code |
 
 L'API d'un écran est décrite en tête de `maquette.js`.

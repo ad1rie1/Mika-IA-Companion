@@ -16,6 +16,7 @@ import "./styles/ecrans/contacts.css";
 import "./styles/ecrans/carte.css";
 import "./styles/ecrans/parametres.css";
 import "./styles/ecrans/agenda.css";
+import "./styles/ecrans/apps.css";
 import "./styles/app.css";
 
 import { API_BASE, logout, whoami, WS_URL, type AuthState } from "./network/api";
@@ -29,6 +30,7 @@ import { MikaStore } from "./mika/store";
 import { startVrmWhenShown } from "./mika/view";
 import { followChanges } from "./shared/store";
 import { agendaScreen } from "./screens/agenda";
+import { appsScreen } from "./screens/apps";
 import { carteScreen } from "./screens/carte";
 import { ChatScreen } from "./screens/chat/chat";
 import { contactsScreen } from "./screens/contacts";
@@ -96,13 +98,15 @@ function startApp(state: AuthState, loginRoot: HTMLElement, appRoot: HTMLElement
   });
   const chat = new ChatScreen(shell, store, account);
   shell.register(chat.screen());
-  // dans l'ordre de la barre du haut, celui de la maquette
-  for (const make of [projetsScreen, outilsScreen, mailScreen, teamsScreen]) {
+  // le téléphone, les contacts, la carte et les apps : « Lui en parler dans le chat », « Lui présenter quelqu'un »,
+  // « Demander à Mika » ouvrent le chat avec une phrase préremplie
+  const ask = (text: string) => chat.prefill(text);
+  // dans l'ordre de la barre du haut, celui de la maquette : les apps entre Projets et Outils (ADR 0322)
+  shell.register(projetsScreen(shell));
+  shell.register(appsScreen(shell, { ask }));
+  for (const make of [outilsScreen, mailScreen, teamsScreen]) {
     shell.register(make(shell));
   }
-  // le téléphone, les contacts et la carte : « Lui en parler dans le chat », « Lui présenter quelqu'un », « Demander à
-  // Mika » ouvrent le chat avec une phrase préremplie
-  const ask = (text: string) => chat.prefill(text);
   shell.register(telephoneScreen(shell, { ask }));
   shell.register(agendaScreen(shell, { ask }));
   shell.register(contactsScreen(shell, { ask }));

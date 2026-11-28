@@ -1,0 +1,63 @@
+title: Vitrine du kit
+description: Tous les blocs qu'un écran peut montrer, sur l'exemple d'un potager. C'est l'exemple livré avec la Forge
+  (ADR 0322) — on le lit pour écrire ses propres écrans.
+schedule: manual
+interface:
+  icon: palette
+  color: green
+  nav: tabs
+  screens:
+    - key: accueil
+      label: Accueil
+      icon: home
+      actions:
+        - key: arroser
+          label: Arroser
+          icon: droplet
+          fields:
+            - {key: plant, type: text, label: Plant, required: true}
+    - key: listes
+      label: Listes
+      icon: list
+      params:
+        - {key: q, label: Chercher un plant, kind: search}
+        - {key: etat, label: État, kind: select, choices: [à arroser, en fleurs, à récolter]}
+      actions:
+        - key: cocher
+          label: Cocher une tâche
+          fields:
+            - {key: id, type: int, required: true}
+            - {key: "on", type: bool}
+        - key: noter
+          label: Noter une tâche
+          icon: plus
+          submit: Noter
+          fields:
+            - {key: texte, type: text, label: Tâche, required: true, max_length: 80}
+            - {key: pour, type: date, label: Pour le}
+        - {key: oublier, label: Oublier les tâches faites, icon: trash, danger: true, confirm: "Oublier les tâches faites ?"}
+    - key: chiffres
+      label: Chiffres
+      icon: chart-bar
+    - key: textes
+      label: Textes et images
+      icon: type
+    - key: gestes
+      label: Gestes
+      icon: cursor
+      actions:
+        - key: recolter
+          label: Noter une récolte
+          icon: basket
+          submit: Enregistrer
+          fields:
+            - {key: plant, type: select, label: Plant, required: true, choices: [Tomates, Courgettes, Basilic], group: La récolte}
+            - {key: poids, type: number, label: Poids, unit: kg, min: 0, max: 50, required: true, group: La récolte}
+            - {key: jour, type: date, label: Le, group: La récolte}
+            - {key: belle, type: bool, label: Une belle récolte, group: Pour finir}
+            - {key: note, type: textarea, label: Remarque, wide: true, max_length: 300, group: Pour finir}
+    - key: plant
+      label: Plant
+      parent: listes
+      params:
+        - {key: nom, label: Plant}

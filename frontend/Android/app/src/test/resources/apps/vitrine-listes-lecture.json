@@ -1,0 +1,283 @@
+{
+ "app": "vitrine",
+ "screen": "listes",
+ "page": {
+  "ui": 1,
+  "subtitle": "1 plants",
+  "actions": [],
+  "blocks": [
+   {
+    "type": "tabs",
+    "items": [
+     {
+      "key": "plants",
+      "label": "Plants",
+      "icon": "leaf",
+      "count": 1,
+      "items": [
+       {
+        "type": "list",
+        "style": "rows",
+        "empty": "Aucun plant ne correspond",
+        "items": [
+         {
+          "title": "Basilic",
+          "subtitle": "arrosé il y a 0 j",
+          "lead": {
+           "icon": "droplet",
+           "color": "teal"
+          },
+          "badges": [
+           {
+            "text": "à arroser",
+            "tone": "danger"
+           }
+          ],
+          "meter": {
+           "ratio": 0.3,
+           "text": "30 %"
+          },
+          "href": {
+           "screen": "plant",
+           "params": {
+            "nom": "Basilic"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "taches",
+      "label": "Mes tâches",
+      "icon": "list-check",
+      "count": 2,
+      "items": [
+       {
+        "type": "list",
+        "style": "compact",
+        "empty": "Rien à faire.",
+        "items": [
+         {
+          "title": "Pailler les fraisiers",
+          "meta": "2026-11-29",
+          "check": {
+           "on": false
+          }
+         },
+         {
+          "title": "Semer la mâche",
+          "meta": "",
+          "check": {
+           "on": true
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "key": "fil",
+      "label": "Le fil",
+      "icon": "clock",
+      "items": [
+       {
+        "type": "list",
+        "style": "feed",
+        "items": [
+         {
+          "title": "Deux kilos de tomates",
+          "subtitle": "dimanche, dans la serre",
+          "text": "Les dernières de la saison : à mettre en sauce avant mardi.",
+          "lead": {
+           "image": "/api/moi/apps/vitrine/image?u=https%3A%2F%2Fpicsum.photos%2Fseed%2Ftomates%2F640%2F400&s=c2lnbmF0dXJl"
+          },
+          "badges": [
+           {
+            "text": "récolte",
+            "tone": "ok"
+           }
+          ]
+         },
+         {
+          "title": "Le gel arrive",
+          "subtitle": "jeudi soir",
+          "text": "Jusqu'à −3 °C. Rentrer les géraniums, pailler les fraisiers.",
+          "lead": {
+           "value": -3,
+           "label": "°C",
+           "color": "blue"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "table",
+    "title": "Les plants",
+    "columns": [
+     {
+      "key": "Plant",
+      "label": "Plant"
+     },
+     {
+      "key": "eau",
+      "label": "Arrosé",
+      "align": "num"
+     },
+     {
+      "key": "État",
+      "label": "État"
+     },
+     {
+      "key": "Santé",
+      "label": "Santé"
+     },
+     {
+      "key": "Vu",
+      "label": "Vu"
+     },
+     {
+      "key": "Par",
+      "label": "Par"
+     }
+    ],
+    "rows": [
+     {
+      "cells": [
+       "Basilic",
+       "0 j",
+       {
+        "kind": "badge",
+        "text": "à arroser",
+        "tone": "danger"
+       },
+       {
+        "kind": "meter",
+        "ratio": 0.3
+       },
+       {
+        "kind": "when",
+        "at": 1795778640000
+       },
+       {
+        "kind": "avatar",
+        "text": "Adrien"
+       }
+      ],
+      "tone": "danger"
+     }
+    ]
+   },
+   {
+    "type": "timeline",
+    "title": "Les derniers jours",
+    "items": [
+     {
+      "at": 1795821840000,
+      "title": "Arrosage fait",
+      "text": "12 litres",
+      "icon": "droplet",
+      "tone": "info"
+     },
+     {
+      "at": 1795778640000,
+      "title": "Récolte : 2 kg de tomates",
+      "icon": "check",
+      "tone": "ok"
+     },
+     {
+      "at": 1795605840000,
+      "title": "Semis de mâche"
+     }
+    ]
+   },
+   {
+    "type": "tags",
+    "title": "État",
+    "items": [
+     {
+      "text": "Tous",
+      "on": false,
+      "href": {
+       "screen": "listes"
+      }
+     },
+     {
+      "text": "à arroser",
+      "tone": "danger",
+      "on": true,
+      "href": {
+       "screen": "listes",
+       "params": {
+        "etat": "à arroser"
+       }
+      }
+     },
+     {
+      "text": "en fleurs",
+      "tone": "ok",
+      "on": false,
+      "href": {
+       "screen": "listes",
+       "params": {
+        "etat": "en fleurs"
+       }
+      }
+     },
+     {
+      "text": "à récolter",
+      "tone": "warn",
+      "on": false,
+      "href": {
+       "screen": "listes",
+       "params": {
+        "etat": "à récolter"
+       }
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "params": [
+  {
+   "key": "q",
+   "label": "Chercher un plant",
+   "kind": "search",
+   "choices": [],
+   "default": "",
+   "value": ""
+  },
+  {
+   "key": "etat",
+   "label": "État",
+   "kind": "select",
+   "choices": [
+    [
+     "à arroser",
+     "à arroser"
+    ],
+    [
+     "en fleurs",
+     "en fleurs"
+    ],
+    [
+     "à récolter",
+     "à récolter"
+    ]
+   ],
+   "default": "",
+   "value": "à arroser"
+  }
+ ],
+ "actions": {},
+ "notes": [],
+ "can": {
+  "act": false
+ }
+}

@@ -160,7 +160,7 @@ ordre (`app/composition.py`) :
 | `email` | Des boîtes IMAP/SMTP, chacune à quelqu'un : relever (IDLE), trier, lire, ranger, préparer, envoyer | `docs/moteur/plugins/email.md` |
 | `rss` | Ses flux, en arrière-plan ; un titre qui touche une amie la fait penser à elle | `docs/moteur/plugins/rss.md` |
 | `camera` | Ce qu'elle voit de la pièce, `camera_look`, `/ws/camera` (opérateurs) | `docs/moteur/plugins/camera.md` |
-| `forge` | Ses apps, écrites et lancées sous bubblewrap, leur base, leurs outils sous les accès du projet | `docs/moteur/plugins/forge.md` |
+| `forge` | Ses apps, écrites et lancées sous bubblewrap, leur base, leurs outils sous les accès du projet, leurs écrans pour les personnes (le kit, ADR 0322) | `docs/moteur/plugins/forge.md` |
 | `sensors` | `POST /api/perceptions` : les signaux des appareils | `docs/moteur/plugins/sensors.md` |
 | `imaging` | Elle dessine, en tête-à-tête, sous un plancher légal | `docs/moteur/plugins/imaging.md` |
 | `mcp` | Les outils des serveurs MCP, approuvés un par un, leurs lignes d'accès, l'appel sur accord | `docs/moteur/plugins/mcp.md` |

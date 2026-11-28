@@ -8,6 +8,7 @@ de la Forge et la surface déclarée d'une app sont dans ``ports/forge.py``.
 
 from __future__ import annotations
 
+import datetime
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -18,7 +19,7 @@ from typing import Any
 class ArgSpec:
     """Un argument déclaré — d'un outil d'app, ou un champ d'une action : **le même vocabulaire partout** (ADR 0105).
     ``type`` : ``text`` | ``textarea`` | ``int`` | ``number`` | ``bool`` | ``select`` | ``email`` | ``url`` |
-    ``lines`` (une liste de textes)."""
+    ``lines`` (une liste de textes) | ``date`` (un jour ``AAAA-MM-JJ``, ADR 0322)."""
 
     key: str
     type: str = "text"
@@ -43,9 +44,10 @@ def number_or_none(raw: Any) -> float | None:
 #: ce qu'un argument de chaque type devient dans le schéma que lit le modèle
 _JSON_TYPES: Mapping[str, str] = {"text": "string", "textarea": "string", "email": "string", "url": "string",
                                   "select": "string", "int": "integer", "number": "number", "bool": "boolean",
-                                  "lines": "array"}
+                                  "lines": "array", "date": "string"}
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 URL = re.compile(r"^https?://[^\s/?#@\\]+(?:[/?#][^\s\\]*)?$", re.IGNORECASE)
+DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _TRUE = frozenset({"true", "vrai", "oui", "yes", "on", "1"})
 _FALSE = frozenset({"false", "faux", "non", "no", "off", "0", ""})
 #: une liste de textes : au plus tant d'éléments, chacun au plus tant de caractères
@@ -84,6 +86,8 @@ def args_schema(specs: Sequence[ArgSpec]) -> dict[str, Any]:
             prop["format"] = "email"
         elif a.type == "url":
             prop["format"] = "uri"
+        elif a.type == "date":
+            prop["format"] = "date"
         if a.default is not None:
             prop["default"] = a.default
         props[a.key] = prop
@@ -144,6 +148,13 @@ def _one(a: ArgSpec, value: Any) -> tuple[Any, str]:
         return text, "une adresse e-mail est attendue (nom@exemple.fr)"
     if a.type == "url" and not URL.match(text.strip()):
         return text, "une adresse http(s)://… est attendue"
+    if a.type == "date":
+        day = text.strip()
+        try:
+            ok = bool(DAY.match(day)) and datetime.date.fromisoformat(day) is not None
+        except ValueError:
+            ok = False
+        return (day, "") if ok else (text, "un jour AAAA-MM-JJ est attendu")
     return text, ""
 
 

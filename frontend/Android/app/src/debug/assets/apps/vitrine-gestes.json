@@ -1,0 +1,141 @@
+{
+ "app": "vitrine",
+ "screen": "gestes",
+ "page": {
+  "ui": 1,
+  "blocks": [
+   {
+    "type": "buttons",
+    "items": [
+     {
+      "label": "Primaire",
+      "style": "primary",
+      "action": "recolter",
+      "form": true
+     },
+     {
+      "label": "Doux",
+      "icon": "basket",
+      "action": "recolter",
+      "form": true
+     },
+     {
+      "label": "Simple",
+      "style": "plain",
+      "href": {
+       "screen": "accueil"
+      }
+     },
+     {
+      "label": "Dangereux",
+      "style": "danger",
+      "icon": "trash",
+      "href": {
+       "screen": "listes"
+      }
+     },
+     {
+      "icon": "refresh",
+      "hint": "Actualiser",
+      "style": "plain",
+      "href": {
+       "screen": "gestes"
+      }
+     }
+    ]
+   },
+   {
+    "type": "section",
+    "title": "Un formulaire posé dans l'écran",
+    "icon": "form",
+    "description": "Ses champs sont ceux du manifeste ; l'hôte les vérifie avant d'appeler l'app.",
+    "items": [
+     {
+      "type": "form",
+      "action": "recolter",
+      "title": "Noter une récolte"
+     }
+    ]
+   },
+   {
+    "type": "empty",
+    "icon": "basket",
+    "title": "Pas encore de récolte cette semaine",
+    "text": "Quand il n'y a rien à montrer : une icône, un titre, un mot, un geste.",
+    "action": {
+     "label": "Noter une récolte",
+     "icon": "plus",
+     "style": "primary",
+     "action": "recolter",
+     "form": true
+    }
+   }
+  ]
+ },
+ "params": [],
+ "actions": {
+  "recolter": {
+   "key": "recolter",
+   "label": "Noter une récolte",
+   "fields": [
+    {
+     "key": "plant",
+     "type": "select",
+     "label": "Plant",
+     "group": "La récolte",
+     "required": true,
+     "choices": [
+      [
+       "Tomates",
+       "Tomates"
+      ],
+      [
+       "Courgettes",
+       "Courgettes"
+      ],
+      [
+       "Basilic",
+       "Basilic"
+      ]
+     ]
+    },
+    {
+     "key": "poids",
+     "type": "number",
+     "label": "Poids",
+     "unit": "kg",
+     "group": "La récolte",
+     "min": 0.0,
+     "max": 50.0,
+     "required": true
+    },
+    {
+     "key": "jour",
+     "type": "date",
+     "label": "Le",
+     "group": "La récolte"
+    },
+    {
+     "key": "belle",
+     "type": "bool",
+     "label": "Une belle récolte",
+     "group": "Pour finir"
+    },
+    {
+     "key": "note",
+     "type": "textarea",
+     "label": "Remarque",
+     "group": "Pour finir",
+     "wide": true,
+     "max_length": 300
+    }
+   ],
+   "icon": "basket",
+   "submit": "Enregistrer"
+  }
+ },
+ "notes": [],
+ "can": {
+  "act": true
+ }
+}

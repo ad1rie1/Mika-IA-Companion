@@ -1,0 +1,137 @@
+/* Apps (proposé le 2026-11-28, pas encore validé) — l'écran Apps de l'app Android. Le contenu d'une app est dessiné par
+   le kit du web (frontend/Web/maquette/ecrans/apps-kit.css) ; ici, on lui donne les couleurs et les formes de Material :
+   des cartes en surface teintée, sans filet, des coins de 16, des boutons en pilule de 40, l'indigo pour tes gestes. */
+.k-app {
+  --k-bg: var(--surface); --k-raised: var(--surface); --k-tint: var(--s2); --k-line: var(--line); --k-line-strong: var(--outline);
+  --k-text: var(--on); --k-text-2: var(--on-2); --k-muted: var(--muted); --k-faint: var(--outline);
+  --k-you: var(--primary); --k-on-you: var(--on-primary);
+  --k-ok: var(--ok); --k-warn: var(--warn); --k-danger: var(--danger); --k-info: #0b66d6;
+  --k-card-bg: var(--s1); --k-card-line: transparent; --k-radius: 8px; --k-radius-card: 16px; --k-radius-btn: 20px;
+  --k-ctl: 40px; --k-font: var(--font); --k-display: var(--font); --k-mono: var(--mono); --k-field-bg: var(--surface);
+}
+:root[data-theme="dark"] .k-app { --k-info: #6aa8ff; }
+
+/* ── La liste des apps ── */
+.apps-liste { padding: 0 16px; display: flex; flex-direction: column; gap: 8px; }
+.apps-liste .list-head { padding: 14px 4px 2px; }
+.app-carte { display: flex; align-items: flex-start; gap: 14px; padding: 14px; border-radius: 20px; text-align: left; width: 100%;
+  background: radial-gradient(130% 120% at 0% 0%, color-mix(in srgb, var(--app) 13%, var(--s1)) 0%, var(--s1) 62%); }
+.app-carte .k-tile.xl { width: 52px; height: 52px; border-radius: 16px; }
+.ac-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.ac-main b { font-size: 16px; line-height: 22px; font-weight: 500; }
+.ac-main small { font-size: 13px; line-height: 18px; color: var(--on-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ac-pied { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 5px; }
+.ac-etat { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.ac-etat.panne { color: var(--danger); font-weight: 500; }
+.ac-etat.mk { color: var(--mika); font-weight: 500; }
+.fab { gap: 8px; font-weight: 500; font-size: 14px; }
+
+/* ── Une app ── */
+.apps-scr { display: flex; flex-direction: column; flex: 1; min-height: 0; position: relative; }
+.apps-t { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.apps-t .k-tile.solid { box-shadow: none; width: 36px; height: 36px; border-radius: 11px; }
+.apps-t .k-tile .ico { width: 18px; height: 18px; }
+.apps-tx { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.apps-t1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.apps-t1 > .ico { color: var(--muted); flex: none; }
+.top .t-title small.apps-t2 { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+/* Les onglets défilent : la rangée s'estompe à droite, pour qu'un onglet coupé ne passe pas pour un défaut. */
+.tabs.apps-tabs { overflow-x: auto; scrollbar-width: none; padding: 0 28px 0 8px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+.tabs.apps-tabs::-webkit-scrollbar { display: none; }
+.tabs.apps-tabs a { flex: 1 0 auto; padding: 0 14px; white-space: nowrap; }
+.tabs.apps-tabs .on { color: var(--on); }
+.tabs.apps-tabs .on .ico { color: var(--app); }
+.tabs.apps-tabs .on::after { background: var(--app); width: auto; left: 12px; right: 12px; transform: none; }
+.apps-t .ellipsis { min-width: 0; flex: 0 1 auto; }
+.top button.t-title .apps-t { max-width: 100%; }
+/* La barre du bas d'une app (« nav: bar ») : celle de Material, à la couleur de l'app. */
+.apps-bar { flex: none; display: flex; background: var(--s2); padding: 8px 4px 6px; position: relative; z-index: 4; }
+.apps-bar a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--on-2); min-width: 0; padding: 0 2px; }
+.apps-bar a > span:last-child { max-width: 100%; }
+.apps-bar .ind { width: 60px; height: 32px; border-radius: 16px; display: grid; place-items: center; }
+.apps-bar a.on { color: var(--on); font-weight: 600; }
+.apps-bar a.on .ind { background: color-mix(in srgb, var(--app) 20%, transparent); color: var(--app); }
+.apps-scr.avec-barre .fab { bottom: 92px; }
+/* La ligne de l'app (« nav: menu ») : l'écran ouvert, et le tiroir de l'app. Sous la barre du haut, à la place des onglets. */
+.apps-menu { flex: none; display: flex; align-items: center; gap: 14px; height: 52px; padding: 0 16px 0 18px; border-bottom: 1px solid var(--line); text-align: left; color: var(--on); }
+.apps-menu > .ico:first-child { color: var(--app); }
+.apps-menu > .ico:last-child { color: var(--muted); }
+.apps-menu .am-t { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+.apps-menu .am-t b { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apps-menu .am-t small { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+/* Le tiroir d'une app (« nav: menu »). */
+.drawer.apps-drawer { overflow-y: auto; scrollbar-width: none; }
+.drawer.apps-drawer::-webkit-scrollbar { display: none; }
+.ad-tete { display: flex; align-items: center; gap: 14px; padding: 6px 12px 14px; }
+.ad-tete .k-tile.xl { width: 48px; height: 48px; border-radius: 14px; }
+.ad-tete b { display: block; font-size: 18px; line-height: 24px; font-weight: 500; }
+.ad-tete small { display: block; font-size: 12.5px; color: var(--muted); }
+.apps-drawer .dr-item { height: 50px; }
+.apps-drawer .dr-item .ico { color: var(--on-2); }
+.apps-drawer .dr-item.on { background: color-mix(in srgb, var(--app) 16%, transparent); color: var(--on); font-weight: 600; }
+.apps-drawer .dr-item.on .ico { color: var(--app); }
+.apps-drawer .dr-h { padding: 12px 16px 4px; }
+.apps-drawer .dr-item .face { flex: none; margin: 0 -1px; }
+/* Tous les écrans d'une app, en feuille. */
+.apps-ecrans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 4px 20px 16px; }
+.apps-ecrans .ae { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; background: var(--surface); text-align: left; font-size: 14px; font-weight: 500; color: var(--on); min-width: 0; }
+.apps-ecrans .ae.on { background: color-mix(in srgb, var(--app) 14%, var(--surface)); }
+.apps-ecrans .ae .k-tile.solid { box-shadow: none; }
+.apps-ecrans .ae > span:last-child { min-width: 0; line-height: 18px; }
+#overlay .menu button.danger { color: var(--danger); }
+.apps-lecture { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: var(--s2); color: var(--on-2); font-size: 13px; flex: none; }
+.apps-pad { padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 14px; zoom: 1.06; }
+.apps-panne { margin: 40px 0; border: 0; }
+.apps-panne .btn { margin-top: 12px; }
+.apps-feuille { padding: 4px 24px 12px; display: flex; flex-direction: column; gap: 14px; }
+.apps-feuille .k-fields { grid-template-columns: minmax(0, 1fr); }
+.apps-feuille .k-form-foot { padding-top: 6px; }
+.apropos-l { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.apropos-l span:last-child { text-align: right; }
+
+/* Le kit, au doigt : des lignes plus hautes, des champs de 48, un interrupteur de Material. */
+.k-app .k-row { min-height: 56px; }
+.k-app .k-list.compact > .k-row { min-height: 44px; }
+.k-app .k-check { width: 28px; height: 28px; }
+.k-app .k-check i { width: 22px; height: 22px; border-radius: 5px; border-width: 2px; border-color: var(--on-2); }
+.k-app :where(input:not([type="checkbox"]):not([type="radio"]), select) { height: 48px; font-size: 15px; padding: 0 14px; }
+.k-app :where(textarea) { font-size: 15px; padding: 12px 14px; }
+.k-app .k-unit { height: 48px; }
+.k-app .k-search { height: 48px; border-radius: 24px; border-color: transparent; background: var(--s2); padding: 0 16px; }
+.k-app .k-search .ico { width: 18px; height: 18px; }
+.k-app .k-seg { border-radius: 20px; padding: 3px; flex-wrap: wrap; }
+.k-app .k-seg span { border-radius: 16px; height: 32px; padding: 0 13px; font-size: 13px; }
+.k-app .k-seg input:checked + span { background: var(--sc); color: var(--on-sc); }
+.k-app .k-switch { width: 52px; height: 32px; }
+.k-app .k-switch i { border-radius: 16px; background: var(--s3); box-shadow: inset 0 0 0 2px var(--outline); }
+.k-app .k-switch i::after { width: 16px; height: 16px; top: 8px; left: 8px; background: var(--outline); box-shadow: none; }
+.k-app .k-switch input:checked + i { background: var(--primary); box-shadow: none; }
+.k-app .k-switch input:checked + i::after { width: 24px; height: 24px; top: 4px; left: 4px; transform: translateX(20px); background: var(--on-primary); }
+.k-app .k-chip { height: 32px; border-radius: 8px; padding: 0 12px; font-size: 13px; }
+.k-app .k-fchip { height: 32px; }
+.k-app .k-fchip.on { background: var(--sc); color: var(--on-sc); }
+.k-app .k-fchips { margin: 0 calc(-16px / 1.06); padding: 0 calc(16px / 1.06) 2px; }
+.k-app .k-list.feed, .k-app .k-fiches { border: 0; }
+.k-app .k-score { border-radius: 12px; }
+.k-app .k-btn.plain { color: var(--primary); }
+.k-app .k-btn.icon.plain { color: var(--on-2); }
+.k-app .k-stat, .k-app .k-chart, .k-app .k-calendar, .k-app .k-form-box { border: 0; }
+.k-app .k-card.outline { border: 0; }
+.k-app .k-empty { border-color: var(--line); }
+.k-app .k-table-scroll { border: 0; }
+.k-app .k-note { border: 0; }
+.k-app .k-hero.band { border: 0; background: radial-gradient(130% 170% at 0% 0%, color-mix(in srgb, var(--c) 20%, var(--s1)) 0%, color-mix(in srgb, var(--c) 8%, var(--s1)) 55%, var(--s1) 100%); }
+.k-app .k-card .k-emoji, .k-app .k-list .k-emoji { background: var(--surface); box-shadow: none; }
+.k-app .k-day:not([class*=" n"]) { background: var(--surface); box-shadow: none; }
+.k-app .k-badge:not([data-c]):not([data-t]) { background: var(--s3); box-shadow: none; }
+.k-app .k-tabs.pills > .k-tabs-nav button { box-shadow: none; }
+.k-app code { box-shadow: none; }
+
+/* La vitrine, sur le téléphone : le nom du bloc, ce qu'il fait, puis le bloc. */
+.vx { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.vx > header { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.vx > header code { font: 600 12px var(--mono); padding: 2px 8px; border-radius: 6px; background: var(--pc); color: var(--on-pc); }
+.vx > header p { color: var(--muted); font-size: 12.5px; line-height: 17px; margin: 0; }
+.vx-icones { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.vx-icones span { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 12px 2px 8px; border-radius: 12px; background: var(--s1); color: var(--on); }
+.vx-icones small { font: 9.5px var(--mono); color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }

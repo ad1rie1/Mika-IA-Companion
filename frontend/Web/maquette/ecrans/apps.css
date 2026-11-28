@@ -1,0 +1,111 @@
+/* Apps (proposé le 2026-11-28, pas encore validé) — l'écran du client web : l'accueil des apps, la barre de titre
+   d'une app, le panneau d'un formulaire. Le contenu d'une app est dessiné par le kit (apps-kit.css) ; ici, on lui
+   donne les couleurs du cadre. */
+
+/* Ce que le kit attend du client web : du blanc à filets, l'indigo pour tes gestes. */
+.k-app {
+  --k-bg: var(--bg); --k-raised: var(--raised); --k-tint: var(--tint); --k-line: var(--border); --k-line-strong: var(--border-strong);
+  --k-text: var(--text); --k-text-2: var(--text-2); --k-muted: var(--muted); --k-faint: var(--faint);
+  --k-you: var(--accent-fill); --k-on-you: var(--on-fill);
+  --k-ok: var(--ok); --k-warn: var(--warn); --k-danger: var(--danger); --k-info: var(--info);
+  --k-card-bg: var(--raised); --k-card-line: var(--border); --k-radius: var(--radius); --k-radius-card: 10px; --k-radius-btn: var(--radius);
+  --k-ctl: var(--ctl); --k-font: var(--font); --k-display: var(--display); --k-mono: var(--mono);
+}
+:root[data-theme="dark"] .k-app { --k-you: var(--accent-fill); }
+.k-app .k-link, .k-app .k-text a, .k-app .k-note a:not(.k-btn) { color: var(--accent); }
+.k-app .k-seg input:checked + span { color: var(--accent); background: var(--accent-soft); }
+
+/* ── La barre du haut : une rubrique de plus (onze). Les libellés se replient un peu plus tôt que pour l'Agenda. ── */
+@media (max-width: 1620px) { .nav a span { display: none; } .nav a { padding: 0 12px; } }
+@media (max-width: 1080px) { .nav a { padding: 0 8px; } }
+@media (max-width: 920px) { .nav a { padding: 0 6px; } }
+@media (max-width: 860px) { .nav a { padding: 0 4px; } }
+
+/* ── Le cadre de l'écran : sa barre de titre à lui, puis le corps qui défile ── */
+.apps-shell { display: grid; grid-template-rows: var(--head-h) minmax(0, 1fr); height: 100%; min-height: 0; position: relative; }
+.apps-shell > .page-body { overflow-y: auto; overscroll-behavior: contain; }
+
+/* ── L'accueil ── */
+.apps-q { width: 260px; }
+.apps-home { display: flex; flex-direction: column; gap: 30px; }
+.apps-groupe .section-title { margin-bottom: 2px; font-size: 15px; }
+.apps-groupe .lede { margin-bottom: 14px; font-size: 13px; }
+.apps-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+.app-tile { display: flex; flex-direction: column; gap: 12px; padding: 16px 16px 13px; border: 1px solid var(--border); border-radius: 12px; color: var(--text); min-width: 0;
+  background: radial-gradient(120% 110% at 0% 0%, color-mix(in srgb, var(--app) 9%, var(--bg)) 0%, var(--bg) 58%); transition: border-color .12s, box-shadow .12s, transform .12s; }
+.app-tile:hover { text-decoration: none; border-color: color-mix(in srgb, var(--app) 45%, var(--border)); box-shadow: 0 10px 26px color-mix(in srgb, var(--app) 13%, transparent); transform: translateY(-1px); }
+.app-tile[hidden] { display: none; }
+.at-top { display: flex; align-items: center; gap: 13px; min-width: 0; }
+.at-top b { display: block; font: 650 16px var(--display); letter-spacing: -.01em; }
+.at-ecrans { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-tile p { color: var(--text-2); font-size: 13px; line-height: 1.5; flex: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.at-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding-top: 11px; border-top: 1px solid var(--border); font-size: 12px; min-height: 32px; }
+.at-foot .muted { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.at-qui { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); }
+.at-qui .av + .av { margin-left: -8px; }
+.apps-vide { max-width: none; padding: 80px 20px; }
+.apps-vide .ico { width: 34px; height: 34px; color: var(--accent); }
+.apps-vide p { max-width: 58ch; margin-bottom: 10px; }
+
+/* ── Une app : son nom et ses écrans dans la barre de titre ── */
+.apps-head { gap: 8px; }
+.apps-toutes { margin-left: -6px; }
+.apps-nom { display: inline-flex; align-items: center; gap: 9px; height: 34px; padding: 0 8px 0 4px; margin-left: -2px; border: 0; border-radius: var(--radius); background: none; color: var(--text); cursor: pointer; flex: none; }
+.apps-nom:hover { background: var(--tint); }
+.apps-nom h1 { font: 650 16.5px var(--display); letter-spacing: -.012em; white-space: nowrap; }
+.apps-nom > .ico { color: var(--muted); }
+.apps-nom .k-tile.solid { box-shadow: none; }
+.apps-sous { white-space: nowrap; }
+@media (max-width: 1560px) { .apps-sous { display: none; } }
+/* Huit onglets ne tiennent pas toujours : la rangée défile et s'estompe à droite ; le nom de l'app les liste tous. */
+.apps-head .subtabs { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); padding-right: 20px; }
+.apps-head .subtabs a[aria-current="page"]::after { background: var(--app); }
+.apps-head .subtabs a[aria-current="page"] .ico { color: var(--app); }
+.apps-droit { height: 24px; }
+.apps-retour { display: inline-flex; align-items: center; gap: 4px; margin: -4px 0 12px; color: var(--text-2); font-weight: 500; font-size: 13px; }
+.apps-retour:hover { color: var(--text); text-decoration: none; }
+.apps-corps > .page-pad { display: flex; flex-direction: column; gap: 16px; min-height: 100%; }
+.apps-corps .k-filters { margin-bottom: 2px; }
+.apps-panne { display: grid; place-items: center; flex: 1; }
+.apps-panne .k-empty { border: 0; max-width: 560px; }
+.apps-panne .k-buttons { margin-top: 12px; }
+
+/* ── Le panneau d'un formulaire : il s'ouvre à droite, par-dessus (ADR 0291 : un ajout s'ouvre dans un panneau) ── */
+.k-panel { position: absolute; top: var(--head-h); right: 0; bottom: 0; width: min(420px, 100%); display: flex; flex-direction: column; z-index: 20;
+  background: var(--bg); border-left: 1px solid var(--border); box-shadow: -18px 0 44px rgb(22 20 52 / 10%); animation: k-panel-in .16s ease-out; }
+@keyframes k-panel-in { from { transform: translateX(24px); opacity: 0; } }
+.k-panel > header { display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 10px 0 18px; border-bottom: 1px solid var(--border); flex: none; }
+.k-panel > header b { flex: 1; font: 600 14.5px var(--display); }
+.k-panel-body { padding: 16px 18px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; flex: 1; }
+.k-panel .k-form { flex: 1; }
+.k-panel .k-fields { grid-template-columns: minmax(0, 1fr); }
+.k-panel .k-form-foot { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border); }
+
+/* ── La vitrine (propre à la maquette) : chaque bloc, ce qu'il fait, et le JSON qui le donne ── */
+.vx { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.vx > header { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.vx > header code { flex: none; font: 600 12px var(--mono); padding: 2px 7px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); }
+.vx > header p { flex: 1; min-width: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.vx > header .btn { flex: none; align-self: center; }
+.vx-json { margin: 0; padding: 12px 14px; max-height: 320px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--tint);
+  font: 11.5px/1.55 var(--mono); color: var(--text-2); white-space: pre; }
+.vx-icones { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+.vx-icones span { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px 9px; border: 1px solid var(--border); border-radius: 8px; color: var(--text-2); }
+.vx-icones .ico { width: 20px; height: 20px; color: var(--text); }
+.vx-icones small { font: 10.5px var(--mono); color: var(--muted); }
+
+/* ── Sur un téléphone ── */
+@media (max-width: 760px) {
+  .apps-shell { grid-template-rows: auto minmax(0, 1fr); }
+  .apps-q { width: 34px; padding: 0; justify-content: center; } .apps-q input { display: none; }
+  .apps-grille { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .apps-home { gap: 22px; }
+  .apps-sous { display: none; }
+  .apps-head .apps-nom h1 { font-size: 15.5px; }
+  .apps-droit .lbl { display: none; }
+  .apps-corps > .page-pad { padding: 14px 12px 22px; gap: 12px; }
+  .k-panel { position: fixed; inset: auto 0 0 0; width: 100%; max-height: 86dvh; border-left: 0; border-top: 1px solid var(--border); border-radius: 16px 16px 0 0; z-index: 80;
+    box-shadow: 0 -18px 44px rgb(22 20 52 / 18%); animation: k-sheet-in .18s ease-out; }
+  @keyframes k-sheet-in { from { transform: translateY(30px); opacity: 0; } }
+  .vx > header { flex-wrap: wrap; } .vx > header p { flex: 1 0 100%; order: 3; }
+}
