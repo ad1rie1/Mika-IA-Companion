@@ -10,7 +10,9 @@ cadrage, ou le revoir en cours de route — ADR 0145) vit dans
 ``create_project`` (un projet qu'on lui
 confie — seulement quelqu'un qui s'occupe d'elle), ``start_project`` (un
 projet à elle — aussi pendant une exploration qui s'avère plus grosse qu'une
-envie). Partout : ``project_close`` (clore un projet à elle). Le pilotage de
+envie). En conversation et dans un pas sur un but, jamais pendant une
+exécution (ADR 0324 : découragée, une exécution conclut « blocked ») :
+``project_close`` (clore un projet à elle). Le pilotage de
 vive voix (``project_steer`` : un objectif de plus, une consigne, s'y mettre
 maintenant, la pause, la reprise — jamais son cadre) vit dans ``steer.py``,
 qui lit les aides d'ici (``their_words``…) et celles que partagent les outils (``tool_common.py`` : ``speaker``,
@@ -30,7 +32,9 @@ vérifiés avant d'écrire (``triggers.accepted``) ; un refus dit pourquoi
 
 **« Fait » se prouve** : pour un objectif ponctuel, un commit non vide pendant
 l'objectif (ce qu'elle a écrit dans l'atelier), ou un brouillon de mail, une
-app forgée. Lancer ``ls``, lire, noter ou décider ne prouvent rien. Un « fait »
+app forgée, un jalon que sa commande a vérifié (``milestone_reach``, ADR 0324).
+Lancer ``ls`` elle-même, lire, noter, décider ou dire un jalon de sa parole ne
+prouvent rien. Un « fait »
 qui ne se prouve pas **n'est pas un verdict** : il est refusé sans rien écrire,
 et elle peut encore conclure honnêtement (``report_run`` admet trois appels,
 un seul verdict).
@@ -281,21 +285,28 @@ class ReportArgs(BaseModel):
     how_met: str = Field(default="", max_length=600, description=phrase("projects.tools.report.how_met"))
 
 
+#: l'outil qui dit un jalon atteint (il vit dans ``milestones_tools.py``, qui dépend de ce module) : réussi sur un
+#: jalon vérifié par sa commande, il déclare une preuve (ADR 0324)
+REACH = "milestone_reach"
+
+
 def _proof(ctx: Any, sha: str, o: Objective | None = None) -> str:
-    """Ce qui prouve que cette exécution a produit : un commit non vide, sinon un brouillon ou une app réussis. Une
-    réparation d'app (ADR 0104) ne se prouve que par l'app réécrite et essayée : un fichier de l'atelier ne répare
-    rien."""
-    tool = "outil" if proving_tools(ctx.calls, getattr(ctx, "proofs", ()), lambda name: False) else ""
+    """Ce qui prouve que cette exécution a produit : un commit non vide, sinon un outil qui le déclare — un brouillon,
+    une app réussie, un jalon que sa commande a vérifié (ADR 0324). Une réparation d'app (ADR 0104) ne se prouve que
+    par l'app réécrite et essayée : ni un fichier de l'atelier ni une commande qui y tourne ne réparent rien."""
+    proving = proving_tools(ctx.calls, getattr(ctx, "proofs", ()), lambda name: False)
     if o is not None and o.app:
-        return tool
-    return "commit" if sha else tool
+        return "outil" if any(name != REACH for name in proving) else ""
+    return "commit" if sha else "outil" if proving else ""
 
 
 #: ce qui ne regarde rien de réel : tenir le projet, lister, lire un guide — un passage qui n'a fait que ça n'a rien
-#: vu (ADR 0161)
+#: vu (ADR 0161). ``milestone_reach`` y reste : seul un ponctuel a des jalons, et un ponctuel ne se prouve pas par ce
+#: qu'il a regardé mais par ce qu'il a produit — la commande vérifiée d'un jalon le dit par sa preuve déclarée
+#: (``_proof``, ADR 0324), pas ici
 BOOKKEEPING = frozenset({REPORT, NOTE, DECIDE, OBJECTIVE_ADD, EQUIP, "project_plan", "forge_help", "forge_list",
                          "ws_list", "items_add", "items_change", "items_note", "items_list", "project_ask",
-                         "project_milestones", "milestone_reach"})
+                         "project_milestones", REACH})
 
 
 def consulted(ctx: Any) -> bool:
@@ -824,7 +835,8 @@ ENDING_REASON = {"done": "clos par elle : il a fait son temps", "dropped": "clos
 
 @PROJECTS.tool("project_close", acts=True, description=phrase("projects.tools.close.description"),
                label=phrase("projects.tools.close.label"), args=CloseArgs, bundle="projects",
-               episodes=[Kind.REPLY, Kind.STEP, *RUNS],
+               # jamais pendant une exécution (ADR 0324) : découragée, elle conclut « blocked », elle n'archive pas
+               episodes=[Kind.REPLY, Kind.STEP],
                max_calls_per_episode=1, owner_only=True)
 async def project_close(args: CloseArgs, ctx: Any) -> Any:
     frame: Frame = ctx.frame

@@ -19,6 +19,10 @@
   appel dont l'épisode n'a plus de temps n'est pas tenté (issue ``expired``,
   pas « timeout » : le fournisseur n'a pas manqué).
 - Une erreur est journalisée et propagée, sans changement de fournisseur.
+- **Un compte sans crédit retient le fond** (``OutOfCredit``, ADR 0325) : les appels de fond de ce fournisseur sont
+  refusés d'avance (``CreditHeld``, un ``Held``) jusqu'à ``CREDIT_RECHECK_US`` après le dernier refus, puis le
+  suivant le resonde ; un appel de fond qui vient d'être refusé faute de crédit se rend aussi en ``CreditHeld``. La
+  conversation essaie toujours, et son échec reste une panne. Un appel réussi lève la retenue.
 - **L'effort se demande par appel** (ADR 0285) : celui que la requête porte (``LLMRequest.effort`` : ce qu'un
   appelant a choisi), sinon celui réglé pour son rôle (``efforts``, posé ici), sinon celui de la fiche du
   fournisseur. Le rôle est constant le long d'une boucle d'outils : son effort aussi.
@@ -61,16 +65,18 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from mika.adapters.llm.pricing import price_usd
-from mika.kernel.clock import Clock
+from mika.kernel.clock import MINUTE, Clock
 from mika.kernel.prompt import Budget
 from mika.kernel.slots import PREEMPTED, PrioritySlots
 from mika.ports.llm import (
     DEADLINE_AT,
     RETRY_AFTER_CUT,
+    Held,
     LLMBackend,
     LLMRequest,
     LLMResponse,
     MissingPersona,
+    OutOfCredit,
     Usage,
 )
 from mika.ports.llm_budget import LLMLimits
@@ -98,6 +104,17 @@ TRIAL_PRIORITY = 9
 ESTIMATE_RATIO = (0.7, 1.4)
 #: au plus un avertissement d'estimation par fournisseur et par heure (microsecondes)
 ESTIMATE_WARN_EVERY_US = 3_600 * 1_000_000
+#: un fournisseur sans crédit (``OutOfCredit``) voit son fond retenu aussi longtemps après son dernier refus, puis le
+#: prochain appel de fond le resonde (ADR 0325). Aucune heure de retour n'est connue — le crédit revient quand
+#: quelqu'un le recharge — : la retenue a donc son « jusqu'à », comme la fenêtre d'un quota d'abonnement, mais fixe, et
+#: chaque refus le repousse. Une demi-heure : le fond ne perd plus qu'un appel par demi-heure au lieu de centaines par
+#: jour, un crédit rechargé se voit dans la demi-heure, et une réponse réussie lève la retenue aussitôt
+CREDIT_RECHECK_US = 30 * MINUTE
+#: la raison d'une retenue faute de crédit (``Gateway.held``, ``Gateway.holding``)
+CREDIT_HELD = "crédit épuisé"
+#: l'issue d'un appel refusé d'avance (un ``Held`` : ``held:<classe>``) — rien n'est parti, le fournisseur n'a pas
+#: manqué : la santé ne le compte pas comme un échec (``LiveGateway.failing``)
+HELD_OUTCOME = "held:"
 
 log = logging.getLogger("mika.llm.gateway")
 
@@ -112,6 +129,11 @@ class UnconfiguredRole(LookupError):
     def __init__(self, role: str) -> None:
         self.role = role
         super().__init__(f"aucun modèle associé au rôle « {role} »")
+
+
+class CreditHeld(Held):
+    """Un appel de fond refusé faute de crédit chez son fournisseur (ADR 0325) : un ``Held``, que l'épisode règle en
+    ``preempted`` et qu'un but ne compte pas comme une panne."""
 
 
 @dataclass(slots=True)
@@ -228,6 +250,8 @@ class Gateway:
         self._inflight = 0
         #: fournisseur → quand son estimation d'entrée a été dite fausse pour la dernière fois
         self._estimate_warned: dict[str, int] = {}
+        #: fournisseur sans crédit → (son premier refus, la fin de la retenue de son fond) ; un appel réussi l'efface
+        self._no_credit: dict[str, tuple[int, int]] = {}
 
     def is_voice(self, role: str) -> bool:
         return role in self.voice_roles
@@ -326,24 +350,36 @@ class Gateway:
 
     def held(self, role: str, priority: int = 1) -> str:
         """Un appel de ce rôle à cette priorité serait-il refusé d'avance par son fournisseur (le quota d'un
-        abonnement, ``Held``) ? La raison en mots, « » : il passerait — ou personne ne sert ce rôle (l'appel
-        échouera de lui-même, ce n'est pas une retenue)."""
+        abonnement, un crédit épuisé : ``Held``) ? La raison en mots, « » : il passerait — ou personne ne sert ce
+        rôle (l'appel échouera de lui-même, ce n'est pas une retenue)."""
         try:
-            backend = self.backends[self.resolve(role)]
+            return self._holds(self.resolve(role), priority)
         except UnconfiguredRole:
             return ""
-        holds = getattr(backend, "holds", None)
-        return str(holds(priority) or "") if callable(holds) else ""
 
     def holding(self) -> list[tuple[str, str]]:
         """Les fournisseurs qui refusent en ce moment leurs appels de fond : (fournisseur, raison)."""
-        out = []
-        for name, backend in sorted(self.backends.items()):
-            holds = getattr(backend, "holds", None)
-            reason = holds(1) if callable(holds) else ""
-            if reason:
-                out.append((name, str(reason)))
-        return out
+        return [(name, reason) for name in sorted(self.backends) if (reason := self._holds(name, 1))]
+
+    def _holds(self, name: str, priority: int) -> str:
+        """Pourquoi le fournisseur ``name`` refuserait d'avance un appel à cette priorité : faute de crédit (la
+        passerelle le retient, ADR 0325), ou ce qu'il dit de lui (``holds``, le quota d'un abonnement) ; « » : il
+        passerait. La conversation (priorité 0) n'est jamais retenue faute de crédit."""
+        if priority != 0 and self._credit_held(name):
+            return CREDIT_HELD
+        holds = getattr(self.backends[name], "holds", None)
+        return str(holds(priority) or "") if callable(holds) else ""
+
+    def _credit_held(self, name: str) -> bool:
+        """Le fond de ``name`` est-il retenu faute de crédit ? Plus après la fin de la retenue : l'appel suivant le
+        resonde."""
+        got = self._no_credit.get(name)
+        return got is not None and self.clock.now() < got[1]
+
+    def out_of_credit(self) -> list[tuple[str, int]]:
+        """Les fournisseurs à court de crédit (``OutOfCredit``, ADR 0325) : (fournisseur, depuis quand), du premier
+        refus jusqu'à un appel réussi — même quand la retenue est finie et qu'un appel va le resonder."""
+        return [(name, since) for name, (since, _until) in sorted(self._no_credit.items())]
 
     def resolve(self, role: str) -> str:
         seen = set()
@@ -505,11 +541,15 @@ class Gateway:
             raise TimeoutError(f"plus de temps devant l'épisode pour l'appel {req.call_id}")
         try:
             async with asyncio.timeout(budget):
+                if req.priority != 0 and self._credit_held(name):
+                    # rien n'est tenté (ni créneau ni appel) : le fond attend qu'un appel le resonde (ADR 0325)
+                    raise CreditHeld(f"{CREDIT_HELD} chez « {name} »")
                 if not _carried(backend, req):
                     req = self.limits.get(name, LLMLimits()).fit(req, self._sent(name, req))
                 token = await slots.acquire(req.priority, preempt=name in self.preempt)
                 t0 = self.clock.now()
                 resp = await backend.complete(req)
+            self._no_credit.pop(name, None)  # il a répondu : son crédit est là
             return resp
         except TimeoutError:
             outcome = "timeout"
@@ -518,6 +558,21 @@ class Gateway:
         except asyncio.CancelledError as exc:
             outcome = "preempted" if PREEMPTED in exc.args else "cancelled"
             raise
+        except Held as exc:
+            # un refus d'avance (le quota d'un abonnement, un crédit épuisé) : rien n'est parti
+            outcome = f"{HELD_OUTCOME}{type(exc).__name__}"
+            log.info("appel LLM %s (%s, rôle %s) retenu : %s", req.call_id, name, req.role, exc)
+            raise
+        except OutOfCredit as exc:
+            outcome = f"error:{type(exc).__name__}"
+            now = self.clock.now()
+            since = self._no_credit.get(name, (now, 0))[0]
+            self._no_credit[name] = (since, now + CREDIT_RECHECK_US)
+            log.error("appel LLM %s (%s, rôle %s) : crédit épuisé, fond retenu %d min", req.call_id, name, req.role,
+                      CREDIT_RECHECK_US // MINUTE)
+            if req.priority == 0:
+                raise  # la conversation : une panne, qui se voit (ADR 0073)
+            raise CreditHeld(f"{CREDIT_HELD} chez « {name} » (refusé à l'instant)") from exc
         except Exception as exc:
             outcome = f"error:{type(exc).__name__}"
             log.error("appel LLM %s (%s, rôle %s) : %s", req.call_id, name, req.role, type(exc).__name__)

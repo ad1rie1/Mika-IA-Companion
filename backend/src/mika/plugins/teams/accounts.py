@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from typing import Any
 
-from mika.ports.teams import AccountInfo, Conversation, Draft, Message, Preview, Voice
+from mika.ports.teams import AccountInfo, Conversation, Draft, ImageToRead, Message, Preview, Voice
 
 
 class Accounts:
@@ -68,6 +68,16 @@ class Accounts:
 
     def title(self, account: str, conversation: str) -> str:
         return self.port.title(account, conversation) if self._mine(account) else ""
+
+    # ── ses images (ADR 0323) ──
+
+    def image_of(self, ref: str, position: int) -> ImageToRead | None:
+        return self.port.image_of(ref, position) if self.message(ref) is not None else None
+
+    def image_seen(self, image: ImageToRead, *, seen: str, sensitive: bool) -> None:
+        """Ce qu'elle vient de voir d'une image qu'elle a demandé à regarder, gardé avec elle."""
+        if self.message(image.ref) is not None:
+            self.port.image_read(image.id, seen=seen, sensitive=sensitive, read=True)
 
     # ── écrire ──
 

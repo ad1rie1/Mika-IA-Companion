@@ -45,6 +45,9 @@ Contrat :
   une pause n'est pas une fin ;
 - au premier plan (priorité 0), une seule nouvelle tentative du SDK au lieu de
   deux : la passerelle borne déjà l'appel et journalise ses échecs ;
+- un 400 « Your credit balance is too low » (le crédit prépayé du compte est
+  épuisé) → ``OutOfCredit``, l'erreur du SDK en cause : la passerelle retient
+  alors le fond de ce fournisseur (ADR 0325) ;
 - outils à la demande (``ToolDecl.deferred``) : ``defer_loading`` et l'outil de
   recherche d'outils (BM25) ; le point de cache des outils ne va jamais sur un
   outil différé (400) ; les blocs de la recherche (``server_tool_use``,
@@ -67,6 +70,7 @@ from mika.ports.llm import (
     LLMRequest,
     LLMResponse,
     Message,
+    OutOfCredit,
     ToolCall,
     Usage,
     checked_effort,
@@ -101,6 +105,10 @@ REPLAY_CAPACITY = 256
 PAUSE_RESUMES = 3
 #: tentatives du SDK pour un appel au premier plan (sa valeur par défaut : 2)
 FOREGROUND_RETRIES = 1
+#: ce que dit un 400 de l'API quand le crédit prépayé du compte est épuisé (« Your credit balance is too low to access
+#: the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits. ») : rien ne passera avant qu'on
+#: le recharge (ADR 0325)
+CREDIT_TOO_LOW = "credit balance is too low"
 
 _STOPS = {
     "end_turn": "end",
@@ -296,12 +304,19 @@ class ClaudeBackend:
     async def complete(self, req: LLMRequest) -> LLMResponse:
         body = self.payload(req)
         client = self._client_for(req)
-        parts = [await self._create(body, client)]
-        while getattr(parts[-1], "stop_reason", None) == "pause_turn" and len(parts) <= PAUSE_RESUMES:
-            # la boucle serveur reprend d'elle-même sur le tour renvoyé tel quel (pas de « continue »)
-            turn = {"role": "assistant", "content": [_dump(b) for b in getattr(parts[-1], "content", None) or ()]}
-            body = {**body, "messages": [*body["messages"], turn]}
-            parts.append(await self._create(body, client))
+        try:
+            parts = [await self._create(body, client)]
+            while getattr(parts[-1], "stop_reason", None) == "pause_turn" and len(parts) <= PAUSE_RESUMES:
+                # la boucle serveur reprend d'elle-même sur le tour renvoyé tel quel (pas de « continue »)
+                blocks = [_dump(b) for b in getattr(parts[-1], "content", None) or ()]
+                body = {**body, "messages": [*body["messages"], {"role": "assistant", "content": blocks}]}
+                parts.append(await self._create(body, client))
+        except Exception as exc:
+            if _out_of_credit(exc):
+                # rien ne passera avant qu'on recharge le compte : la passerelle le reconnaît et retient le fond
+                raise OutOfCredit(f"le compte Anthropic de « {self.name} » n'a plus de crédit — recharge-le (console "
+                                  "Anthropic, Plans & Billing)") from exc
+            raise
         return self._read(parts)
 
     def _client_for(self, req: LLMRequest) -> Any:
@@ -465,6 +480,11 @@ def _mark_last_block(message: dict[str, Any], mark: Mapping[str, str]) -> None:
 def _rejects(exc: BaseException, param: str) -> bool:
     """Un 400 qui nomme ``param`` : le modèle refuse ce paramètre."""
     return getattr(exc, "status_code", None) == 400 and param in str(exc)
+
+
+def _out_of_credit(exc: BaseException) -> bool:
+    """Un 400 qui dit le crédit du compte épuisé (``CREDIT_TOO_LOW``) : ni une requête fausse ni une panne passagère."""
+    return getattr(exc, "status_code", None) == 400 and CREDIT_TOO_LOW in str(exc).lower()
 
 
 def _unbound_thinking(exc: BaseException) -> bool:

@@ -74,6 +74,7 @@ from mika.ports.teams import (
     IMAGE_KEPT,
     IMAGE_KNOWN,
     IMAGE_NO_MESSAGE,
+    IMAGE_OLD,
     OPEN_STATES,
     OUTBOX_PLACE,
     OUTBOX_SEND,
@@ -159,7 +160,8 @@ def described(text: str, seen: Mapping[int, str]) -> str:
 
 
 #: l'historique n'est rangé « déjà lu » qu'au-delà de la fenêtre du direct (µs) : un message plus récent, arrivé
-#: d'abord par un paquet d'historique, se range comme du direct (elle le remarque, il règle ses brouillons)
+#: d'abord par un paquet d'historique, se range comme du direct (elle le remarque, il règle ses brouillons). L'image
+#: d'un message plus ancien que cette fenêtre est gardée sans qu'elle la regarde d'elle-même (ADR 0323)
 HISTORY_LIVE_WINDOW = 24 * 3600 * 1_000_000
 #: le compteur des rangs des profils (ADR 0298, ``counters``)
 PROFILES_COUNTER = "profiles"
@@ -703,7 +705,9 @@ class TeamsStore:
 
     def keep_image(self, account: str, image: ImageIn, now: int) -> str:
         """Garder une image de ce message (retrouvé par sa référence ou son alias) ; la même image redite n'en fait
-        qu'une ; au-delà de la place du compte, les plus anciennes partent."""
+        qu'une ; au-delà de la place du compte, les plus anciennes partent. Celle d'un message plus ancien que la
+        fenêtre du direct est gardée déjà réglée, sans rien dire d'elle (``IMAGE_OLD``) : la lecture d'office ne la
+        prendra pas, elle la regardera si elle le demande (ADR 0323)."""
         key = _account_key(account)
         ref = message_ref(image.conversation, image.message_id, key)
         with self._writing() as s:
@@ -713,14 +717,15 @@ class TeamsStore:
                 return IMAGE_NO_MESSAGE
             if s.scalars(select(ImageRow.id).where(ImageRow.ref == row.ref, ImageRow.image == image.image)).first():
                 return IMAGE_KNOWN
+            old = row.at < now - HISTORY_LIVE_WINDOW
             s.add(ImageRow(ref=row.ref, account=key, image=image.image, position=image.position, mime=image.mime,
-                           size=len(image.data), data=image.data, at=now, seen="", read=False, sensitive=False, tries=0))
+                           size=len(image.data), data=image.data, at=now, seen="", read=old, sensitive=False, tries=0))
             if row.images_pending > 0:
                 row.images_pending -= 1
             s.flush()
             self._prune_images(s, key)
             self._changed(changes.TEAMS, key, [row.conversation])
-        return IMAGE_KEPT
+        return IMAGE_OLD if old else IMAGE_KEPT
 
     @staticmethod
     def _prune_images(s: Session, account: str) -> None:
@@ -739,6 +744,13 @@ class TeamsStore:
         with self._lock, self._session() as s:
             row = s.execute(select(ImageRow.id, ImageRow.ref, ImageRow.image, ImageRow.mime, ImageRow.data)
                             .where(ImageRow.read == false()).order_by(ImageRow.at, ImageRow.id).limit(1)).first()
+        return ImageToRead(*row) if row else None
+
+    def image_of(self, ref: str, position: int) -> ImageToRead | None:
+        with self._lock, self._session() as s:
+            row = s.execute(select(ImageRow.id, ImageRow.ref, ImageRow.image, ImageRow.mime, ImageRow.data,
+                                   ImageRow.seen).where(ImageRow.ref == ref, ImageRow.position == position)
+                            .order_by(ImageRow.id).limit(1)).first()
         return ImageToRead(*row) if row else None
 
     def image_read(self, image_id: int, *, seen: str, sensitive: bool, read: bool) -> str:

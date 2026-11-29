@@ -7,12 +7,16 @@ Ce que le noyau dit de son état, une vie qu'on lui importe, une vie qu'on lui f
 | Santé | `runtime/health.py` ; la route `/health` dans `adapters/web/app.py` |
 | Genèse | `app/genesis.py` |
 | Simulateur | `sim/` (`scenarios.py`, `sonde.py`, `selftest.py`) ; la commande dans `app/cli/sim.py` |
-| Décisions | 0007, 0043, 0048, 0054, 0057, 0070 |
+| Décisions | 0007, 0043, 0048, 0054, 0057, 0070, 0127, 0325 |
 
 ## La santé
 
 - `/health` est public : des noms et des états seulement. 503 tant qu'elle n'est pas prête ; « dégradé » quand le
   fournisseur qui la fait répondre échoue, ou qu'aucun ne sert `reply`.
+- Le contrôle `llm` ne lit pas que « répondre » (ADR 0325) : il se dégrade aussi quand un compte n'a plus de crédit
+  (chez qui, depuis quand, le recharger), quand un quota retient le fond (ADR 0127), et quand tous les appels d'un
+  fournisseur échouent d'affilée, quel que soit le rôle, même si personne ne lui a écrit. Ce qu'il lit de la
+  passerelle : `docs/moteur/modeles.md`.
 - Un contrôle par sujet (journal, tranches, processus, llm, voies…). Celui du journal dit aussi les trous de séquence
   (`mika replay --verify` les liste) et les lectures du magasin qui ont retenu la boucle.
 

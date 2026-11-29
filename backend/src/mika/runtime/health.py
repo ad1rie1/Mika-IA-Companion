@@ -32,6 +32,9 @@ OK, DEGRADED, KO = "ok", "degraded", "ko"
 REPLY_ROLE = str(Role.REPLY)
 #: des réponses en échec plus vieilles que ça ne disent plus rien de l'état du fournisseur
 FAILING_WINDOW_US = DAY
+#: des échecs d'affilée d'un fournisseur, tous rôles confondus, avant de le dire (ADR 0325) : un appel de fond qui
+#: échoue seul (un délai, une surcharge passagère) se reprend au passage suivant
+PROVIDER_FAILURES_MIN = 3
 
 #: au-delà, une projection différée est « en retard » (le rappel lit du vieux)
 PROJECTION_LAG_MAX = 500
@@ -203,32 +206,79 @@ def _error(error: str | None) -> str:
 
 
 def _llm(kernel: Kernel) -> Check:
-    """Peut-elle répondre ? Un modèle doit servir « répondre » (un fournisseur déclaré sans ce rôle ne suffit
-    pas), et ce fournisseur doit répondre : des réponses qui échouent toutes depuis un moment, c'est une
-    panne, même si la configuration est juste (un Ollama arrêté, une clé révoquée)."""
+    """Peut-elle répondre, et sa vie de fond passe-t-elle ? Un modèle doit servir « répondre » (un fournisseur déclaré
+    sans ce rôle ne suffit pas), et ce fournisseur doit répondre : des réponses qui échouent toutes depuis un moment,
+    c'est une panne, même si la configuration est juste (un Ollama arrêté, une clé révoquée). Puis, même quand
+    personne ne lui a écrit : un compte sans crédit (ADR 0325), un quota qui retient le fond (ADR 0127), un
+    fournisseur dont tous les appels échouent, quel que soit le rôle (ADR 0325)."""
     gateway = kernel.deps.gateway
     configured = getattr(gateway, "configured", gateway is not None)
     if not configured:
         return Check("llm", DEGRADED, "aucun modèle ne sert « répondre » : elle ne peut pas parler — déclare un "
                                       "fournisseur (Réglages › Modèles de texte › Fournisseurs)")
-    failing = getattr(gateway, "failing", None)
-    if callable(failing):
-        now = kernel.mind.clock.now()
-        got = call(failing, REPLY_ROLE, now, FAILING_WINDOW_US, label="santé des modèles")
-        if not isinstance(got, Failed) and got:
-            backend, since, cause = got
-            return Check("llm", DEGRADED, f"le fournisseur « {backend} » ne répond pas ({cause}) depuis "
-                                          f"{_span(now - since)} : ses réponses échouent",
-                         (f"dernières réponses en échec depuis {_span(now - since)}",))
-    holding = getattr(gateway, "holding", None)
-    got = call(holding, label="retenue des modèles") if callable(holding) else []
-    if not isinstance(got, Failed) and got:
+    now = kernel.mind.clock.now()
+    serving = getattr(gateway, "serving", None)
+    speaker = _asked(serving, REPLY_ROLE, label="fournisseur de « répondre »") or ""
+    broke = dict(_asked(getattr(gateway, "out_of_credit", None), label="crédit des modèles") or ())
+    got = _asked(getattr(gateway, "failing", None), REPLY_ROLE, now, FAILING_WINDOW_US, label="santé des modèles")
+    if got and got[0] not in broke:
+        backend, since, cause = got
+        return Check("llm", DEGRADED, f"le fournisseur « {backend} » ne répond pas ({cause}) depuis "
+                                      f"{_span(now - since)} : ses réponses échouent",
+                     (f"dernières réponses en échec depuis {_span(now - since)}",))
+    if broke:
+        return _no_credit(broke, speaker, now)
+    got = _asked(getattr(gateway, "holding", None), label="retenue des modèles")
+    if got:
         # elle répond, mais sa vie de fond est suspendue : travailler, rêver, relire la nuit (ADR 0127)
         return Check("llm", DEGRADED, "appels de fond retenus : " + " ; ".join(f"« {n} », {why}" for n, why in got)
                      + " — elle répond, mais ne travaille plus, ne rêve plus et ne relit plus ses lectures "
                        "jusqu'à ce que le quota redescende",
                      tuple(f"{n} : {why}, seule la conversation passe" for n, why in got))
+    down = [row for row in _asked(getattr(gateway, "failing_backends", None), now, FAILING_WINDOW_US,
+                                  label="santé des fournisseurs") or () if row[3] >= PROVIDER_FAILURES_MIN]
+    if down:
+        return _provider_down(down, speaker, now)
     return Check("llm", OK, "modèles branchés")
+
+
+def _asked(read: Any, *args: Any, label: str) -> Any:
+    """Ce qu'une lecture facultative de la passerelle rend (``getattr`` : une doublure peut ne pas l'avoir), ou
+    ``None`` : absente, ou en échec (que ``call`` journalise)."""
+    if not callable(read):
+        return None
+    got = call(read, *args, label=label)
+    return None if isinstance(got, Failed) else got
+
+
+def _no_credit(broke: dict[str, int], speaker: str, now: int) -> Check:
+    """Un compte sans crédit (ADR 0325) : chez qui, depuis quand, ce qu'il faut faire. Son fond est retenu et resondé
+    de temps en temps ; s'il la fait répondre, elle ne peut plus parler non plus."""
+    name, since = min(broke.items(), key=lambda kv: (kv[1], kv[0]))
+    voice = "elle ne peut plus répondre, et ses appels de fond sont retenus" if name == speaker else \
+        f"ses appels de fond y sont retenus (elle répond{_by(speaker)}, mais ne fait plus ce qu'il sert)"
+    return Check("llm", DEGRADED, f"crédit épuisé chez « {name} » depuis {_span(now - since)} : {voice} — recharge "
+                                  "le crédit du compte chez le fournisseur ; elle le resonde d'elle-même de temps en "
+                                  "temps, et tout repart au premier appel qui passe",
+                 tuple(f"{n} : crédit épuisé depuis {_span(now - s)}, appels de fond retenus, la conversation essaie "
+                       "toujours" for n, s in sorted(broke.items())))
+
+
+def _provider_down(down: list[tuple[str, int, str, int]], speaker: str, now: int) -> Check:
+    """Un fournisseur dont tous les appels échouent depuis un moment, quel que soit le rôle (ADR 0325), quand
+    « répondre » n'a rien montré — personne ne lui a écrit, ou elle répond par un autre."""
+    name, since, cause, n = down[0]
+    fate = "« répondre » ne l'a pas appelé depuis : elle ne pourra sans doute pas répondre non plus" \
+        if name == speaker else f"elle répond{_by(speaker)}, mais ne fait plus ce qu'il sert"
+    return Check("llm", DEGRADED, f"le fournisseur « {name} » ne répond plus ({cause}) depuis {_span(now - since)} : "
+                                  f"ses {n} derniers appels ont échoué, quel que soit le rôle — {fate}",
+                 tuple(f"{b} : {plural(k, 'échec', 'échecs')} d'affilée depuis {_span(now - s)}, tous rôles "
+                       f"confondus — {c}" for b, s, c, k in down))
+
+
+def _by(speaker: str) -> str:
+    """« par « cc » » : le fournisseur qui la fait répondre, quand la passerelle le dit."""
+    return f" par « {speaker} »" if speaker else ""
 
 
 def _span(us: int) -> str:

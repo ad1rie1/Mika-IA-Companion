@@ -10,12 +10,13 @@ atelier git par projet. Cette fiche est l'entrée ; chaque sous-sujet a la sienn
 | Port | `ports/workshop.py` (`Workshop`, l'atelier ; `RepoHost`, l'hôte du distant) |
 | Domaine | `app/domains/projects/` (réglages, console, API par personne, MCP de la documentation) |
 | Protocole | `docs/protocole-moi.md` ; la console : `docs/console-carte.md` |
-| Décisions | 0031, 0039, 0104, 0142, 0143, 0144, 0162, 0254, 0255, 0313 |
+| Décisions | 0031, 0039, 0104, 0142, 0143, 0144, 0162, 0254, 0255, 0313, 0324 |
 
 ## Les règles à ne pas casser
 
 - **« Fait » sans preuve n'est pas fait** pour un ponctuel : il faut un commit non vide pendant l'objectif, ou un
-  outil qui produit (un brouillon de mail, une app forgée). Lancer `ls` ou noter ne prouve rien.
+  outil qui produit (un brouillon de mail, une app forgée) ou vérifie (un jalon dont `milestone_reach` a réussi la
+  commande, ADR 0324). Lancer `ls` elle-même, noter ou dire un jalon de sa parole ne prouve rien.
 - **Ce qui sort de la machine ne part jamais d'un outil** : cela se propose en capacité, et l'accord épingle l'aperçu.
 - **Elle ne fusionne jamais** ; seule une personne fusionne une pull request.
 - **Un projet n'écrit jamais dans un autre** : il le lit par un lien, et lui ouvre un ticket.
@@ -31,7 +32,8 @@ atelier git par projet. Cette fiche est l'entrée ; chaque sous-sujet a la sienn
   muette, pas en panne.
 - Des exécutions sans verdict d'affilée bloquent l'objectif ; des pannes d'affilée mettent le projet en pause. Arrêté,
   un projet à elle se dit une fois à une propriétaire (initiative `need`, sujet `stalled:<id>`).
-- Elle ouvre ses projets elle-même (`start_project`, ses envies à elle bornées en nombre) et les clôt ;
+- Elle ouvre ses projets elle-même (`start_project`, ses envies à elle bornées en nombre) et les clôt, en
+  conversation ou dans un pas sur un but, jamais pendant une exécution (découragée, celle-ci conclut « blocked ») ;
   `create_project` reste à la propriétaire. Un projet à elle s'outille (`project_equip`) et répare la panne de ses
   apps (`docs/moteur/plugins/forge.md`) ; un opérateur lui branche un service MCP (`docs/moteur/plugins/mcp.md`).
 

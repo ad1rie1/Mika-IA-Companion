@@ -225,7 +225,7 @@ def test_a_question_she_can_help_with_becomes_a_reply_posted_in_teams_in_her_pla
     text = prompt_text(task)
     assert "à la place** de Adrien" in text and "[À COMPLÉTER" in text
     assert re.search(r"^> .*TCP et UDP", text, re.M)  # le message : cité
-    assert {t.name for t in task.tools} == {"teams_conversations", "teams_read", "teams_draft"}
+    assert {t.name for t in task.tools} == {"teams_conversations", "teams_read", "teams_image", "teams_draft"}
     # une proposition sans corps : l'identifiant et le condensé, jamais le texte ; partie sans accord (posée)
     [proposal] = out["proposed"]
     args = json.loads(proposal.data.args_json)

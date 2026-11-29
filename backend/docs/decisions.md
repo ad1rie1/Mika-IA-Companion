@@ -80,6 +80,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0263 — Ce que le fil montre encore ne se redit pas
 - 0264 — Sa mémoire et son récit ne recopient pas son portrait
 - 0315 — Où va un sous-sujet de sa mémoire : ses événements au contrat, leur réduction dans `faculty.py`
+- 0327 — Une détresse se dit le lendemain, comme un fait
 
 ## Identité et divulgation
 
@@ -101,6 +102,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0303 — Une fiche qui s'enrichit, un fil qui se remonte
 - 0304 — Réunir ses contacts : d'office quand c'est sûr, un juge pour le reste
 - 0316 — Les droits d'une ressource sont à son propriétaire
+- 0326 — En groupe, elle esquive comme entre amis
 
 ## Sa vie intérieure : affect, corps, besoins, liens, initiatives
 
@@ -171,6 +173,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0289 — La documentation d'un projet : un espace à part de son dépôt, écrit dans le navigateur, par elle et par MCP
 - 0313 — Un sous-sujet des projets garde ses événements dans son module
 - 0322 — Une app de la Forge a des écrans pour les personnes : un kit de blocs que chaque client dessine
+- 0324 — Une exécution ne clôt pas son projet ; un jalon vérifié par sa commande prouve « fait »
 
 ## Les sens et les plugins
 
@@ -238,6 +241,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0305 — Teams : Mika cite le message auquel elle répond
 - 0307 — « Corriger » : les fautes, sans changer les mots
 - 0309 — L'agenda : ceux du système et ceux qu'on branche, chacun à quelqu'un, avec son tableau de droits
+- 0323 — Les images de Teams : regardées d'elle-même sur 24 h, sinon quand elle le demande
 
 ## Les fournisseurs de modèles
 
@@ -252,6 +256,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0239 — Un outil à la demande ne pèse pas dans le budget, un défaut laissé n'est pas dit
 - 0267 — La couche des modèles suit l'API d'aujourd'hui
 - 0285 — L'effort se demande par appel : le rôle d'abord, la fiche à défaut
+- 0325 — Un crédit épuisé retient le fond, et la santé lit tous les rôles
 
 ## Sa voix, sa persona, la genèse
 

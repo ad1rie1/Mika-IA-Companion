@@ -344,7 +344,9 @@ def test_what_changes_who_sees_a_project_goes_to_everyone_without_a_key():
     """Ses accès, ce qu'il lit des autres, son propriétaire ou son niveau, archivé ou rendu : le filtre lit l'état
     d'après — celle qui vient de perdre l'accès ne recevrait rien, et garderait le projet à l'écran."""
     for kind in (ACCESS_SET, LINKS_SET, AMENDED, ARCHIVED, RESTORED):
-        assert touches_of([event(kind, project=7)], None, None) == [Touch(PROJECTS, "all"), Touch("me", "all")], kind
+        # ses apps suivent ses lignes d'accès : la liste des apps se relit aussi (ADR 0322)
+        assert touches_of([event(kind, project=7)], None, None) == [Touch(PROJECTS, "all"), Touch("me", "all"),
+                                                                   Touch("apps", "all")], kind
     # le reste de sa vie se nomme, à qui le voit
     assert touches_of([event(NOTED, project=7)], None, None) == [Touch(PROJECTS, "project", keys=("7",)),
                                                                 Touch("me", "project", owners=("7",))]

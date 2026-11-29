@@ -9,8 +9,9 @@
   l'effet ne dit que son état (PRJ-18) ;
 - un projet archivé ne pousse plus rien, même une demande arrivée après, et la
   restauration ne relance rien (CON-14) ;
-- elle clôt ses projets à elle ; un projet dont tout est fait ne l'empêche pas
-  d'en ouvrir un autre (PRJ-13) ;
+- elle clôt ses projets à elle, en conversation ou dans un pas sur un but,
+  jamais pendant une exécution (ADR 0324) ; un projet dont tout est fait ne
+  l'empêche pas d'en ouvrir un autre (PRJ-13) ;
 - en conversation, elle sait où en est chacun (dernière exécution, ce qui vient,
   ce qui attend l'accord de qui lui parle) ; une inconnue n'en a que le titre
   (PRJ-14) ;
@@ -224,9 +225,13 @@ def test_she_closes_her_own_projects_and_one_all_done_does_not_hold_her_back(tmp
         confided = await create(kernel, "p9", title="Confié", objectives="Une page")
         out["confié"] = await _close(kernel, confided, "dropped")
         out["archivés"] = [e.data.ending for e in events(kernel, ARCHIVED)]
+        out["offert"] = kernel.mind.registry.tools["project_close"].episodes
         return out
 
     out = live(tmp_path, scenario)
+    # clore se fait en conversation ou dans un pas sur un but, jamais pendant une exécution : découragée, elle
+    # conclut « blocked », elle n'archive pas un projet (ADR 0324)
+    assert set(out["offert"]) == {Kind.REPLY, Kind.STEP}
     assert "Projet ouvert" in out["un"] and "Projet ouvert" in out["deux"]
     assert not out["trois"].ok and "project_close" in out["trois"].content
     assert "Projet ouvert" in out["demandé"]

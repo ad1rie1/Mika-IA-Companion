@@ -386,6 +386,33 @@ def test_a_grave_message_touches_her_without_her_being_sad(tmp_path):
     assert grave > 0 and ordinary == 0
 
 
+@pytest.mark.parametrize("distress", [True, False])
+def test_the_day_after_she_says_she_is_at_the_end_of_her_rope_her_life_says_it(tmp_path, distress):
+    """« j'en peux plus, je pense à en finir » : le modèle le lit comme de la détresse (``grave : détresse``). Le
+    lendemain, en privé, ce qui se passe dans sa vie le dit, comme un fait — elle a dit aller très mal —, même si
+    aucun moment de sa vie n'a été noté : une détresse n'en laisse souvent pas (ADR 0327). Contre-exemple : un deuil,
+    sans moment noté non plus, dit que quelque chose de dur lui est arrivé."""
+    told = "j'en peux plus, je pense à en finir" if distress else "mon père est décédé ce matin"
+    reads = Reads({told: "sad 0.9 | grave : " + ("détresse" if distress else "deuil")})
+    script = Script(lambda m, r: f"Oh… [EMOTION:sad:0.6] [EN_FACE: {reads.of(m)}]")
+
+    async def scenario(kernel):
+        await befriend(kernel, "ext_1", social_c.FRIEND)
+        await chat(kernel, "ext_1", [told], channel="external", display_name="Sam")
+        await until(kernel, at_paris(2026, 10, 6, 10, 0))
+        await chat(kernel, "ext_1", ["coucou"], channel="external", display_name="Sam")
+        return kernel.mind.frame().get(memory_c.DISTRESSED("ext_1"))
+
+    distressed = run(tmp_path, scenario, script)
+    life = section(script.prompts("reply", "ext_1")[-1][1], LIFE)
+    if distress:
+        assert distressed > 0
+        assert phrase("memory.life.distress") in life and phrase("memory.life.hard") not in life
+    else:
+        assert distressed == 0
+        assert phrase("memory.life.hard") in life and phrase("memory.life.distress") not in life
+
+
 # ── Un anniversaire se souhaite le jour même (constat 5) ──────────────────
 
 

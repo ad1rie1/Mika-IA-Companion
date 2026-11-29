@@ -8,6 +8,8 @@
   ticket relu ;
 - sur un vrai noyau : le plan pose les jalons, la première exécution les affine, une exécution interrompue reprend
   au bon jalon, la commande qui échoue ne valide rien et celle qui réussit garde sa preuve, « fait » attend ;
+- un jalon que sa commande a vérifié prouve « fait » sans commit ; sa parole, une commande qu'elle lance elle-même
+  ou une commande qui échoue, non ; ni pour la réparation d'une app (ADR 0324) ;
 - le jalon lié à un élément du registre ; les jalons d'un ticket validé deviennent ceux de son objectif ;
 - la console : ajouter un jalon, valider ou refuser un point d'arrêt, la liste de passage d'un constant.
 """
@@ -45,7 +47,7 @@ from mika.faculties.projects.milestones_tools import (
 )
 from mika.faculties.projects.prompt import _live_section, _run_section, _texts
 from mika.faculties.projects.rhythm import held_back, pick, ready
-from mika.faculties.projects.tools import ReportArgs, report_run
+from mika.faculties.projects.tools import ReportArgs, _proof, report_run
 from mika.faculties.projects.tracker_tools import AddArgs, ItemArg, items_add
 from mika.faculties.projects.triage import StepArgs, ticket_step
 from mika.kernel.events import Content, Origin
@@ -62,7 +64,7 @@ from tests.fixtures.atelier import Atelier
 from tests.fixtures.mika import connect
 from tests.unit.test_project_access import facing, set_access, talking
 from tests.unit.test_project_links import PM, _cx, _ev, _project, _state
-from tests.unit.test_projects import create, form, live, row_form, wait
+from tests.unit.test_projects import create, events, form, live, row_form, wait
 from tests.unit.test_projects_console import tab, tables
 
 _CALLS = itertools.count(1)
@@ -295,15 +297,17 @@ def _target(kernel, pid: int, oid: int = 1) -> Objective:
     return objective_at(_project_of(kernel, pid), oid)
 
 
-def _ctx(kernel, name: str, pid: int, oid: int = 1, eid: str = "", calls: tuple = ()) -> ToolContext:
-    """Un appel d'outil pendant l'exécution ``eid`` qui vise cet objectif."""
+def _ctx(kernel, name: str, pid: int, oid: int = 1, eid: str = "", calls: tuple = (),
+         proofs: tuple = ()) -> ToolContext:
+    """Un appel d'outil pendant l'exécution ``eid`` qui vise cet objectif ; ``calls`` et ``proofs`` : les appels
+    d'avant, et ce que chacun a déclaré prouver."""
     mind, n = kernel.mind, next(_CALLS)
     eid = eid or f"ep-jalons-{n}"
     episode = EpisodeRef(eid, Kind.WORK, target=project_target(pid),
                          attrs=FrozenDict({"subject": subject_of(pid, oid)}))
     frame = Frame(mind.frame().root, mind.clock.now(), mind.registry, facing("user_1", owner=True), episode)
     return ToolContext(mind, mind.registry.tools[name], f"appel-jalons-{n}", eid, frame, ports=kernel.ports,
-                       calls=calls)
+                       calls=calls, proofs=proofs)
 
 
 async def _begin(kernel, pid: int, eid: str, oid: int = 1) -> None:
@@ -330,11 +334,19 @@ async def reach_all(kernel, pid: int, oid: int) -> None:
     jalons d'un plan de ticket validé sont ceux de son objectif)."""
     for m in open_milestones(_target(kernel, pid, oid)):
         got = await _reach(kernel, pid, m.id, "C'est fait.", oid=oid)
-        assert not isinstance(got, ToolResult), got
+        assert not isinstance(got, ToolResult) or got.ok, got
 
 
-async def _report(kernel, pid: int, eid: str = "", oid: int = 1, calls: tuple = (), **fields):
-    return await report_run(ReportArgs(**fields), _ctx(kernel, "report_run", pid, oid, eid, calls))
+def _called(*made: tuple[str, object]) -> dict[str, tuple]:
+    """Des appels d'avant tels que la boucle les recueille (``runtime.tools``) : leur nom et s'ils ont réussi, et ce
+    que chacun déclare prouver — une réponse en mots, rien (la règle du projet décide) ; un refus, faux."""
+    calls = tuple((name, not isinstance(got, ToolResult) or got.ok) for name, got in made)
+    proofs = tuple((got.proof if got.ok else False) if isinstance(got, ToolResult) else None for _, got in made)
+    return {"calls": calls, "proofs": proofs}
+
+
+async def _report(kernel, pid: int, eid: str = "", oid: int = 1, calls: tuple = (), proofs: tuple = (), **fields):
+    return await report_run(ReportArgs(**fields), _ctx(kernel, "report_run", pid, oid, eid, calls, proofs))
 
 
 async def _reads(kernel, pid: int, oid: int = 1) -> str:
@@ -508,7 +520,7 @@ def test_the_plan_poses_milestones_the_first_run_refines_them_and_an_interrupted
     assert "- n° 2 [à faire] « Les tests passent »" in early.content and "- n° 3 " in early.content
     assert "n° 1 " not in early.content and out["nothing_committed"] == ["tarifs.html"]  # rien ne s'est enregistré
     # celle qui réussit garde sa preuve : c'est l'outil qui l'a lancée, sans réseau
-    assert "Jalon n° 2 atteint" in out["reach_2"] and "Vient le n° 3" in out["reach_2"]
+    assert "Jalon n° 2 atteint" in _words(out["reach_2"]) and "Vient le n° 3" in _words(out["reach_2"])
     assert out["ran"] == ((out["pid"], ("pytest", "-q"), ()), False)
     # le point d'arrêt : dit prêt, il retient l'objectif ; le commit montré est celui de son exécution
     assert "attend la validation de « Adrien »" in out["reach_3"]
@@ -549,6 +561,72 @@ def test_the_plan_poses_milestones_the_first_run_refines_them_and_an_interrupted
     cited = out["cited"]
     assert len(cited) == 3 and "Preuve : pytest -q — code 0" in cited[1] and f"Commit : {two.commit[:12]}." in cited[1]
     assert cited[2].startswith("Jalon n° 3 « La page est relue » — atteint (point d'arrêt")
+
+
+def test_a_milestone_its_command_verified_proves_done_her_word_or_a_command_of_her_own_does_not(tmp_path):
+    """La dernière étape vérifie le tout (ADR 0161), et une vérification qui ne trouve rien à corriger ne commite
+    rien : le jalon que sa commande a vérifié dans l'exécution prouve « fait ». Un jalon dit de sa parole, une
+    commande qu'elle lance elle-même (``ws_run``) ou une commande qui échoue, non (ADR 0324)."""
+    atelier = Checked()
+
+    async def scenario(kernel, llm):
+        pid = await create(kernel, "p1", title="Le site", objectives="Relire la page\nVérifier le tout",
+                           start="3:00", end="4:00")
+        await atelier.write(pid, "tarifs.html", "<p>90 € par an</p>")
+        await atelier.commit(pid, "la page")  # l'atelier est là, et rien n'y attend : rien ne se commitera
+        out = {"pid": pid}
+        # ── un jalon dit de sa parole, puis une commande qu'elle lance elle-même : rien n'est prouvé
+        await _begin(kernel, pid, "run-1")
+        await _pose_tool(kernel, pid, "run-1", what="add", text="La page est relue")
+        said = await _reach(kernel, pid, 1, "Je l'ai relue.", "run-1")
+        out["said"] = said
+        out["by_word"] = await _report(kernel, pid, "run-1", verdict="done", summary="Relue.",
+                                       **_called(("milestone_reach", said)))
+        out["by_ws_run"] = await _report(kernel, pid, "run-1", verdict="done", summary="Relue.",
+                                         **_called(("milestone_reach", said), ("ws_run", "tests : ok")))
+        await _end(kernel, pid, "run-1")
+        # ── la vérification du tout : sa commande échoue, puis réussit — rien à commiter, et « fait » est prouvé
+        await _begin(kernel, pid, "run-2", oid=2)
+        await _pose_tool(kernel, pid, "run-2", oid=2, what="add", text="Les tests passent", check="command",
+                         argv=["pytest", "-q"])
+        atelier.failing = True
+        failed = await _reach(kernel, pid, 1, "Les tests passent.", "run-2", oid=2)
+        atelier.failing = False
+        checked = await _reach(kernel, pid, 1, "Les tests passent.", "run-2", oid=2)
+        out["failed"], out["checked"] = failed, checked
+        out["done"] = await _report(kernel, pid, "run-2", oid=2, verdict="done", summary="Tout est juste.",
+                                    **_called(("milestone_reach", failed), ("milestone_reach", checked)))
+        await _end(kernel, pid, "run-2")
+        out["objectives"] = (_target(kernel, pid, 1), _target(kernel, pid, 2))
+        out["reports"] = [e.data for e in events(kernel, c.RUN_REPORTED)]
+        out["pending"] = await atelier.pending(pid)
+        return out
+
+    out = live(tmp_path, scenario, atelier=atelier)
+    # sa parole ne déclare rien ; ni elle ni une commande à elle ne prouvent « fait » : refusé, rien ne s'écrit
+    said = out["said"]
+    assert "Jalon n° 1 atteint" in _words(said) and _called(("milestone_reach", said))["proofs"] == (None,)
+    for refused in (out["by_word"], out["by_ws_run"]):
+        assert not refused.ok and refused.content.startswith("Pas encore : rien n'a été produit ni vérifié")
+    # la commande qui échoue ne prouve rien (et le jalon reste ouvert) ; celle qui réussit, lancée par l'outil,
+    # déclare sa preuve
+    assert not out["failed"].ok and _called(("milestone_reach", out["failed"]))["proofs"] == (False,)
+    checked = out["checked"]
+    assert checked.ok and checked.proof is True and "Jalon n° 1 atteint" in checked.content
+    assert "l'objectif n° 2 est atteint" in _words(out["done"])
+    first, second = out["objectives"]
+    assert (first.status, second.status) == (c.OPEN, c.DONE) and second.evidence == 1
+    # un seul compte rendu : prouvé par un outil, sans commit — l'atelier n'avait rien à enregistrer
+    assert [(r.objective, r.verdict, r.proven, r.proof, r.commit) for r in out["reports"]] == \
+        [(2, c.DONE, True, "outil", "")]
+    assert out["pending"] == []
+    # une réparation d'app ne se prouve que par l'app réécrite et essayée (ADR 0104) : pas par une commande de
+    # l'atelier, même vérifiée ; un autre outil qui déclare sa preuve, si
+    run = SimpleNamespace(**_called(("milestone_reach", checked)))
+    assert _proof(run, "", Objective(2, "o2")) == "outil" and _proof(run, "", Objective(2, "o2", app="cours@3")) == ""
+    tried = ToolResult(content="ok", proof=True)
+    forged = SimpleNamespace(**_called(("milestone_reach", checked), ("forge_test", tried)))
+    assert _proof(forged, "", Objective(2, "o2", app="cours@3")) == "outil"
 
 
 TICKET_PLAN = {"what": "plan", "changes": "Corriger le prix annuel de la page Tarifs", "where": "site/tarifs.html",

@@ -29,7 +29,7 @@ from starlette.responses import Response
 from starlette.routing import Route
 
 from mika.adapters.web.gate import SlidingWindow
-from mika.app.domains.forge.reach import BROKEN, DISABLED, HELD, RUNNING, AppLine, lines, opened, user_of
+from mika.app.domains.forge.reach import BROKEN, DISABLED, HELD, RUNNING, AppLine, lines, opened_app, user_of
 from mika.app.me.api import PREFIX, Call, Denied, MeApiBase, done, form, missing, spend
 from mika.app.me.common import texts_of
 from mika.plugins.forge import trusted
@@ -178,7 +178,7 @@ async def listing(call: Call) -> dict[str, Any]:
 
 async def screen(call: Call) -> dict[str, Any]:
     """Un écran d'une app, rendu pour elle (ses paramètres dans l'adresse)."""
-    x = opened(call, str(call.request.path_params["app"]))
+    x = opened_app(call, str(call.request.path_params["app"]))
     _running(call, x)
     spec = _spec(x, str(call.request.path_params["screen"]))
     _spend(call, "reads", "Trop d'écrans ouverts d'affilée : attends une minute.")
@@ -211,7 +211,7 @@ def _back_params(call: Call) -> dict[str, str]:
 async def act(call: Call) -> dict[str, Any]:
     """Un geste depuis un écran : l'action déclarée de cet écran, au nom de qui agit. Rend l'écran relu (``screen``)
     ou celui où l'app l'envoie (``go``)."""
-    x = opened(call, str(call.request.path_params["app"]))
+    x = opened_app(call, str(call.request.path_params["app"]))
     if not x.reach.act:
         raise Denied(403, READ_ONLY)
     _running(call, x)
@@ -245,7 +245,7 @@ async def image(call: Call) -> Response:
     url, sig = call.request.query_params.get("u", ""), call.request.query_params.get("s", "")
     if not url or not sig or len(url) > 2048 or not hmac.compare_digest(sig.encode(), _sign(call, name, url).encode()):
         raise missing()
-    opened(call, name)  # toujours ouverte à elle
+    opened_app(call, name)  # toujours ouverte à elle
     _spend(call, "images", "Trop d'images d'affilée : attends une minute.")
     try:
         data, kind = await call.port("forge").image(name, url)

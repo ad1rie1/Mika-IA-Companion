@@ -122,10 +122,11 @@ UNCHECKED = ("adapters/llm/", "sim/")
 #: ce que la garde trouve et qui est voulu, chaque entrée avec sa raison ; une entrée qui ne sert plus fait échouer
 #: la garde (``test_each_excuse_still_serves``)
 EXCUSED: frozenset[tuple[str, ...]] = frozenset({
-    # seule la passerelle en service garde des traces à relire ; la nue (celle du simulateur) n'a ni l'une ni
-    # l'autre, ce que dit la docstring de LLMGateway, et chaque appelant les lit par getattr avec un repli (K2-L1)
+    # seule la passerelle en service garde des traces à relire ; la nue (celle du simulateur) n'a aucun de ces
+    # trois membres, ce que dit la docstring de LLMGateway, et chaque appelant les lit par getattr avec un repli (K2-L1)
     ("missing", "adapters/llm/gateway.py", "Gateway", "configured"),
     ("missing", "adapters/llm/gateway.py", "Gateway", "failing"),
+    ("missing", "adapters/llm/gateway.py", "Gateway", "failing_backends"),
     # le simulateur n'oublie pas de courrier : le runtime prend ce crochet par getattr (ports/__init__.py), et le
     # compléter changerait ce que fait une vie simulée, le compte rendu d'un oubli
     ("missing", "sim/outside.py", "FakeMail", "forget"),

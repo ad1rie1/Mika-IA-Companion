@@ -90,7 +90,7 @@ CEILING = {
     # descriptions des trois outils et de leurs arguments sont dans la voix depuis le 2026-11-13 (audit du
     # 2026-11-05, LR2) ; −2 le 2026-11-15 : le sort « brouillon » de teams_draft lit teams.task.fate.brouillon
     # (un f-string compte deux fois : lui et son morceau de texte ; K8-05)
-    "plugins/teams/tools.py": 20,
+    "plugins/teams/tools.py": 19,
     "plugins/wakeup/prompt.py": 6,  # « pourquoi pas maintenant » (console)
     "plugins/web/server.py": 30,  # serveur autonome dans sa cage : il ne peut pas lire la voix
 }

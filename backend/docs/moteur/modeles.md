@@ -12,7 +12,7 @@ et trace chaque appel. Les dessins ont la leur, de la même forme.
 | Registre des appels | `adapters/llm/calls.py` |
 | Passerelle d'images | `adapters/imaging/`, port `ports/imaging.py`, domaine `app/domains/imaging/` |
 | Commandes | `mika llm`, `mika images`, `mika claude-code` (`docs/moteur/commandes.md`) |
-| Décisions | 0026, 0061, 0072, 0073, 0112, 0136, 0142, 0239, 0267, 0285, 0307, 0317 |
+| Décisions | 0026, 0061, 0072, 0073, 0112, 0127, 0136, 0142, 0239, 0267, 0285, 0307, 0317, 0325 |
 
 ## Les règles à ne pas casser
 
@@ -24,6 +24,14 @@ et trace chaque appel. Les dessins ont la leur, de la même forme.
 - **Le contexte déclaré ne dépasse jamais ce que le fournisseur dit du modèle** (ADR 0136) : la fenêtre et la plus
   longue réponse, lues quand la console enregistre sa fiche (`adapters/llm/models.py`), sans jamais l'y relever.
 - **Un refus du modèle** (`stop="refusal"`) règle l'épisode en `failed`, jamais en abstention.
+- **Une retenue n'est pas une panne** (ADR 0127, 0325) : un appel de fond refusé d'avance est un `Held`, réglé en
+  `preempted`, et l'arbitre ne lance pas l'épisode. Deux retenues : le quota d'un abonnement, que la CLI de Claude
+  Code relève (`holds`) ; un compte sans crédit (`OutOfCredit`, que l'adaptateur de l'API d'Anthropic reconnaît), que
+  la passerelle retient elle-même un moment après chaque refus, puis resonde par l'appel de fond suivant. La
+  conversation passe toujours ; un appel réussi lève la retenue du crédit. Un refus d'avance se trace `held:<classe>`.
+- **La santé lit les traces de la passerelle en service** (`LiveGateway`) : `failing` pour « répondre »,
+  `failing_backends` pour un fournisseur dont tous les appels échouent, quel que soit le rôle, `out_of_credit` et
+  `holding` pour les retenues. Ni un refus d'avance, ni une annulation, ni une préemption n'y sont un échec.
 
 ## Le temps et la place
 

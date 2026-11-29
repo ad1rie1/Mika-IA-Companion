@@ -66,6 +66,7 @@ from mika.ports.teams import (
     IMAGE_KEPT,
     IMAGE_MAX_BYTES,
     IMAGE_NO_MESSAGE,
+    IMAGE_OLD,
     KEY_PREFIX,
     PHOTO_KEPT,
     PHOTO_MAX_BYTES,
@@ -619,7 +620,8 @@ class TeamsDesk:
     async def image(self, key: str, data: Any) -> GateResult:
         """Une image d'un message (ADR 0258) : admise comme un lot (la clé, l'état, la minute), validée avant que rien
         ne soit rangé ; gardée avec son message — inconnu : 404, l'extension la renverra quand il sera arrivé. Une
-        image neuve journalise ``teams.images`` (rien d'elle) : la lecture la regardera."""
+        image neuve journalise ``teams.images`` (rien d'elle) : la lecture la regardera. Celle d'un message trop
+        ancien pour être regardée d'office (ADR 0323) est gardée sans rien journaliser."""
         account, refused = self._admit(key)
         if refused is not None:
             return refused
@@ -635,7 +637,7 @@ class TeamsDesk:
         if outcome == IMAGE_KEPT:
             await self.port.kernel.mind.append([IMAGES.draft(account=account)], emitter="teams",
                                                correlation="teams:image", origin=Origin.EXTERNAL)
-        return GateResult(ACCEPTED, "Reçue.", data={"kept": outcome == IMAGE_KEPT})
+        return GateResult(ACCEPTED, "Reçue.", data={"kept": outcome in (IMAGE_KEPT, IMAGE_OLD)})
 
     async def photo(self, key: str, data: Any) -> GateResult:
         """La photo de profil d'une personne (ADR 0300) : admise comme une image (la clé, l'état, la minute), validée

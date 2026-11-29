@@ -890,6 +890,10 @@ MOMENT_THREAD = FactFamily("memory.moment_thread", arg=int, type=int)
 #: moment banal de sa vie se tait alors (ni « comment s'est passé ton dentiste ? » le lendemain d'un deuil, ni
 #: « bonne chance » pour un rendez-vous de routine) ; ce qui compte passe après des nouvelles d'elle.
 HARD_TIMES = FactFamily("memory.hard_times", arg=str, type=int, time_varying=True)
+#: Ces derniers jours, elle a dit aller très mal : des mots de détresse lus dans ses messages (``vocab.reading``,
+#: ``DISTRESS``) — l'instant, 0 sinon (ADR 0327). Un cas de ``HARD_TIMES`` que sa section dit autrement : « quelque
+#: chose de dur lui est arrivé » ne dit pas qu'elle va mal.
+DISTRESSED = FactFamily("memory.distressed", arg=str, type=int, time_varying=True)
 
 ITEMS_TABLE = "memory_items"
 CHUNKS_TABLE = "memory_chunks"

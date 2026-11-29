@@ -177,6 +177,13 @@ class Held(RuntimeError):
     ``preempted`` — le premier plan passe devant —, jamais en panne (ADR 0127)."""
 
 
+class OutOfCredit(RuntimeError):
+    """Le fournisseur refuse tout appel : le crédit prépayé du compte est épuisé (l'API d'Anthropic : 400 « Your
+    credit balance is too low »). Rien ne passera avant qu'on le recharge, et aucune heure de retour n'est connue : la
+    passerelle retient alors les appels de fond de ce fournisseur et les rend en ``Held``, la conversation essaie
+    toujours (ADR 0325)."""
+
+
 class LLMBackend(Protocol):
     """Un fournisseur. Facultatifs : ``resumes_tool_loops`` (faux : il ne sait pas
     reprendre une boucle d'outils commencée ailleurs — la passerelle ne bascule
@@ -194,7 +201,8 @@ class LLMBackend(Protocol):
     vivante qui attend ces résultats : seuls les nouveaux résultats sont mesurés
     contre le budget — ``_carried``, adapters/llm/gateway.py) et ``async aclose()``
     (arrêter ce qu'il tient encore, les CLI de Claude Code : ``LiveGateway.aclose``,
-    à l'arrêt du serveur)."""
+    à l'arrêt du serveur). Un compte sans crédit se dit en levant ``OutOfCredit`` :
+    la passerelle retient alors son fond (ADR 0325)."""
 
     name: str
 
@@ -205,8 +213,8 @@ class LLMGateway(Protocol):
     """La passerelle : ``is_voice`` et ``call`` sont toujours là. Les autres membres, les appelants les lisent par
     ``getattr`` (avec un repli), parce qu'une doublure de test peut ne pas les avoir et que ``_BoundedLLM`` (le
     runtime) délègue les siens. Les deux passerelles du dépôt les ont tous — ``Gateway``, la passerelle nue (celle
-    du simulateur), et ``LiveGateway``, celle du serveur, qui l'enveloppe —, sauf ``configured`` et ``failing``, que
-    seule la passerelle en service a : la passerelle nue ne garde pas de traces à relire."""
+    du simulateur), et ``LiveGateway``, celle du serveur, qui l'enveloppe —, sauf ``configured``, ``failing`` et
+    ``failing_backends``, que seule la passerelle en service a : la passerelle nue ne garde pas de traces à relire."""
 
     def is_voice(self, role: str) -> bool: ...
 
@@ -235,6 +243,11 @@ class LLMGateway(Protocol):
 
     def holding(self) -> list[tuple[str, str]]:
         """Les fournisseurs qui refusent en ce moment leurs appels de fond : (fournisseur, raison)."""
+        ...
+
+    def out_of_credit(self) -> list[tuple[str, int]]:
+        """Les fournisseurs à court de crédit (``OutOfCredit``, ADR 0325) : (fournisseur, depuis quand), du premier
+        refus jusqu'à un appel réussi — même quand un appel de fond est sur le point de le resonder."""
         ...
 
     def output_tokens(self, req: LLMRequest) -> int:
@@ -274,4 +287,9 @@ class LLMGateway(Protocol):
     def failing(self, role: str, now: int, window_us: int) -> tuple[str, int, str] | None:
         """Le fournisseur de ce rôle ne répond plus : ses derniers appels (dans ``window_us``) ont tous échoué, sans un
         succès depuis. ``(fournisseur, depuis quand, cause)``, ou ``None``."""
+        ...
+
+    def failing_backends(self, now: int, window_us: int) -> list[tuple[str, int, str, int]]:
+        """Les fournisseurs dont les derniers appels (dans ``window_us``), quel que soit le rôle, ont tous échoué sans
+        un succès depuis : ``(fournisseur, depuis quand, cause, échecs d'affilée)`` pour chacun (ADR 0325)."""
         ...

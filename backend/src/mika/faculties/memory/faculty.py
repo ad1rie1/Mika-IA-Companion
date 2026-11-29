@@ -40,6 +40,7 @@ from mika.vocab import causes
 from mika.vocab.affect import Appraisal, Declared, Emotion, emotion_of, facets_valence, valence
 from mika.vocab.episodes import Kind
 from mika.vocab.people import is_identifiable
+from mika.vocab.reading import DISTRESS
 
 PENDING_CAP = 500
 #: les messages reçus ailleurs (son téléphone, ADR 0120) qui attendent d'être relus, au plus
@@ -108,6 +109,8 @@ class MemoryState:
     heads: FrozenDict[int, int] = field(default_factory=FrozenDict)
     #: personne → la dernière fois que quelque chose de grave l'a touchée (un deuil, une rupture…)
     hard: FrozenDict[str, int] = field(default_factory=FrozenDict)
+    #: personne → la dernière fois qu'elle a dit aller très mal (des mots de détresse, ADR 0327)
+    distress: FrozenDict[str, int] = field(default_factory=FrozenDict)
     reflections: tuple[Reflection, ...] = ()
     #: ses mensonges pas encore retenus (le ``seq`` de l'énoncé) : chacun devient un souvenir (``memory.lies``)
     lies: tuple[int, ...] = ()
@@ -145,7 +148,7 @@ class MemoryState:
 #: v17 : l'oubli d'une personne emporte ce qu'elle lui avait promis et ce qui l'a touchée de grave ; un moment déplacé
 #: compte à moitié dans ses attentes (``OUTCOME_VALUE``), comme dans la surprise.
 #: v18 : les messages reçus ailleurs qui attendent d'être relus (``relayed``, ADR 0120).
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=18)
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=19)
 MEMORY.declare(*c.ALL)
 
 
@@ -172,14 +175,20 @@ def _relayed_read(s: MemoryState, e, cx) -> MemoryState:
     return replace(s, relayed=left, relayed_since=s.relayed_since if left else 0)
 
 
+def _marked(table: FrozenDict[str, int], person: str, at: int) -> FrozenDict[str, int]:
+    """La table (personne → la dernière fois) avec cette personne notée à cet instant, bornée aux plus récentes."""
+    if not is_identifiable(person) or table.get(person, 0) >= at:
+        return table
+    out = table.set(person, at)
+    if len(out) > HARD_KEPT:
+        out = FrozenDict(sorted(out.items(), key=lambda kv: (kv[1], kv[0]))[-HARD_KEPT:])
+    return out
+
+
 def _hard(s: MemoryState, person: str, at: int) -> MemoryState:
     """Quelque chose de grave touche cette personne, à cet instant."""
-    if not is_identifiable(person) or s.hard.get(person, 0) >= at:
-        return s
-    hard = s.hard.set(person, at)
-    if len(hard) > HARD_KEPT:
-        hard = FrozenDict(sorted(hard.items(), key=lambda kv: (kv[1], kv[0]))[-HARD_KEPT:])
-    return replace(s, hard=hard)
+    hard = _marked(s.hard, person, at)
+    return s if hard is s.hard else replace(s, hard=hard)
 
 
 #: au plus tant de mensonges en attente d'être retenus ; la marque de leur souvenir (``call_id`` : ``mensonge:<seq>``)
@@ -220,8 +229,14 @@ def _uttered(s: MemoryState, e, cx) -> MemoryState:
 @MEMORY.reducer(others_c.READ)
 def _read_grave(s: MemoryState, e, cx) -> MemoryState:
     """Ce qu'elle a lu de grave dans un message (un deuil, une maladie, une rupture, une perte de travail, des mots
-    de détresse) touche la personne qui l'a écrit."""
-    return _hard(s, e.data.person, e.at) if e.data.grave else s
+    de détresse) touche la personne qui l'a écrit ; des mots de détresse disent aussi qu'elle va très mal (ADR 0327)."""
+    if not e.data.grave:
+        return s
+    s = _hard(s, e.data.person, e.at)
+    if e.data.grave_kind != DISTRESS:
+        return s
+    distress = _marked(s.distress, e.data.person, e.at)
+    return s if distress is s.distress else replace(s, distress=distress)
 
 
 @MEMORY.reducer(rt.EPISODE_STARTED)
@@ -439,7 +454,8 @@ def _forget_life(s: MemoryState, e, cx) -> MemoryState:
                    tries=FrozenDict((i, t) for i, t in s.tries.items() if i not in gone),
                    kept=tuple(k for k in s.kept if k not in gone),
                    keeping=FrozenDict((k, v) for k, v in s.keeping.items() if v[0] not in gone),
-                   hard=s.hard.delete(person) if person in s.hard else s.hard)
+                   hard=s.hard.delete(person) if person in s.hard else s.hard,
+                   distress=s.distress.delete(person) if person in s.distress else s.distress)
 
 
 @MEMORY.reducer(c.LIFE_RECALLED)
@@ -620,10 +636,12 @@ def over(ev: c.LifeEvent) -> int:
     return ev.when + 6 * HOUR if ev.all_day else ev.when
 
 
-def hard_since(s: MemoryState, keys: Collection[str], now: int, p: MemoryParams) -> int:
+def hard_since(s: MemoryState, keys: Collection[str], now: int, p: MemoryParams, *,
+               table: FrozenDict[str, int] | None = None) -> int:
     """Quand quelque chose de grave a touché cette personne (l'une des clés qui la désignent), s'il y a moins de
-    ``hard_days`` ; 0 sinon."""
-    at = max((s.hard.get(k, 0) for k in keys), default=0)
+    ``hard_days`` ; 0 sinon. ``table`` : une autre table que ``hard`` (``distress``), sur la même durée."""
+    marks = s.hard if table is None else table
+    at = max((marks.get(k, 0) for k in keys), default=0)
     return at if at and 0 <= now - at <= round(p.hard_days * DAY) else 0
 
 
@@ -647,3 +665,9 @@ def _hard_times(s: MemoryState, cx, person: str) -> int:
     p = params(cx.params)
     return max(hard_since(s, [k for k in s.hard if _speaks_for(cx, k, person)], cx.now, p),
                heavy_day(s, cx, person, p))
+
+
+@MEMORY.fact(c.DISTRESSED, reads=[identity_c.PERSON])
+def _distressed(s: MemoryState, cx, person: str) -> int:
+    return hard_since(s, [k for k in s.distress if _speaks_for(cx, k, person)], cx.now, params(cx.params),
+                      table=s.distress)

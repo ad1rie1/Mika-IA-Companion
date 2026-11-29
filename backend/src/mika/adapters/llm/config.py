@@ -22,7 +22,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from mika.adapters.llm.claude import AUTH_LABELS, THINKING_OUTPUT_TOKENS
-from mika.adapters.llm.gateway import TRACES_KEPT, Gateway, LLMTrace, Trial, UnconfiguredRole
+from mika.adapters.llm.gateway import HELD_OUTCOME, TRACES_KEPT, Gateway, LLMTrace, Trial, UnconfiguredRole
 from mika.kernel import forms
 from mika.kernel.clock import Clock
 from mika.kernel.forms import Knob
@@ -372,7 +372,9 @@ class LLMConfig(BaseModel):
 _FAILURES_FR = (("Connect", "connexion impossible"), ("Timeout", "délai dépassé"),
                 ("Authentication", "clé refusée"), ("Permission", "accès refusé"),
                 ("RateLimit", "limite de débit ou quota atteints"), ("NotFound", "modèle introuvable"),
-                ("Quota", "quota atteint"))
+                ("Quota", "quota atteint"), ("Credit", "crédit épuisé"))
+#: les issues qui ne disent rien du fournisseur : l'appel arrêté de ce côté-ci (annulé, préempté par une réponse)
+_NOT_THE_PROVIDER = ("cancelled", "preempted")
 
 
 def failure_fr(outcome: str) -> str:
@@ -381,11 +383,17 @@ def failure_fr(outcome: str) -> str:
         return "délai dépassé"
     if outcome == "expired":
         return "plus de temps devant l'épisode"
-    name = outcome.partition(":")[2] if outcome.startswith("error:") else outcome
+    name = outcome.partition(":")[2] if outcome.startswith(("error:", HELD_OUTCOME)) else outcome
     for marker, text in _FAILURES_FR:
         if marker.lower() in name.lower():
             return text
     return f"erreur {name}" if name else "erreur"
+
+
+def _his(outcome: str) -> bool:
+    """L'issue dit-elle quelque chose du fournisseur ? Non pour un appel arrêté de ce côté-ci (``_NOT_THE_PROVIDER``)
+    ni pour un refus d'avance (``held:…`` : rien n'est parti, ADR 0127)."""
+    return outcome not in _NOT_THE_PROVIDER and not outcome.startswith(HELD_OUTCOME)
 
 
 def build_backend(name: str, spec: BackendSpec, *, relay: Any = None, relay_base: Any = None,
@@ -512,19 +520,44 @@ class LiveGateway:
         """Les fournisseurs qui refusent en ce moment leurs appels de fond (``Gateway.holding``)."""
         return self._inner.holding() if self._inner is not None else []
 
+    def out_of_credit(self) -> list[tuple[str, int]]:
+        """Les fournisseurs à court de crédit (``Gateway.out_of_credit``, ADR 0325)."""
+        return self._inner.out_of_credit() if self._inner is not None else []
+
     def failing(self, role: str, now: int, window_us: int) -> tuple[str, int, str] | None:
         """Le fournisseur de ce rôle ne répond plus : ses derniers appels (dans ``window_us``) ont tous échoué,
         sans un succès depuis. Rend ``(fournisseur, depuis quand, cause)`` — la cause en mots —, ou ``None``
-        (il répond, ou personne ne l'a appelé récemment). Une annulation ou une préemption ne compte pas :
-        ce n'est pas le fournisseur qui a manqué."""
+        (il répond, ou personne ne l'a appelé récemment). Une annulation, une préemption ou un refus d'avance
+        (``held:…``, ADR 0127) ne compte pas : ce n'est pas le fournisseur qui a manqué."""
         since, backend, cause = 0, "", ""
         for tr in reversed(list(self.traces)):  # une copie : un appel peut s'ajouter pendant la lecture
-            if tr.role != role or tr.outcome in ("cancelled", "preempted"):
+            if tr.role != role or not _his(tr.outcome):
                 continue
             if now - tr.at > window_us or tr.outcome == "ok":
                 break
             since, backend, cause = tr.at, backend or tr.backend, cause or failure_fr(tr.outcome)
         return (backend, since, cause) if since else None
+
+    def failing_backends(self, now: int, window_us: int) -> list[tuple[str, int, str, int]]:
+        """Les fournisseurs qui ne répondent plus, quel que soit le rôle (ADR 0325) : ceux dont les derniers appels
+        (dans ``window_us``) ont tous échoué, sans un succès depuis. Pour chacun ``(fournisseur, depuis quand,
+        cause, échecs d'affilée)``, la cause en mots, le plus anciennement en panne d'abord. Ne comptent ni ce que
+        ``failing`` écarte, ni un appel que son épisode n'avait plus le temps de faire (``expired`` : il n'est pas
+        parti)."""
+        streaks: dict[str, tuple[int, str, int]] = {}
+        answered: set[str] = set()
+        for tr in reversed(list(self.traces)):  # une copie : un appel peut s'ajouter pendant la lecture
+            if now - tr.at > window_us:
+                break
+            if tr.backend in answered or tr.outcome == "expired" or not _his(tr.outcome):
+                continue
+            if tr.outcome == "ok":
+                answered.add(tr.backend)
+                continue
+            _since, cause, n = streaks.get(tr.backend, (0, failure_fr(tr.outcome), 0))
+            streaks[tr.backend] = (tr.at, cause, n + 1)
+        return sorted(((name, since, cause, n) for name, (since, cause, n) in streaks.items()),
+                      key=lambda row: (row[1], row[0]))
 
     def routes(self) -> Mapping[str, str]:
         return dict(self._inner.routes) if self._inner is not None else {}

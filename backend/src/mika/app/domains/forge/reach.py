@@ -97,7 +97,7 @@ def lines(call: Call) -> list[AppLine]:
     return sorted(found, key=lambda x: (not x.mine, x.info.title.lower(), x.name))
 
 
-def opened(call: Call, name: str) -> AppLine:
+def opened_app(call: Call, name: str) -> AppLine:
     """L'app que nomme le chemin, si elle lui est ouverte : sinon introuvable (une app d'une autre n'existe pas)."""
     app = call.frame.state("forge").apps.get(name)
     got = _line(call.frame, call.kernel.ports, name, app, call.me, channel_of(call)) if app is not None else None

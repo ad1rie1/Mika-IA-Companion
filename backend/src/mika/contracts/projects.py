@@ -292,7 +292,8 @@ class RunReported(Payload):
     #: ce qu'elle a réellement fait pendant cette exécution (outils réussis qui changent quelque chose)
     tools: tuple[str, ...] = ()
     #: ce qui prouve que cette exécution a produit : ``commit`` (un commit non vide), ``outil`` (un brouillon,
-    #: une app), ``""`` (rien) ; ``None`` : un ancien journal (chaque outil réussi comptait)
+    #: une app, un jalon que sa commande a vérifié — ADR 0324), ``""`` (rien) ; ``None`` : un ancien journal (chaque
+    #: outil réussi comptait)
     proof: str | None = None
     #: « j'ai besoin de toi pour… » : ce qu'il lui faudrait de qui lui a confié le projet (rien : elle avance seule)
     need: Content | None = None

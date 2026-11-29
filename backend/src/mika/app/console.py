@@ -223,8 +223,8 @@ VETO_LABELS: dict[str, str] = _named("vetoes", {
     "awaiting_reply": "Elle attend sa réponse (elle a écrit en dernier)", "farewell": "Ils viennent de se dire au revoir", "changed_mind": "Elle s'est ravisée", "hesitating": "Elle hésite encore (ses derniers essais ont fini en silence)",
     "composing": "La personne est en train de lui écrire",
     "not_reachable": "La personne n'est pas là, à une heure où elle n'écrit pas d'habitude",
-    # ADR 0127
-    "held": "Le quota de l'abonnement est réservé à la conversation",
+    # ADR 0127, 0325
+    "held": "Son fournisseur retient les appels de fond (quota de l'abonnement entamé, ou crédit épuisé)",
     # ADR 0306
     "busy": "On l'attend, mais ce dont elle a besoin est pris : elle s'y met dès que c'est libre",
     "retry": "On l'attend ; son essai vient d'échouer : elle réessaie dans une minute",

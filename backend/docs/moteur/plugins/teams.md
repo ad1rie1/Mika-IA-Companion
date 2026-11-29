@@ -11,7 +11,7 @@ navigateur. Elle trie ce qui arrive, prépare des réponses à la place de la pe
 | Domaine | `app/domains/teams/` (`desk.py` : la porte de l'extension) |
 | L'extension | `frontend/ExtensionChromeTeams/` (ses routes `/api/teams/…` : son `README.md`) |
 | Protocole | `docs/protocole-moi.md` (§ 4) |
-| Décisions | 0069, 0132, 0147, 0153, 0186, 0199, 0231, 0251, 0258, 0298, 0300, 0305, 0308 |
+| Décisions | 0069, 0132, 0147, 0153, 0186, 0199, 0231, 0251, 0258, 0298, 0300, 0305, 0308, 0323 |
 
 ## Les règles à ne pas casser
 
@@ -25,6 +25,9 @@ navigateur. Elle trie ce qui arrive, prépare des réponses à la place de la pe
 - **Ce qui ne change rien ne fait rien** : l'historique d'une mise en service se range déjà lu ; un même message
   sous un autre identifiant est laissé de côté (`maybe_same_message`) ; des réactions seules ne refont pas de tri.
 - **Un message qui attend ses images** n'est remarqué qu'une fois qu'elles sont lues (`teams.images`, ADR 0258).
+- **D'elle-même, elle ne regarde que l'image d'un message de moins de 24 h** (ADR 0323). C'est l'adaptateur qui
+  tranche, à l'arrivée de l'image : une plus ancienne est gardée déjà réglée, sans appel au modèle ni rien au journal.
+  Elle la regarde par `teams_image` si elle en a besoin, et ce qu'elle y voit est gardé.
 - **Le message que lit son tri part cité**, comme le mail.
 
 ## Trier, préparer, partir (ADR 0132, 0153, 0305)
@@ -33,7 +36,8 @@ navigateur. Elle trie ce qui arrive, prépare des réponses à la place de la pe
   lui fait. Il devient un signal (`teams.noticed`).
 - Un tel message appelle une tâche (`task:teams:<réf>`, le lot `teams` seul) si la ligne de la conversation le veut
   (`triage.rule_of`, `docs/moteur/canaux.md`).
-- Ses outils : `teams_conversations`, `teams_read`, `teams_draft`, réduits aux comptes qu'elle sert ici.
+- Ses outils : `teams_conversations`, `teams_read`, `teams_image`, `teams_draft`, réduits aux comptes qu'elle
+  sert ici.
 - La capacité `teams.send` ne fait que mettre en file : l'extension pose un brouillon, envoie après une carte
   d'accord, ou seule, puis accuse (`teams.settled`). Une réponse à un message précis le cite (ADR 0305).
 - Les profils joints aux messages (ADR 0298, 0300) nourrissent l'annuaire (`docs/moteur/plugins/contacts.md`).

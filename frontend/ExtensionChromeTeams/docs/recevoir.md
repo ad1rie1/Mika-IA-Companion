@@ -80,7 +80,8 @@ vérifiée par `MikaTeamsText.quoteOf`, revérifiée par le relais ; illisible, 
   taille bornée. Le service les trie comme leur message (exclusions, pauses, fenêtre de 24 h).
 - `POST /api/teams/image` `{conv, id, image, position, type, data}` (`data` en base64), une fois le message chez
   Mika : 202 (gardée), 404 (son message n'y est pas encore : retentée un peu plus tard), 400 (pas une image de ce
-  type). L'historique envoie les images de chaque paquet juste après lui.
+  type). L'historique envoie les images de chaque paquet juste après lui : Mika les garde toutes, et ne regarde
+  d'elle-même que celles d'un message de moins de 24 h (ADR 0323).
 
 ## Les profils et leurs photos (ADR 0298, 0300)
 

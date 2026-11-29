@@ -235,6 +235,8 @@ class Recall:
     close: bool = False
     #: quelque chose de grave la touche ces jours-ci (``memory.hard_times``) : le banal se tait
     hard: bool = False
+    #: … et c'est qu'elle a dit aller très mal (``memory.distressed``, ADR 0327)
+    distressed: bool = False
     #: les prénoms dits ici qu'elle connaît dans son cercle : (prénom, combien de personnes de ce nom, ce que la seule
     #: est pour elle — ``social.CLOSE``, ``FRIEND``, ou propriétaire)
     acquainted: list[tuple[str, int, str]] = field(default_factory=list)
@@ -548,7 +550,8 @@ def bond_of(frame: Frame, keys: Sequence[str], memo: dict[str, float]) -> float:
 @MEMORY.enricher("recall", episodes=CONVERSATIONAL, deadline_ms=2500,
                  reads=[identity_c.PERSON, identity_c.PRESUMED, identity_c.IDENTITY, identity_c.HANDLES,
                         identity_c.OWNERS, social_c.CIRCLE, c.PROMISES_TO, c.LIFE_EVENTS, c.AHEAD,
-                        c.HARD_TIMES, affect_c.MOOD, affect_c.BOND, social_c.CLOSENESS, social_c.CONTACT])
+                        c.HARD_TIMES, c.DISTRESSED, affect_c.MOOD, affect_c.BOND, social_c.CLOSENESS,
+                        social_c.CONTACT])
 async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Recall | None:
     vectors, store = ports.get("vectors"), ports.get("store")
     ep, aud = frame.episode, frame.audience
@@ -559,6 +562,7 @@ async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Rec
     out = Recall(name=frame.get(identity_c.IDENTITY(ep.target)).name,
                  close=is_identifiable(person) and frame.get(social_c.CLOSENESS(person)) in _BOND_FLOOR,
                  hard=is_identifiable(person) and frame.get(c.HARD_TIMES(person)) > 0)
+    out.distressed = out.hard and frame.get(c.DISTRESSED(person)) > 0
     memo: dict[str, str] = {}
     if aud.private_ok:
         pending = sorted(frame.get(c.PROMISES_TO(person)), key=lambda pr: (pr.due or 2**62, pr.id))

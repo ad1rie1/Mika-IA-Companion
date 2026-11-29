@@ -316,13 +316,15 @@ class ImageIn:
 
 @dataclass(frozen=True, slots=True)
 class ImageToRead:
-    """Une image gardée que Mika n'a pas encore regardée (``id`` : sa ligne)."""
+    """Une image gardée, avec ses octets, à regarder (``id`` : sa ligne) : d'office, ou parce qu'elle le demande
+    (ADR 0323) — ``seen`` dit alors ce qu'elle y a déjà vu."""
 
     id: int
     ref: str
     image: str
     mime: str
     data: bytes
+    seen: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -340,8 +342,10 @@ class MessageImage:
 
 #: une image gardée, au plus (octets, ADR 0258) : la porte refuse au-delà
 IMAGE_MAX_BYTES = 8 * 1024 * 1024
-#: ce que devient une image envoyée : gardée, déjà là, ou sans message connu (son message n'est pas arrivé)
+#: ce que devient une image envoyée : gardée pour être regardée, gardée sans l'être (son message est trop ancien pour
+#: qu'elle la regarde d'elle-même, ADR 0323), déjà là, ou sans message connu (son message n'est pas arrivé)
 IMAGE_KEPT = "kept"
+IMAGE_OLD = "old"
 IMAGE_KNOWN = "known"
 IMAGE_NO_MESSAGE = "no_message"
 
@@ -657,13 +661,18 @@ class TeamsPort(Protocol):
 
     async def forget(self, subject: str) -> int: ...
 
-    # ── les images (ADR 0258) ──
+    # ── les images (ADR 0258, 0323) ──
     def keep_image(self, account: str, image: ImageIn, now: int) -> str:
-        """Garder une image de ce message (``IMAGE_KEPT``, ``IMAGE_KNOWN`` ou ``IMAGE_NO_MESSAGE``)."""
+        """Garder une image de ce message (``IMAGE_KEPT``, ``IMAGE_OLD``, ``IMAGE_KNOWN`` ou ``IMAGE_NO_MESSAGE``) :
+        celle d'un message trop ancien est gardée sans être à regarder d'office."""
         ...
 
     def image_to_read(self) -> ImageToRead | None:
-        """La plus ancienne image pas encore regardée."""
+        """La plus ancienne image à regarder d'office."""
+        ...
+
+    def image_of(self, ref: str, position: int) -> ImageToRead | None:
+        """L'image de ce rang dans ce message, avec ses octets et ce qu'elle y a déjà vu (``None`` : pas gardée)."""
         ...
 
     def image_read(self, image_id: int, *, seen: str, sensitive: bool, read: bool) -> str:

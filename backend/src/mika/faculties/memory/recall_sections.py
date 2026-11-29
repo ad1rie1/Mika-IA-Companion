@@ -180,15 +180,17 @@ def _promises(s: MemoryState, frame: Frame, enrich: Mapping[str, Any]) -> Sectio
                 title=phrase("memory.life.title"))
 def _life(s: MemoryState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBody | None:
     recall: Recall | None = enrich.get("recall")
-    if not recall or not recall.moments:
-        return None
     aud = frame.audience
+    # en privé seulement : un salon n'a pas à deviner ce qui pèse (ADR 0054) — et même sans aucun moment noté : ce
+    # qu'elle traverse elle-même (une détresse) n'en laisse souvent pas (ADR 0327)
+    hard = recall is not None and recall.hard and aud is not None and aud.private_ok
+    if not recall or not (recall.moments or hard):
+        return None
     lines = []
     heavy = any(c.heavy_date(m.event) and happens_today(m.event, frame) for m in recall.moments)
-    if recall.hard and aud is not None and aud.private_ok and not heavy:
-        # en privé seulement : un salon n'a pas à deviner ce qui pèse (ADR 0054) ; le jour d'une date lourde, sa
-        # ligne le dit
-        lines.append(phrase("memory.life.hard"))
+    if hard and not heavy:
+        # le jour d'une date lourde, sa ligne le dit
+        lines.append(phrase("memory.life.distress") if recall.distressed else phrase("memory.life.hard"))
     for m in recall.moments:
         lines.append(_moment_line(m, frame, recall.close))
     return SectionBody("\n".join(lines), level=max((m.verdict.level for m in recall.moments), default=0),

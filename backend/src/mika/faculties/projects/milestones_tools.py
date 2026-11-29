@@ -12,11 +12,15 @@ Pendant une exécution qui vise un objectif ponctuel :
 - **``milestone_reach``** dit un jalon atteint, et comment. Ce qu'il fait dépend de la vérification du jalon :
   - une **commande** : c'est l'outil qui la lance, dans l'atelier, sans réseau, dans le temps de programmes qui
     reste à l'exécution (``atelier.program_time_left``). Elle doit réussir : un résumé borné de ce qu'elle a rendu
-    est gardé en preuve. En échec, rien ne s'écrit, et elle lit pourquoi ;
+    est gardé en preuve, et l'outil déclare une preuve (``ToolResult.proof``) : « fait » la compte comme un commit
+    (ADR 0324 ; une vérification qui ne trouve rien à corriger ne commite rien). En échec, rien ne s'écrit, et elle
+    lit pourquoi ;
   - un **point d'arrêt** : le jalon est dit prêt — avec comment elle l'a rempli et le commit de l'atelier — et
     attend le propriétaire ; l'objectif attend avec lui (``rhythm.held_back``) ;
   - un **élément** du registre : il est relu maintenant (``tracker.py``) et doit avoir le statut attendu ;
   - sinon elle dit comment il est rempli, et c'est sa parole.
+
+  Seule la commande prouve l'exécution : un élément relu, un point d'arrêt dit prêt ou sa parole ne prouvent rien.
 
 Un objectif constant n'a pas de jalons : les deux outils s'y refusent.
 
@@ -69,6 +73,7 @@ from mika.faculties.projects.tool_common import (
     running_project,
     speaker,
 )
+from mika.faculties.projects.tools import REACH
 from mika.kernel.faculty import ToolResult
 from mika.kernel.frame import Frame
 from mika.kernel.text import clipped
@@ -76,7 +81,8 @@ from mika.ports.workshop import RunResult, describe
 from mika.vocab.episodes import Kind
 from mika.vocab.phrasebook import family, phrase
 
-POSE, REACH, SETTLE = "project_milestones", "milestone_reach", "project_milestone"
+#: ``REACH``, le nom de ``milestone_reach``, vient de ``tools.py`` : c'est là qu'on juge ce qu'il prouve
+POSE, SETTLE = "project_milestones", "project_milestone"
 ADD, REVISE, DROP = "add", "revise", "drop"
 VALIDATE, REFUSE = "validate", "refuse"
 #: le temps d'une commande de vérification, au plus (secondes) — borné en plus par ce qui reste à l'exécution
@@ -347,11 +353,15 @@ async def milestone_reach(args: ReachArgs, ctx: Any) -> Any:
     coming = next_milestone(after)
     if coming is not None:
         text = contents_of(ctx, [coming.text_ref]).get(coming.text_ref) or phrase("projects.milestones.forgotten")
-        return phrase("projects.tools.reach.done_next", id=m.id, next=coming.id,
+        said = phrase("projects.tools.reach.done_next", id=m.id, next=coming.id,
                       text=clipped(text, milestones.TEXT_SHOWN))
-    if open_milestones(after):  # il ne reste que ce qui attend le propriétaire
-        return phrase("projects.tools.reach.done_waiting", id=m.id, who=who)
-    return phrase("projects.tools.reach.done_all", id=m.id)
+    elif open_milestones(after):  # il ne reste que ce qui attend le propriétaire
+        said = phrase("projects.tools.reach.done_waiting", id=m.id, who=who)
+    else:
+        said = phrase("projects.tools.reach.done_all", id=m.id)
+    # sa commande a réussi, lancée par l'outil : l'exécution a établi quelque chose, que « fait » compte comme ce
+    # qu'elle a produit (ADR 0324) ; un élément relu ou sa parole, non — la règle du projet en décide
+    return ToolResult(content=said, proof=True) if m.check == c.CHECK_COMMAND else said
 
 
 # ── En conversation : trancher un point d'arrêt ───────────────────────────

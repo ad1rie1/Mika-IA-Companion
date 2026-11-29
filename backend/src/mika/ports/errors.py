@@ -19,6 +19,8 @@ from mika.kernel import inspect as kernel_inspect
 OUTSIDE: Mapping[str, str] = MappingProxyType({
     "UnconfiguredRole": "aucun modèle configuré",  # adapters/llm/gateway.py
     "MissingPersona": "persona manquante",  # ports/llm.py
+    "OutOfCredit": "crédit épuisé",  # ports/llm.py
+    "CreditHeld": "appel de fond retenu",  # adapters/llm/gateway.py
     "StoreSealed": "magasin fermé",  # adapters/store_sql/store.py
     "ListingFailed": "liste indisponible",  # adapters/listing.py
     "ClaudeCodeError": "erreur de Claude Code",  # adapters/llm/claude_code.py

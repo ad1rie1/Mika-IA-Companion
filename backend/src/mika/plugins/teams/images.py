@@ -1,8 +1,9 @@
 """Regarder les images de Teams (ADR 0258) : une à la fois, la plus ancienne d'abord, comme une photo reçue dans le
-chat (le port ``preprocess``, ADR 0106). Ce qu'elle y voit rejoint le texte de son message (« [image : …] », dans
-l'adaptateur) ; un message qui attendait ses images peut alors être remarqué (``IMAGE_SEEN`` : le tri relit). Un échec
-passager (un modèle injoignable) est retenté plus tard, quelques fois ; sans lecture possible, l'image reste gardée,
-sans rien dire d'elle.
+chat (le port ``preprocess``, ADR 0106). D'elle-même, seulement celles d'un message de moins de 24 h : l'adaptateur
+ne lui en donne pas d'autre, une image plus ancienne attend qu'elle la demande (``teams_image``, ADR 0323). Ce
+qu'elle y voit rejoint le texte de son message (« [image : …] », dans l'adaptateur) ; un message qui attendait ses
+images peut alors être remarqué (``IMAGE_SEEN`` : le tri relit). Un échec passager (un modèle injoignable) est
+retenté plus tard, quelques fois ; sans lecture possible, l'image reste gardée, sans rien dire d'elle.
 """
 
 from __future__ import annotations
