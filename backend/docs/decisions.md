@@ -242,6 +242,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0307 — « Corriger » : les fautes, sans changer les mots
 - 0309 — L'agenda : ceux du système et ceux qu'on branche, chacun à quelqu'un, avec son tableau de droits
 - 0323 — Les images de Teams : regardées d'elle-même sur 24 h, sinon quand elle le demande
+- 0328 — Chaque agenda dit à Mika à quoi il sert
 
 ## Les fournisseurs de modèles
 

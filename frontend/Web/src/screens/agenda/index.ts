@@ -64,8 +64,10 @@ import {
   type Occ,
   type Target,
 } from "./model";
+import { aboutRoute } from "./settings";
 import { openShare } from "./share";
 import {
+  aboutMenu,
   calendarGroups,
   eventFiche,
   gridView,
@@ -769,8 +771,10 @@ class AgendaScreen {
     const cal = this.calendarsList().find((c) => c.key === key);
     if (!cal) return;
     const owner = cal.level === "proprietaire";
+    const about = aboutMenu(cal);
     const items: MenuItem[] = [
       { header: cal.name },
+      ...(about ? [{ html: about }] : []),
       {
         label: "Afficher seulement celui-ci", icon: "eye", action: () => showOnly(key, [...this.calendarsList().map((c) => c.key), "mika"]),
       },
@@ -786,6 +790,11 @@ class AgendaScreen {
       items.push({ label: owner ? "Paramètres" : "Paramètres › Agendas", icon: "settings", action: () => this.shell.go(owner ? `#parametres/agendas/${encodeURIComponent(cal.account)}` : "#parametres/agendas") });
     }
     const menu = openMenu(anchor, items, { align: "left" });
+    // « Modifier » : Paramètres › Agendas, ce compte, « Ses agendas », le curseur dans son « À quoi il sert »
+    on(menu, "[data-agdescedit]", "click", () => {
+      closeMenu();
+      this.shell.go(aboutRoute(cal));
+    });
     on(menu, "[data-agcoul]", "click", (_e, b) => {
       closeMenu();
       void saveCalendar(key, { color: b.dataset.agcoul ?? "" }).then(() => {

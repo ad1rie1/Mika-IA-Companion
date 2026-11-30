@@ -132,7 +132,8 @@ class AgendaFiche(Overview):
         if not c.system:
             facts.append(("dernière synchro" if said.tone != "warn" else "dernière synchro réussie", said.when))
         facts.append(("événements", str(count_events(r.ports, [c.key]).get(c.key, 0))))
-        return _draw("agenda_tete.html", name=c.name, color=r.colors.get(c.key, "ardoise"), tags=tags, facts=facts)
+        return _draw("agenda_tete.html", name=c.name, color=r.colors.get(c.key, "ardoise"), tags=tags, facts=facts,
+                     about=c.cal.about)
 
     def counts(self, ui: UI, key: str) -> Mapping[str, int]:
         got = self._of(ui, key)

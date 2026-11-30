@@ -367,6 +367,11 @@
     <string name="agenda_account_remove_text">« %1$s » : ses agendas disparaissent de ton Agenda et de ce que Mika voit. Rien n\'est effacé chez le fournisseur ; ses partages dans Mika s\'arrêtent.</string>
     <string name="agenda_calendar_provider_name">Chez son fournisseur : %1$s. Ce nom n\'est qu\'ici ; vide, il reprend le sien.</string>
     <string name="agenda_calendar_rename_help">Renommer un agenda branché ne change son nom qu\'ici.</string>
+    <string name="agenda_about">À quoi il sert, pour Mika</string>
+    <string name="agenda_about_placeholder">Ce qu\'elle doit savoir de cet agenda : ce qu\'on y met, ce qu\'il veut dire</string>
+    <string name="agenda_about_note">Pour Mika : elle s\'en sert pour comprendre tes rendez-vous et choisir où en ajouter. Il reste ici, rien ne part chez le fournisseur ; elle le lit aussi avec ceux à qui tu partages l\'agenda, sans qu\'ils puissent le changer. Si tu y nommes quelqu\'un, l\'oublier ne retire pas son nom d\'ici.</string>
+    <string name="agenda_about_count">%1$d / %2$d</string>
+    <string name="agenda_about_by">Pour Mika, écrit par %1$s : « %2$s »</string>
     <string name="agenda_in_agenda">Dans l\'Agenda</string>
     <string name="agenda_in_agenda_on">Tu le vois ; Mika s\'en sert.</string>
     <string name="agenda_in_agenda_off">Masqué : il reste branché, il ne s\'affiche plus, et Mika ne s\'en sert plus.</string>

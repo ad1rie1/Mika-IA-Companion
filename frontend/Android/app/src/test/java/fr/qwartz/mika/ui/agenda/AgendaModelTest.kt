@@ -25,6 +25,7 @@ import fr.qwartz.mika.data.moi.agenda.ProposalDraft
 import fr.qwartz.mika.data.moi.agenda.ProposalPreview
 import fr.qwartz.mika.data.moi.agenda.Proposals
 import fr.qwartz.mika.data.moi.agenda.ProviderReminders
+import fr.qwartz.mika.data.moi.agenda.calendarTexts
 import fr.qwartz.mika.data.net.Topics
 import fr.qwartz.mika.ui.Route
 import fr.qwartz.mika.ui.mail.MainDispatcherRule
@@ -33,6 +34,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
@@ -54,9 +56,16 @@ class FakeAgendaApi : AgendaApi(MoiApi(OkHttpClient(), { null }, {})) {
     var writeFail: MoiError? = null
     val calls = mutableListOf<String>()
     val sent = mutableListOf<EventFields>()
+    /** Ce que « Régler un agenda » a envoyé : l'agenda et ce qui change. */
+    val settled = mutableListOf<Pair<String, Map<String, Any>>>()
     var gate: CompletableDeferred<Unit>? = null
+    /** Une relecture des agendas qu'on retient. */
+    var readGate: CompletableDeferred<Unit>? = null
 
-    override suspend fun calendars(): MoiApi.Result<Calendars> = MoiApi.Result.Ok(calendars)
+    override suspend fun calendars(): MoiApi.Result<Calendars> {
+        readGate?.await()
+        return MoiApi.Result.Ok(calendars)
+    }
     override suspend fun period(start: String, end: String, calendars: List<String>): MoiApi.Result<Period> {
         calls += "period:$start:$end:${calendars.joinToString(",")}"
         return MoiApi.Result.Ok(period)
@@ -91,6 +100,10 @@ class FakeAgendaApi : AgendaApi(MoiApi(OkHttpClient(), { null }, {})) {
         calls += "search:$q:${calendars.joinToString(",")}"
         return MoiApi.Result.Ok(Found())
     }
+    override suspend fun saveCalendar(calendar: String, changes: Map<String, Any>): MoiApi.Result<AgendaDone> {
+        settled += calendar to changes
+        return write("calendar.save:$calendar")
+    }
     var googleDirect = false
     override suspend fun saveAccount(kind: String, account: String, values: Map<String, Any>, key: String?): MoiApi.Result<AgendaDone> {
         calls += "save:$kind"
@@ -109,7 +122,8 @@ class FakeAgendaApi : AgendaApi(MoiApi(OkHttpClient(), { null }, {})) {
 /**
  * Les écrans de l'Agenda contre une fausse API : la vue (ce qu'elle lit, la vue retenue, un pas, décider de ce que Mika
  * propose, le direct), le formulaire (une création qui va à sa fiche, une modification qui n'envoie que ce qui change,
- * la portée d'une série demandée d'abord, un double appui), la fiche (supprimer la quitte).
+ * la portée d'une série demandée d'abord, un double appui), la fiche (supprimer la quitte), Paramètres › Agendas (« À
+ * quoi il sert », ADR 0328).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AgendaModelTest {
@@ -336,6 +350,97 @@ class AgendaModelTest {
         advanceUntilIdle()
         assertTrue("google.finish:google-1:$back" in api.calls)
         assertEquals(3, vm.plug!!.step)
+    }
+
+    @Test fun `A quoi il sert - Enregistrer l'envoie, vide le formulaire une fois relu, un refus se dit sous son champ et le garde`() = runTest {
+        api.calendars = Calendars(zone = "Europe/Paris", calendars = listOf(google.copy(can = CalendarCan(settings = true, rename = true, describe = true))))
+        val vm = main.model { AgendaSettingsViewModel(deps) }
+        vm.resume("a")
+        advanceUntilIdle()
+        val cal = vm.calendar(google.key)!!
+        var emptied = 0
+        var shown = ""
+        api.calendars = api.calendars.copy(calendars = listOf(cal.copy(about = "Ma vie à moi : sport, médecin."))) // ce que le serveur relira
+        vm.saveCalendarTexts(google.key, calendarTexts(cal, null, " Ma vie à moi : sport, médecin. ")) {
+            emptied++
+            shown = vm.calendar(google.key)?.about.orEmpty()
+        }
+        advanceUntilIdle()
+        assertEquals(google.key to mapOf<String, Any>("about" to "Ma vie à moi : sport, médecin."), api.settled.last())
+        assertEquals(1, emptied)
+        // le formulaire ne se vide qu'une fois l'agenda relu : l'ancien texte ne revient pas un instant
+        assertEquals("Ma vie à moi : sport, médecin.", shown)
+        assertEquals("Fait.", vm.said.next())
+        // trop long pour le serveur : son refus sous le champ, ce qui est tapé reste
+        api.writeFail = MoiError(400, "« about » : 300 caractères au plus.", mapOf("about" to "300 caractères au plus"))
+        val long = mapOf<String, Any>("about" to "x".repeat(301))
+        vm.saveCalendarTexts(google.key, long) { emptied++ }
+        advanceUntilIdle()
+        assertEquals("300 caractères au plus", vm.refused(google.key, long)["about"])
+        assertEquals(1, emptied)
+        assertTrue(vm.said.next()!!.contains("300 caractères au plus"))
+        // rien qui change : rien ne part
+        val before = api.settled.size
+        vm.saveCalendarTexts(google.key, emptyMap()) { emptied++ }
+        advanceUntilIdle()
+        assertEquals(before, api.settled.size)
+    }
+
+    @Test fun `A quoi il sert - une relecture que le direct annule ne vide pas le formulaire, celle qui aboutit le vide`() = runTest {
+        val cal = google.copy(can = CalendarCan(settings = true, rename = true, describe = true))
+        api.calendars = Calendars(zone = "Europe/Paris", calendars = listOf(cal))
+        val vm = main.model { AgendaSettingsViewModel(deps) }
+        vm.resume("a")
+        advanceUntilIdle()
+        var emptied = 0
+        var shown = ""
+        api.calendars = api.calendars.copy(calendars = listOf(cal.copy(about = "Sport, médecin."))) // ce que le serveur relira
+        api.readGate = CompletableDeferred() // la relecture qui suit l'écriture attend
+        vm.saveCalendarTexts(cal.key, mapOf("about" to "Sport, médecin.")) {
+            emptied++
+            shown = vm.calendar(cal.key)?.about.orEmpty()
+        }
+        advanceUntilIdle()
+        // la trame `changed` de l'écriture arrive pendant cette relecture : le direct en lance une autre, qui l'annule
+        val live = launch { vm.onLive(LiveSignal.of(Topics.AGENDA to setOf(cal.key))) }
+        advanceUntilIdle()
+        assertEquals(0, emptied) // rien de neuf n'est encore lu : le formulaire garde ce qui est parti
+        assertEquals("", vm.calendar(cal.key)?.about)
+        api.readGate!!.complete(Unit)
+        advanceUntilIdle()
+        live.join()
+        assertEquals(1, emptied)
+        assertEquals("Sport, médecin.", shown)
+    }
+
+    @Test fun `un refus ne se dit que sous ce qu'il refuse - ni apres Annuler, ni sur un autre agenda, ni sur les comptes`() = runTest {
+        val can = CalendarCan(settings = true, rename = true, describe = true)
+        val first = mine.copy(can = can)
+        val other = google.copy(can = can)
+        api.calendars = Calendars(zone = "Europe/Paris", calendars = listOf(first, other))
+        val vm = main.model { AgendaSettingsViewModel(deps) }
+        vm.resume("a")
+        advanceUntilIdle()
+        // on vide le nom de « Mon agenda » et on écrit trop : le serveur refuse les deux
+        api.writeFail = MoiError(400, "« name » : un nom.", mapOf("name" to "un nom", "about" to "300 caractères au plus"))
+        val sent = calendarTexts(first, "", "x")
+        vm.saveCalendarTexts(first.key, sent) {}
+        advanceUntilIdle()
+        assertEquals(mapOf("name" to "un nom", "about" to "300 caractères au plus"), vm.refused(first.key, sent))
+        // les erreurs des pages d'un compte ne portent pas celles d'un agenda
+        assertTrue(vm.fields.isEmpty())
+        // « Annuler » : plus rien à dire
+        assertEquals(emptyMap<String, String>(), vm.refused(first.key, calendarTexts(first, null, null)))
+        // la page d'un autre agenda, où l'on tape un nom (ou le vide) : rien n'est parti, rien ne se dit
+        assertEquals(emptyMap<String, String>(), vm.refused(other.key, calendarTexts(other, "Pro", null)))
+        assertEquals(emptyMap<String, String>(), vm.refused(other.key, calendarTexts(other, "", "x")))
+        // retapé autrement : seul ce qui porte encore le texte refusé le dit
+        assertEquals(mapOf("name" to "un nom"), vm.refused(first.key, calendarTexts(first, "", "Sport.")))
+        // un nouvel envoi efface l'ancien refus
+        api.writeFail = null
+        vm.saveCalendarTexts(first.key, calendarTexts(first, "Mon", null)) {}
+        advanceUntilIdle()
+        assertEquals(emptyMap<String, String>(), vm.refused(first.key, sent))
     }
 
     @Test fun `aucun agenda coche - aucune recherche, l'ecran le dit sans appeler le serveur`() = runTest {

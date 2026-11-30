@@ -11,7 +11,7 @@ rendez-vous et prépare les réponses aux invitations.
 | Adaptateur | `adapters/agenda/` (la base `agenda.db`, les fournisseurs) |
 | Domaine | `app/domains/agenda/` (réglages, `her.py`, API par personne, console) |
 | Protocole | `docs/protocole-moi.md` (§ 13) ; la console : `docs/console-carte.md` |
-| Décisions | 0166, 0199, 0238, 0308, 0309, 0316, 0318 |
+| Décisions | 0166, 0199, 0238, 0308, 0309, 0316, 0318, 0328 |
 
 ## Les règles à ne pas casser
 
@@ -45,7 +45,8 @@ rendez-vous et prépare les réponses aux invitations.
 
 - Les comptes et leurs agendas (`adapters/agenda/config.py`, rangés par `app/domains/agenda/settings.py`, mot de
   passe et adresse d'un abonnement scellés) : à qui, la sorte, comment le joindre ; par agenda sa couleur, s'il est
-  masqué (Mika ne s'en sert plus), le rappel de Mika, s'il est suivi, ses partages.
+  masqué (Mika ne s'en sert plus), le rappel de Mika, s'il est suivi, ses partages. Le nom donné dans Mika et à quoi
+  il sert (écrit pour elle, ADR 0328) vivent dans `agenda.db`, hors des réglages : une synchronisation n'y touche pas.
 - Les fournisseurs relisent les réglages à chaque usage (le port `agenda_providers`, câblé par
   `app/domains/agenda/wiring.py`).
 - Ce qui change les réglages depuis la console passe par le port `agenda_desk` (`app/domains/agenda/store.py`).
@@ -68,9 +69,10 @@ rendez-vous et prépare les réponses aux invitations.
 ## Pour une personne, dans la console
 
 - **Ses gestes** (`plugins/agenda/actions.py`, appelés par `app/domains/agenda/api.py` et
-  `app/domains/agenda/account_settings.py`) : créer, modifier, dupliquer, répondre, renommer, synchroniser… au nom de
-  qui agit, chacun relisant ce qu'elle a de l'agenda (le sien, ou un partage encore ouvert). « Mika te le rappelle »
-  et répondre à une invitation privée restent au propriétaire.
+  `app/domains/agenda/account_settings.py`) : créer, modifier, dupliquer, répondre, renommer, dire à quoi sert un
+  agenda, synchroniser… au nom de
+  qui agit, chacun relisant ce qu'elle a de l'agenda (le sien, ou un partage encore ouvert). « Mika te le rappelle »,
+  à quoi il sert et répondre à une invitation privée restent au propriétaire.
 - Ajouter soi-même ce que Mika proposait s'écrit `agenda.written` (`edited`) et retire la proposition.
 - **La console** (`plugins/agenda/inspect/views.py`, ses dessins dans `app/domains/agenda/console/`) : un opérateur
   agit sur la fiche d'un compte (`agenda.relire`, `reconnecter`, `finir_google`, `deconnecter`, `retirer`) ; aucune

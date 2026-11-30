@@ -2,8 +2,9 @@
 
 - **« SA JOURNÉE DANS SES AGENDAS »** (``agenda_day``) : en tête-à-tête avec une personne reconnue, quand elle lui
   répond ou lui écrit d'elle-même — ce qui l'attend aujourd'hui et demain dans ses agendas à elle que le tableau laisse
-  lire ici (``rights.here_all``), avec ce qui est en cours maintenant : l'heure, le titre, le lieu, avec qui ; sans
-  agenda à elle (son « Mon agenda » naît à son premier usage), pas de section. Bornée ;
+  lire ici (``rights.here_all``), avec ce qui est en cours maintenant : l'heure, le titre, le lieu, avec qui, et son
+  agenda quand elle en a plusieurs ; puis, une fois, à quoi servent les agendas du jour que la personne a décrits pour
+  elle (ADR 0328). Sans agenda à elle (son « Mon agenda » naît à son premier usage), pas de section. Bornée ;
   tout y vient du dehors : la section est citée en entier (``untrusted``). Un agenda qu'on lui partage n'est pas sa
   journée : elle le lit par ses outils quand on le lui demande. Ce qu'elle en garde suit la ligne qui l'a laissé lire
   (``floor``, ``unkept``). Ses phrases sont dans sa voix (``agenda.day``), avec la consigne courte qui l'accompagne :
@@ -43,7 +44,7 @@ from mika.plugins.agenda import (
 )
 from mika.plugins.agenda.rights import here_all
 from mika.plugins.agenda.when import hm, local_span, midnight
-from mika.ports.agenda import Occurrence, masked
+from mika.ports.agenda import ABOUT_MAX, Occurrence, masked
 from mika.ports.preprocess import cite, inert
 from mika.vocab.access import KEEP_FLOORS
 from mika.vocab.circadian import day_fr
@@ -55,6 +56,8 @@ from mika.vocab.words import elided
 
 #: au plus tant d'événements par jour, de caractères d'un titre, d'un lieu, d'un nom, de participantes nommées
 DAY_SHOWN, TITLE_SHOWN, PLACE_SHOWN, NAME_SHOWN, PEOPLE_SHOWN = 12, 120, 100, 60, 4
+#: au plus tant d'agendas du jour dont on dit à quoi ils servent
+ABOUTS_SHOWN = 6
 #: ses écritures montrées au plus ; ce qui est revenu ne se dit plus passé ce délai (µs)
 WRITES_SHOWN = 4
 TOO_LATE = 6 * HOUR
@@ -65,9 +68,9 @@ READS = [identity_c.PERSON, identity_c.HANDLES, identity_c.IDENTITY, identity_c.
          presence_c.PRESENT, social_c.CLOSENESS]
 
 
-def _line(o: Occurrence, owned: bool, tz: Any, now: int) -> str:
-    """Une occurrence en une ligne : l'heure (ou « toute la journée »), son titre (« Occupé » sans), son lieu, avec qui
-    — rendus inertes."""
+def _line(o: Occurrence, owned: bool, tz: Any, now: int, calendar: str = "") -> str:
+    """Une occurrence en une ligne : l'heure (ou « toute la journée »), son titre (« Occupé » sans), son lieu, avec qui,
+    son agenda (``calendar`` : son nom, quand elle en a plusieurs) — rendus inertes."""
     e = masked(o.event) if o.event.private and not owned else o.event
     title = inert(e.title, TITLE_SHOWN) if e.title.strip() else phrase("agenda.words.busy")
     if o.span.all_day:
@@ -81,6 +84,8 @@ def _line(o: Occurrence, owned: bool, tz: Any, now: int) -> str:
     names = [inert(p.name or p.address or p.person, NAME_SHOWN) for p in e.participants if not p.me]
     if names:
         parts.append(phrase("agenda.words.with", who=", ".join(names[:PEOPLE_SHOWN])))
+    if calendar:
+        parts.append(phrase("agenda.words.in", name=inert(calendar, NAME_SHOWN)))
     if e.response:
         parts.append(phrase(f"agenda.words.answer.{e.response}"))
     lo, hi = local_span(o.span, tz)
@@ -99,9 +104,11 @@ async def _gather(s: AgendaState, frame: Frame, ports: Mapping[str, Any]) -> dic
     person = getattr(frame.audience, "person", "") or ""
     if store is not None and person and shared_with(frame.audience, kind):
         # ses agendas qui existent (son « Mon agenda » naît à son premier usage : sans agenda, pas de section)
-        known = {c.key for c in store.calendars()}
+        known = {c.key: c for c in store.calendars()}
         mine = {k: h for k, h in here_all(frame, sorted(known)).items() if h.owned and k in known}
         if mine:
+            named = len(mine) > 1
+            seen: dict[str, None] = {}
             tz = frame.env.tz_of(frame.root)
             today = frame.local().date()
             days = [today, today + timedelta(days=1)]
@@ -111,11 +118,15 @@ async def _gather(s: AgendaState, frame: Frame, ports: Mapping[str, Any]) -> dic
                 lo, hi = local_span(o.span, tz)
                 if hi <= frame.now and not o.span.all_day:
                     continue  # déjà passé
+                cal = known.get(o.event.calendar)
+                name = (cal.name or cal.key) if cal is not None and named else ""
                 for d in days:
                     if lo < midnight(d + timedelta(days=1), tz) and hi > midnight(d, tz):
-                        by_day[d].append(_line(o, True, tz, frame.now))
+                        by_day[d].append(_line(o, True, tz, frame.now, name))
+                        seen[o.event.calendar] = None
             keeps = [h.keep for h in mine.values()]
-            out["day"] = {"days": [(d, by_day[d]) for d in days],
+            abouts = [(c.name or c.key, c.about) for k in seen if (c := known.get(k)) is not None and c.about.strip()]
+            out["day"] = {"days": [(d, by_day[d]) for d in days], "abouts": abouts[:ABOUTS_SHOWN],
                           "floor": max((KEEP_FLOORS.get(k, 0) for k in keeps), default=0),
                           "unkept": "rien" in keeps}
     refs = [r for w in _relevant(s, frame) for r in (w.summary_ref, w.why_ref) if r]
@@ -141,6 +152,11 @@ def _day(s: AgendaState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBody
         more = len(lines) - DAY_SHOWN
         blocks.append("\n".join([when, *lines[:DAY_SHOWN],
                                  *([phrase("agenda.day.more", n=more)] if more > 0 else [])]))
+    abouts = got.get("abouts") or []
+    if abouts:
+        blocks.append("\n".join([phrase("agenda.day.about_head"),
+                                 *(phrase("agenda.day.about_line", name=inert(name, NAME_SHOWN),
+                                          about=inert(about, ABOUT_MAX)) for name, about in abouts)]))
     return SectionBody("\n".join([phrase("agenda.day.head"), *blocks, phrase("agenda.day.propose")]),
                        level=int(Sensitivity.PERSONAL), witness=True, floor=got["floor"], unkept=got["unkept"])
 

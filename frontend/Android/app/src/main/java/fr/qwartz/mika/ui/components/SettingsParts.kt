@@ -286,7 +286,10 @@ internal fun SetGroup(modifier: Modifier = Modifier, content: @Composable Column
 @Composable
 internal fun SetDivider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
-/** Une ligne qui mène ailleurs (`.li`) : son icône dans un carré, son nom, ce qu'elle dit, et au bout ce qu'on veut. */
+/**
+ * Une ligne qui mène ailleurs (`.li`) : son icône dans un carré, son nom, ce qu'elle dit, et au bout ce qu'on veut.
+ * [below] : ce qui s'ajoute sous ce qu'elle dit, dans sa colonne.
+ */
 @Composable
 internal fun SetItem(
     @DrawableRes icon: Int?,
@@ -295,6 +298,7 @@ internal fun SetItem(
     onClick: (() -> Unit)? = null,
     boxed: Boolean = true,
     lead: (@Composable () -> Unit)? = null,
+    below: @Composable ColumnScope.() -> Unit = {},
     trailing: @Composable () -> Unit = {},
 ) {
     val clickable = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
@@ -317,6 +321,7 @@ internal fun SetItem(
             if (subtitle.isNotBlank()) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
+            below()
         }
         Spacer(Modifier.width(8.dp))
         trailing()

@@ -339,6 +339,48 @@ def test_renaming_a_calendar_of_the_system_for_good_and_a_branched_one_in_mika(w
     assert "moi.agenda.renommer" in {e.data.action for e in journal(live, rt.OPERATED)}
 
 
+def test_what_a_calendar_is_for_is_written_by_its_owner_and_read_by_a_share(world):  # noqa: F811
+    """ADR 0328 : « à quoi il sert », écrit pour Mika par le propriétaire ; un partage le lit, sans le changer."""
+    client, live, _ = world
+    bootstrap(client)
+    lea = second_person(client, live)
+    cal = mine(client)
+    said = "  Mes rendez-vous de travail : réunions clients.  "
+    assert post(client, "/agenda/calendar/save", {"calendar": cal, "about": said}).status_code == 200
+    got = next(c for c in client.get(API + "/agenda/calendars").json()["calendars"] if c["key"] == cal)
+    assert got["about"] == said.strip() and got["can"]["describe"]
+    assert live.kernel.ports["agenda"].calendar(cal).about == said.strip()  # ce que ses outils et la console lisent
+    long = post(client, "/agenda/calendar/save", {"calendar": cal, "about": "x" * 301})
+    assert long.status_code == 400 and "about" in long.json()["fields"], long.text
+    edge = post(client, "/agenda/calendar/save", {"calendar": cal, "about": " " + "y" * 300 + "\n"})
+    assert edge.status_code == 200, edge.text  # la borne se compte sans les blancs du bord
+    both = post(client, "/agenda/calendar/save", {"calendar": cal, "about": said, "color": "vert"})
+    assert both.status_code == 200, both.text
+    got = next(c for c in client.get(API + "/agenda/calendars").json()["calendars"] if c["key"] == cal)
+    assert (got["about"], got["color"]) == (said.strip(), "vert")
+    # un envoi qui porte sa clé mène ses deux gestes : le second ne se croit pas déjà fait
+    keyed = post(client, "/agenda/calendar/save", {"calendar": cal, "name": "Pro", "about": "Réunions clients.",
+                                                   "nonce": "envoi-nom-et-description"})
+    assert keyed.status_code == 200 and not keyed.json()["deduped"], keyed.text
+    got = next(c for c in client.get(API + "/agenda/calendars").json()["calendars"] if c["key"] == cal)
+    assert (got["name"], got["about"]) == ("Pro", "Réunions clients.")
+    again = post(client, "/agenda/calendar/save", {"calendar": cal, "name": "Pro", "about": "Réunions clients.",
+                                                   "nonce": "envoi-nom-et-description"})
+    assert again.status_code == 200 and again.json()["deduped"]  # redit, il ne refait rien
+    assert post(client, "/agenda/calendar/save", {"calendar": cal, "about": said}).status_code == 200
+    her = next(c for c in client.get(API + "/agenda/calendars").json()["calendars"] if c["group"] == "mika")
+    assert her["about"] == "" and not her["can"]["describe"]
+    assert share(client, cal, lea, "servir").status_code == 200
+    login(client, "lea")
+    shared = next(c for c in client.get(API + "/agenda/calendars").json()["calendars"] if c["key"] == cal)
+    assert shared["about"] == said.strip() and not shared["can"]["describe"]
+    assert post(client, "/agenda/calendar/save", {"calendar": cal, "about": "à moi"}).status_code == 403
+    login(client, "adrien")
+    assert post(client, "/agenda/calendar/save", {"calendar": cal, "about": ""}).status_code == 200
+    assert live.kernel.ports["agenda"].calendar(cal).about == ""
+    assert "moi.agenda.decrire" in {e.data.action for e in journal(live, rt.OPERATED)}
+
+
 def _google(client, live) -> tuple[FakeGoogle, str]:
     """Un compte Google connecté par l'adresse collée, puis synchronisé."""
     google = FakeGoogle()

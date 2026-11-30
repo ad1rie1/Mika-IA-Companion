@@ -13,6 +13,8 @@
 - **Le nom d'un agenda** (``rename``, lot 6) : celui d'un agenda du système change pour de bon (sa colonne ``name``) ;
   un agenda branché prend un nom à lui (``alias``), qu'une synchronisation ne touche pas — ``Calendar.name`` le rend,
   ``Calendar.provider_name`` garde celui du fournisseur.
+- **À quoi sert un agenda** (``describe``, ADR 0328) : écrit pour Mika par son propriétaire (``about``), il ne vit
+  qu'ici ; une synchronisation ne le touche pas, l'oubli d'une personne non plus.
 - **L'oubli** (``forget``) :
   - d'une adresse (``mail:<adresse>``) : elle part des participantes de chaque événement ; un événement qu'elle
     organisait garde son créneau, vidé de ce qu'elle y avait écrit (``ports.agenda.blanked`` : titre, lieu,
@@ -65,6 +67,7 @@ from mika.adapters.changes import Changes, Listener
 from mika.adapters.database import Target, as_target
 from mika.ports import changes
 from mika.ports.agenda import (
+    ABOUT_MAX,
     NEEDS,
     AccountState,
     AddedBy,
@@ -300,6 +303,19 @@ class AgendaStore:
             value = "" if not system and name == row.name else name
             if getattr(row, field) != value:
                 setattr(row, field, value)
+                self._changed(calendars=(key,))
+            return True
+
+    def describe(self, key: str, about: str) -> bool:
+        about = about.strip()
+        if len(about) > ABOUT_MAX:
+            raise AgendaError(f"au plus {ABOUT_MAX} caractères")
+        with self._writing() as s:
+            row = s.scalars(select(CAL).where(CAL.key == fit(key, CALENDAR))).first()
+            if row is None:
+                return False
+            if row.about != about:
+                row.about = about
                 self._changed(calendars=(key,))
             return True
 
@@ -648,7 +664,7 @@ def _calendar(r: CalendarRow) -> Calendar:
     alias = r.alias or ""
     return Calendar(r.key, r.account, r.remote, alias or r.name, r.color, bool(r.writable), r.zone, bool(r.main),
                     bool(r.selected), r.cursor, int(r.synced_at or 0), _alerts(r.reminders or ""),
-                    r.name if alias else "")
+                    r.name if alias else "", r.about or "")
 
 
 def _alerts_json(alerts: Sequence[Alert]) -> str:

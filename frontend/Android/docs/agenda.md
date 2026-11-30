@@ -64,6 +64,9 @@ chat.
 
 - **Paramètres › Agendas** (`AgendaSettingsPages.kt`) : tes comptes, ce qu'on te partage, l'agenda de Mika ; la page
   d'un compte et celle d'un agenda ; « Notifications de l'agenda » ouvre le canal dans les réglages d'Android.
+  « À quoi il sert, pour Mika » (ADR 0328) s'écrit sur la page d'un agenda, sous son nom, par son propriétaire
+  (`can.describe`), et s'enregistre avec lui ; sous un agenda qu'on te partage, ce que son propriétaire a écrit, en
+  lecture.
 - **Brancher un agenda**, un parcours par sorte. Google : le navigateur s'ouvre sur le consentement, puis on colle
   l'adresse de la page qui n'a pas pu s'ouvrir ; en https, la page du serveur demande de copier son adresse, collée de
   même (`googleReturn`) : le navigateur du téléphone n'a pas de session. Outlook : un code (ADR 0166, 0238). CalDAV :

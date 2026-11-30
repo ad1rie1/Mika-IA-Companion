@@ -45,6 +45,9 @@ export interface AgendaCalendar {
   name: string;
   /** Le nom chez son fournisseur, quand on lui en a donné un autre ici (lot 6). */
   provider_name: string;
+  /** « À quoi il sert », écrit pour Mika par son propriétaire (ADR 0328) : vide sans, et pour l'agenda de Mika ; un
+   *  agenda partagé porte celle de son propriétaire. */
+  about: string;
   kind: AgendaKind;
   kind_label: string;
   level: AgendaLevel;
@@ -62,7 +65,8 @@ export interface AgendaCalendar {
   reminder_set: MikaReminder;
   writable: boolean;
   read_only: boolean;
-  can: { write: boolean; respond: boolean; settings: boolean; share: boolean; rights: boolean; remind: boolean; rename?: boolean };
+  /** `describe` : écrire son « À quoi il sert » (son propriétaire seul). */
+  can: { write: boolean; respond: boolean; settings: boolean; share: boolean; rights: boolean; remind: boolean; describe: boolean; rename?: boolean };
   synced_at: number;
   /** Les rappels du fournisseur (lot 6) : combien un événement en garde (0 : aucun), si l'e-mail en est, et ceux de
    *  l'agenda chez lui (Google). */
@@ -207,6 +211,8 @@ export interface Found {
 
 /** Les bornes des champs que l'API reçoit (`plugins/agenda/actions.py`), en caractères. */
 export const AGENDA_LIMITS = { title: 300, location: 300, description: 8000, link: 1000, comment: 500, search: 120 } as const;
+/** « À quoi il sert » d'un agenda (ADR 0328) : au plus tant de caractères (le serveur refuse au-delà). */
+export const ABOUT_MAX = 300;
 /** Au plus tant de jours par période (`app/domains/agenda/api.py::PERIOD_DAYS`). */
 export const PERIOD_DAYS = 100;
 
@@ -411,9 +417,11 @@ export function newCalendar(name: string, account = "", nonce = ""): Promise<Don
   return sendJson(`${A}/calendar/new`, { name, account }, nonce);
 }
 
-/** Régler un de ses agendas : son nom, sa couleur, masqué, « Mika te le rappelle », suivi. */
+/** Régler un de ses agendas : son nom, « À quoi il sert » (vide : l'effacer ; son propriétaire seul, ADR 0328), sa
+ *  couleur, masqué, « Mika te le rappelle », suivi. */
 export interface CalendarChanges {
   name?: string;
+  about?: string;
   color?: string;
   hidden?: boolean;
   reminder?: MikaReminder;

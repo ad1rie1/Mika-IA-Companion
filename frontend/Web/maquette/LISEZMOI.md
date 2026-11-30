@@ -60,6 +60,14 @@ quinze champs, une table de huit colonnes. Et la **vitrine**, qui montre chaque 
 donne (`?json=1` les déplie tous). `?vide=1` montre la rubrique sans app ; `_geste=<action>` dans une route ouvre
 son formulaire. Le nom de l'app, dans la barre de titre, liste ses écrans puis les autres apps.
 
+**Proposé le 2026-11-30, pas encore validé** (ADR 0328) : **« À quoi il sert »**, la description d'un agenda écrite
+pour Mika (`ecrans/agenda-description.js`, `agenda-description.css`), posée par-dessus Paramètres › Agendas et l'écran
+Agenda sans les retoucher. Dans « Ses agendas » d'un compte, un champ sous le nom de chaque agenda (300 caractères),
+enregistré comme le nom, et une ligne qui dit ce que Mika en fait ; dans l'Agenda, le menu ⋯ d'un agenda montre sa
+description (la tienne, avec « Modifier » ; celle de Léa sur son agenda partagé, en lecture). `?desc=0` montre les
+écrans sans elle. Routes : `#parametres/agendas/google` (onglet « Ses agendas »), `#agenda/semaine` (le ⋯ de « Perso »,
+de « Agenda de Léa »).
+
 ## L'ouvrir
 
 - **Avec la VRM** (servie en HTTP, depuis la racine du dépôt) :
@@ -128,6 +136,7 @@ et pas dans l'interface, que la maquette dit ce qui n'existe pas encore.
 | `mika-vrm.js` | sa VRM (module, HTTP seulement) : son visage dans la barre, son buste dans le chat |
 | `ecrans/<écran>.js` et `.css` | un écran chacun : chat, outils, mail, teams, telephone, carte, parametres (et `carte-fond.js`, le fond de France, généré) |
 | `ecrans/agenda.js`, `agenda.css`, `agenda-donnees.js` | l'écran Agenda (proposé le 2026-11-23) et ses données d'exemple ; `agenda-parametres.js`, `agenda-droits.js`, `agenda-chat.js` le posent sur Paramètres, Outils › Droits et le chat |
+| `ecrans/agenda-description.js`, `agenda-description.css` | « À quoi il sert » (proposé le 2026-11-30, ADR 0328), posé sur Paramètres › Agendas et l'Agenda |
 | `ecrans/projets2.js`, `-travail.js`, `-diagramme.js`, `-code.js`, `-doc.js`, `-suite.js` | l'écran Projets, seconde maquette : le socle (les trois zones, les formulaires, le panneau qui s'ouvre), « À faire », la grille et la Vue d'ensemble ; Objectifs, Tickets et « Modifier le projet » ; le diagramme des objectifs (leur avancement, ou leur place dans le temps) ; Code ; Documentation (Pages, Images, Décisions, et le petit rendu Markdown de la lecture) ; Activité, Dépendances, Listes |
 | `ecrans/projets2.css`, `projets2-zones.css` | ses styles : le cadre et les morceaux partagés ; les trois zones, les formulaires et les vues refaites (l'éditeur à nos couleurs, le graphique, le schéma) |
 | `ecrans/projets2-donnees.js` | ses données d'exemple, inventées : un projet « Outils réseau » complet (dépôt, commits et diffs, pull requests, tickets, espace de documentation, décisions…) ; les gestes les modifient en mémoire |

@@ -18,7 +18,9 @@ Tes agendas, une période, une occurrence, chercher, les invitations qui t'atten
   tiens d'abord (le principal en tête), puis tes abonnements, ceux qu'on te partage, et l'agenda de Mika en dernier
   (`key` : `mika`, `kind` : `mika`, en lecture seule).
 - Un agenda : `key` (`<compte>~<clé courte>`), `account`, `name` (le nom que tu lui as donné ici, sinon celui de son
-  fournisseur), `provider_name` (son nom chez le fournisseur, quand tu lui en as donné un autre ; vide sinon).
+  fournisseur), `provider_name` (son nom chez le fournisseur, quand tu lui en as donné un autre ; vide sinon),
+  `about` (à quoi il sert, écrit pour Mika par son propriétaire, ADR 0328 ; un partage lit celui du propriétaire ;
+  vide sans, et pour l'agenda de Mika).
 - `kind` (`systeme`, `google`, `microsoft`, `caldav`, `ical`) et `kind_label` ; `level` (`proprietaire`, ou celui du
   partage) et `owner_name` (un agenda partagé) ; `group` (`mine`, `subscriptions`, `shared`, `mika`).
 - `color` (ton choix, parmi `colors` ; vide : `provider_color`), `primary`, `hidden` (masqué : Mika ne s'en sert
@@ -26,7 +28,8 @@ Tes agendas, une période, une occurrence, chercher, les invitations qui t'atten
 - `reminder` (« Mika te le rappelle » : `non`, `15`, `30`, `60`, `veille`) et `reminder_set` (ton choix ; vide :
   celui du serveur pour sa sorte).
 - `writable`, `read_only` (le fournisseur ne le laisse pas écrire), `can` (`write`, `respond` — y répondre aboutit :
-  son fournisseur transmet les réponses —, `settings`, `share`, `rights`, `remind`, `rename`), `synced_at`.
+  son fournisseur transmet les réponses —, `settings`, `share`, `rights`, `remind`, `rename`, `describe`),
+  `synced_at`.
 - `provider_reminders` : les rappels de son fournisseur — `max` (combien un événement en garde ; 0 pour le système,
   où Mika rappelle, et pour un abonnement), `email` (il sait en envoyer par e-mail), `defaults` (ceux de l'agenda
   chez lui, les `defaultReminders` de Google).

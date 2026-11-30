@@ -5,9 +5,10 @@ relais MCP de Claude Code, comme tous ses outils.
   lui répond, en tête-à-tête ; chacun ne voit que les agendas que les deux portes laissent ici (``rights.here_all`` : le
   propriétaire et le partage, puis le tableau de l'agenda, le canal et le plafond). Jamais dans un salon, jamais pour
   une inconnue.
-- **Lire** : ``agenda_list`` (ses agendas ici, et ce qu'elle peut y faire), ``agenda_events`` (une période en mots ou
-  en dates, un mot à chercher, un agenda ; chaque événement a sa référence, ``ev<n>`` ou ``ev<n>@<occurrence>``, que
-  les autres outils prennent), ``agenda_free`` (des créneaux libres d'une durée donnée, en respectant « occupé » et
+- **Lire** : ``agenda_list`` (ses agendas ici, à quoi chacun sert quand son propriétaire l'a écrit pour elle — ADR
+  0328 —, et ce qu'elle peut y faire), ``agenda_events`` (une période en mots ou en dates, un mot à chercher, un
+  agenda ; chaque événement a sa référence, ``ev<n>`` ou ``ev<n>@<occurrence>``, que les autres outils prennent ; en
+  tête, à quoi servent les agendas où ils tombent), ``agenda_free`` (des créneaux libres d'une durée donnée, en respectant « occupé » et
   « disponible », dans des heures données). Un événement privé d'une autre personne se lit « Occupé ».
 - **Écrire** : ``agenda_create``, ``agenda_edit`` (cet événement, celui-ci et les suivants, tous), ``agenda_delete``,
   ``agenda_respond`` (oui, peut-être, non, un mot). L'outil **propose** (capacité ``agenda.write``, après le commit),
@@ -90,6 +91,7 @@ from mika.plugins.agenda.when import (
     when_words,
 )
 from mika.ports.agenda import (
+    ABOUT_MAX,
     ALL,
     BY_HER,
     DAY_US,
@@ -369,8 +371,22 @@ def _calendar_line(desk: _Desk, calendar: str) -> str:
     account, _ = split_calendar_key(calendar)
     conn = desk.providers.connection(account)
     kind = KIND_WORDS.get(conn.kind if conn is not None else "", "")
-    return phrase("agenda.tools.list.line", key=calendar, name=inert(cal.name or calendar, NAME_SHOWN), kind=kind,
+    line = phrase("agenda.tools.list.line", key=calendar, name=inert(cal.name or calendar, NAME_SHOWN), kind=kind,
                   whose=_whose(desk, calendar), can=_can(desk, calendar))
+    if cal.about.strip():
+        line += "\n" + phrase("agenda.tools.list.about", about=inert(cal.about, ABOUT_MAX))
+    return line
+
+
+def about_lines(desk: _Desk, calendars: Sequence[str]) -> list[str]:
+    """À quoi servent ces agendas (ADR 0328), ceux qui le disent, une ligne chacun, sous leur titre ; rien sinon."""
+    known = [desk.calendars[c] for c in dict.fromkeys(calendars) if c in desk.calendars]
+    said = [c for c in known if c.about.strip()]
+    if not said:
+        return []
+    return [phrase("agenda.tools.events.about_head"),
+            *(phrase("agenda.tools.events.about_line", name=inert(c.name or c.key, NAME_SHOWN),
+                     about=inert(c.about, ABOUT_MAX)) for c in said)]
 
 
 class NoArgs(BaseModel):
@@ -477,10 +493,12 @@ async def agenda_events(args: EventsArgs, ctx: Any) -> Any:
     head = phrase("agenda.tools.events.head", period=period_words(first, after))
     if not found:
         return ToolResult(content=head + "\n" + phrase("agenda.tools.events.nothing"), **_floor(desk, chosen))
-    lines = [event_line(desk, o) for o in found[:EVENTS_SHOWN]]
+    shown = found[:EVENTS_SHOWN]
+    lines = [event_line(desk, o) for o in shown]
     if len(found) > EVENTS_SHOWN:
         lines.append(phrase("agenda.tools.events.more", n=len(found) - EVENTS_SHOWN))
-    return ToolResult(content="\n".join([head, *lines]), **_floor(desk, chosen))
+    about = about_lines(desk, [o.event.calendar for o in shown])
+    return ToolResult(content="\n".join([head, *about, *lines]), **_floor(desk, chosen))
 
 
 class FreeArgs(BaseModel):

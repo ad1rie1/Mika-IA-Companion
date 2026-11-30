@@ -6,11 +6,14 @@
  * poussée par le direct), CalDAV (essayé, puis choisi), un abonnement iCal. Les données : `protocole-moi.md` § 13.
  *
  * Adresses : `#parametres/agendas`, `#parametres/agendas/<compte>`, `#parametres/agendas/brancher[/<sorte>[/<compte>]]`
- * (le compte : se reconnecter, ou un parcours repris). Un réglage d'agenda (son nom, sa couleur, « Dans l'Agenda »,
- * « Mika te le rappelle ») part tout de suite ; le nom d'un compte, son serveur, par la barre d'enregistrement.
+ * (le compte : se reconnecter, ou un parcours repris). Un réglage d'agenda (son nom, « À quoi il sert », sa couleur,
+ * « Dans l'Agenda », « Mika te le rappelle ») part tout de suite ; le nom d'un compte, son serveur, par la barre
+ * d'enregistrement. « À quoi il sert » (ADR 0328, la maquette `maquette/ecrans/agenda-description.js`) : ce que son
+ * propriétaire écrit pour Mika, sous le nom de chaque agenda ; « Modifier » du menu d'un agenda y mène (`aboutRoute`).
  */
 import type { AgendaAccount, AgendaCalendar, Accounts, TriedCalendar } from "../../api/agenda";
 import {
+  ABOUT_MAX,
   disconnectAccount,
   googleFinish,
   googleStart,
@@ -22,6 +25,7 @@ import {
   syncAccount,
   tryCaldav,
 } from "../../api/agenda";
+import { ApiError } from "../../api/moi";
 import { mikaAvatar } from "../../mika/face";
 import { $, $$, h } from "../../shell/dom";
 import { closeModal, openMenu, openModal, toast } from "../../shell/float";
@@ -30,7 +34,7 @@ import { ago, confirmModal, failureText, newNonce, toastFailure } from "../../sh
 import * as store from "../../shared/store";
 import { hiddenHere, setShown } from "./display";
 import { colorOf, mikaReminderWords, MIKA_REMINDERS, PALETTE, rightsSummary, withShownNames } from "./model";
-import { backLink, password, row, section, showRefusal, subTabs, text } from "../../shared/settings";
+import { backLink, fieldErrors, password, row, section, showRefusal, subTabs, text } from "../../shared/settings";
 import type { FormValue, Host, Page } from "../../shared/settings";
 
 const TAB = "#parametres/agendas";
@@ -63,6 +67,27 @@ interface Flow {
 let flow: Flow | null = null;
 /** Le corps de la page, déjà écouté (`after` vient après chaque dessin : une seule fois par corps). */
 const listened = new WeakSet<HTMLElement>();
+
+/** Les champs d'un agenda qui partent quand on les quitte : son nom, « À quoi il sert ». */
+const TYPED = "[data-agnom], [data-agdesc]";
+type Typed = HTMLInputElement | HTMLTextAreaElement;
+/** Le champ d'un agenda où l'on écrit, ce qu'on y a tapé et le curseur : l'envoi d'un champ voisin, ou le direct,
+ *  redessinent la page, qui le lui rend tel quel. */
+let typing: { account: string; attr: "agnom" | "agdesc"; calendar: string; value: string; start: number; end: number } | null = null;
+/** « Modifier » du menu d'un agenda (l'écran Agenda) : la fiche de son compte s'ouvre sur « Ses agendas », le curseur
+ *  dans son « À quoi il sert ». */
+let wanted: { account: string; calendar: string } | null = null;
+
+const ABOUT_HELP = "« À quoi il sert » est écrit pour Mika : elle s'en sert pour comprendre tes rendez-vous et choisir "
+  + "où en ajouter. Il reste ici, rien ne part chez le fournisseur. Elle le lit aussi avec ceux à qui tu partages "
+  + "l'agenda, qui le voient sans pouvoir le changer. Si tu y nommes quelqu'un, l'oublier ne retire pas son nom d'ici.";
+
+/** L'adresse de « Modifier », dans le menu ⋯ d'un agenda de l'écran Agenda (ADR 0328) : la fiche de son compte, qui
+ *  s'ouvrira sur « Ses agendas », le curseur dans son « À quoi il sert ». */
+export function aboutRoute(cal: Pick<AgendaCalendar, "account" | "key">): string {
+  wanted = { account: cal.account, calendar: cal.key };
+  return `${TAB}/${encodeURIComponent(cal.account)}`;
+}
 
 function accounts(): Accounts | null {
   return store.agendaAccounts.value;
@@ -180,9 +205,25 @@ function reminderSelect(c: AgendaCalendar): string {
   return `<select class="sm-select ag-mika-sel" data-agrapp="${h(c.key)}" aria-label="Mika te le rappelle"><option value=""${c.reminder_set ? "" : " selected"}>Par défaut${h(def)}</option>${MIKA_REMINDERS.map(([k, l]) => `<option value="${k}"${c.reminder_set === k ? " selected" : ""}>${h(l)}</option>`).join("")}</select>`;
 }
 
+function aboutCount(text: string): string {
+  return `${text.length} / ${ABOUT_MAX}`;
+}
+
+/** « À quoi il sert », sous le nom d'un agenda (ADR 0328) : il grandit avec son texte, son compte de caractères se
+ *  montre quand il a le curseur ; il part quand on le quitte, comme le nom. Son propriétaire seul l'écrit
+ *  (`can.describe`) : sinon, il se lit. */
+function aboutField(c: AgendaCalendar): string {
+  const about = c.about ?? "";
+  const label = `aria-label="À quoi sert « ${h(c.name)} », pour Mika"`;
+  if (!c.can.describe) {
+    return `<div class="ag-desc-wrap"><textarea class="ag-desc-in" rows="1" readonly data-agdesc="${h(c.key)}" placeholder="Rien d'écrit." ${label}>${h(about)}</textarea></div>`;
+  }
+  return `<div class="ag-desc-wrap"><textarea class="ag-desc-in" rows="1" maxlength="${ABOUT_MAX}" data-agdesc="${h(c.key)}" placeholder="À quoi il sert, pour Mika…" ${label}>${h(about)}</textarea><span class="ag-desc-n">${aboutCount(about)}</span></div>`;
+}
+
 function calendarsTable(a: AgendaAccount): string {
   const rows = a.calendars.map((c) => `<tr><td><button class="ag-swbtn" type="button" data-act="ag-couleur" data-calendar="${h(c.key)}" title="Changer la couleur" aria-label="La couleur de « ${h(c.name)} »">${swatch(colorOf(c))}${ico("chev-down", "xs")}</button></td>
-      <td><input value="${h(c.name)}" class="ag-nom-in" data-agnom="${h(c.key)}" aria-label="Le nom de l'agenda" maxlength="200">${c.primary ? ' <span class="tag">par défaut</span>' : ""}${c.provider_name ? `<div class="tiny muted">chez son fournisseur : ${h(c.provider_name)}</div>` : ""}</td>
+      <td><input value="${h(c.name)}" class="ag-nom-in" data-agnom="${h(c.key)}" aria-label="Le nom de l'agenda" maxlength="200">${c.primary ? ' <span class="tag">par défaut</span>' : ""}${c.provider_name ? `<div class="tiny muted">chez son fournisseur : ${h(c.provider_name)}</div>` : ""}${aboutField(c)}</td>
       <td><span class="switch"><input type="checkbox" data-agmasque="${h(c.key)}"${c.hidden ? "" : " checked"} aria-label="Dans l'Agenda"><i></i></span></td>
       <td>${reminderSelect(c)}</td>
       <td><span class="tag">${c.writable ? "lire et écrire" : "lire seulement"}</span></td>
@@ -192,7 +233,8 @@ function calendarsTable(a: AgendaAccount): string {
     : `${a.kind === "ical" ? "" : `<button class="btn xs" type="button" data-act="ag-sync" data-account="${h(a.key)}">${ico("refresh", "xs")}Chercher d'autres agendas sur ce compte</button>`}${a.abilities.calendars ? `<button class="btn xs" type="button" data-act="ag-nouvel" data-account="${h(a.key)}">${ico("plus", "xs")}Créer un agenda</button>` : ""}`;
   return `<div class="set-row full" data-ignore><div class="tbl-wrap"><table class="tbl ag-tbl"><thead><tr><th>Couleur</th><th>Agenda</th><th>Dans l'Agenda</th><th>Mika te le rappelle</th><th>On peut</th><th>Ce que Mika en fait</th></tr></thead><tbody>
     ${rows || '<tr><td colspan="6" class="muted small">Pas encore d\'agenda : la synchronisation les apporte.</td></tr>'}</tbody></table></div>
-    <div class="row tbl-help">${create}<span class="small muted">Un agenda masqué reste branché : il ne s'affiche plus, et Mika ne s'en sert plus. Renommer un agenda branché ne change son nom qu'ici.</span></div></div>`;
+    <div class="row tbl-help">${create}<span class="small muted">Un agenda masqué reste branché : il ne s'affiche plus, et Mika ne s'en sert plus. Renommer un agenda branché ne change son nom qu'ici.</span></div>
+    <p class="small muted ag-desc-aide">${ico("sparkle", "xs")}<span>${h(ABOUT_HELP)}</span></p></div>`;
 }
 
 function sharesOf(a: AgendaAccount): string {
@@ -564,6 +606,99 @@ async function act(name: string, el: HTMLElement, item: string | null, host: Hos
   }
 }
 
+// ── le nom et « À quoi il sert », qui partent quand on les quitte ──────
+
+/** Un « À quoi il sert » à la hauteur de son texte (un sous-onglet caché ne mesure rien : on remesure en l'ouvrant). */
+function fit(t: HTMLTextAreaElement): void {
+  if (!t.getClientRects().length) return;
+  t.style.height = "auto";
+  t.style.height = `${t.scrollHeight + 2}px`;
+}
+
+function fitAll(root: HTMLElement): void {
+  requestAnimationFrame(() => {
+    for (const t of $$<HTMLTextAreaElement>("[data-agdesc]", root)) fit(t);
+  });
+}
+
+function attrOf(el: Typed): "agnom" | "agdesc" {
+  return el.dataset.agdesc !== undefined ? "agdesc" : "agnom";
+}
+
+function noteTyping(el: Typed): void {
+  const attr = attrOf(el);
+  const account = el.closest<HTMLElement>("[data-agfiche]")?.dataset.agfiche ?? "";
+  typing = { account, attr, calendar: el.dataset[attr] ?? "", value: el.value, start: el.selectionStart ?? el.value.length, end: el.selectionEnd ?? el.value.length };
+}
+
+/** Après un dessin, le champ où l'on écrivait reprend ce qu'on y avait tapé et le curseur ; ce qui diffère de ce qui
+ *  est gardé partira quand on le quittera, même sans y retoucher (`data-unsent`). */
+function giveBack(root: HTMLElement): void {
+  const t = typing;
+  const active = document.activeElement;
+  if (!t || (active && active !== document.body)) return;
+  const el = $<Typed>(`[data-${t.attr}="${CSS.escape(t.calendar)}"]`, root);
+  if (!el || el.readOnly || !el.getClientRects().length) return;
+  el.value = t.value;
+  if (t.value.trim() !== el.defaultValue.trim()) el.dataset.unsent = "";
+  el.focus();
+  el.setSelectionRange(t.start, t.end);
+  typing = t;
+  if (el instanceof HTMLTextAreaElement) aboutTyped(el);
+}
+
+/** Après chaque dessin : la hauteur des « À quoi il sert », puis le curseur rendu — au champ où l'on écrivait, ou à
+ *  celui que « Modifier » du menu d'un agenda a demandé (`aboutRoute`). */
+function settle(root: HTMLElement, item: string | null): void {
+  // ailleurs que sur la fiche de leur compte, ils ne valent plus
+  const r = parse(item);
+  const here = r.kind === "fiche" ? r.account : null;
+  if (wanted && wanted.account !== here) wanted = null;
+  if (typing && typing.account !== here) typing = null;
+  const asked = wanted && $<HTMLTextAreaElement>(`[data-agdesc="${CSS.escape(wanted.calendar)}"]`, root);
+  if (wanted && asked && !asked.readOnly) {
+    const end = asked.value.length;
+    typing = { account: wanted.account, attr: "agdesc", calendar: wanted.calendar, value: asked.value, start: end, end };
+    wanted = null;
+  }
+  fitAll(root);
+  giveBack(root);
+}
+
+function aboutTyped(t: HTMLTextAreaElement): void {
+  fit(t);
+  const n = t.parentElement?.querySelector(".ag-desc-n");
+  if (n) n.textContent = aboutCount(t.value);
+}
+
+/** Le nom ou « À quoi il sert » d'un agenda, enregistrés (`…/calendar/save`). Un « À quoi il sert » refusé se dit sous
+ *  son champ, avec les mots du serveur, et son texte y reste. */
+function send(el: Typed, reload: () => Promise<void>): void {
+  delete el.dataset.unsent;
+  if (el.readOnly) return;
+  const value = el.value.trim();
+  if (attrOf(el) === "agnom") {
+    void saveCalendar(el.dataset.agnom ?? "", { name: value }).then((d) => {
+      toast(d.message, { ico: "check" });
+      void reload();
+    }, toastFailure);
+    return;
+  }
+  const cell = el.closest("td");
+  cell?.querySelector(".set-err")?.remove();
+  void saveCalendar(el.dataset.agdesc ?? "", { about: value }).then((d) => {
+    toast(d.message || "Enregistré.", { ico: "check" });
+    void reload();
+  }, (err: unknown) => {
+    const said = err instanceof ApiError ? fieldErrors(err.fields).about : undefined;
+    if (!said || !cell?.isConnected) {
+      toastFailure(err);
+      return;
+    }
+    cell.insertAdjacentHTML("beforeend", `<p class="set-err">${ico("alert", "xs")}${h(said)}</p>`);
+  });
+}
+
 export const agendasPage: Page = {
   id: "agendas",
   needs: () => [store.agendaAccounts, store.agendaCalendars],
@@ -578,6 +713,8 @@ export const agendasPage: Page = {
     }
     if (r.kind === "fiche") {
       const a = accountOf(r.account);
+      if (!a) wanted = null;
+      else if (wanted?.account === a.key) host.setSub(`agenda:${a.key}`, "agendas");
       if (!a) return `<div class="set-page">${backLink(TAB, "Agendas")}<div class="empty">${ico("agenda")}<b>Ce compte n'existe plus</b><p>Il a été retiré, ou il n'est pas à toi.</p></div></div>`;
       return accountView(a, host, now);
     }
@@ -613,11 +750,44 @@ export const agendasPage: Page = {
       return false;
     }
   },
-  after: (root, _item, host) => {
+  after: (root, item, host) => {
+    settle(root, item);
     if (listened.has(root)) return;
     listened.add(root);
     const reload = () => host.reload(store.agendaAccounts, store.agendaCalendars);
-    // les réglages d'un agenda partent tout de suite (le nom, quand on quitte son champ)
+    // le nom et « À quoi il sert » : ce qu'on y tape, et le curseur, survivent à un dessin (`giveBack`)
+    const typed = (e: Event): Typed | null => (e.target as Element).closest?.<Typed>(TYPED) ?? null;
+    for (const name of ["focusin", "keyup", "mouseup"]) {
+      root.addEventListener(name, (e) => {
+        const el = typed(e);
+        if (!el) return;
+        noteTyping(el);
+        if (name === "focusin" && el instanceof HTMLTextAreaElement) fit(el);
+      });
+    }
+    root.addEventListener("input", (e) => {
+      const el = typed(e);
+      if (!el) return;
+      noteTyping(el);
+      if (el instanceof HTMLTextAreaElement) aboutTyped(el);
+    });
+    root.addEventListener("focusout", (e) => {
+      const el = typed(e);
+      if (!el) return;
+      // après l'évènement : un champ qu'un dessin vient de remplacer n'est plus là, et le suivant lui rend le curseur
+      queueMicrotask(() => {
+        if (!el.isConnected) return;
+        if (typing?.attr === attrOf(el) && typing.calendar === el.dataset[typing.attr]) typing = null;
+        if (el instanceof HTMLTextAreaElement) fit(el);
+        if (el.dataset.unsent !== undefined) send(el, reload);
+      });
+    });
+    // un sous-onglet caché ne mesure rien : « Ses agendas » ouvert, ou la fenêtre élargie, on remesure
+    root.addEventListener("click", (e) => {
+      if ((e.target as Element).closest?.("[data-sousv]")) fitAll(root);
+    });
+    addEventListener("resize", () => fitAll(root));
+    // les réglages d'un agenda partent tout de suite (le nom, « À quoi il sert », quand on quitte son champ)
     root.addEventListener("change", (e) => {
       const t = e.target as HTMLElement;
       const vis = t.closest<HTMLInputElement>("[data-agvis]");
@@ -642,13 +812,8 @@ export const agendasPage: Page = {
         }, toastFailure);
         return;
       }
-      const nom = t.closest<HTMLInputElement>("[data-agnom]");
-      if (nom) {
-        void saveCalendar(nom.dataset.agnom ?? "", { name: nom.value.trim() }).then((d) => {
-          toast(d.message, { ico: "check" });
-          void reload();
-        }, toastFailure);
-      }
+      const field = t.closest<Typed>(TYPED);
+      if (field) send(field, reload);
     });
     root.addEventListener("mika:seg", (e) => {
       const d = (e as CustomEvent<{ name?: string; value?: string }>).detail;

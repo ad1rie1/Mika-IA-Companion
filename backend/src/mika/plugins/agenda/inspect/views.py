@@ -609,6 +609,8 @@ def _head(s: AgendaState, frame: Frame, ctx: InspectContext, key: str) -> Head |
                                     ("propriétaire", whose_words(frame, c.who))]
     if not c.system:
         facts.append(("dernière synchro", said.when))
+    if c.cal.about:
+        facts.append(("écrit pour elle", c.cal.about))
     return Head(key=key, title=c.name, badges=tuple(badges), facts=tuple(facts),
                 back=view_link("tous", "Tous les agendas"), default_tab="evenements")
 

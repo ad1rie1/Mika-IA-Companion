@@ -144,6 +144,21 @@ export function calendarGroups(v: AgendaView): string {
   }).join("");
 }
 
+/**
+ * « Pour Mika », sous l'en-tête du menu ⋯ d'un agenda (ADR 0328) : à quoi il sert, écrit par son propriétaire. Le tien,
+ * avec « Modifier » (`can.describe`), qui mène à son champ dans Paramètres ; celui qu'on te partage, en lecture, avec
+ * le prénom de qui l'a écrit. Rien pour l'agenda de Mika.
+ */
+export function aboutMenu(c: AgendaCalendar): string {
+  if (c.kind === "mika") return "";
+  const mine = c.level === "proprietaire";
+  const by = mine ? "" : ` · écrit par ${h(c.owner_name.trim().split(/\s+/)[0] || "son propriétaire")}`;
+  const about = (c.about ?? "").trim();
+  const body = about ? `<p>${h(about)}</p>` : `<p class="muted">${mine ? "Rien encore : dis-lui à quoi il sert." : "Rien d'écrit."}</p>`;
+  const edit = c.can.describe ? `<button class="btn xs ghost" type="button" data-agdescedit="${h(c.key)}">${ico("pen", "xs")}Modifier</button>` : "";
+  return `<div class="ag-desc-menu"><small>${ico("sparkle", "xs")}Pour Mika${by}</small>${body}${edit}</div><div class="msep"></div>`;
+}
+
 export function side(v: AgendaView, range: [string, string]): string {
   const warn = v.failing.map((a) => `<a class="ag-warn" href="#parametres/agendas/${encodeURIComponent(a.key)}">${ico("alert", "sm")}<span><b>${h(a.label)}</b> : ${h(a.error)}</span></a>`).join("");
   return `<aside class="pane ag-side"><div class="pane-scroll ag-side-scroll">

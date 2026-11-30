@@ -13,8 +13,10 @@ import fr.qwartz.mika.data.moi.agenda.AgendaCalendar
 import fr.qwartz.mika.data.moi.agenda.AgendaDone
 import fr.qwartz.mika.data.moi.agenda.AgendaKinds
 import fr.qwartz.mika.data.moi.agenda.AgendaSignin
+import fr.qwartz.mika.data.moi.agenda.CalendarRefusal
 import fr.qwartz.mika.data.moi.agenda.TriedCalendar
 import fr.qwartz.mika.data.moi.agenda.rightsSummary
+import fr.qwartz.mika.data.moi.agenda.stillRefused
 import fr.qwartz.mika.data.moi.agenda.withShownNames
 import fr.qwartz.mika.data.net.Topics
 import fr.qwartz.mika.ui.Route
@@ -83,15 +85,21 @@ class AgendaSettingsViewModel(private val deps: AgendaDeps) : ViewModel() {
         private set
     var acting by mutableStateOf(false)
         private set
-    /** Les refus d'un formulaire, par champ. */
+    /** Les refus d'un formulaire de compte, par champ. */
     var fields by mutableStateOf<Map<String, String>>(emptyMap())
         private set
+    /** Le dernier refus de la page d'un agenda (son nom, « À quoi il sert ») : [refused] dit ce qui en vaut encore. */
+    private var calendarRefusal by mutableStateOf<CalendarRefusal?>(null)
     var plug by mutableStateOf<Plug?>(null)
         private set
 
     private var me = ""
     private var started = false
     private var job: Job? = null
+    /** Les relectures commencées, comptées. */
+    private var reads = 0
+    /** Vider le formulaire d'un agenda enregistré, dès qu'aboutit une relecture commencée après ce numéro. */
+    private var emptyAfter: Pair<Int, () -> Unit>? = null
 
     private fun say(text: String) {
         if (text.isNotBlank()) notices.trySend(text)
@@ -119,12 +127,18 @@ class AgendaSettingsViewModel(private val deps: AgendaDeps) : ViewModel() {
 
     private fun load(quiet: Boolean): Job {
         job?.cancel()
+        val read = ++reads
         return viewModelScope.launch {
             val cals = async { api.calendars() }
             val got = api.accounts()
             (cals.await() as? MoiApi.Result.Ok)?.let { c ->
                 calendars = withShownNames(c.value.calendars)
                 zone = c.value.zone
+                // relu après l'écriture (une relecture annulée ne vient jamais ici) : ce qui est montré est ce qui est parti
+                emptyAfter?.takeIf { read > it.first }?.let {
+                    emptyAfter = null
+                    it.second()
+                }
                 val owned = calendars.filter { it.owned && it.can.rights && !it.hidden }
                 summaries = owned.map { k -> async { k.key to ((api.rights(k.key) as? MoiApi.Result.Ok)?.value?.let { rightsSummary(it, me, k.shares, k.writable) }.orEmpty()) } }
                     .associate { it.await() }
@@ -200,8 +214,37 @@ class AgendaSettingsViewModel(private val deps: AgendaDeps) : ViewModel() {
 
     // ── un agenda ──
 
-    /** Régler un de ses agendas (son nom, sa couleur, masqué, « Mika te le rappelle ») : tout de suite. */
+    /** Régler un de ses agendas (sa couleur, masqué, « Mika te le rappelle ») : tout de suite. */
     fun saveCalendar(key: String, changes: Map<String, Any>) = act { api.saveCalendar(key, changes) }
+
+    /**
+     * Son nom et « À quoi il sert » (ADR 0328), par la barre « Enregistrer » ([changes] : `calendarTexts`). Enregistrés,
+     * [saved] vide le formulaire quand une relecture commencée après l'écriture aboutit — celle qui suit, ou celle du
+     * direct qui l'a remplacée : jusque-là, ce qui est tapé reste, l'ancien texte ne revient pas. Un refus se dit sous
+     * son champ ([refused]) et laisse ce qui est tapé.
+     */
+    fun saveCalendarTexts(key: String, changes: Map<String, Any>, saved: () -> Unit) {
+        if (acting || changes.isEmpty()) return
+        acting = true
+        calendarRefusal = null
+        viewModelScope.launch {
+            when (val got = api.saveCalendar(key, changes)) {
+                is MoiApi.Result.Ok -> {
+                    say(got.value.message)
+                    emptyAfter = reads to saved
+                }
+                is MoiApi.Result.Failed -> {
+                    calendarRefusal = CalendarRefusal(key, changes, got.error.fields)
+                    say(got.error.said)
+                }
+            }
+            acting = false
+            load(quiet = true)
+        }
+    }
+
+    /** Ce qui se dit sous les champs de la page de [calendar], où partiraient [changes] : son refus, s'il vaut encore. */
+    fun refused(calendar: String, changes: Map<String, Any>): Map<String, String> = stillRefused(calendarRefusal, calendar, changes)
 
     // ── brancher ──
 

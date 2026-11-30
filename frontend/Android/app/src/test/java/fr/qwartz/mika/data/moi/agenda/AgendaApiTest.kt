@@ -71,6 +71,51 @@ class AgendaApiTest {
         assertEquals("/api/moi/agenda/calendars", server.takeRequest().url.encodedPath)
     }
 
+    @Test fun `A quoi il sert - le sien s'ecrit, celui d'un partage porte le texte de son proprietaire, un serveur ancien n'en dit rien`() = runBlocking {
+        ok(
+            """{"plugged": true, "zone": "Europe/Paris", "colors": [], "reminders": [],
+               "calendars": [{"key": "g~perso", "account": "g", "name": "Perso", "kind": "google", "level": "proprietaire", "group": "mine",
+                 "about": "Ma vie à moi : sport, médecin, sorties.",
+                 "can": {"write": true, "respond": true, "settings": true, "share": true, "rights": true, "remind": true, "rename": true, "describe": true}},
+                {"key": "moi:user_2~gardes", "account": "moi:user_2", "name": "Gardes", "kind": "systeme", "level": "lire",
+                 "owner_name": "Léa Moreau", "group": "shared", "about": "Mes gardes à l'hôpital, de jour ou de nuit.",
+                 "can": {"write": false, "describe": false}},
+                {"key": "mika", "account": "", "name": "L'agenda de Mika", "kind": "mika", "level": "lire", "group": "mika", "about": ""},
+                {"key": "moi:user_1~ancien", "name": "D'avant", "kind": "systeme", "level": "proprietaire", "can": {"rename": true}}]}""",
+        )
+        val (perso, gardes, mika, old) = (api.calendars() as MoiApi.Result.Ok).value.calendars
+        assertEquals("Ma vie à moi : sport, médecin, sorties.", perso.about)
+        assertTrue(perso.can.describe)
+        assertEquals("Mes gardes à l'hôpital, de jour ou de nuit.", gardes.about)
+        assertFalse(gardes.can.describe)
+        assertEquals("", mika.about)
+        // un serveur d'avant l'ADR 0328 : ni description, ni droit de l'écrire
+        assertEquals("", old.about)
+        assertFalse(old.can.describe)
+    }
+
+    @Test fun `regler un agenda - A quoi il sert part seul, vide il s'efface, un refus se dit sous son champ`() = runBlocking {
+        ok("""{"ok": true, "message": "Mika sait à quoi sert « Perso »."}""")
+        ok("""{"ok": true, "message": "Réglé."}""")
+        server.enqueue(MockResponse.Builder().code(400).body("""{"error": "« about » : 300 caractères au plus.", "fields": {"about": "300 caractères au plus"}}""").build())
+        val got = api.saveCalendar("g~perso", mapOf("about" to "Ma vie à moi : sport, médecin, sorties."))
+        assertEquals("Mika sait à quoi sert « Perso ».", (got as MoiApi.Result.Ok).value.message)
+        val r = server.takeRequest()
+        assertEquals("/api/moi/agenda/calendar/save", r.url.encodedPath)
+        assertEquals("Bearer mw_secret", r.headers["Authorization"])
+        val b = body(r)
+        assertEquals(setOf("calendar", "about"), b.keys)
+        assertEquals("g~perso", b["calendar"]!!.jsonPrimitive.content)
+        assertEquals("Ma vie à moi : sport, médecin, sorties.", b["about"]!!.jsonPrimitive.content)
+        // avec le nom, et vide : il s'efface
+        api.saveCalendar("g~perso", mapOf("name" to "Perso", "about" to ""))
+        val c = body(server.takeRequest())
+        assertEquals(setOf("calendar", "name", "about"), c.keys)
+        assertEquals("", c["about"]!!.jsonPrimitive.content)
+        val refused = api.saveCalendar("g~perso", mapOf("about" to "x".repeat(301)))
+        assertEquals("300 caractères au plus", (refused as MoiApi.Result.Failed).error.fields["about"])
+    }
+
     @Test fun `une periode demande ses jours et ses agendas, une occurrence se lit telle que le protocole la dit`() = runBlocking {
         ok(
             """{"start": "2026-11-23", "end": "2026-11-29", "zone": "Europe/Paris", "her": [], "proposals": [],

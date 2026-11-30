@@ -32,6 +32,8 @@ Tous les agendas du système, par personne, ce qu'elle en fait, et sa mémoire m
 
 ## La fiche d'un agenda (`subject.py`)
 
+- Sous ses faits, à quoi il sert, tel que son propriétaire l'a écrit pour elle (ADR 0328), en lecture : il se règle
+  dans le client, Paramètres › Agendas.
 - Événements, Partages (« Retirer », le geste de Réglages › Droits › Partages, ADR 0210), Droits (lu ; il se règle dans
   Réglages › Droits), Synchronisation.
 - Ses actions : « Synchroniser maintenant », « Reconnecter », « Finir la connexion Google » ; sous « ⋯ »,

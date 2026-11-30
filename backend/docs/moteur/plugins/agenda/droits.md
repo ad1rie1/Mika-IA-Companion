@@ -34,7 +34,9 @@ qu'elle en sait en parlant. La fiche d'entrée : `docs/moteur/plugins/agenda.md`
 
 ## Ses outils
 
-- `agenda_list`, `agenda_events`, `agenda_free` lisent (aussi d'elle-même) ; `agenda_create`, `agenda_edit` (cet
+- `agenda_list`, `agenda_events`, `agenda_free` lisent (aussi d'elle-même). `agenda_list` dit sous chaque agenda à
+  quoi il sert, quand son propriétaire l'a écrit pour elle (ADR 0328) ; `agenda_events` le dit en tête, pour les
+  agendas où tombent les rendez-vous lus. Un partage lit la description du propriétaire ; `agenda_create`, `agenda_edit` (cet
   événement, celui-ci et les suivants, tous), `agenda_delete`, `agenda_respond` écrivent.
 - Offerts à qui a un agenda à soi ou qu'on lui partage (`rights.offered`), réduits aux agendas que les deux portes
   laissent ici.
@@ -55,6 +57,8 @@ qu'elle en sait en parlant. La fiche d'entrée : `docs/moteur/plugins/agenda.md`
 ## Ce qu'elle en sait en parlant
 
 - « SA JOURNÉE DANS SES AGENDAS » (`agenda_day`) : en tête-à-tête, ses agendas à elle que le tableau laisse lire,
-  aujourd'hui et demain, cité ; proposer d'ajouter un rendez-vous décidé dans la conversation, sans insister.
+  aujourd'hui et demain, cité ; l'agenda de chaque rendez-vous quand elle en a plusieurs, puis, une fois, à quoi
+  servent ceux du jour qu'elle a décrits (ADR 0328) ; proposer d'ajouter un rendez-vous décidé dans la conversation,
+  sans insister.
 - « CE QUE TU AS PROPOSÉ DANS SES AGENDAS » (`agenda_writes`) : ce qui attend, ce qui est fait, refusé, raté ou tombé ;
   dit une fois.

@@ -420,8 +420,25 @@ body:has(.modal-root > .modal-scrim) > .menu { z-index: 95; }
 .ag-err b { font-weight: 600; color: var(--text); }
 .ag-err small { color: var(--text-2); font-size: 12px; }
 .ag-sync { display: flex; align-items: center; gap: 6px; margin-top: -10px; }
-.ag-tbl td { vertical-align: middle; }
+/* les cellules s'alignent en haut : « À quoi il sert » grandit sous le nom (ADR 0328) */
+.ag-tbl td { vertical-align: top; }
+.ag-tbl td.small { padding-top: 15px; }
 .ag-tbl .ag-nom-in { height: 28px; max-width: 180px; }
+/* « À quoi il sert », écrit pour Mika (ADR 0328, maquette/ecrans/agenda-description.css) : sous le nom de chaque agenda,
+   et dans le menu ⋯ d'un agenda de l'écran Agenda */
+.ag-desc-wrap { position: relative; margin-top: 6px; width: 100%; min-width: 340px; max-width: 440px; }
+.ag-desc-in { display: block; width: 100%; min-height: 28px; padding: 4px 8px 4px 8px; font-size: 12.5px; line-height: 1.45;
+  resize: none; overflow: hidden; field-sizing: content; color: var(--text-2); }
+.ag-desc-in:focus:not([readonly]) { color: var(--text); padding-bottom: 18px; }
+.ag-desc-n { position: absolute; right: 8px; bottom: 3px; font-size: 11px; color: var(--muted); opacity: 0; pointer-events: none; }
+.ag-desc-wrap:focus-within .ag-desc-n { opacity: 1; }
+.ag-desc-wrap + .set-err { margin-top: 4px; }
+.ag-desc-aide { display: flex; gap: 6px; align-items: flex-start; margin: 8px 0 0; max-width: 980px; }
+.ag-desc-aide .ico { color: var(--mika); margin-top: 2px; flex: none; }
+.menu .ag-desc-menu { max-width: 290px; padding: 4px 9px 6px; }
+.ag-desc-menu small { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 650; color: var(--mika-strong); }
+.ag-desc-menu p { margin: 5px 0 4px; font-size: 12.5px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; color: var(--text-2); }
+.ag-desc-menu .btn { margin-left: -6px; }
 .ag-swbtn { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--raised); cursor: pointer; color: var(--muted); }
 .ag-swbtn .ag-sw { width: 14px; height: 14px; border-radius: 4px; }
 .ag-mika-sel { border-color: var(--mika-line); color: var(--mika-strong); }

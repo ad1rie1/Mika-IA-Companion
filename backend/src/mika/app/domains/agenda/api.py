@@ -106,7 +106,8 @@ def _her_json(call: Call) -> dict[str, Any]:
             "owner_name": "", "group": HER, "color": "rose", "provider_color": "", "primary": False, "hidden": False,
             "enabled": True, "reminder": "non", "reminder_set": "", "writable": False, "read_only": True,
             "can": {"write": False, "respond": False, "settings": False, "share": False, "rights": False,
-                    "remind": False, "rename": False}, "synced_at": 0, "provider_name": "",
+                    "remind": False, "rename": False, "describe": False}, "synced_at": 0, "provider_name": "",
+            "about": "",
             "provider_reminders": {"max": 0, "email": False, "defaults": []}}
 
 

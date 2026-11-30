@@ -113,7 +113,8 @@ open class AgendaApi(private val api: MoiApi) {
     open suspend fun newCalendar(name: String, account: String = "", key: String? = MoiApi.newKey()): MoiApi.Result<AgendaDone> =
         write("/calendar/new", body("name" to JsonPrimitive(name), "account" to JsonPrimitive(account)), key)
 
-    /** Régler un de ses agendas : seulement ce qui change ([changes] : `name`, `color`, `hidden`, `reminder`). */
+    /** Régler un de ses agendas : seulement ce qui change ([changes] : `name`, `color`, `hidden`, `reminder`, `about` —
+     *  « À quoi il sert », vide l'efface, ADR 0328). */
     open suspend fun saveCalendar(calendar: String, changes: Map<String, Any>): MoiApi.Result<AgendaDone> =
         write(
             "/calendar/save",

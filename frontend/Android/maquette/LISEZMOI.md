@@ -114,6 +114,13 @@ feuille des écrans, `/sorties/_geste=_plus` le menu ⋮, `/sorties/_geste=propo
 `/listes`, `/chiffres`, `/textes`, `/gestes`, `/couleurs`). Captures : `output/apps-forge/android/` (refaites par
 `captures.cjs`).
 
+**Proposé le 2026-11-30, pas encore validé** (ADR 0328) : **« À quoi il sert »**, la description d'un agenda écrite
+pour Mika, dans `ecrans/agenda-description.js` : celle du web en pages de téléphone, posée par-dessus Paramètres ›
+Agendas sans le retoucher. La page d'un agenda gagne, sous son nom, un champ « À quoi il sert, pour Mika » (300
+caractères) et une ligne qui dit ce que Mika en fait ; « Partagé avec toi » montre ce que Léa a écrit pour son agenda,
+en lecture. `?desc=0` montre les pages sans elle. Routes : `#parametres/agendas/google/perso`,
+`#parametres/agendas/systeme/mon` (vide), `#parametres/agendas`.
+
 ## L'ouvrir
 
 ```bash

@@ -23,6 +23,8 @@ auditées comme toute action (``moi.agenda.<action>``).
   pas (« Mika te le rappelle » s'en charge). Une invitation garde les siens : ce sont les seuls qu'on y change.
 - **Renommer un agenda** (son propriétaire) : celui du système change de nom pour de bon, un agenda branché prend un
   nom à lui dans Mika (``AgendaPort.rename``).
+- **Dire à quoi il sert** (son propriétaire, ADR 0328) : ce qu'elle en lit, écrit pour elle (``AgendaPort.describe``) ;
+  rien ne part chez le fournisseur.
 
 La console (lot 5) ne crée, ne modifie ni ne répond jamais à la place de quelqu'un (ADR 0309) : ces actions
 n'atteignent que les agendas de qui agit.
@@ -60,6 +62,7 @@ from mika.plugins.agenda import (
 )
 from mika.plugins.agenda.sync import reread
 from mika.ports.agenda import (
+    ABOUT_MAX,
     ALERT_METHODS,
     ALERT_MINUTES_MAX,
     ALERTS_MAX,
@@ -746,6 +749,25 @@ async def _rename(s: AgendaState, frame: Frame, args: RenameArgs, ctx: Any) -> D
     if system or name:
         return Done(message=f"Renommé « {name} ».")
     return Done(message="Il reprend le nom de son fournisseur.")
+
+
+class DescribeArgs(BaseModel):
+    calendar: Annotated[str, Knob(label="Agenda", widget="hidden")] = Field(min_length=1, max_length=200)
+    about: Annotated[str, Knob(label="À quoi il sert, écrit pour elle", advanced=False, widget="textarea",
+                               help="Ce qu'elle doit savoir de cet agenda : ce qu'on y met, ce qu'il veut dire. "
+                                    "Vide : rien.")] = Field(default="", max_length=ABOUT_MAX * 4)
+
+
+@AGENDA.action("decrire", title="Dire à quoi sert un agenda", args=DescribeArgs, emits=[],
+               description="Ce qu'elle en lit, écrit pour elle ; rien ne part chez le fournisseur.")
+async def _describe(s: AgendaState, frame: Frame, args: DescribeArgs, ctx: Any) -> Done:
+    desk = _Desk(s, frame, ctx, args.calendar, OWNED)
+    about = _text(args.about, ABOUT_MAX, "about")
+    try:
+        desk.store.describe(desk.calendar, about)
+    except AgendaError as exc:
+        raise Refused(str(exc)[:300], {"about": str(exc)[:200]}) from None
+    return Done(message="Elle sait à quoi il sert." if about else "Elle n'en a plus de description.")
 
 
 class SyncArgs(BaseModel):

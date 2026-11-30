@@ -1,9 +1,13 @@
-import { describe, expect, it } from "vitest";
-import type { AgendaCalendar, AgendaItem, Proposal } from "../../api/agenda";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AgendaAccount, AgendaCalendar, AgendaItem, Proposal } from "../../api/agenda";
+import { saveCalendar } from "../../api/agenda";
+import type { Host } from "../../shared/settings";
+import * as store from "../../shared/store";
 import { agendaCards } from "./chat";
 import { addDays, bounds, daysFrom, localInput, localOf, mondayOf, offsetWords, periodWords, step } from "./dates";
 import { fieldsOf, type FormValues } from "./form";
-import { answerBox, searchView, type AgendaView } from "./view";
+import { aboutRoute, agendasPage } from "./settings";
+import { aboutMenu, answerBox, searchView, type AgendaView } from "./view";
 import {
   alertMinutes,
   alertUnit,
@@ -43,10 +47,10 @@ function item(over: Partial<AgendaItem> = {}): AgendaItem {
 
 function cal(over: Partial<AgendaCalendar> = {}): AgendaCalendar {
   return {
-    key: "moi:a~mon-agenda", account: "moi:a", name: "Mon agenda", provider_name: "", kind: "systeme", kind_label: "", level: "proprietaire",
-    owner_name: "", group: "mine", color: "", provider_color: "", primary: true, hidden: false, enabled: true, reminder: "30",
-    reminder_set: "", writable: true, read_only: false,
-    can: { write: true, respond: true, settings: true, share: true, rights: true, remind: true }, synced_at: 0, ...over,
+    key: "moi:a~mon-agenda", account: "moi:a", name: "Mon agenda", provider_name: "", about: "", kind: "systeme", kind_label: "",
+    level: "proprietaire", owner_name: "", group: "mine", color: "", provider_color: "", primary: true, hidden: false, enabled: true,
+    reminder: "30", reminder_set: "", writable: true, read_only: false,
+    can: { write: true, respond: true, settings: true, share: true, rights: true, remind: true, describe: true }, synced_at: 0, ...over,
   };
 }
 
@@ -259,5 +263,113 @@ describe("répondre à une invitation", () => {
     const shown = answerBox(item({ invitation: true, response: "attente", can: { ...can, respond: false }, respond_why: why }), false);
     expect(shown).not.toContain('data-agrep="oui"');
     expect(shown).toContain("ne transmet pas les réponses");
+  });
+});
+
+describe("« À quoi il sert », écrit pour Mika (ADR 0328)", () => {
+  const shared = (over: Partial<AgendaCalendar> = {}) => cal({
+    key: "lea:a~mon-agenda", account: "lea:a", group: "shared", level: "lire", owner_name: "Léa Moreau",
+    can: { write: false, respond: false, settings: false, share: false, rights: false, remind: true, describe: false }, ...over,
+  });
+
+  it("le menu d'un des tiens : sa description, et « Modifier »", () => {
+    const menu = aboutMenu(cal({ about: "Ma vie à moi : sport, médecin, sorties." }));
+    expect(menu).toContain("Pour Mika</small>");
+    expect(menu).not.toContain("écrit par");
+    expect(menu).toContain("Ma vie à moi : sport, médecin, sorties.");
+    expect(menu).toContain('data-agdescedit="moi:a~mon-agenda"');
+    expect(menu).toContain("Modifier");
+  });
+
+  it("le menu d'un des tiens sans description : l'invitation à l'écrire", () => {
+    const menu = aboutMenu(cal());
+    expect(menu).toContain("Rien encore : dis-lui à quoi il sert.");
+    expect(menu).toContain("data-agdescedit");
+  });
+
+  it("le menu d'un agenda qu'on te partage : celle de son propriétaire, en lecture, avec son prénom", () => {
+    const menu = aboutMenu(shared({ about: "Mes gardes à l'hôpital, de jour ou de nuit." }));
+    expect(menu).toContain("Pour Mika · écrit par Léa</small>");
+    expect(menu).toContain("Mes gardes à l&#39;hôpital, de jour ou de nuit.");
+    expect(menu).not.toContain("data-agdescedit");
+    expect(aboutMenu(shared())).toContain("Rien d'écrit.");
+    expect(aboutMenu(shared())).not.toContain("dis-lui");
+  });
+
+  it("rien pour l'agenda de Mika ; le texte est échappé", () => {
+    expect(aboutMenu(cal({ key: "mika", kind: "mika", group: "mika", level: "lire" }))).toBe("");
+    expect(aboutMenu(cal({ about: "<b>Pro</b>" }))).toContain("&lt;b&gt;Pro&lt;/b&gt;");
+  });
+
+  /** Un hôte de page sans écran, qui retient le sous-onglet demandé. */
+  function host(): Host & { subs: Map<string, string> } {
+    const subs = new Map<string, string>();
+    return {
+      subs,
+      sub: (page: string, fallback: string) => subs.get(page) ?? fallback,
+      setSub: (page: string, value: string) => void subs.set(page, value),
+      repaint: () => undefined,
+      reload: async () => undefined,
+      go: () => undefined,
+    } as unknown as Host & { subs: Map<string, string> };
+  }
+
+  function account(calendars: AgendaCalendar[]): AgendaAccount {
+    return {
+      key: "moi:a", kind: "systeme", kind_label: "", label: "Ce serveur", system: true, address: "", enabled: true, url: "", url_set: false,
+      username: "", secrets: { password: false }, oauth_client_id: "", oauth_tenant: "", synced_at: 0, tried_at: 0, failures: 0, error: "",
+      signin: null, abilities: { write: true, calendars: true }, calendars,
+    };
+  }
+
+  function showAccount(calendars: AgendaCalendar[], h = host()): string {
+    store.agendaAccounts.value = { plugged: true, accounts: [account(calendars)], google: { app: false, direct: false }, microsoft_app: false, kinds: [], services: [], colors: [], reminders: [], max: null };
+    store.agendaCalendars.value = { plugged: true, zone: PARIS, calendars, colors: [], reminders: [] };
+    return agendasPage.view("moi:a", h);
+  }
+
+  it("Paramètres › Agendas : sous le nom de chaque agenda, son champ (300 caractères au plus), son compte, la ligne d'aide", () => {
+    const html = showAccount([cal({ about: "Ma vie à moi : sport & sorties." })]);
+    expect(html).toMatch(/<textarea class="ag-desc-in" rows="1" maxlength="300" data-agdesc="moi:a~mon-agenda" placeholder="À quoi il sert, pour Mika…"[^>]*>Ma vie à moi : sport &amp; sorties\.<\/textarea>/);
+    expect(html).toContain('<span class="ag-desc-n">31 / 300</span>');
+    expect(html).toContain("« À quoi il sert » est écrit pour Mika");
+    expect(html).toContain("l&#39;oublier ne retire pas son nom d&#39;ici.");
+    // le champ suit le nom, dans la même cellule
+    expect(html.indexOf('data-agnom="moi:a~mon-agenda"')).toBeLessThan(html.indexOf('data-agdesc="moi:a~mon-agenda"'));
+  });
+
+  it("sans `can.describe`, le champ se lit sans s'écrire", () => {
+    const html = showAccount([cal({ about: "Pro", can: { ...cal().can, describe: false } })]);
+    expect(html).toMatch(/<textarea class="ag-desc-in" rows="1" readonly data-agdesc="moi:a~mon-agenda"[^>]*>Pro<\/textarea>/);
+    expect(html).not.toContain("ag-desc-n");
+  });
+
+  it("« Modifier » mène à la fiche de son compte, ouverte sur « Ses agendas »", () => {
+    const plain = host();
+    expect(showAccount([cal()], plain)).toMatch(/<section class="set-sec" data-sous="agendas" hidden>/);
+    expect(plain.subs.size).toBe(0);
+    const h = host();
+    expect(aboutRoute(cal())).toBe("#parametres/agendas/moi%3Aa");
+    const html = showAccount([cal()], h);
+    expect(h.subs.get("agenda:moi:a")).toBe("agendas");
+    expect(html).toMatch(/<section class="set-sec" data-sous="agendas">/);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("l'envoi : `about` part avec l'agenda, seul ; vide, il l'efface", async () => {
+    const sent: Array<{ url: string; body: unknown }> = [];
+    vi.stubGlobal("document", { cookie: "csrftoken=le-jeton" });
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      sent.push({ url, body: JSON.parse(String(init.body)) });
+      return new Response(JSON.stringify({ ok: true, message: "C'est noté." }), { status: 200, headers: { "Content-Type": "application/json" } });
+    });
+    await saveCalendar("moi:a~mon-agenda", { about: "Ma vie à moi." });
+    await saveCalendar("moi:a~mon-agenda", { about: "" });
+    expect(sent[0].url).toMatch(/\/api\/moi\/agenda\/calendar\/save$/);
+    expect(sent[0].body).toEqual({ calendar: "moi:a~mon-agenda", about: "Ma vie à moi." });
+    expect(sent[1].body).toEqual({ calendar: "moi:a~mon-agenda", about: "" });
   });
 });

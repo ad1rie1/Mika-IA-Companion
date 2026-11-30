@@ -468,6 +468,30 @@ class AgendaRulesTest {
         assertEquals("Outlook.com / Microsoft 365", kindLong(AgendaKinds.MICROSOFT))
     }
 
+    @Test fun `la page d'un agenda - Enregistrer n'envoie que le nom et A quoi il sert qui changent, sans leurs blancs, s'ils s'ecrivent`() {
+        val perso = AgendaCalendar(key = "g~perso", name = "Perso", level = AgendaLevels.OWNER, about = "Ma vie à moi.", can = CalendarCan(rename = true, describe = true))
+        assertEquals(emptyMap<String, Any>(), calendarTexts(perso, null, null))
+        // retapés à l'identique, ou avec des blancs autour : rien à enregistrer
+        assertEquals(emptyMap<String, Any>(), calendarTexts(perso, "Perso ", "  Ma vie à moi.\n"))
+        assertEquals(mapOf("about" to "Sport et médecin."), calendarTexts(perso, null, " Sport et médecin. "))
+        assertEquals(mapOf("name" to "Moi", "about" to "Sport."), calendarTexts(perso, "Moi", "Sport."))
+        // vidée, elle part vide : le serveur l'efface
+        assertEquals(mapOf("about" to ""), calendarTexts(perso, null, "   "))
+        // sans can.describe (un serveur d'avant l'ADR 0328, un agenda qui n'est pas à toi), elle ne part pas
+        val closed = perso.copy(can = CalendarCan(rename = true))
+        assertEquals(mapOf("name" to "Moi"), calendarTexts(closed, "Moi", "Sport."))
+        assertEquals(emptyMap<String, Any>(), calendarTexts(perso.copy(can = CalendarCan()), "Moi", "Sport."))
+    }
+
+    @Test fun `un refus de la page d'un agenda ne vaut que pour lui, sous un champ qui porte encore ce qui a ete refuse`() {
+        val r = CalendarRefusal("g~perso", mapOf("name" to "", "about" to "x"), mapOf("name" to "un nom", "about" to "trop long"))
+        assertEquals(r.fields, stillRefused(r, "g~perso", mapOf("name" to "", "about" to "x")))
+        assertEquals(mapOf("name" to "un nom"), stillRefused(r, "g~perso", mapOf("name" to "", "about" to "y")))
+        assertEquals(emptyMap<String, String>(), stillRefused(r, "g~perso", emptyMap()))
+        assertEquals(emptyMap<String, String>(), stillRefused(r, "moi:a~mon-agenda", mapOf("name" to "")))
+        assertEquals(emptyMap<String, String>(), stillRefused(null, "g~perso", mapOf("name" to "")))
+    }
+
     // ── le direct ──
 
     @Test fun `repondre - une serie dit que la reponse vaut pour toute la serie, sans reponse possible on dit pourquoi`() {

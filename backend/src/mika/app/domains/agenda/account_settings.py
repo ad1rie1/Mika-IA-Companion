@@ -45,6 +45,7 @@ from mika.app.me.hosts import public_only
 from mika.plugins.agenda import params_of
 from mika.plugins.agenda.actions import account_level
 from mika.ports.agenda import (
+    ABOUT_MAX,
     CALDAV,
     GOOGLE,
     ICAL,
@@ -473,17 +474,27 @@ async def calendar_new(call: Call) -> dict[str, Any]:
 
 
 async def calendar_save(call: Call) -> dict[str, Any]:
-    """Régler un de ses agendas : son nom (``agenda.renommer``), sa couleur, masqué (Mika ne s'en sert plus), « Mika
-    te le rappelle », suivi."""
+    """Régler un de ses agendas : son nom (``agenda.renommer``), à quoi il sert (``agenda.decrire``, ADR 0328), sa
+    couleur, masqué (Mika ne s'en sert plus), « Mika te le rappelle », suivi."""
     settings = agenda_settings(call)
     key = call.arg("calendar", limit=200)
     owned_calendar(call, key)
     account, local_ = split_calendar_key(key)
-    renamed = None
+    acted = None
     if "name" in call.data:
-        renamed = await call.act("agenda.renommer", form(fixed={"calendar": key}, name=call.arg("name", limit=200)))
-        if not renamed.ok or not ({"color", "hidden", "reminder", "followed"} & set(call.data)):
-            return done(renamed)
+        # deux gestes d'un même envoi : chacun sa clé, sans quoi le second se croirait déjà fait (``Call.act``)
+        acted = await call.act("agenda.renommer", form(fixed={"calendar": key}, name=call.arg("name", limit=200)),
+                               part="name")
+        if not acted.ok:
+            return done(acted)
+    if "about" in call.data:
+        # la borne est celle du geste, après les blancs du bord : ici, seulement de quoi ne pas lire un roman
+        acted = await call.act("agenda.decrire", form(fixed={"calendar": key},
+                                                      about=call.arg("about", limit=ABOUT_MAX * 4)), part="about")
+        if not acted.ok:
+            return done(acted)
+    if acted is not None and not ({"color", "hidden", "reminder", "followed"} & set(call.data)):
+        return done(acted)
     changes: dict[str, Any] = {}
     if "color" in call.data:
         changes["color"] = call.arg("color", limit=20)

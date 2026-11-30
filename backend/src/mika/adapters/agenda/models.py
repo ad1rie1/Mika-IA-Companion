@@ -107,6 +107,8 @@ class CalendarRow(AgendaBase):
     created: Mapped[int] = mapped_column(default=0)
     #: le nom que la personne lui a donné dans Mika (un agenda branché ; vide : celui du fournisseur, ``name``)
     alias: Mapped[str] = mapped_column(LongText, default="")
+    #: à quoi il sert, écrit pour Mika par son propriétaire (ADR 0328) : jamais celui du fournisseur, jamais renvoyé
+    about: Mapped[str] = mapped_column(LongText, default="")
     #: les rappels que le fournisseur pose sur un événement qui suit ceux de l'agenda (Google) : une liste JSON de
     #: paires [minutes, méthode]
     reminders: Mapped[str] = mapped_column(LongText, default="")

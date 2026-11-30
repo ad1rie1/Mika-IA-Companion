@@ -58,6 +58,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
 import fr.qwartz.mika.data.moi.Tone
+import fr.qwartz.mika.data.moi.agenda.ABOUT_MAX
+import fr.qwartz.mika.data.moi.agenda.AgendaCalendar
 import fr.qwartz.mika.data.moi.agenda.AgendaGroups
 import fr.qwartz.mika.data.moi.agenda.AgendaKinds
 import fr.qwartz.mika.data.moi.agenda.AgendaSignin
@@ -67,6 +69,7 @@ import fr.qwartz.mika.data.moi.agenda.accountLine
 import fr.qwartz.mika.data.moi.agenda.accountState
 import fr.qwartz.mika.data.moi.agenda.accountSync
 import fr.qwartz.mika.data.moi.agenda.calendarState
+import fr.qwartz.mika.data.moi.agenda.calendarTexts
 import fr.qwartz.mika.data.moi.agenda.colorOf
 import fr.qwartz.mika.data.moi.agenda.googleReturn
 import fr.qwartz.mika.data.moi.agenda.kindLong
@@ -112,12 +115,14 @@ import kotlinx.coroutines.launch
 
 /*
  * Paramètres › Agendas (ADR 0309, la maquette validée `agenda-parametres.js`) : une ligne après Comptes Teams, puis ses
- * pages, une ligne une page — ses comptes (la sorte, le nom, l'adresse, l'état en mots), ce qu'on lui partage et
- * l'agenda de Mika (« Dans l'Agenda » : l'affichage ici), ce qui vaut pour tous ses agendas ; la page d'un compte (ses
- * agendas, le compte, sa connexion, la synchro, le partage, le retirer) ; la page d'un agenda (son nom, sa couleur,
- * « Dans l'Agenda » — masqué, Mika ne s'en sert plus —, ses rappels, ce que Mika en fait, son partage) ; « Brancher un
- * agenda », un parcours par sorte. Ce que l'API ne sert pas n'y est pas : ni le premier jour de la semaine, ni le rappel
- * de départ ou le fuseau propres à une personne, ni « À qui » (un compte est à toi), ni la fréquence d'un abonnement.
+ * pages, une ligne une page — ses comptes (la sorte, le nom, l'adresse, l'état en mots), ce qu'on lui partage (et ce
+ * que son propriétaire a écrit pour Mika) et l'agenda de Mika (« Dans l'Agenda » : l'affichage ici), ce qui vaut pour
+ * tous ses agendas ; la page d'un compte (ses agendas, le compte, sa connexion, la synchro, le partage, le retirer) ; la
+ * page d'un agenda (son nom, « À quoi il sert » pour Mika, sa couleur, « Dans l'Agenda » — masqué, Mika ne s'en sert
+ * plus —, ses rappels, ce que Mika en fait, son partage) ; « Brancher un agenda », un parcours par sorte. « À quoi il
+ * sert » : ADR 0328, la maquette validée `agenda-description.js`. Ce que l'API ne sert pas n'y est pas : ni le premier
+ * jour de la semaine, ni le rappel de départ ou le fuseau propres à une personne, ni « À qui » (un compte est à toi), ni
+ * la fréquence d'un abonnement.
  */
 
 @Composable
@@ -221,6 +226,7 @@ fun AgendasSettingsPage(graph: AppGraph) {
                                 c.name,
                                 stringResource(R.string.agenda_settings_shared_line, c.ownerName, levelWords(c.level).lowercase()),
                                 lead = { PersonAvatar(c.ownerName, c.key, 40.dp) },
+                                below = { if (c.about.isNotBlank()) AboutBy(c) },
                             ) {
                                 Switch(checked = c.key !in off, onCheckedChange = { graph.agendaPrefs.setShown(c.key, it) })
                             }
@@ -531,19 +537,28 @@ fun AgendaCalendarPage(graph: AppGraph, key: String) {
     val shell = LocalShell.current
     val vm = settingsVm(graph)
     val c = vm.calendar(key)
+    // son nom et « À quoi il sert » : ce qui est tapé, à côté de ce qui est enregistré
     var name by rememberSaveable(key) { mutableStateOf<String?>(null) }
+    var about by rememberSaveable(key) { mutableStateOf<String?>(null) }
     var remind by rememberSaveable { mutableStateOf(false) }
     var share by rememberSaveable { mutableStateOf(false) }
     val account = c?.let { vm.account(it.account) }
+    // ce qui partirait, et ce qu'un refus en dit encore : rien après « Annuler », ni sur un autre agenda
+    val changes = c?.let { calendarTexts(it, name, about) }.orEmpty()
+    val refused = vm.refused(key, changes)
     SectionScaffold(
         topBar = {
             MikaTopBar(c?.name ?: stringResource(R.string.agenda_settings_title), BarNav.BACK, subtitle = account?.let { listOf(it.label, it.address).filter { s -> s.isNotBlank() }.joinToString(" · ") }, face = false)
         },
         bottomBar = {
-            SaveBar(c != null && name != null && name != c.name, vm.acting, onCancel = { name = null }, onSave = {
-                val n = name ?: return@SaveBar
-                vm.saveCalendar(key, mapOf("name" to n.trim()))
+            SaveBar(changes.isNotEmpty(), vm.acting, onCancel = {
                 name = null
+                about = null
+            }, onSave = {
+                vm.saveCalendarTexts(key, changes) {
+                    name = null
+                    about = null
+                }
             })
         },
     ) { modifier ->
@@ -559,9 +574,14 @@ fun AgendaCalendarPage(graph: AppGraph, key: String) {
                         name ?: c.name,
                         { name = it },
                         help = if (c.providerName.isNotBlank()) stringResource(R.string.agenda_calendar_provider_name, c.providerName) else if (c.kind != AgendaKinds.SYSTEM) stringResource(R.string.agenda_calendar_rename_help) else "",
+                        error = refused["name"],
                         max = 200,
                         enabled = c.can.rename,
                     )
+                    if (c.can.describe || c.about.isNotBlank()) {
+                        SetDivider()
+                        AboutField(about ?: c.about, { about = it }, error = refused["about"], enabled = c.can.describe)
+                    }
                     SetDivider()
                     SetRow(stringResource(R.string.agenda_color), stringResource(R.string.agenda_color_help)) {
                         Swatches(colorOf(c), { k -> vm.saveCalendar(key, mapOf("color" to k)) }, Modifier.padding(top = 10.dp))
@@ -634,6 +654,55 @@ fun AgendaCalendarPage(graph: AppGraph, key: String) {
         }
     }
     if (c != null && share) ShareSheet(graph, c, onDismiss = { share = false }, onHide = {})
+}
+
+/**
+ * « À quoi il sert, pour Mika » (ADR 0328) : ce que son propriétaire écrit pour elle, [ABOUT_MAX] caractères au plus ;
+ * dessous, ce qu'elle en fait et le compte des caractères. Fermé ([enabled] faux) : on la lit sans l'écrire.
+ */
+@Composable
+private fun AboutField(value: String, onValue: (String) -> Unit, error: String?, enabled: Boolean) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = { onValue(it.take(ABOUT_MAX)) },
+            label = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MIcon(R.drawable.ic_m_sparkle, null, size = 14.dp, tint = mika.accent)
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.agenda_about))
+                }
+            },
+            placeholder = { Text(stringResource(R.string.agenda_about_placeholder)) },
+            minLines = 3,
+            isError = error != null,
+            enabled = enabled,
+            supportingText = error?.let { { Text(it) } },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (enabled) {
+            Text(
+                stringResource(R.string.agenda_about_note) + " " + stringResource(R.string.agenda_about_count, value.length, ABOUT_MAX),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 2.dp, top = 6.dp, bottom = 6.dp),
+            )
+        }
+    }
+}
+
+/** Sous un agenda qu'on te partage : ce que son propriétaire a écrit pour Mika (ADR 0328), en lecture. */
+@Composable
+private fun AboutBy(c: AgendaCalendar) {
+    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Top) {
+        MIcon(R.drawable.ic_m_sparkle, null, size = 13.dp, tint = mika.accent, modifier = Modifier.padding(top = 2.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(
+            stringResource(R.string.agenda_about_by, firstName(c.ownerName).ifBlank { c.ownerName }, c.about),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 // ── brancher un agenda ──────────────────────────────────────────────────

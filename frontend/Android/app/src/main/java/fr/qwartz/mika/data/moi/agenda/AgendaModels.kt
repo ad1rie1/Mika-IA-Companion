@@ -56,6 +56,8 @@ data class CalendarCan(
     val rights: Boolean = false,
     val remind: Boolean = false,
     val rename: Boolean = false,
+    /** Écrire « À quoi il sert » ([AgendaCalendar.about]) : son propriétaire seulement (ADR 0328). */
+    val describe: Boolean = false,
 )
 
 /** Un partage d'un de ses agendas : à qui, et son niveau (`lire`, `preparer`, `servir`). */
@@ -96,9 +98,15 @@ data class AgendaCalendar(
     /** Un agenda à elle : la panne de la dernière synchronisation de son compte, en mots. */
     val error: String = "",
     val shares: List<AgendaShare> = emptyList(),
+    /** « À quoi il sert » : ce que son propriétaire a écrit pour Mika (ADR 0328), [ABOUT_MAX] caractères au plus ; un
+     *  agenda partagé porte celle de son propriétaire, celui de Mika n'en a pas. */
+    val about: String = "",
 ) {
     val owned: Boolean get() = level == AgendaLevels.OWNER
 }
+
+/** « À quoi il sert » d'un agenda : le plus long que le serveur garde (ADR 0328). */
+const val ABOUT_MAX = 300
 
 /** Les niveaux : le sien, ou celui d'un partage. */
 object AgendaLevels {

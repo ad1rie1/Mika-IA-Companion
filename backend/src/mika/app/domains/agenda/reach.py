@@ -185,7 +185,7 @@ def calendar_json(call: Call, cal: Calendar, level: str, cfg: AgendaConfig | Non
     abilities = _abilities(call, cal.account)
     out: dict[str, Any] = {
         "key": cal.key, "account": cal.account, "name": cal.name or split_calendar_key(cal.key)[1],
-        "provider_name": cal.provider_name, "kind": kind,
+        "provider_name": cal.provider_name, "about": cal.about, "kind": kind,
         "kind_label": KIND_WORDS.get(kind, kind), "level": level, "owner_name": "" if owned else _owner_name(
             call, cal.account),
         "group": ("subscriptions" if kind == ICAL else "mine") if owned else "shared",
@@ -195,7 +195,7 @@ def calendar_json(call: Call, cal: Calendar, level: str, cfg: AgendaConfig | Non
         "writable": writable, "read_only": not cal.writable,
         "can": {"write": writable, "respond": writable and bool(abilities is not None and abilities.invite),
                 "settings": owned, "share": owned, "rights": owned,
-                "remind": owned, "rename": owned},
+                "remind": owned, "rename": owned, "describe": owned},
         "synced_at": millis(cal.synced_at or (state.synced_at if state is not None else 0)),
         "provider_reminders": {"max": abilities.reminders if abilities is not None and cal.writable else 0,
                                "email": bool(abilities is not None and abilities.email_reminders),

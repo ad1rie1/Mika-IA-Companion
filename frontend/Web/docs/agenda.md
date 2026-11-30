@@ -11,8 +11,8 @@ la carte d'accord du chat ; leur code est dans ce dossier.
 | API | `src/api/agenda.ts` |
 | Protocole | `backend/docs/protocole-moi/agenda.md` (§ 13) et ses sous-fiches (`lire.md`, `ecrire.md`, `comptes.md`) |
 | Le moteur | `backend/docs/moteur/plugins/agenda.md` |
-| Maquette | `maquette/ecrans/agenda.js` et ses suites (`agenda-chat.js`, `agenda-droits.js`, `agenda-parametres.js`) |
-| Décisions | 0166, 0188, 0238, 0308, 0309 |
+| Maquette | `maquette/ecrans/agenda.js` et ses suites (`agenda-chat.js`, `agenda-droits.js`, `agenda-parametres.js`, `agenda-description.js`) |
+| Décisions | 0166, 0188, 0238, 0308, 0309, 0328 |
 
 ## Les règles à ne pas casser
 
@@ -30,8 +30,9 @@ la carte d'accord du chat ; leur code est dans ce dossier.
 
 ## L'écran
 
-- À gauche : « Créer », le mini-mois, les agendas par groupe et leur menu (n'afficher que lui, sa couleur, le
-  partager, ses paramètres), un compte en panne, « Brancher un agenda ».
+- À gauche : « Créer », le mini-mois, les agendas par groupe et leur menu (« Pour Mika » : à quoi il sert, le tien avec
+  « Modifier », celui qu'on te partage en lecture, ADR 0328 ; n'afficher que lui, sa couleur, le partager, ses
+  paramètres), un compte en panne, « Brancher un agenda ».
 - Jour et Semaine en grille horaire (un créneau vide touché crée un événement à son heure), Mois, Planning ; la
   recherche, dans les agendas cochés (aucun coché : elle le dit sans rien demander au serveur).
 - Une invitation sans réponse est en pointillés, un refus disparaît ; ce que Mika propose d'ajouter est hachuré de
@@ -62,8 +63,9 @@ la carte d'accord du chat ; leur code est dans ce dossier.
 
 - **Paramètres › Agendas** (`settings.ts`) : ses comptes, ce qu'on lui partage et l'agenda de Mika ; la fiche d'un
   compte (se reconnecter, déconnecter, synchroniser, le retirer) et de ses agendas (le nom : celui du système change
-  pour de bon, un agenda branché en prend un ici seulement ; la couleur, « Dans l'Agenda », « Mika te le rappelle »,
-  les partages).
+  pour de bon, un agenda branché en prend un ici seulement ; sous lui, « À quoi il sert », écrit pour Mika, ADR 0328 ;
+  la couleur, « Dans l'Agenda », « Mika te le rappelle », les partages). Le nom et « À quoi il sert » partent quand on
+  quitte leur champ ; ce qu'on y tape et le curseur survivent à un nouveau dessin.
 - **« Brancher un agenda »**, un parcours par sorte : ce serveur, Google (l'adresse de retour collée, ou le retour
   direct), Outlook.com / Microsoft 365 (un code, sa fin poussée par le direct, ADR 0166, 0238), CalDAV (essayé, puis
   choisi), un abonnement iCal (`#parametres/agendas/brancher[/<sorte>[/<compte>]]`).

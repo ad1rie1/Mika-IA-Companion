@@ -1,0 +1,15 @@
+/* « À quoi il sert » : la description d'un agenda pour Mika (ADR 0328, proposé le 2026-11-30) — ecrans/agenda-description.js. */
+.ag-tbl.ag-desc td { vertical-align: top; }
+.ag-tbl.ag-desc td.small { padding-top: 15px; }
+.ag-desc-wrap { position: relative; margin-top: 6px; width: 100%; min-width: 340px; max-width: 440px; }
+.ag-desc-in { display: block; width: 100%; min-height: 28px; padding: 4px 8px 4px 8px; font-size: 12.5px; line-height: 1.45;
+  resize: none; overflow: hidden; field-sizing: content; color: var(--text-2); }
+.ag-desc-in:focus { color: var(--text); padding-bottom: 18px; }
+.ag-desc-n { position: absolute; right: 8px; bottom: 3px; font-size: 11px; color: var(--muted); opacity: 0; pointer-events: none; }
+.ag-desc-wrap:focus-within .ag-desc-n { opacity: 1; }
+.ag-desc-aide { display: flex; gap: 6px; align-items: flex-start; margin: 8px 0 0; max-width: 980px; }
+.ag-desc-aide .ico { color: var(--mika); margin-top: 2px; flex: none; }
+.menu .ag-desc-menu { max-width: 290px; padding: 4px 9px 6px; }
+.ag-desc-menu small { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 650; color: var(--mika-strong); }
+.ag-desc-menu p { margin: 5px 0 4px; font-size: 12.5px; line-height: 1.45; white-space: normal; color: var(--text-2); }
+.ag-desc-menu .btn { margin-left: -6px; }

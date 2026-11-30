@@ -75,12 +75,15 @@ et `app/domains/agenda/api.py` (les droits) ; ce que le moteur en fait : `docs/m
 | Route | Corps | Ce que ça fait |
 |---|---|---|
 | `POST …/calendar/new` | `name`, `account?` (vide : ton compte du système) | un agenda de plus (`agenda.nouvel_agenda`) → `made.calendar` ; un compte qui ne le sait pas : 409 |
-| `POST …/calendar/save` | `calendar`, et ce qui change parmi `name`, `color` (vide, ou une de `colors` : le rose est à Mika), `hidden` (masqué : Mika ne s'en sert plus), `reminder` (vide, `non`, `15`, `30`, `60`, `veille`), `followed` (synchronisé ; `null` : ce que le fournisseur coche) | le régler ; rien à changer : 409. Audité `moi.agenda_reglage` |
+| `POST …/calendar/save` | `calendar`, et ce qui change parmi `name`, `about` (voir dessous), `color` (vide, ou une de `colors` : le rose est à Mika), `hidden` (masqué : Mika ne s'en sert plus), `reminder` (vide, `non`, `15`, `30`, `60`, `veille`), `followed` (synchronisé ; `null` : ce que le fournisseur coche) | le régler ; rien à changer : 409. Audité `moi.agenda_reglage` |
 
 - **Son nom** (`agenda.renommer`, audité `moi.agenda.renommer`) : un agenda du système change de nom pour de bon (un
   nom vide : 400). Un agenda branché prend un nom à lui, ici seulement : ni Google, ni Microsoft, ni le serveur CalDAV
   ne sont touchés, sa synchronisation ne le change pas, et un nom vide (ou le sien) lui rend celui de son fournisseur.
   Ce nom est celui que voient aussi ses outils et la console.
+- **À quoi il sert** (`about`, `agenda.decrire`, audité `moi.agenda.decrire`, ADR 0328) : écrit pour Mika par son
+  propriétaire seul, 300 caractères au plus sans les blancs du bord (au-delà : 400, `fields.about`) ; vide l'efface. Il
+  reste ici, rien ne part chez le fournisseur ; un partage le lit dans `about`, sans pouvoir le changer.
 - **Le partager** : `POST /api/moi/shares/set` avec `kind: "agenda"` et la clé de l'agenda (§ 9,
   `docs/protocole-moi/partages.md`), à une personne qui a un compte. Son tableau de droits reçoit la ligne de la
   personne : lire ; lire et préparer (Mika y écrit sur l'accord du propriétaire) ; s'en servir (elle y écrit et

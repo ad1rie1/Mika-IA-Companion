@@ -759,6 +759,28 @@ fun accountsSummary(accounts: List<AgendaAccount>): String {
 fun calendarState(c: AgendaCalendar): String =
     if (c.hidden) "Masqué : Mika ne s'en sert pas" else "Dans l'Agenda · Mika te le rappelle : ${mikaReminderWords(c.reminder)}"
 
+/**
+ * Ce que « Enregistrer » envoie de la page d'un agenda : son nom et « À quoi il sert » tels qu'ils sont tapés ([name],
+ * [about] ; `null` : pas touchés), sans les blancs autour, seulement ce qui change et ce que le serveur ouvre
+ * (`can.rename`, `can.describe`, ADR 0328). Vide : rien à enregistrer. Vidés, ils partent vides : le nom reprend celui
+ * du fournisseur, la description s'efface.
+ */
+fun calendarTexts(c: AgendaCalendar, name: String?, about: String?): Map<String, Any> = buildMap {
+    if (c.can.rename && name != null && name.trim() != c.name) put("name", name.trim())
+    if (c.can.describe && about != null && about.trim() != c.about) put("about", about.trim())
+}
+
+/** Un refus de la page d'un agenda : l'agenda, ce qui est parti (`calendarTexts`), ce que le serveur en dit par champ. */
+data class CalendarRefusal(val calendar: String, val sent: Map<String, Any>, val fields: Map<String, String>)
+
+/**
+ * Ce qui se dit encore sous les champs de la page d'un agenda : les refus de [r] pour cet agenda, sous un champ qui
+ * porte toujours ce qui a été refusé ([changes] : ce qui partirait maintenant). Annulé, retapé autrement, ou sur un
+ * autre agenda : rien.
+ */
+fun stillRefused(r: CalendarRefusal?, calendar: String, changes: Map<String, Any>): Map<String, String> =
+    if (r == null || r.calendar != calendar) emptyMap() else r.fields.filterKeys { f -> f in changes && changes[f] == r.sent[f] }
+
 /** Les rappels de son fournisseur, en une ligne (la page d'un agenda). */
 fun providerDefaults(c: AgendaCalendar): String = when {
     c.kind == AgendaKinds.SYSTEM -> "Aucun : l'agenda du système n'envoie rien lui-même, Mika te le rappelle."

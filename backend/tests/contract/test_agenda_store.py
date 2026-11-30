@@ -128,6 +128,20 @@ def test_calendars_gone_from_the_provider_leave_with_their_events(store):
         store.keep_calendars(GOOGLE, [Calendar(MON, MINE, "x")])
 
 
+def test_what_a_calendar_is_for_stays_here_through_a_sync(store):
+    """ADR 0328 : écrit pour Mika, il ne vient jamais du fournisseur, et une synchronisation ne le touche pas."""
+    assert store.describe(PERSO, "  Ma vie à moi.  ")
+    store.keep_calendars(GOOGLE, [Calendar(PERSO, GOOGLE, "adrien@gmail.com", "Perso", primary=True,
+                                           about="ce qu'en dirait le fournisseur"),
+                                  Calendar(TRAVAIL, GOOGLE, "travail", "Travail")])
+    assert store.calendar(PERSO).about == "Ma vie à moi." and store.calendar(TRAVAIL).about == ""
+    with pytest.raises(AgendaError):
+        store.describe(PERSO, "x" * 301)
+    assert store.describe(PERSO, " " + "y" * 300 + "\n") and store.calendar(PERSO).about == "y" * 300
+    assert not store.describe(calendar_key(GOOGLE, "inconnu"), "rien")
+    assert store.describe(PERSO, "") and store.calendar(PERSO).about == ""
+
+
 def test_dropping_an_account_takes_everything_it_carried(store):
     store.save([event("a", NOW, participants=(Participant("lea@x.fr", "Léa"),))])
     assert store.drop_account(GOOGLE) >= 3

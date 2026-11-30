@@ -155,6 +155,8 @@ OCCURRENCES_MAX = 5000
 _STEPS_MAX = 20_000
 #: au plus tant de dates ajoutées (RDATE), et tant de retirées (EXDATE), lues d'une série
 DATES_MAX = 2000
+#: « À quoi il sert » (ADR 0328) : au plus tant de caractères, deux ou trois phrases
+ABOUT_MAX = 300
 #: la période d'une règle, par fréquence (fois son INTERVAL) : en mois, ou en durée à l'heure de son fuseau.
 #: SECONDLY et MINUTELY, qu'aucun agenda n'écrit, ne se développent pas (la première occurrence seule)
 _MONTHS = {"YEARLY": 12, "MONTHLY": 1}
@@ -388,7 +390,8 @@ class Calendar:
     l'agenda principal du compte, si le fournisseur le coche (suivi par défaut), où sa synchro en est, et les rappels
     que le fournisseur pose sur un événement qui suit ceux de l'agenda (``reminders`` : les ``defaultReminders`` de
     Google). ``name`` est celui qu'on lui voit : le nom que la personne lui a donné dans Mika (lot 6 : un agenda
-    branché garde alors celui de son fournisseur dans ``provider_name``), sinon celui du fournisseur."""
+    branché garde alors celui de son fournisseur dans ``provider_name``), sinon celui du fournisseur. ``about`` est à
+    quoi il sert, écrit pour Mika par son propriétaire (ADR 0328) : un fournisseur ne le dit ni ne le reçoit."""
 
     key: str
     account: str
@@ -403,6 +406,7 @@ class Calendar:
     synced_at: int = 0
     reminders: tuple[Alert, ...] = ()
     provider_name: str = ""
+    about: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1031,6 +1035,11 @@ class AgendaPort(Protocol):
         est pas ; ``AgendaError`` pour un agenda du système sans nom."""
         ...
 
+    def describe(self, key: str, about: str) -> bool:
+        """À quoi sert un agenda, écrit pour Mika (ADR 0328 ; vide : rien), qu'une synchronisation ne touche pas. Faux
+        s'il n'y est pas ; ``AgendaError`` au-delà de ``ABOUT_MAX`` caractères."""
+        ...
+
     async def forget(self, subject: str) -> int:
         """L'oubli d'une adresse (``mail:<adresse>``) ou d'une personne (sa clé) : voir ``adapters/agenda/store.py``."""
         ...
@@ -1121,7 +1130,7 @@ class AgendaProviders(Protocol):
 
 
 __all__ = [
-    "ALERTS_MAX", "ALERT_METHODS", "ALERT_MINUTES_MAX", "ALL", "BY_HER", "CALDAV", "CALENDAR_SEP", "CANCELLED", "CONFIRMED", "DATES_MAX", "DAY_US", "DEFAULT_CALENDAR",
+    "ABOUT_MAX", "ALERTS_MAX", "ALERT_METHODS", "ALERT_MINUTES_MAX", "ALL", "BY_HER", "CALDAV", "CALENDAR_SEP", "CANCELLED", "CONFIRMED", "DATES_MAX", "DAY_US", "DEFAULT_CALENDAR",
     "DEFAULT_CALENDAR_NAME", "DEFAULT_REMINDERS", "EMAIL", "EPOCH", "FOLLOWING", "FOREVER", "GOOGLE", "ICAL", "KINDS", "KIND_WORDS",
     "LOCAL_MAX", "MAYBE", "MICROSOFT", "NEEDS", "NO", "NOTIFY", "OCCURRENCES_MAX", "ONE", "REMINDERS", "RESPONSES", "STATUSES",
     "SYNC_DROPPED", "SYNC_FAILED", "SYNC_FULL", "SYNC_READ", "SYNC_RECOVERED", "SYNC_WHATS", "SYNC_WRITTEN",
