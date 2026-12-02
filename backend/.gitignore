@@ -6,4 +6,6 @@ __pycache__/
 .hypothesis/
 .ruff_cache/
 data/
+# les listes du coffre (mots, mots de passe courants, sites à 2FA) sont du code, pas des données
+!src/mika/adapters/vault/data/
 sim-reports/
