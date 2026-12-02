@@ -52,6 +52,9 @@ private val DESTINATIONS = listOf(
     // après Téléphone (ADR 0298, la maquette `ecrans/contacts.js`) : il ferme les rubriques où l'on parle aux gens ; sans
     // pastille, rien n'y attend ta décision
     Destination(Route.Contacts, R.drawable.ic_m_contacts, R.string.nav_contacts),
+    // après Contacts (ADR 0329, la maquette validée `ecrans/coffre.js`) : tes mots de passe ; sans pastille, ses
+    // demandes d'accord sont dans le chat
+    Destination(Route.Vault(), R.drawable.ic_m_key, R.string.nav_vault),
     Destination(Route.Tools(), R.drawable.ic_m_tools, R.string.nav_tools),
     Destination(Route.Settings, R.drawable.ic_m_settings, R.string.nav_settings),
 )

@@ -364,19 +364,24 @@ class ChatSession:
 
     async def approval(self, frame: dict[str, Any]) -> None:
         """Une carte d'accord décidée (ADR 0064) : par la personne à qui elle est adressée, connectée et
-        authentifiée, telle qu'elle était montrée (``digest``). La réponse dit le sort ; la liste suit."""
+        authentifiée, telle qu'elle était montrée (``digest``). ``accept``, ``refuse``, ou un autre choix que la carte
+        propose (``choices`` : ``share``, partager durablement une entrée du coffre qu'elle veut faire passer, ADR
+        0329). La réponse dit le sort ; la liste suit."""
         try:
             proposal = int(frame.get("id"))
         except (TypeError, ValueError):
             return
         decision = frame.get("decision")
-        if decision not in ("accept", "refuse"):
+        if not isinstance(decision, str) or not protocol.APPROVAL_DECISION.fullmatch(decision):
             return
         if not self.conn.authenticated or self.account is None or not self._session_valid():
             await self.send({"type": "approval_result", "id": proposal, "status": "forbidden"})
             return
-        status = await self.port.decide_card(self.conn.handle, proposal, decision == "accept",
-                                             str(frame.get("digest") or "")[:128])
+        seen = str(frame.get("digest") or "")[:128]
+        if decision in ("accept", "refuse"):
+            status = await self.port.decide_card(self.conn.handle, proposal, decision == "accept", seen)
+        else:
+            status = await self.port.choose_card(self.conn.handle, proposal, decision, seen)
         await self.send({"type": "approval_result", "id": proposal, "status": status})
         await self.hub.push_approvals([self.conn.handle])
         await self.hub.refresh_panels()

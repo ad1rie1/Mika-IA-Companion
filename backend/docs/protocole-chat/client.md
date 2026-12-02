@@ -94,7 +94,10 @@ un fil, c'est choisir un identifiant neuf et y écrire (`/clear` dans le client 
 - **`approval`** (ADR 0064) — `id`, `decision` (`accept` ou `refuse`), `digest` : **celui de la carte affichée** ;
   le serveur refuse un accord sur autre chose que ce qui a été montré (`changed`). Refuser n'exige pas d'empreinte. Un
   client peut accepter de lui-même pour une opératrice qui l'a choisi (« Tout accepter », ADR 0170) : la même trame,
-  une décision à la fois.
+  une décision à la fois. `decision` peut aussi être un des `choices` de la carte (`docs/protocole-chat/serveur/
+  travail.md`) : `share` pour une demande `vault.pass` (ADR 0329) — son propriétaire partage durablement l'entrée à la
+  personne (Utiliser) au lieu d'une carte de 24 h ; empreinte exigée ; un choix que la carte ne propose pas : `invalid`.
+  « Tout accepter » ne décide jamais une carte du coffre.
 - **`verdict`** (ADR 0113) — `message_id` (une de ses réponses), `verdict` (`ok`, `ko`, vide pour retirer l'avis),
   `comment` (ce qu'elle aurait dû dire ; 2 000 caractères au plus). Le dernier avis vaut ; il passe par l'action
   `transcript.juger` de la console, auditée sous `moi.transcript.juger`.

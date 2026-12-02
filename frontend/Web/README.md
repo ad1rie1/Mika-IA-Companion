@@ -1,8 +1,8 @@
 # Mika — le client de tous les jours (`frontend/Web`)
 
 Le client web de chaque personne qui a un compte (ADR 0187) : le chat avec Mika (et le mode pro pour une
-opératrice), puis Projets, Apps, Outils, Mail, Teams, Téléphone, Agenda, Contacts, Carte et Paramètres. Il a la forme de
-la maquette validée (`maquette/`, à ne pas modifier) et parle au moteur par le protocole du chat
+opératrice), puis Projets, Apps, Outils, Mail, Teams, Téléphone, Agenda, Contacts, Coffre, Carte et Paramètres. Il a
+la forme de la maquette validée (`maquette/`, à ne pas modifier) et parle au moteur par le protocole du chat
 (`backend/docs/protocole-chat.md`) et par l'API par personne (`backend/docs/protocole-moi.md`) : chaque écran ne
 montre que ce qui est à la personne connectée, ou qu'on lui partage (ADR 0188). La console des opérateurs est
 ailleurs (`backend/docs/console-carte.md`) ; l'app Android montre les mêmes écrans sur la même API
@@ -116,6 +116,7 @@ sont :
 | Téléphone | Les conversations lues par l'application, ses propositions, ta position sur la carte ; Paramètres › Téléphones | `docs/telephone.md` |
 | Agenda | Tous tes agendas et celui de Mika, les vues, la fiche et la fenêtre d'un événement, les invitations, ce qu'elle propose, partager ; Paramètres › Agendas, Outils › « Tes agendas » | `docs/agenda.md` |
 | Contacts | Ceux que Mika connaît pour toi, leur fiche, ce qu'elle en sait, les oublier | `docs/contacts.md` |
+| Coffre | Tes mots de passe, clés d'API et notes sécurisées, ce qu'on te partage : révéler, copier, le code 2FA, écrire, les catégories, partager, l'historique, importer ; ses cartes dans le chat | `docs/coffre.md` |
 | Carte | Explorer et la fiche d'un lieu, Événements, Itinéraire, Voyages ; ce que le client ménage du serveur | `docs/carte.md` |
 | Outils | La matrice de tes droits, outil par outil, ses services ; Paramètres › Services MCP | `docs/outils.md` |
 | Paramètres | Le cadre des pages de réglages, ses routes d'action, Compte et Partages | `docs/parametres.md` |

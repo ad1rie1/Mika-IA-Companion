@@ -1,0 +1,24 @@
+{# La fiche d'une entrée › Droits (app/domains/vault/console/subject.py ; la maquette : entree-ovh-droits.html) : son
+   tableau, lu — ses lignes de haut en bas (qui, par où, quand, ce qu'elle en fait), puis la ligne par défaut : le niveau
+   choisi par son propriétaire. Il se règle dans Réglages › Droits › Coffres (« Régler ses droits », en haut à
+   droite). #}
+{% import "handmade/coffres/_coffres.html" as cf %}
+{% from "_navigation.html" import pager as pages %}
+<div class="now-page" data-tab="coffre/droits">
+  <section class="now-card table-block">
+    <header class="now-card-head"><h2>Qui peut quoi sur « {{ name }} »</h2><p>{{ rows|length }} ligne{{ 's' if rows|length > 1 }} · par défaut : {{ default.text }}. Lues de haut en bas : la première qui correspond décide. {{ source }}</p></header>
+    <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Qui peut quoi">
+      <table class="server-who access-summary cf-rights">
+        <thead><tr><th scope="col">#</th><th scope="col">Qui</th><th scope="col">Par où</th><th scope="col">Quand</th><th scope="col">Ce qu'elle en fait</th></tr></thead>
+        <tbody>
+          {% for x in rows %}<tr><td class="num">{{ x.n }}</td><th scope="row">{{ x.words[0] }}</th><td>{{ x.words[1] }}</td><td>{{ x.words[2] }}</td><td>{{ cf.lv(x.level) }}</td></tr>{% endfor %}
+          <tr class="access-default"><td class="num">—</td><th scope="row" colspan="3">Par défaut<span>{{ default_said }}</span></th><td>{{ cf.lv(default) }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="hm-pager single">{{ pages(pager) }}</div>
+    <p class="cf-tools"><span class="now-muted">Ce qu'aucune ligne n'ouvre</span>{% for f in floors %}<span>{{ f }}</span>{% endfor %}</p>
+    <p class="cf-tools"><span class="now-muted">Ses outils</span><span><code>vault_search</code> (le connaît)</span><span><code>vault_pass</code> <code>vault_code</code> (faire passer)</span><span><code>api.password</code> <code>api.totp</code> <code>api.credentials</code> (une app, sur accord ou seule)</span></p>
+  </section>
+  <p class="person-tab-note">{% if mine %}Tu règles le niveau dans ton coffre{% else %}{{ owner }} règle le niveau dans son coffre{% endif %} ; un opérateur règle les lignes fines dans <a href="{{ edit }}">Réglages › Droits › Coffres</a>. Ici, on le lit.</p>
+</div>

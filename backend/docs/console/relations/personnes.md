@@ -8,7 +8,7 @@ qui lui parle, la fiche d'un contact qu'elle connaît de loin.
 | Adresses | `/admin/personnes` (Vue d'ensemble), `/admin/personnes/<onglet>` ; `/admin/fiche/person/<clé>`, `/admin/fiche/contact/contact:<n°>` |
 | Dessin | `app/handmade/tabs/people.py` (Vue d'ensemble, Liens, Présents) ; l'Annuaire `app/domains/contacts/console/tabs.py` sur `directory.py` ; la fiche d'une personne `app/handmade/person/` et les parts des domaines (`PersonPart`) ; la fiche d'un contact `app/domains/contacts/console/subject.py` |
 | Moteur | `docs/moteur/facultes/identity.md`, `docs/moteur/facultes/social.md`, `docs/moteur/facultes/presence.md`, `docs/moteur/plugins/contacts.md` |
-| Décisions | 0106, 0179, 0185, 0186, 0188, 0192, 0204, 0205, 0210, 0241, 0298, 0310 |
+| Décisions | 0106, 0179, 0185, 0186, 0188, 0192, 0204, 0205, 0210, 0241, 0298, 0310, 0329 |
 
 ## Les règles à ne pas casser
 
@@ -51,6 +51,9 @@ qui lui parle, la fiche d'un contact qu'elle connaît de loin.
   (`app/domains/maps/console/person.py`, ADR 0204), **Son téléphone** (`app/domains/phone/console/person.py`),
   **Projets** (`app/domains/projects/console/person.py`) : seulement si elle en a. Un voyage : son GPX
   (`/admin/voyages/<id>/gpx`, dans la borne des trajets de l'opérateur) et « Supprimer » (`trips.supprimer`).
+- **Coffre** (`app/domains/vault/console/person.py`, ADR 0329), pour qui a un compte : son coffre par catégorie et ce
+  que Mika peut faire de chacune, ses apps, ce que Mika en fait pour elle, ses partages dans les deux sens ;
+  « Retirer » une app ou un partage. Jamais une valeur, ni un identifiant.
 - Quand un de ses moyens de communication est un compte, l'en-tête le dit et mène à Réglages › Comptes et Droits.
 
 ## La fiche d'un contact (`app/domains/contacts/console/subject.py`, ADR 0298)

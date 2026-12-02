@@ -15,6 +15,9 @@
          Jamais ACCESS_BACKGROUND_LOCATION : la position n'est lue qu'application au premier plan (ADR 0077). -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Le Coffre (ADR 0329) : l'empreinte ou le code du téléphone avant de révéler ou de copier une valeur
+         (l'invite du système, ui/vault/Unlock.kt). Une permission normale, accordée à l'installation. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Un téléphone sans GPS (ou sans localisation du tout) installe l'app : le réglage reste simplement muet. -->
     <uses-feature android:name="android.hardware.location" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />

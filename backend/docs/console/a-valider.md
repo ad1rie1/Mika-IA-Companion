@@ -8,7 +8,7 @@ de la machine, les identités à confirmer, les rapprochements. Ses onglets en s
 | Adresses | `/admin/approbations/en_attente` (Tout ce qui attend), `courriers`, `teams`, `identites`, `rapprochements`, `historique` ; la demande ouverte `?demande=`, un élément `?element=<sorte>:<clé>` ; `POST /admin/approbations` |
 | Dessin | « Tout » et l'historique : `inspector/pages/approvals.py`, `app/handmade/tabs/approvals.py` ; les onglets : `app/handmade/waiting.py` (les identités) et la part de chaque domaine (`queue.py` dans `app/domains/mail/console/`, `teams/`, `contacts/`…) ; la source d'une demande : `app/handmade/approval_sources.py` |
 | Moteur | `docs/moteur/noyau.md` (les effets), `docs/moteur/facultes/identity.md`, `docs/moteur/plugins/contacts.md` |
-| Décisions | 0048, 0177, 0180, 0298, 0304, 0309 |
+| Décisions | 0048, 0177, 0180, 0298, 0304, 0309, 0329 |
 
 ## Les règles à ne pas casser
 
@@ -22,6 +22,10 @@ de la machine, les identités à confirmer, les rapprochements. Ses onglets en s
 - **L'accord porte sur l'empreinte du contenu vu** ; une demande bloquée dit pourquoi et désactive l'approbation ;
   seule la demande ouverte calcule son aperçu.
 - **« Ce n'est pas elle » n'est jamais deviné** (ADR 0048).
+- **Une demande que seul un autre décide** (le coffre de quelqu'un, ADR 0329 ; `QueuePart.deciders`) se lit sans
+  Approuver ni Refuser (« Attend Léa ») : l'opérateur peut au plus l'arrêter (`decision=stop`, rien ne part) ;
+  `POST /admin/approbations` refuse le reste. Une demande de son propre coffre, il la décide comme propriétaire, et
+  peut la partager durablement (`QueuePart.choices`).
 - L'accueil compte la file une fois, par son total.
 
 ## La file

@@ -71,10 +71,11 @@ export interface ScreenDef {
 }
 
 /** L'ordre de la barre du bas d'un téléphone (la maquette : Projets juste après le chat, Contacts entre Téléphone et
- *  Carte — ADR 0298 —, l'Agenda après Téléphone — ADR 0309). Onze rubriques ne tiennent pas sur 390 px : Apps, Carte,
- *  Outils et Réglages passent sous « Plus » (`TABBAR_PLUS`, ADR 0322), et la barre garde huit entrées. */
-export const TABBAR_ORDER = ["chat", "projets", "mail", "teams", "telephone", "agenda", "contacts", "apps", "carte", "outils", "parametres"];
-export const TABBAR_PLUS = ["apps", "carte", "outils", "parametres"];
+ *  Carte — ADR 0298 —, l'Agenda après Téléphone — ADR 0309). Douze rubriques ne tiennent pas sur 390 px : Apps, le
+ *  Coffre, Carte, Outils et Réglages passent sous « Plus » (`TABBAR_PLUS`, ADR 0322, 0329), et la barre garde huit
+ *  entrées. */
+export const TABBAR_ORDER = ["chat", "projets", "mail", "teams", "telephone", "agenda", "contacts", "apps", "coffre", "carte", "outils", "parametres"];
+export const TABBAR_PLUS = ["apps", "coffre", "carte", "outils", "parametres"];
 
 function cornerMarkup(): string {
   return `<span class="mika-corner" id="mika-corner" data-size="mini">

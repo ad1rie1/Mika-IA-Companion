@@ -29,10 +29,10 @@
     <header class="apv-queue-head"><h2 id="apv-queue-title">En attente</h2>{% if kind %}<span class="person-count now-num">{{ shown }}</span>{% endif %}</header>
     <ol class="apv-list" role="list">
       {% for p in items %}
-      <li><a href="{{ p.href }}"{% if p.on %} aria-current="true"{% endif %}>
+      <li{% if p.waits_for %} class="apv-other"{% endif %}><a href="{{ p.href }}"{% if p.on %} aria-current="true"{% endif %}>
         <span class="apv-row-top"><span class="apv-kind"{% if p.described %} title="{{ p.described }}"{% endif %}>{{ p.capability }}</span><span class="apv-ago" title="{{ p.exact }}">{{ p.ago }}</span></span>
         <span class="apv-row-text">{{ p.summary or p.described or p.capability }}</span>
-        {% if p.context %}<span class="apv-row-ctx">{{ p.context }}</span>{% endif %}
+        {% if p.context or p.waits_for %}<span class="apv-row-ctx">{{ p.context }}{% if p.waits_for %}{% if p.context %} · {% endif %}attend {{ p.waits_for }}{% endif %}</span>{% endif %}
       </a></li>
       {% endfor %}
     </ol>
@@ -79,14 +79,14 @@
         <h2 id="apv-title">{{ p.summary[:160] or p.capability }}</h2>
         <p class="now-sub"><span title="{{ p.when }}">{{ p.ago }}</span>{% if p.context %} · {{ p.context }}{% endif %}</p>
       </div>
-      <span class="now-tag {{ 'danger' if p.blocked else 'warn' }}">{{ 'À corriger' if p.blocked else 'Ton accord est attendu' }}</span>
+      <span class="now-tag {{ 'danger' if p.blocked else 'warn' }}">{{ 'À corriger' if p.blocked else ('Attend ' ~ p.waits_for) if p.waits_for else 'Ton accord est attendu' }}</span>
     </header>
     {% if p.sources %}<p class="apv-sources"><span class="now-muted">Sa source</span>{% for x in p.sources %}<a href="{{ x.href }}">{{ x.text }}</a>{% endfor %}</p>{% endif %}
     {% if p.summary|length > 160 %}<p class="person-self">{{ p.summary }}</p>{% endif %}
     {% if p.blocked %}<p class="person-tab-note danger" role="alert"><b>L'action est bloquée</b> {{ p.blocked }}</p>{% endif %}
     {% if p.preview %}
     <section class="hm-approval-preview" aria-label="Aperçu">
-      <h3 class="now-subhead first">{{ 'Aperçu de la demande' if p.blocked else 'Ce qui partira après ton accord' }}</h3>
+      <h3 class="now-subhead first">{{ 'Aperçu de la demande' if p.blocked else ("Ce qui partira après l'accord de " ~ p.waits_for) if p.waits_for else 'Ce qui partira après ton accord' }}</h3>
       <div class="hm-reading document-text">{{ p.preview }}</div>
     </section>
     <details class="hm-subfold"><summary>Détails techniques</summary><p class="mono">{{ p.capability_key }}</p><pre class="hm-code">{{ p.args }}</pre></details>
@@ -100,6 +100,17 @@
     </section>
     <details class="hm-subfold"><summary>Détails techniques</summary><p class="mono">{{ p.capability_key }}</p><pre class="hm-code">{{ p.args }}</pre></details>
     {% endif %}
+    {% if p.waits_for %}
+    {# une demande que seul un autre décide (le coffre de quelqu'un, ADR 0329) : en lecture seule — on peut au plus
+       l'arrêter (rien ne part), jamais l'approuver ni la refuser à sa place #}
+    <form method="post" action="{{ PREFIX }}/approbations" class="approve-form apv-owner-only" data-confirm="Arrêter cette demande ? Rien ne partira ; {{ p.waits_for }} le verra.">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="proposal" value="{{ p.proposal }}">
+      {% if p.follow %}<input type="hidden" name="suivante" value="{{ p.follow }}">{% endif %}
+      {% if p.kind %}<input type="hidden" name="sorte" value="{{ p.kind }}">{% endif %}
+      {% if p.tab %}<input type="hidden" name="file" value="{{ p.tab }}">{% endif %}
+      <p class="note warn"><b>Seul son propriétaire en décide : {{ p.waits_for }}.</b>C'est son coffre : la carte attend dans son chat. La console la montre sans Approuver ; tu peux seulement l'arrêter. <button class="btn quiet small danger" name="decision" value="stop">Arrêter la demande</button></p>
+    </form>
+    {% else %}
     <form method="post" action="{{ PREFIX }}/approbations" class="approve-form">
       {# Entrée dans la note ne décide rien : le bouton par défaut d'un formulaire est son premier, désactivé ici #}
       <button type="submit" class="default-submit" disabled hidden tabindex="-1">Entrée : rien</button>
@@ -113,6 +124,8 @@
       <button class="btn" name="decision" value="approve" data-confirm="Approuver « {{ (p.summary or p.capability)[:90] }} » ? Ce qui est montré partira tel quel."{% if p.blocked %} disabled title="{{ p.blocked }}"{% endif %}>Approuver</button>
       <button class="btn quiet" name="decision" value="reject">Refuser</button>
     </form>
+    {% if p.choices %}<div class="apv-more">{% for f in p.choices %}{{ action_button(f) }}{% endfor %}</div>{% endif %}
+    {% endif %}
     {% set h = p.history or {} %}
     <section class="apv-history" aria-labelledby="apv-history-title">
       <header class="apv-history-head"><h3 id="apv-history-title" class="now-subhead first">Son historique</h3><a href="{{ p.history_href }}">Tout l'historique →</a></header>

@@ -1,0 +1,39 @@
+{# La fiche d'une entrée › Partages (app/domains/vault/console/subject.py ; la maquette : entree-wifi-partages.html) :
+   avec qui elle est partagée, par l'entrée ou par sa catégorie — « Retirer » (vault.retirer_partage) ; les cartes à
+   usage limité en cours — « Retirer la carte » (vault.retirer_carte). Confirmés, au nom de l'opérateur. Le donner
+   reste à son propriétaire. #}
+{% import "handmade/coffres/_coffres.html" as cf %}
+{% from "_navigation.html" import pager as pages %}
+<div class="now-page" data-tab="coffre/partages">
+  <div class="cf-two">
+    <section class="now-card person-list table-block">
+      <header class="now-card-head"><h2>Partagée avec</h2><span class="person-count now-num">{{ rows|length }}</span><p><b>Utiliser</b> : la révéler, la copier, plus tard la remplir depuis l'extension. <b>Modifier</b> : en plus, changer sa valeur. Tu peux retirer un partage ; le donner reste à son propriétaire.</p></header>
+      {% if rows %}
+      <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Partagée avec">
+        <table class="hm-table cf-rt">
+          <thead><tr><th scope="col">Avec</th><th scope="col">Niveau</th><th scope="col">Par</th><th scope="col">Depuis</th><th scope="col"><span class="sr">Retirer</span></th></tr></thead>
+          <tbody>
+            {% for x in rows %}<tr><td data-l="Avec"><b><a href="{{ x.href }}">{{ x.name }}</a></b></td><td data-l="Niveau">{{ cf.tag(x.level, "info") }}</td><td data-l="Par">{{ x.via }}</td><td data-l="Depuis" class="fit">{{ x.since }}</td><td class="fit">{{ cf.gesture(x.off) }}</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="hm-pager single">{{ pages(pager) }}</div>
+      {% else %}<p class="now-empty">Personne d'autre que {{ owner }}.</p>{% endif %}
+    </section>
+    <section class="now-card person-list table-block">
+      <header class="now-card-head"><h2>Cartes à usage limité</h2><span class="person-count now-num">{{ cards|length }}</span><p>Ce qu'elle fait passer, sur accord, à quelqu'un qui ne l'a pas : une carte qui expire, sans partage durable.</p></header>
+      {% if cards %}
+      <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Cartes à usage limité">
+        <table class="hm-table cf-rt">
+          <thead><tr><th scope="col">À</th><th scope="col">Reçue</th><th scope="col">Reste</th><th scope="col"><span class="sr">Retirer</span></th></tr></thead>
+          <tbody>
+            {% for c in cards %}<tr><td data-l="À"><b><a href="{{ c.href }}">{{ c.name }}</a></b>{% if c.code %}<small>son code 2FA seul</small>{% endif %}</td><td data-l="Reçue">{{ c.got }}</td><td data-l="Reste">{{ cf.tag(c.left, "warn") }}</td><td class="fit">{{ cf.gesture(c.off) }}</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="hm-pager single">{{ pages(cards_pager) }}</div>
+      {% else %}<p class="now-empty">Aucune en cours.</p>{% endif %}
+    </section>
+  </div>
+  <p class="person-tab-note">Pour une personne qui l'a en partage, elle s'en sert au niveau qu'a réglé son propriétaire.</p>
+</div>

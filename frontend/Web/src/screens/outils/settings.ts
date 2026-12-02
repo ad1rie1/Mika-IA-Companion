@@ -16,16 +16,17 @@ import {
   type ServiceValues,
   type ToolChoice,
 } from "../../api/mcp";
+import { fetchEntries, type VaultEntry } from "../../api/vault";
 import { h } from "../../shell/dom";
-import { closeModal, openModal, toast } from "../../shell/float";
+import { closeModal, openMenu, openModal, toast, type MenuItem } from "../../shell/float";
 import { ico } from "../../shell/icons";
-import { area, backLink, readForm, row, savedFirst, section, seg, showFieldErrors, showRefusal, subTabs, text, toggle } from "../../shared/settings";
+import { area, backLink, readForm, row, savedFirst, section, seg, select, showFieldErrors, showRefusal, subTabs, text, toggle } from "../../shared/settings";
 import { confirmModal, failureText, newNonce, toastFailure } from "../../shared/kit";
 import type { FormValue, Host, Page } from "../../shared/settings";
 import { ofName } from "../../shared/names";
 import { openShareModal, shareWords } from "../../shared/sharing";
 import * as store from "../../shared/store";
-import { CHOICES, headersToRetype, serviceNameProblem, servedOf, stateWords, urlProblem } from "./words";
+import { CHOICES, headersToRetype, managedVault, serviceNameProblem, servedOf, stateWords, urlProblem, VAULT_FIELDS, vaultChange, vaultFormOf, vaultToRetype } from "./words";
 
 const TAB = "#parametres/mcp";
 /** Les bornes de l'API pour brancher un service (`app/domains/tools/api.py`, en caractères) : au-delà, elle refuse. */
@@ -173,6 +174,59 @@ function accessTable(s: Service): string {
     <div class="row tbl-help"><button class="btn xs" type="button" data-act="mcp-share" data-name="${h(s.name)}">${ico("user-plus", "xs")}Partager avec quelqu'un</button><a class="btn xs ghost" href="#parametres/partages">Gérer les partages</a></div></div>`;
 }
 
+/**
+ * « Pris dans le Coffre » (ADR 0329 ; la maquette `maquette/ecrans/coffre-ailleurs.js`) : le jeton (`Authorization:
+ * Bearer …`) ou un en-tête nommé, pris dans une entrée de ton coffre au lieu d'être collé. L'entrée se choisit dans ton
+ * coffre (les tiennes, avec une valeur) ; le service la lit à chaque connexion, quel que soit le réglage de Mika.
+ */
+function vaultRows(s: Service): string {
+  const v = vaultFormOf(s.vault);
+  const others = (s.vault ?? []).length - (managedVault(s.vault) >= 0 ? 1 : 0);
+  const chosen = v.entry
+    ? `<span class="grow"><b data-vault-name>${h(v.name || `Entrée n° ${v.entry}`)}</b>${v.ok ? "" : ' <span class="tag warn">ne l\'accepte plus</span>'}</span>
+       <a class="btn xs ghost" href="#coffre/tout/${v.entry}" data-vault-open>Ouvrir</a>`
+    : '<span class="grow muted" data-vault-name>Aucune entrée choisie</span>';
+  return row("Authentification", "Collée ici, ou prise dans une entrée de ton Coffre : la changer là-bas suffit. Le service la lit à chaque connexion, quel que soit le réglage de Mika (c'est toi qui l'as branché) ; chaque connexion s'inscrit à son historique.",
+    `<div class="mcp-vault">${seg("vault_src", [["colle", "Collé ici"], ["coffre", "Pris dans le Coffre"]], v.src)}</div>`) +
+    row("Ce qu'elle remplit", "Le jeton, ou l'en-tête nommé que le service attend.",
+      `<div class="mcp-vault-kind">${select("vault_kind", [["bearer", "Le jeton (Authorization: Bearer …)"], ["header", "Un en-tête nommé"]], v.kind)}
+       <span data-only="vault_kind:header">${text("vault_header", v.header, 'class="mono" spellcheck="false" maxlength="64" placeholder="X-Api-Key" aria-label="Le nom de l\'en-tête"')}</span></div>`,
+      { only: "vault_src:coffre" }) +
+    row("L'entrée", others ? `Et ${others} autre${others > 1 ? "s" : ""} réglé${others > 1 ? "s" : ""} depuis la console, qui reste${others > 1 ? "nt" : ""}.` : "Une entrée de ton Coffre, avec une valeur.",
+      `<div class="mcp-vault-entry">${chosen}<button class="btn xs" type="button" data-act="mcp-vault-pick" data-name="${h(s.name)}">${ico("key", "xs")}${v.entry ? "Changer" : "Choisir"}</button>
+       <input type="hidden" name="vault_entry" value="${v.entry || ""}"><input type="hidden" name="vault_pick" value="0"></div>`, { only: "vault_src:coffre" });
+}
+
+/** Choisir l'entrée : les tiennes, avec une valeur (ni une note, ni une entrée qu'on te partage). */
+async function pickVaultEntry(name: string, anchor: HTMLElement): Promise<void> {
+  const form = serviceForm(name);
+  if (!form) return;
+  let items: VaultEntry[];
+  try {
+    items = (await fetchEntries({ view: "tout", limit: 200 })).items.filter((e) => e.mine && e.has_secret && e.kind !== "note");
+  } catch (err) {
+    toastFailure(err);
+    return;
+  }
+  const current = Number(form.querySelector<HTMLInputElement>('[name="vault_entry"]')?.value || 0);
+  const choose = (e: VaultEntry) => {
+    const entry = form.querySelector<HTMLInputElement>('[name="vault_entry"]');
+    const pick = form.querySelector<HTMLInputElement>('[name="vault_pick"]');
+    if (!entry || !pick) return;
+    entry.value = String(e.id);
+    pick.value = String(Number(pick.value || 0) + 1);  // un choix redonné compte, même la même entrée (une adresse changée)
+    const said = form.querySelector<HTMLElement>("[data-vault-name]");
+    if (said) said.outerHTML = `<b data-vault-name>${h(e.name)}</b>`;
+    const open = form.querySelector<HTMLAnchorElement>("[data-vault-open]");
+    if (open) open.href = `#coffre/tout/${e.id}`;
+    entry.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  openMenu(anchor, items.length
+    ? [{ header: "Une entrée de ton Coffre" }, ...items.slice(0, 40).map((e): MenuItem => ({
+      label: e.name, icon: e.kind === "cle" ? "key" : "user", checked: e.id === current || undefined, action: () => choose(e) }))]
+    : [{ html: '<div class="mh">Ton Coffre n\'a aucune entrée avec une valeur : ranges-en une d\'abord.</div>' }]);
+}
+
 function ficheView(name: string, host: Host): string {
   const s = list().find((x) => x.name === name);
   if (!s) {
@@ -191,6 +245,7 @@ function ficheView(name: string, host: Host): string {
       row("Adresse", "L'adresse MCP « streamable HTTP » du service, en https.", text("url", s.url, `class="mono" spellcheck="false" maxlength="${MCP_LIMITS.url}"`)) +
       row("En-têtes secrets", s.headers ? "Gardés, jamais réaffichés : laisse vide pour ne pas les changer. Une adresse qui mène à un autre serveur les redemande : ils ne le suivent pas." : "Un par ligne (Authorization: Bearer …), s'il en demande.", area("secret_headers", "", 2, `class="mono" spellcheck="false" maxlength="${MCP_LIMITS.headers}" placeholder="${s.headers ? "gardés — vide : inchangés" : "Authorization: Bearer …"}"`)) +
       (s.headers ? row("Retirer ses en-têtes", "Coché : ils sont effacés à l'enregistrement, rien ne partira plus.", toggle("clear_headers", false)) : "") +
+      (s.vault ? vaultRows(s) : "") +
       row("Actif", "Décoché : plus joint ni offert ; ses réglages restent.", toggle("enabled", s.enabled)) +
       row("Retirer ce service", "Il n'est plus joint ni offert ; ce qu'elle y a lu reste dans sa vie.", `<button class="btn sm danger" type="button" data-act="mcp-remove" data-name="${h(s.name)}">${ico("trash", "sm")}Retirer</button>`),
     sub("service"),
@@ -294,6 +349,7 @@ export function splitChanges(changes: Record<string, FormValue>): { choices: Rec
   const choices: Record<string, ToolChoice> = {};
   const values: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(changes)) {
+    if ((VAULT_FIELDS as readonly string[]).includes(k)) continue;  // `vaultChange` les réunit en `vault`
     if (k.startsWith(TOOL)) {
       if (v === "non" || v === "lecture" || v === "action") choices[k.slice(TOOL.length)] = v;
     } else if (k === "secret_headers" && !v) continue;
@@ -323,13 +379,22 @@ export const mcpPage: Page = {
     })();
     else if (name === "mcp-remove") void remove(service, host);
     else if (name === "mcp-share") void openShareModal(host, { kind: "mcp", key: service });
+    else if (name === "mcp-vault-pick") void pickVaultEntry(service, el);
   },
-  async save(form, changes, _values, item, host) {
+  async save(form, changes, all, item, host) {
     const name = form.dataset.name ?? item ?? "";
     const { choices, values } = splitChanges(changes);
-    // une adresse qui mène ailleurs : ses en-têtes gardés se redonnent ou se retirent (le serveur refuserait sinon)
+    // une adresse qui mène ailleurs : ses en-têtes gardés se redonnent ou se retirent, ce qu'il prend dans le coffre se
+    // choisit de nouveau (le serveur refuserait sinon)
     const before = list().find((x) => x.name === name);
-    const retype = before ? headersToRetype(changes, before.headers, before.url) : {};
+    const retype = before ? { ...headersToRetype(changes, before.headers, before.url), ...vaultToRetype(changes, before.vault, before.url) } : {};
+    const vault = before ? vaultChange(before.vault, changes, all) : null;
+    if (vault && "errors" in vault) {
+      const rest = showFieldErrors(form, vault.errors);
+      toast(rest.length ? rest.join(" ; ") : "Ce qu'il prend dans ton Coffre n'est pas complet.", { ico: "alert", duration: 5200 });
+      return false;
+    }
+    if (vault) values.vault = vault.vault;
     if (Object.keys(retype).length) {
       const rest = showFieldErrors(form, retype);
       toast(rest.length ? `L'adresse a changé : ${rest.join(" ; ")}` : "L'adresse a changé : redonne ses en-têtes secrets, ou retire-les (ils ne partent pas vers un autre serveur).", { ico: "alert", duration: 5200 });

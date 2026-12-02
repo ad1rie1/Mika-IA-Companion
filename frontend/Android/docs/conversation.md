@@ -53,6 +53,10 @@ s'ouvre depuis sa barre.
   message est borné. Un voyage que la note dit changé depuis sa lecture se relit. Les miniatures :
   `docs/carte-maplibre.md`.
 - La bulle 📍 n'en est pas une (`LookedNote`) : `docs/position-et-messages.md`.
+- Ses notes du coffre (`vault`, `vault_code`, ADR 0329) : une ligne rose au-dessus de sa bulle, la carte « mot de
+  passe » ou celle du code 2FA sous sa dernière bulle, lues à ta session (une carte de 24 h qu'on te tend arrive
+  ainsi) ; révéler et copier demandent l'empreinte, comme « Faire passer » et « Partager durablement » sur une carte
+  d'accord du coffre. La note ne garde que le nom et la référence : `docs/coffre.md`.
 
 ## Le mode pro (ADR 0116), pour une opératrice
 
@@ -83,7 +87,7 @@ s'ouvre depuis sa barre.
   `teams/replies` pour les nommer.
 - **« Tout accepter »** (ADR 0170), en mode pro pour une opératrice, au-dessus de deux accords ou plus : chaque accord
   qu'« Accepter » permettrait, un à la fois (chacun attend sa réponse), avec l'empreinte de la carte montrée ; une
-  carte changée entre-temps reste à la personne.
+  carte changée entre-temps reste à la personne. Jamais une carte du coffre (`vault.*`) : elles se décident une à une.
 - La trame `approvals` est la liste entière et remplace la précédente ; chaque connexion repart d'une liste vide.
 
 ## Rechercher (`Route.Search`)

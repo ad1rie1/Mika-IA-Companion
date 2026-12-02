@@ -76,6 +76,7 @@ MENU = (
     MenuGroup("Outils", "tools", (
         MenuLink("Ses outils", "outils", hint="Ce qu'elle peut faire, d'où ça vient"),
         _link("forge"),  # les apps forgées
+        _link("vault"),  # le coffre de chacun (ADR 0329)
     ), question="Que peut-elle faire, et pour qui ?"),
     MenuGroup("Connexions extérieures", "plug", (
         _link("senses"),  # ses sens

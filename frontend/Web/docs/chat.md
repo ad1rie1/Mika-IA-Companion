@@ -50,6 +50,8 @@ opératrice, le mode pro en plus. C'est l'écran d'accueil (`#chat`).
 - Au-dessus du champ ; leurs règles sont dans `ui/approvals.ts`.
 - Un ajout à l'agenda (`agenda.write`, ADR 0309) montre l'événement qu'elle ajouterait (lu dans
   `GET …/agenda/proposals`) et « Modifier » ; ses boutons sont ceux de toute carte (`screens/agenda/chat.ts`).
+- Une carte du coffre (`vault.pass`, `vault.link`, `vault.use`, ADR 0329) prend la forme de sa maquette ; « Tout
+  accepter » ne l'accepte jamais d'office (`screens/coffre/chat.ts`, `docs/coffre.md`).
 - Sur un téléphone, plusieurs liens se replient sous une ligne qui les déplie, et la bande des cartes défile au-delà
   d'une hauteur : le fil reste lisible.
 
@@ -68,6 +70,12 @@ opératrice, le mode pro en plus. C'est l'écran d'accueil (`#chat`).
 - `look`, `map`, `trip` (`backend/docs/protocole-chat.md` § 4), gardées avec le message : chacune devient une
   miniature sous ses bulles, qui s'ouvre dans l'écran Carte (`docs/map.md`). Une sorte inconnue s'ignore ; une note
   vidée (un regard oublié, un voyage supprimé) ne montre rien.
+
+## Ses notes du coffre (ADR 0329)
+
+- `vault`, `vault_code` : une ligne au-dessus de sa bulle, une carte dessous (le mot de passe, le code 2FA), lue à ta
+  session ; la note se garde avec le message, jamais ce que la carte montre (`screens/coffre/chat.ts`,
+  `docs/coffre.md`).
 
 ## Pour une opératrice
 

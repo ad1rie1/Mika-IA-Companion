@@ -6,7 +6,7 @@ depuis un autre écran (« Comment ça part » de Teams, la règle d'envoi de Pa
 
 | | |
 |---|---|
-| Code | `app/src/main/java/fr/qwartz/mika/ui/tools/` : `ToolsScreen.kt` (les onglets, `Route.Tools(tab)`), `RightsTab.kt`, `ServicesTab.kt`, `ToolSheets.kt`, `McpPages.kt` (Paramètres › Services MCP) ; « Tes agendas » : `app/src/main/java/fr/qwartz/mika/ui/agenda/AgendaRightsScreen.kt` |
+| Code | `app/src/main/java/fr/qwartz/mika/ui/tools/` : `ToolsScreen.kt` (les onglets, `Route.Tools(tab)`), `RightsTab.kt`, `ServicesTab.kt`, `ToolSheets.kt`, `McpPages.kt` (Paramètres › Services MCP ; son jeton pris dans le Coffre : `McpVault.kt`) ; « Tes agendas » : `app/src/main/java/fr/qwartz/mika/ui/agenda/AgendaRightsScreen.kt` |
 | Données | `app/src/main/java/fr/qwartz/mika/data/moi/tools/` (`ToolsApi`, `ToolsRules`, `ToolsSettingsRules`) |
 | Protocole | `backend/docs/protocole-moi/outils.md` (§ 6) ; les services : `backend/docs/protocole-moi/services-mcp.md` (§ 8) |
 | Le web | `frontend/Web/docs/outils.md` |

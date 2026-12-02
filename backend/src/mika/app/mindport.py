@@ -10,7 +10,8 @@ l'import de ce module, qui en fait une classe : aucune ne l'importe.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Sequence
+import logging
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 from typing import Any
 
@@ -30,6 +31,7 @@ from mika.contracts.entry import (
     Admission,
     Efforts,
     HistoryRow,
+    MessageNote,
     SharedDownload,
     SharedMeta,
     StrandItem,
@@ -47,6 +49,7 @@ from mika.kernel.frame import Audience, Frame
 from mika.ports.shares import MAX_SHARE_BYTES, valid_id
 from mika.runtime import decisions, health, operations
 from mika.runtime.bootstrap import Kernel, ReadOnlyStore
+from mika.runtime.boundary import call
 from mika.vocab.circadian import day_fr
 from mika.vocab.episodes import PRO
 
@@ -87,12 +90,23 @@ def journal_title(day: str, today: date) -> str:
     return f"Son journal du {day_fr(date.fromisoformat(day))}"
 
 
+log = logging.getLogger("mika.port")
+
 #: la part de chaque domaine qui en a une (ADR 0310, ``PortPart``), dans l'ordre des fiches
 PORTS = tuple(part(d.port, "PORT") for d in DOMAINS if d.port is not None)
 #: leurs méthodes, que ``KernelPort`` mêle aux siennes
 MIXED: tuple[type, ...] = tuple(p.methods for p in PORTS if p.methods is not None)
 #: ce que chacune ajoute à ce que le panneau d'une personne dit, pour une propriétaire, du travail en cours
 WORKS = tuple(p.work for p in PORTS if p.work is not None)
+#: ce que chacune dit des petites bulles de ses paroles (``PortPart.notes``)
+NOTES = tuple(p.notes for p in PORTS if p.notes is not None)
+#: qui peut accepter une demande de chaque capacité qui le dit (``PortPart.decides`` : le propriétaire d'une entrée du
+#: coffre, ADR 0329)
+DECIDES: dict[str, Callable[..., bool]] = {cap: fn for p in PORTS for cap, fn in p.decides.items()}
+#: ce qu'une carte d'accord du chat peut décider d'autre, par capacité (``PortPart.choices``)
+CHOICES: dict[str, Mapping[str, str]] = {cap: dict(c) for p in PORTS for cap, c in p.choices.items()}
+#: ce que rend une décision qu'un domaine réserve à une autre personne (``DECIDES``)
+FORBIDDEN = "forbidden"
 
 
 class KernelPort(*MIXED):
@@ -103,6 +117,15 @@ class KernelPort(*MIXED):
         self.kernel = kernel
         self._store = ReadOnlyStore(kernel.deps.store)
         self._life = ""
+
+    def notes(self, ids: Sequence[str]) -> list[MessageNote]:
+        """Les petites bulles de ce qu'elle a fait en écrivant ses messages (ADR 0119), dans l'ordre des références :
+        chaque domaine dit celles qu'il reconnaît (``PortPart.notes`` : un lieu regardé, un voyage, une entrée du coffre
+        passée) ; une référence que personne ne reconnaît n'y est pas."""
+        found: dict[str, MessageNote] = {}
+        for said in NOTES:
+            found.update({n.id: n for n in said(self.kernel, self._store, ids)})
+        return [found[ref] for ref in ids if ref in found]
 
     def life(self) -> str:
         """L'empreinte de sa vie : un condensé de l'identifiant du premier événement du journal (sa genèse). Une
@@ -362,10 +385,25 @@ class KernelPort(*MIXED):
                              seen: str = "") -> str:
         """Approuver ou refuser un effet en attente (``runtime/decisions.py``) : ``approved``,
         ``rejected``, ``unknown`` (inconnu ou déjà décidé), ``changed`` (ce qui partirait a
-        changé depuis qu'on l'a lu) ou ``blocked`` (ça ne peut pas partir tel quel)."""
+        changé depuis qu'on l'a lu), ``blocked`` (ça ne peut pas partir tel quel) ou ``forbidden`` (un domaine
+        réserve son accord à une autre personne : ``PortPart.decides`` — une demande sur le coffre de quelqu'un ne
+        s'accepte que par lui, ADR 0329 ; la refuser, l'arrêter, reste permis)."""
+        if approved and not self.may_accept(proposal, by):
+            return FORBIDDEN
         got = await decisions.decide(self.kernel.mind, self.kernel.ports, proposal, approved, by=by, note=note,
                                      seen=seen)
         return got.status
+
+    def may_accept(self, proposal: int, by: str) -> bool:
+        """L'adresse ``by`` peut-elle accepter cette demande ? Oui, sauf si le domaine de sa capacité réserve son
+        accord à une autre personne (``DECIDES``)."""
+        frame = self.kernel.mind.frame()
+        pending = frame.state("runtime").effects.get(proposal)
+        rule = DECIDES.get(pending.capability) if pending is not None else None
+        if rule is None:
+            return True
+        got = call(rule, frame, rt.proposal_args(pending.args_json), by, label=f"qui accepte {pending.capability}")
+        return got is True
 
     async def approval_cards(self, handle: str) -> list[dict[str, Any]]:
         """Les cartes d'accord de cette adresse (ADR 0064) : les effets en attente dont elle seule décide, dans le
@@ -391,7 +429,9 @@ class KernelPort(*MIXED):
                           "expires_at": expires // 1000 if expires else None,
                           # ce qu'elle veut faire, et le brouillon qu'elle a écrit : un client qui relit ses
                           # brouillons là où ils partiront y mène plutôt que de les décider ici (ADR 0191)
-                          "capability": pending.capability, "draft": str(args.get("draft") or "")[:100]})
+                          "capability": pending.capability, "draft": str(args.get("draft") or "")[:100],
+                          # ce que la carte peut décider d'autre qu'accepter ou refuser (``share``, ADR 0329)
+                          "choices": sorted(CHOICES.get(pending.capability, {}))})
         return cards
 
     async def judge(self, handle: str, seq: int, verdict: str, comment: str) -> str:
@@ -424,6 +464,43 @@ class KernelPort(*MIXED):
             return decisions.CHANGED  # accepter sans dire ce qu'on a lu : jamais
         return await self.resolve_effect(proposal, approved, by=handle, seen=seen,
                                          note="" if approved else "refusé dans la conversation")
+
+    async def choose_card(self, handle: str, proposal: int, choice: str, seen: str) -> str:
+        """Une carte décidée dans le chat autrement qu'en l'acceptant ou la refusant (``PortPart.choices`` : faire
+        passer une entrée du coffre en la partageant durablement, ``share``) : aux mêmes conditions qu'``decide_card``
+        — l'adresse à qui elle est adressée, tant qu'elle vaut, telle qu'elle était montrée —, par l'action que le
+        domaine nomme, au nom de cette adresse (auditée sous ``moi.<action>``). ``approved`` (la demande est
+        acceptée par ce choix), ``unknown``, ``changed``, ``blocked``, ``expired``, ``forbidden`` ou ``invalid`` (pas un
+        choix de cette carte)."""
+        frame = self.kernel.mind.frame()
+        pending = frame.state("runtime").effects.get(proposal)
+        if pending is None:
+            return decisions.UNKNOWN
+        args = rt.proposal_args(pending.args_json)
+        if not handle or args.get(rt.DECIDER) != handle:
+            return FORBIDDEN
+        action = CHOICES.get(pending.capability, {}).get(choice)
+        if action is None:
+            return "invalid"
+        expires = rt.arg_int(args, rt.EXPIRES)
+        if expires and self.kernel.mind.clock.now() > expires:
+            return "expired"
+        if not self.may_accept(proposal, handle):
+            return FORBIDDEN
+        shown = await decisions.preview(self.kernel.mind, self.kernel.ports, pending.capability, pending.args_json)
+        if shown is not None and shown.blocked:
+            return decisions.BLOCKED
+        if not seen or (shown is not None and seen != shown.digest):
+            return decisions.CHANGED  # jamais sans dire ce qu'on a lu, ni sur autre chose
+        # un formulaire tel que la console l'envoie : la demande et ce qui a été lu en valeurs fixes, rien de rendu
+        # (l'action garde ses défauts : un partage pour s'en servir)
+        form = {"proposal": [str(proposal)], "seen": [seen], operations.FIXED_FIELD: ["proposal", "seen"],
+                forms.RENDERED: []}
+        outcome = await operations.perform(self.kernel, action, form, by=handle, via=operations.SPACE)
+        if outcome.ok:
+            return decisions.APPROVED
+        log.info("carte %s : « %s » n'a pas abouti : %s", proposal, choice, outcome.message)
+        return decisions.UNKNOWN  # décidée entre-temps, ou plus à elle de décider : l'action le revérifie
 
     def person_panel(self, handle: str) -> dict[str, Any] | None:
         frame = self.kernel.mind.frame()

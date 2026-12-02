@@ -152,6 +152,9 @@ def create_app(port: MindPort, accounts: Accounts, hub: Hub, cfg: WebConfig | No
                                            by=account.handle, note=str(data.get("note") or "")[:500])
         if status == "unknown":
             return JSONResponse({"error": "Action inconnue ou déjà décidée."}, status_code=404)
+        if status == "forbidden":  # une demande que seul un autre accepte (le coffre de quelqu'un, ADR 0329)
+            return JSONResponse({"error": "Seule la personne concernée accepte cette demande ; tu peux la refuser.",
+                                 "status": status}, status_code=403)
         if status in ("changed", "blocked"):  # ce qui partirait n'est plus ce qui a été proposé
             return JSONResponse({"error": "Ce qui partirait a changé ou ne peut pas partir tel quel : décide depuis "
                                           "la console, qui le montre.", "status": status}, status_code=409)

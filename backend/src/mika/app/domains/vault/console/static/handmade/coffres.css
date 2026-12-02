@@ -1,0 +1,208 @@
+/* Outils › Coffres (ADR 0329, lot D ; app/domains/vault/console/, templates/handmade/coffres/ et fiches/coffre_*) : ce
+   qui manque au vocabulaire de la console (console.css, handmade/base.css) pour un coffre, d'après la maquette validée
+   (output/maquette-coffre-console/coffre.css) — la couleur d'une catégorie, le carré d'une entrée, les quatre niveaux de
+   Mika, la carte d'un coffre par personne, une table qui se lit en fiches sur un téléphone. Toutes les couleurs viennent
+   des jetons de console.css, sauf celles des catégories (choisies par leur propriétaire, les mêmes que le client web) ;
+   le rose est à elle. Aucun style en ligne (la CSP) : une couleur est une classe. */
+
+/* ── Les couleurs des catégories ──────────────────────────────────────────────── */
+:root {
+  --cf-indigo: #4f46e5; --cf-bleu: #1f6fd0; --cf-sarcelle: #0f8b80; --cf-vert: #1e9a4b; --cf-ambre: #c08406;
+  --cf-orange: #e26a1b; --cf-violet: #8b5cf6; --cf-ardoise: #66748a; --cf-rose: #c4306a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --cf-indigo: #a3a0ff; --cf-bleu: #62a8ff; --cf-sarcelle: #3fcbbb; --cf-vert: #55cf86; --cf-ambre: #f0c04e;
+    --cf-orange: #ff9a57; --cf-violet: #b89dff; --cf-ardoise: #9aa6b8; --cf-rose: #ff76a5;
+  }
+}
+:root[data-theme="dark"] {
+  --cf-indigo: #a3a0ff; --cf-bleu: #62a8ff; --cf-sarcelle: #3fcbbb; --cf-vert: #55cf86; --cf-ambre: #f0c04e;
+  --cf-orange: #ff9a57; --cf-violet: #b89dff; --cf-ardoise: #9aa6b8; --cf-rose: #ff76a5;
+}
+.c-indigo { --c: var(--cf-indigo); } .c-bleu { --c: var(--cf-bleu); } .c-sarcelle { --c: var(--cf-sarcelle); }
+.c-vert { --c: var(--cf-vert); } .c-ambre { --c: var(--cf-ambre); } .c-orange { --c: var(--cf-orange); }
+.c-violet { --c: var(--cf-violet); } .c-ardoise { --c: var(--cf-ardoise); }
+
+/* ── Une catégorie, une entrée, une personne ──────────────────────────────────── */
+.cf-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: var(--radius-xs); background: var(--c, var(--muted)); }
+.cf-catname { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.cf-av { display: inline-grid; flex: none; place-items: center; width: 28px; height: 28px; border: 1px solid color-mix(in srgb, var(--c) 32%, transparent);
+  border-radius: var(--radius-sm); background: color-mix(in srgb, var(--c) 12%, var(--surface)); color: var(--c);
+  font: 650 11px/1 var(--font); letter-spacing: .02em; vertical-align: middle; }
+.cf-av.big { width: 34px; height: 34px; font-size: 12.5px; }
+.cf-pav { display: inline-grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent-soft);
+  color: var(--accent); font: 650 13px/1 var(--display); }
+.page-title-row > .cf-av { align-self: center; }
+
+/* ── Les quatre niveaux de Mika ───────────────────────────────────────────────── */
+.cf-lv { display: inline-block; padding: 1px 8px; border: 1px solid transparent; border-radius: var(--radius-sm); font-size: 12px; font-weight: 600;
+  line-height: 1.5; white-space: nowrap; }
+.cf-lv.lv-invisible { border-color: var(--border-strong); border-style: dashed; color: var(--muted); }
+.cf-lv.lv-connait { background: var(--sunken); color: var(--text-2); }
+.cf-lv.lv-accord { background: var(--warn-bg); color: var(--warn); }
+.cf-lv.lv-seule { background: color-mix(in srgb, var(--cf-rose) 12%, var(--surface)); color: var(--cf-rose); }
+.cf-lv.own { text-decoration: underline dotted; text-underline-offset: 3px; }
+
+/* ── Tous les coffres : une carte par personne ─────────────────────────────────── */
+.cf-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: start; }
+.cf-person { display: grid; gap: 12px; align-content: start; }
+.cf-person-head { display: flex; align-items: center; gap: 10px; }
+.cf-person-head > div { flex: 1; min-width: 0; }
+.cf-person-head h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; font: 600 15px/1.3 var(--display); }
+.cf-person-head h2 a { color: var(--text); }
+.cf-person-head h2 a:hover { color: var(--accent); }
+.cf-person-head p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+.cf-revoir { flex: none; padding: 2px 8px; border-radius: var(--radius-sm); background: var(--warn-bg); color: var(--warn); font-size: 12px; font-weight: 600; }
+.cf-revoir:hover { text-decoration: none; filter: brightness(.95); }
+.cf-cats { display: grid; margin: 0; padding: 0; list-style: none; }
+.cf-cats li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 6px 0;
+  border-top: 1px solid var(--border); font-size: 13px; }
+.cf-cats li:first-child { border-top: 0; padding-top: 0; }
+.cf-cat-n { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cf-cat-n > span:last-child { min-width: 0; }
+.cf-cat-n b { font-weight: 500; }
+.cf-cat-n small { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+.cf-cat-c { min-width: 2ch; color: var(--text-2); text-align: right; }
+.cf-pfacts { display: grid; gap: 4px; margin: 0; padding-top: 10px; border-top: 1px solid var(--border); font-size: 12.5px; }
+.cf-pfacts > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; }
+.cf-pfacts dt { color: var(--muted); }
+.cf-pfacts dd { min-width: 0; margin: 0; color: var(--text-2); }
+.cf-person-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 13px; }
+.cf-person-foot a:last-child { margin-left: auto; }
+.cf-person-wait { color: var(--warn); font-weight: 600; }
+
+/* ── Les tables : une entrée, ses sites, ses partages ─────────────────────────── */
+.cf-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.cf-bar > .hm-chips { margin: 0; }
+.cf-search input { width: min(100%, 320px); }
+.cf-ent { display: inline-flex; align-items: center; gap: 10px; color: var(--text); }
+.cf-ent b { display: block; font-weight: 600; }
+.cf-ent small { display: block; color: var(--muted); font-size: 11.5px; }
+.cf-ent:hover { text-decoration: none; }
+.cf-ent:hover b { color: var(--accent); }
+.cf-tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0 38px; }
+.cf-sites { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.cf-sites code, .cf-rt td > code, .cf-facts code { padding: 1px 6px; border: 1px solid var(--border); border-radius: var(--radius-xs); background: transparent;
+  font-size: 11.5px; white-space: nowrap; }
+.hm-table td small, .hm-table th small { display: block; color: var(--muted); font-size: 11.5px; font-weight: 400; }
+.hm-table tr.t-danger td:first-child { box-shadow: inset 2px 0 var(--danger); }
+.cf-entries td { vertical-align: middle; }
+.cf-entries td:first-child { min-width: 220px; }
+.cf-apps td:first-child { min-width: 170px; }
+.cf-depart input, .cf-depart select { width: 100%; }
+
+/* ── La fiche d'une entrée ─────────────────────────────────────────────────────── */
+.cf-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--now-gap, 16px); align-items: start; }
+.cf-facts { display: grid; gap: 7px; margin: 0; font-size: 13px; }
+.cf-facts > div { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.cf-facts dt { color: var(--muted); }
+.cf-facts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.cf-facts dd .cf-av { margin-right: 4px; }
+.cf-sealed { display: inline-block; margin-right: 6px; padding: 0 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-xs);
+  color: var(--text-2); font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+.cf-big { margin: 0 0 8px; }
+.cf-big .cf-lv { padding: 3px 10px; font-size: 13.5px; }
+.cf-lede { max-width: 92ch; margin: 0 0 6px; color: var(--text-2); font-size: 13.5px; line-height: 1.55; }
+.cf-more { margin: 8px 0 0; font-size: 13px; }
+.cf-feed::before { left: 133px; }
+.cf-feed li { grid-template-columns: 120px minmax(0, 1fr); }
+.cf-feed-sub { color: var(--muted); font-size: 12px; }
+.cf-know { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.cf-know li { padding-left: 12px; border-left: 2px solid color-mix(in srgb, var(--cf-rose) 45%, var(--border)); }
+.cf-know small { display: block; color: var(--muted); font-size: 11.5px; }
+.cf-quote { color: var(--text); font-style: italic; }
+.cf-tools { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 12px 0 0; color: var(--text-2); font-size: 12.5px; }
+.cf-tools code { font-size: 12px; }
+.cf-rights td, .cf-rights th { white-space: nowrap; }
+.cf-rights .num { color: var(--muted); }
+.cf-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; font-size: 13px; }
+.cf-pending { box-shadow: inset 3px 0 var(--warn); padding-left: 12px !important; }
+.cf-pending-card { box-shadow: inset 3px 0 var(--warn); }
+.cf-sum { margin-top: 10px; align-items: baseline; }
+.cf-sum a { margin-left: auto; }
+
+/* ── Réglages › Droits › Coffres ───────────────────────────────────────────────── */
+.cf-rgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px 32px; }
+.cf-rcol h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; font: 600 14px/1.3 var(--display); }
+.cf-rcol .cf-pav { width: 24px; height: 24px; font-size: 11px; }
+.cf-rcats li { grid-template-columns: minmax(0, 1fr) auto auto; }
+.cf-rcats li.cf-sub { padding-left: 18px; }
+.cf-rcats .rights-link { font-size: 12.5px; }
+.cf-arrow { color: var(--muted); }
+.cf-foot { margin: 8px 0 0; font-size: 12.5px; }
+
+/* ── Paramètres ────────────────────────────────────────────────────────────────── */
+.cf-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; font-size: 13px; }
+.cf-sources { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 8px; }
+.cf-source { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); font-size: 13px; }
+.cf-source input { margin-top: 2px; }
+.cf-source small { display: block; color: var(--muted); font-size: 12px; }
+.cf-row-actions { margin: 10px 0 0; }
+.hm-subpanes > .mailset-row { padding-top: 0; border-top: 0; }
+.mailset .form > .form-actions { margin-top: 18px; }
+
+/* ── Écrans plus étroits ──────────────────────────────────────────────────────── */
+@media (max-width: 1000px) {
+  .cf-two { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  /* une table se lit en fiches : chaque cellule dit son en-tête */
+  .cf-rt thead { display: none; }
+  .cf-rt, .cf-rt tbody { display: block; }
+  .cf-rt tr { display: grid; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .cf-rt tr:last-child { border-bottom: 0; }
+  .cf-rt td, .cf-rt th { display: block; padding: 0 2px; border: 0; text-align: left; white-space: normal; }
+  .cf-rt tr { gap: 4px; }
+  .cf-rt td[data-l], .cf-rt th[data-l] { position: relative; padding-left: 116px; line-height: 1.45; }
+  .cf-rt td[data-l]::before, .cf-rt th[data-l]::before { content: attr(data-l); position: absolute; top: auto; left: 2px; width: 106px;
+    color: var(--muted); font-size: 12px; font-weight: 400; }
+  .cf-rt td[data-l] small { display: inline; margin-left: 4px; }
+  .cf-rt tr > :first-child { display: block; margin-bottom: 2px; padding-left: 2px; }
+  .cf-rt td:has(> .cf-nil:only-child), .cf-rt td:has(> .now-muted:only-child:empty) { display: none; }
+  .cf-rt tr > :first-child::before { display: none; }
+  .cf-rt td.num { text-align: left; }
+  .cf-rt td:empty { display: none; }
+  .hm-table.cf-rt tbody tr:hover td { background: transparent; }
+  .cf-entries td:first-child, .cf-apps td:first-child { min-width: 0; }
+  .cf-tags { margin-left: 38px; }
+  .cf-facts > div, .cf-pfacts > div { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+  .cf-feed::before { left: 95px; }
+  .cf-feed li { grid-template-columns: 82px minmax(0, 1fr); }
+  .cf-person-foot a:last-child { margin-left: 0; }
+  .cf-search, .cf-search input { width: 100%; }
+}
+
+/* ── Une liste défile dans son cadre ───────────────────────────────────────────── */
+.cf-entries td { padding-top: 7px; padding-bottom: 7px; }
+.cf-entries .cf-av { width: 26px; height: 26px; }
+@media (min-width: 1001px) {
+  .cf-frame { max-height: max(300px, calc(100vh - 480px)); overflow: auto; }
+  .cf-frame thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+}
+.cf-person .cf-cat-n small { display: inline; }
+.cf-person { gap: 10px; }
+.cf-ent b { white-space: nowrap; }
+.cf-person .cf-cats li { padding: 4px 0; }
+.note.cf-note1 b { display: inline; margin: 0 4px 0 0; }
+.cf-apps td:nth-child(2) > a { white-space: nowrap; }
+.cf-apps td:first-child { min-width: 190px; }
+.cf-depart .cf-catname select { width: auto; }
+.cf-rcats small { display: inline; }
+.cf-rcats li { padding: 4px 0; }
+.now-page > *, .cf-two > *, .now-stack > * { min-width: 0; }
+@media (max-width: 700px) {
+  .hm-table.cf-rt td, .hm-table.cf-rt th { padding-top: 1px; padding-bottom: 1px; }
+  .hm-table.cf-rt tr > :first-child { padding-bottom: 4px; }
+}
+
+/* ── Ce que la maquette ne montrait pas ────────────────────────────────────────── */
+.c-rose { --c: var(--cf-rose); }
+.cf-settings .hm-subpanes .mailset-row { padding-top: 0; border-top: 0; }
+.cf-settings .cf-wide .check-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 6px 16px; }
+.cf-records { min-width: 0; }
+.cf-records > .now-card { margin: 0; }
+.page-title-row > .cf-av.big { width: 34px; height: 34px; }
+.cf-pending-card { padding-left: 16px; }
+.cf-person-foot a:only-child { margin-left: auto; }
+.cf-rcats .cf-exact { display: block; margin-top: 2px; color: var(--text-2); }

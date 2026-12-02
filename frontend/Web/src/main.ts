@@ -17,6 +17,7 @@ import "./styles/ecrans/carte.css";
 import "./styles/ecrans/parametres.css";
 import "./styles/ecrans/agenda.css";
 import "./styles/ecrans/apps.css";
+import "./styles/ecrans/coffre.css";
 import "./styles/app.css";
 
 import { API_BASE, logout, whoami, WS_URL, type AuthState } from "./network/api";
@@ -32,6 +33,7 @@ import { followChanges } from "./shared/store";
 import { agendaScreen } from "./screens/agenda";
 import { appsScreen } from "./screens/apps";
 import { carteScreen } from "./screens/carte";
+import { coffreScreen } from "./screens/coffre";
 import { ChatScreen } from "./screens/chat/chat";
 import { contactsScreen } from "./screens/contacts";
 import { mailScreen } from "./screens/mail";
@@ -110,6 +112,8 @@ function startApp(state: AuthState, loginRoot: HTMLElement, appRoot: HTMLElement
   shell.register(telephoneScreen(shell, { ask }));
   shell.register(agendaScreen(shell, { ask }));
   shell.register(contactsScreen(shell, { ask }));
+  // le Coffre, après Contacts (ADR 0329) ; sur un téléphone, sous « Plus »
+  shell.register(coffreScreen(shell));
   shell.register(carteScreen(shell, { ask }));
   shell.register(parametresScreen(shell));
   shell.start();

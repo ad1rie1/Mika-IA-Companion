@@ -10,9 +10,12 @@ compte, pas soi, pas qui l'a déjà : ``not_hers_already``), à quel niveau, l'a
 avec ses partages (une boîte, un compte Teams : leur fiche porte ``shares``) fait sa part par ``kept_in_settings``, en
 ne disant que ce qui est à elle.
 
-Tous se lisent ici, dans les réglages (``every_share``) : Réglages › Droits › Partages les montre tous ; Paramètres ›
-Partages (``list_shares``) et l'onglet Comptes de la fiche d'une personne y lisent ce qu'une personne donne et ce
-qu'elle reçoit, triés une fois par ``given_and_received`` (la règle « à elle » de ``vocab.ownership.holds``). Une
+Tous se lisent ici, dans les réglages (``every_share``) — et, pour une sorte dont la base tient les partages (le
+coffre : ``SharingPart.stored``), dans sa base, quand on lui passe les ports : Réglages › Droits › Partages les montre
+tous ; Paramètres › Partages (``list_shares``) et l'onglet Comptes de la fiche d'une personne y lisent ce qu'une
+personne donne et ce qu'elle reçoit, triés une fois par ``given_and_received`` (la règle « à elle » de
+``vocab.ownership.holds``). Une sorte a les niveaux de tous (lire, préparer, s'en servir), ou les siens
+(``SharingPart.levels``). Une
 seule écriture range chaque partage (``write_share``, la ``write`` de sa part) : celle de son propriétaire, et celle
 de l'opérateur qui le retire dans Réglages › Droits › Partages (ADR 0210) — seul le propriétaire le donne, jamais la
 console.
@@ -38,7 +41,7 @@ from mika.vocab.ownership import holds
 
 #: ce qui se partage, dans l'ordre où les partages se lisent : une sorte par domaine, que sa part dit (``SharingPart``) ;
 #: le refus d'une sorte inconnue les énumère dans cet ordre (``set_share``)
-KINDS = ("mail", "teams", "mcp", "agenda")
+KINDS = ("mail", "teams", "mcp", "agenda", "coffre")
 LEVELS = tuple(level for level, _label in SHARES)
 #: une clé fait au plus tant de caractères, sauf ce qu'en dit sa sorte (``SharingPart.key_limit``)
 KEY_LIMIT = 40
@@ -91,14 +94,24 @@ def _name(call: Call, person: str) -> str:
     return getattr(view, "name", "") or person
 
 
-def every_share(settings: Any, names: Mapping[str, str] | None = None) -> list[Shared]:
+def every_share(settings: Any, names: Mapping[str, str] | None = None,
+                port: Callable[[str], Any] | None = None) -> list[Shared]:
     """Tous les partages, sorte par sorte dans l'ordre de ``KINDS``, chacune ressource par ressource
     (``SharingPart.every``) ; ``names`` : le nom des ressources que les réglages ne tiennent pas (``resource_names`` :
-    celui des agendas), sinon leur clé courte — ce que chaque personne lit sous « Partagé avec toi »."""
+    celui des agendas), sinon leur clé courte — ce que chaque personne lit sous « Partagé avec toi ». ``port`` (un port
+    du noyau, par son nom) : ce que la base d'une sorte tient aussi (``SharingPart.stored`` : le coffre)."""
     out: list[Shared] = []
     for found in parts().values():
         out += found.every(settings, names)
+        if found.stored is not None and port is not None:
+            out += found.stored(port)
     return out
+
+
+def levels_of(kind: str) -> tuple[tuple[str, str], ...]:
+    """Les niveaux d'une sorte (code, libellé) : les siens, sinon ceux de toutes (``vocab.access.SHARES``)."""
+    found = parts().get(kind)
+    return found.levels if found is not None and found.levels else SHARES
 
 
 def given_and_received(shares: Iterable[Shared], person: str, *, owner: bool) -> tuple[list[Shared], list[Shared]]:
@@ -204,10 +217,19 @@ async def list_shares(call: Call) -> dict[str, Any]:
     if settings is None:
         return {"given": [], "received": []}
     names = resource_names(call.port)
-    given, received = given_and_received(every_share(settings, names), call.me.person, owner=call.me.owner)
+    given, received = given_and_received(every_share(settings, names, call.port), call.me.person,
+                                         owner=call.me.owner)
+
+    def levels(s: Shared) -> dict[str, Any]:
+        """Son niveau en mots, et ceux que sa sorte permet (le coffre : utiliser, modifier) — ce qu'un écran propose
+        pour le changer, sans les deviner."""
+        allowed = levels_of(s.kind)
+        return {"level_label": dict(allowed).get(s.level, s.level),
+                "levels": [{"code": code, "label": label} for code, label in allowed]}
+
     return {"given": [{"kind": s.kind, "key": s.key, "title": s.title, "person": s.person,
-                       "name": _name(call, s.person), "level": s.level} for s in given],
-            "received": [{"kind": s.kind, "key": s.key, "title": s.title, "level": s.level,
+                       "name": _name(call, s.person), "level": s.level, **levels(s)} for s in given],
+            "received": [{"kind": s.kind, "key": s.key, "title": s.title, "level": s.level, **levels(s),
                           "owner_name": sharer(call.frame, s, lambda p: _name(call, p))} for s in received]}
 
 
@@ -242,8 +264,9 @@ async def set_share(call: Call) -> dict[str, Any]:
     level = call.arg("level", limit=20)
     if kind not in KINDS:
         raise Denied(400, f"« kind » : {either(KINDS)}.")
-    if level and level not in LEVELS:
-        raise Denied(400, "« level » : lire, preparer ou servir (vide : retirer).")
+    allowed = [code for code, _label in levels_of(kind)]
+    if level and level not in allowed:
+        raise Denied(400, f"« level » : {either(allowed)} (vide : retirer).")
     settings = settings_of(call)
     if not person:
         raise Denied(400, "« person » : la personne avec qui tu partages.", {"person": "valeur requise"})
@@ -256,7 +279,8 @@ async def set_share(call: Call) -> dict[str, Any]:
         raise Denied(400, "Un partage va à une personne qui a un compte (pas à toi).", {"person": "personne inconnue"})
     await parts()[kind].share(call, settings, key, person, level)
     await audit(call.kernel, "moi.partage", by=call.me.handle, **audited_share(kind, key, person))
-    said = "Partage retiré." if not level else f"Partagé avec {_name(call, person)} ({dict(SHARES)[level].lower()})."
+    said = "Partage retiré." if not level else \
+        f"Partagé avec {_name(call, person)} ({dict(levels_of(kind))[level].lower()})."
     return {"ok": True, "message": said}
 
 

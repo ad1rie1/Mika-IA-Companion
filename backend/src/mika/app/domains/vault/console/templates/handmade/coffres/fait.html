@@ -1,0 +1,77 @@
+{# Outils › Coffres › Ce qu'elle en fait (app/domains/vault/console/tabs.py, ADR 0329, lot D ; la maquette :
+   ce-qu-elle-en-fait.html). « Pour » (?qui=) ; la période est le bouton à choix au bout de la barre d'onglets. La bande
+   de chiffres, puis en sous-onglets : ses envois (une app a écrit api.password(…), le serveur a mis la valeur dans la
+   requête au moment de l'envoyer), ses refus, les accords, les cartes passées, et d'où ça vient. Jamais une valeur :
+   le nom de l'entrée, l'app, le site. #}
+{% import "handmade/coffres/_coffres.html" as cf %}
+{% from "_navigation.html" import pager as pages %}
+<div class="now-page person-tab" data-tab="coffres/fait">
+  {{ cf.chips(chips, "Pour") }}
+  {{ cf.tiles(tiles) }}
+  <div class="hm-subtabs" data-subtabs>
+    <nav class="hm-subnav" aria-label="Ce qu'elle en fait">
+      <p class="hm-subnav-title">Ce qu'elle en fait</p>
+      <a href="#envois">Envois <span class="hm-count">{{ counts.envois }}</span></a>
+      <a href="#refus"{% if counts.refus %} class="danger"{% endif %}>Refus <span class="hm-count">{{ counts.refus }}</span></a>
+      <a href="#accords"{% if accords|selectattr("pending")|list %} class="warn"{% endif %}>Accords <span class="hm-count">{{ counts.accords }}</span></a>
+      <a href="#cartes">Cartes passées <span class="hm-count">{{ counts.cartes }}</span></a>
+      <div class="hm-subnav-sep"></div>
+      <a href="#origine">D'où ça vient</a>
+    </nav>
+    <div class="hm-subpanes">
+      <section id="envois" class="stack" data-pane aria-label="Envois">
+        <section class="now-card hm-table-card table-block">
+          <header class="now-card-head"><h2>Envois</h2><span class="person-count now-num">{{ counts.envois }}</span><p>Une app de la Forge a écrit <code>api.password(…)</code> ; le serveur a mis la valeur dans la requête au moment de l'envoyer, vers un site de l'entrée. L'app ne l'a jamais vue : elle est masquée dans ce qui revient.</p></header>
+          <div class="hm-table-wrap cf-frame" tabindex="0" role="region" aria-label="Envois">
+            <table class="hm-table cf-rt">
+              <thead><tr><th scope="col">Quand</th><th scope="col">App ou service</th><th scope="col">Entrée</th><th scope="col">Vers</th><th scope="col">Comment</th><th scope="col">Issue</th></tr></thead>
+              <tbody>
+                {% for x in sent %}
+                <tr><td data-l="Quand" class="fit">{{ x.when }}</td><td data-l="App">{{ x.app }}</td><td data-l="Entrée">{{ cf.entry_link(x.entry, True) }}</td><td data-l="Vers">{% if x.host %}<code>{{ x.host }}</code>{% else %}<span class="now-muted">—</span>{% endif %}</td><td data-l="Comment">{{ x.by }}</td><td data-l="Issue">{{ cf.tag("envoyé", "ok") }}</td></tr>
+                {% else %}
+                <tr><td colspan="6"><p class="now-empty">Rien n'est parti sur {{ period }}.</p></td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <div class="hm-pager">{{ pages(pager) }}</div>
+        </section>
+      </section>
+      <section id="refus" class="stack" data-pane aria-label="Refus">
+        <section class="now-card person-list">
+          <header class="now-card-head"><h2>Refus</h2><span class="person-count now-num">{{ counts.refus }}</span><p>Ce que le serveur a bloqué (un site qui n'est pas de l'entrée, une entrée qu'elle ne voit pas) et ce que le site a refusé.</p></header>
+          {% if refused %}<ul class="person-entries dense">
+            {% for x in refused %}{{ cf.entry_li(x.app ~ " · " ~ cf.entry_link(x.entry, True), cf.tag("refusé", "danger"), x.when, "", ([("vers", x.host)] if x.host else []) + ([("pourquoi", x.detail)] if x.detail else []) + [("ce qui est parti", "rien")]) }}{% endfor %}
+          </ul>{% else %}<p class="now-empty">Aucun refus sur {{ period }}.</p>{% endif %}
+        </section>
+      </section>
+      <section id="accords" class="stack" data-pane aria-label="Accords">
+        <section class="now-card person-list">
+          <header class="now-card-head"><h2>Accords</h2><span class="person-count now-num">{{ counts.accords }}</span><p>Une entrée réglée « Sur accord », une app qui la demande pour la première fois, une entrée qu'elle veut faire passer à qui ne l'a pas : rien ne part sans le geste de son propriétaire.</p></header>
+          {% if accords %}<ul class="person-entries dense">
+            {% for a in accords %}{{ cf.entry_li(a.title ~ " · " ~ cf.entry_link(a.entry, True), cf.tag(a.tag[0], a.tag[1]) ~ (cf.tag("première fois") if a.first else ""), a.when, "", a.facts, cf.go(a.href, "Voir dans À valider →"), "cf-pending" if a.pending else "") }}{% endfor %}
+          </ul>{% else %}<p class="now-empty">Aucun accord demandé sur {{ period }}.</p>{% endif %}
+        </section>
+      </section>
+      <section id="cartes" class="stack" data-pane aria-label="Cartes passées">
+        <section class="now-card person-list">
+          <header class="now-card-head"><h2>Cartes passées</h2><span class="person-count now-num">{{ counts.cartes }}</span><p>Elle a fait passer une entrée : une carte que seule la personne ouvre, servie par le serveur à sa session. {{ her }} n'en voit rien.</p></header>
+          {% if passed %}<ul class="person-entries dense">
+            {% for p in passed %}{{ cf.entry_li(cf.entry_link(p.entry, True) ~ (" → " ~ p.to if p.to else ""), cf.tag("passée", "ok"), p.when, "", p.facts) }}{% endfor %}
+          </ul>{% else %}<p class="now-empty">Aucune carte passée sur {{ period }}.</p>{% endif %}
+        </section>
+      </section>
+      <section id="origine" class="stack" data-pane aria-label="D'où ça vient">
+        <section class="now-card">
+          <header class="now-card-head"><h2>D'où ça vient</h2></header>
+          <ul class="person-tiles-list">
+            <li><a href="{{ PREFIX }}/reglages/droits#d-coffres"><span class="person-tile-label">Ce qu'elle peut en faire</span><span class="person-tile-value">son niveau</span><span class="person-tile-sub">par catégorie, ou entrée par entrée : Réglages › Droits</span></a></li>
+            <li><a href="{{ PREFIX }}/coffres/apps"><span class="person-tile-label">Les apps qui s'en servent</span><span class="person-tile-value">{{ origin.links }}</span><span class="person-tile-sub">acceptées par le propriétaire : Apps et services</span></a></li>
+            <li><span class="person-tile-label">Où une valeur peut partir</span><span class="person-tile-value">ses sites</span><span class="person-tile-sub">chaque entrée les dit ; ailleurs, le serveur refuse</span></li>
+            <li><a href="{{ approvals }}"><span class="person-tile-label">Ce qui attend un accord</span><span class="person-tile-value">{{ origin.waiting }}</span><span class="person-tile-sub">À valider, et le chat de chacun</span></a></li>
+          </ul>
+        </section>
+      </section>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,38 @@
+{# La fiche d'une entrée › Qui s'en sert (app/domains/vault/console/subject.py ; la maquette : entree-edf-qui.html) : les
+   apps acceptées par son propriétaire, les services MCP qui y prennent leur jeton — « Retirer » coupe l'accès tout de
+   suite (vault.retirer_app, confirmé) ; puis ce qui est demandé et attend un accord. #}
+{% import "handmade/coffres/_coffres.html" as cf %}
+{% from "_navigation.html" import pager as pages %}
+<div class="now-page" data-tab="coffre/qui">
+  <section class="now-card hm-table-card table-block">
+    <header class="now-card-head"><h2>Qui s'en sert</h2><span class="person-count now-num">{{ rows|length }}</span><p>Les apps acceptées par son propriétaire, et les services MCP qui y prennent leur jeton. Retirer coupe l'accès tout de suite ; le redonner reste à son propriétaire.</p></header>
+    {% if rows %}
+    <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Qui s'en sert">
+      <table class="hm-table cf-rt cf-apps">
+        <thead><tr><th scope="col">App ou service</th><th scope="col">Pour elle</th><th scope="col">Vers</th><th scope="col">Depuis</th><th scope="col">30 derniers jours</th><th scope="col">Dernier usage</th><th scope="col">État</th><th scope="col"><span class="sr">Retirer</span></th></tr></thead>
+        <tbody>
+          {% for a in rows %}
+          <tr{% if a.danger %} class="t-danger"{% endif %}>
+            <td data-l="App ou service"><b>{% if a.href %}<a href="{{ a.href }}">{{ a.name }}</a>{% else %}{{ a.name }}{% endif %}</b><small>{{ "app de la Forge" if a.app else "service MCP" }}</small></td>
+            <td data-l="Pour elle">{% if a.level %}{{ cf.lv(a.level) }}{% else %}<span class="now-muted">sans objet</span>{% endif %}</td>
+            <td data-l="Vers">{{ cf.sites(a.sites) }}</td>
+            <td data-l="Depuis" class="fit">{{ a.since }}{% if a.by %}<small>{{ a.by }}</small>{% endif %}</td>
+            <td data-l="30 derniers jours">{{ a.sent }} {{ "envoi" if a.app else "connexion" }}{{ 's' if a.sent > 1 }}{% if a.refused %}<small>{{ a.refused }} refusé{{ 's' if a.refused > 1 }}</small>{% endif %}</td>
+            <td data-l="Dernier usage" class="fit">{{ a.last or "jamais" }}</td>
+            <td data-l="État">{{ cf.tag(a.state[0], a.state[1]) }}</td>
+            <td class="fit">{{ cf.gesture(a.off) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="hm-pager single">{{ pages(pager) }}</div>
+    {% else %}<p class="now-empty">Aucune app ni aucun service ne s'en sert.</p>{% endif %}
+  </section>
+  {% for d in pending %}
+  <section class="now-card cf-pending-card">
+    <header class="now-card-head"><h2>Demandée, pas encore acceptée</h2></header>
+    <p class="cf-line"><b><a href="{{ d.href }}">{{ d.app }}</a></b> <span class="now-muted">app de la Forge · {{ d.since }}</span> {{ cf.tag(d.state, "warn") }} <a class="btn small" href="{{ d.examine }}">Examiner</a></p>
+  </section>
+  {% endfor %}
+</div>

@@ -1,0 +1,56 @@
+{# L'onglet « Coffre » de la fiche d'une personne (app/domains/vault/console/person.py, ADR 0329, lot D ; la maquette :
+   personne-lea-coffre.html). À gauche son coffre par catégorie et les apps qui se servent de ses entrées ; à droite ce
+   que Mika en fait pour elle et ses partages, dans les deux sens. « Retirer » (une app, un partage) : confirmé, au nom
+   de l'opérateur ; le donner reste au propriétaire. Jamais une valeur, ni un identifiant. #}
+{% import "handmade/coffres/_coffres.html" as cf %}
+{% from "_navigation.html" import pager as pages %}
+<div class="now-page person-tab" data-tab="person/coffre">
+  <div class="cf-two">
+    <div class="now-stack">
+      <section class="now-card person-list table-block">
+        <header class="now-card-head"><h2>Son coffre</h2><span class="person-count now-num">{{ facts.total }}</span><p>Ses catégories, et ce que {{ her }} peut faire de chacune. {{ name }} les règle dans son espace ; un opérateur règle les lignes fines dans <a href="{{ rights }}">Réglages › Droits</a>.</p></header>
+        {% if cats %}
+        <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Ses catégories">
+          <table class="hm-table cf-rt">
+            <thead><tr><th scope="col">Catégorie</th><th scope="col" class="num">Entrées</th><th scope="col">Pour elle</th><th scope="col">Santé</th></tr></thead>
+            <tbody>
+              {% for c in cats %}<tr><td data-l="Catégorie"><span class="cf-catname">{{ cf.dot(c.cat.color) }}<b>{{ c.cat.name }}</b></span>{% if c.own %} <span class="now-muted">· {{ c.own }} réglée{{ 's' if c.own > 1 }} à part</span>{% endif %}</td><td data-l="Entrées" class="num">{% if c.count %}{{ c.count }}{% else %}<span class="now-muted">vide</span>{% endif %}</td><td data-l="Pour elle">{{ cf.lv(c.level) }}</td><td data-l="Santé">{% if c.review %}{{ cf.tag(c.review ~ " à revoir", "warn") }}{% else %}<span class="now-muted cf-nil">—</span>{% endif %}</td></tr>{% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="hm-pager single">{{ pages(cats_pager) }}</div>
+        <p class="person-entry-facts cf-sum"><span><span class="k">identifiants</span> {{ facts.logins }}</span><span><span class="k">avec un code 2FA</span> {{ facts.totp }}</span><span><span class="k">réglées à part</span> {{ facts.own }}</span><span{% if facts.review %} class="warn"{% endif %}><span class="k">à revoir</span> {{ facts.review }}</span><a href="{{ entries }}">Ses entrées →</a></p>
+        {% else %}<p class="now-empty">{% if has %}Pas encore de catégorie.{% else %}Pas encore de coffre : il s'ouvre dans son espace (Coffre).{% endif %}</p>{% endif %}
+      </section>
+      <section class="now-card person-list">
+        <header class="now-card-head"><h2>Apps et services</h2><span class="person-count now-num">{{ apps|length }}</span><p>Ce qui se sert de ses entrées, accepté par elle.</p></header>
+        {% if apps %}<ul class="person-entries">
+          {% for a in apps %}{{ cf.entry_li(a.name ~ " · " ~ cf.entry_link(a.entry), cf.lv(a.level) if a.level else cf.tag("service MCP"), "depuis le " ~ a.since, "", [("vers", a.sites|join(", ") or "aucun site"), ("30 j", a.sent ~ " envoi" ~ ("s" if a.sent > 1 else "") ~ (" · " ~ a.refused ~ " refus" if a.refused else ""))], cf.gesture(a.off)) }}{% endfor %}
+        </ul>{% else %}<p class="now-empty">Aucune app ni aucun service ne se sert de ses entrées.</p>{% endif %}
+      </section>
+    </div>
+    <div class="now-stack">
+      <section class="now-card person-list">
+        <header class="now-card-head"><h2>Ce que {{ her }} en fait pour elle</h2><span class="person-count now-num">{{ done_total }}</span><p>Sur 30 jours : avec ses entrées, et avec celles qu'on lui partage.</p><a class="now-more" href="{{ everyone }}">Tout, pour tout le monde →</a></header>
+        {% if done %}<ul class="person-entries dense">
+          {% for d in done %}{{ cf.entry_li(((d.title ~ " · ") if d.title else "") ~ cf.entry_link(d.entry) ~ ((" → " ~ d.to) if d.to else ""), cf.tag(d.tag[0], d.tag[1]), d.when, "", d.facts, cf.go(d.href, "Voir dans À valider →"), "cf-pending" if d.pending else "") }}{% endfor %}
+        </ul>{% else %}<p class="now-empty">Rien sur 30 jours.</p>{% endif %}
+      </section>
+      <section class="now-card hm-table-card table-block">
+        <header class="now-card-head"><h2>Partages</h2><span class="person-count now-num">{{ shares|length }}</span><p>Ce qu'elle partage, et ce qu'on lui partage. Tu peux retirer un partage ; le donner reste à qui possède l'entrée.</p></header>
+        {% if shares %}
+        <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Partages du coffre">
+          <table class="hm-table cf-rt">
+            <thead><tr><th scope="col">Sens</th><th scope="col">Quoi</th><th scope="col">Avec</th><th scope="col">Niveau</th><th scope="col">Depuis</th><th scope="col"><span class="sr">Retirer</span></th></tr></thead>
+            <tbody>
+              {% for s in shares %}<tr><td data-l="Sens" class="fit">{{ s.dir }}</td><td data-l="Quoi">{% if s.what.href %}<a href="{{ s.what.href }}">« {{ s.what.name }} »</a>{% else %}{{ s.what.name }}{% endif %}<small>{{ s.what.sub }}</small></td><td data-l="Avec">{{ s.with }}</td><td data-l="Niveau">{{ cf.tag(s.level, "info") }}</td><td data-l="Depuis" class="fit">{{ s.since }}</td><td class="fit">{{ cf.gesture(s.off) }}</td></tr>{% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="hm-pager single">{{ pages(shares_pager) }}</div>
+        {% else %}<p class="now-empty">Rien de partagé, dans un sens ou dans l'autre.</p>{% endif %}
+        <p class="person-tab-note cf-more">{{ her }} s'en sert, pour qui l'a en partage, au niveau réglé par son propriétaire.</p>
+      </section>
+    </div>
+  </div>
+</div>

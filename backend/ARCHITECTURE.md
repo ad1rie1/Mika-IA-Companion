@@ -152,7 +152,7 @@ n'émettent aucun événement. `projects` a une fiche d'entrée et une fiche par
 Même forme que les facultés, confiance restreinte : des signaux, des preuves, des sections en zone volatile où ce
 qui vient du dehors est cité (ADR 0022, gardé par `test_composition`). Un plugin ne lui fait jamais dire un texte :
 il peut proposer une initiative due, que l'arbitre juge comme les autres et qu'elle compose elle-même. Leur monde
-vit hors du journal, sauf `location`, `phone` et `trips`, qui y sont en contenus. Quinze sont composés, dans cet
+vit hors du journal, sauf `location`, `phone` et `trips`, qui y sont en contenus. Seize sont composés, dans cet
 ordre (`app/composition.py`) :
 
 | Plugin | Ce qu'il apporte | Fiche |
@@ -172,6 +172,7 @@ ordre (`app/composition.py`) :
 | `trips` | Les voyages d'une personne ; lieux, trajets et cartes qu'elle cherche ou montre | `docs/moteur/plugins/trips.md` |
 | `contacts` | L'annuaire de tous ceux qu'elle connaît, ses portraits, le juge des rapprochements | `docs/moteur/plugins/contacts.md` |
 | `agenda` | Les agendas (système, Google, Microsoft, CalDAV, iCal) : droits, écrire, rappels, invitations | `docs/moteur/plugins/agenda.md` |
+| `vault` | Le coffre de mots de passe : ce qu'elle en connaît, faire passer une entrée ou un code 2FA, ranger un mot de passe généré, les accords — sans jamais voir une valeur | `docs/moteur/plugins/vault.md` |
 
 Les tableaux de ses canaux (par où arrive une demande, ce qu'il laisse passer, comment ça part de tes comptes) ne
 sont pas un plugin : `docs/moteur/canaux.md`.

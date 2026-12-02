@@ -41,12 +41,14 @@ from mika.app.domains.projects import PROJECTS
 from mika.app.domains.senses import SENSES
 from mika.app.domains.teams import TEAMS
 from mika.app.domains.tools import TOOLS
+from mika.app.domains.vault import VAULT
 from mika.app.domains.wakeup import WAKEUP
 
 __all__ = ["DOMAINS", "AccountsPart", "Base", "ConsolePart", "Domain", "LivePart", "OutsidePart", "PersonPart",
            "Place", "PortPart", "QueuePart", "RightsSort", "ShareWrite", "SharingPart", "gathered", "part"]
 
 #: les domaines, dans l'ordre où le cadre les parcourt ; les dessins en tête : leur port, leur démarrage et leurs
-#: libellés gardent ainsi leur place d'avant, quand le cadre les câblait lui-même (ADR 0317)
-DOMAINS: tuple[Domain, ...] = (IMAGING, MAPS, TOOLS, MAIL, SENSES, TEAMS, PHONE, WAKEUP, CONTACTS, AGENDA, FORGE,
-                               PROJECTS)
+#: libellés gardent ainsi leur place d'avant, quand le cadre les câblait lui-même (ADR 0317) ; le coffre après
+#: l'agenda (sa base se copie après les leurs) et avant la Forge, qui se servira de son port (ADR 0329)
+DOMAINS: tuple[Domain, ...] = (IMAGING, MAPS, TOOLS, MAIL, SENSES, TEAMS, PHONE, WAKEUP, CONTACTS, AGENDA, VAULT,
+                               FORGE, PROJECTS)

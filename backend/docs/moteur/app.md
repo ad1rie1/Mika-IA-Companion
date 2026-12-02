@@ -29,7 +29,7 @@ La couture se fait ici, et nulle part plus bas.
 | `app/composition.py` | Les facultés et les plugins, les politiques d'épisode, les modes, l'arbitrage, l'ordre du prompt (`READING`) | La seule racine qui nomme tout le monde |
 | `app/server.py` | Le processus : `build` (le noyau réel, ses ports, le web, la console, l'API par personne), `serve`, `Live` | Il assemble toutes les couches |
 | `app/wiring.py` | `Wiring`, ce que `build` passe au câblage de chaque domaine : `wire` avant le noyau, `bind` après | Le serveur construit ce qu'apporte un domaine sans le nommer |
-| `app/mindport.py` | `KernelPort`, le port d'entrée (`contracts/entry.py::MindPort`) que voit l'adaptateur web ; il mêle les méthodes des domaines (`PortPart`) aux siennes | Il lit des facultés, qu'un adaptateur ne peut pas importer |
+| `app/mindport.py` | `KernelPort`, le port d'entrée (`contracts/entry.py::MindPort`) que voit l'adaptateur web ; il mêle les méthodes des domaines (`PortPart`) aux siennes, et réunit les bulles de ses messages que chacun dit (`PortPart.notes`) | Il lit des facultés, qu'un adaptateur ne peut pas importer |
 | `app/settings.py` | La porte des réglages, et ceux du cadre : fournisseurs de modèles, persona, droits, autrices, jetons des appareils et de la console | Il range les configurations des adaptateurs et des plugins |
 | `app/connections.py` | Les applications Microsoft et Google de l'instance (`ConnectionSettings`) ; les jetons restent chez chaque domaine | Le courrier et l'agenda s'en servent sans se connaître |
 | `app/settings_sections/` | Les rubriques de réglages du cadre, un module par rubrique (ADR 0197, 0206) | Un enregistrement recharge le service vivant |

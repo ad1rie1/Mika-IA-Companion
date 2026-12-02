@@ -1,0 +1,28 @@
+{# Réglages › Droits › Coffres (app/domains/vault/console/rights.py, ADR 0329, lot D ; la maquette : droits.html#d-coffres) :
+   une colonne par coffre — chaque catégorie (son nombre d'entrées, avec qui elle est partagée, ses lignes) et son
+   niveau, puis ses entrées réglées à part ; « régler » ouvre son tableau ici même. La ligne par défaut est le niveau
+   choisi par son propriétaire ; les lignes au-dessus disent qui, par où, quand. Les droits exacts de la personne choisie
+   se lisent sous chaque ligne. #}
+{% import "handmade/coffres/_coffres.html" as cf %}
+{# la page des droits ne charge pas la feuille des coffres : ce sous-onglet l'apporte (comme Personnes, la sienne) #}
+<link rel="stylesheet" href="{{ PREFIX }}/static/handmade/coffres.css?v={{ ASSET_VERSION }}">
+{% if people %}
+<div class="cf-rgrid">
+  {% for p in people %}
+  <div class="cf-rcol">
+    <h3><span class="cf-pav" aria-hidden="true">{{ p.initial }}</span>{{ p.name }}{% if p.me %} <span class="now-tag owner">toi</span>{% endif %}</h3>
+    <ul class="cf-cats cf-rcats" aria-label="Le coffre de {{ p.name }}">
+      {% for x in p.rows %}
+      <li{% if x.entry %} class="cf-sub"{% endif %}>
+        <span class="cf-cat-n">{% if x.entry %}<span class="cf-arrow" aria-hidden="true">↳</span>{% else %}{{ cf.dot(x.color) }}{% endif %}<span><b>{{ x.name }}</b>{% if x.sub %} <small>· {{ x.sub }}</small>{% endif %}{% if x.exact %}<small class="cf-exact">{{ x.exact }}</small>{% endif %}</span></span>
+        {{ cf.lv(x.level) }}
+        <a class="rights-link" href="{{ x.edit }}">régler</a>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endfor %}
+</div>
+<p class="cf-foot now-muted"><span>Ce qu'aucune ligne n'ouvre</span> : {{ floors|join(" · ") }}.</p>
+<p class="cf-foot now-muted">Un service MCP se sert de l'entrée qu'une personne a choisie, quel que soit ce tableau : c'est son branchement.</p>
+{% else %}<p class="now-muted">Aucun coffre encore : chacun ouvre le sien dans son espace.</p>{% endif %}

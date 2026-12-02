@@ -433,12 +433,15 @@ class ForgePort(Protocol):
 
     async def call(self, app: str, method: str, args: dict[str, Any] | None = None, *,
                    timeout_s: float = 5.0, max_result: int = 64_000, cache_s: float = 0.0,
-                   secrets: bool = True, user: Mapping[str, str] | None = None) -> CallResult:
+                   secrets: bool = True, user: Mapping[str, str] | None = None,
+                   person: str | None = None) -> CallResult:
         """Appelle une fonction **déclarée** (ou fixe) de l'app. ``cache_s`` : une vue ou un écran
         déjà rendus avec les mêmes paramètres et réglages (et pour la même personne) depuis moins que ça sont
         resservis. ``secrets`` : l'app lit-elle ses réglages secrets (faux : ``api.config`` les rend vides) —
         l'appelant le décide d'après la version qu'un opérateur a validée. ``user`` : qui regarde un écran ou fait
-        une action (``{"key", "name"}``, ADR 0322) — l'app le lit par ``api.user`` ; ``None`` ailleurs."""
+        une action (``{"key", "name"}``, ADR 0322) — l'app le lit par ``api.user`` ; ``None`` ailleurs. ``person`` :
+        pour qui l'app tourne, ce que le coffre juge (ADR 0329 : une entrée ne sert qu'à qui l'a) — par défaut la
+        personne de ``user`` ; vide, elle travaille seule. L'app ne le voit pas."""
         ...
 
     async def image(self, app: str, url: str) -> tuple[bytes, str]:

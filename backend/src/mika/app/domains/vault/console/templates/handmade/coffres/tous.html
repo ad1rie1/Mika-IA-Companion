@@ -1,0 +1,36 @@
+{# Outils › Coffres › Tous les coffres (app/domains/vault/console/tabs.py, ADR 0329, lot D ; la maquette : coffres.html).
+   Un seul bandeau quand une app est refusée par le site ; la bande de chiffres ; un coffre par personne, en colonnes :
+   ses catégories et ce que Mika peut faire de chacune, ce qu'elle partage et reçoit, ce que Mika en a fait sur 30 jours,
+   ce qui attend un accord. Jamais une valeur : chacun ouvre les siennes dans son espace. #}
+{% import "handmade/coffres/_coffres.html" as cf %}
+<div class="now-page" data-tab="coffres/tous">
+  {% if banner %}<p class="note danger cf-note1"><b>{{ banner.title }}</b> {{ banner.text }} <a href="{{ banner.href }}">Apps et services →</a></p>{% endif %}
+  {{ cf.tiles(tiles) }}
+  {% if people %}
+  <div class="cf-people">
+    {% for p in people %}
+    <section class="now-card cf-person" aria-labelledby="p-{{ loop.index }}">
+      <header class="cf-person-head">
+        <span class="cf-pav" aria-hidden="true">{{ p.initial }}</span>
+        <div><h2 id="p-{{ loop.index }}"><a href="{{ p.href }}">{{ p.name }}</a>{% if p.me %} <span class="now-tag owner">toi</span>{% endif %}</h2>
+          <p>{{ p.entries }} entrée{{ 's' if p.entries > 1 }} · {{ p.categories }} catégorie{{ 's' if p.categories > 1 }}{% if p.own %} · {{ p.own }} réglée{{ 's' if p.own > 1 }} à part{% endif %}</p></div>
+        {% if p.review %}<a class="cf-revoir" href="{{ p.review_href }}">{{ p.review }} à revoir</a>{% endif %}
+      </header>
+      {% if p.rows %}
+      <ul class="cf-cats" aria-label="Ses catégories">
+        {% for c in p.rows %}<li><span class="cf-cat-n">{{ cf.dot(c.color) }}<span><b>{{ c.name }}</b>{% if c.sub %} <small>· {{ c.sub }}</small>{% endif %}</span></span><span class="cf-cat-c now-num">{{ c.count }}</span>{{ cf.lv(c.level) }}</li>{% endfor %}
+      </ul>
+      {% else %}<p class="now-empty">Pas encore de catégorie.</p>{% endif %}
+      <dl class="cf-pfacts">
+        <div><dt>Partages</dt><dd>{% for what, how in p.given %}{{ what }} <span class="now-muted">{{ how }}</span>{% if not loop.last %} · {% endif %}{% else %}<span class="now-muted">aucun</span>{% endfor %}</dd></div>
+        <div><dt>Reçoit</dt><dd>{% for what, whose in p.received %}{{ what }} <span class="now-muted">{{ whose }}</span>{% if not loop.last %} · {% endif %}{% else %}<span class="now-muted">rien</span>{% endfor %}</dd></div>
+        <div><dt>{{ her }}, sur 30 j</dt><dd>{% if p.used %}{{ p.used }}{% if p.by %} <span class="now-muted">par</span> <a href="{{ p.by_href }}">{{ p.by }}</a>{% endif %}{% else %}<span class="now-muted">rien{% if not p.by %} : aucune app ne s'en sert{% endif %}</span>{% endif %}</dd></div>
+      </dl>
+      <footer class="cf-person-foot">{% if p.waiting %}<a class="cf-person-wait" href="{{ p.waiting_href }}">{{ p.waiting }} →</a>{% endif %}<a href="{{ p.entries_href }}">Ses entrées →</a></footer>
+    </section>
+    {% endfor %}
+  </div>
+  {% else %}
+  <section class="now-card"><p class="now-empty">Aucun coffre encore : chacun ouvre le sien dans son espace (Coffre), et y range ses mots de passe. {{ her }} n'en a pas à elle.</p></section>
+  {% endif %}
+</div>

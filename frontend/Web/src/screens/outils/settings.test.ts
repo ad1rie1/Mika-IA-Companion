@@ -3,7 +3,19 @@ import type { AccessLine, ReceivedService, Service, ServiceTool } from "../../ap
 import type { Host } from "../../shared/settings";
 import * as store from "../../shared/store";
 import { mcpPage, receivedFiche, receivedList, sharedWith, splitChanges, toolsTable, whoWords } from "./settings";
-import { headersToRetype, HEADERS_TO_RETYPE, serviceNameProblem, servedOf, stateWords, urlOrigin, urlProblem } from "./words";
+import {
+  headersToRetype,
+  HEADERS_TO_RETYPE,
+  serviceNameProblem,
+  servedOf,
+  stateWords,
+  urlOrigin,
+  urlProblem,
+  VAULT_TO_RETYPE,
+  vaultChange,
+  vaultFormOf,
+  vaultToRetype,
+} from "./words";
 
 describe("les services MCP", () => {
   const t = (extra: Partial<ServiceTool>): ServiceTool => ({ remote: "x", name: "", description: "", choice: "", new: false, changed: false, ...extra });
@@ -137,5 +149,53 @@ describe("Services MCP : ce qu'on te partage se voit (F4-03)", () => {
     expect(mcpPage.view("agenda", HOST)).toContain("Liste les sorties.");
     expect(mcpPage.view(null, HOST)).toContain("Partagé avec toi");
     expect(mcpPage.view("inconnu", HOST)).toContain("Service introuvable");
+  });
+});
+
+describe("Services MCP : un secret pris dans le Coffre (ADR 0329, `protocole-moi/services-mcp.md`)", () => {
+  const token = { target: "entete:Authorization", entry: 12, name: "Factures OVH", prefix: "Bearer ", ok: true };
+  const console_ = { target: "variable:CLE", entry: 4, name: "Clé", prefix: "", ok: true };
+
+  it("lit ce qu'il prend : le jeton Bearer, un en-tête nommé, rien", () => {
+    expect(vaultFormOf([token])).toMatchObject({ src: "coffre", kind: "bearer", entry: 12, name: "Factures OVH" });
+    expect(vaultFormOf([console_, { ...token, target: "entete:X-Api-Key", prefix: "" }])).toMatchObject({ src: "coffre", kind: "header", header: "X-Api-Key" });
+    expect(vaultFormOf([]).src).toBe("colle");
+    expect(vaultFormOf([console_]).src).toBe("colle"); // la variable se règle depuis la console : elle reste
+  });
+
+  it("envoie la liste entière : l'entrée choisie sous le jeton ou un en-tête, les autres gardées ; rien sans changement", () => {
+    const all = { vault_src: "coffre", vault_kind: "bearer", vault_header: "", vault_entry: "31", vault_pick: "1" };
+    expect(vaultChange([console_], { vault_src: "coffre", vault_entry: "31" }, all)).toEqual({
+      vault: [{ target: "variable:CLE", entry: 4, prefix: "" }, { target: "entete:Authorization", entry: 31, prefix: "Bearer " }] });
+    expect(vaultChange([token, console_], { vault_src: "colle" }, { ...all, vault_src: "colle" })).toEqual({
+      vault: [{ target: "variable:CLE", entry: 4, prefix: "" }] });
+    expect(vaultChange([token], { vault_kind: "header" }, { ...all, vault_kind: "header", vault_header: "X-Api-Key" })).toEqual({
+      vault: [{ target: "entete:X-Api-Key", entry: 31, prefix: "" }] });
+    expect(vaultChange([token], { purpose: "Devis" }, all)).toBeNull();
+    expect(vaultChange([], { vault_src: "coffre" }, { ...all, vault_entry: "" })).toEqual({ errors: { vault_entry: "Choisis une entrée de ton coffre." } });
+    expect(vaultChange([], { vault_kind: "header" }, { ...all, vault_kind: "header", vault_header: "X Api" })).toHaveProperty("errors.vault_header");
+    // ses champs ne partent jamais tels quels
+    expect(splitChanges({ vault_src: "coffre", vault_entry: "31", purpose: "Devis" }).values).toEqual({ purpose: "Devis" });
+  });
+
+  it("une adresse qui mène ailleurs redemande l'entrée, tant qu'on ne l'a pas choisie de nouveau (ADR 0236)", () => {
+    const before = "https://mcp.example.test/mcp";
+    expect(vaultToRetype({ url: "https://autre.example/mcp" }, [token], before)).toEqual({ vault_entry: VAULT_TO_RETYPE });
+    expect(vaultToRetype({ url: "https://autre.example/mcp", vault_pick: "1" }, [token], before)).toEqual({});
+    expect(vaultToRetype({ url: "https://autre.example/mcp", vault_src: "colle" }, [token], before)).toEqual({});
+    expect(vaultToRetype({ url: "https://mcp.example.test/v2/mcp" }, [token], before)).toEqual({});
+    expect(vaultToRetype({ url: "https://autre.example/mcp" }, [], before)).toEqual({});
+  });
+
+  it("la fiche le montre : la source, l'entrée choisie qui s'ouvre dans le Coffre, « Changer » ; sans coffre, rien", () => {
+    store.services.value = { plugged: true, items: [{ ...SERVICE, vault: [token] }, { ...SERVICE, name: "devis" }], received: [] };
+    const html = mcpPage.view("factures", HOST);
+    expect(pressed(html, "vault_src")).toBe("coffre");
+    expect(html).toContain("Factures OVH");
+    expect(html).toContain('href="#coffre/tout/12"');
+    expect(html).toContain('data-act="mcp-vault-pick"');
+    expect(html).toContain('name="vault_entry" value="12"');
+    expect(mcpPage.view("devis", HOST)).not.toContain("vault_src");
+    store.services.value = null;
   });
 });

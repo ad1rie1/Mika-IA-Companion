@@ -17,6 +17,11 @@ from tests.protocol.test_moi_mail import API, PROJET, append, journal, login, po
 from tests.protocol.test_moi_mcp import SERVICE, servers
 from tests.protocol.test_web import bootstrap, world  # noqa: F401 — fixture partagée
 
+#: les niveaux que chaque partage rendu dit permis : ceux de toutes les sortes ; un service, sans « préparer »
+ALL_LEVELS = [{"code": "lire", "label": "Lire"}, {"code": "preparer", "label": "Lire et préparer"},
+              {"code": "servir", "label": "S'en servir"}]
+SERVICE_LEVELS = [ALL_LEVELS[0], ALL_LEVELS[2]]
+
 
 def share(client, kind: str, key: str, person: str, level: str) -> object:
     return post(client, "/shares/set", {"kind": kind, "key": key, "person": person, "level": level})
@@ -39,7 +44,7 @@ def test_a_shared_box_shows_in_her_mika_and_opens_only_her_level(world):  # noqa
     assert share(client, "mail", "pro", lea, "lire").status_code == 200
     given = client.get(API + "/shares").json()["given"]
     assert given == [{"kind": "mail", "key": "pro", "title": "Atelier", "person": lea, "name": "Léa Martin",
-                      "level": "lire"}]
+                      "level": "lire", "level_label": "Lire", "levels": ALL_LEVELS}]
 
     login(client, "lea")
     boxes = client.get(API + "/mail/boxes").json()["boxes"]
@@ -98,7 +103,7 @@ def test_a_shared_service_gets_her_an_access_line(world):  # noqa: F811
     login(client, "lea")
     received = client.get(API + "/shares").json()["received"]
     assert received == [{"kind": "mcp", "key": "factures", "title": "factures", "level": "servir",
-                         "owner_name": "adrien"}]
+                         "level_label": "S'en servir", "levels": SERVICE_LEVELS, "owner_name": "adrien"}]
     login(client, "adrien")
     assert share(client, "mcp", "factures", lea, "").status_code == 200
     assert [tuple(a.who) for a in servers(client, live)["factures"].access] == [("personne:user_1",)]

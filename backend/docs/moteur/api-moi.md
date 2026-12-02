@@ -10,7 +10,7 @@ elle. Cette fiche dit comment le moteur la tient ; le contrat, route par route :
 | Le direct | `app/me/changes.py`, `app/me/touches.py`, contrat `ports/changes.py` |
 | Ce qui croise les domaines | `app/me/sharing.py`, `app/me/accounts.py`, `app/me/outside.py`, `app/me/rights.py` |
 | Les fichiers du chat | `app/me/chat.py` |
-| Décisions | 0185, 0186, 0187, 0188, 0192, 0207, 0208, 0209, 0210, 0228, 0235, 0282, 0286, 0307, 0308, 0310, 0312 |
+| Décisions | 0185, 0186, 0187, 0188, 0192, 0207, 0208, 0209, 0210, 0228, 0235, 0282, 0286, 0307, 0308, 0310, 0312, 0329 |
 
 ## Les règles à ne pas casser
 
@@ -40,7 +40,9 @@ elle. Cette fiche dit comment le moteur la tient ; le contrat, route par route :
 
 - Chaque sorte de ressource partageable est à son domaine, qui dit comment ses partages se rangent, se lisent et
   s'écrivent (`SharingPart`) ; `app/me/sharing.py` les réunit et n'a qu'une écriture par sorte (`write_share`), que
-  prend aussi l'opérateur dans Réglages › Droits › Partages (ADR 0210).
+  prend aussi l'opérateur dans Réglages › Droits › Partages (ADR 0210). Une sorte dont la base tient les partages
+  (le coffre) les rend par ses ports (`SharingPart.stored`, lus quand on passe les ports à `every_share`) ; une sorte
+  peut avoir ses niveaux à elle (`SharingPart.levels` : utiliser, modifier).
 - Ce qu'elle prépare pour un partage « lire et préparer » attend toujours l'accord du propriétaire.
 - Un service MCP d'une personne (`McpServer.owner`) naît d'une seule ligne d'accès, la sienne ; un service partagé
   en reçoit une pour la personne.
@@ -64,8 +66,9 @@ elle. Cette fiche dit comment le moteur la tient ; le contrat, route par route :
 - Les fichiers de sa conversation (`/api/moi/chat/fichiers`, ADR 0312) : sur tout le fil que le chat relit
   (`transcript.with_files`), avec l'adresse que `/files/<id>` rend, ou pourquoi il ne se télécharge plus.
 - Où elle en est d'une réponse qu'elle prépare (`work`, `app/me/common.py::work_of`).
-- Le reste (le courrier, Teams, le téléphone, la carte, les contacts, les projets, l'agenda) est dans le dossier de
-  son domaine, et son contrat dans sa section de `docs/protocole-moi.md`.
+- Le reste (le courrier, Teams, le téléphone, la carte, les contacts, les projets, l'agenda, le coffre) est dans le
+  dossier de son domaine, et son contrat dans sa section de `docs/protocole-moi.md`. Une route du coffre qui rend une
+  valeur est un `POST` à la session, inscrit à l'historique de l'entrée et borné par heure (ADR 0329).
 - Les projets (ADR 0282, 0286) : ce qu'une personne a d'un projet est le plus serré de `todo.reach` et de ce que la
   conversation lui en dirait par ce client (`app/domains/projects/api/reach.py`, la base de leur API, de leur point
   MCP et du direct). Un geste passe d'abord la garde de l'outil de conversation du même geste.

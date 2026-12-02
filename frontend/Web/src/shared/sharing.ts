@@ -22,20 +22,34 @@ export const SHARE_LEVELS: readonly [ShareLevel, string][] = [
   ["servir", "S'en servir"],
 ];
 
-/** Les niveaux d'un partage : un service se partage pour lire ou pour s'en servir, jamais « préparer ». */
-export function shareLevelsFor(kind: ShareKind): [ShareLevel, string][] {
+/** Les niveaux d'une entrée ou d'une catégorie du coffre (ADR 0329) : s'en servir (révéler, copier, le code 2FA), et
+ *  en plus la changer. */
+export const VAULT_SHARE_LEVELS: readonly [ShareLevel, string][] = [
+  ["utiliser", "Utiliser"],
+  ["modifier", "Modifier"],
+];
+
+/** Les niveaux d'un partage : ceux que le serveur dit pour lui (`levels`), sinon ceux de sa sorte — un service se
+ *  partage pour lire ou pour s'en servir, jamais « préparer » ; le coffre, pour l'utiliser ou le modifier. */
+export function shareLevelsFor(kind: ShareKind, said?: readonly { code: ShareLevel; label: string }[]): [ShareLevel, string][] {
+  if (said?.length) return said.map((l) => [l.code, l.label]);
+  if (kind === "coffre") return [...VAULT_SHARE_LEVELS];
   return SHARE_LEVELS.filter(([k]) => kind !== "mcp" || k !== "preparer");
 }
 
-/** « Lire », « Lire et préparer », « S'en servir » ; « Propriétaire » pour la sienne. */
+/** « Lire », « Lire et préparer », « S'en servir », « Utiliser », « Modifier » ; « Propriétaire » pour la sienne. */
 export function shareWords(level: string): string {
   if (level === "proprietaire") return "Propriétaire";
-  return SHARE_LEVELS.find(([k]) => k === level)?.[1] ?? level;
+  return [...SHARE_LEVELS, ...VAULT_SHARE_LEVELS].find(([k]) => k === level)?.[1] ?? level;
 }
 
 /** Ce que la personne pourra, dit en une phrase (la fenêtre « Partager »). */
 export function sharePhrase(kind: ShareKind, title: string, person: string, level: ShareLevel): string {
   const first = person.split(/\s+/)[0] || person;
+  if (kind === "coffre") {
+    return `${first} verra « ${title} » dans son Coffre (Partagées avec moi), pour s'en servir : révéler, copier, le code 2FA${
+      level === "modifier" ? ", et la changer" : ""}. Mika s'en sert pour elle ou lui à ton réglage.`;
+  }
   const where = kind === "mcp" ? "dans ses Outils" : kind === "teams" ? "dans son Teams" : kind === "agenda" ? "dans son Agenda" : "dans son Mail";
   const can =
     level === "lire"
@@ -50,7 +64,7 @@ export function sharePhrase(kind: ShareKind, title: string, person: string, leve
   return `${first} verra « ${title} » ${where}, ${can}.`;
 }
 
-export const KIND_WORDS: Record<ShareKind, string> = { mail: "Boîte", teams: "Compte Teams", mcp: "Service", agenda: "Agenda" };
+export const KIND_WORDS: Record<ShareKind, string> = { mail: "Boîte", teams: "Compte Teams", mcp: "Service", agenda: "Agenda", coffre: "Entrée du coffre" };
 
 export interface ShareTarget {
   kind: ShareKind;
@@ -113,7 +127,9 @@ export function shareables(): Shareable[] {
 }
 
 export function whatLabel(kind: ShareKind, title: string): string {
-  return `${KIND_WORDS[kind]} « ${title} »`;
+  // une catégorie du coffre : son titre la nomme déjà (« catégorie « Famille » »)
+  if (kind === "coffre" && title.startsWith("catégorie")) return `Coffre : ${title}`;
+  return `${KIND_WORDS[kind] ?? "Partage"} « ${title} »`;
 }
 
 // ── La fenêtre « Partager » ──────────────────────────────────────────
@@ -127,6 +143,8 @@ export interface SharePreset {
    *  plus être dans les listes : un compte désactivé, une ressource que les listes n'ont pas encore relue). */
   title?: string;
   name?: string;
+  /** Les niveaux que le serveur dit permis pour ce partage (`levels`) : la fenêtre ne propose qu'eux. */
+  levels?: readonly { code: ShareLevel; label: string }[];
 }
 
 /** Partager une de ses ressources (ou changer un partage) : quoi, avec qui, à quel niveau. */
@@ -224,7 +242,7 @@ export async function openShareModal(host: Host, preset: SharePreset = {}): Prom
     if (phraseLine) phraseLine.hidden = none;
     if (none) return;
     const { thing, target } = picked();
-    const allowed = shareLevelsFor(target.kind);
+    const allowed = shareLevelsFor(target.kind, target.editing ? preset.levels : undefined);
     if (!allowed.some(([k]) => k === level)) level = allowed[0][0];
     levels.innerHTML = seg("niveau", allowed, level);
     const person = whom.find((p) => p.person === target.person)?.name ?? "";

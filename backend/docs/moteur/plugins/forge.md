@@ -6,10 +6,10 @@ Les petites apps qu'elle écrit, essaie et fait tourner, chacune dans un projet,
 |---|---|
 | Plugin | `plugins/forge/` (`tools.py`, `access.py`, `calls.py`, `install.py`, `guide.py` ; ses écrans : `kit.py`, `screens.py`) |
 | Port | `ports/forge.py` (`ForgePort`) |
-| Adaptateur | `adapters/forge/` (l'hôte, sous bubblewrap ; une base par app : `bases.py`) |
-| Domaine | `app/domains/forge/` |
+| Adaptateur | `adapters/forge/` (l'hôte, sous bubblewrap ; une base par app : `bases.py` ; le coffre dans ses requêtes : `vault.py`) |
+| Domaine | `app/domains/forge/` (le coffre vu de ses apps : `vault.py`) |
 | Exemples | `examples/forge/veille_hn/`, `examples/forge/vitrine/` (ses écrans) |
-| Décisions | 0005, 0023, 0039, 0101, 0104, 0105, 0128, 0133, 0161, 0322 |
+| Décisions | 0005, 0023, 0039, 0101, 0104, 0105, 0128, 0133, 0161, 0322, 0329 |
 
 ## Les règles à ne pas casser
 
@@ -38,3 +38,34 @@ Les petites apps qu'elle écrit, essaie et fait tourner, chacune dans un projet,
 Une app peut déclarer une `interface` : des écrans que les personnes qu'elle sert ouvrent dans leurs clients, un JSON
 de blocs du kit que chaque client dessine. Ses règles, son kit, ses droits et son direct :
 `docs/moteur/plugins/forge/interface.md` ; ses routes : `docs/protocole-moi/apps.md`.
+
+## Le coffre : un mot de passe sans le voir (ADR 0329)
+
+Ce que Mika lit pour s'en servir : `forge_help coffre`.
+
+- **Une référence, jamais la valeur.** `api.password`, `api.totp` et `api.credentials` rendent une référence tirée au
+  hasard pour l'appel (`coffre.<clé>.<partie>.<hasard>`) ; `api.login` rend l'identifiant. L'hôte remplace la
+  référence au moment d'envoyer (`api.http`), dans le chemin ou la requête de l'adresse (jamais le nom de l'hôte,
+  qui part en clair), un en-tête, le corps ou l'authentification Basic, encodée pour chaque endroit — **en https
+  seulement**, redirections comprises. La valeur n'entre pas dans la cage : l'app ne reçoit qu'une référence, et ce
+  qui revient est masqué (ci-dessous) — au mieux : une valeur que le site rend transformée ne se reconnaît plus.
+- **Ce qui décide vit dans `app`** (`app/domains/forge/vault.py`, le port `ports.vault.AppVault`) : l'adaptateur ne lit
+  ni la vie de Mika ni un plugin. L'hôte l'appelle depuis le fil de l'appel, sur la boucle du serveur.
+- **Dans quel coffre** : celui de la personne qui a confié le projet de l'app. Une app sans projet, ou d'un projet à
+  elle, n'a pas de coffre (Mika n'en a pas encore à elle).
+- **Ce qui fait partir une valeur** : l'app acceptée sur l'entrée par son propriétaire (`vault.link`, demandé à la
+  première requête, qui ne part pas), et qu'aucun opérateur n'a privée de sa confiance (ADR 0105) ; pour une personne
+  (son écran, son outil en tête-à-tête : `ForgeHost.call(person=…)`), une entrée qu'elle a, à son niveau devant elle ;
+  le niveau quand elle travaille seule (`plugins.vault.rights.at_work`) — « Le
+  connaît » ne donne que l'identifiant, « Sur ton accord » demande chaque usage (`vault.use`), repris une seule fois
+  dans l'heure, pour la même requête vers le même hôte ; l'hôte visé, un site de l'entrée, revérifié à chaque
+  redirection. Une entrée invisible est introuvable, comme une clé absente. Refusée ou sans réponse, une app n'est
+  pas redemandée avant le lendemain, un usage avant une heure.
+- **Ce qui revient est masqué** (`adapters/vault/masks.py`) : la réponse, ses en-têtes, son adresse, une erreur, sous
+  les formes brute, encodée pour une adresse, en base64, échappée pour du JSON ou du HTML — à chaque appel, les
+  valeurs de toutes les entrées où l'app figure (`AppVault.hidden`, ouvertes sans ligne d'historique : rien ne part),
+  même après un redémarrage. Une valeur de moins de 4 caractères ne se masque pas ; une réponse coupée à 5 Mo peut
+  couper une forme en deux.
+- **L'historique de l'entrée** dit chaque envoi (l'app, l'hôte), chaque refus et chaque accord ; le lien de l'app
+  compte ses envois. « Envoyée » dit que la valeur est sortie du coffre vers cet hôte, pas que le site l'a reçue (une
+  panne réseau ensuite ne la retire pas). Une app effacée ne figure plus sur aucune entrée.

@@ -18,10 +18,22 @@ export class ApiError extends Error {
     readonly status: number,
     message: string,
     readonly fields: Record<string, string> = {},
+    /** Un mot stable qu'un écran reconnaît sans lire la phrase (`insecure_transport` : le coffre en http hors du
+     *  réseau local, `protocole-moi.md`) ; vide sinon. */
+    readonly code: string = "",
   ) {
     super(message);
     this.name = "ApiError";
   }
+}
+
+/** Le refus d'une réponse qui n'est pas `ok` : sa phrase, ses champs, son code. */
+function refusal(resp: Response, got: unknown): ApiError {
+  const o = got && typeof got === "object" ? (got as { error?: unknown; fields?: unknown; code?: unknown }) : {};
+  // ce que chaque paramètre refusé demande (un 400, un 409 de `near=ici`)
+  const fields = o.fields && typeof o.fields === "object" ? (o.fields as Record<string, string>) : {};
+  return new ApiError(resp.status, typeof o.error === "string" && o.error ? o.error : statusMessage(resp.status), fields,
+    typeof o.code === "string" ? o.code.slice(0, 40) : "");
 }
 
 /** Le texte qu'on montre pour un statut sans message. */
@@ -50,12 +62,7 @@ export async function getJson<T = unknown>(path: string): Promise<T> {
     throw new BackendUnreachableError(err);
   }
   const body: unknown = await resp.json().catch(() => null);
-  if (!resp.ok) {
-    const o = body && typeof body === "object" ? (body as { error?: unknown; fields?: unknown }) : {};
-    // ce que chaque paramètre refusé demande (un 400, un 409 de `near=ici`)
-    const fields = o.fields && typeof o.fields === "object" ? (o.fields as Record<string, string>) : {};
-    throw new ApiError(resp.status, typeof o.error === "string" && o.error ? o.error : statusMessage(resp.status), fields);
-  }
+  if (!resp.ok) throw refusal(resp, body);
   return body as T;
 }
 
@@ -101,12 +108,7 @@ export async function sendForm<T = Done>(path: string, fields: Record<string, un
 /** Ce qu'une écriture a donné, ou le refus qu'elle a dit. */
 async function answer<T>(resp: Response): Promise<T> {
   const got: unknown = await resp.json().catch(() => null);
-  if (!resp.ok) {
-    const o = got && typeof got === "object" ? (got as { error?: unknown; fields?: unknown }) : {};
-    const fields = o.fields && typeof o.fields === "object" ? (o.fields as Record<string, string>) : {};
-    throw new ApiError(resp.status, typeof o.error === "string" && o.error ? o.error : statusMessage(resp.status),
-      fields);
-  }
+  if (!resp.ok) throw refusal(resp, got);
   return got as T;
 }
 

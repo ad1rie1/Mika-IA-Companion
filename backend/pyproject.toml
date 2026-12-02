@@ -43,7 +43,10 @@ documents = ["pypdf>=4"]
 mariadb = ["pymysql>=1.1"]
 # lire l'extrait OpenStreetMap de Geofabrik pour l'index des lieux (``mika carte lieux``, ADR 0244)
 cartes = ["osmium>=4.3"]
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "hypothesis>=6.100", "import-linter>=2.0", "ruff>=0.6", "time-machine>=2.14", "jsonschema>=4.20", "osmium>=4.3"]
+# lire un fichier KeePass (.kdbx) à l'import du coffre (``adapters/vault/imports.py``, ADR 0329) ; sans lui, l'import
+# d'un .kdbx dit qu'il manque, les autres sources se lisent
+keepass = ["pykeepass>=4"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "hypothesis>=6.100", "import-linter>=2.0", "ruff>=0.6", "time-machine>=2.14", "jsonschema>=4.20", "osmium>=4.3", "pykeepass>=4"]
 
 [project.scripts]
 mika = "mika.app.cli:main"
@@ -55,6 +58,9 @@ where = ["src"]
 "mika.inspector" = ["templates/**/*.html", "static/**/*"]
 # les gabarits et les fichiers statiques de la console d'un domaine vivent dans son dossier (ADR 0310)
 "mika.app" = ["migrations/*/script.py.mako", "domains/*/console/templates/**/*.html", "domains/*/console/static/**/*"]
+# les listes du coffre (les mots des phrases de passe, des mots de passe courants, des domaines qui proposent un code
+# 2FA), en fichiers de données à côté de l'adaptateur (ADR 0329)
+"mika.adapters" = ["vault/data/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -164,6 +170,7 @@ modules = [
     "mika.plugins.trips",
     "mika.plugins.contacts",
     "mika.plugins.agenda",
+    "mika.plugins.vault",
 ]
 
 [[tool.importlinter.contracts]]

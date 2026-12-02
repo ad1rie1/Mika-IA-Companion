@@ -2,17 +2,22 @@ package fr.qwartz.mika.ui.settings
 
 import fr.qwartz.mika.data.moi.Levels
 import fr.qwartz.mika.data.moi.settings.GivenShare
+import fr.qwartz.mika.data.moi.settings.People
+import fr.qwartz.mika.data.moi.settings.Person
 import fr.qwartz.mika.data.moi.settings.ShareKinds
 import fr.qwartz.mika.data.moi.settings.Shares
 import fr.qwartz.mika.ui.components.FakeSettingsApi
 import fr.qwartz.mika.ui.components.testDeps
+import fr.qwartz.mika.ui.Route
 import fr.qwartz.mika.ui.mail.MainDispatcherRule
+import fr.qwartz.mika.ui.vault.UnlockResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -42,6 +47,43 @@ class SharesModelTest {
         advanceUntilIdle()
         assertEquals(listOf("share:teams:atelier:p-paul:"), api.calls.filter { it.startsWith("share:") })
         assertNull(vm.withdrawing)
+    }
+
+    @Test fun `un partage du Coffre - monter son niveau demande l'empreinte, le baisser ou le retirer non`() = runTest {
+        val edf = GivenShare(ShareKinds.VAULT, "entree:4", "EDF", "p-lea", "Léa", "utiliser")
+        api.shares = Shares(given = listOf(edf))
+        api.people = People(listOf(Person("p-lea", "Léa")))
+        vm.open("", "e1")
+        vm.resume()
+        advanceUntilIdle()
+        vm.startEdit(edf)
+        vm.pickLevel("modifier")
+        vm.submit { UnlockResult.Canceled }
+        advanceUntilIdle()
+        assertFalse("annulée : rien ne part", api.calls.any { it.startsWith("share:") })
+        vm.submit { UnlockResult.Ok }
+        advanceUntilIdle()
+        assertEquals(listOf("share:coffre:entree:4:p-lea:modifier"), api.calls.filter { it.startsWith("share:") })
+        // le baisser : sans empreinte
+        api.calls.clear()
+        var asked = false
+        vm.startEdit(edf.copy(level = "modifier"))
+        vm.pickLevel("utiliser")
+        vm.submit {
+            asked = true
+            UnlockResult.Ok
+        }
+        advanceUntilIdle()
+        assertFalse(asked)
+        assertTrue("share:coffre:entree:4:p-lea:utiliser" in api.calls)
+    }
+
+    @Test fun `un partage du Coffre mène à son entrée ou à sa catégorie`() {
+        assertEquals(Route.VaultEntry(id = 4, tab = "partages"), vaultShareRoute("entree:4", mine = true))
+        assertEquals(Route.VaultCategory(2), vaultShareRoute("categorie:2", mine = true))
+        assertEquals(Route.VaultEntry(id = 4, view = "recus"), vaultShareRoute("entree:4", mine = false))
+        assertEquals(Route.Vault("recus"), vaultShareRoute("categorie:2", mine = false))
+        assertNull(vaultShareRoute("pro", mine = true))
     }
 
     @Test fun `annuler ne retire rien, et une nouvelle ouverture oublie la confirmation`() = runTest {

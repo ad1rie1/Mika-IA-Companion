@@ -122,7 +122,7 @@ class TestArgs(BaseModel):
 
 class HelpArgs(BaseModel):
     sujet: Literal["manifeste", "outils", "reseau", "vues", "actions", "reglages", "blocs", "base", "veille",
-                   "exemple", "interface", "composants"] = "manifeste"
+                   "exemple", "interface", "composants", "coffre"] = "manifeste"
 
 
 #: les deux fichiers d'une app, par leur nom court (ses outils de fichiers, ADR 0105)

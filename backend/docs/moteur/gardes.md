@@ -25,7 +25,8 @@ d'import et de style (`lint-imports`, `ruff`) : la carte, `ARCHITECTURE.md` (« 
 | `test_initiative_reasons_are_classed` | Chaque raison d'initiative est rangée dans une sorte de `contracts/agency.py`, ou dans `ORDINARY`. |
 | `test_audiences_say_who_knows_whom` | Toute audience réelle précise `untied_level`. |
 | `test_changes_signalled` | Toute écriture d'une base tenue à côté du journal, des comptes et des réglages passe par sa seule porte et dit ce qu'elle change (ADR 0308). |
-| `test_secrets_stay_out_of_the_journal` | Ce que les réglages d'un domaine donnent à ses plugins ne porte jamais un secret (ADR 0311). |
+| `test_secrets_stay_out_of_the_journal` | Ce que les réglages d'un domaine donnent à ses plugins ne porte jamais un secret (ADR 0311) ; les valeurs du coffre restent scellées dans sa base. |
+| `test_vault_unseal_stays_out` | Ni une faculté, ni un plugin, ni le runtime, ni la console n'ouvrent une valeur du coffre (`unseal*`, ADR 0329). |
 | `test_private_names_stay_in_their_module` | Un nom privé (`_nom`) ne se lit pas d'un autre module (ADR 0314). |
 | `test_resource_rights_stay_with_their_owner` | Les droits d'une ressource sont à son propriétaire (ADR 0316). Ne voit pas un calcul d'une seule sorte ajouté à `vocab/rights.py`. |
 | `test_frame_names_no_domain` | Le cadre d'`app` ne nomme aucun domaine ; chaque paquet est à un domaine ou au cadre ; un domaine n'en nomme un autre que s'il le déclare (ADR 0310). |

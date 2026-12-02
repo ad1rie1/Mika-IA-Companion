@@ -14,6 +14,11 @@ Trois options de `serve` :
   signalée au journal (« mandataire non déclaré : lance avec --behind-proxy »).
 - `--cookie-secure` : cookies de session et CSRF marqués `Secure`.
 
+**Le coffre** (ADR 0329) ne rend ni ne reçoit une valeur en http hors de la boucle locale et du réseau local (403
+`insecure_transport`, `docs/protocole-moi/coffre.md`). Derrière `--behind-proxy`, il croit le schéma que le mandataire
+transmet (`X-Forwarded-Proto`, que Caddy pose de lui-même ; nginx : la ligne ci-dessous) : un mandataire qui ne le
+transmet pas fait refuser le coffre aux clients venus d'Internet, même en https.
+
 Pose-les par une surcharge, qu'une nouvelle copie de `mika.service` n'écrasera
 pas : `sudo systemctl edit mika`, puis
 

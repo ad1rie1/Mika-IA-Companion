@@ -8,9 +8,9 @@ qu'est chaque outil pour elle ; rien ici ne parle à un serveur : le port `mcp` 
 | Plugin | `plugins/mcp/` (`calls.py` : l'appel sur accord ; `prompt.py` : ce qui revient) |
 | Port | `ports/mcp.py` |
 | Adaptateur | `adapters/mcp/` (`config.py` : `McpServer` ; `stdio.py`, sous bubblewrap ; `system.py`) |
-| Domaine | `app/domains/tools/` |
+| Domaine | `app/domains/tools/` (ce qu'un service prend dans le coffre : `vault.py`) |
 | Protocole | `docs/protocole-moi.md` (§ 8) |
-| Décisions | 0064, 0128, 0129, 0131, 0163, 0165, 0211, 0255 |
+| Décisions | 0064, 0128, 0129, 0131, 0163, 0165, 0211, 0255, 0329 |
 
 ## Les règles à ne pas casser
 
@@ -25,6 +25,14 @@ qu'est chaque outil pour elle ; rien ici ne parle à un serveur : le port `mcp` 
 - **La demande et son échéance sont communes** avec la Forge et Teams (ADR 0211) : la part pure est dans
   `contracts/runtime.py` (`proposal_args`, `arg_int`). Chaque plugin garde son processus d'échéance, qui n'attrape
   que `Superseded` ; les phrases sont dans le bloc `approvals` de `persona/voix.yaml`.
+- **Un secret peut être pris dans le coffre** (ADR 0329, `McpServer.vault`) : le jeton, un en-tête ou une variable,
+  une entrée du coffre de qui a branché le service. La fiche n'en garde que la référence, choisie pour l'hôte de son
+  adresse : une adresse qui mène ailleurs ne l'emporte pas (la fiche la refuse, d'où qu'on la règle). Le hub l'ouvre
+  au moment de se connecter, quel que soit le niveau de Mika, si l'entrée est encore dans ce coffre et accepte le
+  service (son lien, posé quand on la choisit, que le propriétaire peut retirer). Chaque connexion s'inscrit à son historique
+  (`mcp:<nom>`) ; une entrée partie ou retirée fait échouer la connexion, son état le dit ; une valeur changée rouvre
+  la session. Ce que le service rend (ses résultats, ses erreurs) la masque (`adapters/vault/masks.py`) : il va au
+  prompt. Retirer le service le retire de ses entrées.
 
 ## L'appel
 

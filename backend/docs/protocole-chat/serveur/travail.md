@@ -23,7 +23,7 @@ connexions authentifiées, la liste entière : à chaque changement, après chaq
 ```json
 {"type": "approvals", "items": [{"id": 905, "title": "Appeler « prevision » (meteo) : {\"ville\": \"Lyon\"}",
   "text": "Service : meteo\nOutil : prevision\nCe qui partira :\n…", "digest": "3f9c…", "blocked": "",
-  "expires_at": 1790602215002, "capability": "mcp.call", "draft": ""}]}
+  "expires_at": 1790602215002, "capability": "mcp.call", "draft": "", "choices": []}]}
 ```
 
 - `text` : exactement ce qui partira ; `digest` : à rendre dans `approval` (§ 3).
@@ -31,11 +31,14 @@ connexions authentifiées, la liste entière : à chaque changement, après chaq
   propose que « refuser ». `expires_at` (ms, ou `null`) : passé ce moment, la carte ne vaut plus.
 - `capability` : ce qu'elle veut faire (`mcp.call`, `email.send`, `teams.send`…) ; `draft` : son brouillon d'un mail
   ou d'une réponse Teams (vide sinon), que le client web renvoie vers Mail ou Teams (ADR 0191).
+- `choices` : ce que la carte peut décider d'autre qu'accepter ou refuser, à rendre comme `decision` d'`approval` —
+  `["share"]` pour faire passer une entrée du coffre (`vault.pass`) : la partager durablement (ADR 0329) ; `[]` sinon.
 - Pas de notification système pour une carte : la parole qui l'accompagne en fait une.
 
 **`approval_result`** — `{"type": "approval_result", "id": 905, "status": "approved"}`. `status` : `approved`,
 `rejected`, `unknown` (déjà décidée, ou inconnue), `changed` (relis la carte), `blocked`, `expired`, `forbidden` (pas
-à toi de décider). Une liste `approvals` à jour suit.
+à toi de décider), `invalid` (un choix que la carte ne propose pas). Un choix fait (`share`) rend `approved`. Une liste
+`approvals` à jour suit.
 
 ## `verdict_result` (ADR 0113)
 

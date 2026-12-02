@@ -8,6 +8,7 @@ import fr.qwartz.mika.data.moi.tools.ToolChoices
 import fr.qwartz.mika.ui.components.FakeSettingsApi
 import fr.qwartz.mika.ui.components.testDeps
 import fr.qwartz.mika.ui.mail.MainDispatcherRule
+import fr.qwartz.mika.ui.vault.UnlockResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -79,5 +80,18 @@ class ServiceModelTest {
         advanceUntilIdle()
         assertTrue(vm.errors.isEmpty())
         assertTrue("saveService:agenda" in api.calls)
+    }
+
+    @Test fun `brancher un service sur une entrée du coffre demande l'empreinte, annulée, rien ne change`() = runTest {
+        vm.open("meteo", "e1")
+        advanceUntilIdle()
+        vm.pickVault(21, "EDF", "Authorization", "Bearer ") { UnlockResult.Canceled }
+        advanceUntilIdle()
+        assertTrue(vm.vault.isEmpty())
+        assertFalse(vm.dirty)
+        vm.pickVault(21, "EDF", "Authorization", "Bearer ") { UnlockResult.Ok }
+        advanceUntilIdle()
+        assertEquals(21, vm.vault.single().entry)
+        assertTrue(vm.dirty)
     }
 }

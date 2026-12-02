@@ -7,8 +7,9 @@ outils et son heure), sa commande (``cli.py`` : ``mika forge promote|demote``), 
 d'ailleurs (``outside.py`` : leur ligne et leur nom dans l'écran Outils et Réglages › Droits) et sa part de la console
 (``console/`` : l'onglet Apps forgées, son gabarit et sa feuille). Ses apps qui ont des écrans s'ouvrent aux personnes
 dans leurs clients (ADR 0322) : ses routes de ``/api/moi/apps`` (``api.py``, sur ``reach.py``) et sa part du direct
-(``live.py``). Le journal de ses apps est rangé dans la base ``views`` (``models``) ; ses apps, leurs versions et leurs
-bases, dans le dossier ``forge/`` (``places``).
+(``live.py``). Le coffre, vu de ses apps (``vault.py``, ADR 0329) : dans quel coffre une app cherche, ce qui décide
+qu'une valeur part, les demandes d'accord. Le journal de ses apps est rangé dans la base ``views`` (``models``) ; ses
+apps, leurs versions et leurs bases, dans le dossier ``forge/`` (``places``).
 """
 
 from __future__ import annotations
@@ -18,7 +19,8 @@ from mika.inspector.catalog import Destination, MenuLink
 
 FORGE = Domain(
     "forge",
-    needs=("projects",),
+    # ses apps et leurs projets ; le coffre, où une app prend un mot de passe sans le voir (ADR 0329)
+    needs=("projects", "vault"),
     models=("mika.adapters.forge.bases",),
     places={"forge": Place("ses apps forgées, leurs versions et leurs bases", made=True)},
     settings="mika.app.domains.forge.settings",

@@ -55,6 +55,7 @@ import { attributionText, miniCard, pendingMini } from "../../map/cards";
 import { mapInfo } from "../../map/info";
 import { MiniMaps, slotKey } from "../../map/minis";
 import { mapNotes, sameMapNotes, type MapNote } from "../../map/notes";
+import { sameVaultNotes, VaultChat, vaultNotes, type VaultNote } from "../coffre/chat";
 import { dayAndClock } from "../../shared/dates";
 import { read, write } from "../../shared/storage";
 import { onTheme } from "../../shell/theme";
@@ -99,8 +100,9 @@ const PALETTE_TITLE_CHARS = 70;
 export const CACHE_PREFIX = "mika2_chat";
 const PRO_KEY = "mika2_chat_pro";
 
-/** Un message gardé, et ses notes de carte (ADR 0196), qu'il emporte dans le cache du navigateur. */
-type Kept = StoredMessage & { maps?: MapNote[] };
+/** Un message gardé, et ses notes de carte (ADR 0196) et du coffre (ADR 0329 : le nom d'une entrée et sa référence,
+ *  jamais une valeur), qu'il emporte dans le cache du navigateur. */
+type Kept = StoredMessage & { maps?: MapNote[]; vault?: VaultNote[] };
 
 /** Les notes de carte d'un message (aucune : `[]`). */
 function mapsOf(msg: StoredMessage): MapNote[] {
@@ -112,6 +114,19 @@ function setMaps(msg: StoredMessage, maps: MapNote[]): boolean {
   if (sameMapNotes(mapsOf(msg), maps)) return false;
   if (maps.length) (msg as Kept).maps = maps;
   else delete (msg as Kept).maps;
+  return true;
+}
+
+/** Les notes du coffre d'un message (aucune : `[]`). */
+function vaultOf(msg: StoredMessage): VaultNote[] {
+  return (msg as Kept).vault ?? [];
+}
+
+/** Poser (ou retirer) les notes du coffre d'un message ; rend vrai si elles ont changé. */
+function setVault(msg: StoredMessage, notes: VaultNote[]): boolean {
+  if (sameVaultNotes(vaultOf(msg), notes)) return false;
+  if (notes.length) (msg as Kept).vault = notes;
+  else delete (msg as Kept).vault;
   return true;
 }
 
@@ -165,6 +180,8 @@ export class ChatScreen {
   private mounted: "ordinary" | "pro" | null = null;
   /** Ses cartes miniatures (ADR 0196) : au plus quatre vraies cartes à la fois, les autres en plan dessiné. */
   private readonly minis = new MiniMaps();
+  /** Ses cartes du coffre (ADR 0329) : lues à la session, leurs gestes (révéler, copier, le code 2FA). */
+  private readonly vault = new VaultChat(() => this.paintThread());
   /** Le fil suit le bas tant qu'on y est : une image qui se charge, une bulle qui arrive le gardent en vue. */
   private stick = true;
   private resize: ResizeObserver | null = null;
@@ -305,6 +322,7 @@ export class ChatScreen {
         const notes = m.sender === "vtuber" ? messageNotes(m.notes) : [];
         restored.notes = notes.length ? notes : undefined;
         setMaps(restored, m.sender === "vtuber" ? mapNotes((m as Partial<Kept>).maps) : []);
+        setVault(restored, m.sender === "vtuber" ? vaultNotes((m as Partial<Kept>).vault) : []);
         restored.files = m.sender === "vtuber" ? sentFiles(m.files) : undefined;
         if (!restored.files?.length) delete restored.files;
         restored.attachments = m.sender === "user" ? userAttachments(m.attachments) : undefined;
@@ -358,6 +376,7 @@ export class ChatScreen {
       mode: pro,
       notes: messageNotes(data.notes),
       maps,
+      vault: vaultNotes(data.notes),
       strand,
     });
     if (this.reveal.writing) this.showTyping("");
@@ -485,7 +504,12 @@ export class ChatScreen {
       if (!shown || shown.sender !== "vtuber") continue;
       const maps = mapNotes((entry as { notes?: unknown }).notes);
       const before = mapsOf(shown);
-      if (!setMaps(shown, maps)) continue;
+      // ses notes du coffre suivent aussi le fil relu (une carte échue y perd sa référence)
+      const vaulted = setVault(shown, vaultNotes((entry as { notes?: unknown }).notes));
+      if (!setMaps(shown, maps)) {
+        if (vaulted) changed += 1;
+        continue;
+      }
       for (const note of maps) {
         if (!before.some((b) => b.kind === note.kind && b.ref === note.ref && b.at === note.at)) this.minis.invalidate(note);
       }
@@ -510,6 +534,7 @@ export class ChatScreen {
       mode?: "pro";
       notes?: MessageNote[];
       maps?: MapNote[];
+      vault?: VaultNote[];
       strand?: string;
     } = {},
   ): void {
@@ -532,6 +557,7 @@ export class ChatScreen {
       ...(opts.mode ? { mode: opts.mode } : {}),
       ...(opts.notes?.length ? { notes: opts.notes } : {}),
       ...(opts.maps?.length ? { maps: opts.maps } : {}),
+      ...(opts.vault?.length ? { vault: opts.vault } : {}),
       ...(opts.strand ? { strand: opts.strand } : {}),
     };
     this.history.push(stored);
@@ -687,6 +713,8 @@ export class ChatScreen {
       api: API_BASE,
       filter: query ? (m) => norm(m.text).includes(query) : undefined,
       mapCards: (m) => this.mapCards(m),
+      vaultNotes: (m) => this.vault.notesLine(vaultOf(m)),
+      vaultCards: (m) => this.vault.cardsMarkup(vaultOf(m)),
       found: this.found ?? undefined,
       local: (key) => this.blobs.has(key),
     });
@@ -1083,6 +1111,7 @@ export class ChatScreen {
     });
     this.composer.mount(section);
     this.approvalCards.mount(section);
+    this.vault.mount(section);
     this.strands.mount(section);
     // les dépliants restent comme on les a laissés d'un rendu à l'autre (`toggle` ne remonte pas : on le capte)
     section.addEventListener(

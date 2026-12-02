@@ -6,6 +6,8 @@ import fr.qwartz.mika.data.chat.Sender
 import fr.qwartz.mika.data.chat.StoredMessage
 import fr.qwartz.mika.data.chat.WorkCard
 import fr.qwartz.mika.data.chat.WorkText
+import fr.qwartz.mika.data.moi.vault.VaultNote
+import fr.qwartz.mika.data.moi.vault.VaultNotes
 import fr.qwartz.mika.data.net.MessageNote
 import fr.qwartz.mika.data.net.MikaProtocol
 import java.time.Instant
@@ -69,6 +71,15 @@ sealed interface ChatItem {
      * même voyage ont chacun leur place) ; [after] : la clé de sa dernière bulle — la carte attend qu'elle soit là.
      */
     data class MapCard(override val key: String, val note: MapNote, val owner: String, val after: String) : ChatItem
+
+    /** Une note du coffre (ADR 0329), juste avant sa réponse : « Mika t'a passé « Wi-Fi maison » du Coffre ». */
+    data class VaultLine(override val key: String, val note: VaultNote) : ChatItem
+
+    /**
+     * La carte d'une note du coffre, sous ses bulles : le mot de passe (ou le code 2FA) qu'elle t'a passé, servi à ta
+     * session par l'API — la note n'en porte que le nom et la référence. [after] : la clé de sa dernière bulle.
+     */
+    data class VaultCard(override val key: String, val note: VaultNote, val owner: String, val after: String) : ChatItem
 
     /** Une pensée à voix haute : éphémère, en italique. */
     data class Thought(override val key: String, val message: StoredMessage) : ChatItem
@@ -134,6 +145,8 @@ object ChatItems {
                 m.notes?.forEachIndexed { n, note ->
                     if (note.kind == MikaProtocol.NOTE_LOCATION) out += ChatItem.Looked("l$key.$n", note, m.ts)
                 }
+                // ce qu'elle t'a passé du coffre (ADR 0329) : une ligne, la carte suit ses bulles
+                VaultNotes.read(m.notes).forEachIndexed { n, note -> out += ChatItem.VaultLine("v$key.$n", note) }
             }
             when {
                 m.inner -> out += ChatItem.Thought(key, m)
@@ -165,6 +178,9 @@ object ChatItems {
                 val last = (out.lastOrNull() as? ChatItem.Bubble)?.key ?: key
                 MapNotes.read(m.notes).forEachIndexed { n, note ->
                     out += ChatItem.MapCard("g$key.$n", note, owner = key, after = last)
+                }
+                VaultNotes.read(m.notes).filter { it.ref.isNotBlank() }.forEachIndexed { n, note ->
+                    out += ChatItem.VaultCard("k$key.$n", note, owner = key, after = last)
                 }
             }
             m.note?.let { out += ChatItem.Note("n$key", it) }

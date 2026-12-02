@@ -201,9 +201,10 @@ object FrameCodec {
 
     /**
      * Les petites bulles d'un de ses messages (ADR 0119, 0196) : `null` quand ce n'est pas une liste, ou qu'il n'y en a
-     * aucune de connue. Seules les sortes que cette version sait montrer passent (`location`, et ses notes de carte
-     * `look`, `map`, `trip`) ; un texte qui n'est pas une chaîne vaut vide (la bulle se montre sans lieu, une note de
-     * carte vidée ne montre rien), un instant illisible vaut 0 (sans heure) ; `ref` : une chaîne ou un entier, en texte
+     * aucune de connue. Seules les sortes que cette version sait montrer passent (`location`, ses notes de carte
+     * `look`, `map`, `trip`, et celles du coffre `vault`, `vault_code` — un nom et une référence, jamais une valeur) ;
+     * un texte qui n'est pas une chaîne vaut vide (la bulle se montre sans lieu, une note de carte vidée ne montre
+     * rien), un instant illisible vaut 0 (sans heure) ; `ref` : une chaîne ou un entier, en texte
      * (autre chose, ou trop long : vide — rien à ouvrir). Une note vidée est gardée : elle remplace celle d'avant (un
      * regard oublié, un voyage supprimé). Bornées en nombre et en longueur ; ce qui se montre est validé à l'affichage.
      */
@@ -225,6 +226,7 @@ object FrameCodec {
 
     private val NOTE_KINDS = setOf(
         MikaProtocol.NOTE_LOCATION, MikaProtocol.NOTE_LOOK, MikaProtocol.NOTE_MAP, MikaProtocol.NOTE_TRIP,
+        MikaProtocol.NOTE_VAULT, MikaProtocol.NOTE_VAULT_CODE,
     )
 
     /** Ce qu'une note de carte ouvre : une chaîne, ou un entier, en texte ; autre chose, ou trop long : vide. */
@@ -333,8 +335,13 @@ object FrameCodec {
             complete = complete,
             capability = optionalText(o["capability"], MikaProtocol.MAX_APPROVAL_CAPABILITY_CHARS),
             draft = optionalText(o["draft"], MikaProtocol.MAX_APPROVAL_DRAFT_CHARS),
+            choices = choicesOf(o["choices"]),
         )
     }
+
+    /** Les décisions en plus qu'une carte propose (`["share"]`) : des mots courts ; le reste s'ignore, jamais la carte. */
+    private fun choicesOf(element: JsonElement?): List<String> =
+        (element as? JsonArray)?.mapNotNull { optionalText(it, MAX_CHOICE_CHARS).takeIf { c -> c.isNotEmpty() } }?.distinct()?.take(MAX_CHOICES).orEmpty()
 
     /**
      * Ce qu'une carte dit en plus d'elle-même (sa capacité, son brouillon) : une chaîne, sinon vide — jamais ce qui
@@ -499,6 +506,8 @@ object FrameCodec {
     }.toString()
 
     private const val MAX_STATUS_CHARS = 64
+    private const val MAX_CHOICE_CHARS = 32
+    private const val MAX_CHOICES = 8
     private const val K_TOOLS = "tools"
     private const val K_STRAND = "strand"
     private const val K_NOTES = "notes"

@@ -118,6 +118,7 @@ NAVIGATION: tuple[NavGroup, ...] = (
     )),
     NavGroup("Outils", (
         _destination("forge"),  # les apps forgées
+        _destination("vault"),  # le coffre de chacun (ADR 0329)
     )),
     NavGroup("Réglages", (
         Destination("reglages", "Réglages", "Ce qu'un opérateur décide. Chaque page ne règle qu'un "

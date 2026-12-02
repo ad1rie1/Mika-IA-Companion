@@ -291,7 +291,8 @@ def _scalar(name: str, annotation: Any, knob: Knob, metadata: Sequence[Any], com
             return _make(kind="subject", **common)
         return _make(kind="text", **common)
     if _is_str_sequence(annotation):
-        return _make(kind="lines", **common)
+        # des choix déclarés (``Knob.choices``) : des cases à cocher, chacune une valeur ; sinon une ligne par valeur
+        return _make(kind="lines", choices=choices, **common)
     # le reste se lit en YAML ; il ne s'édite que si on l'a demandé (widget « yaml »)
     return _make(kind="yaml", **{**common, "readonly": True})
 

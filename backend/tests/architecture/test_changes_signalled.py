@@ -43,7 +43,8 @@ CONTRACT = ROOT / "docs" / "protocole-moi.md"
 STORES = (("adapters/mail/cache.py", "MailCache", "_use"),
           ("adapters/teams/store.py", "TeamsStore", "_writing"),
           ("adapters/contacts/store.py", "ContactsStore", "_writing"),
-          ("adapters/agenda/store.py", "AgendaStore", "_writing"))
+          ("adapters/agenda/store.py", "AgendaStore", "_writing"),
+          ("adapters/vault/store.py", "VaultStore", "_writing"))
 #: les écritures que rien ne montre à une personne, et pourquoi
 QUIET = {
     ("MailCache", "hand"): "« rendu une fois » : la tenue de la relève, que seul son tri lit",
@@ -58,6 +59,8 @@ QUIET = {
     ("AgendaStore", "set_cursor"): "le curseur de synchronisation d'un agenda : où sa copie en est",
     ("AgendaStore", "note_sync"): "l'historique de la synchro d'un compte : la console seule le montre (la fiche d'un "
                                   "agenda, ADR 0309, lot 5) ; ce que la synchro change se dit par ``apply``",
+    ("VaultStore", "purge_cards"): "les cartes échues qui partent : une carte échue ne se montrait déjà plus (ni à son "
+                                   "destinataire, ni dans les partages de l'entrée)",
     ("Accounts", "open"): "la table des comptes naît, au démarrage : personne n'est encore connecté",
     ("Accounts", "open_session"): "une session web ouverte : aucune route de ``/api/moi`` ne les montre",
     ("Accounts", "close_session"): "une session web fermée : aucune route de ``/api/moi`` ne les montre",

@@ -123,3 +123,8 @@
 .set-page > [data-signin]:empty { display: none; }
 /* La règle d'un canal, lue de la matrice : dans une ligne de réglage, sans le cadre de son tableau d'Outils. */
 .set-row .mx-envoi { padding: 0; border-top: 0; }
+/* Services MCP : ce qu'un service prend dans le Coffre (ADR 0329) — l'entrée choisie, « Ouvrir », « Changer » */
+.mcp-vault-entry { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mcp-vault-entry b { overflow-wrap: anywhere; }
+.mcp-vault-kind { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mcp-vault-kind > span[data-only] input { width: 200px; max-width: 100%; }

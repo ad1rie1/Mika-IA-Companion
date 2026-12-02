@@ -220,6 +220,17 @@ class FrameCodecTest {
         assertEquals("" to "", a.items[3].capability to a.items[3].draft)
     }
 
+    @Test fun `une carte du coffre dit les décisions qu'elle propose en plus (« share », ADR 0329)`() {
+        val a = FrameCodec.decode(
+            """{"type":"approvals","items":[""" +
+                """{"id":1,"digest":"ab","capability":"vault.pass","choices":["share"]},""" +
+                """{"id":2,"digest":"ab","capability":"vault.pass","choices":[]},""" +
+                """{"id":3,"digest":"ab","capability":"vault.pass","choices":"share"},""" +
+                """{"id":4,"digest":"ab","capability":"vault.pass","choices":[7,"share","share"]}]}""",
+        ) as ServerFrame.Approvals
+        assertEquals(listOf(listOf("share"), emptyList(), emptyList(), listOf("share")), a.items.map { it.choices })
+    }
+
     @Test fun `une liste vide est une liste — elle efface ce qui était montré`() {
         assertEquals(ServerFrame.Approvals(emptyList()), FrameCodec.decode("""{"type":"approvals","items":[]}"""))
     }
@@ -283,6 +294,11 @@ class FrameCodecTest {
         assertEquals(
             """{"type":"approval","id":7,"decision":"refuse","digest":""}""",
             FrameCodec.approval(7, ApprovalDecision.REFUSE, ""),
+        )
+        // « Partager durablement » une demande du coffre (ADR 0329) : la décision `share`
+        assertEquals(
+            """{"type":"approval","id":12,"decision":"share","digest":"a1"}""",
+            FrameCodec.approval(12, ApprovalDecision.SHARE, "a1"),
         )
     }
 

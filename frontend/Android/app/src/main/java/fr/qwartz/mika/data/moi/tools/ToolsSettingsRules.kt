@@ -4,6 +4,7 @@ import fr.qwartz.mika.data.moi.Levels
 import fr.qwartz.mika.data.moi.Tone
 import fr.qwartz.mika.data.moi.settings.shareWords
 import fr.qwartz.mika.data.moi.settings.text
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -79,6 +80,7 @@ fun serviceChanges(
     enabled: Boolean,
     headers: String,
     clearHeaders: Boolean = false,
+    vault: List<ServiceVault>? = null,
 ): JsonObject {
     val out = linkedMapOf<String, JsonElement>()
     if (purpose != before.purpose) out["purpose"] = JsonPrimitive(purpose)
@@ -87,7 +89,58 @@ fun serviceChanges(
     if (enabled != before.enabled) out["enabled"] = JsonPrimitive(enabled)
     if (headers.isNotBlank()) out["secret_headers"] = JsonPrimitive(headers)
     else if (clearHeaders && before.headers) out["clear_headers"] = JsonPrimitive(true)
+    if (vault != null) out["vault"] = vaultJson(vault)
     return JsonObject(out)
+}
+
+// ── Un en-tête pris dans le coffre (ADR 0329) ───────────────────────────
+
+/** Le jeton d'un service : l'en-tête `Authorization`, précédé de `Bearer `. */
+const val VAULT_TOKEN_HEADER = "Authorization"
+const val VAULT_BEARER = "Bearer "
+
+/** La cible d'un en-tête nommé (`entete:<Nom>`), et son nom. */
+fun vaultHeaderTarget(name: String): String = "entete:${name.trim()}"
+
+fun vaultHeaderOf(target: String): String = target.removePrefix("entete:")
+
+private val HEADER_NAME = Regex("^[A-Za-z0-9-]{1,64}$")
+
+/** Un nom d'en-tête que le serveur accepte (des lettres, des chiffres, des tirets) ; sinon le refus en mots. */
+fun vaultHeaderProblem(name: String): String =
+    if (HEADER_NAME.matches(name.trim())) "" else "Un nom d'en-tête : des lettres, des chiffres et des tirets (X-Api-Key)."
+
+/** La liste entière que `save` reçoit : `[{target, entry, prefix}]` (`[]` : n'en prendre plus aucun). */
+fun vaultJson(refs: List<ServiceVault>): JsonArray = JsonArray(
+    refs.map { v ->
+        JsonObject(
+            buildMap {
+                put("target", JsonPrimitive(v.target))
+                put("entry", JsonPrimitive(v.entry))
+                if (v.prefix.isNotEmpty()) put("prefix", JsonPrimitive(v.prefix))
+            },
+        )
+    },
+)
+
+/** Ce qu'il prend dans le coffre a-t-il changé (la cible, l'entrée, le préfixe) ? */
+fun vaultChanged(before: List<ServiceVault>, now: List<ServiceVault>): Boolean =
+    before.map { Triple(it.target, it.entry, it.prefix) } != now.map { Triple(it.target, it.entry, it.prefix) }
+
+/** Ce que dit le choix d'une entrée quand l'adresse mène ailleurs (le serveur refuse tant qu'on ne la redonne pas). */
+const val VAULT_TO_RETYPE = "à redonner : l'adresse a changé — choisis de nouveau l'entrée (ou retire-la)"
+
+/**
+ * Ce qu'il prend dans le coffre, à redonner avant d'envoyer [changes] : son adresse mène ailleurs et l'entrée n'a pas été
+ * choisie de nouveau ([picked]) — la liste ne part pas, ou part sans ce choix (changer le type d'en-tête la fait partir
+ * telle quelle, et le serveur y verrait l'entrée redonnée). Une valeur ne suit pas une adresse qui change d'hôte sans
+ * qu'on la redonne (ADR 0236) ; n'en prendre plus aucune (`[]`) passe.
+ */
+fun vaultToRetype(before: Service, changes: JsonObject, picked: Boolean): Map<String, String> {
+    if (before.vault.isEmpty() || "url" !in changes) return emptyMap()
+    if (urlOrigin(changes.text("url").orEmpty()) == urlOrigin(before.url)) return emptyMap()
+    val sent = changes["vault"] as? JsonArray ?: return mapOf("vault" to VAULT_TO_RETYPE)
+    return if (picked || sent.isEmpty()) emptyMap() else mapOf("vault" to VAULT_TO_RETYPE)
 }
 
 /** Où une adresse mène : son schéma, son hôte, son port (celui du schéma s'il n'en dit pas). Illisible : elle-même. */
@@ -170,4 +223,5 @@ fun forYou(r: ReceivedService, choice: String): String =
 val SERVICE_LABELS: Map<String, String> = mapOf(
     "name" to "Son nom", "purpose" to "À quoi il lui sert", "when_to_use" to "Quand y penser", "url" to "Adresse",
     "headers" to "En-têtes secrets", "secret_headers" to "En-têtes secrets", "enabled" to "Actif",
+    "vault" to "Pris dans le Coffre",
 )

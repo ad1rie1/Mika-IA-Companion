@@ -76,13 +76,16 @@ UPLOAD_FIELDS = 32
 
 
 class Denied(Exception):
-    """Un refus à rendre tel quel : son statut HTTP et ce qu'il dit, en français."""
+    """Un refus à rendre tel quel : son statut HTTP et ce qu'il dit, en français ; ``code`` : un mot stable qu'un
+    client reconnaît sans lire la phrase (``insecure_transport`` : le coffre refusé en http hors du réseau local)."""
 
-    def __init__(self, status: int, message: str, fields: Mapping[str, str] | None = None) -> None:
+    def __init__(self, status: int, message: str, fields: Mapping[str, str] | None = None, *,
+                 code: str = "") -> None:
         super().__init__(message)
         self.status = status
         self.message = message
         self.fields = dict(fields or {})
+        self.code = code
 
 
 #: ce qu'on ne trouve pas, ou qui n'est pas à qui demande : une seule réponse, qui ne dit pas laquelle
@@ -431,6 +434,8 @@ class MeApiBase:
                 body: dict[str, Any] = {"error": exc.message}
                 if exc.fields:
                     body["fields"] = exc.fields
+                if exc.code:
+                    body["code"] = exc.code
                 return JSONResponse(body, status_code=exc.status, headers=NO_STORE)
             if raw:
                 return got

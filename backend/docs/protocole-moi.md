@@ -14,7 +14,7 @@ fiche et le code ne disent pas la même chose, le code fait foi.
 | Le cadre | `app/me/` (`api.py` : qui demande, les refus, la déclaration d'une route ; `assembly.py` : `MeApi`) |
 | Les routes d'un domaine | le `api.py` (ou le paquet `api/`) de son dossier, `app/domains/<nom>/` |
 | Le direct | `app/me/changes.py`, ses sujets dans `ports/changes.py` |
-| Décisions | 0187, 0188, 0189, 0190, 0191, 0192, 0200, 0235, 0307, 0308, 0322 |
+| Décisions | 0187, 0188, 0189, 0190, 0191, 0192, 0200, 0235, 0307, 0308, 0322, 0329 |
 
 ## 1. Qui demande
 
@@ -49,7 +49,9 @@ fiche et le code ne disent pas la même chose, le code fait foi.
   plus ce que la route ajoute.
 
 Les erreurs sont `{"error": "…"}` en français, plus `fields` (un message par champ) quand un formulaire est refusé ;
-un réglage que son modèle refuse dit alors aussi dans `error`, en une phrase, ce que disent ses champs.
+un réglage que son modèle refuse dit alors aussi dans `error`, en une phrase, ce que disent ses champs. Un refus qu'un
+client doit reconnaître sans lire la phrase porte aussi `code` (`insecure_transport` : le coffre en http hors du réseau
+local, § 16).
 
 | Statut | Sens |
 |---|---|
@@ -122,6 +124,7 @@ quittée depuis peu (`here` faux).
 | `trips` | — | `…/voyages`, le voyage ouvert |
 | `settings` | — | Paramètres : boîtes, comptes Teams, services, partages, droits (§ 6 à 9) |
 | `apps` | `apps` | `…/apps`, l'écran ouvert si son app est nommée (§ 15) ; sans clé, la liste des apps |
+| `coffre` | `entries` | `…/coffre`, la liste affichée, l'entrée ouverte et son onglet si elle est nommée (des numéros), une carte reçue ouverte (§ 16) ; sans clé, tout le coffre |
 
 - **Seulement ce que tu peux voir**, par les mêmes règles que ces routes : une boîte, une conversation ou un projet
   d'une autre personne n'y paraît jamais, même sans son contenu.
@@ -155,3 +158,4 @@ quittée depuis peu (`here` faux).
 | 13 | Agenda | Tes agendas (le système, Google, Microsoft, CalDAV, iCal) et ceux qu'on te partage, « L'agenda de Mika », invitations, propositions, tes comptes d'agenda | `docs/protocole-moi/agenda.md` |
 | 14 | Les fichiers du chat | Tout ce que vous vous êtes envoyé dans ta conversation, page par page, et ceux d'un message | `docs/protocole-moi/fichiers-du-chat.md` |
 | 15 | Apps | Les apps de la Forge qui ont des écrans : celles que tu ouvres, un écran rendu pour toi, un geste, ses images | `docs/protocole-moi/apps.md` |
+| 16 | Coffre | Tes mots de passe, clés d'API et notes sécurisées, sans aucune valeur ; révéler, copier, le code 2FA ; écrire, les catégories, les partages, les cartes du chat, l'historique, générer, la santé, l'import | `docs/protocole-moi/coffre.md` |

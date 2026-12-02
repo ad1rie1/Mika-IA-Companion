@@ -9,7 +9,7 @@
    seul son propriétaire partage, depuis son espace (ADR 0188). #}
 {% from "handmade/shared/list_macros.html" import entries, facts_card %}
 {% macro off(x) -%}
-{% if x.access %}<a href="{{ x.access }}">ses lignes d'accès</a>
+{% if x.access %}<a href="{{ x.access }}">{{ x.access_label or "ses lignes d'accès" }}</a>
 {%- elif csrf %}<form method="post" action="{{ unshare }}" class="inline" data-confirm="{{ x.ask }}">
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="{{ x.kind }}"><input type="hidden" name="key" value="{{ x.key }}"><input type="hidden" name="person" value="{{ x.person }}"><input type="hidden" name="retour" value="{{ back }}">
   <button class="btn quiet small danger">Retirer</button>

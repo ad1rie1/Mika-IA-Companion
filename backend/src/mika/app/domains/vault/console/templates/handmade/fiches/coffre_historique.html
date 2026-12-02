@@ -1,0 +1,21 @@
+{# La fiche d'une entrée › Historique (app/domains/vault/console/subject.py ; la maquette : entree-edf-historique.html) :
+   chaque usage, sans la valeur — qui, ce qui s'est passé, par où ou vers quoi, son issue —, paginé ; le filtre (Tout ·
+   Mika et les services · Personnes · Changements) est le bouton à choix au bout de la barre d'onglets (?quoi=). #}
+{% import "handmade/coffres/_coffres.html" as cf %}
+{% from "_navigation.html" import pager as pages %}
+<div class="now-page" data-tab="coffre/historique">
+  <section class="now-card hm-table-card table-block">
+    <header class="now-card-head"><h2>Son historique</h2><p>Chaque usage, sans la valeur : qui (son propriétaire, une personne, elle par une app, un service), par où, vers quel site, et ce qui s'est passé. Gardé le temps que disent ses paramètres.</p></header>
+    {% if rows %}
+    <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Son historique">
+      <table class="hm-table cf-rt">
+        <thead><tr><th scope="col">Quand</th><th scope="col">Qui</th><th scope="col">Ce qui s'est passé</th><th scope="col">Par où, vers quoi</th><th scope="col">Issue</th></tr></thead>
+        <tbody>
+          {% for x in rows %}<tr><td data-l="Quand" class="fit">{{ x.when }}</td><td data-l="Qui">{{ x.who }}</td><td data-l="Ce qui s'est passé"><b>{{ x.what }}</b></td><td data-l="Par où, vers quoi">{{ x.where }}</td><td data-l="Issue">{% if x.outcome %}{{ cf.tag(x.outcome, x.tone) }}{% endif %}</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="hm-pager">{{ pages(pager) }}</div>
+    {% else %}<p class="now-empty">{% if group %}Rien de ce genre encore.{% else %}Rien pour l'instant : chaque usage s'inscrira ici — qui, par où, vers quel site, et ce qui s'est passé.{% endif %}</p>{% endif %}
+  </section>
+</div>

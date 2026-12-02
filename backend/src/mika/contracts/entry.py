@@ -101,10 +101,11 @@ class SharedMeta:
 class MessageNote:
     """Une petite bulle jointe à un de ses messages : ce qu'elle a fait en l'écrivant, qu'un écran montre (ADR 0119,
     0196). ``kind`` : ``location`` (elle a regardé où était la personne), ``look`` (elle a cherché des lieux ou un
-    trajet), ``map`` (elle a montré une carte), ``trip`` (elle a créé ou changé un voyage) ; ``text`` : ce qu'elle a
-    vu (le lieu, ce qu'elle a cherché, le titre), vide une fois oublié ou effacé ; ``at`` : de quand datait ce
+    trajet), ``map`` (elle a montré une carte), ``trip`` (elle a créé ou changé un voyage), ``vault`` et
+    ``vault_code`` (elle a passé une entrée du coffre, un code 2FA : ADR 0329) ; ``text`` : ce qu'elle a vu (le lieu,
+    ce qu'elle a cherché, le titre, le nom de l'entrée), vide une fois oublié ou effacé ; ``at`` : de quand datait ce
     qu'elle a vu (millisecondes) ; ``ref`` : ce qu'un écran ouvre (le ``seq`` d'un regard ou d'une carte,
-    l'identifiant d'un voyage), vide sinon — ou une fois disparu."""
+    l'identifiant d'un voyage, la carte ou l'entrée du coffre), vide sinon — ou une fois disparu."""
 
     id: str
     kind: str
@@ -261,4 +262,11 @@ class MindPort(Protocol):
         """Une carte décidée dans le chat : seulement par l'adresse à qui elle est adressée, tant qu'elle vaut,
         telle qu'elle était montrée (``seen``). ``approved``, ``rejected``, ``unknown``, ``changed``, ``blocked``,
         ``expired`` ou ``forbidden`` (pas à toi de décider)."""
+        ...
+
+    async def choose_card(self, handle: str, proposal: int, choice: str, seen: str) -> str:
+        """Une carte décidée dans le chat par un autre choix qu'accepter ou refuser (``choices`` de la carte : faire
+        passer une entrée du coffre en la partageant durablement, ``share``), aux mêmes conditions que
+        ``decide_card``. ``approved``, ``unknown``, ``changed``, ``blocked``, ``expired``, ``forbidden`` ou
+        ``invalid`` (pas un choix de cette carte)."""
         ...

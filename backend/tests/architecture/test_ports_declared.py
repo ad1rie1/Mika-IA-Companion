@@ -95,6 +95,11 @@ IMPLEMENTATIONS: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {
     ("ports/teams.py", "TeamsPort"): (("adapters/teams/store.py", "TeamsStore"),),
     ("ports/teams.py", "TeamsGate"): (("app/domains/teams/desk.py", "TeamsDesk"),),
     ("ports/teams.py", "TeamsKeys"): (("app/domains/teams/desk.py", "TeamsDesk"),),
+    ("ports/vault.py", "VaultPort"): (("adapters/vault/store.py", "VaultStore"),),
+    # le sceau du coffre : la porte des réglages, la même clé que leurs secrets (ADR 0329)
+    ("ports/vault.py", "Sealer"): (("app/settings.py", "SecretBox"),),
+    # le coffre vu des apps de la Forge : décider demande sa vie et ses droits, que l'adaptateur ne lit pas (lot C)
+    ("ports/vault.py", "AppVault"): (("app/domains/forge/vault.py", "AppVaultGate"),),
     ("ports/vectors.py", "Embedder"): (
         ("adapters/vectors/embedders.py", "HashEmbedder"),
         ("adapters/vectors/embedders.py", "SentenceEmbedder"),

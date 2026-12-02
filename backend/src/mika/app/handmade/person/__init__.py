@@ -522,7 +522,8 @@ def shares(look: Look, who: Who) -> dict[str, list[dict[str, Any]]]:
     if settings is None:
         return {"given": [], "received": []}
     owner = bool(look.frame.get(identity_c.IS_OWNER(who.person)))
-    given, received = given_and_received(every_share(settings), who.person, owner=owner)
+    # ce que sa base tient aussi (une entrée du coffre : ``SharingPart.stored``), lu par les ports
+    given, received = given_and_received(every_share(settings, port=look.ui.kernel.ports.get), who.person, owner=owner)
     return {"given": [{**_resource(s), **share_person(look, s.person, s.level), "off": retiring(look.ui, s)} for s in given],
             "received": [{**_resource(s), "owner": sharer(look.frame, s, look.name), "level": LEVEL_FR.get(s.level, s.level),
                           "off": retiring(look.ui, s)} for s in received]}

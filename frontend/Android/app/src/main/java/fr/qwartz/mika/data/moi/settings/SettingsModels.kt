@@ -75,6 +75,11 @@ object ShareKinds {
     const val MCP = "mcp"
     /** Un agenda (ADR 0309) : il se partage depuis l'Agenda ou sa page de Paramètres, et se lit ici avec les autres. */
     const val AGENDA = "agenda"
+    /**
+     * Une entrée ou une catégorie du Coffre (ADR 0329) : elle se partage depuis le Coffre, et se lit ici avec les autres
+     * — sa clé `entree:<n>` ou `categorie:<n>`, ses niveaux à elle (`utiliser`, `modifier`).
+     */
+    const val VAULT = "coffre"
 }
 
 /** Ce que tu partages. */

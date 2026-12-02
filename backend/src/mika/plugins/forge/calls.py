@@ -62,7 +62,7 @@ from mika.plugins.forge import (
 )
 from mika.ports.preprocess import cite, inert
 from mika.vocab.access import KEEP_FLOORS, KEEP_LEVELS, KEEP_WORDS
-from mika.vocab.episodes import CONVERSATIONAL, PRO, Kind
+from mika.vocab.episodes import CONVERSATIONAL, PRO, Kind, is_work_target
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
 
@@ -165,9 +165,13 @@ async def call(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]) 
             or app.held or not app.enabled or app.broken:
         return False, "refusé : l'app a changé ou s'est arrêtée depuis l'accord"
     function = str(args.get("function") or "")
+    # pour qui elle tourne : qui l'a demandé, en tête-à-tête (le coffre ne lui sert que ce qu'il a, ADR 0329) ;
+    # personne pour un travail (un projet, un but)
+    target = str(args.get("target") or "")
+    person = "" if not target or is_work_target(target) else str(frame.get(identity_c.PERSON(target)) or target)
     r = await port.call(name, function, dict(args.get("args") or {}),
                         timeout_s=timeout_of(info, function, params(frame.env.params_of("forge", frame.root))),
-                        secrets=trusted(app))
+                        secrets=trusted(app), person=person)
     port.keep(str(args.get("request") or ""), r)
     return r.ok, "rendu" if r.ok else "échec"
 

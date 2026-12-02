@@ -22,6 +22,11 @@ d'``adapters/addresses.py``, ADR 0228, que lisent aussi les flux et l'API par pe
 corps, méthodes, redirections, délais, taille lue) est dans ``forge/http.py`` ;
 l'hôte compte les requêtes d'un appel (``HTTP_PER_CALL``) et note celles qui échouent.
 
+**Le coffre** (ADR 0329, ``forge/vault.py``) : ``api.password``, ``api.totp`` et ``api.credentials`` rendent à l'app
+une référence, jamais la valeur ; l'hôte la remplace au moment d'envoyer une requête, si le coffre le permet (``vault``,
+un ``ports.vault.AppVault`` que le domaine pose : l'app acceptée sur l'entrée, le niveau de Mika, l'hôte un site de
+l'entrée, revérifié à chaque redirection), et la masque dans ce qui revient. ``api.login`` rend l'identifiant en clair.
+
 Le processus d'une app reste chaud entre deux appels ; une nouvelle version
 le remplace ; il est relancé s'il meurt.
 
@@ -45,6 +50,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import concurrent.futures
 import functools
 import hashlib
 import json
@@ -58,7 +64,7 @@ import signal
 import subprocess
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -81,6 +87,20 @@ from mika.adapters.forge.http import (
     text_of,
 )
 from mika.adapters.forge.manifest import HANDLERS, coherence, lint, read_manifest, signatures
+from mika.adapters.forge.vault import (
+    basic,
+    credentials_ref,
+    masked,
+    masked_bytes,
+    masks_of,
+    new_ref,
+    placed_body,
+    placed_header,
+    placed_url,
+    refs_in,
+    scrubbed,
+    what_of,
+)
 from mika.ports.forge import (
     AppInfo,
     AppService,
@@ -95,6 +115,7 @@ from mika.ports.forge import (
     view_specs,
 )
 from mika.ports.forge_args import arg_specs
+from mika.ports.vault import APP_PARTS, LOGIN_PART, AppVault, VaultError, host_matches, valid_key
 
 __all__ = ["ForgeBases", "ForgeHost", "Limits", "lint", "read_manifest"]
 
@@ -180,6 +201,26 @@ class _Call:
     failed: list[str] = field(default_factory=list)
     #: il a écrit dans sa base : ses écrans ont pu changer (ADR 0322)
     wrote: bool = False
+    #: la boucle du serveur, où le coffre décide (``ForgeHost._on_vault``) ; ``None`` : un appel fait hors d'elle
+    loop: asyncio.AbstractEventLoop | None = None
+    #: les références au coffre rendues pendant cet appel (référence → (clé de l'entrée, partie)), et les formes des
+    #: valeurs parties, à retirer de tout ce qui revient (ADR 0329)
+    refs: dict[str, tuple[str, str]] = field(default_factory=dict)
+    masks: tuple[str, ...] = ()
+    #: pour qui l'app tourne (sa clé de personne : son écran, son outil en tête-à-tête) — le coffre ne lui sert une
+    #: entrée que si elle l'a ; vide : elle travaille seule (ADR 0329). Jamais montré à l'app
+    person: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class _Sealed:
+    """Une requête dont les références sont remplacées : ce qui part, et le juge de chaque hôte visé (une redirection
+    ne suit que les sites des entrées). Les formes des valeurs à masquer vont à l'appel (``_Call.masks``)."""
+
+    url: str
+    headers: dict[str, str]
+    body: bytes | None
+    hop: Callable[[str], None]
 
 
 #: une image qu'un écran nomme (ADR 0322) : sa taille au plus, combien de temps on la garde sur le disque, combien par
@@ -214,6 +255,13 @@ PROBLEMS_KEPT = 5
 SIGNALS_PER_CALL = 20
 #: les requêtes d'un même appel au plus : de quoi parcourir des pages, pas marteler un site par une boucle ratée
 HTTP_PER_CALL = 200
+#: les références au coffre qu'un appel peut demander au plus, et ce qu'on attend du coffre au plus (s)
+REFS_PER_CALL = 50
+VAULT_TIMEOUT_S = 10.0
+#: une valeur partie reste masquée dans ce qui revient à l'app tant (s) — d'un appel à l'autre aussi : une page lue
+#: avec la session ouverte la veille ne la lui rend pas ; et au plus tant de formes par app, en mémoire seulement
+MASK_KEEP_S = 86_400.0
+MASKS_PER_APP = 400
 
 
 def _said(exc: BaseException) -> str:
@@ -273,6 +321,11 @@ class ForgeHost:
         self.zone: Callable[[], str] | None = None
         #: ce qu'ont rendu des appels faits après accord, le temps d'être journalisés comme contenus (bornés)
         self._kept: dict[str, CallResult] = {}
+        #: le coffre, vu de ses apps (ADR 0329) : posé par le domaine une fois le noyau là ; ``None`` : pas de coffre
+        self.vault: AppVault | None = None
+        #: par app, les formes des valeurs parties et jusqu'à quand les masquer (``time.monotonic``), en mémoire
+        self._masks: dict[str, dict[str, float]] = {}
+        self._maskslock = threading.Lock()
 
     def on_change(self, fn: Callable[[], Any]) -> None:
         self._listeners.append(fn)
@@ -495,6 +548,13 @@ class ForgeHost:
         except (SqlRefused, SQLAlchemyError, OSError) as exc:
             log.warning("forge : la base de « %s » n'a pas pu être supprimée : %s", app, _said(exc))
         shutil.rmtree(self._images(app), ignore_errors=True)  # ce qu'on gardait de ses écrans
+        with self._maskslock:
+            self._masks.pop(app, None)
+        if self.vault is not None:
+            try:  # elle ne figure plus sur aucune entrée du coffre
+                await self.vault.forget(app)
+            except Exception:  # noqa: BLE001 — un coffre en panne ne retient pas l'effacement
+                log.exception("forge : les liens de « %s » au coffre ne sont pas retirés", app)
         self._changed()
         return str(target)
 
@@ -633,11 +693,15 @@ class ForgeHost:
     # ── l'exécution ──
     async def call(self, app: str, method: str, args: dict[str, Any] | None = None, *,
                    timeout_s: float = 5.0, max_result: int = MAX_RESULT, cache_s: float = 0.0,
-                   secrets: bool = True, user: Mapping[str, str] | None = None) -> CallResult:
+                   secrets: bool = True, user: Mapping[str, str] | None = None,
+                   person: str | None = None) -> CallResult:
+        """``user`` : qui regarde un écran (``api.user``, ADR 0322) ; ``person`` : pour qui l'app tourne, ce que le
+        coffre juge (ADR 0329) — par défaut la personne de ``user``, sinon personne (elle travaille seule)."""
         loop = asyncio.get_running_loop()
         who = {"key": str(user.get("key") or ""), "name": str(user.get("name") or "")} if user else None
+        behalf = person if person is not None else (who["key"] if who else "")
         return await loop.run_in_executor(None, self._call_sync, app, method, dict(args or {}), timeout_s,
-                                          max_result, cache_s, secrets, who)
+                                          max_result, cache_s, secrets, who, loop, behalf)
 
     def _lock(self, app: str) -> threading.Lock:
         return self._locks.setdefault(app, threading.Lock())
@@ -753,9 +817,11 @@ class ForgeHost:
 
     def _call_sync(self, app: str, method: str, args: dict[str, Any], timeout_s: float,
                    max_result: int = MAX_RESULT, cache_s: float = 0.0, secrets: bool = True,
-                   user: Mapping[str, str] | None = None) -> CallResult:
+                   user: Mapping[str, str] | None = None,
+                   loop: asyncio.AbstractEventLoop | None = None, person: str = "") -> CallResult:
         started = time.monotonic()
-        call = _Call(secrets=secrets)
+        call = _Call(secrets=secrets, loop=loop, person=person)
+        call.masks = self._hidden_masks(app, call)
 
         def done(ok: bool, value: Any = None, error: str = "", killed: bool = False, busy: bool = False) -> CallResult:
             if call.failed:  # une ligne par appel, pas une par requête : le journal ne se noie pas (ADR 0161)
@@ -767,9 +833,11 @@ class ForgeHost:
                 self._drop_cache(app)  # après l'écriture : un rendu gardé pendant elle serait d'avant
                 if not method.startswith("screen_"):
                     self._wrote(app)
-            return CallResult(ok, value, error[:1000], killed, int((time.monotonic() - started) * 1000),
-                              tuple(call.logs[-50:]), tuple(call.signals), tuple(call.emits), busy=busy,
-                              requests=call.requests, failed=tuple(call.failed[-20:]))
+            hide = call.masks  # rien de ce qui revient ne porte une valeur du coffre (ADR 0329)
+            return CallResult(ok, scrubbed(value, hide), masked(error, hide)[:1000], killed,
+                              int((time.monotonic() - started) * 1000), tuple(scrubbed(call.logs[-50:], hide)),
+                              tuple(call.signals), tuple(call.emits), busy=busy, requests=call.requests,
+                              failed=tuple(scrubbed(call.failed[-20:], hide)))
 
         if not self.bwrap:
             return done(False, error="bubblewrap est absent : aucune app ne tourne sans isolation")
@@ -934,7 +1002,7 @@ class ForgeHost:
             return True
         if name == "http_get":  # la forme simple : le texte, une erreur HTTP lève une exception
             url = str(p.get("url") or "")
-            got = self._http(app, "GET", url, call, headers=p.get("headers"))
+            got = self._http(app, "GET", url, call, headers=p.get("headers"), auth=p.get("auth"))
             if got["status"] >= 400:  # l'adresse avec le statut : « HTTP 429 » seul ne dit pas laquelle
                 raise RuntimeError(f"HTTP {got['status']} sur {shown_url(url)}")
             return got["text"]
@@ -943,17 +1011,180 @@ class ForgeHost:
             timeout = p.get("timeout")
             return self._http(app, str(p.get("method") or "GET"), str(p.get("url") or ""), call,
                               headers=p.get("headers"), body=data, kind=kind, binary=bool(p.get("binary")),
-                              timeout_s=float(timeout) if isinstance(timeout, int | float) else None)
+                              timeout_s=float(timeout) if isinstance(timeout, int | float) else None,
+                              auth=p.get("auth"))
+        if name == "vault":  # une référence au coffre, ou l'identifiant d'une entrée (ADR 0329)
+            return self._vault_ref(app, str(p.get("key") or ""), str(p.get("part") or ""), call)
         raise ValueError(f"service inconnu : {name}")
 
+    # ── le coffre (ADR 0329) ──
+    def _kept_masks(self, app: str) -> tuple[str, ...]:
+        """Les formes des valeurs parties pour cette app depuis ``MASK_KEEP_S`` : ce qui revient à un appel les masque
+        toutes, même s'il n'a rien envoyé lui-même."""
+        now = time.monotonic()
+        with self._maskslock:
+            kept = {f: until for f, until in self._masks.get(app, {}).items() if until > now}
+            if kept:
+                self._masks[app] = kept
+            else:
+                self._masks.pop(app, None)
+        return tuple(sorted(kept, key=lambda f: (-len(f), f)))
+
+    def _hidden_masks(self, app: str, call: _Call) -> tuple[str, ...]:
+        """Ce que tout ce qui revient à cet appel masque : les formes des valeurs parties pour l'app
+        (``_kept_masks``), et celles des entrées où elle figure, que le coffre rend à chaque appel (``hidden`` : une
+        page relue après un redémarrage, ou le lendemain, ne lui rend pas une valeur) ; le coffre injoignable, les
+        premières seulement (et le journal le dit)."""
+        kept = self._kept_masks(app)
+        hidden = getattr(self.vault, "hidden", None)
+        if hidden is None or call.loop is None:
+            return kept
+        try:
+            values = self._on_vault(call, lambda: hidden(app))
+        except RuntimeError as exc:
+            log.warning("forge : les valeurs à masquer pour « %s » ne sont pas venues : %s", app, exc)
+            return kept
+        return tuple(sorted({*kept, *masks_of(values)}, key=lambda f: (-len(f), f)))
+
+    def _keep_masks(self, app: str, masks: tuple[str, ...]) -> None:
+        until = time.monotonic() + MASK_KEEP_S
+        with self._maskslock:
+            kept = self._masks.setdefault(app, {})
+            kept.update(dict.fromkeys(masks, until))
+            for form in sorted(kept, key=kept.__getitem__)[:max(0, len(kept) - MASKS_PER_APP)]:
+                del kept[form]
+
+    def _on_vault(self, call: _Call, make: Callable[[], Awaitable[Any]]) -> Any:
+        """Demander au coffre, sur la boucle du serveur (il lit sa vie et peut y écrire une demande d'accord), depuis le
+        fil de l'appel ; jamais plus que ce qui reste à l'appel."""
+        vault, loop = self.vault, call.loop
+        if vault is None:
+            raise RuntimeError("coffre : il n'est pas branché sur ce serveur")
+        try:
+            here = asyncio.get_running_loop()
+        except RuntimeError:
+            here = None
+        if loop is None or loop.is_closed() or here is loop:
+            raise RuntimeError("coffre : injoignable depuis cet appel")
+        left = call.deadline - time.monotonic() if call.deadline else VAULT_TIMEOUT_S
+        future = asyncio.run_coroutine_threadsafe(make(), loop)  # type: ignore[arg-type]
+        try:
+            return future.result(timeout=max(0.1, min(VAULT_TIMEOUT_S, left)))
+        except concurrent.futures.TimeoutError:
+            future.cancel()
+            raise RuntimeError("coffre : pas de réponse à temps") from None
+        except VaultError as exc:
+            raise RuntimeError(f"coffre : {exc}") from None
+        except Exception:  # noqa: BLE001 — une panne du coffre se journalise ; l'app n'en reçoit qu'un refus
+            log.exception("forge : le coffre n'a pas répondu à une app")
+            raise RuntimeError("coffre : en panne, rien n'est parti") from None
+
+    def _vault_ref(self, app: str, key: str, part: str, call: _Call) -> str:
+        """``api.password``, ``api.totp``, ``api.credentials`` : une référence neuve, propre à cet appel, si l'entrée
+        existe pour l'app ; ``api.login`` : l'identifiant en clair."""
+        key = key.strip().lower()
+        if not valid_key(key):
+            raise ValueError("coffre : la clé pour le code d'une entrée (des minuscules, des chiffres, - et _), "
+                             "celle qu'on lit dans sa fiche")
+        if not call.secrets:  # un opérateur lui a retiré sa confiance (ADR 0105) : ni ses secrets, ni le coffre
+            raise RuntimeError("coffre : un opérateur a retiré sa confiance à cette app — elle ne se sert plus du "
+                               "coffre")
+        vault = self.vault
+        if part == LOGIN_PART:
+            got = self._on_vault(call, lambda: vault.login(app, key, person=call.person))  # type: ignore[union-attr]
+            if got.refused or got.waiting:
+                raise RuntimeError(got.refused or "coffre : en attente de l'accord du propriétaire")
+            return str(got.values.get((key, LOGIN_PART), ""))
+        if part not in APP_PARTS:
+            raise ValueError(f"coffre : « {part[:20]} » n'est pas une partie d'une entrée")
+        why = self._on_vault(call, lambda: vault.known(app, key, person=call.person))  # type: ignore[union-attr]
+        if why:
+            raise RuntimeError(why)
+        if len(call.refs) >= REFS_PER_CALL:
+            raise RuntimeError(f"coffre : {REFS_PER_CALL} références par appel au plus")
+        ref = new_ref(key, part)
+        call.refs[ref] = (key, part)
+        return ref
+
+    @staticmethod
+    def _auth(headers: dict[str, str], auth: Any) -> tuple[str, str] | None:
+        """L'authentification Basic d'une requête : une référence ``api.credentials`` (l'en-tête la porte, l'hôte la
+        remplace) ou deux textes ; rend la paire qui porte encore une référence (encodée une fois remplacée)."""
+        if auth is None:
+            return None
+        for name in [k for k in headers if k.lower() == "authorization"]:
+            del headers[name]
+        if isinstance(auth, str) and credentials_ref(auth):
+            headers["Authorization"] = "Basic " + auth.strip()
+            return None
+        if isinstance(auth, list | tuple) and len(auth) == 2 and all(isinstance(x, str) for x in auth):
+            user, password = str(auth[0]), str(auth[1])
+            if refs_in(user, password):
+                return user, password
+            headers["Authorization"] = "Basic " + basic(user, password)
+            return None
+        raise ValueError("auth : api.credentials(clé), ou (identifiant, mot de passe)")
+
+    def _sealed(self, app: str, method: str, url: str, host: str, headers: dict[str, str], body: bytes | None,
+                pair: tuple[str, str] | None, call: _Call) -> _Sealed | None:
+        """Les références d'une requête remplacées par leurs valeurs, si le coffre les donne toutes (sinon rien ne
+        part : ``RuntimeError``, en mots) ; ``None`` : elle n'en porte pas."""
+        refs = refs_in(url, *headers.values(), body, *(pair or ()))
+        if not refs:
+            return None
+        if refs_in(urlsplit(url).netloc):  # le nom d'un hôte part en clair (DNS, SNI) : jamais une valeur
+            raise ValueError("coffre : une référence va dans le chemin, la requête, un en-tête ou le corps — jamais "
+                             "dans le nom de l'hôte")
+        if urlsplit(url).scheme.lower() != "https":  # en http, la valeur passerait en clair sur le réseau
+            raise ValueError("coffre : une valeur du coffre ne part qu'en https (https://…)")
+        if any(r not in call.refs for r in refs):
+            raise ValueError("coffre : une référence inconnue — elle ne vaut que pendant l'appel qui l'a demandée "
+                             "(api.password, api.totp, api.credentials)")
+        wanted: dict[str, list[str]] = {}
+        for r in refs:
+            key, part = call.refs[r]
+            if part not in wanted.setdefault(key, []):
+                wanted[key].append(part)
+        what = what_of(method, url, headers, body)
+        vault = self.vault
+        got = self._on_vault(call, lambda: vault.release(  # type: ignore[union-attr]
+            app, {k: tuple(v) for k, v in wanted.items()}, host, what, person=call.person))
+        if got.refused or got.waiting or any(call.refs[r] not in got.values for r in refs):
+            raise RuntimeError(got.refused or "coffre : rien n'est parti")
+        values = {r: str(got.values[call.refs[r]]) for r in refs}
+        outgoing = {name: placed_header(value, values) for name, value in headers.items()}
+        extra: list[str] = []
+        if pair is not None:  # une paire qui portait une référence : encodée une fois remplacée
+            blob = basic(placed_header(pair[0], values), placed_header(pair[1], values))
+            outgoing["Authorization"] = "Basic " + blob
+            extra.append(blob)
+        kind = next((v for k, v in headers.items() if k.lower() == "content-type"), "")
+        masks = masks_of([*values.values(), *got.hidden, *extra])
+        call.masks = tuple(sorted({*call.masks, *masks}, key=lambda f: (-len(f), f)))
+        self._keep_masks(app, masks)
+        sites = dict(got.sites)
+
+        def hop(target: str) -> None:
+            for key in wanted:
+                if not host_matches(target, sites.get(key, ())):
+                    why = f"redirigée vers « {target[:120]} », qui n'est pas un site de « {key} »"
+                    self._on_vault(call, lambda key=key, why=why: vault.refused(  # type: ignore[union-attr]
+                        app, key, target, why, person=call.person))
+                    raise ValueError(f"coffre : la requête est {why} : elle s'arrête là")
+
+        return _Sealed(placed_url(url, values), outgoing, placed_body(body, kind, values) if body else body, hop)
+
     def _http(self, app: str, method: str, url: str, call: _Call, *, headers: Any = None, body: bytes | None = None,
-              kind: str = "", binary: bool = False, timeout_s: float | None = None) -> dict[str, Any]:
+              kind: str = "", binary: bool = False, timeout_s: float | None = None, auth: Any = None) -> dict[str, Any]:
         """Une requête de l'app (ADR 0105 : son réseau est libre — tout Internet, toute méthode, ses en-têtes ;
-        jamais cette machine ni le réseau local, que ``real_http`` refuse à chaque saut). Rend ``{status, ok, url,
-        headers, text | base64, truncated}`` ; une réponse coupée l'est dans son journal aussi."""
+        jamais cette machine ni le réseau local, que ``real_http`` refuse à chaque saut). Une référence au coffre
+        qu'elle porte est remplacée au moment de partir, si le coffre le permet, et sa valeur masquée dans ce qui
+        revient (ADR 0329). Rend ``{status, ok, url, headers, text | base64, truncated}`` ; une réponse coupée l'est
+        dans son journal aussi."""
         sent = checked_headers(headers)
         if kind and not has_header(sent, "content-type"):
             sent["Content-Type"] = kind
+        pair = self._auth(sent, auth)
         parts = urlsplit(url)
         host = (parts.hostname or "").lower()
         if parts.scheme not in ("http", "https") or not host:
@@ -961,23 +1192,38 @@ class ForgeHost:
         call.requests += 1
         if call.requests > HTTP_PER_CALL:
             raise RuntimeError(f"trop de requêtes pour un appel ({HTTP_PER_CALL}) : continue au prochain")
+        sealed = self._sealed(app, method, url, host, sent, body, pair, call)
+        target, outgoing, data = (sealed.url, sealed.headers, sealed.body) if sealed is not None else (url, sent,
+                                                                                                         body)
+        masks = call.masks  # toute valeur partie pour elle, par cette requête ou une autre
         try:
             if self._net is not None:  # un faux réseau entier (les essais)
-                got = dict(self._net(method.upper(), url, sent, body))
+                if sealed is not None:
+                    sealed.hop(host)
+                got = dict(self._net(method.upper(), target, outgoing, data))
             elif self._http_get is not None:  # un faux réseau qui ne sait que lire
                 if not (self._public or public_host)(host):
                     raise ValueError(f"« {host} » est une adresse privée : refusée")
-                got = {"status": 200, "url": url, "headers": {}, "body": self._http_get(url).encode(),
+                if sealed is not None:
+                    sealed.hop(host)
+                got = {"status": 200, "url": target, "headers": {}, "body": self._http_get(target).encode(),
                        "truncated": False}
             else:  # le vrai : une seule résolution par saut, vérifiée, et la durée qui reste à l'appel
-                got = real_http(method, url, headers=sent, body=body, deadline=call.deadline or None,
-                                timeout_s=timeout_s)
+                got = real_http(method, target, headers=outgoing, body=data, deadline=call.deadline or None,
+                                timeout_s=timeout_s, hop=sealed.hop if sealed is not None else None,
+                                https_only=sealed is not None)
         except Exception as exc:  # noqa: BLE001 — comptée, puis rendue à l'app telle quelle
-            self._failed(app, call, f"{method.upper()} {shown_url(url)} → {type(exc).__name__}: {str(exc)[:120]}")
+            said = masked(f"{type(exc).__name__}: {str(exc)[:120]}", masks)
+            self._failed(app, call, f"{method.upper()} {shown_url(url)} → {said}")
+            if masks:  # ce qu'elle dit peut porter l'adresse ou un en-tête envoyés : masqué
+                raise RuntimeError(masked(str(exc), masks)[:300]) from None
             raise
         raw = got.get("body", b"")
         raw = raw.encode() if isinstance(raw, str) else bytes(raw)
         status, shown = int(got.get("status", 200)), dict(got.get("headers") or {})
+        if masks:  # rien de ce qui revient ne porte une valeur partie (ADR 0329)
+            raw, shown = masked_bytes(raw, masks), scrubbed(shown, masks)
+            got["url"] = masked(str(got.get("url") or url), masks)
         if status >= 400:
             self._failed(app, call, f"{method.upper()} {shown_url(url)} → {status}")
         if got.get("truncated"):

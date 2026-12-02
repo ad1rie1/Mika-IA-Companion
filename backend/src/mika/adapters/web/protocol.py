@@ -384,6 +384,9 @@ def chat_mode(raw: Any) -> str:
     return raw if isinstance(raw, str) and raw in MODES else ""
 
 
+#: la décision d'une carte d'accord (``approval``, ADR 0064) : ``accept``, ``refuse``, ou un autre choix que la carte
+#: propose (``choices`` : ``share``, ADR 0329) — un mot court, que le port juge
+APPROVAL_DECISION = re.compile(r"[a-z_]{1,20}")
 #: un identifiant de fil de travail (ADR 0164) : choisi par le client, lettres, chiffres, ``_`` et ``-``
 _STRAND_ID = re.compile(rf"[A-Za-z0-9_-]{{1,{STRAND_MAX}}}")
 #: le début du premier message d'un fil sans titre, tel que la liste le montre

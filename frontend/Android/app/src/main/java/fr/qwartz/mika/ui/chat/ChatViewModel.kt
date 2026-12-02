@@ -695,7 +695,8 @@ class ChatViewModel(
      * Seul ce bouton décide : un « oui » tapé dans la conversation n'est jamais un accord.
      */
     fun decide(card: ApprovalView, decision: ApprovalDecision) {
-        val allowed = if (decision == ApprovalDecision.ACCEPT) card.canAccept else card.canRefuse
+        // « Partager durablement » (une demande du coffre) se permet comme accepter
+        val allowed = if (decision == ApprovalDecision.REFUSE) card.canRefuse else card.canAccept
         if (!allowed) return
         viewModelScope.launch {
             if (!graph.connection.decide(card.id, decision, card.digest)) graph.approvals.say(Approvals.NOT_SENT)

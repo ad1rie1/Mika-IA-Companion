@@ -33,7 +33,8 @@ cadre les importe au moment d'assembler (``part``), et y lit un nom convenu :
 - ``cli`` : ``add(sub)``, sa commande et ses sous-commandes dans l'analyseur de ``mika`` ;
 - ``preview`` : ``preview(live, now, people)``, ce qu'il ajoute à la vie fictive de ``mika console apercu`` une fois
   les gens de la démonstration en place (``people`` : le moyen de communication de chacun, par son nom de compte) —
-  elle rend les adresses de ses pages à exporter.
+  elle rend les adresses de ses pages à exporter ; appelée sur la boucle du serveur, elle peut être asynchrone (écrire
+  au journal).
 
 Ce que plusieurs fiches disent par nom (les sujets et les règles du direct, les compteurs, les fiches et les onglets
 de la console, les libellés, les ports) se réunit par ``gathered`` : un nom dit deux fois y est refusé à
@@ -188,6 +189,12 @@ class SharingPart:
     #: le nom de ses ressources quand ses réglages ne le tiennent pas (un agenda : sa base le dit) : ``names(port)``
     #: (``port`` : un port du noyau, par son nom — ``Call.port``) rend le nom de chacune par sa clé, lu avant ``every``
     names: Callable[..., Mapping[str, str]] | None = None
+    #: ses partages quand sa base les tient, pas les réglages (une entrée du coffre) : ``stored(port)`` rend des
+    #: ``app/me/sharing.py::Shared`` ; ``every`` ne rend alors que ce que les réglages tiennent
+    stored: Callable[..., list[Any]] | None = None
+    #: ses niveaux (code, libellé), quand ce ne sont pas ceux de toutes les sortes (``vocab.access.SHARES`` : lire,
+    #: préparer, s'en servir) : une entrée du coffre se partage pour s'en servir ou la modifier
+    levels: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -323,6 +330,15 @@ class QueuePart:
     #: le préfixe du contexte d'une demande (« mcp » dans ``mcp:agenda``) → ce qu'elle concerne : ``concern(ui,
     #: reste)`` rend un ``approval_sources.Concern`` (sa fiche, le texte de son lien), ou ``None`` : pas à lui
     contexts: Mapping[str, Callable[..., Any]] = field(default_factory=dict)
+    #: capacité → qui décide d'une de ses demandes quand ce n'est pas l'opérateur qui la lit (ADR 0329 : une demande
+    #: sur le coffre de quelqu'un ne se décide que par son propriétaire) : ``decider(ui, args, handle)`` rend son nom,
+    #: vide quand l'opérateur ``handle`` peut décider. Non vide, la file la montre en lecture seule (« Attend Léa ») et
+    #: ne la laisse qu'arrêter (``inspector/pages/actions.py::approve``)
+    deciders: Mapping[str, Callable[..., str]] = field(default_factory=dict)
+    #: capacité → ce que l'opérateur peut décider d'autre que l'approuver ou la refuser (partager durablement une
+    #: entrée qu'elle veut faire passer) : ``choices(ui, args, handle)`` rend (clé d'une action, valeurs posées,
+    #: titre) ; l'action reçoit la demande (``proposal``) et ce qui a été lu (``seen``)
+    choices: Mapping[str, Callable[..., list[tuple[str, Mapping[str, Any], str]]]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -384,6 +400,10 @@ class RightsSort:
     #: au-dessus du tableau à régler, le lien vers la fiche de sa ressource, en mots (« La fiche de l'agenda ») ; son
     #: adresse : ``fiche``, dans ce que rend ``editor``
     named: str = ""
+    #: son sous-onglet dessiné à sa façon plutôt qu'en liste (les coffres : une colonne par personne, ADR 0329) :
+    #: ``body(ui, rows)`` rend son HTML, déjà échappé — ``rows`` : ses lignes telles que la page les a lues (chacune
+    #: sa clé, ``key``, le lien de son détail, ``detail``, et ce que la personne choisie en a, ``exact``)
+    body: Callable[..., Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -413,6 +433,9 @@ class ConsolePart:
     #: d'écriture, ``SharingPart.write`` : un service se règle sur ses lignes d'accès) : ``unshared(s)`` rend son
     #: adresse
     unshared: Callable[..., str] | None = None
+    #: … et le texte de ce lien (Réglages › Droits › Partages, Comptes › Partages) : un service, « ses lignes d'accès » ;
+    #: une entrée du coffre, « sur sa fiche »
+    unshared_label: str = "ses lignes d'accès"
     #: ses propriétaires (ses plugins, ses facultés) dont les vues gardent le rendu de la console, bloc par bloc,
     #: plutôt que le vocabulaire des pages dessinées : leur interface est un contrat (la Forge) — le cadre les réunit
     #: (``app/handmade/pages.py::PLAIN_OWNERS``) et les donne à l'inspecteur (``InspectorDeps.plain_owners``)
@@ -433,6 +456,19 @@ class PortPart:
     #: ce qu'il ajoute à ce que le panneau d'une personne dit, pour une propriétaire, du travail en cours
     #: (``KernelPort.person_panel``) : ``work(port, frame)`` rend un dictionnaire
     work: Callable[..., Mapping[str, Any]] | None = None
+    #: les petites bulles de ses paroles (``KernelPort.notes``, ADR 0119) : ``notes(kernel, store, ids)`` rend celles
+    #: des références qu'il reconnaît parmi ``ids`` (``contracts.entry.MessageNote`` : un lieu regardé, une entrée du
+    #: coffre passée…), et ignore les autres ; le port les réunit dans l'ordre des références
+    notes: Callable[..., Sequence[Any]] | None = None
+    #: qui peut **accepter** une demande de ses capacités (ADR 0329) : capacité → ``decides(frame, args, by)``, vrai si
+    #: l'adresse ``by`` le peut — une demande sur une entrée du coffre, son seul propriétaire. Le port le tient pour
+    #: toutes ses routes (``KernelPort.resolve_effect`` : la console, la carte du chat, l'ancienne route des
+    #: opérateurs) ; la refuser (l'arrêter, rien ne part) reste à qui la voit
+    decides: Mapping[str, Callable[..., bool]] = field(default_factory=dict)
+    #: ce qu'une carte d'accord du chat peut décider d'autre qu'accepter ou refuser (la trame ``approval``) : capacité
+    #: → {sa décision → la clé de l'action déclarée qui la fait, au nom de qui décide} — faire passer une entrée du
+    #: coffre en la partageant durablement (``share``)
+    choices: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)

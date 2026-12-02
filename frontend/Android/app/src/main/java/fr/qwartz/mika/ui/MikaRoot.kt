@@ -89,6 +89,11 @@ import fr.qwartz.mika.ui.teams.TeamsRepliesScreen
 import fr.qwartz.mika.ui.teams.TeamsThreadScreen
 import fr.qwartz.mika.ui.theme.MikaTheme
 import fr.qwartz.mika.ui.tools.ToolsScreen
+import fr.qwartz.mika.ui.vault.VaultCategoryScreen
+import fr.qwartz.mika.ui.vault.VaultEntryScreen
+import fr.qwartz.mika.ui.vault.VaultFormScreen
+import fr.qwartz.mika.ui.vault.VaultImportScreen
+import fr.qwartz.mika.ui.vault.VaultScreen
 import fr.qwartz.mika.ui.viewer.ImageViewerScreen
 
 /** La porte de l'app : la session décide de l'écran ; une fois connectée, une petite pile d'écrans. */
@@ -293,6 +298,12 @@ private fun Screen(graph: AppGraph, stack: BackStack, shell: Shell) {
         is Route.PhoneThread -> PhoneThreadScreen(graph, top.key)
         Route.Contacts -> ContactsScreen(graph, if (stack.routes.size <= 2) BarNav.DRAWER else BarNav.BACK)
         is Route.Contact -> ContactSheetScreen(graph, top)
+        // le Coffre (ADR 0329) : la rubrique et ses pages (À revoir, Partagées avec moi…), puis une entrée, ses formulaires
+        is Route.Vault -> VaultScreen(graph, top, if (stack.routes.size <= 2) BarNav.DRAWER else BarNav.BACK)
+        is Route.VaultEntry -> VaultEntryScreen(graph, top)
+        is Route.VaultForm -> VaultFormScreen(graph, top)
+        is Route.VaultCategory -> VaultCategoryScreen(graph, top)
+        Route.VaultImport -> VaultImportScreen(graph)
         // le tiroir depuis le tiroir ; la flèche quand un autre écran y mène (« Comment ça part » de Teams…)
         is Route.Tools -> ToolsScreen(graph, top.tab, if (stack.routes.size <= 2) BarNav.DRAWER else BarNav.BACK)
         is Route.SettingsPage -> SettingsPageScreen(graph, top)

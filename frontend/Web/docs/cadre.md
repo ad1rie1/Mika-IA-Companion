@@ -33,11 +33,11 @@ qu'on sait d'elle, son visage, sa VRM. Et la connexion (`src/main.ts`, `src/logi
 - Écrire un écran : `shell.register({ id, title, icon, tabs, actions, render, search, count })`, le mode d'emploi en
   tête de `shell.ts` ; un écran qui dessine sa propre barre de titre pose `noHead`.
 - Les routes : `#<écran>[/<onglet>[/<objet>]]` (`router.ts`, pur) ; l'accueil est le chat.
-- La barre du haut : les dix rubriques dans l'ordre de la maquette, « Rechercher partout », la pastille de Mika, le
-  thème, le compte. Ses replis sur un écran large sont dans `src/styles/ecrans/agenda.css`, qui lui a ajouté une
-  rubrique.
-- La barre du bas d'un téléphone (`TABBAR_ORDER`) en garde huit : Carte, Outils et Réglages passent sous « Plus »
-  (`TABBAR_PLUS`, ADR 0309).
+- La barre du haut : les douze rubriques dans l'ordre de la maquette, « Rechercher partout », la pastille de Mika,
+  le thème, le compte. Ses replis sur un écran large sont dans les feuilles des écrans qui lui ont ajouté une rubrique
+  (`src/styles/ecrans/agenda.css`, `src/styles/ecrans/apps.css`, puis `src/styles/ecrans/coffre.css`, la dernière).
+- La barre du bas d'un téléphone (`TABBAR_ORDER`) en garde huit : Apps, le Coffre, Carte, Outils et Réglages passent
+  sous « Plus » (`TABBAR_PLUS`, ADR 0309, 0322, 0329).
 - La palette (Ctrl K, `palette.ts`) : un écran, un onglet, un fil de travail, ce que chaque écran déclare (`search`),
   ou un mot dans le texte des messages chargés ; choisir un message ouvre son fil et l'y montre, surligné un instant.
 - Le menu du compte change le thème et déconnecte ; pour une opératrice, il ouvre la console. Le thème se pose avant

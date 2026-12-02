@@ -68,6 +68,18 @@ description (la tienne, avec « Modifier » ; celle de Léa sur son agenda parta
 écrans sans elle. Routes : `#parametres/agendas/google` (onglet « Ses agendas »), `#agenda/semaine` (le ⋯ de « Perso »,
 de « Agenda de Léa »).
 
+**Validé le 2026-12-01** (« pour une v1 c'est pas mal », puis « oui je valide ») : le **Coffre** (`ecrans/coffre.js`, `coffre.css`, `coffre-donnees.js`,
+d'après `output/coffre/CONCEPTION.md`) — tes mots de passe, tes clés d'API et tes notes sécurisées, une rubrique après
+Contacts (sous « Plus » sur un téléphone). Trois zones comme KeePass : les catégories (chacune avec ce que Mika peut en
+faire), la liste, la fiche en onglets **Fiche · Partages · Historique**. Dans la fiche : révéler (30 s), copier, le code
+2FA et son anneau, les sites où il peut partir, les champs en plus, et **Pour Mika** — Invisible · Le connaît · Sur ton
+accord · S'en sert seule, et ce que le niveau choisi veut dire, rien de plus (il a fait retirer le reste : la clé pour le
+code, « Qui s'en sert », l'extension, les règles fines). Les apps et services qui s'en servent sont dans l'onglet Partages. Créer et
+modifier, générer, régler une catégorie (et la partager), importer (KeePass, Bitwarden, CSV), « À revoir » (faibles,
+réutilisés, anciens). Posés par-dessus les écrans validés, sans les retoucher (`ecrans/coffre-ailleurs.js`) : le
+**chat** (`#chat/coffre` : la carte « mot de passe » qu'elle te fait passer, le code 2FA, et les cartes d'accord ;
+`?carte=usage` pour l'accord d'un usage) et **Paramètres › Services MCP › Factures** (le jeton pris dans le Coffre).
+
 ## L'ouvrir
 
 - **Avec la VRM** (servie en HTTP, depuis la racine du dépôt) :
@@ -103,6 +115,7 @@ mode pro), `?notes=1` (panneau des notes ouvert), et la route après `#` :
 | Carte | `#carte/explorer`, `#carte/itineraire`, `#carte/voyages`, `#carte/voyages/alpes` (et sa carte dans le chat, en bas de `#chat`) |
 | Paramètres | `#parametres/compte`, `#parametres/comptes-mail/pro`, `#parametres/teams`, `#parametres/telephones`, `#parametres/partages`, `#parametres/mcp/factures` ; `#parametres/agendas`, `#parametres/agendas/<compte>` (`systeme`, `lumen`, `google`, `outlook` en erreur, `feries`), `#parametres/agendas/brancher` et `/systeme`, `/google` (`/google/sans-appli` : l'application Google n'est pas réglée), `/microsoft`, `/caldav`, `/ical` |
 | Outils › Droits d'un agenda | `#outils/droits/ag-<agenda>` (`mon`, `travail`, `perso`, `famille`, `feries`, `lea`) |
+| Coffre | `#coffre/<vue>/<entrée>/<onglet>` — vue : `tout`, `favoris`, `cat-<catégorie>` (`perso`, `famille`, `travail`, `banque`, `achats`, `social`, `dev`), `recus`, `partages`, `sante` ; onglet : `partages`, `historique`. Par exemple `#coffre/tout/edf`, `#coffre/cat-perso/edf/historique`, `#coffre/cat-famille/wifi/partages`, `#coffre/cat-dev/github` (code 2FA), `#coffre/sante/leboncoin`, `#coffre/recus/disney` ; et `#chat/coffre`, `#parametres/mcp/factures` |
 
 ## Les notes
 
@@ -136,6 +149,7 @@ et pas dans l'interface, que la maquette dit ce qui n'existe pas encore.
 | `mika-vrm.js` | sa VRM (module, HTTP seulement) : son visage dans la barre, son buste dans le chat |
 | `ecrans/<écran>.js` et `.css` | un écran chacun : chat, outils, mail, teams, telephone, carte, parametres (et `carte-fond.js`, le fond de France, généré) |
 | `ecrans/agenda.js`, `agenda.css`, `agenda-donnees.js` | l'écran Agenda (proposé le 2026-11-23) et ses données d'exemple ; `agenda-parametres.js`, `agenda-droits.js`, `agenda-chat.js` le posent sur Paramètres, Outils › Droits et le chat |
+| `ecrans/coffre.js`, `coffre.css`, `coffre-donnees.js` | le Coffre (proposé le 2026-12-01) et ses données d'exemple ; `coffre-ailleurs.js` le pose sur le chat et Paramètres › Services MCP |
 | `ecrans/agenda-description.js`, `agenda-description.css` | « À quoi il sert » (proposé le 2026-11-30, ADR 0328), posé sur Paramètres › Agendas et l'Agenda |
 | `ecrans/projets2.js`, `-travail.js`, `-diagramme.js`, `-code.js`, `-doc.js`, `-suite.js` | l'écran Projets, seconde maquette : le socle (les trois zones, les formulaires, le panneau qui s'ouvre), « À faire », la grille et la Vue d'ensemble ; Objectifs, Tickets et « Modifier le projet » ; le diagramme des objectifs (leur avancement, ou leur place dans le temps) ; Code ; Documentation (Pages, Images, Décisions, et le petit rendu Markdown de la lecture) ; Activité, Dépendances, Listes |
 | `ecrans/projets2.css`, `projets2-zones.css` | ses styles : le cadre et les morceaux partagés ; les trois zones, les formulaires et les vues refaites (l'éditeur à nos couleurs, le graphique, le schéma) |

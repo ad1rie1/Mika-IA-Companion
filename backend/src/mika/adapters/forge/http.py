@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit
 
@@ -101,12 +101,16 @@ def has_header(headers: Mapping[str, str], name: str) -> bool:
 
 def real_http(method: str, url: str, *, headers: Mapping[str, str] | None = None, body: bytes | None = None,
               deadline: float | None = None, timeout_s: float | None = None,
-              max_bytes: int = HTTP_MAX) -> dict[str, Any]:
+              max_bytes: int = HTTP_MAX, hop: Callable[[str], None] | None = None,
+              https_only: bool = False) -> dict[str, Any]:
     """Une requête vers une adresse **publique** (ADR 0105 : tout Internet, jamais cette machine ni le réseau
     local) : chaque nom est résolu une seule fois, la connexion part vers l'adresse vérifiée (le nom ne sert qu'à
     l'en-tête ``Host`` et au certificat), les redirections sont suivies — chacune revérifiée, sans la clé ni les
     cookies quand l'hôte change —, la réponse est lue jusqu'à ``max_bytes`` (``truncated`` le dit) et la durée totale
-    bornée (``deadline`` sur ``time.monotonic``, ``timeout_s`` pour cette requête).
+    bornée (``deadline`` sur ``time.monotonic``, ``timeout_s`` pour cette requête). ``hop`` juge chaque hôte visé,
+    redirections comprises, avant que rien ne parte vers lui : une requête qui porte une valeur du coffre ne suit que
+    les sites de son entrée (``ValueError`` sinon, ADR 0329) ; ``https_only`` : et seulement en https, redirections
+    comprises (une valeur du coffre ne passe jamais en clair).
 
     Rend ``{status, url, headers, body (octets), truncated}`` — une erreur HTTP est une réponse, pas une exception."""
     method = method.upper()
@@ -130,6 +134,10 @@ def real_http(method: str, url: str, *, headers: Mapping[str, str] | None = None
             raise ValueError("une adresse http(s) complète")
         if parts.username or parts.password:
             raise ValueError("pas d'identifiants dans l'adresse (un en-tête Authorization)")
+        if https_only and parts.scheme != "https":
+            raise ValueError("coffre : une valeur du coffre ne part qu'en https — la requête s'arrête là")
+        if hop is not None:
+            hop(host)
         port = parts.port or (443 if parts.scheme == "https" else 80)
         ip = resolve_public(host, port)[0]
         netloc = f"[{ip}]:{port}" if ip.version == 6 else f"{ip}:{port}"

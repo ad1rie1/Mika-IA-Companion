@@ -66,6 +66,11 @@ import fr.qwartz.mika.ui.agenda.tintOf
 import fr.qwartz.mika.ui.shell.MIcon
 import fr.qwartz.mika.ui.shell.Tag
 import fr.qwartz.mika.ui.theme.mika
+import fr.qwartz.mika.ui.vault.VAULT_CAPABILITIES
+import fr.qwartz.mika.ui.vault.VaultApprovalCard
+
+/** Ce que vaut une carte de 24 h passée sur l'accord du propriétaire (`card_hours`, le défaut de l'ADR 0329). */
+private const val VAULT_CARD_HOURS = 24
 
 /**
  * Ce qui attend ta décision, juste au-dessus de la barre de saisie (ADR 0235, point 4) : une seule ligne rose —
@@ -104,7 +109,11 @@ internal fun ChatTrayBand(
                 for (card in tray.accords) {
                     // un ajout à l'agenda (ADR 0309) montre l'événement qu'il ajouterait, « Modifier » et sa proposition
                     val event = agenda[card.id.toInt()]?.takeIf { card.capability == CAPABILITY_AGENDA_WRITE }
-                    key(card.id) { ApprovalCardView(card, onDecide, event, onOpen) }
+                    key(card.id) {
+                        // le coffre (ADR 0329) : sa forme à lui — la clé, « Faire passer · 24 h », ce qui partira replié
+                        if (card.capability in VAULT_CAPABILITIES) VaultApprovalCard(card, VAULT_CARD_HOURS, onDecide)
+                        else ApprovalCardView(card, onDecide, event, onOpen)
+                    }
                 }
                 if (tray.drafts.isNotEmpty()) {
                     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {

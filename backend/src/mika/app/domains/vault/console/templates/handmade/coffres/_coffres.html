@@ -1,0 +1,54 @@
+{# Ce que partagent les pages « Coffres » (app/domains/vault/console/, ADR 0329, lot D) : la pastille d'une catégorie
+   (sa couleur, une classe : la CSP n'admet pas de style en ligne), le carré d'une entrée, le niveau de Mika (souligné
+   en pointillé quand l'entrée est réglée à part), une étiquette, la bande de chiffres, les puces « de qui », un geste
+   d'opérateur sur une ligne (retirer : une app, un partage, une carte), confirmé. Jamais une valeur. #}
+
+{% macro dot(color) -%}<span class="cf-dot c-{{ color or 'ardoise' }}" aria-hidden="true"></span>{%- endmacro %}
+
+{% macro cat(c) -%}<span class="cf-catname">{{ dot(c.color) }}{{ c.name }}</span>{%- endmacro %}
+
+{% macro av(e, big=False) -%}<span class="cf-av c-{{ e.color }}{{ ' big' if big }}" aria-hidden="true">{{ e.initials }}</span>{%- endmacro %}
+
+{% macro lv(l) -%}{% if l %}<span class="cf-lv lv-{{ l.key }}{{ ' own' if l.own }}" title="{{ l.title }}">{{ l.text }}</span>{% endif %}{%- endmacro %}
+
+{% macro tag(text, tone="") -%}<span class="now-tag {{ tone }}">{{ text }}</span>{%- endmacro %}
+
+{% macro entry_link(e, with_owner=False) -%}{% if e %}<a href="{{ e.href }}">« {{ e.name }} »</a>{% if with_owner %} <span class="now-muted">{{ e.of }}</span>{% endif %}{% else %}<span class="now-muted">une entrée partie</span>{% endif %}{%- endmacro %}
+
+{% macro sites(list, note=False) -%}
+{% if list %}<span class="cf-sites">{% for s in list %}<code>{{ s }}</code>{% endfor %}</span>
+{% elif note %}<span class="now-muted cf-nil">—</span>
+{% else %}<span class="now-muted" title="Aucun site : elle ne peut l'envoyer nulle part.">aucun</span>{% endif %}
+{%- endmacro %}
+
+{% macro tiles(items) -%}
+<div class="stats compact">{% for t in items %}{% if t.href %}<a class="stat {{ t.tone }}" href="{{ t.href }}">{% else %}<div class="stat {{ t.tone }}">{% endif %}<span class="label">{{ t.label }}</span><span class="value">{{ t.value }}</span>{% if t.sub %}<span class="sub">{{ t.sub }}</span>{% endif %}{% if t.href %}</a>{% else %}</div>{% endif %}{% endfor %}</div>
+{%- endmacro %}
+
+{% macro chips(items, title) -%}
+<nav class="hm-chips" aria-label="{{ title }}"><span class="hm-chips-title">{{ title }}</span>
+{% for c in items %}<a class="hm-chip{{ ' on' if c.on }}" href="{{ c.href }}"{% if c.on %} aria-current="page"{% endif %}>{{ c.text }}{% if c.count is not none %} <span class="hm-count">{{ c.count }}</span>{% endif %}</a>{% endfor %}
+</nav>
+{%- endmacro %}
+
+{# un geste d'opérateur sur une ligne : le formulaire de son action (sa page : /admin/action/…), son jeton, sa question #}
+{% macro gesture(g, cls="btn quiet small danger") -%}
+<form method="post" action="{{ g.url }}" class="inline" data-confirm="{{ g.ask }}"><input type="hidden" name="csrf" value="{{ g.csrf }}"><input type="hidden" name="_op" value="{{ g.nonce }}"><input type="hidden" name="_retour" value="{{ g.back }}"><input type="hidden" name="_fixes" value="{{ g.field }}"><input type="hidden" name="{{ g.field }}" value="{{ g.value }}"><button class="{{ cls }}">{{ g.label }}</button></form>
+{%- endmacro %}
+
+{# un lien de plus sous une entrée (« Voir dans À valider → ») ; vide sans adresse #}
+{% macro go(href, text) -%}{% if href %}<a href="{{ href }}">{{ text }}</a>{% endif %}{%- endmacro %}
+
+{% macro entry_li(title, tags, when, text, facts, more="", cls="") -%}
+<li{% if cls %} class="{{ cls }}"{% endif %}>
+  <div class="person-entry-top">
+    <div class="person-entry-name"><p class="person-entry-title">{{ title }}</p><p class="person-entry-tags">{{ tags }}</p></div>
+    <span class="person-entry-time">{{ when }}</span>
+  </div>
+  <div class="person-entry-foot">
+    {% if text %}<p class="person-entry-text">« {{ text }} »</p>{% endif %}
+    {% if facts %}<p class="person-entry-facts">{% for k, v in facts %}<span><span class="k">{{ k }}</span> {{ v }}</span>{% endfor %}</p>{% endif %}
+    {% if more %}<div class="person-entry-more">{{ more }}</div>{% endif %}
+  </div>
+</li>
+{%- endmacro %}

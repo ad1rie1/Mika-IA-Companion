@@ -13,6 +13,7 @@ qu'on a choisi. Le cadre d'un mail HTML (ADR 0169) s'exporte à part, sous
 from __future__ import annotations
 
 import hashlib
+import inspect
 import itertools
 import json
 import logging
@@ -24,6 +25,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote
 
 from sqlalchemy import select
@@ -285,6 +287,13 @@ class _Model(PersonaSimLLM):
                            usage=Usage(input_tokens=sum(len(m.content) for m in req.messages) // 4, output_tokens=20))
 
 
+async def _domain_preview(domain: Any, live: Any, now: int, people: dict[str, str]) -> list[str]:
+    """La part d'un domaine dans la vie fictive (``Domain.preview``), sur la boucle du serveur : elle peut écrire au
+    journal (une demande d'accord du coffre) — asynchrone alors, attendue ici."""
+    got = part(domain.preview, "preview")(live, now, people)
+    return list(await got if inspect.isawaitable(got) else got)
+
+
 def _page(text: str, theme: str, depth: int) -> str:
     prefix = "../" * depth
     text = text.replace(f"{PREFIX}/static/", f"{prefix}static/")
@@ -436,7 +445,8 @@ def export(out: Path) -> list[str]:
                 # connues de loin, organisations, une fiche reliée, un rapprochement
                 for domain in DOMAINS:
                     if domain.preview is not None:
-                        urls += part(domain.preview, "preview")(live, clock.now(), {"adrien": adrien, "bea": bea})
+                        urls += client.portal.call(lambda d=domain: _domain_preview(
+                            d, live, clock.now(), {"adrien": adrien, "bea": bea}))
             for account in client.portal.call(live.accounts.all):
                 urls.append(f"{PREFIX}/reglages/comptes?compte={account.id}")
                 client.portal.call(lambda a=account: live.accounts.create_token(a.id, "Écran de démonstration"))

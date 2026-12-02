@@ -6,6 +6,12 @@ passe. Cette garde range, pour chaque domaine qui a des ``inputs``, un réglage 
 (``SAMPLES``), puis vérifie que ce secret est scellé là où il est gardé et qu'il ne paraît pas dans ce que ses
 ``inputs`` rendent. Un domaine qui n'en garde aucun dans ses réglages le dit (``NO_SECRET``, avec sa raison) ; un
 domaine neuf qui n'est dans aucune des deux tables fait échouer la garde.
+
+Le coffre (ADR 0329) garde les siens dans sa base : une valeur, des notes, la graine d'un code 2FA, un champ scellé y
+sont scellés, rien de ce que son magasin rend hors de ``unseal*`` n'en porte un, et ses ``inputs`` n'en disent rien
+(``test_the_vault_keeps_its_values_sealed_and_to_itself``). Que le plugin, ses événements, ses outils et ses cartes
+n'en portent pas : ``tests/unit/test_vault_plugin.py`` ; que rien hors d'un adaptateur ou de l'API par personne n'ouvre
+une valeur : ``tests/architecture/test_vault_unseal_stays_out.py``.
 """
 
 from __future__ import annotations
@@ -19,10 +25,13 @@ from typing import Any
 from mika.adapters.agenda import AgendaAccount, AgendaConfig
 from mika.adapters.mail import MailAccount, MailConfig
 from mika.adapters.store_sql import SqlStore
+from mika.adapters.vault import VaultStore
 from mika.app.domains import DOMAINS
 from mika.app.domains.agenda.settings import AgendaSettings
 from mika.app.domains.mail.settings import MailSettings
+from mika.app.domains.vault import wiring as vault_wiring
 from mika.app.settings import SecretBox, Settings
+from mika.ports.vault import Act, EntryChange, EntryDraft, ExtraDraft
 
 #: ce qu'on cherche ensuite partout où un secret n'a rien à faire
 MARK = "s3cr3t-rep3rable"
@@ -53,6 +62,8 @@ SAMPLES: dict[str, Callable[[Settings], Awaitable[str]]] = {"mail": _mail, "agen
 #: domaine → pourquoi ses réglages ne gardent aucun secret
 NO_SECRET: dict[str, str] = {
     "teams": "la clé de l'extension d'un compte n'est gardée qu'en empreinte, jamais réversible",
+    "vault": "ses secrets sont dans sa base, scellés (``test_the_vault_keeps_its_values_sealed_and_to_itself``) ; "
+             "ses réglages n'en gardent aucun",
 }
 
 
@@ -96,3 +107,44 @@ def test_what_settings_give_the_plugins_never_carries_a_secret(tmp_path):
     # jamais dans ce qui part aux paramètres journalisés
     leaked = sorted(name for name, text in given.items() if MARK in text)
     assert not leaked, f"les ``inputs`` de {leaked} portent un secret : il irait au journal (ADR 0311)"
+
+
+def test_the_vault_keeps_its_values_sealed_and_to_itself(tmp_path):
+    """Une entrée du coffre et toutes ses valeurs scellées (la valeur, les notes, la graine 2FA, un champ scellé, une
+    ancienne valeur) : scellées dans sa base, absentes de tout ce que le magasin rend hors de ``unseal*`` et de ce que
+    ses réglages donnent au plugin — et bien là pour qui a le droit de l'ouvrir."""
+    box = SecretBox.for_data(tmp_path)
+    vault = VaultStore(tmp_path / "vault.db", box)
+    me = Act("lea")
+    try:
+        made = vault.create("lea", EntryDraft(name="Wi-Fi maison", login="maison-5G", secret=f"{MARK}-mdp",
+                                              sites=("wifi.example.test",), notes=f"{MARK}-notes",
+                                              totp="JBSWY3DPEHPK3PXP", fields=(ExtraDraft("PIN", f"{MARK}-pin", True),)),
+                            me)
+        vault.edit(made.id, EntryChange(secret=f"{MARK}-neuf"), me)  # une valeur neuve : l'ancienne va aux versions
+        vault.share("lea", "julien", "utiliser", me, entry=made.id)
+        vault.give_card(made.id, "marc", 10**18, me)
+        # là pour qui a le droit de l'ouvrir
+        assert vault.unseal(made.id, me) == f"{MARK}-neuf" and vault.unseal(made.id, me, part="notes") == f"{MARK}-notes"
+        # rien de ce que le magasin rend hors de ``unseal*`` n'en porte un
+        said = repr([vault.entries("lea"), vault.entry(made.id), vault.by_key("lea", made.key), vault.shared_with("julien"),
+                     vault.versions(made.id), vault.history(made.id, limit=500), vault.owner_history("lea"),
+                     vault.cards(), vault.links(made.id), vault.shares(), vault.categories("lea"),
+                     vault.health("lea")])
+        assert MARK not in said
+    finally:
+        vault.close()
+    # scellées dans sa base, telle qu'elle est sur le disque
+    assert MARK.encode() not in (tmp_path / "vault.db").read_bytes()
+
+    async def given() -> str:
+        store = SqlStore(tmp_path / "mind.db", tmp_path / "views.db", threaded=False)
+        await store.open()
+        try:
+            settings = Settings(store, box)
+            await settings.open()
+            return json.dumps(vault_wiring.inputs(settings), ensure_ascii=False, default=str)
+        finally:
+            await store.close()
+
+    assert MARK not in asyncio.run(given())

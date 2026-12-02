@@ -131,6 +131,9 @@ object MikaProtocol {
     const val NOTE_LOOK = "look"
     const val NOTE_MAP = "map"
     const val NOTE_TRIP = "trip"
+    /** Ses notes du coffre (ADR 0329) : elle t'a passé une entrée, ou son code 2FA du moment (`e<n>`, `c<n>`). */
+    const val NOTE_VAULT = "vault"
+    const val NOTE_VAULT_CODE = "vault_code"
     /** Ce qu'une note de carte ouvre : un `seq` ou un identifiant de voyage, des chiffres (borne de lecture large). */
     const val MAX_NOTE_REF_CHARS = 40
     /** Bornes de lecture des petites bulles, au-dessus de celles du serveur (le lieu, 200 caractères). */
@@ -198,6 +201,8 @@ object MikaProtocol {
     // ── Cartes d'accord (ADR 0064 ; app/mindport.py::approval_cards, adapters/web/chat_session.py::ChatSession.approval) ──
     const val DECISION_ACCEPT = "accept"
     const val DECISION_REFUSE = "refuse"
+    /** Une demande du coffre (`vault.pass`) : la partager durablement plutôt que la faire passer (ADR 0329). */
+    const val DECISION_SHARE = "share"
     const val APPROVAL_APPROVED = "approved"
     const val APPROVAL_REJECTED = "rejected"
     const val APPROVAL_UNKNOWN = "unknown"
@@ -205,6 +210,8 @@ object MikaProtocol {
     const val APPROVAL_BLOCKED = "blocked"
     const val APPROVAL_EXPIRED = "expired"
     const val APPROVAL_FORBIDDEN = "forbidden"
+    /** Un choix que la carte ne propose pas (`share` sans `choices` qui le dise). */
+    const val APPROVAL_INVALID = "invalid"
     /** L'empreinte de ce qui partirait : hexadécimale, tronquée à 128 par le serveur. */
     val APPROVAL_DIGEST = Regex("[0-9a-f]{0,128}")
     /**

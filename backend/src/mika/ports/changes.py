@@ -12,7 +12,11 @@ les règles de l'API par personne. Deux sujets ne sont qu'au cache de Teams (``T
 les traduit en sujets du contrat, et la boîte d'envoi réveille aussi la connexion en direct de l'extension. L'agenda
 (ADR 0309) dit le sien (``AGENDA`` : ses comptes, ses agendas), que l'API de l'agenda (son lot 4) a fait entrer dans
 le contrat. Les apps de la Forge (ADR 0322) disent le leur (``APPS`` : une app a écrit dans sa base, l'hôte le dit
-une fois l'appel fini).
+une fois l'appel fini). Le coffre (ADR 0329) dit le sien (``VAULT`` : les personnes que l'écriture concerne — le
+propriétaire, et qui y gagne ou y perd un accès —, les entrées touchées par leur numéro).
+
+Les clés de certains sujets sont des numéros (``NUMBERED`` : un projet, une entrée du coffre) : la trame les dit en
+nombres.
 """
 
 from __future__ import annotations
@@ -36,11 +40,14 @@ PROJECTS = "projects"
 TRIPS = "trips"
 SETTINGS = "settings"
 APPS = "apps"
+VAULT = "coffre"
 TOPICS = (ME, MAIL, MAIL_DRAFTS, MAIL_WORK, TEAMS, TEAMS_REPLIES, TEAMS_WORK, PHONE, PHONE_POSITION, PHONE_PHONES,
-          CONTACTS, AGENDA, PROJECTS, TRIPS, SETTINGS, APPS)
+          CONTACTS, AGENDA, PROJECTS, TRIPS, SETTINGS, APPS, VAULT)
 #: la clé de chaque sujet qui en a une : ce qu'elle nomme (les autres disent tout leur domaine)
 KEYS = {MAIL: "boxes", MAIL_DRAFTS: "boxes", MAIL_WORK: "refs", TEAMS: "conversations", TEAMS_WORK: "conversations",
-        PHONE: "conversations", AGENDA: "calendars", PROJECTS: "projects", APPS: "apps"}
+        PHONE: "conversations", AGENDA: "calendars", PROJECTS: "projects", APPS: "apps", VAULT: "entries"}
+#: les sujets dont les clés sont des numéros : la trame les dit en nombres
+NUMBERED = (PROJECTS, VAULT)
 
 #: ce que seul le cache de Teams dit : un brouillon (son texte, son état) ; la boîte d'envoi de l'extension
 TEAMS_DRAFTS = "teams.drafts"

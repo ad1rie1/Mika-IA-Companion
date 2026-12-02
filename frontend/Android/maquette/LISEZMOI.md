@@ -121,6 +121,39 @@ caractères) et une ligne qui dit ce que Mika en fait ; « Partagé avec toi » 
 en lecture. `?desc=0` montre les pages sans elle. Routes : `#parametres/agendas/google/perso`,
 `#parametres/agendas/systeme/mon` (vide), `#parametres/agendas`.
 
+**Proposé le 2026-12-01, pas encore validé** : le **Coffre** (`output/coffre/CONCEPTION.md`), l'écran Coffre du web validé
+le même jour (`frontend/Web/maquette/ecrans/coffre*.js`) sur un téléphone, sur les mêmes données, lues dans
+`frontend/Web/maquette/ecrans/coffre-donnees.js`. Il se pose par-dessus sans retoucher les écrans validés :
+
+- une rubrique « Coffre » dans le tiroir, après Contacts (sous « Plus » dans la variante barre), sans pastille : ses
+  demandes d'accord sont dans le chat ;
+- la liste : chercher ; Tout, Favoris et chaque catégorie en puces, à sa couleur ; toucher le titre ouvre la feuille de
+  tout le coffre (la colonne du web : chaque catégorie avec ce que Mika peut en faire et avec qui elle est partagée,
+  Partagées avec moi, Que tu partages, À revoir) ; en tête de « Tout », À revoir et Partagées avec moi, chacune sa page ;
+  ⋮ porte Générer, Importer, Nouvelle catégorie, Trier ; le bouton flottant, Nouvelle entrée ;
+- la fiche en page, en onglets Fiche · Partages · Historique : révéler (30 s), copier, le code 2FA et son anneau, les
+  sites, les champs en plus ; **Pour Mika** ne montre que les quatre niveaux (en tuiles deux par deux) et ce que celui
+  choisi veut dire, comme sur le web ; les apps et services qui s'en servent sont dans Partages, avec « Retirer » ;
+- les fenêtres du web deviennent des pages en plein écran (créer et modifier une entrée, avec « Scanner le QR code » du
+  code 2FA et « Sa clé dans le code » ; régler une catégorie ; importer, en deux pages) ou des feuilles (générer,
+  partager ou faire passer, les versions, déplacer, trier) ;
+- dans le chat, la carte « mot de passe » que Mika te fait passer, celle du code 2FA, et les cartes d'accord au-dessus du
+  champ (faire passer à quelqu'un qui n'a pas l'entrée, une app qui la demande la première fois, l'accord d'un usage) ;
+  Paramètres › Services MCP gagne le service « Factures », dont le jeton est pris dans le Coffre.
+
+Le service de saisie automatique d'Android (remplir tes mots de passe dans les autres apps) viendra plus tard, avec
+l'extension : il n'est pas dessiné. Fichiers : `ecrans/coffre.js` (la liste, la fiche, les feuilles, les formulaires,
+l'import), `coffre-ailleurs.js` (le chat et Services MCP), `coffre.css`. Une icône neuve dans le sprite : `qr` (celle du
+web) ; la rubrique garde `key`, déjà là ; `tools/icones.py` ne l'a pas encore tirée dans l'app. Routes : `#coffre`,
+`#coffre/tiroir`, `/vues` (la feuille du titre), `/favoris`, `/cat-<catégorie>`, `/sante`, `/recus`, `/partages`,
+`#coffre/<vue>/<entrée>` et ses onglets `/partages`, `/historique` (par exemple `#coffre/tout/edf`,
+`#coffre/cat-dev/github`, `#coffre/cat-famille/portail`, `#coffre/sante/leboncoin`, `#coffre/recus/disney`), ses
+feuilles `/versions`, `/partager`, `/deplacer`, `/supprimer` (`#coffre/cat-famille/wifi/partages/partager`) ;
+`#coffre/generer`, `/nouvelle`, `/modifier/<entrée>` (`/modifier/leboncoin/generer`), `/categorie/<catégorie>`,
+`/categorie/nouvelle`, `/importer`, `/importer/apercu` ; `#chat/coffre`, `#chat/coffre/usage` ; `#parametres/mcp`,
+`#parametres/mcp/factures` (`/changer`). Captures : `output/coffre/maquette-android/captures/` (refaites par
+`output/coffre/maquette-android/tools/captures.cjs`).
+
 ## L'ouvrir
 
 ```bash
@@ -139,7 +172,7 @@ Ouverte sur une fenêtre de 760 px ou moins, la maquette prend tout l'écran, sa
 
 Paramètres d'adresse : `?theme=dark|light`, `?nav=barre|tiroir`, puis la route après `#` (`#chat`, `#chat/accord`,
 `#chat/pro`, `#mail`, `#mail/lire/m-claire`, `#mail/brouillon/d-lefevre`, `#teams/d/claire`, `#carte`,
-`#carte/voyage/alpes`, `#telephone/c/rando`, `#outils`, `#plus`, `#parametres`, `#mika`, `#contacts`…).
+`#carte/voyage/alpes`, `#telephone/c/rando`, `#outils`, `#plus`, `#parametres`, `#mika`, `#contacts`, `#coffre`…).
 
 ## Ce qu'elle lit ailleurs, sans le copier
 
@@ -148,6 +181,7 @@ Paramètres d'adresse : `?theme=dark|light`, `?nav=barre|tiroir`, puis la route 
 - les agendas, leurs comptes et leurs événements (proposé) : `frontend/Web/maquette/ecrans/agenda-donnees.js` ;
 - les apps d'exemple, le kit qui les dessine, sa feuille et ses icônes (proposé) : `frontend/Web/maquette/ecrans/apps-donnees.js`,
   `apps-donnees-rando.js`, `apps-kit.js`, `apps-kit.css`, `apps-icones.js` ;
+- les entrées du Coffre, ses catégories et leur historique (proposé) : `frontend/Web/maquette/ecrans/coffre-donnees.js` ;
 - les portraits pré-rendus : `app/src/main/assets/avatar/` (sous licence, non versionnés ; sans eux, un rond coloré) ;
 - la police Inter de la console, si Roboto manque.
 
@@ -161,3 +195,4 @@ Paramètres d'adresse : `?theme=dark|light`, `?nav=barre|tiroir`, puis la route 
 | `ecrans/<écran>.js` | un écran chacun : chat (avec la recherche, les fichiers et « Ce qu'elle fait »), mail, teams, carte, telephone, outils, plus (avec Paramètres) |
 | `ecrans/chat-effort.js`, `ecrans/carte-avis.js`, `ecrans/contacts.js` | des propositions posées par-dessus les écrans validés, sans les retoucher |
 | `ecrans/agenda*.js`, `ecrans/agenda.css` | l'Agenda (proposé), posé de même ; `agenda-crochet.js` garde les vues d'origine |
+| `ecrans/coffre.js`, `coffre-ailleurs.js`, `coffre.css` | le Coffre (proposé), posé de même ; `coffre-ailleurs.js` le pose sur le chat et Paramètres › Services MCP |

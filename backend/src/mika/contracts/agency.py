@@ -34,6 +34,7 @@ from mika.contracts import others as others_c
 from mika.contracts import projects as projects_c
 from mika.contracts import rss as rss_c
 from mika.contracts import social as social_c
+from mika.contracts import vault as vault_c
 from mika.contracts import wakeup as wakeup_c
 from mika.kernel.episode import Outcome
 from mika.kernel.facts import FactFamily, FactKey
@@ -70,9 +71,11 @@ SECOND_THOUGHTS = "second_thoughts"
 #: qu'il n'a pas pu se faire (``imaging``, ADR 0063). Rendre compte de ce qu'un réveil par API lui a fait faire, à
 #: qui il le dit (``wakeup``, ADR 0068). Dire ce qu'un service ou une app a rendu après un accord (ADR 0064, 0133).
 #: Prévenir d'un rendez-vous au délai que son agenda demande (``agenda.REMIND``, ADR 0309) : un rappel demandé, lui
-#: aussi — en réglant l'agenda plutôt qu'en mots.
+#: aussi — en réglant l'agenda plutôt qu'en mots. Faire passer à quelqu'un l'entrée du coffre que son propriétaire a
+#: accepté de lui confier (``vault.CARD_REASON``, ADR 0329) : ce qu'on lui a demandé de faire, accordé.
 OWED = frozenset({goals_c.REMIND, memory_c.KEEP_PROMISE, imaging_c.DELIVER, imaging_c.COULD_NOT,
-                  mcp_c.ANSWERED_REASON, forge_c.ANSWERED_REASON, wakeup_c.DONE, agenda_c.REMIND})
+                  mcp_c.ANSWERED_REASON, forge_c.ANSWERED_REASON, wakeup_c.DONE, agenda_c.REMIND,
+                  vault_c.CARD_REASON})
 #: Ce qui **prévient** : ce qui ne peut pas attendre et regarde la personne au premier chef — un mail important
 #: arrivé pour sa propriétaire, un projet qu'elle lui a confié qui n'avance plus sans elle, ce qu'une de ses apps
 #: vient de trouver pour la personne que son projet concerne (ADR 0105). Prévenir n'est pas

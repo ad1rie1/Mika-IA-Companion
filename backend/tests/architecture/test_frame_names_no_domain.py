@@ -98,6 +98,7 @@ PACKAGES: dict[str, tuple[str, ...]] = {
              "ports.maps"),
     "teams": ("adapters.teams", "plugins.teams", "contracts.teams", "ports.teams"),
     "agenda": ("adapters.agenda", "plugins.agenda", "contracts.agenda", "ports.agenda"),
+    "vault": ("adapters.vault", "contracts.vault", "plugins.vault", "ports.vault"),
     "mail": ("adapters.mail", "plugins.email", "contracts.email", "ports.mail"),
     "projects": ("faculties.projects", "contracts.projects", "adapters.workshop", "ports.workshop"),
     "imaging": ("plugins.imaging", "adapters.imaging", "contracts.imaging", "ports.imaging"),
@@ -594,10 +595,16 @@ def test_every_part_a_card_names_exists_and_carries_its_name():
             assert sheet.routes is None or callable(sheet.routes), d.name
         entry = part(d.port, "PORT")
         assert entry is None or isinstance(entry, PortPart), d.name
-        if entry is not None:  # sa part du port d'entrée : ses méthodes, ce qu'il dit du travail en cours
-            assert entry.methods is not None or entry.work is not None, d.name
+        if entry is not None:  # sa part du port d'entrée : ses méthodes, ce qu'il dit du travail en cours, ses bulles
+            assert entry.methods is not None or entry.work is not None or entry.notes is not None \
+                or entry.decides or entry.choices, d.name
             assert entry.methods is None or isinstance(entry.methods, type), d.name
             assert entry.work is None or callable(entry.work), d.name
+            assert entry.notes is None or callable(entry.notes), d.name
+            # qui accepte une demande, ce qu'une carte décide d'autre : des capacités de ses propres propriétaires
+            assert all(callable(fn) for fn in entry.decides.values()), d.name
+            assert all(isinstance(choice, str) and isinstance(action, str) and "." in action
+                       for choices in entry.choices.values() for choice, action in choices.items()), d.name
         assert d.preview is None or callable(part(d.preview, "preview")), d.name
         assert d.cli is None or callable(part(d.cli, "add")), d.name
         # ses dossiers du dossier de données : chacun une ``Place`` qui se tient

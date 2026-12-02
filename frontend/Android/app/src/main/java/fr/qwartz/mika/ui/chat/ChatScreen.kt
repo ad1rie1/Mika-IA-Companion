@@ -69,6 +69,17 @@ import fr.qwartz.mika.ui.avatar.faceClearance
 import fr.qwartz.mika.data.net.MikaProtocol
 import fr.qwartz.mika.ui.Route
 import fr.qwartz.mika.ui.carte.MapNoteCard
+import fr.qwartz.mika.data.moi.vault.VaultNotes
+import fr.qwartz.mika.ui.shell.FollowLive
+import fr.qwartz.mika.ui.vault.SecureWindow
+import fr.qwartz.mika.ui.vault.VAULT_TOPICS
+import fr.qwartz.mika.ui.vault.VaultChatCard
+import fr.qwartz.mika.ui.vault.VaultChatModel
+import fr.qwartz.mika.ui.vault.VaultDeps
+import fr.qwartz.mika.ui.vault.VaultNoteLine
+import fr.qwartz.mika.ui.vault.rememberUnlock
+import fr.qwartz.mika.ui.vault.rememberVaultWords
+import fr.qwartz.mika.ui.vault.vaultRoute
 import fr.qwartz.mika.ui.carte.rememberCarteStore
 import fr.qwartz.mika.ui.map.MiniSlots
 import fr.qwartz.mika.ui.shell.MenuEntry
@@ -255,6 +266,22 @@ fun ChatScreen(
     // ses cartes miniatures (ADR 0196) : leurs places vivantes, pour ce fil
     val slots = remember(owner) { MiniSlots() }
 
+    // ses notes du coffre (ADR 0329) : leurs cartes, lues à ta session ; une carte révélée ferme la fenêtre aux captures
+    val vault: VaultChatModel = viewModel(key = "vault.chat|$owner") { VaultChatModel(VaultDeps(graph)) }
+    FollowLive(graph.live, VAULT_TOPICS, vault) { vault.onLive(it) }
+    SecureWindow(on = vault.showing)
+    DisposableEffect(vault) { onDispose { vault.hideAll() } }
+    val vaultWords = rememberVaultWords()
+    LaunchedEffect(vault.said) {
+        vault.said?.let {
+            vault.saidShown()
+            snackbar.showSnackbar(vaultWords(it))
+        }
+    }
+    val unlock = rememberUnlock()
+    val unlockTitle = stringResource(R.string.vault_unlock_title)
+    val giveTitle = stringResource(R.string.vault_unlock_give_title)
+
     // En mode pro (ADR 0116), le travail prend tout l'écran : Mika quitte le fond (sa 3D ne tourne plus), le fil n'a
     // plus de bande sous son visage, ses réponses et ses cartes prennent toute la largeur. Son visage reste en haut.
     val scene = avatar.takeIf { !proMode }
@@ -380,13 +407,22 @@ fun ChatScreen(
                         focus = focus,
                         onFocused = vm::focusDone,
                         mapCard = { item -> ChatMapCard(graph, slots, item) },
+                        vaultLine = { item ->
+                            VaultNoteLine(item.note) {
+                                vault.card(item.note.ref).valueOrNull?.let { onOpen(vaultRoute(VaultNotes.target(it, item.note.ref))) }
+                            }
+                        },
+                        vaultCard = { item ->
+                            VaultChatCard(vault, item.note, gate = { unlock.ask(unlockTitle, item.note.text) }, onOpen = onOpen)
+                        },
                     )
                     ChatTrayBand(
                         tray,
                         open = vm.trayOpen,
                         nowWallMs = now,
                         onToggle = vm::toggleTray,
-                        onDecide = vm::decide,
+                        // faire passer une entrée du coffre, ou la partager durablement : l'empreinte d'abord
+                        onDecide = { card, decision -> vault.decide(card, decision, gate = { unlock.ask(giveTitle, card.title) }, send = vm::decide) },
                         onOpen = onOpen,
                         modifier = Modifier.heightIn(max = trayMax),
                         acceptAll = ChatTray.offersAcceptAll(proMode, operator, tray),

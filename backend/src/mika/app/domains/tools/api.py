@@ -6,7 +6,8 @@ sont — jamais leur adresse ni leurs en-têtes.
 Un service branché ici est à la personne (``McpServer.owner``) et naît avec une seule ligne d'accès, la sienne
 (un outil qui lit : elle s'en sert ; un outil qui agit : elle lui demande ; ce qu'elle y lit reste une confidence),
 la ligne par défaut fermée ; ses outils arrivent coupés, à choisir un par un (ADR 0129). Ce que Mika en offre reste
-calculé par le moteur des droits. Une personne branche un service **distant**, par son adresse https ; lancer une
+calculé par le moteur des droits. Un en-tête peut être pris dans une entrée de son coffre au lieu d'être collé
+(``vault``, ADR 0329 : ``vault.py``). Une personne branche un service **distant**, par son adresse https ; lancer une
 commande sur la machine (un service local) reste aux opérateurs, dans la console. La console voit tous les services.
 """
 
@@ -21,6 +22,8 @@ from starlette.routing import Route
 
 from mika.adapters.mcp.config import McpServer
 from mika.app.domains.tools.settings import ToolsSettings
+from mika.app.domains.tools.vault import entries_of, for_url, settle_links, vault_json, wanted
+from mika.app.domains.vault.reach import act
 from mika.app.me.api import Call, Denied, MeApiBase, missing, refused
 from mika.app.me.common import own_room
 from mika.app.me.hosts import public_only, url_host
@@ -42,8 +45,8 @@ from mika.vocab.access import (
 
 #: le nom d'un service : il entre dans le nom de ses outils (``mcp_<nom>_<outil>``)
 NAME = re.compile(r"^[a-z][a-z0-9_]{0,23}$")
-#: ce qu'une personne règle d'un de ses services
-FIELDS = ("purpose", "when_to_use", "enabled", "url", "secret_headers")
+#: ce qu'une personne règle d'un de ses services ; ``vault`` : ses en-têtes pris dans son coffre (ADR 0329)
+FIELDS = ("purpose", "when_to_use", "enabled", "url", "secret_headers", "vault")
 #: retirer ses en-têtes gardés (``values.clear_headers``) : vide, un champ secret les garde (ADR 0236)
 CLEAR_HEADERS = "clear_headers"
 #: ce qu'on choisit pour un outil (ADR 0129) : coupé, servi en lecture, servi en action
@@ -135,6 +138,7 @@ def _service_json(call: Call, name: str, spec: McpServer) -> dict[str, Any]:
                       "new": r is None, "changed": st is not None and remote in st.changed})
     return {"name": name, "purpose": spec.purpose, "when_to_use": spec.when_to_use, "enabled": spec.enabled,
             "url": spec.url, "headers": bool(spec.secret_headers.strip()),
+            "vault": vault_json(call.port("vault"), name, spec, call.me.person),
             "state": st.state if st is not None else "jamais", "detail": st.detail if st is not None else "",
             "tools": tools,
             "access": [_line_json(a, call) for a in (st.access if st is not None else ())],
@@ -193,9 +197,11 @@ async def _plug(call: Call) -> dict[str, Any]:
                      {"url": "une adresse https://…"})
     await public_only(call, {"url": url_host(url)})
     person = PERSON + call.me.person
+    store = call.port("vault")
+    vault = for_url(wanted(call, call.data.get("vault") or [], store), url)
     spec = {"purpose": call.arg("purpose", limit=1024).strip(), "when_to_use": call.arg("when_to_use", limit=1024),
             "transport": "distant", "url": url, "auth": "aucune",
-            "secret_headers": call.arg("headers", limit=8000), "owner": person,
+            "secret_headers": call.arg("headers", limit=8000), "owner": person, "vault": vault,
             # sa seule ligne : elle (ADR 0192) ; la ligne par défaut reste fermée
             "access": [{"who": [person], "read": "seule", "act": "carte", "keep": "prive"}]}
     try:
@@ -203,6 +209,7 @@ async def _plug(call: Call) -> dict[str, Any]:
         await port.plug(name, spec)
     except (ValidationError, ValueError) as exc:
         raise refused(exc) from None
+    settle_links(store, name, (), {v["entry"] for v in vault}, act(call))  # il figure sur ses entrées
     await audit(call.kernel, "moi.service_branche", by=call.me.handle, subject_kind="serveur", subject=name)
     return {"ok": True, "message": f"« {name} » branché : teste-le, puis choisis ses outils.", "name": name}
 
@@ -264,13 +271,16 @@ def _headers_follow(spec: McpServer, changes: dict[str, Any]) -> dict[str, Any]:
     moved = "url" in changes and _origin(str(changes["url"])) != _origin(spec.url)
     if moved and spec.secret_headers.strip() and "secret_headers" not in changes:
         raise Denied(400, HEADERS_FOLLOW, {"secret_headers": HEADERS_FIELD})
+    if moved and spec.vault and "vault" not in changes:  # pris dans le coffre : la même règle (ADR 0329)
+        raise Denied(400, HEADERS_FOLLOW, {"vault": HEADERS_FIELD})
     return changes
 
 
 async def save(call: Call) -> dict[str, Any]:
     """Régler un de ses services : à quoi il sert, quand y penser, actif, son adresse, ses en-têtes (laissés vides,
-    ils restent ; ``clear_headers`` les retire). Une adresse qui mène ailleurs redemande ses en-têtes gardés
-    (ADR 0236)."""
+    ils restent ; ``clear_headers`` les retire), ceux qu'il prend dans son coffre (``vault`` : la liste entière, vide
+    pour n'en prendre aucun). Une adresse qui mène ailleurs redemande ses en-têtes gardés, collés ou pris dans le coffre
+    (ADR 0236, 0329)."""
     name = call.arg("name", limit=24)
     _service(call, name)
     raw = call.data.get("values")
@@ -286,10 +296,22 @@ async def save(call: Call) -> dict[str, Any]:
         raise Denied(400, "Une adresse https.", {"url": "une adresse https://…"})
     if "url" in changes:
         await public_only(call, {"url": url_host(str(changes["url"]))})
+    store = call.port("vault")
+    refs = wanted(call, changes["vault"], store) if "vault" in changes else None
+    before: set[int] = set()
+
+    def change(spec: McpServer) -> dict[str, Any]:
+        before.update(entries_of(spec))  # ce qu'il prenait, relu sous le verrou des réglages
+        if refs is not None:  # choisi pour l'adresse qu'il aura
+            changes["vault"] = for_url(refs, str(changes.get("url") or spec.url))
+        return _headers_follow(spec, changes)
+
     try:
-        await _port(call).settle(name, lambda spec: _headers_follow(spec, changes))
+        await _port(call).settle(name, change)
     except (ValidationError, ValueError) as exc:
         raise refused(exc) from None
+    if "vault" in changes:  # il figure sur les entrées qu'il prend, et quitte les autres
+        settle_links(store, name, before, {v["entry"] for v in changes["vault"]}, act(call))
     await audit(call.kernel, "moi.service", by=call.me.handle, subject_kind="serveur", subject=name)
     return {"ok": True, "message": "Service réglé."}
 

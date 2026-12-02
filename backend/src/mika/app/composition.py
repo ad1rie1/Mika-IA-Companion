@@ -57,6 +57,7 @@ from mika.plugins.rss import RSS
 from mika.plugins.sensors import SENSORS
 from mika.plugins.teams import TEAMS
 from mika.plugins.trips import TRIPS
+from mika.plugins.vault import VAULT
 from mika.plugins.wakeup import WAKEUP
 from mika.plugins.wakeup.prompt import or_wake, wake_brief
 from mika.plugins.web import WEB
@@ -72,7 +73,7 @@ def faculties() -> list[Faculty[Any, Any]]:
     """Les facultés de Mika, puis ses plugins (M7)."""
     return [PRESENCE, IDENTITY, TRANSCRIPT, MEMORY, BODY, AFFECT, NEEDS, OTHERS, ATTENTION, SELF, EXPRESSION, SOCIAL,
             AGENCY, GOALS, PROJECTS, SHARES, ATTACHMENTS, EMAIL, RSS, CAMERA, FORGE, SENSORS, IMAGING, MCP, WEB,
-            WAKEUP, TEAMS, LOCATION, PHONE, TRIPS, CONTACTS, AGENDA]
+            WAKEUP, TEAMS, LOCATION, PHONE, TRIPS, CONTACTS, AGENDA, VAULT]
 
 
 def _reply_guard(frame: Frame, target: str | None, audience: Audience | None) -> Guard | None:
@@ -165,8 +166,9 @@ READING = (
     "memories", "shared_memories", "past_exchanges", "veiled",
     # ce qu'elle perçoit de la personne en face, là, juste avant son message
     "their_state",
-    # une initiative : ce qui la fait parler — le rendez-vous qu'elle rappelle (ADR 0309) compris
-    "matter", "subject", "agenda_reminder", "project_share", "mail_mention", "greeting_tone",
+    # une initiative : ce qui la fait parler — le rendez-vous qu'elle rappelle (ADR 0309), l'entrée du coffre qu'elle
+    # fait passer (ADR 0329) compris
+    "matter", "subject", "agenda_reminder", "vault_cards", "project_share", "mail_mention", "greeting_tone",
     # comment elle écrit ailleurs (un mail, Teams)
     "voice", "teams_voice",
     # ce qu'on lui demande : un pas sur un but, un projet, un réveil, une tâche de rédaction — la matière, puis la
@@ -201,7 +203,7 @@ def policies() -> dict[str, EpisodePolicy]:
                                                           "camera", "forge", "forge_apps", "self", "attention",
                                                           "social", "shares", "attachments", "imaging", "teams",
                                                           "location", "phone", "trips", "contacts", "agenda",
-                                                          EXTERNAL}),
+                                                          "vault", EXTERNAL}),
                                   core_bundles=REPLY_IN_HAND),
         Kind.INITIATIVE: EpisodePolicy(kind=Kind.INITIATIVE, role=Role.INITIATIVE, priority=1, lane="conversation",
                                        brief=initiative_brief, max_tokens=600, deadline_s=180.0,

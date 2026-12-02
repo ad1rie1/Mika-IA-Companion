@@ -211,6 +211,25 @@ def _app_gate(name: str, tool: str, reads: bool) -> Any:
     return allowed
 
 
+#: pour qui une app tourne dans un salon : personne à qui une entrée du coffre servirait (ADR 0329) — jamais montré à
+#: l'app
+IN_A_ROOM = "~salon"
+
+
+def behalf_of(frame: Frame) -> str:
+    """Pour qui l'app tourne quand elle l'appelle ici (ce que le coffre juge, ADR 0329) : la personne en face, en
+    tête-à-tête ; personne (vide) quand elle travaille seule ; dans un salon, personne à qui une entrée servirait."""
+    ep = frame.episode
+    if ep is None or ep.kind in WORKING or (ep.kind == Kind.TASK and bool(sifting_app(ep.target))):
+        return ""
+    audience = frame.audience
+    if audience is None or not getattr(audience, "persons", ()):
+        return ""
+    if getattr(audience, "public", False) or getattr(audience, "room", None):
+        return IN_A_ROOM
+    return str(getattr(audience, "person", "") or "") or IN_A_ROOM
+
+
 def _usable(ctx: Any, name: str, port: Any, tool: str, reads: bool) -> tuple[App | None, str, str, str]:
     """L'app, pourquoi elle ne sert pas ici (vide : elle sert), ce qu'elle en fait (``seule``, ``carte``, ``toi``) et
     ce qu'elle en garde : ses lignes d'accès (ADR 0133, 0134) ; en conversation, une app qui a des secrets seulement
@@ -253,7 +272,7 @@ def app_tool(name: str, tool: str) -> Any:
         r = await port.call(name, f"tool_{tool}", values,
                             timeout_s=timeout_of(info, f"tool_{tool}", params(frame.env.params_of("forge",
                                                                                                   frame.root))),
-                            secrets=trusted(app))
+                            secrets=trusted(app), person=behalf_of(frame))
         drafts = outcomes(name, app, [r], frame.now, params(frame.env.params_of("forge", frame.root)), breaker=False,
                           concern=concerns(frame, app))
         if drafts:
@@ -287,7 +306,7 @@ def app_pages(name: str) -> Any:
         if level != ALONE:  # sur accord (ADR 0133) : rien ne se lit avant le oui
             return await calls.ask(ctx, app, name, f"{name}_pages", spec.function, values, level, keep)
         r = await port.call(name, spec.function, values, timeout_s=VIEW_TIMEOUT_S, max_result=VIEW_MAX_BYTES,
-                            secrets=trusted(app))
+                            secrets=trusted(app), person=behalf_of(ctx.frame))
         if not r.ok:
             return ToolResult(ok=False, content=failure_note(spec.label, r).text, proof=False)
         blocks = decode_view(r.value, name, info, spec)

@@ -486,7 +486,7 @@ class EpisodeRunner:
                     text = polished
                 # un message qui emporte un fichier n'est pas une redite, même s'il redit sa phrase (« tiens, la
                 # voilà ») : se taire perdrait le fichier
-                if policy.delivered and not loop.attachments and repeats_last(text, llm_req):
+                if policy.delivered and not _attached(ep.req, loop) and repeats_last(text, llm_req):
                     await self._settle(ep, Outcome.ABSTAINED, detail="elle allait redire son dernier message")
                     return
                 # le prélude (un murmure) : après le départ gardé, la réponse prête, sous la même garde
@@ -647,7 +647,7 @@ class EpisodeRunner:
                 tools=tuple(ToolOutcome(name=n, ok=ok) for n, ok in loop.calls),
                 sections=trace.included,
                 provenance=tuple(dict.fromkeys((*trace.provenance, *loop.provenance))), answers=answers,
-                attachments=tuple(loop.attachments), about=req.about,
+                attachments=_attached(req, loop), about=req.about,
                 mode=req.mode if ep.mode is not None else "", strand=req.strand,
                 floor=max(loop.floor, trace.floor), unkept=loop.unkept or trace.unkept,
             )],
@@ -951,6 +951,16 @@ def _scope(root: Any, req: EpisodeRequest, eid: str) -> str:
     turn = turn_upto(root.slices[RUNTIME.name], req.reply_to)
     first = turn[0] if turn else req.reply_to
     return f"tour:{req.target}:{req.room or ''}:{req.strand or ''}:{first}"
+
+
+def _attached(req: EpisodeRequest, loop: LoopResult) -> tuple[str, ...]:
+    """Ce que son énoncé emporte (``Utterance.attachments``, des références opaques) : ce que ses outils réussis ont
+    préparé (``ToolResult.attach``), puis ce que le candidat choisi apporte (``attach`` dans ses arguments : une carte
+    du coffre passée sur l'accord de son propriétaire, qu'elle fait passer en écrivant, ADR 0329) — sans doublon. Rien
+    ne part si elle ne dit rien : il n'y a pas d'énoncé."""
+    brought = req.selected.args.get("attach") if req.selected is not None else None
+    extra = tuple(str(x) for x in brought if x) if isinstance(brought, tuple | list) else ()
+    return tuple(dict.fromkeys((*loop.attachments, *extra)))
 
 
 def _in_hand(policy: EpisodePolicy, req: EpisodeRequest) -> frozenset[str] | None:

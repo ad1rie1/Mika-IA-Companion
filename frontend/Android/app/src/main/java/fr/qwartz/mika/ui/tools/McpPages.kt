@@ -39,6 +39,10 @@ import fr.qwartz.mika.data.moi.tools.McpLimits
 import fr.qwartz.mika.data.moi.tools.ReceivedService
 import fr.qwartz.mika.data.moi.tools.SERVICE_LABELS
 import fr.qwartz.mika.data.moi.tools.Service
+import fr.qwartz.mika.data.moi.tools.ServiceVault
+import fr.qwartz.mika.data.moi.tools.vaultChanged
+import fr.qwartz.mika.data.moi.tools.vaultHeaderTarget
+import fr.qwartz.mika.data.moi.tools.vaultToRetype
 import fr.qwartz.mika.data.moi.tools.ServiceTool
 import fr.qwartz.mika.data.moi.tools.Services
 import fr.qwartz.mika.data.moi.settings.ShareKinds
@@ -97,6 +101,8 @@ import fr.qwartz.mika.ui.shell.SectionScaffold
 import fr.qwartz.mika.ui.shell.Tag
 import fr.qwartz.mika.ui.shell.rememberSessionKey
 import fr.qwartz.mika.ui.shell.said
+import fr.qwartz.mika.ui.vault.Gate
+import fr.qwartz.mika.ui.vault.UnlockResult
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -227,6 +233,15 @@ class ServiceViewModel(deps: SettingsDeps) : SettingsModel(deps) {
     /** Les choix d'outils tapés, par outil (son nom sur le serveur). */
     var picks by mutableStateOf<Map<String, String>>(emptyMap())
         private set
+    /** Ce qu'il prend dans ton coffre (ADR 0329) : la liste entière, telle qu'elle partira. */
+    var vault by mutableStateOf<List<ServiceVault>>(emptyList())
+        private set
+    /** « Pris dans le Coffre » choisi, même avant qu'une entrée le soit. */
+    var vaultMode by mutableStateOf(false)
+        private set
+    /** Une entrée choisie de nouveau (la même, après une adresse qui change) : la liste part, et vaut pour la nouvelle
+     *  adresse ; changer seulement le type d'en-tête ne la choisit pas. */
+    private var vaultTouched by mutableStateOf(false)
     var errors by mutableStateOf<Map<String, String>>(emptyMap())
         private set
     private var busyFor by mutableStateOf<String?>(null)
@@ -277,6 +292,9 @@ class ServiceViewModel(deps: SettingsDeps) : SettingsModel(deps) {
         clearHeaders = false
         enabled = s.enabled
         picks = s.tools.associate { it.remote to shownChoice(it) }
+        vault = s.vault
+        vaultMode = s.vault.isNotEmpty()
+        vaultTouched = false
         errors = emptyMap()
     }
 
@@ -288,7 +306,7 @@ class ServiceViewModel(deps: SettingsDeps) : SettingsModel(deps) {
     val dirty: Boolean
         get() {
             val s = service ?: return false
-            return serviceChanges(s, purpose, whenToUse, url, enabled, headers, clearHeaders).isNotEmpty() ||
+            return serviceChanges(s, purpose, whenToUse, url, enabled, headers, clearHeaders, vaultOut(s)).isNotEmpty() ||
                 toolChoiceChanges(s.tools, picks).isNotEmpty()
         }
 
@@ -300,6 +318,46 @@ class ServiceViewModel(deps: SettingsDeps) : SettingsModel(deps) {
     fun onEnabled(v: Boolean) { enabled = v; errors = errors - "enabled" }
     fun pick(remote: String, choice: String) { picks = picks + (remote to choice) }
 
+    /** Ce qui part de la liste du coffre : rien si elle n'a pas changé (ni été redonnée). */
+    private fun vaultOut(s: Service): List<ServiceVault>? = vault.takeIf { vaultTouched || vaultChanged(s.vault, it) }
+
+    /** « Collé ici » ou « Pris dans le Coffre » : collé, il n'en prend plus aucune (les en-têtes collés restent). */
+    fun useVault(on: Boolean) {
+        vaultMode = on
+        if (!on) vault = vault.filterNot { it.target.startsWith("entete:") }
+        errors = errors - "vault"
+    }
+
+    /**
+     * L'entrée que l'en-tête prend ([header], précédé de [prefix]) : la première ligne d'en-tête, remplacée. Brancher un
+     * service sur une entrée donne sa valeur ailleurs : l'empreinte d'abord ([gate], ADR 0329) ; refusée, rien ne change.
+     */
+    fun pickVault(entry: Int, name: String, header: String, prefix: String, gate: Gate) {
+        val from = opening
+        viewModelScope.launch {
+            when (val r = gate()) {
+                UnlockResult.Ok -> if (stillOn(from)) {
+                    val mine = ServiceVault(vaultHeaderTarget(header), entry, name, prefix, ok = true)
+                    val rest = vault.filterNot { it.target.startsWith("entete:") }
+                    vault = listOf(mine) + rest
+                    vaultMode = true
+                    vaultTouched = true
+                    errors = errors - "vault"
+                }
+                UnlockResult.Canceled -> Unit
+                UnlockResult.NoLock -> say(text(R.string.vault_no_lock))
+                is UnlockResult.Failed -> say(r.message.ifBlank { text(R.string.vault_unlock_failed) })
+            }
+        }
+    }
+
+    /** La cible de l'entrée déjà choisie : le jeton (`Authorization: Bearer …`) ou un en-tête nommé. */
+    fun vaultTarget(header: String, prefix: String) {
+        val first = vault.firstOrNull { it.target.startsWith("entete:") } ?: return
+        vault = vault.map { if (it === first) it.copy(target = vaultHeaderTarget(header), prefix = prefix) else it }
+        errors = errors - "vault"
+    }
+
     fun cancel() {
         service?.let(::fill)
     }
@@ -309,7 +367,7 @@ class ServiceViewModel(deps: SettingsDeps) : SettingsModel(deps) {
     fun save(then: (suspend () -> Unit)? = null) {
         if (busy) return
         val s = service ?: return
-        val values = serviceChanges(s, purpose, whenToUse, url, enabled, headers, clearHeaders)
+        val values = serviceChanges(s, purpose, whenToUse, url, enabled, headers, clearHeaders, vaultOut(s))
         val choices = toolChoiceChanges(s.tools, picks)
         if (values.isEmpty() && choices.isEmpty()) {
             if (then != null) viewModelScope.launch { then() }
@@ -323,7 +381,7 @@ class ServiceViewModel(deps: SettingsDeps) : SettingsModel(deps) {
             }
         }
         // une adresse qui mène ailleurs : ses en-têtes gardés se redonnent ou se retirent (le serveur refuserait sinon)
-        val retype = headersToRetype(s, values)
+        val retype = headersToRetype(s, values) + vaultToRetype(s, values, picked = vaultTouched)
         if (retype.isNotEmpty()) {
             errors = retype
             say(text(R.string.settings_service_headers_retype))
@@ -344,7 +402,7 @@ class ServiceViewModel(deps: SettingsDeps) : SettingsModel(deps) {
                     }
                     is MoiApi.Result.Failed -> {
                         ok = false
-                        refusedFor(from, n, got.error, setOf("purpose", "when_to_use", "url", "secret_headers", "enabled"), SERVICE_LABELS)
+                        refusedFor(from, n, got.error, setOf("purpose", "when_to_use", "url", "secret_headers", "enabled", "vault"), SERVICE_LABELS)
                             ?.let { errors = it }
                     }
                 }
@@ -479,6 +537,8 @@ private fun ServiceForm(vm: ServiceViewModel, s: Service, modifier: Modifier, on
                 ActionButton(stringResource(R.string.settings_test), R.drawable.ic_m_refresh, vm::test, enabled = !vm.busy)
             }
         }
+
+        VaultAuth(vm)
 
         SetHead(stringResource(R.string.settings_service_tools))
         SetGroup {

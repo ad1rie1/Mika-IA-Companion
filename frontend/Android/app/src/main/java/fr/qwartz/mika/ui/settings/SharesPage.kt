@@ -54,6 +54,9 @@ import fr.qwartz.mika.data.moi.settings.shareWords
 import fr.qwartz.mika.data.moi.settings.shareables
 import fr.qwartz.mika.data.moi.settings.whatLabel
 import fr.qwartz.mika.data.moi.teams.TeamsAccounts
+import fr.qwartz.mika.data.moi.vault.VaultGates
+import fr.qwartz.mika.data.moi.vault.VaultResource
+import fr.qwartz.mika.data.moi.vault.VaultViews
 import fr.qwartz.mika.ui.Route
 import fr.qwartz.mika.ui.components.ConfirmDialog
 import fr.qwartz.mika.ui.components.PickField
@@ -81,6 +84,10 @@ import fr.qwartz.mika.ui.shell.NoteBox
 import fr.qwartz.mika.ui.shell.SectionScaffold
 import fr.qwartz.mika.ui.shell.Tag
 import fr.qwartz.mika.ui.shell.rememberSessionKey
+import fr.qwartz.mika.ui.vault.Gate
+import fr.qwartz.mika.ui.vault.UnlockResult
+import fr.qwartz.mika.ui.vault.VaultEntryViewModel
+import fr.qwartz.mika.ui.vault.rememberUnlock
 import kotlinx.coroutines.launch
 
 /*
@@ -88,9 +95,14 @@ import kotlinx.coroutines.launch
  * quel niveau (lire ; lire et préparer ; s'en servir), ce qu'on te partage, et « Partager ». Seul le propriétaire
  * partage, et seulement avec une personne qui a un compte (`app/me/sharing.py`). Porté de
  * `frontend/Web/src/screens/parametres/shares.ts`.
+ *
+ * Les partages du Coffre (ADR 0329) s'y lisent aussi : « Coffre « EDF » », leurs niveaux à eux (Utiliser, Modifier), un
+ * lien vers l'entrée ou la catégorie dans le Coffre (où ils naissent) ; en monter un ici demande l'empreinte, comme
+ * dans le Coffre.
  */
 
-/** La fenêtre « Partager » : ce qu'on partage, à qui, à quel niveau ; [editing] : un partage qu'on change. */
+/** La fenêtre « Partager » : ce qu'on partage, à qui, à quel niveau ; [editing] : un partage qu'on change, [was] : son
+ *  niveau d'avant (vide : un partage neuf). */
 data class ShareDraft(
     val kind: String,
     val key: String,
@@ -99,6 +111,7 @@ data class ShareDraft(
     val name: String,
     val level: String,
     val editing: Boolean,
+    val was: String = "",
 )
 
 class SharesViewModel(deps: SettingsDeps) : SettingsModel(deps) {
@@ -191,7 +204,7 @@ class SharesViewModel(deps: SettingsDeps) : SettingsModel(deps) {
 
     /** Changer un partage : sa ressource et sa personne restent les siennes (jamais ce que montrent les listes). */
     fun startEdit(g: GivenShare) {
-        draft = ShareDraft(g.kind, g.key, g.title, g.person, g.name, g.level, editing = true)
+        draft = ShareDraft(g.kind, g.key, g.title, g.person, g.name, g.level, editing = true, was = g.level)
     }
 
     fun pickThing(kind: String, key: String) {
@@ -227,13 +240,20 @@ class SharesViewModel(deps: SettingsDeps) : SettingsModel(deps) {
         return shareGone(GivenShare(d.kind, d.key, d.title, d.person, d.name, d.level), people?.items.orEmpty(), common)
     }
 
-    fun submit() {
+    /** Envoyer la fenêtre ; monter le niveau d'un partage du Coffre donne plus de sa valeur : l'empreinte d'abord
+     *  ([gate], `VaultGates.raiseNeedsUnlock`). */
+    fun submit(gate: Gate) {
         val d = draft ?: return
         if (busy || d.person.isEmpty()) return
         val removing = gone(d)
+        val level = if (removing) "" else d.level
         busy = true
         viewModelScope.launch {
-            when (val got = api.setShare(d.kind, d.key, d.person, if (removing) "" else d.level)) {
+            if (d.kind == ShareKinds.VAULT && VaultGates.raiseNeedsUnlock(d.was, level) && !passes(gate)) {
+                busy = false
+                return@launch
+            }
+            when (val got = api.setShare(d.kind, d.key, d.person, level)) {
                 is MoiApi.Result.Ok -> {
                     draft = null
                     say(doneText(got.value.message, text(if (removing) R.string.settings_share_removed else R.string.settings_share_done)))
@@ -242,6 +262,19 @@ class SharesViewModel(deps: SettingsDeps) : SettingsModel(deps) {
             }
             busy = false
             resume()
+        }
+    }
+
+    private suspend fun passes(gate: Gate): Boolean = when (val u = gate()) {
+        UnlockResult.Ok -> true
+        UnlockResult.Canceled -> false
+        UnlockResult.NoLock -> {
+            say(text(R.string.vault_no_lock))
+            false
+        }
+        is UnlockResult.Failed -> {
+            say(u.message.ifBlank { text(R.string.vault_unlock_failed) })
+            false
         }
     }
 
@@ -276,7 +309,20 @@ internal fun kindIcon(kind: String): Int = when (kind) {
     ShareKinds.TEAMS -> R.drawable.ic_m_teams
     ShareKinds.MCP -> R.drawable.ic_m_plug
     ShareKinds.AGENDA -> R.drawable.ic_m_agenda
+    ShareKinds.VAULT -> R.drawable.ic_m_key
     else -> R.drawable.ic_m_mail
+}
+
+/** Où mène un partage du Coffre : ce que tu partages, l'onglet Partages de l'entrée ou la page de la catégorie ; ce
+ *  qu'on te partage, l'entrée, ou « Partagées avec moi » pour une catégorie (sa page est à son propriétaire). */
+internal fun vaultShareRoute(key: String, mine: Boolean): Route? {
+    val r = VaultResource.of(key) ?: return null
+    return when {
+        r.category && mine -> Route.VaultCategory(r.id)
+        r.category -> Route.Vault(VaultViews.RECEIVED)
+        mine -> Route.VaultEntry(id = r.id, tab = VaultEntryViewModel.TAB_SHARES)
+        else -> Route.VaultEntry(id = r.id, view = VaultViews.RECEIVED)
+    }
 }
 
 @Composable
@@ -288,6 +334,9 @@ internal fun SharesPage(graph: AppGraph, preset: String) {
     LaunchedEffect(vm, entry) { vm.open(preset, entry) }
     FollowLive(graph.live, SettingsLive.SHARES, vm, entry, onShown = { vm.resume() }) { vm.read() }
     SettingsEffects(vm)
+    // monter un partage du Coffre : l'empreinte d'abord, comme dans le Coffre
+    val unlock = rememberUnlock()
+    val giveTitle = stringResource(R.string.vault_unlock_give_title)
     SectionScaffold(
         topBar = { MikaTopBar(stringResource(R.string.settings_shares), BarNav.BACK) },
         floatingActionButton = {
@@ -326,6 +375,7 @@ internal fun SharesPage(graph: AppGraph, preset: String) {
                                     ShareOpens.TEAMS -> shell.open(Route.Teams)
                                     ShareOpens.SERVICE -> shell.navigate(settingsPage(SettingsPages.SERVICE, r.key))
                                     ShareOpens.AGENDA -> shell.open(Route.Agenda)
+                                    ShareOpens.VAULT -> vaultShareRoute(r.key, mine = false)?.let(shell.navigate)
                                 }
                             },
                         ) { Tag(shareWords(r.level), Tone.NEUTRAL) }
@@ -335,7 +385,18 @@ internal fun SharesPage(graph: AppGraph, preset: String) {
         }
     }
     val fresh = vm.isOpenFor(entry, preset)
-    vm.draft?.takeIf { fresh }?.let { ShareDialog(vm, it) }
+    vm.draft?.takeIf { fresh }?.let { d ->
+        ShareDialog(
+            vm, d,
+            gate = { unlock.ask(giveTitle, whatLabel(d.kind, d.title)) },
+            onOpen = vaultShareRoute(d.key, mine = true)?.takeIf { d.kind == ShareKinds.VAULT }?.let { route ->
+                {
+                    vm.close()
+                    shell.navigate(route)
+                }
+            },
+        )
+    }
     vm.nothing?.takeIf { fresh }?.let { said ->
         AlertDialog(
             onDismissRequest = vm::close,
@@ -356,9 +417,10 @@ internal fun SharesPage(graph: AppGraph, preset: String) {
     }
 }
 
-/** Partager (ou changer un partage) : quoi, avec qui, ce que la personne pourra — dit en une phrase. */
+/** Partager (ou changer un partage) : quoi, avec qui, ce que la personne pourra — dit en une phrase ; un partage du
+ *  Coffre mène aussi à son entrée ([onOpen]). */
 @Composable
-private fun ShareDialog(vm: SharesViewModel, d: ShareDraft) {
+private fun ShareDialog(vm: SharesViewModel, d: ShareDraft, gate: Gate, onOpen: (() -> Unit)?) {
     val things = vm.things
     val people = vm.people?.items.orEmpty()
     val thing = things.firstOrNull { it.kind == d.kind && it.key == d.key }
@@ -413,10 +475,16 @@ private fun ShareDialog(vm: SharesViewModel, d: ShareDraft) {
                     }
                     NoteBox(sharePhrase(d.kind, d.title, d.name, d.level), R.drawable.ic_m_info, Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
                 }
+                if (onOpen != null) {
+                    TextButton(onClick = onOpen, modifier = Modifier.padding(horizontal = 4.dp)) {
+                        MIcon(R.drawable.ic_m_key, null)
+                        Text(stringResource(R.string.settings_share_open_vault), modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = vm::submit, enabled = !vm.busy && d.person.isNotEmpty()) {
+            TextButton(onClick = { vm.submit(gate) }, enabled = !vm.busy && d.person.isNotEmpty()) {
                 Text(
                     stringResource(
                         when {

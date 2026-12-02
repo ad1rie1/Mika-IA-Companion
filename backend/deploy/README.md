@@ -15,7 +15,8 @@ cd /opt/mika/backend
 sudo python3 -m venv .venv                       # Python ≥ 3.12 ; développé et testé en 3.14 — garder la même
                                                  # version que le poste de développement (torch et les pilotes suivent
                                                  # les nouvelles versions de Python avec retard)
-sudo .venv/bin/pip install -e ".[llm,memory,documents,cartes]"   # documents : les PDF ; cartes : pyosmium ; + mariadb, plus bas
+sudo .venv/bin/pip install -e ".[llm,memory,documents,cartes,keepass]"   # documents : les PDF ; cartes : pyosmium ;
+                                                 # keepass : importer un .kdbx dans le coffre ; + mariadb, plus bas
 sudo dnf install bubblewrap passt iproute git   # ou apt install bubblewrap passt iproute2 git
 ```
 
@@ -68,7 +69,8 @@ commentaire en fin de ligne : il le garderait dans la valeur) :
 
 ```ini
 # La clé qui chiffre les secrets rangés dans mind.db (clés d'API, jeton
-# des dépôts git, mot de passe IMAP). Sans elle, un fichier secret.key est créé
+# des dépôts git, mot de passe IMAP) et le coffre de chacun (vault, ADR 0329).
+# Sans elle, un fichier secret.key est créé
 # dans /var/lib/mika au premier démarrage — et il est sauvegardé avec le reste.
 # Si tu la mets ici, sauvegarde-la à part : sans elle, les secrets sont perdus.
 #MIKA_SECRET_KEY=...

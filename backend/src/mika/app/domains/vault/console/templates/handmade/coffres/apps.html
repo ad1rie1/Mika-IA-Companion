@@ -1,0 +1,51 @@
+{# Outils › Coffres › Apps et services (app/domains/vault/console/tabs.py, ADR 0329, lot D ; la maquette :
+   apps-et-services.html). Ce qui est accepté — une app de la Forge que son propriétaire a acceptée, un service MCP qui
+   y prend son jeton —, son entrée, ses envois sur 30 jours, son état ; « Retirer » sur chaque ligne (vault.retirer_app :
+   confirmé, au nom de l'opérateur, par la console). Puis ce qui est demandé et attend un accord. La sorte (tout, apps,
+   services) est le bouton à choix au bout de la barre d'onglets. #}
+{% import "handmade/coffres/_coffres.html" as cf %}
+{% from "_navigation.html" import pager as pages %}
+<div class="now-page" data-tab="coffres/apps">
+  <section class="now-card hm-table-card table-block" aria-labelledby="t-acceptes">
+    <header class="now-card-head"><h2 id="t-acceptes">Acceptés</h2><span class="person-count now-num">{{ rows|length }}</span><p>Une app n'a jamais accès d'office : la première fois, son propriétaire l'accepte. Un service MCP s'en sert quel que soit son niveau à elle : c'est le branchement d'une personne. Retirer coupe l'accès tout de suite ; le redonner reste au propriétaire.</p></header>
+    <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Apps et services acceptés">
+      <table class="hm-table cf-rt cf-apps">
+        <thead><tr><th scope="col">App ou service</th><th scope="col">Se sert de</th><th scope="col">Pour elle</th><th scope="col">Vers</th><th scope="col">Depuis</th><th scope="col">30 derniers jours</th><th scope="col">Dernier usage</th><th scope="col">État</th><th scope="col"><span class="sr">Retirer</span></th></tr></thead>
+        <tbody>
+          {% for a in rows %}
+          <tr{% if a.danger %} class="t-danger"{% endif %}>
+            <td data-l="App ou service"><b>{% if a.href %}<a href="{{ a.href }}">{{ a.name }}</a>{% else %}{{ a.name }}{% endif %}</b><small>{{ "app de la Forge" if a.app else "service MCP" }}</small></td>
+            <td data-l="Se sert de">{{ cf.entry_link(a.entry) }}<small>{{ a.to }} · {{ a.cat }}</small></td>
+            <td data-l="Pour elle">{% if a.level %}{{ cf.lv(a.level) }}{% else %}<span class="now-muted" title="Un service MCP se sert de l'entrée choisie quel que soit son niveau : c'est le branchement d'une personne.">sans objet</span>{% endif %}</td>
+            <td data-l="Vers">{{ cf.sites(a.sites) }}</td>
+            <td data-l="Depuis" class="fit">{{ a.since }}{% if a.by %}<small>{{ a.by }}</small>{% endif %}</td>
+            <td data-l="30 derniers jours">{{ a.sent }} {{ "connexion" if not a.app else "envoi" }}{{ 's' if a.sent > 1 }}{% if a.refused %}<small>{{ a.refused }} refusé{{ 's' if a.refused > 1 }}</small>{% endif %}</td>
+            <td data-l="Dernier usage" class="fit">{{ a.last or "jamais" }}</td>
+            <td data-l="État">{{ cf.tag(a.state[0], a.state[1]) }}</td>
+            <td class="fit">{{ cf.gesture(a.off) }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="9"><p class="now-empty">Aucune app ni aucun service ne se sert d'une entrée : une app le demande la première fois qu'elle écrit api.password(…), et son propriétaire l'accepte.</p></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="hm-pager single">{{ pages(pager) }}</div>
+  </section>
+  {% if pending %}
+  <section class="now-card hm-table-card table-block cf-pending-card" aria-labelledby="t-dem">
+    <header class="now-card-head"><h2 id="t-dem">Demandés, pas encore acceptés</h2><span class="person-count now-num">{{ pending|length }}</span><p>La carte attend dans le chat de son propriétaire et dans À valider ; la première décision l'emporte.</p></header>
+    <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Demandés">
+      <table class="hm-table cf-rt">
+        <thead><tr><th scope="col">App</th><th scope="col">Demande</th><th scope="col">Vers</th><th scope="col">Depuis</th><th scope="col">État</th><th scope="col"><span class="sr">Examiner</span></th></tr></thead>
+        <tbody>
+          {% for d in pending %}
+          <tr><td data-l="App"><b><a href="{{ d.href }}">{{ d.app }}</a></b><small>app de la Forge</small></td><td data-l="Demande">{{ cf.entry_link(d.entry) }}<small>{{ d.to }} · réglée {{ d.level.text }}</small></td><td data-l="Vers">{{ cf.sites(d.sites) }}</td><td data-l="Depuis" class="fit">{{ d.since }}</td><td data-l="État">{{ cf.tag(d.state, "warn") }}</td><td class="fit"><a class="btn small" href="{{ d.examine }}">Examiner</a></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="hm-pager single">{{ pages(pending_pager) }}</div>
+  </section>
+  {% endif %}
+</div>

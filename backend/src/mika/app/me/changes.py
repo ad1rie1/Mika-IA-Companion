@@ -49,7 +49,7 @@ from mika.contracts import runtime as rt
 from mika.kernel.builtin import KERNEL, PARAMS_CHANGED
 from mika.ports.changes import (
     KEYS,
-    PROJECTS,
+    NUMBERED,
     SETTINGS,
     TOPICS,
     Change,
@@ -293,7 +293,7 @@ def _ordered(found: Mapping[str, set[Any] | None]) -> list[dict[str, Any]]:
         keys = found[topic]
         item: dict[str, Any] = {"topic": topic}
         if keys:
-            item[KEYS[topic]] = sorted(int(k) for k in keys) if topic == PROJECTS else sorted(keys)
+            item[KEYS[topic]] = sorted(int(k) for k in keys) if topic in NUMBERED else sorted(keys)
         out.append(item)
     return out
 

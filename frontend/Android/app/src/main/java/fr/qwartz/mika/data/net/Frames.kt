@@ -178,17 +178,19 @@ object Topics {
     const val SETTINGS = "settings"
     /** Les apps de la Forge (ADR 0322) : une app nommée a écrit dans sa base ; sans clé, la liste des apps. */
     const val APPS = "apps"
+    /** Le coffre (ADR 0329) : ses entrées nommées par leur numéro ; sans clé, tout le coffre. */
+    const val VAULT = "coffre"
 
     val ALL: List<String> = listOf(
         ME, MAIL, MAIL_DRAFTS, MAIL_WORK, TEAMS, TEAMS_REPLIES, TEAMS_WORK, PHONE, PHONE_POSITION, PHONE_PHONES,
-        CONTACTS, AGENDA, PROJECTS, TRIPS, SETTINGS, APPS,
+        CONTACTS, AGENDA, PROJECTS, TRIPS, SETTINGS, APPS, VAULT,
     )
 
     /** La clé de chaque sujet qui en a une : ce qu'elle nomme (les autres disent tout leur domaine). */
     val KEYS: Map<String, String> = mapOf(
         MAIL to "boxes", MAIL_DRAFTS to "boxes", MAIL_WORK to "refs", TEAMS to "conversations",
         TEAMS_WORK to "conversations", PHONE to "conversations", AGENDA to "calendars", PROJECTS to "projects",
-        APPS to "apps",
+        APPS to "apps", VAULT to "entries",
     )
 }
 
@@ -252,12 +254,18 @@ data class ApprovalCard(
      * telle carte se relit et se décide là où elle partira (ADR 0191) : le chat n'en montre qu'un lien.
      */
     val draft: String = "",
+    /** Les décisions qu'elle propose en plus d'accepter et refuser (`share` : « Partager durablement », ADR 0329). */
+    val choices: List<String> = emptyList(),
 )
 
-/** Ce que la personne décide d'une carte, tel que la trame `approval` l'écrit. */
+/**
+ * Ce que la personne décide d'une carte, tel que la trame `approval` l'écrit. [SHARE] : « Partager durablement » une
+ * demande du coffre `vault.pass` (au lieu de la carte de 24 h) — il se permet comme accepter.
+ */
 enum class ApprovalDecision(val wire: String) {
     ACCEPT(MikaProtocol.DECISION_ACCEPT),
     REFUSE(MikaProtocol.DECISION_REFUSE),
+    SHARE(MikaProtocol.DECISION_SHARE),
 }
 
 @Serializable

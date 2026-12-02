@@ -4,7 +4,7 @@
  * la page de leurs réglages (Paramètres › Services MCP : `settings.ts`) et la matrice d'Outils (`matrix.ts`). Les
  * codes sont ceux du moteur (`app/domains/tools/api.py`).
  */
-import type { ServiceTool, ToolChoice } from "../../api/mcp";
+import type { ServiceTool, ServiceVault, ServiceVaultIn, ToolChoice } from "../../api/mcp";
 import type { FormValue } from "../../shared/settings";
 
 // ── Les services MCP (ADR 0192) ──────────────────────────────────────
@@ -72,4 +72,56 @@ export const HEADERS_TO_RETYPE = "à redonner : l'adresse a changé (ou à retir
 export function headersToRetype(changes: Record<string, FormValue>, kept: boolean, before: string): Record<string, string> {
   if (!kept || !("url" in changes) || String(changes.secret_headers ?? "").trim() || changes.clear_headers === true) return {};
   return urlOrigin(String(changes.url)) === urlOrigin(before) ? {} : { secret_headers: HEADERS_TO_RETYPE };
+}
+
+// ── Ce qu'un service prend dans le coffre (ADR 0329) ─────────────────
+
+/** Les champs du formulaire qui règlent ce qu'il prend dans le coffre : la source (collé ici, pris dans le coffre),
+ *  la sorte (le jeton Bearer, un en-tête nommé), le nom de l'en-tête, l'entrée, et un choix redonné (un compteur). */
+export const VAULT_FIELDS = ["vault_src", "vault_kind", "vault_header", "vault_entry", "vault_pick"] as const;
+export const VAULT_TO_RETYPE = "L'adresse a changé : choisis de nouveau l'entrée de ton coffre (elle ne suit pas un autre serveur), ou passe à « Collé ici ».";
+const HEADER_NAME = /^[A-Za-z0-9-]{1,64}$/;
+
+/** Ce que cette page règle : le premier en-tête pris dans le coffre (les autres — le jeton, une variable, réglés depuis
+ *  la console — restent tels quels). `-1` : aucun. */
+export function managedVault(refs: readonly ServiceVault[] | undefined): number {
+  return (refs ?? []).findIndex((r) => r.target.startsWith("entete:"));
+}
+
+/** La forme de départ de ce réglage, lue de ce qu'il prend dans le coffre. */
+export function vaultFormOf(refs: readonly ServiceVault[] | undefined): { src: "colle" | "coffre"; kind: "bearer" | "header"; header: string; entry: number; name: string; ok: boolean } {
+  const i = managedVault(refs);
+  if (i < 0) return { src: "colle", kind: "bearer", header: "", entry: 0, name: "", ok: true };
+  const r = refs![i];
+  const header = r.target.slice("entete:".length);
+  const bearer = header.toLowerCase() === "authorization" && r.prefix === "Bearer ";
+  return { src: "coffre", kind: bearer ? "bearer" : "header", header: bearer ? "" : header, entry: r.entry, name: r.name, ok: r.ok };
+}
+
+/**
+ * Ce qui part au serveur pour ce réglage (`values.vault`, la liste entière) — ou ce qui ne va pas, par champ. `null` :
+ * rien de ce réglage n'a changé. Collé ici : on n'en prend plus (les autres restent) ; pris dans le coffre : l'entrée
+ * choisie, sous le jeton (`Authorization: Bearer …`) ou l'en-tête nommé.
+ */
+export function vaultChange(refs: readonly ServiceVault[] | undefined, changes: Record<string, FormValue>,
+  values: Record<string, FormValue>): { vault: ServiceVaultIn[] } | { errors: Record<string, string> } | null {
+  if (!VAULT_FIELDS.some((k) => k in changes)) return null;
+  const list = refs ?? [];
+  const mine = managedVault(list);
+  const others = list.filter((_r, i) => i !== mine).map((r) => ({ target: r.target, entry: r.entry, prefix: r.prefix }));
+  if (values.vault_src !== "coffre") return { vault: others };
+  const entry = Number(values.vault_entry);
+  if (!Number.isSafeInteger(entry) || entry <= 0) return { errors: { vault_entry: "Choisis une entrée de ton coffre." } };
+  const bearer = values.vault_kind !== "header";
+  const name = bearer ? "Authorization" : String(values.vault_header ?? "").trim();
+  if (!HEADER_NAME.test(name)) return { errors: { vault_header: "Le nom d'un en-tête : des lettres, des chiffres et -." } };
+  const target = `entete:${name}`;
+  return { vault: [...others.filter((r) => r.target.toLowerCase() !== target.toLowerCase()), { target, entry, prefix: bearer ? "Bearer " : "" }] };
+}
+
+/** Une adresse qui mène ailleurs redemande ce qu'il prend dans le coffre (ADR 0236, comme ses en-têtes gardés) : tant
+ *  qu'on n'a ni choisi de nouveau l'entrée ni pris « Collé ici », rien ne part (le serveur refuserait, 400). */
+export function vaultToRetype(changes: Record<string, FormValue>, refs: readonly ServiceVault[] | undefined, before: string): Record<string, string> {
+  if (!(refs ?? []).length || !("url" in changes) || "vault_pick" in changes || changes.vault_src === "colle") return {};
+  return urlOrigin(String(changes.url)) === urlOrigin(before) ? {} : { vault_entry: VAULT_TO_RETYPE };
 }

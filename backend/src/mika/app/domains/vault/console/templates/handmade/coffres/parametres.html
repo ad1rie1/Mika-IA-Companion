@@ -1,0 +1,116 @@
+{# Outils › Coffres › Paramètres (la roue, ADR 0206 ; ADR 0329, lot D ; la maquette : parametres.html) : ce qui vaut pour
+   tous les coffres de ce serveur, une section à la fois (des sous-onglets) — l'historique, révéler et copier, faire
+   passer, importer, un compte neuf, la santé, et ce qui se règle ailleurs. Les champs, leurs noms et leurs jetons sont
+   ceux des réglages (pages/settings_form.py, app/domains/vault/console/settings.py) et des paramètres avancés du
+   plugin (la demande d'accord) : rien ne s'enregistre autrement qu'ailleurs. Une catégorie de départ se règle sur sa
+   page (la console des enregistrements) : la page s'y range alors en entier. #}
+{% from "_forms.html" import field %}
+{% from "handmade/reglages/enregistrements.html" import records %}
+{% set s = sections[0] %}
+{% if s.record %}{% include "handmade/reglages/page.html" %}{% else %}
+{% set every = ((s.form.groups + s.form.advanced) if s.form else [])|map(attribute="fields")|sum(start=[]) %}
+{% macro by_path(path) -%}{% for f in every if f.path == path %}{{ field(f) }}{% endfor %}{%- endmacro %}
+<div class="now-page mailset cf-settings">
+{% for m in s.messages %}<div class="flash {{ m[0] }}" role="status">{{ m[1] }}</div>{% endfor %}
+{% if s.form %}{% for e in s.form.general %}<div class="flash danger">{{ e }}</div>{% endfor %}{% endif %}
+<div class="hm-subtabs" data-subtabs>
+  <nav class="hm-subnav" aria-label="Paramètres des coffres">
+    <p class="hm-subnav-title">Les coffres</p>
+    <a href="#historique">L'historique</a><a href="#reveler">Révéler et copier</a><a href="#passer">Faire passer</a>
+    <a href="#importer">Importer</a><a href="#compte-neuf">Un compte neuf</a><a href="#sante">Santé</a>
+    <div class="hm-subnav-sep"></div>
+    <a href="#ailleurs">Réglé ailleurs</a>
+  </nav>
+  <div class="hm-subpanes">
+  {% if s.form %}
+  <form method="post" action="{{ action }}" class="form" id="coffres">
+    <button type="submit" class="default-submit" hidden tabindex="-1">Enregistrer</button>
+    <input type="hidden" name="csrf" value="{{ s.csrf }}"><input type="hidden" name="_section" value="{{ s.key }}">
+    {% if s.form.stash %}<input type="hidden" name="_reserve" value="{{ s.form.stash }}">{% endif %}
+    <section class="mailset-row" id="historique" data-pane aria-labelledby="cf-s1">
+      <div class="mailset-row-about"><p class="now-kicker">Pour tous les coffres</p><h2 id="cf-s1">L'historique</h2><p>Chaque usage d'une entrée s'inscrit à son historique : qui, par où, vers quel site, ce qui s'est passé. Supprimer une entrée efface ses versions et son historique.</p></div>
+      <div class="now-card mailset-row-fields">
+        <div class="mailset-params-list">
+          <div class="mailset-param">{{ by_path("history_us") }}</div>
+          <div class="mailset-param"><div class="field"><span class="label">Versions gardées d'une valeur</span><p class="cf-status">les 10 dernières</p><span class="help">Scellées comme la valeur ; son propriétaire peut en restaurer une. Fixé par le code.</span></div></div>
+          <div class="mailset-param"><div class="field"><span class="label">Ce qui n'y entre jamais</span><p class="cf-status">une valeur, sous aucune forme</p><span class="help">Ni dans l'historique, ni dans le journal, ni dans un prompt, ni dans les paramètres journalisés d'un outil (ADR 0311).</span></div></div>
+        </div>
+        <div class="form-actions-inline"><button class="btn">Enregistrer</button></div>
+      </div>
+    </section>
+    <section class="mailset-row" id="reveler" data-pane aria-labelledby="cf-s2">
+      <div class="mailset-row-about"><p class="now-kicker">Pour tous les coffres</p><h2 id="cf-s2">Révéler et copier</h2><p>Chacun révèle ou copie les siennes dans son espace — jamais ici. Chaque fois s'inscrit à l'historique ; la valeur se masque d'elle-même, et le presse-papier se vide quand le client le peut.</p></div>
+      <div class="now-card mailset-row-fields">
+        <div class="mailset-params-list">
+          <div class="mailset-param">{{ by_path("mask_us") }}</div>
+          <div class="mailset-param">{{ by_path("reveals_per_h") }}</div>
+        </div>
+        <div class="form-actions-inline"><button class="btn">Enregistrer</button></div>
+      </div>
+    </section>
+    <section class="mailset-row" id="passer" data-pane aria-labelledby="cf-s3">
+      <div class="mailset-row-about"><p class="now-kicker">Pour tous les coffres</p><h2 id="cf-s3">Faire passer</h2><p>Elle tend une entrée par une carte du chat ; à quelqu'un qui ne l'a pas, sur l'accord de son propriétaire, une carte qui expire. Sa valeur vient du serveur, à la session de qui l'ouvre.</p></div>
+      <div class="now-card mailset-row-fields">
+        <div class="mailset-params-list">
+          <div class="mailset-param">{{ by_path("card_us") }}</div>
+        </div>
+        <div class="form-actions-inline"><button class="btn">Enregistrer</button></div>
+      </div>
+    </section>
+    <section class="mailset-row" id="importer" data-pane aria-labelledby="cf-s4">
+      <div class="mailset-row-about"><p class="now-kicker">Pour tous les coffres</p><h2 id="cf-s4">Importer</h2><p>Chacun importe dans son coffre, depuis son espace : un fichier lu sur le serveur, jamais gardé. Ce qui arrive est invisible pour elle tant qu'il ne l'a pas réglé.</p></div>
+      <div class="now-card mailset-row-fields">
+        <div class="mailset-params-list">
+          <div class="mailset-param cf-wide">{{ by_path("sources") }}</div>
+        </div>
+        <div class="form-actions-inline"><button class="btn">Enregistrer</button></div>
+      </div>
+    </section>
+  </form>
+  {% endif %}
+  <section class="mailset-row" id="compte-neuf" data-pane aria-labelledby="cf-s5">
+    <div class="mailset-row-about"><p class="now-kicker">Un compte neuf</p><h2 id="cf-s5">Les catégories de départ</h2><p>Ce que reçoit le coffre d'une personne à sa première ouverture, et ce qu'elle peut faire de chacune ; chacun les change ensuite dans son coffre. Les changer ici ne touche pas les coffres déjà ouverts. Une catégorie créée ensuite part à « Le connaît ».</p></div>
+    <div class="mailset-row-fields cf-records">
+      {% for r in s.records %}{{ records(r, s.csrf, s.key, action) }}{% endfor %}
+    </div>
+  </section>
+  <section class="mailset-row" id="sante" data-pane aria-labelledby="cf-s6">
+    <div class="mailset-row-about"><p class="now-kicker">Pour tous les coffres</p><h2 id="cf-s6">Santé</h2><p>« À revoir » : faibles, réutilisés, anciens, et les sites qui proposent un code 2FA que l'entrée n'a pas. Calculé sur le serveur, rien ne sort : pas de Have I Been Pwned.</p></div>
+    <div class="now-card mailset-row-fields">
+      <div class="mailset-params-list">
+        <div class="mailset-param"><div class="field"><span class="label">Ancien après</span><p class="cf-status">1 an</p><span class="help">Un mot de passe pas changé depuis ce délai. Fixé par le code.</span></div></div>
+        <div class="mailset-param"><div class="field"><span class="label">« 2FA possible »</span><p class="cf-status">la liste livrée avec le serveur</p><span class="help">Les sites connus pour proposer un code 2FA ; sans elle, ce signal disparaît.</span></div></div>
+      </div>
+    </div>
+  </section>
+  {% if params %}{% set p = params %}
+  {% set asks = [] %}{% for g in p.groups %}{% for it in g["items"] if it.field and not it.field.readonly %}{% set _ = asks.append(it) %}{% endfor %}{% endfor %}
+  {% if asks %}
+  <form method="post" action="{{ p.action }}" class="form mailset-params" id="accords-form">
+    <button type="submit" class="default-submit" hidden tabindex="-1">Enregistrer</button>
+    <input type="hidden" name="csrf" value="{{ s.csrf }}"><input type="hidden" name="_faculte" value="{{ p.owner }}">
+    <input type="hidden" name="_groupe" value=""><input type="hidden" name="_retour" value="{{ p.back }}">
+    {% for m in p.messages %}<div class="flash {{ m[0] }}" role="status">{{ m[1] }}</div>{% endfor %}
+    {% for e in p.general %}<div class="flash danger">{{ e }}</div>{% endfor %}
+    <section class="mailset-row" id="accords" data-pane aria-labelledby="cf-s7">
+      <div class="mailset-row-about"><p class="now-kicker">Le plugin</p><h2 id="cf-s7">Accords</h2><p>Combien de temps vaut la carte d'accord quand elle veut faire passer une entrée à quelqu'un qui ne l'a pas ; passé ce délai, elle est refusée au nom du délai.</p></div>
+      <div class="now-card mailset-row-fields">
+        <div class="mailset-params-list">{% for it in asks %}<div class="mailset-param">{{ field(it.field) }}</div>{% endfor %}</div>
+        <div class="form-actions-inline"><button class="btn">Enregistrer</button><span class="now-muted">Une valeur changée devient une surcharge, bornée et journalisée avec ton nom. <a href="{{ p.advanced }}">Le détail de chaque paramètre →</a></span></div>
+      </div>
+    </section>
+  </form>
+  {% endif %}{% endif %}
+  <section class="mailset-row" id="ailleurs" data-pane aria-labelledby="cf-s8">
+    <div class="mailset-row-about"><h2 id="cf-s8">Réglé ailleurs</h2><p>Lus ici, réglés là où ils ont leur sens.</p></div>
+    <div class="now-card mailset-row-fields mailset-links">
+      <a href="{{ PREFIX }}/reglages/droits#d-coffres"><b>Réglages › Droits › Coffres</b><span>Le tableau de chaque catégorie et de chaque entrée réglée à part : qui, par où, quand, ce qu'elle en fait.</span></a>
+      <a href="{{ PREFIX }}/reglages/droits#d-partages"><b>Réglages › Droits › Partages</b><span>Les partages du coffre, avec ceux des boîtes, des comptes Teams et des agendas.</span></a>
+      <a href="{{ PREFIX }}/outils/serveurs"><b>Outils › Venus d'ailleurs</b><span>Un service MCP qui prend son jeton dans le coffre de qui l'a branché.</span></a>
+      <p class="now-muted">Le coffre de chacun, ses catégories, ses niveaux et ses partages : dans son espace (Coffre). Ni Révéler ni Copier ici.</p>
+    </div>
+  </section>
+  </div>
+</div>
+</div>
+{% endif %}

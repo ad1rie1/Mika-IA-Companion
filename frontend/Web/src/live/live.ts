@@ -34,6 +34,7 @@ export const TOPICS = [
   "trips",
   "settings",
   "apps",
+  "coffre",
 ] as const;
 
 export type Topic = (typeof TOPICS)[number];
@@ -49,6 +50,7 @@ export const KEYS: Readonly<Partial<Record<Topic, string>>> = {
   agenda: "calendars",
   projects: "projects",
   apps: "apps",
+  coffre: "entries",
 };
 
 /** Ce qu'un changement nomme : ces clés-là (des boîtes, des mails, des conversations, des projets), ou `null` : tout

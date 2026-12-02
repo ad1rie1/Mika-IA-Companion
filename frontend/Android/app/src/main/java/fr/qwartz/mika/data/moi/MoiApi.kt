@@ -141,8 +141,11 @@ class MoiApi(
     }
 }
 
-/** Un refus : [code] HTTP (0 : le réseau), [message] en français, et un message par champ refusé ([fields]). */
-data class MoiError(val code: Int, val message: String, val fields: Map<String, String> = emptyMap()) {
+/**
+ * Un refus : [code] HTTP (0 : le réseau), [message] en français, un message par champ refusé ([fields]), et ce que le
+ * serveur nomme d'un mot quand un client doit le reconnaître ([reason], le `code` de son JSON : `insecure_transport`).
+ */
+data class MoiError(val code: Int, val message: String, val fields: Map<String, String> = emptyMap(), val reason: String = "") {
     /** Pas à toi, ou plus là (le serveur répond pareil, protocole § 1). */
     val gone: Boolean get() = code == 404
     /** La situation a changé (déjà décidé, réglé ailleurs) : relire, puis recommencer. */
@@ -159,7 +162,9 @@ data class MoiError(val code: Int, val message: String, val fields: Map<String, 
             val fields = (body?.get("fields") as? JsonObject)?.mapNotNull { (k, v) ->
                 (v as? JsonPrimitive)?.contentOrNull?.let { k to it }
             }?.toMap().orEmpty()
-            return MoiError(code, error ?: fallback(code), fields)
+            // un mot, jamais un nombre : `code` n'est lu que s'il est une chaîne
+            val reason = (body?.get("code") as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim().orEmpty()
+            return MoiError(code, error ?: fallback(code), fields, reason)
         }
 
         private fun fallback(code: Int): String = when (code) {

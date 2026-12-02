@@ -1,0 +1,236 @@
+/* Coffre (proposé le 2026-12-01, pas encore validé ; ecrans/coffre.js, coffre-ailleurs.js). Les couleurs des catégories
+   sont celles du web (frontend/Web/maquette/ecrans/coffre.css) ; le rose n'est qu'à Mika : ce qu'elle peut faire d'une
+   entrée (« Pour Mika »), ce qu'elle a fait (l'historique), les cartes qu'elle pose dans le chat. 1 px ici = 1 dp. */
+:root {
+  --cf-indigo: #4f46e5; --cf-bleu: #1f6fd0; --cf-sarcelle: #0f8b80; --cf-vert: #1e9a4b; --cf-ambre: #c08406;
+  --cf-orange: #e26a1b; --cf-violet: #8b5cf6; --cf-ardoise: #66748a;
+}
+:root[data-theme="dark"] {
+  --cf-indigo: #a3a0ff; --cf-bleu: #62a8ff; --cf-sarcelle: #3fcbbb; --cf-vert: #55cf86; --cf-ambre: #f0c04e;
+  --cf-orange: #ff9a57; --cf-violet: #b89dff; --cf-ardoise: #9aa6b8;
+}
+
+/* ── Les pastilles ── */
+.cf-av { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; flex: none; font-weight: 600; font-size: 14px;
+  background: color-mix(in srgb, var(--c) 14%, var(--surface)); color: var(--c); }
+.cf-av.sm { width: 34px; height: 34px; border-radius: 10px; font-size: 12.5px; }
+.cf-av .ico { width: 20px; height: 20px; }
+.cf-tile { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; flex: none;
+  background: color-mix(in srgb, var(--c) 14%, var(--surface)); color: var(--c); }
+.cf-tile.sm { width: 26px; height: 26px; border-radius: 8px; }
+.cf-tile.sm .ico { width: 15px; height: 15px; }
+.cf-tile.lg { width: 44px; height: 44px; }
+.cf-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; }
+.cf-niv { display: inline-grid; place-items: center; color: var(--outline); }
+.cf-niv.n-connait { color: var(--muted); }
+.cf-niv.n-accord, .cf-niv.n-seule { color: var(--mika); }
+.cf-niv-txt { display: inline-flex; align-items: center; gap: 3px; font-weight: 500; color: var(--on-2); }
+.cf-niv-txt.n-accord, .cf-niv-txt.n-seule { color: var(--mika); }
+.cf-niv-txt .ico { width: 13px; height: 13px; }
+.cf-srv { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; flex: none; background: var(--s2); color: var(--on-2); }
+.cf-warn, .cf-warn-txt { color: var(--warn); }
+.cf-warn-txt .ico { vertical-align: -2px; }
+.cf-lien { color: var(--primary); font-weight: 500; }
+.li .txt small.cf-wrap { white-space: normal; }
+
+/* ── La liste ── */
+.top .t-title small .ico { color: var(--muted); }
+.cf-chips { padding-top: 10px; scroll-behavior: auto; }
+.cf-chips .chip { gap: 7px; }
+.cf-li .lead { width: auto; }
+.cf-li .txt b .cf-fav { display: inline-grid; margin-left: 5px; color: var(--warn); vertical-align: 1px; }
+.cf-marks { display: flex; align-items: center; gap: 5px; flex: none; color: var(--muted); }
+.cf-marks > span { display: inline-grid; place-items: center; }
+.cf-raccourcis { margin: 2px 16px 4px; }
+.cf-raccourcis .li > .ico { color: var(--muted); }
+.cf-lead { border-radius: 12px; background: var(--s2); color: var(--on-2) !important; }
+.cf-lead.warn { background: var(--warn-c); color: var(--warn) !important; }
+.cf-lh-n { margin-left: 8px; margin-right: auto; font-size: 12px; font-weight: 600; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: inline-grid; place-items: center;
+  background: var(--s2); color: var(--on-2); }
+.list-head.cf-lh-danger { color: var(--danger); }
+.list-head.cf-lh-warn { color: var(--warn); }
+.cf-lh-p { padding: 0 16px 4px; }
+.cf-lede { align-items: flex-start; margin-top: 2px; }
+.cf-lede .ico { margin-top: 1px; color: var(--ok); }
+.cf-strip { display: flex; align-items: center; gap: 12px; margin: 2px 16px 6px; padding: 10px 10px 10px 12px; border-radius: 16px; background: var(--s1); }
+.cf-strip b { display: block; font-size: 15px; font-weight: 500; line-height: 20px; }
+.cf-strip small { display: block; font-size: 12.5px; line-height: 17px; color: var(--on-2); }
+.cf-pied { display: flex; gap: 8px; align-items: flex-start; padding: 16px 24px 8px; }
+.cf-pied .ico { flex: none; margin-top: 2px; color: var(--ok); }
+.sheet .cf-n { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 18px; text-align: right; }
+.sheet .li .lead .cf-tile { width: 36px; height: 36px; border-radius: 10px; }
+
+/* ── La fiche ── */
+.cf-tabs { position: relative; z-index: 2; }
+.top .ibtn.cf-star.on { color: var(--warn); }
+.cf-body { display: flex; flex-direction: column; }
+.cf-body > * { flex: none; }
+.cf-tags { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px 16px 2px; }
+.cf-tags .tag { height: 26px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; }
+.cf-tags .tag .ico { width: 14px; height: 14px; }
+.cf-alerte { display: flex; align-items: flex-start; gap: 10px; margin: 10px 16px 0; padding: 12px 12px 4px 14px; border-radius: 16px; font-size: 13.5px; line-height: 19px; }
+.cf-alerte > .ico { flex: none; margin-top: 1px; }
+.cf-alerte.warn { background: var(--warn-c); } .cf-alerte.warn > .ico { color: var(--warn); }
+.cf-alerte.danger { background: var(--danger-c); } .cf-alerte.danger > .ico { color: var(--danger); }
+.cf-alerte.info { background: var(--s1); } .cf-alerte.info > .ico { color: var(--primary); }
+.cf-alerte-l { display: flex; flex-direction: column; gap: 3px; color: var(--on); }
+.cf-alerte .btn { margin: 4px 0 0 -12px; }
+.cf-rows { margin-top: 12px; }
+.cf-r { display: flex; align-items: center; gap: 4px; min-height: 64px; padding: 8px 2px 8px 16px; }
+.cf-r + .cf-r { border-top: 1px solid var(--line); }
+.cf-r.haut { align-items: flex-start; }
+.cf-r-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cf-r-t > small { font-size: 12.5px; line-height: 16px; color: var(--on-2); }
+.cf-v { font-size: 16px; line-height: 22px; overflow-wrap: anywhere; }
+.cf-v.mono { font-size: 15px; }
+.cf-r-a { display: flex; align-items: center; flex: none; }
+.cf-secret { letter-spacing: .12em; color: var(--on-2); }
+.cf-secret.on { letter-spacing: .02em; color: var(--on); }
+.cf-secret i, .cf-gen-out i { font-style: normal; }
+.cf-secret i.d, .cf-gen-out i.d { color: var(--primary); }
+.cf-secret i.s, .cf-gen-out i.s { color: var(--warn); }
+.cf-note { white-space: pre-wrap; font-size: 15px; line-height: 21px; }
+.cf-force { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.cf-force .cf-lien { font-size: 12px; }
+.cf-bar { width: 44px; height: 4px; border-radius: 2px; background: var(--s3); overflow: hidden; flex: none; }
+.cf-bar i { display: block; height: 100%; background: currentColor; }
+.cf-bar.ok { color: var(--ok); } .cf-bar.warn { color: var(--warn); } .cf-bar.danger { color: var(--danger); }
+.cf-totp { font: 500 26px/32px var(--mono); letter-spacing: .06em; font-variant-numeric: tabular-nums; color: var(--on); }
+.cf-ring { position: relative; display: inline-grid; place-items: center; width: 32px; height: 32px; margin: 0 4px; border-radius: 50%; flex: none;
+  background: conic-gradient(var(--primary) calc(var(--p, 1) * 360deg), var(--s3) 0); }
+.cf-ring::before { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--s1); }
+.cf-ring b { position: relative; font-size: 11px; font-weight: 600; color: var(--on-2); font-variant-numeric: tabular-nums; }
+.cf-sites { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.cf-site { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px; border-radius: 8px; border: 1px solid var(--outline); font-size: 13px; color: var(--on-2); }
+.cf-site .ico { color: var(--muted); }
+.cf-meta { padding: 12px 28px 4px; }
+
+/* Pour Mika : son rose */
+.cf-mika { display: flex; flex-direction: column; gap: 10px; margin: 16px 16px 0; padding: 14px; border-radius: 16px; background: var(--mika-soft); border: 1px solid var(--mika-line); }
+.cf-mika-h { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--mika); }
+.cf-mika p { font-size: 14px; line-height: 20px; color: var(--on); }
+.cf-mika p.muted { color: var(--on-2); font-size: 13px; line-height: 18px; }
+.cf-niveaux { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cf-nv { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 10px; border-radius: 12px; border: 1px solid var(--mika-line); background: var(--surface);
+  font-size: 13.5px; font-weight: 500; line-height: 18px; color: var(--on-2); text-align: left; }
+.cf-nv .ico { color: var(--muted); }
+.cf-nv.on { background: var(--mc); color: var(--on-mc); border-color: var(--mika-fill); }
+.cf-nv.on .ico { color: var(--on-mc); }
+.cf-nv.large { grid-column: 1 / -1; }
+.cf-explique { font-size: 14px; line-height: 20px; }
+.cf-mika p.note { font-size: 12.5px; line-height: 17px; color: var(--on-2); padding: 0; }
+
+/* Partages et historique */
+.cf-aide { margin: 18px 16px 4px; align-items: flex-start; font-size: 12.5px; line-height: 17px; }
+.cf-aide .ico { flex: none; margin-top: 1px; }
+.cf-aide p + p { margin-top: 6px; }
+.cf-aide b { color: var(--on); font-weight: 500; }
+.cf-hchips { padding-top: 12px; }
+.cf-histo .li { align-items: flex-start; gap: 14px; }
+.cf-histo .li .lead { width: 32px; height: 32px; margin-top: 2px; }
+.cf-histo .txt b { white-space: normal; font-size: 15px; line-height: 20px; }
+.cf-histo .txt .cf-h-t { font-size: 12px; line-height: 16px; color: var(--muted); }
+.cf-histo .li .tag { margin-top: 18px; }
+.cf-histo .li.her .txt small:last-child { color: var(--mika); }
+
+/* ── Les formulaires en plein écran ── */
+.cf-ftop .t-title { padding-left: 4px; }
+.cf-save { margin-right: 8px; }
+.cf-form { padding: 6px 16px 32px; display: flex; flex-direction: column; gap: 14px; }
+.cf-form [hidden] { display: none !important; }
+.cf-form > * { flex: none; }   /* la page défile : rien ne se tasse */
+.cf-form > [data-pour] { display: flex; flex-direction: column; gap: 8px; }
+.cf-form .cf-mika { margin: 4px 0 0; }
+.cf-sorte { height: 40px; }
+.cf-tf { padding: 10px 14px; border-radius: 8px; }
+.cf-tf > span:first-child { background: var(--surface); }
+.cf-tf input, .cf-tf textarea { font-size: 16px; line-height: 22px; color: var(--on); }
+.cf-tf > .row { position: static; top: auto; left: auto; padding: 0; background: none; font-size: inherit; color: inherit; }   /* .tf > span est son libellé */
+.cf-tf .row input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; }
+.cf-tf-act { padding-top: 2px; padding-bottom: 2px; padding-right: 2px; }
+.cf-tf-act .ibtn { width: 40px; height: 40px; }
+.cf-tf-btn { display: block; width: 100%; text-align: left; }
+.cf-tf-btn > .row { min-height: 26px; }
+.cf-tf-btn b { font-weight: 400; font-size: 16px; }
+.cf-tf-btn .ico { color: var(--on-2); }
+.cf-tf-mk > span:first-child { background: var(--mika-soft); color: var(--mika); }
+.cf-tf-mk { border-color: var(--mika-line); }
+.cf-cle { gap: 0; }
+.cf-cle code { font: 14px var(--mono); color: var(--muted); }
+.cf-cle input { font: 15px var(--mono); padding: 0 2px; flex: 0 1 auto !important; width: 12ch; }
+.cf-aide-champ { padding: 0 4px; }
+.cf-qr { padding: 0 2px; }
+.list-head.cf-fh { padding: 8px 4px 0; }
+.cf-fh2 { font-size: 13.5px; font-weight: 500; color: var(--primary); padding: 6px 4px 0; margin-bottom: -6px; }
+.cf-champ { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 8px; padding: 14px 12px 4px; border-radius: 16px; background: var(--s1); }
+.cf-champ .cf-tf > span:first-child { background: var(--s1); }
+.cf-champ-sc { gap: 10px; font-size: 14px; color: var(--on-2); }
+.cf-champ .ibtn { justify-self: end; }
+.cf-fgroup { margin: 0; }
+.cf-radio { cursor: pointer; }
+.cf-radio input { width: 20px; height: 20px; flex: none; accent-color: var(--primary); margin: 0 4px 0 0; }
+.cf-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.cf-pick button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--s1); color: var(--on-2); }
+.cf-pick button.on { border-color: var(--primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 30%, transparent); color: var(--primary); background: var(--pc); }
+.cf-pick .cf-swatch { width: 36px; height: 36px; border-radius: 50%; background: var(--c); border-color: transparent; }
+.cf-pick .cf-swatch.on { background: var(--c); box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--c); }
+.cf-fichier { display: flex; align-items: center; gap: 12px; padding: 10px 6px 10px 14px; border-radius: 16px; background: var(--s1); }
+.cf-fichier > .ico { color: var(--danger); }
+.cf-fichier b { display: block; font-weight: 500; font-size: 15px; }
+.cf-fichier small { display: block; font-size: 12.5px; color: var(--muted); }
+.cf-facts { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; }
+.cf-facts span { padding: 6px 10px; border-radius: 10px; background: var(--s1); font-size: 13px; color: var(--on-2); }
+.cf-facts b { color: var(--on); font-weight: 600; }
+.cf-facts .cf-warn-txt { background: var(--warn-c); }
+.cf-facts .cf-warn-txt b { color: var(--warn); }
+.cf-grp { min-height: 52px; }
+.cf-vers { max-width: 62%; padding: 0 6px 0 10px; gap: 4px; }
+.cf-vers span { overflow: hidden; text-overflow: ellipsis; }
+.cf-vers .ico { margin: 0; width: 16px; height: 16px; }
+.lead-x { color: var(--muted); }
+
+/* Générer (une feuille) */
+.cf-gen { display: flex; flex-direction: column; gap: 12px; padding: 0 20px 4px; }
+.cf-gen-out { padding: 16px 12px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); font-size: 18px; line-height: 26px; text-align: center; overflow-wrap: anywhere; }
+.cf-gen-f { justify-content: center; margin: -4px 0 0; }
+.cf-range { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--on-2); }
+.cf-range b { color: var(--on); font-weight: 500; }
+.cf-range input { width: 100%; accent-color: var(--primary); height: 28px; }
+.cf-gsws { margin: 8px 0 0; background: var(--surface); }
+.cf-gsw { padding: 8px 14px; cursor: pointer; }
+.cf-gsw .txt b { font-size: 15px; }
+
+/* ── Dans le chat : ses cartes ── */
+.cf-carte { width: 292px; max-width: 100%; border-radius: 16px; background: var(--surface); border: 1px solid var(--mika-line); overflow: hidden; }
+.cf-carte-h { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.cf-carte-h b { display: block; font-size: 14px; font-weight: 500; line-height: 19px; }
+.cf-carte-h small { display: block; font-size: 12px; line-height: 16px; color: var(--muted); }
+.cf-carte .cf-r { min-height: 52px; padding: 6px 4px 6px 12px; }
+.cf-carte .cf-v { font-size: 15px; }
+.cf-carte .cf-totp { font-size: 22px; line-height: 28px; }
+.cf-carte .cf-ring::before { background: var(--surface); }
+.cf-ib { width: 40px; height: 40px; }
+.cf-carte-pied { display: flex; align-items: center; gap: 6px; padding: 6px 12px 8px; border-top: 1px solid var(--line); font-size: 11.5px; line-height: 15px; color: var(--muted); }
+.cf-carte-pied .ico { flex: none; color: var(--ok); }
+.cf-carte-pied .cf-lien { font-size: 12.5px; padding: 4px 0 4px 6px; }
+.cfc-fait { display: inline-flex; align-items: flex-start; gap: 6px; align-self: flex-start; max-width: 88%; margin: 4px 0; padding: 6px 10px 6px 8px; border-radius: 12px; text-align: left;
+  font-size: 12px; line-height: 16px; color: var(--on-2); background: color-mix(in srgb, var(--surface) 86%, transparent); border: 1px solid var(--line); }
+.cfc-fait .ico { flex: none; color: var(--ok); margin-top: 0; }
+.scr.cf-chat .tray { max-height: 42%; grid-template-columns: minmax(0, 1fr); }
+.cf-ap .cf-ap-plus { display: flex; align-items: center; gap: 4px; margin: 8px 0 0 30px; font-size: 12.5px; font-weight: 500; color: var(--mika); }
+.cf-ap .cf-ap-plus .ico { color: var(--mika); margin: 0; }
+.cf-ap-raw { margin: 6px 0 0 30px; font-size: 12.5px; line-height: 17px; color: var(--on-2); }
+.cf-ap-raw code { font: 12px var(--mono); }
+.cf-ap-raw pre { margin: 0 0 6px; }
+.cf-ap-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; margin-top: 8px; }
+.cf-ap-btns .btn.filled { flex-basis: 100%; }
+.cf-autre { margin-top: 8px; }
+
+/* ── Paramètres › Services MCP : un jeton pris dans le Coffre ── */
+.cf-mcp-src { padding: 6px 14px 10px; }
+.cf-mcp-src .seg { flex: 1; height: 36px; }
+.cf-mcp-src .seg button { font-size: 13px; }
+.cf-mcp-choix { padding-top: 4px; }
+.cf-mcp-choix > .ico { color: var(--muted); }
+.cf-mcp-changer { padding: 0 6px 8px 62px; }
+.set-group .li + .cf-mcp-changer { border-top: 0; }

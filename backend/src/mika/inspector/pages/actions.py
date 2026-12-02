@@ -10,9 +10,11 @@ from urllib.parse import quote, urlencode
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 
+from mika.contracts import runtime as rt
 from mika.inspector import render
 from mika.inspector.catalog import Panel
 from mika.inspector.formview import action_view, prefilled, visible_fields
+from mika.inspector.pages import approvals
 from mika.inspector.ui import PREFIX
 from mika.kernel.forms import RENDERED, Upload, describe
 from mika.kernel.inspect import Note
@@ -182,13 +184,25 @@ class Actions:
             proposal = int(data.get("proposal", "0"))
         except ValueError:
             proposal = 0
-        approved = data.get("decision") == "approve"
-        status = await self.ui.deps.port.resolve_effect(proposal, approved, by=account.handle,
-                                                        note=data.get("note", "")[:500], seen=data.get("seen", ""))
+        decision = data.get("decision", "")
+        approved = decision == "approve"
+        note = data.get("note", "")[:500]
+        # une demande que seul un autre décide (le coffre de quelqu'un, ADR 0329) : l'opérateur ne l'accepte ni ne la
+        # refuse à sa place — il peut au plus l'arrêter (rien ne part)
+        pending = self.ui.kernel.mind.frame().state("runtime").effects.get(proposal)
+        waits = approvals.decider(self.ui, pending.capability, rt.proposal_args(pending.args_json), account.handle) \
+            if pending is not None else ""
+        if waits and decision != "stop":
+            return RedirectResponse(f"{target}?" + urlencode({"fait": "autre", "demande": str(proposal)}),
+                                    status_code=303)
+        if decision == "stop":
+            approved, note = False, ("arrêtée par l'opérateur" + (f" : {note}" if note else ""))[:500]
+        status = await self.ui.deps.port.resolve_effect(proposal, approved, by=account.handle, note=note,
+                                                        seen=data.get("seen", ""))
         if status in ("approved", "rejected") and self.ui.deps.after_decision is not None:
             await self.ui.deps.after_decision()
-        outcome = {"approved": "oui", "rejected": "non", "changed": "change", "blocked": "bloque"}.get(status,
-                                                                                                    "inconnu")
+        outcome = {"approved": "oui", "rejected": "arretee" if decision == "stop" else "non", "changed": "change",
+                   "blocked": "bloque"}.get(status, "inconnu")
         # décidée : la suivante de la file s'ouvre ; à relire (l'aperçu a changé, bloquée) : la même
         again = status in ("changed", "blocked")
         follow = str(proposal) if again else data.get("suivante", "")

@@ -16,7 +16,7 @@ from mika.app.domains.tools import api as mcp_me
 from mika.app.domains.tools.settings import ToolsSettings
 from mika.app.me.api import Call, Denied, missing
 from mika.app.me.sharing import Shared
-from mika.vocab.access import PERSON, SHARE_PREPARE, SHARE_USE
+from mika.vocab.access import PERSON, SHARE_PREPARE, SHARE_USE, SHARES
 
 
 def service_shares(spec: Any) -> dict[str, str]:
@@ -62,4 +62,7 @@ async def share(call: Call, settings: Any, key: str, person: str, level: str) ->
     await port.settle(key, access)
 
 
-SHARING = SharingPart("mcp", every=every, share=share, word="service", article="le ")
+#: un service se partage pour lire ou pour s'en servir, jamais « préparer » : ses niveaux, tels que Paramètres ›
+#: Partages les propose (``levels`` de chaque partage rendu)
+LEVELS = tuple((code, label) for code, label in SHARES if code != SHARE_PREPARE)
+SHARING = SharingPart("mcp", every=every, share=share, word="service", article="le ", levels=LEVELS)

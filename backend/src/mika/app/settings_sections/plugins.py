@@ -28,7 +28,7 @@ log = logging.getLogger("mika.reglages")
 #: l'ordre de Réglages › Configuration des plugins : une décision de la console, comme son menu — il se dit ici, pour
 #: tous les plugins
 ORDER = ("email", "teams", "phone", "rss", "web", "mcp", "camera", "imaging", "sensors", "location", "trips", "wakeup",
-         "forge", "contacts", "agenda")
+         "forge", "contacts", "agenda", "vault")
 #: la ligne de chaque plugin, une par paquet de ``plugins/`` (``test_settings_pages`` les compare, pour qu'aucun ne
 #: manque) — ce qui s'y règle, ses pages de réglages, où s'en servir (nom, « destination/onglet ») : celle que son
 #: domaine dit dans sa fiche (``Domain.plugins``, ADR 0310) ; chaque plugin est à un domaine, le cadre n'en dit aucune.

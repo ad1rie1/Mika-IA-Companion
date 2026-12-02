@@ -35,6 +35,24 @@ export interface AccessLine {
   tools: string[];
 }
 
+/** Ce qu'un service prend dans ton coffre (ADR 0329) : `target` (`entete:<Nom>` ; la console règle aussi `jeton`
+ *  et `variable:<NOM>`), l'entrée (son numéro, son nom), ce qui précède la valeur (`Bearer `), et si l'entrée est
+ *  encore dans ton coffre et accepte le service (`ok`). Jamais une valeur. */
+export interface ServiceVault {
+  target: string;
+  entry: number;
+  name: string;
+  prefix: string;
+  ok: boolean;
+}
+
+/** Ce qu'on envoie : la liste entière de ce qu'il prend dans ton coffre (`[]` : plus rien). */
+export interface ServiceVaultIn {
+  target: string;
+  entry: number;
+  prefix?: string;
+}
+
 export interface Service {
   name: string;
   purpose: string;
@@ -43,6 +61,8 @@ export interface Service {
   url: string;
   /** Des en-têtes sont gardés (jamais rendus). */
   headers: boolean;
+  /** Ce qu'il prend dans ton coffre (absent d'un serveur sans coffre). */
+  vault?: ServiceVault[];
   state: ServiceState | string;
   detail: string;
   tools: ServiceTool[];
@@ -97,6 +117,8 @@ export interface ServiceValues {
   secret_headers: string;
   /** Vrai : les en-têtes gardés sont retirés. */
   clear_headers: boolean;
+  /** La liste entière de ce qu'il prend dans ton coffre ; une adresse qui mène ailleurs la redemande. */
+  vault: ServiceVaultIn[];
 }
 
 export function fetchServices(): Promise<Services> {

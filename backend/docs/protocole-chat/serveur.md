@@ -78,8 +78,10 @@ Un statut inconnu est un refus. `no_reply` suit une `speech` sans texte ; la bul
 | `look` | cherché des lieux, un trajet | ce qu'elle a cherché | son `seq` : `GET /api/moi/carte/regards/<ref>` (`docs/protocole-moi.md`, § 10) |
 | `map` | montré une carte | son titre | son `seq`, la même route |
 | `trip` | créé ou changé un voyage | son titre ; `at` : son dernier changement | `GET /api/moi/voyages/<ref>` |
+| `vault` | passé une entrée du coffre (ADR 0329) | son nom ; `at` : quand | `e<n>` (l'entrée, à qui l'a) ou `c<n>` (une carte, tant qu'elle vaut) : `GET /api/moi/coffre/cartes/<ref>` |
+| `vault_code` | passé le code 2FA du moment | le nom de l'entrée | la même route ; le code se calcule à l'ouverture |
 
-Oublié (un regard, un voyage, une personne) : `text` vide et pas de `ref`. Le client compose la bulle (« 📍 Mika a
+Oublié (un regard, un voyage, une personne) : `text` vide et pas de `ref` ; une carte du coffre échue : pas de `ref`. Une entrée passée sur l'accord de son propriétaire n'a de note qu'une fois acceptée. Le client compose la bulle (« 📍 Mika a
 regardé où tu es · … ») juste avant la réponse, une carte miniature pour `look`, `map` et `trip` ; une sorte inconnue
 s'ignore, une liste illisible ne fait jamais perdre le message.
 

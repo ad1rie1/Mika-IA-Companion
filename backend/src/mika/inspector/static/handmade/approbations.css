@@ -75,3 +75,10 @@
 .apv-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .apv-do { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
 .apv-rule { margin: 0; color: var(--muted); font-size: 12.5px; }
+/* Une demande que seul un autre décide (le coffre de quelqu'un, ADR 0329) : sa ligne en retrait, la liseuse en lecture
+   seule (« Seul son propriétaire en décide », « Arrêter la demande ») ; ce qu'on peut décider d'autre (partager
+   durablement), sous les deux boutons */
+.apv-list li.apv-other .apv-row-text, .apv-list li.apv-other .apv-kind { color: var(--muted); }
+.apv-owner-only .note { margin: 0; }
+.apv-owner-only .note .btn { margin-left: 8px; vertical-align: baseline; }
+.apv-more { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

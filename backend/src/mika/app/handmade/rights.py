@@ -61,7 +61,6 @@ from mika.vocab.access import (
     PERSON,
     PRIVATE,
     SELF,
-    SHARES,
     TOGETHER,
     WEB,
     canal_key,
@@ -94,7 +93,7 @@ UNSHARE = f"{PAGE}/partages"
 #: (``OWN``) et ceux que les domaines apportent — des outils venus d'ailleurs (``OutsidePart.tab``), une sorte de
 #: ressource réglée par son tableau (``RightsSort.name``). Chaque nom a son sous-onglet, dit une fois, et chaque
 #: sous-onglet sa place (``subtabs``) ; après eux, Partages et Ce que le code fixe, au gabarit
-SUBTABS = ("vie", "forge", "services", "projets", "canaux", "agendas")
+SUBTABS = ("vie", "forge", "services", "projets", "canaux", "agendas", "coffres")
 #: ceux du cadre : leur titre, leur aide, et s'ils replient des outils sous chaque ligne — sa vie interne (ses
 #: familles, chacune ses outils), ses canaux (chacun son tableau)
 OWN: Mapping[str, tuple[str, str, bool]] = {
@@ -251,14 +250,17 @@ def sections(ui: UI, got: Mapping[str, Any] | None, query: str) -> list[dict[str
     # un sous-onglet par sorte (ADR 0176) : celles qui ont des outils les replient sous la ligne de leur ressource
     out = []
     for name, found in subtabs().items():
+        body = None
         if isinstance(found, OutsidePart):
             title, hint, rows, folds = found.tab_title, found.tab_hint, outside(found), True
         elif isinstance(found, RightsSort):
             title, hint, rows, folds = found.title, found.hint, ruled(found), False
+            # une sorte qui dessine son sous-onglet à sa façon (``RightsSort.body`` : les coffres, par personne)
+            body = found.body(ui, rows) if found.body is not None else None
         else:  # un des siens (``OWN``) : sa vie interne, ses canaux
             (title, hint, folds), rows = found, mine[name]
         out.append({"id": f"d-{name}", "title": title, "hint": hint, "rows": rows, "folds": folds,
-                    "pager": one_page(len(rows))})
+                    "pager": one_page(len(rows)), "body": body})
     return out
 
 
@@ -394,6 +396,7 @@ def retiring(ui: UI, s: sharing.Shared) -> dict[str, Any]:
     name = ui.names.who(s.person)
     return {"kind": s.kind, "key": s.key, "person": s.person, "name": name,
             "access": "" if retired_here(s.kind) else share_consoles()[s.kind].unshared(s),
+            "access_label": share_consoles()[s.kind].unshared_label,
             "ask": f"Retirer à {name} son accès à {_resource(s)} ? Il disparaît de son espace ; seul son "
                    "propriétaire peut le lui redonner."}
 
@@ -405,10 +408,11 @@ def shared(ui: UI) -> list[dict[str, Any]]:
     if settings is None:
         return []
     out = []
-    for s in sharing.every_share(settings, sharing.resource_names(ui.kernel.ports.get)):
+    # ce que sa base tient aussi (une entrée du coffre : ``SharingPart.stored``), lu par les ports
+    for s in sharing.every_share(settings, sharing.resource_names(ui.kernel.ports.get), ui.kernel.ports.get):
         row = retiring(ui, s)
         out.append({**row, "title": s.title, "sort": sharing.parts()[s.kind].word, "owner": _owner(ui, s.owner),
-                    "level": dict(SHARES).get(s.level, s.level),
+                    "level": dict(sharing.levels_of(s.kind)).get(s.level, s.level),
                     "href": render.href(Ref.subject("person", ui.names.person_of(s.person), row["name"]))})
     return out
 

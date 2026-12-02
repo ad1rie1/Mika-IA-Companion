@@ -7,6 +7,7 @@ import fr.qwartz.mika.data.moi.teams.TeamsReply
 import fr.qwartz.mika.data.net.ApprovalCard
 import fr.qwartz.mika.data.net.MikaProtocol
 import fr.qwartz.mika.ui.Route
+import fr.qwartz.mika.ui.vault.VAULT_CAPABILITIES
 
 /** Où se relit et se décide ce qu'elle a préparé : Mail (un brouillon de sa boîte) ou Teams (une réponse). */
 enum class DraftPlace { MAIL, TEAMS }
@@ -168,15 +169,22 @@ object ChatTray {
     /** Il se propose en mode pro, à une opératrice, quand deux accords ou plus attendent. */
     fun offersAcceptAll(pro: Boolean, operator: Boolean, tray: TrayView): Boolean = pro && operator && tray.accords.size >= 2
 
-    /** Ce qu'il prend : chaque accord que « Accepter » permettrait (ni bloqué, ni expiré, ni hors ligne…), jamais un brouillon. */
-    fun acceptAllTargets(views: List<ApprovalView>): List<ApprovalView> = views.filter { place(it) == null && it.canAccept }
+    /**
+     * Ce qu'il prend : chaque accord que « Accepter » permettrait (ni bloqué, ni expiré, ni hors ligne…), jamais un
+     * brouillon, jamais une carte du coffre (ADR 0329) : passer un mot de passe à quelqu'un, accepter une app sur une
+     * entrée, se décide carte par carte.
+     */
+    fun acceptAllTargets(views: List<ApprovalView>): List<ApprovalView> =
+        views.filter { place(it) == null && it.canAccept && it.capability !in VAULT_CAPABILITIES }
 
     /**
      * Au moment de l'envoyer, la carte telle qu'elle est maintenant, si elle est encore celle qu'on a vue (même
      * empreinte) et que « Accepter » la permet toujours ; sinon `null` : elle reste à la personne.
      */
     fun stillAcceptable(target: ApprovalView, now: List<ApprovalView>): ApprovalView? =
-        now.firstOrNull { it.id == target.id }?.takeIf { it.digest == target.digest && it.canAccept && place(it) == null }
+        now.firstOrNull { it.id == target.id }?.takeIf {
+            it.digest == target.digest && it.canAccept && place(it) == null && it.capability !in VAULT_CAPABILITIES
+        }
 
     private const val NO_SUBJECT = "(sans objet)"
     private const val NO_TITLE = "Une discussion"

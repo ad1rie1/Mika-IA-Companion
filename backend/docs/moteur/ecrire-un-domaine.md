@@ -42,10 +42,10 @@ Tout est facultatif. Chaque forme est décrite champ par champ dans `app/domains
 | Ce qui se partage chez lui | `sharing.py` | `SHARING`, une `SharingPart` | `sharing=` |
 | Les comptes de son canal | `accounts.py` | `ACCOUNTS`, une `AccountsPart` | `accounts=` |
 | Des outils qui viennent d'ailleurs | `outside.py` | `OUTSIDE`, une `OutsidePart` | `outside=` |
-| Ses méthodes du port d'entrée | `port.py` | `PORT`, une `PortPart` | `port=` |
+| Ses méthodes du port d'entrée, les bulles de ses messages | `port.py` | `PORT`, une `PortPart` | `port=` |
 | Ses pages de console, sa sorte de ressource dans Réglages › Droits | `console/` | `CONSOLE`, une `ConsolePart` | `console=` |
 | Sa commande | `cli.py` | `add(sub)` | `cli=` |
-| Sa part de l'aperçu de la console | `preview.py` | `preview(live, now, people)` | `preview=` |
+| Sa part de l'aperçu de la console | `preview.py` | `preview(live, now, people)`, asynchrone s'il écrit au journal | `preview=` |
 | Sa destination, son lien de menu, sa ligne de plugins, ses noms en français | | | `destination=`, `menu=`, `plugins=`, `labels=` |
 
 - Ses réglages n'écrivent que par la porte (`_get`, `_put`). Un champ secret se scelle par `_sealed` et se rouvre

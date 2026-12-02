@@ -1,0 +1,482 @@
+/**
+ * Le rendu du Coffre, celui de la maquette validée (`maquette/ecrans/coffre.js`, `coffre.css`), nourri par l'API par
+ * personne (`protocole-moi/coffre.md`, § 16) : la colonne des catégories, la liste, la fiche d'une entrée et ses
+ * onglets Fiche · Partages · Historique. Pur : des chaînes HTML, tout texte venu du serveur échappé par `h()`.
+ *
+ * Aucune valeur n'arrive ici par une lecture : une valeur révélée vient de `Shown` (ce que l'écran a ouvert par un
+ * `POST`, le temps de la montrer), un code 2FA de `Codes`. Ce que l'API ne permet pas (`can`) ne s'offre pas.
+ */
+import type {
+  EntriesPage,
+  EntryShares,
+  HistoryFilter,
+  HistoryLine,
+  HistoryPage,
+  VaultCardSheet,
+  VaultCategory,
+  VaultEntry,
+  VaultRecipient,
+  VaultSheet,
+  VaultSummary,
+} from "../../api/vault";
+import { mikaAvatar } from "../../mika/face";
+import { h, initials } from "../../shell/dom";
+import { ico, type IconName } from "../../shell/icons";
+import { errorBlock, loadingBlock, personAvatar } from "../../shared/kit";
+import { ofName } from "../../shared/names";
+import { firstName } from "../../shared/people";
+import {
+  categoryOfFilter,
+  codeWords,
+  coffreHash,
+  colorOf,
+  expiresWords,
+  HEALTH,
+  healthOf,
+  HISTORY_FILTERS,
+  historyText,
+  historyWhen,
+  iconOf,
+  keptWords,
+  levelOf,
+  LEVELS,
+  OUTCOMES,
+  shortDate,
+  since,
+  STRENGTH,
+  viaWords,
+  whoWords,
+  type CoffreRoute,
+  type Filter,
+  type Tab,
+} from "./words";
+
+/** Ce que la fiche montre d'une valeur : révélée (sa valeur), ou rien. */
+export type ShownOf = (part: string) => string | undefined;
+/** Le code 2FA montré, ou `null`. */
+export type CodeOf = () => { code: string; remaining: number; period: number } | null;
+
+// ── Les petites pièces ────────────────────────────────────────────────
+
+/** Le rond d'une entrée : la couleur de sa catégorie (une entrée d'un autre : l'ardoise), ses initiales ou l'icône de
+ *  sa sorte. */
+export function entryAvatar(x: Pick<VaultEntry, "kind" | "name" | "category_color" | "mine">, size = ""): string {
+  const color = x.mine ? colorOf(x.category_color) : "ardoise";
+  // ses initiales, des lettres et des chiffres seulement : « GitHub (copie) » fait GC, jamais « G( »
+  const inside = x.kind === "note" ? ico("file", "sm") : x.kind === "cle" ? ico("key", "sm") : h(initials(x.name.replace(/[^\p{L}\p{N}]+/gu, " ")).slice(0, 2));
+  return `<span class="cf-av${size ? ` ${size}` : ""}" style="--c:var(--cf-${colorOf(color)})">${inside}</span>`;
+}
+
+function levelMark(code: string): string {
+  const l = levelOf(code);
+  return `<span class="cf-niv n-${l.code}" title="Mika : ${h(l.label)}">${ico(l.icon, "xs")}</span>`;
+}
+
+function categoryDot(c: Pick<VaultCategory, "icon" | "color">, size = ""): string {
+  return `<span class="cf-dot${size ? ` ${size}` : ""}" style="--c:var(--cf-${colorOf(c.color)})">${size === "sm" ? "" : ico(iconOf(c.icon), size === "lg" ? "sm" : "xs")}</span>`;
+}
+
+/** Une valeur révélée, ses chiffres et ses symboles teintés (comme la maquette). */
+export function colored(value: string): string {
+  return [...value].map((ch) => (/\d/.test(ch) ? `<i class="d">${h(ch)}</i>` : /[^\p{L}\d]/u.test(ch) ? `<i class="s">${h(ch)}</i>` : h(ch))).join("");
+}
+
+/** Des points à la place d'une valeur (10 à 16, sans rien dire de sa longueur réelle). */
+export const DOTS = "••••••••••••";
+
+/** Ce qu'une entrée est, sous son nom : l'identifiant, « Clé d'API · son site », « Note sécurisée ». */
+export function subtitle(x: Pick<VaultEntry, "kind" | "login" | "sites" | "card">): string {
+  if (x.card?.code) return "Code 2FA";
+  if (x.kind === "note") return "Note sécurisée";
+  if (x.kind === "cle") return `Clé d'API${x.sites[0] ? ` · ${x.sites[0]}` : ""}`;
+  return x.login;
+}
+
+/** À qui elle est partagée, en court : « Léa, Julien (24 h) ». */
+export function sharedWith(shares: EntryShares | null, recipients?: readonly VaultRecipient[]): string {
+  if (recipients?.length) return recipients.map((r) => (r.card ? `${firstName(r.name)} (carte)` : firstName(r.name))).join(", ");
+  if (!shares) return "";
+  return [...shares.shares.map((s) => firstName(s.name)), ...shares.cards.map((c) => `${firstName(c.name)} (carte)`)].join(", ");
+}
+
+// ── La colonne des catégories ─────────────────────────────────────────
+
+export function filterLabel(filter: Filter, summary: VaultSummary | null): string {
+  const cat = categoryOfFilter(filter);
+  if (cat !== null) return cat === 0 ? "Hors catégorie" : summary?.categories.find((c) => c.id === cat)?.name ?? "Catégorie";
+  return { tout: "Tout", favoris: "Favoris", recus: "Partagées avec moi", partages: "Que tu partages", sante: "À revoir" }[filter as string] ?? "Tout";
+}
+
+export function navMarkup(summary: VaultSummary | null, filter: Filter): string {
+  const n = summary?.counts;
+  const item = (f: Filter, label: string, icon: string, count: number | undefined, extra = "") =>
+    `<a href="${coffreHash(f)}"${filter === f ? ' aria-current="page"' : ""}>${icon}<span class="ellipsis">${h(label)}</span>${extra}<span class="cnt">${count ?? ""}</span></a>`;
+  const cats = (summary?.categories ?? []).map((c) => {
+    const shared = c.shares.length
+      ? `<span class="cf-shared" title="Partagée avec ${h(c.shares.map((s) => firstName(s.name)).join(", "))}">${ico("users", "xs")}</span>`
+      : "";
+    return item(`cat-${c.id}`, c.name, categoryDot(c), c.count, `${shared}${levelMark(c.level)}`);
+  });
+  if (n?.uncategorized) cats.push(item("cat-0", "Hors catégorie", `<span class="cf-dot" style="--c:var(--cf-ardoise)">${ico("folder", "xs")}</span>`, n.uncategorized, levelMark("invisible")));
+  return `<div class="pane-scroll"><nav class="nav-list" aria-label="Catégories">
+      ${item("tout", "Tout", ico("key"), n?.all)}${item("favoris", "Favoris", ico("star"), n?.favorites)}</nav>
+    <div class="group-label">Catégories<button class="btn xs icon ghost" type="button" data-cf-cat-new title="Nouvelle catégorie">${ico("plus", "xs")}</button></div>
+    <nav class="nav-list">${cats.join("")}</nav>
+    <div class="group-label">Partage</div>
+    <nav class="nav-list">${item("recus", "Partagées avec moi", ico("users"), n?.received)}${item("partages", "Que tu partages", ico("user-plus"), n?.sharing)}</nav>
+    <div class="group-label">Santé</div>
+    <nav class="nav-list">${item("sante", "À revoir", ico("shield-check"), n?.review)}</nav></div>
+    <div class="pane-foot cf-foot">${ico("lock", "sm")}<span>Chiffré par la clé du serveur. Mika n'en voit jamais une valeur.</span></div>`;
+}
+
+// ── La liste ──────────────────────────────────────────────────────────
+
+export interface ListView {
+  summary: VaultSummary | null;
+  route: CoffreRoute;
+  page: EntriesPage | null;
+  items: VaultEntry[];
+  /** L'entrée ouverte (sa clé de route : un numéro, ou `c<n>`). */
+  selected: string | null;
+  loading: boolean;
+  error: unknown;
+  q: string;
+  now: number;
+}
+
+/** La clé de route d'une entrée de la liste : son numéro, ou la référence de la carte qui te la tend. */
+export function rowKey(x: Pick<VaultEntry, "id" | "card">): string {
+  return x.card ? x.card.ref : String(x.id);
+}
+
+/** La tête de la liste (dessinée une fois : la saisie reste) : le menu des vues, la recherche, le tri. */
+export function listHead(v: Pick<ListView, "summary" | "route" | "q">): string {
+  return `<div class="pane-head">
+      <button class="btn sm cf-filtres" type="button" data-cf-filters>${ico("menu", "sm")}<span data-cf-filter-label>${h(filterLabel(v.route.filter, v.summary))}</span>${ico("chev-down", "xs")}</button>
+      <label class="search grow">${ico("search", "sm")}<input type="search" placeholder="Un nom, un site, un identifiant…" data-cf-q value="${h(v.q)}" maxlength="120" autocomplete="off" aria-label="Chercher dans le coffre"></label>
+      <button class="btn icon ghost sm" type="button" data-cf-sort title="Trier">${ico("sort", "sm")}</button></div>`;
+}
+
+/** Ce que dit l'écran quand ce transport ne porte aucune valeur (http hors du réseau local) : avant qu'on essaie. */
+export const INSECURE_SAID = "Connexion non chiffrée : révéler, copier, le code 2FA, créer ou changer un mot de passe et "
+  + "importer sont coupés ici. Ouvre ton serveur par son adresse en https, ou depuis ton réseau local.";
+
+/** Le bandeau du transport : seulement quand le serveur dit que celui-ci ne porte aucune valeur. */
+export function insecureStrip(summary: VaultSummary | null): string {
+  return summary?.secure === false
+    ? `<div class="cf-alerte warn cf-insecure" role="status">${ico("lock", "sm")}<span>${h(INSECURE_SAID)}</span></div>`
+    : "";
+}
+
+/** Le bandeau d'une catégorie : ce que Mika fait de ses entrées, avec qui elle est partagée, « Régler ». */
+export function listStrip(v: Pick<ListView, "summary" | "route">): string {
+  return insecureStrip(v.summary) + categoryStrip(v);
+}
+
+function categoryStrip(v: Pick<ListView, "summary" | "route">): string {
+  const id = categoryOfFilter(v.route.filter);
+  if (id === null) return "";
+  if (id === 0) {
+    return `<div class="cf-strip"><span class="cf-dot lg" style="--c:var(--cf-ardoise)">${ico("folder", "sm")}</span>
+      <div class="grow"><b>Hors catégorie</b><span class="small muted">Mika : <span class="cf-niv-txt n-invisible">${h(levelOf("invisible").label)}</span>, sauf leur propre niveau</span></div></div>`;
+  }
+  const c = v.summary?.categories.find((x) => x.id === id);
+  if (!c) return "";
+  const l = levelOf(c.level);
+  return `<div class="cf-strip">${categoryDot(c, "lg")}
+    <div class="grow"><b>${h(c.name)}</b><span class="small muted">Mika : <span class="cf-niv-txt n-${l.code}">${h(l.label)}</span>${c.shares.length ? ` · partagée avec ${h(c.shares.map((s) => firstName(s.name)).join(", "))}` : ""}</span></div>
+    <button class="btn xs" type="button" data-cf-cat-set="${c.id}">${ico("settings", "xs")}Régler</button></div>`;
+}
+
+export function rowMarkup(x: VaultEntry, route: CoffreRoute, selected: string | null): string {
+  const flags = healthOf(x.health);
+  const key = rowKey(x);
+  const snippet = route.filter === "sante"
+    ? flags.map((k) => HEALTH[k][0]).join(" · ")
+    : `${subtitle(x)}${!x.mine && x.owner_name ? ` · ${ofName(firstName(x.owner_name))}` : ""}${x.card ? ` · ${x.card.code ? "carte du code" : "carte"}` : ""}`;
+  const marks = [
+    flags.length ? `<span class="cf-warn" title="${h(flags.map((k) => HEALTH[k][0]).join(", "))}">${ico("alert", "xs")}</span>` : "",
+    x.has_totp ? `<span title="Code 2FA">${ico("shield-check", "xs")}</span>` : "",
+    x.shared ? `<span title="${h(x.recipients?.length ? `Partagée avec ${sharedWith(null, x.recipients)}` : "Partagée")}">${ico("users", "xs")}</span>` : "",
+    x.card ? `<span title="Carte à usage limité">${ico("clock", "xs")}</span>` : "",
+    x.level !== "connait" ? levelMark(x.level) : "",
+  ].join("");
+  return `<a class="li cf-li" href="${coffreHash(route.filter, key, route.tab)}" data-cf-row="${h(key)}" aria-selected="${key === selected}">${entryAvatar(x)}
+    <span class="li-main"><span class="li-top"><span class="li-title">${h(x.name)}</span>${x.favorite ? `<span class="cf-fav">${ico("star", "xs")}</span>` : ""}</span>
+    <span class="li-snip">${h(snippet)}</span></span>
+    <span class="cf-marks">${marks}</span></a>`;
+}
+
+export function listBody(v: ListView): string {
+  if (v.error && !v.items.length) return errorBlock(v.error, "Impossible de lire ton coffre");
+  if (!v.page) return loadingBlock();
+  let body: string;
+  if (v.route.filter === "sante") {
+    const first = (x: VaultEntry) => healthOf(x.health)[0];
+    const groups = (Object.keys(HEALTH) as (keyof typeof HEALTH)[]).map((k) => {
+      const g = v.items.filter((x) => first(x) === k);
+      return g.length ? `<div class="group-label">${h(HEALTH[k][0])}<span class="cnt">${g.length}</span></div>${g.map((x) => rowMarkup(x, v.route, v.selected)).join("")}` : "";
+    }).join("");
+    body = `<p class="cf-sante-lede small">${ico("info", "sm")}<span>Calculé sur le serveur, sans rien envoyer dehors. ${v.page.total} entrée${v.page.total > 1 ? "s" : ""} à revoir.</span></p>${groups}`;
+    if (!v.items.length) body += `<div class="empty">${ico("shield-check")}<b>Rien à revoir</b><p>Aucun mot de passe faible, réutilisé ou ancien.</p></div>`;
+  } else if (v.items.length) {
+    body = v.items.map((x) => rowMarkup(x, v.route, v.selected)).join("");
+  } else {
+    const empty = v.q
+      ? `Aucune entrée ne correspond à « ${h(v.q)} ».`
+      : v.route.filter === "recus" ? "Personne ne te partage d'entrée pour l'instant."
+        : v.route.filter === "partages" ? "Tu ne partages aucune entrée." : "Cette vue est vide.";
+    body = `<div class="empty">${ico("search")}<b>Rien ici</b><p>${empty}</p></div>`;
+  }
+  if (v.page.more) body += `<div class="cf-more"><button class="btn sm" type="button" data-cf-more-items${v.loading ? " disabled" : ""}>${v.loading ? "Lecture…" : `Afficher les suivantes (${v.page.total - v.items.length})`}</button></div>`;
+  return body;
+}
+
+// ── La fiche ──────────────────────────────────────────────────────────
+
+/** Un site de l'entrée : un lien qui s'ouvre dans un autre onglet, sans référent ; `*.edf.fr` n'est qu'un motif. */
+export function siteChip(site: string): string {
+  const host = site.replace(/^\*\./, "");
+  if (site.startsWith("*.") || !/^[a-z0-9.-]+(:\d+)?$/i.test(host)) return `<span class="cf-site">${ico("globe", "xs")}${h(site)}</span>`;
+  return `<a class="cf-site" href="https://${h(host)}" target="_blank" rel="noopener noreferrer">${ico("globe", "xs")}${h(site)}</a>`;
+}
+
+const rowOf = (label: string, value: string, act = "", cls = "") =>
+  `<div class="cf-row${cls ? ` ${cls}` : ""}"><span class="cf-lab">${h(label)}</span><span class="cf-val">${value}</span><span class="cf-act">${act}</span></div>`;
+
+const copyBtn = (what: string, label: string) =>
+  `<button class="btn xs icon ghost" type="button" data-cf-copy="${h(what)}" title="Copier ${h(label)}" aria-label="Copier ${h(label)}">${ico("copy", "xs")}</button>`;
+
+const revealBtn = (part: string, shown: boolean, label = "") =>
+  `<button class="btn xs icon ghost" type="button" data-cf-reveal="${h(part)}" title="${shown ? "Masquer" : `Révéler${label ? ` ${label}` : ""} (30 s)`}" aria-label="${shown ? "Masquer" : "Révéler"}">${ico(shown ? "eye-off" : "eye", "xs")}</button>`;
+
+export interface SheetView {
+  route: CoffreRoute;
+  entry: VaultSheet | VaultCardSheet;
+  /** Ses partages (la tienne, partagée) : les noms de l'étiquette « Partagée avec… ». */
+  shares: EntryShares | null;
+  shown: ShownOf;
+  code: CodeOf;
+  hideAfter: number;
+  now: number;
+}
+
+function isCard(x: VaultSheet | VaultCardSheet): x is VaultCardSheet {
+  return x.access === "carte";
+}
+
+function tags(v: SheetView): string {
+  const x = v.entry;
+  const out: string[] = [];
+  if (!x.mine) {
+    const who = firstName(x.owner_name) || "quelqu'un";
+    if (x.card) out.push(`<span class="tag warn">${ico("clock", "xs")}${h(x.card.code ? "Carte du code 2FA" : "Carte")} ${h(ofName(who))} · ${h(expiresWords(x.card.expires, v.now))}</span>`);
+    else out.push(`<span class="tag accent">${ico("users", "xs")}${h(ofName(who))} · ${x.access === "modifier" ? "Modifier" : "Utiliser"}</span>`);
+  }
+  if (x.mine && x.shared) {
+    const names = sharedWith(v.shares, "recipients" in x ? x.recipients : undefined);
+    out.push(`<a class="tag accent" href="${coffreHash(v.route.filter, rowKey(x), "partages")}">${ico("users", "xs")}${names ? `Partagée avec ${h(names)}` : "Partagée"}</a>`);
+  }
+  if (x.has_totp) out.push(`<span class="tag">${ico("shield-check", "xs")}2FA</span>`);
+  for (const k of healthOf(x.health)) out.push(`<span class="tag ${HEALTH[k][1]}">${h(HEALTH[k][0])}</span>`);
+  return out.join("");
+}
+
+function alerts(x: VaultSheet | VaultCardSheet): string {
+  if (!x.mine) return "";
+  const flags = healthOf(x.health);
+  const value = flags.filter((k) => k === "faible" || k === "reutilise" || k === "ancien");
+  const say = (k: keyof typeof HEALTH) => {
+    const also = k === "reutilise" && "reused_with" in x && x.reused_with.length
+      ? ` Aussi : ${x.reused_with.map((r) => `<a href="${coffreHash("tout", r.id)}">« ${h(r.name)} »</a>`).join(", ")}.`
+      : "";
+    return `<span><b>${h(HEALTH[k][0])}.</b> ${h(HEALTH[k][2])}${also}</span>`;
+  };
+  let out = "";
+  if (value.length) {
+    out += `<div class="cf-alerte ${value.includes("faible") ? "danger" : "warn"}">${ico("alert", "sm")}<span class="grow cf-alerte-l">${value.map(say).join("")}</span>
+      ${"can" in x && x.can.edit ? `<button class="btn xs" type="button" data-cf-edit="generate">Changer le mot de passe</button>` : ""}</div>`;
+  }
+  if (flags.includes("2fa")) {
+    out += `<div class="cf-alerte info">${ico("shield-check", "sm")}<span class="grow">${say("2fa")}</span>
+      ${"can" in x && x.can.edit ? `<button class="btn xs" type="button" data-cf-edit="totp">Ajouter le code 2FA</button>` : ""}</div>`;
+  }
+  if (flags.includes("doublon") && x.twin) {
+    out += `<div class="cf-alerte warn">${ico("copy", "sm")}<span class="grow"><b>Doublon.</b> Un import l'a laissée : <a href="${coffreHash("tout", x.twin.id)}">« ${h(x.twin.name)} »</a> était déjà dans ton coffre.</span>
+      <button class="btn xs" type="button" data-cf-twin-keep>Garder les deux</button></div>`;
+  }
+  return out;
+}
+
+function mikaBlock(x: VaultSheet | VaultCardSheet): string {
+  const l = levelOf(x.level);
+  if (!x.mine) {
+    const who = firstName(x.owner_name) || "Son propriétaire";
+    return `<section class="cf-mika"><h4 class="cf-h4">${ico("sparkle", "sm")}Pour Mika</h4>
+      <p class="small">Réglé par ${h(who)} : <span class="cf-niv-txt n-${l.code}">${ico(l.icon, "xs")}${h(l.label)}</span>. ${h(l.says)}</p>
+      <p class="small muted">C'est ${h(who)} qui décide ce que Mika fait de ses entrées, même pour toi.</p></section>`;
+  }
+  const can = "can" in x ? x.can.level : false;
+  return `<section class="cf-mika"><h4 class="cf-h4">${ico("sparkle", "sm")}Pour Mika</h4>
+    <div class="seg mika cf-seg" data-seg="cf-mika" role="group" aria-label="Ce que Mika en fait">${LEVELS.map((lv) =>
+      `<button type="button" data-v="${lv.code}" aria-pressed="${lv.code === l.code}"${can ? "" : " disabled"}>${ico(lv.icon, "xs")}${h(lv.label)}</button>`).join("")}</div>
+    <p class="small cf-explique">${h(l.says)}</p></section>`;
+}
+
+/** Le code 2FA : montré (ses chiffres, l'anneau des secondes), sinon le bouton qui le demande. */
+export function codeMarkup(code: ReturnType<CodeOf>, key: string, button = "data-cf-code"): string {
+  if (!code) return `<button class="btn xs" type="button" ${button}>${ico("shield-check", "xs")}Afficher le code</button>`;
+  const p = Math.max(0, Math.min(1, code.remaining / code.period));
+  return `<span class="cf-totp">${h(codeWords(code.code))}</span><span class="cf-ring" data-cf-ring="${h(key)}" style="--p:${p.toFixed(3)}"><b>${code.remaining}</b></span>`;
+}
+
+export function sheetMarkup(v: SheetView): string {
+  const x = v.entry;
+  const can = x.can;
+  const card = isCard(x);
+  const codeOnly = !!x.card?.code;
+  const strength = x.strength ? STRENGTH[x.strength] : null;
+  const secretShown = v.shown("secret");
+  const rows: string[] = [];
+  if (x.kind === "login" && !codeOnly) rows.push(rowOf("Identifiant", x.login ? `<span class="cf-login">${h(x.login)}</span>` : '<span class="muted small">aucun</span>', x.login ? copyBtn("login", "l'identifiant") : ""));
+  if (x.kind !== "note" && x.has_secret && can.reveal) {
+    rows.push(rowOf(x.kind === "cle" ? "Clé" : "Mot de passe",
+      `<span class="mono cf-secret${secretShown !== undefined ? " on" : ""}">${secretShown !== undefined ? colored(secretShown) : DOTS}</span>`,
+      `${revealBtn("secret", secretShown !== undefined)}${copyBtn("secret", x.kind === "cle" ? "la clé" : "le mot de passe")}`));
+    if (strength || x.changed) {
+      const versions = can.versions && x.versions
+        ? ` · <button class="lienbtn" type="button" data-cf-versions>${x.versions} version${x.versions > 1 ? "s" : ""} précédente${x.versions > 1 ? "s" : ""}</button>`
+        : "";
+      rows.push(`<div class="cf-force">${strength ? `<span class="cf-bar ${strength[1]}"><i style="width:${strength[2]}%"></i></span>` : ""}<span class="small muted">${strength ? `${h(strength[0])} · ` : ""}changé ${h(since(x.changed, v.now))}${versions}</span></div>`);
+    }
+  }
+  if (x.has_totp && can.code) rows.push(rowOf("Code 2FA", codeMarkup(v.code(), rowKey(x)), copyBtn("code", "le code")));
+  if (x.kind !== "note" && !codeOnly) {
+    rows.push(rowOf("Sites", x.sites.length ? x.sites.map(siteChip).join("") : "<span class=\"muted small\">aucun : elle ne peut l'envoyer nulle part</span>"));
+  }
+  for (const f of x.fields) {
+    const part = `field:${f.id}`;
+    const shown = f.sealed ? v.shown(part) : f.value;
+    rows.push(rowOf(f.name, shown !== undefined ? `<span class="mono">${h(shown)}</span>` : '<span class="mono cf-secret">••••</span>',
+      `${f.sealed ? revealBtn(part, shown !== undefined) : ""}${copyBtn(f.sealed ? part : `plain:${f.id}`, f.name)}`));
+  }
+  if (x.kind === "note" && x.has_secret && can.reveal) {
+    rows.push(rowOf("Note", secretShown !== undefined ? `<span class="cf-note">${h(secretShown)}</span>` : '<span class="mono cf-secret">•••• •••• ••••</span>',
+      `${revealBtn("secret", secretShown !== undefined)}${copyBtn("secret", "la note")}`, "haut"));
+  }
+  if (x.has_notes && can.notes) {
+    const notes = v.shown("notes");
+    rows.push(rowOf("Notes", notes !== undefined ? `<span class="cf-note">${h(notes)}</span>` : '<span class="muted small">scellées · Révéler pour les lire</span>',
+      `${revealBtn("notes", notes !== undefined, "les notes")}${notes !== undefined ? copyBtn("notes", "les notes") : ""}`, "haut"));
+  }
+  const cat = x.mine && x.category ? `<a href="${coffreHash(`cat-${x.category}`)}"><span class="cf-dot sm" style="--c:var(--cf-${colorOf(x.category_color)})"></span>${h(x.category_name)}</a> · ` : "";
+  const star = can.favorite
+    ? `<button class="btn xs icon ghost cf-star${x.favorite ? " on" : ""}" type="button" data-cf-fav title="${x.favorite ? "Retirer des favoris" : "Mettre en favori"}" aria-pressed="${x.favorite}">${ico("star", "sm")}</button>`
+    : "";
+  const more = !card && (can.card || can.move || can.versions || can.delete || can.quit)
+    ? `<button class="btn sm icon" type="button" data-cf-plus title="Plus" aria-label="Plus">${ico("more", "sm")}</button>`
+    : "";
+  const t = tags(v);
+  const meta = card
+    ? `Tendue par ${h(x.owner_name || "son propriétaire")} : tu peux la révéler et la copier jusqu'à son échéance.`
+    : x.mine ? `Créée le ${h(shortDate(x.created, v.now))} · modifiée le ${h(shortDate(x.updated, v.now))}`
+      : `À ${h(x.owner_name)} · modifiée le ${h(shortDate(x.updated, v.now))}`;
+  return `<div class="cf-fiche">
+    <div class="cf-head">${entryAvatar(x, "xl")}<div class="grow"><h2><span class="cf-name">${h(x.name)}</span>${star}</h2>
+      <p class="text-2 small">${cat}${h(codeOnly ? "Code 2FA" : x.kind_label)}</p>
+      ${t ? `<div class="row wrap cf-tags">${t}</div>` : ""}</div>
+      <div class="cf-head-act">${can.edit && !card ? `<button class="btn sm" type="button" data-cf-edit>${ico("pen", "sm")}Modifier</button>` : ""}${more}</div></div>
+    ${alerts(x)}
+    <div class="cf-rows">${rows.join("")}</div>
+    ${mikaBlock(x)}
+    <p class="small muted cf-meta">${meta}</p></div>`;
+}
+
+// ── Les onglets ───────────────────────────────────────────────────────
+
+export function tabsMarkup(route: CoffreRoute, x: VaultSheet | VaultCardSheet | null): string {
+  const key = route.entry;
+  const back = `<a class="btn sm ghost mobile-back" href="${coffreHash(route.filter)}" data-cf-back>${ico("chev-left", "sm")}Liste</a>`;
+  if (!key) return `<div class="cf-tabs">${back}</div>`;
+  const n: Partial<Record<Tab, number>> = x && "counts" in x ? { partages: x.counts.shares, historique: x.counts.history } : {};
+  const tab = (t: Tab, label: string) =>
+    `<a href="${coffreHash(route.filter, key, t)}"${route.tab === t ? ' aria-current="page"' : ""}>${h(label)}${n[t] ? `<span class="cnt">${n[t]}</span>` : ""}</a>`;
+  const card = x?.access === "carte";
+  return `<div class="cf-tabs">${back}<nav class="subtabs">${tab("fiche", "Fiche")}${card ? "" : `${tab("partages", "Partages")}${x?.can.history !== false ? tab("historique", "Historique") : ""}`}</nav></div>`;
+}
+
+// ── Partages ──────────────────────────────────────────────────────────
+
+const SHARE_WORDS = { utiliser: "Utiliser", modifier: "Modifier" } as const;
+
+export function sharesMarkup(x: VaultSheet, s: EntryShares, now: number, cardHours: number): string {
+  if (!s.mine) {
+    const owner = s.owner?.name ?? x.owner_name;
+    const level = x.access === "modifier" ? "modifier" : "utiliser";
+    return `<div class="cf-fiche"><h4 class="cf-h4">Partagée avec toi</h4><ul class="cf-people"><li>${personAvatar(owner, "sm")}<span class="grow"><b>${h(owner)}</b><small>propriétaire · te la partage</small></span>
+      <span class="tag accent">${SHARE_WORDS[level]}</span></li></ul>
+      <p class="small text-2">Tu peux ${level === "modifier" ? "la révéler, la copier, et changer sa valeur" : "la révéler et la copier"}. ${h(firstName(owner))} voit dans son historique quand tu t'en sers.</p>
+      ${s.received.map((r) => `<div class="row"><button class="btn sm ghost danger" type="button" data-cf-quit="${r.id}">${ico("x", "sm")}${r.category ? `Ne plus recevoir la catégorie « ${h(r.category.name)} »` : "Ne plus la recevoir"}</button></div>`).join("")}</div>`;
+  }
+  const lines = s.shares.map((p) => `<li>${personAvatar(p.name, "sm")}<span class="grow"><b>${h(p.name)}</b><small>${p.category ? `par la catégorie « ${h(p.category.name)} »` : "directement"}</small></span>
+      ${p.category
+        ? `<span class="tag accent">${SHARE_WORDS[p.level] ?? h(p.level)}</span><button class="btn xs" type="button" data-cf-cat-set="${p.category.id}">Régler la catégorie</button>`
+        : `<select class="sm-select" data-cf-share-level="${h(p.person)}" aria-label="Ce que ${h(p.name)} peut"><option value="utiliser"${p.level === "utiliser" ? " selected" : ""}>Utiliser</option><option value="modifier"${p.level === "modifier" ? " selected" : ""}>Modifier</option></select><button class="btn xs ghost danger" type="button" data-cf-unshare="${h(p.person)}">Retirer</button>`}</li>`).join("");
+  const cards = s.cards.map((c) => `<li>${personAvatar(c.name, "sm")}<span class="grow"><b>${h(c.name)}</b><small>${c.code ? "le code 2FA seul · " : ""}tendue le ${h(shortDate(c.created ?? 0, now))}</small></span>
+      <span class="tag warn">${ico("clock", "xs")}${h(expiresWords(c.expires, now))}</span><button class="btn xs ghost danger" type="button" data-cf-dropcard="${h(c.ref)}">Retirer</button></li>`).join("");
+  const links = s.links.map((l) => `<li><span class="cf-qui-srv">${ico(l.kind === "app" ? "apps" : "server", "sm")}</span>
+      <span class="grow"><b>${h(l.name)}</b><small>${l.kind === "app" ? "app de la Forge" : "service MCP"}${l.created ? ` · acceptée le ${h(shortDate(l.created, now))}` : ""}</small></span><button class="btn xs ghost danger" type="button" data-cf-unlink="${l.id}" data-cf-unlink-name="${h(l.name)}">Retirer</button></li>`).join("");
+  return `<div class="cf-fiche"><div class="row"><h4 class="cf-h4 grow">Partagée avec</h4>${x.can.share ? `<button class="btn sm" type="button" data-cf-share>${ico("user-plus", "sm")}Partager</button>` : ""}</div>
+    ${lines ? `<ul class="cf-people">${lines}</ul>` : '<p class="small muted">Personne d\'autre que toi.</p>'}
+    <h4 class="cf-h4">Cartes à usage limité</h4>
+    ${cards ? `<ul class="cf-people">${cards}</ul>` : '<p class="small muted">Aucune en cours.</p>'}
+    ${links ? `<h4 class="cf-h4">Apps et services qui s'en servent</h4><ul class="cf-people">${links}</ul>` : ""}
+    <div class="cf-aide small text-2"><p><b>Utiliser</b> : la révéler, la copier, et plus tard la remplir depuis l'extension. <b>Modifier</b> : en plus, changer sa valeur.</p>
+      <p>Une <b>carte à usage limité</b> donne l'entrée à quelqu'un pendant ${cardHours} h, sans partage durable : c'est ce que Mika propose quand tu lui demandes de « faire passer » un mot de passe.</p>
+      <p>Pour une personne qui l'a en partage, Mika s'en sert au niveau que tu as réglé dans « Pour Mika ».</p></div></div>`;
+}
+
+// ── Historique ────────────────────────────────────────────────────────
+
+function whoAvatar(line: HistoryLine, me: string): string {
+  if (line.who_kind === "elle") return mikaAvatar("sm");
+  if (line.who_kind === "service") return `<span class="cf-qui-srv">${ico("server", "sm")}</span>`;
+  // toi : ta couleur, celle du menu de ton compte (l'indigo, `shell.ts::paintAccount`)
+  if (line.who_kind === "moi") return `<span class="av sm c0" title="${h(me)}">${h(initials(me))}</span>`;
+  return personAvatar(line.who_name || line.who, "sm");
+}
+
+export function historyLineMarkup(line: HistoryLine, kind: string, me: string, now: number): string {
+  const outcome = OUTCOMES[line.outcome];
+  const where = viaWords(line);
+  return `<li class="${line.who_kind === "elle" ? "her" : ""}"><span class="cf-h-t">${h(historyWhen(line.at, now))}</span>${whoAvatar(line, me)}
+    <span class="grow"><b>${h(historyText(line, kind))}</b><small>${h(whoWords(line))}${where ? ` · ${h(where)}` : ""}</small></span>${outcome ? `<span class="tag ${outcome[0]}">${h(outcome[1])}</span>` : ""}</li>`;
+}
+
+export function historyMarkup(x: VaultSheet, page: HistoryPage | null, items: readonly HistoryLine[], filter: HistoryFilter, me: string, now: number, error: unknown,
+  keptDays?: number): string {
+  const seg = `<div class="seg" data-seg="cf-histo" role="group" aria-label="Filtrer l'historique">${HISTORY_FILTERS.map((f) =>
+    `<button type="button" data-v="${f.code}" aria-pressed="${filter === f.code}">${h(f.label)}</button>`).join("")}</div>`;
+  const head = `<div class="cf-h-tools">${seg}<span class="small muted">${x.mine ? keptWords(keptDays) : "tes seuls gestes"}</span></div>`;
+  if (!page && error) return `<div class="cf-fiche">${head}${errorBlock(error, "Impossible de lire son historique")}</div>`;
+  if (!page) return `<div class="cf-fiche">${head}${loadingBlock()}</div>`;
+  const body = items.length
+    ? `<ol class="cf-histo">${items.map((l) => historyLineMarkup(l, x.kind, me, now)).join("")}</ol>`
+    : `<div class="empty">${ico("history")}<b>Rien pour l'instant</b><p>Chaque usage s'inscrit ici : qui, par où, vers quel site, et ce qui s'est passé.</p></div>`;
+  const more = page.more ? `<div class="cf-more"><button class="btn sm" type="button" data-cf-hmore>Afficher les suivantes (${page.total - items.length})</button></div>` : "";
+  return `<div class="cf-fiche">${head}${body}${more}</div>`;
+}
+
+// ── Les attentes ──────────────────────────────────────────────────────
+
+export function paneEmpty(kind: "none" | "loading" | "missing" | "error", err?: unknown): string {
+  if (kind === "loading") return loadingBlock();
+  if (kind === "error") return errorBlock(err, "Impossible de lire cette entrée");
+  if (kind === "missing") return `<div class="empty">${ico("key")}<b>Introuvable</b><p>Cette entrée n'est plus là, ou elle ne t'est plus partagée.</p></div>`;
+  return `<div class="empty">${ico("key")}<b>Choisis une entrée</b></div>`;
+}
+
+/** L'icône d'une entrée dans la palette (Ctrl K). */
+export function paletteIcon(x: Pick<VaultEntry, "kind">): IconName {
+  return x.kind === "note" ? "file" : "key";
+}

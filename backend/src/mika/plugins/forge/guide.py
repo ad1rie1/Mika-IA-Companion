@@ -2,7 +2,8 @@
 
 Ses écrans pour les personnes (ADR 0322) ont deux sujets : ``interface`` (les déclarer, les écrire, les essayer, avec
 un exemple **valide**, qu'un test installe et décode) et ``composants`` (le vocabulaire du kit, tiré des tables mêmes
-du décodeur, ``kit.described``).
+du décodeur, ``kit.described``). ``coffre`` (ADR 0329) : se servir d'un mot de passe du coffre sans le voir — les
+références, ce qui fait partir une requête, le masquage.
 
 Du texte seulement : ce qu'un manifeste déclare, comment une vue, une action
 et des réglages s'écrivent, le vocabulaire des blocs d'une vue, sa base, et un exemple
@@ -15,7 +16,7 @@ from mika.plugins.forge.kit import described
 from mika.vocab.phrasebook import phrase
 
 TOPICS = ("manifeste", "outils", "reseau", "vues", "actions", "reglages", "blocs", "base", "veille", "exemple",
-          "interface", "composants")
+          "interface", "composants", "coffre")
 
 MANIFESTO = """\
 Une app = un manifeste (manifest.yaml) + du code (main.py), écrits ensemble par forge_write.
@@ -57,7 +58,9 @@ Le code (main.py, bibliothèque standard seulement ; le réseau passe par api) :
 - api.log(…) ou print(…) : ton journal ; api.signal(résumé, pertinence, émotion) : attirer ton attention
   (dans sa file, que tu liras) ; api.emit(type, données) ;
 - api.http_get(url) : le texte d'une page ; api.http(url, method, headers, json, form, body…) : toute requête,
-  avec son statut et ses en-têtes (voir forge_help reseau).
+  avec son statut et ses en-têtes (voir forge_help reseau) ;
+- api.password(clé), api.totp(clé), api.credentials(clé), api.login(clé) : un mot de passe du coffre, sans jamais
+  le voir (voir forge_help coffre).
 
 Seules les fonctions déclarées sont appelées. Une écriture refusée ne change rien et dit pourquoi, champ par
 champ (views[0].actions[1].fields[2] (« ville ») : …). Essaie chaque fonction avec forge_test : c'est un vrai
@@ -486,9 +489,29 @@ def action_liste_vider(api, data):
 INTERFACE = phrase("forge.guide.interface", manifest=SCREENS_MANIFEST, code=SCREENS_CODE)  # sa voix
 COMPONENTS = phrase("forge.guide.composants", **described())  # les morceaux : les tables du kit
 
+# ── Le coffre : un mot de passe sans le voir (ADR 0329) ───────────────────
+
+VAULT_CODE = '''\
+def tick(api):
+    try:
+        r = api.http("https://espace-client.edf.fr/api/connexion", method="POST",
+                     form={"identifiant": api.login("edf"), "mot_de_passe": api.password("edf")})
+    except RuntimeError as exc:  # pas encore acceptée, pas un site de l'entrée…
+        api.log("coffre :", exc)
+        return None
+    if not r["ok"]:
+        api.log("connexion :", r["status"])
+        return None
+    releve = api.http("https://espace-client.edf.fr/api/releves",
+                      headers={"Cookie": r["headers"].get("set-cookie", "")})
+    return releve["status"]
+'''
+
+VAULT = phrase("forge.guide.coffre", example=VAULT_CODE)  # sa voix ; l'exemple, du code
+
 _TEXTS = {"manifeste": MANIFESTO, "outils": TOOLS, "reseau": NETWORK, "vues": VIEWS, "actions": ACTIONS,
           "reglages": SETTINGS, "blocs": BLOCKS, "base": BASE, "veille": WATCH, "exemple": EXAMPLE,
-          "interface": INTERFACE, "composants": COMPONENTS}
+          "interface": INTERFACE, "composants": COMPONENTS, "coffre": VAULT}
 
 
 def topic(name: str) -> str:

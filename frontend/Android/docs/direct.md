@@ -32,7 +32,7 @@ changé, jamais le contenu : l'écran relit la route qu'il montre (ADR 0308).
 - Un écran suit le direct tant qu'il est montré, et s'abonne avant de relire. Au second plan il ne suit rien ; à son
   retour (l'app au premier plan, l'écran du dessus refermé), il se relit une fois. Les pastilles suivent `me`.
 - `LiveRules` décide ce que chacun relit : la page de Mail si elle montre une boîte nommée, le mail ou le fil ouvert
-  s'il est nommé, la fiche d'un projet par son numéro…
+  s'il est nommé, la fiche d'un projet par son numéro, une entrée du coffre par le sien (`coffre`)…
 - **Rien ne se casse sous les doigts** : la liste ne repasse pas en chargement ; ce que tu tapes, une sélection et le
   défilement restent ; un formulaire de Paramètres ne se relit pas sous ta saisie.
 - **Ce qui n'est plus à toi** (une boîte, un compte Teams, un projet retiré ou plus partagé) ramène à la liste au lieu

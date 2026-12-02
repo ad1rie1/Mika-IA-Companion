@@ -1,0 +1,44 @@
+{# La fiche d'une entrée › Vue d'ensemble (app/domains/vault/console/subject.py ; la maquette : entree-edf.html). Un seul
+   bandeau (une app qui la demande, un accord qui attend, un site qui la refuse), la bande de chiffres, puis : ce
+   qu'elle contient — sans aucune valeur : ce qui est scellé, ce qui est en clair sans se montrer ici (l'identifiant, un
+   champ en plus) ; où elle peut partir ; ce que Mika en fait ; ses derniers usages. Ni Révéler ni Copier. #}
+{% import "handmade/coffres/_coffres.html" as cf %}
+<div class="now-page" data-tab="coffre/ensemble">
+  {% if banner %}<p class="note {{ banner.tone }}"><b>{{ banner.title }}</b>{{ banner.text }}{% if banner.href %} <a href="{{ banner.href }}">{{ banner.link }}</a>{% endif %}</p>{% endif %}
+  {{ cf.tiles(tiles) }}
+  <div class="cf-two">
+    <div class="now-stack">
+      <section class="now-card">
+        <header class="now-card-head"><h2>Ce qu'elle contient</h2><p>Sans aucune valeur : ni Révéler ni Copier ici.</p></header>
+        <dl class="cf-facts">
+          {% for c in contains %}<div><dt>{{ c.label }}</dt><dd>{% if c.sealed %}<span class="cf-sealed">{{ c.sealed }}</span> {% endif %}{% if c.text %}{{ c.text }}{% endif %}{% if c.hidden %}<span class="now-muted">{{ c.hidden }}</span>{% endif %}</dd></div>{% endfor %}
+        </dl>
+      </section>
+      {% if not note %}
+      <section class="now-card">
+        <header class="now-card-head"><h2>Où elle peut partir</h2><p>Une requête vers un autre domaine est refusée, et le refus s'inscrit à l'historique.</p></header>
+        {{ cf.sites(sites) }}
+      </section>
+      {% endif %}
+    </div>
+    <div class="now-stack">
+      <section class="now-card">
+        <header class="now-card-head"><h2>Pour {{ her }}</h2></header>
+        <p class="cf-big">{{ cf.lv(level) }}</p>
+        <p class="cf-lede">{{ means }}</p>
+        {% if own and cat %}<p class="now-muted">Réglée à part. Sa catégorie, {{ cat.name }}, dit « {{ cat_level }} ».</p>
+        {% elif own %}<p class="now-muted">Réglée à part : elle n'a pas de catégorie.</p>
+        {% elif cat %}<p class="now-muted">Celui de sa catégorie, {{ cat.name }}.</p>
+        {% else %}<p class="now-muted">Hors catégorie et sans niveau à elle : invisible.</p>{% endif %}
+        <p class="cf-more"><a href="{{ rights }}">Son tableau de droits →</a></p>
+      </section>
+      <section class="now-card">
+        <header class="now-card-head"><h2>Ses derniers usages</h2></header>
+        {% if feed %}
+        <ol class="now-feed cf-feed">{% for f in feed %}<li class="tone-{{ f.tone }}"><time>{{ f.when }}</time><div><p>{{ f.what }}</p><p class="cf-feed-sub">{{ f.sub }}</p></div></li>{% endfor %}</ol>
+        <p class="cf-more"><a href="{{ history }}">Tout l'historique →</a></p>
+        {% else %}<p class="now-empty">Rien pour l'instant : chaque usage s'inscrira ici.</p>{% endif %}
+      </section>
+    </div>
+  </div>
+</div>

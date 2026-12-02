@@ -91,7 +91,8 @@
           <div><h2 id="{{ s.id }}-title">{{ s.title }}</h2><p>{{ s.hint }}{% if s.folds and s.rows %} — une ligne par ressource, ses outils décrits en la dépliant{% endif %}.</p></div>
           {% if got and s.folds and s.rows %}<p class="rights-legend"><span class="rights-chip on">ouvert</span> <span class="rights-chip shut">fermé</span> pour {{ chosen[0] }}, par {{ chosen[1] }}</p>{% endif %}
         </header>
-        {% if s.rows and s.folds %}
+        {% if s.body %}{{ s.body }}
+        {% elif s.rows and s.folds %}
         <ul class="rights-res-list" role="list">
           {% for r in s.rows %}
           <li class="rights-res" id="{{ r.id }}">
@@ -146,7 +147,7 @@
       {% endfor %}
 
       <section class="now-card rights-card table-block" id="d-partages" data-pane aria-labelledby="d-partages-title">
-        <header class="rights-head"><div><h2 id="d-partages-title">Partages</h2><p>qui a reçu la boîte, le compte Teams ou le service de qui. Tu peux en retirer ; seul son propriétaire en donne, depuis son espace.</p></div></header>
+        <header class="rights-head"><div><h2 id="d-partages-title">Partages</h2><p>qui a reçu la boîte, le compte Teams, le service, l'agenda ou l'entrée du coffre de qui. Tu peux en retirer ; seul son propriétaire en donne, depuis son espace.</p></div></header>
         {% if shares %}
         <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Partages">
           <table class="access-table rights-list">
@@ -159,7 +160,7 @@
                 <td><a href="{{ s.href }}">{{ s.name }}</a></td>
                 <td>{{ s.level }}</td>
                 <td class="rights-link">
-                  {% if s.access %}<a href="{{ s.access }}">ses lignes d'accès</a>
+                  {% if s.access %}<a href="{{ s.access }}">{{ s.access_label or "ses lignes d'accès" }}</a>
                   {% else %}<form method="post" action="{{ unshare }}" class="inline" data-confirm="{{ s.ask }}">
                     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="{{ s.kind }}"><input type="hidden" name="key" value="{{ s.key }}"><input type="hidden" name="person" value="{{ s.person }}">
                     <button class="btn quiet small danger">Retirer</button>

@@ -1,0 +1,320 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le Coffre (ADR 0329) : les mots de la maquette validée (frontend/Android/maquette/ecrans/coffre*.js). -->
+<resources>
+    <string name="nav_vault">Coffre</string>
+
+    <!-- la liste -->
+    <string name="vault_views_open">Toutes les vues du coffre</string>
+    <string name="vault_menu_generate">Générer un mot de passe</string>
+    <string name="vault_menu_import">Importer</string>
+    <string name="vault_menu_category">Nouvelle catégorie</string>
+    <string name="vault_menu_sort_name">Trier : par nom</string>
+    <string name="vault_menu_sort_date">Trier : par date</string>
+    <string name="vault_new_entry">Nouvelle entrée</string>
+    <string name="vault_search_label">Chercher dans le coffre</string>
+    <string name="vault_search_hint">Un nom, un site, un identifiant…</string>
+    <string name="vault_search_clear">Effacer la recherche</string>
+    <string name="vault_list_by_name">De A à Z</string>
+    <string name="vault_list_by_date">Par date de changement</string>
+    <string name="vault_list_foot">Chiffré par la clé du serveur. Mika n\'en voit jamais une valeur : elle s\'en sert par une référence que le serveur remplace au dernier moment.</string>
+    <string name="vault_view_health">À revoir</string>
+    <string name="vault_view_received">Partagées avec moi</string>
+    <string name="vault_view_sharing">Que tu partages</string>
+    <string name="vault_review_none">Rien à revoir</string>
+    <string name="vault_uncategorized">Hors catégorie</string>
+    <string name="vault_uncategorized_says">Invisibles à Mika, sauf leur propre niveau</string>
+    <string name="vault_shared_with">partagée avec %1$s</string>
+    <string name="vault_mika_level">Mika : %1$s</string>
+    <string name="vault_category_settle">Régler</string>
+    <string name="vault_health_lede">Calculé sur le serveur, sans rien envoyer dehors. %1$s à revoir.</string>
+    <string name="vault_empty_title">Rien ici</string>
+    <string name="vault_empty">Cette vue est vide.</string>
+    <string name="vault_empty_search">Aucune entrée ne correspond à « %1$s ».</string>
+    <string name="vault_favorite">favori</string>
+    <string name="vault_mark_review">à revoir</string>
+    <string name="vault_mark_totp">code 2FA</string>
+    <string name="vault_mark_shared">partagée</string>
+    <string name="vault_views_title">Le coffre</string>
+    <string name="vault_category_add">Catégorie</string>
+    <string name="vault_views_categories">Catégories</string>
+    <string name="vault_views_sharing">Partage</string>
+    <string name="vault_views_health">Santé</string>
+    <string name="vault_views_foot">Chiffré par la clé du serveur. Mika n\'en voit jamais une valeur.</string>
+    <string name="vault_sort_title">Trier</string>
+    <string name="vault_sort_name">Par nom</string>
+    <string name="vault_sort_name_sub">de A à Z</string>
+    <string name="vault_sort_date">Par date de changement</string>
+    <string name="vault_sort_date_sub">la plus récemment changée d\'abord</string>
+
+    <!-- une entrée -->
+    <string name="vault_unlock_title">Ouvrir une valeur du Coffre</string>
+    <string name="vault_unlock_give_title">Donner une valeur du Coffre</string>
+    <string name="vault_unlock_share">Partager « %1$s »</string>
+    <string name="vault_unlock_pass">Faire passer « %1$s »</string>
+    <string name="vault_unlock_category">Partager la catégorie « %1$s »</string>
+    <string name="vault_unlock_service">Brancher « %1$s » sur « %2$s »</string>
+    <string name="vault_unlock_move">Ranger « %1$s » dans « %2$s », partagée</string>
+    <string name="vault_favorite_set">Mettre en favori</string>
+    <string name="vault_unfavorite">Retirer des favoris</string>
+    <string name="vault_edit">Modifier</string>
+    <string name="vault_share">Partager</string>
+    <string name="vault_tab_sheet">Fiche</string>
+    <string name="vault_tab_shares">Partages</string>
+    <string name="vault_tab_history">Historique</string>
+    <string name="vault_card_drop">Retirer cette carte</string>
+    <string name="vault_menu_pass">Faire passer à quelqu\'un</string>
+    <string name="vault_menu_move">Déplacer vers…</string>
+    <string name="vault_menu_versions">Versions précédentes</string>
+    <string name="vault_menu_delete">Supprimer</string>
+    <string name="vault_quit">Ne plus la recevoir</string>
+    <string name="vault_quit_category">Ne plus recevoir « %1$s »</string>
+    <string name="vault_login">Identifiant</string>
+    <string name="vault_copy_login">Copier l\'identifiant</string>
+    <string name="vault_copy">Copier</string>
+    <string name="vault_copy_value">Copier %1$s</string>
+    <string name="vault_copy_code">Copier le code</string>
+    <string name="vault_reveal">Révéler (30 s)</string>
+    <string name="vault_hide">Masquer</string>
+    <string name="vault_totp">Code 2FA</string>
+    <string name="vault_show_code">Afficher le code</string>
+    <string name="vault_sites">Sites où il peut partir</string>
+    <string name="vault_sites_none">aucun : elle ne peut l\'envoyer nulle part</string>
+    <string name="vault_note">Note</string>
+    <string name="vault_notes">Notes</string>
+    <string name="vault_notes_sealed">scellées · Révéler pour les lire</string>
+    <string name="vault_changed">changé %1$s</string>
+    <plurals name="vault_versions">
+        <item quantity="one">%1$d version précédente</item>
+        <item quantity="many">%1$d versions précédentes</item>
+        <item quantity="other">%1$d versions précédentes</item>
+    </plurals>
+    <string name="vault_for_mika">Pour Mika</string>
+    <string name="vault_owner">Son propriétaire</string>
+    <string name="vault_level_by">Réglé par %1$s : %2$s.</string>
+    <string name="vault_level_by_note">C\'est %1$s qui décide ce que Mika fait de ses entrées, même pour toi.</string>
+    <string name="vault_meta">Créée le %1$s · modifiée le %2$s</string>
+    <string name="vault_meta_other">Modifiée le %1$s</string>
+    <string name="vault_someone">quelqu\'un</string>
+    <string name="vault_tag_card">Carte %1$s · %2$s</string>
+    <string name="vault_tag_card_code">Carte du code 2FA %1$s · %2$s</string>
+    <string name="vault_tag_shared_with">Partagée avec %1$s</string>
+    <string name="vault_tag_shared">Partagée</string>
+    <string name="vault_also">Aussi : %1$s.</string>
+    <string name="vault_change_password">Changer le mot de passe</string>
+    <string name="vault_add_totp">Ajouter le code 2FA</string>
+    <string name="vault_twin">Doublon. Un import l\'a laissée : « %1$s » était déjà dans ton coffre.</string>
+    <string name="vault_twin_open">Voir l\'autre</string>
+    <string name="vault_twin_keep">Garder les deux</string>
+    <string name="vault_delete">Supprimer</string>
+    <string name="vault_delete_title">Supprimer « %1$s » ?</string>
+    <string name="vault_delete_text">Ses versions et son historique sont effacés aussi. Les apps et services qui s\'en servaient reçoivent « introuvable ».</string>
+    <string name="vault_move_title">Déplacer vers…</string>
+    <string name="vault_versions_title">Versions précédentes</string>
+    <string name="vault_versions_lede">%1$s · les dix dernières valeurs restent scellées.</string>
+    <string name="vault_version_n">Version %1$d</string>
+    <string name="vault_version_replaced">remplacée le %1$s</string>
+    <string name="vault_restore">Restaurer</string>
+    <string name="vault_versions_foot">Restaurer en fait la valeur courante ; celle d\'aujourd\'hui devient une version.</string>
+
+    <!-- les partages -->
+    <string name="vault_shared_with_head">Partagée avec</string>
+    <string name="vault_shared_nobody">Personne d\'autre que toi.</string>
+    <string name="vault_share_via_category">%1$s · par la catégorie « %2$s »</string>
+    <string name="vault_share_direct">%1$s · directement</string>
+    <string name="vault_cards_head">Cartes à usage limité</string>
+    <string name="vault_cards_none">Aucune en cours.</string>
+    <string name="vault_card_given">tendue le %1$s</string>
+    <string name="vault_card_code_only">le code 2FA seul</string>
+    <string name="vault_remove">Retirer</string>
+    <string name="vault_links_head">Apps et services qui s\'en servent</string>
+    <string name="vault_shares_help">Utiliser : la révéler, la copier, et plus tard la remplir depuis l\'extension. Modifier : en plus, changer sa valeur.\n\nUne carte à usage limité donne l\'entrée à quelqu\'un pendant %1$d h, sans partage durable : c\'est ce que Mika propose quand tu lui demandes de « faire passer » un mot de passe.\n\nPour une personne qui l\'a en partage, Mika s\'en sert au niveau que tu as réglé dans « Pour Mika ».</string>
+    <string name="vault_shared_with_you">Partagée avec toi</string>
+    <string name="vault_owner_shares">propriétaire · te la partage</string>
+    <string name="vault_share_title">Partager « %1$s »</string>
+    <string name="vault_pass_title">Faire passer « %1$s »</string>
+    <string name="vault_share_with">Avec</string>
+    <string name="vault_share_nobody">Personne d\'autre n\'a de compte sur ce serveur.</string>
+    <string name="vault_share_has_account">a un compte</string>
+    <string name="vault_share_only_accounts">Seulement les personnes qui ont un compte.</string>
+    <string name="vault_share_how">Comment</string>
+    <string name="vault_share_card">Une carte de %1$d h</string>
+    <string name="vault_share_card_sub">dans ses « Partagées avec moi », s\'éteint au bout de %1$d h</string>
+    <string name="vault_share_use">Utiliser</string>
+    <string name="vault_share_use_sub">la révéler, la copier, jusqu\'à ce que tu le retires</string>
+    <string name="vault_share_edit">Modifier</string>
+    <string name="vault_share_edit_sub">en plus, changer sa valeur</string>
+    <string name="vault_share_go">Partager</string>
+    <string name="vault_pass_go">Faire passer</string>
+
+    <!-- l'historique -->
+    <string name="vault_history_empty_title">Rien pour l\'instant</string>
+    <string name="vault_history_empty">Chaque usage s\'inscrit ici : qui, par où, vers quel site, et ce qui s\'est passé.</string>
+    <string name="vault_history_more">Voir plus (%1$d)</string>
+    <string name="vault_history_foot">Gardé %1$s. Supprimer l\'entrée efface aussi ses versions et son historique.</string>
+
+    <!-- ce que les gestes disent -->
+    <string name="vault_revealed">Révélé · masqué de nouveau dans %1$d s · inscrit à l\'historique</string>
+    <string name="vault_copied">Copié · le presse-papier se vide dans %1$d s · inscrit à l\'historique</string>
+    <string name="vault_code_copied">Code copié · le presse-papier se vide dans %1$d s</string>
+    <string name="vault_login_copied">Copié · le presse-papier se vide dans %1$d s</string>
+    <string name="vault_generated_copied">Copié · le presse-papier se vide dans %1$d s</string>
+    <string name="vault_no_lock">Ce téléphone n\'a ni empreinte ni code : pose un verrouillage d\'écran pour ouvrir ou donner une valeur du Coffre ici (ou passe par le web).</string>
+    <string name="vault_insecure">Ton serveur est en http, hors de ton réseau : ici, le Coffre ne révèle, ne copie, ne crée ni ne change aucune valeur, et n\'importe rien — elle passerait en clair. Passe par https://, ou depuis chez toi.</string>
+    <string name="vault_unlock_failed">L\'empreinte ou le code n\'ont pas été reconnus.</string>
+
+    <!-- le générateur -->
+    <string name="vault_generate_title">Générer un mot de passe</string>
+    <string name="vault_generate_chars">Caractères</string>
+    <string name="vault_generate_phrase">Phrase de passe</string>
+    <plurals name="vault_generate_chars_n">
+        <item quantity="one">%1$d caractère</item>
+        <item quantity="many">%1$d caractères</item>
+        <item quantity="other">%1$d caractères</item>
+    </plurals>
+    <plurals name="vault_generate_words_n">
+        <item quantity="one">%1$d mot</item>
+        <item quantity="many">%1$d mots</item>
+        <item quantity="other">%1$d mots</item>
+    </plurals>
+    <string name="vault_generate_length">Longueur · %1$d</string>
+    <string name="vault_generate_words">Mots · %1$d</string>
+    <string name="vault_generate_upper">Majuscules</string>
+    <string name="vault_generate_digits">Chiffres</string>
+    <string name="vault_generate_symbols">Symboles</string>
+    <string name="vault_generate_note">Tiré sur le serveur, rien n\'en est gardé. Quand Mika en range un pour toi (« génère-moi un mot de passe pour le Wi-Fi »), elle ne le voit pas.</string>
+    <string name="vault_generate_again">Un autre</string>
+    <string name="vault_generate_use">Utiliser</string>
+
+    <!-- le formulaire d'une entrée -->
+    <string name="vault_form_close">Fermer sans enregistrer</string>
+    <string name="vault_form_edit">Modifier « %1$s »</string>
+    <string name="vault_save">Enregistrer</string>
+    <string name="vault_kind_login">Identifiant</string>
+    <string name="vault_kind_key">Clé d\'API</string>
+    <string name="vault_kind_note">Note</string>
+    <string name="vault_form_name">Nom</string>
+    <string name="vault_form_name_hint">EDF, le Wi-Fi de la maison…</string>
+    <string name="vault_form_category">Catégorie</string>
+    <string name="vault_form_login_hint">adresse e-mail, nom d\'utilisateur…</string>
+    <string name="vault_form_keep">Inchangé — écris pour remplacer</string>
+    <string name="vault_form_keep_sealed">Inchangé (scellé) — écris pour remplacer</string>
+    <string name="vault_form_keep_note">Inchangée (scellée) — écris pour remplacer</string>
+    <string name="vault_form_keep_notes">Inchangées (scellées) — écris pour remplacer</string>
+    <string name="vault_form_drawn">Un mot de passe neuf, déjà généré : enregistre pour le garder. L\'ancien reste dans ses versions.</string>
+    <string name="vault_form_see">Voir ce que tu tapes</string>
+    <string name="vault_form_sites_help">Une app ne l\'envoie que là. L\'extension ne le remplira que là.</string>
+    <string name="vault_form_totp_hint">sa clé secrète, ou otpauth://…</string>
+    <string name="vault_form_totp_help">Colle la clé que le site donne (« je ne peux pas scanner le code »), ou l\'adresse otpauth://.</string>
+    <string name="vault_form_drop_totp">Retirer le code 2FA</string>
+    <string name="vault_form_note_hint">Scellée, comme un mot de passe.</string>
+    <string name="vault_form_notes_hint">Scellées.</string>
+    <string name="vault_form_drop_notes">Retirer les notes</string>
+    <string name="vault_form_fields">Champs en plus</string>
+    <string name="vault_form_field_add">Ajouter</string>
+    <string name="vault_form_fields_hint">Un code PIN, un numéro de client, une question secrète…</string>
+    <string name="vault_form_field_name">Nom du champ</string>
+    <string name="vault_form_field_value">Valeur</string>
+    <string name="vault_form_field_sealed">Scellé</string>
+    <string name="vault_form_field_drop">Retirer ce champ</string>
+    <string name="vault_form_key">Sa clé dans le code</string>
+    <string name="vault_form_key_hint">tirée du nom</string>
+    <string name="vault_form_key_help">Unique dans ton coffre : les apps de la Forge la demandent par ce nom, et reçoivent une référence, jamais la valeur.</string>
+    <string name="vault_form_foot_new">La valeur, les notes, le code 2FA et les champs scellés sont scellés dès l\'enregistrement.</string>
+    <string name="vault_form_foot_edit">L\'ancienne valeur reste dans ses versions. Ce que tu laisses vide ne change pas.</string>
+
+    <!-- une catégorie -->
+    <string name="vault_category_new">Nouvelle catégorie</string>
+    <string name="vault_category_title">Catégorie « %1$s »</string>
+    <string name="vault_category_name_hint">Maison, Jeux…</string>
+    <string name="vault_category_icon">Icône</string>
+    <string name="vault_category_color">Couleur</string>
+    <string name="vault_category_mika">Pour Mika, par défaut</string>
+    <string name="vault_category_own_level">Les entrées qui ont leur propre niveau le gardent.</string>
+    <string name="vault_category_share">Partager toute la catégorie</string>
+    <string name="vault_category_share_add">Partager avec quelqu\'un</string>
+    <string name="vault_category_share_note">Ce que tu y ranges ensuite leur est partagé aussi.</string>
+    <string name="vault_category_delete">Supprimer la catégorie</string>
+    <string name="vault_category_delete_title">Supprimer la catégorie « %1$s » ?</string>
+    <string name="vault_category_delete_text">Ses entrées restent, hors catégorie : invisibles à Mika sans leur propre niveau. Ses partages partent.</string>
+
+    <!-- importer -->
+    <string name="vault_import_back">Revenir au fichier</string>
+    <string name="vault_import_preview">Aperçu</string>
+    <string name="vault_import_step1">étape 1 sur 2</string>
+    <string name="vault_import_read">Lire le fichier</string>
+    <string name="vault_import_go">Importer %1$d</string>
+    <string name="vault_import_from">D\'où viennent-ils ?</string>
+    <string name="vault_import_keepass">KeePass</string>
+    <string name="vault_import_keepass_sub">.kdbx, avec son mot de passe</string>
+    <string name="vault_import_bitwarden">Bitwarden</string>
+    <string name="vault_import_bitwarden_sub">export .json non chiffré</string>
+    <string name="vault_import_browser">Un navigateur</string>
+    <string name="vault_import_browser_sub">.csv de Chrome, Firefox ou Edge</string>
+    <string name="vault_import_other">Un autre gestionnaire</string>
+    <string name="vault_import_other_sub">.csv de 1Password, KeePassXC…</string>
+    <string name="vault_import_no_file">Aucun fichier choisi</string>
+    <string name="vault_import_size">%1$d Ko</string>
+    <string name="vault_import_choose">Choisir</string>
+    <string name="vault_import_change">Changer</string>
+    <string name="vault_import_password">Mot de passe du fichier KeePass</string>
+    <string name="vault_import_foot">Le fichier est lu sur le serveur, puis effacé : il n\'est pas gardé.</string>
+    <string name="vault_import_too_big">Ce fichier dépasse 20 Mo : le serveur ne le lira pas.</string>
+    <string name="vault_import_unreadable">Ce fichier ne se lit pas depuis le téléphone.</string>
+    <string name="vault_import_fact_entries">entrées</string>
+    <string name="vault_import_fact_groups">groupes</string>
+    <string name="vault_import_fact_totp">avec un code 2FA</string>
+    <string name="vault_import_fact_twins">déjà dans ton coffre</string>
+    <string name="vault_import_fact_skipped">illisibles, laissées</string>
+    <string name="vault_import_groups">Les groupes deviennent des catégories</string>
+    <string name="vault_import_root">(à la racine)</string>
+    <string name="vault_import_group_goes">« %1$s » va dans</string>
+    <string name="vault_import_new">Nouvelle : « %1$s »</string>
+    <string name="vault_import_skip">Ne pas importer</string>
+    <string name="vault_import_twins">Les %1$d déjà dans ton coffre</string>
+    <string name="vault_import_twins_show">Les montrer après</string>
+    <string name="vault_import_twins_show_sub">importées, marquées « Doublon » dans À revoir</string>
+    <string name="vault_import_twins_ignore">Les ignorer</string>
+    <string name="vault_import_twins_ignore_sub">ce qui est déjà là ne bouge pas</string>
+    <string name="vault_import_twins_keep">Garder les deux</string>
+    <string name="vault_import_twins_keep_sub">deux entrées du même nom</string>
+    <string name="vault_import_mika">Pour Mika, ce qui arrive est</string>
+    <string name="vault_import_mika_note">Invisible par défaut : tu ouvres ensuite à Mika ce que tu veux, catégorie par catégorie.</string>
+
+    <!-- dans le chat -->
+    <string name="vault_chat_an_entry">Une entrée du Coffre</string>
+    <string name="vault_chat_code_title">%1$s · code 2FA</string>
+    <string name="vault_chat_passed">passé par Mika</string>
+    <string name="vault_chat_reading">Lecture de la carte…</string>
+    <string name="vault_chat_gone">Cette carte n\'est plus valable : elle a expiré, ou on te l\'a retirée.</string>
+    <string name="vault_chat_unreadable">La carte ne se lit pas pour l\'instant.</string>
+    <string name="vault_chat_code">Code</string>
+    <string name="vault_chat_foot">Toi seul peux l\'ouvrir. Mika n\'en a rien vu.</string>
+    <string name="vault_chat_code_foot">Calculé par le serveur pour toi. Mika ne l\'a pas vu.</string>
+    <string name="vault_ap_first">Première fois</string>
+    <string name="vault_ap_leaves">Ce qui partira</string>
+    <string name="vault_ap_means">Ce que ça veut dire</string>
+    <string name="vault_ap_buttons_only">Seuls ces boutons décident : un « oui » tapé dans la conversation ne vaut pas accord.</string>
+    <string name="vault_ap_share_durably">Partager durablement</string>
+    <string name="vault_ap_pass">Faire passer · %1$d h</string>
+    <string name="vault_ap_accept_once">Accepter cette fois</string>
+
+    <!-- Paramètres › Services MCP › un service : le jeton pris dans le Coffre -->
+    <string name="settings_service_auth">Authentification</string>
+    <string name="settings_service_auth_pasted">Collé ici</string>
+    <string name="settings_service_auth_vault">Pris dans le Coffre</string>
+    <string name="settings_service_auth_token">Jeton (Bearer)</string>
+    <string name="settings_service_auth_header">Un en-tête nommé</string>
+    <string name="settings_service_auth_header_name">Nom de l\'en-tête</string>
+    <string name="settings_service_auth_entry_n">Entrée n° %1$d</string>
+    <string name="settings_service_auth_open">l\'ouvrir dans le Coffre</string>
+    <string name="settings_service_auth_broken">elle ne sert plus : retirée du service dans le Coffre, ou supprimée — choisis-la de nouveau</string>
+    <string name="settings_service_auth_choose">Choisir une entrée</string>
+    <string name="settings_service_auth_other">Prendre une autre entrée</string>
+    <string name="settings_service_auth_note">Le service lit l\'entrée à chaque connexion, quel que soit le réglage de Mika : c\'est toi qui l\'as branché. Chaque connexion s\'inscrit à l\'historique de l\'entrée. La changer dans le Coffre suffit.</string>
+    <string name="settings_service_auth_sheet">Une entrée de ton Coffre</string>
+    <string name="settings_service_auth_none">Ton coffre n\'a ni identifiant ni clé d\'API à prendre.</string>
+    <string name="settings_service_auth_current">celle qu\'il prend</string>
+
+    <!-- Paramètres › Partages : un partage du Coffre -->
+    <string name="settings_share_open_vault">Ouvrir dans le Coffre</string>
+</resources>

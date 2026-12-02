@@ -16,7 +16,7 @@ la disposition (couleurs, polices, CSP, largeur, sous-onglets, place des actions
 | Ce qu'un domaine apporte | son dossier `app/domains/<nom>/` : sa fiche (`Domain.menu`, `Domain.destination`) et son `console/` — mise en forme, gabarits, feuilles, onglets de la file, parts de la fiche d'une personne (ADR 0310) |
 | Les réglages | `app/settings_sections/` (un module par rubrique) et le `settings.py` de la console d'un domaine |
 | Le cadre | `inspector/templates/base.html`, `inspector/catalog.py`, `inspector/ui.py`, `inspector/pages/routes.py` |
-| Décisions | 0025, 0029, 0042, 0045, 0121, 0176, 0177, 0178, 0202, 0206, 0216, 0217, 0237, 0310 |
+| Décisions | 0025, 0029, 0042, 0045, 0121, 0176, 0177, 0178, 0202, 0206, 0216, 0217, 0237, 0310, 0329 |
 
 ## Les règles de toute la console
 
@@ -84,7 +84,7 @@ vues.
 | Sa rubrique, à son nom | En ce moment · Humeur et corps · Pensées et nuits · Mémoire · Constellation | « Comment va-t-elle, à quoi pense-t-elle, que retient-elle ? » |
 | Relations & échanges (« Échanges ») | Personnes · Conversations · Courrier · Teams · Agendas · Identités | « Qui connaît-elle, qu'a-t-on dit ? » |
 | Activité | Projets · Buts et rappels · Décisions | « Que fait-elle, pourquoi parle-t-elle ou se tait-elle ? » |
-| Outils | Ses outils · Apps forgées | « Que peut-elle faire, et pour qui ? » |
+| Outils | Ses outils · Apps forgées · Coffres | « Que peut-elle faire, et pour qui ? » |
 | Connexions extérieures (« Connexions ») | Ses sens · Réveils par API · Dépôts Git | « Que perçoit-elle du dehors, qui la fait agir ? » |
 | Réglages | une seule destination, des raccourcis nommés par la tâche (Tous les réglages, Personnage, Droits…) | « Que décides-tu pour elle ? » |
 | Système | trois colonnes : Surveiller, Journaux, Anatomie | « La machine tient-elle ? » |
@@ -118,7 +118,7 @@ vues.
 | Activité | Buts et rappels, programmer un rappel, la fiche d'un but | `docs/console/activite.md` |
 | › Projets | Ses projets et « À faire », Exécutions, Décisions techniques ; la fiche d'un projet onglet par onglet (objectifs, tickets, code, documentation, activité, dépendances, administration) | `docs/console/activite/projets.md` |
 | › Décisions | La table de l'arbitre, ce qui tourne, initiatives, épisodes, échéances ; un épisode, un événement, « Pourquoi a-t-elle dit ça ? », « Rejouer avec… » | `docs/console/activite/decisions.md` |
-| Outils | Ce qu'elle peut faire et les tableaux de ses familles, la fiche d'un outil, les services venus d'ailleurs et leurs lignes d'accès, prêter à un agent, les apps forgées | `docs/console/outils.md` |
+| Outils | Ce qu'elle peut faire et les tableaux de ses familles, la fiche d'un outil, les services venus d'ailleurs et leurs lignes d'accès, prêter à un agent, les apps forgées, les coffres et la fiche d'une entrée | `docs/console/outils.md` |
 | Connexions extérieures | Flux RSS, caméra, dessins, appareils, messages du téléphone, localisation ; les réveils par API ; le jeton des dépôts Git | `docs/console/connexions.md` |
 | À valider | La file et la demande ouverte, son aperçu exact ; identités à confirmer, rapprochements ; l'historique des autorisations | `docs/console/a-valider.md` |
 | Réglages | L'annuaire et sa recherche, les modèles, le personnage et le tempérament, les plugins, la carte, les paramètres avancés, comptes, droits, canaux | `docs/console/reglages.md` |

@@ -19,7 +19,8 @@ se reconstruit pas :
   recréé à la restauration : sans lui, le prochain commit de l'atelier
   enregistrerait sa suppression ;
 - ``secret.key`` quand la clé de chiffrement vient de ce fichier (sans elle,
-  les secrets rangés dans les réglages sont perdus), et la clé Firebase des
+  les secrets rangés dans les réglages et le coffre de chacun, ADR 0329, sont
+  perdus), et la clé Firebase des
   notifications quand elle est posée en fichier (``firebase-service-account.json``,
   ADR 0077) ;
 - de ``cartes/`` (la carte, l'index des lieux et les caches de la carte, qui
@@ -549,7 +550,7 @@ PLACES: dict[str, str] = {
     **{base.name: base.place for base in schema.DOMAIN_BASES},
     # chaque dossier, celui du cadre comme celui d'un domaine (``Domain.places``)
     **{name: folder.what for name, folder in FOLDERS.items()},
-    "secret.key": "la clé qui chiffre les secrets des réglages",
+    "secret.key": "la clé qui chiffre les secrets des réglages et le coffre de chacun",
     PUSH_KEY_FILE: "la clé des notifications du téléphone",
     RECORD: "ce qu'ont noté les dernières sauvegardes et vérifications",
 }

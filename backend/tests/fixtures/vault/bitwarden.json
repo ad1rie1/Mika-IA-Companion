@@ -1,0 +1,22 @@
+{
+  "encrypted": false,
+  "folders": [
+    {"id": "f-banque", "name": "Banque"},
+    {"id": "f-perso", "name": "Perso/Maison"}
+  ],
+  "items": [
+    {"id": "1", "folderId": "f-perso", "type": 1, "name": "EDF", "notes": "Contrat Tempo", "favorite": true,
+     "revisionDate": "2025-03-14T10:00:00.000Z",
+     "fields": [{"name": "N° de client", "value": "6012345678", "type": 0},
+                {"name": "Code confidentiel", "value": "4471", "type": 1}],
+     "login": {"uris": [{"match": null, "uri": "https://espace-client.edf.fr/login"},
+                        {"match": null, "uri": "androidapp://fr.edf.app"}],
+               "username": "adrien@exemple.fr", "password": "Kq7!vR2m#Lx9wT",
+               "totp": "otpauth://totp/EDF:adrien?secret=JBSWY3DPEHPK3PXP&issuer=EDF"}},
+    {"id": "2", "folderId": "f-banque", "type": 1, "name": "Banque", "notes": null, "favorite": false,
+     "login": {"uris": [{"uri": "credit-agricole.fr"}], "username": "81204977", "password": "730519", "totp": null}},
+    {"id": "3", "folderId": null, "type": 2, "name": "Code du portail", "notes": "4 8 1 5 #", "secureNote": {"type": 0}},
+    {"id": "4", "folderId": null, "type": 3, "name": "Visa", "card": {"number": "4111111111111111"}},
+    {"id": "5", "folderId": null, "type": 4, "name": "Identité", "identity": {"firstName": "Adrien"}}
+  ]
+}

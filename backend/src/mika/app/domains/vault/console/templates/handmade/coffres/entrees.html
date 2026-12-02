@@ -1,0 +1,41 @@
+{# Outils › Coffres › Entrées (app/domains/vault/console/tabs.py, ADR 0329, lot D ; la maquette : entrees.html). « Les
+   entrées de » (?qui=) et une recherche (?q= : un nom, une clé, un site — jamais l'identifiant) ; la vue (toutes,
+   partagées, à revoir) est le bouton à choix au bout de la barre d'onglets. Une ligne par entrée, la plus récemment
+   servie d'abord, paginée ; elle mène à sa fiche. Ni l'identifiant, ni une valeur, ni Révéler, ni Copier. #}
+{% import "handmade/coffres/_coffres.html" as cf %}
+{% from "_navigation.html" import pager as pages %}
+<div class="now-page" data-tab="coffres/entrees">
+  <div class="cf-bar">
+    {{ cf.chips(chips, "Les entrées de") }}
+    <form class="cf-search" role="search" method="get" action="">
+      {% if who %}<input type="hidden" name="qui" value="{{ who }}">{% endif %}{% if view != 'toutes' %}<input type="hidden" name="vue" value="{{ view }}">{% endif %}
+      <label class="sr" for="cf-q">Chercher une entrée</label><input id="cf-q" type="search" name="q" value="{{ text }}" placeholder="Chercher : un nom, un site…" autocomplete="off">
+    </form>
+  </div>
+  {% if lede %}<p class="person-tab-note">{{ lede }}</p>{% endif %}
+  <section class="now-card hm-table-card table-block" aria-label="Entrées">
+    <div class="hm-table-wrap cf-frame" tabindex="0" role="region" aria-label="Entrées">
+      <table class="hm-table cf-rt cf-entries">
+        <thead><tr><th scope="col">Entrée</th><th scope="col">À qui</th><th scope="col">Catégorie</th><th scope="col">Sites</th><th scope="col">Pour elle</th><th scope="col">Partagée avec</th><th scope="col">Apps et services</th><th scope="col">Dernier usage</th></tr></thead>
+        <tbody>
+          {% for x in rows %}
+          <tr>
+            <td data-l="Entrée"><a class="cf-ent" href="{{ x.e.href }}">{{ cf.av(x.e) }}<span><b>{{ x.e.name }}</b><small>{{ x.e.kind }}</small></span></a>{% if x.health %}<span class="cf-tags">{% for t in x.health %}{{ cf.tag(t[0], t[1]) }}{% endfor %}</span>{% endif %}</td>
+            <td data-l="À qui"><a href="{{ x.who_href }}">{{ x.who }}</a></td>
+            <td data-l="Catégorie">{{ cf.cat(x.cat) }}</td>
+            <td data-l="Sites">{{ cf.sites(x.sites, x.note) }}</td>
+            <td data-l="Pour elle">{{ cf.lv(x.level) }}</td>
+            <td data-l="Partagée avec">{% for s in x.shared %}<a href="{{ s.href }}">{{ s.name }}</a> <span class="now-muted">· {{ s.how }}</span>{% if not loop.last %}<br>{% endif %}{% else %}<span class="now-muted cf-nil">—</span>{% endfor %}</td>
+            <td data-l="Apps et services">{{ x.apps|join(", ") }}{% if x.asked %}{% if x.apps %}, {% endif %}<span class="warn">{{ x.asked }} (demande)</span>{% endif %}{% if not x.apps and not x.asked %}<span class="now-muted cf-nil">—</span>{% endif %}</td>
+            <td data-l="Dernier usage" class="fit">{{ x.last or "—" }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="8"><p class="now-empty">{% if empty %}Aucun coffre encore : chacun ouvre le sien dans son espace.{% elif text %}Aucune entrée ne répond à « {{ text }} ».{% else %}Aucune entrée ici.{% endif %}</p></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="hm-pager">{{ pages(pager) }}</div>
+    <details class="person-list-help"><summary>Comprendre cette liste</summary><p>Une entrée est à une personne qui a un compte. Ce qu'elle peut en faire vient de sa catégorie, ou de l'entrée elle-même quand elle est réglée à part (souligné en pointillé). La console ne montre ni l'identifiant, ni le mot de passe, ni la clé, ni la note, ni le code 2FA : ni Révéler ni Copier ici. Une ligne mène à la fiche de l'entrée : ses sites, ses partages, les apps qui s'en servent et son historique. Les plus récemment servies viennent d'abord.</p></details>
+  </section>
+</div>

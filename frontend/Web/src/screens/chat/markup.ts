@@ -5,6 +5,7 @@
  * que `renderProMarkdown` échappe en entier avant de poser ses propres balises.
  */
 import type { AgendaCardData } from "../agenda/chat";
+import { isVaultCapability, vaultApprovalCard } from "../coffre/chat";
 import { parseBlocks, parseInline } from "../../ui/inlineMarkup";
 import { renderProMarkdown } from "../../ui/proMarkdown";
 import { noteLine } from "../../ui/messageNotes";
@@ -110,6 +111,10 @@ export interface ThreadView {
    * qui s'ouvrent dans l'écran Carte (`map/cards.ts::miniCard`) ; aucune : rien.
    */
   mapCards?: (msg: StoredMessage) => string;
+  /** Ses notes du coffre (ADR 0329 : `vault`, `vault_code`) : la ligne au-dessus de sa bulle, la carte dessous
+   *  (`screens/coffre/chat.ts`) ; aucune : rien. */
+  vaultNotes?: (msg: StoredMessage) => string;
+  vaultCards?: (msg: StoredMessage) => string;
   /** Le message que la palette vient de montrer (sa `messageKey`) : surligné un instant. */
   found?: string;
   /** Ce navigateur garde-t-il la copie de cette pièce envoyée (`files.ts::localKey`) ? */
@@ -259,13 +264,15 @@ export function mikaMessage(msg: StoredMessage, view: ThreadView, carded: boolea
         .join("");
   const files = complete && msg.files?.length ? bubbleFiles(herFiles(msg.files), messageKey(msg), "mika") : "";
   const maps = complete && view.mapCards ? view.mapCards(msg) : "";
+  const vault = complete && view.vaultCards ? view.vaultCards(msg) : "";
+  const vaultLine = view.vaultNotes ? view.vaultNotes(msg) : "";
   const judged = complete && !msg.inner && typeof msg.id === "number" ? verdictButtons(msg, msg.id, view.api, view.operator) : "";
   const label = [clock(msg.ts), ...(pro ? ["mode pro"] : []), ...(msg.inner ? ["pensée à voix haute"] : [])].join(" · ");
   let out = "";
   // une réponse pro relue sans sa carte en direct (qui ne survit pas à un rechargement) : ses outils, repliés
   if (pro && !carded && msg.tools?.length) out += historyTools(msg.tools);
   const at = msgAttrs(msg, view.found);
-  out += `<div class="msg ${pro ? "pro" : "her"}${at.found}"${at.key}>${mikaAvatar("sm")}<div class="msg-col">${locationNote(msg)}${bubbles}${files}${maps}
+  out += `<div class="msg ${pro ? "pro" : "her"}${at.found}"${at.key}>${mikaAvatar("sm")}<div class="msg-col">${locationNote(msg)}${vaultLine}${bubbles}${files}${maps}${vault}
     <div class="msg-meta">${h(label)}${judged}</div></div></div>`;
   if (view.operator && msg.verdictNote) out += sysNote(`Ce qu'elle aurait dû dire : ${msg.verdictNote}`, "her");
   const error = typeof msg.id === "number" ? view.verdictErrors.get(msg.id) : undefined;
@@ -413,6 +420,8 @@ function agendaApprovalCard(state: ApprovalsState, card: ApprovalCard, now: numb
 export interface CardKind {
   capability: string;
   draft: string;
+  /** Ce que la carte peut décider d'autre qu'accepter ou refuser (`share` : partager durablement, ADR 0329). */
+  choices?: string[];
 }
 
 /** Où se décide une carte qui part ailleurs : l'adresse de son brouillon, le nom de l'écran, son icône. */
@@ -446,7 +455,8 @@ export function cardKinds(items: unknown): Map<number, CardKind> {
     if (!raw || typeof raw !== "object") continue;
     const r = raw as Record<string, unknown>;
     if (typeof r.id !== "number" || typeof r.capability !== "string") continue;
-    out.set(r.id, { capability: r.capability, draft: typeof r.draft === "string" ? r.draft : "" });
+    const choices = Array.isArray(r.choices) ? r.choices.filter((c): c is string => typeof c === "string" && c.length <= 20) : [];
+    out.set(r.id, { capability: r.capability, draft: typeof r.draft === "string" ? r.draft : "", ...(choices.length ? { choices } : {}) });
   }
   return out;
 }
@@ -507,7 +517,12 @@ export function approvalsMarkup(
       summarized = true;
     }
     const event = opts.agenda?.get(card.id);
-    out.push(to ? linkCard(card, to) : event ? agendaApprovalCard(state, card, now, opts.open.has(card.id), event) : approvalCard(state, card, now, opts.open.has(card.id)));
+    const capability = opts.kinds?.get(card.id)?.capability;
+    out.push(to ? linkCard(card, to)
+      : event ? agendaApprovalCard(state, card, now, opts.open.has(card.id), event)
+        : isVaultCapability(capability) ? vaultApprovalCard(state, card, now, opts.open.has(card.id), capability ?? "",
+          24, opts.kinds?.get(card.id)?.choices ?? [])
+          : approvalCard(state, card, now, opts.open.has(card.id)));
   });
   return out.join("");
 }

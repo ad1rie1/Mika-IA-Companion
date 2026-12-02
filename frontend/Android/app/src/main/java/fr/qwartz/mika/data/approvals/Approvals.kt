@@ -41,6 +41,8 @@ data class ApprovalView(
     /** Ce qu'elle veut faire et son brouillon (une carte qui se décide ailleurs, ADR 0191 : `ui/chat/ChatTray`). */
     val capability: String = "",
     val draft: String = "",
+    /** Les décisions qu'elle propose en plus (`share` : « Partager durablement » une demande du coffre). */
+    val choices: List<String> = emptyList(),
 )
 
 /**
@@ -96,6 +98,7 @@ object Approvals {
         val hint = when {
             waiting == ApprovalDecision.ACCEPT -> "Accord envoyé…"
             waiting == ApprovalDecision.REFUSE -> "Refus envoyé…"
+            waiting == ApprovalDecision.SHARE -> "Partage envoyé…"
             !online -> "Hors ligne : tu pourras décider au retour de la connexion."
             expired -> "Le délai est passé : seul le refus reste possible."
             blocked != null -> null // la raison est dite juste au-dessus
@@ -118,6 +121,7 @@ object Approvals {
             expiresAt = card.expiresAt,
             capability = card.capability,
             draft = card.draft,
+            choices = card.choices,
         )
     }
 
@@ -165,6 +169,7 @@ object Approvals {
         MikaProtocol.APPROVAL_BLOCKED -> "Ça ne peut pas partir tel quel : rien n'est parti."
         MikaProtocol.APPROVAL_EXPIRED -> "Trop tard, la demande a expiré : rien n'est parti."
         MikaProtocol.APPROVAL_FORBIDDEN -> "Ce n'est pas à toi d'en décider : rien n'est parti."
+        MikaProtocol.APPROVAL_INVALID -> "Ce choix n'est pas proposé pour cette demande : rien n'est parti."
         else -> "Décision non prise : rien n'est parti."
     }
 

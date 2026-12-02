@@ -6,6 +6,7 @@ import fr.qwartz.mika.data.moi.mail.MailBox
 import fr.qwartz.mika.data.moi.teams.TeamsAccount
 import fr.qwartz.mika.data.moi.tools.Service
 import fr.qwartz.mika.data.moi.tools.Services
+import fr.qwartz.mika.data.moi.vault.VaultAccess
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -29,27 +30,45 @@ val SHARE_LEVELS: List<Pair<String, String>> = listOf(
     Levels.USE to "S'en servir",
 )
 
-/** Un service se partage pour lire ou pour s'en servir, jamais « préparer » (le serveur refuserait : 400). */
-fun shareLevelsFor(kind: String): List<Pair<String, String>> =
-    SHARE_LEVELS.filter { (k, _) -> kind != ShareKinds.MCP || k != Levels.PREPARE }
+/** Les niveaux d'un partage du Coffre (les siens, `SHARES` du serveur) : la révéler et la copier ; en plus, la changer. */
+val VAULT_SHARE_LEVELS: List<Pair<String, String>> = listOf(
+    VaultAccess.USE to "Utiliser",
+    VaultAccess.EDIT to "Modifier",
+)
 
-/** « Lire », « Lire et préparer », « S'en servir » ; « Propriétaire » pour la sienne. */
+/** Un service se partage pour lire ou pour s'en servir, jamais « préparer » (le serveur refuserait : 400) ; le Coffre
+ *  a les siens. */
+fun shareLevelsFor(kind: String): List<Pair<String, String>> =
+    if (kind == ShareKinds.VAULT) VAULT_SHARE_LEVELS else SHARE_LEVELS.filter { (k, _) -> kind != ShareKinds.MCP || k != Levels.PREPARE }
+
+/** « Lire », « Lire et préparer », « S'en servir », « Utiliser », « Modifier » ; « Propriétaire » pour la sienne. */
 fun shareWords(level: String): String =
-    if (level == Levels.OWNER) "Propriétaire" else SHARE_LEVELS.firstOrNull { it.first == level }?.second ?: level
+    if (level == Levels.OWNER) "Propriétaire" else (SHARE_LEVELS + VAULT_SHARE_LEVELS).firstOrNull { it.first == level }?.second ?: level
 
 fun kindWords(kind: String): String = when (kind) {
     ShareKinds.TEAMS -> "Compte Teams"
     ShareKinds.MCP -> "Service"
     ShareKinds.AGENDA -> "Agenda"
+    ShareKinds.VAULT -> "Coffre"
     else -> "Boîte"
 }
 
-/** « Boîte « Pro » », « Service « meteo » ». */
-fun whatLabel(kind: String, title: String): String = "${kindWords(kind)} « $title »"
+/** « Boîte « Pro » », « Service « meteo » », « Coffre « EDF » » ; une catégorie du Coffre (le serveur la nomme déjà
+ *  « catégorie « Famille » ») : « Coffre · catégorie « Famille » ». */
+fun whatLabel(kind: String, title: String): String =
+    if (kind == ShareKinds.VAULT && title.startsWith(VAULT_CATEGORY_TITLE)) "${kindWords(kind)} · $title" else "${kindWords(kind)} « $title »"
+
+/** Le début du nom que le serveur donne au partage d'une catégorie du Coffre (`app/domains/vault/sharing.py`). */
+private const val VAULT_CATEGORY_TITLE = "catégorie « "
 
 /** Ce que la personne pourra, dit en une phrase (la fenêtre « Partager »). */
 fun sharePhrase(kind: String, title: String, person: String, level: String): String {
     val first = firstName(person).ifEmpty { person }
+    if (kind == ShareKinds.VAULT) {
+        val what = if (title.startsWith(VAULT_CATEGORY_TITLE)) "toute la $title" else "« $title »"
+        val more = if (level == VaultAccess.EDIT) ", et en changer la valeur" else ""
+        return "$first pourra révéler et copier $what dans son Coffre (« Partagées avec moi »)$more."
+    }
     val where = when (kind) {
         ShareKinds.MCP -> "dans ses Outils"
         ShareKinds.TEAMS -> "dans son Teams"
@@ -96,13 +115,14 @@ fun shareGone(share: GivenShare, people: List<Person>, common: Boolean): Boolean
 }
 
 /** Ce qu'ouvre ce qu'on te partage : une boîte dans Mail, un compte dans Teams, un service sur sa page, un agenda dans
- *  l'Agenda. */
-enum class ShareOpens { MAIL, TEAMS, SERVICE, AGENDA }
+ *  l'Agenda, une entrée ou une catégorie dans le Coffre. */
+enum class ShareOpens { MAIL, TEAMS, SERVICE, AGENDA, VAULT }
 
 fun openOf(kind: String): ShareOpens = when (kind) {
     ShareKinds.TEAMS -> ShareOpens.TEAMS
     ShareKinds.MCP -> ShareOpens.SERVICE
     ShareKinds.AGENDA -> ShareOpens.AGENDA
+    ShareKinds.VAULT -> ShareOpens.VAULT
     else -> ShareOpens.MAIL
 }
 

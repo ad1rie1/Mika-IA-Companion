@@ -16,7 +16,7 @@ L'inspecteur dessine la file sans nommer ni plugin ni faculté.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from mika.app.handmade import approval_sources
@@ -84,6 +84,25 @@ class Waiting:
             got = ui.inspection.badge(spec) if spec is not None else None
             total += int(got[0]) if got else 0
         return total + sum(queue.count(ui, kinds) for queue in QUEUES if queue.count is not None)
+
+    def decider(self, ui: UI, capability: str, args: Mapping[str, Any], handle: str) -> str:
+        """Qui décide d'une demande quand ce n'est pas l'opérateur ``handle`` (son nom ; vide : il décide) — ce que dit
+        la part de son domaine (``QueuePart.deciders`` : une demande sur le coffre de quelqu'un, ADR 0329)."""
+        for queue in QUEUES:
+            fn = queue.deciders.get(capability)
+            if fn is not None:
+                return str(fn(ui, args, handle) or "")
+        return ""
+
+    def choices(self, ui: UI, capability: str, args: Mapping[str, Any], handle: str
+                ) -> list[tuple[str, Mapping[str, Any], str]]:
+        """Ce que l'opérateur peut décider d'autre d'une demande (``QueuePart.choices``) : (clé d'une action, valeurs
+        posées, titre)."""
+        for queue in QUEUES:
+            fn = queue.choices.get(capability)
+            if fn is not None:
+                return list(fn(ui, args, handle) or ())
+        return []
 
     def about(self, ui: UI, context: str) -> tuple[str, str | None]:
         """Ce que concerne une demande, dit simplement (« Adrien », « projet n° 61 », « Teams »), et la fiche où ça

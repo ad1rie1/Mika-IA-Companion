@@ -115,9 +115,14 @@ touristiques (`tourisme`), Avis (`avis`), Réchauffage des caches (`rechauffage`
   du moteur appliquée, jamais une recopie.
 - Le tableau d'un agenda se règle ici (`?regler=1`, `POST /admin/reglages/droits/agenda`, audité
   `console.droits.agenda` ; sa part : `app/domains/agenda/console/rights.py`).
+- **Coffres** (ADR 0329) : une colonne par coffre, ses catégories et ses entrées réglées à part (`RightsSort.body`) ;
+  le tableau de chacune se règle ici (`?detail=coffre:categorie:<n>&regler=1`, `POST /admin/reglages/droits/coffre`,
+  audité `console.droits.coffre`). Sa ligne par défaut est le niveau de son propriétaire : une ligne ne le dépasse
+  jamais — refusée à l'enregistrement, ramenée au calcul si le propriétaire baisse son niveau ensuite —, et il ne
+  peut que baisser (écrit alors dans son coffre). Sa part : `app/domains/vault/console/rights.py`.
 - **Partages** : une ligne par partage ; « Retirer » une boîte, un compte Teams ou un agenda
   (`POST /admin/reglages/droits/partages`, par l'écriture de son propriétaire, `app/me/sharing.py::write_share`) ; un
-  service se retire sur ses lignes d'accès.
+  service se retire sur ses lignes d'accès, une entrée du coffre sur sa fiche (`ConsolePart.unshared`).
 
 ## Canaux (`canaux`, ADR 0132, 0134)
 

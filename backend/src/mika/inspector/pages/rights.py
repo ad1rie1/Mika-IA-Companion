@@ -147,8 +147,8 @@ def grants(ui: Any, audience: Any, kind: str) -> list[tuple[RightsSpec, list[Gra
 
 
 @TABS.tab("reglages.droits", title="Droits", group="Droits", order=2500,
-          description="Qui peut quoi : les services, les projets et leurs apps, ce qu'elle envoie à ta place — par "
-                      "personne et par ressource, avec la ligne qui en décide.")
+          description="Qui peut quoi : les services, les projets et leurs apps, ce qu'elle envoie à ta place, les "
+                      "agendas et les coffres — par personne et par ressource, avec la ligne qui en décide.")
 async def rights_page(ui: Any, request: Request) -> Any:
     blocks: list[Block] = []
     for _spec, found in tables(ui):

@@ -12,7 +12,10 @@ conclut par ``{"result": …}`` ou ``{"error": …}``. ``print`` va au journal.
 ``action(api, nom, args)``. L'hôte ne demande que les fonctions déclarées. Sa
 base (``api.query``, ``api.execute``), c'est l'hôte qui l'interroge pour elle.
 Pendant un écran ou une action d'écran, ``api.user`` dit qui regarde
-(``{"key", "name"}``, ADR 0322) ; ``None`` le reste du temps.
+(``{"key", "name"}``, ADR 0322) ; ``None`` le reste du temps. Le coffre
+(ADR 0329) : ``api.password``, ``api.totp``, ``api.credentials`` rendent une
+référence, que l'hôte remplace en envoyant une requête — la valeur ne vient
+jamais ici ; ``api.login``, l'identifiant.
 """
 
 import json
@@ -88,16 +91,46 @@ class Api:
     def signal(self, summary, pertinence=0.3, emotion=""):
         host("signal", summary=str(summary), pertinence=float(pertinence), emotion=str(emotion))
 
-    def http_get(self, url, headers=None):
+    def http_get(self, url, headers=None, auth=None):
         """Le texte d'une page ou d'une API ; une erreur HTTP lève une exception."""
-        return host("http_get", url=str(url), headers=dict(headers or {}))
+        return host("http_get", url=str(url), headers=dict(headers or {}), auth=_auth(auth))
 
-    def http(self, url, method="GET", headers=None, json=None, form=None, body=None, binary=False, timeout=None):
-        """Une requête entière : toute méthode, un corps (json, form ou body), ses en-têtes ; rend
-        {status, ok, url, headers, text (ou base64 avec binary=True), truncated} — une erreur HTTP est une réponse."""
+    def http(self, url, method="GET", headers=None, json=None, form=None, body=None, binary=False, timeout=None,
+             auth=None):
+        """Une requête entière : toute méthode, un corps (json, form ou body), ses en-têtes, une authentification
+        Basic (``auth`` : ``api.credentials(clé)``, ou (identifiant, mot de passe)) ; rend {status, ok, url, headers,
+        text (ou base64 avec binary=True), truncated} — une erreur HTTP est une réponse."""
         return host("http", url=str(url), method=str(method), headers=dict(headers or {}), json=json,
                     form=dict(form) if form is not None else None, body=None if body is None else str(body),
-                    binary=bool(binary), timeout=timeout)
+                    binary=bool(binary), timeout=timeout, auth=_auth(auth))
+
+    # le coffre (ADR 0329) : une référence, jamais la valeur — l'hôte la remplace en envoyant une requête
+    def password(self, key):
+        """Une référence au mot de passe (ou à la clé) de l'entrée ``key`` du coffre, à poser dans une requête."""
+        return host("vault", key=str(key), part="password")
+
+    def totp(self, key):
+        """Une référence au code 2FA du moment de l'entrée ``key``, calculé quand la requête part."""
+        return host("vault", key=str(key), part="totp")
+
+    def credentials(self, key):
+        """Une référence à « identifiant:mot de passe » de l'entrée ``key``, pour l'authentification Basic
+        (``auth=``)."""
+        return host("vault", key=str(key), part="credentials")
+
+    def login(self, key):
+        """L'identifiant de l'entrée ``key``, en clair."""
+        return host("vault", key=str(key), part="login")
+
+
+def _auth(auth):
+    """Une authentification Basic telle que l'hôte la reçoit : une référence (``api.credentials``) ou deux
+    textes."""
+    if auth is None:
+        return None
+    if isinstance(auth, (list, tuple)):
+        return [str(x) for x in auth]
+    return str(auth)
 
 
 class Printer:

@@ -4,6 +4,10 @@ secrets scellés), jamais dans le journal ; le hub la relit à chaque usage.
 Ce que l'opérateur dit d'abord, c'est **à quoi sert le serveur, pour elle** : la ligne de son catalogue. Puis
 comment le joindre (une adresse, ou une commande sur cette machine), qui peut quoi — ses lignes d'accès, lues de haut
 en bas, et la ligne par défaut (ADR 0131) —, et ses bornes.
+
+Son jeton, un en-tête ou une variable peuvent être **pris dans le coffre** (``vault``, ADR 0329) au lieu d'être
+collés : une entrée du coffre de qui l'a branché, que le hub ouvre au moment de se connecter. Ce que la fiche en garde
+n'est qu'une référence (le numéro de l'entrée, son coffre), jamais la valeur.
 """
 
 from __future__ import annotations
@@ -56,6 +60,39 @@ class AccessRule(ToolRule):
 #: à qui est un service (ADR 0192) : une personne qui a un compte, par la clé de sa personne
 OWNER = re.compile(r"^personne:[A-Za-z0-9_.:@-]{1,120}$")
 
+#: où va un secret pris dans le coffre (ADR 0329) : le jeton de l'authentification, un en-tête nommé, une variable
+VAULT_TOKEN, VAULT_HEADER, VAULT_VAR = "jeton", "entete:", "variable:"
+VAULT_TARGET = re.compile(r"^(jeton|entete:[A-Za-z0-9-]{1,64}|variable:[A-Za-z_][A-Za-z0-9_]{0,63})$")
+#: les secrets d'un service pris dans le coffre, au plus
+VAULT_MAX = 20
+
+
+class VaultSecret(BaseModel):
+    """Un secret d'un service pris dans le coffre (ADR 0329) au lieu d'être collé : où il va (``target`` : le jeton,
+    ``entete:<Nom>``, ``variable:<NOM>``), l'entrée (son numéro dans la base du coffre), le coffre où elle est
+    (``owner`` : « personne:<clé> », celui de qui l'a branché — le propriétaire du service quand il en a un), pour un
+    en-tête ce qui précède la valeur (« Bearer »), et l'hôte de l'adresse du service quand on l'a choisie (``host`` ;
+    vide : un service lancé ici) — une adresse qui mène ailleurs ne l'emporte pas sans qu'on la redonne (ADR 0236).
+    Aucune valeur : le hub ouvre l'entrée en se connectant."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    target: str
+    entry: int = Field(ge=1)
+    owner: str
+    prefix: str = Field(default="", max_length=40)
+    host: str = Field(default="", max_length=260)
+
+    @model_validator(mode="after")
+    def _shape(self) -> VaultSecret:
+        if not VAULT_TARGET.fullmatch(self.target):
+            raise ValueError("pris dans le coffre : « jeton », « entete:<Nom> » ou « variable:<NOM> »")
+        if not OWNER.fullmatch(self.owner):
+            raise ValueError("pris dans le coffre : le coffre de qui, « personne:<clé> »")
+        if any(c in self.prefix for c in "\r\n") or (self.prefix and not self.target.startswith(VAULT_HEADER)):
+            raise ValueError("pris dans le coffre : un préfixe d'une ligne, pour un en-tête seulement")
+        return self
+
 
 class McpServer(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -96,6 +133,12 @@ class McpServer(BaseModel):
         label="En-têtes", group="Connexion", secret=True, order=15, only=_REMOTE,
         help="« Nom: valeur », un par ligne ou séparés par « ; » (comme Claude Code). Chiffrés, jamais réaffichés ; "
              "vide : inchangés.")] = ""
+    vault: Annotated[tuple[VaultSecret, ...], Knob(
+        label="Pris dans le coffre", group="Connexion", order=16,
+        help="Le jeton, un en-tête ou une variable pris dans une entrée du coffre de qui l'a branché, au lieu d'être "
+             "collés : ouverte au moment de se connecter, quel que soit ce qu'elle en fait ; le service figure sur "
+             "l'entrée et chaque connexion s'inscrit à son historique. Pris dans le coffre, il passe avant ce qui est "
+             "collé.")] = ()
     ca_file: Annotated[str, Knob(
         label="Autorité de certification", group="Connexion", order=15, only=_REMOTE,
         help="Le chemin d'un certificat d'autorité (.pem) pour un serveur de ton réseau signé par ta propre "
@@ -157,6 +200,29 @@ class McpServer(BaseModel):
             raise ValueError("« à qui » : vide (un des siens) ou « personne:<clé> »")
         return self
 
+    @model_validator(mode="after")
+    def _vault(self) -> McpServer:
+        """Ce qui est pris dans le coffre : une cible chacun, qui va avec la façon de le joindre, et le coffre de son
+        propriétaire quand il en a un (ADR 0329)."""
+        targets = [v.target for v in self.vault]
+        if len(targets) > VAULT_MAX:
+            raise ValueError(f"pris dans le coffre : {VAULT_MAX} au plus")
+        if len(set(targets)) != len(targets):
+            raise ValueError("pris dans le coffre : chaque jeton, en-tête ou variable une fois")
+        host = "" if self.local else url_hostname(self.url)
+        for v in self.vault:
+            if v.host != host:
+                raise ValueError("pris dans le coffre : choisi pour une autre adresse — redonne-le pour celle-ci")
+            if v.target == VAULT_TOKEN and (self.local or self.auth == "aucune"):
+                raise ValueError("pris dans le coffre : un jeton va avec une authentification (jeton ou en-tête nommé)")
+            if v.target.startswith(VAULT_HEADER) and self.local:
+                raise ValueError("pris dans le coffre : un en-tête va à un service joint par son adresse")
+            if v.target.startswith(VAULT_VAR) and not self.local:
+                raise ValueError("pris dans le coffre : une variable va à un service lancé ici")
+            if self.owner and v.owner != self.owner:
+                raise ValueError("pris dans le coffre : une entrée du coffre de qui l'a branché, rien d'autre")
+        return self
+
     @property
     def local(self) -> bool:
         return self.transport == "local"
@@ -174,7 +240,7 @@ class McpServer(BaseModel):
                     if not shared_path(line)[0].startswith("/")]
         else:
             out += url_problems(self.url)
-            if self.auth != "aucune" and not self.token:
+            if self.auth != "aucune" and not self.token and not self.from_vault(VAULT_TOKEN):
                 out.append("un jeton")
             if self.auth == "entete" and not HEADER.fullmatch(self.header):
                 out.append("un nom d'en-tête (lettres, chiffres, -)")
@@ -186,8 +252,13 @@ class McpServer(BaseModel):
     def ready(self) -> bool:
         return not self.problems()
 
+    def from_vault(self, target: str) -> VaultSecret | None:
+        """Ce qui est pris dans le coffre pour cette cible (``jeton``, ``entete:<Nom>``, ``variable:<NOM>``)."""
+        return next((v for v in self.vault if v.target == target), None)
+
     def headers(self) -> dict[str, str]:
-        """Les en-têtes de chaque requête : les siens (``secret_headers``), puis le jeton de son authentification."""
+        """Les en-têtes de chaque requête : les siens (``secret_headers``), puis le jeton de son authentification —
+        ce qui est collé ; ce qui est pris dans le coffre, le hub l'ajoute en se connectant (``McpHub``)."""
         out = {}
         for part in _header_lines(self.secret_headers):
             name, sep, value = part.partition(":")
@@ -211,7 +282,7 @@ class McpServer(BaseModel):
     def connection(self) -> str:
         """Ce qui décide d'une connexion (une session ouverte avec d'autres réglages est fermée)."""
         data = self.model_dump(include={"transport", "url", "auth", "token", "header", "secret_headers", "ca_file",
-                                        "command", "args", "env", "secret_env", "network", "shared"})
+                                        "command", "args", "env", "secret_env", "network", "shared", "vault"})
         return hashlib.sha256(canonical_json(data).encode()).hexdigest()
 
 
@@ -253,6 +324,14 @@ def private_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     if mapped is not None:
         ip = mapped
     return ip.is_loopback or ip.is_private or ip.is_link_local
+
+
+def url_hostname(url: str) -> str:
+    """L'hôte d'une adresse, en minuscules ; vide si elle est illisible."""
+    try:
+        return (urlsplit(url.strip()).hostname or "").lower()
+    except ValueError:
+        return ""
 
 
 def url_problems(url: str) -> list[str]:

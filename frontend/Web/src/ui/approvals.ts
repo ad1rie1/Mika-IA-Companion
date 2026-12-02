@@ -200,6 +200,7 @@ const RESULT_MESSAGES: Record<string, string> = {
   blocked: "Cette demande ne peut pas partir telle quelle.",
   expired: "Trop tard : cette demande a expiré.",
   forbidden: "Ce n'est pas à toi de décider de cette demande.",
+  invalid: "Cette carte ne propose pas ce choix.",
 };
 
 /** Ce qui est dit pour un statut inconnu : un refus, jamais un succès. */
@@ -213,6 +214,12 @@ export function resultMessage(status: unknown): string {
       Object.prototype.hasOwnProperty.call(RESULT_MESSAGES, status))
     ? RESULT_MESSAGES[status]
     : UNEXPECTED_RESULT;
+}
+
+/** Le sort d'une décision, selon ce qu'on a choisi : un partage durable accepté (`share`, ADR 0329) le dit ainsi. */
+export function resultMessageFor(status: unknown, decision: ApprovalDecision | undefined): string {
+  if (status === "approved" && decision === "share") return "Partagé durablement — l'entrée est dans son Coffre, pour s'en servir.";
+  return resultMessage(status);
 }
 
 /** La décision a été prise en compte (acceptée ou refusée), quelle qu'elle soit. */
@@ -310,7 +317,8 @@ export function decisionFrame(
   const card = state.cards.find((c) => c.id === id);
   if (!card) return null;
   const controls = cardControls(state, card, nowMs);
-  const allowed = decision === "accept" ? controls.accept : controls.refuse;
+  // un autre choix que la carte propose (partager durablement) vaut un accord : ses mêmes conditions
+  const allowed = decision === "refuse" ? controls.refuse : controls.accept;
   return allowed ? approvalFrame(card, decision) : null;
 }
 

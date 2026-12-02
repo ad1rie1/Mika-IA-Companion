@@ -49,6 +49,20 @@ data class AccessLine(
     val tools: List<String> = emptyList(),
 )
 
+/**
+ * Ce qu'un service prend dans ton coffre (ADR 0329) : [target] (`entete:<Nom>` ; la console vise aussi `jeton` et
+ * `variable:<NOM>`), l'entrée ([entry], son [name]), ce qui précède la valeur ([prefix], `Bearer `) ; [ok] : l'entrée
+ * est encore dans ton coffre et accepte le service. Jamais la valeur.
+ */
+@Serializable
+data class ServiceVault(
+    val target: String = "",
+    val entry: Int = 0,
+    val name: String = "",
+    val prefix: String = "",
+    val ok: Boolean = false,
+)
+
 /** Un de tes services : distant, à toi ; [headers] : des en-têtes sont gardés (jamais rendus). */
 @Serializable
 data class Service(
@@ -58,6 +72,8 @@ data class Service(
     val enabled: Boolean = true,
     val url: String = "",
     val headers: Boolean = false,
+    /** Ses en-têtes pris dans ton coffre (ADR 0329). */
+    val vault: List<ServiceVault> = emptyList(),
     /** `jamais`, `connecte`, `erreur`, `panne`, `incomplet`, `inactif`. */
     val state: String = "jamais",
     val detail: String = "",

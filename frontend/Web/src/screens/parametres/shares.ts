@@ -12,16 +12,26 @@ import type { Host, Page } from "../../shared/settings";
 import { openShareModal, shareables, shareWords, whatLabel } from "../../shared/sharing";
 import * as store from "../../shared/store";
 
-const KIND_ICONS: Record<ShareKind, IconName> = { mail: "mail", teams: "teams", mcp: "server", agenda: "agenda" };
+const KIND_ICONS: Record<ShareKind, IconName> = { mail: "mail", teams: "teams", mcp: "server", agenda: "agenda", coffre: "key" };
 
 function subOf(kind: ShareKind, key: string): string {
   return shareables().find((s) => s.kind === kind && s.key === key)?.sub ?? "";
 }
 
+/** Où s'ouvre un partage du coffre (ADR 0329) : l'entrée dans le Coffre — la tienne sur son onglet Partages, celle
+ *  qu'on te partage dans « Partagées avec moi » ; une catégorie, sa vue (la tienne) ou « Partagées avec moi ». */
+export function vaultOpenOf(key: string, mine: boolean): string {
+  const m = /^(entree|categorie):(\d{1,18})$/.exec(key);
+  if (!m) return "#coffre";
+  if (m[1] === "entree") return mine ? `#coffre/tout/${m[2]}/partages` : `#coffre/recus/${m[2]}`;
+  return mine ? `#coffre/cat-${m[2]}` : "#coffre/recus";
+}
+
 /** Où s'ouvre ce qu'on te partage : une boîte dans Mail, un compte dans Teams, un service sur sa fiche (Paramètres ›
- *  Services MCP, « Partagé avec toi »). */
+ *  Services MCP, « Partagé avec toi »), une entrée du coffre dans « Partagées avec moi ». */
 export function openOf(kind: ShareKind, key: string): string {
   if (kind === "agenda") return "#agenda/semaine";
+  if (kind === "coffre") return vaultOpenOf(key, false);
   return kind === "mail" ? "#mail/messages" : kind === "teams" ? "#teams/discussions" : `#parametres/mcp/${encodeURIComponent(key)}`;
 }
 
@@ -52,8 +62,8 @@ function givenTable(given: readonly GivenShare[]): string {
     .map((s, i) => {
       const sub = subOf(s.kind, s.key);
       return `<tr><td><div class="row">${ico(KIND_ICONS[s.kind], "sm")}<div><b>${h(whatLabel(s.kind, s.title))}</b>${sub ? `<div class="tiny muted">${h(sub)}</div>` : ""}</div></div></td>
-        <td><div class="row">${personAvatar(s.name, "sm")}${h(s.name)}</div></td><td><span class="tag accent">${h(shareWords(s.level))}</span></td>
-        <td class="actions"><button class="btn xs" type="button" data-act="share-edit" data-i="${i}">Modifier</button> <button class="btn xs ghost danger" type="button" data-act="share-remove" data-i="${i}">Retirer</button></td></tr>`;
+        <td><div class="row">${personAvatar(s.name, "sm")}${h(s.name)}</div></td><td><span class="tag accent">${h(s.level_label || shareWords(s.level))}</span></td>
+        <td class="actions">${s.kind === "coffre" ? `<a class="btn xs ghost" href="${h(vaultOpenOf(s.key, true))}">Ouvrir</a> ` : ""}<button class="btn xs" type="button" data-act="share-edit" data-i="${i}">Modifier</button> <button class="btn xs ghost danger" type="button" data-act="share-remove" data-i="${i}">Retirer</button></td></tr>`;
     })
     .join("")}</tbody></table>`;
 }
@@ -63,7 +73,7 @@ function receivedTable(): string {
   if (!received.length) return `<p class="small muted share-none">Personne ne te partage rien pour l'instant.</p>`;
   return `<table class="tbl"><thead><tr><th>Quoi</th><th>De</th><th>Ce que tu peux</th><th></th></tr></thead><tbody>${received
     .map((s) => `<tr><td><div class="row">${ico(KIND_ICONS[s.kind], "sm")}<b>${h(whatLabel(s.kind, s.title))}</b></div></td>
-      <td><div class="row">${personAvatar(s.owner_name, "sm")}${h(s.owner_name)}</div></td><td><span class="tag">${h(shareWords(s.level))}</span></td>
+      <td><div class="row">${personAvatar(s.owner_name, "sm")}${h(s.owner_name)}</div></td><td><span class="tag">${h(s.level_label || shareWords(s.level))}</span></td>
       <td class="actions"><a class="btn xs" href="${openOf(s.kind, s.key)}">Ouvrir</a></td></tr>`)
     .join("")}</tbody></table>`;
 }
@@ -86,7 +96,7 @@ export const sharesPage: Page = {
     const given = store.shares.value?.given ?? [];
     const s = given[Number(el.dataset.i)];
     if (name === "share-new") void openShareModal(host);
-    else if (name === "share-edit" && s) void openShareModal(host, { kind: s.kind, key: s.key, person: s.person, level: s.level, title: s.title, name: s.name });
+    else if (name === "share-edit" && s) void openShareModal(host, { kind: s.kind, key: s.key, person: s.person, level: s.level, title: s.title, name: s.name, levels: s.levels });
     else if (name === "share-remove" && s) void withdraw(s, host);
   },
 };

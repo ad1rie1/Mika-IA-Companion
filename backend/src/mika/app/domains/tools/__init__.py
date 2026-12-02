@@ -25,6 +25,8 @@ from mika.app.domains.domain import Domain, Place
 
 TOOLS = Domain(
     "tools",
+    # le coffre : le jeton, un en-tête ou une variable d'un service, pris dans une entrée (ADR 0329)
+    needs=("vault",),
     places={"mcp": Place("les services MCP lancés sur cette machine, chacun dans sa cage", caged=True)},
     settings="mika.app.domains.tools.settings",
     wiring="mika.app.domains.tools.wiring",

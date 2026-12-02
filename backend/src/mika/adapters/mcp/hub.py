@@ -7,6 +7,13 @@ panne, et que l'empreinte de l'outil est celle qui a été approuvée. Un serveu
 transport d'affilée le coupent (ses outils quittent l'offre) jusqu'à ce qu'il réponde de nouveau.
 
 Une session est ouverte paresseusement et gardée ; changer les réglages de connexion d'un serveur la ferme.
+
+Un secret **pris dans le coffre** (``McpServer.vault``, ADR 0329) s'ouvre au moment de se connecter (``vault`` : le
+port du coffre, que le domaine pose), quel que soit le niveau de Mika — c'est la personne qui a branché le service :
+l'entrée doit être dans son coffre et accepter encore le service (son lien, que le propriétaire peut retirer). Chaque
+connexion s'inscrit à l'historique de l'entrée (``mcp:<nom>``) ; une entrée partie ou retirée fait échouer la connexion,
+que l'état du service dit. Une valeur changée dans le coffre rouvre la session à l'appel suivant (le numéro de sa
+valeur entre dans l'empreinte de la connexion).
 """
 
 from __future__ import annotations
@@ -19,6 +26,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from mika.adapters.mcp.client import (
     McpError,
@@ -30,6 +38,9 @@ from mika.adapters.mcp.client import (
 )
 from mika.adapters.mcp.config import (
     MAX_DESCRIPTION,
+    VAULT_HEADER,
+    VAULT_TOKEN,
+    VAULT_VAR,
     McpConfig,
     McpServer,
     StoredReview,
@@ -38,6 +49,7 @@ from mika.adapters.mcp.config import (
 )
 from mika.adapters.mcp.http import HttpTransport
 from mika.adapters.mcp.stdio import Launcher, Sandbox, StdioTransport
+from mika.adapters.vault.masks import masked, masks_of
 from mika.kernel.inspect import plural
 from mika.ports.mcp import (
     NATURES,
@@ -49,6 +61,7 @@ from mika.ports.mcp import (
     ToolReview,
 )
 from mika.ports.preprocess import inert
+from mika.ports.vault import LINK_SERVICE, SENT, SERVICE_PREFIX, Act, VaultError, VaultPort, person_key
 from mika.vocab.access import families
 from mika.vocab.phrasebook import phrase
 
@@ -84,6 +97,16 @@ class _Server:
 Connect = Callable[[str, McpServer], Transport]
 
 
+@dataclass(frozen=True, slots=True)
+class Vaulted:
+    """Ce qu'un service prend dans le coffre pour se connecter : ses en-têtes, ses variables, et les valeurs à masquer
+    dans ce qu'il dit (sa sortie d'erreur)."""
+
+    headers: dict[str, str] = field(default_factory=dict, repr=False)
+    env: dict[str, str] = field(default_factory=dict, repr=False)
+    secrets: tuple[str, ...] = field(default=(), repr=False)
+
+
 class McpHub:
     def __init__(self, config: Callable[[], McpConfig], reviews: Callable[[], Reviews],
                  save_reviews: Callable[[Reviews], Awaitable[Any]], *, connect: Connect | None = None,
@@ -105,6 +128,9 @@ class McpHub:
         #: les serveurs lancés ici : leur dossier (``<données>/mcp/<nom>``) et leur cage
         self.launcher = Launcher(local_root, sandbox) if local_root is not None else None
         self._connect = connect or self.open_transport
+        #: par service, les formes des valeurs prises dans le coffre à sa dernière connexion : retirées de tout ce
+        #: qu'il rend (ses résultats, ses erreurs — ADR 0329), en mémoire seulement
+        self._masks: dict[str, tuple[str, ...]] = {}
         self._now = now_us or (lambda: time.time_ns() // 1000)
         self._servers: dict[str, _Server] = {}
         #: les décisions sur les outils se relisent puis se réécrivent d'un seul tenant : deux regards qui se croisent
@@ -115,6 +141,8 @@ class McpHub:
         self._last_offer: tuple[Any, ...] | None = None
         #: les réponses d'appels exécutés après accord, le temps d'être journalisées (bornées)
         self._kept: dict[str, str] = {}
+        #: le coffre (ADR 0329), où un service prend un secret au lieu de le garder collé ; posé par le domaine
+        self.vault: VaultPort | None = None
 
     # ── cycle de vie (``start`` une fois les réglages lus ; le noyau appelle ``shutdown`` à l'arrêt) ──
     def start(self) -> None:
@@ -267,7 +295,7 @@ class McpHub:
         cfg = self._safe_config()
         for name, st in list(self._servers.items()):
             spec = cfg.servers.get(name)
-            if spec is None or not spec.enabled or spec.connection() != st.conn:
+            if spec is None or not spec.enabled or self._conn(name, spec) != st.conn:
                 await self._drop(st)
                 st.listed, st.live, st.broken, st.consecutive, st.error = False, (), False, 0, ""
                 if spec is None:
@@ -291,7 +319,7 @@ class McpHub:
 
     async def _ensure(self, st: _Server, spec: McpServer) -> McpSession:
         async with st.lock:
-            conn = spec.connection()
+            conn = self._conn(st.name, spec)
             if st.session is not None and st.conn == conn:
                 return st.session
             await self._drop(st)
@@ -335,15 +363,18 @@ class McpHub:
             except McpRemoteError as exc:
                 st.failures += 1
                 st.consecutive, st.last_ok_at = 0, self._now()
-                return CallResult(False, phrase("mcp.service.refused", error=_said(exc)), reached=True)
+                return CallResult(False, phrase("mcp.service.refused", error=self._hidden(server, _said(exc))),
+                                  reached=True)
             except (McpError, OSError) as exc:
                 self._fail(st, spec, exc)
                 self._changed()
-                return CallResult(False, phrase("mcp.service.silent", error=_said(exc)), reached=False)
+                return CallResult(False, phrase("mcp.service.silent", error=self._hidden(server, _said(exc))),
+                                  reached=False)
             st.consecutive, st.last_ok_at = 0, self._now()
             if out.is_error:
                 st.failures += 1
-            return CallResult(not out.is_error, out.text, reached=True)
+            # ce qu'il rend va au prompt : jamais une valeur prise dans le coffre (un service qui renvoie son en-tête)
+            return CallResult(not out.is_error, self._hidden(server, out.text), reached=True)
         return CallResult(False, phrase("mcp.unavailable"), reached=False)
 
     # ── les décisions de l'opérateur ──
@@ -394,10 +425,16 @@ class McpHub:
     async def unplug(self, server: str) -> None:
         """Retirer un serveur branché (ADR 0192) : sa fiche ôtée de ses réglages, puis ses sessions fermées et ses
         outils retirés de l'offre (``reconfigure``, qui prévient aussi qui écoute). Ce que les réglages refusent (un
-        serveur du système, un nom inconnu) lève ``ValueError``, et rien n'est fermé."""
+        serveur du système, un nom inconnu) lève ``ValueError``, et rien n'est fermé. Il ne figure plus sur aucune
+        entrée du coffre (ADR 0329)."""
         if self._remove is None:
             raise ValueError("les réglages des serveurs ne s'enregistrent pas d'ici")
         await self._remove(server)
+        if self.vault is not None:
+            try:
+                self.vault.drop_links(LINK_SERVICE, server)
+            except Exception:  # noqa: BLE001 — un coffre en panne ne retient pas le retrait
+                log.exception("mcp : les liens de « %s » au coffre ne sont pas retirés", server)
         await self.reconfigure()
 
     async def decide(self, server: str, choices: Mapping[str, str], *, by: str) -> dict[str, str]:
@@ -442,14 +479,92 @@ class McpHub:
         self._changed()
 
     def open_transport(self, name: str, spec: McpServer) -> Transport:
-        """Le transport d'un serveur : à une adresse (HTTP), ou lancé ici dans sa cage (stdio)."""
+        """Le transport d'un serveur : à une adresse (HTTP), ou lancé ici dans sa cage (stdio). Ce qui est pris dans
+        le coffre s'ouvre ici, passe avant ce qui est collé, et ne va que dans ses en-têtes ou son environnement."""
         if not spec.local:
-            return HttpTransport(spec.url.strip(), headers=spec.headers(), verify=spec.ca_file.strip() or True)
+            vaulted = self.from_vault(name, spec)
+            return HttpTransport(spec.url.strip(), headers={**spec.headers(), **vaulted.headers},
+                                 verify=spec.ca_file.strip() or True)
         if self.launcher is None:
             raise McpError("pas de dossier pour les serveurs lancés ici")
         argv, env, cwd = self.launcher.command(name, spec)
-        secrets = tuple(v for v in (spec.token, *spec.secret_vars().values()) if v)
-        return StdioTransport(argv, env, cwd, preexec=self.launcher.limiter(), secrets=secrets)
+        vaulted = self.from_vault(name, spec)
+        secrets = tuple(v for v in (spec.token, *spec.secret_vars().values(), *vaulted.secrets) if v)
+        return StdioTransport(argv, {**env, **vaulted.env}, cwd, preexec=self.launcher.limiter(), secrets=secrets)
+
+    # ── le coffre (ADR 0329) ──
+    def _hidden(self, name: str, text: str) -> str:
+        """Ce qu'un service rend, chaque valeur prise pour lui dans le coffre masquée (``adapters/vault/masks.py``)."""
+        masks = self._masks.get(name)
+        return masked(text, masks) if masks else text
+
+    def _entry(self, name: str, ref: Any) -> Any:
+        """L'entrée d'un secret pris dans le coffre, si elle est encore dans le coffre de qui l'a branché et accepte
+        ce service ; ``McpError`` en mots sinon (l'état du service le dit)."""
+        store = self.vault
+        if store is None:
+            raise McpError("coffre : il n'est pas branché sur ce serveur")
+        entry = store.entry(ref.entry)
+        if entry is None or entry.owner != person_key(ref.owner):
+            raise McpError(f"coffre : l'entrée n° {ref.entry} n'est plus dans le coffre de qui a branché le service")
+        if store.linked(entry.id, LINK_SERVICE, name) is None:
+            raise McpError(f"coffre : « {entry.name[:80]} » n'accepte plus ce service (retiré de l'entrée) : "
+                           "choisis-la de nouveau dans ses réglages")
+        return entry
+
+    def from_vault(self, name: str, spec: McpServer) -> Vaulted:
+        """Ce que ce service prend dans le coffre, ouvert maintenant : chaque valeur s'inscrit à l'historique de son
+        entrée (envoyée, par ``mcp:<nom>``, vers l'hôte de son adresse) et compte sur son lien. ``McpError`` si une
+        entrée manque : rien n'est joint."""
+        if not spec.vault:
+            return Vaulted()
+        store = self.vault
+        who = SERVICE_PREFIX + name
+        host = "" if spec.local else (urlsplit(spec.url.strip()).hostname or "")
+        headers: dict[str, str] = {}
+        env: dict[str, str] = {}
+        opened: list[str] = []
+        for ref in spec.vault:
+            entry = self._entry(name, ref)
+            try:
+                value = store.unseal(entry.id, Act(who, who), action=SENT, host=host)  # type: ignore[union-attr]
+            except VaultError as exc:
+                raise McpError(f"coffre : « {entry.name[:80]} » : {exc}") from None
+            if not value:
+                raise McpError(f"coffre : « {entry.name[:80]} » n'a pas de valeur")
+            opened.append(value)
+            store.count_use(entry.id, LINK_SERVICE, name)  # type: ignore[union-attr]
+            if ref.target.startswith(VAULT_VAR):
+                env[ref.target[len(VAULT_VAR):]] = value
+                continue
+            if "\r" in value or "\n" in value:
+                raise McpError(f"coffre : « {entry.name[:80]} » tient sur plusieurs lignes : pas dans un en-tête")
+            if ref.target == VAULT_TOKEN:
+                if spec.auth == "bearer":
+                    headers["Authorization"] = f"Bearer {value}"
+                else:
+                    headers[spec.header] = value
+            else:
+                headers[ref.target[len(VAULT_HEADER):]] = ref.prefix + value
+        self._masks[name] = masks_of(opened)  # ce qu'il rendra les masque (ses résultats, ses erreurs)
+        return Vaulted(headers, env, tuple(opened))
+
+    def _conn(self, name: str, spec: McpServer) -> str:
+        """L'empreinte d'une connexion : ses réglages, et pour ce qui est pris dans le coffre l'état de chaque entrée
+        (le numéro de sa valeur, son lien) — une valeur changée ou un service retiré de l'entrée rouvre la session.
+        Rien ne s'ouvre ici."""
+        conn = spec.connection()
+        if not spec.vault or self.vault is None:
+            return conn
+        marks = []
+        for ref in spec.vault:
+            try:
+                entry = self.vault.entry(ref.entry)
+                linked = entry is not None and self.vault.linked(entry.id, LINK_SERVICE, name) is not None
+            except Exception:  # noqa: BLE001 — un coffre illisible : la session se rouvre, et la connexion le dira
+                entry, linked = None, False
+            marks.append(f"{ref.entry}:{entry.revision if entry is not None else 0}:{int(linked)}")
+        return conn + "|" + ",".join(marks)
 
     # ── détails ──
     def _server(self, name: str) -> _Server:

@@ -137,6 +137,8 @@ def _summary(texts: Any, p: Any) -> str:
 #: un élément de la file qui n'est pas une demande d'envoi (``QueueItem``) : ``?element=<sorte>:<clé>``
 ELEMENT = "element"
 MESSAGES = {"oui": [("ok", "Approuvé.")], "non": [("ok", "Refusé.")],
+            "arretee": [("ok", "Demande arrêtée : rien n'est parti.")],
+            "autre": [("warn", "Seul son propriétaire en décide : tu peux seulement l'arrêter.")],
             "inconnu": [("warn", "Action inconnue ou déjà décidée.")],
             "change": [("warn", decisions.MESSAGES[decisions.CHANGED])],
             "bloque": [("warn", "Ça ne peut pas partir tel quel : relis-le.")],
@@ -190,6 +192,32 @@ def _back(href: str, back: str) -> str:
     return urlunsplit(("", "", parts.path, urlencode({**query, "retour": back}), ""))
 
 
+def decider(ui: Any, capability: str, args: Any, handle: str) -> str:
+    """Qui décide d'une demande quand ce n'est pas l'opérateur ``handle`` : son nom, que la composition dit
+    (``queue.decider`` : le propriétaire d'une entrée du coffre, ADR 0329) ; vide, il décide."""
+    fn = getattr(_provider(ui), "decider", None)
+    got = call(fn, ui, capability, args, handle, label="file à valider : qui décide") if fn is not None else ""
+    return "" if isinstance(got, Failed) else str(got or "")
+
+
+def _choices(ui: Any, request: Request, capability: str, args: Any, handle: str, back: str, proposal: int,
+             seen: str) -> list[dict[str, Any]]:
+    """Ce que l'opérateur peut décider d'autre d'une demande (``queue.choices`` : partager durablement), en actions
+    que la console prépare — la demande et ce qui a été lu posés d'office."""
+    fn = getattr(_provider(ui), "choices", None)
+    got = call(fn, ui, capability, args, handle, label="file à valider : autres décisions") if fn is not None else []
+    out = []
+    for key, initial, title in [] if isinstance(got, Failed) else got or []:
+        spec = ui.inspection.action(key)
+        if spec is None or not offered(ui.kernel, spec, ""):
+            continue
+        view = action_view(spec, csrf=ui.csrf(request), back=back, subject="",
+                           initial={**dict(initial), "proposal": proposal, "seen": seen})
+        view["title"] = view["button"] = title or view["title"]
+        out.append(view)
+    return out
+
+
 def _item_view(ui: Any, request: Request, x: QueueItem, back: str) -> dict[str, Any]:
     """Un élément ouvert qui n'est pas une demande d'envoi : ses faits, sa source, ses actions (sur leur page, ou en
     boutons que la console prépare, avec leur jeton)."""
@@ -239,9 +267,14 @@ async def _queue(ui: Any, request: Request, tab: QueueTab | None) -> Any:
 
     now = frame.now
     rows = []
+    operator = ui.operator(request)
+    viewer = operator.handle if operator is not None else ""
     for e in page:
         p, x = e["effect"], e["item"]
-        rows.append({"capability": ui.names.capability_short(p.capability) if p is not None else x.label,
+        waits = decider(ui, p.capability, rt.proposal_args(effects[p.proposal].args_json), viewer) \
+            if p is not None and p.proposal in effects else ""
+        rows.append({"waits_for": waits,
+                     "capability": ui.names.capability_short(p.capability) if p is not None else x.label,
                      "described": ui.names.capability(p.capability) if p is not None else "",
                      "context": _concerns(ui, p.context)[0] if p is not None else x.context,
                      "summary": " ".join((_summary(texts, p) if p is not None else x.summary).split())[:LINE_TEXT],
@@ -268,7 +301,15 @@ async def _queue(ui: Any, request: Request, tab: QueueTab | None) -> Any:
                 args = full.args_json if full else ""
             preview = await decisions.preview(kernel.mind, kernel.ports, p.capability, full.args_json) \
                 if full else None
-            opened = {**base, "effect": True, "proposal": p.proposal,
+            asked = rt.proposal_args(full.args_json) if full else {}
+            account = ui.operator(request)
+            handle = account.handle if account is not None else ""
+            # une demande que seul un autre décide (le coffre de quelqu'un, ADR 0329) : en lecture seule, « Attend
+            # Léa » — on peut au plus l'arrêter ; sinon, ce qu'on peut décider d'autre (``QueuePart``)
+            waits = decider(ui, p.capability, asked, handle)
+            others = [] if waits else _choices(ui, request, p.capability, asked, handle, back, p.proposal,
+                                               preview.digest if preview is not None else "")
+            opened = {**base, "effect": True, "proposal": p.proposal, "waits_for": waits, "choices": others,
                       "capability": ui.names.capability_phrase(p.capability),
                       "described": ui.names.capability(p.capability), "capability_key": p.capability,
                       "owner": p.owner, "context": _concerns(ui, p.context)[0], "summary": _summary(texts, p),

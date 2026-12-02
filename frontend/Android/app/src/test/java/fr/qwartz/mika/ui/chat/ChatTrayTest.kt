@@ -140,6 +140,16 @@ class ChatTrayTest {
         assertTrue(ChatTray.acceptAllTargets(views(meteo, push, online = false)).isEmpty())
     }
 
+    @Test fun `Tout accepter ne prend jamais une carte du coffre`() {
+        val pass = ApprovalCard(920, "Mika voudrait faire passer « Wi-Fi maison » à Julien", "carte de 24 h", "aa11", expiresAt = now + 60 * 60_000, capability = "vault.pass")
+        val link = ApprovalCard(921, "L'app « Relevés EDF » demande à se servir de « EDF »", "edf.fr", "bb22", expiresAt = now + 60 * 60_000, capability = "vault.link")
+        val all = views(meteo, pass, link)
+        // elles se décident ici (pas dans Mail ni Teams), une à une
+        assertEquals(listOf(905L, 920L, 921L), ChatTray.build(all, null, null, null, now).accords.map { it.id })
+        assertEquals(listOf(905L), ChatTray.acceptAllTargets(all).map { it.id })
+        assertNull(ChatTray.stillAcceptable(views(pass).single(), views(pass)))
+    }
+
     @Test fun `au moment de partir, une carte qui a changé ou disparu reste à la personne`() {
         val shown = views(meteo).single()
         assertEquals(905L, ChatTray.stillAcceptable(shown, views(meteo))?.id)

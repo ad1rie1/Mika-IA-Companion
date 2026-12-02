@@ -13,8 +13,8 @@ import kotlinx.serialization.builtins.ListSerializer
 /**
  * Les écrans d'une session ouverte. La connexion n'en fait pas partie : c'est la session qui la montre.
  *
- * Les rubriques du tiroir (ADR 0235, 0296, 0298, 0309, 0322) sont [isTopLevel] : le chat, Projets, Apps, Mail, Teams,
- * Agenda, Carte, Téléphone, Contacts, Outils, Paramètres.
+ * Les rubriques du tiroir (ADR 0235, 0296, 0298, 0309, 0322, 0329) sont [isTopLevel] : le chat, Projets, Apps, Mail,
+ * Teams, Agenda, Carte, Téléphone, Contacts, Coffre, Outils, Paramètres.
  * Les autres s'ouvrent par-dessus l'écran qui les montre (un mail, un fil, un voyage, une page de réglages).
  */
 @Serializable
@@ -218,6 +218,34 @@ sealed interface Route {
     @Serializable @SerialName("contact")
     data class Contact(val id: Int) : Route
 
+    // ── Coffre (ADR 0329) ───────────────────────────────────────────────
+    /**
+     * Le coffre, dans une vue : `tout`, `favoris`, `cat-<n>` (0 : hors catégorie) — des puces, au même endroit — ou
+     * `recus`, `partages`, `sante`, chacune sa page par-dessus. Aucune valeur ne passe par une route : elle se garde.
+     */
+    @Serializable @SerialName("vault")
+    data class Vault(val view: String = "tout") : Route
+
+    /**
+     * Une entrée ([id]) ou une carte qu'on te tend ([card] : `c<n>`, sa seule Fiche), ouverte depuis la vue [view] ;
+     * [tab] : `fiche`, `partages`, `historique`.
+     */
+    @Serializable @SerialName("vault_entry")
+    data class VaultEntry(val id: Int = 0, val card: String = "", val view: String = "tout", val tab: String = "fiche") : Route
+
+    /** Créer une entrée ([id] 0, dans la catégorie [category]), ou modifier l'entrée [id] ; [generate] : un mot de
+     *  passe neuf déjà tiré (« Changer le mot de passe »), [totp] : le champ du code 2FA en avant. */
+    @Serializable @SerialName("vault_form")
+    data class VaultForm(val id: Int = 0, val category: Int = -1, val generate: Boolean = false, val totp: Boolean = false) : Route
+
+    /** Régler une catégorie ([id]) ou en créer une (0). */
+    @Serializable @SerialName("vault_category")
+    data class VaultCategory(val id: Int = 0) : Route
+
+    /** Importer un export d'un autre gestionnaire, en deux temps. */
+    @Serializable @SerialName("vault_import")
+    data object VaultImport : Route
+
     // ── Outils, recherche, fichiers ─────────────────────────────────────
     /** [tab] : `droits`, `services`, `accords`. */
     @Serializable @SerialName("tools")
@@ -234,7 +262,8 @@ sealed interface Route {
 /** Une rubrique du tiroir : on y arrive depuis le chat, et « retour » y ramène. */
 val Route.isTopLevel: Boolean
     get() = this == Route.Chat || this is Route.Projects || this == Route.Apps || this == Route.Mail || this == Route.Teams || this == Route.Agenda ||
-        this is Route.Carte || this is Route.Phone || this == Route.Contacts || this is Route.Tools || this == Route.Settings
+        this is Route.Carte || this is Route.Phone || this == Route.Contacts || this is Route.Vault || this is Route.Tools ||
+        this == Route.Settings
 
 /**
  * La pile d'écrans — une petite pile plutôt que navigation-compose. Immuable : chaque geste rend une nouvelle pile, que

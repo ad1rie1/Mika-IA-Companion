@@ -126,6 +126,10 @@ class ApprovalsTest {
         assertFalse(waiting.canRefuse)
         assertEquals("Accord envoyé…", waiting.hint)
         assertEquals("Refus envoyé…", view(pending = pending.copy(decision = ApprovalDecision.REFUSE)).hint)
+        // « Partager durablement » une demande du coffre (ADR 0329) : attendue comme un accord
+        val sharing = view(pending = pending.copy(decision = ApprovalDecision.SHARE))
+        assertEquals("Partage envoyé…", sharing.hint)
+        assertFalse(sharing.canAccept)
 
         val stale = view(pending = pending, elapsed = 100_000 + Approvals.PENDING_TIMEOUT_MS)
         assertNull(stale.pending)

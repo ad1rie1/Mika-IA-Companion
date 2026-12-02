@@ -5,10 +5,17 @@
  */
 import { getJson, MOI, sendJson, type Done } from "./moi";
 
-/** Une boîte, un compte Teams, un service, un agenda (ADR 0309 : il se partage depuis l'Agenda). */
-export type ShareKind = "mail" | "teams" | "mcp" | "agenda";
-/** Lire ; lire et préparer ; s'en servir. */
-export type ShareLevel = "lire" | "preparer" | "servir";
+/** Une boîte, un compte Teams, un service, un agenda (ADR 0309 : il se partage depuis l'Agenda), une entrée ou une
+ *  catégorie du coffre (ADR 0329 : `entree:<n>`, `categorie:<n>` ; elle se partage depuis le Coffre). */
+export type ShareKind = "mail" | "teams" | "mcp" | "agenda" | "coffre";
+/** Lire ; lire et préparer ; s'en servir — et pour le coffre : l'utiliser, la modifier. */
+export type ShareLevel = "lire" | "preparer" | "servir" | "utiliser" | "modifier";
+
+/** Un niveau que la sorte d'un partage permet, tel que le serveur le dit (`levels`). */
+export interface LevelChoice {
+  code: ShareLevel;
+  label: string;
+}
 
 export interface GivenShare {
   kind: ShareKind;
@@ -18,6 +25,9 @@ export interface GivenShare {
   person: string;
   name: string;
   level: ShareLevel;
+  /** Son niveau en mots, et ceux que sa sorte permet (absents d'un serveur plus ancien). */
+  level_label?: string;
+  levels?: LevelChoice[];
 }
 
 export interface ReceivedShare {
@@ -26,6 +36,8 @@ export interface ReceivedShare {
   title: string;
   level: ShareLevel;
   owner_name: string;
+  level_label?: string;
+  levels?: LevelChoice[];
 }
 
 export interface Shares {

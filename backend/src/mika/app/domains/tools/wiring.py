@@ -1,7 +1,8 @@
 """Le câblage de ses outils venus d'ailleurs (ADR 0064, 0066, 0122, 0310) : le client MCP, qui est le port ``mcp`` du
 noyau — les serveurs réglés, plus ceux que ses plugins système apportent (la recherche web) ; une fois le noyau là,
-ce qui le reconfigure et ce qu'il prévient, et ses outils prêtés à un agent (``/mcp/pret/<nom>``) ; dans le cycle de
-vie, le client joint ses serveurs (``start``) et les ferme en dernier (``release``)."""
+ce qui le reconfigure et ce qu'il prévient, le coffre où un service prend un secret (ADR 0329), et ses outils prêtés à
+un agent (``/mcp/pret/<nom>``) ; dans le cycle de vie, le client joint ses serveurs (``start``) et les ferme en dernier
+(``release``)."""
 
 from __future__ import annotations
 
@@ -60,6 +61,8 @@ def bind(w: Wiring) -> None:
 
     kernel.mind.subscribe(reconfigure_mcp)
     mcp.on_change(kernel.refresh_tools)  # son offre change : ses outils aussi (ADR 0064)
+    # le coffre, câblé après ce domaine : un service y prend un secret en se connectant (ADR 0329)
+    mcp.vault = w.ports.get("vault")
     lending = Lending(kernel, w.settings.lent)  # ses outils prêtés à un agent (ADR 0122)
     w.routes.append(Mount(LENT_PREFIX, app=lending.app()))
     w.inspector["lending"] = lending

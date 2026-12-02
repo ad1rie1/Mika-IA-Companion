@@ -342,6 +342,9 @@ internal fun ChatConversation(
     onFocused: () -> Unit = {},
     /** Une de ses notes de carte (ADR 0196) ; `null` : elles ne se montrent pas (les tests d'écran, sans graphe). */
     mapCard: (@Composable (ChatItem.MapCard) -> Unit)? = null,
+    /** Ses notes du coffre (ADR 0329) : la ligne au-dessus de sa bulle, la carte dessous ; `null` : rien ne se montre. */
+    vaultLine: (@Composable (ChatItem.VaultLine) -> Unit)? = null,
+    vaultCard: (@Composable (ChatItem.VaultCard) -> Unit)? = null,
 ) {
     if (items.isEmpty()) {
         // Sur son portrait, l'invitation se met sous elle plutôt qu'en travers.
@@ -457,6 +460,8 @@ internal fun ChatConversation(
                         is ChatItem.Note -> Backed(overPortrait) { Note(item, operator, actions) }
                         is ChatItem.Looked -> LookedChip(item, zone, overPortrait)
                         is ChatItem.MapCard -> if (mapCard != null) MapCardSlot(item, stage, mapCard)
+                        is ChatItem.VaultLine -> if (vaultLine != null) vaultLine(item)
+                        is ChatItem.VaultCard -> if (vaultCard != null) AfterBubbles(item.after, stage) { vaultCard(item) }
                         is ChatItem.Thought -> Backed(overPortrait) { Thought(item.message) }
                         is ChatItem.SystemNote -> Centered(item.text, overPortrait)
                         is ChatItem.Work -> WorkCardView(item, overPortrait, wide)
@@ -501,6 +506,19 @@ private fun MapCardSlot(item: ChatItem.MapCard, stage: StageLink?, content: @Com
     }
     Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp)) {
         Box(Modifier.fillMaxWidth(0.85f)) { content(item) }
+    }
+}
+
+/** Une carte du coffre sous ses bulles : comme une note de carte, elle attend que sa dernière bulle soit là. */
+@Composable
+private fun AfterBubbles(after: String, stage: StageLink?, content: @Composable () -> Unit) {
+    val utterance = stage?.track?.of(after)
+    if (utterance != null) {
+        val turn = rememberTurn(utterance)
+        if (turn == Turn.AWAITING || turn == Turn.TYPING) return
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp)) {
+        Box(Modifier.fillMaxWidth(0.85f)) { content() }
     }
 }
 

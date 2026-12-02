@@ -44,7 +44,8 @@ après le commit. Le prompt et les outils : `docs/moteur/prompt.md` ; les modèl
   indépendant de la cadence. « Prendre la parole » et « Se mettre au travail » (`RuntimeParams`) y modulent ses
   initiatives et son travail seule, jamais un réveil par API.
 - Un épisode porte sur un seul **sujet** (un but, un objectif) : seuls les arguments du candidat le plus fort
-  passent, les autres reviennent plus tard.
+  passent, les autres reviennent plus tard. Ce candidat peut apporter ce que sa parole emportera (`attach` : des
+  références opaques, comme `ToolResult.attach`) — une carte du coffre qu'elle fait passer (ADR 0329) — si elle parle.
 - Une ligne **attendue** (`Candidate.awaited` : quelqu'un a demandé ce travail) part au premier plan, même endormie,
   et supplante ce qu'elle fait d'elle-même sur la même ressource (`gave_way`) ; sinon elle attend sous le veto `busy`.
 

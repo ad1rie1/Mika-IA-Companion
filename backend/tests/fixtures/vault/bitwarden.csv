@@ -1,0 +1,3 @@
+folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp
+Achats,1,login,Fnac,,"Carte fidélité: 1234",0,https://www.fnac.com,adrien@exemple.fr,Moreau.Lille59,
+,,note,Wi-Fi invités,mot-de-passe-du-wifi,,0,,,,

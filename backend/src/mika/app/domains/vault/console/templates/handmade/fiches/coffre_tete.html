@@ -1,0 +1,9 @@
+{# L'en-tête de la fiche d'une entrée du coffre (app/domains/vault/console/subject.py, ADR 0329, lot D) : la vue d'un
+   objet (ADR 0176) — son carré (la couleur de sa catégorie) et son nom, son état en étiquettes à côté (ce que Mika en
+   fait, réglée à part, partagée, sa santé) ; ses faits sur une ligne, séparés par des filets. Jamais une valeur ni
+   l'identifiant. La console met ses actions à droite. #}
+{% import "handmade/coffres/_coffres.html" as cf %}
+<div class="page-title">
+  <div class="page-title-row">{{ cf.av(e, True) }}<h1>{{ e.name }}</h1><span class="badges">{% for text, tone in tags %}{% if tone.startswith("cf-lv") %}<span class="{{ tone }}">{{ text }}</span>{% else %}<span class="now-tag {{ tone }}">{{ text }}</span>{% endif %}{% endfor %}</span></div>
+  <div class="head-facts">{% for k, v, href in facts %}<span><span class="k">{{ k }}</span>{% if k == "catégorie" %}{{ cf.cat(v) }}{% elif k == "clé pour le code" %}<code>{{ v }}</code>{% elif href %}<a href="{{ href }}">{{ v }}</a>{% else %}{{ v }}{% endif %}</span>{% endfor %}</div>
+</div>

@@ -42,6 +42,23 @@ class SettingsRulesTest {
         assertEquals("Service « meteo »", whatLabel(ShareKinds.MCP, "meteo"))
     }
 
+    @Test fun `un partage du Coffre - son nom, ses niveaux à lui, ce qu'il ouvre (ADR 0329)`() {
+        assertEquals(listOf("utiliser", "modifier"), shareLevelsFor(ShareKinds.VAULT).map { it.first })
+        assertEquals("Utiliser", shareWords("utiliser"))
+        assertEquals("Modifier", shareWords("modifier"))
+        assertEquals("Coffre « EDF »", whatLabel(ShareKinds.VAULT, "EDF"))
+        assertEquals("Coffre · catégorie « Famille »", whatLabel(ShareKinds.VAULT, "catégorie « Famille »"))
+        assertEquals(ShareOpens.VAULT, openOf(ShareKinds.VAULT))
+        assertEquals(
+            "Léa pourra révéler et copier « EDF » dans son Coffre (« Partagées avec moi »), et en changer la valeur.",
+            sharePhrase(ShareKinds.VAULT, "EDF", "Léa Moreau", "modifier"),
+        )
+        assertEquals(
+            "Julien pourra révéler et copier toute la catégorie « Famille » dans son Coffre (« Partagées avec moi »).",
+            sharePhrase(ShareKinds.VAULT, "catégorie « Famille »", "Julien Roux", "utiliser"),
+        )
+    }
+
     @Test fun `ce que la personne pourra, dit par son prénom`() {
         assertEquals(
             "Julien verra « Pro » dans son Mail, en lecture seule : ni répondre ni ranger.",

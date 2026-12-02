@@ -112,6 +112,7 @@ GESTURES: dict[str, str] = {
     "console.canaux.regler": "Tableau d'un canal réglé", "console.outils.familles": "Familles d'outils réglées",
     "console.outils.place": "Place d'un outil réglée",
     "console.droits.partage_retire": "Partage retiré", "console.droits.agenda": "Tableau de droits d'un agenda réglé",
+    "console.droits.coffre": "Tableau de droits d'une catégorie ou d'une entrée du coffre réglé",
     "console.mcp.jeton": "Jeton de la console en MCP renouvelé", "console.mcp.fermer": "Console en MCP fermée",
     "console.mcp.reseau.ouvrir": "Console en MCP ouverte au réseau",
     "console.mcp.reseau.fermer": "Console en MCP réservée à cette machine",

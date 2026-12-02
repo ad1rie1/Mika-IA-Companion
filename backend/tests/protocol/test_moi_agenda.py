@@ -40,6 +40,7 @@ from tests.fixtures.google_calendar import FakeGoogle
 from tests.fixtures.graph_calendar import FakeGraph
 from tests.protocol.test_moi_changes import SETTLED_S, changes, lea_session, received
 from tests.protocol.test_moi_mail import API, append, journal, login, post, second_person
+from tests.protocol.test_moi_shares import ALL_LEVELS
 from tests.protocol.test_web import WS, bootstrap, csrf, world  # noqa: F401 — fixture partagée
 
 HOUR_US = 3600 * 1_000_000
@@ -221,7 +222,8 @@ def test_another_persons_agenda_does_not_exist_until_shared_at_its_level(world):
     assert items[secret]["masked"] and items[secret]["title"] == "" and items[secret]["location"] == ""
     assert create(client, cal, "Chez Léa").status_code == 403
     assert client.get(API + "/shares").json()["received"] == [
-        {"kind": "agenda", "key": cal, "title": "Mon agenda", "level": "lire", "owner_name": "adrien"}]
+        {"kind": "agenda", "key": cal, "title": "Mon agenda", "level": "lire", "level_label": "Lire",
+         "levels": ALL_LEVELS, "owner_name": "adrien"}]
     assert share(client, cal, "user_1", "lire").status_code in (400, 403)  # un partage reçu ne se repartage pas
     login(client, "adrien")
     assert share(client, cal, lea, "servir").status_code == 200
