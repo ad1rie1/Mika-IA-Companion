@@ -25,7 +25,7 @@ import { closeModal, openModal, toast } from "../../shell/float";
 import { ico } from "../../shell/icons";
 import { failureText, newNonce } from "../../shared/kit";
 import { copyPlain } from "./secrets";
-import { colored } from "./view";
+import { colored, entryAvatar, iconPicker } from "./view";
 import { LEVELS, STRENGTH } from "./words";
 
 const KIND_ICONS: Record<VaultKind, "user" | "key" | "file"> = { login: "user", cle: "key", note: "file" };
@@ -59,6 +59,8 @@ export interface FormState {
   fields: FieldDraft[];
   /** `cat` : celui de sa catégorie. */
   level: VaultLevel | "cat";
+  /** Son icône (ADR 0330) ; vide : ses initiales. */
+  icon: string;
 }
 
 /** Ce qu'une entrée neuve envoie (pur). */
@@ -76,6 +78,7 @@ export function entryDraft(s: FormState): EntryDraft {
   const fields = s.fields.filter((f) => f.name.trim());
   if (fields.length) d.fields = fields.map((f) => ({ name: f.name.trim(), value: f.value ?? "", sealed: f.sealed }));
   if (s.level !== "cat") d.level = s.level;
+  if (s.icon) d.icon = s.icon;
   return d;
 }
 
@@ -100,6 +103,8 @@ export function entryChange(before: VaultSheet, s: FormState, owner: boolean): E
   const kept: FieldDraft[] = before.fields.map((f) => ({ id: f.id, name: f.name, sealed: f.sealed, ...(f.sealed ? {} : { value: f.value }) }));
   const fields = s.fields.filter((f) => f.name.trim()).map((f) => ({ ...f, name: f.name.trim() }));
   if (fieldsSig(fields) !== fieldsSig(kept)) d.fields = fields;
+  // l'icône, comme le nom : à qui peut la modifier
+  if (s.icon !== (before.icon ?? "")) d.icon = s.icon;
   if (owner) {
     if (s.key.trim().toLowerCase() !== before.key) d.key = s.key.trim().toLowerCase();
     if (s.category !== before.category) d.category = s.category;
@@ -239,6 +244,7 @@ export function openEntryForm(opts: EntryFormOptions): void {
   const cats = opts.summary.categories;
   let kind: VaultKind = x?.kind ?? "login";
   let level: VaultLevel | "cat" = x ? (x.level_own || "cat") : "cat";
+  let icon = x?.icon ?? "";
   const firstCat = opts.category !== undefined && (opts.category === 0 || cats.some((c) => c.id === opts.category)) ? opts.category : cats[0]?.id ?? 0;
   const rows: FieldRow[] = (x?.fields ?? []).map((f) => ({ id: f.id, name: f.name, sealed: f.sealed, value: f.sealed ? undefined : f.value, hasValue: !f.sealed }));
   const keep = (what: string) => `Inchangé${what} — écris pour remplacer`;
@@ -251,8 +257,10 @@ export function openEntryForm(opts: EntryFormOptions): void {
       ${x ? "" : `<div class="seg" data-seg="cf-sorte" role="group" aria-label="Sorte">${(Object.keys(KIND_LABELS) as VaultKind[]).map((k) =>
         `<button type="button" data-v="${k}" aria-pressed="${k === kind}">${ico(KIND_ICONS[k], "xs")}${h(KIND_LABELS[k])}</button>`).join("")}</div>`}
       <div class="cf-form-grid">
-        <label class="field"><span>Nom</span><input data-f="name" value="${h(x?.name ?? "")}" maxlength="${VAULT_LIMITS.name}" placeholder="EDF, le Wi-Fi de la maison…" autocomplete="off" required></label>
+        <div class="field"><span>Nom</span><span class="cf-nom-ico"><button type="button" class="cf-av-btn" data-f-icon title="Choisir son icône" aria-label="Choisir son icône" aria-expanded="false"><span data-f-avatar></span><span class="cf-av-pen">${ico("chev-down", "xs")}</span></button>
+          <input class="grow" data-f="name" value="${h(x?.name ?? "")}" maxlength="${VAULT_LIMITS.name}" placeholder="EDF, le Wi-Fi de la maison…" autocomplete="off" aria-label="Nom" required></span></div>
         ${owner ? `<label class="field"><span>Catégorie</span>${catSelect}</label>` : '<span></span>'}
+        <div class="field span2" data-f-icons hidden><span>Icône <small class="muted">· dans la couleur de sa catégorie</small></span><div data-f-picker></div></div>
         <label class="field" data-pour="login"><span>Identifiant</span><input data-f="login" value="${h(x?.login ?? "")}" maxlength="${VAULT_LIMITS.login}" placeholder="adresse e-mail, nom d'utilisateur…" autocomplete="off"></label>
         <label class="field" data-pour="login cle"><span data-f-secret-label>${kind === "cle" ? "Clé" : "Mot de passe"}</span><span class="unit"><input type="password" class="mono" data-f="secret" maxlength="${VAULT_LIMITS.secret}" autocomplete="new-password" spellcheck="false" placeholder="${x && x.has_secret ? h(keep("")) : ""}">
           <button class="btn xs icon ghost" type="button" data-f-see title="Voir" aria-label="Voir ce que tu tapes">${ico("eye", "xs")}</button><button class="btn xs ghost" type="button" data-f-generate>${ico("refresh", "xs")}Générer</button></span></label>
@@ -291,11 +299,41 @@ export function openEntryForm(opts: EntryFormOptions): void {
           <button class="btn xs icon ghost" type="button" data-fr-drop title="Retirer" aria-label="Retirer ce champ">${ico("x", "xs")}</button></div>`).join("")
       : '<p class="small muted">Un code PIN, un numéro de client, une question secrète…</p>';
   };
+  // l'icône : le rond à gauche du nom ouvre le jeu ; le nom, la sorte et la catégorie redessinent son aperçu
+  const preview = () => {
+    const cat = Number(q<HTMLSelectElement>('[data-f="category"]')?.value ?? x?.category ?? 0);
+    return { kind, name: q('[data-f="name"]')?.value.trim() || "?", mine: owner, category_color: cats.find((c) => c.id === cat)?.color ?? "", icon };
+  };
+  const paintIcon = (picker: boolean) => {
+    const p = preview();
+    const avatar = q<HTMLElement>("[data-f-avatar]");
+    if (avatar) avatar.innerHTML = entryAvatar(p);
+    const box = q<HTMLElement>("[data-f-picker]");
+    if (box && (picker || box.firstElementChild)) box.innerHTML = iconPicker(p, icon);
+  };
+  q<HTMLElement>("[data-f-icon]")?.addEventListener("click", (ev) => {
+    const panel = q<HTMLElement>("[data-f-icons]")!;
+    panel.hidden = !panel.hidden;
+    (ev.currentTarget as HTMLElement).setAttribute("aria-expanded", String(!panel.hidden));
+    if (!panel.hidden) paintIcon(true);
+  });
+  scrim.addEventListener("click", (ev) => {
+    const b = (ev.target as Element).closest<HTMLElement>("[data-pick-ico]");
+    if (!b || !el.contains(b)) return;
+    icon = b.dataset.pickIco ?? "";
+    paintIcon(true);
+  });
+  el.addEventListener("change", (ev) => { if ((ev.target as HTMLElement).matches('[data-f="category"]')) paintIcon(false); });
+  el.addEventListener("input", (ev) => { if ((ev.target as HTMLElement).matches('[data-f="name"]')) paintIcon(false); });
   showKind(kind);
   paintFields();
+  paintIcon(false);
   el.addEventListener("mika:seg", (ev) => {
     const d = (ev as CustomEvent<{ name: string; value: string }>).detail;
-    if (d.name === "cf-sorte") showKind(d.value as VaultKind);
+    if (d.name === "cf-sorte") {
+      showKind(d.value as VaultKind);
+      paintIcon(false);
+    }
     if (d.name === "cf-f-mika") level = d.value as VaultLevel | "cat";
   });
   el.addEventListener("input", (ev) => {
@@ -366,6 +404,7 @@ export function openEntryForm(opts: EntryFormOptions): void {
     dropTotp: !!q('[data-f="dropTotp"]')?.checked,
     fields: kind === "note" ? [] : rows.map((f) => ({ ...(f.id ? { id: f.id } : {}), name: f.name, sealed: f.sealed, ...(f.hasValue ? { value: f.value ?? "" } : {}) })),
     level,
+    icon,
   });
   const error = q<HTMLElement>("[data-f-error]")!;
   const nonce = newNonce();

@@ -272,15 +272,48 @@ internal fun CategoryDot(color: String) {
     Box(Modifier.size(10.dp).clip(CircleShape).background(vaultColor(color)))
 }
 
-/** La pastille d'une entrée (`.cf-av`) : ses initiales, une clé pour une clé d'API, une feuille pour une note ; à la
- *  couleur de sa catégorie (l'ardoise pour celle d'un autre). */
+/** Les vecteurs du jeu d'icônes d'une entrée (ADR 0330, `VaultWords.ENTRY_ICONS`), par leur nom. */
+private val ENTRY_ICON_DRAWABLES: Map<String, Int> = mapOf(
+    "globe" to R.drawable.ic_m_globe, "at" to R.drawable.ic_m_at, "mail" to R.drawable.ic_m_mail,
+    "chat" to R.drawable.ic_m_chat, "user" to R.drawable.ic_m_user, "users" to R.drawable.ic_m_users,
+    "key" to R.drawable.ic_m_key, "lock" to R.drawable.ic_m_lock, "shield" to R.drawable.ic_m_shield,
+    "link" to R.drawable.ic_m_link, "cloud" to R.drawable.ic_m_cloud, "wifi" to R.drawable.ic_m_wifi,
+    "wallet" to R.drawable.ic_m_wallet, "card" to R.drawable.ic_m_card, "euro" to R.drawable.ic_m_euro,
+    "receipt" to R.drawable.ic_m_receipt, "chart-line" to R.drawable.ic_m_chart_line, "cart" to R.drawable.ic_m_cart,
+    "bag" to R.drawable.ic_m_bag, "basket" to R.drawable.ic_m_basket, "package" to R.drawable.ic_m_package,
+    "gift" to R.drawable.ic_m_gift, "tag" to R.drawable.ic_m_tag, "briefcase" to R.drawable.ic_m_briefcase,
+    "building" to R.drawable.ic_m_building, "teams" to R.drawable.ic_m_teams, "grad-cap" to R.drawable.ic_m_grad_cap,
+    "book" to R.drawable.ic_m_book, "calendar" to R.drawable.ic_m_calendar, "file" to R.drawable.ic_m_file,
+    "newspaper" to R.drawable.ic_m_newspaper, "phone" to R.drawable.ic_m_phone, "video" to R.drawable.ic_m_video,
+    "home" to R.drawable.ic_m_home, "heart" to R.drawable.ic_m_heart, "paw" to R.drawable.ic_m_paw,
+    "tree" to R.drawable.ic_m_tree, "bulb" to R.drawable.ic_m_bulb, "bolt" to R.drawable.ic_m_bolt,
+    "heart-pulse" to R.drawable.ic_m_heart_pulse, "pill" to R.drawable.ic_m_pill, "bed" to R.drawable.ic_m_bed,
+    "utensils" to R.drawable.ic_m_utensils, "coffee" to R.drawable.ic_m_coffee, "plane" to R.drawable.ic_m_plane,
+    "car" to R.drawable.ic_m_car, "bike" to R.drawable.ic_m_bike, "compass" to R.drawable.ic_m_compass,
+    "pin" to R.drawable.ic_m_pin, "film" to R.drawable.ic_m_film, "tv" to R.drawable.ic_m_tv,
+    "music" to R.drawable.ic_m_music, "gamepad" to R.drawable.ic_m_gamepad, "camera" to R.drawable.ic_m_camera,
+    "trophy" to R.drawable.ic_m_trophy, "dumbbell" to R.drawable.ic_m_dumbbell, "code" to R.drawable.ic_m_code,
+    "terminal" to R.drawable.ic_m_terminal, "server" to R.drawable.ic_m_server, "monitor" to R.drawable.ic_m_monitor,
+    "plug" to R.drawable.ic_m_plug, "wrench" to R.drawable.ic_m_wrench, "puzzle" to R.drawable.ic_m_puzzle,
+    "qr" to R.drawable.ic_m_qr, "rss" to R.drawable.ic_m_rss, "mic" to R.drawable.ic_m_mic,
+    "star" to R.drawable.ic_m_star, "sparkle" to R.drawable.ic_m_sparkle,
+)
+
+/** Le vecteur de l'icône d'une entrée ; `null` : ses initiales (pas d'icône, ou un nom inconnu). */
+@DrawableRes
+internal fun entryIcon(icon: String): Int? = VaultWords.entryIconOf(icon)?.let { ENTRY_ICON_DRAWABLES[it] }
+
+/** La pastille d'une entrée (`.cf-av`) : l'icône qu'on lui a choisie sur le web (ADR 0330), sinon ses initiales, une
+ *  clé pour une clé d'API, une feuille pour une note ; à la couleur de sa catégorie (l'ardoise pour celle d'un autre). */
 @Composable
 internal fun EntryAvatar(x: VaultEntry, size: Dp = 40.dp) {
     val color = vaultColor(if (x.mine) x.categoryColor else "ardoise")
+    val chosen = entryIcon(x.icon)
     Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(tintOf(color)), contentAlignment = Alignment.Center) {
-        when (x.kind) {
-            VaultKinds.NOTE -> MIcon(R.drawable.ic_m_file, null, size = size * 0.5f, tint = color)
-            VaultKinds.KEY -> MIcon(R.drawable.ic_m_key, null, size = size * 0.5f, tint = color)
+        when {
+            chosen != null -> MIcon(chosen, null, size = size * 0.5f, tint = color)
+            x.kind == VaultKinds.NOTE -> MIcon(R.drawable.ic_m_file, null, size = size * 0.5f, tint = color)
+            x.kind == VaultKinds.KEY -> MIcon(R.drawable.ic_m_key, null, size = size * 0.5f, tint = color)
             else -> Text(initials(x.name.replace(Regex("[·.]"), " ")).take(2), color = color, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.35f).sp, maxLines = 1)
         }
     }

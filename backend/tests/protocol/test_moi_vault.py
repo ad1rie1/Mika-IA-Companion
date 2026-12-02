@@ -222,6 +222,38 @@ def test_a_category_shared_whole_and_mika_s_level_stored_in_the_base(vault):
     assert client.get(API + entry_url(e)).status_code == 404
 
 
+def test_an_entry_shows_its_icon_and_who_may_edit_it_changes_it(vault):
+    client, live, store = vault
+    e = create(client, icon="bolt")
+    assert e["icon"] == "bolt" and client.get(VAULT + "/entrees?q=edf").json()["items"][0]["icon"] == "bolt"
+    assert post(client, entry_url(e, "/modifier"), {"icon": "bulb"}).json()["entry"]["icon"] == "bulb"
+    assert post(client, entry_url(e, "/modifier"), {"name": "EDF Tempo"}).json()["entry"]["icon"] == "bulb"
+    lea = as_lea(client, live)
+    assert post(client, entry_url(e, "/partager"), {"person": lea, "level": "modifier"}).status_code == 200
+    login(client, "lea")
+    assert client.get(API + entry_url(e)).json()["icon"] == "bulb"  # celle de son propriétaire
+    assert post(client, entry_url(e, "/modifier"), {"icon": ""}).json()["entry"]["icon"] == ""
+    login(client, "adrien")
+    assert store.entry(e["id"]).icon == ""
+
+
+def test_categories_are_put_in_order_by_their_owner_only(vault):
+    client, live, _store = vault
+    ids = [c["id"] for c in client.get(VAULT).json()["categories"]]
+    wanted = [ids[-1], *ids[:-1]]
+    r = post(client, "/coffre/categories/ordre", {"order": wanted[:2]})
+    assert r.status_code == 200, r.text
+    assert [c["id"] for c in r.json()["categories"]] == wanted
+    assert [c["id"] for c in client.get(VAULT).json()["categories"]] == wanted
+    for bad in ({}, {"order": "1,2"}, {"order": [True]}, {"order": ["1"]}):
+        assert post(client, "/coffre/categories/ordre", bad).status_code == 400, bad
+    as_lea(client, live)
+    login(client, "lea")
+    assert post(client, "/coffre/categories/ordre", {"order": [ids[0]]}).status_code == 404
+    login(client, "adrien")
+    assert [c["id"] for c in client.get(VAULT).json()["categories"]] == wanted
+
+
 # ── les cartes ──
 
 

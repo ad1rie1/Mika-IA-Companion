@@ -62,6 +62,37 @@ export function iconOf(name: string | undefined | null): IconName {
   return name && Object.prototype.hasOwnProperty.call(ICONS, name) ? (name as IconName) : "folder";
 }
 
+// ── L'icône d'une entrée (ADR 0330) ──────────────────────────────────
+
+/** Le jeu fermé des icônes d'une entrée, par thème : son nom (celui que garde le serveur) et ce qu'elle dit. La
+ *  maquette validée (`maquette/ecrans/coffre.js`, `ICONES_ENTREE`) ; Android lit les mêmes noms. */
+export const ENTRY_ICONS: readonly (readonly [string, readonly (readonly [IconName, string])[]])[] = [
+  ["Comptes et web", [["globe", "Site web"], ["at", "Adresse"], ["mail", "Courrier"], ["chat", "Messagerie"], ["user", "Compte"], ["users", "Compte partagé"],
+    ["key", "Clé"], ["lock", "Cadenas"], ["shield", "Bouclier"], ["link", "Lien"], ["cloud", "Nuage"], ["wifi", "Wi-Fi"]]],
+  ["Argent et achats", [["wallet", "Banque"], ["card", "Carte bancaire"], ["euro", "Argent"], ["receipt", "Facture"], ["chart-line", "Placements"],
+    ["cart", "Boutique"], ["bag", "Achats"], ["basket", "Courses"], ["package", "Colis"], ["gift", "Cadeau"], ["tag", "Étiquette"]]],
+  ["Travail et papiers", [["briefcase", "Travail"], ["building", "Administration"], ["teams", "Équipe"], ["grad-cap", "Études"], ["book", "Livre"],
+    ["calendar", "Agenda"], ["file", "Document"], ["newspaper", "Presse"], ["phone", "Téléphone"], ["video", "Visio"]]],
+  ["Maison et santé", [["home", "Maison"], ["heart", "Famille"], ["paw", "Animaux"], ["tree", "Jardin"], ["bulb", "Énergie"], ["bolt", "Électricité"],
+    ["heart-pulse", "Santé"], ["pill", "Pharmacie"], ["bed", "Hôtel"], ["utensils", "Restaurant"], ["coffee", "Café"]]],
+  ["Sorties et voyages", [["plane", "Avion"], ["car", "Voiture"], ["bike", "Vélo"], ["compass", "Voyage"], ["pin", "Lieu"], ["film", "Films"],
+    ["tv", "Télévision"], ["music", "Musique"], ["gamepad", "Jeux"], ["camera", "Photo"], ["trophy", "Sport"], ["dumbbell", "Salle de sport"]]],
+  ["Technique", [["code", "Code"], ["terminal", "Terminal"], ["server", "Serveur"], ["monitor", "Ordinateur"], ["plug", "Service"], ["wrench", "Outil"],
+    ["puzzle", "Extension"], ["qr", "QR code"], ["rss", "Flux"], ["mic", "Micro"], ["star", "Étoile"], ["sparkle", "Autre"]]],
+];
+
+const ENTRY_ICON_WORDS: ReadonlyMap<string, string> = new Map(ENTRY_ICONS.flatMap(([, list]) => list.map(([n, w]) => [n, w] as const)));
+
+/** L'icône d'une entrée, gardée : un nom du jeu, sinon `null` (ses initiales). */
+export function entryIconOf(name: string | undefined | null): IconName | null {
+  return name && ENTRY_ICON_WORDS.has(name) ? (name as IconName) : null;
+}
+
+/** Ce que dit une icône du jeu (« Banque ») ; vide pour une inconnue. */
+export function entryIconWords(name: string): string {
+  return ENTRY_ICON_WORDS.get(name) ?? "";
+}
+
 // ── Les routes : #coffre/<vue>/<entrée>/<onglet> ─────────────────────
 
 /** Une vue de la liste : `tout`, `favoris`, `cat-<n>` (0 : hors catégorie), `recus`, `partages`, `sante`. */
@@ -193,6 +224,7 @@ const PARTS: Readonly<Record<string, string>> = {
   champs: "les champs en plus",
   categorie: "la catégorie",
   favori: "le favori",
+  icone: "l'icône",
 };
 
 function quoted(name: string): string {

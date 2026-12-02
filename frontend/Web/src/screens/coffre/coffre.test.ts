@@ -6,11 +6,32 @@ import { cardRoute, noteLineMarkup, vaultApprovalCard, vaultCardMarkup, vaultNot
 import { defaultChoice, importCount, importPlan } from "./dialogs";
 import { entryChange, entryDraft, parseSites, type FormState } from "./form";
 import { Codes, Shown, type Timers } from "./secrets";
-import { codeMarkup, entryAvatar, historyMarkup, INSECURE_SAID, insecureStrip, listBody, navMarkup, rowMarkup, sharedWith, sharesMarkup, sheetMarkup, siteChip, type SheetView } from "./view";
+import { ICONS } from "../../shell/icons";
+import {
+  codeMarkup,
+  dropIsIdle,
+  dropTargetOf,
+  dropWords,
+  entryAvatar,
+  historyMarkup,
+  iconPicker,
+  INSECURE_SAID,
+  insecureStrip,
+  listBody,
+  navMarkup,
+  rowMarkup,
+  sharedWith,
+  sharesMarkup,
+  sheetMarkup,
+  siteChip,
+  type SheetView,
+} from "./view";
 import {
   coffreHash,
   colorOf,
   codeWords,
+  ENTRY_ICONS,
+  entryIconOf,
   expiresWords,
   historyFilterOf,
   HISTORY_FILTERS,
@@ -297,11 +318,92 @@ describe("la liste et la colonne", () => {
   });
 });
 
+describe("l'icône d'une entrée et le glisser-déposer (ADR 0330)", () => {
+  const famille = { id: 2, name: "Famille", icon: "heart", color: "orange", level: "connait" as const, level_label: "Le connaît", position: 1, count: 3,
+    shares: [{ id: 1, person: "user_2", name: "Léa Moreau", level: "utiliser" as const }] };
+  const banque = { ...famille, id: 4, name: "Banque", level: "invisible" as const, level_label: "Invisible", position: 2, shares: [] };
+  const perso = { ...famille, id: 1, name: "Personnel", level: "connait" as const, position: 0, shares: [{ id: 2, person: "user_3", name: "Julien Petit", level: "modifier" as const }] };
+  const summary = (uncategorized = 0): VaultSummary => ({
+    plugged: true, categories: [perso, famille, banque],
+    counts: { all: 20, favorites: 3, uncategorized, received: 2, sharing: 3, review: 8 }, health: { faible: 0, reutilise: 0, ancien: 0, "2fa": 0, doublon: 0 },
+    levels: [], share_levels: [], kinds: [], sources: [], keepass: true, generator: { kinds: [], length: [8, 128], words: [3, 12] }, hide_after_s: 30, card_hours: 24, reveals_per_h: 20,
+  });
+
+  it("le jeu est fermé, chaque nom y est une icône ; un nom inconnu redonne les initiales", () => {
+    const names = ENTRY_ICONS.flatMap(([, list]) => list.map(([n]) => n));
+    expect(new Set(names).size).toBe(names.length);
+    for (const n of names) expect(Object.prototype.hasOwnProperty.call(ICONS, n)).toBe(true);
+    expect(entryIconOf("wallet")).toBe("wallet");
+    expect(entryIconOf("folder")).toBeNull(); // une icône du client, pas du jeu
+    expect(entryIconOf('"><img src=x>')).toBeNull();
+    expect(entryAvatar(entry({ icon: "wallet" }))).toContain("#i-wallet");
+    expect(entryAvatar(entry({ icon: "inconnue" }))).toContain(">E<");
+    expect(entryAvatar(entry({ icon: "inconnue" }))).not.toContain("<svg");
+  });
+
+  it("le choix marque l'icône qu'elle a, ou « Aucune »", () => {
+    expect(iconPicker(entry(), "wallet")).toContain('data-pick-ico="wallet" title="Banque" aria-label="Banque" aria-pressed="true"');
+    expect(iconPicker(entry(), "")).toContain('class="cf-ico-sans on"');
+    expect(iconPicker(entry({ mine: false }), "")).toContain("--cf-ardoise");
+  });
+
+  it("seule une entrée à soi se glisse ; la fiche offre le choix de l'icône à qui peut la modifier", () => {
+    expect(rowMarkup(entry(), readRoute("tout"), null)).toContain('draggable="true" data-cf-drag="1"');
+    expect(rowMarkup(entry({ mine: false, access: "utiliser" }), readRoute("recus"), null)).toContain('draggable="false"');
+    expect(rowMarkup(entry({ mine: false, access: "carte", card: { ref: "c2", expires: NOW, code: false } }), readRoute("recus"), null)).not.toContain("data-cf-drag");
+    expect(sheetMarkup(view(sheet()))).toContain("data-cf-icon");
+    expect(sheetMarkup(view(sheet({ mine: false, access: "utiliser", can: CAN_USE })))).not.toContain("data-cf-icon");
+  });
+
+  it("la colonne : chaque catégorie est une cible qui se range ; « Hors catégorie » toujours une cible, cachée si vide", () => {
+    const html = navMarkup(summary(), "tout");
+    expect(html).toContain('data-cf-target="2" data-cf-cat="2" draggable="true"');
+    expect(html).toContain('data-cf-target="favoris"');
+    expect(html).toContain('data-cf-target="0" class="cf-hors"');
+    expect(navMarkup(summary(2), "tout")).not.toContain("cf-hors");
+    expect(html).toContain("data-cf-depot");
+  });
+
+  it("une cible : un numéro, « favoris » ; rien ne change à la déposer où elle est", () => {
+    expect([dropTargetOf("2"), dropTargetOf("0"), dropTargetOf("favoris"), dropTargetOf("x"), dropTargetOf(undefined)]).toEqual([2, 0, "favoris", null, null]);
+    expect(dropIsIdle(entry({ category: 2 }), 2)).toBe(true);
+    expect(dropIsIdle(entry({ favorite: true }), "favoris")).toBe(true);
+    expect(dropIsIdle(entry({ favorite: false, category: 2 }), "favoris")).toBe(false);
+  });
+
+  it("le pied dit ce que le dépôt change : ce que Mika en fera, qui la verra, qui ne la verra plus", () => {
+    const x = entry({ name: "EDF", category: 1, level_own: "" });
+    const s = summary();
+    const toFamille = dropWords(x, 2, s, []);
+    expect(toFamille).toContain("Ranger « EDF » dans « Famille »");
+    expect(toFamille).toContain("Mika : toujours");
+    expect(toFamille).toContain("Léa la verra (Utiliser)");
+    expect(toFamille).toContain("Julien ne la verra plus");
+    const toBanque = dropWords(x, 4, s, ["user_3"]); // Julien l'a aussi directement : il la garde
+    expect(toBanque).toContain("<s>Le connaît</s> → <b class=\"cf-niv-txt n-invisible\">Invisible</b>");
+    expect(toBanque).not.toContain("Julien");
+    expect(dropWords(x, 0, s, [])).toContain("dans « Hors catégorie »");
+    expect(dropWords(entry({ level_own: "seule", category: 1 }), 4, s, [])).toContain("garde son niveau à elle");
+    expect(dropWords(entry({ category: 2 }), 2, s, [])).toContain("Elle y est déjà.");
+    expect(dropWords(entry({ favorite: false }), "favoris", s, [])).toContain("Mettre « EDF » en favori");
+    expect(dropWords(x, null, s, null)).toContain("Dépose-la sur une catégorie");
+    expect(dropWords(entry({ name: "<b>" , category: 1, level_own: "" }), 2, s, [])).toContain("« &lt;b&gt; »");
+  });
+});
+
 describe("créer, modifier", () => {
   const state = (extra: Partial<FormState> = {}): FormState => ({
     kind: "login", name: "EDF", key: "edf", category: 1, login: "adrien.moreau@outlook.fr", secret: "", sites: "edf.fr, *.edf.fr",
     notes: "", dropNotes: false, totp: "", dropTotp: false,
-    fields: [{ id: 5, name: "N° de client", sealed: false, value: "6012 345 678" }, { id: 6, name: "Code confidentiel", sealed: true }], level: "seule", ...extra,
+    fields: [{ id: 5, name: "N° de client", sealed: false, value: "6012 345 678" }, { id: 6, name: "Code confidentiel", sealed: true }], level: "seule", icon: "", ...extra,
+  });
+
+  it("l'icône (ADR 0330) : envoyée si elle change, même par un partage « Modifier » ; vide, elle se retire", () => {
+    expect(entryChange(sheet({ icon: "bolt" }), state({ icon: "bolt" }), true)).toEqual({});
+    expect(entryChange(sheet({ icon: "bolt" }), state({ icon: "" }), true)).toEqual({ icon: "" });
+    expect(entryChange(sheet({ mine: false, access: "modifier" }), state({ icon: "wallet" }), false)).toEqual({ icon: "wallet" });
+    expect(entryDraft(state({ icon: "wallet", fields: [] })).icon).toBe("wallet");
+    expect(entryDraft(state({ fields: [] })).icon).toBeUndefined();
   });
 
   it("une modification n'envoie que ce qui change : une valeur laissée vide reste celle d'avant", () => {

@@ -173,6 +173,20 @@ object VaultWords {
     /** Une icône venue du serveur, gardée : une inconnue devient le dossier. */
     fun iconOf(icon: String?): String = if (icon in CATEGORY_ICONS) icon!! else "folder"
 
+    /** Le jeu fermé des icônes d'une entrée (ADR 0330), celui du web (`screens/coffre/words.ts`, `ENTRY_ICONS`) : on
+     *  les choisit sur le web, l'app les montre. */
+    val ENTRY_ICONS = listOf(
+        "globe", "at", "mail", "chat", "user", "users", "key", "lock", "shield", "link", "cloud", "wifi",
+        "wallet", "card", "euro", "receipt", "chart-line", "cart", "bag", "basket", "package", "gift", "tag",
+        "briefcase", "building", "teams", "grad-cap", "book", "calendar", "file", "newspaper", "phone", "video",
+        "home", "heart", "paw", "tree", "bulb", "bolt", "heart-pulse", "pill", "bed", "utensils", "coffee",
+        "plane", "car", "bike", "compass", "pin", "film", "tv", "music", "gamepad", "camera", "trophy", "dumbbell",
+        "code", "terminal", "server", "monitor", "plug", "wrench", "puzzle", "qr", "rss", "mic", "star", "sparkle",
+    )
+
+    /** L'icône d'une entrée, gardée : un nom du jeu, sinon `null` (ses initiales). */
+    fun entryIconOf(icon: String?): String? = icon?.takeIf { it in ENTRY_ICONS }
+
     // ── Les sites ──
 
     /** Les sites tapés (« edf.fr, *.edf.fr ») : séparés par des virgules ou des espaces, sans doublon. */
@@ -274,7 +288,7 @@ object VaultWords {
         "nom" to "le nom", "name" to "le nom", "cle" to "la clé pour le code", "key" to "la clé pour le code",
         "identifiant" to "l'identifiant", "login" to "l'identifiant", "sites" to "les sites", "notes" to "les notes",
         "code2fa" to "le code 2FA", "totp" to "le code 2FA", "champs" to "les champs en plus",
-        "categorie" to "la catégorie", "favori" to "le favori",
+        "categorie" to "la catégorie", "favori" to "le favori", "icone" to "l'icône",
     )
 
     private fun quoted(name: String) = "« $name »"

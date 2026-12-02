@@ -244,6 +244,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0323 — Les images de Teams : regardées d'elle-même sur 24 h, sinon quand elle le demande
 - 0328 — Chaque agenda dit à Mika à quoi il sert
 - 0329 — Le coffre : des mots de passe dont Mika se sert sans les voir
+- 0330 — Le coffre : l'icône d'une entrée, et ranger en glissant
 
 ## Les fournisseurs de modèles
 

@@ -351,7 +351,8 @@ class VaultStore:
                       has_notes=bool(r.notes), has_secret=bool(r.secret), fields=tuple(fields[r.id]),
                       favorite=bool(r.favorite), level=r.level or None, created=int(r.created or 0),
                       updated=int(r.updated or 0), changed=int(r.changed or 0), revision=int(r.revision or 1),
-                      versions=counts.get(r.id, 0), strength=r.strength or "", twin=int(r.twin or 0))
+                      versions=counts.get(r.id, 0), strength=r.strength or "", twin=int(r.twin or 0),
+                      icon=r.icon or "")
                 for r in rows]
 
     def _note(self, s: Session, row: EntryRow, act: Act, action: str, *, host: str = "", outcome: str = "",
@@ -426,6 +427,23 @@ class VaultStore:
                 row.position = int(position)
             return _category(row)
 
+    def order_categories(self, owner: str, ids: Sequence[int]) -> list[Category]:
+        owner = self._owner(owner)
+        with self._writing() as s:
+            rows = list(s.scalars(select(C).where(C.owner == owner).order_by(C.position, C.id)))
+            by_id = {r.id: r for r in rows}
+            first = list(dict.fromkeys(int(i) for i in ids if int(i) in by_id))
+            chosen = set(first)
+            order = [by_id[i] for i in first] + [r for r in rows if r.id not in chosen]
+            moved = False
+            for position, row in enumerate(order, start=1):
+                if row.position != position:
+                    row.position, moved = position, True
+            if moved:  # l'ordre se lit dans le résumé : à qui a le coffre, pas aux entrées
+                self._changed(owner)
+            s.flush()
+            return [_category(r) for r in order]
+
     def drop_category(self, category_id: int) -> int:
         with self._writing() as s:
             row = s.get(C, int(category_id))
@@ -487,7 +505,7 @@ class VaultStore:
                 secret=self._seal(value), notes=self._seal(draft.notes), totp=self._seal(self._totp(draft.totp,
                 draft.kind)), favorite=bool(draft.favorite), level=_level(draft.level),
                 strength=self._strength(draft.kind, value), revision=1, created=now, updated=now,
-                changed=changed or now, twin=int(twin))
+                changed=changed or now, twin=int(twin), icon=fit(draft.icon.strip(), STYLE))
         s.add(row)
         s.flush()
         for position, d in enumerate(draft.fields):
@@ -572,6 +590,9 @@ class VaultStore:
             if change.favorite is not None and bool(change.favorite) != bool(row.favorite):
                 row.favorite = bool(change.favorite)
                 parts.append("favori")
+            if change.icon is not None and fit(change.icon.strip(), STYLE) != (row.icon or ""):
+                row.icon = fit(change.icon.strip(), STYLE)
+                parts.append("icone")
             if change.notes is not None:
                 if len(change.notes) > SECRET_MAX:
                     raise VaultError(f"notes trop longues (au plus {SECRET_MAX} caractères)")
@@ -620,7 +641,7 @@ class VaultStore:
             row = E(owner=src.owner, key=self._free_key("", name, self._keys(s, src.owner)), kind=src.kind, name=name,
                     category=int(src.category or 0), login=src.login, sites=src.sites, secret=src.secret,
                     notes=src.notes, totp=src.totp, favorite=False, level=src.level, strength=src.strength,
-                    revision=1, created=now, updated=now, changed=int(src.changed or now), twin=0)
+                    revision=1, created=now, updated=now, changed=int(src.changed or now), twin=0, icon=src.icon or "")
             s.add(row)
             s.flush()
             for f in s.scalars(select(F).where(F.entry == src.id).order_by(F.position, F.id)):  # scellé à scellé

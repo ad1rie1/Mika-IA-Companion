@@ -108,6 +108,8 @@ class EntryRow(VaultBase):
     changed: Mapped[int] = mapped_column(default=0)
     #: l'entrée déjà là dont un import l'a dite doublon (0 : aucune)
     twin: Mapped[int] = mapped_column(default=0)
+    #: le nom de l'icône choisie (vide : ses initiales ; ADR 0330)
+    icon: Mapped[str] = mapped_column(Key(STYLE), default="")
 
 
 class FieldRow(VaultBase):

@@ -33,6 +33,15 @@ class VaultRulesTest {
         assertTrue(VaultWords.asCategorySays(cat).startsWith("Comme la catégorie « Famille » : Elle voit le nom"))
     }
 
+    @Test fun `l'icône d'une entrée vient d'un jeu fermé, un nom inconnu redonne les initiales`() {
+        assertEquals(68, VaultWords.ENTRY_ICONS.size)
+        assertEquals(VaultWords.ENTRY_ICONS.size, VaultWords.ENTRY_ICONS.toSet().size)
+        assertEquals("wallet", VaultWords.entryIconOf("wallet"))
+        assertNull(VaultWords.entryIconOf("folder"))
+        assertNull(VaultWords.entryIconOf(""))
+        assertNull(VaultWords.entryIconOf(null))
+    }
+
     @Test fun `la santé se range par gravité, la force a son ton`() {
         assertEquals(listOf("faible", "ancien", "2fa"), VaultWords.healthOf(listOf("2fa", "ancien", "faible", "inconnu")).map { it.code })
         assertEquals(Tone.DANGER, VaultWords.health("faible")?.tone)

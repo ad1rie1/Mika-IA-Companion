@@ -23,10 +23,31 @@
   const SORTES = { login: 'Identifiant', cle: 'Clé d\'API', note: 'Note sécurisée' };
   const sousTitre = (x) => (x.sorte === 'note' ? 'Note sécurisée' : x.sorte === 'cle' ? `Clé d'API · ${x.sites[0] || ''}` : x.login);
 
+  /* Validé le 2026-12-02 (ADR 0330) : l'icône qu'on choisit pour une entrée, prise dans ce jeu fermé (celui du cadre et du kit
+     des apps, rien de dessiné en plus). Elle prend la couleur de la catégorie ; sans icône, ses initiales (ou la sorte). */
+  const ICONES_ENTREE = [
+    ['Comptes et web', [['globe', 'Site web'], ['at', 'Adresse'], ['mail', 'Courrier'], ['chat', 'Messagerie'], ['user', 'Compte'], ['users', 'Compte partagé'], ['key', 'Clé'], ['lock', 'Cadenas'], ['shield', 'Bouclier'], ['link', 'Lien'], ['cloud', 'Nuage'], ['wifi', 'Wi-Fi']]],
+    ['Argent et achats', [['wallet', 'Banque'], ['card', 'Carte bancaire'], ['euro', 'Argent'], ['receipt', 'Facture'], ['chart-line', 'Placements'], ['cart', 'Boutique'], ['bag', 'Achats'], ['basket', 'Courses'], ['package', 'Colis'], ['gift', 'Cadeau'], ['tag', 'Étiquette']]],
+    ['Travail et papiers', [['briefcase', 'Travail'], ['building', 'Administration'], ['teams', 'Équipe'], ['grad-cap', 'Études'], ['book', 'Livre'], ['calendar', 'Agenda'], ['file', 'Document'], ['newspaper', 'Presse'], ['phone', 'Téléphone'], ['video', 'Visio']]],
+    ['Maison et santé', [['home', 'Maison'], ['heart', 'Famille'], ['paw', 'Animaux'], ['tree', 'Jardin'], ['bulb', 'Énergie'], ['bolt', 'Électricité'], ['heart-pulse', 'Santé'], ['pill', 'Pharmacie'], ['bed', 'Hôtel'], ['utensils', 'Restaurant'], ['coffee', 'Café']]],
+    ['Sorties et voyages', [['plane', 'Avion'], ['car', 'Voiture'], ['bike', 'Vélo'], ['compass', 'Voyage'], ['pin', 'Lieu'], ['film', 'Films'], ['tv', 'Télévision'], ['music', 'Musique'], ['gamepad', 'Jeux'], ['camera', 'Photo'], ['trophy', 'Sport'], ['dumbbell', 'Salle de sport']]],
+    ['Technique', [['code', 'Code'], ['terminal', 'Terminal'], ['server', 'Serveur'], ['monitor', 'Ordinateur'], ['plug', 'Service'], ['wrench', 'Outil'], ['puzzle', 'Extension'], ['qr', 'QR code'], ['rss', 'Flux'], ['mic', 'Micro'], ['star', 'Étoile'], ['sparkle', 'Autre']]],
+  ];
+  const NOM_ICONE = Object.fromEntries(ICONES_ENTREE.flatMap(([, l]) => l));
+
   function avatar(x, taille) {
     const c = x.de ? 'ardoise' : cat(x.cat).couleur;
-    const dedans = x.sorte === 'note' ? ico('file', 'sm') : x.sorte === 'cle' ? ico('key', 'sm') : h(M.initiales(x.nom.replace(/[·.]/g, ' ')).slice(0, 2));
+    const dedans = x.ico ? ico(x.ico, 'sm') : x.sorte === 'note' ? ico('file', 'sm') : x.sorte === 'cle' ? ico('key', 'sm') : h(M.initiales(x.nom.replace(/[·.]/g, ' ')).slice(0, 2));
     return `<span class="cf-av${taille ? ' ' + taille : ''}" style="--c:var(--cf-${c})">${dedans}</span>`;
+  }
+
+  /* Le choix de l'icône : « Aucune » (ses initiales), puis le jeu par thème, dans la couleur de sa catégorie. */
+  function choixIcones(x, couleur) {
+    const sans = { ...x, ico: '' };
+    return `<div class="cf-icones" style="--c:var(--cf-${couleur})">
+      <button type="button" class="cf-ico-sans${x.ico ? '' : ' on'}" data-pick-ico="" title="Aucune : ses initiales">${avatar(sans)}<span>Aucune</span></button>
+      ${ICONES_ENTREE.map(([g, l]) => `<div class="cf-ico-g"><span class="cf-ico-gl">${h(g)}</span><div class="cf-ico-grille">${l.map(([i, lib]) =>
+        `<button type="button" class="${i === x.ico ? 'on' : ''}" data-pick-ico="${i}" title="${h(lib)}" aria-label="${h(lib)}">${ico(i, 'sm')}</button>`).join('')}</div></div>`).join('')}</div>`;
   }
   const marqueMika = (n) => `<span class="cf-niv n-${n}" title="Mika : ${h(NIV[n][1])}">${ico(NIV[n][2], 'xs')}</span>`;
 
@@ -55,23 +76,28 @@
   /* ── La colonne des catégories ───────────────────────────────────── */
   function colonne(r) {
     const n = (f) => E.filter(garde(f)).length;
-    const item = (f, lib, icone, extra) => `<a href="${lien(f)}"${r.f === f ? ' aria-current="page"' : ''}>${icone}<span class="ellipsis">${h(lib)}</span>${extra || ''}<span class="cnt">${n(f)}</span></a>`;
+    // data-cf-cible : où l'on peut déposer une entrée (une catégorie, « Hors catégorie », les favoris) ; data-cf-cat :
+    // une catégorie qu'on glisse pour la ranger
+    const item = (f, lib, icone, extra, attr) => `<a href="${lien(f)}"${r.f === f ? ' aria-current="page"' : ''}${attr || ''}>${icone}<span class="ellipsis">${h(lib)}</span>${extra || ''}<span class="cnt">${n(f)}</span></a>`;
     return `<aside class="pane cf-nav"><div class="pane-scroll"><nav class="nav-list" aria-label="Catégories">
-        ${item('tout', 'Tout', ico('key'))}${item('favoris', 'Favoris', ico('star'))}</nav>
+        ${item('tout', 'Tout', ico('key'))}${item('favoris', 'Favoris', ico('star'), '', ' data-cf-cible="favoris"')}</nav>
       <div class="group-label">Catégories<button class="btn xs icon ghost" type="button" data-cf-cat-nouvelle title="Nouvelle catégorie">${ico('plus', 'xs')}</button></div>
-      <nav class="nav-list">${CATS.map((c) => item('cat-' + c.id, c.nom, `<span class="cf-dot" style="--c:var(--cf-${c.couleur})">${ico(c.ico, 'xs')}</span>`,
-        `${c.partage ? `<span class="cf-shared" title="Partagée avec ${h(c.partage.map(([q]) => M.who(q).court).join(', '))}">${ico('users', 'xs')}</span>` : ''}${marqueMika(c.mika)}`)).join('')}</nav>
+      <nav class="nav-list" data-cf-cats>${CATS.map((c) => item('cat-' + c.id, c.nom, `<span class="cf-dot" style="--c:var(--cf-${c.couleur})">${ico(c.ico, 'xs')}</span>`,
+        `${c.partage ? `<span class="cf-shared" title="Partagée avec ${h(c.partage.map(([q]) => M.who(q).court).join(', '))}">${ico('users', 'xs')}</span>` : ''}${marqueMika(c.mika)}`,
+        ` data-cf-cible="${c.id}" data-cf-cat="${c.id}" draggable="true"`)).join('')}
+        <a class="cf-hors" data-cf-cible="" href="#coffre/tout"><span class="cf-dot" style="--c:var(--cf-ardoise)">${ico('folder', 'xs')}</span><span class="ellipsis">Hors catégorie</span>${marqueMika('invisible')}<span class="cnt"></span></a></nav>
       <div class="group-label">Partage</div>
       <nav class="nav-list">${item('recus', 'Partagées avec moi', ico('users'))}${item('partages', 'Que tu partages', ico('user-plus'))}</nav>
       <div class="group-label">Santé</div>
       <nav class="nav-list">${item('sante', 'À revoir', ico('shield-check'))}</nav></div>
-      <div class="pane-foot cf-foot">${ico('lock', 'sm')}<span>Chiffré par la clé du serveur. Mika n'en voit jamais une valeur.</span></div></aside>`;
+      <div class="pane-foot cf-foot">${ico('lock', 'sm')}<span>Chiffré par la clé du serveur. Mika n'en voit jamais une valeur.</span></div>
+      <div class="pane-foot cf-depot" data-cf-depot></div></aside>`;
   }
 
   /* ── La liste ────────────────────────────────────────────────────── */
   function ligne(x, r) {
     const n = niveauDe(x), s = santeDe(x);
-    return `<a class="li cf-li" href="${lien(r.f, x.id, r.o)}" aria-selected="${x.id === r.e}">${avatar(x)}
+    return `<a class="li cf-li" href="${lien(r.f, x.id, r.o)}" aria-selected="${x.id === r.e}"${x.de ? ' draggable="false"' : ` draggable="true" data-cf-glisser="${x.id}"`}>${avatar(x)}
       <span class="li-main"><span class="li-top"><span class="li-title">${h(x.nom)}</span>${x.fav ? `<span class="cf-fav">${ico('star', 'xs')}</span>` : ''}</span>
       <span class="li-snip">${r.f === 'sante' ? h(s.map((k) => SANTE[k][0]).join(' · ')) : h(sousTitre(x)) + (x.de ? ` · de ${h(M.who(x.de).court)}` : '')}</span></span>
       <span class="cf-marks">${s.length ? `<span class="cf-warn" title="${h(s.map((k) => SANTE[k][0]).join(', '))}">${ico('alert', 'xs')}</span>` : ''}
@@ -160,7 +186,9 @@
       `<button class="btn xs icon ghost" type="button" data-cf-reveler="${x.id}" title="${rev ? 'Masquer' : 'Révéler (30 s)'}">${ico(rev ? 'eye-off' : 'eye', 'xs')}</button>${copier('secret', 'le mot de passe')}`)
       + `<div class="cf-force"><span class="cf-bar ${f[1]}"><i style="width:${f[2]}%"></i></span><span class="small muted">${h(f[0])} · changé ${h(x.change)}${x.versions ? ` · <button class="lienbtn" type="button" data-cf-versions="${x.id}">${x.versions} version${x.versions > 1 ? 's' : ''} précédente${x.versions > 1 ? 's' : ''}</button>` : ''}</span></div>`;
     return `<div class="cf-fiche">
-      <div class="cf-head">${avatar(x, 'xl')}<div class="grow"><h2>${h(x.nom)}<button class="btn xs icon ghost cf-star${x.fav ? ' on' : ''}" type="button" data-cf-fav="${x.id}" title="${x.fav ? 'Retirer des favoris' : 'Mettre en favori'}">${ico('star', 'sm')}</button></h2>
+      <div class="cf-head">${!x.de || x.niveau === 'modifier'
+        ? `<button class="cf-av-btn" type="button" data-cf-icone="${x.id}" title="Changer l'icône">${avatar(x, 'xl')}<span class="cf-av-pen">${ico('pen', 'xs')}</span></button>`
+        : avatar(x, 'xl')}<div class="grow"><h2>${h(x.nom)}<button class="btn xs icon ghost cf-star${x.fav ? ' on' : ''}" type="button" data-cf-fav="${x.id}" title="${x.fav ? 'Retirer des favoris' : 'Mettre en favori'}">${ico('star', 'sm')}</button></h2>
         <p class="text-2 small">${c ? `<a href="${lien('cat-' + c.id)}"><span class="cf-dot sm" style="--c:var(--cf-${c.couleur})"></span>${h(c.nom)}</a> · ` : ''}${h(SORTES[x.sorte])}</p>
         ${tags ? `<div class="row wrap cf-tags">${tags}</div>` : ''}</div>
         <div class="cf-head-act">${!x.de || x.niveau === 'modifier' ? `<button class="btn sm" type="button" data-cf-modifier="${x.id}">${ico('pen', 'sm')}Modifier</button>` : ''}
@@ -268,16 +296,18 @@
     tirer();
   }
 
-  function formEntree(x, genererTout) {
-    const e = x || { sorte: 'login', nom: '', cat: 'perso', login: '', mdp: '', sites: [], cle: '' };
+  function formEntree(x, genererTout, icones) {
+    const e = x ? { ...x } : { sorte: 'login', nom: '', cat: 'perso', login: '', mdp: '', sites: [], cle: '', ico: '' };
     const sel = (cle, liste, val) => `<select data-f="${cle}">${liste.map(([k, l]) => `<option value="${h(k)}"${k === val ? ' selected' : ''}>${h(l)}</option>`).join('')}</select>`;
     const n = e.mika || 'cat';
     const el = M.modal({ titre: x ? `Modifier « ${x.nom} »` : 'Nouvelle entrée', taille: 'wide',
       corps: `<div class="cf-form">
         <div class="seg" data-seg="cf-sorte" role="group">${Object.entries(SORTES).map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${k === e.sorte}">${ico(k === 'note' ? 'file' : k === 'cle' ? 'key' : 'user', 'xs')}${h(l)}</button>`).join('')}</div>
         <div class="cf-form-grid">
-          <label class="field"><span>Nom</span><input value="${h(e.nom)}" placeholder="EDF, le Wi-Fi de la maison…"></label>
+          <div class="field"><span>Nom</span><span class="cf-nom-ico"><button type="button" class="cf-av-btn" data-f-ico title="Choisir son icône" aria-expanded="${!!icones}">${avatar(e)}<span class="cf-av-pen">${ico('chev-down', 'xs')}</span></button>
+            <input class="grow" value="${h(e.nom)}" placeholder="EDF, le Wi-Fi de la maison…" data-f-nom></span></div>
           <label class="field"><span>Catégorie</span>${sel('cat', CATS.map((c) => [c.id, c.nom]), e.cat)}</label>
+          <div class="field span2" data-f-icones${icones ? '' : ' hidden'}><span>Icône <small class="muted">· dans la couleur de sa catégorie</small></span>${choixIcones(e, cat(e.cat).couleur)}</div>
           <label class="field" data-pour="login"><span>${h(e.loginLib || 'Identifiant')}</span><input value="${h(e.login || '')}" placeholder="adresse e-mail, nom d'utilisateur…"></label>
           <label class="field" data-pour="login cle"><span>${e.sorte === 'cle' ? 'Clé' : 'Mot de passe'}</span><span class="unit"><input type="password" class="mono" value="${h(e.mdp || '')}" data-f-mdp>
             <button class="btn xs icon ghost" type="button" data-f-voir title="Voir">${ico('eye', 'xs')}</button><button class="btn xs ghost" type="button" data-f-generer>${ico('refresh', 'xs')}Générer</button></span></label>
@@ -297,12 +327,29 @@
     const sorte = (s) => el.querySelectorAll('[data-pour]').forEach((n) => { n.hidden = !n.dataset.pour.split(' ').includes(s); });
     sorte(e.sorte);
     el.addEventListener('mika:seg', (ev) => { if (ev.detail.nom === 'cf-sorte') sorte(ev.detail.valeur); });
+    // l'icône : le rond à gauche du nom ouvre le jeu ; le choix, le nom et la catégorie le redessinent
+    const apercu = () => {
+      e.nom = el.querySelector('[data-f-nom]').value || 'Nouvelle';
+      e.cat = el.querySelector('[data-f="cat"]').value;
+      const b = el.querySelector('[data-f-ico]');
+      b.querySelector('.cf-av').outerHTML = avatar(e);
+      el.querySelector('.cf-icones').style.setProperty('--c', `var(--cf-${cat(e.cat).couleur})`);
+      el.querySelector('.cf-ico-sans .cf-av').outerHTML = avatar({ ...e, ico: '' });
+    };
+    M.on(scrim, '[data-f-ico]', 'click', (ev, b) => { const p = el.querySelector('[data-f-icones]'); p.hidden = !p.hidden; b.setAttribute('aria-expanded', String(!p.hidden)); });
+    M.on(scrim, '[data-pick-ico]', 'click', (ev, b) => {
+      e.ico = b.dataset.pickIco;
+      el.querySelectorAll('[data-pick-ico]').forEach((y) => y.classList.toggle('on', y === b));
+      apercu();
+    });
+    el.addEventListener('input', (ev) => { if (ev.target.matches('[data-f-nom]')) apercu(); });
+    el.addEventListener('change', (ev) => { if (ev.target.matches('[data-f="cat"]')) apercu(); });
     const mdp = el.querySelector('[data-f-mdp]');
     M.on(scrim, '[data-f-voir]', 'click', () => { mdp.type = mdp.type === 'password' ? 'text' : 'password'; });
     M.on(scrim, '[data-f-generer]', 'click', () => { mdp.value = motDePasse({ long: 20, maj: true, chiffres: true, symboles: true }); mdp.type = 'text'; M.toast('Un mot de passe neuf : enregistre pour le garder', { ico: 'refresh' }); });
     M.on(scrim, '[data-f-qr]', 'click', () => M.toast('Maquette : choisir une capture du QR code ; le serveur en lit la clé.', { ico: 'qr' }));
     M.on(scrim, '[data-f-champ]', 'click', () => M.toast('Maquette : une ligne de plus (nom, valeur, scellé).', { ico: 'plus' }));
-    M.on(scrim, '[data-f-ok]', 'click', () => { M.fermerModal(); M.toast(x ? `« ${x.nom} » enregistrée` : 'Entrée créée'); });
+    M.on(scrim, '[data-f-ok]', 'click', () => { if (x) x.ico = e.ico; M.fermerModal(); M.toast(x ? `« ${x.nom} » enregistrée` : 'Entrée créée'); M.rafraichir(); });
     if (genererTout) { mdp.value = motDePasse({ long: 20, maj: true, chiffres: true, symboles: true }); mdp.type = 'text'; }
   }
 
@@ -372,11 +419,194 @@
     });
   }
 
+  /* ── L'icône depuis la fiche (validé le 2026-12-02) ─────────────── */
+  function fermerPop() { document.querySelectorAll('.cf-pop').forEach((p) => p.remove()); }
+  function popIcone(b, x) {
+    fermerPop();
+    const couleur = x.de ? 'ardoise' : cat(x.cat).couleur;
+    const pop = document.createElement('div');
+    pop.className = 'cf-pop';
+    pop.setAttribute('role', 'dialog');
+    pop.innerHTML = `<div class="cf-pop-h"><b>Icône de « ${h(x.nom)} »</b><span class="small muted">${x.de ? 'à son propriétaire : il la voit aussi' : `dans la couleur de « ${h(cat(x.cat).nom)} »`}</span></div>${choixIcones(x, couleur)}`;
+    document.body.appendChild(pop);
+    const r = b.getBoundingClientRect();
+    pop.style.left = Math.min(r.left, innerWidth - pop.offsetWidth - 12) + 'px';
+    pop.style.top = (r.bottom + 6) + 'px';
+    M.on(pop, '[data-pick-ico]', 'click', (e, y) => {
+      x.ico = y.dataset.pickIco;
+      fermerPop();
+      M.toast(x.ico ? `« ${x.nom} » : icône « ${NOM_ICONE[x.ico]} »` : `« ${x.nom} » : ses initiales`, { ico: x.ico || 'check' });
+      M.rafraichir();
+    });
+  }
+  addEventListener('mousedown', (e) => { if (!e.target.closest('.cf-pop, [data-cf-icone]')) fermerPop(); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') fermerPop(); });
+  addEventListener('hashchange', fermerPop);
+
+  /* ── Glisser-déposer (validé le 2026-12-02) ───────────────────────
+     Une entrée à toi se glisse de la liste sur une catégorie (la ranger), sur « Hors catégorie », ou sur Favoris. Pendant
+     le geste, la colonne montre où elle peut aller, et son pied dit ce que ça change : qui la verra, ce que Mika en fera.
+     Une catégorie se glisse entre les autres pour les ranger. Sur un téléphone, rien ne glisse : « Déplacer vers… ». */
+  const glisse = { entree: null, cat: null };
+  const nomCible = (c) => (c === 'favoris' ? 'Favoris' : c ? cat(c).nom : 'Hors catégorie');
+  function consequences(x, cible) {
+    if (cible === 'favoris') return x.fav ? `<b>Déjà dans tes favoris.</b>` : `<b>Mettre « ${h(x.nom)} » en favori</b><span>Sa catégorie ne change pas.</span>`;
+    if ((cible || null) === (x.cat || null)) return `<b>Elle y est déjà.</b>`;
+    const avant = x.cat ? cat(x.cat) : null, apres = cible ? cat(cible) : null;
+    const qui = (c) => (c && c.partage ? c.partage.map(([q, nv]) => [q, nv]) : []);
+    const gagnent = qui(apres).filter(([q]) => !qui(avant).some(([p]) => p === q));
+    const perdent = qui(avant).filter(([q]) => !qui(apres).some(([p]) => p === q));
+    const nAvant = x.mika || (avant ? avant.mika : 'invisible'), nApres = x.mika || (apres ? apres.mika : 'invisible');
+    const lignes = [
+      x.mika ? `<span>${ico('sparkle', 'xs')}<span>Mika : garde son niveau à elle, <b class="cf-niv-txt n-${x.mika}">${h(NIV[x.mika][1])}</b></span></span>`
+        : nAvant === nApres ? `<span>${ico('sparkle', 'xs')}<span>Mika : toujours <b class="cf-niv-txt n-${nApres}">${h(NIV[nApres][1])}</b></span></span>`
+          : `<span class="cf-dep-mika">${ico('sparkle', 'xs')}<span>Mika : <s>${h(NIV[nAvant][1])}</s> → <b class="cf-niv-txt n-${nApres}">${h(NIV[nApres][1])}</b></span></span>`,
+      ...gagnent.map(([q, nv]) => `<span class="cf-dep-plus">${ico('user-plus', 'xs')}<span>${h(M.who(q).court)} la verra (${nv === 'modifier' ? 'Modifier' : 'Utiliser'})</span></span>`),
+      ...perdent.map(([q]) => `<span class="cf-dep-moins">${ico('x', 'xs')}<span>${h(M.who(q).court)} ne la verra plus</span></span>`),
+    ];
+    return `<b>Ranger « ${h(x.nom)} » dans « ${h(nomCible(cible))} »</b>${lignes.join('')}`;
+  }
+  function montrerCible(sec, cible) {
+    const x = trouver(glisse.entree);
+    sec.querySelectorAll('[data-cf-cible]').forEach((a) => a.classList.toggle('sur', cible !== undefined && a.dataset.cfCible === cible));
+    const d = sec.querySelector('[data-cf-depot]');
+    if (d) d.innerHTML = cible === undefined ? `<b>Dépose-la sur une catégorie</b><span><span>Ou sur Favoris. Échap pour annuler.</span></span>` : consequences(x, cible);
+  }
+  function commencer(sec, id) {
+    glisse.entree = id;
+    const x = trouver(id);
+    const split = sec.querySelector('.cf-split');
+    split.classList.add('cf-glisse');
+    sec.querySelectorAll('[data-cf-cible]').forEach((a) => a.classList.toggle('ici', a.dataset.cfCible === (x.cat || '') || (a.dataset.cfCible === 'favoris' && !!x.fav)));
+    sec.querySelector(`[data-cf-glisser="${id}"]`)?.classList.add('cf-leve');
+    montrerCible(sec);
+  }
+  function finir(sec) {
+    glisse.entree = null; glisse.cat = null;
+    sec.querySelector('.cf-split')?.classList.remove('cf-glisse', 'cf-range');
+    sec.querySelectorAll('.cf-leve, .sur, .ici, .avant, .apres').forEach((n) => n.classList.remove('cf-leve', 'sur', 'ici', 'avant', 'apres'));
+  }
+  function deposer(x, cible) {
+    if (cible === 'favoris') {
+      if (x.fav) return;
+      x.fav = true; M.rafraichir();
+      M.toast(`« ${x.nom} » est dans tes favoris`, { ico: 'star' });
+      return;
+    }
+    if ((cible || null) === (x.cat || null)) return;
+    const avant = x.cat;
+    x.cat = cible || null;
+    M.rafraichir();
+    M.toast(`« ${h(x.nom)} » rangée dans « ${h(nomCible(cible))} » <button class="toast-act" type="button" data-cf-annuler="${x.id}|${avant || ''}">Annuler</button>`, { ico: 'folder', html: true, duree: 6000 });
+  }
+  function brancherGlisser(sec) {
+    sec.addEventListener('dragstart', (e) => {
+      const row = e.target.closest && e.target.closest('[data-cf-glisser]');
+      const c = e.target.closest && e.target.closest('[data-cf-cat]');
+      if (row) {
+        const x = trouver(row.dataset.cfGlisser);
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('application/x-mika-entree', x.id);
+        const f = document.createElement('div');
+        f.className = 'cf-fantome';
+        f.innerHTML = `${avatar(x)}<b>${h(x.nom)}</b>`;
+        document.body.appendChild(f);
+        e.dataTransfer.setDragImage(f, 18, 18);
+        setTimeout(() => f.remove(), 0);
+        setTimeout(() => commencer(sec, x.id), 0);
+      } else if (c) {
+        glisse.cat = c.dataset.cfCat;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('application/x-mika-categorie', glisse.cat);
+        setTimeout(() => { sec.querySelector('.cf-split').classList.add('cf-range'); c.classList.add('cf-leve'); }, 0);
+      }
+    });
+    sec.addEventListener('dragover', (e) => {
+      if (glisse.entree) {
+        const t = e.target.closest('[data-cf-cible]');
+        if (!t) { montrerCible(sec); return; }
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        if (!t.classList.contains('sur')) montrerCible(sec, t.dataset.cfCible);
+      } else if (glisse.cat) {
+        const t = e.target.closest('[data-cf-cat]');
+        sec.querySelectorAll('.avant, .apres').forEach((n) => n.classList.remove('avant', 'apres'));
+        if (!t || t.dataset.cfCat === glisse.cat) return;
+        e.preventDefault();
+        const r = t.getBoundingClientRect();
+        t.classList.add(e.clientY < r.top + r.height / 2 ? 'avant' : 'apres');
+      }
+    });
+    sec.addEventListener('drop', (e) => {
+      e.preventDefault();
+      if (glisse.entree) {
+        const t = e.target.closest('[data-cf-cible]');
+        const x = trouver(glisse.entree);
+        finir(sec);
+        if (t) deposer(x, t.dataset.cfCible);
+      } else if (glisse.cat) {
+        const t = e.target.closest('[data-cf-cat]');
+        const avantT = t && t.classList.contains('avant');
+        const qui = glisse.cat;
+        finir(sec);
+        if (!t || t.dataset.cfCat === qui) return;
+        const c = CATS.splice(CATS.findIndex((y) => y.id === qui), 1)[0];
+        CATS.splice(CATS.findIndex((y) => y.id === t.dataset.cfCat) + (avantT ? 0 : 1), 0, c);
+        M.rafraichir();
+        M.toast(`« ${c.nom} » rangée`, { ico: 'sort' });
+      }
+    });
+    sec.addEventListener('dragend', () => finir(sec));
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && (glisse.entree || glisse.cat)) finir(sec); });
+  }
+  // Annuler un dépôt, depuis son toast (posé hors de l'écran)
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cf-annuler]');
+    if (!b) return;
+    const [id, c] = b.dataset.cfAnnuler.split('|');
+    trouver(id).cat = c || null;
+    b.closest('.toast')?.remove();
+    M.rafraichir();
+    M.toast('Remise à sa place', { ico: 'refresh' });
+  });
+
+  /* Les états figés, pour les captures : ?glisser=<entrée>><cible> (une entrée au-dessus d'une catégorie ; cible vide :
+     Hors catégorie), ?ranger=<catégorie>><avant celle-ci>, ?icones=<entrée> (le formulaire, le jeu ouvert),
+     ?choix=<entrée> (le choix depuis la fiche). */
+  const Q = new URLSearchParams(location.search);
+  function figer(sec) {
+    const g = Q.get('glisser');
+    if (g) {
+      const [id, cible] = g.split('>');
+      commencer(sec, id);
+      montrerCible(sec, cible);
+      sec.querySelectorAll('[data-cf-cible]').forEach((a) => a.classList.toggle('sur', a.dataset.cfCible === cible));
+      glisse.entree = null;
+    }
+    const rg = Q.get('ranger');
+    if (rg) {
+      const [c, avant] = rg.split('>');
+      sec.querySelector('.cf-split').classList.add('cf-range');
+      sec.querySelector(`[data-cf-cat="${c}"]`)?.classList.add('cf-leve');
+      sec.querySelector(`[data-cf-cat="${avant}"]`)?.classList.add('avant');
+    }
+  }
+  let ouvert = false;
+  function ouvrirDemande() {
+    if (ouvert) return;
+    ouvert = true;
+    const i = Q.get('icones'), c = Q.get('choix');
+    if (i && trouver(i)) formEntree(trouver(i), false, true);
+    if (c && trouver(c)) setTimeout(() => { const b = document.querySelector(`[data-cf-icone="${c}"]`); if (b) popIcone(b, trouver(c)); }, 50);
+  }
+
   /* ── L'écran ─────────────────────────────────────────────────────── */
   function vue(body, ctx) {
     const r = lire(ctx);
     if (!r.e) { const p = liste(r.f)[0]; if (p) r.e = p.id; }
     body.innerHTML = `<div class="split cf-split${etat.lire ? ' lire' : ''}">${colonne(r)}${milieu(r)}${droite(r)}</div>`;
+    figer(body);
+    setTimeout(ouvrirDemande, 0);
   }
 
   // Révéler 30 s, puis masquer de nouveau.
@@ -403,6 +633,8 @@
       <button class="btn" type="button" data-cf-importer>${ico('upload', 'sm')}<span class="lbl">Importer</span></button>
       <button class="btn primary" type="button" data-cf-nouvelle>${ico('plus', 'sm')}<span class="lbl">Nouvelle entrée</span></button>`,
     monte(sec) {
+      brancherGlisser(sec);
+      M.on(sec, '[data-cf-icone]', 'click', (e, b) => popIcone(b, trouver(b.dataset.cfIcone)));
       M.on(sec, '.cf-li', 'click', () => { etat.lire = true; });
       M.on(sec, '[data-cf-retour]', 'click', () => { etat.lire = false; });
       M.on(sec, '[data-cf-reveler]', 'click', (e, b) => reveler(b.dataset.cfReveler));
@@ -482,5 +714,5 @@
   addEventListener('hashchange', () => setTimeout(majPlus, 0));
   addEventListener('load', () => setTimeout(majPlus, 0));
 
-  M.coffre = { E, CATS, NIV, trouver, code2fa, resteTotp, colorer, avatar };
+  M.coffre = { E, CATS, NIV, trouver, code2fa, resteTotp, colorer, avatar, ICONES_ENTREE };
 })();

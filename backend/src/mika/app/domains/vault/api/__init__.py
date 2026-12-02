@@ -36,6 +36,7 @@ def routes(api: MeApiBase) -> list[Route]:
         r(ENTRY + "/partager", lending.share_entry, write=True), r(ENTRY + "/carte", lending.give_card, write=True),
         r(ENTRY + "/liens/{link:int}/retirer", lending.drop_link, write=True),
         r(PATH + "/categories/creer", write.category_create, write=True),
+        r(PATH + "/categories/ordre", write.category_order, write=True),
         r(CATEGORY + "/regler", write.category_edit, write=True),
         r(CATEGORY + "/supprimer", write.category_delete, write=True),
         r(CATEGORY + "/partager", lending.share_category, write=True),

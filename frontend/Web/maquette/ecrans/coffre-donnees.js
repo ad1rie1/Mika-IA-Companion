@@ -24,7 +24,7 @@
   /* L'historique : [quand, qui ('moi', 'mika', une personne, 'mcp:<service>'), sorte ('usage', 'personne', 'changement'),
      ce qui s'est passé, par où ou vers quoi, issue ('ok', 'refuse', 'attente', '')]. Le plus récent d'abord. */
   const E = [
-    { id: 'edf', cle: 'edf', sorte: 'login', nom: 'EDF', cat: 'perso', login: 'adrien.moreau@outlook.fr', mdp: 'Kq7!vR2m#Lx9wT', force: 'forte',
+    { id: 'edf', ico: 'bolt', cle: 'edf', sorte: 'login', nom: 'EDF', cat: 'perso', login: 'adrien.moreau@outlook.fr', mdp: 'Kq7!vR2m#Lx9wT', force: 'forte',
       change: 'il y a 3 semaines', sites: ['edf.fr', '*.edf.fr'], fav: true, mika: 'seule',
       champs: [['N° de client', '6012 345 678', false], ['Code confidentiel', '4471', true]],
       notes: 'Contrat Tempo depuis mars. Le relevé du compteur se fait le 2 de chaque mois.',
@@ -44,11 +44,11 @@
     { id: 'free', cle: 'free', sorte: 'login', nom: 'Freebox · espace abonné', cat: 'perso', login: 'fbx87412093', mdp: 'mardi-houle-Cobalt-38', force: 'forte',
       change: 'il y a 8 mois', sites: ['subscribe.free.fr', 'mafreebox.freebox.fr'], cree: '2 févr. 2025', modifie: '4 avr. 2026', versions: 1,
       histo: [['15 nov. 10:02', 'moi', 'personne', 'Copié', 'web', ''], ['4 avr. 2026', 'moi', 'changement', 'Mot de passe changé', 'web', '']] },
-    { id: 'doctolib', cle: 'doctolib', sorte: 'login', nom: 'Doctolib', cat: 'perso', login: 'adrien.moreau@outlook.fr', mdp: 'Lw4$hP0n!eZ2', force: 'forte',
+    { id: 'doctolib', ico: 'heart-pulse', cle: 'doctolib', sorte: 'login', nom: 'Doctolib', cat: 'perso', login: 'adrien.moreau@outlook.fr', mdp: 'Lw4$hP0n!eZ2', force: 'forte',
       change: 'il y a 5 mois', sites: ['doctolib.fr'], cree: '9 janv. 2026', modifie: '2 juil. 2026', versions: 1,
       histo: [['2 juil. 2026', 'moi', 'changement', 'Mot de passe changé', 'Android', '']] },
 
-    { id: 'wifi', cle: 'wifi', sorte: 'login', nom: 'Wi-Fi maison', cat: 'famille', loginLib: 'Réseau', login: 'Freebox-Moreau', mdp: 'falaise-Ortie-cobalt-7', force: 'forte',
+    { id: 'wifi', ico: 'wifi', cle: 'wifi', sorte: 'login', nom: 'Wi-Fi maison', cat: 'famille', loginLib: 'Réseau', login: 'Freebox-Moreau', mdp: 'falaise-Ortie-cobalt-7', force: 'forte',
       change: 'il y a 1 an', sites: [], fav: true, cree: '2 févr. 2025', modifie: '2 févr. 2025', versions: 0,
       cartes: [['julien', 'reçue de Mika aujourd\'hui à 14:03', 'expire dans 23 h']],
       histo: [
@@ -59,7 +59,7 @@
         ['22 nov. 20:12', 'lea', 'personne', 'Révélé par Léa', 'Android', ''],
         ['2 févr. 2025', 'moi', 'changement', 'Créée', 'web', ''],
       ] },
-    { id: 'netflix', cle: 'netflix', sorte: 'login', nom: 'Netflix', cat: 'famille', login: 'moreau.famille@gmail.com', mdp: 'Ns8%tY3qB!a1', force: 'forte',
+    { id: 'netflix', ico: 'film', cle: 'netflix', sorte: 'login', nom: 'Netflix', cat: 'famille', login: 'moreau.famille@gmail.com', mdp: 'Ns8%tY3qB!a1', force: 'forte',
       change: 'il y a 2 mois', sites: ['netflix.com'], cree: '5 mai 2025', modifie: '30 sept. 2026', versions: 2,
       histo: [['26 nov. 21:40', 'lea', 'personne', 'Copié par Léa', 'web', ''], ['30 sept. 2026', 'moi', 'changement', 'Mot de passe changé (version 2)', 'web', '']] },
     { id: 'portail', cle: 'portail', sorte: 'note', nom: 'Code du portail et de l\'alarme', cat: 'famille', note: 'Portail : 4 8 1 5 #\nAlarme : 2604, puis « OK ». En cas d\'erreur, attendre 30 s.',
@@ -78,16 +78,16 @@
         ['3 juin 2026', 'moi', 'changement', 'Pris par le service « Factures » à la place de son jeton collé', 'Paramètres › Services MCP', ''],
       ] },
 
-    { id: 'banque', cle: 'credit-agricole', sorte: 'login', nom: 'Crédit Agricole', cat: 'banque', login: '81204977', mdp: '730519', force: 'moyenne',
+    { id: 'banque', ico: 'wallet', cle: 'credit-agricole', sorte: 'login', nom: 'Crédit Agricole', cat: 'banque', login: '81204977', mdp: '730519', force: 'moyenne',
       change: 'il y a 7 mois', sites: ['credit-agricole.fr'], cree: '14 mars 2025', modifie: '28 avr. 2026', versions: 2,
       histo: [['Hier 19:30', 'moi', 'personne', 'Copié', 'Android · Pixel 7a', '']] },
-    { id: 'impots', cle: 'impots', sorte: 'login', nom: 'impots.gouv.fr', cat: 'banque', login: '1 23 45 678 901 234', mdp: 'Rt2#bN6v!Qs4', force: 'forte',
+    { id: 'impots', ico: 'building', cle: 'impots', sorte: 'login', nom: 'impots.gouv.fr', cat: 'banque', login: '1 23 45 678 901 234', mdp: 'Rt2#bN6v!Qs4', force: 'forte',
       change: 'il y a 2 ans', sites: ['impots.gouv.fr'], sante: ['ancien'], cree: '14 mars 2025', modifie: '14 mars 2025', versions: 0,
       histo: [['12 mai 2026', 'moi', 'personne', 'Révélé', 'web', '']] },
-    { id: 'ameli', cle: 'ameli', sorte: 'login', nom: 'ameli.fr', cat: 'banque', login: '1 88 07 59 350 042', mdp: 'Hm9!cX4r$Lp2', force: 'forte',
+    { id: 'ameli', ico: 'pill', cle: 'ameli', sorte: 'login', nom: 'ameli.fr', cat: 'banque', login: '1 88 07 59 350 042', mdp: 'Hm9!cX4r$Lp2', force: 'forte',
       change: 'il y a 9 mois', sites: ['ameli.fr'], cree: '14 mars 2025', modifie: '3 mars 2026', versions: 1, histo: [] },
 
-    { id: 'amazon', cle: 'amazon', sorte: 'login', nom: 'Amazon', cat: 'achats', login: 'adrien.moreau@outlook.fr', mdp: 'Moreau.Lille59', force: 'moyenne',
+    { id: 'amazon', ico: 'cart', cle: 'amazon', sorte: 'login', nom: 'Amazon', cat: 'achats', login: 'adrien.moreau@outlook.fr', mdp: 'Moreau.Lille59', force: 'moyenne',
       change: 'il y a 1 an', sites: ['amazon.fr'], sante: ['reutilise', '2fa'], cree: '14 mars 2025', modifie: '14 mars 2025', versions: 0,
       histo: [['19 nov. 20:44', 'moi', 'personne', 'Copié', 'web', '']] },
     { id: 'fnac', cle: 'fnac', sorte: 'login', nom: 'Fnac', cat: 'achats', login: 'adrien.moreau@outlook.fr', mdp: 'Moreau.Lille59', force: 'moyenne',
@@ -100,7 +100,7 @@
     { id: 'linkedin', cle: 'linkedin', sorte: 'login', nom: 'LinkedIn', cat: 'social', login: 'adrien.moreau@outlook.fr', mdp: 'Lk2!pV9e#Rt0', force: 'forte',
       change: 'il y a 3 ans', sites: ['linkedin.com'], sante: ['ancien'], cree: '14 mars 2025', modifie: '14 mars 2025', versions: 0, histo: [] },
 
-    { id: 'github', cle: 'github', sorte: 'login', nom: 'GitHub', cat: 'dev', login: 'qwartz', mdp: 'Gh7$yT2k!Nm8vB', force: 'forte',
+    { id: 'github', ico: 'code', cle: 'github', sorte: 'login', nom: 'GitHub', cat: 'dev', login: 'qwartz', mdp: 'Gh7$yT2k!Nm8vB', force: 'forte',
       change: 'il y a 5 mois', sites: ['github.com'], totp: true, fav: true, mika: 'connait', cree: '14 mars 2025', modifie: '1 juil. 2026', versions: 2,
       histo: [['Aujourd\'hui 14:20', 'mika', 'usage', 'Code 2FA passé à toi par Mika', 'carte du chat', 'ok'], ['Aujourd\'hui 14:20', 'moi', 'personne', 'Code 2FA copié', 'carte du chat · web', '']] },
     { id: 'ovh', cle: 'ovh', sorte: 'cle', nom: 'OVH · clé d\'API', cat: 'dev', mdp: 'ovh-ak-4f1b0e9c-AS-7d22e81f', force: 'forte',

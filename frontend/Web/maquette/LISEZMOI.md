@@ -80,6 +80,8 @@ réutilisés, anciens). Posés par-dessus les écrans validés, sans les retouch
 **chat** (`#chat/coffre` : la carte « mot de passe » qu'elle te fait passer, le code 2FA, et les cartes d'accord ;
 `?carte=usage` pour l'accord d'un usage) et **Paramètres › Services MCP › Factures** (le jeton pris dans le Coffre).
 
+**Validé le 2026-12-02** (ADR 0330) : dans le **Coffre**, l'**icône d'une entrée** et le **glisser-déposer** (`ecrans/coffre.js`, `coffre.css`). Une entrée prend une icône d'un jeu fermé (celles du cadre et du kit des apps, par thème), dans la couleur de sa catégorie, à la place de ses initiales ; on la choisit par le rond à gauche du nom dans le formulaire, ou en cliquant le grand rond de la fiche. Une entrée à toi se glisse de la liste sur une catégorie, « Hors catégorie » ou Favoris : la colonne montre où la déposer, son pied dit ce que ça change (ce que Mika en fera, qui la verra ou ne la verra plus), un toast offre « Annuler ». Une catégorie se glisse entre les autres pour les ranger. Sur un téléphone, rien ne glisse. États figés : `?glisser=edf>famille` (cible vide : Hors catégorie), `?ranger=dev>famille`, `?icones=free` (le formulaire, le jeu ouvert), `?choix=edf` (le choix depuis la fiche).
+
 ## L'ouvrir
 
 - **Avec la VRM** (servie en HTTP, depuis la racine du dépôt) :

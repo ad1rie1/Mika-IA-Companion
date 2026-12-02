@@ -197,6 +197,8 @@ data class VaultEntry(
     val kind: String = VaultKinds.LOGIN,
     @SerialName("kind_label") val kindLabel: String = "",
     val name: String = "",
+    /** Le nom de son icône (ADR 0330) ; vide, ou un nom que l'app ne connaît pas : ses initiales. */
+    val icon: String = "",
     /** 0 pour une entrée d'un autre (sa catégorie n'est pas à toi). */
     val category: Int = 0,
     @SerialName("category_name") val categoryName: String = "",

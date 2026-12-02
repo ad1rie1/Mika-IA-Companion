@@ -11,6 +11,11 @@
  *
  * Rien ne se relit à intervalles : le direct (ADR 0308, `protocole-moi.md` § 2 bis) dit `coffre` avec les entrées
  * touchées — le résumé, la liste, l'entrée ouverte et son onglet se relisent ; l'écran au second plan, à son retour.
+ *
+ * Ranger en glissant (ADR 0330) : une entrée à soi se glisse de la liste sur une catégorie, « Hors catégorie » ou
+ * Favoris (les routes `deplacer` et `favori`) ; pendant le geste, le pied de la colonne dit ce que le dépôt change ; un
+ * toast offre « Annuler ». Une catégorie se glisse entre les autres (`categories/ordre`). Sur un téléphone, rien ne
+ * glisse : « Déplacer vers… ».
  */
 import type { Person } from "../../api/shares";
 import { fetchPeople } from "../../api/shares";
@@ -29,6 +34,7 @@ import {
   fetchHistory,
   fetchVault,
   moveEntry,
+  orderCategories,
   quitShare,
   restoreVersion,
   revealCard,
@@ -51,8 +57,8 @@ import {
   type VaultSummary,
 } from "../../api/vault";
 import { Freshness, live, names, OneAtATime, pageShown, type Changed } from "../../live/live";
-import { $, isMobile, on } from "../../shell/dom";
-import { closeModal, openMenu, toast, type MenuItem } from "../../shell/float";
+import { $, h, isMobile, on } from "../../shell/dom";
+import { closeMenu, closeModal, openMenu, toast, type MenuItem } from "../../shell/float";
 import { ico } from "../../shell/icons";
 import type { PaletteEntry } from "../../shell/palette";
 import type { ScreenContext, ScreenDef, Shell } from "../../shell/shell";
@@ -61,8 +67,13 @@ import { openCategory, openImport, openShare, openVersions } from "./dialogs";
 import { openEntryForm, openGenerator } from "./form";
 import { Codes, copyPlain, copySecret, Shown, tick } from "./secrets";
 import {
+  dropIsIdle,
+  dropTargetOf,
+  dropWords,
+  entryAvatar,
   filterLabel,
   historyMarkup,
+  iconPicker,
   listBody,
   listHead,
   listStrip,
@@ -74,13 +85,31 @@ import {
   sheetMarkup,
   subtitle,
   tabsMarkup,
+  targetName,
+  type DropTarget,
 } from "./view";
-import { categoryOfFilter, coffreHash, historyFilterOf, iconOf, ID, isCardRef, levelOf, readRoute, type CoffreRoute, type Filter } from "./words";
+import {
+  categoryOfFilter,
+  coffreHash,
+  entryIconOf,
+  entryIconWords,
+  historyFilterOf,
+  iconOf,
+  ID,
+  isCardRef,
+  levelOf,
+  readRoute,
+  type CoffreRoute,
+  type Filter,
+} from "./words";
 
 /** Une page de la liste ; les suivantes s'ajoutent. */
 const PAGE = 200;
 const HISTORY_PAGE = 50;
 const SEARCH_DELAY_MS = 250;
+/** Ce qu'un glisser porte : une entrée du coffre, une catégorie (rien qu'une autre page ou un autre écran comprenne). */
+const DRAG_ENTRY = "application/x-mika-coffre-entree";
+const DRAG_CATEGORY = "application/x-mika-coffre-categorie";
 
 type Sheet = VaultSheet | VaultCardSheet;
 
@@ -112,6 +141,9 @@ class CoffreScreen {
   private readonly shown = new Shown(() => this.paintPane());
   private readonly codes = new Codes();
   private versionsPaint: (() => void) | null = null;
+  /** Ce qu'on glisse : une entrée à soi (et la cible survolée), ou une catégorie qu'on range. */
+  private dragging: { entry: VaultEntry } | { category: number } | null = null;
+  private dropOver: DropTarget | null = null;
   private readonly reading = new OneAtATime(() => this.reread());
   private readonly fresh = new Freshness(() => this.open() && pageShown(), () => void this.reading.run());
 
@@ -332,6 +364,7 @@ class CoffreScreen {
     if (next) next.scrollTop = scroll;
     const label = this.body && $<HTMLElement>("[data-cf-filter-label]", this.body);
     if (label) label.textContent = filterLabel(this.route.filter, this.summary.value);
+    if (this.dragging) this.paintDrag();
   }
 
   private paintStrip(): void {
@@ -348,6 +381,7 @@ class CoffreScreen {
       selected: this.selected(), loading: this.listLoading, error: this.listError, q: this.q.trim(), now: Date.now(),
     });
     rows.scrollTop = top;
+    if (this.dragging) this.paintDrag();
   }
 
   private paintPane(): void {
@@ -444,6 +478,14 @@ class CoffreScreen {
       if (key) void this.loadHistory(key, true);
     });
     on(section, "[data-cf-more-items]", "click", () => void this.moreItems());
+    on(section, "[data-cf-icon]", "click", (e, b) => {
+      e.stopPropagation();
+      this.iconMenu(b);
+    });
+    section.addEventListener("dragstart", (e) => this.dragStart(e));
+    section.addEventListener("dragover", (e) => this.dragOver(e));
+    section.addEventListener("drop", (e) => this.dropped(e));
+    section.addEventListener("dragend", () => this.dragEnd());
     on(section, "[data-retry]", "click", () => {
       void this.loadSummary(true);
       void this.loadList();
@@ -828,6 +870,201 @@ class CoffreScreen {
     const cur = this.current();
     if (!cur) return;
     await this.gesture(() => editEntry(cur.x.id, { twin: 0 }), "check");
+  }
+
+  // ── L'icône depuis la fiche (ADR 0330) ───────────────────────────────
+
+  private iconMenu(anchor: HTMLElement): void {
+    const cur = this.current();
+    if (!cur || cur.x.access === "carte" || !cur.x.can.edit) return;
+    const x = cur.x;
+    const menu = openMenu(anchor, [{ header: `Icône de « ${x.name} »` }, { html: iconPicker(x, x.icon ?? "") }], { align: "left" });
+    menu.classList.add("cf-pop");
+    menu.setAttribute("role", "dialog");
+    on(menu, "[data-pick-ico]", "click", (_e, b) => {
+      closeMenu();
+      void this.setIcon(x, b.dataset.pickIco ?? "");
+    });
+  }
+
+  private async setIcon(x: VaultEntry, icon: string): Promise<void> {
+    if (icon === (x.icon ?? "")) return;
+    try {
+      await editEntry(x.id, { icon });
+      toast(icon ? `« ${x.name} » : icône « ${entryIconWords(icon)} »` : `« ${x.name} » : ses initiales`, { ico: entryIconOf(icon) ?? "check" });
+      this.afterWrite(String(x.id));
+    } catch (err) {
+      toastFailure(err);
+    }
+  }
+
+  // ── Glisser-déposer (ADR 0330) ───────────────────────────────────────
+
+  private dragEntry(): VaultEntry | null {
+    return this.dragging && "entry" in this.dragging ? this.dragging.entry : null;
+  }
+
+  private dragStart(e: DragEvent): void {
+    const t = e.target;
+    if (!(t instanceof Element) || !e.dataTransfer || isMobile()) return;
+    const row = t.closest<HTMLElement>("[data-cf-drag]");
+    if (row) {
+      const x = this.items.find((y) => y.mine && !y.card && String(y.id) === row.dataset.cfDrag);
+      if (!x) return;
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData(DRAG_ENTRY, String(x.id));
+      // ce qu'on tient : son rond et son nom, pas toute la ligne
+      const ghost = document.createElement("div");
+      ghost.className = "cf-fantome";
+      ghost.innerHTML = `${entryAvatar(x)}<b>${h(x.name)}</b>`;
+      document.body.appendChild(ghost);
+      e.dataTransfer.setDragImage(ghost, 18, 18);
+      window.setTimeout(() => ghost.remove(), 0);
+      this.dragging = { entry: x };
+      this.dropOver = null;
+      // à qui elle est partagée directement : ceux-là la gardent, quelle que soit sa catégorie
+      if (x.shared) void this.shares.get(String(x.id)).load().then(() => { if (this.dragEntry()?.id === x.id) this.paintDrag(); });
+      window.setTimeout(() => this.paintDrag(), 0); // après que le navigateur a pris l'image du geste
+      return;
+    }
+    const cat = t.closest<HTMLElement>("[data-cf-cat]");
+    if (cat) {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData(DRAG_CATEGORY, cat.dataset.cfCat ?? "");
+      this.dragging = { category: Number(cat.dataset.cfCat) };
+      window.setTimeout(() => this.paintDrag(), 0);
+    }
+  }
+
+  private dragOver(e: DragEvent): void {
+    const d = this.dragging;
+    const t = e.target;
+    if (!d || !(t instanceof Element)) return;
+    if ("entry" in d) {
+      const el = t.closest<HTMLElement>("[data-cf-target]");
+      const target = el ? dropTargetOf(el.dataset.cfTarget) : null;
+      if (target !== null && !dropIsIdle(d.entry, target)) {
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+      }
+      if (target !== this.dropOver) {
+        this.dropOver = target;
+        this.paintDrag();
+      }
+      return;
+    }
+    const el = t.closest<HTMLElement>("[data-cf-cat]");
+    this.body?.querySelectorAll(".cf-avant, .cf-apres").forEach((n) => n.classList.remove("cf-avant", "cf-apres"));
+    if (!el || Number(el.dataset.cfCat) === d.category) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    const r = el.getBoundingClientRect();
+    el.classList.add(e.clientY < r.top + r.height / 2 ? "cf-avant" : "cf-apres");
+  }
+
+  private dropped(e: DragEvent): void {
+    const d = this.dragging;
+    const t = e.target;
+    if (!d || !(t instanceof Element)) return;
+    e.preventDefault();
+    if ("entry" in d) {
+      const el = t.closest<HTMLElement>("[data-cf-target]");
+      const target = el ? dropTargetOf(el.dataset.cfTarget) : null;
+      this.dragEnd();
+      if (target !== null) void this.drop(d.entry, target);
+      return;
+    }
+    const el = t.closest<HTMLElement>("[data-cf-cat]");
+    const before = !!el?.classList.contains("cf-avant");
+    this.dragEnd();
+    if (el) void this.reorder(d.category, Number(el.dataset.cfCat), before);
+  }
+
+  private dragEnd(): void {
+    this.dragging = null;
+    this.dropOver = null;
+    this.paintDrag();
+  }
+
+  /** Ce que montre l'écran pendant un glisser : les cibles, ce qu'on tient, ce que le dépôt changerait. */
+  private paintDrag(): void {
+    const body = this.body;
+    const split = body?.querySelector(".cf-split");
+    if (!body || !split) return;
+    const x = this.dragEntry();
+    const category = this.dragging && "category" in this.dragging ? this.dragging.category : null;
+    split.classList.toggle("cf-glisse", !!x);
+    split.classList.toggle("cf-range", category !== null);
+    body.querySelectorAll<HTMLElement>("[data-cf-target]").forEach((el) => {
+      const t = dropTargetOf(el.dataset.cfTarget);
+      el.classList.toggle("cf-ici", !!x && t !== null && dropIsIdle(x, t));
+      el.classList.toggle("cf-sur", !!x && t !== null && t === this.dropOver);
+    });
+    body.querySelectorAll<HTMLElement>("[data-cf-drag]").forEach((el) => el.classList.toggle("cf-leve", !!x && el.dataset.cfDrag === String(x.id)));
+    body.querySelectorAll<HTMLElement>("[data-cf-cat]").forEach((el) => {
+      el.classList.toggle("cf-leve", category !== null && el.dataset.cfCat === String(category));
+      if (category === null) el.classList.remove("cf-avant", "cf-apres");
+    });
+    const foot = body.querySelector<HTMLElement>("[data-cf-depot]");
+    if (foot) {
+      const shares = x?.shared ? this.shares.get(String(x.id)).value : null;
+      const direct = !x ? [] : !x.shared ? [] : shares ? shares.shares.filter((s) => !s.category).map((s) => s.person) : null;
+      foot.innerHTML = x ? dropWords(x, this.dropOver, this.summary.value, direct) : "";
+    }
+  }
+
+  /** Déposée : rangée dans la catégorie, ou mise en favori ; le toast offre « Annuler ». */
+  private async drop(x: VaultEntry, target: DropTarget): Promise<void> {
+    if (dropIsIdle(x, target)) return;
+    const back = (run: () => Promise<unknown>) => ({
+      label: "Annuler",
+      run: () => void this.undo(run, x.id),
+    });
+    try {
+      if (target === "favoris") {
+        await setFavorite(x.id, true);
+        toast(`« ${x.name} » est dans tes favoris`, { ico: "star", action: back(() => setFavorite(x.id, false)) });
+      } else {
+        const before = x.category;
+        await moveEntry(x.id, target);
+        toast(`« ${x.name} » rangée dans « ${targetName(target, this.summary.value)} »`, { ico: "folder", action: back(() => moveEntry(x.id, before)) });
+      }
+      this.afterWrite(String(x.id));
+    } catch (err) {
+      toastFailure(err);
+    }
+  }
+
+  private async undo(run: () => Promise<unknown>, id: number): Promise<void> {
+    try {
+      await run();
+      toast("Remise comme avant", { ico: "refresh" });
+      this.afterWrite(String(id));
+    } catch (err) {
+      toastFailure(err);
+    }
+  }
+
+  /** Une catégorie posée avant ou après une autre : tout de suite à l'écran, puis sur le serveur. */
+  private async reorder(moved: number, over: number, before: boolean): Promise<void> {
+    const s = this.summary.value;
+    if (!s || moved === over) return;
+    const was = s.categories.map((c) => c.id);
+    const ids = was.filter((id) => id !== moved);
+    const at = ids.indexOf(over);
+    if (at < 0 || !was.includes(moved)) return;
+    ids.splice(before ? at : at + 1, 0, moved);
+    if (ids.join() === was.join()) return;
+    const byId = new Map(s.categories.map((c) => [c.id, c]));
+    s.categories = ids.flatMap((id) => byId.get(id) ?? []);
+    this.paintNav();
+    try {
+      const done = await orderCategories(ids);
+      toast(done.message, { ico: "sort" });
+    } catch (err) {
+      toastFailure(err);
+    }
+    this.afterWrite();
   }
 
   private searchEntries(): PaletteEntry[] {

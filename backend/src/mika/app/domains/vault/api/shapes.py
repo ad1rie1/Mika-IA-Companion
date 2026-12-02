@@ -57,6 +57,8 @@ def entry_json(call: Call, e: Entry, level: str, *, category: Category | None = 
     shown = category if category is not None and level != CARD else None
     out: dict[str, Any] = {
         "id": e.id, "key": e.key, "kind": e.kind, "kind_label": KIND_WORDS.get(e.kind, e.kind), "name": e.name,
+        # l'icône de l'entrée (vide : ses initiales), celle de son propriétaire, même pour une carte : elle la dessine
+        "icon": e.icon,
         "category": e.category if mine else 0, "category_name": shown.name if shown is not None else "",
         "category_icon": shown.icon if shown is not None else "",
         "category_color": shown.color if shown is not None else "",

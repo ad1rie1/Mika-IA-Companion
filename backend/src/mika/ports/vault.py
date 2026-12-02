@@ -48,7 +48,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 from urllib.parse import urlsplit
@@ -199,7 +199,8 @@ class Entry:
     catégorie, ``effective_level``) ; ``revision`` : le numéro de la valeur en cours (1 à sa création) ;
     ``versions`` : combien d'anciennes valeurs sont gardées ; ``changed`` : quand la valeur a changé la dernière fois
     (µs) ; ``strength`` : sa force (vide : une note) ; ``twin`` : l'entrée déjà là dont un import l'a dite doublon
-    (0 : aucune)."""
+    (0 : aucune) ; ``icon`` : le nom de l'icône que son propriétaire lui a choisie (vide : ses initiales ; le jeu est
+    celui des clients, le magasin ne le connaît pas, ADR 0330)."""
 
     id: int
     owner: str
@@ -222,6 +223,7 @@ class Entry:
     versions: int = 0
     strength: str = ""
     twin: int = 0
+    icon: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -382,13 +384,15 @@ class EntryDraft:
     fields: tuple[ExtraDraft, ...] = ()
     favorite: bool = False
     level: str | None = None
+    icon: str = ""
 
 
 @dataclass(frozen=True, slots=True)
 class EntryChange:
     """Ce qui change d'une entrée ; ``None`` : rien. ``key`` vide : tirée à nouveau du nom. ``secret`` ou
     ``generate`` : une valeur neuve (l'ancienne va aux versions). ``notes`` et ``totp`` vides les retirent. ``fields`` remplace la liste (``ExtraDraft``). ``level`` :
-    un niveau, ou ``""`` pour revenir à celui de la catégorie. ``twin`` à 0 : ce n'est plus un doublon à revoir."""
+    un niveau, ou ``""`` pour revenir à celui de la catégorie. ``twin`` à 0 : ce n'est plus un doublon à revoir.
+    ``icon`` vide : ses initiales de nouveau."""
 
     name: str | None = None
     key: str | None = None
@@ -403,6 +407,7 @@ class EntryChange:
     favorite: bool | None = None
     level: str | None = None
     twin: int | None = None
+    icon: str | None = None
 
 
 # ── l'import ────────────────────────────────────────────────────────────────
@@ -704,6 +709,11 @@ class VaultPort(Protocol):
 
     def edit_category(self, category_id: int, *, name: str | None = None, icon: str | None = None,
                       color: str | None = None, level: str | None = None, position: int | None = None) -> Category: ...
+
+    def order_categories(self, owner: str, ids: Sequence[int]) -> list[Category]:
+        """Ses catégories dans cet ordre (``position`` 1, 2, 3…) ; celles que ``ids`` ne nomme pas suivent, dans leur
+        ordre d'avant ; un numéro qui n'est pas à elle est ignoré."""
+        ...
 
     def drop_category(self, category_id: int) -> int:
         """Une catégorie retirée : ses entrées restent, hors catégorie (invisibles à Mika si elles n'ont pas leur

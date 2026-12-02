@@ -209,3 +209,67 @@ a.tag:hover { text-decoration: none; filter: brightness(.97); }
   .cf-histo li { flex-wrap: wrap; }
   .cf-h-t { width: 100%; }
 }
+
+/* ── Validé le 2026-12-02 (ADR 0330) : l'icône d'une entrée, et le glisser-déposer ─────────────────────────────────────────────
+   L'icône prend la couleur de la catégorie, comme les initiales. Pendant un glisser, la colonne des catégories montre où
+   déposer ; son pied dit ce que ça change. */
+.cf-av .ico { width: 17px; height: 17px; }
+.cf-av.xl .ico { width: 24px; height: 24px; }
+.cf-av-btn { position: relative; display: inline-grid; padding: 0; border: 0; border-radius: 12px; background: none; cursor: pointer; flex: none; }
+.cf-av-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cf-av-pen { position: absolute; right: -5px; bottom: -5px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--raised); border: 1px solid var(--border); color: var(--text-2); box-shadow: var(--shadow-pop); opacity: 0; transition: opacity .12s; }
+.cf-av-btn:hover .cf-av-pen, .cf-av-btn:focus-visible .cf-av-pen { opacity: 1; }
+.cf-av-pen .ico { width: 11px; height: 11px; }
+.cf-nom-ico { display: flex; align-items: center; gap: 10px; }
+.cf-nom-ico .cf-av-pen { opacity: 1; width: 16px; height: 16px; right: -6px; bottom: -6px; }
+.cf-nom-ico .cf-av-pen .ico { width: 10px; height: 10px; }
+
+.cf-icones { display: flex; flex-direction: column; gap: 10px; }
+.cf-ico-sans { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; padding: 3px 11px 3px 3px; border: 1px solid var(--border);
+  border-radius: 10px; background: var(--raised); color: var(--text-2); font: 500 12.5px var(--font); cursor: pointer; }
+.cf-ico-sans .cf-av { width: 28px; height: 28px; font-size: 11px; }
+.cf-ico-sans.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); color: var(--text); }
+.cf-ico-g { display: flex; flex-direction: column; gap: 5px; }
+.cf-ico-gl { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.cf-ico-grille { display: flex; flex-wrap: wrap; gap: 4px; }
+.cf-ico-grille .ico { width: 18px; height: 18px; }
+.cf-ico-grille button { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid transparent; border-radius: 8px; cursor: pointer;
+  background: color-mix(in srgb, var(--c) 7%, transparent); color: var(--c); }
+.cf-ico-grille button:hover { border-color: color-mix(in srgb, var(--c) 40%, transparent); }
+.cf-ico-grille button.on { background: color-mix(in srgb, var(--c) 16%, var(--bg)); border-color: var(--c); box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 22%, transparent); }
+.cf-pop { position: fixed; z-index: 80; width: 488px; max-width: calc(100vw - 24px); max-height: min(540px, 72vh); overflow: auto; padding: 12px 14px 14px;
+  background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-float); box-shadow: var(--shadow-pop); }
+.cf-pop-h { display: flex; flex-direction: column; gap: 1px; margin-bottom: 10px; }
+
+/* Glisser une entrée */
+.cf-li[draggable="true"] { -webkit-user-drag: element; }
+.cf-li.cf-leve { opacity: .4; }
+.cf-fantome { position: fixed; top: -200px; left: -200px; display: inline-flex; align-items: center; gap: 9px; padding: 4px 14px 4px 4px; border-radius: 11px;
+  background: var(--raised); border: 1px solid var(--accent-line); box-shadow: var(--shadow-pop); font: 600 13px var(--font); color: var(--text); }
+.cf-hors { display: none !important; }
+.cf-glisse .cf-hors { display: flex !important; }
+.cf-glisse .cf-nav [data-cf-cible] { outline: 1.5px dashed color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -3px; }
+.cf-glisse .cf-nav .nav-list a:not([data-cf-cible]), .cf-glisse .cf-nav [data-cf-cible].ici { opacity: .38; outline: 0; }
+.cf-glisse .cf-nav [data-cf-cible].sur { background: var(--accent-soft); outline: 2px solid var(--accent); outline-offset: -2px; }
+.cf-depot { display: none; flex-direction: column; gap: 5px; font-size: 12.5px; line-height: 1.4; background: var(--accent-soft); border-top: 1px solid var(--accent-line); }
+.cf-glisse .cf-foot { display: none; }
+.cf-glisse .cf-depot { display: flex; }
+.cf-depot > b { font-weight: 600; }
+.cf-depot > span { display: flex; align-items: flex-start; gap: 6px; color: var(--text-2); }
+.cf-depot > span > .ico { margin-top: 2px; }
+.cf-depot .cf-niv-txt { display: inline; }
+.cf-depot .ico { flex: none; color: var(--muted); }
+.cf-depot s { color: var(--muted); }
+.cf-dep-mika, .cf-dep-mika .ico { color: var(--mika-strong) !important; }
+.cf-dep-plus, .cf-dep-plus .ico { color: var(--accent) !important; }
+.cf-dep-moins, .cf-dep-moins .ico { color: var(--warn) !important; }
+
+/* Ranger les catégories */
+.cf-nav [data-cf-cat] { position: relative; }
+.cf-range .cf-nav [data-cf-cat].cf-leve { opacity: .4; }
+.cf-nav [data-cf-cat].avant::before, .cf-nav [data-cf-cat].apres::after { content: ""; position: absolute; left: 6px; right: 6px; height: 2px; border-radius: 1px; background: var(--accent); }
+.cf-nav [data-cf-cat].avant::before { top: -2px; }
+.cf-nav [data-cf-cat].apres::after { bottom: -2px; }
+.toast-act { margin-left: 6px; padding: 0 8px; height: 24px; border: 0; border-radius: var(--radius-sm); background: color-mix(in srgb, currentColor 14%, transparent); color: inherit; font: 600 12.5px var(--font); cursor: pointer; }
+@media (hover: none) { .cf-li[draggable="true"] { -webkit-user-drag: none; } }

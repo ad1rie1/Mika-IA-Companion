@@ -1,6 +1,6 @@
 """Écrire dans son coffre (ADR 0329) : créer une entrée, la modifier (la valeur ancienne part en version), la
 supprimer, la mettre en favori, la déplacer, régler ce que Mika en fait, restaurer une version ; ses catégories (les
-créer, les régler, les supprimer).
+créer, les régler, les ranger, les supprimer).
 
 - **Qui** : la sienne, tout ; une entrée partagée pour la ``modifier``, son contenu (le nom, l'identifiant, la valeur,
   les notes, le code 2FA, les champs en plus) et ses versions. Ce qui règle l'entrée reste à son propriétaire (403) :
@@ -60,6 +60,8 @@ from mika.vocab.ownership import OWNED
 OWNER_ONLY = ("key", "category", "favorite", "sites", "level", "twin")
 #: un site, une icône, une couleur, la graine d'un code 2FA (une adresse ``otpauth://``) : au plus tant de caractères
 SITE_MAX, STYLE_MAX, TOTP_MAX = 300, 40, 2000
+#: au plus autant de catégories rangées d'un geste
+ORDER_MAX = 500
 #: ce qui porte une valeur dans un corps : refusé en clair sur Internet (``reach.guard_transport``)
 VALUES = ("secret", "generate", "notes", "totp", "fields")
 
@@ -160,7 +162,7 @@ async def _forget(call: Call, resource: str) -> None:
 async def create(call: Call) -> dict[str, Any]:
     """Une entrée neuve dans son coffre : ``kind`` (``login``, ``cle``, ``note``), ``name``, ``key`` (vide : tirée du
     nom), ``category``, ``login``, ``secret`` ou ``generate`` (le serveur la tire), ``sites``, ``notes``, ``totp``,
-    ``fields``, ``favorite``, ``level`` (vide : celui de la catégorie)."""
+    ``fields``, ``favorite``, ``level`` (vide : celui de la catégorie), ``icon`` (vide : ses initiales)."""
     store, me = vault_of(call), me_key(call)
     _carries_value(call)
     kind = call.arg("kind", LOGIN, limit=10) or LOGIN
@@ -173,7 +175,7 @@ async def create(call: Call) -> dict[str, Any]:
         generate=recipe_from(call.data["generate"]) if call.data.get("generate") not in (None, False) else None,
         sites=_sites(call) if "sites" in call.data else (), notes=call.arg("notes", limit=SECRET_MAX),
         totp=call.arg("totp", limit=TOTP_MAX), fields=_extras(call) if "fields" in call.data else (),
-        favorite=call.flag("favorite"), level=_level(call) or None)
+        favorite=call.flag("favorite"), level=_level(call) or None, icon=call.arg("icon", limit=STYLE_MAX))
 
     async def make() -> dict[str, Any]:
         try:
@@ -209,7 +211,8 @@ async def edit(call: Call) -> dict[str, Any]:
         sites=_sites(call) if "sites" in call.data else None, notes=_text(call, "notes", SECRET_MAX),
         totp=_text(call, "totp", TOTP_MAX), fields=_extras(call) if "fields" in call.data else None,
         favorite=call.flag("favorite") if "favorite" in call.data else None,
-        level=_level(call) if "level" in call.data else None, twin=0 if "twin" in call.data else None)
+        level=_level(call) if "level" in call.data else None, twin=0 if "twin" in call.data else None,
+        icon=_style(call, "icon"))
     try:
         changed = vault_of(call).edit(e.id, change, act(call))
     except VaultError as exc:
@@ -320,6 +323,18 @@ async def category_edit(call: Call) -> dict[str, Any]:
     return {"ok": True, "message": "Catégorie enregistrée.", "category": category_json(changed)}
 
 
+async def category_order(call: Call) -> dict[str, Any]:
+    """Ranger ses catégories : ``order``, leurs numéros dans l'ordre voulu ; celles qu'il ne nomme pas suivent."""
+    raw = call.data.get("order")
+    if not isinstance(raw, list) or len(raw) > ORDER_MAX or not all(isinstance(i, int) and not isinstance(i, bool)
+                                                                     for i in raw):
+        raise Denied(400, "« order » : la liste des numéros de tes catégories.", {"order": "des numéros"})
+    for i in raw:
+        owned_category(call, i)  # une catégorie qui n'est pas à toi : introuvable, comme ailleurs
+    cats = vault_of(call).order_categories(me_key(call), raw)
+    return {"ok": True, "message": "Catégories rangées.", "categories": [category_json(c) for c in cats]}
+
+
 async def category_delete(call: Call) -> dict[str, Any]:
     """Supprimer une catégorie : ses entrées restent, hors catégorie (invisibles à Mika si elles n'ont pas leur
     propre niveau) ; ses partages partent."""
@@ -329,5 +344,5 @@ async def category_delete(call: Call) -> dict[str, Any]:
     return {"ok": True, "message": f"Catégorie « {c.name} » supprimée : ses entrées restent, hors catégorie."}
 
 
-__all__ = ["OWNER_ONLY", "category_create", "category_delete", "category_edit", "create", "delete", "duplicate",
+__all__ = ["OWNER_ONLY", "category_create", "category_delete", "category_edit", "category_order", "create", "delete", "duplicate",
            "edit", "favorite", "level", "move", "recipe_from", "restore"]

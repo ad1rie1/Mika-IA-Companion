@@ -23,6 +23,7 @@ passer, les accords) : `docs/moteur/plugins/vault.md`.
 | `POST /api/moi/coffre/entrees/<n>/carte` | la tendre à quelqu'un, sans partage durable |
 | `POST /api/moi/coffre/entrees/<n>/liens/<lien>/retirer` | retirer une app ou un service |
 | `POST /api/moi/coffre/categories/creer`, `…/<n>/regler`, `…/<n>/supprimer`, `…/<n>/partager` | tes catégories |
+| `POST /api/moi/coffre/categories/ordre` | les ranger d'un geste |
 | `POST /api/moi/coffre/partages/<n>/quitter` | « Ne plus la recevoir » |
 | `GET /api/moi/coffre/cartes` | les cartes en cours : données, reçues |
 | `GET /api/moi/coffre/cartes/<ref>` | une carte du chat, sans valeur |
@@ -73,7 +74,8 @@ passer, les accords) : `docs/moteur/plugins/vault.md`.
   (`nom` ; `change` : la valeur la plus récemment changée d'abord), `offset`, `limit` (200 au plus) →
   `{"view", "items", "total", "offset", "limit", "more"}`. `sante` : les entrées à revoir, la plus grave d'abord ;
   `recus` : ce qu'on te partage, puis ce que tes cartes te tendent.
-- **Une entrée dans une liste** : `id`, `key`, `kind` (`login`, `cle`, `note`) et `kind_label`, `name`, `category`
+- **Une entrée dans une liste** : `id`, `key`, `kind` (`login`, `cle`, `note`) et `kind_label`, `name`, `icon` (le nom
+  de son icône, vide : ses initiales ; ADR 0330), `category`
   (0 pour une entrée d'un autre), `category_name`, `category_icon`, `category_color`, `login`, `sites`, `has_totp`,
   `has_secret`, `has_notes`, `favorite`, `level` et `level_label` (ce que Mika en fait), `level_own` (son niveau à
   elle ; vide : celui de sa catégorie), `strength`, `created`, `updated`, `changed` (sa valeur), `revision`,
@@ -114,7 +116,7 @@ passer, les accords) : `docs/moteur/plugins/vault.md`.
 
 - **`…/creer`** : `kind`, `name`, `key` (vide : tirée du nom), `category`, `login`, `secret` ou `generate` (`true`, ou
   une recette : le serveur la tire), `sites`, `notes`, `totp` (une adresse `otpauth://` ou une clé en base32),
-  `fields` (`name`, `value`, `sealed`), `favorite`, `level` → `{"ok", "message", "entry"}`. Redite avec la même clé
+  `fields` (`name`, `value`, `sealed`), `favorite`, `level`, `icon` → `{"ok", "message", "entry"}`. Redite avec la même clé
   d'envoi, elle ne refait rien.
 - **`…/modifier`** : seuls les champs présents changent ; `secret` ou `generate` : une valeur neuve, l'ancienne va aux
   dix versions ; `notes`, `totp` vides les retirent ; `fields` remplace la liste (un `id` sans `value` garde la
@@ -124,6 +126,8 @@ passer, les accords) : `docs/moteur/plugins/vault.md`.
   s'ouvrir ; ni ses versions, ni ses partages, ni ses apps, ni son historique.
 - **Une catégorie** : `name`, `icon`, `color`, `level` (créer : « Le connaît » par défaut), `position`. La supprimer
   laisse ses entrées hors catégorie (invisibles à Mika sans leur propre niveau) et retire ses partages.
+  **`categories/ordre`** (`order` : les numéros de tes catégories, dans l'ordre voulu ; celles qu'il ne nomme pas
+  suivent) → `{"ok", "message", "categories"}` ; une catégorie d'un autre : 404.
 - **Un refus du coffre** (un nom vide, une clé déjà prise, un site illisible) : 400 en mots.
 
 ## Partager

@@ -30,6 +30,8 @@ import {
   codeWords,
   coffreHash,
   colorOf,
+  ENTRY_ICONS,
+  entryIconOf,
   expiresWords,
   HEALTH,
   healthOf,
@@ -58,13 +60,25 @@ export type CodeOf = () => { code: string; remaining: number; period: number } |
 
 // ── Les petites pièces ────────────────────────────────────────────────
 
-/** Le rond d'une entrée : la couleur de sa catégorie (une entrée d'un autre : l'ardoise), ses initiales ou l'icône de
- *  sa sorte. */
-export function entryAvatar(x: Pick<VaultEntry, "kind" | "name" | "category_color" | "mine">, size = ""): string {
+/** Le rond d'une entrée : la couleur de sa catégorie (une entrée d'un autre : l'ardoise), l'icône qu'on lui a choisie
+ *  (ADR 0330), sinon ses initiales ou l'icône de sa sorte. */
+export function entryAvatar(x: Pick<VaultEntry, "kind" | "name" | "category_color" | "mine" | "icon">, size = ""): string {
   const color = x.mine ? colorOf(x.category_color) : "ardoise";
+  const icon = entryIconOf(x.icon);
   // ses initiales, des lettres et des chiffres seulement : « GitHub (copie) » fait GC, jamais « G( »
-  const inside = x.kind === "note" ? ico("file", "sm") : x.kind === "cle" ? ico("key", "sm") : h(initials(x.name.replace(/[^\p{L}\p{N}]+/gu, " ")).slice(0, 2));
+  const inside = icon ? ico(icon, "sm") : x.kind === "note" ? ico("file", "sm") : x.kind === "cle" ? ico("key", "sm") : h(initials(x.name.replace(/[^\p{L}\p{N}]+/gu, " ")).slice(0, 2));
   return `<span class="cf-av${size ? ` ${size}` : ""}" style="--c:var(--cf-${colorOf(color)})">${inside}</span>`;
+}
+
+/** Le choix de l'icône d'une entrée : « Aucune » (ses initiales), puis le jeu par thème, dans la couleur de sa
+ *  catégorie ; `chosen` : celle qu'elle a. */
+export function iconPicker(x: Pick<VaultEntry, "kind" | "name" | "category_color" | "mine">, chosen: string): string {
+  const color = x.mine ? colorOf(x.category_color) : "ardoise";
+  const current = entryIconOf(chosen);
+  return `<div class="cf-icones" style="--c:var(--cf-${color})" data-cf-icones>
+    <button type="button" class="cf-ico-sans${current ? "" : " on"}" data-pick-ico="" title="Aucune : ses initiales" aria-pressed="${!current}">${entryAvatar({ ...x, icon: "" })}<span>Aucune</span></button>
+    ${ENTRY_ICONS.map(([group, list]) => `<div class="cf-ico-g"><span class="cf-ico-gl">${h(group)}</span><div class="cf-ico-grille" role="group" aria-label="${h(group)}">${list.map(([name, words]) =>
+      `<button type="button" class="${name === current ? "on" : ""}" data-pick-ico="${name}" title="${h(words)}" aria-label="${h(words)}" aria-pressed="${name === current}">${ico(name)}</button>`).join("")}</div></div>`).join("")}</div>`;
 }
 
 function levelMark(code: string): string {
@@ -109,24 +123,92 @@ export function filterLabel(filter: Filter, summary: VaultSummary | null): strin
 
 export function navMarkup(summary: VaultSummary | null, filter: Filter): string {
   const n = summary?.counts;
-  const item = (f: Filter, label: string, icon: string, count: number | undefined, extra = "") =>
-    `<a href="${coffreHash(f)}"${filter === f ? ' aria-current="page"' : ""}>${icon}<span class="ellipsis">${h(label)}</span>${extra}<span class="cnt">${count ?? ""}</span></a>`;
+  // data-cf-target : où l'on dépose une entrée qu'on glisse (une catégorie, 0 : hors catégorie, « favoris ») ;
+  // data-cf-cat : une catégorie qu'on glisse entre les autres pour les ranger (ADR 0330)
+  const item = (f: Filter, label: string, icon: string, count: number | undefined, extra = "", attrs = "") =>
+    `<a href="${coffreHash(f)}"${filter === f ? ' aria-current="page"' : ""}${attrs}>${icon}<span class="ellipsis">${h(label)}</span>${extra}<span class="cnt">${count ?? ""}</span></a>`;
   const cats = (summary?.categories ?? []).map((c) => {
     const shared = c.shares.length
       ? `<span class="cf-shared" title="Partagée avec ${h(c.shares.map((s) => firstName(s.name)).join(", "))}">${ico("users", "xs")}</span>`
       : "";
-    return item(`cat-${c.id}`, c.name, categoryDot(c), c.count, `${shared}${levelMark(c.level)}`);
+    return item(`cat-${c.id}`, c.name, categoryDot(c), c.count, `${shared}${levelMark(c.level)}`, ` data-cf-target="${c.id}" data-cf-cat="${c.id}" draggable="true"`);
   });
-  if (n?.uncategorized) cats.push(item("cat-0", "Hors catégorie", `<span class="cf-dot" style="--c:var(--cf-ardoise)">${ico("folder", "xs")}</span>`, n.uncategorized, levelMark("invisible")));
+  // hors catégorie : toujours une cible ; vide, elle ne se montre que pendant qu'on glisse
+  cats.push(item("cat-0", "Hors catégorie", `<span class="cf-dot" style="--c:var(--cf-ardoise)">${ico("folder", "xs")}</span>`, n?.uncategorized || undefined, levelMark("invisible"),
+    ` data-cf-target="0"${n?.uncategorized ? "" : ' class="cf-hors"'}`));
   return `<div class="pane-scroll"><nav class="nav-list" aria-label="Catégories">
-      ${item("tout", "Tout", ico("key"), n?.all)}${item("favoris", "Favoris", ico("star"), n?.favorites)}</nav>
+      ${item("tout", "Tout", ico("key"), n?.all)}${item("favoris", "Favoris", ico("star"), n?.favorites, "", ' data-cf-target="favoris"')}</nav>
     <div class="group-label">Catégories<button class="btn xs icon ghost" type="button" data-cf-cat-new title="Nouvelle catégorie">${ico("plus", "xs")}</button></div>
-    <nav class="nav-list">${cats.join("")}</nav>
+    <nav class="nav-list" data-cf-cats>${cats.join("")}</nav>
     <div class="group-label">Partage</div>
     <nav class="nav-list">${item("recus", "Partagées avec moi", ico("users"), n?.received)}${item("partages", "Que tu partages", ico("user-plus"), n?.sharing)}</nav>
     <div class="group-label">Santé</div>
     <nav class="nav-list">${item("sante", "À revoir", ico("shield-check"), n?.review)}</nav></div>
-    <div class="pane-foot cf-foot">${ico("lock", "sm")}<span>Chiffré par la clé du serveur. Mika n'en voit jamais une valeur.</span></div>`;
+    <div class="pane-foot cf-foot">${ico("lock", "sm")}<span>Chiffré par la clé du serveur. Mika n'en voit jamais une valeur.</span></div>
+    <div class="pane-foot cf-depot" data-cf-depot aria-live="polite"></div>`;
+}
+
+// ── Glisser une entrée (ADR 0330) ─────────────────────────────────────
+
+/** Où l'on dépose une entrée : une catégorie (0 : hors catégorie), ou les favoris. */
+export type DropTarget = number | "favoris";
+
+export function dropTargetOf(raw: string | undefined): DropTarget | null {
+  if (raw === "favoris") return "favoris";
+  return raw !== undefined && /^\d+$/.test(raw) ? Number(raw) : null;
+}
+
+/** Le nom d'une cible, en mots. */
+export function targetName(target: DropTarget, summary: VaultSummary | null): string {
+  if (target === "favoris") return "Favoris";
+  return target === 0 ? "Hors catégorie" : summary?.categories.find((c) => c.id === target)?.name ?? "Catégorie";
+}
+
+/** Rien ne change à la déposer là : sa catégorie, ou les favoris d'une entrée qui y est. */
+export function dropIsIdle(x: Pick<VaultEntry, "category" | "favorite">, target: DropTarget): boolean {
+  return target === "favoris" ? x.favorite : target === x.category;
+}
+
+const lineOf = (cls: string, icon: IconName, html: string) => `<span${cls ? ` class="${cls}"` : ""}>${ico(icon, "xs")}<span>${html}</span></span>`;
+
+/**
+ * Ce que dit le pied de la colonne pendant qu'on glisse : rien de visé, ou ce que la déposer sur `target` change — ce
+ * que Mika en fera (son niveau à elle reste ; sinon celui de la catégorie, invisible hors catégorie), qui la verra et qui
+ * ne la verra plus (les partages des deux catégories). `direct` : à qui elle est partagée directement (ils la gardent),
+ * `null` si on ne le sait pas encore.
+ */
+export function dropWords(x: Pick<VaultEntry, "name" | "category" | "favorite" | "level_own">, target: DropTarget | null, summary: VaultSummary | null,
+  direct: readonly string[] | null): string {
+  if (target === null) return `<b>Dépose-la sur une catégorie</b>${lineOf("", "info", "Ou sur Favoris. Échap pour annuler.")}`;
+  if (target === "favoris") {
+    return x.favorite ? "<b>Déjà dans tes favoris.</b>" : `<b>Mettre « ${h(x.name)} » en favori</b>${lineOf("", "star", "Sa catégorie ne change pas.")}`;
+  }
+  if (target === x.category) return "<b>Elle y est déjà.</b>";
+  const cat = (id: number) => (id ? summary?.categories.find((c) => c.id === id) ?? null : null);
+  const before = cat(x.category);
+  const after = cat(target);
+  const levelOfCat = (c: VaultCategory | null) => (c ? c.level : "invisible");
+  const lines: string[] = [];
+  if (x.level_own) {
+    const l = levelOf(x.level_own);
+    lines.push(lineOf("", "sparkle", `Mika : garde son niveau à elle, <b class="cf-niv-txt n-${l.code}">${h(l.label)}</b>`));
+  } else {
+    const was = levelOf(levelOfCat(before));
+    const will = levelOf(levelOfCat(after));
+    lines.push(was.code === will.code
+      ? lineOf("", "sparkle", `Mika : toujours <b class="cf-niv-txt n-${will.code}">${h(will.label)}</b>`)
+      : lineOf("cf-dep-mika", "sparkle", `Mika : <s>${h(was.label)}</s> → <b class="cf-niv-txt n-${will.code}">${h(will.label)}</b>`));
+  }
+  const keep = new Set(direct ?? []);
+  const sharedBefore = new Set((before?.shares ?? []).map((s) => s.person));
+  const sharedAfter = new Set((after?.shares ?? []).map((s) => s.person));
+  for (const s of after?.shares ?? []) {
+    if (!sharedBefore.has(s.person) && !keep.has(s.person)) lines.push(lineOf("cf-dep-plus", "user-plus", `${h(firstName(s.name))} la verra (${s.level === "modifier" ? "Modifier" : "Utiliser"})`));
+  }
+  for (const s of before?.shares ?? []) {
+    if (!sharedAfter.has(s.person) && !keep.has(s.person)) lines.push(lineOf("cf-dep-moins", "x", `${h(firstName(s.name))} ne la verra plus`));
+  }
+  return `<b>Ranger « ${h(x.name)} » dans « ${h(targetName(target, summary))} »</b>${lines.join("")}`;
 }
 
 // ── La liste ──────────────────────────────────────────────────────────
@@ -201,7 +283,9 @@ export function rowMarkup(x: VaultEntry, route: CoffreRoute, selected: string | 
     x.card ? `<span title="Carte à usage limité">${ico("clock", "xs")}</span>` : "",
     x.level !== "connait" ? levelMark(x.level) : "",
   ].join("");
-  return `<a class="li cf-li" href="${coffreHash(route.filter, key, route.tab)}" data-cf-row="${h(key)}" aria-selected="${key === selected}">${entryAvatar(x)}
+  // la sienne se glisse sur une catégorie (ADR 0330) ; celle d'un autre, non (sa catégorie est à son propriétaire)
+  const drag = x.mine && !x.card ? ` draggable="true" data-cf-drag="${x.id}"` : ' draggable="false"';
+  return `<a class="li cf-li" href="${coffreHash(route.filter, key, route.tab)}" data-cf-row="${h(key)}" aria-selected="${key === selected}"${drag}>${entryAvatar(x)}
     <span class="li-main"><span class="li-top"><span class="li-title">${h(x.name)}</span>${x.favorite ? `<span class="cf-fav">${ico("star", "xs")}</span>` : ""}</span>
     <span class="li-snip">${h(snippet)}</span></span>
     <span class="cf-marks">${marks}</span></a>`;
@@ -381,8 +465,12 @@ export function sheetMarkup(v: SheetView): string {
     ? `Tendue par ${h(x.owner_name || "son propriétaire")} : tu peux la révéler et la copier jusqu'à son échéance.`
     : x.mine ? `Créée le ${h(shortDate(x.created, v.now))} · modifiée le ${h(shortDate(x.updated, v.now))}`
       : `À ${h(x.owner_name)} · modifiée le ${h(shortDate(x.updated, v.now))}`;
+  // l'icône se change d'un clic sur le grand rond, par qui peut la modifier (ADR 0330)
+  const avatar = can.edit && !card
+    ? `<button class="cf-av-btn" type="button" data-cf-icon title="Changer l'icône" aria-label="Changer l'icône" aria-haspopup="dialog">${entryAvatar(x, "xl")}<span class="cf-av-pen">${ico("pen", "xs")}</span></button>`
+    : entryAvatar(x, "xl");
   return `<div class="cf-fiche">
-    <div class="cf-head">${entryAvatar(x, "xl")}<div class="grow"><h2><span class="cf-name">${h(x.name)}</span>${star}</h2>
+    <div class="cf-head">${avatar}<div class="grow"><h2><span class="cf-name">${h(x.name)}</span>${star}</h2>
       <p class="text-2 small">${cat}${h(codeOnly ? "Code 2FA" : x.kind_label)}</p>
       ${t ? `<div class="row wrap cf-tags">${t}</div>` : ""}</div>
       <div class="cf-head-act">${can.edit && !card ? `<button class="btn sm" type="button" data-cf-edit>${ico("pen", "sm")}Modifier</button>` : ""}${more}</div></div>

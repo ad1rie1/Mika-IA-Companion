@@ -265,6 +265,29 @@ def test_what_changes_is_said_to_the_history(store):
     assert said[:3] == [(LEVEL, "categorie"), (LEVEL, ALONE), (CHANGED, "nom,categorie,sites,favori")]
 
 
+def test_an_entry_keeps_the_icon_chosen_for_it_and_its_copy_too(store):
+    entry_id = store.create(ADRIEN, EntryDraft(name="EDF", icon=" bolt "), ME).id
+    assert store.entry(entry_id).icon == "bolt"
+    store.edit(entry_id, EntryChange(icon="bulb"), ME)
+    store.edit(entry_id, EntryChange(icon="bulb"), ME)  # la même : rien ne se dit
+    assert store.entry(entry_id).icon == "bulb"
+    assert store.duplicate(entry_id, ME).icon == "bulb"
+    store.edit(entry_id, EntryChange(icon=""), ME)  # vide : ses initiales de nouveau
+    assert store.entry(entry_id).icon == ""
+    said = [h.detail for h in store.history(entry_id, group=BY_CHANGES) if h.action == CHANGED]
+    assert said == ["icone", "icone"]
+    assert len(store.entry(store.create(ADRIEN, EntryDraft(name="Long", icon="x" * 90), ME).id).icon) <= 40
+
+
+def test_categories_take_the_order_given_and_the_others_follow(store):
+    a, b, c, d = (store.add_category(ADRIEN, n).id for n in ("A", "B", "C", "D"))
+    lea = store.add_category(LEA, "À Léa").id
+    made = store.order_categories(ADRIEN, [c, a, lea, 99_999, c])
+    assert [x.id for x in made] == [c, a, b, d] == [x.id for x in store.categories(ADRIEN)]
+    assert [x.position for x in store.categories(ADRIEN)] == [1, 2, 3, 4]
+    assert store.category(lea).position == 1  # celle d'une autre ne bouge pas
+
+
 def test_extra_fields_keep_a_sealed_value_they_are_not_given(store):
     entry_id = edf(store)
     number, pin = store.entry(entry_id).fields

@@ -111,6 +111,8 @@ export interface VaultEntry {
   kind: VaultKind;
   kind_label: string;
   name: string;
+  /** Le nom de son icône (vide : ses initiales ; un nom inconnu aussi, ADR 0330). Un serveur d'avant ne le dit pas. */
+  icon?: string;
   /** 0 pour une entrée d'un autre (sa catégorie n'est pas à toi). */
   category: number;
   category_name: string;
@@ -345,6 +347,8 @@ export interface EntryDraft {
   favorite?: boolean;
   level?: VaultLevel | "";
   twin?: 0;
+  /** Son icône ; vide : ses initiales. */
+  icon?: string;
 }
 
 export interface CategoryDraft {
@@ -552,6 +556,11 @@ export function createCategory(draft: CategoryDraft, nonce: string): Promise<Cat
 
 export function editCategory(id: number, draft: CategoryDraft): Promise<CategoryDone> {
   return sendJson<CategoryDone>(`${V}/categories/${id}/regler`, { ...draft });
+}
+
+/** Ranger ses catégories : leurs numéros dans l'ordre voulu ; celles qu'on ne nomme pas suivent. */
+export function orderCategories(order: number[]): Promise<Done & { categories: VaultCategory[] }> {
+  return sendJson<Done & { categories: VaultCategory[] }>(`${V}/categories/ordre`, { order });
 }
 
 export function deleteCategory(id: number): Promise<Done> {
