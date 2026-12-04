@@ -102,7 +102,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
  * téléphones (`phone.phones`). Un formulaire ne se relit pas sous ta saisie : il se relit quand on le rouvre.
  */
 internal object SettingsLive {
-    val HOME = setOf(Topics.SETTINGS, Topics.MAIL, Topics.TEAMS, Topics.PHONE_PHONES, Topics.AGENDA)
+    val HOME = setOf(Topics.SETTINGS, Topics.MAIL, Topics.TEAMS, Topics.PHONE_PHONES, Topics.AGENDA, Topics.SERVERS)
     val BOXES = setOf(Topics.SETTINGS, Topics.MAIL)
     val TEAMS = setOf(Topics.SETTINGS, Topics.TEAMS)
     val PHONES = setOf(Topics.PHONE_PHONES)

@@ -63,6 +63,7 @@ import { ico } from "../../shell/icons";
 import type { PaletteEntry } from "../../shell/palette";
 import type { ScreenContext, ScreenDef, Shell } from "../../shell/shell";
 import { Cached, CachedMap, confirmModal, failureText, newNonce, toastFailure } from "../../shared/kit";
+import * as store from "../../shared/store";
 import { openCategory, openImport, openShare, openVersions } from "./dialogs";
 import { openEntryForm, openGenerator } from "./form";
 import { Codes, copyPlain, copySecret, Shown, tick } from "./secrets";
@@ -431,7 +432,22 @@ class CoffreScreen {
       route: this.route, entry: x, shares, now, hideAfter: this.hideAfter(),
       shown: (part) => this.shown.get(`${key}|${part}`),
       code: () => this.codes.get(key, Date.now()),
+      sshUse: x.kind === "ssh" ? this.sshUse(x.id) : undefined,
     });
+  }
+
+  /** Les comptes des machines qui se servent d'une clé SSH (Paramètres › Serveurs les dit) : lus à la première clé
+   *  montrée ; `null` tant qu'ils ne le sont pas. */
+  private sshUse(entry: number): Array<{ machine: { id: number; name: string }; account: { id: number; user: string } }> | null {
+    const s = store.serversSettings;
+    if (!s.settled) {
+      const before = s.version;
+      void s.load().then(() => {
+        if (s.version !== before && this.open()) this.paintPane();
+      });
+    }
+    if (!s.value) return s.error ? [] : null;
+    return s.value.ssh_keys.find((k) => k.entry === entry)?.used_by ?? [];
   }
 
   private hideAfter(): number {
@@ -596,6 +612,12 @@ class CoffreScreen {
       if (what === "login") {
         const ok = await copyPlain(x.login);
         toast(ok ? "Identifiant copié" : "Le navigateur n'a pas permis de copier.", { ico: ok ? "copy" : "alert" });
+        return;
+      }
+      // une clé SSH : sa clé publique et son empreinte se copient telles quelles ; sa clé privée jamais (ADR 0332)
+      if ((what === "ssh-pub" || what === "ssh-fp") && x.ssh) {
+        const ok = await copyPlain(what === "ssh-pub" ? x.ssh.public_key : x.ssh.fingerprint);
+        toast(ok ? (what === "ssh-pub" ? "Clé publique copiée" : "Empreinte copiée") : "Le navigateur n'a pas permis de copier.", { ico: ok ? "copy" : "alert" });
         return;
       }
       const plain = /^plain:(\d+)$/.exec(what);

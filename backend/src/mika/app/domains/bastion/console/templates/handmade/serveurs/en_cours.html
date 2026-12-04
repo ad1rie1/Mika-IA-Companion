@@ -1,0 +1,49 @@
+{# Outils › Serveurs › En ce moment (app/domains/bastion/console/tabs.py ; la maquette : en-ce-moment.html) : une carte par
+   session ouverte — qui, la machine, le compte (son identifiant, le nom de son entrée), par où, ce qui est repéré à
+   l'écran, ce que Mika y fait en rebond (sinon, pourquoi elle n'y est pas) et ce qui attend un accord ; « Relire
+   jusqu'ici », « Couper Mika » (quand elle y est), « Fermer la session » (gestes d'opérateur, confirmés). Rien ne se
+   suit en direct ici. #}
+{% import "handmade/serveurs/_serveurs.html" as sv %}
+<div class="now-page" data-tab="serveurs/en-cours">
+  {{ sv.tiles(tiles) }}
+  {% if cards %}
+  <div class="sv-two">
+  {% for c in cards %}
+    <section class="now-card sv-live-card" aria-labelledby="o-{{ c.id }}">
+      <header class="now-card-head sv-mika-head">
+        {{ sv.pav(c.who, "big") }}
+        <h2 id="o-{{ c.id }}">{% if c.who.href and c.who.text != "toi" %}<a href="{{ c.who.href }}">{{ c.who.text }}</a>{% else %}{{ c.who.text|capitalize }}{% endif %} sur {% if c.machine %}<code>{{ c.machine.key }}</code>{% else %}une machine partie{% endif %}</h2>
+        {{ sv.tag("ouverte", "ok") }}{% if c.rebound %}{{ sv.tag(her ~ " en rebond", "info") }}{% endif %}{% if c.cut %}{{ sv.tag(her ~ " coupée", "warn") }}{% endif %}
+        <p>{{ c.origin }} · depuis {{ c.since }} ({{ c.for }}){% if c.shown %} · dernière sortie à l'écran {{ c.shown }}{% endif %}</p>
+      </header>
+      <dl class="sv-facts">
+        <div><dt>La machine</dt><dd>{{ sv.key(c.machine) }}{% if c.machine and c.machine.purpose %} <span class="now-muted">{{ c.machine.purpose }}</span>{% endif %}</dd></div>
+        <div><dt>Le compte</dt><dd>{{ c.account }}</dd></div>
+        <div><dt>Par où</dt><dd>{{ c.route }}</dd></div>
+        <div><dt>À l'écran</dt><dd>{% if c.spotted %}{{ c.spotted }} commande{{ "s" if c.spotted > 1 }} repérée{{ "s" if c.spotted > 1 }} : {% for t in c.spotted_first %}<code>{{ t|truncate(40) }}</code>{{ ", " if not loop.last }}{% endfor %}{% else %}<span class="now-muted">rien de repéré encore</span>{% endif %}</dd></div>
+      </dl>
+      {% if c.steps %}
+      <h3 class="now-subhead">{{ her }} sur cette session</h3>
+      <ul class="sv-steps">
+        {% for st in c.steps %}
+        <li{% if st.pending %} class="sv-pending"{% endif %}><div class="sv-step-top"><time>{{ st.when }}</time><code class="sv-cmd">{{ st.text }}</code><span class="grow"></span>{% if st.pending %}{{ sv.tag(st.said, "warn") }}<a href="{{ st.href }}">Examiner →</a>{% else %}{% if st.code %}{{ sv.tag(st.code, st.tone) }}{% endif %}{% if st.duration %}<span class="now-muted">{{ st.duration }}</span>{% endif %}{% endif %}</div></li>
+        {% endfor %}
+      </ul>
+      <p class="sv-more">Elle travaille sur son propre canal, à côté du shell : elle ne tape pas dans le terminal.</p>
+      {% elif c.away %}
+      <h3 class="now-subhead">{{ her }} sur cette session</h3>
+      <p class="sv-away">{{ c.away }}</p>
+      {% endif %}
+      <div class="form-actions-inline sv-line">
+        <a class="btn quiet" href="{{ c.href }}">Relire jusqu'ici</a>
+        {% if c.cut_g %}{{ sv.gesture(c.cut_g, "btn quiet") }}{% endif %}
+        {{ sv.gesture(c.close, "btn quiet danger") }}
+      </div>
+    </section>
+  {% endfor %}
+  </div>
+  {% else %}
+  <section class="now-card"><p class="now-empty">Aucune session ouverte en ce moment.</p></section>
+  {% endif %}
+  <p class="person-tab-note">Une session ouverte se relit jusqu'à la dernière minute enregistrée : la console ne suit pas un écran en direct ; seul le terminal de qui l'a ouverte le montre.</p>
+</div>

@@ -54,6 +54,9 @@ qui lui parle, la fiche d'un contact qu'elle connaît de loin.
 - **Coffre** (`app/domains/vault/console/person.py`, ADR 0329), pour qui a un compte : son coffre par catégorie et ce
   que Mika peut faire de chacune, ses apps, ce que Mika en fait pour elle, ses partages dans les deux sens ;
   « Retirer » une app ou un partage. Jamais une valeur, ni un identifiant.
+- **Serveurs** (`app/domains/bastion/console/person.py`, ADR 0334), pour qui a un compte : ses
+  machines et ce que Mika peut y faire, celles qu'on lui partage (« Retirer »), ce que Mika fait pour elle sur 30
+  jours, ses dernières sessions (« Fermer la session »). Jamais une valeur du coffre.
 - Quand un de ses moyens de communication est un compte, l'en-tête le dit et mène à Réglages › Comptes et Droits.
 
 ## La fiche d'un contact (`app/domains/contacts/console/subject.py`, ADR 0298)

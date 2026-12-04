@@ -10,7 +10,7 @@ describe("Téléphones et Compte : un bouton par geste, des mots sans code (F4-1
     expect(routeAction("partages", "+partager")).toEqual({ act: "share-new" });
     expect(routeAction("mcp", "factures")).toBeNull();
     expect(routeAction("mcp", "+inconnu")).toBeNull();
-    expect(Object.keys(ACTION_ROUTES).sort()).toEqual(["compte", "mcp", "partages"]);
+    expect(Object.keys(ACTION_ROUTES).sort()).toEqual(["compte", "mcp", "partages", "serveurs"]);
     expect(ASK_ME).toBe("Qu'est-ce que tu sais de moi ?");
   });
 });

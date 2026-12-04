@@ -24,6 +24,7 @@ import { read, write } from "../../shared/storage";
 import { $, on } from "../../shell/dom";
 import { readAgendaCards, type AgendaCardData } from "../agenda/chat";
 import { isVaultCapability } from "../coffre/chat";
+import { isBastionCapability } from "../serveurs/chat";
 import { accordToggle, approvalsMarkup, cardKinds, elsewhere, type ApprovalNote, type CardKind } from "./markup";
 
 const APPROVAL_NOTE_MS = 6000;
@@ -125,8 +126,11 @@ export class ApprovalCards {
     if (!this.autoAccept || !this.ws) return;
     // un brouillon de mail ou une réponse Teams se décide là où il partira (ADR 0191) : jamais accepté d'office ici ;
     // une carte du coffre (ADR 0329 : un mot de passe qui part, une app qui s'en sert) non plus — seul son
-    // propriétaire décide, carte par carte
-    const here = { ...this.approvals, cards: this.approvals.cards.filter((c) => !elsewhere(this.cardKinds.get(c.id)) && !isVaultCapability(this.cardKinds.get(c.id)?.capability)) };
+    // propriétaire décide, carte par carte ; une commande sur une machine (ADR 0333) non plus
+    const here = { ...this.approvals, cards: this.approvals.cards.filter((c) => {
+      const capability = this.cardKinds.get(c.id)?.capability;
+      return !elsewhere(this.cardKinds.get(c.id)) && !isVaultCapability(capability) && !isBastionCapability(capability);
+    }) };
     const frame = autoAcceptFrame(here, Date.now(), this.autoAccepted);
     if (!frame || !this.ws.sendApproval(frame)) return;
     this.autoAccepted.add(approvalKey(frame));
@@ -190,7 +194,7 @@ export class ApprovalCards {
   mount(section: HTMLElement): void {
     on(section, "[data-ap]", "click", (_e, b) => {
       const said = b.dataset.ap;
-      this.decide(Number(b.dataset.id), said === "accept" || said === "share" ? said : "refuse");
+      this.decide(Number(b.dataset.id), said === "accept" || said === "share" || said === "trente" ? said : "refuse");
     });
     on(section, "[data-ap-links]", "click", () => {
       this.linksOpen = !this.linksOpen;

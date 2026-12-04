@@ -596,8 +596,9 @@ export interface ApprovalResultMessage {
 }
 
 /** `share` : un des `choices` d'une carte — partager durablement une entrée du coffre qu'elle veut faire passer
- *  (ADR 0329) ; aux mêmes conditions qu'accepter. */
-export type ApprovalDecision = "accept" | "refuse" | "share";
+ *  (ADR 0329) ; `trente` : laisser passer ses commandes sur la machine une demi-heure (ADR 0333, jamais une commande
+ *  sensible). Aux mêmes conditions qu'accepter. */
+export type ApprovalDecision = "accept" | "refuse" | "share" | "trente";
 
 /** L'avis de son opératrice sur une de ses réponses (ADR 0113) : adaptée, ou pas. */
 export type Verdict = "ok" | "ko";

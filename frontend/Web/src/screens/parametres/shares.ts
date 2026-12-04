@@ -1,6 +1,6 @@
 /**
- * Paramètres › Partages (ADR 0188) : ce que tu partages — tes boîtes, tes comptes Teams, tes services — avec qui et
- * à quel niveau (lire ; lire et préparer ; s'en servir), ce qu'on te partage, et « Partager… ». Seul le propriétaire
+ * Paramètres › Partages (ADR 0188) : ce que tu partages — tes boîtes, tes comptes Teams, tes services, tes entrées du
+ * coffre, tes machines — avec qui et à quel niveau, ce qu'on te partage, et « Partager… ». Seul le propriétaire
  * partage, et seulement avec une personne qui a un compte (`app/me/sharing.py`).
  */
 import { setShare, type GivenShare, type ShareKind } from "../../api/shares";
@@ -12,7 +12,7 @@ import type { Host, Page } from "../../shared/settings";
 import { openShareModal, shareables, shareWords, whatLabel } from "../../shared/sharing";
 import * as store from "../../shared/store";
 
-const KIND_ICONS: Record<ShareKind, IconName> = { mail: "mail", teams: "teams", mcp: "server", agenda: "agenda", coffre: "key" };
+const KIND_ICONS: Record<ShareKind, IconName> = { mail: "mail", teams: "teams", mcp: "server", agenda: "agenda", coffre: "key", serveurs: "server" };
 
 function subOf(kind: ShareKind, key: string): string {
   return shareables().find((s) => s.kind === kind && s.key === key)?.sub ?? "";
@@ -27,11 +27,20 @@ export function vaultOpenOf(key: string, mine: boolean): string {
   return mine ? `#coffre/cat-${m[2]}` : "#coffre/recus";
 }
 
+/** Où s'ouvre une machine partagée (ADR 0331) : sa fiche dans Serveurs — la tienne sur son onglet Accès, où ses
+ *  partages se règlent. */
+export function machineOpenOf(key: string, mine: boolean): string {
+  const m = /^machine:(\d{1,18})$/.exec(key);
+  if (!m) return "#serveurs/machines";
+  return mine ? `#serveurs/machines/${m[1]}/acces` : `#serveurs/machines/${m[1]}`;
+}
+
 /** Où s'ouvre ce qu'on te partage : une boîte dans Mail, un compte dans Teams, un service sur sa fiche (Paramètres ›
- *  Services MCP, « Partagé avec toi »), une entrée du coffre dans « Partagées avec moi ». */
+ *  Services MCP, « Partagé avec toi »), une entrée du coffre dans « Partagées avec moi », une machine sur sa fiche. */
 export function openOf(kind: ShareKind, key: string): string {
   if (kind === "agenda") return "#agenda/semaine";
   if (kind === "coffre") return vaultOpenOf(key, false);
+  if (kind === "serveurs") return machineOpenOf(key, false);
   return kind === "mail" ? "#mail/messages" : kind === "teams" ? "#teams/discussions" : `#parametres/mcp/${encodeURIComponent(key)}`;
 }
 
@@ -63,7 +72,7 @@ function givenTable(given: readonly GivenShare[]): string {
       const sub = subOf(s.kind, s.key);
       return `<tr><td><div class="row">${ico(KIND_ICONS[s.kind], "sm")}<div><b>${h(whatLabel(s.kind, s.title))}</b>${sub ? `<div class="tiny muted">${h(sub)}</div>` : ""}</div></div></td>
         <td><div class="row">${personAvatar(s.name, "sm")}${h(s.name)}</div></td><td><span class="tag accent">${h(s.level_label || shareWords(s.level))}</span></td>
-        <td class="actions">${s.kind === "coffre" ? `<a class="btn xs ghost" href="${h(vaultOpenOf(s.key, true))}">Ouvrir</a> ` : ""}<button class="btn xs" type="button" data-act="share-edit" data-i="${i}">Modifier</button> <button class="btn xs ghost danger" type="button" data-act="share-remove" data-i="${i}">Retirer</button></td></tr>`;
+        <td class="actions">${s.kind === "coffre" || s.kind === "serveurs" ? `<a class="btn xs ghost" href="${h(s.kind === "coffre" ? vaultOpenOf(s.key, true) : machineOpenOf(s.key, true))}">Ouvrir</a> ` : ""}<button class="btn xs" type="button" data-act="share-edit" data-i="${i}">Modifier</button> <button class="btn xs ghost danger" type="button" data-act="share-remove" data-i="${i}">Retirer</button></td></tr>`;
     })
     .join("")}</tbody></table>`;
 }

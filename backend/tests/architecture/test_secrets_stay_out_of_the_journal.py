@@ -64,6 +64,8 @@ NO_SECRET: dict[str, str] = {
     "teams": "la clé de l'extension d'un compte n'est gardée qu'en empreinte, jamais réversible",
     "vault": "ses secrets sont dans sa base, scellés (``test_the_vault_keeps_its_values_sealed_and_to_itself``) ; "
              "ses réglages n'en gardent aucun",
+    "bastion": "ses réglages ne gardent que des durées, des motifs de commandes et un mode du réseau local ; les "
+               "comptes de ses machines renvoient au coffre (ADR 0332)",
 }
 
 

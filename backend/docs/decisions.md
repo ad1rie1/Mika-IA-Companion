@@ -245,6 +245,10 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0328 — Chaque agenda dit à Mika à quoi il sert
 - 0329 — Le coffre : des mots de passe dont Mika se sert sans les voir
 - 0330 — Le coffre : l'icône d'une entrée, et ranger en glissant
+- 0331 — Le bastion SSH : le serveur de Mika parle SSH, une route ne porte que les octets
+- 0332 — Le bastion : les secrets au coffre, l'injection, le masque
+- 0333 — Le bastion : ce que Mika peut faire sur une machine
+- 0334 — Le bastion : ce qui s'inscrit, qui relit, la console
 
 ## Les fournisseurs de modèles
 

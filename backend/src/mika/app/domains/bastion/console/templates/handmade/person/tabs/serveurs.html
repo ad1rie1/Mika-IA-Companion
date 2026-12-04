@@ -1,0 +1,67 @@
+{# L'onglet « Serveurs » de la fiche d'une personne (app/domains/bastion/console/person.py, ADR 0334, lot C2 ; la
+   maquette : personne-lea-serveurs.html). À gauche ses machines et celles qu'on lui partage (« Retirer » : confirmé, au
+   nom de l'opérateur ; le redonner reste au propriétaire) ; à droite ce que Mika fait pour elle et ses dernières
+   sessions (« Fermer la session » sur une ouverte). Jamais une valeur du coffre. #}
+{% import "handmade/serveurs/_serveurs.html" as sv %}
+{% from "_navigation.html" import pager as pages %}
+<div class="now-page person-tab" data-tab="person/serveurs">
+  <div class="sv-two">
+    <div class="now-stack">
+      <section class="now-card hm-table-card table-block">
+        <header class="now-card-head"><h2>Ses machines</h2><span class="person-count now-num">{{ own|length }}</span><p>Ce qu'elle a déclaré, et ce que {{ her }} peut y faire. Elle les règle dans son espace ; tu les lis.</p>{% if own %}<a class="now-more" href="{{ machines }}">Toutes →</a>{% endif %}</header>
+        {% if own %}
+        <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Ses machines">
+          <table class="hm-table sv-rt">
+            <thead><tr><th scope="col">Machine</th><th scope="col">Pour {{ her }}</th><th scope="col">Partagée avec</th><th scope="col" class="num">Sessions, 30 j</th></tr></thead>
+            <tbody>{% for x in own %}<tr>
+              <td data-l="Machine">{{ sv.machine(x.m, x.m.host) }}</td>
+              <td data-l="Pour {{ her }}">{{ sv.lv(x.level) }}</td>
+              <td data-l="Partagée avec">{% for s in x.shared %}{{ sv.who(s.who) }} <small>{{ s.level }}</small>{% if not loop.last %}<br>{% endif %}{% else %}<span class="now-muted">personne</span>{% endfor %}</td>
+              <td data-l="Sessions, 30 j" class="num">{{ x.recent }}</td>
+            </tr>{% endfor %}</tbody>
+          </table>
+        </div>
+        <div class="hm-pager single">{{ pages(own_pager) }}</div>
+        {% else %}<p class="now-empty">{{ name }} n'a déclaré aucune machine.</p>{% endif %}
+      </section>
+      <section class="now-card hm-table-card table-block">
+        <header class="now-card-head"><h2>Partagées avec elle</h2><span class="person-count now-num">{{ received|length }}</span><p>Elle s'y connecte avec le compte de son partage, sans jamais voir le secret.</p></header>
+        {% if received %}
+        <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Partagées avec elle">
+          <table class="hm-table sv-rt">
+            <thead><tr><th scope="col">Machine</th><th scope="col">À qui</th><th scope="col">Niveau</th><th scope="col">Depuis</th><th scope="col"><span class="sr">Retirer</span></th></tr></thead>
+            <tbody>{% for x in received %}<tr>
+              <td data-l="Machine"><a href="{{ x.m.href }}"><code>{{ x.m.key }}</code></a> <span class="now-muted">{{ x.m.name }}</span></td>
+              <td data-l="À qui">{{ sv.who(x.owner) }}</td>
+              <td data-l="Niveau">{{ sv.tag(x.level, "info") }}</td>
+              <td data-l="Depuis" class="fit">{{ x.since }}</td>
+              <td class="fit">{{ sv.gesture(x.off) }}</td>
+            </tr>{% endfor %}</tbody>
+          </table>
+        </div>
+        <div class="hm-pager single">{{ pages(received_pager) }}</div>
+        {% else %}<p class="now-empty">Personne ne lui partage de machine.</p>{% endif %}
+      </section>
+    </div>
+    <div class="now-stack">
+      <section class="now-card">
+        <header class="now-card-head"><h2>Ce que {{ her }} fait pour elle</h2><span class="person-count now-num">{{ done_total }}</span><p>Sur 30 jours : ce qu'elle lui a proposé ou fait sur une machine.</p></header>
+        {% if done %}<ul class="person-entries dense">{% for d in done %}
+          <li{% if d.pending %} class="sv-pending"{% endif %}>
+            <div class="person-entry-top"><div class="person-entry-name"><p class="person-entry-title">{% if d.code %}<code class="sv-cmd">{{ d.what }}</code>{% else %}{{ d.what }}{% endif %} sur {{ sv.key(d.machine) }}</p><p class="person-entry-tags">{{ sv.tag(d.tag[0], d.tag[1]) }}</p></div><span class="person-entry-time">{{ d.when }}</span></div>
+            {% if d.facts or d.href or d.session %}<div class="person-entry-foot">{% if d.facts %}<p class="person-entry-facts">{% for k, v in d.facts %}<span><span class="k">{{ k }}</span> {{ v }}</span>{% endfor %}</p>{% endif %}{% if d.href or d.session %}<div class="person-entry-more">{% if d.href %}<a href="{{ d.href }}">Voir dans À valider →</a>{% elif d.session %}<a href="{{ d.session }}">Sa session →</a>{% endif %}</div>{% endif %}</div>{% endif %}
+          </li>{% endfor %}
+        </ul>{% else %}<p class="now-empty">Rien sur 30 jours.</p>{% endif %}
+      </section>
+      <section class="now-card">
+        <header class="now-card-head"><h2>Ses sessions</h2><span class="person-count now-num">{{ feed_total }}</span><p>Sur 30 jours, sur ses machines et sur celles qu'on lui partage{% if feed_total > feed|length %} ; les {{ feed|length }} dernières{% endif %}.</p>{% if feed_total %}<a class="now-more" href="{{ sessions }}">Toutes →</a>{% endif %}</header>
+        {% if feed %}<ul class="person-entries dense">{% for s in feed %}
+          <li{% if s.open %} class="sv-live"{% endif %}>
+            <div class="person-entry-top"><div class="person-entry-name"><p class="person-entry-title"><a href="{{ s.href }}"><code>{{ s.key }}</code> · {{ s.origin }}</a></p><p class="person-entry-tags">{% if s.open %}{{ sv.tag("ouverte", "ok") }}{% else %}{{ sv.tag(s.reason or "terminée") }}{% endif %}{% if s.her %}{{ sv.tag(her ~ " pour elle", "info") }}{% endif %}</p></div><span class="person-entry-time">{{ s.when }}</span></div>
+            <div class="person-entry-foot"><p class="person-entry-facts"><span><span class="k">compte</span> {{ s.account }}</span><span><span class="k">durée</span> {{ s.duration }}</span><span><span class="k">fait</span> {{ s.done }}</span></p>{% if s.close %}<div class="person-entry-more">{{ sv.gesture(s.close) }}</div>{% endif %}</div>
+          </li>{% endfor %}
+        </ul>{% else %}<p class="now-empty">Aucune session sur 30 jours.</p>{% endif %}
+      </section>
+    </div>
+  </div>
+</div>

@@ -13,6 +13,7 @@
  * chat ne fait que peindre.
  */
 
+import { clock } from "../shared/dates";
 import type {
   ApprovalCard,
   ApprovalDecision,
@@ -216,9 +217,16 @@ export function resultMessage(status: unknown): string {
     : UNEXPECTED_RESULT;
 }
 
-/** Le sort d'une décision, selon ce qu'on a choisi : un partage durable accepté (`share`, ADR 0329) le dit ainsi. */
-export function resultMessageFor(status: unknown, decision: ApprovalDecision | undefined): string {
+/** Ce que dure « Accorder 30 min » (le serveur en tient le compte). */
+const THIRTY_MIN_MS = 30 * 60_000;
+
+/** Le sort d'une décision, selon ce qu'on a choisi : un partage durable accepté (`share`, ADR 0329) le dit ainsi ;
+ *  « Accorder 30 min » (`trente`, ADR 0333) dit jusqu'à quand, compté de la réponse du serveur (`now`). */
+export function resultMessageFor(status: unknown, decision: ApprovalDecision | undefined, now = Date.now()): string {
   if (status === "approved" && decision === "share") return "Partagé durablement — l'entrée est dans son Coffre, pour s'en servir.";
+  if (status === "approved" && decision === "trente") {
+    return `Accordé pour 30 min sur cette machine, jusqu'à ${clock(now + THIRTY_MIN_MS)} : ses commandes passent sans carte, sauf les commandes sensibles.`;
+  }
   return resultMessage(status);
 }
 

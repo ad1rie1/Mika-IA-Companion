@@ -42,8 +42,10 @@ services MCP) ; ce téléphone. En bas, « Se déconnecter », confirmé.
   intervalles qui reste (`docs/direct.md`) ; avec l'application Microsoft du serveur (`microsoft_app`, ADR 0238),
   elle ne demande que son adresse et son nom. « Exchange pro » n'est offert qu'à une opératrice.
 - **Comptes Teams**, **Agendas** (`docs/agenda.md`), **Téléphones**, **Partages**, **Services MCP** : comme le web.
-  Partages lit aussi ceux du Coffre, avec leurs niveaux à eux et un lien vers l'entrée (`docs/coffre.md`).
+  Partages lit aussi ceux du Coffre, avec leurs niveaux à eux et un lien vers l'entrée (`docs/coffre.md`), et ceux
+  des machines (Se connecter, Administrer), avec un lien vers la fiche (`docs/serveurs.md`).
   « Retirer » un partage vise celui qu'on a touché, même si la liste se relit pendant la confirmation.
+- **Serveurs** : tes clés SSH, les commandes sensibles en lecture, ce que le bastion garde (`docs/serveurs.md`).
 - **Ce téléphone** : Notifications (`docs/notifications.md`), Position et Ses messages
   (`docs/position-et-messages.md`), Apparence (le thème, « Mika en fond », les couleurs dynamiques), Données
   (« Effacer les messages de ce téléphone »).

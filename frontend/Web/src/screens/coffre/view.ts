@@ -66,7 +66,7 @@ export function entryAvatar(x: Pick<VaultEntry, "kind" | "name" | "category_colo
   const color = x.mine ? colorOf(x.category_color) : "ardoise";
   const icon = entryIconOf(x.icon);
   // ses initiales, des lettres et des chiffres seulement : « GitHub (copie) » fait GC, jamais « G( »
-  const inside = icon ? ico(icon, "sm") : x.kind === "note" ? ico("file", "sm") : x.kind === "cle" ? ico("key", "sm") : h(initials(x.name.replace(/[^\p{L}\p{N}]+/gu, " ")).slice(0, 2));
+  const inside = icon ? ico(icon, "sm") : x.kind === "note" ? ico("file", "sm") : x.kind === "cle" ? ico("key", "sm") : x.kind === "ssh" ? ico("terminal", "sm") : h(initials(x.name.replace(/[^\p{L}\p{N}]+/gu, " ")).slice(0, 2));
   return `<span class="cf-av${size ? ` ${size}` : ""}" style="--c:var(--cf-${colorOf(color)})">${inside}</span>`;
 }
 
@@ -103,6 +103,7 @@ export function subtitle(x: Pick<VaultEntry, "kind" | "login" | "sites" | "card"
   if (x.card?.code) return "Code 2FA";
   if (x.kind === "note") return "Note sécurisée";
   if (x.kind === "cle") return `Clé d'API${x.sites[0] ? ` · ${x.sites[0]}` : ""}`;
+  if (x.kind === "ssh") return `Clé SSH${x.login ? ` · ${x.login}` : ""}`;
   return x.login;
 }
 
@@ -343,6 +344,35 @@ export interface SheetView {
   code: CodeOf;
   hideAfter: number;
   now: number;
+  /** Une clé SSH : les comptes des machines qui s'en servent (Paramètres › Serveurs les dit) ; `null` : pas encore
+   *  lus. */
+  sshUse?: ReadonlyArray<{ machine: { id: number; name: string }; account: { id: number; user: string } }> | null;
+}
+
+/** Une clé SSH (ADR 0332) : sa clé publique et son empreinte, à copier ; sa clé privée reste scellée — ni ce navigateur
+ *  ni Mika ne la voient, l'écran ne l'offre jamais —, et les machines qui s'en servent. */
+function sshRows(x: VaultSheet | VaultCardSheet, use: SheetView["sshUse"]): string[] {
+  const k = x.ssh;
+  if (!k) return [];
+  const machines = use === undefined || use === null
+    ? '<span class="muted small">…</span>'
+    : use.length ? use.map((u) => `<a class="cf-site" href="#serveurs/machines/${u.machine.id}/acces">${ico("server", "xs")}${h(u.machine.name)} · ${h(u.account.user)}</a>`).join("")
+      : '<span class="muted small">aucune encore : pose sa clé publique sur une machine, puis déclare son compte dans Serveurs</span>';
+  return [
+    rowOf("Clé publique", `<code class="sv-pub-inline">${h(k.public_key)}</code>`, `<button class="btn xs" type="button" data-cf-copy="ssh-pub">${ico("copy", "xs")}Copier</button>`, "haut"),
+    rowOf("Empreinte", `<span class="mono">${h(k.fingerprint)}</span>`, copyBtn("ssh-fp", "l'empreinte")),
+    rowOf("Clé privée", `<span class="sv-scelle">${ico("lock", "xs")}scellée · ne sort jamais du serveur, ni vers ton navigateur ni vers Mika</span>`),
+    rowOf("Phrase de passe", k.has_passphrase ? `<span class="sv-scelle">${ico("lock", "xs")}scellée avec la clé</span>` : '<span class="muted small">aucune : la clé ne quitte pas le serveur</span>'),
+    rowOf("Machines", machines),
+  ];
+}
+
+/** La sorte d'une clé SSH, en mots : « Ed25519 », « RSA », « ECDSA ». */
+export function sshTypeWords(type: string): string {
+  if (type === "ssh-ed25519") return "Ed25519";
+  if (type === "ssh-rsa") return "RSA";
+  if (type.startsWith("ecdsa-")) return "ECDSA";
+  return type;
 }
 
 function isCard(x: VaultSheet | VaultCardSheet): x is VaultCardSheet {
@@ -404,7 +434,7 @@ function mikaBlock(x: VaultSheet | VaultCardSheet): string {
   return `<section class="cf-mika"><h4 class="cf-h4">${ico("sparkle", "sm")}Pour Mika</h4>
     <div class="seg mika cf-seg" data-seg="cf-mika" role="group" aria-label="Ce que Mika en fait">${LEVELS.map((lv) =>
       `<button type="button" data-v="${lv.code}" aria-pressed="${lv.code === l.code}"${can ? "" : " disabled"}>${ico(lv.icon, "xs")}${h(lv.label)}</button>`).join("")}</div>
-    <p class="small cf-explique">${h(l.says)}</p></section>`;
+    <p class="small cf-explique">${h(l.says)}</p>${x.kind === "ssh" ? `<p class="small muted">Pour se connecter, le serveur s'en sert selon le niveau de Mika sur chaque machine (Serveurs › une machine › Accès).</p>` : ""}</section>`;
 }
 
 /** Le code 2FA : montré (ses chiffres, l'anneau des secondes), sinon le bouton qui le demande. */
@@ -421,9 +451,9 @@ export function sheetMarkup(v: SheetView): string {
   const codeOnly = !!x.card?.code;
   const strength = x.strength ? STRENGTH[x.strength] : null;
   const secretShown = v.shown("secret");
-  const rows: string[] = [];
+  const rows: string[] = x.kind === "ssh" ? sshRows(x, v.sshUse) : [];
   if (x.kind === "login" && !codeOnly) rows.push(rowOf("Identifiant", x.login ? `<span class="cf-login">${h(x.login)}</span>` : '<span class="muted small">aucun</span>', x.login ? copyBtn("login", "l'identifiant") : ""));
-  if (x.kind !== "note" && x.has_secret && can.reveal) {
+  if (x.kind !== "note" && x.kind !== "ssh" && x.has_secret && can.reveal) {
     rows.push(rowOf(x.kind === "cle" ? "Clé" : "Mot de passe",
       `<span class="mono cf-secret${secretShown !== undefined ? " on" : ""}">${secretShown !== undefined ? colored(secretShown) : DOTS}</span>`,
       `${revealBtn("secret", secretShown !== undefined)}${copyBtn("secret", x.kind === "cle" ? "la clé" : "le mot de passe")}`));
@@ -435,7 +465,7 @@ export function sheetMarkup(v: SheetView): string {
     }
   }
   if (x.has_totp && can.code) rows.push(rowOf("Code 2FA", codeMarkup(v.code(), rowKey(x)), copyBtn("code", "le code")));
-  if (x.kind !== "note" && !codeOnly) {
+  if (x.kind !== "note" && x.kind !== "ssh" && !codeOnly) {
     rows.push(rowOf("Sites", x.sites.length ? x.sites.map(siteChip).join("") : "<span class=\"muted small\">aucun : elle ne peut l'envoyer nulle part</span>"));
   }
   for (const f of x.fields) {
@@ -471,7 +501,7 @@ export function sheetMarkup(v: SheetView): string {
     : entryAvatar(x, "xl");
   return `<div class="cf-fiche">
     <div class="cf-head">${avatar}<div class="grow"><h2><span class="cf-name">${h(x.name)}</span>${star}</h2>
-      <p class="text-2 small">${cat}${h(codeOnly ? "Code 2FA" : x.kind_label)}</p>
+      <p class="text-2 small">${cat}${h(codeOnly ? "Code 2FA" : x.kind_label)}${x.kind === "ssh" && x.ssh ? ` · ${h(sshTypeWords(x.ssh.type))}` : ""}</p>
       ${t ? `<div class="row wrap cf-tags">${t}</div>` : ""}</div>
       <div class="cf-head-act">${can.edit && !card ? `<button class="btn sm" type="button" data-cf-edit>${ico("pen", "sm")}Modifier</button>` : ""}${more}</div></div>
     ${alerts(x)}
@@ -566,5 +596,5 @@ export function paneEmpty(kind: "none" | "loading" | "missing" | "error", err?: 
 
 /** L'icône d'une entrée dans la palette (Ctrl K). */
 export function paletteIcon(x: Pick<VaultEntry, "kind">): IconName {
-  return x.kind === "note" ? "file" : "key";
+  return x.kind === "note" ? "file" : x.kind === "ssh" ? "terminal" : "key";
 }

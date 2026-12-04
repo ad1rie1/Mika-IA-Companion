@@ -79,6 +79,15 @@ class BackStackTest {
         assertFalse(Route.Mind.isTopLevel)
         assertFalse(Route.MailDraft("d").isTopLevel)
         assertFalse(Route.SettingsPage("compte").isTopLevel)
+        assertTrue(Route.Servers().isTopLevel)
+        assertFalse(Route.ServerMachine(3).isTopLevel)
+        assertFalse(Route.ServerTerminal(3).isTopLevel)
+    }
+
+    @Test fun `Serveurs - une fiche, son terminal et une session s'empilent, et se gardent avec la pile (ADR 0331)`() {
+        val s = BackStack().open(Route.Servers()).push(Route.ServerMachine(3, "acces")).push(Route.ServerTerminal(3, 8, 2L)).push(Route.ServerSession(41, at = 12.5))
+        assertEquals(listOf(Route.Chat, Route.Servers(), Route.ServerMachine(3, "acces"), Route.ServerTerminal(3, 8, 2L), Route.ServerSession(41, at = 12.5)), s.routes)
+        assertEquals(s, BackStack.decode(s.encode()))
     }
 
     @Test fun `les pages de Paramètres s'empilent sur ce qui y mène (lot 5)`() {

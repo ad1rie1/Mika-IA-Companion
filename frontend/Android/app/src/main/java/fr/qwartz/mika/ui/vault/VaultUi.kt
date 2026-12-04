@@ -314,6 +314,8 @@ internal fun EntryAvatar(x: VaultEntry, size: Dp = 40.dp) {
             chosen != null -> MIcon(chosen, null, size = size * 0.5f, tint = color)
             x.kind == VaultKinds.NOTE -> MIcon(R.drawable.ic_m_file, null, size = size * 0.5f, tint = color)
             x.kind == VaultKinds.KEY -> MIcon(R.drawable.ic_m_key, null, size = size * 0.5f, tint = color)
+            // une clé SSH porte un terminal (la maquette validée `ecrans/serveurs-ailleurs.js`)
+            x.kind == VaultKinds.SSH -> MIcon(R.drawable.ic_m_terminal, null, size = size * 0.5f, tint = color)
             else -> Text(initials(x.name.replace(Regex("[·.]"), " ")).take(2), color = color, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.35f).sp, maxLines = 1)
         }
     }

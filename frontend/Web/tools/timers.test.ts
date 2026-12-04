@@ -24,6 +24,7 @@ const SRC = new URL("../src/", import.meta.url);
 /** Les `setInterval` admis : ce ne sont pas des relectures. */
 const INTERVALS: Record<string, string> = {
   "mika/work.ts › tickWork": "le chrono de « elle s'y met » : un affichage d'ici, entre deux étapes poussées (ADR 0306), sans rien relire",
+  "screens/serveurs/player.ts › play": "la lecture d'une session enregistrée : l'écran avance d'un pas, d'après ce qui est déjà lu, sans rien relire (ADR 0334)",
   "screens/coffre/secrets.ts › start": "l'anneau du code 2FA montré (ses secondes), repeint chaque seconde tant qu'un code se montre, sans rien relire (ADR 0329)",
   "network/WebSocketClient.ts › startHeartbeat": "le battement de la connexion : un ping applicatif, seul moyen pour un navigateur de voir une connexion morte restée ouverte, sans rien relire",
   "shell/ages.ts › start": "les âges affichés (« il y a 3 min », « relevée il y a », l'extension Teams) repeints d'ici toutes les 30 s, sans rien relire",
@@ -45,6 +46,7 @@ const TIMEOUTS: Record<string, string> = {
   "screens/chat/panel.ts › bindSearch": "la recherche dans les fichiers de la conversation, après une pause de la saisie",
   "screens/coffre/form.ts › openGenerator": "le générateur : une valeur neuve tirée par le serveur, après une pause du curseur ou des interrupteurs",
   "screens/coffre/index.ts › mount": "la recherche dans le coffre, après une pause de la saisie",
+  "screens/serveurs/index.ts › mount": "la recherche dans les commandes des sessions, après une pause de la saisie",
   "screens/contacts/index.ts › constructor": "la palette (Ctrl K) : une lecture, une fois, peu après le démarrage",
   "screens/contacts/index.ts › mount": "la recherche, après une pause de la saisie",
   "screens/mail/mail.ts › mount": "la recherche, après une pause de la saisie",

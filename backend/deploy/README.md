@@ -15,8 +15,9 @@ cd /opt/mika/backend
 sudo python3 -m venv .venv                       # Python ≥ 3.12 ; développé et testé en 3.14 — garder la même
                                                  # version que le poste de développement (torch et les pilotes suivent
                                                  # les nouvelles versions de Python avec retard)
-sudo .venv/bin/pip install -e ".[llm,memory,documents,cartes,keepass]"   # documents : les PDF ; cartes : pyosmium ;
-                                                 # keepass : importer un .kdbx dans le coffre ; + mariadb, plus bas
+sudo .venv/bin/pip install -e ".[llm,memory,documents,cartes,keepass,ssh]"   # documents : les PDF ; cartes : pyosmium ;
+                                                 # keepass : importer un .kdbx dans le coffre ; ssh : le bastion
+                                                 # (asyncssh, bcrypt) ; + mariadb, plus bas
 sudo dnf install bubblewrap passt iproute git   # ou apt install bubblewrap passt iproute2 git
 ```
 

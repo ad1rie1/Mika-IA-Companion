@@ -9,7 +9,7 @@ SQLAlchemy et Alembic, sur SQLite (les tests, le simulateur, le jumeau) comme su
 | Révisions | `app/migrations/<base>/` ; `python -m mika.app.schema revision <base> "<message>"` |
 | Projections | `runtime/projections.py` (`projection_table`, `create_view`) |
 | Sauvegarde | `app/backup.py`, `app/backup_server.py` (MariaDB) ; `mika backup`, `verify`, `restore` |
-| Décisions | 0024, 0045, 0054, 0059, 0062, 0073, 0101, 0106, 0125, 0212, 0289, 0310, 0329 |
+| Décisions | 0024, 0045, 0054, 0059, 0062, 0073, 0101, 0106, 0125, 0212, 0289, 0310, 0329, 0331 |
 
 ## Les règles à ne pas casser
 
@@ -26,11 +26,13 @@ SQLAlchemy et Alembic, sur SQLite (les tests, le simulateur, le jumeau) comme su
 
 - `mind` : journal, contenus, instantanés, file de sortie, projections T0, comptes, réglages. Sa vie, sauvegardée.
 - `views` : projections différées, vecteurs, registre des appels, traces, séries. Jetable.
-- Une base par domaine qui a son monde (`mail`, `feeds`, `teams`, `contacts`, `agenda`, `vault`), déclarée par sa
+- Une base par domaine qui a son monde (`mail`, `feeds`, `teams`, `contacts`, `agenda`, `vault`, `bastion`), déclarée par sa
   fiche (`Base`) : schéma, migrations et sauvegarde la prennent de là sans la nommer (ADR 0310).
 - `vault`, le coffre (ADR 0329) : rien de lisible pour une valeur scellée — l'adaptateur reçoit le sceau des réglages
   (`ports/vault.py::Sealer`) et scelle avant d'écrire ; une archive garde la base telle quelle, scellée, et la clé
   suit les règles de celle des réglages.
+- `bastion`, les serveurs de chacun (ADR 0331–0334) : aucun secret — un compte cite une entrée du coffre, une commande
+  s'y range masquée ; ses écrans vont sous `bastion/`. Sa garde et son oubli : `docs/moteur/bastion.md`.
 - Une table stable est une entité du paquet qui la possède (`MindBase`, `ViewsBase`, ou `database("mail")` dans
   `adapters/mail/models.py`). Une clé est une `Key(n)`, bornée.
 - Un événement qu'une projection différée n'a pas su appliquer va en quarantaine (`projector_quarantine`), avec la

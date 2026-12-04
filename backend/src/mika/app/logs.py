@@ -51,6 +51,8 @@ def configure_logging(level: int = logging.INFO) -> None:
     logging.basicConfig(level=level, format="%(asctime)s %(levelname)s %(name)s : %(message)s")
     for name in ("httpx", "httpcore"):  # chaque requête, URL comprise (le jeton du robot y est)
         logging.getLogger(name).setLevel(logging.WARNING)
+    # chaque commande SSH lancée par le bastion (« Command: … », ADR 0332) : rien de son travail dans le journal
+    logging.getLogger("asyncssh").setLevel(logging.WARNING)
     for handler in logging.getLogger().handlers:
         if not any(isinstance(f, RedactingFilter) for f in handler.filters):
             handler.addFilter(RedactingFilter())

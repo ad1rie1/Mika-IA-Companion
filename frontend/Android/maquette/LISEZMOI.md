@@ -154,6 +154,30 @@ feuilles `/versions`, `/partager`, `/deplacer`, `/supprimer` (`#coffre/cat-famil
 `#parametres/mcp/factures` (`/changer`). Captures : `output/coffre/maquette-android/captures/` (refaites par
 `output/coffre/maquette-android/tools/captures.cjs`).
 
+**Validé le 2026-12-04** (ADR 0331 à 0334) : **Serveurs**, le bastion SSH, l'écran du web proposé le
+même jour sur un téléphone, sur le monde de `output/bastion/MONDE.md` lu dans `frontend/Web/maquette/ecrans/serveurs-donnees.js`.
+Une rubrique dans le tiroir après le Coffre (sous « Plus » dans la variante barre), sa pastille pour la procédure à
+valider. Pas de veille ni d'alerte. Deux écarts du web corrigés, les ADR faisant foi : la session encore ouverte de Léa
+se relit jusqu'à sa dernière minute enregistrée ; la carte d'une commande sensible n'offre que Refuser ou Accorder.
+
+- la liste (onglets Machines · Sessions, puces Toutes · À toi · Partagées, « À voir ») ; la fiche en page, en onglets
+  Aperçu · Sessions · Procédures · Accès : `#serveurs`, `/vide`, `/tiroir`, `/sessions` (`/cherche/<texte>`),
+  `#serveurs/machine/<machine>[/sessions|procedures[/<procédure>]|acces[/partager]]` (machines `vps`, `nas`, `build`,
+  `pi`, `nuc-lea` ; procédures `vps/procedures/purger`, `nas/procedures/maj`), `#serveurs/declarer`,
+  `/modifier/<machine>`, `/cle/generer|generee|importer` ;
+- le terminal, une page à lui : `#serveurs/terminal/<machine>[/<état>…]`, états mika (le panneau), clavier, paysage,
+  injecter, terminaux, compte, couper, fermer, accorde | trente | refuse, coupee ; `#serveurs/terminal/pi` (la clé
+  d'hôte à confirmer), `/pi/confirmee` ;
+- le lecteur : `#serveurs/session/<session>[/<seconde>][/repere|infos|lecture]`, dont `nas-1350` (Léa, en cours,
+  `/fermer`) et `vps-hier-2241/53` ;
+- ailleurs : `#chat/serveurs[/accorde|trente|refuse|coupee|sensible]`, `#coffre/cat-serveurs` (la sorte Clé SSH :
+  `/nas-mika`, `/vps-sudo`, `/vps-root`), `#parametres/serveurs[/sensibles]`.
+
+Fichiers : `ecrans/serveurs.js` (la liste, la fiche, les formulaires), `serveurs-terminal.js` (le terminal, le lecteur),
+`serveurs-ailleurs.js` (le chat, le Coffre, Paramètres), `serveurs.css`. Icônes neuves dans le sprite : `fingerprint`,
+`scissors`, `skip-back`, `keyboard`, `rotate`. Captures : `output/bastion/maquette-android/captures/` (refaites par
+`output/bastion/maquette-android/captures.cjs`).
+
 ## L'ouvrir
 
 ```bash
@@ -182,6 +206,7 @@ Paramètres d'adresse : `?theme=dark|light`, `?nav=barre|tiroir`, puis la route 
 - les apps d'exemple, le kit qui les dessine, sa feuille et ses icônes (proposé) : `frontend/Web/maquette/ecrans/apps-donnees.js`,
   `apps-donnees-rando.js`, `apps-kit.js`, `apps-kit.css`, `apps-icones.js` ;
 - les entrées du Coffre, ses catégories et leur historique (proposé) : `frontend/Web/maquette/ecrans/coffre-donnees.js` ;
+- les machines, les sessions et les procédures de Serveurs (proposé) : `frontend/Web/maquette/ecrans/serveurs-donnees.js` ;
 - les portraits pré-rendus : `app/src/main/assets/avatar/` (sous licence, non versionnés ; sans eux, un rond coloré) ;
 - la police Inter de la console, si Roboto manque.
 
@@ -196,3 +221,4 @@ Paramètres d'adresse : `?theme=dark|light`, `?nav=barre|tiroir`, puis la route 
 | `ecrans/chat-effort.js`, `ecrans/carte-avis.js`, `ecrans/contacts.js` | des propositions posées par-dessus les écrans validés, sans les retoucher |
 | `ecrans/agenda*.js`, `ecrans/agenda.css` | l'Agenda (proposé), posé de même ; `agenda-crochet.js` garde les vues d'origine |
 | `ecrans/coffre.js`, `coffre-ailleurs.js`, `coffre.css` | le Coffre (proposé), posé de même ; `coffre-ailleurs.js` le pose sur le chat et Paramètres › Services MCP |
+| `ecrans/serveurs.js`, `serveurs-terminal.js`, `serveurs-ailleurs.js`, `serveurs.css` | Serveurs (proposé), posé de même ; `serveurs-ailleurs.js` le pose sur le chat, le Coffre et Paramètres |

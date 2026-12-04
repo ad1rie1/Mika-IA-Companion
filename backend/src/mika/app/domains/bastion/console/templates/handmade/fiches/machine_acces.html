@@ -1,0 +1,69 @@
+{# La fiche d'une machine › Accès et droits (app/domains/bastion/console/machine.py ; la maquette :
+   machine-vps-acces.html) : son tableau, lu (il se règle dans Réglages › Droits : « Régler ses droits » en haut à
+   droite) et ce qu'aucune ligne n'ouvre ; ses comptes (leur identifiant et le nom de leur entrée du coffre, jamais une
+   valeur) ; ses routes et son réseau local ; ses partages (« Retirer », bastion.retirer_partage) ; ses commandes
+   sensibles : la liste de départ du serveur, ce que son propriétaire en retire ou y ajoute. « Ce qu'elle en garde » :
+   le souvenir de ses actes là où elle agit, rien ailleurs (contracts/bastion.py::kept_of, ADR 0334 : pas un réglage). #}
+{% import "handmade/serveurs/_serveurs.html" as sv %}
+{% from "_navigation.html" import pager as pages %}
+<div class="now-page" data-tab="machine/acces">
+  <section class="now-card table-block">
+    <header class="now-card-head"><h2>Qui peut quoi sur <code>{{ m.key }}</code></h2><span class="person-count now-num">{{ rows|length + 1 }}</span><p>Lues de haut en bas : la première ligne qui correspond (qui, par où, quand) décide ; aucune, le niveau par défaut. {% if mine %}Tu règles son niveau dans ton espace, et ses lignes dans{% else %}{{ owner|capitalize }} règle le niveau dans son espace{% endif %}{% if mine %} <a href="{{ edit }}">Réglages › Droits</a>{% else %} ; un opérateur peut au plus rendre la machine invisible pour {{ her }}{% endif %}.</p></header>
+    <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Qui peut quoi">
+      <table class="hm-table sv-rights sv-rt">
+        <thead><tr><th scope="col" class="num">#</th><th scope="col">Qui</th><th scope="col">Par où</th><th scope="col">Quand</th><th scope="col">Ce qu'elle peut faire</th><th scope="col">Ce qu'elle en garde</th></tr></thead>
+        <tbody>
+          {% for x in rows %}<tr><td class="num">{{ x.n }}</td><td data-l="Qui">{{ x.words[0] }}</td><td data-l="Par où">{{ x.words[1] }}</td><td data-l="Quand">{{ x.words[2] }}</td><td data-l="Ce qu'elle peut faire">{{ sv.lv(x.level) }}</td><td data-l="Elle en garde">{{ x.keep }}</td></tr>{% endfor %}
+          <tr class="access-default"><td class="num"></td><td colspan="3">Par défaut : le niveau que {% if mine %}tu as choisi{% else %}{{ owner }} a choisi{% endif %}</td><td>{{ sv.lv(default) }}</td><td data-l="Elle en garde">{{ default_keep }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="hm-pager single">{{ pages(pager) }}</div>
+    <p class="sv-tools"><span class="now-muted">Ce qu'aucune ligne n'ouvre</span>{% for f in floors %}<span>{{ f }}</span>{% endfor %}</p>
+    <p class="now-muted sv-foot">Ce qu'elle en garde : là où elle agit, ses propres actes, en résumé — un souvenir ; ni une sortie, ni un fichier, ni un écran. Rien d'autre n'entre de soi-même dans sa mémoire.</p>
+  </section>
+  <div class="sv-two">
+    <div class="now-stack">
+      <section class="now-card hm-table-card table-block">
+        <header class="now-card-head"><h2>Ses comptes</h2><span class="person-count now-num">{{ accounts|length }}</span><p>Chaque compte prend son secret dans {% if mine %}ton coffre{% else %}le coffre de {{ owner }}{% endif %} : il se dit ici par son identifiant et le nom de son entrée, jamais une valeur. « Réservé aux personnes » : {{ her }} ne s'en sert jamais.</p></header>
+        {% if accounts %}
+        <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Ses comptes">
+          <table class="hm-table sv-rt">
+            <thead><tr><th scope="col">Compte</th><th scope="col">Au coffre</th><th scope="col">Sessions</th><th scope="col">Marque</th></tr></thead>
+            <tbody>{% for a in accounts %}<tr><td data-l="Compte"><code>{{ a.user }}</code>{% if a.note %}<small>{{ a.note }}</small>{% endif %}</td><td data-l="Au coffre">{% if a.entry %}<b>« {{ a.entry }} »</b>{% endif %}<small>{{ a.kind }}</small></td><td data-l="Sessions" class="fit">{{ a.sessions }}<small>dernière : {{ a.used }}</small></td><td data-l="Marque">{% if a.people_only %}{{ sv.tag("réservé aux personnes", "warn") }}{% else %}<span class="sv-nil">—</span>{% endif %}</td></tr>{% endfor %}</tbody>
+          </table>
+        </div>
+        <div class="hm-pager single">{{ pages(accounts_pager) }}</div>
+        {% else %}<p class="now-empty">Aucun compte : personne ne peut s'y connecter.</p>{% endif %}
+      </section>
+      <section class="now-card">
+        <header class="now-card-head"><h2>Ses routes</h2><p>D'où part la connexion. Le SSH se joue toujours dans le serveur de {{ her }}.</p></header>
+        <dl class="sv-facts">
+          {% for x in routes %}<div><dt>{{ x|capitalize }}</dt><dd>{{ sv.tag("permise", "ok") }}</dd></div>{% endfor %}
+          {% if m.local %}<div><dt>Réseau local</dt><dd>{% if m.local_open %}{{ sv.tag("ouvert", "info") }} <span class="now-muted">par {{ local_by }}</span>{% else %}<span class="now-muted">{{ local_said }}</span>{% endif %}</dd></div>{% endif %}
+        </dl>
+        {% if local %}<div class="form-actions-inline">{{ sv.gesture(local, "btn quiet small" ~ (" danger" if m.local_open else "")) }}</div>{% endif %}
+      </section>
+    </div>
+    <div class="now-stack">
+      <section class="now-card hm-table-card table-block" id="partages">
+        <header class="now-card-head"><h2>Partages</h2><span class="person-count now-num">{{ shares|length }}</span><p><b>Se connecter</b> : ouvrir un terminal par ses comptes. <b>Administrer</b> : en plus, la décrire, ses comptes, ses procédures — son adresse et sa clé d'hôte restent à son propriétaire. Tu peux retirer un partage ; le donner reste à son propriétaire.</p></header>
+        {% if shares %}
+        <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Partages">
+          <table class="hm-table sv-rt">
+            <thead><tr><th scope="col">Avec</th><th scope="col">Pour</th><th scope="col">Depuis</th><th scope="col"><span class="sr">Retirer</span></th></tr></thead>
+            <tbody>{% for x in shares %}<tr><td data-l="Avec">{{ sv.who(x.who) }}</td><td data-l="Pour">{{ sv.tag(x.level, "info") }}{% if x.account %}<small>par <code>{{ x.account }}</code> seulement</small>{% endif %}</td><td data-l="Depuis" class="fit">{{ x.since }}</td><td class="fit">{{ sv.gesture(x.off) }}</td></tr>{% endfor %}</tbody>
+          </table>
+        </div>
+        <div class="hm-pager single">{{ pages(shares_pager) }}</div>
+        {% else %}<p class="now-empty">Partagée avec personne.</p>{% endif %}
+      </section>
+      <section class="now-card">
+        <header class="now-card-head"><h2>Commandes sensibles</h2><p>Toujours sur accord, même au niveau « Seule ». Cette machine part de la liste du serveur (la roue) ; {% if mine %}tu y ajoutes ou en retires, dans ton espace{% else %}{{ owner }} y ajoute ou en retire, dans son espace{% endif %}.</p></header>
+        <ul class="sv-sens">
+          {% for x in sens %}<li class="{{ 'add' if x.added }}{{ 'del' if x.removed }}"><code>{{ x.text }}</code>{% if x.removed %} <span class="now-muted">retirée ici</span>{% endif %}{% if x.why %}<small>{{ x.why }}</small>{% endif %}{% if x.reason %}<small>{{ x.reason }}</small>{% endif %}</li>{% endfor %}
+        </ul>
+      </section>
+    </div>
+  </div>
+</div>

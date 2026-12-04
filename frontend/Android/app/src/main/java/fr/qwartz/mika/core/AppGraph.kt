@@ -38,6 +38,8 @@ import fr.qwartz.mika.data.moi.agenda.StoredAgendaPrefs
 import fr.qwartz.mika.data.moi.MeRepository
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.correctClient
+import fr.qwartz.mika.data.moi.servers.OkHttpTermConnector
+import fr.qwartz.mika.data.moi.servers.Terminals
 import fr.qwartz.mika.data.net.BearerInterceptor
 import fr.qwartz.mika.data.net.LinkState
 import fr.qwartz.mika.data.net.OkHttpWsTransport
@@ -232,6 +234,22 @@ class AppGraph(context: Context) {
             .callTimeout(0, TimeUnit.MILLISECONDS)
             .addInterceptor(BearerInterceptor { auth.credentials()?.let { it.base to it.token } })
             .build()
+    }
+
+    /**
+     * Les terminaux du bastion (ADR 0333, `data/moi/servers/Terminals.kt`) : au niveau de l'app, pas d'un écran — tourner
+     * le téléphone ou passer à la fiche ne ferme rien. Un WebSocket par terminal, sous le jeton du téléphone ; partie en
+     * arrière-plan plus de deux minutes (ADR 0077) ou déconnectée, l'app les ferme tous.
+     */
+    val terminals: Terminals by lazy {
+        Terminals(
+            OkHttpTermConnector(wsHttp.newBuilder().pingInterval(20, TimeUnit.SECONDS).build(), { auth.credentials() }, userAgent),
+            scope,
+            clock::wallMs,
+        ).also { t ->
+            t.follow(foreground.visible)
+            onWipe += { t.wipe() }
+        }
     }
 
     val stager = AttachmentStager(this.context.contentResolver, files, ImageCompressor { files.staging }, logger)

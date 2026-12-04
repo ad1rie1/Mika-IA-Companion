@@ -42,6 +42,9 @@ object SettingsPages {
     const val AGENDA_ACCOUNT = "compte-agenda"
     const val AGENDA_CALENDAR = "agenda"
     const val AGENDA_PLUG = "brancher-agenda"
+    /** Paramètres › Serveurs (ADR 0331–0334) : tes clés SSH, ce que le bastion garde ; et ses commandes sensibles. */
+    const val SERVERS = "serveurs"
+    const val SERVERS_SENSITIVE = "serveurs-sensibles"
 }
 
 /** Une page de Paramètres, par-dessus la racine. */

@@ -1,0 +1,63 @@
+{# Ce que partagent les pages des serveurs (app/domains/bastion/console/, ADR 0334, lot C2 ; la maquette validée :
+   output/maquette-bastion-console/) : l'avatar d'une personne (sa couleur, une classe : la CSP n'admet pas de style en
+   ligne), le carré d'une machine et son lien, le niveau de Mika, une étiquette, la bande de chiffres, les puces « de
+   qui », un geste d'opérateur sur une ligne, confirmé. Jamais un secret : un compte se dit par son identifiant et par
+   le nom de son entrée du coffre. #}
+
+{% macro pav(p, size="sm") -%}<span class="sv-pav {{ p.cls }}{{ ' ' ~ size if size }}" aria-hidden="true">{{ p.initial }}</span>{%- endmacro %}
+
+{% macro who(p, size="sm") -%}<span class="sv-who">{{ pav(p, size) }}{% if p.href %}<a href="{{ p.href }}">{{ p.text }}</a>{% else %}{{ p.text }}{% endif %}</span>{%- endmacro %}
+
+{% macro icon(big=False, tone="") -%}<span class="sv-mach{{ ' big' if big }}{{ ' ' ~ tone if tone }}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></svg></span>{%- endmacro %}
+
+{% macro machine(m, sub="") -%}<a class="sv-m" href="{{ m.href }}">{{ icon() }}<span><b>{{ m.name }}</b><small><code>{{ m.key }}</code>{% if sub %} · {{ sub }}{% elif m.purpose %} · {{ m.purpose }}{% endif %}</small></span></a>{%- endmacro %}
+
+{% macro key(m) -%}{% if m %}<a href="{{ m.href }}"><code>{{ m.key }}</code></a>{% else %}<span class="now-muted">une machine partie</span>{% endif %}{%- endmacro %}
+
+{% macro lv(l) -%}{% if l %}<span class="sv-lv lv-{{ l.key }}{{ ' lines' if l.lines }}" title="{{ l.title }}">{{ l.text }}</span>{% endif %}{%- endmacro %}
+
+{% macro tag(text, tone="") -%}<span class="now-tag {{ tone }}">{{ text }}</span>{%- endmacro %}
+
+{% macro tiles(items) -%}
+<div class="stats compact">{% for t in items %}{% if t.href %}<a class="stat {{ t.tone }}" href="{{ t.href }}">{% else %}<div class="stat {{ t.tone }}">{% endif %}<span class="label">{{ t.label }}</span><span class="value">{{ t.value }}</span>{% if t.sub %}<span class="sub">{{ t.sub }}</span>{% endif %}{% if t.href %}</a>{% else %}</div>{% endif %}{% endfor %}</div>
+{%- endmacro %}
+
+{% macro chips(items, title) -%}
+<nav class="hm-chips" aria-label="{{ title }}"><span class="hm-chips-title">{{ title }}</span>
+{% for c in items %}<a class="hm-chip{{ ' on' if c.on }}" href="{{ c.href }}"{% if c.on %} aria-current="page"{% endif %}>{{ c.text }}{% if c.count is not none %} <span class="hm-count">{{ c.count }}</span>{% endif %}</a>{% endfor %}
+</nav>
+{%- endmacro %}
+
+{# un geste d'opérateur : le formulaire de son action (sa page : /admin/action/…), son jeton, sa question #}
+{% macro gesture(g, cls="btn quiet small danger") -%}
+<form method="post" action="{{ g.url }}" class="inline" data-confirm="{{ g.ask }}"><input type="hidden" name="csrf" value="{{ g.csrf }}"><input type="hidden" name="_op" value="{{ g.nonce }}"><input type="hidden" name="_retour" value="{{ g.back }}">{% if g.field != "_sujet" %}<input type="hidden" name="_fixes" value="{{ g.field }}">{% endif %}<input type="hidden" name="{{ g.field }}" value="{{ g.value }}"><button class="{{ cls }}">{{ g.label }}</button></form>
+{%- endmacro %}
+
+{# une session dans une liste : son début (sa fiche), son numéro #}
+{% macro start(s) -%}<a href="{{ s.href }}"><b>{{ s.when }}</b></a><small>n° {{ s.id }}</small>{%- endmacro %}
+
+{% macro issue(s) -%}{% if s.open %}<span class="now-tag ok">ouverte</span>{% elif s.refused %}<span class="now-tag danger">{{ s.reason }}</span>{% else %}<span class="now-tag">{{ s.reason or "terminée" }}</span>{% endif %}{%- endmacro %}
+
+{# une ligne de « Sessions » (la page, la fiche d'une machine, celle d'une personne) #}
+{% macro session_row(s, machine_col=True) -%}
+<tr class="{{ 't-live' if s.open }}{{ ' t-danger' if s.refused }}">
+  <td data-l="Début">{{ start(s) }}</td>
+  <td data-l="Qui">{{ who(s.who) }}</td>
+  {% if machine_col %}<td data-l="Machine">{{ key(s.machine) }}</td>{% endif %}
+  <td data-l="Compte"><code>{{ s.user }}</code>{% if s.entry %}<small>« {{ s.entry }} »</small>{% endif %}</td>
+  <td data-l="D'où">{{ s.origin }}{% if s.origin_sub %}<small>{{ s.origin_sub }}</small>{% endif %}</td>
+  <td data-l="Route">{{ s.route }}</td>
+  <td data-l="Durée" class="fit">{% if s.open %}en cours · {% endif %}{{ s.duration }}</td>
+  <td data-l="Ce qui s'y est fait">{{ s.done }}</td>
+  <td data-l="Issue" class="fit">{{ issue(s) }}</td>
+</tr>
+{%- endmacro %}
+
+{% macro session_head(machine_col=True) -%}
+<thead><tr><th scope="col">Début</th><th scope="col">Qui</th>{% if machine_col %}<th scope="col">Machine</th>{% endif %}<th scope="col">Compte</th><th scope="col">D'où</th><th scope="col">Route</th><th scope="col">Durée</th><th scope="col">Ce qui s'y est fait</th><th scope="col">Issue</th></tr></thead>
+{%- endmacro %}
+
+{# l'aide d'une liste, repliée #}
+{% macro help(title, items) -%}
+<details class="person-list-help"><summary>{{ title }}</summary>{% for x in items %}<p>{{ x }}</p>{% endfor %}</details>
+{%- endmacro %}

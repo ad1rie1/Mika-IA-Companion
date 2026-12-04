@@ -75,6 +75,19 @@ open class VaultApi(private val api: MoiApi) {
     open suspend fun edit(id: Int, change: JsonObject, key: String? = MoiApi.newKey()): MoiApi.Result<VaultDone> =
         api.post("${entryPath(id)}/modifier", change, key).decode(VaultDone.serializer())
 
+    /**
+     * Une clé SSH neuve, générée par le serveur et rangée dans le coffre (« Serveurs » sans [category]) : la réponse a sa
+     * clé publique (`entry.ssh`), jamais sa clé privée. [passphrase] (facultative) ne part qu'en https ou sur le réseau
+     * local (403 `insecure_transport`) ; [kind] : `ed25519` ou `rsa` (4096 bits).
+     */
+    open suspend fun generateSshKey(name: String, kind: String, passphrase: String = "", login: String = "", key: String? = MoiApi.newKey()): MoiApi.Result<VaultDone> =
+        api.post("$PATH/cles-ssh/generer", sshBody(name, login, "kind" to kind, "passphrase" to passphrase), key).decode(VaultDone.serializer())
+
+    /** Une clé existante : le texte de son fichier (et sa phrase de passe), dans le corps seul ; refusée hors https et
+     *  hors du réseau local (403 `insecure_transport`). L'écran efface ensuite ce qu'il a tenu. */
+    open suspend fun importSshKey(name: String, privateKey: String, passphrase: String = "", login: String = "", key: String? = MoiApi.newKey()): MoiApi.Result<VaultDone> =
+        api.post("$PATH/cles-ssh/importer", sshBody(name, login, "private_key" to privateKey, "passphrase" to passphrase), key).decode(VaultDone.serializer())
+
     open suspend fun delete(id: Int): MoiApi.Result<VaultDone> =
         api.post("${entryPath(id)}/supprimer").decode(VaultDone.serializer())
 
@@ -143,6 +156,19 @@ open class VaultApi(private val api: MoiApi) {
         internal fun cardPath(ref: String) = "$PATH/cartes/${URLEncoder.encode(ref, "UTF-8")}"
 
         private fun body(vararg fields: Pair<String, JsonElement>): JsonObject = JsonObject(mapOf(*fields))
+
+        /** Le corps d'une clé SSH : son nom, le compte qui s'en sert (et le commentaire de sa clé publique), puis ce qui
+         *  n'est pas vide de [more] (une phrase de passe vide ne part pas). */
+        fun sshBody(name: String, login: String, vararg more: Pair<String, String>): JsonObject {
+            val m = linkedMapOf<String, JsonElement>("name" to JsonPrimitive(name.trim().take(VaultLimits.NAME)))
+            val who = login.trim()
+            if (who.isNotEmpty()) {
+                m["login"] = JsonPrimitive(who)
+                m["comment"] = JsonPrimitive("$who (serveur de Mika)")
+            }
+            for ((k, v) in more) if (v.isNotEmpty()) m[k] = JsonPrimitive(v)
+            return JsonObject(m)
+        }
 
         /** Les paramètres d'une vue de la liste : la vue (et sa catégorie), la recherche, le tri, la page. */
         fun entriesQuery(q: EntriesQuery): Map<String, String?> = mapOf(

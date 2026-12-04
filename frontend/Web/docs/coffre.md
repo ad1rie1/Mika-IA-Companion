@@ -69,6 +69,15 @@ Fiche · Partages · Historique. Le chat en montre une part : les cartes qu'elle
   carte la propose (`choices`), aux conditions d'un accord. « Tout accepter » (ADR 0170) ne les accepte jamais
   d'office : seul leur propriétaire décide.
 
+## La sorte « Clé SSH » (ADR 0332)
+
+- Une clé SSH ne se crée pas à la main : on la génère (Ed25519, sur le serveur) ou on l'importe, depuis Serveurs ou
+  Paramètres › Serveurs (`screens/serveurs/dialogs.ts`) ; elle naît dans la catégorie « Serveurs ». Le choix de la
+  sorte d'une nouvelle entrée ne la propose donc pas (`form.ts`, `TypedKind`).
+- Sa fiche montre la clé publique et l'empreinte (Copier, sans ouverture au journal : ce n'est pas un secret), le type,
+  la phrase de passe (scellée ou non), et les comptes qui s'en servent, vers l'onglet Accès de leur machine (lus dans
+  `GET …/serveurs/reglages`, `shared/store.ts::serversSettings`). La clé privée n'a ni Révéler ni Copier.
+
 ## Ailleurs que l'écran
 
 - **Paramètres › Services MCP** (`screens/outils/settings.ts`, `words.ts::vaultChange`) : « Collé ici » ou « Pris dans

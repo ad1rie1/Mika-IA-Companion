@@ -37,8 +37,9 @@ class ApprovalsRepository(private val clock: Clock) {
     }
 
     fun onResult(frame: ServerFrame.ApprovalResult) {
+        val decided = _state.value.pending[frame.id]?.decision
         _state.update { Approvals.resolved(it, frame.id) }
-        say(Approvals.resultMessage(frame.status))
+        say(Approvals.resultMessage(frame.status, decided))
     }
 
     fun onSent(id: Long, decision: ApprovalDecision) {

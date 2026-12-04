@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from starlette.routing import Route
+from starlette.routing import BaseRoute
 
 from mika.app.domains import DOMAINS, gathered, part
 from mika.app.me import (
@@ -26,7 +26,7 @@ from mika.app.me.api import Call, MeApiBase
 __all__ = ["COUNTERS", "MODULES", "MeApi", "who"]
 
 #: les modules : chacun rend ses routes — ceux du cadre, puis celui de chaque domaine
-MODULES: tuple[Callable[[MeApiBase], list[Route]], ...] = (
+MODULES: tuple[Callable[[MeApiBase], list[BaseRoute]], ...] = (
     rights.routes, settings.routes, sharing.routes,
     writing.routes, chat.routes,
     *(part(d.api, "routes") for d in DOMAINS if d.api is not None))
@@ -49,5 +49,5 @@ async def who(req: Call) -> dict[str, Any]:
 class MeApi(MeApiBase):
     """L'API par personne : le cadre, et les routes de chaque module."""
 
-    def routes(self) -> list[Route]:
+    def routes(self) -> list[BaseRoute]:
         return [self.route("", who), *(r for module in MODULES for r in module(self))]

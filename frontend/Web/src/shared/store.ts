@@ -9,6 +9,7 @@ import { fetchAccounts, fetchAgendaRights, fetchCalendars } from "../api/agenda"
 import { fetchMe } from "../api/me";
 import { fetchServices } from "../api/mcp";
 import { fetchPhones, fetchPosition } from "../api/phone";
+import { fetchServersSettings } from "../api/servers";
 import { fetchRights } from "../api/rights";
 import { fetchBox, fetchBoxes, fetchTeamsAccount, fetchTeamsAccounts } from "../api/settings";
 import { fetchPeople, fetchShares } from "../api/shares";
@@ -43,6 +44,9 @@ export const agendaCalendars = shared(new Cached(fetchCalendars, 20_000));
 export const agendaAccounts = shared(new Cached(fetchAccounts, 15_000));
 /** Le tableau de droits de chacun de ses agendas (Outils › Droits le règle, Paramètres › Agendas le résume). */
 export const agendaRights = shared(new CachedMap(fetchAgendaRights, 20_000));
+/** Ce qui vaut pour toutes ses machines (ADR 0331–0334) : Paramètres › Serveurs, la garde que Serveurs dit, les
+ *  machines d'une clé SSH que le Coffre montre. */
+export const serversSettings = shared(new Cached(fetchServersSettings, 60_000));
 
 /**
  * Ce que chaque sujet du direct rend périmé ici (`protocole-moi.md`, § 2 bis) : `settings`, ce que règle Paramètres
@@ -57,6 +61,8 @@ export const STALE_ON: Readonly<Partial<Record<Topic, readonly Copy[]>>> = {
   "phone.phones": [phones],
   settings: [boxes, boxSettings, teamsAccounts, teamsSettings, services, shares, people, rights],
   agenda: [agendaCalendars, agendaAccounts, agendaRights, shares],
+  serveurs: [serversSettings],
+  coffre: [serversSettings],
 };
 
 /** Le direct : chaque sujet invalide ses copies ; chaque ouverture de la connexion, toutes (`COPIES` : rien n'est

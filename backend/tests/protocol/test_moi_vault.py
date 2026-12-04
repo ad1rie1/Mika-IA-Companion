@@ -466,6 +466,10 @@ def test_in_http_outside_the_local_network_no_value_travels(vault):
     ("http", "192.168.1.20", True), ("http", "10.0.0.4", True), ("http", "fd12::4", True), ("http", "fe80::1%eth0", True),
     ("http", "100.101.102.103", True), ("http", "::ffff:192.168.1.20", True),
     ("http", "81.250.12.34", False), ("http", "2a01:cb05::1", False), ("http", "testclient", False), ("http", "", False),
+    # un tunnel IPv6 vient d'Internet, même quand ``ipaddress`` le dit « non global » (6to4, Teredo, NAT64)
+    ("http", "2002:5db8:d822::1", False), ("http", "2002:c0a8:114::1", False),
+    ("http", "2001:0:4136:e378:8000:63bf:3fff:fdd2", False), ("http", "64:ff9b::a00:4", False),
+    ("http", "64:ff9b:1::a00:4", False),
 ])
 def test_what_counts_as_a_safe_transport(scheme, host, ok):
     from types import SimpleNamespace

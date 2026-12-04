@@ -55,6 +55,9 @@ private val DESTINATIONS = listOf(
     // après Contacts (ADR 0329, la maquette validée `ecrans/coffre.js`) : tes mots de passe ; sans pastille, ses
     // demandes d'accord sont dans le chat
     Destination(Route.Vault(), R.drawable.ic_m_key, R.string.nav_vault),
+    // après le Coffre (ADR 0331, la maquette validée `ecrans/serveurs.js`) : tes machines et leurs sessions ; sans
+    // pastille, `/api/moi` ne compte pas encore ce qui y attend
+    Destination(Route.Servers(), R.drawable.ic_m_server, R.string.nav_servers),
     Destination(Route.Tools(), R.drawable.ic_m_tools, R.string.nav_tools),
     Destination(Route.Settings, R.drawable.ic_m_settings, R.string.nav_settings),
 )

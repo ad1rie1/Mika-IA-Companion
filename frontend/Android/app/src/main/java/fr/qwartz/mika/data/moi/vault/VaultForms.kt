@@ -106,7 +106,8 @@ object VaultForms {
         val m = linkedMapOf<String, JsonElement>()
         if (s.name.trim() != before.name) put(m, "name", s.name.trim())
         if (before.kind == VaultKinds.LOGIN && s.login.trim() != before.login) put(m, "login", s.login.trim())
-        if (s.secret.isNotEmpty()) put(m, "secret", s.secret)
+        // une clé SSH ne se tape pas : sa clé privée ne part jamais d'un formulaire
+        if (s.secret.isNotEmpty() && before.kind != VaultKinds.SSH) put(m, "secret", s.secret)
         if (before.kind != VaultKinds.NOTE) {
             if (s.dropNotes) put(m, "notes", "") else if (s.notes.isNotBlank()) put(m, "notes", s.notes)
         }
@@ -119,7 +120,7 @@ object VaultForms {
         if (owner) {
             if (s.key.trim().lowercase() != before.key) put(m, "key", s.key.trim().lowercase())
             if (s.category != before.category) m["category"] = JsonPrimitive(s.category)
-            if (before.kind != VaultKinds.NOTE && VaultWords.parseSites(s.sites) != before.sites) {
+            if (before.kind != VaultKinds.NOTE && before.kind != VaultKinds.SSH && VaultWords.parseSites(s.sites) != before.sites) {
                 m["sites"] = JsonArray(VaultWords.parseSites(s.sites).map(::JsonPrimitive))
             }
             val level = if (s.level == LEVEL_AS_CATEGORY) "" else s.level

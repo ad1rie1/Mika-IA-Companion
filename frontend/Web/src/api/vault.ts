@@ -11,7 +11,8 @@ import { getJson, MOI, sendForm, sendJson, type Done } from "./moi";
 
 /** Ce que Mika fait d'une entrée : rien, la connaître, s'en servir sur ton accord, s'en servir seule. */
 export type VaultLevel = "invisible" | "connait" | "accord" | "seule";
-export type VaultKind = "login" | "cle" | "note";
+/** `ssh` : une clé SSH (ADR 0332), générée ou importée, jamais tapée ; sa clé privée reste scellée. */
+export type VaultKind = "login" | "cle" | "note" | "ssh";
 /** Ce qu'un partage permet : s'en servir (révéler, copier, le code 2FA), en plus la changer. */
 export type VaultShareLevel = "utiliser" | "modifier";
 /** Ce que tu as d'une entrée : la tienne, un partage, une carte qu'on te tend. */
@@ -147,6 +148,18 @@ export interface VaultEntry {
   card: ReceivedCard | null;
   /** La tienne : à qui elle est partagée ou tendue (vide sinon, ou d'un serveur qui ne le dit pas). */
   recipients?: VaultRecipient[];
+  /** Une clé SSH : sa clé publique (une ligne d'`authorized_keys`), son empreinte, sa sorte ; `null` sinon. Un serveur
+   *  d'avant ne le dit pas. */
+  ssh?: VaultSsh | null;
+}
+
+export interface VaultSsh {
+  public_key: string;
+  /** `SHA256:…`. */
+  fingerprint: string;
+  has_passphrase: boolean;
+  /** `ssh-ed25519`, `ssh-rsa`, `ecdsa-sha2-nistp256`… */
+  type: string;
 }
 
 export interface VaultField {
@@ -494,6 +507,35 @@ export type EntryDone = Done & { entry: VaultEntry };
 
 export function createEntry(draft: EntryDraft, nonce: string): Promise<EntryDone> {
   return sendJson<EntryDone>(`${V}/entrees/creer`, { ...draft }, nonce);
+}
+
+/** Une clé SSH neuve, générée par le serveur et rangée dans le coffre (catégorie « Serveurs » quand `category`
+ *  manque) : la réponse a sa clé publique (`entry.ssh`), jamais sa clé privée ni sa phrase de passe. */
+export interface SshKeyDraft {
+  name: string;
+  key?: string;
+  /** 0 : hors catégorie ; absente : « Serveurs ». */
+  category?: number;
+  /** Le compte qui s'en sert (`root` : invisible à Mika). */
+  login?: string;
+  /** Le commentaire de sa clé publique. */
+  comment?: string;
+  level?: VaultLevel;
+}
+
+/** La sorte d'une clé générée : Ed25519, ou RSA 4096 pour une très vieille machine. */
+export type SshKeyKind = "ed25519" | "rsa";
+
+/** `passphrase` (facultative) chiffre la clé privée ; scellée à côté d'elle, jamais rendue. Dans le corps seul, en
+ *  https ou sur le réseau local (403 `insecure_transport`). */
+export function generateSshKey(draft: SshKeyDraft & { kind?: SshKeyKind; passphrase?: string }, nonce: string): Promise<EntryDone> {
+  return sendJson<EntryDone>(`${V}/cles-ssh/generer`, { ...draft }, nonce);
+}
+
+/** Une clé existante : le texte de son fichier (et sa phrase de passe), dans le corps seul ; en https ou sur le réseau
+ *  local (403 `insecure_transport`). L'écran efface ensuite ce qu'il a tenu. */
+export function importSshKey(draft: SshKeyDraft & { private_key: string; passphrase?: string }, nonce: string): Promise<EntryDone> {
+  return sendJson<EntryDone>(`${V}/cles-ssh/importer`, { ...draft }, nonce);
 }
 
 export function editEntry(id: number, change: EntryDraft): Promise<EntryDone> {

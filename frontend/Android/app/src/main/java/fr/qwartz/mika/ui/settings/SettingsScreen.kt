@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -33,6 +34,7 @@ import fr.qwartz.mika.data.moi.agenda.Accounts as AgendaAccounts
 import fr.qwartz.mika.data.moi.mail.MailBoxes
 import fr.qwartz.mika.data.moi.phone.PhoneDevices
 import fr.qwartz.mika.data.moi.phone.phoneBar
+import fr.qwartz.mika.data.moi.servers.ServersApi
 import fr.qwartz.mika.data.moi.tools.Services
 import fr.qwartz.mika.data.moi.settings.Shares
 import fr.qwartz.mika.data.moi.settings.boxesSummary
@@ -65,6 +67,8 @@ import fr.qwartz.mika.ui.mail.BoxPage
 import fr.qwartz.mika.ui.mail.BoxesPage
 import fr.qwartz.mika.ui.mail.NewBoxPage
 import fr.qwartz.mika.ui.phone.PhonesPage
+import fr.qwartz.mika.ui.servers.ServersSensitivePage
+import fr.qwartz.mika.ui.servers.ServersSettingsPage
 import fr.qwartz.mika.ui.shell.FollowLive
 import fr.qwartz.mika.ui.shell.BarNav
 import fr.qwartz.mika.ui.shell.ComingScreen
@@ -100,6 +104,10 @@ class SettingsHomeViewModel(graph: AppGraph) : SettingsModel(graph) {
     var agendas by mutableStateOf<AgendaAccounts?>(null)
         private set
     private val agendaApi = AgendaApi(graph.moi)
+    /** Combien de clés SSH dans son coffre (Paramètres › Serveurs) ; `null` tant qu'elles ne se sont pas lues. */
+    var sshKeys by mutableStateOf<Int?>(null)
+        private set
+    private val serversApi = ServersApi(graph.moi)
 
     fun resume() {
         viewModelScope.launch { read() }
@@ -114,6 +122,7 @@ class SettingsHomeViewModel(graph: AppGraph) : SettingsModel(graph) {
         if (all) launch { (api.shares() as? MoiApi.Result.Ok)?.let { shares = it.value } }
         if (all) launch { (api.services() as? MoiApi.Result.Ok)?.let { services = it.value } }
         if (all || signal.touches(Topics.AGENDA)) launch { (agendaApi.accounts() as? MoiApi.Result.Ok)?.let { agendas = it.value } }
+        if (all || signal.touches(Topics.SERVERS)) launch { (serversApi.settings() as? MoiApi.Result.Ok)?.let { sshKeys = it.value.sshKeys.size } }
     }
 }
 
@@ -206,6 +215,16 @@ fun SettingsScreen(graph: AppGraph) {
                     stringResource(R.string.settings_services),
                     vm.services?.let { servicesSummary(it) } ?: stringResource(R.string.settings_services_line),
                     onClick = { go(SettingsPages.SERVICES) },
+                    boxed = false,
+                )
+                SetDivider()
+                // sous Services MCP (ADR 0331, la maquette validée `ecrans/serveurs-ailleurs.js`) : ce qui vaut pour
+                // toutes tes machines
+                SetItem(
+                    R.drawable.ic_m_server,
+                    stringResource(R.string.nav_servers),
+                    vm.sshKeys?.let { pluralStringResource(R.plurals.sv_set_root_line, it, it) } ?: stringResource(R.string.sv_set_root_line_plain),
+                    onClick = { go(SettingsPages.SERVERS) },
                     boxed = false,
                 )
             }
@@ -312,6 +331,8 @@ fun SettingsPageScreen(graph: AppGraph, route: Route.SettingsPage) {
             SettingsPages.AGENDA_ACCOUNT -> AgendaAccountPage(graph, route.key)
             SettingsPages.AGENDA_CALENDAR -> AgendaCalendarPage(graph, route.key)
             SettingsPages.AGENDA_PLUG -> AgendaPlugPage(graph, route.key)
+            SettingsPages.SERVERS -> ServersSettingsPage(graph)
+            SettingsPages.SERVERS_SENSITIVE -> ServersSensitivePage(graph)
             else -> ComingScreen(stringResource(R.string.nav_settings), BarNav.BACK, stringResource(R.string.settings_unknown_page))
         }
     }

@@ -82,6 +82,13 @@ import fr.qwartz.mika.ui.projects.SheetPageScreen
 import fr.qwartz.mika.ui.projects.ProjectsScreen
 import fr.qwartz.mika.ui.projects.TicketScreen
 import fr.qwartz.mika.ui.projects.TodoScreen
+import fr.qwartz.mika.ui.servers.MachineFormScreen
+import fr.qwartz.mika.ui.servers.MachineScreen
+import fr.qwartz.mika.ui.servers.PlayerScreen
+import fr.qwartz.mika.ui.servers.ProcedureFormScreen
+import fr.qwartz.mika.ui.servers.ProcedureScreen
+import fr.qwartz.mika.ui.servers.ServersScreen
+import fr.qwartz.mika.ui.servers.TerminalScreen
 import fr.qwartz.mika.ui.settings.SettingsPageScreen
 import fr.qwartz.mika.ui.settings.SettingsScreen
 import fr.qwartz.mika.ui.teams.TeamsListScreen
@@ -304,6 +311,14 @@ private fun Screen(graph: AppGraph, stack: BackStack, shell: Shell) {
         is Route.VaultForm -> VaultFormScreen(graph, top)
         is Route.VaultCategory -> VaultCategoryScreen(graph, top)
         Route.VaultImport -> VaultImportScreen(graph)
+        // les Serveurs (ADR 0331–0334) : la rubrique, une machine, ses formulaires, ses procédures, le terminal, le lecteur
+        is Route.Servers -> ServersScreen(graph, top, if (stack.routes.size <= 2) BarNav.DRAWER else BarNav.BACK)
+        is Route.ServerMachine -> MachineScreen(graph, top)
+        is Route.ServerForm -> MachineFormScreen(graph, top)
+        is Route.ServerProcedure -> ProcedureScreen(graph, top)
+        is Route.ServerProcedureForm -> ProcedureFormScreen(graph, top)
+        is Route.ServerTerminal -> TerminalScreen(graph, top)
+        is Route.ServerSession -> PlayerScreen(graph, top)
         // le tiroir depuis le tiroir ; la flèche quand un autre écran y mène (« Comment ça part » de Teams…)
         is Route.Tools -> ToolsScreen(graph, top.tab, if (stack.routes.size <= 2) BarNav.DRAWER else BarNav.BACK)
         is Route.SettingsPage -> SettingsPageScreen(graph, top)

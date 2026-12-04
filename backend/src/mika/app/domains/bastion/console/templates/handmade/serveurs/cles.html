@@ -1,0 +1,47 @@
+{# Outils › Serveurs › Clés d'hôte (app/domains/bastion/console/tabs.py ; la maquette : cles.html) : la clé de chaque
+   machine, son état, qui l'a confirmée ; ce que fait un changement de clé, et ce qu'un opérateur peut y faire (la
+   remettre à confirmer, sur la fiche de la machine — jamais la confirmer). #}
+{% import "handmade/serveurs/_serveurs.html" as sv %}
+{% from "_navigation.html" import pager as pages %}
+<div class="now-page" data-tab="serveurs/cles">
+  <section class="now-card hm-table-card table-block" aria-label="Clés d'hôte">
+    {% if rows %}
+    <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Clés d'hôte">
+      <table class="hm-table sv-rt sv-keys">
+        <thead><tr><th scope="col">Machine</th><th scope="col">À qui</th><th scope="col">Empreinte</th><th scope="col">État</th><th scope="col">Confirmée par</th><th scope="col">Vue en dernier</th></tr></thead>
+        <tbody>
+        {% for x in rows %}
+          <tr class="{{ 't-warn' if x.tone == 'warn' }}">
+            <td data-l="Machine">{{ sv.machine(x.m) }}</td>
+            <td data-l="À qui">{{ sv.who(x.owner) }}</td>
+            <td data-l="Empreinte">{% if x.key %}<code class="sv-fp">{{ x.key.fingerprint }}</code><small>{{ x.key.algorithm }}</small>{% else %}<span class="now-muted">aucune encore : jamais jointe</span>{% endif %}</td>
+            <td data-l="État">{{ sv.tag(x.state, x.tone) }}{% if x.changed %}<small>une autre clé était confirmée</small>{% endif %}</td>
+            <td data-l="Confirmée par">{% if x.by %}{{ x.by }}{% if x.at %}<small>{{ x.at }}</small>{% endif %}{% else %}<span class="now-muted">—</span>{% endif %}</td>
+            <td data-l="Vue en dernier" class="fit"><a href="{{ x.href }}">{{ x.seen }}</a></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="hm-pager single">{{ pages(pager) }}</div>
+    {% else %}<p class="now-empty">Aucune machine.</p>{% endif %}
+  </section>
+  <div class="sv-two">
+    <section class="now-card">
+      <header class="now-card-head"><h2>Si une clé change</h2></header>
+      <ol class="sv-key-steps">
+        <li>La connexion est refusée, pour tout le monde, {{ her }} comprise : rien ne part vers une machine qui a changé de clé.</li>
+        <li>Son propriétaire voit l'ancienne et la nouvelle empreinte, et les compare à celle de la machine.</li>
+        <li>Lui seul confirme la nouvelle, depuis son terminal ; l'ancienne est gardée, « remplacée ».</li>
+        <li>Une autre adresse ou un autre port (lui seul les change) remet sa clé à confirmer et referme son réseau local : ses secrets ne partent que vers l'hôte qu'il a confirmé.</li>
+      </ol>
+    </section>
+    <section class="now-card">
+      <header class="now-card-head"><h2>Ce que tu peux faire ici</h2></header>
+      <ul class="sv-know">
+        <li>Remettre une clé à confirmer (sur la fiche de la machine, sous « ⋯ ») : personne ne s'y connecte plus tant que son propriétaire ne l'a pas reconfirmée.</li>
+        <li>Jamais la confirmer à sa place : {{ her }} ne confirme jamais une clé, un opérateur non plus.</li>
+      </ul>
+    </section>
+  </div>
+</div>

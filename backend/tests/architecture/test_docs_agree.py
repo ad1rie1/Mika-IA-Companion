@@ -41,6 +41,9 @@ DECISIONS = ROOT / "docs" / "decisions.md"
 #: une décision, un fichier : ``NNNN.md``
 FOLDER = ROOT / "docs" / "decisions"
 CHAT = ROOT / "docs" / "protocole-chat.md"
+#: le terminal des serveurs (ADR 0331), son WebSocket et ses trames
+TERMINAL_DOC = ROOT / "docs" / "protocole-moi" / "serveurs" / "terminal.md"
+TERMINAL_CODE = PACKAGE / "app" / "domains" / "bastion" / "api" / "terminal.py"
 #: la carte du moteur ; ses fiches sont sous ``docs/moteur/``
 ARCHITECTURE = ROOT / "ARCHITECTURE.md"
 COMMANDS = ROOT / "docs" / "moteur" / "commandes.md"
@@ -232,6 +235,22 @@ def test_the_chat_frames_are_those_the_protocol_describes():
     served = set(re.findall(r"\*\*`(\w+)`\*\*", _between(doc, "## 4.", "## 5.")))
     assert sent == _read() - IGNORED, "protocole-chat.md § 3 contre ce que lit adapters/web/chat_session.py"
     assert served == _emitted(), "protocole-chat.md § 4 contre ce qu'émet adapters/web/"
+
+
+def _terminal_read() -> set[str]:
+    """Les trames que le terminal lit : ce qu'il compare au ``type`` d'une trame (``kind``, ``frame["type"]``)."""
+    sides = {"kind", "frame['type']", "frame.get('type')"}
+    return {c.comparators[0].value for c in ast.walk(ast.parse(_text(TERMINAL_CODE)))
+            if isinstance(c, ast.Compare) and ast.unparse(c.left) in sides
+            and isinstance(c.comparators[0], ast.Constant) and isinstance(c.comparators[0].value, str)}
+
+
+def test_the_terminal_frames_are_those_its_page_describes():
+    doc = _text(TERMINAL_DOC)
+    sent = set(re.findall(r"^\| `(\w+)` \|", _between(doc, "## Ce que le client envoie", "## Ce que le serveur"), re.M))
+    served = set(re.findall(r"\*\*`(\w+)`\*\*", _between(doc, "## Ce que le serveur envoie", "## Les règles")))
+    assert sent == _terminal_read(), "serveurs/terminal.md contre ce que lit app/domains/bastion/api/terminal.py"
+    assert served == _types(TERMINAL_CODE), "serveurs/terminal.md contre ce qu'émet app/domains/bastion/api/terminal.py"
 
 
 # ── la ligne de commande ──

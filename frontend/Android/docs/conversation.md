@@ -87,7 +87,8 @@ s'ouvre depuis sa barre.
   `teams/replies` pour les nommer.
 - **« Tout accepter »** (ADR 0170), en mode pro pour une opératrice, au-dessus de deux accords ou plus : chaque accord
   qu'« Accepter » permettrait, un à la fois (chacun attend sa réponse), avec l'empreinte de la carte montrée ; une
-  carte changée entre-temps reste à la personne. Jamais une carte du coffre (`vault.*`) : elles se décident une à une.
+  carte changée entre-temps reste à la personne. Jamais une carte du coffre (`vault.*`) ni du bastion (`bastion.*`) :
+  elles se décident une à une. Une demande du bastion peut proposer « Accorder 30 min » (`trente`, `docs/serveurs.md`).
 - La trame `approvals` est la liste entière et remplace la précédente ; chaque connexion repart d'une liste vide.
 
 ## Rechercher (`Route.Search`)

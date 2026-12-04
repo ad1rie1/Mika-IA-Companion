@@ -96,6 +96,15 @@ IMPLEMENTATIONS: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {
     ("ports/teams.py", "TeamsGate"): (("app/domains/teams/desk.py", "TeamsDesk"),),
     ("ports/teams.py", "TeamsKeys"): (("app/domains/teams/desk.py", "TeamsDesk"),),
     ("ports/vault.py", "VaultPort"): (("adapters/vault/store.py", "VaultStore"),),
+    ("ports/bastion.py", "BastionPort"): (("adapters/bastion/store.py", "BastionStore"),),
+    ("ports/bastion.py", "BastionHands"): (("app/domains/bastion/hands.py", "Hands"),),
+    ("ports/bastion.py", "OpenSessions"): (("app/domains/bastion/sessions.py", "MemorySessions"),),
+    ("ports/bastion.py", "BastionTerminals"): (("app/domains/bastion/api/terminal.py", "Terminals"),),
+    ("ports/ssh.py", "Route"): (("adapters/ssh/routes.py", "ServerRoute"), ("adapters/ssh/routes.py", "JumpRoute")),
+    ("ports/ssh.py", "Shell"): (("adapters/ssh/client.py", "AsyncSshShell"),),
+    ("ports/ssh.py", "RemoteFiles"): (("adapters/ssh/client.py", "AsyncSshFiles"),),
+    ("ports/ssh.py", "SshConnection"): (("adapters/ssh/client.py", "AsyncSshConnection"),),
+    ("ports/ssh.py", "SshClient"): (("adapters/ssh/client.py", "AsyncSshClient"),),
     # le sceau du coffre : la porte des réglages, la même clé que leurs secrets (ADR 0329)
     ("ports/vault.py", "Sealer"): (("app/settings.py", "SecretBox"),),
     # le coffre vu des apps de la Forge : décider demande sa vie et ses droits, que l'adaptateur ne lit pas (lot C)

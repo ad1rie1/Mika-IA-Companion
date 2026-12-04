@@ -1,6 +1,7 @@
-"""Ses partages (ADR 0188) : ce qu'elle partage — ses boîtes, ses comptes Teams, ses services, ses agendas (ADR 0309)
-— avec qui et à quel niveau ; ce qu'on lui partage ; les personnes à qui elle peut partager. À ne pas confondre avec la faculté ``shares``
-(``faculties/shares``), les fichiers que Mika envoie à qui elle parle.
+"""Ses partages (ADR 0188) : ce qu'elle partage — ses boîtes, ses comptes Teams, ses services, ses agendas (ADR 0309),
+les entrées de son coffre, ses machines (ADR 0331) — avec qui et à quel niveau ; ce qu'on lui partage ; les personnes
+à qui elle peut partager. À ne pas confondre avec la faculté ``shares`` (``faculties/shares``), les fichiers que Mika
+envoie à qui elle parle.
 
 Seul le propriétaire partage, et seulement avec une personne qui a un compte — jamais un salon, une inconnue, « tout
 le monde ». Chaque sorte de ressource est à un domaine, qui dit dans sa part (``SharingPart``, ADR 0310 : le
@@ -11,8 +12,8 @@ avec ses partages (une boîte, un compte Teams : leur fiche porte ``shares``) fa
 ne disant que ce qui est à elle.
 
 Tous se lisent ici, dans les réglages (``every_share``) — et, pour une sorte dont la base tient les partages (le
-coffre : ``SharingPart.stored``), dans sa base, quand on lui passe les ports : Réglages › Droits › Partages les montre
-tous ; Paramètres › Partages (``list_shares``) et l'onglet Comptes de la fiche d'une personne y lisent ce qu'une
+coffre, le bastion : ``SharingPart.stored``), dans sa base, quand on lui passe les ports : Réglages › Droits ›
+Partages les montre tous ; Paramètres › Partages (``list_shares``) et l'onglet Comptes de la fiche d'une personne y lisent ce qu'une
 personne donne et ce qu'elle reçoit, triés une fois par ``given_and_received`` (la règle « à elle » de
 ``vocab.ownership.holds``). Une sorte a les niveaux de tous (lire, préparer, s'en servir), ou les siens
 (``SharingPart.levels``). Une
@@ -41,7 +42,7 @@ from mika.vocab.ownership import holds
 
 #: ce qui se partage, dans l'ordre où les partages se lisent : une sorte par domaine, que sa part dit (``SharingPart``) ;
 #: le refus d'une sorte inconnue les énumère dans cet ordre (``set_share``)
-KINDS = ("mail", "teams", "mcp", "agenda", "coffre")
+KINDS = ("mail", "teams", "mcp", "agenda", "coffre", "serveurs")
 LEVELS = tuple(level for level, _label in SHARES)
 #: une clé fait au plus tant de caractères, sauf ce qu'en dit sa sorte (``SharingPart.key_limit``)
 KEY_LIMIT = 40

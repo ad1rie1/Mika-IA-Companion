@@ -150,6 +150,16 @@ class ChatTrayTest {
         assertNull(ChatTray.stillAcceptable(views(pass).single(), views(pass)))
     }
 
+    @Test fun `Tout accepter ne prend jamais une commande sur un serveur (ADR 0333)`() {
+        val run = ApprovalCard(930, "Mika voudrait lancer une commande sur « vps »", "Sur « vps », compte deploy, elle lancera :\nuptime", "cc33", expiresAt = now + 60 * 60_000, capability = "bastion.run", choices = listOf("trente"))
+        val rm = ApprovalCard(931, "Mika voudrait lancer une commande sur « vps »", "rm -rf /srv/old", "dd44", expiresAt = now + 60 * 60_000, capability = "bastion.sensitive")
+        val all = views(meteo, run, rm)
+        assertEquals(listOf(905L, 930L, 931L), ChatTray.build(all, null, null, null, now).accords.map { it.id })
+        assertEquals(listOf(905L), ChatTray.acceptAllTargets(all).map { it.id })
+        assertTrue(ChatTray.oneByOne(views(run).single()))
+        assertNull(ChatTray.stillAcceptable(views(rm).single(), views(rm)))
+    }
+
     @Test fun `au moment de partir, une carte qui a changé ou disparu reste à la personne`() {
         val shown = views(meteo).single()
         assertEquals(905L, ChatTray.stillAcceptable(shown, views(meteo))?.id)

@@ -1,0 +1,565 @@
+"""Ses mains sur une machine (``ports/bastion.py::BastionHands``, ADR 0331–0333) : ce que le serveur fait pour elle,
+après le commit d'un acte que son plugin a jugé (``plugins/bastion/cards.py``).
+
+- **Les secrets s'ouvrent ici, au dernier moment**, et nulle part ailleurs : le secret du compte (``unseal_ssh_key``
+  ou ``unseal``) juste avant de se connecter, chaque référence au coffre (``⟦coffre:<clé>⟧``) juste avant d'envoyer
+  ce qui la porte ; chaque usage s'inscrit à l'historique de l'entrée (envoyée vers la machine). Ce qui revient passe
+  par le masque : les valeurs envoyées, les secrets de tous les comptes de la machine, et les valeurs du coffre de la
+  personne pour qui elle agit et du propriétaire de la machine (``unseal_to_mask``) — un fichier relu peut rendre ce
+  qu'une autre fois y a écrit.
+- **Relu au moment d'agir** : la machine, le compte (jamais un compte réservé aux personnes), chaque référence au
+  coffre à son niveau sur l'entrée — devant la personne pour qui elle agit comme sur un écran du web, ou « elle
+  seule » pour une procédure à son heure. Une référence « Sur ton accord » ne part que sur un accord de son
+  propriétaire, qui est celui de la machine (une carte, une procédure validée ; jamais « 30 min »).
+- **Par où** : la route serveur (le réseau local s'il est permis : une machine ouverte par un opérateur, ou dont le
+  propriétaire est opérateur) ; un rebond par une machine qu'elle tient elle-même ; ou la session ouverte d'une
+  personne, empruntée au registre (``sessions.py``) — son propre canal sur la même machine, ou un rebond plus loin.
+  Une clé d'hôte inconnue ou changée : refusé, l'empreinte vue rangée « à confirmer » (une personne la confirme).
+- **Ce qui reste** : sa session dans la base (elle, pour qui, d'où, par où), ses commandes masquées, et l'écran de la
+  session (l'enregistrement : la sortie entière, masquée). En rebond, le panneau « Mika » du terminal la montre et
+  l'écran de la personne en garde un repère « Mika (rebond) ».
+- **Rien ne lève** : un refus ou une panne est un ``Outcome`` sans ``ok`` (un code de ``ports/bastion.py::REFUSALS``).
+  Une commande en arrière-plan rend la main dès qu'elle est partie ; elle continue ici (``stop`` l'arrête).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+from collections.abc import Callable, Sequence
+from typing import Any
+
+from mika.adapters.ssh.client import AsyncSshClient
+from mika.adapters.ssh.recorder import Recorder, rebound_marker
+from mika.adapters.ssh.routes import ServerRoute
+from mika.contracts import identity as identity_c
+from mika.contracts.bastion import (
+    OP_PROCEDURE,
+    OP_READ,
+    OP_RUN,
+    OP_WRITE,
+    Unplaceable,
+    difference,
+    for_model,
+    forms_of,
+    local_reach,
+    masked,
+    placements,
+    reads_code,
+    references,
+    substitute,
+    substitute_command,
+)
+from mika.kernel.clock import Clock
+from mika.plugins.bastion import params_of
+from mika.plugins.bastion.rights import accounts_for, facing
+from mika.plugins.vault.rights import at_work, level_here, reach
+from mika.ports.bastion import (
+    ASK,
+    AUTH_FAILED,
+    CUT,
+    FAILED,
+    FILE_FAILED,
+    GONE,
+    HER,
+    HOST_KEY_CHANGED,
+    HOST_KEY_UNKNOWN,
+    INVISIBLE,
+    LEVEL_RANK,
+    NO_ACCOUNT,
+    NO_SSH,
+    OUTPUT_KEEP,
+    PROCEDURE,
+    REFERENCE_REFUSED,
+    ROUTE_REFUSED,
+    UNREACHABLE,
+    Account,
+    BastionError,
+    BastionPort,
+    CommandDraft,
+    Machine,
+    OpenSessions,
+    Order,
+    Outcome,
+    PanelLine,
+    Reference,
+    SessionCut,
+    SessionDraft,
+    jump_of,
+    person_key,
+)
+from mika.ports.ssh import (
+    FILE_MAX,
+    ROUTE_JUMP,
+    ROUTE_SERVER,
+    AuthFailed,
+    HostKeyChanged,
+    HostKeyUnknown,
+    Login,
+    RemoteFileError,
+    Route,
+    RouteRefused,
+    SshClient,
+    SshConnection,
+    SshError,
+    SshMissing,
+    Target,
+    Unreachable,
+    route_name,
+)
+from mika.ports.vault import SENT, SSH_KEY, Act, VaultError, VaultPort
+from mika.vocab.episodes import Kind
+from mika.vocab.rights import closeness_of, rights_of
+
+log = logging.getLogger("mika.bastion")
+
+#: par où elle agit, tel que l'historique d'une entrée du coffre le dit
+VIA = "bastion"
+#: la taille de l'écran d'une de ses sessions (une commande n'a pas de terminal : ce que l'enregistrement en dit)
+COLS, ROWS = 120, 40
+
+
+class Refusal(Exception):
+    """Un acte qui ne part pas, ou s'arrête : son code (``ports/bastion.py::REFUSALS``), sans secret."""
+
+    def __init__(self, code: str, detail: str = "") -> None:
+        super().__init__(code)
+        self.code = code
+        self.detail = detail
+
+
+def operator(frame: Any, person: str) -> bool:
+    """Cette personne (sa clé) a-t-elle un compte opérateur ?"""
+    handles = frame.get(identity_c.HANDLES(person)) or (person,)
+    return any(getattr(frame.get(identity_c.IDENTITY(h)), "operator", False) for h in handles)
+
+
+def server_route(local_ok: bool | str) -> Route:
+    """La route serveur du client SSH, ce qu'elle laisse joindre du réseau local (``contracts/bastion.py::local_reach``
+    : rien, les adresses privées, tout)."""
+    return ServerRoute(local_ok=local_ok)
+
+
+class Hands:
+    """``ports.bastion.BastionHands`` (le module le dit). ``clock`` : l'horloge du serveur (l'en-tête d'un
+    enregistrement, la durée d'une lecture) ; ``client`` et ``route`` : le client SSH et la route serveur (les tests
+    en donnent d'autres) ; ``her`` : son nom, celui de sa persona, lu à l'appel (le repère « <nom> (rebond) »)."""
+
+    def __init__(self, store: BastionPort, vault: VaultPort, sessions: OpenSessions, clock: Clock, *,
+                 client: SshClient | None = None, route: Callable[[bool | str], Route] = server_route,
+                 her: Callable[[], str] | None = None) -> None:
+        self.store = store
+        self.her = her or (lambda: "")
+        self.vault = vault
+        self.sessions = sessions
+        self.clock = clock
+        self.client: SshClient = client if client is not None else AsyncSshClient()
+        self.route = route
+        self._tasks: set[asyncio.Task[Any]] = set()
+
+    # ── ses références au coffre ──
+    def _entry(self, person: str, key: str) -> Any:
+        """L'entrée de cette clé qui sert à cette personne : la sienne, sinon la seule qu'on lui partage."""
+        own = self.vault.by_key(person, key)
+        if own is not None:
+            return own
+        shared = [e for e in self.vault.shared_with(person) if e.key == key]
+        return shared[0] if len(shared) == 1 else None
+
+    def _level(self, frame: Any, entry: Any, person: str, audience: Any, kind: str, *, alone: bool) -> str:
+        """Son niveau sur une entrée qui sert à cette personne : devant elle, ou elle seule (``alone``)."""
+        if not reach(self.vault, entry, person):
+            return INVISIBLE
+        category = self.vault.category(entry.category) if entry.category else None
+        rights, close = rights_of(frame.env), closeness_of(frame.env, frame)
+        if alone:
+            return at_work(rights, entry, category, close=close)
+        got = level_here(rights, entry, category, audience, kind, close=close)
+        return got.level if got is not None else INVISIBLE
+
+    def references(self, frame: Any, person: str, keys: Sequence[str], audience: Any,
+                   kind: str) -> dict[str, Reference]:
+        who = person_key(person)
+        out: dict[str, Reference] = {}
+        for key in keys:
+            entry = self._entry(who, key) if who else None
+            if entry is None:
+                out[key] = Reference(key)
+                continue
+            level = self._level(frame, entry, who, audience, kind, alone=audience is None)
+            out[key] = Reference(key, entry.id, entry.owner, entry.name, level)
+        return out
+
+    def _refs_now(self, frame: Any, order: Order, machine: Machine) -> dict[str, int]:
+        """Ses références, relues au moment d'envoyer : chacune jugée, et toutes celles du texte jugées ; chacune à
+        une place d'où elle part sans risque (``contracts/bastion.py::placements``), jamais dans ce qu'une commande
+        lit comme du code sur son entrée standard (``reads_code``)."""
+        written = references("\n".join((order.command, order.stdin, order.content, *order.steps)))
+        judged = dict(order.refs)
+        if set(written) - set(judged):
+            raise Refusal(REFERENCE_REFUSED)
+        try:
+            for command in ([order.command] if order.op == OP_RUN else order.steps if order.op == OP_PROCEDURE else []):
+                placements(command)
+        except Unplaceable:
+            raise Refusal(REFERENCE_REFUSED) from None
+        if order.op == OP_RUN and references(order.stdin) and reads_code(order.command):
+            raise Refusal(REFERENCE_REFUSED)
+        person = person_key(order.person or machine.owner)
+        out: dict[str, int] = {}
+        for key in written:
+            entry = self.vault.entry(judged[key])
+            if entry is None or entry.key != key:
+                raise Refusal(REFERENCE_REFUSED)
+            level = self._level(frame, entry, person, facing(frame, person), Kind.REPLY,
+                                alone=order.origin == PROCEDURE)
+            if LEVEL_RANK.get(level, 0) < LEVEL_RANK[ASK] \
+                    or (level == ASK and (not order.approved or entry.owner != machine.owner)):
+                raise Refusal(REFERENCE_REFUSED)
+            out[key] = entry.id
+        return out
+
+    def _value(self, entry: int, machine: Machine) -> str:
+        try:
+            return self.vault.unseal(entry, Act(HER, VIA), action=SENT, host=machine.host)
+        except VaultError:
+            raise Refusal(REFERENCE_REFUSED) from None
+
+    # ── se connecter ──
+    def login(self, machine: Machine, account: Account, act: Act | None = None) -> Login:
+        """Le compte, son secret ouvert du coffre maintenant (et inscrit à l'historique de l'entrée, au nom de qui
+        se connecte : elle, ou la personne d'un terminal)."""
+        act = act or Act(HER, VIA)
+        entry = self.vault.entry(account.entry) if account.entry else None
+        if entry is None:
+            raise Refusal(NO_ACCOUNT)
+        try:
+            if entry.kind == SSH_KEY:
+                key, passphrase = self.vault.unseal_ssh_key(entry.id, act, host=machine.host)
+                return Login(account.user, key=key, passphrase=passphrase)
+            return Login(account.user, password=self.vault.unseal(entry.id, act, action=SENT, host=machine.host))
+        except VaultError:
+            raise Refusal(NO_ACCOUNT) from None
+
+    def hidden(self, *machines: Machine) -> list[str]:
+        """Les secrets des comptes de ces machines, pour le masque seulement (son écran, celui d'un terminal)."""
+        return self._hidden(*machines)
+
+    def _hidden(self, *machines: Machine) -> list[str]:
+        """Les secrets des comptes de ces machines, pour le masque seulement."""
+        out: list[str] = []
+        for m in machines:
+            for a in self.store.accounts(m.id):
+                if a.entry:
+                    out.extend(self.vault.unseal_to_mask(a.entry))
+        return out
+
+    def masker(self, machine: Machine, persons: Sequence[str] = ()) -> Callable[[str], str]:
+        machines = [machine, *(m for m in (self.store.machine(jump_of(r)) for r in machine.routes if jump_of(r))
+                               if m is not None)]
+        forms = forms_of(self._hidden(*machines) + self._kept(machine.owner, *persons))
+        return lambda text: for_model(text, forms)
+
+    def _kept(self, *persons: str) -> list[str]:
+        """Les valeurs du coffre de ces personnes (les leurs, et celles qu'on leur partage), pour le masque seulement :
+        un fichier ou une sortie peut rendre un secret qu'une autre fois a écrit sur la machine."""
+        out: list[str] = []
+        seen: set[int] = set()
+        for person in dict.fromkeys(person_key(p) for p in persons if p):
+            for entry in [*self.vault.entries(person), *self.vault.shared_with(person)]:
+                if entry.id not in seen:
+                    seen.add(entry.id)
+                    out.extend(self.vault.unseal_to_mask(entry.id))
+        return out
+
+    def _local_ok(self, frame: Any, machine: Machine) -> str:
+        """Ce qu'elle peut joindre du réseau local pour cette machine (ADR 0331) : selon le réglage du serveur, la
+        machine ouverte par un opérateur, ou son propriétaire opérateur."""
+        return local_reach(params_of(frame).local, opened=machine.local_open, operator=operator(frame, machine.owner))
+
+    async def connect(self, machine: Machine, account: Account, route: Route, act: Act | None = None) -> SshConnection:
+        """Une connexion à la machine par ce compte et cette route ; une clé d'hôte inconnue ou changée est rangée « à
+        confirmer » et refusée (``Refusal`` : son code, l'empreinte vue). Ouverte, ce qu'elle a dit d'elle-même (sa
+        bannière, l'adresse jointe) se range avec la machine : rien n'est lancé pour le savoir (ADR 0333)."""
+        return await self._connect(machine, account, route, act)
+
+    async def _connect(self, machine: Machine, account: Account, route: Route,
+                       act: Act | None = None) -> SshConnection:
+        login = self.login(machine, account, act)
+        try:
+            conn = await self.client.connect(Target(machine.host, machine.port), login, route,
+                                             host_key=self.store.expected_host_key(machine.id))
+        except HostKeyUnknown as exc:
+            self.store.saw_host_key(machine.id, exc.seen.algorithm, exc.seen.fingerprint)
+            raise Refusal(HOST_KEY_UNKNOWN, exc.seen.fingerprint) from None
+        except HostKeyChanged as exc:
+            self.store.saw_host_key(machine.id, exc.seen.algorithm, exc.seen.fingerprint)
+            raise Refusal(HOST_KEY_CHANGED, exc.seen.fingerprint) from None
+        seen = conn.host_key
+        if seen.banner or seen.address:
+            with contextlib.suppress(BastionError):  # la machine partie entre-temps : rien à ranger
+                self.store.saw_host_key(machine.id, seen.algorithm, seen.fingerprint, banner=seen.banner,
+                                        address=seen.address)
+        return conn
+
+    # ── agir ──
+    async def act(self, frame: Any, order: Order) -> Outcome:
+        if not order.background:
+            return await self._guarded(frame, order, None)
+        started: asyncio.Future[Outcome] = asyncio.get_running_loop().create_future()
+
+        def ready(outcome: Outcome) -> None:
+            if not started.done():
+                started.set_result(outcome)
+
+        task = asyncio.ensure_future(self._guarded(frame, order, ready))
+        self._tasks.add(task)
+
+        def done(t: asyncio.Task[Outcome]) -> None:
+            self._tasks.discard(t)
+            if not started.done():
+                started.set_result(t.result() if not t.cancelled() else Outcome(False, refused=CUT))
+
+        task.add_done_callback(done)
+        return await started
+
+    async def stop(self) -> None:
+        """Ce qui tourne encore en arrière-plan s'arrête (le serveur s'arrête) : sa session se ferme."""
+        tasks, self._tasks = list(self._tasks), set()
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+    async def _guarded(self, frame: Any, order: Order, ready: Callable[[Outcome], None] | None) -> Outcome:
+        try:
+            return await self._act(frame, order, ready)
+        except Refusal as exc:
+            return Outcome(False, refused=exc.code, detail=exc.detail)
+        except SessionCut:
+            return Outcome(False, refused=CUT)
+        except SshMissing:
+            return Outcome(False, refused=NO_SSH)
+        except RouteRefused:
+            return Outcome(False, refused=ROUTE_REFUSED)
+        except Unreachable:
+            return Outcome(False, refused=UNREACHABLE)
+        except AuthFailed:
+            return Outcome(False, refused=AUTH_FAILED)
+        except RemoteFileError:
+            return Outcome(False, refused=FILE_FAILED)
+        except (SshError, OSError) as exc:
+            log.info("bastion : un acte sur la machine %s n'a pas abouti : %r", order.machine, exc)
+            return Outcome(False, refused=UNREACHABLE)
+        except BastionError as exc:
+            log.info("bastion : un acte sur la machine %s n'a pas abouti : %s", order.machine, exc)
+            return Outcome(False, refused=GONE)
+        except Exception:  # noqa: BLE001 — rien ne lève (le port le dit) : la panne est journalisée et dite
+            log.exception("bastion : un acte sur la machine %s est tombé en panne", order.machine)
+            return Outcome(False, refused=FAILED)
+
+    async def _act(self, frame: Any, order: Order, ready: Callable[[Outcome], None] | None) -> Outcome:
+        machine = self.store.machine(order.machine)
+        if machine is None:
+            raise Refusal(GONE)
+        account = self.store.account(order.account)
+        if account is None or account.machine != machine.id or account.people_only:
+            raise Refusal(NO_ACCOUNT)
+        refs = self._refs_now(frame, order, machine)
+        hide = self._hidden(machine) + self._kept(order.person, machine.owner)
+
+        async def on(conn: SshConnection, route: str) -> Outcome:
+            return await self._session(order, machine, account, conn, route, hide, refs, ready)
+
+        if order.via_session:
+            held = self.sessions.get(order.via_session)
+            if held is None or held.cut:
+                raise Refusal(CUT)
+            if held.machine == machine.id:  # son propre canal, sur la connexion de la personne
+                if held.account != account.id:
+                    raise Refusal(NO_ACCOUNT)
+                return await self.sessions.lend(held.session, lambda conn: on(conn, held.route))
+            through = route_name(ROUTE_JUMP, held.machine)
+            if through not in machine.routes:
+                raise Refusal(ROUTE_REFUSED)
+            tenure = self.store.account(held.account)
+            if tenure is None or tenure.people_only:  # un compte réservé aux personnes ne lui sert pas, même de passage
+                raise Refusal(NO_ACCOUNT)
+            base = self.store.machine(held.machine)
+            if base is not None:
+                hide += self._hidden(base)
+
+            async def further(conn: SshConnection) -> Outcome:
+                inner = await self._connect(machine, account, conn.through(through))
+                try:
+                    return await on(inner, through)
+                finally:
+                    await inner.close()
+
+            return await self.sessions.lend(held.session, further)
+        if order.jump:
+            jump = self.store.machine(order.jump)
+            through = route_name(ROUTE_JUMP, order.jump)
+            if jump is None or through not in machine.routes or ROUTE_SERVER not in jump.routes:
+                raise Refusal(ROUTE_REFUSED)
+            mine = accounts_for(self.store, jump, person_key(order.person or machine.owner))
+            if not mine:
+                raise Refusal(NO_ACCOUNT)
+            hide += self._hidden(jump)
+            outer = await self._connect(jump, mine[0], self.route(self._local_ok(frame, jump)))
+            try:
+                inner = await self._connect(machine, account, outer.through(through))
+                try:
+                    return await on(inner, through)
+                finally:
+                    await inner.close()
+            finally:
+                await outer.close()
+        if ROUTE_SERVER not in machine.routes:
+            raise Refusal(ROUTE_REFUSED)
+        conn = await self._connect(machine, account, self.route(self._local_ok(frame, machine)))
+        try:
+            return await on(conn, ROUTE_SERVER)
+        finally:
+            await conn.close()
+
+    async def _session(self, order: Order, machine: Machine, account: Account, conn: SshConnection, route: str,
+                       hide: list[str], refs: dict[str, int], ready: Callable[[Outcome], None] | None) -> Outcome:
+        """Sa session sur la machine, de bout en bout : ouverte, ses commandes, refermée."""
+        session = self.store.open_session(SessionDraft(
+            machine=machine.id, who=HER, account=account.id, user=account.user, route=route, origin=order.origin,
+            via_session=order.via_session, recorded=True, person=person_key(order.person) if order.person else ""))
+        screen: Recorder | None = None
+        values: dict[str, str] = {}
+
+        def resolve(key: str) -> str:
+            if key not in values:
+                values[key] = self._value(refs[key], machine)
+            return values[key]
+
+        commands: list[int] = []
+        exits: list[int] = []
+        last: int | None = None
+        ok, why = True, ""
+        try:
+            path = self.store.recording_path(session.id)
+            if path is not None:
+                screen = Recorder(path, cols=COLS, rows=ROWS, started=self.clock.now() / 1_000_000,
+                                  title=machine.name[:120], hide=hide)
+            if order.op in (OP_RUN, OP_PROCEDURE):
+                steps = [(order.command, order.stdin)] if order.op == OP_RUN else [(s, "") for s in order.steps]
+                for text, stdin in steps:
+                    try:  # la commande ne porte aucune valeur : elles passent par son entrée standard
+                        sent, fed = substitute_command(text, resolve), substitute(stdin, resolve)
+                    except Unplaceable:
+                        raise Refusal(REFERENCE_REFUSED) from None
+                    secret = [*hide, *sent.values, *fed.values]
+                    shown = masked(text, forms_of(secret))
+                    cmd = self._started(order, session.id, machine, shown, secret, screen)
+                    commands.append(cmd)
+                    if ready is not None:
+                        ready(Outcome(True, session.id, (cmd,), background=True))
+                    began = self.clock.now()
+                    ran = await conn.run(sent.text, stdin=sent.head + fed.text, timeout_s=order.timeout_s,
+                                         limit=OUTPUT_KEEP, hide=secret,
+                                         on_output=screen.output if screen is not None else None)
+                    if screen is not None:
+                        screen.pause()
+                    self._finished(order, session.id, machine, cmd, shown, ran.exit_status,
+                                   ran.duration_us or self.clock.now() - began, ran.output)
+                    last = ran.exit_status
+                    if ran.exit_status is not None:
+                        exits.append(ran.exit_status)
+                    if ran.exit_status != 0:  # une procédure s'arrête à la première qui échoue
+                        break
+            elif order.op in (OP_READ, OP_WRITE):
+                last, ok = await self._file(order, session.id, machine, conn, hide, resolve, screen, commands, ready)
+                if not ok:
+                    why = FILE_FAILED
+            else:
+                ok, why = False, FAILED
+        except asyncio.CancelledError:
+            why = CUT
+            raise
+        except Refusal as exc:
+            why = exc.code
+            raise
+        finally:
+            if screen is not None:
+                screen.close()
+            with contextlib.suppress(BastionError):
+                self.store.close_session(session.id, exits=exits, closed_by=HER, reason=why)
+        return Outcome(ok, session.id, tuple(commands), exit_status=last, refused=why,
+                       background=ready is not None)
+
+    def _started(self, order: Order, session: int, machine: Machine, shown: str, secret: Sequence[str],
+                 screen: Recorder | None) -> int:
+        """Une commande qui part : rangée (masquée), à l'écran, et, en rebond, au panneau et à l'écran de la
+        personne."""
+        cmd = self.store.add_command(CommandDraft(session=session, who=HER, text=shown, sensitive=order.sensitive,
+                                                  granted_by=order.granted_by, grant=order.grant))
+        if screen is not None:
+            screen.hide(secret)
+            screen.command(shown)
+        if order.via_session:
+            self.sessions.mark(order.via_session, rebound_marker(shown, forms_of(secret), name=self.her()))
+            self.sessions.tell(PanelLine(order.via_session, session, machine.id, cmd.id, shown, grant=order.grant))
+        return cmd.id
+
+    def _finished(self, order: Order, session: int, machine: Machine, cmd: int, shown: str, code: int | None,
+                  duration_us: int, output: str) -> None:
+        self.store.finish_command(cmd, exit_status=code, duration_us=duration_us, output=output)
+        if order.via_session:
+            self.sessions.tell(PanelLine(order.via_session, session, machine.id, cmd, shown, done=True,
+                                         exit_status=code, output=output[-OUTPUT_KEEP:], grant=order.grant))
+
+    async def _file(self, order: Order, session: int, machine: Machine, conn: SshConnection, hide: list[str],
+                    resolve: Callable[[str], str], screen: Recorder | None, commands: list[int],
+                    ready: Callable[[Outcome], None] | None) -> tuple[int | None, bool]:
+        """Lire ou écrire un fichier par SFTP : ce qu'il contient (lu), ou la différence (écrit), masqués ; l'ancien
+        est gardé à côté."""
+        reading = order.op == OP_READ
+        try:
+            sent = substitute("" if reading else order.content, resolve)
+        except Unplaceable:
+            raise Refusal(REFERENCE_REFUSED) from None
+        secret = [*hide, *sent.values]
+        forms = forms_of(secret)
+        shown = masked(f"{'sftp get' if reading else 'sftp put'} {order.path}", forms)
+        cmd = self._started(order, session, machine, shown, secret, screen)
+        commands.append(cmd)
+        if ready is not None:
+            ready(Outcome(True, session, (cmd,), background=True))
+        began = self.clock.now()
+        files = None
+        try:
+            async with asyncio.timeout(order.timeout_s):  # un montage figé, un fichier qui ne finit pas : borné
+                files = await conn.files()
+                if reading:
+                    data = await files.read(order.path, limit=FILE_MAX)
+                    out = masked(data.decode("utf-8", errors="replace"), forms)
+                else:
+                    written = await files.write(order.path, sent.text.encode(), keep=True, limit=FILE_MAX)
+                    old = written.old.decode("utf-8", errors="replace") if written.old is not None else ""
+                    out = masked(difference(old, sent.text, order.path), forms)
+                    if written.kept:
+                        out = f"ancien gardé : {written.kept}\n{out}"
+            code, ok = 0, True
+        except TimeoutError:
+            out, code, ok = masked(f"« {order.path[:200]} » : rien en {int(order.timeout_s)} s, abandonné", forms), 1, \
+                False
+        except RemoteFileError as exc:
+            out, code, ok = masked(str(exc), forms), 1, False
+        finally:
+            if files is not None:
+                await files.close()
+        if screen is not None:
+            screen.output(out)
+            screen.pause()
+        self._finished(order, session, machine, cmd, shown, code, self.clock.now() - began, out)
+        return code, ok
+
+
+__all__ = ["COLS", "ROWS", "VIA", "Hands", "Refusal", "operator", "server_route"]

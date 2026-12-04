@@ -10,7 +10,7 @@ dans `docs/decisions.md`, et l'installation en service (systemd, MariaDB, sauveg
 ```bash
 cd backend
 python3 -m venv .venv
-.venv/bin/pip install -e ".[llm,memory]"     # + documents (lire les PDF), dev (les tests), mariadb, cartes (OSM)
+.venv/bin/pip install -e ".[llm,memory]"     # + documents (lire les PDF), dev (les tests), mariadb, cartes (OSM), ssh (le bastion)
 ```
 
 Seule l'installation éditable (`-e`) est prise en charge : sa persona et sa voix

@@ -9,6 +9,9 @@ créer, les régler, les ranger, les supprimer).
 - **Le niveau de Mika** se range dans la base, sur l'entrée (vide : celui de sa catégorie) ou sur la catégorie : c'est
   la ligne par défaut de son tableau de droits (``plugins/vault/rights.py``). Supprimer une entrée ou une catégorie
   retire aussi son tableau réglé (``VaultSettings.forget_tables``).
+- **Une clé SSH** (ADR 0332) ne se tape pas : elle se génère (Ed25519, ou RSA 4096 ; une phrase de passe au choix) ou
+  s'importe (``cles-ssh/…``), rangée par défaut dans « Serveurs ». Ni sa clé privée ni sa phrase de passe ne
+  ressortent par aucune de ces routes ; sa clé publique est dans sa fiche.
 - Chaque écriture s'inscrit à l'historique de l'entrée (le magasin) et se pousse au direct (``live.py``). Une création
   redite avec la même clé d'envoi ne refait rien (``Call.once``). Un refus du magasin (un nom vide, une clé prise, un
   site illisible) est un 400 en mots.
@@ -16,8 +19,11 @@ créer, les régler, les ranger, les supprimer).
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
+from mika.adapters.vault import sshkeys
+from mika.adapters.vault.sshkeys import COMMENT_MAX, KEY_TEXT_MAX
 from mika.app.domains.vault.api.read import Mine
 from mika.app.domains.vault.api.shapes import category_json, entry_json
 from mika.app.domains.vault.reach import (
@@ -64,6 +70,8 @@ SITE_MAX, STYLE_MAX, TOTP_MAX = 300, 40, 2000
 ORDER_MAX = 500
 #: ce qui porte une valeur dans un corps : refusé en clair sur Internet (``reach.guard_transport``)
 VALUES = ("secret", "generate", "notes", "totp", "fields")
+#: une phrase de passe de clé SSH : au plus tant de caractères
+PASSPHRASE_MAX = 1000
 
 
 def _carries_value(call: Call) -> None:
@@ -180,6 +188,73 @@ async def create(call: Call) -> dict[str, Any]:
     async def make() -> dict[str, Any]:
         try:
             e = store.create(me, draft, act(call))
+        except VaultError as exc:
+            raise _refused(exc) from None
+        return {"ok": True, "message": f"« {e.name} » est rangée dans ton coffre.", "entry": _json(call, e, OWNED)}
+
+    return await call.once(make)
+
+
+def _ssh_place(call: Call) -> int | None:
+    """La catégorie d'une clé SSH : absente, « Serveurs » (née au premier besoin) ; 0, hors catégorie."""
+    return None if call.data.get("category") in (None, "") else _category(call)
+
+
+def _sealed_text(call: Call, name: str, limit: int) -> str:
+    """Un texte à sceller, lu dans le corps seul : jamais dans l'adresse, qu'un journal d'accès garde."""
+    if name in call.request.query_params:
+        raise Denied(400, f"« {name} » : dans le corps de la requête, jamais dans l'adresse.", {name: "dans le corps"})
+    return call.arg(name, limit=limit)
+
+
+async def ssh_generate(call: Call) -> dict[str, Any]:
+    """``POST …/coffre/cles-ssh/generer`` : une clé SSH neuve dans son coffre — ``name`` ; ``kind`` (``ed25519`` par
+    défaut, ``rsa`` : 4096 bits, pour une très vieille machine), ``passphrase`` (facultative : la clé est chiffrée
+    avec, la phrase scellée à côté ; dans le corps, en https ou sur le réseau local), ``key``, ``category`` (absente :
+    « Serveurs »), ``login`` (le compte qui s'en sert), ``comment`` (celui de sa clé publique), ``level``. La réponse a
+    sa clé publique (``entry.ssh``), jamais sa clé privée ni sa phrase de passe."""
+    store, me = vault_of(call), me_key(call)
+    passphrase = _sealed_text(call, "passphrase", PASSPHRASE_MAX)
+    if passphrase:
+        guard_transport(call)
+    kind = call.arg("kind", sshkeys.ED25519, limit=20) or sshkeys.ED25519
+    if kind not in sshkeys.KINDS:
+        raise Denied(400, "« kind » : ed25519 ou rsa.", {"kind": "ed25519 ou rsa"})
+    name, key = call.arg("name", limit=NAME_MAX), call.arg("key", limit=KEY_MAX)
+    place, login = _ssh_place(call), call.arg("login", limit=LOGIN_MAX)
+    comment, level = call.arg("comment", limit=COMMENT_MAX), _level(call) or None
+    who = act(call)
+
+    async def make() -> dict[str, Any]:
+        try:  # une RSA de 4096 bits prend quelques dixièmes de seconde : hors de la boucle
+            e = await asyncio.to_thread(store.generate_ssh_key, me, name, who, key=key, category=place, login=login,
+                                        comment=comment, level=level, kind=kind, passphrase=passphrase)
+        except VaultError as exc:
+            raise _refused(exc) from None
+        return {"ok": True, "message": f"« {e.name} » est rangée dans ton coffre : pose sa clé publique sur la machine.",
+                "entry": _json(call, e, OWNED)}
+
+    return await call.once(make)
+
+
+async def ssh_import(call: Call) -> dict[str, Any]:
+    """``POST …/coffre/cles-ssh/importer`` : ``private_key`` (le texte de son fichier) et ``passphrase`` s'il en faut
+    une, dans le corps, en https ou sur le réseau local (403 ``insecure_transport``) ; le reste comme ``generer``.
+    Une clé illisible, d'une sorte refusée ou une phrase fausse : 400 en mots, sans rien de la clé."""
+    guard_transport(call)
+    store, me = vault_of(call), me_key(call)
+    private = _sealed_text(call, "private_key", KEY_TEXT_MAX)
+    passphrase = _sealed_text(call, "passphrase", PASSPHRASE_MAX)
+    name, key = call.arg("name", limit=NAME_MAX), call.arg("key", limit=KEY_MAX)
+    place, login = _ssh_place(call), call.arg("login", limit=LOGIN_MAX)
+    comment, level = call.arg("comment", limit=COMMENT_MAX), _level(call) or None
+
+    who = act(call)
+
+    async def make() -> dict[str, Any]:
+        try:  # ouvrir une clé chiffrée coûte (bcrypt, PBKDF2 : plafonnés, ``sshkeys.check_cost``) : hors de la boucle
+            e = await asyncio.to_thread(store.import_ssh_key, me, name, private, who, passphrase=passphrase, key=key,
+                                        category=place, login=login, comment=comment, level=level)
         except VaultError as exc:
             raise _refused(exc) from None
         return {"ok": True, "message": f"« {e.name} » est rangée dans ton coffre.", "entry": _json(call, e, OWNED)}
@@ -345,4 +420,4 @@ async def category_delete(call: Call) -> dict[str, Any]:
 
 
 __all__ = ["OWNER_ONLY", "category_create", "category_delete", "category_edit", "category_order", "create", "delete", "duplicate",
-           "edit", "favorite", "level", "move", "recipe_from", "restore"]
+           "edit", "favorite", "level", "move", "recipe_from", "restore", "ssh_generate", "ssh_import"]

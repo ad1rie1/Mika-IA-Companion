@@ -29,18 +29,27 @@ export const VAULT_SHARE_LEVELS: readonly [ShareLevel, string][] = [
   ["modifier", "Modifier"],
 ];
 
+/** Les niveaux d'une machine du bastion (ADR 0331) : s'y connecter sans voir aucun secret, et en plus la régler. */
+export const MACHINE_SHARE_LEVELS: readonly [ShareLevel, string][] = [
+  ["connecter", "Se connecter"],
+  ["administrer", "Administrer"],
+];
+
 /** Les niveaux d'un partage : ceux que le serveur dit pour lui (`levels`), sinon ceux de sa sorte — un service se
- *  partage pour lire ou pour s'en servir, jamais « préparer » ; le coffre, pour l'utiliser ou le modifier. */
+ *  partage pour lire ou pour s'en servir, jamais « préparer » ; le coffre, pour l'utiliser ou le modifier ; une
+ *  machine, pour s'y connecter ou l'administrer. */
 export function shareLevelsFor(kind: ShareKind, said?: readonly { code: ShareLevel; label: string }[]): [ShareLevel, string][] {
   if (said?.length) return said.map((l) => [l.code, l.label]);
   if (kind === "coffre") return [...VAULT_SHARE_LEVELS];
+  if (kind === "serveurs") return [...MACHINE_SHARE_LEVELS];
   return SHARE_LEVELS.filter(([k]) => kind !== "mcp" || k !== "preparer");
 }
 
-/** « Lire », « Lire et préparer », « S'en servir », « Utiliser », « Modifier » ; « Propriétaire » pour la sienne. */
+/** « Lire », « Lire et préparer », « S'en servir », « Utiliser », « Modifier », « Se connecter », « Administrer » ;
+ *  « Propriétaire » pour la sienne. */
 export function shareWords(level: string): string {
   if (level === "proprietaire") return "Propriétaire";
-  return [...SHARE_LEVELS, ...VAULT_SHARE_LEVELS].find(([k]) => k === level)?.[1] ?? level;
+  return [...SHARE_LEVELS, ...VAULT_SHARE_LEVELS, ...MACHINE_SHARE_LEVELS].find(([k]) => k === level)?.[1] ?? level;
 }
 
 /** Ce que la personne pourra, dit en une phrase (la fenêtre « Partager »). */
@@ -49,6 +58,10 @@ export function sharePhrase(kind: ShareKind, title: string, person: string, leve
   if (kind === "coffre") {
     return `${first} verra « ${title} » dans son Coffre (Partagées avec moi), pour s'en servir : révéler, copier, le code 2FA${
       level === "modifier" ? ", et la changer" : ""}. Mika s'en sert pour elle ou lui à ton réglage.`;
+  }
+  if (kind === "serveurs") {
+    return `${first} verra « ${title} » dans ses Serveurs, pour s'y connecter sans jamais voir un secret${
+      level === "administrer" ? ", et la régler : comptes, procédures" : ""}. Ses sessions s'enregistrent.`;
   }
   const where = kind === "mcp" ? "dans ses Outils" : kind === "teams" ? "dans son Teams" : kind === "agenda" ? "dans son Agenda" : "dans son Mail";
   const can =
@@ -64,7 +77,7 @@ export function sharePhrase(kind: ShareKind, title: string, person: string, leve
   return `${first} verra « ${title} » ${where}, ${can}.`;
 }
 
-export const KIND_WORDS: Record<ShareKind, string> = { mail: "Boîte", teams: "Compte Teams", mcp: "Service", agenda: "Agenda", coffre: "Entrée du coffre" };
+export const KIND_WORDS: Record<ShareKind, string> = { mail: "Boîte", teams: "Compte Teams", mcp: "Service", agenda: "Agenda", coffre: "Entrée du coffre", serveurs: "Machine" };
 
 export interface ShareTarget {
   kind: ShareKind;

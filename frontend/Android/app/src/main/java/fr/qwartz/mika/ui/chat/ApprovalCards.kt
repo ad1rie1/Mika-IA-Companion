@@ -58,6 +58,7 @@ import fr.qwartz.mika.data.approvals.ApprovalView
 import fr.qwartz.mika.data.moi.Tone
 import fr.qwartz.mika.data.net.ApprovalDecision
 import fr.qwartz.mika.data.moi.agenda.AgendaCard
+import fr.qwartz.mika.data.moi.servers.BASTION_CAPABILITIES
 import fr.qwartz.mika.data.moi.agenda.CAPABILITY_AGENDA_WRITE
 import fr.qwartz.mika.data.moi.agenda.FormModes
 import fr.qwartz.mika.ui.Route
@@ -66,6 +67,7 @@ import fr.qwartz.mika.ui.agenda.tintOf
 import fr.qwartz.mika.ui.shell.MIcon
 import fr.qwartz.mika.ui.shell.Tag
 import fr.qwartz.mika.ui.theme.mika
+import fr.qwartz.mika.ui.servers.BastionApprovalCard
 import fr.qwartz.mika.ui.vault.VAULT_CAPABILITIES
 import fr.qwartz.mika.ui.vault.VaultApprovalCard
 
@@ -112,6 +114,9 @@ internal fun ChatTrayBand(
                     key(card.id) {
                         // le coffre (ADR 0329) : sa forme à lui — la clé, « Faire passer · 24 h », ce qui partira replié
                         if (card.capability in VAULT_CAPABILITIES) VaultApprovalCard(card, VAULT_CARD_HOURS, onDecide)
+                        // le bastion (ADR 0333) : la commande en code, Accorder 30 min si la trame le propose, jamais
+                        // pour une commande sensible
+                        else if (card.capability in BASTION_CAPABILITIES) BastionApprovalCard(card, onDecide)
                         else ApprovalCardView(card, onDecide, event, onOpen)
                     }
                 }

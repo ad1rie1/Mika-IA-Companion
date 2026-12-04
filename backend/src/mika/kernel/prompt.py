@@ -152,6 +152,13 @@ def _shown(m: re.Match[str]) -> str:
     return "" if category in _INVISIBLE or (category == "Cn" and _UNSHOWN.match(char)) else char
 
 
+def unseen_spans(text: str) -> list[tuple[int, int]]:
+    """Où sont, dans un texte, les caractères que ``visible`` retire : (début, fin) de chacun, dans l'ordre. Pour qui
+    doit juger ce que le modèle lira d'un texte sans le réécrire (le masque du bastion cherche un secret dans ce qui
+    reste, et masque l'original)."""
+    return [m.span() for m in _SUSPECT.finditer(text) if not _shown(m)] if text else []
+
+
 def neutral(text: str, *, run: int = TEXT_DASHES, dash: str = "—", state: str | None = None) -> str:
     """Un texte qui ne peut plus imiter un titre de section ni les bornes de l'état interne : ce qui ne se voit pas
     est retiré (``visible``) ; « ETAT INTERNE » et « FIN ETAT INTERNE », toute graphie, sont réécrits ; une suite d'au

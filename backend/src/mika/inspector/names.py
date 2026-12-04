@@ -113,6 +113,7 @@ GESTURES: dict[str, str] = {
     "console.outils.place": "Place d'un outil réglée",
     "console.droits.partage_retire": "Partage retiré", "console.droits.agenda": "Tableau de droits d'un agenda réglé",
     "console.droits.coffre": "Tableau de droits d'une catégorie ou d'une entrée du coffre réglé",
+    "console.droits.serveurs": "Tableau de droits d'une machine réglé",
     "console.mcp.jeton": "Jeton de la console en MCP renouvelé", "console.mcp.fermer": "Console en MCP fermée",
     "console.mcp.reseau.ouvrir": "Console en MCP ouverte au réseau",
     "console.mcp.reseau.fermer": "Console en MCP réservée à cette machine",
@@ -131,6 +132,14 @@ GESTURES: dict[str, str] = {
     "moi.agenda_compte": "Compte d'agenda branché ou réglé", "moi.agenda_compte_retire": "Compte d'agenda retiré",
     "moi.agenda_connexion": "Compte d'agenda connecté", "moi.agenda_deconnexion": "Compte d'agenda déconnecté",
     "moi.agenda_reglage": "Agenda réglé", "moi.agenda_droits": "Tableau de droits d'un agenda réglé",
+    "moi.serveur_accord": "Accord donné ou refusé sur un serveur",
+    "moi.serveur_procedure": "Procédure lancée sur un serveur",
+    "moi.serveur_procedure_ecrite": "Procédure d'un serveur écrite, modifiée ou supprimée",
+    "moi.serveur_machine": "Serveur déclaré, modifié ou supprimé", "moi.serveur_niveau": "Niveau d'un serveur réglé",
+    "moi.serveur_compte": "Compte d'un serveur ajouté, modifié ou retiré",
+    "moi.serveur_cle_hote": "Clé d'hôte d'un serveur confirmée ou oubliée",
+    "moi.serveur_sensibles": "Commandes sensibles d'un serveur réglées",
+    "moi.serveur_partage": "Partage d'un serveur modifié", "moi.serveur_session": "Session d'un serveur fermée",
 }
 #: les familles de gestes que la console et la ligne de commande nomment par une partie de leur clé
 #: (« console.reglages.<section> », « console.parametres.<faculté> ») ; l'oubli à part (« …oublier.<sorte> »)

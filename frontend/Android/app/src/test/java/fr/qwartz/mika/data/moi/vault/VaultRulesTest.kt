@@ -212,6 +212,15 @@ class VaultRulesTest {
         assertEquals("", back["level"]!!.jsonPrimitive.content)
     }
 
+    @Test fun `une clé SSH ne se tape pas - ni sa clé privée ni des sites ne partent d'un formulaire (ADR 0332)`() {
+        val x = VaultEntry(id = 12, kind = VaultKinds.SSH, name = "vps deploy", key = "vps-deploy", category = 3, login = "deploy", ssh = VaultSsh(publicKey = "ssh-ed25519 AAAA", fingerprint = "SHA256:abc", type = "ssh-ed25519"))
+        val f = EntryForm.of(x).copy(name = "vps", secret = "-----BEGIN OPENSSH PRIVATE KEY-----", sites = "vps.exemple.net")
+        assertEquals(setOf("name"), VaultForms.change(x, f, owner = true).keys)
+        assertEquals("Clé SSH", VaultWords.kindLabel(VaultKinds.SSH))
+        assertEquals("Clé privée", VaultWords.valueLabel(VaultKinds.SSH))
+        assertFalse("une clé SSH ne se tape pas", VaultKinds.SSH in VaultKinds.ALL)
+    }
+
     @Test fun `une catégorie - tout en la créant, ce qui change en la réglant`() {
         assertEquals(setOf("name", "icon", "color", "level"), VaultForms.category("Jeux", "star", "violet", "connait").keys)
         val c = VaultCategory(id = 2, name = "Famille", icon = "heart", color = "orange", level = "connait")

@@ -6,7 +6,7 @@ secret n'en sort que par une référence (ADR 0311) : rien de ce qui est scellé
 outil, un prompt ou les paramètres d'un plugin.
 
 - **Une entrée** (``Entry``) est à une personne qui a un compte (``owner`` : sa clé dans l'identité, sans
-  ``personne:``). Elle a une sorte (``KINDS`` : un identifiant, une clé d'API, une note sécurisée), un nom, une clé
+  ``personne:``). Elle a une sorte (``ENTRY_KINDS`` : un identifiant, une clé d'API, une note sécurisée, une clé SSH), un nom, une clé
   pour le code (``key`` : ``edf``, unique dans le coffre de son propriétaire, ``KEY``), une catégorie, un identifiant
   en clair, ses sites (les hôtes vers lesquels sa valeur peut partir : ``edf.fr``, ``*.edf.fr``), des champs en plus
   (un code PIN, une question secrète : chacun scellé ou non), un favori, le niveau propre de Mika (``None`` : celui de
@@ -59,11 +59,15 @@ from mika.vocab.access import ALONE, PERSON, SELF
 # ── les sortes d'entrée ─────────────────────────────────────────────────────
 
 #: un identifiant (identifiant, mot de passe, sites, code 2FA), une clé d'API (une valeur et ses sites), une note
-#: sécurisée (un texte)
+#: sécurisée (un texte) : les sortes qui se tapent (``create``)
 LOGIN, KEY, NOTE = "login", "cle", "note"
 KINDS = (LOGIN, KEY, NOTE)
-Kind = Literal["login", "cle", "note"]
-KIND_WORDS = {LOGIN: "Identifiant", KEY: "Clé d'API", NOTE: "Note sécurisée"}
+#: une clé SSH (ADR 0332) : la clé privée, sa phrase de passe, la clé publique et son empreinte. Elle ne se tape pas :
+#: on la génère ou on l'importe (``generate_ssh_key``, ``import_ssh_key``)
+SSH_KEY = "ssh"
+ENTRY_KINDS = (*KINDS, SSH_KEY)
+Kind = Literal["login", "cle", "note", "ssh"]
+KIND_WORDS = {LOGIN: "Identifiant", KEY: "Clé d'API", NOTE: "Note sécurisée", SSH_KEY: "Clé SSH"}
 
 # ── les niveaux de Mika ─────────────────────────────────────────────────────
 
@@ -168,6 +172,14 @@ CHARACTERS, PASSPHRASE = "caracteres", "phrase"
 LENGTH_MIN, LENGTH_MAX = 8, 128
 WORDS_MIN, WORDS_MAX = 3, 12
 
+#: le rôle d'une catégorie que le serveur crée lui-même : « Serveurs » (ADR 0332), au premier besoin du bastion (une
+#: clé SSH générée ou importée, un compte de machine) — Mika « sur ton accord », les entrées ``root`` invisibles. Le
+#: rôle la retrouve même renommée ; supprimée, elle renaît au besoin suivant
+SERVERS_ROLE = "serveurs"
+SERVERS_CATEGORY = ("Serveurs", "server", "ardoise", ASK)
+#: l'identifiant dont une entrée de « Serveurs » naît invisible à Mika (sauf niveau donné)
+ROOT_LOGIN = "root"
+
 #: les catégories de départ d'un coffre : nom, icône, couleur, niveau de Mika (les papiers et la banque, invisibles)
 STARTERS = (("Personnel", "user", "indigo", KNOWS), ("Travail", "teams", "bleu", KNOWS),
             ("Banque et papiers", "shield", "vert", INVISIBLE), ("Achats", "tag", "ambre", KNOWS),
@@ -200,7 +212,9 @@ class Entry:
     ``versions`` : combien d'anciennes valeurs sont gardées ; ``changed`` : quand la valeur a changé la dernière fois
     (µs) ; ``strength`` : sa force (vide : une note) ; ``twin`` : l'entrée déjà là dont un import l'a dite doublon
     (0 : aucune) ; ``icon`` : le nom de l'icône que son propriétaire lui a choisie (vide : ses initiales ; le jeu est
-    celui des clients, le magasin ne le connaît pas, ADR 0330)."""
+    celui des clients, le magasin ne le connaît pas, ADR 0330). Une clé SSH (``SSH_KEY``) dit sa clé publique (une
+    ligne d'``authorized_keys``), son empreinte (``SHA256:…``) et si elle a une phrase de passe — sa clé privée et sa
+    phrase restent scellées."""
 
     id: int
     owner: str
@@ -224,12 +238,15 @@ class Entry:
     strength: str = ""
     twin: int = 0
     icon: str = ""
+    public_key: str = ""
+    fingerprint: str = ""
+    has_passphrase: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class Category:
     """Une catégorie d'un coffre : son nom, son icône, sa couleur, le niveau de Mika que ses entrées prennent par
-    défaut, sa place."""
+    défaut, sa place ; ``role`` : celle que le serveur a créée lui-même (``SERVERS_ROLE``), vide pour les autres."""
 
     id: int
     owner: str
@@ -239,6 +256,7 @@ class Category:
     level: str = NEW_CATEGORY_LEVEL
     position: int = 0
     created: int = 0
+    role: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -724,6 +742,11 @@ class VaultPort(Protocol):
         """Les catégories de départ (``STARTERS``), si ce coffre n'en a aucune ; sinon celles qu'il a."""
         ...
 
+    def servers_category(self, owner: str) -> Category:
+        """La catégorie « Serveurs » de ce coffre (``SERVERS_ROLE``), créée au premier appel (Mika « sur ton
+        accord ») : le bastion l'appelle à son premier besoin."""
+        ...
+
     # ses entrées
     def entries(self, owner: str, *, category: int | None = None, text: str = "") -> list[Entry]:
         """Les entrées d'un coffre, par nom ; ``category`` (0 : hors catégorie) ; ``text`` : dans le nom, la clé,
@@ -734,6 +757,23 @@ class VaultPort(Protocol):
 
     def by_key(self, owner: str, key: str) -> Entry | None:
         """L'entrée de ce coffre qui a cette clé pour le code (``api.password("edf")``)."""
+        ...
+
+    def generate_ssh_key(self, owner: str, name: str, act: Act, *, key: str = "", category: int | None = None,
+                         login: str = "", comment: str = "", level: str | None = None, kind: str = "ed25519",
+                         passphrase: str = "") -> Entry:
+        """Une clé SSH neuve (``kind`` : ``ed25519``, ou ``rsa`` de 4096 bits pour une très vieille machine), rangée
+        comme une entrée (``SSH_KEY``) : par défaut dans « Serveurs » (``category`` à ``None`` ; 0 : hors
+        catégorie) ; ``login`` : l'identifiant du compte qui s'en sert (``root`` : invisible à Mika, sauf ``level``
+        donné) ; ``comment`` : celui de sa clé publique (vide : la clé de l'entrée) ; ``passphrase`` : la clé chiffrée
+        avec, et la phrase scellée à côté (jamais rendue). L'historique dit qu'elle est créée."""
+        ...
+
+    def import_ssh_key(self, owner: str, name: str, private_key: str, act: Act, *, passphrase: str = "",
+                       key: str = "", category: int | None = None, login: str = "", comment: str = "",
+                       level: str | None = None) -> Entry:
+        """Une clé SSH importée (le texte de son fichier, et sa phrase de passe s'il en faut une), rangée comme
+        ``generate_ssh_key`` ; ``VaultError`` : illisible, d'une sorte refusée, une phrase de passe fausse."""
         ...
 
     def create(self, owner: str, draft: EntryDraft, act: Act) -> Entry:
@@ -786,10 +826,17 @@ class VaultPort(Protocol):
         ``VaultError`` sans code 2FA."""
         ...
 
+    def unseal_ssh_key(self, entry_id: int, act: Act, *, host: str = "", action: str = SENT) -> tuple[str, str]:
+        """La clé privée d'une clé SSH et sa phrase de passe (vide : aucune), pour s'en servir au moment de se
+        connecter (le bastion), inscrites à l'historique en une ligne (``action`` vers ``host``) ; ``VaultError`` pour
+        une autre sorte."""
+        ...
+
     def unseal_to_mask(self, entry_id: int) -> tuple[str, ...]:
-        """Ce qui pourrait revenir d'une entrée à une app qui s'en sert (sa valeur, ses champs scellés), **pour le
-        masquer seulement** (l'hôte de la Forge, à chaque appel d'une app liée) : sans ligne d'historique, ce n'est
-        pas un usage ; rien d'illisible (une clé du serveur changée : rien)."""
+        """Ce qui pourrait revenir d'une entrée à une app qui s'en sert (sa valeur, ses champs scellés, ses
+        anciennes valeurs gardées — après un changement, l'ancienne peut traîner encore), **pour le masquer
+        seulement** (l'hôte de la Forge, à chaque appel d'une app liée ; le bastion) : sans ligne d'historique, ce
+        n'est pas un usage ; rien d'illisible (une clé du serveur changée : rien)."""
         ...
 
     # ses partages
@@ -983,11 +1030,12 @@ __all__ = [
     "CHARACTERS", "CHROME", "CODE", "COPIED", "CREATED", "CREDENTIALS", "DETAIL_MAX", "DUPLICATES", "EDIT",
     "FIELDS_MAX", "FORGOTTEN", "FIELD_NAME_MAX", "FILLED", "FIREFOX", "HEALTH", "HEALTH_2FA", "HEALTH_OLD", "HEALTH_REUSED",
     "HEALTH_WEAK", "HISTORY_GROUPS", "HISTORY_KEEP_US", "IMPORTED", "INVISIBLE", "KEEPASS", "KEEPASSXC", "KEEP_BOTH",
-    "KEY", "KEY_MAX", "KEY_PATTERN", "KINDS", "KIND_WORDS", "KNOWS", "LENGTH_MAX", "LENGTH_MIN", "LEVEL", "LEVELS",
+    "ENTRY_KINDS", "KEY", "KEY_MAX", "KEY_PATTERN", "KINDS", "KIND_WORDS", "KNOWS", "LENGTH_MAX", "LENGTH_MIN", "LEVEL", "LEVELS",
     "LEVEL_RANK", "LEVEL_WORDS", "LINKED", "LINK_APP", "LINK_KINDS", "LINK_SERVICE", "LOGIN", "LOGIN_MAX",
     "LOGIN_PART", "MEDIUM", "NAME_MAX", "NEW_CATEGORY_LEVEL", "NOTE", "OK", "OLD_US", "ONEPASSWORD", "OUTCOMES", "PUBLIC_SUFFIXES",
     "PASSED", "PASSPHRASE", "PASSWORD", "REFUSED", "RESTORED", "REVEALED", "SECRET_MAX", "SENT", "SERVICE_PREFIX",
-    "SHARED", "SHARES", "SHARE_RANK", "SHOW", "SITES_MAX", "SKIP", "SOURCES", "SOURCE_WORDS", "STARTERS",
+    "ROOT_LOGIN", "SERVERS_CATEGORY", "SERVERS_ROLE", "SHARED", "SHARES", "SHARE_RANK", "SHOW", "SITES_MAX", "SKIP",
+    "SOURCES", "SOURCE_WORDS", "SSH_KEY", "STARTERS",
     "STRENGTHS", "STRONG", "TOTP_CODE", "UNLINKED", "UNSHARED", "USE", "USE_ACTIONS", "VALUE", "VERSIONS_MAX",
     "VIA_ANDROID", "VIA_CHAT", "VIA_CONSOLE", "VIA_IMPORT", "VIA_WEB", "WAITING", "WEAK", "WILDCARD", "WORDS_MAX",
     "WORDS_MIN",

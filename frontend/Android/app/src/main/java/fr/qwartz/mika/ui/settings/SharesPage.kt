@@ -45,6 +45,7 @@ import fr.qwartz.mika.data.moi.settings.ShareOpens
 import fr.qwartz.mika.data.moi.settings.Shareable
 import fr.qwartz.mika.data.moi.settings.Shares
 import fr.qwartz.mika.data.moi.settings.doneText
+import fr.qwartz.mika.data.moi.settings.machineOfShare
 import fr.qwartz.mika.data.moi.settings.openOf
 import fr.qwartz.mika.data.moi.settings.shareGone
 import fr.qwartz.mika.data.moi.settings.shareLevelsFor
@@ -72,6 +73,7 @@ import fr.qwartz.mika.ui.components.SettingsLive
 import fr.qwartz.mika.ui.components.SettingsModel
 import fr.qwartz.mika.ui.components.SettingsPages
 import fr.qwartz.mika.ui.components.settingsPage
+import fr.qwartz.mika.ui.servers.MachineTabs
 import fr.qwartz.mika.ui.shell.FollowLive
 import fr.qwartz.mika.ui.shell.BarAction
 import fr.qwartz.mika.ui.shell.BarNav
@@ -310,6 +312,7 @@ internal fun kindIcon(kind: String): Int = when (kind) {
     ShareKinds.MCP -> R.drawable.ic_m_plug
     ShareKinds.AGENDA -> R.drawable.ic_m_agenda
     ShareKinds.VAULT -> R.drawable.ic_m_key
+    ShareKinds.SERVERS -> R.drawable.ic_m_server
     else -> R.drawable.ic_m_mail
 }
 
@@ -324,6 +327,10 @@ internal fun vaultShareRoute(key: String, mine: Boolean): Route? {
         else -> Route.VaultEntry(id = r.id, view = VaultViews.RECEIVED)
     }
 }
+
+/** Où mène un partage d'une machine : sa fiche › Accès, où ses partages se règlent (bornés à un compte au besoin). */
+internal fun serverShareRoute(kind: String, key: String): Route? =
+    if (kind == ShareKinds.SERVERS) machineOfShare(key)?.let { Route.ServerMachine(it, MachineTabs.ACCESS) } else null
 
 @Composable
 internal fun SharesPage(graph: AppGraph, preset: String) {
@@ -376,6 +383,7 @@ internal fun SharesPage(graph: AppGraph, preset: String) {
                                     ShareOpens.SERVICE -> shell.navigate(settingsPage(SettingsPages.SERVICE, r.key))
                                     ShareOpens.AGENDA -> shell.open(Route.Agenda)
                                     ShareOpens.VAULT -> vaultShareRoute(r.key, mine = false)?.let(shell.navigate)
+                                    ShareOpens.SERVERS -> machineOfShare(r.key)?.let { shell.navigate(Route.ServerMachine(it)) }
                                 }
                             },
                         ) { Tag(shareWords(r.level), Tone.NEUTRAL) }
@@ -389,7 +397,7 @@ internal fun SharesPage(graph: AppGraph, preset: String) {
         ShareDialog(
             vm, d,
             gate = { unlock.ask(giveTitle, whatLabel(d.kind, d.title)) },
-            onOpen = vaultShareRoute(d.key, mine = true)?.takeIf { d.kind == ShareKinds.VAULT }?.let { route ->
+            onOpen = (vaultShareRoute(d.key, mine = true)?.takeIf { d.kind == ShareKinds.VAULT } ?: serverShareRoute(d.kind, d.key))?.let { route ->
                 {
                     vm.close()
                     shell.navigate(route)

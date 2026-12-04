@@ -14,6 +14,7 @@ rond.
 from __future__ import annotations
 
 from mika.app.domains.agenda import AGENDA
+from mika.app.domains.bastion import BASTION
 from mika.app.domains.contacts import CONTACTS
 from mika.app.domains.domain import (
     AccountsPart,
@@ -49,6 +50,7 @@ __all__ = ["DOMAINS", "AccountsPart", "Base", "ConsolePart", "Domain", "LivePart
 
 #: les domaines, dans l'ordre où le cadre les parcourt ; les dessins en tête : leur port, leur démarrage et leurs
 #: libellés gardent ainsi leur place d'avant, quand le cadre les câblait lui-même (ADR 0317) ; le coffre après
-#: l'agenda (sa base se copie après les leurs) et avant la Forge, qui se servira de son port (ADR 0329)
+#: l'agenda (sa base se copie après les leurs) et avant la Forge, qui se servira de son port (ADR 0329) ; le bastion
+#: juste après le coffre, dont il lit les secrets (ADR 0332)
 DOMAINS: tuple[Domain, ...] = (IMAGING, MAPS, TOOLS, MAIL, SENSES, TEAMS, PHONE, WAKEUP, CONTACTS, AGENDA, VAULT,
-                               FORGE, PROJECTS)
+                               BASTION, FORGE, PROJECTS)

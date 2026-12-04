@@ -1,0 +1,313 @@
+import { describe, expect, it } from "vitest";
+import type { Machine, MachineDetail, ServersSummary, Session, Who } from "../../api/servers";
+import { decisionFrame, resultMessageFor, withApprovals, withConnection, EMPTY_APPROVALS } from "../../ui/approvals";
+import { bastionApprovalCard, isBastionCapability } from "./chat";
+import { footprintWords, insecureKeys, keepWords, keysAside, sensitiveMarkup } from "./settings";
+import { accessMarkup, filterMachines, highlight, machinesMarkup, overviewMarkup, procedureDetail, sessionsListMarkup, todoMarkup, whoChoices } from "./view";
+import {
+  accordCommand,
+  authorizedKeysLine,
+  bytesWords,
+  dailyWords,
+  machineHash,
+  marksOf,
+  readDaily,
+  readRoute,
+  sessionAtHash,
+  sessionHash,
+  skipSilence,
+  stepsOf,
+  sysLine,
+  terminalHash,
+} from "./words";
+
+const ME: Who = { kind: "personne", key: "adrien", name: "Adrien Moreau", me: true };
+const LEA: Who = { kind: "personne", key: "lea", name: "Léa Martin" };
+const MIKA: Who = { kind: "mika", key: "", name: "" };
+
+const CAN_ALL = { connect: true, edit: true, address: true, accounts: true, people_only: true, host_key: true, procedures: true, delete: true, level: true, sensitive: true, share: true, validate: true, sessions_all: true, decide: true, close_sessions: true };
+
+function machine(over: Partial<Machine> = {}): Machine {
+  return {
+    id: 1, key: "vps", name: "VPS Hetzner", host: "vps.example.org", port: 22, purpose: "Forgejo et le site", tags: ["prod"],
+    routes: [{ route: "serveur", kind: "serveur", label: "par le serveur", via: null }], level: "accord", level_label: "Sur ton accord",
+    owner: ME, mine: true, access: "proprietaire", access_label: "à toi", can: CAN_ALL, local: { open: false, by: null, at: 0 },
+    host_key: { id: 1, algorithm: "ssh-ed25519", fingerprint: "SHA256:abc", state: "confirmee", state_label: "confirmée", seen: 0, last_seen: 0, decided_by: ME, decided_at: 0 },
+    created: 0, updated: 0, accounts: 1, open_sessions: 0, open_by: [], opened: [], last_session: null, procedures: 0, to_validate: 0, procedure_items: [],
+    accords: 0, shares: [], my_share: 0, system: "", banner: "", address: "", ...over,
+  };
+}
+
+function detail(over: Partial<MachineDetail> = {}): MachineDetail {
+  const { accounts: _a, procedures: _p, shares: _s, open_sessions: _o, ...base } = machine();
+  return {
+    ...base, accounts: [], host_keys: [], procedures: [], shares: [], open_sessions: [], jumps: [],
+    sensitive: { defaults: [{ key: "rm-rf", label: "rm -rf", why: "efface", removed: false, rule: 0 }, { key: "reboot", label: "reboot", why: "redémarre", removed: true, rule: 7 }], added: [] },
+    ...over,
+  };
+}
+
+function summary(machines: Machine[], over: Partial<ServersSummary> = {}): ServersSummary {
+  return { machines, todo: [], open: [], levels: [], shares: [], secure: true, ...over };
+}
+
+function session(over: Partial<Session> = {}): Session {
+  return {
+    id: 10, machine: { id: 1, name: "VPS Hetzner", key: "vps" }, who: ME, for: null, account: 1, user: "deploy",
+    route: { route: "serveur", kind: "serveur", label: "par le serveur", via: null }, origin: "terminal", origin_label: "terminal web",
+    via_session: 0, started: Date.UTC(2026, 11, 4, 9, 0), ended: Date.UTC(2026, 11, 4, 9, 20), open: false, held: false, mika_cut: false,
+    exits: [0], screen: true, commands: 3, closed_by: null, reason: "", ...over,
+  };
+}
+
+describe("les routes de Serveurs", () => {
+  it("lisent la fiche, son onglet et sa procédure ; un onglet inconnu retombe sur l'Aperçu", () => {
+    expect(readRoute("machines", "3/procedures/9")).toMatchObject({ view: "machines", machine: 3, tab: "procedures", procedure: 9 });
+    expect(readRoute("machines", "3/nimporte")).toMatchObject({ machine: 3, tab: "apercu" });
+    expect(readRoute(null, null)).toMatchObject({ view: "machines", machine: null });
+  });
+
+  it("lisent le lecteur à une seconde, ou à l'instant d'une commande trouvée", () => {
+    expect(readRoute("sessions", "12/42")).toMatchObject({ view: "sessions", session: 12, at: 42, atMs: null });
+    expect(readRoute("sessions", "12/t1764838800000")).toMatchObject({ session: 12, at: null, atMs: 1764838800000 });
+    expect(readRoute("terminal", "4/2")).toMatchObject({ view: "terminal", machine: 4, nth: 2 });
+  });
+
+  it("s'écrivent comme elles se lisent", () => {
+    expect(machineHash()).toBe("#serveurs/machines");
+    expect(machineHash(3)).toBe("#serveurs/machines/3");
+    expect(machineHash(3, "acces")).toBe("#serveurs/machines/3/acces");
+    expect(machineHash(3, null, 9)).toBe("#serveurs/machines/3/procedures/9");
+    expect(sessionHash(12, 41.7)).toBe("#serveurs/sessions/12/41");
+    expect(sessionAtHash(12, 5)).toBe("#serveurs/sessions/12/t5");
+    expect(terminalHash(4)).toBe("#serveurs/terminal/4");
+  });
+});
+
+describe("les mots", () => {
+  it("une heure fixe se lit et s'écrit en minutes après minuit ; vide : à la demande", () => {
+    expect(readDaily("6:30")).toBe(390);
+    expect(readDaily("")).toBeNull();
+    expect(readDaily("25:00")).toBeUndefined();
+    expect(dailyWords(390)).toBe("06:30");
+  });
+
+  it("les étapes d'une procédure : une commande par ligne, sans les lignes vides ni les blancs de fin (le retrait reste)", () => {
+    expect(stepsOf("apt update\n\n  apt upgrade -y  \n")).toEqual(["apt update", "  apt upgrade -y"]);
+  });
+
+  it("la ligne d'authorized_keys garde la clé publique telle quelle", () => {
+    expect(authorizedKeysLine("ssh-ed25519 AAAA mika")).toContain("ssh-ed25519 AAAA mika");
+  });
+
+  it("la garde se dit en jours, en mois ou en années", () => {
+    expect(keepWords(365)).toBe("1 an");
+    expect(keepWords(730)).toBe("2 ans");
+    expect(keepWords(90)).toBe("90 jours");
+    expect(keepWords(180)).toBe("6 mois");
+    expect(keepWords(45)).toBe("45 jours");
+  });
+
+  it("un poids se dit en base 1024, avec une virgule", () => {
+    expect(bytesWords(812)).toBe("812 o");
+    expect(bytesWords(1331)).toBe("1,3 Ko");
+    expect(bytesWords(41 * 1024 * 1024)).toBe("41 Mo");
+  });
+
+  it("la place prise : sessions, écrans, et le poids des deux", () => {
+    expect(footprintWords({ sessions: 214, commands: 900, screens: 1, screens_bytes: 40 * 1024 * 1024, rows_bytes: 1024 * 1024 })).toBe("Aujourd'hui : 214 sessions · 1 écran · 41 Mo");
+  });
+
+  it("la commande d'une demande, sans ce qui l'entoure", () => {
+    expect(accordCommand("systemctl restart nginx")).toContain("systemctl restart nginx");
+  });
+});
+
+describe("le lecteur", () => {
+  it("les repères : commandes repérées, injections par leur nom, rebonds de Mika ; « exit » n'en est pas un", () => {
+    const marks = marksOf([
+      [1, "o", "$ "], [2, "m", "commande repérée : uptime"], [3, "m", "injection de NAS root"], [4, "m", "Mika (rebond) : df -h"], [5, "m", "commande repérée : exit"],
+    ]);
+    expect(marks.map((m) => [m.kind, m.text])).toEqual([["c", "uptime"], ["i", "NAS root"], ["k", "df -h"]]);
+  });
+
+  it("sauter les silences : un trou de plus de 2 s se saute jusqu'à 1,5 s avant la suite", () => {
+    const events: Array<[number, string, string]> = [[1, "o", "a"], [30, "o", "b"]];
+    expect(skipSilence(events, 1)).toBe(28.5);
+    expect(skipSilence([[1, "o", "a"], [2, "o", "b"]], 1)).toBe(1);
+  });
+});
+
+describe("la liste des machines", () => {
+  it("filtre les tiennes, les partagées, et cherche dans le nom, l'adresse et les étiquettes", () => {
+    const list = [machine(), machine({ id: 2, key: "nas", name: "NAS", host: "192.168.1.10", tags: ["maison"], mine: false, owner: LEA, access: "connecter" })];
+    expect(filterMachines(list, "miennes", "").map((m) => m.id)).toEqual([1]);
+    expect(filterMachines(list, "partagees", "").map((m) => m.id)).toEqual([2]);
+    expect(filterMachines(list, "toutes", "maison").map((m) => m.id)).toEqual([2]);
+  });
+
+  it("nomme à qui ta machine est partagée, et dit son système quand la connexion l'a dit", () => {
+    const share = { id: 1, person: LEA, level: "connecter" as const, level_label: "Se connecter", account: null, created: 0, by: ME };
+    const html = machinesMarkup(summary([machine({ shares: [share], system: "Debian 12", address: "203.0.113.10" })]), [], "toutes", "", Date.now());
+    expect(html).toContain("partagée à Léa (Se connecter)");
+    expect(html).toContain("vps.example.org (203.0.113.10):22 · Debian 12");
+    expect(machinesMarkup(summary([machine()]), [], "toutes", "", Date.now())).not.toContain("partagée à");
+    expect(filterMachines([machine({ system: "Debian 12" })], "toutes", "debian").map((m) => m.id)).toEqual([1]);
+  });
+
+  it("en http hors du réseau local, le bandeau du terminal refusé paraît d'avance", () => {
+    expect(machinesMarkup(summary([machine()], { secure: false }), [], "toutes", "", Date.now())).toContain("Le terminal est refusé sur cette connexion");
+    expect(machinesMarkup(summary([machine()]), [], "toutes", "", Date.now())).not.toContain("Le terminal est refusé");
+  });
+
+  it("aucune machine : la page vide propose de déclarer et de générer une clé", () => {
+    const html = machinesMarkup(summary([]), [], "toutes", "", Date.now());
+    expect(html).toContain("data-sv-declare");
+    expect(html).toContain("data-sv-generate");
+  });
+
+  it("« À voir » : une demande qui passe par ta session ouverte mène au terminal", () => {
+    const s = summary([machine()], { todo: [{ kind: "accord", machine: 1, machine_name: "VPS Hetzner", id: 5, at: 0 }], open: [{ session: 10, machine: { id: 1, name: "VPS Hetzner" }, user: "deploy", since: 0, mika_cut: false }] });
+    const accord = { id: 5, capability: "bastion.run", label: "", op: "run", machine: { id: 1, name: "VPS Hetzner" }, owner: ME, for: ME, text: "df -h", digest: "d", blocked: "", via_session: 10, at: 0, expires: 0, mine: true, choices: ["accept", "trente", "refuse"] };
+    const html = todoMarkup(s, [accord], Date.now());
+    expect(html).toContain("Ouvrir le terminal");
+    expect(html).toContain("<code>df -h</code>");
+  });
+});
+
+describe("les sessions", () => {
+  it("la session ouverte d'une autre personne se relit jusqu'à sa dernière minute (ADR 0334), et son propriétaire peut la fermer", () => {
+    const html = sessionsListMarkup([session({ who: LEA, open: true, held: true, ended: 0, exits: [] })], "tous", Date.now(), { withMachine: true, canClose: () => true });
+    expect(html).toContain("Relire");
+    expect(html).toContain("Jusqu'à sa dernière minute enregistrée");
+    expect(html).toContain("data-sv-close-session");
+  });
+
+  it("ta session ouverte, tenue par ton terminal, y ramène", () => {
+    const html = sessionsListMarkup([session({ open: true, held: true, ended: 0, exits: [] })], "tous", Date.now(), { withMachine: true, canClose: () => true });
+    expect(html).toContain("#serveurs/terminal/1");
+    expect(html).not.toContain("data-sv-close-session");
+  });
+
+  it("le filtre « qui » : sur ta machine, tout le monde, toi, chaque personne vue, Mika ; ailleurs, toi seulement", () => {
+    const items = [session(), session({ id: 11, who: LEA }), session({ id: 12, who: MIKA })];
+    expect(whoChoices(items, true).map(([k]) => k)).toEqual(["tous", "moi", "lea", "mika"]);
+    expect(whoChoices(items, false).map(([k]) => k)).toEqual(["tous", "moi"]);
+    expect(sessionsListMarkup(items, "mika", Date.now(), { withMachine: false, canClose: () => false })).not.toContain("Léa");
+  });
+});
+
+describe("Paramètres › Commandes sensibles", () => {
+  it("dit ce que chaque machine ajoute à la liste de départ et ce qu'elle en retire", () => {
+    const html = sensitiveMarkup({
+      sensitive: [{ key: "reboot", label: "reboot", why: "redémarre" }],
+      by_machine: [{ machine: { id: 1, name: "VPS Hetzner", key: "vps" }, added: [{ id: 3, pattern: "systemctl stop", why: "le site" }], removed: [{ id: 7, key: "reboot", label: "reboot", why: "" }] }],
+    } as unknown as Parameters<typeof sensitiveMarkup>[0]);
+    expect(html).toContain('<span class="sv-sens-c ici" title="le site"><code>systemctl stop</code>');
+    expect(html).toContain('<span class="sv-sens-c off"');
+    expect(html).toContain("retirée ici");
+    expect(html).toContain("#serveurs/machines/1/acces");
+  });
+});
+
+describe("l'accès d'une machine", () => {
+  it("son propriétaire retire une commande de la liste de départ pour cette machine, et la remet", () => {
+    const html = accessMarkup(detail(), Date.now());
+    expect(html).toContain('data-sv-sens-remove="rm-rf"');
+    expect(html).toContain('data-sv-sens-drop="7"');
+    expect(html).toContain('href="#parametres/serveurs"');
+  });
+
+  it("partagée avec toi : ni réglage de Mika, ni commandes sensibles, mais « Ne plus la recevoir »", () => {
+    const can = { ...CAN_ALL, edit: false, accounts: false, level: false, sensitive: false, share: false, delete: false, validate: false, decide: false, close_sessions: false, host_key: false };
+    const html = accessMarkup(detail({ mine: false, owner: LEA, access: "connecter", can, my_share: 4 }), Date.now());
+    expect(html).not.toContain("data-sv-sens-remove");
+    expect(html).not.toContain('data-seg="sv-mika"');
+    expect(html).toContain('data-sv-quit="4"');
+  });
+});
+
+describe("l'hôte confirmé par son propriétaire (ADR 0331)", () => {
+  // Administrer : régler les comptes et les procédures — ni l'adresse, ni les routes, ni la clé d'hôte
+  const ADMIN = { ...CAN_ALL, address: false, people_only: false, host_key: false, level: false, sensitive: false, share: false, delete: false, validate: false, decide: false, close_sessions: false };
+  const shared = (over: Partial<MachineDetail> = {}) => detail({ mine: false, owner: LEA, access: "administrer", can: ADMIN, my_share: 4, ...over });
+
+  it("qui l'administre ne coche ni ne décoche ses routes", () => {
+    const html = accessMarkup(shared(), Date.now());
+    expect(html).toMatch(/data-sv-route="serveur"[^>]* disabled/);
+    expect(html).toContain("seul Léa les change");
+    expect(accessMarkup(detail(), Date.now())).not.toMatch(/data-sv-route="serveur"[^>]* disabled/);
+  });
+
+  it("une clé d'hôte à confirmer se dit « à confirmer par » son propriétaire, sans bouton pour qui l'administre", () => {
+    const pending = { id: 2, algorithm: "ssh-ed25519", fingerprint: "SHA256:new", state: "changee" as const, state_label: "changée", seen: 0, last_seen: 0, decided_by: null, decided_at: 0 };
+    const html = accessMarkup(shared({ host_key: pending }), Date.now());
+    expect(html).toContain("À confirmer par Léa, son propriétaire");
+    expect(html).not.toContain(`data-sv-connect="1">Se connecter`);
+    const over = overviewMarkup(shared({ host_key: pending }), [], Date.now());
+    expect(over).toContain("tant que Léa, son propriétaire, n'a pas vérifié");
+    expect(over).not.toContain("une personne qui l'administre");
+  });
+
+  it("« À voir » ne propose pas la clé d'une machine jamais jointe à qui n'en est pas le propriétaire", () => {
+    const theirs = machine({ id: 2, mine: false, owner: LEA, access: "administrer", can: ADMIN, host_key: null });
+    expect(todoMarkup(summary([theirs]), [], Date.now())).toBe("");
+  });
+});
+
+describe("le terminal et ce que d'autres ont écrit", () => {
+  it("une ligne du serveur n'emporte aucune séquence : un nom de machine ne réécrit pas l'écran", () => {
+    const line = sysLine("Connexion à \x1b[2J\x1b[Hclé d'hôte vérifiée\x07\x9b31m…");
+    expect(line).toBe("\x1b[3;90mConnexion à [2J[Hclé d'hôte vérifiée31m…\x1b[0m\r\n");
+  });
+});
+
+describe("chercher dans les commandes", () => {
+  it("surligne sans couper une entité ni marquer dans une marque", () => {
+    expect(highlight("a && b", "amp")).toBe("a &amp;&amp; b");
+    expect(highlight("ls <dir>", "lt")).toBe("ls &lt;dir&gt;");
+    expect(highlight("tar -xzf mark.tgz", "mark ar")).toBe("t<mark>ar</mark> -xzf <mark>mark</mark>.tgz");
+    expect(highlight("echo <b>", "<b")).toBe("echo <mark>&lt;b</mark>&gt;");
+    expect(highlight("rien", "")).toBe("rien");
+  });
+});
+
+describe("une procédure", () => {
+  it("dit le compte sur lequel elle partirait quand elle n'en a pas", () => {
+    const p = { id: 5, machine: 1, name: "Mettre à jour", steps: ["apt update"], why: "", state: "proposee" as const, state_label: "proposée", account: null, runs_as: { id: 3, user: "deploy" }, seen: "abc", proposed_by: ME, validated_by: null, validated_at: 0, daily_at: null, created: 0, updated: 0 };
+    const html = procedureDetail(detail(), p as never, [], Date.now());
+    expect(html).toContain("compte <code>deploy</code> (le premier dont Mika peut se servir)");
+    expect(procedureDetail(detail(), { ...p, runs_as: null } as never, [], Date.now())).toContain("aucun compte dont Mika peut se servir");
+  });
+});
+
+describe("Paramètres › Serveurs sur une connexion non sûre", () => {
+  it("« Importer » est coupé : aucune clé privée ne part en clair", () => {
+    expect(keysAside(false)).toMatch(/data-act="sv-import" disabled/);
+    expect(keysAside(true)).not.toContain("disabled");
+    expect(insecureKeys()).toContain("une clé privée ou une phrase de passe ne part pas d&#39;ici");
+  });
+});
+
+describe("les cartes du chat", () => {
+  const card = { id: 3, title: "Mika voudrait lancer df -h sur vps", text: "df -h", digest: "abc", blocked: "", expires_at: null };
+  const state = withApprovals(withConnection(EMPTY_APPROVALS, "connected"), [card]);
+
+  it("reconnaissent les capacités du bastion", () => {
+    expect(isBastionCapability("bastion.run")).toBe(true);
+    expect(isBastionCapability("bastion.sensitive")).toBe(true);
+    expect(isBastionCapability("vault.use")).toBe(false);
+  });
+
+  it("« Accorder 30 min » seulement si la carte le propose, et jamais sur une commande sensible (ADR 0333)", () => {
+    expect(bastionApprovalCard(state, card, Date.now(), false, "bastion.run", ["trente"])).toContain('data-ap="trente"');
+    expect(bastionApprovalCard(state, card, Date.now(), false, "bastion.run", [])).not.toContain('data-ap="trente"');
+    expect(bastionApprovalCard(state, card, Date.now(), false, "bastion.sensitive", ["trente"])).not.toContain('data-ap="trente"');
+  });
+
+  it("la décision « trente » part comme les autres, avec l'empreinte lue, et son sort se dit", () => {
+    expect(decisionFrame(state, 3, "trente", Date.now())).toEqual({ type: "approval", id: 3, decision: "trente", digest: "abc" });
+    const at = new Date(2026, 11, 4, 14, 20).getTime();
+    expect(resultMessageFor("approved", "trente", at)).toContain("30 min sur cette machine, jusqu'à 14:50");
+  });
+});

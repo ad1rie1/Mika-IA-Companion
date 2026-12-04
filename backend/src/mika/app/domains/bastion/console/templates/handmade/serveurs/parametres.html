@@ -1,0 +1,130 @@
+{# Outils › Serveurs › Paramètres (la roue, ADR 0206 ; ADR 0331–0334, lot C2 ; la maquette : parametres.html) : ce qui
+   vaut pour toutes les machines de ce serveur, une section à la fois (des sous-onglets) — ce qui est gardé, les
+   commandes sensibles, le réseau local, les bornes de Mika (les paramètres du plugin), le masque (lu), et ce qui se
+   règle ailleurs. Les champs, leurs noms et leurs jetons sont ceux des réglages (pages/settings_form.py,
+   app/domains/bastion/console/settings.py) et des paramètres du plugin : rien ne s'enregistre autrement qu'ailleurs. Ce
+   que la page lit en plus (la place prise, les machines qui s'écartent de la liste, celles à une adresse locale) vient de
+   « head ». #}
+{% from "_forms.html" import field %}
+{% import "handmade/serveurs/_serveurs.html" as sv %}
+{% from "_navigation.html" import pager as pages %}
+{% set s = sections[0] %}
+{% set more = s.head or {} %}
+{% set every = ((s.form.groups + s.form.advanced) if s.form else [])|map(attribute="fields")|sum(start=[]) %}
+{% macro by_path(path) -%}{% for f in every if f.path == path %}{{ field(f) }}{% endfor %}{%- endmacro %}
+{% macro status(label, text, help) -%}<div class="mailset-param"><div class="field"><span class="label">{{ label }}</span><p class="sv-status">{{ text }}</p><span class="help">{{ help }}</span></div></div>{%- endmacro %}
+<div class="now-page mailset sv-settings">
+{% for m in s.messages %}<div class="flash {{ m[0] }}" role="status">{{ m[1] }}</div>{% endfor %}
+{% if s.form %}{% for e in s.form.general %}<div class="flash danger">{{ e }}</div>{% endfor %}{% endif %}
+<div class="hm-subtabs" data-subtabs>
+  <nav class="hm-subnav" aria-label="Paramètres des serveurs">
+    <p class="hm-subnav-title">Les serveurs</p>
+    <a href="#garde">Ce qui est gardé</a><a href="#sensibles">Commandes sensibles</a><a href="#reseau">Réseau local</a>
+    <a href="#bornes">Les bornes de {{ her }}</a><a href="#masque">Le masque</a>
+    <div class="hm-subnav-sep"></div>
+    <a href="#ailleurs">Réglé ailleurs</a>
+  </nav>
+  <div class="hm-subpanes">
+  {% if s.form %}
+  <form method="post" action="{{ action }}" class="form" id="serveurs">
+    <button type="submit" class="default-submit" hidden tabindex="-1">Enregistrer</button>
+    <input type="hidden" name="csrf" value="{{ s.csrf }}"><input type="hidden" name="_section" value="{{ s.key }}">
+    {% if s.form.stash %}<input type="hidden" name="_reserve" value="{{ s.form.stash }}">{% endif %}
+    <section class="mailset-row" id="garde" data-pane aria-labelledby="sv-s1">
+      <div class="mailset-row-about"><p class="now-kicker">Pour toutes les machines</p><h2 id="sv-s1">Ce qui est gardé</h2><p>Chaque session s'inscrit : qui, quelle machine, quel compte, par quelle route, d'où, le début, la fin, les codes de sortie ; et pour un terminal, l'écran. Les deux sont pris par la sauvegarde, et l'oubli les atteint.</p></div>
+      <div class="now-card mailset-row-fields">
+        <div class="mailset-params-list">
+          <div class="mailset-param">{{ by_path("sessions") }}</div>
+          <div class="mailset-param">{{ by_path("screens") }}</div>
+          {{ status("Ce qui n'y entre jamais", "les frappes brutes · une valeur injectée · un secret d'un compte", "Un mot de passe tapé à la main ne s'enregistre pas ; ce que l'écran affiche passe par le masque.") }}
+          {{ status("Oublier une personne", "ses machines et leurs sessions s'effacent", "Ses sessions sur les machines des autres restent, sous « une personne oubliée », comme pour le coffre.") }}
+          {% if more.place %}{{ status("Place prise", more.place, "Système › Stockage et sauvegardes le suit avec le reste.") }}{% endif %}
+        </div>
+        <div class="form-actions-inline"><button class="btn">Enregistrer</button><span class="now-muted">L'entretien efface chaque nuit ce qui a passé sa garde.</span></div>
+      </div>
+    </section>
+    <section class="mailset-row" id="sensibles" data-pane aria-labelledby="sv-s2">
+      <div class="mailset-row-about"><h2 id="sv-s2">Commandes sensibles</h2><p>Toujours sur accord, même au niveau « Seule ». Chaque machine part de cette liste ; son propriétaire y ajoute ou en retire, dans son espace, et la fiche de la machine montre ce qui s'en écarte. C'est un filet, pas une garantie : la vraie limite reste le compte qu'on donne à {{ her }}.</p></div>
+      <div class="now-card mailset-row-fields">
+        <div class="mailset-params-list">
+          <div class="mailset-param"><div class="field"><span class="label">Les machines qui s'en écartent</span><p class="sv-status">{% for x in more.ecarts %}<a href="{{ x.href }}"><code>{{ x.key }}</code></a> {{ x.said }}{% if not loop.last %} · {% endif %}{% else %}aucune{% endfor %}</p><span class="help">Ce que leur propriétaire y a ajouté ou retiré, dans son espace.</span></div></div>
+        </div>
+        <div class="sv-wide-field">{{ by_path("start") }}</div>
+        <div class="form-actions-inline"><button class="btn">Enregistrer</button><span class="now-muted">Une ligne qui reprend un motif par défaut le garde avec son explication ; en retirer une la retire de toutes les machines.</span></div>
+      </div>
+    </section>
+    <section class="mailset-row" id="reseau" data-pane aria-labelledby="sv-s3">
+      <div class="mailset-row-about"><h2 id="sv-s3">Réseau local</h2><p>Le bastion doit joindre le réseau local : c'est son rôle. Par la route serveur, une adresse privée ou locale — le serveur de {{ her }} lui-même compris — n'est permise, par défaut, qu'à un opérateur, ou à une machine qu'un opérateur a ouverte pour son propriétaire. Par rebond, la machine de rebond décide.</p></div>
+      <div class="now-card mailset-row-fields">
+        <div class="mailset-params-list">
+          <div class="mailset-param">{{ by_path("local") }}</div>
+          {{ status("Le serveur de " ~ her ~ " lui-même", "refusé, sauf à un opérateur ou à une machine ouverte", "127.0.0.1, ::1 et les adresses du serveur.") }}
+        </div>
+        <div class="table-block">
+        <h3 class="now-subhead">Les machines à une adresse locale</h3>
+        {% if more.local %}
+        <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Machines à une adresse locale">
+          <table class="hm-table sv-rt">
+            <thead><tr><th scope="col">Machine</th><th scope="col">À qui</th><th scope="col">Par la route serveur</th><th scope="col"><span class="sr">Fermer</span></th></tr></thead>
+            <tbody>{% for x in more.local %}<tr>
+              <td data-l="Machine"><a href="{{ x.href }}"><code>{{ x.key }}</code></a><small>{{ x.host }}</small></td>
+              <td data-l="À qui"><a href="{{ x.owner_href }}">{{ x.owner }}</a></td>
+              <td data-l="Par la route serveur">{{ x.why }}</td>
+              <td class="fit">{% if x.open %}<button class="btn quiet small danger" form="ferme-{{ x.id }}" data-confirm="Refermer le réseau local pour « {{ x.key }} » ? Par la route serveur, son adresse locale ne sera plus permise qu'à un opérateur.">Fermer</button>{% endif %}</td>
+            </tr>{% endfor %}</tbody>
+          </table>
+        </div>
+        <div class="hm-pager single">{{ pages(more.pager) }}</div>
+        {% else %}<p class="now-muted">Aucune machine déclarée à une adresse privée ou locale.</p>{% endif %}
+        </div>
+        <div class="form-actions-inline"><button class="btn">Enregistrer</button></div>
+      </div>
+    </section>
+  </form>
+  {% for x in more.local if x.open %}<form method="post" action="{{ PREFIX }}/action/bastion.fermer_reseau_local" id="ferme-{{ x.id }}" hidden><input type="hidden" name="csrf" value="{{ s.csrf }}"><input type="hidden" name="_retour" value="{{ PREFIX }}/serveurs/parametres#reseau"><input type="hidden" name="_fixes" value="machine"><input type="hidden" name="machine" value="{{ x.id }}"></form>{% endfor %}
+  {% endif %}
+  {% if params %}{% set p = params %}
+  {% set asks = [] %}{% for g in p.groups %}{% for it in g["items"] if it.field and not it.field.readonly %}{% set _ = asks.append(it) %}{% endfor %}{% endfor %}
+  <form method="post" action="{{ p.action }}" class="form mailset-params" id="bornes-form">
+    <button type="submit" class="default-submit" hidden tabindex="-1">Enregistrer</button>
+    <input type="hidden" name="csrf" value="{{ s.csrf }}"><input type="hidden" name="_faculte" value="{{ p.owner }}">
+    <input type="hidden" name="_groupe" value=""><input type="hidden" name="_retour" value="{{ p.back }}">
+    {% for m in p.messages %}<div class="flash {{ m[0] }}" role="status">{{ m[1] }}</div>{% endfor %}
+    {% for e in p.general %}<div class="flash danger">{{ e }}</div>{% endfor %}
+    <section class="mailset-row" id="bornes" data-pane aria-labelledby="sv-s4">
+      <div class="mailset-row-about"><p class="now-kicker">Le plugin</p><h2 id="sv-s4">Les bornes de {{ her }}</h2><p>Ce que vaut une commande de {{ her }}, quel que soit son niveau. La sortie entière reste à l'enregistrement ; le modèle n'en lit que le début et la fin, masqués.</p></div>
+      <div class="now-card mailset-row-fields">
+        <div class="mailset-params-list">
+          {% for it in asks %}<div class="mailset-param">{{ field(it.field) }}</div>{% endfor %}
+          {{ status("Un fichier lu ou écrit (SFTP), au plus", "1 Mo", "Une écriture garde une copie de l'ancien fichier et rend la différence. Fixé par le code.") }}
+          {{ status("« Accorder 30 min »", "30 min, jamais pour une commande sensible", "La carte d'une commande sensible n'offre que Accorder et Refuser.") }}
+          {{ status("D'elle-même, elle part", "par la route serveur, ou par rebond sur une connexion qu'elle tient", "Sur la session d'une personne, seulement tant qu'elle est ouverte.") }}
+        </div>
+        {% if asks %}<div class="form-actions-inline"><button class="btn">Enregistrer</button><span class="now-muted">Une valeur changée devient une surcharge, bornée et journalisée avec ton nom. <a href="{{ p.advanced }}">Le détail de chaque paramètre →</a></span></div>{% endif %}
+      </div>
+    </section>
+  </form>
+  {% endif %}
+  <section class="mailset-row" id="masque" data-pane aria-labelledby="sv-s5">
+    <div class="mailset-row-about"><h2 id="sv-s5">Le masque</h2><p>Tout ce qui revient vers le modèle, vers le journal du bastion et vers le journal de sa vie passe par le masque : une valeur reconnue devient <code>⟦masqué⟧</code>.</p></div>
+    <div class="now-card mailset-row-fields">
+      <div class="mailset-params-list">
+        {{ status("Toujours masqué", "chaque valeur injectée · chaque secret des comptes de la machine", "Sous sa forme brute, encodée pour une adresse, en base64 ou en hexadécimal.") }}
+      </div>
+      <h3 class="now-subhead">Et les formes connues, toujours</h3>
+      <ul class="sv-checks">{% for name, sub in more.masked or () %}<li class="sv-check"><span><b>{{ name }}</b><small>{{ sub }}</small></span></li>{% endfor %}</ul>
+      <p class="now-muted">Pour ce que le coffre ne connaît pas. Ces formes valent toujours : aucune ne se décoche (ADR 0332).</p>
+    </div>
+  </section>
+  <section class="mailset-row" id="ailleurs" data-pane aria-labelledby="sv-s6">
+    <div class="mailset-row-about"><h2 id="sv-s6">Réglé ailleurs</h2><p>Lus ici, réglés là où ils ont leur sens.</p></div>
+    <div class="now-card mailset-row-fields mailset-links">
+      <a href="{{ PREFIX }}/reglages/droits#d-serveurs"><b>Réglages › Droits › Serveurs</b><span>Le tableau de chaque machine : qui, par où, quand.</span></a>
+      <a href="{{ PREFIX }}/coffres"><b>Outils › Coffres</b><span>Les secrets des comptes : la sorte « Clé SSH », ses usages par une machine.</span></a>
+      <a href="{{ PREFIX }}/systeme/stockage"><b>Système › Stockage et sauvegardes</b><span>La base <code>bastion</code> et les écrans enregistrés.</span></a>
+      <p class="now-muted">Dans l'espace de chacun (Paramètres › Serveurs) : ses clés SSH, sa liste de commandes sensibles, ses machines.</p>
+    </div>
+  </section>
+  </div>
+</div>
+</div>

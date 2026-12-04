@@ -99,6 +99,8 @@ PACKAGES: dict[str, tuple[str, ...]] = {
     "teams": ("adapters.teams", "plugins.teams", "contracts.teams", "ports.teams"),
     "agenda": ("adapters.agenda", "plugins.agenda", "contracts.agenda", "ports.agenda"),
     "vault": ("adapters.vault", "contracts.vault", "plugins.vault", "ports.vault"),
+    "bastion": ("adapters.bastion", "adapters.ssh", "contracts.bastion", "plugins.bastion", "ports.bastion",
+                "ports.ssh"),
     "mail": ("adapters.mail", "plugins.email", "contracts.email", "ports.mail"),
     "projects": ("faculties.projects", "contracts.projects", "adapters.workshop", "ports.workshop"),
     "imaging": ("plugins.imaging", "adapters.imaging", "contracts.imaging", "ports.imaging"),

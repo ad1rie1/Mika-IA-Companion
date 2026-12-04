@@ -59,6 +59,23 @@ class SettingsRulesTest {
         )
     }
 
+    @Test fun `un partage de machine - ses niveaux à lui, ce qu'il ouvre, jamais un secret (ADR 0331)`() {
+        assertEquals(listOf("connecter", "administrer"), shareLevelsFor(ShareKinds.SERVERS).map { it.first })
+        assertEquals("Se connecter", shareWords("connecter"))
+        assertEquals("Administrer", shareWords("administrer"))
+        assertEquals("Machine « vps »", whatLabel(ShareKinds.SERVERS, "vps"))
+        assertEquals(ShareOpens.SERVERS, openOf(ShareKinds.SERVERS))
+        assertEquals(
+            "Léa verra « vps » dans ses Serveurs, pour s'y connecter sans jamais voir un secret, et la régler : comptes, procédures. Ses sessions s'enregistrent.",
+            sharePhrase(ShareKinds.SERVERS, "vps", "Léa Moreau", "administrer"),
+        )
+        assertFalse(sharePhrase(ShareKinds.SERVERS, "vps", "Léa", "connecter").contains("régler"))
+        assertEquals(3, machineOfShare("machine:3"))
+        assertNull(machineOfShare("machine:0"))
+        assertNull(machineOfShare("entree:3"))
+        assertNull(machineOfShare("machine:x"))
+    }
+
     @Test fun `ce que la personne pourra, dit par son prénom`() {
         assertEquals(
             "Julien verra « Pro » dans son Mail, en lecture seule : ni répondre ni ranger.",

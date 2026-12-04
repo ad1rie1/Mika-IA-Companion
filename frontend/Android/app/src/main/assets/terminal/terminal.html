@@ -1,0 +1,24 @@
+<!doctype html>
+<!-- L'écran du terminal de Serveurs (ADR 0333) : xterm.js dans une WebView fermée (aucun réseau, aucune navigation).
+     L'app y écrit ce que le serveur envoie (window.mika) ; les frappes passent par l'app, jamais par cette page.
+     « #lecteur » : l'écran enregistré d'une session, rejoué (ADR 0334). -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'">
+<link rel="stylesheet" href="xterm.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #0e1016; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  #t { position: absolute; top: 4px; right: 4px; bottom: 2px; left: 8px; }
+  body.lecteur #t { overflow: auto; right: 0; left: 6px; }
+  .xterm .xterm-viewport { overflow-y: hidden; }
+</style>
+</head>
+<body>
+<div id="t"></div>
+<script src="xterm.js"></script>
+<script src="addon-fit.js"></script>
+<script src="terminal.js"></script>
+</body>
+</html>

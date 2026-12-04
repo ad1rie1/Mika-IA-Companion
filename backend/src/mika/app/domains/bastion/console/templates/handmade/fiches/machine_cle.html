@@ -1,0 +1,30 @@
+{# La fiche d'une machine › Clé d'hôte (app/domains/bastion/console/machine.py ; la maquette : machine-vps-cle.html) : sa
+   clé, son historique, ce que fait un changement. La remettre à confirmer est sous « ⋯ » (bastion.cle_a_confirmer) ;
+   la confirmer reste à son propriétaire. #}
+<div class="now-page" data-tab="machine/cle">
+  <div class="sv-two">
+    <section class="now-card">
+      <header class="now-card-head"><h2>Sa clé d'hôte</h2></header>
+      {% if key %}
+      <dl class="sv-facts">
+        <div><dt>Empreinte</dt><dd><code class="sv-fp">{{ key.fingerprint }}</code></dd></div>
+        <div><dt>Type</dt><dd>{{ key.algorithm }}</dd></div>
+        <div><dt>État</dt><dd><span class="now-tag {{ 'ok' if confirmed else 'warn' }}">{{ state }}</span></dd></div>
+        <div><dt>Confirmée par</dt><dd>{{ by or "personne encore" }}</dd></div>
+      </dl>
+      {% else %}<p class="now-empty">Aucune encore : la machine n'a jamais été jointe.</p>{% endif %}
+    </section>
+    <section class="now-card">
+      <header class="now-card-head"><h2>Son historique</h2></header>
+      {% if history %}<ul class="sv-know">{% for h in history %}<li><code>{{ h.text }}</code><small>{{ h.sub }}</small></li>{% endfor %}</ul>{% else %}<p class="now-empty">Rien encore.</p>{% endif %}
+    </section>
+  </div>
+  <section class="now-card">
+    <header class="now-card-head"><h2>Si elle change</h2></header>
+    <ol class="sv-key-steps">
+      <li>La connexion est refusée, pour tout le monde, {{ her }} comprise.</li>
+      <li>{% if mine %}Tu vois{% else %}{{ owner|capitalize }} voit{% endif %} l'ancienne et la nouvelle empreinte, et les compare à celle de la machine.</li>
+      <li>Seul son propriétaire confirme la nouvelle, depuis son terminal ; ni {{ her }} ni un opérateur ne le font.</li>
+    </ol>
+  </section>
+</div>

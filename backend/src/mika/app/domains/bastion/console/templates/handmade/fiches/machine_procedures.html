@@ -1,0 +1,27 @@
+{# La fiche d'une machine › Procédures (app/domains/bastion/console/machine.py ; la maquette : machine-vps-procedures.html)
+   : chacune, ses étiquettes (validée, à valider, proposée par Mika, son heure), son compte, qui l'a validée, pourquoi,
+   ses commandes. « Retirer la validation » (bastion.retirer_validation), confirmé ; la valider reste à son
+   propriétaire. #}
+{% import "handmade/serveurs/_serveurs.html" as sv %}
+<div class="now-page" data-tab="machine/procedures">
+  <section class="now-card person-list">
+    <header class="now-card-head"><h2>Ses procédures</h2><span class="person-count now-num">{{ items|length }}</span><p>Une suite de commandes que {% if mine %}tu valides{% else %}{{ owner }} valide{% endif %} telle qu'elle est : {{ her }} peut alors la lancer, et, si elle a une heure, elle part chaque jour à cette heure. Une commande changée la remet à valider. Tu peux retirer une validation ; valider reste à son propriétaire.</p></header>
+    {% if items %}
+    <ul class="person-entries">
+      {% for p in items %}
+      <li>
+        <div class="person-entry-top">
+          <div class="person-entry-name"><p class="person-entry-title">{{ p.name }}</p><p class="person-entry-tags">{% for t, tone in p.tags %}{{ sv.tag(t, tone) }}{% endfor %}</p></div>
+          <span class="person-entry-time">{{ p.when }}</span>
+        </div>
+        <div class="person-entry-foot">
+          <p class="person-entry-facts">{% for k, v in p.facts %}<span><span class="k">{{ k }}</span> {{ v }}</span>{% endfor %}</p>
+          <div class="sv-proc"><ol class="sv-cmds">{% for st in p.steps %}<li><code>{{ st }}</code></li>{% endfor %}</ol></div>
+          <div class="person-entry-more form-actions-inline">{% if p.withdraw %}{{ sv.gesture(p.withdraw) }}{% endif %}{% if p.examine %}<a href="{{ p.examine }}">Examiner dans À valider →</a>{% endif %}</div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="now-empty">Aucune procédure.</p>{% endif %}
+  </section>
+</div>

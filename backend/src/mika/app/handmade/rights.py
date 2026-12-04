@@ -93,7 +93,7 @@ UNSHARE = f"{PAGE}/partages"
 #: (``OWN``) et ceux que les domaines apportent — des outils venus d'ailleurs (``OutsidePart.tab``), une sorte de
 #: ressource réglée par son tableau (``RightsSort.name``). Chaque nom a son sous-onglet, dit une fois, et chaque
 #: sous-onglet sa place (``subtabs``) ; après eux, Partages et Ce que le code fixe, au gabarit
-SUBTABS = ("vie", "forge", "services", "projets", "canaux", "agendas", "coffres")
+SUBTABS = ("vie", "forge", "services", "projets", "canaux", "agendas", "coffres", "serveurs")
 #: ceux du cadre : leur titre, leur aide, et s'ils replient des outils sous chaque ligne — sa vie interne (ses
 #: familles, chacune ses outils), ses canaux (chacun son tableau)
 OWN: Mapping[str, tuple[str, str, bool]] = {

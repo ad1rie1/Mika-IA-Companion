@@ -27,6 +27,8 @@ def routes(api: MeApiBase) -> list[Route]:
     return [
         r(PATH, read.summary), r(PATH + "/entrees", read.entries),
         r(PATH + "/entrees/creer", write.create, write=True),
+        r(PATH + "/cles-ssh/generer", write.ssh_generate, write=True),
+        r(PATH + "/cles-ssh/importer", write.ssh_import, write=True),
         r(ENTRY, read.entry), r(ENTRY + "/partages", read.entry_shares), r(ENTRY + "/historique", read.history),
         r(ENTRY + "/modifier", write.edit, write=True), r(ENTRY + "/supprimer", write.delete, write=True),
         r(ENTRY + "/dupliquer", write.duplicate, write=True),

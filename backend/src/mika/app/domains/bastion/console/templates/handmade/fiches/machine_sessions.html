@@ -1,0 +1,17 @@
+{# La fiche d'une machine › Sessions (app/domains/bastion/console/machine.py ; la maquette : machine-vps-sessions.html) :
+   chacune, la plus récente d'abord, paginée ; sa fiche rejoue son écran. #}
+{% import "handmade/serveurs/_serveurs.html" as sv %}
+{% from "_navigation.html" import pager as pages %}
+<div class="now-page" data-tab="machine/historique">
+  <section class="now-card hm-table-card table-block" aria-label="Ses sessions">
+    {% if rows %}
+    <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Ses sessions">
+      <table class="hm-table sv-rt sv-sessions">
+        {{ sv.session_head(False) }}
+        <tbody>{% for s in rows %}{{ sv.session_row(s, False) }}{% endfor %}</tbody>
+      </table>
+    </div>
+    <div class="hm-pager single">{{ pages(pager) }}</div>
+    {% else %}<p class="now-empty">Personne ne s'y est encore connecté.</p>{% endif %}
+  </section>
+</div>

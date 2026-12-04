@@ -24,6 +24,7 @@ from mika.ports.vault import (
     LEVEL_WORDS,
     SERVICE_PREFIX,
     SHARED,
+    SSH_KEY,
     UNSHARED,
     Card,
     Category,
@@ -73,9 +74,13 @@ def entry_json(call: Call, e: Entry, level: str, *, category: Category | None = 
         "card": {"ref": card_ref(card), "expires": millis(card.expires), "code": card.code} if card else None,
         # à qui elle est partagée ou tendue (la sienne seulement) : ``Mine.json`` les pose
         "recipients": [],
+        # une clé SSH : sa clé publique (une ligne d'``authorized_keys``, à copier sur la machine) et son empreinte ;
+        # sa clé privée et sa phrase de passe restent scellées
+        "ssh": {"public_key": e.public_key, "fingerprint": e.fingerprint, "has_passphrase": e.has_passphrase,
+                "type": e.public_key.split(" ", 1)[0]} if e.kind == SSH_KEY else None,
     }
     if card is not None and card.code:  # une carte du code 2FA : rien d'autre que ce qu'il faut pour le lire
-        out.update(key="", login="", sites=[], has_secret=False, has_notes=False, strength="", versions=0)
+        out.update(key="", login="", sites=[], has_secret=False, has_notes=False, strength="", versions=0, ssh=None)
     return out
 
 

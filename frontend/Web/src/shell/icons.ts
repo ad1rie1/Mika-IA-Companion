@@ -191,6 +191,10 @@ export const ICONS = {
   briefcase: `<rect x="3" y="7.5" width="18" height="12" rx="2"/><path d="M9 7.5V6a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 6v1.5M3 13h18"/>`,
   basket: `<path d="m4 10 1.8 9.5h12.4L20 10Z"/><path d="M2.5 10h19M8.5 10l2-5.5M15.5 10l-2-5.5M9.5 13.5v3M14.5 13.5v3"/>`,
   recycle: `<path d="m7.5 10-3 5.2a2 2 0 0 0 1.7 3H9M9 18.2l-2-2M9 18.2l-2 2"/><path d="m13.5 5.5-1.2-2a2 2 0 0 0-3.5 0L7 6.7M7 6.7l2.8-.7M7 6.7l-.7-2.8"/><path d="m16 9.5 3.5 5.7a2 2 0 0 1-1.7 3H13M13 18.2l2-2M13 18.2l2 2"/>`,
+  // Serveurs (maquette/ecrans/serveurs.js) : le début d'un enregistrement, sauter les silences, une empreinte de clé.
+  "sv-debut": `<path d="M6 5.5v13"/><path d="M18 5.5 9.5 12l8.5 6.5Z"/>`,
+  "sv-ciseaux": `<circle cx="6.5" cy="7" r="2.6"/><circle cx="6.5" cy="17" r="2.6"/><path d="M8.7 8.4 20 17.5M8.7 15.6 20 6.5"/>`,
+  "sv-empreinte": `<path d="M7 18.5c1.2-1.8 1.8-3.9 1.8-6.5a3.2 3.2 0 0 1 6.4 0c0 1.3-.1 2.5-.4 3.7"/><path d="M4.5 15.5c.6-1.3.9-2.4.9-3.5a6.6 6.6 0 0 1 11.5-4.4"/><path d="M12 12c0 3.4-.9 6.2-2.6 8.6M14.4 19.8c.4-.9.7-1.8.9-2.8M19 15.8c.3-1.2.5-2.5.5-3.8 0-.7-.1-1.4-.3-2"/>`,
 } as const;
 
 export type IconName = keyof typeof ICONS;

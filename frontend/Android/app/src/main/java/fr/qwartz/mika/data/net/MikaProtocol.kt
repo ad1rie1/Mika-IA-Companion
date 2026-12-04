@@ -203,6 +203,9 @@ object MikaProtocol {
     const val DECISION_REFUSE = "refuse"
     /** Une demande du coffre (`vault.pass`) : la partager durablement plutôt que la faire passer (ADR 0329). */
     const val DECISION_SHARE = "share"
+    /** Une demande du bastion (`bastion.run`) : ses commandes sur cette machine passent 30 min sans carte, sauf les
+     *  sensibles (ADR 0333) ; seulement si la carte le propose (`choices`). */
+    const val DECISION_TRENTE = "trente"
     const val APPROVAL_APPROVED = "approved"
     const val APPROVAL_REJECTED = "rejected"
     const val APPROVAL_UNKNOWN = "unknown"

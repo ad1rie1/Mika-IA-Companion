@@ -72,6 +72,7 @@ import fr.qwartz.mika.data.moi.vault.OpenPart
 import fr.qwartz.mika.data.moi.vault.VaultAccess
 import fr.qwartz.mika.data.moi.vault.VaultEntry
 import fr.qwartz.mika.data.moi.vault.VaultField
+import fr.qwartz.mika.data.moi.servers.ServersForms
 import fr.qwartz.mika.data.moi.vault.VaultKinds
 import fr.qwartz.mika.data.moi.vault.VaultSummary
 import fr.qwartz.mika.data.moi.vault.VaultWords
@@ -279,7 +280,11 @@ private fun SheetTab(vm: VaultEntryViewModel, x: VaultEntry, route: Route.VaultE
                         Text(x.login, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
-                if (x.hasSecret && x.kind != VaultKinds.NOTE && x.can.reveal) {
+                if (x.kind == VaultKinds.SSH) {
+                    if (sep()) SetDivider()
+                    SshKeyRows(x)
+                }
+                if (x.hasSecret && x.kind != VaultKinds.NOTE && x.kind != VaultKinds.SSH && x.can.reveal) {
                     if (sep()) SetDivider()
                     SecretRow(VaultWords.valueLabel(x.kind), vm.shownValue(OpenPart.SECRET), onReveal = { vm.reveal(OpenPart.Secret, gate) }, onCopy = { vm.copy(OpenPart.Secret, gate) }) {
                         Strength(x, now, onVersions = if (x.can.versions) ({ onSheet("versions") }) else null)
@@ -289,7 +294,8 @@ private fun SheetTab(vm: VaultEntryViewModel, x: VaultEntry, route: Route.VaultE
                     if (sep()) SetDivider()
                     CodeRow(vm.shownCode(), onShow = { vm.showCode(gate) }, onCopy = { vm.copyCode(gate) })
                 }
-                if (x.kind != VaultKinds.NOTE && x.card?.code != true) {
+                // une entrée de « Serveurs » sert des machines, pas des sites : sa ligne de sites seulement si elle en a
+                if (x.kind != VaultKinds.NOTE && x.kind != VaultKinds.SSH && x.card?.code != true && (x.sites.isNotEmpty() || !ServersForms.inServers(x))) {
                     if (sep()) SetDivider()
                     SitesRow(x.sites)
                 }
@@ -309,9 +315,12 @@ private fun SheetTab(vm: VaultEntryViewModel, x: VaultEntry, route: Route.VaultE
         Spacer(Modifier.padding(top = 16.dp))
         MikaBox(stringResource(R.string.vault_for_mika), Modifier.padding(horizontal = 16.dp)) {
             val l = VaultWords.level(x.level)
+            val servers = ServersForms.inServers(x)
             if (x.mine) {
                 LevelTiles(x.level, onPick = vm::level, enabled = x.can.level && !vm.busy)
-                Text(l.says, style = MaterialTheme.typography.bodyMedium)
+                // « Serveurs » (ADR 0332) : son niveau ne règle qu'une référence ⟦coffre:…⟧ qu'elle écrirait
+                Text(if (servers) ServersForms.refSays(x.level) else l.says, style = MaterialTheme.typography.bodyMedium)
+                if (servers) Text(stringResource(R.string.vault_servers_level_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 val who = firstName(x.ownerName).ifBlank { stringResource(R.string.vault_owner) }
                 Text(stringResource(R.string.vault_level_by, who, l.label) + " " + l.says, style = MaterialTheme.typography.bodyMedium)
@@ -414,7 +423,7 @@ private fun AlertBox(tone: Tone, icon: Int, content: @Composable () -> Unit) {
 
 /** Une rangée de la fiche (`.cf-r`) : le libellé au-dessus de la valeur, les gestes au bout, comme Google. */
 @Composable
-private fun ValueRow(label: String, actions: @Composable () -> Unit = {}, value: @Composable () -> Unit) {
+internal fun ValueRow(label: String, actions: @Composable () -> Unit = {}, value: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 16.dp, end = 2.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -3,7 +3,7 @@
 Le client de tous les jours sur un téléphone (ADR 0235), pour chaque personne qui a un compte chez Mika : d'abord la
 conversation (on lui écrit, on lui envoie des photos et des fichiers, elle répond et, comme dans une vraie
 messagerie, elle peut écrire la première quand l'application est fermée), puis, par le tiroir, ce que fait le client
-web `frontend/Web/` : Projets, Apps, Mail, Teams, Agenda, Carte, Téléphone, Contacts, Coffre, Outils et Paramètres. On voit aussi ce
+web `frontend/Web/` : Projets, Apps, Mail, Teams, Agenda, Carte, Téléphone, Contacts, Coffre, Serveurs, Outils et Paramètres. On voit aussi ce
 qu'elle fait : sa ligne d'état sous son nom, son visage au bout de chaque barre du haut, l'écran « Ce qu'elle fait »,
 et Mika en 3D derrière la conversation.
 
@@ -138,7 +138,7 @@ Les paquets, sous `app/src/main/java/fr/qwartz/mika/` :
 | `data/push` | ouvrir un message Firebase scellé, dire au serveur où notifier |
 | `data/settings` | les réglages de l'app (`SettingsStore`) |
 | `data/avatar` | la scène de Mika en fond et ses portraits |
-| `data/moi` | l'API par personne, le direct (`Live`), et un sous-paquet par domaine (`mail`, `teams`, `agenda`, `carte`, `phone`, `contacts`, `vault`, `tools`, `settings`, `projects`, `apps`) |
+| `data/moi` | l'API par personne, le direct (`Live`), et un sous-paquet par domaine (`mail`, `teams`, `agenda`, `carte`, `phone`, `contacts`, `vault`, `servers`, `tools`, `settings`, `projects`, `apps`) |
 | `service` | qui veut la connexion, les notifications, la réponse depuis une notification, le lecteur des notifications du téléphone |
 | `push` | Firebase : le jeton et la réception |
 | `share` | « Partager vers Mika », le raccourci de conversation |
@@ -147,7 +147,7 @@ Les paquets, sous `app/src/main/java/fr/qwartz/mika/` :
 | `ui/shell`, `ui/components`, `ui/theme` | le cadre des rubriques ; ce que les écrans partagent ; le thème |
 | `ui/chat`, `ui/mind`, `ui/viewer`, `ui/login`, `ui/avatar` | la conversation ; « Ce qu'elle fait » ; la visionneuse ; la connexion ; les portraits |
 | `ui/map` | ce qui sert à toute carte (MapLibre) |
-| `ui/projects`, `ui/apps`, `ui/mail`, `ui/teams`, `ui/agenda`, `ui/carte`, `ui/phone`, `ui/contacts`, `ui/vault`, `ui/tools`, `ui/settings` | une rubrique du tiroir chacun, et les pages de Paramètres de son domaine |
+| `ui/projects`, `ui/apps`, `ui/mail`, `ui/teams`, `ui/agenda`, `ui/carte`, `ui/phone`, `ui/contacts`, `ui/vault`, `ui/servers`, `ui/tools`, `ui/settings` | une rubrique du tiroir chacun, et les pages de Paramètres de son domaine |
 
 Et autour :
 
@@ -155,10 +155,10 @@ Et autour :
 |---|---|
 | `app/src/debug/` | les studios (Mika sans serveur ni compte) |
 | `app/src/test/`, `app/src/androidTest/` | les tests JVM, les tests instrumentés |
-| `app/src/main/assets/` | le style de la carte (`carte/`), le modèle 3D et les portraits (non versionnés) |
+| `app/src/main/assets/` | le style de la carte (`carte/`), l'émulateur du terminal (`terminal/`, xterm.js) ; le modèle 3D et les portraits (non versionnés) |
 | `app/src/main/res/` | les mots (`values/strings.xml`), les icônes (`drawable/ic_m_*.xml`) |
 | `app/schemas/` | les schémas de la base Room |
-| `tools/` | `vrm_mobile.py` (le modèle 3D), `carte_style.mjs` (le style de la carte), `icones.py` (les icônes), `kit_exemples.py` (les écrans de la vitrine des apps, tels que le serveur les rend) |
+| `tools/` | `vrm_mobile.py` (le modèle 3D), `carte_style.mjs` (le style de la carte), `icones.py` (les icônes), `kit_exemples.py` (les écrans de la vitrine des apps, tels que le serveur les rend), `xterm.py` (l'émulateur du terminal, copié du web) |
 | `maquette/` | la maquette validée |
 | `avatar-lab/` | le labo des portraits, une page à ouvrir dans un navigateur |
 
@@ -188,5 +188,6 @@ Les écrans du tiroir :
 | Téléphone | Messages et Position ; l'état de tes téléphones sous le titre, pas un sélecteur (ADR 0233) | `docs/telephone.md` |
 | Contacts | Ceux que Mika connaît pour toi et leurs organisations, le dernier vu d'abord (ADR 0298) | `docs/contacts.md` |
 | Coffre | Tes mots de passe : la liste, une entrée et ses onglets, l'empreinte avant d'ouvrir, les captures bloquées, ses cartes dans le chat, le jeton d'un service MCP (ADR 0329) | `docs/coffre.md` |
+| Serveurs | Tes machines et celles qu'on te partage : leur fiche, un terminal SSH par le bastion, le lecteur des sessions enregistrées, les demandes de Mika en cartes, les clés SSH du Coffre (ADR 0331 à 0334) | `docs/serveurs.md` |
 | Outils | Droits, Services, Accords : chaque case est la décision même du moteur, pour toi (ADR 0208, 0209) | `docs/outils.md` |
 | Paramètres | La page racine en groupes, chaque ligne disant où en est ce qu'elle règle ; une seule barre « Enregistrer » | `docs/parametres.md` |

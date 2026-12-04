@@ -1,6 +1,7 @@
 # § 16. Coffre
 
-Tes mots de passe, tes clés d'API et tes notes sécurisées, rangés par catégorie, et ce qu'on te partage (ADR 0329).
+Tes mots de passe, tes clés d'API, tes notes sécurisées et tes clés SSH, rangés par catégorie, et ce qu'on te
+partage (ADR 0329, 0332).
 Le code fait foi dans `app/domains/vault/api/` (`read.py`, `values.py`, `write.py`, `lending.py`, `importing.py`) et
 `app/domains/vault/reach.py` (ce que tu as du coffre, ce que tu peux en faire). Ce que Mika en fait (ses outils, faire
 passer, les accords) : `docs/moteur/plugins/vault.md`.
@@ -15,6 +16,7 @@ passer, les accords) : `docs/moteur/plugins/vault.md`.
 | `POST /api/moi/coffre/entrees/<n>/reveler` | révéler ou copier une valeur (la seule porte qui en rend une) |
 | `POST /api/moi/coffre/entrees/<n>/code` | le code 2FA du moment |
 | `POST /api/moi/coffre/entrees/creer` | une entrée neuve |
+| `POST /api/moi/coffre/cles-ssh/generer`, `…/cles-ssh/importer` | une clé SSH neuve (Ed25519 ou RSA 4096), ou importée (ADR 0332) |
 | `POST /api/moi/coffre/entrees/<n>/modifier` | la modifier (la valeur ancienne part en version) |
 | `POST /api/moi/coffre/entrees/<n>/supprimer` | la supprimer, avec ses versions et son historique |
 | `POST /api/moi/coffre/entrees/<n>/dupliquer` | une copie dans ton coffre, scellé à scellé |
@@ -43,8 +45,9 @@ passer, les accords) : `docs/moteur/plugins/vault.md`.
   sur Android, l'empreinte ou le code du téléphone d'abord.
 - **Jamais en clair sur Internet** (sa décision du 2026-12-02). En http, ce qui rend ou reçoit une valeur — `reveler`,
   `code`, `cartes/<ref>/reveler` et `…/code`, `generer`, `creer` et `modifier` quand le corps porte `secret`,
-  `generate`, `notes`, `totp` ou `fields`, l'import — répond **403** `{"error", "code": "insecure_transport"}` si la
-  requête ne vient ni de la boucle locale ni du réseau local (privé, lien local, 100.64/10). En https, tout passe.
+  `generate`, `notes`, `totp` ou `fields`, l'import, une clé SSH importée ou générée avec une phrase de passe — répond **403** `{"error", "code": "insecure_transport"}` si la
+  requête ne vient ni de la boucle locale ni du réseau local (privé, lien local, 100.64/10 ; une IPv6 de tunnel ou
+  traduite — 6to4, Teredo, NAT64 — vient d'Internet, quoi qu'elle embarque). En https, tout passe.
   Derrière un mandataire déclaré (`serve --behind-proxy`, `deploy/docs/mandataire.md`), le schéma et l'adresse sont
   ceux qu'il transmet (`X-Forwarded-Proto`, `X-Forwarded-For`) : Caddy en https n'est pas refusé. Le résumé le dit
   d'avance (`secure`).
@@ -74,7 +77,7 @@ passer, les accords) : `docs/moteur/plugins/vault.md`.
   (`nom` ; `change` : la valeur la plus récemment changée d'abord), `offset`, `limit` (200 au plus) →
   `{"view", "items", "total", "offset", "limit", "more"}`. `sante` : les entrées à revoir, la plus grave d'abord ;
   `recus` : ce qu'on te partage, puis ce que tes cartes te tendent.
-- **Une entrée dans une liste** : `id`, `key`, `kind` (`login`, `cle`, `note`) et `kind_label`, `name`, `icon` (le nom
+- **Une entrée dans une liste** : `id`, `key`, `kind` (`login`, `cle`, `note`, `ssh`) et `kind_label`, `name`, `icon` (le nom
   de son icône, vide : ses initiales ; ADR 0330), `category`
   (0 pour une entrée d'un autre), `category_name`, `category_icon`, `category_color`, `login`, `sites`, `has_totp`,
   `has_secret`, `has_notes`, `favorite`, `level` et `level_label` (ce que Mika en fait), `level_own` (son niveau à
@@ -83,7 +86,8 @@ passer, les accords) : `docs/moteur/plugins/vault.md`.
   (`proprietaire`, `utiliser`, `modifier`, `carte`), `shared` (tu la partages, ou une carte est en cours),
   `recipients` (la tienne : à qui elle est partagée ou tendue, `{person, name, card}`), `owner` et `owner_name` (une
   entrée d'un autre), `card` (`{ref, expires, code}` : une carte reçue). Une carte reçue ne dit rien de la catégorie
-  de son propriétaire (`category_name`, `…_icon`, `…_color` vides) ; un partage, si.
+  de son propriétaire (`category_name`, `…_icon`, `…_color` vides) ; un partage, si. Une clé SSH a `ssh` : `public_key` (une ligne
+  d'`authorized_keys`, à copier sur la machine), `fingerprint` (`SHA256:…`), `type`, `has_passphrase` ; sinon `null`.
 - **`GET coffre/entrees/<n>`** : la même forme, plus `fields` (`id`, `name`, `sealed`, `value` des seuls champs non
   scellés), `versions_list` (`id`, `number`, `set_at`, `replaced_at` ; à qui peut la changer), `reused_with` (les
   autres entrées qui ont la même valeur), `can` (`reveal`, `notes`, `code`, `edit`, `delete`, `favorite`, `move`,
@@ -128,6 +132,14 @@ passer, les accords) : `docs/moteur/plugins/vault.md`.
   laisse ses entrées hors catégorie (invisibles à Mika sans leur propre niveau) et retire ses partages.
   **`categories/ordre`** (`order` : les numéros de tes catégories, dans l'ordre voulu ; celles qu'il ne nomme pas
   suivent) → `{"ok", "message", "categories"}` ; une catégorie d'un autre : 404.
+- **Une clé SSH** ne se tape pas (`creer` et `modifier` la refusent) : **`cles-ssh/generer`** (`name` ; `kind` —
+  `ed25519` par défaut, `rsa` : 4096 bits —, `passphrase` — facultative, dans le corps seul : la clé est chiffrée avec,
+  la phrase scellée à côté —, `key`, `category` — absente : « Serveurs », née au premier besoin ; 0 : hors catégorie
+  —, `login` — `root` : invisible à Mika —, `comment`, celui de sa clé publique, `level`) ou **`cles-ssh/importer`**
+  (en plus `private_key`, le texte de son fichier, et `passphrase` s'il en faut une, dans le corps seul) →
+  `{"ok", "message", "entry"}`. Importée : Ed25519, RSA (2048 bits au moins) ou ECDSA ; illisible, d'une sorte refusée
+  ou une phrase fausse : 400 en mots. Ni sa clé privée ni sa phrase de passe ne ressortent par aucune de ces routes ;
+  la clé se révèle comme toute valeur (`reveler`), à qui peut la révéler.
 - **Un refus du coffre** (un nom vide, une clé déjà prise, un site illisible) : 400 en mots.
 
 ## Partager

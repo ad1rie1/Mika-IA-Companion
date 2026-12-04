@@ -74,12 +74,14 @@ object VaultWords {
     fun kindLabel(kind: String): String = when (kind) {
         VaultKinds.KEY -> "Clé d'API"
         VaultKinds.NOTE -> "Note sécurisée"
+        VaultKinds.SSH -> "Clé SSH"
         else -> "Identifiant"
     }
 
     /** Le libellé de la valeur d'une entrée : son mot de passe, sa clé, sa note. */
     fun valueLabel(kind: String): String = when (kind) {
         VaultKinds.KEY -> "Clé"
+        VaultKinds.SSH -> "Clé privée"
         VaultKinds.NOTE -> "Note"
         else -> "Mot de passe"
     }
@@ -91,6 +93,7 @@ object VaultWords {
             x.card?.code == true -> "Code 2FA"
             x.kind == VaultKinds.NOTE -> "Note sécurisée"
             x.kind == VaultKinds.KEY -> listOfNotNull("Clé d'API", x.sites.firstOrNull()).joinToString(" · ")
+            x.kind == VaultKinds.SSH -> listOf("Clé SSH", x.login).filter { it.isNotBlank() }.joinToString(" · ")
             else -> x.login.ifBlank { kindLabel(x.kind) }
         }
         if (x.mine) return base

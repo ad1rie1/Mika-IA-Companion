@@ -28,8 +28,10 @@ import { copyPlain } from "./secrets";
 import { colored, entryAvatar, iconPicker } from "./view";
 import { LEVELS, STRENGTH } from "./words";
 
-const KIND_ICONS: Record<VaultKind, "user" | "key" | "file"> = { login: "user", cle: "key", note: "file" };
-const KIND_LABELS: Record<VaultKind, string> = { login: "Identifiant", cle: "Clé d'API", note: "Note sécurisée" };
+/** Les sortes qu'on tape : une clé SSH se génère ou s'importe (Serveurs, Paramètres › Serveurs), jamais ici. */
+type TypedKind = Exclude<VaultKind, "ssh">;
+const KIND_ICONS: Record<TypedKind, "user" | "key" | "file"> = { login: "user", cle: "key", note: "file" };
+const KIND_LABELS: Record<TypedKind, string> = { login: "Identifiant", cle: "Clé d'API", note: "Note sécurisée" };
 
 /** Les sites tapés (« edf.fr, *.edf.fr ») : séparés par des virgules ou des espaces, sans doublon. */
 export function parseSites(raw: string): string[] {
@@ -254,7 +256,7 @@ export function openEntryForm(opts: EntryFormOptions): void {
     title: x ? `Modifier « ${x.name} »` : "Nouvelle entrée",
     size: "wide",
     body: `<form class="cf-form" autocomplete="off" data-cf-form novalidate>
-      ${x ? "" : `<div class="seg" data-seg="cf-sorte" role="group" aria-label="Sorte">${(Object.keys(KIND_LABELS) as VaultKind[]).map((k) =>
+      ${x ? "" : `<div class="seg" data-seg="cf-sorte" role="group" aria-label="Sorte">${(Object.keys(KIND_LABELS) as TypedKind[]).map((k) =>
         `<button type="button" data-v="${k}" aria-pressed="${k === kind}">${ico(KIND_ICONS[k], "xs")}${h(KIND_LABELS[k])}</button>`).join("")}</div>`}
       <div class="cf-form-grid">
         <div class="field"><span>Nom</span><span class="cf-nom-ico"><button type="button" class="cf-av-btn" data-f-icon title="Choisir son icône" aria-label="Choisir son icône" aria-expanded="false"><span data-f-avatar></span><span class="cf-av-pen">${ico("chev-down", "xs")}</span></button>

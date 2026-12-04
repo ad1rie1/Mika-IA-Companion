@@ -28,8 +28,20 @@ object VaultKinds {
     const val LOGIN = "login"
     const val KEY = "cle"
     const val NOTE = "note"
+    /** Une clé SSH (ADR 0332) : générée ou importée, jamais tapée ; sa clé privée reste scellée sur le serveur. */
+    const val SSH = "ssh"
+    /** Celles qu'on tape (une clé SSH se génère ou s'importe). */
     val ALL = listOf(LOGIN, KEY, NOTE)
 }
+
+/** Une clé SSH : sa clé publique (une ligne d'`authorized_keys`), son empreinte (`SHA256:…`), sa sorte (`ssh-ed25519`…). */
+@Serializable
+data class VaultSsh(
+    @SerialName("public_key") val publicKey: String = "",
+    val fingerprint: String = "",
+    @SerialName("has_passphrase") val hasPassphrase: Boolean = false,
+    val type: String = "",
+)
 
 /** Ce que tu as d'une entrée : la tienne, un partage (s'en servir, la changer en plus), une carte qu'on te tend. */
 object VaultAccess {
@@ -238,6 +250,8 @@ data class VaultEntry(
     @SerialName("reused_with") val reusedWith: List<NamedRef> = emptyList(),
     val can: VaultCan = VaultCan(),
     val counts: TabCounts = TabCounts(),
+    /** Une clé SSH : sa clé publique et son empreinte ; `null` sinon. */
+    val ssh: VaultSsh? = null,
 )
 
 @Serializable

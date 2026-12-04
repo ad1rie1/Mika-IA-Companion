@@ -3,6 +3,7 @@ package fr.qwartz.mika.ui.chat
 import fr.qwartz.mika.data.approvals.ApprovalView
 import fr.qwartz.mika.data.moi.Counts
 import fr.qwartz.mika.data.moi.mail.MailDraft
+import fr.qwartz.mika.data.moi.servers.BASTION_CAPABILITIES
 import fr.qwartz.mika.data.moi.teams.TeamsReply
 import fr.qwartz.mika.data.net.ApprovalCard
 import fr.qwartz.mika.data.net.MikaProtocol
@@ -171,11 +172,14 @@ object ChatTray {
 
     /**
      * Ce qu'il prend : chaque accord que « Accepter » permettrait (ni bloqué, ni expiré, ni hors ligne…), jamais un
-     * brouillon, jamais une carte du coffre (ADR 0329) : passer un mot de passe à quelqu'un, accepter une app sur une
-     * entrée, se décide carte par carte.
+     * brouillon, jamais une carte du coffre (ADR 0329) ni du bastion (ADR 0333) : passer un mot de passe à quelqu'un,
+     * accepter une app sur une entrée, lancer une commande sur une machine, se décide carte par carte.
      */
     fun acceptAllTargets(views: List<ApprovalView>): List<ApprovalView> =
-        views.filter { place(it) == null && it.canAccept && it.capability !in VAULT_CAPABILITIES }
+        views.filter { place(it) == null && it.canAccept && !oneByOne(it) }
+
+    /** Les cartes qui ne se décident qu'une à une : le coffre, le bastion. */
+    fun oneByOne(view: ApprovalView): Boolean = view.capability in VAULT_CAPABILITIES || view.capability in BASTION_CAPABILITIES
 
     /**
      * Au moment de l'envoyer, la carte telle qu'elle est maintenant, si elle est encore celle qu'on a vue (même
@@ -183,7 +187,7 @@ object ChatTray {
      */
     fun stillAcceptable(target: ApprovalView, now: List<ApprovalView>): ApprovalView? =
         now.firstOrNull { it.id == target.id }?.takeIf {
-            it.digest == target.digest && it.canAccept && place(it) == null && it.capability !in VAULT_CAPABILITIES
+            it.digest == target.digest && it.canAccept && place(it) == null && !oneByOne(it)
         }
 
     private const val NO_SUBJECT = "(sans objet)"

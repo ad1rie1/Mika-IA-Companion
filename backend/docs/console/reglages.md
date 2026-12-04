@@ -120,9 +120,14 @@ touristiques (`tourisme`), Avis (`avis`), Réchauffage des caches (`rechauffage`
   audité `console.droits.coffre`). Sa ligne par défaut est le niveau de son propriétaire : une ligne ne le dépasse
   jamais — refusée à l'enregistrement, ramenée au calcul si le propriétaire baisse son niveau ensuite —, et il ne
   peut que baisser (écrit alors dans son coffre). Sa part : `app/domains/vault/console/rights.py`.
+- **Serveurs** (ADR 0334) : une colonne par personne, ses machines et leur niveau ; le tableau d'une machine se règle
+  ici par son propriétaire seul (`POST /admin/reglages/droits/serveurs`, audité `console.droits.serveurs`), « lire »
+  sur celles des autres. Une ligne ne dépasse jamais le niveau de la machine ; la ligne par défaut ne peut que
+  baisser. Sa part : `app/domains/bastion/console/rights.py`.
 - **Partages** : une ligne par partage ; « Retirer » une boîte, un compte Teams ou un agenda
   (`POST /admin/reglages/droits/partages`, par l'écriture de son propriétaire, `app/me/sharing.py::write_share`) ; un
-  service se retire sur ses lignes d'accès, une entrée du coffre sur sa fiche (`ConsolePart.unshared`).
+  service se retire sur ses lignes d'accès, une entrée du coffre ou une machine sur sa fiche (`ConsolePart.unshared`).
+  Les partages que la base d'un domaine tient (le coffre, les machines) y viennent par sa part (`SharingPart.stored`).
 
 ## Canaux (`canaux`, ADR 0132, 0134)
 

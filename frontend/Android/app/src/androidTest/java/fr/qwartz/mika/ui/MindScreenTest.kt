@@ -35,7 +35,6 @@ class MindScreenTest {
     @Test fun lesCartesPresentesSontDesIntitules() {
         show(
             MindState(
-                place = "desk",
                 energy = 0.7,
                 mood = Mood("curious", 0.6),
                 ruminations = listOf(Rumination("ce qu'elle a lu ce matin", 0.4)),

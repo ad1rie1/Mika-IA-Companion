@@ -14,6 +14,8 @@
     "@milkdown/crepe": "^7.23.0",
     "@pixiv/three-vrm": "^3.3.2",
     "@protomaps/basemaps": "^5.7.2",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
     "maplibre-gl": "^5.24.0",
     "three": "^0.172.0"
   },

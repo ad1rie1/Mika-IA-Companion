@@ -52,6 +52,9 @@ opératrice, le mode pro en plus. C'est l'écran d'accueil (`#chat`).
   `GET …/agenda/proposals`) et « Modifier » ; ses boutons sont ceux de toute carte (`screens/agenda/chat.ts`).
 - Une carte du coffre (`vault.pass`, `vault.link`, `vault.use`, ADR 0329) prend la forme de sa maquette ; « Tout
   accepter » ne l'accepte jamais d'office (`screens/coffre/chat.ts`, `docs/coffre.md`).
+- Une demande du bastion (`bastion.run`, `bastion.sensitive`, ADR 0333) : Refuser, Accorder, et « Accorder 30 min »
+  (la décision `trente`) seulement si la carte le propose, jamais pour une commande sensible ; « Tout accepter » ne
+  l'accepte jamais d'office (`screens/serveurs/chat.ts`, `docs/serveurs.md`).
 - Sur un téléphone, plusieurs liens se replient sous une ligne qui les déplie, et la bande des cartes défile au-delà
   d'une hauteur : le fil reste lisible.
 

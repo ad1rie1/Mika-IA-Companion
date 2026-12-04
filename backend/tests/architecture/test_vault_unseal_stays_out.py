@@ -2,9 +2,10 @@
 (ADR 0329, 0311).
 
 Le magasin du coffre n'ouvre une valeur scellée que par sa famille ``unseal*`` (``unseal``, ``unseal_field``,
-``unseal_version``, ``unseal_code``, et ``unseal_to_mask`` — ouvrir pour masquer ce qui revient à une app :
-``ports/vault.py``). Seuls l'appellent un adaptateur au moment d'envoyer (la
-Forge, le hub MCP) et une route de l'API par personne, à la session de qui y a droit. Ni une faculté, ni un plugin (ce
+``unseal_version``, ``unseal_code``, ``unseal_ssh_key`` — la clé d'un compte de machine au moment de s'y connecter,
+ADR 0332 —, et ``unseal_to_mask`` — ouvrir pour masquer ce qui revient à une app : ``ports/vault.py``). Seuls
+l'appellent un adaptateur au moment d'envoyer (la Forge, le hub MCP, le bastion) et une route de l'API par personne, à
+la session de qui y a droit. Ni une faculté, ni un plugin (ce
 qu'un outil rend va au prompt), ni le runtime, ni la console ne la nomment : cette garde lit leur code par l'AST
 (jamais le texte, où un commentaire qui dit ce qu'il ne faut pas faire compterait) — un appel ``x.unseal(…)``, un
 attribut ``x.unseal_code``, ou une chaîne qu'un ``getattr`` prendrait.
@@ -94,4 +95,4 @@ def test_the_family_is_what_the_vault_port_declares():
     aveugle."""
     port = ast.parse((SRC / "ports" / "vault.py").read_text(encoding="utf-8"))
     declared = {n.name for n in ast.walk(port) if isinstance(n, ast.FunctionDef) and n.name.startswith(FAMILY)}
-    assert declared == {"unseal", "unseal_field", "unseal_version", "unseal_code", "unseal_to_mask"}
+    assert declared == {"unseal", "unseal_field", "unseal_version", "unseal_code", "unseal_ssh_key", "unseal_to_mask"}

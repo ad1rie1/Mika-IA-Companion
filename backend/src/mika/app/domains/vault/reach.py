@@ -64,10 +64,25 @@ INSECURE_SAID = ("Le coffre ne s'ouvre pas en http hors de ton réseau local : p
                  "serveur (ou par ton réseau local).")
 
 
+#: les préfixes de traduction IPv6 → IPv4 (RFC 6052, RFC 8215) : le client est au-delà d'une passerelle
+_TRANSLATED = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
+
+
+def _nearby(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """Un client de la boucle locale ou du réseau local. Une IPv6 de tunnel (6to4, Teredo) ou traduite (NAT64) vient
+    d'Internet, quoi qu'elle embarque : ``ipaddress`` la dit « non globale », ce qui ne la rend pas locale."""
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            return _nearby(ip.ipv4_mapped)
+        if ip.sixtofour is not None or ip.teredo is not None or any(ip in net for net in _TRANSLATED):
+            return False
+    return not addresses.is_global(ip)
+
+
 def secure_transport(request: Any) -> bool:
     """La requête peut-elle porter une valeur du coffre : en https, ou depuis la boucle locale ou le réseau local (ni
-    Internet, ni un nom qu'on ne sait pas lire). Derrière un mandataire déclaré, le schéma et l'adresse sont déjà ceux
-    du client (uvicorn les lit dans ce qu'il transmet)."""
+    Internet — un tunnel IPv6 compris —, ni un nom qu'on ne sait pas lire). Derrière un mandataire déclaré, le schéma
+    et l'adresse sont déjà ceux du client (uvicorn les lit dans ce qu'il transmet)."""
     if str(getattr(request.url, "scheme", "")).lower() in ("https", "wss"):
         return True
     host = (request.client.host if request.client else "") or ""
@@ -77,7 +92,7 @@ def secure_transport(request: Any) -> bool:
         ip = ipaddress.ip_address(host.split("%", 1)[0])
     except ValueError:
         return False
-    return not addresses.is_global(ip)
+    return _nearby(ip)
 
 
 def guard_transport(call: Call) -> None:

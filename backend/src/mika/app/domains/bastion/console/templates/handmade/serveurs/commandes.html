@@ -1,0 +1,39 @@
+{# Outils › Serveurs › Commandes (app/domains/bastion/console/tabs.py ; la maquette : commandes.html) : une recherche
+   (?q=) qui porte sur les commandes, jamais sur ce que les écrans ont affiché (ADR 0334) ; « Qui » (Mika comprise) ; la
+   vue (toutes, sensibles, en échec) est le bouton à choix au bout de la barre d'onglets. Une ligne par commande,
+   masquée : quand, qui, la machine, la commande, son code, sa durée, d'où, sa session. #}
+{% import "handmade/serveurs/_serveurs.html" as sv %}
+{% from "_navigation.html" import pager as pages %}
+<div class="now-page" data-tab="serveurs/commandes">
+  <form method="get" class="sv-search" role="search" aria-label="Chercher dans les commandes">
+    {% for k, v in keep.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <input type="search" name="q" value="{{ text }}" placeholder="Chercher : rm, apt upgrade, systemctl…" aria-label="Chercher dans les commandes">
+    <button class="btn quiet small">Chercher</button>
+  </form>
+  <div class="sv-bar">{{ sv.chips(chips, "Qui") }}</div>
+  <section class="now-card hm-table-card table-block" aria-label="Commandes">
+    {% if rows %}
+    <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Commandes">
+      <table class="hm-table sv-rt sv-commands">
+        <thead><tr><th scope="col">Quand</th><th scope="col">Qui</th><th scope="col">Machine</th><th scope="col">Commande</th><th scope="col">Code</th><th scope="col">Durée</th><th scope="col">D'où</th><th scope="col">Session</th></tr></thead>
+        <tbody>
+        {% for c in rows %}
+          <tr class="{{ 't-warn' if c.sensitive }}{{ ' t-danger' if c.code is not none and c.code != 0 }}">
+            <td data-l="Quand" class="fit">{{ c.when }}</td>
+            <td data-l="Qui">{{ sv.who(c.who) }}</td>
+            <td data-l="Machine">{{ sv.key(c.machine) }}</td>
+            <td data-l="Commande" class="sv-c-cmd"><code class="sv-cmd">{{ c.text }}</code>{% if c.rebound %} {{ sv.tag(her ~ " (rebond)", "info") }}{% endif %}{% if c.sensitive %} {{ sv.tag("sensible", "warn") }}{% endif %}{% for n in c.notes %}<small>{{ n }}</small>{% endfor %}</td>
+            <td data-l="Code" class="fit">{% if c.spotted %}<span class="sv-nil" title="Repérée à l'écran : le shell ne rend pas son code.">à l'écran</span>{% elif c.code is none %}<span class="sv-nil">—</span>{% elif c.code == 0 %}{{ sv.tag("0", "ok") }}{% else %}{{ sv.tag(c.code, "danger") }}{% endif %}</td>
+            <td data-l="Durée" class="fit">{{ c.duration or "—" }}</td>
+            <td data-l="D'où">{{ c.origin }}</td>
+            <td data-l="Session" class="fit"><a href="{{ c.session_href }}">n° {{ c.session }}</a></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="hm-pager single">{{ pages(pager) }}</div>
+    {% else %}<p class="now-empty">{% if text %}Aucune commande ne contient « {{ text }} ».{% else %}Aucune commande.{% endif %}</p>{% endif %}
+  </section>
+  {% if text %}<p class="person-tab-note">{{ total }} commande{{ "s" if total != 1 }} contien{{ "nent" if total != 1 else "t" }} « {{ text }} » : la recherche porte sur les commandes (masquées), jamais sur ce que les écrans ont affiché.</p>{% endif %}
+</div>

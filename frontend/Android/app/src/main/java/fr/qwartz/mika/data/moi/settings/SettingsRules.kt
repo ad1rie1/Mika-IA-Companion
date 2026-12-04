@@ -3,6 +3,8 @@ package fr.qwartz.mika.data.moi.settings
 import fr.qwartz.mika.data.moi.Levels
 import fr.qwartz.mika.data.moi.firstName
 import fr.qwartz.mika.data.moi.mail.MailBox
+import fr.qwartz.mika.data.moi.servers.ServerShares
+import fr.qwartz.mika.data.moi.servers.ServersWords
 import fr.qwartz.mika.data.moi.teams.TeamsAccount
 import fr.qwartz.mika.data.moi.tools.Service
 import fr.qwartz.mika.data.moi.tools.Services
@@ -36,20 +38,28 @@ val VAULT_SHARE_LEVELS: List<Pair<String, String>> = listOf(
     VaultAccess.EDIT to "Modifier",
 )
 
-/** Un service se partage pour lire ou pour s'en servir, jamais « préparer » (le serveur refuserait : 400) ; le Coffre
- *  a les siens. */
-fun shareLevelsFor(kind: String): List<Pair<String, String>> =
-    if (kind == ShareKinds.VAULT) VAULT_SHARE_LEVELS else SHARE_LEVELS.filter { (k, _) -> kind != ShareKinds.MCP || k != Levels.PREPARE }
+/** Les niveaux d'une machine du bastion (ADR 0331) : s'y connecter sans voir aucun secret ; en plus, la régler. */
+val MACHINE_SHARE_LEVELS: List<Pair<String, String>> = ServersWords.SHARE_LEVELS
 
-/** « Lire », « Lire et préparer », « S'en servir », « Utiliser », « Modifier » ; « Propriétaire » pour la sienne. */
+/** Un service se partage pour lire ou pour s'en servir, jamais « préparer » (le serveur refuserait : 400) ; le Coffre
+ *  et les machines ont les leurs. */
+fun shareLevelsFor(kind: String): List<Pair<String, String>> = when (kind) {
+    ShareKinds.VAULT -> VAULT_SHARE_LEVELS
+    ShareKinds.SERVERS -> MACHINE_SHARE_LEVELS
+    else -> SHARE_LEVELS.filter { (k, _) -> kind != ShareKinds.MCP || k != Levels.PREPARE }
+}
+
+/** « Lire », « Lire et préparer », « S'en servir », « Utiliser », « Modifier », « Se connecter », « Administrer » ;
+ *  « Propriétaire » pour la sienne. */
 fun shareWords(level: String): String =
-    if (level == Levels.OWNER) "Propriétaire" else (SHARE_LEVELS + VAULT_SHARE_LEVELS).firstOrNull { it.first == level }?.second ?: level
+    if (level == Levels.OWNER) "Propriétaire" else (SHARE_LEVELS + VAULT_SHARE_LEVELS + MACHINE_SHARE_LEVELS).firstOrNull { it.first == level }?.second ?: level
 
 fun kindWords(kind: String): String = when (kind) {
     ShareKinds.TEAMS -> "Compte Teams"
     ShareKinds.MCP -> "Service"
     ShareKinds.AGENDA -> "Agenda"
     ShareKinds.VAULT -> "Coffre"
+    ShareKinds.SERVERS -> "Machine"
     else -> "Boîte"
 }
 
@@ -68,6 +78,10 @@ fun sharePhrase(kind: String, title: String, person: String, level: String): Str
         val what = if (title.startsWith(VAULT_CATEGORY_TITLE)) "toute la $title" else "« $title »"
         val more = if (level == VaultAccess.EDIT) ", et en changer la valeur" else ""
         return "$first pourra révéler et copier $what dans son Coffre (« Partagées avec moi »)$more."
+    }
+    if (kind == ShareKinds.SERVERS) {
+        val more = if (level == ServerShares.ADMIN) ", et la régler : comptes, procédures" else ""
+        return "$first verra « $title » dans ses Serveurs, pour s'y connecter sans jamais voir un secret$more. Ses sessions s'enregistrent."
     }
     val where = when (kind) {
         ShareKinds.MCP -> "dans ses Outils"
@@ -116,15 +130,19 @@ fun shareGone(share: GivenShare, people: List<Person>, common: Boolean): Boolean
 
 /** Ce qu'ouvre ce qu'on te partage : une boîte dans Mail, un compte dans Teams, un service sur sa page, un agenda dans
  *  l'Agenda, une entrée ou une catégorie dans le Coffre. */
-enum class ShareOpens { MAIL, TEAMS, SERVICE, AGENDA, VAULT }
+enum class ShareOpens { MAIL, TEAMS, SERVICE, AGENDA, VAULT, SERVERS }
 
 fun openOf(kind: String): ShareOpens = when (kind) {
     ShareKinds.TEAMS -> ShareOpens.TEAMS
     ShareKinds.MCP -> ShareOpens.SERVICE
     ShareKinds.AGENDA -> ShareOpens.AGENDA
     ShareKinds.VAULT -> ShareOpens.VAULT
+    ShareKinds.SERVERS -> ShareOpens.SERVERS
     else -> ShareOpens.MAIL
 }
+
+/** La machine d'un partage du bastion (`machine:<n>`) ; `null` : une clé illisible. */
+fun machineOfShare(key: String): Int? = key.removePrefix("machine:").takeIf { key.startsWith("machine:") }?.toIntOrNull()?.takeIf { it > 0 }
 
 // ── Les formulaires ─────────────────────────────────────────────────────
 

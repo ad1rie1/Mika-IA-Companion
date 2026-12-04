@@ -80,6 +80,11 @@ object ShareKinds {
      * — sa clé `entree:<n>` ou `categorie:<n>`, ses niveaux à elle (`utiliser`, `modifier`).
      */
     const val VAULT = "coffre"
+    /**
+     * Une machine du bastion (ADR 0331) : elle se partage d'habitude depuis sa fiche › Accès, et se lit ici avec les
+     * autres — sa clé `machine:<n>`, ses niveaux à elle (`connecter`, `administrer`).
+     */
+    const val SERVERS = "serveurs"
 }
 
 /** Ce que tu partages. */

@@ -1,0 +1,8 @@
+{# L'en-tête de la fiche d'une machine (app/domains/bastion/console/machine.py, ADR 0334, lot C2) : la vue d'un objet
+   (ADR 0176) — son carré et son nom, son état en étiquettes (ce que Mika peut y faire, ce qui y est ouvert, sa clé
+   d'hôte, ses étiquettes) ; ses faits sur une ligne, séparés par des filets. La console met ses actions à droite. #}
+{% import "handmade/serveurs/_serveurs.html" as sv %}
+<div class="page-title">
+  <div class="page-title-row">{{ sv.icon(True) }}<h1>{{ m.name }}</h1><span class="badges">{{ sv.lv(level) }}{% for text, tone in tags %}{{ sv.tag(text, tone) }}{% endfor %}</span></div>
+  <div class="head-facts">{% for k, v, href in facts %}<span><span class="k">{{ k }}</span>{% if k in ("clé pour le code", "adresse") %}<code>{{ v }}</code>{% elif href %}<a href="{{ href }}">{{ v }}</a>{% else %}{{ v }}{% endif %}</span>{% endfor %}</div>
+</div>

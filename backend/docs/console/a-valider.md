@@ -22,10 +22,10 @@ de la machine, les identités à confirmer, les rapprochements. Ses onglets en s
 - **L'accord porte sur l'empreinte du contenu vu** ; une demande bloquée dit pourquoi et désactive l'approbation ;
   seule la demande ouverte calcule son aperçu.
 - **« Ce n'est pas elle » n'est jamais deviné** (ADR 0048).
-- **Une demande que seul un autre décide** (le coffre de quelqu'un, ADR 0329 ; `QueuePart.deciders`) se lit sans
+- **Une demande que seul un autre décide** (le coffre de quelqu'un, ADR 0329, sa machine, ADR 0334 ; `QueuePart.deciders`) se lit sans
   Approuver ni Refuser (« Attend Léa ») : l'opérateur peut au plus l'arrêter (`decision=stop`, rien ne part) ;
   `POST /admin/approbations` refuse le reste. Une demande de son propre coffre, il la décide comme propriétaire, et
-  peut la partager durablement (`QueuePart.choices`).
+  peut la partager durablement (`QueuePart.choices`) ; sur sa propre machine, « Accorder 30 min ».
 - L'accueil compte la file une fois, par son total.
 
 ## La file

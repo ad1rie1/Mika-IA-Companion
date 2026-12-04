@@ -1,0 +1,39 @@
+{# La fiche d'une machine › Aperçu (app/domains/bastion/console/machine.py ; la maquette : machine-nas.html) : la bande
+   de chiffres ; à gauche, à quoi elle sert et ce que Mika peut y faire (son niveau, et son tableau s'il a des lignes
+   au-dessus) ; à droite, ses dernières sessions. #}
+{% import "handmade/serveurs/_serveurs.html" as sv %}
+<div class="now-page" data-tab="machine/apercu">
+  {{ sv.tiles(tiles) }}
+  <div class="sv-two">
+    <div class="now-stack">
+      <section class="now-card">
+        <header class="now-card-head"><h2>À quoi elle sert</h2></header>
+        {% if m.purpose %}<blockquote class="sv-quote">{{ m.purpose }}</blockquote><p class="now-muted">Écrit par {{ owner }} en la déclarant ; {{ her }} le lit pour savoir à quoi elle sert.</p>{% else %}<p class="now-empty">Son propriétaire n'en a rien dit.</p>{% endif %}
+      </section>
+      <section class="now-card">
+        <header class="now-card-head"><h2>Pour {{ her }}</h2></header>
+        <p class="sv-big">{{ sv.lv(level) }}</p>
+        <p class="sv-lede">{{ means }}</p>
+        {% if level.lines %}<p class="now-muted">Son tableau a {{ level.lines }} ligne{{ "s" if level.lines > 1 }} au-dessus : selon qui et par où, elle peut faire autre chose. Une commande sensible passe toujours par une carte.</p>{% else %}<p class="now-muted">Une commande sensible passe toujours par une carte, quel que soit son niveau.</p>{% endif %}
+        <p><a href="{{ access }}">Accès et droits →</a></p>
+      </section>
+    </div>
+    <section class="now-card person-list">
+      <header class="now-card-head"><h2>Ses dernières sessions</h2></header>
+      {% if feed %}
+      <ul class="person-entries dense">
+        {% for s in feed %}
+        <li{% if s.open %} class="sv-live"{% endif %}>
+          <div class="person-entry-top">
+            <div class="person-entry-name"><p class="person-entry-title">{{ sv.pav(s.who) }} <a href="{{ s.href }}">{{ s.who.text|capitalize }} · {{ s.origin }}</a></p><p class="person-entry-tags">{{ sv.issue(s) }}</p></div>
+            <span class="person-entry-time">{{ s.when }}</span>
+          </div>
+          <div class="person-entry-foot"><p class="person-entry-facts"><span><span class="k">compte</span> <code>{{ s.user }}</code></span><span><span class="k">route</span> {{ s.route }}</span><span><span class="k">durée</span> {{ s.duration }}</span><span><span class="k">fait</span> {{ s.done }}</span></p></div>
+        </li>
+        {% endfor %}
+      </ul>
+      <p><a href="{{ all_sessions }}">Toutes ses sessions →</a></p>
+      {% else %}<p class="now-empty">Personne ne s'y est encore connecté.</p>{% endif %}
+    </section>
+  </div>
+</div>

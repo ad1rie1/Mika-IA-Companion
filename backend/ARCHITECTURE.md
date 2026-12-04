@@ -91,6 +91,7 @@ Les autres gardes (`tests/architecture/`) : `docs/moteur/gardes.md`.
 | L'API par personne | `/api/moi`, côté moteur : qui demande, à qui est quoi, les gestes, le direct | `docs/moteur/api-moi.md` |
 | La carte | Tuiles, lieux, adresses, itinéraires, données touristiques, avis, le limiteur des services | `docs/moteur/carte.md` |
 | La cage | Bubblewrap pour l'atelier, la Forge et les serveurs MCP ; Internet seulement | `docs/moteur/cage.md` |
+| Le bastion SSH | Les routes, le client SSH, la clé d'hôte, le masque, les commandes sensibles, l'enregistreur, la base `bastion`, le terminal web et le direct | `docs/moteur/bastion.md` |
 | La console | `/admin/` : ce que déclarent les facultés, les pages dessinées, les réglages, la console en MCP | `docs/moteur/console.md` |
 | Les droits | Qui peut quoi : un moteur de lignes, deux portes, un plafond ; les tableaux des canaux | `docs/moteur/droits.md`, `docs/moteur/canaux.md` |
 | Sa voix | `persona/voix.yaml`, ses clés, ce qui reste en dur exprès | `docs/moteur/voix.md` |
@@ -173,6 +174,7 @@ ordre (`app/composition.py`) :
 | `contacts` | L'annuaire de tous ceux qu'elle connaît, ses portraits, le juge des rapprochements | `docs/moteur/plugins/contacts.md` |
 | `agenda` | Les agendas (système, Google, Microsoft, CalDAV, iCal) : droits, écrire, rappels, invitations | `docs/moteur/plugins/agenda.md` |
 | `vault` | Le coffre de mots de passe : ce qu'elle en connaît, faire passer une entrée ou un code 2FA, ranger un mot de passe généré, les accords — sans jamais voir une valeur | `docs/moteur/plugins/vault.md` |
+| `bastion` | Les machines de chacun : les connaître à son niveau, y lancer une commande, lire ou écrire un fichier, rebondir sur une session ouverte, proposer des procédures — sur l'accord du propriétaire, sans jamais voir un secret | `docs/moteur/plugins/bastion.md` |
 
 Les tableaux de ses canaux (par où arrive une demande, ce qu'il laisse passer, comment ça part de tes comptes) ne
 sont pas un plugin : `docs/moteur/canaux.md`.

@@ -1,8 +1,7 @@
 # § 9. Ses partages
 
-Ce que tu partages (tes boîtes, tes comptes Teams, tes services, tes agendas, tes entrées du coffre), avec qui et à quel
-niveau ; ce qu'on
-te partage. Le code fait foi dans `app/me/sharing.py`, et pour chaque sorte dans le `sharing.py` de son domaine ; ce
+Ce que tu partages (tes boîtes, tes comptes Teams, tes services, tes agendas, tes entrées du coffre, tes machines), avec
+qui et à quel niveau ; ce qu'on te partage. Le code fait foi dans `app/me/sharing.py`, et pour chaque sorte dans le `sharing.py` de son domaine ; ce
 que le moteur en fait : `docs/moteur/api-moi.md`.
 
 | Route | Ce qu'elle fait |
@@ -33,6 +32,9 @@ que le moteur en fait : `docs/moteur/api-moi.md`.
 - Une entrée du coffre, ou une catégorie entière (ADR 0329), se partage à ses niveaux : `utiliser` (révéler, copier, le
   code 2FA), `modifier` (en plus, changer la valeur) ; elle paraît dans « Partagées avec moi » (§ 16). Sa base les
   tient : un opérateur les voit dans Réglages › Droits › Partages et les retire sur la fiche de l'entrée.
+- Une machine du bastion (ADR 0331) se partage à ses niveaux : `connecter` (s'y connecter sans voir aucun secret),
+  `administrer` (en plus, la régler) ; elle paraît dans ses Serveurs (§ 17), où elle se partage d'habitude (fiche ›
+  Accès, borné à un compte au besoin : un changement de niveau le garde). Sa base les tient, comme le coffre.
 
 ## Les routes
 
@@ -41,10 +43,11 @@ que le moteur en fait : `docs/moteur/api-moi.md`.
 - **`GET shares`** → `given` (ce que tu partages : `kind`, `key`, `title`, `person`, `name`, `level`) et `received` (ce
   qu'on te partage : `kind`, `key`, `title`, `level`, `owner_name`). Chacun dit aussi `level_label` (son niveau en
   mots) et `levels` (ceux que sa sorte permet, `{code, label}` : un service sans `preparer`, le coffre `utiliser` et
-  `modifier`) — ce qu'un écran propose pour le changer.
-- **`shares/set`** : `kind` (`mail`, `teams`, `mcp`, `agenda`, `coffre` ; pour un agenda, `key` est sa clé ; pour le
-  coffre, `entree:<n>` ou `categorie:<n>`), `key`, `person`, `level` (`lire`, `preparer`, `servir` ; pour le coffre,
-  `utiliser`, `modifier` ; vide : retirer).
+  `modifier`, une machine `connecter` et `administrer`) — ce qu'un écran propose pour le changer.
+- **`shares/set`** : `kind` (`mail`, `teams`, `mcp`, `agenda`, `coffre`, `serveurs` ; pour un agenda, `key` est sa
+  clé ; pour le coffre, `entree:<n>` ou `categorie:<n>` ; pour une machine, `machine:<n>`), `key`, `person`, `level`
+  (`lire`, `preparer`, `servir` ; pour le coffre, `utiliser`, `modifier` ; pour une machine, `connecter`,
+  `administrer` ; vide : retirer).
 - Partager va à une personne qui a un compte actif (400 sinon) ; retirer vaut aussi pour un compte fermé depuis.
   Toi-même : 400, pour partager comme pour retirer. Une ressource « à toi » à une de ses propriétaires : 400 (elle
   est déjà à elle). Une ressource qu'on te partage (un service aussi) : 403 ; ni à toi ni partagée : 404.

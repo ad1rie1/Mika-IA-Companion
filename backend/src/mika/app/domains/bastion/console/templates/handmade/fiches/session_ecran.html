@@ -1,0 +1,81 @@
+{# La fiche d'une session (app/domains/bastion/console/session.py ; la maquette : session-9268.html, session-9335.html,
+   session-9257.html). Avec un écran : le lecteur (lecture, vitesse, sauter les silences ; serveurs.js), sa frise, l'écran
+   rejoué — enregistré masqué —, puis ce que Mika y a fait sur son propre canal. Sans écran (une session de Mika, ou
+   passée sa garde) : ses commandes, dans l'ordre, et pourquoi. Ce qu'elle en a retenu : le résumé de ses actes, relu de
+   sa mémoire (memory ; vide : elle n'y a rien fait, ou l'a oublié). Jamais une valeur du coffre : une injection dit le nom
+   de son entrée. #}
+{% import "handmade/serveurs/_serveurs.html" as sv %}
+{% macro remembered() -%}
+<section class="now-card sv-remembered" aria-label="Ce qu'elle en a retenu">
+  <header class="now-card-head"><h2>Ce qu'elle en a retenu</h2></header>
+  {% for k in memory %}<blockquote class="sv-quote" title="{{ k.when }}">{{ k.text }}</blockquote>{% endfor %}
+  <p>un souvenir, en résumé ; ni la sortie ni le fichier n'entrent dans sa mémoire</p>
+</section>
+{%- endmacro %}
+{% macro step(x) -%}
+<li{% if x.pending %} class="sv-pending"{% endif %}>
+  <div class="sv-step-top"><time>{{ x.when }}</time><code class="sv-cmd">{{ x.text }}</code>{% if x.sensitive %}{{ sv.tag("sensible", "danger") }}{% endif %}{% if x.spotted %}{{ sv.tag("repérée à l'écran") }}{% endif %}<span class="grow"></span>{% if x.pending %}{{ sv.tag(x.said, "warn") }}{% if x.href %}<a href="{{ x.href }}">Examiner →</a>{% endif %}{% else %}{% if x.code %}{{ sv.tag(x.code, x.tone) }}{% endif %}{% if x.duration or x.granted %}<span class="now-muted">{{ x.duration }}{% if x.duration and x.granted %} · {% endif %}{% if x.granted %}accordée par {{ x.granted }}{% endif %}</span>{% endif %}{% endif %}</div>
+  {% if x.output %}<pre class="sv-out">{{ x.output }}</pre>{% endif %}
+</li>
+{%- endmacro %}
+<div class="now-page" data-tab="session/ecran">
+{% if screen %}
+  <div class="sv-wide" data-sv-player data-end="{{ end }}">
+    <section class="now-card" aria-label="L'écran">
+      <div class="sv-player">
+        <div class="sv-player-bar">
+          <button class="btn" type="button" data-sv-play>▶ Lecture</button>
+          <span class="sv-time" data-sv-time></span>
+          <nav class="seg" aria-label="Vitesse">{% for v in (1, 2, 4, 8) %}<a href="#" data-sv-speed="{{ v }}"{% if v == 1 %} aria-current="true"{% endif %}>× {{ v }}</a>{% endfor %}</nav>
+          <label class="sv-skip"><input type="checkbox" data-sv-skip checked> Sauter les silences</label>
+        </div>
+        <div class="sv-frise-box">
+          <svg class="sv-frise" viewBox="0 0 1000 26" preserveAspectRatio="none" role="img" aria-label="La frise de la session"><line class="track" x1="0" x2="1000" y1="13" y2="13"/><rect class="prog" data-sv-progress x="0" y="11" width="1000" height="4"/>{% for e in events %}<path class="mk {{ e.kind }}" d="M{{ e.x }},13h0.01"/><rect class="hit" x="{{ [e.x - 6, 0]|max }}" y="0" width="12" height="26"><title>{{ e.text }}</title></rect>{% endfor %}</svg>
+          <div class="sv-frise-ticks"><span>{{ start }}</span><span>{{ stop }}</span></div>
+        </div>
+        <p class="sv-term-head"><span>{{ term }}</span><span>l'écran tel qu'il a été enregistré, masqué{% if screen.cut %} · ses {{ screen.cut }} premières lignes ne sont pas montrées{% endif %}</span></p>
+        <pre class="sv-term tall" tabindex="0" aria-label="L'écran rejoué">{% for l in lines %}<span class="l{{ ' sys' if l.sys }}" data-t="{{ l.t }}">{% if l.parts %}<span class="p">{{ l.parts.who }}</span>:<span class="d">{{ l.parts.dir }}</span>{{ l.parts.end }}{{ l.parts.rest }}{% else %}{{ l.text }}{% endif %}{% for i in l.inj or () %} <span class="sv-inj">{{ i }}</span>{% endfor %}</span>{% endfor %}</pre>
+      </div>
+    </section>
+    <section class="now-card" aria-label="La frise">
+      <header class="now-card-head"><h2>La frise</h2><span class="person-count now-num">{{ events|length }}</span><p>Un clic y saute. Une injection dit le nom de l'entrée, jamais la valeur.</p></header>
+      <ol class="sv-events">{% for e in events %}
+        <li data-sv-jump="{{ e.t }}" tabindex="0" role="button"><time>{{ e.when }}</time><span class="k {{ e.kind }}" aria-hidden="true"></span><p>{% if e.kind in ("cmd", "mika") %}<code class="sv-cmd">{{ e.text }}</code>{% else %}{{ e.text }}{% endif %}{% if e.sub %}<small>{{ e.sub }}</small>{% endif %}</p></li>{% endfor %}
+      </ol>
+      <ul class="sv-legend"><li><span class="k"></span>une commande</li><li><span class="k inj"></span>une injection</li><li><span class="k mika"></span>{{ her }}</li><li><span class="k sys"></span>la connexion, la fenêtre</li></ul>
+    </section>
+  </div>
+  {% if hers %}
+  <section class="now-card sv-mika-card" id="mika">
+    <header class="now-card-head"><h2>{{ her }} sur cette session{% if children %} <span class="now-muted">· n° {{ children|join(", ") }}</span>{% endif %}</h2><span class="person-count now-num">{{ hers|length }}</span><p>Son propre canal dans la connexion : elle ne tape pas dans le terminal et ne s'authentifie pas. Ses sorties passent par le masque avant de lui revenir, bornées (le début et la fin).</p></header>
+    <ul class="sv-steps">{% for x in hers %}{{ step(x) }}{% endfor %}</ul>
+  </section>
+  {% endif %}
+  {% if memory %}{{ remembered() }}{% endif %}
+  {% if opened %}<p class="person-tab-note">Session ouverte : la console la relit jusqu'à la dernière minute enregistrée ({{ last }}), sans suivre l'écran en direct. La lecture s'arrête là.</p>{% endif %}
+{% else %}
+  <div class="sv-wide">
+    <section class="now-card" aria-label="Ses commandes">
+      <header class="now-card-head"><h2>{% if mine %}Ce qu'elle a fait{% else %}Ce qui s'y est fait{% endif %}</h2><span class="person-count now-num">{{ steps|length }}</span>
+        <p>{% if mine %}Pas d'écran : {{ her }} travaille commande par commande, sans terminal. Chaque sortie est gardée entière à l'enregistrement, masquée ; elle n'en a lu que le début et la fin.{% elif gone %}Son écran n'est plus gardé (ou n'a pas été enregistré) : restent les commandes repérées.{% else %}Les commandes de cette session.{% endif %}</p></header>
+      {% if steps %}<ol class="sv-steps">{% for x in steps %}{{ step(x) }}{% endfor %}</ol>
+      {% elif refused %}<p class="now-empty">Aucune commande n'est partie : la session a été refusée avant.</p>
+      {% else %}<p class="now-empty">Aucune commande.</p>{% endif %}
+    </section>
+    <div class="now-stack">
+      <section class="now-card" aria-label="Pourquoi">
+        <header class="now-card-head"><h2>Pourquoi</h2></header>
+        <ul class="sv-know">{% for w in why %}<li>{{ w.text }}<small>{{ w.small }}</small></li>{% endfor %}</ul>
+      </section>
+      {% if memory %}{{ remembered() }}{% endif %}
+      {% if hers %}
+      <section class="now-card sv-mika-card" id="mika">
+        <header class="now-card-head"><h2>{{ her }} sur cette session</h2><span class="person-count now-num">{{ hers|length }}</span></header>
+        <ul class="sv-steps">{% for x in hers %}{{ step(x) }}{% endfor %}</ul>
+      </section>
+      {% endif %}
+    </div>
+  </div>
+{% endif %}
+  <p class="person-tab-note">{{ kept }}</p>
+</div>

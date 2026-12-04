@@ -39,7 +39,7 @@ Comment `mika serve` démarre, ce que garde le dossier de données, quelles vari
   `sauvegardes.json`, l'éventuel `firebase-service-account.json`.
 - Ceux du cadre : `partages/`, `pieces/` (0700), `cache/` (jamais archivé). Ceux des domaines, déclarés par leur
   fiche avec ce que la sauvegarde en fait : `forge/`, `ateliers/`, `documentation/`, `mcp/`, `telephone/`,
-  `cartes/` (`docs/moteur/carte.md`).
+  `cartes/` (`docs/moteur/carte.md`), `bastion/` (0700 : les écrans des sessions SSH, `docs/moteur/bastion.md`).
 - Après une restauration, l'ancien contenu attend dans `.avant-restauration-…`.
 
 ## L'environnement (ADR 0250)

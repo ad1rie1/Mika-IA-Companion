@@ -1,0 +1,37 @@
+{# Outils › Serveurs › Machines (app/domains/bastion/console/tabs.py ; la maquette : machines.html) : la bande de
+   chiffres, « Les machines de », une ligne par machine — à qui et ses partages, son adresse, sa route, ce que Mika peut
+   y faire (souligné quand son tableau a des lignes au-dessus), ce qui y est ouvert, sa dernière activité. Ni secret ni
+   valeur : chacun ouvre son terminal dans son espace. #}
+{% import "handmade/serveurs/_serveurs.html" as sv %}
+{% from "_navigation.html" import pager as pages %}
+<div class="now-page" data-tab="serveurs/machines">
+  {{ sv.tiles(tiles) }}
+  <div class="sv-bar">{{ sv.chips(chips, "Les machines de") }}</div>
+  <section class="now-card hm-table-card table-block" aria-label="Machines">
+    {% if rows %}
+    <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Machines">
+      <table class="hm-table sv-rt sv-machines">
+        <thead><tr><th scope="col">Machine</th><th scope="col">À qui</th><th scope="col">Adresse</th><th scope="col">Route</th><th scope="col">Pour {{ her }}</th><th scope="col">Sessions ouvertes</th><th scope="col">Dernière activité</th></tr></thead>
+        <tbody>
+        {% for x in rows %}
+          <tr class="{{ 't-warn' if x.key_pending or x.waiting }}">
+            <td data-l="Machine">{{ sv.machine(x.m) }}{% if x.m.tags or x.key_pending or x.waiting %}<span class="sv-tags">{% for t in x.m.tags %}{{ sv.tag(t) }}{% endfor %}{% if x.key_pending %}{{ sv.tag("clé d'hôte à confirmer", "warn") }}{% endif %}{% if x.waiting %}{{ sv.tag(x.waiting ~ " accord" ~ ("s" if x.waiting > 1 else "") ~ " attend" ~ ("ent" if x.waiting > 1 else ""), "warn") }}{% endif %}</span>{% endif %}</td>
+            <td data-l="À qui">{{ sv.who(x.m.owner) }}{% for s in x.shares %}<small>partagée avec {% if s.who.href %}<a href="{{ s.who.href }}">{{ s.who.text }}</a>{% else %}{{ s.who.text }}{% endif %} · {{ s.level }}</small>{% endfor %}</td>
+            <td data-l="Adresse"><code>{{ x.m.host }}</code>{% if x.m.local %}<small>adresse locale{% if x.m.local_open %} · ouverte par un opérateur{% endif %}</small>{% endif %}</td>
+            <td data-l="Route">{{ x.routes }}</td>
+            <td data-l="Pour {{ her }}">{{ sv.lv(x.level) }}</td>
+            <td data-l="Ouvertes">{% for o in x.opened %}<a class="sv-st" href="{{ o.href }}"><span class="sv-dot ok live" aria-hidden="true"></span>{{ o.who }} depuis {{ o.since }}</a>{% else %}<span class="now-muted">—</span>{% endfor %}</td>
+            <td data-l="Dernière activité" class="fit">{{ x.last }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="hm-pager single">{{ pages(pager) }}</div>
+    {% else %}<p class="now-empty">{% if review %}Rien à regarder : aucune clé à confirmer, aucun accord qui attend.{% elif shared %}Aucune machine partagée.{% else %}Aucune machine : chacun déclare les siennes dans son espace (Serveurs).{% endif %}</p>{% endif %}
+    {{ sv.help("Comprendre cette liste", [
+      "Une machine est à la personne qui l'a déclarée ; elle peut la partager (Se connecter ou Administrer) à quelqu'un qui a un compte, qui s'y connecte alors sans jamais voir le secret. Ce que " ~ her ~ " peut y faire est réglé machine par machine (souligné en pointillé quand son tableau a des lignes au-dessus).",
+      "Une adresse locale ne se joint par la route serveur qu'à un opérateur, ou sur une machine qu'un opérateur a ouverte pour son propriétaire (Paramètres › Réseau local).",
+      "Un opérateur ne donne aucun accès ici : il retire (un partage, une validation, une clé remise à confirmer), ferme une session, ou rend une machine invisible pour " ~ her ~ "."]) }}
+  </section>
+</div>

@@ -1,0 +1,9 @@
+{# L'en-tête de la fiche d'une session (app/domains/bastion/console/session.py, ADR 0334, lot C2 ; la maquette :
+   session-9268.html) : qui, sur quelle machine, quand ; son état en étiquettes ; ses faits sur une ligne — le compte
+   par son identifiant et le nom de son entrée du coffre, jamais une valeur. La console met ses actions à droite
+   (« Couper son rebond », « Fermer la session » sous « ⋯ »). #}
+{% import "handmade/serveurs/_serveurs.html" as sv %}
+<div class="page-title">
+  <div class="page-title-row">{{ sv.pav(who, "big") }}<h1>{{ title }} <code>{{ key }}</code>, {{ when }} <span class="now-muted">· n° {{ number }}</span></h1><span class="badges">{% for text, tone in tags %}{{ sv.tag(text, tone) }}{% endfor %}</span></div>
+  <div class="head-facts">{% for k, v, href in facts %}<span><span class="k">{{ k }}</span>{% if href %}<a href="{{ href }}"><code>{{ v }}</code></a>{% else %}{{ v }}{% endif %}</span>{% endfor %}</div>
+</div>

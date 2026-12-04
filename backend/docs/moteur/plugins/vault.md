@@ -13,7 +13,7 @@ valeur. Le coffre lui-même (la base, les scellés, les versions, l'historique, 
 | Domaine | `app/domains/vault/` (réglages, câblage et entretien ; `port.py` : les bulles du chat, qui accepte une demande, « Partager durablement » depuis la carte ; l'API par personne, ses partages, sa console : `console/`, son aperçu : `preview.py`) |
 | Console | `docs/console/outils.md` (§ Coffres) |
 | Protocole | `docs/protocole-chat/serveur.md` (§ `speech`, les notes `vault` et `vault_code`) ; `docs/protocole-moi.md` |
-| Décisions | 0311, 0316, 0329 |
+| Décisions | 0311, 0316, 0329, 0332 |
 
 ## Les règles à ne pas casser
 
@@ -86,3 +86,18 @@ valeur. Le coffre lui-même (la base, les scellés, les versions, l'historique, 
   qu'il rend (ses résultats, ses erreurs).
 - **Les liens** (« Qui s'en sert ») : une app acceptée, un service qui prend l'entrée ; chacun compte ses envois
   (`Link.uses`). Le propriétaire les retire ; une app effacée, un service retiré les quittent.
+
+## La clé SSH et « Serveurs » (ADR 0332)
+
+- **Une clé SSH ne se tape pas** : le serveur en génère une (Ed25519, ou RSA 4096 pour une très vieille machine ; sans
+  phrase de passe par défaut, le sceau du serveur la protège, sinon celle que la personne donne, scellée à côté) ou en
+  importe une (OpenSSH, PEM ; Ed25519, RSA de 2048 bits au moins, ECDSA ; `adapters/vault/sshkeys.py`). Une clé
+  chiffrée dont l'ouverture coûterait trop (tours bcrypt, PBKDF2, scrypt au-delà des bornes de `check_cost`) est
+  refusée sans être ouverte ; l'import et l'ouverture tournent hors de la boucle. `create` refuse la sorte `ssh`, `edit` refuse de changer sa valeur. Sa clé privée et sa phrase de passe sont
+  scellées ; sa clé publique (une ligne d'`authorized_keys`) et son empreinte (`SHA256:…`) se lisent en clair.
+- **Le bastion l'ouvre par `unseal_ssh_key`**, au moment de se connecter : une seule ligne d'historique, vers la
+  machine. Elle compte dans `unseal_to_mask` (clé et phrase), qui rend aussi les anciennes versions d'une entrée :
+  un secret changé reste masqué là où l'ancien traîne encore.
+- **« Serveurs » naît au premier besoin** (une clé générée ou importée, `servers_category`), pas avec le coffre : un
+  coffre sans machine n'en a pas. Mika y est « sur ton accord » ; une entrée `root` y naît invisible, sauf niveau
+  donné. Son rôle la retrouve renommée ; supprimée, elle renaît au besoin suivant.

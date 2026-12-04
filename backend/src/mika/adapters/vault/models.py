@@ -4,12 +4,13 @@ Tout ce qui est scellé l'est par le sceau du serveur (``ports.vault.Sealer``) a
 jamais en clair une valeur, des notes, la graine d'un code 2FA, un champ scellé ni une ancienne valeur.
 
 - ``categories`` : une catégorie d'un coffre — à qui (la clé d'une personne), son nom, son icône, sa couleur, le niveau
-  de Mika par défaut, sa place ;
+  de Mika par défaut, sa place, son rôle (« Serveurs », créée par le serveur) ;
 - ``entries`` : une entrée — à qui, sa clé pour le code (unique dans le coffre de son propriétaire), sa sorte, son nom,
   sa catégorie (0 : aucune), son identifiant (en clair), ses sites (une liste JSON), sa valeur, ses notes et la
   graine de son code 2FA (scellées ; vide : rien), favori, le niveau propre de Mika (vide : celui de sa catégorie), sa
-  force, le numéro de sa valeur (``revision``), quand elle a été créée, changée, quand sa valeur a changé, et
-  l'entrée dont un import l'a dite doublon (``twin``) ;
+  force, le numéro de sa valeur (``revision``), quand elle a été créée, changée, quand sa valeur a changé,
+  l'entrée dont un import l'a dite doublon (``twin``), son icône ; une clé SSH, en plus, sa clé publique, son empreinte
+  et sa phrase de passe (scellée) ;
 - ``fields`` : ses champs en plus, dans l'ordre — un nom, scellé ou non, la valeur (scellée s'il l'est) ;
 - ``versions`` : ses anciennes valeurs, scellées, leur numéro, quand elles ont été posées puis remplacées ;
 - ``shares`` : le partage d'une entrée (``entry``) ou d'une catégorie (``category``) à une personne, à un niveau ;
@@ -75,6 +76,8 @@ class CategoryRow(VaultBase):
     level: Mapped[str] = mapped_column(Key(WORD), default="")
     position: Mapped[int] = mapped_column(default=0)
     created: Mapped[int] = mapped_column(default=0)
+    #: celle que le serveur a créée lui-même (``ports.vault.SERVERS_ROLE``) ; vide pour les autres (ADR 0332)
+    role: Mapped[str] = mapped_column(Key(WORD), default="")
 
 
 class EntryRow(VaultBase):
@@ -110,6 +113,11 @@ class EntryRow(VaultBase):
     twin: Mapped[int] = mapped_column(default=0)
     #: le nom de l'icône choisie (vide : ses initiales ; ADR 0330)
     icon: Mapped[str] = mapped_column(Key(STYLE), default="")
+    #: une clé SSH (ADR 0332) : sa clé publique et son empreinte (en clair : elles sont publiques), sa phrase de passe
+    #: (scellée ; vide : aucune) — sa clé privée est la valeur (``secret``)
+    public_key: Mapped[str] = mapped_column(LongText, default="")
+    fingerprint: Mapped[str] = mapped_column(LongText, default="")
+    passphrase: Mapped[str] = mapped_column(LongText, default="")
 
 
 class FieldRow(VaultBase):

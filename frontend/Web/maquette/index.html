@@ -31,6 +31,7 @@
 <link rel="stylesheet" href="ecrans/apps-kit.css">
 <link rel="stylesheet" href="ecrans/apps.css">
 <link rel="stylesheet" href="ecrans/coffre.css">
+<link rel="stylesheet" href="ecrans/serveurs.css">
 <script>
   /* Le thème avant le premier rendu : ?theme=dark|light, sinon le choix retenu, sinon le système. */
   (function () {
@@ -155,6 +156,7 @@
       <a href="#agenda" data-nav="agenda" title="Agenda" aria-label="Agenda"><svg class="ico"><use href="#i-agenda"/></svg><span>Agenda</span><b class="badge" data-count="agenda"></b></a>
       <a href="#contacts" data-nav="contacts" title="Contacts" aria-label="Contacts"><svg class="ico"><use href="#i-users"/></svg><span>Contacts</span></a>
       <a href="#coffre" data-nav="coffre" title="Coffre" aria-label="Coffre"><svg class="ico"><use href="#i-key"/></svg><span>Coffre</span></a>
+      <a href="#serveurs" data-nav="serveurs" title="Serveurs" aria-label="Serveurs"><svg class="ico"><use href="#i-server"/></svg><span>Serveurs</span><b class="badge" data-count="serveurs"></b></a>
       <a href="#carte" data-nav="carte" title="Carte" aria-label="Carte"><svg class="ico"><use href="#i-map"/></svg><span>Carte</span></a>
       <a href="#parametres" data-nav="parametres" title="Paramètres" aria-label="Paramètres"><svg class="ico"><use href="#i-settings"/></svg><span>Paramètres</span></a>
     </nav>
@@ -204,6 +206,7 @@
     <section class="screen" data-screen="agenda" hidden></section>
     <section class="screen" data-screen="contacts" hidden></section>
     <section class="screen" data-screen="coffre" hidden></section>
+    <section class="screen" data-screen="serveurs" hidden></section>
     <section class="screen" data-screen="carte" hidden></section>
     <section class="screen" data-screen="parametres" hidden></section>
   </main>
@@ -219,6 +222,7 @@
     <a href="#agenda" data-nav="agenda"><svg class="ico"><use href="#i-agenda"/></svg><span>Agenda</span><b class="badge" data-count="agenda"></b></a>
     <a href="#contacts" data-nav="contacts"><svg class="ico"><use href="#i-users"/></svg><span>Contacts</span></a>
     <a href="#coffre" data-nav="coffre" data-plus><svg class="ico"><use href="#i-key"/></svg><span>Coffre</span></a>
+    <a href="#serveurs" data-nav="serveurs" data-plus><svg class="ico"><use href="#i-server"/></svg><span>Serveurs</span></a>
     <a href="#apps" data-nav="apps" data-plus><svg class="ico"><use href="#i-apps"/></svg><span>Apps</span></a>
     <a href="#carte" data-nav="carte" data-plus><svg class="ico"><use href="#i-map"/></svg><span>Carte</span></a>
     <a href="#outils" data-nav="outils" data-plus><svg class="ico"><use href="#i-tools"/></svg><span>Outils</span></a>
@@ -279,6 +283,10 @@
 <script src="ecrans/coffre-donnees.js"></script>
 <script src="ecrans/coffre.js"></script>
 <script src="ecrans/coffre-ailleurs.js"></script>
+<script src="ecrans/serveurs-donnees.js"></script>
+<script src="ecrans/serveurs-terminal.js"></script>
+<script src="ecrans/serveurs.js"></script>
+<script src="ecrans/serveurs-ailleurs.js"></script>
 <script>M.start();</script>
 <script type="module" src="mika-vrm.js"></script>
 </body>

@@ -63,6 +63,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
 import fr.qwartz.mika.data.moi.Tone
+import fr.qwartz.mika.data.moi.servers.ServersForms
 import fr.qwartz.mika.data.moi.vault.VaultCategory
 import fr.qwartz.mika.data.moi.vault.VaultEntry
 import fr.qwartz.mika.data.moi.vault.VaultLevels
@@ -70,6 +71,8 @@ import fr.qwartz.mika.data.moi.vault.VaultSummary
 import fr.qwartz.mika.data.moi.vault.VaultViews
 import fr.qwartz.mika.data.moi.vault.VaultWords
 import fr.qwartz.mika.ui.Route
+import fr.qwartz.mika.ui.servers.GenerateKeySheet
+import fr.qwartz.mika.ui.servers.ImportKeySheet
 import fr.qwartz.mika.ui.shell.BarMenu
 import fr.qwartz.mika.ui.shell.BarNav
 import fr.qwartz.mika.ui.shell.CountPill
@@ -136,6 +139,9 @@ fun VaultScreen(graph: AppGraph, route: Route.Vault, nav: BarNav) {
                             MenuEntry(stringResource(R.string.vault_menu_generate), R.drawable.ic_m_refresh) { sheet = "generer" },
                             MenuEntry(stringResource(R.string.vault_menu_import), R.drawable.ic_m_upload) { shell.navigate(Route.VaultImport) },
                             MenuEntry(stringResource(R.string.vault_menu_category), R.drawable.ic_m_folder) { shell.navigate(Route.VaultCategory(0)) },
+                            // une clé SSH ne se tape pas (ADR 0332) : elle se génère ou s'importe
+                            MenuEntry(stringResource(R.string.sv_key_generate), R.drawable.ic_m_terminal) { sheet = "ssh-generer" },
+                            MenuEntry(stringResource(R.string.sv_key_import), R.drawable.ic_m_upload) { sheet = "ssh-importer" },
                             MenuEntry(
                                 stringResource(if (vm.sort == VaultViews.SORT_NAME) R.string.vault_menu_sort_name else R.string.vault_menu_sort_date),
                                 R.drawable.ic_m_sort,
@@ -159,6 +165,11 @@ fun VaultScreen(graph: AppGraph, route: Route.Vault, nav: BarNav) {
             InsecureNote(vm.deps.insecure(summary))
             VaultSearchField(vm.query, vm::search)
             if (!page && summary != null) ViewChips(vm.view, summary, open)
+            // la catégorie « Serveurs » (ADR 0332) : sous ses puces, Générer une clé SSH et Importer
+            val shownCategory = VaultWords.categoryOf(vm.view)?.let { id -> categories.firstOrNull { it.id == id } }
+            if (!page && shownCategory != null && shownCategory.name.trim().equals(ServersForms.SERVERS_CATEGORY, ignoreCase = true)) {
+                ServersCategoryKeys(secure = !vm.deps.insecure(summary), onGenerate = { sheet = "ssh-generer" }, onImport = { sheet = "ssh-importer" })
+            }
             PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = vm::pull, modifier = Modifier.fillMaxSize()) {
                 LoadBox(vm.listing, onRetry = vm::retry) { listing ->
                     VaultList(vm, listing, summary, page, onOpen = { x ->
@@ -179,6 +190,8 @@ fun VaultScreen(graph: AppGraph, route: Route.Vault, nav: BarNav) {
             sheet = ""
         }
         "generer" -> GeneratorSheet(vm.deps, summary, onUse = null, onDismiss = { sheet = "" })
+        "ssh-generer" -> GenerateKeySheet(graph, secure = !vm.deps.insecure(summary), onDismiss = { sheet = "" })
+        "ssh-importer" -> ImportKeySheet(graph, secure = !vm.deps.insecure(summary), onDismiss = { sheet = "" })
     }
 }
 

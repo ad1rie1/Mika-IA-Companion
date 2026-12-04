@@ -180,17 +180,19 @@ object Topics {
     const val APPS = "apps"
     /** Le coffre (ADR 0329) : ses entrées nommées par leur numéro ; sans clé, tout le coffre. */
     const val VAULT = "coffre"
+    /** Les serveurs (ADR 0331) : les machines nommées par leur numéro ; sans clé, tout le domaine. */
+    const val SERVERS = "serveurs"
 
     val ALL: List<String> = listOf(
         ME, MAIL, MAIL_DRAFTS, MAIL_WORK, TEAMS, TEAMS_REPLIES, TEAMS_WORK, PHONE, PHONE_POSITION, PHONE_PHONES,
-        CONTACTS, AGENDA, PROJECTS, TRIPS, SETTINGS, APPS, VAULT,
+        CONTACTS, AGENDA, PROJECTS, TRIPS, SETTINGS, APPS, VAULT, SERVERS,
     )
 
     /** La clé de chaque sujet qui en a une : ce qu'elle nomme (les autres disent tout leur domaine). */
     val KEYS: Map<String, String> = mapOf(
         MAIL to "boxes", MAIL_DRAFTS to "boxes", MAIL_WORK to "refs", TEAMS to "conversations",
         TEAMS_WORK to "conversations", PHONE to "conversations", AGENDA to "calendars", PROJECTS to "projects",
-        APPS to "apps", VAULT to "entries",
+        APPS to "apps", VAULT to "entries", SERVERS to "machines",
     )
 }
 
@@ -266,6 +268,7 @@ enum class ApprovalDecision(val wire: String) {
     ACCEPT(MikaProtocol.DECISION_ACCEPT),
     REFUSE(MikaProtocol.DECISION_REFUSE),
     SHARE(MikaProtocol.DECISION_SHARE),
+    TRENTE(MikaProtocol.DECISION_TRENTE),
 }
 
 @Serializable

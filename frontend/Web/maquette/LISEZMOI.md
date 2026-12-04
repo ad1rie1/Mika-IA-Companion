@@ -82,6 +82,24 @@ réutilisés, anciens). Posés par-dessus les écrans validés, sans les retouch
 
 **Validé le 2026-12-02** (ADR 0330) : dans le **Coffre**, l'**icône d'une entrée** et le **glisser-déposer** (`ecrans/coffre.js`, `coffre.css`). Une entrée prend une icône d'un jeu fermé (celles du cadre et du kit des apps, par thème), dans la couleur de sa catégorie, à la place de ses initiales ; on la choisit par le rond à gauche du nom dans le formulaire, ou en cliquant le grand rond de la fiche. Une entrée à toi se glisse de la liste sur une catégorie, « Hors catégorie » ou Favoris : la colonne montre où la déposer, son pied dit ce que ça change (ce que Mika en fera, qui la verra ou ne la verra plus), un toast offre « Annuler ». Une catégorie se glisse entre les autres pour les ranger. Sur un téléphone, rien ne glisse. États figés : `?glisser=edf>famille` (cible vide : Hors catégorie), `?ranger=dev>famille`, `?icones=free` (le formulaire, le jeu ouvert), `?choix=edf` (le choix depuis la fiche).
 
+**Proposé le 2026-12-02, pas encore validé** : l'écran **Serveurs** (`ecrans/serveurs.js`, `serveurs-terminal.js`,
+`serveurs.css`, `serveurs-donnees.js`, d'après `output/bastion/CONCEPTION.md` et le monde commun
+`output/bastion/MONDE.md`) — le bastion SSH, une rubrique après Coffre (sous « Plus » sur un téléphone). Mika ne mesure
+rien d'elle-même : aucun état mesuré à l'écran, aucune alerte (retirées le 2026-12-02). Trois onglets : **Machines** (la
+liste pleine largeur : à quoi elle sert, les sessions ouvertes et qui est connecté, la dernière session, les procédures
+à valider, le niveau de Mika, les partages ; « À voir » en tête), **Sessions** (toutes, par jour, et la recherche « qui
+a lancé… ? » qui saute au bon moment de l'enregistrement), **Terminal** (sessions en onglets, sombre ; en haut la
+machine, le compte, « par le serveur » à la place du futur sélecteur de route, **Injecter** et la présence de Mika ; le
+panneau « Mika » qui se replie, son canal, la carte d'accord, **Couper Mika** ; la première connexion du `pi` et son
+empreinte). La fiche d'une machine en onglets **Aperçu · Sessions · Procédures · Accès**, le **lecteur** d'une session
+(frise, vitesse, silences sautés), déclarer et modifier une machine, générer une clé SSH. Posés par-dessus les écrans
+validés, sans les retoucher (`ecrans/serveurs-ailleurs.js`) : le **chat** (`#chat/serveurs` : ta question de 13:04, ses
+deux commandes accordées et sa réponse de 13:07, son rebond, la carte d'une commande ; `?pro=1` ses commandes en direct,
+`?direct=1` la boucle qui attend la carte), le **Coffre** (catégorie « Serveurs », la sorte « Clé SSH ») et **Paramètres
+› Serveurs** (clés SSH, commandes sensibles, garde). États figés : `?vide=1`, `?declarer=1`, `?modifier=vps`,
+`?generer=1|2`, `?cherche=apt upgrade` ; au terminal `?panneau=0`, `?coupee=1`, `?accord=accorde|trente|refuse` (vaut
+aussi pour le chat), `?injecter=1`, `?plein=1`, `?confirmee=1` ; dans Paramètres `?sous=sensibles|garde`.
+
 ## L'ouvrir
 
 - **Avec la VRM** (servie en HTTP, depuis la racine du dépôt) :
@@ -118,6 +136,7 @@ mode pro), `?notes=1` (panneau des notes ouvert), et la route après `#` :
 | Paramètres | `#parametres/compte`, `#parametres/comptes-mail/pro`, `#parametres/teams`, `#parametres/telephones`, `#parametres/partages`, `#parametres/mcp/factures` ; `#parametres/agendas`, `#parametres/agendas/<compte>` (`systeme`, `lumen`, `google`, `outlook` en erreur, `feries`), `#parametres/agendas/brancher` et `/systeme`, `/google` (`/google/sans-appli` : l'application Google n'est pas réglée), `/microsoft`, `/caldav`, `/ical` |
 | Outils › Droits d'un agenda | `#outils/droits/ag-<agenda>` (`mon`, `travail`, `perso`, `famille`, `feries`, `lea`) |
 | Coffre | `#coffre/<vue>/<entrée>/<onglet>` — vue : `tout`, `favoris`, `cat-<catégorie>` (`perso`, `famille`, `travail`, `banque`, `achats`, `social`, `dev`), `recus`, `partages`, `sante` ; onglet : `partages`, `historique`. Par exemple `#coffre/tout/edf`, `#coffre/cat-perso/edf/historique`, `#coffre/cat-famille/wifi/partages`, `#coffre/cat-dev/github` (code 2FA), `#coffre/sante/leboncoin`, `#coffre/recus/disney` ; et `#chat/coffre`, `#parametres/mcp/factures` |
+| Serveurs | `#serveurs/machines` (la liste), `#serveurs/machines/<machine>/<onglet>` — machine : `nas`, `vps` (une procédure à valider, Mika y rebondit), `build` (par rebond), `pi` (clé d'hôte à confirmer), `nuc-lea` (de Léa) ; onglet : `sessions`, `procedures` (`/purger`, la proposée), `acces`. `#serveurs/sessions` (et `?cherche=apt upgrade`), le lecteur `#serveurs/sessions/<session>[/<seconde>]` (`vps-hier-2241`, `build-hier-1820`, `nas-0300`, `vps-1305`), `#serveurs/terminal/vps`, `#serveurs/terminal/pi` ; et `#chat/serveurs`, `#coffre/cat-serveurs/nas-mika`, `#parametres/serveurs` |
 
 ## Les notes
 
@@ -152,6 +171,7 @@ et pas dans l'interface, que la maquette dit ce qui n'existe pas encore.
 | `ecrans/<écran>.js` et `.css` | un écran chacun : chat, outils, mail, teams, telephone, carte, parametres (et `carte-fond.js`, le fond de France, généré) |
 | `ecrans/agenda.js`, `agenda.css`, `agenda-donnees.js` | l'écran Agenda (proposé le 2026-11-23) et ses données d'exemple ; `agenda-parametres.js`, `agenda-droits.js`, `agenda-chat.js` le posent sur Paramètres, Outils › Droits et le chat |
 | `ecrans/coffre.js`, `coffre.css`, `coffre-donnees.js` | le Coffre (proposé le 2026-12-01) et ses données d'exemple ; `coffre-ailleurs.js` le pose sur le chat et Paramètres › Services MCP |
+| `ecrans/serveurs.js`, `serveurs-terminal.js`, `serveurs.css`, `serveurs-donnees.js` | Serveurs (proposé le 2026-12-02) : la liste, la fiche, les sessions ; le terminal et le lecteur ; le monde fictif de `output/bastion/MONDE.md` ; `serveurs-ailleurs.js` le pose sur le chat, le Coffre et Paramètres |
 | `ecrans/agenda-description.js`, `agenda-description.css` | « À quoi il sert » (proposé le 2026-11-30, ADR 0328), posé sur Paramètres › Agendas et l'Agenda |
 | `ecrans/projets2.js`, `-travail.js`, `-diagramme.js`, `-code.js`, `-doc.js`, `-suite.js` | l'écran Projets, seconde maquette : le socle (les trois zones, les formulaires, le panneau qui s'ouvre), « À faire », la grille et la Vue d'ensemble ; Objectifs, Tickets et « Modifier le projet » ; le diagramme des objectifs (leur avancement, ou leur place dans le temps) ; Code ; Documentation (Pages, Images, Décisions, et le petit rendu Markdown de la lecture) ; Activité, Dépendances, Listes |
 | `ecrans/projets2.css`, `projets2-zones.css` | ses styles : le cadre et les morceaux partagés ; les trois zones, les formulaires et les vues refaites (l'éditeur à nos couleurs, le graphique, le schéma) |

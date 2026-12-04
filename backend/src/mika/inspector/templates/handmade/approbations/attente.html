@@ -108,7 +108,7 @@
       {% if p.follow %}<input type="hidden" name="suivante" value="{{ p.follow }}">{% endif %}
       {% if p.kind %}<input type="hidden" name="sorte" value="{{ p.kind }}">{% endif %}
       {% if p.tab %}<input type="hidden" name="file" value="{{ p.tab }}">{% endif %}
-      <p class="note warn"><b>Seul son propriétaire en décide : {{ p.waits_for }}.</b>C'est son coffre : la carte attend dans son chat. La console la montre sans Approuver ; tu peux seulement l'arrêter. <button class="btn quiet small danger" name="decision" value="stop">Arrêter la demande</button></p>
+      <p class="note warn"><b>Seul son propriétaire en décide : {{ p.waits_for }}.</b> La carte attend dans son chat. La console la montre sans Approuver ; tu peux seulement l'arrêter. <button class="btn quiet small danger" name="decision" value="stop">Arrêter la demande</button></p>
     </form>
     {% else %}
     <form method="post" action="{{ PREFIX }}/approbations" class="approve-form">

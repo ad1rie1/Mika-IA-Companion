@@ -558,3 +558,11 @@ def test_a_number_cited_by_the_journal_is_never_given_again(store):
     link = store.link(second, LINK_APP, "releves", ME)
     store.unlink(link.id, ME)
     assert store.link(second, LINK_APP, "releves", ME).id != link.id
+
+
+def test_the_mask_of_an_entry_keeps_its_old_values(store):
+    """Après un changement, l'ancienne valeur peut traîner encore (une copie laissée sur une machine, un historique
+    distant) : ce qui sert au masque la garde (relecture F du bastion, M10)."""
+    entry_id = edf(store)
+    store.edit(entry_id, EntryChange(secret=OLD), ME)
+    assert {PASSWORD, OLD} <= set(store.unseal_to_mask(entry_id))

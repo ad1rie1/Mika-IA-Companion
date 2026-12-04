@@ -201,4 +201,12 @@ class ApprovalsTest {
         assertEquals(6, messages.take(6).toSet().size)
         assertEquals("Décision non prise : rien n'est parti.", Approvals.resultMessage("ok"))
     }
+
+    @Test fun `30 min accordées sur un serveur se disent, sauf les commandes sensibles (ADR 0333)`() {
+        val thirty = Approvals.resultMessage(MikaProtocol.APPROVAL_APPROVED, ApprovalDecision.TRENTE)
+        assertTrue(thirty, thirty.contains("30 min") && thirty.contains("sauf les commandes sensibles"))
+        assertEquals("Accepté : la demande part.", Approvals.resultMessage(MikaProtocol.APPROVAL_APPROVED, ApprovalDecision.ACCEPT))
+        assertFalse(Approvals.resultMessage(MikaProtocol.APPROVAL_REJECTED, ApprovalDecision.TRENTE).contains("30 min"))
+        assertEquals("trente", ApprovalDecision.TRENTE.wire)
+    }
 }

@@ -1,7 +1,7 @@
 # La console : Outils
 
 « Que peut-elle faire, et pour qui ? » : Ses outils (les siens, ceux venus d'ailleurs, ce que tu prêtes à un agent), les
-Apps forgées et les Coffres.
+Apps forgées, les Coffres et les Serveurs (leur fiche à part : `docs/console/outils/serveurs.md`).
 
 | | |
 |---|---|

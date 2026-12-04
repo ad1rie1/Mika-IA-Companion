@@ -1,0 +1,31 @@
+{# Réglages › Droits › Serveurs (app/domains/bastion/console/rights.py, ADR 0333, 0334, lot C2 ; la maquette :
+   droits.html#d-serveurs) : une colonne par personne — chaque machine, son niveau (la ligne par défaut de son tableau),
+   ses lignes, avec qui elle est partagée ; « régler » ouvre le tableau des tiennes ici même, « lire » dit qui règle les
+   autres. Puis ce qu'aucune ligne n'ouvre. Les partages des machines sont avec ceux des autres domaines, dans le
+   sous-onglet Partages (app/domains/bastion/sharing.py). Les droits exacts de la personne choisie se lisent sous
+   chaque ligne. #}
+{% import "handmade/serveurs/_serveurs.html" as sv %}
+{# la page des droits ne charge pas la feuille des serveurs : ce sous-onglet l'apporte (comme les coffres, la leur) #}
+<link rel="stylesheet" href="{{ PREFIX }}/static/handmade/serveurs.css?v={{ ASSET_VERSION }}">
+{% if people %}
+<div class="sv-rgrid">
+  {% for p in people %}
+  <section class="sv-rcol" aria-label="Les machines de {{ p.name }}">
+    <h3>{{ sv.pav(p.pav) }}{{ p.name }}{% if p.me %} <span class="now-tag owner">toi</span>{% endif %}</h3>
+    <ul class="sv-rlist">
+      {% for x in p.rows %}
+      <li>
+        <span><a href="{{ x.m.href }}"><code>{{ x.m.key }}</code></a> <small>· {{ x.sub }}</small>{% if x.exact %}<small class="sv-exact"> · {{ x.exact }}</small>{% endif %}</span>
+        {{ sv.lv(x.level) }}
+        {% if x.edit %}<a class="rights-link" href="{{ x.edit }}">régler</a>{% elif x.detail %}<a class="sv-ro" href="{{ x.detail }}" title="{{ x.ro }}">lire</a>{% else %}<span class="sv-ro" title="{{ x.ro }}">lire</span>{% endif %}
+      </li>
+      {% else %}
+      <li><span class="now-muted">aucune machine</span><span></span><span></span></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+</div>
+<p class="sv-tools"><span class="now-muted">Ce qu'aucune ligne n'ouvre</span>{% for f in floors %}<span>{{ f }}</span>{% endfor %}</p>
+<p class="now-muted sv-foot">Une procédure validée qui a une heure tourne à son heure, même « Sur accord » : ses commandes sont connues.</p>
+{% else %}<p class="now-muted">Aucune machine encore : chacun déclare les siennes dans son espace.</p>{% endif %}

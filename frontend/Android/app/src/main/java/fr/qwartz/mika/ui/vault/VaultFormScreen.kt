@@ -189,7 +189,10 @@ private fun FormBody(vm: VaultFormViewModel, ready: FormReady, route: Route.Vaul
         if (f.kind == VaultKinds.LOGIN) {
             Field(stringResource(R.string.vault_login), f.login, { v -> vm.edit { it.copy(login = v.take(VaultLimits.LOGIN)) } }, error = e["login"], placeholder = stringResource(R.string.vault_form_login_hint))
         }
-        if (f.kind != VaultKinds.NOTE) {
+        // une clé SSH ne se tape pas (ADR 0332) : ni sa clé privée ni ses sites ici, seulement son nom, sa catégorie,
+        // ses notes
+        if (f.kind == VaultKinds.SSH) LockNote(stringResource(R.string.vault_form_ssh_sealed))
+        if (f.kind != VaultKinds.NOTE && f.kind != VaultKinds.SSH) {
             val shown = see || vm.drawn
             OutlinedTextField(
                 value = f.secret,

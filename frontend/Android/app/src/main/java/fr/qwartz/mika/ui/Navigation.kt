@@ -13,8 +13,8 @@ import kotlinx.serialization.builtins.ListSerializer
 /**
  * Les écrans d'une session ouverte. La connexion n'en fait pas partie : c'est la session qui la montre.
  *
- * Les rubriques du tiroir (ADR 0235, 0296, 0298, 0309, 0322, 0329) sont [isTopLevel] : le chat, Projets, Apps, Mail,
- * Teams, Agenda, Carte, Téléphone, Contacts, Coffre, Outils, Paramètres.
+ * Les rubriques du tiroir (ADR 0235, 0296, 0298, 0309, 0322, 0329, 0331) sont [isTopLevel] : le chat, Projets, Apps,
+ * Mail, Teams, Agenda, Carte, Téléphone, Contacts, Coffre, Serveurs, Outils, Paramètres.
  * Les autres s'ouvrent par-dessus l'écran qui les montre (un mail, un fil, un voyage, une page de réglages).
  */
 @Serializable
@@ -246,6 +246,38 @@ sealed interface Route {
     @Serializable @SerialName("vault_import")
     data object VaultImport : Route
 
+    // ── Serveurs (ADR 0331–0334) ────────────────────────────────────────
+    /** La rubrique : [tab] `machines` (et « À voir ») ou `sessions` (et la recherche dans les commandes). */
+    @Serializable @SerialName("servers")
+    data class Servers(val tab: String = "machines") : Route
+
+    /** La fiche d'une machine ; [tab] : `apercu`, `sessions`, `procedures`, `acces`. */
+    @Serializable @SerialName("server_machine")
+    data class ServerMachine(val id: Int, val tab: String = "apercu") : Route
+
+    /** Déclarer une machine ([id] 0) ou modifier la machine [id]. */
+    @Serializable @SerialName("server_form")
+    data class ServerForm(val id: Int = 0) : Route
+
+    /** Une procédure [id] de la machine [machine]. */
+    @Serializable @SerialName("server_procedure")
+    data class ServerProcedure(val id: Int, val machine: Int) : Route
+
+    /** Écrire une procédure ([id] 0) ou la modifier, sur la machine [machine]. */
+    @Serializable @SerialName("server_procedure_form")
+    data class ServerProcedureForm(val machine: Int, val id: Int = 0) : Route
+
+    /**
+     * Le terminal d'une machine, avec son compte [account] (0 : le premier) ; [terminal] : la session déjà ouverte par
+     * l'app qu'il montre (0 : en ouvrir une). Aucune valeur ni aucune clé ne passe par une route.
+     */
+    @Serializable @SerialName("server_terminal")
+    data class ServerTerminal(val machine: Int, val account: Int = 0, val terminal: Long = 0) : Route
+
+    /** Le lecteur d'une session ; [at] : la seconde où se placer (-1 : au début), [atMs] : l'instant d'une commande. */
+    @Serializable @SerialName("server_session")
+    data class ServerSession(val id: Int, val at: Double = -1.0, val atMs: Long = 0) : Route
+
     // ── Outils, recherche, fichiers ─────────────────────────────────────
     /** [tab] : `droits`, `services`, `accords`. */
     @Serializable @SerialName("tools")
@@ -262,7 +294,7 @@ sealed interface Route {
 /** Une rubrique du tiroir : on y arrive depuis le chat, et « retour » y ramène. */
 val Route.isTopLevel: Boolean
     get() = this == Route.Chat || this is Route.Projects || this == Route.Apps || this == Route.Mail || this == Route.Teams || this == Route.Agenda ||
-        this is Route.Carte || this is Route.Phone || this == Route.Contacts || this is Route.Vault || this is Route.Tools ||
+        this is Route.Carte || this is Route.Phone || this == Route.Contacts || this is Route.Vault || this is Route.Servers || this is Route.Tools ||
         this == Route.Settings
 
 /**

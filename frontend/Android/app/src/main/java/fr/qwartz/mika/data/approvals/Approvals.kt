@@ -99,6 +99,7 @@ object Approvals {
             waiting == ApprovalDecision.ACCEPT -> "Accord envoyé…"
             waiting == ApprovalDecision.REFUSE -> "Refus envoyé…"
             waiting == ApprovalDecision.SHARE -> "Partage envoyé…"
+            waiting == ApprovalDecision.TRENTE -> "Accord de 30 min envoyé…"
             !online -> "Hors ligne : tu pourras décider au retour de la connexion."
             expired -> "Le délai est passé : seul le refus reste possible."
             blocked != null -> null // la raison est dite juste au-dessus
@@ -161,8 +162,10 @@ object Approvals {
     }
 
     /** Ce que dit le sort d'une décision. Un statut inconnu n'est jamais un succès. */
-    fun resultMessage(status: String): String = when (status) {
-        MikaProtocol.APPROVAL_APPROVED -> "Accepté : la demande part."
+    fun resultMessage(status: String, decision: ApprovalDecision? = null): String = when (status) {
+        MikaProtocol.APPROVAL_APPROVED ->
+            if (decision == ApprovalDecision.TRENTE) "Accordé pour 30 min sur cette machine, sauf les commandes sensibles."
+            else "Accepté : la demande part."
         MikaProtocol.APPROVAL_REJECTED -> "Refusé : rien ne partira."
         MikaProtocol.APPROVAL_UNKNOWN -> "Cette demande n'attend plus rien : déjà décidée, ou inconnue."
         MikaProtocol.APPROVAL_CHANGED -> "Ce qui partirait a changé : relis la carte avant de décider."

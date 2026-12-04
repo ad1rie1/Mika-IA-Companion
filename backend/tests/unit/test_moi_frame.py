@@ -53,12 +53,21 @@ def test_no_route_hides_another():
     ne doit décider de rien : une adresse faite pour une route — ses paramètres remplis — n'est prise par aucune
     route essayée avant elle."""
     routes = MeApi(None, None).routes()  # type: ignore[arg-type]
-    assert len({(r.path, tuple(sorted(r.methods or ()))) for r in routes}) == len(routes), "une route déclarée deux fois"
+    # un WebSocket d'un domaine (le terminal des serveurs) n'a pas de méthode : il se compte sous « WS »
+    said = [(r.path, tuple(sorted(getattr(r, "methods", None) or ("WS",)))) for r in routes]
+    assert len(set(said)) == len(routes), "une route déclarée deux fois"
     hidden = []
     for i, r in enumerate(routes):
         path = re.sub(r"\{[^}:]+:path\}", "a/b", re.sub(r"\{[^}:]+:int\}", "7", r.path))
         path = re.sub(r"\{[^}]+\}", "x", path)
-        for method in sorted((r.methods or set()) - {"HEAD"}):
+        methods = getattr(r, "methods", None)
+        if methods is None:  # un WebSocket : aucune route HTTP ne le prend, ni lui une d'elles
+            scope = {"type": "websocket", "path": path, "root_path": ""}
+            first = next(j for j, other in enumerate(routes) if other.matches(scope)[0] == Match.FULL)
+            if first != i:
+                hidden.append(f"WS {r.path} est pris par {routes[first].path}")
+            continue
+        for method in sorted(methods - {"HEAD"}):
             scope = {"type": "http", "method": method, "path": path, "root_path": ""}
             first = next(j for j, other in enumerate(routes) if other.matches(scope)[0] == Match.FULL)
             if first != i:

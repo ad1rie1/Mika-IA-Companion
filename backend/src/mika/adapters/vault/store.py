@@ -43,7 +43,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from mika.adapters.changes import Changes, Listener
 from mika.adapters.database import Target, as_target
-from mika.adapters.vault import generator, lists, totp
+from mika.adapters.vault import generator, lists, sshkeys, totp
 from mika.adapters.vault.models import (
     HOST,
     NAME,
@@ -104,12 +104,17 @@ from mika.ports.vault import (
     OUTCOMES,
     RESTORED,
     REVEALED,
+    ROOT_LOGIN,
     SECRET_MAX,
+    SENT,
+    SERVERS_CATEGORY,
+    SERVERS_ROLE,
     SERVICE_PREFIX,
     SHARE_RANK,
     SHARED,
     SHOW,
     SKIP,
+    SSH_KEY,
     STARTERS,
     UNLINKED,
     UNSHARED,
@@ -150,9 +155,10 @@ from mika.vocab.access import SELF
 
 C, E, F, V, S, K, L, H = CategoryRow, EntryRow, FieldRow, VersionRow, ShareRow, CardRow, LinkRow, HistoryRow
 
-#: ce que ``unseal`` ouvre d'une entrée : sa valeur, ses notes, la graine de son code 2FA (son adresse ``otpauth://``)
-SECRET, NOTES, TOTP = "secret", "notes", "totp"
-PARTS = (SECRET, NOTES, TOTP)
+#: ce que ``unseal`` ouvre d'une entrée : sa valeur, ses notes, la graine de son code 2FA (son adresse ``otpauth://``),
+#: la phrase de passe d'une clé SSH
+SECRET, NOTES, TOTP, KEY_PASSPHRASE = "secret", "notes", "totp", "passphrase"
+PARTS = (SECRET, NOTES, TOTP, KEY_PASSPHRASE)
 US_PER_S = 1_000_000
 #: ce qui se lit d'un coup dans une liste ``IN``
 CHUNK = 500
@@ -330,11 +336,13 @@ class VaultStore:
             return ""
         if kind == NOTE:
             raise VaultError("une note sécurisée n'a pas de code 2FA")
+        if kind == SSH_KEY:
+            raise VaultError("une clé SSH n'a pas de code 2FA")
         return totp.uri(totp.parse(text))
 
     @staticmethod
     def _strength(kind: str, value: str) -> str:
-        return "" if kind == NOTE else strength(value)
+        return "" if kind in (NOTE, SSH_KEY) else strength(value)
 
     # ── des lignes aux valeurs ──
     def _entries(self, s: Session, rows: Sequence[EntryRow]) -> list[Entry]:
@@ -352,7 +360,8 @@ class VaultStore:
                       favorite=bool(r.favorite), level=r.level or None, created=int(r.created or 0),
                       updated=int(r.updated or 0), changed=int(r.changed or 0), revision=int(r.revision or 1),
                       versions=counts.get(r.id, 0), strength=r.strength or "", twin=int(r.twin or 0),
-                      icon=r.icon or "")
+                      icon=r.icon or "", public_key=r.public_key or "", fingerprint=r.fingerprint or "",
+                      has_passphrase=bool(r.passphrase))
                 for r in rows]
 
     def _note(self, s: Session, row: EntryRow, act: Act, action: str, *, host: str = "", outcome: str = "",
@@ -390,11 +399,13 @@ class VaultStore:
                 raise VaultError(f"la catégorie « {name} » existe déjà")
         return name
 
-    def _add_category(self, s: Session, owner: str, name: str, icon: str, color: str, level: str) -> CategoryRow:
+    def _add_category(self, s: Session, owner: str, name: str, icon: str, color: str, level: str, *,
+                      role: str = "") -> CategoryRow:
         name = self._check_category_name(s, owner, name)
         last = s.scalar(select(func.max(C.position)).where(C.owner == owner))
         row = C(owner=owner, name=name, icon=fit(icon.strip(), STYLE), color=fit(color.strip(), STYLE),
-                level=_level(level) or NEW_CATEGORY_LEVEL, position=int(last or 0) + 1, created=self._now())
+                level=_level(level) or NEW_CATEGORY_LEVEL, position=int(last or 0) + 1, created=self._now(),
+                role=role)
         s.add(row)
         s.flush()
         return row
@@ -464,6 +475,25 @@ class VaultStore:
                 self._changed(owner)
         return self.categories(owner)
 
+    def _servers(self, s: Session, owner: str) -> CategoryRow:
+        """« Serveurs » (ADR 0332), retrouvée par son rôle, ou créée — sous un autre nom si une catégorie à soi porte
+        déjà le sien."""
+        row = s.scalar(select(C).where(C.owner == owner, C.role == SERVERS_ROLE).order_by(C.id))
+        if row is not None:
+            return row
+        name, icon, color, level = SERVERS_CATEGORY
+        taken = {fold(n) for n in s.scalars(select(C.name).where(C.owner == owner))}
+        wanted, n = name, 2
+        while fold(wanted) in taken:
+            wanted, n = f"{name} ({n})", n + 1
+        self._changed(owner)
+        return self._add_category(s, owner, wanted, icon, color, level, role=SERVERS_ROLE)
+
+    def servers_category(self, owner: str) -> Category:
+        owner = self._owner(owner)
+        with self._writing() as s:
+            return _category(self._servers(s, owner))
+
     # ── ses entrées ──
     def entries(self, owner: str, *, category: int | None = None, text: str = "") -> list[Entry]:
         owner = self._owner(owner)
@@ -494,7 +524,7 @@ class VaultStore:
             raise VaultError(f"sorte d'entrée inconnue : « {draft.kind[:20]} »")
         name = _text(draft.name, NAME_MAX, "nom", required=True)
         key = self._free_key(draft.key, name, taken)
-        self._category_of(s, owner, draft.category)
+        category = self._category_of(s, owner, draft.category)
         value = generator.generate(draft.generate) if draft.generate is not None else draft.secret
         if len(value) > SECRET_MAX or len(draft.notes) > SECRET_MAX:
             raise VaultError(f"valeur trop longue (au plus {SECRET_MAX} caractères)")
@@ -503,7 +533,7 @@ class VaultStore:
         row = E(owner=owner, key=key, kind=draft.kind, name=name, category=int(draft.category or 0),
                 login=_text(draft.login, LOGIN_MAX, "identifiant"), sites=json.dumps(list(sites_of(draft.sites))),
                 secret=self._seal(value), notes=self._seal(draft.notes), totp=self._seal(self._totp(draft.totp,
-                draft.kind)), favorite=bool(draft.favorite), level=_level(draft.level),
+                draft.kind)), favorite=bool(draft.favorite), level=_root_level(category, draft.login, draft.level),
                 strength=self._strength(draft.kind, value), revision=1, created=now, updated=now,
                 changed=changed or now, twin=int(twin), icon=fit(draft.icon.strip(), STYLE))
         s.add(row)
@@ -521,6 +551,45 @@ class VaultStore:
             self._note(s, row, act, CREATED)
             self._changed(owner, (row.id,))
             return self._entries(s, [row])[0]
+
+    # ── ses clés SSH (ADR 0332) : elles ne se tapent pas ──
+    def _ssh_entry(self, owner: str, name: str, act: Act, make: Callable[[str], sshkeys.SshKey], *, key: str,
+                   category: int | None, login: str, level: str | None, passphrase: str, action: str,
+                   detail: str) -> Entry:
+        owner = self._owner(owner)
+        name = _text(name, NAME_MAX, "nom", required=True)
+        login = _text(login, LOGIN_MAX, "identifiant")
+        with self._writing() as s:
+            place = self._servers(s, owner) if category is None else self._category_of(s, owner, int(category))
+            code = self._free_key(key, name, self._keys(s, owner))
+            made = make(code)
+            now = self._now()
+            row = E(owner=owner, key=code, kind=SSH_KEY, name=name, category=place.id if place is not None else 0,
+                    login=login, sites="[]", secret=self._seal(made.private), notes="", totp="", favorite=False,
+                    level=_root_level(place, login, level), strength="", revision=1, created=now, updated=now,
+                    changed=now, twin=0, icon="", public_key=made.public_key, fingerprint=made.fingerprint,
+                    passphrase=self._seal(passphrase if made.encrypted else ""))
+            s.add(row)
+            s.flush()
+            self._note(s, row, act, action, detail=detail)
+            self._changed(owner, (row.id,))
+            return self._entries(s, [row])[0]
+
+    def generate_ssh_key(self, owner: str, name: str, act: Act, *, key: str = "", category: int | None = None,
+                         login: str = "", comment: str = "", level: str | None = None, kind: str = sshkeys.ED25519,
+                         passphrase: str = "") -> Entry:
+        made = sshkeys.generate(comment, kind=kind, passphrase=passphrase)  # hors du verrou : une RSA prend son temps
+        return self._ssh_entry(owner, name, act, lambda code: made if comment else sshkeys.commented(made, code),
+                               key=key, category=category, login=login, level=level, passphrase=passphrase,
+                               action=CREATED, detail=f"clé SSH {made.algorithm} générée"[:DETAIL_MAX])
+
+    def import_ssh_key(self, owner: str, name: str, private_key: str, act: Act, *, passphrase: str = "",
+                       key: str = "", category: int | None = None, login: str = "", comment: str = "",
+                       level: str | None = None) -> Entry:
+        found = sshkeys.load(private_key, passphrase, comment)  # lue une fois, avant : une clé illisible n'écrit rien
+        return self._ssh_entry(owner, name, act, lambda code: found if comment else sshkeys.commented(found, code),
+                               key=key, category=category, login=login, level=level, passphrase=passphrase,
+                               action=IMPORTED, detail=f"clé SSH {found.algorithm}"[:DETAIL_MAX])
 
     def _push_version(self, s: Session, row: EntryRow, now: int) -> None:
         """La valeur en cours va aux versions (son scellé tel quel) ; au-delà de ``VERSIONS_MAX``, les plus vieilles
@@ -607,6 +676,10 @@ class VaultStore:
             if change.twin is not None:
                 row.twin = int(change.twin)
             value = generator.generate(change.generate) if change.generate is not None else change.secret
+            if value is not None and row.kind == SSH_KEY:
+                raise VaultError("une clé SSH ne se tape pas : on en génère ou on en importe une autre")
+            if ("categorie" in parts or "identifiant" in parts) and change.level is None and not row.level:
+                row.level = _root_level(self._category_of(s, row.owner, row.category), row.login, None)
             if value is not None:
                 if len(value) > SECRET_MAX:
                     raise VaultError(f"valeur trop longue (au plus {SECRET_MAX} caractères)")
@@ -641,7 +714,8 @@ class VaultStore:
             row = E(owner=src.owner, key=self._free_key("", name, self._keys(s, src.owner)), kind=src.kind, name=name,
                     category=int(src.category or 0), login=src.login, sites=src.sites, secret=src.secret,
                     notes=src.notes, totp=src.totp, favorite=False, level=src.level, strength=src.strength,
-                    revision=1, created=now, updated=now, changed=int(src.changed or now), twin=0, icon=src.icon or "")
+                    revision=1, created=now, updated=now, changed=int(src.changed or now), twin=0, icon=src.icon or "",
+                    public_key=src.public_key or "", fingerprint=src.fingerprint or "", passphrase=src.passphrase or "")
             s.add(row)
             s.flush()
             for f in s.scalars(select(F).where(F.entry == src.id).order_by(F.position, F.id)):  # scellé à scellé
@@ -688,7 +762,8 @@ class VaultStore:
             raise VaultError(f"partie inconnue : « {part[:20]} »")
         with self._writing() as s:
             row = self._row(s, entry_id)
-            value = self._open({SECRET: row.secret, NOTES: row.notes, TOTP: row.totp}[part])
+            value = self._open({SECRET: row.secret, NOTES: row.notes, TOTP: row.totp,
+                                KEY_PASSPHRASE: row.passphrase}[part])
             self._note(s, row, act, action, host=host, outcome=OK if host else "",
                        detail="" if part == SECRET else part)
             self._changed(row.owner, (row.id,), (act.who,))
@@ -728,13 +803,25 @@ class VaultStore:
             self._changed(row.owner, (row.id,), (act.who,))
             return found
 
+    def unseal_ssh_key(self, entry_id: int, act: Act, *, host: str = "", action: str = SENT) -> tuple[str, str]:
+        with self._writing() as s:
+            row = self._row(s, entry_id)
+            if row.kind != SSH_KEY:
+                raise VaultError("cette entrée n'est pas une clé SSH")
+            private, passphrase = self._open(row.secret), self._open(row.passphrase or "")
+            self._note(s, row, act, action, host=host, outcome=OK if host else "")
+            self._changed(row.owner, (row.id,), (act.who,))
+            return private, passphrase
+
     def unseal_to_mask(self, entry_id: int) -> tuple[str, ...]:
         with self._reading() as s:
             row = s.get(E, int(entry_id))
             if row is None:
                 return ()
-            sealed = [row.secret, *s.scalars(select(F.value).where(F.entry == row.id, F.sealed.is_(True)))]
-        return tuple(v for v in (self._open_or_none(t) for t in sealed if t) if v)
+            sealed = [row.secret, row.passphrase or "",
+                      *s.scalars(select(F.value).where(F.entry == row.id, F.sealed.is_(True))),
+                      *s.scalars(select(V.value).where(V.entry == row.id))]  # l'ancien peut traîner encore
+        return tuple(dict.fromkeys(v for v in (self._open_or_none(t) for t in sealed if t) if v))
 
     # ── ses partages ──
     def shares(self, *, owner: str | None = None, person: str | None = None, entry: int | None = None,
@@ -993,7 +1080,7 @@ class VaultStore:
             if r.secret:
                 if r.strength == WEAK:
                     flags[r.id].add(HEALTH_WEAK)
-                if at - int(r.changed or r.created or at) > OLD_US:
+                if r.kind != SSH_KEY and at - int(r.changed or r.created or at) > OLD_US:
                     flags[r.id].add(HEALTH_OLD)
             if r.kind == LOGIN and not r.totp and any(_offers_2fa(site) for site in json_values(r.sites)):
                 flags[r.id].add(HEALTH_2FA)
@@ -1152,6 +1239,16 @@ class VaultStore:
             return n
 
 
+def _root_level(category: CategoryRow | None, login: str, level: str | None) -> str:
+    """Le niveau propre d'une entrée qu'on range : celui donné ; sinon, dans « Serveurs », ``root`` naît invisible
+    (ADR 0332) ; sinon aucun (celui de sa catégorie)."""
+    if level is not None:
+        return _level(level)
+    if category is not None and category.role == SERVERS_ROLE and (login or "").strip() == ROOT_LOGIN:
+        return INVISIBLE
+    return ""
+
+
 def _clip_field(d: ExtraDraft) -> ExtraDraft:
     return ExtraDraft(name=(d.name.strip() or "Champ")[:FIELD_NAME_MAX], value=(d.value or "")[:SECRET_MAX],
                       sealed=d.sealed)
@@ -1178,7 +1275,7 @@ class _Twins:
 
 def _category(r: CategoryRow) -> Category:
     return Category(r.id, r.owner, r.name, r.icon, r.color, r.level or NEW_CATEGORY_LEVEL, int(r.position or 0),
-                    int(r.created or 0))
+                    int(r.created or 0), r.role or "")
 
 
 def _share(r: ShareRow) -> Share:
