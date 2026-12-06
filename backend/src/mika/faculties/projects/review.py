@@ -54,6 +54,7 @@ from mika.faculties.projects.atelier import (
     RunArgs,
     open_views,
     program_time_left,
+    read_lines,
     view_target,
     ws_list,
     ws_read,
@@ -453,7 +454,8 @@ async def review_list(args: ListArgs, ctx: Any) -> Any:
 @PROJECTS.tool("review_read", description=phrase("projects.review.tools.read"),
                label=phrase("projects.review.tools.read_label"), args=ReadArgs, bundle=BUNDLE, episodes=EPISODES)
 async def review_read(args: ReadArgs, ctx: Any) -> Any:
-    """Lire un fichier du commit relu — une lecture, dans sa copie."""
+    """Lire un fichier du commit relu — une lecture, dans sa copie, comme ``ws_read`` : par lignes numérotées, à
+    partir d'une ligne et sur tant de lignes (ADR 0344), de quoi citer la ligne d'un constat."""
     got = await _copy(ctx)
     if isinstance(got, ToolResult):
         return got
@@ -461,9 +463,10 @@ async def review_read(args: ReadArgs, ctx: Any) -> Any:
     if view_target(p, args.path) is not None:
         return await ws_read(args, ctx)
     try:
-        return await port.copy_read(p.id, sha, args.path)
+        text = await port.copy_read(p.id, sha, args.path)
     except (OutsideWorkshop, FileNotFoundError) as exc:
         return ToolResult(ok=False, content=phrase("projects.workshop.refused", error=exc))
+    return read_lines(args.path, text, args.offset, args.limit)
 
 
 @PROJECTS.tool("review_run", description=phrase("projects.review.tools.run"),

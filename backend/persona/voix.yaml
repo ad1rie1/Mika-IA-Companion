@@ -3977,7 +3977,9 @@ projects:
         Lister les fichiers du commit que tu relis (path : un dossier ; vide : la racine). Une lecture, dans une
         copie de ce commit.
       list_label: Relire — lister le commit relu
-      read: Lire un fichier du commit que tu relis. Une lecture, dans une copie de ce commit.
+      read: >-
+        Lire un fichier du commit que tu relis, ses lignes numérotées (offset et limit pour un gros fichier) : de
+        quoi citer la ligne d'un constat. Une lecture, dans une copie de ce commit.
       read_label: Relire — lire un fichier
       run: >-
         Lancer une commande dans une copie du commit que tu relis (ses tests, son programme), sans réseau, pour

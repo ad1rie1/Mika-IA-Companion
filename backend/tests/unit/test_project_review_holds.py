@@ -21,7 +21,7 @@ import pytest
 
 from mika.contracts import projects as c
 from mika.faculties.projects import milestones, pulls, review, work
-from mika.faculties.projects.atelier import PushArgs, project_push
+from mika.faculties.projects.atelier import PushArgs, project_push, read_lines
 from mika.faculties.projects.faculty import (
     PULL_REQUEST_CAPABILITY,
     REFRAMED,
@@ -41,6 +41,7 @@ from mika.kernel.faculty import ToolResult
 from mika.ports.workshop import PULL_MERGED, PULL_OPEN, REVIEW_CHANGES
 from mika.runtime.operations import initial_values, perform
 from mika.vocab.episodes import project_target
+from mika.vocab.phrasebook import phrase
 from tests.unit.test_project_milestones import reach_all
 from tests.unit.test_project_pulls import NO_RUN, URL, _report, _start
 from tests.unit.test_project_reviews import (
@@ -270,6 +271,7 @@ def test_review_tools_read_and_run_in_a_copy_of_the_commit_and_good_needs_a_read
         ctx = _tool_context(kernel, pid, "review_verdict", reviewing=True)
         out["listed"] = await review.review_list(review.ListArgs(), ctx)
         out["read"] = await review.review_read(review.ReadArgs(path="carnet.md"), ctx)
+        out["from"] = await review.review_read(review.ReadArgs(path="carnet.md", offset=2), ctx)
         out["draft"] = await review.review_read(review.ReadArgs(path="brouillon.md"), ctx)
         out["ran"] = await review.review_run(review.RunArgs(argv=["pytest", "-q"]), ctx)
         out["where"] = (list(atelier.copy_ran), list(atelier.ran), atelier.copies[pid][0])
@@ -295,7 +297,9 @@ def test_review_tools_read_and_run_in_a_copy_of_the_commit_and_good_needs_a_read
     out, sha, pid = live(tmp_path, scenario)
     assert len(sha) == 40
     # le commit épinglé, pas l'arbre : ni le fichier nouveau, ni la ligne pas enregistrée
-    assert "carnet.md" in out["listed"] and "brouillon" not in out["listed"] and out["read"] == "Jour 1\n"
+    assert "carnet.md" in out["listed"] and "brouillon" not in out["listed"]
+    assert out["read"] == read_lines("carnet.md", "Jour 1\n", 1, 0) and out["read"].endswith("     1\tJour 1")
+    assert out["from"] == phrase("projects.workshop.read_past", path="carnet.md", total=1)  # ses lignes, pas l'arbre
     assert isinstance(out["draft"], ToolResult) and not out["draft"].ok
     assert out["ran"].ok and out["where"] == ([(pid, sha, ("pytest", "-q"))], [], sha)  # rien dans l'atelier
     assert not out["unread"].ok and not out["unread"].ends and "sans diff lu" in out["unread"].content
