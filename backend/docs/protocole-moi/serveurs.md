@@ -119,9 +119,11 @@ registre des sessions : `docs/moteur/bastion.md`. Les clés SSH sont des entrée
   "machine"}`. **`…/modifier`** : ces champs, sauf `level` (400 : **`…/niveau`**, au propriétaire) ; `host`, `port`
   et `routes` changés par un partage : 403 → la fiche.
   **`…/supprimer`** : ses comptes, partages, sessions, écrans et procédures partent ; ses terminaux se ferment.
-- **Un compte** : `user`, `entry` (une entrée du coffre à toi ou partagée avec toi, un identifiant, une clé d'API ou
-  une clé SSH), `people_only` (le changer : au propriétaire), `note`. Un partage borné à un compte part avec lui ; un
-  identifiant ou une entrée changés, ou le compte retiré, ramènent ses procédures validées à `proposee`.
+- **Un compte** : `entry` (une entrée du coffre à toi ou partagée avec toi, un identifiant, une clé d'API ou une clé
+  SSH), `people_only` (le changer : au propriétaire), `note`. Son identifiant (`user` dans les réponses) est celui de
+  l'entrée (ADR 0342) : une entrée sans identifiant est refusée (400), un `user` envoyé est ignoré, et changer
+  l'identifiant dans le coffre change le compte. Un partage borné à un compte part avec lui ; une entrée ou son
+  identifiant changés, ou le compte retiré, ramènent ses procédures validées à `proposee`.
 - **`cle-hote/confirmer`** (au propriétaire) : `fingerprint` → `host_key` ; la confirmée d'avant devient `remplacee`.
   **`cle-hote/oublier`** : elle repasse à confirmer.
 - **`sensibles/ajouter`** (`pattern`, `why`) ; **`sensibles/retirer`** (`key` : une de la liste de départ, qui ne

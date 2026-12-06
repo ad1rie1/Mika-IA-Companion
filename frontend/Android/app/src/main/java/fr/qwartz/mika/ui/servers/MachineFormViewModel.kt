@@ -170,7 +170,7 @@ class MachineFormViewModel(val deps: ServersDeps) : ViewModel() {
     /** Une entrée choisie pour un compte ; l'identifiant vide prend celui de l'entrée. */
     fun pickEntry(row: Int, e: VaultEntry) {
         editAccount(row) { a ->
-            a.copy(entry = e.id, entryName = e.name, entryKind = e.kind, user = a.user.ifBlank { e.login.take(ServersForms.USER_MAX) })
+            a.copy(entry = e.id, entryName = e.name, entryKind = e.kind, user = e.login.trim())
         }
     }
 
@@ -183,7 +183,7 @@ class MachineFormViewModel(val deps: ServersDeps) : ViewModel() {
             pickEntry(empty.row, e)
         } else {
             val row = nextRow++
-            edit { it.copy(accounts = it.accounts + AccountDraft(row = row, user = e.login.take(ServersForms.USER_MAX), entry = e.id, entryName = e.name, entryKind = e.kind)) }
+            edit { it.copy(accounts = it.accounts + AccountDraft(row = row, user = e.login.trim(), entry = e.id, entryName = e.name, entryKind = e.kind)) }
         }
     }
 

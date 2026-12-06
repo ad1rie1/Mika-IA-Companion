@@ -11,7 +11,7 @@ faut, sans jamais voir un secret. Le socle (la base, le client SSH, le masque, l
 | Contrat | `contracts/bastion.py` (`BastionRule`, `RIGHTS_SORT`, les capacités `bastion.run`, `bastion.sensitive`, `bastion.propose`, `GRANT_CHOICE`, les événements `bastion.acted`, `bastion.granted`, `bastion.scheduled`, `DONE_REASON`) |
 | Ports | `ports/bastion.py` (`BastionPort`, `BastionHands`, `Order`, `Outcome`, `OpenSessions`) |
 | Domaine | `app/domains/bastion/` (`hands.py` : ses mains ; `sessions.py` : le registre des sessions ouvertes ; `port.py` : qui décide, « Accorder 30 min » ; `options.py` : ses réglages d'exploitation ; `settings.py` : les tableaux de la sorte `serveurs` ; `wiring.py` : câblage, entretien, ce que le plugin reçoit des réglages ; `console/` : Outils › Serveurs, `docs/console/outils/serveurs.md`) |
-| Décisions | 0165, 0311, 0316, 0331, 0332, 0333, 0334 |
+| Décisions | 0165, 0311, 0316, 0331, 0332, 0333, 0334, 0342 |
 
 Ses outils (le paquet `bastion`, en tête-à-tête) : `server_list` (ses machines, les sessions ouvertes de la personne
 où elle peut rebondir), `server_run` (une commande ; deux minutes par défaut, `background` pour une longue, relue
@@ -26,8 +26,10 @@ ensuite dans l'historique), `server_read` et `server_write` (SFTP), `server_proc
   son code) ; la sortie reste dans la base, masquée et bornée, et dans l'écran enregistré : sa section l'y relit. Ce
   qu'elle garde d'une machine se lit donc de son niveau (`kept_of`) : là où elle agit, ses actes en résumé, un
   souvenir personnel ; ailleurs, rien. Ce n'est pas un réglage.
-- **Ses mains ouvrent au dernier moment, après le commit** (`hands.py`) : le secret du compte juste avant de se
-  connecter, chaque référence juste avant d'envoyer, relues à leur niveau à ce moment-là. Le masque de ce qui revient
+- **Ses mains ouvrent au dernier moment, après le commit** (`hands.py`) : l'identifiant et le secret du compte, lus
+  dans son entrée du coffre juste avant de se connecter (ADR 0342 : la base n'en garde qu'un reflet, que
+  `Hands.follow_vault` recopie à chaque écriture du coffre ; un identifiant changé que personne n'a revu ne la fait
+  pas partir), chaque référence juste avant d'envoyer, relues à leur niveau à ce moment-là. Le masque de ce qui revient
   couvre les valeurs envoyées, les secrets de tous les comptes de la machine et de ses rebonds, et le coffre de la
   personne pour qui elle agit et du propriétaire, anciennes versions comprises (un fichier relu peut rendre ce qu'une
   autre fois y a écrit). Ce qu'elle relit de la base (l'historique, sa section, ce qui est revenu) repasse par ce

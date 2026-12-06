@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -152,7 +153,7 @@ fun MachineFormScreen(graph: AppGraph, route: Route.ServerForm) {
         }, onGenerate = { sheet = SHEET_GENERATE }, onDismiss = { sheet = "" })
         SHEET_GENERATE -> GenerateKeySheet(
             graph, ready.secure,
-            login = vm.draft.accounts.firstOrNull { it.user.isNotBlank() && it.entry <= 0 }?.user.orEmpty(),
+            needsLogin = true,
             onMade = vm::useMade,
             onDismiss = { sheet = "" },
         )
@@ -212,7 +213,6 @@ private fun FormBody(vm: MachineFormViewModel, ready: MachineFormReady, operator
                 // « réservé aux personnes » : au propriétaire seul, un compte neuf compris (une machine neuve est à toi)
                 canPeopleOnly = m == null || m.can.peopleOnly,
                 ownerName = m?.let { ServersWords.whoName(it.owner, full = true) }.orEmpty(),
-                onUser = { v -> vm.editAccount(a.row) { it.copy(user = v.take(ServersForms.USER_MAX)) } },
                 onEntry = { onEntry(a.row) },
                 onPeopleOnly = { v -> vm.editAccount(a.row) { it.copy(peopleOnly = v) } },
                 onDrop = { vm.dropAccount(a.row) },
@@ -326,14 +326,14 @@ private fun TagsField(tags: List<String>, onAdd: (String) -> Unit, onDrop: (Stri
     }
 }
 
-/** Un compte : son identifiant, son entrée du coffre (choisie dans une feuille), « réservé aux personnes », ✕. */
+/** Un compte : son entrée du coffre (choisie dans une feuille), qui en dit l'identifiant (ADR 0342), « réservé aux
+ *  personnes », ✕. */
 @Composable
 private fun AccountRow(
     a: AccountDraft,
     enabled: Boolean,
     canPeopleOnly: Boolean,
     ownerName: String,
-    onUser: (String) -> Unit,
     onEntry: () -> Unit,
     onPeopleOnly: (Boolean) -> Unit,
     onDrop: () -> Unit,
@@ -344,10 +344,6 @@ private fun AccountRow(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
         Column(Modifier.padding(vertical = 6.dp)) {
-            SetField(
-                stringResource(R.string.sv_form_user), a.user, onUser, placeholder = stringResource(R.string.sv_form_user_hint),
-                mono = true, keyboard = KeyboardType.Ascii, max = ServersForms.USER_MAX, enabled = enabled,
-            )
             Surface(
                 onClick = onEntry,
                 enabled = enabled,
@@ -365,6 +361,15 @@ private fun AccountRow(
                             if (a.entry > 0) ServersWords.clean(a.entryName.ifBlank { "#${a.entry}" }) else stringResource(R.string.sv_form_secret_pick),
                             style = MaterialTheme.typography.bodyLarge, fontWeight = if (a.entry > 0) FontWeight.Medium else null, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
+                        if (a.entry > 0) {
+                            val ok = ServersForms.hasLogin(a.user)
+                            Text(
+                                if (ok) ServersWords.clean(a.user.trim()) else stringResource(R.string.sv_form_no_login),
+                                fontFamily = if (ok) FontFamily.Monospace else null, style = MaterialTheme.typography.bodySmall,
+                                color = if (ok) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                     MIcon(R.drawable.ic_m_chev_down, null, size = 18.dp)
                 }
@@ -406,15 +411,16 @@ private fun EntrySheet(vm: MachineFormViewModel, account: AccountDraft?, onPick:
                     if (e.value.isEmpty()) ServersNote(stringResource(R.string.sv_entry_none), icon = null)
                     for (x in e.value) {
                         val on = account?.entry == x.id
+                        val ok = ServersForms.hasLogin(x.login)  // sans identifiant, elle ne fait pas de compte (ADR 0342)
                         SetItem(
                             icon = null,
                             title = ServersWords.clean(x.name),
                             subtitle = listOfNotNull(
+                                if (ok) ServersWords.clean(x.login.trim()) else stringResource(R.string.sv_form_no_login),
                                 ServersForms.entryKindWords(x.kind),
-                                x.login.takeIf { it.isNotBlank() }?.let(ServersWords::clean),
                                 if (!x.mine) stringResource(R.string.sv_entry_of, ServersWords.firstName(x.ownerName)) else null,
                             ).joinToString(" · "),
-                            onClick = { onPick(x) },
+                            onClick = if (ok) ({ onPick(x) }) else null,
                             lead = { EntryAvatar(x, 36.dp) },
                             trailing = { if (on) MIcon(R.drawable.ic_m_check, stringResource(R.string.sv_chosen), tint = MaterialTheme.colorScheme.primary) },
                         )

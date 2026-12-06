@@ -287,9 +287,8 @@
     <string name="sv_form_add_account">Ajouter un compte</string>
     <string name="sv_form_no_account">Aucun compte : tu pourras en ajouter un plus tard.</string>
     <string name="sv_form_drop_account">Retirer ce compte</string>
-    <string name="sv_form_user">Compte</string>
-    <string name="sv_form_user_hint">deploy</string>
-    <string name="sv_form_secret">Son secret, au coffre</string>
+    <string name="sv_form_secret">Son entrée du coffre</string>
+    <string name="sv_form_no_login">sans identifiant : ajoute-le dans le coffre</string>
     <string name="sv_form_secret_pick">Choisir une entrée du coffre</string>
     <string name="sv_form_people_only">Réservé aux personnes</string>
     <string name="sv_form_people_only_help">Mika ne s\'en sert jamais, même « Seule » sur la machine.</string>
@@ -302,8 +301,8 @@
     <string name="sv_form_foot_edit">Le secret reste dans le coffre : la machine renvoie à l\'entrée.</string>
     <string name="sv_form_unknown">Rien n\'a pu être enregistré : vérifie les champs.</string>
     <string name="sv_form_account_refused">La machine est déclarée, mais pas le compte %1$s : %2$s</string>
-    <string name="sv_entry_title">Le secret du compte</string>
-    <string name="sv_entry_note">Catégorie « Serveurs » d\'abord. Le secret reste dans le coffre : la machine renvoie à l\'entrée.</string>
+    <string name="sv_entry_title">L\'entrée du compte</string>
+    <string name="sv_entry_note">Son identifiant et sa façon de se connecter (mot de passe, clé SSH) sont ceux de l\'entrée : changés dans le coffre, le compte suit. Catégorie « Serveurs » d\'abord.</string>
     <string name="sv_entry_none">Aucune entrée qui s\'authentifie dans ton coffre.</string>
     <string name="sv_entry_of">de %1$s</string>
 
@@ -312,8 +311,9 @@
     <string name="sv_key_name_hint">NAS · mika</string>
     <string name="sv_key_import_name_hint">Mon portable</string>
     <string name="sv_key_kind_help">Ed25519, sauf pour une très vieille machine.</string>
-    <string name="sv_key_login">Le compte qui s\'en servira</string>
-    <string name="sv_key_login_help">Facultatif : il va dans le commentaire de la clé publique.</string>
+    <string name="sv_key_login">Son identifiant sur la machine</string>
+    <string name="sv_key_login_help">Le compte qui s\'en sert le prend ici ; il va aussi dans le commentaire de la clé publique.</string>
+    <string name="sv_key_login_needed">Requis : le compte de la machine le prend dans le coffre.</string>
     <string name="sv_key_passphrase">Une phrase de passe</string>
     <string name="sv_key_passphrase_help">Facultative : la clé ne quitte jamais le serveur.</string>
     <string name="sv_key_passphrase_field">Phrase de passe</string>

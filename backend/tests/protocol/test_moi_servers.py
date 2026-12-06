@@ -38,8 +38,9 @@ def servers(world):  # noqa: F811
     return client, live, live.kernel.ports["bastion"], live.kernel.ports["vault"]
 
 
-def entry(client, name: str = "Compte admin", key: str = "admin", secret: str = SECRET) -> dict:
-    r = post(client, "/coffre/entrees/creer", {"kind": "login", "name": name, "key": key, "login": "admin",
+def entry(client, name: str = "Compte admin", key: str = "admin", secret: str = SECRET, login: str = "admin") -> dict:
+    """Une entrée du coffre : son identifiant sera celui du compte qui s'en sert (ADR 0342)."""
+    r = post(client, "/coffre/entrees/creer", {"kind": "login", "name": name, "key": key, "login": login,
                                                "secret": secret})
     assert r.status_code == 200, r.text
     return r.json()["entry"]
@@ -52,8 +53,8 @@ def machine(client, name: str = "NAS", key: str = "nas", **more) -> dict:
     return r.json()["machine"]
 
 
-def account(client, m: dict, e: dict, user: str = "admin", **more) -> int:
-    r = post(client, f"/serveurs/machines/{m['id']}/comptes/creer", {"user": user, "entry": e["id"], **more})
+def account(client, m: dict, e: dict, **more) -> int:
+    r = post(client, f"/serveurs/machines/{m['id']}/comptes/creer", {"entry": e["id"], **more})
     assert r.status_code == 200, r.text
     return r.json()["account"]
 
@@ -113,9 +114,9 @@ def test_a_machine_is_seen_by_its_owner_and_its_shares_and_no_one_else(servers):
     login(client, "adrien")
     post(client, f"/serveurs/machines/{m['id']}/partager", {"person": lea, "level": "administrer"})
     login(client, "lea")
-    hers = entry(client, name="Son compte", key="sien")
+    hers = entry(client, name="Son compte", key="sien", login="lea")
     allowed = {"edit": ("/modifier", {"purpose": "ses sauvegardes"}),
-               "account": ("/comptes/creer", {"user": "lea", "entry": hers["id"]}),
+               "account": ("/comptes/creer", {"entry": hers["id"]}),
                "procedure": ("/procedures/creer", {"name": "Mises à jour", "steps": ["apt update"]})}
     assert set(statuses(client, m, allowed).values()) == {200}
     owner_only = {k: v for k, v in writes.items() if k in ("level", "sensitive", "share", "delete", "host_key")}
@@ -179,18 +180,23 @@ def test_the_owner_s_secrets_only_go_to_the_host_he_confirmed(servers):
 
 def test_validating_a_procedure_is_about_what_its_owner_read(servers):
     """ADR 0333 : valider porte sur l'empreinte lue (ses commandes, son compte) ; changée depuis, 409 et rien n'est
-    validé. Un compte qui change (son identifiant, son secret) ramène la procédure validée à « proposée »."""
+    validé. Un compte qui change (son entrée du coffre, ou l'identifiant de celle-ci, ADR 0342) ramène la procédure
+    validée à « proposée »."""
     client, live, store, _vault = servers
     lea = second_person(client, live)
     m = machine(client)
-    a = account(client, m, entry(client))
+    e = entry(client)
+    a = account(client, m, e)
     post(client, f"/serveurs/machines/{m['id']}/partager", {"person": lea, "level": "administrer"})
     proc = post(client, f"/serveurs/machines/{m['id']}/procedures/creer",
                 {"name": "Mises à jour", "steps": ["apt update"]}).json()["procedure"]
     read = client.get(SERVERS + f"/machines/{m['id']}").json()["procedures"][0]
 
-    login(client, "lea")  # elle change le compte sous lequel la procédure partirait, après sa lecture
-    assert post(client, f"/serveurs/machines/{m['id']}/comptes/{a}/modifier", {"user": "root"}).status_code == 200
+    login(client, "lea")  # elle met une autre entrée sous la procédure, après sa lecture : son identifiant vient avec
+    root = entry(client, name="Root", key="root", login="root")
+    assert post(client, f"/serveurs/machines/{m['id']}/comptes/{a}/modifier", {"entry": root["id"], "user": "x"}
+                ).status_code == 200
+    assert store.account(a).user == "root"  # celui de l'entrée : un « user » envoyé ne compte pas
 
     login(client, "adrien")
     stale = post(client, f"/serveurs/procedures/{proc['id']}/valider", {"seen": read["seen"]})
@@ -200,9 +206,28 @@ def test_validating_a_procedure_is_about_what_its_owner_read(servers):
     assert post(client, f"/serveurs/procedures/{proc['id']}/valider", {"seen": again["seen"]}).json()["ok"]
     assert store.procedure(proc["id"]).account == a  # le compte lu est figé
 
-    login(client, "lea")
-    assert post(client, f"/serveurs/machines/{m['id']}/comptes/{a}/modifier", {"user": "admin"}).status_code == 200
-    assert store.procedure(proc["id"]).state == "proposee"
+    login(client, "lea")  # l'identifiant changé dans le coffre : le compte le suit, la procédure se revalide
+    assert post(client, f"/coffre/entrees/{root['id']}/modifier", {"login": "toor"}).status_code == 200
+    assert store.account(a).user == "toor" and store.procedure(proc["id"]).state == "proposee"
+
+
+def test_an_account_takes_its_login_from_its_vault_entry(servers):
+    """ADR 0342 : l'identifiant d'un compte est celui de son entrée du coffre ; une entrée sans identifiant ne fait
+    pas de compte ; changé dans le coffre, le compte le suit (un « user » envoyé est ignoré)."""
+    client, _live, store, _vault = servers
+    m = machine(client)
+    bare = entry(client, name="Sans identifiant", key="nu", login="")
+    r = post(client, f"/serveurs/machines/{m['id']}/comptes/creer", {"entry": bare["id"], "user": "root"})
+    assert r.status_code == 400 and "n'a pas d'identifiant" in r.text, r.text
+    e = entry(client, login="deploy")
+    a = account(client, m, e, user="root")
+    assert store.account(a).user == "deploy"
+    assert post(client, f"/coffre/entrees/{e['id']}/modifier", {"login": "ops"}).status_code == 200
+    seen = client.get(SERVERS + f"/machines/{m['id']}").json()["accounts"]
+    assert [x["user"] for x in seen] == ["ops"]
+    other = account(client, m, entry(client, name="Autre", key="autre", login="backup"))
+    assert post(client, f"/coffre/entrees/{e['id']}/modifier", {"login": "backup"}).status_code == 200
+    assert (store.account(a).user, store.account(other).user) == ("ops", "backup")  # déjà pris : il ne bouge pas
 
 
 def test_sessions_are_read_by_their_person_and_all_by_the_owner(servers):
@@ -329,9 +354,9 @@ def test_no_response_carries_a_secret(servers):
     lea = second_person(client, live)
     m = machine(client)
     e = entry(client)
-    key = post(client, "/coffre/cles-ssh/generer", {"name": "Clé du NAS", "login": "admin"}).json()["entry"]
+    key = post(client, "/coffre/cles-ssh/generer", {"name": "Clé du NAS", "login": "sauvegarde"}).json()["entry"]
     account(client, m, e)
-    account(client, m, key, user="sauvegarde", people_only=True)
+    account(client, m, key, people_only=True)
     post(client, f"/serveurs/machines/{m['id']}/partager", {"person": lea, "level": "connecter"})
     pages = ["", "/reglages", "/accords", "/sessions", "/commandes", f"/machines/{m['id']}",
              f"/machines/{m['id']}/sessions"]

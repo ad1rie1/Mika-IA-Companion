@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Machine, MachineDetail, ServersSummary, Session, Who } from "../../api/servers";
 import { decisionFrame, resultMessageFor, withApprovals, withConnection, EMPTY_APPROVALS } from "../../ui/approvals";
+import type { VaultEntry } from "../../api/vault";
 import { bastionApprovalCard, isBastionCapability } from "./chat";
+import { entryField, fitsMachine, hasLogin, pickCategories, pickEntries, siteHost } from "./pick";
 import { footprintWords, insecureKeys, keepWords, keysAside, sensitiveMarkup } from "./settings";
 import { accessMarkup, filterMachines, highlight, machinesMarkup, overviewMarkup, procedureDetail, sessionsListMarkup, todoMarkup, whoChoices } from "./view";
 import {
@@ -309,5 +311,70 @@ describe("les cartes du chat", () => {
     expect(decisionFrame(state, 3, "trente", Date.now())).toEqual({ type: "approval", id: 3, decision: "trente", digest: "abc" });
     const at = new Date(2026, 11, 4, 14, 20).getTime();
     expect(resultMessageFor("approved", "trente", at)).toContain("30 min sur cette machine, jusqu'à 14:50");
+  });
+});
+
+describe("l'entrée du coffre d'un compte", () => {
+  const entry = (over: Partial<VaultEntry> = {}): VaultEntry => ({
+    id: 1, key: "e", kind: "login", kind_label: "Identifiant", name: "SRV mailing", category: 3, category_name: "Serveurs", category_icon: "server",
+    category_color: "indigo", login: "root", sites: [], has_totp: false, has_secret: true, has_notes: false, favorite: false, level: "accord",
+    level_label: "", level_own: "", strength: "forte", created: 0, updated: 0, changed: 0, revision: 1, versions: 1, health: [], twin: null,
+    mine: true, access: "proprietaire", shared: false, owner: "adrien", owner_name: "Adrien Moreau", card: null, ...over,
+  });
+  const NEAR = { host: "mail.exemple.net", name: "SRV mailing" };
+  const ALL = [
+    entry({ id: 1 }),
+    entry({ id: 2, name: "NAS · pi", kind: "ssh", login: "pi", category: 3, sites: ["192.168.1.20"] }),
+    entry({ id: 3, name: "Webmail", login: "adrien@exemple.net", category: 0, category_name: "", sites: ["https://www.exemple.net/login"] }),
+    entry({ id: 4, name: "Clé Hetzner", kind: "cle", login: "", mine: false, category: 0, owner_name: "Léa Martin" }),
+  ];
+
+  it("lit l'hôte d'un site, quelle que soit sa forme", () => {
+    expect(siteHost("https://user@mail.exemple.net:8443/x?y")).toBe("mail.exemple.net");
+    expect(siteHost("www.exemple.net")).toBe("exemple.net");
+    expect(siteHost("ssh://[2a01:cb05::1]:22")).toBe("2a01:cb05::1");
+    expect(siteHost("")).toBe("");
+  });
+
+  it("met d'abord ce qui va avec la machine : un site à son adresse ou à son domaine, ou son nom", () => {
+    expect(fitsMachine(ALL[0]!, NEAR)).toBe(true);  // son nom
+    expect(fitsMachine(ALL[2]!, NEAR)).toBe(true);  // exemple.net couvre mail.exemple.net
+    expect(fitsMachine(ALL[1]!, NEAR)).toBe(false);
+    expect(fitsMachine(ALL[1]!, { host: "192.168.1.20", name: "" })).toBe(true);
+    expect(fitsMachine(entry({ name: "Pi" }), { host: "", name: "Pi" })).toBe(false);  // un nom trop court ne dit rien
+    const got = pickEntries(ALL, { q: "", kind: "", category: "" }, NEAR);
+    expect(got.near.map((e) => e.id)).toEqual([1, 3]);
+    expect(got.rest.map((e) => e.id)).toEqual([2, 4]);
+  });
+
+  it("cherche sans accents dans le nom, l'identifiant, les sites, la catégorie et à qui elle est", () => {
+    const ids = (q: string) => { const g = pickEntries(ALL, { q, kind: "", category: "" }, { host: "", name: "" }); return [...g.near, ...g.rest].map((e) => e.id); };
+    expect(ids("cle")).toEqual([2, 4]);  // « clé SSH », « Clé Hetzner »
+    expect(ids("lea")).toEqual([4]);
+    expect(ids("192.168")).toEqual([2]);
+    expect(ids("serveurs root")).toEqual([1]);
+    expect(ids("rien de tel")).toEqual([]);
+  });
+
+  it("filtre par sorte et par catégorie, celles qu'on te partage à part", () => {
+    expect(pickEntries(ALL, { q: "", kind: "ssh", category: "" }, NEAR).rest.map((e) => e.id)).toEqual([2]);
+    const cats = pickCategories(ALL);
+    expect(cats.map((c) => [c.key, c.name, c.count])).toEqual([["c3", "Serveurs", 2], ["c0", "Sans catégorie", 1], ["recues", "Partagées avec toi", 1]]);
+    const got = pickEntries(ALL, { q: "", kind: "", category: "recues" }, NEAR);
+    expect([...got.near, ...got.rest].map((e) => e.id)).toEqual([4]);
+  });
+
+  it("ne fait un compte que d'une entrée qui porte un identifiant d'un mot (ADR 0342)", () => {
+    expect(hasLogin(entry({ login: " root " }))).toBe(true);
+    expect(hasLogin(entry({ login: "" }))).toBe(false);  // une clé sans identifiant : il s'ajoute dans le coffre
+    expect(hasLogin(entry({ login: "Adrien Moreau" }))).toBe(false);
+  });
+
+  it("le champ montre l'entrée, sa sorte et son identifiant ; avant que le coffre soit lu, ce que dit le serveur", () => {
+    const html = entryField([], 7, 'data-a="entry"', "root");
+    expect(html).toContain('data-a="entry" value="7"');
+    expect(html).toContain("Une entrée du coffre (n° 7)</b><small><code>root</code>");
+    expect(entryField(ALL, 2, 'data-a="entry"')).toContain("<b>NAS · pi</b><small><code>pi</code> · clé SSH</small>");
+    expect(entryField(ALL, 4, 'data-a="entry"')).toContain("sans identifiant</span> · clé d'API · de Léa Martin");
   });
 });

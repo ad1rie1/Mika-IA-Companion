@@ -27,7 +27,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
 from mika.adapters.ssh.client import AsyncSshClient
@@ -68,6 +68,7 @@ from mika.ports.bastion import (
     INVISIBLE,
     LEVEL_RANK,
     NO_ACCOUNT,
+    NO_LOGIN,
     NO_SSH,
     OUTPUT_KEEP,
     PROCEDURE,
@@ -228,19 +229,56 @@ class Hands:
 
     # ── se connecter ──
     def login(self, machine: Machine, account: Account, act: Act | None = None) -> Login:
-        """Le compte, son secret ouvert du coffre maintenant (et inscrit à l'historique de l'entrée, au nom de qui
-        se connecte : elle, ou la personne d'un terminal)."""
+        """Le compte tel que le dit son entrée du coffre maintenant (ADR 0342) : son identifiant, et son secret ouvert
+        (inscrit à l'historique de l'entrée, au nom de qui se connecte : elle, ou la personne d'un terminal)."""
         act = act or Act(HER, VIA)
         entry = self.vault.entry(account.entry) if account.entry else None
         if entry is None:
             raise Refusal(NO_ACCOUNT)
+        user = self._user_of(account, entry.login, act)
         try:
             if entry.kind == SSH_KEY:
                 key, passphrase = self.vault.unseal_ssh_key(entry.id, act, host=machine.host)
-                return Login(account.user, key=key, passphrase=passphrase)
-            return Login(account.user, password=self.vault.unseal(entry.id, act, action=SENT, host=machine.host))
+                return Login(user, key=key, passphrase=passphrase)
+            return Login(user, password=self.vault.unseal(entry.id, act, action=SENT, host=machine.host))
         except VaultError:
             raise Refusal(NO_ACCOUNT) from None
+
+    def _user_of(self, account: Account, login: str, act: Act) -> str:
+        """L'identifiant de l'entrée du coffre. Le reflet du compte le suit déjà à chaque écriture du coffre
+        (``follow_vault``) ; s'il en diffère encore (le coffre changé serveur arrêté), il le suit ici, ses procédures
+        validées repassent « proposées », et elle ne part pas sur un identifiant que personne n'a revu."""
+        user = (login or "").strip()
+        if not user:
+            raise Refusal(NO_LOGIN)
+        if user != account.user:
+            try:
+                self.store.edit_account(account.id, user=user)
+            except BastionError:  # illisible, ou celui d'un autre compte de la machine
+                raise Refusal(NO_LOGIN) from None
+            if act.who == HER:
+                raise Refusal(NO_LOGIN)
+        return user
+
+    def follow_vault(self, entries: Iterable[int]) -> int:
+        """Ces entrées du coffre viennent d'être écrites : les comptes qui s'en servent reprennent leur identifiant
+        (ADR 0342 ; un identifiant changé ramène leurs procédures validées à « proposée », la base le tient). Un
+        identifiant vide, illisible ou déjà pris sur la machine laisse le reflet tel quel : la connexion le refusera.
+        Rend le nombre de comptes changés."""
+        changed = 0
+        for entry_id in sorted({int(e) for e in entries if int(e) > 0}):
+            accounts = self.store.accounts_using(entry_id)
+            entry = self.vault.entry(entry_id) if accounts else None
+            user = (entry.login or "").strip() if entry is not None else ""
+            for account in accounts:
+                if not user or user == account.user:
+                    continue
+                try:
+                    self.store.edit_account(account.id, user=user)
+                    changed += 1
+                except BastionError as exc:
+                    log.info("bastion : le compte n° %s garde « %s » (%s)", account.id, account.user, exc)
+        return changed
 
     def hidden(self, *machines: Machine) -> list[str]:
         """Les secrets des comptes de ces machines, pour le masque seulement (son écran, celui d'un terminal)."""

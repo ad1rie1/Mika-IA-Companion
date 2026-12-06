@@ -30,6 +30,7 @@ from mika.app.domains.bastion.sessions import MemorySessions
 from mika.app.domains.bastion.settings import BastionSettings
 from mika.app.wiring import Wiring
 from mika.ports.bastion import BastionError, BastionPort, person_key
+from mika.ports.changes import VAULT
 
 log = logging.getLogger("mika.bastion")
 
@@ -116,12 +117,25 @@ class TablesForgetting:
         return int(before != self.settings.bastion_tables())
 
 
+def _vault_written(hands: Hands, change: Any) -> None:
+    """Une écriture validée du coffre (dans le fil qui l'a faite) : les comptes de ses entrées suivent leur
+    identifiant. Une écriture qui ne nomme pas ses entrées n'en change aucun identifiant (une catégorie, un import)."""
+    if getattr(change, "topic", "") != VAULT:
+        return
+    entries = [int(k) for k in getattr(change, "keys", ()) if str(k).isdigit()]
+    if entries:
+        hands.follow_vault(entries)
+
+
 def wire(w: Wiring) -> None:
     """Avant le noyau : sa base, le registre des sessions ouvertes, ses mains ; son entretien."""
     store = w.ports[NAME] = BastionStore(w.bases[NAME], recordings=w.data / "bastion", now=w.clock.now)
     w.watched.append(store)  # le direct écoute ses écritures (ADR 0308)
     sessions = w.ports[SESSIONS] = MemorySessions()
     hands = w.ports[HANDS] = Hands(store, w.ports["vault"], sessions, w.clock, her=w.her)
+    follow = getattr(w.ports["vault"], "on_change", None)
+    if follow is not None:  # un compte reprend l'identifiant de son entrée dès que le coffre l'écrit (ADR 0342)
+        follow(lambda change: _vault_written(hands, change))
     terminals = w.ports[TERMINALS] = Terminals()
     terminals.watch(store)  # une écriture sur une machine revérifie ses terminaux ouverts (un partage retiré…)
     w.parts[NAME] = Upkeep(store, hands, terminals, w.settings.of(BastionSettings))

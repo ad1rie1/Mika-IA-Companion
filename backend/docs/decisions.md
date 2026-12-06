@@ -253,6 +253,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0332 — Le bastion : les secrets au coffre, l'injection, le masque
 - 0333 — Le bastion : ce que Mika peut faire sur une machine
 - 0334 — Le bastion : ce qui s'inscrit, qui relit, la console
+- 0342 — Le bastion : un compte est une entrée du coffre, son identifiant compris
 
 ## Les fournisseurs de modèles
 

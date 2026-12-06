@@ -9241,6 +9241,7 @@ bastion:
     coupee: "la session de la personne s'est fermée, ou elle t'a coupée"
     panne: le serveur a eu une panne
     niveau: ton niveau sur la machine ne le permet plus
+    identifiant: "l'identifiant du compte vient de son entrée du coffre : il y manque, il est déjà celui d'un autre compte de la machine, ou il vient d'y changer (une personne revoit le compte et ses procédures)"
     procedure_changee: "la procédure a changé depuis sa validation : elle se revalide"
     expiree: la demande a expiré
 

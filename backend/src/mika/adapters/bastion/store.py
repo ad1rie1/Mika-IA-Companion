@@ -449,8 +449,9 @@ class BastionStore:
                 raise BastionError("compte inconnu")
             was = (row.user, int(row.entry or 0))
             if user is not None:
-                row.user = _user(user)
-                self._taken_user(s, row.machine, row.user, but=row.id)
+                user = _user(user)
+                self._taken_user(s, row.machine, user, but=row.id)  # avant de le poser : sa requête viderait la ligne
+                row.user = user
             if entry is not None:
                 row.entry = max(0, int(entry))
             if people_only is not None:

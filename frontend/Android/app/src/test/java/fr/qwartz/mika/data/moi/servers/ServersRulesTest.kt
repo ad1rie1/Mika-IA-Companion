@@ -189,7 +189,10 @@ class ServersRulesTest {
         assertEquals(listOf(8), plan.drop.map { it.id })
         assertEquals(listOf("root"), plan.create.map { it.user })
         assertTrue(plan.edit.isEmpty())
-        assertEquals(ServersForms.FIELD_ACCOUNTS, ServersForms.check(d.copy(accounts = listOf(AccountDraft(row = 0, user = "root"))))?.field)
+        assertEquals(setOf("entry"), ServersForms.accountCreateBody(plan.create.single(), canPeopleOnly = false).keys)  // jamais « user »
+        // une entrée sans identifiant ne fait pas de compte (ADR 0342) ; un identifiant tapé sans entrée ne compte pas
+        assertEquals(ServersForms.FIELD_ACCOUNTS, ServersForms.check(d.copy(accounts = listOf(AccountDraft(row = 0, entry = 14, entryName = "clé sans identifiant"))))?.field)
+        assertNull(ServersForms.check(d.copy(accounts = listOf(AccountDraft(row = 0, user = "root")))))
         assertEquals(ServersForms.FIELD_PORT, ServersForms.check(d.copy(port = "70000"))?.field)
         assertEquals(ServersForms.FIELD_ROUTES, ServersForms.check(d.copy(server = false, jump = true, jumpTo = 0))?.field)
         assertNull(ServersForms.check(d))

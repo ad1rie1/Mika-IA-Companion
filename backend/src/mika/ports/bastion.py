@@ -708,8 +708,11 @@ ROUTE_REFUSED, UNREACHABLE, AUTH_FAILED, REFERENCE_REFUSED = "route", "injoignab
 NO_SSH, FILE_FAILED, CUT, FAILED = "ssh_absent", "fichier", "coupee", "panne"
 #: son niveau sur la machine ne le permet plus (baissé entre la demande et l'acte, un accord de 30 min échu)
 NOT_ALLOWED = "niveau"
+#: l'identifiant du compte, lu dans son entrée du coffre (ADR 0342), manque, est illisible, est déjà celui d'un autre
+#: compte de la machine, ou vient de changer sans que personne l'ait revu (elle ne part pas dessus)
+NO_LOGIN = "identifiant"
 REFUSALS = (GONE, NO_ACCOUNT, HOST_KEY_UNKNOWN, HOST_KEY_CHANGED, ROUTE_REFUSED, UNREACHABLE, AUTH_FAILED,
-            REFERENCE_REFUSED, NO_SSH, FILE_FAILED, CUT, FAILED, NOT_ALLOWED)
+            REFERENCE_REFUSED, NO_SSH, FILE_FAILED, CUT, FAILED, NOT_ALLOWED, NO_LOGIN)
 
 
 class SessionCut(BastionError):
@@ -898,7 +901,7 @@ class BastionTerminals(Protocol):
 
 __all__ = [
     "AUTH_FAILED", "CUT", "FAILED", "FILE_FAILED", "GONE", "HOST_KEY_CHANGED", "HOST_KEY_UNKNOWN", "NO_ACCOUNT",
-    "NOT_ALLOWED", "NO_SSH", "REFERENCE_REFUSED", "REFUSALS", "ROUTE_REFUSED", "UNREACHABLE",
+    "NOT_ALLOWED", "NO_LOGIN", "NO_SSH", "REFERENCE_REFUSED", "REFUSALS", "ROUTE_REFUSED", "UNREACHABLE",
     "BastionHands", "BastionTerminals", "Held", "OpenSessions", "Order", "Outcome", "PanelLine", "Reference", "SessionCut",
     "ADMIN", "ALONE", "ASK", "CHANGED", "CHAT", "COMMAND_MAX", "CONFIRMED", "CONNECT", "DAY_US", "FORGOTTEN",
     "GRANTS", "GRANT_CARD", "GRANT_PROCEDURE", "GRANT_THIRTY", "HER", "HOST_KEY_STATES", "HOST_KEY_WORDS", "HOST_MAX", "INVISIBLE", "KEY_MAX", "KEY_PATTERN", "KNOWS", "LEVELS",

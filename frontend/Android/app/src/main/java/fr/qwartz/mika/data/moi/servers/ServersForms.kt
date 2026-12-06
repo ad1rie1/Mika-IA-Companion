@@ -15,7 +15,10 @@ import java.util.Locale
  * `can.people_only`, ADR 0331) — un compte neuf écrit par qui administre ne porte pas `people_only`.
  */
 
-/** Un compte du formulaire. [row] : sa place, stable (la clé de sa ligne) ; [id] : 0 pour un compte neuf. */
+/**
+ * Un compte du formulaire. [row] : sa place, stable (la clé de sa ligne) ; [id] : 0 pour un compte neuf. Son entrée du
+ * coffre dit tout le compte (ADR 0342) : [user] est l'identifiant de l'entrée, montré seulement, jamais envoyé.
+ */
 data class AccountDraft(
     val row: Int,
     val id: Int = 0,
@@ -26,7 +29,7 @@ data class AccountDraft(
     val peopleOnly: Boolean = false,
     val note: String = "",
 ) {
-    val filled: Boolean get() = user.isNotBlank() || entry > 0
+    val filled: Boolean get() = entry > 0
 }
 
 /** Ce qu'on tape pour une machine. [port] : le texte du champ. */
@@ -124,10 +127,10 @@ object ServersForms {
         if (d.host.isBlank()) return FormProblem(FIELD_HOST, "Son adresse manque.")
         if (portOf(d.port) == null) return FormProblem(FIELD_PORT, "Le port est un nombre de 1 à 65535.")
         if (routesOf(d).isEmpty()) return FormProblem(FIELD_ROUTES, "Choisis au moins une route.")
-        val bad = filledAccounts(d).firstOrNull { it.user.isBlank() || it.entry <= 0 }
+        val bad = filledAccounts(d).firstOrNull { !hasLogin(it.user) }
         if (bad != null) {
-            val named = if (bad.user.isNotBlank()) " (« ${ServersWords.clean(bad.user.trim())} »)" else ""
-            return FormProblem(FIELD_ACCOUNTS, "Un compte a besoin d'un identifiant et d'une entrée du coffre$named.")
+            val named = ServersWords.clean(bad.entryName.ifBlank { "#${bad.entry}" })
+            return FormProblem(FIELD_ACCOUNTS, "« $named » n'a pas d'identifiant : ajoute-le dans le coffre, le compte le prend là.")
         }
         return null
     }
@@ -178,19 +181,22 @@ object ServersForms {
         val create = rows.filter { a -> a.id == 0 || m.accounts.none { it.id == a.id } }
         val edit = rows.mapNotNull { a ->
             val old = m.accounts.firstOrNull { it.id == a.id && a.id > 0 } ?: return@mapNotNull null
-            val changed = old.user != a.user.trim() || old.entry.id != a.entry || (m.can.peopleOnly && old.peopleOnly != a.peopleOnly)
+            val changed = old.entry.id != a.entry || (m.can.peopleOnly && old.peopleOnly != a.peopleOnly)
             if (changed) old to a else null
         }
         return AccountPlan(drop, create, edit)
     }
 
-    /** Un compte neuf ; `people_only` seulement pour son propriétaire (une machine neuve est à toi). */
-    fun accountCreateBody(a: AccountDraft, canPeopleOnly: Boolean): JsonObject =
-        ServersApi.accountBody(user = a.user.trim(), entry = a.entry, peopleOnly = if (canPeopleOnly) a.peopleOnly else null)
+    /** L'identifiant d'une entrée peut faire un compte : un mot, comme le veut une machine (ADR 0342). */
+    fun hasLogin(login: String): Boolean = login.trim().let { it.isNotEmpty() && it.length <= USER_MAX && it.none(Char::isWhitespace) }
 
-    /** Un compte changé : l'identifiant, l'entrée, et « réservé aux personnes » pour son propriétaire. */
+    /** Un compte neuf : son entrée (l'identifiant est le sien) ; `people_only` seulement pour son propriétaire. */
+    fun accountCreateBody(a: AccountDraft, canPeopleOnly: Boolean): JsonObject =
+        ServersApi.accountBody(entry = a.entry, peopleOnly = if (canPeopleOnly) a.peopleOnly else null)
+
+    /** Un compte changé : son entrée, et « réservé aux personnes » pour son propriétaire. */
     fun accountEditBody(a: AccountDraft, canPeopleOnly: Boolean): JsonObject =
-        ServersApi.accountBody(user = a.user.trim(), entry = a.entry, peopleOnly = if (canPeopleOnly) a.peopleOnly else null)
+        ServersApi.accountBody(entry = a.entry, peopleOnly = if (canPeopleOnly) a.peopleOnly else null)
 
     /** Les étiquettes tapées ajoutées à celles déjà là (sans doublon, [MAX_TAGS] au plus). */
     fun addTags(tags: List<String>, typed: String): List<String> {

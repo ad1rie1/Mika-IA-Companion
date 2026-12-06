@@ -196,8 +196,9 @@ async def delete(call: Call) -> dict[str, Any]:
 # ── ses comptes ──
 
 
-def _entry(call: Call) -> int:
-    """L'entrée du coffre d'un compte : une qu'elle voit (la sienne, ou partagée avec elle), qui porte un secret."""
+def _entry(call: Call) -> tuple[int, str]:
+    """L'entrée du coffre d'un compte : une qu'elle voit (la sienne, ou partagée avec elle), qui porte un secret et
+    un identifiant — celui du compte (ADR 0342). Rend son numéro et cet identifiant."""
     entry = call.number("entry", 0, 0, 10**18)
     if not entry:
         raise Denied(400, "« entry » : l'entrée du coffre qui porte son secret.", {"entry": "valeur requise"})
@@ -208,7 +209,11 @@ def _entry(call: Call) -> int:
     if found.kind not in ACCOUNT_KINDS:
         raise Denied(400, "Un compte se sert d'un identifiant, d'une clé d'API ou d'une clé SSH du coffre.",
                      {"entry": "sans secret"})
-    return found.id
+    login = (found.login or "").strip()
+    if not login:
+        raise Denied(400, f"« {found.name} » n'a pas d'identifiant : ajoute-le dans le coffre, le compte le prend là.",
+                     {"entry": "sans identifiant"})
+    return found.id, login
 
 
 def _account_of(call: Call, machine: int) -> Any:
@@ -219,9 +224,10 @@ def _account_of(call: Call, machine: int) -> Any:
 
 
 async def account_create(call: Call) -> dict[str, Any]:
-    """``POST …/machines/<n>/comptes/creer`` : ``user``, ``entry`` ; ``people_only`` (jamais à Mika), ``note``."""
+    """``POST …/machines/<n>/comptes/creer`` : ``entry`` (son identifiant est celui de l'entrée, ADR 0342 ; un
+    ``user`` envoyé est ignoré) ; ``people_only`` (jamais à Mika), ``note``."""
     m, _access = admin_machine(call, call.request.path_params["machine"])
-    user, entry = call.arg("user", limit=80), _entry(call)
+    entry, user = _entry(call)
 
     async def make() -> dict[str, Any]:
         try:
@@ -236,17 +242,18 @@ async def account_create(call: Call) -> dict[str, Any]:
 
 
 async def account_edit(call: Call) -> dict[str, Any]:
-    """``POST …/machines/<n>/comptes/<a>/modifier`` : son identifiant, son entrée, sa note ; « réservé aux personnes »,
-    au propriétaire seul (une barrière qu'il pose, comme le niveau de Mika). Un autre identifiant ou une autre entrée
-    ramène ses procédures validées à « proposée » (la base le tient)."""
+    """``POST …/machines/<n>/comptes/<a>/modifier`` : son entrée (et avec elle son identifiant, ADR 0342 ; un ``user``
+    envoyé est ignoré), sa note ; « réservé aux personnes », au propriétaire seul (une barrière qu'il pose, comme le
+    niveau de Mika). Une autre entrée ou un autre identifiant ramènent ses procédures validées à « proposée » (la base
+    le tient)."""
     m, access = admin_machine(call, call.request.path_params["machine"])
     a = _account_of(call, m.id)
     if access != OWNED and "people_only" in call.data and call.flag("people_only") != a.people_only:
         raise Denied(403, ONLY_OWNER_PEOPLE)
+    entry, user = _entry(call) if "entry" in call.data else (None, None)
     try:
         store_of(call).edit_account(
-            a.id, user=call.arg("user", limit=80) if "user" in call.data else None,
-            entry=_entry(call) if "entry" in call.data else None,
+            a.id, user=user, entry=entry,
             people_only=call.flag("people_only") if "people_only" in call.data else None,
             note=call.arg("note", limit=NOTE_MAX) if "note" in call.data else None)
     except BastionError as exc:

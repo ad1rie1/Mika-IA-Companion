@@ -58,9 +58,9 @@ def ssh(servers, tmp_path) -> Iterator[tuple[Any, Any, Any, Machines, list[bool 
 def declare(client, m: Machines, *, level: str = "seule", confirmed: Any = None) -> tuple[dict, int, dict]:
     """La machine A, son compte (le mot de passe de la machine, dans le coffre) ; sa clé d'hôte confirmée d'avance si
     ``confirmed`` est la base."""
-    e = entry(client, name="Compte de la machine", key="machine", secret=PASSWORD)
+    e = entry(client, name="Compte de la machine", key="machine", secret=PASSWORD, login=USER)
     found = machine(client, name="Machine témoin", key="temoin", host=m.a.host, port=m.a.port, level=level)
-    a = account(client, found, e, user=USER)
+    a = account(client, found, e)
     if confirmed is not None:
         confirmed.saw_host_key(found["id"], m.a.algorithm, m.a.fingerprint)
         confirmed.confirm_host_key(found["id"], m.a.fingerprint, me_of(client))
@@ -303,7 +303,7 @@ def test_a_terminal_closes_when_its_access_goes(ssh):
         store.drop_account(a)  # une écriture de la base, d'où qu'elle vienne (la console comprise)
         assert t.until("closed")["reason"] == "accès retiré"
 
-    a = account(client, found, entry(client, name="Encore", key="encore", secret=PASSWORD), user=USER)
+    a = account(client, found, entry(client, name="Encore", key="encore", secret=PASSWORD, login=USER))
     cookie = lea_cookie()
     with opened(cookie) as t:
         t.send(type="open", machine=found["id"], account=a)

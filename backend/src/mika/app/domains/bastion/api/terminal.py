@@ -67,6 +67,7 @@ from mika.ports.bastion import (
     HOST_KEY_WORDS,
     LEVEL_WORDS,
     NO_ACCOUNT,
+    NO_LOGIN,
     NO_SSH,
     ROUTE_REFUSED,
     SPOTTED,
@@ -138,6 +139,8 @@ REFUSED_SAID = {
                       "ne l'a pas confirmée.",
     UNREACHABLE: "La machine ne répond pas.",
     AUTH_FAILED: "La machine a refusé le compte.",
+    NO_LOGIN: "L'entrée du coffre de ce compte n'a pas d'identifiant utilisable (vide, ou déjà celui d'un autre "
+              "compte de la machine) : corrige-le dans le coffre.",
     NO_SSH: "Le client SSH n'est pas installé sur ce serveur.",
     TOO_MANY: f"Tu as déjà {OPEN_MAX} terminaux ouverts.",
     UNREADABLE: "La première trame ouvre la session (open).",
@@ -636,6 +639,7 @@ class Terminal:
         hidden = self.hands.hidden(*self._hiding)
         self.mask.add(hidden)
         self._refreshed = self.kernel.mind.clock.now()
+        account = self.store.account(account.id) or account  # son identifiant, s'il vient de suivre le coffre (ADR 0342)
         session = self.store.open_session(SessionDraft(machine=machine.id, who=self.me, account=account.id,
                                                        user=account.user, route=route, origin=TERMINAL,
                                                        recorded=True))

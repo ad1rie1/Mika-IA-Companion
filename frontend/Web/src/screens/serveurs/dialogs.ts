@@ -35,34 +35,44 @@ import { closeModal, openModal, toast } from "../../shell/float";
 import { ico } from "../../shell/icons";
 import { copyText, failureText, newNonce, personAvatar } from "../../shared/kit";
 import { sshTypeWords } from "../coffre/view";
+import { bindEntryPicker, entryField, hasLogin, refreshEntryFields } from "./pick";
 import { authorizedKeysLine, dailyWords, LEVELS, levelOf, readDaily, stepsOf, tagsOf } from "./words";
 
 // ── Les petites pièces ───────────────────────────────────────────────
 
+/** Les pages d'une vue du coffre, jusqu'à la dernière (un coffre importé dépasse vite une page) ; en échec, rien. */
+async function allEntries(view: "tout" | "recus"): Promise<VaultEntry[]> {
+  const out: VaultEntry[] = [];
+  try {
+    for (let offset = 0, pages = 0; pages < 25; pages++) {
+      const page = await fetchEntries({ view, offset, limit: 200 });
+      out.push(...page.items);
+      if (!page.more || !page.items.length) break;
+      offset += page.items.length;
+    }
+  } catch {
+    // le coffre ne se lit pas : la liste le dit vide, le serveur refuse ensuite l'entrée qu'on ne voit pas
+  }
+  return out;
+}
+
 /** Les entrées du coffre dont un compte peut se servir : un identifiant, une clé d'API, une clé SSH — les tiennes et
  *  celles qu'on te partage (une carte qu'on te tend ne sert pas). */
 export async function accountEntries(): Promise<VaultEntry[]> {
-  const [mine, received] = await Promise.all([
-    fetchEntries({ view: "tout", limit: 200 }).catch(() => null),
-    fetchEntries({ view: "recus", limit: 200 }).catch(() => null),
-  ]);
+  const [mine, received] = await Promise.all([allEntries("tout"), allEntries("recus")]);
   const out = new Map<number, VaultEntry>();
-  for (const e of [...(mine?.items ?? []), ...(received?.items ?? [])]) {
+  for (const e of [...mine, ...received]) {
     if (e.access === "carte" || !["login", "cle", "ssh"].includes(e.kind)) continue;
     if (!out.has(e.id)) out.set(e.id, e);
   }
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name, "fr"));
 }
 
-function entryLabel(e: VaultEntry): string {
-  const kind = e.kind === "ssh" ? "clé SSH" : e.kind === "cle" ? "clé d'API" : "mot de passe";
-  return `${e.name} · ${kind}${e.mine ? "" : ` · de ${e.owner_name}`}`;
-}
-
-function entrySelect(entries: readonly VaultEntry[], chosen: number, extra = ""): string {
-  const known = !chosen || entries.some((e) => e.id === chosen);
-  return `<select${extra ? ` ${extra}` : ""}><option value="0">— une entrée du coffre —</option>${known ? "" : `<option value="${chosen}" selected>une entrée du coffre (${chosen})</option>`}${entries.map((e) =>
-    `<option value="${e.id}"${e.id === chosen ? " selected" : ""}>${h(entryLabel(e))}</option>`).join("")}</select>`;
+/** Ce qui manque à une entrée choisie pour faire un compte (ADR 0342 : son identifiant est celui du coffre) ; vide :
+ *  rien, ou une entrée qu'on ne voit pas (le serveur en juge). */
+function loginMissing(entries: readonly VaultEntry[] | null, entry: number): string {
+  const e = entries?.find((x) => x.id === entry);
+  return e && !hasLogin(e) ? `« ${e.name} » n'a pas d'identifiant : ajoute-le dans le coffre, le compte le prend là.` : "";
 }
 
 function showError(el: HTMLElement, err: unknown): void {
@@ -104,6 +114,7 @@ export function localNote(host: string, operator: boolean, mode: string): string
 
 interface AccountRow {
   id: number;
+  /** Ce que le serveur dit de son identifiant (celui de l'entrée, ADR 0342) : montré seulement. */
   user: string;
   entry: number;
   people_only: boolean;
@@ -149,15 +160,14 @@ function draftOf(m: MachineDetail | undefined): MachineDraft {
 export function openMachineForm(opts: MachineFormOptions, keep?: { draft: MachineDraft; entries: VaultEntry[] }): void {
   const m = opts.machine;
   const d = keep?.draft ?? draftOf(m);
-  let entries: VaultEntry[] = keep?.entries ?? [];
+  let entries: VaultEntry[] | null = keep?.entries ?? null;
   const jumps = m ? m.jumps : opts.owned.filter((x) => x.mine).map((x) => ({ id: x.id, name: x.name }));
   // Son adresse, son port, ses routes et « réservé aux personnes » d'un compte existant : à son propriétaire seul
   // (ADR 0331 : ses secrets ne partent que vers l'hôte qu'il a confirmé).
   const fixed = m && !m.can.address ? " disabled" : "";
   const pinned = (a: AccountRow) => (m && a.id && !m.can.people_only ? " disabled" : "");
   const levelSays = (code: string) => levelOf(code).says;
-  const accountRow = (a: AccountRow, i: number) => `<div class="sv-f-cpt" data-row="${i}"><input class="mono" data-a="user" value="${h(a.user)}" placeholder="identifiant" maxlength="64" aria-label="Identifiant sur la machine" autocomplete="off">
-      ${entrySelect(entries, a.entry, 'data-a="entry" aria-label="Son secret, dans le coffre"')}
+  const accountRow = (a: AccountRow, i: number) => `<div class="sv-f-cpt" data-row="${i}">${entryField(entries ?? [], a.entry, 'data-a="entry"', a.user)}
       <label class="row small" title="${pinned(a) ? "Seul son propriétaire le change" : "Mika ne s'en sert jamais"}"><span class="switch"><input type="checkbox" data-a="people_only"${a.people_only ? " checked" : ""}${pinned(a)}><i></i></span>réservé aux personnes</label>
       <button class="btn xs icon ghost" type="button" data-a-drop title="Retirer" aria-label="Retirer ce compte">${ico("x", "xs")}</button></div>`;
   const el = openModal({
@@ -174,7 +184,7 @@ export function openMachineForm(opts: MachineFormOptions, keep?: { draft: Machin
         <div class="field"><span>Étiquettes</span><div class="sv-tags-in" data-f-tags></div></div>
       </div>
       <div class="sv-form-col">
-        <div class="field"><span>Comptes <small class="muted">· le secret est pris dans ton coffre</small></span>
+        <div class="field"><span>Comptes <small class="muted">· une entrée du coffre chacun : son identifiant et son secret</small></span>
           <div class="sv-f-comptes"><div data-f-accounts></div>
           <div class="row"><button class="btn xs" type="button" data-f-account>${ico("plus", "xs")}Un compte</button><button class="btn xs" type="button" data-f-generate>${ico("key", "xs")}Générer une clé SSH</button></div></div></div>
         <div class="field"><span>Routes permises</span>
@@ -202,8 +212,7 @@ export function openMachineForm(opts: MachineFormOptions, keep?: { draft: Machin
     for (const row of $$<HTMLElement>("[data-row]", el)) {
       const a = d.accounts[Number(row.dataset.row)];
       if (!a) continue;
-      a.user = row.querySelector<HTMLInputElement>('[data-a="user"]')!.value.trim();
-      a.entry = Number(row.querySelector<HTMLSelectElement>('[data-a="entry"]')!.value);
+      a.entry = Number(row.querySelector<HTMLInputElement>('[data-a="entry"]')!.value);
       a.people_only = row.querySelector<HTMLInputElement>('[data-a="people_only"]')!.checked;
     }
   };
@@ -226,11 +235,18 @@ export function openMachineForm(opts: MachineFormOptions, keep?: { draft: Machin
   paintAccounts();
   paintTags();
   paintLocal();
+  bindEntryPicker(el, {
+    entries: () => entries,
+    near: () => ({ host: q('[data-f="host"]')!.value, name: q('[data-f="name"]')!.value }),
+    picked: (field, e) => {
+      const a = d.accounts[Number(field.closest<HTMLElement>("[data-row]")?.dataset.row)];
+      if (a) a.user = e.login.trim();
+    },
+  });
   if (!keep) {
     void accountEntries().then((got) => {
       entries = got;
-      readAccounts();
-      paintAccounts();
+      refreshEntryFields(el, got);
     });
   }
   const addTag = (raw: string) => {
@@ -274,7 +290,7 @@ export function openMachineForm(opts: MachineFormOptions, keep?: { draft: Machin
     readAccounts();
     d.accounts.push({ id: 0, user: "", entry: 0, people_only: false, note: "" });
     paintAccounts();
-    $$<HTMLInputElement>('[data-a="user"]', el).pop()?.focus();
+    $$<HTMLButtonElement>("[data-pick-open]", el).pop()?.click();  // l'entrée d'abord : elle dit tout le compte
   });
   on(scrim, "[data-a-drop]", "click", (_e, b) => {
     readAccounts();
@@ -286,11 +302,11 @@ export function openMachineForm(opts: MachineFormOptions, keep?: { draft: Machin
     const draft = read();
     openGenerateKey({
       secure: opts.secure,
-      login: draft.accounts.find((a) => a.user && !a.entry)?.user ?? "",
+      needsLogin: true,
       then: (entry) => {
-        const list = [...entries.filter((e) => e.id !== entry.id), entry].sort((a, b) => a.name.localeCompare(b.name, "fr"));
+        const list = [...(entries ?? []).filter((e) => e.id !== entry.id), entry].sort((a, b) => a.name.localeCompare(b.name, "fr"));
         const empty = draft.accounts.find((a) => !a.entry);
-        if (empty) empty.entry = entry.id;
+        if (empty) Object.assign(empty, { entry: entry.id, user: entry.login });
         else draft.accounts.push({ id: 0, user: entry.login, entry: entry.id, people_only: false, note: "" });
         openMachineForm(opts, { draft, entries: list });
       },
@@ -306,16 +322,16 @@ export function openMachineForm(opts: MachineFormOptions, keep?: { draft: Machin
     if (!Number.isInteger(port) || port < 1 || port > 65535) return showError(el, "Le port est un nombre de 1 à 65535.");
     const routes = [...(x.server ? ["serveur"] : []), ...(x.jump && x.jumpTo ? [`rebond:${x.jumpTo}`] : [])];
     if (!routes.length) return showError(el, "Choisis au moins une route.");
-    const rows = x.accounts.filter((a) => a.user || a.entry);
-    const bad = rows.find((a) => !a.user || !a.entry);
-    if (bad) return showError(el, `Un compte a besoin d'un identifiant et d'une entrée du coffre${bad.user ? ` (« ${bad.user} »)` : ""}.`);
+    const rows = x.accounts.filter((a) => a.entry);
+    const missing = rows.map((a) => loginMissing(entries, a.entry)).find(Boolean);
+    if (missing) return showError(el, missing);
     busy(el, true);
     try {
       let id: number;
       if (!m) {
         const got = await createMachine({ name: x.name.trim(), key: x.key.trim(), host: x.host.trim(), port, purpose: x.purpose.trim(), tags: x.tags, routes, level: x.level }, newNonce());
         id = got.machine.id;
-        for (const a of rows) await createAccount(id, { user: a.user, entry: a.entry, people_only: a.people_only }, newNonce());
+        for (const a of rows) await createAccount(id, { entry: a.entry, people_only: a.people_only }, newNonce());
         toast("Machine déclarée : connecte-toi pour confirmer sa clé d'hôte", { ico: "server" });
       } else {
         id = m.id;
@@ -333,9 +349,9 @@ export function openMachineForm(opts: MachineFormOptions, keep?: { draft: Machin
           for (const old of m.accounts) if (!rows.some((a) => a.id === old.id)) await deleteAccount(id, old.id);
           for (const a of rows) {
             const old = m.accounts.find((y) => y.id === a.id);
-            if (!old) await createAccount(id, { user: a.user, entry: a.entry, people_only: a.people_only }, newNonce());
-            else if (old.user !== a.user || old.entry.id !== a.entry || (m.can.people_only && old.people_only !== a.people_only)) {
-              await editAccount(id, old.id, { user: a.user, entry: a.entry, ...(m.can.people_only ? { people_only: a.people_only } : {}) });
+            if (!old) await createAccount(id, { entry: a.entry, people_only: a.people_only }, newNonce());
+            else if (old.entry.id !== a.entry || (m.can.people_only && old.people_only !== a.people_only)) {
+              await editAccount(id, old.id, { ...(old.entry.id !== a.entry ? { entry: a.entry } : {}), ...(m.can.people_only ? { people_only: a.people_only } : {}) });
             }
           }
         }
@@ -353,13 +369,13 @@ export function openMachineForm(opts: MachineFormOptions, keep?: { draft: Machin
 // ── Un compte ────────────────────────────────────────────────────────
 
 export function openAccountForm(m: MachineDetail, account: ServerAccount | null, done: () => void): void {
-  let entries: VaultEntry[] = [];
+  let entries: VaultEntry[] | null = null;
   const a = account;
   const el = openModal({
     title: a ? `Le compte « ${a.user} »` : `Un compte sur « ${m.name} »`,
     size: "narrow",
-    body: `<div class="cf-form"><label class="field"><span>Identifiant sur la machine</span><input class="mono" data-f="user" value="${h(a?.user ?? "")}" maxlength="64" autocomplete="off" spellcheck="false" placeholder="deploy, pi…"></label>
-      <label class="field"><span>Son secret <small class="muted">· une entrée de ton coffre, ou qu'on te partage</small></span><span data-f-entry>${entrySelect([], a?.entry.id ?? 0, 'data-f="entry"')}</span></label>
+    body: `<div class="cf-form"><div class="field"><span>Son entrée du coffre <small class="muted">· la tienne, ou qu'on te partage</small></span>${entryField([], a?.entry.id ?? 0, 'data-f="entry"', a?.user ?? "")}
+        <small class="muted">Son identifiant et sa façon de se connecter (mot de passe, clé SSH) sont ceux de l'entrée : changés dans le coffre, le compte suit.</small></div>
       <label class="row small" title="${a && !m.can.people_only ? `Seul ${h(m.owner.name)} le change` : "Mika ne s'en sert jamais"}"><span class="switch"><input type="checkbox" data-f="people_only"${a?.people_only ? " checked" : ""}${a && !m.can.people_only ? " disabled" : ""}><i></i></span>Réservé aux personnes : Mika ne s'en sert jamais</label>
       <label class="field"><span>Une note <small class="muted">· facultative</small></span><input data-f="note" value="${h(a?.note ?? "")}" maxlength="${SERVER_LIMITS.note}" placeholder="sudo limité aux services…"></label>
       <p class="small muted">${ico("lock", "xs")}Le serveur s'authentifie avec ce secret ; personne ne le tape, et le navigateur ne le reçoit jamais.</p>
@@ -367,23 +383,26 @@ export function openAccountForm(m: MachineDetail, account: ServerAccount | null,
     foot: `<span class="grow"></span><button class="btn" type="button" data-close>Annuler</button><button class="btn primary" type="button" data-sv-f-ok>${a ? "Enregistrer" : "Ajouter"}</button>`,
   });
   const q = <T extends HTMLElement = HTMLInputElement>(sel: string) => el.querySelector<T>(sel);
+  bindEntryPicker(el, {
+    entries: () => entries,
+    near: () => ({ host: m.host, name: m.name }),
+  });
   void accountEntries().then((got) => {
     entries = got;
-    const holder = q<HTMLElement>("[data-f-entry]");
-    const current = Number(q<HTMLSelectElement>('[data-f="entry"]')?.value ?? 0) || (a?.entry.id ?? 0);
-    if (holder) holder.innerHTML = entrySelect(entries, current, 'data-f="entry"');
+    refreshEntryFields(el, got);
   });
   on(el.parentElement!, "[data-sv-f-ok]", "click", () => void (async () => {
-    const user = q('[data-f="user"]')!.value.trim();
-    const entry = Number(q<HTMLSelectElement>('[data-f="entry"]')!.value);
+    const entry = Number(q('[data-f="entry"]')!.value);
     const people_only = q('[data-f="people_only"]')!.checked;
     const note = q('[data-f="note"]')!.value.trim();
-    if (!user || !entry) return showError(el, "Il faut un identifiant et une entrée du coffre.");
+    if (!entry) return showError(el, "Choisis son entrée du coffre.");
+    const missing = loginMissing(entries, entry);
+    if (missing) return showError(el, missing);
     busy(el, true);
     try {
-      if (a) await editAccount(m.id, a.id, { user, entry, note, ...(m.can.people_only ? { people_only } : {}) });
-      else await createAccount(m.id, { user, entry, people_only, note }, newNonce());
-      toast(a ? "Compte enregistré" : `Compte « ${user} » ajouté`, { ico: "user" });
+      if (a) await editAccount(m.id, a.id, { ...(entry !== a.entry.id ? { entry } : {}), note, ...(m.can.people_only ? { people_only } : {}) });
+      else await createAccount(m.id, { entry, people_only, note }, newNonce());
+      toast(a ? "Compte enregistré" : "Compte ajouté", { ico: "user" });
       closeModal(el);
       done();
     } catch (err) {
@@ -398,6 +417,8 @@ export function openAccountForm(m: MachineDetail, account: ServerAccount | null,
 export interface KeyOptions {
   /** Le compte qui s'en servira (son nom dans le coffre, son commentaire). */
   login?: string;
+  /** Pour un compte de machine : son identifiant est requis (le compte le prend dans le coffre, ADR 0342). */
+  needsLogin?: boolean;
   /** Après « Fini » (la clé rangée) : la fenêtre d'avant, rouverte. */
   then?: (entry: VaultEntry) => void;
   /** La clé rangée : relire ce qui la montre. */
@@ -441,7 +462,7 @@ export function openGenerateKey(opts: KeyOptions = {}): void {
     title: "Générer une clé SSH",
     size: "narrow",
     body: `<div class="cf-form"><label class="field"><span>Son nom dans le coffre</span><input data-f="name" value="" placeholder="NAS · mika" maxlength="120"></label>
-      <label class="field"><span>Le compte qui s'en servira <small class="muted">· facultatif ; root la rend invisible à Mika</small></span><input class="mono" data-f="login" value="${h(opts.login ?? "")}" maxlength="64" autocomplete="off" spellcheck="false" placeholder="deploy, pi…"></label>
+      <label class="field"><span>Son identifiant sur la machine <small class="muted">· ${opts.needsLogin ? "le compte le prend ici" : "le compte qui s'en sert le prend ici"} ; root la rend invisible à Mika</small></span><input class="mono" data-f="login" value="${h(opts.login ?? "")}" maxlength="64" autocomplete="off" spellcheck="false" placeholder="deploy, pi…"></label>
       <div class="field"><span>Sorte</span><div class="seg" data-seg="sv-g-type" role="group"><button type="button" data-v="ed25519" aria-pressed="true">Ed25519</button><button type="button" data-v="rsa" aria-pressed="false">RSA 4096</button></div><small class="muted">Ed25519, sauf pour une très vieille machine.</small></div>
       <div class="field"><label class="row small"><span class="switch"><input type="checkbox" data-f="with_passphrase"${opts.secure === false ? " disabled" : ""}><i></i></span>Une phrase de passe en plus</label><small class="muted">${opts.secure === false ? h(KEY_INSECURE_SAID) : "Rarement utile : la clé ne quitte jamais le serveur. Elle serait gardée avec la clé, dans le coffre."}</small>
         <input type="password" data-f="passphrase" autocomplete="new-password" spellcheck="false" maxlength="1024" placeholder="Sa phrase de passe" hidden></div>
@@ -476,6 +497,8 @@ export function openGenerateKey(opts: KeyOptions = {}): void {
     const login = el.querySelector<HTMLInputElement>('[data-f="login"]')!.value.trim();
     const passphrase = withPass.checked && opts.secure !== false ? pass.value : "";
     if (!name) return showError(el, "Donne-lui un nom.");
+    if (opts.needsLogin && !login) return showError(el, "Donne son identifiant sur la machine : le compte le prend dans le coffre.");
+    if (/\s/.test(login)) return showError(el, "Un identifiant est un seul mot, sans espace.");
     if (withPass.checked && !passphrase) return showError(el, "Tape sa phrase de passe, ou décoche-la.");
     busy(el, true);
     try {
@@ -502,7 +525,7 @@ export function openImportKey(opts: KeyOptions = {}): void {
       <label class="field"><span>La clé privée <small class="muted">· le texte de son fichier (id_ed25519…)</small></span><textarea class="mono" rows="6" data-f="private" spellcheck="false" autocomplete="off" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea></label>
       <div class="row"><button class="btn sm" type="button" data-f-file>${ico("upload", "sm")}Choisir le fichier</button><input type="file" data-f-file-in hidden><small class="muted">lu dans cette page, jamais envoyé ailleurs</small></div>
       <label class="field"><span>Sa phrase de passe <small class="muted">· s'il en faut une</small></span><input type="password" data-f="passphrase" autocomplete="new-password" spellcheck="false"></label>
-      <label class="field"><span>Le compte qui s'en sert <small class="muted">· facultatif ; root la rend invisible à Mika</small></span><input class="mono" data-f="login" value="${h(opts.login ?? "")}" maxlength="64" autocomplete="off" spellcheck="false"></label>
+      <label class="field"><span>Son identifiant sur la machine <small class="muted">· le compte qui s'en sert le prend ici ; root la rend invisible à Mika</small></span><input class="mono" data-f="login" value="${h(opts.login ?? "")}" maxlength="64" autocomplete="off" spellcheck="false"></label>
       <p class="small muted">${ico("lock", "xs")}Rangée dans ton coffre (catégorie « Serveurs »), scellée avec sa phrase de passe, puis effacée de cette page. Elle n'en ressort jamais vers ton navigateur ni vers Mika. Ed25519, RSA (2048 bits au moins) ou ECDSA.</p>
       <p class="cf-err" data-sv-err hidden></p></div>`,
     foot: `<span class="grow"></span><button class="btn" type="button" data-close>Annuler</button><button class="btn primary" type="button" data-sv-g-ok>Importer</button>`,

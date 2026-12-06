@@ -57,6 +57,7 @@ import fr.qwartz.mika.data.moi.Tone
 import fr.qwartz.mika.data.moi.servers.MachineDetail
 import fr.qwartz.mika.data.moi.servers.ServerLimits
 import fr.qwartz.mika.data.moi.servers.ServerShares
+import fr.qwartz.mika.data.moi.servers.ServersForms
 import fr.qwartz.mika.data.moi.servers.ServersWords
 import fr.qwartz.mika.data.moi.vault.VaultEntry
 import fr.qwartz.mika.data.moi.vault.VaultTransport
@@ -176,7 +177,7 @@ private fun rememberSshKeyModel(graph: AppGraph): SshKeyViewModel {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun GenerateKeySheet(graph: AppGraph, secure: Boolean? = null, login: String = "", onMade: ((VaultEntry) -> Unit)? = null, onDismiss: () -> Unit) {
+internal fun GenerateKeySheet(graph: AppGraph, secure: Boolean? = null, login: String = "", needsLogin: Boolean = false, onMade: ((VaultEntry) -> Unit)? = null, onDismiss: () -> Unit) {
     val shell = LocalShell.current
     val vm = rememberSshKeyModel(graph)
     val words = rememberServersWords()
@@ -191,7 +192,7 @@ internal fun GenerateKeySheet(graph: AppGraph, secure: Boolean? = null, login: S
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (made == null) {
-                GenerateForm(vm, allowed, login)
+                GenerateForm(vm, allowed, login, needsLogin)
             } else {
                 Generated(made, onVault = {
                     close()
@@ -203,7 +204,7 @@ internal fun GenerateKeySheet(graph: AppGraph, secure: Boolean? = null, login: S
 }
 
 @Composable
-private fun GenerateForm(vm: SshKeyViewModel, secure: Boolean, initialLogin: String) {
+private fun GenerateForm(vm: SshKeyViewModel, secure: Boolean, initialLogin: String, needsLogin: Boolean) {
     var name by rememberSaveable { mutableStateOf("") }
     var login by rememberSaveable { mutableStateOf(initialLogin) }
     var kind by rememberSaveable { mutableStateOf(SshKinds.ED25519) }
@@ -215,7 +216,11 @@ private fun GenerateForm(vm: SshKeyViewModel, secure: Boolean, initialLogin: Str
         stringResource(R.string.sv_key_name), name, { name = it }, placeholder = stringResource(R.string.sv_key_name_hint),
         error = if (vm.nameError) stringResource(R.string.sv_form_name_needed) else null, max = ServerLimits.NAME,
     )
-    SetField(stringResource(R.string.sv_key_login), login, { login = it }, help = stringResource(R.string.sv_key_login_help), mono = true, max = 64)
+    // pour un compte de machine, l'identifiant est requis : le compte le prend dans le coffre (ADR 0342)
+    SetField(
+        stringResource(R.string.sv_key_login), login, { login = it }, mono = true, max = 64,
+        help = stringResource(if (needsLogin) R.string.sv_key_login_needed else R.string.sv_key_login_help),
+    )
     ChoiceSeg(listOf(SshKinds.ED25519 to "Ed25519", SshKinds.RSA to "RSA 4096"), kind, { kind = it })
     Text(stringResource(R.string.sv_key_kind_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp))
     SetSwitch(
@@ -228,7 +233,8 @@ private fun GenerateForm(vm: SshKeyViewModel, secure: Boolean, initialLogin: Str
         Spacer(Modifier.width(8.dp))
         Text(stringResource(R.string.sv_key_generate_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    Button(onClick = { vm.generate(name, kind, if (withPass && secure) pass else "", login) }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
+    val loginOk = if (needsLogin) ServersForms.hasLogin(login) else login.none(Char::isWhitespace)
+    Button(onClick = { vm.generate(name, kind, if (withPass && secure) pass else "", login.trim()) }, enabled = !vm.busy && loginOk, modifier = Modifier.fillMaxWidth()) {
         MIcon(R.drawable.ic_m_key, null, size = 18.dp)
         Spacer(Modifier.width(8.dp))
         Text(stringResource(R.string.sv_key_generate_go))
