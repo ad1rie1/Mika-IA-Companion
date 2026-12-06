@@ -60,6 +60,8 @@ from dataclasses import dataclass, field
 from typing import Protocol
 from urllib.parse import urlsplit
 
+from mika.vocab.textedit import Edit
+
 
 class OutsideWorkshop(ValueError):
     """Le chemin demandé sort de l'atelier, ou touche à ses organes (``.git``)."""
@@ -469,7 +471,11 @@ class Workshop(Protocol):
         """Les octets d'un fichier, au plus ``limit`` (un téléchargement depuis la console)."""
         ...
 
-    async def edit(self, project: int, path: str, old: str, new: str) -> str: ...
+    async def edit(self, project: int, path: str, edits: Sequence[Edit]) -> tuple[str, str]:
+        """Retoucher un fichier texte par des fragments exacts, tous ou aucun (``vocab.textedit``, ADR 0344) ; rend
+        (son chemin relatif, son nouveau texte). Un fragment introuvable ou trouvé plusieurs fois sans
+        ``replace_all`` lève ``ValueError``, qui dit lequel, et le fichier reste intact."""
+        ...
 
     async def run(self, project: int, argv: Sequence[str], *, timeout_s: float | None = None,
                   network: bool = False, views: Sequence[int] = ()) -> RunResult:

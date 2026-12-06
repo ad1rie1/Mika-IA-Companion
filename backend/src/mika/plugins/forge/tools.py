@@ -75,6 +75,7 @@ from mika.ports.forge_args import check_args
 from mika.vocab.episodes import PROJECT_KINDS, WORKING, Kind, project_of
 from mika.vocab.phrasebook import phrase
 from mika.vocab.rights import here_allowed
+from mika.vocab.textedit import Edit, apply_edits, around, last_line, numbered, spans_in
 
 # ── Outils ────────────────────────────────────────────────────────────────
 
@@ -128,8 +129,6 @@ class HelpArgs(BaseModel):
 #: les deux fichiers d'une app, par leur nom court (ses outils de fichiers, ADR 0105)
 FILES = {"manifest": "manifest.yaml", "code": "main.py"}
 FileName = Literal["manifest", "code"]
-#: ce qu'une lecture montre au plus quand elle ne dit pas combien (lignes)
-READ_LINES = 2000
 #: ce qu'une recherche rend au plus (lignes trouvées), et le temps qu'elle a
 SEARCH_MAX, SEARCH_S = 100, 3.0
 
@@ -139,12 +138,6 @@ class ReadArgs(BaseModel):
     file: FileName | None = Field(default=None, description=phrase("forge.tools.read.file"))
     offset: int = Field(default=1, ge=1, description=phrase("forge.tools.read.offset"))
     limit: int = Field(default=0, ge=0, le=5000, description=phrase("forge.tools.read.limit"))
-
-
-class Edit(BaseModel):
-    old_string: str = Field(min_length=1, max_length=100_000, description=phrase("forge.tools.edit.old"))
-    new_string: str = Field(max_length=100_000, description=phrase("forge.tools.edit.new"))
-    replace_all: bool = Field(default=False, description=phrase("forge.tools.edit.all"))
 
 
 class EditArgs(BaseModel):
@@ -208,14 +201,6 @@ async def forge_list(args: NoArgs, ctx: Any) -> Any:
     return _nothing("\n".join(lines) or phrase("forge.tools.list.none"))
 
 
-def numbered(text: str, offset: int = 1, limit: int = 0) -> tuple[str, int]:
-    """Les lignes d'un fichier, numérotées comme ``cat -n`` (le numéro, une tabulation, la ligne), à partir de
-    ``offset`` ; rend (texte, nombre total de lignes)."""
-    lines = text.splitlines()
-    shown = lines[offset - 1: offset - 1 + (limit or READ_LINES)]
-    return "\n".join(f"{offset + i:>6}\t{line}" for i, line in enumerate(shown)), len(lines)
-
-
 @FORGE.tool("forge_read", description=phrase("forge.tools.read.description"),
             label=phrase("forge.tools.read.label"), args=ReadArgs,
             bundle=BUNDLE, episodes=BUILD, owner_only=True)
@@ -232,7 +217,7 @@ async def forge_read(args: ReadArgs, ctx: Any) -> Any:
     texts = dict(zip(("manifest", "code"), got, strict=True))
     if args.file is not None:  # un fichier, un morceau : de quoi retoucher sans tout relire
         body, total = numbered(texts[args.file], args.offset, args.limit)
-        last = min(total, args.offset - 1 + (args.limit or READ_LINES))
+        last = last_line(args.offset, args.limit, total)
         head = phrase("forge.tools.read.range", file=FILES[args.file], first=min(args.offset, total), last=last,
                       total=total)
         return _nothing(head + "\n" + (body or phrase("forge.tools.read.empty")))
@@ -339,45 +324,6 @@ async def forge_write(args: WriteArgs, ctx: Any) -> Any:
     return await _save(ctx, port, args.app, args.manifest, args.code, args.project)
 
 
-def apply_edits(text: str, edits: Sequence[Edit]) -> tuple[str, str]:
-    """Remplacer des fragments exacts, l'un après l'autre (comme l'outil Edit de Claude Code) : rend (le nouveau
-    texte, un problème en français — vide : tout s'applique). Un fragment introuvable, ou trouvé plusieurs fois sans
-    ``replace_all``, arrête tout : le texte rendu est alors celui d'avant, intact."""
-    original = text
-    for n, e in enumerate(edits, start=1):
-        if e.old_string == e.new_string:
-            return original, phrase("forge.tools.edit.identical", n=n)
-        count = text.count(e.old_string)
-        if count == 0:
-            start = e.old_string.strip().splitlines()[0][:80] if e.old_string.strip() else repr(e.old_string[:40])
-            return original, phrase("forge.tools.edit.missing", n=n, start=start)
-        if count > 1 and not e.replace_all:
-            at, lines = 0, []
-            for _ in range(count):
-                at = text.index(e.old_string, at)
-                lines.append(text.count("\n", 0, at) + 1)
-                at += len(e.old_string)
-            return original, phrase("forge.tools.edit.many", n=n, count=count, lines=", ".join(map(str, lines[:12])))
-        text = text.replace(e.old_string, e.new_string, -1 if e.replace_all else 1)
-    return text, ""
-
-
-def _around(text: str, spans: Sequence[tuple[int, int]], margin: int = 2, most: int = 60) -> str:
-    """Les lignes retouchées et un peu autour, numérotées : de quoi vérifier sans tout relire."""
-    lines = text.splitlines()
-    keep: list[int] = []
-    for first, last in spans:
-        keep += range(max(1, first - margin), min(len(lines), last + margin) + 1)
-    shown = sorted(set(keep))[:most]
-    out, prev = [], 0
-    for n in shown:
-        if prev and n != prev + 1:
-            out.append("   …")
-        out.append(f"{n:>6}\t{lines[n - 1]}")
-        prev = n
-    return "\n".join(out)
-
-
 @FORGE.tool("forge_edit", acts=True, description=phrase("forge.tools.edit.description"),
             label=phrase("forge.tools.edit.label"), args=EditArgs,
             bundle=BUNDLE, episodes=BUILD, max_calls_per_episode=12, owner_only=True)
@@ -392,30 +338,16 @@ async def forge_edit(args: EditArgs, ctx: Any) -> Any:
     if got is None:
         return ToolResult(ok=False, content=phrase("forge.tools.edit.no_app"))
     manifest, code = got
-    text, problem = apply_edits(manifest if args.file == "manifest" else code, args.edits)
+    text, problem = apply_edits(manifest if args.file == "manifest" else code, args.edits, "forge_read")
     if problem:
         return ToolResult(ok=False, content=phrase("forge.tools.edit.refused", why=problem))
     new_manifest, new_code = (text, code) if args.file == "manifest" else (manifest, text)
     saved = await _save(ctx, port, args.app, new_manifest, new_code, args.project)
     if not saved.ok:
         return saved
-    shown = _around(text, _spans_in(text, args.edits))
+    shown = around(text, spans_in(text, args.edits))
     return _nothing(saved.content + (f"\n{phrase('forge.tools.edit.around', file=FILES[args.file])}\n{shown}"
                                      if shown else ""))
-
-
-def _spans_in(text: str, edits: Sequence[Edit]) -> list[tuple[int, int]]:
-    """Où se trouve, dans le texte retouché, ce que chaque retouche a mis (ses lignes)."""
-    spans = []
-    for e in edits:
-        at = 0
-        while e.new_string and (found := text.find(e.new_string, at)) >= 0:
-            first = text.count("\n", 0, found) + 1
-            spans.append((first, first + e.new_string.count("\n")))
-            at = found + max(1, len(e.new_string))
-            if not e.replace_all:
-                break
-    return spans
 
 
 #: ce que fait le processus de recherche : rien que la bibliothèque standard, pour démarrer vite ; il reçoit le motif

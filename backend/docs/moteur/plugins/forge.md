@@ -9,7 +9,7 @@ Les petites apps qu'elle écrit, essaie et fait tourner, chacune dans un projet,
 | Adaptateur | `adapters/forge/` (l'hôte, sous bubblewrap ; une base par app : `bases.py` ; le coffre dans ses requêtes : `vault.py`) |
 | Domaine | `app/domains/forge/` (le coffre vu de ses apps : `vault.py`) |
 | Exemples | `examples/forge/veille_hn/`, `examples/forge/vitrine/` (ses écrans) |
-| Décisions | 0005, 0023, 0039, 0101, 0104, 0105, 0128, 0133, 0161, 0322, 0329 |
+| Décisions | 0005, 0023, 0039, 0101, 0104, 0105, 0128, 0133, 0161, 0322, 0329, 0344 |
 
 ## Les règles à ne pas casser
 

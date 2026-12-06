@@ -154,6 +154,7 @@ from mika.ports.workshop import (
     view_entry,
     view_place,
 )
+from mika.vocab.textedit import Edit, apply_edits
 
 #: ce qu'on peut lancer sans réseau. Ce n'est **pas** une barrière (``sh`` et ``python`` font tout) : c'est la
 #: palette des outils qu'on sait présents ; la barrière, c'est la cage (bubblewrap, limites, réseau coupé)
@@ -594,9 +595,10 @@ class BwrapWorkshop:
         with target.open("rb") as f:
             return f.read(max(0, limit))
 
-    async def edit(self, project: int, path: str, old: str, new: str) -> str:
-        """Remplacement exact et unique : une édition « à peu près » donne un
-        fichier plausible et faux."""
+    async def edit(self, project: int, path: str, edits: Sequence[Edit]) -> tuple[str, str]:
+        """Des fragments exacts, chacun unique sauf ``replace_all``, appliqués tous ou aucun (``vocab.textedit``,
+        ADR 0344) : une édition « à peu près » donne un fichier plausible et faux. Rend (chemin relatif, nouveau
+        texte)."""
         target = self.path(project, path, write=True)
         if not target.is_file():
             raise FileNotFoundError(f"{path} n'existe pas dans {self.place}")
@@ -607,15 +609,14 @@ class BwrapWorkshop:
         try:
             text = target.read_bytes().decode("utf-8")
         except UnicodeDecodeError:
-            raise ValueError(f"{path} n'est pas un texte UTF-8 — ws_edit l'abîmerait, il reste tel quel") from None
-        n = text.count(old)
-        if n == 0:
-            raise ValueError(f"fragment introuvable dans {path} — relis le fichier avant de l'éditer")
-        if n > 1:
-            raise ValueError(f"fragment présent {n} fois dans {path} — donne un extrait plus large")
-        target.write_bytes(text.replace(old, new, 1).encode("utf-8"))
-        self._grew(project, len(new.encode()) - len(old.encode()))
-        return self._rel(project, target)
+            raise ValueError(f"{path} n'est pas un texte UTF-8 — {self.tools}edit l'abîmerait, il reste tel quel") \
+                from None
+        changed, problem = apply_edits(text, edits, f"{self.tools}read")
+        if problem:
+            raise ValueError(problem)
+        target.write_bytes(changed.encode("utf-8"))
+        self._grew(project, len(changed.encode()) - len(text.encode()))
+        return self._rel(project, target), changed
 
     # ── l'exécution ──
     def _visible(self, program: str, root: Path) -> str | None:

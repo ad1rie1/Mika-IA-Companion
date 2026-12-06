@@ -5670,11 +5670,18 @@ projects:
     write_label: Écrire un fichier d'un projet
     # {path} : le fichier ; {size} : sa taille en caractères
     written: "Écrit : {path} ({size} caractères)."
-    edit: Remplacer un fragment exact (et unique) dans un fichier du projet.
+    edit: >-
+      Retoucher un fichier du projet sans le réécrire : remplacer des fragments exacts (edits : [{old_string,
+      new_string, replace_all}]), l'un après l'autre. Chaque fragment doit se trouver une seule fois (allonge-le, ou
+      replace_all pour tous) ; recopie-le tel quel, indentation comprise, sans les numéros de ligne de ws_read. Tout
+      s'applique ou rien. Fais plusieurs retouches liées dans un même appel.
     edit_label: Retoucher un fichier d'un projet
-    edit_old: le fragment exact à remplacer (unique)
+    edit_path: le fichier à retoucher, relatif au dossier du projet
+    edit_edits: les retouches, appliquées dans l'ordre (une à vingt)
     # {path} : le fichier
     edited: "Modifié : {path}."
+    # avant les lignes retouchées et un peu autour
+    edit_around: "Autour de ce qui a changé :"
     run: >-
       Lancer une commande dans le dossier du projet (isolée, sans réseau). Le temps des programmes d'une exécution
       est compté : garde de quoi conclure.
@@ -7349,18 +7356,9 @@ forge:
       label: Retoucher une de ses apps
       file: "code (main.py) ou manifest (manifest.yaml)"
       edits: les retouches, appliquées dans l'ordre (une à vingt)
-      old: le fragment à remplacer, exactement tel qu'il est dans le fichier
-      new: ce qui le remplace (vide pour l'enlever)
-      all: vrai pour remplacer chaque occurrence du fragment
       no_app: "Cette app n'existe pas : crée-la avec forge_write."
-      # {why} : identical, missing ou many
+      # {why} : textedit.identical, missing ou many
       refused: "Rien n'a changé : {why}"
-      # {n} : le numéro de la retouche
-      identical: la retouche n° {n} remplace un fragment par lui-même
-      # {start} : le début du fragment
-      missing: "la retouche n° {n} ne trouve pas son fragment (qui commence par « {start} ») — relis le fichier (forge_read)"
-      # {count} : combien de fois ; {lines} : à quelles lignes
-      many: "le fragment de la retouche n° {n} se trouve {count} fois (lignes {lines}) : allonge-le, ou replace_all"
       # avant les lignes retouchées. {file} : le fichier
       around: "Autour de ce qui a changé ({file}) :"
     # L'outil forge_search (ADR 0105) : chercher dans le code de ses apps, comme grep.
@@ -9713,6 +9711,21 @@ web:
 # à quelqu'un, la liste des lots qu'elle peut aller chercher (l'offre), le dernier tour quand ses tours d'outils sont
 # épuisés, et les réponses de la boucle d'outils quand un appel ne peut pas partir (la boucle).
 # ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+# ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+# SES OUTILS DE FICHIERS (vocab/textedit.py, ADR 0344) : une seule forme pour retoucher un fichier, dans la Forge, l'atelier
+# d'un projet et ceux qui gagnent ce geste — des fragments exacts, appliqués tous ou aucun.
+# ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+textedit:
+  old: le fragment à remplacer, exactement tel qu'il est dans le fichier (sans les numéros de ligne de la lecture)
+  new: ce qui le remplace (vide pour l'enlever)
+  all: vrai pour remplacer chaque occurrence du fragment
+  # {n} : le numéro de la retouche
+  identical: la retouche n° {n} remplace un fragment par lui-même
+  # {start} : le début du fragment ; {read} : l'outil qui relit le fichier
+  missing: "la retouche n° {n} ne trouve pas son fragment (qui commence par « {start} ») — relis le fichier ({read})"
+  # {count} : combien de fois ; {lines} : à quelles lignes (les premières)
+  many: "le fragment de la retouche n° {n} se trouve {count} fois (lignes {lines}) : allonge-le, ou replace_all"
+
 runtime:
   tools:
     # Quand elle parle à quelqu'un avec des outils (dans la partie stable de son prompt) : faire plutôt

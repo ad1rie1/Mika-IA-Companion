@@ -178,7 +178,8 @@ def test_a_view_is_never_written(tmp_path):
             "write": await _tool(kernel, "ws_write", connaitre, path=f"{at}/README.md", content="réécrit"),
             "new": await _tool(kernel, "ws_write", connaitre, path=f"{at}/nouveau.md", content="ajouté"),
             "detour": await _tool(kernel, "ws_write", connaitre, path=f"x/../{at}/y.md", content="par un détour"),
-            "edit": await _tool(kernel, "ws_edit", connaitre, path=f"{at}/README.md", old="ceci", new="cela"),
+            "edit": await _tool(kernel, "ws_edit", connaitre, path=f"{at}/README.md",
+                                  edits=[{"old_string": "ceci", "new_string": "cela"}]),
         }
         # un droit repris ne rend pas la place : « liens/<n>/ » reste la vue, fermée
         await set_access(kernel, produit, {"who": [OWNER], "see": True, "steer": "lecture"}, nonce="a1")

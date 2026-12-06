@@ -30,6 +30,7 @@ import pytest
 
 from mika.adapters.workshop import BwrapWorkshop, Limits
 from mika.ports.workshop import OutsideWorkshop, WorkshopFull
+from mika.vocab.textedit import Edit
 
 needs_bwrap = pytest.mark.skipif(shutil.which("bwrap") is None, reason="bubblewrap absent")
 needs_pasta = pytest.mark.skipif(not all(shutil.which(x) for x in ("bwrap", "pasta", "ip")),
@@ -60,15 +61,29 @@ def test_paths_are_resolved_then_checked(tmp_path):
     assert (outside / "secret.txt").read_text() == "CANARI" and not (outside / "nouveau.txt").exists()
 
 
+def _edits(*pairs: tuple[str, str], every: bool = False) -> list[Edit]:
+    return [Edit(old_string=old, new_string=new, replace_all=every) for old, new in pairs]
+
+
 def test_an_ambiguous_edit_fails_instead_of_guessing(tmp_path):
     ws = BwrapWorkshop(tmp_path, bwrap="")
     go(ws.write(1, "a.py", "x = 1\nx = 1\n"))
-    with pytest.raises(ValueError, match="2 fois"):
-        go(ws.edit(1, "a.py", "x = 1", "x = 2"))
-    with pytest.raises(ValueError, match="introuvable"):
-        go(ws.edit(1, "a.py", "y = 1", "y = 2"))
-    go(ws.edit(1, "a.py", "x = 1\nx = 1", "x = 3"))
+    with pytest.raises(ValueError, match=r"2 fois \(lignes 1, 2\)"):
+        go(ws.edit(1, "a.py", _edits(("x = 1", "x = 2"))))
+    with pytest.raises(ValueError, match=r"ne trouve pas son fragment.*ws_read"):
+        go(ws.edit(1, "a.py", _edits(("y = 1", "y = 2"))))
+    assert go(ws.edit(1, "a.py", _edits(("x = 1\nx = 1", "x = 3")))) == ("a.py", "x = 3\n")
     assert go(ws.read(1, "a.py")) == "x = 3\n"
+
+
+def test_edits_apply_all_or_none_and_every_occurrence_on_demand(tmp_path):
+    ws = BwrapWorkshop(tmp_path, bwrap="")
+    go(ws.write(1, "a.py", "a = 1\nb = 2\na = 1\n"))
+    with pytest.raises(ValueError, match="retouche n° 2"):  # la seconde échoue : la première ne s'écrit pas
+        go(ws.edit(1, "a.py", _edits(("b = 2", "b = 3"), ("c = 9", "c = 0"))))
+    assert go(ws.read(1, "a.py")) == "a = 1\nb = 2\na = 1\n"
+    go(ws.edit(1, "a.py", _edits(("a = 1", "a = 0"), every=True)))
+    assert go(ws.read(1, "a.py")) == "a = 0\nb = 2\na = 0\n"
 
 
 def test_the_cage_forbids_nested_user_namespaces_and_the_root_is_hers_alone(tmp_path):
@@ -131,7 +146,7 @@ def test_git_seals_its_start_then_commits_only_what_changed(tmp_path):
     first = go(ws.commit(1, "premier pas"))
     assert first
     assert go(ws.commit(1, "rien de neuf")) == ""  # jamais de commit vide
-    go(ws.edit(1, "notes.md", "premier jet", "deuxième jet"))
+    go(ws.edit(1, "notes.md", _edits(("premier jet", "deuxième jet"))))
     assert "deuxième jet" in go(ws.diff(1))
     assert go(ws.commit(1, "deuxième pas"))
     assert go(ws.log(1)).splitlines()[0].endswith("deuxième pas")

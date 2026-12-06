@@ -9,7 +9,7 @@ sort se propose. Entrée : `docs/moteur/facultes/projects.md`.
 | Envoi | `faculties/projects/remote.py` (`propose_push`) |
 | Port | `ports/workshop.py` (`Workshop`, `RepoHost`) |
 | Adaptateur | `adapters/workshop/github.py` (le port `repo_host`) |
-| Décisions | 0104, 0183, 0274, 0275, 0277, 0288 |
+| Décisions | 0104, 0183, 0274, 0275, 0277, 0288, 0344 |
 
 ## Les règles à ne pas casser
 
@@ -23,6 +23,8 @@ sort se propose. Entrée : `docs/moteur/facultes/projects.md`.
   ses hôtes.
 - **Rien ne part sans un verdict favorable pour ce commit** quand le projet demande une relecture
   (`faculty.push_reviewed`).
+- **Ses outils de fichiers ont la forme de ceux de la Forge** (ADR 0344, `vocab/textedit.py`) : retoucher par une
+  liste de fragments exacts, tous ou aucun, et voir ce qui a changé avec un peu autour.
 - **Une sortie coupée le dit** : ce qu'elle lit d'une commande garde son début et sa fin, dit ce qui manque entre les
   deux et comment tout lire (`ports/workshop.py::describe`) ; jamais une fin seule qui se ferait passer pour entière.
 

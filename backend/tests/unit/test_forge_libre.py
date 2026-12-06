@@ -40,7 +40,6 @@ from mika.plugins import mcp as mcp_plugin
 from mika.plugins import web as web_plugin
 from mika.plugins.forge import ForgeParams, guide, timeout_of
 from mika.plugins.forge.guide import EXAMPLE_CODE, EXAMPLE_MANIFEST
-from mika.plugins.forge.tools import Edit, apply_edits
 from mika.ports.forge_args import arg_specs, args_schema, check_args
 from mika.runtime.tool_offer import admitted
 from tests.unit.test_forge_console import _content, _her_tool, install, run
@@ -287,18 +286,6 @@ def test_her_apps_reach_the_whole_internet_with_any_method_and_the_whole_answer(
 
 
 # ── Lire, chercher, retoucher ─────────────────────────────────────────────
-
-
-def test_edits_replace_exact_fragments_all_or_nothing():
-    text = "a = 1\nb = 2\na = 1\n"
-    assert apply_edits(text, [Edit(old_string="b = 2", new_string="b = 3")]) == ("a = 1\nb = 3\na = 1\n", "")
-    assert apply_edits(text, [Edit(old_string="a = 1", new_string="a = 0", replace_all=True)])[0] == \
-        "a = 0\nb = 2\na = 0\n"
-    same, why = apply_edits(text, [Edit(old_string="b = 2", new_string="b = 9"), Edit(old_string="a = 1",
-                                                                                         new_string="a = 5")])
-    assert same == text and "se trouve 2 fois (lignes 1, 3)" in why  # la seconde échoue : la première ne passe pas
-    assert "ne trouve pas son fragment" in apply_edits(text, [Edit(old_string="c = 3", new_string="")])[1]
-    assert "par lui-même" in apply_edits(text, [Edit(old_string="a", new_string="a")])[1]
 
 
 @needs_bwrap

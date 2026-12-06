@@ -118,6 +118,7 @@ from mika.ports.workshop import (
 )
 from mika.vocab.episodes import PROJECT_KINDS, Kind, project_of, project_target
 from mika.vocab.phrasebook import family, phrase
+from mika.vocab.textedit import EDITS_MAX, Edit, around, spans_in
 
 BUNDLE = "workshop"
 RUNS = list(PROJECT_KINDS)
@@ -259,9 +260,8 @@ class WriteArgs(BaseModel):
 
 
 class EditArgs(BaseModel):
-    path: str = Field(min_length=1, max_length=300)
-    old: str = Field(min_length=1, max_length=20_000, description=phrase("projects.workshop.edit_old"))
-    new: str = Field(max_length=20_000)
+    path: str = Field(min_length=1, max_length=300, description=phrase("projects.workshop.edit_path"))
+    edits: list[Edit] = Field(min_length=1, max_length=EDITS_MAX, description=phrase("projects.workshop.edit_edits"))
 
 
 class RunArgs(BaseModel):
@@ -359,10 +359,12 @@ async def ws_edit(args: EditArgs, ctx: Any) -> Any:
     if (seen := view_target(p, args.path)) is not None:
         return _read_only(seen[0])
     try:
-        rel = await port.edit(p.id, args.path, args.old, args.new)
+        rel, text = await port.edit(p.id, args.path, args.edits)
     except (OutsideWorkshop, FileNotFoundError, ValueError) as exc:  # WorkshopFull est une ValueError
         return ToolResult(ok=False, content=phrase("projects.workshop.refused", error=exc))
-    return phrase("projects.workshop.edited", path=rel)
+    shown = around(text, spans_in(text, args.edits))
+    return phrase("projects.workshop.edited", path=rel) + \
+        (f"\n{phrase('projects.workshop.edit_around')}\n{shown}" if shown else "")
 
 
 def program_time_left(ctx: Any) -> float:
