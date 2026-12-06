@@ -33,7 +33,7 @@ from mika.faculties.memory import MEMORY
 from mika.faculties.needs import NEEDS
 from mika.faculties.others import OTHERS
 from mika.faculties.presence import PRESENCE
-from mika.faculties.projects import PROJECTS, job_brief, work_brief
+from mika.faculties.projects import PROJECTS, job_brief, strand_scope, work_brief
 from mika.faculties.self import SELF, load, persona_for
 from mika.faculties.shares import SHARES
 from mika.faculties.social import SOCIAL
@@ -128,17 +128,21 @@ STEP_IN_HAND = frozenset({"goals", "memory"})
 PROJECT_IN_HAND = frozenset({"projects", "workshop", "memory"})
 WAKE_IN_HAND = frozenset({"wakeup"})
 
-#: le budget d'une exécution sur un projet (ADR 0145) : celui du mode pro — ses tours d'outils, son délai, ce qu'un
-#: résultat d'outil peut rendre (un fichier entier qu'elle relit), autant d'appels à chaque outil d'un service que de
-#: tours (ADR 0162)
+#: le budget d'une exécution sur un projet (ADR 0145) : ses tours d'outils, son délai, ce qu'un résultat d'outil peut
+#: rendre (un fichier entier qu'elle relit), autant d'appels à chaque outil d'un service que de tours (ADR 0162) —
+#: une exécution de fond garde ses bornes ; le mode pro n'en a plus (ADR 0336)
 WORK_TURNS, WORK_DEADLINE_S, WORK_OUTSIDE_CHARS = 24, 900.0, 120_000
+#: la borne de temps d'une réponse du mode pro (ADR 0336) : sans plafond de tours, c'est elle qui l'arrête
+PRO_DEADLINE_S = 7200.0
 #: le budget d'une relecture indépendante (ADR 0276) : elle lit et vérifie, elle n'écrit pas
 REVIEW_TURNS, REVIEW_DEADLINE_S = 16, 600.0
 
 #: les ouvriers de chaque voie d'épisodes : trois réponses à des personnes différentes se composent en même temps
 #: — Bob qui écrit « coucou » n'attend pas la fin d'une recherche faite pour Alice — ; une seule par personne, une
 #: seule initiative à la fois (``runtime/lanes.py``). La passerelle ordonne déjà leurs appels de modèle (ADR 0038).
-LANES = {"conversation": 3, "background": 2}
+#: Le mode pro a la sienne (ADR 0336) : un travail de deux heures dans un fil n'occupe pas un ouvrier de la
+#: conversation, et deux fils travaillent en même temps.
+LANES = {"conversation": 3, "background": 2, "pro": 2}
 
 
 #: L'ordre de lecture de son prompt (ADR 0151), section par section : chacune y figure une fois, et le registre
@@ -263,15 +267,17 @@ def modes() -> dict[str, EpisodeMode]:
     """Les façons de répondre qu'un message peut demander. Le mode pro (ADR 0116) : un travail que son opératrice lui
     demande dans le chat, comme dans Claude Code — son rôle de modèle à lui (``pro``, qui retombe sur la réponse), une
     persona sans voix de chat ni tempérament, ses sections affectives et intérieures coupées avec sa consigne de
-    style et « TA RÉPONSE », ni seconde passe ; la place de travailler (24 tours d'outils, 15 min) et
-    d'écrire long, en Markdown ; ses outils montrés en direct. Chaque outil d'un service branché s'y appelle autant
-    de fois qu'elle a de tours (ADR 0162)."""
+    style et « TA RÉPONSE », ni seconde passe ; d'écrire long, en Markdown ; ses outils montrés en direct. Sans
+    limite (ADR 0336) : ni plafond de tours, ni plafond d'appels par outil — le message suivant ou le bouton d'arrêt
+    l'arrêtent, et une borne de deux heures ; sa voie à elle ; l'atelier admis, qui n'a prise que dans un fil où elle
+    travaille sur un projet (``faculties/projects/strands.py``)."""
     return {
         # un service branché (un dépôt, des fichiers) rend des fichiers entiers qu'elle récrit ensuite : la borne
         # ordinaire (24 000 caractères) en cacherait la fin ; éprouver une API, c'est appeler le même outil avec
         # chaque filtre : le plafond de son service (3 par défaut) l'arrêtait au quatrième
-        PRO: EpisodeMode(kinds=frozenset({Kind.REPLY}), role=Role.PRO, persona_depth=PRO, max_tool_turns=24,
-                         max_tokens=8192, deadline_s=900.0, outside_chars=120_000, outside_calls=24,
+        PRO: EpisodeMode(kinds=frozenset({Kind.REPLY}), role=Role.PRO, persona_depth=PRO, unbounded=True,
+                         max_tokens=8192, deadline_s=PRO_DEADLINE_S, outside_chars=120_000, lane="pro",
+                         bundles=frozenset({"workshop"}),
                          muted_tags=frozenset({Tag.AFFECTIVE, Tag.INNER, Tag.CHAT}),
                          polished=False, live=True, markdown=True, instruction=pro_style),
         # la relecture indépendante (ADR 0276) : demandée par son candidat, jamais par un message — une exécution
@@ -323,6 +329,8 @@ def deps(**kw: Any) -> KernelDeps:
         "modes": modes(),
         # l'effort de réflexion que la personne a forcé dans sa conversation ou son fil de travail (ADR 0287)
         "effort": asked_effort,
+        # ce qu'une réponse tient en plus de sa politique : l'atelier du projet de son fil pro (ADR 0336)
+        "scope": strand_scope,
         "reply_kind": Kind.REPLY,
         "reply_wait": _reply_wait,
         "lanes": LANES,

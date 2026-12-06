@@ -70,7 +70,7 @@ from mika.contracts.runtime import EPISODE_ENDED, EPISODE_STARTED, UTTERANCE, To
 from mika.kernel.arbitration import Row
 from mika.kernel.builtin import LEASE, LEASE_ACQUIRED, LEASE_RELEASED
 from mika.kernel.codec import canonical_json, to_plain
-from mika.kernel.episode import EpisodeMode, EpisodePolicy, Outcome, Prelude
+from mika.kernel.episode import EpisodeMode, EpisodePolicy, EpisodeScope, Outcome, Prelude
 from mika.kernel.events import Content, Origin, VoiceProvenance
 from mika.kernel.facts import FactView
 from mika.kernel.frame import CLOSED, Audience, EpisodeRef, Frame
@@ -94,7 +94,15 @@ from mika.runtime.reply_text import first_paragraphs, is_silence, repeats_last, 
 from mika.runtime.second_pass import AuthorOf, DraftPolisher, Polisher, Reannotator, SecondPass
 from mika.runtime.state import RUNTIME, turn_upto, unanswered_at_end
 from mika.runtime.tool_offer import acting, catalogue, declare, defers_tools, gate_of, offer
-from mika.runtime.tools import LoopEvent, LoopResult, ToolContext, run_tool_loop
+from mika.runtime.tools import (
+    CONTEXT_FULL,
+    DEADLINE_NEAR,
+    FUTILE,
+    LoopEvent,
+    LoopResult,
+    ToolContext,
+    run_tool_loop,
+)
 from mika.runtime.traces import STABLE_KEY, EpisodeTraces
 from mika.vocab import flows
 from mika.vocab.episodes import CONVERSATIONAL, PREEMPTION_GUARD
@@ -103,13 +111,17 @@ from mika.vocab.phrasebook import phrase
 if TYPE_CHECKING:
     from mika.runtime.mind import Mind
 
-#: les issues d'une boucle d'outils qui n'a pas pu finir (plafond de tours, appel coupé)
-_UNFINISHED = frozenset({"max_turns", "truncated"})
+#: les issues d'une boucle d'outils qui n'a pas pu finir (plafond de tours, appel coupé ; sans plafond, sa fenêtre,
+#: son échéance, des tours à vide : ADR 0336)
+_UNFINISHED = frozenset({"max_turns", "truncated", CONTEXT_FULL, DEADLINE_NEAR, FUTILE})
 
 PersonaProvider = Callable[[Frame, str], PersonaRender]
 AudienceResolver = Callable[[Frame, "EpisodeRequest"], Audience]
 #: ``(magasin, demande)`` → l'effort de réflexion que la composition lit pour cet épisode (ADR 0287) ; « » : aucun
 EffortOf = Callable[[Any, "EpisodeRequest"], str]
+#: ``(cadre, demande, audience)`` → ce qu'un épisode tient en plus de sa politique, que la composition lit au départ :
+#: des lots en main (``EpisodeScope``, ADR 0336 : le projet où elle travaille dans un fil du mode pro)
+ScopeOf = Callable[[Frame, "EpisodeRequest", Audience], EpisodeScope]
 #: ``(texte, son nom)`` → (texte livrable, annotations) ; son nom vient de la persona rendue (vide : inconnu)
 Parser = Callable[[str, str], tuple[str, Mapping[str, str]]]
 
@@ -211,6 +223,8 @@ class _Live:
     deadline: asyncio.Timeout | None = None
     #: où il en est (ADR 0306) : réfléchir, ou un outil ; posé à son départ, suivi par son regard sur sa boucle
     step: EpisodeStep | None = None
+    #: ce qu'il tient en plus de sa politique, lu au départ (``EpisodeRunner.scope``, ADR 0336)
+    scope: EpisodeScope = field(default_factory=EpisodeScope)
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,6 +238,8 @@ class _Composed:
     persona: PersonaRender | None
     prompt: ChatPrompt
     trace: ComposeTrace
+    #: ce que tient son prompt, en caractères (le budget de son fournisseur) : la borne d'une boucle sans plafond
+    room_chars: int = 0
 
 
 class EpisodeRunner:
@@ -248,6 +264,7 @@ class EpisodeRunner:
         authors: AuthorOf | None = None,
         draft_polishers: Sequence[DraftPolisher] = (),
         effort: EffortOf | None = None,
+        scope: ScopeOf | None = None,
     ) -> None:
         self.mind = mind
         self.ports = dict(ports or {})
@@ -266,6 +283,9 @@ class EpisodeRunner:
         self.budget = budget
         #: l'effort de réflexion lu pour un épisode qui n'en demande pas (``_effort``, ADR 0287) ; ``None`` : aucun
         self.effort = effort
+        #: ce qu'un épisode tient en plus de sa politique, lu par la composition au départ (ADR 0336) ; ``None`` :
+        #: rien
+        self.scope = scope
         self.lease_margin_us = int(lease_margin_s * 1_000_000)
         #: ce que les facultés tirent d'un énoncé, journalisé juste après lui (``Bootstrap.interpret``) : ce que le
         #: modèle qui a répondu a lu de la personne (ADR 0093) ; ``None`` : personne n'interprète
@@ -359,7 +379,12 @@ class EpisodeRunner:
         # ressources et garde
         resources = set(req.selected.resources) if req.selected else set()
         if policy.voice and policy.delivered and req.target:
-            resources.add(floor(req.target))
+            # la parole avec la personne ; un fil de travail du mode pro a la sienne (ADR 0336) : un long travail ne
+            # tient ni sa conversation avec elle ni ses autres fils
+            resources.add(floor(req.target, req.strand))
+        if self.scope is not None:
+            got = call(self.scope, frame0, req, audience, label="portée de l'épisode")
+            ep.scope = got if isinstance(got, EpisodeScope) else ep.scope
         guard = combine(
             policy.guard(frame0, req.target, audience) if policy.guard else None,
             *(req.selected.guards if req.selected else ()),
@@ -435,17 +460,21 @@ class EpisodeRunner:
                     return ToolContext(mind, spec, call_id, eid, Frame(mind.root, mind.clock.now(),
                                        mind.registry, audience, episode), guard=None, ports=self.ports,
                                        dedupe_scope=scope, authoring=author_draft,
-                                       deadline_at=ep.deadline.when() if ep.deadline is not None else None)
+                                       deadline_at=ep.deadline.when() if ep.deadline is not None else None,
+                                       holding=lambda res: self._hold(ep, res))
 
                 assert self.gateway is not None, "pas de passerelle LLM"
                 gateway = self.gateway
                 self._check_preempted(ep)  # désigné avant d'arriver au modèle : il ne l'appelle pas
                 ep.preemptible = True
                 watch = self._watcher(ep, persona.name if persona is not None else "")
+                room = composed.room_chars if policy.max_tool_turns is None else None
                 loop = await acall(
                     lambda: run_tool_loop(gateway, llm_req, tools, make_ctx, max_turns=policy.max_tool_turns,
                                           clock=mind.clock.now, result=ep.loop, watch=watch,
-                                          outside_max=policy.outside_chars, outside_calls=policy.outside_calls),
+                                          outside_max=policy.outside_chars, outside_calls=policy.outside_calls,
+                                          capped=policy.tool_caps, room_chars=room,
+                                          deadline_at=ep.deadline.when() if ep.deadline is not None else None),
                     label=f"appel du modèle ({policy.role})",
                 )
                 ep.preemptible = False
@@ -536,6 +565,8 @@ class EpisodeRunner:
                             rights, close)
         offered = list(tools.values())
         core = _in_hand(policy, req)
+        if core is not None and ep.scope.in_hand:
+            core = core | ep.scope.in_hand  # ce que sa portée met en main (l'atelier du projet de son fil, ADR 0336)
         if core is not None and policy.role is not None and not defers_tools(self.gateway, policy.role):
             # un fournisseur sans recherche d'outils reçoit tout : le prompt ne parle pas d'outils à chercher
             core = None
@@ -567,7 +598,7 @@ class EpisodeRunner:
         if req.strand is not None:
             ep.seen["strand"] = req.strand
         if policy.role is None:
-            return _Composed(None, tools, persona, prompt, trace)
+            return _Composed(None, tools, persona, prompt, trace, budget.max_chars)
         stable = (persona.text + "\n\n" + prompt.system_stable).strip() if persona else prompt.system_stable
         llm_req = LLMRequest(
             role=policy.role, call_id=f"{eid}#0",
@@ -589,7 +620,7 @@ class EpisodeRunner:
 
         ep.seen.update(_request(llm_req))
         self._record(ep, settled=False)
-        return _Composed(llm_req, tools, persona, prompt, trace)
+        return _Composed(llm_req, tools, persona, prompt, trace, budget.max_chars)
 
     def _effort(self, req: EpisodeRequest) -> str:
         """L'effort de réflexion demandé pour cet épisode (ADR 0287) : celui que porte la demande (le candidat
@@ -699,7 +730,8 @@ class EpisodeRunner:
                         # attend, ADR 0306), puis on attend qu'il rende.
                         holder = self._live.get(lease.holder)
                         inf = self.mind.inflight(lease.holder)
-                        if inf is not None and (holder is None or holder.req.priority > 0):
+                        # jamais celui qui écrit déjà son énoncé : il rend son bail à son règlement, tout proche
+                        if inf is not None and (holder is None or (holder.req.priority > 0 and not holder.committing)):
                             self.mind.untrack(lease.holder)
                             inf.on_supersede(Superseded(PREEMPTION_GUARD, f"{res} demandé au premier plan"))
                         await asyncio.sleep(0.05)
@@ -724,6 +756,16 @@ class EpisodeRunner:
                 break
             else:
                 raise _Busy(res)
+
+    async def _hold(self, ep: _Live, resource: str) -> bool:
+        """Un bail pris en route par un de ses outils (``ToolContext.hold``), rendu avec les autres à son règlement."""
+        if resource in ep.held:
+            return True
+        try:
+            await self._acquire(ep, [resource])
+        except _Busy:
+            return False
+        return True
 
     async def _release(self, eid: str, held: Sequence[str]) -> None:
         if not held:

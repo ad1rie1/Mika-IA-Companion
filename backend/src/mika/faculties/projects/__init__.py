@@ -26,6 +26,8 @@ from mika.faculties.projects import (  # noqa: F401 — contributions
     pulls,
     review,
     steer,
+    strands,
+    strands_tools,
     tend,
     tools,
     tracker,
@@ -35,5 +37,6 @@ from mika.faculties.projects import (  # noqa: F401 — contributions
 )
 from mika.faculties.projects.faculty import PROJECTS, ProjectsParams, ProjectsState
 from mika.faculties.projects.prompt import job_brief, work_brief
+from mika.faculties.projects.strands import strand_scope
 
-__all__ = ["PROJECTS", "ProjectsParams", "ProjectsState", "job_brief", "work_brief"]
+__all__ = ["PROJECTS", "ProjectsParams", "ProjectsState", "job_brief", "strand_scope", "work_brief"]

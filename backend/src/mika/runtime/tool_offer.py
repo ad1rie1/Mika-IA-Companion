@@ -122,9 +122,14 @@ def judge(tools: Mapping[str, ToolSpec], spec: ToolSpec, audience: Audience, kin
           close: Callable[[str], bool] | None = None, frame: Any = None,
           ports: Mapping[str, Any] | None = None) -> Judged | None:
     """La porte d'offre pour un seul outil (``offer`` la passe pour chacun ; ce qu'une personne a, écran par écran,
-    la lit aussi — jamais une recopie) ; ``None`` : il ne sert pas à ce moment (``spec.episodes``). Un outil venu
+    la lit aussi — jamais une recopie) ; ``None`` : il ne sert pas à ce moment (``spec.episodes``), ou il n'y a pas
+    prise (``spec.here``). Un outil venu
     d'ailleurs (``fits``) ne dit ici qu'offert ou non : ce qu'elle en fait est la ligne de son service."""
     if kind not in spec.episodes:
+        return None
+    if spec.here is not None and boundary.call(spec.here, audience, kind, frame, label=f"prise de {spec.name}") is not True:
+        # il n'a pas prise ici (l'atelier hors du fil pro où elle travaille sur un projet, ADR 0336) : il ne sert
+        # pas à ce moment, comme hors de ses sortes d'épisode — rien à dire de ses lignes
         return None
     if spec.needs and ports is not None and not ready(ports.get(spec.needs)):
         return Judged(False, reason=NEEDS)

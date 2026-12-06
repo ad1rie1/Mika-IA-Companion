@@ -255,6 +255,11 @@ class LLMGateway(Protocol):
         un rejeu après coupure qui ne le relève pas ne vaut pas un appel (ADR 0135)."""
         ...
 
+    def carries(self, req: LLMRequest) -> bool:
+        """Le fournisseur qui sert la boucle de ``req`` tient-il déjà son fil (une session de CLI vivante, qui ne
+        reçoit que les nouveaux résultats) ? Une boucle sans plafond le mesure alors entier (ADR 0336)."""
+        ...
+
     def release(self, call_id: str) -> None:
         """La boucle d'outils ``call_id`` est finie — y compris quand on s'arrête sur un appel d'outil lu comme une
         sortie structurée, ou au plafond de tours. Sans lui, un fournisseur à session (la CLI de Claude Code) ne la

@@ -12,7 +12,7 @@ après le commit. Le prompt et les outils : `docs/moteur/prompt.md` ; les modèl
 | Arbitre | `kernel/arbitration.py`, `runtime/arbiter.py` ; seuils, politiques et modes dans `app/composition.py` |
 | Temps et effets | `runtime/scheduler.py`, `runtime/effects.py`, `runtime/decisions.py` |
 | Réglages et gestes | `runtime/params.py`, `runtime/operations.py` |
-| Décisions | 0009, 0014, 0015, 0017, 0021, 0024, 0040, 0054, 0112, 0114, 0116, 0124, 0140, 0149, 0203, 0223, 0234, 0276, 0306, 0321 |
+| Décisions | 0009, 0014, 0015, 0017, 0021, 0024, 0040, 0054, 0112, 0114, 0116, 0124, 0140, 0149, 0203, 0223, 0234, 0276, 0306, 0321, 0336 |
 
 ## Les règles à ne pas casser
 
@@ -55,7 +55,13 @@ après le commit. Le prompt et les outils : `docs/moteur/prompt.md` ; les modèl
   prélude, commit gardé, règlement. Types et politiques : `vocab/episodes.py`, `app/composition.py::policies()`.
 - Jamais un silence déguisé ni la redite de son dernier message, sauf avec un fichier (`runtime/reply_text.py`).
 - **Une réponse par tour** (`runtime/lanes.py`) : une rafale de messages au même endroit n'a qu'une réponse, au
-  dernier. Jamais deux réponses à la même personne à la fois, ni deux initiatives.
+  dernier. Jamais deux réponses à la même personne à la fois, ni deux initiatives. Un fil de travail du mode pro est
+  un tour à lui, avec sa parole (`floor(personne, fil)`) : sa longue réponse ne retient ni la conversation ni les
+  autres fils.
+- **Sa portée** (`KernelDeps.scope`, `EpisodeScope`) : ce qu'un épisode tient en plus de sa politique, lu par la
+  composition au départ — des lots en main. Un bail qu'il ne connaît qu'en route, un outil le prend
+  (`ToolContext.hold`) et l'épisode le garde jusqu'à son règlement : jamais sur un épisode en train d'écrire
+  (`committing`). Le fil pro dans un projet tient ainsi l'atelier (ADR 0336).
 - Un épisode en cours tient où il en est (`EpisodeRunner.step_of`) : `/api/moi` le rend à qui attend.
 
 ## La seconde passe et les autrices (ADR 0112, 0114, 0124, 0140)
@@ -66,10 +72,16 @@ après le commit. Le prompt et les outils : `docs/moteur/prompt.md` ; les modèl
 - **La forme n'a qu'une maison, les codes de l'autrice** : quand une seconde passe suit, le premier jet n'en reçoit
   rien. Le détail : `docs/moteur/facultes/expression.md`.
 
-## Les modes (ADR 0116, 0276)
+## Les modes (ADR 0116, 0276, 0336)
 
 - Un mode (`EpisodeMode`, `app/composition.py::modes()`) plie la politique d'un type. Le mode pro : un travail
   demandé dans le chat par une opératrice, sans portrait, tempérament ni seconde passe, sa boucle montrée en direct.
+- Un mode peut être **sans limite** (`unbounded`, ADR 0336) : ni plafond de tours ni plafond d'appels par outil
+  (sauf un outil qui conclut). La boucle conclut alors avec ce qu'elle a (`runtime/tools.py`) : avant que ce qu'elle
+  ajoute et qui ne s'abrège pas remplisse la place que son prompt de départ laissait dans la fenêtre (`CONTEXT_FULL`,
+  mesurée comme la passerelle, entière quand le fournisseur tient le fil : `carries`), avant l'échéance de l'épisode
+  (`DEADLINE_NEAR`), et après des tours d'affilée sans un appel réussi (`FUTILE`). Un mode peut avoir sa voie
+  (`lane`) et admettre des lots (`bundles`).
 - Un mode se demande par le candidat choisi, jamais par l'arbitre : la relecture d'un travail de projet (`review`).
 
 ## Le temps (ADR 0223, 0234)

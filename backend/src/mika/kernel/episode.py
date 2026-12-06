@@ -78,7 +78,9 @@ class EpisodePolicy:
     delivered: bool = True
     lane: str = "conversation"
     priority: int = 1  # 0 = premier plan
-    max_tool_turns: int = 8
+    #: ses allers-retours avec ses outils, au plus ; ``None`` : sans plafond — sa borne de temps seule l'arrête, et la
+    #: fenêtre du modèle (un mode sans limite, ADR 0336)
+    max_tool_turns: int | None = 8
     max_tokens: int = 1024
     deadline_s: float = 180.0
     #: au plus tant de paragraphes gardés de son texte (0 : tous) — une pensée à mi-voix tient en un souffle ; ce
@@ -89,6 +91,9 @@ class EpisodePolicy:
     #: chaque outil venu d'ailleurs peut être appelé jusqu'à tant de fois dans l'épisode quand son service en permet
     #: moins (ADR 0162) ; ``None`` : le plafond de son service
     outside_calls: int | None = None
+    #: chaque outil garde son plafond d'appels par épisode (``ToolSpec.max_calls_per_episode``) ; ``False`` : aucun
+    #: (un mode sans limite, ADR 0336)
+    tool_caps: bool = True
     tool_bundles: frozenset[str] = frozenset()
     #: les lots « en main » ; les autres lots offerts sont à la demande (le modèle
     #: les cherche quand il en a besoin). None : tout est en main.
@@ -128,17 +133,39 @@ class EpisodeMode:
     markdown: bool = False
     #: la consigne du mode, à la suite de celle de ses outils
     instruction: Callable[[], str] | None = None
+    #: sans limite (ADR 0336) : ni plafond d'allers-retours avec ses outils, ni plafond d'appels par outil — sa borne
+    #: de temps (``deadline_s``) et la fenêtre du modèle l'arrêtent seules ; ``max_tool_turns`` ne compte plus
+    unbounded: bool = False
+    #: une autre voie que celle de la politique : un travail long n'y tient pas les ouvriers de la conversation
+    lane: str | None = None
+    #: des lots admis en plus de ceux de la politique : leurs outils disent eux-mêmes où ils ont prise
+    #: (``ToolSpec.here`` : l'atelier, dans un fil de travail du mode pro) ; ce qui est en main, la portée de
+    #: l'épisode le dit (``EpisodeScope``)
+    bundles: frozenset[str] = frozenset()
 
     def applied(self, policy: EpisodePolicy) -> EpisodePolicy:
         """La politique de l'épisode dans ce mode."""
+        turns = self.max_tool_turns if self.max_tool_turns is not None else policy.max_tool_turns
         return replace(
             policy,
             role=self.role if self.role is not None and policy.role is not None else policy.role,
             persona_depth=self.persona_depth or policy.persona_depth,
-            max_tool_turns=self.max_tool_turns if self.max_tool_turns is not None else policy.max_tool_turns,
+            max_tool_turns=None if self.unbounded else turns,
             max_tokens=self.max_tokens if self.max_tokens is not None else policy.max_tokens,
             deadline_s=self.deadline_s if self.deadline_s is not None else policy.deadline_s,
             outside_chars=self.outside_chars if self.outside_chars is not None else policy.outside_chars,
             outside_calls=self.outside_calls if self.outside_calls is not None else policy.outside_calls,
+            tool_caps=policy.tool_caps and not self.unbounded,
+            lane=self.lane or policy.lane,
+            tool_bundles=policy.tool_bundles | self.bundles,
             muted_tags=policy.muted_tags | self.muted_tags,
         )
+
+
+@dataclass(frozen=True, slots=True)
+class EpisodeScope:
+    """Ce qu'un épisode tient en plus de sa politique, que la composition lit au départ, sur ce qu'elle vit, sa
+    demande et qui l'entend (ADR 0336 : le projet où elle travaille dans un fil du mode pro) : des lots en main en plus
+    de ceux de sa politique. Un bail qu'il ne connaît qu'en route, un outil le prend (``ToolContext.hold``)."""
+
+    in_hand: frozenset[str] = frozenset()

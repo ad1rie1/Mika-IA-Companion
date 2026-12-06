@@ -37,8 +37,8 @@ from mika.faculties.projects.faculty import (
 )
 from mika.faculties.projects.inspect_common import unchanged
 from mika.faculties.projects.steer import STEERABLE, may_steer, steerable
+from mika.faculties.projects.strands import WORKING, holds
 from mika.faculties.projects.tool_common import (
-    RUNS,
     caretaker,
     changed_reply,
     choices_listed,
@@ -148,12 +148,12 @@ class AddArgs(BaseModel):
 
 
 @PROJECTS.tool(ADD, acts=True, description=phrase("projects.tools.items.add.description"),
-               label=phrase("projects.tools.items.add.label"), args=AddArgs, bundle="projects", episodes=RUNS,
+               label=phrase("projects.tools.items.add.label"), args=AddArgs, bundle="projects", episodes=WORKING, here=holds,
                max_calls_per_episode=6)
 async def items_add(args: AddArgs, ctx: Any) -> Any:
     got = running_project(ctx)
     if got is None:
-        return gone_reply()
+        return gone_reply(ctx)
     p, _ = got
     name = named_list(args.list_name)
     if name is None:
@@ -244,12 +244,12 @@ async def _written(ctx: Any, p: Project, e: Entry, draft: Draft[Any]) -> Entry |
 
 
 @PROJECTS.tool(CHANGE_TOOL, acts=True, description=phrase("projects.tools.items.change.description"),
-               label=phrase("projects.tools.items.change.label"), args=ChangeArgs, bundle="projects", episodes=RUNS,
+               label=phrase("projects.tools.items.change.label"), args=ChangeArgs, bundle="projects", episodes=WORKING, here=holds,
                max_calls_per_episode=25)
 async def items_change(args: ChangeArgs, ctx: Any) -> Any:
     got = running_project(ctx)
     if got is None:
-        return gone_reply()
+        return gone_reply(ctx)
     p, _ = got
     found = found_entry(ctx, p, args.list_name, args.item)
     if isinstance(found, ToolResult):
@@ -295,12 +295,12 @@ class NoteArgs(BaseModel):
 
 
 @PROJECTS.tool(NOTE_TOOL, acts=True, description=phrase("projects.tools.items.note.description"),
-               label=phrase("projects.tools.items.note.label"), args=NoteArgs, bundle="projects", episodes=RUNS,
+               label=phrase("projects.tools.items.note.label"), args=NoteArgs, bundle="projects", episodes=WORKING, here=holds,
                max_calls_per_episode=12)
 async def items_note(args: NoteArgs, ctx: Any) -> Any:
     got = running_project(ctx)
     if got is None:
-        return gone_reply()
+        return gone_reply(ctx)
     p, _ = got
     found = found_entry(ctx, p, args.list_name, args.item)
     if isinstance(found, ToolResult):
@@ -348,12 +348,12 @@ def _read(frame: Frame, store: Any, p: Project, texts: Mapping[str, str], raw_li
 
 
 @PROJECTS.tool(LIST, description=phrase("projects.tools.items.list.description"),
-               label=phrase("projects.tools.items.list.label"), args=ListArgs, bundle="projects", episodes=RUNS,
+               label=phrase("projects.tools.items.list.label"), args=ListArgs, bundle="projects", episodes=WORKING, here=holds,
                max_calls_per_episode=12)
 async def items_list(args: ListArgs, ctx: Any) -> Any:
     got = running_project(ctx)
     if got is None:
-        return gone_reply()
+        return gone_reply(ctx)
     p, _ = got
     return _read(ctx.frame, _store(ctx), p, _titles(ctx, p.board), args.list_name, args.item, args.status,
                  args.who, args.search, args.page, RUN)

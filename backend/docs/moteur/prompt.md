@@ -8,7 +8,7 @@ budget ; puis une seule boucle d'outils, que la même porte offre partout.
 | Composeur | `kernel/prompt.py` (`Composer`, `ChatPrompt`, `Fragment`, `cited`, `neutral`) |
 | Ordre de lecture | `app/composition.py` (`READING`) |
 | Outils | `runtime/tools.py` (la boucle), `runtime/tool_offer.py` (`offer`, `judge`, `deferred`) |
-| Décisions | 0022, 0041, 0054, 0122, 0123, 0128, 0151, 0154, 0198, 0239, 0263 |
+| Décisions | 0022, 0041, 0054, 0122, 0123, 0128, 0151, 0154, 0198, 0239, 0263, 0336 |
 
 ## Les règles à ne pas casser
 
@@ -35,6 +35,11 @@ budget ; puis une seule boucle d'outils, que la même porte offre partout.
   par lot, sans que leur déclaration pèse (ADR 0239). Un fournisseur qui ne sait pas différer (`defers_tools=False`)
   reçoit tout.
 - Un outil peut clore la boucle (`ToolSpec.ends_loop`, ADR 0054) ; le tour de clôture part `tool_choice="none"`.
+- Un outil peut dire **où il a prise** (`ToolSpec.here`, `@f.tool(here=…)`, ADR 0336) : une condition sur
+  (audience, sorte d'épisode, cadre) qui s'ajoute aux droits sans les remplacer. Hors de là, il ne sert pas à ce
+  moment, comme hors de ses sortes d'épisode : l'atelier d'un projet n'a prise qu'en exécution ou dans un fil pro.
+  L'offre se fixe au départ de l'épisode : un outil qui doit servir après un geste fait en route (entrer dans un
+  projet) est offert dès le départ et résout sa cible à l'appel.
 - Ce qu'un outil venu d'ailleurs rend (`ToolSpec.outside`, `@f.tool(outside=True)`) entre dans le fil cité, borné
   par la politique de l'épisode. Ce qu'il vaut (`ToolResult.floor`, `unkept`, ADR 0128), l'énoncé le garde.
 - Des outils dynamiques : `Faculty.tool_source`, `Registry.set_dynamic`. La place d'un outil (en main ou à la

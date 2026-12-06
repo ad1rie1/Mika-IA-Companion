@@ -155,6 +155,8 @@ PROJECTS = Domain(
             "projects.doc_image_removed": "Une image retirée de la documentation d'un projet",
             "projects.milestone_added": "Un jalon posé sur un objectif",
             "projects.milestone_changed": "Un jalon révisé, dit prêt, refusé, atteint ou retiré",
+            # le fil pro dans un projet (ADR 0336)
+            "projects.strand_entered": "Un fil de travail du mode pro entré dans un projet, ou sorti",
         },
         "effects": {
             "projects:effect.executed": ("agit", "Un pilotage de projet accepté",

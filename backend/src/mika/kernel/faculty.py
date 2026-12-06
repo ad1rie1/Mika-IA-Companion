@@ -234,6 +234,11 @@ class ToolSpec:
     #: de sa description, exigé de chaque outil du code (ADR 0208) ; vide pour un outil venu d'ailleurs (un service,
     #: une app), que sa description nomme. Le dernier champ, avec un défaut : rien ne le construit par position.
     label: str = ""
+    #: offert seulement là où il a prise (``fn(audience, kind, frame) -> bool`` ; ``frame`` peut manquer : une console
+    #: qui juge sans lui) — en plus de ses droits, qu'il ne remplace pas (``fits``, lui, les remplace) : un outil de
+    #: l'atelier n'a prise en conversation que dans le fil de travail du mode pro où elle travaille sur un projet
+    #: (ADR 0336). Comme ``label``, il ne se construit pas par position.
+    here: Callable[[Any, str, Any], bool] | None = None
 
 
 #: les classes d'arguments dont le schéma est gardé (une par outil du code : moins d'une centaine)
@@ -700,13 +705,14 @@ class Faculty(Generic[S, Pm]):
         owned: Callable[[Any, str, Any], bool] | None = None,
         label: str = "",
         outside: bool = False,
+        here: Callable[[Any, str, Any], bool] | None = None,
     ):
         def deco(fn: Callable[..., Any]) -> Callable[..., Any]:
             self.tools.append(
                 ToolSpec(
                     self.name, name, description, args, fn, bundle or self.name,
                     frozenset(episodes), max_calls_per_episode, owner_only, when, ends_loop,
-                    rule, fits=fits, acts=acts, needs=needs, owned=owned, label=label, outside=outside,
+                    rule, fits=fits, acts=acts, needs=needs, owned=owned, label=label, outside=outside, here=here,
                 )
             )
             return fn

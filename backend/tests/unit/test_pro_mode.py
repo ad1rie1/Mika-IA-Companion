@@ -13,7 +13,7 @@ import asyncio
 
 from pydantic import BaseModel
 
-from mika.app.composition import modes, policies
+from mika.app.composition import PRO_DEADLINE_S, WORK_TURNS, modes, policies
 from mika.contracts import runtime as rt
 from mika.faculties import transcript
 from mika.faculties.expression import parse
@@ -109,13 +109,13 @@ def test_a_pro_request_is_worked_with_her_tools_shown_live_and_answered_in_markd
     assert len({a.episode for a in shown}) == 1
 
 
-def test_her_pro_calls_carry_the_fifteen_minutes_of_the_mode(tmp_path):
+def test_her_pro_calls_carry_the_two_hours_of_the_mode(tmp_path):
     """Chaque appel du mode pro portait le délai de sa voie (120 s) : un tour qui réfléchit puis écrit du code
-    échouait alors que l'épisode avait quinze minutes (audit du 2026-10-26, L1). Le délai de l'épisode suit la
-    requête, borné par ce qui lui reste ; l'ordinaire aussi, avec les siens."""
+    échouait alors que l'épisode avait bien plus (audit du 2026-10-26, L1). Le délai de l'épisode suit la requête,
+    borné par ce qui lui reste — en mode pro, ses deux heures (ADR 0336) ; l'ordinaire aussi, avec les siens."""
     _seen, calls, _shown, _said = _life(tmp_path / "pro", tools=False)
     pro = [c for c in calls if c.role == "pro"]
-    assert pro and all(c.deadline_s == 900.0 and DEADLINE_AT in c.meta for c in pro)
+    assert pro and all(c.deadline_s == PRO_DEADLINE_S == 7200.0 and DEADLINE_AT in c.meta for c in pro)
     _seen, calls, _shown, _said = _life(tmp_path / "chat", mode="", tools=False)
     assert {c.deadline_s for c in calls if c.role in ("reply", "polish")} == {180.0}
 
@@ -198,7 +198,7 @@ def _tool(name: str, cap: int, *, outside: bool) -> ToolSpec:
                     episodes=frozenset({Kind.REPLY}), max_calls_per_episode=cap, outside=outside)
 
 
-def _ran(outside_calls: int | None) -> list[tuple[str, bool]]:
+def _ran(outside_calls: int | None, *, capped: bool = True) -> list[tuple[str, bool]]:
     """Cinq appels à un outil de service (plafonné à 3 par son serveur), deux à l'un de ses outils (plafonné à 1)."""
     tools = {"devis_list": _tool("devis_list", 3, outside=True), "create_project": _tool("create_project", 1,
                                                                                          outside=False)}
@@ -207,20 +207,24 @@ def _ran(outside_calls: int | None) -> list[tuple[str, bool]]:
              ToolCall("p1", "create_project", {}), ToolCall("p2", "create_project", {}))
     gateway = _Stub(LLMResponse("", tool_calls=calls), LLMResponse("fini"))
     got = asyncio.run(run_tool_loop(gateway, LLMRequest(role="pro", call_id="e#0", system_stable=""), tools,
-                                    lambda spec, cid: None, max_turns=3, outside_calls=outside_calls))
+                                    lambda spec, cid: None, max_turns=3, outside_calls=outside_calls,
+                                    capped=capped))
     return [(r.name, r.ok) for r in got.records]
 
 
-def test_in_pro_mode_a_service_is_tried_with_every_filter_its_own_tools_keep_their_cap():
+def test_a_service_is_tried_with_every_filter_and_the_pro_mode_has_no_cap_at_all():
     """Éprouver une API, c'est appeler le même outil avec chaque filtre : au quatrième appel de ``devis_list``, le
-    plafond de son serveur (3 par défaut) l'arrêtait à mi-chemin. Le mode pro et ses exécutions de projet le
-    relèvent à leurs 24 tours (ADR 0162) ; ses propres outils gardent le leur, et l'ordinaire celui du serveur."""
+    plafond de son serveur (3 par défaut) l'arrêtait à mi-chemin. Une exécution de projet le relève à ses 24 tours
+    (ADR 0162) ; ses propres outils gardent le leur, et l'ordinaire celui du serveur. Le mode pro n'a plus aucun
+    plafond (ADR 0336) : ni de tours, ni d'appels, pour un service comme pour ses outils."""
     assert _ran(24) == [*[("devis_list", True)] * 5, ("create_project", True), ("create_project", False)]
     assert _ran(None) == [*[("devis_list", True)] * 3, *[("devis_list", False)] * 2,
                           ("create_project", True), ("create_project", False)]
     assert _ran(2)[:4] == [*[("devis_list", True)] * 3, ("devis_list", False)]  # relevé, jamais abaissé
+    assert _ran(None, capped=False) == [*[("devis_list", True)] * 5, *[("create_project", True)] * 2]
     reply = policies()[Kind.REPLY]
-    pro = modes()[PRO]
-    assert reply.outside_calls is None and pro.applied(reply).outside_calls == pro.max_tool_turns == 24
-    # une exécution de projet a le budget du mode pro, ce relèvement compris
-    assert policies()[Kind.WORK].outside_calls == policies()[Kind.JOB].outside_calls == 24
+    applied = modes()[PRO].applied(reply)
+    assert reply.outside_calls is None and reply.max_tool_turns is not None and reply.tool_caps
+    assert applied.max_tool_turns is None and not applied.tool_caps and applied.lane == "pro"
+    # une exécution de projet garde ses bornes, ce relèvement compris
+    assert policies()[Kind.WORK].outside_calls == policies()[Kind.JOB].outside_calls == WORK_TURNS == 24

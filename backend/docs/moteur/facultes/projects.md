@@ -10,7 +10,7 @@ atelier git par projet. Cette fiche est l'entrée ; chaque sous-sujet a la sienn
 | Port | `ports/workshop.py` (`Workshop`, l'atelier ; `RepoHost`, l'hôte du distant) |
 | Domaine | `app/domains/projects/` (réglages, console, API par personne, MCP de la documentation) |
 | Protocole | `docs/protocole-moi.md` ; la console : `docs/console-carte.md` |
-| Décisions | 0031, 0039, 0104, 0142, 0143, 0144, 0162, 0254, 0255, 0313, 0324 |
+| Décisions | 0031, 0039, 0104, 0142, 0143, 0144, 0162, 0254, 0255, 0313, 0324, 0336 |
 
 ## Les règles à ne pas casser
 
@@ -28,8 +28,10 @@ atelier git par projet. Cette fiche est l'entrée ; chaque sous-sujet a la sienn
 ## Le projet et ses exécutions (ADR 0031, 0142, 0143, 0162)
 
 - Deux sortes d'exécution : `WORK` dans son mode à elle (rôle `project`), `JOB` impersonnel (rôle `job`, sans persona
-  ni affect). Le budget est celui du mode pro ; `report_run` arrête la boucle, et au plafond sans verdict elle est
+  ni affect). Le budget : 24 tours, 15 minutes ; `report_run` arrête la boucle, et au plafond sans verdict elle est
   muette, pas en panne.
+- Un fil de travail du mode pro peut aussi être dans un projet et le travailler ici même, sans limite (ADR 0336) :
+  `docs/moteur/facultes/projects/strand.md`.
 - Des exécutions sans verdict d'affilée bloquent l'objectif ; des pannes d'affilée mettent le projet en pause. Arrêté,
   un projet à elle se dit une fois à une propriétaire (initiative `need`, sujet `stalled:<id>`).
 - Elle ouvre ses projets elle-même (`start_project`, ses envies à elle bornées en nombre) et les clôt, en
@@ -42,6 +44,7 @@ atelier git par projet. Cette fiche est l'entrée ; chaque sous-sujet a la sienn
 | Sous-sujet | Fiche |
 |---|---|
 | Le cadrage, l'ordre du travail, ce que relit une exécution | `docs/moteur/facultes/projects/framing.md` |
+| Le fil pro dans un projet : y entrer, y travailler, enregistrer | `docs/moteur/facultes/projects/strand.md` |
 | Qui peut quoi : lignes d'accès, pilotage, ce qui est réservé | `docs/moteur/facultes/projects/access.md` |
 | L'atelier, son dépôt distant, l'hôte | `docs/moteur/facultes/projects/atelier.md` |
 | Les liens de lecture, la vue de l'atelier lu, les demandes entre projets | `docs/moteur/facultes/projects/links.md` |

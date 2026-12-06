@@ -181,6 +181,13 @@ def why_not(spec: ToolSpec, policy: EpisodePolicy, s: Situation, tools: Mapping[
     ``names.need`` (« aucun fournisseur d'images n'est configuré ») ; sans ``names``, par sa clé."""
     if s.kind not in spec.episodes:
         return "pas prévu dans cette situation"
+    if spec.here is not None:  # où il a prise (ADR 0336) : à ce moment-là, il ne sert pas
+        try:
+            held = spec.here(s.audience, s.kind, s.frame) is True
+        except Exception:  # noqa: BLE001 — la porte compte une panne comme un refus
+            held = False
+        if not held:
+            return _first_sentence(spec.here) or "il n'a pas prise ici"
     if not admitted(policy.tool_bundles, spec.bundle):
         return "sa famille n'est pas prévue dans cette situation"
     if spec.needs and ports is not None and not ready(ports.get(spec.needs)):
@@ -205,8 +212,10 @@ def why_not(spec: ToolSpec, policy: EpisodePolicy, s: Situation, tools: Mapping[
 def condition(spec: ToolSpec) -> str:
     """La condition d'offre d'un outil (``when=``, ou ``fits=``), en mots : la première phrase de sa docstring."""
     gate = spec.when if spec.when is not None else spec.fits
-    if gate is None:
-        return ""
+    return _first_sentence(gate) if gate is not None else ""
+
+
+def _first_sentence(gate: Any) -> str:
     doc = inspect.getdoc(gate) or ""
     return " ".join(doc.split("\n\n")[0].split())
 

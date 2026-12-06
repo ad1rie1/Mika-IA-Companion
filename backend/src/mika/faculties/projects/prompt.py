@@ -88,6 +88,7 @@ from mika.faculties.projects.faculty import (
 )
 from mika.faculties.projects.rhythm import cadence, pick
 from mika.faculties.projects.steer import steerable
+from mika.faculties.projects.strands import WORKING, strand_project
 from mika.faculties.projects.tool_common import RUNS, caretaker
 from mika.faculties.projects.triggers import triggers_said
 from mika.faculties.projects.work import unplanned_stall, untold
@@ -118,9 +119,14 @@ BREAKPOINTS_SHOWN, BREAKPOINT_CLIP = 2, 300
 
 
 def episode_project(s: ProjectsState, frame: Frame) -> tuple[Project, Objective | None] | None:
+    """Le projet dont parle cet épisode et l'objectif qu'il vise : celui d'une exécution, d'un récit, d'une demande ;
+    dans le fil pro où elle travaille sur un projet (ADR 0336), ce projet, sans objectif visé."""
     ep = frame.episode
     if ep is None:
         return None
+    if ep.kind == Kind.REPLY:
+        here = strand_project(s, frame)
+        return (here, None) if here is not None else None
     if review_of(ep.attrs.get("subject")) is not None:
         # une relecture indépendante (ADR 0276) ne lit rien de ce qu'une exécution lit de son projet — ni comptes
         # rendus, ni carnet, ni consignes, ni mémoire de travail : ses seules sections sont dans ``review.py``
@@ -236,7 +242,7 @@ async def _texts(s: ProjectsState, frame: Frame, ports: Mapping[str, Any]) -> di
     return {"texts": store.content(refs) if refs else {}}
 
 
-@PROJECTS.enricher("projects_tree", episodes=RUNS, deadline_ms=8000)
+@PROJECTS.enricher("projects_tree", episodes=WORKING, deadline_ms=8000)
 async def _tree(s: ProjectsState, frame: Frame, ports: Mapping[str, Any]) -> dict[str, Any] | None:
     """L'arbre de l'atelier et ce qui n'y est pas enregistré — à part : un atelier illisible (un lien cassé, un
     git qui ne répond pas) ne doit jamais rendre l'exécution aveugle à son projet.
@@ -244,7 +250,9 @@ async def _tree(s: ProjectsState, frame: Frame, ports: Mapping[str, Any]) -> dic
     Sur un projet qui passe par des pull requests (ADR 0274), c'est ici, au départ de l'exécution et avant de lire
     l'arbre, que l'atelier se place sur la branche de ce qu'elle vise : créée depuis la base la première fois,
     retrouvée ensuite, un travail interrompu rangé sur la sienne. Une séance de cadrage n'écrit pas : elle ne déplace
-    rien. Si l'atelier n'a pas pu s'y placer, le prompt le dit, et ``report_run`` n'enregistrera rien."""
+    rien. Une réponse du fil pro (ADR 0336) non plus : elle ne tient pas encore l'atelier, une exécution peut y
+    travailler — elle le prendra, et se placera, en y écrivant (``strands.take_atelier``). Si l'atelier n'a pas pu
+    s'y placer, le prompt le dit, et ``report_run`` n'enregistrera rien."""
     got = episode_project(s, frame)
     atelier = ports.get("workshop")
     if got is None or atelier is None or not atelier.exists(got[0].id):
@@ -252,7 +260,7 @@ async def _tree(s: ProjectsState, frame: Frame, ports: Mapping[str, Any]) -> dic
     pid = got[0].id
     out: dict[str, Any] = {}
     ep = frame.episode
-    if by_pulls(got[0]) and frame_of(ep.attrs.get("subject") if ep is not None else None) != pid:
+    if by_pulls(got[0]) and ep is not None and ep.kind != Kind.REPLY and frame_of(ep.attrs.get("subject")) != pid:
         try:
             placed = await atelier.work_on(pid, branch_of(got[1]), stow=phrase("projects.commit.stowed"))
             out["branch"] = {"name": placed.branch, "created": placed.created, "base": placed.base,
@@ -275,7 +283,7 @@ async def _tree(s: ProjectsState, frame: Frame, ports: Mapping[str, Any]) -> dic
 VIEW_TREE_SHOWN = 30
 
 
-@PROJECTS.enricher("projects_views", episodes=RUNS, deadline_ms=8000, reads=[identity_c.IS_OWNER])
+@PROJECTS.enricher("projects_views", episodes=WORKING, deadline_ms=8000, reads=[identity_c.IS_OWNER])
 async def _views(s: ProjectsState, frame: Frame, ports: Mapping[str, Any]) -> dict[str, Any] | None:
     """Les vues des ateliers que son projet lit (ADR 0260), posées au départ de l'exécution — c'est ici que la tête
     de chaque projet lu est relue, et la vue reposée si elle a bougé : pour chaque projet dont les lignes d'accès lui
@@ -306,7 +314,7 @@ async def _views(s: ProjectsState, frame: Frame, ports: Mapping[str, Any]) -> di
     return {"views": {str(target): view for target, view in zip(granted, found, strict=True)}}
 
 
-@PROJECTS.enricher("projects_apps", episodes=RUNS, deadline_ms=1500, reads=[forge_c.APPS])
+@PROJECTS.enricher("projects_apps", episodes=WORKING, deadline_ms=1500, reads=[forge_c.APPS])
 async def _app_problems(s: ProjectsState, frame: Frame, ports: Mapping[str, Any]) -> dict[str, Any] | None:
     """Ce qui n'a pas marché pour ses apps hors de leurs appels — une vue invalide dans la console (ADR 0161) : la
     Forge le garde jusqu'à leur version suivante."""
@@ -534,7 +542,7 @@ def run_rules(pm: Any) -> str:
     return phrase("projects.run.rules", minutes=max(1, pm.run_programs_us // MINUTE))
 
 
-@PROJECTS.section("project", zone=Zone.VOLATILE, episodes=RUNS, trim_rank=90, title=phrase("projects.run.title"),
+@PROJECTS.section("project", zone=Zone.VOLATILE, episodes=WORKING, trim_rank=90, title=phrase("projects.run.title"),
                   reads=[forge_c.APPS, identity_c.IS_OWNER])
 def _run_section(s: ProjectsState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBody | None:
     got = episode_project(s, frame)
@@ -635,7 +643,11 @@ def _run_section(s: ProjectsState, frame: Frame, enrich: Mapping[str, Any]) -> S
     if missing := missing_tools(p):
         lines.append(missing)
     lines.append(phrase("projects.run.method"))
-    lines.append(run_rules(pm))
+    if frame.episode is not None and frame.episode.kind == Kind.REPLY:
+        # le fil pro (ADR 0336) : la personne est là, elle travaille avec elle — ni compte rendu ni plafond de tours
+        lines.append(phrase("projects.strand.rules", minutes=max(1, pm.run_programs_us // MINUTE)))
+    else:
+        lines.append(run_rules(pm))
     return SectionBody("\n".join(lines), level=p.sensitivity, provenance=(f"project:{p.id}",))
 
 
@@ -827,7 +839,7 @@ def _detail_lines(t: Project, texts: Mapping[str, str], pm: Any, now: int) -> li
     return out
 
 
-@PROJECTS.section("project_links", zone=Zone.VOLATILE, episodes=RUNS, trim_rank=60, floor_chars=LINKS_FLOOR,
+@PROJECTS.section("project_links", zone=Zone.VOLATILE, episodes=WORKING, trim_rank=60, floor_chars=LINKS_FLOOR,
                   title=phrase("projects.links.title"), reads=[identity_c.IS_OWNER])
 def _links_section(s: ProjectsState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBody | None:
     """Ce que son projet lit des autres (ADR 0257), relu à chaque exécution dans leurs lignes d'accès : un droit
@@ -1057,7 +1069,7 @@ def _asks_section(s: ProjectsState, frame: Frame, enrich: Mapping[str, Any]) -> 
 NETWORK_FLOOR = 600
 
 
-@PROJECTS.section("project_network", zone=Zone.VOLATILE, episodes=RUNS, trim_rank=0, untrusted=True,
+@PROJECTS.section("project_network", zone=Zone.VOLATILE, episodes=WORKING, trim_rank=0, untrusted=True,
                   floor_chars=NETWORK_FLOOR, title=phrase("projects.network.title"))
 def _network_section(s: ProjectsState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBody | None:
     """La sortie de sa dernière commande réseau : une donnée venue d'Internet, citée, coupée en premier — jusqu'à

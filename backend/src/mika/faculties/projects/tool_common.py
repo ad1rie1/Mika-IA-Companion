@@ -18,6 +18,7 @@ from typing import Any
 from mika.contracts import identity as identity_c
 from mika.contracts import projects as c
 from mika.faculties.projects.faculty import Objective, Project, ProjectsState, objective_at, objective_of
+from mika.faculties.projects.strands import strand_project
 from mika.kernel.events import Draft
 from mika.kernel.faculty import ToolResult
 from mika.kernel.frame import Frame
@@ -30,10 +31,15 @@ RUNS = list(PROJECT_KINDS)
 
 
 def running_project(ctx: Any) -> tuple[Project, Objective | None] | None:
-    """Le projet de l'exécution en cours et l'objectif qu'elle vise (``None`` : plus actif)."""
+    """Le projet de l'exécution en cours et l'objectif qu'elle vise (``None`` : plus actif) ; dans le fil pro où
+    elle travaille sur un projet (ADR 0336), ce projet, vivant et que la personne en face pilote encore, sans objectif
+    visé — comme un réveil par API."""
     ep = ctx.frame.episode
-    pid = project_of(ep.target) if ep is not None else None
     s: ProjectsState = ctx.frame.state("projects")
+    if ep is not None and ep.kind == Kind.REPLY:
+        here = strand_project(s, ctx.frame)
+        return (here, None) if here is not None else None
+    pid = project_of(ep.target) if ep is not None else None
     p = s.projects.get(pid) if pid is not None else None
     if p is None or p.status != c.ACTIVE:
         return None
@@ -42,8 +48,12 @@ def running_project(ctx: Any) -> tuple[Project, Objective | None] | None:
     return p, o
 
 
-def gone_reply() -> str:
-    """La réponse de chaque outil d'exécution quand le projet n'est plus actif."""
+def gone_reply(ctx: Any = None) -> str:
+    """La réponse de chaque outil d'exécution quand le projet n'est plus actif ; en réponse (le fil pro, ADR 0336),
+    quand le fil ne travaille sur aucun projet qu'elle puisse toucher : qu'elle y entre ou le crée d'abord."""
+    ep = ctx.frame.episode if ctx is not None else None
+    if ep is not None and ep.kind == Kind.REPLY:
+        return phrase("projects.strand.none")
     return phrase("projects.tools.gone")
 
 
@@ -65,6 +75,20 @@ def contents_of(ctx: Any, refs: list[str]) -> Mapping[str, str]:
     store = ctx.ports.get("store")
     wanted = [r for r in refs if r]
     return store.content(wanted) if store is not None and wanted else {}
+
+
+def pointed(said: str, rows: list[tuple[int, str]]) -> int | None:
+    """Le projet qu'elle nomme pour un lien, ou pour y entrer depuis son fil (ADR 0336) : son numéro tel quel,
+    sinon le seul dont le titre partage le plus de mots avec ce qu'elle en dit — jamais « le seul qu'il y a » : cela
+    ne se devine pas."""
+    raw = said.strip().lower().removeprefix("n°").removeprefix("#").strip()
+    if raw.isdigit():
+        return int(raw)
+    said_stems = stems(said)
+    scored = [(len(said_stems & stems(text)), i) for i, text in rows]
+    best = max((n for n, _ in scored), default=0)
+    top = [i for n, i in scored if n == best]
+    return top[0] if best and len(top) == 1 else None
 
 
 def which_one(said: str, rows: list[tuple[int, str]]) -> int | None:

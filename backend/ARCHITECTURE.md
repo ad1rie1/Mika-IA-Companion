@@ -144,7 +144,7 @@ n'émettent aucun événement. `projects` a une fiche d'entrée et une fiche par
 | `social` | Proximité, cercle, profils, réciprocité ; le lien dit dans le prompt | `docs/moteur/facultes/social.md` |
 | `agency` | Quand elle prend la parole : budget, vetos, ne pas harceler, motifs déclarés | `docs/moteur/facultes/agency.md` |
 | `goals` | Rappels, explorations, rêveries, réflexions ; « fini » exige une preuve | `docs/moteur/facultes/goals.md` |
-| `projects` | Ses projets : cadrage, atelier git, accès, liens entre projets, tickets, jalons, pull requests, issues, relecture | `docs/moteur/facultes/projects.md` |
+| `projects` | Ses projets : cadrage, atelier git, accès, liens entre projets, tickets, jalons, pull requests, issues, relecture, le fil pro dans un projet | `docs/moteur/facultes/projects.md` |
 | `shares` | Les fichiers qu'elle envoie, en privé ; les octets hors du journal | `docs/moteur/facultes/shares.md` |
 | `attachments` | Ce qu'on lui envoie : gardé, lu de près, relié à ce qu'elle sait | `docs/moteur/facultes/attachments.md` |
 

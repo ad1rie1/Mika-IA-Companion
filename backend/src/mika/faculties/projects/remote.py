@@ -64,28 +64,42 @@ def pending_push(frame: Frame, project: int) -> bool:
 
 
 async def propose_push(ctx: Any, p: Project, why: str, *, branch: str = "", reviewed: str = "") -> str:
-    """Proposer d'envoyer l'atelier au dépôt distant (exécuté tout de suite ou après accord, selon le projet) :
+    """Proposer d'envoyer l'atelier au dépôt distant (``push_draft``, qui dit ce que rend cet appel)."""
+    status, draft = await push_draft(ctx, p, why, branch=branch, reviewed=reviewed)
+    if draft is not None:
+        await ctx.propose(draft)
+    return status
+
+
+async def push_draft(ctx: Any, p: Project, why: str, *, branch: str = "", reviewed: str = "",
+                     decider: str = "") -> tuple[str, Any]:
+    """La proposition d'envoyer l'atelier au dépôt distant (exécuté tout de suite ou après accord, selon le projet) :
     le commit est épinglé au moment de proposer — l'accord vaut pour ce qui a été montré, pas pour ce que
     l'atelier deviendra d'ici là. Un seul envoi attend un accord à la fois : les suivants le suivront (rien ne
     s'empile). Sur un projet qui passe par des pull requests, c'est sa branche de travail qui part (``branch`` :
     celle de l'exécution), jamais sa base (ADR 0274). Sur un projet qui demande une relecture (ADR 0276), rien ne
     part d'elle-même sans verdict favorable pour ce commit-là, au flux direct comme pour une branche de travail
-    (ADR 0277 ; ``reviewed`` : le commit que la relecture qui propose vient de dire bon). Rend ``proposed``, ``sent``, ``pending`` (un envoi attend déjà),
-    ``nothing``, ``base`` (l'atelier est sur sa base : rien ne s'y pousse) ou ``unreviewed``."""
+    (ADR 0277 ; ``reviewed`` : le commit que la relecture qui propose vient de dire bon). ``decider`` : l'adresse à
+    qui une carte le demande dans la conversation (le fil pro, ADR 0336). Rend ce qu'il en est — ``proposed``,
+    ``sent``, ``pending`` (un envoi attend déjà), ``nothing``, ``base`` (l'atelier est sur sa base : rien ne s'y
+    pousse) ou ``unreviewed`` — et la proposition à écrire (``None`` : rien ne part)."""
     if p.approval and pending_push(ctx.frame, p.id):
-        return "pending"
+        return "pending", None
     port = ctx.ports.get("workshop")
     target = await push_branch(port, p, branch)
     if not target:
-        return "base"
+        return "base", None
     sha, title = await pinned(port, p.id)
     if not sha:
-        return "nothing"
+        return "nothing", None
     if sha != reviewed and not push_reviewed(p, sha):
-        return "unreviewed"
-    await ctx.propose(rt.EFFECT_PROPOSED.draft(
+        return "unreviewed", None
+    args: dict[str, Any] = {"project": p.id, "url": p.remote, "branch": target, "sha": sha}
+    if decider and p.approval:
+        args[rt.DECIDER] = decider
+    draft = rt.EFFECT_PROPOSED.draft(
         capability=PUSH_CAPABILITY, owner=PROJECTS.name, context=project_target(p.id), approval=p.approval,
-        args_json=json.dumps({"project": p.id, "url": p.remote, "branch": target, "sha": sha}),
+        args_json=json.dumps(args),
         # ses raisons sont ses mots, écrits pendant une exécution : au niveau de ce qu'elle y lit (ADR 0262)
-        summary=Content.of(push_summary(p, sha, title, why, target), level=written(p)), about=subjects_of(p)))
-    return "proposed" if p.approval else "sent"
+        summary=Content.of(push_summary(p, sha, title, why, target), level=written(p)), about=subjects_of(p))
+    return ("proposed" if p.approval else "sent"), draft

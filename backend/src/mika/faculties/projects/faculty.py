@@ -951,6 +951,30 @@ class ProjectsState:
     steer_proposals: FrozenDict[int, str] = field(default_factory=FrozenDict)
     #: ce qui vient d'arriver et qu'un déclencheur attend, pas encore jugé (ADR 0265), du plus ancien au plus récent
     heard: tuple[Heard, ...] = ()
+    #: les fils de travail du mode pro où elle travaille sur un projet (ADR 0336, ``strands.py``) : la clé
+    #: ``strands.strand_key`` (l'adresse et le fil), le projet
+    strands: FrozenDict[str, int] = field(default_factory=FrozenDict)
+    #: ce qu'est devenue chacune de ses dernières propositions, une fois refusée ou partie : (``OUT_REFUSED``,
+    #: ``OUT_DONE`` ou ``OUT_FAILED``, ce qu'elle a rendu) — un outil du fil pro attend la sienne dans sa boucle (ADR 0336)
+    outcomes: FrozenDict[int, tuple[str, str]] = field(default_factory=FrozenDict)
+    #: qui tient l'atelier de chaque projet (le bail ``c.run_lease``) : une exécution, ou une réponse du fil pro qui y
+    #: a écrit (ADR 0336, réduit dans ``strands.py``) — l'épisode, par projet ; un démarrage les fait tomber, comme
+    #: les baux
+    holders: FrozenDict[int, str] = field(default_factory=FrozenDict)
+
+
+#: ce qu'est devenue une proposition d'un projet (``ProjectsState.outcomes``) : refusée, partie et réussie, partie et
+#: en échec ; on en garde tant, les plus anciennes s'effacent d'abord
+OUT_REFUSED, OUT_DONE, OUT_FAILED = "refused", "done", "failed"
+OUTCOMES_KEPT = 16
+
+
+def with_outcome(s: ProjectsState, proposal: int, state: str, text: str = "") -> ProjectsState:
+    """L'issue d'une proposition, gardée parmi les dernières."""
+    kept = s.outcomes.set(proposal, (state, text[:NETWORK_OUT_KEPT]))
+    while len(kept) > OUTCOMES_KEPT:
+        kept = kept.delete(min(kept))
+    return replace(s, outcomes=kept)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1022,8 +1046,10 @@ STEERS_KEPT = 50
 #:     avant d'être rouvert (``Objective.worked``).
 #: v28 : sa documentation (ADR 0289) — ses pages et ses images (``Project.docs``).
 #: v29 : ce qu'un lien garde (ADR 0293) — depuis quand il est posé et le mot de son propriétaire (``Project.ties``).
+#: v30 : le fil pro (ADR 0336) — qui tient l'atelier (``holders``), les fils de travail où elle travaille sur un
+#:     projet (``strands``), et ce qu'est devenue chacune de ses dernières propositions (``outcomes``).
 PROJECTS = Faculty("projects", state=ProjectsState, init=lambda p: ProjectsState(), params=ProjectsParams,
-                   state_version=29, retired_params=("wrap_up_after",))
+                   state_version=30, retired_params=("wrap_up_after",))
 PROJECTS.declare(*c.ALL)
 
 
@@ -1636,6 +1662,13 @@ def objective_for(p: Project, k: Commit) -> Objective | None:
 
 def busy(s: ProjectsState, project: int) -> bool:
     return any(r.project == project and r.purpose == "run" for r in s.running.values())
+
+
+def occupied(s: ProjectsState, project: int, by: str = "") -> bool:
+    """Quelqu'un d'autre que l'épisode ``by`` travaille-t-il dans l'atelier : une exécution, ou une réponse du fil
+    pro qui le tient (ADR 0336) ? Ce qui sort de la machine et touche l'atelier attend qu'il soit libre."""
+    holder = s.holders.get(project)
+    return busy(s, project) or (holder is not None and holder != by)
 
 
 def reaches(projects: Mapping[int, Project], start: int, goal: int) -> bool:
@@ -2905,6 +2938,8 @@ def _resolved(s: ProjectsState, e, cx) -> ProjectsState:
         s = replace(s, awaiting=s.awaiting.delete(e.data.proposal))
     if got is None or got[0] not in s.projects:
         return s
+    if not e.data.approved:
+        s = with_outcome(s, e.data.proposal, OUT_REFUSED)
     p = s.projects[got[0]]
     if got[1] == STEER_CAPABILITY and not e.data.approved:  # refusée : elle ne s'appliquera jamais
         asked = s.steer_proposals.get(e.data.proposal, "")
@@ -2934,6 +2969,7 @@ def _executed(s: ProjectsState, e, cx) -> ProjectsState:
     got = s.proposals.get(e.data.proposal)
     if got is None or got[0] not in s.projects:
         return s
+    s = with_outcome(s, e.data.proposal, OUT_DONE if e.data.ok else OUT_FAILED, e.data.result)
     p = s.projects[got[0]]
     result = e.data.result
     p = replace(p, outgoing=tuple(x for x in p.outgoing if x[0] != e.data.proposal))

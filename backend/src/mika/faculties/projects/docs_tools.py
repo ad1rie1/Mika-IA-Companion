@@ -26,7 +26,8 @@ from mika.contracts import projects as c
 from mika.faculties.projects import docs, links
 from mika.faculties.projects.faculty import DOC_PAGES_MAX, PROJECTS, Project, ProjectsState, written
 from mika.faculties.projects.prompt import episode_project
-from mika.faculties.projects.tool_common import RUNS, gone_reply, running_project
+from mika.faculties.projects.strands import WORKING, holds
+from mika.faculties.projects.tool_common import gone_reply, running_project
 from mika.kernel.faculty import ToolResult
 from mika.kernel.frame import Frame
 from mika.kernel.prompt import SectionBody, Zone, cited
@@ -63,7 +64,7 @@ def _space(ctx: Any, project: int) -> tuple[Project, Project] | ToolResult:
     lit pas, ou dont le lien ne donne pas la documentation : un refus."""
     got = running_project(ctx)
     if got is None:
-        return _no(gone_reply())
+        return _no(gone_reply(ctx))
     p = got[0]
     if not project or project == p.id:
         return p, p
@@ -106,7 +107,7 @@ class ListArgs(BaseModel):
 
 
 @PROJECTS.tool(LIST, description=phrase("projects.tools.docs.list.description"),
-               label=phrase("projects.tools.docs.list.label"), args=ListArgs, bundle="projects", episodes=RUNS,
+               label=phrase("projects.tools.docs.list.label"), args=ListArgs, bundle="projects", episodes=WORKING, here=holds,
                max_calls_per_episode=12)
 async def doc_list(args: ListArgs, ctx: Any) -> Any:
     got = _space(ctx, args.project)
@@ -133,7 +134,7 @@ class ReadArgs(BaseModel):
 
 
 @PROJECTS.tool(READ, description=phrase("projects.tools.docs.read.description"),
-               label=phrase("projects.tools.docs.read.label"), args=ReadArgs, bundle="projects", episodes=RUNS,
+               label=phrase("projects.tools.docs.read.label"), args=ReadArgs, bundle="projects", episodes=WORKING, here=holds,
                max_calls_per_episode=24)
 async def doc_read(args: ReadArgs, ctx: Any) -> Any:
     got = _space(ctx, args.project)
@@ -165,7 +166,7 @@ class SearchArgs(BaseModel):
 
 
 @PROJECTS.tool(SEARCH, description=phrase("projects.tools.docs.search.description"),
-               label=phrase("projects.tools.docs.search.label"), args=SearchArgs, bundle="projects", episodes=RUNS,
+               label=phrase("projects.tools.docs.search.label"), args=SearchArgs, bundle="projects", episodes=WORKING, here=holds,
                max_calls_per_episode=12)
 async def doc_search(args: SearchArgs, ctx: Any) -> Any:
     got = _space(ctx, args.project)
@@ -194,12 +195,12 @@ class WriteArgs(BaseModel):
 
 
 @PROJECTS.tool(WRITE, acts=True, description=phrase("projects.tools.docs.write.description"),
-               label=phrase("projects.tools.docs.write.label"), args=WriteArgs, bundle="projects", episodes=RUNS,
+               label=phrase("projects.tools.docs.write.label"), args=WriteArgs, bundle="projects", episodes=WORKING, here=holds,
                max_calls_per_episode=24)
 async def doc_write(args: WriteArgs, ctx: Any) -> Any:
     got = running_project(ctx)
     if got is None:
-        return gone_reply()
+        return gone_reply(ctx)
     p = got[0]
     path = docs.page_path(args.path.strip())
     if path is None:
@@ -223,7 +224,7 @@ async def doc_write(args: WriteArgs, ctx: Any) -> Any:
 # ── La section du prompt ──────────────────────────────────────────────────
 
 
-@PROJECTS.section("project_docs", zone=Zone.VOLATILE, episodes=RUNS, trim_rank=58, floor_chars=SECTION_FLOOR,
+@PROJECTS.section("project_docs", zone=Zone.VOLATILE, episodes=WORKING, trim_rank=58, floor_chars=SECTION_FLOOR,
                   title=phrase("projects.docs.title"), reads=[identity_c.IS_OWNER])
 def _docs_section(s: ProjectsState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBody | None:
     """Ce qu'il y a dans la documentation de son projet (les chemins de ses pages, bornés) et de quels projets lus

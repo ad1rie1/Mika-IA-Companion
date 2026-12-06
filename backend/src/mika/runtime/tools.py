@@ -41,6 +41,7 @@ rien à la boucle.
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -68,6 +69,7 @@ from mika.ports.llm import (
     Message,
     ToolCall,
 )
+from mika.ports.llm_budget import TOOL_CUT, TOOL_STUB, LLMLimits
 from mika.runtime import boundary
 from mika.runtime.boundary import Failed, acall
 from mika.vocab.phrasebook import phrase
@@ -109,6 +111,8 @@ class ToolContext:
     authoring: Callable[[str, str, str], Awaitable[str]] | None = None
     #: l'échéance de l'épisode, en temps de la boucle d'événements (``asyncio.Timeout.when``) ; ``None`` : aucune
     deadline_at: float | None = None
+    #: prendre un bail pour l'épisode en route (posé par le pipeline, ``hold``) ; ``None`` : jamais
+    holding: Callable[[str], Awaitable[bool]] | None = None
     _emitted: int = 0
 
     @property
@@ -123,6 +127,16 @@ class ToolContext:
             return text
         got = await acall(self.authoring, flow, text, about, label="autrice d'un brouillon")
         return got if isinstance(got, str) and got.strip() else text
+
+    async def hold(self, resource: str) -> bool:
+        """Tenir cette ressource jusqu'au règlement de l'épisode, comme un bail pris à son départ : vrai s'il la tient
+        déjà ou vient de la prendre (un détenteur moins prioritaire lui cède), faux si un autre la tient sans céder.
+        Pour un outil qui n'apprend qu'en route ce qu'il occupe (l'atelier du projet où le fil vient d'entrer, ADR
+        0336)."""
+        if self.holding is None:
+            return False
+        got = await acall(self.holding, resource, label="bail pris en route")
+        return got is True
 
     async def until(self, holds: Callable[[Frame], bool], timeout_s: float) -> Frame | None:
         """Attendre que ``holds`` soit vrai de sa vie, relu après chaque écriture, au plus ``timeout_s`` secondes et
@@ -306,6 +320,21 @@ def unquoted(spec: ToolSpec, args: dict[str, Any]) -> dict[str, Any]:
 
 #: la boucle s'est arrêtée sur un outil qui conclut (``ToolSpec.ends_loop``)
 ENDED_BY_TOOL = "tool_end"
+#: une boucle sans plafond de tours (ADR 0336) s'est arrêtée avant de déborder la fenêtre du modèle ; avant
+#: l'échéance de l'épisode ; après des tours d'affilée où aucun appel n'a réussi
+CONTEXT_FULL, DEADLINE_NEAR, FUTILE = "context", "deadline", "futile"
+#: la part de la place que son prompt de départ laissait dans la fenêtre qu'une boucle sans plafond remplit au plus,
+#: avant de conclure : le reste est au dernier tour et à sa réponse. Mesurée sur ce qui restait, jamais sur la fenêtre
+#: entière : un prompt de départ déjà gros (un long fil, une petite fenêtre) ne la ferait pas conclure au premier tour
+ROOM_SHARE = 0.85
+#: ce qu'une boucle sans plafond garde avant l'échéance de son épisode pour conclure (secondes) : sans plafond de
+#: tours, l'échéance est sa fin ordinaire, et une coupure ne dit rien
+CLOSING_MARGIN_S = 180.0
+#: les tours d'affilée sans un appel réussi après lesquels une boucle sans plafond conclut : rien d'autre ne
+#: l'arrêterait avant son échéance
+FUTILE_TURNS = 8
+#: la mesure d'une requête (``weight``) : celle de la passerelle, à ses réglages par défaut
+_SIZER = LLMLimits()
 #: une boucle qui se conclut par un outil voit ses derniers tours comptés, à partir de celui-ci : au plafond, le
 #: dernier tour n'a plus d'outil, et une séance qui ne s'est pas conclue n'a rien conclu (ADR 0161)
 TURNS_WARNED = 3
@@ -323,12 +352,15 @@ async def run_tool_loop(
     tools: Mapping[str, ToolSpec],
     make_context: Callable[[ToolSpec, str], ToolContext],
     *,
-    max_turns: int,
+    max_turns: int | None,
     clock: Callable[[], int] | None = None,
     result: LoopResult | None = None,
     watch: Watch | None = None,
     outside_max: int = OUTSIDE_CHARS,
     outside_calls: int | None = None,
+    capped: bool = True,
+    room_chars: int | None = None,
+    deadline_at: float | None = None,
 ) -> LoopResult:
     """``clock`` date les appels d'outils (sans horloge : durées nulles) ;
     ``result``, s'il est donné, est rempli au fil de l'eau — ce qui a été fait
@@ -338,12 +370,19 @@ async def run_tool_loop(
     par défaut ``OUTSIDE_CHARS``, quand la politique de l'épisode ne dit pas sa propre borne
     (``EpisodePolicy.outside_chars`` : le mode pro la relève) ;
     ``outside_calls`` relève le plafond d'appels de chacun (ADR 0162), jamais celui de ses propres outils.
+    Sans limite (ADR 0336) : ``max_turns`` à ``None`` (sans plafond de tours) et ``capped`` à faux (sans plafond
+    d'appels par outil, sauf un outil qui conclut) ; ``room_chars``, la fenêtre de son prompt — avant que ce que la
+    boucle y ajoute et qui ne s'abrège pas remplisse la place que le départ laissait (``ROOM_SHARE``), elle conclut
+    avec ce qu'elle a (``CONTEXT_FULL``) ; de même avant
+    l'échéance de l'épisode (``deadline_at``, en temps de la boucle d'événements : ``DEADLINE_NEAR``), et après des
+    tours d'affilée sans un appel réussi (``FUTILE``).
     La boucle finie, de quelque façon que ce soit (réponse, plafond, coupure,
     annulation), la passerelle la relâche (``release(call_id)``) : un
     fournisseur à session n'attend pas son délai d'inactivité."""
     try:
         return await _loop(gateway, request, tools, make_context, max_turns=max_turns, clock=clock, result=result,
-                           watch=watch, outside_max=outside_max, outside_calls=outside_calls)
+                           watch=watch, outside_max=outside_max, outside_calls=outside_calls, capped=capped,
+                           room_chars=room_chars, deadline_at=deadline_at)
     finally:
         release(gateway, request.call_id)
 
@@ -398,12 +437,15 @@ async def _loop(
     tools: Mapping[str, ToolSpec],
     make_context: Callable[[ToolSpec, str], ToolContext],
     *,
-    max_turns: int,
+    max_turns: int | None,
     clock: Callable[[], int] | None,
     result: LoopResult | None,
     watch: Watch | None = None,
     outside_max: int = OUTSIDE_CHARS,
     outside_calls: int | None = None,
+    capped: bool = True,
+    room_chars: int | None = None,
+    deadline_at: float | None = None,
 ) -> LoopResult:
     result = result if result is not None else LoopResult(text="")
     result.stop = "running"  # chaque sortie le fixe ; resté tel quel, la boucle a été coupée en route
@@ -414,7 +456,23 @@ async def _loop(
     replayed = False
     # une boucle qui se conclut par un outil (un pas, une exécution) : ses derniers tours se comptent
     concluding = any(s.ends_loop for s in tools.values())
-    for _turn in range(max_turns):
+    futile = 0
+    carried = getattr(gateway, "carries", None)
+    # ce que la boucle peut remplir avant de conclure : une part de la place que le prompt de départ laissait
+    start = weight(req) if room_chars else 0
+    full = start + ROOM_SHARE * max(0, room_chars - start) if room_chars else 0.0
+    for _turn in range(max_turns) if max_turns is not None else itertools.count():
+        if _turn and max_turns is None:
+            # sans plafond de tours, elle conclut avec ce qu'elle a avant ce qu'elle ne choisit pas : déborder la
+            # fenêtre du modèle (un appel refusé perdrait tout ce tour de travail ; un fournisseur qui tient le fil
+            # le garde entier), atteindre l'échéance de l'épisode, tourner à vide
+            whole = callable(carried) and carried(req) is True
+            if room_chars and weight(req, whole=whole) > full:
+                return await _close(gateway, req, result, CONTEXT_FULL)
+            if deadline_at is not None and deadline_at - asyncio.get_running_loop().time() < CLOSING_MARGIN_S:
+                return await _close(gateway, req, result, DEADLINE_NEAR)
+            if futile >= FUTILE_TURNS:
+                return await _close(gateway, req, result, FUTILE)
         resp = await gateway.call(req)
         result.responses += 1
         result.last = resp
@@ -432,6 +490,7 @@ async def _loop(
             return result
         outputs: list[Message] = []
         ended = False
+        before = len(result.calls)
         if resp.text.strip():
             await _show(watch, LoopEvent(NOTE, text=resp.text))
         for call in resp.tool_calls:
@@ -439,7 +498,7 @@ async def _loop(
             if spec is None:
                 outputs.append(await _refuse(watch, call, phrase("runtime.tools.refused.unknown", name=call.name), result))
                 continue
-            limit = spec.max_calls_per_episode
+            limit = spec.max_calls_per_episode if capped or spec.ends_loop else None
             if spec.outside and limit is not None and outside_calls is not None:
                 limit = max(limit, outside_calls)  # un mode qui éprouve un service le relève, jamais ne l'abaisse
             if limit is not None and counts.get(call.name, 0) >= limit:
@@ -501,11 +560,28 @@ async def _loop(
             result.text = resp.text
             result.stop = ENDED_BY_TOOL
             return result
-        left = max_turns - _turn - 1
+        futile = 0 if any(ok for _name, ok in result.calls[before:]) else futile + 1
+        left = max_turns - _turn - 1 if max_turns is not None else 0
         if outputs and concluding and 0 < left <= TURNS_WARNED:
             outputs = turns_left(outputs, left)
         req = req.extend(Message("assistant", resp.text, tool_calls=resp.tool_calls), *outputs)
     return await _close(gateway, req, result, "max_turns")
+
+
+def weight(req: LLMRequest, *, whole: bool = False) -> int:
+    """Ce que pèse une requête de la boucle, mesurée comme la passerelle la mesure (``LLMLimits.size`` : sa
+    consigne, ses outils déclarés, ses tours, les appels et leurs arguments, l'enveloppe de chaque message, ses
+    images), une fois ses anciens résultats d'outils abrégés comme elle les abrège (``LLMLimits.fit``, ADR 0267) —
+    ce qui ne s'abrège pas. ``whole`` : un fournisseur qui tient le fil (``carries``) le garde entier, rien ne s'y
+    abrège. En caractères."""
+    if not whole:
+        newest = max((i for i, m in enumerate(req.messages) if m.role == "assistant"), default=-1) + 1
+        stub = TOOL_STUB + len(TOOL_CUT)
+        req = replace(req, messages=tuple(
+            replace(m, content=m.content[:TOOL_STUB].rstrip() + TOOL_CUT)
+            if m.role == "tool" and i < newest and len(m.content) > stub else m
+            for i, m in enumerate(req.messages)))
+    return _SIZER.size(req)
 
 
 async def _close(gateway: LLMGateway, req: LLMRequest, result: LoopResult, stop: str) -> LoopResult:

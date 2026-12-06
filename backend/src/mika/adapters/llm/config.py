@@ -600,6 +600,11 @@ class LiveGateway:
             return Trial(name, error="aucun modèle n'est configuré")
         return await self._inner.try_on(name, req)
 
+    def carries(self, req: LLMRequest) -> bool:
+        """Le fournisseur de la boucle de ``req`` tient-il déjà son fil (``Gateway.carries``) ; faux sans passerelle."""
+        gateway = self._serving(req)
+        return gateway.carries(req) if gateway is not None else False
+
     def release(self, call_id: str) -> None:
         """La boucle d'outils ``call_id`` est finie (voir ``Gateway.release``), où qu'elle ait tourné."""
         for gateway in (*self._retired, self._inner):

@@ -739,6 +739,11 @@ expression:
     puis ce que tu as fait et d'où vient chaque chose, enfin ce qui reste incertain ou à faire. Ni jetons de voix
     ni balises entre crochets, et jamais [SILENCE] : on attend ta réponse.
 
+    Dans un fil de travail, un travail qui se construit (un programme, un site, un outil, un document qui vit) se
+    fait dans un projet, ici même : crée-le (create_project) ou entre dans l'un des tiens (project_enter). Le fil le
+    garde ; tu y travailles avec son atelier, sans limite de tours, et plusieurs projets peuvent naître d'un même
+    message.
+
     Avant chaque message, tu reçois entre « {header} » et « {footer} » ce que tu sais et vis à cet instant : ton
     arrière-plan, que la personne ne voit pas et que tu ne cites jamais comme tel. Seul ce qui suit la fin de ce
     bloc a été écrit par la personne.
@@ -4691,6 +4696,98 @@ projects:
     run_objective: exécution {run} · objectif n° {objective}
     # un travail resté non enregistré sur une branche, rangé avant d'en changer (ADR 0274)
     stowed: travail interrompu, rangé sur sa branche
+
+  # ── Le fil pro dans un projet (ADR 0336) ─────────────────────────────────────────────────────────────────────
+  # Un fil de travail du mode pro peut être dans un projet : elle y entre (project_enter) ou l'y crée, et ses réponses
+  # y travaillent comme une exécution sans objectif visé (projects/strands.py, strands_tools.py, atelier.py).
+  strand:
+    # à la fin de la section du projet, à la place de projects.run.rules. {minutes} : le temps de chaque programme
+    rules: >-
+      Tu travailles sur ce projet ici même, dans ce fil : la personne te lit, ce n'est pas une exécution de fond, et
+      report_run n'y sert pas. Prends le temps qu'il faut, sans plafond de tours : fais le travail jusqu'au bout,
+      vérifie qu'il marche (ws_run, {minutes} minutes au plus pour chaque programme), puis enregistre ce qui tient
+      (ws_commit, un message court qui dit ce qui change) — là où un outil te dit de conclure par report_run,
+      enregistre par ws_commit. Ton plan se discute ici : écris-le ou change-le avec project_plan, il vaut d'office.
+      Une commande avec le réseau ou un envoi au dépôt distant part tout de suite ; quand ce projet demande un
+      accord, l'outil attend la décision et te dit ce qu'il en est. Pour changer de projet ou en sortir :
+      project_enter.
+    # ce que rend un outil de travail dans un fil pro qui ne travaille sur aucun projet qu'elle puisse toucher
+    none: >-
+      Ce fil ne travaille sur aucun projet que tu puisses toucher : crée-le (create_project) ou entre dans un projet
+      existant (project_enter), puis reprends.
+    # create_project ou start_project dans un fil pro : il naît prêt, et le fil y entre ; suivi de on_demand ou de
+    # scheduled. {id} : son numéro
+    created: >-
+      Projet n° {id} ouvert, et ce fil y travaille désormais. Il est prêt, sans séance de cadrage : discute son plan
+      ici et écris-le avec project_plan si c'est utile, puis travaille-le ici même avec son atelier (ws_write, ws_run,
+      ws_commit…) — cherche ces outils dans ton catalogue s'ils ne sont pas dans ta liste.
+    # sans agenda donné, ou « dès que possible »
+    on_demand: " Il ne travaille pas en fond sans qu'on le demande."
+    # avec l'agenda qu'on lui a donné. {rule} : sa règle (« interval:2h », « cron:0 9 * * * »)
+    scheduled: " Il travaillera aussi en fond selon son agenda ({rule})."
+    # quelque chose sort déjà de son atelier (un envoi, une commande réseau, une récupération en cours)
+    outgoing: >-
+      Pas maintenant : quelque chose sort de son atelier en ce moment (un envoi ou une commande réseau). Attends que
+      ce soit fini, puis reprends.
+    # une autre réponse travaille déjà dans son atelier
+    busy: >-
+      Pas maintenant : une autre réponse travaille dans l'atelier de ce projet. Attends qu'elle ait fini, ou
+      travaille autre chose en attendant.
+    # l'accord est donné, la commande ou l'envoi tourne encore au-delà de l'attente
+    running: >-
+      C'est parti, mais pas encore revenu : le résultat arrivera sans toi. Continue sans lui si tu peux, et dis à la
+      personne ce qui tourne encore.
+    # un envoi du même projet attend déjà un accord
+    push_pending: >-
+      Un envoi de ce projet attend déjà un accord : rien d'autre ne part avant qu'il soit décidé. Redemande ensuite.
+    # le projet fait relire son travail avant qu'il sorte (ADR 0276), et ce commit n'a pas été relu
+    push_unreviewed: >-
+      Refusé : ce projet fait relire son travail avant qu'il sorte, et aucune relecture n'a dit bon pour ce commit.
+      Rien ne le relit dans ce fil : dis-le à la personne, qui règle dans le projet quand son travail se fait relire.
+    # L'outil project_enter
+    enter: >-
+      Entrer dans un de tes projets depuis ce fil de travail, pour y travailler ici même avec son atelier, sa
+      documentation, son registre et son plan ; le fil le garde jusqu'à ce que tu en sortes ou en changes. Sans projet
+      (ou « 0 ») : en sortir.
+    enter_label: Entrer dans un projet depuis le fil
+    enter_project: "le numéro du projet (« 12 »), ou les mots de son titre ; vide ou « 0 » : sortir du projet"
+    not_here: "Il n'y a de fil de travail qu'en mode pro, en tête-à-tête : rien à faire ici."
+    outside: Ce fil ne travaille sur aucun projet.
+    left: "Ce fil ne travaille plus sur aucun projet."
+    # {id} : son numéro ; {title} : son titre
+    entered: >-
+      Ce fil travaille maintenant sur le projet n° {id} « {title} ». Ses outils (ws_list, ws_read, ws_write, ws_run,
+      ws_commit, doc_*, items_*, project_plan…) servent ici même : cherche-les dans ton catalogue s'ils ne sont pas
+      dans ta liste. Sa fiche te sera montrée à ton prochain message.
+    # {said} : ce qu'elle a nommé ; {projects} : ceux qu'elle peut nommer, une puce chacun, ou none_listed
+    unknown: "Je ne sais pas de quel projet il s'agit (« {said} »). Ceux où ce fil peut entrer :\n{projects}"
+    none_listed: "(aucun : la personne en face n'en pilote aucun en modification)"
+    # L'outil ws_commit
+    commit: >-
+      Enregistrer l'état de l'atelier (un commit), quand ce que tu as fait tient — dans ce fil, aucun compte rendu ne
+      le fera pour toi. Sur un projet qui passe par des pull requests, dans sa branche de travail, jamais sa base.
+    commit_label: Enregistrer l'atelier d'un projet
+    commit_message: "ce qui change, en une ligne courte (le message de l'enregistrement : il ne nomme personne)"
+    commit_nothing: "Rien à enregistrer : l'atelier n'a pas changé depuis le dernier enregistrement."
+    # {sha} : l'empreinte courte ; {branch} : la branche
+    committed: "Enregistré : commit {sha}, sur la branche « {branch} »."
+    # {why} : la raison que donne l'atelier
+    commit_refused: "L'atelier n'a pas pu se placer sur sa branche de travail : {why}."
+    # {files} : les fichiers qui portent encore des marques de conflit
+    commit_conflicts: >-
+      Rien n'est enregistré : des marques de conflit restent dans {files}. Résous-les (ws_edit ou ws_write), puis
+      enregistre.
+    # l'issue d'une commande réseau ou d'un envoi, attendue dans la boucle. {out} : ce qu'il a rendu
+    network_done: "La commande est passée. Ce qu'elle a rendu :\n{out}"
+    push_done: "Envoi fait : {out}"
+    failed: "Ça n'a pas marché. Ce qui est revenu :\n{out}"
+    refused: "Refusé : rien n'est parti. Ne le redemande pas sans en reparler avec la personne."
+    waiting: >-
+      Pas encore de décision : la demande reste en attente, et partira quand elle sera acceptée. Continue sans elle
+      si tu peux, et dis à la personne ce qui l'attend.
+    # sur accord d'un opérateur, quand la personne en face n'en décide pas
+    proposed: "Proposé : un opérateur doit l'approuver dans la console. Le résultat ne reviendra pas dans cette réponse."
+    push_proposed: "Envoi proposé : un opérateur doit l'approuver dans la console."
 
   # ── Ses outils de projet ────────────────────────────────────────────────────────────────────────────────────
   # Pendant une exécution, et en conversation pour en ouvrir, en accepter, en piloter ou en clore un

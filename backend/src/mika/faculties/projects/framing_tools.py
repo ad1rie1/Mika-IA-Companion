@@ -41,7 +41,8 @@ from mika.faculties.projects.faculty import (
     written,
 )
 from mika.faculties.projects.milestones_tools import MilestoneArg, bad_milestone
-from mika.faculties.projects.tool_common import RUNS, gone_reply, running_project
+from mika.faculties.projects.strands import WORKING, holds, pro_strand
+from mika.faculties.projects.tool_common import gone_reply, running_project
 from mika.kernel.clock import HOUR
 from mika.kernel.events import Content, Draft
 from mika.kernel.faculty import ToolResult
@@ -159,7 +160,7 @@ def _read_problems(s: ProjectsState, p: Project, wanted: tuple[int, ...], world:
 
 @PROJECTS.tool(PLAN_TOOL, acts=True, description=phrase("projects.tools.plan.description"),
                label=phrase("projects.tools.plan.label"), args=PlanArgs,
-               bundle="projects", episodes=RUNS, max_calls_per_episode=2)
+               bundle="projects", episodes=WORKING, here=holds, max_calls_per_episode=2)
 async def project_plan(args: PlanArgs, ctx: Any) -> Any:
     """Écrire son plan (une séance de cadrage), ou le revoir en cours de route (ADR 0145) : ses objectifs vivants
     deviennent ceux du plan — gardés, réécrits ou nouveaux, dans son ordre, chacun avec son critère et ce dont il
@@ -168,7 +169,7 @@ async def project_plan(args: PlanArgs, ctx: Any) -> Any:
     0257) attend de même, quand qui répondra au plan en est le propriétaire : le lien se pose à sa validation."""
     got = running_project(ctx)
     if got is None:
-        return gone_reply()
+        return gone_reply(ctx)
     p, _ = got
     s: ProjectsState = ctx.frame.state("projects")
     world = links.world_of(ctx.frame)
@@ -229,11 +230,14 @@ async def project_plan(args: PlanArgs, ctx: Any) -> Any:
             drafts += milestones.posed(p, oid, specs, level=level, inherited=inherited)
     framing_now = p.plan_state in (c.TO_FRAME, c.PROPOSED)
     asked = bool(p.asked_by)
+    # dans le fil pro (ADR 0336), la personne qui le pilote le lit en direct : il vaut d'office, rien à lui redire,
+    # et la boucle continue — le plan ne conclut rien
+    here = pro_strand(ctx.frame) is not None
     # ce qu'il demande à lire de nouveau attend, comme une question, quand qui répondra peut poser le lien
     new_links = tuple(t for t in wanted if t not in p.reads)
     linking = bool(new_links) and links.may_link(p, p.asked_by or "", world)
-    approved = not framing_now or not asked or not (args.questions or linking)
-    tell = asked if framing_now else args.tell
+    approved = here or not framing_now or not asked or not (args.questions or linking)
+    tell = False if here else asked if framing_now else args.tell
     questions = questions_text(args)
     drafts.append(PLAN_PROPOSED.draft(project=p.id, plan=Content.of(plan_text(args), level=level),
                                       questions=Content.of(questions, level=level) if questions else None,
@@ -242,7 +246,7 @@ async def project_plan(args: PlanArgs, ctx: Any) -> Any:
     # ce qu'il demande à lire : lié à la validation de son propriétaire, sinon à poser dans la console
     reading = "" if not new_links else phrase("projects.tools.plan.reads_wait") if linking and not approved \
         else phrase("projects.tools.plan.reads_later")
-    if not framing_now:
+    if not framing_now or here:
         return phrase("projects.tools.plan.revised", steps=len(args.steps), dropped=len(dropped)) + reading
     # le plan conclut sa séance de cadrage : la boucle s'arrête là (ADR 0161)
     if not approved:

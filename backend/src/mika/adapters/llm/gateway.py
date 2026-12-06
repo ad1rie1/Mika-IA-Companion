@@ -479,6 +479,12 @@ class Gateway:
             return replace(again, text=trim_speech(again.text))
         return again
 
+    def carries(self, req: LLMRequest) -> bool:
+        """Le fournisseur de la boucle de ``req`` tient-il déjà son fil (``_carried``) ? Faux tant qu'aucun appel de
+        cette boucle n'est parti."""
+        name = self._sticky.get(req.call_id)
+        return name in self.backends and _carried(self.backends[name], req)
+
     def release(self, call_id: str) -> None:
         """La boucle d'outils ``call_id`` est finie : oublier son fournisseur, et
         laisser celui-ci relâcher ce qu'il tient encore (une CLI en attente)."""

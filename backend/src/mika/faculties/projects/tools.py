@@ -71,6 +71,7 @@ from mika.faculties.projects import links, milestones, triggers
 from mika.faculties.projects.decisions import DECIDED
 from mika.faculties.projects.faculty import (
     ARCHIVED,
+    ASAP,
     DECISIONS_KEPT,
     DEFAULT_BUNDLES,
     LINKS_MAX,
@@ -78,6 +79,7 @@ from mika.faculties.projects.faculty import (
     NOTED,
     OBJECTIVE_ADDED,
     OBJECTIVES_KEPT,
+    ON_DEMAND,
     PROJECTS,
     REFRAMED,
     SELF_BUNDLES,
@@ -105,11 +107,13 @@ from mika.faculties.projects.faculty import (
 )
 from mika.faculties.projects.remote import propose_push
 from mika.faculties.projects.rhythm import cadence
+from mika.faculties.projects.strands import WORKING, entering, holds, pro_strand
 from mika.faculties.projects.tool_common import (
     RUNS,
     caretaker,
     contents_of,
     gone_reply,
+    pointed,
     running_project,
     speaker,
 )
@@ -122,7 +126,6 @@ from mika.kernel.guards import Guard, Superseded
 from mika.vocab.episodes import Kind, goal_of, goal_target
 from mika.vocab.phrasebook import family, phrase
 from mika.vocab.privacy import Sensitivity
-from mika.vocab.words import stems
 
 REPORT, NOTE, DECIDE, OBJECTIVE_ADD = "report_run", "project_note", "project_decide", "project_objective_add"
 EQUIP = "project_equip"
@@ -332,7 +335,7 @@ def commit_message(p: Project, o: Objective | None) -> str:
 async def report_run(args: ReportArgs, ctx: Any) -> Any:
     got = running_project(ctx)
     if got is None:
-        return gone_reply()
+        return gone_reply(ctx)
     if any(name == REPORT and ok for name, ok in ctx.calls):
         return ToolResult(ok=False, content=phrase("projects.tools.report.already"))
     p, o = got
@@ -467,11 +470,11 @@ class NoteArgs(BaseModel):
     text: str = Field(min_length=1, max_length=2000, description=phrase("projects.tools.note.text"))
 
 
-@PROJECTS.tool(NOTE, acts=True, description=phrase("projects.tools.note.description"), label=phrase("projects.tools.note.label"), args=NoteArgs, bundle="projects", episodes=RUNS, max_calls_per_episode=4)
+@PROJECTS.tool(NOTE, acts=True, description=phrase("projects.tools.note.description"), label=phrase("projects.tools.note.label"), args=NoteArgs, bundle="projects", episodes=WORKING, here=holds, max_calls_per_episode=4)
 async def project_note(args: NoteArgs, ctx: Any) -> Any:
     got = running_project(ctx)
     if got is None:
-        return gone_reply()
+        return gone_reply(ctx)
     p, o = got
     await ctx.emit(NOTED.draft(project=p.id, text=Content.of(args.text.strip(), level=written_for(p, o)),
                                owner=p.owner, about=p.about, read_about=inherited_for(p, o),
@@ -488,11 +491,11 @@ class DecideArgs(BaseModel):
     replaces: int = Field(default=0, ge=0, description=phrase("projects.tools.decide.replaces"))
 
 
-@PROJECTS.tool(DECIDE, acts=True, description=phrase("projects.tools.decide.description"), label=phrase("projects.tools.decide.label"), args=DecideArgs, bundle="projects", episodes=RUNS, max_calls_per_episode=4)
+@PROJECTS.tool(DECIDE, acts=True, description=phrase("projects.tools.decide.description"), label=phrase("projects.tools.decide.label"), args=DecideArgs, bundle="projects", episodes=WORKING, here=holds, max_calls_per_episode=4)
 async def project_decide(args: DecideArgs, ctx: Any) -> Any:
     got = running_project(ctx)
     if got is None:
-        return gone_reply()
+        return gone_reply(ctx)
     p, o = got
     if args.replaces:
         old = decision_at(p, args.replaces)
@@ -531,11 +534,11 @@ class ObjectiveArgs(BaseModel):
 
 @PROJECTS.tool(OBJECTIVE_ADD, acts=True, description=phrase("projects.tools.objective_add.description"),
                label=phrase("projects.tools.objective_add.label"), args=ObjectiveArgs,
-               bundle="projects", episodes=RUNS, max_calls_per_episode=3)
+               bundle="projects", episodes=WORKING, here=holds, max_calls_per_episode=3)
 async def project_objective_add(args: ObjectiveArgs, ctx: Any) -> Any:
     got = running_project(ctx)
     if got is None:
-        return gone_reply()
+        return gone_reply(ctx)
     p, _ = got
     if living(p) >= OBJECTIVES_KEPT:
         return ToolResult(ok=False, content=phrase("projects.tools.objective_add.full", count=OBJECTIVES_KEPT))
@@ -569,7 +572,7 @@ async def project_equip(args: EquipArgs, ctx: Any) -> Any:
     le demande (``needs_you``)."""
     got = running_project(ctx)
     if got is None:
-        return gone_reply()
+        return gone_reply(ctx)
     p, _ = got
     if p.authority != c.SELF:
         return ToolResult(ok=False, content=phrase("projects.tools.equip.confided"))
@@ -652,19 +655,6 @@ class CreateArgs(BaseModel):
                                    description=phrase("projects.tools.create.reads"))
 
 
-def _pointed(said: str, rows: list[tuple[int, str]]) -> int | None:
-    """Le projet qu'elle nomme pour un lien : son numéro tel quel, sinon le seul dont le titre partage le plus de
-    mots avec ce qu'elle en dit — jamais « le seul qu'il y a » : un lien ne se devine pas."""
-    raw = said.strip().lower().removeprefix("n°").removeprefix("#").strip()
-    if raw.isdigit():
-        return int(raw)
-    said_stems = stems(said)
-    scored = [(len(said_stems & stems(text)), i) for i, text in rows]
-    best = max((n for n, _ in scored), default=0)
-    top = [i for n, i in scored if n == best]
-    return top[0] if best and len(top) == 1 else None
-
-
 async def _read_from_birth(ctx: Any, project: int, person: str, asked: list[int | str]) -> str:
     """Ce qu'un projet confié lit dès sa naissance (ADR 0257) : qui le confie en est le propriétaire, et le demande
     en face. Un projet qu'on ne reconnaît pas, ou qui ne peut pas être lu, n'empêche pas le projet de naître : la
@@ -680,7 +670,7 @@ async def _read_from_birth(ctx: Any, project: int, person: str, asked: list[int 
     found: list[int] = []
     unknown = ""
     for words in map(str, asked):
-        target = _pointed(words, rows)
+        target = pointed(words, rows)
         if target is None:
             unknown += phrase("projects.tools.create.link_unknown", said=words.strip()[:80])
         else:
@@ -706,6 +696,10 @@ async def create_project(args: CreateArgs, ctx: Any) -> Any:
         rule = check_schedule(args.schedule)
     except ValueError as exc:
         return ToolResult(ok=False, content=phrase("projects.tools.create.bad_schedule", error=exc))
+    # dans un fil de travail du mode pro (ADR 0336), il naît prêt — son plan se discute ici même — et ne travaille
+    # pas en fond sans qu'on le demande : « dès que possible » y veut dire « ici, maintenant »
+    here = pro_strand(ctx.frame) is not None
+    rule = ON_DEMAND if here and rule == ASAP else rule
     try:  # ce qui déclenche ses constants (ADR 0265) : vérifié avant que le projet naisse
         constants = _constants(args.constants, _numbered(args.reads))
     except triggers.BadTrigger as exc:
@@ -714,13 +708,18 @@ async def create_project(args: CreateArgs, ctx: Any) -> Any:
     commit = await ctx.emit(opened(
         title=args.title, description=args.description, authority=c.USER, mode=args.mode, owner=person,
         address=handle, about=(person,), level=level, source="tool", schedule_rule=rule, request=their_request(ctx),
-        asked_by=person, framing=True, bundles=own_bundles(args.tools)))
+        asked_by=person, framing=not here, bundles=own_bundles(args.tools)))
     pid = commit.seqs[-1] if commit.seqs else None
     if pid is None:
         return ToolResult(ok=False, content=phrase("projects.tools.create.failed"))
     goals = args.objectives or ([] if args.constants else [args.title])
     await ctx.emit(*objectives_of(pid, goals, constants, author="owner", owner=person, about=(person,), level=level))
     reading = await _read_from_birth(ctx, pid, person, args.reads) if args.reads else ""
+    if here:
+        await ctx.emit(entering(ctx.frame, pid))
+        born = phrase("projects.strand.on_demand") if rule == ON_DEMAND else phrase("projects.strand.scheduled",
+                                                                                      rule=rule)
+        return phrase("projects.strand.created", id=pid) + born + reading
     return phrase("projects.tools.create.done", id=pid) + reading
 
 
@@ -802,6 +801,8 @@ async def start_project(args: StartArgs, ctx: Any) -> Any:
             handles = list(frame.get(identity_c.HANDLES(goal.owner)) or (goal.owner,))
             request = exchange(ctx, goal.owner, handles, upto_at=goal.origin_at or None)
             asked_by = goal.owner
+    # dans un fil de travail du mode pro (ADR 0336) : prêt, travaillé ici, sur demande seulement
+    here = asking and pro_strand(frame) is not None
     if asked_by is None and _own_live(s) >= pm.live_self_max:
         return ToolResult(ok=False, content=phrase("projects.tools.start.too_many", count=_own_live(s),
                                                    max=pm.live_self_max))
@@ -812,12 +813,16 @@ async def start_project(args: StartArgs, ctx: Any) -> Any:
     commit = await ctx.emit(opened(
         title=args.title, description=args.description, authority=c.SELF, mode=c.PERSONA, owner=None, address=None,
         about=about, level=level, source=source, bundles=own_bundles(args.tools, inherited), request=request,
-        asked_by=asked_by, framing=asking or asked_by is not None))
+        asked_by=asked_by, framing=(asking or asked_by is not None) and not here,
+        schedule_rule=ON_DEMAND if here else ""))
     pid = commit.seqs[-1] if commit.seqs else None
     if pid is None:
         return ToolResult(ok=False, content=phrase("projects.tools.start.failed"))
     goals = args.objectives or ([] if args.constants else [args.title])
     await ctx.emit(*objectives_of(pid, goals, constants, author="self", owner=None, about=about, level=level))
+    if here:
+        await ctx.emit(entering(frame, pid))
+        return phrase("projects.strand.created", id=pid) + phrase("projects.strand.on_demand")
     if gid is not None and asked_by is None:
         return phrase("projects.tools.start.done", id=pid, more=phrase("projects.tools.start.from_goal"))
     more = phrase("projects.tools.start.from_goal") if gid is not None else ""

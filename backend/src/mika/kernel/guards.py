@@ -18,9 +18,10 @@ from mika.kernel.builtin import LEASE
 from mika.kernel.facts import FactRef, FactView
 
 
-def floor(person: str) -> str:
-    """La ressource « la parole avec cette personne »."""
-    return f"floor:{person}"
+def floor(person: str, strand: str | None = None) -> str:
+    """La ressource « la parole avec cette personne » ; dans un de ses fils de travail du mode pro, celle de ce fil
+    (ADR 0336) : un travail long n'y tient ni la conversation avec elle ni ses autres fils."""
+    return f"floor:{person}" if not strand else f"floor:{person}#{strand}"
 
 
 @dataclass(frozen=True, slots=True)

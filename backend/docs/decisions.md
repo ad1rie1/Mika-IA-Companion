@@ -302,6 +302,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0162 — En mode pro et en projet, un service s'éprouve sans buter sur son plafond
 - 0164 — En mode pro, des fils de travail, chacun son contexte
 - 0165 — En mode pro, un accord demandé s'attend dans la boucle
+- 0336 — En mode pro, un projet se crée et se travaille dans le fil, sans plafond
 - 0170 — Une opératrice peut tout accepter d'avance, depuis son écran
 - 0187 — Un client de tous les jours, à chacun ce qui est à lui
 - 0200 — Mail dans frontendv2 : une pastille, un nom par vue, tes vues à toi, ranger dans un dossier

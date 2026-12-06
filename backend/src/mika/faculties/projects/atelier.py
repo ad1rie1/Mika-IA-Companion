@@ -27,6 +27,11 @@ dit sa pull request impossible à fusionner), ``ws_take_base`` ramène la base
 fichiers, nommés, elle les résout et son compte rendu enregistre. La base
 elle-même n'est jamais écrite.
 
+**Dans un fil de travail du mode pro** (ADR 0336), les mêmes outils servent hors d'une exécution : elle enregistre
+ce qui tient par ``ws_commit`` (sur un projet en pull requests, dans la branche de travail sans objectif, jamais la
+base), et une commande réseau ou un envoi ne se met pas en file : il est proposé tout de suite et l'outil attend son
+issue dans la boucle (``strands.settled``).
+
 **L'atelier n'a qu'un occupant à la fois** : une commande réseau ne s'approuve
 pas pendant qu'une exécution y travaille ; sans accord requis, elle attend la
 fin de l'exécution qui l'a demandée ; et aucune exécution ne part tant qu'une
@@ -73,15 +78,24 @@ from mika.faculties.projects.faculty import (
     Project,
     ProjectsState,
     branch_of,
-    busy,
     by_pulls,
+    occupied,
     params,
     subjects_of,
     written,
 )
 from mika.faculties.projects.inspect_pulls import BASE_KEPT, BASE_PULL
 from mika.faculties.projects.inspect_reviews import review_line
-from mika.faculties.projects.remote import pinned, propose_push, push_branch, push_summary
+from mika.faculties.projects.remote import pinned, propose_push, push_branch, push_draft, push_summary
+from mika.faculties.projects.strands import (
+    WORKING,
+    decider,
+    holds,
+    in_strand,
+    pro_strand,
+    settled,
+    take_atelier,
+)
 from mika.faculties.projects.tool_common import gone_reply, running_project
 from mika.faculties.projects.tools import CONFLICTS_SHOWN, TAKE_BASE
 from mika.kernel.clock import MINUTE
@@ -102,7 +116,7 @@ from mika.ports.workshop import (
     view_place,
     viewed,
 )
-from mika.vocab.episodes import PROJECT_KINDS, project_of, project_target
+from mika.vocab.episodes import PROJECT_KINDS, Kind, project_of, project_target
 from mika.vocab.phrasebook import family, phrase
 
 BUNDLE = "workshop"
@@ -116,11 +130,21 @@ SEEN_KEY = "_apercu"
 def _atelier(ctx: Any) -> tuple[Any, Any] | str:
     got = running_project(ctx)
     if got is None:
-        return gone_reply()
+        return gone_reply(ctx)
     port = ctx.ports.get("workshop")
     if port is None:
         return phrase("projects.workshop.unavailable")
     return got[0], port
+
+
+async def _hands(ctx: Any) -> tuple[Any, Any] | str | ToolResult:
+    """L'atelier d'un outil qui y écrit, y lance un programme ou en fait sortir quelque chose : dans le fil pro, la
+    réponse le prend d'abord (``strands.take_atelier``, ADR 0336) ; une exécution le tient depuis son départ."""
+    got = _atelier(ctx)
+    if isinstance(got, str):
+        return got
+    refused = await take_atelier(ctx, *got)
+    return refused if refused is not None else got
 
 
 PROJECTS.bundle(BUNDLE, phrase("projects.workshop.bundle"))
@@ -266,7 +290,11 @@ class PushArgs(BaseModel):
     why: str = Field(min_length=1, max_length=400, description=phrase("projects.workshop.push_why"))
 
 
-@PROJECTS.tool("ws_list", description=phrase("projects.workshop.list"), label=phrase("projects.workshop.list_label"), args=ListArgs, bundle=BUNDLE, episodes=RUNS)
+class CommitArgs(BaseModel):
+    message: str = Field(min_length=1, max_length=300, description=phrase("projects.strand.commit_message"))
+
+
+@PROJECTS.tool("ws_list", description=phrase("projects.workshop.list"), label=phrase("projects.workshop.list_label"), args=ListArgs, bundle=BUNDLE, episodes=WORKING, here=holds)
 async def ws_list(args: ListArgs, ctx: Any) -> Any:
     got = _atelier(ctx)
     if isinstance(got, str):
@@ -289,7 +317,7 @@ async def ws_list(args: ListArgs, ctx: Any) -> Any:
     return "\n".join(files) if files else phrase("projects.workshop.empty")
 
 
-@PROJECTS.tool("ws_read", description=phrase("projects.workshop.read"), label=phrase("projects.workshop.read_label"), args=ReadArgs, bundle=BUNDLE, episodes=RUNS)
+@PROJECTS.tool("ws_read", description=phrase("projects.workshop.read"), label=phrase("projects.workshop.read_label"), args=ReadArgs, bundle=BUNDLE, episodes=WORKING, here=holds)
 async def ws_read(args: ReadArgs, ctx: Any) -> Any:
     got = _atelier(ctx)
     if isinstance(got, str):
@@ -307,10 +335,10 @@ async def ws_read(args: ReadArgs, ctx: Any) -> Any:
 
 @PROJECTS.tool("ws_write", acts=True, description=phrase("projects.workshop.write"),
                label=phrase("projects.workshop.write_label"), args=WriteArgs, bundle=BUNDLE,
-               episodes=RUNS)
+               episodes=WORKING, here=holds)
 async def ws_write(args: WriteArgs, ctx: Any) -> Any:
-    got = _atelier(ctx)
-    if isinstance(got, str):
+    got = await _hands(ctx)
+    if not isinstance(got, tuple):
         return got
     p, port = got
     if (seen := view_target(p, args.path)) is not None:  # un projet n'écrit jamais dans un autre
@@ -322,10 +350,10 @@ async def ws_write(args: WriteArgs, ctx: Any) -> Any:
     return phrase("projects.workshop.written", path=rel, size=len(args.content))
 
 
-@PROJECTS.tool("ws_edit", acts=True, description=phrase("projects.workshop.edit"), label=phrase("projects.workshop.edit_label"), args=EditArgs, bundle=BUNDLE, episodes=RUNS)
+@PROJECTS.tool("ws_edit", acts=True, description=phrase("projects.workshop.edit"), label=phrase("projects.workshop.edit_label"), args=EditArgs, bundle=BUNDLE, episodes=WORKING, here=holds)
 async def ws_edit(args: EditArgs, ctx: Any) -> Any:
-    got = _atelier(ctx)
-    if isinstance(got, str):
+    got = await _hands(ctx)
+    if not isinstance(got, tuple):
         return got
     p, port = got
     if (seen := view_target(p, args.path)) is not None:
@@ -348,10 +376,10 @@ def program_time_left(ctx: Any) -> float:
     return max(0.0, (run.started + pm.run_programs_us - ctx.frame.now) / 1_000_000)
 
 
-@PROJECTS.tool("ws_run", acts=True, description=phrase("projects.workshop.run"), label=phrase("projects.workshop.run_label"), args=RunArgs, bundle=BUNDLE, episodes=RUNS, max_calls_per_episode=8)
+@PROJECTS.tool("ws_run", acts=True, description=phrase("projects.workshop.run"), label=phrase("projects.workshop.run_label"), args=RunArgs, bundle=BUNDLE, episodes=WORKING, here=holds, max_calls_per_episode=8)
 async def ws_run(args: RunArgs, ctx: Any) -> Any:
-    got = _atelier(ctx)
-    if isinstance(got, str):
+    got = await _hands(ctx)
+    if not isinstance(got, tuple):
         return got
     p, port = got
     left = program_time_left(ctx)
@@ -365,15 +393,15 @@ async def ws_run(args: RunArgs, ctx: Any) -> Any:
 
 
 @PROJECTS.tool(TAKE_BASE, acts=True, description=phrase("projects.workshop.take_base"),
-               label=phrase("projects.workshop.take_base_label"), args=BaseArgs, bundle=BUNDLE, episodes=RUNS,
+               label=phrase("projects.workshop.take_base_label"), args=BaseArgs, bundle=BUNDLE, episodes=WORKING, here=holds,
                max_calls_per_episode=3)
 async def ws_take_base(args: BaseArgs, ctx: Any) -> Any:
     """Ramener la base dans la branche de travail de l'objectif visé (ADR 0280) : la sortie d'une pull request que
     l'hôte dit impossible à fusionner. C'est l'adaptateur de l'atelier qui le fait, hors de la cage — là où elle
     lance ses commandes, le dépôt ne s'écrit pas. Les conflits restent dans les fichiers, nommés ; elle les résout,
     et son compte rendu enregistre. Rien n'est écrit sur la base, rien ne part chez l'hôte."""
-    got = _atelier(ctx)
-    if isinstance(got, str):
+    got = await _hands(ctx)
+    if not isinstance(got, tuple):
         return got
     p, port = got
     if not by_pulls(p):
@@ -399,7 +427,7 @@ async def ws_take_base(args: BaseArgs, ctx: Any) -> Any:
     return phrase("projects.workshop.take_base_clean", branch=joined.branch, base=joined.base[:12]) + stowed
 
 
-@PROJECTS.tool("ws_diff", description=phrase("projects.workshop.diff"), label=phrase("projects.workshop.diff_label"), args=ListArgs, bundle=BUNDLE, episodes=RUNS)
+@PROJECTS.tool("ws_diff", description=phrase("projects.workshop.diff"), label=phrase("projects.workshop.diff_label"), args=ListArgs, bundle=BUNDLE, episodes=WORKING, here=holds)
 async def ws_diff(args: ListArgs, ctx: Any) -> Any:
     got = _atelier(ctx)
     if isinstance(got, str):
@@ -438,18 +466,20 @@ def _already(frame: Any, p: Project, argv: list[str]) -> bool:
 
 @PROJECTS.tool("ws_network", acts=True, description=phrase("projects.workshop.network"),
                label=phrase("projects.workshop.network_label"), args=NetworkArgs, bundle=BUNDLE,
-               episodes=RUNS,
+               episodes=WORKING, here=holds,
                max_calls_per_episode=2)
 async def ws_network(args: NetworkArgs, ctx: Any) -> Any:
     got = running_project(ctx)
     if got is None:
-        return gone_reply()
+        return gone_reply(ctx)
     p, _ = got
     # ses mots et sa commande sont ce qu'elle écrit pendant une exécution : au niveau de ce qu'elle y lit, celui des
     # projets que le sien lit compris (``written``, ADR 0262) — pas au seul niveau de son cadre
     level = written(p)
     if _already(ctx.frame, p, args.argv):  # la même commande ne s'empile pas : elle attend déjà
         return ToolResult(ok=False, content=phrase("projects.workshop.already"))
+    if pro_strand(ctx.frame) is not None:  # le fil pro : proposée tout de suite, son issue attendue (ADR 0336)
+        return await _network_here(ctx, p, args, level)
     if not p.approval:  # sans accord : elle partira quand cette exécution aura fini (l'atelier est à elle d'ici là)
         await ctx.emit(NETWORK_QUEUED.draft(project=p.id, argv=tuple(args.argv),
                                             why=Content.of(args.why.strip(), level=level),
@@ -465,15 +495,32 @@ async def ws_network(args: NetworkArgs, ctx: Any) -> Any:
 
 @PROJECTS.tool("project_push", acts=True, description=phrase("projects.workshop.push"),
                label=phrase("projects.workshop.push_label"), args=PushArgs, bundle=BUNDLE,
-               episodes=RUNS, max_calls_per_episode=1)
+               episodes=WORKING, here=holds, max_calls_per_episode=1)
 async def project_push(args: PushArgs, ctx: Any) -> Any:
     got = running_project(ctx)
     if got is None:
-        return gone_reply()
+        return gone_reply(ctx)
     p, _ = got
     if not p.remote:
         return ToolResult(ok=False, content=phrase("projects.workshop.no_remote"))
-    done = await propose_push(ctx, p, args.why.strip())
+    if pro_strand(ctx.frame) is not None:  # le fil pro : son issue attendue dans la boucle (ADR 0336)
+        if (refused := await take_atelier(ctx, p, ctx.ports.get("workshop"))) is not None:
+            return refused
+        decides = decider(ctx.frame, p)
+        done, draft = await push_draft(ctx, p, args.why.strip(), decider=decides)
+        if draft is not None:
+            commit = await ctx.propose(draft)
+            if decides or not p.approval:
+                return await settled(ctx, commit.seqs[-1],
+                                     done=lambda out: phrase("projects.strand.push_done", out=out))
+            return phrase("projects.strand.push_proposed")
+        # dits pour le fil : rien ne suit de lui-même, et rien n'y relit
+        if done == "pending":
+            return ToolResult(ok=False, content=phrase("projects.strand.push_pending"))
+        if done == "unreviewed":
+            return ToolResult(ok=False, content=phrase("projects.strand.push_unreviewed"))
+    else:
+        done = await propose_push(ctx, p, args.why.strip())
     if done == "nothing":
         return ToolResult(ok=False, content=phrase("projects.workshop.nothing"))
     if done == "pending":
@@ -485,13 +532,61 @@ async def project_push(args: PushArgs, ctx: Any) -> Any:
     return phrase("projects.workshop.push_proposed") if p.approval else phrase("projects.workshop.push_sent")
 
 
+async def _network_here(ctx: Any, p: Project, args: NetworkArgs, level: int) -> Any:
+    """Une commande réseau depuis le fil pro (ADR 0336) : proposée tout de suite — sur accord, à la personne en face
+    par une carte quand c'est l'une de ses propriétaires, sinon à l'opérateur —, puis son issue attendue dans la
+    boucle. Jamais en file : la file attend la fin d'une exécution, et le fil n'en est pas une."""
+    port = ctx.ports.get("workshop")
+    if port is None:
+        return phrase("projects.workshop.unavailable")
+    if (refused := await take_atelier(ctx, p, port)) is not None:
+        return refused
+    decides = decider(ctx.frame, p)
+    # l'épisode qui la propose tient l'atelier et en attend l'issue : il ne la bloque pas (``occupied``)
+    sent: dict[str, Any] = {"project": p.id, "argv": args.argv, "episode": ctx.episode_id}
+    if decides:
+        sent[rt.DECIDER] = decides
+    commit = await ctx.propose(rt.EFFECT_PROPOSED.draft(
+        capability=NETWORKED_CAPABILITY, owner=PROJECTS.name, args_json=json.dumps(sent),
+        summary=Content.of(network_summary(p, args.argv, args.why), level=level), approval=p.approval,
+        context=project_target(p.id), about=subjects_of(p)))
+    if p.approval and not decides:
+        return phrase("projects.strand.proposed")
+    return await settled(ctx, commit.seqs[-1], done=lambda out: phrase("projects.strand.network_done", out=out))
+
+
+@PROJECTS.tool("ws_commit", acts=True, description=phrase("projects.strand.commit"),
+               label=phrase("projects.strand.commit_label"), args=CommitArgs, bundle=BUNDLE,
+               episodes=[Kind.REPLY], here=in_strand)
+async def ws_commit(args: CommitArgs, ctx: Any) -> Any:
+    """Enregistrer l'atelier depuis le fil pro (ADR 0336), où aucun compte rendu ne le fera : sur un projet en pull
+    requests, dans la branche de travail sans objectif où ``take_atelier`` l'a placé, jamais la base ; jamais tant que
+    des marques de conflit restent dans les fichiers."""
+    got = await _hands(ctx)
+    if not isinstance(got, tuple):
+        return got
+    p, port = got
+    if not port.exists(p.id):
+        return phrase("projects.strand.commit_nothing")
+    left = await port.unresolved(p.id)
+    if left:
+        files = ", ".join(left[:CONFLICTS_SHOWN]) + (" …" if len(left) > CONFLICTS_SHOWN else "")
+        return ToolResult(ok=False, content=phrase("projects.strand.commit_conflicts", files=files))
+    sha = await port.commit(p.id, args.message.strip())
+    if not sha:
+        return phrase("projects.strand.commit_nothing")
+    return phrase("projects.strand.committed", sha=sha[:12], branch=await port.branch(p.id) or "?")
+
+
 #: pourquoi une demande qui occuperait l'atelier ne s'approuve pas maintenant
 BUSY = "une exécution travaille dans l'atelier : décide quand elle aura fini"
 
 
-def _busy(ports: Mapping[str, Any], pid: int) -> bool:
+def _busy(ports: Mapping[str, Any], pid: int, by: str = "") -> bool:
+    """Quelqu'un d'autre que l'épisode ``by`` (celui qui a proposé, dans le fil pro, et qui en attend l'issue : ADR
+    0336) travaille-t-il dans l'atelier ?"""
     frame = ports["frame"]() if "frame" in ports else None
-    return frame is not None and busy(frame.state("projects"), pid)
+    return frame is not None and occupied(frame.state("projects"), pid, by)
 
 
 async def _workshop_state(port: Any, pid: int) -> tuple[str, list[str]]:
@@ -522,7 +617,7 @@ async def networked_preview(args: Mapping[str, Any], ports: Mapping[str, Any]) -
             + (f", avec {plural(len(dirty), 'fichier non enregistré', 'fichiers non enregistrés')} : {shown}"
                if dirty else "") + ".")
     blocked = project_refusal(ports, pid).removeprefix("refusé : ")
-    if not blocked and _busy(ports, pid):
+    if not blocked and _busy(ports, pid, str(args.get("episode") or "")):
         blocked = BUSY
     return Preview(text, _digest(argv, head, dirty), blocked)
 
@@ -537,7 +632,7 @@ async def networked(args: Mapping[str, Any], context: str, ports: Mapping[str, A
         return False, "atelier introuvable"
     if why := project_refusal(ports, pid):
         return False, why
-    if _busy(ports, pid):
+    if _busy(ports, pid, str(args.get("episode") or "")):
         return False, "refusé : une exécution travaille dans l'atelier"
     argv = [str(a) for a in args.get("argv") or []]
     seen = str(args.get(SEEN_KEY) or "")

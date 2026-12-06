@@ -55,6 +55,7 @@ from mika.runtime.pipeline import (
     EpisodeRunner,
     Parser,
     PersonaProvider,
+    ScopeOf,
 )
 from mika.runtime.projections import ProjectionWorker, ensure_t0
 from mika.runtime.scheduler import Scheduler
@@ -96,6 +97,9 @@ class KernelDeps:
     #: l'effort de réflexion lu pour un épisode qui n'en demande pas (``pipeline.EffortOf``, ADR 0287) : ce que la
     #: personne a forcé dans sa conversation ou son fil
     effort: EffortOf | None = None
+    #: ce qu'un épisode tient en plus de sa politique (``pipeline.ScopeOf``, ADR 0336) : l'atelier du projet où elle
+    #: travaille dans un fil du mode pro, ses baux et ses outils en main
+    scope: ScopeOf | None = None
     budget: Budget | None = None
     lanes: Mapping[str, int] | None = None
     process_lanes: Mapping[str, int] | None = None
@@ -185,7 +189,7 @@ class Kernel:
             polishers=deps.polishers, polished=deps.polished, reannotators=deps.reannotators, modes=deps.modes,
             budget=deps.budget, ports=ports,
             traces=self.traces, authors=deps.authors,
-            draft_polishers=deps.draft_polishers, effort=deps.effort,
+            draft_polishers=deps.draft_polishers, effort=deps.effort, scope=deps.scope,
         )
         self.mind.registry.access_tables = deps.access_tables
         self.mind.registry.closeness = deps.closeness
@@ -368,7 +372,7 @@ class Kernel:
         remplit pendant qu'on journalise, le tour est réglé tout de suite (``failed``,
         en le disant une fois par la file de sortie) : jamais une question en attente
         sans épisode pour lui répondre — elle figerait aussi la consolidation."""
-        if self.deps.reply_kind in self.runner.policies and self.lanes.full(self.deps.reply_kind):
+        if self.deps.reply_kind in self.runner.policies and self.lanes.full(self.deps.reply_kind, data.mode):
             return Perceived(None, None, overloaded=True)
         correlation = correlation or f"perception:{self.mind.ids.new(self.mind.clock.now())}"
         commit = await self.mind.append(

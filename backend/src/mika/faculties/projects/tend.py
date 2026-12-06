@@ -62,6 +62,7 @@ from mika.faculties.projects.faculty import (
     busy,
     living,
     milestones_of,
+    occupied,
     params,
     readers_of,
     stirring,
@@ -324,9 +325,9 @@ class Stirs:
 
 def waiting(s: ProjectsState) -> list[tuple[Project, str, int, Any]]:
     """Ce qui est prêt à sortir : (projet, sorte, demande, détail) — les demandes de l'opérateur (pousser,
-    récupérer) d'un projet qui a un dépôt distant, et ses commandes réseau en file d'un projet actif dont aucune
-    exécution n'occupe l'atelier. Le même filtre décide de l'échéance et de ce qui part : jamais une échéance
-    sans rien à faire."""
+    récupérer) d'un projet qui a un dépôt distant, et ses commandes réseau en file d'un projet actif dont personne
+    n'occupe l'atelier (une exécution, une réponse du fil pro : ``occupied``, ADR 0336). Le même filtre décide de
+    l'échéance et de ce qui part : jamais une échéance sans rien à faire."""
     out: list[tuple[Project, str, int, Any]] = []
     for p in sorted(s.projects.values(), key=lambda p: p.id):
         if p.status == c.ARCHIVED:
@@ -335,8 +336,8 @@ def waiting(s: ProjectsState) -> list[tuple[Project, str, int, Any]]:
             # la base à récupérer après une fusion (ADR 0274) attend que l'atelier soit libre : la capacité refuse
             # pendant une exécution, et la demande serait perdue
             out += [(p, what, seq, None) for seq, what in p.requests
-                    if what != BASE_REQUEST or not busy(s, p.id)]
-        if p.status == c.ACTIVE and not busy(s, p.id):
+                    if what != BASE_REQUEST or not occupied(s, p.id)]
+        if p.status == c.ACTIVE and not occupied(s, p.id):
             out += [(p, "network", seq, (argv, why)) for seq, argv, why in p.network]
     return out
 

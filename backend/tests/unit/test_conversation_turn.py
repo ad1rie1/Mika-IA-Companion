@@ -234,7 +234,7 @@ def test_a_queue_that_fills_while_journaling_settles_the_turn_instead_of_orphani
     async def main():
         await boot(kernel)
         await connect(kernel, "user_1", "Adrien")
-        kernel.lanes.full = lambda kind: False  # le contrôle passe…
+        kernel.lanes.full = lambda kind, mode="": False  # le contrôle passe…
         kernel.lanes.max_pending = 0  # …la file est pleine au moment de demander la réponse
         got = await kernel.perceive(said("user_1", "t'es là ?"))
         await asyncio.sleep(30)

@@ -18,6 +18,10 @@ endroit se fondent tant qu'elles attendent leur tour : la demande en file
 répond désormais au dernier message (et le modèle verra les précédents dans
 le fil) ; chacun de ceux qui attendaient reçoit ce même compte rendu.
 
+**Un fil de travail du mode pro est une conversation à lui** (ADR 0336) : sa réponse ne bloque ni la
+conversation avec la personne ni ses autres fils (``_answering`` compte par fil), et un mode peut la mener dans sa
+propre voie (``EpisodeMode.lane``) — un long travail n'y tient pas les ouvriers de la conversation.
+
 **Une réponse n'attend pas.** Quand une demande de premier plan arrive dans
 une voie pleine, ou qu'un épisode moins prioritaire y est en cours (une
 initiative en train de se composer, qui attend peut-être elle-même un modèle
@@ -76,8 +80,8 @@ class Lanes:
         self._busy: dict[str, int] = dict.fromkeys(self.capacities, 0)
         #: ceux d'entre eux qui ne sont pas du premier plan
         self._secondary: dict[str, int] = dict.fromkeys(self.capacities, 0)
-        #: les réponses en cours, par (voie, adresse) : une seule à la fois par personne
-        self._answering: dict[tuple[str, str], int] = {}
+        #: les réponses en cours, par (voie, adresse, fil de travail) : une seule à la fois par personne, et par fil
+        self._answering: dict[tuple[str, str, str | None], int] = {}
         #: les demandes tirées de la file qui ne pouvaient pas encore commencer, par voie
         self._parked: dict[str, list[tuple[int, int, _Slot]]] = {name: [] for name in self.capacities}
         self._stopping = False
@@ -85,9 +89,14 @@ class Lanes:
         #: dans le journal et les traces d'épisode)
         self.reports: deque[EpisodeReport] = deque(maxlen=REPORTS_KEPT)
 
-    def lane_of(self, kind: str) -> str:
+    def lane_of(self, kind: str, mode: str = "") -> str:
+        """La voie d'un épisode de cette sorte : celle de sa politique, ou celle du mode que le message demande
+        (``EpisodeMode.lane``) quand il concerne cette sorte ; une voie inconnue : le fond."""
         policy = self.runner.policies[kind]
-        return policy.lane if policy.lane in self._queues else "background"
+        modes = getattr(self.runner, "modes", None) or {}
+        chosen = modes.get(mode) if mode else None
+        lane = chosen.lane if chosen is not None and chosen.lane and kind in chosen.kinds else policy.lane
+        return lane if lane in self._queues else "background"
 
     def pending(self, lane: str) -> int:
         return self._queues[lane].qsize() + len(self._parked[lane])
@@ -96,12 +105,12 @@ class Lanes:
         """Combien d'épisodes cette voie exécute en ce moment (au plus sa capacité)."""
         return self._busy.get(lane, 0)
 
-    def full(self, kind: str) -> bool:
+    def full(self, kind: str, mode: str = "") -> bool:
         """Une demande de ce type serait-elle refusée faute de place ?"""
-        return self.pending(self.lane_of(kind)) >= self.max_pending
+        return self.pending(self.lane_of(kind, mode)) >= self.max_pending
 
     def submit(self, req: EpisodeRequest) -> asyncio.Future[EpisodeReport] | None:
-        lane = self.lane_of(req.kind)
+        lane = self.lane_of(req.kind, req.mode)
         fut: asyncio.Future[EpisodeReport] = asyncio.get_running_loop().create_future()
         key = _turn_key(req)
         slot = self._waiting.get(key) if key is not None else None
@@ -145,7 +154,7 @@ class Lanes:
             if slot.key is not None and self._waiting.get(slot.key) is slot:
                 del self._waiting[slot.key]  # il commence : un nouveau message le supplantera
             req = slot.req
-            answering = (lane, req.target) if req.priority == 0 and req.target else None
+            answering = (lane, req.target, req.strand) if req.priority == 0 and req.target else None
             self._busy[lane] = self._busy.get(lane, 0) + 1
             if req.priority > 0:
                 self._secondary[lane] = self._secondary.get(lane, 0) + 1
@@ -187,7 +196,7 @@ class Lanes:
         """Peut-elle commencer maintenant ? Pas tant qu'une réponse à sa personne est en cours (une seule voix
         à la fois pour quelqu'un : la demande attend son tour, et un nouveau message s'y fond encore), ni,
         si elle n'est pas du premier plan, tant que la voie a déjà son compte d'épisodes secondaires."""
-        if req.target and self._answering.get((lane, req.target), 0) > 0:
+        if req.target and self._answering.get((lane, req.target, req.strand), 0) > 0:
             return False
         cap = self.secondary_caps.get(lane)
         return req.priority == 0 or cap is None or self._secondary.get(lane, 0) < cap
