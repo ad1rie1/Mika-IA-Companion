@@ -381,6 +381,39 @@ def test_a_file_leaves_with_her_message_and_only_its_recipient_downloads_it(tmp_
     assert [m.available for m in after] == [False] and files == []
 
 
+def test_she_rereads_what_she_sent_by_a_piece_of_its_name_or_lists_it(tmp_path):
+    """« Tu te rappelles la recette de crêpes que tu m'as envoyée ? » : un morceau du nom suffit (sans casse ni
+    accents) ; sans nom, elle a la liste de ce qu'elle a envoyé — la section n'en montre que les derniers ; un morceau
+    qui en désigne plusieurs, ou un nom qu'elle n'a pas envoyé, elle le sait et voit ce qu'il y a."""
+    crepes = {"name": "recette-crepes.md", "content": "- farine\n- œufs\n"}
+
+    def two(req: LLMRequest) -> LLMResponse:
+        if req.role != "reply":
+            return LLMResponse("D'accord.")
+        asked = next((m.content for m in reversed(req.messages) if m.role == "user"), "").split(CONTEXT_FOOTER)[-1]
+        sent = LIST if "liste" in asked else crepes if "recette" in asked else None
+        if sent is not None and not any(m.role == "tool" for m in req.messages):
+            return LLMResponse("", (ToolCall("c1", "share_text", dict(sent)),), stop="tool_use")
+        return LLMResponse(SAID)
+
+    async def scenario(kernel, store, llm, deliveries):
+        await (await kernel.perceive(said("user_2", "tu peux me faire la liste de courses ?"))).reply
+        await asyncio.sleep(3600)
+        await (await kernel.perceive(said("user_2", "et la recette des crêpes ?"))).reply
+        await asyncio.sleep(1)
+        asked = {name: await call(kernel, "reread_sent_file", "user_2", name=name)
+                 for name in ("", "CRÊPES", "md", "vin")}
+        return {name: (r.ok, r.content) for name, r in asked.items()}
+
+    got = live(tmp_path, scenario, respond=two)
+    ok, listed = got[""]
+    assert ok and listed.index("« recette-crepes.md »") < listed.index("« courses.md »")  # le plus récent d'abord
+    assert got["CRÊPES"][0] and "« recette-crepes.md »" in got["CRÊPES"][1] and "- farine" in got["CRÊPES"][1]
+    assert got["md"] == (False, phrase("shares.tools.reread.several",
+                                       names="« recette-crepes.md », « courses.md »"))
+    assert not got["vin"][0] and "« courses.md »" in got["vin"][1] and "Tu ne lui as pas envoyé" in got["vin"][1]
+
+
 def test_a_reply_that_never_left_keeps_its_file_unsent(tmp_path):
     """Elle prépare un fichier puis se tait : il n'est jamais parti — personne ne le télécharge, la console le dit."""
     def mute(req: LLMRequest) -> LLMResponse:

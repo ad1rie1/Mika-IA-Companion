@@ -5986,15 +5986,25 @@ shares:
       # L'outil reread_sent_file.
       description: >-
         Relire un texte que tu as écrit et envoyé à la personne en pièce jointe (une liste, une note, du code), par
-        son nom : avant d'en reparler, ou de le lui renvoyer corrigé avec share_text, pour ne pas le refaire de
-        mémoire.
+        son nom ou un morceau de son nom : avant d'en reparler, ou de le lui renvoyer corrigé avec share_text, pour
+        ne pas le refaire de mémoire. Sans nom : la liste de ce que tu lui as envoyé.
       label: Relire un fichier texte qu'elle t'a envoyé
       # Son paramètre « name ».
       name: >-
-        Le nom du fichier que tu lui as envoyé (comme dans « ce que tu lui as déjà envoyé ») : courses.md,
-        notes.txt…
+        Le nom du fichier que tu lui as envoyé, ou un morceau de son nom : courses.md, crêpes… (rien : la liste de ce
+        que tu lui as envoyé)
       # Un nom qu'elle ne lui a pas envoyé (ou retiré).
       not_sent: Tu ne lui as pas envoyé de texte de ce nom, ou il n'est plus disponible.
+      # Sans nom : ce qu'elle lui a envoyé et qui se relit encore, une ligne par texte (line), le plus récent d'abord.
+      list: "Les textes que tu lui as envoyés, encore gardés :"
+      # {name} : le nom du fichier ; {when} : quand
+      line: "- « {name} », {when}"
+      # {count} : combien d'autres
+      more: "(et {count} plus anciens)"
+      # Rien d'écrit par elle, parti et encore gardé.
+      none: Tu ne lui as envoyé aucun texte qui soit encore gardé.
+      # Un morceau de nom qui en désigne plusieurs. {names} : les noms
+      several: "Plusieurs textes correspondent : {names}. Dis lequel."
       # Ce qu'elle a écrit, relu. {name} : le nom du fichier ; {when} : quand (en jours du calendrier) ; {text} : le
       # texte (coupé à 20 000 caractères, shares.sent.cut).
       text: |-

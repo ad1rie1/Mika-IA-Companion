@@ -12,7 +12,8 @@ en une phrase ce qu'elle envoie, sans le recopier.
   parle en propriétaire, ou c'est elle qui l'a confié) et peut entendre ce dont il parle ;
 - ``reread_sent_file`` : relire un texte qu'elle a écrit et envoyé à cette adresse (parti, encore gardé), avant
   d'en reparler ou de le renvoyer corrigé — sans lui, la liste quittait sa tête avec l'épisode et elle la
-  recomposait de mémoire, autrement.
+  recomposait de mémoire, autrement. Par son nom ou un morceau de son nom ; sans nom, ce qu'elle lui a envoyé
+  (la section n'en montre que les derniers).
 
 Le fichier a un identifiant **déterministe** (la portée de ses écritures, l'appel, la personne) : une réponse
 supplantée puis recomposée qui refait le même appel retombe sur le même fichier, sans doublon.
@@ -44,6 +45,7 @@ from mika.vocab.episodes import CONVERSATIONAL, Kind, is_work_target
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity, hearable
 from mika.vocab.rights import closeness_of, project_allowance, rights_of
+from mika.vocab.words import fold
 
 BUNDLE = "shares"
 SHARE_TEXT, PROJECT_FILES, SHARE_PROJECT_FILE = "share_text", "project_files", "share_project_file"
@@ -53,8 +55,8 @@ SENDING = frozenset({SHARE_TEXT, SHARE_PROJECT_FILE})
 PER_EPISODE = 3
 #: un texte qu'elle écrit, une fois encodé
 TEXT_MAX_BYTES = 512 * 1024
-#: un texte relu : au plus tant de caractères (la suite reste dans le fichier)
-REREAD_MAX_CHARS = 20_000
+#: un texte relu : au plus tant de caractères (la suite reste dans le fichier) ; au plus tant de textes nommés
+REREAD_MAX_CHARS, SENT_LISTED = 20_000, 30
 NAME_MAX = 80
 #: une arborescence montrée : au plus tant d'entrées
 TREE_SHOWN = 60
@@ -369,13 +371,29 @@ async def share_project_file(args: ProjectFileArgs, ctx: Any) -> Any:
 
 
 class RereadArgs(BaseModel):
-    name: str = Field(description=phrase("shares.tools.reread.name"))
+    name: str = Field(default="", max_length=200, description=phrase("shares.tools.reread.name"))
 
 
 def _named(raw: Any, name: str) -> bool:
     """Le nom demandé est-il celui-ci ? Sans égard à la casse, avec ou sans son extension."""
     wanted = clean_name(raw).casefold()
     return bool(wanted) and wanted in (name.casefold(), name.rpartition(".")[0].casefold())
+
+
+def _near(raw: Any, name: str) -> bool:
+    """Un morceau de ce nom, sans casse ni accents (« crêpes » pour « recette-crepes.md »)."""
+    wanted = fold(clean_name(raw))
+    return bool(wanted) and wanted in fold(name)
+
+
+def _listed(latest: dict[str, Any], frame: Frame) -> str:
+    """Ce qu'elle lui a envoyé et qui se relit encore : un nom par ligne, le plus récent d'abord, et quand."""
+    tz = frame.env.tz_of(frame.root)
+    lines = [phrase("shares.tools.reread.line", name=name, when=when_fr(v.at, frame.now, tz))
+             for name, v in list(latest.items())[:SENT_LISTED]]
+    if len(latest) > SENT_LISTED:
+        lines.append(phrase("shares.tools.reread.more", count=len(latest) - SENT_LISTED))
+    return "\n".join([phrase("shares.tools.reread.list"), *lines])
 
 
 @SHARES.tool(REREAD_SENT_FILE, description=phrase("shares.tools.reread.description"), label=phrase("shares.tools.reread.label"), args=RereadArgs, bundle=BUNDLE, episodes=CONVERSATIONAL, max_calls_per_episode=4)
@@ -389,10 +407,23 @@ async def reread_sent_file(args: RereadArgs, ctx: Any) -> Any:
     written = [v for v in ctx.state.sent.get(target, ()) if v.message and v.origin == c.WRITTEN and v.name_ref]
     names = store.content([v.name_ref for v in written]) if store is not None and written else {}
     # un nom oublié ne se dit plus ; deux envois du même nom : le dernier
-    v = next((v for v in reversed(written) if names.get(v.name_ref) and _named(args.name, names[v.name_ref])), None)
+    latest: dict[str, Any] = {}
+    for sent in reversed(written):
+        if names.get(sent.name_ref):
+            latest.setdefault(names[sent.name_ref], sent)
+    if not args.name.strip():
+        return ToolResult(content=_listed(latest, ctx.frame) if latest else phrase("shares.tools.reread.none"))
+    found = [n for n in latest if _named(args.name, n)] or [n for n in latest if _near(args.name, n)]
+    if len(found) > 1:
+        return ToolResult(ok=False, content=phrase("shares.tools.reread.several",
+                                                   names=", ".join(f"« {n} »" for n in found[:8])))
+    v = latest[found[0]] if found else None
     text = await reread(ctx.ports.get(PORT), v.file, REREAD_MAX_CHARS) if v is not None else None
     if v is None or text is None:
-        return ToolResult(ok=False, content=phrase("shares.tools.reread.not_sent"))
+        gone = {found[0]} if found else set()
+        rest = {n: x for n, x in latest.items() if n not in gone}
+        return ToolResult(ok=False, content="\n".join([phrase("shares.tools.reread.not_sent"),
+                                                        *([_listed(rest, ctx.frame)] if rest else [])]))
     tz = ctx.frame.env.tz_of(ctx.frame.root)
     return ToolResult(content=phrase("shares.tools.reread.text", name=names[v.name_ref],
                                      when=when_fr(v.at, ctx.frame.now, tz), text=text))
