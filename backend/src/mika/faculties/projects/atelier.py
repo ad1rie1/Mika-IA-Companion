@@ -154,6 +154,22 @@ async def _hands(ctx: Any) -> tuple[Any, Any] | str | ToolResult:
     return refused if refused is not None else got
 
 
+async def _eyes(ctx: Any) -> tuple[Any, Any] | str | ToolResult:
+    """L'atelier d'un outil qui le lit : dans le fil pro, sur un projet en pull requests, il se place d'abord sur la
+    branche de travail du fil (``strands.take_atelier``, ADR 0336) — sa première lecture voit ce que sa première
+    retouche changera, pas la base ni la branche d'un objectif. Déjà placé, ou ailleurs qu'au fil pro : rien."""
+    got = _atelier(ctx)
+    if isinstance(got, str):
+        return got
+    p, port = got
+    if pro_strand(ctx.frame) is not None and by_pulls(p) and port.exists(p.id) \
+            and await port.branch(p.id) != branch_of(None):
+        refused = await take_atelier(ctx, p, port)
+        if refused is not None:
+            return refused
+    return got
+
+
 PROJECTS.bundle(BUNDLE, phrase("projects.workshop.bundle"))
 
 
@@ -318,8 +334,8 @@ class CommitArgs(BaseModel):
 
 @PROJECTS.tool("ws_list", description=phrase("projects.workshop.list"), label=phrase("projects.workshop.list_label"), args=ListArgs, bundle=BUNDLE, episodes=WORKING, here=holds)
 async def ws_list(args: ListArgs, ctx: Any) -> Any:
-    got = _atelier(ctx)
-    if isinstance(got, str):
+    got = await _eyes(ctx)
+    if not isinstance(got, tuple):
         return got
     p, port = got
     seen = view_target(p, args.path)
@@ -341,8 +357,8 @@ async def ws_list(args: ListArgs, ctx: Any) -> Any:
 
 @PROJECTS.tool("ws_read", description=phrase("projects.workshop.read"), label=phrase("projects.workshop.read_label"), args=ReadArgs, bundle=BUNDLE, episodes=WORKING, here=holds)
 async def ws_read(args: ReadArgs, ctx: Any) -> Any:
-    got = _atelier(ctx)
-    if isinstance(got, str):
+    got = await _eyes(ctx)
+    if not isinstance(got, tuple):
         return got
     p, port = got
     seen = view_target(p, args.path)
@@ -375,8 +391,8 @@ def read_lines(path: str, text: str, offset: int, limit: int) -> str:
 async def ws_search(args: SearchArgs, ctx: Any) -> Any:
     """Chercher dans ses fichiers sans dépenser une commande de ``ws_run`` (``git grep``, par l'atelier). Une vue
     d'un projet lu ne se cherche pas ici : ses programmes la lisent (``ws_run`` et ``grep -rn``)."""
-    got = _atelier(ctx)
-    if isinstance(got, str):
+    got = await _eyes(ctx)
+    if not isinstance(got, tuple):
         return got
     p, port = got
     if (seen := view_target(p, args.path)) is not None:
@@ -536,8 +552,8 @@ async def ws_take_base(args: BaseArgs, ctx: Any) -> Any:
 
 @PROJECTS.tool("ws_diff", description=phrase("projects.workshop.diff"), label=phrase("projects.workshop.diff_label"), args=ListArgs, bundle=BUNDLE, episodes=WORKING, here=holds)
 async def ws_diff(args: ListArgs, ctx: Any) -> Any:
-    got = _atelier(ctx)
-    if isinstance(got, str):
+    got = await _eyes(ctx)
+    if not isinstance(got, tuple):
         return got
     p, port = got
     if (seen := view_target(p, args.path)) is not None:  # une vue n'a rien de changé : c'est un commit
