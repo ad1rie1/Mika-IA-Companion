@@ -23,10 +23,11 @@ from mika.contracts import identity as c
 from mika.contracts import social as social_c
 from mika.faculties.identity.faculty import IDENTITY, view_of
 from mika.faculties.identity.prompt import acquaintance, describe
+from mika.kernel.events import Content
 from mika.vocab.episodes import CONVERSATIONAL
 from mika.vocab.people import is_identifiable
 from mika.vocab.phrasebook import phrase
-from mika.vocab.privacy import ChannelTrust
+from mika.vocab.privacy import ChannelTrust, Sensitivity
 
 BUNDLE = "identity"
 #: Le lot à la demande où vit la relecture (décrit par ``social`` : « relire qui t'écrit… »).
@@ -84,7 +85,10 @@ async def doubt(args: DoubtArgs, ctx: Any) -> str:
     if not (view.bound or view.claim):
         return phrase("identity.tools.doubt.nothing")
     about = tuple(p for p in (view.person if view.bound else None, view.claim_target) if p and p != target)
-    await ctx.emit(c.EVIDENCE.draft(handle=target, kind=c.CONTRADICTED, by="tool", about=about))
+    # pourquoi elle doute : la note de la preuve, gardée à part (l'oubli l'atteint), que la console relit
+    reason = " ".join(args.reason.split())
+    await ctx.emit(c.EVIDENCE.draft(handle=target, kind=c.CONTRADICTED, by="tool", about=about,
+                                    note=Content.of(reason, level=int(Sensitivity.PERSONAL)) if reason else None))
     return phrase("identity.tools.doubt.done")
 
 

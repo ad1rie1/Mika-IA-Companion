@@ -25,6 +25,7 @@ from mika.contracts import runtime as rt
 from mika.faculties.identity.detection import detect
 from mika.kernel.events import Content, Origin, VoiceProvenance
 from mika.ports.llm import LLMResponse
+from mika.runtime.effects import with_content
 from mika.sim.clock import run_virtual
 from mika.vocab import privacy
 from mika.vocab.privacy import Sensitivity
@@ -322,11 +323,15 @@ def test_the_model_can_doubt_but_never_raise_trust(tmp_path):
     async def scenario(kernel, llm):
         await two_secrets(kernel)
         await prove(kernel)
-        return view(kernel, "ext_5"), {t.name for t in kernel.registry.tools.values() if t.bundle == "identity"}
+        mind = kernel.mind
+        doubts = [with_content(mind, mind.decode(e)).data for e in mind.store.read(types={identity_c.EVIDENCE.name})]
+        return (view(kernel, "ext_5"), {t.name for t in kernel.registry.tools.values() if t.bundle == "identity"},
+                [(d.kind, d.note.text if d.note else None) for d in doubts if d.by == "tool"])
 
-    v, names = run(tmp_path, scenario, respond=doubting)
+    v, names, doubts = run(tmp_path, scenario, respond=doubting)
     assert not v.bound  # corroborée, puis mise en doute par elle-même au même tour
     assert names == {"identity_doubt", "identity_forget_binding"}  # relire « qui t'écrit » est à la demande
+    assert doubts == [(identity_c.CONTRADICTED, "elle hésite")]  # pourquoi elle doute : gardé, la console le relit
 
 
 def test_introducing_oneself_names_the_handle(tmp_path):
