@@ -38,6 +38,7 @@ from mika.faculties.attachments.faculty import (
 )
 from mika.faculties.attachments.inspect import REMOVE
 from mika.faculties.attachments.tables import carried_table, files_table, links_table
+from mika.faculties.attachments.tools import pages
 from mika.faculties.memory.conversation import Line, Piece, pieces_of, pieces_words
 from mika.faculties.memory.extraction import Extraction, XCroyance, XSouvenir
 from mika.kernel.events import Content, Origin
@@ -217,6 +218,30 @@ def test_she_looks_again_at_a_photo_for_a_question(tmp_path):
 
     out, looks = live(tmp_path, scenario, reader=reader)
     assert looks == [("ticket.png", "le total ?")] and "12,50 €" in out.content
+
+
+def test_she_opens_a_long_document_at_the_page_where_its_words_are(tmp_path):
+    """« Que dit le bail du dépôt de garantie ? » : un long document s'ouvre à la page où sont les mots (sans casse ni
+    accents), l'outil dit toutes celles où ils sont, la suivante s'ouvre à partir d'une page ; des mots absents, il le
+    dit."""
+    filler = "Clause ordinaire sur l'entretien des parties communes.\n" * 120  # plus d'une page à elle seule
+    lease = (f"{filler}Le dépôt de garantie vaut un mois de loyer.\n{filler}"
+             f"Le dépôt de garantie est rendu sous deux mois.\n{filler}")
+    first, second = [n for n, p in enumerate(pages(lease), 1) if "garantie" in p]
+
+    async def scenario(kernel, store, reader):
+        _seq, [file] = await send(kernel, "user_2", "mon bail", ("bail.pdf", "application/pdf", b"%PDF-1.4 un bail"))
+        found = await call(kernel, "attachment_open", "user_2", piece=file[:8], find="DEPOT de garantie")
+        later = await call(kernel, "attachment_open", "user_2", piece=file[:8], find="dépôt garantie",
+                           page=first + 1)
+        none = await call(kernel, "attachment_open", "user_2", piece=file[:8], find="préavis")
+        return found.content, later.content, none.content
+
+    found, later, none = live(tmp_path, scenario, reader=Reader(Studied(lease, True)))
+    assert "vaut un mois de loyer" in found and f"(page {first} sur" in found
+    assert f"(« DEPOT de garantie » : pages {first}, {second})" in found
+    assert "rendu sous deux mois" in later and f"(page {second} sur" in later
+    assert "(Aucune page ne contient « préavis ».)" in none and "(page 1 sur" in none
 
 
 # ── Un lien n'est pas une source ──────────────────────────────────────────

@@ -3,9 +3,9 @@
 - ``attachments_search`` : les pièces reçues (photos, documents, vocaux), par ce qu'elles contiennent — leur nom, ce
   qu'elle y a lu, ce qu'elle sait qui va avec —, de la personne à qui elle parle ou de tout le monde, d'une sorte ;
   sans question, les plus récentes. Chacune dit ce qu'elle sait qui y est relié.
-- ``attachment_open`` : rouvrir une pièce — ce qu'elle y a lu, page par page pour un long document ; une photo se
-  regarde de nouveau pour une question (« qu'est-ce qui est écrit sur le ticket ? ») ; et ce qu'elle sait qui va
-  avec.
+- ``attachment_open`` : rouvrir une pièce — ce qu'elle y a lu, page par page pour un long document, ou à la page où
+  sont des mots (``find`` : l'outil dit aussi toutes celles où ils sont) ; une photo se regarde de nouveau pour une
+  question (« qu'est-ce qui est écrit sur le ticket ? ») ; et ce qu'elle sait qui va avec.
 - ``attachment_link`` : relier une pièce à ce qu'elle sait (ou l'en délier) — en mots : elle dit de quoi il s'agit,
   l'outil trouve l'élément.
 
@@ -61,8 +61,8 @@ SEARCH, OPEN, LINK = "attachments_search", "attachment_open", "attachment_link"
 VECTOR_CANDIDATES, WORD_CANDIDATES, RECENT_CANDIDATES = 60, 40, 200
 #: ce qu'une ligne de recherche montre de ce qu'elle y a lu
 SEEN_SHOWN = 220
-#: une page d'une pièce rouverte
-PAGE_CHARS = 6000
+#: une page d'une pièce rouverte ; au plus tant de pages nommées où sont les mots cherchés
+PAGE_CHARS, FOUND_SHOWN = 6000, 40
 #: ce qu'elle sait qui va avec : montré au plus, et sa longueur
 LINKS_SHOWN, LINK_CHARS = 8, 300
 #: une similarité en deçà, et rien ne se relie (« de quoi parles-tu ? »)
@@ -251,6 +251,7 @@ class OpenArgs(BaseModel):
     piece: str = Field(min_length=1, max_length=200, description=phrase("attachments.tools.open.piece"))
     question: str = Field(default="", max_length=500, description=phrase("attachments.tools.open.question"))
     page: int = Field(default=1, ge=1, le=100, description=phrase("attachments.tools.open.page"))
+    find: str = Field(default="", max_length=200, description=phrase("attachments.tools.open.find"))
 
 
 def pages(text: str, size: int = PAGE_CHARS) -> list[str]:
@@ -264,6 +265,15 @@ def pages(text: str, size: int = PAGE_CHARS) -> list[str]:
         out.append(text[start:end].strip())
         start = end
     return [p for p in out if p] or [""]
+
+
+def found_pages(parts: Sequence[str], find: str) -> list[int]:
+    """Les pages (à partir de 1) où sont les mots cherchés, sans casse ni accents : celles qui les ont tous, sinon
+    celles qui en ont un."""
+    wanted = words(find, min_len=2) or ([fold(find.strip())] if find.strip() else [])
+    folded = [fold(p) for p in parts]
+    every = [n for n, p in enumerate(folded, 1) if wanted and all(w in p for w in wanted)]
+    return every or [n for n, p in enumerate(folded, 1) if any(w in p for w in wanted)]
 
 
 @ATTACHMENTS.tool(OPEN, description=phrase("attachments.tools.open.description"),
@@ -288,10 +298,17 @@ async def attachment_open(args: OpenArgs, ctx: Any) -> Any:
     if not looked:
         if r.seen:
             parts = pages(r.seen)
-            n = min(args.page, len(parts))
+            find = args.find.strip()
+            hits = found_pages(parts, find) if find else []
+            # la page demandée, ou la première où sont les mots à partir d'elle
+            n = next((h for h in hits if h >= args.page), hits[0]) if hits else min(args.page, len(parts))
             out += [phrase("attachments.tools.open.seen"), cite(parts[n - 1], limit=PAGE_CHARS + 100)]
             if len(parts) > 1:
                 out.append(phrase("attachments.tools.open.page_of", page=n, pages=len(parts)))
+            if find:
+                shown = ", ".join(str(h) for h in hits[:FOUND_SHOWN]) + (" …" if len(hits) > FOUND_SHOWN else "")
+                out.append(phrase("attachments.tools.open.found", find=inert(find, 100), pages=shown) if hits
+                           else phrase("attachments.tools.open.not_found", find=inert(find, 100)))
         else:
             out.append(phrase("attachments.tools.unread"))
     if r.gone:
