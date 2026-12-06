@@ -1,8 +1,11 @@
-"""Ce qu'elle lit d'une commande de l'atelier : jamais une sortie coupée qui se fait passer pour entière."""
+"""Ce qu'elle lit d'une commande de l'atelier : jamais une sortie coupée qui se fait passer pour entière ; un git qui
+voulait écrire dans le dépôt apprend par quels outils on enregistre et on revient en arrière."""
 
 from __future__ import annotations
 
+from mika.faculties.projects.atelier import ran
 from mika.ports.workshop import CUT_HINT, RunResult, describe
+from mika.vocab.phrasebook import phrase
 
 
 def test_a_short_output_is_whole_and_says_nothing_of_a_cut():
@@ -22,3 +25,12 @@ def test_a_long_output_keeps_its_first_error_and_its_end_and_says_what_is_missin
 def test_a_cut_made_by_the_workshop_itself_is_said_too():
     said = describe(RunResult(("make",), 0, stdout="début\n[… 9 caractères coupés …]\nfin", truncated=True))
     assert CUT_HINT in said
+
+
+def test_a_git_that_tried_to_write_learns_which_tools_save_and_go_back():
+    refused = RunResult(("git", "checkout", "--", "a.py"), 128,
+                        stderr="fatal: Unable to create '/w/.git/index.lock': Read-only file system")
+    assert ran(refused).endswith(phrase("projects.workshop.git_read_only"))
+    assert phrase("projects.workshop.git_read_only") not in ran(RunResult(("git", "log"), 0, stdout="abc"))
+    hint = phrase("projects.workshop.git_read_only")
+    assert hint not in ran(RunResult(("make",), 2, stderr="Read-only file system"))

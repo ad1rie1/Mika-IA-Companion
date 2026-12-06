@@ -446,3 +446,23 @@ def test_a_diff_follows_its_path_and_a_missing_folder_is_not_an_empty_one(tmp_pa
     with pytest.raises(FileNotFoundError):
         go(ws.tree(1, "nulle-part"))
     assert go(ws.tree(9)) == []  # un atelier pas encore ouvert est vide, pas absent
+
+
+@needs_bwrap
+def test_a_file_goes_back_to_its_saved_version_outside_the_cage_where_git_only_reads(tmp_path):
+    ws = BwrapWorkshop(tmp_path)
+    go(ws.write(1, "src/app.py", "a = 1\n"))
+    go(ws.write(1, "src/util.py", "u = 1\n"))
+    assert go(ws.commit(1, "premier pas"))
+    go(ws.write(1, "src/app.py", "a = cassé\n"))
+    go(ws.write(1, "src/util.py", "u = cassé\n"))
+    go(ws.write(1, "src/neuf.py", "n = 1\n"))
+    tried = go(ws.run(1, ["git", "checkout", "--", "src/app.py"]))
+    assert not tried.ok and "Read-only file system" in tried.stderr  # ce que ws_run reconnaît pour l'expliquer
+    assert go(ws.restore(1, ["src/app.py", "src/neuf.py"])) == (["src/app.py"], ["src/neuf.py"])
+    assert go(ws.read(1, "src/app.py")) == "a = 1\n" and go(ws.read(1, "src/util.py")) == "u = cassé\n"
+    assert go(ws.restore(1, ["src"])) == (["src"], [])  # un dossier : ses fichiers enregistrés
+    assert go(ws.read(1, "src/util.py")) == "u = 1\n" and go(ws.read(1, "src/neuf.py")) == "n = 1\n"
+    for bad in (".git/config", "../projet-2/x"):
+        with pytest.raises(OutsideWorkshop):
+            go(ws.restore(1, [bad]))

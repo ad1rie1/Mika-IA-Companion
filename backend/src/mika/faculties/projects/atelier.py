@@ -109,6 +109,7 @@ from mika.ports.workshop import (
     Commit,
     Found,
     OutsideWorkshop,
+    RunResult,
     View,
     WorkshopFull,
     argv_lines,
@@ -277,6 +278,10 @@ class WriteArgs(BaseModel):
 class EditArgs(BaseModel):
     path: str = Field(min_length=1, max_length=300, description=phrase("projects.workshop.edit_path"))
     edits: list[Edit] = Field(min_length=1, max_length=EDITS_MAX, description=phrase("projects.workshop.edit_edits"))
+
+
+class RestoreArgs(BaseModel):
+    paths: list[str] = Field(min_length=1, max_length=20, description=phrase("projects.workshop.restore_paths"))
 
 
 class RunArgs(BaseModel):
@@ -459,7 +464,39 @@ async def ws_run(args: RunArgs, ctx: Any) -> Any:
     result = await port.run(p.id, args.argv, timeout_s=min(float(args.timeout_s), left),
                             views=await open_views(ctx, p, port))
     # une commande refusée ou en échec n'est pas du travail fait (elle reste une information)
-    return ToolResult(ok=result.ok, content=describe(result))
+    return ToolResult(ok=result.ok, content=ran(result))
+
+
+def ran(result: RunResult) -> str:
+    """Ce que ``ws_run`` rend d'une commande ; un git qui a voulu écrire dans le dépôt, que la cage ne laisse que
+    lire, apprend par quels outils l'atelier enregistre et revient en arrière."""
+    said = describe(result)
+    if not result.ok and result.argv[:1] == ("git",) and "Read-only file system" in result.stderr:
+        said += "\n" + phrase("projects.workshop.git_read_only")
+    return said
+
+
+@PROJECTS.tool("ws_restore", acts=True, description=phrase("projects.workshop.restore"),
+               label=phrase("projects.workshop.restore_label"), args=RestoreArgs, bundle=BUNDLE, episodes=WORKING,
+               here=holds)
+async def ws_restore(args: RestoreArgs, ctx: Any) -> Any:
+    """Remettre des fichiers dans leur version du dernier enregistrement : ce que ``git checkout`` ferait, et que la
+    cage de ``ws_run`` refuse (le dépôt s'y lit, il ne s'y écrit pas)."""
+    got = await _hands(ctx)
+    if not isinstance(got, tuple):
+        return got
+    p, port = got
+    for path in args.paths:
+        if (seen := view_target(p, path)) is not None:
+            return _read_only(seen[0])
+    try:
+        back, absent = await port.restore(p.id, args.paths)
+    except (OutsideWorkshop, WorkshopFull) as exc:
+        return ToolResult(ok=False, content=phrase("projects.workshop.refused", error=exc))
+    said = [phrase("projects.workshop.restored", files=", ".join(back))] if back else []
+    if absent:
+        said.append(phrase("projects.workshop.restore_absent", files=", ".join(absent)))
+    return ToolResult(ok=bool(back), content=" ".join(said))
 
 
 @PROJECTS.tool(TAKE_BASE, acts=True, description=phrase("projects.workshop.take_base"),

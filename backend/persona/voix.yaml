@@ -5729,6 +5729,20 @@ projects:
     run_timeout: >-
       combien de secondes ce programme a au plus (60 par défaut, jusqu'à 1 800 pour une longue compilation) ; il
       s'arrête aussi quand le temps des programmes de l'exécution est épuisé
+    # après un git lancé par ws_run qui a voulu écrire dans le dépôt
+    git_read_only: >-
+      (Ici, le dépôt git se lit mais ne s'écrit pas : git status, diff, log et show marchent. Ce qui enregistre, c'est
+      ton compte rendu, ou ws_commit dans un fil de travail ; pour remettre un fichier dans sa version enregistrée,
+      ws_restore.)
+    restore: >-
+      Remettre des fichiers ou des dossiers du projet dans leur version du dernier enregistrement, en effaçant ce
+      que tu y as changé depuis (comme git checkout, que l'atelier ne laisse pas lancer). Un fichier nouveau ne se
+      remet pas : efface-le (rm).
+    restore_label: Remettre des fichiers d'un projet dans leur version enregistrée
+    restore_paths: les fichiers ou dossiers à remettre, relatifs au projet
+    # {files} : les chemins
+    restored: "Remis dans leur version enregistrée : {files}."
+    restore_absent: "Pas dans le dernier enregistrement, rien à remettre : {files}."
     no_time: >-
       Plus le temps de lancer un programme dans cette exécution : conclus par report_run (« continue », tu
       reprendras à la prochaine).

@@ -168,6 +168,19 @@ class Atelier:
     async def pending(self, project: int) -> list[str]:
         return list(dict.fromkeys(self.dirty.get(project, [])))
 
+    async def restore(self, project: int, paths) -> tuple[list[str], list[str]]:
+        kept = self.committed.get(project, {})
+        back, absent = [], []
+        for path in paths:
+            self._check(path)
+            if path in kept:
+                self.files[project][path] = kept[path]
+                self.dirty[project] = [d for d in self.dirty.get(project, []) if d != path]
+                back.append(path)
+            else:
+                absent.append(path)
+        return back, absent
+
     async def diff(self, project: int, path: str = "") -> str:
         self._check(path)
         prefix = path.strip().strip("/") if path.strip() not in ("", ".", "./") else ""

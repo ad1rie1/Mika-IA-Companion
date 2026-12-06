@@ -983,6 +983,26 @@ class BwrapWorkshop:
                 "\n".join(f"+ {n}" for n in new[:200])
         return text
 
+    async def restore(self, project: int, paths: Sequence[str]) -> tuple[list[str], list[str]]:
+        """Remettre des fichiers (ou des dossiers) dans leur version du dernier enregistrement, hors de la cage où le
+        dépôt ne s'écrit pas : ``git checkout HEAD --``. Rend (ceux remis, ceux que le dernier enregistrement n'a
+        pas : un fichier nouveau ne se « remet » pas, il s'efface). Un chemin hors de l'atelier, ou dans ``.git``,
+        lève ``OutsideWorkshop``."""
+        rels = [self._rel(project, self.path(project, x, write=True)) for x in paths]
+        if not self._has_git(project):
+            return [], rels
+        back, absent = [], []
+        for rel in dict.fromkeys(rels):
+            known = await self._git(project, "ls-tree", "-r", "--name-only", "HEAD", "--", f":(literal){rel}",
+                                    clip=False)
+            if not known.ok or not known.stdout.strip():
+                absent.append(rel)
+                continue
+            done = await self._git(project, "checkout", "HEAD", "--", f":(literal){rel}")
+            (back if done.ok else absent).append(rel)
+        self._sizes.pop(project, None)  # remesuré au prochain besoin
+        return back, absent
+
     async def _status(self, project: int) -> list[str]:
         # ``core.quotepath=off`` : un chemin qui a un accent se lit tel quel, pas en octal entre guillemets — sinon
         # un fichier protégé au nom accentué ne correspondrait jamais à son motif (ADR 0272)

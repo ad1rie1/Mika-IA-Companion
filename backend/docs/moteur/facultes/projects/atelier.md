@@ -27,6 +27,9 @@ sort se propose. Entrée : `docs/moteur/facultes/projects.md`.
   numérotées et par morceaux, retoucher par une liste de fragments exacts, tous ou aucun, et voir ce qui a changé
   avec un peu autour. `ws_search` cherche par `git grep` dans la cage, fichiers nouveaux compris, jamais dans ce que
   git ignore ; il dit combien il a trouvé quand il en montre moins, et une recherche arrêtée en route le dit.
+- **Dans la cage, le dépôt se lit et ne s'écrit pas.** Enregistrer passe par le compte rendu ou `ws_commit` (des
+  chemins au choix) ; revenir à la version enregistrée d'un fichier, par `ws_restore`, que l'adaptateur fait hors de
+  la cage. Un `git` de `ws_run` qui a voulu écrire apprend ces outils.
 - **Une sortie coupée le dit** : ce qu'elle lit d'une commande garde son début et sa fin, dit ce qui manque entre les
   deux et comment tout lire (`ports/workshop.py::describe`) ; jamais une fin seule qui se ferait passer pour entière.
 

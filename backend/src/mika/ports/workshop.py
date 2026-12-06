@@ -516,6 +516,11 @@ class Workshop(Protocol):
         """Ce qui n'est pas encore enregistré : chaque chemin modifié, ajouté, supprimé ou nouveau (non suivi)."""
         ...
 
+    async def restore(self, project: int, paths: Sequence[str]) -> tuple[list[str], list[str]]:
+        """Remettre des fichiers ou des dossiers dans leur version du dernier enregistrement ; rend (ceux remis, ceux
+        que le dernier enregistrement n'a pas). Un chemin hors de l'atelier lève ``OutsideWorkshop``."""
+        ...
+
     async def diff(self, project: int, path: str = "") -> str:
         """Ce qui a changé depuis le dernier enregistrement (``--stat`` puis le détail), sous ``path`` s'il est dit
         (un dossier ou un fichier : un chemin hors de l'atelier lève ``OutsideWorkshop``)."""
