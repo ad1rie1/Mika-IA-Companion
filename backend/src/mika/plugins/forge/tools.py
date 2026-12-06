@@ -131,6 +131,8 @@ FILES = {"manifest": "manifest.yaml", "code": "main.py"}
 FileName = Literal["manifest", "code"]
 #: ce qu'une recherche rend au plus (lignes trouvées), et le temps qu'elle a
 SEARCH_MAX, SEARCH_S = 100, 3.0
+#: ce qu'un essai montre au plus : la valeur rendue (caractères), les dernières lignes de son journal
+TEST_VALUE_SHOWN, TEST_LOGS_SHOWN = 3000, 10
 
 
 class ReadArgs(BaseModel):
@@ -223,9 +225,18 @@ async def forge_read(args: ReadArgs, ctx: Any) -> Any:
         return _nothing(head + "\n" + (body or phrase("forge.tools.read.empty")))
     logs = "\n".join(port.logs(args.app, 15))
     settings = settings_lines(ctx, args.app, port.info(args.app))
-    return _nothing("\n".join((phrase("forge.tools.read.manifest"), numbered(texts["manifest"])[0],
-                                *settings, phrase("forge.tools.read.code"), numbered(texts["code"])[0],
+    return _nothing("\n".join((phrase("forge.tools.read.manifest"), *_whole(texts["manifest"], "manifest"),
+                                *settings, phrase("forge.tools.read.code"), *_whole(texts["code"], "code"),
                                 phrase("forge.tools.read.logs"), logs or phrase("forge.tools.read.empty"))))
+
+
+def _whole(text: str, file: str) -> list[str]:
+    """Un fichier lu sans morceau dit : ses lignes numérotées, et, s'il en a plus que ce qu'une lecture montre, combien
+    il en manque et comment lire la suite — jamais une fin coupée qui se ferait passer pour la fin du fichier."""
+    body, total = numbered(text)
+    shown = last_line(1, 0, total)
+    return [body, phrase("forge.tools.read.more", file=file, shown=shown, total=total, next=shown + 1)] \
+        if shown < total else [body]
 
 
 def settings_lines(ctx: Any, name: str, info: AppInfo | None) -> list[str]:
@@ -467,11 +478,16 @@ def _tested(r: Any, verdict: str = "", *, invalid: bool = False, fate: str = "",
     outil ou une action, dont ce qu'il range reste dans sa base. Ce qui n'a pas répondu au réseau se montre (ADR
     0161) : « réussi » ne veut dire que « rien n'a levé », et c'est à elle d'en juger — une app réparée qui tient
     pendant que son site est tombé a réussi, sans qu'aucune requête ait abouti."""
-    logs = "\n".join(r.logs[-10:])
+    logs = "\n".join(r.logs[-TEST_LOGS_SHOWN:])
     head = phrase("forge.tools.test.outcome",
                   state=phrase("forge.tools.test.ok") if r.ok else phrase("forge.tools.test.failed"),
                   ms=r.duration_ms, killed=phrase("forge.tools.test.killed") if r.killed else "")
-    body = json.dumps(r.value, ensure_ascii=False, default=str)[:3000] if r.ok else r.error
+    body = json.dumps(r.value, ensure_ascii=False, default=str) if r.ok else r.error
+    if r.ok and len(body) > TEST_VALUE_SHOWN:  # ce qu'elle lit d'une valeur coupée le dit
+        body = body[:TEST_VALUE_SHOWN] + "\n" + phrase("forge.tools.test.value_cut", size=len(body),
+                                                        shown=TEST_VALUE_SHOWN)
+    logs_title = phrase("forge.tools.test.logs_more", shown=TEST_LOGS_SHOWN, count=len(r.logs)) \
+        if len(r.logs) > TEST_LOGS_SHOWN else phrase("forge.tools.test.logs")
     failed = tuple(getattr(r, "failed", ()) or ())
     requests = int(getattr(r, "requests", 0) or 0)
     extra = ("\n" + phrase("forge.tools.test.signals", signals=list(r.signals)) if r.signals else "") + \
@@ -479,7 +495,7 @@ def _tested(r: Any, verdict: str = "", *, invalid: bool = False, fate: str = "",
         ("\n" + phrase("forge.tools.test.http_failed", count=len(failed), total=max(requests, len(failed)),
                        lines="\n".join(failed[:5])) if failed else "") + \
         ("\n" + phrase("forge.tools.test.stored") if stored and r.ok else "") + \
-        ("\n" + phrase("forge.tools.test.logs") + f"\n{logs}" if logs else "")
+        ("\n" + logs_title + f"\n{logs}" if logs else "")
     ok = r.ok and not invalid
     return ToolResult(ok=ok, content=phrase("forge.tools.test.result", head=head) + f"\n{body}{extra}"
                                      + (f"\n{verdict}" if verdict else ""), proof=ok and made)

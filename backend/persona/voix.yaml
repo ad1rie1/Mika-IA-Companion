@@ -7415,6 +7415,9 @@ forge:
       logs: "Journal (données) :"
       # un journal vide, un morceau vide
       empty: (vide)
+      # un fichier lu en entier qui a plus de lignes qu'une lecture n'en montre. {file} : manifest ou code ;
+      # {shown} : les lignes montrées ; {total} : combien il en a ; {next} : la première qui manque
+      more: "(… {shown} lignes montrées sur {total} : la suite par file={file}, offset={next})"
       # ses réglages en vigueur (ADR 0161), une ligne chacun : « - ville : Lyon (réglé par qui s'occupe de toi) »
       settings: "Ses réglages en vigueur (la valeur donnée dans la console l'emporte sur le défaut du manifeste) :"
       # {value} : la valeur, coupée
@@ -7537,6 +7540,10 @@ forge:
         L'événement était inventé : ses {count} signal(aux) ne partent pas (un vrai événement les mettrait dans sa
         file).
       logs: "Journal :"
+      # le journal d'un essai qui a écrit plus de lignes qu'il n'en montre. {shown}, {count} : montrées, écrites
+      logs_more: "Journal (ses {shown} dernières lignes sur {count} : forge_logs pour en lire plus) :"
+      # une valeur rendue trop longue. {size} : sa taille en caractères ; {shown} : ce qui en est montré
+      value_cut: "(… valeur coupée : {shown} caractères montrés sur {size} — fais-la rendre moins, ou lis sa base)"
       # une vue rendue mais invalide. {why} : ce qui ne va pas
       invalid: "Invalide : {why}"
       # ses requêtes sur le réseau qui ont échoué pendant l'essai (ADR 0161). {count} : combien ; {total} : sur
