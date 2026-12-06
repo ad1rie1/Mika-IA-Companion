@@ -110,10 +110,12 @@ class PersonHost:
     name = "mika-documentation"
 
     def __init__(self, kernel: Kernel, account: Account, *, writes: bool, label: str,
-                 spend: Callable[[], bool] | None = None, write: Callable[[int], bool] | None = None) -> None:
+                 spend: Callable[[], bool] | None = None, write: Callable[[int], bool] | None = None,
+                 unwrite: Callable[[int], None] | None = None) -> None:
         self.kernel, self.account, self.writes, self.label = kernel, account, writes, label
-        #: la porte, pour chaque appel après le premier (la requête a payé le sien), et pour chaque écriture
-        self._spend, self._write = spend, write
+        #: la porte, pour chaque appel après le premier (la requête a payé le sien), et pour chaque écriture — rendue
+        #: quand elle n'a rien écrit (``unwrite``)
+        self._spend, self._write, self._unwrite = spend, write, unwrite
         self._paid = 1
 
     def tools(self) -> Sequence[Tool]:
@@ -163,8 +165,22 @@ class PersonHost:
         if name == "doc_lister" and not args.get("projet"):
             return _json(self._listed(sc))
         r = self._opened(sc, args.get("projet"), write=name in WRITING)
-        if name in WRITING and self._write is not None and not self._write(r.p.id):
+        if name not in WRITING or self._write is None:
+            return await self._done(name, args, sc, store, r)
+        if not self._write(r.p.id):
             return _no(TOO_MANY_WRITES)
+        # compté d'avance (deux écritures d'un même lot ne passent pas la porte ensemble), rendu si rien ne s'écrit :
+        # une page trop longue, une version périmée ou un refus n'entament pas les écritures du jour
+        done = False
+        try:
+            out = await self._done(name, args, sc, store, r)
+            done = not out.is_error
+            return out
+        finally:
+            if not done and self._unwrite is not None:
+                self._unwrite(r.p.id)
+
+    async def _done(self, name: str, args: Mapping[str, Any], sc: Scene, store: Any, r: Reach) -> Outcome:
         if name == "doc_lister":
             got = pages.space(sc, r, store)
             return _json({**got, "rights": {"read": True, "write": got["rights"]["write"] and self.writes}})
@@ -234,7 +250,8 @@ class DocsPoint:
         label = next((t.label for t in self.accounts.tokens(account.id) if t.id == token_id), "")
         return PersonHost(self.kernel, account, writes=self.accounts.token_client(token_id) != CLIENT_SCREEN,
                           label=one_line(label, docs.TOOL_MAX), spend=lambda: self._minute.allow(key=key),
-                          write=lambda project: self._writes.allow(key=f"projet:{project}"))
+                          write=lambda project: self._writes.allow(key=f"projet:{project}"),
+                          unwrite=lambda project: self._writes.forgive(key=f"projet:{project}"))
 
     def app(self) -> Callable[..., Any]:
         return asgi(self._host)

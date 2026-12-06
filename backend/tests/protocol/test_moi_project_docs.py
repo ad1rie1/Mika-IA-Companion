@@ -571,6 +571,10 @@ def test_the_mcp_gate_counts_every_call_bounds_a_batch_and_the_writes_of_a_proje
         point._writes = SlidingWindow(2, 24 * 3600.0)
         scope = {"type": "http", "headers": [(b"authorization", f"Bearer {token}".encode())]}
         out = []
+        for n in range(3):  # des écritures refusées (sans base) ne comptent pas : les deux du jour restent aux pages
+            host = await point._host(scope)
+            refused = await host.call("doc_ecrire", {"projet": pid, "chemin": f"note-{n}.md", "texte": "# x"})
+            assert refused.is_error and refused.text != TOO_MANY_WRITES
         for n in range(3):
             host = await point._host(scope)
             got = await host.call("doc_ecrire", {"projet": pid, "chemin": f"note-{n}.md", "texte": "# x", "base": 0})
