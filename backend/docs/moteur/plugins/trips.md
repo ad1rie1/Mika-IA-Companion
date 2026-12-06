@@ -29,7 +29,8 @@ conversation, quand on le lui demande.
 - En tête-à-tête avec une personne qui a un compte, `REPLY` seulement, jamais en salon : `places_search`,
   `place_read`, `events_search`, `route_plan`, `trip_suggest`… (par le port `maps`, offerts s'il est là),
   `trip_list`, `trip_create`, `trip_edit`, `map_show`.
-- Un point est un lieu qu'elle a trouvé (« l123 »), « ici » (`location.fix`, `docs/moteur/plugins/location.md`),
-  des coordonnées ou un nom.
+- Un point est un lieu qu'elle a trouvé, sous chaque forme que ses outils montrent (« l123 », « t:… », son objet
+  d'OpenStreetMap « n456 », une adresse « a:1 », un événement situé « e:… ») et seulement tant qu'un de ses regards
+  le garde ; ou « ici » (`location.fix`, `docs/moteur/plugins/location.md`), des coordonnées, un nom.
 - Chaque recherche s'écrit (`trips.looked`), chaque carte montrée aussi (`trips.shown`) ; son message en emporte la
   note, une carte miniature dans le fil.

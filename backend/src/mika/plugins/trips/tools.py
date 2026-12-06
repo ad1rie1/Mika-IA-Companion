@@ -216,10 +216,11 @@ def place_items(text: str | None) -> list[dict[str, Any]]:
 
 
 def _known(call: _Call) -> dict[str, Point]:
-    """Les lieux de ses derniers regards pour cette personne, par identifiant : ceux de cet épisode d'abord, puis du
-    plus récent au plus ancien (le premier vu gagne)."""
+    """Les lieux de ses derniers regards pour cette personne, par identifiant — et les événements situés qu'elle a
+    trouvés : ceux de cet épisode d'abord, puis du plus récent au plus ancien (le premier vu gagne)."""
     if call.known is None:
-        looks = [x for x in looks_of(call.ctx.state, call.person, call.ctx.episode_id) if x.what == c.LOOK_PLACES]
+        looks = [x for x in looks_of(call.ctx.state, call.person, call.ctx.episode_id)
+                 if x.what in (c.LOOK_PLACES, c.LOOK_EVENTS)]
         texts = _texts(call.ctx, [x.found_ref for x in looks])
         out: dict[str, Point] = {}
         for look in looks:
@@ -263,11 +264,8 @@ async def _point(call: _Call, text: str) -> Point:
     at = geo.parse_coords(raw)
     if at is not None:
         return Point(f"{at[0]:.5f}, {at[1]:.5f}", at[0], at[1])
-    if PLACE_ID.match(key):
-        found = _known(call).get(key)
-        if found is None:
-            raise _Miss(phrase("trips.tools.unknown_id", id=inert(raw, 20)))
-        return found
+    if PLACE_ID.match(key) or PLACE_REF.match(key) or EVENT_REF.match(key):
+        return _by_id(call, key, raw)
     port = call.port
     if port is None or not port.places_ready():
         raise _Miss(phrase("trips.tools.no_places"))
@@ -278,6 +276,17 @@ async def _point(call: _Call, text: str) -> Point:
     if not hits:
         raise _Miss(phrase("trips.tools.unknown_place", place=inert(raw, 80)))
     return _from_hit(hits[0])
+
+
+def _by_id(call: _Call, key: str, raw: str) -> Point:
+    """Un point donné par un identifiant que ses outils lui ont montré, tiré de ses derniers regards pour cette
+    personne : un lieu (« l123 », « a:1 », un lieu des données touristiques « t:… », ou son objet d'OpenStreetMap
+    « n456 ») ou un événement situé (« e:… »). Un identifiant qu'aucun regard ne garde plus (oublié) ne sert pas."""
+    known = _known(call)
+    found = known.get(key) or next((p for p in known.values() if p.osm and p.osm.lower() == key), None)
+    if found is None:
+        raise _Miss(phrase("trips.tools.unknown_id", id=inert(raw, IDENT_MAX)))
+    return found
 
 
 async def _points(call: _Call, texts: list[str]) -> tuple[list[Point], list[str]]:

@@ -279,3 +279,25 @@ def test_without_a_map_she_does_not_offer_to_read_fiches_or_events(tmp_path):
         return {tool: tool in offered for tool in ("place_read", "events_search")}
 
     assert live(tmp_path, scenario) == {"place_read": False, "events_search": False}
+
+
+def test_every_id_her_tools_show_makes_a_route_or_a_stop(tmp_path):
+    """Un lieu des données touristiques (« t:… »), un lieu par son objet d'OpenStreetMap (« n800 ») et un événement
+    situé (« e:… ») se reprennent tels que ses recherches les ont montrés, pour un trajet comme pour un arrêt. Un
+    identifiant qu'aucun de ses regards ne garde reste refusé, en entier dans le refus."""
+    gone = "t:00000000-0000-0000-0000-000000000000"
+
+    async def scenario(kernel, deliveries):
+        await call(kernel, "places_search", ADRIEN, text="Lys")
+        await call(kernel, "places_search", ADRIEN, text="Tartine")
+        await call(kernel, "events_search", ADRIEN, near="45.8992,6.1294", start="2026-11-21", end="2026-11-22")
+        route = await call(kernel, "route_plan", ADRIEN, points=[LYS.id, "n800", CONCERT.id])
+        trip = await call(kernel, "trip_create", ADRIEN, title="Annecy", stops=[{"place": LYS.id, "day": 1}])
+        unknown = await call(kernel, "route_plan", ADRIEN, points=[gone, "Annecy"])
+        return route, trip, unknown
+
+    route, trip, unknown = live(tmp_path, scenario, maps=FakeMaps(places=(*RATED, LYS)))
+    assert route.ok, route.content
+    assert "Le Lys → La Tartine → Quatuor du lac : " in route.content
+    assert trip.ok, trip.content
+    assert not unknown.ok and phrase("trips.tools.unknown_id", id=gone) in unknown.content

@@ -7895,7 +7895,7 @@ trips:
       sort: "distance (les plus proches d'abord) ou rating (les mieux notés d'abord, puis ceux qui ont le plus d'avis)"
       ask: "Dis ce que tu cherches : un nom, ou une catégorie autour d'un endroit (near)."
       nothing: "Rien trouvé sur la carte pour cette recherche."
-      # Un lieu trouvé. {id} : son identifiant (« l123 », « a:1 ») ; {name} : son nom ; {what} : sa sorte (et sa
+      # Un lieu trouvé. {id} : son identifiant (« l123 », « t:… », « a:1 ») ; {name} : son nom ; {what} : sa sorte (et sa
       # ville) ; {distance} : à quelle distance de l'endroit (ou du trajet) ; {at} : où on le croise, depuis le départ
       line: "{id} · {name} ({what})"
       line_at: "{id} · {name} ({what}), à {distance}"
@@ -8014,8 +8014,8 @@ trips:
         Quand la personne te le demande, ou que ça sert ce que vous préparez ; elle verra le trajet.
       label: Calculer un trajet
       points: >-
-        les points, dans l'ordre : l'identifiant d'un lieu trouvé (« l123 », « a:1 »), « ici », des coordonnées
-        « latitude,longitude », ou un nom de lieu
+        les points, dans l'ordre : l'identifiant d'un lieu trouvé (« l123 », « n456 », « t:… », « a:1 ») ou d'un
+        événement (« e:… »), « ici », des coordonnées « latitude,longitude », ou un nom de lieu
       mode: "voiture, velo ou pied"
       avoid: "ce qu'il évite : peages, autoroutes, ferries"
       # {points} : ses points ; {distance} ; {duration} ; {how} : comment (trips.modes)
@@ -8063,8 +8063,8 @@ trips:
     stop:
       # Un arrêt, dans trip_create et trip_edit.
       place: >-
-        le lieu : l'identifiant d'un lieu trouvé (« l123 », « a:1 »), « ici », des coordonnées
-        « latitude,longitude », ou un nom de lieu
+        le lieu : l'identifiant d'un lieu trouvé (« l123 », « n456 », « t:… », « a:1 ») ou d'un événement
+        (« e:… »), « ici », des coordonnées « latitude,longitude », ou un nom de lieu
       day: "le jour (1 : le premier)"
       index: "sa place dans le jour, en partant de 0 (absent : à la fin)"
       note: "une note courte pour elle (pourquoi cet arrêt, ce qu'on y fait)"
