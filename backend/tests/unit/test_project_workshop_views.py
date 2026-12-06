@@ -25,7 +25,7 @@ from mika.contracts import projects as c
 from mika.contracts import shares as shares_c
 from mika.contracts import social as social_c
 from mika.faculties.projects import links
-from mika.faculties.projects.atelier import VIEWS_SWEEP_US, Views, no_view_words, tidy_views
+from mika.faculties.projects.atelier import VIEWS_SWEEP_US, Views, no_view_words, read_lines, tidy_views
 from mika.faculties.projects.faculty import LINKS_SET, PROJECTS, REFRAMED, written
 from mika.faculties.projects.inspect import GIVES_DOCS, GIVES_FILES, READS_TITLE, gives_words
 from mika.faculties.projects.prompt import VIEW_TREE_SHOWN, _links_section, _texts, _views
@@ -153,7 +153,9 @@ def test_her_tools_read_the_last_commit_of_a_linked_project_under_liens(tmp_path
     at = f"liens/{produit}"
     assert out["list"] == (True, f"{at}/README.md ({len(README.encode())} o)\n{at}/src/module.py (6 o)")
     assert out["sub"] == (True, f"{at}/src/module.py (6 o)")
-    assert out["read"] == (True, README) and out["detour"] == (True, MODULE)  # ce qui est enregistré, pas l'en-cours
+    # ce qui est enregistré, pas l'en-cours
+    assert out["read"] == (True, read_lines(f"{at}/README.md", README, 1, 0))
+    assert out["detour"] == (True, read_lines(f"./src/../{at}/src/module.py", MODULE, 1, 0))
     assert not out["draft"][0] and f"{at}/brouillon.md n'existe pas" in out["draft"][1]
     # un chemin qui sort de la vue est refusé parce qu'il sort — pas faute de fichier : le canari y était
     escape = f"{at}/../../secret"
@@ -224,14 +226,15 @@ def test_a_right_taken_back_cuts_the_reading_at_the_next_call(tmp_path):
         return produit, connaitre, out
 
     produit, connaitre, out = live(tmp_path, scenario)
-    assert out["read"] == (True, README) and out["posed"] == {(connaitre, produit)}
+    at = f"liens/{produit}/README.md"
+    assert out["read"] == (True, read_lines(at, README, 1, 0)) and out["posed"] == {(connaitre, produit)}
     assert out["mounted"] == (connaitre, ("grep", "-r", "ceci", "liens"), (produit,))  # ses programmes la voient
     closed = phrase("projects.workshop.view_closed", id=produit)
     assert out["cut"] == (False, closed) == out["list"] and "ne t'est pas ouverte" in closed
     assert out["gone"] == set() and out["dropped"] == (connaitre, ())  # supprimée par l'appel lui-même
     assert "liens" not in out["root"][1]
     assert out["unmounted"] == (connaitre, ("cat", f"liens/{produit}/README.md"), ())  # ses programmes non plus
-    assert out["back"] == (True, README)
+    assert out["back"] == (True, read_lines(at, README, 1, 0))
 
 
 def test_a_view_that_cannot_be_posed_is_said_by_the_tools(tmp_path):
@@ -315,7 +318,9 @@ def test_a_run_is_told_where_each_view_is_the_commit_seen_and_what_it_holds(tmp_
     late = out["late"][0]
     assert phrase("projects.links.view.later", path=at) in late and "README.md" not in late
     # elle ne bouge pas pendant l'exécution ; la suivante voit le nouveau commit
-    assert out["during"] == (True, README) and out["after"] == (True, "À moitié réécrit.\n")
+    readme = f"liens/{produit}/README.md"
+    assert out["during"] == (True, read_lines(readme, README, 1, 0))
+    assert out["after"] == (True, read_lines(readme, "À moitié réécrit.\n", 1, 0))
     assert out["sha"][:7] not in out["next"][0] and f"  - {at}brouillon.md" in out["next"][0]
     # un arbre long : son début seulement, et où lire la suite
     long = out["long"][0]
@@ -369,8 +374,8 @@ def test_a_view_too_slow_to_pose_does_not_freeze_the_others_on_their_old_commit(
         return before, cut, await _tool(kernel, "ws_read", connaitre, mine, path=at)
 
     before, cut, after = live(tmp_path, scenario)
-    assert before == (True, "version une\n") and cut
-    assert after == (True, "version deux\n")  # la tête courante, pas le commit d'avant
+    assert before[0] and before[1].endswith("\tversion une") and cut
+    assert after[0] and after[1].endswith("\tversion deux")  # la tête courante, pas le commit d'avant
 
 
 def test_what_a_view_shows_is_said_to_be_data_and_a_trapped_file_name_stays_on_its_line(tmp_path):

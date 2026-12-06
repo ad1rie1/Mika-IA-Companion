@@ -118,12 +118,14 @@ from mika.ports.workshop import (
 )
 from mika.vocab.episodes import PROJECT_KINDS, Kind, project_of, project_target
 from mika.vocab.phrasebook import family, phrase
-from mika.vocab.textedit import EDITS_MAX, Edit, around, spans_in
+from mika.vocab.textedit import EDITS_MAX, Edit, around, last_line, numbered, spans_in
 
 BUNDLE = "workshop"
 RUNS = list(PROJECT_KINDS)
 #: un argument de commande réseau, au plus (la commande se montre entière à qui l'approuve)
 ARG_MAX = 2000
+#: une lecture de fichier : combien de lignes au plus d'un coup (ADR 0344)
+READ_LINES_MAX = 5000
 #: la clé où l'accord épingle l'aperçu lu (``runtime/decisions.py``)
 SEEN_KEY = "_apercu"
 
@@ -252,6 +254,8 @@ class ListArgs(BaseModel):
 
 class ReadArgs(BaseModel):
     path: str = Field(min_length=1, max_length=300, description=phrase("projects.workshop.read_path"))
+    offset: int = Field(default=1, ge=1, description=phrase("projects.workshop.read_offset"))
+    limit: int = Field(default=0, ge=0, le=READ_LINES_MAX, description=phrase("projects.workshop.read_limit"))
 
 
 class WriteArgs(BaseModel):
@@ -326,11 +330,27 @@ async def ws_read(args: ReadArgs, ctx: Any) -> Any:
     seen = view_target(p, args.path)
     try:
         if seen is None:
-            return await port.read(p.id, args.path)
-        view = await _view(ctx, p, port, seen[0])
-        return view if isinstance(view, ToolResult) else await port.view_read(p.id, *seen)
+            text = await port.read(p.id, args.path)
+        else:
+            view = await _view(ctx, p, port, seen[0])
+            if isinstance(view, ToolResult):
+                return view
+            text = await port.view_read(p.id, *seen)
     except (OutsideWorkshop, FileNotFoundError) as exc:
         return ToolResult(ok=False, content=phrase("projects.workshop.refused", error=exc))
+    return read_lines(args.path, text, args.offset, args.limit)
+
+
+def read_lines(path: str, text: str, offset: int, limit: int) -> str:
+    """Un fichier lu par ``ws_read`` : ses lignes numérotées, de ``offset`` pour ``limit`` lignes (ADR 0344), sous
+    un en-tête qui dit la plage lue et le total — de quoi lire la suite d'un gros fichier sans le relire."""
+    body, total = numbered(text, offset, limit)
+    if not total:
+        return phrase("projects.workshop.read_empty", path=path)
+    if offset > total:
+        return phrase("projects.workshop.read_past", path=path, total=total)
+    return phrase("projects.workshop.read_range", path=path, first=offset, last=last_line(offset, limit, total),
+                  total=total) + "\n" + body
 
 
 @PROJECTS.tool("ws_write", acts=True, description=phrase("projects.workshop.write"),

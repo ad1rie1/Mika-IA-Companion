@@ -5663,9 +5663,17 @@ projects:
     list_label: Lister les fichiers d'un projet
     list_path: "un dossier du projet (vide : tout le projet)"
     empty: (le dossier est vide)
-    read: Lire un fichier du projet.
+    read: >-
+      Lire un fichier du projet, ses lignes numérotées (le numéro, une tabulation, la ligne) : à partir d'une ligne
+      (offset) et sur tant de lignes (limit) pour un gros fichier, ou relire un morceau avant de le retoucher.
     read_label: Lire un fichier d'un projet
     read_path: le fichier à lire, relatif au dossier du projet
+    read_offset: la première ligne à lire (1 par défaut)
+    read_limit: "combien de lignes au plus (0 ou rien : 2 000)"
+    # l'en-tête d'une lecture. {path} : le fichier ; {first}, {last} : les lignes lues ; {total} : combien en tout
+    read_range: "{path}, lignes {first} à {last} sur {total} :"
+    read_empty: "{path} est vide."
+    read_past: "{path} n'a que {total} lignes : rien à partir de là."
     write: Écrire (ou remplacer) un fichier du projet.
     write_label: Écrire un fichier d'un projet
     # {path} : le fichier ; {size} : sa taille en caractères
