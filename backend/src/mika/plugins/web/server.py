@@ -47,7 +47,7 @@ from datetime import datetime
 from email.message import Message
 from html.parser import HTMLParser
 from typing import Any
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 
 NAME, VERSION = "mika-web", "1.1.0"
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
@@ -174,7 +174,8 @@ def tools(settings: Settings) -> list[dict[str, Any]]:
             "name": "read",
             "title": "Lire une page web",
             "description": ("Lire le texte d'une page web (une adresse http ou https, par exemple un résultat de "
-                            "« search »). Une longue page se lit par morceaux : la réponse dit où reprendre (start)."),
+                            "« search »). Une longue page se lit par morceaux : la réponse dit où reprendre (start) ; "
+                            "find va droit au passage cherché, links garde l'adresse des liens pour les suivre."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -184,6 +185,11 @@ def tools(settings: Settings) -> list[dict[str, Any]]:
                               "description": "où reprendre la lecture (0 : au début)"},
                     "max_chars": {"type": "integer", "minimum": 500, "maximum": READ_MAX_CHARS,
                                   "description": f"combien de caractères lire ({READ_DEFAULT_CHARS} par défaut)"},
+                    "find": {"type": "string", "maxLength": FIND_MAX,
+                             "description": "aller au passage où paraît ce texte (à partir de start)"},
+                    "links": {"type": "boolean",
+                              "description": "true : garder l'adresse de chaque lien, « texte (adresse) », pour "
+                                             "les suivre"},
                 },
                 "required": ["url"],
                 "additionalProperties": False,
@@ -426,11 +432,19 @@ VOID = frozenset({"br", "hr", "img", "input", "meta", "link", "area", "base", "c
                   "wbr", "param"})
 
 
+#: une adresse de lien montrée, au plus (caractères) ; au-delà, le lien reste du texte
+LINK_MAX = 300
+#: ce que ``find`` cherche, au plus, et combien de caractères il montre avant le passage trouvé
+FIND_MAX, FIND_BEFORE = 200, 200
+
+
 class TextParser(HTMLParser):
     """Le texte lisible d'une page : sans scripts, menus, pieds de page ni formulaires ; celui de ``<main>`` ou
-    ``<article>`` à part (c'est lui qu'on lit quand il pèse assez). Le titre : ``<title>``, sinon ``og:title``."""
+    ``<article>`` à part (c'est lui qu'on lit quand il pèse assez). Le titre : ``<title>``, sinon ``og:title``.
+    ``base`` (l'adresse de la page) : chaque lien garde son adresse après son texte, « texte (adresse) » — un chemin
+    seul sur le même site —, de quoi le suivre ; sans elle, rien que le texte."""
 
-    def __init__(self) -> None:
+    def __init__(self, base: str = "") -> None:
         super().__init__(convert_charrefs=True)
         self.title_parts: list[str] = []
         self.og_title = ""
@@ -439,8 +453,26 @@ class TextParser(HTMLParser):
         self._skip = 0
         self._main = 0
         self._in_title = False
+        self._base = base
+        self._links: list[tuple[str, int]] = []
+
+    def _link(self, href: str) -> str:
+        """L'adresse d'un lien à suivre, telle qu'on la montre (vide : rien à suivre — une ancre, un courriel)."""
+        target = urljoin(self._base, href.strip())
+        parts = urlsplit(target)
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            return ""
+        here = urlsplit(self._base)
+        if (parts.scheme, parts.netloc, parts.path, parts.query) == (here.scheme, here.netloc, here.path, here.query):
+            return ""  # une ancre de la page elle-même
+        shown = target.split("#", 1)[0]
+        if parts.netloc == here.netloc:
+            shown = parts.path + (f"?{parts.query}" if parts.query else "")
+        return shown if len(shown) <= LINK_MAX else ""
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "a" and self._base:  # même dans un menu : sa fin doit retrouver ce début
+            self._links.append(("" if self._skip else self._link(dict(attrs).get("href") or ""), len(self.all)))
         if tag == "title":
             self._in_title = True
         elif tag == "meta":
@@ -459,6 +491,13 @@ class TextParser(HTMLParser):
             self._newline()
 
     def handle_endtag(self, tag: str) -> None:
+        if tag == "a" and self._links:
+            target, at = self._links.pop()
+            said = squash("".join(self.all[at:]))
+            if target and said and not self._skip and target not in (said, urlsplit(said).path or said):
+                self.all.append(f" ({target})")
+                if self._main:
+                    self.main.append(f" ({target})")
         if tag == "title":
             self._in_title = False
         if tag in VOID:
@@ -491,9 +530,9 @@ def _lines(parts: list[str]) -> str:
     return "\n".join(line for line in lines if line)
 
 
-def page_text(html: str) -> tuple[str, str]:
-    """(titre, texte) d'une page HTML."""
-    parser = TextParser()
+def page_text(html: str, base: str = "") -> tuple[str, str]:
+    """(titre, texte) d'une page HTML ; ``base`` : son adresse, pour garder celle de ses liens."""
+    parser = TextParser(base)
     parser.feed(html)
     parser.close()
     main, everything = _lines(parser.main), _lines(parser.all)
@@ -601,9 +640,21 @@ class Web:
         return text
 
     # ── read
-    def read(self, url: str, start: int = 0, max_chars: int = READ_DEFAULT_CHARS) -> str:
+    def read(self, url: str, start: int = 0, max_chars: int = READ_DEFAULT_CHARS, *, links: bool = False,
+             find: str = "") -> str:
+        """``find`` : reprendre un peu avant la première fois que ce texte paraît à partir de ``start`` (sans tenir
+        compte des majuscules) ; ``links`` : garder l'adresse des liens."""
         size = min(READ_MAX_CHARS, max(500, int(max_chars)))
-        return format_page(*self._load(url), max(0, int(start)), size)
+        title, final, text = self._load(url, links=links)
+        start = max(0, int(start))
+        wanted = squash(find)[:FIND_MAX]
+        if wanted:
+            at = text.lower().find(wanted.lower(), start)
+            if at < 0:
+                raise ToolError(f"« {wanted} » n'est pas dans la page" + (f" après le caractère {start}" if start
+                                                                         else "") + f" ({len(text)} caractères)")
+            start = max(start, at - FIND_BEFORE)
+        return format_page(title, final, text, start, size)
 
     def read_pages(self, urls: Any, max_chars: int = PAGES_DEFAULT_CHARS) -> str:
         """Plusieurs pages **en même temps** (le début de chacune) ; une page qui échoue le dit à sa place, les
@@ -633,10 +684,10 @@ class Web:
             raise ToolError("aucune de ces pages n'a pu être lue :\n\n" + text)
         return text
 
-    def _load(self, url: str) -> tuple[str, str, str]:
+    def _load(self, url: str, *, links: bool = False) -> tuple[str, str, str]:
         """(titre, adresse finale, texte) d'une page, du cache si elle y est encore."""
         url = check_url(url)
-        key = ("read", url)
+        key = ("read", url, links)
         page = self.cache.get(key)
         if page is None:
             self.reads.take("lectures")
@@ -650,7 +701,7 @@ class Web:
                     from None
             if got.status >= 400:
                 raise ToolError(f"la page a répondu par une erreur ({got.status})")
-            page = _page(got)
+            page = _page(got, links)
             self.cache.put(key, page)
         title, _, rest = page.partition("\n")
         final, _, text = rest.partition("\n")
@@ -673,11 +724,12 @@ def _later(hhmm: str, seconds: float) -> str:
     return f"{total // 60}h{total % 60:02d}"
 
 
-def _page(got: Fetched) -> str:
-    """« titre \\n adresse finale \\n texte » d'une page lue (ce que garde le cache)."""
+def _page(got: Fetched, links: bool = False) -> str:
+    """« titre \\n adresse finale \\n texte » d'une page lue (ce que garde le cache) ; ``links`` : avec l'adresse de
+    ses liens."""
     kind = got.content_type
     if kind in ("text/html", "application/xhtml+xml"):
-        title, text = page_text(decode(got.body, got.charset))
+        title, text = page_text(decode(got.body, got.charset), got.url if links else "")
     elif kind.startswith("text/") or kind in ("application/json", "application/xml"):
         title, text = "", decode(got.body, got.charset).strip()
     elif kind == "application/pdf":
@@ -760,7 +812,8 @@ class Server:
                                        args.get("period") or None, args.get("region") or None)
             elif name == "read":
                 text = self.web.read(_text(args, "url"), _int(args, "start", 0),
-                                     _int(args, "max_chars", READ_DEFAULT_CHARS))
+                                     _int(args, "max_chars", READ_DEFAULT_CHARS), links=args.get("links") is True,
+                                     find=args["find"] if isinstance(args.get("find"), str) else "")
             else:
                 text = self.web.read_pages(args.get("urls"), _int(args, "max_chars", PAGES_DEFAULT_CHARS))
             return _result(mid, {"content": [{"type": "text", "text": text}], "isError": False})

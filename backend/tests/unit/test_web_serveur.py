@@ -215,6 +215,39 @@ def test_a_long_page_is_read_in_pieces():
     assert "s'arrête avant" in w.read(PAGE, start=10**6)
 
 
+LINKS = """<html><head><title>Sommaire</title></head><body>
+<nav><a href="/menu">Menu</a></nav>
+<main><p>Lire <a href="/guide/install?v=2#haut">le guide</a>, <a href="https://ailleurs.example.org/doc">la doc</a>,
+<a href="#plus-bas">plus bas</a>, <a href="mailto:a@exemple.fr">écrire</a> ou <a href="/vide"></a>
+<a href="https://www.exemple.fr/x">https://www.exemple.fr/x</a>.</p></main></body></html>"""
+
+
+def test_links_keep_their_address_only_when_she_asks_and_menus_stay_out():
+    net = FakeNet({PAGE: html(LINKS, url=PAGE)})
+    w = web(net)
+    plain = w.read(PAGE)
+    assert "le guide," in plain and "(/guide" not in plain
+    linked = w.read(PAGE, links=True)
+    assert "le guide (/guide/install?v=2)" in linked and "la doc (https://ailleurs.example.org/doc)" in linked
+    for kept_as_text in ("plus bas,", "écrire ou", "https://www.exemple.fr/x."):
+        assert kept_as_text in linked
+    assert "mailto" not in linked and "/vide" not in linked and "Menu" not in linked
+    assert len(net.calls) == 2  # avec ou sans liens : deux lectures gardées à part
+    assert w.read(PAGE, links=True) == linked and len(net.calls) == 2
+
+
+def test_find_goes_to_the_passage_and_says_when_it_is_not_there():
+    w = web(FakeNet({PAGE: html(ARTICLE, url=PAGE)}))
+    out = w.read(PAGE, max_chars=500, find="deuxième PARAGRAPHE")
+    assert "(à partir du caractère" in out and "Deuxième paragraphe." in out
+    with pytest.raises(s.ToolError, match="« introuvable » n'est pas dans la page"):
+        w.read(PAGE, find="introuvable")
+    server = s.Server(w)
+    got = server.handle(rpc(1, "tools/call", {"name": "read", "arguments": {"url": PAGE, "find": "Deuxième",
+                                                                            "links": True}}))
+    assert got["result"]["isError"] is False and "Deuxième paragraphe." in got["result"]["content"][0]["text"]
+
+
 def test_the_final_address_after_redirects_is_shown():
     out = web(FakeNet({PAGE: html(ARTICLE, url="https://www.exemple.fr/article-v2")})).read(PAGE)
     assert "Adresse : https://www.exemple.fr/article-v2" in out
