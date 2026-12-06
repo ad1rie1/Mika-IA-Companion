@@ -388,3 +388,41 @@ def test_the_tree_comes_from_git_keeps_a_broken_link_and_skips_the_noise(tmp_pat
     (bare.folder(2) / "node_modules" / "x" / "y.js").write_text("x")
     os.symlink("nulle-part", bare.folder(2) / "lien")
     assert go(bare.tree(2)) == ["lien (lien)"]
+
+
+@needs_bwrap
+def test_a_search_reads_new_files_skips_the_noise_and_tells_a_match_from_its_context(tmp_path):
+    ws = BwrapWorkshop(tmp_path)
+    go(ws.write(1, "src/app.py", "import os\ndef main():\n    return os.getcwd()\n"))
+    assert go(ws.commit(1, "premier pas"))
+    go(ws.write(1, "src/neuf-2:x.py", "x = main()\n"))  # pas encore enregistré, un nom à « - » et à « : »
+    for noise in ("node_modules/p/i.js", ".venv/lib/m.py", "__pycache__/c.py"):
+        (ws.folder(1) / noise).parent.mkdir(parents=True, exist_ok=True)
+        (ws.folder(1) / noise).write_text("main()\n")
+    found = go(ws.search(1, "main"))
+    assert (found.matches, found.files, found.shown, found.complete) == (2, 2, 2, True)
+    assert set(found.lines) == {"src/app.py:2:def main():", "src/neuf-2:x.py:1:x = main()"}
+    near = go(ws.search(1, "getcwd", path="src/app.py", context=1))
+    assert near.lines == ("src/app.py-2-def main():", "src/app.py:3:    return os.getcwd()") and near.matches == 1
+    assert go(ws.search(1, "MAIN", ignore_case=True)).matches == 2 and not go(ws.search(1, "MAIN")).matches
+    assert go(ws.search(1, r"def \w+\(", regex=True)).matches == 1
+    assert go(ws.search(1, "(")).matches == 3  # sans regex, un texte exact
+    assert go(ws.search(1, "(", regex=True)).refused  # un motif invalide se dit, il ne passe pas pour « rien »
+    with pytest.raises(FileNotFoundError):
+        go(ws.search(1, "main", path="absent"))
+    with pytest.raises(OutsideWorkshop):
+        go(ws.search(1, "main", path="../"))
+
+
+@needs_bwrap
+def test_a_search_with_many_hits_shows_some_and_counts_them_all(tmp_path):
+    ws = BwrapWorkshop(tmp_path)
+    go(ws.write(1, "gros.txt", "trouve\n" * 500))
+    found = go(ws.search(1, "trouve"))
+    assert (found.matches, found.files, found.complete) == (500, 1, True)
+    assert len(found.lines) == found.shown < 500
+    bare = BwrapWorkshop(tmp_path / "sans-git", git=False)  # sans dépôt : la même recherche, le même bruit écarté
+    go(bare.write(2, "a.py", "main()\n"))
+    (bare.folder(2) / "node_modules").mkdir()
+    (bare.folder(2) / "node_modules" / "b.js").write_text("main()\n")
+    assert go(bare.search(2, "main")).lines == ("a.py:1:main()",)

@@ -25,7 +25,8 @@ sort se propose. Entrée : `docs/moteur/facultes/projects.md`.
   (`faculty.push_reviewed`).
 - **Ses outils de fichiers ont la forme de ceux de la Forge** (ADR 0344, `vocab/textedit.py`) : lire par lignes
   numérotées et par morceaux, retoucher par une liste de fragments exacts, tous ou aucun, et voir ce qui a changé
-  avec un peu autour.
+  avec un peu autour. `ws_search` cherche par `git grep` dans la cage, fichiers nouveaux compris, jamais dans ce que
+  git ignore ; il dit combien il a trouvé quand il en montre moins, et une recherche arrêtée en route le dit.
 - **Une sortie coupée le dit** : ce qu'elle lit d'une commande garde son début et sa fin, dit ce qui manque entre les
   deux et comment tout lire (`ports/workshop.py::describe`) ; jamais une fin seule qui se ferait passer pour entière.
 

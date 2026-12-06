@@ -107,6 +107,7 @@ from mika.ports.workshop import (
     UNREADABLE,
     VIEWS_DIR,
     Commit,
+    Found,
     OutsideWorkshop,
     View,
     WorkshopFull,
@@ -258,6 +259,14 @@ class ReadArgs(BaseModel):
     limit: int = Field(default=0, ge=0, le=READ_LINES_MAX, description=phrase("projects.workshop.read_limit"))
 
 
+class SearchArgs(BaseModel):
+    pattern: str = Field(min_length=1, max_length=300, description=phrase("projects.workshop.search_pattern"))
+    path: str = Field(default="", max_length=300, description=phrase("projects.workshop.search_path"))
+    regex: bool = Field(default=False, description=phrase("projects.workshop.search_regex"))
+    ignore_case: bool = Field(default=False, description=phrase("projects.workshop.search_ignore_case"))
+    context: int = Field(default=0, ge=0, le=5, description=phrase("projects.workshop.search_context"))
+
+
 class WriteArgs(BaseModel):
     path: str = Field(min_length=1, max_length=300)
     content: str = Field(max_length=200_000)
@@ -351,6 +360,41 @@ def read_lines(path: str, text: str, offset: int, limit: int) -> str:
         return phrase("projects.workshop.read_past", path=path, total=total)
     return phrase("projects.workshop.read_range", path=path, first=offset, last=last_line(offset, limit, total),
                   total=total) + "\n" + body
+
+
+@PROJECTS.tool("ws_search", description=phrase("projects.workshop.search"), label=phrase("projects.workshop.search_label"), args=SearchArgs, bundle=BUNDLE, episodes=WORKING, here=holds)
+async def ws_search(args: SearchArgs, ctx: Any) -> Any:
+    """Chercher dans ses fichiers sans dépenser une commande de ``ws_run`` (``git grep``, par l'atelier). Une vue
+    d'un projet lu ne se cherche pas ici : ses programmes la lisent (``ws_run`` et ``grep -rn``)."""
+    got = _atelier(ctx)
+    if isinstance(got, str):
+        return got
+    p, port = got
+    if (seen := view_target(p, args.path)) is not None:
+        return ToolResult(ok=False, content=phrase("projects.workshop.search_view", id=seen[0]))
+    try:
+        found = await port.search(p.id, args.pattern, path=args.path or ".", regex=args.regex,
+                                  ignore_case=args.ignore_case, context=args.context)
+    except (OutsideWorkshop, FileNotFoundError) as exc:
+        return ToolResult(ok=False, content=phrase("projects.workshop.refused", error=exc))
+    return searched(found)
+
+
+def searched(found: Found) -> Any:
+    """Ce que ``ws_search`` rend : combien de lignes et de fichiers, puis les lignes ; une liste coupée dit combien
+    il en manque et comment resserrer, une recherche arrêtée avant la fin le dit."""
+    if found.refused:
+        return ToolResult(ok=False, content=phrase("projects.workshop.refused", error=found.refused))
+    if not found.matches:
+        return phrase("projects.workshop.search_none") if found.complete \
+            else phrase("projects.workshop.search_stopped")
+    out = [phrase("projects.workshop.search_found", lines=plural(found.matches, "ligne", "lignes"),
+                  files=plural(found.files, "fichier", "fichiers")), *found.lines]
+    if found.shown < found.matches:
+        out.append(phrase("projects.workshop.search_more", shown=found.shown, count=found.matches))
+    if not found.complete:
+        out.append(phrase("projects.workshop.search_partial"))
+    return "\n".join(out)
 
 
 @PROJECTS.tool("ws_write", acts=True, description=phrase("projects.workshop.write"),

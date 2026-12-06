@@ -113,6 +113,22 @@ class RunResult:
         return f"{' '.join(self.argv)} — code {self.returncode} ({self.duration_ms} ms)"
 
 
+@dataclass(frozen=True, slots=True)
+class Found:
+    """Ce qu'une recherche dans l'atelier a trouvé : les lignes montrées, comme ``grep -n`` les écrit
+    (``chemin:ligne:texte``, le contexte en ``chemin-ligne-texte``, ``--`` entre deux morceaux), combien de lignes
+    correspondent en tout, dans combien de fichiers, et combien des lignes montrées (``shown``) ; ``complete``
+    faux : la recherche s'est arrêtée avant la fin (trop longue, ou une sortie trop grosse), les nombres sont des
+    minimums ; ``refused`` non vide : elle n'a pas pu se faire (un motif invalide, pas de cage)."""
+
+    lines: tuple[str, ...] = ()
+    matches: int = 0
+    files: int = 0
+    shown: int = 0
+    complete: bool = True
+    refused: str = ""
+
+
 #: ce qu'on dit d'une sortie coupée : comment la lire en entier
 CUT_HINT = ("(Sortie coupée. Pour la lire en entier, écris-la dans un fichier de l'atelier — "
             "[\"sh\", \"-c\", \"ta commande > sortie.txt 2>&1\"] — puis lis ce fichier.)")
@@ -475,6 +491,13 @@ class Workshop(Protocol):
         """Retoucher un fichier texte par des fragments exacts, tous ou aucun (``vocab.textedit``, ADR 0344) ; rend
         (son chemin relatif, son nouveau texte). Un fragment introuvable ou trouvé plusieurs fois sans
         ``replace_all`` lève ``ValueError``, qui dit lequel, et le fichier reste intact."""
+        ...
+
+    async def search(self, project: int, pattern: str, *, path: str = ".", regex: bool = False,
+                     ignore_case: bool = False, context: int = 0) -> Found:
+        """Chercher un texte (``regex`` : une expression régulière étendue, comme ``grep -E``) dans ses fichiers
+        texte, nouveaux compris, sous ``path`` — jamais dans ``.venv``, ``node_modules``, les caches ni ce que git
+        ignore. Un chemin hors de l'atelier lève ``OutsideWorkshop`` ; un chemin absent, ``FileNotFoundError``."""
         ...
 
     async def run(self, project: int, argv: Sequence[str], *, timeout_s: float | None = None,

@@ -222,8 +222,8 @@ def kept(x: Mapping[str, Any], objective: int, ticket: int, born: frozenset[int]
 STEPS_SHOWN, STEP_SHOWN = 200, 160
 #: ce qu'un pas visait, lu dans les arguments de l'outil : le premier de ces noms qu'ils portent. Un chemin, une
 #: commande, une recherche, une adresse — **jamais un texte de contenu** (un titre, une note, un compte rendu, le
-#: texte d'une page : ADR 0292)
-STEP_KEYS = ("path", "argv", "command", "query", "url")
+#: texte d'une page : ADR 0292). Le motif d'une recherche passe avant son dossier : c'est lui qu'elle cherchait
+STEP_KEYS = ("pattern", "path", "argv", "command", "query", "url")
 
 
 def args_of(raw: Any) -> dict[str, Any]:

@@ -5674,6 +5674,27 @@ projects:
     read_range: "{path}, lignes {first} à {last} sur {total} :"
     read_empty: "{path} est vide."
     read_past: "{path} n'a que {total} lignes : rien à partir de là."
+    search: >-
+      Chercher un texte dans les fichiers du projet, nouveaux compris (jamais .venv, node_modules, les caches ni ce
+      que git ignore) : chaque ligne trouvée, « chemin:ligne:texte ». Plus rapide que de lire fichier par fichier,
+      et ne compte pas parmi tes commandes de ws_run.
+    search_label: Chercher dans les fichiers d'un projet
+    search_pattern: "le texte à chercher (exact, sauf regex)"
+    search_path: "un dossier ou un fichier du projet où chercher (vide : tout le projet)"
+    search_regex: "true : le motif est une expression régulière étendue, comme grep -E"
+    search_ignore_case: "true : sans tenir compte des majuscules"
+    search_context: "combien de lignes montrer avant et après chaque ligne trouvée (0 à 5)"
+    # {lines} : « 12 lignes » ; {files} : « 3 fichiers »
+    search_found: "Trouvé : {lines}, dans {files}."
+    # {shown} : combien des lignes trouvées sont montrées ; {count} : combien en tout
+    search_more: "(… {shown} montrées sur {count} : précise le motif, ou cherche dans un dossier plus petit)"
+    search_partial: "(la recherche s'est arrêtée avant la fin : il y en a peut-être d'autres)"
+    search_none: Rien trouvé.
+    search_stopped: "La recherche s'est arrêtée avant d'avoir trouvé quoi que ce soit : cherche dans un dossier plus petit."
+    # un chemin d'une vue (liens/<n>/). {id} : le numéro du projet lu
+    search_view: >-
+      La vue de l'atelier du projet n° {id} ne se cherche pas ici : lance plutôt une recherche avec ws_run, par
+      exemple ["grep", "-rn", "le motif", "liens/{id}"].
     write: Écrire (ou remplacer) un fichier du projet.
     write_label: Écrire un fichier d'un projet
     # {path} : le fichier ; {size} : sa taille en caractères

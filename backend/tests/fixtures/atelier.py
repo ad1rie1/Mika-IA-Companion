@@ -32,6 +32,7 @@ from mika.ports.workshop import (
     Change,
     Commit,
     FileDiff,
+    Found,
     History,
     Hosted,
     OutsideWorkshop,
@@ -41,6 +42,7 @@ from mika.ports.workshop import (
     View,
     view_place,
 )
+from mika.vocab.textedit import apply_edits
 
 #: l'instant d'un commit en mémoire (il n'a pas d'horloge : il compte)
 STAMP = 1_790_000_000_000_000
@@ -114,8 +116,29 @@ class Atelier:
         self.commits_.setdefault(project, [(full_sha(project, 0, "a"), "atelier ouvert")])
         return path
 
-    async def edit(self, project: int, path: str, old: str, new: str) -> str:
-        return await self.write(project, path, self.files[project][path].replace(old, new))
+    async def edit(self, project: int, path: str, edits) -> tuple[str, str]:
+        self._check(path)
+        if path not in self.files.get(project, {}):
+            raise FileNotFoundError(f"{path} n'existe pas dans l'atelier")
+        text, problem = apply_edits(self.files[project][path], edits, "ws_read")
+        if problem:
+            raise ValueError(problem)
+        return await self.write(project, path, text), text
+
+    async def search(self, project: int, pattern: str, *, path: str = ".", regex: bool = False,
+                     ignore_case: bool = False, context: int = 0) -> Found:
+        """Comme ``git grep -n`` sur ses fichiers en mémoire, sans contexte."""
+        self._check(path)
+        prefix = "" if path in (".", "") else path.strip("/")
+        files = {p: t for p, t in sorted(self.files.get(project, {}).items())
+                 if not prefix or p == prefix or p.startswith(prefix + "/")}
+        if prefix and not files:
+            raise FileNotFoundError(f"{path} n'existe pas dans l'atelier")
+        flags = re.IGNORECASE if ignore_case else 0
+        wanted = re.compile(pattern if regex else re.escape(pattern), flags)
+        lines = [f"{p}:{n}:{line}" for p, t in files.items() for n, line in enumerate(t.splitlines(), 1)
+                 if wanted.search(line)]
+        return Found(tuple(lines), len(lines), len({ln.split(":", 1)[0] for ln in lines}), len(lines))
 
     async def write_bytes(self, project: int, path: str, data: bytes) -> str:
         return await self.write(project, path, data.decode("latin-1"))

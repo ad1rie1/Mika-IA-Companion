@@ -138,6 +138,7 @@ from mika.ports.workshop import (
     Commit,
     DiffLine,
     FileDiff,
+    Found,
     History,
     Hunk,
     Joined,
@@ -221,6 +222,9 @@ REMOTE_TIMEOUT_S = 180.0
 _HUNK = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 BRANCHES_MAX = 100
 BODY_MAX_CHARS = 4000
+#: une recherche (``search``) : les lignes qu'elle montre au plus, la longueur d'une ligne montrée, son délai
+SEARCH_SHOWN, SEARCH_LINE_MAX, SEARCH_TIMEOUT_S = 200, 300, 20.0
+_SEARCH_LINE = re.compile(r"^(\d+)([:-])(.*)$", re.DOTALL)
 _BINARY_PEEK = 8000
 #: l'environnement de tout git de l'atelier : aucune configuration globale ni système, une maison éphémère
 _GIT_ENV = {"HOME": "/tmp", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
@@ -617,6 +621,53 @@ class BwrapWorkshop:
         target.write_bytes(changed.encode("utf-8"))
         self._grew(project, len(changed.encode()) - len(text.encode()))
         return self._rel(project, target), changed
+
+    async def search(self, project: int, pattern: str, *, path: str = ".", regex: bool = False,
+                     ignore_case: bool = False, context: int = 0) -> Found:
+        """``git grep``, dans la cage comme les autres git de l'atelier : ses fichiers texte suivis et nouveaux,
+        jamais ce que git ignore (``.venv``, ``node_modules``, les caches, ses secrets) ; sans dépôt, les mêmes
+        règles par ``--no-index``. Sa sortie se lit par fichier (``--heading``) : une ligne qui correspond
+        (``12:``) ne se confond pas avec son contexte (``12-``), quel que soit le nom du fichier."""
+        target = self.path(project, path or ".")
+        if not target.exists():
+            raise FileNotFoundError(f"{path} n'existe pas dans {self.place}")
+        rel = self._rel(project, target)
+        scope = [f":(literal){rel}"] if rel != "." else []
+        noise = [f":(exclude,glob)**/{name}/**" for name in (HOME_DIRNAME, *NOISE)]
+        where = ["--untracked"] if self._has_git(project) else ["--no-index", "--exclude-standard"]
+        how = ["-E" if regex else "-F", *(["-i"] if ignore_case else []), *([f"-C{context}"] if context else [])]
+        r = await self._git(project, "-c", "core.quotepath=off", "grep", *where, "-n", "-I", "--no-color",
+                            "--heading", "--break", *how, "-e", pattern, "--", *scope, *noise,
+                            timeout_s=SEARCH_TIMEOUT_S, clip=False)
+        if r.refused:
+            return Found(refused=r.refused)
+        if r.returncode not in (0, 1) and not r.timed_out and not r.truncated:
+            return Found(refused=(r.stderr.strip().splitlines() or [f"code {r.returncode}"])[0][:300])
+        lines: list[str] = []
+        matches, files, shown_matches, name, counted = 0, 0, 0, "", False
+        for raw in r.stdout.splitlines():
+            if not raw:  # entre deux fichiers (``--break``) : la ligne suivante nomme le fichier
+                name = ""
+                continue
+            if not name:
+                name, counted = raw, False
+                continue
+            if raw == "--":
+                shown = "--"
+            elif (m := _SEARCH_LINE.match(raw)) is None:
+                continue
+            else:
+                text = m.group(3)
+                text = text if len(text) <= SEARCH_LINE_MAX else text[:SEARCH_LINE_MAX] + " …"
+                shown = f"{name}{m.group(2)}{m.group(1)}{m.group(2)}{text}"
+                if m.group(2) == ":":
+                    matches += 1
+                    files += 0 if counted else 1
+                    counted = True
+                    shown_matches += len(lines) < SEARCH_SHOWN
+            if len(lines) < SEARCH_SHOWN:
+                lines.append(shown)
+        return Found(tuple(lines), matches, files, shown_matches, complete=not (r.timed_out or r.truncated))
 
     # ── l'exécution ──
     def _visible(self, program: str, root: Path) -> str | None:
