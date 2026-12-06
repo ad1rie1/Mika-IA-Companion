@@ -8,7 +8,12 @@ lui as promis » — un outil qui relit ce qui est sous ses yeux l'invite à dir
 Ce que la recherche trouve passe le verdict de ``hearing.py`` devant qui
 demande, comme le rappel ; elle se classe comme lui (``recall.py`` :
 ``relevance``, ``topic``, ce qui n'appartient qu'à eux) et se dit avec les
-mots d'une ligne (``lines.py``)."""
+mots d'une ligne (``lines.py``).
+
+Ce qu'un outil ne peut pas faire (pas d'index, une promesse introuvable ou
+dite tenue avant son jour) est un refus (``ToolResult(ok=False)``) : la trace
+et le mode pro le montrent en échec, et rien n'en fait une preuve. « Rien
+trouvé » reste une réponse."""
 
 from __future__ import annotations
 
@@ -27,6 +32,7 @@ from mika.faculties.memory.params import params
 from mika.faculties.memory.promises import kept_too_early
 from mika.faculties.memory.recall import about_us, between_us, relevance, topic
 from mika.faculties.memory.salience import age_words, tag
+from mika.kernel.faculty import ToolResult
 from mika.ports.sql import alias_of
 from mika.vocab.affect import facets
 from mika.vocab.episodes import CONVERSATIONAL, WORKING
@@ -57,11 +63,11 @@ MEMORY.bundle("memory", phrase("memory.tools.bundle"))
 @MEMORY.tool("memory_search", description=phrase("memory.tools.search.description"),
              label=phrase("memory.tools.search.label"), args=SearchArgs, bundle="memory",
              episodes=[*CONVERSATIONAL, *WORKING])
-async def memory_search(args: SearchArgs, ctx: Any) -> str:
+async def memory_search(args: SearchArgs, ctx: Any) -> str | ToolResult:
     vectors, store = ctx.ports.get("vectors"), ctx.ports.get("store")
     frame, aud = ctx.frame, ctx.frame.audience
     if vectors is None or store is None or aud is None:
-        return phrase("memory.tools.search.unavailable")
+        return ToolResult(ok=False, content=phrase("memory.tools.search.unavailable"))
     p = params(frame.env.params_of("memory", frame.root))
     ep = frame.episode
     person = frame.get(identity_c.PERSON(ep.target)) if ep is not None and ep.target else None
@@ -160,7 +166,7 @@ async def _by_feeling(args: SearchArgs, emotions: list[str], ctx: Any, person: s
 @MEMORY.tool("memory_promise_done", acts=True, description=phrase("memory.tools.promise_done.description"),
              label=phrase("memory.tools.promise_done.label"), args=PromiseArgs,
              bundle="memory", episodes=CONVERSATIONAL)
-async def memory_promise_done(args: PromiseArgs, ctx: Any) -> str:
+async def memory_promise_done(args: PromiseArgs, ctx: Any) -> str | ToolResult:
     resolve, _ = identity_c.resolvers(ctx.frame.get)
     state = ctx.frame.state("memory")
     promise = state.promises.get(args.promise)
@@ -168,10 +174,11 @@ async def memory_promise_done(args: PromiseArgs, ctx: Any) -> str:
     person = ctx.frame.get(identity_c.PERSON(ep.target)) if ep is not None and ep.target else None
     # une promesse faite à une adresse reliée depuis à cette personne lui a été faite
     if promise is None or (person is not None and resolve(promise.to) != person):
-        return phrase("memory.tools.promise_done.not_found")
+        return ToolResult(ok=False, content=phrase("memory.tools.promise_done.not_found"))
     if args.status == c.HONORED and promise.due is not None and kept_too_early(promise, ctx.frame.now, ctx.frame):
         # la règle de la consolidation (ADR 0052) : la veille, « je te le rappellerai » n'est pas la tenir
-        return phrase("memory.tools.promise_done.too_early", when=when_words(promise.due, ctx.frame))
+        return ToolResult(ok=False, content=phrase("memory.tools.promise_done.too_early",
+                                                   when=when_words(promise.due, ctx.frame)))
     await ctx.emit(c.PROMISE_RESOLVED.draft(promise=args.promise, status=args.status, by=c.TOOL_BY))
     if args.status == c.HONORED:
         return phrase("memory.tools.promise_done.honored")

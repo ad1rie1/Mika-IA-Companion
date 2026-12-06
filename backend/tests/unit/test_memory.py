@@ -9,11 +9,15 @@ from __future__ import annotations
 
 import asyncio
 import re
+from datetime import UTC, datetime
+from types import SimpleNamespace as NS
 
 import pytest
 
 from mika.contracts import memory as memory_c
+from mika.faculties.memory.tools import PromiseArgs, SearchArgs, memory_promise_done, memory_search
 from mika.kernel.clock import DAY, US
+from mika.kernel.faculty import ToolResult
 from mika.sim.clock import run_virtual
 from mika.sim.llm.persona import PersonaSimLLM
 from tests.fixtures.mika import AFTERNOON, boot, build, connect, said
@@ -280,6 +284,28 @@ def test_a_promise_is_noticed_shown_to_its_person_only_and_resolved_by_tool(tmp_
     assert any("CE QUE TU LUI AS PROMIS" in r.messages[-1].content for r in replies if r.meta.get("target") == "user_2")
     resolved = [e.data for e in events_of(kernel, "memory.promise_resolved")]
     assert resolved and resolved[0].status == "honored" and resolved[0].by == "tool"
+
+
+async def test_what_her_memory_tools_cannot_do_is_an_error_not_an_answer():
+    """Chercher sans index, clore une promesse introuvable, ou la dire tenue avant son jour : un refus
+    (``ok=False``), que la trace et le mode pro montrent en échec — pas une réponse réussie, ni une preuve."""
+    now = int(datetime(2026, 10, 8, 12, tzinfo=UTC).timestamp() * US)
+    tomorrow = NS(to="user_2", due=now + DAY, implicit_due=False)
+    emitted: list = []
+
+    async def emit(draft):
+        emitted.append(draft)
+
+    frame = NS(now=now, audience=None, episode=NS(target="user_2"), state=lambda owner: NS(promises={7: tomorrow}),
+               get=lambda key: key.arg if key.name == "identity.person" else None,
+               local=lambda at=None: datetime.fromtimestamp((now if at is None else at) / US, tz=UTC))
+    ctx = NS(frame=frame, ports={}, emit=emit)
+    searched = await memory_search(SearchArgs(query="le concert"), ctx)
+    unknown = await memory_promise_done(PromiseArgs(promise=8, status="honored"), ctx)
+    early = await memory_promise_done(PromiseArgs(promise=7, status="honored"), ctx)
+    for got in (searched, unknown, early):
+        assert isinstance(got, ToolResult) and not got.ok and got.content
+    assert "demain" in early.content and emitted == []
 
 
 # ── Oubli, reconstruction, sommeil, rappel qui renforce ───────────────────
