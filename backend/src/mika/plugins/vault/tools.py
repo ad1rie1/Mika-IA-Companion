@@ -12,7 +12,11 @@ jamais une valeur.
   quelqu'un d'autre qui ne l'a pas, une carte d'accord chez le propriétaire (``vault.pass``) : refuser, partager
   durablement, ou une carte de 24 h. **Le code 2FA** (``vault_code``) : de même, la note ``vault_code``.
 - **Ranger** (``vault_store``) : une entrée neuve dans le coffre de qui le lui demande, dont le serveur tire la valeur
-  (``vault.store``, après le commit) ; elle ne la voit pas, et la lui passe une fois rangée.
+  (``vault.store``, après le commit) ; elle ne la voit pas, et la lui passe une fois rangée. Un nom qu'une de ses
+  entrées porte déjà ne se range pas une seconde fois : elle la renouvelle.
+- **Renouveler** (``vault_rotate``) : une de ses entrées (un identifiant, une clé d'API), à sa demande, comme ranger —
+  le serveur tire la valeur neuve, l'ancienne va à ses versions (``vault.rotate``) ; elle n'en voit aucune, et lui
+  passe l'entrée une fois faite.
 - Ses phrases sont dans sa voix (``vault.*``).
 """
 
@@ -29,13 +33,13 @@ from mika.contracts import identity as identity_c
 from mika.contracts import runtime as rt
 from mika.contracts import social as social_c
 from mika.contracts import vault as vault_c
-from mika.contracts.vault import NOTE_CODE, NOTE_PASS, PASS, STORE, decider_of, note_ref
+from mika.contracts.vault import NOTE_CODE, NOTE_PASS, PASS, ROTATE, STORE, decider_of, note_ref
 from mika.kernel.events import Content
 from mika.kernel.faculty import ToolResult
 from mika.kernel.frame import Frame
 from mika.kernel.text import fold
 from mika.plugins.vault import BUNDLE, OWNER, VAULT, params_of
-from mika.plugins.vault.cards import NAME_SHOWN, name_of, preview_pass, preview_store
+from mika.plugins.vault.cards import NAME_SHOWN, name_of, preview_pass, preview_rotate, preview_store
 from mika.plugins.vault.rights import Here, has_account, here, offered, person_in_front, reach
 from mika.ports.preprocess import inert
 from mika.ports.vault import (
@@ -67,8 +71,10 @@ from mika.vocab.rights import closeness_of, rights_of
 log = logging.getLogger("mika.vault")
 
 EPISODES = [Kind.REPLY]
-#: ses appels par épisode : chercher ; faire passer, le code ; ranger
+#: ses appels par épisode : chercher ; faire passer, le code ; ranger, renouveler
 SEARCH_CALLS, PASS_CALLS, STORE_CALLS = 4, 3, 2
+#: les sortes d'entrées qu'elle renouvelle : celles dont la valeur est un mot de passe ou une clé tirés
+ROTATED_KINDS = (LOGIN, KEY)
 #: au plus tant d'entrées montrées d'une recherche
 SHOWN_MAX = 30
 #: ranger : elle attend au plus tant de secondes que ce soit fait avant de rendre la main
@@ -320,16 +326,26 @@ async def vault_code(args: CodeArgs, ctx: Any) -> Any:
 # ── ranger ────────────────────────────────────────────────────────────────
 
 
-class StoreArgs(BaseModel):
+class RecipeArgs(BaseModel):
+    """Ce que le serveur tire : des caractères ou une phrase de passe."""
+
+    passphrase: bool = Field(default=False, description=phrase("vault.tools.args.passphrase"))
+    length: int = Field(default=20, ge=LENGTH_MIN, le=LENGTH_MAX, description=phrase("vault.tools.args.length"))
+    words: int = Field(default=5, ge=WORDS_MIN, le=WORDS_MAX, description=phrase("vault.tools.args.words"))
+    symbols: bool = Field(default=True, description=phrase("vault.tools.args.symbols"))
+
+
+class StoreArgs(RecipeArgs):
     name: str = Field(min_length=1, max_length=NAME_MAX, description=phrase("vault.tools.args.name"))
     sites: list[str] = Field(default_factory=list, max_length=SITES_MAX, description=phrase("vault.tools.args.sites"))
     login: str = Field(default="", max_length=LOGIN_MAX, description=phrase("vault.tools.args.login"))
     category: str = Field(default="", max_length=80, description=phrase("vault.tools.args.category"))
     kind: Literal["login", "cle"] = Field(default="login", description=phrase("vault.tools.args.kind"))
-    passphrase: bool = Field(default=False, description=phrase("vault.tools.args.passphrase"))
-    length: int = Field(default=20, ge=LENGTH_MIN, le=LENGTH_MAX, description=phrase("vault.tools.args.length"))
-    words: int = Field(default=5, ge=WORDS_MIN, le=WORDS_MAX, description=phrase("vault.tools.args.words"))
-    symbols: bool = Field(default=True, description=phrase("vault.tools.args.symbols"))
+
+
+def _recipe(args: RecipeArgs) -> dict[str, Any]:
+    return {"kind": PASSPHRASE if args.passphrase else CHARACTERS, "length": args.length, "words": args.words,
+            "symbols": args.symbols}
 
 
 def _category_named(store: Any, owner: str, wanted: str) -> Category | None | ToolResult:
@@ -345,6 +361,7 @@ def _category_named(store: Any, owner: str, wanted: str) -> Category | None | To
 
 
 def _stored(frame: Frame, proposal: int) -> bool:
+    """Une entrée rangée ou renouvelée, et passée ; ou ratée."""
     req = frame.state(OWNER).requests.get(proposal)
     return req is not None and (req.status == rt.FAILED or (req.status == rt.ANSWERED
                                                              and proposal in frame.state(OWNER).passes))
@@ -364,11 +381,13 @@ async def vault_store(args: StoreArgs, ctx: Any) -> Any:
     category = _category_named(desk.store, desk.person, args.category)
     if isinstance(category, ToolResult):
         return category
-    recipe = {"kind": PASSPHRASE if args.passphrase else CHARACTERS, "length": args.length, "words": args.words,
-              "symbols": args.symbols}
+    # un nom qu'une de ses entrées porte déjà (qu'elle connaît : une invisible ne se trahit pas) : la renouveler
+    twin = next((h.entry for h in desk.visible() if h.owned and fold(h.entry.name) == fold(args.name.strip())), None)
+    if twin is not None:
+        return _refused(phrase("vault.tools.store.exists", name=_name(twin), key=twin.key))
     payload: dict[str, Any] = {"owner": desk.person, "name": args.name.strip(), "kind": KEY if args.kind == KEY
                                else LOGIN, "sites": sites, "login": args.login.strip(),
-                               "category": category.id if category is not None else 0, "recipe": recipe,
+                               "category": category.id if category is not None else 0, "recipe": _recipe(args),
                                "handle": desk.target, "target": desk.target}
     shown = preview_store(payload, ctx.ports)
     if shown.blocked:
@@ -397,5 +416,50 @@ async def vault_store(args: StoreArgs, ctx: Any) -> Any:
                                      category=where), proof=True, attach=attach, floor=FLOOR)
 
 
-__all__ = ["EPISODES", "FLOOR", "SHOWN_MAX", "CodeArgs", "PassArgs", "SearchArgs", "StoreArgs", "entry_lines",
-           "vault_code", "vault_pass", "vault_search", "vault_store"]
+# ── renouveler ────────────────────────────────────────────────────────────
+
+
+class RotateArgs(RecipeArgs):
+    entry: str = Field(min_length=1, max_length=200, description=phrase("vault.tools.args.entry"))
+
+
+@VAULT.tool("vault_rotate", acts=True, description=phrase("vault.tools.rotate.description"),
+            label=phrase("vault.tools.rotate.label"), args=RotateArgs, bundle=BUNDLE, episodes=EPISODES,
+            max_calls_per_episode=STORE_CALLS, owner_only=True, owned=offered, outside=True, needs="vault")
+async def vault_rotate(args: RotateArgs, ctx: Any) -> Any:
+    desk = _open(ctx)
+    if isinstance(desk, ToolResult):
+        return desk
+    h = _find(desk, args.entry)
+    if isinstance(h, ToolResult):
+        return h
+    e = h.entry
+    if not h.owned:  # le coffre d'un autre : à lui de le renouveler
+        return _refused(phrase("vault.tools.rotate.not_yours", name=_name(e), owner=name_of(desk.frame, e.owner)))
+    if e.kind not in ROTATED_KINDS:
+        return _refused(phrase("vault.tools.rotate.kind", name=_name(e)))
+    payload: dict[str, Any] = {"entry": e.id, "owner": e.owner, "recipe": _recipe(args), "handle": desk.target,
+                               "target": desk.target}
+    shown = preview_rotate(payload, ctx.ports)
+    if shown.blocked:
+        return _refused(phrase("vault.tools.blocked", why=inert(shown.blocked, 200)))
+    payload["_apercu"] = shown.digest
+    commit = await ctx.propose(rt.EFFECT_PROPOSED.draft(
+        capability=ROTATE, owner=OWNER, args_json=json.dumps(payload, ensure_ascii=False, sort_keys=True),
+        summary=Content.of(phrase("vault.cards.rotate.title", name=_name(e))[:400], level=int(Sensitivity.PERSONAL)),
+        approval=False, context=f"coffre:{e.id}", about=(desk.target,)))
+    proposal = commit.seqs[-1]
+    attach = (note_ref(NOTE_PASS, proposal),)
+    done = await ctx.until(lambda f: _stored(f, proposal), WAIT_S)
+    frame = done or ctx.mind.frame()
+    req = frame.state(OWNER).requests.get(proposal)
+    if req is not None and req.status == rt.FAILED:
+        return _refused(phrase("vault.tools.rotate.failed", why=inert(req.why, 300) or "—"))
+    if proposal not in frame.state(OWNER).passes:
+        return ToolResult(content=phrase("vault.tools.rotate.sent", name=_name(e)), proof=True, attach=attach)
+    return ToolResult(content=phrase("vault.tools.rotate.done", name=_name(e)), proof=True, attach=attach, floor=FLOOR)
+
+
+__all__ = ["EPISODES", "FLOOR", "ROTATED_KINDS", "SHOWN_MAX", "CodeArgs", "PassArgs", "RecipeArgs", "RotateArgs",
+           "SearchArgs", "StoreArgs", "entry_lines", "vault_code", "vault_pass", "vault_rotate", "vault_search",
+           "vault_store"]

@@ -8,7 +8,8 @@
   pas : une carte d'accord chez le propriétaire, puis chacune des trois issues — refuser, accepter (une carte de
   24 h dans la base), partager durablement (un partage, et la carte lui va comme à qui l'a) ; sans décision, la
   demande expire ;
-- ``vault_code`` : la note ``vault_code`` ; ``vault_store`` : une entrée rangée, sa valeur tirée par le serveur ;
+- ``vault_code`` : la note ``vault_code`` ; ``vault_store`` : une entrée rangée, sa valeur tirée par le serveur (un
+  nom qu'elle a déjà : refusé) ; ``vault_rotate`` : une entrée à elle renouvelée, l'ancienne valeur en version ;
 - **aucune valeur** (ni le mot de passe, ni les notes, ni la graine 2FA, ni un champ scellé, ni ce que le serveur a
   tiré) n'est dans le journal, dans ce que ses outils lui ont rendu, dans ses prompts, dans une carte d'accord, ni
   dans ses paramètres.
@@ -36,6 +37,7 @@ from mika.ports.vault import (
     ALONE,
     ASKED,
     CARD_GIVEN,
+    EDIT,
     INVISIBLE,
     KNOWS,
     LINK_APP,
@@ -59,7 +61,7 @@ from tests.fixtures import backend
 from tests.fixtures.mika import AFTERNOON, befriend, boot, build, connect, said
 
 LEA, JULIEN, MARC = "user_2", "user_3", "user_4"
-VAULT_TOOLS = {"vault_search", "vault_pass", "vault_code", "vault_store"}
+VAULT_TOOLS = {"vault_search", "vault_pass", "vault_code", "vault_store", "vault_rotate"}
 #: ce qu'on cherchera partout où une valeur n'a rien à faire
 MARK = "s3cr3t-du-coffre"
 SEED = "JBSWY3DPEHPK3PXP"
@@ -483,6 +485,41 @@ def test_storing_ranges_an_entry_whose_value_the_server_draws(tmp_path):
     assert "C'est rangé" in said_then and "wi-fi-invites" in said_then
     assert [(n.kind, n.text, n.ref) for n in notes] == [(vault_c.NOTE_PASS, "Wi-Fi invités", f"e{stored.id}")]
     assert value not in journal and value not in read
+
+
+def test_renewing_draws_a_new_value_keeps_the_old_one_and_a_name_she_has_is_not_stored_twice(tmp_path):
+    """« Change le mot de passe du wifi » : le serveur tire la valeur neuve, l'ancienne reste en version (on peut la
+    reprendre), la carte part avec sa parole et elle ne voit aucune des deux. Ranger un nom qu'elle a déjà : refusé,
+    rien de rangé. Le coffre d'un autre, même partagé « modifier », ne se renouvelle pas ici."""
+    async def scenario(w: World):
+        made, me = seed(w.store), Act(LEA, VIA_WEB)
+        netflix = w.store.create(JULIEN, EntryDraft(name="Netflix", key="netflix", secret=f"{MARK}-netflix",
+                                                    level=KNOWS), Act(JULIEN, VIA_WEB))
+        w.store.share(JULIEN, LEA, EDIT, Act(JULIEN, VIA_WEB), entry=netflix.id)
+        w.script.calls = {"range": ("vault_store", {"name": "wi-fi Maison"})}
+        await ask(w, LEA, "range un mot de passe neuf pour le wi-fi maison")
+        twice, entries = tool_said(w.llm), len(w.store.entries(LEA))
+        w.script.calls = {"Netflix": ("vault_rotate", {"entry": "netflix"})}
+        await ask(w, LEA, "renouvelle le Netflix")
+        theirs = tool_said(w.llm)
+        w.script.calls = {"wifi": ("vault_rotate", {"entry": "wifi", "passphrase": True, "words": 4})}
+        await ask(w, LEA, "renouvelle le mot de passe du wifi")
+        said_then = tool_said(w.llm)
+        notes = w.port.notes(list(last_attachments(w, LEA)))
+        value = w.store.unseal(made["wifi"].id, me)
+        (old,) = w.store.versions(made["wifi"].id)
+        back = w.store.unseal(w.store.restore(made["wifi"].id, old.id, me).id, me)
+        kept = w.store.unseal(netflix.id, Act(JULIEN, VIA_WEB))
+        return (made, twice, entries, theirs, said_then, notes, value, back, kept, everything(w.kernel),
+                tools_read(w.llm))
+
+    made, twice, entries, theirs, said_then, notes, value, back, kept, journal, read = live(tmp_path, scenario)
+    assert "déjà « Wi-Fi maison » (clé wifi)" in twice and "vault_rotate" in twice and entries == 3
+    assert "à Julien" in theirs and kept == f"{MARK}-netflix"
+    assert "C'est renouvelé" in said_then
+    assert [(n.kind, n.text, n.ref) for n in notes] == [(vault_c.NOTE_PASS, "Wi-Fi maison", f"e{made['wifi'].id}")]
+    assert value.count("-") >= 3 and MARK not in value and back == f"{MARK}-wifi"
+    assert value not in journal and value not in read and MARK not in journal and MARK not in read
 
 
 def test_no_value_ever_reaches_the_journal_her_tools_or_her_params(tmp_path):

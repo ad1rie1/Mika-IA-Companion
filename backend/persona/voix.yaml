@@ -9009,7 +9009,7 @@ agenda:
 vault:
 
   # Le lot d'outils, tel qu'il est décrit dans la liste des outils qu'elle peut charger.
-  bundle: "le coffre de mots de passe de la personne qui te parle : chercher une entrée, la lui faire passer (ou à quelqu'un, sur son accord), lui passer un code 2FA, ranger un mot de passe que le serveur génère"
+  bundle: "le coffre de mots de passe de la personne qui te parle : chercher une entrée, la lui faire passer (ou à quelqu'un, sur son accord), lui passer un code 2FA, ranger un mot de passe que le serveur génère, ou en renouveler un"
 
   tools:
     # Ce qu'ils répondent quand rien ne sert ici.
@@ -9080,6 +9080,22 @@ vault:
       # {name} : la catégorie demandée ; {names} : les siennes
       unknown_category: "Pas de catégorie « {name} » dans son coffre ; les siennes : {names}."
       bad_site: "Un site ne se lit pas : {why}."
+      # {name} : l'entrée qui porte déjà ce nom ; {key} : sa clé
+      exists: "Son coffre a déjà « {name} » (clé {key}) : rien n'est rangé. Pour lui donner un mot de passe neuf, renouvelle-la (vault_rotate) ; sinon, un autre nom."
+    rotate:
+      description: >-
+        Renouveler le mot de passe (ou la clé d'API) d'une entrée de son coffre à elle, quand elle te le demande : le
+        serveur en tire un neuf (des caractères : length, symbols ; ou une phrase de passe : passphrase, words) ;
+        l'ancien reste dans ses versions, elle peut le reprendre. Tu ne vois ni l'un ni l'autre ; une fois fait, la
+        carte part avec ton message. Rappelle-lui de le changer aussi sur le site.
+      label: Renouveler un mot de passe de ton coffre
+      # {name} : l'entrée
+      done: "C'est renouvelé : « {name} » a un mot de passe neuf, tiré par le serveur ; l'ancien reste dans ses versions. La carte part avec ton message, tu ne vois ni l'un ni l'autre : qu'elle le change aussi sur le site."
+      sent: "C'est en train de se renouveler : « {name} ». La carte partira avec ton message."
+      failed: "Ça n'a pas pu se renouveler : {why}."
+      # {name} : l'entrée ; {owner} : à qui elle est
+      not_yours: "« {name} » est à {owner} : c'est à lui ou elle de la renouveler, depuis son coffre."
+      kind: "« {name} » n'a pas de mot de passe que le serveur tire : une note sécurisée ou une clé SSH ne se renouvelle pas ici."
 
     # Ce que disent les arguments de ses outils.
     args:
@@ -9138,6 +9154,14 @@ vault:
       limited: "{who} ne l'a pas en partage : une carte dans son chat, valable {hours} h, servie à sa session par le serveur."
       held: "{who} l'a déjà : la carte s'ouvre à sa session, comme son coffre."
       keep: "Mika n'en voit rien ; elle se souviendra seulement de l'avoir passée."
+    rotate:
+      capability: Renouveler le mot de passe d'une entrée, tiré par le serveur.
+      # {name} : l'entrée
+      title: "Renouveler le mot de passe de « {name} »"
+      # {name} : l'entrée ; {who} : à qui est le coffre
+      what: "Renouveler « {name} », dans le coffre de {who} : un mot de passe neuf, tiré par le serveur."
+      kept: "L'ancien reste dans ses versions : on peut le reprendre."
+      sites: "À changer aussi sur ses sites : {sites}"
     store:
       capability: Ranger une entrée dont le serveur génère le mot de passe.
       # {name} : l'entrée

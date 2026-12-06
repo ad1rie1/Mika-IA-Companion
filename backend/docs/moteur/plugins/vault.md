@@ -1,8 +1,8 @@
 # Le plugin `vault` : le coffre de mots de passe
 
 Ce que Mika fait du coffre de chacun : savoir ce qu'elle a le droit d'en connaître, faire passer une entrée ou un
-code 2FA, ranger un mot de passe que le serveur génère, demander l'accord du propriétaire — sans jamais voir une
-valeur. Le coffre lui-même (la base, les scellés, les versions, l'historique, l'import) est l'adaptateur.
+code 2FA, ranger ou renouveler un mot de passe que le serveur génère, demander l'accord du propriétaire — sans
+jamais voir une valeur. Le coffre lui-même (la base, les scellés, les versions, l'historique, l'import) est l'adaptateur.
 
 | | |
 |---|---|
@@ -57,7 +57,11 @@ valeur. Le coffre lui-même (la base, les scellés, les versions, l'historique, 
   rien à faire ; à quelqu'un qui ne l'a pas, la carte d'accord chez le propriétaire.
 - `vault_code` : la note `vault_code` ; le serveur calcule le code quand la personne l'ouvre.
 - `vault_store` : une entrée neuve dans le coffre de qui le demande, sa valeur tirée par le serveur (`vault.store`,
-  après le commit), puis passée.
+  après le commit), puis passée. Un nom qu'une de ses entrées connues porte déjà est refusé : elle la renouvelle (une
+  entrée invisible ne se trahit pas).
+- `vault_rotate` : une entrée à elle (un identifiant, une clé d'API), à sa demande comme ranger ; le serveur tire la
+  valeur neuve, l'ancienne va aux versions (`vault.rotate`), puis l'entrée est passée. Pas le coffre d'un autre, même
+  partagé « modifier ».
 - Offerts à qui est reconnu en tête-à-tête (`rights.offered`), sous le port `vault`.
 
 ## Ses capacités et leurs cartes (`cards.py`)
@@ -65,6 +69,7 @@ valeur. Le coffre lui-même (la base, les scellés, les versions, l'historique, 
 - `vault.pass` : accepté, une carte à usage limité (`give_card`, `card_us`) ; à qui l'a déjà, rien à écrire. Revient
   au journal en `vault.passed` (la carte, le nom de l'entrée en contenu).
 - `vault.store` : l'entrée créée, puis `vault.stored` et `vault.passed`.
+- `vault.rotate` : la valeur neuve tirée par le serveur (`VaultPort.edit`), l'ancienne en version, puis `vault.passed`.
 - `vault.link` : l'app acceptée sur l'entrée (« Qui s'en sert »). `vault.use` : cet usage-là, inscrit à l'historique.
 - L'historique de l'entrée garde chaque demande (en attente, refusée, au nom du délai) et chaque passage, par un
   effet après le commit. `vault.expire` refuse au nom du délai ce qui reste sans accord.

@@ -9,9 +9,10 @@ publics, les notes de ses paroles, et de quoi demander pour une app un accord su
   sa sorte (``RIGHTS_SORT``, ``Rights.sort``), par ressource (``entry_resource``, ``category_resource``) ; leur calcul
   est dans son plugin (``plugins/vault/rights.py``, ADR 0316).
 - **Ses capacités** (ce qui sort après le commit, sur accord s'il le faut) : faire passer une entrée (``PASS`` : une
-  carte du chat), en ranger une dont le serveur tire la valeur (``STORE``), accepter une app sur une entrée (``LINK``),
-  un usage d'une entrée réglée « Sur ton accord » (``USE``). Aucune n'emporte une valeur : leurs arguments nomment une
-  entrée, une personne, une app, un hôte.
+  carte du chat), en ranger une dont le serveur tire la valeur (``STORE``), en renouveler une, le serveur tirant sa
+  valeur neuve (``ROTATE`` : l'ancienne va à ses versions), accepter une app sur une entrée (``LINK``), un usage d'une
+  entrée réglée « Sur ton accord » (``USE``). Aucune n'emporte une valeur : leurs arguments nomment une entrée, une
+  personne, une app, un hôte, une recette.
 - **Ses événements publics**, sans aucune valeur : une carte passée (``PASSED`` : le nom de l'entrée en contenu,
   l'oubli l'atteint), une entrée rangée par elle (``STORED``). Où en est une demande (``REQUEST``) : un fait, que la
   Forge lit pour savoir si l'app peut continuer.
@@ -85,13 +86,15 @@ def resource_of(key: str) -> tuple[str, int] | None:
 # ── ses capacités ───────────────────────────────────────────────────────────
 
 #: faire passer une entrée (une carte du chat : son nom, et ce que l'API sert à la session de qui l'ouvre) ; ranger
-#: une entrée dont le serveur tire la valeur ; accepter une app sur une entrée ; un usage sur accord
-PASS, STORE, LINK, USE = f"{OWNER}.pass", f"{OWNER}.store", f"{OWNER}.link", f"{OWNER}.use"
-CAPABILITIES = (PASS, STORE, LINK, USE)
+#: une entrée dont le serveur tire la valeur ; en renouveler une ; accepter une app sur une entrée ; un usage sur accord
+PASS, STORE, ROTATE = f"{OWNER}.pass", f"{OWNER}.store", f"{OWNER}.rotate"
+LINK, USE = f"{OWNER}.link", f"{OWNER}.use"
+CAPABILITIES = (PASS, STORE, ROTATE, LINK, USE)
 #: ce qui fait l'empreinte qu'on accepte, par capacité (avec qui décide : ``rt.call_digest``)
 PINNED = {
     PASS: ("entry", "person", "code"),
     STORE: ("name", "owner", "kind", "sites", "login", "category", "recipe"),
+    ROTATE: ("entry", "owner", "recipe"),
     LINK: ("entry", "app"),
     USE: ("entry", "app", "host", "what"),
 }
@@ -103,7 +106,8 @@ APP_MAX, HOST_MAX, WHAT_MAX = 120, 253, 600
 
 
 class Passed(Payload):
-    """Une entrée passée par une carte du chat (``PASS``, ou en rangeant une entrée : ``STORE``) : la carte (son
+    """Une entrée passée par une carte du chat (``PASS``, ou en rangeant ou renouvelant une entrée : ``STORE``,
+    ``ROTATE``) : la carte (son
     numéro dans la base), l'entrée, son propriétaire, à qui (``person``, sa clé ; ``handle`` : son adresse quand elle
     était en face), jusqu'à quand ; ``code`` : le code 2FA du moment, pas l'entrée ; ``granted`` : une carte à usage
     limité, donnée sur l'accord du propriétaire à qui ne l'avait pas ; ``name`` : le nom de l'entrée (un contenu :
@@ -227,5 +231,5 @@ def use_request(*, entry: int, owner: str, name: str, app: str, title: str, host
 __all__ = ["ALL", "ALONE", "APP_MAX", "ASK", "BUNDLE", "CAPABILITIES", "CARD_REASON", "CATEGORY_PREFIX", "CLOSED_VAULT",
            "ENTRY_PREFIX", "HOST_MAX", "INVISIBLE", "KNOWS", "LEVELS", "LEVEL_RANK", "LEVEL_WORDS", "LINK",
            "NOTE_CODE", "NOTE_KINDS", "NOTE_PASS", "OWNER", "PASS", "PASSED", "PINNED", "REQUEST", "RIGHTS_SORT",
-           "STORE", "STORED", "UNTOLD", "USE", "WHAT_MAX", "Level", "Passed", "Stored", "VaultRule", "card_ref", "category_resource",
+           "ROTATE", "STORE", "STORED", "UNTOLD", "USE", "WHAT_MAX", "Level", "Passed", "Stored", "VaultRule", "card_ref", "category_resource",
            "decider_of", "entry_resource", "link_request", "note_of", "note_ref", "resource_of", "use_request"]

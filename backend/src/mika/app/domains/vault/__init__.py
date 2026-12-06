@@ -65,12 +65,13 @@ VAULT = Domain(
                                       "l'historique de l'entrée dit qu'un accord est demandé"),
             "vault:effect.resolved": ("range", "Une demande du coffre refusée",
                                       "l'historique de l'entrée dit que rien n'est parti"),
-            "vault:effect.executed": ("agit", "Une carte du coffre, une entrée rangée",
-                                      "ce qui est passé ou rangé revient au journal, sans valeur"),
+            "vault:effect.executed": ("agit", "Une carte du coffre, une entrée rangée ou renouvelée",
+                                      "ce qui est passé, rangé ou renouvelé revient au journal, sans valeur"),
             "vault:vault.passed": ("range", "Une entrée passée", "l'historique de l'entrée le dit"),
         },
         "capabilities": {
-            "vault.pass": "Faire passer", "vault.store": "Ranger au coffre", "vault.link": "Accepter une app",
+            "vault.pass": "Faire passer", "vault.store": "Ranger au coffre",
+            "vault.rotate": "Renouveler un mot de passe", "vault.link": "Accepter une app",
             "vault.use": "Un usage du coffre",
         },
         "owners": {
@@ -84,8 +85,8 @@ VAULT = Domain(
         # ce que fait sa famille d'outils, dit à l'opératrice (Réglages › Droits)
         "about": {
             "vault": "chercher dans le coffre de la personne qui lui parle ce qu'elle a le droit d'en connaître, lui "
-                     "faire passer une entrée ou un code 2FA, ranger un mot de passe que le serveur génère — sans "
-                     "jamais en voir une valeur",
+                     "faire passer une entrée ou un code 2FA, ranger un mot de passe que le serveur génère ou en "
+                     "renouveler un — sans jamais en voir une valeur",
         },
     },
 )

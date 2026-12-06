@@ -8,6 +8,9 @@
   contenu), et sa parole l'emporte (la note ``vault``).
 - **Ranger** (``vault.store``) une entrée dont le serveur tire la valeur, dans le coffre de qui le lui demande : elle
   ne la voit pas ; une fois rangée, elle la lui passe (``vault.stored``, puis ``vault.passed``).
+- **Renouveler** (``vault.rotate``) une entrée de qui le lui demande : le serveur en tire la valeur neuve, l'ancienne
+  va à ses versions (il peut la reprendre) ; elle ne voit ni l'une ni l'autre, et lui passe l'entrée
+  (``vault.passed``).
 - **Accepter une app** (``vault.link``) sur une entrée, et **un usage sur accord** (``vault.use``) d'une entrée réglée
   « Sur ton accord » : la Forge les demande (``contracts.vault.link_request``, ``use_request``) ; accepté, l'app figure
   sur l'entrée, ou cet usage-là part. Ce qu'elles écrivent dans la base est ici ; la Forge lit l'issue par le fait
@@ -30,7 +33,7 @@ from typing import Any
 from mika.contracts import identity as identity_c
 from mika.contracts import runtime as rt
 from mika.contracts import vault as vault_c
-from mika.contracts.vault import LINK, PASS, PINNED, STORE, USE
+from mika.contracts.vault import LINK, PASS, PINNED, ROTATE, STORE, USE
 from mika.kernel.events import Content
 from mika.kernel.guards import Superseded
 from mika.kernel.operate import Preview
@@ -49,6 +52,7 @@ from mika.ports.vault import (
     VIA_CHAT,
     WAITING,
     Act,
+    EntryChange,
     EntryDraft,
     Recipe,
     VaultError,
@@ -173,14 +177,49 @@ async def store_entry(args: Mapping[str, Any], context: str, ports: Mapping[str,
     store, _frame = _ports(ports)
     if store is None:
         return False, phrase("vault.cards.gone")
-    raw = args.get("recipe") or {}
     try:
-        recipe = Recipe(**{k: v for k, v in dict(raw).items() if k in Recipe.__dataclass_fields__})
+        recipe = recipe_of(args)
         category = rt.arg_int(args, "category")
         entry = store.create(str(args.get("owner") or ""), EntryDraft(
             name=str(args.get("name") or ""), kind=str(args.get("kind") or LOGIN), category=category,
             login=str(args.get("login") or ""), generate=recipe, sites=tuple(args.get("sites") or ()),
             level=None if category else KNOWS), Act(SELF, VIA_CHAT))
+    except (VaultError, TypeError, ValueError) as exc:
+        return False, str(exc)[:300]
+    return True, f"entry={entry.id}"
+
+
+# ── renouveler une entrée ───────────────────────────────────────────────────
+
+
+def recipe_of(args: Mapping[str, Any]) -> Recipe:
+    """La recette qu'une demande nomme (``recipe``) : ce que le générateur tire."""
+    raw = args.get("recipe") or {}
+    return Recipe(**{k: v for k, v in dict(raw).items() if k in Recipe.__dataclass_fields__})
+
+
+def preview_rotate(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Preview:
+    """Ce qui changerait : quelle entrée, de quel coffre ; la valeur neuve tirée par le serveur, l'ancienne gardée."""
+    store, frame = _ports(ports)
+    entry = _entry(store, args)
+    lines = [phrase("vault.cards.rotate.what", name=inert(entry.name, NAME_SHOWN) if entry is not None else "—",
+                    who=name_of(frame, str(args.get("owner") or ""))),
+             phrase("vault.cards.rotate.kept")]
+    if entry is not None and entry.sites:
+        lines.append(phrase("vault.cards.rotate.sites", sites=inert(", ".join(entry.sites), 400)))
+    blocked = phrase("vault.cards.gone") if store is None or entry is None else ""
+    return Preview("\n".join(lines), rt.call_digest(args, PINNED[ROTATE]), blocked)
+
+
+@VAULT.capability("rotate", description=phrase("vault.cards.rotate.capability"), preview=preview_rotate)
+async def rotate_entry(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]) -> tuple[bool, str]:
+    """Renouveler une entrée : le serveur tire sa valeur neuve, l'ancienne va à ses versions (``VaultPort.edit``)."""
+    store, _frame = _ports(ports)
+    entry = _entry(store, args)
+    if entry is None:
+        return False, phrase("vault.cards.gone")
+    try:
+        store.edit(entry.id, EntryChange(generate=recipe_of(args)), Act(SELF, VIA_CHAT))
     except (VaultError, TypeError, ValueError) as exc:
         return False, str(exc)[:300]
     return True, f"entry={entry.id}"
@@ -300,14 +339,14 @@ async def _refused(ev: Any, ports: Mapping[str, Any]) -> None:
 
 @VAULT.effect(rt.EFFECT_EXECUTED)
 async def _done(ev: Any, ports: Mapping[str, Any]) -> list[Any] | None:
-    """Ce qui est passé, ou rangé, revient au journal : la carte et le nom de l'entrée (un contenu), jamais une
-    valeur."""
+    """Ce qui est passé, rangé ou renouvelé revient au journal : la carte et le nom de l'entrée (un contenu), jamais
+    une valeur."""
     store, frame = _ports(ports)
     if frame is None or store is None or not ev.data.ok:
         return None
     s: VaultState = frame.state(OWNER)
     req = s.requests.get(ev.data.proposal)
-    if req is None or req.capability not in (PASS, STORE):
+    if req is None or req.capability not in (PASS, STORE, ROTATE):
         return None
     args = rt.proposal_args(req.args_json)
     level = int(Sensitivity.PERSONAL)
@@ -325,13 +364,15 @@ async def _done(ev: Any, ports: Mapping[str, Any]) -> list[Any] | None:
     entry = store.entry(int(found.group(1))) if found is not None else None
     if entry is None:
         return None
+    passed = vault_c.PASSED.draft(proposal=req.proposal, card=0, entry=entry.id, owner=entry.owner,
+                                  person=entry.owner, handle=str(args.get("handle") or ""), expires=0,
+                                  name=Content.of(entry.name[:200], level=level),
+                                  dedupe_key=f"coffre-passe:{req.proposal}")
+    if req.capability == ROTATE:
+        return [passed]
     return [vault_c.STORED.draft(proposal=req.proposal, entry=entry.id, owner=entry.owner, key=entry.key,
                                  name=Content.of(entry.name[:200], level=level),
-                                 dedupe_key=f"coffre-range:{req.proposal}"),
-            vault_c.PASSED.draft(proposal=req.proposal, card=0, entry=entry.id, owner=entry.owner, person=entry.owner,
-                                 handle=str(args.get("handle") or ""), expires=0,
-                                 name=Content.of(entry.name[:200], level=level),
-                                 dedupe_key=f"coffre-passe:{req.proposal}")]
+                                 dedupe_key=f"coffre-range:{req.proposal}"), passed]
 
 
 @VAULT.effect(vault_c.PASSED)
@@ -367,4 +408,5 @@ class Expire:
 
 
 __all__ = ["CARD_RESULT", "ENTRY_RESULT", "Expire", "link_app", "name_of", "pass_entry", "preview_link",
-           "preview_pass", "preview_store", "preview_use", "store_entry", "use_once", "via_of"]
+           "preview_pass", "preview_rotate", "preview_store", "preview_use", "recipe_of", "rotate_entry",
+           "store_entry", "use_once", "via_of"]

@@ -10,7 +10,8 @@ valeur.
   sorte ``coffres``, serré par le canal et par le plafond — rien dans un salon, rien devant une inconnue.
 - **Ses outils** (``tools``, la famille ``vault``) : chercher ce qu'elle a le droit de connaître (``vault_search``),
   faire passer une entrée (``vault_pass``), le code 2FA du moment (``vault_code``), ranger une entrée dont le serveur
-  tire la valeur (``vault_store``). Offerts à qui est reconnu en tête-à-tête, jamais sous les plafonds.
+  tire la valeur (``vault_store``), en renouveler une (``vault_rotate``). Offerts à qui est reconnu en tête-à-tête,
+  jamais sous les plafonds.
 - **Ses cartes et ses accords** (``cards``) : faire passer à qui a déjà l'entrée se fait tout de suite
   (``vault.passed``, une note ``vault`` sur sa parole) ; à qui ne l'a pas, une carte d'accord chez le propriétaire
   (``vault.pass``) : refuser, partager durablement (``actions``), ou une carte à usage limité (24 h). Une app qui
