@@ -20,6 +20,10 @@ SQLAlchemy et Alembic, sur SQLite (les tests, le simulateur, le jumeau) comme su
 - **Le même SQL sur les deux moteurs** : `test_sql_portable.py` refuse ce que MariaDB lirait autrement ;
   `tests/scenarios/test_engines_agree.py` vit la même vie sur les deux.
 - **L'oubli atteint tout** ce qui nomme le sujet, et une projection reconstruite ne le fait pas revenir.
+- **La lecture du magasin, un fil à la fois** : la boucle et les fils à part (`asyncio.to_thread`, le courrier en
+  direct) lisent sur la même connexion, par `Kept.run` (`adapters/database.py`), qui les fait passer un à un — une
+  connexion PyMySQL ne se partage pas — et annule après une erreur la transaction restée invalide. Ne jamais rendre
+  la connexion nue à un appelant (`tests/unit/test_store_reads_across_threads.py`, avec `--mariadb`).
 - **Changer le repli d'un texte, c'est réécrire ce qui est gardé replié** (`kernel/text.py::fold`, ADR 0212).
 
 ## Les bases

@@ -23,7 +23,9 @@ avant de resservir (le serveur coupe une connexion oubliée : ``wait_timeout``, 
 from __future__ import annotations
 
 import re
+import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -31,7 +33,7 @@ from urllib.parse import quote
 
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.engine import URL, make_url
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.pool import NullPool, StaticPool
 
 #: ce qu'une connexion SQLite attend avant de dire « base verrouillée » (millisecondes)
@@ -220,11 +222,30 @@ class Kept:
     servi depuis ``IDLE_CHECK_S`` — sous MariaDB, le serveur l'a peut-être coupée ; SQLAlchemy en prend alors une
     neuve. Sous SQLite, rien à vérifier."""
 
-    __slots__ = ("conn", "_used")
+    __slots__ = ("conn", "_used", "_lock")
 
     def __init__(self, conn: Any) -> None:
         self.conn = conn
         self._used = time.monotonic()
+        self._lock = threading.RLock()
+
+    def run[T](self, fn: Callable[[Any], T]) -> T:
+        """``fn`` sur la connexion, un fil à la fois : la lecture du magasin sert la boucle et les fils à part
+        (``asyncio.to_thread``, l'observateur du courrier), et une connexion PyMySQL ne se partage pas — deux
+        lectures croisées désaccordent ses paquets (« Packet sequence number wrong »). Une erreur annule la
+        transaction que SQLAlchemy tient alors pour invalide : sans cela, chaque lecture suivante levait
+        ``PendingRollbackError`` jusqu'au redémarrage (le portable, le 2026-12-06 : santé en 500, réglages
+        illisibles). La suivante reprend une connexion saine."""
+        with self._lock:
+            conn = self.get()
+            try:
+                return fn(conn)
+            except SQLAlchemyError:
+                try:
+                    conn.rollback()
+                except SQLAlchemyError:  # coupée : SQLAlchemy l'a invalidée, la prochaine requête en reprend une
+                    pass
+                raise
 
     def get(self) -> Any:
         now = time.monotonic()

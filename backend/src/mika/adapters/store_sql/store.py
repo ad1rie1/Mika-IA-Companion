@@ -351,8 +351,10 @@ class SqlStore:
 
     async def open(self) -> None:
         self._writer.start()
-        self._mind_reader = self.mind_target.engine(autocommit=True)
-        self._views_reader = self.views_target.engine(autocommit=True)
+        # un magasin partagé entre fils (le serveur) se lit aussi depuis les fils à part : ``Kept.run`` les y fait
+        # passer un à un, et SQLite doit alors accepter une connexion née dans un autre fil
+        self._mind_reader = self.mind_target.engine(autocommit=True, check_same_thread=not self._threaded)
+        self._views_reader = self.views_target.engine(autocommit=True, check_same_thread=not self._threaded)
         for engine in (self._mind_reader, self._views_reader):
             self._watch(engine)
         self._mind_r = Kept(self._mind_reader.connect())
@@ -524,16 +526,19 @@ class SqlStore:
     def last_at(self) -> int:
         return self._last_at
 
-    def _r(self) -> Connection:
+    def _on_mind[T](self, fn: Callable[[Connection], T]) -> T:
+        """``fn`` sur la connexion de lecture de ``mind``, un fil à la fois (``Kept.run`` : la boucle et les fils à
+        part lisent ici ; une connexion PyMySQL ne se partage pas)."""
         assert self._mind_r is not None, "magasin non ouvert"
-        return self._mind_r.get()
+        return self._mind_r.run(fn)
 
-    def _v(self) -> Connection:
+    def _on_views[T](self, fn: Callable[[Connection], T]) -> T:
+        """Comme ``_on_mind``, sur ``views``."""
         assert self._views_r is not None, "magasin non ouvert"
-        return self._views_r.get()
+        return self._views_r.run(fn)
 
     def find_dedupe(self, type_name: str, key: str) -> int | None:
-        rows = _P_DEDUPE.fetch(self._r(), {"type": type_name, "key": fit(key, DEDUPE_KEY_MAX)})
+        rows = self._on_mind(lambda c: _P_DEDUPE.fetch(c, {"type": type_name, "key": fit(key, DEDUPE_KEY_MAX)}))
         row = rows[0] if rows else None
         return int(row[0]) if row else None
 
@@ -546,10 +551,10 @@ class SqlStore:
         for i in range(0, len(wanted), 500):
             chunk = wanted[i:i + 500]
             fitted = {(t, fit(k, DEDUPE_KEY_MAX)): (t, k) for t, k in chunk}
-            rows = self._r().execute(
-                select(JournalDedupe.type, JournalDedupe.key, JournalDedupe.seq)
-                .where(JournalDedupe.type.in_(sorted({t for t, _ in fitted})),
-                       JournalDedupe.key.in_(sorted({k for _, k in fitted})))).all()
+            query = (select(JournalDedupe.type, JournalDedupe.key, JournalDedupe.seq)
+                     .where(JournalDedupe.type.in_(sorted({t for t, _ in fitted})),
+                            JournalDedupe.key.in_(sorted({k for _, k in fitted}))))
+            rows = self._on_mind(lambda c, q=query: c.execute(q).all())
             for t, k, seq in rows:
                 original = fitted.get((t, k))
                 if original is not None:
@@ -586,7 +591,7 @@ class SqlStore:
         seqs = list(seqs)
         if not seqs:
             return []
-        rows = _P_EVENTS.fetch(self._r(), {"seqs": seqs})
+        rows = self._on_mind(lambda c: _P_EVENTS.fetch(c, {"seqs": seqs}))
         return [StoredEvent(*r) for r in rows]
 
     def latest(self, types: Collection[str], limit: int, *, where: tuple[str, Any] | None = None,
@@ -603,20 +608,22 @@ class SqlStore:
         if corrs is not None:
             query = query.where(JournalEvent.correlation.in_(corrs))
         query = query.order_by(JournalEvent.seq.desc()).limit(min(int(limit), 10_000))
-        return [StoredEvent(*r) for r in self._r().execute(query).all()]
+        return [StoredEvent(*r) for r in self._on_mind(lambda c: c.execute(query).all())]
 
     def tally(self, type_name: str, field: str) -> list[tuple[Any, int, int]]:
         value = json_field(JournalEvent.data, _field(field)).label("value")
         last = func.max(JournalEvent.at).label("last")
-        rows = self._r().execute(select(value, func.count(), last).where(JournalEvent.type == type_name)
-                                 .group_by(value).order_by(last.desc(), value)).all()
+        query = (select(value, func.count(), last).where(JournalEvent.type == type_name)
+                 .group_by(value).order_by(last.desc(), value))
+        rows = self._on_mind(lambda c: c.execute(query).all())
         return [(r[0], int(r[1]), int(r[2])) for r in rows]
 
     def content(self, refs: Collection[str]) -> dict[str, str]:
         refs = list(refs)
         if not refs:
             return {}
-        rows = [r for i in range(0, len(refs), 500) for r in _P_CONTENT.fetch(self._r(), {"refs": refs[i:i + 500]})]
+        rows = [r for i in range(0, len(refs), 500)
+                for r in self._on_mind(lambda c, i=i: _P_CONTENT.fetch(c, {"refs": refs[i:i + 500]}))]
         return {r[0]: r[1] for r in rows}
 
     def subjects(self, prefix: str) -> list[str]:
@@ -625,44 +632,44 @@ class SqlStore:
         if prefix:
             end = prefix[:-1] + chr(ord(prefix[-1]) + 1)
             query = query.where(JournalSubject.subject >= prefix, JournalSubject.subject < end)
-        rows = self._r().execute(query.order_by(JournalSubject.subject)).all()
+        rows = self._on_mind(lambda c: c.execute(query.order_by(JournalSubject.subject)).all())
         return [str(r[0]) for r in rows]
 
     def latest_snapshot(self) -> SnapshotRow | None:
-        row = self._r().execute(select(JournalSnapshot.seq, JournalSnapshot.at, JournalSnapshot.data)
-                                .order_by(JournalSnapshot.seq.desc()).limit(1)).first()
+        row = self._on_mind(lambda c: c.execute(select(JournalSnapshot.seq, JournalSnapshot.at, JournalSnapshot.data)
+                                                .order_by(JournalSnapshot.seq.desc()).limit(1)).first())
         return SnapshotRow(int(row[0]), int(row[1]), row[2]) if row else None
 
     def pending_outbox(self) -> list[OutboxRow]:
-        rows = _P_PENDING.fetch(self._r())
+        rows = self._on_mind(_P_PENDING.fetch)
         return [OutboxRow(*r) for r in rows]
 
     def outbox_status(self, key: str) -> str | None:
-        rows = _P_STATUS.fetch(self._r(), {"key": key})
+        rows = self._on_mind(lambda c: _P_STATUS.fetch(c, {"key": key}))
         row = rows[0] if rows else None
         return row[0] if row else None
 
     def projector_state(self, name: str) -> tuple[int, int] | None:
-        rows = _P_PROJECTOR.fetch(self._v(), {"name": name})
+        rows = self._on_views(lambda c: _P_PROJECTOR.fetch(c, {"name": name}))
         row = rows[0] if rows else None
         return (int(row[0]), int(row[1])) if row else None
 
     def query_views(self, sql: Any, params: Any = ()) -> list[tuple[Any, ...]]:
         """Une lecture de ``views`` : du SQL écrit en clair, ou une requête SQLAlchemy (des tuples dans les deux cas)."""
-        return _query(self._v(), sql, params)
+        return self._on_views(lambda c: _query(c, sql, params))
 
     def query_mind(self, sql: Any, params: Any = ()) -> list[tuple[Any, ...]]:
         """Une lecture de ``mind`` : du SQL écrit en clair, ou une requête SQLAlchemy (des tuples dans les deux cas)."""
-        return _query(self._r(), sql, params)
+        return self._on_mind(lambda c: _query(c, sql, params))
 
     def read_mind(self, fn: Callable[[Sql], Any]) -> Any:
         """``fn`` sur la connexion de lecture de ``mind`` (``Sql.session`` pour lire des entités) ; jamais pour
         écrire : chaque requête y est validée seule."""
-        return _in_job(self._r(), fn)
+        return self._on_mind(lambda c: _in_job(c, fn))
 
     def read_views(self, fn: Callable[[Sql], Any]) -> Any:
         """Comme ``read_mind``, sur ``views``."""
-        return _in_job(self._v(), fn)
+        return self._on_views(lambda c: _in_job(c, fn))
 
 
 def _field(name: str) -> str:
