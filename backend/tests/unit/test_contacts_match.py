@@ -45,6 +45,7 @@ from mika.plugins.contacts.matching import (
     parse,
     verdicts,
 )
+from mika.ports import contacts as contacts_port
 from mika.ports.contacts import (
     APART,
     EMAIL,
@@ -370,6 +371,25 @@ def test_a_verdict_only_holds_for_what_the_judge_saw(world):
     world.contacts.observe_now([Observation(PHONE, "06 12 34 56 78", TEAMS, "equipe", "Pascal Martin", 0, NOW, NOW,
                                             joins=(TEAMS_ID, "8:orgid:p1"))])
     assert world.pairs() == {frozenset(("Pascal Martin",))}  # un identifiant de plus : l'avis ne vaut plus
+
+
+def test_a_verdict_only_holds_under_the_rule_that_gave_it(world, monkeypatch):
+    """ADR 0345 : la consigne du juge change ce qu'il tranche (``JUDGE_RULE``) — ses avis se refont, rien d'autre ne
+    bouge."""
+    a, b = world.teams_seen("8:orgid:p1", "Pascal Martin"), world.mail_seen("pascal@beta.fr", "Pascal Martin")
+    bases = world.contacts.bases([a, b])
+    world.contacts.judged(JudgeCall(NOW, "c1", 2), [Judgement(a, b, SAME, False, "peut-être",
+                                                              pair_basis(bases[a], bases[b]), NOW, "c1")])
+    world.run()
+    assert world.model.asked == []  # sous la même consigne, l'avis vaut
+    monkeypatch.setattr(contacts_port, "JUDGE_RULE", contacts_port.JUDGE_RULE + 1)
+    (x,) = world.contacts.suggestions()
+    assert x.verdict == ""  # pas encore rejugée
+    world.model.answer = json.dumps({"personnes": [person([1, 2], True, "Même nom, même entourage.")]})
+    world.now += 2 * EVERY
+    world.run()
+    assert len(world.model.asked) == 1 and world.contacts.contact_of(EMAIL, "pascal@beta.fr") in (a, b)
+    assert world.contacts.contact_of(EMAIL, "pascal@beta.fr") == world.contacts.contact_of(TEAMS_ID, "8:orgid:p1")
 
 
 def test_the_console_view_says_what_waits_what_was_united_and_what_is_apart(world):

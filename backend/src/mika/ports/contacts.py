@@ -536,11 +536,16 @@ class JudgeCall:
     ok: bool = True
 
 
+#: la version de la consigne du juge (``contacts.match`` dans ``persona/voix.yaml``) : à monter quand elle change ce
+#: qu'il tranche — ses avis se refont alors, chacun sous la consigne qui l'a rendu (ADR 0345)
+JUDGE_RULE = 2
+
+
 def pair_basis(a: str, b: str) -> str:
     """L'empreinte d'une paire à juger, d'après celles de ses deux fiches (``ContactsPort.bases``), dans n'importe quel
-    ordre : la même tant qu'aucune ne change."""
+    ordre, et la version de la consigne (``JUDGE_RULE``) : la même tant qu'aucune ne change."""
     first, second = sorted((a or "", b or ""))
-    return hashlib.sha256(f"pair\n{first}\n{second}".encode()).hexdigest()[:32]
+    return hashlib.sha256(f"pair\n{JUDGE_RULE}\n{first}\n{second}".encode()).hexdigest()[:32]
 
 
 # ── ce qu'elle en sait, à partir de ce qu'elle lit : ses faits, ses portraits ──
@@ -651,7 +656,9 @@ class ContactsPort(Protocol):
 
     def link(self, contact_id: int, person: str | None, *, replace: bool = True) -> bool:
         """Relie une personne (pas une organisation) à une personne de l'identité (``None`` : la délie) ; ``replace``
-        faux : seulement si elle ne l'est pas déjà. Rend si quelque chose a changé."""
+        faux : seulement si elle ne l'est pas déjà. Les autres fiches de cette personne la rejoignent, comme une preuve
+        (ADR 0345 : jamais deux fiches qu'une opératrice a séparées) ; la fiche gardée peut donc être une autre (relire
+        ``contact_of``). Rend si quelque chose a changé."""
         ...
 
     def merge(self, keep_id: int, other_id: int) -> bool:

@@ -301,6 +301,27 @@ def test_memory_rereads_the_conversation_once_it_settles(tmp_path):
     assert memory.relayed == ()
 
 
+def test_the_one_who_received_it_is_named_even_without_answering(tmp_path):
+    """ADR 0345 : on écrit à Adrien, qui ne répond pas dans ce lot — il est de la conversation (son jeton), et son
+    prénom le désigne : jamais une mention « Adrien » à part, une de plus à chaque conversation sans réponse."""
+    def invited(prompt: str) -> dict:
+        seq = int(prompt.split("[#", 1)[1].split("]", 1)[0])
+        return {"croyances": [{"texte": "Léa invite Adrien samedi", "personnes": ["P1", "Adrien"],
+                               "messages": [seq], "sensibilite": "personnel", "origine": "observé"}]}
+
+    async def scenario(kernel, desk, phone, model):
+        await desk.inbox("user_1", {"messages": [message(1, "Adrien, tu viens samedi ?")]})
+        await sleep(30 * MINUTE)
+        return [r for r in model.calls if r.role == "extract"], journal(kernel, mc.BELIEVED)
+
+    calls, believed = live(tmp_path, scenario, model=Model(invited))
+    [req] = calls
+    assert phrase("memory.extraction.render.relayed", owner="Adrien", app="WhatsApp",
+                  who="Léa [P1], Adrien [P2]") in req.messages[-1].content
+    [b] = believed
+    assert "user_1" in b.data.about and not any(k.startswith("name:") for k in b.data.about)
+
+
 def test_forgetting_a_contact_erases_her_texts_and_what_was_kept(tmp_path):
     model = Model(lea_moves)
 

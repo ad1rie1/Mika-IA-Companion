@@ -17,7 +17,7 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from mika.ports.contacts import COMPANY, DOMAIN, OPAQUE_KINDS, ORG
+from mika.ports.contacts import COMPANY, DOMAIN, OPAQUE_KINDS, ORG, TEAMS_ID
 from mika.ports.paging import fold_text
 
 #: un nom vu, au plus (caractères)
@@ -123,9 +123,16 @@ def name_of(kind: str, idents: Sequence[tuple[str, str, bool]], names: Sequence[
         return found or next((v for k, v, _ in idents if k == DOMAIN), idents[0][1] if idents else "")
     found = next((n for _, generic, n in names if n and not generic and lettered(n)), "") or \
         next((n for _, generic, n in names if n and not generic), "")
-    # sans nom vu : un identifiant qui se lit (une clé du téléphone, un nom raconté, non), sinon le premier
-    return found or next((v for k, v, g in idents if not g and k not in OPAQUE_KINDS),
-                         next((v for k, v, g in idents if not g), idents[0][1] if idents else ""))
+    if found:
+        return found
+    # sans nom vu : un identifiant qui se lit — une adresse, un numéro, avant un identifiant Teams (deux fiches réunies
+    # gardent l'adresse, ADR 0345) ; jamais une clé du téléphone ni un nom raconté —, sinon le premier
+    for readable in (lambda k: k not in OPAQUE_KINDS and k != TEAMS_ID, lambda k: k not in OPAQUE_KINDS,
+                     lambda k: True):
+        got = next((v for k, v, g in idents if not g and readable(k)), "")
+        if got:
+            return got
+    return idents[0][1] if idents else ""
 
 
 def lettered(name: str) -> bool:

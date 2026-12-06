@@ -264,6 +264,21 @@ def test_only_a_person_is_linked_and_an_earlier_link_is_kept_when_asked(store):
     assert store.link(person, None) and store.sheet(person).person == ""
 
 
+def test_two_contacts_linked_to_the_same_person_become_one_unless_she_kept_them_apart(store):
+    """ADR 0345 : une personne, une fiche — relier une fiche à quelqu'un qui en a déjà une les réunit, comme une
+    preuve ; deux fiches qu'une opératrice a séparées restent deux."""
+    seen(store, teams("8:orgid:adrien", name="Adrien FAVERAUX-EXT", count=5), mail("ad@hotmail.fr", name="Adrien"),
+         mail("adrien@perso.fr", name="Adrien F."))
+    teams_id = store.contact_of(TEAMS_ID, "8:orgid:adrien")
+    hotmail, perso = store.contact_of(EMAIL, "ad@hotmail.fr"), store.contact_of(EMAIL, "adrien@perso.fr")
+    assert store.link(teams_id, "user_1") and store.link(hotmail, "user_1")
+    assert store.contact_of(EMAIL, "ad@hotmail.fr") == teams_id  # la plus vue est gardée
+    assert {i.value for i in store.sheet(teams_id).identifiers} == {"8:orgid:adrien", "ad@hotmail.fr"}
+    assert store.dismiss(teams_id, perso) and store.link(perso, "user_1")
+    assert store.contact_of(EMAIL, "adrien@perso.fr") == perso and store.links() == {"user_1": tuple(sorted(
+        (teams_id, perso)))}
+
+
 # ── Ce qui est visible ────────────────────────────────────────────────────
 
 

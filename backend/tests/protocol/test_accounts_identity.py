@@ -19,6 +19,9 @@ from __future__ import annotations
 
 import html
 
+from sqlalchemy import delete
+
+from mika.adapters.web.accounts import AccountRow
 from mika.app.server import register_accounts
 from mika.contracts import identity as identity_c
 from tests.protocol.test_web import bootstrap, world  # noqa: F401 — fixture
@@ -74,6 +77,39 @@ def test_an_account_is_a_named_person_from_its_creation(world):  # noqa: F811
     before = len(_registered(client, live))
     again = client.portal.call(lambda: register_accounts(live.kernel, live.accounts))
     assert again == 0 and len(_registered(client, live)) == before  # rien de plus
+
+
+def test_an_account_gone_from_the_system_is_no_longer_a_person(world):  # noqa: F811
+    """ADR 0345 : un compte effacé hors de la console (sa ligne supprimée à la main) n'est plus une personne au
+    recensement suivant — sinon il restait l'homonyme de la vraie, et les comptes « à toi » n'avaient plus une seule
+    propriétaire."""
+    client, live, _ = world
+    bootstrap(client)
+
+    async def twin():
+        return await live.accounts.create("adrien2", "un-mot-de-passe-long", operator=True, full_name="adrien")
+
+    ghost = client.portal.call(twin)
+
+    def owners():
+        return client.portal.call(lambda: _async(live.kernel.mind.frame().get(identity_c.OWNERS)))
+
+    assert set(owners()) == {"user_1", ghost.handle}
+
+    async def erase():
+        await live.accounts.store.run_mind(
+            lambda sql: sql.session.execute(delete(AccountRow).where(AccountRow.id == ghost.id)))
+        return await register_accounts(live.kernel, live.accounts)
+
+    assert client.portal.call(erase) == 1
+    assert not _identity(client, live, ghost.handle).known and owners() == ("user_1",)
+    assert client.portal.call(lambda: register_accounts(live.kernel, live.accounts)) == 0  # rien de plus
+
+    async def all_gone():  # une table vide n'est pas « tous effacés » : l'oubli ne se défait pas
+        await live.accounts.store.run_mind(lambda sql: sql.session.execute(delete(AccountRow)))
+        return await register_accounts(live.kernel, live.accounts)
+
+    assert client.portal.call(all_gone) == 0 and _identity(client, live, "user_1").known
 
 
 def test_the_console_adds_a_user_or_an_operator_each_a_person_at_once(world):  # noqa: F811

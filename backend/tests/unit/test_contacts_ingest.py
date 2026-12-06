@@ -104,7 +104,9 @@ def test_what_she_reads_becomes_the_directory_and_a_second_pass_counts_nothing_t
     process = Ingest()
     run(process, world)
     people = by_name(world, kind=PERSON_KIND)
-    assert set(people) == {"Gilles Rousseau", "Léa Martin", "Adrien", "adrien@nordis.fr"}
+    # son compte Teams et sa boîte, reliés à elle, ne font qu'une fiche (ADR 0345)
+    assert set(people) == {"Gilles Rousseau", "Léa Martin", "Adrien"}
+    assert world.contacts.contact_of(EMAIL, "adrien@nordis.fr") == world.contacts.contact_of(TEAMS_ID, "8:orgid:adrien")
     gilles_teams = world.contacts.contact_of(TEAMS_ID, "8:orgid:gilles")
     assert world.contacts.sheet(gilles_teams).identifiers[0].sightings[0].count == 2  # ses deux messages, pas le tien
     # la personne d'un compte à elle n'est pas rangée (ce serait elle) ; ce que son compte lit, si
@@ -129,11 +131,12 @@ def test_an_account_designates_its_person_linked_when_she_is_the_only_one(world)
     run(Ingest(), world)
     teams_self = world.contacts.sheet(world.contacts.contact_of(TEAMS_ID, "8:orgid:adrien"))
     assert teams_self.person == "user_1"  # « personne:user_1 »
-    (sight,) = teams_self.identifiers[0].sightings
+    (sight,) = next(i for i in teams_self.identifiers if i.kind == TEAMS_ID).sightings
     assert (sight.source, sight.account, sight.own, sight.count) == (TEAMS, "adrien", True, 0)
     box_self = world.contacts.sheet(world.contacts.contact_of(EMAIL, "adrien@nordis.fr"))
     assert box_self.person == "user_1"  # « à toi », et tu es la seule propriétaire
-    assert box_self.identifiers[0].sightings[0].source == MAIL
+    assert box_self.id == teams_self.id  # la même personne : une seule fiche (ADR 0345)
+    assert next(i for i in box_self.identifiers if i.kind == EMAIL).sightings[0].source == MAIL
 
 
 def test_nobody_is_linked_when_the_owner_is_not_a_single_person_and_no_link_is_undone(tmp_path):

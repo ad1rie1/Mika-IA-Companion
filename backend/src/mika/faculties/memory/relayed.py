@@ -107,6 +107,10 @@ def conversation(frame: Frame, recipient: str, thread: str, messages: list[dict[
         lines.append(Line(int(m["seq"]), int(m["at"]), tokens[person].label, inert(m["text"], 3000), person))
     if not lines or not any(ln.person != recipient for ln in lines):
         return None  # rien qu'on lui ait écrit : seulement ses propres messages, ou tout est oublié
+    if recipient not in tokens:
+        # on lui écrit, même quand elle ne répond pas dans ce lot : elle est de la conversation, et son prénom la
+        # désigne (sinon chaque conversation sans réponse d'elle en faisait une mention à part, ADR 0345)
+        tokens[recipient] = Speaker(f"P{len(tokens) + 1}", recipient, owner)
     apps = family("memory.relayed.apps")
     source = next((m["source"] for m in messages if m["source"]), "")
     title = next((m["title"] for m in messages if m["title"]), None)

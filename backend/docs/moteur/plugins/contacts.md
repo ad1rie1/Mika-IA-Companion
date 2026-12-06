@@ -19,7 +19,8 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
   Une personne connue de loin n'est pas une interlocutrice : ni lien, ni initiative, ni droits. La faculté `identity`
   reste celle de qui lui parle (`docs/moteur/facultes/identity.md`).
 - **Réunir sur preuve** : le même identifiant est le même contact, jamais un même nom seul. Un identifiant Teams se
-  range et se compare sous sa forme canonique (`ports.teams.person_key`, ADR 0304).
+  range et se compare sous sa forme canonique (`ports.teams.person_key`, ADR 0304). Deux contacts reliés à la même
+  personne de l'identité n'en font qu'un (ADR 0345).
 - **Ce qu'une opératrice sépare tient** : une preuve ne réunit jamais une paire écartée, et deux contacts reliés à
   deux personnes différentes de l'identité ne se réunissent jamais.
 - **Elle n'est le contact de personne** : l'identifiant Teams et l'adresse de ses comptes à elle ne se rangent pas.
@@ -62,7 +63,8 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
   se dit pas.
 - **Relier** : l'identifiant Teams d'un compte et l'adresse d'une boîte sont sa personne quand elle est une seule
   (`account_person`) ; jamais pour un compte à elle, jamais en défaisant un lien posé avant. Un contact relié garde
-  ses identifiants : ils ne deviennent pas des moyens de communication de l'identité.
+  ses identifiants : ils ne deviennent pas des moyens de communication de l'identité. Relier un contact à une
+  personne qui en a déjà un les réunit comme une preuve (`ContactsPort.link`, ADR 0345), sauf une paire écartée.
 
 ## Ce qu'elle en sait : les portraits (ADR 0303)
 
@@ -96,9 +98,11 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
 - Il voit de chaque fiche ce que l'annuaire en sait, jamais son identifiant Teams. Sa réponse (`MATCH_SCHEMA`) est
   relue strictement ; sa consigne est `contacts.match` dans `persona/voix.yaml`.
 - Sûr de la même personne : réunies d'office (`ContactsPort.unite`), défait en détachant ses identifiants. Sûr de
-  deux : plus proposées. Sinon, dans À valider › Rapprochements avec son avis.
-- Un avis vaut sur l'empreinte des deux fiches : une fiche qui change se rejuge. Les appels sont plafonnés, et le juge
-  se coupe par un paramètre (`matching`).
+  deux : plus proposées. Sinon, dans À valider › Rapprochements avec son avis. Sûr veut dire sans doute raisonnable,
+  pas prouvé : le même nom complet peu courant dans le même entourage suffit, invités de réunion compris (ADR 0345).
+- Un avis vaut sur l'empreinte des deux fiches et sur la version de la consigne (`JUDGE_RULE`, ADR 0345) : une fiche
+  qui change, ou une consigne revue, se rejuge. Les appels sont plafonnés, et le juge se coupe par un paramètre
+  (`matching`).
 
 ## L'oubli
 

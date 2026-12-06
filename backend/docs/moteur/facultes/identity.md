@@ -9,7 +9,7 @@ liaisons d'une adresse à une personne ; et la divulgation : ce qu'elle peut dir
 | Contrat | `contracts/identity.py` (dont `resolvers`, que toute faculté lit) |
 | Divulgation | `vocab/privacy.py` (`Disclosure`), `kernel/frame.py` (`Audience`) |
 | Outils | `identity_whoami_with`, `identity_doubt`, `identity_forget_binding` |
-| Décisions | 0012, 0035, 0048, 0075, 0091, 0092 |
+| Décisions | 0012, 0035, 0048, 0075, 0091, 0092, 0345 |
 
 ## Les règles à ne pas casser
 
@@ -29,3 +29,6 @@ liaisons d'une adresse à une personne ; et la divulgation : ce qu'elle peut dir
 - Une inconnue de passage (jamais reliée ni authentifiée, pas proche) silencieuse depuis un délai réglé est oubliée
   (processus `identity.expire`, `identity.expired`) : chaque faculté retire ce qu'elle gardait sous sa clé, comme à
   l'oubli d'une personne. L'oubli d'une personne emporte ce qu'on présumait d'elle.
+- **Un compte qui n'existe plus n'est plus une personne** (ADR 0345) : au démarrage, le serveur confronte les comptes
+  qu'elle connaît (`identity.accounts`) à ceux du système, et oublie de même (`identity.expired`) celui qui a
+  disparu ; il ne porte plus son nom ni la propriété.

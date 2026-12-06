@@ -152,8 +152,9 @@ class Registered(Payload):
 
 class Expired(Payload):
     """Une inconnue de passage oubliée : une adresse jamais reliée ni authentifiée, dont elle n'est pas proche,
-    silencieuse depuis ``stranger_ttl_days``. Public : chaque faculté retire ce qu'elle gardait d'elle (sa posture,
-    ses heures, ses attentes…), comme à l'oubli d'une personne — sinon six tranches grossissaient avec chaque
+    silencieuse depuis ``stranger_ttl_days`` — ou le compte d'un système qui ne l'a plus (ADR 0345 : sinon il restait
+    une homonyme de la vraie personne). Public : chaque faculté retire ce qu'elle gardait d'elle (sa posture, ses
+    heures, ses attentes…), comme à l'oubli d'une personne — sinon six tranches grossissaient avec chaque
     correspondant vu une fois (audit du 2026-10-26)."""
 
     handle: str
@@ -241,6 +242,10 @@ IS_OWNER = FactFamily("identity.is_owner", arg=str, type=bool)
 SPEAKS_AS_OWNER = FactFamily("identity.speaks_as_owner", arg=str, type=bool)
 #: Ses propriétaires (clés de personne), triés.
 OWNERS = FactKey("identity.owners", type=tuple)
+#: Les comptes qu'elle connaît (``user_<n>`` qu'une session a authentifiés, ou qu'un ``identity.registered`` a
+#: inscrits), triés : le serveur les confronte aux comptes du système, et un compte qui n'existe plus s'oublie
+#: (``EXPIRED``, ADR 0345).
+ACCOUNTS = FactKey("identity.accounts", type=tuple)
 
 
 # ── Qui s'occupe d'elle, comme elle le dirait ─────────────────────────────

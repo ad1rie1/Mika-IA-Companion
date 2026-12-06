@@ -16,7 +16,8 @@ elle l'a permis. Elle les lit et prépare des réponses à sa place.
 - **Un `phone.received` par message**, de la forme `memory.Relayed` : textes et noms en contenus, l'expéditeur sous
   une clé `phone:<empreinte>:<nom>` avec qui personne n'a de lien ; l'oublier l'efface, comme une clé `name:`.
 - **La mémoire relit la conversation** (`memory.relayed`) : ce qu'elle en garde est confié par l'expéditeur et par
-  la personne qui la lui montre ; une relecture en échec attend dans ses reprises (ADR 0224).
+  la personne qui la lui montre ; une relecture en échec attend dans ses reprises (ADR 0224). Cette personne est
+  de la conversation même quand elle n'y a rien écrit : son prénom la désigne, pas une mention à part (ADR 0345).
 - **Ce n'est pas une section** : elle lit par `phone_messages`, en tête-à-tête avec la personne dont c'est le
   téléphone. Tout ce qui en vient est cité.
 - **Le geste de la personne vaut accord** : la capacité `phone.send` envoie au téléphone la réponse préparée ; son

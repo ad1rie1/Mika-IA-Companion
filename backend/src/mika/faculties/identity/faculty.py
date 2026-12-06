@@ -20,7 +20,15 @@ from mika.kernel.forms import Knob
 from mika.kernel.frame import Frame
 from mika.kernel.state import FrozenDict
 from mika.vocab import privacy
-from mika.vocab.people import clean_display_name, fold, is_identifiable, is_internal, named_label, same_name
+from mika.vocab.people import (
+    ACCOUNT_PREFIX,
+    clean_display_name,
+    fold,
+    is_identifiable,
+    is_internal,
+    named_label,
+    same_name,
+)
 from mika.vocab.privacy import ChannelTrust, Disclosure
 
 _TRUST_ORDER = {ChannelTrust.INTERNAL: 0, ChannelTrust.PUBLIC: 1, ChannelTrust.ACCOUNT: 2,
@@ -237,14 +245,16 @@ def is_stranger(s: IdentityState, handle: str, h: Handle) -> bool:
 
 
 def _remove(s: IdentityState, handle: str) -> IdentityState:
-    """Retire une adresse, et la sort de l'index personne → adresses."""
+    """Retire une adresse, et la sort de l'index personne → adresses et des sessions d'opérateur (un compte qui
+    n'existe plus en était peut-être une, ADR 0345)."""
     h = s.handles.get(handle)
     if h is None:
         return s
     person = h.person or handle
     left = tuple(k for k in s.by_person.get(person, ()) if k != handle)
     by_person = s.by_person.set(person, left) if left else s.by_person.delete(person)
-    return replace(s, handles=s.handles.delete(handle), by_person=by_person)
+    return replace(s, handles=s.handles.delete(handle), by_person=by_person,
+                   operators=tuple(k for k in s.operators if k != handle))
 
 
 @IDENTITY.process("identity.expire", catch_up=CatchUp.SKIP, max_quantum_s=3600, priority=90,
@@ -741,6 +751,11 @@ def _owners(s: IdentityState, cx) -> tuple[str, ...]:
     out = {root_person(s, k) for k in proving}
     out |= {k for k in declared if k not in s.handles}
     return tuple(sorted(out))
+
+
+@IDENTITY.fact(c.ACCOUNTS)
+def _accounts(s: IdentityState, cx) -> tuple[str, ...]:
+    return tuple(sorted(k for k, h in s.handles.items() if h.authenticated and k.startswith(ACCOUNT_PREFIX)))
 
 
 @IDENTITY.fact(c.DISCLOSURE, reads=[affect_c.WARMTH, social_c.CLOSENESS])

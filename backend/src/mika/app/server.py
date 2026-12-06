@@ -425,10 +425,21 @@ async def register_accounts(kernel: Kernel, accounts: Accounts) -> int:
     s'écrit quand même (une clé de dédoublonnage l'aurait avalé). Rend le nombre écrit.
 
     Il dit aussi si la personne a une application qui reçoit hors ligne (un jeton ``mobile`` vivant, ADR 0062) :
-    elle peut alors lui écrire absente ; le jeton révoqué, elle ne le peut plus."""
+    elle peut alors lui écrire absente ; le jeton révoqué, elle ne le peut plus.
+
+    Un compte qu'elle connaît et que le système n'a plus (effacé hors de la console) s'oublie
+    (``identity.expired``, ADR 0345) : sinon il restait une personne, homonyme de la vraie. Jamais
+    quand le système n'a aucun compte : une table vide n'est pas « tous effacés », c'est un système
+    pas encore monté ou une base qui n'est pas la sienne, et l'oubli ne se défait pas."""
     frame = kernel.mind.frame()
     drafts = []
-    for a in accounts.all():
+    every = accounts.all()
+    present = {a.handle for a in every}
+    for handle in frame.get(identity_c.ACCOUNTS) if present else ():
+        if handle not in present:
+            drafts.append(identity_c.EXPIRED.draft(handle=handle, person=handle,
+                                                   last_seen=frame.get(identity_c.IDENTITY(handle)).first_seen))
+    for a in every:
         view = frame.get(identity_c.IDENTITY(a.handle))
         name = clean_display_name(a.display_name)
         operator = a.operator and a.active

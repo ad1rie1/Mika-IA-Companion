@@ -674,6 +674,14 @@ class ContactsStore:
             if row.person and not replace:
                 return False
             row.person = wanted
+            if wanted:
+                # une personne, une fiche (ADR 0345) : ses autres fiches la rejoignent, comme une preuve les réunirait
+                # — jamais deux fiches qu'une opératrice a séparées
+                keep = int(row.id)
+                others = s.scalars(select(C.id).where(C.kind == PERSON_KIND, C.person == wanted, C.id != keep)
+                                   .order_by(C.id)).all()
+                for other in others:
+                    keep = self._prove(s, keep, int(other), set()) or keep
             self._changed()
         return True
 
