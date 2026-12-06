@@ -74,7 +74,7 @@ class DemoHost:
     async def checks(self, url: str, sha: str) -> Checks:
         return Checks(sha=sha, error=DEMO)
 
-    async def check_log(self, url: str, sha: str) -> CheckLog:
+    async def check_log(self, url: str, sha: str, *, name: str = "", before: int = 0) -> CheckLog:
         return CheckLog(sha=sha, error=DEMO)
 
     # ni échanges à lire, ni fusion (ADR 0288) : la démonstration ne fusionne rien

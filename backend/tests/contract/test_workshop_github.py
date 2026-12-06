@@ -449,3 +449,34 @@ def test_the_end_of_a_failed_log_is_read_elsewhere_without_the_token():
     # aucune vérification en échec : rien à lire
     ok = {("GET", RUNS): (200, {"check_runs": [run("tests")]}), ("GET", STATUS): (200, {"statuses": []})}
     assert go(GitHubRepos(lambda: TOKEN, client=hub(ok, [])).check_log(URL, HEAD)).error
+
+
+def test_a_failed_log_is_read_for_the_check_she_names_and_higher_up_than_its_end():
+    logs = {77: "\n".join(f"tests {i}" for i in range(1000)), 78: "lint : E501 ligne trop longue"}
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path == RUNS:
+            return httpx.Response(200, json={"check_runs": [run("tests", conclusion="failure"),
+                                                            run("lint", conclusion="failure", id=78)]})
+        if request.url.path == STATUS:
+            return httpx.Response(200, json={"statuses": []})
+        if request.url.path.startswith("/repos/moi/outils/actions/jobs/"):
+            job = request.url.path.split("/")[-2]
+            return httpx.Response(302, headers={"location": f"https://journaux.example/{job}"})
+        if request.url.host == "journaux.example":
+            return httpx.Response(206, content=logs[int(request.url.path.strip("/"))].encode())
+        return httpx.Response(404, json={})
+
+    def read(**kw):
+        host = GitHubRepos(lambda: TOKEN, client=httpx.AsyncClient(transport=httpx.MockTransport(answer)))
+        return go(host.check_log(URL, HEAD, **kw))
+
+    first = read()
+    assert (first.name, first.failed) == ("tests", ("tests", "lint")) and first.tail.endswith("tests 999")
+    assert first.above > 0 and first.above + len(first.tail) + 1 == len(logs[77])
+    higher = read(before=len(first.tail) + 1)  # juste au-dessus : la ligne d'avant la première lue, et rien d'après
+    assert "tests 999" not in higher.tail
+    assert int(higher.tail.splitlines()[-1].split()[1]) == int(first.tail.splitlines()[0].split()[1]) - 1
+    assert read(name="lint").tail == "lint : E501 ligne trop longue"
+    unknown = read(name="déploiement")
+    assert unknown.error and unknown.failed == ("tests", "lint") and not unknown.tail

@@ -188,10 +188,16 @@ def _with_mark(text: str, mark: str) -> str:
     return f"{_MARK.sub('', text).rstrip()}\n\n<!-- ref:{mark} -->"
 
 
-def _tail(text: str, limit: int = LOG_TAIL_MAX) -> str:
-    """La fin d'un journal, lisible : sans couleurs ni horodatage en tête de ligne, ses dernières lignes entières."""
+def _readable(text: str) -> str:
+    """Un journal, lisible : sans couleurs ni horodatage en tête de ligne, sans lignes vides."""
     rows = [_STAMP.sub("", _ANSI.sub("", row)).rstrip() for row in str(text or "").replace("\r", "").split("\n")]
-    kept = "\n".join(row for row in rows if row.strip())
+    return "\n".join(row for row in rows if row.strip())
+
+
+def _tail(text: str, limit: int = LOG_TAIL_MAX, before: int = 0) -> str:
+    """La fin d'un journal, lisible, ses dernières lignes entières — ``before`` caractères plus haut que sa fin."""
+    kept = _readable(text)
+    kept = kept[:max(0, len(kept) - before)]
     if len(kept) <= limit:
         return kept
     cut = kept[-limit:]
@@ -756,7 +762,7 @@ class GitHubRepos:
                 kept = (kept + chunk)[-LOG_BYTES:]
         return bytes(kept).decode("utf-8", "replace")
 
-    async def check_log(self, url: str, sha: str) -> CheckLog:
+    async def check_log(self, url: str, sha: str, *, name: str = "", before: int = 0) -> CheckLog:
         repo = repo_of(url)
         if repo is None or not _SHA.match(sha or ""):
             return CheckLog(sha=sha, error="ce dépôt n'est pas sur GitHub, ou ce commit ne se nomme pas ainsi")
@@ -764,11 +770,15 @@ class GitHubRepos:
 
         async def work(client: httpx.AsyncClient) -> CheckLog:
             runs, _ = await self._runs(client, base, sha)
-            bad = next((r for r in runs if r.get("status") == "completed" and r.get("conclusion") in _RUN_FAILED),
-                       None)
+            failing = [r for r in runs if r.get("status") == "completed" and r.get("conclusion") in _RUN_FAILED]
+            names = tuple(dict.fromkeys(_line(r.get("name"), 80) for r in failing))
+            wanted = _line(name, 80)
+            bad = next((r for r in failing if not wanted or _line(r.get("name"), 80) == wanted), None)
             if bad is None:
-                return CheckLog(sha=sha, error="aucune vérification en échec dont le journal se lise ici")
-            name = _line(bad.get("name"), 80)
+                why = f"aucune vérification en échec ne s'appelle « {wanted} »" if wanted and failing else \
+                    "aucune vérification en échec dont le journal se lise ici"
+                return CheckLog(sha=sha, error=why, failed=names)
+            shown = _line(bad.get("name"), 80)
             try:
                 text = await self._log(client, f"{base}/actions/jobs/{int(bad['id'])}/logs")
             except (Refused, httpx.HTTPError, KeyError, TypeError, ValueError):
@@ -776,8 +786,9 @@ class GitHubRepos:
             if not text.strip():  # pas un travail d'Actions, ou son journal a expiré : ce que la vérification en dit
                 out = bad.get("output") or {}
                 text = "\n".join(str(out.get(k) or "") for k in ("title", "summary", "text") if out.get(k))
-            tail = _tail(text)
-            return CheckLog(sha=sha, name=name, tail=tail,
+            tail = _tail(text, before=before)
+            above = max(0, len(_readable(text)) - before - len(tail) - 1)  # sans le saut de ligne qui les sépare
+            return CheckLog(sha=sha, name=shown, tail=tail, failed=names, above=above,
                             error="" if tail else "son journal ne se lit pas (expiré, ou elle n'en a pas)")
 
         return await self._try(work, lambda why: CheckLog(sha=sha, error=why))

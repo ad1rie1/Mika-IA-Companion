@@ -117,7 +117,7 @@ class Hub:
     async def checks(self, url: str, sha: str) -> Checks:
         return Checks(sha=sha, error="pas ici")
 
-    async def check_log(self, url: str, sha: str) -> CheckLog:
+    async def check_log(self, url: str, sha: str, *, name: str = "", before: int = 0) -> CheckLog:
         return CheckLog(sha=sha, error="pas ici")
 
     async def issues(self, url: str) -> Issues:

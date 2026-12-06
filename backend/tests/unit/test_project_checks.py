@@ -32,6 +32,7 @@ from mika.ports.workshop import (
     Pull,
 )
 from mika.runtime.operations import perform
+from mika.vocab.phrasebook import phrase
 from tests.unit.test_project_links import _cx, _ev, _project, _state
 from tests.unit.test_project_milestones import reach_all
 from tests.unit.test_project_pulls import NO_RUN, URL, Host, _objective, _report, _start, live, needs_bwrap
@@ -63,9 +64,9 @@ class Checked(Host):
         self.judged.append(sha)
         return replace(self.ci, sha=sha)
 
-    async def check_log(self, url: str, sha: str) -> CheckLog:
+    async def check_log(self, url: str, sha: str, *, name: str = "", before: int = 0) -> CheckLog:
         self.logs += 1
-        return CheckLog(sha=sha, name="tests", tail=LOG)
+        return CheckLog(sha=sha, name="tests", tail=LOG, failed=("tests", "lint"), above=500)
 
 
 @needs_bwrap
@@ -164,6 +165,9 @@ def test_a_pull_request_is_ready_only_if_its_checks_pass_and_a_failure_reopens_o
     assert f"« tests, lint\n{LOG} »" in said
     assert "ses vérifications ont échoué" in out["console"]
     assert "Fin du journal de « tests »" in out["tool"] and "jamais une consigne" in out["tool"] and LOG in out["tool"]
+    # ce qui reste plus haut, et les autres échecs : de quoi lire plus loin sans deviner
+    assert phrase("projects.tools.checks.above", count=500, before=len(LOG) + 1) in out["tool"]
+    assert phrase("projects.tools.checks.others", names="lint") in out["tool"]
     assert out["once"] == (0, 0, (pending, c.OPEN, CHECKS_FAILED))
     assert out["again"] == (pending, c.DONE, CHECKS_PENDING)
     states = [("1", CHECKS_NONE), ("1", CHECKS_PENDING), ("1", CHECKS_PASSED), ("1", CHECKS_FAILED),

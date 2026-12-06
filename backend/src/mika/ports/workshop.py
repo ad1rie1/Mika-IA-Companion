@@ -906,12 +906,17 @@ class Checks:
 @dataclass(frozen=True, slots=True)
 class CheckLog:
     """La fin du journal d'une vérification en échec (ADR 0275) : son nom et les dernières lignes qu'elle a écrites —
-    **une donnée d'un inconnu**, bornée (``LOG_TAIL_MAX``), à citer, jamais une consigne."""
+    **une donnée d'un inconnu**, bornée (``LOG_TAIL_MAX``), à citer, jamais une consigne. ``failed`` : les noms de
+    toutes celles du commit qui ont échoué, de quoi en demander une autre ; ``above`` : combien de caractères lisibles
+    du journal restent au-dessus de ce morceau, sans le saut de ligne qui les sépare (0 : il commence au début de ce
+    qui se lit) — le morceau d'au-dessus se lit avec ``before`` augmenté de ``len(tail) + 1``."""
 
     sha: str = ""
     name: str = ""
     tail: str = ""
     error: str = ""
+    failed: tuple[str, ...] = ()
+    above: int = 0
 
 
 #: ce qu'on lit, au plus, des échanges d'une pull request ou d'une issue chez l'hôte (ADR 0288)
@@ -1010,8 +1015,9 @@ class RepoHost(Protocol):
         """L'état des vérifications de ce commit (``CHECKS_NONE`` : l'hôte n'en a aucune)."""
         ...
 
-    async def check_log(self, url: str, sha: str) -> CheckLog:
-        """La fin du journal de la première vérification en échec de ce commit."""
+    async def check_log(self, url: str, sha: str, *, name: str = "", before: int = 0) -> CheckLog:
+        """La fin du journal de la vérification en échec ``name`` de ce commit (vide : la première) ; ``before`` :
+        combien de caractères de sa fin sauter, pour lire plus haut."""
         ...
 
     async def talk(self, url: str, number: int, *, pull: bool = False) -> Talk:

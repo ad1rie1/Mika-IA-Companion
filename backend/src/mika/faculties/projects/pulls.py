@@ -55,7 +55,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from mika.contracts import identity as identity_c
 from mika.contracts import projects as c
@@ -837,15 +837,18 @@ def _pull_section(s: ProjectsState, frame: Frame, enrich: Mapping[str, Any]) -> 
 # ── Relire la fin du journal d'un échec ───────────────────────────────────
 
 CHECKS_LOG = "checks_log"
+#: jusqu'où remonter dans un journal (caractères depuis sa fin) : l'hôte n'en rend que la fin
+LOG_BEFORE_MAX = 64_000
 
 
 class LogArgs(BaseModel):
-    pass
+    name: str = Field(default="", max_length=80, description=phrase("projects.tools.checks.name"))
+    before: int = Field(default=0, ge=0, le=LOG_BEFORE_MAX, description=phrase("projects.tools.checks.before"))
 
 
 @PROJECTS.tool(CHECKS_LOG, description=phrase("projects.tools.checks.description"),
                label=phrase("projects.tools.checks.label"), args=LogArgs, bundle="projects", episodes=RUNS,
-               max_calls_per_episode=3)
+               max_calls_per_episode=6)
 async def checks_log(args: LogArgs, ctx: Any) -> Any:
     """La fin du journal de la vérification en échec du commit de sa pull request (ADR 0275), relue chez l'hôte :
     une lecture du dépôt déclaré, rien n'y part. Ce qu'elle rend est le texte d'un inconnu — une vérification écrit
@@ -858,11 +861,20 @@ async def checks_log(args: LogArgs, ctx: Any) -> Any:
     read = getattr(host, "check_log", None)
     if o is None or not by_pulls(p) or o.checks != CHECKS_FAILED or not o.checks_sha or not callable(read):
         return ToolResult(ok=False, content=phrase("projects.tools.checks.none"))
-    log = await read(p.remote, o.checks_sha)
+    log = await read(p.remote, o.checks_sha, name=args.name.strip(), before=args.before)
+    others = [clipped(x, 80) for x in log.failed if x and x != log.name]
+    if log.error and args.name.strip() and log.failed and args.name.strip() not in log.failed:
+        return ToolResult(ok=False, content=phrase("projects.tools.checks.unknown", name=clipped(args.name, 80),
+                                                   names=", ".join(clipped(x, 80) for x in log.failed)))
     if log.error or not log.tail.strip():
         return ToolResult(ok=False, content=phrase("projects.tools.checks.unread"))
-    return phrase("projects.tools.checks.log", name=clipped(log.name, 80), sha=o.checks_sha[:12],
-                  tail=log.tail.strip()[-LOG_SHOWN:])
+    said = [phrase("projects.tools.checks.log", name=clipped(log.name, 80), sha=o.checks_sha[:12],
+                   tail=log.tail.strip()[-LOG_SHOWN:])]
+    if log.above:  # le morceau d'au-dessus finit juste avant celui-ci (le saut de ligne entre eux compté)
+        said.append(phrase("projects.tools.checks.above", count=log.above, before=args.before + len(log.tail) + 1))
+    if others:
+        said.append(phrase("projects.tools.checks.others", names=", ".join(others)))
+    return "\n".join(said)
 
 
 __all__ = ["Made", "checks_words", "compose", "due", "pull_url", "retry_in", "state_words", "tracked"]

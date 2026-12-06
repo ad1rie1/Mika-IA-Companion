@@ -101,7 +101,7 @@ class FakeHost:
     async def checks(self, url: str, sha: str) -> Checks:
         return self.checked.get(sha, Checks(sha=sha, state="none"))
 
-    async def check_log(self, url: str, sha: str) -> CheckLog:
+    async def check_log(self, url: str, sha: str, *, name: str = "", before: int = 0) -> CheckLog:
         return CheckLog(sha=sha, name="pytest · 3.12", tail=f"FAILED tests/test_scan.py\n{LURE}")
 
     async def talk(self, url: str, number: int, *, pull: bool = False) -> Talk:
