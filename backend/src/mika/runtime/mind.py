@@ -22,7 +22,7 @@ import asyncio
 import json
 import logging
 from collections import deque
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -387,7 +387,11 @@ class Mind:
         basis: Root | None = None,
         guard: Guard | None = None,
         holder: str | None = None,
+        erase: Collection[int] = (),
     ) -> Commit:
+        """Ajoute ces brouillons au journal, sous leur garde. ``erase`` : des événements déjà écrits dont les contenus
+        s'effacent dans la même transaction (ADR 0341) — tout ou rien, et rien si la garde refuse l'ajout ou si le
+        lot est déjà écrit (un renvoi : l'effacement s'est fait avec lui)."""
         async with self._lock:
             head_root = self._root
             now = self.clock.now()
@@ -466,7 +470,8 @@ class Mind:
             if (root.seq - self._last_snapshot_seq >= self._snapshot_every
                     or root.at - self._last_snapshot_at >= self._snapshot_interval):
                 snapshot = SnapshotRow(root.seq, root.at, self.snapshot_data(root))
-            batch = AppendBatch(stored, contents, dedupe, outbox, snapshot, self._t0_apply(full))
+            erased = tuple(sorted({int(x) for x in erase if 0 < int(x) <= head_root.seq}))
+            batch = AppendBatch(stored, contents, dedupe, outbox, snapshot, self._t0_apply(full), erased)
             # Une écriture lancée va au bout : si l'appelant est annulé pendant qu'elle
             # attend le fil d'écriture, la transaction peut être validée quand même — il
             # faut alors publier la racine, sinon l'ajout suivant réutiliserait ses ``seq``.
@@ -487,6 +492,8 @@ class Mind:
             if own is not None:
                 own.basis = root  # lire ses propres écritures
             commit = Commit(tuple(existing) + tuple(e.seq for e in events), tuple(events), root)
+        if erased:
+            self.trace("erase", correlation=correlation, events=len(erased))
 
         # 8. notifications (hors verrou)
         self._recheck_inflight(correlation, root)

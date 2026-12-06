@@ -109,6 +109,7 @@ PROJECTS = Domain(
             "projects.amended": "Un projet modifié",
             "projects.archived": "Un projet archivé",
             "projects.created": "Un projet créé",
+            "projects.deleted": "Un projet supprimé",
             "projects.decided": "Une décision technique",
             "projects.decision_changed": "Une décision technique revue",
             "projects.deposited": "Un fichier déposé",
@@ -170,6 +171,9 @@ PROJECTS = Domain(
                                            "les vues qu'il avait, et celles que d'autres avaient de lui, sont supprimées"),
             "projects:projects.reframed": ("range", "Un projet change de propriétaire",
                                            "les vues d'atelier que ce changement ferme sont supprimées"),
+            # un projet supprimé (ADR 0341) : son atelier et les images de sa documentation partent du disque
+            "projects:projects.deleted": ("range", "Un projet est supprimé",
+                                          "son atelier, ses vues, sa copie de relecture et ses images sont effacés"),
             # la copie de commit qu'une relecture indépendante lisait (ADR 0277) : effacée à la fin de son exécution
             "projects:episode.ended": ("range", "Une relecture de projet se termine",
                                        "la copie du commit qu'elle relisait est effacée"),

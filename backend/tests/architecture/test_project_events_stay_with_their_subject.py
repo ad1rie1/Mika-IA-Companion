@@ -28,7 +28,8 @@ FOLDER = Path(mika.__file__).parent / "faculties" / "projects"
 
 #: le projet lui-même et ses objectifs : ce que ``Project`` et ``Objective`` sont
 ITSELF = frozenset({
-    "objective_added", "objective_changed", "reframed", "paused", "resumed", "archived", "restored", "nudged", "noted",
+    "objective_added", "objective_changed", "reframed", "paused", "resumed", "archived", "restored", "deleted", "nudged",
+    "noted",
     "amended", "plan_proposed", "plan_answered", "deposited", "remote_requested", "network_queued", "answered",
     "access_set", "links_set", "stirred", "steer_asked",
 })

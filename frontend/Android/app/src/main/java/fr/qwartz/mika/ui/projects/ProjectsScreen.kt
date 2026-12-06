@@ -29,6 +29,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -273,7 +277,7 @@ private fun ProjectsTab(overview: Overview, now: Long, vm: ProjectsViewModel) {
                 }
             }
         }
-        // les projets archivés qu'elle peut restaurer : rien n'en est effacé, ils reviennent en pause
+        // les projets archivés qu'elle peut restaurer : rien n'en est effacé, ils reviennent en pause ; ou supprimer pour de bon
         val archived = vm.archives.value?.items.orEmpty()
         if (archived.isNotEmpty()) {
             item(key = "archived") {
@@ -290,9 +294,13 @@ private fun ProjectsTab(overview: Overview, now: Long, vm: ProjectsViewModel) {
     }
 }
 
-/** Un projet archivé : son titre, depuis quand, à qui ; « Désarchiver » — un refus se dit dessous, avec les mots du serveur. */
+/**
+ * Un projet archivé : son titre, depuis quand, à qui ; « Désarchiver », et « Supprimer » après une confirmation (sans
+ * retour, ADR 0341) quand le serveur le permet, sinon sa raison — un refus se dit dessous, avec les mots du serveur.
+ */
 @Composable
 private fun ArchivedRow(a: Archived, now: Long, vm: ProjectsViewModel) {
+    var deleting by rememberSaveable(a.id) { mutableStateOf(false) }
     Surface(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -308,9 +316,24 @@ private fun ArchivedRow(a: Archived, now: Long, vm: ProjectsViewModel) {
                 }
                 Spacer(Modifier.width(8.dp))
                 OutlinedButton(onClick = { vm.restore(a.id) }, enabled = vm.gestures.busy.isEmpty()) { Text(stringResource(R.string.proj_archived_restore), maxLines = 1) }
+                if (a.delete.can) {
+                    Spacer(Modifier.width(4.dp))
+                    SmallAction(R.drawable.ic_m_trash, stringResource(R.string.proj_archived_delete), danger = true, enabled = vm.gestures.busy.isEmpty()) { deleting = true }
+                }
             }
+            if (!a.delete.can) Hint(a.delete.why, R.drawable.ic_m_lock, Modifier.padding(top = 8.dp))
             RefusalNote(vm.gestures.refusalAt(ProjectsViewModel.restoreWhere(a.id)), Modifier.padding(top = 8.dp))
+            RefusalNote(vm.gestures.refusalAt(ProjectsViewModel.deleteWhere(a.id)), Modifier.padding(top = 8.dp))
         }
+    }
+    if (deleting) {
+        ConfirmDialog(
+            stringResource(R.string.proj_archived_delete_title),
+            stringResource(R.string.proj_archived_delete_text, a.title),
+            stringResource(R.string.proj_archived_delete_ok),
+            onDismiss = { deleting = false },
+            onConfirm = { vm.delete(a.id) },
+        )
     }
 }
 

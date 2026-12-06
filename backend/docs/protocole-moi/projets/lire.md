@@ -51,6 +51,8 @@ Tes projets, ce qui t'y attend, et la fiche d'un projet (ADR 0282, 0293). Ce que
   le propriétaire du projet. `veiled` : un élément que tu ne peux pas lire (ni titre ni clé).
 - `can` : tu peux le faire ici, la garde de la route dite d'avance. `why` : vide quand `can` ; sinon la raison, en
   mots, mot pour mot le refus que la route rendrait (403), ou que le geste se fait ailleurs.
+- `reason` : pour `stalled`, pourquoi il s'est arrêté, en mots (combien de pannes d'affilée et la cause de la
+  dernière, ou son cadrage resté sans plan) ; vide sinon. Ses pannes une à une : `…/executions` (leur `cause`).
 
 ## Le geste d'une attente (`gesture`)
 

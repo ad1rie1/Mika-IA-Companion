@@ -331,7 +331,10 @@ def _awaited_json(sc: Scene, a: Awaited, texts: Mapping[str, str]) -> dict[str, 
             "kind_label": inspect_todo.KIND_WORDS.get(w.kind, w.kind), "what": w.what,
             "about": snippet(about, 400), "since": millis(w.since), "mine": a.mine, "can": a.can, "why": a.why,
             "waits_for": _waits_for(sc, p, w), "objective": w.objective, "number": w.number,
-            "key": "" if a.veil else w.key, "veiled": a.veil, "outside": outside, "gesture": _gesture(a)}
+            "key": "" if a.veil else w.key, "veiled": a.veil, "outside": outside, "gesture": _gesture(a),
+            # un projet arrêté par ses pannes : pourquoi, en mots — combien d'affilée et la cause de la dernière, ou
+            # son cadrage resté sans plan (``tend.pause_reason``) ; ses exécutions disent chacune la sienne
+            "reason": p.pause_reason if w.kind == todo.STALLED else ""}
 
 
 def _waits_for(sc: Scene, p: Project, w: todo.Waiting) -> str:

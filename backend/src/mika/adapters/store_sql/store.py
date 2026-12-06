@@ -409,6 +409,8 @@ class SqlStore:
         if self._sealed:
             raise StoreSealed("magasin scellé")
         await self._writer.run(lambda m, v: _write_batch(m, batch))
+        if batch.erase:  # des textes effacés : leurs pages sont déjà à zéro (``secure_delete``), le WAL aussi
+            await self._writer.run(lambda m, v: truncate_log(m))
         if batch.events:
             self._head = batch.events[-1].seq
             self._last_at = batch.events[-1].at
@@ -732,6 +734,8 @@ def _write_rows(m: SqlConn, batch: AppendBatch) -> None:
                                       for c in batch.contents])
         insert_ignore(m, JournalSubject, [{"ref": c.ref, "subject": fit(s, SUBJECT_MAX)}
                                           for c in batch.contents for s in c.subjects])
+    if batch.erase:
+        _erase_events(m, batch.erase)
     if batch.dedupe:
         m.execute(_P_INSERT_DEDUPE, [{"type": t, "key": fit(k, DEDUPE_KEY_MAX), "seq": q} for t, k, q in batch.dedupe])
     if batch.outbox:
@@ -824,6 +828,16 @@ def _forget_contents(m: SqlConn, refs: Collection[str]) -> None:
         chunk = refs[i:i + 500]
         m.execute(delete(JournalContent).where(JournalContent.ref.in_(chunk)))
         m.execute(delete(JournalSubject).where(JournalSubject.ref.in_(chunk)))
+
+
+def _erase_events(m: SqlConn, seqs: Collection[int]) -> None:
+    """Les contenus de ces événements, tous leurs champs, et leurs sujets (ADR 0341). Une référence s'écrit
+    ``<seq>.<champ>`` : ceux d'un événement sont l'intervalle ``["<seq>.", "<seq>/")`` de la clé primaire (``/`` suit
+    ``.``), lu par l'index — ``content.seq`` n'en a pas. La collation est binaire (``ports/sql.py``) : ``"12."`` <
+    ``"123.x"`` > ``"12/"``, l'intervalle ne prend que ses champs."""
+    ranges = [{"lo": f"{q}.", "hi": f"{q}/"} for q in sorted({int(x) for x in seqs})]
+    for table in (JournalContent, JournalSubject):
+        m.executemany(delete(table).where(table.ref >= bindparam("lo"), table.ref < bindparam("hi")), ranges)
 
 
 def _as_text(value: Any) -> Any:

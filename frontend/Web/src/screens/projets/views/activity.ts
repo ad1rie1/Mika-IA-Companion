@@ -115,7 +115,7 @@ function runDetail(sheet: Sheet, r: RunDetail, ctx: Ctx): Trio {
         })
         .join("")}
         <li class="fin ${tone}"><i>${ico(tone === "fail" ? "x" : tone === "you" ? "p2-question" : "check", "xs")}</i><span class="p2-pas-v">verdict</span><p>${h(r.verdict_label || r.outcome_label)}</p><time>${h(duration(r.seconds))}</time></li></ol>${r.steps_cut ? hint("Trop de pas pour tous les montrer : les deux cents premiers.") : ""}`,
-    side: sc("En bref", props([["Verdict", runState(r)], ["Sorte", `<span class="p2-kind">${ico(RUN_ICON[r.sort] ?? "play", "xs")}${h(r.sort_label)}</span>`], ["Quand", h(moment(r.at, ctx.now))], r.seconds ? ["Durée", h(duration(r.seconds))] : null, r.proven ? ["Preuve", "sa sortie fait preuve"] : null]))
+    side: sc("En bref", props([["Verdict", runState(r)], r.cause ? ["Cause", h(r.cause)] : null, ["Sorte", `<span class="p2-kind">${ico(RUN_ICON[r.sort] ?? "play", "xs")}${h(r.sort_label)}</span>`], ["Quand", h(moment(r.at, ctx.now))], r.seconds ? ["Durée", h(duration(r.seconds))] : null, r.proven ? ["Preuve", "sa sortie fait preuve"] : null]))
       + sc("Ce qu'elle t'a demandé", r.need ? `<p class="p2-sc-text">${h(r.need)}</p><a class="btn" href="${route("a-faire")}">Voir dans À faire${ico("chev-right", "sm")}</a>` : "")
       + sc("Sur quoi", o ? linked(sheetRoute(id, "objectifs", `${o.kind === "constant" ? "m" : "o"}${o.id}`), o.kind === "constant" ? "refresh" : "p2-target", objectiveTone(o.status), o.text, o.kind === "constant" ? "mission" : `objectif n° ${o.id}`, st(objectiveTone(o.status), o.status_label))
           + (o.ticket ? linked(sheetRoute(id, "tickets", o.ticket), "p2-ticket", "", `Ticket #${o.ticket}`, "celui dont il est né") : "") : "")

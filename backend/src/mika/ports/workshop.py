@@ -640,6 +640,11 @@ class Workshop(Protocol):
         retiré ou suspendu, un projet archivé ne laissent rien derrière eux."""
         ...
 
+    async def erase(self, project: int) -> None:
+        """Efface tout ce que l'atelier garde de ce projet (ADR 0341) : son dossier (son dépôt, ses fichiers), ses vues
+        des autres ateliers et sa copie de relecture. Idempotent : ce qui n'est plus là ne fait rien."""
+        ...
+
 
 # ── L'hôte du dépôt distant (ADR 0183) ──
 

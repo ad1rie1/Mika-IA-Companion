@@ -58,7 +58,8 @@ relus du journal (ADR 0290, 0292, 0293). Ce que tu as d'un projet, les refus, qu
   travail, `review` : relecture), `sort_label`, `objective` (`id`, `text`, `kind`, `ticket`, `status`,
   `status_label` ; `null` pour un cadrage), `running`, `outcome`, `outcome_label`, `seconds` (sa durée), `verdict`
   (`continue`, `done`, `blocked`, `wait`, ou vide), `verdict_label`, `proven`, `summary`, `commit`, `branch`, `asked`
-  (elle a demandé quelque chose), `veiled`.
+  (elle a demandé quelque chose), `veiled`, `cause` (une panne — `failed`, `timeout` — : sa cause en mots ; vide
+  sinon).
 - **`…/execution`** : la même ligne, plus `report` (son compte rendu entier), `need` (ce qu'elle a demandé), et **ce
   qu'elle a fait pas à pas** : `steps` (bornés ; `steps_cut` au-delà), `steps_kept` (faux : sa trace n'est plus
   gardée), `steps_aims`, `steps_aims_why`. Inconnue : 404.

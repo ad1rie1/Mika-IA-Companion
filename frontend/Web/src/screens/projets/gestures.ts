@@ -49,12 +49,15 @@ export type GestureRead =
   | { kind: "approval"; id: number }
   | { kind: "plan" }
   | { kind: "milestone"; objective: number; milestone: number }
-  | { kind: "element"; list: string; item: string };
+  | { kind: "element"; list: string; item: string }
+  /** Arrêté par ses pannes : ses dernières exécutions, avant de le relancer. */
+  | { kind: "stall" };
 
 export function gestureRead(w: Waiting): GestureRead {
   const { route, args } = w.gesture;
   if (route === "accord") return { kind: "approval", id: Number(args.proposal ?? 0) };
   if (route === "plan") return { kind: "plan" };
+  if (w.kind === "stalled") return { kind: "stall" };
   if (route === "jalon") return { kind: "milestone", objective: Number(args.objective ?? w.objective), milestone: Number(args.milestone ?? 0) };
   if (route === "element/statut" || route === "element/noter" || route === "ticket/trancher") {
     return { kind: "element", list: String(args.list ?? TICKETS), item: String(args.item ?? (w.number ? `#${w.number}` : w.key)) };

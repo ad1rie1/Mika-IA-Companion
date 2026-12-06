@@ -249,7 +249,7 @@ def test_dependencies_administration_and_code_show_what_their_lots_had_put(world
 #: la barre de titre, sur tous ses onglets ; une action ajoutée à la faculté doit y prendre sa place.
 INVENTORY = {
     "projects.lancer": "tête", "projects.pause": "tête", "projects.reprendre": "tête", "projects.consigne": "tête",
-    "projects.archiver": "tête", "projects.restaurer": "tête",
+    "projects.archiver": "tête", "projects.restaurer": "tête", "projects.supprimer": "tête",
     "projects.plan_valider": "apercu", "projects.plan_reviser": "apercu",
     "projects.lancer_objectif": "objectifs", "projects.objectif_statut": "objectifs",
     "projects.objectif_modifier": "objectifs", "projects.objectif_ajouter": "objectifs",
@@ -315,7 +315,7 @@ def test_no_action_of_the_fiche_was_lost(world):  # noqa: F811
     found = {tab: _actions(page) for tab, page in pages.items()}
     head = page_head(pages["tickets"])
     for action, tab in INVENTORY.items():
-        if action in NOT_STAGED or action in ("projects.reprendre", "projects.restaurer"):
+        if action in NOT_STAGED or action in ("projects.reprendre", "projects.restaurer", "projects.supprimer"):
             continue
         assert action in (head if tab == "tête" else found[tab]), f"{action} manque sur {tab}"
     # … et chaque onglet d'avant garde ce qu'il montrait
@@ -324,11 +324,12 @@ def test_no_action_of_the_fiche_was_lost(world):  # noqa: F811
     activity = _tab(client, pid, "executions", "&vue=carnet")
     assert 'data-tab="project/executions"' in activity
     assert all(pane in activity for pane in ("Consignes", "Ses notes", "Ce qu'on en a fait", "Ce qui sort"))
-    # en pause, « Reprendre » ; archivé, « Restaurer »
+    # en pause, « Reprendre » ; archivé, « Restaurer » et « Supprimer » (ADR 0341)
     _do(client, kernel, pid, "pause", "p1")
     assert "projects.reprendre" in page_head(_tab(client, pid, "apercu"))
+    assert "projects.supprimer" not in page_head(_tab(client, pid, "apercu"))
     _do(client, kernel, pid, "archiver", "a1")
-    assert "projects.restaurer" in page_head(_tab(client, pid, "apercu"))
+    assert {"projects.restaurer", "projects.supprimer"} <= page_head(_tab(client, pid, "apercu"))
 
 
 def page_head(page: str) -> set[str]:

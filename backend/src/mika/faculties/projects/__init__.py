@@ -7,6 +7,7 @@ from mika.faculties.projects import (  # noqa: F401 — contributions
     asks_tools,
     atelier,
     decisions,
+    deletion,
     docs,
     docs_tools,
     framing_tools,

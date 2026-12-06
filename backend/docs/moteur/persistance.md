@@ -57,3 +57,6 @@ SQLAlchemy et Alembic, sur SQLite (les tests, le simulateur, le jumeau) comme su
 - Les tranches qui rangent quelque chose sous sa clé le retirent (`kernel.subject_forgotten`). Son adresse reste,
   déliée, et son lien aussi ; un compte qui existe garde son fil.
 - Sur des années, le rappel et l'index des vecteurs restent en temps borné (ADR 0054, 0059).
+- Un effacement ciblé n'est pas un oubli (ADR 0341, un projet supprimé). Il efface les contenus d'événements
+  nommés, dans la transaction de l'ajout qui le demande (`AppendBatch.erase`, par l'intervalle de leurs références
+  sur la clé primaire), puis les traces de leurs épisodes, rien d'autre ; les enveloppes restent.

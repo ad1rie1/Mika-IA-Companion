@@ -262,6 +262,9 @@ fun archiveRequest(): GestureRequest = GestureRequest("archiver", JsonObject(emp
 
 fun restoreRequest(): GestureRequest = GestureRequest("restaurer", JsonObject(emptyMap()))
 
+/** Supprimer un projet archivé, pour de bon (ADR 0341). */
+fun deleteRequest(): GestureRequest = GestureRequest("supprimer", JsonObject(emptyMap()))
+
 /** L'icône d'une section des réglages. */
 fun sectionIcon(name: String): String = when (name) {
     "general" -> "flag"

@@ -360,6 +360,7 @@ class Projets implements TabHost {
         sheet: w && (read.kind === "plan" || read.kind === "milestone") ? this.read(this.sheets.get(String(w.project))) : none,
         approvals: w && read.kind === "approval" ? this.read(this.approvals.get(String(w.project))) : none,
         element: w && read.kind === "element" ? this.read(this.element.get(cacheKey(w.project, read.list, read.item))) : none,
+        runs: w && read.kind === "stall" ? this.read(this.runs.get(String(w.project))) : none,
       }, place.project, place.key, ctx), null, []];
     }
     const got = this.read(this.sheets.get(String(place.id)));
@@ -623,6 +624,11 @@ class Projets implements TabHost {
       void this.send(Number(d.p), { route: "archiver", body: {} }, sheet ? `project:${d.p}` : "top", () => this.go(route("projets")));
     },
     projectRestore: (d) => void this.send(Number(d.p), { route: "restaurer", body: {} }, "top", () => this.go(sheetRoute(Number(d.p)))),
+    projectDelete: async (d) => {
+      const text = `« ${d.c || "Ce projet"} » s'efface pour de bon : son atelier, son dépôt local, sa documentation, ses tickets et ses textes. Son dépôt distant reste chez l'hôte. C'est sans retour.`;
+      if (!(await this.confirm({ title: "Supprimer le projet ?", text, ok: "Supprimer", danger: true }))) return;
+      void this.send(Number(d.p), { route: "supprimer", body: {} }, "top");
+    },
     instruct: async (d) => {
       const text = await this.ask({ title: "Donner une consigne", label: "Ta consigne (elle la lira avant son prochain passage)", ok: "Donner la consigne", required: true });
       if (text !== null) void this.send(Number(d.p), pilotRequest("instruct", text), "top");

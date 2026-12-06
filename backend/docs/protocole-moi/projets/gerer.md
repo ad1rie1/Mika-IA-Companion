@@ -1,6 +1,7 @@
-# § 11. Projets : le confier, ses réglages, l'archiver, ses décisions
+# § 11. Projets : le confier, ses réglages, l'archiver, le supprimer, ses décisions
 
-Lui confier un projet, régler son cadre, l'archiver et le restaurer, et ses décisions techniques (ADR 0290, 0292).
+Lui confier un projet, régler son cadre, l'archiver, le restaurer ou le supprimer, et ses décisions techniques (ADR
+0290, 0292, 0341).
 Ce que tu as d'un projet, les refus : `docs/protocole-moi/projets.md` ; ce que le moteur en fait :
 `docs/moteur/facultes/projects/access.md`.
 
@@ -13,6 +14,7 @@ Ce que tu as d'un projet, les refus : `docs/protocole-moi/projets.md` ; ce que l
 | `POST /api/moi/projets/<id>/reglages/enregistrer` | enregistrer une section |
 | `POST /api/moi/projets/<id>/archiver` | l'archiver |
 | `POST /api/moi/projets/<id>/restaurer` | restaurer un projet archivé |
+| `POST /api/moi/projets/<id>/supprimer` | supprimer un projet archivé, pour de bon |
 | `GET /api/moi/projets/<id>/decisions[?status=]` | ses décisions techniques |
 | `GET /api/moi/projets/<id>/decision?number=` | une décision |
 | `POST /api/moi/projets/<id>/decision/ajouter` | en consigner une |
@@ -47,11 +49,12 @@ Ce que tu as d'un projet, les refus : `docs/protocole-moi/projets.md` ; ce que l
 |---|---|---|---|
 | `GET …/nouveau` | — | toute personne | `{"can", "why", "fields"}` |
 | `POST …/nouveau/creer` | `title`, `request?` (ce que tu veux), `mode?`, `schedule?`, `schedule_rule?` | qui s'occupe d'elle | → `{"ok", "message", "deduped", "project"}` : il naît **à cadrer**, pour elle, avec tes mots ; elle pose ses questions, puis propose un plan |
-| `GET …/archives` | — | toute personne | `{"items": [{"id", "title", "archived_at", "owner_name"}]}` : les tiens ; tous, pour qui s'occupe d'elle — sous ce que tu en aurais une fois restaurés (tes lignes d'accès, ton niveau). `owner_name` : vide pour le tien, et pour qui n'a pas le droit de connaître ce nom |
+| `GET …/archives` | — | toute personne | `{"items": [{"id", "title", "archived_at", "owner_name", "delete"}]}` : les tiens ; tous, pour qui s'occupe d'elle — sous ce que tu en aurais une fois restaurés (tes lignes d'accès, ton niveau). `owner_name` : vide pour le tien, et pour qui n'a pas le droit de connaître ce nom. `delete` : `{"can", "why"}`, le supprimer, dit d'avance |
 | `GET …/<id>/reglages` | — | qui lit son détail | `{"project", "can", "why", "renamable", "archive": {"can", "why"}, "sections"}` (ci-dessous) |
 | `POST …/<id>/reglages/enregistrer` | `section`, `values` (les champs qui changent, par leur nom) | son cadre ; un champ réservé : qui s'occupe d'elle | le reste garde sa valeur. Une section inconnue, un champ d'une autre section, ou d'une forme fausse : 400 (`fields`) ; un champ réservé : 403 (`fields`) ; rien de changé : 409 |
 | `POST …/<id>/archiver` | — | son cadre | il ne travaille plus, rien n'est effacé ; il n'existe plus dans cette API, sauf dans `…/archives` |
 | `POST …/<id>/restaurer` | — | son cadre, tel que tu l'aurais une fois le projet restauré | un projet archivé revient, en pause ; celui que tu ne pourrais pas régler : 404 |
+| `POST …/<id>/supprimer` | — | comme restaurer | un projet archivé s'efface pour de bon : son atelier, sa documentation, son registre et ses textes (ADR 0341) ; 409 tant qu'il travaille ou qu'une app de la Forge y vit (`why`) ; 404 comme restaurer |
 
 - **`sections`** : `name` (`general`, `rythme`, `accords`, `depot`, `outils`), `title`, `summary` (la section en une
   ligne), `can` et `why` (au moins un de ses champs se change), `fields`. `renamable` : un projet qu'elle a ouvert

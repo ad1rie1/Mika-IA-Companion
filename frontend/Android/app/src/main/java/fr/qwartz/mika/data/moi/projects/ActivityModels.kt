@@ -187,6 +187,8 @@ data class Archived(
     val title: String = "",
     @SerialName("archived_at") val archivedAt: Long = 0,
     @SerialName("owner_name") val ownerName: String = "",
+    /** Le supprimer pour de bon (ADR 0341), dit d'avance ; un serveur d'avant ne le dit pas : ni bouton, ni raison. */
+    val delete: Allowed = Allowed(),
 )
 
 @Serializable

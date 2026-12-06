@@ -42,6 +42,7 @@ from sqlalchemy import BigInteger, Column, Index, Table, delete, func, select, u
 
 from mika.contracts import projects as c
 from mika.faculties.projects.faculty import (
+    DELETED,
     DOC_IMAGES_MAX,
     DOC_PAGES_MAX,
     DOC_VERSIONS_KEPT,
@@ -521,6 +522,9 @@ class Pages:
                 d = e.data
                 sql.execute(delete(t).where(_at(t, d.project, d.path)))
                 sql.execute(delete(v).where(_at(v, d.project, d.path)))
+            elif name == DELETED.name:  # le projet supprimé (ADR 0341) : ses pages et leurs versions sortent
+                sql.execute(delete(t).where(t.c.project == e.data.project))
+                sql.execute(delete(v).where(v.c.project == e.data.project))
 
     def _write(self, sql: Sql, t: Table, v: Table, e: Any) -> None:
         d = e.data
@@ -568,7 +572,7 @@ class Pages:
         sql.execute(update(v).where(func.instr(v.c.subjects, mark) > 0).values(word="", tool=""))
 
 
-PROJECTS.projector(PAGES_TABLE, version=1, tier=Tier.T0, types=[DOC_WRITTEN, DOC_MOVED, DOC_REMOVED])(Pages)
+PROJECTS.projector(PAGES_TABLE, version=1, tier=Tier.T0, types=[DOC_WRITTEN, DOC_MOVED, DOC_REMOVED, DELETED])(Pages)
 
 
 # ── Lire la projection ────────────────────────────────────────────────────

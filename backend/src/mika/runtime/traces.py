@@ -34,7 +34,7 @@ import json
 import logging
 import zlib
 from collections import deque
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -232,6 +232,30 @@ class EpisodeTraces:
 
         return int(await self.store.run_views(clear))
 
+    async def forget_episodes(self, correlations: Collection[str]) -> int:
+        """Efface les traces de ces épisodes seulement (ADR 0341 : ceux d'un projet supprimé), et les préfixes stables
+        que plus rien ne cite. Un de ces épisodes encore en vol ne réécrit pas la sienne."""
+        wanted = sorted({str(c) for c in correlations if c})
+        if not wanted:
+            return 0
+        self._barred = self._barred | frozenset(c for c in wanted if c in self._recent)
+        await self.flush()
+        if not self._ready:
+            return 0
+
+        def clear(sql: Sql) -> int:
+            n = 0
+            for i in range(0, len(wanted), 500):
+                chunk = wanted[i:i + 500]
+                n += int(sql.query(select(func.count()).select_from(TraceRow)
+                                   .where(TraceRow.correlation.in_(chunk)))[0][0])
+                sql.execute(delete(TraceRow).where(TraceRow.correlation.in_(chunk)))
+                sql.execute(delete(ToolUseRow).where(ToolUseRow.correlation.in_(chunk)))
+            _drop_unused_prefixes(sql)
+            return n
+
+        return int(await self.store.run_views(clear))
+
     # ── lecture ──
     def get(self, correlation: str) -> dict[str, Any] | None:
         """La trace d'un épisode, décompressée, préfixe stable réinséré
@@ -313,10 +337,15 @@ def _prune(sql: Sql, before: int, max_rows: int) -> int:
         at, correlation = edge[0]
         removed += int(sql.execute(delete(TraceRow).where(
             tuple_(TraceRow.at, TraceRow.correlation) <= tuple_(at, correlation))).rowcount or 0)
-    sql.execute(delete(PromptBlobRow).where(
-        PromptBlobRow.hash.not_in(select(TraceRow.stable).where(TraceRow.stable.is_not(None)))))
+    _drop_unused_prefixes(sql)
     sql.execute(delete(ToolUseRow).where(ToolUseRow.correlation.not_in(select(TraceRow.correlation))))
     return removed
+
+
+def _drop_unused_prefixes(sql: Sql) -> None:
+    """Les préfixes stables que plus aucune trace ne cite."""
+    sql.execute(delete(PromptBlobRow).where(
+        PromptBlobRow.hash.not_in(select(TraceRow.stable).where(TraceRow.stable.is_not(None)))))
 
 
 def _clip_text(text: str, cap: int) -> str:

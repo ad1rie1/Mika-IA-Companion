@@ -290,6 +290,14 @@ def _opened_up(top: Path) -> None:
             continue
 
 
+def _wiped(d: Path) -> None:
+    """Un dossier entier effacé, même ce qu'un programme y a fermé ; un lien n'est jamais suivi (ni effacé à travers)."""
+    if d.is_symlink() or not d.is_dir():
+        return
+    _opened_up(d)
+    shutil.rmtree(d, onexc=_unlocked)
+
+
 def _unlocked(fn: Callable[..., object], path: str, _exc: BaseException) -> None:
     """Ce qu'un effacement n'a pas pu ôter malgré tout (un dossier sans droit d'écriture ou de lecture) : rendu à son
     propriétaire, puis ôté ; ce qui résiste encore reste."""
@@ -1948,6 +1956,16 @@ class BwrapWorkshop:
         async with self._copy_locks.setdefault(int(project), asyncio.Lock()):
             loop = asyncio.get_running_loop()
             await loop.run_in_executor(None, shutil.rmtree, self._copy_home(project), True)
+
+    async def erase(self, project: int) -> None:
+        """Un projet supprimé (ADR 0341) : ses vues, sa copie de relecture, puis son dossier entier — même ce qu'un
+        programme y a fermé (``chmod``) ; un lien n'est jamais suivi."""
+        await self.drop_views(project)
+        loop = asyncio.get_running_loop()
+        async with self._copy_locks.setdefault(int(project), asyncio.Lock()):
+            await loop.run_in_executor(None, _wiped, self._copy_home(project))
+        await loop.run_in_executor(None, self.remove, project)
+        await loop.run_in_executor(None, _wiped, self._views_of(project))
 
 
 __all__ = ["BwrapWorkshop"]

@@ -52,6 +52,7 @@ from mika.faculties.projects import diagram as diagram_rows
 from mika.faculties.projects import faculty as f
 from mika.faculties.projects import feed, tracker
 from mika.faculties.projects.faculty import (
+    BROKEN,
     Project,
     written,
 )
@@ -59,6 +60,7 @@ from mika.faculties.projects.inspect_milestones import CHECK_WORDS
 from mika.faculties.projects.inspect_milestones import STATE_FR as MILESTONE_FR
 from mika.faculties.projects.inspect_words import OBJ_FR, VERDICT_FR
 from mika.kernel.clock import DAY
+from mika.ports.errors import describe_error
 from mika.vocab.episodes import outcome_words, project_target
 
 #: ce que le fil lit du journal, par lots, et combien de lots au plus pour remplir une page ou compter trente jours
@@ -316,6 +318,8 @@ def _run_json(r: Reach, e: Any, end: Any, report: Any, texts: Mapping[str, str],
            "objective": _objective_ref(p, d.objective if d is not None and d.objective else oid, texts),
            "running": end is None, "outcome": outcome,
            "outcome_label": outcome_words(outcome, e.data.kind)[0] if outcome else "en cours",
+           # une panne dit sa cause, en mots — celle que sa pause reprend (``tend.pause_reason``, ADR 0142)
+           "cause": snippet(describe_error(end.data.detail), 300) if outcome in BROKEN and end.data.detail else "",
            "seconds": max(1, (end.at - e.at) // 1_000_000) if end is not None else 0,
            "verdict": d.verdict if d is not None else "",
            "verdict_label": VERDICT_FR.get(d.verdict, d.verdict) if d is not None else "",

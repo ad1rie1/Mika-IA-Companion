@@ -1364,6 +1364,8 @@ PAUSED = PROJECTS.event("paused", StateChanged, subjects=("owner", "about"))
 RESUMED = PROJECTS.event("resumed", StateChanged, subjects=("owner", "about"))
 ARCHIVED = PROJECTS.event("archived", StateChanged, subjects=("owner", "about"))
 RESTORED = PROJECTS.event("restored", StateChanged, subjects=("owner", "about"))
+#: un projet archivé supprimé (ADR 0341) : il sort de l'état, et les autres s'en détachent
+DELETED = PROJECTS.event("deleted", StateChanged, subjects=("owner", "about"))
 NUDGED = PROJECTS.event("nudged", Nudged, subjects=("owner", "about"))
 NOTED = PROJECTS.event("noted", Noted, content=("text",), subjects=("owner", "about", INHERITED))
 AMENDED = PROJECTS.event("amended", Amended, content=("instruction", "words"),
@@ -2007,6 +2009,57 @@ def _restored(s: ProjectsState, e, cx) -> ProjectsState:
     # restauré, il repart en pause : on le relance quand on veut ; rien de ce qui attendait avant ne repart seul
     return with_project(s, replace(p, status=c.PAUSED, archived_at=0, paused_at=e.at, pause_reason="restauré", failures=0,
                            requests=(), network=(), outgoing=()))
+
+
+def names_project(key: str, project: int) -> bool:
+    """Ce déclencheur, ou cette cause, nomme-t-il ce projet : son commit, un objectif abouti, une demande fermée ?"""
+    t = triggers.read(key)
+    return (t is not None and t.project == project) or triggers.asked(key) == project
+
+
+def detached(q: Project, project: int) -> Project:
+    """Un projet qui ne tient plus rien du projet ``project``, supprimé (ADR 0341) : ses liens de lecture vers lui, ses
+    demandes qu'il devait traiter, les déclencheurs et les causes de ses objectifs qui le nommaient tombent ; un
+    objectif « sur événement seulement » à qui il n'en reste aucun repasse à sa cadence, comme quand on lui retire
+    ses déclencheurs. Ce que ses lectures lui ont laissé (``read_level``, ``read_about``) reste : cela ne redescend
+    jamais."""
+    named = any(names_project(k, project) for o in q.objectives for k in (*o.on, *(x.key for x in o.stirred)))
+    if not (named or project in (*q.reads, *q.plan_reads, *q.direct) or any(a.target == project for a in q.asks)):
+        return q
+
+    def freed(o: Objective) -> Objective:
+        on = tuple(k for k in o.on if not names_project(k, project))
+        return replace(o, on=on, only_on_event=o.only_on_event and bool(on),
+                       stirred=tuple(x for x in o.stirred if not names_project(x.key, project)))
+
+    objectives = tuple(freed(o) for o in q.objectives) if named else q.objectives
+    return replace(q, reads=tuple(x for x in q.reads if x != project),
+                   plan_reads=tuple(x for x in q.plan_reads if x != project),
+                   ties=tuple(t for t in q.ties if t.target != project), direct=tuple(x for x in q.direct if x != project),
+                   asks=tuple(a for a in q.asks if a.target != project), objectives=objectives)
+
+
+@PROJECTS.reducer(DELETED)
+def _deleted(s: ProjectsState, e, cx) -> ProjectsState:
+    """Un projet archivé supprimé (ADR 0341) : il sort de l'état avec ce qui ne tenait qu'à lui — ses propositions,
+    ses demandes de pilotage, ce qu'un déclencheur entendait de lui, les fils du mode pro qui y travaillaient, qui
+    tenait son atelier — et les autres projets s'en détachent (``detached``)."""
+    pid = e.data.project
+    p = s.projects.get(pid)
+    if p is None or p.status != c.ARCHIVED:
+        return s
+    gone = frozenset(k for k, (owner, _) in s.proposals.items() if owner == pid)
+    steers = FrozenDict({k: a for k, a in s.steers.items() if a.project != pid})
+    return replace(
+        s, projects=FrozenDict({k: detached(q, pid) for k, q in s.projects.items() if k != pid}),
+        running=FrozenDict({k: r for k, r in s.running.items() if r.project != pid}),
+        proposals=FrozenDict({k: v for k, v in s.proposals.items() if k not in gone}),
+        awaiting=FrozenDict({k: v for k, v in s.awaiting.items() if k not in gone}),
+        steers=steers,
+        steer_proposals=FrozenDict({k: v for k, v in s.steer_proposals.items() if k not in gone and v in steers}),
+        heard=tuple(h for h in s.heard if h.project != pid and not names_project(h.key, pid)),
+        strands=FrozenDict({k: v for k, v in s.strands.items() if v != pid}),
+        holders=FrozenDict({k: v for k, v in s.holders.items() if k != pid}))
 
 
 @PROJECTS.reducer(NUDGED)

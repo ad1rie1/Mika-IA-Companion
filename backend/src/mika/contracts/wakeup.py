@@ -81,7 +81,20 @@ class Called(Payload):
 
 CALLED = event_type("wakeup.called", OWNER, Called, public=True, content=("text", "instructions"),
                     subjects=("about",))
-ALL = (CALLED,)
+
+
+class Reported(Payload):
+    """Ce qu'un réveil a donné, dit par elle-même (``report_wake``), dans l'épisode qui traite l'appel."""
+
+    call: int
+    outcome: str
+    summary: Content
+    about: tuple[str, ...] = ()
+
+
+#: au contrat pour que ce qui l'efface le nomme : le compte rendu d'un appel sur un projet supprimé (ADR 0341)
+REPORTED = event_type("wakeup.reported", OWNER, Reported, content=("summary",), subjects=("about",))
+ALL = (CALLED, REPORTED)
 
 #: l'état d'un appel (``""`` : inconnu) — la garde d'un épisode qui le traite le lit : il ne vaut plus quand l'appel
 #: expire ou est annulé (son propre compte rendu ne le fait pas tomber)

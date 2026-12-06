@@ -16,7 +16,7 @@ from mika.app.domains.projects.api import reach as projects_me
 from mika.app.me.touches import EVERYONE, Touch
 from mika.contracts import projects as projects_c
 from mika.faculties.projects import links
-from mika.faculties.projects.faculty import ACCESS_SET, AMENDED, ARCHIVED, LINKS_SET, RESTORED
+from mika.faculties.projects.faculty import ACCESS_SET, AMENDED, ARCHIVED, DELETED, LINKS_SET, RESTORED
 from mika.ports.changes import APPS, ME, PROJECTS
 from mika.vocab.episodes import project_of
 
@@ -24,7 +24,7 @@ from mika.vocab.episodes import project_of
 PROJECT = "project"
 #: ce qui, dans un projet, change qui le voit (ses accès, ce qu'il lit des autres, son propriétaire, son sujet ou son
 #: niveau, archivé ou rendu) : le filtre lit l'état d'après — celle qui le perd doit le savoir aussi
-PROJECT_REACH = frozenset(t.name for t in (ACCESS_SET, LINKS_SET, AMENDED, ARCHIVED, RESTORED))
+PROJECT_REACH = frozenset(t.name for t in (ACCESS_SET, LINKS_SET, AMENDED, ARCHIVED, RESTORED, DELETED))
 
 
 def _projects(e: Any, frame: Any, kernel: Any) -> list[Touch]:

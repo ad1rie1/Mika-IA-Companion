@@ -48,7 +48,8 @@ largeur de téléphone : une liste, puis son détail en page avec un retour ; le
   la même confirmation que dans Code ; aucun autre bouton d'une attente ne mène à la fusion.
 - « n'est plus à faire » ne se dit que quand le serveur le dit ; un geste de l'hôte ouvre sa page dans le navigateur.
 - **Les cartes** sont remplies par la liste même (`card`) ; « Nouveau projet » a les champs que le serveur décrit ;
-  les projets archivés sont en bas, avec « Désarchiver ».
+  les projets archivés sont en bas, avec « Désarchiver » et « Supprimer » (ADR 0341 : une confirmation, c'est sans
+  retour) ; quand le serveur le refuse d'avance, sa raison à la place.
 - **La fiche** (`Route.Project(id, tab)`) : piloter dans la barre ; ses onglets défilent en largeur, Activité avec
   `rights.work`, Listes pour un projet qui en a. Qui ne fait que voir n'a que la Vue d'ensemble. Son prochain passage
   est daté par le moteur, jamais estimé. « Modifier le projet » est dans ⋮.

@@ -84,6 +84,9 @@ class AppendBatch:
     outbox: list[OutboxRow] = field(default_factory=list)
     snapshot: SnapshotRow | None = None
     t0: T0Apply | None = None
+    #: des événements déjà écrits dont les contenus (tous leurs champs) et leurs sujets s'effacent dans la même
+    #: transaction, comme à l'oubli : les enveloppes restent (ADR 0341)
+    erase: tuple[int, ...] = ()
 
 
 class EventStore(Protocol):

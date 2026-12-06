@@ -115,11 +115,18 @@ function card(p: ProjectHead, ctx: Ctx): string {
       <div class="p2-pcard-foot">${last ? `<span>${ico("clock", "xs")}${h(when(last, ctx.now))}</span>` : ""}${deps.map((x) => `<span>${ico("link", "xs")}${h(x)}</span>`).join("")}</div></a>`;
 }
 
+/** « Supprimer » un projet archivé (ADR 0341) : ce que le serveur dit d'avance ; refusé, sa raison au survol. */
+function erase(a: Archived): string {
+  if (!a.delete) return "";
+  const why = a.delete.can ? "" : ` disabled title="${h(a.delete.why)}"`;
+  return `<button class="btn sm danger" type="button" data-p2="projectDelete" data-p="${a.id}" data-c="${h(a.title)}"${why}>${ico("trash", "sm")}Supprimer</button>`;
+}
+
 export function gridView(overview: Overview, archived: readonly Archived[], ctx: Ctx): string {
   const old = archived
     .map((a) => `<div class="p2-pcard archive"><div class="p2-pcard-top">${logo(a.id, a.title)}<div class="grow"><h3>${h(a.title)}</h3><span class="p2-who">${a.owner_name ? `de ${h(a.owner_name)}` : "archivé"}</span></div>${st("wait", "archivé")}</div>
         <p class="p2-pcard-ou">Archivé ${h(when(a.archived_at, ctx.now))} : elle n'y travaille plus, rien n'est effacé.</p>
-        <div class="p2-pcard-foot"><button class="btn sm" type="button" data-p2="projectRestore" data-p="${a.id}">${ico("archive", "sm")}Désarchiver</button></div></div>`)
+        <div class="p2-pcard-foot"><button class="btn sm" type="button" data-p2="projectRestore" data-p="${a.id}">${ico("archive", "sm")}Désarchiver</button>${erase(a)}</div></div>`)
     .join("");
   const fresh = overview.create?.can
     ? `<button class="p2-pcard p2-pnew" type="button" data-p2="projectNew">${ico("plus", "lg")}<b>Nouveau projet</b><span>Dis-lui ce que tu veux : elle te propose un plan.</span></button>`

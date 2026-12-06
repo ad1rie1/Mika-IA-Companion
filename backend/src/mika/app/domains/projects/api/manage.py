@@ -57,6 +57,7 @@ from mika.faculties.projects.actions import (
     NOT_KEEPER,
     SERVICE_KNOB,
     TOOLS_ACTION,
+    deletion_refusal,
     reserved_field,
 )
 from mika.faculties.projects.faculty import (
@@ -284,8 +285,13 @@ async def archived(call: Call) -> dict[str, Any]:
         owner = r.p.owner or ""
         return person_name(sc, owner) if owner and not r.own and nameable(sc, owner, r.p.sensitivity) else ""
 
+    def erasable(r: Reach) -> dict[str, Any]:  # le supprimer (ADR 0341) : la garde de l'action, dite d'avance —
+        # sur le projet tel qu'il est (archivé), pas tel que sa portée le lit (comme restauré)
+        why = deletion_refusal(sc.s, sc.frame, sc.s.projects[r.p.id])
+        return {"can": not why, "why": why}
+
     return {"items": [{"id": r.p.id, "title": texts.get(r.p.title_ref, ""), "archived_at": millis(r.p.archived_at),
-                       "owner_name": owner_name(r)} for r in found]}
+                       "owner_name": owner_name(r), "delete": erasable(r)} for r in found]}
 
 
 async def archive(call: Call) -> dict[str, Any]:
@@ -302,6 +308,18 @@ async def restore(call: Call) -> dict[str, Any]:
     if p is None or _restorable(sc, p) is None:
         raise missing()
     return done(await call.act("projects.restaurer", form(), subject=str(p.id)))
+
+
+async def delete(call: Call) -> dict[str, Any]:
+    """``POST …/projets/<id>/supprimer`` : un projet archivé s'efface pour de bon (ADR 0341) — qui peut le restaurer
+    peut le supprimer ; refusé tant qu'il travaille ou qu'une app y vit."""
+    sc = scene(call)
+    p = sc.s.projects.get(int(call.request.path_params["project"]))
+    if p is None or _restorable(sc, p) is None:
+        raise missing()
+    if why := deletion_refusal(sc.s, sc.frame, p):
+        raise Denied(409, why)
+    return done(await call.act("projects.supprimer", form(), subject=str(p.id)))
 
 
 # ── Ses objectifs ─────────────────────────────────────────────────────────
@@ -590,6 +608,7 @@ def routes(api: MeApiBase) -> list[Route]:
             r(PATH + "/archives", archived),
             r(one + "/reglages", settings), r(one + "/reglages/enregistrer", set_settings, write=True),
             r(one + "/archiver", archive, write=True), r(one + "/restaurer", restore, write=True),
+            r(one + "/supprimer", delete, write=True),
             r(one + "/objectif", add_objective, write=True), r(one + "/objectif/modifier", edit_objective, write=True),
             r(one + "/objectif/statut", move_objective, write=True),
             r(one + "/jalon/ajouter", add_milestone, write=True), r(one + "/jalon/modifier", edit_milestone, write=True),

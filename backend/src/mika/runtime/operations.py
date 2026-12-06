@@ -213,8 +213,10 @@ async def _perform(kernel: Kernel, spec: ActionSpec, args: Any, *, by: str, subj
         try:
             # la garde vérifie ce que l'action a lu (``basis`` : le moment où elle l'a lu), pas la tête contre
             # elle-même : un état changé entre la lecture et l'ajout supplante l'action
+            # ce qu'elle dit d'effacer s'efface dans la transaction même de son ajout : tout ou rien (ADR 0341)
             commit = await mind.append(keyed, emitter=spec.owner, correlation=correlation, origin=Origin.EXTERNAL,
-                                       basis=frame.root, guard=done.guard)
+                                       basis=frame.root, guard=done.guard,
+                                       erase=done.erase.seqs if done.erase is not None else ())
         except Superseded:
             await _undone(spec, done)
             await _audit(kernel, spec, by, subject, (), "superseded", correlation, nonce, via)
@@ -246,6 +248,15 @@ async def _perform(kernel: Kernel, spec: ActionSpec, args: Any, *, by: str, subj
             await _audit(kernel, spec, by, subject, seqs, "superseded", correlation, nonce, via)
             return Outcome(False, decisions.MESSAGES[decisions.UNKNOWN], "warn")
         seqs += tuple(decided.seqs)
+    if done.erase is not None and done.erase.episodes and seqs and not deduped:
+        # les traces de ses épisodes, une fois l'ajout fait (ADR 0341) ; un arrêt entre les deux les laisse jusqu'à
+        # leur élagage ordinaire
+        episodes = done.erase.episodes
+        gone = await acall(lambda: kernel.traces.forget_episodes(episodes), label=f"traces de {spec.key}")
+        if isinstance(gone, Failed):
+            await _audit(kernel, spec, by, subject, seqs, "failed", correlation, nonce, via)
+            return Outcome(False, "C'est fait, mais les traces de ses exécutions n'ont pas pu s'effacer : elles "
+                           f"partiront à leur élagage ({describe_error(gone.error)})."[:400], "warn", seqs=seqs)
     go = done.go
     if go is None and done.go_created and seqs:
         go = Ref.subject(done.go_created, str(seqs[0]), "")

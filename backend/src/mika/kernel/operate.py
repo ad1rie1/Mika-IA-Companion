@@ -91,6 +91,16 @@ class Decision:
 
 
 @dataclass(frozen=True, slots=True)
+class Erasure:
+    """Ce qu'efface l'ajout d'une action (ADR 0341) : les contenus de ces événements du journal, dans la transaction
+    même de l'ajout — leurs enveloppes restent, références orphelines, comme après un oubli — puis les traces de ces
+    épisodes. Le noyau l'efface ; l'action ne fait que le dire, elle ne lit le magasin qu'en lecture."""
+
+    seqs: tuple[int, ...] = ()
+    episodes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class Done:
     """Ce qu'une action a décidé : des brouillons à journaliser (sous ``guard``),
     un message pour l'opérateur, une page où aller, ou des blocs à montrer en
@@ -115,3 +125,5 @@ class Done:
     #: geste est refusé avant que rien ne s'écrive — la situation a changé pendant qu'elle agissait, une proposition
     #: qu'elle décidait l'a été ailleurs : sans cela, son geste resterait fait dehors, et refusé dedans (ADR 0321)
     undo: Callable[[], Awaitable[None]] | None = None
+    #: ce qu'efface son ajout : ses contenus dans sa transaction, tout ou rien ; ses traces après (``Erasure``, ADR 0341)
+    erase: Erasure | None = None

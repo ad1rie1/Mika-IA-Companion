@@ -18,6 +18,7 @@ from mika.contracts import runtime as rt
 from mika.faculties.projects.faculty import (
     ACCESS_SET,
     NOTED,
+    PAUSED,
     REFRAMED,
     detail_level,
     frame_subject,
@@ -165,6 +166,32 @@ def test_thirty_days_are_counted_by_kind_with_who_did_what(world):  # noqa: F811
     assert by["self"]["count"] == sum(1 for x in everything if x["author_kind"] == "self") > 0
     assert by["you"]["label"] == "toi" and by["self"]["label"]
     assert sum(x["count"] for x in got["by"]) == got["total"]
+
+
+def test_a_project_stopped_by_its_failures_says_why_and_each_failure_its_cause(world):  # noqa: F811
+    """« Voir ses pannes, puis reprendre » : l'attente dit pourquoi il s'est arrêté, chaque exécution en panne sa
+    cause ; une exécution menée au bout n'en a pas."""
+    client, live, _ = world
+    pid, _ = _life(client, live)
+    p = _project(live, pid)
+    about = {"owner": p.owner, "about": p.about, "read_about": p.read_about}
+    for n in (1, 2, 3):
+        correlation = f"ep-panne-{n}"
+        _append(client, live, [rt.EPISODE_STARTED.draft(kind=Kind.WORK, target=project_target(pid),
+                                                        subject=subject_of(pid, 1))], correlation, "runtime")
+        _append(client, live, [rt.EPISODE_ENDED.draft(kind=Kind.WORK, outcome=Outcome.TIMEOUT, target=project_target(pid),
+                                                      detail="TimeoutError('le modèle ne répond plus')")],
+                correlation, "runtime")
+    reason = "en panne : 3 exécutions de suite ont échoué (la dernière : délai dépassé : le modèle ne répond plus)"
+    _append(client, live, [PAUSED.draft(project=pid, reason=reason, broke=True, owner=about["owner"],
+                                        about=about["about"])], "tend")
+    stalled = next(t for t in _get(client, "/a-faire", size=50)["items"] if t["kind"] == "stalled")
+    assert stalled["project"] == pid and stalled["reason"] == reason
+    assert stalled["gesture"]["route"] == "piloter" and stalled["gesture"]["args"] == {"what": "resume"}
+    assert all(t["reason"] == "" for t in _get(client, "/a-faire", size=50)["items"] if t["kind"] != "stalled")
+    runs = {x["id"]: x for x in _get(client, f"/{pid}/executions")["items"]}
+    assert runs["ep-panne-3"]["cause"].startswith("délai dépassé") and "ne répond plus" in runs["ep-panne-3"]["cause"]
+    assert runs["ep-2"]["cause"] == ""
 
 
 def test_executions_say_their_sort_verdict_and_duration_and_one_says_its_steps(world):  # noqa: F811

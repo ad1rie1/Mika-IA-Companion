@@ -110,3 +110,6 @@ après le commit. Le prompt et les outils : `docs/moteur/prompt.md` ; les modèl
   (`Decision.if_pending`).
 - **Une action qui écrit hors de la machine avant de rendre donne de quoi le défaire** (`Done.undo`, ADR 0321) : le
   runtime le défait s'il refuse le geste avant que rien ne s'écrive.
+- **Une action qui efface le dit, et le noyau efface** (`Done.erase`, ADR 0341) : les contenus d'événements du
+  journal, dans la transaction même de l'ajout (`Mind.append(erase=…)` : tout ou rien, rien si la garde refuse), puis
+  les traces d'épisodes. Aucune faculté n'écrit dans le magasin elle-même.

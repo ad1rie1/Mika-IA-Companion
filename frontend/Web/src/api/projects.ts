@@ -59,6 +59,8 @@ export interface Waiting {
   veiled: string;
   outside: boolean;
   gesture: Gesture;
+  /** Arrêté par ses pannes (`stalled`) : pourquoi, en mots — combien d'affilée et la cause de la dernière. */
+  reason?: string;
 }
 
 export interface ProjectHead {
@@ -795,6 +797,8 @@ export interface Archived {
   title: string;
   archived_at: number;
   owner_name: string;
+  /** Le supprimer pour de bon (ADR 0341), dit d'avance : refusé tant qu'il travaille ou qu'une app y vit (`why`). */
+  delete?: { can: boolean; why: string };
 }
 
 // ── L'activité d'un projet ───────────────────────────────────────────
@@ -874,6 +878,8 @@ export interface Run {
   branch: string;
   /** Elle a demandé quelque chose. */
   asked: boolean;
+  /** Une panne (`failed`, `timeout`) : sa cause, en mots ; vide sinon. */
+  cause?: string;
 }
 
 export interface RunPage {

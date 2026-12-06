@@ -32,11 +32,12 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, Field
 
+from mika.contracts import forge as forge_c
 from mika.contracts import identity as identity_c
 from mika.contracts import mcp as mcp_c
 from mika.contracts import projects as c
 from mika.contracts import runtime as rt
-from mika.faculties.projects import access, asks, decisions, links, triggers
+from mika.faculties.projects import access, asks, decisions, deletion, links, triggers
 from mika.faculties.projects.decisions import DECIDED, DECISION_CHANGED
 from mika.faculties.projects.faculty import (
     AMENDED,
@@ -45,6 +46,7 @@ from mika.faculties.projects.faculty import (
     ASAP,
     BASE_BUNDLES,
     DECISIONS_KEPT,
+    DELETED,
     DEPOSITED,
     EXTRA_BUNDLES,
     LINKS_MAX,
@@ -72,6 +74,7 @@ from mika.faculties.projects.faculty import (
     living,
     nudged,
     objectives_of,
+    occupied,
     opened,
     outgoing,
     params,
@@ -95,7 +98,8 @@ from mika.kernel.clock import HOUR
 from mika.kernel.events import Content
 from mika.kernel.forms import UPLOAD_MAX, FormField, Knob, Upload, describe
 from mika.kernel.frame import Frame
-from mika.kernel.operate import ActionContext, Done, Refused
+from mika.kernel.inspect import Ref
+from mika.kernel.operate import ActionContext, Decision, Done, Refused
 from mika.ports.workshop import BASE_BRANCH, OutsideWorkshop, WorkshopFull, check_branch, check_remote
 from mika.vocab.episodes import project_of
 from mika.vocab.phrasebook import family
@@ -1110,6 +1114,46 @@ def _restore(s: ProjectsState, frame: Frame, args: NoArgs, ctx: ActionContext) -
     p = target_project(s, ctx)
     return Done(drafts=(RESTORED.draft(project=p.id, by=ctx.by, owner=p.owner, about=p.about),),
                 message="Projet restauré (en pause).", guard=unchanged(p.id, (c.ARCHIVED,)))
+
+
+#: la note des propositions qu'un projet supprimé laisse en attente : elles sont refusées
+DELETED_NOTE = "refusé : le projet a été supprimé"
+#: pourquoi un projet ne se supprime pas maintenant (ADR 0341)
+NOT_ARCHIVED = "Seul un projet archivé se supprime : archive-le d'abord."
+BUSY = "Il travaille encore : attends que ce qu'il fait s'achève, puis supprime-le."
+APP_HOME = "L'app « {name} » vit dans ce projet : supprime-la d'abord, depuis la Forge."
+
+
+def deletion_refusal(s: ProjectsState, frame: Frame, p: Project) -> str:
+    """Pourquoi ce projet ne se supprime pas maintenant (vide : il le peut). Seulement archivé ; ni une exécution, ni une
+    réponse du fil pro qui tient son atelier, ni une app de la Forge qui y vit — son code est dans l'atelier. L'API le
+    dit d'avance sur les archives, et le refuse par les mêmes mots."""
+    if p.status != c.ARCHIVED:
+        return NOT_ARCHIVED
+    if occupied(s, p.id) or any(r.project == p.id for r in s.running.values()):
+        return BUSY
+    app = next((a for a in frame.get(forge_c.APPS) or () if a.project == p.id), None)
+    return APP_HOME.format(name=app.name) if app is not None else ""
+
+
+@PROJECTS.action("supprimer", title="Supprimer", args=NoArgs, emits=[DELETED], subject="project", order=92,
+                 available=_restorable, danger=True,
+                 confirm="Supprimer ce projet pour de bon ? Son atelier, son dépôt local, sa documentation, ses tickets "
+                         "et ses textes s'effacent, sans retour. Son dépôt distant reste chez l'hôte.",
+                 description="Archivé, il s'efface pour de bon : son atelier, sa documentation, ses textes (ADR 0341).")
+def _delete(s: ProjectsState, frame: Frame, args: NoArgs, ctx: ActionContext) -> Done:
+    p = target_project(s, ctx)
+    why = deletion_refusal(s, frame, p)
+    if why:
+        raise Refused(why)
+    # ses propositions encore en attente ne partiront plus : refusées, si personne ne l'a fait entre-temps
+    pending = tuple(Decision(k, False, note=DELETED_NOTE, if_pending=True) for k in sorted(s.awaiting)
+                    if s.proposals.get(k, (0, ""))[0] == p.id)
+    return Done(drafts=(DELETED.draft(project=p.id, reason="supprimé", by=ctx.by, owner=p.owner, about=p.about),),
+                message="Projet supprimé : son atelier, sa documentation et ses textes sont effacés.",
+                guard=unchanged(p.id, (c.ARCHIVED,)), decide=pending, erase=deletion.erasure(ctx.store, p.id),
+                # sa fiche n'existe plus : on revient à ses projets archivés
+                go=Ref.view("projects", "tous", "Ses projets", etat=c.ARCHIVED))
 
 
 # ── Ses objectifs ─────────────────────────────────────────────────────────

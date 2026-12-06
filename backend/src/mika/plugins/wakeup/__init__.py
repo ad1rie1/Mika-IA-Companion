@@ -99,15 +99,6 @@ def params_of(frame: Frame) -> WakeupParams:
     return params(frame.env.params_of(c.OWNER, frame.root))
 
 
-class Reported(Payload):
-    """Ce qu'un réveil a donné, dit par elle-même (``report_wake``)."""
-
-    call: int
-    outcome: str
-    summary: Content
-    about: tuple[str, ...] = ()
-
-
 class Expired(Payload):
     call: int
     #: pourquoi (vide : sa durée de vie est passée)
@@ -174,7 +165,7 @@ class WakeupState:
 
 WAKEUP = Faculty("wakeup", state=WakeupState, init=lambda p: WakeupState(), params=WakeupParams)
 WAKEUP.declare(*c.ALL)
-REPORTED = WAKEUP.event("reported", Reported, content=("summary",), subjects=("about",))
+REPORTED = c.REPORTED
 EXPIRED_EVENT = WAKEUP.event("expired", Expired)
 CANCELLED_EVENT = WAKEUP.event("cancelled", Cancelled)
 
@@ -370,8 +361,8 @@ def _still_waiting(n: int) -> Guard:
     return Guard("appel en attente", predicate=lambda view, n=n: view.get(c.STATUS(n)) == WAITING)
 
 
-#: son projet n'existe plus pour lui (archivé) : il ne sera jamais traité
-PROJECT_GONE = "son projet a été archivé"
+#: son projet n'existe plus pour lui (archivé ou supprimé, ADR 0341) : il ne sera jamais traité
+PROJECT_GONE = "son projet a été archivé ou supprimé"
 
 
 def _orphan(call: Call, frame: Any) -> bool:
@@ -381,11 +372,11 @@ def _orphan(call: Call, frame: Any) -> bool:
 
 
 @WAKEUP.process("wakeup.expire", wake_on=[c.CALLED, EXPIRED_EVENT, CANCELLED_EVENT, rt.EPISODE_STARTED,
-                                         rt.EPISODE_ENDED, "projects.archived"],
+                                         rt.EPISODE_ENDED, "projects.archived", "projects.deleted"],
                 max_quantum_s=60, priority=60, reads=[projects_c.STATUS])
 class Expire:
     """Un appel resté en attente au-delà de sa durée de vie n'est plus traité (un appel en cours, si) ; un appel
-    dont le projet a été archivé non plus, tout de suite."""
+    dont le projet a été archivé ou supprimé non plus, tout de suite."""
 
     def next_due(self, s: WakeupState, frame: Any, last_run: int | None) -> int | None:
         waiting = [x for x in s.calls.values() if x.status == WAITING]

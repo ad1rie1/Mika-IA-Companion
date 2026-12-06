@@ -48,13 +48,14 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
-from sqlalchemy import BigInteger, Column, Index, Table, case, func, not_, or_, select, update
+from sqlalchemy import BigInteger, Column, Index, Table, case, delete, func, not_, or_, select, update
 
 from mika.contracts import identity as identity_c
 from mika.contracts import projects as c
 from mika.faculties.projects import asks, milestones, tickets, triggers
 from mika.faculties.projects.access import reads
 from mika.faculties.projects.faculty import (
+    DELETED,
     INHERITED,
     ITEM_CHANGES_KEPT,
     ITEMS_RECENT,
@@ -1037,6 +1038,10 @@ class Items:
         t, n = items_table(sfx), notes_table(sfx)
         for e in items:
             name = e.type.name
+            if name == DELETED.name:  # le projet supprimé (ADR 0341) : ses éléments et leurs notes sortent
+                sql.execute(delete(t).where(t.c.project == e.data.project))
+                sql.execute(delete(n).where(n.c.project == e.data.project))
+                continue
             if not addable(e.data):
                 continue
             if name == ITEM_ADDED.name:
@@ -1109,7 +1114,8 @@ class Items:
 # v3 : le niveau d'un élément et le fait qu'il a dépassé sa borne (ADR 0272) ; une note porte les sujets de son élément
 # v5 : son reflet chez l'hôte (ADR 0275) — le numéro de son issue, ce que l'hôte en dit, sa dernière réouverture
 # v6 : la forme ne change pas, la règle si (ADR 0280) — un ticket qu'elle ouvre elle-même naît « en analyse »
-PROJECTS.projector(c.REGISTRY_TABLE, version=6, tier=Tier.T0, types=[ITEM_ADDED, ITEM_CHANGED, ITEM_NOTED])(Items)
+PROJECTS.projector(c.REGISTRY_TABLE, version=6, tier=Tier.T0, types=[ITEM_ADDED, ITEM_CHANGED, ITEM_NOTED,
+                                                                     DELETED])(Items)
 
 
 # ── Lire la projection ────────────────────────────────────────────────────

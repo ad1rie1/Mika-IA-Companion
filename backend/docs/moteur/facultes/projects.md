@@ -10,7 +10,7 @@ atelier git par projet. Cette fiche est l'entrée ; chaque sous-sujet a la sienn
 | Port | `ports/workshop.py` (`Workshop`, l'atelier ; `RepoHost`, l'hôte du distant) |
 | Domaine | `app/domains/projects/` (réglages, console, API par personne, MCP de la documentation) |
 | Protocole | `docs/protocole-moi.md` ; la console : `docs/console-carte.md` |
-| Décisions | 0031, 0039, 0104, 0142, 0143, 0144, 0162, 0254, 0255, 0313, 0324, 0336 |
+| Décisions | 0031, 0039, 0104, 0142, 0143, 0144, 0162, 0254, 0255, 0313, 0324, 0336, 0341 |
 
 ## Les règles à ne pas casser
 
@@ -38,6 +38,10 @@ atelier git par projet. Cette fiche est l'entrée ; chaque sous-sujet a la sienn
   conversation ou dans un pas sur un but, jamais pendant une exécution (découragée, celle-ci conclut « blocked ») ;
   `create_project` reste à la propriétaire. Un projet à elle s'outille (`project_equip`) et répare la panne de ses
   apps (`docs/moteur/plugins/forge.md`) ; un opérateur lui branche un service MCP (`docs/moteur/plugins/mcp.md`).
+- Archivé, un projet se supprime (ADR 0341, `faculties/projects/deletion.py`) : `projects.deleted` le sort de l'état
+  et en détache les autres (`faculty.detached`). Ses projections retirent ses lignes en lisant le même événement.
+  L'action déclare ce qu'efface son ajout (`Done.erase`), et un effet efface son atelier sur disque.
+  Un nouveau lieu qui garde un projet doit lire `projects.deleted`, sinon il le garde.
 
 ## Ses sous-fiches
 

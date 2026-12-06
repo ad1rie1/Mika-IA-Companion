@@ -74,6 +74,7 @@ class Atelier:
         self.views: dict[tuple[int, int], tuple[View, dict[str, str]]] = {}
         #: les ménages demandés : (lecteur, ce qu'il garde)
         self.dropped: list[tuple[int, tuple[int, ...]]] = []
+        self.erased: list[int] = []
         #: les programmes lancés : (projet, commande, les vues montées)
         self.ran: list[tuple[int, tuple[str, ...], tuple[int, ...]]] = []
         #: la place d'une vue (octets) ; ``None`` : sans limite
@@ -351,6 +352,10 @@ class Atelier:
         self.dropped.append((reader, kept))
         for key in [k for k in self.views if k[0] == reader and k[1] not in kept]:
             del self.views[key]
+
+    async def erase(self, project: int) -> None:
+        self.erased.append(project)
+        await self.drop_views(project)
 
 
 class Host:

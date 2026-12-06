@@ -34,6 +34,7 @@ import fr.qwartz.mika.data.moi.projects.TicketForm
 import fr.qwartz.mika.data.moi.projects.TodoDecision
 import fr.qwartz.mika.data.moi.projects.Waiting
 import fr.qwartz.mika.data.moi.projects.checkpointRequest
+import fr.qwartz.mika.data.moi.projects.deleteRequest
 import fr.qwartz.mika.data.moi.projects.gestureRead
 import fr.qwartz.mika.data.moi.projects.mergeNumber
 import fr.qwartz.mika.data.moi.projects.goalRequest
@@ -214,7 +215,7 @@ class ProjectsViewModel(private val deps: ProjectsDeps) : ViewModel() {
     /** Le projet qui vient d'être confié, à ouvrir (une fois). */
     var created by mutableIntStateOf(0)
         private set
-    /** Les projets archivés qu'elle peut restaurer (`GET …/projets/archives`). */
+    /** Les projets archivés qu'elle peut restaurer, ou supprimer (`GET …/projets/archives`). */
     val archives: Kept<Archives> = Kept(viewModelScope, deps.now, gestures::say) { deps.api.archives() }
     /** Le projet qui vient d'être désarchivé, à ouvrir (une fois). */
     var restored by mutableIntStateOf(0)
@@ -308,6 +309,11 @@ class ProjectsViewModel(private val deps: ProjectsDeps) : ViewModel() {
 
     fun restoredOpened() {
         restored = 0
+    }
+
+    /** Supprimer un projet archivé, pour de bon (ADR 0341) : il quitte les archives ; un refus se dit sous sa ligne. */
+    fun delete(project: Int) {
+        gestures.send(project, deleteRequest(), deleteWhere(project)) { archives.read() }
     }
 
     /** Tirer relit tout : « À faire » repart de sa première page (la suite chargée a pu vieillir). */
@@ -611,6 +617,9 @@ class ProjectsViewModel(private val deps: ProjectsDeps) : ViewModel() {
 
         /** « Désarchiver », dit sous la ligne du projet archivé. */
         fun restoreWhere(project: Int): String = "restore:$project"
+
+        /** « Supprimer », dit sous la ligne du projet archivé. */
+        fun deleteWhere(project: Int): String = "delete:$project"
     }
 }
 

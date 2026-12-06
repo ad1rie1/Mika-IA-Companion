@@ -285,6 +285,10 @@
     <string name="proj_archived_title">Archivés</string>
     <string name="proj_archived_since">archivé le %1$s</string>
     <string name="proj_archived_restore">Désarchiver</string>
+    <string name="proj_archived_delete">Supprimer</string>
+    <string name="proj_archived_delete_title">Supprimer le projet ?</string>
+    <string name="proj_archived_delete_text">« %1$s » s\'efface pour de bon : son atelier, son dépôt local, sa documentation, ses tickets et ses textes. Son dépôt distant reste chez l\'hôte. C\'est sans retour.</string>
+    <string name="proj_archived_delete_ok">Supprimer</string>
 
     <!-- Le diagramme, dans le temps -->
     <string name="proj_time_progress">Avancement</string>

@@ -3,17 +3,17 @@
  * faut lire pour décider ; à droite la décision. Le geste est celui du serveur (`gesture`) : ses boutons ne paraissent
  * que s'il le dit faisable ici (`can`), sinon sa raison (`why`) se lit telle quelle.
  */
-import type { Approval, EntryDetail, Overview, Sheet, Waiting } from "../../../api/projects";
+import type { Approval, EntryDetail, Overview, Run, RunPage, Sheet, Waiting } from "../../../api/projects";
 import { errorBlock, loadingBlock } from "../../../shared/kit";
 import { h } from "../../../shell/dom";
 import { ico } from "../../../shell/icons";
 import { gesturePlace, gestureRead, gestureTyped, safeLink } from "../gestures";
 import { markdown } from "../md";
-import { authorAvatar, bubble, empty, F, filters, head, hint, linked, OUTSIDE, outside, planBlock, props, pullCard, refusal, sc, st, ticketLine, tile, trio, type Trio } from "../parts";
+import { authorAvatar, bubble, byDay, empty, F, filters, head, hint, linked, OUTSIDE, outside, planBlock, props, pullCard, refusal, sc, st, ticketLine, tile, trio, type Trio } from "../parts";
 import { route, sheetRoute, waitingHome, waitingKey, waitingRoute } from "../routes";
 import { chosenWaiting, refusalAt, todoGroups, type UiState } from "../state";
-import { moment, when } from "../time";
-import { objectiveTone, waitingIcon } from "../tones";
+import { clock, dayLabel, duration, moment, when } from "../time";
+import { objectiveTone, runTone, waitingIcon } from "../tones";
 
 /** Une lecture en cours, aboutie ou refusée. */
 export interface Got<T> {
@@ -41,6 +41,18 @@ export interface TodoData {
   sheet: Got<Sheet>;
   approvals: Got<{ items: Approval[] }>;
   element: Got<EntryDetail>;
+  /** Un projet arrêté par ses pannes : ses dernières exécutions. */
+  runs: Got<RunPage>;
+}
+
+/** Les exécutions montrées sous un projet arrêté par ses pannes : les pannes d'affilée sont les plus récentes. */
+const STALL_RUNS = 5;
+
+/** Une exécution d'un projet arrêté : ce qu'elle visait, son issue, et la cause de sa panne s'il y en a une. */
+function stallRun(project: number, r: Run): string {
+  const title = r.objective ? r.objective.text : r.sort_label[0].toUpperCase() + r.sort_label.slice(1);
+  return `<a class="p2-cm" href="${sheetRoute(project, "activite", "executions", r.id)}"><i class="${runTone(r)}"></i><span class="li-title">${h(title)}</span>
+      <span class="p2-row-sub"><span>${h(r.sort_label)}</span>${st(runTone(r), r.verdict_label || r.outcome_label)}<time>${clock(r.at)}${r.seconds ? ` · ${h(duration(r.seconds))}` : ""}</time></span>${r.cause ? `<span class="p2-cm-cause">${h(r.cause)}</span>` : ""}</a>`;
 }
 
 const NOTHING = (): string => empty("check", "Rien ne t'attend", "Tout ce qui demandait ta main est réglé.");
@@ -134,6 +146,13 @@ function reading(w: Waiting, d: TodoData, ctx: Ctx): { body: string; decide: str
           : e.objective ? linked(sheetRoute(w.project, "objectifs", `o${e.objective}`), "p2-target", "", `Objectif n° ${e.objective}`, "celui qui le porte") : "")
         + pullCard(w.project, e.linked?.pull ?? null, e.linked?.checks ?? null, null, ctx.now);
     }
+  } else if (read.kind === "stall") {
+    // ses pannes d'abord, puis le relancer : la reprise remet ses pannes à zéro, rien d'autre
+    const runs = d.runs.value?.items.slice(0, STALL_RUNS) ?? [];
+    body += (w.reason ? `<p class="p2-banner fail">${ico("alert", "sm")}<span>${h(w.reason)}</span></p>` : "") + `<h3 class="p2-h3">Ses dernières exécutions</h3>${!d.runs.value ? waitingBlock(d.runs) : runs.length ? `<div class="p2-timeline in">${byDay(runs, (r) => r.at, (ms) => dayLabel(ms, ctx.now), (r) => stallRun(w.project, r))}</div>` : hint("Aucune exécution à montrer.")}`;
+    if (here) decide = button("go", "Reprendre", true, w);
+    word = "Il repart à son prochain passage. S'il retombe en panne plusieurs fois d'affilée, il s'arrête de nouveau.";
+    lied = linked(sheetRoute(w.project, "activite", "executions"), "history", "", "Ses exécutions", "toutes, pas à pas");
   } else if (here && w.gesture.route !== "code/pull/fusionner") {
     // un geste que rien d'ici ne détaille : son bouton porte le libellé du serveur, et s'il se saisit quelque chose, on le demande
     // (fusionner a le sien, `mergeDecision` : il passe par une confirmation qui nomme le commit de tête)

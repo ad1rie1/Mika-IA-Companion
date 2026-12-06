@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -156,6 +156,11 @@ class ReadOnlyStore:
     def get_events(self, seqs: Sequence[int]) -> list[Any]:
         """Des événements du journal tels qu'écrits (enveloppes, contenus en références)."""
         return self._store.get_events(list(seqs))
+
+    def latest(self, types: Collection[str], limit: int, *, where: tuple[str, Any] | None = None,
+               before: int | None = None, correlations: Collection[str] | None = None) -> list[Any]:
+        """Les derniers événements de ces types, tels qu'écrits, du plus récent au plus ancien (``EventStore.latest``)."""
+        return self._store.latest(types, limit, where=where, before=before, correlations=correlations)
 
 
 @dataclass(frozen=True, slots=True)

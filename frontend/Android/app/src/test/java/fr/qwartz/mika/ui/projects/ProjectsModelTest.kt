@@ -6,6 +6,8 @@ import fr.qwartz.mika.data.moi.MoiError
 import fr.qwartz.mika.data.moi.projects.Allowed
 import fr.qwartz.mika.data.moi.projects.Approval
 import fr.qwartz.mika.data.moi.projects.Approvals
+import fr.qwartz.mika.data.moi.projects.Archived
+import fr.qwartz.mika.data.moi.projects.Archives
 import fr.qwartz.mika.data.moi.projects.Entry
 import fr.qwartz.mika.data.moi.projects.EntryCan
 import fr.qwartz.mika.data.moi.projects.EntryDetail
@@ -247,6 +249,30 @@ class ProjectsModelTest {
         assertNull(vm.fresh)
         vm.createdOpened()
         assertEquals(0, vm.created)
+    }
+
+    @Test fun `un projet archivé - supprimé il quitte les archives, un refus se dit sous sa ligne, un serveur d'avant n'offre rien`() = runTest {
+        // un serveur d'avant l'ADR 0341 ne dit rien du supprimer : ni bouton, ni raison
+        val old = MikaJson.decodeFromString(Archives.serializer(), """{"items":[{"id":7,"title":"Ancien","archived_at":1,"owner_name":""}]}""")
+        assertEquals(Allowed(), old.items.single().delete)
+        api.archives = Archives(listOf(Archived(id = 7, title = "Ancien", delete = Allowed(can = true))))
+        val vm = section()
+        vm.resume()
+        advanceUntilIdle()
+        api.refuse(409, "Il travaille encore : attends que ce qu'il fait s'achève, puis supprime-le.")
+        vm.delete(7)
+        advanceUntilIdle()
+        assertEquals(7, api.sent.last().first)
+        assertEquals("supprimer", api.sent.last().second.route)
+        assertTrue(body().isEmpty())
+        assertEquals("Il travaille encore : attends que ce qu'il fait s'achève, puis supprime-le.", vm.gestures.refusalAt(ProjectsViewModel.deleteWhere(7)))
+        assertEquals("", vm.gestures.refusalAt(ProjectsViewModel.restoreWhere(7)))
+        api.gestureResult = null
+        api.archives = Archives()
+        vm.delete(7)
+        advanceUntilIdle()
+        assertEquals("", vm.gestures.refusalAt(ProjectsViewModel.deleteWhere(7)))
+        assertTrue(vm.archives.value?.items.orEmpty().isEmpty())
     }
 
     // ── La fiche ──

@@ -378,6 +378,7 @@
 .p2-cm > i.you { border-color: var(--warn); background: var(--warn); } .p2-cm > i.fail { border-color: var(--danger); background: var(--danger); }
 .p2-cm .li-title { display: block; font-size: 13.5px; font-weight: 550; }
 .p2-cm .p2-row-sub .p2-pm, .p2-cm .p2-row-sub time { margin-left: auto; }
+.p2-cm .p2-cm-cause { display: block; margin-top: 4px; font-size: 12.5px; line-height: 1.45; color: var(--danger); overflow-wrap: anywhere; }
 
 /* Une pull request : trois états, quatre volets. */
 .p2-volets { display: flex; gap: 2px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }

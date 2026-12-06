@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ActivityPage, Demand, Diagram, DiagramMilestone, DiagramObjective, EntryDetail, EntryHistory, Field, Journey, Links, Listing, Milestone, Overview, ProjectHead, Sheet, Waiting } from "../../api/projects";
+import type { ActivityPage, Demand, Diagram, DiagramMilestone, DiagramObjective, EntryDetail, EntryHistory, Field, Journey, Links, Listing, Milestone, Overview, ProjectHead, Run, RunPage, Sheet, Waiting } from "../../api/projects";
 import { arrowPath, DAY_WIDTH, daysBack, goalSegments, milestonePart, pickZoom, rows, timeLayout } from "./diagram";
 import {
   assignRequest, changed, checkpointRequest, fieldShown, fieldValue, gesturePlace, gestureRead, gestureRequest, gestureTyped, itemAddRequest, linkCandidates, linkRequest, linkWhyRequest, milestoneRequest, noteRequest,
@@ -473,6 +473,16 @@ describe("la grille : une carte se remplit de ce que la liste sert (`card`)", ()
     expect(html).not.toContain("pull requests");
     expect(html).toContain("de Claire");
   });
+
+  it("un projet archivé se supprime (ADR 0341) ; refusé, le bouton dit pourquoi au survol", () => {
+    const old = { id: 7, title: "Vieux <banc>", archived_at: NOW - DAY, owner_name: "" };
+    const free = gridView(overview, [{ ...old, delete: { can: true, why: "" } }], ctx());
+    expect(free).toContain('data-p2="projectDelete" data-p="7" data-c="Vieux &lt;banc&gt;">');
+    const held = gridView(overview, [{ ...old, delete: { can: false, why: "L'app « veille » y vit encore." } }], ctx());
+    expect(held).toContain('data-p2="projectDelete" data-p="7" data-c="Vieux &lt;banc&gt;" disabled title="L&#39;app « veille » y vit encore.">');
+    expect(gridView(overview, [old], ctx())).not.toContain("projectDelete");  // un serveur qui ne le dit pas : aucun bouton
+    expect(free).toContain('data-p2="projectRestore" data-p="7"');
+  });
 });
 
 describe("la Vue d'ensemble lit le prochain passage, le rythme, les consignes, le dernier commit", () => {
@@ -614,7 +624,7 @@ describe("À faire : un accord dit ce qu'il concerne, où il part et pourquoi", 
       concerns: { objective: 0, ticket: { number: 6, handle: "#6", title: "Le scan <s'arrête>", veiled: "", veiled_label: "", status: "proposed", status_label: "proposé", step: "unread", step_label: "Non lu", open: true }, issue: 9, pull: 0 },
       where: "chez l'hôte du dépôt, dans ses issues", where_url: "https://github.com/exemple/outils-reseau/issues/9", asked_by_kind: "self", asked_by: "Mika", why: "Pour <rassurer> netfan42." };
     const overview: Overview = { projects: [head()], todo: [w], todo_total: 1 };
-    const html = todoView({ overview, todo: [w], sheet: none, approvals: got({ items: [accord] }), element: none }, 3, "accord-41", ctx());
+    const html = todoView({ overview, todo: [w], sheet: none, approvals: got({ items: [accord] }), element: none, runs: none }, 3, "accord-41", ctx());
     expect(html).toContain("<dt>Où</dt><dd>chez l&#39;hôte du dépôt, dans ses issues");
     expect(html).toContain('href="https://github.com/exemple/outils-reseau/issues/9"');
     expect(html).toContain("<dt>Pourquoi</dt><dd>Pour &lt;rassurer&gt; netfan42.</dd>");
@@ -623,9 +633,29 @@ describe("À faire : un accord dit ce qu'il concerne, où il part et pourquoi", 
     expect(html).toContain("Le scan &lt;s&#39;arrête&gt;");
     expect(html).toContain('href="#projets/projets/3/code/issues/9"');
     // une adresse qui n'est pas http(s) ne devient jamais un lien ; sans mot, pas de « Pourquoi »
-    const bare = todoView({ overview, todo: [w], sheet: none, approvals: got({ items: [{ ...accord, where_url: "javascript:alert(1)", why: "" }] }), element: none }, 3, "accord-41", ctx());
+    const bare = todoView({ overview, todo: [w], sheet: none, approvals: got({ items: [{ ...accord, where_url: "javascript:alert(1)", why: "" }] }), element: none, runs: none }, 3, "accord-41", ctx());
     expect(bare).not.toContain("javascript:");
     expect(bare).not.toContain("<dt>Pourquoi</dt>");
+  });
+});
+
+describe("À faire : un projet arrêté par ses pannes les montre avant de le relancer", () => {
+  it("la raison de l'arrêt, ses dernières exécutions avec leur cause, puis « Reprendre »", () => {
+    const w = waiting({ kind: "stalled", kind_label: "en panne", what: "", about: "Arrêté après des pannes d'affilée : il ne repart pas seul.", number: 0,
+      reason: "en panne : 3 exécutions de suite ont échoué (la dernière : délai <dépassé>)", gesture: { route: "piloter", args: { what: "resume" }, label: "Voir ses pannes, puis reprendre", where: "ici", url: "" } });
+    expect(gestureRead(w)).toEqual({ kind: "stall" });
+    const run = (id: string, cause: string): Run => ({ id, at: NOW - 30 * MIN, sort: "run", sort_label: "travail", objective: null, running: false, outcome: "timeout", outcome_label: "trop long", seconds: 600,
+      verdict: "", verdict_label: "", proven: false, summary: "", commit: "", branch: "", asked: false, cause });
+    const overview: Overview = { projects: [head()], todo: [w], todo_total: 1 };
+    const runs = got<RunPage>({ total: 0, size: 20, next: 0, sorts: [], items: [run("e3", "délai <dépassé>"), run("e2", "")] });
+    const html = todoView({ overview, todo: [w], sheet: none, approvals: none, element: none, runs }, 3, waitingKey(w), ctx());
+    expect(html).toContain("en panne : 3 exécutions de suite ont échoué (la dernière : délai &lt;dépassé&gt;)");
+    expect(html).toContain('href="#projets/projets/3/activite/executions/e3"');
+    expect(html).toContain('<span class="p2-cm-cause">délai &lt;dépassé&gt;</span>');
+    expect(html).toContain('data-c="go"');
+    expect(html).toContain("Reprendre");
+    expect(html).not.toContain("Voir ses pannes, puis reprendre");
+    expect(gestureRequest(w, "", "")).toEqual({ route: "piloter", body: { what: "resume" } });
   });
 });
 
