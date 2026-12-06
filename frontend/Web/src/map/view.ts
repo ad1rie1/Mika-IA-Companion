@@ -14,7 +14,7 @@ import type { GeoJSONSource, LngLatBoundsLike, Map as MapLibre, Marker } from "m
 import type { MapInfo } from "../api/carte";
 import { createBaseMap, type BaseMap, type MapLib } from "./base";
 import { circle, zoomFor, type Bounds } from "./mapgeo";
-import { cleanScene, EMPTY_SCENE, framingFor, hereRadius, hereSpan, linesGeoJson, sceneFraming, sceneKey, type Scene, type ScenePin } from "./scene";
+import { cleanScene, EMPTY_SCENE, framingFor, hereRadius, hereSpan, linesGeoJson, sceneFraming, sceneKey, type MapFocus, type Scene, type ScenePin } from "./scene";
 
 const LINES = "lignes";
 /** La source du cercle de la précision de la position. */
@@ -237,6 +237,21 @@ export class MapView {
     const home = boundsFromInfo(this.base.info);
     if ("bounds" in home) this.base.map.fitBounds(home.bounds as LngLatBoundsLike, { padding: framingFor(this.opts.interactive).padding, duration });
     else this.base.map.easeTo({ center: home.center, zoom: home.zoom, duration });
+  }
+
+  /**
+   * Se centrer sur un lieu qu'on lui montre (ADR 0337 : un lieu touché, une épingle, une adresse) : à son zoom, sans
+   * dézoomer si on était plus près et qu'il le permet (`keepCloser`). Dans ce qu'elle montre déjà, elle glisse ; plus
+   * loin, elle y vole.
+   */
+  focus(at: MapFocus): void {
+    if (!Number.isFinite(at.lat) || !Number.isFinite(at.lon) || !Number.isFinite(at.zoom)) return;
+    const map = this.base.map;
+    const zoom = at.keepCloser ? Math.max(at.zoom, map.getZoom()) : at.zoom;
+    const center: [number, number] = [at.lon, at.lat];
+    if (!this.opts.interactive) map.jumpTo({ center, zoom });
+    else if (map.getBounds().contains(center)) map.easeTo({ center, zoom, duration: 600 });
+    else map.flyTo({ center, zoom, maxDuration: 1800 });
   }
 
   /** Ce que la carte montre en ce moment (ouest, sud, est, nord), dans les bornes de la Terre. */

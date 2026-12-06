@@ -10,14 +10,14 @@ import { EVENT_REF, fetchEvent, listEvents, type Coverage, type EventFiche, type
 import { ApiError } from "../../api/moi";
 import { mapInfo } from "../../map/info";
 import { regardItem, regardOf } from "../../map/notes";
-import { sceneBounds, type Scene, type ScenePin } from "../../map/scene";
+import { sceneBounds, type MapFocus, type Scene, type ScenePin } from "../../map/scene";
 import type { MapView } from "../../map/view";
 import { on } from "../../shell/dom";
 import { CachedMap, failureText } from "../../shared/kit";
 import { askAboutEvent, eventsLegend, eventsMarkup, eventTripDay, ficheIsHers, themeLabels, whenRange, type WhenKind } from "./agenda";
 import { addToTripMenu, type ExplorerHost } from "./explorer";
 import { eventFicheMarkup, type FicheBack } from "./fiche";
-import type { Origin } from "./format";
+import { placeFocus, type Origin } from "./format";
 import type { CarteFrame } from "./index";
 import { photoSeen } from "./photos";
 import { gone } from "./requests";
@@ -133,7 +133,7 @@ export class EventsTab {
   mapMoved(): void {
     if (this.host.current() !== "evenements" || this.fiche || this.regard || this.where !== "zone" || !this.searched) return;
     window.clearTimeout(this.moveTimer);
-    this.moveTimer = window.setTimeout(() => void this.search(false), 600);
+    this.moveTimer = window.setTimeout(() => void this.search(), 600);
   }
 
   /** Les photos de la fiche ouverte (la visionneuse les suit). */
@@ -153,10 +153,19 @@ export class EventsTab {
     return this.regardEvents()?.events ?? this.events;
   }
 
+  /** Ouvrir la fiche d'un événement de la liste (touché, ou son épingle) : la carte se centre sur son lieu (ADR 0337). */
   private openEvent(id: string): void {
     this.ficheHit = this.listed().find((e) => e.id === id) ?? null;
     this.sel = id;
+    const at = this.ficheHit ? placeFocus(asPlace(this.ficheHit)) : null;
+    if (at) this.host.focusOn(at);
     this.host.shell.go(`#carte/evenements/${encodeURIComponent(id)}`);
+  }
+
+  /** Où la tuile « Plan » de la fiche ouverte recentre la carte : le lieu de l'événement. */
+  ficheFocus(): MapFocus | null {
+    const e = this.chosen();
+    return e ? placeFocus(asPlace(e)) : null;
   }
 
   private async readFiche(force: boolean): Promise<void> {
@@ -235,7 +244,8 @@ export class EventsTab {
     return b ? [b[0], b[1], b[2], b[3]] : null;
   }
 
-  private async search(refit = true): Promise<void> {
+  /** Une recherche : elle ne bouge pas la carte (ADR 0337) — « autour de toi » comme « dans cette zone ». */
+  private async search(): Promise<void> {
     const seq = ++this.seq;
     this.hint = "";
     await this.host.position.load();
@@ -286,8 +296,8 @@ export class EventsTab {
     this.searched = true;
     this.searchedNear = ici;
     if (this.sel && !this.events.some((e) => e.id === this.sel)) this.sel = null;
-    // autour de toi, la carte se cadre sur ce qu'on a trouvé ; « dans cette zone », elle reste où on l'a mise
-    this.host.fitNext(refit && ici);
+    // la carte reste où on l'a mise : un cadrage qui attendait ne se fait pas sur ces résultats
+    this.host.fitNext(false);
     if (this.host.open() && this.host.current() === "evenements" && !this.fiche) this.host.paint();
   }
 
@@ -313,18 +323,18 @@ export class EventsTab {
       const when = (b.dataset.when ?? "week") as WhenKind;
       this.when = when;
       if (when === "dates" && !this.dates.start) this.dates = whenRange("week", Date.now());
-      void this.search(false);
+      void this.search();
     });
     on(section, "[data-theme]", "click", (_e, b) => {
       if (!mine()) return;
       const t = b.dataset.theme ?? "";
       this.themes = this.themes.includes(t) ? this.themes.filter((x) => x !== t) : [...this.themes, t];
-      void this.search(false);
+      void this.search();
     });
     on(section, "[data-free]", "click", () => {
       if (!mine()) return;
       this.free = !this.free;
-      void this.search(false);
+      void this.search();
     });
     on(section, "[data-ev-where]", "click", (_e, b) => {
       if (!mine()) return;
@@ -356,7 +366,7 @@ export class EventsTab {
       if (!mine() || !t.matches?.("[data-ev-start], [data-ev-end]")) return;
       if (t.matches("[data-ev-start]")) this.dates = { ...this.dates, start: t.value };
       else this.dates = { ...this.dates, end: t.value };
-      void this.search(false);
+      void this.search();
     });
     section.addEventListener("input", (e) => {
       const t = e.target as HTMLInputElement;
@@ -364,7 +374,7 @@ export class EventsTab {
       this.q = t.value;
       this.leaveRegard();
       window.clearTimeout(this.typeTimer);
-      this.typeTimer = window.setTimeout(() => void this.search(false), TYPE_MS);
+      this.typeTimer = window.setTimeout(() => void this.search(), TYPE_MS);
     });
   }
 }

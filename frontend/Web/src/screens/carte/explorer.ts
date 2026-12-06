@@ -8,23 +8,27 @@
  *
  * « Autour de moi » cherche par `near=ici` : le serveur prend ta dernière position (celle du téléphone) et précharge les
  * notes de ta case — elles arrivent au prochain affichage. Une fiche s'ouvre par la route (`#carte/explorer/lieu-<id>`).
+ *
+ * Une ville que le texte nomme vient en tête, où qu'elle soit (le serveur la range ainsi) ; les adresses se demandent
+ * quand le texte en a l'air (`asksAddress`). La carte ne se recadre pas sur une recherche : elle se centre sur un lieu
+ * qu'on touche — dans la liste, une épingle, une adresse (`placeFocus`, ADR 0337).
  */
 import { fetchPlace, listPlaces, refreshPlace, type Coverage, type Photo, type Place, type PlaceFiche, type Regard } from "../../api/carte";
 import { ApiError } from "../../api/moi";
 import { regardLine, regardPins } from "../../map/cards";
 import { mapInfo } from "../../map/info";
 import { regardItem, regardOf } from "../../map/notes";
-import { sceneBounds, type Scene, type ScenePin } from "../../map/scene";
+import { sceneBounds, type MapFocus, type Scene, type ScenePin } from "../../map/scene";
 import type { MapView } from "../../map/view";
 import { tripSpan } from "../../map/words";
 import { $, isMobile, on } from "../../shell/dom";
 import { openMenu, toast, type MenuItem } from "../../shell/float";
 import { CachedMap, failureText, newNonce } from "../../shared/kit";
 import { placeFicheMarkup, type FicheBack } from "./fiche";
-import { askAboutPlace, ficheId, lieuItem, lieuOf, regardPlace, searchReach, withRefreshed, type Origin } from "./format";
+import { askAboutPlace, ficheId, lieuItem, lieuOf, namesTown, placeFocus, regardPlace, searchReach, withRefreshed, type Origin } from "./format";
 import type { CarteFrame } from "./index";
 import { photoSeen } from "./photos";
-import { ADDRESS_WAIT_MS, gone, wantsAddress } from "./requests";
+import { ADDRESS_WAIT_MS, asksAddress, gone } from "./requests";
 import { shownPhotos } from "./sources";
 import {
   explorerMarkup,
@@ -109,6 +113,8 @@ export class ExplorerTab {
   private searched = false;
   /** La recherche montrée est partie de ta position (inconnue : de la zone de la carte) : ce que dit sa légende. */
   private searchedNear = false;
+  /** Le texte de la recherche montrée : ses villes en tête ne disent pas jusqu'où elle est allée. */
+  private searchedQ = "";
   /** Où le serveur a dit que tu étais (`near=ici`). */
   private hereFix: { lat: number; lon: number } | null = null;
   /** Le lieu choisi (la palette en choisit un aussi). */
@@ -183,8 +189,16 @@ export class ExplorerTab {
     const p = this.listed().find((x, i) => placeId(x, i) === id);
     if (p && this.openFromList(p, id)) return;
     this.sel = id;
+    this.showChosen();
     this.host.paint();
     this.cardInView();
+  }
+
+  /** Le lieu choisi (une adresse, un point sans fiche) : la carte se centre sur lui. */
+  private showChosen(): void {
+    const p = this.chosenPlace();
+    const at = p ? placeFocus(p) : null;
+    if (at) this.host.focusOn(at);
   }
 
   /** La palette choisit un lieu de la recherche : sa fiche (une adresse : choisie dans la liste). */
@@ -214,7 +228,7 @@ export class ExplorerTab {
   mapMoved(): void {
     if (this.host.current() !== "explorer" || this.fiche || this.where !== "zone" || this.regard || (!this.q.trim() && !this.cat)) return;
     window.clearTimeout(this.moveTimer);
-    this.moveTimer = window.setTimeout(() => void this.search(false), 500);
+    this.moveTimer = window.setTimeout(() => void this.search(), 500);
   }
 
   private regardShown(): { regard: Regard; seq: string } | null {
@@ -234,6 +248,8 @@ export class ExplorerTab {
     this.sel = id;
     this.ficheHit = p;
     this.ficheMika = !!this.regardShown();
+    const at = placeFocus(p);
+    if (at) this.host.focusOn(at);
     this.host.shell.go(`#carte/explorer/${lieuItem(encodeURIComponent(fid))}`);
     return true;
   }
@@ -290,6 +306,12 @@ export class ExplorerTab {
     this.refreshing = false;
     this.refreshNote = note;
     if (this.host.open() && this.host.current() === "explorer") this.host.paint();
+  }
+
+  /** Où la tuile « Plan » de la fiche ouverte recentre la carte : son lieu. */
+  ficheFocus(): MapFocus | null {
+    const p = this.fiche ? this.chosenPlace() : null;
+    return p ? placeFocus(p) : null;
   }
 
   /** Les photos de la fiche ouverte, dans l'ordre de sa bande (la visionneuse les suit). */
@@ -374,7 +396,7 @@ export class ExplorerTab {
       scene = { pins, lines: [], here: here ? { lat: here.lat, lon: here.lon } : null };
       legend = this.searched
         ? legendMarkup("search", searchTitle(this.host.carte.value, this.q, this.cat),
-          `${this.places.length} lieu${this.places.length > 1 ? "x" : ""} · ${searchReach(this.searchedNear, this.places)}`)
+          `${this.places.length} lieu${this.places.length > 1 ? "x" : ""} · ${searchReach(this.searchedNear, this.places.filter((p) => !namesTown(p, this.searchedQ)))}`)
         : "";
     }
     const pending = seq && !shown ? this.host.regards.get(seq) : null;
@@ -434,11 +456,11 @@ export class ExplorerTab {
 
   /**
    * Une recherche : l'index local (le texte, la catégorie, autour de toi ou dans la zone, les filtres), et les
-   * adresses — elles ne dépendent pas de la zone : seul un autre texte les redemande (`findAddresses`). `reread` : la
-   * relecture qui suit « Autour de moi » (les notes préchargées sont arrivées) — elle ne recadre rien, ne redemande pas
-   * d'adresse et ne précharge plus.
+   * adresses — elles ne dépendent pas de la zone : seul un autre texte les redemande (`findAddresses`). Elle ne bouge
+   * pas la carte (ADR 0337). `reread` : la relecture qui suit « Autour de moi » (les notes préchargées sont arrivées)
+   * — elle ne redemande pas d'adresse et ne précharge plus.
    */
-  private async search(refit = true, reread = false): Promise<void> {
+  private async search(reread = false): Promise<void> {
     const q = this.q.trim();
     const seq = ++this.searchSeq;
     if (!reread) {
@@ -512,15 +534,17 @@ export class ExplorerTab {
     this.places = places;
     this.coverage = coverage;
     this.searchedNear = near;
+    this.searchedQ = q;
     this.error = error;
-    if (!reread && q !== this.addrQ) this.findAddresses(q, places.length > 0);
+    if (!reread && q !== this.addrQ) this.findAddresses(q, places);
     this.loading = false;
     this.searched = true;
     if (this.sel && !selectedPlace({ places: this.places, addresses: this.addresses, sel: this.sel })) this.sel = null;
-    if (!reread) this.host.fitNext(refit && where === "moi");
+    // un cadrage qui attendait (la carte encore vide) ne se fait pas sur ces résultats : elle reste où on l'a mise
+    if (!reread) this.host.fitNext(false);
     // autour de toi, le serveur a mis en file les notes de ta case : elles arrivent au prochain affichage
     if (!reread && near && coverage && coverage.ready && coverage.loaded < coverage.cells) {
-      this.rereadTimer = window.setTimeout(() => void this.search(false, true), PRELOAD_REREAD_MS);
+      this.rereadTimer = window.setTimeout(() => void this.search(true), PRELOAD_REREAD_MS);
     }
     if (this.host.open() && this.host.current() === "explorer" && !this.fiche) this.host.paint();
   }
@@ -534,17 +558,16 @@ export class ExplorerTab {
   }
 
   /**
-   * Les adresses d'un texte nouveau : un numéro, ou cinq caractères que l'index ne connaît pas — à la Géoplateforme,
-   * une fois la saisie arrêtée (`ADDRESS_WAIT_MS`), et une fois par texte. Sans adresses branchées, un numéro reçoit le
-   * message du serveur (503).
+   * Les adresses d'un texte nouveau, quand il en a l'air (`asksAddress` : un numéro, une sorte de voie en tête, ou un
+   * texte que l'index ne connaît pas ; pas une ville qu'il a trouvée) — à la Géoplateforme, une fois la saisie arrêtée
+   * (`ADDRESS_WAIT_MS`), et une fois par texte. Sans adresses branchées, un numéro reçoit le message du serveur (503).
    */
-  private findAddresses(q: string, hasPlaces: boolean): void {
+  private findAddresses(q: string, places: readonly Place[]): void {
     window.clearTimeout(this.addrTimer);
     this.addrQ = q;
     this.addresses = [];
     this.addrError = "";
-    const ready = !!this.host.carte.value?.addresses.ready;
-    if (!wantsAddress(q) || (!/\d/.test(q) && (!ready || hasPlaces))) return;
+    if (!asksAddress(q, !!this.host.carte.value?.addresses.ready, places)) return;
     const known = this.host.addressBook.peek(q);
     if (known) {
       this.addresses = known;
@@ -595,7 +618,7 @@ export class ExplorerTab {
   private setFilters(next: Partial<ExplorerFilters>): void {
     this.filters = { ...this.filters, ...next };
     this.sel = null;
-    void this.search(false);
+    void this.search();
   }
 
   // ── Les gestes ─────────────────────────────────────────────────────
@@ -642,6 +665,7 @@ export class ExplorerTab {
       const p = id ? this.listed().find((x, i) => placeId(x, i) === id) : null;
       if (p && id && this.openFromList(p, id)) return;
       this.sel = this.sel === id ? null : id;
+      if (this.sel) this.showChosen();
       this.host.paint();
     });
     on(section, "[data-go-route]", "click", () => {

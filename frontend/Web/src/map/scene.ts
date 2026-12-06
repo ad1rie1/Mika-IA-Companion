@@ -55,6 +55,17 @@ export interface Scene {
 
 export const EMPTY_SCENE: Scene = { pins: [], lines: [] };
 
+/**
+ * Un lieu qu'on montre à la carte (ADR 0337) : elle se centre sur lui, à `zoom` ; `keepCloser` : sans dézoomer si on
+ * était déjà plus près (un lieu, une adresse), sinon à ce zoom-là (une ville, qu'on voit en entier).
+ */
+export interface MapFocus {
+  lat: number;
+  lon: number;
+  zoom: number;
+  keepCloser: boolean;
+}
+
 /** Un degré de latitude, en mètres (le rayon moyen de la Terre de `mapgeo.ts`). */
 const M_PER_DEG = 111_195;
 

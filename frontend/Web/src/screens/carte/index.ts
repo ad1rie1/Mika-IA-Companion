@@ -10,7 +10,8 @@
  * se demande après une pause de la saisie et une fois par texte, le trajet d'un voyage une fois ses arrêts immobiles.
  *
  * Ce fichier est le cadre : les onglets, les lectures communes, la carte gardée d'un dessin à l'autre et son cadrage
- * (`fitNext`), ce qui garde la main d'un dessin à l'autre, les photos (`photos.ts` : chargées quand elles paraissent, la
+ * (`fitNext` : ce qu'on ouvre, un voyage, un trajet, un regard de Mika ; `focusOn` : un lieu qu'on touche — jamais une
+ * recherche ni un changement d'onglet, ADR 0337), ce qui garde la main d'un dessin à l'autre, les photos (`photos.ts` : chargées quand elles paraissent, la
  * visionneuse), la palette. Chaque onglet a son contrôleur, qui porte son état et ses gestes — `explorer.ts` (et la
  * fiche d'un lieu), `events.ts`, `itinerary.ts`, `trip.ts` (la liste des voyages et le voyage ouvert) —, avec les
  * fenêtres d'un voyage (`modals.ts`) et le glisser d'un arrêt (`drag.ts`). Le cadre délègue le dessin et les
@@ -36,7 +37,7 @@ import { mapInfo } from "../../map/info";
 import { LiveMap } from "../../map/live";
 import { MiniMaps } from "../../map/minis";
 import { regardItem, regardOf } from "../../map/notes";
-import { EMPTY_SCENE, sceneBounds, type Scene } from "../../map/scene";
+import { EMPTY_SCENE, sceneBounds, type MapFocus, type Scene } from "../../map/scene";
 import { placeWhat, tripDates } from "../../map/words";
 import { $, $$, on } from "../../shell/dom";
 import { ico } from "../../shell/icons";
@@ -94,6 +95,8 @@ export interface CarteFrame {
   here(): { lat: number; lon: number; label: string } | null;
   /** Le prochain dessin cadre la scène (`fit` faux : il ne la cadre pas). */
   fitNext(fit?: boolean): void;
+  /** Le prochain dessin centre la carte sur ce lieu (un lieu touché dans la liste, une épingle, une adresse). */
+  focusOn(at: MapFocus): void;
   /** Le cadre de la carte et la scène qu'elle montrera ; `orBase` : vide parce qu'un regard ne se lit pas. */
   pane(scene: Scene, title: string, legend?: string, orBase?: boolean): string;
 }
@@ -156,14 +159,22 @@ class CarteScreen {
         this.events.mapMoved();
       },
     },
-    // une scène vide se pose sur le fond de carte : le cadrage d'un regard en échec est fait
-    mounted: () => {
+    // une scène vide se pose sur le fond de carte : le cadrage d'un regard en échec est fait ; un lieu touché pendant
+    // qu'elle se montait : elle se centre sur lui
+    mounted: (view) => {
       if (sceneBounds(this.scene) || this.sceneOrBase) this.fitNext = false;
+      if (this.focusNext) view.focus(this.focusNext);
+      this.focusNext = null;
     },
   });
   private scene: Scene = EMPTY_SCENE;
-  /** Le prochain dessin cadre la scène (une recherche, un voyage ouvert) ; un choix dans la liste, non. */
+  /**
+   * Le prochain dessin cadre la scène : la première, puis ce qu'on ouvre (un voyage, un trajet, un regard de Mika, un
+   * lieu venu d'ailleurs) ; ni une recherche, ni un changement d'onglet (ADR 0337).
+   */
   private fitNext = true;
+  /** Le prochain dessin centre la carte sur un lieu qu'on a touché ; il passe avant un cadrage demandé. */
+  private focusNext: MapFocus | null = null;
   /** La scène est vide parce qu'un regard ne se lit pas : un cadrage demandé revient au fond de carte. */
   private sceneOrBase = false;
 
@@ -197,6 +208,10 @@ class CarteScreen {
       here: () => this.here(),
       fitNext: (fit = true) => {
         this.fitNext = fit;
+      },
+      focusOn: (at) => {
+        this.focusNext = at;
+        this.fitNext = false;
       },
       pane: (scene, title, legend, orBase) => this.pane(scene, title, legend, orBase),
     };
@@ -336,9 +351,8 @@ class CarteScreen {
   private render(body: HTMLElement, ctx: ScreenContext): void {
     this.body = body;
     this.ctx = ctx;
-    const next = this.which(ctx);
-    if (next !== this.current) this.fitNext = true;
-    this.current = next;
+    // un autre onglet ne déplace pas la carte : seul ce qu'il ouvre la cadre (ADR 0337)
+    this.current = this.which(ctx);
     this.applyItem(ctx);
     this.paint();
     if (!this.liveness.back()) void this.ensure();
@@ -490,7 +504,16 @@ class CarteScreen {
   private lodgeView(): void {
     const view = this.map.lodge(mapInfo.value);
     if (!view) return;
-    // un cadrage demandé se fait une fois, même sur une scène inchangée (une recherche relancée qui rend la même)
+    const focus = this.focusNext;
+    if (focus) {
+      // un lieu touché : la carte se centre sur lui, et le cadrage qui attendait n'a plus lieu
+      this.focusNext = null;
+      this.fitNext = false;
+      view.show(this.scene, false);
+      view.focus(focus);
+      return;
+    }
+    // un cadrage demandé se fait une fois, même sur une scène inchangée (un voyage rouvert qui rend les mêmes arrêts)
     view.show(this.scene, this.fitNext, this.sceneOrBase);
     // il attend une scène qui ait quelque chose à montrer (un regard qui se lit encore) ; un regard en échec revient
     // au fond de carte
@@ -518,13 +541,16 @@ class CarteScreen {
     this.tripsTab.mount(section);
     this.stopDrag.mount(section);
     on(section, "[data-retry]", "click", () => void this.ensure(true));
-    // une photo d'une fiche : la visionneuse, sur les photos de cette fiche ; la tuile du plan recadre la carte
+    // une photo d'une fiche : la visionneuse, sur les photos de cette fiche ; la tuile du plan recentre la carte sur son
+    // lieu (ni sur toute la liste d'où elle vient)
     on(section, "[data-photo]", "click", (_e, b) => {
       const photos = this.current === "evenements" ? this.events.photos() : this.current === "explorer" ? this.explorer.photos() : [];
       openViewer(photos, Number(b.dataset.photo) || 0);
     });
     on(section, "[data-plan]", "click", () => {
-      this.fitNext = true;
+      const at = this.current === "evenements" ? this.events.ficheFocus() : this.current === "explorer" ? this.explorer.ficheFocus() : null;
+      if (at) this.focusNext = at;
+      else this.fitNext = true;
       this.paint();
     });
     on(section, "[data-relogin]", "click", () => location.reload());

@@ -8,7 +8,7 @@
  */
 import type { Place, Trip, TripRoute } from "../../api/carte";
 import { ApiError } from "../../api/moi";
-import { routableStops, tripRouteKey } from "./format";
+import { namesTown, routableStops, tripRouteKey } from "./format";
 
 // ── Les adresses ─────────────────────────────────────────────────────
 
@@ -23,6 +23,27 @@ export const ADDRESSES_SUGGESTED = 4;
 export function wantsAddress(q: string): boolean {
   const text = q.trim();
   return text.length >= 3 && (/\d/.test(text) || text.length >= 5);
+}
+
+/** Les sortes de voie qui, en tête d'un texte, disent une adresse (« rue de la Paix », « av Foch », « allée des Pins »). */
+const STREET = /^(rue|ruelle|avenue|av|boulevard|bd|place|chemin|impasse|allee|quai|route|cours|square|rond point|voie|sentier|passage|cite|lotissement|residence|faubourg|esplanade|promenade|parvis|carrefour|lieu dit)( |$)/;
+
+/** Ce texte commence-t-il par une sorte de voie (sans accents ni casse, la ponctuation en espaces) ? */
+export function looksLikeStreet(q: string): boolean {
+  const text = q.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return STREET.test(text);
+}
+
+/**
+ * Explorer demande-t-il les adresses de ce texte à la Géoplateforme (ADR 0337) ? Un texte qui vaut d'être cherché
+ * (`wantsAddress`), et : un numéro (sans adresses branchées, le serveur dit pourquoi) ; sinon, les adresses branchées,
+ * pas de ville que l'index a déjà mise en tête (`namesTown`), et une sorte de voie en tête, ou rien dans l'index.
+ */
+export function asksAddress(q: string, ready: boolean, places: readonly Pick<Place, "category" | "kind" | "name">[]): boolean {
+  if (!wantsAddress(q)) return false;
+  if (/\d/.test(q)) return true;
+  if (!ready || places.some((p) => namesTown(p, q))) return false;
+  return !places.length || looksLikeStreet(q);
 }
 
 function addressKey(q: string): string {

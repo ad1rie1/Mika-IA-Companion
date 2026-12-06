@@ -29,6 +29,9 @@ toi (ADR 0194, 0196, 0244, 0259). Un lieu, des points, une zone, « ici » : `do
 - Par le nom (`q`, 200 caractères), d'une catégorie (`cat`, une de `categories`), près d'un point (`near` :
   `latitude,longitude`, ou `ici` ; les plus proches d'abord), dans une zone (`bbox`). Au moins un de `q`, `near`,
   `bbox` (400 sinon). `limit` : 1 à 50 (20).
+- La commune que `q` nomme (son nom, ou le début du nom d'une ville ; trois au plus) vient en tête, où qu'elle soit :
+  hors de `near` et de `bbox`, avant l'ordre de `sort` (ADR 0337). Un filtre de `features`, `cuisine`, `open_now` ou
+  `min_rating` l'écarte comme les autres lieux qui n'y répondent pas.
 - Ses filtres (ADR 0244, 0259) : `open_now=1` (ouvert à l'instant, d'après ses horaires), `features=terrasse,vegan`
   (tous ceux-là), `cuisine` (40 caractères : « italian » ou « italienne »), `min_rating` (0 à 5, « 4.5 » : écarte les
   lieux sans note), `sort` (`distance`, par défaut ; `rating` : les mieux notés d'abord, ceux sans note à la fin).

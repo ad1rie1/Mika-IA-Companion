@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Place, Trip, TripRoute } from "../../api/carte";
 import { ApiError } from "../../api/moi";
-import { movedTrip, removedTrip } from "./format";
-import { ADDRESS_LIMIT, AddressBook, alongAfterRoute, GestureQueue, refused, ROUTE_WAIT_MS, TripRoutes, wantsAddress } from "./requests";
+import { movedTrip, namesTown, placeFocus, removedTrip, townKey } from "./format";
+import { ADDRESS_LIMIT, AddressBook, alongAfterRoute, asksAddress, GestureQueue, looksLikeStreet, refused, ROUTE_WAIT_MS, TripRoutes, wantsAddress } from "./requests";
 
 function place(name: string): Place {
   return { id: "a:0", name, kind: "address", kind_fr: "", category: "adresse", lat: 45.9, lon: 6.1, town: "Annecy", distance_m: null, along_m: null };
@@ -31,6 +31,50 @@ describe("les adresses : une fois par texte, seulement quand le texte en a l'air
     expect(wantsAddress("Lyo")).toBe(false); // un nom court : l'index des lieux suffit
     expect(wantsAddress("Rue R")).toBe(true);
     expect(wantsAddress("   ab  ")).toBe(false);
+  });
+
+  it("Explorer (ADR 0337) : un numéro, une sorte de voie, un texte inconnu de l'index — jamais une ville qu'il a trouvée", () => {
+    const town = (name: string, kind = "city"): Place => ({ ...place(name), kind, kind_fr: "Ville", category: "villes" });
+    const shop = (name: string): Place => ({ ...place(name), kind: "bakery", kind_fr: "Boulangerie", category: "courses" });
+    expect(asksAddress("strasbourg", true, [town("Strasbourg"), shop("Marché Strasbourg")])).toBe(false); // la ville est en tête
+    expect(asksAddress("boulangerie", true, [shop("Boulangerie Dupont")])).toBe(false); // l'index connaît
+    expect(asksAddress("Rue de la Paix", true, [shop("Bar de la Paix")])).toBe(true); // une voie, même si l'index trouve
+    expect(asksAddress("allée des Pins", true, [shop("Les Pins")])).toBe(true);
+    expect(asksAddress("Mouzeillette", true, [])).toBe(true); // rien dans l'index
+    expect(asksAddress("Rue de la Paix", false, [])).toBe(false); // sans adresses branchées
+    expect(asksAddress("12 strasbourg", false, [town("Strasbourg")])).toBe(true); // un numéro : le serveur dit pourquoi
+    expect(asksAddress("Lyo", true, [])).toBe(false);
+    expect(looksLikeStreet("Av. Foch")).toBe(true);
+    expect(looksLikeStreet("Cité Vauban")).toBe(true);
+    expect(looksLikeStreet("Ruelle")).toBe(true);
+    expect(looksLikeStreet("Rueil-Malmaison")).toBe(false); // un mot qui commence comme une voie n'en est pas une
+    expect(looksLikeStreet("Café de la Place")).toBe(false); // seulement en tête
+  });
+
+  it("la ville qu'un texte nomme (comme le serveur) : son nom même, ou le début du nom d'une ville — sans l'article", () => {
+    const at = (name: string, kind: string, category = "villes") => ({ name, kind, category });
+    expect(townKey("L'Haÿ-les-Roses")).toBe("hay les roses");
+    expect(townKey("  Saint-Malo ")).toBe("saint malo");
+    expect(namesTown(at("Strasbourg", "city"), "strasb")).toBe(true);
+    expect(namesTown(at("Le Mans", "city"), "mans")).toBe(true);
+    expect(namesTown(at("Saint-Malo", "town"), "saint malo")).toBe(true);
+    expect(namesTown(at("Mouzeil", "village"), "mouzeil")).toBe(true);
+    expect(namesTown(at("Mansonville", "village"), "mans")).toBe(false); // un village : son nom entier
+    expect(namesTown(at("La Boulangerie", "locality"), "boulangerie")).toBe(false); // ni un lieu-dit
+    expect(namesTown(at("Lakanal-Strasbourg", "suburb"), "strasbourg")).toBe(false); // ni un quartier
+    expect(namesTown(at("Strasbourg", "bicycle_rental", "services"), "strasbourg")).toBe(false);
+    expect(namesTown(at("Le Mans", "city"), "le")).toBe(false); // trop court pour nommer
+  });
+
+  it("où la carte montre un lieu touché : une ville en entier, une adresse ou un lieu à l'échelle de sa rue", () => {
+    const base = { lat: 48.58, lon: 7.75, kind_fr: "" };
+    expect(placeFocus({ ...base, kind: "city", category: "villes" })).toEqual({ lat: 48.58, lon: 7.75, zoom: 12, keepCloser: false });
+    expect(placeFocus({ ...base, kind: "village", category: "villes" })).toMatchObject({ zoom: 14, keepCloser: false });
+    expect(placeFocus({ ...base, kind: "address", kind_fr: "Commune", category: "adresse" })).toMatchObject({ zoom: 13, keepCloser: false });
+    expect(placeFocus({ ...base, kind: "address", kind_fr: "Rue", category: "adresse" })).toMatchObject({ zoom: 16, keepCloser: true });
+    expect(placeFocus({ ...base, kind: "address", kind_fr: "Adresse", category: "adresse" })).toMatchObject({ zoom: 17, keepCloser: true });
+    expect(placeFocus({ ...base, kind: "restaurant", category: "manger" })).toMatchObject({ zoom: 16, keepCloser: true });
+    expect(placeFocus({ ...base, lat: Number.NaN, kind: "", category: "" })).toBeNull(); // un événement sans lieu
   });
 
   it("un texte déjà cherché ne se redemande pas (ni la casse ni les espaces n'y comptent), deux demandes n'en font qu'une", async () => {

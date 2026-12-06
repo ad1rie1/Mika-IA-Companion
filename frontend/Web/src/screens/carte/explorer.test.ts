@@ -3,13 +3,16 @@
  * quel, relit la fiche après un 503 (ce qui a pu se relire est gardé) mais pas après un 429, et sa nouvelle note passe
  * dans la ligne de la liste (la distance de la ligne gardée) ; une réponse en retard ne remplace pas la recherche d'après ;
  * « Autour de moi » refusé (409) cherche dans la zone et le dit ; la relecture après le préchargement ne part qu'une
- * fois ; les lieux d'un regard gardent leur note ; le retour d'une fiche ouverte depuis un événement y ramène.
+ * fois ; les lieux d'un regard gardent leur note ; le retour d'une fiche ouverte depuis un événement y ramène ; une
+ * recherche ne bouge pas la carte, un lieu touché la centre sur lui, et une ville en tête ne dit pas jusqu'où la
+ * recherche est allée (ADR 0337).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchPlace, listPlaces, refreshPlace, type CarteInfo, type Place, type PlaceFiche, type PlacesResult, type Regard } from "../../api/carte";
 import { ApiError } from "../../api/moi";
 import { toast } from "../../shell/float";
 import { Cached, CachedMap } from "../../shared/kit";
+import type { MapFocus } from "../../map/scene";
 import { ExplorerTab, type ExplorerHost } from "./explorer";
 
 vi.mock("../../api/carte", async (orig) => ({ ...(await orig<typeof import("../../api/carte")>()), fetchPlace: vi.fn(), listPlaces: vi.fn(), refreshPlace: vi.fn() }));
@@ -37,13 +40,16 @@ const REGARD: Regard = { kind: "look", title: "Manger · Vieux-Lille", what: "li
 
 interface Internals {
   q: string;
-  search(refit?: boolean, reread?: boolean): Promise<void>;
+  search(reread?: boolean): Promise<void>;
   refresh(): Promise<void>;
   explorerHtml(): string;
 }
 
 function frame(over: Partial<Record<string, unknown>> = {}) {
   const went: string[] = [];
+  /** Les cadrages demandés (`fitNext`) et les lieux sur lesquels la carte se centre (`focusOn`). */
+  const fits: boolean[] = [];
+  const focused: MapFocus[] = [];
   const host = {
     shell: { go: (hash: string) => went.push(hash) },
     hooks: { ask: () => undefined },
@@ -59,7 +65,8 @@ function frame(over: Partial<Record<string, unknown>> = {}) {
     current: () => "explorer",
     paint: () => undefined,
     here: () => ({ lat: 50.6371, lon: 3.0638, label: "Lille" }),
-    fitNext: () => undefined,
+    fitNext: (fit = true) => fits.push(fit),
+    focusOn: (at: MapFocus) => focused.push(at),
     pane: () => "",
     view: () => ({ frame: () => [3.05, 50.63, 3.08, 50.64] }),
     scene: () => ({ pins: [], lines: [] }),
@@ -69,7 +76,7 @@ function frame(over: Partial<Record<string, unknown>> = {}) {
     newTripModal: () => undefined,
     ...over,
   };
-  return { host: host as unknown as ExplorerHost, went };
+  return { host: host as unknown as ExplorerHost, went, fits, focused };
 }
 
 /** Un onglet qui a cherché « pizza » autour de toi, et rend cette liste. */
@@ -134,9 +141,9 @@ describe("la recherche (R2-W11)", () => {
     vi.mocked(listPlaces)
       .mockImplementationOnce(() => new Promise((resolve) => { late = resolve; }))
       .mockResolvedValueOnce({ places: [magmatic({ id: "l2", name: "Tigermilk" })], reviews: null, here: null });
-    const first = inner.search(false);
+    const first = inner.search();
     await vi.waitFor(() => expect(listPlaces).toHaveBeenCalledTimes(2));
-    await inner.search(false);
+    await inner.search();
     late({ places: [magmatic({ id: "l3", name: "En retard" })], reviews: null, here: null });
     await first;
     expect(tab.places.map((p) => p.name)).toEqual(["Tigermilk"]);
@@ -173,6 +180,41 @@ describe("la recherche (R2-W11)", () => {
     expect(listPlaces).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(listPlaces).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("la carte ne bouge que quand on lui montre un lieu (ADR 0337)", () => {
+  /** Strasbourg en tête (le serveur la range ainsi, à 541 km), puis un restaurant tout près. */
+  const STRASBOURG: Place = { id: "l1", name: "Strasbourg", kind: "city", kind_fr: "Ville", category: "villes", lat: 48.5846, lon: 7.7507,
+    town: "", distance_m: 541_783, along_m: null };
+
+  async function around(places: Place[], q = "pizza") {
+    vi.mocked(listPlaces).mockResolvedValue({ places, reviews: null, here: null });
+    const made = frame({ pane: (_scene: unknown, _title: string, legend = "") => legend });
+    const tab = new ExplorerTab(made.host);
+    await made.host.position.load();
+    tab.loaded();
+    const inner = tab as unknown as Internals;
+    inner.q = q;
+    await inner.search();
+    return { tab, inner, ...made };
+  }
+
+  it("une recherche autour de toi ne la recadre pas (un cadrage qui attendait non plus) ; toucher un lieu la centre sur lui", async () => {
+    const { tab, fits, focused, went } = await around([magmatic()]);
+    expect(fits).toEqual([false]);
+    expect(focused).toEqual([]);
+    tab.pinClicked("l22871");
+    expect(focused).toEqual([{ lat: 50.63712, lon: 3.06455, zoom: 16, keepCloser: true }]);
+    expect(went).toEqual(["#carte/explorer/lieu-n4021153781"]);
+    expect(fits).toEqual([false]); // ni un cadrage de toute la liste
+  });
+
+  it("la ville que le texte nomme, loin en tête, ne fait pas dire « jusqu'à 541 km » ; touchée, la carte la montre en entier", async () => {
+    const { tab, inner, focused } = await around([STRASBOURG, magmatic()], "strasbourg");
+    expect(inner.explorerHtml()).toContain("autour de ta position");
+    tab.pinClicked("l1");
+    expect(focused.at(-1)).toEqual({ lat: 48.5846, lon: 7.7507, zoom: 12, keepCloser: false });
   });
 });
 

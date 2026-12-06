@@ -61,7 +61,7 @@ from mika.adapters.maps.google_places import (
 from mika.adapters.maps.hours import PARIS
 from mika.adapters.maps.pace import Pace
 from mika.adapters.maps.photos import PhotoRelay
-from mika.adapters.maps.places import LABELS, LIMIT_MAX, Places, search_words, utc_now, when_fr
+from mika.adapters.maps.places import LABELS, LIMIT_MAX, Places, search_words, towns_first, utc_now, when_fr
 from mika.adapters.maps.quota import QUOTAS_FILE, Limiter, Limits, QuotaStore, counting_sent
 from mika.adapters.maps.reviews import Reviews
 from mika.adapters.maps.reviews_cells import ReviewsCells
@@ -286,17 +286,21 @@ class MapsDesk:
         hits = await self.places.search(text, near=near, bbox=bbox, category=category, limit=asked,
                                         open_now=open_now, features=features, cuisine=cuisine)
         words = search_words(text or "")
+        # une ville que le texte nomme reste en tête, où qu'elle soit : ni la distance ni la note ne la font
+        # descendre (ADR 0337)
+        lead, hits = towns_first(hits, text or "")
         if not (open_now or features or cuisine.strip()):  # un lieu DATAtourisme ne sait rien de ces filtres
             radius = TOURISM_NEAR_M if near is not None and bbox is None and not words else None
             more = await self.tourism.places(words, near=near, bbox=bbox, radius_m=radius, category=category,
                                              limit=asked)
-            hits = merge_places(hits, more, near=near is not None, limit=asked)
+            hits = merge_places(hits, more, near=near is not None, limit=asked - len(lead))
         if rated and not words and (bbox is not None or near is not None):
             area = bbox if bbox is not None else box_around(near[0], near[1], RATED_NEAR_M)  # type: ignore[index]
             hits = await self._best_rated(hits, area, near=near, radius_m=None if bbox is not None else
                                           RATED_NEAR_M, category=category, min_rating=min_rating,
                                           open_now=open_now, features=features, cuisine=cuisine)
-        return _rated(await self._noted(hits), min_rating, sort)[:limit]
+        noted = await self._noted([*lead, *hits])
+        return [*_rated(noted[:len(lead)], min_rating, "distance"), *_rated(noted[len(lead):], min_rating, sort)][:limit]
 
     async def _noted(self, hits: list[PlaceHit]) -> list[PlaceHit]:
         """Les lieux d'une liste, avec ce qu'en dit le cache des avis quand ils y sont rapprochés : leur note, le

@@ -47,6 +47,12 @@ class FakeMap {
   /** Chaque cadrage demandé : une zone (`fitBounds`), un centre et un zoom (`easeTo`). */
   readonly fits: Array<[unknown, Record<string, unknown>]> = [];
   readonly eases: Array<Record<string, unknown>> = [];
+  /** Un centrage sur un lieu (ADR 0337) : en volant (loin), d'un saut (une miniature). */
+  readonly flights: Array<Record<string, unknown>> = [];
+  readonly jumps: Array<Record<string, unknown>> = [];
+  /** Le zoom et ce que la carte montre (ouest, sud, est, nord), pour `focus`. */
+  zoom = 12;
+  shown: [number, number, number, number] = [3.0, 50.6, 3.1, 50.7];
   /** Les sources et les calques posés par-dessus le style en cours (un autre style les perd, comme dans MapLibre). */
   readonly sources = new Map<string, { data: unknown; setData(data: unknown): void }>();
   readonly layers: Array<Record<string, unknown>> = [];
@@ -101,6 +107,25 @@ class FakeMap {
   easeTo(options: Record<string, unknown>): this {
     this.eases.push(options);
     return this;
+  }
+
+  flyTo(options: Record<string, unknown>): this {
+    this.flights.push(options);
+    return this;
+  }
+
+  jumpTo(options: Record<string, unknown>): this {
+    this.jumps.push(options);
+    return this;
+  }
+
+  getZoom(): number {
+    return this.zoom;
+  }
+
+  getBounds(): { contains(at: [number, number]): boolean } {
+    const [w, s, e, n] = this.shown;
+    return { contains: ([lon, lat]) => lon >= w && lon <= e && lat >= s && lat <= n };
   }
 
   /** Une source de la vue : là si elle a été posée sur ce style (sinon le style se charge encore). */
@@ -487,6 +512,24 @@ describe("la vue cadre ce qu'on lui demande (F3-18)", () => {
     expect(fake.fits[0][1]).toMatchObject({ padding: 56, maxZoom: 17 });
     v.show(ANNECY, false); // une autre scène, sans demande : posée, pas cadrée
     expect(fake.fits).toHaveLength(1);
+  });
+
+  it("un lieu touché (ADR 0337) : elle glisse jusqu'à lui s'il est en vue, y vole sinon, sans dézoomer pour un lieu", () => {
+    const { view: v, fake } = view(SHORT);
+    fake.zoom = 17;
+    v.focus({ lat: 50.637, lon: 3.064, zoom: 16, keepCloser: true }); // un restaurant, en vue : on était plus près
+    expect(fake.eases.at(-1)).toMatchObject({ center: [3.064, 50.637], zoom: 17 });
+    v.focus({ lat: 48.5846, lon: 7.7507, zoom: 12, keepCloser: false }); // Strasbourg, loin : en entier, même de plus près
+    expect(fake.flights).toEqual([expect.objectContaining({ center: [7.7507, 48.5846], zoom: 12 })]);
+    fake.zoom = 9;
+    v.focus({ lat: 50.65, lon: 3.05, zoom: 16, keepCloser: true }); // de loin : à l'échelle de sa rue
+    expect(fake.eases.at(-1)).toMatchObject({ zoom: 16 });
+    v.focus({ lat: Number.NaN, lon: 3.05, zoom: 16, keepCloser: true }); // sans position : rien
+    expect(fake.eases).toHaveLength(2);
+    expect(fake.fits).toHaveLength(0); // jamais un cadrage de toute la scène
+    const mini = view(SHORT, false);
+    mini.view.focus({ lat: 50.65, lon: 3.05, zoom: 16, keepCloser: false });
+    expect(mini.fake.jumps).toEqual([{ center: [3.05, 50.65], zoom: 16 }]); // une miniature ne s'anime pas
   });
 
   it("une scène vide attend (un regard qui se lit encore) ; demandée sur le fond (un regard en échec), elle y revient", () => {

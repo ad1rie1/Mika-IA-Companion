@@ -11,7 +11,7 @@ servis par ce serveur. Ce qu'elle en fait en conversation : `docs/moteur/plugins
 | Domaine | `app/domains/maps/` (réglages, câblage, API, console, `warm_points.py`, `mika carte`) |
 | Protocole | `docs/protocole-moi.md` (§ 10) |
 | Exploitation | `deploy/README.md` (extraire la carte, l'index des lieux, les départements) |
-| Décisions | 0193, 0194, 0195, 0196, 0229, 0244, 0245, 0250, 0256, 0259, 0269 |
+| Décisions | 0193, 0194, 0195, 0196, 0229, 0244, 0245, 0250, 0256, 0259, 0269, 0337 |
 
 ## Les règles à ne pas casser
 
@@ -46,6 +46,9 @@ servis par ce serveur. Ce qu'elle en fait en conversation : `docs/moteur/plugins
   (`adapters/maps/osm.py`, l'extra `cartes`), ou des tuiles du zoom le plus fin, sans détails.
 - La recherche se filtre (ouvert maintenant : `adapters/maps/hours.py` ; `FEATURES` ; la cuisine) ; `place(id)` rend
   la fiche, une partie par source (`PlaceDetail`).
+- **Une commune que le texte nomme vient en tête, partout** (ADR 0337, `places.towns_first`) : l'index la cherche hors
+  du rayon et de la zone, et le desk la garde en tête quand il mêle les lieux touristiques et range par distance ou
+  par note. Son nom même, ou le début du nom d'une ville ; jamais un hameau, un lieu-dit ni un quartier.
 - Les adresses de la Géoplateforme de l'IGN ; les itinéraires d'un Valhalla, public ou le tien, et le GPX d'un
   voyage. Par défaut, ni adresses ni itinéraires.
 

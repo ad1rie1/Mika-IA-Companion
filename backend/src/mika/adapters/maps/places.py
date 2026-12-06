@@ -24,6 +24,7 @@ import os
 import re
 import sqlite3
 import time
+import unicodedata
 import zlib
 from array import array
 from collections import Counter, OrderedDict
@@ -119,6 +120,8 @@ KIND_FR = {
 #: près d'une commune (``COMMUNES``) ; une ville, un village ne se disent près de rien
 NEAR_KINDS = ("city", "town", "village", "suburb")
 COMMUNES = ("city", "town", "village")
+#: les communes qu'un début de leur nom suffit à nommer (ADR 0337)
+CITIES = ("city", "town")
 TOWN_RADIUS_M = 15_000
 
 # ── le fichier ──
@@ -177,6 +180,13 @@ BM25 = "bm25(place_text, 10.0, 2.0)"
 NEAR_RADII_KM = (1, 5, 25, 100, 400)
 TEXT_RADII_KM = (3, 20, 100, 500)
 TEXT_CANDIDATES = 300
+#: un texte qui nomme une ville la met en tête, où qu'elle soit (ADR 0337) : au plus tant de lieux habités, lus parmi
+#: tant de candidats (les plus importants) ; un texte plus court ne nomme rien
+TOWNS_LEAD = 3
+TOWN_CANDIDATES = 200
+TOWN_NAME_MIN = 3
+#: l'article qu'un nom de ville porte devant lui (« Le Mans », « L'Haÿ-les-Roses ») : on peut le taire
+TOWN_ARTICLES = ("le ", "la ", "les ", "l ")
 #: le long d'un trajet : sa ligne simplifiée à tant de points, et au plus tant de lieux lus par tronçon
 ALONG_POINTS = 300
 ALONG_PER_SEGMENT = 200
@@ -529,6 +539,35 @@ def match_query(words: Sequence[str]) -> str:
     return " ".join(f'"{w}"' if len(w) <= 2 else f'"{w}"*' for w in words)
 
 
+def town_key(text: str) -> str:
+    """Un nom de ville tel qu'on le compare : sans accents ni casse, la ponctuation en espaces, sans son article de tête
+    (« Le Mans » → « mans », « Saint-Malo » → « saint malo »)."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+    key = " ".join(re.sub(r"[\W_]+", " ", plain.casefold()).split())
+    for article in TOWN_ARTICLES:
+        if key.startswith(article):
+            return key[len(article):]
+    return key
+
+
+def names_town(hit: PlaceHit, text: str) -> bool:
+    """Ce lieu est-il une commune que ce texte nomme : son nom même (« saint malo », « mouzeil »), ou, pour une ville,
+    son début (« strasb », « mans ») ? Ni un hameau, ni un lieu-dit, ni un quartier : « boulangerie » ne nomme pas
+    le lieu-dit « La Boulangerie » à 100 km."""
+    key = town_key(text)
+    if hit.category != TOWNS or hit.kind not in COMMUNES or len(key) < TOWN_NAME_MIN:
+        return False
+    name = town_key(hit.name)
+    return name == key or (hit.kind in CITIES and name.startswith(key))
+
+
+def towns_first(hits: Sequence[PlaceHit], text: str) -> tuple[list[PlaceHit], list[PlaceHit]]:
+    """Les villes que ce texte nomme (``TOWNS_LEAD`` au plus, dans leur ordre), et le reste, dans le sien."""
+    lead = [h for h in hits if names_town(h, text)][:TOWNS_LEAD]
+    ids = {h.id for h in lead}
+    return lead, [h for h in hits if h.id not in ids]
+
+
 #: ce qu'une ligne de l'index donne : ses colonnes lues, selon le schéma (le 2 en ajoute quatre)
 COLUMNS = "p.id, p.name, p.kind, p.category, p.lat, p.lon, p.weight, p.town"
 DETAIL_COLUMNS = ", p.osm, p.features, p.cuisine, p.hours"
@@ -642,10 +681,39 @@ def _nearest(conn: sqlite3.Connection, lat: float, lon: float, ask: _Ask, limit:
     return found
 
 
+def _towns(conn: sqlite3.Connection, words: list[str], text: str, near: tuple[float, float] | None,
+           bbox: tuple[float, float, float, float] | None, ask: _Ask) -> list[PlaceHit]:
+    """Les villes que ce texte nomme (``names_town``), partout : une ville ne se cherche pas qu'autour de soi ni dans
+    la zone de la carte. Les plus importantes d'abord, puis les plus proches (du point, sinon du centre de la zone)."""
+    if len(town_key(text)) < TOWN_NAME_MIN or ask.category not in ("", TOWNS) or ask.features or ask.cuisine \
+            or ask.open_now:
+        return []
+    sql = f"SELECT {ask.columns} FROM place_text JOIN place p ON p.id = place_text.rowid " \
+          "WHERE place_text MATCH ? AND p.category = ? ORDER BY p.weight DESC LIMIT ?"
+    try:
+        rows = conn.execute(sql, [f"name : ({match_query(words)})", TOWNS, TOWN_CANDIDATES]).fetchall()
+    except sqlite3.OperationalError:  # une requête illisible malgré tout : aucune ville
+        return []
+    center = near
+    if center is None and bbox is not None:
+        center = ((bbox[1] + bbox[3]) / 2, (bbox[0] + bbox[2]) / 2)
+    named = []
+    for row in rows:
+        hit = _hit(row, ask, distance_m=meters_between(near[0], near[1], row[4], row[5]) if near else None)
+        if names_town(hit, text):
+            away = meters_between(center[0], center[1], row[4], row[5]) if center else 0.0
+            named.append((-row[6], away, hit))
+    named.sort(key=lambda t: (t[0], t[1]))
+    return [hit for _w, _d, hit in named[:TOWNS_LEAD]]
+
+
 def _text(conn: sqlite3.Connection, words: list[str], near: tuple[float, float] | None,
-          bbox: tuple[float, float, float, float] | None, ask: _Ask, limit: int) -> list[PlaceHit]:
-    """Par le texte : chaque mot (en début de mot) dans le nom ou la ville ; puis la pertinence, l'importance du
-    lieu et la distance au point donné. Autour d'un point : d'abord tout près, puis de plus en plus loin."""
+          bbox: tuple[float, float, float, float] | None, ask: _Ask, limit: int, text: str = "") -> list[PlaceHit]:
+    """Par le texte : d'abord les villes qu'il nomme, où qu'elles soient (``_towns``, ADR 0337) ; puis chaque mot (en
+    début de mot) dans le nom ou la ville, rangé par la pertinence, l'importance du lieu et la distance au point donné.
+    Autour d'un point : d'abord tout près, puis de plus en plus loin."""
+    lead = _towns(conn, words, text, near, bbox, ask)
+    led = {h.id for h in lead}
     match = match_query(words)
     boxes: list[tuple[float, float, float, float] | None]
     if bbox is not None:
@@ -672,20 +740,18 @@ def _text(conn: sqlite3.Connection, words: list[str], near: tuple[float, float] 
                 if ask.keeps(row):
                     found.setdefault(row[0], row)
         except sqlite3.OperationalError:  # une requête illisible malgré tout : rien trouvé, jamais une erreur
-            return []
+            return lead[:limit]
         if len(found) >= limit:
             break
-    rows = list(found.values())
-    if not rows:
-        return []
-    best = max(-row[-1] for row in rows) or 1.0
+    rows = [row for row in found.values() if f"l{row[0]}" not in led]
+    best = max((-row[-1] for row in rows), default=0.0) or 1.0
     scored = []
     for row in rows:
         d = meters_between(near[0], near[1], row[4], row[5]) if near is not None else None
         score = 3.0 * (-row[-1] / best) + 0.1 * row[6] - (0.8 * math.log1p(d / 1000) if d is not None else 0.0)
         scored.append((score, d, row))
     scored.sort(key=lambda t: -t[0])
-    return [_hit(row[:-1], ask, distance_m=d) for _s, d, row in scored[:limit]]
+    return [*lead, *(_hit(row[:-1], ask, distance_m=d) for _s, d, row in scored)][:limit]
 
 
 def _project(points: Sequence[tuple[float, float]], lat0: float) -> list[tuple[float, float]]:
@@ -910,7 +976,7 @@ class Places:
             return []
         words = search_words(text or "")
         if words:
-            return await self._run(lambda conn: _text(conn, words, near, bbox, ask, limit))
+            return await self._run(lambda conn: _text(conn, words, near, bbox, ask, limit, text))
         if bbox is not None:
             if near is None:
                 def inside(conn: sqlite3.Connection) -> list[PlaceHit]:

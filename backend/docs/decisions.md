@@ -236,6 +236,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0258 — Les images de Teams : téléchargées par l'extension, gardées avec leur message, regardées par Mika
 - 0259 — L'écran Carte lit les fiches, les événements et les photos ; elle les lit aussi, en données
 - 0269 — La carte relue : la photo jointe à son adresse résolue, un pendant de la même sorte, « Actualiser » borné
+- 0337 — La carte cherche d'abord une ville ou une adresse, et ne bouge que quand on lui montre un lieu
 - 0299 — Messenger se lit comme WhatsApp : par ses notifications, sur sa case
 - 0300 — Teams : les réactions et les photos de profil
 - 0301 — Teams : envoyer sans ouvrir la conversation, par le worker de Teams

@@ -10,15 +10,16 @@ sur son plan dessiné quand elle ne se dessine pas (`docs/map.md`).
 | API | `src/api/carte.ts` |
 | Protocole | `backend/docs/protocole-moi/carte.md` (§ 10) et ses sous-fiches (`fond.md`, `lieux.md`, `fiches.md`, `voyages.md`) |
 | Maquette | `maquette/ecrans/carte.js` ; les fiches et les événements : `frontend/Android/maquette/ecrans/carte-avis.js` (Google Maps à la place de Tripadvisor) |
-| Décisions | 0194, 0195, 0196, 0244, 0245, 0259, 0269, 0308 |
+| Décisions | 0194, 0195, 0196, 0244, 0245, 0259, 0269, 0308, 0337 |
 
 ## Les règles à ne pas casser
 
 - **Un contrôleur par onglet** : il porte son état et ses gestes, et reçoit du cadre ce qu'il lui faut (`CarteFrame`
   et son hôte), jamais l'état d'un autre onglet.
 - **Ce qui sort du serveur est borné par compte** (429, dit à l'endroit qui l'a reçu) ; l'écran le ménage
-  (`requests.ts`). Une adresse ne se demande que si le texte en a l'air, après une pause de la saisie, une fois par
-  texte (`AddressBook`) ; le trajet d'un voyage se garde pour ses arrêts et se relit après le dernier geste
+  (`requests.ts`). Une adresse ne se demande que si le texte en a l'air (`asksAddress` : un numéro, une sorte de
+  voie en tête, un texte que l'index ne connaît pas ; jamais une ville qu'il a trouvée), après une pause de la saisie,
+  une fois par texte (`AddressBook`) ; le trajet d'un voyage se garde pour ses arrêts et se relit après le dernier geste
   (`TripRoutes`) ; « Sur la route » ne se recherche que si le trajet a changé.
 - **Ce qui n'est pas branché répond 503** (l'index des lieux, les adresses, les itinéraires) : l'endroit qui en a
   besoin dit le message du serveur, et le reste marche.
@@ -29,6 +30,10 @@ sur son plan dessiné quand elle ne se dessine pas (`docs/map.md`).
   premier changement ; tes choix ne viennent que de tes gestes (`own`).
 - **Une photo ne se charge que quand elle paraît** (`photos.ts`) : la première relève d'une photo de Google coûte un
   appel compté. Une photo dont on ne sait pas l'auteur n'a pas de vignette (ADR 0269).
+- **La carte ne bouge que quand on lui montre quelque chose** (ADR 0337) : ni une recherche, ni une catégorie, ni un
+  filtre, ni un autre onglet ne la recadrent. Un lieu touché (la liste, une épingle, une adresse, la tuile « Plan »)
+  la centre sur lui (`focusOn`, `placeFocus`) ; ce qu'on ouvre (un voyage, un trajet, un regard de Mika, un lieu venu
+  d'ailleurs) la cadre (`fitNext`).
 - **Chaque source est nommée là où elle parle**, avec son auteur et sa licence (`sources.ts`) : OpenStreetMap
   (l'index de ce serveur), l'office de tourisme (DATAtourisme), Google Maps (le cache des notes et des avis).
 
@@ -36,7 +41,8 @@ sur son plan dessiné quand elle ne se dessine pas (`docs/map.md`).
 
 - Chercher dans l'index des lieux du serveur (rien ne sort) : un nom, une catégorie, « Autour de moi » ou « Dans
   cette zone », et une adresse (Géoplateforme, relayée : seul le texte part). Les filtres et l'ordre ; chaque ligne
-  dit la note, le prix, la cuisine, ouvert ou fermé.
+  dit la note, le prix, la cuisine, ouvert ou fermé. La commune que le texte nomme vient en tête, où qu'elle soit (le
+  serveur la range ainsi) ; la légende dit jusqu'où la recherche est allée sans elle.
 - « Autour de moi » (`near=ici`) : la dernière position de ton téléphone, que le serveur connaît ; il précharge les
   notes de ta case, et la liste se relit une fois un peu plus tard. Une position oubliée (409) : la zone de la carte
   prend le relais.
@@ -65,7 +71,8 @@ sur son plan dessiné quand elle ne se dessine pas (`docs/map.md`).
 
 ## La carte de l'écran
 
-- Elle se cadre sur ce que dit la colonne, même quand une recherche relancée rend les mêmes lieux ; ce que Mika avait
-  cherché, s'il ne se lit pas, la ramène sur le fond.
+- Elle se cadre sur ce qu'on ouvre, une fois ; ce que Mika avait cherché, s'il ne se lit pas, la ramène sur le fond.
+  Un lieu touché : elle glisse jusqu'à lui s'il est en vue, y vole sinon ; une ville se montre en entier, un lieu ou
+  une adresse à l'échelle de sa rue, sans dézoomer si l'on était plus près (`MapView.focus`).
 - La main reste sur le contrôle qu'on touchait d'un dessin à l'autre ; un arrêt déplacé au clavier se dit à un
   lecteur d'écran.

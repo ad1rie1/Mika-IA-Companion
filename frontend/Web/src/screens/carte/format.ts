@@ -2,12 +2,13 @@
  * Carte : ce qui se calcule sans DOM ni réseau — l'ordre des arrêts d'un voyage et où un geste les met (un geste qui ne
  * change rien, ce qu'en dit un lecteur d'écran), une note changée, ce dont son trajet dépend, le jour et la place d'un
  * lieu croisé le long du trajet, ce que la fenêtre d'un voyage envoie, tes choix d'itinéraire face à ceux d'un trajet
- * de Mika, jusqu'où une recherche est allée, la fiche d'un lieu dans la route, les cuisines d'une liste, un itinéraire
- * en GPX, les phrases qu'on prépare pour Mika, le contrôle qui garde la main d'un dessin à l'autre, les icônes des
- * catégories.
+ * de Mika, jusqu'où une recherche est allée, la ville qu'un texte nomme et où la carte montre un lieu qu'on touche, la
+ * fiche d'un lieu dans la route, les cuisines d'une liste, un itinéraire en GPX, les phrases qu'on prépare pour Mika,
+ * le contrôle qui garde la main d'un dessin à l'autre, les icônes des catégories.
  */
 import { AVOIDS, EVENT_REF, MODES, PLACE_REF, type Place, type Route, type Trip, type TripRoute, type TripStop, type TripValues } from "../../api/carte";
 import { meters, validPoint } from "../../map/mapgeo";
+import type { MapFocus } from "../../map/scene";
 import { safeDecode, type LatLon } from "../../map/polyline";
 import type { IconName } from "../../shell/icons";
 import { duration, km, modeWords } from "../../map/words";
@@ -247,6 +248,56 @@ export function searchReach(near: boolean, places: readonly Pick<Place, "distanc
   if (!near) return "dans cette zone";
   const far = Math.max(0, ...places.map((p) => (typeof p.distance_m === "number" && Number.isFinite(p.distance_m) ? p.distance_m : 0)));
   return far <= NEARBY_M ? "autour de ta position" : `les plus proches que l'index connaisse · jusqu'à ${km(far)}`;
+}
+
+// ── Une ville qu'on nomme, un lieu qu'on montre (ADR 0337) ───────────
+
+/** Ce qu'il faut au moins pour nommer une ville ; les communes, et celles qu'un début de leur nom suffit à nommer. */
+const TOWN_NAME_MIN = 3;
+const COMMUNES = ["city", "town", "village"];
+const CITIES = ["city", "town"];
+
+/**
+ * Un nom de ville tel qu'on le compare (comme le serveur, `adapters/maps/places.py::town_key`) : sans accents ni casse,
+ * la ponctuation en espaces, sans son article de tête (« Le Mans » → « mans », « Saint-Malo » → « saint malo »).
+ */
+export function townKey(text: string): string {
+  const key = text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const article = ["le ", "la ", "les ", "l "].find((a) => key.startsWith(a));
+  return article ? key.slice(article.length) : key;
+}
+
+/**
+ * Ce lieu est-il une commune que ce texte nomme (comme le serveur, `places.py::names_town`) : son nom même, ou, pour une
+ * ville, son début ? Le serveur la met en tête de la liste, où qu'elle soit.
+ */
+export function namesTown(p: Pick<Place, "category" | "kind" | "name">, q: string): boolean {
+  const key = townKey(q);
+  if (p.category !== "villes" || !COMMUNES.includes(p.kind) || key.length < TOWN_NAME_MIN) return false;
+  const name = townKey(p.name);
+  return name === key || (CITIES.includes(p.kind) && name.startsWith(key));
+}
+
+/** Le zoom d'un lieu habité qu'on montre : une ville en entier, un village, un quartier ou un hameau. */
+const TOWN_ZOOM: Readonly<Record<string, number>> = { city: 12, town: 13, village: 14 };
+/** Le zoom d'une adresse, selon ce qu'elle est (`kind_fr` de la Géoplateforme) : une commune, un lieu-dit, une rue. */
+const ADDRESS_ZOOM: Readonly<Record<string, number>> = { Commune: 13, "Lieu-dit": 15, Rue: 16 };
+/** Un lieu, un numéro : à l'échelle de sa rue. */
+const POINT_ZOOM = 16;
+const NUMBER_ZOOM = 17;
+
+/**
+ * Où et à quel zoom la carte montre un lieu qu'on touche : une ville en entier (même si l'on était plus près), un
+ * lieu ou une adresse à l'échelle de sa rue (sans dézoomer si l'on était plus près). Sans position : `null`.
+ */
+export function placeFocus(p: Pick<Place, "lat" | "lon" | "kind" | "kind_fr" | "category">): MapFocus | null {
+  if (!validPoint(p.lat, p.lon)) return null;
+  if (p.category === "villes") return { lat: p.lat, lon: p.lon, zoom: TOWN_ZOOM[p.kind] ?? 15, keepCloser: false };
+  if (p.category === "adresse") {
+    const zoom = ADDRESS_ZOOM[p.kind_fr] ?? NUMBER_ZOOM;
+    return { lat: p.lat, lon: p.lon, zoom, keepCloser: p.kind_fr !== "Commune" };
+  }
+  return { lat: p.lat, lon: p.lon, zoom: POINT_ZOOM, keepCloser: true };
 }
 
 // ── La main d'un dessin à l'autre ────────────────────────────────────

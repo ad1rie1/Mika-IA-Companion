@@ -1,12 +1,14 @@
 /**
  * Le contrôleur des Événements contre une API simulée et un cadre factice : une fiche n'est « trouvée par Mika » (en rose,
  * retour à son regard) que si l'événement est dans ce regard — passé par un autre onglet, un autre événement n'y est pas ;
- * une fiche ouverte depuis la fiche d'un lieu y ramène.
+ * une fiche ouverte depuis la fiche d'un lieu y ramène ; une recherche ne bouge pas la carte, un événement touché la
+ * centre sur son lieu (ADR 0337).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchEvent, listEvents, type CarteInfo, type EventFiche, type EventItem, type Regard } from "../../api/carte";
 import { Cached, CachedMap } from "../../shared/kit";
 import { ficheIsHers } from "./agenda";
+import type { MapFocus } from "../../map/scene";
 import { EventsTab, type EventsHost } from "./events";
 
 vi.mock("../../api/carte", async (orig) => ({ ...(await orig<typeof import("../../api/carte")>()), fetchEvent: vi.fn(), listEvents: vi.fn() }));
@@ -33,7 +35,13 @@ function fiche(e: EventItem): EventFiche {
 const REGARD: Regard = { kind: "look", title: "Ce week-end", what: "evenements", places: [], route: null, trip: "", at: 1,
   events: [{ id: HERS, name: "Fiat lux !", start: "2026-11-21T10:00+01:00", end: "", when_text: "", place: "Lille", lat: 50.646, lon: 3.059 }] };
 
-function frame(): EventsHost {
+/** Les cadrages demandés (`fitNext`) et les lieux sur lesquels la carte se centre (`focusOn`), du dernier cadre fait. */
+let fits: boolean[] = [];
+let focused: MapFocus[] = [];
+
+function frame(over: Partial<Record<string, unknown>> = {}): EventsHost {
+  fits = [];
+  focused = [];
   const host = {
     shell: { go: () => undefined },
     hooks: { ask: () => undefined },
@@ -49,7 +57,8 @@ function frame(): EventsHost {
     current: () => "evenements",
     paint: () => undefined,
     here: () => null,
-    fitNext: () => undefined,
+    fitNext: (fit = true) => fits.push(fit),
+    focusOn: (at: MapFocus) => focused.push(at),
     pane: () => "",
     view: () => null,
     scene: () => ({ pins: [], lines: [] }),
@@ -57,6 +66,7 @@ function frame(): EventsHost {
     routeTo: () => undefined,
     addPlace: async () => ({ ok: true, error: null }),
     newTripModal: () => undefined,
+    ...over,
   };
   return host as unknown as EventsHost;
 }
@@ -103,5 +113,27 @@ describe("le retour d'une fiche d'événement (R2-W06)", () => {
     const html = tab.eventsHtml();
     expect(html).toContain('href="#carte/explorer/lieu-w84451082" data-fiche-back');
     expect(html).toContain("Retour au lieu");
+  });
+});
+
+describe("la carte ne bouge que quand on lui montre un événement (ADR 0337)", () => {
+  it("autour de toi, la recherche ne la recadre pas ; un événement touché la centre sur son lieu, la tuile « Plan » aussi", async () => {
+    vi.mocked(listEvents).mockResolvedValue({ events: [event(OTHER, "Éclats du rire !")], coverage: null, here: null });
+    const host = frame({
+      position: new Cached(async () => ({ known: true, coords: { lat: 50.63, lon: 3.06 }, label: "Lille", accuracy_m: 10, at: 1 })),
+      here: () => ({ lat: 50.63, lon: 3.06, label: "Lille" }),
+    });
+    const tab = new EventsTab(host);
+    await host.position.load();
+    tab.loaded();
+    await vi.waitFor(() => expect(listEvents).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(fits).toEqual([false]));
+    expect(focused).toEqual([]);
+    tab.pinClicked(OTHER);
+    expect(focused).toEqual([{ lat: 50.636554, lon: 3.074244, zoom: 16, keepCloser: true }]);
+    vi.mocked(fetchEvent).mockResolvedValue(fiche(event(OTHER, "Éclats du rire !")));
+    tab.applyItem(OTHER);
+    expect(tab.ficheFocus()).toEqual({ lat: 50.636554, lon: 3.074244, zoom: 16, keepCloser: true });
+    expect(fits).toEqual([false]); // ouverte depuis la liste : aucun cadrage de plus
   });
 });
