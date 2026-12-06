@@ -111,15 +111,36 @@ class RunResult:
         return f"{' '.join(self.argv)} — code {self.returncode} ({self.duration_ms} ms)"
 
 
+#: ce qu'on dit d'une sortie coupée : comment la lire en entier
+CUT_HINT = ("(Sortie coupée. Pour la lire en entier, écris-la dans un fichier de l'atelier — "
+            "[\"sh\", \"-c\", \"ta commande > sortie.txt 2>&1\"] — puis lis ce fichier.)")
+
+
+def kept(text: str, limit: int) -> tuple[str, bool]:
+    """Ce qu'on rend d'un flux, et s'il est coupé : entier s'il tient, sinon son début et sa fin, avec ce qui manque
+    dit entre les deux — la première erreur d'un programme est en tête, son bilan à la fin ; ne garder que la fin
+    faisait croire qu'on avait tout vu."""
+    if len(text) <= limit:
+        return text, False
+    head = limit // 3
+    tail = limit - head
+    return f"{text[:head]}\n[… {len(text) - limit} caractères coupés ici …]\n{text[-tail:]}", True
+
+
 def describe(r: RunResult, limit: int = 6000) -> str:
-    """Ce qu'une commande a donné, racontable au modèle."""
+    """Ce qu'une commande a donné, racontable au modèle ; une sortie coupée (ici, ou déjà par l'atelier) le dit, et
+    dit comment la lire en entier."""
     if r.refused:
         return f"Refusé : {r.refused}"
     parts = [r.summary(), *r.notes]
-    if r.stdout.strip():
-        parts.append("sortie :\n" + r.stdout[-limit:])
-    if r.stderr.strip():
-        parts.append("erreurs :\n" + r.stderr[-limit:])
+    cut = r.truncated
+    for label, text in (("sortie", r.stdout), ("erreurs", r.stderr)):
+        if text.strip():
+            shown, clipped = kept(text, limit)
+            cut |= clipped
+            parts.append(f"{label} :\n{shown}")
+    if cut:
+        parts.append(CUT_HINT)
     return "\n".join(parts)
 
 

@@ -23,6 +23,8 @@ sort se propose. Entrée : `docs/moteur/facultes/projects.md`.
   ses hôtes.
 - **Rien ne part sans un verdict favorable pour ce commit** quand le projet demande une relecture
   (`faculty.push_reviewed`).
+- **Une sortie coupée le dit** : ce qu'elle lit d'une commande garde son début et sa fin, dit ce qui manque entre les
+  deux et comment tout lire (`ports/workshop.py::describe`) ; jamais une fin seule qui se ferait passer pour entière.
 
 ## L'hôte (ADR 0183, 0274, 0275, 0288)
 
