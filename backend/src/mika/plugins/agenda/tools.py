@@ -8,8 +8,10 @@ relais MCP de Claude Code, comme tous ses outils.
 - **Lire** : ``agenda_list`` (ses agendas ici, à quoi chacun sert quand son propriétaire l'a écrit pour elle — ADR
   0328 —, et ce qu'elle peut y faire), ``agenda_events`` (une période en mots ou en dates, un mot à chercher, un
   agenda ; chaque événement a sa référence, ``ev<n>`` ou ``ev<n>@<occurrence>``, que les autres outils prennent ; en
-  tête, à quoi servent les agendas où ils tombent), ``agenda_free`` (des créneaux libres d'une durée donnée, en respectant « occupé » et
-  « disponible », dans des heures données). Un événement privé d'une autre personne se lit « Occupé ».
+  tête, à quoi servent les agendas où ils tombent), ``agenda_read`` (un rendez-vous en entier, par sa référence : sa
+  note, le lien de la visio, qui l'organise, qui est invité et ce que chacun a répondu), ``agenda_free`` (des
+  créneaux libres d'une durée donnée, en respectant « occupé » et « disponible », dans des heures données). Un
+  événement privé d'une autre personne se lit « Occupé ».
 - **Écrire** : ``agenda_create``, ``agenda_edit`` (cet événement, celui-ci et les suivants, tous), ``agenda_delete``,
   ``agenda_respond`` (oui, peut-être, non, un mot). L'outil **propose** (capacité ``agenda.write``, après le commit),
   avec un aperçu que la personne lit (quoi, quand, dans quel agenda, ce qui change) ; selon la ligne du tableau, elle
@@ -98,10 +100,12 @@ from mika.ports.agenda import (
     FOLLOWING,
     KIND_WORDS,
     MAYBE,
+    NEEDS,
     NO,
     ONE,
     REMINDERS,
     SYSTEM,
+    TENTATIVE,
     YES,
     AddedBy,
     AgendaError,
@@ -152,6 +156,8 @@ ANSWERING = [Kind.REPLY, Kind.TASK]
 EVENTS_SHOWN, FREE_SHOWN = 40, 8
 #: ce qu'elle lit au plus d'un titre, d'un lieu, d'une description, d'un nom, de participantes nommées
 TITLE_SHOWN, PLACE_SHOWN, TEXT_SHOWN, NAME_SHOWN, PEOPLE_SHOWN = 160, 160, 600, 80, 6
+#: un rendez-vous lu en entier (``agenda_read``) : sa note, son lien de visio, ses participantes nommées
+NOTE_READ, LINK_SHOWN, PEOPLE_READ = 4000, 500, 30
 #: ses appels par épisode : lire, écrire
 READ_CALLS, WRITE_CALLS = 6, 3
 #: seule, elle attend que ce soit écrit au plus tant de secondes avant de rendre la main
@@ -499,6 +505,86 @@ async def agenda_events(args: EventsArgs, ctx: Any) -> Any:
         lines.append(phrase("agenda.tools.events.more", n=len(found) - EVENTS_SHOWN))
     about = about_lines(desk, [o.event.calendar for o in shown])
     return ToolResult(content="\n".join([head, *about, *lines]), **_floor(desk, chosen))
+
+
+class ReadArgs(BaseModel):
+    ref: str = Field(min_length=3, max_length=40, description=phrase("agenda.tools.args.ref"))
+
+
+def _upcoming(desk: _Desk, event: Event, occurrence: str) -> Span:
+    """Quand a lieu ce qu'une référence vise : l'occurrence nommée, l'événement simple, sinon la prochaine fois d'une
+    série (la première, si elle n'en a plus)."""
+    if occurrence or not event.recurring:
+        return _current(event, occurrence)
+    found = occurrences(event, desk.frame.now, desk.frame.now + 400 * DAY_US, limit=1)
+    return found[0].span if found else event.span
+
+
+def _person_words(p: Participant) -> str:
+    """Une participante et sa réponse (« Marc (accepté) »), rendues inertes ; facultative, elle le dit."""
+    said = phrase("agenda.tools.read.person", name=inert(p.name or p.address or p.person, NAME_SHOWN),
+                  answer=phrase(f"agenda.words.answer.{p.response or NEEDS}"))
+    return said + (phrase("agenda.tools.read.optional") if p.optional else "")
+
+
+def read_lines(desk: _Desk, event: Event, occurrence: str) -> list[str]:
+    """Un rendez-vous en entier, tel qu'elle peut le lire : quand, où, le lien de la visio, qui l'organise, qui est
+    invité et ce que chacun a répondu, sa note — rendus inertes, la note citée. Privé d'une autre personne : « Occupé »,
+    son créneau et son agenda seulement."""
+    o = Occurrence(event, occurrence, _upcoming(desk, event, occurrence))
+    e, tz = _shown(desk, o), desk.tz
+    title = inert(e.title, TITLE_SHOWN) if e.title.strip() else phrase("agenda.words.busy")
+    lines = [phrase("agenda.tools.read.head", ref=_ref(o)),
+             phrase("agenda.preview.title", title=title), phrase("agenda.preview.when", when=when_words(o.span, tz))]
+    if e.location.strip():
+        lines.append(phrase("agenda.preview.where", place=inert(e.location, PLACE_SHOWN)))
+    if e.conference.strip():
+        lines.append(phrase("agenda.tools.read.link", link=inert(e.conference, LINK_SHOWN)))
+    # une invitation (elle y répond, ou c'est la copie de celle d'une autre) a son organisatrice ; sinon, avec des
+    # invités, c'est elle qui l'organise (la copie ne garde pas que l'organisatrice est le compte de l'agenda)
+    org = e.organizer
+    who = (org.name or org.address or org.person) if org is not None else ""
+    people = [p for p in e.participants if not p.me]
+    if (e.response or e.origin) and who:
+        lines.append(phrase("agenda.tools.read.organizer", who=inert(who, NAME_SHOWN)))
+    elif not (e.response or e.origin) and people:
+        lines.append(phrase("agenda.tools.read.organizer_me"))
+    if people:
+        more = len(people) - PEOPLE_READ
+        named = ", ".join(_person_words(p) for p in people[:PEOPLE_READ])
+        lines.append(phrase("agenda.tools.read.people", who=named)
+                     + (phrase("agenda.words.more_people", n=more) if more > 0 else ""))
+    if e.response:
+        lines.append(phrase("agenda.tools.read.answer", answer=phrase(f"agenda.words.answer.{e.response}")))
+    lines.append(phrase("agenda.remind.calendar", name=inert(desk.calendars[e.calendar].name or e.calendar,
+                                                             NAME_SHOWN)))
+    if e.recurring and e.recurrence is not None and e.recurrence.rule:
+        lines.append(phrase("agenda.preview.repeats", rule=e.recurrence.rule))
+    flags = [phrase("agenda.words.recurring")] if e.original else []
+    flags += [phrase("agenda.words.tentative")] if e.status == TENTATIVE else []
+    flags += [phrase("agenda.words.free")] if not e.busy else []
+    flags += [phrase("agenda.words.by_her")] if e.added is not None and e.added.by == BY_HER else []
+    if event.remind:
+        flags.append(phrase("agenda.words.remind", delay=REMINDER_WORDS.get(event.remind, event.remind)))
+    if flags:
+        lines.append(" · ".join(flags))
+    if e.description.strip():
+        lines += [phrase("agenda.tools.read.note"), cite(e.description, NOTE_READ)]
+    return lines
+
+
+@AGENDA.tool("agenda_read", description=phrase("agenda.tools.read.description"),
+             label=phrase("agenda.tools.read.label"), args=ReadArgs, bundle=BUNDLE, episodes=READING,
+             max_calls_per_episode=READ_CALLS, owner_only=True, owned=offered, outside=True, needs="agenda")
+async def agenda_read(args: ReadArgs, ctx: Any) -> Any:
+    desk = _open(ctx)
+    if isinstance(desk, ToolResult):
+        return desk
+    found = _event(desk, args.ref)
+    if isinstance(found, ToolResult):
+        return found
+    event, occurrence = found
+    return ToolResult(content="\n".join(read_lines(desk, event, occurrence)), **_floor(desk, [event.calendar]))
 
 
 class FreeArgs(BaseModel):

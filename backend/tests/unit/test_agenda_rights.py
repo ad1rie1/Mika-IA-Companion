@@ -169,8 +169,8 @@ def test_the_rights_page_knows_the_agenda_tables():
     assert "agenda.agendas" in {s.key for s in registry.rights}
 
 
-AGENDA_TOOLS = {"agenda_list", "agenda_events", "agenda_free", "agenda_create", "agenda_edit", "agenda_delete",
-                "agenda_respond"}
+AGENDA_TOOLS = {"agenda_list", "agenda_events", "agenda_read", "agenda_free", "agenda_create", "agenda_edit",
+                "agenda_delete", "agenda_respond"}
 
 
 def test_a_set_table_holds_from_the_first_episode_and_a_save_from_the_next(tmp_path):

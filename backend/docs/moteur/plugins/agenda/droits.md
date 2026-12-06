@@ -34,10 +34,13 @@ qu'elle en sait en parlant. La fiche d'entrée : `docs/moteur/plugins/agenda.md`
 
 ## Ses outils
 
-- `agenda_list`, `agenda_events`, `agenda_free` lisent (aussi d'elle-même). `agenda_list` dit sous chaque agenda à
-  quoi il sert, quand son propriétaire l'a écrit pour elle (ADR 0328) ; `agenda_events` le dit en tête, pour les
-  agendas où tombent les rendez-vous lus. Un partage lit la description du propriétaire ; `agenda_create`, `agenda_edit` (cet
-  événement, celui-ci et les suivants, tous), `agenda_delete`, `agenda_respond` écrivent.
+- `agenda_list`, `agenda_events`, `agenda_read`, `agenda_free` lisent (aussi d'elle-même). `agenda_list` dit sous
+  chaque agenda à quoi il sert, quand son propriétaire l'a écrit pour elle (ADR 0328) ; `agenda_events` le dit en
+  tête, pour les agendas où tombent les rendez-vous lus. Un partage lit la description du propriétaire.
+  `agenda_events` tient un rendez-vous en une ligne ; `agenda_read` le lit en entier par sa référence (sa note citée,
+  le lien de la visio, qui l'organise, la réponse de chaque invité), un privé d'une autre personne toujours
+  « Occupé ». `agenda_create`, `agenda_edit` (cet événement, celui-ci et les suivants, tous), `agenda_delete`,
+  `agenda_respond` écrivent.
 - Offerts à qui a un agenda à soi ou qu'on lui partage (`rights.offered`), réduits aux agendas que les deux portes
   laissent ici.
 - `agenda_create` et `agenda_edit` invitent des adresses (une personne qui a un compte, dans un agenda du système,

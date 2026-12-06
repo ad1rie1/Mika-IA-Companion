@@ -38,8 +38,8 @@ from tests.fixtures import backend
 from tests.fixtures.mika import AFTERNOON, at_paris, boot, build, connect, said
 
 BEA_CAL, ADRIEN_CAL = "moi:user_2~mon-agenda", "moi:user_1~mon-agenda"
-AGENDA_TOOLS = {"agenda_list", "agenda_events", "agenda_free", "agenda_create", "agenda_edit", "agenda_delete",
-                "agenda_respond"}
+AGENDA_TOOLS = {"agenda_list", "agenda_events", "agenda_read", "agenda_free", "agenda_create", "agenda_edit",
+                "agenda_delete", "agenda_respond"}
 
 
 def paris(day: int, hour: int, minute: int = 0) -> int:
@@ -323,3 +323,35 @@ def test_a_share_withdrawn_before_the_owner_decides_blocks_the_write(tmp_path):
 
     cards, status, titles = live(tmp_path, scenario, params=params)
     assert "plus partagé" in cards[0]["blocked"] and status == "blocked" and titles == ["Course à pied"]
+
+
+def test_she_reads_a_whole_event_its_note_its_link_and_who_answered(tmp_path):
+    """« Donne-moi le lien de la réunion de 14 h », « qui a accepté ? » : la note, la visio, l'organisateur et les
+    réponses des invités se lisent par ``agenda_read`` ; un rendez-vous privé de quelqu'un d'autre reste « Occupé »."""
+    params = AgendaParams(shares={ADRIEN_CAL: {"personne:user_2": "lire"}})
+
+    async def scenario(kernel, llm, script, store, providers):
+        review = await made(providers, "user_2", "Revue du budget", paris(29, 14),
+                            description="Ordre du jour : le budget 2027", conference="https://visio.example/abc",
+                            participants=(Participant("marc@exemple.fr", "Marc", response="oui"),
+                                          Participant("jo@exemple.fr", "Jo", response="non", optional=True),
+                                          Participant("lu@exemple.fr", "Lu")))
+        invited = await made(providers, "user_2", "Comité", paris(30, 10))
+        store.save([replace(store.find(BEA_CAL, invited.uid), response="peut",
+                            organizer=Participant("cabinet@roux.example", "Roux"))])
+        secret = await made(providers, "user_1", "Psy", paris(29, 9), private=True,
+                            description="séance 4", conference="https://visio.example/psy")
+        said_then = []
+        for ref in (review.id, store.find(BEA_CAL, invited.uid).id, secret.id):
+            script.calls = {"rendez-vous": ("agenda_read", {"ref": f"ev{ref}"})}
+            await ask(kernel, "user_2", "lis-moi ce rendez-vous")
+            said_then.append(tool_said(llm))
+        return said_then
+
+    review, invited, secret = live(tmp_path, scenario, params=params)
+    assert "Titre : Revue du budget" in review and "mardi 29 septembre, 14 h – 15 h" in review
+    assert "Lien de la visio : https://visio.example/abc" in review and "Ordre du jour : le budget 2027" in review
+    assert "Marc (accepté)" in review and "Jo (refusé), facultatif" in review and "Lu (pas encore répondu)" in review
+    assert "C'est elle qui l'organise" in review
+    assert "Organisé par : Roux" in invited and "Sa réponse : peut-être" in invited
+    assert "Occupé" in secret and "Psy" not in secret and "séance" not in secret and "visio" not in secret
