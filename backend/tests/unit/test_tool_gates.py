@@ -318,6 +318,37 @@ def test_with_no_feed_followed_she_is_not_told_there_is_nothing_new():
     assert asyncio.run(listed(FakeFeeds())) == "Rien de neuf dans tes flux."
 
 
+def test_her_headlines_list_by_feed_or_word_page_by_page_each_dated():
+    """« Qu'est-ce que dit Ouest-France de la Bretagne ? » : ``rss_list`` lit un flux, un mot, page par page, du plus
+    récent au plus ancien, chaque titre daté ; ce qu'aucun titre ne porte, il le dit."""
+    from zoneinfo import ZoneInfo
+
+    from mika.plugins.rss import ListArgs, rss_list
+    from mika.ports.feeds import Entry
+    from mika.sim.outside import FakeFeeds
+    from mika.vocab.days import when_fr
+
+    hour, paris, now = 3_600_000_000, ZoneInfo("Europe/Paris"), at_paris(2026, 9, 28, 14)
+    feeds = FakeFeeds()
+    for n in range(12):
+        feeds.publish(Entry(f"lm{n}", "Le Monde", f"Titre {n} du Monde", "", "", now - (n + 1) * hour))
+    storm = now - 18 * hour
+    feeds.publish(Entry("of1", "Ouest-France", "Tempête sur la Bretagne", "", "la côte bretonne", storm))
+    frame = SimpleNamespace(now=now, root=None, env=SimpleNamespace(tz_of=lambda root: paris))
+
+    def listed(**kw) -> str:
+        return asyncio.run(rss_list(ListArgs(**kw), SimpleNamespace(ports={"feeds": feeds}, frame=frame)))
+
+    monde, older, word, none = (listed(feed="monde", limit=5), listed(feed="MONDE", limit=5, page=3),
+                                listed(text="bretagne"), listed(feed="ouest", text="volcan"))
+    assert "[lm0] « Titre 0 du Monde » (Le Monde)" in monde and "Titre 5 " not in monde and "Ouest" not in monde
+    assert "(page 1 sur 3, 12 titres" in monde
+    assert "Titre 10 du Monde" in older and "Titre 4 " not in older and "(page 3 sur 3, 12 titres" in older
+    assert f"[of1] « Tempête sur la Bretagne » (Ouest-France) — {when_fr(storm, now, paris)}" in word
+    assert "Monde" not in word and "(page" not in word
+    assert none == "Rien dans tes flux pour « ouest · volcan »."
+
+
 # ── Relire ce qui n'était que poussé : même porte que la section ──────────
 
 

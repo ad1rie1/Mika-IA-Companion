@@ -6915,9 +6915,22 @@ rss:
     no_feeds: Pas de flux ici.
     list:
       # L'outil rss_list.
-      description: Les derniers titres de tes flux.
+      description: >-
+        Les derniers titres de tes flux, du plus récent au plus ancien, chacun daté : d'un flux (feed), avec un mot
+        (text), page par page.
       label: Lire les derniers titres de ses flux
+      # ses paramètres
+      feed: "un flux, par un morceau de son nom (rien : tous)"
+      text: "un mot dans le titre ou le résumé (rien : tout)"
+      page: "la page (à partir de 1) : les titres plus anciens"
+      limit: combien de titres par page
       nothing_new: Rien de neuf dans tes flux.
+      # rien pour ce flux ou ce mot. {what} : ce qu'elle a demandé
+      no_match: "Rien dans tes flux pour « {what} »."
+      # une ligne de la liste et quand l'article a paru. {line} : « [id] » puis rss.headline ; {when} : quand
+      dated: "{line} — {when}"
+      # sous la liste, quand il y en a d'autres. {page} : celle-ci ; {pages} : combien ; {total} : combien de titres
+      page_of: "(page {page} sur {pages}, {total} titres : rss_list avec une autre page pour les plus anciens)"
       # sans aucun flux suivi (« rien de neuf » laissait croire qu'elle en suivait)
       none: "Tu ne suis aucun flux : il n'y a rien à lire."
       # en tête de la liste, suivie d'une ligne par titre (« [id] » puis rss.headline)

@@ -18,9 +18,10 @@
   en privé, ce titre passe en tête de ses flux (« tu as pensé à elle en le
   lisant ») ; à une autre, il ne se montre pas ; en salon, jamais. Les
   intérêts d'une personne ne servent qu'avec elle.
-- **Lire** (outils) : lister, lire un article — par son identifiant, jamais
-  une adresse qu'un texte aurait soufflée ; lire va sur le réseau (vers une
-  machine publique seulement, vérifié par l'adaptateur) : réservé à ses
+- **Lire** (outils) : lister — d'un flux, avec un mot, page par page, chaque
+  titre daté —, lire un article — par son identifiant, jamais une adresse
+  qu'un texte aurait soufflée ; lire va sur le réseau (vers une machine
+  publique seulement, vérifié par l'adaptateur) : réservé à ses
   propriétaires, ou à elle quand elle travaille.
 - Un titre, un nom de flux viennent d'ailleurs : rendus inertes avant
   d'entrer dans un signal (une pensée en naîtra), et un flux sans titre ne
@@ -56,6 +57,7 @@ from mika.kernel.prompt import SectionBody
 from mika.kernel.state import FrozenDict
 from mika.ports.feeds import feed_name, tokenless
 from mika.ports.preprocess import cite, inert
+from mika.vocab.days import when_fr
 from mika.vocab.episodes import CONVERSATIONAL, WORKING, Kind
 from mika.vocab.interests import NOTICE_WEIGHT, matches, pertinence, topic_words
 from mika.vocab.people import is_identifiable
@@ -412,7 +414,10 @@ def _to_show(s: RssState, frame: Frame) -> list[Candidate]:
 
 
 class ListArgs(BaseModel):
-    limit: int = Field(default=10, ge=1, le=30)
+    feed: str = Field(default="", max_length=120, description=phrase("rss.tools.list.feed"))
+    text: str = Field(default="", max_length=120, description=phrase("rss.tools.list.text"))
+    page: int = Field(default=1, ge=1, le=100, description=phrase("rss.tools.list.page"))
+    limit: int = Field(default=10, ge=1, le=30, description=phrase("rss.tools.list.limit"))
 
 
 class ReadArgs(BaseModel):
@@ -431,13 +436,24 @@ async def rss_list(args: ListArgs, ctx: Any) -> Any:
     port = ctx.ports.get("feeds")
     if port is None:
         return ToolResult(ok=False, content=phrase("rss.tools.no_feeds"))
-    items = await port.recent(args.limit)
-    if not items:
+    feed, text = args.feed.strip(), args.text.strip()
+    got = port.entries_page(feed, text, args.page, args.limit)  # le cache seul, du plus récent au plus ancien
+    if not got.items:
+        if feed or text:
+            return phrase("rss.tools.list.no_match", what=inert(" · ".join(x for x in (feed, text) if x), 250))
         # « rien de neuf » sans aucun flux suivi laissait croire qu'elle en suivait (2026-10-04)
         return phrase("rss.tools.list.nothing_new") if port.configured() else phrase("rss.tools.list.none")
-    return phrase("rss.tools.list.data") + "\n" + "\n".join(
-        f"[{e.id}] " + phrase("rss.headline", title=inert(e.title, 250), feed=inert(feed_name(e.feed), 120))
-        for e in items)
+    frame = ctx.frame
+    tz = frame.env.tz_of(frame.root)
+    lines = [phrase("rss.tools.list.data")]
+    for e in got.items:
+        line = f"[{e.id}] " + phrase("rss.headline", title=inert(e.title, 250), feed=inert(feed_name(e.feed), 120))
+        lines.append(phrase("rss.tools.list.dated", line=line, when=when_fr(e.published, frame.now, tz))
+                     if e.published else line)
+    pages = -(-got.total // got.size)
+    if pages > 1:
+        lines.append(phrase("rss.tools.list.page_of", page=got.number, pages=pages, total=got.total))
+    return "\n".join(lines)
 
 
 @RSS.tool("rss_read", description=phrase("rss.tools.read.description"),
