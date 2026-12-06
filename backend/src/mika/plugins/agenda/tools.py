@@ -316,14 +316,20 @@ def _open(ctx: Any) -> _Desk | ToolResult:
     return _Desk(ctx, store, providers, {k: allowed[k] for k in calendars}, calendars, target, person)
 
 
-def _calendar_named(desk: _Desk, wanted: str) -> str | None:
-    """Un agenda d'ici par sa clé, ou par son nom (sans tenir compte de la casse) ; ``None`` : aucun, ou plusieurs."""
+def _calendar_named(desk: _Desk, wanted: str) -> str | ToolResult:
+    """Un agenda d'ici par sa clé, ou par son nom (sans tenir compte de la casse) ; sinon pourquoi : aucun ne porte
+    ce nom, ou plusieurs (deux « Mon agenda », le sien et un partagé) — alors leurs références."""
     wanted = wanted.strip()
     if wanted in desk.calendars:
         return wanted
     folded = wanted.casefold()
-    named = [k for k, c in desk.calendars.items() if (c.name or "").casefold() == folded]
-    return named[0] if len(named) == 1 else None
+    named = [k for k in desk.ordered() if (desk.calendars[k].name or "").casefold() == folded]
+    if len(named) == 1:
+        return named[0]
+    if named:
+        return _refused(phrase("agenda.tools.same_name", name=inert(wanted, NAME_SHOWN),
+                               keys=", ".join(inert(k, NAME_SHOWN) for k in named)))
+    return _refused(phrase("agenda.tools.unknown_calendar", name=inert(wanted, NAME_SHOWN)))
 
 
 def _ref(o: Occurrence) -> str:
@@ -433,9 +439,7 @@ def _chosen(desk: _Desk, calendar: str) -> list[str] | ToolResult:
     if not calendar.strip():
         return desk.ordered()
     key = _calendar_named(desk, calendar)
-    if key is None:
-        return _refused(phrase("agenda.tools.unknown_calendar", name=inert(calendar, NAME_SHOWN)))
-    return [key]
+    return key if isinstance(key, ToolResult) else [key]
 
 
 def _shown(desk: _Desk, o: Occurrence) -> Event:
@@ -631,6 +635,8 @@ async def agenda_free(args: FreeArgs, ctx: Any) -> Any:
     chosen = _chosen(desk, args.calendar)
     if isinstance(chosen, ToolResult):
         return chosen
+    if not args.calendar.strip():  # ses créneaux : ses agendas à elle, pas ce qu'on lui partage (sauf s'il n'a qu'eux)
+        chosen = [k for k in chosen if desk.mine(k)] or chosen
     if args.to_hour <= args.from_hour:
         return _refused(phrase("agenda.tools.bad_hours"))
     tz, now = desk.tz, desk.frame.now
@@ -864,8 +870,8 @@ async def agenda_create(args: CreateArgs, ctx: Any) -> Any:
     if isinstance(desk, ToolResult):
         return desk
     calendar = _calendar_named(desk, args.calendar) if args.calendar.strip() else _default_calendar(desk)
-    if calendar is None and args.calendar.strip():
-        return _refused(phrase("agenda.tools.unknown_calendar", name=inert(args.calendar, NAME_SHOWN)))
+    if isinstance(calendar, ToolResult):
+        return calendar
     if calendar is None:
         return _refused(phrase("agenda.tools.nowhere"))
     h = desk.here[calendar]

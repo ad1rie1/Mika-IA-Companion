@@ -39,8 +39,9 @@ qu'elle en sait en parlant. La fiche d'entrée : `docs/moteur/plugins/agenda.md`
   tête, pour les agendas où tombent les rendez-vous lus. Un partage lit la description du propriétaire.
   `agenda_events` tient un rendez-vous en une ligne ; `agenda_read` le lit en entier par sa référence (sa note citée,
   le lien de la visio, qui l'organise, la réponse de chaque invité), un privé d'une autre personne toujours
-  « Occupé ». `agenda_create`, `agenda_edit` (cet événement, celui-ci et les suivants, tous), `agenda_delete`,
-  `agenda_respond` écrivent.
+  « Occupé ». `agenda_free` cherche, sans agenda nommé, dans les agendas de la personne en face (ceux qu'on lui
+  partage seulement si elle n'a qu'eux). `agenda_create`, `agenda_edit` (cet événement, celui-ci et les suivants, tous), `agenda_delete`,
+  `agenda_respond` écrivent. Un nom que portent deux agendas se refuse en donnant leurs références.
 - Offerts à qui a un agenda à soi ou qu'on lui partage (`rights.offered`), réduits aux agendas que les deux portes
   laissent ici.
 - `agenda_create` et `agenda_edit` invitent des adresses (une personne qui a un compte, dans un agenda du système,

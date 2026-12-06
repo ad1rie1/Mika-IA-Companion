@@ -8746,13 +8746,13 @@ agenda:
       end_day: "le dernier jour, compris (AAAA-MM-JJ)"
       text: un mot à chercher dans les titres, les lieux et les notes
       calendar: "un seul agenda : sa référence ou son nom (rien : tous)"
-      calendar_free: "les créneaux d'un seul agenda : sa référence ou son nom (rien : tous ceux que tu vois)"
+      calendar_free: "les créneaux d'un seul agenda : sa référence ou son nom (rien : ses agendas à elle, pas ceux qu'on lui partage)"
       calendar_write: "l'agenda où l'ajouter : sa référence ou son nom (rien : son agenda principal)"
       minutes: la durée du créneau cherché, en minutes
       from_hour: "pas avant cette heure (0 à 23)"
       to_hour: "pas après cette heure (1 à 24)"
       title: son titre, court, comme la personne le dirait
-      start: "son début : AAAA-MM-JJTHH:MM (à l'heure d'ici), ou AAAA-MM-JJ pour une journée entière"
+      start: "son début : AAAA-MM-JJTHH:MM (à l'heure de l'agenda ; une autre heure avec son décalage, 2026-10-12T09:00+02:00), ou AAAA-MM-JJ pour une journée entière"
       end: "sa fin (même forme) : ou bien une durée"
       duration: sa durée en minutes, à la place d'une fin (une heure sans rien dire)
       all_day: toute la journée (ou plusieurs jours, jusqu'à la date de fin)
@@ -8788,6 +8788,8 @@ agenda:
     none: Aucun agenda de cette personne ne t'est ouvert ici.
     # {name} : ce qui a été demandé
     unknown_calendar: "Aucun de ses agendas ne s'appelle « {name} » ici : agenda_list les donne."
+    # deux agendas du même nom (le sien et un partagé). {name} : le nom ; {keys} : leurs références
+    same_name: "Plusieurs agendas s'appellent « {name} » : {keys}. Dis lequel par sa référence."
     # {ref} : la référence donnée
     unknown_event: "Aucun rendez-vous « {ref} » dans ses agendas ici : agenda_events donne leurs références."
     bad_period: "Cette période ne se lit pas : des dates AAAA-MM-JJ, la fin après le début."

@@ -392,3 +392,24 @@ def test_she_writes_a_repetition_with_its_interval_and_days_and_changes_it_for_t
     assert "pour toute la série" in once and waiting == 0  # une seule fois : refusé, rien ne se propose
     assert "Revient : FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH" in moved and rule_then == "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH"
     assert "Ne revient plus" in stopped and recurrence is None
+
+
+def test_her_free_slots_are_in_her_own_agendas_and_a_shared_name_is_asked_by_its_reference(tmp_path):
+    """« Quand suis-je libre demain matin ? » : ses créneaux, pas ceux d'Adrien qui lui partage son agenda ; et « Mon
+    agenda », qu'ils portent tous deux, se demande par sa référence plutôt que « aucun agenda de ce nom »."""
+    params = AgendaParams(shares={ADRIEN_CAL: {"personne:user_2": "lire"}})
+
+    async def scenario(kernel, llm, script, store, providers):
+        await made(providers, "user_2", "Dentiste", paris(29, 9), 60)
+        await made(providers, "user_1", "Course à pied", paris(29, 10), 120)
+        script.calls = {"libre": ("agenda_free", {"when": "demain", "minutes": 60, "from_hour": 9, "to_hour": 12})}
+        await ask(kernel, "user_2", "quand suis-je libre demain matin ?")
+        free = tool_said(llm)
+        script.calls = {"Mon agenda": ("agenda_events", {"when": "demain", "calendar": "mon agenda"})}
+        await ask(kernel, "user_2", "qu'est-ce qu'il y a dans Mon agenda demain ?")
+        return free, tool_said(llm)
+
+    free, same = live(tmp_path, scenario, params=params)
+    assert "10 h – 12 h" in free  # la course d'Adrien n'occupe pas sa matinée
+    assert "Plusieurs agendas s'appellent « mon agenda »" in same and BEA_CAL in same and ADRIEN_CAL in same
+    assert same.index(BEA_CAL) < same.index(ADRIEN_CAL)  # le sien d'abord
