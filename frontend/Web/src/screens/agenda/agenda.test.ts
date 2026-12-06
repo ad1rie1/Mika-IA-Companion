@@ -5,9 +5,9 @@ import type { Host } from "../../shared/settings";
 import * as store from "../../shared/store";
 import { agendaCards } from "./chat";
 import { addDays, bounds, daysFrom, localInput, localOf, mondayOf, offsetWords, periodWords, step } from "./dates";
-import { fieldsOf, type FormValues } from "./form";
+import { fieldsOf, initialValues, type FormSpec, type FormValues } from "./form";
 import { aboutRoute, agendasPage } from "./settings";
-import { aboutMenu, answerBox, searchView, type AgendaView } from "./view";
+import { aboutMenu, answerBox, monthView, searchView, type AgendaView } from "./view";
 import {
   alertMinutes,
   alertUnit,
@@ -204,6 +204,26 @@ describe("ce que le formulaire envoie", () => {
     const read = { ...fromServer, description: "Ordre du jour :\n- budget\n" }; // ce qu'un <textarea> en rend
     expect(fieldsOf("modifier", { ...read, title: "Coiffeur · Paul" }, fromServer, true)).toEqual({ title: "Coiffeur · Paul" });
     expect(fieldsOf("modifier", { ...read, description: "Ordre du jour :\n- budget\n- RH" }, fromServer, true)).toEqual({ description: "Ordre du jour :\n- budget\n- RH" });
+  });
+});
+
+describe("créer d'un créneau touché", () => {
+  const spec = (slot?: FormSpec["slot"]): FormSpec => ({
+    mode: "nouveau", today: "2026-11-25", zone: PARIS, writable: [cal()], calendars: [cal()], calendar: "moi:a~mon-agenda", slot, nowMinute: 14 * 60 + 10,
+  });
+
+  it("chaque case du mois porte son jour, pour y créer", () => {
+    const v = { date: "2026-11-25", today: "2026-11-25" } as unknown as AgendaView;
+    const shown = monthView(v, [], bounds("mois", "2026-11-25"));
+    expect(shown.match(/data-agmc="/g)?.length).toBe(42);
+    expect(shown).toContain('data-agmc="2026-11-30"');
+    expect(shown).toContain('data-agmc="2026-12-06"');
+  });
+
+  it("une case du mois donne son jour sans heure : celle qu'aurait « Créer » ; la grille donne la sienne", () => {
+    expect(initialValues(spec({ day: "2026-11-28" }))).toMatchObject({ d1: "2026-11-28", h1: "10:00", d2: "2026-11-28", h2: "11:00", allDay: false });
+    expect(initialValues(spec({ day: "2026-11-25" }))).toMatchObject({ d1: "2026-11-25", h1: "14:30", h2: "15:30" });
+    expect(initialValues(spec({ day: "2026-11-28", minute: 0 }))).toMatchObject({ h1: "00:00", h2: "01:00" });
   });
 });
 

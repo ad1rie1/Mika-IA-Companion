@@ -47,8 +47,8 @@ export interface FormSpec {
   occ?: Occ;
   item?: AgendaItem;
   proposal?: Proposal;
-  /** Un créneau choisi dans la grille : son jour et sa minute. */
-  slot?: { day: string; minute: number };
+  /** Un créneau choisi : son jour, et sa minute dans la grille horaire (une case du mois n'en donne pas). */
+  slot?: { day: string; minute?: number };
   nowMinute: number;
 }
 
@@ -110,7 +110,7 @@ export function initialValues(spec: FormSpec): FormValues {
   } else {
     const slot = spec.slot;
     const day = slot?.day ?? spec.today;
-    const start = slot ? slot.minute : day === spec.today ? Math.min(23 * 60, Math.ceil((spec.nowMinute + 1) / 30) * 30) : 600;
+    const start = slot?.minute ?? (day === spec.today ? Math.min(23 * 60, Math.ceil((spec.nowMinute + 1) / 30) * 30) : 600);
     d1 = day;
     d2 = start + 60 >= 1440 ? addDays(day, 1) : day;
     h1 = hm(start);

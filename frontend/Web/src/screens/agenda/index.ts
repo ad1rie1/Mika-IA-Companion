@@ -517,8 +517,17 @@ class AgendaScreen {
     return (w.find((c) => c.kind === "systeme" && c.primary) ?? w[0])?.key ?? "";
   }
 
+  /** Créer à un créneau touché (la grille horaire, une case du mois) : l'adresse `nouveau`, puis la fenêtre. */
+  private createAt(slot: { day: string; minute?: number }): void {
+    this.modalFor = "nouveau";
+    history.pushState(null, "", `#${ID}/nouveau`);
+    if (this.ctx) this.ctx.item = "nouveau";
+    this.lastRoute = "nouveau";
+    this.form("nouveau", null, slot);
+  }
+
   /** La fenêtre d'un événement : créer, modifier, dupliquer, ou modifier ce que Mika propose. */
-  private form(mode: FormMode, o: Occ | null, slot?: { day: string; minute: number }, values?: FormValues): void {
+  private form(mode: FormMode, o: Occ | null, slot?: { day: string; minute?: number }, values?: FormValues): void {
     const writable = this.writable();
     if (!writable.length) {
       toast("Aucun de tes agendas ne s'écrit d'ici : branche-en un dans Paramètres › Agendas.", { ico: "info", duration: 5000 });
@@ -676,11 +685,11 @@ class AgendaScreen {
       if (e.target !== col) return;
       const r = col.getBoundingClientRect();
       const minute = Math.max(0, Math.min(1410, Math.floor(((e as MouseEvent).clientY - r.top) / HH * 2) * 30));
-      this.modalFor = "nouveau";
-      history.pushState(null, "", `#${ID}/nouveau`);
-      if (this.ctx) this.ctx.item = "nouveau";
-      this.lastRoute = "nouveau";
-      this.form("nouveau", null, { day: col.dataset.agcol ?? this.date, minute });
+      this.createAt({ day: col.dataset.agcol ?? this.date, minute });
+    });
+    // le vide d'une case du mois crée ce jour-là, à l'heure qu'aurait « Créer » ; ses puces et son numéro gardent leur geste
+    on(section, "[data-agmc]", "click", (e, cell) => {
+      if (e.target === cell) this.createAt({ day: cell.dataset.agmc ?? this.date });
     });
     on(section, "[data-agprop]", "click", (_e, b) => void this.decide(b.dataset.agprop ?? ""));
     on(section, "[data-agrep]", "click", (_e, b) => void this.respond(Number(b.dataset.agrepev), b.dataset.agrepocc ?? "", (b.dataset.agrep ?? "oui") as "oui" | "peut" | "non"));

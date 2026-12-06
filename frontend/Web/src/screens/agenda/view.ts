@@ -264,7 +264,7 @@ export function monthView(v: AgendaView, occs: readonly Occ[], range: [string, s
     const chips = shown.map((o) => (o.allDay
       ? `<button type="button" class="ag-ev ag-mchip plein ${classes(v, o)}" style="--c:var(--ag-${occColor(v, o)})" data-agev="${h(o.key)}" title="${h(longTitle(v, o))}">${mark(o)}<b>${h(o.title)}</b></button>`
       : `<button type="button" class="ag-mchip ${classes(v, o)}" style="--c:var(--ag-${occColor(v, o)})" data-agev="${h(o.key)}" title="${h(longTitle(v, o))}"><i class="ag-dot"></i><span class="t">${hm(o.start)}</span><b>${h(o.title)}</b></button>`)).join("");
-    cells += `<div class="ag-mc${d.slice(0, 7) !== month ? " hors" : ""}${d === v.today ? " auj" : ""}">
+    cells += `<div class="ag-mc${d.slice(0, 7) !== month ? " hors" : ""}${d === v.today ? " auj" : ""}" data-agmc="${d}">
       <button type="button" class="ag-mc-n" data-agjourvue="${d}" title="${h(cap(dayWords(d, v.today)))}">${num === 1 ? `1er ${MC[m - 1]}` : num}</button>
       ${chips}${rest ? `<button type="button" class="ag-mc-plus" data-agjourvue="${d}">${rest} de plus</button>` : ""}</div>`;
   }

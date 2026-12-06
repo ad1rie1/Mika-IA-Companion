@@ -33,8 +33,9 @@ la carte d'accord du chat ; leur code est dans ce dossier.
 - À gauche : « Créer », le mini-mois, les agendas par groupe et leur menu (« Pour Mika » : à quoi il sert, le tien avec
   « Modifier », celui qu'on te partage en lecture, ADR 0328 ; n'afficher que lui, sa couleur, le partager, ses
   paramètres), un compte en panne, « Brancher un agenda ».
-- Jour et Semaine en grille horaire (un créneau vide touché crée un événement à son heure), Mois, Planning ; la
-  recherche, dans les agendas cochés (aucun coché : elle le dit sans rien demander au serveur).
+- Jour et Semaine en grille horaire (un créneau vide touché crée un événement à son heure), Mois (le vide d'une
+  case crée ce jour-là), Planning ; la recherche, dans les agendas cochés (aucun coché : elle le dit sans rien
+  demander au serveur).
 - Une invitation sans réponse est en pointillés, un refus disparaît ; ce que Mika propose d'ajouter est hachuré de
   rose, dans la grille et en tête de la vue : Refuser · Modifier · Ajouter.
 - Sur un téléphone : Planning d'abord, le mois sous le titre, les agendas dans un menu, « + », la fiche en page.
