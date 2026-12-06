@@ -5752,7 +5752,7 @@ projects:
       Remettre des fichiers ou des dossiers du projet dans leur version du dernier enregistrement, en effaçant ce
       que tu y as changé depuis (comme git checkout, que l'atelier ne laisse pas lancer). Un fichier nouveau ne se
       remet pas : efface-le (rm).
-    restore_label: Remettre des fichiers d'un projet dans leur version enregistrée
+    restore_label: Remettre des fichiers dans leur version enregistrée
     restore_paths: les fichiers ou dossiers à remettre, relatifs au projet
     # {files} : les chemins
     restored: "Remis dans leur version enregistrée : {files}."
