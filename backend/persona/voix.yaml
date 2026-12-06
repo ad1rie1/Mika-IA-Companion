@@ -5714,10 +5714,14 @@ projects:
     # avant les lignes retouchées et un peu autour
     edit_around: "Autour de ce qui a changé :"
     run: >-
-      Lancer une commande dans le dossier du projet (isolée, sans réseau). Le temps des programmes d'une exécution
-      est compté : garde de quoi conclure.
+      Lancer une commande dans le dossier du projet (isolée, sans réseau) : ses tests, un programme, une
+      compilation. Le temps des programmes d'une exécution est compté, et leur nombre aussi : garde de quoi
+      conclure. Pour chercher dans les fichiers, ws_search ; pour en lire un, ws_read.
     run_label: Lancer une commande dans un projet, sans réseau
     run_argv: 'la commande et ses arguments, par exemple ["python3", "test_x.py"]'
+    run_timeout: >-
+      combien de secondes ce programme a au plus (60 par défaut, jusqu'à 1 800 pour une longue compilation) ; il
+      s'arrête aussi quand le temps des programmes de l'exécution est épuisé
     no_time: >-
       Plus le temps de lancer un programme dans cette exécution : conclus par report_run (« continue », tu
       reprendras à la prochaine).

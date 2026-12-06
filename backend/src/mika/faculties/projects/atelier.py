@@ -127,6 +127,8 @@ RUNS = list(PROJECT_KINDS)
 ARG_MAX = 2000
 #: une lecture de fichier : combien de lignes au plus d'un coup (ADR 0344)
 READ_LINES_MAX = 5000
+#: le délai d'un programme (secondes), au plus ; et combien de commandes une exécution lance, au plus
+RUN_TIMEOUT_MAX_S, RUNS_MAX = 1800, 16
 #: la clé où l'accord épingle l'aperçu lu (``runtime/decisions.py``)
 SEEN_KEY = "_apercu"
 
@@ -279,8 +281,9 @@ class EditArgs(BaseModel):
 
 class RunArgs(BaseModel):
     argv: list[str] = Field(min_length=1, max_length=40, description=phrase("projects.workshop.run_argv"))
-    #: borné en plus par ce qui reste à l'exécution : un programme lent ne la fait jamais expirer
-    timeout_s: int = Field(default=60, ge=1, le=300)
+    #: borné en plus par ce qui reste à l'exécution : un programme lent ne la fait jamais expirer ; le plafond suit
+    #: le plus long temps des programmes qu'un opérateur peut régler (``run_programs_us``, 30 min)
+    timeout_s: int = Field(default=60, ge=1, le=RUN_TIMEOUT_MAX_S, description=phrase("projects.workshop.run_timeout"))
 
 
 class NetworkArgs(BaseModel):
@@ -442,7 +445,7 @@ def program_time_left(ctx: Any) -> float:
     return max(0.0, (run.started + pm.run_programs_us - ctx.frame.now) / 1_000_000)
 
 
-@PROJECTS.tool("ws_run", acts=True, description=phrase("projects.workshop.run"), label=phrase("projects.workshop.run_label"), args=RunArgs, bundle=BUNDLE, episodes=WORKING, here=holds, max_calls_per_episode=8)
+@PROJECTS.tool("ws_run", acts=True, description=phrase("projects.workshop.run"), label=phrase("projects.workshop.run_label"), args=RunArgs, bundle=BUNDLE, episodes=WORKING, here=holds, max_calls_per_episode=RUNS_MAX)
 async def ws_run(args: RunArgs, ctx: Any) -> Any:
     got = await _hands(ctx)
     if not isinstance(got, tuple):
