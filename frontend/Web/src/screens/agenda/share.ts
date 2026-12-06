@@ -37,7 +37,7 @@ export function openShare(cal: AgendaCalendar, people: readonly Person[], hooks:
     el.classList.add("ag-modal");
     el.querySelector("[data-agmasquer]")?.addEventListener("click", () => {
       hooks.hide(cal.key);
-      closeModal();
+      closeModal(el);
       toast(`« ${cal.name} » ne s'affiche plus dans ton Agenda. ${cal.owner_name || "Son propriétaire"} peut toujours retirer son partage.`, { ico: "eye-off" });
     });
     return;

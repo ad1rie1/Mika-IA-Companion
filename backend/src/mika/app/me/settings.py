@@ -52,8 +52,9 @@ async def rejournal(call: Call) -> None:
 
 def fresh_key(text: str, taken: set[str], rule: re.Pattern[str]) -> str:
     """Une clé neuve (minuscules, chiffres, - ou _) tirée d'un nom ou d'une adresse, suivie d'un suffixe tiré au
-    hasard et libre parmi ``taken`` : une clé ne sert jamais deux fois, car le courrier gardé, ses pièces et ce
-    qu'elle en sait restent rangés sous la clé d'une boîte retirée (une boîte neuve ne les rouvre pas). ``rule`` : la
+    hasard et libre parmi ``taken`` : une clé ne sert jamais deux fois, car ce qu'elle sait d'une boîte retirée (son
+    journal) reste rangé sous sa clé (une boîte neuve ne le rouvre pas ; le courrier gardé, lui, part avec elle,
+    ADR 0339). ``rule`` : la
     règle des clés de qui l'appelle (``ports.mail.ACCOUNT_KEY``, ``ports.teams.ACCOUNT_KEY``)."""
     base = re.sub(r"[^a-z0-9_-]+", "-", fold(text.split("@", 1)[0])).strip("-_")[:30]
     base = base if base and rule.fullmatch(base) else "boite"

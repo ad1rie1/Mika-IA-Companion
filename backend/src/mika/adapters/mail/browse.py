@@ -35,7 +35,7 @@ from mika.adapters.mail.models import (
     SentRow,
     fit,
 )
-from mika.ports.mail import Contact, MailHit, MailQuery, mail_ref, split_ref
+from mika.ports.mail import COPIES, Contact, MailHit, MailQuery, mail_ref, split_ref
 from mika.ports.paging import Page, words_of
 
 M, S, F, R, D = MessageRow, SentRow, FolderRow, RecipientRow, DraftRow
@@ -112,7 +112,20 @@ class Browse:
             return Page(tuple(load(row) for row in rows), total, page, size)
 
     def messages(self, query: MailQuery, page: int, size: int):
-        result = select(M.id.label("rid"), M.date).where(*conditions(query)).subquery("result")
+        """Une page de mails. Sans dossier demandé, un mail rangé dans plusieurs dossiers (Gmail : la réception, ses
+        libellés, « Tous les messages ») ne se montre qu'une fois : sa copie de la réception, sinon d'un dossier qui
+        n'est pas fait de copies, la plus récente (ADR 0339)."""
+        where = conditions(query)
+        if query.folder:
+            result = select(M.id.label("rid"), M.date).where(*where).subquery("result")
+        else:
+            copies = exists().where(F.account == M.account, F.name == M.folder, F.special.in_(sorted(COPIES)))
+            nth = func.row_number().over(
+                partition_by=(M.account, M.ref, case((M.ref == "", M.id), else_=0)),
+                order_by=(case((M.folder == "INBOX", 0), else_=1), case((copies, 1), else_=0), M.date.desc(),
+                          M.id.desc()))
+            ranked = select(M.id.label("rid"), M.date, nth.label("nth")).where(*where).subquery("ranked")
+            result = select(ranked.c.rid, ranked.c.date).where(ranked.c.nth == 1).subquery("result")
         return self.page(result, ("rid",), lambda c: (c.date.desc(), c.rid.desc()),
                          lambda r: self.cache.at_row(r.rid), page, size)
 

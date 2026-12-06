@@ -281,7 +281,7 @@ export async function openShareModal(host: Host, preset: SharePreset = {}): Prom
       // seulement (un niveau vide)
       const removing = gone || target.gone;
       const done = await setShare(target.kind, target.key, target.person, removing ? "" : level);
-      closeModal();
+      closeModal(el);
       toast(done.message || (removing ? "Partage retiré." : "Partagé."), { ico: removing ? "x" : "users" });
       await host.reload(store.shares, store.boxes, store.teamsAccounts, store.services, store.rights);
     } catch (err) {

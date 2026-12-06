@@ -11,13 +11,16 @@ inerte (``inert``) — ni titre de section imité, ni fin d'état interne.
 Deux outils purs servent aussi les autres bords (courrier, flux) : ``html_text``
 lit le texte d'une page HTML en **une passe linéaire**, sur une entrée bornée
 (jamais d'expression régulière qui revient en arrière : un mail de 5 Mo ne fige
-rien), et ``inert`` neutralise une ligne venue d'ailleurs. ``inert``, ``cite``
+rien), sans ce que la page cache à coup sûr à qui la lit (un élément ``hidden``, ``aria-hidden``, ou que son style
+efface : le texte caché d'un mail ne parle pas au modèle, ADR 0339), et ``inert`` neutralise une ligne venue d'ailleurs.
+``inert``, ``cite``
 et ``visible`` ne font que rendre la seule neutralisation, celle du noyau
 (``kernel.prompt.neutral``, ADR 0198).
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -39,9 +42,60 @@ _HTML_VOID = frozenset({"br", "hr", "img", "meta", "link", "input", "area", "bas
                         "source", "track", "wbr"})
 
 
+#: une longueur nulle, telle qu'un style l'écrit
+_ZERO = frozenset({"0", "0px", "0pt", "0em", "0rem", "0%", "0.0"})
+#: ce qu'une balise ouvrante ferme d'elle-même (HTML) : le ``<p>`` d'avant, la cellule d'avant… — sous un élément
+#: caché dont la fin est implicite, le frère qui suit est visible
+_CLOSES_P = frozenset({"p", "div", "ul", "ol", "dl", "table", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre",
+                       "section", "article", "header", "footer", "nav", "aside", "main", "figure", "address", "form",
+                       "li", "dd", "dt", "hr", "center"})
+_IMPLIED = {"p": _CLOSES_P, "li": frozenset({"li"}), "dt": frozenset({"dt", "dd"}), "dd": frozenset({"dt", "dd"}),
+            "td": frozenset({"td", "th", "tr", "tbody", "thead", "tfoot"}),
+            "th": frozenset({"td", "th", "tr", "tbody", "thead", "tfoot"}),
+            "tr": frozenset({"tr", "tbody", "thead", "tfoot"}), "tbody": frozenset({"tbody", "thead", "tfoot"}),
+            "thead": frozenset({"tbody", "thead", "tfoot"}), "tfoot": frozenset({"tbody", "thead", "tfoot"}),
+            "option": frozenset({"option", "optgroup"})}
+#: ce qui borne cette recherche : une fermeture implicite ne traverse pas une table, une liste, une cellule
+_SCOPES = frozenset({"table", "td", "th", "caption", "ul", "ol", "dl", "button", "object", "template", "select"})
+#: une fin de conteneur qui ferme ce qu'il contient encore d'ouvert (une ``</ul>`` ferme le ``<li>`` caché)
+_CONTAINERS = frozenset({"div", "ul", "ol", "dl", "table", "tbody", "thead", "tfoot", "tr", "td", "th", "li", "dd",
+                         "dt", "section", "article", "aside", "nav", "main", "header", "footer", "blockquote", "form",
+                         "center", "body", "html"})
+
+
+def _hides(attrs: list[tuple[str, str | None]]) -> bool:
+    """L'élément est-il caché à coup sûr à qui lit la page : ``hidden``, ``aria-hidden="true"``, un style qui
+    l'efface (``display:none``, ``visibility:hidden``, ``mso-hide:all``), ou une hauteur ou une largeur nulle dont le
+    débordement est caché ? Jamais une police nulle : MJML enveloppe tout le texte visible dans ``font-size:0`` (une
+    astuce d'espacement), et le corps serait vide ; ni une opacité nulle, qui sert aussi aux animations."""
+    style = ""
+    for name, value in attrs:
+        if name == "hidden" or (name == "aria-hidden" and (value or "").strip().lower() == "true"):
+            return True
+        if name == "style" and value:
+            style = value.lower()
+    if not style:
+        return False
+    rules: dict[str, str] = {}
+    for item in style.split(";"):
+        prop, _, value = item.partition(":")
+        rules[prop.strip()] = "".join(value.replace("!important", "").split())
+    if rules.get("display") == "none" or rules.get("visibility") == "hidden" or rules.get("mso-hide") == "all":
+        return True
+    return rules.get("overflow") == "hidden" and any(
+        rules.get(prop) in _ZERO for prop in ("height", "max-height", "width", "max-width"))
+
+
 class _Text(HTMLParser):
     """Le texte d'une page, en une passe : le parseur de la bibliothèque standard
-    est linéaire ; on ne garde que des morceaux de texte et des fins de ligne."""
+    est linéaire ; on ne garde que des morceaux de texte et des fins de ligne.
+    Sous un élément caché, toute balise ouvrante s'empile ; une fermante dépile
+    jusqu'à la dernière ouverte du même nom (une balise jamais fermée, ``<p>``,
+    ne fait pas sortir trop tôt) — un compte par nom garde la passe linéaire.
+    Une balise ouvrante ferme ce que HTML ferme pour elle (``<p>`` après un
+    ``<p>`` caché, ``<td>`` après une cellule cachée), et la fin d'un conteneur
+    qui n'est pas dans la pile caché ferme tout ce qui l'est encore : un frère
+    visible n'est jamais avalé jusqu'à une fermante explicite."""
 
     def __init__(self, skipped: frozenset[str], limit: int) -> None:
         super().__init__(convert_charrefs=True)
@@ -50,11 +104,34 @@ class _Text(HTMLParser):
         self.parts: list[str] = []
         self.size = 0
         self.hidden: list[str] = []
+        self.open: Counter[str] = Counter()
+
+    def _hide(self, tag: str) -> None:
+        self.hidden.append(tag)
+        self.open[tag] += 1
+
+    def _implied(self, tag: str) -> None:
+        """Ce que ``tag`` ferme de lui-même dans la pile cachée : la dernière balise qu'il ferme, et ce qui est ouvert
+        au-dessus d'elle — sans traverser une table, une liste ou une cellule. Le regard est borné (quelques
+        étages)."""
+        for depth in range(len(self.hidden) - 1, max(-1, len(self.hidden) - 33), -1):
+            top = self.hidden[depth]
+            if tag in _IMPLIED.get(top, ()):
+                while len(self.hidden) > depth:
+                    self.open[self.hidden.pop()] -= 1
+                return
+            if top in _SCOPES:
+                return
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag in self.skipped and tag not in _HTML_VOID:
-            self.hidden.append(tag)
-        elif not self.hidden and tag in _HTML_BLOCKS:
+        if self.hidden and tag not in _HTML_VOID:
+            self._implied(tag)
+        if tag in _HTML_VOID:
+            if not self.hidden and tag in _HTML_BLOCKS:
+                self.parts.append("\n")
+        elif self.hidden or tag in self.skipped or _hides(attrs):
+            self._hide(tag)
+        elif tag in _HTML_BLOCKS:
             self.parts.append("\n")
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -63,8 +140,16 @@ class _Text(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         if self.hidden:
-            if tag == self.hidden[-1]:
-                self.hidden.pop()
+            if self.open[tag]:
+                while self.hidden:
+                    top = self.hidden.pop()
+                    self.open[top] -= 1
+                    if top == tag:
+                        break
+            elif tag in _CONTAINERS and self.hidden[0] not in self.skipped:
+                # la fin d'un parent du caché (« </ul> » sur un « <li> » caché jamais fermé) : il est fini aussi
+                self.hidden.clear()
+                self.open.clear()
             return
         if tag in _HTML_BLOCKS:
             self.parts.append("\n")

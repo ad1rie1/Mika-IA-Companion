@@ -77,19 +77,24 @@ import fr.qwartz.mika.data.moi.mail.attachmentKind
 import fr.qwartz.mika.data.moi.mail.boxTitle
 import fr.qwartz.mika.data.moi.mail.byRules
 import fr.qwartz.mika.data.moi.mail.draftState
+import fr.qwartz.mika.data.moi.mail.addressText
 import fr.qwartz.mika.data.moi.mail.howLabel
+import fr.qwartz.mika.data.moi.mail.inTrash
 import fr.qwartz.mika.data.moi.mail.knowsShown
 import fr.qwartz.mika.data.moi.mail.knowsState
 import fr.qwartz.mika.data.moi.mail.moveTargets
+import fr.qwartz.mika.data.moi.mail.parseMailto
 import fr.qwartz.mika.data.moi.mail.shareSentence
 import fr.qwartz.mika.data.moi.mail.sizeLabel
 import fr.qwartz.mika.data.moi.mail.toLine
 import fr.qwartz.mika.data.moi.mail.triageNote
 import fr.qwartz.mika.data.moi.mail.voiceLabel
+import fr.qwartz.mika.data.moi.mail.writableBoxes
 import fr.qwartz.mika.data.moi.ofName
 import fr.qwartz.mika.data.moi.watchWork
 import fr.qwartz.mika.data.moi.workTurn
 import fr.qwartz.mika.ui.Route
+import fr.qwartz.mika.ui.components.ConfirmDialog
 import fr.qwartz.mika.ui.components.WorkLine
 import fr.qwartz.mika.ui.components.rememberNow
 import fr.qwartz.mika.ui.shell.BarAction
@@ -445,6 +450,26 @@ fun MailReaderScreen(graph: AppGraph, ref: String) {
     val m = vm.full?.takeIf { it.ref == ref }
     val load = if (vm.ref == ref) vm.mail else Load.Loading
     var moving by remember { mutableStateOf(false) }
+    // un lien web du mail : son hôte se dit avant d'ouvrir le navigateur (un texte de lien peut mentir sur sa cible)
+    var outLink by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val onLink: (String) -> Unit = { url ->
+        val wanted = if (url.trim().startsWith("mailto:", ignoreCase = true)) parseMailto(url) else null
+        when {
+            // un `mailto:` s'écrit ici, ses destinataires posés — si une de tes boîtes peut envoyer ; sinon la messagerie
+            // de l'appareil
+            wanted != null && writableBoxes(vm.boxes?.boxes.orEmpty()).isNotEmpty() -> shell.navigate(
+                Route.MailCompose(
+                    to = wanted.to.joinToString(", ") { addressText(it) },
+                    cc = wanted.cc.joinToString(", ") { addressText(it) },
+                    subject = wanted.subject,
+                    body = wanted.body,
+                ),
+            )
+            url.trim().startsWith("mailto:", ignoreCase = true) -> openOutside(context, url)
+            else -> outLink = url
+        }
+    }
 
     // lu à l'ouverture, selon `read_on_open` — seulement tant qu'il est à l'écran, l'app au premier plan
     val delayMs = vm.readDelay
@@ -477,7 +502,8 @@ fun MailReaderScreen(graph: AppGraph, ref: String) {
             MikaTopBar(title = "", nav = BarNav.BACK, face = false) {
                 if (m != null && c.write) {
                     BarAction(R.drawable.ic_m_archive, stringResource(R.string.mail_archive), { vm.tidy("archive") })
-                    BarAction(R.drawable.ic_m_trash, stringResource(R.string.mail_trash), { vm.tidy("trash") })
+                    // dans la corbeille, on n'offre pas d'y mettre
+                    if (!inTrash(vm.box, m.folder)) BarAction(R.drawable.ic_m_trash, stringResource(R.string.mail_trash), { vm.tidy("trash") })
                     if (m.seen) {
                         BarAction(R.drawable.ic_m_mail, stringResource(R.string.mail_mark_unread), { vm.tidy("unread") })
                     } else {
@@ -525,6 +551,7 @@ fun MailReaderScreen(graph: AppGraph, ref: String) {
                     busy = vm.busy,
                     onImages = { vm.images(it) { shown -> if (shown) imagesAlways else imagesNever } },
                     onRetry = vm::retryFrame,
+                    onLink = onLink,
                 ),
                 modifier = modifier,
                 onReply = { shell.navigate(Route.MailCompose("reply", ref = mail.ref)) },
@@ -535,6 +562,18 @@ fun MailReaderScreen(graph: AppGraph, ref: String) {
     val box = vm.box
     if (moving && m != null && box != null) {
         FolderPicker(box, moveTargets(box, m.folder), onPick = { f -> moving = false; vm.tidy("move", f.name) }, onDismiss = { moving = false })
+    }
+    outLink?.let { url ->
+        ConfirmDialog(
+            title = stringResource(R.string.mail_link_title),
+            text = stringResource(R.string.mail_link_text, MailFramePage.linkHost(url)),
+            confirm = stringResource(R.string.mail_link_open),
+            onConfirm = {
+                outLink = null
+                openOutside(context, url)
+            },
+            onDismiss = { outLink = null },
+        )
     }
 }
 
@@ -710,6 +749,7 @@ private fun ReaderBody(
                 busy = html.busy,
                 onImages = html.onImages,
                 onRetry = html.onRetry,
+                onLink = html.onLink,
                 modifier = Modifier.padding(vertical = 6.dp),
             )
             m.body.isNotBlank() -> MailBodyText(m.body, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))

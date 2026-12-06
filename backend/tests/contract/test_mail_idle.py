@@ -9,7 +9,8 @@
 - une connexion coupée se refait, et ce qui est arrivé entre-temps est rangé — ce n'est pas une panne ;
 - une panne se dit sur la boîte et une seule fois au journal, les essais s'espacent, et une boîte réparée repart ;
 - un dossier relevé où l'on n'attend pas suit quand même ; la connexion se refait avant la limite de la RFC ;
-- une boîte réglée autrement se refait, une boîte retirée s'arrête.
+- une boîte réglée autrement se refait, une boîte retirée s'arrête ;
+- un dossier attendu que le serveur n'a plus n'arrête pas le direct : on attend sur la réception (ADR 0339).
 """
 
 from __future__ import annotations
@@ -260,6 +261,24 @@ def test_a_watched_box_ranges_its_other_folders_too(tmp_path, imap):
             # … et le dossier suit quand même, à son rythme (ici, vite)
             await until(lambda: mail.cached_one("pro:<mail-9@exemple.fr>") is not None)
             assert mail.cached_one("pro:<mail-9@exemple.fr>").folder == "Pro"
+            assert watch.modes() == {"pro": idle.WAITING}
+        finally:
+            await watch.stop()
+        mail.close()
+
+    asyncio.run(run())
+
+
+def test_a_watched_folder_the_server_lost_does_not_stop_the_wait(tmp_path, imap):
+    assert idle.watched_folder(account(imap, folders=("Pro", "Perso")), ("Pro",)) == "Perso"
+    assert idle.watched_folder(account(imap, folders=("Pro",)), ("Pro",)) == "INBOX"
+
+    async def run() -> None:
+        mail = mailbox(tmp_path, Boxes(pro=account(imap, folders=("Disparu",))))  # supprimé dans un autre client
+        watch = MailWatch(mail, sleep=Ticks().sleep)
+        watch.start()
+        try:
+            await until(lambda: Imap.waiting() == 1)  # sur la réception, plutôt qu'une panne sans fin
             assert watch.modes() == {"pro": idle.WAITING}
         finally:
             await watch.stop()

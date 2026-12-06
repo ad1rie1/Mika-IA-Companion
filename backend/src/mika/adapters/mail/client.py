@@ -16,7 +16,21 @@ standard, dans un fil), un cache à part pour ce qui est arrivé (sa base, ADR 0
   se relit (``reread``) pour garder les siennes.
 - **Ce qui part** est mis en forme par ``compose`` (l'expéditeur selon la voix
   du compte, sa signature, la citation) ; un brouillon ne part que tel qu'il
-  a été lu (le condensé de l'aperçu).
+  a été lu (le condensé de l'aperçu). Ce qu'une personne écrit elle-même
+  (``send``, ``forward``) part au nom de la boîte, pas dans sa voix à elle ;
+  un destinataire que le serveur d'envoi refuse est retenu avec l'envoi
+  (``Sent.refused``), jamais tu — une copie cachée refusée n'est dite qu'à qui
+  envoie, une fois (``refused_hidden``), et gardée nulle part (ADR 0214) ;
+  refusé par tous ses destinataires visibles, rien ne part (ADR 0339).
+- **Un dossier en panne n'arrête que lui** (ADR 0339) : sa panne se note sur
+  lui, et la boîte la dit si elle le relève ; un dossier relevé que le serveur
+  n'a plus ne se relève plus, et la boîte le dit (``AccountStatus.missing``).
+  Un mail que le serveur refuse de rendre se redemande aux relèves suivantes,
+  puis s'abandonne et se compte sur son dossier (``Folder.given_up``). Un dossier qui disparaît emporte
+  ses mails gardés ; un dossier de copies (« Tous les messages ») n'est ni
+  synchronisé avec les autres ni gardé en entier. Les drapeaux se relisent
+  aussi, par tranches, sur les mails plus anciens, et les UID se comparent de
+  temps en temps à ceux du serveur : un mail effacé ailleurs s'en va d'ici.
 - La configuration est relue à chaque appel (changer de compte ne demande pas
   de redémarrer).
 - **Une boîte Microsoft** (Hotmail, Outlook.com) entre par XOAUTH2 : avant
@@ -37,6 +51,7 @@ standard, dans un fil), un cache à part pour ce qui est arrivé (sa base, ADR 0
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import hashlib
 import logging
@@ -58,7 +73,17 @@ from mika.adapters.database import Target
 from mika.adapters.mail import compose
 from mika.adapters.mail.cache import MailCache
 from mika.adapters.mail.config import MailAccount, MailConfig
-from mika.adapters.mail.imap import ImapError, Session, role_of, since
+from mika.adapters.mail.imap import (
+    Gone,
+    ImapError,
+    ImapLost,
+    Session,
+    cleartext_refused,
+    loopback,
+    role_of,
+    since,
+    special_of,
+)
 from mika.adapters.mail.models import sent_name
 from mika.adapters.mail.oauth import answer, mail_signin
 from mika.adapters.mail.parse import Part, attachment_files, parse, parse_parts
@@ -80,6 +105,7 @@ from mika.ports.mail import (
     Moved,
     Preview,
     Sent,
+    addresses,
     forwarded_text,
     split_ref,
 )
@@ -93,6 +119,17 @@ SMTP_TIMEOUT = 30.0
 
 #: les derniers mails d'un dossier relevé dont on relit les drapeaux (lus ailleurs ?)
 FLAGS_WINDOW = 200
+#: à chaque relève, une tranche de mails plus anciens dont on relit aussi les drapeaux (on en fait le tour)
+FLAGS_SLICE = 500
+#: les UID gardés d'un dossier se comparent à ceux du serveur à ce rythme (µs) : un mail effacé ailleurs s'en va
+RECONCILE_EVERY = 6 * 3600 * 1_000_000
+#: les copies cachées refusées gardées en mémoire, le temps que qui envoie les lise (``refused_hidden``)
+HIDDEN_REFUSED_MAX = 100
+#: un mail que le serveur refuse de rendre se redemande aux relèves suivantes, au plus une fois par ``REFUSED_EVERY``
+#: (µs), puis s'abandonne après ``REFUSED_TRIES`` essais (compté sur son dossier) ; au plus ``REFUSED_MAX`` en attente
+REFUSED_EVERY = 15 * 60 * 1_000_000
+REFUSED_TRIES = 6
+REFUSED_MAX = 200
 #: « tous les dossiers » : ce qu'un dossier seulement synchronisé (pas relevé) range au plus à chaque relève
 SYNC_ALL_BATCH = 50
 #: le courrier en direct (ADR 0308) : ce qu'un passage range au plus par dossier relevé, avant de rendre le verrou de
@@ -150,6 +187,8 @@ class ImapSmtpMail:
         self._timeout = timeout
         self._cache = MailCache(cache)
         self._locks: dict[str, asyncio.Lock] = {}
+        #: les copies cachées refusées d'un envoi qui vient de partir, jusqu'à ce que qui l'envoie les lise (en mémoire)
+        self._hidden_refused: dict[str, tuple[str, ...]] = {}
         #: les connexions Microsoft (sans endroit où garder leur jeton, aucune boîte Microsoft n'entre)
         self._microsoft = microsoft or mail_signin()
         #: par compte, le jeton d'accès de la session qui va s'ouvrir (posé sous le verrou du compte)
@@ -193,9 +232,19 @@ class ImapSmtpMail:
     async def _in_thread(self, key: str, fn: Callable[..., Any], *args: Any) -> Any:
         async with self._lock(key):
             found = self._accounts().get(key)
-            self._bearers[key] = await self._bearer(key, found) if found is not None else ""
+            if found is None:  # retirée pendant l'attente : rien ne la réécrit après sa purge (ADR 0339)
+                raise ValueError(f"compte inconnu : {key}")
+            self._bearers[key] = await self._bearer(key, found)
             loop = asyncio.get_running_loop()
             return await loop.run_in_executor(None, fn, *args)
+
+    async def _if_kept(self, key: str, fn: Callable[..., Any], *args: Any) -> Any:
+        """``fn`` dans un fil, sous le verrou de la boîte, si elle est encore réglée : une boîte retirée entre-temps
+        (sa purge est passée, ou attend son verrou) ne garde rien de ce qu'on faisait d'elle (ADR 0339)."""
+        async with self._lock(key):
+            if key not in self._accounts():
+                return None
+            return await asyncio.to_thread(fn, *args)
 
     async def _bearer(self, key: str, account: MailAccount) -> str:
         """Le jeton d'accès d'une boîte Microsoft (``OAuthError`` si elle n'est pas connectée) ; rien pour les autres."""
@@ -215,7 +264,8 @@ class ImapSmtpMail:
             try:
                 await self._in_thread(key, self._poll_sync, key, account, share)
             except (OSError, ImapError, OAuthError, ValueError, EOFError) as exc:
-                if key not in self.observed:  # observée en direct : sa panne est celle du direct
+                # observée en direct : sa panne est celle du direct ; retirée entre-temps : plus rien à noter
+                if key not in self.observed and key in self._accounts():
                     self._cache.note(key, at=self._at(), error=_why(exc), polled=True)
                 log.warning("courrier : relevé de %s impossible (%s)", key, type(exc).__name__)
             # ce qui attend son accusé : ce relevé-ci (même si un dossier suivant a échoué), ce que le direct a rangé
@@ -237,41 +287,76 @@ class ImapSmtpMail:
         with self._session(key, account) as s:
             # la liste se relit à chaque relève : un dossier créé ailleurs paraît, un dossier disparu s'en va (lue
             # une seule fois, elle restait figée dès qu'un dossier était connu — souvent la seule réception)
-            self._list_sync(s, key)
-            for folder in account.folders:
+            missing = self._list_sync(s, key)
+            broken: list[tuple[str, str]] = []
+            for folder in _polled(account, missing):
                 if len(out) >= limit:
                     break
-                out += self._sync_sync(s, key, account, folder, limit - len(out), hand=True)[0]
+                got = self._folder_sync(s, key, account, folder, limit - len(out), hand=True, broken=broken)
+                out += got[0] if got is not None else []
             if account.sync_all or account.keep_all:
                 # les autres dossiers sont tenus à jour pour la console, sans rien lui rendre : elle ne remarque que
-                # ceux qu'elle relève ; tout garder en local laisse à part les indésirables et la corbeille (ADR 0249)
+                # ceux qu'elle relève ; tout garder en local laisse à part les indésirables et la corbeille (ADR 0249),
+                # et les dossiers de copies (« Tous les messages » : chaque mail y serait deux fois, ADR 0339)
                 for f in self._cache.folders(key):
-                    if f.name in account.folders or (not account.sync_all and f.role in ASIDE):
+                    if f.name in account.folders or f.copies or (not account.sync_all and f.role in ASIDE):
                         continue
-                    try:
-                        self._sync_sync(s, key, account, f.name, SYNC_ALL_BATCH, hand=False)
-                    except ImapError as exc:  # un dossier que le serveur refuse n'arrête pas les suivants
-                        log.warning("courrier : dossier %s/%s non synchronisé (%s)", key, f.name, type(exc).__name__)
-        self._cache.note(key, at=self._at(), polled=True, clears=key not in self.observed)
+                    self._folder_sync(s, key, account, f.name, SYNC_ALL_BATCH, hand=False)
+        # un dossier relevé en panne ou disparu reste une panne de la boîte, qui le nomme : les écrans ne lisent que
+        # celle-ci (ADR 0339) ; les autres dossiers, seulement tenus à jour, gardent la leur pour eux
+        self._cache.note(key, at=self._at(), polled=True, clears=key not in self.observed,
+                         error=_folders_down(broken, [f for f in missing if f in account.folders]))
         return out
 
-    def _list_sync(self, s: Session, key: str) -> None:
-        found = s.folders()
-        for name, flags in found:
-            self._cache.save_folder(key, name, role=role_of(name, flags))
-        self._cache.keep_folders(key, [n for n, _ in found])
+    def _folder_sync(self, s: Session, key: str, account: MailAccount, folder: str, limit: int, *,
+                     hand: bool, broken: list[tuple[str, str]] | None = None) -> tuple[list[Mail], bool] | None:
+        """Relit un dossier ; un dossier que le serveur refuse (renommé, supprimé, interdit) n'arrête pas les suivants :
+        sa panne se note sur lui (et dans ``broken``), et ``None`` est rendu. Une connexion perdue, elle, arrête tout
+        (``ImapLost``)."""
+        try:
+            return self._sync_sync(s, key, account, folder, limit, hand=hand)
+        except ImapLost:
+            raise
+        except ImapError as exc:
+            log.warning("courrier : dossier %s/%s non relu (%s)", key, folder, type(exc).__name__)
+            self._cache.save_folder(key, folder, error=_why(exc))
+            if broken is not None:
+                broken.append((folder, _why(exc)))
+            return None
 
-    def _read(self, raw: bytes, uid: int, key: str, folder: str,
-              flags: frozenset[str]) -> tuple[Mail, tuple[Part, ...]]:
+    def _list_sync(self, s: Session, key: str) -> list[str]:
+        """Relit la liste des dossiers : leurs rôles et leurs attributs ; ceux qui n'existent plus s'en vont, avec leurs
+        mails. Rend les dossiers relevés que le serveur n'a plus (notés sur la boîte), quand la liste est crue."""
+        return self._take_list(key, s.folders())
+
+    def _take_list(self, key: str, found: list[tuple[str, frozenset[str]]]) -> list[str]:
+        for name, flags in found:
+            self._cache.save_folder(key, name, role=role_of(name, flags), special=special_of(flags))
+        names = [n for n, _ in found]
+        self._cache.keep_folders(key, names)
+        if "INBOX" not in names:  # une liste sans réception n'est pas crue (``keep_folders``)
+            return []
+        account = self._accounts().get(key)
+        missing = [f for f in account.folders if f not in names] if account is not None else []
+        self._cache.note(key, at=self._at(), missing=missing)
+        if account is not None:
+            # un dossier de copies qu'elle ne relève pas n'est tenu à jour par rien : ce qu'il gardait (une lecture de
+            # la console, ou d'avant, quand on les synchronisait) s'en va, comme d'un dossier disparu (ADR 0339)
+            self._cache.drop_copies(key, [f.name for f in self._cache.folders(key)
+                                          if f.copies and f.name not in account.folders])
+        return missing
+
+    def _read(self, raw: bytes, uid: int, key: str, folder: str, flags: frozenset[str],
+              arrived: int = 0) -> tuple[Mail, tuple[Part, ...]]:
         """Un mail brut lu, et ses pièces (que le cache garde avec lui, ADR 0172) ; un mail que la lecture ne
         comprend pas devient une ligne qui le dit (on ne le relira pas à chaque relevé : il est rangé, et le curseur
-        passe)."""
+        passe). ``arrived`` : son arrivée sur le serveur, le repli de sa date (ADR 0339)."""
         try:
-            mail, parts = parse_parts(raw, str(uid), account=key, folder=folder, complete=True)
+            mail, parts = parse_parts(raw, str(uid), account=key, folder=folder, complete=True, arrived=arrived)
         except Exception as exc:  # un mail hostile ou cassé n'arrête jamais un relevé
             log.warning("courrier : un mail illisible dans %s/%s (%s)", key, folder, type(exc).__name__)
             mail, parts = Mail(f"<illisible-{hashlib.sha256(raw).hexdigest()[:20]}@mika>", "(expéditeur illisible)",
-                               "", "(un mail illisible)", 0, "Ce mail n'a pas pu être lu.", account=key,
+                               "", "(un mail illisible)", arrived, "Ce mail n'a pas pu être lu.", account=key,
                                folder=folder), ()
         return replace(mail, seen="\\seen" in flags, flagged="\\flagged" in flags,
                        answered="\\answered" in flags), parts
@@ -305,38 +390,99 @@ class ImapSmtpMail:
             uids = s.search(f"SINCE {since(self._now() - timedelta(days=max(0, account.since_days)))}")
         taken = uids[:max(0, limit)]
         out: list[Mail] = []
-        for uid, flags, raw in sorted(s.fetch(taken)):
-            mail, parts = self._read(raw, uid, key, folder, flags)
-            stored = self._cache.store(mail, uid, parts)
-            local = split_ref(stored.ref)[1]
-            if hand and not self._cache.handed(key, local):
-                self._cache.offer(key, stored.ref)  # rendu pour de bon à l'accusé (``ack``), pas avant
-                out.append(stored)
+        # un mail à la fois en mémoire ; un mail que le serveur refuse de rendre est sauté, et redemandé plus tard
+        s.refused.difference_update(taken)
+        for uid, flags, raw, arrived in s.fetched(taken):
+            self._take(key, folder, uid, flags, raw, arrived, out if hand else None)
             if owns_cursor:
                 self._cache.save_folder(key, folder, uidvalidity=validity or None, uidnext=uid + 1)
+        if owns_cursor:
+            self._ask_again(s, key, folder, set(s.refused) & set(taken), out if hand else None)
         if not hand:
-            for uid, flags, raw in s.fetch(self._cache.missing_html(key, folder, limit)):
-                mail, parts = self._read(raw, uid, key, folder, flags)
+            for uid, flags, raw, arrived in s.fetched(self._cache.missing_html(key, folder, limit)):
+                mail, parts = self._read(raw, uid, key, folder, flags, arrived)
                 self._cache.store(mail, uid, parts)
         nxt = (max(taken) + 1) if len(taken) < len(uids) else max(uidnext, (max(taken) + 1) if taken else start)
         self._refresh_flags(s, key, folder, hand=hand)
         if owns_cursor:
             self._cache.save_folder(key, folder, uidvalidity=validity or None, uidnext=nxt or None,
-                                    last_sync=self._at())
+                                    last_sync=self._at(), error="")
         else:
-            self._cache.save_folder(key, folder, last_sync=self._at())
+            self._cache.save_folder(key, folder, last_sync=self._at(), error="")
         self._cache.recount(key, folder)
         return out, len(taken) < len(uids)
 
+    def _take(self, key: str, folder: str, uid: int, flags: frozenset[str], raw: bytes, arrived: int,
+              out: list[Mail] | None) -> None:
+        """Range un mail lu ; s'il n'a jamais été rendu, il attend son accusé, et s'ajoute à ``out`` (une relève)."""
+        mail, parts = self._read(raw, uid, key, folder, flags, arrived)
+        stored = self._cache.store(mail, uid, parts)
+        if out is not None and not self._cache.handed(key, split_ref(stored.ref)[1]):
+            self._cache.offer(key, stored.ref)  # rendu pour de bon à l'accusé (``ack``), pas avant
+            out.append(stored)
+
+    def _ask_again(self, s: Session, key: str, folder: str, fresh: set[int], out: list[Mail] | None) -> None:
+        """Les mails que le serveur a refusé de rendre (``fresh`` : à ce passage) : notés, redemandés aux relèves
+        suivantes — un refus sans code est souvent passager (Gmail) —, au plus une fois par ``REFUSED_EVERY``, puis
+        abandonnés après ``REFUSED_TRIES`` essais et comptés sur le dossier : jamais perdus sans trace, jamais un
+        curseur bloqué (ADR 0339)."""
+        pending = self._cache.refused_uids(key, folder)
+        if not pending and not fresh:
+            return
+        now = self._at()
+        due = [u for u, (_tries, at) in sorted(pending.items()) if u not in fresh and now - at >= REFUSED_EVERY]
+        if due:
+            s.refused.difference_update(due)  # une session gardée (le direct) se souvient des refus d'avant
+            for uid, flags, raw, arrived in s.fetched(due):
+                self._take(key, folder, uid, flags, raw, arrived, out)
+                pending.pop(uid, None)
+            again = s.refused & set(due)
+            for uid in due:
+                if uid in again:
+                    pending[uid] = (pending[uid][0] + 1, now)
+                else:
+                    pending.pop(uid, None)  # rendu, ou plus sur le serveur
+        for uid in fresh:
+            pending.setdefault(uid, (1, now))
+        given_up = [u for u, (tries, _at) in pending.items() if tries >= REFUSED_TRIES]
+        for uid in given_up:
+            del pending[uid]
+        overflow = sorted(pending)[:max(0, len(pending) - REFUSED_MAX)]  # trop en attente : les plus anciens
+        for uid in overflow:
+            del pending[uid]
+        given_up += overflow
+        if given_up:
+            log.warning("courrier : %d mail(s) de %s/%s abandonné(s), le serveur refuse de les rendre",
+                        len(given_up), key, folder)
+        self._cache.keep_refused(key, folder, pending, len(given_up))
+
     def _refresh_flags(self, s: Session, key: str, folder: str, *, hand: bool) -> None:
+        """Les drapeaux des derniers mails gardés, plus une tranche des plus anciens (on en fait le tour, relève après
+        relève) ; un mail qui n'est plus sur le serveur s'en va d'ici. De temps en temps, tous les UID gardés se
+        comparent à ceux du serveur (``RECONCILE_EVERY``). Un refus du serveur ne dit jamais qu'un mail est parti."""
         known = self._cache.uids(key, folder, FLAGS_WINDOW)
         if not known:
             return
-        flags = s.flags([u for u, _, _ in known])
-        gone = [u for u, _, _ in known if u not in flags]
+        older_at, checked = self._cache.flags_progress(key, folder)
+        lowest = min(u for u, _, _ in known)
+        older = self._cache.uids(key, folder, FLAGS_SLICE, below=older_at if 0 < older_at <= lowest else lowest)
+        batch = known + older
+        try:
+            flags = s.flags([u for u, _, _ in batch])
+            there = set(s.search("ALL")) if self._at() - checked >= RECONCILE_EVERY else None
+        except ImapLost:
+            raise
+        except ImapError as exc:
+            log.info("courrier : drapeaux de %s/%s non relus (%s)", key, folder, type(exc).__name__)
+            return
+        gone = [u for u, _, _ in batch if u not in flags]
+        if there is not None:
+            gone += [u for u in self._cache.kept_uids(key, folder) if u not in there]
         if gone:
             self._cache.forget_uids(key, folder, gone)  # rangés ou supprimés ailleurs
-        for uid, ref, was_seen in known:
+        self._cache.save_folder(key, folder, flags_at=min(u for u, _, _ in older) if len(older) == FLAGS_SLICE else 0,
+                                checked=self._at() if there is not None else None)
+        for uid, ref, was_seen in batch:
             now = flags.get(uid)
             if now is None:
                 continue
@@ -379,11 +525,14 @@ class ImapSmtpMail:
 
     def _range_sync(self, key: str, account: MailAccount, given: Session | None) -> bool:
         done = True
+        missing = self._cache.status(key).missing
+        broken: list[tuple[str, str]] = []
         with contextlib.nullcontext(given) if given is not None else self._session(key, account) as s:
-            for folder in account.folders:
-                _handed, more = self._sync_sync(s, key, account, folder, LIVE_BATCH, hand=True)
-                done = done and not more
-        self._cache.note(key, at=self._at(), polled=True)
+            for folder in _polled(account, missing):
+                got = self._folder_sync(s, key, account, folder, LIVE_BATCH, hand=True, broken=broken)
+                done = done and not (got is not None and got[1])
+        self._cache.note(key, at=self._at(), polled=True,
+                         error=_folders_down(broken, [f for f in missing if f in account.folders]))
         return done
 
     def watch_failed(self, key: str, exc: BaseException) -> str:
@@ -448,7 +597,9 @@ class ImapSmtpMail:
         sent = self._cache.sent_one(ref)
         if sent is not None:
             msg = EmailMessage()
-            msg['From'] = compose.sender(self._account(sent.account).info(sent.account), self._her())
+            # écrit à la main : au nom de la boîte ; un brouillon d'elle : dans sa voix (ADR 0339)
+            msg['From'] = compose.sender(self._account(sent.account).info(sent.account), self._her(),
+                                         by_hand=bool(sent.by) and not sent.draft)
             msg['To'], msg['Subject'], msg['Message-ID'] = sent.to, sent.subject, split_ref(sent.message_id)[1]
             msg.set_content(sent.body)
             return msg.as_bytes()
@@ -461,10 +612,13 @@ class ImapSmtpMail:
                     raise ValueError("Le dossier a changé sur le serveur. Actualise-le avant de relire ce message.")
                 actual = self._uid_sync(session, mail, uid)
                 rows = session.fetch([actual])
+                if not rows and actual in session.refused:
+                    raise ValueError("Le serveur refuse de rendre ce message : il ne peut pas être relu.")
                 if not rows:
                     raise FileNotFoundError("Ce message n'est plus disponible sur le serveur.")
-                number, flags, raw = rows[0]
-                full, parts = parse_parts(raw, str(number), account=key, folder=mail.folder, complete=True)
+                number, flags, raw, arrived = rows[0]
+                full, parts = parse_parts(raw, str(number), account=key, folder=mail.folder, complete=True,
+                                          arrived=arrived)
                 if full.message_id != mail.message_id:
                     raise ValueError("Ce message a changé sur le serveur. Actualise le dossier.")
                 self._cache.store(replace(full, seen="\\seen" in flags, flagged="\\flagged" in flags,
@@ -494,15 +648,26 @@ class ImapSmtpMail:
             kept = self._cache.part(ref, int(part))  # gardée à son arrivée (ADR 0172) : le serveur n'est pas requis
             if kept is not None:
                 return kept
+        listed = self._listed(ref)  # telles qu'on les a montrées, avant que la relecture ne les range à nouveau
         raw = await self._source(ref)
         if part == "source":
             return File("message.eml", "message/rfc822", self._with_pieces(ref, raw))
         if not part.isdecimal() or len(part) > 5:
             raise FileNotFoundError("Pièce jointe inconnue.")
         files = attachment_files(raw)
-        if int(part) >= len(files):
+        found = _matching(listed, files, int(part)) if listed else \
+            (files[int(part)] if int(part) < len(files) else None)
+        if found is None:
             raise FileNotFoundError("Cette pièce jointe n'est plus disponible.")
-        return files[int(part)]
+        return found
+
+    def _listed(self, ref: str) -> tuple[Attachment, ...]:
+        """Les pièces d'un mail (ou d'un envoi) telles que le cache les liste."""
+        cached = self._cache.one(ref)
+        if cached is not None:
+            return cached.attachments
+        sent = self._cache.sent_one(ref)
+        return sent.attachments if sent is not None else ()
 
     def _with_pieces(self, ref: str, raw: bytes) -> bytes:
         """Un envoi entier : ses pièces, gardées à part (ADR 0214), remises dans sa source ; tel quel s'il en manque une."""
@@ -531,14 +696,16 @@ class ImapSmtpMail:
             raise ValueError("Ce message n'est plus disponible.")
         carried = self._cache.files(ref, len(original.attachments)) if attachments and original.attachments else ()
         if carried is None:  # une pièce n'est pas gardée ici : le message se relit sur le serveur
-            carried = attachment_files(await self._source(ref))
-            if len(carried) < len(original.attachments):  # un envoi dont les octets ont été cédés (ADR 0214)
+            read = attachment_files(await self._source(ref))
+            found = [_matching(original.attachments, read, i) for i in range(len(original.attachments))]
+            if any(f is None for f in found):  # un envoi dont les octets ont été cédés (ADR 0214), une pièce partie
                 raise ValueError("Une de ses pièces n'est plus gardée ici : transfère-le sans ses pièces.")
+            carried = tuple(f for f in found if f is not None)
         if files:  # sans ajout, un transfert reste ce qu'il était, même d'un mail au-delà de ces bornes
             _check_added_pieces(carried, files)
         key = self._sender_key(original.account, "")
         draft = Draft("", key, to, subject, forwarded_text(original, body), cc=cc, author=by)
-        shown, _ = self._preview(draft)
+        shown, _ = self._preview(draft, by_hand=True)
         if shown.blocked:
             raise ValueError(shown.blocked)
         return await self._deliver(key, shown, None, "", by=by, draft_id="", files=(*carried, *files), bcc=bcc)
@@ -597,8 +764,8 @@ class ImapSmtpMail:
         ne l'est pas)."""
         kept = 0
         for at in range(0, len(uids), HISTORY_CHUNK):
-            for uid, flags, raw in s.fetch(uids[at:at + HISTORY_CHUNK]):
-                mail, parts = self._read(raw, uid, key, folder, flags)
+            for uid, flags, raw, arrived in s.fetched(uids[at:at + HISTORY_CHUNK]):
+                mail, parts = self._read(raw, uid, key, folder, flags, arrived)
                 stored = self._cache.store(mail, uid, parts)
                 kept += bool(stored.key)
                 if self._hands(key, account, folder, uid):
@@ -646,7 +813,9 @@ class ImapSmtpMail:
             return 0
 
         def wanted() -> list[str]:
-            return [f.name for f in self._cache.folders(account, acc.folders) if f.role not in ASIDE and not f.complete]
+            # ni les dossiers à part, ni ceux de copies (« Tous les messages » : chaque mail y serait deux fois)
+            return [f.name for f in self._cache.folders(account, acc.folders)
+                    if f.role not in ASIDE and not f.copies and not f.complete]
 
         if not wanted():  # tout est là : pas de connexion (un dossier nouveau paraît à la relève suivante)
             return 0
@@ -795,10 +964,11 @@ class ImapSmtpMail:
             with self._session(key, acc) as s:
                 s.select(mail.folder, write=True)
                 real = self._uid_sync(s, mail, uid)
-                if seen is not None:
-                    s.store(real, "\\Seen", seen)
-                if flagged is not None:
-                    s.store(real, "\\Flagged", flagged)
+                with self._gone_here(key, mail.folder, real):
+                    if seen is not None:
+                        s.store(real, "\\Seen", seen)
+                    if flagged is not None:
+                        s.store(real, "\\Flagged", flagged)
                 self._cache.set_flags(key, mail.folder, real, seen=seen, flagged=flagged)
                 self._cache.recount(key, mail.folder)
 
@@ -833,9 +1003,13 @@ class ImapSmtpMail:
                                 missed += 1
                         for i in range(0, len(real), 200):
                             batch = real[i:i + 200]
-                            s.store_many(batch, "\\Seen", True)
+                            gone = s.store_many(batch, "\\Seen", True)
+                            if gone:  # plus sur le serveur : rien n'y a été posé (ADR 0339)
+                                missed += len(gone)
+                                self._cache.forget_uids(key, folder, gone)
                             for u in batch:
-                                self._cache.set_flags(key, folder, u, seen=True)
+                                if u not in gone:
+                                    self._cache.set_flags(key, folder, u, seen=True)
                         self._cache.recount(key, folder)
                 return missed
 
@@ -867,10 +1041,22 @@ class ImapSmtpMail:
         return str(await self._in_thread(key, run))
 
     def _move_sync(self, s: Session, key: str, mail: Mail, uid: int, dest: str) -> None:
-        """Un mail du dossier ouvert déplacé dans ``dest`` ; le cache le suit (à son UID d'arrivée, s'il est dit)."""
+        """Un mail du dossier ouvert déplacé dans ``dest`` ; le cache le suit (à son UID d'arrivée, s'il est dit). Un
+        mail qui n'est plus là n'est pas dit déplacé : il s'en va d'ici, et l'erreur le dit."""
         real = self._uid_sync(s, mail, uid)
-        new_uid = s.move(real, dest)
+        with self._gone_here(key, mail.folder, real):
+            new_uid = s.move(real, dest)
         self._cache.relocate(key, mail.folder, real, dest, new_uid)
+
+    @contextlib.contextmanager
+    def _gone_here(self, key: str, folder: str, uid: int):
+        """Un geste sur un mail que le serveur n'a plus (``Gone``) : il s'en va du cache, et l'erreur passe."""
+        try:
+            yield
+        except Gone:
+            self._cache.forget_uids(key, folder, [uid])
+            self._cache.recount(key, folder)
+            raise
 
     async def _to_role(self, ref: str, role: str) -> str:
         key, _acc, mail, _uid = self._where(ref)
@@ -976,8 +1162,8 @@ class ImapSmtpMail:
             with self._session(key, acc) as s:
                 s.select(mail.folder, write=True)
                 real = self._uid_sync(s, mail, uid)
-                s.store(real, "\\Deleted", True)
-                s.expunge(real)
+                with self._gone_here(key, mail.folder, real):
+                    s.remove(real)  # lui seul : sans UIDPLUS, refusé si d'autres mails sont marqués supprimés
                 self._cache.forget_uids(key, mail.folder, [real])
                 self._cache.recount(key, mail.folder)
 
@@ -1014,11 +1200,13 @@ class ImapSmtpMail:
             raise RuntimeError("aucun serveur d'envoi configuré")
         return chosen
 
-    def _preview(self, draft: Draft) -> tuple[Preview, Mail | None]:
+    def _preview(self, draft: Draft, *, by_hand: bool = False) -> tuple[Preview, Mail | None]:
+        """Ce qui partira ; ``by_hand`` : une personne l'écrit elle-même (``send``, ``forward``) — il part au nom de
+        la boîte, la voix ne régit que ce qu'elle écrit, ses brouillons (ADR 0339)."""
         found = self._accounts().get(draft.account)
         parent = self._cache.one(draft.reply_to) if draft.reply_to else None
         info = found.info(draft.account) if found is not None else None
-        return compose.preview(draft, info, parent, tz=self._tz, her=self._her()), parent
+        return compose.preview(draft, info, parent, tz=self._tz, her=self._her(), by_hand=by_hand), parent
 
     def preview(self, draft_id: str) -> Preview | None:
         found = self._cache.draft(draft_id)
@@ -1032,7 +1220,7 @@ class ImapSmtpMail:
             await self.document(in_reply_to)
         draft = Draft(id="", account=key, to=to, subject=subject, body=body, cc=cc, reply_to=in_reply_to,
                       quote=quote, author=by)
-        shown, parent = self._preview(draft)
+        shown, parent = self._preview(draft, by_hand=True)
         if shown.blocked:
             raise RuntimeError(shown.blocked)
         return await self._deliver(key, shown, parent, in_reply_to, by=by, draft_id="", files=files, bcc=bcc)
@@ -1066,24 +1254,39 @@ class ImapSmtpMail:
             await asyncio.to_thread(compose.attach, msg, files)
         if bcc:
             msg["Bcc"] = bcc  # ``send_message`` la met dans l'enveloppe et la retire de ce qui part
+        visible = frozenset(a for _, a in addresses(", ".join(f for f in (shown.to, shown.cc) if f)))
         token = await self._bearer(key, acc)
         loop = asyncio.get_running_loop()
-        await loop.run_in_executor(None, self._smtp_sync, acc, msg, token)
-        # le mail est parti : plus rien ne doit le dire échoué (on le renverrait, et il arriverait deux fois)
-        try:
-            await asyncio.to_thread(
-                self._cache.remember_sent,
-                Sent(message_id, shown.to[:300], shown.subject[:300], shown.text, self._at(), reply_to, by[:100], key,
-                     draft_id, shown.cc[:300], tuple(Attachment(f.name, f.mime, len(f.data)) for f in files)),
+        refused = await loop.run_in_executor(None, self._smtp_sync, acc, msg, token, visible)
+        # le mail est parti : plus rien ne doit le dire échoué (on le renverrait, et il arriverait deux fois) ; ceux que
+        # le serveur a refusés sont retenus avec lui, jamais tus (ADR 0339). Ses destinataires ne se coupent jamais. Une
+        # copie cachée refusée ne se garde pas (rien ne la relierait à l'oubli, ADR 0214) : dite une fois à qui envoie
+        shown_refused = tuple(sorted(a for a in refused if a.lower() in visible))
+        hidden = tuple(sorted(a for a in refused if a.lower() not in visible))
+        if hidden:
+            self._hidden_refused[message_id] = hidden
+            while len(self._hidden_refused) > HIDDEN_REFUSED_MAX:
+                self._hidden_refused.pop(next(iter(self._hidden_refused)))
+        try:  # retiré pendant l'envoi : la boîte ne garde rien de lui (sa purge est passée)
+            await self._if_kept(
+                key, self._cache.remember_sent,
+                Sent(message_id, shown.to, shown.subject[:300], shown.text, self._at(), reply_to, by[:100], key,
+                     draft_id, shown.cc, tuple(Attachment(f.name, f.mime, len(f.data)) for f in files),
+                     shown_refused),
                 source, files)
         except Exception as exc:
             log.warning("courrier : envoi parti mais non retenu (%s)", type(exc).__name__)
         try:  # ranger une copie, marquer « répondu » : jamais au prix de l'envoi
             await self._in_thread(key, self._after_send_sync, key, acc, msg, parent)
         except Exception as exc:
-            with contextlib.suppress(Exception):  # un cache qui ne note pas ne change rien à ce qui est parti
-                self._cache.note(key, at=self._at(), error=f"envoi parti, mais copie non rangée : {_why(exc)}")
+            if key in self._accounts():  # retirée entre-temps : plus d'état à tenir
+                with contextlib.suppress(Exception):  # un cache qui ne note pas ne change rien à ce qui est parti
+                    self._cache.note(key, at=self._at(), error=f"envoi parti, mais copie non rangée : {_why(exc)}")
         return message_id
+
+    def refused_hidden(self, message_id: str) -> tuple[str, ...]:
+        hidden = self._hidden_refused.pop(message_id, ())
+        return hidden or self._hidden_refused.pop(split_ref(message_id)[1], ())
 
     def _after_send_sync(self, key: str, acc: MailAccount, msg: EmailMessage, parent: Mail | None) -> None:
         if not acc.ready or not (acc.save_sent or parent is not None):
@@ -1099,29 +1302,34 @@ class ImapSmtpMail:
                 located = self._cache.located(parent.ref)
                 if located is not None and located[1] > 0:
                     s.select(parent.folder, write=True)
-                    s.store(located[1], "\\Answered", True)
+                    try:
+                        s.store(located[1], "\\Answered", True)
+                    except Gone:  # le mail auquel on répondait n'est plus là : rien à marquer
+                        self._cache.forget_uids(key, parent.folder, [located[1]])
+                        return
                     self._cache.set_flags(key, parent.folder, located[1], answered=True)
 
     @staticmethod
-    def _smtp_sync(acc: MailAccount, msg: EmailMessage, token: str = "") -> None:
+    def _smtp_sync(acc: MailAccount, msg: EmailMessage, token: str = "",
+                   visible: frozenset[str] = frozenset()) -> dict[str, str]:
+        """Envoie ; rend les destinataires que le serveur a refusés (``adresse → sa réponse``), le mail parti pour les
+        autres. Tous refusés, ou tous ceux qu'il montre (``visible`` : À et Cc), rien ne part :
+        ``SMTPRecipientsRefused`` — un mail qui n'irait qu'à ses copies cachées n'est pas parti."""
         if not acc.smtp_host:
             raise RuntimeError("aucun serveur d'envoi configuré")
-        if acc.smtp_security == "ssl":
-            server: smtplib.SMTP = smtplib.SMTP_SSL(acc.smtp_host, acc.smtp_port, timeout=SMTP_TIMEOUT,
-                                                    context=ssl.create_default_context())
-        else:
-            server = smtplib.SMTP(acc.smtp_host, acc.smtp_port, timeout=SMTP_TIMEOUT)
+        server = _smtp_open(acc, token, SMTP_TIMEOUT)
         try:
-            if acc.smtp_security == "starttls":
-                server.starttls(context=ssl.create_default_context())
             _smtp_login(server, acc, token)
             server.sock.settimeout(compose.transfer_timeout(compose.wire_size(msg), SMTP_TIMEOUT))
-            server.send_message(msg)
+            if visible:
+                _hold_without_visible(server, visible)
+            refused = server.send_message(msg)
         finally:
             try:
                 server.quit()
             except (smtplib.SMTPException, OSError):
                 pass
+        return {str(address): _smtp_said(answer) for address, answer in (refused or {}).items()}
 
     def sent_mails(self, limit: int, *, account: str = "") -> list[Sent]:
         return self._cache.sent(limit, account=account)
@@ -1192,9 +1400,7 @@ class ImapSmtpMail:
                 try:
                     with self._session(account, acc) as s:
                         found = s.folders()
-                        for name, flags in found:
-                            self._cache.save_folder(account, name, role=role_of(name, flags))
-                        self._cache.keep_folders(account, [n for n, _ in found])
+                        self._take_list(account, found)
                     parts.append(f"lecture : ok ({len(found)} dossier(s))")
                 except (OSError, ImapError, ValueError, EOFError) as exc:
                     ok = False
@@ -1219,14 +1425,8 @@ class ImapSmtpMail:
 
     @staticmethod
     def _smtp_check(acc: MailAccount, token: str = "") -> None:
-        if acc.smtp_security == "ssl":
-            server: smtplib.SMTP = smtplib.SMTP_SSL(acc.smtp_host, acc.smtp_port, timeout=15,
-                                                    context=ssl.create_default_context())
-        else:
-            server = smtplib.SMTP(acc.smtp_host, acc.smtp_port, timeout=15)
+        server = _smtp_open(acc, token, 15)
         try:
-            if acc.smtp_security == "starttls":
-                server.starttls(context=ssl.create_default_context())
             _smtp_login(server, acc, token)
         finally:
             try:
@@ -1236,6 +1436,14 @@ class ImapSmtpMail:
 
     def status(self, account: str) -> AccountStatus:
         return self._cache.status(account)
+
+    async def drop_account(self, key: str) -> int:
+        """Une boîte retirée : ce qui est gardé d'elle ici s'efface (``MailCache.drop_account``, ADR 0339). Après ce
+        qu'on faisait d'elle (son verrou) ; ce qui attendait encore la trouve retirée et n'écrit rien. Dans un fil, par
+        tranches : une grosse boîte n'arrête ni le serveur, ni le cache."""
+        async with self._lock(key):
+            self._bearers.pop(key, None)
+            return int(await asyncio.to_thread(self._cache.drop_account, key))
 
     # ── la connexion Microsoft (ADR 0166) ──
     def signin(self, account: str) -> SignIn | None:
@@ -1255,9 +1463,98 @@ class ImapSmtpMail:
         self._cache.close()
 
 
+def _polled(account: MailAccount, missing: Sequence[str]) -> list[str]:
+    """Les dossiers à relever : ceux des réglages, sauf ceux que le serveur n'a plus (ADR 0339)."""
+    gone = set(missing)
+    return [f for f in account.folders if f not in gone]
+
+
+def _matching(listed: Sequence[Attachment], files: Sequence[File], position: int) -> File | None:
+    """La pièce ``position`` telle que le cache la liste, retrouvée parmi celles qu'une relecture du serveur vient de
+    lire : par son nom et son type (la k-ième de ce nom et de ce type), pas par son rang seul — la lecture d'un mail
+    a pu changer depuis son arrivée (une image intégrée devenue pièce, ADR 0339). ``None`` : elle n'y est plus."""
+    if not 0 <= position < len(listed):
+        return None
+    want = (listed[position].name, listed[position].mime.lower())
+    rank = sum(1 for a in listed[:position] if (a.name, a.mime.lower()) == want)
+    same = [f for f in files if (f.name, f.mime.lower()) == want]
+    return same[rank] if rank < len(same) else None
+
+
+def _folders_down(broken: Sequence[tuple[str, str]], missing: Sequence[str]) -> str:
+    """La panne d'une boîte dont des dossiers relevés n'ont pas pu l'être : elle les nomme (vide : aucun)."""
+    said = [f"dossier « {name} » non relevé : {why}" for name, why in broken]
+    said += [f"dossier « {name} » : plus sur le serveur" for name in missing]
+    return " ; ".join(said)
+
+
+def _credentials(acc: MailAccount, token: str) -> bool:
+    """Le serveur d'envoi recevra-t-il des identifiants (un mot de passe, un jeton) ?"""
+    return bool(acc.microsoft or ((acc.smtp_user or acc.user) and (acc.smtp_password or acc.password)))
+
+
+def _smtp_open(acc: MailAccount, token: str, timeout: float) -> smtplib.SMTP:
+    """Une connexion au serveur d'envoi, chiffrée comme ses réglages le disent. « Aucune » sécurité : des
+    identifiants vers une autre machine que celle-ci ne partent que chiffrés (STARTTLS, que le serveur doit proposer ;
+    sinon, refusé) ; un relais sans identifiants reste en clair, comme réglé, et un relais local (DavMail) aussi —
+    ADR 0339."""
+    if acc.smtp_security == "ssl":
+        return smtplib.SMTP_SSL(acc.smtp_host, acc.smtp_port, timeout=timeout, context=ssl.create_default_context())
+    server = smtplib.SMTP(acc.smtp_host, acc.smtp_port, timeout=timeout)
+    try:
+        if acc.smtp_security == "starttls":
+            server.starttls(context=ssl.create_default_context())
+        elif not loopback(acc.smtp_host) and _credentials(acc, token):
+            server.ehlo_or_helo_if_needed()
+            if not server.has_extn("starttls"):
+                raise smtplib.SMTPNotSupportedError(cleartext_refused(acc.smtp_host, "d'envoi"))
+            server.starttls(context=ssl.create_default_context())
+            server.ehlo()
+    except BaseException:
+        with contextlib.suppress(smtplib.SMTPException, OSError):
+            server.close()
+        raise
+    return server
+
+
+def _hold_without_visible(server: smtplib.SMTP, visible: frozenset[str]) -> None:
+    """Avant ``DATA`` : si le serveur a refusé tous les destinataires visibles (seules des copies cachées acceptées),
+    l'envoi s'arrête là (``RSET``), rien ne part — ``send_message`` ne le fait que quand tous sont refusés."""
+    said: dict[str, tuple[int, bytes]] = {}
+    kept: list[bool] = []
+    rcpt, data = server.rcpt, server.data
+
+    def counted(address: str, options: Sequence[str] = ()) -> tuple[int, bytes]:
+        code, text = rcpt(address, options)
+        if code in (250, 251):
+            kept.append(address.strip("<>").lower() in visible)
+        else:
+            said[address] = (code, text)
+        return code, text
+
+    def held(message: bytes) -> tuple[int, bytes]:
+        if not any(kept) and said:
+            with contextlib.suppress(smtplib.SMTPException, OSError):
+                server.rset()
+            raise smtplib.SMTPRecipientsRefused(said)  # type: ignore[arg-type]
+        return data(message)  # type: ignore[no-any-return]
+
+    server.rcpt, server.data = counted, held  # type: ignore[method-assign]
+
+
+def _smtp_said(answer: Any) -> str:
+    """La réponse d'un serveur d'envoi à un destinataire refusé (``(code, message)``), lisible."""
+    if isinstance(answer, tuple) and len(answer) == 2:
+        code, text = answer
+        text = text.decode("utf-8", "replace") if isinstance(text, bytes) else str(text)
+        return f"{code} {' '.join(text.split())}"[:200]
+    return str(answer)[:200]
+
+
 def _smtp_login(server: smtplib.SMTP, acc: MailAccount, token: str) -> None:
     """S'identifier auprès du serveur d'envoi : ``XOAUTH2`` pour une boîte Microsoft, sinon le mot de passe (s'il y en
-    a un)."""
+    a un). ``login`` de ``smtplib`` n'écrit que de l'ASCII : un identifiant accentué passe par ``AUTH PLAIN`` en
+    UTF-8."""
     user = acc.smtp_user or acc.user
     if acc.microsoft:
         if not token:
@@ -1266,8 +1563,16 @@ def _smtp_login(server: smtplib.SMTP, acc: MailAccount, token: str) -> None:
         server.auth("XOAUTH2", answer(user, token))
         return
     password = acc.smtp_password or acc.password
-    if user and password:
+    if not (user and password):
+        return
+    if user.isascii() and password.isascii():
         server.login(user, password)
+        return
+    server.ehlo_or_helo_if_needed()
+    plain = base64.b64encode(f"\0{user}\0{password}".encode()).decode("ascii")
+    code, said = server.docmd("AUTH", "PLAIN " + plain)
+    if code != 235:
+        raise smtplib.SMTPAuthenticationError(code, said)
 
 
 #: ce qui se dit d'une boîte sans dossier de ce rôle

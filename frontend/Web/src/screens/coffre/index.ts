@@ -58,7 +58,7 @@ import {
 } from "../../api/vault";
 import { Freshness, live, names, OneAtATime, pageShown, type Changed } from "../../live/live";
 import { $, h, isMobile, on } from "../../shell/dom";
-import { closeMenu, closeModal, openMenu, toast, type MenuItem } from "../../shell/float";
+import { closeMenu, openMenu, toast, type MenuItem } from "../../shell/float";
 import { ico } from "../../shell/icons";
 import type { PaletteEntry } from "../../shell/palette";
 import type { ScreenContext, ScreenDef, Shell } from "../../shell/shell";
@@ -824,11 +824,8 @@ class CoffreScreen {
           toastFailure(err);
         }
       },
-      restore: async (v) => {
-        const ok = await this.gesture(() => restoreVersion(x.id, v));
-        if (ok) closeModal();
-        return ok;
-      },
+      // la fenêtre des versions se ferme d'elle-même (la sienne seulement, `openVersions`)
+      restore: (v) => this.gesture(() => restoreVersion(x.id, v)),
     });
   }
 

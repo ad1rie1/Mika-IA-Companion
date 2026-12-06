@@ -1,10 +1,16 @@
 """Mettre un mail en forme, exactement comme il partira — pur, sans réseau.
 
-- **L'expéditeur** suit la voix du compte : ``Elle <boîte>`` (en son nom : son nom
-  d'expéditrice, sinon celui de sa persona), ``Elle (pour Adrien) <boîte>`` (en
-  assistante), ``Adrien <boîte>`` (à sa place).
+- **L'expéditeur** de ce qu'elle écrit suit la voix du compte : ``Elle <boîte>``
+  (en son nom : son nom d'expéditrice, sinon celui de sa persona), ``Elle (pour
+  Adrien) <boîte>`` (en assistante), ``Adrien <boîte>`` (à sa place). Ce qu'une
+  personne écrit elle-même (``by_hand``) part à son nom à elle : le nom de la
+  boîte (``display_name``), sinon l'adresse seule, quelle que soit la voix
+  (ADR 0339).
 - **Le texte** : ce qui a été écrit, la signature du compte (séparée par
-  ``-- ``), puis la citation du mail auquel on répond.
+  ``-- ``), puis la citation du mail auquel on répond. La signature fait partie
+  de la voix : ce qu'une personne écrit elle-même ne la porte qu'à sa place
+  (« proprietaire ») ; en son nom ou en assistante, elle signe ce qu'elle écrit,
+  pas ce que la personne écrit (ADR 0339).
 - **Le fil** : ``In-Reply-To`` et ``References`` chaînées.
 - **L'aperçu** (``preview``) est ce qu'un opérateur lit avant d'approuver ; son
   condensé épingle l'accord : ce qui partira est ce qui a été lu.
@@ -22,13 +28,16 @@ from email.parser import BytesParser
 
 from mika.contracts.self_ import DEFAULT_NAME
 from mika.ports.drafts import to_fill
-from mika.ports.mail import AccountInfo, Draft, File, Mail, Preview, addresses
+from mika.ports.mail import AccountInfo, Draft, File, Mail, Preview, addresses, recipients_problem
 from mika.vocab.phrasebook import phrase
 
 
-def sender(account: AccountInfo, her: str = DEFAULT_NAME) -> str:
+def sender(account: AccountInfo, her: str = DEFAULT_NAME, *, by_hand: bool = False) -> str:
     """L'expéditeur tel qu'il partira ; ``her`` : son nom quand le compte ne lui en donne pas (celui de sa persona,
-    que l'application passe — un adaptateur ne le lit pas lui-même)."""
+    que l'application passe — un adaptateur ne le lit pas lui-même). ``by_hand`` : une personne l'a écrit elle-même —
+    il part sous le nom de la boîte, sinon sous l'adresse seule ; la voix ne régit que ce qu'elle écrit."""
+    if by_hand:
+        return hand_sender(account)
     her = (account.sender_name or her).strip()
     owner = account.display_name.strip()
     if account.voice == "proprietaire" and owner:
@@ -40,6 +49,12 @@ def sender(account: AccountInfo, her: str = DEFAULT_NAME) -> str:
     return email.utils.formataddr((name, account.address))
 
 
+def hand_sender(account: AccountInfo) -> str:
+    """L'expéditeur d'un mail écrit à la main depuis cette boîte : son nom (``display_name``), sinon l'adresse seule."""
+    name = account.display_name.strip()
+    return email.utils.formataddr((name, account.address)) if name else account.address
+
+
 def _quote_head(sender: str, at: int, tz: tzinfo) -> str:
     """L'en-tête de la citation : « Le 30/09/2026 à 15:00, Adrien a écrit : » (sans date : « Adrien a écrit : »)."""
     if not at:
@@ -48,9 +63,12 @@ def _quote_head(sender: str, at: int, tz: tzinfo) -> str:
     return phrase("mail.quote_dated", date=f"{dt:%d/%m/%Y}", time=f"{dt:%H:%M}", who=sender)
 
 
-def final_text(body: str, account: AccountInfo, parent: Mail | None, *, quote: bool, tz: tzinfo = UTC) -> str:
+def final_text(body: str, account: AccountInfo, parent: Mail | None, *, quote: bool, tz: tzinfo = UTC,
+               by_hand: bool = False) -> str:
+    """Le texte tel qu'il partira ; ``by_hand`` : une personne l'a écrit elle-même — la signature, qui fait partie de
+    la voix, ne s'y ajoute qu'à sa place (« proprietaire »)."""
     text = body.rstrip()
-    signature = account.signature.strip()
+    signature = account.signature.strip() if not by_hand or account.voice == "proprietaire" else ""
     if signature:
         text += "\n\n-- \n" + signature
     if quote and parent is not None and parent.body.strip():
@@ -73,6 +91,10 @@ def blocked(draft: Draft, account: AccountInfo | None, text: str = "") -> str:
         return "ce compte ne peut pas envoyer (serveur d'envoi manquant ou compte inactif)"
     if not addresses(draft.to):
         return "aucun destinataire valide"
+    for label, field in (("destinataires", draft.to), ("copie", draft.cc)):
+        problem = recipients_problem(field)
+        if problem:  # une entrée sans adresse ne part jamais écartée en silence (ADR 0339)
+            return f"{label} : {problem}"
     if to_fill(draft.body, draft.subject):
         return "il reste des passages à compléter ([À COMPLÉTER …])"
     if text and to_fill(text):
@@ -82,9 +104,11 @@ def blocked(draft: Draft, account: AccountInfo | None, text: str = "") -> str:
 
 
 def preview(draft: Draft, account: AccountInfo | None, parent: Mail | None, *, tz: tzinfo = UTC,
-            her: str = DEFAULT_NAME) -> Preview:
-    who = sender(account, her) if account is not None else ""
-    text = final_text(draft.body, account, parent, quote=draft.quote, tz=tz) if account is not None else draft.body
+            her: str = DEFAULT_NAME, by_hand: bool = False) -> Preview:
+    """Ce qui partira ; ``by_hand`` : une personne l'a écrit elle-même (son expéditeur ne suit pas la voix)."""
+    who = sender(account, her, by_hand=by_hand) if account is not None else ""
+    text = final_text(draft.body, account, parent, quote=draft.quote, tz=tz, by_hand=by_hand) \
+        if account is not None else draft.body
     parent_id = parent.message_id if parent is not None else ""
     return Preview(sender=who, to=draft.to, cc=draft.cc, subject=draft.subject, text=text,
                    digest=digest(who, draft.to, draft.cc, draft.subject, text, parent_id),

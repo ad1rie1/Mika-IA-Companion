@@ -76,6 +76,8 @@ class MailSent(Signal):
     draft: str = ""
     #: elle l'avait écrit, l'opérateur l'a retouché avant de l'envoyer
     edited: bool = False
+    #: les destinataires que le serveur d'envoi a refusés : le mail n'est pas arrivé chez eux (ADR 0339)
+    refused: tuple[str, ...] = ()
 
 
 class DraftAsked(Payload):

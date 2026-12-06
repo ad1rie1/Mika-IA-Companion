@@ -155,12 +155,15 @@ def test_synchronizing_keeps_more_than_two_thousand_messages(tmp_path):
     box = ImapSmtpMail(lambda: MailConfig(accounts={'pro': acc}), tmp_path / 'mail.db')
     cache = box._cache
     class Session:
+        def __init__(self):
+            self.refused = set()  # les mails que le serveur refuse de rendre : aucun ici
+
         def select(self, folder):
             return 2002, 1, 2003
         def search(self, query):
-            return [2002]
-        def fetch(self, uids):
-            return [(u, frozenset(), raw_mail(u, f'Message {u}', 'Corps')) for u in uids]
+            return list(range(1, 2003)) if query == 'ALL' else [2002]
+        def fetched(self, uids):
+            return [(u, frozenset(), raw_mail(u, f'Message {u}', 'Corps'), 0) for u in uids]
         def flags(self, uids):
             return {u: frozenset() for u in uids}
     # ce que ``parse`` lirait de chacun : seuls le Message-ID et l'objet changent (lu une fois, pas 2 001)

@@ -326,7 +326,7 @@ function plugModal(host: Host): void {
     ok.disabled = true;
     try {
       const done = await plugService({ name, url, purpose: String(v.purpose ?? "").trim(), headers: String(v.headers ?? ""), when_to_use: String(v.when_to_use ?? "") }, nonce);
-      closeModal();
+      closeModal(el);
       const tested = await testService(done.name).catch((err: unknown) => ({ ok: false, message: failureText(err) }));
       toast(tested.ok ? `${done.message} ${tested.message}` : `Branché, mais il ne répond pas encore : ${tested.message}`, { ico: tested.ok ? "check" : "alert", duration: 5200 });
       host.setSub("mcp", "outils");

@@ -10,8 +10,13 @@
 - « Tout marquer comme lu » : par lot, une session et pas une par mail ;
 - « Répondre » à « "Dupré, Élodie" <…> » écrit à une seule personne ;
 - un « [À COMPLÉTER » ne part sous aucune graphie ;
-- IMAP sans SSL tente STARTTLS avant d'envoyer le mot de passe ;
-- la réception d'Outlook (« Inbox ») est l'« INBOX » des réglages.
+- IMAP sans SSL tente STARTTLS avant d'envoyer le mot de passe ; sans aucun
+  chiffrement, aucun identifiant ne part vers une autre machine (IMAP ni SMTP) ;
+- la réception d'Outlook (« Inbox ») est l'« INBOX » des réglages ;
+- une recherche a le temps qu'il lui faut ;
+- un mail tel qu'on en reçoit vraiment (ADR 0339) : un texte dans un jeu de
+  caractères faux, inconnu ou tu ; un en-tête qui fait échouer sa lecture ; du
+  texte caché dans le HTML ; quarante destinataires aux noms longs.
 """
 
 from __future__ import annotations
@@ -28,8 +33,10 @@ import pytest
 from mika.adapters.mail import ImapSmtpMail, MailAccount, MailConfig, compose
 from mika.adapters.mail import client as mail_client
 from mika.adapters.mail.cache import MailCache
-from mika.adapters.mail.parse import parse
-from mika.ports.mail import AccountInfo, Draft, Mail, Sent, addresses, reply_recipients
+from mika.adapters.mail.imap import ImapError
+from mika.adapters.mail.parse import parse, strip_html
+from mika.ports.mail import AccountInfo, Draft, Mail, Sent, addresses, reply_recipients, whole
+from mika.ports.preprocess import html_text
 from tests.fixtures.mail_servers import Imap, Smtp, raw_mail, serve
 
 NOW = datetime(2026, 9, 28, 12, tzinfo=UTC)
@@ -293,6 +300,220 @@ def test_outlooks_inbox_is_the_inbox_of_the_settings(monkeypatch):
             return "BYE", []
 
     monkeypatch.setattr(imap_mod.imaplib, "IMAP4", Fake)
-    with imap_mod.Session(MailAccount(imap_host="h", imap_ssl=False, user="u", password="p")) as s:
+    with imap_mod.Session(MailAccount(imap_host="127.0.0.1", imap_ssl=False, user="u", password="p")) as s:
         assert s.folders() == [("INBOX", frozenset({"\\marked", "\\hasnochildren"})),
                                ("Sent", frozenset({"\\hasnochildren", "\\sent"}))]
+
+
+# ── rien en clair vers une autre machine (ADR 0339) ─────────────────────────
+
+
+def test_without_any_encryption_no_password_leaves_for_another_machine(monkeypatch):
+    from mika.adapters.mail import imap as imap_mod
+
+    calls = []
+
+    class Fake:
+        capabilities = ("IMAP4REV1",)  # ni SSL, ni STARTTLS
+
+        def __init__(self, host, port, timeout=None):
+            pass
+
+        def login(self, user, password):
+            calls.append("login")
+            return "OK", [b"ok"]
+
+        def logout(self):
+            return "BYE", []
+
+    monkeypatch.setattr(imap_mod.imaplib, "IMAP4", Fake)
+    with pytest.raises(ImapError, match="aucun chiffrement"):
+        imap_mod.Session(MailAccount(imap_host="imap.exemple.fr", imap_ssl=False, user="u", password="p"))
+    assert calls == []
+    with imap_mod.Session(MailAccount(imap_host="127.0.0.1", imap_ssl=False, user="u", password="p")):
+        pass  # un relais sur cette machine (DavMail) : permis
+    assert calls == ["login"]
+
+
+def test_smtp_without_security_refuses_to_send_credentials_to_another_machine(monkeypatch):
+    sent = []
+
+    class Fake:
+        def __init__(self, host, port, timeout=None):
+            pass
+
+        def ehlo_or_helo_if_needed(self):
+            pass
+
+        def has_extn(self, name):
+            return False  # pas de STARTTLS
+
+        def login(self, user, password):
+            sent.append(password)
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(mail_client.smtplib, "SMTP", Fake)
+    acc = MailAccount(address="m@exemple.fr", imap_host="imap.exemple.fr", user="u", password="p",
+                      smtp_host="smtp.exemple.fr", smtp_security="none")
+    with pytest.raises(mail_client.smtplib.SMTPNotSupportedError, match="aucun chiffrement"):
+        mail_client._smtp_open(acc, "", 5)
+    assert sent == []
+
+
+@pytest.mark.parametrize(("password", "upgraded"), [("p", True), ("", False)])
+def test_smtp_without_security_encrypts_only_when_credentials_leave(monkeypatch, password, upgraded):
+    """Des identifiants vers une autre machine : STARTTLS d'abord. Un relais sans identifiants reste en clair, comme
+    il est réglé (un certificat qu'il ne saurait pas montrer ne l'arrête pas)."""
+    calls = []
+
+    class Fake:
+        def __init__(self, host, port, timeout=None):
+            pass
+
+        def ehlo_or_helo_if_needed(self):
+            pass
+
+        def has_extn(self, name):
+            return name == "starttls"
+
+        def starttls(self, context=None):
+            calls.append("starttls")
+
+        def ehlo(self):
+            pass
+
+    monkeypatch.setattr(mail_client.smtplib, "SMTP", Fake)
+    acc = MailAccount(address="m@exemple.fr", imap_host="imap.exemple.fr", user="u", password=password,
+                      smtp_host="relais.exemple.fr", smtp_security="none")
+    mail_client._smtp_open(acc, "", 5)
+    assert calls == (["starttls"] if upgraded else [])
+
+
+# ── une recherche a le temps qu'il lui faut (ADR 0339) ───────────────────
+
+
+def test_a_search_on_the_server_gets_a_longer_timeout_then_gives_it_back(monkeypatch):
+    from mika.adapters.mail import imap as imap_mod
+
+    timeouts = []
+
+    class Sock:
+        def settimeout(self, seconds):
+            timeouts.append(seconds)
+
+    class Fake:
+        capabilities = ("IMAP4REV1",)
+
+        def __init__(self, host, port, timeout=None):
+            self.sock = Sock()
+
+        def login(self, user, password):
+            return "OK", [b"ok"]
+
+        def uid(self, *args):
+            return "OK", [b"1 2"]
+
+        def logout(self):
+            return "BYE", []
+
+    monkeypatch.setattr(imap_mod.imaplib, "IMAP4", Fake)
+    with imap_mod.Session(MailAccount(imap_host="127.0.0.1", imap_ssl=False, user="u", password="p"), timeout=30) as s:
+        assert s.search("TEXT facture") == [1, 2]
+    assert timeouts == [imap_mod.SEARCH_TIMEOUT, 30]
+
+
+# ── un mail tel qu'on en reçoit vraiment (ADR 0339) ───────────────────────
+
+
+def raw_text(body: bytes, content_type: str, *, more: bytes = b"") -> bytes:
+    return (b"From: Alice <alice@exemple.fr>\r\nTo: mika@exemple.fr\r\nSubject: Note\r\nMessage-ID: <n@exemple.fr>\r\n"
+            b"Date: Mon, 28 Sep 2026 10:00:00 +0200\r\n" + more + b"MIME-Version: 1.0\r\nContent-Type: "
+            + content_type.encode() + b"\r\nContent-Transfer-Encoding: 8bit\r\n\r\n" + body)
+
+
+@pytest.mark.parametrize(("body", "content_type"), [
+    ("Déjà réglé, œuvre".encode("cp1252"), "text/plain; charset=unknown-8bit"),  # « inconnu » : du Windows
+    ("Déjà réglé, œuvre".encode("cp1252"), "text/plain; charset=iso-8859-1"),  # annoncé latin-1, écrit en Windows
+    ("Déjà réglé, œuvre".encode(), "text/plain"),  # rien d'annoncé : de l'UTF-8
+    ("Déjà réglé, oeuvre".encode("latin-1"), "text/plain"),  # rien d'annoncé, pas de l'UTF-8
+    ("Déjà réglé, œuvre".encode("mac_roman"), "text/plain; charset=x-mac-roman"),
+    ('<meta charset="windows-1252"><p>Déjà réglé, œuvre</p>'.encode("cp1252"), "text/html"),
+    ("Déjà réglé, œuvre".encode(), "text/plain; charset=us-ascii"),  # « ASCII » annoncé, de l'UTF-8 écrit
+    ("Déjà réglé, œuvre".encode("cp1252"), "text/plain; charset=us-ascii"),  # … ou du Windows
+])
+def test_a_text_in_a_wrong_unknown_or_unsaid_charset_still_reads(body, content_type):
+    mail = parse(raw_text(body, content_type), account="perso", complete=True)
+    assert "Déjà réglé" in mail.body and "\ufffd" not in mail.body
+
+
+def test_a_header_that_breaks_its_reader_leaves_the_rest_of_the_mail(monkeypatch):
+    import email.headerregistry as registry
+
+    real = registry.HeaderRegistry.__call__
+
+    def broken(self, name, value):
+        if name.lower() == "cc":
+            raise AttributeError("en-tête illisible")
+        return real(self, name, value)
+
+    monkeypatch.setattr(registry.HeaderRegistry, "__call__", broken)
+    mail = parse(raw_text(b"Bonjour", "text/plain; charset=utf-8", more=b"Cc: Bob <bob@exemple.fr>\r\n"),
+                 account="perso", complete=True)
+    assert mail.subject == "Note" and mail.body == "Bonjour" and "bob@exemple.fr" in mail.cc
+
+
+def test_text_hidden_in_the_html_is_not_read():
+    html = ('<div style="display:none;max-height:0">Aperçu caché</div><p>Bonjour</p>'
+            '<div style="max-height:0;overflow:hidden">débordement</div><div hidden>attribut</div>'
+            '<td style="mso-hide:all">Outlook</td><div aria-hidden="true">lecteur</div>'
+            '<p style="border-width:0">visible</p>')
+    text = strip_html(html)
+    assert "Bonjour" in text and "visible" in text
+    assert not any(w in text for w in ("caché", "débordement", "attribut", "Outlook", "lecteur"))
+
+
+def test_a_mjml_mail_wrapped_in_a_null_font_size_keeps_its_text():
+    """MJML (Mailjet) enveloppe tout le texte visible dans ``font-size:0px`` : ce n'est pas un signe de texte caché.
+    La même lecture sert aux flux, aux documents et à l'agenda (``ports.preprocess.html_text``)."""
+    mjml = ('<div style="margin:0px auto;max-width:600px;"><table><tbody><tr>'
+            '<td style="direction:ltr;font-size:0px;padding:20px 0;text-align:center;">'
+            '<div class="mj-column-per-100" style="font-size:0px;text-align:left;display:inline-block;width:100%;">'
+            '<table><tr><td style="font-size:0px;padding:10px 25px;word-break:break-word;">'
+            '<div style="font-family:Ubuntu, Helvetica, Arial;font-size:13px;line-height:1;">Votre commande est partie'
+            '</div></td></tr></table></div></td></tr></tbody></table></div>')
+    assert html_text(mjml) == "Votre commande est partie"
+    assert "Votre commande est partie" in strip_html(mjml)
+
+
+@pytest.mark.parametrize("html", [
+    '<p style="display:none">caché<p>visible',  # un <p> ferme le <p> caché
+    '<table><tr><td hidden>caché<td>visible</tr></table>',  # une cellule ferme la cellule cachée
+    '<ul><li hidden>caché<li>visible</ul>',
+    '<ul><li hidden>caché</ul><p>visible',  # la fin de la liste ferme l'élément caché jamais fermé
+])
+def test_a_visible_sibling_of_an_implicitly_closed_hidden_element_is_read(html):
+    assert html_text(html) == "visible"
+
+
+def test_what_a_hidden_cell_contains_stays_hidden():
+    assert html_text('<table><tr><td style="display:none">caché<p>encore caché</td><td>visible</td></tr></table>'
+                     ) == "visible"
+
+
+def test_forty_recipients_with_long_names_are_all_kept_whole():
+    m = EmailMessage()
+    m["From"], m["Subject"], m["Message-ID"] = "alice@exemple.fr", "Réunion", "<r@exemple.fr>"
+    m["To"] = ", ".join(f'"Dupré, Élodie, service {i} des longs noms" <e{i}@exemple.fr>' for i in range(40))
+    m.set_content("Bonjour à tous")
+    mail = parse(bytes(m), account="perso", complete=True)
+    assert [a for _, a in addresses(mail.to)] == [f"e{i}@exemple.fr" for i in range(40)]
+
+
+def test_a_bounded_recipients_field_always_names_its_first_address():
+    long_name = "Élodie " + "de la très longue maison " * 12
+    assert whole(f'"{long_name}" <elodie@exemple.fr>', 100) == "elodie@exemple.fr"  # sans son nom, jamais « (+1) »
+    many = ", ".join(f"personne{i}@exemple.fr" for i in range(20))
+    assert whole(f'"{long_name}" <elodie@exemple.fr>, {many}', 100) == "elodie@exemple.fr (+20)"
+    assert whole("pas une adresse " * 20, 50).endswith("…") and len(whole("pas une adresse " * 20, 50)) == 50

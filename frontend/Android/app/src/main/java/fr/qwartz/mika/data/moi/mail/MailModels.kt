@@ -60,6 +60,9 @@ data class MailBox(
     /** « À toi » : commune à ses propriétaires. */
     val common: Boolean = false,
     val folders: List<MailFolder> = emptyList(),
+    /** Ce que porte un mail qu'on y écrit soi-même (nouveau, réponse, transfert), quelle que soit sa voix ; absent
+     *  d'un serveur d'avant ([fromText] prend alors l'adresse). */
+    val from: MailPerson? = null,
 ) {
     val own: Boolean get() = level == Levels.OWNER
 }
@@ -237,6 +240,8 @@ data class MailDraft(
     val edited: Boolean = false,
     @SerialName("to_fill") val toFill: Boolean = false,
     val preview: DraftPreview? = null,
+    /** L'expéditeur tel qu'il partira : sa voix (« Mika (pour Adrien) ») ; un serveur d'avant ne le dit pas. */
+    val from: MailPerson? = null,
 ) {
     val waiting: Boolean get() = state == DraftStates.WAITING
 }

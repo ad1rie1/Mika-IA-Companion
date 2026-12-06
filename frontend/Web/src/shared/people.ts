@@ -28,7 +28,15 @@ export function personName(p: Person): string {
 
 /** Les destinataires d'un en-tête : « A <a@x>, "B, C" <b@x>, c@x » ; une entrée sans @ est écartée. */
 export function parseAddresses(field: string): Person[] {
+  return splitAddresses(field).people;
+}
+
+/** Ce qu'on a tapé dans un champ de destinataires : les adresses (`people`), et chaque entrée qui n'en est pas une
+ *  (`bad`, sans @, telle qu'elle est tapée) — le serveur la refuserait : elle se dit avant l'envoi, jamais écartée en
+ *  silence. */
+export function splitAddresses(field: string): { people: Person[]; bad: string[] } {
   const out: Person[] = [];
+  const bad: string[] = [];
   let part = "";
   let quoted = false;
   let angle = false;
@@ -38,7 +46,10 @@ export function parseAddresses(field: string): Person[] {
     if (!raw) return;
     const m = /^(.*?)<([^<>]+)>\s*$/.exec(raw);
     const address = (m ? m[2] : raw).trim();
-    if (!address.includes("@")) return;
+    if (!address.includes("@")) {
+      bad.push(raw);
+      return;
+    }
     let name = m ? m[1].trim() : "";
     if (name.startsWith('"') && name.endsWith('"') && name.length >= 2) name = name.slice(1, -1).replace(/\\(.)/g, "$1");
     out.push({ name, address: address.toLowerCase() });
@@ -57,5 +68,5 @@ export function parseAddresses(field: string): Person[] {
     else part += c;
   }
   flush();
-  return out;
+  return { people: out, bad };
 }

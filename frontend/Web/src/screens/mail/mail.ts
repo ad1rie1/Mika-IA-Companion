@@ -15,6 +15,7 @@ import {
   fetchSent,
   fileUrl,
   forwardMail,
+  frameServed,
   frameUrl,
   pollBox,
   prefill,
@@ -35,6 +36,7 @@ import {
   type MailState,
   type MessagesQuery,
   type Outgoing,
+  type Person,
   type ReadOnOpen,
   type SentMail,
 } from "../../api/mail";
@@ -48,14 +50,36 @@ import type { ScreenContext, ScreenDef, ScreenTab, Shell } from "../../shell/she
 import { bindCounts, canCorrect, correctField, errorText, openAsk, toFill } from "../../shared/compose";
 import { dayAndClock } from "../../shared/dates";
 import { caps, type Caps } from "../../shared/levels";
-import { parseAddresses, personName } from "../../shared/people";
-import { bindRecipients, readRecipients } from "../../shared/recipients";
+import { parseAddresses, personName, splitAddresses } from "../../shared/people";
+import { bindRecipients, chipsOf, notAnAddress, typedOf } from "../../shared/recipients";
 import { tickWork } from "../../mika/work";
 import { Freshness, live, names, OneAtATime, pageShown, type Changed } from "../../live/live";
 import * as store from "../../shared/store";
-import { bindPieces, openCompose, paintPieces, type ComposeValues } from "./compose";
+import { bindPieces, openCompose, paintPieces, unsentWriting, type ComposeValues } from "./compose";
 import { openGone, openShows, pageShows, readerChange, viewGone } from "./live";
-import { answerable, clip, deleteTargets, draftNotWaiting, keptRows, draftReply, forwardSubject, legacyContactsHash, newNonce, outgoingText, replySubject, replyTargets, writeToRoute } from "./format";
+import {
+  answerable,
+  clip,
+  deleteTargets,
+  draftNotWaiting,
+  keptRows,
+  draftReply,
+  draftSender,
+  filesSaid,
+  forwardSubject,
+  legacyContactsHash,
+  newNonce,
+  outgoingText,
+  parseMailto,
+  refusedForSure,
+  replySubject,
+  replyTargets,
+  sendErrorText,
+  SendKey,
+  textHtml,
+  uniquePeople,
+  writeToRoute,
+} from "./format";
 import {
   boxesPane,
   boxViews,
@@ -64,6 +88,7 @@ import {
   filtersApply,
   folderIcon,
   inboxOf,
+  inTrashFolder,
   inlineReply,
   listFilters,
   listFoot,
@@ -79,6 +104,7 @@ import {
   readerTidy,
   readerWork,
   sentRow,
+  spansFolders,
   viewHolds,
   viewKey,
   viewTitle,
@@ -164,7 +190,15 @@ export class MailScreen {
   /** Les mails pour lesquels on lui a demandé une réponse (et depuis quand). */
   private readonly asked = new Map<string, number>();
   private readTimer = 0;
+  /** Le mail dont le « lu à l'ouverture » a passé son délai onglet caché ou écran au second plan : il ne se lit pas
+   *  sans toi, son délai reprend à ton retour (`resumeRead`). */
+  private readPending = "";
   private searchTimer = 0;
+  /** Ses brouillons dont l'envoi est en route : « Envoyer » attend. */
+  private readonly draftsSending = new Set<string>();
+  /** La clé d'envoi d'un brouillon (son identifiant et l'empreinte de ce qui partira) : la même tant qu'on ne sait pas
+   *  s'il est parti, neuve après un refus (`refusedForSure`). */
+  private readonly draftNonces = new Map<string, string>();
 
   /** Le direct (ADR 0308) : montré, l'écran relit ce qu'un changement touche ; sinon il se relit à son retour. */
   private readonly fresh = new Freshness(() => this.started && this.visible(), () => void this.refresh());
@@ -181,6 +215,7 @@ export class MailScreen {
     live.onChange("mail", (boxes) => this.fresh.touch(() => this.mailChanged(boxes)));
     live.onChange("mail.drafts", () => this.fresh.touch(() => void this.draftsRead.run()));
     live.onChange("mail.work", (refs) => this.fresh.touch(() => this.workChanged(refs)));
+    live.onVisible(() => this.resumeRead());
   }
 
   screen(): ScreenDef {
@@ -265,6 +300,7 @@ export class MailScreen {
       void this.start();
     } else this.fresh.back();
     this.route(ctx.item);
+    this.resumeRead();
   }
 
   private async start(): Promise<void> {
@@ -331,8 +367,10 @@ export class MailScreen {
     let fresh: MailFull;
     try {
       fresh = await fetchMessage(ref);
-    } catch {
-      return; // le mail reste tel qu'on l'a lu ; la liste dira s'il n'y est plus
+    } catch (err) {
+      // plus là (rangé ou supprimé ailleurs, plus partagé) : on le dit ; une autre panne le laisse tel qu'on l'a lu
+      if (err instanceof ApiError && err.status === 404 && seq === this.mailSeq && this.open?.kind === "mail" && this.open.ref === ref) this.mailVanished();
+      return;
     }
     const before = this.mail;
     if (seq !== this.mailSeq || this.open?.kind !== "mail" || this.open.ref !== ref || !before || before.ref !== ref) return;
@@ -344,6 +382,19 @@ export class MailScreen {
       this.paintReaderTidy();
       this.paintWork();
     } else this.paintReader(true);
+  }
+
+  /** Le mail ouvert n'est plus sur le serveur : la liseuse se ferme et le dit — sauf une réponse commencée, qu'on
+   *  garde sous les yeux (elle ne partira pas, mais on peut encore la copier). */
+  private mailVanished(): void {
+    this.captureReply();
+    const r = this.reply;
+    if (r && (r.sending || r.body.trim() || r.files.length)) {
+      toast("Ce mail n'est plus là : il a été rangé ou supprimé ailleurs. Ta réponse ne pourra pas partir ; copie-la si tu veux la garder.", { ico: "alert", duration: 8000 });
+      return;
+    }
+    this.closeReader();
+    toast("Ce mail n'est plus là : il a été rangé ou supprimé ailleurs.", { ico: "alert" });
   }
 
   // ── Charger ────────────────────────────────────────────────────────
@@ -493,6 +544,7 @@ export class MailScreen {
   /** La liseuse quitte son mail : une réponse commencée (ou qui part encore) y reste, pour quand on le rouvre. */
   private leaveReader(): void {
     window.clearTimeout(this.readTimer);
+    this.readPending = "";
     this.captureReply();
     const r = this.reply;
     if (r && this.open?.kind === "mail" && (r.sending || r.error || r.fromDraft || r.body.trim() || r.files.length)) this.parked.set(this.open.ref, r);
@@ -668,7 +720,17 @@ export class MailScreen {
   private paintListHead(): void {
     if (!this.onMessages()) return;
     const head = $("[data-list-head]", this.body!);
-    if (head) head.innerHTML = listHead(viewTitle(this.view, this.boxViewList()), this.total, this.checked.size);
+    if (head) head.innerHTML = listHead(viewTitle(this.view, this.boxViewList()), this.total, this.checked.size, this.viewInTrash());
+  }
+
+  /** La vue est la corbeille d'une boîte : on n'y offre pas d'y mettre. */
+  private viewInTrash(): boolean {
+    return this.view.kind === "folder" && inTrashFolder(this.boxOf(this.view.box), this.view.folder);
+  }
+
+  /** Le mail est dans la corbeille de sa boîte. */
+  private mailInTrash(m: Pick<MailFull, "box" | "folder">): boolean {
+    return inTrashFolder(this.boxOf(m.box), m.folder);
   }
 
   private rowView(): RowView {
@@ -748,6 +810,10 @@ export class MailScreen {
     const active = document.activeElement as HTMLElement | null;
     const typing = active?.matches?.("[data-rd-txt]") ? (active as HTMLTextAreaElement) : null;
     const caret = typing ? [typing.selectionStart, typing.selectionEnd] : null;
+    // un destinataire qu'on tapait : le champ le retrouve (`typed`), et le curseur aussi
+    const rcpt = active?.matches?.("[data-reply] [data-rcpt] [data-ac]") ? (active as HTMLInputElement) : null;
+    const rcptField = rcpt?.closest<HTMLElement>("[data-rcpt]")?.dataset.rcpt ?? "";
+    const rcptCaret = rcpt ? [rcpt.selectionStart, rcpt.selectionEnd] : null;
     const top = keep ? host.scrollTop : null;
     this.captureReply();
     host.innerHTML = this.readerMarkup();
@@ -758,6 +824,13 @@ export class MailScreen {
       if (t) {
         t.focus({ preventScroll: keep });
         t.setSelectionRange(caret[0] ?? t.value.length, caret[1] ?? t.value.length);
+      }
+    }
+    if (rcptCaret && /^(to|cc|bcc)$/.test(rcptField)) {
+      const i = $<HTMLInputElement>(`[data-reply] [data-rcpt="${rcptField}"] [data-ac]`, host);
+      if (i) {
+        i.focus({ preventScroll: keep });
+        i.setSelectionRange(rcptCaret[0] ?? i.value.length, rcptCaret[1] ?? i.value.length);
       }
     }
     if (top !== null) host.scrollTop = top;
@@ -773,7 +846,7 @@ export class MailScreen {
       if (!d && !this.draftsLoaded) return `${back}${readerEmpty("pen", "Chargement…", "Ses brouillons se lisent.")}`;
       if (!d) return `${back}${readerEmpty("pen", "Ce brouillon n'est plus là", "Il a peut-être été décidé ailleurs. Choisis-en un autre dans la liste.")}`;
       const box = this.boxMap().get(d.box) ?? null;
-      return `${back}${readerDraft(d, { now: Date.now(), box, caps: this.capsOf(d.box), mobile })}`;
+      return `${back}${readerDraft(d, { now: Date.now(), box, caps: this.capsOf(d.box), mobile, sending: this.draftsSending.has(d.id) })}`;
     }
     if (this.open?.kind === "mail") {
       if (this.mailError) return `${back}${readerEmpty("alert", "Ce mail ne s'ouvre pas", this.mailError)}`;
@@ -810,17 +883,55 @@ export class MailScreen {
    *  défilé entre-temps. */
   private sizeFrame(host: HTMLElement, top: number | null = null): void {
     const frame = $<HTMLIFrameElement>("[data-frame]", host);
-    if (!frame) return;
+    const m = this.mail;
+    if (!frame || !m) return;
     const landed = host.scrollTop;
     frame.addEventListener("load", () => {
+      let doc: Document | null = null;
       try {
-        const doc = frame.contentDocument;
-        const height = doc?.documentElement?.scrollHeight ?? 0;
-        if (height > 0) frame.style.height = `${Math.min(6000, Math.max(160, height + 8))}px`;
+        doc = frame.contentDocument;
       } catch {
-        // une autre origine (le moteur ailleurs que la page) : le cadre garde sa hauteur et défile
+        doc = null;
+      }
+      if (doc) {
+        // même origine : une erreur du serveur (sa réponse JSON) n'est pas une page de mail
+        if (doc.contentType !== "text/html") return this.frameFailed(frame, m);
+        this.mailtoInFrame(doc);
+        const height = doc.documentElement?.scrollHeight ?? 0;
+        if (height > 0) frame.style.height = `${Math.min(6000, Math.max(160, height + 8))}px`;
+      } else {
+        // une autre origine (le moteur ailleurs que la page) : le cadre garde sa hauteur et défile ; sa page ne se lit
+        // pas d'ici, le serveur dit seulement s'il l'a servie
+        void frameServed(frame.src).then((ok) => {
+          if (!ok) this.frameFailed(frame, m);
+        });
       }
       if (top !== null && Math.abs(host.scrollTop - landed) < 2) host.scrollTop = top;
+    });
+  }
+
+  /** Le cadre d'un mail HTML ne s'est pas servi : son texte à la place, comme un mail sans HTML, et pourquoi. */
+  private frameFailed(frame: HTMLIFrameElement, m: MailFull): void {
+    const wrap = frame.closest<HTMLElement>(".rd-frame");
+    if (!wrap || !frame.isConnected || this.mail?.ref !== m.ref) return;
+    wrap.classList.remove("framed");
+    wrap.removeAttribute("title");
+    wrap.innerHTML = textHtml(m.body) || '<p class="muted">(ce mail n\'a pas de texte)</p>';
+    wrap.insertAdjacentHTML("beforebegin", `<p class="small muted">${ico("info", "xs")} Sa mise en page n'a pas pu s'afficher : voici son texte.</p>`);
+  }
+
+  /** Un lien `mailto:` du mail ouvre ta fenêtre d'écriture ici, ses destinataires posés — si une de tes boîtes peut
+   *  envoyer ; sinon il suit son cours (l'application de courrier de l'appareil). Seulement un cadre de même origine :
+   *  d'une autre, sa page ne s'écoute pas d'ici. */
+  private mailtoInFrame(doc: Document): void {
+    doc.addEventListener("click", (e) => {
+      const link = (e.target as Element | null)?.closest?.("a[href]");
+      const href = link?.getAttribute("href") ?? "";
+      if (!/^\s*mailto:/i.test(href) || !this.writable().length) return;
+      const wanted = parseMailto(href);
+      if (!wanted) return;
+      e.preventDefault();
+      this.newMail(wanted.to, wanted);
     });
   }
 
@@ -829,9 +940,12 @@ export class MailScreen {
     const r = this.shownReply;
     const host = this.body && $<HTMLElement>("[data-reply]", this.body);
     if (!r || !host) return;
-    r.to = readRecipients(host, "to");
-    r.cc = readRecipients(host, "cc");
-    r.bcc = readRecipients(host, "bcc");
+    // les puces, et ce qu'on tapait à côté tel quel : un repeint (le direct) ne l'efface pas
+    for (const f of ["to", "cc", "bcc"] as const) {
+      if (!$(`[data-rcpt="${f}"]`, host)) continue;
+      r[f] = chipsOf(host, f);
+      r.typed[f] = typedOf(host, f);
+    }
     r.body = $<HTMLTextAreaElement>("[data-rd-txt]", host)?.value ?? r.body;
     r.quote = !!$<HTMLInputElement>("[data-quote]", host)?.checked;
   }
@@ -849,27 +963,45 @@ export class MailScreen {
 
   private scheduleRead(m: MailFull): void {
     window.clearTimeout(this.readTimer);
+    this.readPending = "";
     const delay = READ_DELAY[this.readOnOpen];
     if (m.seen || !answerable(m) || delay === null || !this.capsOf(m.box).write) return;
     const ref = m.ref;
     this.readTimer = window.setTimeout(() => {
-      if (this.open?.kind !== "mail" || this.open.ref !== ref || !this.visible()) return;
+      if (this.open?.kind !== "mail" || this.open.ref !== ref) return;
+      // l'onglet caché, l'écran au second plan : tu ne l'as pas lu ; son délai reprend à ton retour
+      if (!this.visible()) {
+        this.readPending = ref;
+        return;
+      }
       void this.gesture([ref], "read", true);
     }, delay);
+  }
+
+  /** De retour (l'onglet, l'écran) sur un mail dont le « lu à l'ouverture » attendait : son délai reprend. */
+  private resumeRead(): void {
+    const ref = this.readPending;
+    const m = this.mail;
+    if (!ref || !this.visible()) return;
+    this.readPending = "";
+    if (m && m.ref === ref && this.open?.kind === "mail" && this.open.ref === ref) this.scheduleRead(m);
   }
 
   /** Un geste se voit aussitôt (ADR 0302) : le serveur range ensuite (une session IMAP par boîte, parfois derrière un
    *  relevé), et ce qu'il refuse revient. */
   private async gesture(refs: string[], g: Gesture, quiet = false, folder = ""): Promise<void> {
-    const gone = g === "archive" || g === "trash" || g === "move";
-    const undo = gone ? null : this.mark(refs, g);
+    const leaves = g === "archive" || g === "trash" || g === "move";
+    // une vue qui traverse les dossiers (les suivis, ce qui attend une réponse) le garde : rangé ailleurs, il y est
+    // encore — sa ligne ne part pas pour revenir à la relecture
+    const gone = leaves && !spansFolders(this.view);
+    const undo = leaves ? null : this.mark(refs, g);
     if (gone) {
       for (const r of refs) this.leaving.set(r, Infinity);
       const before = this.rows.length;
       this.rows = this.rows.filter((r) => !refs.includes(r.ref));
       this.total = Math.max(0, this.total - (before - this.rows.length));
-      if (this.open?.kind === "mail" && refs.includes(this.open.ref)) this.closeReader();
     }
+    if (leaves && this.open?.kind === "mail" && refs.includes(this.open.ref)) this.closeReader();
     for (const r of refs) this.checked.delete(r);
     this.paintListHead();
     this.paintRows();
@@ -880,7 +1012,7 @@ export class MailScreen {
       if (gone) {
         // les lectures parties d'ici diront vrai ; celles déjà parties le gardaient peut-être encore
         for (const r of refs) if (this.leaving.has(r)) this.leaving.set(r, this.listSeq);
-      } else {
+      } else if (!leaves) {
         // une lecture arrivée pendant ce temps a pu remettre l'état d'avant
         this.mark(refs, g);
         this.paintRows();
@@ -891,7 +1023,7 @@ export class MailScreen {
       void refreshCounts();
       // ce que la vue montre a pu changer (un suivi retiré, un lu dans « non lus », une page à compléter, un mail que
       // le serveur a refusé de ranger avec les autres) : la relire sans bruit
-      if (gone || (!quiet && (this.view.kind === "flagged" || this.filter === "unread"))) void this.loadList({ quiet: true });
+      if (leaves || (!quiet && (this.view.kind === "flagged" || this.filter === "unread"))) void this.loadList({ quiet: true });
     } catch (err) {
       if (gone) {
         for (const r of refs) this.leaving.delete(r);
@@ -933,7 +1065,7 @@ export class MailScreen {
     const bar = this.body && $<HTMLElement>("[data-rd-actions]", this.body);
     if (!m || !bar) return;
     for (const el of $$("[data-act='archiver'], [data-act='lu'], [data-act='suivre'], [data-act='deplacer'], [data-act='corbeille']", bar)) el.remove();
-    bar.insertAdjacentHTML("beforeend", readerTidy(m));
+    bar.insertAdjacentHTML("beforeend", readerTidy(m, this.mailInTrash(m)));
     const head = $("[data-rd-tags]", this.body!);
     if (head) {
       const star = $(".tag.accent", head);
@@ -966,6 +1098,9 @@ export class MailScreen {
       filled: "",
       sending: false,
       error: "",
+      typed: { to: "", cc: "", bcc: "" },
+      sender: "",
+      key: new SendKey(),
     };
     this.paintReader();
     this.focusReply();
@@ -1001,6 +1136,10 @@ export class MailScreen {
       filled: "Son brouillon, repris ici",
       sending: false,
       error: "",
+      typed: before?.typed ?? { to: "", cc: "", bcc: "" },
+      // par son brouillon, elle part dans sa voix : seulement si tu décides de ses brouillons ici (`sendReply`)
+      sender: this.capsOf(m.box).decide ? draftSender(d) : "",
+      key: new SendKey(),
     };
     this.paintReader();
     this.focusReply();
@@ -1099,10 +1238,17 @@ export class MailScreen {
       this.paintReader();
     };
     if (!answerable(m)) return fail("On ne répond pas à un mail parti de ta boîte : transfère-le.");
-    if (!r.to.length) return fail("À qui ? Ajoute au moins un destinataire.");
+    // les puces, et ce qui est tapé à côté : une adresse part avec elles, une entrée qui n'en est pas une se dit
+    const typed = { to: splitAddresses(r.typed.to), cc: splitAddresses(r.typed.cc), bcc: splitAddresses(r.typed.bcc) };
+    const bad = [...typed.to.bad, ...typed.cc.bad, ...typed.bcc.bad];
+    if (bad.length) return fail(`${notAnAddress(bad)} Corrige-la ou retire-la.`);
+    const to = uniquePeople([...r.to, ...typed.to.people]);
+    const cc = uniquePeople([...r.cc, ...typed.cc.people]);
+    const bcc = uniquePeople([...r.bcc, ...typed.bcc.people]);
+    if (!to.length) return fail("À qui ? Ajoute au moins un destinataire.");
     if (!r.body.trim()) return fail("Ta réponse est vide.");
     if (toFill(r.subject, r.body)) return fail("Il reste des passages [À COMPLÉTER] à remplir.");
-    const fits = outgoingText(r);
+    const fits = outgoingText({ to, cc, bcc, subject: r.subject, body: r.body });
     if (!fits.mail) return fail(fits.problem);
     r.sending = true;
     r.error = "";
@@ -1115,7 +1261,10 @@ export class MailScreen {
     try {
       // un brouillon part tel qu'il est lu : avec des pièces ou une copie cachée, c'est ta réponse qui part (le sien est retiré)
       const asDraft = r.fromDraft && !r.files.length && !mail.bcc && this.capsOf(m.box).decide;
-      const done = asDraft ? await this.sendThroughDraft(r.fromDraft, mail, m) : await replyMail(ref, mail, newNonce(), r.files);
+      // la clé de cette réponse : la même à chaque essai du même texte tant qu'on ne sait pas si elle est partie ;
+      // retouchée, c'est une autre réponse
+      const nonce = r.key.of([ref, mail, asDraft ? r.fromDraft : "", filesSaid(r.files)]);
+      const done = asDraft ? await this.sendThroughDraft(r.fromDraft, mail, m, nonce) : await replyMail(ref, mail, nonce, r.files);
       if (this.parked.get(ref) === r) this.parked.delete(ref);
       if (here()) {
         this.reply = null;
@@ -1125,7 +1274,8 @@ export class MailScreen {
       void this.afterSend(ref);
     } catch (err) {
       r.sending = false;
-      r.error = errorText(err);
+      r.key.settled(err);
+      r.error = sendErrorText(err, r.files.length);
       const shown = here();
       if (shown) this.paintReader();
       // on a quitté ce mail : sa réponse, avec ce qui l'a refusée, l'y attend
@@ -1142,9 +1292,9 @@ export class MailScreen {
   /** Ta réponse, partie de son brouillon : ta version d'abord (elle l'apprendra), puis l'envoi tel qu'il se lit. Son
    *  brouillon se relit tel qu'il est : refusé ou plus là, ta réponse part comme une autre ; parti, approuvé ou en
    *  échec, rien de plus ne part ; une lecture en panne lève, et rien ne part. */
-  private async sendThroughDraft(id: string, mail: Outgoing & { quote: boolean }, m: MailFull): Promise<Done> {
+  private async sendThroughDraft(id: string, mail: Outgoing & { quote: boolean }, m: MailFull, nonce: string): Promise<Done> {
     const w = draftReply(await fetchDrafts(), id);
-    if (w.via === "reply") return replyMail(m.ref, mail, newNonce());
+    if (w.via === "reply") return replyMail(m.ref, mail, nonce);
     if (w.via === "stop") throw new Error(w.why);
     const d = w.draft;
     const same = (a: string, b: string) =>
@@ -1154,7 +1304,7 @@ export class MailScreen {
     const now = (await fetchDrafts()).find((x) => x.id === id);
     if (!now?.preview || now.state !== "attend") throw new Error(draftNotWaiting(now?.state ?? ""));
     if (now.preview.blocked) throw new Error(`Il ne peut pas partir tel quel : ${now.preview.blocked}.`);
-    return sendDraft(id, now.preview.digest, newNonce());
+    return sendDraft(id, now.preview.digest, nonce);
   }
 
   private async afterSend(ref: string): Promise<void> {
@@ -1177,7 +1327,8 @@ export class MailScreen {
 
   // ── Écrire (la fenêtre) ────────────────────────────────────────────
 
-  private newMail(to: { name: string; address: string }[] = []): void {
+  /** `more` : ce qu'un lien `mailto:` propose aussi (sa copie, son objet, son texte). */
+  private newMail(to: Person[] = [], more: { cc?: Person[]; subject?: string; body?: string } = {}): void {
     const boxes = this.writable();
     if (!boxes.length) {
       toast("Aucune de tes boîtes ne peut envoyer : sa connexion n'est pas prête (Paramètres › Comptes mail).", { ico: "alert" });
@@ -1191,14 +1342,14 @@ export class MailScreen {
       boxes: views,
       box: open,
       to,
-      cc: [],
-      subject: "",
-      body: "",
+      cc: more.cc ?? [],
+      subject: more.subject ?? "",
+      body: more.body ?? "",
       attachments: 0,
       quote: null,
       submitLabel: "Envoyer",
       submit: async (v: ComposeValues) => {
-        const done = await sendMail(v.box, v.mail, newNonce(), v.files);
+        const done = await sendMail(v.box, v.mail, v.nonce, v.files);
         if (toFill(v.subject, v.body)) return done.message;
         if (this.view.kind === "sent") void this.loadList({ quiet: true });
         return done.message;
@@ -1223,7 +1374,7 @@ export class MailScreen {
       emptyBody: true,
       submitLabel: "Transférer",
       submit: async (v) => {
-        const done = await forwardMail(m.ref, { ...v.mail, attachments: v.pieces }, newNonce(), v.files);
+        const done = await forwardMail(m.ref, { ...v.mail, attachments: v.pieces }, v.nonce, v.files);
         return done.message;
       },
     });
@@ -1237,13 +1388,24 @@ export class MailScreen {
 
   private async decide(kind: string, d: MailDraft): Promise<void> {
     if (kind === "envoyer") {
-      if (!d.preview || d.preview.blocked) return;
+      if (!d.preview || d.preview.blocked || this.draftsSending.has(d.id)) return;
+      // la même clé pour ce même brouillon tant qu'on ne sait pas s'il est parti (un 504, une coupure)
+      const key = `${d.id}:${d.preview.digest}`;
+      const nonce = this.draftNonces.get(key) ?? newNonce();
+      this.draftNonces.set(key, nonce);
+      this.draftsSending.add(d.id);
+      if (this.open?.kind === "draft") this.paintReader();
       try {
-        const done = await sendDraft(d.id, d.preview.digest, newNonce());
+        const done = await sendDraft(d.id, d.preview.digest, nonce);
+        this.draftNonces.delete(key);
         toast(done.message, { ico: "send" });
       } catch (err) {
-        toast(errorText(err), { ico: "alert" });
+        if (refusedForSure(err)) this.draftNonces.delete(key);
+        toast(sendErrorText(err), { ico: "alert" });
+      } finally {
+        this.draftsSending.delete(d.id);
       }
+      if (this.open?.kind === "draft") this.paintReader();
       await this.loadDrafts();
       void refreshCounts();
       return;
@@ -1261,6 +1423,7 @@ export class MailScreen {
         body: d.body,
         attachments: 0,
         quote: d.in_reply_to ? d.quote : null,
+        sender: draftSender(d),
         submitLabel: "Enregistrer ta version",
         submit: async (v) => {
           const done = await editDraft(d.id, { ...v.mail, quote: d.in_reply_to ? v.quote : false });
@@ -1314,6 +1477,13 @@ export class MailScreen {
 
   private mount(section: HTMLElement): void {
     this.section = section;
+    // quitter la page perdrait ce qu'on écrit, ou un envoi en route : le navigateur demande d'abord
+    addEventListener("beforeunload", (e) => {
+      if (this.unsent()) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    });
     bindRecipients(section);
     bindCounts(section);
     bindPieces(section, {
@@ -1433,16 +1603,28 @@ export class MailScreen {
       if (e.key !== "Delete" || e.defaultPrevented || !this.visible() || !this.onMessages() || modalOpen()) return;
       const t = e.target as HTMLElement;
       const m = this.mail;
-      const open = m && this.open?.kind === "mail" && this.open.ref === m.ref ? { ref: m.ref, tidy: this.capsOf(m.box).write } : null;
+      // dans la corbeille, Suppr n'y remet pas
+      const open = m && this.open?.kind === "mail" && this.open.ref === m.ref ? { ref: m.ref, tidy: this.capsOf(m.box).write && !this.mailInTrash(m) } : null;
       const refs = deleteTargets(
         { key: e.key, ctrl: e.ctrlKey || e.metaKey || e.altKey || e.shiftKey, target: { tag: t.tagName, type: (t as HTMLInputElement).type, editable: !!t.closest("[contenteditable]") } },
-        this.view.kind === "drafts" || this.view.kind === "sent" ? [] : [...this.checked],
+        this.view.kind === "drafts" || this.view.kind === "sent" || this.viewInTrash() ? [] : [...this.checked],
         open,
       );
       if (!refs.length) return;
       e.preventDefault();
       void this.gesture(refs, "trash");
     });
+  }
+
+  /** Quitter la page perdrait-il quelque chose ? Une réponse commencée (montrée, ou laissée dans un mail), un envoi en
+   *  route (une réponse, un de ses brouillons), une fenêtre d'écriture. Une réponse partie de son brouillon et pas
+   *  retouchée ne perd rien : son brouillon reste. */
+  private unsent(): boolean {
+    this.captureReply();
+    const started = (r: InlineReply) =>
+      r.sending || r.files.length > 0 || Object.values(r.typed).some((t) => t.trim())
+      || (r.fromDraft ? this.drafts.find((d) => d.id === r.fromDraft)?.body !== r.body : !!r.body.trim());
+    return (!!this.reply && started(this.reply)) || [...this.parked.values()].some(started) || this.draftsSending.size > 0 || unsentWriting();
   }
 
   /** j/k : le mail suivant ou précédent de la liste. */
@@ -1504,7 +1686,7 @@ export class MailScreen {
       case "vider":
         if (this.reply) {
           this.captureReply();
-          Object.assign(this.reply, { body: "", fromDraft: "", filled: "", error: "" });
+          Object.assign(this.reply, { body: "", fromDraft: "", sender: "", filled: "", error: "" });
           this.paintReader();
           this.focusReply();
         }
@@ -1520,7 +1702,7 @@ export class MailScreen {
         if (m) void this.gesture([m.ref], "archive");
         return;
       case "corbeille":
-        if (m) void this.gesture([m.ref], "trash");
+        if (m && !this.mailInTrash(m)) void this.gesture([m.ref], "trash");
         return;
       case "lu":
         if (m) void this.gesture([m.ref], m.seen ? "unread" : "read");

@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -160,6 +161,34 @@ class MailReaderModelTest {
         advanceUntilIdle()
         drafts.opened("p2")
         assertNull(drafts.leave("p2").next())
+    }
+
+    @Test fun `un brouillon renvoyé garde sa clé tant que l'issue n'est pas sûre, puis en prend une neuve`() = runTest {
+        val drafts = main.model { MailDraftsViewModel(MailDeps(api)) }
+        drafts.opened("p1")
+        drafts.load()
+        advanceUntilIdle()
+        val d = api.drafts.single()
+        // un 5xx, puis une coupure : il a pu partir, le réessai porte la même clé
+        api.sendResult = MoiApi.Result.Failed(MoiError(502, "Le serveur n'a pas répondu."))
+        drafts.send(d)
+        advanceUntilIdle()
+        api.sendResult = MoiApi.Result.Failed(MoiError(0, "Pas de réseau."))
+        drafts.send(d)
+        advanceUntilIdle()
+        // refusé pour sûr : le geste suivant a la sienne
+        api.sendResult = MoiApi.Result.Failed(MoiError(400, "Refusé."))
+        drafts.send(d)
+        advanceUntilIdle()
+        api.sendResult = MoiApi.Result.Ok(MailDone(ok = true, message = "Parti."))
+        drafts.send(d)
+        advanceUntilIdle()
+        val keys = api.draftSendKeys
+        assertEquals(4, keys.size)
+        assertEquals(keys[0], keys[1])
+        assertEquals(keys[1], keys[2])
+        assertNotEquals(keys[2], keys[3])
+        assertTrue(keys.all { !it.isNullOrBlank() })
     }
 
     @Test fun `un brouillon envoyé sur sa page restée là - elle revient en arrière`() = runTest {

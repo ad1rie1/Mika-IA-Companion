@@ -11,6 +11,9 @@ courrier (``plugins/email/inspect``), au nom de la personne — ce qu'elle écri
 
 from __future__ import annotations
 
+import email.errors
+import email.header
+import email.utils
 import re
 from typing import Any
 from urllib.parse import quote
@@ -29,12 +32,29 @@ from mika.plugins import email as email_p
 from mika.plugins.email import WAITING, EmailState, Seen, exhausted, name_of
 from mika.plugins.email.inspect.common import important, mail_key
 from mika.ports.drafts import to_fill
-from mika.ports.mail import AccountInfo, Contact, Mail, MailQuery, Sent, addresses, split_ref
+from mika.ports.mail import (
+    RECIPIENTS_TEXT_MAX,
+    AccountInfo,
+    Contact,
+    Mail,
+    MailQuery,
+    Sent,
+    addresses,
+    split_ref,
+)
 from mika.vocab.access import SHARE_PREPARE, SHARE_READ, SHARE_USE
 from mika.vocab.ownership import OWNED
 
 #: ce que dit une liste : au plus tant de lignes par page
 PAGE_MAX = 100
+#: l'objet et le texte d'un mail qu'on écrit, en caractères (refusés au-delà, jamais coupés)
+SUBJECT_MAX = 200
+TEXT_MAX = 20_000
+#: le corps JSON d'un mail qu'on écrit (``/mail/send``, ``/mail/reply``, ``/mail/forward``, ``/mail/draft/edit``) : ses
+#: trois champs de destinataires, son objet et son texte pleins, à six octets par caractère (un client qui échappe
+#: chaque accent en ``\uXXXX``), et de quoi porter le reste — plus large que celui d'une route ordinaire (ADR 0339).
+#: Avec des pièces, le corps ``multipart`` a sa borne, qui les tient aussi
+MAIL_BODY_BYTES = 6 * (3 * RECIPIENTS_TEXT_MAX + SUBJECT_MAX + TEXT_MAX) + 16 * 1024
 #: le début d'un mail dans une liste
 SNIPPET = 180
 #: les états d'une liste (« où elle est passée » : ce qu'elle a remarqué ; « réponse attendue » : ce qu'elle juge
@@ -224,12 +244,16 @@ def _box_json(call: Call, a: AccountInfo, level: str) -> dict[str, Any]:
     port = call.port("mail")
     status = port.status(a.key)
     folders = [{"name": f.name, "label": f.label, "role": f.role, "polled": f.polled, "total": f.total,
-                "unseen": f.unseen} for f in port.folders(a.key)]
+                "unseen": f.unseen, "error": f.error, "given_up": f.given_up} for f in port.folders(a.key)]
     s = state(call)
     waiting = sum(1 for d in s.drafts.values() if d.account == a.key and d.state == WAITING) \
         if allows(level, SHARE_PREPARE) else 0
     return {"key": a.key, "name": a.name, "address": a.address, "level": level, "ready": a.ready,
             "voice": a.voice,
+            # ce qu'on écrit soi-même part ainsi, quelle que soit sa voix (ADR 0339) : le nom vide, l'adresse seule
+            "from": {"name": a.hand_name, "address": a.address},
+            # les dossiers relevés que le serveur n'a plus : ils ne se relèvent plus (ADR 0339)
+            "missing_folders": list(status.missing),
             "can_send": a.can_send, "enabled": a.enabled, "signature": a.signature,
             "last_poll": millis(status.last_poll), "error": status.error, "folders": folders, "drafts_waiting": waiting,
             # une boîte partagée se montre à son nom (« Boîte de Léa », ADR 0188)
@@ -361,12 +385,15 @@ async def drafts(call: Call) -> dict[str, Any]:
             names[d.account] = _names(port, d.account)
         kept = port.draft(d.draft)
         preview = port.preview(d.draft) if d.state == WAITING else None
+        # son « De » tel qu'il partira : un brouillon d'elle part dans la voix de la boîte (ADR 0339)
+        sender = (preview or (port.preview(d.draft) if kept is not None else None))
         original = port.cached_one(d.mail) if d.mail else None
         out.append({
             "id": d.draft, "box": d.account, "state": d.state, "at": millis(d.at), "decided_at": millis(d.decided_at),
             "by": d.by, "note": (notes.get(d.note_ref) or "") if d.note_ref else d.note, "in_reply_to": d.mail,
             "asked": d.asked,
             "voice": mine[d.account][0].voice, "decides": mine[d.account][1] == OWNED,
+            "from": _from(sender.sender) if sender is not None and sender.sender else None,
             "original": {"subject": original.subject, "from": name_of(original.sender) or original.address}
             if original is not None else None,
             "to": kept.to if kept else "", "cc": kept.cc if kept else "", "subject": kept.subject if kept else "",
@@ -374,12 +401,29 @@ async def drafts(call: Call) -> dict[str, Any]:
             "to_people": _people(kept.to if kept else "", names[d.account]),
             "body": kept.body if kept else "", "quote": kept.quote if kept else False,
             "edited": bool(kept and kept.edited_by),
-            "preview": {"sender": preview.sender, "to": preview.to, "cc": preview.cc, "subject": preview.subject,
+            "preview": {"sender": _shown(preview.sender), "to": preview.to, "cc": preview.cc, "subject": preview.subject,
                         "text": preview.text, "digest": preview.digest, "blocked": preview.blocked}
             if preview is not None else None,
             "to_fill": bool(kept and to_fill(kept.subject, kept.body)),
         })
     return {"items": out}
+
+
+def _from(sender: str) -> dict[str, str]:
+    """Un expéditeur tel qu'il partira (``Preview.sender`` : son nom peut y être encodé, RFC 2047) : ``{name,
+    address}``, comme ``box.from``."""
+    name, address = email.utils.parseaddr(sender)
+    try:
+        name = str(email.header.make_header(email.header.decode_header(name)))
+    except (email.errors.HeaderParseError, LookupError, UnicodeDecodeError):
+        pass  # un nom qu'on ne sait pas décoder reste tel qu'écrit
+    return {"name": name, "address": address}
+
+
+def _shown(sender: str) -> str:
+    """Un expéditeur à lire (« Mika (pour Adrien) <adresse> ») : son nom décodé, pas en RFC 2047."""
+    got = _from(sender)
+    return f"{got['name']} <{got['address']}>" if got["name"] and got["address"] else got["address"] or sender
 
 
 async def sent(call: Call) -> dict[str, Any]:
@@ -392,7 +436,8 @@ async def sent(call: Call) -> dict[str, Any]:
     names = {key: _names(port, key) for key in {x.account for x in items}}
     return {"items": [{"ref": x.ref, "box": x.account, "to": _people(x.to, names[x.account]),
                        "cc": _people(x.cc, names[x.account]), "subject": x.subject, "snippet": snippet(x.body, SNIPPET),
-                       "date": millis(x.date), "by": x.by, "draft": x.draft, "attachments": len(x.attachments)}
+                       "date": millis(x.date), "by": x.by, "draft": x.draft, "attachments": len(x.attachments),
+                       "refused": list(x.refused)}
                       for x in items]}
 
 
@@ -426,15 +471,36 @@ def _sendable(call: Call, key: str) -> AccountInfo:
     return box
 
 
+def _recipients(call: Call, name: str) -> str:
+    """Un champ de destinataires : borné en caractères comme l'action du courrier le borne ; elle compte ses adresses
+    et refuse une entrée qui n'en est pas une (400, en la nommant) — ADR 0339."""
+    return call.arg(name, limit=RECIPIENTS_TEXT_MAX)
+
+
+def _refused(call: Call, got: Any) -> list[str]:
+    """Les destinataires que le serveur d'envoi a refusés pour le mail qui vient de partir (le message le dit aussi) :
+    le mail est parti pour les autres (ADR 0339)."""
+    port = call.port("mail")
+    go = got.go
+    if port is None or go is None or not go.key.startswith("mail/"):
+        return []
+    key = go.key.split("/", 1)[1]
+    found = port.sent_mail(key)
+    if found is None:
+        ref = port.find_ref(key)
+        found = port.sent_mail(ref) if ref else None
+    return list(found.refused) if found is not None else []
+
+
 async def send(call: Call) -> dict[str, Any]:
     """Un mail nouveau, depuis une de ses boîtes : il part tout de suite, et elle le sait. En ``multipart``, avec ses
     pièces (ADR 0214) : l'action du courrier les juge et les joint."""
     box = _sendable(call, call.arg("box", limit=40))
-    got = await call.act("email.ecrire", form(account=box.key, to=call.arg("to", limit=300),
-                                              cc=call.arg("cc", limit=300), bcc=call.arg("bcc", limit=300),
-                                              subject=call.arg("subject", limit=200),
-                                              body=call.arg("body", limit=20_000)))
-    return done(got)
+    got = await call.act("email.ecrire", form(account=box.key, to=_recipients(call, "to"),
+                                              cc=_recipients(call, "cc"), bcc=_recipients(call, "bcc"),
+                                              subject=call.arg("subject", limit=SUBJECT_MAX),
+                                              body=call.arg("body", limit=TEXT_MAX)))
+    return done(got, refused=_refused(call, got) if got.ok else [])
 
 
 async def reply(call: Call) -> dict[str, Any]:
@@ -447,22 +513,22 @@ async def reply(call: Call) -> dict[str, Any]:
     if sent and not received:  # parti de sa boîte, sans copie reçue : on le transfère
         raise Denied(409, "On ne répond pas à un mail parti de ta boîte : transfère-le, ou réponds au mail reçu.")
     _sendable(call, m.account)
-    got = await call.act("email.repondre", form(to=call.arg("to", limit=300), cc=call.arg("cc", limit=300),
-                                                bcc=call.arg("bcc", limit=300), subject=call.arg("subject", limit=200),
-                                                body=call.arg("body", limit=20_000), quote=call.flag("quote"),
+    got = await call.act("email.repondre", form(to=_recipients(call, "to"), cc=_recipients(call, "cc"),
+                                                bcc=_recipients(call, "bcc"), subject=call.arg("subject", limit=SUBJECT_MAX),
+                                                body=call.arg("body", limit=TEXT_MAX), quote=call.flag("quote"),
                                                 fixed={"reply_to": m.ref}))
-    return done(got)
+    return done(got, refused=_refused(call, got) if got.ok else [])
 
 
 async def forward(call: Call) -> dict[str, Any]:
     m = await _mail(call, call.arg("ref"))
     _sendable(call, m.account)
-    got = await call.act("email.transferer", form(fixed={"original": m.ref}, to=call.arg("to", limit=300),
-                                                  cc=call.arg("cc", limit=300), bcc=call.arg("bcc", limit=300),
-                                                  subject=call.arg("subject", limit=200),
-                                                  body=call.arg("body", limit=20_000),
+    got = await call.act("email.transferer", form(fixed={"original": m.ref}, to=_recipients(call, "to"),
+                                                  cc=_recipients(call, "cc"), bcc=_recipients(call, "bcc"),
+                                                  subject=call.arg("subject", limit=SUBJECT_MAX),
+                                                  body=call.arg("body", limit=TEXT_MAX),
                                                   attachments=call.flag("attachments")))
-    return done(got)
+    return done(got, refused=_refused(call, got) if got.ok else [])
 
 
 async def tidy(call: Call) -> dict[str, Any]:
@@ -541,10 +607,10 @@ async def draft_send(call: Call) -> dict[str, Any]:
 
 async def draft_edit(call: Call) -> dict[str, Any]:
     d = _draft_mine(call, call.arg("id", limit=100))
-    got = await call.act("email.retoucher", form(fixed={"draft": d.id}, to=call.arg("to", limit=300),
-                                                 cc=call.arg("cc", limit=300),
-                                                 subject=call.arg("subject", limit=200),
-                                                 body=call.arg("body", limit=20_000), quote=call.flag("quote")))
+    got = await call.act("email.retoucher", form(fixed={"draft": d.id}, to=_recipients(call, "to"),
+                                                 cc=_recipients(call, "cc"),
+                                                 subject=call.arg("subject", limit=SUBJECT_MAX),
+                                                 body=call.arg("body", limit=TEXT_MAX), quote=call.flag("quote")))
     return done(got)
 
 
@@ -601,9 +667,11 @@ def routes(api: MeApiBase) -> list[Route]:
     return [r("/mail/boxes", list_boxes), r("/mail/messages", messages), r("/mail/message", message), r("/mail/work", progress),
             r("/mail/frame", frame_route(api), raw=True), r("/mail/file", file, raw=True),
             r("/mail/drafts", drafts), r("/mail/sent", sent), r("/mail/contacts", contacts),
-            r("/mail/send", send, write=True, upload=True), r("/mail/reply", reply, write=True, upload=True),
-            r("/mail/forward", forward, write=True, upload=True), r("/mail/tidy", tidy, write=True),
+            r("/mail/send", send, write=True, upload=True, body_max=MAIL_BODY_BYTES),
+            r("/mail/reply", reply, write=True, upload=True, body_max=MAIL_BODY_BYTES),
+            r("/mail/forward", forward, write=True, upload=True, body_max=MAIL_BODY_BYTES), r("/mail/tidy", tidy, write=True),
             r("/mail/prefill", prefill, write=True), r("/mail/images", images, write=True),
             r("/mail/poll", poll, write=True), r("/mail/draft/send", draft_send, write=True),
-            r("/mail/draft/edit", draft_edit, write=True), r("/mail/draft/refuse", draft_refuse, write=True),
+            r("/mail/draft/edit", draft_edit, write=True, body_max=MAIL_BODY_BYTES),
+            r("/mail/draft/refuse", draft_refuse, write=True),
             r("/mail/draft/redo", draft_redo, write=True), *account_settings.routes(api)]

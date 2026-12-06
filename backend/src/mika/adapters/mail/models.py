@@ -212,6 +212,18 @@ class FolderRow(MailBase):
     floor: Mapped[int] = mapped_column(default=0, server_default="0")
     #: tout son historique est ici : ``keep_history`` est allé jusqu'au bout (ADR 0249)
     complete: Mapped[bool] = mapped_column(default=False, server_default=false())
+    #: son attribut special-use (RFC 6154), sans barre : ``all``, ``flagged``… disent un dossier de copies (ADR 0339)
+    special: Mapped[str] = mapped_column(Key(WORD), default="", server_default="")
+    #: la dernière panne de ce dossier seul (vide : il se relève) — ADR 0339
+    error: Mapped[str] = mapped_column(LongText, default="", server_default="")
+    #: où la relecture des drapeaux des mails plus anciens en est (l'UID sous lequel elle reprend ; 0 : au début)
+    flags_at: Mapped[int] = mapped_column(default=0, server_default="0")
+    #: quand ses UID ont été comparés à ceux du serveur pour la dernière fois (µs ; 0 : jamais)
+    checked: Mapped[int] = mapped_column(default=0, server_default="0")
+    #: les mails que le serveur a refusé de rendre, à redemander : une ligne ``uid essais dernier_essai`` (ADR 0339)
+    refused: Mapped[str] = mapped_column(LongText, default="", server_default="")
+    #: les mails qu'il a refusé de rendre à chaque essai, abandonnés : combien (ADR 0339)
+    given_up: Mapped[int] = mapped_column(default=0, server_default="0")
 
 
 class HandedRow(MailBase):
@@ -279,6 +291,8 @@ class StatusRow(MailBase):
     last_poll: Mapped[int] = mapped_column(default=0)
     error: Mapped[str] = mapped_column(LongText, default="")
     error_at: Mapped[int] = mapped_column(default=0)
+    #: les dossiers relevés que le serveur n'a plus (un par ligne) : ils ne se relèvent plus (ADR 0339)
+    missing: Mapped[str] = mapped_column(LongText, default="", server_default="")
 
 
 class SentRow(MailBase):
@@ -315,6 +329,8 @@ class SentRow(MailBase):
     fold_subject: Mapped[str] = mapped_column(LongText)
     fold_dest: Mapped[str] = mapped_column(LongText)
     fold_body: Mapped[str] = mapped_column(LongText)
+    #: les destinataires que le serveur d'envoi a refusés (JSON : une liste d'adresses ; vide : aucun) — ADR 0339
+    refused: Mapped[str] = mapped_column(LongText, default="", server_default="")
 
 
 class ForgottenRow(MailBase):
@@ -393,7 +409,8 @@ def sent_values(s: Sent, source: bytes | None) -> dict[str, Any]:
         subject=s.subject or "", body=s.body or "", date=s.date or 0, in_reply_to=s.in_reply_to or "",
         parent=fit(split_ref(s.in_reply_to or "")[1], MID), author=s.by or "", draft=s.draft or "",
         attachments=attachments_text(s.attachments), source=source, fold_subject=fold_text(s.subject or ""),
-        fold_dest=fold_text(s.to or ""), fold_body=fold_text(s.body or ""))
+        fold_dest=fold_text(s.to or ""), fold_body=fold_text(s.body or ""),
+        refused=json.dumps(list(s.refused), ensure_ascii=False) if s.refused else "")
 
 
 def draft_values(d: Draft) -> dict[str, Any]:

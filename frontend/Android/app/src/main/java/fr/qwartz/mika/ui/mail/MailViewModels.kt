@@ -27,6 +27,8 @@ import fr.qwartz.mika.data.moi.mail.MailView
 import fr.qwartz.mika.data.moi.mail.SentMail
 import fr.qwartz.mika.data.moi.mail.UnsentMails
 import fr.qwartz.mika.data.moi.mail.commonBoxes
+import fr.qwartz.mika.data.moi.mail.headMerged
+import fr.qwartz.mika.data.moi.mail.inTrash
 import fr.qwartz.mika.data.moi.mail.leftView
 import fr.qwartz.mika.data.moi.mail.mailApi
 import fr.qwartz.mika.data.moi.mail.messagesQuery
@@ -34,6 +36,7 @@ import fr.qwartz.mika.data.moi.mail.moveTargets
 import fr.qwartz.mika.data.moi.mail.nextPage
 import fr.qwartz.mika.data.moi.mail.restoredRows
 import fr.qwartz.mika.data.moi.mail.swipeTrashable
+import fr.qwartz.mika.data.moi.mail.spansFolders
 import fr.qwartz.mika.data.moi.mail.tidiedRows
 import fr.qwartz.mika.ui.shell.Load
 import fr.qwartz.mika.ui.shell.said
@@ -145,8 +148,9 @@ class MailListViewModel(deps: MailDeps) : MailScreenModel(deps) {
     /** Les rangements de la sélection partent au serveur l'un après l'autre, dans l'ordre des gestes. */
     private val tidying = Mutex()
 
-    private fun replay(rows: List<MailRow>, since: Int): List<MailRow> =
-        tidies.filter { it.seq > since }.fold(rows) { acc, t -> tidiedRows(acc, t.refs, t.gesture) }
+    /** [spans] : la vue lue traverse les dossiers ([spansFolders]) — un mail rangé ailleurs y reste. */
+    private fun replay(rows: List<MailRow>, since: Int, spans: Boolean): List<MailRow> =
+        tidies.filter { it.seq > since }.fold(rows) { acc, t -> tidiedRows(acc, t.refs, t.gesture, spans) }
 
     init {
         viewModelScope.launch { MailChanges.flow.collect(::apply) }
@@ -157,6 +161,9 @@ class MailListViewModel(deps: MailDeps) : MailScreenModel(deps) {
     fun boxOf(key: String): MailBox? = boxList.firstOrNull { it.key == key }
 
     fun capsOf(key: String): Caps = caps(boxOf(key)?.level ?: Levels.READ)
+
+    /** La vue est la corbeille d'une boîte : on n'y offre pas d'y mettre. */
+    val viewInTrash: Boolean get() = (view as? MailView.Folder)?.let { inTrash(boxOf(it.box), it.folder) } == true
 
     /** L'écran revient (l'app au premier plan, ou depuis un mail) : tout lire la première fois, sinon relire sans bruit. */
     fun resume() {
@@ -187,14 +194,13 @@ class MailListViewModel(deps: MailDeps) : MailScreenModel(deps) {
     private fun refreshQuietly(): List<Job> = listOfNotNull(viewModelScope.launch { loadBoxes() }, quietList())
 
     /** La liste relue sans bruit : une sélection en cours ne bouge pas sous le doigt (relue dès qu'elle se vide) ; au-delà
-     *  de cent lignes, on ne relit pas tout. */
+     *  de cent lignes, ses cent premières, la suite déjà lue gardée ([headMerged]). */
     private fun quietList(): Job? {
         if (selected.isNotEmpty()) {
             listStale = true
             return null
         }
         listStale = false
-        if (currentPages() * PAGE > MAX_SIZE) return null
         return loadList(keep = true, silent = true, pages = currentPages())
     }
 
@@ -258,7 +264,8 @@ class MailListViewModel(deps: MailDeps) : MailScreenModel(deps) {
     }
 
     /** Relit la liste ([pages] pages d'un coup, cent lignes au plus). [keep] : ce qui est montré reste pendant la
-     *  lecture ; [silent] : un refus ne se dit pas (une relecture de fond). */
+     *  lecture — au-delà de cent lignes, leur tête relue, la suite gardée ([headMerged]) ; [silent] : un refus ne se
+     *  dit pas (une relecture de fond). */
     private fun loadList(keep: Boolean, silent: Boolean, pages: Int = 1): Job? {
         listJob?.cancel()
         val gen = ++generation
@@ -267,6 +274,10 @@ class MailListViewModel(deps: MailDeps) : MailScreenModel(deps) {
         val q = query
         if (!keep || listing !is Load.Ready) listing = Load.Loading
         val since = tidySeq
+        val spans = spansFolders(v, f)
+        // plus de lignes montrées qu'une lecture n'en rend : la tête se relit, la suite reste
+        val head = keep && v !is MailView.Sent && PAGE * pages > MAX_SIZE
+        var whole = true
         listJob = viewModelScope.launch {
             val got: Load<MailListing> = when (v) {
                 is MailView.Sent -> when (val r = api.sent(v.box)) {
@@ -281,8 +292,9 @@ class MailListViewModel(deps: MailDeps) : MailScreenModel(deps) {
                     when (val r = api.messages(messagesQuery(v, f, q, 1, size))) {
                         is MoiApi.Result.Ok -> {
                             val read = r.value.items.distinctBy { it.ref }
-                            val rows = replay(read, since)
+                            val rows = replay(read, since, spans)
                             val total = (r.value.total - (read.size - rows.size)).coerceAtLeast(rows.size)
+                            whole = r.value.total <= r.value.items.size
                             Load.Ready(MailListing(rows = rows, total = total, pages = size / PAGE))
                         }
                         is MoiApi.Result.Failed -> Load.Failed(r.error)
@@ -290,8 +302,19 @@ class MailListViewModel(deps: MailDeps) : MailScreenModel(deps) {
                 }
             }
             if (gen != generation) return@launch
+            val shown = listing.valueOrNull
             if (got is Load.Failed && listing is Load.Ready && keep) {
                 if (!silent) say(got.error)
+            } else if (head && got is Load.Ready && shown != null) {
+                val (rows, gone) = headMerged(got.value.rows, shown.rows, whole)
+                listing = Load.Ready(
+                    shown.copy(
+                        rows = rows,
+                        total = got.value.total.coerceAtLeast(rows.size),
+                        pages = if (whole) got.value.pages else shown.pages,
+                        drift = if (whole) 0 else shown.drift + gone,
+                    ),
+                )
             } else {
                 listing = got
             }
@@ -335,7 +358,7 @@ class MailListViewModel(deps: MailDeps) : MailScreenModel(deps) {
                     is MoiApi.Result.Ok -> {
                         // à la liste du moment (rangée pendant la lecture, peut-être), sans ce qui a été rangé depuis
                         val known = now.rows.mapTo(HashSet()) { it.ref }
-                        val more = replay(got.value.items, since).filter { it.ref !in known }.distinctBy { it.ref }
+                        val more = replay(got.value.items, since, spansFolders(v, filter)).filter { it.ref !in known }.distinctBy { it.ref }
                         val rows = now.rows + more
                         // lue jusque-là, la liste suit de nouveau le serveur : ce qui dépasse sa page, plus ce qui a été
                         // rangé pendant la lecture (le serveur a pu répondre avant), reste à reculer la fois suivante
@@ -501,7 +524,7 @@ class MailListViewModel(deps: MailDeps) : MailScreenModel(deps) {
         tidies.addLast(Tidy(if (id == 0L) ++tidySeq else PENDING, set, gesture, id))
         while (tidies.size > TIDIES_KEPT) tidies.removeFirst()
         val cur = listing.valueOrNull ?: return
-        val rows = tidiedRows(cur.rows, set, gesture)
+        val rows = tidiedRows(cur.rows, set, gesture, spansFolders(view, filter))
         val removed = cur.rows.size - rows.size
         listing = Load.Ready(
             cur.copy(

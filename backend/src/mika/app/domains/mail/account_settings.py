@@ -184,7 +184,8 @@ async def _box_save(call: Call) -> dict[str, Any]:
 
 
 async def box_remove(call: Call) -> dict[str, Any]:
-    """Retirer une de ses boîtes : elle n'est plus relevée ; ce qu'elle en a appris reste dans sa vie."""
+    """Retirer une de ses boîtes : elle n'est plus relevée, et ce qui en était gardé ici (ses mails, ses envois, ses
+    brouillons) s'efface avec elle (ADR 0339) ; ce qu'elle en a appris reste dans sa vie."""
     settings = settings_of(call)
     key = call.arg("box", limit=40)
     mail_me.owned(call, key)
@@ -193,6 +194,9 @@ async def box_remove(call: Call) -> dict[str, Any]:
         if key not in cfg.accounts:
             raise missing()
         await settings.named("mail").save_email(MailConfig(accounts={k: a for k, a in cfg.accounts.items() if k != key}))
+        port = call.port("mail")
+        if port is not None:
+            await port.drop_account(key)
         await settings_me.rejournal(call)
     await audit(call.kernel, "moi.boite_retiree", by=call.me.handle, subject_kind="compte", subject=key)
     return {"ok": True, "message": "Boîte retirée."}

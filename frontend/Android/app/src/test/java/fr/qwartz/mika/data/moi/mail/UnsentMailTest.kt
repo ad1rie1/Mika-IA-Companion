@@ -50,4 +50,18 @@ class UnsentMailTest {
         assertNull(unsent.take(reply))
         assertNull(unsent.take(Route.MailCompose()))
     }
+
+    @Test fun `le processus tué - l'état sauvé de l'écran rend ce qui était écrit, ses pièces par leur document`() {
+        val chosen = OutgoingPiece("plan.pdf", "application/pdf", 3_000, source = "content://docs/plan") { error("lu au départ seulement") }
+        // repris de son brouillon : qui le signe revient aussi (« De »)
+        val written = mail.copy(pieces = listOf(piece, chosen), fromDraft = "d1", draftFrom = "Mika <perso@x.fr>")
+        val saved = SavedMail.decode(written.saved().encode())!!
+        // une pièce sans adresse de document (aucune ici après le sélecteur) ne se garde pas
+        assertEquals(listOf(SavedPiece("content://docs/plan", "plan.pdf", "application/pdf", 3_000)), saved.pieces)
+        val back = saved.unsent { OutgoingPiece(it.name, it.mime, it.size, source = it.uri) { error("lu au départ seulement") } }
+        assertEquals(written.copy(pieces = back.pieces), back)
+        assertEquals(listOf("content://docs/plan"), back.pieces.map { it.source })
+        // une forme illisible : rien ne revient
+        assertNull(SavedMail.decode("{pas du json"))
+    }
 }

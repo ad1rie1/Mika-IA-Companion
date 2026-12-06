@@ -392,9 +392,10 @@ class MeApiBase:
         return found is not None and self.accounts.token_client(found[1]) == CLIENT_MOBILE
 
     def route(self, path: str, handler: Handler, *, write: bool = False,
-              raw: bool = False, upload: bool = False) -> Route:
+              raw: bool = False, upload: bool = False, body_max: int = BODY_MAX_BYTES) -> Route:
         """Une route : ``write`` — un POST, qui exige le jeton CSRF (ou le jeton d'un téléphone, ADR 0235 : un écran ne
-        fait que lire) et lit un corps JSON ; ``upload`` — ce corps peut aussi être un ``multipart/form-data`` : ses
+        fait que lire) et lit un corps JSON, borné par ``body_max`` (413 au-delà ; plus large que l'ordinaire pour une route
+        dont les champs portent plus, un mail) ; ``upload`` — ce corps peut aussi être un ``multipart/form-data`` : ses
         champs valent ceux du JSON, ses fichiers vont à ``Call.files`` (ADR 0214) ; ``raw`` — le gestionnaire rend
         lui-même sa réponse (un fichier, un cadre)."""
 
@@ -423,7 +424,7 @@ class MeApiBase:
                     except Denied as exc:
                         return JSONResponse({"error": exc.message}, status_code=exc.status, headers=NO_STORE)
                 else:  # trop grand, 413 ; illisible ou pas un objet, 400 ; vide, {}
-                    got_body = await json_object(request, BODY_MAX_BYTES, NO_STORE)
+                    got_body = await json_object(request, body_max, NO_STORE)
                     if isinstance(got_body, JSONResponse):
                         return got_body
                     data = got_body

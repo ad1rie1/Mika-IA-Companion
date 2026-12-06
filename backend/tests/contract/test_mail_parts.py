@@ -1,7 +1,8 @@
 """Les pièces d'un mail, gardées avec lui (ADR 0172).
 
 - **lire** : ``parse_parts`` rend chaque pièce jointe à son rang (celui du lien de téléchargement) et chaque image
-  intégrée que le HTML désigne par ``cid:``, avec ses octets et son Content-ID nu ;
+  intégrée que le HTML désigne par ``cid:``, avec ses octets et son Content-ID nu ; une image intégrée qui porte un
+  nom (Outlook, Apple Mail) n'est pas une pièce jointe, une image que le HTML ne désigne pas en est une (ADR 0339) ;
 - **garder** : le cache garde les octets d'une pièce une seule fois, quel que soit le nombre de mails qui la portent,
   en morceaux recollés à l'identique ; relire un mail ne réécrit rien ; une écriture sans pièces garde les siennes ;
 - **effacer** : les pièces partent avec leur mail (oubli, élagage, mail rangé ailleurs), et leurs octets quand plus
@@ -32,19 +33,21 @@ from mika.adapters.mail import client as client_module
 from mika.adapters.mail.cache import MailCache
 from mika.adapters.mail.imap import Session
 from mika.adapters.mail.models import BlobRow, PartRow
-from mika.adapters.mail.parse import attachment_files, parse, parse_parts
+from mika.adapters.mail.parse import INLINE_PIECE_MIN, attachment_files, parse, parse_parts
 from mika.ports.mail import PIECES_MAX, Attachment, File, Sent
 from tests.fixtures.mail_servers import Imap, Smtp, serve
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"logo" * 50
 PDF = b"%PDF-1.7\x00\xff devis"
+PHOTO = b"GIF89a-photo"
 NOW = datetime(2026, 9, 28, 12, tzinfo=UTC)
 
 
 def rich(mid: str = "<logo@exemple.fr>", *, sender: str = "Alice <alice@exemple.fr>", pdf: bytes = PDF,
          date: str = "Mon, 28 Sep 2026 10:00:00 +0200") -> bytes:
-    """Un mail HTML avec son logo intégré (``cid:``), une pièce jointe, et une image intégrée à la façon d'Outlook
-    (un nom de fichier et un Content-ID : une pièce jointe que le HTML désigne aussi)."""
+    """Un mail HTML avec son logo intégré (``cid:``), une image intégrée à la façon d'Outlook (un nom de fichier et un
+    Content-ID que le HTML désigne : intégrée, pas jointe — ADR 0339), et deux pièces jointes : une photo qui porte un
+    Content-ID que le HTML ne désigne pas, et un devis."""
     m = EmailMessage()
     m["From"], m["To"], m["Subject"], m["Message-ID"], m["Date"] = sender, "mika@exemple.fr", "Signature", mid, date
     m.set_content("Bonjour")
@@ -54,6 +57,7 @@ def rich(mid: str = "<logo@exemple.fr>", *, sender: str = "Alice <alice@exemple.
     html.add_related(PNG, "image", "png", cid="<Logo.1@Exemple.fr>")
     html.add_related(b"GIF89a-bandeau", "image", "gif", cid="<image001.png@01DA>", filename="image001.gif",
                      disposition="inline")
+    m.add_attachment(PHOTO, maintype="image", subtype="gif", filename="photo.gif", cid="<Photo@01DA>")
     m.add_attachment(pdf, maintype="application", subtype="pdf", filename="devis été.pdf")
     return bytes(m)
 
@@ -84,14 +88,53 @@ def test_reading_gives_each_attachment_at_its_rank_and_each_inline_image():
     raw = rich()
     mail, parts = parse_parts(raw, account="pro", complete=True)
     assert mail == parse(raw, account="pro", complete=True)
-    assert [a.name for a in mail.attachments] == ["image001.gif", "devis été.pdf"]
+    assert [a.name for a in mail.attachments] == ["photo.gif", "devis été.pdf"]
     attached = [p for p in parts if p.position >= 0]
     assert [(p.position, p.name, p.mime, p.data) for p in attached] == [
-        (0, "image001.gif", "image/gif", b"GIF89a-bandeau"), (1, "devis été.pdf", "application/pdf", PDF)]
+        (0, "photo.gif", "image/gif", PHOTO), (1, "devis été.pdf", "application/pdf", PDF)]
     assert [f.data for f in attachment_files(raw)] == [p.data for p in attached]  # le même rang que le téléchargement
-    assert attached[0].content_id == "image001.png@01da"  # nu, en minuscules
-    inline = [p for p in parts if p.position < 0]
-    assert [(p.mime, p.content_id, p.data) for p in inline] == [("image/png", "logo.1@exemple.fr", PNG)]
+    assert attached[0].content_id == "photo@01da"  # nu, en minuscules
+    inline = [p for p in parts if p.position < 0]  # l'image nommée d'Outlook est intégrée, pas jointe (ADR 0339)
+    assert [(p.mime, p.content_id, p.data) for p in inline] == [("image/png", "logo.1@exemple.fr", PNG),
+                                                                ("image/gif", "image001.png@01da", b"GIF89a-bandeau")]
+
+
+def test_a_heavy_photo_pasted_in_the_body_stays_an_attachment():
+    """Une photo collée dans le corps (iPhone, Gmail : intégrée, nommée, désignée par ``cid:``) reste une pièce jointe
+    qu'elle regarde et qu'un transfert emporte ; seule une petite image (un logo de signature) n'est qu'intégrée."""
+    photo = b"\xff\xd8\xff" + bytes(INLINE_PIECE_MIN)
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"], m["Message-ID"] = "Alice <alice@exemple.fr>", "mika@exemple.fr", "Vu", "<p@x>"
+    m.set_content("Regarde")
+    m.add_alternative('<p>Regarde</p><img src="cid:IMG_1234@ios">', subtype="html")
+    m.get_payload()[1].add_related(photo, "image", "jpeg", cid="<IMG_1234@ios>", filename="IMG_1234.jpeg",
+                                   disposition="inline")
+    mail, parts = parse_parts(bytes(m), account="pro", complete=True)
+    assert [a.name for a in mail.attachments] == ["IMG_1234.jpeg"]
+    assert [(p.position, p.content_id) for p in parts] == [(0, "img_1234@ios")]  # la liseuse l'affiche par son cid
+
+
+def test_a_named_version_of_an_alternative_stays_the_body():
+    """Un HTML nommé dans une alternative (``text/html; name=…``, sans « joint ») est le corps, pas une pièce."""
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"], m["Message-ID"] = "Alice <alice@exemple.fr>", "mika@exemple.fr", "Vu", "<n@x>"
+    m.set_content("Bonjour en texte")
+    m.add_alternative("<p>Bonjour en <b>HTML</b></p>", subtype="html")
+    m.get_payload()[1].set_param("name", "message.html")
+    mail = parse(bytes(m), account="pro", complete=True)
+    assert mail.attachments == () and mail.has_html and "Bonjour en texte" in mail.body
+
+
+def test_an_outlook_invitation_is_one_piece():
+    """Outlook envoie l'invitation deux fois : la version de l'alternative et ``invite.ics``, au même contenu."""
+    ics = "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nSUMMARY:Point\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"], m["Message-ID"] = "Alice <alice@exemple.fr>", "mika@exemple.fr", "Point", "<i@x>"
+    m.set_content("Une invitation")
+    m.add_alternative(ics, subtype="calendar", params={"method": "REQUEST"})
+    m.add_attachment(ics.encode(), maintype="application", subtype="ics", filename="invite.ics")
+    mail = parse(bytes(m), account="pro", complete=True)
+    assert [(a.name, a.mime) for a in mail.attachments] == [("invite.ics", "application/ics")]
 
 
 # ── garder ──────────────────────────────────────────────────────────────────
@@ -102,14 +145,15 @@ def test_the_cache_keeps_each_part_once_and_serves_it_back(cache):
     store(cache, rich(), 7, folder="Archives")  # le même mail dans un autre dossier
     store(cache, rich("<autre@exemple.fr>", sender="Bob <bob@exemple.fr>"), 2)  # même logo, même devis
     assert first.parts_kept and cache.one(first.ref).parts_kept
-    assert kept(cache) == (9, 3)  # trois pièces par mail ; trois contenus
+    assert kept(cache) == (12, 4)  # quatre pièces par mail ; quatre contenus
     found = cache.part(first.ref, 1)
     assert (found.name, found.mime, found.data) == ("devis été.pdf", "application/pdf", PDF)
     assert cache.part(first.ref, 2) is None
-    assert [f.name for f in cache.files(first.ref, 2)] == ["image001.gif", "devis été.pdf"]
+    assert [f.name for f in cache.files(first.ref, 2)] == ["photo.gif", "devis été.pdf"]
     assert cache.files(first.ref, 3) is None  # il en manque une : on ne transfère pas un mail amputé
     assert sorted(cache.inline(first.ref)) == [("image001.png@01da", "image/gif", b"GIF89a-bandeau"),
-                                               ("logo.1@exemple.fr", "image/png", PNG)]
+                                               ("logo.1@exemple.fr", "image/png", PNG),
+                                               ("photo@01da", "image/gif", PHOTO)]
 
 
 def test_bytes_are_cut_into_chunks_and_glued_back(cache, monkeypatch):
@@ -126,9 +170,9 @@ def test_rereading_rewrites_no_bytes_and_a_store_without_parts_keeps_them(cache)
     event.listen(cache._engine, "before_execute", lambda _c, element, *_a: written.append(str(element).lower()))
     store(cache, rich(), 1)  # relu à l'identique
     assert not [w for w in written if w.startswith(("insert into blobs", "delete from blobs"))]
-    assert kept(cache) == (3, 3)
+    assert kept(cache) == (4, 4)
     cache.store(replace(cache.one(first.ref), seen=True), 1)  # les drapeaux, sans les pièces
-    assert kept(cache) == (3, 3) and cache.part(first.ref, 1).data == PDF and cache.one(first.ref).seen
+    assert kept(cache) == (4, 4) and cache.part(first.ref, 1).data == PDF and cache.one(first.ref).seen
 
 
 # ── effacer ─────────────────────────────────────────────────────────────────
@@ -138,7 +182,7 @@ def test_parts_leave_with_their_mail_and_their_bytes_with_the_last_of_them(cache
     alice = store(cache, rich(), 1)
     bob = store(cache, rich("<b@exemple.fr>", sender="Bob <bob@exemple.fr>", pdf=b"%PDF autre"), 2)
     cache.forget("bob@exemple.fr")
-    assert cache.part(bob.ref, 1) is None and kept(cache) == (3, 3)  # le logo partagé reste : Alice le porte
+    assert cache.part(bob.ref, 1) is None and kept(cache) == (4, 4)  # le logo partagé reste : Alice le porte
     assert cache.part(alice.ref, 1).data == PDF
     cache.forget_uids("pro", "INBOX", [1])  # rangé ailleurs par un autre client
     assert kept(cache) == (0, 0)
@@ -159,7 +203,7 @@ def test_a_too_big_part_stays_on_the_server(cache, monkeypatch):
 
 def test_beyond_the_bound_the_oldest_mails_give_up_their_bytes(cache, monkeypatch):
     ancient = b"%PDF ancien" + b"x" * 500
-    monkeypatch.setattr(cache_module, "KEPT_MAX", len(PNG) + len(b"GIF89a-bandeau") + len(ancient) + 5)
+    monkeypatch.setattr(cache_module, "KEPT_MAX", len(PNG) + len(b"GIF89a-bandeau") + len(PHOTO) + len(ancient) + 5)
     old = store(cache, rich("<vieux@exemple.fr>", pdf=ancient, date="Mon, 21 Sep 2026 10:00:00 +0200"), 1)
     assert cache.part(old.ref, 1).data == ancient  # sous la borne : gardé
     new = store(cache, rich("<neuf@exemple.fr>", pdf=b"%PDF recent"), 2)
@@ -233,9 +277,9 @@ def test_a_polled_mail_serves_its_parts_without_the_server(tmp_path, servers):
     m = asyncio.run(box.fetch_new(10))[0]
     del Imap.boxes["INBOX"].mails[3]  # plus sur le serveur
     assert asyncio.run(box.file(m.ref, "1")).data == PDF
-    assert {c for c, _, _ in box.inline_images(m.ref)} == {"logo.1@exemple.fr", "image001.png@01da"}
+    assert {c for c, _, _ in box.inline_images(m.ref)} == {"logo.1@exemple.fr", "image001.png@01da", "photo@01da"}
     asyncio.run(box.forward(m.ref, "dest@exemple.fr", "Tr : Signature", "Pour toi."))
-    assert [f.data for f in attachment_files(Smtp.received[-1][2])] == [b"GIF89a-bandeau", PDF]
+    assert [f.data for f in attachment_files(Smtp.received[-1][2])] == [PHOTO, PDF]
     with pytest.raises(FileNotFoundError):  # le message entier, lui, reste au serveur
         asyncio.run(box.file(m.ref, "source"))
     box._cache.close()
@@ -249,7 +293,7 @@ def test_a_mail_kept_before_its_parts_rereads_them(tmp_path, servers):
                              parts_kept=False), 3)  # le cache d'avant : le mail, sans ses pièces
     assert not box.cached_one(m.ref).parts_kept and box.inline_images(m.ref) == ()
     again = asyncio.run(box.reread(m.ref))
-    assert again.parts_kept and box.cached_one(m.ref).parts_kept and len(box.inline_images(m.ref)) == 2
+    assert again.parts_kept and box.cached_one(m.ref).parts_kept and len(box.inline_images(m.ref)) == 3
     assert not Imap.boxes["INBOX"].mails[3][0]  # relire ne marque pas lu
     box._cache.close()
 
@@ -283,12 +327,30 @@ def test_a_mail_sent_with_pieces_keeps_them_apart_and_hides_its_blind_copy(tmp_p
     box._cache.close()
 
 
+def test_a_piece_reread_on_the_server_is_found_by_its_name_and_type_not_its_rank(tmp_path, servers):
+    """Ses octets pas gardés ici, une pièce se relit sur le serveur : celle que le cache liste, par son nom et son type
+    — la lecture a pu changer depuis son arrivée, et les rangs avec elle (ADR 0339)."""
+    box = box_for(tmp_path, *servers)
+    m = asyncio.run(box.fetch_new(10))[0]
+    box._cache.reset_folder("pro", "INBOX")
+    raw = Imap.boxes["INBOX"].mails[3][1]
+    box._cache.store(replace(parse(raw, account="pro", folder="INBOX", complete=True),
+                             attachments=(Attachment("devis été.pdf", "application/pdf", len(PDF)),)), 3)
+    assert asyncio.run(box.file(m.ref, "0")).data == PDF  # au rang 0 du serveur : la photo
+    box._cache.reset_folder("pro", "INBOX")
+    box._cache.store(replace(parse(raw, account="pro", folder="INBOX", complete=True),
+                             attachments=(Attachment("devis été.pdf", "application/pdf", len(PDF)),)), 3)
+    asyncio.run(box.forward(m.ref, "dest@exemple.fr", "Tr : Signature", "Pour toi."))
+    assert [f.data for f in attachment_files(Smtp.received[-1][2])] == [PDF]
+    box._cache.close()
+
+
 def test_a_forward_adds_its_pieces_to_those_of_the_original(tmp_path, servers):
     box = box_for(tmp_path, *servers)
     m = asyncio.run(box.fetch_new(10))[0]
     asyncio.run(box.forward(m.ref, "dest@exemple.fr", "Tr : Signature", "Pour toi.",
                             files=(File("en-plus.txt", "text/plain", b"mot"),)))
-    assert [f.data for f in attachment_files(Smtp.received[-1][2])] == [b"GIF89a-bandeau", PDF, b"mot"]
+    assert [f.data for f in attachment_files(Smtp.received[-1][2])] == [PHOTO, PDF, b"mot"]
     box._cache.close()
 
 

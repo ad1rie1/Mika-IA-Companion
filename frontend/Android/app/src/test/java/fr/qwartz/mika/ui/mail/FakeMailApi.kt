@@ -46,6 +46,10 @@ class FakeMailApi : MailApi(MoiApi(OkHttpClient(), { null }, {})) {
 
     /** Les appels, dans l'ordre (« reply », « draftSend:d1 », « messages:1:50 », « tidy:move:INBOX »…). */
     val calls = mutableListOf<String>()
+    /** La clé de chaque envoi d'un mail nouveau (`/mail/send`), dans l'ordre. */
+    val sendKeys = mutableListOf<String?>()
+    /** La clé de chaque envoi d'un brouillon (`/mail/draft/send`), dans l'ordre. */
+    val draftSendKeys = mutableListOf<String?>()
     /** Combien de fois les boîtes se sont lues, et quels mails (à part de [calls], que d'autres tests comparent). */
     var boxesReads = 0
     val messageReads = mutableListOf<String>()
@@ -100,6 +104,7 @@ class FakeMailApi : MailApi(MoiApi(OkHttpClient(), { null }, {})) {
 
     override suspend fun send(box: String, mail: Outgoing, files: List<OutgoingPiece>, key: String?): MoiApi.Result<MailDone> {
         calls += "send:$box"
+        sendKeys += key
         return answer("send", sendResult)
     }
 
@@ -115,6 +120,7 @@ class FakeMailApi : MailApi(MoiApi(OkHttpClient(), { null }, {})) {
 
     override suspend fun draftSend(id: String, seen: String, key: String?): MoiApi.Result<MailDone> {
         calls += "draftSend:$id"
+        draftSendKeys += key
         return answer("send", sendResult)
     }
 

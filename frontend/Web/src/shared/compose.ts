@@ -215,7 +215,7 @@ export function openAsk(opts: {
     ok.disabled = true;
     try {
       const message = await opts.submit(text);
-      closeModal();
+      closeModal(el);
       if (message) toast(message, { mika: opts.mika, ico: opts.mika ? "sparkle" : "check" });
     } catch (err) {
       ok.disabled = false;

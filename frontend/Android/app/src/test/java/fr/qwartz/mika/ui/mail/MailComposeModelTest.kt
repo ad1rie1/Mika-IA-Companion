@@ -9,6 +9,7 @@ import fr.qwartz.mika.data.moi.mail.MailDraft
 import fr.qwartz.mika.data.moi.mail.MailFull
 import fr.qwartz.mika.data.moi.mail.MailNotices
 import fr.qwartz.mika.data.moi.mail.MailPerson
+import fr.qwartz.mika.data.moi.mail.OutgoingPiece
 import fr.qwartz.mika.data.moi.mail.UnsentMails
 import fr.qwartz.mika.ui.Route
 import fr.qwartz.mika.ui.shell.Load
@@ -21,6 +22,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -64,8 +66,8 @@ class MailComposeModelTest {
     )
 
     /** Une réponse à A, son brouillon repris par « Préremplir » (il attend). */
-    private suspend fun TestScope.replyFromHerDraft() {
-        api.drafts = listOf(herDraft)
+    private suspend fun TestScope.replyFromHerDraft(d: MailDraft = herDraft) {
+        api.drafts = listOf(d)
         api.prefillResult = MoiApi.Result.Ok(MailDone(ok = true, draft = "d1", message = "Son brouillon attend déjà."))
         vm.prepare(replyA, "v1")
         advanceUntilIdle()
@@ -220,6 +222,122 @@ class MailComposeModelTest {
         assertNull(vm.finished("v2").next())
         assertEquals("Parti.", notices.flow.next())
         assertEquals("", vm.subject)
+    }
+
+    // ── ce qui part, et sa clé ──
+
+    @Test fun `une entrée qui n'est pas une adresse reste tapée et rien ne part, les adresses à côté deviennent des puces`() = runTest {
+        vm.prepare(fresh, "v1")
+        advanceUntilIdle()
+        vm.type(RecipientField.TO, "paul@x.fr, Paul")
+        vm.editSubject("Facture")
+        vm.editBody("Voici.")
+        send()
+        advanceUntilIdle()
+        assertEquals(listOf("paul@x.fr"), vm.to.map { it.address })
+        assertEquals("Paul", vm.typedOf(RecipientField.TO))
+        assertEquals("« Paul » n'est pas une adresse.", vm.problem)
+        assertFalse(api.calls.any { it.startsWith("send:") })
+        // corrigée, elle part
+        vm.type(RecipientField.TO, "paul.martin@x.fr")
+        send()
+        advanceUntilIdle()
+        assertEquals(listOf("paul@x.fr", "paul.martin@x.fr"), vm.to.map { it.address })
+        assertEquals(1, api.calls.count { it.startsWith("send:") })
+    }
+
+    @Test fun `une panne du serveur ou d'une passerelle (5xx) garde la clé - le redire ne le refait pas`() = runTest {
+        vm.prepare(fresh, "v1")
+        advanceUntilIdle()
+        vm.type(RecipientField.TO, "paul@x.fr,")
+        vm.editSubject("Facture")
+        vm.editBody("Voici.")
+        api.sendResult = MoiApi.Result.Failed(MoiError(504, "Le serveur a mis trop de temps."))
+        send()
+        advanceUntilIdle()
+        api.sendResult = MoiApi.Result.Failed(MoiError(400, "Refusé."))
+        send()
+        advanceUntilIdle()
+        // un refus consomme la clé : la suivante est neuve
+        api.sendResult = MoiApi.Result.Ok(MailDone(ok = true, message = "Parti."))
+        send()
+        advanceUntilIdle()
+        assertEquals(3, api.sendKeys.size)
+        assertEquals(api.sendKeys[0], api.sendKeys[1])
+        assertTrue(api.sendKeys[2] != api.sendKeys[1])
+    }
+
+    @Test fun `retouché après une panne (5xx) - une autre clé, la version retouchée part au lieu d'un « déjà envoyé »`() = runTest {
+        vm.prepare(fresh, "v1")
+        advanceUntilIdle()
+        vm.type(RecipientField.TO, "paul@x.fr,")
+        vm.editSubject("Facture")
+        vm.editBody("Voici.")
+        api.sendResult = MoiApi.Result.Failed(MoiError(504, "Le serveur a mis trop de temps."))
+        send()
+        advanceUntilIdle()
+        vm.editBody("Voici la facture corrigée.")
+        send()
+        advanceUntilIdle()
+        // redit tel quel après une autre panne : la même que la version retouchée
+        send()
+        advanceUntilIdle()
+        assertEquals(3, api.sendKeys.size)
+        assertNotEquals(api.sendKeys[0], api.sendKeys[1])
+        assertEquals(api.sendKeys[1], api.sendKeys[2])
+    }
+
+    @Test fun `De d'une réponse reprise de son brouillon - sa voix quand elle part par lui, ton nom sinon`() = runTest {
+        replyFromHerDraft(herDraft.copy(from = MailPerson("Mika (pour Adrien)", "moi@atelier.fr")))
+        assertTrue(vm.throughDraft)
+        assertEquals("\"Mika (pour Adrien)\" <moi@atelier.fr>", vm.sender)
+        // l'état sauvé de l'écran le garde
+        assertEquals("\"Mika (pour Adrien)\" <moi@atelier.fr>", vm.savedState("v1")?.draftFrom)
+        // une copie cachée : c'est ta réponse qui part (son brouillon est refusé), sous ce que porte la boîte
+        vm.type(RecipientField.BCC, "marc@x.fr,")
+        assertFalse(vm.throughDraft)
+        assertEquals("moi@atelier.fr", vm.sender)
+        vm.remove(RecipientField.BCC, vm.bcc.single())
+        assertEquals("\"Mika (pour Adrien)\" <moi@atelier.fr>", vm.sender)
+        // « Effacer » ce qu'elle avait écrit : ta réponse, à ton nom
+        vm.dropDraft()
+        assertEquals("moi@atelier.fr", vm.sender)
+    }
+
+    @Test fun `un lien mailto - un mail nouveau, ses destinataires, sa copie, son objet, son texte posés`() = runTest {
+        vm.prepare(Route.MailCompose(to = "Paul <paul@x.fr>, anne@x.fr", cc = "marc@x.fr, paul@x.fr", subject = "Bonjour", body = "Texte"), "v1")
+        advanceUntilIdle()
+        assertTrue(vm.setup is Load.Ready)
+        assertEquals(listOf(MailPerson("Paul", "paul@x.fr"), MailPerson("", "anne@x.fr")), vm.to.toList())
+        assertEquals(listOf("marc@x.fr"), vm.cc.map { it.address })
+        assertTrue(vm.showCc)
+        assertEquals("Bonjour", vm.subject)
+        assertEquals("Texte", vm.body)
+    }
+
+    @Test fun `le processus tué pendant qu'on écrit - l'état sauvé de l'écran rend ce qui était écrit`() = runTest {
+        vm.prepare(fresh, "v1")
+        advanceUntilIdle()
+        // rien de tapé, rien de gardé
+        assertNull(vm.savedState("v1"))
+        vm.type(RecipientField.TO, "paul@x.fr,")
+        vm.type(RecipientField.CC, "ann")
+        vm.editSubject("Facture")
+        vm.editBody("Voici.")
+        val piece = OutgoingPiece("plan.pdf", "application/pdf", 3_000, source = "content://docs/plan") { error("lu au départ") }
+        vm.addPicked(listOf(piece), "")
+        val saved = vm.savedState("v1")!!
+        assertNull(vm.savedState("autre visite"))
+        // un autre processus : un modèle neuf, la session vide, la même visite (la pile revenue)
+        val again = main.model { MailComposeViewModel(MailDeps(api, unsent = UnsentMails(), notices = notices)) }
+        again.prepare(fresh, "v1", saved.unsent { OutgoingPiece(it.name, it.mime, it.size, source = it.uri) { error("lu au départ") } })
+        advanceUntilIdle()
+        assertEquals(listOf("paul@x.fr"), again.to.map { it.address })
+        assertEquals("ann", again.typedOf(RecipientField.CC))
+        assertEquals("Facture", again.subject)
+        assertEquals("Voici.", again.body)
+        assertEquals(listOf("content://docs/plan"), again.pieces.map { it.source })
+        assertTrue(again.touched)
     }
 
     @Test fun `parti, l'écran de son envoi revient en arrière`() = runTest {

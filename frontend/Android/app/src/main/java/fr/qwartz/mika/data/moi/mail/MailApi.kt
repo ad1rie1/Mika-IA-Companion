@@ -16,11 +16,13 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
 
-/** Une pièce qu'on joint à un mail qui part : son nom, son type, sa taille, et son contenu, lu au moment de partir. */
+/** Une pièce qu'on joint à un mail qui part : son nom, son type, sa taille, et son contenu, lu au moment de partir.
+ *  [source] : l'adresse du document choisi (`content://…`), de quoi la rejoindre après la mort du processus. */
 class OutgoingPiece(
     override val name: String,
     val mime: String,
     override val size: Long,
+    val source: String? = null,
     val body: () -> RequestBody,
 ) : Sized
 

@@ -1,7 +1,8 @@
 """Courrier › Paramètres (ADR 0173) : les réglages du courrier vivent dans le Courrier, derrière le bouton en haut à
 droite — ses boîtes en cartes, une boîte sur sa page, et les paramètres généraux du courrier (relevé, ce qu'elle en
 dit, ses brouillons). Ce qui s'y enregistre passe par les réglages et les paramètres, comme ailleurs ; un formulaire
-refusé se remontre dans le Courrier, et l'ancienne adresse (Réglages › Plugins › Boîtes aux lettres) y mène."""
+refusé se remontre dans le Courrier, et l'ancienne adresse (Réglages › Plugins › Boîtes aux lettres) y mène. Une
+boîte retirée, d'ici ou par ``mika mail remove``, emporte ce qui était gardé d'elle (ADR 0339)."""
 
 from __future__ import annotations
 
@@ -11,11 +12,15 @@ from types import SimpleNamespace
 
 import pytest
 
+from mika.adapters.mail.cache import MailCache
 from mika.adapters.signin.microsoft import DEFAULT_APPLICATION
+from mika.app import cli, schema
 from mika.app.connections import ConnectionSettings
 from mika.app.domains.mail.settings import MailSettings
 from mika.inspector.catalog import Builtin, Destination, NavGroup, check
 from mika.kernel.registry import CompositionError
+from mika.ports.mail import Mail
+from mika.sim.outside import FakeMail
 from tests.fixtures.console_html import ConsoleHTML
 from tests.protocol.test_web import bootstrap, world  # noqa: F401 — fixture partagée
 
@@ -113,7 +118,9 @@ def test_a_mailbox_form_shows_what_serves_and_follows_the_changes(world):  # noq
                      r'value="voice">', edit)
     assert re.search(r'data-only="voice=elle;smtp_host!=">\s*<input type="hidden" name="_champs" '
                      r'value="sender_name">', edit)
-    assert re.search(r'data-only="voice=assistante\|proprietaire;smtp_host!=" hidden>', edit)
+    # ton nom, sous lequel part ce que tu écris toi-même : quelle que soit sa voix (ADR 0339)
+    assert re.search(r'data-only="smtp_host!=">\s*<input type="hidden" name="_champs" value="display_name">', edit)
+    assert "voice=assistante|proprietaire" not in edit
     assert re.search(r'<p class="now-muted mailset-waiting" data-only="smtp_host=" hidden>', edit)
     assert "data-new" not in edit
 
@@ -250,3 +257,38 @@ def test_the_microsoft_application_of_the_instance_is_set_beside_the_boxes(world
     assert post(client, SAVE, {**field, "microsoft_app": ""}).status_code == 200
     assert client.portal.call(live.settings.of(ConnectionSettings).own_microsoft_application) == ""
     assert client.portal.call(live.settings.of(ConnectionSettings).microsoft_application) == DEFAULT_APPLICATION
+
+
+def test_a_mailbox_removed_here_takes_what_was_kept_of_it(world):  # noqa: F811
+    client, live, _ = world
+    bootstrap(client)
+    post(client, SAVE, ACCOUNT)
+    post(client, SAVE, {**ACCOUNT, "_cle": "pro", "label": "Pro", "address": "pro@exemple.org"})
+    box = live.kernel.ports["mail"] = FakeMail()
+    for key in ("perso", "pro"):
+        box.deliver(Mail(f"<{key}@exemple.org>", "Alice <alice@exemple.org>", "alice@exemple.org", "Bonjour", 0, "Texte",
+                         account=key))
+    gone = post(client, SAVE, {"_section": "courrier", "_supprimer": "accounts", "_cle": "perso"})
+    assert gone.status_code == 200
+    assert set(client.portal.call(live.settings.of(MailSettings).email).accounts) == {"pro"}
+    assert [m.account for m in box.inbox] == ["pro"]  # le courrier gardé de « perso » est parti avec elle
+
+
+def test_the_command_that_removes_a_mailbox_takes_what_was_kept_of_it(tmp_path):
+    data = tmp_path / "data"
+    for key in ("perso", "pro"):
+        assert cli.main(["--data", str(data), "mail", "set", "--compte", key, "--address", f"{key}@exemple.org",
+                         "--imap-host", "imap.exemple.org", "--user", key]) == 0
+    cache = MailCache(schema.targets(data)["mail"])
+    try:
+        for key in ("perso", "pro"):
+            cache.store(Mail(f"<{key}@exemple.org>", "Alice <alice@exemple.org>", "alice@exemple.org", "Bonjour", 0,
+                             "Texte", account=key, folder="INBOX"), 1)
+    finally:
+        cache.close()
+    assert cli.main(["--data", str(data), "mail", "remove", "--compte", "perso"]) == 0
+    cache = MailCache(schema.targets(data)["mail"])
+    try:
+        assert cache.one("perso:<perso@exemple.org>") is None and cache.one("pro:<pro@exemple.org>") is not None
+    finally:
+        cache.close()

@@ -158,7 +158,7 @@ export function openCategory(cat: VaultCategory | null, people: readonly Person[
         for (const s of shares) await shareCategory(done.category.id, s.person, s.level);
         toast(done.message, { ico: "check" });
       }
-      closeModal();
+      closeModal(el);
       hooks.changed();
     } catch (err) {
       busy = false;
@@ -224,7 +224,7 @@ export function openShare(x: VaultSheet, people: readonly Person[], cardHours: n
     busy = true;
     try {
       const done = how === "carte" ? await giveCard(x.id, person) : await shareEntry(x.id, person, how);
-      closeModal();
+      closeModal(el);
       toast(done.message, { ico: how === "carte" ? "clock" : "user-plus" });
       hooks.changed();
     } catch (err) {
@@ -279,7 +279,8 @@ export function openVersions(x: VaultSheet, now: number, hooks: VersionsHooks): 
       const v = x.versions_list.find((y) => y.id === Number(s.dataset.vRestore));
       if (!v) return;
       const sure = await confirmModal({ title: `Restaurer la version ${v.number} ?`, text: "Elle redevient la valeur ; celle d'aujourd'hui va dans les versions.", ok: "Restaurer" });
-      if (sure) await hooks.restore(v.id);
+      // restaurée : sa fenêtre se ferme, jamais une autre ouverte depuis par-dessus
+      if (sure && (await hooks.restore(v.id))) closeModal(el);
     }
   });
   return paint;
@@ -442,7 +443,7 @@ export function openImport(summary: VaultSummary, hooks: ImportHooks): void {
         paintPlan();
       } else {
         const done = await importApply(file, password(), plan());
-        closeModal();
+        closeModal(el);
         toast(`${done.message}${done.duplicates ? ` ${done.duplicates} doublon${done.duplicates > 1 ? "s" : ""} à revoir.` : ""}`, { ico: "upload", duration: 5000 });
         hooks.done();
       }

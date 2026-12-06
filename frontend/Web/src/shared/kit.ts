@@ -274,7 +274,7 @@ export function confirmModal(opts: ConfirmOptions): Promise<boolean> {
     });
     el.querySelector("[data-ok]")?.addEventListener("click", () => {
       answered = true;
-      closeModal();
+      closeModal(el);
       resolve(true);
     });
     // fermée autrement (Annuler, Échap, le fond) : non

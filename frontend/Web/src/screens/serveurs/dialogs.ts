@@ -341,7 +341,7 @@ export function openMachineForm(opts: MachineFormOptions, keep?: { draft: Machin
         }
         toast(`« ${x.name.trim()} » enregistrée`, { ico: "server" });
       }
-      closeModal();
+      closeModal(el);
       opts.done(id);
     } catch (err) {
       busy(el, false);
@@ -384,7 +384,7 @@ export function openAccountForm(m: MachineDetail, account: ServerAccount | null,
       if (a) await editAccount(m.id, a.id, { user, entry, note, ...(m.can.people_only ? { people_only } : {}) });
       else await createAccount(m.id, { user, entry, people_only, note }, newNonce());
       toast(a ? "Compte enregistré" : `Compte « ${user} » ajouté`, { ico: "user" });
-      closeModal();
+      closeModal(el);
       done();
     } catch (err) {
       busy(el, false);
@@ -431,7 +431,7 @@ function keyReady(entry: VaultEntry, opts: KeyOptions, title: string): void {
     toast(ok ? `Copié : ${what ? "la clé publique" : "la commande"}` : "Le navigateur n'a pas permis de copier.", { ico: ok ? "copy" : "alert" });
   })());
   on(el.parentElement!, "[data-sv-g-done]", "click", () => {
-    closeModal();
+    closeModal(el);
     opts.then?.(entry);
   });
 }
@@ -592,7 +592,7 @@ export function openShare(m: MachineDetail, done: () => void): void {
     try {
       await shareMachine(m.id, person, level, account);
       toast(`Partagée avec ${people.find((p) => p.person === person)?.name ?? "elle"}`, { ico: "user-plus" });
-      closeModal();
+      closeModal(el);
       done();
     } catch (err) {
       busy(el, false);
@@ -629,7 +629,7 @@ export function openProcedureForm(m: MachineDetail, p: Procedure | null, done: (
     try {
       const got = p ? await editProcedure(p.id, { name, steps, account, why }) : await createProcedure(m.id, { name, steps, account, why }, nonce);
       toast(got.procedure.state === "proposee" ? `Enregistrée : elle attend ${owner ? "ta validation" : "sa validation"}` : "Enregistrée", { ico: "list-check" });
-      closeModal();
+      closeModal(el);
       done(got.procedure.id);
     } catch (err) {
       busy(el, false);
@@ -653,7 +653,7 @@ export function openProcedureHour(p: Procedure, done: () => void): void {
     try {
       await setProcedureHour(p.id, at);
       toast(at === null ? "À la demande seulement" : `Chaque jour à ${dailyWords(at)}`, { ico: "clock" });
-      closeModal();
+      closeModal(el);
       done();
     } catch (err) {
       busy(el, false);
@@ -681,7 +681,7 @@ export function openSensitiveAdd(m: MachineDetail, done: () => void): void {
     try {
       await addSensitive(m.id, pattern, why);
       toast(`« ${pattern} » passe désormais par ta carte sur ${m.key}`, { ico: "shield" });
-      closeModal();
+      closeModal(el);
       done();
     } catch (err) {
       busy(el, false);

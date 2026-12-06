@@ -6,7 +6,7 @@ import { fetchContacts, MAIL_LIMITS, type Contact, type Person } from "../api/ma
 import { $, $$, h } from "../shell/dom";
 import { toast } from "../shell/float";
 import { ico } from "../shell/icons";
-import { avatar, parseAddresses, personName } from "./people";
+import { avatar, personName, splitAddresses } from "./people";
 import { chars } from "./text";
 
 /** Un destinataire en puce (son adresse dans `data-addr`). */
@@ -36,11 +36,31 @@ const SUGGESTED = 6;
 
 /** Les puces d'un champ (`to`, `cc`, `bcc`) sous `root`, plus ce qui est tapé et vaut une adresse. */
 export function readRecipients(root: ParentNode, field: "to" | "cc" | "bcc"): Person[] {
+  return recipientsOf(root, field).people;
+}
+
+/** Les puces d'un champ seules (sans ce qui est encore tapé). */
+export function chipsOf(root: ParentNode, field: "to" | "cc" | "bcc"): Person[] {
   const box = $<HTMLElement>(`[data-rcpt="${field}"]`, root);
   if (!box) return [];
-  const chips = $$<HTMLElement>(".chip[data-addr]", box).map((c) => ({ name: c.dataset.name ?? "", address: c.dataset.addr ?? "" }));
-  const typed = parseAddresses($<HTMLInputElement>("[data-ac]", box)?.value ?? "");
-  return [...chips, ...typed];
+  return $$<HTMLElement>(".chip[data-addr]", box).map((c) => ({ name: c.dataset.name ?? "", address: c.dataset.addr ?? "" }));
+}
+
+/** Ce qui est tapé dans un champ, tel quel (pas encore en puce). */
+export function typedOf(root: ParentNode, field: "to" | "cc" | "bcc"): string {
+  return $<HTMLInputElement>(`[data-rcpt="${field}"] [data-ac]`, root)?.value ?? "";
+}
+
+/** Un champ entier : ses puces et ce qui est tapé et vaut une adresse (`people`), et ce qui est tapé et n'en est pas
+ *  une (`bad`) — à dire avant l'envoi, jamais écarté en silence. */
+export function recipientsOf(root: ParentNode, field: "to" | "cc" | "bcc"): { people: Person[]; bad: string[] } {
+  const typed = splitAddresses(typedOf(root, field));
+  return { people: [...chipsOf(root, field), ...typed.people], bad: typed.bad };
+}
+
+/** Ce qu'on dit d'une entrée qui n'est pas une adresse. */
+export function notAnAddress(bad: readonly string[]): string {
+  return bad.length > 1 ? `${bad.map((b) => `« ${b} »`).join(", ")} ne sont pas des adresses.` : `« ${bad[0] ?? ""} » n'est pas une adresse.`;
 }
 
 function container(el: Element): HTMLElement | null {
@@ -87,12 +107,13 @@ export function bindRecipients(root: HTMLElement): void {
     pending = null;
     if (refocus) input.focus();
   };
-  /** Ce qui est tapé, s'il vaut une adresse, devient une puce. */
-  const takeTyped = (input: HTMLInputElement, refocus = true): boolean => {
-    const typed = parseAddresses(input.value);
-    if (!typed.length) return false;
-    for (const p of typed) addChip(input, p, refocus);
-    return true;
+  /** Ce qui est tapé et vaut une adresse devient une puce ; ce qui n'en est pas une reste tapé, pour qu'on le corrige
+   *  (rend ce qui reste). */
+  const takeTyped = (input: HTMLInputElement, refocus = true): string[] => {
+    const typed = splitAddresses(input.value);
+    for (const p of typed.people) addChip(input, p, refocus);
+    if (typed.people.length) input.value = typed.bad.join(", ");
+    return typed.bad;
   };
 
   root.addEventListener("input", (e) => {
@@ -155,7 +176,8 @@ export function bindRecipients(root: HTMLElement): void {
       }
       if (input.value.trim() && e.key !== "Tab") {
         e.preventDefault();
-        if (!takeTyped(input)) toast(`« ${input.value.trim()} » n'est pas une adresse.`, { ico: "alert" });
+        const bad = takeTyped(input);
+        if (bad.length) toast(notAnAddress(bad), { ico: "alert" });
         return;
       }
       if (e.key === "Enter") e.preventDefault();

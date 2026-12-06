@@ -147,7 +147,8 @@ class SendKey(private val fresh: () -> String = { UUID.randomUUID().toString() }
         }
     }
 
-    /** Le serveur a répondu (fait ou refusé) : le prochain geste a sa propre clé. Une coupure du réseau garde celle-ci. */
+    /** Le serveur a répondu (fait ou refusé) : le prochain geste a sa propre clé. Une coupure du réseau garde celle-ci ;
+     *  un envoi qui a pu partir sans qu'on le sache (une panne, un 5xx) aussi : passer [MoiError.outcomeUnknown]. */
     fun settled(networkFailure: Boolean) {
         if (!networkFailure) {
             key = null

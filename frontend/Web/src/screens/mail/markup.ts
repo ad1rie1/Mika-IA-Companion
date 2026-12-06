@@ -19,6 +19,8 @@ import {
   bodyLead,
   boxTitle,
   answerable,
+  draftSender,
+  fromText,
   howLabel,
   triageLabel,
   replyTargets,
@@ -26,6 +28,7 @@ import {
   shareSentence,
   textHtml,
   type Piece,
+  type SendKey,
 } from "./format";
 
 // ── Les vues de la colonne de gauche ──────────────────────────────────
@@ -84,6 +87,11 @@ export function inboxOf(box: MailBox): MailFolder | undefined {
 }
 
 /** Le dossier « Brouillons » d'une boîte montre ses brouillons à elle ; « Envoyés », ce qui en est parti. */
+/** Ce dossier est-il la corbeille de sa boîte ? (On n'y offre pas « Corbeille ».) */
+export function inTrashFolder(box: Pick<MailBox, "folders"> | null | undefined, folder: string): boolean {
+  return !!box?.folders.some((f) => f.role === "trash" && f.name === folder);
+}
+
 export function folderView(box: MailBox, f: MailFolder): View {
   if (f.role === "sent") return { kind: "sent", box: box.key };
   if (f.role === "drafts") return { kind: "drafts", box: box.key };
@@ -132,8 +140,9 @@ function boxBlock(v: BoxView, current: string): string {
   const why = b.error || (!b.ready ? "Sa connexion n'est pas prête." : "");
   // une boîte partagée dit son niveau, et son non-lu à côté (le sien, pas le tien : il ne compte pas dans tes
   // réceptions quand on ne te la partage qu'en lecture, ADR 0200)
+  // une boîte partagée en panne le dit aussi, sans lien : ses réglages sont à son propriétaire
   const mark = shared
-    ? `<span class="tag" title="Partagée avec toi par ${h(b.owner_name)}">${ico("lock", "xs")}${h(levelTag(b.level))}</span>${unseen ? `<span class="cnt" title="Non lus dans sa réception">${unseen}</span>` : ""}`
+    ? `<span class="tag" title="Partagée avec toi par ${h(b.owner_name)}">${ico("lock", "xs")}${h(levelTag(b.level))}</span>${why ? `<span class="mb-err" title="${h(why)}">${ico("alert", "xs")}</span>` : unseen ? `<span class="cnt" title="Non lus dans sa réception">${unseen}</span>` : ""}`
     : why
       ? `<a class="mb-err" href="#parametres/comptes-mail" title="${h(why)}">${ico("alert", "xs")}</a>`
       : unseen
@@ -247,14 +256,21 @@ export function listHolds(ref: string, rows: readonly { ref: string }[], total: 
   return rows.length >= total ? false : null;
 }
 
-export function listHead(title: string, total: number, checked: number): string {
+/** Une vue qui traverse les dossiers (les suivis, ce qui attend une réponse) : un mail rangé ailleurs y reste, sa
+ *  ligne ne s'en va pas. */
+export function spansFolders(v: View): boolean {
+  return v.kind === "flagged" || v.kind === "needs_reply";
+}
+
+/** `inTrash` : la liste est la corbeille, on n'y offre pas d'y mettre. */
+export function listHead(title: string, total: number, checked: number, inTrash = false): string {
   if (checked) {
     return `<b>${checked} choisi${checked > 1 ? "s" : ""}</b><span class="grow"></span>
       <button class="btn xs" type="button" data-groupe="read">${ico("check", "xs")}Lu</button>
       <button class="btn xs icon" type="button" data-groupe="unread" title="Marquer non lus">${ico("mail", "xs")}</button>
       <button class="btn xs" type="button" data-groupe="archive">${ico("archive", "xs")}Archiver</button>
       <button class="btn xs icon" type="button" data-groupe="move" title="Déplacer dans un dossier">${ico("folder", "xs")}</button>
-      <button class="btn xs" type="button" data-groupe="trash" title="Corbeille">${ico("trash", "xs")}</button>
+      ${inTrash ? "" : `<button class="btn xs" type="button" data-groupe="trash" title="Corbeille">${ico("trash", "xs")}</button>`}
       <button class="btn xs ghost" type="button" data-groupe="none">Annuler</button>`;
   }
   return `<button class="btn sm ghost folder-pick" type="button" data-dossiers title="Boîtes et dossiers">${ico("folder", "sm")}</button>
@@ -468,7 +484,7 @@ export function readerMail(m: MailFull, v: ReaderView, fileUrl: (part: string) =
         ${c.write ? `<button class="btn sm${canAnswer ? " rd-sec" : ""}" type="button" data-act="transferer" title="Transférer">${ico("forward", "sm")}<span class="lbl">Transférer</span></button>` : ""}
         ${c.prepare && !m.sent && !v.composer ? `<button class="btn sm mika" type="button" data-act="preremplir">${ico("sparkle", "sm")}Préremplir avec Mika</button>` : ""}
         <span class="grow"></span>
-        ${c.write ? readerTidy(m) : ""}</div>`
+        ${c.write ? readerTidy(m, inTrashFolder(v.box?.box, m.folder)) : ""}</div>`
       : "";
   const summary = her?.summary ? `<span>« ${h(her.summary)} »</span>` : "";
   const draftActions = v.draft
@@ -517,13 +533,14 @@ export function readerMail(m: MailFull, v: ReaderView, fileUrl: (part: string) =
   </div>`;
 }
 
-/** Les gestes de « ranger » de la liseuse (repeints seuls quand un drapeau change). */
-export function readerTidy(m: Pick<MailFull, "seen" | "flagged">): string {
+/** Les gestes de « ranger » de la liseuse (repeints seuls quand un drapeau change) ; dans la corbeille, pas
+ *  « Corbeille ». */
+export function readerTidy(m: Pick<MailFull, "seen" | "flagged">, inTrash = false): string {
   return `<button class="btn sm icon ghost" type="button" data-act="archiver" title="Archiver">${ico("archive", "sm")}</button>
     <button class="btn sm icon ghost" type="button" data-act="lu" title="${m.seen ? "Marquer non lu" : "Marquer comme lu"}">${ico(m.seen ? "mail" : "check", "sm")}</button>
     <button class="btn sm icon ghost${m.flagged ? " on" : ""}" type="button" data-act="suivre" title="${m.flagged ? "Ne plus suivre" : "Suivre"}" aria-pressed="${m.flagged}">${ico("star", "sm")}</button>
     <button class="btn sm icon ghost" type="button" data-act="deplacer" title="Déplacer dans un dossier">${ico("folder", "sm")}</button>
-    <button class="btn sm icon ghost" type="button" data-act="corbeille" title="Corbeille">${ico("trash", "sm")}</button>`;
+    ${inTrash ? "" : `<button class="btn sm icon ghost" type="button" data-act="corbeille" title="Corbeille">${ico("trash", "sm")}</button>`}`;
 }
 
 export interface DraftReaderView {
@@ -531,6 +548,8 @@ export interface DraftReaderView {
   box: BoxView | null;
   caps: Caps;
   mobile: boolean;
+  /** Son envoi est en route : « Envoyer » attend. */
+  sending?: boolean;
 }
 
 export function readerDraft(d: MailDraft, v: DraftReaderView): string {
@@ -539,8 +558,8 @@ export function readerDraft(d: MailDraft, v: DraftReaderView): string {
   const waiting = d.state === "attend";
   const blocked = d.preview?.blocked || (waiting && d.to_fill ? "il reste des passages à compléter" : "");
   const text = d.preview?.text ?? d.body;
-  // l'expéditeur exact n'est connu que de l'aperçu (tant qu'il attend) : sinon, la boîte seule
-  const from = d.preview?.sender ?? "";
+  // l'expéditeur tel qu'il partira (sa voix) ; un serveur d'avant ne le dit que par l'aperçu : sinon, la boîte seule
+  const from = draftSender(d);
   const original = d.original
     ? `<button class="linkish" type="button" data-ouvrir-mail="${h(d.in_reply_to)}">${h(d.original.subject || "(sans objet)")}</button><span class="muted"> · ${h(d.original.from)}</span>`
     : d.in_reply_to
@@ -551,7 +570,7 @@ export function readerDraft(d: MailDraft, v: DraftReaderView): string {
     ? `<div class="rd-decide"><button class="btn sm ghost danger" type="button" data-decide="refuser">Refuser</button>
         ${d.in_reply_to ? `<button class="btn sm" type="button" data-decide="reprendre">${ico("refresh", "sm")}<span class="lbl">Lui demander de le reprendre</span></button>` : ""}
         <button class="btn sm" type="button" data-decide="retoucher">${ico("pen", "sm")}Retoucher</button><span class="grow"></span>
-        <button class="btn sm primary" type="button" data-decide="envoyer"${blocked || !d.preview ? " disabled" : ""}>${ico("send", "sm")}Envoyer</button></div>
+        <button class="btn sm primary" type="button" data-decide="envoyer"${blocked || !d.preview || v.sending ? " disabled" : ""}>${ico("send", "sm")}${v.sending ? "Envoi…" : "Envoyer"}</button></div>
       <p class="small muted">Rien ne part sans toi. Ce que tu changes, elle l'apprend : sa version et la tienne.</p>`
     : waiting
       ? `<div class="rd-shared">${ico("lock", "sm")}<span>Ce brouillon attend la décision de <b>${h(owner)}</b> : c'est le propriétaire de la boîte qui décide de ce qui en part.</span></div>`
@@ -576,8 +595,9 @@ export function readerEmpty(icon: IconName, title: string, text: string): string
 
 const RECIPIENT_LABEL = { to: "Destinataires", cc: "Copie", bcc: "Copie cachée" } as const;
 
-export function recipientField(field: "to" | "cc" | "bcc", people: readonly Person[], placeholder: string): string {
-  return `<div class="rcpt" data-rcpt="${field}">${people.map(chip).join("")}<input data-ac placeholder="${h(placeholder)}" autocomplete="off" aria-label="${RECIPIENT_LABEL[field]}"></div>`;
+/** `typed` : ce qu'on tapait dans le champ et qui n'est pas encore une puce (repeint, il reste). */
+export function recipientField(field: "to" | "cc" | "bcc", people: readonly Person[], placeholder: string, typed = ""): string {
+  return `<div class="rcpt" data-rcpt="${field}">${people.map(chip).join("")}<input data-ac placeholder="${h(placeholder)}" autocomplete="off" aria-label="${RECIPIENT_LABEL[field]}"${typed ? ` value="${h(typed)}"` : ""}></div>`;
 }
 
 /** Les pièces d'un mail qu'on écrit : une puce par fichier, qu'on retire tant qu'il n'est pas parti. */
@@ -618,14 +638,24 @@ export interface InlineReply {
   filled: string;
   sending: boolean;
   error: string;
+  /** Ce qu'on tapait dans un champ de destinataires, pas encore en puce : un repeint ne l'efface pas. */
+  typed: { to: string; cc: string; bcc: string };
+  /** Qui signe son brouillon repris (`draftSender`), quand c'est par lui qu'elle part (tu décides de ses
+   *  brouillons) ; vide : ta réponse, à ton nom. */
+  sender: string;
+  /** La clé de cet envoi, liée à ce qui part : gardée pour le même mail tant qu'on ne sait pas s'il est parti. */
+  key: SendKey;
 }
 
 export function inlineReply(c: InlineReply, box: BoxView | null, canPrepare: boolean, canCorrect = false): string {
+  // par son brouillon (sans pièce ni copie cachée), elle part dans sa voix ; sinon c'est ta réponse, à ton nom
+  const viaDraft = !!c.sender && !c.files.length && !c.bcc.length;
+  const from = viaDraft ? c.sender : box ? fromText(box.box) : "";
   return `<div class="composer rd-reply${c.filled ? " filled" : ""}" data-reply data-depot>
-    <div class="rd-reply-head"><span class="small muted">De</span><span class="small rd-reply-from" title="${box ? h(box.box.address) : ""}">${box ? `${h(box.title)} &lt;${h(box.box.address)}&gt;` : ""}</span>
-      <span class="small muted">À</span>${recipientField("to", c.to, "Ajouter…")}${c.showCc ? "" : '<button class="btn xs ghost" type="button" data-act="cc">Cc</button>'}${c.showBcc ? "" : '<button class="btn xs ghost" type="button" data-act="cci">Cci</button>'}</div>
-    ${c.showCc ? `<div class="rd-reply-head"><span class="small muted">Cc</span>${recipientField("cc", c.cc, "Copie…")}</div>` : ""}
-    ${c.showBcc ? `<div class="rd-reply-head"><span class="small muted">Cci</span>${recipientField("bcc", c.bcc, "Copie cachée…")}</div>` : ""}
+    <div class="rd-reply-head"><span class="small muted">De</span><span class="small rd-reply-from" title="${h(from)}">${h(from)}</span>
+      <span class="small muted">À</span>${recipientField("to", c.to, "Ajouter…", c.typed.to)}${c.showCc ? "" : '<button class="btn xs ghost" type="button" data-act="cc">Cc</button>'}${c.showBcc ? "" : '<button class="btn xs ghost" type="button" data-act="cci">Cci</button>'}</div>
+    ${c.showCc ? `<div class="rd-reply-head"><span class="small muted">Cc</span>${recipientField("cc", c.cc, "Copie…", c.typed.cc)}</div>` : ""}
+    ${c.showBcc ? `<div class="rd-reply-head"><span class="small muted">Cci</span>${recipientField("bcc", c.bcc, "Copie cachée…", c.typed.bcc)}</div>` : ""}
     <div class="ac-pop" data-acpop hidden></div>
     ${c.filled ? `<div class="tm-filled">${ico("sparkle", "xs")}${h(c.filled)} — relis avant d'envoyer<button type="button" class="btn xs ghost" data-act="vider">Effacer</button></div>` : ""}
     <textarea rows="5" data-rd-txt placeholder="Ta réponse…" aria-label="Ta réponse" maxlength="${MAIL_LIMITS.body}">${h(c.body)}</textarea>
@@ -651,12 +681,17 @@ export interface ComposeForm {
   attachments: number;
   /** Un brouillon qui répond à un mail : citer ou non. */
   quote: boolean | null;
+  /** La retouche d'un brouillon d'elle : l'expéditeur que son aperçu annonce (sa voix), s'il le dit. */
+  sender?: string;
 }
 
 export function composeForm(f: ComposeForm): string {
+  // ce que porte un mail écrit à la main depuis la boîte (`from`, quelle que soit sa voix) ; un brouillon d'elle
+  // retouché part tel que son aperçu l'a dit (`sender`)
+  const fixed = f.boxes.find((b) => b.box.key === f.box);
   const from = f.kind === "new"
-    ? `<select data-de aria-label="De">${f.boxes.map((b) => `<option value="${h(b.box.key)}"${b.box.key === f.box ? " selected" : ""}>${h(b.title)} &lt;${h(b.box.address)}&gt;</option>`).join("")}</select>`
-    : `<span class="cf-fixed">${h(f.boxes.find((b) => b.box.key === f.box)?.title ?? f.box)} &lt;${h(f.boxes.find((b) => b.box.key === f.box)?.box.address ?? "")}&gt;</span>`;
+    ? `<select data-de aria-label="De">${f.boxes.map((b) => `<option value="${h(b.box.key)}"${b.box.key === f.box ? " selected" : ""}>${h(fromText(b.box))}</option>`).join("")}</select>`
+    : `<span class="cf-fixed">${h(f.sender || (fixed ? fromText(fixed.box) : f.box))}</span>`;
   const showCc = f.cc.length > 0;
   // un brouillon d'elle se retouche : il part tel qu'il est lu, sans pièce ni copie cachée
   const whole = f.kind !== "edit";

@@ -6,8 +6,10 @@
 import { h } from "../../shell/dom";
 import type { IconName } from "../../shell/icons";
 import { MAIL_LIMITS, PIECE_LIMITS, type MailBox, type MailDraft, type MailFull, type Person } from "../../api/mail";
+import { ApiError } from "../../api/moi";
+import { errorText } from "../../shared/compose";
 import { ofName } from "../../shared/names";
-import { firstName, parseAddresses } from "../../shared/people";
+import { firstName, parseAddresses, splitAddresses } from "../../shared/people";
 import { chars, thousands } from "../../shared/text";
 
 // ── Une boîte partagée (ADR 0188) ─────────────────────────────────────
@@ -93,13 +95,10 @@ export function clip(text: string, max: number): string {
   return chars(text) <= max ? text : `${Array.from(text).slice(0, max - 1).join("")}…`;
 }
 
-/** Les destinataires d'un en-tête dans leur borne : « Nom <adresse> » quand tout tient, sinon leurs seules adresses —
- *  aucun ne se perd ; `null` : même nues, elles la dépassent. */
-export function recipientsText(people: readonly Person[], max: number = MAIL_LIMITS.recipients): string | null {
-  const named = people.map(addressText).join(", ");
-  if (chars(named) <= max) return named;
-  const bare = people.map((p) => p.address).join(", ");
-  return chars(bare) <= max ? bare : null;
+/** Les destinataires d'un en-tête, « Nom <adresse> », dans leur borne (`MAIL_LIMITS.addresses` adresses par champ) ;
+ *  `null` : il y en a trop — rien ne part coupé. */
+export function recipientsText(people: readonly Person[], max: number = MAIL_LIMITS.addresses): string | null {
+  return people.length > max ? null : people.map(addressText).join(", ");
 }
 
 /** Ce qui part au serveur : les destinataires en en-têtes, l'objet, le corps. */
@@ -121,7 +120,7 @@ export function outgoingText(v: { to: readonly Person[]; cc: readonly Person[]; 
   const cc = recipientsText(v.cc);
   const bcc = recipientsText(v.bcc ?? []);
   const crowded = (field: string) =>
-    `Trop de destinataires dans « ${field} » : même sans leurs noms, leurs adresses dépassent ${thousands(max.recipients)} caractères. Envoie-le en plusieurs fois.`;
+    `Trop de destinataires dans « ${field} » : ${thousands(max.addresses)} adresses au plus. Envoie-le en plusieurs fois.`;
   if (to === null) return { mail: null, problem: crowded("À") };
   if (cc === null) return { mail: null, problem: crowded("Cc") };
   if (bcc === null) return { mail: null, problem: crowded("Cci") };
@@ -130,6 +129,115 @@ export function outgoingText(v: { to: readonly Person[]; cc: readonly Person[]; 
   const body = chars(v.body);
   if (body > max.body) return { mail: null, problem: `Le message est trop long : ${thousands(max.body)} caractères au plus (il en a ${thousands(body)}).` };
   return { mail: { to, cc, bcc, subject: v.subject, body: v.body }, problem: "" };
+}
+
+/** Le refus d'un envoi, en mots : un corps trop lourd pour le serveur (413, sans autre mot que « Requête trop grande »)
+ *  dit ce qui pèse et ses bornes ; le reste, les mots du serveur. `files` : des pièces partaient avec lui. */
+export function sendErrorText(err: unknown, files = 0): string {
+  if (!(err instanceof ApiError) || err.status !== 413) return errorText(err);
+  const mo = (bytes: number) => `${bytes / (1024 * 1024)} Mo`;
+  return files
+    ? `Ce mail est trop lourd pour le serveur : ses pièces font au plus ${mo(PIECE_LIMITS.each)} chacune et ${mo(PIECE_LIMITS.total)} en tout. Retire ou allège une pièce.`
+    : `Ce mail est trop lourd pour le serveur : raccourcis son texte (${thousands(MAIL_LIMITS.body)} caractères au plus) ou sa liste de destinataires.`;
+}
+
+/** Le serveur a répondu non (un refus, 4xx) : rien n'est parti, la clé de l'envoi suivant sera neuve — un refus
+ *  consomme la clé, la redire répondrait « déjà envoyé ». Une coupure, une panne ou une passerelle qui n'a pas attendu
+ *  (5xx) : on ne sait pas s'il est parti, la même clé reste — le redire ne le refait pas. */
+export function refusedForSure(err: unknown): boolean {
+  return err instanceof ApiError && err.status >= 400 && err.status < 500;
+}
+
+/**
+ * La clé d'envoi d'une écriture, liée à ce qui part (destinataires, objet, corps, pièces) : la même pour le même
+ * contenu tant qu'on ne sait pas s'il est parti — le redire ne le refait pas ; neuve dès que le contenu change (une
+ * version retouchée est un autre mail : elle part, au lieu d'un « déjà envoyé »), ou après une réponse sûre.
+ */
+export class SendKey {
+  private key = "";
+  private content = "";
+  private readonly fresh: () => string;
+
+  constructor(fresh: () => string = newNonce) {
+    this.fresh = fresh;
+  }
+
+  /** La clé de ce contenu (ce qui se dit en JSON : des fichiers, par leur nom, leur taille, leur date). */
+  of(content: unknown): string {
+    const said = JSON.stringify(content);
+    if (!this.key || said !== this.content) {
+      this.key = this.fresh();
+      this.content = said;
+    }
+    return this.key;
+  }
+
+  /** Le serveur a répondu : fait (rien à dire) ou refusé pour sûr (`refusedForSure`), l'envoi suivant a sa propre
+   *  clé ; une issue pas sûre (5xx, coupure) la garde. */
+  settled(err?: unknown): void {
+    if (err === undefined || refusedForSure(err)) {
+      this.key = "";
+      this.content = "";
+    }
+  }
+}
+
+/** Des fichiers joints, tels qu'une clé d'envoi les reconnaît. */
+export function filesSaid(files: readonly File[]): [string, number, number][] {
+  return files.map((f) => [f.name, f.size, f.lastModified]);
+}
+
+// ── De qui il part ────────────────────────────────────────────────────
+
+/** Ce que porte un mail écrit à la main depuis cette boîte (`from` de l'API, quelle que soit sa voix) : « Nom
+ *  <adresse> », ou son adresse seule ; un serveur d'avant ne le dit pas : l'adresse de la boîte. */
+export function fromText(box: Pick<MailBox, "address" | "from">): string {
+  const f = box.from;
+  return f?.address ? addressText(f) : box.address;
+}
+
+/** Qui signe un brouillon d'elle, tel qu'il partira (`from` du brouillon : sa voix, pas ton nom) ; à défaut, ce que son
+ *  aperçu annonce ; vide : on ne le sait pas, l'écran retombe sur la boîte. */
+export function draftSender(d: Pick<MailDraft, "from" | "preview">): string {
+  return d.from?.address ? addressText(d.from) : d.preview?.sender ?? "";
+}
+
+// ── Un lien mailto: ───────────────────────────────────────────────────
+
+/** Un mail nouveau que propose un lien `mailto:` (RFC 6068) : ses destinataires, sa copie, son objet, son texte ;
+ *  `null` : pas un `mailto:`, ou sans aucune adresse. Un « + » y reste un « + ». */
+export function parseMailto(href: string): { to: Person[]; cc: Person[]; subject: string; body: string } | null {
+  const m = /^mailto:([^?#]*)(?:\?([^#]*))?/i.exec(String(href || "").trim());
+  if (!m) return null;
+  const decode = (x: string) => {
+    try {
+      return decodeURIComponent(x);
+    } catch {
+      return x;
+    }
+  };
+  const to = [decode(m[1])];
+  const cc: string[] = [];
+  let subject = "";
+  let body = "";
+  for (const pair of (m[2] ?? "").split("&")) {
+    if (!pair) continue;
+    const at = pair.indexOf("=");
+    const key = decode(at < 0 ? pair : pair.slice(0, at)).toLowerCase();
+    const value = at < 0 ? "" : decode(pair.slice(at + 1));
+    if (key === "to") to.push(value);
+    else if (key === "cc") cc.push(value);
+    else if (key === "subject") subject ||= value;
+    else if (key === "body") body ||= value;
+  }
+  const people = uniquePeople(splitAddresses(to.join(",")).people);
+  if (!people.length) return null;
+  return {
+    to: people,
+    cc: uniquePeople(splitAddresses(cc.join(",")).people, people.map((p) => p.address)),
+    subject: clip(subject.replace(/[\r\n]+/g, " ").trim(), MAIL_LIMITS.subject),
+    body: Array.from(body.replace(/\r\n?/g, "\n")).slice(0, MAIL_LIMITS.body).join(""),
+  };
 }
 
 // ── Les pièces d'un mail qu'on écrit ──────────────────────────────────

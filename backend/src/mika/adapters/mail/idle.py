@@ -45,7 +45,7 @@ from typing import Any, TypeVar
 
 from mika.adapters.mail.client import ImapSmtpMail
 from mika.adapters.mail.config import MailAccount
-from mika.adapters.mail.imap import ImapError, Session
+from mika.adapters.mail.imap import ImapError, ImapLost, Session
 from mika.adapters.signin.microsoft import OAuthError
 
 log = logging.getLogger("mika.mail")
@@ -86,9 +86,11 @@ def retry_after(previous: float) -> float:
     return RETRY_FIRST_S if previous <= 0 else min(RETRY_MAX_S, previous * 2)
 
 
-def watched_folder(account: MailAccount) -> str:
-    """Le dossier où l'on attend : la réception si elle est relevée, sinon le premier dossier relevé."""
-    return "INBOX" if "INBOX" in account.folders else account.folders[0]
+def watched_folder(account: MailAccount, missing: tuple[str, ...] = ()) -> str:
+    """Le dossier où l'on attend : la réception si elle est relevée, sinon le premier dossier relevé que le serveur a
+    encore (``missing`` : ceux qu'il n'a plus) ; sans aucun, la réception."""
+    present = [f for f in account.folders if f not in missing]
+    return "INBOX" if "INBOX" in present or not present else present[0]
 
 
 def _how(account: MailAccount) -> tuple[Any, ...]:
@@ -288,7 +290,16 @@ class MailWatch:
                 if not session.can_wait:  # certains ne le disent qu'à qui est entré
                     session.recheck()
                 if session.can_wait:
-                    session.select(watched_folder(account))
+                    folder = watched_folder(account, self._mail.status(box.key).missing)
+                    try:
+                        session.select(folder)
+                    except ImapLost:
+                        raise
+                    except ImapError:  # le dossier attendu n'est plus là (renommé, supprimé) : on attend sur la
+                        if folder == "INBOX":  # réception ; sa relève le dira sur lui (ADR 0339)
+                            raise
+                        log.info("courrier en direct : %s/%s introuvable, attente sur la réception", box.key, folder)
+                        session.select("INBOX")
             except BaseException:
                 session.close()
                 raise

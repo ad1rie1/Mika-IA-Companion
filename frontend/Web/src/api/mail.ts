@@ -7,12 +7,12 @@ import { apiUrl, getJson, MOI, sendForm, sendJson, type Done } from "./moi";
 import type { Work } from "../mika/work";
 
 /**
- * Les bornes des chaînes que l'API reçoit (`app/domains/mail/api.py`, en caractères) : au-delà, elle refuse (400, avec
- * `fields: {"<nom>": "N caractères au plus"}`) — elle ne coupe jamais. Le client les tient d'avance (`maxlength`, un
- * envoi trop long ne part pas). `recipients` vaut pour `to`, `cc` et `bcc`.
+ * Les bornes de ce que l'API reçoit (`app/domains/mail/api.py`, en caractères) : au-delà, elle refuse (400, avec
+ * `fields: {"<nom>": "…"}`) — elle ne coupe jamais. Le client les tient d'avance (`maxlength`, un envoi trop long ne
+ * part pas). `addresses` compte des adresses, pas des caractères : au plus tant dans chacun de `to`, `cc` et `bcc`.
  */
 export const MAIL_LIMITS = {
-  recipients: 300,
+  addresses: 100,
   subject: 200,
   body: 20_000,
   note: 500,
@@ -67,6 +67,9 @@ export interface MailBox {
   owner_name: string;
   /** « À toi » : commune à ses propriétaires. */
   common?: boolean;
+  /** Ce que porte un mail écrit à la main depuis elle (écrire, répondre, transférer), quelle que soit sa voix ; absent
+   *  d'un serveur d'avant (l'adresse de la boîte, alors). */
+  from?: Person;
 }
 
 export interface BoxesReply {
@@ -200,6 +203,8 @@ export interface MailDraft {
   edited: boolean;
   to_fill: boolean;
   preview: DraftPreview | null;
+  /** L'expéditeur tel qu'il partira : sa voix (« Mika (pour Adrien) ») ; un serveur d'avant ne le dit pas. */
+  from?: Person;
 }
 
 export interface SentMail {
@@ -296,6 +301,17 @@ export async function fetchContacts(q = "", size = 25, box = ""): Promise<Contac
 /** Le HTML d'un mail, purgé, à poser dans un `<iframe sandbox>` (ADR 0169) ; `images` : ses images distantes, cette fois. */
 export function frameUrl(ref: string, images = false): string {
   return apiUrl(`${M}/frame${query({ ref, images })}`);
+}
+
+/** Le cadre d'un mail se sert-il ? (`HEAD`, sans son contenu.) Pour savoir qu'un cadre d'une autre origine, dont on ne
+ *  lit pas la page, n'a montré qu'une erreur ; faux aussi quand le serveur ne répond pas. */
+export async function frameServed(url: string): Promise<boolean> {
+  try {
+    const resp = await fetch(url, { method: "HEAD", credentials: "include", cache: "no-store" });
+    return resp.ok;
+  } catch {
+    return false;
+  }
 }
 
 /** Une pièce jointe, toujours en téléchargement. */

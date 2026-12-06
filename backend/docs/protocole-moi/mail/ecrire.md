@@ -28,8 +28,18 @@ ajoute (§ 1).
   réponse demandée (« Préremplir ») ne se propose plus : rien ne part deux fois. C'est la seule fois où un partage
   touche aux brouillons du propriétaire (ADR 0188).
 - **`forward`** : `ref`, `to`, `cc?`, `bcc?`, `subject`, `body?`, `attachments` (ses pièces avec), `files?` (en plus).
-- Les trois demandent `servir`. Une boîte qui ne peut pas envoyer (sa connexion pas prête) : 409 ; une adresse
-  invalide : 400 avec `fields`.
+- Les trois demandent `servir`. Une boîte qui ne peut pas envoyer (sa connexion pas prête) : 409.
+- **Les destinataires** (ADR 0339) : `to`, `cc` et `bcc` séparent leurs adresses par des virgules (une virgule
+  entre guillemets fait partie d'un nom). Chacun : 20 000 caractères et 100 adresses au plus, jamais coupé. Une
+  entrée qui n'est pas une adresse est refusée en la nommant : 400, `fields: {"to": "pas une adresse : « Paul »"}`.
+- Le corps JSON de ces trois routes et de `draft/edit` peut dépasser les 64 Kio d'une écriture ordinaire : il tient
+  ses champs pleins même échappés (`\uXXXX`), environ 485 Kio (413 au-delà).
+- Le mail part au nom de la boîte (`from` de la boîte, § lire), jamais sous celui de Mika ; la signature de la boîte
+  ne s'y ajoute que si elle écrit à ta place (`voice` : `proprietaire`).
+- Un destinataire que le serveur d'envoi refuse ne fait pas échouer l'envoi : le mail part pour les autres, la
+  réponse le dit dans `message` et le nomme dans `refused` (`[]` sinon), et elle le sait. Une copie cachée refusée
+  n'est dite que dans `message`, cette fois-là : ni `refused`, ni les envois, ni sa vie ne la gardent. Tous les
+  destinataires visibles (`to`, `cc`) refusés : 409, rien n'est parti, pas même vers les copies cachées.
 
 ## Joindre des fichiers (ADR 0214)
 

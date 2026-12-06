@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ApiError } from "../../api/moi";
 import { parseAddresses } from "../../shared/people";
 import { chars } from "../../shared/text";
 import {
@@ -7,16 +8,23 @@ import {
   boxTitle,
   clip,
   draftReply,
+  draftSender,
+  filesSaid,
   forwardSubject,
+  fromText,
   howLabel,
   deleteTargets,
   keptRows,
   triageLabel,
   outgoingText,
   addPieces,
+  parseMailto,
   recipientsText,
+  refusedForSure,
   replySubject,
   replyTargets,
+  sendErrorText,
+  SendKey,
   textHtml,
 } from "./format";
 
@@ -108,19 +116,16 @@ describe("ce qu'elle en a fait", () => {
 });
 
 describe("les bornes d'un envoi : refusé plutôt que coupé (protocole-moi.md § 1)", () => {
-  // sept collègues nommés, « Répondre à tous » : la forme « Nom <adresse> » dépasse les 300 caractères
+  // sept collègues nommés, « Répondre à tous » : leurs noms dépassent de loin les 300 caractères d'avant
   const team = Array.from({ length: 7 }, (_, i) => ({ name: `Collègue Numéro ${i + 1} du Service`, address: `collegue.numero${i + 1}@entreprise-exemple.test` }));
+  // une adresse de trop : le serveur en prend 100 par champ
+  const crowd = Array.from({ length: 101 }, (_, i) => ({ name: "", address: `personne${i}@entreprise-exemple.test` }));
 
-  it("les destinataires gardent leurs noms quand tout tient, sinon leurs seules adresses : aucun ne se perd", () => {
-    const two = team.slice(0, 2);
-    expect(recipientsText(two)).toBe(two.map(addressText).join(", "));
+  it("les destinataires gardent leurs noms ; au-delà de 100 adresses dans un champ, rien ne part (rien n'est coupé)", () => {
     expect(chars(team.map(addressText).join(", "))).toBeGreaterThan(300);
-    const bare = recipientsText(team);
-    expect(bare).toBe(team.map((p) => p.address).join(", "));
-    expect(chars(bare!)).toBeLessThanOrEqual(300);
-    expect(parseAddresses(bare!)).toHaveLength(7);
-    // même nues, trop d'adresses : rien ne part
-    const crowd = Array.from({ length: 12 }, (_, i) => ({ name: "", address: `personne.tres.longue${i}@entreprise-exemple.test` }));
+    expect(recipientsText(team)).toBe(team.map(addressText).join(", "));
+    expect(parseAddresses(recipientsText(team)!)).toEqual(team.map((p) => ({ name: p.name, address: p.address })));
+    expect(recipientsText(crowd.slice(0, 100))).not.toBeNull();
     expect(recipientsText(crowd)).toBeNull();
   });
 
@@ -154,16 +159,14 @@ describe("les bornes d'un envoi : refusé plutôt que coupé (protocole-moi.md �
     const ok = outgoingText({ to: team.slice(0, 1), cc: [], bcc: team.slice(1, 2), subject: "x", body: "y" });
     expect(ok.mail?.bcc).toBe(addressText(team[1]));
     expect(outgoingText({ to: team.slice(0, 1), cc: [], subject: "x", body: "y" }).mail?.bcc).toBe("");
-    const crowd = Array.from({ length: 12 }, (_, i) => ({ name: "", address: `personne.tres.longue${i}@entreprise-exemple.test` }));
     expect(outgoingText({ to: team.slice(0, 1), cc: [], bcc: crowd, subject: "x", body: "y" }).problem).toContain("« Cci »");
   });
 
   it("dit pourquoi un mail ne part pas tel quel, sinon ce qui part", () => {
     const ok = outgoingText({ to: team.slice(0, 1), cc: team, subject: "Re: point", body: "Bonjour" });
     expect(ok.problem).toBe("");
-    expect(ok.mail?.cc).toBe(team.map((p) => p.address).join(", "));
-    const crowd = Array.from({ length: 12 }, (_, i) => ({ name: "", address: `personne.tres.longue${i}@entreprise-exemple.test` }));
-    expect(outgoingText({ to: crowd, cc: [], subject: "x", body: "y" }).problem).toContain("« À »");
+    expect(ok.mail?.cc).toBe(team.map(addressText).join(", "));
+    expect(outgoingText({ to: crowd, cc: [], subject: "x", body: "y" }).problem).toBe("Trop de destinataires dans « À » : 100 adresses au plus. Envoie-le en plusieurs fois.");
     expect(outgoingText({ to: team.slice(0, 1), cc: crowd, subject: "x", body: "y" }).problem).toContain("« Cc »");
     expect(outgoingText({ to: team.slice(0, 1), cc: [], subject: "o".repeat(201), body: "y" }).problem).toBe("L'objet est trop long : 200 caractères au plus (il en a 201).");
     const long = outgoingText({ to: team.slice(0, 1), cc: [], subject: "x", body: "m".repeat(20_001) });
@@ -179,6 +182,91 @@ describe("les bornes d'un envoi : refusé plutôt que coupé (protocole-moi.md �
     expect(chars(clipped)).toBe(200);
     expect(clipped.endsWith("…")).toBe(true);
     expect(chars(clip("😀".repeat(300), 200))).toBe(200);
+  });
+
+  it("un mail trop lourd pour le serveur (413) dit ce qui pèse et ses bornes ; le reste, les mots du serveur", () => {
+    const heavy = new ApiError(413, "Requête trop grande.");
+    expect(sendErrorText(heavy, 2)).toBe("Ce mail est trop lourd pour le serveur : ses pièces font au plus 25 Mo chacune et 50 Mo en tout. Retire ou allège une pièce.");
+    expect(sendErrorText(heavy)).toBe("Ce mail est trop lourd pour le serveur : raccourcis son texte (20\u202f000 caractères au plus) ou sa liste de destinataires.");
+    expect(sendErrorText(new ApiError(400, "« Paul » n'est pas une adresse."))).toBe("« Paul » n'est pas une adresse.");
+  });
+
+  it("la clé d'un envoi : neuve après un refus, la même quand on ne sait pas s'il est parti", () => {
+    expect(refusedForSure(new ApiError(400, "non"))).toBe(true);
+    expect(refusedForSure(new ApiError(409, "non"))).toBe(true);
+    expect(refusedForSure(new ApiError(413, "trop"))).toBe(true);
+    // une passerelle qui n'a pas attendu, une panne, une coupure : peut-être parti
+    expect(refusedForSure(new ApiError(504, "délai"))).toBe(false);
+    expect(refusedForSure(new ApiError(500, "panne"))).toBe(false);
+    expect(refusedForSure(new TypeError("Failed to fetch"))).toBe(false);
+  });
+
+  it("la clé suit ce qui part : le même mail la garde après un 5xx, retouché il en a une neuve", () => {
+    let n = 0;
+    const key = new SendKey(() => `k${++n}`);
+    const mail = { to: "paul@ex.fr", subject: "Devis", body: "Bonjour" };
+    expect(key.of([mail])).toBe("k1");
+    key.settled(new ApiError(504, "délai")); // peut-être parti
+    expect(key.of([{ ...mail }])).toBe("k1"); // redit tel quel : le serveur ne le refait pas
+    // retouché après l'envoi incertain : un autre mail, qui doit partir plutôt qu'un « déjà envoyé »
+    expect(key.of([{ ...mail, body: "Bonjour Paul" }])).toBe("k2");
+    key.settled(new TypeError("Failed to fetch"));
+    expect(key.of([{ ...mail, body: "Bonjour Paul" }])).toBe("k2");
+    key.settled(new ApiError(400, "non")); // refusé pour sûr
+    expect(key.of([{ ...mail, body: "Bonjour Paul" }])).toBe("k3");
+    key.settled(); // parti
+    expect(key.of([{ ...mail, body: "Bonjour Paul" }])).toBe("k4");
+    // une pièce changée change la clé (son nom, sa taille, sa date)
+    const a = new File(["abc"], "devis.pdf", { lastModified: 1 });
+    const b = new File(["abcd"], "devis.pdf", { lastModified: 1 });
+    expect(key.of([mail, filesSaid([a])])).toBe("k5");
+    expect(key.of([mail, filesSaid([b])])).toBe("k6");
+  });
+});
+
+describe("qui signe un brouillon d'elle", () => {
+  it("son expéditeur tel qu'il partira (sa voix), sinon ce que son aperçu annonce, sinon rien", () => {
+    const preview = { sender: "Mika <pro@ex.fr>", to: "", cc: "", subject: "", text: "", digest: "d", blocked: "" };
+    expect(draftSender({ from: { name: "Mika (pour Adrien)", address: "pro@ex.fr" }, preview })).toBe('"Mika (pour Adrien)" <pro@ex.fr>');
+    expect(draftSender({ preview })).toBe("Mika <pro@ex.fr>");
+    expect(draftSender({ preview: null })).toBe("");
+  });
+});
+
+describe("de qui part un mail écrit à la main", () => {
+  it("le nom et l'adresse que la boîte annonce, sinon son adresse", () => {
+    expect(fromText({ address: "lea@exemple.fr", from: { name: "Léa Martin", address: "lea@exemple.fr" } })).toBe("Léa Martin <lea@exemple.fr>");
+    expect(fromText({ address: "lea@exemple.fr", from: { name: "", address: "lea@exemple.fr" } })).toBe("lea@exemple.fr");
+    expect(fromText({ address: "lea@exemple.fr", from: { name: "Martin, Léa", address: "lea@exemple.fr" } })).toBe('"Martin, Léa" <lea@exemple.fr>');
+    // un serveur d'avant ne le dit pas
+    expect(fromText({ address: "lea@exemple.fr" })).toBe("lea@exemple.fr");
+  });
+});
+
+describe("un lien mailto: ouvre ta fenêtre d'écriture", () => {
+  it("ses destinataires, sa copie, son objet, son texte", () => {
+    expect(parseMailto("mailto:paul@exemple.fr,anne@exemple.fr?cc=marc@exemple.fr&subject=Bonjour%20%C3%A0%20tous&body=Ligne%201%0D%0ALigne%202")).toEqual({
+      to: [{ name: "", address: "paul@exemple.fr" }, { name: "", address: "anne@exemple.fr" }],
+      cc: [{ name: "", address: "marc@exemple.fr" }],
+      subject: "Bonjour à tous",
+      body: "Ligne 1\nLigne 2",
+    });
+  });
+  it("un « + » reste un « + », un doublon n'est pas repris, la casse du schéma ne compte pas", () => {
+    const got = parseMailto("MAILTO:paul+news@exemple.fr?to=Paul+News@exemple.fr&cc=PAUL+news@exemple.fr&subject=a+b");
+    expect(got?.to).toEqual([{ name: "", address: "paul+news@exemple.fr" }]);
+    expect(got?.cc).toEqual([]);
+    expect(got?.subject).toBe("a+b");
+  });
+  it("rien sans adresse, ni d'un autre schéma ; un objet sur une ligne, dans sa borne", () => {
+    expect(parseMailto("mailto:?subject=x")).toBeNull();
+    expect(parseMailto("https://exemple.fr")).toBeNull();
+    expect(parseMailto("mailto:pas-une-adresse")).toBeNull();
+    const long = parseMailto(`mailto:a@b.fr?subject=${"x".repeat(300)}%0Afin`);
+    expect(chars(long!.subject)).toBe(200);
+    expect(long!.subject).not.toContain("\n");
+    // un pourcentage mal formé ne fait pas tomber la lecture
+    expect(parseMailto("mailto:a@b.fr?subject=100%")?.subject).toBe("100%");
   });
 });
 

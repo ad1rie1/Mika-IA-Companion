@@ -104,7 +104,7 @@ sont :
 | `src/shared/` | Ce que plusieurs écrans partagent : lectures gardées, dates et textes, écrire un message, destinataires, le kit des réglages, règles d'envoi, partages (`docs/structure.md`) |
 | `src/screens/` | Un dossier par écran ; les pages de réglages d'un domaine sont dans le sien |
 | `src/styles/` | `base.css` et `chat.css` portés de la maquette, `ecrans/` pour chaque écran, `app.css` pour ce qu'elle ne montrait pas |
-| `tools/` | `extAssets.ts` (le greffon de Vite qui sert `/ext/`) et les gardes : couches, minuteries, paquets déclarés, feuilles |
+| `tools/` | `extAssets.ts` (le greffon de Vite qui sert `/ext/`) et les gardes : couches, minuteries, fenêtres, paquets déclarés, feuilles |
 
 ## Les écrans et leurs fiches
 

@@ -21,9 +21,11 @@ Les lectures du courrier. À qui est une boîte, ce que chaque partage ouvre et 
 {"plugged": true, "read_on_open": "3s", "microsoft_app": true,
  "boxes": [{"key": "pro", "name": "Atelier", "address": "atelier@example.test", "level": "proprietaire",
             "ready": true, "can_send": true, "enabled": true, "voice": "elle", "signature": "",
-            "last_poll": 1790790000000, "error": "", "drafts_waiting": 1, "owner_name": "", "common": false,
+            "from": {"name": "Adrien Dupont", "address": "atelier@example.test"},
+            "last_poll": 1790790000000, "error": "", "missing_folders": [], "drafts_waiting": 1, "owner_name": "",
+            "common": false,
             "folders": [{"name": "INBOX", "label": "Réception", "role": "inbox", "polled": true, "total": 12,
-                         "unseen": 3}]}]}
+                         "unseen": 3, "error": "", "given_up": 0}]}]}
 ```
 
 - `read_on_open` : quand un mail ouvert devient lu (`jamais`, `aussitot`, `3s`, `10s`, ADR 0175) ; le client pose
@@ -33,8 +35,14 @@ Les lectures du courrier. À qui est une boîte, ce que chaque partage ouvre et 
   (`owner_name`, vide pour une boîte à toi). `common` : une boîte « à toi », commune à ses propriétaires (elle ne se
   leur partage pas, § 9). `voice` : comment elle y écrit (`elle`, `assistante`, `proprietaire`). `drafts_waiting` :
   0 en lecture seule. `polled` : un dossier qu'elle relève.
+- `from` : le « De » de ce qu'on écrit soi-même depuis cette boîte (ADR 0339), quelle que soit `voice` — le nom réglé
+  pour la boîte (`name` vide : l'adresse seule). Ses brouillons à elle montrent le leur (leur `from`).
 - `last_poll` : son dernier rangement, par le direct ou par sa relève. `error` : la panne du direct pour une boîte
-  qu'il observe, sinon celle de sa relève ; une connexion coupée qui se refait n'en est pas une.
+  qu'il observe, sinon celle de sa relève ; une connexion coupée qui se refait n'en est pas une. Un dossier relevé
+  en panne ou disparu y est nommé, tant qu'il le reste : les autres se relèvent quand même (ADR 0339).
+- `missing_folders` : les dossiers relevés que le serveur n'a plus (supprimés ou renommés ailleurs). Le `error` d'un
+  dossier dit ce qui l'empêche d'être relu (absent, ou refusé à l'ouverture) ; vide, il va bien. `given_up` : les
+  mails que le serveur a refusé de rendre à chaque essai, abandonnés (ADR 0339).
 
 ## `GET /api/moi/mail/messages`
 
@@ -106,6 +114,7 @@ le plus récent d'abord.
 {"id": "d1", "box": "pro", "state": "attend", "at": 1790790000000, "decided_at": 0, "by": "",
  "note": "", "in_reply_to": "pro:<projet@example.test>", "asked": false, "voice": "elle",
  "decides": true, "original": {"subject": "Maquettes du projet", "from": "Léa Martin"},
+ "from": {"name": "Mika", "address": "atelier@example.test"},
  "to": "lea@example.test", "to_people": [{"name": "Léa Martin", "address": "lea@example.test"}],
  "cc": "", "subject": "Re: Maquettes", "body": "…", "quote": true, "edited": false, "to_fill": false,
  "preview": {"sender": "…", "to": "…", "cc": "", "subject": "…", "text": "…", "digest": "…", "blocked": ""}}
@@ -115,17 +124,21 @@ le plus récent d'abord.
   partage, son propriétaire décide. `asked` : on le lui avait demandé (sinon, d'elle-même).
 - `note` : ce qu'a dit qui a décidé, sur une boîte à toi seulement (celle d'un refus par son propriétaire ne se lit
   pas par un partage).
+- `from` : son « De » tel qu'il partira (dans la voix de la boîte), de la forme de `box.from` ; `null` : un
+  brouillon qui n'est plus gardé.
 - `to` est le texte qu'on retouche ; `to_people`, ses destinataires à leur nom quand la boîte les connaît.
   `original` : le mail auquel il répond (`null` : un mail nouveau, ou plus dans la boîte). `to_fill` : il reste un
   `[À COMPLÉTER`.
 - `preview`, seulement quand il attend, est exactement ce qui partira ; son `digest` se renvoie pour l'envoyer tel
-  qu'il a été lu ; `blocked` dit pourquoi il ne peut pas partir tel quel.
+  qu'il a été lu ; `blocked` dit pourquoi il ne peut pas partir tel quel ; son `sender` se lit tel quel (le nom
+  décodé, « Nom <adresse> »).
 
 ## `GET /api/moi/mail/sent[?box=]`
 
 `{"items"}` : ce qui est parti de tes boîtes, le plus récent d'abord — `ref`, `box`, `to`, `cc` (des personnes,
 `{"name", "address"}`, à leur nom quand la boîte le connaît), `subject`, `snippet`, `date`, `by` (vide : elle, après
-un accord), `draft`, `attachments` (combien).
+un accord), `draft`, `attachments` (combien), `refused` (ses destinataires visibles que le serveur d'envoi a
+refusés : il ne leur est pas parvenu ; une copie cachée refusée n'y est jamais, ADR 0339).
 
 ## `GET /api/moi/mail/contacts?q=[&box=&size=]`
 

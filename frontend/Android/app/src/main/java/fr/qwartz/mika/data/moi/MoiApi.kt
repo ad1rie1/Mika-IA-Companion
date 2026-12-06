@@ -151,6 +151,9 @@ data class MoiError(val code: Int, val message: String, val fields: Map<String, 
     /** La situation a changé (déjà décidé, réglé ailleurs) : relire, puis recommencer. */
     val conflict: Boolean get() = code == 409
     val network: Boolean get() = code == 0
+    /** On ne sait pas si c'est fait : pas de réponse, ou une panne du serveur ou d'une passerelle (5xx, un 504 qui n'a
+     *  pas attendu la fin) — l'envoi a pu partir. Le refaire garde sa clé ([SendKey]) : le serveur ne le refait pas. */
+    val outcomeUnknown: Boolean get() = code == 0 || code >= 500
 
     companion object {
         const val NETWORK = "Le serveur ne répond pas. Vérifie ta connexion, puis réessaie."

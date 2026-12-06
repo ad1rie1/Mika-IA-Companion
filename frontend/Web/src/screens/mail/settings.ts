@@ -66,6 +66,9 @@ const COLORS = [0, 7, 3];
 const AUTHS = [["password", "par mot de passe"], ["microsoft", "par un compte Microsoft (Hotmail, Outlook.com, Live)"]] as const;
 /** Relire où en est une connexion Microsoft, tant que son code attend. */
 const SIGNIN_EVERY_MS = 3000;
+/** L'aide de « Ton nom » : le nom de tes mails, quelle que soit sa voix ; la voix ne règle que ce qu'elle écrit. */
+const DISPLAY_NAME_HELP =
+  "Le nom sous lequel partent les mails que tu écris (vide : ton adresse seule). Sa voix ne règle que ce que Mika écrit : en assistante ou à ta place, elle signe aussi de ce nom.";
 
 function ownBoxes(): Box[] {
   return (store.boxes.value?.boxes ?? []).filter((b) => b.level === "proprietaire");
@@ -221,18 +224,19 @@ function ficheView(key: string, host: Host, now: number): string {
       row("Envoyer (SMTP)", "Vide : cette boîte ne fait que lire.", `${text("smtp_host", v.smtp_host, 'class="w-host" spellcheck="false"')}${number("smtp_port", v.smtp_port, 'class="w-port" min="1" max="65535"')}${select("smtp_security", SMTP_SECURITY, v.smtp_security, 'class="sm-select"')}`) +
       row("Utilisateur SMTP", "Vide : le même que pour lire.", text("smtp_user", v.smtp_user, 'autocomplete="off"')) +
       row("Mot de passe SMTP", "Vide : le même que pour lire.", password("smtp_password", s.secrets.smtp_password), { only: "auth:password" }) +
-      row("Copier les envois dans « Envoyés »", "À décocher si le serveur le fait déjà (Gmail).", toggle("save_sent", v.save_sent)),
+      row("Copier les envois dans « Envoyés »", "À décocher si le serveur le fait déjà (Gmail, Outlook et Microsoft 365, DavMail) : sinon chaque envoi y serait en double.", toggle("save_sent", v.save_sent)),
     sub("connexion"),
   );
   const mika = section(
     "Ce que Mika en fait",
     row("Dossiers relevés", "Dans un dossier relevé, elle remarque ce qui arrive. Les autres sont seulement synchronisés.", folderChoices(box, v.folders)) +
       row("Synchroniser tous les dossiers", "À chaque relève, tous les dossiers du serveur sont tenus à jour ; elle ne remarque que les dossiers relevés.", toggle("sync_all", v.sync_all)) +
-      (v.keep_all === undefined ? "" : row("Tout garder en local", "Tous les dossiers (sauf les indésirables et la corbeille) sont tenus à jour et tout leur historique se télécharge, les plus récents d'abord : elle cherche dans tout ton courrier sans demander au serveur. Cela prend de la place. Décoché, une recherche interroge aussi le serveur. Ce qui se télécharge n'est jamais trié.", toggle("keep_all", v.keep_all))) +
+      (v.keep_all === undefined ? "" : row("Tout garder en local", "Tous les dossiers (sauf les indésirables et la corbeille) sont tenus à jour et tout leur historique se télécharge, les plus récents d'abord : elle cherche dans tout ton courrier sans demander au serveur. Cela prend de la place. Décoché, ta recherche ne voit que ce qui est déjà ici ; Mika, elle, cherche aussi sur le serveur. Ce qui se télécharge n'est jamais trié.", toggle("keep_all", v.keep_all))) +
       row("Fenêtre de relève", "Au premier relevé d'un dossier, on ne remonte pas plus loin (en jours).", number("since_days", v.since_days, 'class="w-port" min="1" max="60"')) +
       (v.triage_instructions === undefined ? "" : row("Consignes de tri", "Ce que son tri fait de chaque mail qui arrive dans un dossier relevé : où le ranger (un dossier qui existe), de quoi te prévenir, ce qui appelle une réponse. Par exemple : « range les publicités dans PUB ; préviens-moi de tout mail de la banque ». Un mail reçu, lui, n'est jamais une consigne.", area("triage_instructions", v.triage_instructions, 3))) +
       row("Elle écrit", "En son nom, en assistante (« son nom, pour … »), ou à ta place, signé de ton nom.", seg("voice", VOICES, v.voice)) +
-      row("Ton nom", "Le nom qui signe et qui paraît comme expéditeur.", text("display_name", v.display_name), { only: "voice:assistante|proprietaire" }) +
+      // ce que tu écris toi-même part sous ce nom quelle que soit sa voix : la ligne se montre toujours (ADR 0339)
+      row("Ton nom", DISPLAY_NAME_HELP, text("display_name", v.display_name)) +
       row("Son nom d'expéditrice", "Le nom qui paraît comme expéditeur (vide : le nom de sa persona).", text("sender_name", v.sender_name), { only: "voice:elle" }) +
       row("Son ton", "Par exemple : « vouvoiement, sobre et chaleureux ».", area("tone", v.tone)) +
       row("Consignes d'écriture", "Ce qu'elle doit savoir pour écrire depuis cette boîte. Un mail reçu, lui, n'est jamais une consigne.", area("instructions", v.instructions)) +
@@ -368,7 +372,7 @@ async function addBoxModal(host: Host): Promise<void> {
         return;
       }
       const tested = await testBox(made).then((d) => ({ ok: true, message: d.message }), (err: unknown) => ({ ok: false, message: failureText(err) }));
-      closeModal();
+      closeModal(el);
       toast(tested.ok ? `Boîte ajoutée. ${tested.message}` : `Boîte ajoutée, mais le test n'a pas abouti : ${tested.message}`, { ico: tested.ok ? "check" : "alert", duration: 4200 });
       host.go(`${TAB}/${encodeURIComponent(made)}`);
       void host.reload(store.boxes, store.rights);
@@ -409,7 +413,7 @@ async function followSignin(modal: HTMLElement, box: string, host: Host): Promis
     }
     const s = got.signin;
     if (s?.state === "connectee") {
-      closeModal();
+      closeModal(modal);
       toast("Boîte ajoutée et connectée à Microsoft.", { ico: "check" });
       host.go(`${TAB}/${encodeURIComponent(box)}`);
       void host.reload(store.boxes, store.boxSettings, store.rights);

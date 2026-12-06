@@ -306,7 +306,7 @@ class OutilsScreen {
         <button class="btn mika" type="button" data-demander>${ico("sparkle", "sm")}Lui demander</button>`,
     });
     el.querySelector("[data-demander]")?.addEventListener("click", () => {
-      closeModal();
+      closeModal(el);
       // la demande posée dans le champ du chat, à relire avant d'envoyer (la même aide que Paramètres › Compte)
       askMika(this.shell, askFor(found.tool));
     });

@@ -346,7 +346,9 @@ def test_real_mail_config():
     assert f["tone"].kind == "textarea" and f["instructions"].kind == "textarea" and f["folders"].kind == "lines"
     # ce qui ne sert pas au choix fait ne paraît pas ; l'envoi et la voix attendent un serveur d'envoi
     assert not visible(f["password"], {"auth": "microsoft"}) and visible(f["oauth_client_id"], {"auth": "microsoft"})
-    assert not visible(f["display_name"], {"voice": "elle", "smtp_host": "s"})
+    # ton nom vaut pour ce que tu écris toi-même, quelle que soit sa voix (ADR 0339)
+    assert visible(f["display_name"], {"voice": "elle", "smtp_host": "s"})
+    assert not visible(f["display_name"], {"voice": "elle", "smtp_host": ""})
     assert visible(f["sender_name"], {"voice": "elle", "smtp_host": "s"})
     assert not visible(f["voice"], {"smtp_host": ""}) and not visible(f["smtp_port"], {"smtp_host": ""})
 

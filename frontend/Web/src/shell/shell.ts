@@ -23,7 +23,7 @@ import { isAsleep } from "../mika/state";
 import type { MikaSnapshot, MikaStore } from "../mika/store";
 import { facetHtml, facetsOf, percent, projectHtml, promiseHtml, statusLine } from "../mika/view";
 import { $, $$, h, initials, isMobile, on } from "./dom";
-import { closeMenu, closeModal, modalOpen, openMenu, toast, type MenuItem } from "./float";
+import { closeMenu, dismissModal, modalOpen, openMenu, toast, type MenuItem } from "./float";
 import { ico, type IconName } from "./icons";
 import { filterPalette, GO_TO, type PaletteEntry } from "./palette";
 import { parseRoute, type Route, type ScreenShape } from "./router";
@@ -264,7 +264,7 @@ export class Shell {
         this.closePalette();
         closeMenu();
         this.closeStateCard();
-        if (modalOpen()) closeModal();
+        if (modalOpen()) dismissModal();
       }
     });
     // Un bouton à choix (.seg[data-seg]) se règle d'un clic, où qu'il soit ; « mika:seg » le dit.

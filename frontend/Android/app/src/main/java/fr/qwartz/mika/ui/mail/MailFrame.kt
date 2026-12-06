@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
@@ -34,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +70,8 @@ internal class ReaderHtml(
     val busy: Boolean,
     val onImages: (ImagesGesture) -> Unit,
     val onRetry: () -> Unit,
+    /** Un lien web ou `mailto:` touché dans le mail : la liseuse décide (dire l'hôte avant le navigateur, écrire ici). */
+    val onLink: (String) -> Unit = {},
 )
 
 /**
@@ -85,6 +89,7 @@ internal fun MailHtmlBody(
     busy: Boolean,
     onImages: (ImagesGesture) -> Unit,
     onRetry: () -> Unit,
+    onLink: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -131,7 +136,7 @@ internal fun MailHtmlBody(
                 border = BorderStroke(1.dp, scheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                MailFrame(ready, onGone = { gone = true }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp))
+                MailFrame(ready, onGone = { gone = true }, onLink = onLink, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp))
             }
             frame == null || frame is Load.Loading -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
@@ -155,11 +160,13 @@ internal fun MailHtmlBody(
 /**
  * La WebView d'un mail (ADR 0242) : aucun script, aucun accès aux fichiers, aucun chargement du réseau sauf ses images
  * distantes quand elles sont permises (et sa politique le redit, [MailFramePage]) ; elle ne navigue jamais, un lien
- * touché s'ouvre dehors. Elle prend la hauteur de son contenu (`WRAP_CONTENT`) : c'est la liseuse qui défile. Un mail
+ * touché va à [onLink]. Elle prend la hauteur de son contenu (`WRAP_CONTENT`) : c'est la liseuse qui défile. Un mail
  * plus large que l'écran s'y réduit, et se zoome à deux doigts.
  */
 @Composable
-private fun MailFrame(html: MailHtml, onGone: () -> Unit, modifier: Modifier = Modifier) {
+private fun MailFrame(html: MailHtml, onGone: () -> Unit, onLink: (String) -> Unit, modifier: Modifier = Modifier) {
+    // la WebView garde son client : le dernier [onLink] (un écran recomposé) est celui qu'elle appelle
+    val link by rememberUpdatedState(onLink)
     val textZoom = (LocalDensity.current.fontScale * 100).roundToInt()
     AndroidView(
         factory = { ctx ->
@@ -169,7 +176,7 @@ private fun MailFrame(html: MailHtml, onGone: () -> Unit, modifier: Modifier = M
                     setBackgroundColor(AndroidColor.WHITE)
                     isVerticalScrollBarEnabled = false
                     settings.lockDown()
-                    webViewClient = Outside(ctx, onGone)
+                    webViewClient = Outside(onGone) { link(it) }
                 }
             } catch (_: RuntimeException) {
                 // pas de WebView sur l'appareil (en cours de mise à jour, désactivée) : le texte, à la place — dit
@@ -218,22 +225,26 @@ private fun WebSettings.lockDown() {
     displayZoomControls = false
 }
 
-/** Un lien touché s'ouvre dehors, s'il est web ou `mailto:` ; la WebView, elle, ne navigue jamais. */
-private class Outside(private val context: Context, private val onGone: () -> Unit) : WebViewClient() {
+/** Ouvre un lien hors de l'application : le navigateur, ou la messagerie de l'appareil pour un `mailto:`. */
+internal fun openOutside(context: Context, url: String) {
+    val uri = Uri.parse(url)
+    val intent = if (uri.scheme.equals("mailto", ignoreCase = true)) {
+        Intent(Intent.ACTION_SENDTO, uri)
+    } else {
+        Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+    }
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        // rien pour l'ouvrir : le lien reste où il est
+    }
+}
+
+/** Un lien touché, s'il est web ou `mailto:`, va à la liseuse ([onLink]) ; la WebView, elle, ne navigue jamais. */
+private class Outside(private val onGone: () -> Unit, private val onLink: (String) -> Unit) : WebViewClient() {
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-        val url = request.url
-        if (MailFramePage.opensOutside(url.toString())) {
-            val intent = if (url.scheme.equals("mailto", ignoreCase = true)) {
-                Intent(Intent.ACTION_SENDTO, url)
-            } else {
-                Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE)
-            }
-            try {
-                context.startActivity(intent)
-            } catch (_: ActivityNotFoundException) {
-                // rien pour l'ouvrir : le lien reste où il est
-            }
-        }
+        val url = request.url.toString()
+        if (MailFramePage.opensOutside(url)) onLink(url)
         return true
     }
 

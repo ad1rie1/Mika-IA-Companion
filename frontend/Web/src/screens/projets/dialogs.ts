@@ -29,7 +29,7 @@ export function confirmHtml(o: { title: string; bodyHtml: string; ok: string; ic
     });
     el.querySelector("[data-ok]")?.addEventListener("click", () => {
       answered = true;
-      closeModal();
+      closeModal(el);
       resolve(true);
     });
     onClose(el, () => {
@@ -56,7 +56,7 @@ export function askLine(o: { title: string; label: string; hint?: string; ok: st
         return;
       }
       answered = true;
-      closeModal();
+      closeModal(el);
       resolve(text);
     };
     el.querySelector("[data-ok]")?.addEventListener("click", answer);

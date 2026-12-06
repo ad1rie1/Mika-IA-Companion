@@ -7,6 +7,7 @@ from __future__ import annotations
 import dataclasses
 import json
 
+from mika.adapters.web.body import BODY_MAX_BYTES
 from mika.app.me import PROBES, form
 from mika.app.me import api as moi_api
 from mika.contracts import email as email_c
@@ -15,7 +16,16 @@ from mika.contracts import runtime as rt
 from mika.kernel.events import Content, Origin
 from mika.plugins.email import EmailParams
 from mika.plugins.email.inspect import actions as email_actions
-from mika.ports.mail import PIECE_MAX, PIECES_MAX, PIECES_TOTAL_MAX, File, Mail, Sent
+from mika.ports.mail import (
+    PIECE_MAX,
+    PIECES_MAX,
+    PIECES_TOTAL_MAX,
+    RECIPIENTS_MAX,
+    RECIPIENTS_TEXT_MAX,
+    File,
+    Mail,
+    Sent,
+)
 from mika.ports.mail import Draft as MailDraft
 from mika.runtime import decisions
 from mika.runtime.operations import perform
@@ -99,6 +109,7 @@ def test_an_owner_sees_your_boxes_and_a_person_only_hers(world):  # noqa: F811
     assert got["microsoft_app"] is True
     pro = next(b for b in got["boxes"] if b["key"] == "pro")
     assert pro["level"] == "proprietaire" and pro["can_send"] and "Archives" in {f["name"] for f in pro["folders"]}
+    assert all(f["given_up"] == 0 for f in pro["folders"])  # aucun mail abandonné (ADR 0339)
 
     lea = second_person(client, live)
     owners(client, live, pro="personne:" + lea)
@@ -275,6 +286,9 @@ def test_her_drafts_are_read_where_they_will_leave_and_decided_there(world):  # 
     d = items[0]
     assert d["state"] == "attend" and d["preview"]["text"] and d["preview"]["digest"]
     assert d["original"] == {"subject": "Maquettes du projet · retour pour jeudi", "from": "Léa Martin"}
+    # son « De » tel qu'il partira, de la forme de ``box.from`` (ADR 0339)
+    assert d["from"]["address"] == "atelier@example.test" and d["from"]["name"]
+    assert d["from"]["name"] in d["preview"]["sender"]
     assert client.get(API + "/mail/messages?box=pro").json()["items"][0]["her"]["draft"] == first
 
     refused = post(client, "/mail/draft/refuse", {"id": first, "note": "trop sec"})
@@ -730,5 +744,72 @@ def test_a_blind_copy_goes_in_the_envelope_and_nowhere_else(world):  # noqa: F81
     assert "cachee" not in repr(list(live.kernel.mind.store.read()))  # elle ne le note pas
     bad = post(client, "/mail/send", {**LETTER, "bcc": "pas une adresse"})
     assert bad.status_code == 400 and "bcc" in bad.json()["fields"]
-    long = post(client, "/mail/send", {**LETTER, "bcc": "x" * 301})
-    assert long.status_code == 400 and long.json()["fields"] == {"bcc": "300 caractères au plus"}
+    long = post(client, "/mail/send", {**LETTER, "bcc": "x" * (RECIPIENTS_TEXT_MAX + 1)})
+    assert long.status_code == 400 and long.json()["fields"] == {"bcc": f"{RECIPIENTS_TEXT_MAX} caractères au plus"}
+
+
+# ── des destinataires comme on en écrit (ADR 0339) ──
+
+
+def test_a_field_takes_a_hundred_addresses_and_names_an_entry_that_is_not_one(world):  # noqa: F811
+    client, _, box = with_mail(world)
+    hundred = ", ".join(f"Personne {i} <p{i}@example.test>" for i in range(RECIPIENTS_MAX))
+    r = post(client, "/mail/send", {**LETTER, "cc": hundred})
+    assert r.status_code == 200, r.text
+    assert box.outgoing[-1].cc == hundred  # toutes, entières : aucune coupée ni écartée
+    more = post(client, "/mail/send", {**LETTER, "cc": hundred + ", p100@example.test"})
+    assert more.status_code == 400 and more.json()["fields"] == {"cc": f"{RECIPIENTS_MAX + 1} adresses : "
+                                                                       f"{RECIPIENTS_MAX} au plus"}
+    named = post(client, "/mail/send", {**LETTER, "to": "lea@example.test, Paul Martin"})
+    assert named.status_code == 400 and named.json()["fields"] == {"to": "pas une adresse : « Paul Martin »"}
+    assert len(box.sent) == 1  # rien n'est parti à moitié
+
+
+def test_a_full_mail_passes_beyond_the_bound_of_an_ordinary_request(world):  # noqa: F811
+    client, _, box = with_mail(world)
+
+    def field(tag: str) -> str:
+        return ", ".join(f'"{"é" * 150}" <{tag}{i}@example.test>' for i in range(RECIPIENTS_MAX))
+
+    letter = {**LETTER, "to": field("a"), "cc": field("b"), "bcc": field("c"), "body": "é" * 20_000}
+    raw = json.dumps(letter).encode()  # chaque accent échappé : le pire qu'un client envoie
+    assert len(raw) > BODY_MAX_BYTES
+    r = client.post(API + "/mail/send", content=raw, headers={**csrf(client), "content-type": "application/json"})
+    assert r.status_code == 200, r.text[:300]
+    assert len(box.sent) == 1 and box.outgoing_bcc[box.outgoing[-1].message_id] == letter["bcc"]
+
+
+def test_a_recipient_the_server_refuses_is_said_and_the_mail_leaves_for_the_others(world):  # noqa: F811
+    client, live, box = with_mail(world)
+    box.refusing = {"paul@example.test"}
+    r = post(client, "/mail/send", {**LETTER, "to": "lea@example.test, Paul <paul@example.test>"})
+    assert r.status_code == 200 and r.json()["ok"], r.text
+    assert r.json()["refused"] == ["paul@example.test"] and "refusé pour paul@example.test" in r.json()["message"]
+    [known] = journal(live, email_c.SENT)
+    assert known.data.refused == ("paul@example.test",)  # elle le sait
+    shown = [i for i in client.get(API + "/mail/sent").json()["items"] if "paul" in json.dumps(i)]
+    assert [i["refused"] for i in shown] == [["paul@example.test"]]
+    fine = post(client, "/mail/send", LETTER)
+    assert fine.json()["refused"] == [] and "refusé" not in fine.json()["message"]
+
+
+def test_a_refused_blind_copy_is_said_to_the_sender_only(world):  # noqa: F811
+    client, live, box = with_mail(world)
+    box.refusing = {"cachee@example.test", "paul@example.test"}
+    r = post(client, "/mail/send", {**LETTER, "bcc": "cachee@example.test"})
+    assert r.status_code == 200 and r.json()["ok"], r.text
+    assert r.json()["refused"] == [] and "cachee@example.test" in r.json()["message"]  # dite à qui envoie, ici
+    [known] = journal(live, email_c.SENT)
+    assert known.data.refused == () and "cachee" not in json.dumps(client.get(API + "/mail/sent").json())
+    # tous ses destinataires visibles refusés : rien ne part, comme avant
+    gone = post(client, "/mail/send", {**LETTER, "to": "paul@example.test", "bcc": "ok@example.test"})
+    assert gone.status_code == 409 and len(journal(live, email_c.SENT)) == 1
+
+
+def test_the_sender_of_a_preview_reads_without_its_encoding():
+    """Un nom accentué part encodé (RFC 2047) ; l'aperçu d'un brouillon le rend lisible (ADR 0339)."""
+    from email.utils import formataddr
+
+    from mika.app.domains.mail.api import _shown
+    assert _shown(formataddr(("Mika (pour Adrien Léger)", "a@exemple.fr"))) == "Mika (pour Adrien Léger) <a@exemple.fr>"
+    assert _shown("a@exemple.fr") == "a@exemple.fr"

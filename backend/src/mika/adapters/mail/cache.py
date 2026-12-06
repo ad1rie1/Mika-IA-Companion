@@ -138,11 +138,15 @@ _MAIL = (M.account, M.folder, M.uid, M.message_id, M.sender, M.address, M.reply_
          M.body, M.has_html, M.attachments, M.in_reply_to, M.refs, M.bulk, M.seen, M.flagged, M.answered, M.html,
          M.complete, M.ref, M.twin, M.parts_kept)
 _SENT = (S.message_id, S.dest, S.subject, S.body, S.date, S.in_reply_to, S.author, S.account, S.draft, S.cc,
-         S.attachments)
+         S.attachments, S.refused)
 _DRAFT = (D.draft_id, D.account, D.dest, D.cc, D.subject, D.body, D.reply_to, D.quote, D.author, D.created, D.updated,
           D.state, D.sent_id, D.edited_by, D.original_body)
 #: un extrait de corps, dans une page (sans la source HTML)
 _EXCERPT = 400
+#: des lignes effacées par paquets : une liste d'identifiants tient dans une requête, sur les deux moteurs
+_DROP_BATCH = 500
+#: ce qui se dit d'un dossier relevé que le serveur n'a plus
+MISSING = "ce dossier n'existe plus sur le serveur : il n'est plus relevé"
 
 
 def _short(columns: tuple[Any, ...]) -> list[Any]:
@@ -222,6 +226,15 @@ class MailCache:
         s.execute(delete(R).where(R.kind == MESSAGE, R.owner.in_(ids)))
         _collect(s, _drop_parts(s, ids))
         return int(s.execute(delete(M).where(M.id.in_(ids))).rowcount or 0)
+
+    def _drop_all(self, s: Session, *where: Any) -> int:
+        """Comme ``_drop_messages``, par paquets : une boîte ou un dossier entiers."""
+        n = 0
+        while True:
+            ids = list(s.scalars(select(M.id).where(*where).order_by(M.id).limit(_DROP_BATCH)))
+            if not ids:
+                return n
+            n += self._drop_messages(s, M.id.in_(ids))
 
     @staticmethod
     def _relink(s: Session, kind: int, owner: int, rows: list[dict[str, Any]]) -> None:
@@ -595,13 +608,49 @@ class MailCache:
                              .limit(max(0, limit))).all()
         return [self._mail(r) for r in rows]
 
-    def uids(self, account: str, folder: str, limit: int) -> list[tuple[int, str, bool]]:
-        """Les derniers ``(uid, référence, lu)`` d'un dossier."""
+    def uids(self, account: str, folder: str, limit: int, *, below: int = 0) -> list[tuple[int, str, bool]]:
+        """Les derniers ``(uid, référence, lu)`` d'un dossier (``below`` : sous cet UID seulement)."""
+        where = [M.uid < below] if below > 0 else []
         with self._use(write=False) as s:
             rows = s.execute(select(M.uid, M.ref, M.seen)
-                             .where(M.account == fit(account, ACCOUNT), M.folder == fit(folder, FOLDER), M.uid > 0)
+                             .where(M.account == fit(account, ACCOUNT), M.folder == fit(folder, FOLDER), M.uid > 0,
+                                    *where)
                              .order_by(M.uid.desc()).limit(max(0, limit))).all()
         return [(int(u), str(r), bool(seen)) for u, r, seen in rows]
+
+    def kept_uids(self, account: str, folder: str) -> list[int]:
+        """Tous les UID gardés d'un dossier (hors places provisoires)."""
+        with self._use(write=False) as s:
+            return [int(u) for u in s.scalars(select(M.uid).where(
+                M.account == fit(account, ACCOUNT), M.folder == fit(folder, FOLDER), M.uid > 0))]
+
+    def flags_progress(self, account: str, folder: str) -> tuple[int, int]:
+        """``(où en est la relecture des drapeaux anciens, quand les UID ont été comparés au serveur)`` d'un dossier."""
+        with self._use(write=False) as s:
+            row = s.get(F, (fit(account, ACCOUNT), fit(folder, FOLDER)))
+        return (int(row.flags_at or 0), int(row.checked or 0)) if row is not None else (0, 0)
+
+    def refused_uids(self, account: str, folder: str) -> dict[int, tuple[int, int]]:
+        """Les mails d'un dossier que le serveur a refusé de rendre, à redemander : ``{uid: (essais, dernier essai)}``."""
+        with self._use(write=False) as s:
+            row = s.get(F, (fit(account, ACCOUNT), fit(folder, FOLDER)))
+        out: dict[int, tuple[int, int]] = {}
+        for line in _lines(row.refused if row is not None else ""):
+            parts = line.split()
+            if len(parts) == 3 and all(p.isdecimal() for p in parts):
+                out[int(parts[0])] = (int(parts[1]), int(parts[2]))
+        return out
+
+    def keep_refused(self, account: str, folder: str, pending: dict[int, tuple[int, int]], given_up: int = 0) -> None:
+        """Les mails refusés encore à redemander (``refused_uids``), et ceux qu'on abandonne (comptés sur le dossier)."""
+        with self._use(write=True) as s:
+            row = s.get(F, (fit(account, ACCOUNT), fit(folder, FOLDER)))
+            if row is None:
+                return
+            row.refused = "\n".join(f"{uid} {tries} {at}" for uid, (tries, at) in sorted(pending.items()))
+            if given_up:
+                row.given_up = int(row.given_up or 0) + given_up
+                self._changed(changes.MAIL, account)
 
     def oldest_uid(self, account: str, folder: str) -> int:
         with self._use(write=False) as s:
@@ -679,8 +728,11 @@ class MailCache:
         if not wanted:
             return
         with self._use(write=True) as s:
-            if self._drop_messages(s, M.account == fit(account, ACCOUNT), M.folder == fit(folder, FOLDER),
-                                   M.uid.in_(wanted)):
+            dropped = 0
+            for at in range(0, len(wanted), _DROP_BATCH):
+                dropped += self._drop_messages(s, M.account == fit(account, ACCOUNT), M.folder == fit(folder, FOLDER),
+                                               M.uid.in_(wanted[at:at + _DROP_BATCH]))
+            if dropped:
                 self._changed(changes.MAIL, account)
 
     def relocate(self, account: str, folder: str, uid: int, dest: str, new_uid: int | None) -> None:
@@ -704,7 +756,7 @@ class MailCache:
         with self._use(write=True) as s:
             self._drop_messages(s, M.account == fit(account, ACCOUNT), M.folder == fit(folder, FOLDER))
             s.execute(update(F).where(F.account == fit(account, ACCOUNT), F.name == fit(folder, FOLDER))
-                      .values(floor=0, complete=False))
+                      .values(floor=0, complete=False, refused="", given_up=0))
             self._changed(changes.MAIL, account)
 
     def prune(self, account: str, folder: str, keep: int = KEEP_PER_FOLDER) -> None:
@@ -801,16 +853,20 @@ class MailCache:
     @staticmethod
     def _folder(r: FolderRow, polled: frozenset[str]) -> Folder:
         return Folder(r.account, r.name, r.role or "", r.name in polled, r.total or 0, r.unseen or 0, r.last_sync or 0,
-                      bool(r.complete))
+                      bool(r.complete), r.special or "", r.error or "", int(r.given_up or 0))
 
     def folders(self, account: str, polled: Iterable[str] = ()) -> list[Folder]:
+        """Les dossiers connus d'une boîte ; un dossier relevé que la liste du serveur n'a pas encore dit (ou qu'il n'a
+        plus : ``MISSING``) paraît quand même."""
         chosen = frozenset(fit(name, FOLDER) for name in polled)
         with self._use(write=False) as s:
             rows = list(s.scalars(select(F).where(F.account == fit(account, ACCOUNT))))
+            status = s.get(StatusRow, fit(account, ACCOUNT))
+        gone = set(_lines(status.missing)) if status is not None else set()
         known = {r.name for r in rows}
         out = [self._folder(r, chosen) for r in rows]
-        out += [Folder(account, name, "inbox" if name.upper() == "INBOX" else "", True) for name in sorted(chosen)
-                if name not in known]
+        out += [Folder(account, name, "inbox" if name.upper() == "INBOX" else "", True,
+                       error=MISSING if name in gone else "") for name in sorted(chosen) if name not in known]
         order = {"inbox": 0, "drafts": 1, "sent": 2, "archive": 3, "": 4, "junk": 5, "trash": 6}
         return sorted(out, key=lambda f: (order.get(f.role, 4), f.name.lower()))
 
@@ -822,39 +878,80 @@ class MailCache:
 
     def save_folder(self, account: str, name: str, *, role: str | None = None, uidvalidity: int | None = None,
                     uidnext: int | None = None, total: int | None = None, unseen: int | None = None,
-                    last_sync: int | None = None, floor: int | None = None, complete: bool | None = None) -> None:
+                    last_sync: int | None = None, floor: int | None = None, complete: bool | None = None,
+                    special: str | None = None, error: str | None = None, flags_at: int | None = None,
+                    checked: int | None = None) -> None:
         with self._use(write=True) as s:
             key = (fit(account, ACCOUNT), fit(name, FOLDER))
             row = s.get(F, key)
             if row is None:
                 row = F(account=key[0], name=key[1], role="", uidvalidity=0, uidnext=0, total=0, unseen=0,
-                        last_sync=0, floor=0, complete=False)
+                        last_sync=0, floor=0, complete=False, special="", error="", flags_at=0, checked=0)
                 s.add(row)
                 before = None
             else:
-                before = (row.role, row.total, row.unseen, row.complete)
+                before = (row.role, row.total, row.unseen, row.complete, row.error)
             if role is not None:
                 row.role = fit(role, WORD)
+            if special is not None:
+                row.special = fit(special, WORD)
+            if error is not None:
+                row.error = error[:300]
             for col, value in (("uidvalidity", uidvalidity), ("uidnext", uidnext), ("total", total),
                                ("unseen", unseen), ("last_sync", last_sync), ("floor", floor),
-                               ("complete", complete)):
+                               ("complete", complete), ("flags_at", flags_at), ("checked", checked)):
                 if value is not None:
                     setattr(row, col, value)
-            # ce que montrent ses dossiers (leur rôle, leurs compteurs) ; ses curseurs IMAP ne se voient pas
-            if before != (row.role, row.total, row.unseen, row.complete):
+            # ce que montrent ses dossiers (leur rôle, leurs compteurs, leur panne) ; ses curseurs IMAP ne se voient pas
+            if before != (row.role, row.total, row.unseen, row.complete, row.error):
                 self._changed(changes.MAIL, account)
 
-    def keep_folders(self, account: str, names: Iterable[str]) -> None:
-        """La liste des dossiers vient d'être relue : ceux qui n'existent plus s'en vont."""
+    def keep_folders(self, account: str, names: Iterable[str]) -> list[str]:
+        """La liste des dossiers vient d'être relue : ceux qui n'existent plus s'en vont, avec leurs mails (et leurs
+        pièces) — sinon ils resteraient dans les vues de tous les dossiers et dans la recherche, et une copie
+        orpheline passerait devant la vraie. Une liste sans réception n'est pas crue (un serveur qui répond mal ne
+        vide pas la boîte). Rend les dossiers partis."""
         kept = sorted({fit(n, FOLDER) for n in names})
+        if not any(n.upper() == "INBOX" for n in kept):
+            return []
+        account = fit(account, ACCOUNT)
         with self._use(write=True) as s:
-            if s.execute(delete(F).where(F.account == fit(account, ACCOUNT), F.name.not_in(kept))).rowcount:
+            gone = sorted(s.scalars(select(F.name).where(F.account == account, F.name.not_in(kept))))
+            orphans = sorted(set(s.scalars(select(M.folder).where(M.account == account, M.folder.not_in(kept))
+                                           .distinct())))
+            for name in orphans:
+                self._drop_all(s, M.account == account, M.folder == name)
+            if gone:
+                s.execute(delete(F).where(F.account == account, F.name.in_(gone)))
+            if gone or orphans:
+                self._changed(changes.MAIL, account)
+        return sorted({*gone, *orphans})
+
+    def drop_copies(self, account: str, names: Iterable[str]) -> None:
+        """Des dossiers de copies que rien ne tient à jour : leurs mails s'en vont, et leur curseur repart de zéro (une
+        lecture suivante les relit d'abord)."""
+        account = fit(account, ACCOUNT)
+        chosen = sorted({fit(n, FOLDER) for n in names})
+        if not chosen:
+            return
+        with self._use(write=True) as s:
+            held = sorted(set(s.scalars(select(M.folder).where(M.account == account, M.folder.in_(chosen))
+                                        .distinct())))
+            for name in held:
+                self._drop_all(s, M.account == account, M.folder == name)
+            if held:
+                s.execute(update(F).where(F.account == account, F.name.in_(held))
+                          .values(uidnext=0, floor=0, complete=False, refused="", flags_at=0, checked=0))
                 self._changed(changes.MAIL, account)
 
     def role_folder(self, account: str, role: str) -> str | None:
+        """Le dossier de ce rôle : celui que le serveur désigne (special-use ; pour les archives, ``\\Archive`` puis
+        ``\\All``) avant celui que son nom seul désigne, puis par nom."""
+        rank = case((F.special == fit(role, WORD), 0), (F.special == ("all" if role == "archive" else "-"), 1),
+                    else_=2)
         with self._use(write=False) as s:
             found = s.scalar(select(F.name).where(F.account == fit(account, ACCOUNT), F.role == fit(role, WORD))
-                             .order_by(F.name).limit(1))
+                             .order_by(rank, F.name).limit(1))
         return str(found) if found is not None else None
 
     def recount(self, account: str, folder: str) -> None:
@@ -904,7 +1001,8 @@ class MailCache:
     def _sent(r: Any) -> Sent:
         return Sent(r.message_id, r.dest or "", r.subject or "", r.body or "", r.date or 0, r.in_reply_to or "",
                     r.author or "", r.account or "", r.draft or "", r.cc or "",
-                    tuple(Attachment(*a) for a in json.loads(r.attachments or "[]")))
+                    tuple(Attachment(*a) for a in json.loads(r.attachments or "[]")),
+                    tuple(str(a) for a in json.loads(r.refused or "[]")))
 
     def sent(self, limit: int, *, account: str = "") -> list[Sent]:
         where = [S.account == fit(account, ACCOUNT)] if account else []
@@ -1021,29 +1119,68 @@ class MailCache:
                 self._changed(changes.MAIL_DRAFTS)
         return n
 
+    # ── une boîte retirée (ADR 0339) ──
+    def drop_account(self, account: str) -> int:
+        """Tout ce qui est gardé d'une boîte retirée : ses mails et leurs pièces, ses dossiers, ce qui attendait son
+        tri, ses brouillons, ses envois et leurs pièces, son état. L'empreinte de ce qui a été oublié reste (une boîte
+        remise ne ramène pas un correspondant oublié). Rend combien de mails.
+
+        Par tranches, chacune dans sa transaction : une grosse boîte ne retient pas le cache (ses lectures passent
+        entre deux). Interrompue, elle laisse des restes qu'un nouvel appel efface (la boîte n'est plus réglée : rien
+        ne les montre ni ne les rend)."""
+        key = fit(account, ACCOUNT)
+        n = 0
+        while True:
+            with self._use(write=True) as s:
+                ids = list(s.scalars(select(M.id).where(M.account == key).order_by(M.id).limit(_DROP_BATCH)))
+                if not ids:
+                    break
+                n += self._drop_messages(s, M.id.in_(ids))
+        for kind, entity in ((DRAFTED, D), (SENT, S)):
+            while True:
+                with self._use(write=True) as s:
+                    ids = list(s.scalars(select(entity.id).where(entity.account == key).order_by(entity.id)
+                                         .limit(_DROP_BATCH)))
+                    if not ids:
+                        break
+                    s.execute(delete(R).where(R.kind == kind, R.owner.in_(ids)))
+                    if entity is S:
+                        _collect(s, _drop_parts(s, [_sent_owner(i) for i in ids]))
+                    s.execute(delete(entity).where(entity.id.in_(ids)))
+        with self._use(write=True) as s:
+            for row in (F, StatusRow, HandedRow, OfferedRow, SeenElsewhereRow):
+                s.execute(delete(row).where(row.account == key))
+            self._changed(changes.MAIL, account)
+            self._changed(changes.MAIL_DRAFTS, account)
+        return n
+
     # ── état des comptes ──
     def status(self, account: str) -> AccountStatus:
         with self._use(write=False) as s:
             row = s.get(StatusRow, fit(account, ACCOUNT))
-            return AccountStatus(account, int(row.last_poll or 0), row.error or "", int(row.error_at or 0)) \
-                if row is not None else AccountStatus(account)
+            return AccountStatus(account, int(row.last_poll or 0), row.error or "", int(row.error_at or 0),
+                                 tuple(_lines(row.missing))) if row is not None else AccountStatus(account)
 
-    def note(self, account: str, *, at: int, error: str = "", polled: bool = False, clears: bool = True) -> None:
+    def note(self, account: str, *, at: int, error: str = "", polled: bool = False, clears: bool = True,
+             missing: Sequence[str] | None = None) -> None:
         """L'état d'une boîte : une relève (``polled`` : son heure, et sa panne effacée — sauf ``clears`` faux), ou une
-        panne (``error``)."""
+        panne (``error``) ; ``missing`` : les dossiers relevés que le serveur n'a plus (la liste vient d'être relue)."""
         with self._use(write=True) as s:
             row = s.get(StatusRow, fit(account, ACCOUNT))
             if row is None:
-                row = StatusRow(account=fit(account, ACCOUNT), last_poll=0, error="", error_at=0)
+                row = StatusRow(account=fit(account, ACCOUNT), last_poll=0, error="", error_at=0, missing="")
                 s.add(row)
-            was = row.error or ""
+            was = (row.error or "", row.missing or "")
             if polled:
                 row.last_poll = at
             if error:
                 row.error, row.error_at = error[:300], at
             elif polled and clears:
                 row.error = ""
-            if (row.error or "") != was:  # une panne qui commence ou qui finit se voit ; une relève sans histoire, non
+            if missing is not None:
+                row.missing = "\n".join(sorted(set(missing)))
+            # une panne qui commence ou qui finit se voit, un dossier qui disparaît aussi ; une relève sans histoire, non
+            if (row.error or "", row.missing or "") != was:
                 self._changed(changes.MAIL, account)
 
     def close(self) -> None:
@@ -1052,6 +1189,10 @@ class MailCache:
 
 
 # ── les pièces et leurs octets ──
+def _lines(text: str | None) -> list[str]:
+    return [line for line in (text or "").split("\n") if line]
+
+
 def _sent_owner(row_id: int) -> int:
     """Le propriétaire des pièces d'un envoi : sa ligne de ``sent``, en négatif (celle d'un mail reçu est positive)."""
     return -row_id

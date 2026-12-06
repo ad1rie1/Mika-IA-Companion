@@ -37,4 +37,20 @@ object MailFramePage {
         val scheme = url.substringBefore(':', "").lowercase()
         return scheme == "https" || scheme == "http" || scheme == "mailto"
     }
+
+    /** L'hôte où mène un lien, tel qu'il est vraiment : après un éventuel « nom@ » qui le précède, un nom international
+     *  en sa forme ASCII (« xn--… »), qu'un caractère sosie ne déguise pas ; illisible, le lien entier. Dit avant
+     *  d'ouvrir le navigateur. */
+    fun linkHost(url: String): String {
+        val link = url.trim()
+        val authority = link.substringAfter("://", "").takeWhile { it != '/' && it != '?' && it != '#' && it != '\\' }
+        val hostPort = authority.substringAfterLast('@')
+        val host = if (hostPort.startsWith("[")) hostPort.substringBefore(']') + "]" else hostPort.substringBefore(':')
+        if (host.isBlank()) return link
+        return try {
+            java.net.IDN.toASCII(host, java.net.IDN.ALLOW_UNASSIGNED).lowercase()
+        } catch (_: IllegalArgumentException) {
+            host.lowercase()
+        }
+    }
 }

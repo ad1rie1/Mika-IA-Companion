@@ -303,10 +303,15 @@ def test_a_mailbox_loads_its_folders_to_tick_and_keeps_the_ticked_ones(world):  
     asked: list[str] = []
 
     held: list[bool] = []
+    dropped: list[str] = []
 
     class Port:  # le serveur de la boîte, sans réseau
         def account(self, key):
             return object() if key == "perso" else None
+
+        async def drop_account(self, key):  # une boîte retirée emporte ce qui était gardé d'elle (ADR 0339)
+            dropped.append(key)
+            return 0
 
         async def refresh_folders(self, key):
             asked.append(key)
@@ -336,6 +341,7 @@ def test_a_mailbox_loads_its_folders_to_tick_and_keeps_the_ticked_ones(world):  
     finally:
         live.settings.of(MailSettings).save_email = saving
     assert under == [True] and "perso" not in client.portal.call(live.settings.of(MailSettings).email).accounts
+    assert dropped == ["perso"]
     ticks = re.findall(r'<label class="check"><input type="checkbox" name="folders" value="([^"]+)"( checked)?[^>]*> '
                        r'([^<]+)</label>', loaded)
     assert ticks == [("INBOX", " checked", "Réception (INBOX)"), ("Archives", "", "Archives"),

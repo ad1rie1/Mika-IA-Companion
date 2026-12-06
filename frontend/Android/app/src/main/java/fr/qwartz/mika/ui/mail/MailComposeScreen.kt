@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -102,6 +103,7 @@ import fr.qwartz.mika.data.moi.mail.MailLimits
 import fr.qwartz.mika.data.moi.mail.MailPerson
 import fr.qwartz.mika.data.moi.mail.Outgoing
 import fr.qwartz.mika.data.moi.mail.OutgoingPiece
+import fr.qwartz.mika.data.moi.mail.SavedMail
 import fr.qwartz.mika.data.moi.mail.addPieces
 import fr.qwartz.mika.data.moi.mail.answerable
 import fr.qwartz.mika.data.moi.mail.boxTitle
@@ -110,12 +112,16 @@ import fr.qwartz.mika.data.moi.mail.checkOutgoing
 import fr.qwartz.mika.data.moi.mail.clip
 import fr.qwartz.mika.data.moi.mail.draftNotWaiting
 import fr.qwartz.mika.data.moi.mail.draftReply
+import fr.qwartz.mika.data.moi.mail.draftSender
 import fr.qwartz.mika.data.moi.mail.forwardSubject
+import fr.qwartz.mika.data.moi.mail.fromText
 import fr.qwartz.mika.data.moi.mail.outgoingPiece
 import fr.qwartz.mika.data.moi.mail.parseAddresses
 import fr.qwartz.mika.data.moi.mail.replySubject
 import fr.qwartz.mika.data.moi.mail.replyTargets
+import fr.qwartz.mika.data.moi.mail.savedPiece
 import fr.qwartz.mika.data.moi.mail.sizeLabel
+import fr.qwartz.mika.data.moi.mail.splitAddresses
 import fr.qwartz.mika.data.moi.mail.uniquePeople
 import fr.qwartz.mika.data.moi.mail.writableBoxes
 import fr.qwartz.mika.ui.Route
@@ -200,6 +206,22 @@ class MailComposeViewModel(deps: MailDeps, directory: ContactsApi? = null) : Mai
     /** Son brouillon repris ici (son identifiant) : il partira de là, et elle apprendra ce que tu y as changé. */
     var fromDraft by mutableStateOf("")
         private set
+    /** Qui signe son brouillon repris ([draftSender]) : ce qui part par lui part dans sa voix. */
+    private var draftFrom by mutableStateOf("")
+
+    /** Ta réponse partira-t-elle par son brouillon ? Sans pièce ni copie cachée, et si tu décides de ses brouillons
+     *  dans cette boîte : sinon c'est ta réponse qui part, à ton nom ([deliver]). */
+    val throughDraft: Boolean
+        get() = fromDraft.isNotEmpty() && pieces.isEmpty() && bcc.isEmpty() && bccText.isBlank() && capsOf(from).decide
+
+    /** « De » : la voix de son brouillon quand c'est par lui que ça part, ou la retouche d'un brouillon d'elle ; sinon
+     *  ce que porte un mail écrit à la main depuis la boîte (`from`, quelle que soit sa voix). */
+    val sender: String
+        get() {
+            val box = boxes.firstOrNull { it.key == from }
+            val voice = editing?.let { draftSender(it) } ?: if (throughDraft) draftFrom else ""
+            return voice.ifBlank { box?.let { fromText(it) } ?: from }
+        }
     /** Une réponse demandée, pas encore écrite. */
     var asked by mutableStateOf(false)
         private set
@@ -232,6 +254,9 @@ class MailComposeViewModel(deps: MailDeps, directory: ContactsApi? = null) : Mai
     private val finishing = VisitOrders<Unit>()
     /** L'écran de la visite ouverte est là ; une rotation le quitte un instant, puis le rouvre. */
     private var shown = false
+    /** Ce que l'état sauvé de l'écran a rendu (le processus tué en arrière-plan, la pile revenue) : repris au
+     *  chargement si la session n'a rien gardé pour cette écriture ([UnsentMails]), une fois. */
+    private var saved: UnsentMail? = null
 
     /** Parti (ou enregistré) : l'écran de cette visite revient en arrière ; jamais celui d'une écriture ouverte après. */
     fun finished(visit: String): Flow<Unit> = finishing.of(visit)
@@ -254,9 +279,10 @@ class MailComposeViewModel(deps: MailDeps, directory: ContactsApi? = null) : Mai
     val canPrefill: Boolean
         get() = replying && original?.let { capsOf(it.box).prepare && !it.sent } == true && fromDraft.isEmpty()
 
-    fun prepare(r: Route.MailCompose, visit: String) {
+    fun prepare(r: Route.MailCompose, visit: String, saved: UnsentMail? = null) {
         shown = true
         if (route == r && this.visit == visit) return
+        this.saved = saved
         // le chargement de l'écriture d'avant (quittée avant d'avoir fini) ne pose rien dans celle-ci
         loadJob?.cancel()
         finishing.open(visit)
@@ -281,6 +307,7 @@ class MailComposeViewModel(deps: MailDeps, directory: ContactsApi? = null) : Mai
         pieces.clear()
         problem = ""
         fromDraft = ""
+        draftFrom = ""
         asked = false
         work = null
         suggestJob?.cancel()
@@ -341,19 +368,30 @@ class MailComposeViewModel(deps: MailDeps, directory: ContactsApi? = null) : Mai
             is Start.Edit -> startEdit(start.draft)
             Start.New -> {
                 from = writableBoxes(boxes).firstOrNull()?.key.orEmpty()
-                // « Écrire » depuis une fiche de Contacts : son adresse posée (posée, jamais ajoutée : un second
-                // chargement de la même écriture ne la double pas)
+                // « Écrire » depuis une fiche de Contacts (un nom, une adresse), ou un lien `mailto:` d'un mail (des
+                // adresses, une copie, un objet, un texte) : posés, jamais ajoutés — un second chargement de la même
+                // écriture ne les double pas
                 if (r.to.isNotBlank()) {
                     to.clear()
-                    to.addAll(uniquePeople(listOf(MailPerson(r.toName, r.to.trim()))))
+                    to.addAll(uniquePeople(if (r.toName.isNotBlank()) listOf(MailPerson(r.toName, r.to.trim())) else parseAddresses(r.to)))
                 }
+                if (r.cc.isNotBlank()) {
+                    cc.clear()
+                    cc.addAll(uniquePeople(parseAddresses(r.cc), to.map { it.address }))
+                    showCc = cc.isNotEmpty()
+                }
+                if (r.subject.isNotEmpty()) subject = r.subject
+                if (r.body.isNotEmpty()) body = r.body
                 if (from.isEmpty()) MoiError(409, NO_BOX) else null
             }
         }
         // la même écriture, quittée sans être partie (un lien profond a remplacé la pile) : ce qui était écrit revient ;
         // plus là (son brouillon décidé ailleurs, le mail parti), il n'attend plus rien
+        // le processus tué entre-temps : l'état sauvé de l'écran le rend
+        val back = saved
+        saved = null
         when {
-            failure == null -> unsent.take(r)?.let { restore(it) }
+            failure == null -> (unsent.take(r) ?: back)?.let { restore(it) }
             failure.gone -> unsent.drop(r)
         }
         setup = failure?.let { Load.Failed(it) } ?: Load.Ready(Unit)
@@ -379,6 +417,7 @@ class MailComposeViewModel(deps: MailDeps, directory: ContactsApi? = null) : Mai
         pieces.clear()
         pieces.addAll(u.pieces)
         fromDraft = u.fromDraft
+        draftFrom = u.draftFrom
         asked = u.asked
         touched = true
     }
@@ -397,9 +436,21 @@ class MailComposeViewModel(deps: MailDeps, directory: ContactsApi? = null) : Mai
         unsent.keep(r, snapshot())
     }
 
+    /**
+     * Ce qui est écrit, pour l'état sauvé de l'écran (Android tue l'application en arrière-plan : la pile revient, la
+     * session non). Une autre visite, rien de tapé, la session fermée : rien ; en plein envoi non plus, comme
+     * [keepUnsent] — son issue n'est pas connue. Encore en chargement : ce que l'état sauvé avait rendu, intact.
+     */
+    fun savedState(visit: String): SavedMail? {
+        if (this.visit != visit || !deps.signedIn()) return null
+        if (setup !is Load.Ready) return saved?.saved()
+        if (!touched || sending) return null
+        return snapshot().saved()
+    }
+
     private fun snapshot() = UnsentMail(
         from, to.toList(), cc.toList(), bcc.toList(), toText, ccText, bccText, showCc, showBcc,
-        subject, body, quote, carry, pieces.toList(), fromDraft, asked,
+        subject, body, quote, carry, pieces.toList(), fromDraft, asked, draftFrom,
     )
 
     /** « Abandonner » confirmé : ce qui était écrit part pour de bon. */
@@ -504,17 +555,18 @@ class MailComposeViewModel(deps: MailDeps, directory: ContactsApi? = null) : Mai
         suggest(f, text.trim())
     }
 
-    /** Ce qui est tapé, s'il vaut une adresse, devient une puce ; rend faux si ce n'en est pas une. */
+    /** Ce qui est tapé et vaut une adresse devient une puce ; ce qui n'en est pas une reste tapé, pour qu'on le corrige
+     *  (jamais écarté en silence). Rend faux s'il en reste. */
     fun commit(f: RecipientField, text: String = typedOf(f)): Boolean {
-        val found = parseAddresses(text)
-        if (found.isEmpty()) {
+        val split = splitAddresses(text)
+        if (split.people.isEmpty()) {
             setTyped(f, text)
-            return text.isBlank()
+            return split.bad.isEmpty()
         }
-        add(f, found)
-        setTyped(f, "")
+        add(f, split.people)
+        setTyped(f, split.bad.joinToString(", "))
         clearSuggestions()
-        return true
+        return split.bad.isEmpty()
     }
 
     fun pick(f: RecipientField, p: RecipientProposal) {
@@ -640,6 +692,7 @@ class MailComposeViewModel(deps: MailDeps, directory: ContactsApi? = null) : Mai
         body = d.body
         quote = d.quote
         fromDraft = d.id
+        draftFrom = draftSender(d)
         asked = false
         work = null
         touched = true
@@ -648,6 +701,7 @@ class MailComposeViewModel(deps: MailDeps, directory: ContactsApi? = null) : Mai
     /** « Effacer » ce qu'elle avait écrit : ta réponse repart de rien. */
     fun dropDraft() {
         fromDraft = ""
+        draftFrom = ""
         body = ""
     }
 
@@ -751,10 +805,10 @@ class MailComposeViewModel(deps: MailDeps, directory: ContactsApi? = null) : Mai
         val r = route ?: return
         val v = visit
         if (sending || setup !is Load.Ready) return
+        // ce qui est tapé part avec les puces ; une entrée qui n'est pas une adresse se dit, et rien ne part
         for (f in RecipientField.entries) {
-            val typed = typedOf(f)
-            if (!commit(f, typed)) {
-                problem = notAnAddress(typed.trim())
+            if (!commit(f, typedOf(f))) {
+                problem = notAnAddress(typedOf(f).trim())
                 return
             }
         }
@@ -770,12 +824,14 @@ class MailComposeViewModel(deps: MailDeps, directory: ContactsApi? = null) : Mai
         problem = ""
         sending = true
         clearSuggestions()
-        val key = sendKey.of(listOf(r, from, mail, quote, carry, pieces.map { it.name to it.size }))
+        // la clé suit ce qui part : retouché après un envoi incertain, c'est un autre mail, il a la sienne
+        val key = sendKey.of(listOf(r, from, mail, quote, carry, pieces.map { Triple(it.name, it.size, it.source) }))
         val what = Sending(r, from, mail, quote, carry, pieces.toList(), fromDraft, capsOf(from).decide, editing)
         val kept = snapshot()
         viewModelScope.launch {
             val got = deliver(what, key)
-            sendKey.settled(networkFailure = got is MoiApi.Result.Failed && got.error.network)
+            // une coupure, une panne du serveur ou d'une passerelle (5xx) : peut-être parti — la même clé, s'il est redit
+            sendKey.settled(networkFailure = got is MoiApi.Result.Failed && got.error.outcomeUnknown)
             // l'écriture de cet envoi est-elle encore celle du modèle ? Sinon, rien ne se pose dans celle ouverte depuis
             val here = current(r, v)
             // son écran parti (←, une notification touchée), ce qui était écrit attend la même écriture, rouverte
@@ -872,6 +928,9 @@ class MailComposeViewModel(deps: MailDeps, directory: ContactsApi? = null) : Mai
     }
 }
 
+/** Ce que l'état sauvé d'« Écrire » a rendu ([MailComposeViewModel.savedState]). */
+private class SavedSlot(val mail: SavedMail?)
+
 /** Écrire (la maquette, `vueEcrire`) : De, À (Cc, Cci), l'objet, le texte ; joindre et envoyer en haut ;
  *  « Préremplir avec Mika » en bas, en réponse, et « Corriger » à côté, partout (ADR 0307). */
 @OptIn(ExperimentalLayoutApi::class)
@@ -883,7 +942,16 @@ fun MailComposeScreen(graph: AppGraph, route: Route.MailCompose) {
     val context = LocalContext.current
     // une visite par écriture ouverte : une autre route au même endroit (un lien profond) en est une autre
     val visit = rememberSaveable(route) { UUID.randomUUID().toString() }
-    LaunchedEffect(route, visit) { vm.prepare(route, visit) }
+    // le processus tué en arrière-plan pendant qu'on écrit : ce qui était écrit revient avec l'état sauvé de l'écran,
+    // ses pièces par l'adresse de leur document
+    val restored = rememberSaveable(
+        visit,
+        saver = Saver<SavedSlot, String>(save = { vm.savedState(visit)?.encode() }, restore = { SavedSlot(SavedMail.decode(it)) }),
+    ) { SavedSlot(null) }
+    LaunchedEffect(route, visit) {
+        val resolver = context.contentResolver
+        vm.prepare(route, visit, restored.mail?.unsent { resolver.savedPiece(it) })
+    }
     // quittée sans envoi ni abandon (une notification, un partage vers Mika remplacent la pile) : rien ne se perd
     DisposableEffect(vm, visit) { onDispose { vm.keepUnsent(visit) } }
     // ce qu'Écrire dit passe par le cadre (`MailNotices`), pas par cet écran : un envoi fini après qu'on est parti se
@@ -1151,7 +1219,7 @@ private fun ComposeWork(vm: MailComposeViewModel) {
 /** « De » : la boîte d'où il part — à choisir pour un mail nouveau, imposée sinon (celle du mail, de son brouillon). */
 @Composable
 private fun FromLine(vm: MailComposeViewModel) {
-    val box = vm.boxes.firstOrNull { it.key == vm.from }
+    // qui signe ce qui partira (`sender`) : la voix de son brouillon quand c'est par lui, sinon ce que porte la boîte
     val choices = if (vm.mode == MailComposeViewModel.MODE_NEW) writableBoxes(vm.boxes) else emptyList()
     var open by remember { mutableStateOf(false) }
     LineField(stringResource(R.string.mail_from)) {
@@ -1161,7 +1229,7 @@ private fun FromLine(vm: MailComposeViewModel) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    box?.let { "${boxTitle(it, vm.boxes)} · ${it.address}" } ?: vm.from,
+                    vm.sender,
                     style = MaterialTheme.typography.bodyLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1175,7 +1243,7 @@ private fun FromLine(vm: MailComposeViewModel) {
                         text = {
                             Column {
                                 Text(boxTitle(b, vm.boxes))
-                                Text(b.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(fromText(b), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         },
                         onClick = {
@@ -1218,7 +1286,8 @@ private fun RecipientsLine(vm: MailComposeViewModel, field: RecipientField, labe
                 onValue = { vm.type(field, it) },
                 placeholder = if (people.isEmpty()) stringResource(R.string.mail_recipient_hint) else "",
                 singleLine = true,
-                max = MailLimits.RECIPIENTS,
+                // aucune coupe : une liste collée entre entière (le serveur compte des adresses, pas des caractères)
+                max = Int.MAX_VALUE,
                 keyboard = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
                 actions = KeyboardActions(onNext = { vm.commit(field) }),
                 modifier = Modifier

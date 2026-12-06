@@ -73,7 +73,16 @@ from mika.plugins.email.sending import mail_rule_for_all, mail_send
 from mika.plugins.email.voice import voice_text
 from mika.ports.bench import MAX_PLACED_BYTES
 from mika.ports.drafts import to_fill
-from mika.ports.mail import ASIDE, Draft, MailQuery, addresses, reply_recipients, reply_subject
+from mika.ports.mail import (
+    ASIDE,
+    RECIPIENTS_TEXT_MAX,
+    Draft,
+    MailQuery,
+    addresses,
+    reply_recipients,
+    reply_subject,
+    whole,
+)
 from mika.ports.preprocess import cite, inert
 from mika.vocab import flows
 from mika.vocab.access import SHARE_PREPARE, SHARE_READ, SHARE_USE
@@ -248,7 +257,7 @@ class ReadArgs(BaseModel):
 class DraftArgs(BaseModel):
     mail: str = Field(default="", max_length=400, description=phrase("email.tools.draft.mail"))
     body: str = Field(min_length=1, max_length=8000, description=phrase("email.tools.draft.body"))
-    to: str = Field(default="", max_length=300, description=phrase("email.tools.draft.to"))
+    to: str = Field(default="", max_length=RECIPIENTS_TEXT_MAX, description=phrase("email.tools.draft.to"))
     subject: str = Field(default="", max_length=200, description=phrase("email.tools.draft.subject"))
     account: str = Field(default="", max_length=40, description=phrase("email.tools.draft.account"))
     reply_all: bool = Field(default=False, description=phrase("email.tools.draft.reply_all"))
@@ -882,7 +891,9 @@ async def send(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]) 
         sent = await port.send_draft(draft_id, digest=str(args.get("_apercu") or ""))
     except (OSError, RuntimeError, ValueError) as exc:  # une erreur SMTP est une OSError
         return False, str(exc)[:300] or type(exc).__name__
-    return True, f"envoyé ({sent})"
+    gone = port.sent_mail(sent)
+    refused = ", ".join(gone.refused) if gone is not None else ""
+    return True, f"envoyé ({sent})" + (phrase("email.refused_recipients", who=whole(refused, 300)) if refused else "")
 
 
 @EMAIL.effect(rt.EFFECT_EXECUTED)
@@ -899,12 +910,17 @@ async def _gone(ev: Any, ports: Mapping[str, Any]) -> list[Any] | None:
     edited = bool(draft.edited_by)
     first = next(iter(addresses(draft.to)), ("", ""))
     who = first[0] or first[1] or draft.to
+    gone = port.sent_mail(draft.sent_id)
+    refused = tuple(gone.refused) if gone is not None else ()
     summary = phrase("email.tools.sent", who=inert(who, 120), subject=inert(draft.subject, 200),
                      edited=phrase("email.tools.edited", name=keeper_name(frame, draft.edited_by)) if edited else "")
+    if refused:  # parti pour les autres : elle sait chez qui il n'est pas arrivé (ADR 0339)
+        summary += phrase("email.refused_recipients", who=inert(", ".join(refused), 200))
     return [c.SENT.draft(
         source="email", kind=c.SENT_KIND, summary=Content.of(summary[:400], level=int(Sensitivity.PERSONAL)),
-        pertinence=0.55 if edited else 0.35, sensitivity=int(Sensitivity.PERSONAL), bundle=BUNDLE,
-        mail=draft.sent_id, to=draft.to[:200], address=first[1], by=seen.by if seen is not None else "",
+        pertinence=0.55 if edited or refused else 0.35, sensitivity=int(Sensitivity.PERSONAL), bundle=BUNDLE,
+        mail=draft.sent_id, to=whole(draft.to, 200), address=first[1], by=seen.by if seen is not None else "",
         in_reply_to=draft.reply_to, account=draft.account, draft=draft.id, edited=edited,
-        about=tuple(h for h in (c.address_handle(first[1]),) if h), dedupe_key=f"sent:{draft.sent_id}")]
+        about=tuple(h for h in (c.address_handle(first[1]),) if h), dedupe_key=f"sent:{draft.sent_id}",
+        refused=refused)]
 

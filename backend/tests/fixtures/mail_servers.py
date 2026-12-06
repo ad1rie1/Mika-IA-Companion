@@ -3,12 +3,20 @@
 
 L'IMAP tient des dossiers (noms en UTF-7 modifié, attributs special-use), des
 UID par dossier avec UIDVALIDITY et UIDNEXT, des drapeaux ; il répond à LIST,
-SELECT/EXAMINE, UID SEARCH (SINCE, UID n:*, HEADER Message-ID, et SUBJECT, FROM,
-BODY, TEXT, OR, CHARSET avec un littéral UTF-8, comme un vrai serveur : sans
-casse), UID FETCH (BODY.PEEK[], FLAGS, et INTERNALDATE avec l'en-tête Message-ID),
-UID STORE, UID MOVE (si annoncé), UID COPY, EXPUNGE / UID EXPUNGE, APPEND,
-CREATE, SUBSCRIBE et NAMESPACE (si annoncé). Un SELECT en lecture seule qui
-tenterait d'écrire est refusé : on sait ainsi qu'un relevé ne touche à rien.
+SELECT/EXAMINE, STATUS (UIDNEXT), UID SEARCH (SINCE, ALL, DELETED, UID n:*, HEADER
+Message-ID, et SUBJECT, FROM, BODY, TEXT, OR, CHARSET avec un littéral UTF-8, comme
+un vrai serveur : sans casse), UID FETCH (RFC822.SIZE, BODY.PEEK[] avec FLAGS et
+INTERNALDATE, FLAGS, et INTERNALDATE avec l'en-tête Message-ID), UID STORE, UID
+MOVE (si annoncé), UID COPY, EXPUNGE / UID EXPUNGE, APPEND, CREATE, SUBSCRIBE et
+NAMESPACE (si annoncé). Un SELECT en lecture seule qui tenterait d'écrire est
+refusé : on sait ainsi qu'un relevé ne touche à rien.
+
+Il sait aussi se tenir comme de vrais serveurs (ADR 0339) : refuser de rendre
+certains mails (``refuse``, un ``NO`` pour tout le paquet, comme Exchange), dire
+les drapeaux après le littéral (``after_literal``, comme Gmail), écrire les noms
+de dossiers en littéral (``literal_names``), refuser d'ouvrir un dossier qu'il
+liste (``broken``), et entrer par ``AUTHENTICATE PLAIN`` (un mot de passe
+accentué).
 
 Il sait aussi attendre (``IDLE``, RFC 2177, s'il l'annonce) : un mail qu'on lui
 livre (``Imap.deliver``) ou un drapeau qu'on change ailleurs (``Imap.touch``) se
@@ -73,6 +81,8 @@ class Box:
     validity: int = 1
     next_uid: int = 1
     mails: dict[int, list] = field(default_factory=dict)
+    #: la date d'arrivée (INTERNALDATE) de certains mails, quand elle n'est pas celle de leur en-tête
+    arrived: dict[int, str] = field(default_factory=dict)
 
     def add(self, raw: bytes, flags: set[str] | None = None, uid: int | None = None) -> int:
         uid = uid if uid is not None else self.next_uid
@@ -101,6 +111,15 @@ class Imap(socketserver.StreamRequestHandler):
     #: les connexions qui attendent (``IDLE``) : le dossier qu'elles ont ouvert, et ce qu'on leur dira (une ligne, ou
     #: ``None`` : coupée)
     idling: list[tuple[str, queue.Queue]] = []
+    #: les mails (dossier, uid) qu'il refuse de rendre : tout paquet qui en contient un est refusé, par ``refusal``
+    refuse: set[tuple[str, int]] = set()
+    refusal = "The requested message could not be converted to an RFC-822 compatible format."
+    #: les drapeaux et l'UID dits après le littéral du mail, comme Gmail
+    after_literal = False
+    #: les noms de dossiers écrits en littéral dans LIST
+    literal_names = False
+    #: les dossiers qu'il liste mais refuse d'ouvrir
+    broken: set[str] = set()
 
     @classmethod
     def reset(cls, inbox: dict[int, bytes] | None = None, *, caps: str = "IMAP4rev1 MOVE UIDPLUS") -> None:
@@ -110,6 +129,8 @@ class Imap(socketserver.StreamRequestHandler):
             cls.boxes["INBOX"].add(raw, uid=uid)
         cls.logins, cls.bearers, cls.commands, cls.caps = [], [], [], caps
         cls.namespace, cls.subscribed = ("", "/"), []
+        cls.refuse, cls.after_literal, cls.literal_names, cls.broken = set(), False, False, set()
+        cls.refusal = "The requested message could not be converted to an RFC-822 compatible format."
         cls.cut()
 
     # ── attendre (IDLE) ──
@@ -257,10 +278,26 @@ class Imap(socketserver.StreamRequestHandler):
                 self.say(f"{tag} NO AUTHENTICATE failed.")
                 return True
             cls.bearers.append((user, token))
+        elif cmd.startswith("AUTHENTICATE PLAIN"):
+            self.say("+ ")
+            _, user, password = base64.b64decode(self.rfile.readline().strip()).decode().split("\0")
+            cls.logins.append((user, password))
         elif cmd.startswith("LIST"):
             for name, b in cls.boxes.items():
                 attrs = f"\\HasNoChildren {b.attrs}".strip()
-                self.say(f'* LIST ({attrs}) "{cls.namespace[1]}" "{utf7.encode(name)}"')
+                if cls.literal_names:
+                    spelled = utf7.encode(name).encode()
+                    self.say(f'* LIST ({attrs}) "{cls.namespace[1]}" {{{len(spelled)}}}'.encode() + b"\r\n" + spelled
+                             + b"\r\n")
+                else:
+                    self.say(f'* LIST ({attrs}) "{cls.namespace[1]}" "{utf7.encode(name)}"')
+        elif cmd.startswith("STATUS"):
+            spelled, _, _ = rest.split(" ", 1)[1].rpartition(" (")
+            name = self._name(spelled, utf7)
+            if name not in cls.boxes:
+                self.say(f"{tag} NO dossier inconnu")
+                return True
+            self.say(f'* STATUS "{utf7.encode(name)}" (UIDNEXT {cls.boxes[name].next_uid})')
         elif cmd.startswith("NAMESPACE"):
             if "NAMESPACE" not in cls.caps:
                 self.say(f"{tag} BAD inconnu")
@@ -280,7 +317,8 @@ class Imap(socketserver.StreamRequestHandler):
             cls.subscribed.append(self._name(rest.split(" ", 1)[1], utf7))
         elif cmd.startswith(("SELECT", "EXAMINE")):
             name = self._name(rest.split(" ", 1)[1], utf7)
-            if name not in cls.boxes:
+            if name not in cls.boxes or name in cls.broken:
+                self.selected = None
                 self.say(f"{tag} NO dossier inconnu")
                 return True
             self.selected, self.readonly = name, cmd.startswith("EXAMINE")
@@ -295,6 +333,8 @@ class Imap(socketserver.StreamRequestHandler):
             crit = rest.split(" ", 2)[2]
             if crit.upper().startswith("UID "):
                 found = self._uids(crit.split(" ", 1)[1], box)
+            elif crit.upper() == "DELETED":
+                found = sorted(u for u, (f, _) in box.mails.items() if "\\Deleted" in f)
             elif crit.upper().startswith("HEADER MESSAGE-ID"):
                 wanted = crit.split(" ", 2)[2].strip('"')
                 found = [u for u, (_, raw_) in box.mails.items() if wanted.encode() in raw_]
@@ -307,16 +347,29 @@ class Imap(socketserver.StreamRequestHandler):
         elif cmd.startswith("UID FETCH"):
             assert box is not None
             _, _, spec, what = rest.split(" ", 3)
-            for i, uid in enumerate(self._uids(spec, box), start=1):
+            uids, asked = self._uids(spec, box), what.upper()
+            if "BODY.PEEK[]" in asked and any((self.selected, u) in cls.refuse for u in uids):
+                # comme Exchange : le paquet entier est refusé, sans un mot sur les autres
+                self.say(f"{tag} NO {cls.refusal}")
+                return True
+            for i, uid in enumerate(uids, start=1):
                 flags, raw_ = box.mails[uid]
                 shown = " ".join(sorted(flags))
-                if "INTERNALDATE" in what.upper():  # sa date d'arrivée (celle de son en-tête) et son Message-ID
+                arrived = box.arrived.get(uid) or _internaldate(raw_)
+                if "RFC822.SIZE" in asked:
+                    self.say(f"* {i} FETCH (UID {uid} RFC822.SIZE {len(raw_)})")
+                elif "BODY.PEEK[]" in asked:
+                    when = f' INTERNALDATE "{arrived}"' if "INTERNALDATE" in asked else ""
+                    if cls.after_literal:  # Gmail : le littéral d'abord, ce qui reste après
+                        self.say(f"* {i} FETCH (BODY[] {{{len(raw_)}}}".encode() + b"\r\n" + raw_
+                                 + f" UID {uid} FLAGS ({shown}){when})".encode() + b"\r\n")
+                    else:
+                        self.say(f"* {i} FETCH (UID {uid} FLAGS ({shown}){when} BODY[] {{{len(raw_)}}}".encode()
+                                 + b"\r\n" + raw_ + b")\r\n")
+                elif "INTERNALDATE" in asked:  # sa date d'arrivée (celle de son en-tête) et son Message-ID
                     head = _message_id_header(raw_)
-                    self.say(f"* {i} FETCH (UID {uid} INTERNALDATE \"{_internaldate(raw_)}\" "
+                    self.say(f"* {i} FETCH (UID {uid} INTERNALDATE \"{arrived}\" "
                              f"BODY[HEADER.FIELDS (MESSAGE-ID)] {{{len(head)}}}".encode() + b"\r\n" + head + b")\r\n")
-                elif "BODY.PEEK[]" in what.upper():
-                    self.say(f"* {i} FETCH (UID {uid} FLAGS ({shown}) BODY[] {{{len(raw_)}}}".encode() + b"\r\n"
-                             + raw_ + b")\r\n")
                 elif "RFC822" in what.upper():  # l'ancienne lecture : pose \Seen, comme un vrai serveur
                     flags.add("\\Seen")
                     self.say(f"* {i} FETCH (UID {uid} RFC822 {{{len(raw_)}}}".encode() + b"\r\n" + raw_ + b")\r\n")
@@ -340,7 +393,8 @@ class Imap(socketserver.StreamRequestHandler):
             for uid in self._uids(spec, box):
                 flags, raw_ = box.mails[uid]
                 new = target.add(raw_, set(flags) - {"\\Deleted"})
-                self.say(f"* OK [COPYUID {target.validity} {uid} {new}] fait")
+                if "UIDPLUS" in cls.caps:  # sans UIDPLUS, un serveur ne dit pas où le mail est arrivé
+                    self.say(f"* OK [COPYUID {target.validity} {uid} {new}] fait")
                 if verb.upper() == "MOVE":
                     del box.mails[uid]
         elif cmd.startswith(("UID EXPUNGE", "EXPUNGE")):
@@ -419,8 +473,12 @@ def _all_match(tokens: list[str], fields: dict[str, str]) -> bool:
 
 
 def _internaldate(raw: bytes) -> str:
+    """Sa date d'arrivée : celle de son en-tête (sans date lisible, une date fixe)."""
     msg = email.message_from_bytes(raw, policy=policy.default)
-    when = email.utils.parsedate_to_datetime(str(msg["Date"]))
+    try:
+        when = email.utils.parsedate_to_datetime(str(msg["Date"]))
+    except (TypeError, ValueError, IndexError):
+        return "28-Sep-2026 10:00:00 +0200"
     offset = when.utcoffset()
     minutes = int(offset.total_seconds() // 60) if offset is not None else 0
     sign = "+" if minutes >= 0 else "-"
@@ -437,6 +495,8 @@ class Smtp(socketserver.StreamRequestHandler):
     received: list[tuple[str, list[str], bytes, str]] = []
     #: ce qu'il laisse passer avant de lire le mail : un débit lent, vu du client
     stall = 0.0
+    #: les destinataires qu'il refuse (``550``), les autres passent
+    refuse: set[str] = set()
 
     def say(self, line: str) -> None:
         self.wfile.write(line.encode() + b"\r\n")
@@ -467,7 +527,11 @@ class Smtp(socketserver.StreamRequestHandler):
                 sender = line.split(":", 1)[1].strip()
                 self.say("250 ok")
             elif up.startswith("RCPT TO"):
-                rcpts.append(line.split(":", 1)[1].strip())
+                rcpt = line.split(":", 1)[1].strip()
+                if rcpt.strip("<>").lower() in self.refuse:
+                    self.say("550 5.1.1 utilisateur inconnu")
+                    continue
+                rcpts.append(rcpt)
                 self.say("250 ok")
             elif up == "DATA":
                 self.say("354 vas-y")

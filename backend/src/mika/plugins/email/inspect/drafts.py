@@ -74,6 +74,7 @@ from mika.plugins.email.inspect.common import (
 )
 from mika.plugins.email.inspect.mail import document_blocks
 from mika.ports.drafts import to_fill
+from mika.ports.mail import RECIPIENTS_TEXT_MAX, recipients_problem
 from mika.ports.paging import page_slice
 from mika.vocab.privacy import Sensitivity
 
@@ -305,8 +306,8 @@ class SendArgs(BaseModel):
 
 class RetouchArgs(BaseModel):
     draft: Annotated[str, Knob(label="Brouillon", widget="hidden")] = Field(min_length=1, max_length=100)
-    to: Annotated[str, Knob(label="À", advanced=False)] = Field(min_length=3, max_length=300)
-    cc: Annotated[str, Knob(label="Copie", advanced=False)] = Field(default="", max_length=300)
+    to: Annotated[str, Knob(label="À", advanced=False)] = Field(min_length=3, max_length=RECIPIENTS_TEXT_MAX)
+    cc: Annotated[str, Knob(label="Copie", advanced=False)] = Field(default="", max_length=RECIPIENTS_TEXT_MAX)
     subject: Annotated[str, Knob(label="Objet", advanced=False)] = Field(min_length=1, max_length=200)
     body: Annotated[str, Knob(label="Message", widget="textarea", advanced=False,
                               help="Sans signature : celle de la boîte est ajoutée.")] = Field(min_length=1,
@@ -351,6 +352,10 @@ def _retouch(s: EmailState, frame: Frame, args: RetouchArgs, ctx: Any) -> Done:
     got = port.draft(args.draft) if port is not None else None
     if got is None or got.state != "brouillon":
         raise Refused("Ce brouillon n'est plus modifiable.")
+    bad = {name: problem for name, problem in (("to", recipients_problem(args.to)), ("cc", recipients_problem(args.cc)))
+           if problem}
+    if bad:  # une entrée sans adresse n'est jamais écartée en silence (ADR 0339)
+        raise Refused("Adresse invalide : " + " ; ".join(bad.values()), bad)
     # sa version est gardée à la première retouche, jamais réécrite : elle apprendra ce qui a changé
     port.save_draft(replace(got, to=args.to, cc=args.cc, subject=args.subject, body=args.body,
                             quote=args.quote and bool(got.reply_to), edited_by=ctx.by,

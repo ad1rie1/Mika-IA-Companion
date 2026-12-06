@@ -120,14 +120,101 @@ def forwarded_text(mail, introduction: str = "") -> str:
 
 #: des virgules sans adresse entre elles, au bord ou au milieu (« à, » quand la copie est vide)
 _EMPTY_SLOTS = re.compile(r"^[\s,]+|[\s,]+$|,[\s,]*,")
+#: ce qu'un champ de destinataires (À, Copie, Copie cachée) d'un mail qu'on écrit porte au plus : en adresses, et en
+#: caractères (de quoi écrire chacune avec un nom) — ADR 0339
+RECIPIENTS_MAX = 100
+RECIPIENTS_TEXT_MAX = 20_000
 
 
 def addresses(field: str) -> list[tuple[str, str]]:
     """Les ``(nom, adresse)`` d'un en-tête (adresses en minuscules, vides écartées). Une place vide (« a@x.fr, » : un
     « À » suivi d'une copie vide) est ôtée d'abord : la lecture stricte de Python (3.13 et après) rendait sinon une
     liste vide, et un envoi ne voyait plus ses destinataires."""
-    cleaned = _EMPTY_SLOTS.sub(lambda m: "" if m.start() == 0 or m.end() == len(m.string) else ",", field or "")
-    return [(n, a.lower()) for n, a in email.utils.getaddresses([cleaned]) if "@" in a]
+    return [(n, a.lower()) for n, a in email.utils.getaddresses([_cleaned(field)]) if "@" in a]
+
+
+def _cleaned(field: str) -> str:
+    return _EMPTY_SLOTS.sub(lambda m: "" if m.start() == 0 or m.end() == len(m.string) else ",", field or "")
+
+
+def _entries(text: str) -> list[str]:
+    """Les entrées d'un champ de destinataires telles qu'on les a tapées : séparées par les virgules qui ne sont ni
+    entre guillemets ni entre chevrons (« "Dupré, Élodie" <e@x.fr> » est une entrée)."""
+    out, current, quoted, angle, escaped = [], [], False, 0, False
+    for char in text:
+        if escaped:
+            escaped = False
+        elif char == "\\" and quoted:
+            escaped = True
+        elif char == '"':
+            quoted = not quoted
+        elif char == "<" and not quoted:
+            angle += 1
+        elif char == ">" and not quoted and angle:
+            angle -= 1
+        elif char == "," and not quoted and not angle:
+            out.append("".join(current))
+            current = []
+            continue
+        current.append(char)
+    out.append("".join(current))
+    return [e.strip() for e in out if e.strip()]
+
+
+def _one_address(entry: str) -> bool:
+    try:
+        pairs = email.utils.getaddresses([entry])
+    except (ValueError, IndexError, TypeError, HeaderParseError):
+        return False
+    if len(pairs) != 1:
+        return False
+    local, at, domain = pairs[0][1].rpartition("@")
+    return bool(at and local and domain) and " " not in pairs[0][1]
+
+
+def recipients_problem(field: str) -> str:
+    """Ce qui empêche ce champ de destinataires de partir, dit en français (vide : il peut partir) : une entrée sans
+    adresse valable (« paul » dans « lea@x.fr, paul »), ou plus de ``RECIPIENTS_MAX`` adresses. Un champ vide n'a
+    rien à dire. Jamais une entrée écartée en silence."""
+    if len(field or "") > RECIPIENTS_TEXT_MAX:
+        return f"trop long : {RECIPIENTS_TEXT_MAX} caractères au plus"
+    entries = _entries(field or "")
+    wrong = [e for e in entries if not _one_address(e)]
+    if wrong:
+        shown = ", ".join(f"« {_shown_entry(w)} »" for w in wrong[:5]) + (" …" if len(wrong) > 5 else "")
+        return f"pas une adresse : {shown}"
+    if len(entries) > RECIPIENTS_MAX:
+        return f"{len(entries)} adresses : {RECIPIENTS_MAX} au plus"
+    return ""
+
+
+def _shown_entry(entry: str) -> str:
+    """Une entrée refusée, telle qu'un message la cite : sur une ligne, bornée."""
+    flat = " ".join(entry.split())
+    return flat if len(flat) <= 60 else flat[:59] + "…"
+
+
+def whole(field: str, limit: int) -> str:
+    """Un champ de destinataires borné à ``limit`` caractères sans couper une adresse : les premières, entières, puis
+    combien d'autres (« (+3) »). La première paraît toujours : sans son nom si elle n'entre pas avec lui, et même
+    au-delà de la borne (une adresse ne se coupe pas). Un champ sans adresse lisible se coupe, marqué « … »."""
+    if len(field or "") <= limit:
+        return field or ""
+    pairs = addresses(field)
+    if not pairs:
+        return field[:max(0, limit - 1)] + "…"
+    kept: list[str] = []
+    size = 0
+    for name, address in pairs:
+        piece = address_text(name, address)
+        if size + len(piece) + 2 > limit - 8:
+            if not kept:
+                kept.append(address)
+            break
+        kept.append(piece)
+        size += len(piece) + 2
+    rest = len(pairs) - len(kept)
+    return ", ".join(kept) + (f" (+{rest})" if rest else "")
 
 
 def address_text(name: str, address: str) -> str:
@@ -306,6 +393,8 @@ class Sent:
     draft: str = ""
     cc: str = ""
     attachments: tuple[Attachment, ...] = ()
+    #: les destinataires que le serveur d'envoi a refusés (le mail est parti pour les autres) — ADR 0339
+    refused: tuple[str, ...] = ()
 
     @property
     def ref(self) -> str:
@@ -345,6 +434,18 @@ class AccountInfo:
     def name(self) -> str:
         return self.label or self.key
 
+    @property
+    def hand_name(self) -> str:
+        """Le nom sous lequel part ce qu'une personne écrit elle-même depuis cette boîte (vide : l'adresse seule) ;
+        la voix ne régit que ce qu'elle écrit (ADR 0339)."""
+        return self.display_name.strip()
+
+
+#: les attributs special-use d'un dossier qui ne range que des copies d'autres dossiers (RFC 6154) ; et ceux de Gmail
+#: par leur nom, pour un serveur qui ne les dit pas
+COPIES = frozenset({"all", "important", "flagged"})
+_GMAIL_COPIES = frozenset({"all mail", "tous les messages", "important", "starred", "suivis"})
+
 
 @dataclass(frozen=True, slots=True)
 class Folder:
@@ -357,6 +458,21 @@ class Folder:
     last_sync: int = 0  # µs, 0 : jamais relu
     #: tout son historique est ici (``keep_history`` est allé jusqu'au bout, ADR 0249)
     complete: bool = False
+    #: son attribut special-use (RFC 6154), sans barre (``sent``, ``all``…) ; vide s'il n'en a pas
+    special: str = ""
+    #: sa dernière panne à lui seul (vide : il se relève) — ADR 0339
+    error: str = ""
+    #: les mails que le serveur a refusé de rendre à chaque essai, abandonnés : combien (ADR 0339)
+    given_up: int = 0
+
+    @property
+    def copies(self) -> bool:
+        """Un dossier qui ne range que des copies d'autres (Gmail : « Tous les messages », « Important », « Suivis ») :
+        ni gardé en entier, ni synchronisé avec tout le reste, ni montré deux fois (ADR 0339)."""
+        if self.special in COPIES:
+            return True
+        head, _, leaf = self.name.partition("/")
+        return head in ("[Gmail]", "[Google Mail]") and leaf.strip().lower() in _GMAIL_COPIES
 
     @property
     def label(self) -> str:
@@ -423,6 +539,8 @@ class AccountStatus:
     #: la dernière erreur (vide : tout va bien)
     error: str = ""
     error_at: int = 0
+    #: les dossiers relevés que le serveur n'a plus : ils ne se relèvent plus (ADR 0339)
+    missing: tuple[str, ...] = ()
 
 
 class MailPort(Protocol):
@@ -596,13 +714,24 @@ class MailPort(Protocol):
         """Supprime définitivement (seulement depuis la corbeille)."""
         ...
 
+    async def drop_account(self, key: str) -> int:
+        """Une boîte retirée : tout ce qui est gardé ici d'elle s'efface (ses mails, leurs pièces, ses dossiers, ses
+        brouillons, ses envois, son état) ; rend combien de mails. Ce qui a été oublié reste oublié (ADR 0339)."""
+        ...
+
     async def send(self, to: str, subject: str, body: str, in_reply_to: str = "", by: str = "", *,
                    account: str = "", cc: str = "", quote: bool = False, bcc: str = "",
                    files: tuple[File, ...] = ()) -> str:
         """Envoie depuis un compte (le premier prêt, par défaut) ; ``in_reply_to`` est la
         référence du mail auquel on répond. ``files`` : ses pièces, gardées avec lui (ADR 0172). ``bcc`` : ses copies
         cachées, qui ne sont gardées nulle part ici (ADR 0214). Rend le Message-ID parti (gardé dans
-        « Envoyés », avec qui l'a écrit). Lève si l'envoi échoue."""
+        « Envoyés », avec qui l'a écrit, et ses destinataires visibles que le serveur a refusés). Lève si l'envoi
+        échoue — et si le serveur refuse tous ses destinataires visibles : rien ne part (ADR 0339)."""
+        ...
+
+    def refused_hidden(self, message_id: str) -> tuple[str, ...]:
+        """Les copies cachées que le serveur d'envoi a refusées pour ce mail qui vient de partir : dites une fois à qui
+        l'envoie (rendues, puis oubliées), gardées nulle part — ni avec l'envoi, ni dans sa vie (ADR 0214, 0339)."""
         ...
 
     def sent_mails(self, limit: int, *, account: str = "") -> list[Sent]:

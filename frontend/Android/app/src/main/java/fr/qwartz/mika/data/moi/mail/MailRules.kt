@@ -17,7 +17,8 @@ import fr.qwartz.mika.data.moi.toFill
 
 /** Les bornes que l'API tient (`app/domains/mail/api.py`, en caractères) : au-delà, elle refuse — elle ne coupe jamais. */
 object MailLimits {
-    const val RECIPIENTS = 300
+    /** Des adresses par champ (À, Cc, Cci), pas des caractères : au-delà, rien ne part. */
+    const val ADDRESSES = 100
     const val SUBJECT = 200
     const val BODY = 20_000
     const val NOTE = 500
@@ -127,7 +128,7 @@ fun inboxView(box: MailBox): MailView = MailView.Folder(box.key, inboxOf(box)?.n
  */
 fun messagesQuery(view: MailView, state: String, q: String, page: Int, size: Int): Map<String, String?> {
     val (box, folder) = when (view) {
-        MailView.All -> null to (if (state == MailStates.FLAGGED || state == MailStates.NEEDS_REPLY) null else INBOX)
+        MailView.All -> null to (if (spansFolders(view, state)) null else INBOX)
         is MailView.Folder -> view.box to view.folder
         is MailView.Sent -> view.box to null
     }
@@ -172,8 +173,16 @@ private val LEAVING = setOf("archive", "trash", "move")
  *  celle qu'on ne te partage qu'en lecture), hors de la corbeille elle-même. */
 fun swipeTrashable(row: MailRow, box: MailBox?): Boolean {
     if (box == null || !caps(box.level).write) return false
-    return box.folders.firstOrNull { it.name == row.folder }?.role != "trash"
+    return !inTrash(box, row.folder)
 }
+
+/** Ce dossier est la corbeille de sa boîte : on n'y offre pas « Corbeille ». */
+fun inTrash(box: MailBox?, folder: String): Boolean = box?.folders?.any { it.name == folder && it.role == "trash" } == true
+
+/** Une vue qui traverse les dossiers : toutes les réceptions sous « Suivis » ou « Réponse attendue » (l'API n'y filtre
+ *  pas le dossier, [messagesQuery]). Un mail rangé ailleurs (archivé, à la corbeille, déplacé) y reste. */
+fun spansFolders(view: MailView, filter: String): Boolean =
+    view == MailView.All && (filter == MailStates.FLAGGED || filter == MailStates.NEEDS_REPLY)
 
 /**
  * Les lignes montrées avec [row] remise (« Annuler » une corbeille) : à sa place par sa date, la plus récente d'abord.
@@ -189,8 +198,9 @@ fun restoredRows(rows: List<MailRow>, row: MailRow, complete: Boolean): List<Mai
 
 /** Ce qu'un geste de « ranger » change aux lignes montrées, sans tout relire : archivées, à la corbeille ou déplacées,
  *  elles s'en vont ; lues, non lues, suivies ou plus, elles changent. */
-fun tidiedRows(rows: List<MailRow>, refs: Set<String>, gesture: String): List<MailRow> {
-    if (gesture in LEAVING) return rows.filterNot { it.ref in refs }
+fun tidiedRows(rows: List<MailRow>, refs: Set<String>, gesture: String, spans: Boolean = false): List<MailRow> {
+    // [spans] : une vue qui traverse les dossiers le garde ([spansFolders]) — sa ligne ne part pas pour revenir
+    if (gesture in LEAVING) return if (spans) rows else rows.filterNot { it.ref in refs }
     return rows.map { r ->
         if (r.ref !in refs) {
             r
@@ -218,6 +228,21 @@ fun leftView(rows: List<MailRow>, refs: Set<String>, gesture: String, filter: St
  */
 fun nextPage(read: Int, drift: Int, size: Int): Int = (read - drift).coerceAtLeast(0) / size + 1
 
+/**
+ * Plus de lignes montrées qu'une lecture n'en rend d'un coup : le direct relit la tête ([head], les plus récentes) et la
+ * suite déjà lue reste — sans ce que la tête contient déjà, ni ce qui serait plus récent que sa dernière ligne (sorti
+ * de la vue entre-temps). [whole] : la tête est toute la vue (le serveur n'en a pas plus), rien d'autre ne reste. Rend
+ * les lignes et combien de la suite sont parties (de quoi reculer la page suivante, [nextPage]).
+ */
+fun headMerged(head: List<MailRow>, shown: List<MailRow>, whole: Boolean): Pair<List<MailRow>, Int> {
+    val last = head.lastOrNull()
+    if (whole || last == null) return head to 0
+    val inHead = head.mapTo(HashSet()) { it.ref }
+    val rest = shown.filter { it.ref !in inHead }
+    val tail = rest.filter { it.date <= last.date }
+    return (head + tail) to (rest.size - tail.size)
+}
+
 // ── Les personnes et les adresses ───────────────────────────────────────
 
 fun sameAddress(a: String, b: String): Boolean = a.trim().equals(b.trim(), ignoreCase = true)
@@ -234,8 +259,15 @@ fun addressText(p: MailPerson): String {
 }
 
 /** Les destinataires d'un en-tête : « A <a@x>, "B, C" <b@x>, c@x » ; une entrée sans @ est écartée. */
-fun parseAddresses(field: String): List<MailPerson> {
+fun parseAddresses(field: String): List<MailPerson> = splitAddresses(field).people
+
+/** Ce qu'on a tapé dans un champ de destinataires : les adresses, et chaque entrée qui n'en est pas une ([bad], sans @,
+ *  telle qu'elle est tapée) — le serveur la refuserait : elle se dit avant l'envoi, jamais écartée en silence. */
+data class SplitAddresses(val people: List<MailPerson>, val bad: List<String>)
+
+fun splitAddresses(field: String): SplitAddresses {
     val out = mutableListOf<MailPerson>()
+    val bad = mutableListOf<String>()
     val part = StringBuilder()
     var quoted = false
     var angle = false
@@ -245,7 +277,10 @@ fun parseAddresses(field: String): List<MailPerson> {
         if (raw.isEmpty()) return
         val m = Regex("""^(.*?)<([^<>]+)>\s*$""").find(raw)
         val address = (m?.groupValues?.get(2) ?: raw).trim()
-        if ('@' !in address) return
+        if ('@' !in address) {
+            bad += raw
+            return
+        }
         var name = m?.groupValues?.get(1)?.trim().orEmpty()
         if (name.length >= 2 && name.startsWith('"') && name.endsWith('"')) {
             name = name.substring(1, name.length - 1).replace(Regex("""\\(.)"""), "$1")
@@ -270,7 +305,71 @@ fun parseAddresses(field: String): List<MailPerson> {
         i++
     }
     flush()
-    return out
+    return SplitAddresses(out, bad)
+}
+
+/** Ce que porte un mail écrit à la main depuis cette boîte (`from` de l'API, quelle que soit sa voix) : « Nom
+ *  <adresse> », ou son adresse seule ; un serveur d'avant ne le dit pas : l'adresse de la boîte. */
+fun fromText(box: MailBox): String = box.from?.takeIf { it.address.isNotBlank() }?.let { addressText(it) } ?: box.address
+
+/** Qui signe un brouillon d'elle, tel qu'il partira (`from` du brouillon : sa voix, pas ton nom) ; à défaut, ce que son
+ *  aperçu annonce ; vide : on ne le sait pas, l'écran retombe sur la boîte. */
+fun draftSender(d: MailDraft): String =
+    d.from?.takeIf { it.address.isNotBlank() }?.let { addressText(it) } ?: d.preview?.sender.orEmpty()
+
+/** Un mail nouveau que propose un lien `mailto:` (RFC 6068). */
+data class Mailto(val to: List<MailPerson>, val cc: List<MailPerson>, val subject: String, val body: String)
+
+/** Ce que dit un lien `mailto:` : ses destinataires, sa copie, son objet, son texte ; `null` : pas un `mailto:`, ou sans
+ *  aucune adresse. Un « + » y reste un « + » (ce n'est pas un formulaire). */
+fun parseMailto(href: String): Mailto? {
+    val m = Regex("""^mailto:([^?#]*)(?:\?([^#]*))?""", RegexOption.IGNORE_CASE).find(href.trim()) ?: return null
+    val to = mutableListOf(percentDecoded(m.groupValues[1]))
+    val cc = mutableListOf<String>()
+    var subject = ""
+    var body = ""
+    for (pair in m.groupValues[2].split('&')) {
+        if (pair.isEmpty()) continue
+        val at = pair.indexOf('=')
+        val key = percentDecoded(if (at < 0) pair else pair.substring(0, at)).lowercase()
+        val value = if (at < 0) "" else percentDecoded(pair.substring(at + 1))
+        when (key) {
+            "to" -> to += value
+            "cc" -> cc += value
+            "subject" -> if (subject.isEmpty()) subject = value
+            "body" -> if (body.isEmpty()) body = value
+        }
+    }
+    val people = uniquePeople(parseAddresses(to.joinToString(",")))
+    if (people.isEmpty()) return null
+    val text = body.replace(Regex("""\r\n?"""), "\n")
+    return Mailto(
+        to = people,
+        cc = uniquePeople(parseAddresses(cc.joinToString(",")), people.map { it.address }),
+        subject = clip(subject.replace(Regex("""[\r\n]+"""), " ").trim(), MailLimits.SUBJECT),
+        body = if (chars(text) <= MailLimits.BODY) text else text.substring(0, text.offsetByCodePoints(0, MailLimits.BODY)),
+    )
+}
+
+/** Les « %XX » d'une adresse, en UTF-8 ; un « % » mal formé reste tel quel. */
+private fun percentDecoded(s: String): String {
+    if ('%' !in s) return s
+    val out = java.io.ByteArrayOutputStream()
+    var i = 0
+    while (i < s.length) {
+        val c = s[i]
+        val hi = if (c == '%' && i + 2 < s.length) Character.digit(s[i + 1], 16) else -1
+        val lo = if (hi >= 0) Character.digit(s[i + 2], 16) else -1
+        if (lo >= 0) {
+            out.write(hi * 16 + lo)
+            i += 3
+        } else {
+            val cp = s.codePointAt(i)
+            out.write(String(Character.toChars(cp)).toByteArray(Charsets.UTF_8))
+            i += Character.charCount(cp)
+        }
+    }
+    return out.toString(Charsets.UTF_8.name())
 }
 
 /** Une liste sans doublon d'adresse, dans l'ordre ; [without] : des adresses à écarter. */
@@ -335,14 +434,10 @@ fun clip(text: String, max: Int): String {
     return text.substring(0, end) + "…"
 }
 
-/** Les destinataires d'un en-tête dans leur borne : « Nom <adresse> » quand tout tient, sinon leurs seules adresses —
- *  aucun ne se perd ; `null` : même nues, elles la dépassent. */
-fun recipientsText(people: List<MailPerson>, max: Int = MailLimits.RECIPIENTS): String? {
-    val named = people.joinToString(", ") { addressText(it) }
-    if (chars(named) <= max) return named
-    val bare = people.joinToString(", ") { it.address }
-    return if (chars(bare) <= max) bare else null
-}
+/** Les destinataires d'un en-tête, « Nom <adresse> », dans leur borne ([MailLimits.ADDRESSES] adresses par champ) ;
+ *  `null` : il y en a trop — rien ne part coupé. */
+fun recipientsText(people: List<MailPerson>, max: Int = MailLimits.ADDRESSES): String? =
+    if (people.size > max) null else people.joinToString(", ") { addressText(it) }
 
 /** Ce qui part au serveur : les destinataires en en-têtes, l'objet, le corps. */
 data class Outgoing(val to: String, val cc: String = "", val bcc: String = "", val subject: String, val body: String)
@@ -367,8 +462,7 @@ fun checkOutgoing(
     if (fillChecked && toFill(subject, body)) return Checked(null, "Il reste des passages [À COMPLÉTER] à remplir.")
     fun crowded(field: String) = Checked(
         null,
-        "Trop de destinataires dans « $field » : même sans leurs noms, leurs adresses dépassent " +
-            "${thousands(MailLimits.RECIPIENTS)} caractères. Envoie-le en plusieurs fois.",
+        "Trop de destinataires dans « $field » : ${thousands(MailLimits.ADDRESSES)} adresses au plus. Envoie-le en plusieurs fois.",
     )
     val toText = recipientsText(to) ?: return crowded("À")
     val ccText = recipientsText(cc) ?: return crowded("Cc")

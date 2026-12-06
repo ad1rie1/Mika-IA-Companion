@@ -21,8 +21,9 @@ fiche et le code ne disent pas la même chose, le code fait foi.
 - Un navigateur s'authentifie comme pour le chat (§ 1 de `docs/protocole-chat.md`) : `GET /auth/whoami` plante le
   cookie `csrftoken`, `POST /auth/login` ouvre la session. Un client natif présente son jeton
   `Authorization: Bearer mw_…`, **sans** `Origin`.
-- Une lecture est un `GET`. Une écriture est un `POST` au corps JSON (64 Kio au plus : 413 au-delà ; les envois de
-  Mail acceptent aussi un `multipart/form-data`, § 3), avec l'en-tête `X-CSRFToken` (la valeur du cookie).
+- Une lecture est un `GET`. Une écriture est un `POST` au corps JSON (64 Kio au plus, davantage pour un mail qu'on
+  écrit : 413 au-delà ; les envois de Mail acceptent aussi un `multipart/form-data`, § 3), avec l'en-tête
+  `X-CSRFToken` (la valeur du cookie).
 - Le téléphone (un jeton de client `mobile`) écrit sous son seul jeton, sans cookie ni CSRF (ADR 0235). Un autre
   client natif (`screen`) ne fait que lire : son écriture est refusée (403), même avec un cookie et un CSRF qu'il
   poserait lui-même.

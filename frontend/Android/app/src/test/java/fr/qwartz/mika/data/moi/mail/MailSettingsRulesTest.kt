@@ -73,6 +73,10 @@ class MailSettingsRulesTest {
         assertEquals("consumers", ms.text("oauth_tenant"))
         assertEquals("outlook.office365.com", ms.text("imap_host"))
         assertNull(ms["password"])
+        // Outlook, Microsoft 365 et DavMail rangent eux-mêmes ce qui part dans « Envoyés » : le copier le doublerait
+        assertFalse(ms["save_sent"]!!.jsonPrimitive.boolean)
+        assertFalse(newBoxValues(Provider.DAVMAIL, NewBox(address = "moi@entreprise.fr"))["save_sent"]!!.jsonPrimitive.boolean)
+        assertNull(newBoxValues(Provider.IMAP, NewBox(address = "a@b.fr"))["save_sent"])
         // un port vide ou nul : celui du fournisseur
         val other = newBoxValues(Provider.IMAP, NewBox(address = "a@b.fr", imapPort = "", smtpPort = "0"))
         assertEquals(993, other["imap_port"]!!.jsonPrimitive.int)

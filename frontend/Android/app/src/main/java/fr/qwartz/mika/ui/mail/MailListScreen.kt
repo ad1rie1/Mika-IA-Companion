@@ -149,6 +149,7 @@ fun MailListScreen(graph: AppGraph) {
                     count = vm.selected.size,
                     unread = vm.selectionUnread,
                     flagged = vm.selectionFlagged,
+                    inTrash = vm.viewInTrash,
                     onClose = vm::clearSelection,
                     onGesture = { vm.tidySelected(it) },
                     onMove = { if (vm.moveChoices() == null) shell.toast(manyBoxesMove) else moving = true },
@@ -595,7 +596,7 @@ private fun SentRowItem(sent: SentMail, now: Long, onClick: () -> Unit) {
 /** La barre du haut pendant une sélection : combien, et les gestes de « ranger ». */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SelectionBar(count: Int, unread: Boolean, flagged: Boolean, onClose: () -> Unit, onGesture: (String) -> Unit, onMove: () -> Unit) {
+private fun SelectionBar(count: Int, unread: Boolean, flagged: Boolean, inTrash: Boolean, onClose: () -> Unit, onGesture: (String) -> Unit, onMove: () -> Unit) {
     TopAppBar(
         navigationIcon = { BarAction(R.drawable.ic_m_x, stringResource(R.string.mail_selection_cancel), onClose) },
         title = { Text(pluralStringResource(R.plurals.mail_selected_count, count, count)) },
@@ -607,7 +608,8 @@ private fun SelectionBar(count: Int, unread: Boolean, flagged: Boolean, onClose:
                 BarAction(R.drawable.ic_m_mail, stringResource(R.string.mail_mark_unread), { onGesture("unread") })
             }
             BarAction(R.drawable.ic_m_flag, stringResource(if (flagged) R.string.mail_unflag else R.string.mail_flag), { onGesture(if (flagged) "unflag" else "flag") })
-            BarAction(R.drawable.ic_m_trash, stringResource(R.string.mail_trash), { onGesture("trash") })
+            // dans la corbeille, on n'offre pas d'y mettre
+            if (!inTrash) BarAction(R.drawable.ic_m_trash, stringResource(R.string.mail_trash), { onGesture("trash") })
             BarMenu(listOf(MenuEntry(stringResource(R.string.mail_move), R.drawable.ic_m_folder, onMove)))
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),

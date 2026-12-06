@@ -34,7 +34,17 @@ from mika.plugins.email.inspect.common import (
     view_link,
 )
 from mika.plugins.email.inspect.mail import apply, read_draft
-from mika.ports.mail import PIECE_MAX, PIECES_MAX, PIECES_TOTAL_MAX, File, Moved, addresses
+from mika.ports.mail import (
+    PIECE_MAX,
+    PIECES_MAX,
+    PIECES_TOTAL_MAX,
+    RECIPIENTS_TEXT_MAX,
+    File,
+    Moved,
+    addresses,
+    recipients_problem,
+    whole,
+)
 from mika.ports.preprocess import inert
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
@@ -52,9 +62,11 @@ class WriteArgs(BaseModel):
     account: Annotated[str | None, Knob(label="Depuis", widget="select", advanced=False,
                                         help="La boîte d'où il part (vide : la première qui peut envoyer).")] = None
     to: Annotated[str, Knob(label="À", help="Une adresse, ou « Nom <adresse> » ; plusieurs, séparées par des "
-                                            "virgules.", advanced=False)] = Field(min_length=3, max_length=300)
-    cc: Annotated[str, Knob(label="Copie", advanced=False)] = Field(default="", max_length=300)
-    bcc: Annotated[str, Knob(label="Copie cachée", advanced=False, help=_BCC_HELP)] = Field(default="", max_length=300)
+                                            "virgules.", advanced=False)] = \
+        Field(min_length=3, max_length=RECIPIENTS_TEXT_MAX)
+    cc: Annotated[str, Knob(label="Copie", advanced=False)] = Field(default="", max_length=RECIPIENTS_TEXT_MAX)
+    bcc: Annotated[str, Knob(label="Copie cachée", advanced=False, help=_BCC_HELP)] = \
+        Field(default="", max_length=RECIPIENTS_TEXT_MAX)
     subject: Annotated[str, Knob(label="Objet", advanced=False)] = Field(min_length=1, max_length=200)
     body: Annotated[str, Knob(label="Message", widget="textarea", advanced=False,
                               help="Sans signature : celle de la boîte est ajoutée.")] = \
@@ -62,9 +74,10 @@ class WriteArgs(BaseModel):
 
 
 class ReplyArgs(BaseModel):
-    to: Annotated[str, Knob(label="À", advanced=False)] = Field(min_length=3, max_length=300)
-    cc: Annotated[str, Knob(label="Copie", advanced=False)] = Field(default="", max_length=300)
-    bcc: Annotated[str, Knob(label="Copie cachée", advanced=False, help=_BCC_HELP)] = Field(default="", max_length=300)
+    to: Annotated[str, Knob(label="À", advanced=False)] = Field(min_length=3, max_length=RECIPIENTS_TEXT_MAX)
+    cc: Annotated[str, Knob(label="Copie", advanced=False)] = Field(default="", max_length=RECIPIENTS_TEXT_MAX)
+    bcc: Annotated[str, Knob(label="Copie cachée", advanced=False, help=_BCC_HELP)] = \
+        Field(default="", max_length=RECIPIENTS_TEXT_MAX)
     subject: Annotated[str, Knob(label="Objet", advanced=False)] = Field(min_length=1, max_length=200)
     body: Annotated[str, Knob(label="Message", widget="textarea", advanced=False,
                               help="Sans signature : celle de la boîte est ajoutée.")] = \
@@ -80,9 +93,10 @@ class NoArgs(BaseModel):
 
 class ForwardArgs(BaseModel):
     original: Annotated[str, Knob(label="Message original", widget="hidden")] = Field(min_length=1, max_length=500)
-    to: Annotated[str, Knob(label="À", advanced=False)] = Field(min_length=3, max_length=300)
-    cc: Annotated[str, Knob(label="Copie", advanced=False)] = Field(default="", max_length=300)
-    bcc: Annotated[str, Knob(label="Copie cachée", advanced=False, help=_BCC_HELP)] = Field(default="", max_length=300)
+    to: Annotated[str, Knob(label="À", advanced=False)] = Field(min_length=3, max_length=RECIPIENTS_TEXT_MAX)
+    cc: Annotated[str, Knob(label="Copie", advanced=False)] = Field(default="", max_length=RECIPIENTS_TEXT_MAX)
+    bcc: Annotated[str, Knob(label="Copie cachée", advanced=False, help=_BCC_HELP)] = \
+        Field(default="", max_length=RECIPIENTS_TEXT_MAX)
     subject: Annotated[str, Knob(label="Objet", advanced=False)] = Field(min_length=1, max_length=200)
     body: Annotated[str, Knob(label="Message d'accompagnement", widget="textarea", advanced=False,
                               help="Le message original complet est ajouté après ton texte.")] = Field(default="", max_length=20_000)
@@ -117,13 +131,16 @@ class TidyArgs(BaseModel):
 
 
 def _check(to: str, cc: str, bcc: str) -> None:
+    """Chaque destinataire est une adresse : une entrée qui n'en est pas une (« paul » dans « lea@x.fr, paul ») est
+    refusée en la nommant, jamais écartée en silence ; au plus ``RECIPIENTS_MAX`` adresses par champ (ADR 0339)."""
     bad = {"to": "une adresse, comme nom@exemple.fr"} if not addresses(to) else {}
-    if cc and not addresses(cc):
-        bad["cc"] = "des adresses, séparées par des virgules"
-    if bcc and not addresses(bcc):
-        bad["bcc"] = "des adresses, séparées par des virgules"
+    for name, field in (("to", to), ("cc", cc), ("bcc", bcc)):
+        problem = recipients_problem(field)
+        if problem:
+            bad[name] = problem
     if bad:
-        raise Refused("Adresse invalide.", bad)
+        said = {"to": "À", "cc": "Copie", "bcc": "Copie cachée"}
+        raise Refused("Adresse invalide : " + " ; ".join(f"{said[k]} : {v}" for k, v in bad.items()), bad)
 
 
 def _megabytes(size: int) -> str:
@@ -173,18 +190,33 @@ async def _send(frame: Frame, ctx: Any, args: Any, *, account: str = "", reply_t
     except (OSError, RuntimeError, ValueError) as exc:  # une erreur SMTP est une OSError
         raise Refused(f"L'envoi a échoué : {exc}"[:300]) from None
     gone = port.sent_mail(mail_id)
+    refused = tuple(gone.refused) if gone is not None else ()
+    # une copie cachée refusée se dit ici, à qui envoie, et nulle part ailleurs : ni l'envoi, ni sa vie (ADR 0214)
+    hidden = port.refused_hidden(mail_id)
     who = keeper_name(frame, ctx.by)
-    summary = phrase("email.operator_sent", who=f"{who[:1].upper()}{who[1:]}", to=inert(args.to, 200),
+    summary = phrase("email.operator_sent", who=f"{who[:1].upper()}{who[1:]}", to=inert(whole(args.to, 200), 200),
                      subject=inert(args.subject, 200))
+    if refused:  # parti pour les autres : elle sait chez qui il n'est pas arrivé (ADR 0339)
+        summary += phrase("email.refused_recipients", who=inert(", ".join(refused), 200))
     first = email.utils.parseaddr(args.to)[1].lower()
     draft = c.SENT.draft(source="email", kind=c.SENT_KIND, summary=Content.of(summary[:400],
                          level=int(Sensitivity.PERSONAL)), pertinence=0.5, sensitivity=int(Sensitivity.PERSONAL),
-                         bundle=BUNDLE, mail=mail_id, to=args.to[:200], address=first, by=ctx.by,
+                         bundle=BUNDLE, mail=mail_id, to=whole(args.to, 200), address=first, by=ctx.by,
                          in_reply_to=reply_to, account=gone.account if gone is not None else account,
-                         about=tuple(h for h in (c.address_handle(first),) if h), dedupe_key=f"sent:{mail_id}")
+                         about=tuple(h for h in (c.address_handle(first),) if h), dedupe_key=f"sent:{mail_id}",
+                         refused=refused)
     joined = f", avec {len(files)} pièce{'s' if len(files) > 1 else ''} jointe{'s' if len(files) > 1 else ''}" if files else ""
-    return Done(drafts=(draft,), message=f"Envoyé à {args.to}{joined}. Elle le sait.",
-                go=Ref.subject("mail", mail_key(mail_id), clip(args.subject)))
+    go = Ref.subject("mail", mail_key(mail_id), clip(args.subject))
+    hidden_said = f" Copie cachée refusée par le serveur d'envoi, non parvenue : {whole(', '.join(hidden), 300)}." \
+        if hidden else ""
+    if refused:
+        return Done(drafts=(draft,), tone="warn", go=go,
+                    message=f"Envoyé, mais le serveur d'envoi l'a refusé pour {whole(', '.join(refused), 300)} : il ne "
+                            f"leur est pas parvenu. Parti pour les autres{joined}. Elle le sait.{hidden_said}")
+    if hidden:
+        return Done(drafts=(draft,), tone="warn", go=go,
+                    message=f"Envoyé à {whole(args.to, 300)}{joined}. Elle le sait.{hidden_said}")
+    return Done(drafts=(draft,), message=f"Envoyé à {whole(args.to, 300)}{joined}. Elle le sait.", go=go)
 
 
 def _write_fields(s: EmailState, frame: Frame, key: str, fixed: Any, ports: Any = None) -> list[Any]:

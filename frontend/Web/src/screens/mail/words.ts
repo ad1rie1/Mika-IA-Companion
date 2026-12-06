@@ -57,13 +57,13 @@ export function providerPreset(p: Provider): Partial<BoxValues> {
   switch (p) {
     case "microsoft":
       return { auth: "microsoft", imap_host: "outlook.office365.com", imap_port: 993, imap_ssl: true,
-        smtp_host: "smtp-mail.outlook.com", smtp_port: 587, smtp_security: "starttls", oauth_tenant: "consumers" };
+        smtp_host: "smtp-mail.outlook.com", smtp_port: 587, smtp_security: "starttls", oauth_tenant: "consumers", save_sent: false };
     case "gmail":
       return { auth: "password", imap_host: "imap.gmail.com", imap_port: 993, imap_ssl: true, smtp_host: "smtp.gmail.com",
         smtp_port: 587, smtp_security: "starttls", save_sent: false };
     case "davmail":
       return { auth: "password", imap_host: "127.0.0.1", imap_port: 1143, imap_ssl: false, smtp_host: "127.0.0.1",
-        smtp_port: 1025, smtp_security: "none" };
+        smtp_port: 1025, smtp_security: "none", save_sent: false };
     default:
       return { auth: "password", imap_port: 993, imap_ssl: true, smtp_port: 587, smtp_security: "starttls" };
   }

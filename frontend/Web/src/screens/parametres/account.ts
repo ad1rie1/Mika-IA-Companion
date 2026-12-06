@@ -71,7 +71,7 @@ function passwordModal(): void {
     ok.disabled = true;
     try {
       const done = await savePassword(String(v.current), String(v.password));
-      closeModal();
+      closeModal(el);
       toast(done.message || "Mot de passe changé : reconnecte-toi.", { ico: "key", duration: 3000 });
       // ses sessions sont fermées : la connexion, avec le nouveau
       window.setTimeout(() => location.reload(), 1600);

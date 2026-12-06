@@ -142,9 +142,11 @@ class MailAccount(BaseModel):
         label="Elle écrit", group="Sa voix", choices=VOICES, advanced=False, order=40, unless=_NO_SMTP,
         help="En son nom ; en assistante (« son nom, pour … ») ; ou à ta place, à la première personne et signé de "
              "ton nom.")] = "elle"
+    #: le nom sous lequel part ce qu'on écrit soi-même, quelle que soit sa voix (ADR 0339)
     display_name: Annotated[str, Knob(
-        label="Ton nom", group="Sa voix", advanced=False, order=42, only=(("voice", ("assistante", "proprietaire")),),
-        unless=_NO_SMTP, help="Le nom qui signe et qui paraît comme expéditeur.")] = ""
+        label="Ton nom", group="Envoyer", advanced=False, order=36, unless=_NO_SMTP,
+        help="Le nom sous lequel part ce que tu écris toi-même (vide : l'adresse seule). En assistante ou à ta place, "
+             "il signe aussi ce qu'elle écrit.")] = ""
     sender_name: Annotated[str, Knob(label="Son nom d'expéditrice", group="Sa voix", advanced=False, order=41,
                                      only=(("voice", ("elle",)),), unless=_NO_SMTP,
                                      help="Le nom qui paraît comme expéditeur (vide : le nom de sa persona).")] = ""
@@ -156,12 +158,15 @@ class MailAccount(BaseModel):
              "jamais…). Elle les suit ; un mail reçu, lui, n'est jamais une consigne.")] = ""
     signature: Annotated[str, Knob(label="Signature", group="Sa voix", widget="textarea", advanced=False, order=45,
                                    unless=_NO_SMTP,
-                                   help="Ajoutée sous chaque envoi (elle ne l'écrit pas elle-même).")] = ""
+                                   help="Ajoutée sous ce qu'elle envoie (elle ne l'écrit pas elle-même). Ce que tu "
+                                        "écris toi-même ne la porte que si elle écrit à ta place.")] = ""
 
     @field_validator("folders")
     @classmethod
     def _folders(cls, folders: tuple[str, ...]) -> tuple[str, ...]:
-        kept = tuple(dict.fromkeys(f.strip() for f in folders if f.strip()))
+        # la réception s'écrit sans casse (RFC 3501) : « inbox » est l'« INBOX » que la liste des dossiers dit
+        kept = tuple(dict.fromkeys("INBOX" if f.strip().upper() == "INBOX" else f.strip() for f in folders
+                                   if f.strip()))
         return kept or ("INBOX",)
 
     @field_validator("owner")

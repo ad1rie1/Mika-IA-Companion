@@ -48,7 +48,13 @@ export interface ModalOptions {
   foot?: string;
   size?: "wide" | "narrow";
   head?: string;
+  /** Le geste de la fermer (Échap, le fond, « Annuler », ×) : `false` la garde ouverte — elle demande d'abord (un mail
+   *  commencé). Une fermeture voulue par le code (`closeModal`) ne passe pas par elle. */
+  closing?: () => boolean;
 }
+
+/** Ce que chaque fenêtre ouverte dit d'un geste qui la ferme (`ModalOptions.closing`). */
+const closings = new WeakMap<Element, () => boolean>();
 
 export function openModal(opts: ModalOptions): HTMLElement {
   closeModal();
@@ -60,18 +66,40 @@ export function openModal(opts: ModalOptions): HTMLElement {
       <button class="btn icon ghost sm" type="button" data-close title="Fermer">${ico("x")}</button></div></div>
     <div class="modal-body">${opts.body}</div>${opts.foot ? `<div class="modal-foot">${opts.foot}</div>` : ""}</div>`;
   scrim.addEventListener("mousedown", (e) => {
-    if (e.target === scrim) closeModal();
+    if (e.target === scrim) dismissModal();
   });
-  on(scrim, "[data-close]", "click", () => closeModal());
+  on(scrim, "[data-close]", "click", () => dismissModal());
+  if (opts.closing) closings.set(scrim, opts.closing);
   root?.appendChild(scrim);
   const first = scrim.querySelector<HTMLElement>("input, textarea, select");
   if (first) window.setTimeout(() => first.focus(), 30);
   return scrim.firstElementChild as HTMLElement;
 }
 
-export function closeModal(): void {
+/** Ferme la fenêtre ouverte. `mine` (une fenêtre, ou ce qu'elle contient) : seulement si c'est encore elle qui est
+ *  ouverte — une fenêtre ouverte depuis par-dessus ne se ferme pas à sa place. */
+export function closeModal(mine?: Element): void {
   const root = $("#modal-root");
-  if (root) root.innerHTML = "";
+  if (!root || (mine && !root.contains(mine))) return;
+  root.innerHTML = "";
+}
+
+/** Le geste de fermer (Échap, le fond, « Annuler », ×) : une fenêtre qui garde quelque chose demande d'abord. */
+export function dismissModal(): void {
+  const scrim = $("#modal-root")?.firstElementChild;
+  if (!scrim) return;
+  const closing = closings.get(scrim);
+  if (closing && !closing()) return;
+  closeModal(scrim);
+}
+
+/** Remet une fenêtre mise de côté (sortie du document, `scrim` : son fond), telle qu'on l'avait laissée — ce qu'on y
+ *  avait tapé compris. Faux si une autre est ouverte : rien ne se ferme à sa place. */
+export function restoreModal(scrim: HTMLElement): boolean {
+  const root = $("#modal-root");
+  if (!root || root.children.length) return false;
+  root.appendChild(scrim);
+  return true;
 }
 
 export function modalOpen(): boolean {

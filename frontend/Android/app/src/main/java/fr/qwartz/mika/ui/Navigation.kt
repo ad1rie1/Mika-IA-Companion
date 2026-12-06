@@ -113,7 +113,8 @@ sealed interface Route {
     data class MailDraft(val id: String) : Route
 
     /** Écrire : [mode] `new`, `reply`, `reply_all`, `forward` ou `edit` (retoucher son brouillon [draft]). Un mail
-     *  nouveau peut naître à quelqu'un ([to], son adresse, et [toName] : « Écrire » depuis sa fiche de Contacts). */
+     *  nouveau peut naître à quelqu'un ([to], son adresse, et [toName] : « Écrire » depuis sa fiche de Contacts), ou de
+     *  ce que propose un lien `mailto:` d'un mail ([to] et [cc] : des adresses en en-tête, [subject], [body]). */
     @Serializable @SerialName("mail_compose")
     data class MailCompose(
         val mode: String = "new",
@@ -121,6 +122,9 @@ sealed interface Route {
         val draft: String = "",
         val to: String = "",
         val toName: String = "",
+        val cc: String = "",
+        val subject: String = "",
+        val body: String = "",
     ) : Route
 
     // ── Teams ───────────────────────────────────────────────────────────

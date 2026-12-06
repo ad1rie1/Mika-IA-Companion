@@ -6547,6 +6547,9 @@ email:
   # qu'elle garde ; plugins/email/inspect/actions.py). {who} : son prénom, ou identity.keeper.unknown (avec sa
   # majuscule) ; {to} : le destinataire ; {subject} : l'objet
   operator_sent: "{who} a envoyé un mail depuis ta boîte, à {to} : « {subject} »"
+  # Ajouté à ce qu'elle sait d'un envoi (le sien ou celui de qui s'occupe d'elle) quand le serveur d'envoi a refusé
+  # des destinataires : le mail est parti pour les autres (ADR 0339). {who} : leurs adresses
+  refused_recipients: " — le serveur d'envoi l'a refusé pour {who} : il ne leur est pas parvenu"
 
 # ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 # TEAMS (greffon « teams », ADR 0069) : les conversations Teams de la personne dont elle s'occupe, apportées par

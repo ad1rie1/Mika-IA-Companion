@@ -2,6 +2,7 @@ package fr.qwartz.mika.data.moi.mail
 
 import fr.qwartz.mika.data.moi.Caps
 import fr.qwartz.mika.data.moi.Levels
+import fr.qwartz.mika.data.moi.MoiError
 import fr.qwartz.mika.data.moi.SendKey
 import fr.qwartz.mika.data.moi.Tone
 import fr.qwartz.mika.data.moi.caps
@@ -194,11 +195,64 @@ class MailRulesTest {
         assertEquals("abc", clip("abc", 3))
     }
 
-    @Test fun `trop de destinataires nommés, leurs adresses seules, sinon rien`() {
+    @Test fun `les destinataires gardent leurs noms, et au-delà de cent adresses dans un champ rien ne part`() {
         val people = (1..10).map { MailPerson("Quelqu'un au nom assez long n°$it", "p$it@example.test") }
-        val got = recipientsText(people)!!
-        assertFalse(got.contains("Quelqu'un"))
-        assertNull(recipientsText((1..30).map { MailPerson("", "personne$it@example.test") }))
+        assertEquals(people.joinToString(", ") { addressText(it) }, recipientsText(people))
+        assertEquals(people, parseAddresses(recipientsText(people)!!))
+        val crowd = (1..101).map { MailPerson("", "personne$it@example.test") }
+        assertEquals(crowd.take(100).joinToString(", ") { it.address }, recipientsText(crowd.take(100)))
+        assertNull(recipientsText(crowd))
+        val to = listOf(MailPerson("Léa", "lea@x.fr"))
+        assertEquals(
+            "Trop de destinataires dans « Cc » : 100 adresses au plus. Envoie-le en plusieurs fois.",
+            checkOutgoing(to, crowd, emptyList(), "Objet", "Texte").problem,
+        )
+    }
+
+    @Test fun `une entrée qui n'est pas une adresse se garde telle qu'elle est tapée, pour qu'on la dise`() {
+        assertEquals(
+            SplitAddresses(listOf(MailPerson("", "paul@exemple.fr")), listOf("Paul", "Anne <anne>")),
+            splitAddresses("paul@exemple.fr, Paul; Anne <anne>"),
+        )
+        assertEquals(SplitAddresses(emptyList(), emptyList()), splitAddresses(" , "))
+    }
+
+    @Test fun `De - ce que la boîte annonce pour un mail écrit à la main, sinon son adresse`() {
+        val pro = box("pro")
+        assertEquals("pro@example.test", fromText(pro))
+        assertEquals("Adrien Moreau <pro@example.test>", fromText(pro.copy(from = MailPerson("Adrien Moreau", "pro@example.test"))))
+        assertEquals("\"Moreau, Adrien\" <pro@example.test>", fromText(pro.copy(from = MailPerson("Moreau, Adrien", "pro@example.test"))))
+        assertEquals("pro@example.test", fromText(pro.copy(from = MailPerson("Adrien", ""))))
+    }
+
+    @Test fun `qui signe son brouillon - sa voix telle qu'elle partira, sinon ce que son aperçu annonce`() {
+        val d = MailDraft(id = "d1", preview = DraftPreview(sender = "Mika <pro@example.test>"))
+        assertEquals("\"Mika (pour Adrien)\" <pro@example.test>", draftSender(d.copy(from = MailPerson("Mika (pour Adrien)", "pro@example.test"))))
+        assertEquals("Mika <pro@example.test>", draftSender(d))
+        assertEquals("", draftSender(MailDraft(id = "d2")))
+    }
+
+    @Test fun `un lien mailto - ses destinataires, sa copie, son objet, son texte`() {
+        val got = parseMailto("mailto:paul@exemple.fr,anne@exemple.fr?cc=marc@exemple.fr&subject=Bonjour%20%C3%A0%20tous&body=Ligne%201%0D%0ALigne%202")!!
+        assertEquals(listOf("paul@exemple.fr", "anne@exemple.fr"), got.to.map { it.address })
+        assertEquals(listOf("marc@exemple.fr"), got.cc.map { it.address })
+        assertEquals("Bonjour à tous", got.subject)
+        assertEquals("Ligne 1\nLigne 2", got.body)
+    }
+
+    @Test fun `un lien mailto - un « + » reste un « + », pas de doublon, rien sans adresse`() {
+        val got = parseMailto("MAILTO:paul+news@exemple.fr?to=Paul+News@exemple.fr&cc=PAUL+news@exemple.fr&subject=a+b")!!
+        assertEquals(listOf("paul+news@exemple.fr"), got.to.map { it.address })
+        assertTrue(got.cc.isEmpty())
+        assertEquals("a+b", got.subject)
+        assertNull(parseMailto("mailto:?subject=x"))
+        assertNull(parseMailto("https://exemple.fr"))
+        assertNull(parseMailto("mailto:pas-une-adresse"))
+        // un pourcentage mal formé reste tel quel ; un objet tient sur une ligne, dans sa borne
+        assertEquals("100%", parseMailto("mailto:a@b.fr?subject=100%")!!.subject)
+        val long = parseMailto("mailto:a@b.fr?subject=${"x".repeat(300)}%0Afin")!!
+        assertEquals(200, chars(long.subject))
+        assertFalse(long.subject.contains('\n'))
     }
 
     @Test fun `ce qui manque à un envoi se dit, dans l'ordre`() {
@@ -340,6 +394,38 @@ class MailRulesTest {
         assertEquals(listOf(false, false, true, false), tidiedRows(rows, setOf("r3"), "flag").map { it.flagged })
     }
 
+    @Test fun `les suivis et ce qui attend une réponse traversent les dossiers - un mail rangé y reste`() {
+        assertTrue(spansFolders(MailView.All, MailStates.FLAGGED))
+        assertTrue(spansFolders(MailView.All, MailStates.NEEDS_REPLY))
+        assertFalse(spansFolders(MailView.All, MailStates.ALL))
+        assertFalse(spansFolders(MailView.Folder("pro", "INBOX"), MailStates.FLAGGED))
+        val rows = (1..4).map { MailRow(ref = "r$it", flagged = true) }
+        assertEquals(rows, tidiedRows(rows, setOf("r2"), "archive", spans = true))
+        assertEquals(rows, tidiedRows(rows, setOf("r2"), "trash", spans = true))
+        // ce qui n'est pas un rangement change la ligne comme ailleurs
+        assertEquals(listOf(true, false, true, true), tidiedRows(rows, setOf("r2"), "unflag", spans = true).map { it.flagged })
+    }
+
+    @Test fun `la corbeille d'une boîte, où l'on n'offre pas d'y mettre`() {
+        val folders = listOf(MailFolder("INBOX", "Réception", "inbox", true), MailFolder("Trash", "Corbeille", "trash", true))
+        assertTrue(inTrash(box("pro", folders = folders), "Trash"))
+        assertFalse(inTrash(box("pro", folders = folders), "INBOX"))
+        assertFalse(inTrash(null, "Trash"))
+    }
+
+    @Test fun `plus de cent lignes - la tête relue, la suite gardée, sans ce qui est sorti de la vue`() {
+        val shown = (1..120).map { MailRow(ref = "r$it", date = 1000L - it) }
+        // r50 rangé ailleurs, trois mails arrivés : la tête des cent premières
+        val fresh = (1..3).map { MailRow(ref = "n$it", date = 2000L - it) }
+        val head = (fresh + shown.filter { it.ref != "r50" }).take(100)
+        val (rows, gone) = headMerged(head, shown, whole = false)
+        assertEquals(head.map { it.ref } + (99..120).map { "r$it" }, rows.map { it.ref })
+        assertEquals(1, gone)
+        assertEquals(rows.size, rows.distinctBy { it.ref }.size)
+        // le serveur n'en a pas plus : la tête est toute la vue
+        assertEquals(head.take(40) to 0, headMerged(head.take(40), shown, whole = true))
+    }
+
     @Test fun `ce qui a pu quitter la vue du serveur - ce qui s'en va, et sous un filtre ce qui change`() {
         val rows = (1..4).map { MailRow(ref = "r$it") }
         assertEquals(2, leftView(rows, setOf("r1", "r2", "ailleurs"), "trash", MailStates.ALL))
@@ -457,5 +543,17 @@ class MailRulesTest {
         val second = keys.of("mail B")
         keys.settled(networkFailure = false)
         assertNotEquals(second, keys.of("mail B"))
+    }
+
+    @Test fun `une panne du serveur ou d'une passerelle laisse l'issue inconnue - la clé reste`() {
+        assertTrue(MoiError(0, "coupé").outcomeUnknown)
+        assertTrue(MoiError(502, "passerelle").outcomeUnknown)
+        assertTrue(MoiError(504, "délai").outcomeUnknown)
+        assertFalse(MoiError(400, "refusé").outcomeUnknown)
+        assertFalse(MoiError(409, "déjà décidé").outcomeUnknown)
+        val keys = SendKey()
+        val first = keys.of("mail A")
+        keys.settled(networkFailure = MoiError(504, "délai").outcomeUnknown)
+        assertEquals(first, keys.of("mail A"))
     }
 }

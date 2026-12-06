@@ -208,7 +208,8 @@ fiche, ses parts) : `backend/docs/moteur/ecrire-un-domaine.md`.
 - **`--data` est relatif au dossier courant.** Lancé ailleurs, un nouveau `data/v2` vide naît. Un second serveur sur le
   même dossier sort avec le code 3.
 - **Les commandes CLI qui écrivent les réglages** (`account`, `token create`, `llm`, `mail`…) ne prennent pas le verrou.
-  La doc dit de les lancer serveur arrêté ; rien ne l'impose (`token revoke` marche serveur lancé).
+  La doc dit de les lancer serveur arrêté ; rien ne l'impose (`token revoke` marche serveur lancé). Seul `mail remove`
+  le prend (il efface aussi le cache de la boîte, ADR 0339) : serveur lancé, il sort avec le code 3.
 - **Les opérateurs.** `mika account` sans `--operator` ne crée jamais d'opérateur. Seul le premier compte créé par le
   web (`/auth/bootstrap`) l'est d'office.
 - **`serve --host`** autre que la boucle locale, `0.0.0.0` ou `::` vide l'adresse du relais MCP : les appels Claude Code

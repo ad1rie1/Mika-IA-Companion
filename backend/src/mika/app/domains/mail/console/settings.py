@@ -48,6 +48,11 @@ def sections(live: Any) -> tuple[SettingsSection, ...]:
         if problems:
             return problems
         await own.save_email(cfg)
+        # une boîte supprimée : ce qui est gardé d'elle ici (ses mails, ses envois, ses brouillons) s'efface avec elle
+        port = live.kernel.ports.get("mail") if live.kernel is not None else None
+        for gone in sorted(set(before) - set(cfg.accounts)):
+            if port is not None:
+                await port.drop_account(gone)
         # l'application Microsoft de l'instance se garde à part des comptes (ADR 0238)
         if cfg.microsoft_app != apps.own_microsoft_application():
             await apps.save_microsoft_application(cfg.microsoft_app)

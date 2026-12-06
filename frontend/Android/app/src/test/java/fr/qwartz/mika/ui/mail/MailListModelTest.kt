@@ -1,10 +1,13 @@
 package fr.qwartz.mika.ui.mail
 
 import fr.qwartz.mika.data.moi.Levels
+import fr.qwartz.mika.data.moi.LiveSignal
 import fr.qwartz.mika.data.moi.MoiError
 import fr.qwartz.mika.data.moi.mail.MailBox
 import fr.qwartz.mika.data.moi.mail.MailBoxes
 import fr.qwartz.mika.data.moi.mail.MailRow
+import fr.qwartz.mika.data.moi.mail.MailStates
+import fr.qwartz.mika.data.net.Topics
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -120,6 +123,40 @@ class MailListModelTest {
         list.loadMore()
         advanceUntilIdle()
         assertEquals(api.inbox.map { it.ref }, rows)
+    }
+
+    @Test fun `au-delà de cent lignes, le direct relit la tête et garde la suite`() = runTest {
+        inbox(140)
+        list.resume()
+        advanceUntilIdle()
+        repeat(5) {
+            list.loadMore()
+            advanceUntilIdle()
+        }
+        assertEquals(140, rows.size)
+        // un mail arrive, le 3 est rangé ailleurs : le direct le dit
+        api.inbox.removeAll { it.ref == ref(3) }
+        api.inbox.add(0, MailRow(ref = "pro:<neuf@x>", box = "pro", folder = "INBOX", subject = "Neuf", date = 999_999L))
+        api.calls.clear()
+        list.onLive(LiveSignal.of(Topics.MAIL to setOf("pro")))
+        advanceUntilIdle()
+        assertTrue("messages:1:100" in api.calls)
+        assertEquals(api.inbox.map { it.ref }, rows)
+        // la page suivante reprend sans trou : il n'y a plus rien à lire
+        assertEquals(140, list.listing.valueOrNull!!.total)
+    }
+
+    @Test fun `sous « Suivis », un mail archivé reste - il est encore suivi, ailleurs`() = runTest {
+        inbox(5)
+        list.resume()
+        advanceUntilIdle()
+        list.toggleFilter(MailStates.FLAGGED)
+        advanceUntilIdle()
+        api.hold("tidy")
+        archive(2)
+        // aussitôt : sa ligne ne part pas (elle reviendrait à la relecture)
+        assertTrue(ref(2) in rows)
+        api.release("tidy")
     }
 
     // ── la sélection, aussitôt (ADR 0302) ──

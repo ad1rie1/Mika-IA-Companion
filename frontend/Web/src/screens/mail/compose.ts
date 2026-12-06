@@ -2,14 +2,19 @@
  * Écrire un mail : ses pièces jointes, et la fenêtre d'un mail (nouveau, transfert, retouche d'un de ses brouillons).
  * Les destinataires en puces viennent de `shared/recipients.ts` (l'Agenda s'en sert aussi), le compte d'un texte borné
  * et « Corriger » (ADR 0307) de `shared/compose.ts` (Teams aussi).
+ *
+ * Ce qu'on y écrit ne se perd pas sans qu'on l'ait voulu : la fermer d'un geste (Échap, le fond, « Annuler », ×)
+ * demande d'abord ; fermée pendant l'envoi, elle revient si l'envoi est refusé ; la page qu'on quitte prévient
+ * (`unsentWriting`). Une fenêtre a sa clé d'envoi, gardée tant qu'on ne sait pas si le mail est parti.
  */
 import type { Person } from "../../api/mail";
-import { bindCounts, canCorrect, correctButton, correctField, errorText } from "../../shared/compose";
-import { bindRecipients, readRecipients } from "../../shared/recipients";
+import { bindCounts, canCorrect, correctButton, correctField } from "../../shared/compose";
+import { confirmModal } from "../../shared/kit";
+import { bindRecipients, notAnAddress, recipientsOf, typedOf } from "../../shared/recipients";
 import { $, h } from "../../shell/dom";
-import { closeModal, openModal, toast } from "../../shell/float";
+import { closeModal, dismissModal, openModal, restoreModal, toast } from "../../shell/float";
 import { ico } from "../../shell/icons";
-import { addPieces, outgoingText, type OutgoingText, type Piece } from "./format";
+import { addPieces, filesSaid, outgoingText, sendErrorText, SendKey, type OutgoingText, type Piece } from "./format";
 import { composeForm, pieceChips, type ComposeForm } from "./markup";
 
 // ── Les pièces ───────────────────────────────────────────────────────
@@ -92,6 +97,9 @@ export interface ComposeValues {
   quote: boolean;
   /** Ce qui part au serveur, dans ses bornes (`outgoingText`) : les destinataires en en-têtes, l'objet, le corps. */
   mail: OutgoingText;
+  /** La clé d'envoi de ce qui part (`SendKey`) : la même à chaque essai du même mail tant qu'on ne sait pas s'il est
+   *  parti (un 504, une coupure) — le serveur ne le refait pas ; neuve s'il a été retouché, ou après un refus. */
+  nonce: string;
 }
 
 export interface ComposeOptions extends ComposeForm {
@@ -104,27 +112,73 @@ export interface ComposeOptions extends ComposeForm {
   submit: (v: ComposeValues) => Promise<string>;
 }
 
+/** Les fenêtres d'un mail ouvertes ou en route : chacune dit si quitter la page perdrait quelque chose. */
+const writing = new Set<() => boolean>();
+
+/** Quitter la page perdrait-il un mail commencé dans une fenêtre, ou un envoi en route ? (`beforeunload`.) */
+export function unsentWriting(): boolean {
+  return [...writing].some((lost) => lost());
+}
+
+/** Ce que la fenêtre tient, pour savoir si on y a écrit quelque chose. */
+function signature(form: HTMLElement, files: readonly File[]): string {
+  const field = (f: "to" | "cc" | "bcc") => [recipientsOf(form, f).people.map((p) => p.address), typedOf(form, f).trim()];
+  return JSON.stringify([
+    field("to"), field("cc"), field("bcc"),
+    $<HTMLInputElement>("[data-objet]", form)?.value ?? "",
+    $<HTMLTextAreaElement>("[data-corps]", form)?.value ?? "",
+    files.map((f) => [f.name, f.size]),
+    $<HTMLInputElement>("[data-pieces]", form)?.checked ?? null,
+    $<HTMLInputElement>("[data-citer]", form)?.checked ?? null,
+  ]);
+}
+
 /** Ouvre la fenêtre ; `submit` rend le message à dire (un toast), ou lève le refus du serveur. */
 export function openCompose(opts: ComposeOptions): HTMLElement {
+  let files: File[] = [];
+  let sending = false;
+  const key = new SendKey();
+  // le formulaire et ce qu'il tenait à l'ouverture : on n'y a rien écrit, la fermer ne demande rien
+  let form: HTMLElement | null = null;
+  let initial = "";
+  const dirty = () => !!form && signature(form, files) !== initial;
   const el = openModal({
     title: opts.title,
     size: "wide",
     body: composeForm(opts),
     foot: `${correctButton("data-corriger", canCorrect())}<span class="grow"></span><button class="btn" type="button" data-close>Annuler</button>
       <button class="btn primary" type="button" data-envoyer-mail>${ico(opts.kind === "edit" ? "check" : "send", "sm")}${h(opts.submitLabel)}</button>`,
+    // pendant l'envoi, elle se ferme : l'envoi va au bout, et revient s'il est refusé
+    closing: () => {
+      if (sending || !dirty()) return true;
+      void askLeave();
+      return false;
+    },
   });
+  const scrim = el.parentElement as HTMLElement;
+  form = $<HTMLElement>("[data-compose]", el)!;
   bindRecipients(el);
   bindCounts(el);
-  const form = $<HTMLElement>("[data-compose]", el)!;
   const error = $<HTMLElement>("[data-erreur]", el)!;
   const say = (text: string) => {
     error.innerHTML = text ? `${ico("alert", "xs")}${h(text)}` : "";
     error.hidden = !text;
   };
+  const lost = () => (el.isConnected ? dirty() : sending);
+  writing.add(lost);
+  const forget = () => writing.delete(lost);
+  /** Fermer ce qui est écrit : mise de côté le temps de la question, la fenêtre revient telle quelle si l'on continue. */
+  const askLeave = async () => {
+    scrim.remove();
+    const leave = await confirmModal({ title: "Abandonner ce message ?", text: "Ce que tu as écrit ici sera perdu.", ok: "Abandonner", danger: true });
+    if (leave) forget();
+    else if (restoreModal(scrim)) $<HTMLTextAreaElement>("[data-corps]", form!)?.focus();
+    else forget();
+  };
   el.addEventListener("click", (e) => {
     const t = e.target as Element;
     const fix = t.closest<HTMLButtonElement>("[data-corriger]");
-    if (fix) void correctField(() => (el.isConnected ? $<HTMLTextAreaElement>("[data-corps]", form) : null), fix);
+    if (fix) void correctField(() => (el.isConnected ? $<HTMLTextAreaElement>("[data-corps]", form!) : null), fix);
     if (t.closest("[data-cc]")) {
       $<HTMLElement>("[data-ccrow]", el)!.hidden = false;
       t.closest("[data-cc]")!.remove();
@@ -136,7 +190,6 @@ export function openCompose(opts: ComposeOptions): HTMLElement {
       $<HTMLInputElement>('[data-rcpt="bcc"] [data-ac]', el)?.focus();
     }
   });
-  let files: File[] = [];
   bindPieces(el, {
     pieces: () => files,
     replace: (next) => {
@@ -144,43 +197,72 @@ export function openCompose(opts: ComposeOptions): HTMLElement {
       paintPieces(el, files);
     },
     say,
-    carried: () => ($<HTMLInputElement>("[data-pieces]", form)?.checked ? opts.carried ?? [] : []),
+    carried: () => ($<HTMLInputElement>("[data-pieces]", form!)?.checked ? opts.carried ?? [] : []),
   });
+  initial = signature(form, files);
   const button = $<HTMLButtonElement>("[data-envoyer-mail]", el)!;
   button.addEventListener("click", async () => {
-    const to = readRecipients(form, "to");
-    const cc = readRecipients(form, "cc");
-    const bcc = readRecipients(form, "bcc");
-    const subject = $<HTMLInputElement>("[data-objet]", form)!.value.trim();
-    const body = $<HTMLTextAreaElement>("[data-corps]", form)!.value;
-    if (!to.length) return say("À qui ? Ajoute au moins un destinataire.");
+    if (sending) return;
+    const f = form!;
+    const to = recipientsOf(f, "to");
+    const cc = recipientsOf(f, "cc");
+    const bcc = recipientsOf(f, "bcc");
+    // une entrée qui n'est pas une adresse se dit : écartée en silence, le mail partirait sans elle
+    const bad = [...to.bad, ...cc.bad, ...bcc.bad];
+    if (bad.length) return say(`${notAnAddress(bad)} Corrige-la ou retire-la.`);
+    const subject = $<HTMLInputElement>("[data-objet]", f)!.value.trim();
+    const body = $<HTMLTextAreaElement>("[data-corps]", f)!.value;
+    if (!to.people.length) return say("À qui ? Ajoute au moins un destinataire.");
     if (!subject) return say("Il lui faut un objet.");
     if (!body.trim() && !opts.emptyBody) return say("Le message est vide.");
     // dans les bornes de l'API, sinon rien ne part (le serveur refuserait : rien ne part coupé)
-    const fits = outgoingText({ to, cc, bcc, subject, body });
+    const fits = outgoingText({ to: to.people, cc: cc.people, bcc: bcc.people, subject, body });
     if (!fits.mail) return say(fits.problem);
+    const box = $<HTMLSelectElement>("[data-de]", f)?.value ?? opts.box;
+    const pieces = !!$<HTMLInputElement>("[data-pieces]", f)?.checked;
+    const quote = !!$<HTMLInputElement>("[data-citer]", f)?.checked;
     const values: ComposeValues = {
-      box: $<HTMLSelectElement>("[data-de]", form)?.value ?? opts.box,
-      to,
-      cc,
+      box,
+      to: to.people,
+      cc: cc.people,
       files,
       subject,
       body,
-      pieces: !!$<HTMLInputElement>("[data-pieces]", form)?.checked,
-      quote: !!$<HTMLInputElement>("[data-citer]", form)?.checked,
+      pieces,
+      quote,
       mail: fits.mail,
+      nonce: key.of([box, fits.mail, filesSaid(files), pieces, quote]),
     };
     say("");
+    sending = true;
     button.disabled = true;
     try {
       const message = await opts.submit(values);
-      closeModal();
+      sending = false;
+      forget();
+      // la sienne seulement : une fenêtre ouverte depuis par-dessus reste
+      closeModal(scrim);
       if (message) toast(message, { ico: opts.kind === "edit" ? "check" : "send" });
     } catch (err) {
+      sending = false;
       button.disabled = false;
-      say(errorText(err));
+      key.settled(err);
+      const why = sendErrorText(err, files.length);
+      say(why);
+      // fermée pendant l'envoi : elle revient, avec ce qui l'a refusée ; une autre fenêtre ouverte depuis, un toast
+      // la rouvre
+      if (!el.isConnected && !restoreModal(scrim)) {
+        toast(`Ton message n'est pas parti : ${why}`, {
+          ico: "alert",
+          duration: 8000,
+          action: { label: "Le rouvrir", run: () => {
+            dismissModal();
+            restoreModal(scrim);
+          } },
+        });
+      }
     }
   });
-  if (opts.to.length) window.setTimeout(() => $<HTMLTextAreaElement>(opts.subject ? "[data-corps]" : "[data-objet]", form)?.focus(), 40);
+  if (opts.to.length) window.setTimeout(() => $<HTMLTextAreaElement>(opts.subject ? "[data-corps]" : "[data-objet]", form!)?.focus(), 40);
   return el;
 }

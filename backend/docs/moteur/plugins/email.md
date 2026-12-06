@@ -10,7 +10,7 @@ des réponses et envoie.
 | Adaptateur | `adapters/mail/` (IMAP/SMTP, le cache, `oauth.py`, `idle.py`) |
 | Domaine | `app/domains/mail/` (réglages, console, API par personne) |
 | Protocole | `docs/protocole-moi.md` (§ 3) |
-| Décisions | 0027, 0037, 0132, 0147, 0153, 0166, 0168, 0171, 0172, 0175, 0185, 0214, 0238, 0240, 0243, 0247, 0248, 0249, 0266, 0302, 0308, 0318 |
+| Décisions | 0027, 0037, 0132, 0147, 0153, 0166, 0168, 0171, 0172, 0175, 0185, 0214, 0238, 0240, 0243, 0247, 0248, 0249, 0266, 0302, 0308, 0318, 0335, 0339 |
 
 ## Les règles à ne pas casser
 
@@ -51,6 +51,16 @@ des réponses et envoie.
   l'ordonnanceur. À chaque réveil, la boîte est rangée dans le cache et ses écrans le voient (trame `changed`).
   Sans IDLE, la boîte est rangée à intervalle court.
 - Une panne se note sur la boîte et ne se journalise qu'à son changement.
+- Un serveur se tient mal sans arrêter la boîte (ADR 0339) : un mail qu'il refuse de rendre est sauté, redemandé
+  aux relèves suivantes, puis abandonné et compté sur son dossier ; un dossier relevé qu'il n'a plus ou qu'il refuse
+  d'ouvrir porte sa panne, que la boîte dit aussi en le nommant, et le direct attend alors sur la réception. Ce qui a
+  disparu du serveur (un dossier, un mail, même loin des derniers) part du cache ; un geste sur un mail qui n'y est
+  plus échoue au lieu de réussir à vide.
+- Les dossiers qui ne rangent que des copies (Gmail : « Tous les messages », « Important », « Suivis ») ne se
+  gardent pas en entier, et rien n'en reste d'une relève à l'autre s'ils ne sont pas relevés ; la vue de tous les
+  dossiers ne montre un mail qu'une fois.
+- Une boîte retirée (API, console, `mika mail remove`) emporte ce que le cache gardait d'elle, même d'un envoi en
+  cours ; ce qu'elle en a appris reste dans sa vie.
 - Chaque mail neuf attend son tri ; sa relève éveillée (`email.poll`) le lui rend une fois, comme ce qui a été lu
   ailleurs entre-temps.
 
@@ -83,6 +93,13 @@ des réponses et envoie.
 - Là où une règle le dit, elle prépare des réponses d'elle-même, en tâche silencieuse, montrées en privé à qui en a
   les droits.
 - Le cache garde les pièces reçues et parties (ADR 0172) ; la copie cachée n'est gardée nulle part.
+- **Qui signe** (ADR 0339) : sa voix ne règle que ce qu'elle écrit. Ce qu'une personne écrit elle-même part au nom
+  de la boîte (« Ton nom » dans ses réglages, sinon l'adresse seule), jamais sous le nom de Mika ; la signature, qui
+  fait partie de la voix, ne s'y ajoute que si elle écrit à sa place.
+- Un destinataire visible que le serveur d'envoi refuse est gardé avec l'envoi et dit : le mail part pour les
+  autres, et elle sait chez qui il n'est pas arrivé. Une copie cachée refusée n'est dite qu'à qui envoie, une fois ;
+  refusé par tous ses destinataires visibles, rien ne part. Une entrée qui n'est pas une adresse est refusée en la nommant, jamais
+  écartée ; un champ porte au plus cent adresses, jamais coupées.
 
 ## Dans la console (ADR 0175)
 

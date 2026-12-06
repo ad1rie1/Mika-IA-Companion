@@ -39,7 +39,7 @@ import { Cached, CachedMap, confirmModal, failureText, newNonce, toastFailure } 
 import * as store from "../../shared/store";
 import { countOf, refreshCounts } from "../../shell/counts";
 import { $, h, isMobile, on } from "../../shell/dom";
-import { closeMenu, closeModal, modalOpen, openMenu, toast, type MenuItem } from "../../shell/float";
+import { closeMenu, closeModal, openMenu, toast, type MenuItem } from "../../shell/float";
 import { ico } from "../../shell/icons";
 import type { PaletteEntry } from "../../shell/palette";
 import type { ScreenContext, ScreenDef, Shell } from "../../shell/shell";
@@ -361,7 +361,9 @@ class AgendaScreen {
       this.mobileMonth = false;
       this.recenter(r);
     }
-    if (!r.modal && modalOpen() && document.querySelector("#modal-root .ag-modal") && !this.saving) closeModal();
+    // la fenêtre d'un événement seulement, jamais une autre ouverte par-dessus
+    const eventModal = document.querySelector("#modal-root .ag-modal");
+    if (!r.modal && eventModal && !this.saving) closeModal(eventModal);
     if (!r.modal) this.modalFor = "";
     this.paint();
     if (!this.cals) this.fresh.fresh();

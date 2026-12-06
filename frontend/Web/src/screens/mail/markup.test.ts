@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { MailBox, MailDraft, MailFull, MailRow, SentMail } from "../../api/mail";
 import { CORRECT_OFF } from "../../shared/compose";
 import { caps } from "../../shared/levels";
-import { boxesPane, boxViews, composeForm, draftRow, draftState, folderView, inlineReply, listFilters, pieceChips, listFoot, listHead, listHolds, mailRow, moveTargets, parseView, readerDraft, readerMail, readerTidy, readerWork, sentRow, viewHolds, viewKey, type ReaderView, type RowView, type Shown } from "./markup";
+import { SendKey } from "./format";
+import { boxesPane, boxViews, composeForm, draftRow, draftState, folderView, inlineReply, inTrashFolder, listFilters, pieceChips, listFoot, listHead, listHolds, mailRow, moveTargets, parseView, readerDraft, readerMail, readerTidy, readerWork, sentRow, spansFolders, viewHolds, viewKey, type InlineReply, type ReaderView, type RowView, type Shown } from "./markup";
 
 const NOW = new Date(2026, 10, 4, 15, 0).getTime();
 
@@ -241,7 +242,7 @@ describe("joindre et copier en cachette (ADR 0214)", () => {
     expect(html).toContain("2 Ko");
   });
   it("une réponse a son bouton « Joindre », ses pièces et sa Cci", () => {
-    const start = { all: false, to: [], cc: [], showCc: false, bcc: [], subject: "Re: x", body: "", quote: true, fromDraft: "", filled: "", sending: false, error: "" };
+    const start = { all: false, to: [], cc: [], showCc: false, bcc: [], subject: "Re: x", body: "", quote: true, fromDraft: "", filled: "", sending: false, error: "", typed: { to: "", cc: "", bcc: "" }, sender: "", key: new SendKey() };
     const closed = inlineReply({ ...start, showBcc: false, files: [] }, null, true);
     expect(closed).toContain("data-joindre");
     expect(closed).toContain('data-act="cci"');
@@ -255,7 +256,7 @@ describe("joindre et copier en cachette (ADR 0214)", () => {
 
 describe("écrire, dans les bornes de l'API", () => {
   it("le message et l'objet ont leur maxlength, et le compte du message se montre près de sa borne", () => {
-    const reply = inlineReply({ all: false, to: [], cc: [], showCc: false, bcc: [], showBcc: false, files: [], subject: "Re: x", body: "x".repeat(19_000), quote: true, fromDraft: "", filled: "", sending: false, error: "" }, null, true);
+    const reply = inlineReply({ all: false, to: [], cc: [], showCc: false, bcc: [], showBcc: false, files: [], subject: "Re: x", body: "x".repeat(19_000), quote: true, fromDraft: "", filled: "", sending: false, error: "", typed: { to: "", cc: "", bcc: "" }, sender: "", key: new SendKey() }, null, true);
     expect(reply).toContain('maxlength="20000"');
     expect(reply).toMatch(/data-limit="20000"[^>]*>19\u202f000 \/ 20\u202f000</);
     const form = composeForm({ kind: "new", boxes: [], box: "", to: [], cc: [], subject: "", body: "", attachments: 0, quote: null });
@@ -350,7 +351,7 @@ describe("à qui l'on a écrit : des noms, l'adresse au survol", () => {
 
 describe("la liseuse", () => {
   it("la réponse ouverte : « Préremplir avec Mika » une seule fois, dans sa barre", () => {
-    const composer = inlineReply({ all: false, to: [], cc: [], showCc: false, bcc: [], showBcc: false, files: [], subject: "Re: x", body: "", quote: true, fromDraft: "", filled: "", sending: false, error: "" }, null, true);
+    const composer = inlineReply({ all: false, to: [], cc: [], showCc: false, bcc: [], showBcc: false, files: [], subject: "Re: x", body: "", quote: true, fromDraft: "", filled: "", sending: false, error: "", typed: { to: "", cc: "", bcc: "" }, sender: "", key: new SendKey() }, null, true);
     const html = readerMail(full, view("proprietaire", { composer }), (p) => p);
     expect(html.match(/data-act="preremplir"/g)).toHaveLength(1);
     expect(readerMail(full, view("proprietaire"), (p) => p).match(/data-act="preremplir"/g)).toHaveLength(1);
@@ -411,11 +412,89 @@ describe("la liseuse quitte une vue qui ne montre plus ce qu'elle lit", () => {
 });
 
 describe("« Corriger » dans la réponse en place (ADR 0307)", () => {
-  const reply = { all: false, to: [], cc: [], showCc: false, bcc: [], showBcc: false, files: [], subject: "Re: x", body: "salu", quote: true, fromDraft: "", filled: "", sending: false, error: "" };
+  const reply = { all: false, to: [], cc: [], showCc: false, bcc: [], showBcc: false, files: [], subject: "Re: x", body: "salu", quote: true, fromDraft: "", filled: "", sending: false, error: "", typed: { to: "", cc: "", bcc: "" }, sender: "", key: new SendKey() };
   it("allumé quand un modèle corrige ; éteint sinon, et il dit pourquoi", () => {
     expect(inlineReply(reply, null, true, true)).toContain('data-act="corriger" title="Corriger les fautes, sans changer les mots">');
     const off = inlineReply(reply, null, true, false);
     expect(off).toContain('data-act="corriger"');
     expect(off).toContain(`title="${CORRECT_OFF}" disabled`);
+  });
+});
+
+describe("la corbeille, les vues qui traversent les dossiers", () => {
+  const withTrash = (): MailBox => {
+    const b = box("pro", "proprietaire");
+    return { ...b, folders: [...b.folders, { name: "Corbeille", label: "Corbeille", role: "trash", polled: false, total: 0, unseen: 0 }] };
+  };
+  it("dans la corbeille, on n'offre pas d'y mettre : ni dans la liseuse, ni sur la sélection", () => {
+    const b = withTrash();
+    expect(inTrashFolder(b, "Corbeille")).toBe(true);
+    expect(inTrashFolder(b, "INBOX")).toBe(false);
+    expect(inTrashFolder(undefined, "Corbeille")).toBe(false);
+    expect(readerTidy(full, true)).not.toContain('data-act="corbeille"');
+    expect(readerTidy(full)).toContain('data-act="corbeille"');
+    expect(listHead("Corbeille", 3, 2, true)).not.toContain('data-groupe="trash"');
+    expect(listHead("Corbeille", 3, 2, true)).toContain('data-groupe="archive"');
+    expect(listHead("Réception", 3, 2)).toContain('data-groupe="trash"');
+    const [bv] = boxViews([b], new Set());
+    const trashed = readerMail({ ...full, folder: "Corbeille" }, view("proprietaire", { box: bv }), (p) => p);
+    expect(trashed).not.toContain('data-act="corbeille"');
+    expect(trashed).toContain('data-act="archiver"');
+    expect(readerMail(full, view("proprietaire", { box: bv }), (p) => p)).toContain('data-act="corbeille"');
+  });
+  it("les suivis et ce qui attend une réponse traversent les dossiers : un mail rangé y reste", () => {
+    expect(spansFolders({ kind: "flagged" })).toBe(true);
+    expect(spansFolders({ kind: "needs_reply" })).toBe(true);
+    expect(spansFolders({ kind: "inbox" })).toBe(false);
+    expect(spansFolders({ kind: "folder", box: "pro", folder: "INBOX" })).toBe(false);
+  });
+});
+
+describe("une boîte partagée en panne", () => {
+  it("le dit, sans lien vers des réglages qui sont à son propriétaire", () => {
+    const broken = { ...box("pro", "lire", "Adrien Moreau"), error: "Connexion refusée par le serveur." };
+    const html = boxesPane({ boxes: boxViews([box("perso", "proprietaire"), broken], new Set()), view: "inbox", unseen: 0, waiting: 0, plugged: true, error: "" });
+    expect(html).toContain('<span class="mb-err" title="Connexion refusée par le serveur.">');
+    expect(html).not.toContain('href="#parametres/comptes-mail" title="Connexion refusée par le serveur."');
+  });
+});
+
+describe("écrire : de qui il part, ce qu'on tapait, l'envoi de son brouillon", () => {
+  const reply: InlineReply = { all: false, to: [], cc: [], showCc: false, bcc: [], showBcc: false, files: [], subject: "Re: x", body: "", quote: true, fromDraft: "", filled: "", sending: false, error: "", typed: { to: "", cc: "", bcc: "" }, sender: "", key: new SendKey() };
+  const blank = { to: [], cc: [], subject: "", body: "", attachments: 0, quote: null };
+  it("« De » : ce que la boîte annonce pour un mail écrit à la main, sinon son adresse", () => {
+    const announced = boxViews([{ ...box("pro", "proprietaire"), from: { name: "Adrien Moreau", address: "pro@exemple.test" } }], new Set());
+    expect(composeForm({ kind: "new", boxes: announced, box: "pro", ...blank })).toContain(">Adrien Moreau &lt;pro@exemple.test&gt;</option>");
+    expect(composeForm({ kind: "forward", boxes: announced, box: "pro", ...blank })).toContain('<span class="cf-fixed">Adrien Moreau &lt;pro@exemple.test&gt;</span>');
+    expect(composeForm({ kind: "new", boxes: boxViews([box("pro", "proprietaire")], new Set()), box: "pro", ...blank })).toContain(">pro@exemple.test</option>");
+    // son brouillon retouché part tel que son aperçu l'annonce (sa voix)
+    expect(composeForm({ kind: "edit", boxes: announced, box: "pro", ...blank, sender: "Mika <pro@exemple.test>" })).toContain('<span class="cf-fixed">Mika &lt;pro@exemple.test&gt;</span>');
+    expect(inlineReply(reply, announced[0], true)).toContain(">Adrien Moreau &lt;pro@exemple.test&gt;</span>");
+  });
+  it("« De » d'une réponse reprise de son brouillon : sa voix quand elle part par lui, ton nom sinon", () => {
+    const announced = boxViews([{ ...box("pro", "proprietaire"), from: { name: "Adrien Moreau", address: "pro@exemple.test" } }], new Set());
+    const hers = { ...reply, fromDraft: "d1", sender: '"Mika (pour Adrien)" <pro@exemple.test>' };
+    expect(inlineReply(hers, announced[0], true)).toContain(">&quot;Mika (pour Adrien)&quot; &lt;pro@exemple.test&gt;</span>");
+    // une pièce ou une copie cachée : c'est ta réponse qui part (son brouillon est refusé), à ton nom
+    expect(inlineReply({ ...hers, files: [new File(["x"], "a.txt")] }, announced[0], true)).toContain(">Adrien Moreau &lt;pro@exemple.test&gt;</span>");
+    expect(inlineReply({ ...hers, bcc: [{ name: "", address: "x@ex.fr" }], showBcc: true }, announced[0], true)).toContain(">Adrien Moreau &lt;pro@exemple.test&gt;</span>");
+  });
+  it("son brouillon dit qui le signe (`from`), avant ce que son aperçu annonce", () => {
+    const [bv] = boxViews([box("pro", "proprietaire")], new Set());
+    const v = { now: NOW, box: bv, caps: caps("proprietaire"), mobile: false };
+    const html = readerDraft({ ...draft, from: { name: "Mika (pour Adrien)", address: "pro@exemple.test" } }, v);
+    expect(html).toContain("&quot;Mika (pour Adrien)&quot; &lt;pro@exemple.test&gt;");
+  });
+  it("un destinataire qu'on tapait reste dans son champ quand la liseuse se repeint", () => {
+    const html = inlineReply({ ...reply, showCc: true, typed: { to: "paul@ex", cc: '"Anne" <anne', bcc: "" } }, null, true);
+    expect(html).toContain('aria-label="Destinataires" value="paul@ex"');
+    expect(html).toContain('aria-label="Copie" value="&quot;Anne&quot; &lt;anne"');
+  });
+  it("« Envoyer » de son brouillon attend pendant l'envoi", () => {
+    const ready = { ...draft, to_fill: false, preview: { ...draft.preview!, blocked: "" } };
+    const [bv] = boxViews([box("pro", "proprietaire")], new Set());
+    const v = { now: NOW, box: bv, caps: caps("proprietaire"), mobile: false };
+    expect(readerDraft(ready, v)).toMatch(/data-decide="envoyer">[\s\S]*?Envoyer<\/button>/);
+    expect(readerDraft(ready, { ...v, sending: true })).toMatch(/data-decide="envoyer" disabled>[\s\S]*?Envoi…<\/button>/);
   });
 });

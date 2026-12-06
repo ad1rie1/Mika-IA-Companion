@@ -448,7 +448,7 @@ export function openEventForm(spec: FormSpec, handlers: FormHandlers, values?: F
     void handlers.save(result, v).then((ok) => {
       if (ok) {
         saved = true;
-        closeModal();
+        closeModal(el);
       } else if (button.isConnected) button.disabled = false;
     });
   });
@@ -475,7 +475,7 @@ export function askScope(o: Occ, what: "modifier" | "supprimer", today: string, 
     el.querySelector("[data-ok]")?.addEventListener("click", () => {
       answered = true;
       const got = (el.querySelector<HTMLInputElement>('input[name="agrq"]:checked')?.value ?? "un") as Scope;
-      closeModal();
+      closeModal(el);
       resolve(got);
     });
     const scrim = el.parentElement;
@@ -505,7 +505,7 @@ export function askAnswer(to: string, answer: string, comment: string, via: stri
       answered = true;
       const got = (el.querySelector<HTMLElement>('[data-seg="agrepm"] [aria-pressed="true"]')?.dataset.v ?? answer) as "oui" | "peut" | "non";
       const text = el.querySelector<HTMLTextAreaElement>("[data-agmot]")?.value ?? "";
-      closeModal();
+      closeModal(el);
       resolve({ answer: got, comment: text.trim() });
     });
     const scrim = el.parentElement;

@@ -205,7 +205,7 @@ export function openGenerator(summary: VaultSummary | null, use?: (value: string
   scrim.querySelector("[data-g-use]")?.addEventListener("click", () => {
     if (!value || !use) return;
     const v = value;
-    closeModal();
+    closeModal(el);
     use(v);
   });
   void loadDraw();
@@ -422,14 +422,14 @@ export function openEntryForm(opts: EntryFormOptions): void {
     }
     const body = x ? entryChange(x, s, owner) : entryDraft(s);
     if (x && !Object.keys(body).length) {
-      closeModal();
+      closeModal(el);
       return;
     }
     busy = true;
     error.hidden = true;
     try {
       const done = x ? await editEntry(x.id, body) : await createEntry(body, nonce);
-      closeModal();
+      closeModal(el);
       opts.saved(done.entry, done.message);
     } catch (err) {
       busy = false;

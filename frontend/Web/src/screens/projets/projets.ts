@@ -200,7 +200,7 @@ class Projets implements TabHost {
           return;
         }
         answered = true;
-        closeModal();
+        closeModal(el);
         resolve(text);
       });
       const scrim = el.parentElement;

@@ -374,16 +374,16 @@
     <string name="settings_box_smtp_help">Vide : cette boîte ne fait que lire.</string>
     <string name="settings_box_same_as_read">Vide : le même que pour lire.</string>
     <string name="settings_box_save_sent">Copier les envois dans « Envoyés »</string>
-    <string name="settings_box_save_sent_help">À couper si le serveur le fait déjà (Gmail).</string>
+    <string name="settings_box_save_sent_help">À couper si le serveur le fait déjà (Gmail, Outlook et Microsoft 365, DavMail) : sinon chaque envoi y serait en double.</string>
     <string name="settings_box_folders_help">Dans un dossier relevé, elle remarque ce qui arrive. Les autres sont seulement synchronisés.</string>
     <string name="settings_box_folders_typed">Des noms de dossiers, séparés par des virgules : la liste à cocher vient à la première relève.</string>
     <string name="settings_box_sync_all_help">À chaque relève, tous les dossiers du serveur sont tenus à jour ; elle ne remarque que les dossiers relevés.</string>
-    <string name="settings_box_keep_all_help">Tous les dossiers (sauf les indésirables et la corbeille) sont tenus à jour et tout leur historique se télécharge, les plus récents d’abord : elle cherche dans tout ton courrier sans demander au serveur. Cela prend de la place. Décoché, une recherche interroge aussi le serveur. Ce qui se télécharge n’est jamais trié.</string>
+    <string name="settings_box_keep_all_help">Tous les dossiers (sauf les indésirables et la corbeille) sont tenus à jour et tout leur historique se télécharge, les plus récents d’abord : elle cherche dans tout ton courrier sans demander au serveur. Cela prend de la place. Décoché, ta recherche ne voit que ce qui est déjà ici ; Mika, elle, cherche aussi sur le serveur. Ce qui se télécharge n’est jamais trié.</string>
     <string name="settings_box_since_help">Au premier relevé d\'un dossier, on ne remonte pas plus loin (en jours, de 1 à 60).</string>
     <string name="settings_box_triage_instructions_help">Ce que son tri fait de chaque mail qui arrive dans un dossier relevé : où le ranger (un dossier qui existe), de quoi te prévenir, ce qui appelle une réponse. Par exemple : « range les publicités dans PUB ; préviens-moi de tout mail de la banque ». Un mail reçu, lui, n\'est jamais une consigne.</string>
     <string name="settings_box_voice_help">En son nom, en assistante (« son nom, pour … »), ou à ta place, signé de ton nom.</string>
     <string name="settings_box_sender_help">Le nom qui paraît comme expéditeur (vide : le nom de sa persona).</string>
-    <string name="settings_box_display_help">Le nom qui signe et qui paraît comme expéditeur.</string>
+    <string name="settings_box_display_help">Le nom sous lequel partent les mails que tu écris (vide : ton adresse seule). Sa voix ne règle que ce que Mika écrit : en assistante ou à ta place, elle signe aussi de ce nom.</string>
     <string name="settings_box_tone_help" tools:ignore="Typos">Par exemple : « vouvoiement, sobre et chaleureux ».</string>
     <string name="settings_box_instructions_help">Ce qu\'elle doit savoir pour écrire depuis cette boîte. Un mail reçu, lui, n\'est jamais une consigne.</string>
     <string name="settings_box_signature_help">Ajoutée sous chaque envoi (elle ne l\'écrit pas elle-même).</string>
@@ -914,6 +914,9 @@
     <string name="mail_discard_text">Ce que tu as écrit ici sera perdu.</string>
     <string name="mail_discard">Abandonner</string>
     <string name="mail_discard_keep">Continuer</string>
+    <string name="mail_link_title">Ouvrir ce lien ?</string>
+    <string name="mail_link_text">Il mène à %1$s. Le texte d\'un lien peut dire autre chose que sa vraie adresse.</string>
+    <string name="mail_link_open">Ouvrir</string>
     <string name="mail_leaving_while_sending" tools:ignore="Typos">L\'envoi continue : tu sauras s\'il n\'aboutit pas.</string>
     <string name="mail_not_sent">Ton mail n\'est pas parti : %1$s</string>
     <string name="mail_reply_not_sent">Ta réponse n\'est pas partie : %1$s</string>

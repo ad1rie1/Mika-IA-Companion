@@ -39,6 +39,8 @@ def test_an_upload_is_bounded_at_least_as_wide_as_what_a_mail_carries():
     permis serait refusé avant d'arriver."""
     assert moi_api.UPLOAD_FILES_MAX >= PIECES_MAX and moi_api.UPLOAD_TOTAL_MAX >= PIECES_TOTAL_MAX
     assert moi_api.UPLOAD_BODY_MAX > moi_api.UPLOAD_TOTAL_MAX
+    # ses champs (trois de destinataires, l'objet, le texte), pleins, tiennent à côté des fichiers (ADR 0339)
+    assert moi_api.UPLOAD_BODY_MAX - moi_api.UPLOAD_TOTAL_MAX >= mail_me.MAIL_BODY_BYTES
 
 
 def test_a_try_counted_ahead_is_given_back_when_it_succeeds():
@@ -170,9 +172,20 @@ BOX = {"label": "Rando", "address": "rando@example.test", "imap_host": "imap.exa
        "smtp_user": "rando@example.test", "smtp_password": "secret-smtp"}
 
 
-def someone(api: object, i: int, data: dict) -> Call:
+def someone(api: object, i: int, data: dict, kernel: object = None) -> Call:
     me = NS(account=NS(id=i), handle=f"user_{i}", person=f"p{i}", operator=False, owner=False, name=f"P{i}")
-    return Call(NS(headers={}, query_params={}), me, None, data, api)  # type: ignore[arg-type]
+    return Call(NS(headers={}, query_params={}), me, kernel, data, api)  # type: ignore[arg-type]
+
+
+class Dropped:
+    """Un courrier qui note les boîtes dont il efface ce qu'il gardait."""
+
+    def __init__(self) -> None:
+        self.keys: list[str] = []
+
+    async def drop_account(self, key: str) -> int:
+        self.keys.append(key)
+        return 0
 
 
 @pytest.fixture
@@ -210,16 +223,19 @@ def test_a_box_removed_while_she_changes_it_does_not_come_back(quiet):
     api = NS(settings=SlowBoxes(MailConfig(accounts={"rando": MailAccount.model_validate(
         {**BOX, "owner": PERSON + "p7"})})), reconfigure=None, created=OrderedDict(), creating={})
     moved = {"box": "rando", "values": {"imap_host": "imap.ailleurs.example.test", "password": "secret-neuf"}}
+    mail = Dropped()
+    kernel = NS(ports={"mail": mail})
 
     async def together() -> list:
-        return list(await asyncio.gather(account_settings.box_save(someone(api, 7, moved)),
-                                         account_settings.box_remove(someone(api, 7, {"box": "rando"})),
+        return list(await asyncio.gather(account_settings.box_save(someone(api, 7, moved, kernel)),
+                                         account_settings.box_remove(someone(api, 7, {"box": "rando"}, kernel)),
                                          return_exceptions=True))
 
     changed, removed = asyncio.run(together())
     assert removed["message"] == "Boîte retirée."
     assert isinstance(changed, Denied) and changed.status == 404  # relue sous le verrou : elle n'est plus là
     assert api.settings.cfg.accounts == {}  # et rien ne l'a réécrite
+    assert mail.keys == ["rando"]  # ce qui était gardé d'elle s'efface avec elle (ADR 0339)
 
 
 def test_a_box_changed_elsewhere_meanwhile_is_not_overwritten(quiet):

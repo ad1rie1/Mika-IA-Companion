@@ -1079,7 +1079,7 @@ export class TeamsScreen {
     $<HTMLButtonElement>("[data-ok]", el)!.addEventListener("click", async (e) => {
       const button = e.currentTarget as HTMLButtonElement;
       button.disabled = true;
-      if (await this.saveEdit(r, $<HTMLTextAreaElement>("[data-rep-modal]", el)!.value)) closeModal();
+      if (await this.saveEdit(r, $<HTMLTextAreaElement>("[data-rep-modal]", el)!.value)) closeModal(el);
       else button.disabled = false;
     });
   }

@@ -241,7 +241,7 @@ function addModal(host: Host): void {
     ok.disabled = true;
     try {
       const done = await saveTeamsAccount({ label: String(v.label ?? "").trim(), display_name: String(v.display_name ?? "").trim() }, "", nonce);
-      closeModal();
+      closeModal(el);
       toast(done.message || "Compte Teams enregistré.", { ico: "check" });
       host.setSub("teams", "extension");
       host.go(`${TAB}/${encodeURIComponent(done.account)}`);

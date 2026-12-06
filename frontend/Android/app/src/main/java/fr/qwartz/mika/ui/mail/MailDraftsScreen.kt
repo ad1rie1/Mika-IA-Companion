@@ -60,6 +60,7 @@ import fr.qwartz.mika.data.moi.MailLive
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.MoiDates
 import fr.qwartz.mika.data.moi.MoiError
+import fr.qwartz.mika.data.moi.SendKey
 import fr.qwartz.mika.data.moi.Tone
 import fr.qwartz.mika.data.moi.mail.DraftFilter
 import fr.qwartz.mika.data.moi.mail.DraftStates
@@ -70,6 +71,7 @@ import fr.qwartz.mika.data.moi.mail.MailLimits
 import fr.qwartz.mika.data.moi.mail.boxTitle
 import fr.qwartz.mika.data.moi.mail.draftBlocked
 import fr.qwartz.mika.data.moi.mail.draftPeople
+import fr.qwartz.mika.data.moi.mail.draftSender
 import fr.qwartz.mika.data.moi.mail.draftState
 import fr.qwartz.mika.data.moi.mail.holds
 import fr.qwartz.mika.data.moi.mail.voiceLabel
@@ -171,23 +173,30 @@ class MailDraftsViewModel(deps: MailDeps) : MailScreenModel(deps) {
             ?: if (reloading) Load.Loading else Load.Failed(MoiError(404, GONE))
     }
 
+    /** La clé de l'envoi d'un brouillon : la même pour le même brouillon tel qu'il a été lu (`digest`), jusqu'à ce que
+     *  le serveur ait répondu — un réessai après une coupure ou un 5xx ne le renvoie pas une seconde fois. */
+    private val sendKey = SendKey()
+
     /** L'envoyer tel qu'il a été lu : le `digest` de l'aperçu montré. */
     fun send(d: MailDraft) {
         val seen = d.preview?.digest ?: return
-        decide(d.id) { api.draftSend(d.id, seen) }
+        decide(d.id, sendKey) { api.draftSend(d.id, seen, sendKey.of(d.id to seen)) }
     }
 
     fun refuse(d: MailDraft, note: String) = decide(d.id) { api.draftRefuse(d.id, note.trim()) }
 
     fun redo(d: MailDraft, instruction: String) = decide(d.id) { api.draftRedo(d.id, instruction.trim()) }
 
-    /** Une décision : une à la fois ; faite, les pastilles se relisent et la page revient en arrière. */
-    private fun decide(id: String, call: suspend () -> MoiApi.Result<MailDone>) {
+    /** Une décision : une à la fois ; faite, les pastilles se relisent et la page revient en arrière. [key] : la clé
+     *  de son envoi, rendue quand le serveur a répondu (gardée si l'issue n'est pas sûre). */
+    private fun decide(id: String, key: SendKey? = null, call: suspend () -> MoiApi.Result<MailDone>) {
         if (busy) return
         busy = true
         val v = leaving.visit
         viewModelScope.launch {
-            when (val got = call()) {
+            val got = call()
+            key?.settled(networkFailure = got is MoiApi.Result.Failed && got.error.outcomeUnknown)
+            when (got) {
                 is MoiApi.Result.Ok -> {
                     say(got.value.message)
                     deps.refreshBadges()
@@ -493,7 +502,8 @@ private fun DraftBody(d: MailDraft, box: MailBox?, boxes: List<MailBox>, modifie
         ) {
             Column {
                 Column(Modifier.fillMaxWidth().background(mika.soft).padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    val sender = p?.sender?.ifBlank { null } ?: box?.address
+                    // tel qu'il partira : sa voix (`from` du brouillon), sinon ce que son aperçu annonce
+                    val sender = draftSender(d).ifBlank { null } ?: box?.address
                     if (!sender.isNullOrBlank()) HeadLine(stringResource(R.string.mail_from), sender)
                     HeadLine(stringResource(R.string.mail_to), p?.to?.ifBlank { null } ?: d.to.ifBlank { "—" })
                     val cc = p?.cc?.ifBlank { null } ?: d.cc

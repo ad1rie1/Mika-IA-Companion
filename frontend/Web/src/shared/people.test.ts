@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseAddresses } from "./people";
+import { parseAddresses, splitAddresses } from "./people";
 
 describe("les adresses", () => {
   it("lit un en-tête : noms, guillemets, virgules dans un nom, adresses seules", () => {
@@ -10,5 +10,15 @@ describe("les adresses", () => {
     ]);
     expect(parseAddresses("pas une adresse")).toEqual([]);
     expect(parseAddresses("")).toEqual([]);
+  });
+});
+
+describe("une entrée qui n'est pas une adresse", () => {
+  it("se garde telle qu'elle est tapée, pour qu'on la dise au lieu de l'écarter", () => {
+    expect(splitAddresses("paul@exemple.fr, Paul, Anne <anne>")).toEqual({
+      people: [{ name: "", address: "paul@exemple.fr" }],
+      bad: ["Paul", "Anne <anne>"],
+    });
+    expect(splitAddresses("")).toEqual({ people: [], bad: [] });
   });
 });

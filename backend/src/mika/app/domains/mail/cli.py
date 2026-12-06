@@ -1,6 +1,6 @@
 """``mika mail`` (ADR 0027, 0166, 0238, 0310) : ses boîtes aux lettres hors ligne — créer ou modifier un compte, le
-retirer, les montrer sans leurs secrets ; et l'application Microsoft par laquelle entrent les boîtes qui n'en
-déclarent pas."""
+retirer (avec ce qui en était gardé, serveur arrêté : ADR 0339), les montrer sans leurs secrets ; et l'application
+Microsoft par laquelle entrent les boîtes qui n'en déclarent pas."""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ import asyncio
 import json
 
 from mika.adapters.mail import LEGACY_ACCOUNT
+from mika.adapters.mail.cache import MailCache
+from mika.app import datadir, schema
 from mika.app.cli.common import with_settings
 from mika.app.connections import ConnectionSettings
 from mika.app.domains.mail.settings import MailSettings
@@ -44,8 +46,19 @@ async def mail_command(settings: Settings, args: argparse.Namespace) -> dict[str
         cfg = own.email()
         if args.compte not in cfg.accounts:
             raise SystemExit(f"compte inconnu : {args.compte}")
-        await own.save_email(cfg.model_copy(update={"accounts": {
-            k: a for k, a in cfg.accounts.items() if k != args.compte}}))
+        # ce qui était gardé d'elle s'efface avec elle (ADR 0339) : le dossier tenu, donc serveur arrêté — lancé, c'est
+        # refusé (code 3) et la boîte reste ; la console ou l'app la retirent serveur lancé
+        datadir.hold(args.data)
+        try:
+            cache = MailCache(schema.targets(args.data)["mail"])
+            try:
+                cache.drop_account(args.compte)
+            finally:
+                cache.close()
+            await own.save_email(cfg.model_copy(update={"accounts": {
+                k: a for k, a in cfg.accounts.items() if k != args.compte}}))
+        finally:
+            datadir.release(args.data)
     out = {}
     for name, account in own.email().accounts.items():
         shown = account.model_dump(mode="json")
@@ -97,6 +110,6 @@ def add(sub) -> None:  # type: ignore[no-untyped-def]
     ma.add_argument("client_id", nargs="?", help="celle de l'instance : son identifiant (client ID), inscrit dans "
                                                  "Microsoft Entra")
     ma.add_argument("--defaut", action="store_true", help="revient à celle livrée d'origine")
-    mr = msub.add_parser("remove", help="retire un compte")
+    mr = msub.add_parser("remove", help="retire un compte et efface ce qui en était gardé (serveur arrêté)")
     mr.add_argument("--compte", required=True)
     ml.set_defaults(run=_run_mail)

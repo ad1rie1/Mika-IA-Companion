@@ -107,6 +107,8 @@ fun providerPreset(p: Provider): BoxValues = when (p) {
     Provider.MICROSOFT -> BoxValues(
         auth = Auths.MICROSOFT, imapHost = "outlook.office365.com", imapPort = 993, imapSsl = true,
         smtpHost = "smtp-mail.outlook.com", smtpPort = 587, smtpSecurity = "starttls", oauthTenant = "consumers",
+        // Outlook et Microsoft 365 rangent eux-mêmes ce qui part dans « Envoyés » : le copier le doublerait
+        saveSent = false,
     )
     Provider.GMAIL -> BoxValues(
         auth = Auths.PASSWORD, imapHost = "imap.gmail.com", imapPort = 993, imapSsl = true, smtpHost = "smtp.gmail.com",
@@ -114,7 +116,7 @@ fun providerPreset(p: Provider): BoxValues = when (p) {
     )
     Provider.DAVMAIL -> BoxValues(
         auth = Auths.PASSWORD, imapHost = "127.0.0.1", imapPort = 1143, imapSsl = false, smtpHost = "127.0.0.1",
-        smtpPort = 1025, smtpSecurity = "none",
+        smtpPort = 1025, smtpSecurity = "none", saveSent = false,
     )
     Provider.IMAP -> BoxValues(auth = Auths.PASSWORD, imapPort = 993, imapSsl = true, smtpPort = 587, smtpSecurity = "starttls")
 }
@@ -179,6 +181,7 @@ fun newBoxValues(p: Provider, typed: NewBox): JsonObject {
             "user" to JsonPrimitive(address), "oauth_client_id" to JsonPrimitive(typed.oauthClientId.trim()),
             "oauth_tenant" to JsonPrimitive(typed.oauthTenant.trim().ifEmpty { "consumers" }),
         )
+        if (!preset.saveSent) base["save_sent"] = JsonPrimitive(false)
         return JsonObject(base)
     }
     val imapPort = typed.imapPort.trim().toIntOrNull()?.takeIf { it > 0 } ?: preset.imapPort
@@ -283,7 +286,8 @@ val BOX_LABELS: Map<String, String> = mapOf(
 fun boxShownFields(v: BoxValues): Set<String> {
     val hidden = buildSet {
         if (v.auth == Auths.MICROSOFT) addAll(listOf("password", "smtp_password")) else addAll(listOf("oauth_client_id", "oauth_tenant"))
-        if (v.voice == Voices.HER) add("display_name") else add("sender_name")
+        // « Ton nom » vaut quelle que soit sa voix (ce que tu écris part sous ce nom) ; son nom d'expéditrice, en son nom
+        if (v.voice != Voices.HER) add("sender_name")
     }
     return BOX_LABELS.keys - hidden
 }

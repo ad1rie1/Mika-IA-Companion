@@ -740,10 +740,10 @@ private fun BoxForm(vm: BoxViewModel, box: MailBox, s: BoxSettings, modifier: Mo
             SetRow(BOX_LABELS.getValue("voice"), stringResource(R.string.settings_box_voice_help))
             ChoiceSeg(VOICES, v.voice, { x -> vm.edit("voice") { it.copy(voice = x) } })
             e["voice"]?.let { FieldError(it, Modifier.padding(horizontal = 14.dp)) }
+            // ce que tu écris toi-même part sous ton nom quelle que soit sa voix : il se montre toujours (ADR 0339)
+            SetField(BOX_LABELS.getValue("display_name"), v.displayName, { x -> vm.edit("display_name") { it.copy(displayName = x) } }, help = stringResource(R.string.settings_box_display_help), error = e["display_name"], max = 120)
             if (v.voice == Voices.HER) {
                 SetField(BOX_LABELS.getValue("sender_name"), v.senderName, { x -> vm.edit("sender_name") { it.copy(senderName = x) } }, help = stringResource(R.string.settings_box_sender_help), error = e["sender_name"], max = 120)
-            } else {
-                SetField(BOX_LABELS.getValue("display_name"), v.displayName, { x -> vm.edit("display_name") { it.copy(displayName = x) } }, help = stringResource(R.string.settings_box_display_help), error = e["display_name"], max = 120)
             }
             SetField(BOX_LABELS.getValue("tone"), v.tone, { x -> vm.edit("tone") { it.copy(tone = x) } }, help = stringResource(R.string.settings_box_tone_help), error = e["tone"], singleLine = false, minLines = 2, max = 2000)
             SetField(BOX_LABELS.getValue("instructions"), v.instructions, { x -> vm.edit("instructions") { it.copy(instructions = x) } }, help = stringResource(R.string.settings_box_instructions_help), error = e["instructions"], singleLine = false, minLines = 3, max = 4000)

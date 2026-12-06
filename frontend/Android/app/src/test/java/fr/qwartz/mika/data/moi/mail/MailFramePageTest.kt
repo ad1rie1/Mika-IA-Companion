@@ -75,6 +75,17 @@ class MailFramePageTest {
         assertFalse(MailFramePage.opensOutside("about:blank"))
     }
 
+    @Test fun `avant le navigateur, l'hôte tel qu'il est vraiment`() {
+        assertEquals("exemple.fr", MailFramePage.linkHost("https://Exemple.fr/compte?x=1"))
+        // un « nom@ » devant l'hôte ne le déguise pas
+        assertEquals("evil.test", MailFramePage.linkHost("https://banque.fr@evil.test/connexion"))
+        assertEquals("evil.test", MailFramePage.linkHost("http://evil.test:8080\\@banque.fr"))
+        // un sosie cyrillique se montre en sa forme ASCII
+        assertEquals("xn--pple-43d.com", MailFramePage.linkHost("https://\u0430pple.com/"))
+        assertEquals("[::1]", MailFramePage.linkHost("http://[::1]:8000/"))
+        assertEquals("pas un lien", MailFramePage.linkHost("pas un lien"))
+    }
+
     @Test fun `le cadre se lit en HTML sous le jeton, ses images cette fois par images=1`() = runBlocking {
         server.enqueue(MockResponse.Builder().body(served).addHeader("Content-Type", "text/html; charset=utf-8").build())
         server.enqueue(MockResponse.Builder().body(served).build())

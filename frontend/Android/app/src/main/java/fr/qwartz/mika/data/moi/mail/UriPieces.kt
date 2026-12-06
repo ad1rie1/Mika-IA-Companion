@@ -35,7 +35,14 @@ fun ContentResolver.outgoingPiece(uri: Uri): OutgoingPiece? {
     val mime = getType(uri)?.takeIf { '/' in it }
         ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(shown.substringAfterLast('.', "").lowercase())
         ?: "application/octet-stream"
-    return OutgoingPiece(shown, mime, size) { UriBody(this, uri, mime) }
+    return OutgoingPiece(shown, mime, size, source = uri.toString()) { UriBody(this, uri, mime) }
+}
+
+/** Une pièce gardée dans l'état sauvé d'« Écrire » ([SavedPiece]), rejointe par son adresse : l'accès que le sélecteur
+ *  a accordé tient jusqu'au redémarrage de l'appareil ; perdu, l'envoi le dit (« document illisible »). */
+fun ContentResolver.savedPiece(p: SavedPiece): OutgoingPiece {
+    val uri = Uri.parse(p.uri)
+    return OutgoingPiece(p.name, p.mime, p.size, source = p.uri) { UriBody(this, uri, p.mime) }
 }
 
 /** Le flux d'un document, copié tel quel dans la requête. Sa longueur n'est pas annoncée : certains fournisseurs

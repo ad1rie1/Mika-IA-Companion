@@ -239,6 +239,31 @@ def test_she_drafts_in_the_voice_of_the_box_and_only_what_you_read_leaves(tmp_pa
     assert "TES BROUILLONS DE MAILS" in reply and "est parti" in reply
 
 
+def test_her_draft_refused_for_one_recipient_leaves_for_the_others_and_she_knows(tmp_path):
+    box = FakeMail(boxes=[PERSO], refusing={"bob@exemple.fr"})  # son serveur d'envoi ne connaît pas Bob (ADR 0339)
+    box.deliver(mail(1, "Un café jeudi ?", "On se voit jeudi ?"))
+
+    async def scenario(kernel, llm):
+        await connect(kernel, "user_1", "Adrien", operator=True)
+        await sleep(40 * MINUTE)
+        [draft] = box.drafts(5)
+        await perform(kernel, "email.retoucher", {**form(to=draft.to, cc="bob@exemple.fr", subject=draft.subject,
+                                                          body="Avec plaisir pour jeudi, à 15 h.", quote="1"),
+                                                     **fixed(draft=draft.id)}, by="user_1", nonce="r1")
+        out = {"send": await perform(kernel, "email.envoyer_brouillon",
+                                     fixed(draft=draft.id, seen=box.preview(draft.id).digest), by="user_1", nonce="e1")}
+        await sleep(2 * MINUTE)
+        out["sent"] = events(kernel, email_c.SENT)
+        out["texts"] = kernel.mind.store.content([e.data.summary.ref for e in out["sent"]])
+        return out
+
+    out = live(tmp_path, box, Model(), scenario, inputs={"email": {"canaux": drafting("perso")}})
+    assert out["send"].ok and box.outgoing[-1].refused == ("bob@exemple.fr",)
+    [sent] = out["sent"]
+    assert sent.data.refused == ("bob@exemple.fr",)
+    assert "refusé pour bob@exemple.fr" in out["texts"][sent.data.summary.ref]
+
+
 # ── Préparer d'elle-même : où, pour qui, combien ──────────────────────────
 
 

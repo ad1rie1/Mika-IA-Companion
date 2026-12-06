@@ -478,7 +478,7 @@ async function act(name: string, el: HTMLElement, item: string | null, host: Hos
       el2.querySelector("[data-ok]")?.addEventListener("click", () => {
         const n = el2.querySelector<HTMLInputElement>("[data-agnouveau]")?.value.trim() ?? "";
         if (!n) return;
-        closeModal();
+        closeModal(el2);
         void newCalendar(n, account, newNonce()).then((d) => {
           toast(d.message, { ico: "check" });
           void reload();

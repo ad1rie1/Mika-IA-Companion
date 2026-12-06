@@ -82,6 +82,10 @@ class FakeMail:
     made: dict[str, list[str]] = field(default_factory=dict)
     #: les dossiers dont tout l'historique est ici
     complete: set[tuple[str, str]] = field(default_factory=set)
+    #: les adresses que son serveur d'envoi refuse : le mail part pour les autres, et le dit (ADR 0339)
+    refusing: set[str] = field(default_factory=set)
+    #: les copies cachées refusées d'un envoi, jusqu'à ce que qui l'envoie les lise (``refused_hidden``)
+    hidden_refused: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
     # ── comptes ──
     def configured(self) -> bool:
@@ -447,6 +451,15 @@ class FakeMail:
         del self.inbox[i]
         self.actions.append(("delete", ref))
 
+    async def drop_account(self, key: str) -> int:
+        """Une boîte retirée : ses mails, ses envois et ses brouillons s'en vont."""
+        before = len(self.inbox)
+        self.inbox = [m for m in self.inbox if m.account != key]
+        self.remote = [m for m in self.remote if m.account != key]
+        self.outgoing = [m for m in self.outgoing if m.account != key]
+        self.kept_drafts = {k: d for k, d in self.kept_drafts.items() if d.account != key}
+        return before - len(self.inbox)
+
     # ── envoyer ──
     def _sender(self, account: str, reply_to: str) -> AccountInfo:
         if account:
@@ -459,19 +472,20 @@ class FakeMail:
             raise RuntimeError("aucun serveur d'envoi configuré")
         return found
 
-    def _preview(self, draft: Draft) -> tuple[Preview, Mail | None]:
+    def _preview(self, draft: Draft, *, by_hand: bool = False) -> tuple[Preview, Mail | None]:
         parent = self.cached_one(draft.reply_to) if draft.reply_to else None
-        return compose.preview(draft, self.account(draft.account), parent), parent
+        return compose.preview(draft, self.account(draft.account), parent, by_hand=by_hand), parent
 
     async def send(self, to: str, subject: str, body: str, in_reply_to: str = "", by: str = "", *,
                    account: str = "", cc: str = "", quote: bool = False, bcc: str = "",
                    files: tuple[File, ...] = ()) -> str:
         info = self._sender(account, in_reply_to)
-        shown, _ = self._preview(Draft("", info.key, to, subject, body, cc, in_reply_to, quote, by))
+        # écrit à la main : il part au nom de la boîte, pas dans sa voix (ADR 0339)
+        shown, _ = self._preview(Draft("", info.key, to, subject, body, cc, in_reply_to, quote, by), by_hand=True)
         if shown.blocked:
             raise RuntimeError(shown.blocked)
         self.sent.append((to, subject, body, in_reply_to))
-        mid = self._gone(info.key, shown, in_reply_to, by, "")
+        mid = self._gone(info.key, shown, in_reply_to, by, "", bcc)
         if bcc:
             self.outgoing_bcc[mid] = bcc
         if files:
@@ -479,11 +493,21 @@ class FakeMail:
             self.outgoing[-1] = replace(self.outgoing[-1], attachments=tuple(Attachment(f.name, f.mime, len(f.data)) for f in files))
         return mid
 
-    def _gone(self, account: str, shown: Preview, in_reply_to: str, by: str, draft: str) -> str:
+    def _gone(self, account: str, shown: Preview, in_reply_to: str, by: str, draft: str, bcc: str = "") -> str:
+        visible = {a for _, a in addresses(", ".join(f for f in (shown.to, shown.cc) if f))}
+        hidden = {a for _, a in addresses(bcc)} - visible
+        refused = tuple(sorted(visible & self.refusing))
+        if visible and len(refused) == len(visible):  # rien ne part s'il n'irait qu'aux copies cachées
+            raise OSError("le serveur d'envoi a refusé tous les destinataires")
         message_id = f"<envoi-{len(self.outgoing) + 1}@sim>"
+        if hidden & self.refusing:  # dites une fois à qui envoie, gardées nulle part (ADR 0214)
+            self.hidden_refused[message_id] = tuple(sorted(hidden & self.refusing))
         self.outgoing.append(Sent(message_id, shown.to, shown.subject, shown.text, self.now(), in_reply_to, by,
-                                  account, draft, shown.cc))
+                                  account, draft, shown.cc, refused=refused))
         return message_id
+
+    def refused_hidden(self, message_id: str) -> tuple[str, ...]:
+        return self.hidden_refused.pop(message_id, ())
 
     def sent_mails(self, limit: int, *, account: str = "") -> list[Sent]:
         return [m for m in reversed(self.outgoing) if not account or m.account == account][:limit]

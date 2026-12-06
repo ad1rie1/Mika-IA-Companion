@@ -25,6 +25,10 @@ describe("les boîtes", () => {
     const ms = newBoxValues("microsoft", { address: "a@outlook.fr", label: "Perso", oauth_client_id: " 0f1e2d3c-1111-2222-3333-444455556666 ", oauth_tenant: "" });
     expect(ms).toMatchObject({ auth: "microsoft", user: "a@outlook.fr", oauth_tenant: "consumers", oauth_client_id: "0f1e2d3c-1111-2222-3333-444455556666", imap_host: "outlook.office365.com" });
     expect(ms).not.toHaveProperty("password");
+    // Outlook, Microsoft 365 et DavMail rangent eux-mêmes ce qui part dans « Envoyés » : le copier le doublerait
+    expect(ms).toMatchObject({ save_sent: false });
+    expect(providerPreset("davmail")).toMatchObject({ save_sent: false });
+    expect(providerPreset("imap")).not.toHaveProperty("save_sent");
     expect(securityFor(1025, "none")).toBe("none");
   });
 
@@ -113,5 +117,19 @@ describe("Comptes mail : la règle d'envoi dans la boîte, comme dans Teams (F4-
     expect(html).not.toContain("La voir dans Outils");
     expect(html).toContain('href="#outils/droits/courrier%3Apro"');
     expect(html).not.toContain('value="brouillon"'); // le courrier n'en a pas
+  });
+
+  it("« Ton nom » se montre quelle que soit sa voix : ce que tu écris part sous ce nom", () => {
+    store.boxes.value = {
+      plugged: true, read_on_open: "",
+      boxes: [{ key: "pro", name: "Pro", address: "lea@example.test", level: "proprietaire", ready: true, can_send: true, enabled: true, signature: "", last_poll: 0, error: "", drafts_waiting: 0, folders: [] }],
+    };
+    store.boxSettings.get("pro").value = BOX_SETTINGS; // voix « elle »
+    const html = mailPage.view("pro", { ...HOST, sub: () => "mika" } as unknown as Host);
+    const own = /<div class="set-row"([^>]*)><div class="set-label"><b>Ton nom<\/b><p>([^<]*)<\/p>/.exec(html);
+    expect(own).not.toBeNull();
+    expect(own?.[1]).not.toContain("data-only");
+    expect(own?.[2]).toContain("vide : ton adresse seule");
+    expect(html).toContain('data-only="voice:elle"'); // son nom d'expéditrice, lui, ne vaut qu'en son nom
   });
 });
