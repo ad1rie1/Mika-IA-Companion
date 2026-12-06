@@ -93,7 +93,9 @@ CEILING = {
     # (un f-string compte deux fois : lui et son morceau de texte ; K8-05)
     "plugins/teams/tools.py": 19,
     "plugins/wakeup/prompt.py": 6,  # « pourquoi pas maintenant » (console)
-    "plugins/web/server.py": 30,  # serveur autonome dans sa cage : il ne peut pas lire la voix
+    # serveur autonome dans sa cage : il ne peut pas lire la voix. Relevé de 30 à 34 le 2026-12-07 : les options
+    # find et links de « read » se décrivent dans son schéma, et find dit quand le texte n'est pas dans la page
+    "plugins/web/server.py": 34,
 }
 
 
