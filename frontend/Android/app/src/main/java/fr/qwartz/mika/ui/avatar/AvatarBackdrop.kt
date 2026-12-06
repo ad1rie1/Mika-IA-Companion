@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -34,14 +36,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -87,15 +90,6 @@ private const val HEADROOM = 0.045f
 /** Où son corps commence à se fondre dans le fond, en fraction de la hauteur du portrait. */
 private const val FADE_FROM = 0.58f
 
-/**
- * Son menton, en fraction de la hauteur du cadre : 0,347 avec le cadrage de la 3D (les yeux à 1,19 m, le menton vers
- * 1,10 m, vus par l'objectif d'[fr.qwartz.mika.avatar3d.AvatarSurface.frame]) — et les portraits ont le même.
- */
-private const val CHIN = 0.347f
-
-/** Sous le menton, ce qu'on laisse encore à son visage avant qu'une bulle n'arrive pleinement. */
-private val CHIN_MARGIN = 22.dp
-
 /** Le cadre où elle se tient (gauche, haut, largeur, hauteur) : la tête juste sous la barre du haut. */
 data class StageFrame(val left: Dp, val top: Dp, val width: Dp, val height: Dp)
 
@@ -105,11 +99,17 @@ fun stageFrame(maxWidth: Dp, maxHeight: Dp, statusTop: Dp, ratio: Float = 4f / 3
     return StageFrame((maxWidth - width) / 2, statusTop + TOP_BAR_HEIGHT - height * HEADROOM, width, height)
 }
 
-/** Jusqu'où, en partant du haut de l'écran, son visage a besoin de place : le fil s'efface avant. */
-fun faceClearance(maxWidth: Dp, maxHeight: Dp, statusTop: Dp): Dp {
-    val frame = stageFrame(maxWidth, maxHeight, statusTop)
-    return frame.top + frame.height * CHIN + CHIN_MARGIN
-}
+/**
+ * Dans sa fenêtre du chat (ADR 0340), ses yeux à cette hauteur : la 3D cadrée sur sa tête et ses épaules
+ * ([fr.qwartz.mika.avatar3d.Framing.BUST]) et son portrait grossi ([AvatarPortraitBust]) la montrent pareil.
+ */
+internal const val BUST_EYES = 0.36f
+
+/** Son portrait dans la fenêtre : grossi à cette fois la largeur de la fenêtre, ses yeux à [BUST_EYES]. */
+private const val BUST_ZOOM = 1.75f
+
+/** L'ombre bleue posée sur elle la nuit. */
+internal val NIGHT_SHADE = Color(0xFF141B3D)
 
 /**
  * Le portrait que l'écran attend, chargé hors du fil principal. Tant que le suivant n'est pas prêt,
@@ -141,58 +141,38 @@ fun auraColor(aura: Aura, dark: Boolean, neutral: Color): Color = when (aura) {
 }
 
 /**
- * Mika derrière la conversation : son portrait du moment dans une lumière qui suit son humeur, qui
- * respire, cligne des yeux, change de pose en fondu, et dort la nuit (lumière bleue, étoiles, « z »).
- * Un décor : rien ici n'est lu par un lecteur d'écran, la ligne d'état dit déjà comment elle va.
+ * Son portrait du moment, cadré sur sa tête et ses épaules, pour sa fenêtre du chat ([AvatarWindow]) quand l'app n'a pas
+ * sa 3D : il respire, cligne des yeux et change de pose en fondu. La lumière, la nuit et les « z » sont à la fenêtre.
+ * Un décor : rien ici n'est lu par un lecteur d'écran, la fenêtre dit déjà que c'est elle.
  */
 @Composable
-fun AvatarBackdrop(
-    scene: AvatarDirector.Scene,
-    portrait: LoadedPortrait?,
-    modifier: Modifier = Modifier,
-) {
+fun AvatarPortraitBust(scene: AvatarDirector.Scene, portrait: LoadedPortrait?, modifier: Modifier = Modifier) {
     val motion = !rememberReducedMotion()
-    val scheme = MaterialTheme.colorScheme
-    val dark = scheme.surface.luminance() < 0.5f
-    val tint by animateColorAsState(
-        auraColor(scene.aura, dark, scheme.primaryContainer),
-        tween(if (motion) 1_200 else 0),
-        label = "aura",
-    )
-    val night by animateFloatAsState(if (scene.asleep) 1f else 0f, tween(if (motion) 1_800 else 0), label = "night")
-    val density = LocalDensity.current
-    val statusTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
-
-    BoxWithConstraints(modifier.fillMaxSize().background(scheme.surface).clearAndSetSemantics { }) {
-        val ratio = portrait?.let { it.height.toFloat() / it.width } ?: (4f / 3f)
-        val (left, top, width, height) = stageFrame(maxWidth, maxHeight, statusTop, ratio)
-        val faceX = portrait?.entry?.faceX ?: 0.5f
-        val faceY = portrait?.entry?.faceY ?: 0.25f
-        val face = with(density) { Offset((left + width * faceX).toPx(), (top + height * faceY).toPx()) }
-
-        Aura(tint, face, with(density) { width.toPx() }, night, dark, motion)
-        val living = rememberLiving(motion, scene.asleep, portrait?.id)
-        Box(
-            Modifier
-                .offset(left, top)
-                .size(width, height)
-                .livingLayer(living),
-        ) {
-            Crossfade(
-                portrait,
-                animationSpec = tween(if (motion) 480 else 0),
-                label = "portrait",
-            ) { p -> if (p != null) Portrait(p, scene, motion, night) }
-            if (scene.asleep && motion) SleepZ(faceX, faceY, dark)
+    val living = rememberLiving(motion, scene.asleep, portrait?.id)
+    BoxWithConstraints(modifier.fillMaxSize().clipToBounds().clearAndSetSemantics { }) {
+        val frameWidth = maxWidth
+        val frameHeight = maxHeight
+        Crossfade(portrait, animationSpec = tween(if (motion) 480 else 0), label = "portrait") { p ->
+            if (p != null) {
+                val width = frameWidth * BUST_ZOOM
+                val height = width * (p.height.toFloat() / p.width)
+                Box(
+                    Modifier
+                        .wrapContentSize(Alignment.TopStart, unbounded = true)
+                        .offset(frameWidth / 2 - width * p.entry.faceX, frameHeight * BUST_EYES - height * p.entry.faceY)
+                        .requiredSize(width, height)
+                        .livingLayer(living, fade = false),
+                ) { Portrait(p, scene, motion) }
+            }
         }
     }
 }
 
 /**
- * La même scène que [AvatarBackdrop] — la lumière de l'humeur, la nuit, les « z » — autour d'un autre contenu :
- * Mika en 3D native ([fr.qwartz.mika.avatar3d.Avatar3D]), qui porte elle-même son souffle et ses gestes. Le cadre
- * est celui des portraits (3:4, la tête juste sous la barre), le bas du corps fondu dans le fond, une ombre bleue
- * sur elle la nuit.
+ * Mika en pied, sur tout l'écran, dans la lumière de son humeur — la nuit, les « z » — : l'atelier de la 3D (debug) l'y
+ * regarde bouger. [content] est sa 3D native ([fr.qwartz.mika.avatar3d.Avatar3D]), qui porte elle-même son souffle et
+ * ses gestes. Le cadre est 3:4, la tête juste sous la barre, le bas du corps fondu dans le fond, une ombre bleue sur
+ * elle la nuit. Le chat, lui, la met dans sa fenêtre ([AvatarWindow], ADR 0340).
  */
 @Composable
 fun AvatarStage(
@@ -201,8 +181,6 @@ fun AvatarStage(
     modifier: Modifier = Modifier,
     faceX: Float = 0.5f,
     faceY: Float = 0.25f,
-    /** 1 : elle est là, au premier plan ; vers 0 : elle s'efface derrière le fil qu'on relit. */
-    presence: Float = 1f,
     content: @Composable () -> Unit,
 ) {
     val motion = !rememberReducedMotion()
@@ -213,30 +191,18 @@ fun AvatarStage(
     val density = LocalDensity.current
     val statusTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
 
-    val shown by animateFloatAsState(presence, tween(if (motion) 650 else 0), label = "presence")
-
     BoxWithConstraints(modifier.fillMaxSize().background(scheme.surface).clearAndSetSemantics { }) {
         val (left, top, width, height) = stageFrame(maxWidth, maxHeight, statusTop)
         val face = with(density) { Offset((left + width * faceX).toPx(), (top + height * faceY).toPx()) }
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0.45f + 0.55f * shown }) {
-            Aura(tint, face, with(density) { width.toPx() }, night, dark, motion)
-        }
+        Aura(tint, face, with(density) { width.toPx() }, night, dark, motion)
         Box(
             Modifier
                 .offset(left, top)
                 .size(width, height)
-                .graphicsLayer {
-                    compositingStrategy = CompositingStrategy.Offscreen
-                    // En retrait pendant qu'on relit le fil : là, mais derrière le texte.
-                    alpha = shown
-                    val s = 0.96f + 0.04f * shown
-                    scaleX = s
-                    scaleY = s
-                    transformOrigin = TransformOrigin(0.5f, 0.25f)
-                }
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
-                    if (night > 0f) drawRect(Color(0xFF141B3D).copy(alpha = 0.32f * night), blendMode = BlendMode.SrcAtop)
+                    if (night > 0f) drawRect(NIGHT_SHADE.copy(alpha = 0.32f * night), blendMode = BlendMode.SrcAtop)
                     drawRect(Brush.verticalGradient(FADE_FROM to Color.Black, 0.97f to Color.Transparent), blendMode = BlendMode.DstIn)
                 },
         ) {
@@ -248,9 +214,9 @@ fun AvatarStage(
     }
 }
 
-/** Le fond : sa surface, une lumière ronde derrière son visage, et la nuit quand elle dort. */
+/** Le fond : une lumière ronde derrière son visage, et la nuit quand elle dort (des étoiles en thème sombre). */
 @Composable
-private fun Aura(tint: Color, face: Offset, portraitWidth: Float, night: Float, dark: Boolean, motion: Boolean) {
+internal fun Aura(tint: Color, face: Offset, portraitWidth: Float, night: Float, dark: Boolean, motion: Boolean) {
     val twinkle = if (motion && night > 0f) {
         rememberInfiniteTransition(label = "stars").animateFloat(
             0f, 1f, infiniteRepeatable(tween(5_000, easing = LinearEasing)), label = "twinkle",
@@ -347,10 +313,9 @@ private fun rememberLiving(motion: Boolean, asleep: Boolean, portraitId: String?
 
 /**
  * Le souffle, le balancement et l'élan, lus au dessin seulement (rien ne se recompose à chaque
- * image) — pivot au bas du portrait, comme un corps debout. Puis le bas du corps fondu dans le fond
- * pour que la conversation passe par-dessus sans couture.
+ * image) — pivot au bas du portrait, comme un corps debout. Avec [fade], le bas du corps fondu dans le fond.
  */
-private fun Modifier.livingLayer(living: Living): Modifier = this
+private fun Modifier.livingLayer(living: Living, fade: Boolean = true): Modifier = this
     .graphicsLayer {
         val b = living.breath.value
         val s = living.sway.value
@@ -364,15 +329,17 @@ private fun Modifier.livingLayer(living: Living): Modifier = this
     }
     .drawWithContent {
         drawContent()
-        drawRect(
-            Brush.verticalGradient(FADE_FROM to Color.Black, 0.97f to Color.Transparent),
-            blendMode = BlendMode.DstIn,
-        )
+        if (fade) {
+            drawRect(
+                Brush.verticalGradient(FADE_FROM to Color.Black, 0.97f to Color.Transparent),
+                blendMode = BlendMode.DstIn,
+            )
+        }
     }
 
 /** Le portrait et, le temps d'un clignement, ses yeux fermés posés pile dessus. */
 @Composable
-private fun Portrait(p: LoadedPortrait, scene: AvatarDirector.Scene, motion: Boolean, night: Float) {
+private fun Portrait(p: LoadedPortrait, scene: AvatarDirector.Scene, motion: Boolean) {
     var closed by remember { mutableStateOf(false) }
     val blinks = motion && !scene.asleep && p.blink != null
     val tired = scene.portrait == AvatarDirector.TIRED
@@ -393,15 +360,13 @@ private fun Portrait(p: LoadedPortrait, scene: AvatarDirector.Scene, motion: Boo
             }
         }
     }
-    // La nuit, une ombre bleue sur elle (la lumière du fond s'éteint aussi).
-    val shade = if (night > 0f) ColorFilter.tint(Color(0xFF141B3D).copy(alpha = 0.32f * night), BlendMode.SrcAtop) else null
     Canvas(Modifier.fillMaxSize()) {
-        drawScaled(p.image, 0f, 0f, size.width, size.height, shade)
+        drawScaled(p.image, 0f, 0f, size.width, size.height)
         val b = p.entry.blink
         if (closed && b != null && p.blink != null) {
             val sx = size.width / p.width
             val sy = size.height / p.height
-            drawScaled(p.blink, b.x * sx, b.y * sy, b.w * sx, b.h * sy, shade)
+            drawScaled(p.blink, b.x * sx, b.y * sy, b.w * sx, b.h * sy)
         }
     }
 }
@@ -413,19 +378,18 @@ private fun DrawScope.drawScaled(
     y: Float,
     w: Float,
     h: Float,
-    filter: ColorFilter?,
 ) {
     withTransform({
         translate(x, y)
         scale(w / image.width, h / image.height, pivot = Offset.Zero)
     }) {
-        drawImage(image, colorFilter = filter)
+        drawImage(image)
     }
 }
 
-/** Trois « z » qui montent de sa tête quand elle dort. */
+/** Trois « z » qui montent de sa tête quand elle dort ([faceX], [faceY] : ses yeux, en fractions du cadre). */
 @Composable
-private fun SleepZ(faceX: Float, faceY: Float, dark: Boolean) {
+internal fun SleepZ(faceX: Float, faceY: Float, dark: Boolean) {
     val measurer = rememberTextMeasurer()
     val t by rememberInfiniteTransition(label = "z").animateFloat(
         0f, 1f, infiniteRepeatable(tween(4_200, easing = LinearEasing)), label = "zt",

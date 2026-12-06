@@ -1,0 +1,77 @@
+/* Mika dans le chat, à sa place (proposé le 2026-12-06 ; validé : la fenêtre, ADR 0340) : ecrans/chat-portrait.js.
+   Posé par-dessus l'écran Chat validé ; chaque règle ne vise que ses variantes (.scr.chat.pv). */
+
+.scr.chat.pv { --pv-t: .32s cubic-bezier(.2, 0, 0, 1); }
+.scr.chat.pv-instant, .scr.chat.pv-instant * { transition: none !important; }
+.pv-img { position: absolute; max-width: none; user-select: none; pointer-events: none; }
+.scr.chat.pv .composer { background: var(--surface); }
+.pv-kbd { position: relative; z-index: 2; }
+
+/* ── Aujourd'hui, aux proportions de l'app ── */
+.scr.chat.pv-reel .stage::after { display: none; }
+.pv-cadre { -webkit-mask-image: linear-gradient(to bottom, #000 58%, transparent 97%); mask-image: linear-gradient(to bottom, #000 58%, transparent 97%); }
+.scr.chat.pv-reel .thread { margin-top: var(--pv-inset, 120px); transition: margin-top var(--pv-t);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 40px); mask-image: linear-gradient(to bottom, transparent 0, #000 40px); }
+.scr.chat.pv .stage .pv-img { transition: opacity var(--pv-t), transform var(--pv-t); transform-origin: 50% 25%; }
+.scr.chat.pv-recul .stage .pv-img { opacity: .3; transform: scale(.96); }
+.scr.chat.pv-reel.pv-recul .thread, .scr.chat.pv-fond.pv-recul .thread { margin-top: 0; }
+
+/* ── A. La scène en haut, qui se replie ── */
+.scr.chat.pv-scene { background: var(--surface); }
+.pv-stage { position: absolute; z-index: 0; inset: 0 0 auto 0; height: var(--pv-h); overflow: hidden; border-radius: 0 0 28px 28px;
+  background: radial-gradient(110% 85% at 50% 32%, var(--aura-a) 0%, color-mix(in srgb, var(--aura-a) 45%, var(--aura-b)) 64%, var(--aura-b) 100%);
+  transition: height var(--pv-t), opacity var(--pv-t); }
+.pv-stage::after { content: ""; position: absolute; inset: auto 0 0 0; height: 90px;
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--aura-b) 55%, transparent)); }
+.pv-cap { position: absolute; z-index: 2; left: 14px; top: calc(var(--pv-h) - 60px); max-width: calc(100% - 28px); text-align: left;
+  padding: 6px 14px; border-radius: 18px; background: color-mix(in srgb, var(--surface) 80%, transparent);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: opacity var(--pv-t), transform var(--pv-t); }
+.pv-cap b { display: block; font-size: 15px; line-height: 20px; font-weight: 600; }
+.pv-cap small { display: block; font-size: 12.5px; line-height: 16px; color: var(--on-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scr.chat.pv-scene .top { background: transparent; transition: background-color var(--pv-t), box-shadow var(--pv-t); }
+.scr.chat.pv-scene .top .mika-head { transition: opacity var(--pv-t); }
+.scr.chat.pv-scene:not(.pv-plie) .top .mika-head { opacity: 0; pointer-events: none; }
+.scr.chat.pv-scene .thread { margin-top: calc(var(--pv-h) - 64px - var(--sb)); padding-top: 8px; transition: margin-top var(--pv-t);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px); mask-image: linear-gradient(to bottom, transparent 0, #000 14px); }
+/* repliée : la barre du haut redevient pleine, son visage en pastille ; le fil a tout l'écran */
+.scr.chat.pv-scene.pv-plie .pv-stage { height: calc(64px + var(--sb)); opacity: 0; }
+.scr.chat.pv-scene.pv-plie .pv-cap { opacity: 0; transform: translateY(-48px); pointer-events: none; }
+.scr.chat.pv-scene.pv-plie .top { background: var(--surface); box-shadow: 0 1px 0 var(--line); }
+.scr.chat.pv-scene.pv-plie .top.clear .face-wrap .on-dot { border-color: var(--surface); }
+.scr.chat.pv-scene.pv-plie .thread { margin-top: 0; }
+/* la nuit : la lumière bleue, les « z », les étoiles en thème sombre */
+.pv-stage.nuit .pv-img { filter: brightness(.84) saturate(.85); }
+:root[data-theme="dark"] .pv-stage.nuit::before { content: ""; position: absolute; inset: 0; z-index: 0; opacity: .8;
+  background: radial-gradient(1.4px 1.4px at 9% 14%, #fff, transparent), radial-gradient(1.2px 1.2px at 22% 40%, #fff, transparent),
+    radial-gradient(1.6px 1.6px at 81% 18%, #fff, transparent), radial-gradient(1.1px 1.1px at 90% 46%, #fff, transparent),
+    radial-gradient(1.3px 1.3px at 68% 8%, #fff, transparent), radial-gradient(1px 1px at 35% 9%, #fff, transparent),
+    radial-gradient(1.2px 1.2px at 14% 62%, #fff, transparent), radial-gradient(1.4px 1.4px at 94% 70%, #fff, transparent); }
+.pv-z { position: absolute; z-index: 1; display: flex; align-items: flex-end; gap: 3px; color: #3b3f78; font-weight: 600; }
+:root[data-theme="dark"] .pv-z { color: #e6e8ff; }
+.pv-z i { font-style: normal; display: inline-block; opacity: 0; animation: pv-z 4.2s linear infinite; }
+.pv-z i:nth-child(1) { font-size: 13px; }
+.pv-z i:nth-child(2) { font-size: 17px; animation-delay: 1.4s; }
+.pv-z i:nth-child(3) { font-size: 21px; animation-delay: 2.8s; }
+@keyframes pv-z { 0% { opacity: 0; transform: translate(0, 10px); } 30% { opacity: .85; } 100% { opacity: 0; transform: translate(14px, -26px); } }
+
+/* ── B. Sa fenêtre flottante ── */
+.scr.chat.pv-fenetre { background: var(--surface); }
+.scr.chat.pv-fenetre .top { background: var(--surface); box-shadow: 0 1px 0 var(--line); }
+/* la fenêtre est son visage : la barre du haut ne garde que son nom et ce qu'elle fait, sauf quand elle est rangée */
+.scr.chat.pv-fenetre:not(.pv-pip-rangee) .top .mika-head .face-wrap { display: none; }
+.scr.chat.pv-fenetre .thread { margin-top: 0; padding-top: 8px; -webkit-mask-image: none; mask-image: none; }
+.pv-pip { position: absolute; z-index: 5; overflow: hidden; border-radius: 22px; touch-action: none; cursor: grab;
+  background: radial-gradient(120% 90% at 50% 30%, var(--aura-a), var(--aura-b));
+  box-shadow: 0 8px 24px rgb(20 18 40 / 28%), 0 0 0 1px color-mix(in srgb, var(--on) 10%, transparent);
+  transition: left .28s cubic-bezier(.2, 0, 0, 1), top .28s cubic-bezier(.2, 0, 0, 1), width .28s cubic-bezier(.2, 0, 0, 1),
+    height .28s cubic-bezier(.2, 0, 0, 1), border-radius .28s; }
+.pv-pip.tire { transition: none; cursor: grabbing; box-shadow: 0 14px 34px rgb(20 18 40 / 38%); }
+.pv-pip-dot { position: absolute; right: 9px; bottom: 9px; width: 11px; height: 11px; border-radius: 50%; background: #2fb35e; border: 2px solid #fff; }
+.pv-pip.rangee { border-radius: 22px 0 0 22px; }
+.pv-pip.rangee.gauche { border-radius: 0 22px 22px 0; }
+.pv-pip.rangee .pv-pip-dot { display: none; }
+
+/* ── C. Le fond, allégé ── */
+.scr.chat.pv-fond .stage::after { background: linear-gradient(to bottom, transparent 26%, color-mix(in srgb, var(--surface) 90%, transparent) 42%, var(--surface) 56%); }
+.scr.chat.pv-fond .thread { margin-top: 132px; transition: margin-top var(--pv-t);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 40px); mask-image: linear-gradient(to bottom, transparent 0, #000 40px); }

@@ -178,6 +178,13 @@ Fichiers : `ecrans/serveurs.js` (la liste, la fiche, les formulaires), `serveurs
 `scissors`, `skip-back`, `keyboard`, `rotate`. Captures : `output/bastion/maquette-android/captures/` (refaites par
 `output/bastion/maquette-android/captures.cjs`).
 
+**Validé le 2026-12-06, la fenêtre (ADR 0340)** : **Mika dans le chat, à sa place**, dans `ecrans/chat-portrait.js`
+(et `.css`), posé par-dessus le chat sans le retoucher. Avant, elle tenait tout le fond et le fil n'avait qu'une bande
+de 255 dp sous son menton (`#chat/reel`, aux proportions de l'app). Des trois variantes proposées, il a choisi sa
+fenêtre flottante, qu'on glisse, agrandit ou range (`#chat/fenetre`, `/grande`, `/ecrit`, `/rangee`) ; restent pour
+mémoire la scène en haut qui se replie (`#chat/scene`, `/historique`, `/ecrit`, `/accord`, `/nuit`) et le fond allégé
+(`#chat/fond`, `/ecrit`). Captures : `output/portrait/captures/` (refaites par `output/portrait/captures.cjs`).
+
 ## L'ouvrir
 
 ```bash

@@ -41,7 +41,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -102,27 +101,14 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.ZoneId
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
 import fr.qwartz.mika.avatar3d.Utterance
 import fr.qwartz.mika.ui.avatar.rememberReducedMotion
 import fr.qwartz.mika.ui.shell.MIcon
@@ -161,7 +147,8 @@ internal fun ChatTopBar(
     onOpenSettings: () -> Unit,
     face: LoadedPortrait? = null,
     faceTint: Color = MaterialTheme.colorScheme.primaryContainer,
-    transparent: Boolean = false,
+    /** Son visage : pas quand sa fenêtre est là, qui la montre déjà (ADR 0340). */
+    faceShown: Boolean = true,
     onMenu: (() -> Unit)? = null,
     onSearch: (() -> Unit)? = null,
     onFiles: (() -> Unit)? = null,
@@ -170,12 +157,6 @@ internal fun ChatTopBar(
     var menu by remember { mutableStateOf(false) }
     val openMindLabel = stringResource(R.string.chat_open_mind)
     TopAppBar(
-        // Sur son portrait, la barre laisse passer la lumière du fond.
-        colors = if (transparent) {
-            TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent)
-        } else {
-            TopAppBarDefaults.topAppBarColors()
-        },
         // le tiroir des rubriques (ADR 0235) : le chat reste en plein écran, ☰ à gauche de son visage
         navigationIcon = {
             if (onMenu != null) {
@@ -191,8 +172,10 @@ internal fun ChatTopBar(
                     .heightIn(min = 48.dp)
                     .clickable(onClickLabel = openMindLabel, onClick = onOpenMind),
             ) {
-                if (face != null) AvatarFace(face, faceTint) else MikaAvatar()
-                Column(Modifier.padding(start = 12.dp)) {
+                if (faceShown) {
+                    if (face != null) AvatarFace(face, faceTint) else MikaAvatar()
+                }
+                Column(Modifier.padding(start = if (faceShown) 12.dp else 0.dp)) {
                     Text(
                         stringResource(R.string.mika),
                         style = MaterialTheme.typography.titleMedium,
@@ -297,25 +280,9 @@ internal fun NotificationPrompt(onAllow: () -> Unit, onLater: () -> Unit) {
 }
 
 /**
- * Ce que le fil sait de Mika quand elle se tient derrière lui : où commence son visage, ce qu'elle est en train de
- * dire, et à qui signaler qu'on relit l'historique (elle s'efface alors).
- */
-class StageLink(
-    /** Depuis le haut de l'écran, la place que demande son visage : les bulles s'effacent avant. */
-    val faceClearance: Dp,
-    /** Ce qu'elle dit (la 3D seulement : un portrait n'a pas de bouche qui bouge). */
-    val track: SpeechTrack?,
-    val onReadingHistory: (Boolean) -> Unit,
-)
-
-/**
  * Le fil, du plus ancien (en haut) au plus récent (en bas). Une liste à l'envers : l'arrivée d'un
  * message reste collée en bas ; remontée dans l'historique, une puce « ↓ N nouveaux » compte ce qui
- * arrive et y ramène.
- *
- * Avec Mika derrière ([stage]), le fil et elle se partagent l'écran : au repos, les derniers messages tiennent dans
- * une bande en bas et s'effacent en montant, avant son visage ; remonter dans l'historique rend tout l'écran au texte,
- * et elle se met en retrait.
+ * arrive et y ramène. Mika ne passe plus derrière lui : sa fenêtre flotte par-dessus (ADR 0340).
  */
 @Composable
 internal fun ChatConversation(
@@ -325,9 +292,8 @@ internal fun ChatConversation(
     busyFileId: String?,
     actions: ChatActions,
     modifier: Modifier = Modifier,
-    /** Le fil passe sur son portrait : ce qui n'est pas une bulle prend un fond, pour rester lisible. */
-    overPortrait: Boolean = false,
-    stage: StageLink? = null,
+    /** Ce qu'elle dit (sa 3D seulement : un portrait n'a pas de bouche qui bouge) : ses bulles s'écrivent à sa voix. */
+    track: SpeechTrack? = null,
     /** Ce qu'un refus a dit d'un avis sur une de ses réponses, par message (ADR 0113). */
     verdictErrors: Map<Long, String> = emptyMap(),
     /** Le mode pro (ADR 0116) : un maximum sur l'écran — ses réponses et ses cartes sur toute la largeur, plus serrées. */
@@ -347,30 +313,15 @@ internal fun ChatConversation(
     vaultCard: (@Composable (ChatItem.VaultCard) -> Unit)? = null,
 ) {
     if (items.isEmpty()) {
-        // Sur son portrait, l'invitation se met sous elle plutôt qu'en travers.
-        Box(
-            modifier.fillMaxWidth().padding(bottom = if (overPortrait) 24.dp else 0.dp, start = 24.dp, end = 24.dp),
-            contentAlignment = if (overPortrait) Alignment.BottomCenter else Alignment.Center,
-        ) {
-            Backed(overPortrait) {
-                Text(emptyText ?: stringResource(R.string.chat_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+        Box(modifier.fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+            Text(emptyText ?: stringResource(R.string.chat_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         return
     }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
     val reversed = remember(items) { items.asReversed() }
     val atBottom by remember { derivedStateOf { listState.firstVisibleItemIndex <= 1 } }
-    // Relire l'historique : quitter vraiment le bas du fil, pas l'effleurer.
-    val readingHistory by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 ||
-                listState.firstVisibleItemScrollOffset > with(density) { HISTORY_THRESHOLD.toPx() }
-        }
-    }
-    LaunchedEffect(readingHistory, stage) { stage?.onReadingHistory?.invoke(readingHistory) }
     var unseen by remember { mutableIntStateOf(0) }
     val newest = items.lastOrNull { it is ChatItem.Bubble } as ChatItem.Bubble?
     LaunchedEffect(newest?.key) {
@@ -402,23 +353,7 @@ internal fun ChatConversation(
     val workAtBottom = (items.lastOrNull() as? ChatItem.Work)?.key
     LaunchedEffect(workAtBottom) { if (workAtBottom != null && atBottom) listState.animateScrollToItem(0) }
 
-    var ownTop by remember { mutableFloatStateOf(Float.NaN) }
-    BoxWithConstraints(modifier.fillMaxWidth().onGloballyPositioned { ownTop = it.positionInRoot().y }) {
-        // La bande du fil quand elle est là : sous son visage, au moins MIN_BAND, environ deux cinquièmes de la place.
-        val inset = if (stage == null || ownTop.isNaN()) {
-            0.dp
-        } else {
-            val top = with(density) { ownTop.toDp() }
-            val bottom = top + maxHeight
-            val band = maxOf(MIN_BAND, maxHeight * BAND_SHARE)
-            val boundary = minOf(maxOf(stage.faceClearance, bottom - band), bottom - MIN_BAND)
-            (boundary - FADE_HEIGHT - top).coerceAtLeast(0.dp)
-        }
-        val topInset by animateDpAsState(
-            if (readingHistory) 0.dp else inset,
-            spring(stiffness = Spring.StiffnessMediumLow),
-            label = "band",
-        )
+    Box(modifier.fillMaxWidth()) {
         LazyColumn(
             state = listState,
             reverseLayout = true,
@@ -426,15 +361,11 @@ internal fun ChatConversation(
             contentPadding = PaddingValues(
                 start = if (wide) 6.dp else 12.dp,
                 end = if (wide) 6.dp else 12.dp,
-                top = if (stage != null) FADE_HEIGHT else 8.dp,
+                top = 8.dp,
                 bottom = 8.dp,
             ),
-            // Toute la hauteur : un fil court part du bas, comme dans une messagerie (sinon il se colle en
-            // haut — sur son visage quand elle est en fond).
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = topInset)
-                .then(if (stage != null) Modifier.fadeTop(FADE_HEIGHT) else Modifier),
+            // Toute la hauteur : un fil court part du bas, comme dans une messagerie (sinon il se colle en haut).
+            modifier = Modifier.fillMaxSize(),
         ) {
             items(reversed, key = { it.key }) { item ->
                 val lit = highlighted?.let { h -> item.key == h || item.key.startsWith("$h.") } == true
@@ -444,27 +375,27 @@ internal fun ChatConversation(
                         .then(if (lit) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), RoundedCornerShape(14.dp)) else Modifier),
                 ) {
                     when (item) {
-                        is ChatItem.DateSeparator -> Centered(item.label, overPortrait, heading = true)
-                        ChatItem.TruncatedNote -> Centered(stringResource(R.string.chat_truncated), overPortrait)
+                        is ChatItem.DateSeparator -> Centered(item.label, heading = true)
+                        ChatItem.TruncatedNote -> Centered(stringResource(R.string.chat_truncated))
                         is ChatItem.Bubble -> Bubble(
                             item,
                             zone,
                             busyFileId,
                             actions,
-                            utterance = stage?.track?.of(item.key),
-                            onSkip = { stage?.track?.skip(item.key) },
+                            utterance = track?.of(item.key),
+                            onSkip = { track?.skip(item.key) },
                             operator = operator,
                             verdictError = item.message.id?.let { verdictErrors[it] },
                             wide = wide,
                         )
-                        is ChatItem.Note -> Backed(overPortrait) { Note(item, operator, actions) }
-                        is ChatItem.Looked -> LookedChip(item, zone, overPortrait)
-                        is ChatItem.MapCard -> if (mapCard != null) MapCardSlot(item, stage, mapCard)
+                        is ChatItem.Note -> Note(item, operator, actions)
+                        is ChatItem.Looked -> LookedChip(item, zone)
+                        is ChatItem.MapCard -> if (mapCard != null) MapCardSlot(item, track, mapCard)
                         is ChatItem.VaultLine -> if (vaultLine != null) vaultLine(item)
-                        is ChatItem.VaultCard -> if (vaultCard != null) AfterBubbles(item.after, stage) { vaultCard(item) }
-                        is ChatItem.Thought -> Backed(overPortrait) { Thought(item.message) }
-                        is ChatItem.SystemNote -> Centered(item.text, overPortrait)
-                        is ChatItem.Work -> WorkCardView(item, overPortrait, wide)
+                        is ChatItem.VaultCard -> if (vaultCard != null) AfterBubbles(item.after, track) { vaultCard(item) }
+                        is ChatItem.Thought -> Thought(item.message)
+                        is ChatItem.SystemNote -> Centered(item.text)
+                        is ChatItem.Work -> WorkCardView(item, wide)
                         ChatItem.Typing -> TypingBubble()
                     }
                 }
@@ -487,9 +418,6 @@ internal fun ChatConversation(
     }
 }
 
-/** Au-delà de ce défilement depuis le bas, on relit l'historique. */
-private val HISTORY_THRESHOLD = 24.dp
-
 /** Le temps qu'un message trouvé reste surligné. */
 private const val FOUND_MS = 2_500L
 
@@ -498,8 +426,8 @@ private const val FOUND_MS = 2_500L
  * arrivent l'une après l'autre, au rythme de ce qu'elle dit —, puis prend la largeur d'une bulle.
  */
 @Composable
-private fun MapCardSlot(item: ChatItem.MapCard, stage: StageLink?, content: @Composable (ChatItem.MapCard) -> Unit) {
-    val utterance = stage?.track?.of(item.after)
+private fun MapCardSlot(item: ChatItem.MapCard, track: SpeechTrack?, content: @Composable (ChatItem.MapCard) -> Unit) {
+    val utterance = track?.of(item.after)
     if (utterance != null) {
         val turn = rememberTurn(utterance)
         if (turn == Turn.AWAITING || turn == Turn.TYPING) return
@@ -511,8 +439,8 @@ private fun MapCardSlot(item: ChatItem.MapCard, stage: StageLink?, content: @Com
 
 /** Une carte du coffre sous ses bulles : comme une note de carte, elle attend que sa dernière bulle soit là. */
 @Composable
-private fun AfterBubbles(after: String, stage: StageLink?, content: @Composable () -> Unit) {
-    val utterance = stage?.track?.of(after)
+private fun AfterBubbles(after: String, track: SpeechTrack?, content: @Composable () -> Unit) {
+    val utterance = track?.of(after)
     if (utterance != null) {
         val turn = rememberTurn(utterance)
         if (turn == Turn.AWAITING || turn == Turn.TYPING) return
@@ -521,26 +449,6 @@ private fun AfterBubbles(after: String, stage: StageLink?, content: @Composable 
         Box(Modifier.fillMaxWidth(0.85f)) { content() }
     }
 }
-
-/** La bande du fil, quand elle est là : jamais moins, quoi que demande son visage. */
-private val MIN_BAND = 168.dp
-
-/** …et sinon cette part de la hauteur du fil : assez pour quelques bulles, assez peu pour la voir jusqu'aux mains. */
-private const val BAND_SHARE = 0.42f
-
-/** Le haut de la bande, où les bulles s'effacent en montant vers elle. */
-private val FADE_HEIGHT = 40.dp
-
-/** Le haut du contenu s'efface sur `height` : une bulle qui monte vers son visage se dissout au lieu d'être coupée. */
-private fun Modifier.fadeTop(height: Dp): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        drawRect(
-            Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = height.toPx()),
-            blendMode = BlendMode.DstIn,
-        )
-    }
 
 /**
  * « Mika écrit… » : une bulle à elle, aux trois points qui respirent, là où sa réponse va s'écrire. Le lecteur
@@ -589,29 +497,15 @@ private fun TypingDots(color: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Centered(text: String, overPortrait: Boolean, heading: Boolean = false) {
+private fun Centered(text: String, heading: Boolean = false) {
     Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-        Backed(overPortrait) {
-            Text(
-                text,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(horizontal = if (overPortrait) 10.dp else 0.dp, vertical = if (overPortrait) 3.dp else 0.dp)
-                    .then(if (heading) Modifier.semantics { heading() } else Modifier),
-            )
-        }
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = if (heading) Modifier.semantics { heading() } else Modifier,
+        )
     }
-}
-
-/** Sur son portrait, un fond voilé derrière le texte libre du fil ; sinon rien. */
-@Composable
-private fun Backed(on: Boolean, content: @Composable () -> Unit) {
-    if (!on) return content()
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
-    ) { content() }
 }
 
 @Composable
@@ -648,7 +542,7 @@ private fun Note(item: ChatItem.Note, operator: Boolean, actions: ChatActions) {
  * fraîche. Le lecteur d'écran l'entend en mots, sans l'épingle.
  */
 @Composable
-private fun LookedChip(item: ChatItem.Looked, zone: ZoneId, overPortrait: Boolean) {
+private fun LookedChip(item: ChatItem.Looked, zone: ZoneId) {
     val age = remember(item.note.at, item.messageTs, zone) { LookedNote.age(item.note.at, item.messageTs, zone) }
     val place = item.note.text.trim().takeIf { it.isNotEmpty() }
     val shownFix = when (age) {
@@ -667,7 +561,7 @@ private fun LookedChip(item: ChatItem.Looked, zone: ZoneId, overPortrait: Boolea
         Box(Modifier.fillMaxWidth(0.85f)) {
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (overPortrait) 0.92f else 0.85f),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.clearAndSetSemantics { contentDescription = said },
             ) {
@@ -913,7 +807,7 @@ private fun ProMark(color: Color) {
  * de sa réponse, elle se résume (« 4 outils · 3,2 s ») et se déplie au toucher. En mémoire seulement.
  */
 @Composable
-private fun WorkCardView(item: ChatItem.Work, overPortrait: Boolean, wide: Boolean = false) {
+private fun WorkCardView(item: ChatItem.Work, wide: Boolean = false) {
     val card = item.card
     // Repliée quand sa réponse arrive : l'état se refait à ce moment-là.
     var open by rememberSaveable(card.key, item.folded) { mutableStateOf(!item.folded) }
@@ -932,7 +826,7 @@ private fun WorkCardView(item: ChatItem.Work, overPortrait: Boolean, wide: Boole
     Row(Modifier.fillMaxWidth()) {
         Surface(
             shape = RoundedCornerShape(12.dp),
-            color = scheme.surfaceVariant.copy(alpha = if (overPortrait) 0.92f else 1f),
+            color = scheme.surfaceVariant,
             contentColor = color,
             modifier = Modifier.fillMaxWidth(if (wide) 1f else 0.96f),
         ) {

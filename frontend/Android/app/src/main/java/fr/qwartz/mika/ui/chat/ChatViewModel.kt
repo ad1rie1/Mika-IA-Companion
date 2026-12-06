@@ -16,6 +16,7 @@ import fr.qwartz.mika.data.approvals.ApprovalView
 import fr.qwartz.mika.data.auth.Session
 import fr.qwartz.mika.avatar3d.Avatar3DState
 import fr.qwartz.mika.data.avatar.AvatarDirector
+import fr.qwartz.mika.data.avatar.WindowPlace
 import fr.qwartz.mika.data.chat.ChatRepository
 import fr.qwartz.mika.data.chat.MessageAttachment
 import fr.qwartz.mika.data.chat.StoredMessage
@@ -361,6 +362,17 @@ class ChatViewModel(
         // La 3D native n'a pas besoin des portraits ; la scène porte alors seulement la lumière et le sommeil.
         if (!on || (ids == null && !has3d)) null else AvatarDirector.scene(mind, typing, greet, ids.orEmpty())
     }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /**
+     * Où se tient sa fenêtre dans le chat (ADR 0340) : `null` tant que le téléphone ne l'a pas relue — elle n'apparaît
+     * qu'à sa place, sans glisser depuis le coin par défaut.
+     */
+    val avatarWindow: StateFlow<WindowPlace?> = graph.settings.settings.map { it.avatarWindow }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setAvatarWindow(place: WindowPlace) {
+        viewModelScope.launch { graph.settings.setAvatarWindow(place) }
+    }
 
     /** Ce qu'un refus a dit d'un avis sur une de ses réponses, par message (ADR 0113). */
     val verdictErrors: StateFlow<Map<Long, String>> = graph.chatEngine.verdictErrors

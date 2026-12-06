@@ -8,7 +8,7 @@ import org.junit.Test
 class SpeechBeatsTest {
     /** Chaque temps fort, avec le mot (ou la ponctuation) sur lequel il tombe. */
     private fun kinds(text: String): List<Pair<String, BeatKind>> =
-        SpeechBeats.plan(text).map { text.substring(it.at).split(Regex("""(?U)[\s,]"""))[0] to it.kind }
+        SpeechBeats.plan(text).map { text.substring(it.at).split(Regex("""[\s\p{Z},]"""))[0] to it.kind }
 
     private fun beatOn(text: String, word: String, kind: BeatKind) =
         SpeechBeats.plan(text).any { it.kind == kind && text.startsWith(word, it.at) }
@@ -31,10 +31,13 @@ class SpeechBeatsTest {
     }
 
     @Test fun `la typographie française - une espace insécable devant le point-virgule ne cache pas la pause`() {
-        val text = "Franchement mardi\u00A0; demain soir ça me va."
-        val pause = SpeechBeats.plan(text).first { it.kind == BeatKind.PAUSE }
-        assertEquals(';', text[pause.at])
-        assertTrue(beatOn(text, "mardi", BeatKind.STRESS))
+        // L'espace insécable et l'espace fine insécable : les deux que le français pose devant « ; : ! ? ».
+        for (space in listOf('\u00A0', '\u202F')) {
+            val text = "Franchement mardi$space; demain soir ça me va."
+            val pause = SpeechBeats.plan(text).first { it.kind == BeatKind.PAUSE }
+            assertEquals(';', text[pause.at])
+            assertTrue(beatOn(text, "mardi", BeatKind.STRESS))
+        }
     }
 
     @Test fun `elle insiste sur les capitales, les mots entre étoiles et les intensifs`() {

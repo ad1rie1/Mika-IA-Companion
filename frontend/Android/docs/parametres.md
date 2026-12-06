@@ -47,7 +47,7 @@ services MCP) ; ce téléphone. En bas, « Se déconnecter », confirmé.
   « Retirer » un partage vise celui qu'on a touché, même si la liste se relit pendant la confirmation.
 - **Serveurs** : tes clés SSH, les commandes sensibles en lecture, ce que le bastion garde (`docs/serveurs.md`).
 - **Ce téléphone** : Notifications (`docs/notifications.md`), Position et Ses messages
-  (`docs/position-et-messages.md`), Apparence (le thème, « Mika en fond », les couleurs dynamiques), Données
+  (`docs/position-et-messages.md`), Apparence (le thème, « Mika dans le chat », les couleurs dynamiques), Données
   (« Effacer les messages de ce téléphone »).
 
 ## Ce qui diffère du web

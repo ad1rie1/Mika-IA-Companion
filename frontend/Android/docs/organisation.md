@@ -74,7 +74,7 @@ ligne chacun, est dans le README.
   `res/drawable/ic_m_<nom>.xml`, dessinés par `MIcon` (la teinte vient de Compose). Une icône neuve s'ajoute au sprite,
   puis l'outil se relance ; `--check` dit si un vecteur a vieilli.
 - **Le style de la carte** est tiré du web par `tools/carte_style.mjs` (`docs/carte-maplibre.md`).
-- **Les mouvements de Mika** sont copiés de `frontend/Assets` à chaque construction (`docs/mika-en-fond.md`).
+- **Les mouvements de Mika** sont copiés de `frontend/Assets` à chaque construction (`docs/mika-dans-le-chat.md`).
 - **Des portages du client web** : `ChatSync`, `MikaSocket`, `SceneMap`, `MiniMaps` (`docs/conversation.md`,
   `docs/carte-maplibre.md`) ; un changement de leur comportement se fait des deux côtés.
 - Les mots des écrans sont dans `res/values/strings.xml`.

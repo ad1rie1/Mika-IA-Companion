@@ -36,12 +36,13 @@ s'ouvre depuis sa barre.
 
 - Bulles, heures, séparateurs de date, état de chaque message (en attente, envoyé, lu, refusé avec « Réessayer »),
   gras et code mis en forme (`InlineMarkup`), « Mika écrit… ». Les bulles d'une même réponse viennent l'une après
-  l'autre (ADR 0112) ; avec la 3D, chacune arrive quand sa bouche commence à la dire (`docs/mika-en-fond.md`).
+  l'autre (ADR 0112) ; avec la 3D, chacune arrive quand sa bouche commence à la dire (`docs/mika-dans-le-chat.md`).
 - Sous une réponse qui n'est pas venue (`no_reply`, `too_late`), « Le lui redemander » renvoie le même texte et les
   mêmes fichiers en nouveau message ; la bulle d'origine reste.
 - La barre du haut : ☰ (le tiroir ; hors du chat, un point rose y dit qu'un accord attend ou qu'elle a écrit depuis
-  ton dernier lu, `ChatCue`), son visage et sa ligne d'état (`StatusLine`, qui ouvre « Ce qu'elle fait »), la loupe,
-  ⋮ (Ce qu'elle fait, Fichiers échangés, Paramètres ; en mode pro, d'abord les fils de travail).
+  ton dernier lu, `ChatCue`), son visage (quand sa fenêtre est rangée ou absente, `docs/mika-dans-le-chat.md`) et sa
+  ligne d'état (`StatusLine`, qui ouvre « Ce qu'elle fait »), la loupe, ⋮ (Ce qu'elle fait, Fichiers échangés,
+  Paramètres ; en mode pro, d'abord les fils de travail).
 - Pour une opératrice, 👍/👎 sous ses réponses et ce qu'elle aurait dû dire (ADR 0113).
 
 ## Ses notes de carte (ADR 0196)

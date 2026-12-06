@@ -6,15 +6,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -28,21 +25,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import fr.qwartz.mika.avatar3d.Avatar3DState
+import fr.qwartz.mika.avatar3d.Framing
 import fr.qwartz.mika.avatar3d.LiveAvatar3D
 import fr.qwartz.mika.data.avatar.AvatarDirector
+import fr.qwartz.mika.data.avatar.WindowPlace
 import fr.qwartz.mika.data.chat.MessageStatus
 import fr.qwartz.mika.data.chat.Sender
 import fr.qwartz.mika.data.chat.StoredMessage
 import fr.qwartz.mika.data.settings.ThemeMode
-import fr.qwartz.mika.ui.avatar.AvatarStage
-import fr.qwartz.mika.ui.avatar.faceClearance
+import fr.qwartz.mika.ui.avatar.AvatarWindow
 import fr.qwartz.mika.ui.chat.ChatActions
 import fr.qwartz.mika.ui.chat.ChatConversation
 import fr.qwartz.mika.ui.chat.ChatItem
-import fr.qwartz.mika.ui.chat.StageLink
 import fr.qwartz.mika.ui.chat.rememberConversationStage
 import fr.qwartz.mika.ui.theme.MikaTheme
 import kotlinx.coroutines.delay
@@ -52,7 +48,7 @@ import java.time.ZoneId
 /**
  * Le studio de la conversation (versions de débogage) : le vrai fil sur la vraie Mika en 3D, sans serveur. Des
  * boutons lui font répondre (« Mika écrit… », puis sa bulle, arrivée entière, qu'elle dit) ou envoient un
- * message (elle le lit). Assez de fil pour remonter l'historique et la voir se mettre en retrait.
+ * message (elle le lit). Elle est dans sa fenêtre (ADR 0340) : la glisser, la toucher, la ranger contre le bord.
  * `adb shell am start -n fr.qwartz.mika.debug/fr.qwartz.mika.studio.ChatStudioActivity [--ez dark true]`
  */
 class ChatStudioActivity : ComponentActivity() {
@@ -95,67 +91,61 @@ class ChatStudioActivity : ComponentActivity() {
             )
         }
 
-        val statusTop = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val clearance = faceClearance(maxWidth, maxHeight, statusTop)
-            val aura = AvatarDirector.auraOf(mood.emotion)
-            AvatarStage(aura, asleep = false, presence = if (talk.readingHistory) 0.3f else 1f) {
-                LiveAvatar3D(
-                    mood,
-                    speech = talk.track.utterances,
-                    reading = talk.reading,
-                    dimmed = talk.readingHistory,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                // La place de la barre du haut de la vraie conversation.
-                Spacer(Modifier.height(64.dp))
+        var place by remember { mutableStateOf(WindowPlace()) }
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            // La place de la barre du haut de la vraie conversation.
+            Spacer(Modifier.height(64.dp))
+            Box(Modifier.weight(1f)) {
                 ChatConversation(
                     items = items,
                     zone = ZoneId.systemDefault(),
                     operator = false,
                     busyFileId = null,
                     actions = ChatActions(),
-                    overPortrait = true,
-                    stage = StageLink(
-                        faceClearance = clearance,
-                        track = talk.track,
-                        onReadingHistory = { talk.readingHistory = it },
-                    ),
-                    modifier = Modifier.weight(1f),
+                    track = talk.track,
+                    modifier = Modifier.fillMaxSize(),
                 )
-                Box(Modifier.height(4.dp))
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    items(BUTTONS) { (label, action) ->
-                        AssistChip(onClick = {
-                            when (action) {
-                                "reply" -> {
+                AvatarWindow(place, { place = it }, AvatarDirector.auraOf(mood.emotion), asleep = false) {
+                    LiveAvatar3D(
+                        mood,
+                        speech = talk.track.utterances,
+                        reading = talk.reading,
+                        dimmed = place.tucked,
+                        framing = Framing.BUST,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+            Box(Modifier.height(4.dp))
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(BUTTONS) { (label, action) ->
+                    AssistChip(onClick = {
+                        when (action) {
+                            "reply" -> {
+                                val (text, emotion, intensity) = REPLIES[next % REPLIES.size]
+                                next++
+                                reply(text, emotion, intensity)
+                            }
+                            "send" -> {
+                                send(SENT[next % SENT.size])
+                                next++
+                                scope.launch {
+                                    delay(2_200)
                                     val (text, emotion, intensity) = REPLIES[next % REPLIES.size]
                                     next++
                                     reply(text, emotion, intensity)
                                 }
-                                "send" -> {
-                                    send(SENT[next % SENT.size])
-                                    next++
-                                    scope.launch {
-                                        delay(2_200)
-                                        val (text, emotion, intensity) = REPLIES[next % REPLIES.size]
-                                        next++
-                                        reply(text, emotion, intensity)
-                                    }
-                                }
-                                "burst" -> scope.launch {
-                                    reply("Attends attends attends !", "excited", 0.8f, think = 900).join()
-                                    reply("J'ai une idée : et si on regardait ça ensemble ce soir ? Je te montre ce que j'ai trouvé.", "excited", 0.7f, think = 700)
-                                }
-                                "long" -> reply(LONG, "thinking", 0.6f, think = 2_200)
                             }
-                        }, label = { Text(label) })
-                    }
+                            "burst" -> scope.launch {
+                                reply("Attends attends attends !", "excited", 0.8f, think = 900).join()
+                                reply("J'ai une idée : et si on regardait ça ensemble ce soir ? Je te montre ce que j'ai trouvé.", "excited", 0.7f, think = 700)
+                            }
+                            "long" -> reply(LONG, "thinking", 0.6f, think = 2_200)
+                        }
+                    }, label = { Text(label) })
                 }
             }
         }

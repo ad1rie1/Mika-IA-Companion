@@ -330,6 +330,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0312 — Les fichiers du chat : les revoir, les chercher, les reprendre
 - 0319 — Le dépôt se resserre : un client web, l'app, l'extension ; plus de monde en 3D
 - 0338 — Le client web joue le même visage et le même corps qu'Android
+- 0340 — Dans le chat de l'app Android, Mika vit dans une fenêtre flottante
 
 ## La console et l'exploitation
 

@@ -34,7 +34,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -55,17 +54,14 @@ import fr.qwartz.mika.core.AppGraph
 import fr.qwartz.mika.data.chat.MessageAttachment
 import fr.qwartz.mika.data.net.LinkState
 import fr.qwartz.mika.data.net.StrandInfo
+import fr.qwartz.mika.avatar3d.Framing
 import fr.qwartz.mika.avatar3d.LiveAvatar3D
 import fr.qwartz.mika.data.avatar.AvatarDirector
-import fr.qwartz.mika.ui.avatar.AvatarBackdrop
-import fr.qwartz.mika.ui.avatar.AvatarStage
+import fr.qwartz.mika.ui.avatar.AvatarPortraitBust
+import fr.qwartz.mika.ui.avatar.AvatarWindow
 import fr.qwartz.mika.ui.avatar.auraColor
 import fr.qwartz.mika.ui.avatar.rememberPortrait
 import fr.qwartz.mika.ui.components.rememberFileActions
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.ui.platform.LocalDensity
-import fr.qwartz.mika.ui.avatar.faceClearance
 import fr.qwartz.mika.data.net.MikaProtocol
 import fr.qwartz.mika.ui.Route
 import fr.qwartz.mika.ui.carte.MapNoteCard
@@ -211,7 +207,7 @@ fun ChatScreen(
         }
     }
 
-    // Mika en fond : son portrait du moment, et son visage dans la barre du haut.
+    // Mika dans le chat (ADR 0340) : sa scène du moment (sa lumière, son portrait), et son visage dans la barre du haut.
     val avatar by vm.avatar.collectAsStateWithLifecycle()
     val portrait by rememberPortrait(graph.avatar, avatar?.portrait)
     val scheme = MaterialTheme.colorScheme
@@ -282,9 +278,12 @@ fun ChatScreen(
     val unlockTitle = stringResource(R.string.vault_unlock_title)
     val giveTitle = stringResource(R.string.vault_unlock_give_title)
 
-    // En mode pro (ADR 0116), le travail prend tout l'écran : Mika quitte le fond (sa 3D ne tourne plus), le fil n'a
-    // plus de bande sous son visage, ses réponses et ses cartes prennent toute la largeur. Son visage reste en haut.
+    // En mode pro (ADR 0116), le travail prend tout l'écran : Mika quitte le chat (sa fenêtre se ferme, sa 3D ne tourne
+    // plus), ses réponses et ses cartes prennent toute la largeur. Son visage reste en haut.
     val scene = avatar.takeIf { !proMode }
+    // Sa fenêtre, à la place que le téléphone a retenue ; rangée contre le bord (ou absente), son visage revient en haut.
+    val windowPlace by vm.avatarWindow.collectAsStateWithLifecycle()
+    val window = windowPlace.takeIf { scene != null }
     val state3d by vm.avatar3d.collectAsStateWithLifecycle()
     var keystrokes by remember { mutableIntStateOf(0) }
     LaunchedEffect(vm.input) { if (vm.input.isNotEmpty()) keystrokes++ }
@@ -297,113 +296,84 @@ fun ChatScreen(
         speaks = vm.has3d,
         key = owner,
     )
-    val statusTop = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val stage = scene?.let {
-            StageLink(
-                faceClearance = faceClearance(maxWidth, maxHeight, statusTop),
-                track = talk.track.takeIf { vm.has3d },
-                onReadingHistory = { talk.readingHistory = it },
+    Scaffold(
+        topBar = {
+            ChatTopBar(
+                status,
+                onOpenMind,
+                onOpenSettings,
+                face = portrait.takeIf { avatar != null },
+                faceTint = faceTint ?: MaterialTheme.colorScheme.primaryContainer,
+                faceShown = window == null || window.tucked,
+                onMenu = onMenu,
+                onSearch = onOpenSearch,
+                onFiles = onOpenFiles,
+                extra = if (proMode) {
+                    strandEntries(
+                        currentStrand,
+                        onList = { strandSheet = true },
+                        onEdit = { if (currentStrand != null) strandEdit = true },
+                        onArchive = { s -> vm.saveStrand(s.id, s.title, s.description, !s.archived) },
+                    )
+                } else {
+                    emptyList()
+                },
             )
-        }
-        if (scene != null) {
-            if (vm.has3d) {
-                // Mika en 3D native ; le salut de retrouvailles devient son vrai geste (coucou ou hochement).
-                AvatarStage(scene.aura, scene.asleep, presence = if (talk.readingHistory) 0.3f else 1f) {
-                    LiveAvatar3D(
-                        state3d,
-                        wave = scene.greeting == AvatarDirector.Greeting.WAVE,
-                        nod = scene.greeting == AvatarDirector.Greeting.NOD,
-                        userTyping = keystrokes,
-                        speech = talk.track.utterances,
-                        reading = talk.reading,
-                        dimmed = talk.readingHistory,
-                        modifier = Modifier.fillMaxSize(),
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            Composer(
+                input = vm.input,
+                onInput = vm::onInput,
+                attachments = vm.attachments,
+                notices = vm.notices,
+                staging = vm.staging,
+                canSend = vm.canSend,
+                onRemove = vm::remove,
+                onAttach = { sheet = true },
+                onSend = vm::send,
+                proAvailable = operator,
+                pro = proMode,
+                onPro = vm::setProMode,
+            )
+        },
+    ) { padding ->
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            // Les cartes d'accord, au-dessus de la barre de saisie : la moitié de la place au plus.
+            val trayMax = maxHeight * 0.5f
+            Column(Modifier.fillMaxSize()) {
+                if (link is LinkState.Refused) {
+                    RefusedBanner(onRetry = vm::retryConnection, onLogout = { confirmLogout = true })
+                }
+                // en mode pro, le fil de travail ouvert ; le fil avec elle est caché (ADR 0164)
+                if (proMode) {
+                    StrandBar(
+                        currentStrand,
+                        onList = { strandSheet = true },
+                        onEdit = { if (currentStrand != null) strandEdit = true },
+                        onNew = vm::newStrand,
                     )
                 }
-            } else {
-                AvatarBackdrop(scene, portrait)
-            }
-        }
-        Scaffold(
-            // Sur son portrait, l'écran laisse passer le fond ; la barre de saisie, elle, reste pleine.
-            containerColor = if (scene != null) Color.Transparent else MaterialTheme.colorScheme.background,
-            topBar = {
-                ChatTopBar(
-                    status,
-                    onOpenMind,
-                    onOpenSettings,
-                    face = portrait.takeIf { avatar != null },
-                    faceTint = faceTint ?: MaterialTheme.colorScheme.primaryContainer,
-                    transparent = scene != null,
-                    onMenu = onMenu,
-                    onSearch = onOpenSearch,
-                    onFiles = onOpenFiles,
-                    extra = if (proMode) {
-                        strandEntries(
-                            currentStrand,
-                            onList = { strandSheet = true },
-                            onEdit = { if (currentStrand != null) strandEdit = true },
-                            onArchive = { s -> vm.saveStrand(s.id, s.title, s.description, !s.archived) },
-                        )
-                    } else {
-                        emptyList()
-                    },
-                )
-            },
-            snackbarHost = { SnackbarHost(snackbar) },
-            bottomBar = {
-                Composer(
-                    input = vm.input,
-                    onInput = vm::onInput,
-                    attachments = vm.attachments,
-                    notices = vm.notices,
-                    staging = vm.staging,
-                    canSend = vm.canSend,
-                    onRemove = vm::remove,
-                    onAttach = { sheet = true },
-                    onSend = vm::send,
-                    proAvailable = operator,
-                    pro = proMode,
-                    onPro = vm::setProMode,
-                )
-            },
-        ) { padding ->
-            BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-                // Les cartes d'accord, au-dessus de la barre de saisie : la moitié de la place au plus.
-                val trayMax = maxHeight * 0.5f
-                Column(Modifier.fillMaxSize()) {
-                    if (link is LinkState.Refused) {
-                        RefusedBanner(onRetry = vm::retryConnection, onLogout = { confirmLogout = true })
-                    }
-                    // en mode pro, le fil de travail ouvert ; le fil avec elle est caché (ADR 0164)
-                    if (proMode) {
-                        StrandBar(
-                            currentStrand,
-                            onList = { strandSheet = true },
-                            onEdit = { if (currentStrand != null) strandEdit = true },
-                            onNew = vm::newStrand,
-                        )
-                    }
-                    val needsPrompt = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !asked && !notificationsGranted
-                    if (needsPrompt) {
-                        NotificationPrompt(
-                            onAllow = { askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) },
-                            onLater = vm::notificationsAsked,
-                        )
-                    }
+                val needsPrompt = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !asked && !notificationsGranted
+                if (needsPrompt) {
+                    NotificationPrompt(
+                        onAllow = { askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                        onLater = vm::notificationsAsked,
+                    )
+                }
+                // Le fil, et sa fenêtre qui flotte dessus, dans sa zone : entre la barre du haut et ce qui attend.
+                Box(Modifier.weight(1f)) {
                     ChatConversation(
                         items = items,
                         zone = vm.zone,
                         operator = operator,
                         busyFileId = files.busy,
                         actions = actions,
-                        overPortrait = scene != null,
-                        stage = stage,
+                        track = talk.track.takeIf { vm.has3d && scene != null },
                         verdictErrors = verdictErrors,
                         wide = proMode,
                         emptyText = if (proMode) stringResource(R.string.strand_empty) else null,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxSize(),
                         focus = focus,
                         onFocused = vm::focusDone,
                         mapCard = { item -> ChatMapCard(graph, slots, item) },
@@ -416,21 +386,41 @@ fun ChatScreen(
                             VaultChatCard(vault, item.note, gate = { unlock.ask(unlockTitle, item.note.text) }, onOpen = onOpen)
                         },
                     )
-                    ChatTrayBand(
-                        tray,
-                        open = vm.trayOpen,
-                        nowWallMs = now,
-                        onToggle = vm::toggleTray,
-                        // faire passer une entrée du coffre, ou la partager durablement : l'empreinte d'abord
-                        onDecide = { card, decision -> vault.decide(card, decision, gate = { unlock.ask(giveTitle, card.title) }, send = vm::decide) },
-                        onOpen = onOpen,
-                        modifier = Modifier.heightIn(max = trayMax),
-                        acceptAll = ChatTray.offersAcceptAll(proMode, operator, tray),
-                        acceptingAll = vm.acceptingAll,
-                        onAcceptAll = { vm.acceptAll(tray.accords) },
-                        agenda = vm.trayAgenda,
-                    )
+                    if (scene != null && window != null) {
+                        AvatarWindow(window, vm::setAvatarWindow, scene.aura, scene.asleep) {
+                            if (vm.has3d) {
+                                // Mika en 3D native ; le salut de retrouvailles devient son vrai geste (coucou ou hochement).
+                                LiveAvatar3D(
+                                    state3d,
+                                    wave = scene.greeting == AvatarDirector.Greeting.WAVE,
+                                    nod = scene.greeting == AvatarDirector.Greeting.NOD,
+                                    userTyping = keystrokes,
+                                    speech = talk.track.utterances,
+                                    reading = talk.reading,
+                                    dimmed = window.tucked,
+                                    framing = Framing.BUST,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                AvatarPortraitBust(scene, portrait)
+                            }
+                        }
+                    }
                 }
+                ChatTrayBand(
+                    tray,
+                    open = vm.trayOpen,
+                    nowWallMs = now,
+                    onToggle = vm::toggleTray,
+                    // faire passer une entrée du coffre, ou la partager durablement : l'empreinte d'abord
+                    onDecide = { card, decision -> vault.decide(card, decision, gate = { unlock.ask(giveTitle, card.title) }, send = vm::decide) },
+                    onOpen = onOpen,
+                    modifier = Modifier.heightIn(max = trayMax),
+                    acceptAll = ChatTray.offersAcceptAll(proMode, operator, tray),
+                    acceptingAll = vm.acceptingAll,
+                    onAcceptAll = { vm.acceptAll(tray.accords) },
+                    agenda = vm.trayAgenda,
+                )
             }
         }
     }

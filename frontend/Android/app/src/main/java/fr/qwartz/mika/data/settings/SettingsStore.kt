@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import fr.qwartz.mika.core.MikaJson
 import fr.qwartz.mika.data.auth.Profile
+import fr.qwartz.mika.data.avatar.WindowPlace
 import fr.qwartz.mika.data.phone.PhoneGate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -30,8 +31,10 @@ data class Settings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     /** « Couleurs dynamiques » (Android 12 et plus). */
     val dynamicColor: Boolean = true,
-    /** « Mika en fond » : son portrait, qui suit son humeur, derrière la conversation. */
+    /** « Mika dans le chat » : sa fenêtre (sa 3D, sinon son portrait), qui suit son humeur (ADR 0340). */
     val avatar: Boolean = true,
+    /** Où se tient sa fenêtre : son coin, sa taille, rangée ou non. */
+    val avatarWindow: WindowPlace = WindowPlace(),
     /** La permission de notifier a été demandée une fois (accordée ou non) : on ne la redemande pas d'office. */
     val notificationsAsked: Boolean = false,
     /** « Lui dire quand j'ai lu » : jusqu'où la conversation a été lue part au serveur ; coupé, rien ne part. */
@@ -80,6 +83,12 @@ class SettingsStore(private val store: DataStore<Preferences>) {
             theme = p[THEME]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM,
             dynamicColor = p[DYNAMIC_COLOR] ?: true,
             avatar = p[AVATAR] ?: true,
+            avatarWindow = WindowPlace(
+                corner = p[AVATAR_CORNER]?.let { runCatching { WindowPlace.Corner.valueOf(it) }.getOrNull() }
+                    ?: WindowPlace.Corner.TOP_RIGHT,
+                large = p[AVATAR_LARGE] ?: false,
+                tucked = p[AVATAR_TUCKED] ?: false,
+            ),
             notificationsAsked = p[NOTIFICATIONS_ASKED] ?: false,
             shareReads = p[SHARE_READS] ?: true,
             proMode = p[PRO_MODE] ?: false,
@@ -135,6 +144,11 @@ class SettingsStore(private val store: DataStore<Preferences>) {
     suspend fun setTheme(mode: ThemeMode) = store.edit { it[THEME] = mode.name }
     suspend fun setDynamicColor(on: Boolean) = store.edit { it[DYNAMIC_COLOR] = on }
     suspend fun setAvatar(on: Boolean) = store.edit { it[AVATAR] = on }
+    suspend fun setAvatarWindow(place: WindowPlace) = store.edit {
+        it[AVATAR_CORNER] = place.corner.name
+        it[AVATAR_LARGE] = place.large
+        it[AVATAR_TUCKED] = place.tucked
+    }
     suspend fun setNotificationsAsked() = store.edit { it[NOTIFICATIONS_ASKED] = true }
     suspend fun setShareReads(on: Boolean) = store.edit { it[SHARE_READS] = on }
     suspend fun setProMode(on: Boolean) = store.edit { it[PRO_MODE] = on }
@@ -161,6 +175,9 @@ class SettingsStore(private val store: DataStore<Preferences>) {
         val THEME = stringPreferencesKey("theme")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val AVATAR = booleanPreferencesKey("avatar")
+        val AVATAR_CORNER = stringPreferencesKey("avatar_corner")
+        val AVATAR_LARGE = booleanPreferencesKey("avatar_large")
+        val AVATAR_TUCKED = booleanPreferencesKey("avatar_tucked")
         val NOTIFICATIONS_ASKED = booleanPreferencesKey("notifications_asked")
         val SHARE_READS = booleanPreferencesKey("share_reads")
         val PRO_MODE = booleanPreferencesKey("pro_mode")

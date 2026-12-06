@@ -124,7 +124,7 @@ class SpeechTrack(private val clock: () -> Long = System::nanoTime) {
     }
 }
 
-/** Ce que le fil donne à Mika, gardé par l'écran : ce qu'elle dit, ce qu'elle lit, et si l'on relit l'historique. */
+/** Ce que le fil donne à Mika, gardé par l'écran : ce qu'elle dit et ce qu'elle lit. */
 class ConversationStage {
     val cues = ConversationCues()
     val track = SpeechTrack()
@@ -132,9 +132,6 @@ class ConversationStage {
     /** Le dernier message qu'elle lit (un nouveau à chaque envoi). */
     var reading: ReadingCue? by mutableStateOf(null)
         internal set
-
-    /** On a remonté le fil : elle se met en retrait. */
-    var readingHistory: Boolean by mutableStateOf(false)
 
     /** Le fil a changé : sa réponse qui arrive, elle la dit (si elle a une bouche) ; un message qui part, elle le lit. */
     fun onItems(items: List<ChatItem>, watching: Boolean, speaks: Boolean) {

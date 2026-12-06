@@ -29,7 +29,7 @@ export ANDROID_HOME=~/Android/Sdk
 - Pour les notifications application fermée, pose d'abord le `google-services.json` du projet Firebase dans `app/`
   (jamais versionné : `docs/notifications.md`). Sans lui, l'app se construit et marche, sans ces notifications, et la
   construction le dit.
-- Pour Mika en 3D, prépare d'abord son modèle (`python3 frontend/Android/tools/vrm_mobile.py`, `docs/mika-en-fond.md`) ;
+- Pour Mika en 3D, prépare d'abord son modèle (`python3 frontend/Android/tools/vrm_mobile.py`, `docs/mika-dans-le-chat.md`) ;
   sans lui, l'app montre les portraits, ou rien.
 - L'APK de débogage est `app/build/outputs/apk/debug/app-debug.apk`. Il s'installe à côté d'une version « release »
   (identifiant `fr.qwartz.mika.debug`, nom « Mika (dev) »). `./gradlew assembleRelease` donne une version minifiée,
@@ -110,7 +110,7 @@ par le Keystore, qui vaut jusqu'à ce que tu te déconnectes ou qu'on le révoqu
   messages ») et revient à zéro à la déconnexion : un autre compte n'en hérite jamais.
 - **Rien ne se relit à intervalles** : ce qui change est poussé par le direct (`docs/direct.md`, `TimedLoopsTest`).
 - **Pas de son** : ni messages vocaux, ni lecture à voix haute ; l'app ne lit ni `speak` ni `voice_profile`, et ôte du
-  texte affiché les jetons de voix (`ChatSync`) ; la bouche de Mika en 3D suit le texte (`docs/mika-en-fond.md`).
+  texte affiché les jetons de voix (`ChatSync`) ; la bouche de Mika en 3D suit le texte (`docs/mika-dans-le-chat.md`).
 - **Les couches** : `core`, `data` et `service` ne voient jamais les écrans (`LayersTest`). Le fil, la socket et la
   carte sont des portages du web : un changement de leur comportement se fait des deux côtés
   (`docs/organisation.md`).
@@ -137,7 +137,7 @@ Les paquets, sous `app/src/main/java/fr/qwartz/mika/` :
 | `data/phone` | « Lui montrer mes messages » : le tri, les clés opaques, la file, les réponses proposées |
 | `data/push` | ouvrir un message Firebase scellé, dire au serveur où notifier |
 | `data/settings` | les réglages de l'app (`SettingsStore`) |
-| `data/avatar` | la scène de Mika en fond et ses portraits |
+| `data/avatar` | la scène de Mika, ses portraits, la place de sa fenêtre dans le chat |
 | `data/moi` | l'API par personne, le direct (`Live`), et un sous-paquet par domaine (`mail`, `teams`, `agenda`, `carte`, `phone`, `contacts`, `vault`, `servers`, `tools`, `settings`, `projects`, `apps`) |
 | `service` | qui veut la connexion, les notifications, la réponse depuis une notification, le lecteur des notifications du téléphone |
 | `push` | Firebase : le jeton et la réception |
@@ -167,7 +167,7 @@ Et autour :
 | Sujet | Ce qu'on y trouve | Fiche |
 |---|---|---|
 | La conversation | Le fil, les cartes d'accord et « Tout accepter », ses notes de carte, le mode pro et les fils de travail, Rechercher, les fichiers envoyés, partagés et échangés, « Ce qu'elle fait » | `docs/conversation.md` |
-| Mika en fond | La 3D native avec Filament : ce que le fil lui dit, le modèle et `vrm_mobile.py`, les mouvements, le repli sur les portraits, les studios | `docs/mika-en-fond.md` |
+| Mika dans le chat | Sa fenêtre flottante, la 3D native avec Filament : ce que le fil lui dit, le modèle et `vrm_mobile.py`, les mouvements, le repli sur les portraits, les studios | `docs/mika-dans-le-chat.md` |
 | Les notifications et la batterie | Aucune connexion fermée, la présence, Firebase chiffré, quand notifier, répondre depuis une notification | `docs/notifications.md` |
 | Sa position, tes messages | « Lui dire où je suis » et sa bulle 📍, « Lui montrer mes messages », ses réponses proposées et leurs gestes | `docs/position-et-messages.md` |
 | Le direct | La trame `changed`, le service `Live`, ce que chaque écran relit, rien à intervalles | `docs/direct.md` |

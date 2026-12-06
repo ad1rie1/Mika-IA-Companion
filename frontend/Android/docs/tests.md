@@ -61,7 +61,7 @@ BORNE_MEM=5G BORNE_TEMPS=40m ../../scripts/borne.sh ./gradlew --no-daemon testDe
 | Les fichiers, le partage | `AttachmentPolicyTest`, `ImagePlanTest`, `OutboxFilesTest`, `ComposerDraftTest`, `MikaFileRefsTest`, `ShareInboxTest`, `ShareParserTest` |
 | La session | `AuthRepositoryTest` (une fermeture qui va au bout et rend le jeton), `AuthApiTest`, `AuthErrorsTest`, `TokenVaultTest`, `MeRepositoryTest` (rien de la session d'avant), `MoiApiTest`, `RedactTest` |
 | « Ce qu'elle fait » | `InnerStateReducerTest`, `MindLabelsTest`, `StatusLineTest`, `MindCardsTest` |
-| Mika en fond | les tests d'`avatar3d` (`AvatarControllerRealTest` et `AvatarRigRealTest` sur les vrais mouvements de `frontend/Assets/atelier/motions`), `AvatarDirectorTest`, `AvatarManifestTest`, `BlinkScheduleTest`, `ConversationCuesTest` |
+| Mika dans le chat | les tests d'`avatar3d` (`AvatarControllerRealTest` et `AvatarRigRealTest` sur les vrais mouvements de `frontend/Assets/atelier/motions`), `AvatarDirectorTest`, `AvatarManifestTest`, `BlinkScheduleTest`, `ConversationCuesTest`, `AvatarWindowLayoutTest` |
 | Les notifications | `NotificationPolicyTest`, `PushPayloadTest` (un message scellé par le serveur), `PushRegistrarTest` |
 | La position, les messages | `WhereShareTest`, `PlaceLabelTest`, `PhoneReadingTest`, `PhoneKeysTest`, `PhoneQueueTest`, `PhoneOutboxTest`, `PhoneDraftsTest`, `PhoneHereTest` |
 | Le direct | `ChangedFrameTest`, `LiveTest`, `LiveRulesTest` ; les écrans : `MailLiveModelTest`, `TeamsLiveModelTest`, `AgendaModelTest` |

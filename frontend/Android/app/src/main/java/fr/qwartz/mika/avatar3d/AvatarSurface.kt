@@ -64,6 +64,13 @@ class AvatarSurface(context: Context, textureView: TextureView) : Choreographer.
     var maxFps = 60
     private var lastRenderNanos = 0L
 
+    /** Ce que l'objectif cadre : de la tête à mi-cuisse (les studios), ou sa tête et ses épaules (sa fenêtre du chat). */
+    var framing: Framing = Framing.FULL
+        set(value) {
+            field = value
+            frame()
+        }
+
     /** Appelé à chaque image, avant le rendu : l'animation pose les os et les morphoses ici. */
     var onFrame: ((frameTimeNanos: Long) -> Unit)? = null
 
@@ -116,12 +123,13 @@ class AvatarSurface(context: Context, textureView: TextureView) : Choreographer.
     }
 
     /**
-     * Le cadrage des portraits : un objectif de 85 mm à 2,2 m, à hauteur des yeux (1,19 m), visant un peu plus bas
-     * pour la garder de la tête à mi-cuisse. Le VRM 0.x regarde vers −Z : la caméra est de ce côté.
+     * La caméra, toujours à 2,2 m et à hauteur des yeux (1,19 m) : son regard vers toi est le même quel que soit le
+     * cadrage. [framing] ne change que là où elle vise et l'ouverture. Le VRM 0.x regarde vers −Z : la caméra est de ce
+     * côté.
      */
-    fun frame(eyeHeight: Double = 1.19, aim: Double = 0.957, distance: Double = 2.2, fovDegrees: Double = 23.9) {
-        camera.setProjection(fovDegrees, width.toDouble() / height, 0.05, 20.0, Camera.Fov.VERTICAL)
-        camera.lookAt(0.0, eyeHeight, -distance, 0.0, aim, 0.0, 0.0, 1.0, 0.0)
+    private fun frame() {
+        camera.setProjection(framing.fovDegrees, width.toDouble() / height, 0.05, 20.0, Camera.Fov.VERTICAL)
+        camera.lookAt(0.0, EYE_HEIGHT, -DISTANCE, 0.0, framing.aim, 0.0, 0.0, 1.0, 0.0)
     }
 
     /** Charge le GLB (le tampon doit rester valide jusqu'à [onReady]). */
@@ -267,4 +275,22 @@ class AvatarSurface(context: Context, textureView: TextureView) : Choreographer.
             Utils.init()
         }
     }
+}
+
+private const val EYE_HEIGHT = 1.19
+private const val DISTANCE = 2.2
+
+/**
+ * Ce que l'objectif cadre, de la place fixe de la caméra : où il vise (une hauteur, en mètres) et son ouverture
+ * verticale (en degrés).
+ */
+enum class Framing(val aim: Double, val fovDegrees: Double) {
+    /** Le cadrage des portraits : un 85 mm visant un peu plus bas que les yeux, de la tête (1,42 m) à mi-cuisse. */
+    FULL(0.957, 23.9),
+
+    /**
+     * Sa tête et ses épaules, de 1,38 m à 0,85 m, les yeux au tiers haut : sa fenêtre du chat (ADR 0340). Le recadrage
+     * du portrait que la maquette a validé (`frontend/Android/maquette/ecrans/chat-portrait.js`).
+     */
+    BUST(1.116, 13.9),
 }

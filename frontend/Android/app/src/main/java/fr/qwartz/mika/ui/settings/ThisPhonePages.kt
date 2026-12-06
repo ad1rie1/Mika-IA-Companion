@@ -244,8 +244,10 @@ internal fun MessagesPage(graph: AppGraph) {
     }
 }
 
-/** Apparence : le thème, Mika en fond (s'il y a de quoi la montrer : son modèle 3D ou ses portraits), les couleurs
- * dynamiques (Android 12 et plus). */
+/**
+ * Apparence : le thème, Mika dans le chat, sa fenêtre (s'il y a de quoi la montrer : son modèle 3D ou ses portraits),
+ * les couleurs dynamiques (Android 12 et plus).
+ */
 @Composable
 internal fun AppearancePage(graph: AppGraph) {
     val settings by graph.settings.settings.collectAsStateWithLifecycle(AppSettings())

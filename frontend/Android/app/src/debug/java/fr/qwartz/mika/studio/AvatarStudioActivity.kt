@@ -26,19 +26,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import fr.qwartz.mika.core.AppGraph
 import fr.qwartz.mika.data.avatar.AvatarDirector
 import fr.qwartz.mika.data.avatar.AvatarDirector.Aura
+import fr.qwartz.mika.data.avatar.WindowPlace
 import fr.qwartz.mika.data.chat.MessageStatus
 import fr.qwartz.mika.data.chat.Sender
 import fr.qwartz.mika.data.chat.StoredMessage
 import fr.qwartz.mika.data.mind.MindLabels
 import fr.qwartz.mika.data.settings.ThemeMode
 import fr.qwartz.mika.graph
-import fr.qwartz.mika.ui.avatar.AvatarBackdrop
+import fr.qwartz.mika.ui.avatar.AvatarPortraitBust
+import fr.qwartz.mika.ui.avatar.AvatarWindow
 import fr.qwartz.mika.ui.avatar.auraColor
 import fr.qwartz.mika.ui.avatar.rememberPortrait
 import fr.qwartz.mika.ui.chat.ChatActions
@@ -49,9 +50,9 @@ import fr.qwartz.mika.ui.theme.MikaTheme
 import java.time.ZoneId
 
 /**
- * Le studio de l'avatar, pour les versions de débogage : la conversation telle que l'app la dessine,
- * avec un faux fil et un sélecteur à la place de la barre de saisie — chaque portrait, le coucou, « Mika
- * écrit… », la fatigue, le sommeil. Sans serveur ni compte.
+ * Le studio de l'avatar, pour les versions de débogage : la conversation telle que l'app la dessine sans sa 3D, ses
+ * portraits dans sa fenêtre (ADR 0340), avec un faux fil et un sélecteur à la place de la barre de saisie — chaque
+ * portrait, le coucou, « Mika écrit… », la fatigue, le sommeil. Sans serveur ni compte.
  *
  *     adb shell am start -n fr.qwartz.mika.debug/fr.qwartz.mika.studio.AvatarStudioActivity \
  *         --es portrait sad --ez dark true
@@ -112,11 +113,10 @@ private fun Studio(graph: AppGraph, start: String) {
     val items = remember(id) { sample(System.currentTimeMillis(), id == AvatarDirector.THINKING, zone) }
     val scheme = MaterialTheme.colorScheme
     val tint = auraColor(scene.aura, scheme.surface.luminance() < 0.5f, scheme.primaryContainer)
+    var place by remember { mutableStateOf(WindowPlace()) }
     Box(Modifier.fillMaxSize()) {
-        AvatarBackdrop(scene, portrait)
         Scaffold(
-            containerColor = Color.Transparent,
-            topBar = { ChatTopBar(statusOf(id), {}, {}, face = portrait, faceTint = tint, transparent = true) },
+            topBar = { ChatTopBar(statusOf(id), {}, {}, face = portrait, faceTint = tint, faceShown = place.tucked) },
             bottomBar = {
                 Surface(tonalElevation = 2.dp) {
                     LazyRow(
@@ -135,15 +135,17 @@ private fun Studio(graph: AppGraph, start: String) {
                 }
             },
         ) { padding ->
-            ChatConversation(
-                items = items,
-                zone = zone,
-                operator = false,
-                busyFileId = null,
-                actions = ChatActions(),
-                overPortrait = true,
-                modifier = Modifier.padding(padding).fillMaxSize(),
-            )
+            Box(Modifier.padding(padding).fillMaxSize()) {
+                ChatConversation(
+                    items = items,
+                    zone = zone,
+                    operator = false,
+                    busyFileId = null,
+                    actions = ChatActions(),
+                    modifier = Modifier.fillMaxSize(),
+                )
+                AvatarWindow(place, { place = it }, scene.aura, scene.asleep) { AvatarPortraitBust(scene, portrait) }
+            }
         }
     }
 }

@@ -167,14 +167,15 @@ object SpeechBeats {
     private val TOKEN = Regex("""\[[A-Z_]+(?::[^\]]*)?]|\[(?i:pause(?::\d+)?|sigh|laugh|breath)]""")
     private val CUE = Regex("""\[(?i)(sigh|laugh|breath)]""")
 
-    // `\z` plutôt que `$` : en Java, `$` s'arrête aussi devant un dernier saut de ligne. `(?U)` : `\s` comme en
-    // JavaScript, espaces insécables compris — le français en met devant « : ; ? ! ».
+    // `\z` plutôt que `$` : en Java, `$` s'arrête aussi devant un dernier saut de ligne. `[\s\p{Z}]` : `\s` comme en
+    // JavaScript, espaces insécables compris (le français en met devant « : ; ? ! »). Pas le drapeau `(?U)` : le
+    // Java de bureau l'accepte, les tests passent, mais le moteur ICU d'Android le refuse et l'app tombe au premier mot.
     private val SENTENCE = Regex("""[^.!?…]+(?:[.!?…]+|\z)""")
     private val WORD = Regex("""\*?[\p{L}\p{N}][\p{L}\p{N}'’-]*\*?""")
     private val NON_LETTER = Regex("""[^\p{L}]""")
     private val TERMINATOR = Regex("""[.!?…]+\z""")
     private val ELISION = Regex("""^[dlmtsjcnq][’']""")
-    private val AFTER = Regex("""(?U)^\s*([,;:]|\.\.\.|…)?""")
+    private val AFTER = Regex("""^[\s\p{Z}]*([,;:]|\.\.\.|…)?""")
 
     private val STOPWORDS: Set<String> = setOf(
         "le", "la", "les", "un", "une", "des", "de", "du", "d", "l", "et", "ou", "mais",

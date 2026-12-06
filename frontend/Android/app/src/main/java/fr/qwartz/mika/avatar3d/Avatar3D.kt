@@ -36,10 +36,11 @@ fun readAvatarGlb(context: Context): ByteBuffer? = try {
 
 /**
  * La vue 3D de Mika. Le modèle se charge hors du fil principal ; l'image ne tourne que quand l'écran est au premier
- * plan (une vue cachée ne coûte rien). [onSurface] reçoit la surface une fois créée, pour y brancher l'animation.
+ * plan (une vue cachée ne coûte rien). [onSurface] reçoit la surface une fois créée, pour y brancher l'animation ;
+ * [framing] : ce que l'objectif cadre.
  */
 @Composable
-fun Avatar3D(modifier: Modifier = Modifier, onSurface: (AvatarSurface) -> Unit = {}) {
+fun Avatar3D(modifier: Modifier = Modifier, framing: Framing = Framing.FULL, onSurface: (AvatarSurface) -> Unit = {}) {
     var surface by remember { mutableStateOf<AvatarSurface?>(null) }
     val scope = rememberCoroutineScope()
     AndroidView(
@@ -56,6 +57,7 @@ fun Avatar3D(modifier: Modifier = Modifier, onSurface: (AvatarSurface) -> Unit =
         },
         modifier = modifier,
     )
+    LaunchedEffect(surface, framing) { surface?.framing = framing }
     LifecycleResumeEffect(surface) {
         surface?.start()
         onPauseOrDispose { surface?.stop() }
@@ -73,8 +75,8 @@ data class ReadingCue(val key: String, val seconds: Float)
  * [state]. Une nouvelle parole (même à la même émotion) peut déclencher un geste ; une humeur qui dérive ne change
  * que la posture. `wave` / `nod` : le salut de retrouvailles. `userTyping` augmente à chaque frappe de la personne.
  * `speech` : les répliques qu'elle dit (le texte de ses bulles qui s'écrit) ; `reading` : le dernier message qu'elle
- * lit ; `dimmed` : elle est en retrait derrière le fil qu'on relit — moins d'images par seconde, personne ne la
- * regarde vraiment.
+ * lit ; `dimmed` : on ne la voit qu'à peine (sa fenêtre rangée contre le bord) — moins d'images par seconde.
+ * `framing` : ce que l'objectif cadre (sa tête et ses épaules dans sa fenêtre du chat).
  */
 @Composable
 fun LiveAvatar3D(
@@ -85,6 +87,7 @@ fun LiveAvatar3D(
     speech: List<Utterance> = emptyList(),
     reading: ReadingCue? = null,
     dimmed: Boolean = false,
+    framing: Framing = Framing.FULL,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -92,7 +95,7 @@ fun LiveAvatar3D(
     var controller by remember { mutableStateOf<AvatarController?>(null) }
     val scope = rememberCoroutineScope()
     var surfaceRef by remember { mutableStateOf<AvatarSurface?>(null) }
-    Avatar3D(modifier) { surface ->
+    Avatar3D(modifier, framing) { surface ->
         surfaceRef = surface
         surface.onReady = {
             scope.launch {
@@ -131,5 +134,5 @@ fun LiveAvatar3D(
     LaunchedEffect(surfaceRef, dimmed) { surfaceRef?.maxFps = if (dimmed) DIMMED_FPS else 60 }
 }
 
-/** En retrait, elle respire encore, mais à la moitié des images : la batterie d'une app qu'on garde ouverte. */
+/** À peine visible, elle respire encore, mais à la moitié des images : la batterie d'une app qu'on garde ouverte. */
 private const val DIMMED_FPS = 30
