@@ -61,7 +61,7 @@ from mika.plugins.agenda import (
     params_of,
 )
 from mika.plugins.agenda.sync import reread
-from mika.plugins.agenda.when import TIMED_DAYS, WHOLE_DAYS
+from mika.plugins.agenda.when import RULE_MAX, TIMED_DAYS, WHOLE_DAYS, checked_rule
 from mika.ports.agenda import (
     ABOUT_MAX,
     ALERT_METHODS,
@@ -87,7 +87,6 @@ from mika.ports.agenda import (
     alerts_of,
     instance,
     masked,
-    rule_parts,
     split_calendar_key,
     system_person,
     us_of,
@@ -111,13 +110,6 @@ ADDRESS = re.compile(r"^[^@\s<>\"',;]{1,64}@[^@\s<>\"',;]{1,255}$")
 #: une heure locale (``AAAA-MM-JJTHH:MM``, secondes permises) et une date
 LOCAL_TIME = re.compile(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?$")
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-#: une règle de répétition qu'un agenda écrit (RFC 5545) : ses parties et leur forme
-RULE_PARTS = {"FREQ": re.compile(r"^(DAILY|WEEKLY|MONTHLY|YEARLY)$"), "INTERVAL": re.compile(r"^[1-9]\d{0,2}$"),
-              "COUNT": re.compile(r"^[1-9]\d{0,3}$"), "UNTIL": re.compile(r"^\d{8}(T\d{6}Z?)?$"),
-              "BYDAY": re.compile(r"^([+-]?\d{0,2}(MO|TU|WE|TH|FR|SA|SU))(,[+-]?\d{0,2}(MO|TU|WE|TH|FR|SA|SU))*$"),
-              "BYMONTHDAY": re.compile(r"^-?\d{1,2}(,-?\d{1,2})*$"), "BYMONTH": re.compile(r"^\d{1,2}(,\d{1,2})*$"),
-              "BYSETPOS": re.compile(r"^-?\d{1,3}(,-?\d{1,3})*$"), "WKST": re.compile(r"^(MO|TU|WE|TH|FR|SA|SU)$")}
-RULE_MAX = 300
 #: les réponses, en mots de l'API → celles du port ; les portées
 ANSWERS = {"oui": YES, "peut": MAYBE, "non": NO}
 SCOPES = {"un": ONE, "suivants": FOLLOWING, "tous": ALL}
@@ -303,17 +295,10 @@ def span_of(start: str, end: str, all_day: bool, zone: str) -> Span:
 def rule_of(text: str) -> str:
     """Une règle de répétition (RFC 5545, sans « RRULE: ») telle qu'un agenda l'écrit : ``FREQ`` quotidienne,
     hebdomadaire, mensuelle ou annuelle, et ses parties connues ; vide : il ne se répète pas."""
-    text = text.strip().removeprefix("RRULE:").upper()
-    if not text:
-        return ""
-    parts = rule_parts(text)
-    names = [k for k, _ in parts]
-    bad = len(text) > RULE_MAX or "FREQ" not in names or len(set(names)) != len(names) \
-        or ("COUNT" in names and "UNTIL" in names) \
-        or any(k not in RULE_PARTS or not RULE_PARTS[k].fullmatch(v) for k, v in parts)
-    if bad:
+    rule = checked_rule(text)
+    if rule is None:
         raise Refused("Cette répétition ne se lit pas.", {"rule": "une règle RFC 5545 (FREQ=WEEKLY;BYDAY=MO…)"})
-    return ";".join(f"{k}={v}" for k, v in parts)
+    return rule
 
 
 def _remind(value: str) -> str:

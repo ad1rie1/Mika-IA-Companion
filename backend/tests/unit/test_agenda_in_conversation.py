@@ -355,3 +355,40 @@ def test_she_reads_a_whole_event_its_note_its_link_and_who_answered(tmp_path):
     assert "C'est elle qui l'organise" in review
     assert "Organisé par : Roux" in invited and "Sa réponse : peut-être" in invited
     assert "Occupé" in secret and "Psy" not in secret and "séance" not in secret and "visio" not in secret
+
+
+def test_she_writes_a_repetition_with_its_interval_and_days_and_changes_it_for_the_series(tmp_path):
+    """« Un mardi sur deux », puis « désormais le lundi et le jeudi », puis « il ne revient plus » : une répétition
+    s'écrit avec son intervalle et ses jours, et se change pour la série (ce qu'on ne redit pas reste) — jamais pour
+    une seule fois."""
+    async def scenario(kernel, llm, script, store, providers):
+        port = KernelPort(kernel)
+
+        async def approved(text: str) -> str:
+            await ask(kernel, "user_2", text)
+            card = (await port.approval_cards("user_2"))[-1]
+            assert await port.decide_card("user_2", card["id"], True, card["digest"]) == "approved"
+            await asyncio.sleep(5)
+            return card["text"]
+
+        script.calls = {"point": ("agenda_create", {"title": "Point d'équipe", "start": "2026-09-29T10:00",
+                                                    "repeat": "semaine", "every": 2, "days": ["mardi"]})}
+        created = await approved("note le point d'équipe un mardi sur deux")
+        series = next(o.event for o in store.period([BEA_CAL], paris(29, 0), paris(29, 23)))
+        second = next(o for o in store.period([BEA_CAL], paris(30, 0), at_paris(2026, 10, 31, 0, 0)))
+        days = {"ref": f"ev{series.id}@{second.key}", "days": ["lundi", "jeudi"]}
+        script.calls = {"jeudi": ("agenda_edit", days)}
+        await ask(kernel, "user_2", "désormais le lundi et le jeudi")
+        once, waiting = tool_said(llm), len(await port.approval_cards("user_2"))
+        script.calls = {"série": ("agenda_edit", {**days, "scope": "tous"})}
+        moved = await approved("pour toute la série, le lundi et le jeudi")
+        rule_then = store.find(BEA_CAL, series.uid).recurrence.rule
+        script.calls = {"arrête": ("agenda_edit", {"ref": f"ev{series.id}", "repeat": "non"})}
+        stopped = await approved("arrête de le répéter")
+        return created, (once, waiting), moved, rule_then, stopped, store.find(BEA_CAL, series.uid).recurrence
+
+    created, (once, waiting), moved, rule_then, stopped, recurrence = live(tmp_path, scenario)
+    assert "Revient : FREQ=WEEKLY;INTERVAL=2;BYDAY=TU" in created
+    assert "pour toute la série" in once and waiting == 0  # une seule fois : refusé, rien ne se propose
+    assert "Revient : FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH" in moved and rule_then == "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH"
+    assert "Ne revient plus" in stopped and recurrence is None

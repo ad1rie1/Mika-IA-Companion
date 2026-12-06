@@ -2,7 +2,8 @@
 
 Une durée se compte en temps réel, la nuit d'un changement d'heure aussi : « 2 h 30 pendant 30 min », un 29 mars à
 Paris, ne finit pas avant de commencer, et une heure d'automne ne dure pas deux heures. Un rendez-vous dure au plus
-ce que l'écran laisse écrire, bornes lues au même endroit.
+ce que l'écran laisse écrire, bornes lues au même endroit. Une répétition demandée en mots devient la règle RFC 5545
+que l'écran accepte, et ce qu'on ne redit pas d'une série reste.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ import pytest
 from mika.kernel.clock import HOUR, MINUTE, instant, local
 from mika.kernel.operate import Refused
 from mika.plugins.agenda import actions
-from mika.plugins.agenda.when import TIMED_DAYS, WHOLE_DAYS, midnight, span_of
+from mika.plugins.agenda.when import TIMED_DAYS, WHOLE_DAYS, midnight, repeat_rule, span_of
 from mika.ports.agenda import Span
 
 PARIS = ZoneInfo("Europe/Paris")
@@ -133,3 +134,23 @@ def test_the_bound_of_a_day_is_local_midnight_whatever_the_day():
 
     assert (day("2026-06-10"), day(SPRING), day(AUTUMN)) == (24 * HOUR, 23 * HOUR, 25 * HOUR)
     assert _said(midnight(datetime.fromisoformat(SPRING).date(), PARIS)) == "00:00+0100"
+
+
+@pytest.mark.parametrize(("asked", "base", "rule"), [
+    ({"repeat": "semaine", "every": 2, "days": ["mardi"]}, "", "FREQ=WEEKLY;INTERVAL=2;BYDAY=TU"),
+    ({"days": ["lundi", "jeudi", "lundi"]}, "", "FREQ=WEEKLY;BYDAY=MO,TH"),  # des jours sans fréquence : la semaine
+    ({"days": ["vendredi"]}, "FREQ=WEEKLY;INTERVAL=2;BYDAY=TU;COUNT=5", "FREQ=WEEKLY;INTERVAL=2;BYDAY=FR;COUNT=5"),
+    ({"until": "2026-12-31"}, "FREQ=WEEKLY;BYDAY=TU;COUNT=5", "FREQ=WEEKLY;BYDAY=TU;UNTIL=20261231"),
+    ({"every": 1}, "FREQ=WEEKLY;INTERVAL=2", "FREQ=WEEKLY"),
+    ({"repeat": "mois"}, "FREQ=WEEKLY;INTERVAL=2;BYDAY=TU", "FREQ=MONTHLY"),  # une fréquence redite repart de zéro
+    ({"rule": "rrule:freq=monthly;byday=1mo"}, "", "FREQ=MONTHLY;BYDAY=1MO"),
+    ({"repeat": "non"}, "FREQ=DAILY", ""),
+    ({}, "FREQ=DAILY", ""),
+    ({"rule": "FREQ=DAILY", "days": ["lundi"]}, "", None),  # une règle et des mots
+    ({"repeat": "non", "count": 3}, "", None),
+    ({"until": "2026-12-31"}, "", None),  # une fin sans répétition
+    ({"repeat": "jour", "until": "le 31"}, "", None),
+    ({"rule": "FREQ=SECONDLY"}, "", None),
+])
+def test_a_repetition_said_in_words_becomes_the_rule_the_screen_accepts(asked, base, rule):
+    assert repeat_rule(asked.pop("repeat", ""), base=base, **asked) == rule

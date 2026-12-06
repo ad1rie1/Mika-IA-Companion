@@ -17,15 +17,21 @@ sa voix (``agenda.words.*``, ``agenda.tools.bad_time``).
 - **Ce que dure un rendez-vous au plus** (``TIMED_DAYS`` à l'heure, ``WHOLE_DAYS`` en journées entières) : la seule
   écriture de ces bornes, que ses outils (``span_of``) et les gestes de l'écran (``actions.py::span_of``) lisent —
   elle n'écrit pas moins que ce que la personne écrit elle-même.
+- **Une répétition** : la règle qu'un agenda écrit (RFC 5545, ``checked_rule`` : la seule forme acceptée, que l'écran
+  lit aussi, ``actions.py::rule_of``), ou une demande en mots (``repeat_rule`` : chaque jour, semaine, mois ou an ;
+  tous les combien ; quels jours de la semaine ; jusqu'à quand, ou combien de fois) — sur la règle d'une série, ce
+  qu'on ne redit pas reste.
 """
 
 from __future__ import annotations
 
+import re
+from collections.abc import Sequence
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from mika.kernel.clock import DAY, MINUTE, instant, local
-from mika.ports.agenda import Span, day_of, local_days, whole_days
+from mika.ports.agenda import Span, day_of, local_days, rule_parts, rule_text, whole_days
 from mika.vocab.circadian import day_fr
 from mika.vocab.phrasebook import phrase
 
@@ -34,6 +40,19 @@ DAYS_MAX = 62
 #: un rendez-vous à l'heure dure au plus tant de jours, une journée entière tant de jours (comptés tous deux, le
 #: premier et le dernier compris pour des journées) ; une durée par défaut (min)
 TIMED_DAYS, WHOLE_DAYS, DEFAULT_MINUTES = 31, 366, 60
+#: une règle de répétition qu'un agenda écrit (RFC 5545) : ses parties et leur forme ; sa longueur au plus
+RULE_PARTS = {"FREQ": re.compile(r"^(DAILY|WEEKLY|MONTHLY|YEARLY)$"), "INTERVAL": re.compile(r"^[1-9]\d{0,2}$"),
+              "COUNT": re.compile(r"^[1-9]\d{0,3}$"), "UNTIL": re.compile(r"^\d{8}(T\d{6}Z?)?$"),
+              "BYDAY": re.compile(r"^([+-]?\d{0,2}(MO|TU|WE|TH|FR|SA|SU))(,[+-]?\d{0,2}(MO|TU|WE|TH|FR|SA|SU))*$"),
+              "BYMONTHDAY": re.compile(r"^-?\d{1,2}(,-?\d{1,2})*$"), "BYMONTH": re.compile(r"^\d{1,2}(,\d{1,2})*$"),
+              "BYSETPOS": re.compile(r"^-?\d{1,3}(,-?\d{1,3})*$"), "WKST": re.compile(r"^(MO|TU|WE|TH|FR|SA|SU)$")}
+RULE_MAX = 300
+#: une répétition en mots → sa fréquence ; ``NEVER`` : il ne revient plus
+FREQUENCIES = {"jour": "DAILY", "semaine": "WEEKLY", "mois": "MONTHLY", "an": "YEARLY"}
+NEVER = "non"
+#: un jour de la semaine en mots → son code (BYDAY)
+WEEKDAYS = {"lundi": "MO", "mardi": "TU", "mercredi": "WE", "jeudi": "TH", "vendredi": "FR", "samedi": "SA",
+            "dimanche": "SU"}
 
 
 def hm(dt: datetime) -> str:
@@ -178,4 +197,59 @@ def span_of(start: str, end: str, minutes: int | None, all_day: bool, tz: ZoneIn
     return Span(opens, closes, getattr(tz, "key", ""), False)
 
 
-__all__ = ["TIMED_DAYS", "WHOLE_DAYS", "bad_time", "local_span", "period", "span_of", "when_words"]
+def checked_rule(text: str) -> str | None:
+    """Une règle de répétition (RFC 5545, sans « RRULE: ») telle qu'un agenda l'écrit — une fréquence quotidienne,
+    hebdomadaire, mensuelle ou annuelle, et ses parties connues —, rangée ; vide : il ne se répète pas ; ``None`` :
+    elle ne se lit pas."""
+    text = text.strip().removeprefix("RRULE:").upper()
+    if not text:
+        return ""
+    parts = rule_parts(text)
+    names = [k for k, _ in parts]
+    bad = len(text) > RULE_MAX or "FREQ" not in names or len(set(names)) != len(names) \
+        or ("COUNT" in names and "UNTIL" in names) \
+        or any(k not in RULE_PARTS or not RULE_PARTS[k].fullmatch(v) for k, v in parts)
+    return None if bad else rule_text(parts)
+
+
+def repeat_rule(repeat: str, *, every: int | None = None, days: Sequence[str] = (), until: str = "",
+                count: int | None = None, rule: str = "", base: str = "") -> str | None:
+    """La règle d'une répétition demandée : une règle RFC 5545 telle quelle (``rule``, seule), ou en mots — chaque
+    ``repeat`` (``FREQUENCIES`` ; ``NEVER`` : il ne revient plus), tous les ``every``, ces jours de la semaine
+    (``WEEKDAYS`` ; sans fréquence : chaque semaine), jusqu'à ``until`` (AAAA-MM-JJ) ou ``count`` fois. Sur la règle
+    d'une série (``base``), ce qu'on ne redit pas reste ; une fréquence redite repart d'une règle neuve. Vide : il ne
+    se répète pas ; ``None`` : illisible, ou contradictoire (une règle et des mots, une fin sans répétition)."""
+    parts_asked = every is not None or bool(days) or bool(until.strip()) or count is not None
+    if rule.strip():
+        return None if repeat or parts_asked else checked_rule(rule)
+    if repeat == NEVER:
+        return None if parts_asked else ""
+    if repeat:
+        parts = {"FREQ": FREQUENCIES[repeat]}
+    elif base and parts_asked:
+        parts = dict(rule_parts(base))
+    elif days:
+        parts = {"FREQ": "WEEKLY"}
+    else:
+        return None if parts_asked else ""
+    if every is not None:
+        parts.pop("INTERVAL", None)
+        if every > 1:
+            parts["INTERVAL"] = str(every)
+    if days:
+        parts["BYDAY"] = ",".join(WEEKDAYS[d] for d in dict.fromkeys(days))
+    if until.strip():
+        try:
+            last = date.fromisoformat(until.strip())
+        except ValueError:
+            return None
+        parts.pop("COUNT", None)
+        parts["UNTIL"] = last.strftime("%Y%m%d")
+    elif count is not None:
+        parts.pop("UNTIL", None)
+        parts["COUNT"] = str(count)
+    return checked_rule(rule_text(list(parts.items())))
+
+
+__all__ = ["NEVER", "TIMED_DAYS", "WEEKDAYS", "WHOLE_DAYS", "bad_time", "checked_rule", "local_span", "period",
+           "repeat_rule", "span_of", "when_words"]

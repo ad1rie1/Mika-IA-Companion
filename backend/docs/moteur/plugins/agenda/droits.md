@@ -46,6 +46,10 @@ qu'elle en sait en parlant. La fiche d'entrée : `docs/moteur/plugins/agenda.md`
 - `agenda_create` et `agenda_edit` invitent des adresses (une personne qui a un compte, dans un agenda du système,
   par sa clé) et posent « Mika te le rappelle » sur l'événement, gardé dans la base seulement (`AgendaPort.remind`) :
   ni une synchronisation ni un fournisseur n'y touchent.
+- Ils écrivent aussi une répétition : en mots (fréquence, intervalle, jours de la semaine, fin) ou en règle RFC 5545,
+  rendue par `when.repeat_rule` dans la seule forme que l'écran accepte (`when.checked_rule`). `agenda_edit` la pose,
+  la change ou l'arrête pour la série ou à partir d'une fois, jamais pour une seule ; ce qu'il ne redit pas de la
+  règle de la série reste.
 
 ## Écrire (la capacité `agenda.write`)
 

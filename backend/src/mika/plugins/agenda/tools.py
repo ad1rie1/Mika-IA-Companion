@@ -44,7 +44,7 @@ import logging
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import datetime, time, timedelta
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -84,12 +84,14 @@ from mika.plugins.agenda.rights import Here, approval, here_all
 from mika.plugins.agenda.rights import offered as offered_here
 from mika.plugins.agenda.sync import reread
 from mika.plugins.agenda.when import (
+    RULE_MAX,
     TIMED_DAYS,
     bad_time,
     local_span,
     midnight,
     period,
     period_words,
+    repeat_rule,
     span_of,
     when_words,
 )
@@ -184,9 +186,11 @@ Period = Literal["", "aujourdhui", "demain", "apres_demain", "cette_semaine", "s
                  "ce_mois", "mois_prochain"]
 Scope = Literal["un", "suivants", "tous"]
 Answer = Literal["oui", "peut", "non"]
+#: une répétition en mots (``when.FREQUENCIES``) ; en modifiant, « non » : il ne revient plus (``when.NEVER``)
 Repeat = Literal["", "jour", "semaine", "mois", "an"]
-#: une répétition en mots → sa règle (RFC 5545)
-RULES = {"jour": "FREQ=DAILY", "semaine": "FREQ=WEEKLY", "mois": "FREQ=MONTHLY", "an": "FREQ=YEARLY"}
+Rerepeat = Literal["", "non", "jour", "semaine", "mois", "an"]
+#: un jour de la semaine où il revient (``when.WEEKDAYS``)
+Weekday = Literal["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
 
 
 # ── ce qu'un appel voit ───────────────────────────────────────────────────
@@ -777,8 +781,11 @@ class CreateArgs(BaseModel):
     description: str = Field(default="", max_length=2000, description=phrase("agenda.tools.args.description"))
     calendar: str = Field(default="", max_length=200, description=phrase("agenda.tools.args.calendar_write"))
     repeat: Repeat = Field(default="", description=phrase("agenda.tools.args.repeat"))
+    every: int | None = Field(default=None, ge=1, le=99, description=phrase("agenda.tools.args.every"))
+    days: list[Weekday] = Field(default_factory=list, max_length=7, description=phrase("agenda.tools.args.days"))
     until: str = Field(default="", max_length=10, description=phrase("agenda.tools.args.until"))
     count: int | None = Field(default=None, ge=1, le=500, description=phrase("agenda.tools.args.count"))
+    rule: str = Field(default="", max_length=RULE_MAX, description=phrase("agenda.tools.args.rule"))
     invite: list[str] = Field(default_factory=list, max_length=INVITED_MAX,
                               description=phrase("agenda.tools.args.invite"))
     remind: Remind = Field(default="", description=phrase("agenda.tools.args.remind"))
@@ -836,19 +843,17 @@ def _remind_choice(value: str) -> str | None:
     return "" if value == "agenda" else value
 
 
-def _rule(repeat: str, until: str, count: int | None) -> str | None:
-    """La règle d'une répétition (RFC 5545) ; ``None`` : une date de fin illisible."""
-    if not repeat:
-        return ""
-    parts = [RULES[repeat]]
-    if until.strip():
-        try:
-            parts.append("UNTIL=" + date.fromisoformat(until.strip()).strftime("%Y%m%d"))
-        except ValueError:
-            return None
-    elif count is not None:
-        parts.append(f"COUNT={count}")
-    return ";".join(parts)
+def _rule(args: CreateArgs | EditArgs, base: str = "") -> str | None:
+    """La règle de la répétition qu'un appel demande (``when.repeat_rule``) ; sur une série, ``base`` est sa règle :
+    ce que l'appel ne redit pas reste. ``None`` : illisible."""
+    return repeat_rule(args.repeat, every=args.every, days=args.days, until=args.until, count=args.count,
+                       rule=args.rule, base=base)
+
+
+def _repeat_asked(args: EditArgs) -> bool:
+    """Un appel qui change la répétition : une fréquence, un intervalle, des jours, une fin, ou une règle."""
+    return bool(args.repeat or args.every is not None or args.days or args.until.strip() or args.count is not None
+                or args.rule.strip())
 
 
 @AGENDA.tool("agenda_create", acts=True, description=phrase("agenda.tools.create.description"),
@@ -871,9 +876,9 @@ async def agenda_create(args: CreateArgs, ctx: Any) -> Any:
     span = span_of(args.start, args.end, args.minutes, args.all_day, tz)
     if not isinstance(span, Span):
         return _refused(span or bad_time())
-    rule = _rule(args.repeat, args.until, args.count)
+    rule = _rule(args)
     if rule is None:
-        return _refused(bad_time())
+        return _refused(phrase("agenda.tools.bad_repeat"))
     invitees = _invitees(desk, calendar, args.invite)
     if isinstance(invitees, ToolResult):
         return invitees
@@ -905,6 +910,12 @@ class EditArgs(BaseModel):
                               description=phrase("agenda.tools.args.invite_more"))
     uninvite: list[str] = Field(default_factory=list, max_length=INVITED_MAX,
                                 description=phrase("agenda.tools.args.uninvite"))
+    repeat: Rerepeat = Field(default="", description=phrase("agenda.tools.args.new_repeat"))
+    every: int | None = Field(default=None, ge=1, le=99, description=phrase("agenda.tools.args.every"))
+    days: list[Weekday] = Field(default_factory=list, max_length=7, description=phrase("agenda.tools.args.days"))
+    until: str = Field(default="", max_length=10, description=phrase("agenda.tools.args.until"))
+    count: int | None = Field(default=None, ge=1, le=500, description=phrase("agenda.tools.args.count"))
+    rule: str = Field(default="", max_length=RULE_MAX, description=phrase("agenda.tools.args.rule"))
     remind: Remind = Field(default="", description=phrase("agenda.tools.args.remind"))
 
 
@@ -988,8 +999,18 @@ async def agenda_edit(args: EditArgs, ctx: Any) -> Any:
         known = {x["address"] for x in kept if x["address"]} | {x["person"] for x in kept if x["person"]}
         kept += [a for a in added if a["address"] not in known and (a["person"] or "") not in known]
         change["invite"] = kept
-    payload: dict[str, Any] = {"op": EDIT, **_target_of(desk, event, occurrence), "scope": _scope(
-        event, occurrence, args.scope), "change": change}
+    scope = _scope(event, occurrence, args.scope)
+    if _repeat_asked(args):
+        # sa règle est celle de la série (une exception n'en a pas à elle) ; elle change pour toute la série, ou à
+        # partir de cette fois — jamais pour une seule (le fournisseur l'y laisserait tomber sans le dire)
+        series = desk.store.find(event.calendar, event.uid, "") if event.original else event
+        rule = _rule(args, series.recurrence.rule if series is not None and series.recurrence is not None else "")
+        if rule is None:
+            return _refused(phrase("agenda.tools.bad_repeat"))
+        if scope == ONE and (event.recurring or event.original):
+            return _refused(phrase("agenda.tools.repeat_scope"))
+        change["rule"] = rule
+    payload: dict[str, Any] = {"op": EDIT, **_target_of(desk, event, occurrence), "scope": scope, "change": change}
     remind = _remind_choice(args.remind)
     if remind is not None:
         payload["remind"] = remind
@@ -1120,6 +1141,9 @@ def _change_lines(change: Mapping[str, Any], tz: ZoneInfo) -> list[str]:
         out.append(phrase("agenda.preview.note", text=inert(str(change["description"]), TEXT_SHOWN) or "—"))
     if "invite" in change:
         out.append(_invited_line(change["invite"]))
+    if "rule" in change:
+        out.append(phrase("agenda.preview.repeats", rule=str(change["rule"])) if change["rule"]
+                   else phrase("agenda.preview.no_repeat"))
     return out
 
 
@@ -1209,6 +1233,7 @@ def _change(args: Mapping[str, Any]) -> EventChange | None:
         return None
     return EventChange(title=raw.get("title"), location=raw.get("location"), description=raw.get("description"),
                        span=_span_from(raw["span"]) if "span" in raw else None,
+                       rule=str(raw["rule"]) if "rule" in raw else None,
                        participants=_participants(raw["invite"]) if "invite" in raw else None)
 
 

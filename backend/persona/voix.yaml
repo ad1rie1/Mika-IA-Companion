@@ -8685,16 +8685,17 @@ agenda:
         Proposer d'ajouter un rendez-vous à un de ses agendas (sans le dire : son agenda principal où tu peux écrire ;
         quand elle en a plusieurs, choisis-le d'après ce à quoi chacun sert, que donne agenda_list) :
         un titre, un début (AAAA-MM-JJTHH:MM, ou AAAA-MM-JJ pour une journée entière), une fin ou une durée, un lieu,
-        une note, une répétition, des adresses à inviter, et si tu le lui rappelles (remind). Selon ce que son tableau
+        une note, une répétition (« un mardi sur deux » : repeat=semaine, every=2, days=[mardi]), des adresses à
+        inviter, et si tu le lui rappelles (remind). Selon ce que son tableau
         permet, c'est écrit tout de suite, ou une carte lui demande son accord : dis-le-lui simplement. Quand un
         rendez-vous se décide dans la conversation, tu peux proposer de l'ajouter, sans insister.
       label: Ajouter un rendez-vous à ton agenda
     edit:
       description: >-
         Proposer de modifier un rendez-vous (sa référence, lue par agenda_events) : son titre, son heure, sa durée, son
-        lieu, sa note, qui y est invité, et si tu le lui rappelles (remind). Pour une série : cette fois-ci seulement
-        (un), celle-ci et les suivantes (suivants), ou toute la série (tous). Une invitation ne se modifie que chez qui
-        l'organise : tu peux y répondre.
+        lieu, sa note, qui y est invité, sa répétition (la poser, la changer, l'arrêter), et si tu le lui rappelles
+        (remind). Pour une série : cette fois-ci seulement (un), celle-ci et les suivantes (suivants), ou toute la série
+        (tous). Une invitation ne se modifie que chez qui l'organise : tu peux y répondre.
       label: Modifier un de tes rendez-vous
     delete:
       description: >-
@@ -8728,8 +8729,12 @@ agenda:
       location: son lieu
       description: une note
       repeat: "il revient : chaque jour, semaine, mois ou an (rien : une seule fois)"
+      new_repeat: "il revient désormais chaque jour, semaine, mois ou an ; non : il ne revient plus (rien : sa répétition telle quelle, ou seulement ce que tu en changes)"
+      every: "tous les combien (2 avec repeat=semaine : une semaine sur deux ; rien : chaque fois)"
+      days: "les jours de la semaine où il revient (lundi, mardi… dimanche) : « lundi et jeudi » ; sans repeat, chaque semaine"
       until: "il revient jusqu'à cette date (AAAA-MM-JJ)"
       count: il revient tant de fois
+      rule: "à la place des mots, une règle RFC 5545 entière et seule, pour ce qu'ils ne disent pas (FREQ=MONTHLY;BYDAY=1MO : le premier lundi du mois)"
       ref: "la référence du rendez-vous (ev12, ou ev12@… pour une fois d'une série), lue par agenda_events"
       scope: "pour une série : un (cette fois-ci), suivants (celle-ci et les suivantes), tous (toute la série)"
       new_title: son nouveau titre
@@ -8766,6 +8771,12 @@ agenda:
     invited: "C'est une invitation : elle ne se modifie que chez qui l'organise. Tu peux y répondre (agenda_respond)."
     private: "C'est un rendez-vous privé de quelqu'un d'autre : tu n'y touches pas."
     no_change: Rien à changer.
+    bad_repeat: >-
+      Cette répétition ne se lit pas : repeat (jour, semaine, mois, an ; non pour l'arrêter), every, days, until
+      (AAAA-MM-JJ) ou count — ou bien une règle RFC 5545 seule (rule), sans les mots.
+    repeat_scope: >-
+      Une répétition change pour toute la série (scope tous) ou à partir de cette fois (scope suivants), jamais pour
+      une seule fois.
     # {address} : l'adresse donnée
     bad_address: "« {address} » n'est pas une adresse e-mail : une invitation part à une adresse."
     other_invitation: Tu ne prépares ici que la réponse à cette invitation-là.
@@ -8860,6 +8871,7 @@ agenda:
     where: "Lieu : {place}"
     note: "Note : {text}"
     repeats: "Revient : {rule}"
+    no_repeat: Ne revient plus
     comment: "Un mot pour qui l'organise : {text}"
     # pourquoi elle répond ainsi : pour la personne, jamais envoyé
     why: "Pourquoi : {text}"
