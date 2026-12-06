@@ -18,7 +18,7 @@ Seule l'installation éditable (`-e`) est prise en charge : sa persona et sa voi
 `src/mika/vocab/phrasebook.py`), et une roue ne les emporte pas.
 
 Bubblewrap (`dnf install bubblewrap`, `apt install bubblewrap`) n'est utile
-qu'à ce qui exécute du code : la Forge et les ateliers de ses projets.
+qu'à ce qui exécute du code : la Forge, les ateliers de ses projets et ses établis.
 
 ## 2. Lancer
 

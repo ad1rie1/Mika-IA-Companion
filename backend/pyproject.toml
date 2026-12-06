@@ -175,6 +175,7 @@ modules = [
     "mika.plugins.agenda",
     "mika.plugins.vault",
     "mika.plugins.bastion",
+    "mika.plugins.bench",
 ]
 
 [[tool.importlinter.contracts]]

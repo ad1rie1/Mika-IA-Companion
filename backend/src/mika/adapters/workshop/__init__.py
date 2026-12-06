@@ -276,6 +276,34 @@ def _clip(text: str, limit: int) -> tuple[str, bool]:
     return text[:half] + f"\n\n[… {len(text) - limit} caractères coupés …]\n\n" + text[-half:], True
 
 
+def _opened_up(top: Path) -> None:
+    """Avant d'effacer : chaque dossier, à toute profondeur, rendu à son propriétaire (un programme a pu en fermer un,
+    ``chmod 000``, ou une archive dépliée les poser ainsi) ; un lien n'est jamais suivi, seul un vrai dossier s'ouvre."""
+    stack = [top]
+    while stack:
+        d = stack.pop()
+        try:
+            os.chmod(d, stat.S_IRWXU)
+            with os.scandir(d) as it:
+                stack.extend(Path(e.path) for e in it if e.is_dir(follow_symlinks=False))
+        except OSError:
+            continue
+
+
+def _unlocked(fn: Callable[..., object], path: str, _exc: BaseException) -> None:
+    """Ce qu'un effacement n'a pas pu ôter malgré tout (un dossier sans droit d'écriture ou de lecture) : rendu à son
+    propriétaire, puis ôté ; ce qui résiste encore reste."""
+    try:
+        os.chmod(os.path.dirname(path), stat.S_IRWXU)
+        if os.path.isdir(path) and not os.path.islink(path):
+            os.chmod(path, stat.S_IRWXU)
+            shutil.rmtree(path, ignore_errors=True)
+        else:
+            os.unlink(path)
+    except OSError:
+        pass
+
+
 def _killpg(proc: subprocess.Popen[bytes]) -> None:
     try:
         os.killpg(proc.pid, signal.SIGKILL)
@@ -314,11 +342,19 @@ class BwrapWorkshop:
                  max_output_chars: int = 20_000, max_file_bytes: int = 400_000, max_tree: int = 400,
                  bwrap: str | None = None, which: Callable[[str], str | None] = shutil.which,
                  credentials: Credentials | None = None, limits: Limits = Limits(),
-                 pasta: str | None = None, ip: str | None = None, author: Callable[[], str] | None = None) -> None:
+                 pasta: str | None = None, ip: str | None = None, author: Callable[[], str] | None = None,
+                 prefix: str = "projet-", git: bool = True, place: str = "l'atelier", tools: str = "ws_",
+                 locked: bool = False) -> None:
         # absolu : bubblewrap reçoit ses chemins et les lit depuis un autre dossier (un ``--data`` relatif cassait
         # la cage, sonde du 2026-10-13)
         self.root = Path(root).resolve()
         self.credentials = credentials
+        #: le nom de chaque dossier (``<prefix><n>``) ; ``git`` faux : un dossier sans dépôt (l'établi, ADR 0335) ;
+        #: ``place`` et ``tools`` : comment ses messages disent le dossier et nomment ses outils (« ws_list »)
+        self.prefix, self.git, self.place, self.tools = prefix, git, place, tools
+        #: ``locked`` : le verrou d'exécution (``cage.exec_lock``, l'établi, ADR 0335) — seuls les programmes du système
+        #: se lancent, rien du dossier ; un programme ne s'y cherche donc pas (ni ``.venv/bin``, ni un chemin)
+        self.locked = locked
         #: qui signe ses enregistrements : son nom, celui de sa persona (relu à chaque fois : elle peut en changer)
         self.author = author or (lambda: DEFAULT_NAME)
         self.allowed = frozenset(allowed)
@@ -333,6 +369,7 @@ class BwrapWorkshop:
         self.ip = ip if ip is not None else which("ip")
         self.sh = which("sh") or "/bin/sh"
         self.prlimit = which("prlimit")
+        self.python = which("python3") if locked else None
         #: la dernière taille mesurée de chaque atelier (octets)
         self._sizes: dict[int, int] = {}
         #: les vues telles qu'on les a posées, par (lecteur, lu) ; une pose à la fois par lecteur
@@ -344,10 +381,21 @@ class BwrapWorkshop:
 
     # ── le dossier ──
     def folder(self, project: int) -> Path:
-        return self.root / f"projet-{int(project)}"
+        return self.root / f"{self.prefix}{int(project)}"
 
     def exists(self, project: int) -> bool:
         return self.folder(project).is_dir()
+
+    def remove(self, project: int) -> bool:
+        """Efface le dossier entier et oublie sa taille (un établi vidé ou oublié, ADR 0335) ; rend s'il existait et
+        qu'il n'est plus là. Ce qu'un programme a rendu illisible ou intouchable (``chmod``) part quand même."""
+        self._sizes.pop(project, None)
+        d = self.folder(project)
+        if d.is_symlink() or not d.is_dir():
+            return False
+        _opened_up(d)
+        shutil.rmtree(d, onexc=_unlocked)
+        return not d.exists()
 
     def _has_git(self, project: int) -> bool:
         """L'atelier a-t-il un dépôt ? Un ``.git`` dossier ou fichier (un gitfile) compte ; ``_listed``, qui laisse
@@ -379,13 +427,13 @@ class BwrapWorkshop:
     def path(self, project: int, rel: str, *, write: bool = False) -> Path:
         """Résout ``rel`` dans l'atelier, ou lève ``OutsideWorkshop`` (une lecture ne crée rien)."""
         base = (self._open(project) if write else self.folder(project)).resolve()
-        resolved = self._confined(base, rel)
+        resolved = self._confined(base, rel, self.place)
         if write:
             parts = resolved.relative_to(base).parts if resolved != base else ()
             if not parts:
                 raise OutsideWorkshop("écris un fichier, pas le dossier lui-même")
             if parts[0] in ORGANS:
-                raise OutsideWorkshop(f"« {parts[0]}/ » appartient à l'atelier lui-même : il ne s'écrit pas")
+                raise OutsideWorkshop(f"« {parts[0]}/ » appartient à {self.place} lui-même : il ne s'écrit pas")
             if len(parts) > 1 and parts[0] == VIEWS_DIR and parts[1].isdecimal() \
                     and str(int(parts[1])) == parts[1] and self._view_home(project, int(parts[1])).exists():
                 # là où la vue d'un projet lu est montée, rien ne s'écrit : le fichier serait caché sous elle
@@ -400,7 +448,7 @@ class BwrapWorkshop:
         size = self._sizes.get(project, 0)
         if size <= self.limits.workshop_bytes:
             return ""
-        return (f"l'atelier pèse {size_fr(size)} (au plus {size_fr(self.limits.workshop_bytes)}) : fais de la place "
+        return (f"{self.place} pèse {size_fr(size)} (au plus {size_fr(self.limits.workshop_bytes)}) : fais de la place "
                 "(rm …) avant d'écrire ou de lancer autre chose")
 
     def _grew(self, project: int, n: int) -> None:
@@ -502,7 +550,8 @@ class BwrapWorkshop:
     async def read(self, project: int, path: str) -> str:
         target = self.path(project, path)
         if not target.is_file():
-            raise FileNotFoundError(f"{path} n'existe pas dans l'atelier (un dossier se liste avec ws_list)")
+            raise FileNotFoundError(f"{path} n'existe pas dans {self.place} "
+                                    f"(un dossier se liste avec {self.tools}list)")
         return self._text(target)
 
     def _text(self, target: Path) -> str:
@@ -533,7 +582,7 @@ class BwrapWorkshop:
     async def read_bytes(self, project: int, path: str, limit: int) -> bytes:
         target = self.path(project, path)
         if not target.is_file():
-            raise FileNotFoundError(f"{path} n'existe pas dans l'atelier")
+            raise FileNotFoundError(f"{path} n'existe pas dans {self.place}")
         with target.open("rb") as f:
             return f.read(max(0, limit))
 
@@ -542,7 +591,7 @@ class BwrapWorkshop:
         fichier plausible et faux."""
         target = self.path(project, path, write=True)
         if not target.is_file():
-            raise FileNotFoundError(f"{path} n'existe pas dans l'atelier")
+            raise FileNotFoundError(f"{path} n'existe pas dans {self.place}")
         await self._room(project)
         await self._init(project)
         # En octets, décodés strictement : un octet non UTF-8 deviendrait « � » sur le disque, et le mode
@@ -562,11 +611,15 @@ class BwrapWorkshop:
 
     # ── l'exécution ──
     def _visible(self, program: str, root: Path) -> str | None:
-        found = shutil.which(program, path=_search_path(root)) if "/" not in program else str(root / program)
+        """Le programme tel que la cage le lancera : du système, ou (sans verrou) installé dans le dossier."""
+        if self.locked:
+            found = shutil.which(program, path=SYSTEM_PATH) if "/" not in program else None
+        else:
+            found = shutil.which(program, path=_search_path(root)) if "/" not in program else str(root / program)
         if not found:
             return None
         real = Path(found).resolve()
-        visible = [root, *(Path(d).resolve() for d in _SYSTEM_DIRS if Path(d).exists())]
+        visible = [*([] if self.locked else [root]), *(Path(d).resolve() for d in _SYSTEM_DIRS if Path(d).exists())]
         if not any(real.is_relative_to(v) for v in visible):
             return None
         return found if real.is_file() and os.access(real, os.X_OK) else None
@@ -639,7 +692,7 @@ class BwrapWorkshop:
         program = Path(args[0]).name
         allowed = self.network_allowed if network else self.allowed
         if check_allowed and program not in allowed:
-            more = " (télécharger passe par une commande réseau, ws_network)" \
+            more = f" (télécharger passe par une commande réseau, {self.tools}network)" \
                 if not network and program in self.network_allowed else ""
             return RunResult(tuple(args), None, refused=f"« {program} » n'est pas autorisé ici{more}. Autorisés : "
                                                         f"{', '.join(sorted(allowed))}.")
@@ -657,13 +710,21 @@ class BwrapWorkshop:
             if full and program not in CLEANING:
                 return RunResult(tuple(args), None, refused=full)
             await self._init(project)
+        if self.locked:
+            if "/" in args[0]:
+                return RunResult(tuple(args), None, refused=f"rien de {self.place} ne se lance comme programme : "
+                                                            f"seuls ceux du système (python3 un_script.py, sh un_script.sh)")
+            if not self.python or cage.landlock_abi() < 1:
+                return RunResult(tuple(args), None, refused=f"le verrou d'exécution (Landlock) manque : rien ne se "
+                                                            f"lance dans {self.place}")
         root = self._open(project).resolve()
         exe = self._visible(args[0], root)
         if exe is None:
-            return RunResult(tuple(args), None, refused=f"« {args[0]} » est absent de l'environnement isolé "
-                                                        "(installe-le dans l'atelier : .venv/bin, node_modules/.bin)")
+            where = "" if self.locked else f" (installe-le dans {self.place} : .venv/bin, node_modules/.bin)"
+            return RunResult(tuple(args), None, refused=f"« {args[0]} » est absent de l'environnement isolé{where}")
         mounted, unmounted = await self._mounts(project, root, views) if check_allowed and not network else ([], ())
-        cmd = self._sandbox(root, [exe, *args[1:]], mode, protect_git=check_allowed, read_only=mounted)
+        lock = cage.exec_lock(self.python) if self.locked and self.python else []
+        cmd = self._sandbox(root, [*lock, exe, *args[1:]], mode, protect_git=check_allowed, read_only=mounted)
         if mode == "isolated":
             cmd = self._isolated(cmd)
         limit = timeout_s or self.timeout_s
@@ -793,7 +854,7 @@ class BwrapWorkshop:
 
     async def _init(self, project: int) -> bool:
         root = self._open(project)
-        if (root / ".git").exists():
+        if not self.git or (root / ".git").exists():
             return True
         r = await self._git(project, "init", "-q")
         if not r.ok:

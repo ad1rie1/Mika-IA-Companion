@@ -174,6 +174,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0313 — Un sous-sujet des projets garde ses événements dans son module
 - 0322 — Une app de la Forge a des écrans pour les personnes : un kit de blocs que chaque client dessine
 - 0324 — Une exécution ne clôt pas son projet ; un jalon vérifié par sa commande prouve « fait »
+- 0335 — L'établi : un dossier en cage par personne, pour ouvrir ce qu'on lui envoie
 
 ## Les sens et les plugins
 

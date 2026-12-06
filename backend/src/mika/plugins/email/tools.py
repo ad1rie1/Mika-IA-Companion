@@ -37,12 +37,14 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
 
+from mika.contracts import bench as bench_c
 from mika.contracts import email as c
 from mika.contracts import runtime as rt
 from mika.kernel.events import Content
 from mika.kernel.faculty import ToolResult
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard, Superseded
+from mika.kernel.inspect import size_fr
 from mika.kernel.operate import Preview
 from mika.plugins.email import (
     BUNDLE,
@@ -69,6 +71,7 @@ from mika.plugins.email import (
 from mika.plugins.email.boxes import Boxes
 from mika.plugins.email.sending import mail_rule_for_all, mail_send
 from mika.plugins.email.voice import voice_text
+from mika.ports.bench import MAX_PLACED_BYTES
 from mika.ports.drafts import to_fill
 from mika.ports.mail import ASIDE, Draft, MailQuery, addresses, reply_recipients, reply_subject
 from mika.ports.preprocess import cite, inert
@@ -501,6 +504,68 @@ async def email_read(args: ReadArgs, ctx: Any) -> Any:
     if info is not None and reach_of(ctx.frame, m.account, SHARE_PREPARE):
         out += f"\n\n{phrase('email.tools.read.reply_how', ref=m.ref)}\n{voice_text(info)}"
     return out
+
+
+class ToBenchArgs(BaseModel):
+    mail: str = Field(min_length=1, max_length=400, description=phrase("email.tools.read.mail"))
+    piece: str = Field(min_length=1, max_length=200, description=phrase("email.tools.bench.piece"))
+
+
+def piece_index(names: list[str], wanted: str) -> int | None:
+    """La pièce que désigne ``wanted`` : son numéro (à partir de 1), ou son nom, avec ou sans extension, sans tenir
+    compte de la casse ; ``None`` si rien ne la désigne, ou si un nom en désigne plusieurs."""
+    key = wanted.strip().strip("«»\"' ").casefold()
+    if key.isdecimal():
+        n = int(key)
+        return n - 1 if 1 <= n <= len(names) else None
+    found = [i for i, name in enumerate(names)
+             if key in (name.casefold(), name.casefold().rpartition(".")[0] or name.casefold())]
+    return found[0] if len(found) == 1 else None
+
+
+@EMAIL.tool(bench_c.EMAIL_TO_BENCH, acts=True, description=phrase("email.tools.bench.description"),
+            label=phrase("email.tools.bench.label"), args=ToBenchArgs, bundle=bench_c.BUNDLE,
+            episodes=[Kind.REPLY], max_calls_per_episode=4, owner_only=True)
+async def email_to_bench(args: ToBenchArgs, ctx: Any) -> Any:
+    """Poser la copie d'une pièce jointe sur l'établi de qui est en face (ADR 0335) : un mail de ses boîtes, une
+    pièce gardée ici ou relue sur le serveur. Le mail reste tel quel."""
+    bench = ctx.ports.get(bench_c.PORT)
+    person = bench_c.person_here(ctx.frame)
+    if bench is None or not person or not here_allowed(ctx.frame, bench_c.BUNDLE, bench_c.EMAIL_TO_BENCH, True):
+        return ToolResult(ok=False, content=phrase("email.tools.bench.not_here"))
+    port, refused = _port(ctx)
+    if refused is not None:
+        return refused
+    m = await port.get(args.mail.strip().strip("[]"))
+    if m is None:
+        return ToolResult(ok=False, content=phrase("email.tools.not_found"))
+    names = [a.name for a in m.attachments]
+    if not names:
+        return ToolResult(ok=False, content=phrase("email.tools.bench.none"))
+    index = piece_index(names, args.piece)
+    if index is None:
+        return ToolResult(ok=False, content=phrase("email.tools.bench.which", files=", ".join(
+            f"{i}. {inert(n, 80)}" for i, n in enumerate(names[:20], 1))))
+    if m.attachments[index].size > MAX_PLACED_BYTES:
+        return ToolResult(ok=False, content=phrase("email.tools.bench.too_big", most=size_fr(MAX_PLACED_BYTES)))
+    try:
+        got = await port.file(m.ref, str(index))
+    except FileNotFoundError:
+        return ToolResult(ok=False, content=phrase("email.tools.bench.gone"))
+    except (OSError, RuntimeError, ValueError):
+        return ToolResult(ok=False, content=phrase("email.tools.bench.unreachable"))
+    if len(got.data) > MAX_PLACED_BYTES:
+        return ToolResult(ok=False, content=phrase("email.tools.bench.too_big", most=size_fr(MAX_PLACED_BYTES)))
+    bench.touch(person, ctx.frame.now)
+    try:
+        # qui l'a envoyée : l'oublier vide l'établi où elle a été posée (ADR 0335)
+        rel = await bench.put(person, got.name or names[index], got.data,
+                              subjects=tuple(h for h in (c.address_handle(m.address),) if h))
+    except (OSError, ValueError) as exc:  # hors de l'établi, établi plein (``WorkshopFull`` est une ValueError)
+        return ToolResult(ok=False, content=phrase("email.tools.bench.refused", error=inert(str(exc), 300)))
+    placed = phrase("email.tools.bench.placed", path=inert(rel, 300), size=size_fr(len(got.data)))
+    note = bench_c.executable_note(got.name or names[index], got.data)
+    return placed + ("\n" + note if note else "")
 
 
 def _asker(ctx: Any) -> tuple[str, ...]:

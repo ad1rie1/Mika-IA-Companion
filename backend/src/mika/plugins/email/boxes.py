@@ -16,6 +16,7 @@ from mika.ports.mail import (
     AccountInfo,
     Contact,
     Draft,
+    File,
     Folder,
     Found,
     Mail,
@@ -84,6 +85,12 @@ class Boxes:
     async def get(self, ref: str) -> Mail | None:
         m = await self.port.get(ref)
         return m if m is not None and self._mine(m.account) else None
+
+    async def file(self, ref: str, part: str) -> File:
+        """Une pièce d'un mail de ces boîtes (son numéro), gardée ici ou relue sur le serveur ; ailleurs, absente."""
+        if not self._ref(ref):
+            raise FileNotFoundError(ref)
+        return await self.port.file(ref, part)
 
     def cached_one(self, ref: str) -> Mail | None:
         m = self.port.cached_one(ref)

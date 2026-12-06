@@ -64,7 +64,9 @@ def test_her_tools_are_offered_to_whoever_owns_a_box():
     assert not owns_a_box(NADIA, Kind.REPLY, None)  # une console qui juge sans ce qu'elle vit : personne
     from mika.plugins.email import EMAIL, owns_a_box_to_prepare, owns_a_box_to_use
     # chacun selon ce qu'il demande (ADR 0188) : préparer une réponse, ranger, sinon lire
-    wanted = {"email_draft": owns_a_box_to_prepare, "email_tidy": owns_a_box_to_use}
+    # poser une pièce sur l'établi est de la famille de l'établi, aux opérateurs seulement (ADR 0335) : avoir une boîte
+    # ne l'ouvre pas
+    wanted = {"email_draft": owns_a_box_to_prepare, "email_tidy": owns_a_box_to_use, "email_to_bench": None}
     assert all(t.owned is wanted.get(t.name, owns_a_box) for t in EMAIL.tools if t.owner_only)
 
 

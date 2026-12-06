@@ -46,6 +46,7 @@ from mika.kernel.guards import Guard
 from mika.kernel.registry import ArbitrationPolicy
 from mika.plugins.agenda import AGENDA
 from mika.plugins.bastion import BASTION
+from mika.plugins.bench import BENCH
 from mika.plugins.camera import CAMERA
 from mika.plugins.contacts import CONTACTS
 from mika.plugins.email import EMAIL
@@ -74,7 +75,7 @@ def faculties() -> list[Faculty[Any, Any]]:
     """Les facultés de Mika, puis ses plugins (M7)."""
     return [PRESENCE, IDENTITY, TRANSCRIPT, MEMORY, BODY, AFFECT, NEEDS, OTHERS, ATTENTION, SELF, EXPRESSION, SOCIAL,
             AGENCY, GOALS, PROJECTS, SHARES, ATTACHMENTS, EMAIL, RSS, CAMERA, FORGE, SENSORS, IMAGING, MCP, WEB,
-            WAKEUP, TEAMS, LOCATION, PHONE, TRIPS, CONTACTS, AGENDA, VAULT, BASTION]
+            WAKEUP, TEAMS, LOCATION, PHONE, TRIPS, CONTACTS, AGENDA, VAULT, BASTION, BENCH]
 
 
 def _reply_guard(frame: Frame, target: str | None, audience: Audience | None) -> Guard | None:
@@ -162,9 +163,9 @@ READING = (
     # ce qu'elle fait : ses buts, ses projets, ses réveils, ce qu'elle prépare pour sa propriétaire
     "goals", "projects", "wake_reports", "drafts", "teams_drafts", "phone_offers",
     # ce qui est en cours avec la personne en face : ce que ses apps et ses services ont rendu, ce qu'elle a fait sur
-    # ses machines (ADR 0333), ses dessins, ce qu'elle lui a envoyé, ce qu'elle a proposé dans ses agendas (ADR 0309),
-    # ce qu'elle lui a promis
-    "app_calls", "services", "servers", "dessins", "sent_files", "agenda_writes", "promises",
+    # ses machines (ADR 0333), ses commandes avec le réseau dans son établi (ADR 0335), ses dessins, ce qu'elle lui a
+    # envoyé, ce qu'elle a proposé dans ses agendas (ADR 0309), ce qu'elle lui a promis
+    "app_calls", "services", "servers", "bench_network", "dessins", "sent_files", "agenda_writes", "promises",
     # la personne en face : qui, ce qui vous lie, ce qu'elle en sait, sa vie, sa journée — ce qu'elle n'en sait pas
     # encore, puis ce que disent ses agendas (ADR 0309) —, les gens qu'on nomme
     "who", "crossed", "register", "stance", "about_person", "life", "their_day", "agenda_day", "acquainted",
@@ -209,7 +210,7 @@ def policies() -> dict[str, EpisodePolicy]:
                                                           "camera", "forge", "forge_apps", "self", "attention",
                                                           "social", "shares", "attachments", "imaging", "teams",
                                                           "location", "phone", "trips", "contacts", "agenda",
-                                                          "vault", "bastion", EXTERNAL}),
+                                                          "vault", "bastion", "bench", EXTERNAL}),
                                   core_bundles=REPLY_IN_HAND),
         Kind.INITIATIVE: EpisodePolicy(kind=Kind.INITIATIVE, role=Role.INITIATIVE, priority=1, lane="conversation",
                                        brief=initiative_brief, max_tokens=600, deadline_s=180.0,

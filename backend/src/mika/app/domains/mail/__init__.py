@@ -24,6 +24,8 @@ from mika.inspector.catalog import Destination, MenuLink
 
 MAIL = Domain(
     "mail",
+    # une pièce jointe se pose sur l'établi de qui est en face (``email_to_bench``, ADR 0335)
+    needs=("bench",),
     base=Base("mail", models="mika.adapters.mail.models",
               place="le courrier relevé, avec ses pièces jointes et ses images"),
     settings="mika.app.domains.mail.settings",

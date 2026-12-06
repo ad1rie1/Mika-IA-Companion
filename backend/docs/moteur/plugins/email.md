@@ -72,6 +72,8 @@ des réponses et envoie.
 - **Relever** (`email_fetch`) : tout de suite ; ce qui arrive est trié aussitôt.
 - **Ranger** (`email_tidy`) : lu, non lu, suivi, archivé, déplacé, corbeille. Crée le dossier au besoin
   (ADR 0248) ; les déplacements partent en un lot par boîte (ADR 0302).
+- **Poser une pièce jointe sur l'établi** (`email_to_bench`, ADR 0335) : une copie, dans la famille de l'établi
+  (`docs/moteur/plugins/bench.md`), pour un mail des boîtes de qui est en face.
 
 ## Écrire et envoyer (ADR 0132)
 

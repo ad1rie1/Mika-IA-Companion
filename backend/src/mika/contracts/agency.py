@@ -24,6 +24,7 @@ from mika.contracts import affect as affect_c
 from mika.contracts import agenda as agenda_c
 from mika.contracts import attention as attention_c
 from mika.contracts import bastion as bastion_c
+from mika.contracts import bench as bench_c
 from mika.contracts import email as email_c
 from mika.contracts import forge as forge_c
 from mika.contracts import goals as goals_c
@@ -74,10 +75,11 @@ SECOND_THOUGHTS = "second_thoughts"
 #: Prévenir d'un rendez-vous au délai que son agenda demande (``agenda.REMIND``, ADR 0309) : un rappel demandé, lui
 #: aussi — en réglant l'agenda plutôt qu'en mots. Faire passer à quelqu'un l'entrée du coffre que son propriétaire a
 #: accepté de lui confier (``vault.CARD_REASON``, ADR 0329) : ce qu'on lui a demandé de faire, accordé. Dire ce qu'a
-#: donné ce qu'elle a fait sur une machine après un accord (``bastion.DONE_REASON``, ADR 0333).
+#: donné ce qu'elle a fait sur une machine après un accord (``bastion.DONE_REASON``, ADR 0333), ou une commande avec
+#: le réseau dans l'établi de la personne (``bench.DONE_REASON``, ADR 0335).
 OWED = frozenset({goals_c.REMIND, memory_c.KEEP_PROMISE, imaging_c.DELIVER, imaging_c.COULD_NOT,
                   mcp_c.ANSWERED_REASON, forge_c.ANSWERED_REASON, wakeup_c.DONE, agenda_c.REMIND,
-                  vault_c.CARD_REASON, bastion_c.DONE_REASON})
+                  vault_c.CARD_REASON, bastion_c.DONE_REASON, bench_c.DONE_REASON})
 #: Ce qui **prévient** : ce qui ne peut pas attendre et regarde la personne au premier chef — un mail important
 #: arrivé pour sa propriétaire, un projet qu'elle lui a confié qui n'avance plus sans elle, ce qu'une de ses apps
 #: vient de trouver pour la personne que son projet concerne (ADR 0105). Prévenir n'est pas

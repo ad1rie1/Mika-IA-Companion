@@ -7,8 +7,8 @@ document, la transcription d'un vocal : `attachments.kept`), reliés à ce qu'el
 |---|---|
 | Faculté | `faculties/attachments/` |
 | Ports | `ports/preprocess.py` (perçus au bord) ; `attachments` (les octets) |
-| Outils | `attachments_search`, `attachment_open`, `attachment_link` |
-| Décisions | 0106, 0205, 0215, 0312 |
+| Outils | `attachments_search`, `attachment_open`, `attachment_link` ; `attachment_to_bench` (dans la famille de l'établi, ADR 0335) |
+| Décisions | 0106, 0205, 0215, 0312, 0335 |
 
 ## Les règles à ne pas casser
 

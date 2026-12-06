@@ -96,6 +96,7 @@ IMPLEMENTATIONS: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {
     ("ports/teams.py", "TeamsGate"): (("app/domains/teams/desk.py", "TeamsDesk"),),
     ("ports/teams.py", "TeamsKeys"): (("app/domains/teams/desk.py", "TeamsDesk"),),
     ("ports/vault.py", "VaultPort"): (("adapters/vault/store.py", "VaultStore"),),
+    ("ports/bench.py", "BenchPort"): (("adapters/bench/__init__.py", "BwrapBench"),),
     ("ports/bastion.py", "BastionPort"): (("adapters/bastion/store.py", "BastionStore"),),
     ("ports/bastion.py", "BastionHands"): (("app/domains/bastion/hands.py", "Hands"),),
     ("ports/bastion.py", "OpenSessions"): (("app/domains/bastion/sessions.py", "MemorySessions"),),

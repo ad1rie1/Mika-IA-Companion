@@ -26,6 +26,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from mika.contracts import attachments as c
+from mika.contracts import bench as bench_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.faculties.attachments.faculty import ATTACHMENTS, PORT, VECTOR_KIND
@@ -37,17 +38,21 @@ from mika.faculties.attachments.tables import (
     linked_knowledge,
     links,
     recent,
+    subjects_of,
 )
 from mika.kernel.faculty import ToolResult
 from mika.kernel.frame import Audience, Frame
+from mika.kernel.inspect import size_fr
+from mika.ports.bench import MAX_PLACED_BYTES
 from mika.ports.preprocess import Upload, cite, inert
 from mika.ports.shares import MAX_SHARE_BYTES
 from mika.vocab.days import when_fr
-from mika.vocab.episodes import CONVERSATIONAL, WORKING
+from mika.vocab.episodes import CONVERSATIONAL, WORKING, Kind
 from mika.vocab.knowledge import Known, lineage_of
 from mika.vocab.lineage import admits
 from mika.vocab.people import is_identifiable
 from mika.vocab.phrasebook import family, phrase
+from mika.vocab.rights import here_allowed
 from mika.vocab.words import fold, words
 
 BUNDLE = "attachments"
@@ -310,6 +315,48 @@ async def _look(ctx: Any, r: FileRow, question: str) -> str | None:
     if data is None:
         return None
     return await reader.look(Upload(r.name, r.mime, data), question)
+
+
+# ── Poser sur l'établi (ADR 0335) ─────────────────────────────────────────
+
+
+class ToBenchArgs(BaseModel):
+    piece: str = Field(min_length=1, max_length=200, description=phrase("attachments.tools.bench.piece"))
+
+
+@ATTACHMENTS.tool(bench_c.ATTACHMENT_TO_BENCH, acts=True, description=phrase("attachments.tools.bench.description"),
+                  label=phrase("attachments.tools.bench.label"), args=ToBenchArgs, bundle=bench_c.BUNDLE,
+                  episodes=[Kind.REPLY], max_calls_per_episode=4, owner_only=True)
+async def attachment_to_bench(args: ToBenchArgs, ctx: Any) -> Any:
+    """Poser la copie d'une pièce reçue sur l'établi de qui est en face : une pièce qu'elle peut rouvrir ici (le
+    verdict de sa mémoire), dont les octets sont encore là. La pièce gardée reste telle quelle."""
+    bench = ctx.ports.get(bench_c.PORT)
+    person = bench_c.person_here(ctx.frame)
+    if bench is None or not person \
+            or not here_allowed(ctx.frame, bench_c.BUNDLE, bench_c.ATTACHMENT_TO_BENCH, True):
+        return ToolResult(ok=False, content=phrase("attachments.tools.bench.not_here"))
+    store, port = ctx.ports.get("store"), ctx.ports.get(PORT)
+    here = Here(ctx.frame)
+    if store is None or port is None or here.aud is None:
+        return ToolResult(ok=False, content=phrase("attachments.tools.unavailable"))
+    r = _piece(here, store, args.piece)
+    if r is None:
+        return ToolResult(ok=False, content=phrase("attachments.tools.not_found"))
+    data = None if r.gone else await port.read(r.id, MAX_PLACED_BYTES + 1)
+    if data is None:
+        return ToolResult(ok=False, content=phrase("attachments.tools.bench.gone"))
+    if len(data) > MAX_PLACED_BYTES:
+        return ToolResult(ok=False, content=phrase("attachments.tools.bench.too_big", most=size_fr(MAX_PLACED_BYTES)))
+    bench.touch(person, ctx.frame.now)
+    try:
+        # qui l'a envoyée (son adresse, la personne derrière) : l'oublier vide l'établi où elle a été posée
+        rel = await bench.put(person, r.name, data,
+                              subjects=(r.handle, *subjects_of(store, [r.id]).get(r.id, ())))
+    except (OSError, ValueError) as exc:  # hors de l'établi, établi plein (``WorkshopFull`` est une ValueError)
+        return ToolResult(ok=False, content=phrase("attachments.tools.bench.refused", error=inert(str(exc), 300)))
+    placed = phrase("attachments.tools.bench.placed", path=inert(rel, 300), size=size_fr(len(data)))
+    note = bench_c.executable_note(r.name, data)
+    return placed + ("\n" + note if note else "")
 
 
 # ── Relier ────────────────────────────────────────────────────────────────

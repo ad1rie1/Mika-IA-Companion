@@ -10,12 +10,17 @@ toucher à la machine — l'atelier d'un projet, un serveur MCP lancé ici.
 - *Un dossier de plus, en lecture seule* (``read_only``, ADR 0260) : la vue de l'atelier d'un projet lu, montée dans
   l'atelier du lecteur ; le dépôt d'un projet lu, pour le git qui pose cette vue. Le programme le lit, il ne peut pas
   y écrire.
+- *Le verrou d'exécution* (``exec_lock``, ADR 0335) : dans la cage, avant la commande, un lanceur pose une règle
+  Landlock du noyau — seuls les programmes du système s'exécutent ; rien de ce que le dossier contient (un binaire
+  reçu, un script avec son ``#!``) ne se lance comme programme, même rendu exécutable. Un interpréteur du système le
+  lit encore (``python3 lire.py``). Sans Landlock, rien ne se lance (``landlock_abi``).
 
 Ce module ne lance rien : il construit des lignes de commande. Sans bubblewrap, rien ne se lance (pas de repli).
 """
 
 from __future__ import annotations
 
+import ctypes
 import ipaddress
 import os
 import re
@@ -135,3 +140,52 @@ def parse_addresses(listing: str) -> list[ipaddress.IPv4Address | ipaddress.IPv6
         except ValueError:
             continue
     return out
+
+
+#: les appels système de Landlock (les mêmes numéros sur toutes les architectures récentes)
+_LANDLOCK_CREATE, _LANDLOCK_ADD_RULE, _LANDLOCK_RESTRICT = 444, 445, 446
+#: le lanceur du verrou : ``python3 -I -S -c EXEC_LOCK <dossiers permis…> -- <commande…>``. Il ne fait confiance à
+#: rien du dossier courant (``-I`` : ni son ``sys.path``, ni l'environnement), et s'arrête plutôt que de lancer sans
+#: verrou.
+EXEC_LOCK = r"""
+import ctypes, os, struct, sys
+libc = ctypes.CDLL(None, use_errno=True)
+libc.syscall.restype = ctypes.c_long
+EXECUTE = 1
+cut = sys.argv.index("--")
+dirs, argv = sys.argv[1:cut], sys.argv[cut + 1:]
+ruleset = ctypes.create_string_buffer(struct.pack("=Q", EXECUTE), 8)  # handled_access_fs
+fd = libc.syscall(444, ruleset, ctypes.c_size_t(8), ctypes.c_uint32(0))
+if fd < 0:
+    sys.exit("verrou d'exécution impossible (Landlock)")
+for d in dirs:
+    try:
+        parent = os.open(d, os.O_PATH | os.O_CLOEXEC)
+    except OSError:
+        continue
+    rule = ctypes.create_string_buffer(struct.pack("=Qi", EXECUTE, parent), 12)  # allowed_access, parent_fd (packed)
+    if libc.syscall(445, ctypes.c_int(fd), ctypes.c_int(1), rule, ctypes.c_uint32(0)) != 0:
+        sys.exit("verrou d'exécution impossible (Landlock)")
+    os.close(parent)
+if libc.prctl(38, 1, 0, 0, 0) != 0 or libc.syscall(446, ctypes.c_int(fd), ctypes.c_uint32(0)) != 0:
+    sys.exit("verrou d'exécution impossible (Landlock)")
+os.close(fd)
+os.execv(argv[0], argv)
+"""
+
+
+def landlock_abi() -> int:
+    """La version de Landlock qu'offre le noyau (0 : aucune, le verrou d'exécution ne peut pas se poser)."""
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        libc.syscall.restype = ctypes.c_long
+        got = libc.syscall(_LANDLOCK_CREATE, None, ctypes.c_size_t(0), ctypes.c_uint32(1))  # …_VERSION
+    except (OSError, AttributeError):
+        return 0
+    return max(int(got), 0)
+
+
+def exec_lock(python: str) -> list[str]:
+    """Le début de la commande qui pose le verrou d'exécution : seuls les dossiers du système (``SYSTEM_DIRS``)
+    gardent le droit d'exécuter ; la commande suit, après ``--``."""
+    return [python, "-I", "-S", "-c", EXEC_LOCK, *SYSTEM_DIRS, "--"]
