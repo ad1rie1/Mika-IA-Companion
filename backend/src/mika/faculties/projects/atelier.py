@@ -502,7 +502,12 @@ async def ws_diff(args: ListArgs, ctx: Any) -> Any:
     if isinstance(got, str):
         return got
     p, port = got
-    diff = await port.diff(p.id)
+    if (seen := view_target(p, args.path)) is not None:  # une vue n'a rien de changé : c'est un commit
+        return ToolResult(ok=False, content=phrase("projects.workshop.diff_view", id=seen[0]))
+    try:
+        diff = await port.diff(p.id, args.path)
+    except OutsideWorkshop as exc:
+        return ToolResult(ok=False, content=phrase("projects.workshop.refused", error=exc))
     history = await port.log(p.id, 8)
     return (diff or phrase("projects.workshop.unchanged")) \
         + ("\n\n" + phrase("projects.workshop.history") + "\n" + history if history else "")

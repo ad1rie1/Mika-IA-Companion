@@ -168,9 +168,11 @@ class Atelier:
     async def pending(self, project: int) -> list[str]:
         return list(dict.fromkeys(self.dirty.get(project, [])))
 
-    async def diff(self, project: int) -> str:
+    async def diff(self, project: int, path: str = "") -> str:
+        self._check(path)
+        prefix = path.strip().strip("/") if path.strip() not in ("", ".", "./") else ""
         return "".join(f"diff --git a/{p} b/{p}\n+++ b/{p}\n+{self.files[project][p][:40]}\n"
-                       for p in self.dirty.get(project, []))
+                       for p in self.dirty.get(project, []) if not prefix or p == prefix or p.startswith(prefix + "/"))
 
     async def log(self, project: int, n: int = 10, *, offset: int = 0) -> str:
         rows = list(reversed(self.commits_.get(project, [])))[offset:offset + n]

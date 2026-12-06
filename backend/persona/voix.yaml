@@ -5663,7 +5663,7 @@ projects:
     refused: "Refusé : {error}"
     list: Lister les fichiers du projet (ou d'un de ses dossiers), les plus proches de la racine d'abord.
     list_label: Lister les fichiers d'un projet
-    list_path: "un dossier du projet (vide : tout le projet)"
+    list_path: "un dossier ou un fichier du projet (vide : tout le projet)"
     empty: (le dossier est vide)
     read: >-
       Lire un fichier du projet, ses lignes numérotées (le numéro, une tabulation, la ligne) : à partir d'une ligne
@@ -5750,8 +5750,12 @@ projects:
       garde ce qui doit rester, retire les marques (ws_edit ou ws_write), vérifie que tout tient, puis conclus par
       report_run, qui enregistre. « fait » se refusera tant qu'une marque reste.
     take_base_stowed: " Ce qui n'était pas encore enregistré a d'abord été rangé (commit {sha})."
-    diff: Relire ce qui a changé depuis le dernier enregistrement, et l'historique.
+    diff: >-
+      Relire ce qui a changé depuis le dernier enregistrement (tout le projet, ou un dossier, un fichier : path), et
+      l'historique.
     diff_label: Relire ce qui a changé dans un projet
+    # un chemin d'une vue (liens/<n>/). {id} : le numéro du projet lu
+    diff_view: "La vue de l'atelier du projet n° {id} est un commit, en lecture seule : rien n'y a changé."
     unchanged: (rien de changé depuis le dernier enregistrement)
     # suivi de l'historique (les derniers enregistrements), après une ligne vide
     history: "Historique :"

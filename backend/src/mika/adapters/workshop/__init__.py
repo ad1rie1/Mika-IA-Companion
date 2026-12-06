@@ -486,7 +486,9 @@ class BwrapWorkshop:
         try:
             st = os.lstat(start)
         except OSError:
-            return []
+            if str(path or ".").strip() in (".", "./", ""):
+                return []  # un atelier pas encore ouvert : vide
+            raise FileNotFoundError(f"{path} n'existe pas dans {self.place}") from None
         if not stat.S_ISDIR(st.st_mode):
             return [_entry(self._rel(project, start), st)]
         listed = await self._listed(project)
@@ -529,7 +531,8 @@ class BwrapWorkshop:
         shown = view_entry if prefix else str
         out = [shown(_entry(prefix + rel, st)) for _, rel, st in rows[: self.max_tree]]
         if len(rows) > self.max_tree:
-            out.append(f"[… liste coupée à {self.max_tree} entrées sur {len(rows)} …]")
+            out.append(f"[… liste coupée à {self.max_tree} entrées sur {len(rows)} : liste un dossier pour voir le "
+                       "reste …]")
         return out
 
     def _walk(self, base: Path, start: Path) -> list[tuple[int, str, os.stat_result]]:
@@ -960,14 +963,21 @@ class BwrapWorkshop:
         # relecture, un envoi) n'a qu'une forme — l'abrégé n'est qu'un affichage (ADR 0277)
         return await self.head(project)
 
-    async def diff(self, project: int) -> str:
+    async def diff(self, project: int, path: str = "") -> str:
         """Ce qui a changé depuis le dernier enregistrement : le diff des fichiers suivis, puis les fichiers nouveaux
-        (que ``git diff`` ne montre pas)."""
+        (que ``git diff`` ne montre pas) — sous ``path`` s'il est dit. Un diff coupé le dit, et dit comment lire le
+        reste : par dossier ou par fichier."""
+        rel = self._rel(project, self.path(project, path)) if path.strip() not in ("", ".", "./") else ""
         if not self._has_git(project):
             return ""
-        r = await self._git(project, "diff", "HEAD", "--stat", "-p")
+        scope = ("--", f":(literal){rel}") if rel else ()
+        r = await self._git(project, "-c", "core.quotepath=off", "diff", "HEAD", "--stat", "-p", *scope)
         new = [p[3:] for p in await self._status(project) if p.startswith("??")]
+        new = [n for n in new if not rel or n == rel or n.startswith(rel.rstrip("/") + "/")]
         text = r.stdout if r.ok else ""
+        if r.ok and r.truncated:
+            text += f"\n[… le diff est plus long : relis-le dossier par dossier ou fichier par fichier ({self.tools}diff " \
+                    "avec path) …]"
         if new:
             text += ("\n" if text else "") + "Fichiers nouveaux, pas encore enregistrés :\n" + \
                 "\n".join(f"+ {n}" for n in new[:200])

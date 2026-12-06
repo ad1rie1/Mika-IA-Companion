@@ -426,3 +426,23 @@ def test_a_search_with_many_hits_shows_some_and_counts_them_all(tmp_path):
     (bare.folder(2) / "node_modules").mkdir()
     (bare.folder(2) / "node_modules" / "b.js").write_text("main()\n")
     assert go(bare.search(2, "main")).lines == ("a.py:1:main()",)
+
+
+@needs_bwrap
+def test_a_diff_follows_its_path_and_a_missing_folder_is_not_an_empty_one(tmp_path):
+    ws = BwrapWorkshop(tmp_path)
+    go(ws.write(1, "src/app.py", "a = 1\n"))
+    go(ws.write(1, "docs/lisez-moi.md", "bonjour\n"))
+    assert go(ws.commit(1, "premier pas"))
+    go(ws.write(1, "src/app.py", "a = 2\n"))
+    go(ws.write(1, "docs/lisez-moi.md", "bonsoir\n"))
+    go(ws.write(1, "src/neuf.py", "b = 1\n"))
+    whole, src = go(ws.diff(1)), go(ws.diff(1, "src"))
+    assert "lisez-moi" in whole and "a = 2" in whole and "src/neuf.py" in whole
+    assert "a = 2" in src and "src/neuf.py" in src and "lisez-moi" not in src and "bonsoir" not in src
+    assert "app.py" not in go(ws.diff(1, "docs/lisez-moi.md"))
+    with pytest.raises(OutsideWorkshop):
+        go(ws.diff(1, "../projet-2"))
+    with pytest.raises(FileNotFoundError):
+        go(ws.tree(1, "nulle-part"))
+    assert go(ws.tree(9)) == []  # un atelier pas encore ouvert est vide, pas absent
