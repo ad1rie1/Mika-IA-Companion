@@ -444,6 +444,25 @@ def test_pushing_from_the_console_goes_at_once_and_hers_waits_for_approval(tmp_p
     assert [(v.capability, v.context) for v in pending] == [("projects.push", project_target(project.id))]
 
 
+def test_her_push_during_a_run_says_it_takes_the_last_commit_not_her_work_since(tmp_path):
+    from mika.faculties.projects.atelier import PushArgs, project_push
+
+    atelier = Atelier(token="ghp_secret")
+
+    async def scenario(kernel, llm):
+        pid = await create(kernel, "p1", title="Outils", objectives="Écrire l'outil",
+                           remote="https://github.com/moi/outils.git", branch="dev", reread="never")
+        await atelier.write(pid, "outil.py", "print(1)\n")
+        await atelier.commit(pid, "première version")
+        await atelier.write(pid, "outil.py", "print(2)\n")  # son travail de cette exécution, pas encore enregistré
+        ctx = _context(kernel, "project_push", Kind.WORK, project_target(pid), Audience(owner=True))
+        return await project_push(PushArgs(why="la première version"), ctx), await atelier.head(pid)
+
+    said, head = live(tmp_path, scenario, atelier=atelier)
+    assert said.endswith(phrase("projects.workshop.push_without", sha=head[:12], title="première version",
+                                files="1 fichier changé"))
+
+
 def test_pushing_without_a_token_fails_saying_so(tmp_path):
     async def scenario(kernel, llm):
         pid = await create(kernel, "p1", title="Outils", objectives="Écrire l'outil",

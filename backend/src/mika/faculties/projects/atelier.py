@@ -619,19 +619,21 @@ async def project_push(args: PushArgs, ctx: Any) -> Any:
         if (refused := await take_atelier(ctx, p, ctx.ports.get("workshop"))) is not None:
             return refused
         decides = decider(ctx.frame, p)
+        unsaved = await _unsaved(ctx, p, strand=True)
         done, draft = await push_draft(ctx, p, args.why.strip(), decider=decides)
         if draft is not None:
             commit = await ctx.propose(draft)
             if decides or not p.approval:
                 return await settled(ctx, commit.seqs[-1],
-                                     done=lambda out: phrase("projects.strand.push_done", out=out))
-            return phrase("projects.strand.push_proposed")
+                                     done=lambda out: phrase("projects.strand.push_done", out=out) + unsaved)
+            return phrase("projects.strand.push_proposed") + unsaved
         # dits pour le fil : rien ne suit de lui-même, et rien n'y relit
         if done == "pending":
             return ToolResult(ok=False, content=phrase("projects.strand.push_pending"))
         if done == "unreviewed":
             return ToolResult(ok=False, content=phrase("projects.strand.push_unreviewed"))
     else:
+        unsaved = await _unsaved(ctx, p, strand=False)
         done = await propose_push(ctx, p, args.why.strip())
     if done == "nothing":
         return ToolResult(ok=False, content=phrase("projects.workshop.nothing"))
@@ -641,7 +643,22 @@ async def project_push(args: PushArgs, ctx: Any) -> Any:
         return ToolResult(ok=False, content=phrase("projects.workshop.push_base"))
     if done == "unreviewed":  # rien ne sort d'elle-même sans verdict favorable pour ce commit (ADR 0276)
         return ToolResult(ok=False, content=phrase("projects.workshop.push_unreviewed"))
-    return phrase("projects.workshop.push_proposed") if p.approval else phrase("projects.workshop.push_sent")
+    return (phrase("projects.workshop.push_proposed") if p.approval else phrase("projects.workshop.push_sent")) \
+        + unsaved
+
+
+async def _unsaved(ctx: Any, p: Project, *, strand: bool) -> str:
+    """Un envoi prend le dernier enregistrement, jamais ce qui a changé depuis : dit, pour qu'elle ne croie pas son
+    travail en cours parti (vide : rien n'attend d'être enregistré)."""
+    port = ctx.ports.get("workshop")
+    left = await port.pending(p.id) if port is not None and port.exists(p.id) else []
+    if not left:
+        return ""
+    sha, title = await pinned(port, p.id)
+    files = plural(len(left), "fichier changé", "fichiers changés")
+    if strand:
+        return " " + phrase("projects.strand.push_without", sha=sha[:12], title=title[:120], files=files)
+    return " " + phrase("projects.workshop.push_without", sha=sha[:12], title=title[:120], files=files)
 
 
 async def _network_here(ctx: Any, p: Project, args: NetworkArgs, level: int) -> Any:

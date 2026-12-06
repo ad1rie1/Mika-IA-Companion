@@ -4784,6 +4784,11 @@ projects:
     commit_nothing_named: "Rien à enregistrer dans {files} : rien n'y a changé depuis le dernier enregistrement."
     # {sha} : l'empreinte courte ; {branch} : la branche
     committed: "Enregistré : commit {sha}, sur la branche « {branch} »."
+    # après un envoi, quand l'atelier a changé depuis son dernier enregistrement. {sha}, {title} : le commit qui part ;
+    # {files} : « 3 fichiers changés »
+    push_without: >-
+      Ce qui part, c'est le dernier enregistrement : le commit {sha} (« {title} »). Tes {files} depuis n'en font pas
+      partie : enregistre-les (ws_commit), puis propose un nouvel envoi.
     # après un enregistrement de quelques fichiers. {count} : ce qui reste changé sans être enregistré (« 2 fichiers »)
     commit_left: "Encore à enregistrer : {count}."
     # {why} : la raison que donne l'atelier
@@ -5803,6 +5808,12 @@ projects:
     push_unreviewed: "Refusé : ce projet fait relire son travail avant qu'il sorte, et aucune relecture n'a dit bon pour ce commit. L'envoi se proposera après elle, quand l'objectif sera conclu."
     push_proposed: "Envoi proposé : un opérateur doit l'approuver."
     push_sent: Envoi lancé.
+    # après un envoi, quand l'atelier a changé depuis son dernier enregistrement. {sha}, {title} : le commit qui part ;
+    # {files} : « 3 fichiers changés »
+    push_without: >-
+      Ce qui part, c'est le dernier enregistrement : le commit {sha} (« {title} »). Tes {files} depuis n'en font pas
+      partie : ton compte rendu les enregistre (et les envoie de lui-même, si le projet le fait), sinon propose un
+      envoi à ta prochaine exécution.
     # La vue de l'atelier d'un projet que celui-ci lit (liens/<n>/, ADR 0260). {id} : le numéro du projet lu.
     # ce que ws_list ajoute à la racine de l'atelier pour chaque vue ouverte. {path} : liens/<n>/
     view_entry: "{path} (la vue de l'atelier du projet n° {id} : en lecture seule)"
