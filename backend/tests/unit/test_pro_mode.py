@@ -212,6 +212,19 @@ def _ran(outside_calls: int | None, *, capped: bool = True) -> list[tuple[str, b
     return [(r.name, r.ok) for r in got.records]
 
 
+def test_a_capped_call_says_its_cap_and_what_to_do_next():
+    """« plafond atteint » seul laissait le modèle redemander le même appel : le refus dit combien il en a eu, que
+    les suivants ne partiront pas, et par où avancer."""
+    tools = {"create_project": _tool("create_project", 1, outside=False)}
+    calls = (ToolCall("p1", "create_project", {}), ToolCall("p2", "create_project", {}))
+    gateway = _Stub(LLMResponse("", tool_calls=calls), LLMResponse("fini"))
+    got = asyncio.run(run_tool_loop(gateway, LLMRequest(role="pro", call_id="e#0", system_stable=""), tools,
+                                    lambda spec, cid: None, max_turns=3))
+    refused = got.records[-1]
+    assert not refused.ok
+    assert refused.result == phrase("runtime.tools.refused.capped", name="create_project", limit="1 appel")
+
+
 def test_a_service_is_tried_with_every_filter_and_the_pro_mode_has_no_cap_at_all():
     """Éprouver une API, c'est appeler le même outil avec chaque filtre : au quatrième appel de ``devis_list``, le
     plafond de son serveur (3 par défaut) l'arrêtait à mi-chemin. Une exécution de projet le relève à ses 24 tours

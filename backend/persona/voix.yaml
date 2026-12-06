@@ -9819,7 +9819,10 @@ runtime:
     refused:
       # {name} : le nom de l'outil
       unknown: "outil inconnu : {name}"
-      capped: "{name} : plafond d'appels atteint pour cet épisode"
+      # {limit} : son plafond dans cet épisode, déjà atteint (« 8 appels »)
+      capped: >-
+        {name} n'est pas parti : son plafond dans cette séance, {limit}, est atteint, et les appels suivants ne
+        partiront pas non plus. Avance avec ce que tu as déjà, par un autre outil, ou conclus.
       not_json: "arguments illisibles : ce n'était pas du JSON valide"
       # {errors} : ce que la validation reproche (technique)
       invalid: "arguments illisibles : {errors}"

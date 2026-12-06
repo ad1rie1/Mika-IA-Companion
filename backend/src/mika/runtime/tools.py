@@ -56,6 +56,7 @@ from mika.kernel.events import Draft, Origin
 from mika.kernel.faculty import ToolResult, ToolSpec, schema_of
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard, combine
+from mika.kernel.inspect import plural
 from mika.kernel.prompt import TRIM_MARK, cited, neutral
 from mika.kernel.schema import problems as schema_problems
 from mika.ports.delivery import NOTE, TOOL_END, TOOL_START
@@ -502,7 +503,8 @@ async def _loop(
             if spec.outside and limit is not None and outside_calls is not None:
                 limit = max(limit, outside_calls)  # un mode qui éprouve un service le relève, jamais ne l'abaisse
             if limit is not None and counts.get(call.name, 0) >= limit:
-                outputs.append(await _refuse(watch, call, phrase("runtime.tools.refused.capped", name=call.name), result))
+                outputs.append(await _refuse(watch, call, phrase("runtime.tools.refused.capped", name=call.name,
+                                                                 limit=plural(limit, "appel", "appels")), result))
                 continue
             args, refused = checked_args(spec, call.args)
             if refused:
