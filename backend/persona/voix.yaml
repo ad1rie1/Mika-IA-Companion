@@ -7563,9 +7563,12 @@ forge:
       invalid: 'Invalide : une action doit rendre {"ok": vrai|faux, "message": "…"}.'
     logs:
       # L'outil forge_logs.
-      description: Le journal d'une app.
+      description: "Le journal d'une app : ses dernières lignes (lines : combien, 30 par défaut, 500 au plus)."
       label: Lire le journal d'une de ses apps
+      lines: "combien de ses dernières lignes lire (30 par défaut, 500 au plus)"
       empty: (journal vide)
+      # en tête d'un journal plus long que ce qui en est lu. {shown} : combien de lignes sont montrées
+      more: "(… ses {shown} dernières lignes : il en a d'autres avant — lines pour remonter plus haut)"
     command:
       # L'outil forge_command.
       description: >-

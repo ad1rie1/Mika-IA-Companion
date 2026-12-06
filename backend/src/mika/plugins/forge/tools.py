@@ -96,8 +96,16 @@ class NoArgs(BaseModel):
     pass
 
 
+#: le journal d'une app lu par forge_logs : ses dernières lignes, par défaut et au plus
+LOGS_LINES, LOGS_LINES_MAX = 30, 500
+
+
 class AppArgs(BaseModel):
     app: str = Field(min_length=2, max_length=31)
+
+
+class LogsArgs(AppArgs):
+    lines: int = Field(default=LOGS_LINES, ge=1, le=LOGS_LINES_MAX, description=phrase("forge.tools.logs.lines"))
 
 
 class WriteArgs(BaseModel):
@@ -643,13 +651,18 @@ async def _test_screen(port: Any, app: str, method: str, raw: dict[str, Any], se
 
 
 @FORGE.tool("forge_logs", description=phrase("forge.tools.logs.description"),
-            label=phrase("forge.tools.logs.label"), args=AppArgs, bundle=BUNDLE,
+            label=phrase("forge.tools.logs.label"), args=LogsArgs, bundle=BUNDLE,
             episodes=BUILD, owner_only=True)
-async def forge_logs(args: AppArgs, ctx: Any) -> Any:
+async def forge_logs(args: LogsArgs, ctx: Any) -> Any:
     port = forge_port(ctx)
     if port is None or not _may_build(ctx):
         return _refused(ctx)
-    return _nothing("\n".join(port.logs(args.app, 30)) or phrase("forge.tools.logs.empty"))
+    rows = port.logs(args.app, args.lines + 1)  # une de plus : de quoi savoir s'il y en a d'autres avant
+    if not rows:
+        return _nothing(phrase("forge.tools.logs.empty"))
+    shown = rows[-args.lines:]
+    more = [phrase("forge.tools.logs.more", shown=len(shown))] if len(rows) > args.lines else []
+    return _nothing("\n".join([*more, *shown]))
 
 
 @FORGE.tool("forge_command", acts=True, description=phrase("forge.tools.command.description"),
