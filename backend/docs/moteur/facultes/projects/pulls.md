@@ -28,7 +28,8 @@ suit, lit sa CI ; seule une personne la fusionne. Entrée : `docs/moteur/faculte
   fusionne pas (`merge.UNCHECKED`).
 - **Un commit n'a qu'une forme au journal**, son identifiant complet ; seul l'affichage le raccourcit (ADR 0277).
 - **Ce que l'hôte dit est le texte d'un inconnu**, cité dans la section non fiable `project_pull` ; seul qui a un rôle
-  sur le dépôt y demande ou y lève des changements (ADR 0278).
+  sur le dépôt y demande ou y lève des changements (ADR 0278). Une demande de changements arrive avec les remarques
+  que sa relecture a posées sur des lignes du diff (« chemin:ligne — texte »), là où elle dit souvent tout.
 
 ## Le cycle (ADR 0274, 0275, 0280)
 

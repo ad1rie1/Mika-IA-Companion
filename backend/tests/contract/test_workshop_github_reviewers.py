@@ -158,3 +158,25 @@ def test_reviews_and_comments_are_read_from_their_end_not_from_their_first_page(
     # le commentaire cité est le dernier écrit, pas le dernier de la première page
     many = [comment("adrien-gh", OWNER, f"Remarque {n}.") for n in range(github.COMMENTS_READ + 3)]
     assert read(comments=many, state="closed").said == f"Remarque {github.COMMENTS_READ + 2}."
+
+
+def test_a_request_for_changes_brings_the_remarks_it_left_on_lines_of_the_diff():
+    # une relecture qui ne dit que « voir mes remarques » : tout ce qu'elle demande est sur les lignes
+    asked = {**review("adrien-gh", OWNER, "CHANGES_REQUESTED", 12, "Voir mes remarques."), "id": 77}
+    lines = [{"path": "src/calc.py", "line": 12, "body": "Ce cas n'est pas testé."},
+             {"path": "src/calc.py", "line": None, "original_line": 30, "body": "Nom   trompeur.\nRenomme-le."},
+             {"path": "README.md", "body": ""}]  # sans texte : rien à dire
+    lists = {PULLS: [pr()], REVIEWS: [asked], COMMENTS: [], f"{REVIEWS}/77/comments": lines}
+    got = asyncio.run(GitHubRepos(lambda: TOKEN, client=hub(lists)).pull(URL, WORK))
+    assert got.review == REVIEW_CHANGES and got.said_by == "adrien-gh"
+    assert got.said.splitlines() == ["Voir mes remarques.", "src/calc.py:12 — Ce cas n'est pas testé.",
+                                     "src/calc.py:30 — Nom trompeur. Renomme-le."]
+    # une relecture sans texte, toute en remarques de lignes : ses remarques, pas le commentaire d'un autre
+    silent = {**asked, "body": ""}
+    lists = {PULLS: [pr()], REVIEWS: [silent], COMMENTS: [comment("adrien-gh", OWNER, "Autre chose.")],
+             f"{REVIEWS}/77/comments": lines[:1]}
+    got = asyncio.run(GitHubRepos(lambda: TOKEN, client=hub(lists)).pull(URL, WORK))
+    assert got.said == "src/calc.py:12 — Ce cas n'est pas testé."
+    # leurs remarques illisibles : le texte de la relecture reste
+    lists = {PULLS: [pr()], REVIEWS: [asked], COMMENTS: []}
+    assert asyncio.run(GitHubRepos(lambda: TOKEN, client=hub(lists)).pull(URL, WORK)).said == "Voir mes remarques."

@@ -107,6 +107,8 @@ _SHA = re.compile(r"^[0-9a-f]{4,40}$")
 #: les relectures et les commentaires relus pour dire où en est une pull request : par page, et combien de pages,
 #: en partant de la fin (les plus récents)
 REVIEWS_READ, COMMENTS_READ = 50, 50
+#: les commentaires de lignes d'une relecture qui demande des changements : combien au plus, et la longueur de chacun
+LINE_REMARKS_MAX, LINE_REMARK_MAX = 12, 300
 PAGES_READ = 3
 #: qui a un rôle sur le dépôt, tel que GitHub le dit de l'auteur d'une relecture ou d'un commentaire
 #: (``author_association``) : son propriétaire, un membre de l'organisation qui le possède, un collaborateur. Tout
@@ -429,7 +431,8 @@ class GitHubRepos:
         """Ce que l'hôte dit d'une pull request (ADR 0278). Ouverte : des changements y sont demandés quand un
         relecteur **qui a un rôle sur le dépôt** en demande dans sa dernière relecture qui tranche — une approbation
         de lui, ou sa relecture écartée, les lève ; celle d'un autre non, et celle d'un compte sans rôle ne demande
-        ni ne lève rien. Ce qu'il en dit : le texte de la plus récente de ces demandes, sinon le dernier commentaire
+        ni ne lève rien. Ce qu'il en dit : le texte de la plus récente de ces demandes et ses commentaires de lignes
+        (``_review_lines``), sinon le dernier commentaire
         de qui a un rôle ; fermée sans qu'aucun d'eux ait rien dit, son dernier commentaire tout court, donné pour
         celui d'un compte sans rôle. Toujours le texte d'un inconnu, borné."""
         review, said, by, when, role = "", "", "", 0, False
@@ -445,6 +448,7 @@ class GitHubRepos:
                 who, last = max(asked, key=lambda x: _at(x[1].get("submitted_at")))
                 review, when = REVIEW_CHANGES, _at(last.get("submitted_at"))
                 said, by, role = _line(last.get("body"), PULL_SAID_MAX), who, True
+                said = "\n".join(x for x in (said, *await self._review_lines(client, base, found.number, last)) if x)
         if not said and (review or found.state == PULL_CLOSED):
             comments = [x for x in await self._recent(client, f"{base}/issues/{found.number}/comments",
                                                       COMMENTS_READ) if isinstance(x, dict)]
@@ -457,6 +461,29 @@ class GitHubRepos:
         # sans mots, personne à nommer
         return replace(found, review=review, review_at=when, said=said, said_by=by if said else "",
                        said_role=bool(said) and role)
+
+    async def _review_lines(self, client: httpx.AsyncClient, base: str, number: int,
+                            review: Mapping[str, Any]) -> list[str]:
+        """Les commentaires qu'une relecture a posés sur des lignes de son diff : souvent tout ce qu'elle demande, quand
+        son texte ne dit que « voir les commentaires ». « chemin:ligne — texte », bornés, ``LINE_REMARKS_MAX`` au
+        plus, dans l'ordre du diff ; une lecture refusée n'en dit aucun (le texte de la relecture reste)."""
+        rid = review.get("id")
+        if not isinstance(rid, int) or isinstance(rid, bool):
+            return []
+        try:
+            got = await self._get(client, f"{base}/pulls/{number}/reviews/{rid}/comments",
+                                  {"per_page": LINE_REMARKS_MAX})
+        except Refused:
+            return []
+        out = []
+        for c in got if isinstance(got, list) else []:
+            body = _line(c.get("body"), LINE_REMARK_MAX) if isinstance(c, dict) else ""
+            if not body:
+                continue
+            path, line = _line(c.get("path"), 200), c.get("line") or c.get("original_line")
+            where = f"{path}:{line}" if path and isinstance(line, int) else path
+            out.append(f"{where} — {body}" if where else body)
+        return out[:LINE_REMARKS_MAX]
 
     async def _find(self, client: httpx.AsyncClient, owner: str, name: str, head: str) -> Pull:
         base, page = f"/repos/{owner}/{name}", f"https://{HOST}/{owner}/{name}"
