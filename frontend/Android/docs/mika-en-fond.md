@@ -11,7 +11,7 @@ si elle est fâchée), bâille fatiguée et s'endort la nuit (lumière bleue, é
 | La scène, les portraits | `app/src/main/java/fr/qwartz/mika/data/avatar/` (`AvatarDirector` : la scène et le salut), `app/src/main/java/fr/qwartz/mika/ui/avatar/AvatarBackdrop.kt` |
 | Le modèle | `tools/vrm_mobile.py` |
 | Les studios | `app/src/debug/java/fr/qwartz/mika/studio/` |
-| Décisions | 0065, 0067, 0252, 0319 |
+| Décisions | 0065, 0067, 0252, 0319, 0338 |
 
 ## Les règles à ne pas casser
 
@@ -63,4 +63,5 @@ adb shell am start -n fr.qwartz.mika.debug/fr.qwartz.mika.studio.AvatarStudioAct
 ```
 
 Son corps, ses gestes et son visage sont portés en Kotlin pur de l'ancien client web en 3D (le tag git `avant-menage`,
-ADR 0319) et testés sur la JVM : ils n'ont plus de jumeau à suivre.
+ADR 0319) et testés sur la JVM. Ils ont un jumeau dans le client web, `frontend/Web/src/mika/avatar/` (ADR 0338) :
+une règle changée ici se change là-bas, dans le même lot.

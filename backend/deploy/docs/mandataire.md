@@ -109,9 +109,10 @@ sudo env VITE_BACKEND_ORIGIN= npm run build         # → frontend/Web/dist/ ; �
 `sudo env` pose la variable vide après `sudo`, qui vide l'environnement : posée
 devant `sudo`, elle se perdrait, et le client parlerait à `localhost:8001`.
 
-`vite build` n'embarque ni ses polices, ni ses portraits, ni sa VRM : le mandataire
-sert ces trois chemins à côté de `dist/`, depuis le dépôt (`frontend/Web/README.md`,
-« Ce qui est lu ailleurs ») — `/ext/fonts/`, `/ext/avatar/` et `/ext/models/`. Les
+`vite build` n'embarque ni ses polices, ni ses portraits, ni sa VRM, ni ses mouvements :
+le mandataire sert ces chemins à côté de `dist/`, depuis le dépôt (`frontend/Web/README.md`,
+« Ce qui est lu ailleurs ») — `/ext/fonts/`, `/ext/avatar/`, `/ext/models/`, `/ext/motions/`
+et `/ext/animations/` (les mouvements de l'atelier et leur manifeste, versionnés). Les
 portraits et la VRM sont sous licence, hors du dépôt : copie-les dans
 `frontend/Android/app/src/main/assets/avatar/` et `frontend/Assets/models/`
 (sans eux, ses ronds restent à leur couleur et son portrait remplace sa VRM). Le
@@ -130,6 +131,14 @@ mika.example:8443 {
     }
     handle_path /ext/models/* {
         root * /opt/mika/frontend/Assets/models
+        file_server
+    }
+    handle_path /ext/motions/* {
+        root * /opt/mika/frontend/Assets/atelier/motions
+        file_server
+    }
+    handle_path /ext/animations/* {
+        root * /opt/mika/frontend/Assets/animations
         file_server
     }
     @server path /api/* /auth/* /ws /ws/* /files/* /admin /admin/* /inspecteur /inspecteur/* /health

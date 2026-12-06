@@ -1,0 +1,526 @@
+/**
+ * Mika dans son coin, de bout en bout — l'équivalent, pour le buste du client web, d'`AvatarController.kt`
+ * (Android). Pur : ni three-vrm ni DOM ; `vrm.ts` lui donne ce qui arrive et pose ce qu'il rend.
+ *
+ * Ce qui arrive (les signaux du store, `store.ts::MikaCue`) :
+ *  - son humeur (`feel`) : une réplique peut déclencher un geste, une dérive change seulement la posture
+ *    (`gestures.ts`, ADR 0067) ; le visage la montre toujours (`FaceDriver`) ;
+ *  - une bulle qu'elle dit (`say`) : sa bouche la prononce au rythme d'une parole posée, sa tête bat les temps
+ *    forts, ses `[LAUGH]` et `[SIGH]` deviennent un rire ou un soupir quand la parole y arrive ; la bulle suivante
+ *    l'interrompt (ce qu'on voit est ce qu'elle dit) ;
+ *  - le message qu'on vient d'envoyer (`read`) : elle le lit, les yeux baissés, puis hoche la tête ;
+ *  - la frappe de la personne (`listen`) : elle la regarde ;
+ *  - « Mika écrit… » (`setReplyPending`) : le regard part en haut et de côté, et si cela dure, la main au menton ;
+ *  - les retrouvailles (`greet`) : un coucou ou un hochement ;
+ *  - son sommeil et son énergie : les yeux fermés, la tête basse ; fatiguée, des bâillements.
+ *
+ * Ce qu'il rend, à chaque image (`frame`) : la pose du corps (les mouvements de l'atelier, `null` sans eux), un port
+ * de tête à ajouter (tangage > 0 baisse le menton, lacet > 0 tourne vers SA gauche, roulis > 0 penche le haut vers
+ * sa droite), ce que la tête doit à son attention (`attention.ts`, que `vrm.ts` mesure), le regard, et les poids des
+ * morphoses du visage.
+ */
+import { AROUSAL as AROUSAL_OF } from "./affect";
+import { Animator } from "./animator";
+import type { AttentionIntent } from "./attention";
+import { BodyMachine, SLEEP_YAWN_CLIP } from "./bodyMachine";
+import { EMPTY_MANIFEST, type ClipManifest } from "./clipManifest";
+import type { FaceDriver } from "./faceDriver";
+import { CUE_GESTURE, decideGesture } from "./gestures";
+import { baseName, type MotionClip, type Pose } from "./motionClip";
+import { cues as speechCues, plan as speechPlan, type SpeechBeat } from "./speechBeats";
+import { charsPerSecond, SPEECH_TAIL_S } from "./utterance";
+
+export interface Mood {
+  emotion: string;
+  intensity: number;
+  blend: ReadonlyArray<{ emotion: string; weight: number }>;
+}
+
+export interface HeadOffset {
+  pitch: number;
+  yaw: number;
+  roll: number;
+}
+
+export interface Gaze {
+  /** 1 : sur la personne (le pointeur) ; 0 : vers `yaw`, `pitch` (rad, dans son repère : lacet vers sa gauche, tangage vers le bas). */
+  onViewer: number;
+  yaw: number;
+  pitch: number;
+}
+
+export interface Frame {
+  pose: Pose | null;
+  /** Le port de tête à ajouter au mouvement, réparti entre le cou et la tête par `vrm.ts`. */
+  head: HeadOffset;
+  /** Ce que sa tête doit à son regard (`attention.ts`) ; `null` endormie. */
+  attention: AttentionIntent | null;
+  gaze: Gaze;
+  /** Le gonflement de la poitrine, 0…1, une fois le mouvement posé (sans mouvement, il porte tout le souffle). */
+  breath: number;
+  morphs: ReadonlyMap<string, number>;
+}
+
+/** Le temps de lire un message (s) : un coup d'œil pour trois mots, quelques secondes pour un paragraphe. */
+export function readingSeconds(chars: number): number {
+  return Math.min(3.5, Math.max(1.1, 0.9 + chars * 0.035));
+}
+
+/** Combien de temps après la dernière frappe elle se sait encore écoutée. */
+export const LISTENING_HOLD_S = 2.5;
+/**
+ * « Mika écrit… » au-delà de ceci : la main au menton. Propre au web (ADR 0338) : Android n'en a que le regard. Elle
+ * ne vient ni pendant qu'elle lit ton message, ni pendant qu'elle dit une bulle, et se lâche quand la réponse arrive.
+ */
+export const THINK_GESTURE_AFTER_S = 3;
+const THINK_CLIP = "gesture_think";
+/** Au-delà, une réponse qui ne vient pas n'est plus une réflexion (`AttentionDirector.THINKING_MAX_S`). */
+export const THINKING_MAX_S = 90;
+/** Un salut venu avant ses mouvements se joue encore s'ils arrivent dans ce délai (s). */
+const GREETING_FRESH_S = 15;
+/** Au-delà, le curseur a sauté (la bulle suivante est venue) : les rires franchis ne partent pas. */
+const MAX_CUE_STEP = 20;
+const YAWN_MIN_FATIGUE = 0.55;
+const YAWN_INTERVAL_S: [number, number] = [120, 300];
+
+const EMPTY_MORPHS: ReadonlyMap<string, number> = new Map();
+
+/**
+ * Le port de tête d'une émotion, composé sur ce que le mouvement fait de la tête — jumeau d'`EMOTION_HEAD_POSE`
+ * (`HeadEmotionOverlay`, Android). Les autres gardent la tête au repos.
+ */
+export const EMOTION_HEAD_POSE: Readonly<Record<string, HeadOffset>> = {
+  // la curiosité, la réflexion : la tête penchée d'un côté
+  curious: { pitch: -0.04, roll: 0.1, yaw: 0 },
+  thinking: { pitch: -0.02, roll: 0.08, yaw: 0.03 },
+  confused: { pitch: 0, roll: -0.1, yaw: 0 },
+  // l'embarras : la tête tourne en bas, ailleurs
+  embarrassed: { pitch: 0.08, roll: -0.05, yaw: -0.05 },
+  // la fierté : le menton un peu levé
+  proud: { pitch: -0.06, roll: 0, yaw: 0 },
+  determined: { pitch: -0.03, roll: 0, yaw: 0 },
+  // la tristesse : la tête basse
+  sad: { pitch: 0.08, roll: 0, yaw: 0 },
+  lonely: { pitch: 0.06, roll: 0, yaw: 0 },
+  melancholic: { pitch: 0.06, roll: 0.03, yaw: 0 },
+  // la surprise : la tête un peu en arrière
+  surprised: { pitch: -0.05, roll: 0, yaw: 0 },
+  scared: { pitch: -0.03, roll: 0.04, yaw: 0 },
+  // la rêverie, l'amour : une inclinaison douce
+  dreamy: { pitch: -0.02, roll: 0.05, yaw: 0 },
+  love: { pitch: 0, roll: 0.04, yaw: 0 },
+  // la malice : une légère inclinaison, avec un regard de côté
+  mischievous: { pitch: -0.02, roll: 0.06, yaw: 0.05 },
+};
+/** Plus lent que le visage : ça se lit naturel (1/s). */
+const EMOTION_HEAD_EASE = 2;
+
+interface Speech {
+  text: string;
+  cps: number;
+  /** Le temps écoulé depuis qu'elle a commencé à la dire (s). */
+  t: number;
+  inner: boolean;
+  beats: SpeechBeat[];
+  nextBeat: number;
+  /** Les gestes de voix (`[LAUGH]`, `[SIGH]`), à leur caractère dans `text`. */
+  gestures: Array<{ at: number; clip: string }>;
+  cursor: number;
+}
+
+export class AvatarDirector {
+  private readonly animator = new Animator();
+  private machine: BodyMachine;
+  private hasClips = false;
+  private clipSource: (name: string) => MotionClip | undefined = () => undefined;
+
+  private clock = 0;
+  private lastOneshotAt: number | null = null;
+  private sleepPhase = "awake";
+  private fatigue = 0;
+  private yawnIn: number | null = null;
+  private mood: Mood = { emotion: "neutral", intensity: 0, blend: [] };
+
+  private speech: Speech | null = null;
+  private readingLeft = 0;
+  private lastTypingAt = -Infinity;
+  private replyPendingFor: number | null = null;
+  private thoughtShown = false;
+  /** Un salut demandé avant l'arrivée des mouvements, et quand. */
+  private pendingGreeting: { greeting: "wave" | "nod"; at: number } | null = null;
+
+  // le port de tête : les battements de la parole, l'acquiescement, la lecture
+  private beatPitch = 0;
+  private beatYaw = 0;
+  private beatRoll = 0;
+  private emphasis = 0;
+  private question = 0;
+  private questionHold = 0;
+  private ackLeft = 0;
+  /** Le port de tête qu'elle tient : baissée endormie, penchée en composant. */
+  private restPitch = 0;
+  private restRoll = 0;
+  /** Le port de tête de son émotion, adouci. */
+  private moodHead: HeadOffset = { pitch: 0, yaw: 0, roll: 0 };
+
+  // le regard
+  private gaze: Gaze = { onViewer: 1, yaw: 0, pitch: 0 };
+  private aversion: { yaw: number; pitch: number; left: number } | null = null;
+  private nextAversion = 4;
+  /** Combien elle regarde la personne : moins quand elle lit, rien quand elle dort. */
+  private contact = 1;
+
+  constructor(
+    private readonly face: FaceDriver | null,
+    private readonly random: () => number = Math.random,
+  ) {
+    this.machine = new BodyMachine(EMPTY_MANIFEST, () => undefined, this.animator, random);
+  }
+
+  /** Le mouvement que le corps joue (son nom, `~m` pour un miroir), ou `null`. */
+  get clip(): string | null {
+    return this.machine.currentClip;
+  }
+
+  /** Les mouvements de l'atelier, arrivés (ils se chargent après le modèle). */
+  setClips(manifest: ClipManifest, clips: (name: string) => MotionClip | undefined): void {
+    this.clipSource = clips;
+    this.machine = new BodyMachine(manifest, clips, this.animator, this.random);
+    this.hasClips = true;
+    this.machine.setSleepPhase(this.sleepPhase);
+    this.machine.setAffect(this.mood.emotion, this.mood.intensity);
+    this.machine.start();
+    if (this.speech) this.machine.setSpeaking(true);
+    // ce qui s'est décidé avant eux : la posture de son humeur, et un salut encore frais
+    this.decide(false, false);
+    const g = this.pendingGreeting;
+    this.pendingGreeting = null;
+    if (g && this.clock - g.at < GREETING_FRESH_S) this.greet(g.greeting);
+  }
+
+  /** Son humeur ; `said` : avec ce qu'elle vient de dire (un geste est permis), sinon une dérive. */
+  feel(mood: Mood | null, said: boolean, inner = false): void {
+    const m = mood ?? { emotion: "neutral", intensity: 0, blend: [] };
+    this.mood = m;
+    const blend = m.blend.map((b) => [b.emotion, b.weight] as const);
+    this.face?.setEmotion(m.emotion, m.intensity, blend);
+    this.decide(said, inner);
+  }
+
+  /** Ce que son humeur fait du corps : une posture, ou — sur une réplique — un geste (`gestures.ts`, ADR 0067). */
+  private decide(said: boolean, inner: boolean): void {
+    const m = this.mood;
+    this.machine.setAffect(m.emotion, m.intensity);
+    const decision = decideGesture({
+      emotion: m.emotion,
+      intensity: m.intensity,
+      blend: m.blend.map((b) => [b.emotion, b.weight] as const),
+      persona: inner ? "inner" : null,
+      sleepPhase: this.sleepPhase,
+      nowSeconds: this.clock,
+      lastOneshotAt: this.lastOneshotAt,
+      ambient: !said,
+      activeVariant: this.machine.idleVariant,
+    });
+    if (decision.kind === "posture") this.machine.setIdleVariant(decision.clip);
+    else if (decision.kind === "oneshot") {
+      this.machine.setIdleVariant(null);
+      if (this.machine.requestGesture(decision.clip)) this.lastOneshotAt = this.clock;
+    } else this.machine.setIdleVariant(null);
+  }
+
+  setSleepPhase(phase: string): void {
+    if (phase === this.sleepPhase) return;
+    this.sleepPhase = phase;
+    this.machine.setSleepPhase(phase);
+    this.face?.setSleepPhase(phase);
+    if (phase !== "awake") {
+      this.endSpeech();
+      this.readingLeft = 0;
+    }
+  }
+
+  /** L'énergie (0…1) : sous ~0,55 elle se fatigue, et de temps en temps — seule, éveillée — elle bâille. */
+  setEnergy(energy: number | null): void {
+    if (energy === null) return;
+    this.fatigue = Math.min(1, Math.max(0, (0.55 - energy) / 0.4));
+    this.face?.setEnergy(energy);
+    if (this.fatigue < YAWN_MIN_FATIGUE) this.yawnIn = null;
+    else if (this.yawnIn === null) this.yawnIn = this.sampleYawnDelay();
+  }
+
+  /** « Mika écrit… » : elle compose sa réponse. */
+  setReplyPending(pending: boolean): void {
+    if (pending && this.replyPendingFor === null) {
+      this.replyPendingFor = 0;
+      this.thoughtShown = false;
+    } else if (!pending) {
+      this.replyPendingFor = null;
+      this.releaseThought();
+    }
+  }
+
+  /** La main au menton se lâche : la réponse est là. */
+  private releaseThought(): void {
+    if (this.machine.currentClip !== null && baseName(this.machine.currentClip) === THINK_CLIP) this.machine.releaseHeld();
+  }
+
+  /** Elle compose sa réponse, sans rien dire ni lire, et pas depuis trop longtemps. */
+  private get composing(): boolean {
+    return this.replyPendingFor !== null && this.replyPendingFor <= THINKING_MAX_S && !this.speech && this.readingLeft <= 0;
+  }
+
+  /** Elle dit une bulle : `text` tel qu'il se lit, `raw` avec ses jetons de voix. */
+  say(text: string, raw: string, inner: boolean): void {
+    if (this.sleepPhase !== "awake" || !text) return;
+    this.endSpeech();
+    this.readingLeft = 0;
+    this.releaseThought();
+    const gestures: Speech["gestures"] = [];
+    if (!inner) {
+      for (const cue of speechCues(raw)) {
+        const clip = CUE_GESTURE[cue.kind];
+        // le jeton ramené dans le texte qu'on lit : ce qui le précède, sans ses propres jetons
+        if (clip) gestures.push({ at: Math.min(text.length, visibleLength(raw.slice(0, cue.at))), clip });
+      }
+    }
+    const cps = charsPerSecond(text.length);
+    this.speech = { text, cps, t: 0, inner, beats: speechPlan(text), nextBeat: 0, gestures, cursor: -1 };
+    this.machine.setSpeaking(true);
+    this.face?.setSpeaking(true);
+    this.face?.startSpeech(text, 1000 / cps);
+  }
+
+  /** La personne vient d'envoyer un message : elle se tait pour le lire, puis hoche la tête. */
+  read(chars: number): void {
+    if (this.sleepPhase !== "awake") return;
+    this.endSpeech();
+    this.readingLeft = readingSeconds(chars);
+  }
+
+  /** La personne écrit : elle la regarde, sans détourner les yeux. */
+  listen(): void {
+    this.lastTypingAt = this.clock;
+  }
+
+  /** Ses retrouvailles : un coucou de la main, ou un regard et un hochement. */
+  greet(greeting: "wave" | "nod"): void {
+    if (this.sleepPhase !== "awake") return;
+    if (!this.hasClips) {
+      // ses mouvements ne sont pas encore là : le salut attend (`setClips`)
+      this.pendingGreeting = { greeting, at: this.clock };
+      return;
+    }
+    if (greeting === "wave" && this.machine.requestGesture("gesture_wave")) return;
+    if (!this.machine.requestGesture("gesture_nod")) this.acknowledge();
+  }
+
+  /** Une image : avance de `dt` secondes. */
+  frame(dt: number): Frame {
+    this.clock += dt;
+    this.updateSpeech(dt);
+    this.updateReading(dt);
+    this.updateThinking(dt);
+    this.updateYawn(dt);
+    this.machine.update(dt);
+    const pose = this.hasClips && this.machine.currentClip !== null ? this.animator.update(dt) : null;
+    const head = this.updateHead(dt);
+    const gazeShift = this.updateGaze(dt);
+    this.face?.noteGazeShift(gazeShift);
+    this.face?.setSpeechBeat(this.emphasis, this.question);
+    const morphs = this.face?.update(dt) ?? EMPTY_MORPHS;
+    const asleep = this.sleepPhase !== "awake";
+    // le souffle : plus lent et plus profond endormie, plus court quand elle s'emballe
+    const rate = asleep ? 0.9 : 1.6 + 0.6 * Math.max(0, this.arousal);
+    const breath = 0.5 + 0.5 * Math.sin(this.clock * rate);
+    const attention = asleep
+      ? null
+      : { contact: this.contact * this.gaze.onViewer, offset: { yaw: this.gaze.yaw, pitch: this.gaze.pitch } };
+    return { pose, head, attention, gaze: this.gaze, breath, morphs };
+  }
+
+  // ── interne ───────────────────────────────────────────────────────
+
+  private get arousal(): number {
+    return (AROUSAL_OF[this.mood.emotion] ?? 0) * this.mood.intensity;
+  }
+
+  private endSpeech(): void {
+    if (!this.speech) return;
+    this.speech = null;
+    this.face?.stopSpeech();
+    this.face?.setSpeaking(false);
+    this.machine.setSpeaking(false);
+  }
+
+  private updateSpeech(dt: number): void {
+    const s = this.speech;
+    if (!s) return;
+    s.t += dt;
+    const cursor = Math.min(s.text.length, Math.floor(s.t * s.cps));
+    this.face?.seekSpeech(cursor);
+    // les gestes de voix franchis pas à pas
+    if (cursor - s.cursor >= 1 && cursor - s.cursor <= MAX_CUE_STEP) {
+      for (const g of s.gestures) {
+        if (g.at > s.cursor && g.at <= cursor) this.machine.requestGesture(g.clip);
+      }
+    }
+    // les temps forts : la tête bat les mots appuyés, se lève sur une question, se pose sur la fin
+    while (s.nextBeat < s.beats.length && s.beats[s.nextBeat].at <= cursor) {
+      this.beat(s.beats[s.nextBeat]);
+      s.nextBeat += 1;
+    }
+    s.cursor = cursor;
+    if (cursor >= s.text.length && s.t >= s.text.length / s.cps + SPEECH_TAIL_S) this.endSpeech();
+  }
+
+  /** Un temps fort : une impulsion sur le port de tête, qui retombe d'elle-même. */
+  private beat(b: SpeechBeat): void {
+    const k = Math.min(1, Math.max(0, b.strength));
+    const side = this.random() < 0.5 ? -1 : 1;
+    switch (b.kind) {
+      case "phrase_start":
+        this.beatPitch -= 0.025 * k;
+        break;
+      case "stress":
+        this.beatPitch += 0.04 * k;
+        break;
+      case "emphasis":
+        this.beatPitch += 0.075 * k;
+        this.emphasis = Math.max(this.emphasis, k);
+        break;
+      case "pause":
+        this.beatYaw += 0.05 * k * side;
+        break;
+      case "trail":
+        this.beatRoll += 0.06 * k * side;
+        break;
+      case "question":
+        this.beatPitch -= 0.06 * k;
+        this.beatRoll += 0.08 * k * side;
+        this.question = Math.max(this.question, k);
+        this.questionHold = 0.9;
+        break;
+      case "final":
+        this.beatPitch += 0.05 * k;
+        break;
+    }
+  }
+
+  private updateReading(dt: number): void {
+    if (this.readingLeft <= 0) return;
+    this.readingLeft -= dt;
+    if (this.readingLeft <= 0) {
+      this.readingLeft = 0;
+      this.acknowledge();
+    }
+  }
+
+  /** « J'ai lu » : un petit hochement, les sourcils qui se lèvent. */
+  private acknowledge(): void {
+    this.ackLeft = 0.6;
+    this.emphasis = Math.max(this.emphasis, 0.5);
+  }
+
+  private updateThinking(dt: number): void {
+    if (this.replyPendingFor === null) return;
+    this.replyPendingFor += dt;
+    if (!this.thoughtShown && this.composing && this.replyPendingFor >= THINK_GESTURE_AFTER_S && this.machine.state === "idle") {
+      this.thoughtShown = this.machine.requestGesture(THINK_CLIP);
+    }
+  }
+
+  private sampleYawnDelay(): number {
+    const [lo, hi] = YAWN_INTERVAL_S;
+    return (lo + this.random() * (hi - lo)) / Math.max(0.3, this.fatigue);
+  }
+
+  private updateYawn(dt: number): void {
+    if (this.yawnIn === null) return;
+    if (this.sleepPhase !== "awake" || this.machine.state !== "idle" || !this.clipSource(SLEEP_YAWN_CLIP)) return;
+    this.yawnIn -= dt;
+    if (this.yawnIn > 0) return;
+    this.yawnIn = this.sampleYawnDelay();
+    this.machine.requestGesture(SLEEP_YAWN_CLIP);
+  }
+
+  private updateHead(dt: number): HeadOffset {
+    const decay = Math.exp(-dt / 0.28);
+    this.beatPitch *= decay;
+    this.beatYaw *= decay;
+    this.beatRoll *= Math.exp(-dt / 0.6);
+    this.emphasis *= Math.exp(-dt / 0.35);
+    if (this.questionHold > 0) this.questionHold -= dt;
+    else this.question *= Math.exp(-dt / 0.4);
+    let pitch = this.beatPitch;
+    // « j'ai lu » : la tête descend et remonte une fois
+    if (this.ackLeft > 0) {
+      this.ackLeft = Math.max(0, this.ackLeft - dt);
+      pitch += 0.12 * Math.sin(((0.6 - this.ackLeft) / 0.6) * Math.PI);
+    }
+    const asleep = this.sleepPhase !== "awake";
+    const reading = this.readingLeft > 0;
+    // endormie, la tête tombe ; elle lit ou compose, la tête suit son regard (`attention`) ; en composant, penchée
+    this.restPitch += ((asleep ? 0.3 : 0) - this.restPitch) * Math.min(1, dt * 2.5);
+    const contactTarget = asleep ? 0 : reading ? 0.25 : 1;
+    this.contact += (contactTarget - this.contact) * Math.min(1, dt * 3);
+    const tilt = this.composing ? 0.07 : 0;
+    this.restRoll += (tilt - this.restRoll) * Math.min(1, dt * 2);
+    // le port de son émotion, retenu (ramené à zéro) endormie pour ne pas s'empiler sur la tête qui tombe
+    const pose = asleep ? undefined : EMOTION_HEAD_POSE[this.mood.emotion];
+    const scale = 0.3 + 0.7 * Math.min(1, Math.max(0, this.mood.intensity));
+    const ease = Math.min(1, dt * EMOTION_HEAD_EASE);
+    const m = this.moodHead;
+    m.pitch += ((pose?.pitch ?? 0) * scale - m.pitch) * ease;
+    m.yaw += ((pose?.yaw ?? 0) * scale - m.yaw) * ease;
+    m.roll += ((pose?.roll ?? 0) * scale - m.roll) * ease;
+    return {
+      pitch: this.restPitch + pitch + m.pitch,
+      yaw: this.beatYaw + m.yaw,
+      roll: this.restRoll + this.beatRoll + m.roll,
+    };
+  }
+
+  /** Le regard de l'image ; rend le saut (rad) qu'il vient de faire, pour les clignements qu'il entraîne. */
+  private updateGaze(dt: number): number {
+    const asleep = this.sleepPhase !== "awake";
+    const listening = this.clock - this.lastTypingAt < LISTENING_HOLD_S;
+    let target: Gaze;
+    if (asleep) target = { onViewer: 0, yaw: 0, pitch: 0.3 };
+    else if (this.readingLeft > 0) {
+      // elle balaie les lignes du message, sous son visage
+      const sweep = Math.sin(this.clock * 2.2) * 0.12;
+      target = { onViewer: 0, yaw: sweep, pitch: 0.35 };
+    } else if (this.composing) {
+      // elle compose : les yeux en haut et de côté, qui reviennent de temps en temps
+      const away = Math.floor((this.replyPendingFor ?? 0) / 2.2) % 3 !== 2;
+      target = away ? { onViewer: 0, yaw: 0.28, pitch: -0.22 } : { onViewer: 1, yaw: 0, pitch: 0 };
+    } else {
+      // sur la personne, avec de petits évitements, rares quand elle écoute ou parle
+      this.nextAversion -= dt;
+      if (this.aversion) {
+        this.aversion.left -= dt;
+        if (this.aversion.left <= 0) this.aversion = null;
+      } else if (this.nextAversion <= 0 && !listening) {
+        const side = this.random() < 0.5 ? -1 : 1;
+        this.aversion = { yaw: side * (0.15 + this.random() * 0.2), pitch: (this.random() - 0.4) * 0.2, left: 0.6 + this.random() * 0.9 };
+        this.nextAversion = (this.speech ? 5 : 3) + this.random() * 5;
+      }
+      target = this.aversion ? { onViewer: 0, yaw: this.aversion.yaw, pitch: this.aversion.pitch } : { onViewer: 1, yaw: 0, pitch: 0 };
+    }
+    const before = this.gaze;
+    // les yeux sautent vite (une saccade), sauf pour se fermer sur le sommeil
+    const k = Math.min(1, dt * (asleep ? 2 : 14));
+    this.gaze = {
+      onViewer: before.onViewer + (target.onViewer - before.onViewer) * k,
+      yaw: before.yaw + (target.yaw - before.yaw) * k,
+      pitch: before.pitch + (target.pitch - before.pitch) * k,
+    };
+    return Math.hypot(this.gaze.yaw - before.yaw, this.gaze.pitch - before.pitch) + Math.abs(this.gaze.onViewer - before.onViewer) * 0.3;
+  }
+}
+
+/** La longueur d'un texte une fois ses jetons de voix retirés : où tombe un jeton dans la bulle qu'on lit. */
+function visibleLength(raw: string): number {
+  return raw.replace(/\[[A-Z_]+(?::\d+)?\]/gi, "").replace(/\s+/g, " ").trimStart().length;
+}

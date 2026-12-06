@@ -130,6 +130,27 @@ describe("sortMessages", () => {
 });
 
 describe("mergeHistory", () => {
+  it("chaque bulle d'elle garde le visage qu'elle avait en l'écrivant", () => {
+    const { history: out } = mergeHistory(
+      [],
+      [
+        { ...entry(1, "assistant", "triste"), emotion: "sad", emotion_intensity: 0.7 },
+        { ...entry(2, "assistant", "à peine"), emotion: "happy", emotion_intensity: 0.1 },
+        { ...entry(3, "user", "moi"), emotion: "happy", emotion_intensity: 0.9 },
+        { ...entry(4, "assistant", "travail", 4000), mode: "pro", emotion: "happy", emotion_intensity: 0.9 },
+      ],
+      MAX
+    );
+    expect(out.map((m) => m.face)).toEqual(["sad", "neutral", undefined, undefined]);
+  });
+
+  it("une bulle d'un cache d'avant apprend son visage du fil relu", () => {
+    const history: StoredMessage[] = [local("deja la", "vtuber", { id: 7 })];
+    const { enriched } = mergeHistory(history, [{ ...entry(7, "assistant", "deja la"), emotion: "curious", emotion_intensity: 0.5 }], MAX);
+    expect(enriched).toBe(1);
+    expect(history[0].face).toBe("curious");
+  });
+
   it("inserts what the client missed", () => {
     const history: StoredMessage[] = [local("ma question", "user", { id: 1 })];
     const { history: out, added } = mergeHistory(

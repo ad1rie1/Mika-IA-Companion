@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   BubbleReveal,
   splitBubbles,
+  spokenBubbles,
   TYPING_MAX_MS,
   TYPING_MIN_MS,
   typingDelayMs,
 } from "../bubbles";
+import { stripProsody } from "../chatSync";
 
 /** Des minuteurs qu'on avance à la main. */
 function manualTimers() {
@@ -78,5 +80,39 @@ describe("BubbleReveal", () => {
     expect(reveal.shown("r2", 2)).toBe(2);
     expect(steps).toEqual([true]);
     expect(timers.pending.size).toBe(0);
+  });
+});
+
+describe("spokenBubbles", () => {
+  it("chaque bulle qu'elle dit, lisible et avec ses jetons de voix", () => {
+    expect(spokenBubbles("Ah [LAUGH] oui !\n\n[SIGH]\n\nBon, d'accord.", false)).toEqual([
+      { kind: "say", text: "Ah oui!", raw: "Ah [LAUGH] oui !", inner: false },
+      { kind: "say", text: "Bon, d'accord.", raw: "[SIGH] Bon, d'accord.", inner: false },
+    ]);
+    expect(spokenBubbles("", true)).toEqual([]);
+    expect(spokenBubbles(undefined, false)).toEqual([]);
+  });
+
+  it("une bulle dite par bulle montrée, même quand une ligne de jetons seuls coupe le texte", () => {
+    for (const raw of ["A\n[LAUGH]\nB", "A\n\n[LAUGH]\n\nB", "un\n\ndeux\n[SIGH]", "[LAUGH]\nAh oui"]) {
+      const said = spokenBubbles(raw, false);
+      expect(said.map((c) => (c.kind === "say" ? c.text : ""))).toEqual(splitBubbles(stripProsody(raw)));
+    }
+    expect(spokenBubbles("A\n[LAUGH]\nB", false)[1]).toMatchObject({ raw: "[LAUGH] B" });
+    expect(spokenBubbles("un\n\ndeux\n[SIGH]", false)[1]).toMatchObject({ raw: "deux [SIGH]" });
+  });
+});
+
+describe("BubbleReveal, à son rythme", () => {
+  it("la bulle suivante attend le temps qu'on lui donne, connaissant la précédente", () => {
+    const timers = manualTimers();
+    const seen: Array<[string, string]> = [];
+    const reveal = new BubbleReveal<string>(() => {}, timers, (bubble, previous) => {
+      seen.push([bubble, previous]);
+      return 5000;
+    });
+    reveal.start("r", "un\n\ndeux");
+    expect(timers.fire()).toBe(5000);
+    expect(seen).toEqual([["deux", "un"]]);
   });
 });

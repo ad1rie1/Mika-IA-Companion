@@ -25,7 +25,7 @@ import type {
   Verdict,
   VerdictResultMessage,
 } from "../../types";
-import { BubbleReveal, splitBubbles } from "../../ui/bubbles";
+import { BubbleReveal, splitBubbles, spokenBubbles, typingDelayMs } from "../../ui/bubbles";
 import {
   applyAck,
   bindServerId,
@@ -64,8 +64,9 @@ import { closeModal, openModal, toast } from "../../shell/float";
 import { ico } from "../../shell/icons";
 import type { PaletteEntry } from "../../shell/palette";
 import type { Account, ScreenContext, ScreenDef, Shell } from "../../shell/shell";
-import type { MikaSnapshot, MikaStore } from "../../mika/store";
-import { facetHtml, facetsOf, promiseHtml, statusLine, type LinkState } from "../../mika/view";
+import { SPEECH_TAIL_S, speechSeconds, UTTERANCE_GAP_S } from "../../mika/avatar/utterance";
+import type { MikaCue, MikaSnapshot, MikaStore } from "../../mika/store";
+import { facetHtml, facetsOf, messageFace, promiseHtml, statusLine, type LinkState } from "../../mika/view";
 import { ApprovalCards } from "./approvals";
 import { ACCEPTED_TYPES, ChatComposer, MAX_MESSAGE_CHARS } from "./composer";
 import { mergeOlder, mergeSeam, oldestLoaded, UNBOUNDED } from "./older";
@@ -130,11 +131,6 @@ function setVault(msg: StoredMessage, notes: VaultNote[]): boolean {
   return true;
 }
 
-/** Le temps que sa bouche bouge pour une bulle : un peu moins que de la lire à voix haute. */
-export function talkMs(text: string): number {
-  return Math.min(5000, Math.max(900, text.length * 45));
-}
-
 /** Supprimer les fils gardés d'un autre compte (un navigateur partagé). */
 export function dropForeignCaches(ownKey: string): void {
   try {
@@ -195,13 +191,33 @@ export class ChatScreen {
   private readonly blobs = new FileBlobs();
   /** Le message qu'un fichier désigne et qu'on remonte chercher, page par page (« Dans la conversation »). */
   private seeking: { id: number; pages: number } | null = null;
-  /** Sa réponse qui s'écrit bulle par bulle (ADR 0112) : « Mika écrit… » entre deux, sa bouche à chacune. */
-  private readonly reveal = new BubbleReveal<StoredMessage>((done) => {
-    this.paintThread();
-    this.store.talk(1400);
-    if (done) this.hideTyping();
-    else this.showTyping("");
-  });
+  /**
+   * Sa réponse qui s'écrit bulle par bulle (ADR 0112) : « Mika écrit… » entre deux, sa bouche à chacune. Quand sa VRM
+   * dit ses bulles, la suivante attend derrière ses trois points qu'elle ait fini la précédente (ADR 0338, comme
+   * Android) : ce qu'on voit est ce qu'elle dit.
+   */
+  private readonly reveal = new BubbleReveal<StoredMessage>(
+    (done) => {
+      this.paintThread();
+      // la bulle qui paraît, elle la dit ; une réponse finie d'un coup (une autre arrive) n'est pas dite
+      const next = this.sayQueue.shift();
+      if (next !== undefined && !this.finishing) this.store.cue(next);
+      if (done) {
+        this.sayQueue = [];
+        this.hideTyping();
+      } else this.showTyping("");
+    },
+    undefined,
+    (bubble, previous) => {
+      const typing = typingDelayMs(bubble);
+      if (!this.store.voiced) return typing;
+      return Math.max(typing, (speechSeconds(previous) + SPEECH_TAIL_S + UTTERANCE_GAP_S) * 1000);
+    },
+  );
+  /** Les bulles de sa réponse qui restent à dire, à mesure qu'elles paraissent. */
+  private sayQueue: MikaCue[] = [];
+  /** La réponse en cours se montre d'un coup : ses bulles restantes ne se disent pas. */
+  private finishing = false;
 
   constructor(
     private readonly shell: Shell,
@@ -237,7 +253,16 @@ export class ChatScreen {
       proMode: () => this.proMode,
       activeStrand: () => this.strands.activeStrand,
       onScreen: () => this.shell.ctx?.screen === "chat",
-      addMessage: (text, opts) => this.addMessage(text, "user", opts),
+      addMessage: (text, opts) => {
+        // ce qui restait de sa réponse se montre d'un coup, sans se dire : elle se tait pour te lire
+        this.finishing = true;
+        this.reveal.finish();
+        this.finishing = false;
+        this.sayQueue = [];
+        this.addMessage(text, "user", opts);
+        // elle lit ce qu'on vient de lui écrire, puis hoche la tête
+        this.store.cue({ kind: "read", chars: text.length + 12 * (opts?.attachments?.length ?? 0) });
+      },
       runCommand: (command) => this.strands.runCommand(command),
       noteOpener: (id, text) => this.strands.noteOpener(id, text),
       showTyping: () => this.showTyping(),
@@ -329,6 +354,9 @@ export class ChatScreen {
         if (!restored.attachments?.length) delete restored.attachments;
         restored.strand = strandOf(m.strand);
         if (!restored.strand) delete restored.strand;
+        // son visage gardé, s'il est encore un des siens
+        restored.face = m.sender === "vtuber" && typeof m.face === "string" ? messageFace(m.face, 1) : undefined;
+        if (!restored.face) delete restored.face;
         return restored;
       });
     this.history = trimThreads(this.history, MAX_MESSAGES, MAX_STRANDS_CACHED);
@@ -341,9 +369,14 @@ export class ChatScreen {
   // ── Les trames ────────────────────────────────────────────────────
 
   private onSpeech(data: SpeechMessage): void {
-    this.store.mood(data);
+    const inner = data.voice_persona === "inner";
+    // l'humeur d'une réplique peut porter un geste ; celle d'un silence, non ; une pensée ne la change pas (Android)
+    if (!inner) this.store.mood(data, typeof data.text === "string" && !!data.text);
     // une réponse qui s'écrivait encore se montre en entier : la suivante arrive
+    this.finishing = true;
     this.reveal.finish();
+    this.finishing = false;
+    this.sayQueue = [];
     const strand = strandOf(data.strand);
     if ((strand ?? "") === this.typingThread) this.hideTyping();
     const pro = proMode(data.mode);
@@ -362,7 +395,6 @@ export class ChatScreen {
       return;
     }
     // un murmure n'a jamais d'identifiant : il se range après le curseur, pas en bas pour toujours
-    const inner = data.voice_persona === "inner";
     if (pro) this.work = withAnswer(this.work, userId, replyId);
     const maps = mapNotes(data.notes);
     // un voyage qu'elle vient de changer : ses miniatures se relisent quand elles reparaissent
@@ -378,10 +410,18 @@ export class ChatScreen {
       maps,
       vault: vaultNotes(data.notes),
       strand,
+      face: pro ? undefined : messageFace(data.emotion, data.emotion_intensity),
     });
     if (this.reveal.writing) this.showTyping("");
     if (strand && strand !== this.viewThread) this.strands.noteUnread(strand);
-    if (!pro) this.store.talk(talkMs(splitBubbles(replyText(data.text))[0] ?? ""));
+    // elle dit sa première bulle tout de suite, les suivantes quand elles paraissent ; ni une réponse pro, ni une
+    // pensée, ni le texte de secours d'un échec (c'est la machine, pas elle) ne se disent
+    if (!pro && !inner && data.source !== "error") {
+      const said = spokenBubbles(data.text, false);
+      const first = said.shift();
+      if (first) this.store.cue(first);
+      if (this.reveal.writing) this.sayQueue = said;
+    }
   }
 
   private onTool(raw: unknown): void {
@@ -536,6 +576,7 @@ export class ChatScreen {
       maps?: MapNote[];
       vault?: VaultNote[];
       strand?: string;
+      face?: string;
     } = {},
   ): void {
     const display = sender === "vtuber" ? replyText(text, opts.mode) : text;
@@ -559,6 +600,7 @@ export class ChatScreen {
       ...(opts.maps?.length ? { maps: opts.maps } : {}),
       ...(opts.vault?.length ? { vault: opts.vault } : {}),
       ...(opts.strand ? { strand: opts.strand } : {}),
+      ...(sender === "vtuber" && opts.face ? { face: opts.face } : {}),
     };
     this.history.push(stored);
     if (opts.reveal && sender === "vtuber") this.reveal.start(stored, display);
@@ -1110,6 +1152,9 @@ export class ChatScreen {
       }
     });
     this.composer.mount(section);
+    section.addEventListener("input", (e) => {
+      if ((e.target as HTMLElement).matches("[data-chat-input]")) this.store.cue({ kind: "listen" });
+    });
     this.approvalCards.mount(section);
     this.vault.mount(section);
     this.strands.mount(section);

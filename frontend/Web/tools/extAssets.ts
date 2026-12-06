@@ -1,14 +1,17 @@
 /**
  * Les fichiers que le client lit là où ils sont, sans jamais les copier dans le dépôt (ADR 0187) :
- * la police Inter de la console, les portraits pré-rendus d'Android (et leur manifeste) et les VRM
+ * la police Inter de la console, les portraits pré-rendus d'Android (et leur manifeste), les VRM
  * de `frontend/Assets/models/` — les portraits et la VRM achetée sous licence et non versionnés, le
- * modèle libre (`mika-libre.vrm`) versionné.
+ * modèle libre (`mika-libre.vrm`) versionné — et les mouvements de l'atelier avec leur manifeste,
+ * versionnés, que l'app Android embarque aussi (ADR 0338).
  *
  * Le serveur de développement (et `vite preview`) les sert sous des adresses stables :
  *
- *   /ext/fonts/<fichier>   backend/src/mika/inspector/static/fonts/
- *   /ext/avatar/<fichier>  frontend/Android/app/src/main/assets/avatar/
- *   /ext/models/<fichier>  frontend/Assets/models/
+ *   /ext/fonts/<fichier>            backend/src/mika/inspector/static/fonts/
+ *   /ext/avatar/<fichier>           frontend/Android/app/src/main/assets/avatar/
+ *   /ext/models/<fichier>           frontend/Assets/models/
+ *   /ext/motions/<fichier>          frontend/Assets/atelier/motions/
+ *   /ext/animations/manifest.json   frontend/Assets/animations/
  *
  * Un nom seulement, sans dossier, avec une extension attendue : rien d'autre du disque ne sort.
  * `vite build` ne les embarque pas (voir le README).
@@ -26,13 +29,15 @@ export interface ExtRoot {
   files: RegExp;
 }
 
-/** Les trois dossiers, depuis la racine du dépôt. */
+/** Les dossiers, depuis la racine du dépôt. */
 export function extRoots(repo: string): ExtRoot[] {
   const at = (rel: string) => `${repo.replace(/\/+$/, "")}/${rel}`;
   return [
     { prefix: "/ext/fonts/", dir: at("backend/src/mika/inspector/static/fonts"), files: /^[\w.-]+\.(woff2|txt)$/ },
     { prefix: "/ext/avatar/", dir: at("frontend/Android/app/src/main/assets/avatar"), files: /^[\w.-]+\.(webp|json)$/ },
     { prefix: "/ext/models/", dir: at("frontend/Assets/models"), files: /^[\w.-]+\.vrm$/ },
+    { prefix: "/ext/motions/", dir: at("frontend/Assets/atelier/motions"), files: /^[\w.-]+\.json\.gz$/ },
+    { prefix: "/ext/animations/", dir: at("frontend/Assets/animations"), files: /^manifest\.json$/ },
   ];
 }
 
@@ -65,6 +70,8 @@ const TYPES: Record<string, string> = {
   webp: "image/webp",
   json: "application/json; charset=utf-8",
   vrm: "model/gltf-binary",
+  // un mouvement compressé reste tel quel : aucun `Content-Encoding`, le client le décompresse
+  gz: "application/gzip",
 };
 
 export function contentType(file: string): string {

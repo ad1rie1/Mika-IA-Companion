@@ -7,11 +7,11 @@ qu'on sait d'elle, son visage, sa VRM. Et la connexion (`src/main.ts`, `src/logi
 | | |
 |---|---|
 | Le cadre | `src/shell/` : `shell.ts` (le port typé de `maquette/maquette.js`, `Shell.register`), `router.ts`, `palette.ts`, `float.ts`, `theme.ts`, `icons.ts`, `dom.ts`, `counts.ts`, `ages.ts` |
-| Mika | `src/mika/` : `state.ts` (pli des trames, pur), `store.ts`, `view.ts` et `labels.ts` (ses facettes, « Ce qu'elle fait »), `work.ts`, `face.ts`, `portraits.ts`, `corner.ts`, `vrm.ts` |
+| Mika | `src/mika/` : `state.ts` (pli des trames, pur), `store.ts` (et ses signaux), `view.ts` et `labels.ts` (ses facettes, « Ce qu'elle fait »), `work.ts`, `face.ts`, `portraits.ts`, `corner.ts`, `greeting.ts`, `vrm.ts` ; `avatar/` (son visage et son corps, purs) |
 | La connexion | `src/main.ts`, `src/login/`, `src/network/api.ts` |
 | Protocole | `backend/docs/protocole-chat.md` (§ 1, § 2 : s'authentifier, ouvrir la connexion) ; `backend/docs/protocole-moi.md` (§ 2) |
 | Maquette | `maquette/maquette.js`, `maquette/maquette.css`, `maquette/mika-vrm.js` |
-| Décisions | 0065, 0187, 0252, 0306, 0309, 0319 |
+| Décisions | 0065, 0067, 0187, 0252, 0306, 0309, 0319, 0338 |
 
 ## Les règles à ne pas casser
 
@@ -21,6 +21,12 @@ qu'on sait d'elle, son visage, sa VRM. Et la connexion (`src/main.ts`, `src/logi
 - **Sa VRM ne se charge que si son coin se voit** (`mika/view.ts::startVrmWhenShown`) : sur un téléphone
   (`MOBILE_QUERY`), son portrait paraît seul, sans charger three ni le modèle ; une fenêtre qui s'élargit la lance,
   une fois.
+- **Son visage et son corps ont un jumeau** (ADR 0338) : chaque module de `src/mika/avatar/` porte en tête le module
+  Kotlin d'Android qui fait la même chose (`frontend/Android/app/src/main/java/fr/qwartz/mika/avatar3d/`). Une
+  règle changée d'un côté se change de l'autre, dans le même lot. Une parole déclenche un geste, une humeur qui
+  dérive ne change que la posture (ADR 0067).
+- **Chaque bulle d'elle garde son visage** (`StoredMessage.face`, `view.ts::messageFace`) : l'émotion qu'elle avait
+  en l'écrivant, pas son humeur du moment.
 - **Une fermeture de `/ws` en 4401** (session révoquée, déconnexion, droits changés) repasse par `whoami`, et ne
   montre la connexion que si la session ne vaut plus (`main.ts`).
 - **Les pastilles et le nom du compte viennent de `GET /api/moi`** (`counts.ts`) : relus au démarrage, quand le
@@ -49,7 +55,27 @@ qu'on sait d'elle, son visage, sa VRM. Et la connexion (`src/main.ts`, `src/logi
 - Sa pastille (ce qu'elle fait, son humeur) ouvre « Ce qu'elle fait » : les lignes que `mika/view.ts` écrit, que la
   colonne du chat reprend telles quelles.
 - `work.ts` (ADR 0306) : où elle en est d'une réponse qu'elle prépare, la ligne et son chrono, pour Mail et Teams.
-- Ses portraits pré-rendus (ADR 0065) et sa VRM (la sienne, sinon le modèle libre, ADR 0252) sont lus ailleurs : le
-  README, « Ce qui est lu ailleurs, jamais copié ». Sans VRM, son portrait ; sans portraits, ses ronds.
+- Ses portraits pré-rendus (ADR 0065), sa VRM (la sienne, sinon le modèle libre, ADR 0252) et les mouvements de
+  l'atelier sont lus ailleurs : le README, « Ce qui est lu ailleurs, jamais copié ». Sans VRM, son portrait ; sans
+  portraits, ses ronds ; sans mouvements, une attente procédurale, son visage entier.
 - `login/` : la carte de connexion, et celle du premier compte (`needs_bootstrap`, avec le code de premier démarrage
   quand le serveur le demande).
+
+## Ce qu'elle vit sous tes yeux (ADR 0338)
+
+Le chat et les trames écrivent dans le store des signaux (`store.ts::MikaCue`) ; le portrait et la VRM les jouent.
+
+| Signal | D'où | Ce qu'elle fait |
+|---|---|---|
+| `felt` | une `speech` (`said`), un `emotion_update` (une dérive) | le visage montre l'émotion et son mélange ; une réplique peut porter un geste, une dérive une posture (`src/mika/avatar/gestures.ts`) |
+| `say` | chaque bulle de sa réponse, quand elle paraît (ni une pensée, ni le mode pro, ni le secours d'un échec) | la bouche prononce la bulle, la tête bat ses temps forts, `[LAUGH]` et `[SIGH]` deviennent un rire ou un soupir ; sa VRM sous tes yeux, la bulle suivante attend qu'elle ait fini (`src/mika/avatar/utterance.ts`) |
+| `read` | ton message envoyé | elle se tait (le reste de sa réponse se montre d'un coup), le lit, les yeux baissés, puis hoche la tête |
+| `listen` | ta frappe | elle te regarde, sans détourner les yeux |
+| `greet` | le retour sur la page (`greeting.ts`) | un coucou à la mesure de ton absence, un hochement si elle est blessée, fâchée ou fatiguée ; le portrait « wave » |
+
+« Mika écrit… » lui fait lever les yeux de côté, puis, si cela dure, porter la main au menton.
+`src/mika/avatar/director.ts` rassemble tout cela et rend, à chaque image, la pose, le port de tête, le regard et
+les poids du visage ; `vrm.ts` ne fait que les poser. Par-dessus le mouvement, sa tête se tourne vers toi
+(`src/mika/avatar/attention.ts`, mesurée dans la tête que le mouvement a posée), et la caméra suit sa tête sans
+tout reprendre : un buste étroit ne perd pas son visage quand une attente se balance. Un VRM 0.x regarde −Z : la
+pose se calcule dans le repère d'un VRM 1.0 et passe à la fin.

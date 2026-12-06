@@ -6,6 +6,9 @@
  * écrit… » entre deux, au rythme de la frappe.
  */
 
+import type { MikaCue } from "../mika/store";
+import { replyText, stripProsody } from "./chatSync";
+
 /** Ce qui sépare deux bulles : une ligne vide. */
 const BREAK = /\n\s*\n/;
 
@@ -16,6 +19,37 @@ export function splitBubbles(text: string): string[] {
     .map((p) => p.trim())
     .filter((p) => p.length > 0);
   return parts.length ? parts : [text.trim()];
+}
+
+/**
+ * Les bulles qu'elle dit d'une réponse, dans l'ordre, une par bulle montrée : chacune telle que la bulle la montre
+ * (`text`) et avec ses jetons de voix (`raw`, où `[LAUGH]` et `[SIGH]` portent un geste). On coupe comme l'affichage,
+ * qui coupe le texte sans ses jetons : une ligne qui n'a que des jetons y devient une ligne vide, donc une coupure ;
+ * ses jetons passent au début de la bulle suivante (à la fin de la dernière, s'il n'y en a pas).
+ */
+export function spokenBubbles(raw: string | undefined, inner: boolean): MikaCue[] {
+  if (typeof raw !== "string" || !raw) return [];
+  const parts: string[] = [];
+  let lines: string[] = [];
+  let carry = "";
+  for (const line of raw.split("\n")) {
+    if (stripProsody(line)) {
+      lines.push(carry + line);
+      carry = "";
+      continue;
+    }
+    if (lines.length) parts.push(lines.join("\n"));
+    lines = [];
+    if (line.trim()) carry += `${line.trim()} `;
+  }
+  if (lines.length) parts.push(lines.join("\n"));
+  if (carry && parts.length) parts[parts.length - 1] += ` ${carry.trim()}`;
+  const out: MikaCue[] = [];
+  for (const part of parts) {
+    const text = replyText(part);
+    if (text) out.push({ kind: "say", text, raw: part, inner });
+  }
+  return out;
 }
 
 /** Le temps qu'on met à taper une bulle : un temps de base, puis par caractère, borné. */
@@ -51,7 +85,9 @@ export class BubbleReveal<K> {
   constructor(
     /** Une bulle de plus est visible (`done` : c'était la dernière). */
     private readonly onStep: (done: boolean) => void,
-    private readonly timers: Timers = WINDOW_TIMERS
+    private readonly timers: Timers = WINDOW_TIMERS,
+    /** Le temps avant `bubble`, une fois `previous` montrée (ms) : le temps de la taper, sauf si l'on attend plus. */
+    private readonly delay: (bubble: string, previous: string) => number = (bubble) => typingDelayMs(bubble)
   ) {}
 
   /** Combien de bulles montrer de cette réponse. */
@@ -90,6 +126,6 @@ export class BubbleReveal<K> {
       if (done) this.current = null;
       this.onStep(done);
       if (!done) this.next();
-    }, typingDelayMs(cur.parts[cur.shown]));
+    }, this.delay(cur.parts[cur.shown], cur.parts[cur.shown - 1]));
   }
 }

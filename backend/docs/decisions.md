@@ -326,6 +326,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0308 — Les écrans en direct : ce qui change leur est poussé, le courrier arrive dès qu'il est là
 - 0312 — Les fichiers du chat : les revoir, les chercher, les reprendre
 - 0319 — Le dépôt se resserre : un client web, l'app, l'extension ; plus de monde en 3D
+- 0338 — Le client web joue le même visage et le même corps qu'Android
 
 ## La console et l'exploitation
 

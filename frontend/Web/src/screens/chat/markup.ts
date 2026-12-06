@@ -273,7 +273,8 @@ export function mikaMessage(msg: StoredMessage, view: ThreadView, carded: boolea
   // une réponse pro relue sans sa carte en direct (qui ne survit pas à un rechargement) : ses outils, repliés
   if (pro && !carded && msg.tools?.length) out += historyTools(msg.tools);
   const at = msgAttrs(msg, view.found);
-  out += `<div class="msg ${pro ? "pro" : "her"}${at.found}"${at.key}>${mikaAvatar("sm")}<div class="msg-col">${locationNote(msg)}${vaultLine}${bubbles}${files}${maps}${vault}
+  // chaque bulle garde le visage qu'elle avait en l'écrivant ; une bulle d'un cache d'avant, le neutre
+  out += `<div class="msg ${pro ? "pro" : "her"}${at.found}"${at.key}>${mikaAvatar("sm", undefined, msg.face ?? "neutral")}<div class="msg-col">${locationNote(msg)}${vaultLine}${bubbles}${files}${maps}${vault}
     <div class="msg-meta">${h(label)}${judged}</div></div></div>`;
   if (view.operator && msg.verdictNote) out += sysNote(`Ce qu'elle aurait dû dire : ${msg.verdictNote}`, "her");
   const error = typeof msg.id === "number" ? view.verdictErrors.get(msg.id) : undefined;

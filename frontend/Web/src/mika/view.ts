@@ -144,13 +144,20 @@ export interface Face {
 }
 
 /**
- * Quel visage montrer (`AvatarDirector.kt`, sans les retrouvailles) : endormie, « sleep » ; elle écrit,
- * « thinking » ; son humeur si elle est assez marquée (sauf fatiguée, à moins qu'elle soit forte) ;
- * « tired » quand l'énergie est basse ; « neutral » au repos. Un portrait absent retombe sur « neutral ».
+ * Quel visage montrer (`AvatarDirector.kt`) : endormie, « sleep » ; elle te salue d'un coucou (`waving`, le temps
+ * du geste, `greeting.ts`), « wave » ; elle écrit, « thinking » ; son humeur si elle est assez marquée (sauf
+ * fatiguée, à moins qu'elle soit forte) ; « tired » quand l'énergie est basse ; « neutral » au repos. Un portrait
+ * absent retombe sur « neutral ».
  */
-export function faceOf(state: MikaState, typing: boolean, available: ReadonlySet<string> | null): Face {
+export function faceOf(
+  state: MikaState,
+  typing: boolean,
+  available: ReadonlySet<string> | null,
+  waving = false,
+): Face {
   const pick = (key: string) => (!available || available.has(key) ? key : "neutral");
   if (isAsleep(state)) return { portrait: pick("sleep"), aura: "nuit", asleep: true };
+  if (waving) return { portrait: pick("wave"), aura: "chaude", asleep: false };
   if (typing) return { portrait: pick("thinking"), aura: "crepuscule", asleep: false };
   const mood = state.mood;
   const tired = state.energy !== null && state.energy < TIRED_ENERGY;
@@ -161,6 +168,16 @@ export function faceOf(state: MikaState, typing: boolean, available: ReadonlySet
   }
   if (tired) return { portrait: pick("tired"), aura: "neutre", asleep: false };
   return { portrait: "neutral", aura: "neutre", asleep: false };
+}
+
+/**
+ * Le visage d'une de ses bulles : l'émotion du message quand elle est assez marquée, sinon « neutral ». Chaque
+ * bulle garde le sien ; son humeur d'aujourd'hui ne réécrit pas ce qu'elle ressentait en disant hier.
+ */
+export function messageFace(emotion: unknown, intensity: unknown): string {
+  const key = typeof emotion === "string" ? emotion.trim().toLowerCase() : "";
+  const level = typeof intensity === "number" && Number.isFinite(intensity) ? intensity : 0;
+  return emotionCategory(key) !== null && key !== "neutral" && level >= MOOD_MIN_INTENSITY ? key : "neutral";
 }
 
 // ── Sa VRM : seulement si son coin se voit ──────────────────────────

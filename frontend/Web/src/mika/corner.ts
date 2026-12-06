@@ -10,10 +10,13 @@ import { $ } from "../shell/dom";
 import { isDark, onTheme } from "../shell/theme";
 import { availablePortraits, getManifest, portraitUrl, setCurrentPortrait } from "./face";
 import { framePortrait, portraitOf } from "./portraits";
-import type { MikaStore } from "./store";
+import type { MikaSnapshot, MikaStore } from "./store";
 import { AURAS, faceOf, type Face } from "./view";
 
 export type CornerSize = "mini" | "large";
+
+/** Le temps que son portrait salue. */
+const WAVE_MS = 3500;
 
 export class MikaCorner {
   readonly el: HTMLElement;
@@ -25,6 +28,8 @@ export class MikaCorner {
   private readonly blink: HTMLImageElement;
   private scene: HTMLElement | null = null;
   private face: Face = { portrait: "neutral", aura: "neutre", asleep: false };
+  /** Jusqu'à quand (`performance.now()`) son portrait salue. */
+  private wavingUntil = 0;
   private readonly sizeListeners = new Set<(size: CornerSize) => void>();
   private readonly faceListeners = new Set<(face: Face) => void>();
 
@@ -42,8 +47,8 @@ export class MikaCorner {
     this.img.addEventListener("load", () => {
       this.img.hidden = false;
     });
-    store.subscribe((snap) => {
-      const face = faceOf(snap.state, snap.typing, availablePortraits());
+    const paint = (snap: MikaSnapshot) => {
+      const face = faceOf(snap.state, snap.typing, availablePortraits(), performance.now() < this.wavingUntil);
       const changed = face.portrait !== this.face.portrait || face.aura !== this.face.aura || face.asleep !== this.face.asleep;
       this.face = face;
       setCurrentPortrait(face.portrait);
@@ -53,6 +58,14 @@ export class MikaCorner {
       }
       const dots = $("#mc-typing");
       if (dots) dots.hidden = !snap.typing;
+    };
+    store.subscribe(paint);
+    // son coucou de retrouvailles : le portrait qui salue, le temps du geste (la VRM le joue de la main)
+    store.onCue((cue) => {
+      if (cue.kind !== "greet" || cue.greeting !== "wave") return;
+      this.wavingUntil = performance.now() + WAVE_MS;
+      paint(store.current);
+      window.setTimeout(() => paint(store.current), WAVE_MS + 50);
     });
     onTheme(() => this.frame());
     addEventListener("resize", () => {

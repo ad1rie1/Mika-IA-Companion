@@ -3,6 +3,7 @@ import { EMPTY_MIKA, withInnerState, withMood, type MikaState } from "./state";
 import {
   faceOf,
   facetHtml,
+  messageFace,
   facetsOf,
   percent,
   projectHtml,
@@ -116,11 +117,31 @@ describe("faceOf", () => {
     expect(faceOf(mika({ energy: 0.2 }, { emotion: "happy", emotion_intensity: 0.7 }), false, all).portrait).toBe("happy");
   });
 
+  it("elle te salue : le portrait qui fait coucou, sauf endormie", () => {
+    const waving = new Set([...all, "wave"]);
+    expect(faceOf(mika({}, { emotion: "sad", emotion_intensity: 0.6 }), true, waving, true)).toEqual({
+      portrait: "wave",
+      aura: "chaude",
+      asleep: false,
+    });
+    expect(faceOf(mika({ sleep_phase: "rem" }), false, waving, true).portrait).toBe("sleep");
+    expect(faceOf(mika({}), false, all, true).portrait).toBe("neutral");
+  });
+
   it("une humeur légère, ou un portrait absent, montre le neutre", () => {
     expect(faceOf(mika({}, { emotion: "happy", emotion_intensity: 0.1 }), false, all).portrait).toBe("neutral");
     expect(faceOf(mika({}, { emotion: "jealous", emotion_intensity: 0.8 }), false, all).portrait).toBe("neutral");
     // sans manifeste, on ne sait pas ce qui manque : l'humeur telle quelle
     expect(faceOf(mika({}, { emotion: "jealous", emotion_intensity: 0.8 }), false, null).portrait).toBe("jealous");
+  });
+});
+
+describe("messageFace", () => {
+  it("l'émotion d'un message assez marquée, sinon le neutre", () => {
+    expect(messageFace("Sad", 0.7)).toBe("sad");
+    expect(messageFace("sad", 0.1)).toBe("neutral");
+    expect(messageFace("inconnue", 0.9)).toBe("neutral");
+    expect(messageFace(undefined, undefined)).toBe("neutral");
   });
 });
 

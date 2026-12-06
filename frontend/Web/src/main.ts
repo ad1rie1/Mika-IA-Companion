@@ -29,6 +29,7 @@ import { ensureSession } from "./login/login";
 import { setManifest } from "./mika/face";
 import { loadManifest } from "./mika/portraits";
 import { MikaStore } from "./mika/store";
+import { watchGreetings } from "./mika/greeting";
 import { startVrmWhenShown } from "./mika/view";
 import { followChanges } from "./shared/store";
 import { agendaScreen } from "./screens/agenda";
@@ -176,6 +177,9 @@ function startApp(state: AuthState, loginRoot: HTMLElement, appRoot: HTMLElement
   };
 
   connect();
+
+  // Ses retrouvailles : un coucou ou un hochement, à la mesure de l'absence et de son humeur (greeting.ts)
+  watchGreetings(`mika:vue:${account.personId}`, () => store.current.state, (greeting) => store.cue({ kind: "greet", greeting }));
 
   // Sa VRM, à part : three et three-vrm ne retardent pas l'écran ; ?vrm=0 la coupe (portrait seul). Sur un téléphone,
   // son coin est masqué (son portrait seul) : ni three ni le modèle (~100 Mo) ne se chargent, sauf si la fenêtre

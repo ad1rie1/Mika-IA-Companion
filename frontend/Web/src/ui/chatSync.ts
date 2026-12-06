@@ -25,6 +25,7 @@ import type {
   ToolUse,
   Verdict,
 } from "../types";
+import { messageFace } from "../mika/view";
 import { messageNotes, sameNotes } from "./messageNotes";
 import { strandOf } from "./strands";
 import { sameToolUses, toolUses } from "./toolActivity";
@@ -125,6 +126,12 @@ export interface StoredMessage {
    */
   verdict?: Verdict;
   verdictNote?: string;
+  /**
+   * Le visage d'une de ses bulles (`mika/view.ts::messageFace`) : l'émotion qu'elle avait en l'écrivant, assez
+   * marquée, sinon `neutral`. Depuis la `speech` ou l'historique ; absent d'une bulle de la personne, d'une réponse
+   * pro, et d'un cache d'avant.
+   */
+  face?: string;
   /**
    * Écrit en mode pro (ADR 0116) : sa demande de travail à elle, ou sa
    * réponse de travail — une seule bulle en Markdown, sans voix. Depuis
@@ -715,6 +722,7 @@ export function mergeHistory(
       const { verdict, verdictNote } = sender === "vtuber" ? verdictOf(entry) : {};
       const tools = sender === "vtuber" && mode ? toolUses(entry.tools) : [];
       const notes = sender === "vtuber" ? messageNotes(entry.notes) : [];
+      const face = sender === "vtuber" && !mode ? messageFace(entry.emotion, entry.emotion_intensity) : undefined;
       history.push({
         text,
         sender,
@@ -729,6 +737,7 @@ export function mergeHistory(
         ...(tools.length ? { tools } : {}),
         ...(notes.length ? { notes } : {}),
         ...(strand ? { strand } : {}),
+        ...(face ? { face } : {}),
       });
       added += 1;
     }
@@ -753,6 +762,14 @@ function enrich(shown: StoredMessage, mode: "pro" | undefined, entry: HistoryEnt
   if (mode && shown.mode !== mode) {
     shown.mode = mode;
     changed = true;
+  }
+  // son visage, que le serveur garde avec la ligne : une bulle d'un cache d'avant l'apprend ici
+  if (shown.sender === "vtuber" && shown.mode !== "pro" && typeof entry.emotion === "string" && entry.emotion) {
+    const face = messageFace(entry.emotion, entry.emotion_intensity);
+    if (shown.face !== face) {
+      shown.face = face;
+      changed = true;
+    }
   }
   if (shown.sender === "vtuber" && shown.mode === "pro" && entry.tools !== undefined) {
     const tools = toolUses(entry.tools);

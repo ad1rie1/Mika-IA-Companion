@@ -77,11 +77,13 @@ sont :
 | `/ext/fonts/…` | `backend/src/mika/inspector/static/fonts/` (Inter, Inter Display) |
 | `/ext/avatar/…` | `frontend/Android/app/src/main/assets/avatar/` (ses portraits et `manifest.json`, sous licence, non versionnés) |
 | `/ext/models/…` | `frontend/Assets/models/` (`default.vrm`, la sienne, non versionnée ; sinon `mika-libre.vrm`, le modèle libre du dépôt, ADR 0252) |
+| `/ext/motions/…` | `frontend/Assets/atelier/motions/` (les mouvements de l'atelier, `*.json.gz`, versionnés, ADR 0338) |
+| `/ext/animations/manifest.json` | `frontend/Assets/animations/manifest.json` (leurs poids, leurs durées, leurs fondus) |
 
-- `vite build` ne les embarque pas : un déploiement sert ces trois chemins à côté de `dist/`, ou donne
+- `vite build` ne les embarque pas : un déploiement sert ces chemins à côté de `dist/`, ou donne
   `VITE_MIKA_VRM_URL` (la VRM) et `VITE_MIKA_AVATAR_URL` (le dossier des portraits).
 - Sans police, la page prend celle du système ; sans portraits, ses ronds restent à leur couleur ; sans aucune des
-  deux VRM, son portrait reste.
+  deux VRM, son portrait reste ; sans mouvements, sa VRM garde une attente procédurale et tout son visage.
 - Une carte ne joint que ce serveur (`docs/map.md`). Une photo d'un lieu ou d'un profil Teams ne vient que de lui
   (`api/carte.ts::photoUrl`, `api/teams.ts::teamsPhotoUrl`).
 - Les seules adresses du dehors dans le code sont des liens qu'on ouvre soi-même (`screens/carte/sources.ts::outLink`)
