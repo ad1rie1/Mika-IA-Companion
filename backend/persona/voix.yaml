@@ -4773,12 +4773,19 @@ projects:
     # L'outil ws_commit
     commit: >-
       Enregistrer l'état de l'atelier (un commit), quand ce que tu as fait tient — dans ce fil, aucun compte rendu ne
-      le fera pour toi. Sur un projet qui passe par des pull requests, dans sa branche de travail, jamais sa base.
+      le fera pour toi : tout ce qui a changé, ou seulement les fichiers et dossiers nommés (paths), pour un
+      enregistrement par sujet. Sur un projet qui passe par des pull requests, dans sa branche de travail, jamais sa
+      base.
     commit_label: Enregistrer l'atelier d'un projet
     commit_message: "ce qui change, en une ligne courte (le message de l'enregistrement : il ne nomme personne)"
+    commit_paths: "les fichiers ou dossiers à enregistrer, relatifs au projet (vide : tout ce qui a changé)"
     commit_nothing: "Rien à enregistrer : l'atelier n'a pas changé depuis le dernier enregistrement."
+    # {files} : les chemins nommés
+    commit_nothing_named: "Rien à enregistrer dans {files} : rien n'y a changé depuis le dernier enregistrement."
     # {sha} : l'empreinte courte ; {branch} : la branche
     committed: "Enregistré : commit {sha}, sur la branche « {branch} »."
+    # après un enregistrement de quelques fichiers. {count} : ce qui reste changé sans être enregistré (« 2 fichiers »)
+    commit_left: "Encore à enregistrer : {count}."
     # {why} : la raison que donne l'atelier
     commit_refused: "L'atelier n'a pas pu se placer sur sa branche de travail : {why}."
     # {files} : les fichiers qui portent encore des marques de conflit

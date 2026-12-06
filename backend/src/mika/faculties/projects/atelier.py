@@ -308,6 +308,7 @@ class PushArgs(BaseModel):
 
 class CommitArgs(BaseModel):
     message: str = Field(min_length=1, max_length=300, description=phrase("projects.strand.commit_message"))
+    paths: list[str] = Field(default_factory=list, max_length=50, description=phrase("projects.strand.commit_paths"))
 
 
 @PROJECTS.tool("ws_list", description=phrase("projects.workshop.list"), label=phrase("projects.workshop.list_label"), args=ListArgs, bundle=BUNDLE, episodes=WORKING, here=holds)
@@ -646,10 +647,15 @@ async def ws_commit(args: CommitArgs, ctx: Any) -> Any:
     if left:
         files = ", ".join(left[:CONFLICTS_SHOWN]) + (" …" if len(left) > CONFLICTS_SHOWN else "")
         return ToolResult(ok=False, content=phrase("projects.strand.commit_conflicts", files=files))
-    sha = await port.commit(p.id, args.message.strip())
+    named = [x.strip() for x in args.paths if x.strip()]
+    sha = await port.commit(p.id, args.message.strip(), named)
     if not sha:
-        return phrase("projects.strand.commit_nothing")
-    return phrase("projects.strand.committed", sha=sha[:12], branch=await port.branch(p.id) or "?")
+        return phrase("projects.strand.commit_nothing_named", files=", ".join(named)) if named \
+            else phrase("projects.strand.commit_nothing")
+    left_over = len(await port.pending(p.id)) if named else 0
+    return phrase("projects.strand.committed", sha=sha[:12], branch=await port.branch(p.id) or "?") + \
+        (" " + phrase("projects.strand.commit_left", count=plural(left_over, "fichier", "fichiers"))
+         if left_over else "")
 
 
 #: pourquoi une demande qui occuperait l'atelier ne s'approuve pas maintenant

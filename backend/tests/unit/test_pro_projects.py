@@ -68,6 +68,11 @@ SCRIPTS: dict[str, list[tuple[str, dict]]] = {
     "#sors": [("project_enter", {"project": "0"})],
     "#inconnu": [("project_enter", {"project": "jardinage"})],
     "#écris": [("ws_write", {"path": "notes.md", "content": "rien"})],
+    "#partiel": [("create_project", {"title": "Calculatrice en Python", "objectives": ["une calculatrice"]}),
+                 ("ws_write", {"path": "calc.py", "content": "print(2 + 2)\n"}),
+                 ("ws_write", {"path": "notes.md", "content": "à faire\n"}),
+                 ("ws_commit", {"message": "la somme", "paths": ["calc.py"]}),
+                 ("ws_commit", {"message": "encore", "paths": ["calc.py"]})],
     "#réseau": [("ws_network", {"argv": ["pip", "install", "requests"], "why": "il faut requests"})],
 }
 
@@ -128,6 +133,20 @@ def test_a_project_created_in_a_pro_thread_is_ready_entered_and_worked_in_the_sa
     assert created.startswith(phrase("projects.strand.created", id=p.id)[:30])
     assert "calc.py" in written and committed.startswith("Enregistré")
     assert "première version" in seen["log"]
+
+
+def test_a_thread_commits_only_the_files_it_names_and_says_what_is_left(tmp_path):
+    async def script(kernel, seen):
+        await _ask(kernel, "#partiel", mode="pro", strand="calc")
+        (pid,) = kernel.mind.frame().state("projects").projects
+        seen["pending"] = await kernel.ports["workshop"].pending(pid)
+
+    seen = _life(tmp_path, script)
+    ((_, _, _, committed, again),) = seen["results"]["#partiel"]
+    assert committed.startswith("Enregistré") and committed.endswith(
+        phrase("projects.strand.commit_left", count="1 fichier"))
+    assert again == phrase("projects.strand.commit_nothing_named", files="calc.py")
+    assert [x.endswith("notes.md") for x in seen["pending"]] == [True]  # la note attend son propre enregistrement
 
 
 def test_a_thread_enters_a_project_by_its_title_works_in_it_and_leaves_it(tmp_path):
