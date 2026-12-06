@@ -3498,6 +3498,11 @@ goals:
         Cette personne a plusieurs rappels en attente, et je ne sais pas duquel il s'agit :
         {listed}
         Rien n'a changé : demande-lui lequel, puis recommence avec ses mots.
+      # le seul rappel en attente ne ressemble pas à ce qu'elle en a dit. {shown} : of_date / titled
+      not_this: >-
+        Cette personne n'a qu'un rappel en attente, le rappel{shown}, et ce que tu en dis ne lui ressemble pas : rien
+        n'a changé. Si c'est bien de lui qu'il s'agit, recommence en le désignant par ses mots, ou simplement « son
+        rappel ».
       same: "Le rappel{shown} est déjà prévu à cette heure-là : rien à changer."
       changed: "Ce rappel a changé entre-temps (déjà dit, ou clos) : rien n'a changé."
       cancelled: "C'est décommandé : le rappel{shown} ne partira pas."

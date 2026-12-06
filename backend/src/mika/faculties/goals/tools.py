@@ -484,11 +484,13 @@ def _reminders(s: GoalsState, person: str, now: int) -> list[Goal]:
 
 
 def _which(reminders: list[Goal], what: str, texts: Mapping[str, str]) -> Goal | None:
-    """Le rappel dont il s'agit : le seul qu'il y a, sinon celui qui a le plus de mots du sujet en commun avec ce
-    qu'elle en dit — s'il est seul dans ce cas (sinon rien : elle demande lequel)."""
-    if len(reminders) == 1:
-        return reminders[0]
+    """Le rappel dont il s'agit : celui qui a le plus de mots du sujet en commun avec ce qu'elle en dit, s'il est seul
+    dans ce cas (sinon rien : elle demande lequel). Quand elle n'en dit aucun mot du sujet (« son rappel »), le seul
+    qu'il y a. Le seul rappel en attente n'est pas pris d'office quand ce qu'elle en dit ne lui ressemble en rien :
+    « annule le rappel du dentiste » ne décommande pas celui du pain."""
     said = stems(what) - _REMINDER_STEMS
+    if not said:
+        return reminders[0] if len(reminders) == 1 else None
     scored = [(len(said & stems(texts.get(g.title_ref, ""))), g) for g in reminders]
     best = max((n for n, _ in scored), default=0)
     top = [g for n, g in scored if n == best]
@@ -527,6 +529,9 @@ async def goal_remind_change(args: RemindChangeArgs, ctx: Any) -> Any:
     refs = [g.title_ref for g in reminders if g.title_ref]
     texts = store.content(refs) if store is not None and refs else {}
     g = _which(reminders, args.what, texts)
+    if g is None and len(reminders) == 1:
+        return ToolResult(ok=False, content=phrase("goals.tools.remind_change.not_this",
+                                                   shown=_shown(reminders[0], texts, ctx.frame, person)))
     if g is None:
         listed = "\n".join(phrase("goals.tools.remind_change.listed", shown=_shown(r, texts, ctx.frame, person))
                            for r in reminders)
