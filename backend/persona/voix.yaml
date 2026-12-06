@@ -8757,7 +8757,8 @@ agenda:
     unknown_event: "Aucun rendez-vous « {ref} » dans ses agendas ici : agenda_events donne leurs références."
     bad_period: "Cette période ne se lit pas : des dates AAAA-MM-JJ, la fin après le début."
     bad_hours: L'heure de fin doit venir après l'heure de début.
-    bad_time: "Ce moment ne se lit pas : AAAA-MM-JJTHH:MM (ou AAAA-MM-JJ pour une journée entière), la fin après le début, quatorze jours au plus."
+    # {timed} : ce que dure au plus un rendez-vous à l'heure, en jours ; {whole} : en journées entières
+    bad_time: "Ce moment ne se lit pas : AAAA-MM-JJTHH:MM (ou AAAA-MM-JJ pour une journée entière), la fin après le début, {timed} jours au plus à l'heure, {whole} en journées entières."
     nowhere: Aucun de ses agendas ne t'est ouvert en écriture ici.
     # {name} : le nom de l'agenda
     cannot_write: "Tu ne peux pas écrire dans « {name} » ici : tu peux seulement le lire."

@@ -84,7 +84,8 @@ from mika.plugins.agenda.rights import Here, approval, here_all
 from mika.plugins.agenda.rights import offered as offered_here
 from mika.plugins.agenda.sync import reread
 from mika.plugins.agenda.when import (
-    LONGEST_DAYS,
+    TIMED_DAYS,
+    bad_time,
     local_span,
     midnight,
     period,
@@ -769,7 +770,7 @@ class CreateArgs(BaseModel):
     title: str = Field(min_length=1, max_length=300, description=phrase("agenda.tools.args.title"))
     start: str = Field(max_length=25, description=phrase("agenda.tools.args.start"))
     end: str = Field(default="", max_length=25, description=phrase("agenda.tools.args.end"))
-    minutes: int | None = Field(default=None, ge=1, le=LONGEST_DAYS * 24 * 60,
+    minutes: int | None = Field(default=None, ge=1, le=TIMED_DAYS * 24 * 60,
                                 description=phrase("agenda.tools.args.duration"))
     all_day: bool = Field(default=False, description=phrase("agenda.tools.args.all_day"))
     location: str = Field(default="", max_length=300, description=phrase("agenda.tools.args.location"))
@@ -869,10 +870,10 @@ async def agenda_create(args: CreateArgs, ctx: Any) -> Any:
     tz = zone_of(desk.calendars[calendar].zone) if desk.calendars[calendar].zone else desk.tz
     span = span_of(args.start, args.end, args.minutes, args.all_day, tz)
     if not isinstance(span, Span):
-        return _refused(span or phrase("agenda.tools.bad_time"))
+        return _refused(span or bad_time())
     rule = _rule(args.repeat, args.until, args.count)
     if rule is None:
-        return _refused(phrase("agenda.tools.bad_time"))
+        return _refused(bad_time())
     invitees = _invitees(desk, calendar, args.invite)
     if isinstance(invitees, ToolResult):
         return invitees
@@ -894,7 +895,7 @@ class EditArgs(BaseModel):
     title: str = Field(default="", max_length=300, description=phrase("agenda.tools.args.new_title"))
     start: str = Field(default="", max_length=25, description=phrase("agenda.tools.args.new_start"))
     end: str = Field(default="", max_length=25, description=phrase("agenda.tools.args.end"))
-    minutes: int | None = Field(default=None, ge=1, le=LONGEST_DAYS * 24 * 60,
+    minutes: int | None = Field(default=None, ge=1, le=TIMED_DAYS * 24 * 60,
                                 description=phrase("agenda.tools.args.duration"))
     all_day: bool | None = Field(default=None, description=phrase("agenda.tools.args.all_day"))
     location: str | None = Field(default=None, max_length=300, description=phrase("agenda.tools.args.new_location"))
@@ -976,7 +977,7 @@ async def agenda_edit(args: EditArgs, ctx: Any) -> Any:
         tz = zone_of(current.zone) if current.zone else desk.tz
         span = span_of(args.start, args.end, args.minutes, bool(args.all_day), tz, current=current)
         if not isinstance(span, Span):
-            return _refused(span or phrase("agenda.tools.bad_time"))
+            return _refused(span or bad_time())
         change["span"] = _span_json(span)
     if args.invite or args.uninvite:
         added = _invitees(desk, event.calendar, args.invite)

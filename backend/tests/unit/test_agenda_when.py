@@ -1,7 +1,8 @@
 """Le temps de l'agenda (``plugins/agenda/when.py``) : le moment d'un rendez-vous qu'un outil demande.
 
 Une durée se compte en temps réel, la nuit d'un changement d'heure aussi : « 2 h 30 pendant 30 min », un 29 mars à
-Paris, ne finit pas avant de commencer, et une heure d'automne ne dure pas deux heures.
+Paris, ne finit pas avant de commencer, et une heure d'automne ne dure pas deux heures. Un rendez-vous dure au plus
+ce que l'écran laisse écrire, bornes lues au même endroit.
 """
 
 from __future__ import annotations
@@ -12,7 +13,9 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from mika.kernel.clock import HOUR, MINUTE, instant, local
-from mika.plugins.agenda.when import LONGEST_DAYS, midnight, span_of
+from mika.kernel.operate import Refused
+from mika.plugins.agenda import actions
+from mika.plugins.agenda.when import TIMED_DAYS, WHOLE_DAYS, midnight, span_of
 from mika.ports.agenda import Span
 
 PARIS = ZoneInfo("Europe/Paris")
@@ -72,39 +75,54 @@ def test_an_end_before_its_start_and_a_span_too_long_are_refused():
     assert isinstance(span_of("2026-06-10T14:00", "2026-06-10T13:00", None, False, PARIS), str)
     assert isinstance(span_of("2026-06-10T14:00", "2026-06-10T14:00", None, False, PARIS), str)
     assert isinstance(span_of("2026-06-10T14:00", "", 0, False, PARIS), str)
-    assert isinstance(span_of("2026-06-10T14:00", "", (LONGEST_DAYS * 24 * 60) + 1, False, PARIS), str)
-    assert isinstance(span_of("2026-06-10T14:00", "", LONGEST_DAYS * 24 * 60, False, PARIS), Span)
+    assert isinstance(span_of("2026-06-10T14:00", "", (TIMED_DAYS * 24 * 60) + 1, False, PARIS), str)
+    assert isinstance(span_of("2026-06-10T14:00", "", TIMED_DAYS * 24 * 60, False, PARIS), Span)
+
+
+def test_she_writes_as_long_an_event_as_the_screen_does():
+    """Ses bornes sont celles de l'écran (``actions.span_of``), lues au même endroit : un séminaire de trois semaines,
+    une année de journées entières, et pas un jour de plus."""
+    assert (actions.TIMED_DAYS, actions.WHOLE_DAYS) == (TIMED_DAYS, WHOLE_DAYS) == (31, 366)
+    assert isinstance(span_of("2026-06-01T09:00", "2026-06-22T18:00", None, False, PARIS), Span)
+    assert isinstance(span_of("2026-01-01", "2027-01-01", None, True, PARIS), Span)  # 366 jours, le dernier compris
+    assert isinstance(span_of("2026-01-01", "2027-01-02", None, True, PARIS), str)
+    screen = actions.span_of("2026-01-01", "2027-01-01", True, "Europe/Paris")
+    assert screen == span_of("2026-01-01", "2027-01-01", None, True, PARIS)
+    with pytest.raises(Refused):
+        actions.span_of("2026-01-01", "2027-01-02", True, "Europe/Paris")
+    said = span_of("2026-06-01T09:00", "2026-07-15T09:00", None, False, PARIS)
+    assert isinstance(said, str) and "31 jours au plus" in said and "366" in said
 
 
 @pytest.mark.parametrize(("start", "end", "minutes", "kept"), [
-    # quatorze jours au calendrier par-dessus le passage à l'heure d'hiver : 337 h réelles, acceptées
-    ("2026-10-20T10:00", "2026-11-03T10:00", None, True),
-    ("2026-10-20T10:00", "2026-11-03T10:01", None, False),
-    # quatorze jours au calendrier par-dessus le passage à l'heure d'été : 335 h réelles
-    ("2026-03-20T10:00", "2026-04-03T10:00", None, True),
-    ("2026-03-20T10:00", "2026-04-03T11:00", None, True),  # quatorze jours réels, tout juste
-    ("2026-03-20T10:00", "2026-04-03T11:01", None, False),
-    # quatorze jours réels dits en minutes, par-dessus l'un et l'autre
-    ("2026-03-20T10:00", "", 14 * 24 * 60, True),
-    ("2026-10-20T10:00", "", 14 * 24 * 60, True),
-    ("2026-10-20T10:00", "", 14 * 24 * 60 + 60, True),  # la fin tombe à 10 h murales, quatorze jours plus tard
-    ("2026-10-20T10:00", "", 14 * 24 * 60 + 61, False),
+    # trente et un jours au calendrier par-dessus le passage à l'heure d'hiver : 745 h réelles, acceptées
+    ("2026-10-10T10:00", "2026-11-10T10:00", None, True),
+    ("2026-10-10T10:00", "2026-11-10T10:01", None, False),
+    # trente et un jours au calendrier par-dessus le passage à l'heure d'été : 743 h réelles
+    ("2026-03-10T10:00", "2026-04-10T10:00", None, True),
+    ("2026-03-10T10:00", "2026-04-10T11:00", None, True),  # trente et un jours réels, tout juste
+    ("2026-03-10T10:00", "2026-04-10T11:01", None, False),
+    # trente et un jours réels dits en minutes, par-dessus l'un et l'autre
+    ("2026-03-10T10:00", "", 31 * 24 * 60, True),
+    ("2026-10-10T10:00", "", 31 * 24 * 60, True),
+    ("2026-10-10T10:00", "", 31 * 24 * 60 + 60, True),  # la fin tombe à 10 h murales, trente et un jours plus tard
+    ("2026-10-10T10:00", "", 31 * 24 * 60 + 61, False),
 ])
-def test_fourteen_days_count_by_the_calendar_or_by_real_time(start, end, minutes, kept):
-    """La borne se lit au plus court des deux mesures : le changement d'heure ne fait refuser ni quatorze jours du
-    calendrier ni quatorze jours réels."""
-    assert LONGEST_DAYS == 14
+def test_the_bound_counts_by_the_calendar_or_by_real_time(start, end, minutes, kept):
+    """La borne se lit au plus court des deux mesures : le changement d'heure ne fait refuser ni trente et un jours du
+    calendrier ni trente et un jours réels."""
+    assert TIMED_DAYS == 31
     assert isinstance(span_of(start, end, minutes, False, PARIS), Span) is kept
 
 
-def test_a_moved_start_keeps_fourteen_days_that_span_the_change_of_hour():
-    """Déplacer le seul début d'un rendez-vous de quatorze jours qui enjambait le 25 octobre reprend sa durée réelle
-    (337 h) : elle passe encore."""
-    current = Span(instant(datetime(2026, 10, 20, 10, 0, tzinfo=PARIS)),
-                   instant(datetime(2026, 11, 3, 10, 0, tzinfo=PARIS)), "Europe/Paris", False)
-    assert current.end - current.start == 337 * HOUR
-    moved = span_of("2026-10-19T10:00", "", None, False, PARIS, current=current)
-    assert isinstance(moved, Span) and moved.end - moved.start == 337 * HOUR
+def test_a_moved_start_keeps_the_longest_event_that_spans_the_change_of_hour():
+    """Déplacer le seul début d'un rendez-vous de trente et un jours qui enjambait le 25 octobre reprend sa durée
+    réelle (745 h) : elle passe encore."""
+    current = Span(instant(datetime(2026, 10, 10, 10, 0, tzinfo=PARIS)),
+                   instant(datetime(2026, 11, 10, 10, 0, tzinfo=PARIS)), "Europe/Paris", False)
+    assert current.end - current.start == 745 * HOUR
+    moved = span_of("2026-10-09T10:00", "", None, False, PARIS, current=current)
+    assert isinstance(moved, Span) and moved.end - moved.start == 745 * HOUR
 
 
 def test_the_bound_of_a_day_is_local_midnight_whatever_the_day():

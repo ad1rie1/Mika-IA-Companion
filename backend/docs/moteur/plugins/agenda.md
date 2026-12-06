@@ -31,7 +31,8 @@ rendez-vous et prépare les réponses aux invitations.
 - **Ses paramètres sont journalisés** (`AgendaConfig.params`) : à qui, la sorte, les partages, les rappels ; jamais
   un identifiant ni une adresse.
 - **Le temps qu'ils lisent et disent est dans `plugins/agenda/when.py`, pur** ; `midnight` est la seule écriture de
-  minuit local, que tout le reste lit.
+  minuit local, que tout le reste lit. Ce que dure un rendez-vous au plus y est écrit une fois (`TIMED_DAYS`,
+  `WHOLE_DAYS`) : ses outils et les gestes de l'écran le lisent, elle n'écrit pas moins long que la personne.
 
 ## Les sous-fiches
 

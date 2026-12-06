@@ -61,6 +61,7 @@ from mika.plugins.agenda import (
     params_of,
 )
 from mika.plugins.agenda.sync import reread
+from mika.plugins.agenda.when import TIMED_DAYS, WHOLE_DAYS
 from mika.ports.agenda import (
     ABOUT_MAX,
     ALERT_METHODS,
@@ -103,8 +104,8 @@ from mika.vocab.privacy import Sensitivity
 KEEP = "__inchangé__"
 #: les bornes d'un événement : un titre, un lieu, une description, un lien, un mot de réponse
 TITLE_MAX, PLACE_MAX, TEXT_MAX, LINK_MAX, COMMENT_MAX = 300, 300, 8000, 1000, 500
-#: au plus tant de participantes ; un événement minuté dure au plus tant de jours, une journée entière tant
-INVITED_MAX, TIMED_DAYS, WHOLE_DAYS = 100, 31, 366
+#: au plus tant de participantes (ce que dure un événement au plus : ``when.TIMED_DAYS``, ``when.WHOLE_DAYS``)
+INVITED_MAX = 100
 #: une adresse à inviter
 ADDRESS = re.compile(r"^[^@\s<>\"',;]{1,64}@[^@\s<>\"',;]{1,255}$")
 #: une heure locale (``AAAA-MM-JJTHH:MM``, secondes permises) et une date

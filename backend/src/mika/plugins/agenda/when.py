@@ -12,8 +12,11 @@ sa voix (``agenda.words.*``, ``agenda.tools.bad_time``).
 - **En mots** : une heure (``hm`` : « 9 h », « 14 h 30 »), un moment (``when_words``), une période
   (``period_words``).
 - **Ce qu'un outil demande** : une période, en mots ou en dates (``period``, jamais plus de ``DAYS_MAX`` jours), ou
-  le moment d'un rendez-vous (``span_of``, jamais plus de ``LONGEST_DAYS`` jours ; une heure par défaut). Une
-  durée s'y compte en temps réel : la nuit d'un changement d'heure, trente minutes font trente minutes.
+  le moment d'un rendez-vous (``span_of`` ; une heure par défaut). Une durée s'y compte en temps réel : la nuit d'un
+  changement d'heure, trente minutes font trente minutes.
+- **Ce que dure un rendez-vous au plus** (``TIMED_DAYS`` à l'heure, ``WHOLE_DAYS`` en journées entières) : la seule
+  écriture de ces bornes, que ses outils (``span_of``) et les gestes de l'écran (``actions.py::span_of``) lisent —
+  elle n'écrit pas moins que ce que la personne écrit elle-même.
 """
 
 from __future__ import annotations
@@ -28,14 +31,20 @@ from mika.vocab.phrasebook import phrase
 
 #: au plus tant de jours lus d'un coup (une période)
 DAYS_MAX = 62
-#: un rendez-vous d'au plus tant de jours ; une durée par défaut (min)
-LONGEST_DAYS, DEFAULT_MINUTES = 14, 60
+#: un rendez-vous à l'heure dure au plus tant de jours, une journée entière tant de jours (comptés tous deux, le
+#: premier et le dernier compris pour des journées) ; une durée par défaut (min)
+TIMED_DAYS, WHOLE_DAYS, DEFAULT_MINUTES = 31, 366, 60
 
 
 def hm(dt: datetime) -> str:
     """« 9 h », « 14 h 30 »."""
     return phrase("agenda.words.hour", h=dt.hour) if not dt.minute else \
         phrase("agenda.words.hour_minute", h=dt.hour, m=f"{dt.minute:02d}")
+
+
+def bad_time() -> str:
+    """Pourquoi un moment ne se lit pas, avec les bornes d'un rendez-vous."""
+    return phrase("agenda.tools.bad_time", timed=TIMED_DAYS, whole=WHOLE_DAYS)
 
 
 def midnight(d: date, tz: ZoneInfo) -> int:
@@ -127,23 +136,23 @@ def span_of(start: str, end: str, minutes: int | None, all_day: bool, tz: ZoneIn
     if not start.strip() and not end.strip() and minutes is None and current is None:
         return None
     if not start.strip() and current is None:
-        return phrase("agenda.tools.bad_time")
+        return bad_time()
     begin = _moment(start, tz) if start.strip() else None
     if begin is None and start.strip():
-        return phrase("agenda.tools.bad_time")
+        return bad_time()
     if begin is None:  # on ne change que la fin, ou la durée : depuis le début d'aujourd'hui
         assert current is not None
         begin = date.fromisoformat(current.first_day) if current.all_day else local(current.start, tz)
     finish = _moment(end, tz) if end.strip() else None
     if end.strip() and finish is None:
-        return phrase("agenda.tools.bad_time")
+        return bad_time()
     if all_day or (isinstance(begin, date) and not isinstance(begin, datetime)):
         first = begin.date() if isinstance(begin, datetime) else begin
         last = (finish.date() if isinstance(finish, datetime) else finish) if finish is not None else first
         if current is not None and current.all_day and finish is None and not start.strip():
             last = date.fromisoformat(current.last_day)
-        if last < first or (last - first).days > LONGEST_DAYS:
-            return phrase("agenda.tools.bad_time")
+        if last < first or (last - first).days >= WHOLE_DAYS:
+            return bad_time()
         return whole_days(first.isoformat(), last.isoformat())
     assert isinstance(begin, datetime)
     # en instants, pas à l'heure murale : une durée est du temps réel. À l'heure murale, la nuit d'un changement
@@ -153,20 +162,20 @@ def span_of(start: str, end: str, minutes: int | None, all_day: bool, tz: ZoneIn
     if isinstance(finish, datetime):
         closes = instant(finish)
     elif isinstance(finish, date):
-        return phrase("agenda.tools.bad_time")
+        return bad_time()
     elif minutes is not None:
         closes = opens + minutes * MINUTE
     elif current is not None and not current.all_day:
         closes = opens + (current.end - current.start)
     else:
         closes = opens + DEFAULT_MINUTES * MINUTE
-    # la borne, elle, se lit au plus court du calendrier et du temps réel : quatorze jours à l'heure murale par-dessus
-    # le passage à l'heure d'hiver durent une heure réelle de plus, quatorze jours réels par-dessus celui de l'heure
-    # d'été finissent une heure murale plus tard — ni l'un ni l'autre ne se refuse
+    # la borne, elle, se lit au plus court du calendrier et du temps réel : trente et un jours à l'heure murale
+    # par-dessus le passage à l'heure d'hiver durent une heure réelle de plus, trente et un jours réels par-dessus celui
+    # de l'heure d'été finissent une heure murale plus tard — ni l'un ni l'autre ne se refuse
     wall = (local(closes, tz).replace(tzinfo=None) - local(opens, tz).replace(tzinfo=None)) // timedelta(microseconds=1)
-    if closes <= opens or min(closes - opens, wall) > LONGEST_DAYS * DAY:
-        return phrase("agenda.tools.bad_time")
+    if closes <= opens or min(closes - opens, wall) > TIMED_DAYS * DAY:
+        return bad_time()
     return Span(opens, closes, getattr(tz, "key", ""), False)
 
 
-__all__ = ["local_span", "period", "span_of", "when_words"]
+__all__ = ["TIMED_DAYS", "WHOLE_DAYS", "bad_time", "local_span", "period", "span_of", "when_words"]
