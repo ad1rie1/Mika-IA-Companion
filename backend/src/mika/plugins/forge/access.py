@@ -86,6 +86,9 @@ class PagesArgs(BaseModel):
 #: où ses apps servent : en conversation, en initiative (devant sa propriétaire), quand elle travaille, et quand elle
 #: lit la file de signaux d'une app (une tâche, ADR 0105)
 APP_EPISODES = frozenset({Kind.REPLY, Kind.INITIATIVE, Kind.TASK, *WORKING})
+#: combien de fois un outil d'app sert dans un même épisode : un outil qui lit (``lit: true``), un qui agit, ses pages
+#: — assez pour ajouter cinq éléments à une liste ou feuilleter un relevé, pas de quoi tourner en rond
+APP_READS_MAX, APP_ACTS_MAX, APP_PAGES_MAX = 10, 6, 8
 
 
 #: le minimum vital d'une app sans projet, tant qu'on ne l'a pas réglée (ADR 0134) : à toi, et elle seule, sans
@@ -339,13 +342,14 @@ def _app_tools(ports: Mapping[str, Any]) -> tuple[list[ToolSpec], dict[str, str]
             tools.append(ToolSpec(
                 FORGE.name, f"{info.name}_{t.name}", phrase("forge.apps.tool", title=info.title,
                                                             description=t.description[:300]),
-                AppToolArgs, app_tool(info.name, t.name), bundle, APP_EPISODES, max_calls_per_episode=3,
+                AppToolArgs, app_tool(info.name, t.name), bundle, APP_EPISODES,
+                max_calls_per_episode=APP_READS_MAX if t.reads else APP_ACTS_MAX,
                 fits=_app_gate(info.name, f"{info.name}_{t.name}", t.reads), rule=phrase("forge.apps.rule"),
                 schema=args_schema(t.args), in_hand=True))
         if info.views:
             tools.append(ToolSpec(
                 FORGE.name, f"{info.name}_pages", phrase("forge.apps.pages", title=info.title,
                                                          views=", ".join(v.key for v in info.views)),
-                PagesArgs, app_pages(info.name), bundle, APP_EPISODES, max_calls_per_episode=4,
+                PagesArgs, app_pages(info.name), bundle, APP_EPISODES, max_calls_per_episode=APP_PAGES_MAX,
                 fits=_app_gate(info.name, f"{info.name}_pages", True), rule=phrase("forge.apps.rule"), in_hand=True))
     return tools, bundles

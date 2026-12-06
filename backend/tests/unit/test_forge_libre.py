@@ -139,7 +139,8 @@ def test_her_app_tools_carry_their_schema_and_refuse_bad_arguments_before_callin
         await install(kernel, forge, "cours", TOOLED, TOOLED_CODE)
         kernel.refresh_tools()
         spec = kernel.mind.registry.tools["cours_cours"]
-        out = {"schéma": spec.schema, "rien": kernel.mind.registry.tools["cours_rien"].schema}
+        out = {"schéma": spec.schema, "rien": kernel.mind.registry.tools["cours_rien"].schema,
+               "plafond": spec.max_calls_per_episode}
         out["refusé"] = await _her_tool(kernel, "cours_cours", {"jours": 99, "pirate": 1})
         out["journal avant"] = list(forge.logs("cours"))
         out["fait"] = await _her_tool(kernel, "cours_cours", {"symbole": "AAPL"})
@@ -152,6 +153,8 @@ def test_her_app_tools_carry_their_schema_and_refuse_bad_arguments_before_callin
     assert got["schéma"]["required"] == ["symbole"] and set(got["schéma"]["properties"]) == {
         "symbole", "devise", "jours", "detail", "autres"}
     assert got["rien"] == {"type": "object", "properties": {}, "required": [], "additionalProperties": False}
+    # un outil d'app sert plusieurs fois dans un même épisode : ajouter cinq éléments ne bute pas au troisième
+    assert got["plafond"] >= 5
     refused = _content(got["refusé"])
     assert not got["refusé"].ok and "rien n'a été appelé" in refused and "pirate : argument inconnu" in refused
     assert "symbole : valeur requise" in refused and "symbole (text, requis)" in refused
