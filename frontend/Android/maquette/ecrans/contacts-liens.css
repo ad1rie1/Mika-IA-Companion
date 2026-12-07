@@ -1,0 +1,10 @@
+/* Les liens entre personnes (ADR 0357), proposé le 2026-12-07 : « Son entourage » sur la fiche d'un contact
+   (ecrans/contacts-liens.js). Une entrée reprend celle d'un fait (.cx-fait) ; s'y ajoute sa tête : qui la phrase relie
+   à la personne, et la sorte du lien. */
+.cl-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 4px; }
+.cl-qui { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.cl-nom { display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 28px; font-size: 14.5px; color: var(--on); text-align: left; }
+.cl-nom b { font-weight: 500; overflow-wrap: anywhere; }
+.cl-qui .tag { background: var(--surface); border: 1px solid var(--mika-line); }
+.cl-qui .tag.cl-fini, .cl-qui .tag.cl-incertain { border-style: dashed; color: var(--muted); }
+.cl-note { padding: 6px 28px 0; }

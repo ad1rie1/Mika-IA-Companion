@@ -111,6 +111,16 @@ commande sensible attend toujours sa carte. Sur un téléphone, le fil couvre le
 `?carte=attente|tape|refuse`, `?mode=tout`, `?sensible=1`, `?sudo=1`, `?occupe=1`, `?selection=1`, `?coupee=1`,
 `?chat=0` (le panneau validé, pour comparer). Routes : `#serveurs/terminal/vps`, `#serveurs/terminal/pi` (`?confirmee=1`).
 
+**Proposé le 2026-12-07, pas encore validé** (ADR 0357) : les **liens entre personnes** sur la fiche d'un contact
+(`ecrans/contacts-liens.js`, `contacts-liens.css`), posés par-dessus l'écran Contacts sans le retoucher. Sous « Ce qui
+l'identifie », **« Son entourage »** : une entrée par phrase que Mika garde et qui dit un lien, avec en tête qui elle
+relie à la personne (un clic ouvre sa fiche) et la sorte du lien — famille, en couple, amitié, travail, connaissance,
+en froid ; « fini » ou « incertain » en pointillé. Un lien n'a pas de mots à lui : ni rôle, ni champ à remplir, c'est
+la phrase qui dit qui est le fils et d'où ils se connaissent ; ✕ l'oublie, et le lien part avec elle. Seulement ce que
+tu lui as dit toi-même. Une phrase qui dit un lien paraît là, et plus dans « Ce que Mika en sait ». `?liens=0` montre
+la fiche sans. Routes : `#contacts/lea` (cinq liens, deux états), `#contacts/maman` et `#contacts/marc` (une phrase
+qui relie à deux personnes), `#contacts/julien`, `#contacts/claire`, `#contacts/ines`.
+
 ## L'ouvrir
 
 - **Avec la VRM** (servie en HTTP, depuis la racine du dépôt) :
@@ -184,6 +194,7 @@ et pas dans l'interface, que la maquette dit ce qui n'existe pas encore.
 | `ecrans/coffre.js`, `coffre.css`, `coffre-donnees.js` | le Coffre (proposé le 2026-12-01) et ses données d'exemple ; `coffre-ailleurs.js` le pose sur le chat et Paramètres › Services MCP |
 | `ecrans/serveurs.js`, `serveurs-terminal.js`, `serveurs.css`, `serveurs-donnees.js` | Serveurs (proposé le 2026-12-02) : la liste, la fiche, les sessions ; le terminal et le lecteur ; le monde fictif de `output/bastion/MONDE.md` ; `serveurs-ailleurs.js` le pose sur le chat, le Coffre et Paramètres |
 | `ecrans/serveurs-terminal-chat.js`, `.css` | le chat du terminal (validé le 2026-12-06, ADR 0343) : le fil de la machine dans le panneau « Mika », ses commandes tapées dans ton shell, ses cartes |
+| `ecrans/contacts-liens.js`, `contacts-liens.css` | « Son entourage » (proposé le 2026-12-07, ADR 0357), posé sur la fiche d'un contact |
 | `ecrans/agenda-description.js`, `agenda-description.css` | « À quoi il sert » (proposé le 2026-11-30, ADR 0328), posé sur Paramètres › Agendas et l'Agenda |
 | `ecrans/projets2.js`, `-travail.js`, `-diagramme.js`, `-code.js`, `-doc.js`, `-suite.js` | l'écran Projets, seconde maquette : le socle (les trois zones, les formulaires, le panneau qui s'ouvre), « À faire », la grille et la Vue d'ensemble ; Objectifs, Tickets et « Modifier le projet » ; le diagramme des objectifs (leur avancement, ou leur place dans le temps) ; Code ; Documentation (Pages, Images, Décisions, et le petit rendu Markdown de la lecture) ; Activité, Dépendances, Listes |
 | `ecrans/projets2.css`, `projets2-zones.css` | ses styles : le cadre et les morceaux partagés ; les trois zones, les formulaires et les vues refaites (l'éditeur à nos couleurs, le graphique, le schéma) |

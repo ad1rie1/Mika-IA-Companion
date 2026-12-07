@@ -1,0 +1,16 @@
+/* Les liens entre personnes (ADR 0357), proposé le 2026-12-07 : « Son entourage » sur la fiche d'un contact. La liste
+   reprend celle de « Ce que Mika en sait » (.cx-sait) ; s'y ajoute la tête d'une entrée : qui la phrase relie à la
+   personne, et la sorte du lien. */
+.cl-h4 { margin-top: 20px; }
+.cl-liens li { row-gap: 3px; }
+.cl-liens li > * { grid-column: 1; }
+.cl-liens li .btn { grid-column: 2; grid-row: 1 / span 3; }
+.cl-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-width: 0; }
+.cl-qui { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.cl-nom { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 0; border: 0; background: none; color: inherit;
+  font: inherit; font-size: 13.5px; text-align: left; }
+.cl-nom b { font-weight: 600; overflow-wrap: anywhere; }
+button.cl-nom { cursor: pointer; }
+button.cl-nom:hover b { color: var(--accent); text-decoration: underline; }
+.cl-qui .tag.cl-fini, .cl-qui .tag.cl-incertain { color: var(--muted); border-style: dashed; }
+.cl-note { margin: 8px 0 0; }
