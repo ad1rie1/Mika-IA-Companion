@@ -2044,7 +2044,8 @@ memory:
         Liens explicitement dits, avec subject/other désignés par leurs jetons.
         Une mention ou une présence commune ne prouve aucun lien.
         Une rupture est ended, un lien supposé uncertain ; une hostilité est hostile.
-        Une croyance qui en remplace une autre redonne les liens de l'ancienne qui tiennent encore.
+        Donne ceux que dit le texte de la croyance, même déjà connus (« Hugo, le fils de Sam » : family entre Sam et Hugo), et seulement ceux-là.
+        Une croyance qui en remplace une autre les redonne : ceux de l'ancienne partent avec elle.
       # Le champ « ressenti » (souvenirs, croyances, événements) : ce que la personne concernée en ressent (ADR 0083).
       ressenti: >-
         ce que la personne concernée en ressent, d'après ce qu'elle dit et comment elle le dit : chaque émotion et
