@@ -178,9 +178,9 @@ class EmailParams(BaseModel):
         label="Ouvrir un mail le marque lu", group="Lecture",
         choices=(("jamais", "jamais : tu le marques toi-même"), ("aussitot", "dès qu'il s'ouvre"),
                  ("3s", "après 3 secondes de lecture"), ("10s", "après 10 secondes de lecture")),
-        help="Dans la console : tel quel, ouvrir un mail ne change rien ; sinon il est marqué lu, sur le serveur "
-             "aussi, dès qu'il s'ouvre ou après quelques secondes passées à le lire (le script de la console s'en "
-             "charge). Ce qu'elle a lu, elle, n'y compte pas.")] = "jamais"
+        help="Dans le client web, l'app Android et la console : ouvrir un mail le marque lu, sur le serveur aussi, "
+             "dès qu'il s'ouvre (par défaut, comme tout client de courrier, ADR 0349) ou après quelques secondes "
+             "passées à le lire ; « jamais » : ouvrir ne change rien. Ce qu'elle a lu, elle, n'y compte pas.")] = "aussitot"
 
 
 @dataclass(frozen=True, slots=True)

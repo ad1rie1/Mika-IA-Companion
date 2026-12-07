@@ -28,8 +28,8 @@ Les lectures du courrier. À qui est une boîte, ce que chaque partage ouvre et 
                          "unseen": 3, "error": "", "given_up": 0}]}]}
 ```
 
-- `read_on_open` : quand un mail ouvert devient lu (`jamais`, `aussitot`, `3s`, `10s`, ADR 0175) ; le client pose
-  lui-même le geste `read`. `microsoft_app` : le serveur a une application Microsoft (ADR 0238), une boîte Microsoft
+- `read_on_open` : quand un mail ouvert devient lu (`jamais`, `aussitot`, `3s`, `10s`, ADR 0175 ; `aussitot` par
+  défaut, ADR 0349) ; le client pose lui-même le geste `read`. `microsoft_app` : le serveur a une application Microsoft (ADR 0238), une boîte Microsoft
   s'ajoute sans `oauth_client_id`.
 - `level` : `proprietaire`, ou le niveau d'un partage (`lire`, `preparer`, `servir`), avec le nom de son propriétaire
   (`owner_name`, vide pour une boîte à toi). `common` : une boîte « à toi », commune à ses propriétaires (elle ne se

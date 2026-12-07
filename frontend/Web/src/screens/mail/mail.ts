@@ -149,7 +149,7 @@ export class MailScreen {
   // ses boîtes
   private boxes: MailBox[] = [];
   private plugged = true;
-  private readOnOpen: ReadOnOpen = "jamais";
+  private readOnOpen: ReadOnOpen = "aussitot";
   private boxesError = "";
   private readonly opened = new Set<string>();
   private openedOnce = false;

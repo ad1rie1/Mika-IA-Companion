@@ -80,4 +80,5 @@ la liste, la liseuse, ses brouillons, écrire. Les pages de Paramètres › Boî
 - Propre au téléphone : glisser pour la corbeille, la feuille des boîtes sous le titre, les pièces dans
   Téléchargements, le mail commencé qui attend en mémoire, l'hôte d'un lien dit avant le navigateur.
 - Les destinataires viennent de tout l'annuaire ; le web les tire encore de tes correspondants du courrier.
-- Pas fait : régler « Lu à l'ouverture » (commun à toutes les boîtes, l'API par personne ne le règle pas).
+- Pas fait : régler « Lu à l'ouverture » (commun à toutes les boîtes, dès l'ouverture par défaut, ADR 0349 ; l'API par
+  personne ne le règle pas).

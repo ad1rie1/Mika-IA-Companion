@@ -429,7 +429,7 @@ def test_remote_images_show_once_or_always_for_a_sender(world):  # noqa: F811
     assert frame_of(get(client, url)).headers["content-security-policy"] == FRAME_CSP
 
 
-def test_the_reader_steps_through_the_list_and_reads_after_a_delay_only_when_asked(world):  # noqa: F811
+def test_the_reader_steps_through_the_list_and_reads_on_open_as_set(world):  # noqa: F811
     client, box = setup(world)
     listing = get(client, "/admin/courrier/reception?compte=perso")
     keys = re.findall(BULK, listing)
@@ -438,18 +438,23 @@ def test_the_reader_steps_through_the_list_and_reads_after_a_delay_only_when_ask
         page = get(client, "/admin/courrier/reception?compte=perso&" + urlencode({"lire": keys[n]}))
         return page.split('class="now-card mail-reader"')[1]
 
+    def read_on_open(value):
+        saved = client.post("/admin/reglages/comportement-email", follow_redirects=False, data={
+            "csrf": client.cookies.get("csrftoken"), "_faculte": "email", "_groupe": "",
+            "_retour": "/admin/courrier/parametres", "_champs": ["read_on_open"], "read_on_open": value})
+        assert saved.status_code == 303
+
     middle = reader(1)
     assert 'rel="prev"' in middle and urlencode({"lire": keys[0]}) in middle
     assert 'rel="next"' in middle and urlencode({"lire": keys[2]}) in middle
     assert 'rel="prev"' not in reader(0)
     assert "Lui demander une réponse" in middle and "Marquer comme lu" in middle  # à portée
-    assert "data-read-after" not in middle  # ouvrir ne marque rien comme lu, par défaut
-    saved = client.post("/admin/reglages/comportement-email", follow_redirects=False, data={
-        "csrf": client.cookies.get("csrftoken"), "_faculte": "email", "_groupe": "",
-        "_retour": "/admin/courrier/parametres", "_champs": ["read_on_open"], "read_on_open": "3s"})
-    assert saved.status_code == 303
+    assert 'data-read-after="0"' in middle  # ouvrir le marque lu dès qu'il s'ouvre, par défaut (ADR 0349)
+    read_on_open("3s")
     assert 'data-read-after="3"' in reader(1)
     assert 'data-read-after="3"' in get(client, "/admin/fiche/mail/" + quote(keys[1], safe=""))
+    read_on_open("jamais")
+    assert "data-read-after" not in reader(1)
     assert "Ouvrir un mail le marque lu" in get(client, "/admin/courrier/parametres")
     assert not box.actions and not box.sent  # le script s'en charge : la page, elle, ne marque rien
 

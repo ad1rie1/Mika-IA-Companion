@@ -115,13 +115,15 @@ export function entryField(entries: readonly VaultEntry[], chosen: number, attrs
   return `<div class="sv-pick" data-pick-field data-user="${h(user)}"><input type="hidden" ${attrs} value="${chosen || 0}"><button type="button" class="sv-pick-btn" data-pick-open aria-haspopup="listbox" aria-expanded="false" aria-label="Son entrée du coffre : son identifiant et son secret">${chosenMarkup(entries.find((e) => e.id === chosen), chosen, user)}</button></div>`;
 }
 
-/** Redessine les champs sous `root` quand les entrées arrivent (le choix fait reste). */
+/** Redessine les champs sous `root` quand les entrées arrivent (le choix fait reste), et la liste s'il en est une
+ *  d'ouverte : elle attendait le coffre. */
 export function refreshEntryFields(root: ParentNode, entries: readonly VaultEntry[]): void {
   for (const field of $$<HTMLElement>("[data-pick-field]", root)) {
     const id = Number(field.querySelector<HTMLInputElement>("input")?.value ?? 0);
     const btn = field.querySelector<HTMLElement>("[data-pick-open]");
     if (btn) btn.innerHTML = chosenMarkup(entries.find((e) => e.id === id), id, field.dataset.user ?? "");
   }
+  openPop?.repaint();
 }
 
 // ── La liste ─────────────────────────────────────────────────────────
@@ -142,7 +144,7 @@ function itemMarkup(e: VaultEntry, chosen: number, sel: boolean): string {
     <span class="sv-pick-txt"><b>${h(e.name)}</b><small>${bits.join(" · ")}</small></span>${e.id === chosen ? ico("check", "sm") : ""}</button>`;
 }
 
-let openPop: { el: HTMLElement; close: () => void } | null = null;
+let openPop: { el: HTMLElement; close: () => void; repaint: () => void } | null = null;
 
 /** Ferme la liste ouverte (la fenêtre qui la porte se ferme, ou un autre champ s'ouvre). */
 export function closeEntryPicker(): void {
@@ -237,15 +239,6 @@ function open(field: HTMLElement, btn: HTMLElement, opts: PickerOptions): void {
   const search = $<HTMLInputElement>("[data-pick-q]", el)!;
   search.focus();
 
-  // le coffre arrive après l'ouverture : la liste se redessine d'elle-même
-  let waiting = opts.entries() === null ? window.setInterval(() => {
-    if (opts.entries() === null) return;
-    window.clearInterval(waiting);
-    waiting = 0;
-    paintFilters();
-    paintList();
-  }, 150) : 0;
-
   const choose = (e: VaultEntry | undefined) => {
     if (!e || !hasLogin(e)) return;
     value.value = String(e.id);
@@ -262,7 +255,6 @@ function open(field: HTMLElement, btn: HTMLElement, opts: PickerOptions): void {
     if (!el.contains(ev.target as Node)) close();
   };
   function close(): void {
-    if (waiting) window.clearInterval(waiting);
     el.remove();
     btn.setAttribute("aria-expanded", "false");
     document.removeEventListener("mousedown", outside, true);
@@ -270,7 +262,8 @@ function open(field: HTMLElement, btn: HTMLElement, opts: PickerOptions): void {
     window.removeEventListener("resize", close);
     if (openPop?.el === el) openPop = null;
   }
-  openPop = { el, close };
+  // le coffre arrive après l'ouverture : `refreshEntryFields` la redessine
+  openPop = { el, close, repaint: () => { paintFilters(); paintList(); } };
   document.addEventListener("mousedown", outside, true);
   window.addEventListener("scroll", moved, true);
   window.addEventListener("resize", close);

@@ -40,7 +40,7 @@ répondre, ranger. Ses réglages (Comptes mail) s'écrivent ici et se montrent d
   champ `triage`, ADR 0240).
 - La liseuse : ce qu'elle en sait, le mail, ses pièces ; elle se ferme quand la vue ne montre plus ce qu'elle lit, ou
   quand le serveur dit que le mail n'est plus là (le toast le dit ; une réponse commencée la garde ouverte). Un mail se
-  marque lu à l'ouverture selon `read_on_open`, seulement sous tes yeux : l'onglet caché, le délai reprend au retour.
+  marque lu à l'ouverture selon `read_on_open` (dès qu'il s'ouvre par défaut, ADR 0349), seulement sous tes yeux : l'onglet caché, le délai reprend au retour.
 - Un cadre HTML qui ne se sert pas (une erreur, le serveur injoignable) laisse place au texte du mail. Un lien
   `mailto:` du cadre ouvre la fenêtre d'écriture d'ici, quand le cadre est de la même origine que la page (d'une
   autre, il ne s'écoute pas : le navigateur le suit).

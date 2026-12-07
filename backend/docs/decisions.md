@@ -240,6 +240,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0248 — Elle crée un dossier en rangeant
 - 0249 — Tout garder en local, sinon chercher sur le serveur
 - 0339 — Le courrier tient face aux vrais serveurs, et ce qu'on écrit part à son nom
+- 0349 — Ouvrir un mail le marque lu, comme dans tout client de courrier
 - 0250 — Les avis de Tripadvisor, en cache autour des personnes, que Mika lit : le choix de l'opérateur
 - 0251 — L'extension de Teams en direct : un cache, des synchros ciblées, l'historique, et une WebSocket
 - 0255 — Ce qu'un service rend après un accord revient au travail d'où la demande est partie
