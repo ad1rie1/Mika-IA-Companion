@@ -107,6 +107,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0355 — L'annuaire suit l'identité : une liaison réunit les fiches, une fiche qui réunit deux personnes connues les relie
 - 0356 — Dans les clients, la fiche d'un contact dit ce que sa mémoire en garde : seulement ce que tu lui as confié ou montré
 - 0357 — Un lien entre deux personnes se dit par la croyance qui le porte, et lui revient dès qu'on nomme l'une d'elles
+- 0358 — L'entourage se montre par la croyance qui dit le lien : une entrée par phrase, dans la console et sur la fiche d'un contact
 - 0316 — Les droits d'une ressource sont à son propriétaire
 - 0326 — En groupe, elle esquive comme entre amis
 

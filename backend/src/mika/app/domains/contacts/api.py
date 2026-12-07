@@ -18,6 +18,9 @@ boîtes, sur son téléphone, ou dont elle lui a parlé — et leurs organisatio
   mémoire en garde** (ADR 0356, ``kept_json``) : ses souvenirs et ses croyances sur cette personne, lus comme
   ``contacts_lookup`` les lit (``plugins.contacts.tools.remembered`` : le registre de l'identité, le verdict de sa
   mémoire) devant toi seule — et seulement ce que tu lui as confié ou montré toi-même, jamais un secret.
+- **Son entourage** (ADR 0358, ``ties_json``) : parmi ce que sa mémoire en garde ainsi, les croyances qui disent un
+  lien de cette personne — une entrée par croyance : qui elle relie à la personne (toi, un de tes contacts, ou un nom
+  seul), la sorte du lien et son état, puis la phrase. Ce qui se montre là ne se répète pas dans ce qu'elle en sait.
 - **Oublier** (``moi.oublier.contact``) : permis quand tout ce que tu en vois vient de comptes à toi (jugé sur ce que
   tu vois, jamais sur le reste : la fiche ne laisse pas deviner qu'il est aussi le contact d'une autre). Si rien n'en
   vient d'ailleurs, c'est l'oubli de la console (``operations.forget_subject`` : la fiche et ses alias — ce que Teams,
@@ -42,19 +45,23 @@ from starlette.routing import Route
 
 from mika.app.domains.contacts.console.directory import Accounts, merged, take
 from mika.app.domains.teams.api import photo_url
+from mika.app.handmade.person import RELATION_FR, RELATION_STATUS_FR
 from mika.app.me.api import Call, Denied, MeApiBase, done, form, missing
 from mika.app.me.common import allows, held_by, millis
 from mika.contracts import identity as identity_c
+from mika.contracts import social as social_c
 from mika.contracts import transcript as transcript_c
 from mika.plugins import email as email_p
 from mika.plugins import teams as teams_p
 from mika.plugins.contacts.inspect import APP_WORDS, KIND, KIND_TITLES, contact_key
-from mika.plugins.contacts.tools import MEMORY_SHOWN, remembered
+from mika.plugins.contacts.tools import MEMORY_SHOWN, memory_keys, remembered, said_name
 from mika.plugins.phone import app_name
 from mika.ports.contacts import (
     COMPANY,
     EMAIL,
     MAIL,
+    MAIL_PREFIX,
+    NAME_PREFIX,
     OPAQUE_KINDS,
     ORG,
     PERSON_KIND,
@@ -63,6 +70,7 @@ from mika.ports.contacts import (
     PHONE_SOURCE,
     TEAMS,
     TEAMS_ID,
+    TEAMS_PREFIX,
     TENANT,
     TOLD,
     TOLD_NAME,
@@ -72,6 +80,7 @@ from mika.ports.contacts import (
     normalized,
     number_in_name,
     person_accounts,
+    phone_app_values,
     sender_digest,
 )
 from mika.ports.mail import MailQuery
@@ -106,6 +115,10 @@ NOTE_FROM = {TEAMS: "ses messages dans Teams", PHONE_SOURCE: "ses messages sur t
 KEPT_TOLD, KEPT_PHONE = "raconté par toi", "lu sur ton téléphone"
 #: ce que sa mémoire en garde, montré sur la fiche : autant que sa fiche lui en dit à elle
 KEPT_SHOWN = MEMORY_SHOWN
+#: les entrées de son entourage montrées sur une fiche, au plus (ADR 0358)
+TIES_SHOWN = 12
+#: les liens relus du graphe pour l'entourage d'une fiche, au plus
+TIES_READ = social_c.LINKS_READ
 
 
 # ── à qui ──
@@ -325,36 +338,107 @@ def facts_json(call: Call, port: Any, sheet: ContactSheet, r: Reach) -> list[dic
 
 
 def kept_from(known: Known, apps: Mapping[str, str]) -> str:
-    """D'où vient ce que sa mémoire garde : « lu dans WhatsApp » (l'appli de la clé du téléphone, telle que la
-    fiche la tient), « lu sur ton téléphone » (une autre appli), sinon « raconté par toi »."""
-    digests = [d for d in (sender_digest(k) for k in (*known.about, *known.told_by)) if d]
+    """D'où vient ce que sa mémoire garde : « lu dans WhatsApp » quand un expéditeur du téléphone est de ceux qui
+    l'ont dit (l'appli de sa clé, telle que la fiche la tient), « lu sur ton téléphone » (une autre appli), sinon
+    « raconté par toi ». Qui l'a dit décide, pas de qui cela parle : ce que tu lui racontes de quelqu'un que ton
+    téléphone lui a fait connaître, elle ne l'a pas lu."""
+    digests = [d for d in (sender_digest(k) for k in known.told_by) if d]
     if not digests:
         return KEPT_TOLD
     word = next((apps[d] for d in digests if apps.get(d)), "")
     return f"lu dans {word}" if word else KEPT_PHONE
 
 
-def kept_json(call: Call, sheet: ContactSheet) -> tuple[list[dict[str, Any]], int]:
-    """Ce que sa mémoire garde de cette personne (ADR 0356), et combien il en reste : ses souvenirs et ses
-    croyances, lus par la même porte que ``contacts_lookup`` (``remembered`` : les clés de la fiche et celles que le
-    registre leur relie, le verdict commun de sa mémoire) devant toi seule (``private_to``) ; puis seulement ce que
-    tu lui as confié ou montré toi-même (tu es de ses confidents, ``told_by``), jamais un secret — un écran n'arbitre
-    pas ce qu'un autre a confié. ``KEPT_SHOWN`` au plus — ce qui dit un lien de la personne d'abord (ADR 0357), puis les
-    plus importants —, du plus récent au plus ancien."""
+def _told(call: Call, sheet: ContactSheet) -> tuple[list[Known], tuple[str, ...]]:
+    """Ce que sa mémoire garde de cette personne et que tu lui as confié ou montré toi-même, et les clés sous
+    lesquelles elle la range : ses souvenirs et ses croyances, lus par la même porte que ``contacts_lookup``
+    (``remembered`` : les clés de la fiche et celles que le registre leur relie, le verdict commun de sa mémoire)
+    devant toi seule (``private_to``) ; puis seulement ce dont tu es un des confidents (``told_by``), jamais un
+    secret — un écran n'arbitre pas ce qu'un autre a confié. Ce qui dit un lien de la personne d'abord (ADR 0357),
+    puis les plus importants."""
     person = call.me.person
     if sheet.kind == ORG or not person:
-        return [], 0
-    get = call.frame.get
+        return [], ()
+    get, store = call.frame.get, call.port("store")
     owner = person in set(get(identity_c.OWNERS) or ())
-    found, _people = remembered(call.port("store"), get, private_to(person), sheet, person, owner=owner)
+    found, _people = remembered(store, get, private_to(person), sheet, person, owner=owner)
     resolve, _presumed = identity_c.resolvers(get)
     mine = [k for k, verdict in found
             if not k.secret and not verdict.secret and person in {resolve(t) or t for t in k.told_by}]
+    return mine, (memory_keys(store, get, sheet, owner=owner)[0] if mine else ())
+
+
+def _end(call: Call, port: Any, r: Reach, key: str, linked: Mapping[str, Sequence[int]]) -> dict[str, Any]:
+    """Qui est au bout d'un lien, pour qui regarde : « toi », un de tes contacts (sa fiche, sous le nom que tu lui
+    vois), sinon le nom que la croyance lui donne — celui de la mention, de l'expéditeur du téléphone, de la personne.
+    La clé seule décide : rien de ce que le registre relie par ailleurs ne s'y lit."""
+    person = call.me.person
+    resolve, _presumed = identity_c.resolvers(call.frame.get)
+    if person in {key, resolve(key)}:
+        return {"you": True, "name": "", "id": None}
+    kinds = {TEAMS_PREFIX: TEAMS_ID, MAIL_PREFIX: EMAIL}
+    if key.startswith(NAME_PREFIX):
+        found = [port.contact_of(TOLD_NAME, key)]
+    elif sender_digest(key):
+        found = [port.contact_of(PHONE_APP, value) for value in phone_app_values(key)]
+    else:
+        found = [port.contact_of(kind, key[len(prefix):]) for prefix, kind in kinds.items()
+                 if key.startswith(prefix)] or list(linked.get(key, ()))
+    for cid in found:
+        sheet = port.sheet(cid, visible=r.visible) if cid and cid not in r.selves else None
+        if sheet is not None:
+            return {"you": False, "name": safe_name(sheet.name, [(i.kind, i.value) for i in sheet.identifiers]),
+                    "id": sheet.id}
+    return {"you": False, "name": said_name(call.frame, key), "id": None}
+
+
+def ties_json(call: Call, port: Any, r: Reach, sheet: ContactSheet, mine: Sequence[Known],
+              keys: Sequence[str], apps: Mapping[str, str]) -> tuple[list[dict[str, Any]], int, set[int]]:
+    """Son entourage (ADR 0358) : une entrée par croyance, parmi ``mine``, qui dit un lien de cette personne — qui
+    elle relie à la personne (``_end``), la sorte du lien et son état, la phrase, d'où elle vient. Le lien se lit dans
+    le graphe durable, dans les deux sens (``links_touching``) ; un lien secret, ou entre deux clés de la personne,
+    ne compte pas. La famille et le couple d'abord, puis le dernier dit ; ``TIES_SHOWN`` au plus. Rend les entrées,
+    combien il en reste, et les croyances qui en sont (elles ne se répètent pas dans ce qu'elle en sait)."""
+    by_id = {k.id: k for k in mine}
+    if not by_id or not keys:
+        return [], 0, set()
+    t = social_c.relations_table()
+    rows = call.port("store").query_mind(
+        social_c.links_touching(keys).where(t.c.item.in_(sorted(by_id)))
+        .order_by(t.c.item.desc(), t.c.subject, t.c.key).limit(TIES_READ))
+    own, linked = set(keys), port.links()
+    people: dict[int, list[dict[str, Any]]] = {}
+    for subject, item, payload in rows:
+        rel = social_c.known_relation(payload)
+        end = rel.other if subject in own else subject
+        if rel.secret or end in own:
+            continue
+        who = {**_end(call, port, r, end, linked), "kind": rel.kind, "label": RELATION_FR.get(rel.kind, rel.kind),
+               "status": rel.status, "state": RELATION_STATUS_FR.get(rel.status, "")}
+        if who not in people.setdefault(int(item), []):
+            people[int(item)].append(who)
+    order = sorted(people, key=lambda i: (not any(w["kind"] in social_c.DEFINING for w in people[i]),
+                                          -by_id[i].born_at, -i))
+    shown = order[:TIES_SHOWN]
+    return ([{"id": i, "people": sorted(people[i], key=lambda w: (not w["you"], w["name"])), "value": by_id[i].text,
+              "from": kept_from(by_id[i], apps), "at": millis(by_id[i].born_at)} for i in shown],
+            len(order) - len(shown), set(order))
+
+
+def kept_json(call: Call, port: Any, r: Reach, sheet: ContactSheet) \
+        -> tuple[list[dict[str, Any]], int, list[dict[str, Any]], int]:
+    """Ce que sa mémoire garde de cette personne (ADR 0356) et combien il en reste, puis son entourage (ADR 0358,
+    ``ties_json``) et combien il en reste : ce que tu lui as confié ou montré toi-même (``_told``). Une croyance qui
+    dit un lien paraît dans l'entourage, et pas ici. ``KEPT_SHOWN`` au plus — les plus importants —, du plus récent
+    au plus ancien."""
+    mine, keys = _told(call, sheet)
     apps = {digest: APP_WORDS.get(app_family(i.value), "")
             for i in sheet.identifiers if i.kind == PHONE_APP for digest in [i.value.partition(":")[2]]}
-    shown = sorted(mine[:KEPT_SHOWN], key=lambda k: (-k.born_at, -k.id))
+    ties, ties_more, tied = ties_json(call, port, r, sheet, mine, keys, apps)
+    rest = [k for k in mine if k.id not in tied]
+    shown = sorted(rest[:KEPT_SHOWN], key=lambda k: (-k.born_at, -k.id))
     return ([{"kind": "memory", "sort": k.kind, "label": "", "value": k.text, "from": kept_from(k, apps),
-              "at": millis(k.born_at)} for k in shown], len(mine) - len(shown))
+              "at": millis(k.born_at)} for k in shown], len(rest) - len(shown), ties, ties_more)
 
 
 def _teams_places(call: Call, sheet: ContactSheet, r: Reach) -> list[dict[str, Any]]:
@@ -568,7 +652,7 @@ async def fiche(call: Call) -> dict[str, Any]:
     phone = next((p for p in places if p["source"] == PHONE_SOURCE), None)
     allowed = forgettable(sheet, r)
     photo = photo_of(idents, photos_for(call, r, idents))
-    kept, kept_more = kept_json(call, sheet)
+    kept, kept_more, ties, ties_more = kept_json(call, port, r, sheet)
     return {"id": sheet.id, "kind": sheet.kind, "name": safe_name(sheet.name, idents), "title": sheet.title,
             "department": sheet.department,
             "organisation": {"id": sheet.org.id, "name": sheet.org.name} if sheet.org is not None else None,
@@ -578,7 +662,7 @@ async def fiche(call: Call) -> dict[str, Any]:
                                r.accounts.label),
             "first": millis(min(firsts, default=0)), "last": millis(max(lasts, default=0)),
             "identifiers": identifiers_json(sheet, r, person), "facts": facts_json(call, port, sheet, r) + kept,
-            "kept_more": kept_more,
+            "kept_more": kept_more, "ties": ties, "ties_more": ties_more,
             "places": places, "members": members, "members_total": members_total,
             "write": _writer(call, sheet, r), "teams": dm["conversation"] if dm else "",
             "message": phone["conversation"] if phone else "", "privacy": _privacy(sheet, r),

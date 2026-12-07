@@ -339,14 +339,17 @@ def test_a_sheet_says_what_her_memory_keeps_of_what_you_confided_or_showed(world
                                   internal_only=True, **mine),
         # ce que son téléphone a montré : confié par l'expéditrice et par lui
         memory_c.REMEMBERED.draft(text=Content.of("J'ai lu que Maman l'attend dimanche midi.", level=2),
-                                  about=(maman,), told_by=(maman, adrien), heard_by=(adrien,)))
+                                  about=(maman,), told_by=(maman, adrien), heard_by=(adrien,)),
+        # ce qu'il lui raconte de quelqu'un que son téléphone lui a fait connaître : elle ne l'a pas lu
+        memory_c.REMEMBERED.draft(text=Content.of("Maman est née à Lille.", level=1), about=(maman,), **mine))
     ines = sheet(client, ids["ines"])
     assert kept(ines.json()) == {("Inès cherche un covoiturage pour samedi.", "raconté par toi"),
                                  ("Inès est une amie de Léa.", "raconté par toi")}
     assert ines.json()["kept_more"] == 0
     assert all(f["at"] > 0 and f["label"] == "" for f in ines.json()["facts"] if f["kind"] == "memory")
     their = sheet(client, ids["maman"])
-    assert kept(their.json()) == {("J'ai lu que Maman l'attend dimanche midi.", "lu dans WhatsApp")}
+    assert kept(their.json()) == {("J'ai lu que Maman l'attend dimanche midi.", "lu dans WhatsApp"),
+                                  ("Maman est née à Lille.", "raconté par toi")}
     for text in (ines.text, their.text):  # la clé de sa mémoire ne se dit toujours pas
         assert DIGEST not in text and TOLD_KEY not in text
     # une fiche sans rien dans sa mémoire ne change pas ; une organisation n'en a pas
@@ -408,4 +411,96 @@ def test_what_says_who_she_is_to_someone_shows_before_what_weighs_more(world):  
                                                              status="active"),)))
     got = sheet(client, ids["ines"]).json()
     shown = [f["value"] for f in got["facts"] if f["kind"] == "memory"]
-    assert len(shown) == 8 and "Inès est la sœur de Léa." in shown and got["kept_more"] == 3
+    # la croyance qui dit le lien est dans son entourage, et plus parmi ce qu'elle en sait (ADR 0358)
+    assert [t["value"] for t in got["ties"]] == ["Inès est la sœur de Léa."]
+    assert len(shown) == 8 and "Inès est la sœur de Léa." not in shown and got["kept_more"] == 2
+
+
+# ── son entourage (ADR 0358) ──
+
+
+def tie(subject: str, other: str, kind: str = "family", status: str = "active") -> memory_c.Relation:
+    return memory_c.Relation(subject=subject, other=other, kind=kind, status=status)
+
+
+def believed(text: str, about: tuple[str, ...], by: str, *relations: memory_c.Relation, **more):
+    return memory_c.BELIEVED.draft(text=Content.of(text, level=2), about=about, relations=relations,
+                                   **{"told_by": (by,), "heard_by": (by,), **more})
+
+
+def circle(got: dict) -> list[tuple[str, list[tuple[str, str, str]]]]:
+    """L'entourage d'une fiche : chaque phrase, et qui elle relie (« toi » ou son nom, la sorte, l'état)."""
+    return [(t["value"], [("toi" if w["you"] else w["name"], w["label"], w["state"]) for w in t["people"]])
+            for t in got["ties"]]
+
+
+def test_her_circle_is_one_entry_per_belief_that_says_a_tie(world):  # noqa: F811
+    """Avant, la fiche ne disait de l'entourage de quelqu'un que des phrases mêlées à ce qu'elle en sait. Une entrée
+    par croyance : qui elle relie à la personne — toi, un de tes contacts (sa fiche), un nom seul —, la sorte du lien
+    et son état ; une phrase qui relie à deux personnes les nomme toutes les deux, et ne se répète pas."""
+    client, live, ids, adrien, _lea = seed(world)
+    tom = "name:p1:tom"
+    maman = f"phone:{DIGEST}:Maman"
+    remember(
+        client, live,
+        believed("Inès est une amie d'Adrien ; ils se sont connus à la fac.", (TOLD_KEY, adrien), adrien,
+                 tie(adrien, TOLD_KEY, "friend")),
+        believed("Inès est la nièce de Maman ; son frère s'appelle Tom.", (TOLD_KEY, maman, tom), adrien,
+                 tie(TOLD_KEY, maman), tie(tom, TOLD_KEY)),
+        believed("Inès et Tom ne se parlent plus.", (TOLD_KEY, tom), adrien, tie(TOLD_KEY, tom, "hostile", "uncertain"),
+                 importance=0.9),
+        believed("Inès cherche un covoiturage pour samedi.", (TOLD_KEY,), adrien))
+    got = sheet(client, ids["ines"]).json()
+    # la famille d'abord, puis le dernier dit ; « toi » en tête d'une entrée
+    assert circle(got) == [
+        ("Inès est la nièce de Maman ; son frère s'appelle Tom.", [("Maman", "famille", ""), ("Tom", "famille", "")]),
+        ("Inès et Tom ne se parlent plus.", [("Tom", "en froid", "incertain")]),
+        ("Inès est une amie d'Adrien ; ils se sont connus à la fac.", [("toi", "amitié", "")]),
+    ]
+    assert got["ties_more"] == 0 and all(t["from"] == "raconté par toi" and t["at"] > 0 for t in got["ties"])
+    people = {w["name"]: w["id"] for t in got["ties"] for w in t["people"]}
+    assert people == {"Maman": ids["maman"], "Tom": None, "": None}  # un contact mène à sa fiche, un nom seul non
+    # une phrase, un seul endroit
+    assert kept(got) == {("Inès cherche un covoiturage pour samedi.", "raconté par toi")} and got["kept_more"] == 0
+    # le lien se lit dans les deux sens : la fiche de Maman le dit aussi, sous le nom du contact
+    assert circle(sheet(client, ids["maman"]).json()) == [
+        ("Inès est la nièce de Maman ; son frère s'appelle Tom.", [("Inès", "famille", "")])]
+    for text in (sheet(client, ids["ines"]).text, sheet(client, ids["maman"]).text):
+        assert DIGEST not in text and TOLD_KEY not in text and tom not in text
+
+
+def test_her_circle_shows_only_what_you_said_yourself_and_never_a_secret(world):  # noqa: F811
+    """Ce qu'une autre a confié de l'entourage de quelqu'un ne se montre pas, même une fois les deux noms réunis ; ni
+    une croyance secrète."""
+    client, live, ids, adrien, lea = seed(world)
+    hers, tom = "name:p2:ines", "name:p1:tom"
+    store = live.kernel.ports["contacts"]
+    now = live.kernel.mind.frame().now
+    client.portal.call(lambda: store.observe([Observation(TOLD_NAME, hers, TOLD, lea, "Inès", 1, now - HOUR,
+                                                          now - HOUR)]))
+    client.portal.call(lambda: live.kernel.mind.append(
+        [identity_c.NAME_BOUND.draft(name=hers, person=TOLD_KEY)], emitter=identity_c.OWNER, correlation="relier",
+        origin=Origin.GENESIS))
+    remember(
+        client, live,
+        believed("Inès est la cousine de Léa.", (hers, lea), lea, tie(hers, lea)),
+        believed("Inès sort avec Tom, garde-le pour toi.", (TOLD_KEY, tom), adrien, tie(TOLD_KEY, tom, "partner"),
+                 secret=True),
+        believed("Inès est la sœur de Tom.", (TOLD_KEY, tom), adrien, tie(TOLD_KEY, tom)))
+    got = sheet(client, ids["ines"]).json()
+    assert circle(got) == [("Inès est la sœur de Tom.", [("Tom", "famille", "")])]
+    assert "cousine" not in sheet(client, ids["ines"]).text
+    # une organisation, une fiche sans lien : rien
+    assert sheet(client, ids["nordis"]).json()["ties"] == [] and sheet(client, ids["alice"]).json()["ties"] == []
+    login(client, "lea")
+    assert circle(sheet(client, store.contact_of(TOLD_NAME, hers)).json()) == [
+        ("Inès est la cousine de Léa.", [("toi", "famille", "")])]
+
+
+def test_her_circle_shows_twelve_entries_and_counts_the_rest(world):  # noqa: F811
+    client, live, ids, adrien, _lea = seed(world)
+    remember(client, live, *(
+        believed(f"Inès connaît Ami {i}.", (TOLD_KEY, f"name:p1:ami{i}"), adrien,
+                 tie(TOLD_KEY, f"name:p1:ami{i}", "acquaintance")) for i in range(14)))
+    got = sheet(client, ids["ines"]).json()
+    assert len(got["ties"]) == 12 and got["ties_more"] == 2 and kept(got) == set() and got["kept_more"] == 0

@@ -71,9 +71,17 @@ Les champs d'une ligne (`photo` compris), plus :
   était le message qui le fonde), `at`, `forget` (il vient d'un de tes comptes : tu peux le faire oublier).
 - Enfin, dans `facts`, ce que sa mémoire garde de la personne (`kind` : `memory`, ADR 0356) — ses souvenirs et ses
   croyances, **seulement ce que tu lui as confié ou montré toi-même**, jamais un secret : `value` (son texte), `sort`
-  (`souvenir`, `belief`), `from` (« raconté par toi », « lu dans WhatsApp », « lu sur ton téléphone »), `at`. Huit au
-  plus — ce qui dit un lien de la personne d'abord (ADR 0357), puis les plus importants —, du plus récent au plus
+  (`souvenir`, `belief`), `from` (« raconté par toi » ; « lu dans WhatsApp », « lu sur ton téléphone » quand un
+  expéditeur du téléphone est de ceux qui l'ont dit), `at`. Huit au plus, les plus importants, du plus récent au plus
   ancien ; `kept_more` dit combien il en reste. Aucun ne s'oublie un à un depuis l'écran.
+- `ties`, `ties_more` : son entourage (ADR 0358), parmi ce que sa mémoire en garde ainsi — **une entrée par croyance
+  qui dit un lien de la personne**, qui ne se répète pas dans `facts` : `id`, `value` (la phrase), `from`, `at`, et
+  `people`, ceux qu'elle relie à la personne — `you` (c'est toi), `name` (vide pour toi ; sinon le nom du contact, ou
+  celui que la croyance lui donne), `id` (sa fiche, quand il est un de tes contacts ; `null` sinon), `kind` (`family`,
+  `partner`, `friend`, `colleague`, `acquaintance`, `hostile`) et `label` (« famille », « en couple », « amitié »,
+  « travail », « connaissance », « en froid »), `status` (`active`, `ended`, `uncertain`) et `state` (« fini »,
+  « incertain », vide sinon). La famille et le couple d'abord, puis le dernier dit ; douze au plus, `ties_more` dit
+  combien il en reste. Une organisation n'en a pas.
 - `places` : où vous vous croisez, le plus récent d'abord, **seulement là où tu lis**, chacun avec sa `source` :
   `teams` (`conversation`, la clé de `GET …/teams/thread`, `account`, `title`, `kind`, `count`, `last`), `mail`
   (`box`, `box_name`, `count`, `last`, `ref` et `subject` : son dernier mail reçu dans cette boîte, vides sinon),
