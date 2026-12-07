@@ -194,6 +194,20 @@ def test_she_reads_them_only_with_their_owner(tmp_path):
     assert nobody.content == phrase("phone.tools.messages.none_for", contact="personne")
 
 
+def test_asking_for_more_than_her_setting_shows_says_how_many_are_left_out(tmp_path):
+    async def scenario(kernel, desk, phone, model):
+        await desk.inbox("user_1", {"messages": [message(n, f"Message {n}") for n in range(1, 9)]})
+        return (await call(kernel, "phone_messages", "user_1", limit=30),
+                await call(kernel, "phone_messages", "user_1", limit=3))
+
+    capped, few = live(tmp_path, scenario, overrides={"phone": {"listed": 5}})
+    # les cinq plus récents, et ce que son réglage laisse de côté : elle ne croit pas qu'il n'y a rien d'autre
+    assert "Message 4" in capped and "Message 8" in capped and "Message 3" not in capped
+    assert phrase("phone.tools.messages.capped", listed=5, older=3) in capped
+    # moins que son réglage : rien de plus à dire
+    assert "Message 6" in few and "Message 5" not in few and "réglé ainsi" not in few
+
+
 # ── Répondre à sa place ───────────────────────────────────────────────────
 
 

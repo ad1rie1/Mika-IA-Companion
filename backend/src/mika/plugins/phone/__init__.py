@@ -283,7 +283,7 @@ def recipient_of(s: PhoneState, texts: Mapping[str, str], thread: str, person: s
 
 class MessagesArgs(BaseModel):
     contact: str = Field(default="", max_length=60, description=phrase("phone.tools.messages.contact"))
-    limit: int = Field(default=15, ge=1, le=60)
+    limit: int = Field(default=15, ge=1, le=60, description=phrase("phone.tools.messages.limit"))
 
 
 class DraftArgs(BaseModel):
@@ -327,13 +327,17 @@ async def phone_messages(args: MessagesArgs, ctx: Any) -> Any:
         mine = [m for m in mine if m.thread in threads]
         if not mine:
             return ToolResult(content=phrase("phone.tools.messages.none_for", contact=inert(args.contact, 60)))
-    shown = [m for m in mine if texts.get(m.text_ref)][-min(args.limit, p.listed):]
+    readable = [m for m in mine if texts.get(m.text_ref)]
+    shown = readable[-min(args.limit, p.listed):]
     if not shown:
         return ToolResult(content=phrase("phone.tools.messages.none"))
     owner = her_person_name(frame, person)
     body = "\n".join(_line(frame, m, texts, owner) for m in shown)
-    return f"{phrase('phone.tools.messages.data')}\n{cite(body, 12000)}\n\n" \
-           f"{phrase('phone.tools.messages.to_answer', name=owner)}"
+    # plus qu'on ne lui en montre à la fois (son réglage) : elle le sait, au lieu de croire qu'il n'y a rien d'autre
+    capped = phrase("phone.tools.messages.capped", listed=p.listed, older=len(readable) - len(shown)) \
+        if args.limit > p.listed and len(readable) > len(shown) else ""
+    return f"{phrase('phone.tools.messages.data')}\n{cite(body, 12000)}\n" + (f"{capped}\n" if capped else "") + \
+           f"\n{phrase('phone.tools.messages.to_answer', name=owner)}"
 
 
 @PHONE.tool("phone_draft", acts=True, description=phrase("phone.tools.draft.description"),

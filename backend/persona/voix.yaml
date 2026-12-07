@@ -8353,6 +8353,10 @@ phone:
         ou ceux d'un contact. Seulement quand ça sert ce que vous vous dites.
       label: Lire les messages reçus sur ton téléphone
       contact: "un morceau du nom d'un contact ou d'un groupe (vide : les derniers messages)"
+      limit: "combien de messages, les plus récents (son réglage en borne le nombre montré à la fois)"
+      # derrière les messages, quand elle en demandait plus que son réglage n'en montre. {listed} : ce réglage ;
+      # {older} : combien de plus anciens ne sont pas montrés
+      capped: "(au plus {listed} messages à la fois, réglé ainsi : {older} plus ancien(s) ne sont pas montrés ici)"
       not_here: >-
         Tu ne lis les messages d'un téléphone qu'en tête-à-tête avec la personne à qui il appartient, quand elle a
         un compte et qu'elle s'occupe de toi.

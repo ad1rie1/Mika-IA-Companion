@@ -19,6 +19,7 @@ elle l'a permis. Elle les lit et prépare des réponses à sa place.
   la personne qui la lui montre ; une relecture en échec attend dans ses reprises (ADR 0224). Cette personne est
   de la conversation même quand elle n'y a rien écrit : son prénom la désigne, pas une mention à part (ADR 0345).
 - **Ce n'est pas une section** : elle lit par `phone_messages`, en tête-à-tête avec la personne dont c'est le
-  téléphone. Tout ce qui en vient est cité.
+  téléphone. Tout ce qui en vient est cité. Un réglage borne le nombre montré à la fois : quand elle en demande plus,
+  la réponse dit combien de plus anciens restent de côté.
 - **Le geste de la personne vaut accord** : la capacité `phone.send` envoie au téléphone la réponse préparée ; son
   sort revient (`phone.settled`), et sans geste à temps elle expire.
