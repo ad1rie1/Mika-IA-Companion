@@ -111,10 +111,11 @@ def forward_subject(subject: str) -> str:
     return subject if subject.lower().startswith(("fwd:", "tr :", "tr:", "fw:")) else f"Tr : {subject}"
 
 
-def forwarded_text(mail, introduction: str = "") -> str:
-    """Le texte transféré n'est jamais coupé ; l'opérateur écrit son introduction séparément."""
+def forwarded_text(mail, introduction: str = "", note: str = "") -> str:
+    """Le texte transféré n'est jamais coupé ; l'opérateur écrit son introduction séparément. ``note`` : une ligne de
+    plus sous son en-tête (les pièces jointes qui ne le suivent pas)."""
     sender = getattr(mail, "sender", "")
-    head = f"De : {sender}\nObjet : {mail.subject}\nÀ : {mail.to}"
+    head = f"De : {sender}\nObjet : {mail.subject}\nÀ : {mail.to}" + (f"\n{note}" if note else "")
     return introduction.rstrip() + f"\n\n---------- Message transféré ----------\n{head}\n\n{mail.body}"
 
 

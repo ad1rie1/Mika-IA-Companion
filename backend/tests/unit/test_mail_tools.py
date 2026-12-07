@@ -617,3 +617,29 @@ def test_she_writes_with_copies_and_replies_to_all_even_to_someone_else(tmp_path
     assert "Cc : Marie <marie@ailleurs.fr>" in out["new"].splitlines()
     assert out["drafts"]["Re: Réunion"] == ("paul@ailleurs.fr", "bob@exemple.fr, Alice <alice@exemple.fr>")
     assert out["drafts"]["Re: Pique-nique"] == ("Alice <alice@exemple.fr>", "Bob <bob@exemple.fr>")
+
+
+def test_she_forwards_a_mail_whole_without_its_pieces_and_says_so(tmp_path):
+    """« Transfère la facture à la compta » : un mail neuf (« Tr : »), le mail d'origine entier sous son texte ; ses
+    pièces jointes ne le suivent pas (elle ne renvoie jamais une pièce reçue, ADR 0106), le mail transféré le dit et
+    elle le sait. Un transfert n'est pas une réponse : une réponse qui attend ne l'arrête pas, et il ne répond pas."""
+    async def scenario(kernel):
+        replied = await call(kernel, "email_draft", mail=f"[{ref(1)}]", body="Bien reçu.")
+        out = {"forwarded": await call(kernel, "email_draft", mail=f"[{ref(1)}]", forward=True,
+                                       to="compta@ailleurs.fr", body="Pour info, la facture du mois."),
+               "nowhere": await call(kernel, "email_draft", mail=f"[{ref(1)}]", forward=True, body="Tiens."),
+               "replied": replied}
+        out["drafts"] = {d.subject: d for d in kernel.ports["mail"].kept_drafts.values()}
+        out["proposed"] = [d.mail for d in kernel.mind.frame().state("email").drafts.values()]
+        return out
+
+    out = live(tmp_path, scenario)
+    gone = out["drafts"]["Tr : Facture de votre contrat EDF"]
+    assert (gone.to, gone.reply_to, gone.quote) == ("compta@ailleurs.fr", "", False)
+    assert gone.body.startswith("Pour info, la facture du mois.\n\n---------- Message transféré ----------\n"
+                                "De : EDF <factures@edf.fr>\n")
+    assert phrase("mail.forward_left_out", files="facture.pdf") in gone.body.splitlines()
+    assert gone.body.endswith("\n\nBonjour.")  # le mail d'origine, entier
+    assert phrase("email.tools.draft.left_out", files="facture.pdf", who="Adrien") in out["forwarded"]
+    assert out["proposed"] == [ref(1), ""]  # la réponse, puis le transfert : un mail neuf
+    assert out["nowhere"] == phrase("email.tools.draft.forward_to")

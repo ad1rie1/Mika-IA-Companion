@@ -6554,8 +6554,8 @@ email:
     draft:
       # L'outil email_draft.
       description: >-
-        Préparer un mail (une réponse, ou un nouveau mail) dans la voix de la boîte. Il ne part pas tout de suite :
-        la personne qui s'occupe de toi le lit, peut le retoucher, et l'approuve.
+        Préparer un mail (une réponse, un transfert, ou un nouveau mail) dans la voix de la boîte. Il ne part pas tout
+        de suite : la personne qui s'occupe de toi le lit, peut le retoucher, et l'approuve.
       label: Préparer un mail dans une de tes boîtes
       mail: "la référence du mail auquel tu réponds (entre crochets) ; vide : un nouveau mail"
       body: ton texte, sans signature (elle est ajoutée)
@@ -6568,7 +6568,14 @@ email:
       reply_all: >-
         répondre à tous : les autres destinataires du mail en copie (et son expéditeur aussi, si tu donnes to)
       quote: citer le mail auquel tu réponds sous ton texte
+      forward: >-
+        transférer le mail (mail) à to, en entier sous ton texte (« Tr : … ») ; ses pièces jointes ne le suivent pas
       # ses refus
+      forward_which: "Pour transférer, dis quel mail (mail, sa référence entre crochets)."
+      forward_to: "Pour transférer, dis à qui (to)."
+      forward_partial: >-
+        Ce mail n'est gardé ici qu'en partie, et le serveur ne le rend pas en entier pour l'instant : un transfert ne
+        part jamais coupé. Réessaie plus tard.
       waiting: Un brouillon de réponse à ce mail attend déjà l'accord de {who}.
       # au travail : une réponse à ce mail est partie depuis qu'on t'a demandé la tienne (ou, sans demande, déjà)
       answered: "Une réponse à ce mail est déjà partie : il n'y a plus rien à préparer."
@@ -6583,6 +6590,10 @@ email:
       queued: Envoyé à la file de sortie.
       # ajouté derrière (avec son espace de tête)
       to_fill: " Il reste des passages [À COMPLÉTER] : {who} devra les remplir."
+      # un transfert dont les pièces jointes ne suivent pas (ADR 0106). {files} : leurs noms ; {who} : qui approuve
+      left_out: >-
+        Ses pièces jointes ne partent pas avec lui (tu ne renvoies jamais une pièce reçue) : {files}. Le mail transféré
+        le dit ; pour qu'elles suivent, c'est à {who} de le transférer.
       would_go: "Ce qui partirait :"
 
     tidy:
@@ -10093,6 +10104,9 @@ mail:
   quote_dated: "Le {date} à {time}, {who} a écrit :"
   # sans date connue
   quote: "{who} a écrit :"
+  # Sous l'en-tête d'un mail qu'elle transfère, quand ses pièces jointes ne le suivent pas (ADR 0106 ;
+  # plugins/email/tools.py). {files} : leurs noms
+  forward_left_out: "Pièces jointes (non transférées) : {files}"
 
 # ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 # CE QU'ELLE DIT QUAND ELLE NE PEUT PAS RÉPONDRE (adapters/web/protocol.py, fallback_text) : une phrase simple, la

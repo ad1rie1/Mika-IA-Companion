@@ -86,6 +86,10 @@ class Boxes:
         m = await self.port.get(ref)
         return m if m is not None and self._mine(m.account) else None
 
+    async def document(self, ref: str) -> Mail | None:
+        """Un mail de ces boîtes en entier : relu sur le serveur s'il n'est gardé ici qu'en partie."""
+        return await self.port.document(ref) if self._ref(ref) else None
+
     async def file(self, ref: str, part: str) -> File:
         """Une pièce d'un mail de ces boîtes (son numéro), gardée ici ou relue sur le serveur ; ailleurs, absente."""
         if not self._ref(ref):

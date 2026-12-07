@@ -80,6 +80,8 @@ from mika.ports.mail import (
     MailQuery,
     address_text,
     addresses,
+    forward_subject,
+    forwarded_text,
     reply_recipients,
     reply_subject,
     whole,
@@ -264,6 +266,7 @@ class DraftArgs(BaseModel):
     account: str = Field(default="", max_length=40, description=phrase("email.tools.draft.account"))
     reply_all: bool = Field(default=False, description=phrase("email.tools.draft.reply_all"))
     quote: bool = Field(default=True, description=phrase("email.tools.draft.quote"))
+    forward: bool = Field(default=False, description=phrase("email.tools.draft.forward"))
 
 
 class TidyArgs(BaseModel):
@@ -599,6 +602,18 @@ def copies(given: str, extra: str, *, besides: str, own: tuple[str, ...]) -> str
     return ", ".join(t for t in (given.strip(), *added) if t)
 
 
+async def _whole(port: Any, m: Any) -> Any:
+    """Le mail entier : tel qu'il est gardé ici, ou relu sur le serveur s'il ne l'est qu'en partie ; ``None`` si le
+    serveur ne le rend pas (un transfert ne part jamais coupé)."""
+    if m.complete:
+        return m
+    try:
+        found = await port.document(m.ref)
+    except (OSError, RuntimeError, ValueError):  # une erreur IMAP est une OSError ou une ImapError
+        return None
+    return found if found is not None and found.complete else None
+
+
 @EMAIL.tool("email_draft", acts=True, description=phrase("email.tools.draft.description"),
             label=phrase("email.tools.draft.label"), args=DraftArgs,
             bundle=BUNDLE, episodes=EPISODES, max_calls_per_episode=2, owner_only=True, owned=owns_a_box_to_prepare)
@@ -607,11 +622,15 @@ async def email_draft(args: DraftArgs, ctx: Any) -> Any:
     if refused is not None:
         return refused
     ref = args.mail.strip().strip("[]")
+    if args.forward and not ref:
+        return ToolResult(ok=False, content=phrase("email.tools.draft.forward_which"))
     parent = await port.get(ref) if ref else None
     if ref and parent is None:
         return ToolResult(ok=False, content=phrase("email.tools.not_found"))
     since: int | None = None  # au travail : la demande qu'elle remplit (son seq), relue au moment de proposer
-    if parent is not None:
+    # un transfert n'est pas une réponse : ni un brouillon de réponse qui attend, ni une réponse partie ne l'arrêtent
+    replying = parent is not None and not args.forward
+    if replying:
         ref = parent.ref
         s = ctx.frame.state("email")
         waiting = [d for d in s.drafts.values() if d.mail == ref and d.state == WAITING]
@@ -634,7 +653,7 @@ async def email_draft(args: DraftArgs, ctx: Any) -> Any:
         return ToolResult(ok=False, content=phrase("email.tools.draft.unknown_box") if key else
                           phrase("email.tools.draft.no_box"))
     to, cc = args.to.strip(), args.cc.strip()
-    if parent is not None:
+    if replying:
         own = tuple(a.address for a in accounts)
         first, others = reply_recipients(parent, own, everyone=args.reply_all)
         if not to:
@@ -642,14 +661,29 @@ async def email_draft(args: DraftArgs, ctx: Any) -> Any:
         elif args.reply_all:  # « à tous », adressé à quelqu'un d'autre : l'expéditeur est de « tous », en copie
             others = ", ".join(x for x in (first, others) if x)
         cc = copies(cc, others, besides=to, own=own)
-    subject = args.subject or (reply_subject(parent.subject) if parent is not None else "")
+    if parent is not None and args.forward:
+        subject = args.subject or forward_subject(parent.subject)
+        if not to:
+            return ToolResult(ok=False, content=phrase("email.tools.draft.forward_to"))
+    else:
+        subject = args.subject or (reply_subject(parent.subject) if parent is not None else "")
     if not to or not subject:
         return ToolResult(ok=False, content=phrase("email.tools.draft.incomplete"))
     # récrit par l'autrice de sa boîte, s'il y en a une (ADR 0124) : ce qu'elle a écrit, dans les codes de ce flux
     about = f"{inert(parent.sender, 120)} — {inert(parent.subject, 200)}\n{cite(parent.body, 2000)}" if parent else ""
     body = await flows.written(ctx, flows.mail(info.key), args.body, about)
+    left_out: tuple[str, ...] = ()
+    if parent is not None and args.forward:
+        # le mail entier, cité sous son texte ; ses pièces ne le suivent pas : elle ne renvoie jamais une pièce reçue
+        # (ADR 0106), et le mail transféré le dit
+        original = await _whole(port, parent)
+        if original is None:
+            return ToolResult(ok=False, content=phrase("email.tools.draft.forward_partial"))
+        left_out = tuple(inert(a.name, 80) for a in original.attachments)
+        body = forwarded_text(original, body, phrase("mail.forward_left_out", files=", ".join(left_out))
+                              if left_out else "")
     draft = port.save_draft(Draft(id="", account=info.key, to=to, subject=subject, body=body, cc=cc,
-                                  reply_to=ref, quote=args.quote and parent is not None))
+                                  reply_to=ref if replying else "", quote=args.quote and replying))
     shown = port.preview(draft.id)
     # un passage à compléter n'empêche pas de proposer (on le remplira) ; tout autre blocage, si
     if shown is None or (shown.blocked and not to_fill(draft.body, draft.subject, shown.text)):
@@ -663,9 +697,11 @@ async def email_draft(args: DraftArgs, ctx: Any) -> Any:
     # ce qu'elle prépare pour qui n'a qu'un partage « lire et préparer » attend toujours l'accord du propriétaire
     needs_approval = mail_send(rule) != "seule" or bool(shown.blocked) or owner_must_approve(ctx.frame, info.key)
     about = tuple(dict.fromkeys((*_asker(ctx), *(c.address_handle(a) for _, a in addresses(to)[:3]))))
-    what = f"Répondre à {inert(to, 200)}" if parent is not None else f"Écrire à {inert(to, 200)}"
+    what = f"Répondre à {inert(to, 200)}" if replying else f"Transférer à {inert(to, 200)}" if args.forward \
+        else f"Écrire à {inert(to, 200)}"
     summary = f"{what} (boîte « {inert(info.name, 60)} », {voice_word(info.voice)}) : « {inert(subject, 200)} »"
-    payload = {"draft": draft.id, "account": info.key, "mail": ref, "_apercu": shown.digest}
+    # un transfert est un mail neuf : il ne répond pas au mail qu'il cite
+    payload = {"draft": draft.id, "account": info.key, "mail": ref if replying else "", "_apercu": shown.digest}
     if needs_approval and (handle := approver_of(ctx.frame, info.key)):
         payload[rt.DECIDER] = handle  # la boîte d'une personne : sa carte d'accord, dans son chat (ADR 0185)
     # … et toujours pas de réponse partie au moment même de proposer : l'autrice de sa boîte a pu prendre quelques
@@ -687,6 +723,8 @@ async def email_draft(args: DraftArgs, ctx: Any) -> Any:
         phrase("email.tools.draft.queued")
     if shown.blocked:
         after += phrase("email.tools.draft.to_fill", who=who)
+    if left_out:
+        after += "\n" + phrase("email.tools.draft.left_out", files=", ".join(left_out), who=who)
     # un brouillon préparé prouve qu'une exécution a produit (ADR 0104)
     head = [phrase("email.header.from", who=shown.sender), phrase("email.header.to", who=shown.to)]
     if shown.cc:
