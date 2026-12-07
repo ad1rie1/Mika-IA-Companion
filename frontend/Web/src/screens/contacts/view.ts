@@ -212,16 +212,24 @@ export function noteSource(f: ContactFact): string {
   return [f.from ? `d'après ${f.from}` : "", f.place ?? "", sure].filter(Boolean).join(" · ");
 }
 
-function factsBlock(s: ContactSheet): string {
+/** D'où vient ce que sa mémoire garde, et de quand : « raconté par toi · hier », « lu dans WhatsApp · aujourd'hui ». */
+export function memorySource(f: ContactFact, now: number): string {
+  const day = f.at ? shortWhen(f.at, now) : "";
+  return [f.from, /^\d{1,2}:\d{2}$/.test(day) ? "aujourd'hui" : day].filter(Boolean).join(" · ");
+}
+
+function factsBlock(s: ContactSheet, now: number): string {
   if (!s.facts.length) return `<p class="small muted">Rien de plus que ce qui l'identifie.</p>`;
+  const more = s.kept_more && s.kept_more > 0 ? `<p class="small muted">et ${plural(s.kept_more, "autre", "autres")} dans sa mémoire</p>` : "";
   return `<ul class="cx-sait">${s.facts.map((f) => {
+    if (f.kind === "memory") return `<li class="cx-note-fait"><p>${h(f.value)}</p><small>${h(memorySource(f, now))}</small></li>`;
     if (f.kind === "note") {
       const forget = f.forget && f.id ? `<button class="btn xs ghost" type="button" data-cx-oublier-fait="${f.id}" title="Qu'elle l'oublie" aria-label="Qu'elle oublie ce fait">${ico("x", "xs")}</button>` : "";
       return `<li class="cx-note-fait"><p>${h(f.value)}</p><small>${h(noteSource(f))}</small>${forget}</li>`;
     }
     const value = f.kind === "organisation" && f.id ? `<a href="${contactHash(f.id)}" data-cx-lien="${f.id}">${h(f.value)}</a>` : h(f.value);
     return `<li><p><span class="muted">${h(f.label)}</span>${value}</p>${f.from ? `<small>d'après ${h(f.from)}</small>` : ""}</li>`;
-  }).join("")}</ul>`;
+  }).join("")}</ul>${more}`;
 }
 
 function placesBlock(s: ContactSheet, now: number): string {
@@ -251,7 +259,7 @@ export function sheetMarkup(s: ContactSheet, now: number): string {
     ${facts ? `<div class="facts ct-facts">${facts}</div>` : ""}
     <div class="ct-cols">
       <div><h4 class="rd-h4">Ce qui l'identifie</h4>${identifiersBlock(s)}${membersBlock(s, now)}</div>
-      <div><h4 class="rd-h4">${ico("sparkle", "sm")}Ce que Mika en sait</h4>${factsBlock(s)}${placesBlock(s, now)}</div>
+      <div><h4 class="rd-h4">${ico("sparkle", "sm")}Ce que Mika en sait</h4>${factsBlock(s, now)}${placesBlock(s, now)}</div>
     </div>
     <p class="small muted cx-note">${h(privacyNote(s))}</p>
     <div class="ct-foot"><button class="btn sm ghost danger" type="button" data-cx-oublier${s.forget.allowed ? "" : ` title="${h(s.forget.reason)}"`}>${ico("trash", "sm")}Oublier ce contact</button></div>

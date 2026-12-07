@@ -86,6 +86,9 @@ import fr.qwartz.mika.data.moi.contacts.identifierSub
 import fr.qwartz.mika.data.moi.contacts.idea
 import fr.qwartz.mika.data.moi.contacts.lastExchange
 import fr.qwartz.mika.data.moi.contacts.linkedWords
+import fr.qwartz.mika.data.moi.contacts.keptMore
+import fr.qwartz.mika.data.moi.contacts.memoryFacts
+import fr.qwartz.mika.data.moi.contacts.memorySource
 import fr.qwartz.mika.data.moi.contacts.noteFacts
 import fr.qwartz.mika.data.moi.contacts.noteSource
 import fr.qwartz.mika.data.moi.contacts.placeLine
@@ -359,7 +362,7 @@ private fun SheetBody(
         Hero(s, now, onOpen)
         if (s.org) Members(s, now, onOpen)
         Identifiers(s, onOpen, onCopy)
-        if (!s.org) Knows(s, busy, onOpen, onAskFact)
+        if (!s.org) Knows(s, now, busy, onOpen, onAskFact)
         Places(s, now, onOpen)
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp)) {
             MIcon(R.drawable.ic_m_lock, null, size = 14.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
@@ -519,7 +522,7 @@ private fun Identifiers(s: ContactSheet, onOpen: (Route) -> Unit, onCopy: (Strin
 
 /** Ce que Mika en sait, en rose (`.set-group.mk`) : son profil, puis ce qu'elle a compris de ses derniers messages. */
 @Composable
-private fun Knows(s: ContactSheet, busy: Boolean, onOpen: (Route) -> Unit, onAskFact: (Int) -> Unit) {
+private fun Knows(s: ContactSheet, now: Long, busy: Boolean, onOpen: (Route) -> Unit, onAskFact: (Int) -> Unit) {
     Row(
         Modifier.padding(start = 28.dp, end = 28.dp, top = 18.dp, bottom = 6.dp).semantics(mergeDescendants = true) { heading() },
         verticalAlignment = Alignment.CenterVertically,
@@ -530,7 +533,8 @@ private fun Knows(s: ContactSheet, busy: Boolean, onOpen: (Route) -> Unit, onAsk
     }
     val profile = profileFacts(s)
     val notes = noteFacts(s)
-    if (profile.isEmpty() && notes.isEmpty()) {
+    val kept = memoryFacts(s)
+    if (profile.isEmpty() && notes.isEmpty() && kept.isEmpty()) {
         Note(stringResource(R.string.contacts_knows_nothing))
         return
     }
@@ -546,7 +550,14 @@ private fun Knows(s: ContactSheet, busy: Boolean, onOpen: (Route) -> Unit, onAsk
             first = false
             NoteFact(f, busy) { onAskFact(f.id) }
         }
+        for (f in kept) {
+            if (!first) HorizontalDivider(color = mika.line)
+            first = false
+            MemoryFact(f, now)
+        }
     }
+    val more = keptMore(s)
+    if (more.isNotBlank()) Note(more)
 }
 
 @Composable
@@ -593,6 +604,17 @@ private fun NoteFact(f: ContactFact, busy: Boolean, onAsk: () -> Unit) {
                 tint = scheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/** Ce que sa mémoire garde et que tu lui as confié ou montré (ADR 0356) : la phrase, d'où et de quand ; sans croix —
+ *  elle ne s'oublie pas ligne à ligne depuis l'écran. */
+@Composable
+private fun MemoryFact(f: ContactFact, now: Long) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp)) {
+        Text(f.value, style = MaterialTheme.typography.bodyMedium)
+        val from = memorySource(f, now)
+        if (from.isNotBlank()) Text(from, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

@@ -42,7 +42,8 @@ sur ton téléphone, ou dont tu lui as parlé. Il remplace l'onglet Contacts du 
   tes contacts ».
 - « Ce que Mika en sait » : ce que l'annuaire tient (son poste, son service, son organisation, d'après son profil
   Teams ou son adresse), puis ce qu'elle a compris de ses derniers messages, chaque fait avec sa source et sa
-  confiance ; une croix pour ceux d'un de tes comptes.
+  confiance ; une croix pour ceux d'un de tes comptes. Enfin ce que sa mémoire en garde et que tu lui as confié ou
+  montré toi-même (ADR 0356) : « raconté par toi », « lu dans WhatsApp », et sa date ; sans croix.
 - « Où vous vous croisez » : ses conversations Teams, son dernier mail dans chaque boîte, ses fils du téléphone,
   chacun vers son écran.
 - Sur un téléphone, la liste puis la fiche, avec son retour.

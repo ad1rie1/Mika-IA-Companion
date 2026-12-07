@@ -115,6 +115,24 @@ class ContactsRulesTest {
         assertEquals("d'après son profil Teams", profileFrom(profileFacts(s).first()))
     }
 
+    @Test fun `ce que sa mémoire garde et que tu lui as confié, d'où et de quand, à part du profil et des faits`() {
+        val told = ContactFact("memory", value = "Elle cherche un covoiturage pour samedi.", from = "raconté par toi", sort = "souvenir", at = at(9, 0, day = 21))
+        val read = ContactFact("memory", value = "Elle t'attend dimanche midi.", from = "lu dans WhatsApp", sort = "souvenir", at = at(12, 40))
+        val s = ContactSheet(
+            facts = listOf(ContactFact("title", "Poste", "Cheffe de projet", from = "son profil Teams"), told, read),
+            keptMore = 3,
+        )
+        assertEquals(listOf("title"), profileFacts(s).map { it.kind })  // jamais rangée avec son profil
+        assertEquals(emptyList<ContactFact>(), noteFacts(s))
+        assertEquals(listOf(told, read), memoryFacts(s))
+        assertEquals("raconté par toi · hier", memorySource(told, now, zone))
+        assertEquals("lu dans WhatsApp · aujourd'hui", memorySource(read, now, zone))
+        assertEquals("lu sur ton téléphone", memorySource(ContactFact("memory", value = "x", from = "lu sur ton téléphone"), now, zone))
+        assertEquals("et 3 autres dans sa mémoire", keptMore(s))
+        assertEquals("et 1 autre dans sa mémoire", keptMore(s.copy(keptMore = 1)))
+        assertEquals("", keptMore(s.copy(keptMore = 0)))
+    }
+
     @Test fun `d'où vient ce qu'elle en sait, en une phrase`() {
         assertEquals(
             "Ce que Mika sait de Claire vient de tes comptes et de ce que tu lui as dit : elle n'en parle qu'à toi.",

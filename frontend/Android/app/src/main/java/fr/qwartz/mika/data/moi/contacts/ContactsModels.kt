@@ -100,7 +100,8 @@ data class ContactFact(
     val value: String = "",
     /** Une organisation : sa fiche ; un fait (`note`) : de quoi l'oublier. */
     val id: Int = 0,
-    /** « son profil Teams », « son adresse e-mail » ; un fait : « ses messages dans Teams », « ses mails à Pro ». */
+    /** « son profil Teams », « son adresse e-mail » ; un fait : « ses messages dans Teams », « ses mails à Pro » ; sa
+     *  mémoire : « raconté par toi », « lu dans WhatsApp ». */
     val from: String = "",
     /** Un fait : sa sorte (`role`, `topic`, `relation`, `expectation`, `manner`, `bond`, `other`). */
     val sort: String = "",
@@ -113,10 +114,14 @@ data class ContactFact(
     val forget: Boolean = false,
 ) {
     val note: Boolean get() = kind == FactKinds.NOTE
+
+    /** Ce que sa mémoire garde et que tu lui as confié ou montré toi-même (ADR 0356). */
+    val memory: Boolean get() = kind == FactKinds.MEMORY
 }
 
 object FactKinds {
     const val NOTE = "note"
+    const val MEMORY = "memory"
     const val ORGANISATION = "organisation"
 }
 
@@ -185,6 +190,8 @@ data class ContactSheet(
     val last: Long = 0,
     val identifiers: List<ContactIdentifier> = emptyList(),
     val facts: List<ContactFact> = emptyList(),
+    /** Ce que sa mémoire en garde de plus que les lignes `memory` de [facts] (huit au plus y paraissent). */
+    @SerialName("kept_more") val keptMore: Int = 0,
     val places: List<ContactPlace> = emptyList(),
     val members: List<ContactMember> = emptyList(),
     @SerialName("members_total") val membersTotal: Int = 0,

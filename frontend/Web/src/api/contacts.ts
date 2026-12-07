@@ -78,13 +78,15 @@ export interface ContactIdentifier {
 }
 
 export interface ContactFact {
-  /** `note` : ce que Mika a compris de ses derniers messages (ADR 0298, lot 6) ; les autres, ce que l'annuaire tient. */
-  kind: "title" | "department" | "organisation" | "note" | string;
+  /** `note` : ce que Mika a compris de ses derniers messages (ADR 0298, lot 6) ; `memory` : ce que sa mémoire garde et
+   * que tu lui as confié ou montré toi-même (ADR 0356) ; les autres, ce que l'annuaire tient. */
+  kind: "title" | "department" | "organisation" | "note" | "memory" | string;
   label: string;
   value: string;
   /** Une organisation : sa fiche ; un fait (`note`) : de quoi l'oublier. */
   id?: number;
-  /** « son profil Teams », « son adresse e-mail » ; un fait : « ses messages dans Teams », « ses mails à Pro ». */
+  /** « son profil Teams », « son adresse e-mail » ; un fait : « ses messages dans Teams », « ses mails à Pro » ; sa
+   * mémoire : « raconté par toi », « lu dans WhatsApp ». */
   from: string;
   /** Un fait : sa sorte (`role`, `topic`, `relation`, `expectation`, `manner`, `bond`, `other`). */
   sort?: string;
@@ -120,6 +122,8 @@ export interface ContactSheet extends Omit<ContactLine, "identifiers" | "members
   first: number;
   identifiers: ContactIdentifier[];
   facts: ContactFact[];
+  /** Ce que sa mémoire en garde de plus que les lignes `memory` de `facts` (huit au plus y paraissent). */
+  kept_more?: number;
   places: ContactPlace[];
   members: ContactMember[];
   members_total: number;

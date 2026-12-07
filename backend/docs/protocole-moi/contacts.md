@@ -69,6 +69,11 @@ Les champs d'une ligne (`photo` compris), plus :
   **seulement les faits d'un compte que tu vois** : `id`, `value` (une phrase), `sort` (`role`, `topic`, `relation`,
   `expectation`, `manner`, `bond`, `other`), `confidence` (0 à 1), `from` (« ses messages dans Teams »…), `place` (où
   était le message qui le fonde), `at`, `forget` (il vient d'un de tes comptes : tu peux le faire oublier).
+- Enfin, dans `facts`, ce que sa mémoire garde de la personne (`kind` : `memory`, ADR 0356) — ses souvenirs et ses
+  croyances, **seulement ce que tu lui as confié ou montré toi-même**, jamais un secret : `value` (son texte), `sort`
+  (`souvenir`, `belief`), `from` (« raconté par toi », « lu dans WhatsApp », « lu sur ton téléphone »), `at`. Huit au
+  plus, les plus importants, du plus récent au plus ancien ; `kept_more` dit combien il en reste. Aucun ne s'oublie
+  un à un depuis l'écran.
 - `places` : où vous vous croisez, le plus récent d'abord, **seulement là où tu lis**, chacun avec sa `source` :
   `teams` (`conversation`, la clé de `GET …/teams/thread`, `account`, `title`, `kind`, `count`, `last`), `mail`
   (`box`, `box_name`, `count`, `last`, `ref` et `subject` : son dernier mail reçu dans cette boîte, vides sinon),

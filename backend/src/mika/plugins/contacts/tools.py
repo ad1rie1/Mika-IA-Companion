@@ -196,7 +196,7 @@ def sheet_lines(ctx: Any, sheet: ContactSheet, visible: frozenset[tuple[str, str
     return out + facts + kept if facts or kept else [*out, phrase("contacts.tools.lookup.no_fact")]
 
 
-def memory_keys(ctx: Any, sheet: ContactSheet, *, owner: bool) -> tuple[tuple[str, ...], int]:
+def memory_keys(store: Any, get: Any, sheet: ContactSheet, *, owner: bool) -> tuple[tuple[str, ...], int]:
     """Les clés sous lesquelles sa mémoire range la personne de cette fiche (ADR 0351), et combien de personnes du
     registre elles désignent. La fiche pointe vers son identité par ses clés (``subject_aliases`` : ses noms
     racontés, ses clés d'expéditeur du téléphone telles que le journal les nomme, ses identifiants Teams et ses
@@ -205,8 +205,8 @@ def memory_keys(ctx: Any, sheet: ContactSheet, *, owner: bool) -> tuple[tuple[st
     propriétaires, comme le lien de la fiche lui-même : sinon la fiche dirait à qui elle est reliée. Plus d'une
     personne : l'annuaire a réuni sur une fiche ce que le registre tient encore à part — la fiche le dit, elle
     n'attribue pas en silence à l'une ce qu'elle sait de l'autre. La fiche est déjà lue pour la personne en face :
-    seuls ses identifiants visibles comptent."""
-    store, get = ctx.ports.get("store"), ctx.frame.get
+    seuls ses identifiants visibles comptent. ``store`` : le journal (ses sujets) ; ``get`` : les faits de
+    l'identité (``frame.get``)."""
     own = [k for k in subject_aliases(((i.kind, i.value) for i in sheet.identifiers),
                                       store.subjects if store is not None else None) if k]
     if owner and sheet.person:
@@ -233,20 +233,22 @@ def said_name(frame: Any, key: str) -> str:
     return identity_c.person_name(frame, key) or key
 
 
-def remembered(ctx: Any, sheet: ContactSheet, person: str, *, owner: bool) -> tuple[list[tuple[Known, Verdict]], int]:
-    """Ce que sa mémoire garde de cette fiche et qui peut se dire à la personne en face, et combien de personnes du
-    registre la fiche réunit : ses souvenirs et ses croyances encore tenus, les plus importants d'abord (puis les
-    plus récents), chacun passé par le verdict commun de sa mémoire — une faculté qui refait son filtre finit par
-    fuir. Relus par pages, jusqu'au bout (``MEMORY_PAGES`` au plus) : soixante confidences d'un autre, plus
-    importantes, ne font pas « rien compris »."""
-    store, audience = ctx.ports.get("store"), ctx.frame.audience
+def remembered(store: Any, get: Any, audience: Any, sheet: ContactSheet, person: str, *,
+               owner: bool) -> tuple[list[tuple[Known, Verdict]], int]:
+    """Ce que sa mémoire garde de cette fiche et qui peut se dire à ``person`` devant ``audience``, et combien de
+    personnes du registre la fiche réunit : ses souvenirs et ses croyances encore tenus, les plus importants d'abord
+    (puis les plus récents), chacun passé par le verdict commun de sa mémoire — une faculté qui refait son filtre
+    finit par fuir. Relus par pages, jusqu'au bout (``MEMORY_PAGES`` au plus) : soixante confidences d'un autre, plus
+    importantes, ne font pas « rien compris ». La même lecture pour l'outil (l'audience du moment) et pour l'écran
+    d'une personne (elle seule, ``vocab.privacy.private_to``) : ``store`` le journal, ``get`` les faits de
+    l'identité."""
     if store is None or audience is None or not person:
         return [], 0
-    keys, people = memory_keys(ctx, sheet, owner=owner)
+    keys, people = memory_keys(store, get, sheet, owner=owner)
     if not keys:
         return [], people
     v = memory_c.KNOWLEDGE
-    resolve, presumed = identity_c.resolvers(ctx.frame.get)
+    resolve, presumed = identity_c.resolvers(get)
     found: list[tuple[Known, Verdict]] = []
     for page in range(MEMORY_PAGES):
         rows = knowns(store.query_mind(
@@ -269,7 +271,7 @@ def memory_lines(ctx: Any, sheet: ContactSheet, person: str, *, owner: bool) -> 
     une croyance, ce qu'elle est (un fait, une hypothèse, l'avis de quelqu'un) ; puis combien il en reste
     (``memory_search`` les retrouve). Quand la fiche réunit plusieurs personnes du registre, une ligne le dit
     d'abord."""
-    found, people = remembered(ctx, sheet, person, owner=owner)
+    found, people = remembered(ctx.ports.get("store"), ctx.frame.get, ctx.frame.audience, sheet, person, owner=owner)
     if not found:
         return []
     shown = sorted(found[:MEMORY_SHOWN], key=lambda kv: (-kv[0].born_at, -kv[0].id))

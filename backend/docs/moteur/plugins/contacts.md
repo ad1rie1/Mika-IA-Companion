@@ -11,7 +11,7 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
 | Adaptateur | `adapters/contacts/` (`contacts.db`) |
 | Domaine | `app/domains/contacts/` (`api.py` : l'API par personne ; `console/` : ses pages dessinées) |
 | Protocole | `docs/protocole-moi.md` (§ 12) ; la console : `docs/console-carte.md` |
-| Décisions | 0298, 0303, 0304, 0345, 0351, 0355 |
+| Décisions | 0298, 0303, 0304, 0345, 0351, 0355, 0356 |
 
 ## Les règles à ne pas casser
 
@@ -110,8 +110,9 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
   la nature d'une croyance) : les mêmes que `memory_search`. Ne jamais refaire ce filtre ni ces mises en garde ici.
 - **Retrouver n'est pas réunir** : une fiche que le registre range sous plusieurs personnes le dit, plutôt que de
   mêler leurs souvenirs sans prévenir.
-- Aujourd'hui, seul `contacts_lookup` la lit. La console et l'API par personne ne montrent encore que les faits des
-  portraits.
+- **Deux lecteurs, une seule fonction** (`tools.remembered`) : `contacts_lookup`, devant qui l'écoute ; l'API par
+  personne (ADR 0356), devant la personne seule, et seulement ce qu'elle lui a confié ou montré elle-même — un écran
+  n'arbitre pas. La console ne montre encore que les faits des portraits.
 
 ## L'outil `contacts_lookup`
 

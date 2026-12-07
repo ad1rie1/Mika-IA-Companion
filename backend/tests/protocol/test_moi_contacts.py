@@ -1,13 +1,17 @@
 """L'API par personne, Contacts (ADR 0298) : à travers le vrai serveur. Chacune ne voit que ses contacts — ceux de ses
 comptes, de ceux qu'on lui partage, de son téléphone, de ce qu'elle a raconté, et ceux d'un compte qui n'est à
 personne —, jamais de qui d'autre ils sont le contact, ni la valeur d'une clé du téléphone ou d'un nom raconté ; un
-contact d'une autre n'existe pas (le même 404) ; elle n'oublie que ce qui ne vient que de ses comptes."""
+contact d'une autre n'existe pas (le même 404) ; elle n'oublie que ce qui ne vient que de ses comptes. Sa fiche dit
+aussi ce que sa mémoire garde de la personne — seulement ce que tu lui as confié ou montré toi-même (ADR 0356)."""
 
 from __future__ import annotations
 
 from mika.adapters.teams import TeamsAccount, TeamsConfig
 from mika.app.domains.teams.settings import TeamsSettings
+from mika.contracts import identity as identity_c
+from mika.contracts import memory as memory_c
 from mika.contracts import runtime as rt
+from mika.kernel.events import Content, Origin
 from mika.plugins.email import EmailParams
 from mika.ports.contacts import (
     COMPANY,
@@ -25,6 +29,7 @@ from mika.ports.contacts import (
 from mika.ports.mail import AccountInfo, Mail
 from mika.ports.teams import InboxBatch, InboxConversation, InboxMessage, conversation_key
 from mika.sim.outside import FakeMail
+from mika.vocab.privacy import Sensitivity
 from tests.fixtures.courrier import NOW, PERSO, PRO
 from tests.protocol.test_moi_mail import API, journal, login, post, second_person
 from tests.protocol.test_now_page import chat
@@ -297,3 +302,91 @@ def test_linked_says_she_talks_to_mika_only_when_she_wrote_to_her(world):  # noq
     login(client, "adrien")
     assert {c["name"]: c for c in listed(client)["items"]}["Léa Martin"]["talks"]
     assert sheet(client, ids["lea"]).json()["talks"] is True
+
+
+# ── ce que sa mémoire en garde (ADR 0356) ──
+
+
+def remember(client, live, *drafts) -> None:
+    """Des souvenirs et des croyances, tels que sa mémoire les note au journal."""
+    client.portal.call(lambda: live.kernel.mind.append(list(drafts), emitter=memory_c.OWNER, correlation="souvenirs",
+                                                       origin=Origin.GENESIS))
+
+
+def kept(got: dict) -> set[tuple[str, str]]:
+    return {(f["value"], f["from"]) for f in got["facts"] if f["kind"] == "memory"}
+
+
+def test_a_sheet_says_what_her_memory_keeps_of_what_you_confided_or_showed(world):  # noqa: F811
+    """Avant, la fiche de quelqu'un dont on lui a parlé, ou qu'un téléphone lui a montré, ne disait rien de plus que
+    ce qui l'identifie, quand sa mémoire en gardait des souvenirs."""
+    client, live, ids, adrien, lea = seed(world)
+    maman = f"phone:{DIGEST}:Maman"
+    mine = {"told_by": (adrien,), "heard_by": (adrien,)}
+    remember(
+        client, live,
+        memory_c.REMEMBERED.draft(text=Content.of("Inès cherche un covoiturage pour samedi.", level=2),
+                                  about=(TOLD_KEY,), sensitivity=2, **mine),
+        memory_c.BELIEVED.draft(text=Content.of("Inès est une amie de Léa.", level=2), about=(TOLD_KEY,), **mine),
+        # un secret, même le sien : un écran ne le montre pas
+        memory_c.REMEMBERED.draft(text=Content.of("Inès a raté son permis, garde-le pour toi.", level=3),
+                                  about=(TOLD_KEY,), secret=True, **mine),
+        # ce qu'une autre a confié, même anodin : un écran n'arbitre pas
+        memory_c.REMEMBERED.draft(text=Content.of("Inès aime le jazz.", level=1), about=(TOLD_KEY,),
+                                  sensitivity=int(Sensitivity.ANODYNE), told_by=(lea,), heard_by=(lea,)),
+        # ce qu'elle garde pour elle
+        memory_c.REMEMBERED.draft(text=Content.of("Je trouve Inès envahissante.", level=2), about=(TOLD_KEY,),
+                                  internal_only=True, **mine),
+        # ce que son téléphone a montré : confié par l'expéditrice et par lui
+        memory_c.REMEMBERED.draft(text=Content.of("J'ai lu que Maman l'attend dimanche midi.", level=2),
+                                  about=(maman,), told_by=(maman, adrien), heard_by=(adrien,)))
+    ines = sheet(client, ids["ines"])
+    assert kept(ines.json()) == {("Inès cherche un covoiturage pour samedi.", "raconté par toi"),
+                                 ("Inès est une amie de Léa.", "raconté par toi")}
+    assert ines.json()["kept_more"] == 0
+    assert all(f["at"] > 0 and f["label"] == "" for f in ines.json()["facts"] if f["kind"] == "memory")
+    their = sheet(client, ids["maman"])
+    assert kept(their.json()) == {("J'ai lu que Maman l'attend dimanche midi.", "lu dans WhatsApp")}
+    for text in (ines.text, their.text):  # la clé de sa mémoire ne se dit toujours pas
+        assert DIGEST not in text and TOLD_KEY not in text
+    # une fiche sans rien dans sa mémoire ne change pas ; une organisation n'en a pas
+    assert kept(sheet(client, ids["alice"]).json()) == set() and sheet(client, ids["nordis"]).json()["kept_more"] == 0
+
+
+def test_what_another_confided_never_shows_even_once_the_two_names_are_one_person(world):  # noqa: F811
+    """Léa lui a aussi parlé d'Inès ; un opérateur a dit que c'est la même personne (ADR 0351). Relier n'ouvre rien :
+    la fiche de Léa ne dit que ce que Léa a confié — ni le personnel, ni même l'anodin qu'Adrien a raconté."""
+    client, live, ids, adrien, lea = seed(world)
+    hers = "name:p2:ines"
+    store = live.kernel.ports["contacts"]
+    now = live.kernel.mind.frame().now
+    client.portal.call(lambda: store.observe([Observation(TOLD_NAME, hers, TOLD, lea, "Inès", 1, now - HOUR,
+                                                          now - HOUR)]))
+    client.portal.call(lambda: live.kernel.mind.append(
+        [identity_c.NAME_BOUND.draft(name=hers, person=TOLD_KEY)], emitter=identity_c.OWNER, correlation="relier",
+        origin=Origin.GENESIS))
+    remember(
+        client, live,
+        memory_c.REMEMBERED.draft(text=Content.of("Inès cherche un covoiturage pour samedi.", level=2),
+                                  about=(TOLD_KEY,), sensitivity=2, told_by=(adrien,), heard_by=(adrien,)),
+        memory_c.REMEMBERED.draft(text=Content.of("Inès habite Lille.", level=1), about=(TOLD_KEY,),
+                                  sensitivity=int(Sensitivity.ANODYNE), told_by=(adrien,), heard_by=(adrien,)),
+        memory_c.REMEMBERED.draft(text=Content.of("Inès aime le jazz.", level=1), about=(hers,),
+                                  sensitivity=int(Sensitivity.ANODYNE), told_by=(lea,), heard_by=(lea,)))
+    # Adrien : ce qu'il a confié, sous ses deux noms — pas ce que Léa a dit
+    assert kept(sheet(client, ids["ines"]).json()) == {("Inès cherche un covoiturage pour samedi.", "raconté par toi"),
+                                                       ("Inès habite Lille.", "raconté par toi")}
+    login(client, "lea")
+    mine = store.contact_of(TOLD_NAME, hers)
+    assert kept(sheet(client, mine).json()) == {("Inès aime le jazz.", "raconté par toi")}
+
+
+def test_only_the_most_important_show_and_the_rest_is_counted(world):  # noqa: F811
+    client, live, ids, adrien, _lea = seed(world)
+    remember(client, live, *(
+        memory_c.REMEMBERED.draft(text=Content.of(f"Souvenir numéro {i}.", level=2), about=(TOLD_KEY,),
+                                  importance=0.9 if i == 0 else 0.2, told_by=(adrien,), heard_by=(adrien,))
+        for i in range(11)))
+    got = sheet(client, ids["ines"]).json()
+    shown = [f["value"] for f in got["facts"] if f["kind"] == "memory"]
+    assert len(shown) == 8 and "Souvenir numéro 0." in shown and got["kept_more"] == 3

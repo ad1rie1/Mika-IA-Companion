@@ -2,6 +2,7 @@ package fr.qwartz.mika.data.moi.contacts
 
 import fr.qwartz.mika.data.moi.MoiDates
 import fr.qwartz.mika.data.moi.mail.MailContact
+import java.time.ZoneId
 import kotlin.math.roundToInt
 
 /*
@@ -105,7 +106,7 @@ fun copied(i: ContactIdentifier): String = i.value
 // ── Ce que Mika en sait ─────────────────────────────────────────────────
 
 /** Ce que l'annuaire tient (poste, service, organisation), avant ce qu'elle a compris de ses messages. */
-fun profileFacts(s: ContactSheet): List<ContactFact> = s.facts.filter { !it.note }
+fun profileFacts(s: ContactSheet): List<ContactFact> = s.facts.filter { !it.note && !it.memory }
 
 /** Ce qu'elle a compris de ses derniers messages (une personne seulement). */
 fun noteFacts(s: ContactSheet): List<ContactFact> = s.facts.filter { it.note }
@@ -116,6 +117,23 @@ fun noteSource(f: ContactFact): String = listOf(
     f.place,
     f.confidence?.let { "sûre à ${(it * 100).roundToInt()} %" }.orEmpty(),
 ).filter { it.isNotBlank() }.joinToString(" · ")
+
+/** Ce que sa mémoire garde de la personne et que tu lui as confié ou montré toi-même (ADR 0356). */
+fun memoryFacts(s: ContactSheet): List<ContactFact> = s.facts.filter { it.memory }
+
+/** D'où vient ce que sa mémoire garde, et de quand : « raconté par toi · hier », « lu dans WhatsApp · aujourd'hui ». */
+fun memorySource(f: ContactFact, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+    val day = MoiDates.short(f.at, now, zone)
+    val said = if (day.isNotEmpty() && day == MoiDates.clock(f.at, zone)) "aujourd'hui" else day
+    return listOf(f.from, said).filter { it.isNotBlank() }.joinToString(" · ")
+}
+
+/** Ce qu'il en reste dans sa mémoire, au-delà des lignes montrées : « et 3 autres dans sa mémoire » ; vide sinon. */
+fun keptMore(s: ContactSheet): String = when {
+    s.keptMore <= 0 -> ""
+    s.keptMore == 1 -> "et 1 autre dans sa mémoire"
+    else -> "et ${s.keptMore} autres dans sa mémoire"
+}
 
 /** Ce qu'en dit la fiche d'un fait de son profil : « d'après son profil Teams ». */
 fun profileFrom(f: ContactFact): String = if (f.from.isNotBlank()) "d'après ${f.from}" else ""

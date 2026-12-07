@@ -33,7 +33,9 @@ dernier vu d'abord (l'ordre du serveur). Il sert aussi les destinataires propos�
 - La fiche : Écrire (un mail nouveau, son adresse posée), Teams, Message ; une organisation, ses personnes parmi tes
   contacts. « Ce qui l'identifie » (une adresse générique le dit ; ✉ écrit à une adresse, un appui long copie).
   « Ce que Mika en sait », en rose, pour une personne : son profil, puis ce qu'elle a compris de ses derniers
-  messages, chaque fait avec sa source. « Où vous vous croisez » mène à chaque écran. Puis « Oublier ce contact ».
+  messages, chaque fait avec sa source ; enfin ce que sa mémoire en garde et que tu lui as confié ou montré toi-même
+  (ADR 0356 : « raconté par toi · hier », sans croix). « Où vous vous croisez » mène à chaque écran. Puis « Oublier
+  ce contact ».
 - Oublié (ou déjà parti), il quitte la liste aussitôt et l'écran y revient. La liste et la fiche suivent le direct
   (`contacts`) et se relisent à chaque retour.
 

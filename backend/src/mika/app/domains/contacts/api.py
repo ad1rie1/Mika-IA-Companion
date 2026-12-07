@@ -14,7 +14,10 @@ boîtes, sur son téléphone, ou dont elle lui a parlé — et leurs organisatio
 - **Ce que Mika en sait** : ce que l'annuaire tient (poste, service, organisation), puis ce qu'elle a tiré de ses
   derniers messages (lot 6, ``ContactsPort.notes``) — seulement les faits d'une vue que tu vois, chacun d'où il vient ;
   un fait d'un compte à toi s'oublie un à un (``POST /contacts/fact/forget``, l'action ``contacts.oublier_fait``,
-  auditée ``moi.contacts.oublier_fait``), un fait d'un compte qu'on te partage ou à Mika non (403).
+  auditée ``moi.contacts.oublier_fait``), un fait d'un compte qu'on te partage ou à Mika non (403). Puis **ce que sa
+  mémoire en garde** (ADR 0356, ``kept_json``) : ses souvenirs et ses croyances sur cette personne, lus comme
+  ``contacts_lookup`` les lit (``plugins.contacts.tools.remembered`` : le registre de l'identité, le verdict de sa
+  mémoire) devant toi seule — et seulement ce que tu lui as confié ou montré toi-même, jamais un secret.
 - **Oublier** (``moi.oublier.contact``) : permis quand tout ce que tu en vois vient de comptes à toi (jugé sur ce que
   tu vois, jamais sur le reste : la fiche ne laisse pas deviner qu'il est aussi le contact d'une autre). Si rien n'en
   vient d'ailleurs, c'est l'oubli de la console (``operations.forget_subject`` : la fiche et ses alias — ce que Teams,
@@ -46,6 +49,7 @@ from mika.contracts import transcript as transcript_c
 from mika.plugins import email as email_p
 from mika.plugins import teams as teams_p
 from mika.plugins.contacts.inspect import APP_WORDS, KIND, KIND_TITLES, contact_key
+from mika.plugins.contacts.tools import MEMORY_SHOWN, remembered
 from mika.plugins.phone import app_name
 from mika.ports.contacts import (
     COMPANY,
@@ -68,11 +72,14 @@ from mika.ports.contacts import (
     normalized,
     number_in_name,
     person_accounts,
+    sender_digest,
 )
 from mika.ports.mail import MailQuery
 from mika.ports.teams import conversation_key
 from mika.runtime import operations
 from mika.vocab.access import SELF, SHARE_USE
+from mika.vocab.knowledge import Known
+from mika.vocab.privacy import private_to
 
 #: une page de contacts : au plus tant
 PAGE_MAX = 100
@@ -95,6 +102,10 @@ NOT_YOUR_FACT = ("Ce fait vient d'un compte qui n'est pas à toi : elle l'a lu a
                  "opératrice peut l'oublier depuis la console.")
 #: d'où vient un fait qu'elle a tiré de ses messages, en mots (« ses messages dans Teams »)
 NOTE_FROM = {TEAMS: "ses messages dans Teams", PHONE_SOURCE: "ses messages sur ton téléphone"}
+#: d'où vient ce que sa mémoire garde d'un contact (ADR 0356) : ce que tu lui as raconté, ce que ton téléphone a montré
+KEPT_TOLD, KEPT_PHONE = "raconté par toi", "lu sur ton téléphone"
+#: ce que sa mémoire en garde, montré sur la fiche : autant que sa fiche lui en dit à elle
+KEPT_SHOWN = MEMORY_SHOWN
 
 
 # ── à qui ──
@@ -313,6 +324,38 @@ def facts_json(call: Call, port: Any, sheet: ContactSheet, r: Reach) -> list[dic
     return out + notes_json(port, sheet, r)
 
 
+def kept_from(known: Known, apps: Mapping[str, str]) -> str:
+    """D'où vient ce que sa mémoire garde : « lu dans WhatsApp » (l'appli de la clé du téléphone, telle que la
+    fiche la tient), « lu sur ton téléphone » (une autre appli), sinon « raconté par toi »."""
+    digests = [d for d in (sender_digest(k) for k in (*known.about, *known.told_by)) if d]
+    if not digests:
+        return KEPT_TOLD
+    word = next((apps[d] for d in digests if apps.get(d)), "")
+    return f"lu dans {word}" if word else KEPT_PHONE
+
+
+def kept_json(call: Call, sheet: ContactSheet) -> tuple[list[dict[str, Any]], int]:
+    """Ce que sa mémoire garde de cette personne (ADR 0356), et combien il en reste : ses souvenirs et ses
+    croyances, lus par la même porte que ``contacts_lookup`` (``remembered`` : les clés de la fiche et celles que le
+    registre leur relie, le verdict commun de sa mémoire) devant toi seule (``private_to``) ; puis seulement ce que
+    tu lui as confié ou montré toi-même (tu es de ses confidents, ``told_by``), jamais un secret — un écran n'arbitre
+    pas ce qu'un autre a confié. ``KEPT_SHOWN`` au plus, les plus importants, du plus récent au plus ancien."""
+    person = call.me.person
+    if sheet.kind == ORG or not person:
+        return [], 0
+    get = call.frame.get
+    owner = person in set(get(identity_c.OWNERS) or ())
+    found, _people = remembered(call.port("store"), get, private_to(person), sheet, person, owner=owner)
+    resolve, _presumed = identity_c.resolvers(get)
+    mine = [k for k, verdict in found
+            if not k.secret and not verdict.secret and person in {resolve(t) or t for t in k.told_by}]
+    apps = {digest: APP_WORDS.get(app_family(i.value), "")
+            for i in sheet.identifiers if i.kind == PHONE_APP for digest in [i.value.partition(":")[2]]}
+    shown = sorted(mine[:KEPT_SHOWN], key=lambda k: (-k.born_at, -k.id))
+    return ([{"kind": "memory", "sort": k.kind, "label": "", "value": k.text, "from": kept_from(k, apps),
+              "at": millis(k.born_at)} for k in shown], len(mine) - len(shown))
+
+
 def _teams_places(call: Call, sheet: ContactSheet, r: Reach) -> list[dict[str, Any]]:
     """Ses conversations Teams, dans les comptes où tu lis (à toi, ou qu'on te partage)."""
     teams = call.port("teams")
@@ -524,6 +567,7 @@ async def fiche(call: Call) -> dict[str, Any]:
     phone = next((p for p in places if p["source"] == PHONE_SOURCE), None)
     allowed = forgettable(sheet, r)
     photo = photo_of(idents, photos_for(call, r, idents))
+    kept, kept_more = kept_json(call, sheet)
     return {"id": sheet.id, "kind": sheet.kind, "name": safe_name(sheet.name, idents), "title": sheet.title,
             "department": sheet.department,
             "organisation": {"id": sheet.org.id, "name": sheet.org.name} if sheet.org is not None else None,
@@ -532,7 +576,8 @@ async def fiche(call: Call) -> dict[str, Any]:
             "sources": sources([(s, a, n) for (s, a), n in sorted(by_place.items())], sorted(apps.items()),
                                r.accounts.label),
             "first": millis(min(firsts, default=0)), "last": millis(max(lasts, default=0)),
-            "identifiers": identifiers_json(sheet, r, person), "facts": facts_json(call, port, sheet, r),
+            "identifiers": identifiers_json(sheet, r, person), "facts": facts_json(call, port, sheet, r) + kept,
+            "kept_more": kept_more,
             "places": places, "members": members, "members_total": members_total,
             "write": _writer(call, sheet, r), "teams": dm["conversation"] if dm else "",
             "message": phone["conversation"] if phone else "", "privacy": _privacy(sheet, r),

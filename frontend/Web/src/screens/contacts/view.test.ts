@@ -12,6 +12,7 @@ import {
   listBody,
   listTools,
   mailHash,
+  memorySource,
   noteSource,
   phoneHash,
   placeParts,
@@ -206,6 +207,21 @@ describe("Contacts : la fiche", () => {
     expect(noteSource({ kind: "note", label: "", value: "x", from: "" })).toBe("");
     expect(forgetFactQuestion(mine)).toContain("« Elle prépare la présentation de jeudi. »");
     expect(forgetFactQuestion(mine)).toContain("ne le réapprendra pas");
+  });
+
+  it("ce que sa mémoire garde et que tu lui as confié : d'où, de quand, sans croix ; le reste se compte", () => {
+    const evil = "<img src=x onerror=alert(1)>";
+    const told = { kind: "memory", sort: "souvenir", label: "", value: "Elle cherche un covoiturage pour samedi.", from: "raconté par toi", at: NOW - 3 * 86_400_000 };
+    const read = { kind: "memory", sort: "souvenir", label: "", value: evil, from: "lu dans WhatsApp", at: NOW };
+    const html = sheetMarkup(sheet({ facts: [told, read], kept_more: 3 }), NOW);
+    expect(html).toContain(`<li class="cx-note-fait"><p>Elle cherche un covoiturage pour samedi.</p><small>raconté par toi · ${memorySource(told, NOW).split(" · ")[1]}</small></li>`);
+    expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;</p><small>lu dans WhatsApp · aujourd&#39;hui</small></li>");
+    expect(html).not.toContain(evil);
+    expect(html).not.toContain("data-cx-oublier-fait"); // elle ne s'oublie pas ligne à ligne depuis l'écran
+    expect(html).toContain('<p class="small muted">et 3 autres dans sa mémoire</p>');
+    expect(sheetMarkup(sheet({ facts: [told], kept_more: 0 }), NOW)).not.toContain("dans sa mémoire");
+    expect(memorySource({ kind: "memory", label: "", value: "x", from: "raconté par toi", at: NOW - 86_400_000 }, NOW)).toBe("raconté par toi · hier");
+    expect(memorySource({ kind: "memory", label: "", value: "x", from: "lu sur ton téléphone" }, NOW)).toBe("lu sur ton téléphone");
   });
 
   it("ce que Mika en sait : le poste et l'organisation, d'où ; rien à oublier sans fait tiré de ses messages", () => {
