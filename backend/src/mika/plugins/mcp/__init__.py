@@ -24,6 +24,9 @@ l'appel :
 Ce qu'elle garde de ce qu'un service rend (``keep``) suit tout ce qui en sort : la réponse porte son plancher
 (``ToolResult.floor``, ``unkept``), et la mémoire le respecte.
 
+Un PDF qu'un serveur du système rend tel quel (``mcp_web_read``) est lu ici et gardé comme une pièce reçue
+(``files.py``, ADR 0347).
+
 Elle relance de temps en temps les serveurs (ce qu'ils proposent a pu changer ; un serveur en panne a pu revenir) et
 journalise leur état quand il change (``mcp.status`` : des noms et des nombres, pour la console).
 """
@@ -57,6 +60,7 @@ from mika.kernel.events import Content, Payload
 from mika.kernel.faculty import Faculty, ToolResult, ToolSpec
 from mika.kernel.frame import Frame
 from mika.kernel.state import FrozenDict
+from mika.plugins.mcp.files import read_files
 from mika.ports.preprocess import cite, inert, visible
 from mika.vocab.access import ALONE, KEEP_FLOORS, KINDS_OF, NO
 
@@ -332,30 +336,33 @@ async def _call(t: Any, args: ExternalArgs, ctx: Any, keep: str) -> ToolResult:
     port = ctx.ports.get("mcp")
     data = args.model_dump()
     result = await port.call(t.server, t.remote, data)
+    text = result.text
+    if result.ok and result.files:  # un PDF rendu tel quel : gardé comme une pièce, lu ici (ADR 0347)
+        ok, text = await read_files(result.files, ctx, keep)
+        result = replace(result, ok=ok)
     if not result.ok:
-        return ToolResult(ok=False, content=phrase("mcp.tools.failed", server=label(t.server),
-                                                   text=inert(result.text, 600)))
+        return ToolResult(ok=False, content=phrase("mcp.tools.failed", server=label(t.server), text=inert(text, 600)))
     ep = ctx.frame.episode
     # ce qu'elle lit (une recherche, une page) se garde comme une lecture, relue la nuit (ADR 0085). En
     # conversation, c'est lu pour quelqu'un (ADR 0110) : ce qu'on cherchait (les arguments) est à lui et ne se
     # garde pas ; ce qu'elle a lu porte son nom, et la nuit n'en retient que les nouvelles et les faits publics
     asked_by = (ep.target or "") if ep is not None and ep.kind in CONVERSATIONAL else ""
     reads_world = keep == "public" and t.nature == "lecture"
-    if reads_world and ep is not None and result.text and (ep.kind in WORKING or asked_by):
+    if reads_world and ep is not None and text and (ep.kind in WORKING or asked_by):
         sought = inert(json.dumps(data, ensure_ascii=False, sort_keys=True), 200)
         await ctx.emit(c.CONSULTED.draft(
             source=f"mcp:{t.server}"[:200],
             ref=f"{t.remote}:{call_digest({'server': t.server, 'remote': t.remote, 'args': data})}",
             title=Content.of(inert(t.remote if asked_by else f"{t.remote} {sought}", 250),
                              level=int(Sensitivity.ANODYNE)),
-            excerpt=Content.of(inert(result.text, CONSULTED_MAX), level=int(Sensitivity.ANODYNE)), depth="page",
+            excerpt=Content.of(inert(text, CONSULTED_MAX), level=int(Sensitivity.ANODYNE)), depth="page",
             asked_by=asked_by[:200]))
     # comment raconter ce qu'elle a lu a une seule maison, ses outils dans son prompt (runtime.tool_offer.acting) : la
     # réponse de l'outil n'y ajoute pas de consigne (ADR 0154 ; la sonde du 2026-10-14 l'entendait commenter la
     # page, « je n'ai lu que le début » — à surveiller au banc). Elle part entière, sans ses caractères invisibles :
     # la boucle la cite et la borne à ce que lit l'épisode, coupée à une frontière (ADR 0163)
     return ToolResult(content=phrase("mcp.tools.answered", server=label(t.server)) + "\n"
-                              + (visible(result.text).strip() or phrase("approvals.nothing")),
+                              + (visible(text).strip() or phrase("approvals.nothing")),
                       floor=KEEP_FLOORS.get(keep, 0), unkept=keep == "rien")
 
 

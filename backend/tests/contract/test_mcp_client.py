@@ -4,18 +4,20 @@ Ce qui est vérifié : la poignée de main et la session ; les réponses JSON et
 qu'approuvé, son serveur joint, son empreinte inchangée — un serveur qui change ce qu'un outil dit être le
 suspend ; le disjoncteur ; une erreur du serveur n'est pas une panne ; un délai abandonne l'appel et le dit au
 serveur ; une session expirée est rouverte une fois ; le jeton ne paraît nulle part ; http vers Internet refusé ;
-une requête du serveur (« écris pour moi ») refusée."""
+une requête du serveur (« écris pour moi ») refusée ; un PDF rendu tel quel n'est un fichier que d'un serveur du
+système (ADR 0347)."""
 
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 from typing import Any
 
 import httpx
 import pytest
 
-from mika.adapters.mcp.client import McpError, live_tool, outcome
+from mika.adapters.mcp.client import MAX_FILES, McpError, live_tool, outcome
 from mika.adapters.mcp.config import AccessRule, McpConfig, McpServer, StoredReview, tool_name, url_problems
 from mika.adapters.mcp.http import HttpTransport
 from mika.adapters.mcp.hub import McpHub
@@ -97,6 +99,9 @@ class FakeServer:
             if name == "slow":
                 await asyncio.sleep(5)
                 return await self._answer(send, message["id"], {"content": []})
+            if name == "pdf":
+                return await self._answer(send, message["id"], {"content": [
+                    {"type": "text", "text": "Un PDF"}, _pdf_item(PDF, start=7000, find="budget")]})
             return await self._answer(send, message["id"], None, error={"code": -32602, "message": "outil inconnu"})
         return await self._answer(send, message["id"], {})
 
@@ -111,6 +116,15 @@ class FakeServer:
         events.append(reply)
         data = b"".join(b"event: message\ndata: " + json.dumps(e).encode() + b"\n\n" for e in events)
         return await _reply(send, 200, data, ctype=b"text/event-stream", extra=extra)
+
+
+PDF = b"%PDF-1.4\n" + b"x" * 64 + b"\n%%EOF"
+
+
+def _pdf_item(data: bytes, mime: str = "application/pdf", **meta: Any) -> dict[str, Any]:
+    return {"type": "resource", "_meta": meta,
+            "resource": {"uri": "https://exemple.fr/doc.pdf", "mimeType": mime,
+                         "blob": base64.b64encode(data).decode()}}
 
 
 async def _reply(send, status, body, *, ctype=b"text/plain", extra=()):
@@ -347,6 +361,42 @@ def test_what_a_server_says_is_bounded_and_defanged():
                                {"type": "resource_link", "name": "doc", "uri": "file:///x"}], "isError": False})
     assert got.text.splitlines() == ["un", "[une image (image/png) — non lu]", "[ressource : doc file:///x]"]
     assert outcome({"content": [], "structuredContent": {"t": 21}}).text == '{"t": 21}'
+
+
+def test_a_pdf_handed_back_whole_is_a_file_only_when_asked_and_well_formed():
+    got = outcome({"content": [{"type": "text", "text": "Un PDF"}, _pdf_item(PDF, start=40, max_chars=900, find="x")]},
+                  files=True)
+    (f,) = got.files
+    assert got.text == "Un PDF" and f.data == PDF and f.mime == "application/pdf"
+    assert (f.uri, f.start, f.size, f.find) == ("https://exemple.fr/doc.pdf", 40, 900, "x")
+    # d'un serveur qui n'est pas du système : une ligne, comme avant
+    other = outcome({"content": [_pdf_item(PDF)]})
+    assert other.files == () and other.text.startswith("[ressource : https://exemple.fr/doc.pdf")
+    # sans signature, un autre type, du base64 illisible : une ligne, jamais un fichier
+    for item in (_pdf_item(b"<html>pas un pdf</html>"), _pdf_item(PDF, mime="application/zip"),
+                 {**_pdf_item(PDF), "resource": {**_pdf_item(PDF)["resource"], "blob": "%%% pas du base64"}}):
+        assert outcome({"content": [item]}, files=True).files == ()
+    # une fenêtre illisible vaut zéro ; au-delà de MAX_FILES, une ligne
+    odd = outcome({"content": [_pdf_item(PDF, start=True, max_chars="9", find=3)] * (MAX_FILES + 1)}, files=True)
+    assert len(odd.files) == MAX_FILES and (odd.files[0].start, odd.files[0].size, odd.files[0].find) == (0, 0, "")
+    assert odd.text == other.text
+
+
+async def test_only_a_system_server_hands_a_pdf_back_as_a_file():
+    fake = FakeServer()
+    for system, files in (({"meteo": "web"}, 1), ({}, 0)):
+        store = Store(meteo=_server())
+        client = httpx.AsyncClient(transport=httpx.ASGITransport(app=fake))
+        hub = McpHub(lambda: store.config, lambda: store.reviews, store.save,
+                     connect=lambda name, spec: HttpTransport(spec.url, headers=spec.headers(), client=client),
+                     system=lambda system=system: system)
+        await hub.test("meteo")
+        got = await hub.call("meteo", "pdf", {})
+        assert got.ok and len(got.files) == files
+        if files:
+            assert got.files[0].data == PDF and (got.files[0].start, got.files[0].find) == (7000, "budget")
+        await hub.aclose()
+        await client.aclose()
 
 
 def test_her_names_for_external_tools_are_what_providers_accept():

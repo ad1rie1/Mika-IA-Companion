@@ -94,8 +94,9 @@ CEILING = {
     "plugins/teams/tools.py": 19,
     "plugins/wakeup/prompt.py": 6,  # « pourquoi pas maintenant » (console)
     # serveur autonome dans sa cage : il ne peut pas lire la voix. Relevé de 30 à 34 le 2026-12-07 : les options
-    # find et links de « read » se décrivent dans son schéma, et find dit quand le texte n'est pas dans la page
-    "plugins/web/server.py": 34,
+    # find et links de « read » se décrivent dans son schéma, et find dit quand le texte n'est pas dans la page ;
+    # puis à 36 (ADR 0347) : un PDF trop gros ou sans signature se refuse, et read_pages renvoie un PDF à « read »
+    "plugins/web/server.py": 36,
 }
 
 

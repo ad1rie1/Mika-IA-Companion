@@ -194,6 +194,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0068 — Les réveils par API
 - 0069 — Teams : lire et écrire par l'extension du navigateur
 - 0106 — Ce qu'on lui envoie : gardé, lu de près, relié à ce qu'elle sait
+- 0347 — Un PDF lu sur le web se garde et se lit comme une pièce reçue
 - 0117 — Les réveils reçoivent des webhooks
 - 0119 — Elle sait où tu es, quand ton téléphone le lui dit
 - 0120 — Les messages de ton téléphone : elle les lit, s'en souvient, et t'aide à y répondre

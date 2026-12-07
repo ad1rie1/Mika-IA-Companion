@@ -20,6 +20,9 @@ Trois projections T0 :
 Leurs tables, leur projecteur et leurs lecteurs sont dans ``tables.py`` ; ce fichier-ci tient les réglages, l'état,
 les réducteurs, l'enregistrement du projecteur, la lecture de près, l'index des vecteurs et la rétention.
 
+Un PDF qu'elle a lu sur le web (``mcp.fetched``, émis par le plugin ``mcp`` qui l'a lu et en a extrait le texte)
+se réduit comme une pièce lue : une pièce **trouvée**, de la personne pour qui elle l'a lu, ou d'elle (ADR 0347).
+
 Les pièces ont leur propre index de vecteurs (``attachment_vectors``) : un texte par pièce — son nom, ce qu'elle y a
 lu, ce qu'elle sait qui va avec. Une pièce gardée le reste (``keep_days`` à 0 : toujours), dans une place bornée par
 personne (``per_person_mb``) : au-delà, les plus anciennes sont retirées — leurs octets s'effacent, ce qu'elle en
@@ -40,7 +43,9 @@ from sqlalchemy import func, select
 
 from mika.contracts import attachments as c
 from mika.contracts import identity as identity_c
+from mika.contracts import mcp as mcp_c
 from mika.contracts import runtime as rt
+from mika.contracts.attachments import file_id as file_id
 from mika.faculties.attachments.tables import (
     MEMORY_LINKS,
     FileRow,
@@ -88,8 +93,8 @@ class AttachmentsParams(BaseModel):
              "reste dans le message).")] = True
     text_max_chars: Annotated[int, Knob(
         label="Texte gardé d'une pièce (caractères)", group="Lire", lo=1_000, hi=500_000,
-        help="Ce qu'elle garde, au plus, du texte d'un document (ou d'une description, d'une transcription) : "
-             "c'est ce qu'elle relit quand elle rouvre la pièce, page par page.")] = 60_000
+        help="Ce qu'elle garde, au plus, du texte d'un document (ou d'une description, d'une transcription, d'un "
+             "PDF lu sur le web) : c'est ce qu'elle relit quand elle rouvre la pièce, page par page.")] = c.TEXT_DEFAULT
     keep_days: Annotated[int, Knob(
         label="Garder une pièce reçue (jours)", group="Garder", lo=0, hi=3650,
         help="Au-delà, les octets d'une pièce sont effacés ; ce qu'elle en avait lu reste, et ses liens. 0 : "
@@ -162,7 +167,7 @@ def _received(s: AttachmentsState, e: Any, cx: Any) -> AttachmentsState:
     return s if pending is s.pending else replace(s, pending=pending)
 
 
-@ATTACHMENTS.reducer(c.KEPT)
+@ATTACHMENTS.reducer(c.KEPT, mcp_c.FETCHED)
 def _kept(s: AttachmentsState, e: Any, cx: Any) -> AttachmentsState:
     d = e.data
     files = s.kept.get(d.handle, ())
@@ -198,8 +203,15 @@ def _linked(s: AttachmentsState, e: Any, cx: Any) -> AttachmentsState:
 # leurs tables, leur projecteur (``ReceivedFiles``) et leurs lecteurs sont dans ``tables.py`` ; la faculté
 # l'enregistre ici
 
-ATTACHMENTS.projector(c.TABLE, version=1, tier=Tier.T0,
-                      types=[rt.PERCEPTION_RECEIVED, *c.ALL, *MEMORY_LINKS])(ReceivedFiles)
+#: v2 : un PDF lu sur le web y a sa ligne, avec son adresse (``source``, ``mcp.fetched`` : ADR 0347)
+ATTACHMENTS.projector(c.TABLE, version=2, tier=Tier.T0,
+                      types=[rt.PERCEPTION_RECEIVED, *c.ALL, mcp_c.FETCHED, *MEMORY_LINKS])(ReceivedFiles)
+
+
+@ATTACHMENTS.fact(c.TEXT_MAX)
+def _text_max(s: AttachmentsState, cx: Any) -> int:
+    """Ce qu'elle garde, au plus, du texte d'une pièce : le réglage, lu aussi par qui lit un PDF du web."""
+    return params(cx.params).text_max_chars
 
 
 def waiting(state: AttachmentsState | None, file: str, handle: str | None = None) -> Pending | None:
@@ -293,7 +305,7 @@ def vector_text(r: FileRow, linked: Sequence[str]) -> str:
 INDEX_RETRY_US = 10 * MINUTE
 
 
-@ATTACHMENTS.process("attachments.index", wake_on=[c.KEPT, c.LINKED, c.EXPIRED, *MEMORY_LINKS],
+@ATTACHMENTS.process("attachments.index", wake_on=[c.KEPT, mcp_c.FETCHED, c.LINKED, c.EXPIRED, *MEMORY_LINKS],
                      catch_up=CatchUp.ONCE, max_quantum_s=600)
 class PieceIndexer:
     """L'index des vecteurs des pièces (un cache) : à chaque passage, ce qui a bougé depuis le précédent (une pièce
@@ -374,7 +386,7 @@ def due_expiries(state: AttachmentsState, frame: Frame, p: AttachmentsParams) ->
     return out
 
 
-@ATTACHMENTS.process("attachments.retention", wake_on=[c.KEPT, c.EXPIRED],
+@ATTACHMENTS.process("attachments.retention", wake_on=[c.KEPT, mcp_c.FETCHED, c.EXPIRED],
                      catch_up=CatchUp.ONCE, max_quantum_s=600)
 class Retention:
     """Retirer ce qui a fait son temps (``keep_days``) ou ce qui dépasse la place d'une personne : les octets
@@ -406,9 +418,3 @@ async def _erase(ev: Any, ports: Mapping[str, Any]) -> None:
     store = ports.get(PORT)
     if store is not None and ev.data.files and ev.data.reason != MISSING:
         await store.delete(tuple(ev.data.files))
-
-
-def file_id(handle: str, data: bytes) -> str:
-    """La clé d'une pièce : la même photo renvoyée par la même adresse est la même pièce (une autre adresse en a
-    une autre — oublier l'une n'efface pas la pièce de l'autre)."""
-    return hashlib.blake2b(f"piece:{handle}:".encode() + hashlib.sha256(data).digest(), digest_size=16).hexdigest()

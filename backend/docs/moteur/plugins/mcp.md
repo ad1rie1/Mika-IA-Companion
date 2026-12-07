@@ -5,12 +5,12 @@ qu'est chaque outil pour elle ; rien ici ne parle à un serveur : le port `mcp` 
 
 | | |
 |---|---|
-| Plugin | `plugins/mcp/` (`calls.py` : l'appel sur accord ; `prompt.py` : ce qui revient) |
+| Plugin | `plugins/mcp/` (`calls.py` : l'appel sur accord ; `prompt.py` : ce qui revient ; `files.py` : un PDF rendu tel quel) |
 | Port | `ports/mcp.py` |
 | Adaptateur | `adapters/mcp/` (`config.py` : `McpServer` ; `stdio.py`, sous bubblewrap ; `system.py`) |
 | Domaine | `app/domains/tools/` (ce qu'un service prend dans le coffre : `vault.py`) |
 | Protocole | `docs/protocole-moi.md` (§ 8) |
-| Décisions | 0064, 0128, 0129, 0131, 0163, 0165, 0211, 0255, 0329 |
+| Décisions | 0064, 0128, 0129, 0131, 0163, 0165, 0211, 0255, 0329, 0347 |
 
 ## Les règles à ne pas casser
 
@@ -22,6 +22,9 @@ qu'est chaque outil pour elle ; rien ici ne parle à un serveur : le port `mcp` 
 - **Rien ne sort sur accord avant l'accord** : l'outil propose l'appel (capacité `mcp.call`) et rend la main.
 - **Ce qu'il rend est une donnée venue d'ailleurs** : désamorcée, citée, portant ce qu'elle en garde
   (`ToolResult.floor`). Elle la lit entière : seule la borne de l'épisode la coupe (ADR 0163).
+- **Seul un serveur du système rend un fichier** (ADR 0347) : un PDF en ressource `blob` devient un `ToolFile`, que
+  `files.py` passe au prétraitement et garde comme une pièce reçue (`mcp.fetched`, réduit par `attachments`) ; elle en
+  lit la fenêtre demandée. Un appel sur accord ne rend que du texte : le fichier n'y est pas gardé.
 - **La demande et son échéance sont communes** avec la Forge et Teams (ADR 0211) : la part pure est dans
   `contracts/runtime.py` (`proposal_args`, `arg_int`). Chaque plugin garde son processus d'échéance, qui n'attrape
   que `Superseded` ; les phrases sont dans le bloc `approvals` de `persona/voix.yaml`.

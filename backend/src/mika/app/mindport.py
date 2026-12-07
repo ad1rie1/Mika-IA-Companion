@@ -284,9 +284,10 @@ class KernelPort(*MIXED):
         return out
 
     async def _own_piece(self, file: str, handle: str) -> SharedDownload | None:
-        """Une pièce que cette adresse a envoyée elle-même (ADR 0215) : à elle seule, et ses octets relus doivent être
-        ceux qui ont été lus (leur empreinte). L'ADR 0106 (« elle ne renvoie jamais une pièce reçue ») vise les
-        outils de Mika ; ici, c'est la personne qui reprend sa propre copie."""
+        """Une pièce que cette adresse a envoyée elle-même (ADR 0215), ou un PDF qu'elle a lu pour elle sur le web
+        (ADR 0347) : à elle seule, et ses octets relus doivent être ceux qui ont été lus (leur empreinte). L'ADR 0106
+        (« elle ne renvoie jamais une pièce reçue ») vise les outils de Mika ; ici, c'est la personne qui reprend sa
+        propre copie."""
         r = attachments.row(self._store, file)
         if r is None:
             return await self._waiting_piece(file, handle)

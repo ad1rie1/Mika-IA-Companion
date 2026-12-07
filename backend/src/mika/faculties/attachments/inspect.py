@@ -1,7 +1,8 @@
 """La console des pièces reçues (ADR 0106) : leur liste et la place que chacun occupe (Mémoire › Pièces reçues), un
 onglet « Pièces reçues » sur la fiche d'une personne, et la fiche d'une pièce — ce qu'elle y a lu, les messages qui
 l'ont portée, ce qu'elle sait qui y est relié —, d'où un opérateur peut la télécharger ou la retirer. L'opérateur voit
-tout : les règles de ce qu'elle peut rouvrir devant qui sont celles de ses outils, pas de la console.
+tout : les règles de ce qu'elle peut rouvrir devant qui sont celles de ses outils, pas de la console. Un PDF qu'elle a
+lu sur le web (une pièce trouvée, ADR 0347) a la même fiche : pour qui elle l'a lu, et d'où il vient.
 
 Retirer (``attachments.retirer``, ADR 0205, confirmé, audité comme toute action) fait ce que fait la rétention, pour
 une seule pièce : ``attachments.expired``, sa raison ``operator`` ; ses octets s'effacent après le commit, sa ligne,
@@ -259,12 +260,18 @@ def _head(s: AttachmentsState, frame: Frame, ctx: InspectContext, key: str) -> H
     r = row(ctx.store, key) if ctx.store is not None else None
     if r is None:
         return None
-    facts: list[tuple[str, Cell]] = [("de", _who(frame, r.handle))]
+    found = r.source is not None
+    # une pièce trouvée l'a été pour quelqu'un, ou pour elle-même (au travail)
+    who = Text("elle-même", "muted") if found and not r.handle else _who(frame, r.handle)
+    facts: list[tuple[str, Cell]] = [("pour" if found else "de", who)]
+    if found:
+        facts.append(("trouvée sur", Text(r.source or "", "mono", clamp=300)))
     if r.handle and not is_internal(r.handle):
         # le moyen de communication, nommé comme sur sa fiche (« adrien · compte », jamais sa clé), vers elle
         facts.append(("par", Ref.subject("handle", r.handle, identity_c.handle_label(frame, r.handle))))
     facts += [
-        ("reçue", When(r.at)), ("taille", size_words(r.size)), ("sorte", KIND_LABELS.get(r.kind, r.kind)),
+        ("lue" if found else "reçue", When(r.at)), ("taille", size_words(r.size)),
+        ("sorte", KIND_LABELS.get(r.kind, r.kind)),
         ("format", Text(r.mime, "mono")),
         ("sensibilité", SENSITIVITY_LABELS.get(r.sensitivity, str(r.sensitivity))), ("où", _place_of(r.room))]
     if r.gone:
@@ -273,8 +280,8 @@ def _head(s: AttachmentsState, frame: Frame, ctx: InspectContext, key: str) -> H
         facts.append(("fichier", _download_link(r)))
     person = frame.get(identity_c.PERSON(r.handle)) if r.handle else ""
     back = Ref.subject("person", person, "Ses pièces", "pieces") if person else None
-    return Head(r.id, r.name or "(sans nom)", subtitle="Une pièce qu'on lui a envoyée", badges=(_state(r),),
-                facts=tuple(facts), back=back)
+    subtitle = "Un PDF qu'elle a lu sur le web" if found else "Une pièce qu'on lui a envoyée"
+    return Head(r.id, r.name or "(sans nom)", subtitle=subtitle, badges=(_state(r),), facts=tuple(facts), back=back)
 
 
 @ATTACHMENTS.inspect("lu", title="Ce qu'elle y a lu", subject=KIND, order=10,

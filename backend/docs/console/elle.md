@@ -46,7 +46,8 @@ quoi pense-t-elle, que retient-elle. Deux pages seules et trois destinations.
 - Les gestes de chaque carte : « Marquer tenue », « Abandonner » (`memory.tenir`, `memory.abandonner`), « C'est fini »
   (`memory.finir`), « Comment ça a tourné » (`memory.issue`), « Ce n'est pas vrai » (`memory.dementir`, sous « ⋯ »).
 - Pièces reçues (`recues`, ADR 0182, la vue d'`attachments`) : les pièces et leur place par personne ; Fichiers envoyés
-  (`envoyes`, ADR 0205, la vue de `shares`). Télécharger, retirer.
+  (`envoyes`, ADR 0205, la vue de `shares`). Télécharger, retirer. Un PDF qu'elle a lu sur le web y est une pièce
+  trouvée (ADR 0347) : sa fiche dit pour qui elle l'a lu et où.
 - Consolidation : où en est la relecture ; les passages à reprendre (ADR 0224), ses relectures, les tris et les
   lectures relues de la nuit (`memory.reread`).
 

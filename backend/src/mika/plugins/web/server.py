@@ -10,7 +10,10 @@ réseau local). Ses outils sont des outils système : approuvés d'office, ils d
 - ``search`` : la version HTML de DuckDuckGo (``html.duckduckgo.com/html/``), sans clé ni compte. Ses résultats
   sont lus dans la page (titre, adresse, extrait) ; les publicités sont écartées, les liens de redirection défaits.
 - ``read`` : le texte d'une page web, le principal d'abord (``<main>``, ``<article>``), par morceaux (``start``)
-  pour qu'une longue page se lise en plusieurs fois sous le plafond de réponse de Mika.
+  pour qu'une longue page se lise en plusieurs fois sous le plafond de réponse de Mika. Un PDF, ce serveur ne sait
+  pas le lire (la bibliothèque standard seule) : il le rend tel quel, une ressource MCP (ses octets en base64,
+  bornés, ``MAX_PDF_BYTES``) avec la fenêtre demandée dans ``_meta`` — Mika le garde comme une pièce reçue et en
+  extrait le texte chez elle (ADR 0347).
 - ``read_pages`` (seulement si le plugin permet d'en charger plusieurs à la fois) : quelques pages **en même
   temps**, le début de chacune.
 
@@ -30,6 +33,7 @@ Essai à la main : ``python3 server.py --chercher "actualités"`` ; ``python3 se
 from __future__ import annotations
 
 import argparse
+import base64
 import ipaddress
 import json
 import os
@@ -49,7 +53,7 @@ from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 
-NAME, VERSION = "mika-web", "1.1.0"
+NAME, VERSION = "mika-web", "1.2.0"
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 SEARCH_URL = "https://html.duckduckgo.com/html/"
@@ -67,6 +71,15 @@ BROWSER = {
 HTTP_TIMEOUT_S = 15.0
 #: une page au-delà : lue jusque-là seulement
 MAX_PAGE_BYTES = 3 * 1024 * 1024
+#: un PDF au-delà : refusé (un PDF coupé ne se lit pas) ; la borne de l'extraction de Mika
+#: (``adapters.preprocess.PDF_MAX_BYTES``), qui n'en lirait pas plus
+MAX_PDF_BYTES = 8_000_000
+#: ce qui s'annonce comme un PDF ; un binaire sans nom en est un s'il en a la signature au début
+PDF_TYPES = frozenset({"application/pdf", "application/x-pdf"})
+BINARY_TYPES = frozenset({"application/octet-stream", "binary/octet-stream"})
+PDF_MAGIC = b"%PDF-"
+#: les derniers PDF lus, gardés un temps (lire leur suite ne les retélécharge pas)
+PDF_CACHE_SIZE = 3
 MAX_REDIRECTS = 5
 #: une même page tant de temps en cache (lire sa suite ne la retélécharge pas)
 CACHE_SIZE = 64
@@ -173,9 +186,10 @@ def tools(settings: Settings) -> list[dict[str, Any]]:
         {
             "name": "read",
             "title": "Lire une page web",
-            "description": ("Lire le texte d'une page web (une adresse http ou https, par exemple un résultat de "
-                            "« search »). Une longue page se lit par morceaux : la réponse dit où reprendre (start) ; "
-                            "find va droit au passage cherché, links garde l'adresse des liens pour les suivre."),
+            "description": ("Lire le texte d'une page web ou d'un PDF (une adresse http ou https, par exemple un "
+                            "résultat de « search »). Une longue page se lit par morceaux : la réponse dit où "
+                            "reprendre (start) ; find va droit au passage cherché, links garde l'adresse des liens "
+                            "pour les suivre."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -235,6 +249,25 @@ class Fetched:
     content_type: str
     charset: str | None
     body: bytes
+    #: faux : la réponse allait plus loin que ce qui a été lu (la borne d'une page, ou d'un PDF)
+    complete: bool = True
+
+
+def is_pdf(kind: str, body: bytes) -> bool:
+    """Un PDF : annoncé comme tel, ou un binaire sans nom qui en a la signature au début."""
+    return kind in PDF_TYPES or (kind in BINARY_TYPES and PDF_MAGIC in body[:1024])
+
+
+def _read_upto(resp: Any, n: int, got: bytes = b"") -> bytes:
+    """Lire la réponse jusqu'à ``n`` octets en tout (``got`` : ce qui est déjà lu) ; moins, si elle s'arrête avant."""
+    parts, size = [got], len(got)
+    while size < n:
+        chunk = resp.read(n - size)
+        if not chunk:
+            break
+        parts.append(chunk)
+        size += len(chunk)
+    return b"".join(parts)
 
 
 class _Redirects(urllib.request.HTTPRedirectHandler):
@@ -261,10 +294,14 @@ def http(url: str, *, data: bytes | None = None, headers: dict[str, str] | None 
     except urllib.error.HTTPError as exc:
         resp = exc
     with resp:
-        body = resp.read(MAX_PAGE_BYTES)
         info: Message = resp.headers
-        return Fetched(resp.status if hasattr(resp, "status") else resp.code, resp.geturl(),
-                       info.get_content_type(), info.get_content_charset(), body)
+        kind = info.get_content_type()
+        body = _read_upto(resp, MAX_PAGE_BYTES + 1)
+        if len(body) > MAX_PAGE_BYTES and is_pdf(kind, body):  # un PDF se lit plus loin qu'une page
+            body = _read_upto(resp, MAX_PDF_BYTES + 1, body)
+        most = MAX_PDF_BYTES if is_pdf(kind, body) else MAX_PAGE_BYTES
+        return Fetched(resp.status if hasattr(resp, "status") else resp.code, resp.geturl(), kind,
+                       info.get_content_charset(), body[:most], complete=len(body) <= most)
 
 
 # ── Les bornes ───────────────────────────────────────────────────────────────────────────────────────
@@ -306,10 +343,10 @@ class Cache:
     def __init__(self, ttl: float = 15 * 60, size: int = CACHE_SIZE,
                  now: Callable[[], float] = time.monotonic) -> None:
         self.ttl, self.size, self.now = ttl, size, now
-        self._items: OrderedDict[Any, tuple[float, str]] = OrderedDict()
+        self._items: OrderedDict[Any, tuple[float, Any]] = OrderedDict()
         self._lock = threading.Lock()
 
-    def get(self, key: Any) -> str | None:
+    def get(self, key: Any) -> Any:
         with self._lock:
             got = self._items.get(key)
             if got is None or self.ttl <= 0 or self.now() - got[0] > self.ttl:
@@ -318,7 +355,7 @@ class Cache:
             self._items.move_to_end(key)
             return got[1]
 
-    def put(self, key: Any, value: str) -> None:
+    def put(self, key: Any, value: Any) -> None:
         if self.ttl <= 0:
             return
         with self._lock:
@@ -582,6 +619,30 @@ def _clock() -> str:
     return datetime.now().astimezone().strftime("%H:%M")  # l'heure murale de la cage (son /etc/localtime)
 
 
+@dataclass(frozen=True, slots=True)
+class Pdf:
+    """Un PDF lu par « read » : ses octets, et la fenêtre de son texte qu'elle a demandée. Le serveur ne l'ouvre
+    pas : c'est Mika qui en extrait le texte et lit la fenêtre (ADR 0347)."""
+
+    url: str
+    data: bytes
+    start: int = 0
+    size: int = READ_DEFAULT_CHARS
+    find: str = ""
+
+    def said(self) -> str:
+        return f"Adresse : {self.url}\nUn PDF ({len(self.data)} octets)"
+
+    def content(self) -> list[dict[str, Any]]:
+        """Le contenu MCP : une ligne de texte, puis le PDF lui-même (une ressource, ses octets en base64) ; la
+        fenêtre suit dans ``_meta``."""
+        return [{"type": "text", "text": self.said()},
+                {"type": "resource",
+                 "resource": {"uri": self.url, "mimeType": "application/pdf",
+                              "blob": base64.b64encode(self.data).decode("ascii")},
+                 "_meta": {"start": self.start, "max_chars": self.size, "find": self.find}}]
+
+
 class Web:
     """Ce que font les outils. ``fetch``, ``now``, ``sleep`` et ``clock`` s'injectent (les tests)."""
 
@@ -595,6 +656,7 @@ class Web:
         self.searches = Throttle(st.searches_per_minute, st.spacing_s, now=now, sleep=sleep, max_wait=st.max_wait_s)
         self.reads = Throttle(st.reads_per_minute, 0.0, now=now, sleep=sleep, max_wait=st.max_wait_s)
         self.cache = Cache(st.cache_s, now=now)
+        self.pdfs = Cache(st.cache_s, size=PDF_CACHE_SIZE, now=now)
         self.paused_until = 0.0
         self._paused_at = ""
 
@@ -641,13 +703,17 @@ class Web:
 
     # ── read
     def read(self, url: str, start: int = 0, max_chars: int = READ_DEFAULT_CHARS, *, links: bool = False,
-             find: str = "") -> str:
+             find: str = "") -> str | Pdf:
         """``find`` : reprendre un peu avant la première fois que ce texte paraît à partir de ``start`` (sans tenir
-        compte des majuscules) ; ``links`` : garder l'adresse des liens."""
+        compte des majuscules) ; ``links`` : garder l'adresse des liens. Un PDF rend ses octets et la fenêtre
+        demandée (``Pdf``) : son texte se lit chez Mika."""
         size = min(READ_MAX_CHARS, max(500, int(max_chars)))
-        title, final, text = self._load(url, links=links)
+        page = self._load(url, links=links)
         start = max(0, int(start))
         wanted = squash(find)[:FIND_MAX]
+        if isinstance(page, Pdf):
+            return Pdf(page.url, page.data, start, size, wanted)
+        title, final, text = page
         if wanted:
             at = text.lower().find(wanted.lower(), start)
             if at < 0:
@@ -673,7 +739,10 @@ class Web:
 
         def one(url: str) -> tuple[bool, str]:
             try:
-                return True, format_page(*self._load(url), 0, size)
+                page = self._load(url)
+                if isinstance(page, Pdf):
+                    return True, page.said() + " : lis-le avec « read », il se lit à part"
+                return True, format_page(*page, 0, size)
             except ToolError as exc:
                 return False, f"Adresse : {url}\nImpossible de la lire : {exc}"
 
@@ -684,10 +753,13 @@ class Web:
             raise ToolError("aucune de ces pages n'a pu être lue :\n\n" + text)
         return text
 
-    def _load(self, url: str, *, links: bool = False) -> tuple[str, str, str]:
-        """(titre, adresse finale, texte) d'une page, du cache si elle y est encore."""
+    def _load(self, url: str, *, links: bool = False) -> tuple[str, str, str] | Pdf:
+        """(titre, adresse finale, texte) d'une page, ou un PDF (ses octets), du cache s'il y est encore."""
         url = check_url(url)
         key = ("read", url, links)
+        pdf = self.pdfs.get(url)
+        if pdf is not None:
+            return pdf
         page = self.cache.get(key)
         if page is None:
             self.reads.take("lectures")
@@ -701,6 +773,10 @@ class Web:
                     from None
             if got.status >= 400:
                 raise ToolError(f"la page a répondu par une erreur ({got.status})")
+            if is_pdf(got.content_type, got.body):
+                pdf = _pdf(got)
+                self.pdfs.put(url, pdf)
+                return pdf
             page = _page(got, links)
             self.cache.put(key, page)
         title, _, rest = page.partition("\n")
@@ -724,6 +800,15 @@ def _later(hhmm: str, seconds: float) -> str:
     return f"{total // 60}h{total % 60:02d}"
 
 
+def _pdf(got: Fetched) -> Pdf:
+    """Un PDF lu en entier, qui en est bien un ; trop gros, il est refusé (coupé, il ne se lirait pas)."""
+    if not got.complete:
+        raise ToolError("ce PDF est trop gros pour que je le lise")
+    if PDF_MAGIC not in got.body[:1024]:
+        raise ToolError("ce n'est pas un PDF lisible (sa signature manque)")
+    return Pdf(got.url, got.body)
+
+
 def _page(got: Fetched, links: bool = False) -> str:
     """« titre \\n adresse finale \\n texte » d'une page lue (ce que garde le cache) ; ``links`` : avec l'adresse de
     ses liens."""
@@ -732,8 +817,6 @@ def _page(got: Fetched, links: bool = False) -> str:
         title, text = page_text(decode(got.body, got.charset), got.url if links else "")
     elif kind.startswith("text/") or kind in ("application/json", "application/xml"):
         title, text = "", decode(got.body, got.charset).strip()
-    elif kind == "application/pdf":
-        raise ToolError("c'est un PDF : je ne sais pas le lire ici")
     else:
         raise ToolError(f"ce n'est pas une page lisible ({kind})")
     if not text:
@@ -816,7 +899,8 @@ class Server:
                                      find=args["find"] if isinstance(args.get("find"), str) else "")
             else:
                 text = self.web.read_pages(args.get("urls"), _int(args, "max_chars", PAGES_DEFAULT_CHARS))
-            return _result(mid, {"content": [{"type": "text", "text": text}], "isError": False})
+            content = text.content() if isinstance(text, Pdf) else [{"type": "text", "text": text}]
+            return _result(mid, {"content": content, "isError": False})
         except ToolError as exc:
             return _result(mid, {"content": [{"type": "text", "text": str(exc)}], "isError": True})
         except Exception as exc:  # noqa: BLE001 — un défaut à nous ne fait pas tomber le serveur
@@ -904,7 +988,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.chercher or args.lire:
         web = Web(settings)
         try:
-            print(web.search(args.chercher) if args.chercher else web.read(args.lire))
+            got = web.search(args.chercher) if args.chercher else web.read(args.lire)
+            print(got.said() if isinstance(got, Pdf) else got)
         except ToolError as exc:
             print(f"échec : {exc}", file=sys.stderr)
             return 1

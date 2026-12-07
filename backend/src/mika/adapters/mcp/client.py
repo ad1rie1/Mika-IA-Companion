@@ -4,12 +4,15 @@
 ``notifications/initialized``, ``tools/list`` (avec son curseur), ``tools/call``, ``ping``, et
 ``notifications/cancelled`` quand un appel est abandonné. Le client ne déclare **aucune** capacité : ni
 ``sampling`` (un serveur qui ferait écrire son modèle), ni ``elicitation``, ni ``roots``. Ce que le serveur rend
-est une donnée venue d'ailleurs : bornée ici, désamorcée et citée plus loin.
+est une donnée venue d'ailleurs : bornée ici, désamorcée et citée plus loin. Un serveur du système peut rendre un
+PDF tel quel (une ressource ``blob``) : il en sort comme un fichier (``ToolFile``), que Mika lit chez elle
+(ADR 0347) ; d'un autre serveur, une ressource reste une ligne.
 """
 
 from __future__ import annotations
 
 import asyncio
+import base64
 import itertools
 import json
 from collections.abc import Mapping
@@ -19,8 +22,9 @@ from typing import Any, Protocol
 from mika.adapters.mcp.config import MAX_DESCRIPTION, MAX_SCHEMA, fingerprint
 from mika.adapters.mcp.protocol import PROTOCOL_VERSIONS
 from mika.kernel.codec import canonical_json
-from mika.ports.mcp import LiveTool
+from mika.ports.mcp import LiveTool, ToolFile
 from mika.ports.preprocess import inert
+from mika.ports.shares import MAX_SHARE_BYTES
 from mika.vocab.phrasebook import phrase
 
 CLIENT_INFO = {"name": "mika", "version": "1"}
@@ -31,6 +35,10 @@ MAX_PAGES = 20
 MAX_RESULT = 200_000
 #: ce que dit un appel abandonné au serveur
 CANCELLED = "abandonné par le client"
+#: les fichiers qu'un serveur du système rend tels quels (ADR 0347) : des PDF, tant au plus par appel, chacun pas
+#: plus lourd qu'une pièce gardée
+FILE_TYPES = {"application/pdf": b"%PDF-"}
+MAX_FILES = 3
 
 
 class McpError(Exception):
@@ -76,6 +84,7 @@ class ServerInfo:
 class CallOutcome:
     text: str
     is_error: bool
+    files: tuple[ToolFile, ...] = ()
 
 
 class McpSession:
@@ -115,9 +124,11 @@ class McpSession:
                 break
         return tools
 
-    async def call_tool(self, name: str, arguments: Mapping[str, Any], timeout_s: float) -> CallOutcome:
+    async def call_tool(self, name: str, arguments: Mapping[str, Any], timeout_s: float, *,
+                        files: bool = False) -> CallOutcome:
+        """``files`` : un serveur du système, dont un PDF rendu tel quel est pris comme un fichier."""
         result = await self._request("tools/call", {"name": name, "arguments": dict(arguments)}, timeout_s)
-        return outcome(result)
+        return outcome(result, files=files)
 
     async def ping(self, timeout_s: float) -> None:
         await self._request("ping", {}, timeout_s)
@@ -177,10 +188,12 @@ def live_tool(raw: Any) -> LiveTool | None:
                     fingerprint=fingerprint(name, description, schema, annotations))
 
 
-def outcome(result: Mapping[str, Any]) -> CallOutcome:
+def outcome(result: Mapping[str, Any], *, files: bool = False) -> CallOutcome:
     """Le texte d'un résultat ``tools/call`` : ses textes, ce qui n'en est pas dit en une ligne, le contenu
-    structuré quand il n'y a rien d'autre."""
+    structuré quand il n'y a rien d'autre. ``files`` (un serveur du système) : un PDF rendu tel quel en sort comme un
+    fichier, sans ligne."""
     parts: list[str] = []
+    found: list[ToolFile] = []
     for item in result.get("content") or ():
         if not isinstance(item, Mapping):
             continue
@@ -194,6 +207,10 @@ def outcome(result: Mapping[str, Any]) -> CallOutcome:
             parts.append(phrase("mcp.content.link", name=_text(item.get("name"), 120),
                                 uri=_text(item.get("uri"), 300)).strip())
         elif kind == "resource" and isinstance(item.get("resource"), Mapping):
+            got = tool_file(item) if files and len(found) < MAX_FILES else None
+            if got is not None:
+                found.append(got)
+                continue
             res = item["resource"]
             parts.append(res["text"] if isinstance(res.get("text"), str)
                          else phrase("mcp.content.resource", uri=_text(res.get("uri"), 300)))
@@ -206,4 +223,26 @@ def outcome(result: Mapping[str, Any]) -> CallOutcome:
     text = "\n".join(parts)
     if len(text) > MAX_RESULT:
         text = text[:MAX_RESULT] + "…[coupé]"
-    return CallOutcome(text=text, is_error=bool(result.get("isError")))
+    return CallOutcome(text=text, is_error=bool(result.get("isError")), files=tuple(found))
+
+
+def _count(value: Any) -> int:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+
+def tool_file(item: Mapping[str, Any]) -> ToolFile | None:
+    """Un fichier rendu tel quel (une ressource ``blob``) : un type connu, du base64 strict, pas trop lourd, qui a la
+    signature de son type ; la fenêtre demandée suit dans ``_meta``. ``None`` sinon (il reste une ligne)."""
+    res = item["resource"]
+    mime, blob = res.get("mimeType"), res.get("blob")
+    if mime not in FILE_TYPES or not isinstance(blob, str) or len(blob) > (MAX_SHARE_BYTES + 2) // 3 * 4:
+        return None
+    try:
+        data = base64.b64decode(blob, validate=True)
+    except ValueError:  # binascii.Error : du base64 illisible
+        return None
+    if FILE_TYPES[mime] not in data[:1024]:
+        return None
+    meta = item.get("_meta") if isinstance(item.get("_meta"), Mapping) else {}
+    return ToolFile(uri=_text(res.get("uri"), 2000), mime=mime, data=data, start=_count(meta.get("start")),
+                    size=_count(meta.get("max_chars")), find=_text(meta.get("find"), 200))

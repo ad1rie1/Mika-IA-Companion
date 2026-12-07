@@ -165,7 +165,7 @@ ordre (`app/composition.py`) :
 | `sensors` | `POST /api/perceptions` : les signaux des appareils | `docs/moteur/plugins/sensors.md` |
 | `imaging` | Elle dessine, en tête-à-tête, sous un plancher légal | `docs/moteur/plugins/imaging.md` |
 | `mcp` | Les outils des serveurs MCP, approuvés un par un, leurs lignes d'accès, l'appel sur accord | `docs/moteur/plugins/mcp.md` |
-| `web` | Plugin système : son propre serveur MCP pour chercher et lire des pages | `docs/moteur/plugins/web.md` |
+| `web` | Plugin système : son propre serveur MCP pour chercher et lire des pages (un PDF se garde comme une pièce reçue) | `docs/moteur/plugins/web.md` |
 | `wakeup` | Les réveils par API et les webhooks : un texte cité, un travail, un compte rendu | `docs/moteur/plugins/wakeup.md` |
 | `teams` | Les conversations Teams de chaque compte, par l'extension : trier, préparer, envoyer | `docs/moteur/plugins/teams.md` |
 | `location` | Où est la personne, d'après son téléphone, regardé seulement à sa demande | `docs/moteur/plugins/location.md` |

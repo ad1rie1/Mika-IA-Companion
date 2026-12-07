@@ -48,7 +48,7 @@ from mika.adapters.mcp.config import (
     valid_choice,
 )
 from mika.adapters.mcp.http import HttpTransport
-from mika.adapters.mcp.stdio import Launcher, Sandbox, StdioTransport
+from mika.adapters.mcp.stdio import FILES_MAX_LINE, MAX_LINE, Launcher, Sandbox, StdioTransport
 from mika.adapters.vault.masks import masked, masks_of
 from mika.kernel.inspect import plural
 from mika.ports.mcp import (
@@ -349,10 +349,12 @@ class McpHub:
             return CallResult(False, phrase("mcp.unavailable"), reached=False)
         timeout = timeout_s or spec.timeout_s
         st.calls += 1
+        # un serveur du système peut rendre un fichier tel quel (un PDF, ADR 0347) ; un autre, jamais
+        system = bool(self._plugin_of(server))
         for attempt in (0, 1):
             try:
                 session = await self._ensure(st, spec)
-                out = await session.call_tool(remote, args, timeout)
+                out = await session.call_tool(remote, args, timeout, files=system)
             except SessionExpired:
                 await self._drop(st)
                 if attempt == 0:
@@ -374,7 +376,7 @@ class McpHub:
             if out.is_error:
                 st.failures += 1
             # ce qu'il rend va au prompt : jamais une valeur prise dans le coffre (un service qui renvoie son en-tête)
-            return CallResult(not out.is_error, self._hidden(server, out.text), reached=True)
+            return CallResult(not out.is_error, self._hidden(server, out.text), reached=True, files=out.files)
         return CallResult(False, phrase("mcp.unavailable"), reached=False)
 
     # ── les décisions de l'opérateur ──
@@ -490,7 +492,8 @@ class McpHub:
         argv, env, cwd = self.launcher.command(name, spec)
         vaulted = self.from_vault(name, spec)
         secrets = tuple(v for v in (spec.token, *spec.secret_vars().values(), *vaulted.secrets) if v)
-        return StdioTransport(argv, {**env, **vaulted.env}, cwd, preexec=self.launcher.limiter(), secrets=secrets)
+        return StdioTransport(argv, {**env, **vaulted.env}, cwd, preexec=self.launcher.limiter(), secrets=secrets,
+                              max_line=FILES_MAX_LINE if self._plugin_of(name) else MAX_LINE)
 
     # ── le coffre (ADR 0329) ──
     def _hidden(self, name: str, text: str) -> str:

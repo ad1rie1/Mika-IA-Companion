@@ -193,13 +193,29 @@ class ServerStatus:
 
 
 @dataclass(frozen=True, slots=True)
+class ToolFile:
+    """Un fichier qu'un serveur du système a rendu tel quel, pour qu'elle le lise chez elle (un PDF lu par le
+    serveur ``web``, ADR 0347) : ses octets, son adresse, et la fenêtre de son texte qu'elle a demandée
+    (``start``, ``size`` caractères, ``find``)."""
+
+    uri: str
+    mime: str
+    data: bytes
+    start: int = 0
+    size: int = 0
+    find: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class CallResult:
     """Ce qu'un appel a rendu. ``reached`` : le serveur a répondu (même par une erreur) — faux pour une panne de
-    transport (injoignable, délai, refusé), ce qui compte pour son disjoncteur."""
+    transport (injoignable, délai, refusé), ce qui compte pour son disjoncteur. ``files`` : les fichiers rendus tels
+    quels, seulement par un serveur du système."""
 
     ok: bool
     text: str
     reached: bool = True
+    files: tuple[ToolFile, ...] = ()
 
 
 class ExternalTools(Protocol):

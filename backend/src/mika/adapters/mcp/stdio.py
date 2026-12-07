@@ -33,6 +33,8 @@ from mika.adapters.mcp.config import McpServer, shared_path
 
 #: une ligne au-delà : le serveur est arrêté (une réponse n'a pas à peser plus)
 MAX_LINE = 4 * 1024 * 1024
+#: celle d'un serveur du système, qui peut rendre un PDF tel quel (8 Mo en base64, ADR 0347)
+FILES_MAX_LINE = 12 * 1024 * 1024
 #: ce qu'on garde de sa sortie d'erreur
 ERR_LINES, ERR_CHARS = 40, 300
 UNSUPPORTED = -32601

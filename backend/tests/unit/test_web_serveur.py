@@ -7,6 +7,8 @@
 - une page se lit sans ses menus ni ses scripts, le principal d'abord, par morceaux ; ce qui n'est pas du web
   public (cette machine, le réseau local, un fichier, des identifiants) ne se lit pas ; plusieurs pages se lisent
   en même temps quand le plugin le permet, et pas sinon ;
+- un PDF revient tel quel, une ressource MCP (ses octets, bornés) avec la fenêtre demandée : c'est Mika qui le lit
+  (ADR 0347) ; un PDF trop gros, sans signature, ou un autre binaire se refusent ;
 - ses réglages viennent de l'environnement que le plugin pose ; une valeur illisible garde son défaut ;
 - le protocole : poignée de main, deux outils, un échec d'outil est un ``isError`` en français, une requête
   annulée en vol ne reçoit rien ; la sortie d'erreur ne dit jamais ce qui a été cherché.
@@ -14,13 +16,16 @@
 
 from __future__ import annotations
 
+import base64
 import io
 import json
 import threading
+from email.message import Message
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
+from mika.adapters import preprocess
 from mika.plugins.web import server as s
 
 RESULTS = """<html><body><div class="serp__results"><div class="results">
@@ -263,17 +268,102 @@ def test_what_is_not_the_public_web_is_not_read(url):
     assert net.calls == []
 
 
-def test_a_pdf_or_a_binary_is_refused_and_plain_text_is_read():
-    pdf = "https://exemple.fr/doc.pdf"
-    img = "https://exemple.fr/i.png"
-    txt = "https://exemple.fr/notes.txt"
-    w = web(FakeNet({pdf: html("%PDF", url=pdf, kind="application/pdf"), img: html("x", url=img, kind="image/png"),
+PDF = b"%PDF-1.4\n" + b"x" * 200 + b"\n%%EOF\n"
+
+
+def test_a_pdf_comes_back_whole_with_the_window_she_asked():
+    url = "https://exemple.fr/doc.pdf"
+    net = FakeNet({url: s.Fetched(200, url, "application/pdf", None, PDF)})
+    got = web(net).read(url, start=40, max_chars=900, find="  le   Budget ")
+    assert isinstance(got, s.Pdf) and got.data == PDF and got.url == url
+    assert (got.start, got.size, got.find) == (40, 900, "le Budget")
+    reply = s.Server(web(net)).handle(rpc(1, "tools/call", {"name": "read", "arguments": {"url": url, "start": 40}}))
+    said, res = reply["result"]["content"]
+    assert reply["result"]["isError"] is False and url in said["text"] and "PDF" in said["text"]
+    assert res["type"] == "resource" and res["resource"]["mimeType"] == "application/pdf"
+    assert res["resource"]["uri"] == url and base64.b64decode(res["resource"]["blob"]) == PDF
+    assert res["_meta"] == {"start": 40, "max_chars": s.READ_DEFAULT_CHARS, "find": ""}
+
+
+def test_a_binary_is_a_pdf_only_with_its_signature_and_others_are_refused():
+    octets, signless, img, txt, other = (f"https://exemple.fr/{n}" for n in ("o", "p", "i.png", "notes.txt", "b"))
+    w = web(FakeNet({octets: s.Fetched(200, octets, "application/octet-stream", None, PDF),
+                     signless: s.Fetched(200, signless, "application/pdf", None, b"<html>pas un pdf</html>"),
+                     img: html("x", url=img, kind="image/png"),
+                     other: s.Fetched(200, other, "application/octet-stream", None, b"\x00\x01zip"),
                      txt: html("des notes\nen texte", url=txt, kind="text/plain")}))
-    with pytest.raises(s.ToolError, match="PDF"):
-        w.read(pdf)
+    assert isinstance(w.read(octets), s.Pdf)
+    with pytest.raises(s.ToolError, match="signature"):
+        w.read(signless)
     with pytest.raises(s.ToolError, match="image/png"):
         w.read(img)
+    with pytest.raises(s.ToolError, match="octet-stream"):
+        w.read(other)
     assert "des notes\nen texte" in w.read(txt)
+
+
+def test_a_pdf_too_big_is_refused_and_its_rest_is_not_fetched_again():
+    big, small = "https://exemple.fr/gros.pdf", "https://exemple.fr/doc.pdf"
+    net = FakeNet({big: s.Fetched(200, big, "application/pdf", None, PDF, complete=False),
+                   small: s.Fetched(200, small, "application/pdf", None, PDF)})
+    w = web(net)
+    with pytest.raises(s.ToolError, match="trop gros"):
+        w.read(big)
+    w.read(small)
+    assert w.read(small, start=3500).start == 3500
+    assert [u for u, _q in net.calls].count(small) == 1  # la suite vient du cache
+
+
+def test_reading_several_pages_sends_a_pdf_to_read():
+    url = "https://exemple.fr/doc.pdf"
+    out = web(FakeNet({url: s.Fetched(200, url, "application/pdf", None, PDF), PAGE: html(ARTICLE, url=PAGE)}),
+              parallel_pages=3).read_pages([PAGE, url])
+    assert "Le grand titre" in out and "« read »" in out.split("\n\n———\n\n")[1]
+
+
+class Response:
+    """Une réponse HTTP simulée, lue par morceaux comme la vraie."""
+
+    def __init__(self, body: bytes, kind: str) -> None:
+        self.body, self.at, self.status = body, 0, 200
+        self.headers = Message()
+        self.headers["Content-Type"] = kind
+
+    def read(self, n: int) -> bytes:
+        chunk = self.body[self.at:self.at + min(n, 7)]
+        self.at += len(chunk)
+        return chunk
+
+    def geturl(self) -> str:
+        return PAGE
+
+    def __enter__(self):  # noqa: ANN204
+        return self
+
+    def __exit__(self, *exc):  # noqa: ANN002, ANN204
+        return False
+
+
+def test_a_pdf_is_read_further_than_a_page_up_to_its_own_bound(monkeypatch):
+    monkeypatch.setattr(s, "MAX_PAGE_BYTES", 20)
+    monkeypatch.setattr(s, "MAX_PDF_BYTES", 60)
+
+    def fetched(body: bytes, kind: str) -> s.Fetched:
+        monkeypatch.setattr(s, "_OPENER", type("Opener", (), {"open": lambda self, req, timeout: Response(body, kind)})())
+        return s.http(PAGE)
+
+    page = fetched(b"<p>" + b"a" * 50, "text/html")
+    assert len(page.body) == 20 and not page.complete
+    pdf = fetched(b"%PDF-" + b"b" * 50, "application/pdf")
+    assert pdf.body == b"%PDF-" + b"b" * 50 and pdf.complete
+    raw = fetched(b"%PDF-" + b"c" * 50, "application/octet-stream")
+    assert raw.complete and len(raw.body) == 55
+    big = fetched(b"%PDF-" + b"d" * 80, "application/pdf")
+    assert len(big.body) == 60 and not big.complete
+
+
+def test_the_pdf_bound_is_the_one_of_her_extraction():
+    assert s.MAX_PDF_BYTES == preprocess.PDF_MAX_BYTES
 
 
 def test_an_empty_page_says_why():

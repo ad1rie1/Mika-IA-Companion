@@ -9,6 +9,9 @@
 - ``attachment_link`` : relier une pièce à ce qu'elle sait (ou l'en délier) — en mots : elle dit de quoi il s'agit,
   l'outil trouve l'élément.
 
+Un PDF qu'elle a lu sur le web est une pièce **trouvée** (ADR 0347) : ses outils la retrouvent et la rouvrent comme
+les autres, elle dit d'où elle vient (son adresse), et elle n'est jamais « ce que la personne t'a envoyé ».
+
 Ce qu'elle peut rouvrir devant qui suit le verdict commun (``vocab.lineage.admits``, celui de sa mémoire) : une
 pièce est confiée par qui l'a envoyée — personnelle en privé, anodine dans un salon public, une confidence quand sa
 lecture l'a jugée intime. Elle la rouvre devant son expéditeur, dans le salon où elle a été postée, pour elle-même ;
@@ -102,8 +105,8 @@ class Here:
         if aud.room and aud.room in {r.room, *rooms}:
             return True
         sender = self.sender(r)
-        lineage = lineage_of(r.seq, (sender,), r.sensitivity, told_by=(sender,),
-                             heard_by=() if r.room else (sender,))
+        who = (sender,) if sender else ()  # une pièce trouvée pour elle-même (au travail) : personne ne l'a confiée
+        lineage = lineage_of(r.seq, who, r.sensitivity, told_by=who, heard_by=() if r.room else who)
         return admits(lineage, self.person, aud, resolve=self.resolve, presumed=self.presumed).ok
 
     def knows(self, k: Known) -> bool:
@@ -123,6 +126,8 @@ def _visible(here: Here, found: Sequence[FileRow], store: Any) -> list[FileRow]:
 
 
 def _who(here: Here, r: FileRow) -> str:
+    if r.source is not None:
+        return phrase("attachments.tools.found", source=inert(r.source, 200))
     sender = here.sender(r)
     name = here.frame.get(identity_c.IDENTITY(sender)).name or here.frame.get(identity_c.IDENTITY(r.handle)).name
     return phrase("attachments.tools.from", name=inert(name, 60)) if name else phrase("attachments.tools.from_someone")
@@ -216,7 +221,7 @@ async def attachments_search(args: SearchArgs, ctx: Any) -> Any:
                 candidates.setdefault(r.id, r)
     else:
         candidates = {r.id: r for r in recent(store, handles=handles, kind=args.kind, limit=RECENT_CANDIDATES)}
-    pool = [r for r in candidates.values() if (handles is None or r.handle in handles)
+    pool = [r for r in candidates.values() if (handles is None or (r.handle in handles and r.source is None))
             and (not args.kind or r.kind == args.kind)]
     wanted = set(words(query))
     if query:

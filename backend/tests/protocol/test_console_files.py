@@ -3,7 +3,8 @@
 - Mémoire › Fichiers envoyés montre ce qu'elle a envoyé, à tout le monde, à côté de Pièces reçues ;
 - « Retirer », confirmé, sur la ligne d'un fichier envoyé ou d'une pièce reçue (l'onglet Fichiers de la personne,
   Mémoire) et sur sa fiche : ses octets s'effacent, sa ligne reste et le dit (« retiré par un opérateur »), ce qu'elle
-  en a lu reste ; c'est audité ; un fichier retiré n'a plus ni « Retirer » ni « télécharger ».
+  en a lu reste ; c'est audité ; un fichier retiré n'a plus ni « Retirer » ni « télécharger » ;
+- la fiche d'un PDF qu'elle a lu sur le web (une pièce trouvée, ADR 0347) dit pour qui et d'où il vient.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import html
 import time
 
 from mika.contracts import attachments as attachments_c
+from mika.contracts import mcp as mcp_c
 from mika.contracts import runtime as rt
 from mika.contracts import shares as shares_c
 from mika.faculties.attachments import row as piece_row
@@ -188,3 +190,22 @@ def test_the_fiche_of_a_piece_says_who_by_name_its_kind_and_one_download(world):
     sent = html.unescape(client.get(f"/admin/fiche/partage/{LIST}").text).split('class="tabs', 1)[0]
     assert sent.count("Télécharger") == 1 and "télécharger télécharger" not in sent.casefold()
     assert ">adrien</a>" in sent and "(user_1)" not in sent
+
+
+def test_the_fiche_of_a_pdf_read_on_the_web_says_for_whom_and_where_it_was_found(world):  # noqa: F811
+    client, live, _ = world
+    bootstrap(client)
+    pdf, url = "d" * 32, "https://www.exemple.fr/bail.pdf"
+    data = b"%PDF-1.7\n" + b"0" * 64
+    client.portal.call(lambda: live.kernel.ports[attachments_c.PORT].put(pdf, data, subjects=[ADRIEN]))
+    append(client, live, [mcp_c.FETCHED.draft(
+        file=pdf, handle=ADRIEN, name=Content.of("bail.pdf"), mime="application/pdf", size=len(data),
+        digest=hashlib.sha256(data).hexdigest(), seen=Content.of("Article premier."), read=True,
+        source=Content.of(url))], mcp_c.OWNER)
+    page = client.get(f"/admin/fiche/piece/{pdf}")
+    assert page.status_code == 200
+    ConsoleHTML(page.text).check()
+    head = html.unescape(page.text).split('class="tabs', 1)[0]
+    assert "Un PDF qu'elle a lu sur le web" in head and ">trouvée sur<" in head and url in head
+    assert ">pour<" in head and ">adrien</a>" in head and ">lue<" in head
+    assert f"/admin/telecharger/piece/{pdf}" in head

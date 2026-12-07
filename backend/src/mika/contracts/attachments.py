@@ -14,13 +14,18 @@ fichiers qu'elle envoie, ADR 0062), sa fiche au journal — son nom et ce qu'ell
   mémoire) ou d'elle-même, plus tard (``attachments.linked``, son outil).
 - ``attachments.expired`` : des pièces retirées (trop vieilles, la place d'une personne dépassée, ou un opérateur qui
   en retire une depuis la console, ADR 0205) ; leurs octets s'effacent, ce qu'elle en avait lu reste.
+- Une pièce **trouvée** : un PDF qu'elle a lu sur le web (``mcp.fetched``, au contrat du plugin ``mcp`` qui l'émet,
+  sa charge ``Found`` ici) se garde comme une pièce reçue, de la personne pour qui elle l'a lu (ou d'elle, au
+  travail), sans message qui la porte (ADR 0347).
 """
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 
 from mika.kernel.events import Content, Payload, event_type
+from mika.kernel.facts import FactKey
 
 OWNER = "attachments"
 #: la projection T0 : une ligne par pièce lue (ce que lisent ses outils, la console, le téléchargement)
@@ -42,6 +47,17 @@ BY_REREAD, BY_HER = "reread", "her"
 # raisons d'un retrait : trop vieille, la place dépassée (la rétention) ; un opérateur, à l'unité (ADR 0205)
 RETENTION, BUDGET, OPERATOR = "retention", "budget", "operator"
 REASONS = (RETENTION, BUDGET, OPERATOR)
+#: ce qu'elle garde, au plus, du texte d'une pièce (le défaut du réglage « Texte gardé d'une pièce ») ; le réglage
+#: lui-même se lit par ``TEXT_MAX`` (une pièce trouvée sur le web est lue ailleurs que dans la faculté)
+TEXT_DEFAULT = 60_000
+TEXT_MAX = FactKey("attachments.text_max", type=int, doc="ce qu'elle garde, au plus, du texte d'une pièce (caractères)")
+
+
+def file_id(handle: str, data: bytes) -> str:
+    """La clé d'une pièce : la même photo renvoyée par la même adresse est la même pièce (une autre adresse en a
+    une autre — oublier l'une n'efface pas la pièce de l'autre). Un PDF trouvé sur le web a la clé de l'adresse pour
+    qui elle l'a lu (vide : pour elle)."""
+    return hashlib.blake2b(f"piece:{handle}:".encode() + hashlib.sha256(data).digest(), digest_size=16).hexdigest()
 
 
 class Kept(Payload):
@@ -68,6 +84,15 @@ class Kept(Payload):
     sensitivity: int = 1
     #: la personne derrière l'adresse, quand elle est connue : l'oubli l'atteint aussi
     about: tuple[str, ...] = ()
+
+
+class Found(Kept):
+    """Une pièce trouvée (ADR 0347) : un PDF qu'elle a lu sur le web, gardé comme une pièce reçue. ``source`` : son
+    adresse ; ``handle`` : l'adresse de la personne pour qui elle l'a lu, vide quand c'était pour elle (au travail) ;
+    ``message`` : 0, aucun message ne la porte — l'événement lui-même la date."""
+
+    message: int = 0
+    source: Content
 
 
 class Linked(Payload):

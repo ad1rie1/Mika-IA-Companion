@@ -3,7 +3,8 @@
 - ``received_files`` (``files_table``), ``received_messages`` (``carried_table``), ``received_links``
   (``links_table``) : déclarées pour les deux moteurs (ADR 0101), suffixées de leur version ;
 - ``ReceivedFiles`` : le projecteur T0 qui les tient, dans la même transaction que l'ajout ; il lit aussi les types
-  de la mémoire qui désignent leurs pièces (``MEMORY_LINKS``). La faculté l'enregistre (``faculty.py``) ;
+  de la mémoire qui désignent leurs pièces (``MEMORY_LINKS``), et les PDF qu'elle a lus sur le web (``mcp.fetched``,
+  une ligne comme une pièce reçue, avec son adresse : ADR 0347). La faculté l'enregistre (``faculty.py``) ;
 - leurs lecteurs : ``FileRow``, ``rows``, ``row``, ``by_prefix``, ``by_seqs``, ``recent``, ``count``, ``carriers``,
   ``links``, ``usage``, ``subjects_of``, et ``linked_knowledge`` (ce qu'elle sait, par la porte de la mémoire).
 
@@ -21,6 +22,7 @@ from typing import Any
 from sqlalchemy import BigInteger, Column, Index, Table, delete, func, select, update
 
 from mika.contracts import attachments as c
+from mika.contracts import mcp as mcp_c
 from mika.contracts import memory as memory_c
 from mika.contracts import runtime as rt
 from mika.ports.shares import valid_id
@@ -40,7 +42,9 @@ MEMORY_LINKS = (*_CREATES, *_TOUCHES)
 
 _FILE_COLUMNS = ("id", "seq", "at", "message", "idx", "handle", "room", "public", "subjects", "name", "mime", "size",
                  "digest", "kind", "seen", "readable", "stored", "sensitivity", "folded", "touched", "expired_at",
-                 "reason")
+                 "reason", "source")
+#: ce qui fait une ligne : une pièce reçue lue de près, ou un PDF lu sur le web (ADR 0347)
+_KEPT_NAMES = frozenset({c.KEPT.name, mcp_c.FETCHED.name})
 
 
 @functools.cache
@@ -71,6 +75,8 @@ def files_table(sfx: str = "") -> Table:
         Column("touched", BigInteger, nullable=False),
         Column("expired_at", BigInteger),
         Column("reason", LongText),
+        #: l'adresse d'un PDF trouvé sur le web ; vide pour une pièce reçue
+        Column("source", LongText),
         Index(f"{name}_handle", "handle", "at"),
         Index(f"{name}_seq", "seq"),
         Index(f"{name}_touched", "touched"),
@@ -148,15 +154,16 @@ class ReceivedFiles:
                         for i, a in enumerate(d.attachments, 1) if a.file and valid_id(a.file)]
                 if rows:
                     insert_ignore(sql, m, rows)
-            elif name == c.KEPT.name:
-                if _forgotten(d.name) or _forgotten(d.seen):
+            elif name in _KEPT_NAMES:
+                source = getattr(d, "source", None)
+                if _forgotten(d.name) or _forgotten(d.seen) or _forgotten(source):
                     continue  # une reconstruction relit tout le journal : une pièce oubliée ne revient pas
                 seen = d.seen.text if d.seen is not None else None
                 insert_ignore(sql, t, dict(zip(_FILE_COLUMNS, (
                     d.file, e.seq, e.at, d.message, d.index, d.handle, d.room, int(d.public),
                     _subjects((d.handle, *d.about)), d.name.text or "", d.mime, d.size, d.digest, d.kind, seen,
                     int(d.read), int(d.stored), d.sensitivity, search_text(d.name.text or "", seen or ""), e.seq,
-                    None, None), strict=True)))
+                    None, None, source.text if source is not None else None), strict=True)))
             elif name == c.EXPIRED.name and d.files:
                 sql.execute(update(t).where(t.c.id.in_(list(d.files)), t.c.expired_at.is_(None))
                             .values(expired_at=e.at, reason=d.reason, stored=0, touched=e.seq))
@@ -220,6 +227,8 @@ class FileRow:
     sensitivity: int
     expired_at: int | None
     reason: str | None
+    #: l'adresse d'un PDF qu'elle a lu sur le web (une pièce trouvée, ADR 0347) ; ``None`` : une pièce reçue
+    source: str | None = None
 
     @property
     def gone(self) -> bool:
