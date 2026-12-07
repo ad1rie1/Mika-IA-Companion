@@ -136,9 +136,9 @@ def test_a_told_name_is_tied_to_who_talks_to_her_through_the_identity(world):  #
 
 def test_a_phone_sender_is_tied_to_who_talks_to_her_through_the_identity(world):  # noqa: F811
     """Relecture de l'ADR 0355 : une fiche faite seulement d'un expéditeur du téléphone dont sa mémoire garde
-    quelque chose se relie à quelqu'un qui lui parle par l'identité (« C'est la même personne que… », sur sa fiche à
-    lui) — relier dans l'annuaire seul laissait sa mémoire l'ignorer. Depuis « Réunir avec… » comme depuis un
-    rapprochement accepté. Sans rien dans sa mémoire, la fiche se relie ici, comme avant."""
+    quelque chose se relie à quelqu'un qui lui parle par l'identité (« C'est la même personne que… », sur sa fiche) —
+    relier dans l'annuaire seul laissait sa mémoire l'ignorer. Sa fiche n'offre plus « Réunir avec… » (ADR 0359) ; un
+    rapprochement accepté y renvoie. Sans rien dans sa mémoire, la fiche se relie ici, comme avant."""
     client, live, _ = world
     ids = setup(client, live)
     store = live.kernel.ports["contacts"]
@@ -156,7 +156,7 @@ def test_a_phone_sender_is_tied_to_who_talks_to_her_through_the_identity(world):
     client.portal.call(lambda: live.kernel.mind.append([memory_c.BELIEVED.draft(
         text=Content.of("Gilles Nordis passe samedi", level=1), about=(key,), sensitivity=1, source=ADRIEN,
         told_by=(key, ADRIEN), sources=())], emitter=memory_c.OWNER, correlation="souvenirs", origin=Origin.GENESIS))
-    assert unite(ids["whatsapp"]) == f"/admin/fiche/person/{quote(key, safe='')}"
+    assert 'action="/admin/action/contacts.reunir"' not in drawn(client, fiche(ids["whatsapp"]))
     assert store.sheet(ids["whatsapp"]).person == ""
     # un rapprochement accepté entre cette fiche et celle d'adrien : le même renvoi, rien ne se réunit
     queue = drawn(client, "/admin/approbations/rapprochements")

@@ -262,9 +262,29 @@ class Overview:
     #: (ADR 0297 : l'arbre de travail d'un projet, qu'aucun dessin ne montre plus). Ils quittent la barre ; leur
     #: adresse mène au sien, ouvert sur leur section (``#<nom>``), comme un onglet réuni — sans rien lire
     moved: Mapping[str, str] = {}
+    #: les paramètres de l'adresse que son panneau lit (``panel`` : sa recherche, la personne choisie) : la console les
+    #: tient hors des liens de ses onglets
+    panel_params: tuple[str, ...] = ()
 
     def render(self, ui: UI, key: str) -> Any:
         raise NotImplementedError
+
+    def elsewhere(self, ui: UI, key: str, tab: str) -> str | None:
+        """L'adresse où la fiche de cet objet se montre désormais pour cet onglet (vide : sa vue d'ensemble), quand une
+        autre la dit (ADR 0359 : une personne qu'elle connaît seulement, sur sa fiche de l'annuaire) : la console y
+        mène sans rien lire d'autre. ``None`` : ici."""
+        return None
+
+    def panel(self, ui: UI, key: str, query: Mapping[str, str], forms: Forms) -> Any:
+        """Un panneau qu'elle dessine dans la barre de titre, avant les actions de la console (ADR 0359 : « C'est la
+        même personne que… ») : son HTML, déjà échappé ; ``query`` : les paramètres de la page ; ``forms`` : le jeton
+        de la page (``Forms.csrf``), pour le formulaire qu'il écrit lui-même. ``None`` : aucun."""
+        return None
+
+    def dropped(self, ui: UI, key: str) -> Sequence[str]:
+        """Les actions de la barre de titre qu'elle retire de la fiche de cet objet (leurs clés), parce que son panneau
+        les dit autrement (ADR 0359). Rien par défaut."""
+        return ()
 
     def preview(self, ui: UI, key: str, text: str, where: str = "") -> Any:
         """Un texte en Markdown que la fiche de cet objet rendrait tel qu'elle le montre (ADR 0297 : l'aperçu de

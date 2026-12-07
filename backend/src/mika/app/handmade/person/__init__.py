@@ -21,7 +21,9 @@ et ses comptes Teams (les listes des plugins), puis les services qu'elle a branc
 réglages (``owned``). Un onglet qu'un seul domaine nourrit (ses agendas, ses voyages et sa position, son téléphone, ce
 qui l'identifie et ses contacts, ses projets) est dans la part de ce domaine (``PersonPart``, ADR 0310), avec ce qu'il
 y compte et ce qu'il tait : la fiche réunit les parts après ce qu'elle dit elle-même (``persons``), sans nommer aucun
-domaine. Les onglets de sa barre disent leur compte (``PersonOverview.counts``).
+domaine. Les onglets de sa barre disent leur compte (``PersonOverview.counts``). Ce qu'elle sait d'elle et son
+entourage se lisent dans un module à eux (``knowledge``), que la fiche de l'annuaire d'une personne qu'elle connaît
+seulement montre aussi ; un domaine qui la dit mieux y mène (``PersonPart.elsewhere``, ADR 0359).
 """
 
 from __future__ import annotations
@@ -29,20 +31,18 @@ from __future__ import annotations
 import functools
 from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 from urllib.parse import quote
 
 from markupsafe import Markup
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
 from mika.adapters.web.accounts import Account, account_of_handle
 from mika.adapters.web.gate import SlidingWindow
-from mika.app.domains import DOMAINS, PersonPart, part
 from mika.app.handmade import (
     FORGOTTEN,
     MONTHS,
@@ -63,6 +63,7 @@ from mika.app.handmade.exchanges import exchanges
 from mika.app.handmade.lists import Roles, drawn, listing
 from mika.app.handmade.person.common import LEVEL_FR, Who, share_person, state_slice
 from mika.app.handmade.person.files import files
+from mika.app.handmade.person.knowledge import SHOWN, circle, known, knows, persons, query, store
 from mika.app.handmade.person.memory import memory
 from mika.app.handmade.rights import UNSHARE, retiring, share_consoles
 from mika.app.handmade.tabs import anchored
@@ -84,21 +85,18 @@ from mika.faculties.attention.inspect import ORIGIN_FR as THOUGHT_ORIGIN_FR
 from mika.faculties.goals.inspect import KIND_FR as GOAL_KIND_FR
 from mika.faculties.goals.inspect import STATUS_FR as GOAL_STATUS_FR
 from mika.faculties.goals.inspect import of_person as goals_of
-from mika.faculties.memory.inspect import ORIGIN_SHORT, SENSITIVITY_FR
 from mika.faculties.memory.inspect import person_total as memory_total
-from mika.faculties.social.inspect import CLOSENESS_FR, RELATION_FR, RELATION_STATUS_FR
-from mika.faculties.social.sections import profile_parts, refs_of
+from mika.faculties.social.inspect import CLOSENESS_FR
 from mika.inspector import render
 from mika.inspector.pages.accounts import rights_url
 from mika.inspector.pages.subjects import subject_url
 from mika.inspector.ui import PREFIX, UI, Overview, env, secure
 from mika.kernel.clock import DAY, US
-from mika.kernel.inspect import Fields, Head, Note, Ref, Section, Table, num_fr, pct_fr, plural
+from mika.kernel.inspect import Fields, Head, Note, Section, Table, num_fr, pct_fr, plural
 from mika.runtime.boundary import Failed, call
 from mika.vocab import affect as A
 from mika.vocab import privacy
 from mika.vocab.access import PERSON
-from mika.vocab.knowledge import knowns
 from mika.vocab.people import is_identifiable
 from mika.vocab.words import elided
 
@@ -110,11 +108,8 @@ ACCOUNTS = f"{PREFIX}/reglages/comptes"
 #: leur histoire : tant de semaines de jours échangés (lundi en tête) ; les messages relus au plus
 WEEKS = 26
 HISTORY_ROWS = 40_000
-#: au plus tant d'éléments par liste
-SHOWN = 6
+#: au plus tant d'éléments par liste (``SHOWN``, celui de ce qu'elle sait : ``knowledge``)
 THREAD_SHOWN = 10
-#: un moment passé de sa vie se dit encore tant de jours après
-PAST_MOMENT_DAYS = 21
 #: le calendrier : une case, son pas, la marge des jours et des mois (en pixels)
 CELL, PITCH, DAY_GUTTER, MONTH_GUTTER = 13, 16, 30, 18
 #: les heures : une barre, son pas, la hauteur
@@ -128,22 +123,6 @@ def who_of(look: Look, person: str) -> Who:
     aliases = head.aliases if isinstance(head, Head) else ()
     handles = tuple(look.frame.get(identity_c.HANDLES(person)) or ())
     return Who(person, look.name(person), handles, tuple(dict.fromkeys((person, *handles, *aliases))))
-
-
-def _store(look: Look) -> Any:
-    return look.ui.kernel.ports["store"]
-
-
-def _query(look: Look, query: Any) -> list[Any]:
-    got = call(_store(look).query_mind, query, label="lecture")
-    return [] if isinstance(got, Failed) else list(got)
-
-
-def _known(look: Look, where: Sequence[Any], limit: int) -> list[Any]:
-    """Ce qu'elle sait, par sa seule porte (``contracts.memory.KNOWLEDGE``), du plus récent au plus ancien."""
-    v = memory_c.KNOWLEDGE
-    rows = _query(look, memory_c.select_known().where(*where).order_by(v.c.id.desc()).limit(limit))
-    return knowns(rows, memory_c.KNOWN_COLUMNS)
 
 
 # ── l'en-tête de sa fiche ──
@@ -225,7 +204,7 @@ def portrait(look: Look, who: Who) -> dict[str, Any]:
 
 def _history(look: Look, who: Who, since: int) -> list[Any]:
     t = transcript_c.thread_table()
-    return _query(look, select(t.c.at, t.c.role, t.c.emotion, t.c.emotion_intensity)
+    return query(look, select(t.c.at, t.c.role, t.c.emotion, t.c.emotion_intensity)
                   .where(t.c.person.in_(sorted({who.person, *who.handles})), t.c.at >= since)
                   .order_by(t.c.at).limit(HISTORY_ROWS))
 
@@ -327,58 +306,6 @@ def story(look: Look, who: Who) -> dict[str, Any]:
     }
 
 
-# ── ce qu'elle sait d'elle ──
-
-
-def _item(look: Look, k: Any) -> dict[str, Any]:
-    tag, tone = ("secret", "danger") if k.secret else (SENSITIVITY_FR.get(k.sensitivity, ""), "")
-    told = [p for p in k.told_by if p]
-    return {"text": excerpt(k.text, 260), "tag": tag, "tone": tone, "when": look.ago(k.born_at),
-            "origin": ORIGIN_SHORT.get(k.origin or "", ""), "told_by": look.who(told),
-            "confidence": pct_fr(k.confidence) if k.confidence is not None else "",
-            "confidence_w": unit(k.confidence or 0.0)}
-
-
-def knows(look: Look, who: Who) -> dict[str, Any]:
-    frame, now, person = look.frame, look.now, who.person
-    v = memory_c.KNOWLEDGE
-    about = memory_c.concerning(v, who.keys)
-    # une phrase, un seul endroit (ADR 0358) : une croyance qui dit un lien de son entourage se lit dans « L'entourage »
-    tied = tuple(circle_said(look, person))
-    beliefs = _known(look, (v.c.kind == memory_c.BELIEF, v.c.status == memory_c.ACTIVE_STATUS, about,
-                            *((v.c.id.not_in(tied),) if tied else ())), SHOWN)
-    souvenirs = _known(look, (v.c.kind == memory_c.EPISODE_MEMORY, v.c.status == memory_c.ACTIVE_STATUS, about,
-                              or_(v.c.origin.is_(None), v.c.origin != memory_c.LIED)), SHOWN)
-    lies = _known(look, (v.c.kind == memory_c.EPISODE_MEMORY, v.c.origin == memory_c.LIED, about), SHOWN)
-    moments = []
-    for ev in frame.get(memory_c.LIFE_EVENTS(person)) or ():
-        if ev.ended_at:
-            continue
-        upcoming = ev.when >= now
-        if not (ev.ongoing or upcoming or now - ev.when <= PAST_MOMENT_DAYS * DAY):
-            continue
-        moments.append((0 if ev.ongoing else 1 if upcoming else 2, abs(ev.when - now), ev))
-    moments.sort(key=lambda m: (m[0], m[1]))
-    shown = [ev for _o, _d, ev in moments[:SHOWN]]
-    profile = frame.state("social").profiles.get(person)
-    texts = look.texts([ev.text_ref for ev in shown] + (refs_of(profile) if profile is not None else []))
-    life = []
-    for ev in shown:
-        when = f"depuis le {look.date(ev.when)}" if ev.ongoing else look.day(ev.when, all_day=ev.all_day)
-        felt = [{"emotion": emotion(e).value, "word": A.NOUN[emotion(e)]} for e, x in ev.felt if x >= 0.3][:2]
-        life.append({"text": excerpt(texts.get(ev.text_ref), 200), "when": when, "ongoing": ev.ongoing,
-                     "past": not ev.ongoing and ev.when < now, "secret": ev.secret,
-                     "important": ev.importance >= memory_c.IMPORTANT_MOMENT, "festive": ev.festive, "felt": felt})
-    said_of_self = None
-    if profile is not None and not getattr(profile, "masked", False):
-        summary, _tone, interests, sensitive = profile_parts(profile, texts)
-        if summary or interests or sensitive:
-            said_of_self = {"summary": excerpt(summary, 400) if summary else "",
-                            "interests": list(interests)[:10], "sensitive": list(sensitive)[:8]}
-    return {"beliefs": [_item(look, k) for k in beliefs], "souvenirs": [_item(look, k) for k in souvenirs],
-            "lies": [_item(look, k) for k in lies], "life": life, "self": said_of_self}
-
-
 # ── ce qu'elle lit d'elle ──
 
 
@@ -411,7 +338,7 @@ def reads(look: Look, who: Who) -> dict[str, Any]:
 
 def thread(look: Look, who: Who) -> dict[str, Any]:
     t = transcript_c.thread_table()
-    rows = _query(look, select(t.c.id, t.c.at, t.c.role, t.c.text, t.c.emotion, t.c.room, t.c.unanswered)
+    rows = query(look, select(t.c.id, t.c.at, t.c.role, t.c.text, t.c.emotion, t.c.room, t.c.unanswered)
                   .where(t.c.person.in_(sorted({who.person, *who.handles})))
                   .order_by(t.c.id.desc()).limit(THREAD_SHOWN))
     today = look.frame.local(look.now).date()
@@ -444,7 +371,7 @@ def pending(look: Look, who: Who) -> dict[str, Any]:
     promises = list(frame.get(memory_c.PROMISES_TO(person)) or ())
     if promises:
         v = memory_c.KNOWLEDGE
-        said_by_id = {k.id: k.text for k in _known(look, (v.c.id.in_([p.id for p in promises]),), len(promises))}
+        said_by_id = {k.id: k.text for k in known(look, (v.c.id.in_([p.id for p in promises]),), len(promises))}
         work = look.texts([p.text_ref for p in promises if p.text_ref])
         for p in sorted(promises, key=lambda p: p.due or 2**62)[:SHOWN]:
             due = f" — {look.day(p.due, all_day=p.all_day)}" if p.due else ""
@@ -467,86 +394,6 @@ def pending(look: Look, who: Who) -> dict[str, Any]:
     if check_in > now:
         out.append({"kind": "nouvelles", "text": f"Elle prendra de ses nouvelles {look.day(check_in)}", "tone": ""})
     return {"items": out}
-
-
-# ── son entourage ──
-
-
-#: les liens relus du graphe pour l'entourage de quelqu'un, au plus ; les entrées qu'elle en montre
-CIRCLE_READ = 512
-CIRCLE_SHOWN = 12
-#: ce que quelqu'un est pour elle se dit en tête d'une entrée dès qu'un lien existe (« pas encore de lien » se tait)
-BONDS = (social_c.ACQUAINTANCE, social_c.FRIEND, social_c.CLOSE)
-
-
-@dataclass(slots=True)
-class Tie:
-    """Ce qu'une croyance dit de l'entourage de quelqu'un : qui elle relie à la personne et les mots de chaque lien,
-    ceux qui l'ont dit (le graphe range une ligne par témoin), quand pour la dernière fois, et si c'est une famille
-    ou un couple."""
-
-    people: dict[str, list[str]] = field(default_factory=dict)
-    told_by: list[str] = field(default_factory=list)
-    at: int = 0
-    defining: bool = False
-
-
-def circle_said(look: Look, person: str) -> dict[int, Tie]:
-    """Les croyances qui disent un lien de l'entourage de quelqu'un, et ce que chacune en dit (``Tie``). Un lien
-    touche l'une de ses clés du registre (``identity.KEYS`` : un nom qu'on lui a relié, une clé du téléphone
-    comptent), qu'elle en soit le sujet ou l'autre. Il se lit dans le graphe durable (l'état de ``social`` n'en est
-    qu'un cache de travail), tant que sa mémoire tient encore la croyance d'où il vient ; qui est à l'autre bout se
-    lit par le registre aussi (``identity.KNOWN``). Un lien entre deux de ses propres clés ne fait pas d'elle son
-    entourage."""
-    frame = look.frame
-    mine = {person, *(frame.get(identity_c.KEYS(person)) or ())}
-    t, v = social_c.relations_table(), memory_c.KNOWLEDGE
-    held = select(v.c.id).where(v.c.status == memory_c.ACTIVE_STATUS)
-    rows = _query(look, social_c.links_touching(mine).where(t.c.item.in_(held))
-                  .order_by(t.c.item.desc(), t.c.subject, t.c.key).limit(CIRCLE_READ))
-    said: dict[int, Tie] = {}
-    for subject, item, payload in rows:
-        rel = social_c.known_relation(payload)
-        end = rel.other if subject in mine else subject
-        other = frame.get(identity_c.KNOWN(end)) or end
-        if end in mine or other == person:
-            continue
-        word = RELATION_FR.get(rel.kind, rel.kind)
-        if rel.status in RELATION_STATUS_FR:
-            word += f" ({RELATION_STATUS_FR[rel.status]})"
-        if rel.secret:
-            word += " · secret"
-        tie = said.setdefault(int(item), Tie())
-        words = tie.people.setdefault(other, [])
-        if word and word not in words:
-            words.append(word)
-        tie.told_by += [teller for teller in rel.told_by if teller and teller not in tie.told_by]
-        tie.at = max(tie.at, rel.at)
-        tie.defining = tie.defining or rel.kind in social_c.DEFINING
-    return said
-
-
-def circle(look: Look, who: Who) -> dict[str, Any]:
-    """L'entourage de quelqu'un (ADR 0357, 0358) : une entrée par croyance qui dit un lien (``circle_said``) — un lien
-    n'a pas de mots à lui. En tête d'une entrée, qui la phrase relie à la personne, la sorte du lien, et ce que
-    quelqu'un est pour elle quand elle le connaît ; dessous ses mots, comme sa mémoire les montre (``_item``), tous
-    ceux qui l'ont dite (un témoin de plus peut y avoir ajouté son lien), quand pour la dernière fois, et où la lire.
-    Famille et couple d'abord, puis le dernier dit. Montrer n'ouvre rien."""
-    frame = look.frame
-    said = circle_said(look, who.person)
-    beliefs = _known(look, (memory_c.KNOWLEDGE.c.id.in_(tuple(said)),), len(said)) if said else []
-    beliefs.sort(key=lambda k: (not said[k.id].defining, -said[k.id].at, -k.id))
-    entries = []
-    for k in beliefs[:CIRCLE_SHOWN]:
-        tie, people = said[k.id], []
-        for other, words in tie.people.items():
-            closeness = frame.get(social_c.CLOSENESS(other)) if is_identifiable(other) else ""
-            people.append({"name": look.name(other), "href": look.href(other), "kinds": words,
-                           "closeness": CLOSENESS_FR.get(closeness, "") if closeness in BONDS else ""})
-        tellers = [frame.get(identity_c.KNOWN(t)) or t for t in (*k.told_by, *tie.told_by) if t]
-        entries.append({**_item(look, k), "people": people, "told_by": look.who(tellers),
-                        "when": look.ago(tie.at or k.born_at), "href": render.href(Ref("event", str(k.id), ""))})
-    return {"entries": entries, "count": len(beliefs), "more": max(0, len(beliefs) - CIRCLE_SHOWN)}
 
 
 # ── ses comptes : ses boîtes, ses comptes Teams, ses services, ses partages ──
@@ -647,15 +494,6 @@ def account_tabs() -> dict[str, Callable[..., Any]]:
     return {first[0]: owned, **{tab: drawn(roles, tab) for tab, _label, roles in others}}
 
 
-@functools.cache
-def persons() -> tuple[PersonPart, ...]:
-    """La part de chaque domaine dans la fiche d'une personne, dans l'ordre des fiches. Lue à la demande, une fois :
-    la part d'un domaine importe un module de ce paquet (``common``), qui ne peut donc pas importer la sienne en
-    naissant."""
-    consoles = (part(d.console, "CONSOLE") for d in DOMAINS if d.console is not None)
-    return tuple(console.person for console in consoles if console.person is not None)
-
-
 def owned_parts() -> tuple[tuple[str, str, Callable[..., list[Any]]], ...]:
     """Ce que chaque domaine montre en sous-onglet de Comptes après les comptes des canaux (``PersonPart.owned`` : les
     services qu'elle a branchés), dans l'ordre des fiches."""
@@ -670,9 +508,9 @@ def every_tab() -> dict[str, Callable[..., Any]]:
 
 # ── le compte de ses onglets ──
 
-def _count(look: Look, query: Any) -> int:
+def _count(look: Look, q: Any) -> int:
     """Un ``COUNT`` ; une lecture en panne rend 0, qui tait le compte (jamais la fiche)."""
-    rows = _query(look, query)
+    rows = query(look, q)
     return int(rows[0][0]) if rows else 0
 
 
@@ -700,7 +538,7 @@ def tab_counts(look: Look, who: Who) -> dict[str, int]:
     frame, person = look.frame, who.person
     handles = sorted({person, *who.handles})
     t = transcript_c.thread_table()
-    known = call(memory_total, _store(look), frame, person, label="lecture")
+    known = call(memory_total, store(look), frame, person, label="lecture")
     held = _accounts(look, who)
     shared = shares(look, who)
     goals = state_slice(look, "goals")
@@ -798,6 +636,15 @@ class PersonOverview(Overview):
             return None
         look = Look.of(ui, DAY)
         return Markup(env.get_template("handmade/person/head.html").render(h=heading(look, who_of(look, key))))
+
+    def elsewhere(self, ui: UI, key: str, tab: str) -> str | None:
+        """Où mène sa fiche quand un domaine la dit mieux (``PersonPart.elsewhere``, ADR 0359 : une personne qu'elle
+        connaît seulement, sur sa fiche de l'annuaire) : le premier qui le dit, dans l'ordre des fiches."""
+        for p in persons():
+            there = p.elsewhere(ui, key, tab) if p.elsewhere is not None else None
+            if there:
+                return there
+        return None
 
     def hidden(self, ui: UI, key: str) -> Sequence[str]:
         """Ce que chaque domaine tait sur sa fiche (``PersonPart.hidden`` : Contacts, seulement pour qui en a)."""

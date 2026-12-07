@@ -11,6 +11,7 @@ import re
 from sqlalchemy import func, select
 
 from mika.app.handmade import person
+from mika.app.handmade.person import knowledge
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import others as others_c
@@ -485,7 +486,7 @@ def test_her_circle_shows_twelve_entries_and_counts_the_rest(world):  # noqa: F8
             [said(f"Adrien joue avec Ami{i} le jeudi.", "user_1", ("user_1", f"name:salon:ami{i}", "friend", "active"))
              for i in range(14)], emitter="memory", origin=Origin.GENESIS, correlation="test-entourage")
     client.portal.call(go)
-    assert len(entourage(client)) == person.CIRCLE_SHOWN == 12
+    assert len(entourage(client)) == knowledge.CIRCLE_SHOWN == 12
     page = html.unescape(client.get(PAGE).text)
     card = page[page.index('aria-labelledby="person-circle-title"'):page.index('aria-labelledby="person-thread-title"')]
     assert '<span class="person-count now-num">14</span>' in card and "et 2 autres" in card
@@ -519,6 +520,33 @@ def test_her_circle_names_everyone_who_said_the_belief(world):  # noqa: F811
     assert "dit par" in entry["foot"] and "user_2" in entry["foot"], entry["foot"]
     assert "pour elle" not in entry["foot"] and "pas encore de lien" not in html.unescape(client.get(PAGE).text).split(
         'aria-labelledby="person-circle-title"')[1].split('aria-labelledby="person-thread-title"')[0]
+
+
+def test_her_circle_says_a_phone_showed_it_never_that_the_sender_said_it(world):  # noqa: F811
+    """Une croyance qu'un téléphone lui a montrée (une clé du téléphone dans ``told_by``) se dit « montré par » la
+    personne du téléphone, jamais « dit par » l'expéditeur (ADR 0120, 0359) ; un expéditeur que le téléphone ne nomme
+    que par son numéro ne paraît pas sous sa clé brute."""
+    client, live, _ = world
+    bootstrap(client)
+    mum, nameless = "phone:a1b2c3d4e5f6:Maman", "phone:5f4303dc856e:"
+    shown = "Adrien appelle sa mère tous les dimanches."
+
+    async def go():
+        await live.kernel.mind.append([memory_c.BELIEVED.draft(
+            text=Content.of(shown), about=("user_1", mum), told_by=(mum, "user_1"),
+            relations=(memory_c.Relation(subject="user_1", other=mum, kind="family", status="active"),)),
+            memory_c.BELIEVED.draft(
+            text=Content.of("Adrien prête sa voiture à un voisin."), about=("user_1", nameless),
+            told_by=(nameless, "user_1"),
+            relations=(memory_c.Relation(subject="user_1", other=nameless, kind="acquaintance", status="active"),))],
+            emitter="memory", origin=Origin.GENESIS, correlation="test-entourage")
+    client.portal.call(go)
+    entries = {e["text"]: e for e in entourage(client)}
+    foot = entries[shown]["foot"].lower()
+    assert entries[shown]["people"] == {"maman": ["famille"]}
+    assert "montré par" in foot and "dit par" not in foot and "maman" not in foot, foot
+    assert all("montré par" in e["foot"] for e in entries.values())
+    assert nameless not in html.unescape(client.get(PAGE).text)
 
 
 def test_her_circle_drops_a_tie_whose_belief_was_denied(world):  # noqa: F811

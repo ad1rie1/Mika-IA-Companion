@@ -152,10 +152,14 @@ class Subjects:
             query = urlencode(dict(request.query_params))
             return RedirectResponse(subject_url(kind, head.key) + ("?" + query if query else ""),
                                     status_code=303)
-        tabs = self.ui.subject_tabs(kind, key)
         asked = request.query_params.get("onglet", "")
         # une vue d'ensemble dessinée à la main (ADR 0121) : le premier onglet, ouvert par défaut
         overview = self.ui.deps.overviews.get(kind) if isinstance(head, Head) else None
+        # une autre fiche la dit désormais (ADR 0359) : on y mène, sans rien lire ici
+        there = call(overview.elsewhere, self.ui, key, asked, label=f"renvoi {kind}") if overview is not None else None
+        if isinstance(there, str) and there:
+            return RedirectResponse(there, status_code=303)
+        tabs = self.ui.subject_tabs(kind, key)
         # sans ``slug``, elle ne dessine que des onglets (``tabs``) : pas de vue d'ensemble à elle
         shown = call(overview.render, self.ui, key, label=f"vue d'ensemble {kind}") \
             if overview is not None and overview.slug and asked in ("", overview.slug) else None
@@ -206,8 +210,9 @@ class Subjects:
                 shown, blocks = drawn_tab[0], list(drawn_tab[1])
             elif drawn_tab is not None and not isinstance(drawn_tab, Failed):
                 shown, blocks = drawn_tab, []
+        apart = overview.panel_params if overview is not None else ()
         context = {k: v for k, v in request.query_params.items() if k not in ("onglet", "flash", "page", "taille")
-                   and not is_page_param(k) and not k.startswith(("avant", "pg", "pile"))}
+                   and k not in apart and not is_page_param(k) and not k.startswith(("avant", "pg", "pile"))}
         tab_list, gear = self.tab_bar(request, kind, key, tabs, current, head, context)
         counts = call(overview.counts, self.ui, key, label=f"comptes {kind}") if overview is not None else {}
         if counts and not isinstance(counts, Failed):  # combien chaque onglet en compte, en petit (la maquette)
@@ -233,6 +238,15 @@ class Subjects:
         actions = self.pages.head_actions(request, kind=kind, subject=key) \
             if not isinstance(head, Head) or (head.automatic_actions and
                 (not head.action_tabs or current is not None and current.name in head.action_tabs)) else []
+        # son panneau dans la barre de titre (``Overview.panel``), et les actions qu'il dit autrement
+        panel = call(overview.panel, self.ui, key, dict(request.query_params),
+                     Forms({}, lambda rendered, subject: self.pages.slot_forms(request, rendered, subject),
+                           self.ui.csrf(request)), label=f"panneau {kind}") if overview is not None else None
+        if isinstance(panel, Failed):
+            panel = None
+        dropped = call(overview.dropped, self.ui, key, label=f"actions retirées {kind}") if overview is not None else ()
+        if dropped and not isinstance(dropped, Failed):
+            actions = [a for a in actions if a.get("key") not in dropped]
         title = head.title if isinstance(head, Head) else key
         if spec.forgettable:
             actions.append(forget_form(self.ui, request, kind, key, title))
@@ -266,7 +280,7 @@ class Subjects:
             fiche_scripts=() if overview is None or shown is None else overview.scripts if current is None
             else overview.tab_scripts,
             tabs_more=tabs_more, tabs_more_title=overview.folded_title if overview is not None else "",
-            filters=current.typed if current is not None else (), head_actions=actions, subject=key,
+            filters=current.typed if current is not None else (), head_actions=actions, head_extra=panel, subject=key,
             console_blocks=current is not None and current.owner in self.ui.deps.plain_owners,
             keep=(("onglet", current.name),) if current is not None else ())
 

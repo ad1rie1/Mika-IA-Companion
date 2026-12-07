@@ -1,0 +1,27 @@
+{# L'entourage de quelqu'un (ADR 0357, 0358) : une entrée par croyance qui dit un lien, en pleine largeur. La fiche
+   d'une personne et celle de l'annuaire d'une personne qu'elle connaît seulement (ADR 0359) la montrent pareil ;
+   ``C`` : ce que lit ``app/handmade/person/knowledge.py::circle`` (``None`` : sa lecture a échoué), ``of`` : « de
+   Léa ». « montré par » : un élément qu'un téléphone a montré reste à qui l'a montré (ADR 0120). #}
+{% from "handmade/shared/macros.html" import people, failed %}
+{% macro circle_card(C, of) %}
+<section class="now-card person-list" aria-labelledby="person-circle-title">
+  <header class="now-card-head"><h2 id="person-circle-title">L'entourage {{ of }}</h2>{% if C and C.count %}<span class="person-count now-num">{{ C.count }}</span>{% endif %}</header>
+  {% if C and C.entries %}
+  <ul class="person-entries dense person-circle">
+    {% for e in C.entries %}
+    <li>
+      <p class="person-circle-who">{% for o in e.people %}<span class="person-circle-one">{% if o.href %}<a href="{{ o.href }}"><b>{{ o.name }}</b></a>{% else %}<b>{{ o.name }}</b>{% endif %}{% for k in o.kinds %}<span class="now-tag">{{ k }}</span>{% endfor %}{% if o.closeness %}<span class="now-muted">· pour elle : {{ o.closeness }}</span>{% endif %}</span>{% endfor %}</p>
+      <div class="person-entry-text">{{ e.text }}</div>
+      <div class="person-entry-foot">
+        <p class="person-entry-facts">{% if e.told_by %}<span><span class="k">{{ e.told_word }}</span> {{ people(e.told_by) }}</span>{% elif e.told_word == "montré par" %}<span><span class="k">montré par</span> un téléphone</span>{% elif e.origin %}<span><span class="k">d'où</span> {{ e.origin }}</span>{% endif %}{% if e.tag %}<span><span class="k">sensibilité</span> <span class="{{ e.tone }}">{{ e.tag }}</span></span>{% endif %}<span><span class="k">quand</span> {{ e.when }}</span></p>
+        <div class="person-entry-more"><a href="{{ e.href }}">La croyance →</a></div>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if C.more %}<p class="now-muted now-after">et {{ C.more }} autre{{ 's' if C.more > 1 }}</p>{% endif %}
+  <p class="person-meta person-circle-note">Les liens qu'on lui a racontés, lus dans les deux sens : une entrée par croyance qui en dit un. Un lien n'a pas de mots à lui : il part avec la croyance qui le porte (démentie, remplacée, oubliée). Chacun reste à qui l'a dit : montrer ici n'ouvre rien.</p>
+  {% elif C %}<p class="now-empty">Personne de son entourage ne lui a été raconté.</p>
+  {% else %}{{ failed("son entourage") }}{% endif %}
+</section>
+{% endmacro %}

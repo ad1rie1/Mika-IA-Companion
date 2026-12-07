@@ -42,6 +42,7 @@ from mika.app.domains.contacts.console.directory import (
     port_of,
     short,
 )
+from mika.app.domains.contacts.console.known import dropped
 from mika.app.handmade import Look, excerpt
 from mika.app.handmade import blocks as drawn_blocks
 from mika.app.handmade.subjects.parts import safely
@@ -359,6 +360,11 @@ class ContactFiche(Overview):
         notes = safely(lambda: port.notes(sheet.id), "ce qu'elle sait d'un contact", []) if port is not None else []
         return {"identifiants": len(sheet.identifiers), "membres": len(sheet.members),
                 "vues": len(_places(sheet)), "savoir": len(notes or ())}
+
+    def dropped(self, ui: UI, key: str) -> Sequence[str]:
+        """« Réunir avec… » quitte la fiche d'une personne qu'elle connaît seulement : « C'est la même personne
+        que… » le dit (ADR 0359)."""
+        return dropped(ui, sheet_of(ui, key))
 
     def hidden(self, ui: UI, key: str) -> Sequence[str]:
         """Une personne n'a pas de membres : l'onglet n'est qu'aux organisations ; une organisation n'a pas de

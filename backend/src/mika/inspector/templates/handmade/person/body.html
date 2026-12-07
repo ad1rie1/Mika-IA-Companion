@@ -1,6 +1,7 @@
 {# Le corps de la page d'une personne : rendu dans la page, puis relu seul par handmade/live.js (le fragment). La personne
    se nomme toujours par son nom (jamais « il » ni « elle »). Aucun style en ligne (CSP). #}
 {% from "handmade/shared/macros.html" import bar, people, failed %}
+{% from "handmade/person/_circle.html" import circle_card %}
 <span hidden data-now-stamp>{{ now.stamp }}</span>
 {% set name = now.name %}
 
@@ -163,27 +164,7 @@
 </div>
 
 {# ── Son entourage : une entrée par croyance qui dit un lien (ADR 0358), en pleine largeur ── #}
-<section class="now-card person-list" aria-labelledby="person-circle-title">
-  {% set C = now.circle %}
-  <header class="now-card-head"><h2 id="person-circle-title">L'entourage {{ now.of }}</h2>{% if C and C.count %}<span class="person-count now-num">{{ C.count }}</span>{% endif %}</header>
-  {% if C and C.entries %}
-  <ul class="person-entries dense person-circle">
-    {% for e in C.entries %}
-    <li>
-      <p class="person-circle-who">{% for o in e.people %}<span class="person-circle-one">{% if o.href %}<a href="{{ o.href }}"><b>{{ o.name }}</b></a>{% else %}<b>{{ o.name }}</b>{% endif %}{% for k in o.kinds %}<span class="now-tag">{{ k }}</span>{% endfor %}{% if o.closeness %}<span class="now-muted">· pour elle : {{ o.closeness }}</span>{% endif %}</span>{% endfor %}</p>
-      <div class="person-entry-text">{{ e.text }}</div>
-      <div class="person-entry-foot">
-        <p class="person-entry-facts">{% if e.told_by %}<span><span class="k">dit par</span> {{ people(e.told_by) }}</span>{% elif e.origin %}<span><span class="k">d'où</span> {{ e.origin }}</span>{% endif %}{% if e.tag %}<span><span class="k">sensibilité</span> <span class="{{ e.tone }}">{{ e.tag }}</span></span>{% endif %}<span><span class="k">quand</span> {{ e.when }}</span></p>
-        <div class="person-entry-more"><a href="{{ e.href }}">La croyance →</a></div>
-      </div>
-    </li>
-    {% endfor %}
-  </ul>
-  {% if C.more %}<p class="now-muted now-after">et {{ C.more }} autre{{ 's' if C.more > 1 }}</p>{% endif %}
-  <p class="person-meta person-circle-note">Les liens qu'on lui a racontés, lus dans les deux sens : une entrée par croyance qui en dit un. Un lien n'a pas de mots à lui : il part avec la croyance qui le porte (démentie, remplacée, oubliée). Chacun reste à qui l'a dit : montrer ici n'ouvre rien.</p>
-  {% elif C %}<p class="now-empty">Personne de son entourage ne lui a été raconté.</p>
-  {% else %}{{ failed("son entourage") }}{% endif %}
-</section>
+{{ circle_card(now.circle, now.of) }}
 
 {# ── Leurs derniers mots ─────────────────────────────────────────────────── #}
 <section class="now-card" aria-labelledby="person-thread-title">

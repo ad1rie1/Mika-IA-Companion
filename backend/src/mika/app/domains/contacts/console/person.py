@@ -29,6 +29,7 @@ from mika.app.domains.contacts.console.directory import (
     place_name,
     port_of,
 )
+from mika.app.domains.contacts.console.known import phone_name
 from mika.app.domains.contacts.console.subject import detach_forms, sheet_of, tiles_of
 from mika.app.domains.domain import PersonPart
 from mika.app.handmade import Look
@@ -190,7 +191,9 @@ PERSON_PART = PersonPart(
     tabs={"adresses": identifies, "contacts": contacts},
     counts={"adresses": _identifiers, "contacts": _contacts}, hidden=hidden,
     # la feuille de l'annuaire (« Ce qui l'identifie », « Contacts ») ; ``personnes.css``, la fiche la charge déjà
-    styles=("handmade/personnes_annuaire.css",))
+    styles=("handmade/personnes_annuaire.css",),
+    # un expéditeur que le téléphone ne nomme que par son numéro : le nom de sa fiche (son entourage, ADR 0359)
+    name=phone_name)
 
 
 __all__ = ["PERSON_PART", "contacts", "contacts_count", "hidden", "identifies", "linked_sheets"]

@@ -725,9 +725,10 @@ def sheets_of(held: Sequence[Held], phones: dict[str, list[str]]) -> list[tuple[
     return out
 
 
-def _rank(key: str) -> tuple[bool, int, str]:
+def key_rank(key: str) -> tuple[bool, int, str]:
     """L'ordre où une clé devient celle de la personne : un expéditeur du téléphone d'abord (son nom est celui que
-    le téléphone écrit), puis le nom le plus long, puis la clé."""
+    le téléphone écrit), puis le nom le plus long, puis la clé. La fiche de l'annuaire d'une personne qu'elle connaît
+    seulement prend pour racine celle de sa clé la mieux rangée (ADR 0359)."""
     return (not key.startswith(PHONE_PREFIX), -len(known_label(key)), key)
 
 
@@ -771,13 +772,13 @@ def _edge(s: IdentityState, where: dict[str, set[int]], contact: int,
           groups: dict[str, list[str]]) -> tuple[str, str] | None:
     """La première liaison possible entre deux personnes connues qu'une fiche réunit : la clé libre de l'une (sa
     racine) vers une clé de l'autre que la fiche tient."""
-    roots = sorted(groups, key=_rank)
+    roots = sorted(groups, key=key_rank)
     for i, main in enumerate(roots):
         for other in roots[i + 1:]:
             for name, into in ((other, main), (main, other)):
                 if where.get(name) and contact not in where[name]:
                     continue  # sa clé libre est sur une autre fiche : l'annuaire ne les tient pas ensemble
-                target = into if into in groups[into] else sorted(groups[into], key=_rank)[0]
+                target = into if into in groups[into] else sorted(groups[into], key=key_rank)[0]
                 if joinable(s, name, target):
                     return name, target
     return None

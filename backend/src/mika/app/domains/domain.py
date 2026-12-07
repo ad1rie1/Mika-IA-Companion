@@ -363,6 +363,13 @@ class PersonPart:
     #: Comptes, après ceux des canaux — (son ancre, son nom, ``held(look, who)``), où ``held`` rend ses lignes, que le
     #: gabarit de Comptes dessine sous cette ancre ; elles comptent dans Comptes, et le montrent à qui n'a pas de boîte
     owned: tuple[str, str, Callable[..., list[Any]]] | None = None
+    #: une fiche à lui qui dit mieux cette personne (ADR 0359 : celle de l'annuaire, pour une personne qu'elle connaît
+    #: seulement) : ``elsewhere(ui, key, tab)`` rend l'adresse où mène la fiche de cet onglet (vide : sa vue
+    #: d'ensemble), ``None`` : la fiche reste la sienne
+    elsewhere: Callable[..., str | None] | None = None
+    #: le nom qu'il donne à une clé que le registre ne nomme pas (un expéditeur que le téléphone ne nomme que par son
+    #: numéro) : ``name(look, key)`` ; vide : il n'en sait rien
+    name: Callable[..., str] | None = None
 
 
 @dataclass(frozen=True, slots=True)
