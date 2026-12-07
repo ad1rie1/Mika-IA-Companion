@@ -11,7 +11,7 @@ qu'on sait d'elle, son visage, sa VRM. Et la connexion (`src/main.ts`, `src/logi
 | La connexion | `src/main.ts`, `src/login/`, `src/network/api.ts` |
 | Protocole | `backend/docs/protocole-chat.md` (§ 1, § 2 : s'authentifier, ouvrir la connexion) ; `backend/docs/protocole-moi.md` (§ 2) |
 | Maquette | `maquette/maquette.js`, `maquette/maquette.css`, `maquette/mika-vrm.js` |
-| Décisions | 0065, 0067, 0187, 0252, 0306, 0309, 0319, 0338, 0350 |
+| Décisions | 0065, 0067, 0187, 0252, 0306, 0309, 0319, 0338, 0350, 0352 |
 
 ## Les règles à ne pas casser
 
@@ -68,7 +68,7 @@ Le chat et les trames écrivent dans le store des signaux (`store.ts::MikaCue`) 
 | Signal | D'où | Ce qu'elle fait |
 |---|---|---|
 | `felt` | une `speech` (`said`), un `emotion_update` (une dérive) | le visage montre l'émotion et son mélange ; une réplique peut porter un geste, une dérive une posture (`src/mika/avatar/gestures.ts`) |
-| `say` | chaque bulle de sa réponse, quand elle paraît (ni une pensée, ni le mode pro, ni le secours d'un échec) | la bouche prononce la bulle, la tête bat ses temps forts, `[LAUGH]` et `[SIGH]` deviennent un rire ou un soupir ; sa VRM sous tes yeux, la bulle suivante attend qu'elle ait fini (`src/mika/avatar/utterance.ts`) |
+| `say` | chaque bulle de sa réponse, quand elle paraît (ni une pensée, ni le mode pro, ni le secours d'un échec) | la bouche prononce la bulle, la tête bat ses temps forts, elle prend son souffle avant chaque proposition, `[LAUGH]` devient un rire (un mouvement) et `[SIGH]` un soupir (son souffle) ; sa VRM sous tes yeux, la bulle suivante attend qu'elle ait fini (`src/mika/avatar/utterance.ts`) |
 | `read` | ton message envoyé | elle se tait (le reste de sa réponse se montre d'un coup), le lit, les yeux baissés, puis hoche la tête |
 | `listen` | ta frappe | elle te regarde, sans détourner les yeux |
 | `greet` | le retour sur la page (`greeting.ts`) | un coucou à la mesure de ton absence, un hochement si elle est blessée, fâchée ou fatiguée ; le portrait « wave » |
@@ -83,3 +83,8 @@ pose se calcule dans le repère d'un VRM 1.0 et passe à la fin.
 Rien ne saute (ADR 0350) : un mouvement qui en interrompt un autre part de la pose affichée, un fondu s'allonge quand
 le bras a un long chemin à faire (`animator.ts`), la tête bat les temps forts par des ressorts (`spring.ts`), et une
 bouche que l'émotion ouvre, un rire par exemple, se referme en sourire quand elle se tait (`faceDriver.ts`).
+
+Elle ne s'arrête jamais tout à fait (ADR 0352) : `src/mika/avatar/overlays.ts` pose sur le mouvement son souffle
+(jamais deux cycles pareils, une prise d'air pour parler, les soupirs) et la vie de son corps (une dérive lente, des
+changements d'appui, de petites réinstallations ; presque rien endormie). `vrm.ts` les compose avant l'attention et
+le port de tête, dans l'ordre d'Android.

@@ -17,6 +17,8 @@ const manifest = parseClipManifest({
     gesture_wave: { category: "gesture" },
     gesture_nod: { category: "gesture" },
     gesture_think: { category: "gesture", loop: true, hold: [3.5, 5.5] },
+    gesture_laugh: { category: "gesture" },
+    gesture_sigh: { category: "gesture" },
   },
 });
 const library = new Map<string, MotionClip>();
@@ -116,5 +118,76 @@ describe("les temps forts de la parole sur la tête (director.ts, jumeau de Spee
     expect(tilted).toBeGreaterThan(0.03);
     const later = run(d, 4);
     expect(Math.abs(later.head.roll)).toBeLessThan(0.01);
+  });
+});
+
+describe("son souffle et la vie de son corps (director.ts, overlays.ts)", () => {
+  /** Laisse passer le temps jusqu'à ce que ses poumons soient vides (la pause après l'expiration). */
+  function untilEmpty(d: AvatarDirector): void {
+    for (let k = 0; k < 60 * 12 && d.frame(1 / 60).breath > 0.03; k++);
+  }
+  /** Le plus plein et le plus vide de ses poumons sur `seconds` secondes, et les mouvements joués. */
+  function watch(d: AvatarDirector, seconds: number): { max: number; min: number; clips: Set<string | null> } {
+    let max = -Infinity;
+    let min = Infinity;
+    const clips = new Set<string | null>();
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      const f = d.frame(1 / 60);
+      max = Math.max(max, f.breath);
+      min = Math.min(min, f.breath);
+      clips.add(playing(d));
+    }
+    return { max, min, clips };
+  }
+
+  it("à chaque image, le souffle et la vie se posent sur le mouvement, jamais sur les hanches", () => {
+    const d = withClips(director());
+    const f = run(d, 1);
+    const bones = new Set(f.body.map((t) => t.bone));
+    for (const b of ["spine", "chest", "neck", "leftShoulder", "rightShoulder", "leftHand"]) expect(bones.has(b), b).toBe(true);
+    expect(bones.has("hips")).toBe(false);
+    // sans mouvements non plus, elle respire
+    expect(run(director(), 1).body.length).toBeGreaterThan(0);
+  });
+
+  it("elle prend son souffle avant de parler, puis les mots le vident", () => {
+    const d = withClips(director());
+    untilEmpty(d);
+    // une seule proposition : une seule prise d'air, au début
+    const text = "On y va maintenant et on verra bien ce que cela donne";
+    d.say(text, text, false);
+    const caught = watch(d, 0.4);
+    expect(caught.max).toBeGreaterThan(0.5);
+    const after = run(d, 1.2).breath;
+    expect(after).toBeLessThan(caught.max - 0.1);
+    expect(after).toBeGreaterThan(0.2);
+  });
+
+  it("un [SIGH] est un soupir de son souffle, pas un mouvement ; un [LAUGH] reste un rire", () => {
+    const d = withClips(director());
+    untilEmpty(d);
+    d.say("Bon. On y va.", "[SIGH] Bon. On y va.", false);
+    const sigh = watch(d, 4.5);
+    // la grande inspiration dépasse un souffle plein, le relâchement passe sous le vide
+    expect(sigh.max).toBeGreaterThan(1.5);
+    expect(sigh.min).toBeLessThan(-0.1);
+    expect(sigh.clips.has("gesture_sigh")).toBe(false);
+
+    const l = withClips(director());
+    l.say("Ah oui, carrément !", "Ah [LAUGH] oui, carrément !", false);
+    expect(watch(l, 1.5).clips.has("gesture_laugh")).toBe(true);
+  });
+
+  it("un murmure à elle-même ne soupire pas", () => {
+    const d = withClips(director());
+    untilEmpty(d);
+    d.say("Bon. On y va.", "[SIGH] Bon. On y va.", true);
+    expect(watch(d, 4.5).max).toBeLessThan(1.3);
+  });
+
+  it("endormie, elle respire encore, plus profondément", () => {
+    const d = withClips(director());
+    d.setSleepPhase("deep_sleep");
+    expect(watch(d, 30).max).toBeGreaterThan(1.1);
   });
 });

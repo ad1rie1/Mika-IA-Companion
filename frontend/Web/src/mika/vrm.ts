@@ -310,8 +310,8 @@ export function startVrm(corner: MikaCorner, store: MikaStore, urls: readonly st
 
   /**
    * Pose le squelette : le mouvement (orientations monde, repère VRM 1.0) ramené en rotations locales, fondu depuis
-   * l'attente procédurale à son arrivée ; puis les couches (la tête vers la personne, le souffle, le port de tête) ;
-   * puis, pour un VRM 0.x, le demi-tour.
+   * l'attente procédurale à son arrivée ; puis les couches, dans l'ordre d'Android (le souffle et la vie, la tête vers
+   * la personne, le port de tête et ses temps forts) ; puis, pour un VRM 0.x, le demi-tour.
    */
   function pose(dt: number, body: Pose | null, extra?: ReturnType<AvatarDirector["frame"]>): void {
     if (body) clipWeight = Math.min(1, clipWeight + dt / 0.6);
@@ -337,6 +337,8 @@ export function startVrm(corner: MikaCorner, store: MikaStore, urls: readonly st
       }
     }
     if (extra) {
+      // le souffle et la vie du corps, composés sur le mouvement (`avatar/overlays.ts`)
+      for (const b of extra.body) turn(b.bone as VRMHumanBoneName, b.pitch, b.yaw, b.roll);
       // la tête vers la personne, mesurée dans la tête telle que le mouvement l'a posée (avant toute couche)
       const look = attention.update(dt, extra.attention ? viewerInHead() : null, extra.attention);
       const neck = rig.some((r) => r.bone === "neck") ? NECK_SHARE : 0;
@@ -370,10 +372,6 @@ export function startVrm(corner: MikaCorner, store: MikaStore, urls: readonly st
 
   let t = 0;
   function layers(f: ReturnType<AvatarDirector["frame"]>): void {
-    // le souffle : la poitrine se soulève (moins quand le mouvement respire déjà)
-    const amp = clipWeight >= 1 ? 0.006 : 0.014;
-    turn("chest", -(f.breath - 0.5) * amp * 2, 0, 0);
-    turn("spine", -(f.breath - 0.5) * amp, 0, 0);
     // la tête : ce que le metteur en scène veut, et un léger balancement sans mouvement
     const still = 1 - clipWeight;
     const yaw = f.head.yaw + Math.sin(t * 0.47) * 0.04 * still;

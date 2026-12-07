@@ -6,18 +6,19 @@
  *  - son humeur (`feel`) : une réplique peut déclencher un geste, une dérive change seulement la posture
  *    (`gestures.ts`, ADR 0067) ; le visage la montre toujours (`FaceDriver`) ;
  *  - une bulle qu'elle dit (`say`) : sa bouche la prononce au rythme d'une parole posée, sa tête bat les temps
- *    forts, ses `[LAUGH]` et `[SIGH]` deviennent un rire ou un soupir quand la parole y arrive ; la bulle suivante
- *    l'interrompt (ce qu'on voit est ce qu'elle dit) ;
+ *    forts, elle prend son souffle avant chaque proposition, un `[LAUGH]` devient un rire (un mouvement), un `[SIGH]`
+ *    un soupir (son souffle) quand la parole y arrive ; la bulle suivante l'interrompt (ce qu'on voit est ce qu'elle
+ *    dit) ;
  *  - le message qu'on vient d'envoyer (`read`) : elle le lit, les yeux baissés, puis hoche la tête ;
  *  - la frappe de la personne (`listen`) : elle la regarde ;
  *  - « Mika écrit… » (`setReplyPending`) : le regard part en haut et de côté, et si cela dure, la main au menton ;
  *  - les retrouvailles (`greet`) : un coucou ou un hochement ;
  *  - son sommeil et son énergie : les yeux fermés, la tête basse ; fatiguée, des bâillements.
  *
- * Ce qu'il rend, à chaque image (`frame`) : la pose du corps (les mouvements de l'atelier, `null` sans eux), un port
- * de tête à ajouter (tangage > 0 baisse le menton, lacet > 0 tourne vers SA gauche, roulis > 0 penche le haut vers
- * sa droite), ce que la tête doit à son attention (`attention.ts`, que `vrm.ts` mesure), le regard, et les poids des
- * morphoses du visage.
+ * Ce qu'il rend, à chaque image (`frame`) : la pose du corps (les mouvements de l'atelier, `null` sans eux), le
+ * souffle et la vie à composer dessus (`overlays.ts`), un port de tête à ajouter (tangage > 0 baisse le menton,
+ * lacet > 0 tourne vers SA gauche, roulis > 0 penche le haut vers sa droite), ce que la tête doit à son attention
+ * (`attention.ts`, que `vrm.ts` mesure), le regard, et les poids des morphoses du visage.
  */
 import { AROUSAL as AROUSAL_OF } from "./affect";
 import { Animator } from "./animator";
@@ -26,8 +27,9 @@ import { BodyMachine, SLEEP_YAWN_CLIP } from "./bodyMachine";
 import { EMPTY_MANIFEST, type ClipManifest } from "./clipManifest";
 import type { FaceDriver } from "./faceDriver";
 import { CUE_GESTURE, decideGesture } from "./gestures";
+import { AWAKE, BreathingOverlay, LifeOverlay, lifeNoise, SLEEP_PHASES, type BodyState, type Turn } from "./overlays";
 import { baseName, type MotionClip, type Pose } from "./motionClip";
-import { cues as speechCues, plan as speechPlan, type BeatKind, type SpeechBeat } from "./speechBeats";
+import { cues as speechCues, plan as speechPlan, type BeatKind, type SpeechBeat, type SpeechCueKind } from "./speechBeats";
 import { DampedSpring } from "./spring";
 import { charsPerSecond, SPEECH_TAIL_S } from "./utterance";
 
@@ -57,7 +59,9 @@ export interface Frame {
   /** Ce que sa tête doit à son regard (`attention.ts`) ; `null` endormie. */
   attention: AttentionIntent | null;
   gaze: Gaze;
-  /** Le gonflement de la poitrine, 0…1, une fois le mouvement posé (sans mouvement, il porte tout le souffle). */
+  /** Le souffle et la vie du corps (`overlays.ts`) : de petits deltas par os, à composer dans l'ordre sur le mouvement. */
+  body: readonly Turn[];
+  /** Le remplissage des poumons, 0 (vides) … 1 (pleins) ; un soupir passe au-delà. */
   breath: number;
   morphs: ReadonlyMap<string, number>;
 }
@@ -75,6 +79,8 @@ export const LISTENING_HOLD_S = 2.5;
  */
 export const THINK_GESTURE_AFTER_S = 3;
 const THINK_CLIP = "gesture_think";
+/** Le seul jeton de voix qui joue un mouvement : `[SIGH]` et `[BREATH]` passent par son souffle, comme sur Android. */
+const LAUGH_CLIP = CUE_GESTURE.laugh ?? "gesture_laugh";
 /** Au-delà, une réponse qui ne vient pas n'est plus une réflexion (`AttentionDirector.THINKING_MAX_S`). */
 export const THINKING_MAX_S = 90;
 /** Un salut venu avant ses mouvements se joue encore s'ils arrivent dans ce délai (s). */
@@ -146,6 +152,8 @@ const BROW_DECAY = 3.2;
 /** Le hochement « j'ai lu » et ses sourcils. */
 const ACK_NOD = 0.04;
 const ACK_BROW = 0.35;
+/** Les temps forts qui viennent avec une prise d'air. */
+const CATCH: ReadonlySet<BeatKind> = new Set<BeatKind>(["phrase_start", "pause"]);
 
 interface Speech {
   text: string;
@@ -155,8 +163,10 @@ interface Speech {
   inner: boolean;
   beats: SpeechBeat[];
   nextBeat: number;
-  /** Les gestes de voix (`[LAUGH]`, `[SIGH]`), à leur caractère dans `text`. */
-  gestures: Array<{ at: number; clip: string }>;
+  /** Les jetons de voix (`[LAUGH]`, `[SIGH]`, `[BREATH]`), à leur caractère dans `text`. */
+  cues: Array<{ at: number; kind: SpeechCueKind }>;
+  /** On ne commence pas à parler les poumons vides : le premier temps fort prend une inspiration, quel qu'il soit. */
+  firstBreath: boolean;
   cursor: number;
 }
 
@@ -181,6 +191,12 @@ export class AvatarDirector {
   /** Un salut demandé avant l'arrivée des mouvements, et quand. */
   private pendingGreeting: { greeting: "wave" | "nod"; at: number } | null = null;
 
+  // le souffle et la vie du corps, posés sur le mouvement
+  private readonly breathing: BreathingOverlay;
+  private readonly life: LifeOverlay;
+  private readonly turns: Turn[] = [];
+  private readonly body: BodyState = { phase: AWAKE, arousal: 0, fatigue: 0, speaking: false };
+
   // le port de tête : les temps forts de la parole et l'acquiescement, dans des ressorts
   private readonly nodPitch = new DampedSpring(11, 0.5);
   private readonly nodYaw = new DampedSpring(8, 0.6);
@@ -193,6 +209,9 @@ export class AvatarDirector {
   private questionSide = 1;
   private emphasis = 0;
   private question = 0;
+  /** Le mouvement continu de la parole sur la tête : son gain, adouci, et la mesure de la réplique en cours. */
+  private talk = 0;
+  private talkScale = 1;
   /** Le port de tête qu'elle tient : baissée endormie, penchée en composant. */
   private restPitch = 0;
   private restRoll = 0;
@@ -211,6 +230,8 @@ export class AvatarDirector {
     private readonly random: () => number = Math.random,
   ) {
     this.machine = new BodyMachine(EMPTY_MANIFEST, () => undefined, this.animator, random);
+    this.breathing = new BreathingOverlay(random);
+    this.life = new LifeOverlay(random);
   }
 
   /** Le mouvement que le corps joue (son nom, `~m` pour un miroir), ou `null`. */
@@ -312,16 +333,16 @@ export class AvatarDirector {
     this.endSpeech();
     this.readingLeft = 0;
     this.releaseThought();
-    const gestures: Speech["gestures"] = [];
+    const cues: Speech["cues"] = [];
     if (!inner) {
+      // un murmure à elle-même ne joue pas ses jetons ; le jeton est ramené dans le texte qu'on lit : ce qui le
+      // précède, sans ses propres jetons
       for (const cue of speechCues(raw)) {
-        const clip = CUE_GESTURE[cue.kind];
-        // le jeton ramené dans le texte qu'on lit : ce qui le précède, sans ses propres jetons
-        if (clip) gestures.push({ at: Math.min(text.length, visibleLength(raw.slice(0, cue.at))), clip });
+        cues.push({ at: Math.min(text.length, visibleLength(raw.slice(0, cue.at))), kind: cue.kind });
       }
     }
     const cps = charsPerSecond(text.length);
-    this.speech = { text, cps, t: 0, inner, beats: speechPlan(text), nextBeat: 0, gestures, cursor: -1 };
+    this.speech = { text, cps, t: 0, inner, beats: speechPlan(text), nextBeat: 0, cues, firstBreath: true, cursor: -1 };
     this.machine.setSpeaking(true);
     this.face?.setSpeaking(true);
     this.face?.startSpeech(text, 1000 / cps);
@@ -360,25 +381,36 @@ export class AvatarDirector {
     this.updateYawn(dt);
     this.machine.update(dt);
     const pose = this.hasClips && this.machine.currentClip !== null ? this.animator.update(dt) : null;
+    const body = this.updateBody(dt);
     const head = this.updateHead(dt);
     const gazeShift = this.updateGaze(dt);
     this.face?.noteGazeShift(gazeShift);
     this.face?.setSpeechBeat(this.emphasis, this.question);
     const morphs = this.face?.update(dt) ?? EMPTY_MORPHS;
     const asleep = this.sleepPhase !== "awake";
-    // le souffle : plus lent et plus profond endormie, plus court quand elle s'emballe
-    const rate = asleep ? 0.9 : 1.6 + 0.6 * Math.max(0, this.arousal);
-    const breath = 0.5 + 0.5 * Math.sin(this.clock * rate);
     const attention = asleep
       ? null
       : { contact: this.contact * this.gaze.onViewer, offset: { yaw: this.gaze.yaw, pitch: this.gaze.pitch } };
-    return { pose, head, attention, gaze: this.gaze, breath, morphs };
+    return { pose, body, breath: this.breathing.fill, head, attention, gaze: this.gaze, morphs };
   }
 
   // ── interne ───────────────────────────────────────────────────────
 
   private get arousal(): number {
     return (AROUSAL_OF[this.mood.emotion] ?? 0) * this.mood.intensity;
+  }
+
+  /** Le souffle puis la vie : ce qu'un corps ne cesse jamais de faire, sur ce que joue le mouvement. */
+  private updateBody(dt: number): readonly Turn[] {
+    const b = this.body;
+    b.phase = SLEEP_PHASES.has(this.sleepPhase) ? this.sleepPhase : AWAKE;
+    b.arousal = this.arousal;
+    b.fatigue = this.fatigue;
+    b.speaking = this.speech !== null;
+    this.turns.length = 0;
+    this.breathing.update(dt, b, this.turns);
+    this.life.update(dt, b, this.turns);
+    return this.turns;
   }
 
   private endSpeech(): void {
@@ -395,10 +427,12 @@ export class AvatarDirector {
     s.t += dt;
     const cursor = Math.min(s.text.length, Math.floor(s.t * s.cps));
     this.face?.seekSpeech(cursor);
-    // les gestes de voix franchis pas à pas
+    // les jetons de voix franchis pas à pas : un rire est un mouvement, un soupir et une prise d'air sont son souffle
     if (cursor - s.cursor >= 1 && cursor - s.cursor <= MAX_CUE_STEP) {
-      for (const g of s.gestures) {
-        if (g.at > s.cursor && g.at <= cursor) this.machine.requestGesture(g.clip);
+      for (const c of s.cues) {
+        if (c.at <= s.cursor || c.at > cursor) continue;
+        if (c.kind === "laugh") this.machine.requestGesture(LAUGH_CLIP);
+        else this.breathing.request(c.kind === "sigh" ? "sigh" : "catch");
       }
     }
     // les temps forts : la tête bat les mots appuyés, se lève sur une question, se pose sur la fin
@@ -420,6 +454,9 @@ export class AvatarDirector {
     const s = Math.min(1, Math.max(0, b.strength)) * scale;
     this.nodPitch.kick(NOD[b.kind] * s);
     this.emphasis = Math.min(1, Math.max(this.emphasis, (BROW[b.kind] ?? 0) * s));
+    const speech = this.speech;
+    if (CATCH.has(b.kind) || speech?.firstBreath) this.breathing.request("catch");
+    if (speech) speech.firstBreath = false;
     switch (b.kind) {
       case "emphasis":
         this.nodYaw.kick((this.random() < 0.5 ? -1 : 1) * 0.02 * s);
@@ -499,9 +536,14 @@ export class AvatarDirector {
       }
     }
     if (!this.speech) this.yawHold += (0 - this.yawHold) * Math.min(1, dt * 0.8);
-    const pitch = this.nodPitch.step(dt, this.pitchHold);
-    const yaw = this.nodYaw.step(dt, this.yawHold);
-    const roll = this.nodRoll.step(dt, this.rollHold);
+    // le mouvement continu de la parole : plus rapide et plus petit que la dérive de la vie, seulement tant qu'elle parle
+    const speech = this.speech;
+    if (speech) this.talkScale = (speech.inner ? 0.35 : 1) * Math.min(1.4, Math.max(0.55, 1 + 0.45 * this.arousal));
+    this.talk += ((speech ? 1 : 0) - this.talk) * Math.min(1, dt * 3);
+    const k = this.talk * this.talkScale;
+    const pitch = this.nodPitch.step(dt, this.pitchHold) + lifeNoise(this.clock * 0.9, 31) * 0.012 * k;
+    const yaw = this.nodYaw.step(dt, this.yawHold) + lifeNoise(this.clock * 0.7, 37) * 0.016 * k;
+    const roll = this.nodRoll.step(dt, this.rollHold) + lifeNoise(this.clock * 0.6, 41) * 0.01 * k;
     this.question += ((this.holdKind === "question" ? 1 : 0) - this.question) * Math.min(1, dt * 5);
     this.emphasis = Math.max(0, this.emphasis - dt * BROW_DECAY * Math.max(0.2, this.emphasis));
     const asleep = this.sleepPhase !== "awake";

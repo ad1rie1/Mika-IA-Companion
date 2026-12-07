@@ -340,6 +340,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0338 — Le client web joue le même visage et le même corps qu'Android
 - 0340 — Dans le chat de l'app Android, Mika vit dans une fenêtre flottante
 - 0350 — Le portrait sans à-coup, et une bouche qui se referme au repos
+- 0352 — Sur le web aussi, elle respire et son corps vit entre les mouvements
 
 ## La console et l'exploitation
 
