@@ -126,6 +126,7 @@ def test_the_same_person_panel_sends_the_identity_and_confirms_first(world):  # 
     assert "Qu'elle connaît de loin" in panel and ">Léa</b>" in panel and "Qui lui parlent" in panel
     assert "Cela n'ouvre rien" in panel and "ce qu'adrien lui a raconté reste à adrien" in panel
     assert 'name="meme_q"' in panel
+    assert " checked" not in panel  # aucun nom presque le même : rien n'est choisi d'avance
     form = form_of(page, "identity.reunir")
     assert form["_sujet"] == [MUM] and form["_champs"] == ["person"]
     data = {**form, "person": [LEA]}

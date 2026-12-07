@@ -132,6 +132,7 @@ def keys_tab(look: Look, acc: Accounts, port: Any, known: Known, query: Mapping[
     if other_tiles:
         counts.append((len(other_tiles), "moyen de communication" if len(other_tiles) < 2
                        else "moyens de communication"))
+    counts = counts[:1] + [c for c in counts[1:] if c[0]]  # un chiffre nul ne dit rien
     return Markup(env.get_template("handmade/personnes/cles.html").render(
         counts=counts, tiles=tiles, others=other_tiles, names=names, org=org, apart=apart))
 

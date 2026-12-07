@@ -2,8 +2,10 @@
 « Équipe » (à adrien, partagé à Béa) et dans les boîtes de l'aperçu (« Atelier », à toi ; « Personnel », à elle) —
 rangées comme la collecte les rangerait, profils Teams compris —, ce que le téléphone d'adrien lui montre (« Maman »
 sur WhatsApp, en tête-à-tête et dans le groupe « Famille » ; un SMS du numéro de Gilles) et ce qu'adrien lui a raconté
-(« Léa », « Maman »), une fiche reliée à Béa, et des rapprochements à valider. Les noms, adresses et numéros sont
-inventés."""
+(« Léa », « Maman »), une fiche reliée à Béa, et des rapprochements à valider. Maman est une personne qu'elle connaît
+seulement (ADR 0359) : sa fiche réunit son expéditeur et deux noms racontés, sa mémoire en garde quelque chose sous
+chacun, et « Maman » de Béa — une autre — en est tenue à part ; la fiche de Gilles tient aussi une clé de sa
+mémoire (le SMS de son numéro). Les noms, adresses et numéros sont inventés."""
 
 from __future__ import annotations
 
@@ -11,9 +13,13 @@ from collections.abc import Mapping
 from typing import Any
 from urllib.parse import quote
 
+from mika.contracts import identity as identity_c
+from mika.contracts import memory as memory_c
 from mika.inspector.render import PREFIX
 from mika.kernel.clock import DAY, HOUR
+from mika.kernel.events import Content, Origin
 from mika.plugins.contacts.ingest import CURSOR_TOLD_RULE, TOLD_RULE
+from mika.plugins.contacts.inspect import SAME_PARAM
 from mika.ports.contacts import (
     COMPANY,
     EMAIL,
@@ -40,6 +46,14 @@ MAMAN, SMS_GILLES = "whatsapp:a1b2c3d4e5f6", "messages:0f1e2d3c4b5a"
 DUO, FAMILY, TEXTED = "0a1b2c3d4e5f6a7b", "1b2c3d4e5f6a7b8c", "2c3d4e5f6a7b8c9d"
 #: ce qu'adrien lui a raconté (des clés de sa mémoire)
 TOLD_LEA, TOLD_MAMAN = "name:9f8e7d6c5b4a3921:lea", "name:9f8e7d6c5b4a3921:maman"
+#: la mère d'adrien, comme sa mémoire la connaît (ADR 0359) : l'expéditeur du téléphone, « Maman » qu'adrien lui a
+#: racontée (une même fiche : l'annuaire les relie d'office), « ma mère » que Béa lui a racontée (reliée par un
+#: opérateur), et « Maman » de Béa — sa mère à elle, détachée par un opérateur
+MAMAN_KEY = f"phone:{MAMAN.split(':', 1)[1]}:Maman"
+BEA_SCOPE = "7a6b5c4d3e2f1a09"
+TOLD_MOTHER, TOLD_BEA_MAMAN = f"name:{BEA_SCOPE}:ma mere", f"name:{BEA_SCOPE}:maman"
+#: le SMS du numéro de Gilles, hors du carnet : le téléphone ne nomme son expéditeur que par son numéro
+GILLES_SMS_KEY = f"phone:{SMS_GILLES.split(':', 1)[1]}:06 12 34 56 78"
 
 
 def _seen(kind: str, value: str, source: str, account: str, name: str, count: int, first: int, last: int,
@@ -100,6 +114,10 @@ def directory(live: Any, now: int, adrien: str, bea: str) -> list[str]:
             _seen(TOLD_NAME, TOLD_LEA, *told, "Léa", 3, t - 5 * DAY, t - 3 * DAY),
             _seen(TOLD_NAME, TOLD_MAMAN, *told, "Maman", 4, t - 20 * DAY, t - 2 * DAY),
         ]
+    if adrien and bea:
+        told_bea = (TOLD, bea)
+        seen += [_seen(TOLD_NAME, TOLD_MOTHER, *told_bea, "ma mère", 2, t - 4 * DAY, t - 3 * DAY),
+                 _seen(TOLD_NAME, TOLD_BEA_MAMAN, *told_bea, "Maman", 1, t - 4 * DAY, t - 4 * DAY)]
     store.observe_now(seen)
     # ce qu'adrien lui a raconté est rangé ici, pas tiré de sa mémoire : la collecte ne le relit pas sous sa règle
     store.set_cursor(CURSOR_TOLD_RULE, TOLD_RULE)
@@ -107,6 +125,15 @@ def directory(live: Any, now: int, adrien: str, bea: str) -> list[str]:
         found = store.contact_of(kind, value)
         if found is not None and person:
             store.link(found, person)
+    maman = store.contact_of(PHONE_APP, MAMAN)
+    if maman is not None and adrien and bea:  # une même fiche pour Maman ; « Maman » de Béa tenue à part (ADR 0355)
+        for kind, value in ((TOLD_NAME, TOLD_MAMAN), (TOLD_NAME, TOLD_MOTHER)):
+            other = store.contact_of(kind, value)
+            if other is not None and other != maman:
+                store.merge(maman, other)
+        apart = store.contact_of(TOLD_NAME, TOLD_BEA_MAMAN)
+        if apart is not None:
+            store.dismiss(maman, apart)
     gilles = store.contact_of(TEAMS_ID, GILLES)
     if gilles is not None:  # ce qu'elle a compris de ses derniers messages (lot 6)
         store.portrayed(Portrait(gilles, TEAMS, "equipe", t - HOUR, t - 2 * HOUR, 24, call_id="apercu#1"), [
@@ -132,6 +159,55 @@ def directory(live: Any, now: int, adrien: str, bea: str) -> list[str]:
 __all__ = ["directory"]
 
 
-def preview(live: Any, now: int, people: Mapping[str, str]) -> list[str]:
-    """Ce que l'annuaire ajoute à la vie fictive de l'aperçu (``Domain.preview``, ADR 0310)."""
-    return directory(live, now, people["adrien"], people["bea"])
+async def preview(live: Any, now: int, people: Mapping[str, str]) -> list[str]:
+    """Ce que l'annuaire ajoute à la vie fictive de l'aperçu (``Domain.preview``, ADR 0310) : ses fiches, puis ce que
+    sa mémoire garde de Maman et les liaisons de ses clés."""
+    urls = directory(live, now, people["adrien"], people["bea"])
+    store = live.kernel.ports.get("contacts")
+    if store is not None and people["adrien"] and people["bea"]:
+        await remembered(live, now, people["adrien"], people["bea"])
+        maman = store.contact_of(PHONE_APP, MAMAN)
+        if maman is not None:  # son panneau « C'est la même personne que… », ouvert
+            urls.append(f"{PREFIX}/fiche/contact/{quote(f'contact:{maman}', safe='')}?{SAME_PARAM}=1")
+    return urls
+
+
+async def remembered(live: Any, now: int, adrien: str, bea: str) -> None:
+    """Ce que sa mémoire garde de Maman, sous ses trois clés, et son entourage ; les liaisons de ses clés ; ce qu'elle
+    garde de la mère de Béa, tenue à part, et du SMS de Gilles."""
+    mind = live.kernel.mind
+
+    async def emit(owner: str, drafts: list[Any]) -> None:
+        await mind.append(drafts, emitter=owner, origin=Origin.GENESIS, correlation="apercu-annuaire")
+
+    await emit(identity_c.OWNER, [
+        identity_c.NAME_BOUND.draft(name=TOLD_MAMAN, person=MAMAN_KEY, by=identity_c.BY_DIRECTORY),
+        identity_c.NAME_BOUND.draft(name=TOLD_MOTHER, person=MAMAN_KEY, by="operator"),
+        identity_c.NAME_BOUND.draft(name=TOLD_BEA_MAMAN, person=MAMAN_KEY, by="operator")])
+    await emit(identity_c.OWNER, [identity_c.NAME_BOUND.draft(name=TOLD_BEA_MAMAN, person=None, by="operator")])
+    shown = (MAMAN_KEY, adrien)
+    await emit(memory_c.OWNER, [
+        memory_c.REMEMBERED.draft(text=Content.of("Elle attend adrien dimanche midi et demande s'il apporte le dessert."),
+                                  about=(MAMAN_KEY,), told_by=shown),
+        memory_c.REMEMBERED.draft(text=Content.of("Adrien dit qu'elle s'inquiète quand il ne répond pas le soir."),
+                                  about=(TOLD_MAMAN,), told_by=(adrien,)),
+        memory_c.REMEMBERED.draft(text=Content.of("Elle a croisé Léa au marché samedi ; elles ont parlé du déménagement."),
+                                  about=(TOLD_MAMAN, TOLD_LEA), told_by=(adrien,)),
+        memory_c.REMEMBERED.draft(text=Content.of("Béa la trouve « adorable, mais têtue » depuis le repas de novembre."),
+                                  about=(TOLD_MOTHER,), told_by=(bea,), sensitivity=2),
+        memory_c.BELIEVED.draft(text=Content.of("Elle écrit surtout le soir, après vingt heures."), about=(MAMAN_KEY,),
+                                told_by=shown),
+        memory_c.BELIEVED.draft(text=Content.of("Elle vit seule depuis deux ans."), about=(TOLD_MOTHER,), told_by=(bea,),
+                                sensitivity=2),
+        memory_c.REMEMBERED.draft(text=Content.of("La mère de Béa tient une boulangerie à Lille."),
+                                  about=(TOLD_BEA_MAMAN,), told_by=(bea,)),
+        # Gilles, par le SMS de son numéro : une fiche de Teams et du courrier qui tient aussi une clé de sa mémoire
+        memory_c.BELIEVED.draft(text=Content.of("Gilles a écrit qu'il serait en retard au point de jeudi."),
+                                about=(GILLES_SMS_KEY,), told_by=(GILLES_SMS_KEY, adrien)),
+        memory_c.EVENT_NOTED.draft(text=Content.of("Ses soixante ans : adrien lui prépare une fête."), when=now + 98 * DAY,
+                                   about=(TOLD_MAMAN,)),
+        memory_c.BELIEVED.draft(text=Content.of("Maman est la mère d'adrien ; elle vit à Tours."),
+                                about=(adrien, TOLD_MAMAN), told_by=(adrien,),
+                                relations=(memory_c.Relation(subject=adrien, other=TOLD_MAMAN, kind="family",
+                                                             status="active"),)),
+    ])

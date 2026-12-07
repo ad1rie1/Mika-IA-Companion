@@ -1,14 +1,15 @@
 # La console : Personnes
 
 Les gens qu'elle connaît et ce qui les lie : la destination Personnes et ses quatre onglets, la fiche d'une personne
-qui lui parle, la fiche d'un contact qu'elle connaît de loin.
+qui lui parle, la fiche d'un contact qu'elle connaît de loin — et celle d'une personne qu'elle connaît seulement, qui
+est sa page.
 
 | | |
 |---|---|
 | Adresses | `/admin/personnes` (Vue d'ensemble), `/admin/personnes/<onglet>` ; `/admin/fiche/person/<clé>`, `/admin/fiche/contact/contact:<n°>` |
-| Dessin | `app/handmade/tabs/people.py` (Vue d'ensemble, Liens, Présents) ; l'Annuaire `app/domains/contacts/console/tabs.py` sur `directory.py` ; la fiche d'une personne `app/handmade/person/` et les parts des domaines (`PersonPart`) ; la fiche d'un contact `app/domains/contacts/console/subject.py` |
+| Dessin | `app/handmade/tabs/people.py` (Vue d'ensemble, Liens, Présents) ; l'Annuaire `app/domains/contacts/console/tabs.py` sur `directory.py` ; la fiche d'une personne `app/handmade/person/` et les parts des domaines (`PersonPart`) ; la fiche d'un contact `app/domains/contacts/console/subject.py` (`known_fiche.py` : une personne connue) |
 | Moteur | `docs/moteur/facultes/identity.md`, `docs/moteur/facultes/social.md`, `docs/moteur/facultes/presence.md`, `docs/moteur/plugins/contacts.md` |
-| Décisions | 0106, 0179, 0185, 0186, 0188, 0192, 0204, 0205, 0210, 0241, 0298, 0310, 0329, 0357 |
+| Décisions | 0106, 0179, 0185, 0186, 0188, 0192, 0204, 0205, 0210, 0241, 0298, 0310, 0329, 0357, 0358, 0359 |
 
 ## Les règles à ne pas casser
 
@@ -49,7 +50,8 @@ qui lui parle, la fiche d'un contact qu'elle connaît de loin.
 - **Fichiers** (`app/handmade/person/files.py`, ADR 0179) : ce qu'elle a reçu d'elle (ADR 0106) et ce qu'elle lui a
   envoyé, « Retirer » (ADR 0205).
 - **Ce qui l'identifie**, **Contacts** (`app/domains/contacts/console/person.py`) : ses moyens de communication, puis
-  les identifiants des fiches de l'annuaire reliées (« Détacher ») ; ses contacts.
+  les identifiants des fiches de l'annuaire reliées (« Détacher » : par l'identité pour une clé de sa mémoire qu'elle
+  relie, ADR 0359) ; ses contacts.
 - **Comptes** (ADR 0185, 0186, 0192) : ses boîtes, ses comptes Teams, les services qu'elle a branchés
   (`app/domains/tools/console/person.py`), ses partages (ADR 0188 ; « Retirer », le geste de Réglages › Droits ›
   Partages). Seulement si elle en a ; sinon Teams est un onglet à lui.
@@ -74,9 +76,34 @@ qui lui parle, la fiche d'un contact qu'elle connaît de loin.
   personne » (`contacts.delier`), « Détacher » un identifiant (`contacts.detacher`), « Oublier » (sous « ⋯ ») et
   « Oublier » un fait.
 - Ses onglets : Personnes (une organisation), Ce qui l'identifie, Ce qu'elle en sait, Où elle la voit.
-- Une fiche faite seulement de clés de sa mémoire se relie par l'identité (ADR 0355) : « Réunir avec… » une
-  personne (ou un rapprochement accepté avec sa fiche) mène, pour un nom raconté, à la fiche de la personne, « C'est
-  la personne dont on lui a parlé » pré-rempli ; pour un expéditeur du téléphone dont sa mémoire garde quelque
-  chose, à sa fiche à lui (« C'est la même personne que… »).
+- Une fiche faite seulement de clés de sa mémoire se relie par l'identité (ADR 0355) : un rapprochement accepté
+  avec la fiche de quelqu'un qui lui parle mène à son panneau « C'est la même personne que… », cette personne
+  choisie (`?meme=<clé>`) ; un nom raconté dont son journal ne garde rien, à la fiche de la personne, « C'est la
+  personne dont on lui a parlé » pré-rempli.
 - « Délier de la personne », sur une fiche que l'identité relie (elle range une de ses clés sous cette personne),
   mène à la fiche de la personne : « Détacher un nom » les sépare, l'annuaire suit.
+
+## La fiche d'une personne qu'elle connaît seulement (`known_fiche.py`, ADR 0359)
+
+- **Laquelle** : une fiche de personne, reliée à personne qui lui parle, qui tient une clé de sa mémoire dont le
+  journal garde quelque chose (`known.py`). Sa personne du registre est la racine de sa clé la mieux rangée ; une
+  clé qui mène ailleurs est « tenue à part ». Si la racine lui parle (la collecte n'est pas repassée), un bandeau le
+  dit et renvoie à sa fiche, sans sa mémoire.
+- **Vue d'ensemble** : « dans sa mémoire » dans l'en-tête ; les trois éléments les plus récents de sa mémoire, sous
+  toutes les clés de la racine (« sous », « dit par » ou « montré par », la mise en garde du téléphone) ; ses
+  profils et ses faits s'il y en a ; ses clés en une ligne chacune, où elle la voit, de qui c'est le contact ; son
+  entourage en pleine largeur (la carte de la fiche d'une personne).
+- **Ce qui l'identifie** (`keys.py`) : une tuile par clé — qui l'a reliée et quand, « Détacher » par
+  `identity.denommer` (confirmé ; ni la racine, ni une clé du téléphone qui partage son identifiant) ; ses autres
+  moyens de communication comme sur la fiche d'un contact ; ses noms ; « Tenues à part », lu dans les deux sens,
+  « Relier de nouveau » (`identity.reunir`) pour une clé détachée restée libre.
+- **Ce qu'elle en sait** (`knowing.py`) : souvenirs, croyances et moments de sa vie, actifs, paginés par carte, et
+  combien chacun en a dit ou montré ; puis les faits tirés de ses messages, s'il y en a.
+- **« C'est la même personne que… »** (`same.py`) : le panneau de la barre de titre (`Overview.panel`), à la place
+  de « Réunir avec… ». Fermé, un lien (`?meme=1`) : ses candidats ne se calculent qu'ouvert. Une recherche à part
+  (`meme_q`), des groupes (le même nom, qu'elle connaît de loin, qui lui parlent) ; seuls la personne choisie
+  d'avance (`?meme=<clé>`) ou le premier nom presque le même sont cochés. Le bouton envoie `identity.reunir`, que
+  la page de l'action fait confirmer.
+- **« Oublier »** atteint toutes les clés de sa racine, aussi celles qu'aucune fiche ne tient.
+- **La fiche de l'identité y mène** (`PersonPart.elsewhere`) : sans onglet, Mémoire et Ce qui l'identifie ; la
+  Synthèse reste servie, et une clé qu'aucune fiche ne tient garde sa fiche.

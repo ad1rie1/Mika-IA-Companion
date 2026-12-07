@@ -29,7 +29,14 @@ from urllib.parse import urlencode
 from markupsafe import Markup
 from sqlalchemy import func, select
 
-from mika.app.domains.contacts.console.directory import Accounts, accounts, contact_url, line_of, port_of
+from mika.app.domains.contacts.console.directory import (
+    Accounts,
+    accounts,
+    contact_url,
+    line_of,
+    place_name,
+    port_of,
+)
 from mika.app.domains.contacts.console.keys import UNITE, describe, names, ordered
 from mika.app.domains.contacts.console.known import Known
 from mika.app.handmade import Look, person_card
@@ -96,7 +103,7 @@ def remembered(look: Look, root: str) -> int:
 
 def said_of(acc: Accounts, line: ContactLine) -> str:
     """Ce qui dit une personne connue : où elle la voit et combien (« racontée par Bea · 2 fois », « WhatsApp, sur le
-    téléphone d'adrien · 12 messages »)."""
+    téléphone d'adrien · 12 messages », « Teams · Équipe · 48 messages »)."""
     apps = ", ".join(APP_WORDS.get(f, f) for f, _n in line.apps)
     out = []
     for source, account, n in sorted(line.places, key=lambda p: -p[2]):
@@ -106,7 +113,7 @@ def said_of(acc: Accounts, line: ContactLine) -> str:
         elif source == PHONE_SOURCE:
             out.append(f"{apps or 'Téléphone'}, sur le téléphone {elided(who, 'de')} · {plural(n, 'message', 'messages')}")
         else:
-            out.append(plural(n, "message", "messages"))
+            out.append(f"{place_name(acc, (source, account))} · {plural(n, 'message', 'messages')}")
     return " ; ".join(out[:2])
 
 
@@ -124,7 +131,8 @@ def _talker(look: Look, s: Any, person: str, apart: bool) -> Candidate:
     face = person_card(look, person, None)
     tag = ("tenue à part", "far") if apart else ("propriétaire", "owner") if face["owner"] else \
         (face["closeness"], "close" if face["close"] else "") if face["closeness"] else ("", "")
-    return Candidate(person, face["name"], word, tag, avatar="")
+    felt = face["felt"]  # sa pastille : ce qu'elle ressent envers elle, comme dans la liste des personnes
+    return Candidate(person, face["name"], word, tag, avatar=f"sw-{felt['emotion'] if felt else 'neutral'}")
 
 
 def talkers(look: Look, q: str = "") -> list[str]:
@@ -146,10 +154,15 @@ def talkers(look: Look, q: str = "") -> list[str]:
     return [p for *_rank, p in sorted(out)]
 
 
+#: le groupe des candidats qui portent presque son nom : son premier est coché d'avance (aucun sinon : on choisit)
+NEAR = "Elles portent presque le même nom"
+
+
 def candidates(look: Look, acc: Accounts, port: Any, store: Any, known: Known, q: str,
                chosen: str) -> list[tuple[str, list[Candidate]]]:
     """Ses groupes de candidats, dans l'ordre du panneau ; ``q`` : la recherche (les personnes tenues à part y
-    reviennent) ; ``chosen`` : une personne à choisir d'avance, ajoutée en tête de son groupe s'il le faut."""
+    reviennent) ; ``chosen`` : une personne à choisir d'avance, ajoutée en tête de son groupe s'il le faut. Rien n'est
+    coché d'avance hors d'elle et d'un nom presque le même."""
     s = look.frame.state("identity")
     me = set(known.held)
     seen: set[str] = set(me)
@@ -191,7 +204,7 @@ def candidates(look: Look, acc: Accounts, port: Any, store: Any, known: Known, q
         near += [line for line in pages(known.sheet.name) if fold(line.name) in folded and line.id != known.sheet.id]
         if q:
             near = [line for line in near if fold(q) in fold(line.name)]
-        groups.append(("Elles portent presque le même nom", take(near, SHOWN)))
+        groups.append((NEAR, take(near, SHOWN)))
         groups.append(("Qu'elle connaît de loin", take((line for line in pages(q) if line.id != known.sheet.id),
                                                        SHOWN)))
     talking = []
@@ -211,10 +224,10 @@ def candidates(look: Look, acc: Accounts, port: Any, store: Any, known: Known, q
         pick = Candidate(root, name_of(look, root), "", ("connue de loin", "far")) if is_known_only(root) else \
             _talker(look, s, root, held_apart(s, known.root, root))
         groups.insert(0, ("Celle que tu as choisie", [pick]))
+    if pick is None and groups and groups[0][0] == NEAR:  # la meilleure supposition, seulement un nom presque le même
+        pick = groups[0][1][0]
     if pick is not None:
         pick.checked = True
-    elif shown:
-        shown[0].checked = True
     return groups
 
 

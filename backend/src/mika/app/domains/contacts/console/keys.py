@@ -244,7 +244,7 @@ def apart_of(look: Look, acc: Accounts, port: Any, known: Known, *, back: str = 
         root = look.frame.get(identity_c.KNOWN(other)) or other
         if is_known_only(other):
             v = describe(look, acc, port, known, other)
-            said = f"{v['short']} « {v['value']} »" + (f" · {v['where'][0]}" if v["where"] else "")
+            said = v["where"][0] if v["where"] else v["short"]
             name = v["value"]
         else:
             said, name = "lui parle", name_of(look, root)
