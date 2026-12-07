@@ -472,12 +472,30 @@ def pending(look: Look, who: Who) -> dict[str, Any]:
 # ── son entourage ──
 
 
+#: les liens relus du graphe pour l'entourage de quelqu'un, au plus
+CIRCLE_READ = 512
+
+
 def circle(look: Look, who: Who) -> dict[str, Any]:
+    """L'entourage de quelqu'un (ADR 0357) : les liens qu'on lui a racontés qui touchent l'une de ses clés du registre
+    (``identity.KEYS`` : un nom qu'on lui a relié, une clé du téléphone comptent), qu'elle en soit le sujet ou
+    l'autre, lus dans le graphe durable (l'état de ``social`` n'en est qu'un cache de travail) et tant que sa mémoire
+    tient encore la croyance d'où ils viennent ; qui est à l'autre bout se lit par le registre aussi
+    (``identity.KNOWN``) — montrer n'ouvre rien. Un lien entre deux de ses propres clés ne fait pas d'elle son
+    entourage."""
     frame, person = look.frame, who.person
-    relations = frame.state("social").relations.get(person) or {}
+    mine = {person, *(frame.get(identity_c.KEYS(person)) or ())}
+    t, v = social_c.relations_table(), memory_c.KNOWLEDGE
+    held = select(v.c.id).where(v.c.status == memory_c.ACTIVE_STATUS)
+    rows = _query(look, social_c.links_touching(mine).where(t.c.item.in_(held))
+                  .order_by(t.c.item.desc(), t.c.subject, t.c.key).limit(CIRCLE_READ))
     kinds: dict[str, list[str]] = defaultdict(list)
-    for rel in relations.values():
-        other = frame.get(identity_c.PERSON(rel.other)) or rel.other
+    for subject, _item, payload in rows:
+        rel = social_c.known_relation(payload)
+        end = rel.other if subject in mine else subject
+        other = frame.get(identity_c.KNOWN(end)) or end
+        if end in mine or other == person:
+            continue
         word = RELATION_FR.get(rel.kind, rel.kind)
         if rel.status in RELATION_STATUS_FR:
             word += f" ({RELATION_STATUS_FR[rel.status]})"
@@ -485,9 +503,12 @@ def circle(look: Look, who: Who) -> dict[str, Any]:
             word += " · secret"
         if word and word not in kinds[other]:
             kinds[other].append(word)
+    # qui a dit lui-même son lien avec elle (``social.TIES``, lu par le verdict) se range sous la même personne du
+    # registre que ses liens : jamais deux lignes pour quelqu'un
+    tied = [frame.get(identity_c.KNOWN(k)) or k for k in frame.get(social_c.TIES(person)) or ()]
     people = []
-    for other in dict.fromkeys((*(frame.get(social_c.TIES(person)) or ()), *kinds)):
-        if other == person:
+    for other in dict.fromkeys((*tied, *kinds)):
+        if other == person or other in mine:
             continue
         closeness = frame.get(social_c.CLOSENESS(other)) if is_identifiable(other) else ""
         people.append({"name": look.name(other), "href": look.href(other), "kinds": kinds.get(other, []),

@@ -42,20 +42,22 @@ proximité fixée par un opérateur, le plancher d'une propriétaire) est relev�
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import cache
 from typing import Annotated, Any
 
-from sqlalchemy import BigInteger, Column, Index, Table
+from sqlalchemy import BigInteger, Column, Index, Select, Table, or_, select
 
 from mika.contracts import identity as identity_c
+from mika.contracts import memory as memory_c
 from mika.contracts.attention import Signal
 from mika.kernel.events import Content, Payload, event_type
 from mika.kernel.facts import FactFamily, FactKey
 from mika.kernel.forms import Knob
 from mika.kernel.frame import Frame
-from mika.ports.sql import HANDLE_MAX, Key, LongText, projection_table
+from mika.ports.sql import HANDLE_MAX, Key, LongText, fit, projection_table
 
 OWNER = "social"
 
@@ -318,3 +320,37 @@ def relations_table(sfx: str = "") -> Table:
         Index(f"{name}_other", "other", "item"),
         Index(f"{name}_item", "item"),
     )
+
+
+def links_touching(keys: Iterable[str]) -> Select[Any]:
+    """Les liens du graphe qui touchent l'une de ces clés, dans un sens ou dans l'autre (ADR 0357) : ``SELECT subject,
+    item, payload`` — le lien se relit de sa charge utile (``known_relation``). ``item`` est l'élément de sa mémoire
+    d'où vient le lien : sa phrase est les mots du lien (ce que l'un est pour l'autre, d'où ils se connaissent), et
+    c'est lui qui dit ce qui peut s'en dire — qui montre ou dit un lien le relit dans sa mémoire, où il doit être
+    encore tenu. Les clés sont celles du registre de la personne (``identity.KEYS``), ramenées à ce que la table range
+    (``fit``) : ``subject`` et ``other`` se comparent à des clés bornées de même."""
+    t = relations_table()
+    bounded = sorted({fit(k, HANDLE_MAX) for k in keys})
+    return select(t.c.subject, t.c.item, t.c.payload).where(or_(t.c.subject.in_(bounded), t.c.other.in_(bounded)))
+
+
+def link_items(keys: Iterable[str]) -> Select[Any]:
+    """Les éléments de sa mémoire qui disent un lien de l'une de ces clés (``links_touching``) : une sous-requête
+    pour « l'élément est de ceux-là »."""
+    touching = links_touching(keys).subquery()
+    return select(touching.c.item)
+
+
+def untied(name: str, data: Any, seq: int) -> tuple[int, ...]:
+    """Les croyances qui ne tiennent plus après cet événement de la mémoire — démenties par l'opératrice, écartées
+    la nuit par une plus sûre — et dont les liens se défont (ADR 0357) : le graphe est l'index de sa mémoire, un
+    lien ne survit pas à la croyance d'où il vient. Lue par l'état de ``social`` et par sa table, de la même façon."""
+    return tuple(sorted({w.item for w in memory_c.withdrawals(name, data, seq) if w.reason == memory_c.SUPERSEDED}))
+
+
+def known_relation(payload: str) -> KnownRelation:
+    """Un lien relu de sa charge utile, telle que le graphe la range."""
+    data = json.loads(payload)
+    for name in ("about", "told_by", "sources"):
+        data[name] = tuple(data[name])
+    return KnownRelation(**data)

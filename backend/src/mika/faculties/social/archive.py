@@ -34,6 +34,12 @@ class Relations:
                     for subject, key, data in _rows(sql, t, drop):
                         _rewrite(sql, t, subject, key, {**data, "item": keep}, item=keep)
                 continue
+            if e.type.name in (memory_c.RETRACTED.name, memory_c.CONFRONTED.name):
+                # démentie par l'opératrice (ADR 0230), écartée la nuit par une plus sûre (ADR 0085) : la croyance
+                # ne tient plus, ses liens non plus — le graphe est l'index de sa mémoire (ADR 0357)
+                for item in c.untied(e.type.name, d, e.seq):
+                    sql.execute(delete(t).where(t.c.item == item))
+                continue
             if d.replaces is not None:
                 sql.execute(delete(t).where(t.c.item == d.replaces))
             if e.type.name == memory_c.ATTESTED.name and d.secret:
@@ -90,8 +96,10 @@ def _rewrite(sql: Any, t: Any, subject: str, key: str, data: dict[str, Any], **m
 # rencontre suivante (audit du 2026-10-08)
 # v3 : un lien suit chaque témoignage, et passe à la gardée d'une jointure (ADR 0080) ; déclarée pour les deux
 # moteurs (ADR 0101) sous les mêmes colonnes : pas de reconstruction
-SOCIAL.projector(c.RELATIONS_TABLE, version=3, tier=Tier.T0,
-                 types=[memory_c.BELIEVED, memory_c.REINFORCED, memory_c.ATTESTED, memory_c.JOINED])(Relations)
+# v4 : une croyance démentie ou écartée la nuit perd ses liens (ADR 0357) — rejouée, la table s'en défait
+SOCIAL.projector(c.RELATIONS_TABLE, version=4, tier=Tier.T0,
+                 types=[memory_c.BELIEVED, memory_c.REINFORCED, memory_c.ATTESTED, memory_c.JOINED,
+                        memory_c.RETRACTED, memory_c.CONFRONTED])(Relations)
 
 
 @SOCIAL.interpret(rt.PERCEPTION_RECEIVED)
@@ -110,10 +118,7 @@ def recall_relations(s, frame, ev, ports):
                             .order_by(t.c.item.desc(), t.c.subject, t.c.key).limit(512))
     edges = []
     for subject, raw in rows:
-        data = json.loads(raw)
-        for field in ("about", "told_by", "sources"):
-            data[field] = tuple(data[field])
-        edge = c.KnownRelation(**data)
+        edge = c.known_relation(raw)
         key = c.relation_key(edge.other, edge.kind, edge.told_by)  # exacte, même au-delà de la borne de la colonne
         if (s.relations.get(subject) or {}).get(key) != edge:
             edges.append((subject, key, edge))

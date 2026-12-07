@@ -11,8 +11,10 @@ import re
 from sqlalchemy import func, select
 
 from mika.app.handmade import person
+from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import others as others_c
+from mika.contracts import social as social_c
 from mika.contracts import transcript as transcript_c
 from mika.kernel.clock import DAY
 from mika.kernel.events import Content, Origin
@@ -366,3 +368,69 @@ def test_one_message_read_and_one_day_of_contact_are_said_in_the_singular(world)
     assert "1 message lu" in guessed and "message(s)" not in guessed
     felt = html.unescape(client.get(f"{PAGE}?onglet=affect").text)
     assert "1 jour de contact" in felt and "jour(s)" not in felt
+
+
+def test_her_circle_follows_the_registry_and_reads_a_tie_both_ways(world):  # noqa: F811
+    """L'entourage d'une personne (ADR 0357) : un lien qu'on a raconté d'elle sous un nom qu'on lui a relié compte,
+    et un lien dont elle est l'autre bout aussi. Avant, la carte ne lisait que les liens rangés sous sa clé exacte,
+    dont elle était le sujet : « Léa, l'amie d'Adrien », dit par Léa, n'était dans l'entourage de personne."""
+    client, live, _ = world
+    bootstrap(client)
+    told, hugo, lea, karim, clara = (f"name:salon:{n}" for n in ("adri", "hugo", "lea", "karim", "clara"))
+
+    def tie(text, subject, other, kind, told_by):
+        return memory_c.BELIEVED.draft(text=Content.of(text), about=(subject, other), told_by=(told_by,),
+                                       relations=(memory_c.Relation(subject=subject, other=other, kind=kind,
+                                                                    status="active"),))
+
+    async def go():
+        await live.kernel.mind.append([identity_c.NAME_BOUND.draft(name=told, person="user_1")], emitter="identity",
+                                      origin=Origin.GENESIS, correlation="test-entourage")
+        await live.kernel.mind.append([
+            tie("Adrien a un fils, Hugo.", "user_1", hugo, "family", "user_1"),
+            tie("Léa est une amie d'Adrien.", lea, "user_1", "friend", lea),
+            tie("Adri travaille avec Karim.", told, karim, "colleague", lea),
+            tie("Clara est la mère d'Hugo.", clara, hugo, "family", "user_1"),
+            tie("Adri, c'est Adrien.", told, "user_1", "acquaintance", lea)],
+            emitter="memory", origin=Origin.GENESIS, correlation="test-entourage")
+    client.portal.call(go)
+    text = html.unescape(client.get(PAGE).text)
+    circle = re.search(r'<ul class="person-circle">.*?</ul>', text, re.S).group()
+    people = dict(re.findall(r"<li>(?:<a [^>]*>)?([^<]+)(?:</a>)?((?: <span class=\"now-tag\">[^<]+</span>)*)", circle))
+    assert {name.strip().lower() for name in people} == {"hugo", "lea", "karim"}, people
+    words = {name.strip().lower(): re.findall(r">([^<]+)</span>", tags) for name, tags in people.items()}
+    assert words == {"hugo": ["famille"], "lea": ["amitié"], "karim": ["travail"]}
+
+
+def test_her_circle_drops_a_tie_whose_belief_was_denied(world):  # noqa: F811
+    """L'entourage se lit dans le graphe durable, tant que sa mémoire tient la croyance d'où vient le lien (ADR
+    0357) : l'opératrice dément « Adrien travaille avec Karim », Karim quitte l'entourage ; Hugo y reste."""
+    client, live, _ = world
+    bootstrap(client)
+    hugo, karim = "name:salon:hugo", "name:salon:karim"
+
+    def tie(text, other, kind):
+        return memory_c.BELIEVED.draft(text=Content.of(text), about=("user_1", other), told_by=("user_1",),
+                                       relations=(memory_c.Relation(subject="user_1", other=other, kind=kind,
+                                                                    status="active"),))
+
+    def circle() -> str:
+        text = html.unescape(client.get(PAGE).text)
+        found = re.search(r'<ul class="person-circle">.*?</ul>', text, re.S)
+        return found.group().lower() if found else ""
+
+    async def learn():
+        await live.kernel.mind.append([tie("Adrien a un fils, Hugo.", hugo, "family"),
+                                       tie("Adrien travaille avec Karim.", karim, "colleague")],
+                                      emitter="memory", origin=Origin.GENESIS, correlation="test-entourage")
+
+    async def deny():
+        (item,) = live.kernel.mind.store.query_mind(
+            select(social_c.relations_table().c.item).where(social_c.relations_table().c.other == karim))[0]
+        await live.kernel.mind.append([memory_c.RETRACTED.draft(item=int(item))], emitter="memory",
+                                      origin=Origin.GENESIS, correlation="test-entourage")
+
+    client.portal.call(learn)
+    assert "hugo" in circle() and "karim" in circle()
+    client.portal.call(deny)
+    assert "hugo" in circle() and "karim" not in circle()

@@ -206,6 +206,32 @@ def _reloaded(db: Store, social: SocialState, seq: int) -> SocialState:
     return _relations_recalled(social, event(recalled[0], seq), CX) if recalled else social
 
 
+def test_a_retracted_belief_takes_its_tie_with_it_in_memory_and_in_the_archive():
+    """L'opératrice dément la croyance (ADR 0230) : le lien qu'elle portait ne tient plus, ni dans l'état de
+    ``social``, ni dans la table d'où il se recharge — il n'ouvre plus rien (ADR 0357)."""
+    db = Store()
+    social = _knit(_friends(db), db.put(mc.RETRACTED.draft(item=1), 2), CX)
+    assert _ties(social, CX, "user_3") == () and not social.relations
+    assert not db.query("SELECT 1 FROM social_relations")
+    assert _ties(_reloaded(db, SocialState(), 3), CX, "user_3") == ()  # rechargé à froid : toujours rien
+    db.conn.close()
+
+
+def test_a_belief_set_aside_by_the_night_takes_its_tie_with_it_and_leaves_the_others():
+    """La nuit confronte deux croyances et garde la plus sûre (ADR 0085) : les liens de l'écartée se défont, ceux
+    de la gardée restent."""
+    db = Store()
+    social = _friends(db)
+    kept = db.put(mc.BELIEVED.draft(text=Content.of("Carol est la sœur de Bob"), told_by=("user_4",), relations=(
+        mc.Relation(subject="user_4", other="user_3", kind="family", status="active"),)), 2)
+    social = _knit(social, kept, CX)
+    social = _knit(social, db.put(mc.CONFRONTED.draft(night="2026-10-08", supersedes=((2, 1),)), 3), CX)
+    assert _ties(social, CX, "user_3") == ("user_4",)
+    assert [int(i) for (i,) in db.query("SELECT item FROM social_relations")] == [2]
+    assert _ties(_reloaded(db, SocialState(), 4), CX, "user_3") == ("user_4",)
+    db.conn.close()
+
+
 def test_a_belief_made_secret_takes_its_tie_with_it_in_memory_and_in_the_archive():
     db = Store()
     social = _knit(_friends(db), db.put(mc.REINFORCED.draft(item=1, secret=True, sensitivity=3), 2), CX)

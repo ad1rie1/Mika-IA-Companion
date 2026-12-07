@@ -456,7 +456,7 @@ def derive(t: Temperament, overrides: Any = None) -> SocialParams:
 #: v13 : … devenu une confidence (un sujet délicat, ``memory.delicate``), aussi (ADR 0099).
 #: v14 : le jour où elle a voulu savoir comment se passait la journée de chacun (``asked_day``, ADR 0137).
 SOCIAL = Faculty("social", state=SocialState, init=lambda p: SocialState(), params=SocialParams, derive=derive,
-                 state_version=14, retired_params=("ignored_shift", "tie_room_max"))
+                 state_version=15, retired_params=("ignored_shift", "tie_room_max"))
 SOCIAL.declare(*c.ALL)
 
 
@@ -612,14 +612,22 @@ def _mentioned(s: SocialState, e, cx) -> SocialState:
 
 
 @SOCIAL.reducer(memory_c.REMEMBERED, memory_c.BELIEVED, memory_c.EVENT_NOTED, memory_c.REINFORCED,
-                memory_c.ATTESTED, memory_c.JOINED, reads=[identity_c.PERSON])
+                memory_c.ATTESTED, memory_c.JOINED, memory_c.RETRACTED, memory_c.CONFRONTED,
+                reads=[identity_c.PERSON])
 def _knit(s: SocialState, e, cx) -> SocialState:
     """Liens explicitement déclarés, orientés et sourcés. Une cooccurrence ne crée aucun lien. Un témoignage de plus
     (``memory.attested``) ajoute le lien tel que ce témoin l'a dit ; une discrétion demandée rend secret ce qu'en a
     dit qui la demande (tout, quand c'est la personne concernée) ; une croyance jointe la nuit passe ses liens à la
-    gardée (ADR 0080)."""
+    gardée (ADR 0080) ; une croyance démentie, ou écartée la nuit par une plus sûre, perd les siens (ADR 0357)."""
     d = e.data
     relations = s.relations
+    if e.type.name in (memory_c.RETRACTED.name, memory_c.CONFRONTED.name):
+        gone = set(c.untied(e.type.name, d, e.seq))
+        for subject, edges in relations.items():
+            remaining = FrozenDict((k, v) for k, v in edges.items() if v.item not in gone)
+            if len(remaining) != len(edges):
+                relations = relations.set(subject, remaining) if remaining else relations.delete(subject)
+        return s if relations is s.relations else replace(s, relations=relations)
     if e.type.name == memory_c.JOINED.name:
         for keep, drop in d.pairs:
             relations = FrozenDict((subject, FrozenDict((k, replace(v, item=keep) if v.item == drop else v)

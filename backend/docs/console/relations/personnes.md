@@ -8,7 +8,7 @@ qui lui parle, la fiche d'un contact qu'elle connaît de loin.
 | Adresses | `/admin/personnes` (Vue d'ensemble), `/admin/personnes/<onglet>` ; `/admin/fiche/person/<clé>`, `/admin/fiche/contact/contact:<n°>` |
 | Dessin | `app/handmade/tabs/people.py` (Vue d'ensemble, Liens, Présents) ; l'Annuaire `app/domains/contacts/console/tabs.py` sur `directory.py` ; la fiche d'une personne `app/handmade/person/` et les parts des domaines (`PersonPart`) ; la fiche d'un contact `app/domains/contacts/console/subject.py` |
 | Moteur | `docs/moteur/facultes/identity.md`, `docs/moteur/facultes/social.md`, `docs/moteur/facultes/presence.md`, `docs/moteur/plugins/contacts.md` |
-| Décisions | 0106, 0179, 0185, 0186, 0188, 0192, 0204, 0205, 0210, 0241, 0298, 0310, 0329 |
+| Décisions | 0106, 0179, 0185, 0186, 0188, 0192, 0204, 0205, 0210, 0241, 0298, 0310, 0329, 0357 |
 
 ## Les règles à ne pas casser
 
@@ -37,7 +37,9 @@ qui lui parle, la fiche d'un contact qu'elle connaît de loin.
 ## La fiche d'une personne (`app/handmade/person/`)
 
 - **Vue d'ensemble** : ce qu'elle ressent envers elle, leur histoire, ce qu'elle sait d'elle, ce qui reste en suspens ;
-  ce qu'elle résume (Synthèse, Lien, Ce qu'elle devine, Affect, Pensées) est sous « Le détail ».
+  ce qu'elle résume (Synthèse, Lien, Ce qu'elle devine, Affect, Pensées) est sous « Le détail ». Son entourage
+  (ADR 0357) se lit dans le graphe durable des liens, par toutes ses clés du registre et dans les deux sens, tant que
+  sa mémoire tient la croyance d'où vient le lien ; qui est à l'autre bout se lit par le registre aussi.
 - **Échanges** (`app/handmade/exchanges.py`, ADR 0241) : une conversation à la fois, la leur ou un fil de travail du
   mode pro (`?travail=<fil>`).
 - **Fichiers** (`app/handmade/person/files.py`, ADR 0179) : ce qu'elle a reçu d'elle (ADR 0106) et ce qu'elle lui a

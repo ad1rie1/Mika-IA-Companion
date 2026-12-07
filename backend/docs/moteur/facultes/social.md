@@ -7,7 +7,7 @@ Les rythmes de contact, les profils, la proximité, la réciprocité ; saluer, r
 | Faculté | `faculties/social/` |
 | Contrat | `contracts/social.py` (`social.closeness`, `CIRCLE`, `KNOWN`, `TIES`, `WEIGHT`, `ByCloseness`) |
 | Outil | `social_about` |
-| Décisions | 0013, 0018, 0035, 0055, 0058, 0094, 0137, 0150, 0153, 0154, 0263 |
+| Décisions | 0013, 0018, 0035, 0055, 0058, 0094, 0137, 0150, 0153, 0154, 0263, 0357 |
 
 ## Les règles à ne pas casser
 
@@ -15,6 +15,13 @@ Les rythmes de contact, les profils, la proximité, la réciprocité ; saluer, r
 - **Un profil se nourrit de ce que la personne a dit elle-même** ; une proposition sur sa situation ne tient que si
   une de ses notes la dit (ADR 0055, 0153).
 - **La confidence d'autrui ne va qu'à une proche liée à la personne** (`social.ties`).
+- **Le graphe des liens est l'index de sa mémoire** (ADR 0357) : un lien vient d'une croyance, qui en porte les mots,
+  et ne lui survit pas — remplacée, démentie ou écartée la nuit, elle emporte ses liens (`contracts.social.untied`),
+  dans l'état comme dans la table. Aucun texte libre sur un lien.
+- **Qui lit les liens de quelqu'un** (le rappel, la relecture, l'annuaire, la console) passe par
+  `contracts.social.links_touching` : le graphe durable, dans les deux sens, par les clés du registre, puis la
+  croyance relue dans sa mémoire. L'état de `social` n'est qu'un cache borné, rechargé à la rencontre : il ne sert
+  qu'à `social.ties`.
 - **Ses gestes suivent le lien** par des tables par proximité (ADR 0150) ; une rancune fait reculer l'ordinaire, sans
   veto.
 - **« CE QUI VOUS LIE » dit le lien, une seule fois, jamais la conduite qui irait avec** (ADR 0154).
