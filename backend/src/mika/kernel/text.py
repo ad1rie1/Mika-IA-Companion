@@ -23,3 +23,17 @@ def clipped(text: str, limit: int) -> str:
     coupé et fini par « … », sans blanc devant, ellipse comprise dans ``limit``."""
     text = " ".join(text.split())
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def pages(text: str, size: int) -> list[str]:
+    """Un long texte en pages d'au plus ``size`` caractères, coupées sur une fin de ligne (sinon un blanc) quand
+    c'est possible ; au moins une page, vide pour un texte vide."""
+    out, start = [], 0
+    while start < len(text):
+        end = min(len(text), start + size)
+        if end < len(text):
+            cut = max(text.rfind("\n", start + size // 2, end), text.rfind(" ", start + size // 2, end))
+            end = cut if cut > start else end
+        out.append(text[start:end].strip())
+        start = end
+    return [p for p in out if p] or [""]

@@ -46,6 +46,7 @@ from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard, Superseded
 from mika.kernel.inspect import size_fr
 from mika.kernel.operate import Preview
+from mika.kernel.text import pages
 from mika.plugins.email import (
     BUNDLE,
     EMAIL,
@@ -255,6 +256,7 @@ class ContactsArgs(BaseModel):
 
 class ReadArgs(BaseModel):
     mail: str = Field(min_length=1, max_length=400, description=phrase("email.tools.read.mail"))
+    page: int = Field(default=1, ge=1, le=100, description=phrase("email.tools.read.page"))
 
 
 class DraftArgs(BaseModel):
@@ -476,8 +478,19 @@ async def email_contacts(args: ContactsArgs, ctx: Any) -> Any:
         for c in found)))
 
 
-def _quoted(text: str) -> str:
-    return cite(text, BODY_SHOWN)
+def _text(body: str, page: int, *, partial: bool = False) -> list[str]:
+    """Le texte d'un mail, cité, page par page (``BODY_SHOWN`` caractères) : la page demandée (la dernière au-delà),
+    et, s'il y en a plusieurs, où l'on en est et la suivante ; ``partial`` : ce qui est gardé ici n'est qu'un début,
+    et le serveur n'a pas rendu la suite."""
+    parts = pages(body, BODY_SHOWN)
+    n = min(page, len(parts))
+    out = [cite(parts[n - 1], BODY_SHOWN + 100)]
+    if len(parts) > 1:
+        out.append(phrase("email.tools.read.page_more", page=n, pages=len(parts), next=n + 1) if n < len(parts)
+                   else phrase("email.tools.read.page_last", page=n, pages=len(parts)))
+    if partial and n == len(parts):
+        out.append(phrase("email.tools.read.partial"))
+    return out
 
 
 @EMAIL.tool("email_read", description=phrase("email.tools.read.description"),
@@ -498,7 +511,8 @@ async def email_read(args: ReadArgs, ctx: Any) -> Any:
         return "\n".join((phrase("email.tools.read.sent_head", author=author),
                           phrase("email.header.to", who=inert(gone.to, 300)),
                           phrase("email.header.date", when=when(ctx.frame, gone.date)),
-                          phrase("email.header.subject", subject=inert(gone.subject, 300)), _quoted(gone.body)))
+                          phrase("email.header.subject", subject=inert(gone.subject, 300)),
+                          *_text(gone.body, args.page)))
     seen = ctx.frame.state("email").mails.get(m.ref)
     shared = reach_of(ctx.frame, m.account, SHARE_READ) == SHARED
     if seen is not None and not seen.read and not shared:
@@ -512,7 +526,10 @@ async def email_read(args: ReadArgs, ctx: Any) -> Any:
     lines.append(phrase("email.header.subject", subject=inert(m.subject, 300)))
     if m.attachments:
         lines.append(phrase("email.header.attachments", files=", ".join(inert(a.name, 80) for a in m.attachments[:10])))
-    out = "\n".join([*lines, _quoted(m.body)])
+    # gardé ici en partie (un long mail) : la suite se relit sur le serveur, pour qu'aucune page ne manque
+    whole_mail = await _whole(port, m)
+    body = whole_mail.body if whole_mail is not None else m.body
+    out = "\n".join([*lines, *_text(body, args.page, partial=whole_mail is None)])
     info = port.account(m.account)
     # ce qui suit n'est pas le mail : c'est ta façon d'écrire depuis cette boîte — pas pour qui ne fait que la lire
     if info is not None and reach_of(ctx.frame, m.account, SHARE_PREPARE):

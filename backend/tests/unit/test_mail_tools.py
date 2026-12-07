@@ -643,3 +643,30 @@ def test_she_forwards_a_mail_whole_without_its_pieces_and_says_so(tmp_path):
     assert phrase("email.tools.draft.left_out", files="facture.pdf", who="Adrien") in out["forwarded"]
     assert out["proposed"] == [ref(1), ""]  # la réponse, puis le transfert : un mail neuf
     assert out["nowhere"] == phrase("email.tools.draft.forward_to")
+
+
+def test_a_long_mail_reads_page_by_page_to_its_end(tmp_path):
+    """Un long mail ne s'arrête plus à ses premiers milliers de caractères : il se lit page par page, chaque page dit
+    où l'on en est et la suivante, une page trop loin rend la dernière ; un mail gardé ici en partie, dont le serveur
+    ne rend pas la suite, le dit."""
+    long_body = "\n".join(f"Ligne {n} : " + "x" * 90 for n in range(1, 151))  # ~15 000 caractères
+
+    async def scenario(kernel):
+        box = kernel.ports["mail"]
+        box.deliver(replace(mail(7, "Rapport annuel", ALICE, at_paris(2026, 10, 28, 9, 50)), body=long_body))
+        box.deliver(mail(8, "Long fil", ALICE, at_paris(2026, 10, 28, 9, 55), complete=False))
+        return {n: await call(kernel, "email_read", mail=f"[{ref(7)}]", page=n) for n in (1, 2, 3, 9)} | {
+            "partial": await call(kernel, "email_read", mail=f"[{ref(8)}]")}
+
+    out = live(tmp_path, scenario)
+
+    def lines(said: str) -> list[str]:
+        return [line[2:] for line in said.splitlines() if line.startswith("> Ligne ")]
+
+    read = [*lines(out[1]), *lines(out[2]), *lines(out[3])]
+    assert [line.split(" :")[0] for line in read] == [f"Ligne {n}" for n in range(1, 151)]  # tout, une fois
+    assert phrase("email.tools.read.page_more", page=1, pages=3, next=2) in out[1].splitlines()
+    assert phrase("email.tools.read.page_last", page=3, pages=3) in out[3].splitlines()
+    assert lines(out[9]) == lines(out[3])  # trop loin : la dernière
+    assert phrase("email.tools.read.partial") in out["partial"].splitlines()
+    assert phrase("email.tools.read.partial") not in out[3]

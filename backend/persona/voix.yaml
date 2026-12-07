@@ -6539,9 +6539,15 @@ email:
 
     read:
       # L'outil email_read.
-      description: Ouvrir un mail de ta boîte.
+      description: Ouvrir un mail de ta boîte (un long mail se lit page par page).
       label: Ouvrir un de tes mails
       mail: la référence du mail (entre crochets)
+      page: "la page du texte, pour un long mail (1 : le début)"
+      # sous le texte d'un long mail. {page} : cette page ; {pages} : combien ; {next} : la suivante
+      page_more: "(texte : page {page} sur {pages} ; la suite : page={next})"
+      page_last: "(texte : page {page} sur {pages}, la dernière)"
+      # un long mail gardé ici en partie, dont le serveur n'a pas rendu la suite
+      partial: "(ce mail n'est gardé ici qu'en partie, et le serveur n'en rend pas la suite pour l'instant)"
       # un mail parti de sa boîte : la première ligne. {author} : author ou author_you
       sent_head: "(un mail parti de ta boîte, {author})"
       author: écrit par {who}

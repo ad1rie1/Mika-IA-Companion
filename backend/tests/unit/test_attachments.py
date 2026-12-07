@@ -38,11 +38,12 @@ from mika.faculties.attachments.faculty import (
 )
 from mika.faculties.attachments.inspect import REMOVE
 from mika.faculties.attachments.tables import carried_table, files_table, links_table
-from mika.faculties.attachments.tools import pages
+from mika.faculties.attachments.tools import PAGE_CHARS
 from mika.faculties.memory.conversation import Line, Piece, pieces_of, pieces_words
 from mika.faculties.memory.extraction import Extraction, XCroyance, XSouvenir
 from mika.kernel.events import Content, Origin
 from mika.kernel.state import FrozenDict
+from mika.kernel.text import pages
 from mika.ports.preprocess import Studied
 from mika.runtime.operations import perform
 from mika.sim.clock import run_virtual
@@ -227,7 +228,7 @@ def test_she_opens_a_long_document_at_the_page_where_its_words_are(tmp_path):
     filler = "Clause ordinaire sur l'entretien des parties communes.\n" * 120  # plus d'une page à elle seule
     lease = (f"{filler}Le dépôt de garantie vaut un mois de loyer.\n{filler}"
              f"Le dépôt de garantie est rendu sous deux mois.\n{filler}")
-    first, second = [n for n, p in enumerate(pages(lease), 1) if "garantie" in p]
+    first, second = [n for n, p in enumerate(pages(lease, PAGE_CHARS), 1) if "garantie" in p]
 
     async def scenario(kernel, store, reader):
         _seq, [file] = await send(kernel, "user_2", "mon bail", ("bail.pdf", "application/pdf", b"%PDF-1.4 un bail"))

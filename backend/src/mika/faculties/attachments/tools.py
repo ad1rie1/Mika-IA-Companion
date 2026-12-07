@@ -43,6 +43,7 @@ from mika.faculties.attachments.tables import (
 from mika.kernel.faculty import ToolResult
 from mika.kernel.frame import Audience, Frame
 from mika.kernel.inspect import size_fr
+from mika.kernel.text import pages
 from mika.ports.bench import MAX_PLACED_BYTES
 from mika.ports.preprocess import Upload, cite, inert
 from mika.ports.shares import MAX_SHARE_BYTES
@@ -254,19 +255,6 @@ class OpenArgs(BaseModel):
     find: str = Field(default="", max_length=200, description=phrase("attachments.tools.open.find"))
 
 
-def pages(text: str, size: int = PAGE_CHARS) -> list[str]:
-    """Un long texte en pages, coupées sur une fin de ligne (sinon un blanc) quand c'est possible."""
-    out, start = [], 0
-    while start < len(text):
-        end = min(len(text), start + size)
-        if end < len(text):
-            cut = max(text.rfind("\n", start + size // 2, end), text.rfind(" ", start + size // 2, end))
-            end = cut if cut > start else end
-        out.append(text[start:end].strip())
-        start = end
-    return [p for p in out if p] or [""]
-
-
 def found_pages(parts: Sequence[str], find: str) -> list[int]:
     """Les pages (à partir de 1) où sont les mots cherchés, sans casse ni accents : celles qui les ont tous, sinon
     celles qui en ont un."""
@@ -297,7 +285,7 @@ async def attachment_open(args: OpenArgs, ctx: Any) -> Any:
         out.append(phrase("attachments.tools.open.cannot_look"))
     if not looked:
         if r.seen:
-            parts = pages(r.seen)
+            parts = pages(r.seen, PAGE_CHARS)
             find = args.find.strip()
             hits = found_pages(parts, find) if find else []
             # la page demandée, ou la première où sont les mots à partir d'elle
