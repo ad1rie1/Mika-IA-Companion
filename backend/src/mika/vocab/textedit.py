@@ -92,6 +92,18 @@ def apply_edits(text: str, edits: Sequence[Edit], reread: str) -> tuple[str, str
     return text, ""
 
 
+def edited(data: bytes, edits: Sequence[Edit], reread: str, path: str) -> tuple[str, str, str]:
+    """Un fichier retouché par fragments, depuis ses octets : (le texte d'avant, celui d'après, un problème en français
+    — vide : tout s'applique). Un fichier qui n'est pas du texte UTF-8 ne se retouche pas : il se récrirait autrement
+    qu'il n'était."""
+    try:
+        old = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return "", "", phrase("textedit.not_text", path=path)
+    new, why = apply_edits(old, edits, reread)
+    return old, new, why
+
+
 def spans_in(text: str, edits: Sequence[Edit]) -> list[tuple[int, int]]:
     """Où se trouve, dans le texte retouché, ce que chaque retouche a mis (ses lignes)."""
     spans = []

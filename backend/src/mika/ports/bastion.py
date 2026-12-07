@@ -741,7 +741,9 @@ class Order:
     référence « Sur ton accord » ne part qu'ainsi, et une commande sensible non plus. ``via_session`` : la session ouverte
     d'une personne où elle rebondit ; ``jump`` : la machine par où elle rebondit d'elle-même (0 : la route serveur).
     Un fichier lu (``OP_READ``) l'est par lignes : de ``offset``, ``limit`` lignes (0 : ``vocab.textedit.READ_LINES``),
-    en lignes entières dans ``room`` caractères (0 : ce que garde une sortie, ``OUTPUT_KEEP``)."""
+    en lignes entières dans ``room`` caractères (0 : ce que garde une sortie, ``OUTPUT_KEEP``). Un fichier retouché
+    (``OP_WRITE`` avec ``edits`` : (fragment exact, ce qui le remplace, partout), dans l'ordre) est relu, retouché tout
+    ou rien, puis récrit ; ``content`` est alors vide."""
 
     machine: int
     op: str
@@ -766,6 +768,7 @@ class Order:
     offset: int = 1
     limit: int = 0
     room: int = 0
+    edits: tuple[tuple[str, str, bool], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

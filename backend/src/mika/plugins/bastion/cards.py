@@ -119,6 +119,15 @@ def _steps(args: Mapping[str, Any]) -> tuple[str, ...]:
     return tuple(str(x) for x in (args.get("steps") or ()))
 
 
+def edits_of(args: Mapping[str, Any]) -> tuple[tuple[str, str, bool], ...]:
+    """Les retouches d'un fichier, telles que la demande les porte : (fragment exact, ce qui le remplace, partout)."""
+    out = []
+    for e in args.get("edits") or ():
+        if isinstance(e, (list, tuple)) and len(e) == 3:
+            out.append((str(e[0]), str(e[1]), bool(e[2])))
+    return tuple(out)
+
+
 def _refs(args: Mapping[str, Any]) -> tuple[tuple[str, int], ...]:
     out = []
     for pair in args.get("refs") or ():
@@ -164,7 +173,13 @@ def what_lines(store: Any, machine: Machine | None, args: Mapping[str, Any]) -> 
             lines.append(phrase("bastion.cards.stdin", stdin=inert(str(args.get("stdin")), SHOWN_CONTENT)))
     elif op in (OP_READ, OP_WRITE):
         lines.append(inert(str(args.get("path") or ""), 400))
-        if op == OP_WRITE:
+        edits = edits_of(args)
+        if op == OP_WRITE and edits:
+            room = max(200, SHOWN_CONTENT // len(edits))
+            lines += [phrase("bastion.cards.edit", n=n, old=inert(old, room), new=inert(new, room))
+                      + (" " + phrase("bastion.cards.edit_all") if every else "")
+                      for n, (old, new, every) in enumerate(edits, 1)]
+        elif op == OP_WRITE:
             lines.append(phrase("bastion.cards.content", content=inert(str(args.get("content") or ""),
                                                                         SHOWN_CONTENT)))
     else:
@@ -272,7 +287,7 @@ def order_of(args: Mapping[str, Any], approved: bool, by: str, timeout_s: float,
                  refs=_refs(args), sensitive=tuple(str(x) for x in (args.get("sensitive") or ())),
                  granted_by=by, grant=grant, approved=approved, timeout_s=timeout_s,
                  background=bool(args.get("background")), offset=max(1, rt.arg_int(args, "offset")),
-                 limit=rt.arg_int(args, "limit"), room=rt.arg_int(args, "room"))
+                 limit=rt.arg_int(args, "limit"), room=rt.arg_int(args, "room"), edits=edits_of(args))
 
 
 def result_text(ok: bool, refused: str, session: int, commands: Sequence[int], exit_status: int | None,

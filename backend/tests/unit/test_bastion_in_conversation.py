@@ -65,8 +65,8 @@ from tests.fixtures.bastion_world import (
     tool_said,
 )
 
-TOOLS = {"server_list", "server_run", "server_read", "server_write", "server_procedure", "server_propose",
-         "server_history"}
+TOOLS = {"server_list", "server_run", "server_read", "server_write", "server_edit", "server_procedure",
+         "server_propose", "server_history"}
 
 
 # ── à qui ───────────────────────────────────────────────────────────────────
@@ -362,6 +362,60 @@ def test_a_file_is_read_by_lines_from_where_she_asks_and_a_big_one_in_whole_line
     assert shown and all(line.endswith("v" * 60) for line in shown)
     assert len(commands) == 1 and shown[-1].endswith(commands[0].output.splitlines()[-1]), \
         "la session garde ce qu'elle a lu"
+
+
+def test_a_file_is_edited_by_exact_fragments_all_or_nothing_the_old_one_kept(tmp_path):
+    """Retoucher un fichier (ADR 0344) : relu par l'exécutant, retouché tout ou rien, récrit ; l'ancien est gardé et
+    la différence revient, masquée. Un fragment introuvable n'écrit rien et dit pourquoi."""
+    conf = f"cle={TOKEN}\nport=80\nhote=nas\n"
+
+    async def scenario(w: World):
+        w.ssh.disk["nas.example.org"] = {"/etc/app.conf": conf.encode()}
+        w.script.calls = {"change": ("server_edit", {"machine": "nas", "path": "/etc/app.conf", "edits": [
+            {"old_string": "port=80", "new_string": "port=81"},
+            {"old_string": "hote=nas", "new_string": "hote=⟦coffre:jeton⟧"}]})}
+        await ask(w, LEA, "change le port")
+        edited = tool_said(w.llm)
+        after = w.ssh.disk["nas.example.org"]["/etc/app.conf"]
+        w.script.calls = {"encore": ("server_edit", {"machine": "nas", "path": "/etc/app.conf", "edits": [
+            {"old_string": "port=81", "new_string": "port=82"},
+            {"old_string": "port=9999", "new_string": "port=1"}]})}
+        await ask(w, LEA, "encore")
+        missed = tool_said(w.llm)
+        return w, edited, after, missed, everything(w.kernel)
+
+    w, edited, after, missed, journal = live(tmp_path, scenario)
+    assert after == f"cle={TOKEN}\nport=81\nhote={TOKEN}\n".encode()  # la référence remplacée au moment d'écrire
+    assert w.ssh.disk["nas.example.org"]["/etc/app.conf.mika-avant"] == conf.encode()
+    assert "-port=80" in edited and "+port=81" in edited and f"+hote={MASK}" in edited and "ancien gardé" in edited
+    assert "ne trouve pas son fragment" in missed and "port=9999" in missed
+    assert w.ssh.disk["nas.example.org"]["/etc/app.conf"] == after, "tout ou rien : la première non plus"
+    no_secret(edited, missed, journal)
+
+
+def test_an_edit_never_looks_for_a_secret_and_its_card_shows_each_fragment(tmp_path):
+    """Un fragment cherché ne porte ni « ⟦masqué⟧ » ni une référence au coffre (chercher une valeur la devinerait) ;
+    sur une machine « Sur ton accord », la carte montre chaque retouche."""
+    async def scenario(w: World):
+        w.ssh.disk["nas.example.org"] = {"/etc/app.conf": f"cle={TOKEN}\n".encode()}
+        w.script.calls = {"masque": ("server_edit", {"machine": "nas", "path": "/etc/app.conf", "edits": [
+            {"old_string": f"cle={MASK}", "new_string": "cle=autre"}]})}
+        await ask(w, LEA, "masque")
+        masked_old = tool_said(w.llm)
+        w.script.calls = {"devine": ("server_edit", {"machine": "nas", "path": "/etc/app.conf", "edits": [
+            {"old_string": "cle=⟦coffre:jeton⟧", "new_string": "cle=autre"}]})}
+        await ask(w, LEA, "devine")
+        guessed = tool_said(w.llm)
+        w.script.calls = {"carte": ("server_edit", {"machine": "web", "path": "/etc/nginx.conf", "edits": [
+            {"old_string": "listen 80;", "new_string": "listen 8080;", "replace_all": True}]})}
+        await ask(w, LEA, "carte")
+        cards = await w.port.approval_cards(LEA)
+        return w, masked_old, guessed, cards
+
+    w, masked_old, guessed, cards = live(tmp_path, scenario)
+    assert "porte « ⟦masqué⟧ »" in masked_old and "ne se cherche pas dans un fichier" in guessed
+    assert w.ssh.disk["nas.example.org"]["/etc/app.conf"] == f"cle={TOKEN}\n".encode()
+    assert len(cards) == 1 and "« listen 80; » devient « listen 8080; » (partout dans le fichier)" in cards[0]["text"]
 
 
 def test_a_long_command_goes_to_the_background_and_is_read_back_in_the_history(tmp_path):

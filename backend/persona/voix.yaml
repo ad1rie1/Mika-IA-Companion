@@ -9408,8 +9408,9 @@ bastion:
       reference_place:
         echappee: "Une référence au coffre ne se met pas derrière une barre oblique inverse : écris-la seule, elle part déjà comme un seul mot, quoi que contienne sa valeur. Rien n'est parti."
         document: "Une référence au coffre ne va pas dans un document en ligne (<<) : mets-la en argument, ou dans l'entrée standard d'une commande qui lit des données. Rien n'est parti."
+        fragment: "Une référence au coffre ne se cherche pas dans un fichier : le fragment à remplacer s'écrit sans elle (la ligne visée, sans le secret). Rien n'est parti."
         code: "Cette commande lit son entrée standard comme du code (un shell, un interpréteur, un client SQL, ssh sans commande) : une référence au coffre n'y va pas, sa valeur y serait lue comme du code. Mets-la dans la commande. Rien n'est parti."
-      masked_text: "Ce que tu enverrais porte « ⟦masqué⟧ » : c'est la place d'un secret que tu ne vois pas, pas sa valeur, et l'écrire le remplacerait sur la machine. Change seulement la ligne visée, ou écris la référence ⟦coffre:<clé>⟧ de l'entrée. Rien n'est parti."
+      masked_text: "Ce que tu enverrais porte « ⟦masqué⟧ » : c'est la place d'un secret que tu ne vois pas, pas sa valeur, et l'écrire le remplacerait sur la machine. Retouche seulement la ligne visée (server_edit), ou écris la référence ⟦coffre:<clé>⟧ de l'entrée. Rien n'est parti."
       cut_text: "Ce que tu enverrais porte la marque d'une coupure (« caractères coupés au milieu », « résultat abrégé ») : c'est la place de ce que tu n'as pas lu, pas le texte, et l'écrire effacerait ce qui y était. Relis le passage par lignes (server_read, offset et limit) et n'envoie que ce que tu as lu en entier. Rien n'est parti."
       knows_only: "Tu connais « {machine} » sans pouvoir y agir : rien n'est parti."
       # {name} : le propriétaire de la machine
@@ -9459,6 +9460,15 @@ bastion:
         ton niveau ; l'ancien est gardé à côté, et la différence te revient. Une référence ⟦coffre:<clé>⟧ se remplace
         au moment d'écrire.
       label: Écrire un fichier sur un de tes serveurs
+    edit:
+      description: >-
+        Retoucher un fichier d'une machine par SFTP sans le récrire en entier (path, edits : des fragments exacts et
+        ce qui les remplace, appliqués dans l'ordre, tous ou aucun), sur ton accord ou seule selon ton niveau ; l'ancien
+        est gardé à côté, et la différence te revient. Le fragment se copie de server_read, sans les numéros de ligne
+        ni « ⟦masqué⟧ » : vise la ligne qui change. Une référence ⟦coffre:<clé>⟧ se remplace dans ce que tu mets.
+      label: Retoucher un fichier sur un de tes serveurs
+      # {size} : ce que pèsent ses retouches ; {max} : le plafond
+      too_long: "Ces retouches pèsent {size} caractères : {max} au plus d'un coup. Rien n'est parti."
     procedure:
       description: >-
         Lancer une procédure validée d'une machine (procedure : son numéro ou son nom) : ses commandes, l'une après
@@ -9513,6 +9523,7 @@ bastion:
       offset: "la première ligne à lire (1 par défaut)"
       limit: "combien de lignes au plus (rien : autant que la place en tient, 2 000 au plus)"
       content: "le contenu entier du fichier (une référence ⟦coffre:<clé>⟧ s'y remplace)"
+      edits: "les retouches, appliquées dans l'ordre, toutes ou aucune (une à vingt) : chacune un fragment exact du fichier tel que server_read le montre (sans les numéros) et ce qui le remplace"
       procedure: "la procédure : son numéro ou son nom"
       name: le nom de la procédure (« Mettre à jour les paquets »)
       steps: "ses commandes, dans l'ordre, une par élément"
@@ -9576,6 +9587,9 @@ bastion:
     what_procedure: "Sur « {machine} », compte {user}, elle lancera la procédure :"
     stdin: "En entrée standard : {stdin}"
     content: "Le contenu : {content}"
+    # une retouche du fichier. {n} : son numéro ; {old} : le fragment exact ; {new} : ce qui le remplace
+    edit: "Retouche {n} : « {old} » devient « {new} »"
+    edit_all: (partout dans le fichier)
     procedure: "« {name} », ses commandes :"
     more_steps: "(et {n} commandes de plus)"
     on_session: "Sur ta session {session} ouverte dans le terminal : son propre canal, à côté de ton shell."
@@ -10028,6 +10042,8 @@ textedit:
   old: le fragment à remplacer, exactement tel qu'il est dans le fichier (sans les numéros de ligne de la lecture)
   new: ce qui le remplace (vide pour l'enlever)
   all: vrai pour remplacer chaque occurrence du fragment
+  # {path} : le fichier
+  not_text: "{path} n'est pas du texte (UTF-8) : il ne se retouche pas par fragments, rien n'a changé."
   # {n} : le numéro de la retouche
   identical: la retouche n° {n} remplace un fragment par lui-même
   # {start} : le début du fragment ; {read} : l'outil qui relit le fichier

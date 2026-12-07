@@ -7,7 +7,7 @@ qu'elle y fait — jamais un secret.
 - **Voir** (``server_list``) : les machines, à quoi elles servent, ce qu'elle peut y faire, ses comptes, ses
   procédures ; et les sessions ouvertes de la personne où elle peut rebondir. **L'historique** (``server_history``) :
   les sessions et les commandes d'une machine, à la demande, en citation — une commande longue s'y relit.
-- **Agir** (``server_run``, ``server_read``, ``server_write``, ``server_procedure``) : un acte proposé (une capacité,
+- **Agir** (``server_run``, ``server_read``, ``server_write``, ``server_edit``, ``server_procedure``) : un acte proposé (une capacité,
   ``cards``), qui part après le commit — seule si son niveau le permet, sinon sur une carte chez le propriétaire ;
   une commande sensible, toujours sur une carte. Seule, elle attend ce qu'il donne ; en mode pro, elle attend aussi
   la carte (ADR 0165) ; sinon ce qui revient lui est dit ensuite (``prompt``). Une référence au coffre
@@ -70,6 +70,7 @@ from mika.ports.bastion import (
     CHANGED,
     CHAT,
     COMMAND_MAX,
+    FILE_FAILED,
     FORGOTTEN,
     HER,
     HOST_KEY_CHANGED,
@@ -96,6 +97,7 @@ from mika.vocab.episodes import Kind, is_work_target
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
 from mika.vocab.rights import closeness_of, rights_of
+from mika.vocab.textedit import EDITS_MAX, Edit
 
 EPISODES = [Kind.REPLY]
 #: ses appels par épisode : voir ; agir ; l'historique ; proposer
@@ -118,6 +120,8 @@ READ_LIMIT_MAX = 5000
 #: la marge d'une lecture sur la place d'une sortie : l'exécutant l'y découpe déjà, en-tête compris et en lignes
 #: entières ; le remasquage peut l'allonger un peu, sans qu'elle soit coupée au milieu pour autant
 READ_HEAD_ROOM = 200
+#: ce qu'elle lit au plus de ce que l'exécutant a dit d'un fichier qui n'a pas abouti
+FILE_SAID = 800
 SHARE_WORDS = dict(SHARES)
 
 
@@ -331,6 +335,8 @@ class _Act:
     #: une lecture par lignes (``server_read``) : la première, et combien (0 : autant que la place le permet)
     offset: int = 1
     limit: int = 0
+    #: une retouche (``server_edit``) : (fragment exact, ce qui le remplace, partout), dans l'ordre
+    edits: tuple[tuple[str, str, bool], ...] = ()
 
 
 def _pick_account(desk: _Desk, machine: Machine, wanted: str) -> Account | ToolResult:
@@ -420,12 +426,14 @@ def unsendable(act: _Act) -> ToolResult | None:
     la place de la valeur, ADR 0332) ; la marque d'une coupure (``cut_marks`` : recopiée, elle remplacerait ce
     qu'elle n'a pas lu) ; une référence au coffre mal placée (derrière une barre oblique inverse, dans un document en
     ligne, dans ce qu'une commande lit comme du code sur son entrée standard)."""
-    texts = (act.command, act.stdin, act.content, *act.steps)
+    texts = (act.command, act.stdin, act.content, *act.steps, *(t for e in act.edits for t in e[:2]))
     if any(MASK in text for text in texts):
         return _refused(phrase("bastion.tools.act.masked_text"))
     marks = cut_marks()
     if any(marks.search(text) for text in texts):
         return _refused(phrase("bastion.tools.act.cut_text"))
+    if any(references(old) for old, _, _ in act.edits):  # chercher une valeur dans un fichier la devinerait
+        return _refused(phrase("bastion.tools.act.reference_place.fragment"))
     commands = [act.command] if act.op == OP_RUN else list(act.steps) if act.op == OP_PROCEDURE else []
     try:
         for command in commands:
@@ -442,7 +450,7 @@ def _references(desk: _Desk, machine: Machine, act: _Act) -> tuple[list[list[Any
     (l'acte passe alors par une carte). Une entrée invisible, qu'elle connaît sans s'en servir, ou introuvable :
     refusé. Une entrée « Sur ton accord » qui n'est pas au propriétaire de la machine : refusé (seul le propriétaire
     d'une entrée accepte qu'elle s'en serve, ADR 0329)."""
-    keys = references("\n".join((act.command, act.stdin, act.content, *act.steps)))
+    keys = references("\n".join((act.command, act.stdin, act.content, *act.steps, *(e[1] for e in act.edits))))
     if not keys:
         return [], False
     if desk.hands is None:
@@ -514,6 +522,7 @@ async def _propose_act(desk: _Desk, h: Here, act: _Act) -> ToolResult:
         "via_session": via, "jump": jump, "refs": pairs, "sensitive": list(hits), "granted": by_grant,
         "background": act.background, "timeout_s": int(timeout),
         **({"offset": act.offset, "limit": act.limit, "room": p.shown_chars} if act.op == OP_READ else {}),
+        **({"edits": [list(e) for e in act.edits]} if act.edits else {}),
         "origin": ON_SESSION if via else (PRO if pro else CHAT),
         "request": f"{ctx.episode_id}:{ctx.call_key or ctx.call_id}"}
     if approval:
@@ -609,8 +618,14 @@ def read_back(store: Any, req: Request, room: int, mask: Any = for_model) -> lis
 
 def failed_words(store: Any, req: Request, m: Machine) -> str:
     """Pourquoi un acte n'a pas abouti, en mots ; une clé d'hôte à confirmer dit son empreinte (une personne la
-    confirme, jamais elle)."""
+    confirme, jamais elle) ; un fichier qui n'a pas pu se lire, s'écrire ou se retoucher, ce que l'exécutant en a dit
+    (un fragment introuvable, un fichier absent), masqué."""
     why = phrase(f"bastion.refused.{req.why}") if req.why in REFUSAL_KEYS else phrase("bastion.refused.panne")
+    if req.why == FILE_FAILED and req.session and req.command:
+        said = next((r.output for r in store.commands(session=req.session, limit=STEPS_MAX + 1)
+                     if r.id == req.command), "")
+        if said.strip():
+            why = f"{why} : {visible(bounded(for_model(said), FILE_SAID))}"
     if req.why in (HOST_KEY_UNKNOWN, HOST_KEY_CHANGED):
         seen = next((k for k in store.host_keys(m.id) if k.state in (PENDING, CHANGED)), None)
         if seen is not None:
@@ -686,6 +701,35 @@ async def server_write(args: WriteArgs, ctx: Any) -> Any:
         return h
     return await _propose_act(desk, h, _Act(OP_WRITE, account=args.account, path=args.path.strip(),
                                             content=args.content, session=args.session))
+
+
+class EditArgs(BaseModel):
+    machine: str = Field(min_length=1, max_length=200, description=phrase("bastion.tools.args.machine"))
+    path: str = Field(min_length=1, max_length=1000, description=phrase("bastion.tools.args.path"))
+    edits: list[Edit] = Field(min_length=1, max_length=EDITS_MAX, description=phrase("bastion.tools.args.edits"))
+    account: str = Field(default="", max_length=USER_MAX, description=phrase("bastion.tools.args.account"))
+    session: int = Field(default=0, ge=0, description=phrase("bastion.tools.args.session"))
+
+
+@BASTION.tool("server_edit", acts=True, description=phrase("bastion.tools.edit.description"),
+              label=phrase("bastion.tools.edit.label"), args=EditArgs, bundle=BUNDLE, episodes=EPISODES,
+              max_calls_per_episode=ACT_CALLS, owner_only=True, owned=offered, outside=True, needs="bastion")
+async def server_edit(args: EditArgs, ctx: Any) -> Any:
+    """Retoucher un fichier d'une machine par fragments exacts (ADR 0344) : une écriture (``OP_WRITE``) qui porte ses
+    retouches au lieu d'un contenu. L'exécutant relit le fichier, les applique toutes ou aucune, puis le récrit ; la
+    carte les montre, et la différence revient."""
+    size = sum(len(e.old_string) + len(e.new_string) for e in args.edits)
+    if size > CONTENT_MAX:
+        return _refused(phrase("bastion.tools.edit.too_long", size=size, max=CONTENT_MAX))
+    desk = _open(ctx)
+    if isinstance(desk, ToolResult):
+        return desk
+    h = _find(desk, args.machine)
+    if isinstance(h, ToolResult):
+        return h
+    edits = tuple((e.old_string, e.new_string, e.replace_all) for e in args.edits)
+    return await _propose_act(desk, h, _Act(OP_WRITE, account=args.account, path=args.path.strip(), edits=edits,
+                                            session=args.session))
 
 
 # ── les procédures ────────────────────────────────────────────────────────
@@ -875,8 +919,8 @@ async def server_history(args: HistoryArgs, ctx: Any) -> Any:
     return ToolResult(content="\n".join(lines), floor=FLOOR)
 
 
-__all__ = ["EPISODES", "FLOOR", "HistoryArgs", "ListArgs", "ProcedureArgs", "ProposeArgs", "ReadArgs", "RunArgs",
-           "WriteArgs", "bounded", "failed_words", "machine_lines", "masker_of", "outcome_lines", "server_history",
-           "server_list", "server_procedure", "server_propose", "server_read", "server_run", "server_write",
-           "unsendable"]
+__all__ = ["EPISODES", "FLOOR", "EditArgs", "HistoryArgs", "ListArgs", "ProcedureArgs", "ProposeArgs", "ReadArgs",
+           "RunArgs", "WriteArgs", "bounded", "failed_words", "machine_lines", "masker_of", "outcome_lines",
+           "server_edit", "server_history", "server_list", "server_procedure", "server_propose", "server_read",
+           "server_run", "server_write", "unsendable"]
 

@@ -112,7 +112,7 @@ from mika.ports.ssh import (
 from mika.ports.vault import SENT, SSH_KEY, Act, VaultError, VaultPort
 from mika.vocab.episodes import Kind
 from mika.vocab.rights import closeness_of, rights_of
-from mika.vocab.textedit import read_lines
+from mika.vocab.textedit import Edit, edited, read_lines
 
 log = logging.getLogger("mika.bastion")
 
@@ -196,10 +196,11 @@ class Hands:
     def _refs_now(self, frame: Any, order: Order, machine: Machine) -> dict[str, int]:
         """Ses références, relues au moment d'envoyer : chacune jugée, et toutes celles du texte jugées ; chacune à
         une place d'où elle part sans risque (``contracts/bastion.py::placements``), jamais dans ce qu'une commande
-        lit comme du code sur son entrée standard (``reads_code``)."""
-        written = references("\n".join((order.command, order.stdin, order.content, *order.steps)))
+        lit comme du code sur son entrée standard (``reads_code``), ni dans le fragment qu'une retouche cherche."""
+        written = references("\n".join((order.command, order.stdin, order.content, *order.steps,
+                                         *(new for _, new, _ in order.edits))))
         judged = dict(order.refs)
-        if set(written) - set(judged):
+        if set(written) - set(judged) or any(references(old) for old, _, _ in order.edits):
             raise Refusal(REFERENCE_REFUSED)
         try:
             for command in ([order.command] if order.op == OP_RUN else order.steps if order.op == OP_PROCEDURE else []):
@@ -559,13 +560,22 @@ class Hands:
                     ready: Callable[[Outcome], None] | None) -> tuple[int | None, bool]:
         """Lire ou écrire un fichier par SFTP : ce qu'il contient (lu : les lignes demandées, numérotées, dans la
         place d'une sortie — un gros fichier se lit par morceaux, jamais coupé au milieu), ou la différence (écrit),
-        masqués ; l'ancien est gardé à côté."""
+        masqués ; l'ancien est gardé à côté. Retouché (``order.edits``), il est relu, retouché tout ou rien — un
+        fragment introuvable ou ambigu n'écrit rien et dit pourquoi —, puis récrit."""
         reading = order.op == OP_READ
+        values: dict[str, str] = {}
+
+        def once(key: str) -> str:  # une entrée du coffre s'ouvre une fois, même citée par plusieurs retouches
+            if key not in values:
+                values[key] = resolve(key)
+            return values[key]
+
         try:
-            sent = substitute("" if reading else order.content, resolve)
+            sent = substitute("" if reading else order.content, once)
+            news = [substitute(new, once) for _, new, _ in order.edits]
         except Unplaceable:
             raise Refusal(REFERENCE_REFUSED) from None
-        secret = [*hide, *sent.values]
+        secret = [*hide, *sent.values, *(v for n in news for v in n.values)]
         forms = forms_of(secret)
         shown = masked(f"{'sftp get' if reading else 'sftp put'} {order.path}", forms)
         cmd = self._started(order, session, machine, shown, secret, screen)
@@ -574,6 +584,7 @@ class Hands:
             ready(Outcome(True, session, (cmd,), background=True))
         began = self.clock.now()
         files = None
+        ok = True
         try:
             async with asyncio.timeout(order.timeout_s):  # un montage figé, un fichier qui ne finit pas : borné
                 files = await conn.files()
@@ -582,12 +593,22 @@ class Hands:
                     out = read_lines(masked(order.path, forms), masked(data.decode("utf-8", errors="replace"), forms),
                                      order.offset, order.limit, min(order.room or OUTPUT_KEEP, OUTPUT_KEEP))
                 else:
-                    written = await files.write(order.path, sent.text.encode(), keep=True, limit=FILE_MAX)
-                    old = written.old.decode("utf-8", errors="replace") if written.old is not None else ""
-                    out = masked(difference(old, sent.text, order.path), forms)
-                    if written.kept:
-                        out = f"ancien gardé : {written.kept}\n{out}"
-            code, ok = 0, True
+                    before, text, why = None, sent.text, ""
+                    if order.edits:
+                        before, text, why = edited(
+                            await files.read(order.path, limit=FILE_MAX),
+                            [Edit.model_construct(old_string=old, new_string=n.text, replace_all=every)
+                             for (old, _, every), n in zip(order.edits, news, strict=True)], "server_read", order.path)
+                    if why:
+                        out, ok = masked(why, forms), False
+                    else:
+                        written = await files.write(order.path, text.encode(), keep=True, limit=FILE_MAX)
+                        if before is None:
+                            before = written.old.decode("utf-8", errors="replace") if written.old is not None else ""
+                        out = masked(difference(before, text, order.path), forms)
+                        if written.kept:
+                            out = f"ancien gardé : {written.kept}\n{out}"
+            code = 0 if ok else 1
         except TimeoutError:
             out, code, ok = masked(f"« {order.path[:200]} » : rien en {int(order.timeout_s)} s, abandonné", forms), 1, \
                 False
