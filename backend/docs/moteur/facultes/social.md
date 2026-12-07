@@ -18,7 +18,10 @@ Les rythmes de contact, les profils, la proximité, la réciprocité ; saluer, r
 - **Le graphe des liens est l'index de sa mémoire** (ADR 0357) : un lien vient d'une croyance, qui en porte les mots,
   et ne lui survit pas — remplacée (`replaces`), démentie ou écartée la nuit (`contracts.social.untied`), elle
   emporte ses liens, dans l'état comme dans la table. Aucun texte libre sur un lien. Un lien n'a qu'une croyance
-  qui le porte : la dernière qui le dit, par témoin.
+  qui le porte : la dernière qui le dit, par témoin. Quand elle tombe, le lien sort du graphe jusqu'à ce qu'on le
+  redise : jamais une plus ancienne ne reprend sa place (contredite sans avoir été remplacée, elle ouvrirait de
+  nouveau). Une ancienne croyance redite le porte de nouveau : les lecteurs ne le montrent que si sa mémoire la
+  tient, et il n'ouvre une confidence que redit par la personne elle-même, comme tout lien (ADR 0058).
 - **Qui lit ce qu'elle sait des liens de quelqu'un** (le rappel, la relecture, l'annuaire, la console) passe par
   `contracts.social.links_touching` : le graphe durable, dans les deux sens, par les clés du registre, puis la
   croyance relue dans sa mémoire, qui doit la tenir encore. L'état de `social` n'est qu'un cache borné, rechargé à
