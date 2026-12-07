@@ -23,7 +23,7 @@ import pytest
 from mika.adapters.contacts import ContactsStore
 from mika.contracts import identity as identity_c
 from mika.contracts import phone as phone_c
-from mika.plugins.contacts import PHONE_KEPT, ContactsState, _phoned
+from mika.plugins.contacts import PHONE_KEPT, ContactsState, _named, _phoned
 from mika.plugins.contacts.ingest import CURSOR_PHONE, Ingest
 from mika.ports.contacts import (
     APP_FAMILY,
@@ -93,12 +93,45 @@ class Journal:
     def query_mind(self, sql, params=()):
         return []  # sa mémoire n'a rien sur personne (``test_contacts_told``)
 
+    def subjects(self, prefix):
+        """Les sujets des contenus du journal : ici, les clés des expéditeurs."""
+        found = {json.loads(e.data)["sender"] for e in self.events.values()}
+        return sorted(k for k in found if k and k.startswith(prefix))
+
 
 class World:
     def __init__(self, tmp) -> None:
         self.contacts = ContactsStore(backend.target(tmp, "contacts"), now=lambda: NOW + 10**9)
         self.journal = Journal()
         self.state = ContactsState()
+        #: l'identité : une clé de sa mémoire → ce à quoi un opérateur l'a reliée
+        self.person: dict[str, str] = {}
+
+    def known(self, key: str) -> str:
+        seen = [key]
+        while self.person.get(seen[-1]) and self.person[seen[-1]] not in seen:
+            seen.append(self.person[seen[-1]])
+        return seen[-1]
+
+    def get(self, key):
+        if key == identity_c.OWNERS:
+            return ()
+        family = getattr(key, "family", None)
+        if family is identity_c.KNOWN:
+            return self.known(key.arg)
+        if family is identity_c.KEYS:
+            root = self.known(key.arg)
+            return (root, *sorted(k for k in self.person if k != root and self.known(k) == root))
+        return None
+
+    def bind(self, key: str, person: str | None, seq: int) -> None:
+        """``identity.name_bound`` : l'identité relie la clé (ou la délie), la tranche le note."""
+        if person:
+            self.person[key] = person
+        else:
+            self.person.pop(key, None)
+        self.state = _named(self.state, SimpleNamespace(seq=seq, data=SimpleNamespace(name=key, person=person)),
+                            None)
 
     def heard(self, *seqs: int) -> None:
         """Ce que la tranche garde : chaque ``phone.received`` passe par son réducteur."""
@@ -113,8 +146,7 @@ class World:
     def run(self, process: Ingest | None = None) -> Ingest:
         process = process or Ingest()
         ctx = SimpleNamespace(state=self.state, ports={"contacts": self.contacts, "store": self.journal},
-                              frame=SimpleNamespace(get=lambda key: () if key == identity_c.OWNERS else None),
-                              now=NOW)
+                              frame=SimpleNamespace(get=self.get), now=NOW)
         asyncio.run(process.run(ctx))
         return process
 
@@ -270,6 +302,43 @@ def test_a_profile_number_and_a_phone_number_meet_whichever_comes_first(tmp_path
 
 def world_names(store: ContactsStore) -> set[str]:
     return {c.name for c in store.page(size=50).items}
+
+
+def test_a_sender_the_identity_binds_has_its_sheet_follow(world):
+    """ADR 0355 : un expéditeur du téléphone qu'un opérateur relie à quelqu'un qui lui parle a sa fiche reliée à
+    cette personne ; délié, la fiche, que rien d'autre ne reliait, se délie. Deux noms d'un même expéditeur, que
+    l'identité réunit, restent une seule fiche ; et un message de plus rejoint ce que l'identité en dit déjà."""
+    j = world.journal
+    world.heard(j.received(ADRIEN, "messenger", "k-elo", "Elo Petit Kolala"),
+                j.received(ADRIEN, "whatsapp", "k-elo2", "Elo"))
+    process = world.run()
+    elo, elo2 = sender(ADRIEN, "messenger", "k-elo", "Elo Petit Kolala"), sender(ADRIEN, "whatsapp", "k-elo2", "Elo")
+
+    def sheet(key: str, app: str):
+        return world.contacts.sheet(world.contacts.contact_of(PHONE_APP, phone_app_value(app, key)))
+
+    assert sheet(elo, "messenger").id != sheet(elo2, "whatsapp").id
+    world.bind(elo2, elo, 40)  # « C'est la même personne que… » : deux personnes qu'elle connaît seulement
+    world.run(process)
+    assert sheet(elo, "messenger").id == sheet(elo2, "whatsapp").id and sheet(elo, "messenger").person == ""
+    world.bind(elo, BEA, 41)  # puis c'est Bea, qui lui parle : la fiche lui est reliée
+    world.run(process)
+    assert sheet(elo, "messenger").person == BEA
+    world.bind(elo, None, 42)  # délié : rien d'autre ne tenait ce lien
+    world.run(process)
+    one = sheet(elo, "messenger")
+    assert one.person == "" and one.id == sheet(elo2, "whatsapp").id  # les deux noms restent une seule personne
+    world.bind(elo2, None, 43)  # détachés : chacun sa fiche, que les suggestions ne rapprochent plus
+    world.run(process)
+    assert sheet(elo, "messenger").id != sheet(elo2, "whatsapp").id
+    assert world.contacts.separated(sheet(elo, "messenger").id, sheet(elo2, "whatsapp").id)
+    # reliée avant d'être vue : la fiche, née d'un premier message, rejoint d'emblée ce que l'identité en dit
+    lea = sender(ADRIEN, "messages", "k-lea", "Léa")
+    world.bind(lea, BEA, 44)
+    world.run(process)
+    world.heard(j.received(ADRIEN, "messages", "k-lea", "Léa"))
+    world.run(process)
+    assert sheet(lea, "messages").person == BEA
 
 
 def test_forgetting_a_sender_or_the_owner_of_the_phone_reaches_the_directory(world):

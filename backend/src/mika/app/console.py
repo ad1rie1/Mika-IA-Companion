@@ -256,6 +256,7 @@ PROCESS_LABELS: dict[str, str] = _named("processes", {
     "attachments.retention": "Retirer les pièces reçues trop anciennes ou de trop",
     "memory.relayed": "Retenir ce que le téléphone lui montre (les messages reçus)",
     "identity.expire": "Oublier les inconnues de passage restées silencieuses",
+    "identity.directory": "Relier d'office deux personnes connues qu'une fiche de l'annuaire réunit",
 })
 
 #: Les événements des facultés : ce qui s'est passé (ceux du noyau et du moteur sont nommés par la console).

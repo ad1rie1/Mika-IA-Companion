@@ -124,7 +124,8 @@ EVIDENCE_FR = {"self_declared": "affirmation", c.SHARED_MEMORY: "souvenir partag
                "passive_inference": "indice passif", "authenticated": "session authentifiée"}
 VIA_FR = {c.VIA_CORROBORATED: "recoupement (pas encore confirmé)", c.VIA_OPERATOR: "opérateur",
           c.VIA_VOUCHED: "garantie d'un opérateur"}
-BY_FR = {"kernel": "le noyau", "tool": "elle (outil)", "operator": "un opérateur"}
+BY_FR = {"kernel": "le noyau", "tool": "elle (outil)", "operator": "un opérateur",
+         c.BY_DIRECTORY: "l'annuaire (d'office)"}
 #: Un texte du registre que l'oubli a effacé.
 FORGOTTEN = "(oublié)"
 
@@ -909,13 +910,15 @@ def _also_known(s: IdentityState, person: str) -> list[Block]:
         return []
     direct = set(bound_to(s, person))
     rows = tuple(Row((Ref.subject("person", k, f"« {known_as(s, k)} »"), how_known(k),
-                      "à elle" if k in direct else f"à « {known_as(s, s.names.get(k, k))} »", Text(k, "mono")))
+                      "à elle" if k in direct else f"à « {known_as(s, s.names.get(k, k))} »",
+                      "l'annuaire, d'office" if k in s.joined else "un opérateur", Text(k, "mono")))
                  for k in keys)
-    return [Table(("nom", "comment elle la connaît", "reliée", Column("clé", detail=True)), rows,
+    return [Table(("nom", "comment elle la connaît", "reliée", "par", Column("clé", detail=True)), rows,
                   title="C'est aussi elle",
                   caption="Elle retrouve ensemble ce qu'elle sait sous ces noms. Aucun souvenir n'est réécrit, et "
                           "rien ne s'ouvre de plus à personne : seul un nom dont on lui a parlé, relié à quelqu'un "
-                          "qui lui parle, est su d'elle. « Détacher un nom » sépare.")]
+                          "qui lui parle, est su d'elle. L'annuaire relie d'office deux personnes qu'elle connaît "
+                          "seulement quand une de ses fiches les réunit. « Détacher un nom » sépare.")]
 
 
 def _bearing(s: IdentityState, key: str, store: Any) -> list[Block]:
@@ -925,8 +928,9 @@ def _bearing(s: IdentityState, key: str, store: Any) -> list[Block]:
     file). Un expéditeur du téléphone se relie d'ici : « C'est la même personne que… »."""
     current = s.names.get(key)
     if current:
-        return [Fields((("c'est", person_ref(s, root_person(s, key))), ("reliée à", person_ref(s, current))),
-                       title="Reliée")]
+        how = ("l'annuaire, d'office : une de ses fiches les réunit" if key in s.joined else "un opérateur")
+        return [Fields((("c'est", person_ref(s, root_person(s, key))), ("reliée à", person_ref(s, current)),
+                        ("par", how)), title="Reliée")]
     waits = awaits(s, store, key)
     named = key.startswith(NAMED)
     gone = s.dismissed.get(key, ())

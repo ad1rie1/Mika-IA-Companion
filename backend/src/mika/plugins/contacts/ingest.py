@@ -29,9 +29,12 @@ curseur, dans la même écriture : un passage coupé reprend où il en était, s
   l'apprendre. Ce qu'un expéditeur du téléphone a dit compte pour la personne qui le lui a montré (elle est parmi ceux
   qui l'ont confié), jamais pour lui. Son nom est la clé repliée, écrit comme le texte de l'élément l'écrit quand il l'y
   trouve. Une règle nouvelle (``TOLD_RULE``) fait relire toute sa mémoire : ce qui ne la suit plus part.
-- **Les noms reliés** : quand l'identité relie un nom raconté à une personne (``identity.name_bound``, lu par
-  ``identity.PERSON`` du nom), son contact lui est relié, sans défaire un lien posé avant ; le lien défait, un contact
-  qui n'est qu'un nom raconté se délie.
+- **L'annuaire suit l'identité** (ADR 0355, ``_follow``) : chaque décision de l'identité sur une clé de sa mémoire
+  (``identity.name_bound`` : un nom raconté, un expéditeur du téléphone) s'applique une fois à sa fiche, lue par le
+  registre (``identity.known``, ``identity.keys``). Reliée à quelqu'un qui lui parle : sa fiche lui est reliée, sans
+  défaire un lien posé avant. Reliée à une autre personne connue : leurs fiches n'en font qu'une. Déliée : elle
+  quitte la fiche de ce à quoi elle était reliée (``ContactsState.bound``) ; une fiche qui n'était reliée que par
+  elle se délie. Une clé qu'on vient de ranger rejoint ce que l'identité en dit déjà, sans jamais rien séparer.
 """
 
 from __future__ import annotations
@@ -71,9 +74,11 @@ from mika.ports.contacts import (
     normalized,
     number_in_name,
     phone_app_value,
+    phone_app_values,
+    subject_aliases,
 )
 from mika.vocab.access import SELF
-from mika.vocab.people import fold, is_identifiable, named_label
+from mika.vocab.people import fold, is_identifiable, is_known_only, named_label
 
 #: au plus, ce qu'une lecture d'une source parcourt d'un coup (des messages, des mails) ; au plus tant de lectures par
 #: source et par passage — le reste au passage suivant
@@ -92,6 +97,9 @@ CURSOR_MAIL, CURSOR_SENT = "mail.messages", "mail.sent"
 #: les messages du téléphone (le numéro du dernier ``phone.received`` lu du journal) ; les éléments de sa mémoire sur
 #: une personne connue de nom (le dernier lu)
 CURSOR_PHONE, CURSOR_TOLD = "phone.received", "memory.told"
+#: la dernière décision de l'identité appliquée à l'annuaire (le numéro de son ``identity.name_bound``) : chacune
+#: l'est une fois, même après un redémarrage — détacher deux fois déferait ce qu'une opératrice a réuni depuis
+CURSOR_NAMED = "identity.named"
 #: la règle sous laquelle ce qu'on lui raconte a été rangé (``TOLD_RULE``), et une relecture entière en cours (1) : une
 #: règle nouvelle efface ces vues et relit sa mémoire depuis le début ; la relecture finie, ce qu'elle n'a pas revu part
 CURSOR_TOLD_RULE, CURSOR_TOLD_REBUILD = "memory.told.rule", "memory.told.rebuild"
@@ -107,8 +115,8 @@ _WORDS = re.compile(r"[^\W\d_][\w'’-]*")
 
 @CONTACTS.process("contacts.ingest", wake_on=[teams_c.NOTICED, email_c.NOTICED, phone_c.RECEIVED,
                                                 identity_c.NAME_BOUND],
-                  reads=[identity_c.OWNERS, identity_c.PERSON], catch_up=CatchUp.ONCE, max_quantum_s=900, priority=90,
-                  deadline_s=600)
+                  reads=[identity_c.OWNERS, identity_c.PERSON, identity_c.KNOWN, identity_c.KEYS],
+                  catch_up=CatchUp.ONCE, max_quantum_s=900, priority=90, deadline_s=600)
 class Ingest:
     def __init__(self) -> None:
         #: les messages remarqués au début du dernier passage (``None`` : pas encore passé)
@@ -119,8 +127,6 @@ class Ingest:
         self.done_at: int | None = None
         #: les comptes déjà rangés comme leur personne (source, compte, identifiant, propriétaire, propriétaires)
         self.selves: set[tuple[Any, ...]] = set()
-        #: les décisions sur un nom raconté déjà appliquées à son contact (nom → numéro de la décision)
-        self.applied: dict[str, int] = {}
 
     def next_due(self, s: ContactsState | None, frame: Frame, last_run: int | None) -> int | None:
         if self.handled is None:
@@ -146,9 +152,13 @@ class Ingest:
                 more = await self._mail(store, mail, owners) or more
             journal = ctx.ports.get("store")
             if journal is not None:
-                more = await self._phone(store, journal, ctx.state.phone if ctx.state is not None else ()) or more
+                more = await self._phone(store, journal, ctx.frame,
+                                         ctx.state.phone if ctx.state is not None else ()) or more
                 more = await self._told(store, journal, ctx.frame) or more
-            self._bound(store, ctx.frame, ctx.state.named if ctx.state is not None else {})
+            if ctx.state is not None:
+                self._follow(store, journal, ctx.frame, ctx.state.named, ctx.state.bound)
+            if not store.cursor(CURSOR_NAMED):
+                store.set_cursor(CURSOR_NAMED, 1)  # le premier passage est fait : les décisions d'après sont neuves
         self.busy, self.done_at, self.handled = more, ctx.now, heard
 
     async def _teams(self, store: Any, teams: Any, owners: tuple[str, ...]) -> bool:
@@ -207,10 +217,10 @@ class Ingest:
                 break
         return more
 
-    @staticmethod
-    async def _phone(store: Any, journal: Any, kept: Sequence[int]) -> bool:
+    async def _phone(self, store: Any, journal: Any, frame: Frame, kept: Sequence[int]) -> bool:
         """Les expéditeurs des messages du téléphone que la tranche garde, d'après le dernier lu : un lot borné par
-        lecture, rangé avec son curseur."""
+        lecture, rangé avec son curseur. Chaque expéditeur qu'on vient de ranger rejoint ce que l'identité dit déjà
+        de ses clés (``_follow``)."""
         more = False
         for _ in range(READS_PER_RUN):
             cursor = store.cursor(CURSOR_PHONE)
@@ -222,7 +232,10 @@ class Ingest:
             payloads = [(e, d) for e in got if isinstance(d := _payload(e.data), dict)]
             refs = [r for _e, d in payloads for r in (_ref(d, "sender_name"), _ref(d, "title")) if r]
             texts = journal.content(refs) if refs else {}
-            await store.observe(phone_observations(payloads, texts), cursors={CURSOR_PHONE: batch[-1]})
+            seen = phone_observations(payloads, texts)
+            await store.observe(seen, cursors={CURSOR_PHONE: batch[-1]})
+            keys = subject_aliases(((o.kind, o.value) for o in seen if o.kind == PHONE_APP), journal.subjects)
+            self._follow(store, journal, frame, {k: -1 for k in keys})
             if not more:
                 break
         return more
@@ -257,7 +270,7 @@ class Ingest:
                 last = int(rows[-1][1])
             seen = told_observations(rows, lambda h: frame.get(identity_c.PERSON(h)) or h)
             await store.observe(seen, cursors={CURSOR_TOLD: last})
-            self._bound(store, frame, {o.value: -1 for o in seen})
+            self._follow(store, journal, frame, {o.value: -1 for o in seen})
             if not more:
                 break
         if not more and store.cursor(CURSOR_TOLD_REBUILD):
@@ -265,27 +278,84 @@ class Ingest:
             store.set_cursor(CURSOR_TOLD_REBUILD, 0)
         return more
 
-    def _bound(self, store: Any, frame: Frame, names: Mapping[str, int]) -> None:
-        """Chaque nom raconté que l'identité relie à une personne : son contact lui est relié (sans défaire un lien
-        posé avant) ; le lien défait, un contact qui n'est qu'un nom raconté se délie. ``names`` : nom → numéro de la
-        décision (-1 : un nom qu'on vient de ranger, à relire à chaque fois)."""
-        for key, seq in names.items():
-            if seq >= 0 and self.applied.get(key) == seq:
+    def _follow(self, store: Any, journal: Any, frame: Frame, names: Mapping[str, int],
+                was: Mapping[str, str] | None = None) -> None:
+        """L'annuaire suit l'identité (ADR 0355). ``names`` : clé de sa mémoire → numéro de la décision de l'identité
+        (``identity.name_bound``), chacune appliquée une fois (``CURSOR_NAMED``), dans l'ordre ; -1 : une clé qu'on
+        vient de ranger, qui rejoint ce que l'identité en dit déjà — sans jamais rien séparer. ``was`` : ce à quoi
+        chaque clé a été reliée en dernier. Seule une décision neuve (prise depuis le premier passage) passe avant
+        ce qu'une opératrice a tenu à part dans l'annuaire : les décisions d'avant se rattrapent sans y toucher."""
+        done = last = store.cursor(CURSOR_NAMED)
+        subjects = journal.subjects if journal is not None else None
+        for key, seq in sorted(names.items(), key=lambda kv: (kv[1], kv[0])):
+            decided = seq >= 0
+            if decided and seq <= done:
                 continue
-            found = store.contact_of(TOLD_NAME, key)
-            if found is not None:
-                person = bound_person(key, frame.get(identity_c.PERSON(key)) or key)
-                if person:
-                    store.link(found, person, replace=False)
+            person = frame.get(identity_c.KNOWN(key)) or key
+            if person != key:
+                self._unite(store, frame, key, person, fresh=decided and done > 0)
+            else:
+                self._part(store, frame, subjects, key, (was or {}).get(key, "") if decided else "")
+            last = max(last, seq)
+        if last != done:
+            store.set_cursor(CURSOR_NAMED, last)
+
+    @staticmethod
+    def _unite(store: Any, frame: Frame, key: str, person: str, *, fresh: bool) -> None:
+        """Une clé que l'identité relie. À quelqu'un qui lui parle : sa fiche lui est reliée, sans défaire un lien
+        posé avant (ses autres fiches la rejoignent, ADR 0345). À une autre personne qu'elle connaît seulement : les
+        fiches de leurs clés n'en font qu'une, comme sur une preuve. Une décision neuve (``fresh``) passe avant ce
+        qu'une opératrice avait tenu à part dans l'annuaire : elle est plus récente."""
+        mine = fiches(store, key)
+        if not mine:
+            return
+        if not is_known_only(person):
+            for cid in mine:
+                if fresh:
+                    for other in store.links().get(person, ()):
+                        store.undismiss(cid, other)
+                store.link(cid, person, replace=False)
+            return
+        keep = mine[0]
+        theirs = [c for k in frame.get(identity_c.KEYS(key)) or () if is_known_only(k) and k != key
+                  for c in fiches(store, k)]
+        for other in dict.fromkeys((*mine[1:], *theirs)):
+            if other == keep:
+                continue
+            if fresh:
+                store.undismiss(keep, other)
+            keep = store.same(keep, other) or keep
+
+    @staticmethod
+    def _part(store: Any, frame: Frame, subjects: Any, key: str, was: str) -> None:
+        """Une clé que l'identité ne relie à personne. Juste déliée (``was`` : ce à quoi elle l'était) : elle quitte
+        la fiche de cette personne, avec ce qui lui reste relié — sauf si rien d'autre ne tenait le lien de la fiche,
+        qui se délie alors tout entière. Dans tous les cas, une fiche qui n'est faite que de noms racontés ne reste
+        pas reliée à quelqu'un qu'aucun d'eux ne désigne."""
+        own = [k for k in frame.get(identity_c.KEYS(key)) or (key,) if is_known_only(k)]
+        target = (frame.get(identity_c.KNOWN(was)) or was) if was else ""
+        theirs = [k for k in frame.get(identity_c.KEYS(was)) or (was,) if is_known_only(k)] \
+            if target and is_known_only(target) else []
+        for cid in fiches(store, key):
+            sheet = store.sheet(cid)
+            if sheet is None:
+                continue
+            mine = [i for i in sheet.identifiers if holds(i, own)]
+            rest = [i for i in sheet.identifiers if not holds(i, own)]
+            if theirs:  # détachée d'une autre personne connue : elle quitte la fiche qui tient une de ses clés
+                if any(holds(i, theirs) for i in rest):
+                    leave(store, mine)
+                continue
+            if target and sheet.person == target:
+                if any(owes(frame, subjects, i, target) for i in rest):
+                    leave(store, mine)  # le lien de la fiche peut être dû à ce qu'elle garde : il reste
                 else:
-                    sheet = store.sheet(found)
-                    told = [i.value for i in sheet.identifiers] if sheet is not None else []
-                    if sheet is not None and sheet.person and all(i.kind == TOLD_NAME for i in sheet.identifiers) \
-                            and not any(bound_person(k, frame.get(identity_c.PERSON(k)) or k) == sheet.person
-                                        for k in told):
-                        store.link(found, None)
-            if seq >= 0:
-                self.applied[key] = seq
+                    store.link(cid, None)
+                continue
+            if sheet.person and all(i.kind == TOLD_NAME for i in sheet.identifiers) \
+                    and not any((frame.get(identity_c.KNOWN(i.value)) or i.value) == sheet.person
+                                for i in sheet.identifiers):
+                store.link(cid, None)
 
     @staticmethod
     def _not_her(store: Any, kind: str, values: set[str]) -> None:
@@ -433,10 +503,48 @@ def told_observations(rows: Sequence[Sequence[Any]], person: Any) -> list[Observ
                         got["first"], got["last"]) for (key, account), got in found.items()]
 
 
-def bound_person(key: str, person: str) -> str:
-    """La personne qu'un nom raconté désigne pour l'identité (``identity.PERSON`` du nom) ; vide s'il n'est relié à
-    personne."""
-    return person if person and person != key and not person.startswith((NAME_PREFIX, PHONE_PREFIX)) else ""
+def fiches(store: Any, key: str) -> tuple[int, ...]:
+    """Les fiches de l'annuaire qui tiennent cette clé de sa mémoire : celle de son nom raconté, celle de son
+    identifiant d'expéditeur du téléphone (l'appli n'est pas dans la clé : on les essaie toutes)."""
+    if key.startswith(NAME_PREFIX):
+        found = [store.contact_of(TOLD_NAME, key)]
+    else:
+        found = [store.contact_of(PHONE_APP, v) for v in phone_app_values(key)]
+    return tuple(dict.fromkeys(c for c in found if c is not None))
+
+
+def holds(identifier: Any, keys: Iterable[str]) -> bool:
+    """Cet identifiant d'une fiche est-il celui d'une de ces clés de sa mémoire ?"""
+    for key in keys:
+        if key.startswith(NAME_PREFIX):
+            if identifier.kind == TOLD_NAME and identifier.value == normalized(TOLD_NAME, key):
+                return True
+        elif identifier.kind == PHONE_APP and identifier.value in phone_app_values(key):
+            return True
+    return False
+
+
+def owes(frame: Frame, subjects: Any, identifier: Any, person: str) -> bool:
+    """Le lien d'une fiche à cette personne peut-il être dû à cet identifiant ? Oui pour ce que les sources
+    montrent (un identifiant Teams, une adresse, un numéro) ; pour une clé de sa mémoire (un nom raconté, un
+    expéditeur du téléphone), seulement si l'identité la range sous cette personne. ``subjects`` : les sujets du
+    journal (les clés du téléphone d'un identifiant s'y lisent) ; sans lui, un expéditeur du téléphone garde le lien."""
+    if identifier.kind not in (TOLD_NAME, PHONE_APP):
+        return True
+    if identifier.kind == PHONE_APP and subjects is None:
+        return True
+    keys = subject_aliases(((identifier.kind, identifier.value),), subjects)
+    return any((frame.get(identity_c.KNOWN(k)) or k) == person for k in keys)
+
+
+def leave(store: Any, identifiers: Sequence[Any]) -> int:
+    """Ces identifiants quittent leur fiche pour une fiche à eux, une seule (0 : rien à sortir). Les suggestions ne
+    rapprochent plus les deux fiches."""
+    keep = 0
+    for i in identifiers:
+        new = store.detach(i.id)
+        keep = (store.same(keep, new) or keep) if keep and new else (keep or new)
+    return keep
 
 
 def from_profile(p: Any) -> list[Observation]:

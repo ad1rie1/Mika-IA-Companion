@@ -10,7 +10,9 @@ porte, ``KNOWLEDGE`` et ``KNOWLEDGE_ABOUT``, en vraies tables SQLite : la vraie 
 - **son nom** tel que le texte l'écrit (les accents que la clé a perdus) ;
 - **les rapprochements** : un même prénom, d'un côté sans nom de famille, se propose (plus faible) ; face à une fiche
   reliée à quelqu'un qui lui parle, c'est l'identité qui décide ;
-- **les noms reliés** : ``identity.name_bound`` relie sa fiche, le lien défait la délie (si elle n'est qu'un nom) ;
+- **l'annuaire suit l'identité** (ADR 0355) : ``identity.name_bound`` relie la fiche d'un nom à quelqu'un qui lui
+  parle, ou la réunit à celle d'une autre personne connue ; le lien défait, le nom quitte la fiche (une fiche qui
+  n'est qu'un nom se délie) ; chaque décision s'applique une fois ;
 - **l'oubli** : le nom, la personne qui l'a raconté.
 """
 
@@ -92,20 +94,39 @@ class Mind:
     def content(self, refs):
         return {}
 
+    def subjects(self, prefix):
+        return []
+
 
 class World:
     def __init__(self, tmp) -> None:
         self.contacts = ContactsStore(backend.target(tmp, "contacts"), now=lambda: NOW + 10**9)
         self.mind = Mind(tmp)
-        #: ``identity.PERSON`` : l'adresse → sa personne, le nom raconté → la personne qu'un opérateur lui a reliée
+        #: l'identité : l'adresse → sa personne, la clé de sa mémoire → ce à quoi un opérateur l'a reliée
         self.person = {"ext_5": BEA}
         self.state = ContactsState()
         self.process = Ingest()
 
+    def known(self, key: str) -> str:
+        """``identity.known`` : la personne du registre, en suivant les liaisons de proche en proche."""
+        seen = [key]
+        while self.person.get(seen[-1]) and self.person[seen[-1]] not in seen:
+            seen.append(self.person[seen[-1]])
+        return seen[-1]
+
     def get(self, key):
         if key == identity_c.OWNERS:
             return (ADRIEN,)
-        return self.person.get(key.arg) if getattr(key, "family", None) is identity_c.PERSON else None
+        family = getattr(key, "family", None)
+        if family is identity_c.PERSON:  # le verdict : un nom n'est une personne que relié à quelqu'un qui lui parle
+            found = self.known(key.arg)
+            return found if not found.startswith("name:") else self.person.get(key.arg) and key.arg
+        if family is identity_c.KNOWN:
+            return self.known(key.arg)
+        if family is identity_c.KEYS:
+            root = self.known(key.arg)
+            return (root, *sorted(k for k in self.person if k != root and self.known(k) == root))
+        return None
 
     def run(self) -> None:
         ctx = SimpleNamespace(state=self.state, ports={"contacts": self.contacts, "store": self.mind},
@@ -118,7 +139,8 @@ class World:
             self.person[name] = person
         else:
             self.person.pop(name, None)
-        self.state = _named(self.state, SimpleNamespace(seq=seq, data=SimpleNamespace(name=name)), None)
+        self.state = _named(self.state, SimpleNamespace(seq=seq, data=SimpleNamespace(name=name, person=person)),
+                            None)
 
     def told(self, key: str):
         cid = self.contacts.contact_of(TOLD_NAME, key)
@@ -215,7 +237,7 @@ def test_a_bound_name_links_its_contact_and_unbinding_unlinks_a_mere_name(world)
     world.bind(LEA, None, 51)  # « Détacher un nom »
     world.run()
     assert world.told(LEA).person == ""
-    # réunie à une fiche du courrier : le lien d'une fiche qui n'est plus qu'un nom ne se défait pas d'office
+    # réunie à une fiche du courrier : le nom délié la quitte ; son lien reste, il peut être dû au courrier
     asyncio.run(world.contacts.observe([Observation(EMAIL, "lea@calix.fr", MAIL, "pro", "Léa", 1, NOW, NOW)]))
     world.contacts.merge(world.contacts.contact_of(EMAIL, "lea@calix.fr"), world.told(LEA).id)
     world.bind(LEA, "ext_7", 52)
@@ -223,13 +245,86 @@ def test_a_bound_name_links_its_contact_and_unbinding_unlinks_a_mere_name(world)
     assert world.told(LEA).person == "ext_7"
     world.bind(LEA, None, 53)
     world.run()
-    assert world.told(LEA).person == "ext_7"
+    mail = world.contacts.sheet(world.contacts.contact_of(EMAIL, "lea@calix.fr"))
+    assert world.told(LEA).person == "" and world.told(LEA).id != mail.id
+    assert mail.person == "ext_7" and [i.kind for i in mail.identifiers] == [EMAIL]
+    assert world.contacts.separated(world.told(LEA).id, mail.id)  # les suggestions ne les rapprochent plus
+    # reliée de nouveau : une décision neuve passe avant ce qui les tenait à part
+    world.bind(LEA, "ext_7", 55)
+    world.run()
+    assert world.told(LEA).id == mail.id and world.told(LEA).person == "ext_7"
     # relié avant que sa mémoire n'en garde rien : la fiche, née ensuite, lui est reliée d'emblée
     world.bind(CAROL, "ext_8", 54)
     world.run()
     m.add((CAROL,), (ADRIEN,), "Carol a gagné le tournoi.")
     world.run()
     assert world.told(CAROL).person == "ext_8"
+
+
+def test_two_known_people_the_identity_unites_share_one_sheet_and_part_when_detached(world):
+    """ADR 0355 : « C'est la même personne que… » entre deux personnes qu'elle connaît seulement réunit leurs fiches
+    comme sur une preuve ; détachée, la clé quitte la fiche, avec ce qui lui reste relié."""
+    m = world.mind
+    m.add((LEA,), (ADRIEN,), "Léa déménage à Lyon.")
+    m.add((LEA_MARTIN,), ("ext_5",), "Léa Martin est comptable.")
+    m.add((CAROL,), (ADRIEN,), "Carol a gagné le tournoi.")
+    world.run()
+    assert len({world.told(LEA).id, world.told(LEA_MARTIN).id, world.told(CAROL).id}) == 3
+    world.bind(CAROL, LEA, 60)  # Carol, c'est Léa ; puis Léa, c'est Léa Martin : la chaîne se lit de proche en proche
+    world.bind(LEA, LEA_MARTIN, 61)
+    world.run()
+    one = world.told(LEA_MARTIN)
+    assert world.told(LEA).id == world.told(CAROL).id == one.id and one.person == ""
+    assert sorted(i.value for i in one.identifiers) == sorted((LEA, LEA_MARTIN, CAROL))
+    # Léa n'est pas Léa Martin : elle quitte la fiche, et Carol, qui lui reste reliée, la suit
+    world.bind(LEA, None, 62)
+    world.run()
+    assert world.told(LEA).id == world.told(CAROL).id != world.told(LEA_MARTIN).id
+    assert world.contacts.separated(world.told(LEA).id, world.told(LEA_MARTIN).id)
+    # un nouveau souvenir sur Léa (une clé qu'on vient de ranger) ne les réunit pas de lui-même
+    m.add((LEA,), (ADRIEN,), "Léa a trouvé un appartement.")
+    world.run()
+    assert world.told(LEA).id != world.told(LEA_MARTIN).id
+
+
+def test_a_decision_of_the_identity_is_applied_once_even_after_a_restart(world):
+    """Chaque décision s'applique une fois (``CURSOR_NAMED``, gardé dans l'annuaire) : après un redémarrage, un nom
+    délié puis réuni à la main par une opératrice ne se détache pas une seconde fois."""
+    m = world.mind
+    m.add((LEA,), (ADRIEN,), "Léa déménage à Lyon.")
+    asyncio.run(world.contacts.observe([Observation(EMAIL, "lea@calix.fr", MAIL, "pro", "Léa", 1, NOW, NOW)]))
+    world.run()
+    mail = world.contacts.contact_of(EMAIL, "lea@calix.fr")
+    world.contacts.link(mail, "ext_7")
+    world.bind(LEA, "ext_7", 70)
+    world.run()
+    assert world.told(LEA).id == world.contacts.contact_of(EMAIL, "lea@calix.fr")  # une personne, une fiche
+    world.bind(LEA, None, 71)
+    world.run()
+    assert world.told(LEA).id != world.contacts.contact_of(EMAIL, "lea@calix.fr")
+    world.contacts.merge(world.contacts.contact_of(EMAIL, "lea@calix.fr"), world.told(LEA).id)  # l'opératrice
+    world.process = Ingest()  # un redémarrage : le processus ne se souvient de rien, l'annuaire si
+    world.run()
+    assert world.told(LEA).id == world.contacts.contact_of(EMAIL, "lea@calix.fr")
+
+
+def test_decisions_older_than_the_first_pass_never_undo_what_an_operator_set_apart(world):
+    """Au premier passage (une mise à jour, un annuaire reconstruit), les décisions d'avant se rattrapent sans
+    toucher à ce qu'une opératrice a tenu à part depuis ; une décision neuve, elle, passe avant."""
+    m = world.mind
+    m.add((LEA,), (ADRIEN,), "Léa déménage à Lyon.")
+    m.add((LEA_MARTIN,), (ADRIEN,), "Léa Martin est comptable.")
+    world.bind(LEA, LEA_MARTIN, 80)
+    world.contacts.set_cursor(CURSOR_TOLD_RULE, TOLD_RULE)
+    asyncio.run(world.contacts.observe([Observation(TOLD_NAME, LEA, TOLD, ADRIEN, "Léa", 1, NOW, NOW),
+                                        Observation(TOLD_NAME, LEA_MARTIN, TOLD, ADRIEN, "Léa Martin", 1, NOW, NOW)]))
+    world.contacts.dismiss(world.told(LEA).id, world.told(LEA_MARTIN).id)
+    world.run()
+    assert world.told(LEA).id != world.told(LEA_MARTIN).id
+    world.bind(LEA, None, 81)
+    world.bind(LEA, LEA_MARTIN, 82)
+    world.run()
+    assert world.told(LEA).id == world.told(LEA_MARTIN).id
 
 
 def test_forgetting_a_told_name_or_who_told_it_reaches_the_directory(world):
@@ -247,17 +342,21 @@ def test_forgetting_a_told_name_or_who_told_it_reaches_the_directory(world):
 
 
 def test_the_slice_notes_each_binding_once_and_forgets_a_forgotten_name(monkeypatch):
-    s = _named(ContactsState(), SimpleNamespace(seq=5, data=SimpleNamespace(name=LEA)), None)
-    s = _named(s, SimpleNamespace(seq=9, data=SimpleNamespace(name=CAROL)), None)
-    s = _named(s, SimpleNamespace(seq=12, data=SimpleNamespace(name=LEA)), None)
+    s = _named(ContactsState(), SimpleNamespace(seq=5, data=SimpleNamespace(name=LEA, person="user_3")), None)
+    s = _named(s, SimpleNamespace(seq=9, data=SimpleNamespace(name=CAROL, person=LEA)), None)
+    s = _named(s, SimpleNamespace(seq=12, data=SimpleNamespace(name=LEA, person=None)), None)
     assert s.named.to_dict() == {CAROL: 9, LEA: 12} and s.heard == 3
+    # ce à quoi une clé a été reliée en dernier se garde une fois déliée : la collecte sait de quelle fiche la sortir
+    assert s.bound.to_dict() == {LEA: "user_3", CAROL: LEA}
     gone = _forgotten(s, SimpleNamespace(type=SUBJECT_FORGOTTEN, data=SimpleNamespace(subject=LEA)), None)
-    assert gone.named == FrozenDict({CAROL: 9})
+    assert gone.named == FrozenDict({CAROL: 9}) and not gone.bound  # la clé oubliée, et ce qui lui était relié
     assert _forgotten(gone, SimpleNamespace(data=SimpleNamespace(subject="user_1")), None) is gone
     # au-delà de sa borne, les plus anciennes décisions partent (pas les premiers noms dans l'ordre alphabétique)
     monkeypatch.setattr(contacts_m, "NAMED_KEPT", 2)
-    full = _named(s, SimpleNamespace(seq=20, data=SimpleNamespace(name="name:0000000000000000:alice")), None)
+    full = _named(s, SimpleNamespace(seq=20, data=SimpleNamespace(name="name:0000000000000000:alice", person="u")),
+                  None)
     assert full.named.to_dict() == {LEA: 12, "name:0000000000000000:alice": 20}
+    assert full.bound.to_dict() == {LEA: "user_3", "name:0000000000000000:alice": "u"}
 
 
 def test_a_secret_or_a_night_reflection_never_makes_a_contact_seen_by_everyone(world):

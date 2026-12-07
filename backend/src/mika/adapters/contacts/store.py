@@ -121,6 +121,7 @@ from mika.ports.contacts import (
     ContactLine,
     ContactRef,
     ContactSheet,
+    Held,
     Identifier,
     Joined,
     JudgeCall,
@@ -761,6 +762,40 @@ class ContactsStore:
             return False
         with self._writing() as s:
             return insert_ignore(s, D, {"a": a, "b": b}) > 0
+
+    def separated(self, a: int, b: int) -> bool:
+        a, b = sorted((int(a), int(b)))
+        if a == b:
+            return False
+        with self._lock, self._session() as s:
+            return s.get(D, (a, b)) is not None
+
+    def undismiss(self, a: int, b: int) -> bool:
+        a, b = sorted((int(a), int(b)))
+        if a == b:
+            return False
+        with self._writing() as s:
+            return (s.execute(delete(D).where(D.a == a, D.b == b)).rowcount or 0) > 0
+
+    def same(self, a: int, b: int) -> int:
+        if int(a) == int(b):
+            return 0
+        with self._writing() as s:
+            keep = self._prove(s, int(a), int(b), set())
+            if keep:
+                self._changed()
+            return keep
+
+    def held(self) -> list[Held]:
+        found: dict[int, tuple[str, list[str], list[str]]] = {}
+        with self._lock, self._session() as s:
+            rows = s.execute(select(N.contact, N.kind, N.value, C.person).join(C, C.id == N.contact)
+                             .where(C.kind == PERSON_KIND, N.kind.in_((TOLD_NAME, PHONE_APP)))
+                             .order_by(N.contact, N.kind, N.value)).all()
+        for contact, kind, value, person in rows:
+            got = found.setdefault(int(contact), (person or "", [], []))
+            got[1 if kind == TOLD_NAME else 2].append(str(value))
+        return [Held(cid, person, tuple(told), tuple(phone)) for cid, (person, told, phone) in found.items()]
 
     def suggestions(self, limit: int = 50) -> list[Suggestion]:
         with self._lock, self._session() as s:

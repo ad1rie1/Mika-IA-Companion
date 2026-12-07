@@ -55,6 +55,7 @@ QUIET = {
     ("TeamsStore", "ack"): "rendu à son tri : ce qu'elle en remarque se dit au journal (``teams.noticed``)",
     ("ContactsStore", "set_cursor"): "le curseur d'une source : où l'annuaire en est de sa lecture",
     ("ContactsStore", "dismiss"): "une paire écartée des suggestions : la console seule les montre",
+    ("ContactsStore", "undismiss"): "une paire qui n'est plus écartée des suggestions : la console seule les montre",
     ("ContactsStore", "judged"): "un avis du juge des rapprochements : la console seule le montre ; ce qu'il réunit "
                                  "passe par ``unite``, qui le dit",
     ("AgendaStore", "set_cursor"): "le curseur de synchronisation d'un agenda : où sa copie en est",

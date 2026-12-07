@@ -10,7 +10,7 @@ celles qu'elle connaît seulement ; et la divulgation : ce qu'elle peut dire à 
 | Contrat | `contracts/identity.py` (dont `resolvers`, que toute faculté lit) |
 | Divulgation | `vocab/privacy.py` (`Disclosure`), `kernel/frame.py` (`Audience`) |
 | Outils | `identity_whoami_with`, `identity_doubt`, `identity_forget_binding` |
-| Décisions | 0012, 0035, 0048, 0075, 0091, 0092, 0345, 0351 |
+| Décisions | 0012, 0035, 0048, 0075, 0091, 0092, 0345, 0351, 0355 |
 
 ## Les règles à ne pas casser
 
@@ -46,6 +46,12 @@ celles qu'elle connaît seulement ; et la divulgation : ce qu'elle peut dire à 
   l'expéditeur, même relié. Deux personnes connues réunies gardent chacune la règle de sa clé. Ce qui parle à la
   personne en face (le rappel, sa vie, « entre nous ») lit donc `contracts.identity.own_keys` : ses clés sans celles
   du téléphone. `identity.handles` reste pour ce qui tient aux adresses (la joindre, son fil, ses droits).
+- **Ce que l'annuaire réunit, elle l'apprend** (ADR 0355, processus `identity.directory`). Une fiche qui tient
+  les clés de deux personnes qu'elle connaît seulement les fait relier d'office (`by` : `directory`), d'une clé
+  libre vers une clé de la même fiche. Jamais vers quelqu'un qui lui parle (une fiche reliée à quelqu'un ne fait
+  rien relier), jamais ce qu'un opérateur a tenu à part ; le réducteur le refuse lui-même (`joinable`). Une
+  opératrice qui sépare les deux fiches dans l'annuaire fait tomber la liaison faite d'office ; une fiche qui
+  manque seulement ne défait rien, et une liaison d'opérateur ne tombe jamais d'office.
 - La file « À valider » ne propose que des noms portés par quelqu'un qui lui parle. Une présomption (ADR 0075) n'est
   jamais un alias : elle se lit mention par mention, et une réunion ne l'ouvre ni ne la ferme.
 

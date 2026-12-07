@@ -20,7 +20,7 @@
 - **Ce que sa mémoire en garde** (ADR 0351) : sa mémoire est le seul savoir sur quelqu'un, et la fiche n'en a pas à
   elle. Elle pointe vers son identité par ses clés (``ports.contacts.subject_aliases`` : ses noms racontés, ses clés
   d'expéditeur du téléphone, ses identifiants Teams, ses adresses) ; l'identité dit qui chacune désigne et toutes les
-  clés de cette personne (``identity.person``, ``identity.keys``) ; sa mémoire se lit alors par sa porte
+  clés de cette personne (``identity.known``, ``identity.keys``) ; sa mémoire se lit alors par sa porte
   (``contracts.memory.KNOWLEDGE``), chaque souvenir sous le verdict commun (``vocab.lineage.admits``) devant la
   personne en face — jamais plus que ce que ``memory_search`` dirait ici. « Rien compris » ne se dit que sans fait ni
   souvenir.

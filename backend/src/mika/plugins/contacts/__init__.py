@@ -13,8 +13,10 @@
   les numéros, ``phone``, que la collecte relit par le port ``store``), contacts de la personne dont c'est le
   téléphone, chacun avec ses conversations.
 - **Ce qu'on lui raconte** (lot 5) : chaque personne dont on lui a parlé (une clé ``name:…`` de sa mémoire, lue par sa
-  porte : ``contracts.memory.KNOWLEDGE``), contact de qui le lui a raconté ; reliée à la personne que l'identité lui
-  relie (``identity.name_bound`` : ``PERSON`` du nom), déliée quand le lien est défait.
+  porte : ``contracts.memory.KNOWLEDGE``), contact de qui le lui a raconté.
+- **L'annuaire suit l'identité** (ADR 0355) : une clé de sa mémoire (un nom raconté, un expéditeur du téléphone) que
+  l'identité relie à quelqu'un (``identity.name_bound``, lu par le registre : ``identity.known``) a sa fiche reliée à
+  cette personne, ou réunie à celle de l'autre personne connue ; déliée, elle quitte cette fiche.
 - **Quand** : peu après qu'un message Teams, un mail ou un message du téléphone a été remarqué, ou qu'un nom a été
   relié (``heard``), et de toute façon à un rythme lent (ce que l'historique, ses propres messages ou sa mémoire
   apportent, qui ne se remarque pas) ; par lots bornés, et vite tant qu'il en reste.
@@ -133,6 +135,9 @@ class ContactsState:
     #: chaque nom qu'un opérateur a relié à une personne, ou délié (``identity.name_bound``) → le numéro de la dernière
     #: décision : la collecte relie (ou délie) son contact, une fois par décision
     named: FrozenDict[str, int] = field(default_factory=FrozenDict)
+    #: chaque clé reliée → ce à quoi elle l'a été en dernier (la personne, ou la clé d'une autre personne connue),
+    #: gardé une fois déliée : la collecte sait de quelle fiche la détacher (ADR 0355)
+    bound: FrozenDict[str, str] = field(default_factory=FrozenDict)
     #: les numéros des derniers messages du téléphone écrits par quelqu'un d'autre que la personne (``phone.received``),
     #: dans l'ordre : la collecte relit ceux d'après son curseur
     phone: tuple[int, ...] = ()
@@ -151,7 +156,7 @@ def params(p: ContactsParams | None) -> ContactsParams:
 
 
 CONTACTS = Faculty("contacts", state=ContactsState, init=lambda p: ContactsState(), params=ContactsParams,
-                   state_version=2)
+                   state_version=3)  # 3 : ce à quoi une clé a été reliée en dernier (``bound``, ADR 0355)
 
 
 @CONTACTS.reducer(teams_c.NOTICED, email_c.NOTICED)
@@ -175,9 +180,11 @@ def _phoned(s: ContactsState, e, cx) -> ContactsState:
 @CONTACTS.reducer(identity_c.NAME_BOUND)
 def _named(s: ContactsState, e, cx) -> ContactsState:
     named = s.named.set(e.data.name, e.seq)
+    bound = s.bound.set(e.data.name, e.data.person) if e.data.person else s.bound
     if len(named) > NAMED_KEPT:  # les plus récentes décisions (la carte est rangée par nom, pas par arrivée)
         named = FrozenDict(sorted(named.items(), key=lambda kv: kv[1])[-NAMED_KEPT:])
-    return replace(s, heard=s.heard + 1, named=named)
+        bound = FrozenDict({k: v for k, v in bound.items() if k in named})
+    return replace(s, heard=s.heard + 1, named=named, bound=bound)
 
 
 @CONTACTS.reducer(SUBJECT_FORGOTTEN)
@@ -187,6 +194,8 @@ def _forgotten(s: ContactsState, e, cx) -> ContactsState:
     who = e.data.subject
     if who in s.named:
         s = replace(s, named=s.named.delete(who))
+    if who in s.bound or who in s.bound.values():  # la clé oubliée, et ce qui lui avait été relié
+        s = replace(s, bound=FrozenDict({k: v for k, v in s.bound.items() if who not in (k, v)}))
     mine = [k for k in s.replied if k.startswith(f"{who}|")]
     if mine:
         replied = s.replied

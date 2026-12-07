@@ -3,6 +3,7 @@ réducteurs et ses faits (voir ``__init__`` pour la politique)."""
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Annotated, Any
 
@@ -14,14 +15,16 @@ from mika.contracts import presence as presence_c
 from mika.contracts import runtime as rt
 from mika.contracts import social as social_c
 from mika.kernel.builtin import SUBJECT_FORGOTTEN
-from mika.kernel.clock import DAY, US
+from mika.kernel.clock import DAY, MINUTE, US
 from mika.kernel.faculty import CatchUp, Faculty
 from mika.kernel.forms import Knob
 from mika.kernel.frame import Frame
 from mika.kernel.state import FrozenDict
+from mika.ports.contacts import Held, sender_digest
 from mika.vocab import privacy
 from mika.vocab.people import (
     ACCOUNT_PREFIX,
+    PHONE_PREFIX,
     clean_display_name,
     fold,
     is_identifiable,
@@ -126,6 +129,9 @@ class IdentityState:
     #: suggestion écartée (« ce n'est pas elle » : la console ne repropose plus ce couple, la présomption tombe), ou
     #: deux personnes qu'elle connaît seulement qu'il a détachées (rien ne les réunit plus d'office, ADR 0351)
     dismissed: FrozenDict[str, tuple[str, ...]] = field(default_factory=FrozenDict)
+    #: les clés dont la liaison du moment a été faite d'office, parce qu'une fiche de l'annuaire réunit deux
+    #: personnes qu'elle connaît seulement (triées, ADR 0355) : les seules que l'annuaire peut défaire
+    joined: tuple[str, ...] = ()
 
 
 #: un nom dont on lui a parlé (une clé de la mémoire) : la seule clé qu'une présomption regarde (ADR 0075). Une
@@ -143,10 +149,15 @@ IDENTITY = Faculty("identity", state=IdentityState, init=lambda p: IdentityState
                    # 7 : ``last_seen`` sur chaque adresse, et les inconnues de passage s'oublient (audit du 2026-10-26)
                    # 8 : ``same_name`` suit le repli commun, « Lætitia » et « Laetitia » sont un seul nom (ADR 0212)
                    # 9 : l'index personne → clés reliées (``aliases``), et une clé du téléphone se relie (ADR 0351)
-                   state_version=9)
+                   # 10 : les liaisons faites d'office par l'annuaire (``joined``, ADR 0355)
+                   state_version=10)
 IDENTITY.declare(*c.ALL)
 #: les inconnues de passage sont relues à ce rythme
 EXPIRY_PERIOD = DAY
+#: ce que les fiches de l'annuaire réunissent est relu à ce rythme (l'annuaire n'écrit rien au journal : rien ne
+#: réveille ce passage) ; au plus tant de liaisons faites ou défaites d'office par passage
+DIRECTORY_EVERY = 5 * MINUTE
+DIRECTORY_MAX = 50
 
 
 def params(p: IdentityParams | None) -> IdentityParams:
@@ -293,6 +304,34 @@ class Expire:
                 continue
             drafts.append(c.EXPIRED.draft(handle=handle, person=handle, last_seen=last,
                                           dedupe_key=f"expire:{handle}:{last}"))
+        for i in range(0, len(drafts), 50):
+            await ctx.emit(*drafts[i:i + 50])
+
+
+@IDENTITY.process("identity.directory", catch_up=CatchUp.SKIP, max_quantum_s=600, priority=90)
+class Directory:
+    """L'identité apprend ce que l'annuaire réunit (ADR 0355). Une fiche qui tient les clés de deux personnes
+    qu'elle connaît seulement (un nom dont on lui a parlé, un expéditeur du téléphone) les fait relier d'office
+    (``identity.name_bound``, ``by`` : ``BY_DIRECTORY``) : cela n'ouvre rien, et se défait. Jamais vers quelqu'un
+    qui lui parle, jamais ce qu'un opérateur a tenu à part ; et une liaison faite d'office tombe quand une
+    opératrice a séparé les deux fiches. L'annuaire se lit par son port : il n'écrit rien au journal."""
+
+    def next_due(self, state: IdentityState, frame: Any, last_run: int | None) -> int | None:
+        return frame.now if last_run is None else last_run + DIRECTORY_EVERY
+
+    async def run(self, ctx: Any) -> None:
+        port, journal = ctx.ports.get("contacts"), ctx.ports.get("store")
+        if port is None or ctx.state is None:
+            return
+        held = port.held()
+        if not held:
+            return
+        phones: dict[str, list[str]] = {}  # l'empreinte d'un expéditeur → ses clés, comme le journal les nomme
+        if journal is not None and any(h.phone for h in held):
+            for key in journal.subjects(PHONE_PREFIX):
+                phones.setdefault(sender_digest(key), []).append(key)
+        plan = directory_plan(ctx.state, sheets_of(held, phones), port.separated)
+        drafts = [c.NAME_BOUND.draft(name=name, person=person, by=c.BY_DIRECTORY) for name, person in plan]
         for i in range(0, len(drafts), 50):
             await ctx.emit(*drafts[i:i + 50])
 
@@ -486,20 +525,31 @@ def _name_bound(s: IdentityState, e, cx) -> IdentityState:
     dite (ADR 0351) : vers quelqu'un qui lui parle, sa personne du moment ; vers une personne qu'elle connaît
     seulement, la clé nommée — « l'Arthur du salon, c'est celui dont Bob parlait » —, et qui relie plus tard
     celle-ci emmène l'autre (``root_person`` suit la chaîne à chaque lecture). Jamais de boucle. Détacher deux
-    personnes qu'elle connaît seulement se retient (``dismissed``) : rien ne les réunit plus d'office."""
+    personnes qu'elle connaît seulement se retient (``dismissed``) : rien ne les réunit plus d'office.
+
+    Ce que l'annuaire dit (``by`` : ``BY_DIRECTORY``, ADR 0355) ne vaut qu'entre deux personnes qu'elle connaît
+    seulement, que personne n'a tenues à part (``joinable``), et ne défait que ce qu'il a lui-même relié — sans
+    rien retenir : la séparation est dans l'annuaire."""
     d = e.data
+    directory = d.by == c.BY_DIRECTORY
     if not is_known_only(d.name):
         return s
     if d.person is None:
+        if directory and d.name not in s.joined:
+            return s
         old = s.names.get(d.name)
         s = _bind(s, d.name, None)
-        if old is not None and is_known_only(old):
+        if not directory and old is not None and is_known_only(old):
             s = replace(s, dismissed=s.dismissed.set(d.name, tuple(sorted({*s.dismissed.get(d.name, ()), old}))))
+        return s
+    if directory and not joinable(s, d.name, d.person):
         return s
     target = d.person if is_known_only(d.person) else root_person(s, d.person)
     if is_internal(target) or d.name in chain(s, target):
         return s
     s = _bind(s, d.name, target)
+    if directory:
+        s = replace(s, joined=tuple(sorted({*s.joined, d.name})))
     kept = tuple(p for p in s.dismissed.get(d.name, ()) if p != target)  # ce qu'on réunit n'est plus « à part »
     if len(kept) != len(s.dismissed.get(d.name, ())):
         s = replace(s, dismissed=s.dismissed.set(d.name, kept) if kept else s.dismissed.delete(d.name))
@@ -526,6 +576,8 @@ def _bind(s: IdentityState, key: str, person: str | None) -> IdentityState:
     old = s.names.get(key)
     if old == person:
         return s
+    if key in s.joined:  # une liaison qui change n'est plus celle que l'annuaire avait faite
+        s = replace(s, joined=tuple(k for k in s.joined if k != key))
     aliases = s.aliases
     if old is not None:
         left = tuple(k for k in aliases.get(old, ()) if k != key)
@@ -605,6 +657,95 @@ def keys_of(s: IdentityState, key: str) -> tuple[str, ...]:
     qu'elle-même."""
     person = root_person(s, key) or key
     return tuple(dict.fromkeys((person, *handles_of(s, person), *aliases_of(s, person))))
+
+
+def held_apart(s: IdentityState, a: str, b: str) -> bool:
+    """Un opérateur a-t-il tenu à part ces deux personnes du registre (``dismissed`` : une suggestion écartée, deux
+    personnes connues détachées) ? Lu sur toutes leurs clés : ce qui est dit d'une clé vaut pour sa personne."""
+    ka, kb = set(keys_of(s, a)), set(keys_of(s, b))
+    return (any(p in kb for k in ka for p in s.dismissed.get(k, ()))
+            or any(p in ka for k in kb for p in s.dismissed.get(k, ())))
+
+
+def joinable(s: IdentityState, name: str, target: str) -> bool:
+    """L'annuaire peut-il relier d'office cette clé à cette autre (ADR 0355) ? Deux clés de sa mémoire ; la première
+    libre (elle ne désigne encore qu'elle-même) ; la seconde d'une personne qu'elle connaît seulement, une autre ;
+    et qu'aucun opérateur n'a tenues à part. Vers quelqu'un qui lui parle, c'est toujours un opérateur."""
+    if not (is_known_only(name) and is_known_only(target)) or name in s.names:
+        return False
+    person = root_person(s, target)
+    return is_known_only(person) and person != name and not held_apart(s, name, target)
+
+
+def sheets_of(held: Sequence[Held], phones: dict[str, list[str]]) -> list[tuple[int, str, tuple[str, ...]]]:
+    """Ce que chaque fiche de l'annuaire tient des clés de sa mémoire : (la fiche, la personne à qui elle est
+    reliée, ses clés). ``phones`` : l'empreinte d'un expéditeur du téléphone → ses clés, comme le journal les nomme
+    (l'identifiant de la fiche est ``<appli>:<empreinte>``)."""
+    out = []
+    for h in held:
+        keys = [*h.told]
+        for value in h.phone:
+            keys += phones.get(value.split(":", 1)[-1], ())
+        out.append((h.contact, h.person, tuple(dict.fromkeys(k for k in keys if is_known_only(k)))))
+    return out
+
+
+def _rank(key: str) -> tuple[bool, int, str]:
+    """L'ordre où une clé devient celle de la personne : un expéditeur du téléphone d'abord (son nom est celui que
+    le téléphone écrit), puis le nom le plus long, puis la clé."""
+    return (not key.startswith(PHONE_PREFIX), -len(known_label(key)), key)
+
+
+def directory_plan(s: IdentityState, sheets: Sequence[tuple[int, str, tuple[str, ...]]],
+                   separated: Callable[[int, int], bool], limit: int = DIRECTORY_MAX) -> list[tuple[str, str | None]]:
+    """Ce que l'annuaire fait relier ou délier d'office (ADR 0355), dans l'ordre : des (clé, cible) pour
+    ``identity.name_bound`` (``None`` : défaire). ``sheets`` : ce que chaque fiche tient (``sheets_of``) ;
+    ``separated`` : une opératrice a-t-elle tenu ces deux fiches à part ?
+
+    - **Défaire** : une liaison faite d'office tombe quand la clé et sa cible sont sur deux fiches qu'une opératrice
+      a séparées — jamais parce qu'une fiche manque (un annuaire qui se reconstruit ne défait rien).
+    - **Relier** : sur une fiche que rien ne relie à quelqu'un qui lui parle, les personnes connues de ses clés n'en
+      font qu'une. Une liaison part toujours d'une clé libre, vers une clé de la même fiche — celle-ci sur la fiche,
+      ou sans fiche à elle : jamais entre deux clés que l'annuaire tient sur deux fiches."""
+    where: dict[str, set[int]] = {}
+    for contact, _person, keys in sheets:
+        for key in keys:
+            where.setdefault(key, set()).add(contact)
+    plan: list[tuple[str, str | None]] = []
+    for key in s.joined:
+        mine, theirs = where.get(key, set()), where.get(s.names.get(key, ""), set())
+        if mine and theirs and not mine & theirs and any(separated(a, b) for a in mine for b in theirs):
+            plan.append((key, None))
+            s = _bind(s, key, None)
+    for contact, person, keys in sheets:
+        while not person and len(plan) < limit:
+            groups: dict[str, list[str]] = {}
+            for key in keys:
+                root = root_person(s, key)
+                if is_known_only(root):
+                    groups.setdefault(root, []).append(key)
+            edge = _edge(s, where, contact, groups)
+            if edge is None:
+                break
+            plan.append(edge)
+            s = _bind(s, *edge)
+    return plan[:limit]
+
+
+def _edge(s: IdentityState, where: dict[str, set[int]], contact: int,
+          groups: dict[str, list[str]]) -> tuple[str, str] | None:
+    """La première liaison possible entre deux personnes connues qu'une fiche réunit : la clé libre de l'une (sa
+    racine) vers une clé de l'autre que la fiche tient."""
+    roots = sorted(groups, key=_rank)
+    for i, main in enumerate(roots):
+        for other in roots[i + 1:]:
+            for name, into in ((other, main), (main, other)):
+                if where.get(name) and contact not in where[name]:
+                    continue  # sa clé libre est sur une autre fiche : l'annuaire ne les tient pas ensemble
+                target = into if into in groups[into] else sorted(groups[into], key=_rank)[0]
+                if joinable(s, name, target):
+                    return name, target
+    return None
 
 
 def confirmed(h: Handle) -> bool:

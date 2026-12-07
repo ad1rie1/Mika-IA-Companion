@@ -9,19 +9,26 @@
 - une liaison se garde comme elle a été dite et se lit de proche en proche ; détacher une clé emmène ce qui lui était
   relié ;
 - une personne qu'elle connaît seulement n'a jamais d'adresse, et une clé de sa mémoire n'en est jamais une ;
-- l'oubli défait ce qu'on avait relié.
+- l'oubli défait ce qu'on avait relié ;
+- une fiche de l'annuaire qui réunit deux personnes qu'elle connaît seulement les fait relier d'office (ADR 0355) :
+  jamais vers quelqu'un qui lui parle, jamais ce qu'un opérateur a tenu à part ; séparée par une opératrice dans
+  l'annuaire, la liaison faite d'office tombe, celle d'un opérateur reste.
 """
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as mc
 from mika.faculties.goals.prompt import life_of
+from mika.faculties.identity.faculty import Directory
 from mika.faculties.identity.inspect import presumed_mentions
 from mika.faculties.memory.inspect import person_keys, person_total
 from mika.faculties.memory.speakers import mention_scope
 from mika.kernel.events import Content, Origin
 from mika.kernel.frame import Audience
+from mika.ports.contacts import Held
 from mika.runtime.operations import FIXED_FIELD, forget_subject, offered, perform
 from mika.vocab.knowledge import knowns
 from mika.vocab.lineage import admits
@@ -339,3 +346,126 @@ def test_a_name_bound_to_someone_who_talks_is_hers_and_a_secret_stays_with_who_t
     assert after[:4] == ({"user_5", ALICE}, {"user_5", ALICE}, 2, [told])
     assert after[4] == [told]  # sa vie à elle se redit ; le secret de Bob, jamais
     assert after[5] == [told, secret]  # Bob l'a confié : il l'entend
+
+
+
+# ── ce que l'annuaire réunit (ADR 0355) ───────────────────────────────────
+
+#: l'identifiant de la fiche d'Elo dans l'annuaire : son appli et l'empreinte de sa clé
+ELO_APP = "messenger:abc123def456"
+
+
+class Sheets:
+    """L'annuaire tel que l'identité le lit : ce que chaque fiche tient, et les fiches qu'une opératrice a séparées."""
+
+    def __init__(self, *held: Held, apart: tuple[tuple[int, int], ...] = ()) -> None:
+        self._held, self.apart = list(held), {tuple(sorted(pair)) for pair in apart}
+
+    def held(self) -> list[Held]:
+        return self._held
+
+    def separated(self, a: int, b: int) -> bool:
+        return tuple(sorted((a, b))) in self.apart
+
+
+async def _directory(kernel, sheets: Sheets) -> list[tuple[str, str | None]]:
+    """Un passage du processus de l'identité sur cet annuaire ; ce qu'il décide passe par le vrai journal."""
+    sent = []
+
+    async def emit(*drafts):
+        sent.extend(drafts)
+        await kernel.mind.append(list(drafts), emitter="identity", correlation="annuaire")
+
+    await Directory().run(SimpleNamespace(ports={"contacts": sheets, "store": kernel.mind.store},
+                                          state=kernel.mind.frame().state("identity"), emit=emit))
+    return [(d.data.name, d.data.person) for d in sent]
+
+
+def test_a_sheet_that_unites_two_people_she_only_knows_binds_them_and_opens_nothing(tmp_path):
+    """Le juge (ou une preuve) a réuni sur une fiche l'« Arthur » de Bob et « Elo », lue sur son téléphone ; sur une
+    autre, deux « Arthur ». L'identité les relie d'office : le registre n'en fait qu'une personne, sous la clé du
+    téléphone d'abord (son nom est celui que le téléphone écrit). Rien ne s'ouvre : chaque clé garde ce qu'elle vaut
+    devant qui écoute. Un second passage ne redit rien."""
+    async def scenario(kernel, llm):
+        await _people(kernel)
+        await _known(kernel, ARTHUR_THIRD, "Arthur joue au tennis", by="user_1")
+        sheets = Sheets(Held(1, "", (ARTHUR,), (ELO_APP,)), Held(2, "", (ARTHUR_AGAIN, ARTHUR_THIRD)))
+        first = await _directory(kernel, sheets)
+        state = kernel.mind.frame().state("identity")
+        return (first, await _directory(kernel, sheets), state.joined,
+                _facts(kernel, ARTHUR, ELO, ARTHUR_AGAIN, ARTHUR_THIRD))
+
+    first, second, joined, facts = run(tmp_path, scenario)
+    one, other = sorted((ARTHUR_AGAIN, ARTHUR_THIRD))
+    assert first == [(ARTHUR, ELO), (other, one)] and second == []
+    assert joined == tuple(sorted((ARTHUR, other)))
+    assert facts[ARTHUR] == (ARTHUR, ELO, _all(ELO, ARTHUR)) and facts[ELO] == (ELO, ELO, _all(ELO, ARTHUR))
+    assert facts[other] == (other, one, _all(one, other))
+
+
+def test_the_directory_never_binds_toward_someone_who_talks_nor_what_an_operator_set_apart(tmp_path):
+    """Vers quelqu'un qui lui parle, toujours un opérateur : une fiche reliée à quelqu'un ne fait rien relier, une
+    clé déjà reliée à quelqu'un qui lui parle n'attire personne, et le réducteur lui-même refuse ce que l'annuaire
+    dirait de trop. Deux personnes qu'un opérateur a détachées ne se réunissent plus d'office."""
+    async def scenario(kernel, llm):
+        await _people(kernel)
+        await connect(kernel, "user_5", "Arthur")
+        await _known(kernel, ARTHUR_THIRD, "Arthur joue au tennis", by="user_1")
+        await _known(kernel, CAROL, "Carol a changé de travail")
+        await _known(kernel, CAROL_AGAIN, "Carol a changé de travail")
+        # l'« Arthur » de Bob est l'Arthur qui lui parle (un opérateur) ; deux « Carol » réunies puis détachées
+        await perform(kernel, "identity.nommer", {**form(name="Arthur", confirmed="on"), FIXED_FIELD: ["key"],
+                                                  "key": [ARTHUR]}, by="user_1", subject="user_5", nonce="a")
+        await _unite(kernel, CAROL_AGAIN, CAROL, "b")
+        await perform(kernel, "identity.denommer", form(name="Carol"), by="user_1", subject=CAROL, nonce="c")
+        sheets = Sheets(Held(1, "user_3", (ARTHUR_AGAIN,), (ELO_APP,)),  # reliée à Elo, qui lui parle
+                        Held(2, "", (ARTHUR, ARTHUR_THIRD)),            # l'un des deux est déjà quelqu'un qui parle
+                        Held(3, "", (CAROL, CAROL_AGAIN)))              # détachées par un opérateur
+        planned = await _directory(kernel, sheets)
+        before = kernel.mind.frame().state("identity")
+        await kernel.mind.append([
+            identity_c.NAME_BOUND.draft(name=ARTHUR_THIRD, person="user_5", by=identity_c.BY_DIRECTORY),
+            identity_c.NAME_BOUND.draft(name=ARTHUR_THIRD, person=ARTHUR, by=identity_c.BY_DIRECTORY),
+            identity_c.NAME_BOUND.draft(name=CAROL_AGAIN, person=CAROL, by=identity_c.BY_DIRECTORY),
+            identity_c.NAME_BOUND.draft(name=ARTHUR, person=None, by=identity_c.BY_DIRECTORY),
+        ], emitter="identity", correlation="test")
+        after = kernel.mind.frame().state("identity")
+        return planned, (before.names, before.joined) == (after.names, after.joined), dict(after.names.items())
+
+    planned, unchanged, names = run(tmp_path, scenario)
+    assert planned == [] and unchanged
+    assert names == {ARTHUR: "user_5"}
+
+
+def test_a_sheet_an_operator_split_undoes_what_the_directory_bound_and_only_that(tmp_path):
+    """Une opératrice sépare dans l'annuaire deux fiches que l'identité avait reliées d'office : la liaison tombe,
+    sans rien retenir (la séparation est dans l'annuaire). Une fiche qui manque seulement (un annuaire qui se
+    reconstruit) ne défait rien ; une liaison faite par un opérateur ne tombe jamais d'office ; et quand la clé
+    libre d'une personne est sur une autre fiche, c'est l'autre qui se relie — jamais deux clés que l'annuaire
+    tient sur deux fiches."""
+    async def scenario(kernel, llm):
+        await _people(kernel)
+        await _known(kernel, ARTHUR_THIRD, "Arthur joue au tennis", by="user_1")
+        await _known(kernel, CAROL, "Carol a changé de travail")
+        await _known(kernel, CAROL_AGAIN, "Carol a changé de travail")
+        await _unite(kernel, CAROL_AGAIN, CAROL, "a")  # un opérateur : ces deux « Carol » sont la même
+        bound = await _directory(kernel, Sheets(Held(1, "", (ARTHUR, ARTHUR_AGAIN))))
+        rebuilding = await _directory(kernel, Sheets(Held(1, "", (ARTHUR,)), Held(5, "", (ARTHUR_AGAIN,)),
+                                                     Held(6, "", (CAROL,)), Held(7, "", (CAROL_AGAIN,))))
+        split = Sheets(Held(1, "", (ARTHUR,)), Held(5, "", (ARTHUR_AGAIN,)), Held(6, "", (CAROL,)),
+                       Held(7, "", (CAROL_AGAIN,)), apart=((1, 5), (6, 7)))
+        undone = await _directory(kernel, split)
+        state = kernel.mind.frame().state("identity")
+        again = await _directory(kernel, split)
+        # la clé libre des deux « Carol » est sur la fiche 6, séparée ; la fiche 7 tient l'autre avec un « Arthur »
+        chained = await _directory(kernel, Sheets(Held(6, "", (CAROL,)), Held(7, "", (CAROL_AGAIN, ARTHUR_THIRD)),
+                                                  apart=((6, 7),)))
+        return bound, rebuilding, undone, (dict(state.names.items()), state.joined, dict(state.dismissed.items())), \
+            again, chained, kernel.mind.frame().get(identity_c.KEYS(ARTHUR_THIRD))
+
+    bound, rebuilding, undone, (names, joined, dismissed), again, chained, keys = run(tmp_path, scenario)
+    one, other = sorted((ARTHUR, ARTHUR_AGAIN))
+    assert bound == [(other, one)] and rebuilding == []
+    assert undone == [(other, None)] and again == []
+    assert names == {CAROL_AGAIN: CAROL} and joined == () and dismissed == {}
+    assert chained == [(ARTHUR_THIRD, CAROL_AGAIN)] and keys == _all(CAROL, CAROL_AGAIN, ARTHUR_THIRD)

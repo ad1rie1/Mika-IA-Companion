@@ -11,7 +11,7 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
 | Adaptateur | `adapters/contacts/` (`contacts.db`) |
 | Domaine | `app/domains/contacts/` (`api.py` : l'API par personne ; `console/` : ses pages dessinées) |
 | Protocole | `docs/protocole-moi.md` (§ 12) ; la console : `docs/console-carte.md` |
-| Décisions | 0298, 0303, 0304, 0345, 0351 |
+| Décisions | 0298, 0303, 0304, 0345, 0351, 0355 |
 
 ## Les règles à ne pas casser
 
@@ -24,6 +24,9 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
 - **Réunir sur preuve** : le même identifiant est le même contact, jamais un même nom seul. Un identifiant Teams se
   range et se compare sous sa forme canonique (`ports.teams.person_key`, ADR 0304). Deux contacts reliés à la même
   personne de l'identité n'en font qu'un (ADR 0345).
+- **L'annuaire suit l'identité** (ADR 0355) : pour les clés de sa mémoire (un nom raconté, un expéditeur du
+  téléphone), il applique ce que l'identité décide, et ne relie jamais de lui-même l'une d'elles à quelqu'un qui
+  lui parle. Ce qu'il réunit entre deux personnes connues, l'identité l'apprend en le relisant (`ContactsPort.held`).
 - **Ce qu'une opératrice sépare tient** : une preuve ne réunit jamais une paire écartée, et deux contacts reliés à
   deux personnes différentes de l'identité ne se réunissent jamais.
 - **Elle n'est le contact de personne** : l'identifiant Teams et l'adresse de ses comptes à elle ne se rangent pas.
@@ -48,8 +51,15 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
   l'empreinte de sa clé sans le nom (renommé, il reste le même). Un numéro se range en E.164 (`e164`).
 - **Ce qu'on lui raconte** : la porte de sa mémoire (`contracts.memory.KNOWLEDGE`), chaque élément compté pour chaque
   personne qui le lui a confié. Un élément secret, gardé pour elle, restreint par ses sources, ou qui ne vient de
-  personne, ne fait connaître personne. Un nom que l'identité relie à une personne (`identity.name_bound`) relie sa
-  fiche.
+  personne, ne fait connaître personne.
+- **Ce que l'identité décide** (`identity.name_bound`, lu par le registre : `identity.known`) s'applique une fois à
+  la fiche de la clé, dans l'ordre des décisions (le curseur `identity.named`). Reliée à quelqu'un qui lui parle :
+  la fiche lui est reliée. Reliée à une autre personne connue : leurs fiches n'en font qu'une
+  (`ContactsPort.same`). Déliée : la clé quitte la fiche de ce à quoi elle était reliée, que la tranche retient
+  (`ContactsState.bound`) ; une fiche que rien d'autre ne reliait se délie tout entière.
+- **Une clé qu'on vient de ranger** rejoint ce que l'identité en dit déjà, sans jamais rien séparer. Seule une
+  décision prise depuis le premier passage passe avant ce qu'une opératrice a tenu à part dans l'annuaire : au
+  rattrapage (une mise à jour, un annuaire reconstruit), les décisions d'avant n'y touchent pas.
 
 ## Réunir, relier, les organisations
 
@@ -121,8 +131,9 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
   fiches écartées, reliées à deux personnes différentes, ni un nom raconté face à quelqu'un qui lui parle.
 - Il voit de chaque fiche ce que l'annuaire en sait, jamais son identifiant Teams. Sa réponse (`MATCH_SCHEMA`) est
   relue strictement ; sa consigne est `contacts.match` dans `persona/voix.yaml`.
-- Sûr de la même personne : réunies d'office (`ContactsPort.unite`), défait en détachant ses identifiants. Sûr de
-  deux : plus proposées. Sinon, dans À valider › Rapprochements avec son avis. Sûr veut dire sans doute raisonnable,
+- Sûr de la même personne : réunies d'office (`ContactsPort.unite`), défait en détachant ses identifiants. Entre
+  deux personnes qu'elle connaît seulement, l'identité les relie alors aussi, et « Détacher » défait les deux (ADR
+  0355). Sûr de deux : plus proposées. Sinon, dans À valider › Rapprochements avec son avis. Sûr veut dire sans doute raisonnable,
   pas prouvé : le même nom complet peu courant dans le même entourage suffit, invités de réunion compris (ADR 0345).
 - Un avis vaut sur l'empreinte des deux fiches et sur la version de la consigne (`JUDGE_RULE`, ADR 0345) : une fiche
   qui change, ou une consigne revue, se rejuge. Les appels sont plafonnés, et le juge se coupe par un paramètre

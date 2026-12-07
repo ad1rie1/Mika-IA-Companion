@@ -516,6 +516,18 @@ class Judgement:
 
 
 @dataclass(frozen=True, slots=True)
+class Held:
+    """Ce qu'une fiche de personne tient des clés de sa mémoire (ADR 0355) : ses noms racontés (des clés ``name:…``)
+    et ses identifiants d'expéditeur du téléphone (``<appli>:<empreinte>``, que ``subject_aliases`` mène aux clés
+    ``phone:…`` du journal) ; ``person`` : la personne de l'identité à qui la fiche est reliée (vide : personne)."""
+
+    contact: int
+    person: str = ""
+    told: tuple[str, ...] = ()
+    phone: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class Joined:
     """Une réunion faite d'office par le juge : la fiche gardée (son numéro d'aujourd'hui), son nom et celui de la
     fiche qui l'a rejointe au moment de la réunion, pourquoi, quand, par quel appel — de quoi la défaire (« Détacher »)."""
@@ -680,6 +692,27 @@ class ContactsPort(Protocol):
         """Ces deux contacts ne sont pas la même personne : les suggestions ne les rapprochent plus."""
         ...
 
+    def separated(self, a: int, b: int) -> bool:
+        """Une opératrice a-t-elle tenu ces deux contacts à part (``dismiss``, ``detach``) ?"""
+        ...
+
+    def undismiss(self, a: int, b: int) -> bool:
+        """Ces deux contacts ne sont plus tenus à part : une décision plus récente les dit la même personne (ADR
+        0355). Rend si quelque chose a changé."""
+        ...
+
+    def same(self, a: int, b: int) -> int:
+        """L'identité tient ces deux fiches pour une seule personne (ADR 0355) : réunies comme sur une preuve, dans
+        celle qui a le plus d'histoire — jamais deux fiches reliées à deux personnes différentes, ni deux fiches
+        qu'une opératrice a séparées. Rend la fiche gardée (0 : rien n'a changé)."""
+        ...
+
+    def held(self) -> list[Held]:
+        """Chaque fiche de personne qui tient une clé de sa mémoire (un nom raconté, un expéditeur du téléphone), et
+        ce qu'elle en tient : ce que l'identité relit pour relier d'office deux personnes connues qu'une fiche
+        réunit (ADR 0355)."""
+        ...
+
     def suggestions(self, limit: int = 50) -> list[Suggestion]:
         """Les personnes qui se ressemblent par le nom (le même nom complet, ou une initiale et le même nom), sans
         identifiant commun, ni écartées (``dismiss``), ni reliées à deux personnes différentes — moins celles que le
@@ -812,7 +845,8 @@ __all__ = [
     "PERSON_KIND", "PERSON_SOURCES", "PHONE", "PHONE_APP", "PHONE_PREFIX", "PHONE_SOURCE", "PUBLIC_DOMAINS",
     "APART", "REASON_MAX", "SAME", "SAME_NOTE", "SMS", "SOURCES", "TEAMS", "TEAMS_ID", "TEAMS_PREFIX", "TENANT", "TOLD",
     "TOLD_NAME", "WHATSAPP",
-    "ContactLine", "ContactRef", "ContactSheet", "ContactsPort", "Identifier", "JudgeCall", "Joined", "Judgement",
+    "ContactLine", "ContactRef", "ContactSheet", "ContactsPort", "Held", "Identifier", "JudgeCall", "Joined",
+    "Judgement",
     "Likeness", "Note", "Observation", "Portrait",
     "Sighting", "Suggestion", "Thread", "account_person", "app_family", "e164", "generic_address", "mail_domain",
     "normalized", "note_print", "note_words", "number_in_name", "org_domain", "pair_basis", "person_accounts",
