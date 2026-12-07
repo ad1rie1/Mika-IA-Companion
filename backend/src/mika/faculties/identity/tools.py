@@ -76,7 +76,7 @@ async def whoami_with(args: NoArgs, ctx: Any) -> str:
 # rester offert devant une inconnue et à plusieurs, là où une usurpation se tente (ADR 0012, 0226).
 @IDENTITY.tool("identity_doubt", description=phrase("identity.tools.doubt.description"),
                label=phrase("identity.tools.doubt.label"), args=DoubtArgs, bundle=BUNDLE,
-               episodes=CONVERSATIONAL, max_calls_per_episode=1, when=something_to_doubt)
+               episodes=CONVERSATIONAL, max_calls_per_episode=1, when=something_to_doubt, alone=True)
 async def doubt(args: DoubtArgs, ctx: Any) -> str:
     target = _target(ctx)
     if not target:
@@ -96,7 +96,8 @@ async def doubt(args: DoubtArgs, ctx: Any) -> str:
 # faux), pour rester offert devant une inconnue et à plusieurs, là où une usurpation se tente (ADR 0012, 0226).
 @IDENTITY.tool("identity_forget_binding", description=phrase("identity.tools.forget.description"),
                label=phrase("identity.tools.forget.label"), args=NoArgs,
-               bundle=BUNDLE, episodes=CONVERSATIONAL, max_calls_per_episode=1, when=something_to_doubt)
+               bundle=BUNDLE, episodes=CONVERSATIONAL, max_calls_per_episode=1, when=something_to_doubt,
+               alone=True)
 async def forget_binding(args: NoArgs, ctx: Any) -> str:
     target = _target(ctx)
     if not target:

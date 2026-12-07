@@ -39,7 +39,10 @@ def _read(monkeypatch, *, branch: str, strand: bool, flow: str = c.FLOW_PR, refu
     monkeypatch.setattr(atelier, "running_project", lambda ctx: (p, None))
     monkeypatch.setattr(atelier, "pro_strand", lambda frame: ("user_1", "calc") if strand else None)
     monkeypatch.setattr(atelier, "take_atelier", take)
-    ctx = SimpleNamespace(frame=SimpleNamespace(), ports={"workshop": shop})
+    async def in_turn():
+        return None
+
+    ctx = SimpleNamespace(frame=SimpleNamespace(), ports={"workshop": shop}, in_turn=in_turn)
     got = asyncio.run(atelier._eyes(ctx))
     return got, taken, shop.on
 

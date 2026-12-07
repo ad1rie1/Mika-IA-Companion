@@ -457,7 +457,8 @@ def specs_of(offered: Sequence[Any]) -> tuple[list[ToolSpec], dict[str, str]]:
         tools.append(ToolSpec(
             MCP.name, t.name, inert(t.description, 1024) or phrase("mcp.tool_fallback", server=t.server), ExternalArgs,
             _handler(t), bundle, episodes, max_calls_per_episode=t.max_calls, fits=_gate(t), rule=RULE,
-            schema=dict(t.schema), in_hand=t.in_hand, outside=True))
+            schema=dict(t.schema), in_hand=t.in_hand, outside=True,
+            alone=t.nature != "lecture"))  # un outil qui agit ailleurs passe seul ; ceux qui lisent, ensemble (0346)
     return tools, bundles
 
 

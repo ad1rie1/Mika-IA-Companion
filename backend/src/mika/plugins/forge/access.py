@@ -345,7 +345,7 @@ def _app_tools(ports: Mapping[str, Any]) -> tuple[list[ToolSpec], dict[str, str]
                 AppToolArgs, app_tool(info.name, t.name), bundle, APP_EPISODES,
                 max_calls_per_episode=APP_READS_MAX if t.reads else APP_ACTS_MAX,
                 fits=_app_gate(info.name, f"{info.name}_{t.name}", t.reads), rule=phrase("forge.apps.rule"),
-                schema=args_schema(t.args), in_hand=True))
+                schema=args_schema(t.args), in_hand=True, alone=not t.reads))  # une app qui agit : seule (0346)
         if info.views:
             tools.append(ToolSpec(
                 FORGE.name, f"{info.name}_pages", phrase("forge.apps.pages", title=info.title,

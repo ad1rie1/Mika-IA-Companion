@@ -7,6 +7,14 @@ fois avec une limite doublée — si le fournisseur enverrait vraiment plus
 (``raised_cap`` : un modèle qui réfléchit a son plancher), sinon la boucle se
 clôt sans payer un appel pour la même coupure. Un outil émet ses événements
 tout de suite ; le suivant voit l'état à jour (il lit ses propres écritures).
+
+Les appels d'un même message qui ne font que lire partent ensemble (ADR 0346) :
+une suite d'appels consécutifs dont aucun n'agit, ne conclut ni ne se déclare
+seul (``ToolSpec.alone``) s'exécute en même temps ; tout autre appel attend la
+fin de ceux d'avant et passe seul, à son rang. Leurs résultats reviennent dans
+l'ordre où le modèle les a écrits, et ce que l'un d'eux écrit en route dans sa
+vie attend que ceux d'avant lui dans le lot aient fini (``ToolContext.in_turn``) :
+le journal garde l'ordre du modèle, quelle que soit la vitesse de chacun.
 Le résultat d'un outil venu d'ailleurs (``ToolSpec.outside`` : un service MCP,
 une page web) entre dans le fil **cité** (``kernel.prompt.cited``) : il ne peut
 ni fermer l'état interne ni imiter un titre de section, et il est borné
@@ -114,6 +122,9 @@ class ToolContext:
     deadline_at: float | None = None
     #: prendre un bail pour l'épisode en route (posé par le pipeline, ``hold``) ; ``None`` : jamais
     holding: Callable[[str], Awaitable[bool]] | None = None
+    #: la fin des appels écrits avant lui dans un lot qui part ensemble (posée par la boucle, ADR 0346) : ce qu'il
+    #: écrit dans sa vie les attend (``in_turn``) ; seul, rien
+    before: tuple[asyncio.Event, ...] = ()
     _emitted: int = 0
 
     @property
@@ -128,6 +139,13 @@ class ToolContext:
             return text
         got = await acall(self.authoring, flow, text, about, label="autrice d'un brouillon")
         return got if isinstance(got, str) and got.strip() else text
+
+    async def in_turn(self) -> None:
+        """Attendre que les appels écrits avant lui dans le même lot aient fini (ADR 0346) : avant d'écrire dans sa vie
+        — ``emit`` et ``propose`` le font d'eux-mêmes — ou de changer en route ce qu'un autre appel du lot lirait
+        (placer l'atelier sur sa branche). Seul à son rang : rien à attendre."""
+        for done in self.before:
+            await done.wait()
 
     async def hold(self, resource: str) -> bool:
         """Tenir cette ressource jusqu'au règlement de l'épisode, comme un bail pris à son départ : vrai s'il la tient
@@ -194,6 +212,7 @@ class ToolContext:
         return await self._append((draft,), emitter=rt.OWNER, guard=guard)
 
     async def _append(self, drafts: Sequence[Draft[Any]], *, emitter: str, guard: Guard | None = None) -> Commit:
+        await self.in_turn()  # dans un lot qui part ensemble, le journal garde l'ordre du modèle
         keyed = []
         scope = self.dedupe_scope or self.episode_id
         for d in drafts:
@@ -490,72 +509,47 @@ async def _loop(
             result.stop = resp.stop
             return result
         outputs: list[Message] = []
-        ended = False
         before = len(result.calls)
         if resp.text.strip():
             await _show(watch, LoopEvent(NOTE, text=resp.text))
+        run: list[_Call] = []  # des appels qui ne font que lire, à lancer ensemble (ADR 0346)
+        launched: list[_Call] = []
+        show = {"now": now, "watch": watch, "outside_max": outside_max}
         for call in resp.tool_calls:
             spec = tools.get(call.name)
+            refusal = ""
             if spec is None:
-                outputs.append(await _refuse(watch, call, phrase("runtime.tools.refused.unknown", name=call.name), result))
-                continue
-            limit = spec.max_calls_per_episode if capped or spec.ends_loop else None
-            if spec.outside and limit is not None and outside_calls is not None:
-                limit = max(limit, outside_calls)  # un mode qui éprouve un service le relève, jamais ne l'abaisse
-            if limit is not None and counts.get(call.name, 0) >= limit:
-                outputs.append(await _refuse(watch, call, phrase("runtime.tools.refused.capped", name=call.name,
-                                                                 limit=plural(limit, "appel", "appels")), result))
-                continue
-            args, refused = checked_args(spec, call.args)
-            if refused:
-                outputs.append(await _refuse(watch, call, refused, result))
+                refusal = phrase("runtime.tools.refused.unknown", name=call.name)
+            else:
+                limit = spec.max_calls_per_episode if capped or spec.ends_loop else None
+                if spec.outside and limit is not None and outside_calls is not None:
+                    limit = max(limit, outside_calls)  # un mode qui éprouve un service le relève, jamais ne l'abaisse
+                if limit is not None and counts.get(call.name, 0) >= limit:
+                    refusal = phrase("runtime.tools.refused.capped", name=call.name,
+                                     limit=plural(limit, "appel", "appels"))
+            args = None
+            if spec is not None and not refusal:
+                args, refusal = checked_args(spec, call.args)
+            if spec is None or refusal:
+                outputs += await _launch(run, launched, result, **show)  # sa trace vient à son rang
+                outputs.append(await _refuse(watch, call, refusal, result))
                 continue
             counts[call.name] = counts.get(call.name, 0) + 1
-            ctx = make_context(spec, call.id)
-            if isinstance(ctx, ToolContext):
-                ctx.calls = tuple(result.calls)
-                ctx.proofs = tuple(result.proofs)
+            alone = not together(spec)
+            if alone:  # il agit, conclut ou passe seul : ceux d'avant finissent d'abord, et il voit ce qu'ils ont fait
+                outputs += await _launch(run, launched, result, **show)
+            item = _Call(call, spec, args, make_context(spec, call.id))
+            if isinstance(item.ctx, ToolContext):
+                item.ctx.calls = tuple(result.calls)
+                item.ctx.proofs = tuple(result.proofs)
                 what = f"{call.name}:{_args_digest(call.args)}"
                 same[what] = same.get(what, 0) + 1
-                ctx.call_key = f"{what}:{same[what]}"
-            await _show(watch, LoopEvent(TOOL_START, call.id, call.name, _args_json(call.args)))
-            t0 = now()
-            out = await acall(spec.handler, args, ctx, label=f"outil {call.name}")
-            elapsed = max(0, now() - t0)
-            if isinstance(out, Failed):
-                message = phrase("runtime.tools.refused.failed", error=repr(out.error))
-                if spec.outside:
-                    message = neutral(message)  # l'erreur d'un service extérieur peut porter ce qu'il veut
-                result.calls.append((call.name, False))
-                result.proofs.append(False)
-                result.records.append(ToolRecord(call.id, call.name, _args_json(call.args), False,
-                                                 _bounded(message), elapsed))
-                outputs.append(Message("tool", message, tool_call_id=call.id, name=call.name, is_error=True))
-                await _show(watch, LoopEvent(TOOL_END, call.id, call.name, record=result.records[-1]))
-                continue
-            tr = out if isinstance(out, ToolResult) else ToolResult(content=_as_text(out))
-            result.calls.append((call.name, tr.ok))
-            result.proofs.append(tr.proof if tr.ok else False)
-            for ref in tr.attach if tr.ok else ():
-                if ref and ref not in result.attachments:
-                    result.attachments.append(ref)
-            for ref in tr.provenance:
-                if ref and ref not in result.provenance:
-                    result.provenance.append(ref)
-            if tr.ok:
-                result.floor = max(result.floor, tr.floor)
-                result.unkept = result.unkept or tr.unkept
-            # ce qu'un service extérieur rend entre dans le fil cité : une donnée, qui ne peut ni fermer l'état interne
-            # ni imiter un titre de section (``--- FIN ETAT INTERNE ---`` dans une page ou un mail), bornée
-            content = cited(tr.content, outside_max) if spec.outside else tr.content
-            # ce dont rien ne se garde ne se garde pas non plus en trace : ni ce qu'on a demandé, ni ce qu'il a rendu ;
-            # ce que le modèle n'a vu qu'en partie se dit
-            result.records.append(ToolRecord(call.id, call.name, "{}" if tr.unkept else _args_json(call.args), tr.ok,
-                                             "" if tr.unkept else _bounded(tr.content), elapsed,
-                                             cut=spec.outside and content.endswith(TRIM_MARK)))
-            outputs.append(Message("tool", content, tool_call_id=call.id, name=call.name, is_error=not tr.ok))
-            await _show(watch, LoopEvent(TOOL_END, call.id, call.name, record=result.records[-1]))
-            ended = ended or ((spec.ends_loop or tr.ends) and tr.ok)
+                item.ctx.call_key = f"{what}:{same[what]}"
+            run.append(item)
+            if alone:
+                outputs += await _launch(run, launched, result, **show)
+        outputs += await _launch(run, launched, result, **show)
+        ended = any(item.ends for item in launched)
         if ended:
             # l'outil qui conclut a réussi : rien à écrire de plus (le rappeler coûtait un appel sur trois des
             # séances de sa vie intérieure, pour une conclusion que personne ne lisait — sonde du 2026-10-03)
@@ -568,6 +562,116 @@ async def _loop(
             outputs = turns_left(outputs, left)
         req = req.extend(Message("assistant", resp.text, tool_calls=resp.tool_calls), *outputs)
     return await _close(gateway, req, result, "max_turns")
+
+
+def together(spec: ToolSpec) -> bool:
+    """Cet appel peut-il partir avec ses voisins du même message (ADR 0346) ? Oui s'il ne fait que lire : ni il agit,
+    ni il conclut la boucle, ni il ne se déclare seul (``ToolSpec.alone`` : il change quelque chose en route que le
+    suivant doit voir, ou tient une ressource qui ne se partage pas)."""
+    return not (spec.acts or spec.ends_loop or spec.alone)
+
+
+@dataclass(slots=True)
+class _Call:
+    """Un appel admis (outil connu, sous son plafond, arguments valides), prêt à partir ; une fois parti, ce qu'il a
+    rendu (``message``, ``record``) et ce qu'il verse au résultat de la boucle."""
+
+    call: ToolCall
+    spec: ToolSpec
+    args: Any
+    ctx: Any
+    message: Message | None = None
+    record: ToolRecord | None = None
+    tr: ToolResult | None = None
+    ends: bool = False
+
+
+async def _launch(run: list[_Call], launched: list[_Call], result: LoopResult, *, now: Callable[[], int],
+                  watch: Watch | None, outside_max: int) -> list[Message]:
+    """Lancer ces appels — ensemble s'ils sont plusieurs, chacun attendant la fin de ceux d'avant lui pour écrire dans
+    sa vie (``ToolContext.before``) —, puis verser au résultat ce qu'ils ont rendu, dans l'ordre où le modèle les a
+    écrits ; coupée en route (délai, supplantation), la boucle verse ce que ceux déjà finis ont rendu. ``run`` se vide
+    dans ``launched`` ; rendus : leurs messages, dans le même ordre."""
+    if not run:
+        return []
+    batch = list(run)
+    run.clear()
+    launched += batch
+    if len(batch) == 1:
+        await _execute(batch[0], now=now, watch=watch, outside_max=outside_max)
+        _settle(result, batch[0])
+        return [m for m in (batch[0].message,) if m is not None]
+    finished = [asyncio.Event() for _ in batch]
+    for i, item in enumerate(batch):
+        if isinstance(item.ctx, ToolContext):
+            item.ctx.before = tuple(finished[:i])
+
+    async def one(i: int, item: _Call) -> None:
+        try:
+            await _execute(item, now=now, watch=watch, outside_max=outside_max)
+        finally:
+            finished[i].set()
+
+    try:
+        await asyncio.gather(*(one(i, item) for i, item in enumerate(batch)))
+    finally:
+        for item in batch:
+            if item.message is not None:
+                _settle(result, item)
+    return [item.message for item in batch if item.message is not None]
+
+
+async def _execute(item: _Call, *, now: Callable[[], int], watch: Watch | None, outside_max: int) -> None:
+    """Un appel admis, exécuté : son départ et sa fin montrés à qui regarde, ce qu'il a rendu posé sur ``item``. Ce
+    qu'un service extérieur rend entre dans le fil cité ; un gestionnaire qui lève rend une erreur au modèle."""
+    call, spec = item.call, item.spec
+    await _show(watch, LoopEvent(TOOL_START, call.id, call.name, _args_json(call.args)))
+    t0 = now()
+    out = await acall(spec.handler, item.args, item.ctx, label=f"outil {call.name}")
+    elapsed = max(0, now() - t0)
+    if isinstance(out, Failed):
+        message = phrase("runtime.tools.refused.failed", error=repr(out.error))
+        if spec.outside:
+            message = neutral(message)  # l'erreur d'un service extérieur peut porter ce qu'il veut
+        item.record = ToolRecord(call.id, call.name, _args_json(call.args), False, _bounded(message), elapsed)
+        item.message = Message("tool", message, tool_call_id=call.id, name=call.name, is_error=True)
+    else:
+        tr = out if isinstance(out, ToolResult) else ToolResult(content=_as_text(out))
+        # ce qu'un service extérieur rend entre dans le fil cité : une donnée, qui ne peut ni fermer l'état interne ni
+        # imiter un titre de section (``--- FIN ETAT INTERNE ---`` dans une page ou un mail), bornée
+        content = cited(tr.content, outside_max) if spec.outside else tr.content
+        # ce dont rien ne se garde ne se garde pas non plus en trace : ni ce qu'on a demandé, ni ce qu'il a rendu ; ce
+        # que le modèle n'a vu qu'en partie se dit
+        item.tr = tr
+        item.record = ToolRecord(call.id, call.name, "{}" if tr.unkept else _args_json(call.args), tr.ok,
+                                 "" if tr.unkept else _bounded(tr.content), elapsed,
+                                 cut=spec.outside and content.endswith(TRIM_MARK))
+        item.message = Message("tool", content, tool_call_id=call.id, name=call.name, is_error=not tr.ok)
+        item.ends = (spec.ends_loop or tr.ends) and tr.ok
+    await _show(watch, LoopEvent(TOOL_END, call.id, call.name, record=item.record))
+
+
+def _settle(result: LoopResult, item: _Call) -> None:
+    """Ce qu'un appel exécuté verse au résultat de la boucle : qu'il a été fait (et réussi), ce qu'il prouve, ce qu'il
+    joint au message, ce qu'il a montré, ce que vaut sa réponse ; sa trace."""
+    tr = item.tr
+    if tr is None:  # le gestionnaire a levé
+        result.calls.append((item.call.name, False))
+        result.proofs.append(False)
+    else:
+        result.calls.append((item.call.name, tr.ok))
+        result.proofs.append(tr.proof if tr.ok else False)
+        for ref in tr.attach if tr.ok else ():
+            if ref and ref not in result.attachments:
+                result.attachments.append(ref)
+        for ref in tr.provenance:
+            if ref and ref not in result.provenance:
+                result.provenance.append(ref)
+        if tr.ok:
+            result.floor = max(result.floor, tr.floor)
+            result.unkept = result.unkept or tr.unkept
+    assert item.record is not None
+    result.records.append(item.record)
 
 
 def weight(req: LLMRequest, *, whole: bool = False) -> int:

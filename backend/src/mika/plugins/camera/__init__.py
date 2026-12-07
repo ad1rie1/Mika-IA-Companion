@@ -235,7 +235,7 @@ class LookArgs(BaseModel):
 
 @CAMERA.tool("camera_look", description=phrase("camera.tools.look.description"),
              label=phrase("camera.tools.look.label"), args=LookArgs, bundle=BUNDLE,
-             episodes=[Kind.REPLY, *WORKING], max_calls_per_episode=2, owner_only=True)
+             episodes=[Kind.REPLY, *WORKING], max_calls_per_episode=2, owner_only=True, alone=True)
 async def camera_look(args: LookArgs, ctx: Any) -> Any:
     port, llm = ctx.ports.get("camera"), ctx.ports.get("llm")
     if not _for_owner(ctx.frame):

@@ -157,16 +157,21 @@ async def _hands(ctx: Any) -> tuple[Any, Any] | str | ToolResult:
 async def _eyes(ctx: Any) -> tuple[Any, Any] | str | ToolResult:
     """L'atelier d'un outil qui le lit : dans le fil pro, sur un projet en pull requests, il se place d'abord sur la
     branche de travail du fil (``strands.take_atelier``, ADR 0336) — sa première lecture voit ce que sa première
-    retouche changera, pas la base ni la branche d'un objectif. Déjà placé, ou ailleurs qu'au fil pro : rien."""
+    retouche changera, pas la base ni la branche d'un objectif. Déjà placé, ou ailleurs qu'au fil pro : rien. Des
+    lectures parties ensemble (ADR 0346) le placent à leur tour, dans l'ordre du modèle : la première le place, les
+    suivantes le trouvent placé."""
     got = _atelier(ctx)
     if isinstance(got, str):
         return got
     p, port = got
-    if pro_strand(ctx.frame) is not None and by_pulls(p) and port.exists(p.id) \
-            and await port.branch(p.id) != branch_of(None):
-        refused = await take_atelier(ctx, p, port)
-        if refused is not None:
-            return refused
+    if pro_strand(ctx.frame) is None or not by_pulls(p) or not port.exists(p.id):
+        return got
+    if await port.branch(p.id) != branch_of(None):
+        await ctx.in_turn()
+        if await port.branch(p.id) != branch_of(None):  # relu : une lecture d'avant a pu le placer
+            refused = await take_atelier(ctx, p, port)
+            if refused is not None:
+                return refused
     return got
 
 

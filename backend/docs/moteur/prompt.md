@@ -8,7 +8,7 @@ budget ; puis une seule boucle d'outils, que la même porte offre partout.
 | Composeur | `kernel/prompt.py` (`Composer`, `ChatPrompt`, `Fragment`, `cited`, `neutral`) |
 | Ordre de lecture | `app/composition.py` (`READING`) |
 | Outils | `runtime/tools.py` (la boucle), `runtime/tool_offer.py` (`offer`, `judge`, `deferred`) |
-| Décisions | 0022, 0041, 0054, 0122, 0123, 0128, 0151, 0154, 0198, 0239, 0263, 0336 |
+| Décisions | 0022, 0041, 0054, 0122, 0123, 0128, 0151, 0154, 0198, 0239, 0263, 0336, 0346 |
 
 ## Les règles à ne pas casser
 
@@ -35,6 +35,10 @@ budget ; puis une seule boucle d'outils, que la même porte offre partout.
   par lot, sans que leur déclaration pèse (ADR 0239). Un fournisseur qui ne sait pas différer (`defers_tools=False`)
   reçoit tout.
 - Un outil peut clore la boucle (`ToolSpec.ends_loop`, ADR 0054) ; le tour de clôture part `tool_choice="none"`.
+- **Ceux qui ne font que lire partent ensemble** (ADR 0346) : dans un même message du modèle, une suite d'appels
+  qui n'agissent pas, ne concluent pas et ne se déclarent pas seuls (`ToolSpec.alone`) s'exécute en même temps ; les
+  autres passent seuls, à leur rang. Résultats et trace dans l'ordre du modèle ; ce qu'un appel du lot écrit dans
+  sa vie attend ceux d'avant lui (`ToolContext.in_turn`) : le journal garde l'ordre du modèle.
 - Un outil peut dire **où il a prise** (`ToolSpec.here`, `@f.tool(here=…)`, ADR 0336) : une condition sur
   (audience, sorte d'épisode, cadre) qui s'ajoute aux droits sans les remplacer. Hors de là, il ne sert pas à ce
   moment, comme hors de ses sortes d'épisode : l'atelier d'un projet n'a prise qu'en exécution ou dans un fil pro.

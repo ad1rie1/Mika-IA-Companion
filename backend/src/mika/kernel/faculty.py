@@ -239,6 +239,10 @@ class ToolSpec:
     #: l'atelier n'a prise en conversation que dans le fil de travail du mode pro où elle travaille sur un projet
     #: (ADR 0336). Comme ``label``, il ne se construit pas par position.
     here: Callable[[Any, str, Any], bool] | None = None
+    #: il passe seul à son rang, même s'il ne fait que lire (ADR 0346) : il change en route quelque chose que l'appel
+    #: suivant du même message doit voir (douter de qui écrit), ou tient une ressource qui ne se partage pas (la
+    #: caméra) ; un outil venu d'ailleurs qui agit. Les autres qui lisent partent ensemble. Pas par position.
+    alone: bool = False
 
 
 #: les classes d'arguments dont le schéma est gardé (une par outil du code : moins d'une centaine)
@@ -706,6 +710,7 @@ class Faculty(Generic[S, Pm]):
         label: str = "",
         outside: bool = False,
         here: Callable[[Any, str, Any], bool] | None = None,
+        alone: bool = False,
     ):
         def deco(fn: Callable[..., Any]) -> Callable[..., Any]:
             self.tools.append(
@@ -713,6 +718,7 @@ class Faculty(Generic[S, Pm]):
                     self.name, name, description, args, fn, bundle or self.name,
                     frozenset(episodes), max_calls_per_episode, owner_only, when, ends_loop,
                     rule, fits=fits, acts=acts, needs=needs, owned=owned, label=label, outside=outside, here=here,
+                    alone=alone,
                 )
             )
             return fn
