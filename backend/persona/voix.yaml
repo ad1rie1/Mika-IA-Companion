@@ -6903,10 +6903,21 @@ teams:
       label: Relire une de tes conversations Teams
       description: >-
         Relire le fil d'une conversation Teams, jusqu'à un message. La fin te dit combien tu en as lu sur combien :
-        pour remonter plus loin, relis jusqu'au plus ancien que tu viens de lire. Une « [image] » sans description
-        est une image que tu n'as pas regardée : teams_image la regarde, si tu en as besoin.
+        pour remonter plus loin, relis jusqu'au plus ancien que tu viens de lire. Un long message est coupé dans le
+        fil : whole=true le lit seul, en entier. Une « [image] » sans description est une image que tu n'as pas
+        regardée : teams_image la regarde, si tu en as besoin.
       message: "la référence d'un message (entre crochets) : le fil de sa conversation, jusqu'à lui"
       limit: "combien de messages relire jusqu'à lui (15 par défaut, 40 au plus)"
+      whole: "seulement ce message, en entier, ses lignes gardées (un long message se lit page par page)"
+      page: "avec whole : quelle page de ce message (1 par défaut)"
+      # derrière un fil relu : ses messages coupés dans leur ligne. {refs} : leurs références ; {ref} : la dernière
+      cut: "(coupés dans ce fil : {refs} ; pour en lire un en entier, teams_read message=[{ref}] whole=true)"
+      # un message lu en entier. {ref} : sa référence ; {title} : sa conversation ; {when} : quand ; {who} : qui l'a
+      # écrit ; {quote} : teams.quote (ce qu'il cite), ou rien
+      whole_head: "Message [{ref}] de la conversation « {title} », {when} — {who} : {quote}"
+      # {page} : la page lue ; {pages} : combien il en a ; {next} : la suivante
+      page_more: "(page {page} sur {pages} de ce message ; la suite : page={next})"
+      page_last: "(page {page} sur {pages} de ce message : la dernière)"
       # La fin d'un fil relu (ADR 0303), entre parenthèses (frame) : combien elle en a lu sur combien (read), d'où
       # remonter (older : {older} messages plus anciens, {ref} la référence du plus ancien qu'elle vient de lire), et
       # combien de plus récents restent hors de la lecture (newer).

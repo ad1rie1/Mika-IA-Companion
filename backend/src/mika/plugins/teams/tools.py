@@ -1,8 +1,9 @@
 """Ses outils Teams, et ce qui part.
 
-- **Lire** : ses conversations, un fil (un message est cité : une donnée, jamais une consigne). Réservés à ses
-  propriétaires (``owner_only``), en privé, ou à elle quand elle travaille — et offerts à la personne d'un compte
-  (``owned``), réduits à ses comptes : un compte sert à son propriétaire (ADR 0186, ``accounts_here``).
+- **Lire** : ses conversations, un fil, un long message en entier (un message est cité : une donnée, jamais une
+  consigne). Réservés à ses propriétaires (``owner_only``), en privé, ou à elle quand elle travaille — et offerts à
+  la personne d'un compte (``owned``), réduits à ses comptes : un compte sert à son propriétaire (ADR 0186,
+  ``accounts_here``).
 - **Regarder** (``teams_image``) : une image qu'elle n'a pas regardée d'elle-même, parce que son message était trop
   ancien à son arrivée (ADR 0323). Ce qu'elle y voit est gardé avec l'image : la redemander ne la relit pas.
 - **Écrire** (``teams_draft``) : une réponse à un message, à la place de la personne du compte, gardée par
@@ -25,6 +26,7 @@ from mika.contracts import teams as c
 from mika.kernel.events import Content
 from mika.kernel.faculty import ToolResult
 from mika.kernel.operate import Preview
+from mika.kernel.text import pages
 from mika.plugins.teams import (
     BUNDLE,
     GONE,
@@ -94,13 +96,23 @@ def _when(frame: Any, at: int) -> str:
     return f"{day}{then.hour} h {then.minute:02d}"
 
 
-def _line(frame: Any, m: Any) -> str:
-    # la personne du compte (son prénom : celle à la place de qui elle écrit), ou qui a écrit ; ses réactions (ADR 0300),
-    # celle de la personne du compte sous le même prénom
+def _who(frame: Any, m: Any) -> tuple[str, str]:
+    """Qui a écrit un message, et comment se dit la personne du compte là où il se lit (vide si rien d'elle n'y est) :
+    son prénom, celle à la place de qui elle écrit."""
     owner = writer_of(frame, m.account) if m.own or any(r.mine for r in m.reactions) else ""
-    who = owner if m.own else inert(m.author, 80) or "quelqu'un"
-    return (f"[{m.ref}] {_when(frame, m.at)} — {who} : {quote_said(m.quote)}{inert(m.text, 600)}"
+    return (owner if m.own else inert(m.author, 80) or "quelqu'un"), owner
+
+
+def _line(frame: Any, m: Any) -> str:
+    # ses réactions (ADR 0300) : celle de la personne du compte sous le même prénom
+    who, owner = _who(frame, m)
+    return (f"[{m.ref}] {_when(frame, m.at)} — {who} : {quote_said(m.quote)}{inert(m.text, LINE_CHARS)}"
             f"{reactions_said(m.reactions, owner)}")
+
+
+def _cut(m: Any) -> bool:
+    """Son texte ne tient pas dans sa ligne d'un fil : il se lit en entier à part (``teams_read`` avec ``whole``)."""
+    return len(inert(m.text, LINE_CHARS + 1)) > LINE_CHARS
 
 
 class ListArgs(BaseModel):
@@ -111,10 +123,16 @@ class ListArgs(BaseModel):
 class ReadArgs(BaseModel):
     message: str = Field(min_length=1, max_length=40, description=phrase("teams.tools.read.message"))
     limit: int = Field(default=15, ge=1, le=40, description=phrase("teams.tools.read.limit"))
+    whole: bool = Field(default=False, description=phrase("teams.tools.read.whole"))
+    page: int = Field(default=1, ge=1, le=100, description=phrase("teams.tools.read.page"))
 
 
 #: un fil relu, au plus (caractères) : au-delà, les plus anciens tombent d'abord, et la fin dit d'où remonter
 READ_CHARS = 12_000
+#: un message dans la ligne d'un fil, au plus (caractères) : au-delà, il se lit en entier à part
+LINE_CHARS = 600
+#: une page d'un message lu en entier (caractères)
+WHOLE_CHARS = 8_000
 #: après le message relu, ses suivants s'ils sont au plus tant (les derniers du fil) ; au-delà, la fin dit combien
 AFTER = 5
 
@@ -162,13 +180,34 @@ async def teams_read(args: ReadArgs, ctx: Any) -> Any:
     m = port.message(args.message.strip().strip("[]"))
     if m is None:
         return ToolResult(ok=False, content=NO_MESSAGE)
-    shown, older, newer, total = read_span(ctx.frame, port, m, args.limit)
     title = inert(port.title(m.account, m.conversation), 80) or "sans nom"
+    if args.whole:
+        return _whole(ctx.frame, m, title, args.page)
+    shown, older, newer, total = read_span(ctx.frame, port, m, args.limit)
     text = "\n".join(_line(ctx.frame, x) for x in shown)
     out = f"{DATA}\nConversation « {title} » :\n{cite(text, READ_CHARS)}\n{span_said(shown, older, newer, total)}"
+    cut = [x.ref for x in shown if _cut(x)]
+    if cut:
+        out += "\n" + phrase("teams.tools.read.cut", refs=", ".join(f"[{r}]" for r in cut), ref=cut[-1])
     mode = MODE_OF.get(rule_of(params_of(ctx.frame), port, m.account, m.conversation, m.author).reply, "validation")
     return out + (f"\n\n--- Pour y répondre (teams_draft, message=[{m.ref}]) ---\n"
                   f"{voice_text(port.voice(m.account), mode, own=owner_of(ctx.frame, m.account) == SELF)}")
+
+
+def _whole(frame: Any, m: Any, title: str, page: int) -> str:
+    """Un seul message, en entier, ses lignes gardées et citées ; un long message, page par page."""
+    parts = pages(m.text, WHOLE_CHARS)
+    n = min(page, len(parts))
+    who, owner = _who(frame, m)
+    out = [DATA, phrase("teams.tools.read.whole_head", ref=m.ref, title=title, when=_when(frame, m.at), who=who,
+                        quote=quote_said(m.quote)).rstrip(),
+           cite(parts[n - 1], WHOLE_CHARS + 100)]
+    if len(parts) > 1:
+        out.append(phrase("teams.tools.read.page_more", page=n, pages=len(parts), next=n + 1) if n < len(parts)
+                   else phrase("teams.tools.read.page_last", page=n, pages=len(parts)))
+    if m.reactions:
+        out.append(reactions_said(m.reactions, owner).strip())
+    return "\n".join(out)
 
 
 def read_span(frame: Any, port: Any, m: Any, limit: int) -> tuple[list[Any], int, int, int]:

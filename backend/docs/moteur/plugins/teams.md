@@ -37,7 +37,8 @@ navigateur. Elle trie ce qui arrive, prépare des réponses à la place de la pe
 - Un tel message appelle une tâche (`task:teams:<réf>`, le lot `teams` seul) si la ligne de la conversation le veut
   (`triage.rule_of`, `docs/moteur/canaux.md`).
 - Ses outils : `teams_conversations`, `teams_read`, `teams_image`, `teams_draft`, réduits aux comptes qu'elle
-  sert ici.
+  sert ici. Un fil relu tient chaque message sur une ligne, coupée au-delà d'une borne, et dit lesquels l'ont été ;
+  `teams_read` avec `whole` lit un seul message en entier, ses lignes gardées et citées, page par page.
 - La capacité `teams.send` ne fait que mettre en file : l'extension pose un brouillon, envoie après une carte
   d'accord, ou seule, puis accuse (`teams.settled`). Une réponse à un message précis le cite (ADR 0305).
 - Les profils joints aux messages (ADR 0298, 0300) nourrissent l'annuaire (`docs/moteur/plugins/contacts.md`).

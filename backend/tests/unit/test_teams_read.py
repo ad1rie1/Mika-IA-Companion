@@ -121,3 +121,20 @@ def test_another_persons_account_counts_nothing(store):
     fill(store, 5)
     assert Accounts(store, ["nadia_t"]).thread_count("principal", DM) == 0
     assert Accounts(store, ["principal"]).thread_count("principal", DM) == 5
+
+
+def test_a_long_message_reads_whole_with_its_lines_page_by_page(store):
+    long = "\n".join(f"Ligne {i} : " + "du texte " * 20 for i in range(1, 121)) + "\nFIN"
+    fill(store, 3, text=lambda n: long if n == 2 else f"Message {n}")
+    ref = message_ref(DM, "2")
+    thread = read(store, 3)
+    # dans le fil : coupé, et la fin dit lequel et comment le lire en entier
+    assert phrase("teams.tools.read.cut", refs=f"[{ref}]", ref=ref) in thread
+    first = read(store, 2, whole=True)
+    assert first.splitlines()[2] == "> Ligne 1 : " + ("du texte " * 20).rstrip()  # ses lignes gardées, citées
+    assert "Message 3" not in first and "FIN" not in first
+    assert first.endswith(phrase("teams.tools.read.page_more", page=1, pages=3, next=2))
+    last = read(store, 2, whole=True, page=9)  # au-delà : la dernière
+    assert "> FIN" in last and last.endswith(phrase("teams.tools.read.page_last", page=3, pages=3))
+    # un message court se lit en une page, sans rien de plus
+    assert read(store, 3, whole=True).splitlines()[-1] == "> Message 3"
