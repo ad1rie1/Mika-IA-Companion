@@ -24,6 +24,7 @@ from mika.contracts import runtime as rt
 from mika.contracts.bastion import MASK, RIGHTS_SORT, BastionRule, machine_resource
 from mika.kernel.frame import Audience
 from mika.kernel.registry import ArbitrationPolicy
+from mika.plugins.bastion.tools import bounded
 from mika.ports.bastion import (
     ALONE,
     ASK,
@@ -36,6 +37,7 @@ from mika.ports.bastion import (
     MachineDraft,
     SessionDraft,
 )
+from mika.ports.llm_budget import TOOL_CUT
 from mika.ports.vault import VIA_WEB, Act, EntryDraft
 from mika.runtime.tool_offer import offer
 from mika.vocab.access import EVERYONE, Table
@@ -466,6 +468,26 @@ def test_a_text_carrying_the_mask_never_leaves(tmp_path):
     w, wrote, ran = live(tmp_path, scenario)
     assert "porte « ⟦masqué⟧ »" in wrote and "porte « ⟦masqué⟧ »" in ran
     assert w.ssh.disk["nas.example.org"]["/etc/app.conf"] == f"cle={TOKEN}\nport=80\n".encode()
+    assert not w.ssh.sent and not w.ssh.logins
+
+
+def test_a_text_carrying_a_cut_mark_never_leaves(tmp_path):
+    """Recopier la marque d'une coupure remplacerait ce qu'elle n'a pas lu : refusé, quoi qu'en dise son niveau — celle
+    d'une sortie coupée au milieu comme celle d'un résultat abrégé pour le contexte."""
+    middle = bounded("x" * 9000, 1000)
+
+    async def scenario(w: World):
+        w.ssh.disk["nas.example.org"] = {"/etc/app.conf": b"port=80\n"}
+        w.script.calls = {"écris": ("server_write", {"machine": "nas", "path": "/etc/app.conf",
+                                                       "content": f"port=81\n{middle}\n"})}
+        await ask(w, LEA, "écris la conf")
+        wrote = tool_said(w.llm)
+        ran = await run(w, LEA, "nas", f"printf 'a{TOOL_CUT}' > /etc/app.conf")
+        return w, wrote, ran
+
+    w, wrote, ran = live(tmp_path, scenario)
+    assert "marque d'une coupure" in wrote and "marque d'une coupure" in ran
+    assert w.ssh.disk["nas.example.org"]["/etc/app.conf"] == b"port=80\n"
     assert not w.ssh.sent and not w.ssh.logins
 
 

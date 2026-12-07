@@ -36,8 +36,9 @@ entières dans la place d'une sortie, en-tête compris ; la session garde ce qu'
   personne pour qui elle agit et du propriétaire, anciennes versions comprises (un fichier relu peut rendre ce qu'une
   autre fois y a écrit). Ce qu'elle relit de la base (l'historique, sa section, ce qui est revenu) repasse par ce
   masque (`masker_of`) : une valeur tapée à la main dans un terminal ne revient pas, et ne s'y cherche pas.
-- **Ce qui ne part jamais** (`tools.unsendable`, ADR 0332) : un texte qui porte `⟦masqué⟧` (le recopier remplacerait
-  le secret sur la machine), une référence que `placements` refuse. Le délai qu'elle demande est borné par celui du
+- **Ce qui ne part jamais** (`tools.unsendable`, ADR 0332, 0344) : un texte qui porte `⟦masqué⟧` (le recopier
+  remplacerait le secret sur la machine) ou la marque d'une coupure (une sortie coupée au milieu, un résultat abrégé
+  pour le contexte : la recopier remplacerait ce qu'elle n'a pas lu), une référence que `placements` refuse. Le délai qu'elle demande est borné par celui du
   serveur (`run_s`, `background_s`), épinglé par la carte et montré dessus.
 - **Deux portes, puis le tableau** (`rights.py`, ADR 0316) : une machine ne sert qu'à son propriétaire ou à qui l'a en
   partage, reconnus, en tête-à-tête ; puis la ligne par défaut, le niveau rangé sur la machine. Une ligne fine du

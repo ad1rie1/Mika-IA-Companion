@@ -9410,6 +9410,7 @@ bastion:
         document: "Une référence au coffre ne va pas dans un document en ligne (<<) : mets-la en argument, ou dans l'entrée standard d'une commande qui lit des données. Rien n'est parti."
         code: "Cette commande lit son entrée standard comme du code (un shell, un interpréteur, un client SQL, ssh sans commande) : une référence au coffre n'y va pas, sa valeur y serait lue comme du code. Mets-la dans la commande. Rien n'est parti."
       masked_text: "Ce que tu enverrais porte « ⟦masqué⟧ » : c'est la place d'un secret que tu ne vois pas, pas sa valeur, et l'écrire le remplacerait sur la machine. Change seulement la ligne visée, ou écris la référence ⟦coffre:<clé>⟧ de l'entrée. Rien n'est parti."
+      cut_text: "Ce que tu enverrais porte la marque d'une coupure (« caractères coupés au milieu », « résultat abrégé ») : c'est la place de ce que tu n'as pas lu, pas le texte, et l'écrire effacerait ce qui y était. Relis le passage par lignes (server_read, offset et limit) et n'envoie que ce que tu as lu en entier. Rien n'est parti."
       knows_only: "Tu connais « {machine} » sans pouvoir y agir : rien n'est parti."
       # {name} : le propriétaire de la machine
       no_owner: "Personne pour accepter : {name}, à qui est la machine, n'a aucun moyen d'être joint."

@@ -23,6 +23,7 @@ qu'elle y fait — jamais un secret.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -86,6 +87,7 @@ from mika.ports.bastion import (
     Machine,
     jump_of,
 )
+from mika.ports.llm_budget import TOOL_CUT
 from mika.ports.preprocess import inert, visible
 from mika.ports.ssh import ROUTE_SERVER
 from mika.vocab.access import KEEP_FLOORS
@@ -405,12 +407,25 @@ def _sensitive(desk: _Desk, machine: Machine, act: _Act) -> tuple[str, ...]:
     return tuple(out)
 
 
+def cut_marks() -> re.Pattern[str]:
+    """Les marques d'une coupure qu'elle a pu lire : celle d'une sortie coupée au milieu (``bounded``), celle d'un
+    résultat abrégé pour le contexte (``TOOL_CUT``) — quel que soit le nombre de caractères qu'elles disent."""
+    gap = "\x00"
+    middle = re.escape(phrase("bastion.tools.cut", n=gap).strip()).replace(re.escape(gap), r"\d+")
+    return re.compile(f"{middle}|{re.escape(TOOL_CUT.strip())}")
+
+
 def unsendable(act: _Act) -> ToolResult | None:
     """Ce qui ne part pas, quoi qu'en dise son niveau : le masque d'un secret (``MASK``, qu'elle a lu et recopierait à
-    la place de la valeur, ADR 0332) ; une référence au coffre mal placée (derrière une barre oblique inverse, dans un
-    document en ligne, dans ce qu'une commande lit comme du code sur son entrée standard)."""
-    if any(MASK in text for text in (act.command, act.stdin, act.content, *act.steps)):
+    la place de la valeur, ADR 0332) ; la marque d'une coupure (``cut_marks`` : recopiée, elle remplacerait ce
+    qu'elle n'a pas lu) ; une référence au coffre mal placée (derrière une barre oblique inverse, dans un document en
+    ligne, dans ce qu'une commande lit comme du code sur son entrée standard)."""
+    texts = (act.command, act.stdin, act.content, *act.steps)
+    if any(MASK in text for text in texts):
         return _refused(phrase("bastion.tools.act.masked_text"))
+    marks = cut_marks()
+    if any(marks.search(text) for text in texts):
+        return _refused(phrase("bastion.tools.act.cut_text"))
     commands = [act.command] if act.op == OP_RUN else list(act.steps) if act.op == OP_PROCEDURE else []
     try:
         for command in commands:
