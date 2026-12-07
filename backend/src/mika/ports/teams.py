@@ -187,6 +187,19 @@ class Conversation:
 
 
 @dataclass(frozen=True, slots=True)
+class Searched:
+    """Ce qu'une recherche dans le texte des messages a trouvé (``TeamsPort.search``) : les plus récents, combien
+    d'autres correspondent encore, et jusqu'où elle a lu — tout ce qui est gardé ici (``complete``), ou les
+    ``scanned`` plus récents, jusqu'à ``oldest`` (µs)."""
+
+    found: tuple[Message, ...] = ()
+    more: int = 0
+    scanned: int = 0
+    oldest: int = 0
+    complete: bool = True
+
+
+@dataclass(frozen=True, slots=True)
 class Draft:
     """Un brouillon : écrit par elle (``author`` vide) ; retouché par un opérateur (``edited_by``)."""
 
@@ -586,6 +599,13 @@ class TeamsPort(Protocol):
             -> list[Conversation]: ...
 
     def title(self, account: str, conversation: str) -> str: ...
+
+    def search(self, text: str, *, author: str = "", limit: int = 20, accounts: Sequence[str] | None = None) \
+            -> Searched:
+        """Les messages (de ces comptes ; ``None`` : de tous) dont le texte porte chaque mot de ``text`` et l'auteur
+        chaque mot de ``author``, dans n'importe quel ordre, casse et accents ignorés ; le plus récent d'abord,
+        ``limit`` au plus. Sans aucun mot, rien."""
+        ...
 
     def save_draft(self, d: Draft) -> Draft: ...
 

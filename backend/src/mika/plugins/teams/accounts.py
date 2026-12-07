@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from typing import Any
 
-from mika.ports.teams import AccountInfo, Conversation, Draft, ImageToRead, Message, Preview, Voice
+from mika.ports.teams import AccountInfo, Conversation, Draft, ImageToRead, Message, Preview, Searched, Voice
 
 
 class Accounts:
@@ -68,6 +68,11 @@ class Accounts:
 
     def title(self, account: str, conversation: str) -> str:
         return self.port.title(account, conversation) if self._mine(account) else ""
+
+    def search(self, text: str, *, author: str = "", limit: int = 20, accounts: Sequence[str] | None = None) \
+            -> Searched:
+        keys = self.keys if accounts is None else tuple(a for a in accounts if self._mine(a))
+        return self.port.search(text, author=author, limit=limit, accounts=keys)
 
     # ── ses images (ADR 0323) ──
 

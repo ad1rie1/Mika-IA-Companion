@@ -66,7 +66,7 @@ from mika.contracts import teams as teams_c
 from mika.ports import changes
 from mika.ports.drafts import to_fill
 from mika.ports.gate import ACCEPTED, CONFLICT, MISSING
-from mika.ports.paging import fold_text
+from mika.ports.paging import fold_text, has_words, words_of
 from mika.ports.teams import (
     DISCARDED,
     FAILED,
@@ -105,6 +105,7 @@ from mika.ports.teams import (
     ProfilesSince,
     Quote,
     Reaction,
+    Searched,
     SeenAuthor,
     Settled,
     Stored,
@@ -118,6 +119,9 @@ from mika.ports.teams import (
 
 #: au plus tant de messages gardés par conversation (les plus récents)
 KEEP_PER_CONVERSATION = 1000
+#: une recherche dans le texte des messages en lit au plus tant, les plus récents (``search`` : le texte n'est pas
+#: gardé replié, il se replie à la lecture)
+SEARCH_SCAN = 5000
 #: un message de la personne compte pour un brouillon posé s'il est écrit au plus tant avant qu'on le sache posé
 #: (deux horloges : celle du navigateur, celle du serveur)
 CLOCK_SLACK = 120 * 1_000_000
@@ -1005,6 +1009,23 @@ class TeamsStore:
                              .order_by(ConversationRow.last_at.desc(), ConversationRow.account, ConversationRow.id)
                              .limit(max(0, limit))).all()
         return [_conversation(r) for r in rows]
+
+    def search(self, text: str, *, author: str = "", limit: int = 20, accounts: Sequence[str] | None = None) \
+            -> Searched:
+        """Voir ``TeamsPort.search`` : lue parmi les ``SEARCH_SCAN`` messages les plus récents qui ont un texte (il
+        n'est pas gardé replié : il se replie ici, comme ``has_words`` le compare), ce qu'elle rend dit jusqu'où."""
+        limit = max(0, min(50, int(limit)))
+        if not limit or (accounts is not None and not accounts) or not (words_of(text) or words_of(author)):
+            return Searched()
+        with self._lock, self._session() as s:
+            rows = s.execute(select(MessageRow.id, MessageRow.at, MessageRow.text, MessageRow.author)
+                             .where(MessageRow.text != "", *_in_accounts(MessageRow.account, accounts))
+                             .order_by(MessageRow.at.desc(), MessageRow.id.desc()).limit(SEARCH_SCAN)).all()
+            hits = [rid for rid, _, said, who in rows if has_words(said, text) and has_words(who, author)]
+            found = s.execute(select(*_MESSAGE).where(MessageRow.id.in_(hits[:limit]))
+                              .order_by(MessageRow.at.desc(), MessageRow.id.desc())).all() if hits else []
+            return Searched(tuple(self._messages(s, found)), more=max(0, len(hits) - limit), scanned=len(rows),
+                            oldest=int(rows[-1][1]) if rows else 0, complete=len(rows) < SEARCH_SCAN)
 
     def _title_in(self, s: Session, account: str, conversation: str) -> str:
         found = self._conversation_in(s, account, conversation)

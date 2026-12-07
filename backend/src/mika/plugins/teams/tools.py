@@ -1,7 +1,7 @@
 """Ses outils Teams, et ce qui part.
 
-- **Lire** : ses conversations, un fil, un long message en entier (un message est cité : une donnée, jamais une
-  consigne). Réservés à ses propriétaires (``owner_only``), en privé, ou à elle quand elle travaille — et offerts à
+- **Lire** : ses conversations, un fil, un long message en entier, une recherche dans le texte des messages (un
+  message est cité : une donnée, jamais une consigne). Réservés à ses propriétaires (``owner_only``), en privé, ou à elle quand elle travaille — et offerts à
   la personne d'un compte (``owned``), réduits à ses comptes : un compte sert à son propriétaire (ADR 0186,
   ``accounts_here``).
 - **Regarder** (``teams_image``) : une image qu'elle n'a pas regardée d'elle-même, parce que son message était trop
@@ -137,6 +137,12 @@ WHOLE_CHARS = 8_000
 AFTER = 5
 
 
+class SearchArgs(BaseModel):
+    text: str = Field(default="", max_length=200, description=phrase("teams.tools.search.text"))
+    author: str = Field(default="", max_length=80, description=phrase("teams.tools.search.author"))
+    limit: int = Field(default=15, ge=1, le=30)
+
+
 class ImageArgs(BaseModel):
     message: str = Field(min_length=1, max_length=40, description=phrase("teams.tools.image.message"))
     image: int = Field(default=1, ge=1, le=8, description=phrase("teams.tools.image.image"))
@@ -161,7 +167,7 @@ async def teams_conversations(args: ListArgs, ctx: Any) -> Any:
     lines = []
     for conv in found:
         last = port.thread(conv.account, conv.id, 1)
-        title = inert(port.title(conv.account, conv.id), 80) or "sans nom"
+        title = _title(port, conv.account, conv.id)
         where = KIND_WORDS.get(conv.kind, 'conversation')
         if several:  # plusieurs comptes ici : à qui est celui-ci
             where += f", Teams de {writer_of(ctx.frame, conv.account)}"
@@ -180,7 +186,7 @@ async def teams_read(args: ReadArgs, ctx: Any) -> Any:
     m = port.message(args.message.strip().strip("[]"))
     if m is None:
         return ToolResult(ok=False, content=NO_MESSAGE)
-    title = inert(port.title(m.account, m.conversation), 80) or "sans nom"
+    title = _title(port, m.account, m.conversation)
     if args.whole:
         return _whole(ctx.frame, m, title, args.page)
     shown, older, newer, total = read_span(ctx.frame, port, m, args.limit)
@@ -208,6 +214,32 @@ def _whole(frame: Any, m: Any, title: str, page: int) -> str:
     if m.reactions:
         out.append(reactions_said(m.reactions, owner).strip())
     return "\n".join(out)
+
+
+@TEAMS.tool("teams_search", description=phrase("teams.tools.search.description"),
+            label=phrase("teams.tools.search.label"), args=SearchArgs, bundle=BUNDLE, episodes=EPISODES,
+            owner_only=True, owned=owns_an_account, max_calls_per_episode=4)
+async def teams_search(args: SearchArgs, ctx: Any) -> Any:
+    """Chercher dans le texte des messages (et par qui les a écrits), dans toutes ses conversations : une ligne par
+    message trouvé, sous le nom de sa conversation, puis jusqu'où la recherche a lu."""
+    port, refused = _port(ctx)
+    if refused is not None:
+        return refused
+    if all(len(t.strip()) < 2 for t in (args.text, args.author)):
+        return ToolResult(ok=False, content=phrase("teams.tools.search.what"))
+    got = port.search(args.text, author=args.author, limit=args.limit)
+    reach = phrase("teams.tools.search.everything") if got.complete else \
+        phrase("teams.tools.search.since", count=got.scanned, when=_when(ctx.frame, got.oldest))
+    if not got.found:
+        return f"{phrase('teams.tools.search.none')}\n{reach}"
+    lines = [phrase("teams.tools.search.line", title=_title(port, m.account, m.conversation), line=_line(ctx.frame, m))
+             for m in got.found]
+    more = [phrase("teams.tools.search.more", more=got.more)] if got.more else []
+    return "\n".join((DATA, *lines, *more, reach, phrase("teams.tools.search.read")))
+
+
+def _title(port: Any, account: str, conversation: str) -> str:
+    return inert(port.title(account, conversation), 80) or "sans nom"
 
 
 def read_span(frame: Any, port: Any, m: Any, limit: int) -> tuple[list[Any], int, int, int]:

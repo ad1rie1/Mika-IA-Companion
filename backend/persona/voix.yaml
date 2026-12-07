@@ -6926,6 +6926,26 @@ teams:
         read: "tu viens d'en lire {shown} sur les {total} de ce fil"
         older: " ; {older} plus anciens avant : pour remonter, relis jusqu'à [{ref}]"
         newer: " ; {newer} plus récents après, que tu n'as pas relus ici"
+    # Chercher dans le texte des messages Teams (teams_search).
+    search:
+      label: Chercher dans tes messages Teams
+      description: >-
+        Chercher dans le texte de tes messages Teams, toutes conversations confondues : des mots (tous présents,
+        dans n'importe quel ordre), qui les a écrits, ou les deux. Une ligne par message trouvé, le plus récent
+        d'abord, sous le nom de sa conversation ; teams_read relit le fil autour d'un message.
+      text: des mots à trouver dans le texte des messages
+      author: "qui les a écrits : son nom, ou une partie"
+      # ni mots ni auteur
+      what: "Dis ce que tu cherches : des mots, qui les a écrits, ou les deux."
+      none: Rien ne correspond.
+      # un message trouvé. {title} : le nom de sa conversation ; {line} : le message, sur une ligne
+      line: "« {title} » : {line}"
+      # {more} : combien d'autres correspondent encore
+      more: "({more} autre(s) correspondent encore : précise ta recherche)"
+      everything: (cherché dans tous les messages gardés ici)
+      # {count} : combien de messages elle a lus ; {when} : la date du plus ancien
+      since: "(cherché dans les {count} messages les plus récents, jusqu'à {when} : plus ancien, ce n'est pas cherché)"
+      read: "(pour relire le fil autour d'un message : teams_read avec sa référence)"
     # Regarder une image qu'elle n'a pas regardée d'elle-même (ADR 0323 : son message avait plus de 24 h).
     image:
       label: Regarder une image d'une de tes conversations Teams

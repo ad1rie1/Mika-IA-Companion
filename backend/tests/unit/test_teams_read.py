@@ -1,4 +1,5 @@
-"""Relire un fil Teams (``teams_read``, ADR 0303), par ses intentions, sur le vrai cache de Teams.
+"""Relire un fil Teams (``teams_read``, ADR 0303) et chercher dans ses messages (``teams_search``), par leurs
+intentions, sur le vrai cache de Teams.
 
 - **la fin dit ce qu'elle a lu** : combien de messages sur combien, et d'où remonter (la référence du plus ancien
   qu'elle vient de lire) ; relire jusqu'à lui remonte le fil, page par page, jusqu'à son début ;
@@ -15,8 +16,9 @@ from types import SimpleNamespace as NS
 import pytest
 
 from mika.adapters.teams import TeamsStore
+from mika.adapters.teams import store as store_module
 from mika.plugins.teams.accounts import Accounts
-from mika.plugins.teams.tools import READ_CHARS, ReadArgs, teams_read
+from mika.plugins.teams.tools import READ_CHARS, ReadArgs, SearchArgs, teams_read, teams_search
 from mika.ports.teams import InboxBatch, InboxConversation, InboxMessage, message_ref
 from mika.vocab.phrasebook import phrase
 from tests.unit.test_teams import ALICE, DM
@@ -138,3 +140,34 @@ def test_a_long_message_reads_whole_with_its_lines_page_by_page(store):
     assert "> FIN" in last and last.endswith(phrase("teams.tools.read.page_last", page=3, pages=3))
     # un message court se lit en une page, sans rien de plus
     assert read(store, 3, whole=True).splitlines()[-1] == "> Message 3"
+
+
+def search(store: TeamsStore, **args) -> str:
+    said = asyncio.run(teams_search(SearchArgs(**args), NS(ports={"teams": store}, frame=frame(YOU))))
+    return said if isinstance(said, str) else said.content
+
+
+def test_a_search_finds_every_word_in_the_text_by_author_too_in_her_accounts_only(store, monkeypatch):
+    texts = {1: "Le serveur de démo est tombé", 2: "On relance la DÉMO demain", 3: "Rien à voir",
+             4: "Le serveur répond de nouveau"}
+    fill(store, 4, text=lambda n: texts[n])
+    store.store_batch("nadia_t", InboxBatch("8:nadia", "Nadia", (InboxConversation(DM, "", "dm"),), (
+        InboxMessage("9", DM, "Bob", BOB, NOW // 1000 - 5_000, "Le serveur de démo, chez Nadia"),)), NOW)
+
+    def found(said: str) -> list[int]:
+        return [n for n in range(1, 10) if f"[{message_ref(DM, str(n))}]" in said]
+
+    # chaque mot, dans n'importe quel ordre, sans casse ni accents ; le plus récent d'abord ; l'autre compte, jamais
+    said = search(store, text="demo serveur")
+    assert found(said) == [1] and said.endswith(phrase("teams.tools.search.read"))
+    assert phrase("teams.tools.search.everything") in said
+    demo = search(store, text="démo")
+    assert found(demo) == [1, 2] and demo.index("relance") < demo.index("tombé")
+    assert found(search(store, author="bob", text="serveur")) == [1]  # Bob : les impairs
+    assert found(search(store, author="alice")) == [2, 4]
+    assert search(store, text="introuvable").startswith(phrase("teams.tools.search.none"))
+    assert search(store, text=" ") == phrase("teams.tools.search.what")
+    # au-delà de ce qu'elle lit, elle dit jusqu'où
+    monkeypatch.setattr(store_module, "SEARCH_SCAN", 2)
+    limited = search(store, text="serveur")
+    assert found(limited) == [4] and phrase("teams.tools.search.everything") not in limited
