@@ -390,3 +390,22 @@ def test_only_the_most_important_show_and_the_rest_is_counted(world):  # noqa: F
     got = sheet(client, ids["ines"]).json()
     shown = [f["value"] for f in got["facts"] if f["kind"] == "memory"]
     assert len(shown) == 8 and "Souvenir numéro 0." in shown and got["kept_more"] == 3
+
+
+def test_what_says_who_she_is_to_someone_shows_before_what_weighs_more(world):  # noqa: F811
+    """Dix souvenirs plus importants, et une croyance qui porte un lien (ADR 0357) : « Inès est la sœur de Léa » est
+    des huit montrés — qui elle est pour qui passe d'abord. Les mêmes éléments, dans un autre ordre : le compte de
+    ce qui reste ne change pas."""
+    client, live, ids, adrien, _lea = seed(world)
+    sister = "name:p1:lea"
+    remember(client, live, *(
+        memory_c.REMEMBERED.draft(text=Content.of(f"Souvenir numéro {i}.", level=2), about=(TOLD_KEY,),
+                                  importance=0.9, told_by=(adrien,), heard_by=(adrien,))
+        for i in range(10)),
+        memory_c.BELIEVED.draft(text=Content.of("Inès est la sœur de Léa.", level=2), about=(TOLD_KEY, sister),
+                                importance=0.2, told_by=(adrien,), heard_by=(adrien,),
+                                relations=(memory_c.Relation(subject=TOLD_KEY, other=sister, kind="family",
+                                                             status="active"),)))
+    got = sheet(client, ids["ines"]).json()
+    shown = [f["value"] for f in got["facts"] if f["kind"] == "memory"]
+    assert len(shown) == 8 and "Inès est la sœur de Léa." in shown and got["kept_more"] == 3

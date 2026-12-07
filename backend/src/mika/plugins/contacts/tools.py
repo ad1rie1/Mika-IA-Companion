@@ -34,6 +34,7 @@ from pydantic import BaseModel, Field
 
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
+from mika.contracts import social as social_c
 from mika.kernel.faculty import ToolResult
 from mika.kernel.frame import Frame
 from mika.plugins.contacts import BUNDLE, CONTACTS
@@ -236,9 +237,9 @@ def said_name(frame: Any, key: str) -> str:
 def remembered(store: Any, get: Any, audience: Any, sheet: ContactSheet, person: str, *,
                owner: bool) -> tuple[list[tuple[Known, Verdict]], int]:
     """Ce que sa mémoire garde de cette fiche et qui peut se dire à ``person`` devant ``audience``, et combien de
-    personnes du registre la fiche réunit : ses souvenirs et ses croyances encore tenus, les plus importants d'abord
-    (puis les plus récents), chacun passé par le verdict commun de sa mémoire — une faculté qui refait son filtre
-    finit par fuir. Relus par pages, jusqu'au bout (``MEMORY_PAGES`` au plus) : soixante confidences d'un autre, plus
+    personnes du registre la fiche réunit : ses souvenirs et ses croyances encore tenus — d'abord ce qui dit un lien
+    de la personne (qui elle est pour qui, ADR 0357), puis les plus importants (puis les plus récents) —, chacun
+    passé par le verdict commun de sa mémoire : une faculté qui refait son filtre finit par fuir. Relus par pages, jusqu'au bout (``MEMORY_PAGES`` au plus) : soixante confidences d'un autre, plus
     importantes, ne font pas « rien compris ». La même lecture pour l'outil (l'audience du moment) et pour l'écran
     d'une personne (elle seule, ``vocab.privacy.private_to``) : ``store`` le journal, ``get`` les faits de
     l'identité."""
@@ -262,6 +263,9 @@ def remembered(store: Any, get: Any, audience: Any, sheet: ContactSheet, person:
                 found.append((k, verdict))
         if len(rows) < MEMORY_SCANNED:
             break
+    # ce qui dit un lien d'abord : les mêmes éléments, dans un autre ordre — rien qui ne soit déjà passé par le verdict
+    tied = {int(i) for (i,) in store.query_mind(social_c.link_items(keys))} if found else set()
+    found.sort(key=lambda kv: kv[0].id not in tied)
     return found, people
 
 

@@ -339,7 +339,8 @@ def kept_json(call: Call, sheet: ContactSheet) -> tuple[list[dict[str, Any]], in
     croyances, lus par la même porte que ``contacts_lookup`` (``remembered`` : les clés de la fiche et celles que le
     registre leur relie, le verdict commun de sa mémoire) devant toi seule (``private_to``) ; puis seulement ce que
     tu lui as confié ou montré toi-même (tu es de ses confidents, ``told_by``), jamais un secret — un écran n'arbitre
-    pas ce qu'un autre a confié. ``KEPT_SHOWN`` au plus, les plus importants, du plus récent au plus ancien."""
+    pas ce qu'un autre a confié. ``KEPT_SHOWN`` au plus — ce qui dit un lien de la personne d'abord (ADR 0357), puis les
+    plus importants —, du plus récent au plus ancien."""
     person = call.me.person
     if sheet.kind == ORG or not person:
         return [], 0

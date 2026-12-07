@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import asdict
 from datetime import datetime
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
@@ -31,6 +32,7 @@ from sqlalchemy import MetaData, create_engine, insert
 from mika.adapters.contacts import ContactsStore
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
+from mika.contracts import social as social_c
 from mika.contracts import transcript as transcript_c
 from mika.faculties.identity.faculty import (
     IDENTITY,
@@ -66,6 +68,7 @@ class Mind:
         meta = MetaData()
         self.items = memory_c.KNOWLEDGE.to_metadata(meta)
         self.about = memory_c.KNOWLEDGE_ABOUT.to_metadata(meta)
+        self.links = social_c.relations_table().to_metadata(meta)
         meta.create_all(self.engine)
         self.n = 1000
         self.known: set[str] = set()
@@ -85,6 +88,13 @@ class Mind:
                 c.execute(insert(self.about).values(item=self.n, person=key))
         self.known |= {*about, *told_by}
         return self.n
+
+    def tie(self, item: int, subject: str, other: str, kind: str = "family") -> None:
+        """Le lien que porte une croyance, tel que le graphe de ``social`` le range."""
+        edge = social_c.KnownRelation(other, kind, "active", item, NOW)
+        with self.engine.begin() as c:
+            c.execute(insert(self.links).values(subject=subject, key=social_c.relation_key(other, kind, ()),
+                                                other=other, item=item, payload=json.dumps(asdict(edge))))
 
     def query_mind(self, sql, params=()):
         with self.engine.connect() as c:
@@ -233,6 +243,23 @@ def test_the_most_important_ones_then_how_many_remain(ports):
     for i in range(MEMORY_SHOWN):
         mind.add((ELO,), (ELO, ADRIEN), f"Suivant {i}.")
     assert ask(ports, private(ADRIEN, owner=True), "Elo").endswith(phrase("contacts.tools.lookup.memory_more.one"))
+
+
+def test_what_says_who_he_is_to_someone_comes_before_what_weighs_more(ports):
+    """Plus de souvenirs importants qu'elle n'en dit, et une croyance qui porte un lien (ADR 0357) : qui Arthur est
+    pour Adrien fait partie de ce qu'elle lit, même la moins importante — les mêmes éléments, le même compte."""
+    mind = ports["store"]
+    for i in range(MEMORY_SHOWN + 3):
+        mind.add((ARTHUR,), (ADRIEN,), f"Souvenir numéro {i}.", born=NOW - i * DAY, importance=0.9)
+    son = mind.add((ARTHUR, ADRIEN), (ADRIEN,), "Arthur est le fils d'Adrien.", kind=memory_c.BELIEF,
+                   born=NOW - 40 * DAY, importance=0.1)
+    without = ask(ports, private(ADRIEN, owner=True), "Arthur")
+    assert "Arthur est le fils d'Adrien." not in without  # contrôle : sans lien, elle ne passe pas le plafond
+    mind.tie(son, ADRIEN, ARTHUR)
+    got = ask(ports, private(ADRIEN, owner=True), "Arthur")
+    lines = [x for x in got.splitlines() if "dans ta mémoire (" in x]
+    assert len(lines) == MEMORY_SHOWN and "Arthur est le fils d'Adrien." in lines[-1]
+    assert got.endswith(phrase("contacts.tools.lookup.memory_more.many", count=4))
 
 
 def test_nothing_understood_is_said_only_without_fact_nor_memory(ports):
