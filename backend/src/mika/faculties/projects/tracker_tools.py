@@ -6,7 +6,9 @@
   ticket encore proposé n'est pas à elle.
 - **En conversation** : ``project_items`` (lire) et ``project_item`` (ouvrir un ticket, changer un statut, noter,
   accepter ou écarter un ticket proposé, valider ou refuser son plan, ADR 0270), pour qui les lignes d'accès du projet
-  le permettent (ADR 0133) ; ce qui s'y dit est ce que la personne en face entend du projet (ADR 0272).
+  le permettent (ADR 0133) ; ce qui s'y dit est ce que la personne en face entend du projet (ADR 0272). Un appel fait
+  une opération, ou plusieurs sur un même projet (``ops``, ADR 0348) : chacune jugée à part, sous les mêmes gardes, et
+  la réponse dit pour chacune ce qui a été fait ou pourquoi non.
 - **Les aides de ses outils**, que les jalons lisent aussi (``milestones_tools.py``) : la liste et l'élément qu'un outil
   désigne (``found_entry``), le projet dont il s'agit parmi ceux qu'on peut désigner ici (``chosen_project``).
 
@@ -95,6 +97,7 @@ from mika.faculties.projects.tracker import (
 from mika.kernel.events import Draft
 from mika.kernel.faculty import ToolResult
 from mika.kernel.frame import Frame
+from mika.kernel.inspect import plural
 from mika.kernel.text import clipped
 from mika.vocab.episodes import Kind
 from mika.vocab.phrasebook import phrase
@@ -365,6 +368,8 @@ READ, WRITE = "project_items", "project_item"
 TICKET, NOTE_ON, ACCEPT, DISMISS = "ticket", "note", "accept", "dismiss"
 #: le plan d'un ticket, validé ou refusé par le propriétaire (ADR 0270)
 VALIDATE, REFUSE = "validate", "refuse"
+#: les opérations d'un même appel de ``project_item``, au plus (ADR 0348) : « ouvre ces cinq tickets » en un tour
+OPS_MAX = 10
 
 
 def chosen_project(ctx: Any, said: str, mine: list[Project]) -> tuple[Project, str] | ToolResult:
@@ -416,8 +421,10 @@ async def project_items(args: ReadArgs, ctx: Any) -> Any:
     return phrase("projects.tools.board.read.head", title=title) + "\n" + read
 
 
-class WriteArgs(BaseModel):
-    project: str = Field(min_length=1, max_length=200, description=phrase("projects.tools.steer.project"))
+class ItemOp(BaseModel):
+    """Une opération sur le registre d'un projet : ce que fait un appel simple de ``project_item``, une entrée de son
+    lot (``WriteArgs.ops``)."""
+
     what: Literal["ticket", "status", "note", "accept", "dismiss", "validate", "refuse"] = Field(
         description=phrase("projects.tools.board.write.what"))
     list_name: str = Field(default=c.TICKETS, max_length=40,
@@ -433,6 +440,42 @@ class WriteArgs(BaseModel):
     plan: int = Field(default=0, ge=0, description=phrase("projects.tools.board.write.plan"))
 
 
+class WriteArgs(BaseModel):
+    """Une opération (``what`` et ses champs, comme avant), ou plusieurs sur ce même projet (``ops``) : l'opération
+    dite par ``what`` passe d'abord, puis celles de ``ops``, ``OPS_MAX`` en tout."""
+
+    project: str = Field(min_length=1, max_length=200, description=phrase("projects.tools.steer.project"))
+    what: Literal["", "ticket", "status", "note", "accept", "dismiss", "validate", "refuse"] = Field(
+        default="", description=phrase("projects.tools.board.write.what"))
+    list_name: str = Field(default=c.TICKETS, max_length=40,
+                           description=phrase("projects.tools.items.arg.list_name"))
+    item: str = Field(default="", max_length=KEY_MAX + 1, description=phrase("projects.tools.items.arg.item"))
+    title: str = Field(default="", max_length=TITLE_MAX, description=phrase("projects.tools.board.write.title"))
+    text: str = Field(default="", max_length=TEXT_MAX, description=phrase("projects.tools.board.write.text"))
+    kind: Literal["bug", "task", "idea", "question"] = Field(
+        default="task", description=phrase("projects.tools.items.arg.kind"))
+    priority: Literal["low", "normal", "high", "urgent"] = Field(
+        default="normal", description=phrase("projects.tools.items.arg.priority"))
+    status: str = Field(default="", max_length=STATUS_MAX, description=phrase("projects.tools.items.change.status"))
+    plan: int = Field(default=0, ge=0, description=phrase("projects.tools.board.write.plan"))
+    ops: list[ItemOp] = Field(default_factory=list, max_length=OPS_MAX,
+                              description=phrase("projects.tools.board.write.ops"))
+
+    def operations(self) -> list[ItemOp]:
+        """Ce que cet appel demande, dans l'ordre."""
+        first = [ItemOp.model_validate(self.model_dump(include=set(ItemOp.model_fields)))] if self.what else []
+        return [*first, *self.ops]
+
+
+def _steered(frame: Frame, person: str) -> list[Project]:
+    """Les projets où cette personne peut écrire ici : vivants, qu'elle pilote sur accord ou en modification, et dont
+    elle entend le registre."""
+    aud = frame.audience
+    s: ProjectsState = frame.state("projects")
+    return [p for p in sorted(s.projects.values(), key=lambda x: x.id)
+            if steerable(p, aud, frame) in c.CHANGES and hears(p, person, aud)]
+
+
 @PROJECTS.tool(WRITE, acts=True, description=phrase("projects.tools.board.write.description"),
                label=phrase("projects.tools.board.write.label"), args=WriteArgs, bundle="projects",
                episodes=[Kind.REPLY], max_calls_per_episode=3, fits=may_steer,
@@ -441,45 +484,80 @@ class WriteArgs(BaseModel):
 async def project_item(args: WriteArgs, ctx: Any) -> Any:
     frame: Frame = ctx.frame
     who = speaker(frame)
-    aud = frame.audience
-    if who is None or aud is None:
+    if who is None or frame.audience is None:
         return _no(phrase("projects.tools.steer.not_owner", who=caretaker(frame)))
     person = who[1]
-    s: ProjectsState = frame.state("projects")
-    mine = [p for p in sorted(s.projects.values(), key=lambda x: x.id)
-            if steerable(p, aud, frame) in c.CHANGES and hears(p, person, aud)]
+    mine = _steered(frame, person)
     if not mine:
         return _no(phrase("projects.tools.steer.none"))
     got = chosen_project(ctx, args.project, mine)
     if isinstance(got, ToolResult):
         return got
     p, title = got
+    ops = args.operations()
+    if not ops:
+        return _no(phrase("projects.tools.board.write.batch.none"))
+    if len(ops) > OPS_MAX:
+        return _no(phrase("projects.tools.board.write.batch.too_many", count=len(ops), max=OPS_MAX))
+    if len(ops) == 1:
+        return await _one(ops[0], ctx, p, person, title)
+    return await _many(ops, ctx, p.id, person, title)
+
+
+async def _many(ops: list[ItemOp], ctx: Any, pid: int, person: str, title: str) -> Any:
+    """Plusieurs opérations sur un même projet, l'une après l'autre (ADR 0348). Chacune relit le projet et ce que la
+    personne en face y peut, puis passe par les gardes d'un appel simple (``_one``) ; un refus n'arrête pas les
+    suivantes et n'annule pas les précédentes. La réponse dit pour chacune ce qui a été fait, ou pourquoi non ; rien
+    de fait : un refus."""
+    lines: list[str] = []
+    done = 0
+    for n, op in enumerate(ops, 1):
+        p = next((x for x in _steered(ctx.frame, person) if x.id == pid), None)
+        got = changed_reply() if p is None else await _one(op, ctx, p, person, title)
+        if isinstance(got, ToolResult) and not got.ok:
+            lines.append(phrase("projects.tools.board.write.batch.failed", n=n, why=got.content))
+            continue
+        done += 1
+        lines.append(phrase("projects.tools.board.write.batch.done", n=n,
+                            said=got.content if isinstance(got, ToolResult) else str(got)))
+    head = phrase("projects.tools.board.write.batch.head", title=title, count=len(ops),
+                  done=plural(done, "opération faite", "opérations faites"))
+    said = "\n".join((head, *lines))
+    return said if done else _no(said)
+
+
+async def _one(op: ItemOp, ctx: Any, p: Project, person: str, title: str) -> Any:
+    """Une opération sur le registre de ce projet, sous les droits de la personne en face : un ticket s'ouvre (proposé
+    sur l'accord du propriétaire), une note s'écrit, un statut change en modification seulement, et accepter, écarter,
+    valider ou refuser reviennent au propriétaire."""
+    frame: Frame = ctx.frame
+    aud = frame.audience
     level = steerable(p, aud, frame)
-    if args.what == TICKET:
-        return await _open_ticket(args, ctx, p, person, title, proposed=level == c.STEER_ASK)
-    found = found_entry(ctx, p, args.list_name, args.item)
+    if op.what == TICKET:
+        return await _open_ticket(op, ctx, p, person, title, proposed=level == c.STEER_ASK)
+    found = found_entry(ctx, p, op.list_name, op.item)
     if isinstance(found, ToolResult):
         return found
     lst, e = found
-    if args.what == NOTE_ON:
-        if not args.text.strip():
+    if op.what == NOTE_ON:
+        if not op.text.strip():
             return _no(phrase("projects.tools.board.write.no_text"))
-        if await emit_gesture(ctx, noting(p, e.item, args.text, author=c.BY_PERSON, by=person),
+        if await emit_gesture(ctx, noting(p, e.item, op.text, author=c.BY_PERSON, by=person),
                           unchanged(p.id, STEERABLE)) is None:
             return changed_reply()
         return phrase("projects.tools.board.write.noted", handle=handle(e.item), title=title)
-    if args.what in (ACCEPT, DISMISS, VALIDATE, REFUSE):
-        return await _settle(args, ctx, p, e, person, title)
+    if op.what in (ACCEPT, DISMISS, VALIDATE, REFUSE):
+        return await _settle(op, ctx, p, e, person, title)
     # changer le statut d'un élément d'une liste de suivi : en modification seulement
     if level != c.STEER_EDIT:
         return _no(phrase("projects.tools.board.write.needs_edit", title=title, who=caretaker(frame)))
     if lst.name == c.TICKETS:
         return _no(phrase("projects.tools.board.write.ticket_status"))
-    status = read_status(lst, args.status)
+    status = read_status(lst, op.status)
     if status is None:
-        return _no(phrase("projects.tools.items.bad_status", status=args.status[:STATUS_MAX], name=lst.name,
+        return _no(phrase("projects.tools.items.bad_status", status=op.status[:STATUS_MAX], name=lst.name,
                         statuses=statuses_said(lst)))
-    draft = changing(p, e.item, author=c.BY_PERSON, by=person, status=status, note=args.text)
+    draft = changing(p, e.item, author=c.BY_PERSON, by=person, status=status, note=op.text)
     if changes_nothing(draft, e.item):
         return _no(phrase("projects.tools.items.nothing"))
     if await emit_gesture(ctx, draft, unchanged(p.id, STEERABLE)) is None:
@@ -491,7 +569,7 @@ async def project_item(args: WriteArgs, ctx: Any) -> Any:
                   line=line(frame, after, reader_of(frame, p, person, aud)))
 
 
-async def _open_ticket(args: WriteArgs, ctx: Any, p: Project, person: str, title: str, *, proposed: bool) -> Any:
+async def _open_ticket(args: ItemOp, ctx: Any, p: Project, person: str, title: str, *, proposed: bool) -> Any:
     """Ouvrir un ticket de vive voix : en modification il est ouvert, sur l'accord du propriétaire il naît proposé.
     Sans clé donnée, la sienne se déduit de son titre : le même ticket redemandé est un doublon, dit avec son
     numéro."""
@@ -514,7 +592,7 @@ async def _open_ticket(args: WriteArgs, ctx: Any, p: Project, person: str, title
     return phrase("projects.tools.board.write.opened", number=number, title=title)
 
 
-async def _settle(args: WriteArgs, ctx: Any, p: Project, e: Entry, person: str, title: str) -> Any:
+async def _settle(args: ItemOp, ctx: Any, p: Project, e: Entry, person: str, title: str) -> Any:
     """Accepter un ticket proposé, écarter un ticket ouvert avec sa raison (la sienne suffit quand c'est elle qui
     propose de l'écarter), valider ou refuser son plan (ADR 0270) — le propriétaire seulement."""
     frame: Frame = ctx.frame
@@ -549,7 +627,7 @@ async def _settle(args: WriteArgs, ctx: Any, p: Project, e: Entry, person: str, 
     return said
 
 
-async def _validate(args: WriteArgs, ctx: Any, p: Project, e: Entry, person: str, title: str) -> Any:
+async def _validate(args: ItemOp, ctx: Any, p: Project, e: Entry, person: str, title: str) -> Any:
     """Valider le plan d'un ticket (ADR 0270), tel qu'on l'a lu (ADR 0272) : la validation nomme le plan — s'il a
     changé depuis, ou si elle n'en nomme aucun, elle ne vaut pas, et le plan d'aujourd'hui est montré avec son
     numéro. L'objectif qui naît prend le numéro suivant du projet, sous ``free_number`` : si un autre ajout le lui a

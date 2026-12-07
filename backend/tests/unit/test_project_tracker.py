@@ -8,6 +8,8 @@
 - un élément écrit par un autre qu'elle éveille l'objectif qui attend sa liste (``item:<liste>``), jamais le sien ;
 - qui lit, qui change, qui ouvre suit les lignes d'accès du projet : sur l'accord du propriétaire, un ticket naît
   proposé, et le propriétaire l'accepte ou l'écarte avec sa raison ;
+- en conversation, un appel fait plusieurs opérations sur un même projet (ADR 0348) : chacune sous les mêmes gardes,
+  un refus n'arrête pas les autres, et la réponse dit pour chacune si elle a été faite ;
 - l'exécution lit son registre en dix lignes au plus, les titres cités ;
 - l'oubli d'une personne vide les textes des éléments qui la concernent, pas leurs comptes.
 """
@@ -37,9 +39,11 @@ from mika.faculties.projects.rhythm import stirred_due
 from mika.faculties.projects.tend import stirs_of
 from mika.faculties.projects.tracker import ITEM_ADDED, ITEM_CHANGED, ITEM_NOTED, LIST_SET
 from mika.faculties.projects.tracker_tools import (
+    OPS_MAX,
     AddArgs,
     ChangeArgs,
     ItemArg,
+    ItemOp,
     ListArgs,
     NoteArgs,
     ReadArgs,
@@ -463,6 +467,85 @@ def test_who_reads_changes_and_opens_follows_the_access_lines_of_the_project(tmp
     assert (out["tarifs"].item.status, out["tarifs"].item.touched_by) == (c.DOING, c.BY_PERSON)
     assert out["board"].counts == (("articles", c.DOING, 1), (c.TICKETS, c.STAGE_DISMISSED, 1),
                                    (c.TICKETS, c.STAGE_UNREAD, 1))
+
+
+def test_one_call_does_several_operations_each_under_the_same_guards_and_says_which_were_done(tmp_path):
+    async def scenario(kernel, llm):
+        await connect(kernel, "user_2", "Camille")
+        await connect(kernel, "user_3", "Dana")
+        pid = await create(kernel, "p1", title="Le site", constants="Tenir le site", cadence_hours="24")
+        await items_add(AddArgs(list_name="articles", items=[ItemArg(title="La page Tarifs", key="tarifs"),
+                                                             ItemArg(title="La page Contact", key="contact")]),
+                        _run(kernel, pid, "items_add"))
+        await set_access(kernel, pid, {"who": [OWNER], "see": True, "steer": "modification"},
+                         {"who": [PERSON + "user_2"], "see": True, "steer": "accord"},
+                         {"who": [PERSON + "user_3"], "see": True, "steer": "modification"}, nonce="a1")
+        camille, dana, adrien = facing("user_2"), facing("user_3"), facing("user_1", owner=True)
+
+        async def write(handle: str, audience, *ops: ItemOp, **fields):
+            return await project_item(WriteArgs(project="le site", ops=list(ops), **fields),
+                                      talking(kernel, handle, audience, "project_item"))
+
+        out = {}
+        # en modification : deux tickets, deux statuts, une note — un élément inconnu et un ticket redemandé refusés,
+        # et écarter revient au propriétaire ; rien de cela n'empêche le reste
+        out["dana"] = await write(
+            "user_3", dana,
+            ItemOp(what="ticket", title="Ajouter une page Équipe", kind="task"),
+            ItemOp(what="ticket", title="Le pied de page est cassé", kind="bug"),
+            ItemOp(what="status", list_name="articles", item="tarifs", status="fait"),
+            ItemOp(what="status", list_name="articles", item="inconnu", status="fait"),
+            ItemOp(what="ticket", title="ajouter une page ÉQUIPE"),
+            ItemOp(what="dismiss", item="#1", text="doublon"),
+            ItemOp(what="status", list_name="articles", item="contact", status="en cours"),
+            ItemOp(what="note", item="#2", text="Vu sur mobile."))
+        # sur l'accord du propriétaire : ses tickets naissent proposés, un statut ne se change pas
+        out["camille"] = await write(
+            "user_2", camille,
+            ItemOp(what="ticket", title="Une page Presse"), ItemOp(what="ticket", title="Une page Blog"),
+            ItemOp(what="status", list_name="articles", item="contact", status="fait"))
+        # rien de fait : un refus, qui le dit
+        out["nothing"] = await write("user_2", camille, ItemOp(what="accept", item="#3"),
+                                     ItemOp(what="dismiss", item="#4", text="non"))
+        # le propriétaire : what passe d'abord, puis ops
+        out["adrien"] = await write("user_1", adrien, ItemOp(what="accept", item="#4"),
+                                    ItemOp(what="dismiss", item="#1", text="Pas maintenant."), what="accept", item="#3")
+        # trop d'opérations : rien n'est fait ; aucune : rien à faire ; une seule dans ops : l'appel simple
+        out["too_many"] = await write("user_3", dana, *[ItemOp(what="ticket", title=f"Ticket {n}")
+                                                        for n in range(OPS_MAX)], what="ticket", title="Un de plus")
+        out["none"] = await write("user_3", dana)
+        out["single"] = await write("user_3", dana, ItemOp(what="ticket", title="Une page FAQ"))
+        store = kernel.ports["store"]
+        out["tickets"] = [(t.item.number, t.item.status, t.item.proposed) for t in
+                          (tracker.ticket(store, pid, n) for n in range(1, 7)) if t is not None]
+        out["articles"] = {k: tracker.entry(store, pid, "articles", k).item.status for k in ("tarifs", "contact")}
+        out["thread"] = [n.text for n in tracker.thread(store, pid, c.TICKETS, tracker.ticket(store, pid, 2).item.key)]
+        return out
+
+    out = live(tmp_path, scenario)
+    dana = out["dana"]
+    assert isinstance(dana, str)  # des opérations faites : un succès, qui dit aussi ce qui ne l'a pas été
+    assert dana.startswith("Sur « Le site », 5 opérations faites sur 8 demandées :")
+    lines = dana.splitlines()[1:]
+    assert [line.split(".")[1].strip() for line in lines] == [
+        "Fait", "Fait", "Fait", "Pas fait", "Pas fait", "Pas fait", "Fait", "Fait"]
+    assert "#1 est ouvert" in lines[0] and "#2 est ouvert" in lines[1] and "[fait]" in lines[2]
+    assert "inconnu" in lines[3] and "c'est le #1" in lines[4] and "revient à" in lines[5]
+    assert "Noté dans le fil de #2" in lines[7]
+    camille = out["camille"]
+    assert "2 opérations faites sur 3" in camille and "#3 est proposé" in camille and "#4 est proposé" in camille
+    assert "3. Pas fait." in camille and "droit de le modifier" in camille
+    nothing = out["nothing"]
+    assert isinstance(nothing, ToolResult) and not nothing.ok and "0 opération faite sur 2" in nothing.content
+    assert "3 opérations faites sur 3" in out["adrien"]
+    assert "1. Fait. Le ticket #3 de « Le site » est accepté." in out["adrien"]
+    too_many = out["too_many"]
+    assert isinstance(too_many, ToolResult) and not too_many.ok and "11 opérations" in too_many.content
+    assert not out["none"].ok and "Aucune opération" in out["none"].content
+    assert out["single"] == "Le ticket #5 est ouvert sur « Le site »."
+    assert out["tickets"] == [(1, c.STAGE_DISMISSED, False), (2, c.STAGE_UNREAD, False), (3, c.STAGE_UNREAD, False),
+                              (4, c.STAGE_UNREAD, False), (5, c.STAGE_UNREAD, False)]
+    assert out["articles"] == {"tarifs": c.DONE, "contact": c.DOING} and out["thread"] == ["Vu sur mobile."]
 
 
 # ── Le prompt ──────────────────────────────────────────────────────────────

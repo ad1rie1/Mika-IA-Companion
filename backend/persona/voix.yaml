@@ -5671,7 +5671,9 @@ projects:
           la page Tarifs est fausse »), changer le statut d'un élément d'une liste de suivi (« j'ai contacté Acme,
           ils ont dit oui »), ajouter une note au fil d'un élément (répondre à ta question sur un ticket, c'est y
           noter sa réponse) ; pour son propriétaire, accepter un ticket proposé ou en écarter un, avec sa raison,
-          valider ou refuser le plan d'un ticket. Sinon rien n'y change.
+          valider ou refuser le plan d'un ticket. Sinon rien n'y change. Plusieurs à la fois sur un même projet
+          (« ouvre ces cinq tickets », « passe ces quatre éléments à fait ») : un seul appel, chacune dans ops ; la
+          réponse dit pour chacune ce qui a été fait ou pourquoi non — ne dis fait que ce qu'elle dit fait.
         label: Écrire dans le registre d'un projet (en conversation)
         what: "ticket : ouvrir un ticket (title, text, kind, priority) ; status : changer le statut d'un élément d'une liste de suivi (list_name, item, status) ; note : une note dans le fil d'un élément (list_name, item, text) ; accept : accepter un ticket proposé (item) ; dismiss : écarter un ticket (item, et sa raison dans text) ; validate : valider le plan d'un ticket (item ; plan : le numéro du plan que tu lui as lu ; text : sa consigne, facultative) ; refuse : refuser son plan (item, et son commentaire dans text)"
         plan: "validate : le numéro du plan que tu lui as lu (« plan n° … » dans le fil du ticket, par project_items) — un plan réécrit depuis ne se valide pas à sa place"
@@ -5702,6 +5704,16 @@ projects:
         plan_changed: "Rien n'est validé : valider nomme le plan qu'on a lu, et celui du ticket #{number} est le plan n° {seq}. Le voici — lis-le-lui, puis valide avec plan={seq} : « {plan} »"
         refused: "Le plan du ticket #{number} de {title} est refusé : il repasse en analyse, son commentaire dans le fil."
         dismissed: "Le ticket #{number} de {title} est écarté."
+        # plusieurs opérations en un appel (ADR 0348), chacune jugée à part
+        ops: "plusieurs opérations sur ce même projet, en un seul appel (dix au plus), faites l'une après l'autre : chacune avec son what et ses champs, comme une seule. Laisse alors what vide. Chacune est jugée à part : un refus n'empêche pas les suivantes"
+        batch:
+          none: "Aucune opération demandée : dis what pour une seule, ou mets-les dans ops. Rien n'a changé."
+          too_many: "{count} opérations en un appel, c'est trop : {max} au plus. Rien n'a été fait : coupe la liste en plusieurs appels."
+          # {done} : « 3 opérations faites » ; {count} : combien étaient demandées
+          head: "Sur {title}, {done} sur {count} demandées :"
+          # chaque opération, dans l'ordre. {n} : son rang ; {said} : ce qui a été fait ; {why} : pourquoi elle ne l'a pas été
+          done: "{n}. Fait. {said}"
+          failed: "{n}. Pas fait. {why}"
 
   # ── L'atelier ───────────────────────────────────────────────────────────────────────────────────────────────
   # Les outils de l'atelier d'un projet (lot « workshop », projects/atelier.py) : lire, écrire, lancer des programmes

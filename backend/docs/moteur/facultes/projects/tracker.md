@@ -6,10 +6,10 @@ suit un parcours dont l'étape se déduit de ses faits. Entrée : `docs/moteur/f
 | | |
 |---|---|
 | Registre | `faculties/projects/tracker.py` (`projects.list_set`, `item_added`, `item_changed`, `item_noted`, la projection) |
-| Ses outils | `faculties/projects/tracker_tools.py` (`items_*` en exécution ; `project_items`, `project_item` en conversation) |
+| Ses outils | `faculties/projects/tracker_tools.py` (`items_*` en exécution ; `project_items`, `project_item` en conversation, une opération ou plusieurs) |
 | Parcours | `faculties/projects/tickets.py` (`stage`, `hand`) : pur ; `faculties/projects/triage.py` (`ticket_step`, le processus `projects.tickets`) |
 | Console | `faculties/projects/inspect_tracker.py` (les onglets « Tickets » et « Suivi ») |
-| Décisions | 0268, 0270, 0272, 0274, 0280 |
+| Décisions | 0268, 0270, 0272, 0274, 0280, 0348 |
 
 ## Les règles à ne pas casser
 
@@ -24,6 +24,9 @@ suit un parcours dont l'étape se déduit de ses faits. Entrée : `docs/moteur/f
 - **Une validation nomme le plan lu** et ne vaut que si c'est encore le sien ; par elle, seulement pour un petit
   ticket qui n'a jamais dépassé sa borne (`tickets.self_validates`).
 - **L'oubli d'une personne** vide les textes des éléments qui la concernent ; l'élément et son statut restent.
+- **Un lot ne cache pas un refus** (ADR 0348) : `project_item` prend plusieurs opérations sur un même projet ;
+  chacune relit le projet et les droits de la personne en face, passe par les gardes d'un appel simple, et la
+  réponse dit pour chacune « fait » ou « pas fait » et pourquoi. Un refus n'arrête ni n'annule les autres.
 
 ## Le parcours (ADR 0270, 0274, 0280)
 
