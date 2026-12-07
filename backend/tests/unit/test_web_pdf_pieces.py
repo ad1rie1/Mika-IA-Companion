@@ -11,11 +11,12 @@ par un faux port ``mcp``) rend le PDF tel quel, Mika en extrait le texte au bord
 
 from __future__ import annotations
 
+import asyncio
 import itertools
 
 from sqlalchemy import select
 
-from mika.adapters.shares import MemoryShares
+from mika.adapters.shares import MAX_SHARE_BYTES, MemoryShares
 from mika.adapters.vectors import HashEmbedder, SqliteVectorIndex
 from mika.app.mindport import KernelPort
 from mika.contracts import attachments as attachments_c
@@ -25,10 +26,12 @@ from mika.faculties.identity import audience_for
 from mika.kernel.frame import EpisodeRef, Frame
 from mika.kernel.registry import ArbitrationPolicy
 from mika.plugins.mcp.files import name_of, window
+from mika.ports.llm import LLMRequest, LLMResponse, ToolCall
 from mika.ports.mcp import Access, CallResult, OfferedTool, ToolFile
 from mika.ports.preprocess import Studied
 from mika.runtime.pipeline import EpisodeRequest
-from mika.runtime.tools import ToolContext
+from mika.runtime.tool_offer import declare
+from mika.runtime.tools import ToolContext, run_tool_loop
 from mika.sim.clock import run_virtual
 from mika.vocab.access import INTERNAL, OWNER
 from mika.vocab.episodes import Kind
@@ -90,8 +93,9 @@ class Reader:
         return None
 
 
-def live(tmp_path, scenario, *, port: WebPort | None = None, reader: Reader | None = None):
-    shares = MemoryShares()
+def live(tmp_path, scenario, *, port: WebPort | None = None, reader: Reader | None = None,
+         shares: MemoryShares | None = None):
+    shares = shares or MemoryShares()
     pieces = SqliteVectorIndex(None, HashEmbedder(), table=attachments_c.VECTORS)
     kernel, clock, _llm, _deliveries = build(tmp_path, quiet, arbitration=ArbitrationPolicy(), ports={
         "mcp": port or WebPort(), attachments_c.PORT: shares, "preprocess": reader or Reader(),
@@ -253,3 +257,39 @@ def test_a_piece_whose_bytes_were_withdrawn_does_not_come_back_by_a_new_read(tmp
     again, fetched, data = live(tmp_path, scenario)
     assert again.ok and "Article premier." in again.content
     assert len(fetched) == 1 and data is None  # pas d'octets orphelins sous une pièce déjà journalisée
+
+
+class SlowShares(MemoryShares):
+    """Un port des pièces qui rend la main en lisant, comme un disque : deux appels d'un même lot s'y croisent."""
+
+    async def read(self, file, limit=MAX_SHARE_BYTES):
+        data = await super().read(file, limit)
+        await asyncio.sleep(0)  # le disque a répondu ; la réponse arrive un peu plus tard
+        return data
+
+
+class Replies:
+    def __init__(self, *outs: LLMResponse) -> None:
+        self.outs = list(outs)
+
+    async def call(self, req: LLMRequest) -> LLMResponse:
+        return self.outs.pop(0)
+
+
+def test_two_reads_of_one_pdf_in_one_message_keep_one_piece_and_its_bytes(tmp_path):
+    """Deux lectures du même PDF écrites dans un même message partent ensemble (ADR 0346) : la seconde ne le garde
+    qu'après la première, le trouve gardé, et n'efface pas ses octets."""
+    async def scenario(kernel, shares):
+        spec = kernel.mind.registry.tools["mcp_web_read"]
+        gw = Replies(LLMResponse("", (ToolCall("a", spec.name, {"url": URL}),
+                                      ToolCall("b", spec.name, {"url": URL, "start": 3000})), stop="tool_use"),
+                     LLMResponse("fini"))
+        req = LLMRequest(role="reply", call_id="c#0", system_stable="s", tools=declare([spec]))
+        loop = await run_tool_loop(gw, req, {spec.name: spec}, lambda sp, call_id: ctx_for(kernel, sp.name, "user_1"),
+                                   max_turns=3)
+        (file, *_rest), = rows(kernel)
+        return loop, journal(kernel, mcp_c.FETCHED), await shares.read(file)
+
+    loop, fetched, data = live(tmp_path, scenario, shares=SlowShares())
+    assert [r.call_id for r in loop.records] == ["a", "b"] and all(ok for _name, ok in loop.calls)
+    assert len(fetched) == 1 and data == PDF

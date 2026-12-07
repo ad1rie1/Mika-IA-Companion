@@ -125,10 +125,13 @@ def window(text: str, start: int, size: int, find: str) -> tuple[bool, str]:
 
 async def keep_piece(f: ToolFile, name: str, text: str, ctx: Any, keep: str) -> str:
     """Le garder comme une pièce (``mcp.fetched``) : les octets d'abord, puis l'événement ; une écriture supplantée
-    efface ce qu'elle a posé. Rend son repère (vide : rien n'est gardé)."""
+    efface ce qu'elle a posé. Rend son repère (vide : rien n'est gardé). Il attend son tour dans le lot de son message
+    (``in_turn``, ADR 0346) avant de regarder si la pièce existe : deux lectures du même PDF écrites ensemble ne la
+    posent pas deux fois, et la seconde, dédoublonnée, n'efface pas les octets de la première."""
     port = ctx.ports.get(attachments_c.PORT)
     if keep == "rien" or port is None or ctx.frame.episode is None:
         return ""
+    await ctx.in_turn()
     handle = holder_of(ctx.frame)
     person = ctx.frame.get(identity_c.PERSON(handle)) if handle else ""
     about = tuple(k for k in (person,) if k and k != handle)
