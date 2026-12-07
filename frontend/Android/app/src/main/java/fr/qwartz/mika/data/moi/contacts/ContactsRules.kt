@@ -8,9 +8,9 @@ import kotlin.math.roundToInt
 /*
  * Les règles pures de Contacts (ADR 0298), portées du client web (`frontend/Web/src/screens/contacts/view.ts`) et de la
  * maquette validée (`frontend/Android/maquette/ecrans/contacts.js`) sans rien réinventer : ce qu'une ligne et une
- * fiche disent en mots, ce qui identifie un contact, d'où vient un fait, où vous vous croisez ; et, pour Écrire, les
- * destinataires proposés depuis tous tes contacts — une ligne par adresse, une adresse générique marquée. Tout se teste
- * sur la JVM.
+ * fiche disent en mots, ce qui identifie un contact, son entourage (ADR 0358), d'où vient un fait, où vous vous
+ * croisez ; et, pour Écrire, les destinataires proposés depuis tous tes contacts — une ligne par adresse, une adresse
+ * générique marquée. Tout se teste sur la JVM.
  */
 
 /** Les bornes de l'API (`app/domains/contacts/api.py`). */
@@ -103,6 +103,37 @@ fun writableAt(s: ContactSheet, i: ContactIdentifier): Boolean =
 /** Ce qu'un appui long copie : sa valeur (rien pour un contact du téléphone, dont la clé ne se dit pas). */
 fun copied(i: ContactIdentifier): String = i.value
 
+// ── Son entourage ───────────────────────────────────────────────────────
+
+/** Toi, au bout d'un lien. */
+const val TIE_YOU = "Toi"
+
+/** Le nom d'une personne au bout d'un lien : « Toi », sinon celui que le serveur lui donne (le nom du contact, ou
+ *  celui que la croyance lui donne). */
+fun tieName(p: TiePerson): String = if (p.you) TIE_YOU else p.name
+
+/** Le nom dont son rond tire ses initiales : le tien quand c'est toi ([me], vide : « Toi »), sinon le sien. */
+fun tieAvatarName(p: TiePerson, me: String): String = if (p.you) me.ifBlank { TIE_YOU } else p.name
+
+/** L'étiquette du lien : sa sorte, puis son état quand il en a un — « famille », « en couple · fini ». */
+fun tieLabel(p: TiePerson): String = listOf(p.label, p.state).filter { it.isNotBlank() }.joinToString(" · ")
+
+/** Un lien fini ou incertain : son étiquette en pointillé, atténuée. */
+fun tieFaded(p: TiePerson): Boolean = p.state.isNotBlank()
+
+/** La fiche qu'ouvre un appui sur une personne : seulement un de tes contacts — ni toi, ni un nom seul. */
+fun tieSheet(p: TiePerson): Int? = p.id?.takeIf { !p.you && it > 0 }
+
+/** D'où vient une entrée et de quand, comme un fait de sa mémoire : « raconté par toi · hier ». */
+fun tieSource(t: ContactTie, now: Long, zone: ZoneId = ZoneId.systemDefault()): String = keptSource(t.from, t.at, now, zone)
+
+/** Ce qu'il reste de son entourage au-delà des entrées montrées : « et 3 autres dans son entourage » ; vide sinon. */
+fun tiesMore(s: ContactSheet): String = when {
+    s.tiesMore <= 0 -> ""
+    s.tiesMore == 1 -> "et 1 autre dans son entourage"
+    else -> "et ${s.tiesMore} autres dans son entourage"
+}
+
 // ── Ce que Mika en sait ─────────────────────────────────────────────────
 
 /** Ce que l'annuaire tient (poste, service, organisation), avant ce qu'elle a compris de ses messages. */
@@ -122,10 +153,13 @@ fun noteSource(f: ContactFact): String = listOf(
 fun memoryFacts(s: ContactSheet): List<ContactFact> = s.facts.filter { it.memory }
 
 /** D'où vient ce que sa mémoire garde, et de quand : « raconté par toi · hier », « lu dans WhatsApp · aujourd'hui ». */
-fun memorySource(f: ContactFact, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
-    val day = MoiDates.short(f.at, now, zone)
-    val said = if (day.isNotEmpty() && day == MoiDates.clock(f.at, zone)) "aujourd'hui" else day
-    return listOf(f.from, said).filter { it.isNotBlank() }.joinToString(" · ")
+fun memorySource(f: ContactFact, now: Long, zone: ZoneId = ZoneId.systemDefault()): String = keptSource(f.from, f.at, now, zone)
+
+/** La ligne de ce que sa mémoire garde, un fait comme une entrée de son entourage : d'où, puis le jour. */
+private fun keptSource(from: String, at: Long, now: Long, zone: ZoneId): String {
+    val day = MoiDates.short(at, now, zone)
+    val said = if (day.isNotEmpty() && day == MoiDates.clock(at, zone)) "aujourd'hui" else day
+    return listOf(from, said).filter { it.isNotBlank() }.joinToString(" · ")
 }
 
 /** Ce qu'il en reste dans sa mémoire, au-delà des lignes montrées : « et 3 autres dans sa mémoire » ; vide sinon. */

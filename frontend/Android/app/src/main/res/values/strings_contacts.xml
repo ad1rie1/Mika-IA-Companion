@@ -42,6 +42,9 @@
         <item quantity="many">et %d autres</item>
         <item quantity="other">et %d autres</item>
     </plurals>
+    <!-- Son entourage (ADR 0358) : la sorte du lien et son état sont les mots du serveur -->
+    <string name="contacts_ties">Son entourage</string>
+    <string name="contacts_ties_note">Seulement ce que tu lui as dit toi-même de ses proches.</string>
     <string name="contacts_knows">Ce que Mika en sait</string>
     <string name="contacts_knows_nothing">Rien de plus que ce qui l\'identifie.</string>
     <string name="contacts_fact_forget_label">Qu\'elle oublie ce fait</string>

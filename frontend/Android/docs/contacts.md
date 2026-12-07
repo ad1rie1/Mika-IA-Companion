@@ -10,8 +10,8 @@ dernier vu d'abord (l'ordre du serveur). Il sert aussi les destinataires propos�
 | Données | `app/src/main/java/fr/qwartz/mika/data/moi/contacts/` (`ContactsApi`, `ContactsRules`, `RecipientSuggester`) |
 | Protocole | `backend/docs/protocole-moi/contacts.md` (§ 12) |
 | Le web | `frontend/Web/docs/contacts.md` |
-| Maquette | `maquette/ecrans/contacts.js` |
-| Décisions | 0298, 0308 |
+| Maquette | `maquette/ecrans/contacts.js` ; son entourage : `maquette/ecrans/contacts-liens.js` |
+| Décisions | 0298, 0308, 0356, 0358 |
 
 ## Les règles à ne pas casser
 
@@ -32,6 +32,11 @@ dernier vu d'abord (l'ordre du serveur). Il sert aussi les destinataires propos�
   de liste ; une relecture discrète garde la suite déjà lue si rien n'a changé devant.
 - La fiche : Écrire (un mail nouveau, son adresse posée), Teams, Message ; une organisation, ses personnes parmi tes
   contacts. « Ce qui l'identifie » (une adresse générique le dit ; ✉ écrit à une adresse, un appui long copie).
+  « Son entourage », pour une personne, en rose juste avant ce que Mika en sait, et seulement s'il y a quelque chose
+  (ADR 0358) : une entrée par phrase qui dit un lien, jamais par personne. En tête, ceux qu'elle relie à la personne,
+  chacun avec la sorte du lien dans les mots du serveur (« fini », « incertain » en pointillé) ; un de tes contacts
+  ouvre sa fiche, « Toi » et un nom seul non. Dessous, la phrase et sa source, comme un fait de sa mémoire ; sans
+  croix. Ce que tu lui as dit toi-même, rien d'autre ; une phrase montrée là ne se répète pas plus bas.
   « Ce que Mika en sait », en rose, pour une personne : son profil, puis ce qu'elle a compris de ses derniers
   messages, chaque fait avec sa source ; enfin ce que sa mémoire en garde et que tu lui as confié ou montré toi-même
   (ADR 0356 : « raconté par toi · hier », sans croix). « Où vous vous croisez » mène à chaque écran. Puis « Oublier
@@ -42,6 +47,8 @@ dernier vu d'abord (l'ordre du serveur). Il sert aussi les destinataires propos�
 ## Ce qui diffère du web
 
 - Comme le web pour la liste et la fiche : `frontend/Web/docs/contacts.md`.
+- « Son entourage » est juste avant « Ce que Mika en sait », et en rose comme lui ; sur le web, sous « Ce qui
+  l'identifie » (ADR 0358).
 - Pas de photo de Teams (ADR 0300 n'est pas posée sur Android) : les initiales restent, un carré pour une
   organisation.
 - Pas d'« Ouvrir la console » dans la feuille d'un refus (le serveur n'en donne pas l'adresse) ; pas de ligne

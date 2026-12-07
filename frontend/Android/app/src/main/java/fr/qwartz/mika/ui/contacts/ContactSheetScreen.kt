@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +49,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -61,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
@@ -74,9 +82,11 @@ import fr.qwartz.mika.data.moi.Tone
 import fr.qwartz.mika.data.moi.contacts.ContactFact
 import fr.qwartz.mika.data.moi.contacts.ContactPlace
 import fr.qwartz.mika.data.moi.contacts.ContactSheet
+import fr.qwartz.mika.data.moi.contacts.ContactTie
 import fr.qwartz.mika.data.moi.contacts.ContactsDone
 import fr.qwartz.mika.data.moi.contacts.FactKinds
 import fr.qwartz.mika.data.moi.contacts.PlaceSources
+import fr.qwartz.mika.data.moi.contacts.TiePerson
 import fr.qwartz.mika.data.moi.contacts.copied
 import fr.qwartz.mika.data.moi.contacts.forgetFactQuestion
 import fr.qwartz.mika.data.moi.contacts.forgetQuestion
@@ -95,6 +105,13 @@ import fr.qwartz.mika.data.moi.contacts.placeLine
 import fr.qwartz.mika.data.moi.contacts.privacyNote
 import fr.qwartz.mika.data.moi.contacts.profileFacts
 import fr.qwartz.mika.data.moi.contacts.profileFrom
+import fr.qwartz.mika.data.moi.contacts.tieAvatarName
+import fr.qwartz.mika.data.moi.contacts.tieFaded
+import fr.qwartz.mika.data.moi.contacts.tieLabel
+import fr.qwartz.mika.data.moi.contacts.tieName
+import fr.qwartz.mika.data.moi.contacts.tieSheet
+import fr.qwartz.mika.data.moi.contacts.tieSource
+import fr.qwartz.mika.data.moi.contacts.tiesMore
 import fr.qwartz.mika.data.moi.contacts.writableAt
 import fr.qwartz.mika.data.net.Topics
 import fr.qwartz.mika.ui.Route
@@ -257,9 +274,11 @@ private sealed interface Ask {
  * La fiche d'un contact (ADR 0298, la maquette validée `ecrans/contacts.js`), en page : sa tête (son rond, son nom, son
  * poste et son organisation — qui ouvre sa fiche —, « parle aussi à Mika » ou « a un compte »), Écrire · Teams ·
  * Message (seulement ceux que le serveur donne), d'où elle le connaît et le dernier échange ; ses personnes (une
- * organisation) ; ce qui l'identifie (un appui long copie, ✉ écrit à cette adresse) ; ce que Mika en sait, en rose
- * (une personne : son profil, puis ce qu'elle a compris de ses messages, × l'oublie après une feuille qui confirme) ;
- * où vous vous croisez ; d'où vient ce qu'elle en sait ; « Oublier ce contact », ou pourquoi on ne le peut pas d'ici.
+ * organisation) ; ce qui l'identifie (un appui long copie, ✉ écrit à cette adresse) ; son entourage, en rose (une
+ * personne, ADR 0358 : une entrée par phrase qui dit un lien, ceux qu'elle relie — un de tes contacts ouvre sa fiche) ;
+ * ce que Mika en sait, en rose (une personne : son profil, puis ce qu'elle a compris de ses messages, × l'oublie après
+ * une feuille qui confirme) ; où vous vous croisez ; d'où vient ce qu'elle en sait ; « Oublier ce contact », ou
+ * pourquoi on ne le peut pas d'ici.
  */
 @Composable
 fun ContactSheetScreen(graph: AppGraph, route: Route.Contact) {
@@ -276,6 +295,8 @@ fun ContactSheetScreen(graph: AppGraph, route: Route.Contact) {
         }
     }
     var ask by rememberSaveable(stateSaver = AskSaver) { mutableStateOf<Ask?>(null) }
+    // qui est connecté : son nom donne ses initiales au rond de « Toi » dans l'entourage
+    val me by graph.me.me.collectAsStateWithLifecycle()
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val copiedText = stringResource(R.string.contacts_copied)
@@ -309,6 +330,7 @@ fun ContactSheetScreen(graph: AppGraph, route: Route.Contact) {
         LoadBox(if (s != null) Load.Ready(s) else if (vm.sheet is Load.Failed) vm.sheet else Load.Loading, onRetry = vm::retry, modifier = modifier) { sheet ->
             SheetBody(
                 s = sheet,
+                me = me?.shown.orEmpty(),
                 busy = vm.busy,
                 modifier = modifier,
                 onOpen = shell.navigate,
@@ -350,6 +372,7 @@ private val AskSaver = androidx.compose.runtime.saveable.Saver<Ask?, Int>(
 @Composable
 private fun SheetBody(
     s: ContactSheet,
+    me: String,
     busy: Boolean,
     modifier: Modifier,
     onOpen: (Route) -> Unit,
@@ -362,7 +385,10 @@ private fun SheetBody(
         Hero(s, now, onOpen)
         if (s.org) Members(s, now, onOpen)
         Identifiers(s, onOpen, onCopy)
-        if (!s.org) Knows(s, now, busy, onOpen, onAskFact)
+        if (!s.org) {
+            Ties(s, me, now, onOpen)
+            Knows(s, now, busy, onOpen, onAskFact)
+        }
         Places(s, now, onOpen)
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp)) {
             MIcon(R.drawable.ic_m_lock, null, size = 14.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
@@ -520,17 +546,120 @@ private fun Identifiers(s: ContactSheet, onOpen: (Route) -> Unit, onCopy: (Strin
     }
 }
 
-/** Ce que Mika en sait, en rose (`.set-group.mk`) : son profil, puis ce qu'elle a compris de ses derniers messages. */
+/** Le titre d'un groupe qui est à elle, en rose (`.set-h.mk`) : son entourage, ce qu'elle en sait. */
 @Composable
-private fun Knows(s: ContactSheet, now: Long, busy: Boolean, onOpen: (Route) -> Unit, onAskFact: (Int) -> Unit) {
+private fun PinkHead(text: String) {
     Row(
         Modifier.padding(start = 28.dp, end = 28.dp, top = 18.dp, bottom = 6.dp).semantics(mergeDescendants = true) { heading() },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MIcon(R.drawable.ic_m_sparkle, null, size = 16.dp, tint = mika.accent)
         Spacer(Modifier.width(6.dp))
-        Text(stringResource(R.string.contacts_knows), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = mika.accent)
+        Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = mika.accent)
     }
+}
+
+/** Son entourage (ADR 0358, la maquette `ecrans/contacts-liens.js`), en rose comme ce que Mika en sait et juste
+ *  avant : une entrée par phrase qui dit un lien. Rien quand elle n'en garde aucune. */
+@Composable
+private fun Ties(s: ContactSheet, me: String, now: Long, onOpen: (Route) -> Unit) {
+    if (s.ties.isEmpty()) return
+    PinkHead(stringResource(R.string.contacts_ties))
+    PinkGroup {
+        s.ties.forEachIndexed { i, t ->
+            if (i > 0) HorizontalDivider(color = mika.line)
+            TieEntry(t, me, now, onOpen)
+        }
+    }
+    val more = tiesMore(s)
+    if (more.isNotBlank()) Note(more)
+    Note(stringResource(R.string.contacts_ties_note))
+}
+
+/** Une entrée de son entourage (`.cx-fait.cl-lien`) : en tête, qui la phrase relie à la personne et la sorte du lien ;
+ *  dessous la phrase, d'où et de quand. Sans croix : aucune ne s'oublie d'ici (ADR 0358). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TieEntry(t: ContactTie, me: String, now: Long, onOpen: (Route) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp)) {
+        FlowRow(
+            Modifier.padding(bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (p in t.people) TieWho(p, me, onOpen)
+        }
+        Text(t.value, style = MaterialTheme.typography.bodyMedium)
+        val from = tieSource(t, now)
+        if (from.isNotBlank()) Text(from, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+/** Qui une phrase relie à la personne (`.cl-qui`) : son rond, son nom — un de tes contacts ouvre sa fiche ; toi et un
+ *  nom seul, non —, puis l'étiquette du lien. */
+@Composable
+private fun TieWho(p: TiePerson, me: String, onOpen: (Route) -> Unit) {
+    val name = tieName(p)
+    val sheet = tieSheet(p)
+    val openLabel = stringResource(R.string.contacts_open_org, name)
+    val open = if (sheet != null) {
+        Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = openLabel) { onOpen(Route.Contact(sheet)) }
+    } else {
+        Modifier
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(open.weight(1f, fill = false).heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+            // la teinte de son rond : la même que sur sa fiche ; toi, la tienne ; un nom seul, celle de son nom
+            ContactAvatar(tieAvatarName(p, me), if (p.you) "toi" else sheet?.let { contactKey(it) }.orEmpty(), org = false, size = 24.dp)
+            Spacer(Modifier.width(6.dp))
+            Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f, fill = false))
+        }
+        val label = tieLabel(p)
+        if (label.isNotBlank()) {
+            Spacer(Modifier.width(6.dp))
+            TieTag(label, tieFaded(p))
+        }
+    }
+}
+
+/** L'étiquette d'un lien (`.cl-qui .tag`) : sur le fond de la page, cerclée de rose ; un lien fini ou incertain, en
+ *  pointillé et atténuée. */
+@Composable
+private fun TieTag(text: String, faded: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    val line = mika.line
+    val shape = RoundedCornerShape(6.dp)
+    val edge = if (faded) {
+        Modifier.drawBehind {
+            val w = 1.dp.toPx()
+            drawRoundRect(
+                line,
+                topLeft = Offset(w / 2, w / 2),
+                size = Size(size.width - w, size.height - w),
+                cornerRadius = CornerRadius(6.dp.toPx() - w / 2),
+                style = Stroke(width = w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
+            )
+        }
+    } else {
+        Modifier.border(1.dp, line, shape)
+    }
+    Box(
+        Modifier.heightIn(min = 22.dp).background(scheme.surface, shape).then(edge).padding(horizontal = 8.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            color = if (faded) scheme.onSurfaceVariant.copy(alpha = 0.78f) else scheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Ce que Mika en sait, en rose (`.set-group.mk`) : son profil, puis ce qu'elle a compris de ses derniers messages. */
+@Composable
+private fun Knows(s: ContactSheet, now: Long, busy: Boolean, onOpen: (Route) -> Unit, onAskFact: (Int) -> Unit) {
+    PinkHead(stringResource(R.string.contacts_knows))
     val profile = profileFacts(s)
     val notes = noteFacts(s)
     val kept = memoryFacts(s)

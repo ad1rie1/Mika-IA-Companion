@@ -125,6 +125,38 @@ object FactKinds {
     const val ORGANISATION = "organisation"
 }
 
+/** Qui une phrase de son entourage relie à la personne de la fiche (ADR 0358), et la sorte du lien. Les mots
+ *  ([label], [state]) sont ceux du serveur : l'app ne traduit rien. */
+@Serializable
+data class TiePerson(
+    /** C'est toi. */
+    val you: Boolean = false,
+    /** Vide pour toi ; sinon le nom du contact, ou celui que la croyance lui donne. */
+    val name: String = "",
+    /** Sa fiche, quand il est un de tes contacts ; `null` sinon. */
+    val id: Int? = null,
+    /** `family`, `partner`, `friend`, `colleague`, `acquaintance`, `hostile`. */
+    val kind: String = "",
+    /** « famille », « en couple », « amitié », « travail », « connaissance », « en froid ». */
+    val label: String = "",
+    /** `active`, `ended`, `uncertain`. */
+    val status: String = "",
+    /** « fini », « incertain », vide sinon. */
+    val state: String = "",
+)
+
+/** Une entrée de son entourage : une croyance qui dit un lien de la personne — ceux qu'elle relie, sa phrase, d'où et
+ *  de quand. Elle ne se répète pas dans les lignes `memory` des faits. */
+@Serializable
+data class ContactTie(
+    val id: Int = 0,
+    val value: String = "",
+    /** « raconté par toi », « lu dans WhatsApp »… */
+    val from: String = "",
+    val at: Long = 0,
+    val people: List<TiePerson> = emptyList(),
+)
+
 /** Où vous vous croisez : une conversation Teams, une boîte, une conversation du téléphone (`source`). */
 @Serializable
 data class ContactPlace(
@@ -192,6 +224,11 @@ data class ContactSheet(
     val facts: List<ContactFact> = emptyList(),
     /** Ce que sa mémoire en garde de plus que les lignes `memory` de [facts] (huit au plus y paraissent). */
     @SerialName("kept_more") val keptMore: Int = 0,
+    /** Son entourage (ADR 0358) : la famille et le couple d'abord, puis le dernier dit ; douze au plus. Un serveur
+     *  d'avant ne l'envoie pas. */
+    val ties: List<ContactTie> = emptyList(),
+    /** Les entrées de son entourage au-delà de [ties]. */
+    @SerialName("ties_more") val tiesMore: Int = 0,
     val places: List<ContactPlace> = emptyList(),
     val members: List<ContactMember> = emptyList(),
     @SerialName("members_total") val membersTotal: Int = 0,

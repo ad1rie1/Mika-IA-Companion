@@ -23,8 +23,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Contacts sur l'API par personne (`protocole-moi.md` § 12) : l'exemple du protocole lu tel quel (l'inconnu ignoré —
- * la photo de l'ADR 0300 —, les défauts), une fiche entière, ce que la liste demande, les corps des oublis sous le
- * jeton avec leur clé d'envoi, un refus avec les mots du serveur.
+ * la photo de l'ADR 0300 —, les défauts), une fiche entière, son entourage (ADR 0358, absent d'un serveur d'avant),
+ * ce que la liste demande, les corps des oublis sous le jeton avec leur clé d'envoi, un refus avec les mots du serveur.
  */
 class ContactsApiTest {
     private val server = MockWebServer()
@@ -121,6 +121,48 @@ class ContactsApiTest {
         assertEquals(ContactWrite("c.dubois@lumen.fr", "Claire Dubois"), s.write)
         assertEquals(ContactSheet.PRIVACY_MINE, s.privacy)
         assertTrue(s.forget.allowed)
+    }
+
+    @Test fun `son entourage se lit, une entrée par phrase, qui elle relie à la personne et la sorte du lien`() = runBlocking {
+        ok(
+            """{"id": 21, "kind": "person", "name": "Léa Moreau", "privacy": "mine",
+               "facts": [{"kind": "memory", "sort": "souvenir", "label": "", "value": "Elle prépare l'anniversaire de votre père.",
+                          "from": "raconté par toi", "at": 1790790000000}],
+               "kept_more": 0,
+               "ties": [{"id": 501, "value": "Maman est votre mère, à Léa et à toi.", "from": "raconté par toi", "at": 1790700000000,
+                         "people": [{"you": true, "name": "", "id": null, "kind": "family", "label": "famille",
+                                     "status": "active", "state": ""},
+                                    {"you": false, "name": "Maman", "id": 31, "kind": "family", "label": "famille",
+                                     "status": "active", "state": ""}]},
+                        {"id": 502, "value": "Léa verrait quelqu'un, un certain Tom.", "from": "lu dans WhatsApp", "at": 1790600000000,
+                         "people": [{"you": false, "name": "Tom", "id": null, "kind": "partner", "label": "en couple",
+                                     "status": "uncertain", "state": "incertain"}]}],
+               "ties_more": 2, "places": [], "members": [], "members_total": 0, "write": null, "teams": "", "message": "",
+               "forget": {"allowed": true, "reason": ""}, "photo": null}""",
+        )
+        val s = (api.sheet(21) as MoiApi.Result.Ok).value
+        assertEquals(listOf(501, 502), s.ties.map { it.id })
+        assertEquals(2, s.tiesMore)
+        val mother = s.ties.first()
+        assertEquals("Maman est votre mère, à Léa et à toi.", mother.value)
+        assertEquals("raconté par toi", mother.from)
+        assertEquals(1790700000000, mother.at)
+        assertEquals(TiePerson(you = true, kind = "family", label = "famille", status = "active"), mother.people[0])
+        assertEquals(TiePerson(name = "Maman", id = 31, kind = "family", label = "famille", status = "active"), mother.people[1])
+        val tom = s.ties[1].people.single()
+        assertNull(tom.id)
+        assertEquals("incertain", tom.state)
+        assertEquals("uncertain", tom.status)
+        // l'entourage ne se mêle pas à ce que sa mémoire garde d'autre
+        assertEquals(1, s.facts.count { it.memory })
+    }
+
+    @Test fun `une fiche d'un serveur d'avant, sans son entourage, se lit encore`() = runBlocking {
+        ok("""{"id": 12, "kind": "person", "name": "Claire Dubois", "facts": [], "kept_more": 0, "places": []}""")
+        val s = (api.sheet(12) as MoiApi.Result.Ok).value
+        assertEquals("Claire Dubois", s.name)
+        assertTrue(s.ties.isEmpty())
+        assertEquals(0, s.tiesMore)
     }
 
     @Test fun `oublier un contact, puis un fait, leur numéro dans le corps, sous le jeton, avec leur clé d'envoi`() = runBlocking {

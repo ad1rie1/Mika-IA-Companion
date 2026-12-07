@@ -11,9 +11,9 @@ import java.time.ZoneId
 
 /**
  * Les règles de Contacts (ADR 0298, la maquette validée `ecrans/contacts.js`) : ce qu'une ligne et une fiche disent,
- * ce qui l'identifie (une adresse générique le dit), d'où vient un fait, où vous vous croisez ; et les destinataires
- * proposés quand on écrit — tous tes contacts, une ligne par adresse, une adresse générique marquée et après les
- * personnes, ce qui est déjà en puce écarté.
+ * ce qui l'identifie (une adresse générique le dit), son entourage (ADR 0358), d'où vient un fait, où vous vous
+ * croisez ; et les destinataires proposés quand on écrit — tous tes contacts, une ligne par adresse, une adresse
+ * générique marquée et après les personnes, ce qui est déjà en puce écarté.
  */
 class ContactsRulesTest {
     private val zone = ZoneId.systemDefault()
@@ -131,6 +131,45 @@ class ContactsRulesTest {
         assertEquals("et 3 autres dans sa mémoire", keptMore(s))
         assertEquals("et 1 autre dans sa mémoire", keptMore(s.copy(keptMore = 1)))
         assertEquals("", keptMore(s.copy(keptMore = 0)))
+    }
+
+    @Test fun `son entourage, qui la phrase relie et la sorte du lien, dans les mots du serveur`() {
+        val you = TiePerson(you = true, kind = "family", label = "famille", status = "active")
+        val maman = TiePerson(name = "Maman", id = 31, kind = "family", label = "famille", status = "active")
+        val julien = TiePerson(name = "Julien Roux", id = 33, kind = "partner", label = "en couple", status = "ended", state = "fini")
+        val tom = TiePerson(name = "Tom", kind = "partner", label = "en couple", status = "uncertain", state = "incertain")
+        // toi se dit « Toi », ton rond porte tes initiales ; les autres, leur nom (celui du contact ou de la croyance)
+        assertEquals("Toi", tieName(you))
+        assertEquals("Adrien Martin", tieAvatarName(you, "Adrien Martin"))
+        assertEquals("Toi", tieAvatarName(you, ""))
+        assertEquals("Maman", tieName(maman))
+        assertEquals("Tom", tieAvatarName(tom, "Adrien Martin"))
+        // la sorte, puis l'état quand il en a un ; fini ou incertain, l'étiquette s'atténue
+        assertEquals("famille", tieLabel(maman))
+        assertEquals("en couple · fini", tieLabel(julien))
+        assertEquals("en couple · incertain", tieLabel(tom))
+        assertFalse(tieFaded(maman))
+        assertTrue(tieFaded(julien) && tieFaded(tom))
+        // seul un de tes contacts ouvre sa fiche : ni toi, ni un nom seul
+        assertEquals(31, tieSheet(maman))
+        assertNull(tieSheet(tom))
+        assertNull(tieSheet(you))
+        assertNull(tieSheet(you.copy(id = 7)))
+        assertNull(tieSheet(maman.copy(id = 0)))
+    }
+
+    @Test fun `une entrée de son entourage dit d'où et de quand comme un fait de sa mémoire, et combien il en reste`() {
+        val t = ContactTie(id = 501, value = "Maman est votre mère, à Léa et à toi.", from = "raconté par toi", at = at(9, 0, day = 21))
+        assertEquals("raconté par toi · hier", tieSource(t, now, zone))
+        assertEquals(memorySource(ContactFact("memory", value = t.value, from = t.from, at = t.at), now, zone), tieSource(t, now, zone))
+        assertEquals("lu dans WhatsApp · aujourd'hui", tieSource(t.copy(from = "lu dans WhatsApp", at = at(12, 40)), now, zone))
+        assertEquals("raconté par toi", tieSource(t.copy(at = 0), now, zone))
+        val s = ContactSheet(ties = listOf(t), tiesMore = 3)
+        assertEquals("et 3 autres dans son entourage", tiesMore(s))
+        assertEquals("et 1 autre dans son entourage", tiesMore(s.copy(tiesMore = 1)))
+        assertEquals("", tiesMore(s.copy(tiesMore = 0)))
+        // l'entourage ne se range pas avec ce que Mika en sait
+        assertTrue(memoryFacts(s).isEmpty() && profileFacts(s).isEmpty())
     }
 
     @Test fun `d'où vient ce qu'elle en sait, en une phrase`() {
