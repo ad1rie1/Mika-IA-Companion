@@ -22,7 +22,7 @@ from mika.adapters.mail.config import MailAccount
 from mika.kernel.frame import Audience, EpisodeRef, Frame
 from mika.plugins.email import EmailParams, EmailState, Seen, announceable, boxes_here, owns_a_box
 from mika.plugins.email.boxes import Boxes
-from mika.plugins.email.tools import _port, email_accounts
+from mika.plugins.email.tools import AccountsArgs, _port, email_accounts
 from mika.ports.mail import AccountInfo, Draft, Mail, MailQuery
 from mika.sim.outside import FakeMail
 from mika.vocab.episodes import Kind, task_target
@@ -90,7 +90,7 @@ def test_her_tools_see_only_the_boxes_of_whoever_is_there():
         view.save_draft(Draft(id="", account="perso", to="a@b.fr", subject="s", body="b"))
     # par l'outil : Nadia ne voit que sa boîte ; toi, les tiennes ; personne en salon
     ctx = NS(ports={"mail": fake}, frame=frame(NADIA))
-    said = asyncio.run(email_accounts(None, ctx))
+    said = asyncio.run(email_accounts(AccountsArgs(), ctx))
     assert "nadia_box" in said and "perso" not in said and "elle_box" not in said
     port, refused = _port(NS(ports={"mail": fake}, frame=frame(ROOM)))
     assert port is None and refused is not None and not refused.ok
