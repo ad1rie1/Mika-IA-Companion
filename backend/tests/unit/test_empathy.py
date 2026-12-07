@@ -163,6 +163,28 @@ async def test_a_recalled_belief_says_both_feelings_in_words():
     assert not any(ch.isdigit() for ch in line)  # des mots, jamais un nombre
 
 
+async def test_feelings_one_witness_confided_do_not_ride_on_another_when_she_is_named():
+    """Alice a dit que Carol a perdu son travail ; Carol l'a redit en confiant, en secret, qu'elle en est anéantie.
+    Alice nomme Carol : la croyance revient par le nom — dans une mémoire chargée, la recherche ne la ramène pas —,
+    dite par le témoignage d'Alice, sans ce que Carol en ressent : son témoignage à elle ne s'entend pas ici (ADR
+    0080). Relue sans ses témoignages, la ligne ajoutait « Carol le vit avec tristesse »."""
+    carol = "user_4"
+    db = Store()
+    text = "Elle a perdu son travail"
+    db.put(mc.BELIEVED.draft(text=Content.of(text), about=(carol,), told_by=(ALICE,), heard_by=(ALICE,),
+                             source=ALICE, sensitivity=2), 1, FRAME.now)
+    db.put(mc.ATTESTED.draft(item=1, told_by=(carol,), heard_by=(carol,), source=carol, sensitivity=3, secret=True,
+                             about=(carol,), felt={"triste": 0.9}), 2, FRAME.now)
+    ask(db, "Carol m'a appelée hier soir")
+    vectors = await index(db, [])  # rien de proche : seul le nom la ramène
+    frame = Frame(CLOSE)
+    body = _body(await _recall(MemoryState(), frame, {"store": db, "vectors": vectors}), frame, witness=False)
+    db.conn.close()
+    assert body is not None
+    line = next(ln for ln in body.content.splitlines() if text in ln)
+    assert "Carol le vit" not in line and "trist" not in line
+
+
 # ── Les temps durs : ce que la personne ressent elle-même ───────────────────
 
 

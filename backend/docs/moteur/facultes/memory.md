@@ -10,7 +10,7 @@ peut entendre.
 | Contrat | `contracts/memory.py` : ses événements, tous publics ; ses vues ; ses mots |
 | Porte commune | `vocab/knowledge.py`, `vocab/privacy.py` (`admissible`), `vocab/lineage.py` (`admits`) |
 | Outils | `memory_search` (avec `ressenti`), `memory_promise_done` |
-| Décisions | 0010, 0043–0055, 0074–0087, 0091, 0092, 0099, 0102, 0107, 0110, 0111, 0127, 0128, 0153, 0224, 0230, 0314, 0315 |
+| Décisions | 0010, 0043–0055, 0074–0087, 0091, 0092, 0099, 0102, 0107, 0110, 0111, 0127, 0128, 0153, 0224, 0230, 0314, 0315, 0357 |
 
 ## Les règles à ne pas casser
 
@@ -31,7 +31,8 @@ peut entendre.
 - La relecture (`consolidation.py`) lit sa persona compacte (`self.portrayed`) : ce qu'elle garde d'elle se juge à ce
   qui est vrai d'elle. Sa mémoire est prête avant sa première réponse.
 - Ce qu'elle sait déjà lui est montré par `shown.py`, ce que le code en garde décidé par `kept.py` ; les mêmes pour ce
-  qu'on lui montre d'un téléphone (`relayed.py`).
+  qu'on lui montre d'un téléphone (`relayed.py`). Elle voit d'abord ce qui se rapproche de la conversation (ce
+  qu'une correction ou une discrétion doit pouvoir désigner), puis ce qui dit un lien de ses personnes (ADR 0357).
 - Une extraction invalide va dans une file durable, reprenable dans la console, sans bloquer le curseur ; ses deux
   sources (son fil, ce qui est relayé) y entrent par une seule mise en file (`consolidation.deferral`).
 - Les similarités de l'index sont centrées sur le fond du modèle, pour que les seuils valent pour tout modèle ; une
@@ -62,6 +63,16 @@ peut entendre.
 - Une date garde sa précision (`timespan.py`), la vraisemblance dépend d'où ça vient (`likelihood.py`).
 - Un élément porte ce que la personne en ressent et ce qu'elle-même en ressent, jugé par la relecture, jamais deviné ;
   cela ne se dit que là où le témoignage qui l'a dit s'entend.
+
+## Qui est quelqu'un pour qui (ADR 0357)
+
+- Un lien entre deux personnes n'a pas de texte à lui : ses mots sont la croyance qui le porte. Le graphe de
+  `social` n'en est que l'index (`docs/moteur/facultes/social.md`).
+- Dans le rappel (`recall.tied_beliefs`), ce qui dit un lien de qui parle (les siens, dits par lui) ou d'une personne
+  nommée ne dort pas, et quelques-uns reviennent d'office, en plus du plafond ; ce qui concerne deux personnes
+  nommées ensemble passe devant. Tout passe par le verdict : revenir d'office n'ouvre rien.
+- Une personne nommée se retrouve par le registre (`recall.registered`) ; ce qui revient d'elle se relit entier, avec
+  ses témoignages (`hearing.items_by_id`) — sans eux, le ressenti qu'un témoin a confié passerait par un autre.
 
 ## Ce qu'elle lit, la nuit (ADR 0085, 0110, 0127, 0128)
 

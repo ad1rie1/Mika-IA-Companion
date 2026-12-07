@@ -1,7 +1,8 @@
 """Ce qu'on montre au modèle d'une conversation : ce que sa relecture voit.
 
 Avec les messages, la relecture voit ce qu'elle sait déjà et qui touche cette conversation (``known_beliefs``, au
-plus ``KNOWN_SHOWN``), ses promesses en cours, et de ses personnes : les situations en cours ou finies depuis peu, les
+plus ``KNOWN_SHOWN``, puis ``LINKS_KNOWN`` croyances qui disent un lien de ses personnes, ADR 0357), ses promesses
+en cours, et de ses personnes : les situations en cours ou finies depuis peu, les
 moments à venir, ceux passés depuis peu dont elle ne sait pas comment ils ont tourné, et les prévisions passées
 qu'on n'a pas encore constatées (``Forecast``). Chacun vient avec son numéro, par lequel la relecture le désigne
 (une situation que la personne dit finie, un moment reporté). Ni ce qu'un autre a confié au-delà de l'anodin, ni,
@@ -22,6 +23,7 @@ from sqlalchemy import func, select
 
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as c
+from mika.contracts import social as social_c
 from mika.contracts import transcript as transcript_c
 from mika.faculties.memory import extraction as x
 from mika.faculties.memory import tables as tb
@@ -44,6 +46,12 @@ from mika.vocab.words import WORD
 
 #: les croyances déjà connues montrées au modèle, au plus
 KNOWN_SHOWN = 8
+#: … et à leur suite, ce qui dit un lien de ses personnes ou de quelqu'un qu'on y nomme (ADR 0357), au plus
+LINKS_KNOWN = 4
+#: … parmi au plus tant de liens relus du graphe, les derniers dits
+LINKS_READ = 64
+#: les sortes de lien qui disent qui quelqu'un est pour un autre : « mon ex », « le petit », « sa mère »
+DEFINING = ("family", "partner")
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,7 +89,10 @@ async def shown_of(frame: Frame, store: Any, state: MemoryState, vectors: Any, c
     moments, upcoming = _moments(frame, store, state, conv, labels)
     ended, gone = _ended_situations(frame, store, state, conv, p, labels)
     passed, past, foreseen = _behind(frame, store, state, conv, p, labels)
-    return Shown(known=await known_beliefs(store, vectors, conv, people, directory),
+    # ses personnes telles qu'on leur parle : leurs clés sans celles du téléphone (ADR 0351) — ce qu'un téléphone a
+    # montré de quelqu'un ne se recopie pas dans ce qu'il a dit lui-même
+    theirs = sorted({k for person in conv.persons for k in (person, *identity_c.own_keys(frame.get, person))})
+    return Shown(known=await known_beliefs(store, vectors, conv, people, directory, theirs),
                  promises=_promises(frame, store, state, conv) if promises else [],
                  situations=_situations(frame, store, state, conv, labels), moments=moments, ended=ended,
                  passed=passed, upcoming=upcoming, gone=gone, past=past, foreseen=foreseen)
@@ -107,48 +118,85 @@ def extract_request(conv: Conversation, frame: Frame, state: MemoryState, shown:
 
 
 async def known_beliefs(store: Any, vectors: Any, conv: Conversation, people: People,
-                        directory: dict[str, tuple[str, ...]]) -> list[tuple[int, str]]:
+                        directory: dict[str, tuple[str, ...]], theirs: Sequence[str] = ()) -> list[tuple[int, str]]:
     """Ce qu'elle sait déjà et qui touche cette conversation : ses
     personnes, ou quelqu'un qu'on y nomme — jamais ce que d'autres ont
     confié au-delà de l'anodin (le modèle pourrait le recopier ici). Pour
     un salon, seulement l'anodin : ce qu'Alice a confié en privé, recopié
-    dans ce que le salon a « entendu », ferait de chacun un témoin."""
+    dans ce que le salon a « entendu », ferait de chacun un témoin.
+
+    D'abord ce qui se rapproche de ce qui s'est dit (c'est ce qu'une correction ou un « garde-le pour toi » doit
+    pouvoir désigner), puis ce qui dit un lien de ses personnes (``theirs`` : leurs clés) ou de quelqu'un qu'on y
+    nomme (ADR 0357) : « mon ex », « le petit », « sa mère » ne ressemblent à aucune phrase, et désignent quelqu'un
+    qu'elle connaît. Sous le même filtre, et coupés les premiers quand l'appel ne tient pas (``Shown.shrunk``)."""
     text = " ".join(ln.text for ln in conv.lines)[-2000:]
-    if vectors is None or not text.strip():
+    if not text.strip():
         return []
-    hits = await vectors.search(text, KNOWN_SHOWN * 2, kinds={c.BELIEF})
-    if not hits:
-        return []
-    ids = [k for k, _ in hits]
-    t, tt = tb.items(), tb.testimonies()
-    found = store.query_mind(select(t.c.id, t.c.text, t.c.about, t.c.told_by, t.c.sensitivity, t.c.secret)
-                             .where(t.c.id.in_(ids), t.c.status == c.ACTIVE_STATUS))
+    said = set(WORD.findall(fold(text)))
     persons = set(conv.persons)
-    named = {k for w in set(WORD.findall(fold(text))) for k in directory.get(w, ())
-             if len(directory.get(w, ())) == 1}
-    order = {k: n for n, k in enumerate(ids)}
+    named = {k for w in said for k in directory.get(w, ()) if len(directory.get(w, ())) == 1}
+    hits = await vectors.search(text, KNOWN_SHOWN * 2, kinds={c.BELIEF}) if vectors is not None else []
+    near = [k for k, _ in hits]
+    ties = _tie_ids(store, {*theirs, *named, *people.resolve(sorted(w for w in said if len(w) >= 3))})
+    ids = sorted({*near, *ties})
+    if not ids:
+        return []
+    t, tt = tb.items(), tb.testimonies()
+    found = {int(r[0]): r for chunk in batches(ids) for r in store.query_mind(
+        select(t.c.id, t.c.text, t.c.about, t.c.told_by, t.c.sensitivity, t.c.secret)
+        .where(t.c.id.in_(chunk), t.c.status == c.ACTIVE_STATUS, t.c.kind == c.BELIEF))}
     # qui l'a dit, témoignage par témoignage (ADR 0080) : ce que les personnes d'ici en ont dit elles-mêmes se
     # montre, même quand un autre l'avait confié avant
     tellers_of: dict[int, list[set[str]]] = {}
-    for item, told, speaks in store.query_mind(select(tt.c.item, tt.c.told_by, tt.c.speaks)
-                                               .where(tt.c.item.in_(ids)).order_by(tt.c.item, tt.c.seq)):
-        if speaks:
-            tellers_of.setdefault(int(item), []).append(set(keys_of(told)))
-    out = []
-    for i, t, about, told_by, sens, secret in sorted(found, key=lambda r: order[int(r[0])]):
+    for chunk in batches(ids):
+        for item, told, speaks in store.query_mind(select(tt.c.item, tt.c.told_by, tt.c.speaks)
+                                                   .where(tt.c.item.in_(chunk)).order_by(tt.c.item, tt.c.seq)):
+            if speaks:
+                tellers_of.setdefault(int(item), []).append(set(keys_of(told)))
+
+    def shown(i: int, *, tie: bool) -> str | None:
+        if i not in found:
+            return None
+        _, words, about, told_by, sens, secret = found[i]
         concerns = set(keys_of(about))
         anodyne = int(sens) <= Sensitivity.ANODYNE and not secret
         told_here = any(bool(tellers) and tellers <= persons
-                        for tellers in tellers_of.get(int(i), [set(keys_of(told_by))]))
+                        for tellers in tellers_of.get(i, [set(keys_of(told_by))]))
         if not (anodyne or (told_here and not conv.room)):
-            continue
+            return None
         # une mention faite dans cette conversation-ci (« ma collègue Alice ») la touche aussi : sans elle, un
         # « garde-le pour toi » dit après coup ne pouvait plus viser sa croyance (ADR 0075)
         mentioned = {k for k in concerns if scope_of(k) == people.scope}
-        if concerns and not concerns & (persons | named | mentioned):
-            continue
-        out.append((int(i), t))
-    return out[:KNOWN_SHOWN]
+        if not tie and concerns and not concerns & (persons | named | mentioned):
+            return None  # un lien, lui, a été lu par les clés de ces personnes : il les touche
+        return str(words)
+
+    out: list[tuple[int, str]] = []
+    for i in near:
+        if len(out) < KNOWN_SHOWN and (words := shown(i, tie=False)) is not None:
+            out.append((i, words))
+    close = {i for i, _ in out}
+    linked = [(i, words) for i in ties if i not in close and (words := shown(i, tie=True)) is not None]
+    return [*out, *linked[:LINKS_KNOWN]]
+
+
+def _tie_ids(store: Any, keys: set[str]) -> list[int]:
+    """Les croyances qui disent un lien de l'une de ces clés (``social.links_touching``), dans l'ordre où les montrer :
+    ce qui relie deux d'entre elles, puis la famille et le couple, puis le dernier dit."""
+    if not keys:
+        return []
+    t = social_c.relations_table()
+    bounded = {handle_key(k) for k in keys}
+    order: dict[int, tuple[bool, bool, int, int]] = {}
+    for chunk in batches(sorted(bounded)):
+        rows = store.query_mind(social_c.links_touching(chunk).order_by(t.c.item.desc(), t.c.subject, t.c.key)
+                                .limit(LINKS_READ))
+        for subject, item, payload in rows:
+            edge = social_c.known_relation(payload)
+            both = handle_key(str(subject)) in bounded and handle_key(edge.other) in bounded
+            rank = (not both, edge.kind not in DEFINING, -edge.at, -int(item))
+            order[int(item)] = min(order.get(int(item), rank), rank)
+    return sorted(order, key=lambda i: order[i])
 
 
 def _promises(frame: Frame, store: Any, state: MemoryState,

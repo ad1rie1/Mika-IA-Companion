@@ -65,8 +65,10 @@ from __future__ import annotations
 
 import math
 import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from itertools import combinations
 from typing import Any
 
 from sqlalchemy import func, select
@@ -162,6 +164,13 @@ _ABOUT_US = re.compile(r"\b(?:surnoms?|petits? noms?|comment (?:est-ce qu'?|est 
 _BETWEEN_SHOWN = 4
 #: au plus tant de personnes nommées dont ce qu'elle sait revient (« t'as des nouvelles de Sam ? »)
 _NAMED_PEOPLE = 2
+#: ce qui dit un lien de qui parle ou d'une personne nommée (qui elle est pour qui), rendu d'office, au plus tant
+#: par personne
+_LINKS_SHOWN = 3
+#: … parmi au plus tant de liens relus du graphe, les derniers dits
+_LINKS_READ = 64
+#: les sortes de lien qui disent qui quelqu'un est pour un autre — sa famille, son couple : elles passent d'abord
+_DEFINING = ("family", "partner")
 
 
 # ── Ce que le rappel rend ─────────────────────────────────────────────────
@@ -339,7 +348,11 @@ def named_people(frame: Frame, store: Any, text: str, interlocutor: str | None,
     Une « Alice » dont on lui a parlé ailleurs, que personne n'a reliée (``scope`` : la portée de cette
     conversation-ci), n'est pas celle qu'on nomme ici : elle ne rend pas le prénom ambigu. Une mention que
     l'identité présume être une personne connue (la seule de ce nom, ADR 0075) se range sous elle : elle y pense,
-    ce que dit la mention restant marqué d'un doute (``doubted``)."""
+    ce que dit la mention restant marqué d'un doute (``doubted``).
+
+    On retrouve quelqu'un par le registre (``registered``, ADR 0351) : deux clés d'une même personne du registre —
+    un nom qu'on lui a relié, ce qu'un téléphone a montré d'elle — ne font pas deux « Élodie » qu'on ne saurait
+    départager. Ce qui revient d'elle passe ensuite par le verdict, clé par clé."""
     said = " ".join(WORD.findall(fold(text)))
     if not said:
         return {}
@@ -355,7 +368,7 @@ def named_people(frame: Frame, store: Any, text: str, interlocutor: str | None,
     keys_of: dict[str, set[str]] = {}
     here: dict[str, str] = {}
     for k in sorted(raw):
-        person = canon(frame, (k,), memo)[0]
+        person = registered(frame, k, memo)
         # une mention faite ici même est ce que ce nom désigne dans cette conversation (la collègue dont Bob parle,
         # pas l'Alice qu'elle connaît) ; d'ailleurs, présumée, elle rejoint la personne qu'on présume (ADR 0075)
         local = person == k and scope is not None and scope_of(k) == scope
@@ -372,15 +385,27 @@ def named_people(frame: Frame, store: Any, text: str, interlocutor: str | None,
                 if local:
                     here[n] = person
     out: dict[str, tuple[str, ...]] = {}
+    me = registered(frame, interlocutor, memo) if interlocutor else None
     for n in sorted(by_name, key=lambda n: (-len(n), n)):
         persons = {here[n]} if n in here else by_name[n]
         hit = re.search(rf"(?<!\w){re.escape(n)}(?!\w)", said) if " " in n else n in tokens
         if not hit or len(persons) != 1:
             continue
         person = next(iter(persons))
-        if person != interlocutor and person not in out and n not in (her, her_first):
+        if person not in (interlocutor, me) and person not in out and n not in (her, her_first):
             out[person] = tuple(sorted(keys_of.get(person, ())))
     return dict(list(out.items())[:_NAMED_PEOPLE])
+
+
+def registered(frame: Frame, key: str, memo: dict[str, str]) -> str:
+    """La personne qu'une clé désigne quand il s'agit de la *retrouver* (ADR 0351) : celle du verdict (``canon``),
+    sinon celle du registre (``identity.KNOWN`` : une liaison d'office, une clé du téléphone qu'on a reliée), sinon
+    elle-même. Ce qui peut s'en dire reste au verdict. Lue une fois par clé (``memo``, à côté de ``canon``)."""
+    slot = "@" + key
+    if slot not in memo:
+        person = canon(frame, (key,), memo)[0]
+        memo[slot] = person if person != key else frame.get(identity_c.KNOWN(key)) or key
+    return memo[slot]
 
 
 def about_named(frame: Frame, store: Any, named: Mapping[str, tuple[str, ...]], p: MemoryParams) -> list[Item]:
@@ -388,16 +413,102 @@ def about_named(frame: Frame, store: Any, named: Mapping[str, tuple[str, ...]], 
     (ils passent ensuite par les verdicts habituels : en salon, « pas à toi d'en parler » ; un secret, rien)."""
     out: list[Item] = []
     for keys in named.values():
+        if keys:
+            out += _held_about(frame, store, p, about_any(keys))
+    return out
+
+
+def _held_about(frame: Frame, store: Any, p: MemoryParams, *where: Any) -> list[Item]:
+    """Ses souvenirs et ses croyances encore tenus qui répondent à ``where`` : quelques-uns, les plus importants et
+    les plus frais d'abord (parmi les ``_THEIR_LIFE_POOL`` plus importants), relus entiers — une croyance avec ses
+    témoignages (``items_by_id``) : sans eux, le verdict et ce que la personne en ressent se liraient sur l'élément
+    entier, et ce qu'un témoin a confié en secret passerait par la voix d'un autre (ADR 0080, 0083)."""
+    t = tb.items()
+    rows = store.query_mind(select(*item_columns())
+                            .where(t.c.kind.in_((c.EPISODE_MEMORY, c.BELIEF)), t.c.status == c.ACTIVE_STATUS, *where)
+                            .order_by(t.c.importance.desc(), t.c.id.desc()).limit(_THEIR_LIFE_POOL))
+    items = [Item.of(dict(zip(ITEM_COLUMNS, r, strict=True))) for r in rows]
+    items.sort(key=lambda it: (-it.importance * min(1.0, salience(it, frame.now, p)), -it.id))
+    chosen = [it.id for it in items[: max(1, p.max_person_items)]]
+    whole = items_by_id(store, chosen)
+    return [whole[i] for i in chosen if i in whole]
+
+
+def between_named(frame: Frame, store: Any, named: Mapping[str, tuple[str, ...]], p: MemoryParams) -> list[Item]:
+    """Ce qui concerne à la fois deux personnes nommées (ADR 0357) : « ça en est où entre Karim et Léa ? » parle
+    d'eux deux — les fleurs qu'il lui a offertes —, pas de ce que chacun a de plus important. Quelques éléments par
+    paire ; le rappel les passe devant, sous ses règles habituelles (le sommeil, les verdicts)."""
+    out: list[Item] = []
+    for (_, mine), (_, theirs) in combinations(named.items(), 2):
+        if mine and theirs:
+            out += _held_about(frame, store, p, about_any(mine), about_any(theirs))
+    return out
+
+
+def _knows(frame: Frame, item: Item, person: str | None, memo: dict[str, str]) -> bool:
+    """La personne a-t-elle dit ou entendu cet élément elle-même (l'un de ses témoignages compris) ?"""
+    if person is None:
+        return False
+    keys = {*item.told_by, *item.heard_by, *(k for t in item.testimonies for k in (*t.told_by, *t.heard_by))}
+    return person in canon(frame, tuple(sorted(keys)), memo)
+
+
+def tied_beliefs(frame: Frame, store: Any, named: Mapping[str, tuple[str, ...]], person: str | None,
+                 memo: dict[str, str]) -> tuple[list[Item], set[int]]:
+    """Ce qui dit un lien de qui parle et de chaque personne nommée (ADR 0357) : les croyances encore tenues d'où
+    viennent leurs liens du graphe social, lus dans les deux sens (``social.links_touching``) — « Sam a un fils,
+    Hugo », « Karim et Léa se sont connus à l'asso de jeux ». Rend celles que le rappel montre d'office (quelques-unes
+    par personne) et toutes celles qui ne dorment pas (leurs numéros).
+
+    - De qui parle : seulement les liens qu'il a dits lui-même (« le petit », « mon ex » ne nomment personne).
+    - D'une personne nommée : ses liens, sous ses clés reliées — une mention seulement présumée la désigner n'en
+      est pas (ADR 0075 : y penser, jamais la traiter comme elle).
+    - Jamais d'office ce qui concerne qui parle sans qu'il l'ait dit ou entendu : nommer Karim devant Léa ne lui
+      ramène pas ce que Sam a raconté d'eux deux (le rappel ordinaire en décide, sous le verdict).
+    - L'ordre : ce qui relie à une autre personne présente (nommée, ou qui parle), puis la famille et le couple (qui
+      quelqu'un est pour un autre), puis le plus récent ; pour une même paire et une même sorte, le dernier dit.
+
+    Le rappel les passe par les verdicts habituels : revenir d'office n'ouvre rien."""
+    people: dict[str, tuple[str, ...]] = {}
+    if person is not None and is_identifiable(person):
+        people[person] = identity_c.own_keys(frame.get, person)
+    for who, keys in named.items():
+        people.setdefault(who, tuple(k for k in keys if registered(frame, k, memo) == who))
+    t = social_c.relations_table()
+    first: dict[int, Item] = {}
+    awake: set[int] = set()
+    for who, keys in people.items():
         if not keys:
             continue
-        t = tb.items()
-        rows = store.query_mind(select(*item_columns())
-                                .where(t.c.kind.in_((c.EPISODE_MEMORY, c.BELIEF)), t.c.status == c.ACTIVE_STATUS, about_any(keys))
-                                .order_by(t.c.importance.desc(), t.c.id.desc()).limit(_THEIR_LIFE_POOL))
-        items = [Item.of(dict(zip(ITEM_COLUMNS, r, strict=True))) for r in rows]
-        items.sort(key=lambda it: (-it.importance * min(1.0, salience(it, frame.now, p)), -it.id))
-        out += items[: max(1, p.max_person_items)]
-    return out
+        rows = store.query_mind(social_c.links_touching(keys).order_by(t.c.item.desc(), t.c.subject, t.c.key)
+                                .limit(_LINKS_READ))
+        edges = [(str(subject), social_c.known_relation(payload)) for subject, _item, payload in rows]
+        whole = items_by_id(store, sorted({edge.item for _, edge in edges}))
+        mine = set(keys)
+        present = {person, *named} - {who, None}
+        latest: dict[tuple[str, str], tuple[int, int]] = {}
+        order: dict[int, tuple[bool, bool, int, int]] = {}
+        for subject, edge in edges:
+            item = whole.get(edge.item)
+            if item is None or item.kind != c.BELIEF or item.status != c.ACTIVE_STATUS:
+                continue  # la croyance ne tient plus : le lien ne dit plus rien
+            if who == person:
+                if person not in canon(frame, edge.told_by, memo):
+                    continue
+            elif person in canon(frame, item.about, memo) and not _knows(frame, item, person, memo):
+                continue
+            awake.add(item.id)
+            far = registered(frame, edge.other if subject in mine else subject, memo)
+            pair = (far, edge.kind)
+            if latest.get(pair, (-1, -1)) > (edge.at, item.id):
+                continue  # la même paire, la même sorte, dit plus récemment ailleurs
+            latest[pair] = (edge.at, item.id)
+            rank_ = (far not in present, edge.kind not in _DEFINING, -edge.at, -item.id)
+            order[item.id] = min(order.get(item.id, rank_), rank_)
+        current = {i for _at, i in latest.values()}
+        for i in sorted((i for i in order if i in current), key=lambda i: order[i])[:_LINKS_SHOWN]:
+            first.setdefault(i, whole[i])
+    return list(first.values()), awake
 
 
 # ── Ce qu'on cherche ──────────────────────────────────────────────────────
@@ -551,7 +662,8 @@ def bond_of(frame: Frame, keys: Sequence[str], memo: dict[str, float]) -> float:
 
 @MEMORY.enricher("recall", episodes=CONVERSATIONAL, deadline_ms=2500,
                  reads=[identity_c.PERSON, identity_c.PRESUMED, identity_c.IDENTITY, identity_c.HANDLES,
-                        identity_c.KEYS, identity_c.OWNERS, social_c.CIRCLE, c.PROMISES_TO, c.LIFE_EVENTS, c.AHEAD,
+                        identity_c.KEYS, identity_c.KNOWN, identity_c.OWNERS, social_c.CIRCLE, c.PROMISES_TO,
+                        c.LIFE_EVENTS, c.AHEAD,
                         c.HARD_TIMES, c.DISTRESSED, affect_c.MOOD, affect_c.BOND, social_c.CLOSENESS,
                         social_c.CONTACT])
 async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Recall | None:
@@ -644,6 +756,14 @@ async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Rec
     for item in about_named(frame, store, named, p):
         found.setdefault(item.id, item)
         candidates[item.id] = max(candidates.get(item.id, 0.0), p.recall_floor)
+    # qui est quelqu'un pour qui : ce qui dit un lien de qui parle ou d'une personne nommée ne dort pas, et
+    # quelques-uns reviennent d'office ; avec ce qui concerne deux personnes nommées ensemble, ils passent devant,
+    # sans prendre la place de ce que la question réveille (ADR 0357)
+    tied, awake = tied_beliefs(frame, store, named, person, memo) if searching or named else ([], set())
+    first = {item.id: item for item in (*tied, *between_named(frame, store, named, p))}
+    for item in first.values():
+        found.setdefault(item.id, item)
+        candidates[item.id] = max(candidates.get(item.id, 0.0), p.recall_floor)
     said_ids = {it.id for it in out.self_said} | {r.item.id for r in out.beliefs}
     items = {i: found[i] for i in candidates if i in found and i not in said_ids}
     mood = frame.get(affect_c.MOOD)
@@ -662,9 +782,12 @@ async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Rec
         if item.testimonies:  # sa confiance devant cette audience : ce qu'elle peut en entendre (ADR 0080)
             item = replace(item, confidence=heard_confidence(frame, item, person, aud, memo, store))
         bond = bond_of(frame, canon(frame, item.about, memo), bonds) if item.kind == c.EPISODE_MEMORY else 0.0
-        if dormant(item, now, p, bond) and candidates[item.id] < p.strong_cue:
-            continue  # il dort ; seul un indice fort le réveille
+        asleep = dormant(item, now, p, bond) and candidates[item.id] < p.strong_cue
+        if asleep and item.id not in awake:
+            continue  # il dort ; seul un indice fort le réveille — ou la présence de qui il relie à quelqu'un
         verdict = verdicts.get(item.id) or verdict_of(frame, item, person, aud, memo, store)
+        if asleep and not verdict.ok:
+            continue  # un lien réveillé d'office qui ne peut pas se dire ici reste endormi : pas même une ligne vague
         if not verdict.ok and item.veiled and ep.kind == Kind.REPLY:
             veil.append((candidates[item.id], candidate_of(frame, item, person, memo, store)))
         if not verdict.ok:
@@ -682,11 +805,14 @@ async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Rec
             continue
         ranked.append((rank(item, candidates[item.id], now, p, interlocutor=person, mood_valence=mood_valence,
                             bond=bond), item, verdict))
-    ranked.sort(key=lambda r: (-r[0], r[1].id))
+    ranked.sort(key=lambda r: (r[1].id not in first, -r[0], r[1].id))
     names = {**out.names, **names_of(frame, {o for _, it, v in ranked for o in (*v.others, *it.about)} | set(hidden))}
     out.names = names
+    # ce qui passe devant s'ajoute au plafond de sa sorte : il ne chasse rien de ce que la question réveille
+    ahead = Counter(it.kind for _, it, _v in ranked if it.id in first)
     for _score, item, verdict in ranked:
         bucket, cap = (out.memories, p.max_souvenirs) if item.kind == c.EPISODE_MEMORY else (out.beliefs, p.max_beliefs)
+        cap += ahead[item.kind]
         # un souvenir se raconte déjà avec ses mots à elle ; une note sur elle n'a personne en face (ADR 0083)
         own = item.empathy if item.kind == c.BELIEF and not item.about_self else ()
         _add_recalled(bucket, Recalled(item, verdict, item.text + tag(verdict, names) +
