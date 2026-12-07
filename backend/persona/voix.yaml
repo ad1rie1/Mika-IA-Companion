@@ -6574,8 +6574,9 @@ email:
     draft:
       # L'outil email_draft.
       description: >-
-        Préparer un mail (une réponse, un transfert, ou un nouveau mail) dans la voix de la boîte. Il ne part pas tout
-        de suite : la personne qui s'occupe de toi le lit, peut le retoucher, et l'approuve.
+        Préparer un mail (une réponse, un transfert, ou un nouveau mail) dans la voix de la boîte. Selon les règles
+        d'envoi de la boîte, il attend l'accord de la personne qui s'occupe de toi (qui peut le retoucher), ou part
+        aussitôt : la réponse de l'outil te dit lequel.
       label: Préparer un mail dans une de tes boîtes
       mail: "la référence du mail auquel tu réponds (entre crochets) ; vide : un nouveau mail"
       body: ton texte, sans signature (elle est ajoutée)
