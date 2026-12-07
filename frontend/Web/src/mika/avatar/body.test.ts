@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { Animator, FADE_MAX_SECONDS, FADE_MAX_SPEED } from "./animator";
 import { BodyMachine } from "./bodyMachine";
 import { parseClipManifest } from "./clipManifest";
-import { decideGesture, EMOTION_GESTURE, type GestureInput } from "./gestures";
+import { CUE_GESTURE, decideGesture, EMOTION_GESTURE, type GestureInput } from "./gestures";
 import { baseName, MotionClip, Pose } from "./motionClip";
 
 /** Le hasard rejoué : une suite fixe, pour que les tirages ne dépendent pas de l'ordre des tests. */
@@ -23,6 +23,33 @@ describe("les gestes d'une émotion (gestures.ts, jumeau de Gestures.kt)", () =>
 
   it("les 29 émotions ont leur ligne", () => {
     expect(Object.keys(EMOTION_GESTURE)).toHaveLength(29);
+  });
+
+  it("chaque geste de la table est au manifeste et a son mouvement dans l'atelier", () => {
+    const assets = new URL("../../../../Assets/", import.meta.url);
+    const real = parseClipManifest(JSON.parse(readFileSync(new URL("animations/manifest.json", assets), "utf8")));
+    const clips = [...Object.values(EMOTION_GESTURE).map((m) => m.clip), ...Object.values(CUE_GESTURE)];
+    for (const name of clips) {
+      if (name === null) continue;
+      expect(real.clips.has(name), name).toBe(true);
+      const file = new URL(`atelier/motions/${name}.json.gz`, assets);
+      expect(existsSync(file), name).toBe(true);
+      const motion = MotionClip.parse(JSON.parse(gunzipSync(readFileSync(file)).toString("utf8")));
+      expect(motion?.duration ?? 0, name).toBeGreaterThan(1);
+    }
+  });
+
+  it("les dix émotions qui n'avaient aucun mouvement du corps ont leur geste (ADR 0353)", () => {
+    const born = ["love", "scared", "jealous", "dreamy", "determined", "curious", "proud", "hopeful", "nostalgic", "mischievous"];
+    for (const emotion of born) {
+      expect(decide(emotion), emotion).toEqual({ kind: "oneshot", clip: `gesture_${emotion}` });
+      // un geste, pas une posture : l'humeur qui dérive seule ne le rejoue pas
+      expect(decide(emotion, { ambient: true }), emotion).toEqual({ kind: "none", reason: "ambient_drift" });
+    }
+    // il ne reste sans mouvement que le calme
+    const still = Object.entries(EMOTION_GESTURE).filter(([, m]) => m.kind === "none").map(([emotion]) => emotion);
+    expect(still).toEqual(["neutral"]);
+    expect(decide("neutral")).toEqual({ kind: "none", reason: "unmapped" });
   });
 
   it("endormie, une pensée murmurée ou une ambivalence ne font aucun geste", () => {

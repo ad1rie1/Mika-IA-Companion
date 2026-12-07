@@ -10,9 +10,9 @@
 #   import atelier_lib as al; al.import_mika(); al.rehearsal(True); bpy.ops.wm.save_as_mainfile(filepath=..., copy=True)
 #
 # Les clips : toutes les attentes, paroles et gestes du client web (Mixamo), l'attente et les deux marches de la
-# capture CMU. Pour chacun :
-#   1. transfert sur son squelette (atelier_lib.retarget : changement d'orientation de chaque os par rapport à la pose T,
-#      hanches à l'échelle de ses jambes) ;
+# capture CMU, les gestes générés par Kimodo (animations/kimodo/, ADR 0353). Pour chacun :
+#   1. transfert sur son squelette (atelier_lib.retarget, ou from_soma pour Kimodo : changement d'orientation de chaque
+#      os par rapport à la pose T, hanches à l'échelle de ses jambes) ;
 #   2. sauts lissés : un os qui tourne de plus de 25° (doigts) ou 30° d'une image à la suivante ;
 #   3. marche (« walk ») : cycle symétrique bâti sur la moitié propre de la prise et son miroir (la marche CMU boitait :
 #      pas de 86 puis 35 cm, un pied glissant sur la pointe) ;
@@ -25,6 +25,8 @@
 #   7. appuis : chaque pied posé tenu à sa place (IK cuite), entrée et sortie fondues ;
 #   8. debout : avant-bras et mains hors du corps — son bassin et ses cuisses sont plus larges que ceux de l'acteur, les
 #      mains y rentraient (jusqu'à 10 cm) ; le bras s'écarte juste assez, en douceur ;
+#      avant cela, les mains d'un geste de Kimodo (il ne bouge pas les doigts) : un poing qui se ferme en se levant,
+#      des mains repliées bras croisés, un poignet ramené là où il se lit sur elle ;
 #   9. une boucle est refermée (sa dernière image répète la première) et l'écart du raccord est rapporté ;
 #  10. export du mouvement, rendus de contrôle en tenue de répétition (previews/<clip>.png, non versionnés).
 import argparse
@@ -56,6 +58,28 @@ OVERRIDES = {
     "stand_up": dict(lean_keep=0.5, head="recenter", note="CMU 143_18"),
     # Adossée, la tête suivait le buste et regardait 10° vers le haut : un peu vers le bureau.
     "sitting_idle": dict(head="recenter", straighten={"head": 12.0}, note="CMU 113_15"),
+    # Les mains d'un geste de Kimodo, qui ne bouge pas les doigts : `close`, combien la main se ferme quand elle se
+    # lève (0 : elle reste comme elle est) ; `straight`, les doigts qui restent tendus et de combien de degrés chacun
+    # s'écarte vers le pouce ; `shift`, de combien son poignet se déplace alors (m ; X à sa gauche, −Y devant elle,
+    # Z en haut).
+    # Elle lève l'avant-bras, résolue : le poing fermé, devant son épaule et sous le menton — sur le squelette
+    # d'origine il montait à hauteur de joue, devant son visage à elle.
+    "gesture_determined": dict(hands={"right": dict(close=1.0, shift=(-0.05, 0.04, -0.10))}),
+    # Bras croisés : ses avant-bras, plus courts, croisaient trop loin, et chaque main dépassait à plat du coude d'en
+    # face. Les poignets reviennent vers leur côté et descendent sous le col, les doigts se replient.
+    "gesture_jealous": dict(hands={"left": dict(close=0.8, shift=(0.06, 0.0, -0.04)),
+                                   "right": dict(close=0.8, shift=(-0.06, 0.0, -0.04))}),
+    # Fière d'elle : la main levée, l'index et le majeur en V. À côté de sa joue — sur le squelette d'origine la main
+    # montait à hauteur de tempe, sur elle elle lui cachait le coin de l'œil.
+    "gesture_proud": dict(hands={"right": dict(close=1.0, straight={"Index": 10, "Middle": -10},
+                                               shift=(-0.04, 0.0, -0.09))}),
+    # Pleine d'espoir, elle trépigne, les poings serrés devant la poitrine : à demi fermés, ils ne s'entremêlent plus.
+    "gesture_hopeful": dict(hands={"left": dict(close=0.7), "right": dict(close=0.7)}),
+    # Elle regarde sa main ouverte, comme un souvenir qu'elle y tiendrait : devant sa poitrine — sur le squelette
+    # d'origine la main montait à hauteur d'épaule, sur elle elle lui couvrait la joue.
+    "gesture_nostalgic": dict(hands={"right": dict(close=0.0, shift=(0.0, -0.05, -0.13))}),
+    # Elle te pointe du doigt, taquine.
+    "gesture_mischievous": dict(hands={"right": dict(close=1.0, straight={"Index": 0})}),
 }
 
 # Hauteur des hanches assises (m au-dessus du sol du clip, 2 cm sous le vrai), mesurée dans l'atelier avec les vrais
@@ -85,6 +109,9 @@ def catalog():
     for category, loop in (("idle", True), ("talk", True), ("gesture", False)):
         for p in sorted((WEB / category).glob("*.fbx")):
             clips[p.stem] = dict(src=p, kind="stand", loop=manifest.get(p.stem, {}).get("loop", loop), note="Mixamo")
+    # Les gestes générés par Kimodo (ADR 0353) : un fichier par clip, déjà exprimé comme l'atelier le manipule.
+    for p in sorted((WEB / "kimodo").glob("*.npz")):
+        clips[p.stem] = dict(src=p, kind="stand", loop=manifest.get(p.stem, {}).get("loop", False), note="Kimodo")
     for name, extra in OVERRIDES.items():
         if name in clips:
             clips[name].update(extra)
@@ -146,9 +173,12 @@ def clear_desk_edge(motion, scene, margin=0.006, passes=8):
 
 
 def build(name, spec, rig, soles, clearance, previews):
-    src = al.import_fbx(spec["src"])
-    motion = al.retarget(src, rig, name, loop=spec.get("loop", False), travel=spec.get("travel", False))
-    bpy.data.objects.remove(src, do_unlink=True)
+    if spec["src"].suffix == ".npz":
+        motion = al.from_soma(spec["src"], rig, name, loop=spec.get("loop", False), travel=spec.get("travel", False))
+    else:
+        src = al.import_fbx(spec["src"])
+        motion = al.retarget(src, rig, name, loop=spec.get("loop", False), travel=spec.get("travel", False))
+        bpy.data.objects.remove(src, do_unlink=True)
     report = [f"rapport de jambes {motion.ratio:.3f}"]
     fixed = al.despike(motion)
     if fixed:
@@ -212,6 +242,13 @@ def build(name, spec, rig, soles, clearance, previews):
         seated = [1.0 if span < 0.05 else min(1.0, max(0.0, (max(zs) - z) / span)) for z in zs]
         al.feet_ahead(motion, rig, SEAT_FEET_AHEAD, seated)
         report.append(f"pieds {SEAT_FEET_AHEAD * 100:.0f} cm plus en avant")
+    for side, hand in spec.get("hands", {}).items():
+        up = al.raised(motion, side)
+        if hand.get("shift"):
+            al.shift_hand(motion, side, up, hand["shift"])
+        if hand.get("close", 1.0) > 0.0:
+            closed = al.clench(motion, side, up, hand.get("close", 1.0), hand.get("straight"))
+            report.append(f"main {side} fermée à {hand.get('close', 1.0):.0%} sur {closed} images")
     if spec["kind"] in ("stand", "sit"):
         rest = al.clear_arms(motion, clearance)
         report.append("bras dégagés" + (f" (reste {rest} cm)" if rest else ""))

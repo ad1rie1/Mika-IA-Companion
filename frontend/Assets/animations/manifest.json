@@ -153,6 +153,67 @@
       "fadeOut": 0.5,
       "hands": ["open", "open"]
     },
+    "gesture_love": {
+      "url": "/animations/atelier/gesture_love.json.gz",
+      "category": "gesture",
+      "fadeIn": 0.35,
+      "fadeOut": 0.6,
+      "mirror": false
+    },
+    "gesture_curious": {
+      "url": "/animations/atelier/gesture_curious.json.gz",
+      "category": "gesture",
+      "fadeIn": 0.3,
+      "fadeOut": 0.5
+    },
+    "gesture_jealous": {
+      "url": "/animations/atelier/gesture_jealous.json.gz",
+      "category": "gesture",
+      "fadeIn": 0.35,
+      "fadeOut": 0.6
+    },
+    "gesture_dreamy": {
+      "url": "/animations/atelier/gesture_dreamy.json.gz",
+      "category": "gesture",
+      "fadeIn": 0.4,
+      "fadeOut": 0.6
+    },
+    "gesture_determined": {
+      "url": "/animations/atelier/gesture_determined.json.gz",
+      "category": "gesture",
+      "fadeIn": 0.25,
+      "fadeOut": 0.5
+    },
+    "gesture_scared": {
+      "url": "/animations/atelier/gesture_scared.json.gz",
+      "category": "gesture",
+      "fadeIn": 0.15,
+      "fadeOut": 0.5
+    },
+    "gesture_proud": {
+      "url": "/animations/atelier/gesture_proud.json.gz",
+      "category": "gesture",
+      "fadeIn": 0.3,
+      "fadeOut": 0.5
+    },
+    "gesture_hopeful": {
+      "url": "/animations/atelier/gesture_hopeful.json.gz",
+      "category": "gesture",
+      "fadeIn": 0.3,
+      "fadeOut": 0.5
+    },
+    "gesture_nostalgic": {
+      "url": "/animations/atelier/gesture_nostalgic.json.gz",
+      "category": "gesture",
+      "fadeIn": 0.4,
+      "fadeOut": 0.6
+    },
+    "gesture_mischievous": {
+      "url": "/animations/atelier/gesture_mischievous.json.gz",
+      "category": "gesture",
+      "fadeIn": 0.25,
+      "fadeOut": 0.5
+    },
     "walking": {
       "url": "/animations/atelier/walking.json.gz",
       "category": "locomotion",

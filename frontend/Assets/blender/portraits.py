@@ -180,10 +180,40 @@ def stage(scale=100):
 
 
 # --- les expressions ------------------------------------------------------------------------------------------------
+def vrm_document(path=al.AVATAR):
+    """L'en-tête JSON d'un VRM (un glb) : ses nœuds, ses maillages, son extension VRM."""
+    import struct
+
+    with open(path, "rb") as f:
+        f.read(12)
+        length, _ = struct.unpack("<I4s", f.read(8))
+        return json.loads(f.read(length))
+
+
+def groups_from_file(path=al.AVATAR):
+    """
+    Les groupes d'expression lus dans le VRM lui-même (l'en-tête JSON du fichier) : un Blender sans le module VRM,
+    devant une armature qui n'en garde pas la copie, les trouve encore. L'importeur nomme chaque objet d'après son
+    maillage (sans « .baked ») et chaque clé de forme d'après sa cible.
+    """
+    doc = vrm_document(path)
+    meshes = doc["meshes"]
+    groups = {}
+    for g in doc["extensions"]["VRM"]["blendShapeMaster"]["blendShapeGroups"]:
+        binds = []
+        for b in g.get("binds", []):
+            mesh = meshes[b["mesh"]]
+            targets = mesh.get("extras", {}).get("targetNames", [])
+            if b["index"] < len(targets):
+                binds.append((mesh["name"].removesuffix(".baked"), targets[b["index"]], b["weight"] / 100.0))
+        groups[g["name"]] = binds
+    return groups
+
+
 def expression_groups(arm):
     """
     Groupe du modèle → [(objet, clé de forme, poids)]. Lu sur le module VRM quand il est chargé, gardé sur l'armature
-    pour Blender sans interface (même principe que `atelier_lib.vrm_map`).
+    pour Blender sans interface (même principe que `atelier_lib.vrm_map`) ; sans l'un ni l'autre, lu dans le fichier.
     """
     ext = getattr(arm.data, "vrm_addon_extension", None)
     if ext is not None:
@@ -194,7 +224,10 @@ def expression_groups(arm):
         if groups:
             arm.data["mika_expressions"] = json.dumps(groups)
             return groups
-    return {k: [tuple(b) for b in v] for k, v in json.loads(arm.data["mika_expressions"]).items()}
+    stored = arm.data.get("mika_expressions")
+    if stored is None:
+        return groups_from_file()
+    return {k: [tuple(b) for b in v] for k, v in json.loads(stored).items()}
 
 
 def face_weights(groups, emotion, intensity, tired=0.0):
@@ -338,7 +371,13 @@ def hair_roots(arm):
         if roots:
             arm.data["mika_hair_roots"] = json.dumps(roots)
             return roots
-    return json.loads(arm.data["mika_hair_roots"])
+    stored = arm.data.get("mika_hair_roots")
+    if stored is not None:
+        return json.loads(stored)
+    # ni module ni copie : les groupes de ressorts du fichier, dont les os portent le nom de leur nœud
+    doc = vrm_document()
+    return [doc["nodes"][i]["name"] for g in doc["extensions"]["VRM"]["secondaryAnimation"]["boneGroups"]
+            if g.get("comment") in HANGING_HAIR for i in g["bones"] if doc["nodes"][i]["name"] in arm.data.bones]
 
 
 def chain_end(bone):

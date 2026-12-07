@@ -4,6 +4,7 @@ import fr.qwartz.mika.avatar3d.Gestures.Decision
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /** L'ordre des portes de `gestures.ts`, à l'identique. */
 class GesturesTest {
@@ -20,6 +21,29 @@ class GesturesTest {
 
     @Test fun `les 29 émotions ont leur ligne`() {
         assertEquals(29, Gestures.EMOTION_GESTURE.size)
+    }
+
+    @Test fun `chaque geste de la table est au manifeste et a son mouvement dans l'atelier`() {
+        val manifest = ClipManifest.parse(File("../../Assets/animations/manifest.json").readText())
+        val clips = Gestures.EMOTION_GESTURE.values.mapNotNull { it.clip } + Gestures.CUE_GESTURE.values.filterNotNull()
+        for (name in clips) {
+            assertTrue(name, name in manifest.clips)
+            val file = File("../../Assets/atelier/motions/$name.json.gz")
+            assertTrue(name, file.isFile)
+            assertTrue(name, file.inputStream().use { MotionClip.read(it) }.duration > 1f)
+        }
+    }
+
+    @Test fun `les dix émotions qui n'avaient aucun mouvement du corps ont leur geste`() {
+        val born = listOf("love", "scared", "jealous", "dreamy", "determined", "curious", "proud", "hopeful", "nostalgic", "mischievous")
+        for (emotion in born) {
+            assertEquals(emotion, Decision.Oneshot("gesture_$emotion"), decide(emotion))
+            // un geste, pas une posture : l'humeur qui dérive seule ne le rejoue pas
+            assertEquals(emotion, Decision.None("ambient_drift"), decide(emotion, ambient = true))
+        }
+        // il ne reste sans mouvement que le calme
+        assertEquals(listOf("neutral"), Gestures.EMOTION_GESTURE.filterValues { it.kind == Gestures.Kind.NONE }.keys.toList())
+        assertEquals(Decision.None("unmapped"), decide("neutral"))
     }
 
     @Test fun `endormie, une pensée murmurée ou une ambivalence ne font aucun geste`() {

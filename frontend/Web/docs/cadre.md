@@ -11,7 +11,7 @@ qu'on sait d'elle, son visage, sa VRM. Et la connexion (`src/main.ts`, `src/logi
 | La connexion | `src/main.ts`, `src/login/`, `src/network/api.ts` |
 | Protocole | `backend/docs/protocole-chat.md` (§ 1, § 2 : s'authentifier, ouvrir la connexion) ; `backend/docs/protocole-moi.md` (§ 2) |
 | Maquette | `maquette/maquette.js`, `maquette/maquette.css`, `maquette/mika-vrm.js` |
-| Décisions | 0065, 0067, 0187, 0252, 0306, 0309, 0319, 0338, 0350, 0352 |
+| Décisions | 0065, 0067, 0187, 0252, 0306, 0309, 0319, 0338, 0350, 0352, 0353 |
 
 ## Les règles à ne pas casser
 
@@ -67,7 +67,7 @@ Le chat et les trames écrivent dans le store des signaux (`store.ts::MikaCue`) 
 
 | Signal | D'où | Ce qu'elle fait |
 |---|---|---|
-| `felt` | une `speech` (`said`), un `emotion_update` (une dérive) | le visage montre l'émotion et son mélange ; une réplique peut porter un geste, une dérive une posture (`src/mika/avatar/gestures.ts`) |
+| `felt` | une `speech` (`said`), un `emotion_update` (une dérive) | le visage montre l'émotion et son mélange ; une réplique peut porter un geste, une dérive une posture (`src/mika/avatar/gestures.ts` ; d'où viennent les gestes : ADR 0353) |
 | `say` | chaque bulle de sa réponse, quand elle paraît (ni une pensée, ni le mode pro, ni le secours d'un échec) | la bouche prononce la bulle, la tête bat ses temps forts, elle prend son souffle avant chaque proposition, `[LAUGH]` devient un rire (un mouvement) et `[SIGH]` un soupir (son souffle) ; sa VRM sous tes yeux, la bulle suivante attend qu'elle ait fini (`src/mika/avatar/utterance.ts`) |
 | `read` | ton message envoyé | elle se tait (le reste de sa réponse se montre d'un coup), le lit, les yeux baissés, puis hoche la tête |
 | `listen` | ta frappe | elle te regarde, sans détourner les yeux |

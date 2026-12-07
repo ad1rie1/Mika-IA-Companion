@@ -53,6 +53,55 @@ que du nom de fichier.
 | 18 | Yawn | `gesture/gesture_yawn.fbx` | bâillement avant de s'endormir (bord éveil → sommeil) |
 | 19 | Stretching | `gesture/gesture_stretch.fbx` | étirement au réveil (bord sommeil → éveil, sauf si elle répond déjà) |
 
+## Kimodo — les gestes générés (ADR 0353)
+
+Les gestes que le pack Mixamo n'avait pas sont générés sur la machine, d'une phrase, par Kimodo (NVIDIA, texte →
+mouvement ; code sous Apache-2.0, poids sous NVIDIA Open Model License). Kimodo s'installe hors du dépôt. `kimodo/`
+garde, par geste, la prise retenue (`<clip>.npz` : l'orientation de chaque os du squelette SOMA par rapport à sa pose
+en T, les hanches, les appuis) et, dans `sources.json`, de quoi la refaire : la phrase, la graine, le nombre d'essais
+tirés ensemble, l'essai retenu, la durée et les images gardées.
+
+| Fichier | Le geste | Usage |
+|---|---|---|
+| `kimodo/gesture_love.npz` | la main droite sur le cœur, la tête qui s'incline | love |
+| `kimodo/gesture_scared.npz` | un sursaut, les deux mains levées devant elle, puis elle se calme | scared |
+| `kimodo/gesture_jealous.npz` | bras croisés, la tête qui se détourne | jealous |
+| `kimodo/gesture_dreamy.npz` | mains dans le dos, elle se balance, le regard qui monte | dreamy |
+| `kimodo/gesture_determined.npz` | l'avant-bras droit levé, le poing fermé | determined |
+| `kimodo/gesture_curious.npz` | mains dans le dos, elle se penche et incline la tête | curious |
+| `kimodo/gesture_proud.npz` | la main levée à côté de la joue, l'index et le majeur en V | proud |
+| `kimodo/gesture_hopeful.npz` | elle trépigne, les deux poings serrés devant la poitrine | hopeful |
+| `kimodo/gesture_nostalgic.npz` | la main ouverte devant elle, paume en l'air, qu'elle regarde | nostalgic |
+| `kimodo/gesture_mischievous.npz` | elle se penche et te pointe du doigt | mischievous |
+
+Pour en ajouter un :
+
+```bash
+# 1. générer quelques essais avec Kimodo (une seule phrase, qui commence par « A person… »), puis ranger le bon,
+#    avec le Python de l'environnement Kimodo
+python frontend/Assets/animations/kimodo/pack.py <essai.npz> gesture_love --prompt "A person…" --seed 1 --takes 3 \
+    --sample 1 --seconds 4.5
+# 2. le passer par l'atelier, comme un FBX, puis le voir sur elle en mouvement (une vidéo, buste et en pied)
+blender --gpu-backend opengl -b frontend/Assets/atelier/mika_rig.blend \
+    --python frontend/Assets/blender/atelier_mika.py -- --only gesture_love
+blender --gpu-backend opengl -b frontend/Assets/atelier/mika_rig.blend \
+    --python frontend/Assets/blender/gesture_review.py -- gesture_love:love
+# 3. une fois accepté : son entrée dans manifest.json, sa ligne dans la table des émotions des deux clients
+```
+
+Trois limites à connaître avant d'en générer d'autres :
+
+- **Kimodo ne bouge pas les doigts** : la main garde une pose détendue. Un poing, un index tendu, un V, des mains
+  repliées bras croisés se demandent à l'atelier (`hands` dans `OVERRIDES` d'`atelier_mika.py`) : la main prend sa
+  forme quand elle se lève, et son poignet peut être ramené là où le geste se lit sur elle (un poing sous le menton,
+  pas devant le visage).
+- **Un geste où la main touche le visage, les hanches ou l'autre main se décale sur elle** : sa tête est plus grande
+  et ses épaules plus étroites que le squelette SOMA, et l'atelier transfère des orientations, pas des contacts.
+  Essayés et écartés pour cela : mains jointes, rire derrière la main, mains sur les hanches, se tenir le bras. On
+  cherche un geste sans contact.
+- **Le cadre du chat est étroit** : il s'arrête aux épaules. Des bras ouverts en grand (« et voilà ») en sortent, on
+  n'en voit que les manches. Un geste se juge donc aussi dans le vrai client, pas seulement sur la vidéo de revue.
+
 ### Réservé v2 (locomotion — ne pas télécharger maintenant)
 
 Walking, Left Turn, Right Turn (**In Place** coché), Sleeping Idle

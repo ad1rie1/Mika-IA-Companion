@@ -354,6 +354,63 @@ def retarget(src, rig, name, smap=None, frames=None, loop=False, travel=False):
     return motion
 
 
+def soma_map():
+    """
+    Le squelette SOMA (77 os) des mouvements de Kimodo : os humanoïde → os source, ou deux os dont on prend le milieu
+    (sa colonne a trois vertèbres et son cou deux, pour deux et un chez Mika). Le premier os d'un doigt est son
+    métacarpe, sauf au pouce.
+    """
+    m = {"hips": "Hips", "spine": ("Spine1", "Spine2"), "chest": "Chest", "neck": ("Neck1", "Neck2"), "head": "Head"}
+    for side, s in (("left", "Left"), ("right", "Right")):
+        m.update({f"{side}Shoulder": f"{s}Shoulder", f"{side}UpperArm": f"{s}Arm", f"{side}LowerArm": f"{s}ForeArm",
+                  f"{side}Hand": f"{s}Hand", f"{side}UpperLeg": f"{s}Leg", f"{side}LowerLeg": f"{s}Shin",
+                  f"{side}Foot": f"{s}Foot", f"{side}Toes": f"{s}ToeBase"})
+        for src, dst in FINGERS.items():
+            first = 1 if src == "Thumb" else 2
+            for i, part in enumerate(("Proximal", "Intermediate", "Distal"), first):
+                m[f"{side}{dst}{part}"] = f"{s}Hand{src}{i}"
+    return m
+
+
+def from_soma(path, rig, name, loop=False, travel=False):
+    """
+    Un mouvement de Kimodo (`animations/kimodo/<clip>.npz`, écrit par `pack.py`) transféré sur Mika. La source donne
+    déjà ce que l'atelier manipule : l'orientation monde de chaque os par rapport à sa pose en T. Reste le repère
+    (Kimodo : X à sa gauche, Y en haut, Z devant ; Blender : X, −Z, Y) et les hanches, à l'échelle de ses jambes.
+    """
+    import numpy as np
+
+    data = np.load(str(path))
+    index = {str(n): i for i, n in enumerate(data["names"])}
+    neutral, rots, hips = data["neutral"], data["rot"], data["hips"]
+
+    def blender(v):
+        return Vector((float(v[0]), -float(v[2]), float(v[1])))
+
+    def delta(t, bone):
+        w, x, y, z = (float(v) for v in rots[t, index[bone]])
+        return Quaternion((w, x, -z, y))
+
+    def middle(a, b):
+        return a.slerp(b, 0.5)
+
+    smap = {h: s for h, s in soma_map().items() if h in rig.hmap}
+    leg = sum(float(np.linalg.norm(neutral[index[a]] - neutral[index[b]]))
+              for a, b in (("LeftLeg", "LeftShin"), ("LeftShin", "LeftFoot")))
+    ratio = leg_length(rig.arm, rig.hmap) / leg
+    # En T, les pieds à plat : le bassin (à l'origine du squelette) est au-dessus du sol de la hauteur de sa cheville
+    # et de sa semelle ; `ground` repose ensuite les semelles de Mika.
+    rest = Vector((0.0, 0.0, -float(neutral[:, 1].min())))
+    out = []
+    for t in range(rots.shape[0]):
+        d = {h: (middle(delta(t, s[0]), delta(t, s[1])) if isinstance(s, tuple) else delta(t, s))
+             for h, s in smap.items()}
+        out.append({"hips": rig.rest_pos["hips"] + (blender(hips[t]) - rest) * ratio, "d": d})
+    motion = Motion(rig, name, out, loop=loop, travel=travel, fps=int(round(float(data["fps"]))))
+    motion.ratio = ratio
+    return motion
+
+
 # --- semelles et appuis ---------------------------------------------------------------------------------------------
 class Soles:
     """
@@ -1059,6 +1116,95 @@ def clear_arms(motion, clearance, margin=0.01, passes=4, spread=6, max_deg=35.0)
         for side, h in by.items():
             left[side] = max(left.get(side, 0.0), round(h[0] * 100, 1))
     return left
+
+
+# Un poing fermé : chaque phalange par rapport à celle d'avant (la première, par rapport à la main droite), en pose T.
+# Relevé sur un vrai poing (gesture_excited, image 93, capture Mixamo) ; la main gauche en est le miroir. Le pouce est
+# replié davantage que sur la prise (mêmes axes, 55°, 60° et 55° au lieu de 38°, 33° et 9°) : tel quel, il longeait
+# l'index, et un poing levé se lisait « pouce en l'air ».
+FIST = {
+    "Thumb": ((0.887, 0.3715, 0.2399, 0.1329), (0.866, 0.0055, -0.0401, -0.4984), (0.887, 0.102, -0.051, -0.4474)),
+    "Index": ((0.7696, -0.0171, -0.6316, -0.0923), (0.6962, -0.0048, -0.7137, -0.0770), (0.7383, -0.0076, -0.6717, -0.0604)),
+    "Middle": ((0.7681, -0.0232, -0.6306, -0.1088), (0.6655, -0.0066, -0.7422, -0.0792), (0.7724, -0.0006, -0.6319, -0.0640)),
+    "Ring": ((0.7256, -0.0156, -0.6770, -0.1218), (0.6451, 0.0052, -0.7602, -0.0776), (0.7836, -0.0042, -0.6194, -0.0492)),
+    "Little": ((0.6600, -0.0558, -0.7284, -0.1753), (0.6094, -0.0055, -0.7890, -0.0783), (0.7594, -0.0189, -0.6483, -0.0516)),
+}
+
+
+def raised(motion, side, low=0.35, high=0.8):
+    """
+    Combien la main de ce côté est levée, image par image (0 → 1) : la hauteur du poignet, de `low` à `high` de sa
+    course dans le geste, étalée sur un quart de seconde (une main qui monte vite passerait de 0 à 1 en trois images).
+    """
+    rig = motion.rig
+    hand = f"{side}Hand"
+    zs = [rig.joints(frame, (hand,))[hand].z for frame in motion.frames]
+    lo, span = min(zs), max(zs) - min(zs)
+    if span < 0.05:
+        return [0.0] * len(zs)
+    weights = []
+    for z in zs:
+        u = max(0.0, min(1.0, ((z - lo) / span - low) / (high - low)))
+        weights.append(u * u * (3 - 2 * u))
+    n, reach = len(weights), max(1, round(motion.fps * 0.13))
+    for _ in range(2):
+        weights = [sum(weights[min(n - 1, max(0, i + k))] for k in range(-reach, reach + 1)) / (2 * reach + 1)
+                   for i in range(n)]
+    return weights
+
+
+def clench(motion, side, weights, amount=1.0, straight=None):
+    """
+    La main se ferme, au poids de chaque image (`raised` : quand elle se lève) : en poing (`amount` 1), ou à demi ; les
+    doigts de `straight` se tendent au lieu de se replier, chacun écarté de tant de degrés vers le pouce (l'index
+    seul : elle pointe du doigt ; l'index et le majeur écartés : un V). Un mouvement de Kimodo ne bouge pas les
+    doigts : ils gardent une pose détendue, et un avant-bras levé main ouverte se lit comme un salut, pas comme une
+    résolution. On mélange phalange par phalange (chacune par rapport à la précédente) : d'un bloc, la dernière, qui
+    tourne de plus d'un demi-tour, se fermerait à l'envers. Rend le nombre d'images où la main est fermée autant que
+    demandé.
+    """
+    rig = motion.rig
+    hand = f"{side}Hand"
+    straight = straight or {}
+    closed = 0
+    for frame, raw in zip(motion.frames, weights):
+        w = raw * amount
+        if w <= 1e-4:
+            continue
+        closed += raw > 0.95
+        d = frame["d"]
+        for finger, locals_ in FIST.items():
+            before, after = Quaternion(), Quaternion()
+            for part, q in zip(("Proximal", "Intermediate", "Distal"), locals_):
+                h = f"{side}{finger}{part}"
+                if h not in rig.hmap:
+                    break
+                fist = Quaternion(q) if side == "right" else Quaternion((q[0], q[1], -q[2], -q[3]))
+                if finger in straight:
+                    # en pose T la main est à plat, le pouce devant : écarter un doigt, c'est le tourner autour de Z
+                    spread = math.radians(straight[finger]) * (1.0 if side == "right" else -1.0)
+                    fist = Quaternion((0.0, 0.0, 1.0), spread) if part == "Proximal" else Quaternion()
+                rel = d[hand].inverted() @ d[h] if h in d else before.copy()
+                local = before.inverted() @ rel
+                before = rel
+                after = after @ local.slerp(fist, w)
+                d[h] = d[hand] @ after
+    return closed
+
+
+def shift_hand(motion, side, weights, offset):
+    """
+    Le poignet de ce côté déplacé de `offset` (m, repère de Mika : X à sa gauche, −Y devant elle, Z en haut), au poids
+    de chaque image ; la main garde son orientation, le bras suit (IK). Sa tête est plus grande que celle du squelette
+    d'origine : une main levée à hauteur d'épaule sur lui arrive devant son visage à elle.
+    """
+    rig = motion.rig
+    hand = f"{side}Hand"
+    move = Vector(offset)
+    for frame, w in zip(motion.frames, weights):
+        if w <= 1e-4:
+            continue
+        two_bone(frame, rig, side, rig.joints(frame, (hand,))[hand] + move * w, limb="arm")
 
 
 def knee_flex(frame, rig, side):

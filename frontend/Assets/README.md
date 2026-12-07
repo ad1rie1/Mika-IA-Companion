@@ -10,7 +10,7 @@ client prend ce qu'il lui faut, à l'endroit que dit le tableau.
 |---|---|---|
 | `models/` | `default.vrm` (la VRM achetée, non versionnée), `mika-libre.vrm` (le modèle libre, ADR 0252), `room.glb` | le client web en développement (`/ext/models/`, `frontend/Web/tools/extAssets.ts`), le mandataire en service (`backend/deploy/README.md`), `frontend/Android/tools/vrm_mobile.py` |
 | `atelier/` | l'atelier d'animation : `mika_rig.blend` (non versionné), `motions/*.json.gz` (versionnés), les relevés `*_layout.json` et `desk_plan.json`, `held/`, `previews/` (non versionné) | `blender/atelier_*.py`, `blender/portraits.py`, `blender/portrait_loops.py` |
-| `animations/` | les clips sources (Mixamo), `manifest.json`, et `atelier/`, un lien vers `../atelier/motions/` | `blender/atelier_mika.py`, `blender/atelier_audit.py` |
+| `animations/` | les clips sources (Mixamo en FBX, Kimodo dans `kimodo/`, ADR 0353), `manifest.json`, et `atelier/`, un lien vers `../atelier/motions/` | `blender/atelier_mika.py`, `blender/atelier_audit.py` ; le manifeste, par les deux clients |
 | `mocap/` | des clips de la base CMU, en FBX (provenance et licence dans son `README.md`) | `blender/atelier_mika.py`, `blender/atelier_audit.py` |
 | `objects/`, `textures/`, `room.blend` | la chambre : un `.blend` par objet, ses textures, la scène entière | `blender/build_*.py`, `blender/run_final.py` |
 | `blender/` | les scripts (Blender 5.x, module VRM « blender_org.vrm ») | |
@@ -27,6 +27,20 @@ blender -b frontend/Assets/atelier/mika_rig.blend --python frontend/Assets/blend
 ```
 
 `blender/portrait_loops.py` fait les clips du labo de l'avatar (`frontend/Android/avatar-lab/out/`).
+
+## Voir un geste sur elle
+
+`blender/gesture_review.py` rend un mouvement de `atelier/motions/` en entier, sur elle habillée, avec le visage de
+l'émotion qui le déclenche, en buste (le cadre des portraits) et en pied, côte à côte dans une vidéo
+(`atelier/previews/revue/<clip>.mp4`, non versionnée). C'est le contrôle d'un geste avant de le brancher (ADR 0353) ;
+le chat web cadre plus serré, aux épaules : un geste aux bras écartés se confirme aussi dans le client.
+
+```bash
+blender --gpu-backend opengl -b frontend/Assets/atelier/mika_rig.blend \
+    --python frontend/Assets/blender/gesture_review.py -- gesture_love:love gesture_scared:scared [--scale 50] [--step 1]
+```
+
+`--gpu-backend opengl` : en arrière-plan, le rendu Vulkan de Blender 5.3 plante à la compilation des shaders.
 
 ## La licence du modèle
 

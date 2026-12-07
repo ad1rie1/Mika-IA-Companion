@@ -26,7 +26,8 @@ fatiguée et s'endort la nuit (lumière bleue, « z », étoiles en thème sombr
   conversation en cours ; plusieurs bulles d'un coup sont un rattrapage, sauf celles d'une même réponse (ADR 0112).
 - **Une seule horloge** (`Utterance`) montre la bulle et anime sa bouche : elles ne peuvent pas se décaler. Rien de
   cela ne vient du serveur.
-- **Une parole déclenche un geste ; une humeur qui dérive ne change que la posture** (ADR 0067).
+- **Une parole déclenche un geste ; une humeur qui dérive ne change que la posture** (ADR 0067). D'où viennent
+  ses gestes, et ce qui en fait entrer un dans la table des émotions : ADR 0353.
 - **Un seul élément d'elle à l'écran** : son visage dans la barre du haut ne paraît que si sa fenêtre est rangée ou
   absente (avatar coupé, mode pro), comme sur le web (ADR 0338).
 - **Elle ne se dessine que la vue visible**, à une cadence plafonnée, à demi-cadence rangée contre le bord (`maxFps`).

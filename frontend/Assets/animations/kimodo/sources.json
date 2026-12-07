@@ -1,0 +1,122 @@
+{
+  "gesture_curious": {
+    "model": "Kimodo-SOMA-RP-v1.1",
+    "prompt": "A person standing leans forward with the hands behind the back and tilts the head to the side looking closely at something with curiosity, then straightens up.",
+    "seed": 1,
+    "takes": 3,
+    "sample": 0,
+    "seconds": 4.5,
+    "frames": [
+      0,
+      135
+    ]
+  },
+  "gesture_determined": {
+    "model": "Kimodo-SOMA-RP-v1.1",
+    "prompt": "A person standing makes a fist with the right hand and holds it up in front of the shoulder while nodding firmly, then lowers the arm.",
+    "seed": 1,
+    "takes": 3,
+    "sample": 2,
+    "seconds": 4.5,
+    "frames": [
+      0,
+      135
+    ]
+  },
+  "gesture_dreamy": {
+    "model": "Kimodo-SOMA-RP-v1.1",
+    "prompt": "A person stands with the hands clasped behind the back, swaying gently from side to side and looking up dreamily.",
+    "seed": 1,
+    "takes": 3,
+    "sample": 0,
+    "seconds": 8.0,
+    "frames": [
+      0,
+      180
+    ]
+  },
+  "gesture_hopeful": {
+    "model": "Kimodo-SOMA-RP-v1.1",
+    "prompt": "A person standing bounces lightly on the toes with both fists held up at shoulder height in eager anticipation, then relaxes.",
+    "seed": 1,
+    "takes": 3,
+    "sample": 0,
+    "seconds": 4.5,
+    "frames": [
+      0,
+      135
+    ]
+  },
+  "gesture_jealous": {
+    "model": "Kimodo-SOMA-RP-v1.1",
+    "prompt": "A person stands with the arms crossed over the chest and turns the head away to the side, sulking.",
+    "seed": 1,
+    "takes": 3,
+    "sample": 0,
+    "seconds": 8.0,
+    "frames": [
+      0,
+      180
+    ]
+  },
+  "gesture_love": {
+    "model": "Kimodo-SOMA-RP-v1.1",
+    "prompt": "A person standing places the right hand on the heart and tilts the head tenderly, then lowers the arm.",
+    "seed": 1,
+    "takes": 3,
+    "sample": 1,
+    "seconds": 4.5,
+    "frames": [
+      0,
+      135
+    ]
+  },
+  "gesture_mischievous": {
+    "model": "Kimodo-SOMA-RP-v1.1",
+    "prompt": "A person standing leans forward and points straight ahead with the right index finger playfully, then pulls the hand back.",
+    "seed": 1,
+    "takes": 3,
+    "sample": 1,
+    "seconds": 4.5,
+    "frames": [
+      0,
+      99
+    ]
+  },
+  "gesture_nostalgic": {
+    "model": "Kimodo-SOMA-RP-v1.1",
+    "prompt": "A person standing slowly holds the right hand out in front at waist height with the palm up and looks down at it, then slowly lowers the arm.",
+    "seed": 1,
+    "takes": 3,
+    "sample": 1,
+    "seconds": 4.5,
+    "frames": [
+      0,
+      135
+    ]
+  },
+  "gesture_proud": {
+    "model": "Kimodo-SOMA-RP-v1.1",
+    "prompt": "A person standing raises the right index finger up next to the shoulder and tilts the head playfully, then lowers the arm.",
+    "seed": 1,
+    "takes": 3,
+    "sample": 1,
+    "seconds": 4.5,
+    "frames": [
+      0,
+      135
+    ]
+  },
+  "gesture_scared": {
+    "model": "Kimodo-SOMA-RP-v1.1",
+    "prompt": "A person standing takes a small step back in fear with the hands held up near the shoulders, then calms down.",
+    "seed": 1,
+    "takes": 3,
+    "sample": 0,
+    "seconds": 4.5,
+    "frames": [
+      0,
+      135
+    ]
+  }
+}

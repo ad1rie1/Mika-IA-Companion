@@ -342,6 +342,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0340 — Dans le chat de l'app Android, Mika vit dans une fenêtre flottante
 - 0350 — Le portrait sans à-coup, et une bouche qui se referme au repos
 - 0352 — Sur le web aussi, elle respire et son corps vit entre les mouvements
+- 0353 — Les gestes qui lui manquent sont générés en local, puis passés par l'atelier
 
 ## La console et l'exploitation
 
