@@ -405,7 +405,7 @@ class Kernel:
         return EpisodeRequest(
             kind=self.deps.reply_kind, target=data.handle, trigger=trigger, reply_to=seq,
             message=data.text.text or "", typed_chars=data.typed_chars, priority=0, channel=data.channel,
-            room=data.room, mode=data.mode, strand=data.strand,
+            room=data.room, mode=data.mode, strand=data.strand, terminal=data.terminal,
         )
 
     async def interpret(self, seq: int, correlation: str) -> None:

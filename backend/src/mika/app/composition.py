@@ -38,7 +38,7 @@ from mika.faculties.self import SELF, load, persona_for
 from mika.faculties.shares import SHARES
 from mika.faculties.social import SOCIAL
 from mika.faculties.transcript import TRANSCRIPT, asked_effort
-from mika.kernel.episode import EpisodeMode, EpisodePolicy
+from mika.kernel.episode import EpisodeMode, EpisodePolicy, EpisodeScope
 from mika.kernel.events import Origin
 from mika.kernel.faculty import Faculty
 from mika.kernel.frame import Audience, Frame
@@ -46,6 +46,7 @@ from mika.kernel.guards import Guard
 from mika.kernel.registry import ArbitrationPolicy
 from mika.plugins.agenda import AGENDA
 from mika.plugins.bastion import BASTION
+from mika.plugins.bastion.presence import terminal_scope
 from mika.plugins.bench import BENCH
 from mika.plugins.camera import CAMERA
 from mika.plugins.contacts import CONTACTS
@@ -163,9 +164,11 @@ READING = (
     # ce qu'elle fait : ses buts, ses projets, ses réveils, ce qu'elle prépare pour sa propriétaire
     "goals", "projects", "wake_reports", "drafts", "teams_drafts", "phone_offers",
     # ce qui est en cours avec la personne en face : ce que ses apps et ses services ont rendu, ce qu'elle a fait sur
-    # ses machines (ADR 0333), ses commandes avec le réseau dans son établi (ADR 0335), ses dessins, ce qu'elle lui a
-    # envoyé, ce qu'elle a proposé dans ses agendas (ADR 0309), ce qu'elle lui a promis
-    "app_calls", "services", "servers", "bench_network", "dessins", "sent_files", "agenda_writes", "promises",
+    # ses machines (ADR 0333) et le terminal du fil de l'une (ADR 0343), ses commandes avec le réseau dans son établi
+    # (ADR 0335), ses dessins, ce qu'elle lui a envoyé, ce qu'elle a proposé dans ses agendas (ADR 0309), ce qu'elle
+    # lui a promis
+    "app_calls", "services", "servers", "terminal", "bench_network", "dessins", "sent_files", "agenda_writes",
+    "promises",
     # la personne en face : qui, ce qui vous lie, ce qu'elle en sait, sa vie, sa journée — ce qu'elle n'en sait pas
     # encore, puis ce que disent ses agendas (ADR 0309) —, les gens qu'on nomme
     "who", "crossed", "register", "stance", "about_person", "life", "their_day", "agenda_day", "acquainted",
@@ -307,6 +310,13 @@ def arbitration() -> ArbitrationPolicy:
     )
 
 
+def reply_scope(frame: Frame, req: Any, audience: Audience | None = None) -> EpisodeScope:
+    """Ce qu'une réponse tient en plus de sa politique (``pipeline.ScopeOf``) : l'atelier du projet de son fil pro
+    (ADR 0336), et les outils du bastion dans le fil d'une machine (ADR 0343)."""
+    held = (strand_scope(frame, req, audience), terminal_scope(frame, req, audience))
+    return EpisodeScope(in_hand=frozenset().union(*(h.in_hand for h in held)))
+
+
 def deps(**kw: Any) -> KernelDeps:
     """Les dépendances du noyau pour cette composition ; horloge, magasin,
     identifiants et passerelle sont fournis par l'appelant (serveur ou
@@ -330,8 +340,9 @@ def deps(**kw: Any) -> KernelDeps:
         "modes": modes(),
         # l'effort de réflexion que la personne a forcé dans sa conversation ou son fil de travail (ADR 0287)
         "effort": asked_effort,
-        # ce qu'une réponse tient en plus de sa politique : l'atelier du projet de son fil pro (ADR 0336)
-        "scope": strand_scope,
+        # ce qu'une réponse tient en plus de sa politique : l'atelier du projet de son fil pro (ADR 0336), les outils
+        # du bastion dans le fil d'une machine (ADR 0343)
+        "scope": reply_scope,
         "reply_kind": Kind.REPLY,
         "reply_wait": _reply_wait,
         "lanes": LANES,

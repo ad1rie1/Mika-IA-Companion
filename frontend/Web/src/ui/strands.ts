@@ -121,13 +121,15 @@ export const COMMANDS: readonly { usage: string; words: readonly string[]; help:
 /**
  * Une commande tapée dans le champ (`/renommer Devis IN`), ou `null` pour un
  * message ordinaire. Un `//` en tête échappe : le message part avec un seul
- * `/`, sans être lu comme une commande.
+ * `/`, sans être lu comme une commande. Un chemin en tête
+ * (`/var/log/syslog est plein ?`, `/etc/nginx.conf`) est un message.
  */
 export function parseCommand(text: string): StrandCommand | null {
   const typed = text.trim();
   if (!typed.startsWith("/") || typed.startsWith("//")) return null;
   const body = typed.slice(1);
   const head = body.split(/\s+/, 1)[0];
+  if (/[/.]/.test(head)) return null;
   const arg = body.slice(head.length).trim();
   switch (head.toLowerCase()) {
     case "clear":

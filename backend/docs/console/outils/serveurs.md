@@ -22,7 +22,9 @@ son entrée du coffre, jamais par une valeur ; ni mot de passe, ni clé, ni ce q
   une action du plugin, confirmée, auditée à son nom. Il ne donne aucun accès, sauf le réseau local qu'il ouvre
   (ADR 0331) ; il ne confirme pas une clé d'hôte (son propriétaire seul).
 - **Seul le propriétaire décide** d'un accord sur sa machine : la file À valider montre la demande à l'opérateur, dit
-  qui décide, et ne lui offre « Accorder 30 min » que sur ses propres machines.
+  qui décide, et ne lui offre « Accorder 30 min » que sur ses propres machines. Ce qu'elle tape dans le shell d'une
+  personne (ADR 0343), c'est cette personne qui en décide, pas le propriétaire, jamais pour 30 min : la file et la
+  fiche de la personne le disent (« attend l'accord de » elle), et la session nommée est celle où elle tape.
 - **Le tableau d'une machine se règle par son propriétaire** : dans Réglages › Droits › Serveurs, « régler » sur les
   siennes, « lire » sur celles des autres. Une ligne ne dépasse jamais le niveau de la machine ; baisser la ligne par
   défaut baisse ce niveau ; rien ne le monte d'ici.

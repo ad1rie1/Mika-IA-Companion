@@ -2,10 +2,12 @@
 machine « Sur accord » (``bastion.run``), une commande sensible (``bastion.sensitive``), une procédure proposée
 (``bastion.propose``, dans l'historique : elle n'a pas de carte).
 
-- **Qui décide** (``deciders``) : une carte du bastion ne se décide que par le propriétaire de la machine (ADR 0331).
+- **Qui décide** (``deciders``) : une carte du bastion ne se décide que par le propriétaire de la machine (ADR 0331) ;
+  ce qu'elle tape dans le shell d'une personne, par cette personne (``decider_key``, ADR 0343).
   Pour un opérateur qui ne l'est pas, la file la montre en lecture seule (« Attend Léa ») : il peut au plus l'arrêter
   (``inspector/pages/actions.py::approve``). Il ne décide jamais un accord à la place du propriétaire.
-- **Ce qu'il peut décider en plus** (``choices``) : sur une commande qui n'est pas sensible, « Accorder 30 min »
+- **Ce qu'il peut décider en plus** (``choices``) : sur une commande qui n'est pas sensible ni tapée dans un shell,
+  « Accorder 30 min »
   (``bastion.accorder_30_min``), à côté d'« Approuver » et de « Refuser » — seulement à son propriétaire (l'action le
   revérifie : ``plugins/bastion/actions.py::waiting_for``).
 - **Sa source** (``sources``) : la machine (sa fiche), la session sur laquelle elle rebondit, la procédure, la personne
@@ -20,7 +22,7 @@ from typing import Any
 from mika.app.domains.domain import QueuePart
 from mika.app.handmade.approval_sources import Concern, arg
 from mika.contracts import identity as identity_c
-from mika.contracts.bastion import PROPOSE, RUN, SENSITIVE
+from mika.contracts.bastion import OP_TYPE, PROPOSE, RUN, SENSITIVE, decider_key
 from mika.inspector.pages.subjects import subject_url
 from mika.inspector.ui import UI
 from mika.plugins.bastion.inspect import KIND, SESSION_KIND, machine_key, name_of, store_of, viewer
@@ -37,8 +39,8 @@ def _short(frame: Any, person: str) -> str:
 
 def decider(ui: UI, args: Mapping[str, Any], handle: str) -> str:
     """Qui décide d'une carte du bastion, quand ce n'est pas l'opérateur ``handle`` : le prénom du propriétaire de la
-    machine ; vide quand l'opérateur l'est (il décide comme propriétaire)."""
-    owner = _owner(args)
+    machine (de la personne dont c'est le shell, pour ce qu'elle y tape) ; vide quand l'opérateur l'est."""
+    owner = decider_key(args)
     frame = ui.kernel.mind.frame()
     me = person_key(str(frame.get(identity_c.PERSON(handle)) or handle)) if handle else ""
     if not owner or owner == me:
@@ -49,7 +51,7 @@ def decider(ui: UI, args: Mapping[str, Any], handle: str) -> str:
 def choices(ui: UI, args: Mapping[str, Any], handle: str) -> list[tuple[str, Mapping[str, Any], str]]:
     """« Accorder 30 min », à côté d'« Approuver » et de « Refuser » — pour le propriétaire de la machine seul, et
     jamais sur une commande sensible (``deciders`` n'y mène pas : sa capacité seule l'offre)."""
-    if decider(ui, args, handle):
+    if decider(ui, args, handle) or arg(args, "op") == OP_TYPE:
         return []
     return [("bastion.accorder_30_min", {}, "Accorder 30 min")]
 
@@ -65,7 +67,8 @@ def sources(ui: UI, args: Mapping[str, Any]) -> list[tuple[str, str]]:
         out.append((f"La machine « {m.name} »", subject_url(KIND, machine_key(m))))
     via = arg(args, "via_session")
     if via.isdigit() and int(via) and len(via) <= 18:
-        out.append((f"La session n° {via}, où elle rebondit", subject_url(SESSION_KIND, via)))
+        where = "où elle tape" if arg(args, "op") == OP_TYPE else "où elle rebondit"
+        out.append((f"La session n° {via}, {where}", subject_url(SESSION_KIND, via)))
     procedure = arg(args, "procedure")
     if m is not None and procedure.isdigit() and int(procedure):
         out.append(("Ses procédures", subject_url(KIND, machine_key(m), "procedures")))

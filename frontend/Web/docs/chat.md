@@ -83,6 +83,9 @@ opératrice, le mode pro en plus. C'est l'écran d'accueil (`#chat`).
 ## Pour une opératrice
 
 - « Pro » (ADR 0116) : ses outils en direct, une bulle en Markdown ; les fils de travail et leurs commandes
-  (`strands.ts`, ADR 0164).
+  (`strands.ts`, ADR 0164 ; un chemin en tête, `/var/log/…`, est un message, et une commande inconnue garde ce qui est
+  tapé). Une carte du bastion `op: "taper"` dit qu'elle tape dans ton shell (`docs/serveurs.md`). Le fil d'une machine se parle aussi depuis son terminal, sur la même connexion (ADR 0343,
+  `docs/serveurs.md`) : un fil relu pour lui n'éteint pas « Mika écrit… », une réponse dans un fil qu'on ne regarde
+  pas le fait relire à son ouverture, et « Ouvrir dans le Chat » y mène (`ChatScreen.openStrand`).
 - 👍/👎 et ce qu'elle aurait dû dire (ADR 0113) ; « pourquoi ? » mène à « Pourquoi a-t-elle dit ça ? » dans la
   console. « Tout accepter » (ADR 0170), retenu par l'onglet du navigateur seulement.

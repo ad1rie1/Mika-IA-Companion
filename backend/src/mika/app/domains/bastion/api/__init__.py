@@ -2,8 +2,9 @@
 lui partage, rien d'un autre. Lire (``read.py`` : la liste et « À voir », une machine, les sessions, une session, son
 écran, la recherche dans les commandes, les accords, les réglages communs), écrire (``write.py`` : une machine, ses
 comptes, sa clé d'hôte, ses commandes sensibles, ses partages ; fermer une session), les procédures et les accords
-(``procedures.py``), le terminal (``terminal.py`` : un WebSocket). Ce qu'une personne a des serveurs, et ce qu'elle
-peut en faire : ``reach.py``.
+(``procedures.py``), le terminal (``terminal.py`` : un WebSocket ; ce qu'il comprend de son écran : ``screen.py``), le
+fil d'une machine (``strand.py``, ADR 0343). Ce qu'une personne a des serveurs, et ce qu'elle peut en faire :
+``reach.py``.
 
 Aucune réponse ni aucune trame ne porte un secret : un compte nomme son entrée du coffre, une commande et un écran
 sont rangés masqués. Le contrat : ``docs/protocole-moi/serveurs.md`` (§ 17) et sa sous-fiche du terminal. Pas de
@@ -14,7 +15,7 @@ from __future__ import annotations
 
 from starlette.routing import BaseRoute
 
-from mika.app.domains.bastion.api import procedures, read, terminal, write
+from mika.app.domains.bastion.api import procedures, read, strand, terminal, write
 from mika.app.me.api import MeApiBase
 
 PATH = "/serveurs"
@@ -32,7 +33,7 @@ def routes(api: MeApiBase) -> list[BaseRoute]:
         r(PATH + "/machines/creer", write.create, write=True),
         r(MACHINE, read.machine), r(MACHINE + "/sessions", read.machine_sessions),
         r(MACHINE + "/modifier", write.edit, write=True), r(MACHINE + "/niveau", write.level, write=True),
-        r(MACHINE + "/supprimer", write.delete, write=True),
+        r(MACHINE + "/supprimer", write.delete, write=True), r(MACHINE + "/fil", strand.bind, write=True),
         r(MACHINE + "/comptes/creer", write.account_create, write=True),
         r(ACCOUNT + "/modifier", write.account_edit, write=True),
         r(ACCOUNT + "/supprimer", write.account_delete, write=True),

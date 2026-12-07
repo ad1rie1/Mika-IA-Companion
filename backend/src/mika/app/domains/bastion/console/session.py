@@ -33,7 +33,16 @@ from mika.app.handmade.subjects.parts import STYLES as FICHE_STYLES
 from mika.app.handmade.subjects.parts import texts
 from mika.inspector.ui import UI, Overview, env
 from mika.plugins.bastion.inspect import READ_MAX, session_of
-from mika.ports.bastion import GRANT_CARD, GRANT_PROCEDURE, GRANT_THIRTY, HER, ON_SESSION, SPOTTED, Session
+from mika.ports.bastion import (
+    GRANT_CARD,
+    GRANT_PROCEDURE,
+    GRANT_THIRTY,
+    GRANT_TRUST,
+    HER,
+    ON_SESSION,
+    SPOTTED,
+    Session,
+)
 from mika.ports.ssh import ROUTE_SERVER
 
 STYLES = (*FICHE_STYLES, "handmade/person.css", "handmade/serveurs.css")
@@ -249,7 +258,7 @@ class SessionFiche(Overview):
 
 #: comment ses commandes ont été accordées, en mots (``ports/bastion.py::GRANTS``)
 GRANT_WORDS = {GRANT_CARD: "sur une carte", GRANT_THIRTY: "pendant 30 min accordées",
-               GRANT_PROCEDURE: "une procédure validée"}
+               GRANT_PROCEDURE: "une procédure validée", GRANT_TRUST: "« Tout accepter » dans son terminal"}
 
 
 def _remembered(r: Read, sessions: Sequence[int]) -> list[dict[str, str]]:

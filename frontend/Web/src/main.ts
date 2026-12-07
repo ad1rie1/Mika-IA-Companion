@@ -19,6 +19,7 @@ import "./styles/ecrans/agenda.css";
 import "./styles/ecrans/apps.css";
 import "./styles/ecrans/coffre.css";
 import "./styles/ecrans/serveurs.css";
+import "./styles/ecrans/serveurs-chat.css";
 import "./styles/app.css";
 
 import { API_BASE, logout, whoami, WS_URL, type AuthState } from "./network/api";
@@ -117,8 +118,10 @@ function startApp(state: AuthState, loginRoot: HTMLElement, appRoot: HTMLElement
   shell.register(contactsScreen(shell, { ask }));
   // le Coffre, après Contacts (ADR 0329) ; sur un téléphone, sous « Plus »
   shell.register(coffreScreen(shell));
-  // Serveurs, après le Coffre (ADR 0331) ; sur un téléphone, sous « Plus »
-  shell.register(serveursScreen(shell));
+  // Serveurs, après le Coffre (ADR 0331) ; sur un téléphone, sous « Plus ». Le fil de chaque machine passe par la
+  // connexion du chat, et « Ouvrir dans le Chat » y mène (ADR 0343)
+  const serveurs = serveursScreen(shell, { openStrand: (id) => chat.openStrand(id) });
+  shell.register(serveurs.def);
   shell.register(carteScreen(shell, { ask }));
   shell.register(parametresScreen(shell));
   shell.start();
@@ -143,6 +146,7 @@ function startApp(state: AuthState, loginRoot: HTMLElement, appRoot: HTMLElement
       if (d.status === "unauthorized" && !leaving) void unauthorized();
     });
     chat.bind(ws);
+    serveurs.bind(ws);
     // le direct (ADR 0308) : `changed`, et chaque ouverture, la première comprise, fait tout relire
     live.bind(ws);
     ws.connect();

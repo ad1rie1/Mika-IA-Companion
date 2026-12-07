@@ -10,6 +10,11 @@
  *
  * Écarts à la maquette, voulus par les ADR : une commande sensible n'a jamais « Accorder 30 min » (les choix de la
  * demande le disent) ; seul le propriétaire de la machine décide d'une demande de Mika.
+ *
+ * Pour une opératrice, le panneau « Mika » est le fil de travail de la machine (ADR 0343, `strandPanel.ts`, dessiné par
+ * `strandView.ts`) : elle y parle en mode pro, lit ton écran et tape dans ton shell. Ici, ce que le terminal en montre :
+ * la ligne qu'elle tape marquée « Mika » (`typing`), « Mika a lu ton écran » (`read`), « Demander à Mika » sur une
+ * sélection, Injecter quand ton shell demande un mot de passe pendant sa commande. Les autres gardent le panneau d'avant.
  */
 import {
   decideAccord,
@@ -23,14 +28,20 @@ import {
   type PanelLine,
   type ServerLevel,
   type TerminalIn,
+  type TerminalMika,
   type TerminalOut,
 } from "../../api/servers";
 import { mikaAvatar } from "../../mika/face";
 import { $, h, on } from "../../shell/dom";
-import { closeMenu, openMenu, toast, type MenuItem } from "../../shell/float";
+import { closeMenu, closeModal, openMenu, openModal, toast, type MenuItem } from "../../shell/float";
 import { ico } from "../../shell/icons";
 import { confirmModal, copyText, remaining, toastFailure } from "../../shared/kit";
+import { parseCommand, STRAND_DESCRIPTION_MAX, STRAND_TITLE_MAX, type StrandCommand } from "../../ui/strands";
+import { MAX_MESSAGE_CHARS } from "../chat/composer";
 import { sshTypeWords } from "../coffre/view";
+import { commandAbove, passwordPrompt, quoteOf, readAtOf, readyStrand, typingOf, type PasswordPrompt, type Quote, type Typing } from "./strand";
+import type { MachineThread, StrandPanel, ThreadChange } from "./strandPanel";
+import * as chatView from "./strandView";
 import type { Screen } from "./xterm";
 import { accordCommand, accordVerb, connects, durationWords, hhmm, levelOf, machineHash, sysLine, terminalHash } from "./words";
 
@@ -51,7 +62,16 @@ export interface TerminalHost {
   connectable(): Array<{ id: number; name: string; key: string; pending: boolean }>;
   /** Une session s'est ouverte ou fermée, une demande a été décidée : relire ce qui en dépend. */
   touched(): void;
+  /** Le fil de chaque machine (ADR 0343), pour une opératrice ; `null` : le panneau d'avant. */
+  readonly chat: StrandPanel | null;
+  /** « Ouvrir dans le Chat » : le Chat en mode pro sur ce fil. */
+  openStrand(id: string): void;
 }
+
+/** L'étiquette « ✦ Mika » posée au bout de la ligne qu'elle tape : sa largeur, en cellules. */
+const TAG_CELLS = 7;
+/** Le fond de sa ligne : le rose de la maquette fondu dans le fond du terminal (une décoration ne prend que `#RRGGBB`). */
+const HER_LINE_BG = "#1f1921";
 
 let SCREEN_MODULE: Promise<typeof import("./xterm")> | null = null;
 
@@ -75,7 +95,26 @@ class Tab {
   readonly panel = new Map<number, PanelLine & { seen: number }>();
   accords: Accord[] = [];
   deciding = new Set<number>();
-  mika: { level: ServerLevel; level_label: string; cut: boolean } | null = null;
+  mika: TerminalMika | null = null;
+  /** Sa commande dans ton shell (`typing`), l'invite d'un mot de passe pendant qu'elle la tape, sa dernière lecture. */
+  typing: Typing | null = null;
+  password: PasswordPrompt | null = null;
+  readAt = 0;
+  /** Le compte de la session est réservé aux personnes ; ceux de la machine qui le sont. */
+  peopleOnly = false;
+  peopleAccounts = new Set<number>();
+  /** Le serveur ne connaît pas le chat du terminal, ou le lien du fil a été refusé : le panneau d'avant. */
+  chatOff = false;
+  /** Le champ du fil de cet onglet : la citation de son écran, ce qui est tapé (un message porte son terminal). */
+  quote: Quote | null = null;
+  draft = "";
+  /** Injecter depuis la carte du mot de passe : `sent` parti, `done` tapé sans Entrée (jusqu'à la sortie suivante). */
+  injecting: "" | "sent" | "done" = "";
+  /** La dernière commande dont la ligne est marquée « Mika ». */
+  private marked = 0;
+  /** « Demander à Mika », posé sur l'écran quand du texte y est sélectionné. */
+  readonly ask: HTMLButtonElement;
+  pointerY = 0;
   /** Ce que la fiche de la machine en disait à l'ouverture : son adresse, le niveau de Mika (avant `ready`). */
   address = "";
   levelHint: ServerLevel | "" = "";
@@ -96,6 +135,18 @@ class Tab {
     this.id = id;
     this.host = document.createElement("div");
     this.host.className = "sv-screen sv-xterm";
+    this.ask = document.createElement("button");
+    this.ask.type = "button";
+    this.ask.className = "svc-ask";
+    this.ask.hidden = true;
+    this.ask.innerHTML = `${mikaAvatar("xs", "on")}Demander à Mika`;
+    // la sélection reste : le bouton ne prend pas le focus de l'écran
+    this.ask.addEventListener("mousedown", (e) => e.preventDefault());
+    this.ask.addEventListener("click", () => this.owner.quote(this));
+    this.host.append(this.ask);
+    this.host.addEventListener("mousemove", (e) => {
+      this.pointerY = e.clientY - this.host.getBoundingClientRect().top;
+    }, { capture: true, passive: true });
   }
 
   /** L'écran xterm : chargé à la première fois que l'onglet paraît, puis la connexion. */
@@ -112,6 +163,7 @@ class Tab {
       this.screen.term.open(this.host);
       this.screen.term.onData((data) => this.send({ type: "input", data }));
       this.screen.term.onResize(({ cols, rows }) => this.send({ type: "resize", cols, rows }));
+      this.screen.term.onSelectionChange(() => this.owner.selectionChanged(this));
       this.observer = new ResizeObserver(() => this.fit());
       this.observer.observe(this.host);
       this.fit();
@@ -166,7 +218,14 @@ class Tab {
     const term = this.screen?.term;
     switch (f.type) {
       case "output":
-        term?.write(f.data);
+        // injecté puis Entrée : la sortie qui suit rend la carte du mot de passe à ce que montre l'écran
+        if (this.injecting === "done") {
+          this.injecting = "";
+          this.owner.paintPanel(this);
+        }
+        // pendant qu'elle tape, la ligne du curseur peut devenir l'invite d'un mot de passe
+        if (term && this.typing?.state === "typing") term.write(f.data, () => this.spotPassword());
+        else term?.write(f.data);
         return;
       case "host_key":
         this.phase = "cle";
@@ -185,20 +244,31 @@ class Tab {
         this.mika = f.mika;
         this.account = f.account.id;
         this.user = f.account.user;
+        this.peopleOnly = this.peopleAccounts.has(f.account.id);
         term?.write(sysLine(`Connecté ${f.via ? `par rebond via ${f.via.name}` : "par le serveur"} · clé d'hôte vérifiée · compte ${f.account.user}`));
         this.send({ type: "entries" });
         this.fit();
+        this.owner.opened(this, readyStrand(f));
         this.owner.paint();
         this.owner.host.touched();
-        if (this.owner.isActive(this)) term?.focus();
+        if (this.owner.isActive(this) && !this.owner.composing()) term?.focus();
         return;
       case "entries":
         this.entries = f.items;
         if (this.menuFor?.isConnected) this.owner.injectMenu(this, this.menuFor);
         this.menuFor = null;
+        // la carte du mot de passe nomme l'entrée qu'elle injecterait
+        if (this.password) this.owner.paintPanel(this);
         return;
       case "injected":
-        toast(`Injecté : « ${f.name} » · l'enregistrement note le nom, jamais la valeur`, { ico: "key", duration: 3600 });
+        // la valeur est tapée sans Entrée : la carte le dit, et n'offre plus d'injecter une seconde fois
+        if (this.injecting === "sent" || (this.password && this.typing?.state === "typing")) {
+          this.injecting = "done";
+          this.owner.paintPanel(this);
+        }
+        toast(this.owner.chatOn(this)
+          ? `Injecté : « ${f.name} » · ni ton navigateur, ni l'enregistrement, ni Mika n'ont la valeur`
+          : `Injecté : « ${f.name} » · l'enregistrement note le nom, jamais la valeur`, { ico: "key", duration: 3600 });
         return;
       case "panel": {
         const before = this.panel.get(f.line.command);
@@ -212,16 +282,40 @@ class Tab {
         this.owner.paintPanel(this);
         return;
       case "mika":
-        this.mika = { level: f.level, level_label: f.level_label, cut: f.cut };
+        this.mika = { level: f.level, level_label: f.level_label, cut: f.cut, ...(typeof f.trust === "boolean" ? { trust: f.trust } : {}) };
+        // coupée : ce qu'elle attendait de taper est retiré
+        if (f.cut) {
+          this.typing = null;
+          this.password = null;
+          this.injecting = "";
+        }
         this.owner.paintPanel(this);
         return;
+      case "typing": {
+        const typing = typingOf(f);
+        if (typing) this.onTyping(typing);
+        return;
+      }
+      case "read": {
+        const at = readAtOf(f);
+        if (at === null) return;
+        this.readAt = at;
+        this.owner.paintStatus(this);
+        return;
+      }
       case "error":
+        if (this.injecting === "sent") {
+          this.injecting = "";
+          this.owner.paintPanel(this);
+        }
         if (this.phase === "ouverte") toast(f.message, { ico: "alert", duration: 4200 });
         else this.fail(f.message, f.code);
         return;
       case "closed":
         this.phase = "fermee";
         this.closed = f;
+        this.typing = null;
+        this.password = null;
         term?.write(`\r\n${sysLine(`Session fermée : ${f.reason}${f.by ? ` (par ${f.by.name})` : ""}${f.exit_status !== null ? ` · code ${f.exit_status}` : ""}`)}`);
         this.owner.paint();
         this.owner.host.touched();
@@ -243,6 +337,8 @@ class Tab {
     if (this.phase === "fermee" || this.phase === "echec") return;
     if (this.phase === "ouverte") {
       this.phase = "fermee";
+      this.typing = null;
+      this.password = null;
       this.screen?.term.write(`\r\n${sysLine("La connexion au serveur est tombée : la session s'est fermée.", "warn")}`);
       this.owner.paint();
       this.owner.host.touched();
@@ -277,9 +373,75 @@ class Tab {
     this.host.remove();
   }
 
-  /** Elle passe par cette session (son rebond), et n'en est pas coupée. */
+  /** Elle passe par cette session (son rebond, ou sa commande dans ton shell), et n'en est pas coupée. */
   herActive(): boolean {
-    return !this.mika?.cut && (this.panel.size > 0 || this.accords.length > 0);
+    return !this.mika?.cut && (this.panel.size > 0 || this.accords.length > 0 || this.typing !== null);
+  }
+
+  // ── Sa commande dans ton shell (ADR 0343) ──────────────────────────
+
+  private onTyping(typing: Typing): void {
+    this.typing = typing.state === "done" || typing.state === "cancelled" ? null : typing;
+    if (typing.state !== "typing") {
+      this.password = null;
+      this.injecting = "";
+    } else this.markHer(typing);
+    this.owner.paintPanel(this);
+  }
+
+  /**
+   * La ligne qu'elle tape : un fond et une barre roses, et l'étiquette « ✦ Mika » au bout de sa commande (des
+   * décorations xterm, posées sur la ligne du curseur une fois l'écran à jour). Une fois par commande.
+   */
+  private markHer(typing: Typing): void {
+    const term = this.screen?.term;
+    if (!term || (typing.proposal && typing.proposal === this.marked)) return;
+    this.marked = typing.proposal;
+    term.write("", () => {
+      const buf = term.buffer.active;
+      if (buf.type !== "normal") return;
+      try {
+        const marker = term.registerMarker(0);
+        const line = term.registerDecoration({ marker, x: 0, width: term.cols, backgroundColor: HER_LINE_BG, layer: "bottom" });
+        line?.onRender((el) => el.classList.add("svc-xt-line"));
+        const x = Math.max(0, Math.min(buf.cursorX + [...typing.command].length + 2, term.cols - TAG_CELLS));
+        const tag = term.registerDecoration({ marker, x, width: TAG_CELLS });
+        tag?.onRender((el) => {
+          el.classList.add("svc-xt-tag");
+          if (!el.childElementCount) el.innerHTML = `${ico("sparkle", "xs")}<span>Mika</span>`;
+        });
+      } catch {
+        // un écran sans l'API des décorations : sa ligne reste sans marque, le reste suit
+      }
+    });
+  }
+
+  /** Pendant sa commande : la ligne du curseur est-elle l'invite d'un mot de passe (`[sudo] password for deploy:`) ? */
+  private spotPassword(): void {
+    const term = this.screen?.term;
+    if (!term || this.typing?.state !== "typing") return;
+    const buf = term.buffer.active;
+    const prompt = passwordPrompt(buf.getLine(buf.baseY + buf.cursorY)?.translateToString(true) ?? "");
+    if (JSON.stringify(prompt) === JSON.stringify(this.password)) return;
+    this.password = prompt;
+    if (prompt && !this.entries) this.send({ type: "entries" });
+    this.owner.paintPanel(this);
+  }
+
+  /** Le texte sélectionné à l'écran, et la commande au-dessus (pour la citation). */
+  selection(): { text: string; above: string } | null {
+    const term = this.screen?.term;
+    if (!term?.hasSelection()) return null;
+    const text = term.getSelection();
+    const pos = term.getSelectionPosition();
+    const lines: string[] = [];
+    if (pos) {
+      const buf = term.buffer.active;
+      const from = Math.min(pos.start.y, pos.end.y);
+      const to = Math.max(pos.start.y, pos.end.y);
+      for (let y = Math.max(0, from - 40); y <= to; y++) lines.push(buf.getLine(y)?.translateToString(true) ?? "");
+    }
+    return { text, above: commandAbove(lines) };
   }
 
   hasFocus(): boolean {
@@ -295,8 +457,20 @@ export class Terminals {
   private activeId = 0;
   panelOpen = true;
   full = false;
+  /** L'onglet dont le panneau s'est dessiné en dernier (son défilement se garde d'un dessin à l'autre). */
+  private scrolled = 0;
+  /** Le fil a changé pendant qu'une sélection y était posée : il se redessine quand elle s'en va. */
+  private heldThread = false;
 
   constructor(readonly host: TerminalHost) {
+    document.addEventListener("selectionchange", () => {
+      if (!this.heldThread) return;
+      const t = this.active();
+      const list = this.body ? $<HTMLElement>(".sv-mpanel.svc [data-svc-thread]", this.body) : null;
+      if (list && this.selectingIn(list)) return;
+      this.heldThread = false;
+      if (t && list) this.paintChat(t, "thread");
+    });
     addEventListener("keydown", (e) => {
       if (e.key === "Escape" && this.full && this.body?.isConnected) {
         this.setFull(false);
@@ -355,6 +529,8 @@ export class Terminals {
     const tab = new Tab(++this.seq, m.id, m.name, m.key, chosen?.id ?? 0, chosen?.user ?? "", this);
     tab.address = `${m.host}:${m.port}`;
     tab.levelHint = m.level;
+    tab.peopleAccounts = new Set(m.accounts.filter((a) => a.people_only).map((a) => a.id));
+    tab.peopleOnly = !!chosen?.people_only;
     this.tabs.push(tab);
     return tab;
   }
@@ -400,32 +576,365 @@ export class Terminals {
       return;
     }
     const focus = tab.hasFocus();
+    // on écrit à Mika : le champ garde le focus d'un dessin à l'autre, l'écran ne le prend pas
+    const composing = this.composing();
+    const scroll = this.holdScroll(tab);
     body.innerHTML = `<div class="sv-term">${this.tabsMarkup(tab)}${this.headMarkup(tab)}
-      <div class="sv-tbody${this.panelOpen ? "" : " replie"}"><div class="sv-tmain">${this.bannerMarkup(tab)}<div class="sv-xterm-slot" data-sv-xterm></div>${this.statusMarkup(tab)}</div>${this.panelMarkup(tab)}</div></div>`;
+      <div class="sv-tbody${this.panelOpen ? "" : " replie"}${this.chatOn(tab) ? " svc-on" : ""}"><div class="sv-tmain">${this.bannerMarkup(tab)}<div class="sv-xterm-slot" data-sv-xterm></div>${this.statusMarkup(tab)}</div>${this.panelMarkup(tab)}</div></div>`;
     const slot = $<HTMLElement>("[data-sv-xterm]", body);
     slot?.replaceWith(tab.host);
+    this.fillComposer(tab, composing);
+    scroll();
     void tab.attach().then(() => {
+      if (composing || this.composing()) return;
       if (focus || (tab.phase === "ouverte" && !document.querySelector(".modal-scrim"))) tab.screen?.term.focus();
     });
   }
 
-  /** Le panneau seul (une ligne de Mika, une demande, « Couper Mika ») et la présence de l'en-tête. */
+  /** Le champ du fil a-t-il le focus ? */
+  composing(): boolean {
+    const el = document.activeElement;
+    return el instanceof HTMLTextAreaElement && el.matches("[data-svc-input]");
+  }
+
+  /** Le champ du fil : ce qui y était tapé, et le focus s'il l'avait. */
+  private fillComposer(t: Tab, focus: boolean): void {
+    const input = this.body ? $<HTMLTextAreaElement>("[data-svc-input]", this.body) : null;
+    if (!input || !this.threadOf(t)) return;
+    if (input.value !== t.draft) input.value = t.draft;
+    this.resizeInput(input);
+    if (focus && !input.disabled) {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }
+  }
+
+  private resizeInput(input: HTMLTextAreaElement): void {
+    input.style.height = "auto";
+    input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
+  }
+
+  /**
+   * Le défilement du panneau d'un dessin à l'autre : en bas s'il y était (ou si le panneau était celui d'un autre
+   * onglet), sinon là où on lisait. Rend de quoi le remettre, une fois le panneau redessiné.
+   */
+  private holdScroll(tab: Tab): () => void {
+    const before = this.body ? $<HTMLElement>("[data-sv-mp-scroll]", this.body) : null;
+    const top = before?.scrollTop ?? 0;
+    const atBottom = !before || this.scrolled !== tab.id || before.scrollHeight - before.scrollTop - before.clientHeight < 48;
+    return () => {
+      this.scrolled = tab.id;
+      const scroll = this.body ? $<HTMLElement>("[data-sv-mp-scroll]", this.body) : null;
+      if (scroll) scroll.scrollTop = atBottom ? scroll.scrollHeight : top;
+    };
+  }
+
+  /** Une sélection est-elle posée dans ce fil (pour copier sa réponse) ? Il ne se redessine pas dessous. */
+  private selectingIn(list: HTMLElement): boolean {
+    const sel = document.getSelection();
+    return !!sel && !sel.isCollapsed && sel.rangeCount > 0 && list.contains(sel.getRangeAt(0).commonAncestorContainer);
+  }
+
+  // ── Le chat du terminal (ADR 0343) ─────────────────────────────────
+
+  /** Cet onglet montre-t-il le fil de la machine (une opératrice, un serveur qui le connaît, pas Invisible) ? */
+  chatOn(t: Tab): boolean {
+    return !!this.host.chat && !t.chatOff && (t.mika?.level ?? t.levelHint) !== "invisible";
+  }
+
+  private threadOf(t: Tab): MachineThread | null {
+    return this.chatOn(t) ? this.host.chat?.of(t.machine, t.name, t.key) ?? null : null;
+  }
+
+  /** `ready` : le fil de la machine (celui du serveur, sinon un neuf, lié), ou le panneau d'avant. */
+  opened(t: Tab, strand: string | null): void {
+    const chat = this.host.chat;
+    if (!chat) return;
+    // un serveur d'avant le chat du terminal ne dit pas `strand`
+    t.chatOff = strand === null;
+    if (strand === null || !this.chatOn(t)) return;
+    const thread = chat.of(t.machine, t.name, t.key);
+    void chat.attach(thread, strand).then((linked) => {
+      // refusé pour de bon (Invisible pour elle, pas opératrice) : le panneau d'avant ; une panne se dit, et se refait à l'envoi
+      if (linked.refused) this.refuse(t.machine);
+      else {
+        if (linked.problem) toast(linked.problem, { ico: "alert", duration: 4200 });
+        const shown = this.active();
+        if (shown?.machine === t.machine) this.paintPanel(shown);
+      }
+    });
+  }
+
+  /** Le fil d'une machine a changé (une réponse, une carte « Son travail », « Mika écrit… ») : le repeindre s'il se montre. */
+  threadChanged(machine: number, what: ThreadChange): void {
+    const t = this.active();
+    if (!t || t.machine !== machine || !this.isActive(t) || !this.chatOn(t)) return;
+    this.paintChat(t, what);
+  }
+
+  /**
+   * Le panneau du fil, par morceaux : le champ garde ce qui est tapé et son focus. `all` : l'en-tête, l'état, le fil,
+   * le bas et la pastille ; sinon le fil seul (une page plus ancienne ne bouge pas la lecture).
+   */
+  private paintChat(t: Tab, what: ThreadChange | "all"): void {
+    const panel = this.body ? $<HTMLElement>(".sv-mpanel.svc", this.body) : null;
+    const thread = this.threadOf(t);
+    if (!panel || !thread) {
+      this.replacePanel(t);
+      return;
+    }
+    const scroll = $<HTMLElement>("[data-svc-scroll]", panel);
+    const fromBottom = scroll ? scroll.scrollHeight - scroll.scrollTop : 0;
+    const atBottom = scroll ? fromBottom - scroll.clientHeight < 48 : true;
+    const writing = $<HTMLElement>("[data-svc-writing]", panel);
+    if (what === "writing" && writing) writing.hidden = !thread.writing;
+    else {
+      const list = $<HTMLElement>("[data-svc-thread]", panel);
+      if (list && this.selectingIn(list)) this.heldThread = true;
+      else if (list) list.innerHTML = chatView.threadMarkup(thread, t, Date.now());
+    }
+    if (what === "all") {
+      const head = $<HTMLElement>(".sv-mp-head", panel);
+      if (head) head.outerHTML = chatView.headMarkup(t, !!thread.strand);
+      const etat = $<HTMLElement>("[data-svc-etat]", panel);
+      if (etat) etat.outerHTML = chatView.etatMarkup(t);
+      const cards = $<HTMLElement>("[data-svc-cards]", panel);
+      if (cards) cards.innerHTML = chatView.dockCardsMarkup(t, this.othersMarkup(t));
+      const pill = $<HTMLElement>("[data-svc-pill]", panel);
+      if (pill) pill.innerHTML = chatView.trustPill(t);
+      const cit = $<HTMLElement>("[data-svc-cit]", panel);
+      if (cit) cit.innerHTML = chatView.quoteChip(t.quote);
+      const input = $<HTMLTextAreaElement>("[data-svc-input]", panel);
+      if (input) {
+        input.disabled = !thread.strand;
+        input.placeholder = chatView.placeholderOf(t, !!thread.strand);
+      }
+      const go = $<HTMLButtonElement>("[data-svc-envoyer]", panel);
+      if (go) go.disabled = !thread.strand;
+    }
+    if (!scroll) return;
+    if (what === "older") scroll.scrollTop = scroll.scrollHeight - fromBottom;
+    else if (atBottom) scroll.scrollTop = scroll.scrollHeight;
+  }
+
+  /** Les demandes qui ne sont pas « taper » (son canal, à côté de ton shell) : sous ses cartes, comme avant. */
+  private othersMarkup(t: Tab): string {
+    return t.accords.filter((a) => !chatView.isTyped(a)).map((a) => this.accordMarkup(t, a)).join("");
+  }
+
+  /** La barre d'état seule (« Mika a lu ton écran à… »). */
+  paintStatus(t: Tab): void {
+    if (!this.isActive(t) || !this.body) return;
+    const status = $<HTMLElement>(".sv-tstatus", this.body);
+    if (status) status.outerHTML = this.statusMarkup(t);
+  }
+
+  /** Du texte sélectionné à l'écran : « Demander à Mika » paraît près du pointeur (le fil de la machine seulement). */
+  selectionChanged(t: Tab): void {
+    const term = t.screen?.term;
+    const on = !!term && this.chatOn(t) && !!this.threadOf(t)?.strand && term.hasSelection() && !!term.getSelection().trim();
+    t.ask.hidden = !on;
+    if (!on) return;
+    const max = Math.max(4, t.host.clientHeight - 34);
+    t.ask.style.top = `${Math.round(Math.min(Math.max(t.pointerY - 40, 4), max))}px`;
+  }
+
+  /** « Demander à Mika » : la sélection devient la citation du champ ; tu écris ta question à côté. */
+  quote(t: Tab): void {
+    const thread = this.threadOf(t);
+    const sel = t.selection();
+    t.ask.hidden = true;
+    if (!thread || !sel) return;
+    const quote = quoteOf(sel.text, sel.above);
+    if (!quote) return;
+    t.quote = quote;
+    t.screen?.term.clearSelection();
+    if (!this.panelOpen) {
+      this.panelOpen = true;
+      this.paint();
+    } else this.paintChat(t, "all");
+    const input = this.body ? $<HTMLTextAreaElement>("[data-svc-input]", this.body) : null;
+    input?.focus();
+  }
+
+  /**
+   * Envoyer ce qui est tapé (et la citation) dans le fil de la machine, avec la session de cet onglet : elle n'a prise
+   * que sur elle (aucune, la session fermée). Rien n'est parti : le texte et la citation reviennent à cet onglet seul.
+   */
+  private async sendFrom(t: Tab): Promise<void> {
+    const chat = this.host.chat;
+    const thread = this.threadOf(t);
+    const input = this.body ? $<HTMLTextAreaElement>("[data-svc-input]", this.body) : null;
+    if (!chat || !thread || !input) return;
+    const typed = input.value;
+    const quote = t.quote;
+    const command = quote ? null : parseCommand(typed);
+    if (command) {
+      // une commande inconnue garde ce qui est tapé
+      if (command.name !== "unknown") {
+        input.value = "";
+        t.draft = "";
+        this.resizeInput(input);
+      }
+      this.strandCommand(t, thread, command);
+      return;
+    }
+    if (!typed.trim() && !quote) return;
+    input.value = "";
+    t.draft = "";
+    t.quote = null;
+    this.resizeInput(input);
+    this.paintQuote(t);
+    const problem = await chat.send(thread, typed, quote, t.phase === "ouverte" && t.ready ? t.ready.session : 0);
+    if (!problem) return;
+    // ce qui a été tapé ou cité entre-temps dans cet onglet l'emporte
+    if (!t.draft) t.draft = typed;
+    if (!t.quote) t.quote = quote;
+    if (thread.refused) this.refuse(t.machine);
+    else if (this.active() === t && this.isActive(t)) {
+      const again = this.body ? $<HTMLTextAreaElement>("[data-svc-input]", this.body) : null;
+      if (again && !again.value) {
+        again.value = t.draft;
+        this.resizeInput(again);
+      }
+      this.paintQuote(t);
+    }
+    toast(problem, { ico: "alert", duration: 4200 });
+  }
+
+  /** La citation du champ seule. */
+  private paintQuote(t: Tab): void {
+    if (!this.isActive(t) || !this.body) return;
+    const cit = $<HTMLElement>(".sv-mpanel.svc [data-svc-cit]", this.body);
+    if (cit) cit.innerHTML = chatView.quoteChip(t.quote);
+  }
+
+  /** Le lien du fil est refusé pour de bon : le panneau d'avant pour tous les onglets de la machine. */
+  private refuse(machine: number): void {
+    for (const other of this.tabs) if (other.machine === machine) other.chatOff = true;
+    const t = this.active();
+    if (t?.machine === machine) this.paintPanel(t);
+  }
+
+  /** Une commande tapée dans le champ du fil (`/clear`, `/renommer`…), comme dans le Chat. */
+  private strandCommand(t: Tab, thread: MachineThread, command: StrandCommand): void {
+    const chat = this.host.chat;
+    if (!chat) return;
+    switch (command.name) {
+      case "clear":
+        void this.renew(t, thread);
+        return;
+      case "rename":
+      case "describe": {
+        if (!command.arg) {
+          this.retitle(thread);
+          return;
+        }
+        const now = chat.info(thread);
+        const ok = command.name === "rename"
+          ? chat.retitle(thread, command.arg.slice(0, STRAND_TITLE_MAX), now.description)
+          : chat.retitle(thread, now.title, command.arg.slice(0, STRAND_DESCRIPTION_MAX));
+        toast(ok ? "Fil réglé" : "Hors ligne : le réglage n'est pas parti.", { ico: ok ? "threads" : "alert" });
+        return;
+      }
+      case "help":
+        toast("Ici : /clear (un fil neuf pour cette machine), /renommer, /description ; // en tête envoie un seul /.", { ico: "info", duration: 5200 });
+        return;
+      case "archive":
+      case "unarchive":
+        toast("Archiver le fil d'une machine se fait dans le Chat.", { ico: "info" });
+        return;
+      case "unknown":
+        toast(`Commande inconnue : ${command.typed} — // en tête l'envoie telle quelle.`, { ico: "alert" });
+        return;
+    }
+  }
+
+  /** « Renommer, décrire » : le titre et la description du fil, comme dans le Chat. */
+  private retitle(thread: MachineThread): void {
+    const chat = this.host.chat;
+    if (!chat || !thread.strand) return;
+    const info = chat.info(thread);
+    const el = openModal({
+      title: "Le fil",
+      size: "narrow",
+      body: `<div class="stack"><label class="field"><span>Titre</span><input data-f="title" maxlength="${STRAND_TITLE_MAX}" value="${h(info.title)}" placeholder="${h(thread.name)}"></label>
+        <label class="field"><span>Petite description</span><textarea data-f="description" rows="3" maxlength="${STRAND_DESCRIPTION_MAX}" placeholder="Ce que Mika doit savoir de ce fil, et rien d'autre.">${h(info.description)}</textarea></label></div>`,
+      foot: `<span class="grow"></span><button class="btn" type="button" data-close>Annuler</button><button class="btn primary" type="button" data-ok>Enregistrer</button>`,
+    });
+    el.querySelector("[data-ok]")?.addEventListener("click", () => {
+      const title = el.querySelector<HTMLInputElement>('[data-f="title"]')?.value.trim() ?? "";
+      const description = el.querySelector<HTMLTextAreaElement>('[data-f="description"]')?.value.trim() ?? "";
+      closeModal(el);
+      if (!chat.retitle(thread, title, description)) toast("Hors ligne : le réglage n'est pas parti.", { ico: "alert" });
+      else toast("Fil réglé", { ico: "threads" });
+    });
+  }
+
+  /** « Nouveau fil pour cette machine » : l'ancien reste dans la liste du Chat. */
+  private async renew(t: Tab, thread: MachineThread): Promise<void> {
+    try {
+      await this.host.chat?.renew(thread);
+      toast("L'ancien fil reste dans la liste du Chat ; le nouveau devient celui de la machine.", { ico: "plus", duration: 3600 });
+      if (this.isActive(t)) this.paintChat(t, "all");
+    } catch (err) {
+      toastFailure(err);
+    }
+  }
+
+  /** Le menu ⋮ du fil. */
+  private strandMenu(t: Tab, anchor: HTMLElement): void {
+    const thread = this.threadOf(t);
+    if (!thread?.strand) return;
+    const canCut = t.phase === "ouverte" && !!t.mika && !t.mika.cut;
+    openMenu(anchor, [
+      { header: `Le fil de ${t.key}` },
+      { label: "Ouvrir dans le Chat", icon: "chat", action: () => this.host.openStrand(thread.strand) },
+      { label: "Renommer, décrire", icon: "pen", action: () => this.retitle(thread) },
+      { label: "Nouveau fil pour cette machine", icon: "plus", action: () => void this.renew(t, thread) },
+      "sep",
+      ...(canCut ? [{ label: "Couper Mika de ta session", icon: "sv-ciseaux", action: () => void this.cut(t) } as MenuItem] : []),
+    ]);
+  }
+
+  /**
+   * Le panneau seul (une ligne de Mika, une demande, « Couper Mika ») et la présence de l'en-tête. Un onglet qui ne se
+   * montre pas : son point dans la barre des onglets, seul.
+   */
   paintPanel(tab: Tab): void {
-    if (!this.isActive(tab) || !this.body) return;
-    const panel = $<HTMLElement>(".sv-mpanel", this.body);
-    if (panel) panel.outerHTML = this.panelMarkup(tab);
+    if (!this.body?.isConnected) return;
+    if (!this.isActive(tab)) {
+      const shown = this.active();
+      const tabs = shown ? $<HTMLElement>(".sv-ttabs", this.body) : null;
+      if (shown && tabs) tabs.outerHTML = this.tabsMarkup(shown);
+      return;
+    }
+    const chat = this.chatOn(tab);
+    $<HTMLElement>(".sv-tbody", this.body)?.classList.toggle("svc-on", chat);
+    if (chat && this.panelOpen && $(".sv-mpanel.svc", this.body)) this.paintChat(tab, "all");
+    else this.replacePanel(tab);
     const presence = $<HTMLElement>("[data-sv-presence]", this.body);
     if (presence) presence.outerHTML = this.presenceMarkup(tab);
     const tabs = $<HTMLElement>(".sv-ttabs", this.body);
     if (tabs) tabs.outerHTML = this.tabsMarkup(tab);
-    const scroll = $<HTMLElement>("[data-sv-mp-scroll]", this.body);
-    if (scroll) scroll.scrollTop = scroll.scrollHeight;
+  }
+
+  /** Le panneau entier, redessiné (le champ du fil garde ce qui y est tapé). */
+  private replacePanel(tab: Tab): void {
+    const panel = this.body ? $<HTMLElement>(".sv-mpanel", this.body) : null;
+    if (!panel) return;
+    const composing = this.composing();
+    const scroll = this.holdScroll(tab);
+    panel.outerHTML = this.panelMarkup(tab);
+    this.fillComposer(tab, composing);
+    scroll();
   }
 
   private dot(t: Tab): string {
     if (t.phase === "cle") return '<span class="sv-tt-dot warn" title="Clé d\'hôte à confirmer"></span>';
     if (t.phase === "fermee" || t.phase === "echec") return '<span class="sv-tt-dot off" title="Fermée"></span>';
     if (t.phase === "attente") return '<span class="sv-tt-dot off" title="Connexion…"></span>';
+    if (this.chatOn(t) && t.phase === "ouverte" && !t.mika?.cut) return '<span class="sv-tt-dot mika" title="Le fil de Mika est ouvert sur cette session"></span>';
     if (t.herActive()) return '<span class="sv-tt-dot mika" title="Mika passe par cette session"></span>';
     return '<span class="sv-tt-dot ok"></span>';
   }
@@ -433,13 +942,17 @@ export class Terminals {
   private tabsMarkup(active: Tab): string {
     return `<div class="sv-ttabs" role="tablist">${this.tabs.map((t) => {
       const on = t === active;
-      return `<a class="sv-ttab${on ? " on" : ""}" role="tab" aria-selected="${on}" href="${this.hashOf(t)}">${this.dot(t)}<b>${h(t.key)}</b><span class="sv-tt-acct">${h(t.user)}</span>
+      // une carte, une attente, un mot de passe dans un autre onglet : il le dit (chaque onglet a son état)
+      const n = !on && this.chatOn(t) ? chatView.pendingCount(t) : 0;
+      const badge = n ? `<b class="badge mika" title="Cet onglet attend ton geste">${n}</b>` : "";
+      return `<a class="sv-ttab${on ? " on" : ""}" role="tab" aria-selected="${on}" href="${this.hashOf(t)}">${this.dot(t)}<b>${h(t.key)}</b><span class="sv-tt-acct">${h(t.user)}</span>${badge}
         <button class="sv-tt-x" type="button" data-sv-term-close="${t.id}" title="Fermer ce terminal">${ico("x", "xs")}</button></a>`;
     }).join("")}<button class="sv-ttab-new" type="button" data-sv-term-new title="Ouvrir un terminal">${ico("plus", "sm")}</button>
       <span class="sv-ttabs-note">${ico("history", "xs")}Enregistré : l'écran et les commandes, pas tes frappes</span></div>`;
   }
 
   private presenceMarkup(t: Tab): string {
+    if (this.chatOn(t)) return chatView.presenceMarkup(t, this.panelOpen);
     const level = t.mika ? levelOf(t.mika.level) : null;
     if (t.mika?.cut) return `<button class="sv-th-mika off" type="button" data-sv-panel data-sv-presence title="Mika n'a plus cette session">${mikaAvatar("xs")}<span>Mika coupée</span></button>`;
     if (t.herActive()) {
@@ -498,7 +1011,7 @@ export class Terminals {
     const kept = keep ? `écran gardé ${keep.screens} jours, commandes ${keep.sessions >= 365 && keep.sessions % 365 === 0 ? (keep.sessions === 365 ? "un an" : `${keep.sessions / 365} ans`) : `${keep.sessions} jours`}` : "écran et commandes enregistrés";
     const size = t.screen ? `${t.screen.term.cols} × ${t.screen.term.rows}` : "";
     return `<div class="sv-tstatus">${address}<span>${ico("shield-check", "xs")}clé d'hôte ${h(sshTypeWords(k?.algorithm ?? "").toUpperCase())} vérifiée</span>${size ? `<span>${size}</span>` : ""}
-      <span>session depuis ${h(hhmm(t.readyAt))}</span><span>${ico("history", "xs")}${h(kept)}</span></div>`;
+      <span>session depuis ${h(hhmm(t.readyAt))}</span><span>${ico("history", "xs")}${h(kept)}</span>${this.chatOn(t) && t.readAt && !t.mika?.cut ? chatView.readMarkup(t.readAt) : ""}</div>`;
   }
 
   private lineMarkup(l: PanelLine & { seen: number }): string {
@@ -510,6 +1023,8 @@ export class Terminals {
   }
 
   private accordMarkup(t: Tab, a: Accord): string {
+    // une commande à taper dans ton shell : la même carte que dans le fil
+    if (chatView.isTyped(a)) return chatView.typedCard(t, a);
     const sensitive = a.capability === "bastion.sensitive";
     const busy = t.deciding.has(a.id);
     const exp = a.expires ? `<span class="ap-exp">expire ${h(remaining(a.expires, Date.now()))}</span>` : "";
@@ -528,6 +1043,8 @@ export class Terminals {
   }
 
   panelMarkup(t: Tab): string {
+    const thread = this.threadOf(t);
+    if (thread) return chatView.panelMarkup(t, thread, { open: this.panelOpen, others: this.othersMarkup(t), now: Date.now(), maxLength: MAX_MESSAGE_CHARS });
     const level = t.mika ? levelOf(t.mika.level) : t.levelHint ? levelOf(t.levelHint) : null;
     const active = t.herActive();
     if (!this.panelOpen) {
@@ -624,6 +1141,110 @@ export class Terminals {
       const a = t?.accords.find((x) => x.id === Number(b.dataset.svAccordId));
       if (t && a) void this.decide(t, a, b.dataset.svAccord as AccordDecision);
     });
+    this.mountChat(section);
+  }
+
+  /** Les gestes du fil de la machine (ADR 0343). */
+  private mountChat(section: HTMLElement): void {
+    const here = (): [Tab, MachineThread] | null => {
+      const t = this.active();
+      const thread = t ? this.threadOf(t) : null;
+      return t && thread ? [t, thread] : null;
+    };
+    on(section, "[data-svc-chat]", "click", () => {
+      const got = here();
+      if (got?.[1].strand) this.host.openStrand(got[1].strand);
+    });
+    on(section, "[data-svc-menu]", "click", (e, b) => {
+      e.stopPropagation();
+      const t = this.tabOf(b.dataset.svcMenu);
+      if (t) this.strandMenu(t, b);
+    });
+    on(section, "[data-svc-rendre]", "click", (_e, b) => {
+      const t = this.tabOf(b.dataset.svcRendre);
+      if (!t) return;
+      t.send({ type: "mika", cut: false });
+      toast("Elle lit de nouveau ton écran et tape dans ton shell, en « Un par un » : chaque commande attend ta carte.", { mika: true, duration: 3600 });
+    });
+    on(section, "[data-svc-mode]", "click", (_e, b) => {
+      const t = this.tabOf(b.dataset.svcMode);
+      if (!t || t.phase !== "ouverte") return;
+      const trust = !chatView.trustOn(t);
+      t.send({ type: "trust", on: trust });
+      toast(trust
+        ? "Tout accepter : ses commandes partent dans ton shell sans carte, sauf les commandes sensibles. Pour cette session."
+        : "Un par un : chaque commande attend ta carte.", { ico: trust ? "bolt" : "shield", duration: 3600 });
+    });
+    on(section, "[data-svc-annuler]", "click", (_e, b) => {
+      const t = this.tabOf(b.dataset.svcAnnuler);
+      const proposal = Number(b.dataset.svcProposal);
+      if (!t || !proposal) return;
+      t.send({ type: "cancel_typing", proposal });
+      toast("Sa commande est retirée : rien n'est tapé, elle le saura.", { ico: "x" });
+    });
+    on(section, "[data-svc-ctrlc]", "click", (_e, b) => {
+      const t = this.tabOf(b.dataset.svcCtrlc);
+      if (!t) return;
+      t.send({ type: "input", data: "\x03" });
+      t.screen?.term.focus();
+    });
+    on(section, "[data-svc-injecter]", "click", (e, b) => {
+      e.stopPropagation();
+      const t = this.tabOf(b.dataset.svcInjecter);
+      if (!t) return;
+      const entry = Number(b.dataset.svcEntry);
+      if (entry) this.inject(t, entry);
+      else if (t.entries) this.injectMenu(t, b);
+      else {
+        t.menuFor = b;
+        t.send({ type: "entries" });
+      }
+    });
+    on(section, "[data-svc-sans-cit]", "click", () => {
+      const t = this.active();
+      if (!t) return;
+      t.quote = null;
+      this.paintQuote(t);
+    });
+    // « Entrée », quand l'écran est masqué par le fil (téléphone) : après Injecter, la commande continue
+    on(section, "[data-svc-entree]", "click", (_e, b) => {
+      const t = this.tabOf(b.dataset.svcEntree);
+      if (t) t.send({ type: "input", data: "\r" });
+    });
+    on(section, "[data-svc-ancien]", "click", (_e, b) => {
+      if (b.dataset.svcAncien) this.host.openStrand(b.dataset.svcAncien);
+    });
+    on(section, "[data-svc-envoyer]", "click", () => {
+      const t = this.active();
+      if (t) void this.sendFrom(t);
+    });
+    on(section, "[data-svc-older]", "click", () => {
+      const got = here();
+      if (got) this.host.chat?.older(got[1]);
+    });
+    section.addEventListener("keydown", (e) => {
+      const el = e.target;
+      if (!(el instanceof HTMLTextAreaElement) || !el.matches("[data-svc-input]")) return;
+      if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+      e.preventDefault();
+      const t = this.active();
+      if (t) void this.sendFrom(t);
+    });
+    section.addEventListener("input", (e) => {
+      const el = e.target;
+      if (!(el instanceof HTMLTextAreaElement) || !el.matches("[data-svc-input]")) return;
+      const t = this.active();
+      if (t) t.draft = el.value;
+      this.resizeInput(el);
+    });
+    // ses cartes « Son travail » restent dépliées ou repliées d'un dessin à l'autre (`toggle` ne remonte pas : on le capte)
+    section.addEventListener("toggle", (e) => {
+      const d = e.target;
+      const got = here();
+      if (!(d instanceof HTMLDetailsElement) || !d.dataset.work || !got || !d.closest(".svc")) return;
+      if (d.open) got[1].openWork.add(d.dataset.work);
+      else got[1].openWork.delete(d.dataset.work);
+    }, true);
   }
 
   setFull(on: boolean): void {
@@ -673,7 +1294,9 @@ export class Terminals {
   private async cut(t: Tab): Promise<void> {
     const ok = await confirmModal({
       title: "Couper Mika",
-      text: `Elle perd ta session sur ${t.key} tout de suite : ce qu'elle attendait par là est refusé, et elle ne pourra plus y passer tant que ce terminal est ouvert. Ce qu'elle a déjà fait reste dans l'enregistrement.`,
+      text: this.chatOn(t)
+        ? "Elle ne lit plus ton écran et ne tape plus rien dans ton shell tant que ce terminal est ouvert ; sa commande en attente est retirée. Le fil reste : vous pouvez continuer à parler. Ce qu'elle a déjà tapé reste dans l'enregistrement."
+        : `Elle perd ta session sur ${t.key} tout de suite : ce qu'elle attendait par là est refusé, et elle ne pourra plus y passer tant que ce terminal est ouvert. Ce qu'elle a déjà fait reste dans l'enregistrement.`,
       ok: "Couper Mika", danger: true,
     });
     if (!ok) return;
@@ -686,11 +1309,17 @@ export class Terminals {
     this.paintPanel(t);
     try {
       await decideAccord(a.id, decision, a.digest);
-      toast({
-        accept: "Accordé : la commande part sur son canal",
-        trente: `Accordé pour 30 min sur ${a.machine.name}, jusqu'à ${hhmm(Date.now() + 30 * 60_000)} (sauf les commandes sensibles)`,
-        refuse: "Refusé : rien n'est parti",
-      }[decision], { ico: decision === "refuse" ? "x" : "check", mika: decision !== "refuse" });
+      // une commande à taper dans ton shell (ADR 0343) : les mots de la maquette du chat du terminal, et le refus dans le fil
+      const typed = chatView.isTyped(a);
+      const thread = typed && decision === "refuse" ? this.threadOf(t) : null;
+      if (thread) this.host.chat?.noteRefusal(thread, Date.now());
+      toast(typed
+        ? decision === "refuse" ? "Refusé : rien n'est tapé" : "Elle la tape à ton invite : regarde ton terminal"
+        : {
+          accept: "Accordé : la commande part sur son canal",
+          trente: `Accordé pour 30 min sur ${a.machine.name}, jusqu'à ${hhmm(Date.now() + 30 * 60_000)} (sauf les commandes sensibles)`,
+          refuse: "Refusé : rien n'est parti",
+        }[decision], { ico: decision === "refuse" ? "x" : typed ? "terminal" : "check", mika: decision !== "refuse" });
       this.host.touched();
     } catch (err) {
       t.deciding.delete(a.id);
@@ -737,13 +1366,26 @@ export class Terminals {
     ]);
     on(menu, "[data-inj]", "click", (_e, b) => {
       closeMenu();
-      t.send({ type: "inject", entry: Number(b.dataset.inj) });
-      t.screen?.term.focus();
+      this.inject(t, Number(b.dataset.inj));
     });
     menu.addEventListener("input", (e) => {
       const q = (e.target as HTMLInputElement).value.toLowerCase().trim();
       for (const b of menu.querySelectorAll<HTMLElement>("[data-inj]")) b.hidden = !!q && !(b.dataset.injQ ?? "").includes(q);
     });
+  }
+
+  /**
+   * Taper une entrée du coffre dans la session. Pendant sa commande, sous la carte du mot de passe : « Injection… »,
+   * puis « appuie sur Entrée » (rien ne s'injecte une seconde fois d'un clic).
+   */
+  private inject(t: Tab, entry: number): void {
+    if (!entry) return;
+    t.send({ type: "inject", entry });
+    if (t.password && t.typing?.state === "typing" && this.chatOn(t)) {
+      t.injecting = "sent";
+      this.paintPanel(t);
+    }
+    t.screen?.term.focus();
   }
 
   /** Copier l'empreinte vue (le bandeau de la clé d'hôte). */

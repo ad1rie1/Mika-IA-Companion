@@ -469,6 +469,9 @@ class PortPart:
     #: → {sa décision → la clé de l'action déclarée qui la fait, au nom de qui décide} — faire passer une entrée du
     #: coffre en la partageant durablement (``share``)
     choices: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    #: quand une demande n'offre pas tous les choix de sa capacité : capacité → ``offers(args, choice) -> bool``
+    #: (ce qu'elle tape dans le shell d'une personne n'offre pas « 30 min », ADR 0343) ; sans elle, tous
+    offers: Mapping[str, Callable[..., bool]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)

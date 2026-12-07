@@ -587,6 +587,9 @@ class ChatSession:
             mode=mode,
             # son fil de travail (ADR 0164) : seulement en mode pro
             strand=protocol.strand_id(frame.get("strand")) if mode else None,
+            # le terminal d'où elle écrit dans ce fil (ADR 0343) : seulement avec un fil, vérifié au moment d'agir
+            terminal=protocol.terminal_id(frame.get("terminal")) if mode and protocol.strand_id(frame.get("strand"))
+            else 0,
             # ce qu'elle a tapé est le début du texte ; la suite, ce que ses pièces jointes ont donné à percevoir
             # (pour le prompt) — le fil relu ne montre que le premier, et les fichiers par leur nom (G-6)
             typed_chars=len(text) if seen else None,

@@ -80,7 +80,8 @@ rangent la session et ses commandes masquées (la session se ferme même si son 
 le mode et le propriétaire d'un fichier réécrit ; une commande interrompue (« Couper Mika », délai) reçoit TERM puis
 KILL. `masker(machine, personnes)` rend le masque de ce qu'elle relit de la base. Le registre des sessions
 ouvertes (`OpenSessions`, en mémoire : `sessions.py`) tient la connexion de chaque terminal ouvert, le temps qu'il
-l'est : c'est par lui seul qu'elle rebondit, et « Couper Mika » l'en retire.
+l'est : c'est par lui seul qu'elle rebondit, qu'elle lit l'écran de la personne et tape dans son shell (ADR 0343 :
+`screen`, `type`, « Tout accepter » par `trust`), et « Couper Mika » l'en retire.
 
 ## Le terminal et le direct
 

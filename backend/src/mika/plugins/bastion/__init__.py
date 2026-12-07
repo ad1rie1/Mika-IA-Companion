@@ -20,6 +20,9 @@ secret.
   masquée, lue dans la base) ; dit, ou dû (une initiative, ``bastion_done``).
 - **Les procédures** (``schedule``) : proposées par elle, validées par le propriétaire (``actions``), lancées à la
   demande ou à leur heure ; une commande changée se revalide. Pas de veille, pas d'alerte.
+- **Le chat du terminal** (ADR 0343) : un fil de travail du mode pro lié à une machine pour une personne (``strands``,
+  l'action ``lier_fil``) ; là, sa présence suffit (``presence``) : elle lit l'écran de son terminal ouvert et tape
+  dans son shell (``terminal_tools``).
 """
 
 from __future__ import annotations
@@ -37,6 +40,7 @@ from mika.kernel.faculty import Faculty
 from mika.kernel.forms import Knob
 from mika.kernel.frame import Frame
 from mika.kernel.state import FrozenDict
+from mika.ports.bastion import CUT
 from mika.vocab.access import PERSON
 from mika.vocab.phrasebook import phrase
 
@@ -142,13 +146,27 @@ class Daily:
 
 
 @dataclass(frozen=True, slots=True)
+class Bound:
+    """Un fil de travail du mode pro lié à une machine (ADR 0343) : l'adresse de la personne, le fil, la machine, et
+    quand il l'a été."""
+
+    handle: str
+    strand: str
+    machine: int
+    at: int
+
+
+@dataclass(frozen=True, slots=True)
 class BastionState:
     """Son monde est dans la base du bastion ; le journal garde ce qu'elle a demandé, les accords de 30 min (par la
-    demande qui les a ouverts) et les procédures à heure fixe."""
+    demande qui les a ouverts), les procédures à heure fixe, et les fils liés aux machines : par fil (``strands`` :
+    ``strand_key``), et le dernier fil lié de chaque machine pour une adresse (``bound`` : ``machine_key``)."""
 
     requests: FrozenDict[int, Request] = field(default_factory=FrozenDict)
     grants: FrozenDict[int, Grant] = field(default_factory=FrozenDict)
     schedule: FrozenDict[int, Daily] = field(default_factory=FrozenDict)
+    strands: FrozenDict[str, Bound] = field(default_factory=FrozenDict)
+    bound: FrozenDict[str, str] = field(default_factory=FrozenDict)
 
 
 def params(p: BastionParams | None) -> BastionParams:
@@ -172,6 +190,18 @@ def _kept(items: FrozenDict[int, Any], kept: int) -> FrozenDict[int, Any]:
 
 #: au plus tant d'accords de 30 min gardés (les plus anciens s'effacent : échus depuis longtemps)
 GRANTS_KEPT = 100
+#: au plus tant de fils liés à une machine (les plus anciens s'effacent)
+STRANDS_KEPT = 500
+
+
+def strand_key(handle: str, strand: str) -> str:
+    """La clé d'un fil de travail dans ``BastionState.strands`` : son adresse et son identifiant (ADR 0164)."""
+    return f"{handle}\n{strand}"
+
+
+def machine_key(handle: str, machine: int) -> str:
+    """La clé du fil d'une machine pour une adresse dans ``BastionState.bound``."""
+    return f"{handle}\n{int(machine)}"
 
 
 def granted(s: BastionState, machine: int, person: str, now: int) -> Grant | None:
@@ -223,11 +253,13 @@ def _executed(s: BastionState, e: Any, cx: Any) -> BastionState:
     if req is None or req.status in rt.FINAL:
         return s
     got = bastion_c.result_of(d.result or "")
-    why = "" if d.ok else str(d.result or "").partition(" ")[0][:40]
+    # faite puis coupée (une commande tapée, partie avant la coupure, ADR 0343) : le code de la coupure reste dit
+    why = (CUT if got.get(CUT) else "") if d.ok else str(d.result or "").partition(" ")[0][:40]
+    # « fond=1 » : partie en arrière-plan, ou tapée dans un shell où elle tourne encore (ADR 0343)
     return replace(s, requests=s.requests.set(d.proposal, replace(
         req, status=rt.ANSWERED if d.ok else rt.FAILED, done_at=e.at, session=got.get("session", 0),
         command=got.get("commande", 0), exit_status=got.get("code"), why=why,
-        procedure=got.get("procedure", req.procedure))))
+        procedure=got.get("procedure", req.procedure), background=req.background or bool(got.get("fond")))))
 
 
 @BASTION.reducer(bastion_c.ACTED)
@@ -256,6 +288,22 @@ def _scheduled(s: BastionState, e: Any, cx: Any) -> BastionState:
                                                                  d.digest, d.by, since=e.at)))
 
 
+@BASTION.reducer(bastion_c.STRAND_BOUND)
+def _strand_bound(s: BastionState, e: Any, cx: Any) -> BastionState:
+    """Un fil lié à une machine : il la garde, et il devient le fil de la machine pour cette adresse."""
+    d = e.data
+    strands = s.strands.set(strand_key(d.handle, d.strand), Bound(d.handle, d.strand, d.machine, e.at))
+    bound = s.bound.set(machine_key(d.handle, d.machine), d.strand)
+    while len(strands) > STRANDS_KEPT:
+        oldest = min(strands, key=lambda k: strands[k].at)
+        gone = strands[oldest]
+        strands = strands.delete(oldest)
+        mk = machine_key(gone.handle, gone.machine)
+        if bound.get(mk) == gone.strand:
+            bound = bound.delete(mk)
+    return replace(s, strands=strands, bound=bound)
+
+
 @BASTION.reducer(rt.UTTERANCE)
 def _uttered(s: BastionState, e: Any, cx: Any) -> BastionState:
     """Ce que son prompt lui montrait d'un acte (``bastion:<proposition>``) quand elle a parlé : c'est dit."""
@@ -273,17 +321,21 @@ def _uttered(s: BastionState, e: Any, cx: Any) -> BastionState:
 
 @BASTION.reducer(SUBJECT_FORGOTTEN)
 def _forgotten(s: BastionState, e: Any, cx: Any) -> BastionState:
-    """Oublier une personne efface ce qu'elle a demandé pour elle et sur ses machines, ses accords de 30 min et ses
-    procédures à heure fixe (ses machines partent de la base avec elle)."""
+    """Oublier une personne efface ce qu'elle a demandé pour elle et sur ses machines, ses accords de 30 min, ses
+    procédures à heure fixe (ses machines partent de la base avec elle) et les fils de ses adresses liés aux machines
+    (l'oubli d'une personne passe aussi par chacune de ses adresses)."""
     who = e.data.subject
     them = {who, who.removeprefix(PERSON)}
     requests = s.requests.without(lambda n: bool(them & {s.requests[n].owner, s.requests[n].person,
                                                          s.requests[n].target, s.requests[n].decider}))
     grants = s.grants.without(lambda n: bool(them & {s.grants[n].owner, s.grants[n].by, s.grants[n].person}))
     schedule = s.schedule.without(lambda n: bool(them & {s.schedule[n].owner, s.schedule[n].by}))
-    if requests is s.requests and grants is s.grants and schedule is s.schedule:
+    strands = s.strands.without(lambda k: s.strands[k].handle in them)
+    bound = s.bound.without(lambda k: k.partition("\n")[0] in them)
+    if requests is s.requests and grants is s.grants and schedule is s.schedule and strands is s.strands \
+            and bound is s.bound:
         return s
-    return replace(s, requests=requests, grants=grants, schedule=schedule)
+    return replace(s, requests=requests, grants=grants, schedule=schedule, strands=strands, bound=bound)
 
 
 @BASTION.fact(bastion_c.UNTOLD)
@@ -295,10 +347,13 @@ def _untold(s: BastionState, cx: Any, proposal: int) -> bool:
 from mika.plugins.bastion import actions as actions  # noqa: E402 — s'enregistrent sur BASTION
 from mika.plugins.bastion import cards as cards  # noqa: E402 — s'enregistrent sur BASTION
 from mika.plugins.bastion import inspect as inspect  # noqa: E402 — ses vues de la console
+from mika.plugins.bastion import presence as presence  # noqa: E402
 from mika.plugins.bastion import prompt as prompt  # noqa: E402 — s'enregistrent sur BASTION
 from mika.plugins.bastion import rights as rights  # noqa: E402
 from mika.plugins.bastion import schedule as schedule  # noqa: E402 — s'enregistre sur BASTION
+from mika.plugins.bastion import terminal_tools as terminal_tools  # noqa: E402 — s'enregistrent sur BASTION
 from mika.plugins.bastion import tools as tools  # noqa: E402 — s'enregistrent sur BASTION
 
-__all__ = ["BASTION", "BUNDLE", "GRANTS_KEPT", "OWNER", "REQUESTS_KEPT", "BastionParams", "BastionState", "Daily", "Grant",
-           "Request", "granted", "params", "params_of"]
+__all__ = ["BASTION", "BUNDLE", "GRANTS_KEPT", "OWNER", "REQUESTS_KEPT", "STRANDS_KEPT", "BastionParams",
+           "BastionState", "Bound", "Daily", "Grant", "Request", "granted", "machine_key", "params", "params_of",
+           "strand_key"]

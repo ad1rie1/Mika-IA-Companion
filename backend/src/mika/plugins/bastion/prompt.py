@@ -8,6 +8,10 @@ devenu (ADR 0333) — sur le modèle des services extérieurs (ADR 0064).
 - L'initiative due (``bastion_done``) : un acte fait après un accord (ou trop long pour sa réponse) se dit, vers là
   où la personne est maintenant — comme un service qui a rendu (``agency.OWED``) ; une garde l'annule si c'est déjà
   dit.
+- La section « LE TERMINAL DE CE FIL » (ADR 0343, en réponse, dans le fil de travail lié à une machine) : la machine
+  du fil, le terminal de la personne ouvert ou pas (son compte, depuis quand, « Un par un » ou « Tout accepter »),
+  coupée ou pas, et ce qu'elle peut y faire. Lue de sa présence (``presence.presence``), le seul endroit qui la
+  calcule.
 """
 
 from __future__ import annotations
@@ -18,9 +22,18 @@ from typing import Any
 from mika.contracts import identity as identity_c
 from mika.contracts import presence as presence_c
 from mika.contracts import runtime as rt
-from mika.contracts.bastion import CARDS, DONE_REASON, OP_PROCEDURE, OP_READ, OP_WRITE, PROVENANCE, UNTOLD
+from mika.contracts.bastion import (
+    CARDS,
+    DONE_REASON,
+    OP_PROCEDURE,
+    OP_READ,
+    OP_TYPE,
+    OP_WRITE,
+    PROVENANCE,
+    UNTOLD,
+)
 from mika.kernel.arbitration import Candidate
-from mika.kernel.clock import DAY
+from mika.kernel.clock import DAY, local
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard, floor
@@ -28,7 +41,9 @@ from mika.kernel.prompt import SectionBody
 from mika.kernel.state import FrozenDict
 from mika.plugins.bastion import BASTION, BastionState, Request
 from mika.plugins.bastion.cards import NAME_SHOWN, name_of
+from mika.plugins.bastion.presence import presence
 from mika.plugins.bastion.tools import FLOOR, failed_words, masker_of, outcome_lines
+from mika.ports.bastion import USER_MAX
 from mika.ports.preprocess import cite, inert
 from mika.vocab.episodes import CONVERSATIONAL, Kind
 from mika.vocab.phrasebook import phrase
@@ -74,7 +89,7 @@ async def _outcomes(s: BastionState, frame: Frame, ports: Mapping[str, Any]) -> 
     for r in reqs:
         machine = store.machine(r.machine)
         names[r.proposal] = inert(machine.name, NAME_SHOWN) if machine is not None else "—"
-        if r.status == rt.ANSWERED and not r.background:
+        if r.status == rt.ANSWERED and (not r.background or r.op == OP_TYPE):
             mask = masker_of(ports.get("bastion_hands"), machine, (r.person,))  # relu avec le coffre, maintenant
             texts[r.proposal] = "\n".join(outcome_lines(store, r, SHOWN_CHARS, mask))
         elif r.status == rt.FAILED and machine is not None:
@@ -90,6 +105,8 @@ def what_words(op: str, machine: str) -> str:
         return phrase("bastion.section.what_write", machine=machine)
     if op == OP_PROCEDURE:
         return phrase("bastion.section.what_procedure", machine=machine)
+    if op == OP_TYPE:
+        return phrase("bastion.section.what_type", machine=machine)
     return phrase("bastion.section.what_run", machine=machine)
 
 
@@ -103,6 +120,9 @@ def line(r: Request, frame: Frame, names: Mapping[int, str], texts: Mapping[int,
     if r.status == rt.APPROVED:
         return "- " + phrase("bastion.section.running", what=what)
     if r.status == rt.ANSWERED:
+        if r.background and r.op == OP_TYPE:  # tapée dans son shell, elle y tourne encore
+            return "- " + phrase("bastion.section.typed_running", what=what) + "\n" \
+                + cite(texts.get(r.proposal, ""), SHOWN_CHARS)
         if r.background:
             return "- " + phrase("bastion.section.background", what=what, n=r.command)
         return "- " + phrase("bastion.section.done", what=what) + "\n" + cite(texts.get(r.proposal, ""), SHOWN_CHARS)
@@ -126,6 +146,49 @@ def _section(s: BastionState, frame: Frame, enrich: Mapping[str, Any]) -> Sectio
     shown = any(r.status == rt.ANSWERED for r in reqs)
     return SectionBody(phrase("bastion.section.head") + "\n" + "\n".join(lines), level=int(Sensitivity.PERSONAL),
                        witness=True, provenance=told, floor=FLOOR if shown else 0)
+
+
+# ── le terminal du fil (ADR 0343) ──
+
+
+@BASTION.enricher("terminal", episodes=[Kind.REPLY], deadline_ms=300)
+async def _terminal(s: BastionState, frame: Frame, ports: Mapping[str, Any]) -> dict[str, Any] | None:
+    """La machine du fil pro où elle répond, et le terminal de la personne dessus (sa présence)."""
+    got = presence(frame, ports)
+    if got is None:
+        return None
+    held = got.held
+    since = local(held.since, frame.env.tz_of(frame.root)).strftime("%d/%m %H:%M") if held and held.since else "—"
+    return {"machine": inert(got.machine.name, NAME_SHOWN), "key": got.machine.key, "open": held is not None,
+            "cut": got.cut is not None, "user": inert(held.user, USER_MAX) if held else "", "since": since,
+            "trust": bool(held and held.trust), "types": got.types, "terminal": bool(got.terminal)}
+
+
+@BASTION.section("terminal", zone=Zone.VOLATILE, episodes=[Kind.REPLY], trim_rank=60,
+                 title=phrase("bastion.terminal.section.title"))
+def _terminal_section(s: BastionState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBody | None:
+    got = enrich.get("terminal")
+    if not got:
+        return None
+    lines = [phrase("bastion.terminal.section.strand", machine=got["machine"], key=got["key"])]
+    if not got["terminal"]:  # le Chat, le téléphone : rien ne change (ADR 0333)
+        lines.append(phrase("bastion.terminal.section.elsewhere"))
+        return SectionBody("\n".join(lines), level=int(Sensitivity.PERSONAL), witness=True)
+    lines.append(phrase("bastion.terminal.section.from_terminal"))
+    if got["open"]:
+        mode = phrase("bastion.terminal.section.trust") if got["trust"] \
+            else phrase("bastion.terminal.section.one_by_one")
+        lines.append(phrase("bastion.terminal.section.open", user=got["user"], since=got["since"], mode=mode))
+        if not got["types"]:
+            lines.append(phrase("bastion.terminal.section.people_only"))
+    elif got["cut"]:
+        lines.append(phrase("bastion.terminal.section.cut"))
+    else:
+        lines.append(phrase("bastion.terminal.section.closed"))
+    if got["open"]:
+        lines.append(phrase("bastion.terminal.section.how"))
+    # le terminal de la personne en face, qui y figure elle-même : entendu au niveau « témoin »
+    return SectionBody("\n".join(lines), level=int(Sensitivity.PERSONAL), witness=True)
 
 
 def _untold(proposal: int) -> Guard:

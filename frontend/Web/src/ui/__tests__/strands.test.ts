@@ -66,6 +66,10 @@ describe("les fils de travail (ADR 0164)", () => {
     // un message ordinaire, et l'échappement
     expect(parseCommand("liste les devis /clear")).toBeNull();
     expect(parseCommand("//clear n'est pas une commande")).toBeNull();
+    // un chemin en tête est une question, pas une commande inconnue
+    expect(parseCommand("/var/log/syslog est plein ?")).toBeNull();
+    expect(parseCommand("/etc/nginx.conf a changé ?")).toBeNull();
+    expect(parseCommand("/.bashrc")).toBeNull();
     expect(unescapeSlash("//clear n'est pas une commande")).toBe("/clear n'est pas une commande");
     expect(unescapeSlash("rien à faire")).toBe("rien à faire");
   });

@@ -298,12 +298,12 @@ export interface Command {
   output_cut: boolean;
   sensitive: string[];
   granted_by: Who | null;
-  /** Comment elle a été accordée : une carte, une procédure validée, les 30 min accordées (`trente`) ; vide : sans
-   *  accord. */
+  /** Comment elle a été accordée : une carte, une procédure validée, les 30 min accordées (`trente`), « Tout
+   *  accepter » d'un terminal (`confiance`, ADR 0343) ; vide : sans accord. */
   grant: CommandGrant;
 }
 
-export type CommandGrant = "" | "carte" | "procedure" | "trente";
+export type CommandGrant = "" | "carte" | "procedure" | "trente" | "confiance";
 
 export interface SessionSheet extends Omit<Session, "commands"> {
   commands: Command[];
@@ -356,6 +356,10 @@ export interface Accord {
   mine: boolean;
   /** Au propriétaire : `accept`, `trente` (jamais pour une commande sensible), `refuse`. */
   choices: string[];
+  /** Une commande à taper dans ton shell (`op: "taper"`, ADR 0343) : la commande, masquée. */
+  command?: string;
+  /** Les règles sensibles qu'elle touche (vide : aucune). */
+  sensitive?: string[];
 }
 
 export type AccordDecision = "accept" | "trente" | "refuse";
@@ -574,6 +578,14 @@ export function closeSession(id: number, reason = ""): Promise<Done> {
   return sendJson(`${S}/sessions/${id}/fermer`, reason ? { reason } : {});
 }
 
+/**
+ * Lier un fil de travail à la machine, pour toi (ADR 0343) : le fil du terminal. Refus : la machine pas à toi (404),
+ * Invisible pour Mika (409 `invisible`), pas opératrice (403 `pro_only`), un identifiant de fil invalide (400).
+ */
+export function bindStrand(machine: number, strand: string): Promise<{ strand: string }> {
+  return sendJson(`${S}/machines/${machine}/fil`, { strand });
+}
+
 // ── Le terminal ──────────────────────────────────────────────────────
 
 /** L'adresse du WebSocket du terminal, sur le serveur (pas sur Vite). */
@@ -590,7 +602,12 @@ export type TerminalOut =
   | { type: "entries" }
   | { type: "inject"; entry: number }
   | { type: "mika"; cut: boolean }
-  | { type: "close" };
+  | { type: "close" }
+  /** « Tout accepter » de cette session (ADR 0343) : ses commandes tapées partent sans carte, sauf les sensibles. */
+  | { type: "trust"; on: boolean }
+  /** Retirer la commande qu'elle attend de taper (l'invite n'est pas libre) : rien n'est tapé. */
+  /** Retirer la commande qu'elle attend de taper ; sans effet si `proposal` n'est pas celle qui attend. */
+  | { type: "cancel_typing"; proposal: number };
 
 export interface InjectEntry {
   id: number;
@@ -614,16 +631,35 @@ export interface PanelLine {
   grant: CommandGrant;
 }
 
+/** Ce que le terminal dit de Mika : son niveau, coupée ou non, « Tout accepter » (ADR 0343 ; absent d'un serveur d'avant). */
+export interface TerminalMika {
+  level: ServerLevel;
+  level_label: string;
+  cut: boolean;
+  trust?: boolean;
+}
+
+/**
+ * Sa commande dans ton shell (ADR 0343) : elle attend l'invite (`why` : `busy` une commande tourne, `typing` tu tapes,
+ * `alt` un programme plein écran), elle la tape, c'est fini, ou c'est retiré. `command` est masqué.
+ */
+export type TypingState = "waiting" | "typing" | "done" | "cancelled";
+export type TypingWhy = "busy" | "typing" | "alt" | "";
+
 /** Ce que le serveur envoie au terminal. */
 export type TerminalIn =
   | { type: "host_key"; machine: number; state: HostKeyState; state_label: string; algorithm: string; fingerprint: string; expected: string; can_confirm: boolean; owner: { key: string; name: string } }
-  | { type: "ready"; session: number; machine: number; account: { id: number; user: string }; route: string; via: { id: number; name: string } | null; cols: number; rows: number; host_key: HostKey | null; mika: { level: ServerLevel; level_label: string; cut: boolean } }
+  /** `strand` (ADR 0343) : le fil lié à cette machine pour toi (`""` : aucun) ; absent d'un serveur qui ne le connaît pas. */
+  | { type: "ready"; session: number; machine: number; account: { id: number; user: string }; route: string; via: { id: number; name: string } | null; cols: number; rows: number; host_key: HostKey | null; mika: TerminalMika; strand?: string }
   | { type: "output"; data: string }
   | { type: "entries"; items: InjectEntry[] }
   | { type: "injected"; entry: number; name: string }
   | { type: "panel"; line: PanelLine }
   | { type: "accords"; items: Accord[] }
-  | { type: "mika"; level: ServerLevel; level_label: string; cut: boolean }
+  | ({ type: "mika" } & TerminalMika)
+  | { type: "typing"; state: TypingState; proposal: number; command: string; why: TypingWhy }
+  /** Elle vient de lire ton écran : `at` en microsecondes. */
+  | { type: "read"; at: number; lines: number }
   | { type: "error"; code: string; message: string }
   | { type: "closed"; session: number; reason: string; by: { key: string; name: string } | null; exit_status: number | null };
 

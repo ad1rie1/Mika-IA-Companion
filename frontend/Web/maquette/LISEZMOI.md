@@ -100,6 +100,17 @@ deux commandes accordées et sa réponse de 13:07, son rebond, la carte d'une co
 `?generer=1|2`, `?cherche=apt upgrade` ; au terminal `?panneau=0`, `?coupee=1`, `?accord=accorde|trente|refuse` (vaut
 aussi pour le chat), `?injecter=1`, `?plein=1`, `?confirmee=1` ; dans Paramètres `?sous=sensibles|garde`.
 
+**Proposé et validé le 2026-12-06** (ADR 0343) : le **chat du terminal** (`ecrans/serveurs-terminal-chat.js`,
+`serveurs-terminal-chat.css`), posé par-dessus le terminal de Serveurs sans le retoucher. Le panneau « Mika » devient
+une conversation en mode pro : le fil de travail de la machine, le même à chaque terminal ouvert dessus et dans la
+liste des fils du Chat. Ses choix du jour : elle lit ton écran quand ta question l'exige (le fil et la barre d'état le
+disent) ; une sélection offre « Demander à Mika » ; ce que tu lui demandes, elle le tape dans ton shell, à une invite
+libre, ses frappes marquées « Mika » ; « Un par un » met une carte avant chaque commande, « Tout accepter » les laisse
+partir ; dans ton terminal ouvert, ta présence suffit (le niveau de la machine vaut quand elle agit sans toi) ; une
+commande sensible attend toujours sa carte. Sur un téléphone, le fil couvre le terminal. États figés :
+`?carte=attente|tape|refuse`, `?mode=tout`, `?sensible=1`, `?sudo=1`, `?occupe=1`, `?selection=1`, `?coupee=1`,
+`?chat=0` (le panneau validé, pour comparer). Routes : `#serveurs/terminal/vps`, `#serveurs/terminal/pi` (`?confirmee=1`).
+
 ## L'ouvrir
 
 - **Avec la VRM** (servie en HTTP, depuis la racine du dépôt) :
@@ -172,6 +183,7 @@ et pas dans l'interface, que la maquette dit ce qui n'existe pas encore.
 | `ecrans/agenda.js`, `agenda.css`, `agenda-donnees.js` | l'écran Agenda (proposé le 2026-11-23) et ses données d'exemple ; `agenda-parametres.js`, `agenda-droits.js`, `agenda-chat.js` le posent sur Paramètres, Outils › Droits et le chat |
 | `ecrans/coffre.js`, `coffre.css`, `coffre-donnees.js` | le Coffre (proposé le 2026-12-01) et ses données d'exemple ; `coffre-ailleurs.js` le pose sur le chat et Paramètres › Services MCP |
 | `ecrans/serveurs.js`, `serveurs-terminal.js`, `serveurs.css`, `serveurs-donnees.js` | Serveurs (proposé le 2026-12-02) : la liste, la fiche, les sessions ; le terminal et le lecteur ; le monde fictif de `output/bastion/MONDE.md` ; `serveurs-ailleurs.js` le pose sur le chat, le Coffre et Paramètres |
+| `ecrans/serveurs-terminal-chat.js`, `.css` | le chat du terminal (validé le 2026-12-06, ADR 0343) : le fil de la machine dans le panneau « Mika », ses commandes tapées dans ton shell, ses cartes |
 | `ecrans/agenda-description.js`, `agenda-description.css` | « À quoi il sert » (proposé le 2026-11-30, ADR 0328), posé sur Paramètres › Agendas et l'Agenda |
 | `ecrans/projets2.js`, `-travail.js`, `-diagramme.js`, `-code.js`, `-doc.js`, `-suite.js` | l'écran Projets, seconde maquette : le socle (les trois zones, les formulaires, le panneau qui s'ouvre), « À faire », la grille et la Vue d'ensemble ; Objectifs, Tickets et « Modifier le projet » ; le diagramme des objectifs (leur avancement, ou leur place dans le temps) ; Code ; Documentation (Pages, Images, Décisions, et le petit rendu Markdown de la lecture) ; Activité, Dépendances, Listes |
 | `ecrans/projets2.css`, `projets2-zones.css` | ses styles : le cadre et les morceaux partagés ; les trois zones, les formulaires et les vues refaites (l'éditeur à nos couleurs, le graphique, le schéma) |

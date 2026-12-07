@@ -6,7 +6,9 @@
  * - **Machines** : la liste, « À voir » (un accord qui attend, une procédure proposée, une clé d'hôte à confirmer), puis
  *   la fiche d'une machine en quatre onglets — Aperçu, Sessions (et la recherche dans les commandes), Procédures, Accès ;
  * - **Sessions** : toutes celles que tu peux relire, et le lecteur (`player.ts`) ;
- * - **Terminal** : un vrai xterm par onglet (`terminal.ts`), sur le WebSocket du terminal.
+ * - **Terminal** : un vrai xterm par onglet (`terminal.ts`), sur le WebSocket du terminal ; pour une opératrice, son
+ *   panneau « Mika » est le fil de travail de la machine (ADR 0343, `strandPanel.ts`), sur la connexion du chat que
+ *   `main.ts` passe par `bind`.
  *
  * Les fenêtres (déclarer une machine, ses comptes, générer ou importer une clé SSH, partager, une procédure) sont dans
  * `dialogs.ts` ; le dessin, pur, dans `view.ts`. Le direct (ADR 0308) : le sujet `serveurs` (des numéros de machine)
@@ -44,6 +46,7 @@ import {
   type SessionsPage,
 } from "../../api/servers";
 import { Freshness, live, OneAtATime, pageShown, type Changed } from "../../live/live";
+import type { WebSocketClient } from "../../network/WebSocketClient";
 import { $, on } from "../../shell/dom";
 import { openMenu, toast, type MenuItem } from "../../shell/float";
 import { ico } from "../../shell/icons";
@@ -53,6 +56,7 @@ import { Cached, CachedMap, confirmModal, copyText, errorBlock, loadingBlock, ne
 import * as store from "../../shared/store";
 import { openAccountForm, openGenerateKey, openMachineForm, openProcedureForm, openProcedureHour, openSensitiveAdd, openShare } from "./dialogs";
 import { Player } from "./player";
+import { StrandPanel } from "./strandPanel";
 import { Terminals } from "./terminal";
 import {
   accessMarkup,
@@ -104,12 +108,18 @@ class ServeursScreen {
   private searchTimer = 0;
   private searchSeq = 0;
   private readonly terminals: Terminals;
+  /** Le fil de chaque machine (ADR 0343) : pour une opératrice seulement, les autres gardent le panneau d'avant. */
+  readonly chat: StrandPanel | null;
   private readonly player: Player;
   private readonly reading = new OneAtATime(() => this.reread());
   private readonly fresh = new Freshness(() => this.open() && pageShown(), () => void this.reading.run());
 
-  constructor(private readonly shell: Shell) {
+  constructor(
+    private readonly shell: Shell,
+    hooks: ServeursHooks,
+  ) {
     live.onChange("serveurs", (changed) => this.changed(changed));
+    this.chat = shell.user.operator ? new StrandPanel({ changed: (machine, what) => this.terminals.threadChanged(machine, what) }) : null;
     this.terminals = new Terminals({
       go: (hash) => this.shell.go(hash),
       machine: async (id) => {
@@ -121,6 +131,8 @@ class ServeursScreen {
       keep: () => this.keep(),
       connectable: () => (this.summary.value?.machines ?? []).filter((m) => m.can.connect).map((m) => ({ id: m.id, name: m.name, key: m.key, pending: hostKeyPending(m) })),
       touched: () => this.touched(),
+      chat: this.chat,
+      openStrand: (id) => hooks.openStrand(id),
     });
     this.player = new Player({ go: (hash) => this.shell.go(hash), keep: () => this.keep(), touched: () => this.touched() });
     // quitter le terminal en plein écran par l'adresse : la barre du haut revient
@@ -709,6 +721,13 @@ class ServeursScreen {
   }
 }
 
-export function serveursScreen(shell: Shell): ScreenDef {
-  return new ServeursScreen(shell).def();
+/** Ce que l'écran Serveurs demande au reste : ouvrir un fil dans le Chat (« Ouvrir dans le Chat », ADR 0343). */
+export interface ServeursHooks {
+  openStrand(id: string): void;
+}
+
+/** L'écran, et de quoi le brancher sur la connexion du chat (le fil de chaque machine, ADR 0343). */
+export function serveursScreen(shell: Shell, hooks: ServeursHooks): { def: ScreenDef; bind(ws: WebSocketClient): void } {
+  const screen = new ServeursScreen(shell, hooks);
+  return { def: screen.def(), bind: (ws) => screen.chat?.bind(ws) };
 }

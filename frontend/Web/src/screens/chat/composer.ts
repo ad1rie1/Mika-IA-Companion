@@ -144,7 +144,8 @@ export class ChatComposer {
     // en mode pro, une commande (`/clear`…) agit sur les fils et ne part pas
     const command = this.proMode ? parseCommand(typed) : null;
     if (command) {
-      this.clearInput(input);
+      // une commande inconnue garde ce qui est tapé (le toast dit `//` pour l'envoyer tel quel)
+      if (command.name !== "unknown") this.clearInput(input);
       this.host.runCommand(command);
       return;
     }

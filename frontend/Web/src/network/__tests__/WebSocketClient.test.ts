@@ -538,6 +538,20 @@ describe("WebSocketClient — le mode pro (ADR 0116)", () => {
     expect(withFile).toMatchObject({ client_msg_id: "p2", mode: "pro", attachments: [{ name: "a.txt" }] });
   });
 
+  it("le panneau d'un terminal : le message porte sa session (`terminal`), seulement avec un fil (ADR 0343)", () => {
+    installDom();
+    const { ws } = client();
+    ws.connect();
+    last().open();
+    ws.sendChat("purge les images", "t1", "pro", "s1abc", 42);
+    ws.sendChat("sans fil", "t2", "pro", undefined, 42);
+    ws.sendChat("session fermée", "t3", "pro", "s1abc");
+    const [withTerminal, noStrand, closed] = chats();
+    expect(withTerminal).toMatchObject({ client_msg_id: "t1", mode: "pro", strand: "s1abc", terminal: 42 });
+    expect("terminal" in noStrand).toBe(false);
+    expect("terminal" in closed).toBe(false);
+  });
+
   it("un message pro mis en file, ou renvoyé faute d'accusé, garde son mode", () => {
     installDom();
     const { ws } = client();

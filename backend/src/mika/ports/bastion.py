@@ -93,9 +93,10 @@ SOURCES = (WRITTEN, SPOTTED)
 PROPOSED, VALIDATED = "proposee", "validee"
 PROCEDURE_STATES = (PROPOSED, VALIDATED)
 #: comment une commande de Mika a été accordée : une carte acceptée ; une procédure validée ; les 30 min accordées
-#: sur la machine (``contracts/bastion.py::GRANT_CHOICE``) — vide : sans accord (son niveau « Seule »)
-GRANT_CARD, GRANT_PROCEDURE, GRANT_THIRTY = "carte", "procedure", "trente"
-GRANTS = (GRANT_CARD, GRANT_PROCEDURE, GRANT_THIRTY)
+#: sur la machine (``contracts/bastion.py::GRANT_CHOICE``) ; « Tout accepter » de la session d'une personne, pour ce
+#: qu'elle tape dans son shell (ADR 0343) — vide : sans accord (son niveau « Seule »)
+GRANT_CARD, GRANT_PROCEDURE, GRANT_THIRTY, GRANT_TRUST = "carte", "procedure", "trente", "confiance"
+GRANTS = (GRANT_CARD, GRANT_PROCEDURE, GRANT_THIRTY, GRANT_TRUST)
 
 # ── garder ──────────────────────────────────────────────────────────────────
 
@@ -711,8 +712,12 @@ NOT_ALLOWED = "niveau"
 #: l'identifiant du compte, lu dans son entrée du coffre (ADR 0342), manque, est illisible, est déjà celui d'un autre
 #: compte de la machine, ou vient de changer sans que personne l'ait revu (elle ne part pas dessus)
 NO_LOGIN = "identifiant"
+#: ce qu'elle devait taper dans le shell d'une personne (ADR 0343) : l'invite ne s'est pas libérée à temps, ou sa
+#: ligne n'est pas revenue telle quelle à l'écran (effacée) ; la personne l'a retiré avant qu'elle le tape ; il lui
+#: faut une carte (« Tout accepter » éteint, ou une règle sensible touchée, pendant qu'elle attendait)
+BUSY, CANCELLED, NEEDS_CARD = "invite_occupee", "retiree", "carte_requise"
 REFUSALS = (GONE, NO_ACCOUNT, HOST_KEY_UNKNOWN, HOST_KEY_CHANGED, ROUTE_REFUSED, UNREACHABLE, AUTH_FAILED,
-            REFERENCE_REFUSED, NO_SSH, FILE_FAILED, CUT, FAILED, NOT_ALLOWED, NO_LOGIN)
+            REFERENCE_REFUSED, NO_SSH, FILE_FAILED, CUT, FAILED, NOT_ALLOWED, NO_LOGIN, BUSY, CANCELLED, NEEDS_CARD)
 
 
 class SessionCut(BastionError):
@@ -739,11 +744,13 @@ class Order:
     leurs valeurs ; ``refs`` : (clé, entrée) jugées ; ``granted_by`` : qui l'a accordé, ``grant`` : comment
     (``GRANTS``) ; ``approved`` : un accord exprès (une carte, une procédure validée ; jamais « 30 min ») — une
     référence « Sur ton accord » ne part qu'ainsi, et une commande sensible non plus. ``via_session`` : la session ouverte
-    d'une personne où elle rebondit ; ``jump`` : la machine par où elle rebondit d'elle-même (0 : la route serveur).
-    Un fichier lu (``OP_READ``) l'est par lignes : de ``offset``, ``limit`` lignes (0 : ``vocab.textedit.READ_LINES``),
-    en lignes entières dans ``room`` caractères (0 : ce que garde une sortie, ``OUTPUT_KEEP``). Un fichier retouché
-    (``OP_WRITE`` avec ``edits`` : (fragment exact, ce qui le remplace, partout), dans l'ordre) est relu, retouché tout
-    ou rien, puis récrit ; ``content`` est alors vide."""
+    d'une personne où elle rebondit, ou dont elle tape dans le shell (``OP_TYPE``) ; ``jump`` : la machine par où elle
+    rebondit d'elle-même (0 : la route serveur) ; ``proposal`` : la demande qui l'a fait partir (0 : aucune) ;
+    ``recheck`` : ce qui se relit juste avant d'écrire dans le shell d'une personne (``OP_TYPE`` : vide, elle tape ;
+    sinon le code du refus). Un fichier lu (``OP_READ``) l'est par lignes : de ``offset``, ``limit`` lignes (0 :
+    ``vocab.textedit.READ_LINES``), en lignes entières dans ``room`` caractères (0 : ce que garde une sortie,
+    ``OUTPUT_KEEP``). Un fichier retouché (``OP_WRITE`` avec ``edits`` : (fragment exact, ce qui le remplace,
+    partout), dans l'ordre) est relu, retouché tout ou rien, puis récrit ; ``content`` est alors vide."""
 
     machine: int
     op: str
@@ -765,6 +772,8 @@ class Order:
     approved: bool = False
     timeout_s: float = 120.0
     background: bool = False
+    proposal: int = 0
+    recheck: Callable[[], str] | None = None
     offset: int = 1
     limit: int = 0
     room: int = 0
@@ -776,7 +785,7 @@ class Outcome:
     """Ce qu'un acte a donné : la session ouverte pour lui (0 : aucune), ses commandes rangées, le dernier code de
     sortie ; ``refused`` (``REFUSALS``) et ``detail`` (en mots, sans secret : l'empreinte d'une clé d'hôte vue, ce
     qu'a dit la machine) s'il n'est pas allé au bout ; ``background`` : la commande tourne encore, sa sortie se lira
-    plus tard."""
+    plus tard. Une commande tapée dans le shell d'une personne, partie puis coupée (ADR 0343) : ``ok`` et ``CUT``."""
 
     ok: bool
     session: int = 0
@@ -816,7 +825,8 @@ class BastionHands(Protocol):
 @dataclass(frozen=True, slots=True)
 class Held:
     """Une session d'une personne tenue ouverte (un terminal) : sa ligne dans la base (machine, qui, compte, route),
-    depuis quand (µs), et « Couper Mika » (``cut``, par qui)."""
+    depuis quand (µs), « Couper Mika » (``cut``, par qui), et « Tout accepter » (``trust`` : ce qu'elle tape dans ce
+    shell part sans carte, sauf une commande sensible ; faux à chaque ouverture, ADR 0343)."""
 
     session: int
     machine: int
@@ -827,6 +837,39 @@ class Held:
     since: int = 0
     cut: bool = False
     cut_by: str = ""
+    trust: bool = False
+
+
+#: ce qu'elle attend au plus qu'une invite se libère pour y taper (s, ADR 0343) ; au-delà, rien n'est tapé (``BUSY``)
+TYPE_WAIT_S = 120.0
+#: ce qu'elle lit au plus d'un écran (lignes)
+SCREEN_LINES_MAX = 200
+
+
+@dataclass(frozen=True, slots=True)
+class Screen:
+    """L'écran d'un terminal tel qu'elle le lit (ADR 0343) : ses dernières lignes telles qu'elles s'affichent, déjà
+    masquées, sans séquences d'échappement ; ``alt`` : un programme plein écran l'occupe (rien ne s'y lit) ;
+    ``lines`` : combien de lignes rendues."""
+
+    text: str
+    alt: bool = False
+    lines: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class Typed:
+    """Ce qu'a donné une commande qu'elle a tapée dans le shell d'une personne (ADR 0343) : la commande rangée dans la
+    session de la personne (0 : rien n'est tapé), ce que l'écran a montré entre son invite et la suivante (masqué,
+    borné), ``running`` : l'invite n'est pas revenue dans le délai (la commande tourne encore) ; ``lost`` : partie,
+    puis la session coupée ou fermée (elle tourne peut-être, sa suite ne se lira pas) ; ou un refus, rien n'est parti
+    (``REFUSALS`` : ``CUT``, ``BUSY``, ``CANCELLED``, ou ce que la relecture d'avant l'Entrée refuse)."""
+
+    command: int = 0
+    output: str = ""
+    running: bool = False
+    refused: str = ""
+    lost: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -854,10 +897,13 @@ class OpenSessions(Protocol):
 
     def hold(self, session: Session, connection: Any, *,
              panel: Callable[[PanelLine], None] | None = None, marker: Callable[[str], None] | None = None,
-             since: int = 0) -> Held:
+             since: int = 0, screen: Callable[[int], Screen] | None = None,
+             typist: Callable[..., Awaitable[Typed]] | None = None) -> Held:
         """Une session ouverte, sa connexion (``ports/ssh.py::SshConnection``), où dire ce qu'elle y fait (le
         panneau « Mika »), et où le marquer dans l'enregistrement de son écran (``marker`` : un repère,
-        ``Recorder.marker``) — ni l'un ni l'autre ne doit bloquer ni lever."""
+        ``Recorder.marker``) — ni l'un ni l'autre ne doit bloquer ni lever. ``screen(lignes)`` : son écran tel
+        qu'elle le lit ; ``typist(commande, délai_s, proposal=, grant=, granted_by=, sensitive=)`` : la taper dans
+        son shell, à une invite libre (ADR 0343)."""
         ...
 
     def release(self, session_id: int) -> bool:
@@ -866,7 +912,7 @@ class OpenSessions(Protocol):
 
     def cut(self, session_id: int, by: str, *, on: bool = True) -> Held | None:
         """« Couper Mika » (``on``) : ce qu'elle y faisait est interrompu, elle n'y rebondit plus ; ``on=False`` le
-        lui rend."""
+        lui rend. Couper ou rendre éteint « Tout accepter » (``trust`` : de nouveau « Un par un »)."""
         ...
 
     def held(self, *, machine: int | None = None, who: str | None = None) -> list[Held]:
@@ -874,6 +920,26 @@ class OpenSessions(Protocol):
         ...
 
     def get(self, session_id: int) -> Held | None: ...
+
+    def trust(self, session_id: int, on: bool) -> Held | None:
+        """« Tout accepter » de cette session (ADR 0343) : ce qu'elle tape dans ce shell part sans carte (``on``), ou
+        sur une carte à chaque commande."""
+        ...
+
+    def screen(self, session_id: int, lines: int) -> Screen | None:
+        """Les dernières lignes de son écran, telles qu'elle les lit (le terminal dit qu'elle l'a lu) ; ``None`` : la
+        session n'est plus tenue, elle est coupée, ou son terminal ne montre pas son écran."""
+        ...
+
+    async def type(self, session_id: int, command: str, timeout_s: float, *, proposal: int = 0, grant: str = "",
+                   granted_by: str = "", sensitive: Sequence[str] = (),
+                   check: Callable[[], str] | None = None) -> Typed:
+        """Taper ``command`` dans le shell de la session, à une invite libre (au plus ``TYPE_WAIT_S``), son écho relu
+        avant l'Entrée, puis lire ce que l'écran montre jusqu'à l'invite suivante (au plus ``timeout_s``) ; la commande
+        se range dans la session de la personne, à son nom à elle. ``check`` se relit juste avant d'écrire (vide : elle
+        tape ; sinon le refus, rien n'est tapé). Interrompu par « Couper Mika » ou la fermeture (``CUT``, ou ``lost``
+        si elle était partie), comme ``lend`` ; jamais de levée."""
+        ...
 
     async def lend(self, session_id: int, work: Callable[[Any], Awaitable[T]]) -> T:
         """``work(connexion)`` sur la connexion d'une session tenue, ni coupée ni fermée — interrompu si elle l'est
@@ -907,18 +973,19 @@ class BastionTerminals(Protocol):
         ...
 
 
-__all__ = [
-    "AUTH_FAILED", "CUT", "FAILED", "FILE_FAILED", "GONE", "HOST_KEY_CHANGED", "HOST_KEY_UNKNOWN", "NO_ACCOUNT",
-    "NOT_ALLOWED", "NO_LOGIN", "NO_SSH", "REFERENCE_REFUSED", "REFUSALS", "ROUTE_REFUSED", "UNREACHABLE",
-    "BastionHands", "BastionTerminals", "Held", "OpenSessions", "Order", "Outcome", "PanelLine", "Reference", "SessionCut",
-    "ADMIN", "ALONE", "ASK", "CHANGED", "CHAT", "COMMAND_MAX", "CONFIRMED", "CONNECT", "DAY_US", "FORGOTTEN",
-    "GRANTS", "GRANT_CARD", "GRANT_PROCEDURE", "GRANT_THIRTY", "HER", "HOST_KEY_STATES", "HOST_KEY_WORDS", "HOST_MAX", "INVISIBLE", "KEY_MAX", "KEY_PATTERN", "KNOWS", "LEVELS",
-    "LEVEL_RANK", "LEVEL_WORDS", "NAME_MAX", "NOTE_MAX", "ON_SESSION", "ORIGINS", "ORIGIN_WORDS", "OUTPUT_KEEP",
-    "PATTERN_MAX", "PENDING", "PRO", "PROCEDURE", "PROCEDURE_STATES", "PROPOSED", "PURPOSE_MAX", "REASON_MAX",
-    "REPLACED", "ROUTES_MAX", "SCREENS_KEEP_US", "SESSIONS_KEEP_US", "SHARES", "SHARE_RANK", "SOURCES", "SPOTTED",
-    "STEPS_MAX", "TAGS_MAX", "TAG_MAX", "TERMINAL", "USER_MAX", "VALIDATED", "WRITTEN",
-    "Account", "BastionError", "BastionPort", "Command", "CommandDraft", "Footprint", "HostKey", "Level", "Machine",
-    "MachineChange", "MachineDraft", "MachineShare", "Procedure", "ProcedureChange", "ProcedureDraft", "Purged",
-    "SensitiveRule", "Session", "SessionDraft", "jump_of", "machine_host", "machine_routes", "person_key", "slug_of",
-    "system_of", "valid_key",
-]
+__all__ = ["ADMIN", "ALONE", "ASK", "AUTH_FAILED", "BUSY", "CANCELLED", "CHANGED", "CHAT", "COMMAND_MAX",
+           "CONFIRMED", "CONNECT", "CUT", "DAY_US", "FAILED", "FILE_FAILED", "FORGOTTEN", "GONE", "GRANTS",
+           "GRANT_CARD", "GRANT_PROCEDURE", "GRANT_THIRTY", "GRANT_TRUST", "HER", "HOST_KEY_CHANGED",
+           "HOST_KEY_STATES", "HOST_KEY_UNKNOWN", "HOST_KEY_WORDS", "HOST_MAX", "INVISIBLE", "KEY_MAX",
+           "KEY_PATTERN", "KNOWS", "LEVELS", "LEVEL_RANK", "LEVEL_WORDS", "NAME_MAX", "NEEDS_CARD",
+           "NOTE_MAX", "NOT_ALLOWED", "NO_ACCOUNT", "NO_LOGIN", "NO_SSH", "ON_SESSION", "ORIGINS",
+           "ORIGIN_WORDS", "OUTPUT_KEEP", "PATTERN_MAX", "PENDING", "PRO", "PROCEDURE", "PROCEDURE_STATES",
+           "PROPOSED", "PURPOSE_MAX", "REASON_MAX", "REFERENCE_REFUSED", "REFUSALS", "REPLACED", "ROUTES_MAX",
+           "ROUTE_REFUSED", "SCREENS_KEEP_US", "SCREEN_LINES_MAX", "SESSIONS_KEEP_US", "SHARES", "SHARE_RANK",
+           "SOURCES", "SPOTTED", "STEPS_MAX", "TAGS_MAX", "TAG_MAX", "TERMINAL", "TYPE_WAIT_S", "UNREACHABLE",
+           "USER_MAX", "VALIDATED", "WRITTEN", "Account", "BastionError", "BastionHands", "BastionPort",
+           "BastionTerminals", "Command", "CommandDraft", "Footprint", "Held", "HostKey", "Level", "Machine",
+           "MachineChange", "MachineDraft", "MachineShare", "OpenSessions", "Order", "Outcome", "PanelLine",
+           "Procedure", "ProcedureChange", "ProcedureDraft", "Purged", "Reference", "Screen", "SensitiveRule",
+           "Session", "SessionCut", "SessionDraft", "Typed", "jump_of", "machine_host", "machine_routes",
+           "person_key", "slug_of", "system_of", "valid_key"]

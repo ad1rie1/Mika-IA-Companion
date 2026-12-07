@@ -60,6 +60,7 @@ from mika.ports.bastion import (
     LEVEL_WORDS,
     LEVELS,
     Level,
+    person_key,
 )
 from mika.ports.vault import KEY_PATTERN
 from mika.vocab.access import Rule
@@ -994,6 +995,40 @@ def sensitive(command: str, *, added: Iterable[str] = (), removed: Iterable[str]
     return tuple(out)
 
 
+#: la règle d'une commande tapée qui rappelle l'historique du shell (ADR 0343) : ce qui s'exécuterait ne se lit pas
+#: dans son texte (``!!``, ``^a^b``, ``fc -s``) ; elle compte comme une règle sensible touchée, et garde sa carte
+HISTORY_RULE = "historique-du-shell"
+#: les commandes qui relancent l'historique (``r`` : celle de zsh)
+_HISTORY_WORDS = frozenset({"fc", "r", "history"})
+
+
+def recalls_history(command: str) -> bool:
+    """Taper cette ligne dans un shell interactif rappellerait-il son historique : un ``!`` hors de guillemets
+    simples (l'expansion d'historique de bash et de zsh, même échappé : on ne parie pas sur ses réglages), sauf suivi
+    d'un blanc, de ``=``, de ``(`` ou de la fin de la ligne (aucun des deux ne l'y développe : ``if ! grep``,
+    ``[ ! -f x ]``) ; une ligne qui commence par ``^`` (la substitution rapide), une commande ``fc``, ``r`` ou
+    ``history`` ? (ADR 0343)"""
+    if command.lstrip().startswith("^"):
+        return True
+    quote, i = "", 0
+    while i < len(command):
+        ch = command[i]
+        if quote == "'":
+            quote = "" if ch == "'" else quote
+        elif ch == "!":
+            after = command[i + 1:i + 2]
+            if after and not after.isspace() and after not in "=(":
+                return True
+        elif ch == "\\":
+            i += 1  # le caractère suivant ne ferme ni n'ouvre rien
+        elif ch == '"':
+            quote = "" if quote == '"' else '"'
+        elif ch == "'" and not quote:
+            quote = "'"
+        i += 1
+    return any(_base(words[0]) in _HISTORY_WORDS for words in _commands(command) if words)
+
+
 # ── les références au coffre (ADR 0332) ─────────────────────────────────────
 
 #: une référence à une entrée du coffre, par sa clé pour le code (``ports/vault.py::KEY_PATTERN``)
@@ -1177,9 +1212,10 @@ RUN, SENSITIVE, PROPOSE = f"{OWNER}.run", f"{OWNER}.sensitive", f"{OWNER}.propos
 CAPABILITIES = (RUN, SENSITIVE, PROPOSE)
 #: celles qu'une carte d'accord décide : seul le propriétaire de la machine (ADR 0331)
 CARDS = (RUN, SENSITIVE)
-#: ce qu'elle y fait : une commande, lire un fichier, l'écrire, lancer une procédure
-OP_RUN, OP_READ, OP_WRITE, OP_PROCEDURE = "commande", "lire", "ecrire", "procedure"
-OPS = (OP_RUN, OP_READ, OP_WRITE, OP_PROCEDURE)
+#: ce qu'elle y fait : une commande, lire un fichier, l'écrire, lancer une procédure ; taper une commande dans le
+#: shell d'une personne, à son invite (ADR 0343 : ``bastion.run`` ou ``bastion.sensitive``, sur sa session tenue)
+OP_RUN, OP_READ, OP_WRITE, OP_PROCEDURE, OP_TYPE = "commande", "lire", "ecrire", "procedure", "taper"
+OPS = (OP_RUN, OP_READ, OP_WRITE, OP_PROCEDURE, OP_TYPE)
 #: ce qui fait l'empreinte qu'on accepte, par capacité (avec qui décide : ``rt.call_digest``)
 _ACT_PINNED = ("machine", "op", "account", "command", "stdin", "path", "content", "procedure", "steps",
                "via_session", "jump", "refs", "background", "timeout_s", "offset", "limit", "edits")
@@ -1193,6 +1229,13 @@ GRANT_US = 30 * 60 * 1_000_000
 #: propres actes, en résumé ») : un souvenir personnel (``bastion.acted``, à ``Sensitivity.PERSONAL``) — une clé de
 #: ``vocab.access.KEEPS`` ; ni une sortie, ni un fichier, ni un écran
 ACTED_KEEP, NOTHING_KEPT = "perso", "rien"
+
+
+def decider_key(args: Any) -> str:
+    """Qui accepte la carte d'un acte (sa clé, sans ``personne:``) : le propriétaire de la machine (ADR 0331) ; une
+    commande à taper dans le shell d'une personne, cette personne, même sur la machine d'un autre (ADR 0343)."""
+    who = args.get("person") if str(args.get("op") or "") == OP_TYPE else args.get("owner")
+    return person_key(str(who or ""))
 
 
 def kept_of(level: str) -> str:
@@ -1266,10 +1309,20 @@ class Scheduled(Payload):
     by: str = ""
 
 
+class StrandBound(Payload):
+    """Un fil de travail du mode pro (ADR 0164) lié à une machine pour une personne (ADR 0343) : son adresse, le fil,
+    la machine. Ni texte ni secret : ce qu'une connexion porte déjà."""
+
+    handle: str
+    strand: str
+    machine: int
+
+
 ACTED = event_type("bastion.acted", OWNER, Acted, public=True, content=("summary",), subjects=("owner", "person"))
 GRANTED = event_type("bastion.granted", OWNER, Granted, public=True, subjects=("owner", "by", "person"))
 SCHEDULED = event_type("bastion.scheduled", OWNER, Scheduled, public=True, subjects=("owner", "by"))
-ALL = (ACTED, GRANTED, SCHEDULED)
+STRAND_BOUND = event_type("bastion.strand_bound", OWNER, StrandBound, public=True, subjects=("handle",))
+ALL = (ACTED, GRANTED, SCHEDULED, STRAND_BOUND)
 
 #: Ce qu'elle a fait sur une machine, sur un accord ou parti trop long pour sa réponse, et pas encore dit à qui l'a
 #: demandé : elle le lui dit (une initiative due, comme un service qui a rendu après un accord — ``agency.OWED``).
@@ -1280,14 +1333,16 @@ PROVENANCE = "bastion:"
 
 
 __all__ = ["ACTED", "ACTED_KEEP", "ALL", "ALONE", "ASK", "BUNDLE", "CAPABILITIES", "CARDS", "CLOSED_BASTION",
-           "CORE_MIN", "DEFAULT_SENSITIVE", "DEFAULT_START", "DIFF_MAX", "DONE_REASON", "GRANTED", "GRANT_CHOICE",
-           "GRANT_US", "HOLDER", "HOLD_MAX", "INVISIBLE", "KEY_LINE_MAX", "KNOWS", "LEVELS", "LEVEL_RANK",
-           "LEVEL_WORDS", "LOCAL_CLOSED", "LOCAL_EVERYONE", "LOCAL_MODES", "LOCAL_OPERATORS", "MACHINE_PREFIX",
-           "MASK", "MASK_MIN", "NOTHING_KEPT", "NOT_ESCAPED", "NOT_IN_CODE", "NOT_IN_HEREDOC", "NOT_MULTILINE",
-           "NOT_SHORT", "OPS", "OP_PROCEDURE", "OP_READ", "OP_RUN", "OP_WRITE", "OWNER", "PINNED", "PROPOSE",
-           "PROVENANCE", "REACH_ALL", "REACH_NONE", "REACH_PRIVATE", "REFERENCE", "RIGHTS_SORT", "RUN", "SCHEDULED",
-           "SENSITIVE", "SENSITIVE_KEYS", "SETTLE_HOLD", "START_LINE_MAX", "START_MAX", "UNTOLD", "WORD_HOLD",
-           "Acted", "BastionRule", "Granted", "Level", "Scheduled", "SensitiveDefault", "StartList", "StreamMask",
-           "Substituted", "Unplaceable", "decider_of", "difference", "for_model", "forms_of", "kept_of",
-           "local_reach", "machine_resource", "masked", "placements", "reads_code", "reference", "references",
-           "resource_of", "result_of", "sensitive", "start_of", "steps_digest", "substitute", "substitute_command"]
+           "CORE_MIN", "DEFAULT_SENSITIVE", "DEFAULT_START", "DIFF_MAX", "DONE_REASON", "GRANTED",
+           "GRANT_CHOICE", "GRANT_US", "HISTORY_RULE", "HOLDER", "HOLD_MAX", "INVISIBLE", "KEY_LINE_MAX",
+           "KNOWS", "LEVELS", "LEVEL_RANK", "LEVEL_WORDS", "LOCAL_CLOSED", "LOCAL_EVERYONE", "LOCAL_MODES",
+           "LOCAL_OPERATORS", "MACHINE_PREFIX", "MASK", "MASK_MIN", "NOTHING_KEPT", "NOT_ESCAPED",
+           "NOT_IN_CODE", "NOT_IN_HEREDOC", "NOT_MULTILINE", "NOT_SHORT", "OPS", "OP_PROCEDURE", "OP_READ",
+           "OP_RUN", "OP_TYPE", "OP_WRITE", "OWNER", "PINNED", "PROPOSE", "PROVENANCE", "REACH_ALL",
+           "REACH_NONE", "REACH_PRIVATE", "REFERENCE", "RIGHTS_SORT", "RUN", "SCHEDULED", "SENSITIVE",
+           "SENSITIVE_KEYS", "SETTLE_HOLD", "START_LINE_MAX", "START_MAX", "STRAND_BOUND", "UNTOLD",
+           "WORD_HOLD", "Acted", "BastionRule", "Granted", "Level", "Scheduled", "SensitiveDefault",
+           "StartList", "StrandBound", "StreamMask", "Substituted", "Unplaceable", "decider_key",
+           "decider_of", "difference", "for_model", "forms_of", "kept_of", "local_reach", "machine_resource",
+           "masked", "placements", "reads_code", "recalls_history", "reference", "references", "resource_of",
+           "result_of", "sensitive", "start_of", "steps_digest", "substitute", "substitute_command"]

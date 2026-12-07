@@ -35,6 +35,7 @@ from mika.contracts.bastion import (
     OP_PROCEDURE,
     OP_READ,
     OP_RUN,
+    OP_TYPE,
     OP_WRITE,
     PROPOSE,
     PROVENANCE,
@@ -70,6 +71,7 @@ from mika.ports.bastion import (
     CHANGED,
     CHAT,
     COMMAND_MAX,
+    CUT,
     FILE_FAILED,
     FORGOTTEN,
     HER,
@@ -129,7 +131,7 @@ SHARE_WORDS = dict(SHARES)
 
 
 @dataclass(slots=True)
-class _Desk:
+class Desk:
     """Ce qu'un appel d'outil voit du bastion ici : la base, ses mains, les sessions ouvertes, la personne en face (sa
     clé, son adresse), et de quoi lire les droits."""
 
@@ -163,27 +165,27 @@ class _Desk:
         return out
 
 
-def _refused(text: str) -> ToolResult:
+def refused(text: str) -> ToolResult:
     return ToolResult(ok=False, content=text)
 
 
-def _open(ctx: Any) -> _Desk | ToolResult:
+def desk_of(ctx: Any) -> Desk | ToolResult:
     """Les machines de qui est en face, ou pourquoi rien : reconnu, en tête-à-tête, quand elle lui répond."""
     store = ctx.ports.get("bastion")
     if store is None:
-        return _refused(phrase("bastion.tools.no_port"))
+        return refused(phrase("bastion.tools.no_port"))
     frame = ctx.frame
     ep, audience = frame.episode, frame.audience
     target = (ep.target if ep is not None else None) or ""
     kind = ep.kind if ep is not None else ""
     person = person_in_front(audience, kind)
     if not target or is_work_target(target) or audience is None or target not in audience.persons or not person:
-        return _refused(phrase("bastion.tools.not_here"))
-    return _Desk(ctx, store, ctx.ports.get("bastion_hands"), ctx.ports.get("bastion_sessions"), person, target, kind,
+        return refused(phrase("bastion.tools.not_here"))
+    return Desk(ctx, store, ctx.ports.get("bastion_hands"), ctx.ports.get("bastion_sessions"), person, target, kind,
                  rights_of(frame.env), closeness_of(frame.env, frame))
 
 
-def _find(desk: _Desk, wanted: str) -> Here | ToolResult:
+def _find(desk: Desk, wanted: str) -> Here | ToolResult:
     """Une machine qui sert ici, par sa clé pour le code, son nom, ou un morceau de son nom s'il n'en désigne
     qu'une."""
     seen = desk.visible()
@@ -193,23 +195,23 @@ def _find(desk: _Desk, wanted: str) -> Here | ToolResult:
     if len(found) == 1:
         return found[0]
     if not found:
-        return _refused(phrase("bastion.tools.unknown_machine", name=inert(wanted, NAME_SHOWN)))
+        return refused(phrase("bastion.tools.unknown_machine", name=inert(wanted, NAME_SHOWN)))
     names = ", ".join(f"« {inert(h.machine.name, NAME_SHOWN)} » ({h.machine.key})" for h in found[:8])
-    return _refused(phrase("bastion.tools.ambiguous", names=names))
+    return refused(phrase("bastion.tools.ambiguous", names=names))
 
 
-def _name(machine: Machine) -> str:
+def machine_name(machine: Machine) -> str:
     return inert(machine.name, NAME_SHOWN)
 
 
-def _whose(desk: _Desk, h: Here) -> str:
+def _whose(desk: Desk, h: Here) -> str:
     if h.owned:
         return phrase("bastion.words.yours")
     return phrase("bastion.words.shared", name=name_of(desk.frame, h.machine.owner),
                   level=SHARE_WORDS.get(h.reach, h.reach).lower())
 
 
-def _who(desk: _Desk, who: str) -> str:
+def _who(desk: Desk, who: str) -> str:
     """Qui a fait une session, une commande : toi (elle), une personne, une personne oubliée."""
     if who == HER:
         return phrase("bastion.words.you")
@@ -230,7 +232,7 @@ def bounded(text: str, limit: int) -> str:
     return text[:head] + "\n" + phrase("bastion.tools.cut", n=len(text) - limit) + "\n" + text[-tail:]
 
 
-def _held_here(desk: _Desk) -> list[Any]:
+def _held_here(desk: Desk) -> list[Any]:
     """Les sessions ouvertes de la personne en face où elle peut rebondir : sur une machine qu'elle y peut au moins
     « Sur ton accord », pas coupées."""
     if desk.sessions is None:
@@ -251,10 +253,10 @@ class ListArgs(BaseModel):
     text: str = Field(default="", max_length=100, description=phrase("bastion.tools.args.text"))
 
 
-def machine_lines(desk: _Desk, h: Here) -> list[str]:
+def machine_lines(desk: Desk, h: Here) -> list[str]:
     """Une machine telle qu'elle la lit : ce qu'elle a le droit d'en connaître, jamais un secret."""
     m = h.machine
-    lines = [phrase("bastion.tools.list.line", name=_name(m), key=m.key, whose=_whose(desk, h),
+    lines = [phrase("bastion.tools.list.line", name=machine_name(m), key=m.key, whose=_whose(desk, h),
                     level=phrase(f"bastion.words.level.{h.level}"))]
     if m.purpose:
         lines.append(phrase("bastion.tools.list.purpose", purpose=inert(m.purpose, 400)))
@@ -265,7 +267,7 @@ def machine_lines(desk: _Desk, h: Here) -> list[str]:
         lines.append(phrase("bastion.tools.list.accounts", users=inert(", ".join(users), 300) or "—"))
         jumps = [desk.store.machine(jump_of(r)) for r in m.routes if jump_of(r)]
         # une machine de rebond qu'elle ne connaît pas ici ne se nomme pas : « par un rebond »
-        through = [_name(j) if desk.judged(j) is not None else phrase("bastion.tools.list.unnamed_jump")
+        through = [machine_name(j) if desk.judged(j) is not None else phrase("bastion.tools.list.unnamed_jump")
                    for j in jumps if j is not None]
         through = list(dict.fromkeys(through))
         if through:
@@ -287,7 +289,7 @@ def _procedure_words(p: Any) -> str:
               label=phrase("bastion.tools.list.label"), args=ListArgs, bundle=BUNDLE, episodes=EPISODES,
               max_calls_per_episode=LIST_CALLS, owner_only=True, owned=offered, outside=True, needs="bastion")
 async def server_list(args: ListArgs, ctx: Any) -> Any:
-    desk = _open(ctx)
+    desk = desk_of(ctx)
     if isinstance(desk, ToolResult):
         return desk
     needle = fold(args.text.strip())
@@ -306,10 +308,10 @@ async def server_list(args: ListArgs, ctx: Any) -> Any:
             machine = desk.store.machine(s.machine)
             further = [h.machine for h in desk.visible() if f"rebond:{s.machine}" in h.machine.routes
                        and h.allowance.acts]
-            lines.append(phrase("bastion.tools.list.session", session=s.session, machine=_name(machine),
+            lines.append(phrase("bastion.tools.list.session", session=s.session, machine=machine_name(machine),
                                 user=inert(s.user, USER_MAX), since=_when(desk.frame, s.since)))
             if further:
-                lines.append(phrase("bastion.tools.list.further", machines=", ".join(_name(m) for m in further)))
+                lines.append(phrase("bastion.tools.list.further", machines=", ".join(machine_name(m) for m in further)))
     return ToolResult(content="\n".join(lines), floor=FLOOR)
 
 
@@ -317,7 +319,7 @@ async def server_list(args: ListArgs, ctx: Any) -> Any:
 
 
 @dataclass(frozen=True, slots=True)
-class _Act:
+class Act:
     """Ce qu'elle veut faire, avant d'être jugé."""
 
     op: str
@@ -339,23 +341,23 @@ class _Act:
     edits: tuple[tuple[str, str, bool], ...] = ()
 
 
-def _pick_account(desk: _Desk, machine: Machine, wanted: str) -> Account | ToolResult:
+def _pick_account(desk: Desk, machine: Machine, wanted: str) -> Account | ToolResult:
     """Le compte dont elle se sert : celui qu'elle nomme, sinon le seul qu'elle ait."""
     mine = accounts_for(desk.store, machine, desk.person)
     if wanted.strip():
         found = [a for a in mine if a.user == wanted.strip()]
         if found:
             return found[0]
-        return _refused(phrase("bastion.tools.act.unknown_account", user=inert(wanted, USER_MAX),
+        return refused(phrase("bastion.tools.act.unknown_account", user=inert(wanted, USER_MAX),
                                users=inert(", ".join(a.user for a in mine), 300) or "—"))
     if len(mine) == 1:
         return mine[0]
     if not mine:
-        return _refused(phrase("bastion.tools.act.no_account", machine=_name(machine)))
-    return _refused(phrase("bastion.tools.act.which_account", users=inert(", ".join(a.user for a in mine), 300)))
+        return refused(phrase("bastion.tools.act.no_account", machine=machine_name(machine)))
+    return refused(phrase("bastion.tools.act.which_account", users=inert(", ".join(a.user for a in mine), 300)))
 
 
-def _route(desk: _Desk, h: Here, act: _Act) -> tuple[int, int, Account] | ToolResult:
+def _route(desk: Desk, h: Here, act: Act) -> tuple[int, int, Account] | ToolResult:
     """Par où elle passe et avec quel compte : (session de rebond, machine de rebond, compte). Sur la session ouverte
     de la personne : la même machine (son compte à elle) ou une machine « rebond par » celle-ci ; d'elle-même, la
     route serveur, ou un rebond par une machine qu'elle tient elle-même."""
@@ -363,21 +365,21 @@ def _route(desk: _Desk, h: Here, act: _Act) -> tuple[int, int, Account] | ToolRe
     if act.session:
         held = desk.sessions.get(act.session) if desk.sessions is not None else None
         if held is None or held.cut or held.who != desk.person:
-            return _refused(phrase("bastion.tools.act.no_session", session=act.session))
+            return refused(phrase("bastion.tools.act.no_session", session=act.session))
         base = desk.store.machine(held.machine)
         judged = desk.judged(base) if base is not None else None
         if judged is None or not judged.allowance.acts:
-            return _refused(phrase("bastion.tools.act.no_session", session=act.session))
+            return refused(phrase("bastion.tools.act.no_session", session=act.session))
         if held.machine == m.id:
             account = desk.store.account(held.account)
             if account is None or account.people_only:
-                return _refused(phrase("bastion.tools.act.people_only"))
+                return refused(phrase("bastion.tools.act.people_only"))
             return act.session, 0, account
         if f"rebond:{held.machine}" not in m.routes:
-            return _refused(phrase("bastion.tools.act.not_through", machine=_name(m), via=_name(base)))
+            return refused(phrase("bastion.tools.act.not_through", machine=machine_name(m), via=machine_name(base)))
         tenure = desk.store.account(held.account)  # plus loin aussi, le compte de la session la porte
         if tenure is None or tenure.people_only:
-            return _refused(phrase("bastion.tools.act.people_only"))
+            return refused(phrase("bastion.tools.act.people_only"))
         picked = _pick_account(desk, m, act.account)
         return picked if isinstance(picked, ToolResult) else (act.session, 0, picked)
     picked = _pick_account(desk, m, act.account)
@@ -393,17 +395,18 @@ def _route(desk: _Desk, h: Here, act: _Act) -> tuple[int, int, Account] | ToolRe
         usable = judged is not None and (judged.level == ALONE or (judged.level == ASK and jump.owner == m.owner))
         if usable and ROUTE_SERVER in jump.routes and accounts_for(desk.store, jump, desk.person):
             return 0, jump.id, picked
-    return _refused(phrase("bastion.tools.act.no_route", machine=_name(m)))
+    return refused(phrase("bastion.tools.act.no_route", machine=machine_name(m)))
 
 
-def _sensitive(desk: _Desk, machine: Machine, act: _Act) -> tuple[str, ...]:
+def sensitive_of(desk: Desk, machine: Machine, act: Act) -> tuple[str, ...]:
     """Les règles sensibles que l'acte touche, sur cette machine (la liste de départ du serveur, ses ajouts, ses
     retraits)."""
     rules = desk.store.sensitive_rules(machine.id)
     start = start_of(params_of(desk.frame).start)
     added = [r.pattern for r in rules if not r.removed]
     removed = [r.pattern for r in rules if r.removed]
-    texts = [act.command] if act.op == OP_RUN else [act.path] if act.op in (OP_READ, OP_WRITE) else list(act.steps)
+    texts = [act.command] if act.op in (OP_RUN, OP_TYPE) else [act.path] if act.op in (OP_READ, OP_WRITE) \
+        else list(act.steps)
     if act.op == OP_READ:
         return ()
     stdin = act.stdin if act.op == OP_RUN else ""  # lu quand la commande y lit du code (``sh`` et ``reboot``)
@@ -421,31 +424,31 @@ def cut_marks() -> re.Pattern[str]:
     return re.compile(f"{middle}|{re.escape(TOOL_CUT.strip())}")
 
 
-def unsendable(act: _Act) -> ToolResult | None:
+def unsendable(act: Act) -> ToolResult | None:
     """Ce qui ne part pas, quoi qu'en dise son niveau : le masque d'un secret (``MASK``, qu'elle a lu et recopierait à
     la place de la valeur, ADR 0332) ; la marque d'une coupure (``cut_marks`` : recopiée, elle remplacerait ce
     qu'elle n'a pas lu) ; une référence au coffre mal placée (derrière une barre oblique inverse, dans un document en
     ligne, dans ce qu'une commande lit comme du code sur son entrée standard)."""
     texts = (act.command, act.stdin, act.content, *act.steps, *(t for e in act.edits for t in e[:2]))
     if any(MASK in text for text in texts):
-        return _refused(phrase("bastion.tools.act.masked_text"))
+        return refused(phrase("bastion.tools.act.masked_text"))
     marks = cut_marks()
     if any(marks.search(text) for text in texts):
-        return _refused(phrase("bastion.tools.act.cut_text"))
+        return refused(phrase("bastion.tools.act.cut_text"))
     if any(references(old) for old, _, _ in act.edits):  # chercher une valeur dans un fichier la devinerait
-        return _refused(phrase("bastion.tools.act.reference_place.fragment"))
+        return refused(phrase("bastion.tools.act.reference_place.fragment"))
     commands = [act.command] if act.op == OP_RUN else list(act.steps) if act.op == OP_PROCEDURE else []
     try:
         for command in commands:
             placements(command)
     except Unplaceable as exc:
-        return _refused(phrase(f"bastion.tools.act.reference_place.{exc.why}"))
+        return refused(phrase(f"bastion.tools.act.reference_place.{exc.why}"))
     if act.op == OP_RUN and references(act.stdin) and reads_code(act.command):
-        return _refused(phrase("bastion.tools.act.reference_place.code"))
+        return refused(phrase("bastion.tools.act.reference_place.code"))
     return None
 
 
-def _references(desk: _Desk, machine: Machine, act: _Act) -> tuple[list[list[Any]], bool] | ToolResult:
+def _references(desk: Desk, machine: Machine, act: Act) -> tuple[list[list[Any]], bool] | ToolResult:
     """Ses références au coffre, jugées pour la personne en face : (clé, entrée) ; et si l'une est « Sur ton accord »
     (l'acte passe alors par une carte). Une entrée invisible, qu'elle connaît sans s'en servir, ou introuvable :
     refusé. Une entrée « Sur ton accord » qui n'est pas au propriétaire de la machine : refusé (seul le propriétaire
@@ -454,34 +457,34 @@ def _references(desk: _Desk, machine: Machine, act: _Act) -> tuple[list[list[Any
     if not keys:
         return [], False
     if desk.hands is None:
-        return _refused(phrase("bastion.tools.no_hands"))
+        return refused(phrase("bastion.tools.no_hands"))
     judged = desk.hands.references(desk.frame, desk.person, keys, desk.frame.audience, desk.kind)
     pairs: list[list[Any]] = []
     ask = False
     for key in keys:
         ref = judged.get(key)
         if ref is None or not ref.entry or LEVEL_RANK.get(ref.level, 0) < LEVEL_RANK[ASK]:
-            return _refused(phrase("bastion.tools.act.reference", key=inert(key, 60)))
+            return refused(phrase("bastion.tools.act.reference", key=inert(key, 60)))
         if ref.level == ASK:
             if ref.owner != machine.owner:
-                return _refused(phrase("bastion.tools.act.reference_owner", key=inert(key, 60)))
+                return refused(phrase("bastion.tools.act.reference_owner", key=inert(key, 60)))
             ask = True
         pairs.append([key, ref.entry])
     return pairs, ask
 
 
-def _settled(frame: Frame, proposal: int) -> bool:
+def settled(frame: Frame, proposal: int) -> bool:
     req = frame.state(OWNER).requests.get(proposal)
     return req is not None and req.status in rt.FINAL
 
 
-async def _propose_act(desk: _Desk, h: Here, act: _Act) -> ToolResult:
+async def _propose_act(desk: Desk, h: Here, act: Act) -> ToolResult:
     """Juger l'acte, le proposer (une carte s'il le faut), et attendre ce qu'il donne quand elle le peut."""
     ctx, frame, m = desk.ctx, desk.frame, h.machine
     if not h.allowance.acts:
-        return _refused(phrase("bastion.tools.act.knows_only", machine=_name(m)))
+        return refused(phrase("bastion.tools.act.knows_only", machine=machine_name(m)))
     if desk.hands is None:
-        return _refused(phrase("bastion.tools.no_hands"))
+        return refused(phrase("bastion.tools.no_hands"))
     route = _route(desk, h, act)
     if isinstance(route, ToolResult):
         return route
@@ -493,7 +496,7 @@ async def _propose_act(desk: _Desk, h: Here, act: _Act) -> ToolResult:
     if isinstance(refs, ToolResult):
         return refs
     pairs, ask_refs = refs
-    hits = _sensitive(desk, m, act)
+    hits = sensitive_of(desk, m, act)
     p = params_of(frame)
     grant = granted(frame.state(OWNER), m.id, desk.person, frame.now)
     jumped = desk.store.machine(jump) if jump else None  # un rebond « Sur ton accord » : la carte vaut pour lui aussi
@@ -510,7 +513,7 @@ async def _propose_act(desk: _Desk, h: Here, act: _Act) -> ToolResult:
     if approval:
         decider = desk.target if m.owner == desk.person else decider_of(frame, m.owner)
         if not decider:
-            return _refused(phrase("bastion.tools.act.no_owner", name=name_of(frame, m.owner)))
+            return refused(phrase("bastion.tools.act.no_owner", name=name_of(frame, m.owner)))
     ep = frame.episode
     pro = ep is not None and ep.attrs.get("mode") == PRO_MODE
     ceiling = p.background_s if act.background else p.run_s  # jamais plus que le délai réglé sur le serveur
@@ -529,27 +532,27 @@ async def _propose_act(desk: _Desk, h: Here, act: _Act) -> ToolResult:
         payload |= {"approval": "conversation", rt.DECIDER: decider, rt.EXPIRES: frame.now + p.ask_us}
     shown = preview_act(payload, ctx.ports)
     if shown.blocked:
-        return _refused(phrase("bastion.tools.blocked", why=inert(shown.blocked, 200)))
+        return refused(phrase("bastion.tools.blocked", why=inert(shown.blocked, 200)))
     payload["_apercu"] = shown.digest
-    summary = title_of(act.op, _name(m))
+    summary = title_of(act.op, machine_name(m))
     commit = await ctx.propose(rt.EFFECT_PROPOSED.draft(
         capability=capability, owner=OWNER, args_json=json.dumps(payload, ensure_ascii=False, sort_keys=True),
         summary=Content.of(summary[:400], level=int(Sensitivity.PERSONAL)), approval=approval,
         context=f"bastion:{m.id}", about=tuple(dict.fromkeys(x for x in (desk.target, decider) if x))))
     proposal = commit.seqs[-1]
     if not approval:
-        done = await ctx.until(lambda f: _settled(f, proposal), timeout + WAIT_MARGIN_S)
-        return _came_back(desk, (done or ctx.mind.frame()).state(OWNER).requests.get(proposal), m, act)
+        done = await ctx.until(lambda f: settled(f, proposal), timeout + WAIT_MARGIN_S)
+        return came_back(desk, (done or ctx.mind.frame()).state(OWNER).requests.get(proposal), m, act)
     if pro and decider == desk.target:  # en mode pro, la personne regarde son travail : elle attend (ADR 0165)
         wait = (payload[rt.EXPIRES] - frame.now) / US + rt.EXPIRY_GRACE_S + timeout + WAIT_MARGIN_S
-        done = await ctx.until(lambda f: _settled(f, proposal), wait)
+        done = await ctx.until(lambda f: settled(f, proposal), wait)
         if done is not None:
-            return _came_back(desk, done.state(OWNER).requests.get(proposal), m, act)
+            return came_back(desk, done.state(OWNER).requests.get(proposal), m, act)
     who = phrase("bastion.tools.act.by_you") if decider == desk.target \
         else phrase("bastion.tools.act.by_owner", name=name_of(frame, m.owner))
     if hits:
-        return ToolResult(content=phrase("bastion.tools.act.sensitive_asked", machine=_name(m), who=who), proof=True)
-    return ToolResult(content=phrase("bastion.tools.act.asked", machine=_name(m), who=who), proof=True)
+        return ToolResult(content=phrase("bastion.tools.act.sensitive_asked", machine=machine_name(m), who=who), proof=True)
+    return ToolResult(content=phrase("bastion.tools.act.asked", machine=machine_name(m), who=who), proof=True)
 
 
 def masker_of(hands: Any, machine: Machine | None, persons: Any = ()) -> Any:
@@ -562,9 +565,15 @@ def masker_of(hands: Any, machine: Machine | None, persons: Any = ()) -> Any:
 
 def outcome_lines(store: Any, req: Request, limit: int, mask: Any = for_model) -> list[str]:
     """Ce qu'un acte fait a donné, lu dans la base et remasqué pour le modèle (``mask`` : ``masker_of``) : chaque
-    commande, son code, sa sortie bornée."""
-    rows = list(reversed(store.commands(session=req.session, limit=STEPS_MAX + 1))) if req.session else []
-    if req.command and not any(r.id == req.command for r in rows):
+    commande, son code, sa sortie bornée. Ce qu'elle a tapé dans le shell d'une personne : sa commande seule, jamais
+    celles de la personne dans la même session."""
+    typed = req.op == OP_TYPE
+    rows = list(reversed(store.commands(session=req.session, limit=STEPS_MAX + 1))) \
+        if req.session and not typed else []
+    if typed:
+        rows = [r for r in store.commands(session=req.session, who=HER, limit=200) if r.id == req.command] \
+            if req.session and req.command else []
+    elif req.command and not any(r.id == req.command for r in rows):
         rows = [r for r in store.commands(machine=req.machine, limit=200) if r.id == req.command]
     if not rows:
         return [phrase("bastion.tools.act.nothing_kept")]
@@ -578,17 +587,28 @@ def outcome_lines(store: Any, req: Request, limit: int, mask: Any = for_model) -
     return lines
 
 
-def _came_back(desk: _Desk, req: Request | None, m: Machine, act: _Act | None = None) -> ToolResult:
+def came_back(desk: Desk, req: Request | None, m: Machine, act: Act | None = None) -> ToolResult:
     """Ce qu'est devenu un acte attendu dans la boucle : ce qu'il a donné, ou pourquoi il n'a pas abouti. Son message
     suivant l'emporte comme dit (``bastion:<proposition>``). Un fichier lu (``act``) revient par lignes."""
     if req is None or req.status not in rt.FINAL:
-        return ToolResult(content=phrase("bastion.tools.act.still_running", machine=_name(m)), proof=True)
+        return ToolResult(content=phrase("bastion.tools.act.still_running", machine=machine_name(m)), proof=True)
     told = (f"{PROVENANCE}{req.proposal}",)
     if req.status == rt.ANSWERED:
+        if req.op == OP_TYPE:  # tapée dans le shell de la personne : ce que son écran a montré, finie ou pas
+            if req.why == CUT:  # partie, puis coupée ou fermée : elle tourne peut-être, sa suite ne se lira pas
+                head = phrase("bastion.terminal.type.lost", machine=machine_name(m))
+            elif req.background:
+                head = phrase("bastion.terminal.type.running", machine=machine_name(m))
+            else:
+                head = phrase("bastion.terminal.type.done", machine=machine_name(m))
+            lines = [head]
+            lines += outcome_lines(desk.store, req, params_of(desk.frame).shown_chars,
+                                   masker_of(desk.hands, m, (desk.person, req.person)))
+            return ToolResult(content="\n".join(lines), proof=True, floor=FLOOR, provenance=told)
         if req.background:
-            return ToolResult(content=phrase("bastion.tools.act.background", machine=_name(m), n=req.command),
+            return ToolResult(content=phrase("bastion.tools.act.background", machine=machine_name(m), n=req.command),
                               proof=True, provenance=told)
-        lines = [phrase("bastion.tools.act.done", machine=_name(m), session=req.session)]
+        lines = [phrase("bastion.tools.act.done", machine=machine_name(m), session=req.session)]
         mask = masker_of(desk.hands, m, (desk.person, req.person))
         if act is not None and act.op == OP_READ:
             lines += read_back(desk.store, req, params_of(desk.frame).shown_chars, mask)
@@ -598,8 +618,8 @@ def _came_back(desk: _Desk, req: Request | None, m: Machine, act: _Act | None = 
     if req.status == rt.FAILED:
         return ToolResult(ok=False, content=failed_words(desk.store, req, m), provenance=told)
     if req.status == rt.EXPIRED:
-        return ToolResult(ok=False, content=phrase("bastion.tools.act.expired", machine=_name(m)), provenance=told)
-    return ToolResult(ok=False, content=phrase("bastion.tools.act.refused", machine=_name(m)), provenance=told)
+        return ToolResult(ok=False, content=phrase("bastion.tools.act.expired", machine=machine_name(m)), provenance=told)
+    return ToolResult(ok=False, content=phrase("bastion.tools.act.refused", machine=machine_name(m)), provenance=told)
 
 
 def read_back(store: Any, req: Request, room: int, mask: Any = for_model) -> list[str]:
@@ -630,7 +650,7 @@ def failed_words(store: Any, req: Request, m: Machine) -> str:
         seen = next((k for k in store.host_keys(m.id) if k.state in (PENDING, CHANGED)), None)
         if seen is not None:
             why += " " + phrase("bastion.tools.act.fingerprint", fingerprint=inert(seen.fingerprint, 120))
-    return phrase("bastion.tools.act.failed", machine=_name(m), why=why)
+    return phrase("bastion.tools.act.failed", machine=machine_name(m), why=why)
 
 
 class RunArgs(BaseModel):
@@ -647,13 +667,13 @@ class RunArgs(BaseModel):
               label=phrase("bastion.tools.run.label"), args=RunArgs, bundle=BUNDLE, episodes=EPISODES,
               max_calls_per_episode=ACT_CALLS, owner_only=True, owned=offered, outside=True, needs="bastion")
 async def server_run(args: RunArgs, ctx: Any) -> Any:
-    desk = _open(ctx)
+    desk = desk_of(ctx)
     if isinstance(desk, ToolResult):
         return desk
     h = _find(desk, args.machine)
     if isinstance(h, ToolResult):
         return h
-    return await _propose_act(desk, h, _Act(OP_RUN, account=args.account, command=args.command, stdin=args.stdin,
+    return await _propose_act(desk, h, Act(OP_RUN, account=args.account, command=args.command, stdin=args.stdin,
                                             session=args.session, background=args.background,
                                             timeout_s=args.timeout_s))
 
@@ -671,14 +691,14 @@ class ReadArgs(BaseModel):
               label=phrase("bastion.tools.read.label"), args=ReadArgs, bundle=BUNDLE, episodes=EPISODES,
               max_calls_per_episode=ACT_CALLS, owner_only=True, owned=offered, outside=True, needs="bastion")
 async def server_read(args: ReadArgs, ctx: Any) -> Any:
-    desk = _open(ctx)
+    desk = desk_of(ctx)
     if isinstance(desk, ToolResult):
         return desk
     h = _find(desk, args.machine)
     if isinstance(h, ToolResult):
         return h
-    return await _propose_act(desk, h, _Act(OP_READ, account=args.account, path=args.path.strip(),
-                                            session=args.session, offset=args.offset, limit=args.limit))
+    return await _propose_act(desk, h, Act(OP_READ, account=args.account, path=args.path.strip(),
+                                           session=args.session, offset=args.offset, limit=args.limit))
 
 
 class WriteArgs(BaseModel):
@@ -693,13 +713,13 @@ class WriteArgs(BaseModel):
               label=phrase("bastion.tools.write.label"), args=WriteArgs, bundle=BUNDLE, episodes=EPISODES,
               max_calls_per_episode=ACT_CALLS, owner_only=True, owned=offered, outside=True, needs="bastion")
 async def server_write(args: WriteArgs, ctx: Any) -> Any:
-    desk = _open(ctx)
+    desk = desk_of(ctx)
     if isinstance(desk, ToolResult):
         return desk
     h = _find(desk, args.machine)
     if isinstance(h, ToolResult):
         return h
-    return await _propose_act(desk, h, _Act(OP_WRITE, account=args.account, path=args.path.strip(),
+    return await _propose_act(desk, h, Act(OP_WRITE, account=args.account, path=args.path.strip(),
                                             content=args.content, session=args.session))
 
 
@@ -720,22 +740,22 @@ async def server_edit(args: EditArgs, ctx: Any) -> Any:
     carte les montre, et la différence revient."""
     size = sum(len(e.old_string) + len(e.new_string) for e in args.edits)
     if size > CONTENT_MAX:
-        return _refused(phrase("bastion.tools.edit.too_long", size=size, max=CONTENT_MAX))
-    desk = _open(ctx)
+        return refused(phrase("bastion.tools.edit.too_long", size=size, max=CONTENT_MAX))
+    desk = desk_of(ctx)
     if isinstance(desk, ToolResult):
         return desk
     h = _find(desk, args.machine)
     if isinstance(h, ToolResult):
         return h
     edits = tuple((e.old_string, e.new_string, e.replace_all) for e in args.edits)
-    return await _propose_act(desk, h, _Act(OP_WRITE, account=args.account, path=args.path.strip(), edits=edits,
-                                            session=args.session))
+    return await _propose_act(desk, h, Act(OP_WRITE, account=args.account, path=args.path.strip(), edits=edits,
+                                           session=args.session))
 
 
 # ── les procédures ────────────────────────────────────────────────────────
 
 
-def _procedure(desk: _Desk, m: Machine, wanted: str) -> Any:
+def _procedure(desk: Desk, m: Machine, wanted: str) -> Any:
     """Une procédure de la machine, par son numéro ou son nom."""
     procs = desk.store.procedures(m.id)
     w = wanted.strip()
@@ -743,7 +763,7 @@ def _procedure(desk: _Desk, m: Machine, wanted: str) -> Any:
     if len(found) == 1:
         return found[0]
     names = ", ".join(_procedure_words(p) for p in procs[:10]) or "—"
-    return _refused(phrase("bastion.tools.procedure.unknown", name=inert(wanted, NAME_SHOWN), names=names))
+    return refused(phrase("bastion.tools.procedure.unknown", name=inert(wanted, NAME_SHOWN), names=names))
 
 
 class ProcedureArgs(BaseModel):
@@ -756,7 +776,7 @@ class ProcedureArgs(BaseModel):
               label=phrase("bastion.tools.procedure.label"), args=ProcedureArgs, bundle=BUNDLE, episodes=EPISODES,
               max_calls_per_episode=ACT_CALLS, owner_only=True, owned=offered, outside=True, needs="bastion")
 async def server_procedure(args: ProcedureArgs, ctx: Any) -> Any:
-    desk = _open(ctx)
+    desk = desk_of(ctx)
     if isinstance(desk, ToolResult):
         return desk
     h = _find(desk, args.machine)
@@ -766,9 +786,9 @@ async def server_procedure(args: ProcedureArgs, ctx: Any) -> Any:
     if isinstance(proc, ToolResult):
         return proc
     if proc.state != VALIDATED:
-        return _refused(phrase("bastion.tools.procedure.not_validated", name=inert(proc.name, NAME_SHOWN)))
+        return refused(phrase("bastion.tools.procedure.not_validated", name=inert(proc.name, NAME_SHOWN)))
     account = desk.store.account(proc.account) if proc.account else None
-    return await _propose_act(desk, h, _Act(OP_PROCEDURE, account=account.user if account is not None else "",
+    return await _propose_act(desk, h, Act(OP_PROCEDURE, account=account.user if account is not None else "",
                                             steps=proc.steps, procedure=proc.id, name=proc.name,
                                             background=args.background))
 
@@ -791,7 +811,7 @@ def _proposed(frame: Frame, proposal: int) -> bool:
               label=phrase("bastion.tools.propose.label"), args=ProposeArgs, bundle=BUNDLE, episodes=EPISODES,
               max_calls_per_episode=PROPOSE_CALLS, owner_only=True, owned=offered, outside=True, needs="bastion")
 async def server_propose(args: ProposeArgs, ctx: Any) -> Any:
-    desk = _open(ctx)
+    desk = desk_of(ctx)
     if isinstance(desk, ToolResult):
         return desk
     h = _find(desk, args.machine)
@@ -800,21 +820,21 @@ async def server_propose(args: ProposeArgs, ctx: Any) -> Any:
     m = h.machine
     steps = [s.strip() for s in args.steps if s.strip()]
     if not steps or any(len(s) > COMMAND_MAX for s in steps):
-        return _refused(phrase("bastion.tools.propose.empty"))
-    stop = unsendable(_Act(OP_PROCEDURE, steps=tuple(steps)))
+        return refused(phrase("bastion.tools.propose.empty"))
+    stop = unsendable(Act(OP_PROCEDURE, steps=tuple(steps)))
     if stop is not None:
         return stop
     account = 0
     if args.account.strip():
         found = [a for a in accounts_for(desk.store, m, desk.person) if a.user == args.account.strip()]
         if not found:
-            return _refused(phrase("bastion.tools.act.unknown_account", user=inert(args.account, USER_MAX),
+            return refused(phrase("bastion.tools.act.unknown_account", user=inert(args.account, USER_MAX),
                                    users=", ".join(a.user for a in accounts_for(desk.store, m, desk.person)) or "—"))
         account = found[0].id
     if args.procedure:
         proc = next((p for p in desk.store.procedures(m.id) if p.id == args.procedure), None)
         if proc is None:
-            return _refused(phrase("bastion.tools.procedure.unknown", name=str(args.procedure), names="—"))
+            return refused(phrase("bastion.tools.procedure.unknown", name=str(args.procedure), names="—"))
     payload: dict[str, Any] = {"machine": m.id, "owner": m.owner, "procedure": args.procedure,
                                "name": args.name.strip(), "steps": steps, "account": account,
                                "daily_at": -1, "why": args.why.strip(), "target": desk.target,
@@ -822,22 +842,22 @@ async def server_propose(args: ProposeArgs, ctx: Any) -> Any:
                                "request": f"{ctx.episode_id}:{ctx.call_key or ctx.call_id}"}
     shown = preview_propose(payload, ctx.ports)
     if shown.blocked:
-        return _refused(phrase("bastion.tools.blocked", why=inert(shown.blocked, 200)))
+        return refused(phrase("bastion.tools.blocked", why=inert(shown.blocked, 200)))
     payload["_apercu"] = shown.digest
     commit = await ctx.propose(rt.EFFECT_PROPOSED.draft(
         capability=PROPOSE, owner=OWNER, args_json=json.dumps(payload, ensure_ascii=False, sort_keys=True),
         summary=Content.of(phrase("bastion.cards.title_propose", name=inert(args.name, NAME_SHOWN),
-                                  machine=_name(m))[:400], level=int(Sensitivity.PERSONAL)),
+                                  machine=machine_name(m))[:400], level=int(Sensitivity.PERSONAL)),
         approval=False, context=f"bastion:{m.id}", about=(desk.target,)))
     proposal = commit.seqs[-1]
     done = await ctx.until(lambda f: _proposed(f, proposal), PROPOSE_WAIT_S)
     req = (done or ctx.mind.frame()).state(OWNER).requests.get(proposal)
     if req is None or req.status != rt.ANSWERED:
-        return _refused(phrase("bastion.tools.propose.failed"))
+        return refused(phrase("bastion.tools.propose.failed"))
     who = phrase("bastion.tools.act.by_you") if m.owner == desk.person \
         else phrase("bastion.tools.propose.by_owner", name=name_of(desk.frame, m.owner))
     return ToolResult(content=phrase("bastion.tools.propose.done", name=inert(args.name, NAME_SHOWN),
-                                     n=req.procedure, machine=_name(m), who=who), proof=True)
+                                     n=req.procedure, machine=machine_name(m), who=who), proof=True)
 
 
 # ── l'historique ──────────────────────────────────────────────────────────
@@ -850,14 +870,14 @@ class HistoryArgs(BaseModel):
     command: int = Field(default=0, ge=0, description=phrase("bastion.tools.args.history_command"))
 
 
-def _session_line(desk: _Desk, s: Any) -> str:
+def _session_line(desk: Desk, s: Any) -> str:
     codes = ", ".join(str(c) for c in s.exits) or "—"
     return phrase("bastion.tools.history.session", n=s.id, who=_who(desk, s.who), user=inert(s.user, USER_MAX),
                   origin=ORIGIN_WORDS.get(s.origin, s.origin), start=_when(desk.frame, s.started),
                   end=_when(desk.frame, s.ended) if s.ended else phrase("bastion.words.open"), codes=codes)
 
 
-def _command_line(desk: _Desk, c: Any, mask: Any = for_model) -> str:
+def _command_line(desk: Desk, c: Any, mask: Any = for_model) -> str:
     code = "—" if c.exit_status is None else str(c.exit_status)
     return phrase("bastion.tools.history.command", n=c.id, who=_who(desk, c.who), at=_when(desk.frame, c.at),
                   text=inert(mask(c.text), 400), code=code)
@@ -867,7 +887,7 @@ def _command_line(desk: _Desk, c: Any, mask: Any = for_model) -> str:
               label=phrase("bastion.tools.history.label"), args=HistoryArgs, bundle=BUNDLE, episodes=EPISODES,
               max_calls_per_episode=HISTORY_CALLS, owner_only=True, owned=offered, outside=True, needs="bastion")
 async def server_history(args: HistoryArgs, ctx: Any) -> Any:
-    desk = _open(ctx)
+    desk = desk_of(ctx)
     if isinstance(desk, ToolResult):
         return desk
     h = _find(desk, args.machine)
@@ -885,24 +905,24 @@ async def server_history(args: HistoryArgs, ctx: Any) -> Any:
     if args.command:
         found = [c for c in store.commands(machine=m.id, limit=500, seen_by=seen_by) if c.id == args.command]
         if not found:
-            return _refused(phrase("bastion.tools.history.unknown_command", n=args.command))
+            return refused(phrase("bastion.tools.history.unknown_command", n=args.command))
         c = found[0]
         out = visible(bounded(mask(c.output), limit)) if c.output.strip() else phrase("bastion.tools.act.silent")
-        return ToolResult(content=phrase("bastion.tools.history.head", machine=_name(m)) + "\n"
+        return ToolResult(content=phrase("bastion.tools.history.head", machine=machine_name(m)) + "\n"
                           + _command_line(desk, c, mask) + "\n" + out, floor=FLOOR)
     if args.session:
         s = store.session(args.session)
         if s is None or s.machine != m.id or (seen_by is not None and desk.person not in (s.who, s.person)):
-            return _refused(phrase("bastion.tools.history.unknown_session", n=args.session))
+            return refused(phrase("bastion.tools.history.unknown_session", n=args.session))
         rows = list(reversed(store.commands(session=s.id, limit=HISTORY_MAX)))
         room = max(300, limit // max(1, len(rows)))
-        lines = [phrase("bastion.tools.history.head", machine=_name(m)), _session_line(desk, s)]
+        lines = [phrase("bastion.tools.history.head", machine=machine_name(m)), _session_line(desk, s)]
         for c in rows:
             lines.append(_command_line(desk, c, mask))
             if c.output.strip():
                 lines.append(visible(bounded(mask(c.output), room)))
         return ToolResult(content="\n".join(lines), floor=FLOOR)
-    lines = [phrase("bastion.tools.history.head", machine=_name(m))]
+    lines = [phrase("bastion.tools.history.head", machine=machine_name(m))]
     if args.text.strip():
         needle = fold(args.text.strip())
         rows = [c for c in store.commands(machine=m.id, limit=500, seen_by=seen_by)
@@ -919,8 +939,8 @@ async def server_history(args: HistoryArgs, ctx: Any) -> Any:
     return ToolResult(content="\n".join(lines), floor=FLOOR)
 
 
-__all__ = ["EPISODES", "FLOOR", "EditArgs", "HistoryArgs", "ListArgs", "ProcedureArgs", "ProposeArgs", "ReadArgs",
-           "RunArgs", "WriteArgs", "bounded", "failed_words", "machine_lines", "masker_of", "outcome_lines",
+__all__ = ["EPISODES", "FLOOR", "WAIT_MARGIN_S", "Act", "Desk", "EditArgs", "HistoryArgs", "ListArgs",
+           "ProcedureArgs", "ProposeArgs", "ReadArgs", "RunArgs", "WriteArgs", "bounded", "came_back", "desk_of",
+           "failed_words", "machine_lines", "machine_name", "masker_of", "outcome_lines", "refused", "sensitive_of",
            "server_edit", "server_history", "server_list", "server_procedure", "server_propose", "server_read",
-           "server_run", "server_write", "unsendable"]
-
+           "server_run", "server_write", "settled", "unsendable"]

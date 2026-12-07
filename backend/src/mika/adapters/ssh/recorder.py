@@ -55,6 +55,15 @@ def rebound_marker(command: str, forms: Iterable[str] = (), *, name: str = "") -
     return f"{who} (rebond) : {flat}"[:MARKER_MAX] if who else f"rebond : {flat}"[:MARKER_MAX]
 
 
+def typed_marker(command: str, forms: Iterable[str] = (), *, name: str = "") -> str:
+    """Le repère, dans l'écran d'une personne, d'une commande que Mika tape dans son shell (ADR 0343 : elle s'y voit
+    s'écrire, le repère dit qui l'a tapée) : son nom (celui de sa persona, que l'appelant donne), la commande
+    masquée, sur une ligne, bornée."""
+    flat = " ".join(masked(command, tuple(forms)).split())
+    who = " ".join(name.split())
+    return f"{who} (tapé) : {flat}"[:MARKER_MAX] if who else f"tapé : {flat}"[:MARKER_MAX]
+
+
 def injection_marker(entry_name: str) -> str:
     """Le repère d'une injection : le nom de l'entrée du coffre, jamais sa valeur."""
     return f"injection de {' '.join(entry_name.split())}"[:MARKER_MAX]
@@ -230,4 +239,4 @@ def screen_text(cast: Cast) -> str:
 
 
 __all__ = ["FLUSH_S", "MARKER", "MARKER_MAX", "OUTPUT", "READ_MAX", "RESIZE", "VERSION", "Cast", "Recorder",
-           "command_marker", "injection_marker", "read_cast", "rebound_marker", "screen_text"]
+           "command_marker", "injection_marker", "read_cast", "rebound_marker", "screen_text", "typed_marker"]

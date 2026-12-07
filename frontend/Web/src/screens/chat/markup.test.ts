@@ -316,6 +316,17 @@ describe("les cartes qui se décident ailleurs (ADR 0191)", () => {
     expect(cardKinds("pas une liste").size).toBe(0);
   });
 
+  it("relève le geste d'une carte du bastion (`op`) : une commande à taper dans ton shell (ADR 0343)", () => {
+    const kinds = cardKinds([
+      { id: 1, capability: "bastion.run", op: "taper" },
+      { id: 2, capability: "bastion.run", op: "x".repeat(40) },
+      { id: 3, capability: "bastion.run", op: 7 },
+    ]);
+    expect(kinds.get(1)).toEqual({ capability: "bastion.run", draft: "", op: "taper" });
+    expect(kinds.get(2)).toEqual({ capability: "bastion.run", draft: "" });
+    expect(kinds.get(3)).toEqual({ capability: "bastion.run", draft: "" });
+  });
+
   it("mène un brouillon de mail à Mail, une réponse Teams à Teams, et garde les autres cartes ici", () => {
     expect(elsewhere({ capability: "email.send", draft: "d 9" })?.href).toBe("#mail/messages/brouillon/d%209");
     expect(elsewhere({ capability: "teams.send", draft: "t3" })?.where).toBe("Teams");

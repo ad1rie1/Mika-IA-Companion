@@ -49,7 +49,8 @@ export function makeScreen(opts: { readOnly?: boolean; cols?: number; rows?: num
     scrollback: opts.readOnly ? 5000 : 3000,
     // le lecteur rejoue aussi les canaux de Mika (sans terminal : des fins de ligne nues) ; un terminal en a déjà
     convertEol: !!opts.readOnly,
-    allowProposedApi: false,
+    // les décorations (la ligne qu'elle tape dans ton shell, marquée « Mika », ADR 0343) sont une API « proposée »
+    allowProposedApi: !opts.readOnly,
     ...(opts.cols && opts.rows ? { cols: opts.cols, rows: opts.rows } : {}),
   });
   const fit = new FitAddon();

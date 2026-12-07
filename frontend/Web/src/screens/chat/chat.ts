@@ -453,7 +453,8 @@ export class ChatScreen {
       // un fil relu : des lignes à fusionner, jamais un curseur ni une autre vie ; le fil avec elle (ADR 0215), ou
       // un fil de travail (ADR 0164)
       if (data.strand === "") this.onOlder(data);
-      else this.merge(data.messages ?? [], false, "catchup");
+      // un fil relu, peut-être pour le terminal (ADR 0343) : « Mika écrit… » n'en dépend pas
+      else this.merge(data.messages ?? [], false, "catchup", false, true);
       return;
     }
     let wiped = false;
@@ -467,7 +468,7 @@ export class ChatScreen {
     this.merge(data.messages ?? [], data.truncated === true, data.mode === "initial" ? "initial" : "catchup", wiped);
   }
 
-  private merge(entries: HistoryMessage["messages"], truncated: boolean, mode: "initial" | "catchup", wiped = false): void {
+  private merge(entries: HistoryMessage["messages"], truncated: boolean, mode: "initial" | "catchup", wiped = false, reread = false): void {
     const before = this.history.length;
     const moreBefore = this.moreOlder;
     // à l'ouverture, ou quand il en manque trop : ce qui est plus vieux qu'une trame qui ne touche rien de chargé ne
@@ -481,7 +482,7 @@ export class ChatScreen {
     if (!changed && this.history.length === before && !truncated && this.moreOlder === moreBefore) return;
     this.persist();
     this.paintThread();
-    if (result.sawReply) this.hideTyping();
+    if (result.sawReply && !reread) this.hideTyping();
   }
 
   /** Une page de messages anciens du fil avec elle (ADR 0215) : au-dessus de ce qui est lu, sans bouger la lecture. */
@@ -1264,6 +1265,17 @@ export class ChatScreen {
       }
     }
     return out;
+  }
+
+  /** Ouvrir un fil de travail en mode pro (« Ouvrir dans le Chat », depuis le terminal d'une machine, ADR 0343). */
+  openStrand(id: string): void {
+    if (!this.operator) return;
+    // ses messages ont pu partir du terminal, sur cette même connexion : il se relit
+    this.strands.stale(id);
+    this.strands.adopt(id);
+    if (!this.proMode) this.toggleMode();
+    else this.strands.selectStrand(id);
+    this.shell.go("#chat");
   }
 
   /** L'écran, pour le cadre. */

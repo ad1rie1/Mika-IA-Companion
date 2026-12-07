@@ -8,7 +8,8 @@
   espace (``moi.<action>``), qui la mettent à son horaire.
   Une procédure écrite ici est proposée, comme celle qu'elle propose : son propriétaire la valide ensuite.
 - **Les accords** : une demande de Mika sur une machine se décide par son seul propriétaire (ADR 0331 : Administrer ne
-  la donne pas), telle qu'il l'a lue (``seen`` : l'empreinte que rend ``GET …/accords``) — Accorder, « Accorder 30
+  la donne pas) — ce qu'elle tape dans un shell, par la personne dont c'est le shell, sans « 30 min » (ADR 0343) —,
+  telle qu'il l'a lue (``seen`` : l'empreinte que rend ``GET …/accords``) — Accorder, « Accorder 30
   min » (``trente`` : l'action ``bastion.accorder_30_min``, jamais pour une commande sensible), Refuser. La même carte
   est dans le chat : y répondre suffit.
 - **Lancer** une procédure validée, à la demande : son propriétaire seul ; son geste est l'accord (ADR 0333 : une
@@ -30,7 +31,7 @@ from mika.app.me.api import Call, Denied, done, form, missing
 from mika.app.me.common import millis
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as self_c
-from mika.contracts.bastion import CAPABILITIES, GRANT_CHOICE, OP_PROCEDURE, OWNER, RUN
+from mika.contracts.bastion import CAPABILITIES, GRANT_CHOICE, OP_PROCEDURE, OP_TYPE, OWNER, RUN, decider_key
 from mika.kernel.events import Origin
 from mika.plugins.bastion import params_of
 from mika.plugins.bastion.cards import REFUSAL_KEYS
@@ -240,14 +241,18 @@ async def decide(call: Call) -> dict[str, Any]:
     if req is None or req.capability not in CAPABILITIES or req.status != rt.WAITING or not req.approval \
             or me not in (req.owner, req.person):
         raise missing()
-    if req.owner != me:
-        raise Denied(403, "Seul le propriétaire de la machine décide de ce qu'elle y fait.")
+    if decider_key(rt.proposal_args(req.args_json)) != me:
+        raise Denied(403, "Seule la personne dont c'est le shell décide de ce qu'elle y tape." if req.op == OP_TYPE
+                     else "Seul le propriétaire de la machine décide de ce qu'elle y fait.")
     decision = call.arg("decision", limit=20)
     if decision not in DECISIONS:
         raise Denied(400, "« decision » : accept, trente ou refuse.", {"decision": "accept, trente ou refuse"})
     seen = call.arg("seen", limit=100)
     if decision != "refuse" and not seen:
         raise Denied(400, "« seen » : l'empreinte de ce que tu as lu.", {"seen": "valeur requise"})
+    if decision == GRANT_CHOICE and req.op == OP_TYPE:
+        raise Denied(400, "Ce qu'elle tape dans ton shell s'accepte une commande à la fois, jamais pour 30 minutes.",
+                     {"decision": "accept ou refuse"})
     if decision == GRANT_CHOICE and req.capability != RUN:
         raise Denied(400, "Une commande sensible ne s'accorde qu'une fois, jamais pour 30 minutes.",
                      {"decision": "accept ou refuse"})

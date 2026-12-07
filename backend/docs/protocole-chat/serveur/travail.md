@@ -23,14 +23,15 @@ connexions authentifiées, la liste entière : à chaque changement, après chaq
 ```json
 {"type": "approvals", "items": [{"id": 905, "title": "Appeler « prevision » (meteo) : {\"ville\": \"Lyon\"}",
   "text": "Service : meteo\nOutil : prevision\nCe qui partira :\n…", "digest": "3f9c…", "blocked": "",
-  "expires_at": 1790602215002, "capability": "mcp.call", "draft": "", "choices": []}]}
+  "expires_at": 1790602215002, "capability": "mcp.call", "op": "", "draft": "", "choices": []}]}
 ```
 
 - `text` : exactement ce qui partira ; `digest` : à rendre dans `approval` (§ 3).
 - `blocked` non vide : ça ne peut pas partir tel quel (l'outil a changé, n'est plus servi, la carte a expiré) ; ne
   propose que « refuser ». `expires_at` (ms, ou `null`) : passé ce moment, la carte ne vaut plus.
-- `capability` : ce qu'elle veut faire (`mcp.call`, `email.send`, `teams.send`…) ; `draft` : son brouillon d'un mail
-  ou d'une réponse Teams (vide sinon), que le client web renvoie vers Mail ou Teams (ADR 0191).
+- `capability` : ce qu'elle veut faire (`mcp.call`, `email.send`, `teams.send`…) ; `op` : son geste, pour un domaine
+  qui en a plusieurs sous une capacité (`taper` : une commande dans ton shell, ADR 0343 ; vide sinon) ; `draft` : son
+  brouillon d'un mail ou d'une réponse Teams (vide sinon), que le client web renvoie vers Mail ou Teams (ADR 0191).
 - `choices` : ce que la carte peut décider d'autre qu'accepter ou refuser, à rendre comme `decision` d'`approval` —
   `["share"]` pour faire passer une entrée du coffre (`vault.pass`) : la partager durablement (ADR 0329) ; `[]` sinon.
 - Pas de notification système pour une carte : la parole qui l'accompagne en fait une.

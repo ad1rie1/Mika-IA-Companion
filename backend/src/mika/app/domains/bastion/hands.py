@@ -18,6 +18,9 @@ après le commit d'un acte que son plugin a jugé (``plugins/bastion/cards.py``)
 - **Ce qui reste** : sa session dans la base (elle, pour qui, d'où, par où), ses commandes masquées, et l'écran de la
   session (l'enregistrement : la sortie entière, masquée). En rebond, le panneau « Mika » du terminal la montre et
   l'écran de la personne en garde un repère « Mika (rebond) ».
+- **Taper dans le shell d'une personne** (``OP_TYPE``, ADR 0343) : jamais un canal à elle — la commande passe par le
+  registre (``OpenSessions.type``) dans la session que la personne tient ouverte, sous le compte de cette session
+  (celui de l'ordre, sinon refusé), sans référence au coffre ni secret ; le terminal la range à son nom.
 - **Rien ne lève** : un refus ou une panne est un ``Outcome`` sans ``ok`` (un code de ``ports/bastion.py::REFUSALS``).
   Une commande en arrière-plan rend la main dès qu'elle est partie ; elle continue ici (``stop`` l'arrête).
 """
@@ -38,6 +41,7 @@ from mika.contracts.bastion import (
     OP_PROCEDURE,
     OP_READ,
     OP_RUN,
+    OP_TYPE,
     OP_WRITE,
     Unplaceable,
     difference,
@@ -407,6 +411,8 @@ class Hands:
         account = self.store.account(order.account)
         if account is None or account.machine != machine.id or account.people_only:
             raise Refusal(NO_ACCOUNT)
+        if order.op == OP_TYPE:
+            return await self._type(order, machine, account)
         refs = self._refs_now(frame, order, machine)
         hide = self._hidden(machine) + self._kept(order.person, machine.owner)
 
@@ -464,6 +470,26 @@ class Hands:
             return await on(conn, ROUTE_SERVER)
         finally:
             await conn.close()
+
+    async def _type(self, order: Order, machine: Machine, account: Account) -> Outcome:
+        """Ce qu'elle tape dans le shell d'une personne (ADR 0343) : dans sa session tenue, sous son compte, par le
+        registre — la commande rangée à son nom, ce que l'écran a montré, ou pourquoi rien n'a été tapé."""
+        held = self.sessions.get(order.via_session)
+        if held is None or held.cut or held.machine != machine.id or held.who != person_key(order.person):
+            raise Refusal(CUT)
+        if held.account != account.id:
+            raise Refusal(NO_ACCOUNT)
+        if references(order.command) or order.refs:  # une valeur du coffre s'écrirait en clair dans son shell
+            raise Refusal(REFERENCE_REFUSED)
+        typed = await self.sessions.type(held.session, order.command, order.timeout_s, proposal=order.proposal,
+                                         grant=order.grant, granted_by=order.granted_by, sensitive=order.sensitive,
+                                         check=order.recheck)
+        commands = (typed.command,) if typed.command else ()
+        if typed.refused:
+            return Outcome(False, held.session, commands, refused=typed.refused)
+        if typed.lost:  # partie, puis coupée ou fermée : elle tourne peut-être, sa suite ne se lira pas
+            return Outcome(True, held.session, commands, refused=CUT, background=True)
+        return Outcome(True, held.session, commands, background=typed.running)
 
     async def _session(self, order: Order, machine: Machine, account: Account, conn: SshConnection, route: str,
                        hide: list[str], refs: dict[str, int], ready: Callable[[Outcome], None] | None) -> Outcome:

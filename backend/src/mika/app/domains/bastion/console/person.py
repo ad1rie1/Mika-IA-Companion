@@ -23,7 +23,7 @@ from mika.app.handmade import Look
 from mika.app.handmade.person.common import Who
 from mika.app.handmade.rights import one_page
 from mika.contracts import runtime as rt
-from mika.contracts.bastion import OP_PROCEDURE, OP_READ, OP_WRITE, PROPOSE
+from mika.contracts.bastion import OP_PROCEDURE, OP_READ, OP_WRITE, PROPOSE, decider_key
 from mika.inspector.pages.subjects import subject_url
 from mika.inspector.ui import UI, env
 from mika.plugins.bastion.inspect import PERIOD_US, READ_MAX, WHOSE, store_of
@@ -81,9 +81,10 @@ def serveurs(ui: UI, key: str, blocks: Sequence[Any], query: Mapping[str, str],
             except ValueError:
                 args = {}
             label, tone = REQUEST_SAID.get(q.status, (q.status, ""))
-            if q.status == rt.WAITING:
-                label = "attend " + ("ton accord" if q.owner == r.me else "son accord" if q.owner == person
-                                     else f"l'accord de {r.short(q.owner)}")
+            if q.status == rt.WAITING:  # qui décide : le propriétaire, ou la personne du shell où elle tape (0343)
+                decider = decider_key(args) or q.owner
+                label = "attend " + ("ton accord" if decider == r.me else "son accord" if decider == person
+                                     else f"l'accord de {r.short(decider)}")
             what = (f"proposer « {args.get('name') or 'une procédure'} »" if q.capability == PROPOSE
                     else f"{OP_SAID[q.op]} {args.get('path') or ''}".strip() if q.op in (OP_READ, OP_WRITE)
                     else str(args.get("command") or OP_SAID.get(q.op, q.op)))

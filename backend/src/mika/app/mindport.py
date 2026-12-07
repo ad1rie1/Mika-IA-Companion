@@ -105,8 +105,18 @@ NOTES = tuple(p.notes for p in PORTS if p.notes is not None)
 DECIDES: dict[str, Callable[..., bool]] = {cap: fn for p in PORTS for cap, fn in p.decides.items()}
 #: ce qu'une carte d'accord du chat peut décider d'autre, par capacité (``PortPart.choices``)
 CHOICES: dict[str, Mapping[str, str]] = {cap: dict(c) for p in PORTS for cap, c in p.choices.items()}
+#: ce qu'une demande offre de ces choix, quand ce n'est pas tous (``PortPart.offers``)
+OFFERS: dict[str, Callable[..., bool]] = {cap: fn for p in PORTS for cap, fn in p.offers.items()}
 #: ce que rend une décision qu'un domaine réserve à une autre personne (``DECIDES``)
 FORBIDDEN = "forbidden"
+
+
+def offered_choices(capability: str, args: Mapping[str, Any]) -> list[str]:
+    """Ce que la carte d'une demande peut décider d'autre qu'accepter ou refuser (``CHOICES``), moins ce que son
+    domaine dit qu'elle n'offre pas (``OFFERS``)."""
+    choices = sorted(CHOICES.get(capability, {}))
+    offers = OFFERS.get(capability)
+    return choices if offers is None else [c for c in choices if offers(args, c) is True]
 
 
 class KernelPort(*MIXED):
@@ -431,8 +441,11 @@ class KernelPort(*MIXED):
                           # ce qu'elle veut faire, et le brouillon qu'elle a écrit : un client qui relit ses
                           # brouillons là où ils partiront y mène plutôt que de les décider ici (ADR 0191)
                           "capability": pending.capability, "draft": str(args.get("draft") or "")[:100],
+                          # la sorte d'acte, quand sa capacité en a plusieurs (``taper`` : une commande à taper
+                          # dans le shell de qui décide, ADR 0343) : la carte en dit les bons mots
+                          "op": str(args.get("op") or "")[:40],
                           # ce que la carte peut décider d'autre qu'accepter ou refuser (``share``, ADR 0329)
-                          "choices": sorted(CHOICES.get(pending.capability, {}))})
+                          "choices": offered_choices(pending.capability, args)})
         return cards
 
     async def judge(self, handle: str, seq: int, verdict: str, comment: str) -> str:
@@ -481,7 +494,7 @@ class KernelPort(*MIXED):
         if not handle or args.get(rt.DECIDER) != handle:
             return FORBIDDEN
         action = CHOICES.get(pending.capability, {}).get(choice)
-        if action is None:
+        if action is None or choice not in offered_choices(pending.capability, args):
             return "invalid"
         expires = rt.arg_int(args, rt.EXPIRES)
         if expires and self.kernel.mind.clock.now() > expires:

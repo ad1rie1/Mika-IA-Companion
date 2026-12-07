@@ -119,7 +119,7 @@ sont :
 | Agenda | Tous tes agendas et celui de Mika, les vues, la fiche et la fenêtre d'un événement, les invitations, ce qu'elle propose, partager ; Paramètres › Agendas, Outils › « Tes agendas » | `docs/agenda.md` |
 | Contacts | Ceux que Mika connaît pour toi, leur fiche, ce qu'elle en sait, les oublier | `docs/contacts.md` |
 | Coffre | Tes mots de passe, clés d'API et notes sécurisées, ce qu'on te partage : révéler, copier, le code 2FA, écrire, les catégories, partager, l'historique, importer ; ses cartes dans le chat | `docs/coffre.md` |
-| Serveurs | Tes machines et celles qu'on te partage : « À voir », la fiche (Aperçu, Sessions, Procédures, Accès), le terminal (xterm.js, chargé à part), le lecteur des sessions enregistrées ; ses cartes dans le chat ; Paramètres › Serveurs | `docs/serveurs.md` |
+| Serveurs | Tes machines et celles qu'on te partage : « À voir », la fiche (Aperçu, Sessions, Procédures, Accès), le terminal (xterm.js, chargé à part) et, pour une opératrice, le fil de travail de la machine à côté, qui n'a prise que sur la session de son onglet (ADR 0343), le lecteur des sessions enregistrées ; ses cartes dans le chat ; Paramètres › Serveurs | `docs/serveurs.md` |
 | Carte | Explorer et la fiche d'un lieu, Événements, Itinéraire, Voyages ; ce que le client ménage du serveur | `docs/carte.md` |
 | Outils | La matrice de tes droits, outil par outil, ses services ; Paramètres › Services MCP | `docs/outils.md` |
 | Paramètres | Le cadre des pages de réglages, ses routes d'action, Compte et Partages | `docs/parametres.md` |

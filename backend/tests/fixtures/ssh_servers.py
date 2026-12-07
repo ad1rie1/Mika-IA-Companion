@@ -11,8 +11,11 @@
   (``[a]``, ``[b]``) sauf ``cat`` et ``bavard``. Comme un shell, il lit d'abord les valeurs qu'une commande prend sur
   son entrée standard (``IFS= read -r __bastion_1 && {…}``, ``contracts/bastion.py::substitute_command``) ; chaque
   commande reçue est gardée telle quelle (``Machines.received``).
-- **Leur shell** (avec pty) dit son terminal et sa taille, renvoie ce qu'on tape (l'écho), dit chaque changement de
-  taille, écrit ``PASSWORD`` à la ligne ``secret`` et finit à ``exit``.
+- **Leur shell** (avec pty) dit son terminal et sa taille, renvoie ce qu'on tape (l'écho ; un retour arrière efface
+  le dernier caractère), dit chaque changement de taille, écrit ``PASSWORD`` à la ligne ``secret`` et finit à
+  ``exit``. Ses lignes : ``echo …``, ``dormir <s>`` (l'invite ne revient qu'après), ``lignes <n>`` (``n`` lignes),
+  ``suite`` (une invite de continuation, ``> ``, jusqu'à la ligne suivante), ``lent`` (l'écho revient ensuite en
+  retard, ``SLOW_ECHO_S``) ; chaque ligne lancée est gardée telle quelle (``Machines.entered``).
 
 ``serve_machines(dossier)`` les lance et les arrête (un gestionnaire asynchrone).
 """
@@ -33,6 +36,8 @@ import asyncssh
 USER = "admin"
 PASSWORD = "mot-de-passe-temoin-7Qz!"
 JUMP_HOST, JUMP_PORT = "b.interne", 22
+#: le retard de l'écho du shell, après la ligne ``lent`` (s)
+SLOW_ECHO_S = 1.0
 
 
 @dataclass
@@ -56,6 +61,8 @@ class Machines:
     client_public: str = ""
     #: chaque commande reçue, telle que la machine l'a reçue
     received: list[str] = field(default_factory=list)
+    #: chaque ligne lancée dans un shell (Entrée), telle que le shell l'a lue
+    entered: list[str] = field(default_factory=list)
 
 
 class _Server(asyncssh.SSHServer):
@@ -135,34 +142,55 @@ async def _command(process: Any, name: str) -> None:
         process.exit(127)
 
 
-async def _shell(process: Any) -> None:
+async def _shell(process: Any, entered: list[str]) -> None:
     width, height, _pw, _ph = process.get_terminal_size()
     process.stdout.write(f"terminal {process.term_type} {width}x{height}\r\n$ ")
-    line = ""
+    line, slow, prompt = "", False, "$ "
     while True:
         try:
             data = await process.stdin.read(1024)
         except asyncssh.TerminalSizeChanged as exc:
-            process.stdout.write(f"\r\nnouvelle taille {exc.width}x{exc.height}\r\n$ ")
+            process.stdout.write(f"\r\nnouvelle taille {exc.width}x{exc.height}\r\n{prompt}")
             continue
         if not data:
             break
-        process.stdout.write(data)
-        line += data
+        if slow:
+            await asyncio.sleep(SLOW_ECHO_S)
+        for ch in data:
+            if ch == "\x7f":  # un retour arrière : le dernier caractère de la ligne s'efface
+                if line:
+                    line = line[:-1]
+                    process.stdout.write("\b \b")
+                continue
+            process.stdout.write(ch)
+            line += ch
         while "\r" in line or "\n" in line:
             cut = min(i for i in (line.find("\r"), line.find("\n")) if i >= 0)
             typed, line = line[:cut].strip(), line[cut + 1:]
+            entered.append(typed)
+            prompt = "$ "
             if typed == "exit":
                 process.stdout.write("\r\nau revoir\r\n")
                 process.exit(0)
                 return
             if typed == "secret":
                 process.stdout.write(f"\r\n{PASSWORD}")
-            process.stdout.write("\r\n$ ")
+            if typed == "lent":  # l'écho revient désormais en retard
+                slow = True
+            if typed == "suite":  # une ligne qui continue : le shell attend la suite
+                prompt = "> "
+            if typed.startswith("echo "):  # ce qu'on lui demande d'écrire, sur sa ligne
+                process.stdout.write("\r\n" + typed[5:])
+            if typed.startswith("lignes "):
+                process.stdout.write("".join(f"\r\nligne {i}" for i in range(1, int(typed.split()[1]) + 1)))
+            if typed.startswith("dormir "):  # une commande qui tourne : l'invite ne revient qu'après
+                process.stdout.write("\r\nje dors")
+                await asyncio.sleep(float(typed.split()[1]))
+            process.stdout.write(f"\r\n{prompt}")
     process.exit(0)
 
 
-def _handler(name: str, tasks: set[asyncio.Task[Any]], received: list[str]) -> Any:
+def _handler(name: str, tasks: set[asyncio.Task[Any]], received: list[str], entered: list[str]) -> Any:
     async def handle(process: Any) -> None:
         task = asyncio.current_task()
         if task is not None:
@@ -172,7 +200,7 @@ def _handler(name: str, tasks: set[asyncio.Task[Any]], received: list[str]) -> A
                 received.append(process.command)
                 await _command(process, name)
             else:
-                await _shell(process)
+                await _shell(process, entered)
         except (asyncssh.Error, OSError, asyncio.CancelledError):
             pass
     return handle
@@ -187,11 +215,12 @@ async def serve_machines(folder: Path) -> AsyncIterator[Machines]:
     key_a, key_b = asyncssh.generate_private_key("ssh-ed25519"), asyncssh.generate_private_key("ssh-ed25519")
     tasks: set[asyncio.Task[Any]] = set()
     received: list[str] = []
+    entered: list[str] = []
     server_b = await asyncssh.create_server(lambda: _Server(client, None), "127.0.0.1", 0, server_host_keys=[key_b],
-                                            process_factory=_handler("b", tasks, received), line_editor=False)
+                                            process_factory=_handler("b", tasks, received, entered), line_editor=False)
     port_b = server_b.sockets[0].getsockname()[1]
     server_a = await asyncssh.create_server(lambda: _Server(client, port_b), "127.0.0.1", 0,
-                                            server_host_keys=[key_a], process_factory=_handler("a", tasks, received),
+                                            server_host_keys=[key_a], process_factory=_handler("a", tasks, received, entered),
                                             sftp_factory=lambda chan: asyncssh.SFTPServer(chan, chroot=str(root)),
                                             line_editor=False)
     port_a = server_a.sockets[0].getsockname()[1]
@@ -200,7 +229,8 @@ async def serve_machines(folder: Path) -> AsyncIterator[Machines]:
             a=Endpoint("127.0.0.1", port_a, key_a.get_algorithm(), key_a.get_fingerprint("sha256")),
             b=Endpoint(JUMP_HOST, JUMP_PORT, key_b.get_algorithm(), key_b.get_fingerprint("sha256")),
             root=root, client_key=client.export_private_key("openssh").decode(),
-            client_public=client.export_public_key("openssh").decode().strip(), received=received)
+            client_public=client.export_public_key("openssh").decode().strip(), received=received,
+            entered=entered)
     finally:
         for server in (server_a, server_b):
             server.close()
@@ -213,4 +243,4 @@ async def serve_machines(folder: Path) -> AsyncIterator[Machines]:
             await asyncio.gather(*tasks, return_exceptions=True)
 
 
-__all__ = ["JUMP_HOST", "JUMP_PORT", "PASSWORD", "USER", "Endpoint", "Machines", "serve_machines"]
+__all__ = ["JUMP_HOST", "JUMP_PORT", "PASSWORD", "SLOW_ECHO_S", "USER", "Endpoint", "Machines", "serve_machines"]

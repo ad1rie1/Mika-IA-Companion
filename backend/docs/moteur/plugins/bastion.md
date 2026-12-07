@@ -7,21 +7,23 @@ faut, sans jamais voir un secret. Le socle (la base, le client SSH, le masque, l
 
 | | |
 |---|---|
-| Plugin | `plugins/bastion/` (`rights.py` : ses droits ; `tools.py` : ses outils ; `cards.py` : ses capacités, leurs cartes, qui a accordé ; `actions.py` : ce que décide le propriétaire ; `schedule.py` : les procédures à leur heure ; `prompt.py` : sa section, ce qu'elle a à dire après un accord ; `inspect.py` : ses vues et les gestes de l'opérateur) |
-| Contrat | `contracts/bastion.py` (`BastionRule`, `RIGHTS_SORT`, les capacités `bastion.run`, `bastion.sensitive`, `bastion.propose`, `GRANT_CHOICE`, les événements `bastion.acted`, `bastion.granted`, `bastion.scheduled`, `DONE_REASON`) |
-| Ports | `ports/bastion.py` (`BastionPort`, `BastionHands`, `Order`, `Outcome`, `OpenSessions`) |
+| Plugin | `plugins/bastion/` (`rights.py` : ses droits ; `tools.py`, `terminal_tools.py` : ses outils ; `presence.py` : le fil d'une machine ; `cards.py` : ses capacités, leurs cartes, qui a accordé ; `actions.py` : ce que décide le propriétaire, lier un fil ; `schedule.py` : les procédures à leur heure ; `prompt.py` : ses sections ; `inspect.py` : ses vues, les gestes de l'opérateur) |
+| Contrat | `contracts/bastion.py` (`BastionRule`, `RIGHTS_SORT`, les capacités `bastion.run`, `bastion.sensitive`, `bastion.propose`, `GRANT_CHOICE`, `OP_TYPE`, `decider_key`, les événements `bastion.acted`, `bastion.granted`, `bastion.scheduled`, `bastion.strand_bound`, `DONE_REASON`) |
+| Ports | `ports/bastion.py` (`BastionPort`, `BastionHands`, `Order`, `Outcome`, `OpenSessions`, `Screen`, `Typed`) |
 | Domaine | `app/domains/bastion/` (`hands.py` : ses mains ; `sessions.py` : le registre des sessions ouvertes ; `port.py` : qui décide, « Accorder 30 min » ; `options.py` : ses réglages d'exploitation ; `settings.py` : les tableaux de la sorte `serveurs` ; `wiring.py` : câblage, entretien, ce que le plugin reçoit des réglages ; `console/` : Outils › Serveurs, `docs/console/outils/serveurs.md`) |
-| Décisions | 0165, 0311, 0316, 0331, 0332, 0333, 0334, 0342, 0344 |
+| Décisions | 0165, 0311, 0316, 0331, 0332, 0333, 0334, 0342, 0343, 0344 |
 
 Ses outils (le paquet `bastion`, en tête-à-tête) : `server_list` (ses machines, les sessions ouvertes de la personne
 où elle peut rebondir), `server_run` (une commande ; deux minutes par défaut, `background` pour une longue, relue
 ensuite dans l'historique), `server_read`, `server_write` et `server_edit` (SFTP), `server_procedure` (lancer une
 procédure validée), `server_propose` (proposer ou changer une procédure), `server_history` (l'historique d'une
-machine, cité par numéros). Les fichiers ont la forme commune (ADR 0344), et c'est l'exécutant, qui a le fichier
-entier, qui la fait : `server_read` découpe la plage demandée en lignes entières dans la place d'une sortie, en-tête
-compris (la session garde ce qu'elle a lu, jamais coupé au milieu) ; `server_edit` est une écriture qui porte ses
-retouches au lieu d'un contenu (la carte les montre, l'empreinte les compte) : le fichier est relu, retouché tout ou
-rien, puis récrit, l'ancien gardé à côté. Un fragment cherché ne porte jamais une référence au coffre.
+machine, cité par numéros). Dans le fil d'une machine (ADR 0343) : `terminal_read` (l'écran de la personne) et
+`terminal_type` (taper dans son shell).
+Les fichiers ont la forme commune (ADR 0344), et c'est l'exécutant, qui a le fichier entier, qui la fait :
+`server_read` découpe la plage demandée en lignes entières dans la place d'une sortie, en-tête compris (la session
+garde ce qu'elle a lu, jamais coupé au milieu) ; `server_edit` est une écriture qui porte ses retouches au lieu d'un
+contenu (la carte les montre, l'empreinte les compte) : le fichier est relu, retouché tout ou rien, puis récrit,
+l'ancien gardé à côté. Un fragment cherché ne porte jamais une référence au coffre.
 
 ## Les règles à ne pas casser
 
@@ -70,6 +72,24 @@ rien, puis récrit, l'ancien gardé à côté. Un fragment cherché ne porte jam
   (sa carte vaut pour les deux) ; jamais sur l'accord d'un autre. `server_list` ne nomme pas une machine de rebond
   qu'elle ne connaît pas ici. Le panneau « Mika » la montre, l'écran de la personne en garde un repère
   « Mika (rebond) ». « Couper Mika » le lui retire et interrompt ce qui tourne ; une session fermée ne prête rien.
+- **Le chat du terminal** (ADR 0343). Un fil de travail du mode pro se lie à une machine pour une adresse
+  (`bastion.lier_fil`, par une opératrice ; l'oubli de la personne l'efface). Sa prise ne vient que d'un message écrit
+  dans le panneau d'un terminal, qui porte ce terminal (le chat le pose sur l'épisode) : c'est la **présence**
+  (`presence.py`, le seul endroit qui la calcule) — cette session-là, tenue par la personne sur la machine du fil, pas
+  coupée ; pas son niveau, sauf Invisible (pas de fil) et un compte « réservé aux personnes » (elle lit, ne tape pas).
+  Depuis le Chat, ou d'un autre terminal, rien ne change. Ses outils du terminal ne sont offerts et en main que pour
+  un tel message, et relisent la présence à chaque appel ; l'offre ne lit pas la base : une machine passée Invisible
+  ou partie garde ses outils offerts, qui refusent.
+- **Ce qu'elle tape** est `bastion.run` (ou `bastion.sensitive`) avec `op: "taper"`, par le registre, jamais par un
+  canal à elle : la carte va à la personne dont c'est le shell (`decider_key` : le chat, l'API, la console, jamais le
+  propriétaire), sans « 30 min » ; « Tout accepter » de la session (faux à chaque ouverture, et quand on lui rend la
+  main) s'en passe, jamais pour une commande sensible ni pour une ligne qui rappelle l'historique du shell (`!`,
+  `^a^b`, `fc`) — les alias et les fonctions de la personne, eux, ne se voient pas. Au moment de partir,
+  `still_allowed` relit la présence ; le dactylo relit encore, juste avant d'écrire, la session, le compte, la machine
+  visible, « Tout accepter » et les règles du moment. Partie puis coupée, l'acte rend sa commande et dit qu'elle
+  tourne peut-être. Ni `⟦masqué⟧`, ni référence au coffre (« passe par `server_run` »), ni secret en clair (ce que le
+  masque de la machine cacherait : il resterait dans l'historique du shell), ni caractère de contrôle ou de format. L'écran, l'invite du shell de la session et l'invite libre : `app/domains/bastion/api/screen.py` ; le
+  dactylo (l'écho vérifié avant l'Entrée) : `app/domains/bastion/api/terminal.py`.
 - **Les procédures** : elle propose (`server_propose`), seul le propriétaire valide, donne une heure, retire
   (`bastion.valider_procedure`, `bastion.heure_procedure`, `bastion.retirer_procedure`). Validée, elle part à la
   demande (sur une carte au niveau « Sur ton accord »), quand son propriétaire la lance depuis Serveurs (son geste est
@@ -90,8 +110,10 @@ rien, puis récrit, l'ancien gardé à côté. Un fragment cherché ne porte jam
 ## Pour s'y brancher
 
 - Le terminal tient au registre (`bastion_sessions`) chaque session qu'il ouvre : `hold(session, connexion,
-  panel=…, marker=recorder.marker)`, puis `release` à la fermeture ; « Couper Mika » appelle `cut(id, qui)` (`on=False`
-  le lui rend). Sans session tenue, elle ne rebondit pas.
+  panel=…, marker=recorder.marker, screen=…, typist=…)`, puis `release` à la fermeture ; « Couper Mika » appelle
+  `cut(id, qui)` (`on=False` le lui rend), « Tout accepter » `trust(id, on)`. Sans session tenue, elle ne rebondit
+  pas, ne lit ni ne tape. `screen(id, lignes)` rend l'écran (`Screen`), `type(id, commande, délai, …)` la commande
+  tapée (`Typed`) : un travail prêté comme `lend`, que la coupure interrompt.
 - Une demande de Mika est une capacité : son état se lit dans la projection du plugin (`requests`), ses cartes passent
   par `KernelPort.approval_cards` et `decide_card` / `choose_card`. L'API des serveurs les montre aussi (`GET …/serveurs/accords`, la
   trame `accords` du terminal pour celles qui passent par sa session) et les décide au nom du propriétaire

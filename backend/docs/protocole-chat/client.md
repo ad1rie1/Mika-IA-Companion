@@ -47,7 +47,11 @@ méthode par trame) et `adapters/web/protocol.py` (validations, bornes) ; ce que
   ailleurs, ou une autre valeur, le message est ordinaire, sans erreur.
 - `strand` (absent d'ordinaire, ADR 0164) : le fil de travail, un identifiant que le client choisit (1 à 40 lettres,
   chiffres, `_` ou `-`), propre au compte ; seulement avec `mode: "pro"`, sinon (ou invalide) le fil avec elle.
-- Un renvoi garde son `mode` et son `strand`. Au plus 8 `chat` attendent sur une connexion : au-delà, `overloaded`
+- `terminal` (absent d'ordinaire, ADR 0343) : le numéro de la session du terminal d'où part le message (le panneau
+  « Mika » du terminal web) ; seulement avec `mode: "pro"` et un `strand`, sinon ignoré. Rien n'en est cru : il ne
+  donne à Mika l'écran et le shell de ce terminal que s'il est ouvert, à toi, sur la machine liée au fil, et pas
+  coupé (`docs/protocole-moi/serveurs/terminal.md`).
+- Un renvoi garde son `mode`, son `strand` et son `terminal`. Au plus 8 `chat` attendent sur une connexion : au-delà, `overloaded`
   (les derniers d'une rafale, jamais les premiers). L'envoi clôt la saisie (`composing`).
 
 **Le mode pro** (ADR 0116) : une réponse de travail, sans seconde passe ni tempérament, en Markdown s'il le faut ; ses

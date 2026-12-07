@@ -95,7 +95,15 @@ export class WorkStrands {
   /** Une réponse est arrivée dans un fil qu'on ne regarde pas. */
   noteUnread(id: string): void {
     this.unreadStrands.add(id);
+    // la question a pu partir d'ailleurs sur cette connexion (le fil d'une machine, depuis son terminal, ADR 0343) :
+    // le fil se relira quand on l'ouvrira
+    this.stale(id);
     this.paintStrands();
+  }
+
+  /** Ce fil a pu changer sans que ce navigateur le voie : il se relira (`askStrandHistory`). */
+  stale(id: string): void {
+    this.strandsAsked.delete(id);
   }
 
   get allStrands(): StrandInfo[] {

@@ -26,6 +26,16 @@ domaine).
   à la fermeture) ; ce qu'elle lance en rebond arrive au panneau (``panel``), ses demandes d'accord qui passent par
   cette session aussi (``accords`` : la carte se décide par ``POST …/accords/<id>/decider``, ou dans le chat).
   « Couper Mika » (``mika``) la lui retire et refuse ce qu'elle attendait par là ; la rendre la lui rouvre.
+- **Le chat du terminal** (ADR 0343) : ``ready`` rend le fil de la machine (``presence.strand_for``) ; l'invite du
+  shell s'apprend à l'ouverture (``screen.learn``) ; la session prête au registre son écran (``ScreenText``, déjà
+  masqué) et un dactylo (``_typist``) : il attend l'invite libre (``screen.busy_why``, au plus ``TYPE_WAIT_S``,
+  ``typing`` ``waiting``), puis, dans le même pas synchrone, relit tout (``_still`` : la session, et ce que relit son
+  plugin) et écrit la commande sans Entrée ; son écho relu tel quel (sinon effacée, rien ne part), l'Entrée ; il
+  attend que l'invite du shell revienne (au plus le délai de la commande, sinon « tourne encore ») et rend ce que
+  l'écran a montré — une seule commande, à son nom, sans repérage de plus, un repère « <nom> (tapé) ». Coupée après
+  l'Entrée, sa ligne se clôt et le registre sait qu'elle est partie. « Tout accepter » (``trust``) se règle ici ;
+  ``cancel_typing`` retire la demande nommée qu'elle attend de taper, « Couper Mika » aussi (et la main rendue
+  repasse en « Un par un »).
 - **Fermer** : le shell qui finit, le client qui ferme, le propriétaire de la machine (``POST …/sessions/<s>/fermer``),
   un compte ou un jeton révoqué, l'arrêt du serveur ; et l'accès qui tombe : un partage retiré ou quitté, son compte
   parti, le réseau local refermé sous elle (chaque écriture de la base du bastion revérifie les terminaux des machines
@@ -40,19 +50,30 @@ import codecs
 import contextlib
 import json
 import logging
-import re
 from collections.abc import Awaitable, Callable, Iterable
+from dataclasses import dataclass, field
 from typing import Any, TypeVar
 
 from starlette.responses import JSONResponse
 from starlette.routing import WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
-from mika.adapters.ssh.recorder import Recorder
+from mika.adapters.ssh.recorder import Recorder, typed_marker
 from mika.adapters.web.accounts import CLIENT_MOBILE, CREDENTIAL_CHECK_S
 from mika.adapters.web.hub import WS_UNAUTHORIZED
 from mika.adapters.web.session import SESSION_COOKIE, native_token
 from mika.app.domains.bastion.api.read import accord_json, names_of
+from mika.app.domains.bastion.api.screen import (
+    PROMPT_QUIET_S,
+    WHY_BUSY,
+    Prompt,
+    ScreenText,
+    Spotter,
+    busy_why,
+    learn,
+    right_side_free,
+    same_shell,
+)
 from mika.app.domains.bastion.hands import VIA, Refusal
 from mika.app.domains.bastion.reach import access_of, local_ok, name_of, person_accounts
 from mika.app.domains.vault.reach import INSECURE, INSECURE_SAID, can_use, secure_transport
@@ -60,8 +81,14 @@ from mika.app.domains.vault.reach import access_of as entry_access
 from mika.app.me.api import PREFIX, Call, MeApiBase, me_of
 from mika.contracts import runtime as rt
 from mika.contracts.bastion import CAPABILITIES, OWNER, REACH_ALL, REACH_PRIVATE, StreamMask, masked
+from mika.plugins.bastion.presence import strand_for
 from mika.ports.bastion import (
     AUTH_FAILED,
+    BUSY,
+    CANCELLED,
+    CUT,
+    FAILED,
+    HER,
     HOST_KEY_CHANGED,
     HOST_KEY_UNKNOWN,
     HOST_KEY_WORDS,
@@ -72,12 +99,16 @@ from mika.ports.bastion import (
     ROUTE_REFUSED,
     SPOTTED,
     TERMINAL,
+    TYPE_WAIT_S,
     UNREACHABLE,
+    WRITTEN,
     BastionError,
     CommandDraft,
     Machine,
     PanelLine,
+    Screen,
     SessionDraft,
+    Typed,
     jump_of,
     person_key,
 )
@@ -114,6 +145,8 @@ CHECK_S = CREDENTIAL_CHECK_S
 _REACH_RANK = {REACH_PRIVATE: 1, REACH_ALL: 2}
 #: ce qu'une ligne du panneau de Mika montre au plus de sa sortie (caractères)
 PANEL_OUTPUT = 4000
+#: sa ligne écrite revient à l'écran en ce délai (s), sinon elle s'efface et rien ne part
+ECHO_WAIT_S = 5.0
 #: les sortes d'entrées que l'on injecte : celles qui ont une valeur à taper (pas une clé SSH, ni une note)
 INJECTABLE = (LOGIN, KEY)
 #: ce qui a changé une demande d'accord (le journal : proposée, décidée, faite)
@@ -147,6 +180,27 @@ REFUSED_SAID = {
 }
 
 
+@dataclass(slots=True)
+class Typing:
+    """Ce qu'elle attend de taper dans ce shell (une commande à la fois) : sa demande, la commande masquée, pourquoi
+    elle attend (``screen.WHY_*``), de quoi la retirer (``cancel_typing``) ; écrite : la ligne de l'écran où elle
+    l'a écrite (``start``), l'invite avant elle (``before``), les frappes de la personne jusque-là (``inputs``),
+    combien de caractères sont sur la ligne sans Entrée (``written``) ; partie (``typed``) : sa commande rangée et
+    quand."""
+
+    proposal: int
+    command: str
+    why: str = ""
+    typed: bool = False
+    cancel: asyncio.Event = field(default_factory=asyncio.Event)
+    start: int = 0
+    before: str = ""
+    inputs: int = 0
+    written: int = 0
+    command_id: int = 0
+    began: int = 0
+
+
 class Closed(Exception):
     """Le terminal se ferme (le client, le shell, le propriétaire, un compte révoqué, le serveur) : pourquoi, par
     qui."""
@@ -178,101 +232,6 @@ def refusal_of(exc: BaseException) -> str:
     if isinstance(exc, AuthFailed):
         return AUTH_FAILED
     return UNREACHABLE
-
-
-# ── repérer les commandes à l'écran ─────────────────────────────────────────
-
-#: une séquence d'échappement : CSI (``ESC [ … lettre``), OSC (``ESC ] … BEL``), ou à deux caractères
-_ESCAPE = re.compile(r"\x1b(?:\[([0-9;?]*)[ -/]*([@-~])|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
-#: l'écran alterné (un éditeur, ``less``) : rien ne s'y repère
-_ALT = re.compile(r"\x1b\[\?(?:1049|1047|47)([hl])")
-LINE_MAX = 4000
-
-
-class Spotter:
-    """Repère une commande tapée : quand la ligne tapée revient à l'écran (le saut de ligne qui suit Entrée), ce que
-    la ligne affiche après l'invite (ce qu'elle montrait à la première frappe). Un modèle de curseur suffit à une
-    ligne que le shell réécrit (retour chariot, effacement, flèches) ; l'écran alterné ne repère rien, ni une ligne
-    sans écho (un mot de passe tapé)."""
-
-    def __init__(self) -> None:
-        self.line: list[str] = []
-        self.col = 0
-        self.prompt: str | None = None
-        #: l'invite de la dernière ligne repérée : celle d'une ligne tapée d'avance (avant que l'écran ait rendu la
-        #: précédente), où l'on ne sait pas où elle commence
-        self.last = ""
-        self.entered = 0
-        self.alt = False
-
-    def typed(self, data: str) -> None:
-        """Ce que la personne tape (jamais gardé) : où commence sa ligne, et ses Entrée. Tapé d'avance (une Entrée
-        pas encore revenue à l'écran), sa ligne n'a pas encore commencé : son invite sera la dernière connue."""
-        for ch in data:
-            if ch == "\x03":  # Ctrl-C : la ligne est abandonnée
-                self.entered = 0
-                continue
-            if self.prompt is None and not self.entered:
-                self.prompt = "".join(self.line)
-            if ch in "\r\n":
-                self.entered += 1
-
-    def seen(self, text: str) -> list[str]:
-        """Ce que l'écran montre (masqué) : les commandes repérées."""
-        out: list[str] = []
-        pos = 0
-        for found in _ESCAPE.finditer(text):
-            self._plain(text[pos:found.start()], out)
-            alt = _ALT.fullmatch(found.group(0))
-            if alt is not None:
-                self.alt = alt.group(1) == "h"
-            elif found.group(2):
-                self._escape(found.group(1) or "", found.group(2))
-            pos = found.end()
-        self._plain(text[pos:], out)
-        return out
-
-    def _escape(self, params: str, final: str) -> None:
-        n = int(params) if params.isdigit() else 1
-        if final == "K":  # effacer jusqu'au bout de la ligne (0), toute la ligne (2)
-            if params in ("", "0"):
-                del self.line[self.col:]
-            elif params == "2":
-                self.line, self.col = [], 0
-        elif final == "D":
-            self.col = max(0, self.col - n)
-        elif final == "C":
-            self.col = min(len(self.line), self.col + n)
-        elif final == "P":  # supprimer des caractères
-            del self.line[self.col:self.col + n]
-        elif final == "@":  # insérer des blancs
-            self.line[self.col:self.col] = [" "] * n
-
-    def _plain(self, text: str, out: list[str]) -> None:
-        for ch in text:
-            if ch == "\n":
-                if self.entered and not self.alt:
-                    shown = "".join(self.line)
-                    prompt = self.prompt if self.prompt is not None else self.last
-                    command = (shown[len(prompt):] if shown.startswith(prompt) else shown).strip()
-                    if command:
-                        out.append(command)
-                    self.entered -= 1
-                    self.last = prompt
-                self.line, self.col, self.prompt = [], 0, None
-            elif ch == "\r":
-                self.col = 0
-            elif ch in "\x08\x7f":
-                self.col = max(0, self.col - 1)
-            elif ch >= " ":
-                if self.col < len(self.line):
-                    self.line[self.col] = ch
-                else:
-                    self.line.append(ch)
-                self.col += 1
-                if len(self.line) > LINE_MAX:
-                    del self.line[:-LINE_MAX]
-                    self.col = min(self.col, len(self.line))
 
 
 # ── le registre des terminaux ouverts ───────────────────────────────────────
@@ -457,6 +416,16 @@ class Terminal:
         self._hiding: tuple[Machine, ...] = ()
         self._refreshed = 0
         self.spotter = Spotter()
+        #: le texte de l'écran, pour qu'elle le lise ; ce qu'elle attend de taper ; une frappe de la personne pas
+        #: encore revenue à l'écran ; ce qui réveille le dactylo (une sortie, une frappe)
+        self.screen = ScreenText()
+        self._typing: Typing | None = None
+        self._typed = False
+        self._activity = asyncio.Event()
+        #: l'invite du shell de la session, apprise à l'ouverture (``screen.learn``) ; les frappes de la personne,
+        #: comptées (une frappe pendant que l'écho de sa ligne revient : sa ligne s'efface)
+        self.prompt: Prompt | None = None
+        self._inputs = 0
         self.recorder: Recorder | None = None
         self.shell: Any = None
         self.conns: list[Any] = []
@@ -650,7 +619,8 @@ class Terminal:
                                      started=self.kernel.mind.clock.now() / 1_000_000, title=machine.name[:120],
                                      hide=hidden)
         if self.registry is not None:
-            self.registry.hold(session, conn, panel=self._panel, marker=self._marker)
+            self.registry.hold(session, conn, panel=self._panel, marker=self._marker, screen=self._screen_of,
+                               typist=self._typist)
         if self.terminals is not None:
             self.terminals.add(self)
         seen = conn.host_key
@@ -659,12 +629,22 @@ class Terminal:
                 "account": {"id": account.id, "user": account.user}, "route": route,
                 "via": {"id": jump.id, "name": jump.name} if jump is not None else None,
                 "cols": self.cols, "rows": self.rows,
-                "host_key": {"algorithm": seen.algorithm, "fingerprint": seen.fingerprint}, "mika": self._mika()}
+                "host_key": {"algorithm": seen.algorithm, "fingerprint": seen.fingerprint}, "mika": self._mika(),
+                "strand": self._strand(machine)}
+
+    def _strand(self, machine: Machine) -> str:
+        """Le fil de travail lié à cette machine pour cette personne (vide : aucun, ou elle y est Invisible)."""
+        try:
+            return strand_for(self.kernel.mind.frame(), self.store, self.handle, self.me, machine)
+        except Exception as exc:  # noqa: BLE001 — un fil illisible n'empêche pas le terminal : pas de fil
+            log.info("bastion : le fil de la machine %s ne s'est pas lu : %r", machine.id, exc)
+            return ""
 
     def _mika(self) -> dict[str, Any]:
         held = self.registry.get(self.session) if self.registry is not None and self.session else None
         level = self.machine.level if self.machine is not None else ""
-        return {"level": level, "level_label": LEVEL_WORDS.get(level, level), "cut": bool(held and held.cut)}
+        return {"level": level, "level_label": LEVEL_WORDS.get(level, level), "cut": bool(held and held.cut),
+                "trust": bool(held and held.trust)}
 
     # ── ce que Mika y fait ──
     def _panel(self, line: PanelLine) -> None:
@@ -720,6 +700,208 @@ class Terminal:
             await self._refuse_waiting("coupée de cette session : elle n'y a plus la main")
         await self.send({"type": "mika", **self._mika()})
 
+    async def _trust(self, on: bool) -> None:
+        """« Tout accepter » de cette session : ce qu'elle tape part sans carte, sauf une commande sensible."""
+        if self.registry is not None and self.session:
+            self.registry.trust(self.session, on)
+        await self.send({"type": "mika", **self._mika()})
+
+    # ── le chat du terminal : son écran, son shell (ADR 0343) ──
+    def _screen_of(self, lines: int) -> Screen:
+        """L'écran tel qu'elle le lit (ses ``lines`` dernières lignes, déjà masquées) ; la trame ``read`` le dit au
+        client — pas un programme plein écran, qu'elle ne lit pas."""
+        text, n = self.screen.tail(lines)
+        alt = self.screen.alt or self.spotter.alt
+        if not alt:
+            self._spawn(self.send({"type": "read", "at": self.kernel.mind.clock.now(), "lines": n}))
+        return Screen(text=text, alt=alt, lines=n)
+
+    def _why(self) -> str:
+        """Pourquoi elle ne peut pas taper maintenant (``screen.busy_why``) ; vide : l'invite est libre."""
+        return busy_why(self.screen, self.spotter, self._typed, self.prompt)
+
+    def _finished(self, start: int) -> bool:
+        """L'invite du shell de la session est-elle revenue après sa ligne (celle de l'écran ``start``) ?"""
+        if self.screen.end <= start or self.screen.alt or self.spotter.alt:
+            return False
+        line = self.spotter.prompt if self.spotter.prompt is not None else self.screen.before
+        return same_shell(self.prompt, line)
+
+    async def _say_typing(self, job: Typing, state: str) -> None:
+        await self.send({"type": "typing", "state": state, "proposal": job.proposal, "command": job.command,
+                         "why": job.why})
+
+    async def _settle(self, ready: Callable[[], str], job: Typing | None = None) -> None:
+        """Attendre que ``ready()`` ne dise plus rien, et que le flux se taise ``PROMPT_QUIET_S`` ; ``job`` : dire au
+        client pourquoi elle attend, quand ça change, et rendre la main s'il la retire. Le réveil (``_activity``)
+        s'efface en tête de tour, avant de juger : une sortie arrivée pendant un envoi n'est jamais perdue."""
+        while True:
+            self._activity.clear()
+            if job is not None and job.cancel.is_set():
+                return
+            why = ready()
+            if not why:
+                try:
+                    await asyncio.wait_for(self._activity.wait(), PROMPT_QUIET_S)
+                except TimeoutError:
+                    return
+                continue
+            if job is not None and why != job.why:
+                job.why = why
+                self._spawn(self._say_typing(job, "waiting"))
+            await self._activity.wait()
+
+    async def _typist(self, command: str, timeout_s: float, *, proposal: int = 0, grant: str = "",
+                      granted_by: str = "", sensitive: tuple[str, ...] = (), check: Callable[[], str] | None = None,
+                      sent: Callable[[int, str], None] | None = None) -> Typed:
+        """Taper sa commande dans ce shell (le registre l'appelle, comme un travail prêté : « Couper Mika » ou la
+        fermeture l'interrompent) : la commande rangée, ce que l'écran a montré, si elle tourne encore — ou pourquoi
+        rien n'est parti (``BUSY``, ``CANCELLED``, ``CUT``, ce que ``check`` refuse). ``sent`` apprend au registre
+        qu'elle est partie : coupée ensuite, elle le sait."""
+        if self.shell is None or self._typing is not None:
+            return Typed(refused=BUSY)
+        job = Typing(proposal, masked(command, self.mask.forms))
+        self._typing = job
+        try:
+            return await self._type_now(job, command, timeout_s, grant, granted_by, sensitive, check, sent)
+        except asyncio.CancelledError:  # coupée, ou le terminal se ferme
+            self._interrupted(job, sent)
+            raise
+        finally:
+            self._typing = None
+
+    async def _type_now(self, job: Typing, command: str, timeout_s: float, grant: str, granted_by: str,
+                        sensitive: tuple[str, ...], check: Callable[[], str] | None,
+                        sent: Callable[[int, str], None] | None) -> Typed:
+        # 1. l'invite libre ; puis, dans le même pas que l'écriture, tout se relit et sa ligne s'écrit, sans Entrée
+        try:
+            async with asyncio.timeout(TYPE_WAIT_S):
+                while True:
+                    await self._settle(self._why, job)
+                    if job.cancel.is_set():
+                        return self._gave_up(job, CANCELLED)
+                    if self._activity.is_set() or self._why():
+                        continue  # quelque chose est arrivé entre-temps : elle attend encore
+                    refused = self._still(check)
+                    if refused:
+                        return self._gave_up(job, refused)
+                    job.start, job.before, job.inputs = self.screen.end, self.screen.before, self._inputs
+                    self._write(command)
+                    job.written = len(command)
+                    break
+        except TimeoutError:
+            return self._gave_up(job, BUSY)
+        self._spawn(self._say_typing(job, "typing"))
+        # 2. son écho relu : exactement sa ligne, rien de la personne entre-temps ; puis, dans le même pas, l'Entrée
+        echoed = await self._echoed(job)
+        if job.cancel.is_set():
+            return self._gave_up(job, CANCELLED)
+        if not echoed:
+            return self._gave_up(job, BUSY)
+        refused = self._still(check)
+        if refused:
+            return self._gave_up(job, refused)
+        clock = self.kernel.mind.clock
+        cmd = self.store.add_command(CommandDraft(session=self.session, who=HER, text=job.command, source=WRITTEN,
+                                                  sensitive=tuple(sensitive), granted_by=granted_by, grant=grant))
+        if self.recorder is not None:
+            self.recorder.marker(typed_marker(job.command, self.mask.forms, name=self.hands.her()))
+        job.typed, job.why, job.command_id, job.began = True, "", cmd.id, clock.now()
+        self._write("\r")
+        if sent is not None:
+            sent(cmd.id, "")
+        # 3. l'invite du shell qui revient, au plus le délai de la commande
+        running = False
+        try:
+            await asyncio.wait_for(self._settle(lambda: "" if self._finished(job.start) else WHY_BUSY),
+                                   max(1.0, float(timeout_s)))
+        except TimeoutError:
+            running = True
+        output = self._output_since(job.start, running)
+        with contextlib.suppress(BastionError):
+            self.store.finish_command(cmd.id, exit_status=None, duration_us=clock.now() - job.began, output=output)
+        await self._say_typing(job, "done")
+        return Typed(command=cmd.id, output=output, running=running)
+
+    async def _echoed(self, job: Typing) -> bool:
+        """Sa ligne revenue à l'écran telle quelle après l'invite (au plus ``ECHO_WAIT_S``) : rien tapé par la
+        personne depuis qu'elle l'a écrite, pas d'écran alterné ; vrai seulement quand le texte avant le curseur est
+        exactement l'invite suivie de sa commande (masquée comme l'écran)."""
+        expected = job.before + job.command
+        try:
+            async with asyncio.timeout(ECHO_WAIT_S):
+                while True:
+                    self._activity.clear()
+                    if job.cancel.is_set() or self._inputs != job.inputs or self.spotter.entered \
+                            or self.spotter.prompt is not None or self.screen.alt or self.spotter.alt:
+                        return False
+                    rows = self.screen.since(job.start)  # une ligne longue que le shell a repliée se recolle
+                    shown = "".join(rows[:-1]) + self.screen.before
+                    if shown == expected:
+                        return True
+                    if not expected.startswith(shown):
+                        return False
+                    await self._activity.wait()
+        except TimeoutError:
+            return False
+
+    def _still(self, check: Callable[[], str] | None) -> str:
+        """Ce qui se relit juste avant d'écrire (synchrone : rien ne passe entre la relecture et l'écriture) : la
+        session toujours tenue et pas coupée, puis ce que relit son plugin (``check`` : la personne, le compte, la
+        machine visible, « Tout accepter », les règles sensibles du moment). Vide : elle écrit."""
+        held = self.registry.get(self.session) if self.registry is not None else None
+        if held is None or held.cut:
+            return CUT
+        if check is None:
+            return ""
+        try:
+            return check()
+        except Exception:  # noqa: BLE001 — une relecture en panne ne laisse rien partir : rien n'est tapé
+            log.exception("bastion : la relecture avant de taper dans la session %s est tombée en panne", self.session)
+            return FAILED
+
+    def _gave_up(self, job: Typing, why: str) -> Typed:
+        """Rien n'est parti : ses caractères écrits s'effacent (autant de retours arrière), le client le sait."""
+        if job.written:
+            self._write("\x7f" * job.written)
+            job.written = 0
+        self._spawn(self._say_typing(job, "cancelled"))
+        return Typed(refused=why)
+
+    def _interrupted(self, job: Typing, sent: Callable[[int, str], None] | None) -> None:
+        """Coupée ou fermée en route : partie, sa ligne se clôt sur ce que l'écran a montré jusque-là et le registre
+        le sait (elle tourne peut-être) ; pas encore partie, ses caractères s'effacent."""
+        if not job.command_id:
+            if job.written:
+                self._write("\x7f" * job.written)
+            self._spawn(self._say_typing(job, "cancelled"))
+            return
+        output = self._output_since(job.start, True)
+        with contextlib.suppress(BastionError):
+            self.store.finish_command(job.command_id, exit_status=None,
+                                      duration_us=self.kernel.mind.clock.now() - job.began, output=output)
+        if sent is not None:
+            sent(job.command_id, output)
+        self._spawn(self._say_typing(job, "done"))
+
+    def _output_since(self, start: int, running: bool) -> str:
+        """Ce que l'écran a montré depuis sa ligne (masqué) : sans sa ligne — si elle est encore dans le tampon —, ni
+        l'invite revenue."""
+        rows = self.screen.since(start)
+        if start >= self.screen.dropped:
+            rows = rows[1:]
+        if not running:
+            rows = rows[:-1]
+        return masked("\n".join(rows).strip("\n"), self.mask.forms)
+
+    def _cancel_typing(self, frame: dict[str, Any]) -> None:
+        """La personne retire la commande qu'elle attend de taper (celle de ``proposal``, pas encore partie) : rien
+        ne l'est ; ses caractères déjà écrits s'effacent."""
+        job = self._typing
+        if job is not None and not job.typed and job.proposal and _int(frame, "proposal") == job.proposal:
+            job.cancel.set()
+            self._activity.set()
+
     # ── la session ouverte ──
     def _write(self, data: str) -> None:
         try:
@@ -728,8 +910,15 @@ class Terminal:
             log.info("bastion : une frappe n'est pas partie : %r", exc)
 
     async def _show(self, text: str) -> None:
+        self.screen.feed(text)
+        spotted = self.spotter.seen(text)
+        if self.prompt is None and self.spotter.prompt is None and not self.spotter.entered and not self.screen.alt \
+                and not self.spotter.alt and right_side_free(self.screen.after):
+            self.prompt = learn(self.screen.before)  # l'invite du shell de la session : la première montrée
+        self._typed = False
+        self._activity.set()
         await self.send({"type": "output", "data": text})
-        for command in self.spotter.seen(text):
+        for command in spotted:
             shown = masked(command, self.mask.forms)
             with contextlib.suppress(BastionError):
                 self.store.add_command(CommandDraft(session=self.session, who=self.me, text=shown, source=SPOTTED))
@@ -833,6 +1022,8 @@ class Terminal:
         if self.recorder is not None:
             self.recorder.injected(entry.name, [value])
         self.spotter.typed(value)  # où commence sa ligne ; la valeur n'y reste pas
+        self._inputs += 1
+        self._activity.set()
         self._write(value)
         await self.send({"type": "injected", "entry": entry.id, "name": entry.name})
 
@@ -845,6 +1036,9 @@ class Terminal:
                 data = frame.get("data")
                 if isinstance(data, str) and data:
                     self.spotter.typed(data)
+                    self._typed = True
+                    self._inputs += 1
+                    self._activity.set()
                     self._write(data)
             elif kind == "resize":
                 self._size(frame)
@@ -858,6 +1052,10 @@ class Terminal:
                 await self._inject(_int(frame, "entry"))
             elif kind == "mika":
                 await self._cut(bool(frame.get("cut")))
+            elif kind == "trust":
+                await self._trust(frame.get("on") is True)
+            elif kind == "cancel_typing":
+                self._cancel_typing(frame)
 
     async def _running(self) -> None:
         """L'écran et les gestes du client, jusqu'à ce que l'un des deux finisse (``Closed``)."""
@@ -1056,4 +1254,4 @@ def route(api: MeApiBase) -> WebSocketRoute:
 __all__ = ["BAD_ENTRY", "BAD_FINGERPRINT", "CHECK_S", "CLOSED_ACCESS", "CLOSED_BY_CLIENT", "CLOSED_BY_SERVER",
            "CLOSED_BY_SHELL", "CLOSED_GONE", "CLOSED_LOCAL", "CLOSED_SIGNED_OUT", "CLOSED_TOKEN", "INCOMING_MAX",
            "OPEN_MAX", "PATH", "REFUSED_SAID", "TOO_MANY", "UNKNOWN_MACHINE", "UNREADABLE", "Spotter", "Terminal",
-           "Terminals", "refusal_of", "route"]
+           "Terminals", "Typing", "refusal_of", "route"]

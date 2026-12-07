@@ -424,6 +424,8 @@ export interface CardKind {
   draft: string;
   /** Ce que la carte peut décider d'autre qu'accepter ou refuser (`share` : partager durablement, ADR 0329). */
   choices?: string[];
+  /** Le geste d'une carte du bastion (`taper` : une commande à taper dans ton shell, ADR 0343). */
+  op?: string;
 }
 
 /** Où se décide une carte qui part ailleurs : l'adresse de son brouillon, le nom de l'écran, son icône. */
@@ -458,7 +460,8 @@ export function cardKinds(items: unknown): Map<number, CardKind> {
     const r = raw as Record<string, unknown>;
     if (typeof r.id !== "number" || typeof r.capability !== "string") continue;
     const choices = Array.isArray(r.choices) ? r.choices.filter((c): c is string => typeof c === "string" && c.length <= 20) : [];
-    out.set(r.id, { capability: r.capability, draft: typeof r.draft === "string" ? r.draft : "", ...(choices.length ? { choices } : {}) });
+    const op = typeof r.op === "string" && r.op && r.op.length <= 20 ? r.op : "";
+    out.set(r.id, { capability: r.capability, draft: typeof r.draft === "string" ? r.draft : "", ...(choices.length ? { choices } : {}), ...(op ? { op } : {}) });
   }
   return out;
 }
@@ -524,7 +527,8 @@ export function approvalsMarkup(
       : event ? agendaApprovalCard(state, card, now, opts.open.has(card.id), event)
         : isVaultCapability(capability) ? vaultApprovalCard(state, card, now, opts.open.has(card.id), capability ?? "",
           24, opts.kinds?.get(card.id)?.choices ?? [])
-          : isBastionCapability(capability) ? bastionApprovalCard(state, card, now, opts.open.has(card.id), capability ?? "", opts.kinds?.get(card.id)?.choices ?? [])
+          : isBastionCapability(capability) ? bastionApprovalCard(state, card, now, opts.open.has(card.id), capability ?? "", opts.kinds?.get(card.id)?.choices ?? [],
+            opts.kinds?.get(card.id)?.op ?? "")
             : approvalCard(state, card, now, opts.open.has(card.id)));
   });
   return out.join("");

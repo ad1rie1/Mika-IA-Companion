@@ -44,7 +44,18 @@ from mika.app.domains.vault.reach import secure_transport
 from mika.app.me.api import Call, Denied
 from mika.app.me.common import millis
 from mika.contracts import runtime as rt
-from mika.contracts.bastion import CAPABILITIES, GRANT_CHOICE, LOCAL_MODES, OWNER, RUN, SENSITIVE
+from mika.contracts.bastion import (
+    CAPABILITIES,
+    GRANT_CHOICE,
+    LOCAL_MODES,
+    OP_TYPE,
+    OWNER,
+    RUN,
+    SENSITIVE,
+    decider_key,
+    forms_of,
+    masked,
+)
 from mika.ports.bastion import (
     CHANGED,
     LEVELS,
@@ -110,13 +121,17 @@ def waiting_requests(call: Call) -> list[Any]:
 
 async def accord_json(call: Call, req: Any, names: dict[int, str]) -> dict[str, Any]:
     """Une demande d'accord : exactement ce qui partirait et son empreinte (à renvoyer pour l'accepter telle qu'elle a
-    été lue), ce qui l'empêcherait de partir, ce que sa carte offre ; seul le propriétaire de la machine décide."""
+    été lue), ce qui l'empêcherait de partir, ce que sa carte offre ; seul le propriétaire de la machine décide — de
+    ce qu'elle tape dans un shell, la personne dont c'est le shell (``decider_key``), sans « 30 min » (ADR 0343) ;
+    une commande à taper dit aussi la commande (masquée par les secrets des comptes de la machine) et les règles
+    sensibles qu'elle touche."""
     pending = call.frame.state("runtime").effects.get(req.proposal)
     shown = await decisions.preview(call.kernel.mind, call.kernel.ports, pending.capability, pending.args_json) \
         if pending is not None else None
     args = rt.proposal_args(req.args_json)
-    mine = req.owner == me_key(call)
-    choices = ["accept", GRANT_CHOICE, "refuse"] if req.capability == RUN else ["accept", "refuse"]
+    mine = decider_key(args) == me_key(call)
+    thirty = req.capability == RUN and req.op != OP_TYPE
+    choices = ["accept", GRANT_CHOICE, "refuse"] if thirty else ["accept", "refuse"]
     return {"id": req.proposal, "capability": req.capability,
             "label": CAPABILITY_WORDS.get(req.capability, req.capability), "op": req.op,
             "machine": {"id": req.machine, "name": names.get(req.machine, "")},
@@ -125,7 +140,18 @@ async def accord_json(call: Call, req: Any, names: dict[int, str]) -> dict[str, 
             "digest": shown.digest if shown is not None else "",
             "blocked": shown.blocked if shown is not None else "",
             "via_session": rt.arg_int(args, "via_session"), "at": millis(req.at),
-            "expires": millis(req.expires), "mine": mine, "choices": choices if mine else []}
+            "expires": millis(req.expires), "mine": mine, "choices": choices if mine else [],
+            **(_typed_json(call, req, args) if req.op == OP_TYPE else {})}
+
+
+def _typed_json(call: Call, req: Any, args: dict[str, Any]) -> dict[str, Any]:
+    """Ce qu'une commande à taper montre en plus sur sa carte : la commande, masquée par les secrets des comptes de
+    la machine (le terminal la masque pareil), et les règles sensibles qu'elle touche (leurs clés)."""
+    store, hands = store_of(call), call.kernel.ports.get("bastion_hands")
+    m = store.machine(req.machine) if store is not None else None
+    hidden = hands.hidden(m) if hands is not None and m is not None else []
+    return {"command": masked(str(args.get("command") or ""), forms_of(hidden))[:ACCORD_TEXT_MAX],
+            "sensitive": [str(x)[:200] for x in (args.get("sensitive") or ())][:50]}
 
 
 def _machine_extra(call: Call, store: Any, m: Machine, access: str, me: str, held: Any,
@@ -175,7 +201,7 @@ async def summary(call: Call) -> dict[str, Any]:
             todo += [{"kind": "procedure", "machine": m.id, "machine_name": m.name, "id": p.id, "name": p.name,
                       "at": millis(p.updated)} for p in store.procedures(m.id) if p.state == PROPOSED]
     todo += [{"kind": "accord", "machine": r.machine, "machine_name": names.get(r.machine, ""), "id": r.proposal,
-              "mine": r.owner == me, "at": millis(r.at)} for r in waiting]
+              "mine": decider_key(rt.proposal_args(r.args_json)) == me, "at": millis(r.at)} for r in waiting]
     mine_open = held.held(who=me) if held is not None else []
     return {"machines": machines, "todo": sorted(todo, key=lambda x: -x["at"]),
             "open": [{"session": h.session, "machine": {"id": h.machine, "name": names.get(h.machine, "")},

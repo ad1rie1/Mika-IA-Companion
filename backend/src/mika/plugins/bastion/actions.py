@@ -11,6 +11,9 @@ nom de qui agit (``ctx.by``), que la carte du chat appelle (« Accorder 30 min �
   compte, comme une carte ; une autre : refusé —, sur ce compte, qu'elle garde ; son heure, si elle en a une, la met à
   l'horaire), donner ou retirer une heure, retirer la validation. Une procédure changée (ses commandes, son compte)
   redevient proposée (la base le tient) et sort de l'horaire à son heure suivante (``schedule``).
+- **Lier un fil** (``lier_fil``, ADR 0343) : le fil de travail du mode pro que son terminal ouvre devient celui de la
+  machine, pour l'adresse de qui agit (``bastion.strand_bound``) — sa machine ou une qu'on lui partage, que Mika ne
+  lui voit pas Invisible. Ce qu'elle tape dans son shell se décide par lui seul, jamais pour 30 minutes.
 """
 
 from __future__ import annotations
@@ -24,11 +27,14 @@ from pydantic import BaseModel, Field
 from mika.contracts import bastion as bastion_c
 from mika.contracts import identity as identity_c
 from mika.contracts import runtime as rt
-from mika.contracts.bastion import GRANT_US, RUN, steps_digest
+from mika.contracts import transcript as transcript_c
+from mika.contracts.bastion import GRANT_US, OP_TYPE, RUN, steps_digest
 from mika.kernel.forms import Knob
 from mika.kernel.frame import Frame
 from mika.kernel.operate import Decision, Done, Refused
 from mika.plugins.bastion import BASTION, BastionState, Request
+from mika.plugins.bastion.presence import visible_to
+from mika.plugins.bastion.rights import reach
 from mika.ports.bastion import VALIDATED, Account, BastionError, Procedure, ProcedureChange, person_key
 
 
@@ -61,6 +67,9 @@ class DecideArgs(BaseModel):
                             "30 minutes — sauf une commande sensible, qui te sera toujours demandée.")
 def _grant(s: BastionState, frame: Frame, args: DecideArgs, ctx: Any) -> Done:
     req = waiting_for(s, frame, ctx.by, args.proposal)
+    if req.op == OP_TYPE:
+        raise Refused("Ce qu'elle tape dans ton shell s'accepte une commande à la fois, ou par « Tout accepter » dans "
+                      "ton terminal — jamais pour 30 minutes.")
     if req.capability != RUN:
         raise Refused("Une commande sensible ne s'accorde qu'une fois, jamais pour 30 minutes.")
     draft = bastion_c.GRANTED.draft(proposal=req.proposal, machine=req.machine, owner=req.owner,
@@ -178,5 +187,35 @@ def _withdraw(s: BastionState, frame: Frame, args: ProcedureArgs, ctx: Any) -> D
     return Done(drafts=(_scheduled(proc, owner, by),), message="Validation retirée.")
 
 
-__all__ = ["DecideArgs", "HourArgs", "ProcedureArgs", "ValidateArgs", "account_of", "handles_of", "person_of",
-           "procedure_seen", "waiting_for"]
+# ── le fil d'une machine (ADR 0343) ─────────────────────────────────────────
+
+
+class BindArgs(BaseModel):
+    machine: Annotated[int, Knob(label="Machine", widget="hidden")] = Field(ge=1)
+    strand: Annotated[str, Knob(label="Fil", widget="hidden")] = Field(
+        min_length=1, max_length=transcript_c.STRAND_MAX, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+@BASTION.action("lier_fil", title="Lier ce fil à la machine", args=BindArgs, emits=[bastion_c.STRAND_BOUND],
+                description="Ce fil de travail devient celui de la machine pour toi : dans ton terminal ouvert dessus, "
+                            "elle y lit ton écran et tape dans ton shell, sur ton accord.")
+def _bind(s: BastionState, frame: Frame, args: BindArgs, ctx: Any) -> Done:
+    store = ctx.ports.get("bastion")
+    if store is None:
+        raise Refused("Le bastion n'est pas branché sur ce serveur.")
+    seen = frame.get(identity_c.IDENTITY(ctx.by))
+    if not (seen.authenticated and seen.operator):  # le fil d'une machine est un fil du mode pro (ADR 0164)
+        raise Refused("Le fil d'une machine est un fil du mode pro, réservé aux opérateurs.")
+    machine = store.machine(args.machine)
+    person = person_of(frame, ctx.by)
+    if machine is None or not reach(store, machine, person):
+        raise Refused("Cette machine n'existe pas, ou elle n'est ni à toi ni partagée avec toi.")
+    if not visible_to(store, frame, machine, person):
+        raise Refused("Sur cette machine, son niveau pour toi est Invisible (ton réglage ou celui de son "
+                      "propriétaire) : pas de fil.")
+    draft = bastion_c.STRAND_BOUND.draft(handle=ctx.by, strand=args.strand, machine=machine.id)
+    return Done(drafts=(draft,), message="Ce fil est celui de la machine.")
+
+
+__all__ = ["BindArgs", "DecideArgs", "HourArgs", "ProcedureArgs", "ValidateArgs", "account_of", "handles_of",
+           "person_of", "procedure_seen", "waiting_for"]

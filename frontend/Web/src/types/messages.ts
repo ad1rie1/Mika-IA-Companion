@@ -634,6 +634,11 @@ export interface ChatFrame {
   mode?: "pro";
   /** Le fil de travail du message (ADR 0164) ; seulement avec `mode: "pro"`. */
   strand?: string;
+  /**
+   * Le numéro de la session du terminal d'où part le message (ADR 0343) : le fil n'a prise que sur elle. Seulement
+   * avec `mode: "pro"` et `strand`, depuis le panneau d'un terminal ouvert.
+   */
+  terminal?: number;
 }
 
 /** Client → serveur : une carte décidée, telle qu'elle était affichée. */

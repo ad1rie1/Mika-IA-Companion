@@ -179,13 +179,16 @@ export function todoMarkup(summary: ServersSummary, accords: readonly Accord[], 
     const link = `<a href="${machineHash(t.machine)}">${h(t.machine_name || m?.name || "")}</a>`;
     if (t.kind === "accord") {
       const a = accords.find((x) => x.id === t.id);
-      const cmd = a ? accordCommand(a.text) : "";
+      // une commande à taper dans ton shell (ADR 0343) : pas son canal, ta session même
+      const typed = a?.op === "taper";
+      const cmd = a ? a.command || accordCommand(a.text) : "";
       const viaMine = !!a?.via_session && summary.open.some((o) => o.session === a.via_session);
-      const who = a && !a.mine ? `c'est ${h(whoName(a.owner))} qui décide` : "la même carte est dans le chat";
+      const who = a && !a.mine ? `c'est ${h(whoName(a.owner))} qui décide` : typed ? "la même carte est dans ton terminal et le chat" : "la même carte est dans le chat";
       const btn = viaMine
         ? `<a class="btn sm" href="${terminalHash(t.machine)}">${ico("terminal", "sm")}<span class="lbl">Ouvrir le terminal</span></a>`
         : `<a class="btn sm" href="#chat">${ico("chat", "sm")}<span class="lbl">Dans le chat</span></a>`;
-      return `<div class="sv-todo-row">${ico("shield", "sm")}<span class="grow"><b>Mika attend ${a && !a.mine ? "un accord" : "ton accord"}</b>${cmd ? ` pour <code>${h(cmd)}</code>` : ""} sur ${link}<small>${viaMine ? "par ta session ouverte (rebond) · " : ""}${h(hhmm(t.at))} · ${who}</small></span>
+      const how = typed ? "à taper dans ton shell, à ton invite · " : viaMine ? "par ta session ouverte (rebond) · " : "";
+      return `<div class="sv-todo-row">${ico("shield", "sm")}<span class="grow"><b>${typed ? `Mika voudrait taper dans ${a.mine ? "ton" : "un"} shell` : `Mika attend ${a && !a.mine ? "un accord" : "ton accord"}`}</b>${cmd ? ` ${typed ? "" : "pour "}<code>${h(cmd)}</code>` : ""} sur ${link}<small>${how}${h(hhmm(t.at))} · ${who}</small></span>
         ${btn}</div>`;
     }
     if (t.kind === "procedure") {
@@ -295,7 +298,9 @@ export function activityMarkup(commands: readonly Command[] | null, now: number,
     const out = c.output.split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
     const tag = c.sensitive.length ? ["warn", "shield", "sensible"] as const
       : c.exit_status === null ? null : c.exit_status === 0 ? ["ok", "check", "fait"] as const : ["danger", "x", `code ${c.exit_status}`] as const;
-    const how = c.source === "reperee" ? "repérée à l'écran" : c.granted_by ? `accordée par ${whoInline(c.granted_by)}${c.grant === "trente" ? " pour 30 min" : ""}` : "son canal";
+    // « Tout accepter » ne vaut que dans un terminal : sa commande y est tapée dans le shell (ADR 0343)
+    const how = c.source === "reperee" ? "repérée à l'écran" : c.grant === "confiance" ? "tapée dans le shell, en « Tout accepter »"
+      : c.granted_by ? `accordée par ${whoInline(c.granted_by)}${c.grant === "trente" ? " pour 30 min" : ""}` : "son canal";
     return `<div class="sv-act-row${isHer(c.who) ? " her" : ""}">
       <time>${h(whenWords(c.at, now))}</time><span class="sv-act-qui">${whoAvatar(c.who)}<span><b>${h(whoName(c.who))}</b><small>${h(how)}</small></span></span>
       <span class="sv-act-cmd"><code>${h(c.text)}</code>${out ? `<small>${h(out.slice(0, 160))}</small>` : ""}</span>
@@ -431,7 +436,7 @@ export function foundMarkup(items: readonly Command[] | null, q: string, who: Wh
   const list = items.filter((c) => whoMatches(c.who, who));
   const kept = keepDays ? `dans les enregistrements gardés : les écrans ${keepDays.screens} jours, les commandes ${keepDays.sessions >= 365 && keepDays.sessions % 365 === 0 ? `${keepDays.sessions / 365 === 1 ? "un an" : `${keepDays.sessions / 365} ans`}` : `${keepDays.sessions} jours`}` : "dans les commandes gardées";
   return `<div class="sv-found-h">${list.length ? `<b>${list.length} commande${list.length > 1 ? "s" : ""}</b> trouvée${list.length > 1 ? "s" : ""} pour « ${h(q)} »` : `Personne n'a lancé « ${h(q)} »${scoped ? " sur cette machine" : ""}.`}<span class="small muted">${h(kept)}</span></div>
-    ${list.map((c) => `<div class="sv-frow${isHer(c.who) ? " her" : ""}"><time>${h(whenWords(c.at, now))}</time><span class="sv-act-qui">${whoAvatar(c.who)}<span><b>${h(whoName(c.who))}</b><small>${h(c.source === "reperee" ? "terminal web" : "son canal")}</small></span></span>
+    ${list.map((c) => `<div class="sv-frow${isHer(c.who) ? " her" : ""}"><time>${h(whenWords(c.at, now))}</time><span class="sv-act-qui">${whoAvatar(c.who)}<span><b>${h(whoName(c.who))}</b><small>${h(c.source === "reperee" ? "terminal web" : c.grant === "confiance" ? "tapée dans le shell" : "son canal")}</small></span></span>
       <a class="sv-s-m" href="${machineHash(c.machine)}">${machineIcon({ host_key: { state: "confirmee" } as never })}<span><b class="ellipsis">${h(c.machine_name ?? "")}</b><small>${c.machine_key ? `<code>${h(c.machine_key)}</code> · ${h(c.user || `session ${c.session}`)}` : `session ${c.session}`}</small></span></a>
       <span class="sv-f-cmd"><code>${highlight(c.text, q)}</code>${c.sensitive.length ? `<small>${ico("shield", "xs")}commande sensible${c.granted_by ? `, accordée par ${h(whoInline(c.granted_by))}` : ""}</small>` : ""}</span>
       <a class="btn xs" href="${sessionAtHash(c.session, c.at)}">${ico("play", "xs")}Rejouer à ce moment</a></div>`).join("")}`;

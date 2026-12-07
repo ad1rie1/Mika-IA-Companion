@@ -1,0 +1,112 @@
+/* Le chat du terminal (ADR 0343) : le panneau « Mika » devient le fil de travail de la machine, pour une opératrice.
+   Tiré de la maquette validée (`maquette/ecrans/serveurs-terminal-chat.css`), posé par-dessus serveurs.css sans le
+   retoucher. Les bulles et les cartes « Son travail » sont celles du chat (chat.css) ; ici, leur taille dans le panneau. */
+.sv-tbody.svc-on { grid-template-columns: minmax(0, 1fr) 420px; }
+.sv-tbody.svc-on.replie { grid-template-columns: minmax(0, 1fr) 46px; }
+@media (max-width: 1240px) { .sv-tbody.svc-on { grid-template-columns: minmax(0, 1fr) 360px; } }
+@media (min-width: 761px) and (max-width: 1580px) { body.notes-on .sv-tbody.svc-on { grid-template-columns: minmax(0, 1fr) 360px; } }
+
+.svc .sv-mp-head .grow { min-width: 0; }
+.svc .sv-mp-head small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.svc .sv-mp-head .btn { flex: none; }
+
+/* Ce qu'elle peut ici : une ligne sous l'en-tête. */
+.svc-etat { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; flex: none; border-bottom: 1px solid var(--border); font-size: 12px; line-height: 1.45; }
+.svc-etat > .ico { color: var(--mika); flex: none; margin-top: 2px; }
+.svc-etat > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.svc-etat b { font-weight: 600; font-size: 12.5px; }
+.svc-etat span { color: var(--text-2); }
+.svc-etat .btn { flex: none; align-self: center; }
+.svc-etat.coupee { background: var(--danger-soft); }
+.svc-etat.coupee > .ico { color: var(--danger); }
+
+/* Le fil. */
+.svc-scroll { padding: 10px 12px; }
+.svc-thread { padding: 0; gap: 6px; }
+.svc-thread .day { margin: 8px 0 4px; }
+.svc-thread .msg { max-width: 92%; }
+.svc-thread .msg.pro { max-width: 100%; }
+.svc-thread .msg.me { max-width: 88%; }
+.svc-thread .bubble { font-size: 13.5px; }
+.svc-thread .msg.pro .bubble.md { padding: 10px 12px; font-size: 13px; }
+.svc-thread .bubble.md pre.md-code { border-color: var(--sv-t-line); background: var(--sv-t-bg); color: var(--sv-t-text); font-size: 12px; }
+.svc-thread .tools-card { margin-left: 32px; }
+.svc-thread .tools-card summary b { white-space: nowrap; }
+.svc-thread .tools-card summary .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.svc-thread .tools-card li { grid-template-columns: 18px minmax(0, 1fr) auto; row-gap: 1px; }
+.svc-thread .tools-card li .st { grid-column: 1; grid-row: 1; }
+.svc-thread .tools-card li code { grid-column: 2; grid-row: 1; }
+.svc-thread .tools-card li .d { grid-column: 3; grid-row: 1; }
+.svc-thread .tools-card li .arg { grid-column: 2 / -1; grid-row: 2; white-space: normal; overflow-wrap: anywhere; font-size: 12px; }
+.svc-thread .tools-card li pre { grid-column: 2 / -1; grid-row: 3; margin-top: 3px; }
+.svc-cit { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 10px; font-size: 11.5px; color: var(--muted); }
+.svc-thread .chat-older { display: flex; justify-content: center; }
+
+/* Un fil encore vide. */
+.svc-vide { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px 4px; }
+.svc-vide b { font: 650 15px var(--display); }
+.svc-vide p { font-size: 12.5px; color: var(--text-2); }
+.svc-vide ul { list-style: none; display: flex; flex-direction: column; gap: 6px; margin: 2px 0 0; padding: 0; font-size: 12.5px; color: var(--text-2); }
+.svc-vide li { display: flex; align-items: flex-start; gap: 7px; }
+.svc-vide li .ico { color: var(--mika); margin-top: 3px; flex: none; }
+
+/* La carte et le champ, en bas. */
+.svc-dock { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 10px; border-top: 1px solid var(--border); }
+.svc-cards, .svc-cit-slot, .svc-pill-slot { display: contents; }
+.svc-composer textarea { min-height: 40px; padding: 9px 12px 2px; font-size: 13.5px; }
+.svc-ap .ap-line { align-items: flex-start; }
+.svc-ap .ap-line > .ico { margin-top: 2px; }
+.svc-ap-cmd { display: block; margin: 5px 0 4px; padding: 5px 8px; border-radius: 6px; background: var(--sv-t-bg); color: var(--sv-t-text); font: 600 12px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.svc-ap-btns { display: flex; justify-content: flex-end; gap: 6px; padding: 0 10px 9px; }
+.svc-ap-who { padding: 0 12px 9px; }
+.svc-ap.sensible { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
+.svc-ap.sensible .ap-line > .ico { color: var(--danger); }
+.svc-ap .ap-more summary { padding-left: 38px; }
+.svc-wait { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
+.svc-wait .ap-line { flex-wrap: wrap; }
+.svc-wait .ap-line > .ico { color: var(--accent); }
+.svc-wait .ap-main { flex-basis: calc(100% - 30px); }
+.svc-wait .ap-meta code { font-size: 11.5px; }
+.svc-wait .ap-line .btn:first-of-type { margin-left: auto; }
+/* Une invite qui n'est pas le sudo de sa commande : neutre, la ligne telle quelle ; injecté : « Entrée » quand l'écran est masqué. */
+.svc-pwd { border-color: var(--border); }
+.svc-pwd .ap-line > .ico { color: var(--warn); }
+.svc-dock .svc-enter { display: none; }
+/* Le fil a changé sous nos yeux ; un refus dans le fil (la maquette). */
+.svc-ancien { flex-wrap: wrap; align-items: center; max-width: 100%; }
+.svc-ancien .btn { margin-left: auto; }
+.svc-thread .svc-refus { padding: 8px 12px; font-size: 12.5px; }
+.svc-cit-chip { display: flex; align-items: center; gap: 6px; margin: 8px 8px 0; padding: 3px 3px 3px 8px; border: 1px solid var(--mika-line); border-radius: 8px; background: var(--mika-soft); font-size: 12px; color: var(--mika-strong); }
+.svc-cit-chip > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.svc-cit-chip b { font-weight: 600; }
+.svc-cit-chip .muted { font-family: var(--mono); font-size: 11.5px; }
+
+/* L'écran : la ligne qu'elle tape dans ton shell (des décorations xterm), « Demander à Mika », ce qu'elle a lu. */
+.sv-screen.sv-xterm { position: relative; }
+.sv-xterm .svc-xt-line { box-shadow: inset 2px 0 0 var(--sv-t-m); pointer-events: none; }
+.sv-xterm .svc-xt-tag { display: inline-flex !important; align-items: center; justify-content: center; gap: 3px; box-sizing: border-box; border-radius: 3px; pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--sv-t-m) 50%, transparent); background: color-mix(in srgb, var(--sv-t-m) 12%, var(--sv-t-bg)); color: var(--sv-t-m);
+  font: 600 11px var(--font); white-space: nowrap; overflow: hidden; }
+.sv-xterm .svc-xt-tag .ico { width: 11px; height: 11px; }
+.svc-ask { position: absolute; right: 14px; top: 8px; z-index: 10; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px 0 4px; border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--sv-t-m) 55%, transparent); background: var(--sv-t-panel); color: var(--sv-t-m); font: 600 12.5px var(--font); cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
+.svc-ask[hidden] { display: none; }
+.svc-ask:hover { background: var(--sv-t-line); }
+.svc-ask .av { width: 20px; height: 20px; }
+.svc-lu { margin-left: auto; color: var(--sv-t-m); }
+/* Un autre onglet attend ton geste (sa carte, son attente, un mot de passe). */
+.sv-ttab .badge.mika { font: 600 11px var(--font); }
+
+@media (max-width: 760px) {
+  .sv-tbody.svc-on, .sv-tbody.svc-on.replie { grid-template-columns: minmax(0, 1fr); }
+  /* Sur un téléphone, le fil couvre le terminal ; la pastille « Mika » de l'en-tête passe de l'un à l'autre. */
+  .sv-tbody.svc-on:not(.replie) { grid-template-rows: minmax(0, 1fr); }
+  .sv-tbody.svc-on:not(.replie) .sv-tmain { display: none; }
+  .sv-tbody.svc-on:not(.replie) .svc-dock .svc-enter { display: inline-flex; }
+  .sv-mpanel.svc { max-height: none; border-top: 0; }
+  .svc-etat { padding: 6px 10px; }
+  .svc-etat > div > span { display: none; }
+  .svc-dock { padding: 6px 8px 8px; }
+  .svc-lu { display: none !important; }
+}

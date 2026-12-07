@@ -187,7 +187,7 @@ def session_json(call: Call, s: Session, names: dict[int, str], *, held: Any = N
 
 def command_json(call: Call, c: Command, *, full: bool = False) -> dict[str, Any]:
     """Une commande, masquée telle qu'elle est rangée ; sa sortie, bornée dans une liste ; qui l'a accordée et comment
-    (``grant`` : ``carte``, ``procedure``, ``trente`` — les 30 min accordées)."""
+    (``grant`` : ``carte``, ``procedure``, ``trente`` — les 30 min accordées —, ``confiance`` — « Tout accepter »)."""
     output = c.output if full else c.output[-OUTPUT_SHOWN:]
     return {"id": c.id, "session": c.session, "machine": c.machine, "who": who_json(call, c.who), "at": millis(c.at),
             "text": c.text, "source": c.source, "exit_status": c.exit_status, "duration_ms": c.duration_us // 1000,

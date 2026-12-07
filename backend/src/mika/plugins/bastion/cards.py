@@ -17,12 +17,16 @@ font faire au serveur, et ce qui en revient au journal.
 - **Proposer une procédure** (``bastion.propose``) : écrite dans la base après le commit, à valider par le
   propriétaire ; une procédure qu'elle change redevient proposée.
 - **L'échéance** (``bastion.expire``) : une carte sans réponse à temps est refusée au nom du délai.
+- **Taper dans le shell d'une personne** (``OP_TYPE``, ADR 0343) : la même capacité (``bastion.run`` ou
+  ``bastion.sensitive``), mais sa carte va à la personne dont c'est le shell (``contracts/bastion.py::decider_key``)
+  et n'offre jamais « 30 min » ; au moment de partir, c'est sa présence qui se relit, pas son niveau
+  (``presence.typing_refused``) — sans carte, « Tout accepter » de la session doit être encore en place.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
@@ -35,6 +39,7 @@ from mika.contracts.bastion import (
     OP_PROCEDURE,
     OP_READ,
     OP_RUN,
+    OP_TYPE,
     OP_WRITE,
     PINNED,
     PROPOSE,
@@ -46,6 +51,7 @@ from mika.kernel.events import Content
 from mika.kernel.guards import Superseded
 from mika.kernel.operate import Preview
 from mika.plugins.bastion import BASTION, OWNER, BastionState, Request, granted
+from mika.plugins.bastion.presence import typing_recheck, typing_refused
 from mika.plugins.bastion.rights import accounts_for, level_now
 from mika.ports.bastion import (
     ALONE,
@@ -56,7 +62,9 @@ from mika.ports.bastion import (
     GONE,
     GRANT_CARD,
     GRANT_PROCEDURE,
+    GRANT_TRUST,
     HER,
+    INVISIBLE,
     LEVEL_RANK,
     NO_ACCOUNT,
     NOT_ALLOWED,
@@ -141,8 +149,12 @@ def _expired(args: Mapping[str, Any], frame: Any) -> bool:
     return bool(expires) and frame is not None and frame.now > expires
 
 
-def title_of(op: str, machine: str) -> str:
+def title_of(op: str, machine: str, *, sensitive: bool = False) -> str:
     """Le titre de sa carte : ce qu'elle veut faire, et où."""
+    if op == OP_TYPE and sensitive:
+        return phrase("bastion.cards.title_type_sensitive", machine=machine)
+    if op == OP_TYPE:
+        return phrase("bastion.cards.title_type", machine=machine)
     if op == OP_READ:
         return phrase("bastion.cards.title_read", machine=machine)
     if op == OP_WRITE:
@@ -164,10 +176,14 @@ def what_lines(store: Any, machine: Machine | None, args: Mapping[str, Any]) -> 
         head = phrase("bastion.cards.what_write", machine=name, user=user)
     elif op == OP_PROCEDURE:
         head = phrase("bastion.cards.what_procedure", machine=name, user=user)
+    elif op == OP_TYPE:
+        head = phrase("bastion.cards.what_type", machine=name, user=user)
     else:
         head = phrase("bastion.cards.what_run", machine=name, user=user)
     lines = [head]
-    if op == OP_RUN:
+    if op == OP_TYPE:
+        lines.append(inert(str(args.get("command") or ""), SHOWN_COMMAND))
+    elif op == OP_RUN:
         lines.append(inert(str(args.get("command") or ""), SHOWN_COMMAND))
         if args.get("stdin"):
             lines.append(phrase("bastion.cards.stdin", stdin=inert(str(args.get("stdin")), SHOWN_CONTENT)))
@@ -190,7 +206,9 @@ def what_lines(store: Any, machine: Machine | None, args: Mapping[str, Any]) -> 
             lines.append(phrase("bastion.cards.more_steps", n=len(steps) - SHOWN_STEPS))
     via = rt.arg_int(args, "via_session")
     jump = store.machine(rt.arg_int(args, "jump")) if store is not None and args.get("jump") else None
-    if via:
+    if via and op == OP_TYPE:
+        lines.append(phrase("bastion.cards.in_session", session=via))
+    elif via:
         lines.append(phrase("bastion.cards.on_session", session=via))
     elif jump is not None:
         lines.append(phrase("bastion.cards.through", machine=inert(jump.name, NAME_SHOWN)))
@@ -201,6 +219,8 @@ def what_lines(store: Any, machine: Machine | None, args: Mapping[str, Any]) -> 
         lines.append(phrase("bastion.cards.background"))
     if op in (OP_RUN, OP_PROCEDURE) and rt.arg_int(args, "timeout_s"):
         lines.append(phrase("bastion.cards.timeout", seconds=rt.arg_int(args, "timeout_s")))
+    elif op == OP_TYPE and rt.arg_int(args, "timeout_s"):
+        lines.append(phrase("bastion.cards.type_timeout", seconds=rt.arg_int(args, "timeout_s")))
     return lines
 
 
@@ -218,7 +238,8 @@ def blocked_of(store: Any, machine: Machine | None, args: Mapping[str, Any], fra
     la demande échue. Vide : rien."""
     if store is None or machine is None:
         return GONE
-    if LEVEL_RANK.get(machine.level, 0) < LEVEL_RANK[ASK]:
+    typing = str(args.get("op") or "") == OP_TYPE  # dans le shell d'une personne : sa présence, pas son niveau
+    if machine.level == INVISIBLE if typing else LEVEL_RANK.get(machine.level, 0) < LEVEL_RANK[ASK]:
         return NOT_ALLOWED
     account = store.account(rt.arg_int(args, "account")) if args.get("account") else None
     if account is None or account.machine != machine.id or account.people_only:
@@ -246,6 +267,8 @@ def preview_act(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Preview:
     capability = SENSITIVE if sensitive else RUN
     if sensitive:
         lines.append(phrase("bastion.cards.sensitive", rules=inert(", ".join(sensitive), 300)))
+    elif str(args.get("op") or "") == OP_TYPE:
+        lines.append(phrase("bastion.cards.type_trust"))
     else:
         lines.append(phrase("bastion.cards.thirty"))
     blocked = blocked_of(store, machine, args, frame, holding=ports.get("bastion_sessions"))
@@ -275,8 +298,10 @@ def granted_by(s: BastionState, frame: Any, args: Mapping[str, Any], req: Reques
     return "", ""
 
 
-def order_of(args: Mapping[str, Any], approved: bool, by: str, timeout_s: float, grant: str = "") -> Order:
-    """L'acte tel que la demande le dit ; ``grant`` : ce qui l'accorde (``granted_by``), que ses commandes gardent."""
+def order_of(args: Mapping[str, Any], approved: bool, by: str, timeout_s: float, grant: str = "",
+             proposal: int = 0, recheck: Callable[[], str] | None = None) -> Order:
+    """L'acte tel que la demande le dit ; ``grant`` : ce qui l'accorde (``granted_by``), que ses commandes gardent ;
+    ``proposal`` : la demande ; ``recheck`` : ce qui se relit juste avant d'écrire dans un shell (``OP_TYPE``)."""
     origin = str(args.get("origin") or CHAT)
     return Order(machine=rt.arg_int(args, "machine"), op=str(args.get("op") or OP_RUN),
                  account=rt.arg_int(args, "account"), origin=origin if origin in ORIGIN_WORDS else CHAT,
@@ -286,14 +311,18 @@ def order_of(args: Mapping[str, Any], approved: bool, by: str, timeout_s: float,
                  steps=_steps(args), via_session=rt.arg_int(args, "via_session"), jump=rt.arg_int(args, "jump"),
                  refs=_refs(args), sensitive=tuple(str(x) for x in (args.get("sensitive") or ())),
                  granted_by=by, grant=grant, approved=approved, timeout_s=timeout_s,
-                 background=bool(args.get("background")), offset=max(1, rt.arg_int(args, "offset")),
-                 limit=rt.arg_int(args, "limit"), room=rt.arg_int(args, "room"), edits=edits_of(args))
+                 background=bool(args.get("background")), proposal=proposal, recheck=recheck,
+                 offset=max(1, rt.arg_int(args, "offset")), limit=rt.arg_int(args, "limit"),
+                 room=rt.arg_int(args, "room"), edits=edits_of(args))
 
 
 def result_text(ok: bool, refused: str, session: int, commands: Sequence[int], exit_status: int | None,
                 background: bool) -> str:
-    """Ce qu'un acte rend au runtime : le code d'un refus d'abord, puis des numéros."""
+    """Ce qu'un acte rend au runtime : le code d'un refus d'abord, puis des numéros ; fait mais coupé ensuite (une
+    commande tapée, ADR 0343), le code de la coupure en numéro (``coupee=1``)."""
     parts = [] if ok else [refused or FAILED]
+    if ok and refused:
+        parts.append(f"{refused}=1")
     parts.append(f"session={int(session)}")
     if commands:
         parts.append(f"commande={int(commands[-1])}")
@@ -304,9 +333,14 @@ def result_text(ok: bool, refused: str, session: int, commands: Sequence[int], e
     return " ".join(parts)
 
 
-def still_allowed(store: Any, frame: Any, machine: Machine, args: Mapping[str, Any], how: str) -> str:
+def still_allowed(store: Any, frame: Any, machine: Machine, args: Mapping[str, Any], how: str, *,
+                  holding: Any = None) -> str:
     """L'acte relu au moment de partir, par le tableau de droits (``rights.level_now``) : son niveau sur la machine,
-    sur la machine de rebond, et le compte. Vide : il part ; sinon le code du refus."""
+    sur la machine de rebond, et le compte ; ce qu'elle tape dans le shell d'une personne, par sa présence
+    (``presence.typing_refused`` : ``holding``, le registre des sessions ouvertes). Vide : il part ; sinon le code du
+    refus."""
+    if str(args.get("op") or "") == OP_TYPE:
+        return typing_refused(store, frame, holding, machine, args, how)
     person = person_key(str(args.get("person") or machine.owner))
     rights, close = rights_of(frame.env), closeness_of(frame.env, frame)
     alone = bool(args.get("daily")) and not args.get("launched_by")  # une procédure à son heure : elle seule
@@ -336,15 +370,23 @@ async def act(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]) -
     if machine is None:
         return False, result_text(False, GONE, 0, (), None, False)
     s: BastionState = frame.state(OWNER)
-    how, by = granted_by(s, frame, args, request_of(s, args))
-    refused = still_allowed(store, frame, machine, args, how)
+    req = request_of(s, args)
+    how, by = granted_by(s, frame, args, req)
+    holding = ports.get("bastion_sessions")
+    refused = still_allowed(store, frame, machine, args, how, holding=holding)
     if refused:
         return False, result_text(False, refused, 0, (), None, False)
-    blocked = blocked_of(store, machine, {**args, rt.EXPIRES: 0}, frame, holding=ports.get("bastion_sessions"))
+    blocked = blocked_of(store, machine, {**args, rt.EXPIRES: 0}, frame, holding=holding)
     if blocked:
         return False, result_text(False, blocked, 0, (), None, False)
+    recheck = None
+    if str(args.get("op") or "") == OP_TYPE:
+        recheck = typing_recheck(store, ports.get("frame"), holding, machine, args, how)
+        if not how:  # « Tout accepter » de sa session : la personne l'a voulu
+            how, by = GRANT_TRUST, person_key(str(args.get("person") or ""))
     timeout_s = float(rt.arg_int(args, "timeout_s") or 120)
-    outcome = await hands.act(frame, order_of(args, how in (CARD_GRANT, DAILY_GRANT), by, timeout_s, how))
+    outcome = await hands.act(frame, order_of(args, how in (CARD_GRANT, DAILY_GRANT), by, timeout_s, how,
+                                              req.proposal if req is not None else 0, recheck))
     return outcome.ok, result_text(outcome.ok, outcome.refused, outcome.session, outcome.commands,
                                    outcome.exit_status, outcome.background)
 
@@ -409,9 +451,25 @@ def _what(store: Any, req: Request, args: Mapping[str, Any]) -> str:
         return phrase("bastion.acted.write", path=inert(str(args.get("path") or ""), SUMMARY_COMMAND))
     if req.op == OP_PROCEDURE:
         return phrase("bastion.acted.procedure", name=inert(str(args.get("name") or ""), NAME_SHOWN))
+    if req.op == OP_TYPE:  # dans la session de la personne : sa commande à elle, pas la dernière de la session
+        text = typed_text(store, req) or str(args.get("command") or "")
+        return phrase("bastion.acted.typed", what=inert(text, SUMMARY_COMMAND))
     kept = store.commands(session=req.session, limit=1) if req.session else []
     text = kept[0].text if kept else str(args.get("command") or "")
     return inert(text, SUMMARY_COMMAND)
+
+
+def typed_row(store: Any, req: Request) -> Any:
+    """La commande qu'elle a tapée dans la session d'une personne (``Request.command``), telle que la base la garde
+    (masquée) ; ``None`` : rien de tapé."""
+    if not req.session or not req.command or store is None:
+        return None
+    return next((c for c in store.commands(session=req.session, who=HER, limit=200) if c.id == req.command), None)
+
+
+def typed_text(store: Any, req: Request) -> str:
+    row = typed_row(store, req)
+    return row.text if row is not None else ""
 
 
 @BASTION.effect(rt.EFFECT_EXECUTED)
@@ -429,7 +487,8 @@ async def _done(ev: Any, ports: Mapping[str, Any]) -> list[Any] | None:
     machine = store.machine(req.machine)
     name = inert(machine.name, NAME_SHOWN) if machine is not None else "—"
     got = bastion_c.result_of(ev.data.result or "")
-    what = _what(store, replace(req, session=got.get("session", 0) or req.session), args)
+    what = _what(store, replace(req, session=got.get("session", 0) or req.session,
+                                command=got.get("commande", 0) or req.command), args)
     if ev.data.ok:
         summary = phrase("bastion.acted.ok", machine=name, what=what, code=got.get("code", "—"))
     else:
@@ -468,4 +527,4 @@ class Expire:
 __all__ = ["CAPABILITIES", "CARD_GRANT", "DAILY_GRANT", "EXPIRED_CARD", "NAME_SHOWN", "PROCEDURE_CHANGED",
            "REFUSAL_KEYS", "Expire", "act", "blocked_of", "granted_by", "machine_of", "name_of", "order_of",
            "ports_of", "preview_act", "preview_propose", "propose", "request_of", "result_text", "run",
-           "run_sensitive", "still_allowed", "title_of", "what_lines"]
+           "run_sensitive", "still_allowed", "title_of", "typed_row", "typed_text", "what_lines"]

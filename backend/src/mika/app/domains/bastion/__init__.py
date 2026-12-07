@@ -54,8 +54,10 @@ BASTION = Domain(
         },
         # l'initiative due quand un acte accordé a fini après sa réponse
         "reasons": {"bastion_done": "Dire ce qu'a donné ce qu'elle a fait sur une machine, sur un accord"},
-        "sections": {"servers": "Ce qu'elle a demandé sur les machines de la personne, et ce que c'est devenu"},
-        "enrichers": {"servers": "Ce qu'ont donné ses actes sur les machines (lu dans la base du bastion, masqué)"},
+        "sections": {"servers": "Ce qu'elle a demandé sur les machines de la personne, et ce que c'est devenu",
+                     "terminal": "La machine du fil de travail, et le terminal de la personne dessus (ADR 0343)"},
+        "enrichers": {"servers": "Ce qu'ont donné ses actes sur les machines (lu dans la base du bastion, masqué)",
+                      "terminal": "Le terminal de la personne sur la machine du fil : ouvert, coupé, son mode"},
         "processes": {
             "bastion.expire": "Refuser au nom du délai une demande du bastion restée sans accord",
             "bastion.procedures": "Lancer à leur heure les procédures validées qui en ont une",
@@ -64,6 +66,7 @@ BASTION = Domain(
             "bastion.acted": "Ce qu'elle a fait sur une machine, en résumé (jamais une sortie ni un secret)",
             "bastion.granted": "Une machine accordée 30 minutes par son propriétaire",
             "bastion.scheduled": "Une procédure validée mise à son heure, ou retirée de l'horaire",
+            "bastion.strand_bound": "Un fil de travail du mode pro lié à une machine, depuis son terminal",
         },
         "effects": {
             "bastion:effect.executed": ("range", "Un acte sur une machine",

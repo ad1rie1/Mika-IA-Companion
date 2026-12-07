@@ -398,6 +398,12 @@ def strand_id(raw: Any) -> str | None:
     return raw if isinstance(raw, str) and _STRAND_ID.fullmatch(raw) else None
 
 
+def terminal_id(raw: Any) -> int:
+    """Le terminal d'où part un message (ADR 0343) : un numéro de session, entier positif ; 0 sinon. Rien n'y est
+    cru : son propriétaire le vérifie au moment d'agir."""
+    return raw if isinstance(raw, int) and not isinstance(raw, bool) and 0 < raw < 2 ** 53 else 0
+
+
 def strands(items: Sequence[StrandItem]) -> dict[str, Any]:
     """La liste des fils de travail de la personne (ADR 0164), du plus récemment actif au plus ancien."""
     return {"type": "strands", "items": [

@@ -159,6 +159,8 @@ class EpisodeRequest:
     #: le fil de travail où elle répond (``PerceptionReceived.strand``, ADR 0164) : un tour à lui, son historique à
     #: lui ; ``None`` : le fil avec la personne
     strand: str | None = None
+    #: le terminal d'où le message est écrit (``PerceptionReceived.terminal``, ADR 0343) ; 0 : d'ailleurs
+    terminal: int = 0
     #: l'effort de réflexion que demande le candidat choisi (``effort`` dans ses arguments, ADR 0287) ; ``""`` : ce
     #: que la composition lit pour lui (``EpisodeRunner.effort``), sinon le rôle
     effort: str = ""
@@ -423,6 +425,8 @@ class EpisodeRunner:
                     attrs["mode"] = req.mode
                 if req.strand is not None:
                     attrs["strand"] = req.strand
+                if req.terminal:
+                    attrs["terminal"] = req.terminal
                 if req.kind in CONVERSATIONAL:
                     # la forme n'a qu'une maison, l'autrice du chat (ADR 0140) : ses codes passent en seconde passe,
                     # ou, quand aucune ne suivra, dans le premier jet (« COMMENT TU ÉCRIS ICI »)

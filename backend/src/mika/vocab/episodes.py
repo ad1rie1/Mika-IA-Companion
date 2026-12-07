@@ -13,6 +13,7 @@ d'un projet, que les facultés dessinent et qui ne peuvent pas lire l'inspecteur
 from __future__ import annotations
 
 import enum
+from typing import Any
 
 from mika.kernel.episode import Outcome
 
@@ -108,6 +109,19 @@ def task_of(target: str | None) -> tuple[str, str] | None:
         return None
     owner, _, key = target[len(TASK_PREFIX):].partition(":")
     return (owner, key) if owner and key else None
+
+
+def pro_strand(frame: Any) -> tuple[str, str] | None:
+    """L'adresse et le fil de travail où elle répond en mode pro, en privé (ADR 0164) ; ``None`` ailleurs (la
+    conversation ordinaire, un salon, une initiative, une exécution, une console qui juge sans ce qu'elle vit). Les
+    projets (l'atelier de son fil) et le bastion (le fil d'une machine) le lisent ici, une seule règle."""
+    ep = getattr(frame, "episode", None) if frame is not None else None
+    if ep is None or ep.kind != Kind.REPLY or not ep.target or ep.attrs.get("mode") != PRO:
+        return None
+    strand = ep.attrs.get("strand")
+    if not strand or ep.attrs.get("room"):
+        return None
+    return ep.target, str(strand)
 
 
 def is_work_target(target: str | None) -> bool:

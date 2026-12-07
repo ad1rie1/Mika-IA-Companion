@@ -13,6 +13,7 @@ import {
   fetchScreen,
   fetchSession,
   type CastEvent,
+  type Command,
   type ScreenPage,
   type SessionSheet,
 } from "../../api/servers";
@@ -232,7 +233,10 @@ export class Player {
 
   private commandsMarkup(s: SessionSheet): string {
     if (!s.commands.length) return '<p class="sv-l sys">Aucune commande repérée dans cette session.</p>';
-    return s.commands.map((c) => `<div class="sv-mc"><div class="sv-mc-h"><time>${h(hhmmss(c.at))}</time><code class="ellipsis">${h(c.text)}</code>${c.grant === "trente" ? '<span class="tag mika" title="Pendant les 30 min accordées">30 min</span>' : ""}${c.exit_status === null ? "" : `<span class="tag ${c.exit_status ? "danger" : "ok"}">${c.exit_status}</span>`}${c.duration_ms ? `<span class="sv-mc-d">${h(durationWords(c.duration_ms))}</span>` : ""}</div>
+    // dans un terminal, une commande d'elle est tapée dans le shell (ADR 0343) ; « Tout accepter » : sans carte
+    const typed = (c: Command) => isHer(c.who) && s.origin === "terminal"
+      ? `<span class="tag mika" title="Tapée par Mika dans ce shell${c.grant === "confiance" ? ", en « Tout accepter »" : ""}">${ico("sparkle", "xs")}${c.grant === "confiance" ? "Tout accepter" : "Mika"}</span>` : "";
+    return s.commands.map((c) => `<div class="sv-mc"><div class="sv-mc-h"><time>${h(hhmmss(c.at))}</time><code class="ellipsis">${h(c.text)}</code>${typed(c)}${c.grant === "trente" ? '<span class="tag mika" title="Pendant les 30 min accordées">30 min</span>' : ""}${c.exit_status === null ? "" : `<span class="tag ${c.exit_status ? "danger" : "ok"}">${c.exit_status}</span>`}${c.duration_ms ? `<span class="sv-mc-d">${h(durationWords(c.duration_ms))}</span>` : ""}</div>
       ${c.output ? `<pre class="sv-mc-out">${h(c.output)}${c.output_cut ? "\n…" : ""}</pre>` : ""}</div>`).join("");
   }
 

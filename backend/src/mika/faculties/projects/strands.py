@@ -60,7 +60,7 @@ from mika.kernel.faculty import ToolResult
 from mika.kernel.frame import Frame
 from mika.kernel.prompt import cited
 from mika.kernel.state import FrozenDict
-from mika.vocab.episodes import PRO, PROJECT_KINDS, Kind
+from mika.vocab.episodes import PRO, PROJECT_KINDS, Kind, pro_strand
 from mika.vocab.phrasebook import phrase
 
 
@@ -120,18 +120,6 @@ def _freed(s: ProjectsState, e, cx) -> ProjectsState:
 @PROJECTS.reducer(BOOT)
 def _booted(s: ProjectsState, e, cx) -> ProjectsState:
     return replace(s, holders=FrozenDict()) if s.holders else s
-
-
-def pro_strand(frame: Frame | None) -> tuple[str, str] | None:
-    """L'adresse et le fil de travail où elle répond en mode pro, en privé ; ``None`` ailleurs (la conversation
-    ordinaire, un salon, une initiative, une exécution, une console qui juge sans ce qu'elle vit)."""
-    ep = frame.episode if frame is not None else None
-    if ep is None or ep.kind != Kind.REPLY or not ep.target or ep.attrs.get("mode") != PRO:
-        return None
-    strand = ep.attrs.get("strand")
-    if not strand or ep.attrs.get("room"):
-        return None
-    return ep.target, str(strand)
 
 
 def works_on(p: Project, frame: Frame) -> bool:

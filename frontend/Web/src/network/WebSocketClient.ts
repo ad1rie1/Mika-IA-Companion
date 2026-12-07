@@ -789,7 +789,8 @@ export class WebSocketClient {
     clientMsgId: string | undefined,
     mode: ChatMode,
     attachments?: ChatFrame["attachments"],
-    strand?: string
+    strand?: string,
+    terminal?: number
   ): ChatFrame & { person_id?: string } {
     const frame: ChatFrame = { type: "chat", message };
     if (attachments) frame.attachments = attachments;
@@ -798,6 +799,8 @@ export class WebSocketClient {
       frame.mode = "pro";
       // son fil de travail (ADR 0164) : porté par la trame, comme le mode
       if (strand) frame.strand = strand;
+      // le terminal d'où part le message (ADR 0343) : seulement avec un fil
+      if (strand && terminal) frame.terminal = terminal;
     }
     return this.withIdentity(frame);
   }
@@ -810,11 +813,13 @@ export class WebSocketClient {
    * pour une demande de travail (ADR 0116), ordinaire sinon.
    *
    * Returns false when the frame was queued because the socket is down, or
-   * behind MAX_IN_FLIGHT messages still waiting for their ack.
+   * behind MAX_IN_FLIGHT messages still waiting for their ack. `terminal` : la
+   * session du terminal d'où part un message pro (le panneau d'un terminal,
+   * ADR 0343).
    */
-  sendChat(message: string, clientMsgId?: string, mode: ChatMode = "", strand?: string): boolean {
+  sendChat(message: string, clientMsgId?: string, mode: ChatMode = "", strand?: string, terminal?: number): boolean {
     this.stopComposing(false); // le message clôt la saisie de lui-même
-    return this.send(this.chatFrame(message, clientMsgId, mode, undefined, strand));
+    return this.send(this.chatFrame(message, clientMsgId, mode, undefined, strand, terminal));
   }
 
   /**

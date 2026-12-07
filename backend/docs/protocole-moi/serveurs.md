@@ -2,7 +2,7 @@
 
 Tes machines et celles qu'on te partage (ADR 0331–0334) : leurs comptes, leur clé d'hôte, les commandes sensibles, les
 procédures, les sessions et leurs écrans, les demandes d'accord de Mika ; le terminal web. Le code fait foi dans
-`app/domains/bastion/api/` (`read.py`, `write.py`, `procedures.py`, `terminal.py`) et `app/domains/bastion/reach.py`
+`app/domains/bastion/api/` (`read.py`, `write.py`, `procedures.py`, `terminal.py`, `strand.py`) et `app/domains/bastion/reach.py`
 (ce que tu as d'une machine, ce que tu peux en faire). Le terminal, ses trames : `docs/protocole-moi/serveurs/terminal.md`.
 Ce que Mika y fait (ses outils, ses cartes, ses procédures) : `docs/moteur/plugins/bastion.md` ; ses mains, le
 registre des sessions : `docs/moteur/bastion.md`. Les clés SSH sont des entrées du coffre (§ 16, `cles-ssh/…`).
@@ -17,6 +17,7 @@ registre des sessions : `docs/moteur/bastion.md`. Les clés SSH sont des entrée
 | `POST …/machines/<n>/cle-hote/confirmer`, `…/cle-hote/oublier` | sa clé d'hôte |
 | `POST …/machines/<n>/sensibles/ajouter`, `…/sensibles/retirer`, `…/sensibles/<r>/supprimer` | ses commandes sensibles |
 | `POST …/machines/<n>/partager`, `…/partages/<s>/retirer` | ses partages |
+| `POST …/machines/<n>/fil` | lier un fil de travail du mode pro à la machine (ADR 0343) |
 | `POST /api/moi/serveurs/partages/<s>/quitter` | « Ne plus la recevoir » |
 | `POST …/machines/<n>/procedures/creer`, `…/procedures/<p>/modifier`, `…/supprimer` | écrire ses procédures |
 | `GET /api/moi/serveurs/procedures/<p>` | une procédure et ses derniers lancements |
@@ -100,8 +101,8 @@ registre des sessions : `docs/moteur/bastion.md`. Les clés SSH sont des entrée
 - **`commandes`** (`q` : 200 caractères, `machine`, `offset`, `limit`) → `items` (`id`, `session`, `machine`,
   `machine_name`, `machine_key`, `user` (le compte), `who`, `at`, `text`, `source` — `reperee` : vue à l'écran d'un
   terminal —, `exit_status`, `duration_ms`, `output` (bornée), `output_cut`, `sensitive`, `granted_by`, `grant` —
-  comment une commande de Mika a été accordée : `carte`, `procedure`, `trente` (pendant 30 min accordées) ; vide
-  sinon —), `more`.
+  comment une commande de Mika a été accordée : `carte`, `procedure`, `trente` (pendant 30 min accordées),
+  `confiance` (tapée dans ton shell sous « Tout accepter ») ; vide sinon —), `more`.
 - **`reglages`** → `sensitive` (la liste de départ, réglée par l'opérateur dans la console : `key`, `label`, `why` ; un
   motif qu'il y a ajouté a pour clé et libellé lui-même, sans `why`), `by_machine` (chacune de tes machines qui s'en
   écarte : `machine` — `id`, `name`, `key` —, `added` — `id`, `pattern`, `why` —, `removed` — `id`, `key`, `label`,
@@ -132,6 +133,10 @@ registre des sessions : `docs/moteur/bastion.md`. Les clés SSH sont des entrée
   `account` (le seul compte qu'il ouvre ; 0 : tous).
 - **`sessions/<s>/fermer`** (`reason`) : la tienne, ou au propriétaire celle d'une autre personne — son terminal se
   ferme et le dit (`closed`, `by`) ; une session de Mika se ferme d'elle-même (409).
+- **`machines/<n>/fil`** (`strand` : l'identifiant d'un fil du chat) → `{"strand"}` : ce fil devient celui de la
+  machine pour toi (l'action `bastion.lier_fil`, `bastion.strand_bound`) ; le terminal le rend (`ready.strand`).
+  Une machine absente ou pas à toi : 404 ; pas opérateur (le mode pro) : 403 `pro_only` ; un identifiant invalide
+  (les règles des fils du chat) : 400 ; Mika Invisible sur la machine : 409 `invisible`.
 
 ## Procédures et accords
 
@@ -146,10 +151,14 @@ registre des sessions : `docs/moteur/bastion.md`. Les clés SSH sont des entrée
   session fermée) s'auditent `moi.serveur_<geste>` : qui, quelle machine, jamais une valeur.
 - **`GET accords`** (`session` : celles qui passent par cette session) → `items` : `id`, `capability` et `label`,
   `op`, `machine`, `owner`, `for`, `text` (exactement ce qui partirait), `digest`, `blocked`, `via_session`, `at`,
-  `expires`, `mine`, `choices` (au propriétaire : `accept`, `trente` — jamais pour une commande sensible —, `refuse`).
+  `expires`, `mine`, `choices` (à qui décide : `accept`, `trente` — jamais pour une commande sensible ni tapée dans
+  un shell —, `refuse`) ; une commande à taper dans un shell (`op: "taper"`) dit aussi `command` (masquée par les
+  secrets des comptes de la machine) et `sensitive` (les clés des règles qu'elle touche).
 - **`accords/<id>/decider`** : `decision`, `seen` (le `digest` lu ; pour accepter) → `{"ok", "status"}`. Au seul
-  propriétaire de la machine (403 ; Administrer ne la donne pas) ; une demande qui n'est ni sur ta machine ni pour toi :
-  404 ; ce qui partirait a changé ou ne peut plus partir tel quel : 409, rien ne part. La même carte est dans le chat.
+  propriétaire de la machine (403 ; Administrer ne la donne pas) — une commande à taper dans un shell (`op:
+  "taper"`), à la personne dont c'est le shell (ADR 0343 ; `trente` : 400) ; une demande qui n'est ni sur ta machine
+  ni pour toi : 404 ; ce qui partirait a changé ou ne peut plus partir tel quel : 409, rien ne part. La même carte
+  est dans le chat.
 
 ## Le direct (§ 2 bis)
 

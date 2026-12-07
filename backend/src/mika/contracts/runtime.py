@@ -60,6 +60,10 @@ class PerceptionReceived(Payload):
     #: l'adresse ; ``None`` : son fil avec elle. Un fil de travail est un tour à lui (``TURN``) et a son historique.
     #: Le transport ne le pose qu'avec le mode pro.
     strand: str | None = None
+    #: le terminal d'où le message est écrit, dans un fil de travail (ADR 0343) : le numéro de la session que le
+    #: panneau du terminal porte ; 0 : d'ailleurs (le Chat, le téléphone). Un numéro opaque pour le runtime : son
+    #: propriétaire le vérifie au moment d'agir, jamais sur la foi du client.
+    terminal: int = 0
 
 
 class EpisodeStarted(Payload):
