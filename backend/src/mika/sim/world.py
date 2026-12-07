@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from mika.adapters.forge import ForgeHost
+from mika.adapters.llm.config import THINKING_CONTEXT_TOKENS
 from mika.adapters.llm.gateway import Gateway
 from mika.adapters.shares import MemoryShares
 from mika.adapters.store_sql import SqlStore
@@ -27,6 +28,7 @@ from mika.kernel.events import Content, Origin
 from mika.kernel.ids import SeededIdGen
 from mika.ports.delivery import REPLY_OUTCOMES, Delivery
 from mika.ports.llm import LLMBackend
+from mika.ports.llm_budget import LLMLimits
 from mika.runtime.bootstrap import Kernel, KernelDeps
 from mika.runtime.effects import with_content
 from mika.sim.clock import SimClock
@@ -137,6 +139,10 @@ class Driver:
     shares: MemoryShares = field(default_factory=MemoryShares)
     #: les plongements de la mémoire (un vrai modèle pour la sonde ; par défaut, le hachage, déterministe et rapide)
     embedder: Any = None
+    #: la fenêtre de son fournisseur : celle d'un Claude hébergé, pour qui ses prompts sont conçus — sans elle, la
+    #: passerelle prendrait la petite fenêtre d'un fournisseur qu'on n'a pas réglé, où les outils des projets ne
+    #: tiennent plus
+    limits: LLMLimits = field(default_factory=lambda: LLMLimits(context_tokens=THINKING_CONTEXT_TOKENS))
     #: des rôles servis en plus des rôles de sa voix (la seconde passe, ``polish``, au banc de conversation)
     routed: tuple[str, ...] = ()
     #: ce que ce monde règle autrement que le serveur : il n'a pas de client MCP, donc pas de web pour elle — actif, le
@@ -153,7 +159,8 @@ class Driver:
         gateway = Gateway({self.llm.name: self.llm}, roles, clock=self.clock,
                           voice_roles=self.composition.voice_roles, slots={self.llm.name: self.slots},
                           preempt=frozenset({self.llm.name}) if self.slots == 1 else frozenset(),
-                          fallbacks={str(k): str(v) for k, v in FALLBACKS.items()})
+                          fallbacks={str(k): str(v) for k, v in FALLBACKS.items()},
+                          limits={self.llm.name: self.limits})
         store = SqlStore(*STORES(self.root), threaded=False)
         ports = {"delivery": self.transport, "vectors": SqliteVectorIndex(store, self.embedder or HashEmbedder()),
                  "workshop": BwrapWorkshop(self.root / "ateliers"), "mail": self.mail, "feeds": self.feeds,
