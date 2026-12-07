@@ -434,8 +434,8 @@ def _binding_outcome(s: IdentityState, key: str, target: str, said: str) -> str:
 
     if is_known_only(person):
         return (f"« {said} » et {who} seront une seule personne pour elle : elle retrouvera ensemble ce qu'elle sait "
-                "de l'une et de l'autre. Rien ne s'ouvre à personne, aucun souvenir n'est réécrit ; « Détacher un "
-                f"nom », sur sa fiche, les sépare.{carried()}")
+                "de l'une et de l'autre. Rien ne s'ouvre à personne, aucun souvenir n'est réécrit ; « Détacher », "
+                f"dans « Ce qui l'identifie » de sa fiche, les sépare (ADR 0359).{carried()}")
     # ce que l'annuaire avait relié d'office sous cette clé ne suit pas vers quelqu'un qui lui parle (ADR 0355)
     apart = joined_under(s, key)
     stay = {k for a in apart for k in (a, *aliases_of(s, a))}
@@ -601,7 +601,9 @@ def _same_as(s: IdentityState, frame: Frame, store: Any, key: str, text: str) ->
 def _same_person(s: IdentityState, frame: Frame, args: SameArgs, ctx: ActionContext) -> Done:
     key = ctx.subject
     if not _can_unite(s, frame, key):
-        raise Refused("Cette clé désigne déjà quelqu'un : « Détacher un nom », sur sa fiche, la libère d'abord.")
+        where = "« Détacher », dans « Ce qui l'identifie » de sa fiche," if is_known_only(root_person(s, key)) else \
+            "« Détacher un nom », sur sa fiche,"
+        raise Refused(f"Cette clé désigne déjà quelqu'un : {where} la libère d'abord.")
     target = _same_as(s, frame, ctx.store, key, args.person.strip())
     if key in chain(s, target) or root_person(s, target) == key:
         raise Refused("C'est elle-même.", {"person": "C'est déjà elle-même : choisis une autre personne."})

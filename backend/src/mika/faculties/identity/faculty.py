@@ -30,6 +30,7 @@ from mika.vocab.people import (
     is_identifiable,
     is_internal,
     is_known_only,
+    key_rank,
     known_label,
     named_label,
     same_name,
@@ -723,13 +724,6 @@ def sheets_of(held: Sequence[Held], phones: dict[str, list[str]]) -> list[tuple[
             keys += phones.get(value.split(":", 1)[-1], ())
         out.append((h.contact, h.person, tuple(dict.fromkeys(k for k in keys if is_known_only(k)))))
     return out
-
-
-def key_rank(key: str) -> tuple[bool, int, str]:
-    """L'ordre où une clé devient celle de la personne : un expéditeur du téléphone d'abord (son nom est celui que
-    le téléphone écrit), puis le nom le plus long, puis la clé. La fiche de l'annuaire d'une personne qu'elle connaît
-    seulement prend pour racine celle de sa clé la mieux rangée (ADR 0359)."""
-    return (not key.startswith(PHONE_PREFIX), -len(known_label(key)), key)
 
 
 def directory_plan(s: IdentityState, sheets: Sequence[tuple[int, str, tuple[str, ...]]],

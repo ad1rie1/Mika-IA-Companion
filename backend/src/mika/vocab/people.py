@@ -146,6 +146,13 @@ def known_label(key: str) -> str:
     return phone_label(key) if key.startswith(PHONE_PREFIX) else named_label(key)
 
 
+def key_rank(key: str) -> tuple[bool, int, str]:
+    """L'ordre où une clé de sa mémoire devient celle de la personne (ADR 0355) : un expéditeur du téléphone d'abord
+    (son nom est celui que le téléphone écrit), puis le nom le plus long, puis la clé. La fiche de l'annuaire d'une
+    personne qu'elle connaît seulement prend pour racine celle de sa clé la mieux rangée (ADR 0359)."""
+    return (not key.startswith(PHONE_PREFIX), -len(known_label(key)), key)
+
+
 #: les sources d'une lecture (ADR 0085) : un flux, un serveur d'outils, une page — des témoins, jamais des personnes
 READ_PREFIXES = ("rss:", "mcp:", "web:")
 

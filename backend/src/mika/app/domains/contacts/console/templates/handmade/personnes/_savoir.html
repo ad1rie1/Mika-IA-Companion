@@ -1,0 +1,20 @@
+{# Ce qu'elle a tiré des derniers messages d'un contact (app/domains/contacts/console/subject.py, ADR 0298, lot 6) :
+   chaque fait — d'où il vient, sa sorte, sa confiance en jauge — et « Oublier » sur sa ligne ; l'état de son dernier
+   portrait. L'onglet « Ce qu'elle en sait » d'un contact (savoir.html) et celui d'une personne qu'elle connaît
+   seulement (memoire.html, ADR 0359) le montrent pareil ; ``k`` : ce que ``knows_context`` en lit. #}
+{% from "_forms.html" import action_form %}
+{% from "handmade/shared/macros.html" import bar %}
+{% macro notes_card(k, title) -%}
+<section class="now-card person-list" aria-labelledby="knows-title">
+  <header class="now-card-head"><h2 id="knows-title">{{ title }}</h2><span class="person-count now-num">{{ k.notes|length }}</span></header>
+  {% if k.notes %}
+  <ul class="person-known">
+    {% for n in k.notes %}<li id="fait-{{ n.id }}"><p>{{ n.text }}</p>
+      <div class="person-belief"><span class="person-meta">{{ n.meta }}{% if n.kind %} · <span>{{ n.kind }}</span>{% endif %}</span><span class="person-confidence" title="sa confiance">{{ bar(n.confidence_w, "confidence") }}<span class="now-num">{{ n.confidence }}</span></span></div>
+      {% if n.form %}<div class="person-entry-more">{{ action_form(n.form, True, True) }}</div>{% endif %}
+    </li>{% endfor %}
+  </ul>
+  {% else %}<p class="now-empty">Elle ne s'en fait pas encore d'idée.</p>{% endif %}
+  <p class="person-meta">{{ k.status }} Chaque fait vient de ses derniers messages dans un compte : il ne se dit qu'à qui voit ce compte. Un fait oublié ne se réapprend pas, même reformulé.</p>
+</section>
+{%- endmacro %}

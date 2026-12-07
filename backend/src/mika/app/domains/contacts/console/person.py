@@ -4,7 +4,7 @@
   qui lui parle (son identifiant de compte, un compte extérieur…), puis les identifiants des fiches de l'annuaire qui
   lui sont reliées — son identifiant Teams, ses e-mails, ses numéros —, chacun avec sa sorte, où elle l'a vu, et
   « son compte » quand un de ses comptes le désigne (réuni d'office) ; « Détacher » sur ceux de l'annuaire (le geste
-  de la fiche du contact). Ses identifiants de l'annuaire restent les siens : jamais des moyens de communication.
+  de la fiche du contact), par l'identité pour une clé de sa mémoire qu'elle relie (ADR 0359). Ses identifiants de l'annuaire restent les siens : jamais des moyens de communication.
 - **Contacts** (l'onglet ``contacts`` du plugin) : ceux que ses comptes lui ont fait connaître, ceux qu'on lui
   partage et ceux que personne n'a (``Accounts.visible``, les partages compris), des puces par compte, une entrée
   chacun comme l'annuaire les dit. C'est la liste que montrera l'onglet Contacts du client web.
@@ -29,6 +29,7 @@ from mika.app.domains.contacts.console.directory import (
     place_name,
     port_of,
 )
+from mika.app.domains.contacts.console.keys import key_detach
 from mika.app.domains.contacts.console.known import phone_name
 from mika.app.domains.contacts.console.subject import detach_forms, sheet_of, tiles_of
 from mika.app.domains.domain import PersonPart
@@ -38,7 +39,7 @@ from mika.app.handmade.subjects.parts import safely
 from mika.faculties.identity.inspect import TRUST_SHORT, handle_label, handles_of
 from mika.inspector import render
 from mika.inspector.pages.subjects import subject_url
-from mika.inspector.ui import UI, env
+from mika.inspector.ui import UI, Forms, env
 from mika.kernel.clock import DAY
 from mika.kernel.inspect import Pager, plural
 from mika.plugins.contacts.inspect import contact_key
@@ -89,10 +90,19 @@ def identifies(ui: UI, key: str, blocks: Sequence[Any], query: Mapping[str, str]
     acc = accounts(look)
     own = _own_tiles(look, key)
     tiles = list(own)
+    store = ui.kernel.ports.get("store")
+    csrf = forms.csrf if isinstance(forms, Forms) else ""
+    back = subject_url("person", key, "adresses")
+    name = look.name(key)
     for sheet in linked_sheets(look, key):
         mine = tiles_of(look, acc, sheet, holder=key)
+        ids = {i.id: i for i in sheet.identifiers}
+        for t in mine:
+            # une clé de sa mémoire que l'identité relie se détache par l'identité (ADR 0359) : l'annuaire suit
+            t["detach"] = key_detach(look, store, ids[t["id"]], name, back, csrf) if t["id"] in ids else None
         if len(sheet.identifiers) > 1:
-            ready = detach_forms(ui, contact_key(sheet.id), [t["id"] for t in mine if t["detachable"]], query, forms)
+            ready = detach_forms(ui, contact_key(sheet.id), [t["id"] for t in mine if t["detachable"]
+                                                             and not t["detach"]], query, forms)
             for t in mine:
                 t["form"] = ready.get(t["id"])
         for t in mine:
@@ -103,7 +113,6 @@ def identifies(ui: UI, key: str, blocks: Sequence[Any], query: Mapping[str, str]
               (len(own), "qui lui parle" if len(own) < 2 else "qui lui parlent")]
     if merged:
         counts.append((merged, "réuni d'office" if merged < 2 else "réunis d'office"))
-    name = look.name(key)
     note = (f"Un compte de {name} (Teams, boîte) désigne d'office son identifiant ou son adresse : ce qu'il en voit "
             f"est à {name}, et ceux qu'il lui fait connaître sont ses contacts. Pour relier un autre moyen de "
             "communication, ouvre sa fiche, puis « Relier ».")

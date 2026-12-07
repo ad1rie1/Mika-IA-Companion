@@ -1,7 +1,9 @@
 {# « Ce qui l'identifie » (app/domains/contacts/console/subject.py et person.py, ADR 0298) : une
    tuile par identifiant — sa sorte, son état (lui parle, son compte, elle le lit), sa valeur, où elle l'a vu, depuis
-   quand, pourquoi il est là (réuni d'office), « Détacher » ; puis ses noms et son organisation. #}
+   quand, pourquoi il est là (réuni d'office), « Détacher » — par l'identité pour une clé de sa mémoire qu'elle relie
+   (ADR 0359), par l'annuaire sinon ; puis ses noms et son organisation. #}
 {% from "_forms.html" import action_form %}
+{% from "handmade/personnes/_detacher.html" import detach_key %}
 <div class="now-page person-tab">
   <ul class="person-counts">{% for n, label in counts %}<li><span class="now-num">{{ n }}</span> {{ label }}</li>{% endfor %}</ul>
   <section class="now-card person-list" aria-labelledby="id-title">
@@ -15,7 +17,8 @@
         <div class="person-entry-foot">
           {% if t.facts %}<p class="person-entry-facts">{% for k, v in t.facts %}<span><span class="k">{{ k }}</span>{{ v }}</span>{% endfor %}</p>{% endif %}
           {% if t.why %}<p class="id-why{{ ' merged' if t.merged }}">{{ t.why }}</p>{% endif %}
-          {% if t.form %}<div class="person-entry-more">{{ action_form(t.form, True, True) }}</div>{% endif %}
+          {% if t.detach %}<div class="person-entry-more">{{ detach_key(t.detach) }}</div>
+          {% elif t.form %}<div class="person-entry-more">{{ action_form(t.form, True, True) }}</div>{% endif %}
         </div>
       </li>
       {% endfor %}

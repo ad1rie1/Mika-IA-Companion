@@ -1,0 +1,37 @@
+{# « C'est la même personne que… » (app/domains/contacts/console/same.py, ADR 0359) : le panneau de la barre de titre
+   de la fiche d'une personne qu'elle connaît seulement. Fermé, un bouton qui le rouvre (ses candidats ne se calculent
+   qu'ouvert). Ouvert : une recherche (GET, à part), des choix par groupes, ce que cela change ; le bouton envoie
+   identity.reunir sans le confirmer — la page de l'action dit l'effet exact avant. #}
+{% if not p.open %}<a class="btn" href="{{ p.href }}">{{ p.title }}</a>
+{% else %}
+<details class="action-pop same-pop" data-exclusive open>
+  <summary class="btn">{{ p.title }}</summary>
+  <div class="action-panel"><h3>{{ p.title }}</h3>
+    <p class="muted">Choisis qui est « {{ p.name }} ». Un même nom seul ne relie jamais d'office : c'est toujours une décision.</p>
+    <form method="get" action="{{ p.here }}" class="same-search" role="search">
+      {% for k, v in p.keep %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+      <input type="hidden" name="meme" value="1">
+      <label class="sr" for="same-q">Chercher une personne</label>
+      <input id="same-q" type="search" name="meme_q" placeholder="Chercher un nom…" value="{{ p.q }}">
+    </form>
+    <form method="post" action="{{ p.form.url }}" class="form action-card">
+      <input type="hidden" name="csrf" value="{{ p.form.csrf }}"><input type="hidden" name="_op" value="{{ p.form.nonce }}">
+      <input type="hidden" name="_retour" value="{{ p.form.back }}"><input type="hidden" name="_sujet" value="{{ p.form.subject }}">
+      <input type="hidden" name="_champs" value="person">
+      <fieldset class="same-pick">
+        <legend class="sr">Qui est-ce ?</legend>
+        {% for g in p.groups %}
+        <p class="same-group">{{ g.title }}</p>
+        <ul class="same-list" role="list">
+          {% for c in g.rows %}<li><label class="same-row"><input type="radio" name="person" value="{{ c.value }}"{{ ' checked' if c.checked }} required><span class="now-avatar {{ c.avatar }}" aria-hidden="true">{{ c.initial }}</span><span class="same-who"><b>{{ c.name }}</b>{% if c.meta %}<span class="now-muted">{{ c.meta }}</span>{% endif %}</span>{% if c.tag and c.tag[0] %}<span class="now-tag {{ c.tag[1] }}">{{ c.tag[0] }}</span>{% endif %}</label></li>{% endfor %}
+        </ul>
+        {% else %}
+        <p class="now-empty">{% if p.q %}Personne ne porte « {{ p.q }} ».{% else %}Personne d'autre qu'elle connaisse.{% endif %}</p>
+        {% endfor %}
+      </fieldset>
+      <p class="same-effect"><b>Ce que cela change.</b> Les deux deviennent une seule personne : une fiche, une ligne dans l'annuaire, et leurs souvenirs se retrouvent, se montrent et s'oublient ensemble. <b>Cela n'ouvre rien</b> : {{ p.effect }}. Cela se défait clé par clé (« Détacher »).</p>
+      {% if p.groups %}<div class="form-actions-inline"><button class="btn">C'est la même personne</button></div>{% endif %}
+    </form>
+  </div>
+</details>
+{% endif %}

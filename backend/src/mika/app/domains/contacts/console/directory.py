@@ -32,7 +32,14 @@ from mika.faculties.identity.faculty import people as everyone_of
 from mika.faculties.identity.faculty import principal
 from mika.faculties.identity.inspect import handles_of
 from mika.inspector.pages.subjects import subject_url
-from mika.plugins.contacts.inspect import APP_WORDS, KIND_WORDS, SOURCE_WORDS, contact_key
+from mika.plugins.contacts.inspect import (
+    APP_WORDS,
+    KIND_WORDS,
+    SOURCE_WORDS,
+    contact_key,
+    seen_count,
+    span_of,
+)
 from mika.plugins.contacts.inspect import KIND as CONTACT
 from mika.ports.contacts import (
     COMPANY,
@@ -47,6 +54,7 @@ from mika.ports.contacts import (
     TENANT,
     TOLD,
     ContactLine,
+    ContactSheet,
     app_family,
     normalized,
     person_accounts,
@@ -170,6 +178,39 @@ def place_name(acc: Accounts, place: tuple[str, str]) -> str:
     if place[0] == TOLD:
         return "ce qu'elle tient d'elle-même" if who == "elle-même" else f"racontée par {who}"
     return f"{SOURCE_WORDS.get(place[0], place[0])} · {who}"
+
+
+def places_of(sheet: ContactSheet) -> dict[tuple[str, str], dict[str, Any]]:
+    """Où elle le voit, par compte : combien (une adresse générique comptée par son domaine), la première et la
+    dernière fois, le nom qu'il y porte, ses identifiants."""
+    out: dict[tuple[str, str], dict[str, Any]] = {}
+    for i in sheet.identifiers:
+        for x in i.sightings:
+            got = out.setdefault((x.source, x.account), {"count": 0, "first": 0, "last": 0, "name": "", "own": False,
+                                                          "ids": []})
+            got["count"] += 0 if i.generic else x.count
+            got["first"] = min(filter(None, (got["first"], x.first)), default=0)
+            if x.last >= got["last"]:
+                got["last"], got["name"] = x.last, x.name or got["name"]
+            got["own"] = got["own"] or x.own
+            got["ids"].append(i)
+    return out
+
+
+def line_of(sheet: ContactSheet) -> ContactLine:
+    """Une fiche lue en entier, dite comme une ligne de l'annuaire (une entrée : ``directory.contact_entry``)."""
+    places = places_of(sheet)
+    first, last = span_of(sheet)
+    apps: dict[str, int] = {}
+    for i in sheet.identifiers:
+        if i.kind == PHONE_APP and app_family(i.value):
+            apps[app_family(i.value)] = apps.get(app_family(i.value), 0) + sum(x.count for x in i.sightings)
+    return ContactLine(sheet.id, sheet.kind, sheet.name, sheet.org.id if sheet.org is not None else 0,
+                       sheet.org.name if sheet.org is not None else "", sheet.person, seen_count(sheet), last,
+                       tuple(sorted({s for s, _a in places})),
+                       tuple((i.kind, i.value) for i in sheet.identifiers), sheet.title, sheet.department,
+                       tuple((s, a, got["count"]) for (s, a), got in sorted(places.items())), len(sheet.members),
+                       tuple(sorted(apps.items())))
 
 
 def _of(look: Look, persons: Sequence[str]) -> list[dict[str, str]]:
@@ -432,4 +473,4 @@ def _lines(port: Any, ids: Sequence[int]) -> list[ContactLine]:
 
 __all__ = ["ALL", "EVERYONE", "FAR", "OF", "ORGS", "PAGE", "SEARCH", "SHOW", "STYLES", "TABLE", "TALK", "WHO",
            "WHO_CHOICES", "Accounts", "Talker", "accounts", "contact_entry", "contact_url", "entry_ids", "listing",
-           "merged", "person_entry", "place_name", "port_of", "short", "take", "talkers"]
+           "line_of", "merged", "person_entry", "place_name", "places_of", "port_of", "short", "take", "talkers"]

@@ -22,6 +22,11 @@
   où elle l'a lue (un tête-à-tête, un groupe et son nom), qui mène au téléphone de la personne ; chaque personne qui
   lui en a parlé, combien de fois, qui mène à leurs échanges.
 
+La fiche d'une personne qu'elle connaît seulement (une fiche qui tient une clé de sa mémoire, ``known``) est la page
+de cette personne (ADR 0359) : ``known_fiche`` en dessine l'en-tête, la vue d'ensemble, « Ce qui l'identifie » (ses
+clés, ``keys``) et « Ce qu'elle en sait » (``knowing``) ; « C'est la même personne que… » (``same``) remplace
+« Réunir avec… » dans sa barre de titre. Une fiche dont la mémoire mène à quelqu'un qui lui parle le dit en bandeau.
+
 Les données sont celles du port ``contacts`` ; à qui est un contact, des comptes de ses vues (``directory``).
 """
 
@@ -33,16 +38,21 @@ from urllib.parse import urlencode
 
 from markupsafe import Markup
 
+from mika.app.domains.contacts.console import known_fiche, same
 from mika.app.domains.contacts.console.directory import STYLES as DIRECTORY_STYLES
 from mika.app.domains.contacts.console.directory import (
     Accounts,
     accounts,
     contact_url,
+    line_of,
     place_name,
+    places_of,
     port_of,
     short,
 )
-from mika.app.domains.contacts.console.known import dropped
+from mika.app.domains.contacts.console.keys import other_ids
+from mika.app.domains.contacts.console.knowing import read as memory_read
+from mika.app.domains.contacts.console.known import Known, dropped, known_of
 from mika.app.handmade import Look, excerpt
 from mika.app.handmade import blocks as drawn_blocks
 from mika.app.handmade.subjects.parts import safely
@@ -78,9 +88,7 @@ from mika.ports.contacts import (
     TENANT,
     TOLD,
     TOLD_NAME,
-    ContactLine,
     ContactSheet,
-    app_family,
 )
 from mika.ports.mail import MailQuery
 from mika.vocab.access import SELF
@@ -102,23 +110,6 @@ def sheet_of(ui: UI, key: str) -> ContactSheet | None:
     return safely(lambda: port.sheet(cid), "fiche d'un contact") if port is not None and cid else None
 
 
-def _places(sheet: ContactSheet) -> dict[tuple[str, str], dict[str, Any]]:
-    """Où elle le voit, par compte : combien (une adresse générique comptée par son domaine), la première et la
-    dernière fois, le nom qu'il y porte, ses identifiants."""
-    out: dict[tuple[str, str], dict[str, Any]] = {}
-    for i in sheet.identifiers:
-        for x in i.sightings:
-            got = out.setdefault((x.source, x.account), {"count": 0, "first": 0, "last": 0, "name": "", "own": False,
-                                                          "ids": []})
-            got["count"] += 0 if i.generic else x.count
-            got["first"] = min(filter(None, (got["first"], x.first)), default=0)
-            if x.last >= got["last"]:
-                got["last"], got["name"] = x.last, x.name or got["name"]
-            got["own"] = got["own"] or x.own
-            got["ids"].append(i)
-    return out
-
-
 def told_count(sheet: ContactSheet) -> int:
     """Combien de fois on lui en a parlé (les éléments de sa mémoire, par personne qui les lui a confiés)."""
     return sum(x.count for i in sheet.identifiers if i.kind == TOLD_NAME for x in i.sightings)
@@ -132,7 +123,7 @@ def read_count(sheet: ContactSheet) -> int:
 def whose_words(look: Look, acc: Accounts, sheet: ContactSheet) -> list[dict[str, Any]]:
     """De qui c'est le contact : chaque personne, et par quels comptes ; vide, de tout le monde."""
     by: dict[str, list[str]] = {}
-    for place in sorted(_places(sheet)):
+    for place in sorted(places_of(sheet)):
         for person in acc.holders(place):
             via = f"ce {elided(acc.label.get(place, place[1]), 'que')} lui a raconté" if place[0] == TOLD \
                 else place_name(acc, place)
@@ -154,7 +145,7 @@ def head_of(look: Look, acc: Accounts, sheet: ContactSheet) -> dict[str, Any]:
     if sheet.org is not None:
         tags.append({"text": sheet.org.name, "cls": "org", "href": contact_url(sheet.org.id)})
     first, last = span_of(sheet)
-    places = _places(sheet)
+    places = places_of(sheet)
     where = sorted(places, key=lambda p: places[p]["first"] or 1 << 62)
     facts = []
     if org:
@@ -221,7 +212,7 @@ def _place_rows(ui: UI, look: Look, acc: Accounts, sheet: ContactSheet) -> list[
     courriers de ses adresses)."""
     rows = _phone_rows(look, acc, sheet)
     mail = ui.kernel.ports.get("mail")
-    for (source, account), got in sorted(_places(sheet).items(), key=lambda kv: -kv[1]["last"]):
+    for (source, account), got in sorted(places_of(sheet).items(), key=lambda kv: -kv[1]["last"]):
         label = place_name(acc, (source, account))
         n = got["count"]
         if source == PHONE_SOURCE:
@@ -320,22 +311,6 @@ def _identifiers_line(sheet: ContactSheet, generic: bool = False) -> list[dict[s
             and not (i.kind == PHONE_APP and not any(x.name for x in i.sightings))]
 
 
-def line_of(sheet: ContactSheet) -> ContactLine:
-    """Une fiche lue en entier, dite comme une ligne de l'annuaire (une entrée : ``directory.contact_entry``)."""
-    places = _places(sheet)
-    first, last = span_of(sheet)
-    apps: dict[str, int] = {}
-    for i in sheet.identifiers:
-        if i.kind == PHONE_APP and app_family(i.value):
-            apps[app_family(i.value)] = apps.get(app_family(i.value), 0) + sum(x.count for x in i.sightings)
-    return ContactLine(sheet.id, sheet.kind, sheet.name, sheet.org.id if sheet.org is not None else 0,
-                       sheet.org.name if sheet.org is not None else "", sheet.person, seen_count(sheet), last,
-                       tuple(sorted({s for s, _a in places})),
-                       tuple((i.kind, i.value) for i in sheet.identifiers), sheet.title, sheet.department,
-                       tuple((s, a, got["count"]) for (s, a), got in sorted(places.items())), len(sheet.members),
-                       tuple(sorted(apps.items())))
-
-
 class ContactFiche(Overview):
     """La fiche d'un contact : son en-tête, sa vue d'ensemble, « Ce qui l'identifie » et « Personnes » dessinés ; « Où
     elle la voit » bloc par bloc."""
@@ -344,13 +319,18 @@ class ContactFiche(Overview):
     title = "Vue d'ensemble"
     styles = ("handmade/person.css", *DIRECTORY_STYLES)
     tabs = TABS
+    panel_params = same.PARAMS
 
     def head(self, ui: UI, key: str) -> Markup | None:
         sheet = sheet_of(ui, key)
         if sheet is None:
             return None
         look = Look.of(ui, DAY)
-        return Markup(env.get_template("handmade/personnes/contact_tete.html").render(h=head_of(look, accounts(look), sheet)))
+        h = head_of(look, accounts(look), sheet)
+        known = _shown(ui, sheet)
+        if known is not None:
+            h = known_fiche.head(look, known, h, memory_read(look, known))
+        return Markup(env.get_template("handmade/personnes/contact_tete.html").render(h=h))
 
     def counts(self, ui: UI, key: str) -> Mapping[str, int]:
         sheet = sheet_of(ui, key)
@@ -358,8 +338,19 @@ class ContactFiche(Overview):
             return {}
         port = ui.kernel.ports.get("contacts")
         notes = safely(lambda: port.notes(sheet.id), "ce qu'elle sait d'un contact", []) if port is not None else []
-        return {"identifiants": len(sheet.identifiers), "membres": len(sheet.members),
-                "vues": len(_places(sheet)), "savoir": len(notes or ())}
+        out = {"identifiants": len(sheet.identifiers), "membres": len(sheet.members),
+               "vues": len(places_of(sheet)), "savoir": len(notes or ())}
+        known = _shown(ui, sheet)
+        if known is not None:
+            mind = known_fiche.counts(Look.of(ui, DAY), known)
+            out.update(identifiants=mind["identifiants"], savoir=mind["savoir"] + out["savoir"])
+        return out
+
+    def panel(self, ui: UI, key: str, query: Mapping[str, str], forms: Any) -> Markup | None:
+        """« C'est la même personne que… », dans la barre de titre de la fiche d'une personne qu'elle connaît
+        seulement (ADR 0359)."""
+        known = _shown(ui, sheet_of(ui, key))
+        return same.panel(ui, key, known, query, forms) if known is not None and isinstance(forms, Forms) else None
 
     def dropped(self, ui: UI, key: str) -> Sequence[str]:
         """« Réunir avec… » quitte la fiche d'une personne qu'elle connaît seulement : « C'est la même personne
@@ -380,7 +371,7 @@ class ContactFiche(Overview):
             return None
         look = Look.of(ui, DAY)
         acc = accounts(look)
-        places = _places(sheet)
+        places = places_of(sheet)
         by_source: dict[str, int] = {}
         for (source, _account), got in places.items():
             by_source[source] = by_source.get(source, 0) + got["count"]
@@ -421,6 +412,14 @@ class ContactFiche(Overview):
                         for m in sheet.members[:MEMBERS_SHOWN]],
             "members_total": len(sheet.members), "members_href": contact_url(sheet.id, "membres"),
         }
+        known = known_of(ui, sheet)
+        if known is not None and known.talks:
+            # la collecte ne l'a pas encore reliée : sa mémoire est sur la fiche de cette personne, pas ici
+            context.update(alert=None, talks={"name": look.name(known.root), "href": subject_url("person", known.root)})
+        elif known is not None:
+            context = known_fiche.overview_context(look, acc, port_of(look), known, context,
+                                                   read_n=read_count(sheet), told_n=told_count(sheet),
+                                                   shown=shown_value)
         return Markup(env.get_template("handmade/personnes/contact.html").render(c=context))
 
     def render_tab(self, ui: UI, key: str, tab: str, blocks: Sequence[Any], query: Mapping[str, str],
@@ -429,8 +428,15 @@ class ContactFiche(Overview):
         if sheet is None:
             return None
         look = Look.of(ui, DAY)
+        known = _shown(ui, sheet)
+        if tab == "identifiants" and known is not None:
+            return known_keys_tab(ui, look, key, known, query, forms)
         if tab == "identifiants":
             return identifiers_tab(ui, look, key, sheet, query, forms)
+        if tab == "savoir" and known is not None:
+            knows = knows_context(ui, look, key, sheet, query, forms)
+            return known_fiche.memory_tab(look, accounts(look), port_of(look), known, query,
+                                          knows if knows["notes"] or knows["portraits"] else None)
         if tab == "savoir":
             return knows_tab(ui, look, key, sheet, query, forms)
         if tab == "membres":
@@ -476,6 +482,14 @@ def fact_forms(ui: UI, key: str, ids: Sequence[int], query: Mapping[str, str], f
 
 def knows_tab(ui: UI, look: Look, key: str, sheet: ContactSheet, query: Mapping[str, str], forms: Any) -> Markup:
     """« Ce qu'elle en sait » : chaque fait tiré de ses derniers messages, et « Oublier » ; ses portraits."""
+    return Markup(env.get_template("handmade/personnes/savoir.html").render(
+        k=knows_context(ui, look, key, sheet, query, forms)))
+
+
+def knows_context(ui: UI, look: Look, key: str, sheet: ContactSheet, query: Mapping[str, str],
+                  forms: Any) -> dict[str, Any]:
+    """Ce qu'elle a tiré de ses derniers messages : chaque fait et son « Oublier », l'état de son dernier portrait,
+    combien elle en a fait."""
     acc = accounts(look)
     notes = notes_of(ui, look, acc, sheet)
     ready = fact_forms(ui, key, [n["id"] for n in notes], query, forms)
@@ -488,9 +502,8 @@ def knows_tab(ui: UI, look: Look, key: str, sheet: ContactSheet, query: Mapping[
     status = (f"Dernier portrait {look.ago(last.at)}, sur {plural(last.read, 'message', 'messages')}"
               + ("" if last.ok else " : sa réponse ne se lisait pas, rien n'a été gardé") + ".") if last else \
         "Pas encore de portrait : elle ne relit que qui échange vraiment avec un compte (des messages dans les deux sens)."
-    return Markup(env.get_template("handmade/personnes/savoir.html").render(
-        name=sheet.name, of=elided(sheet.name or contact_key(sheet.id), "de"), notes=notes, status=status,
-        portraits=len(done or ())))
+    return {"name": sheet.name, "of": elided(sheet.name or contact_key(sheet.id), "de"), "notes": notes,
+            "status": status, "portraits": len(done or ())}
 
 
 def detach_forms(ui: UI, key: str, ids: Sequence[int], query: Mapping[str, str], forms: Any) -> dict[int, Any]:
@@ -570,21 +583,56 @@ def identifiers_tab(ui: UI, look: Look, key: str, sheet: ContactSheet, query: Ma
               (len(sheet.names), "noms" if len(sheet.names) > 1 else "nom")]
     if pending:
         counts.append((pending, "rapprochements à valider" if pending > 1 else "rapprochement à valider"))
-    names = []
+    return Markup(env.get_template("handmade/personnes/identifie.html").render(
+        counts=counts, tiles=tiles, names=names_of(sheet), org=org_of(ui, sheet), contact=sheet.kind != ORG,
+        matches=MATCHES))
+
+
+def names_of(sheet: ContactSheet) -> list[dict[str, Any]]:
+    """Ses noms : chacun, où elle l'a vu, et celui qu'elle montre."""
+    out = []
     for n in sheet.names:
         where = sorted({SOURCE_WORDS.get(x.source, x.source) for i in sheet.identifiers for x in i.sightings
                         if x.name == n})
-        names.append({"name": n, "where": " et ".join(where), "shown": n == sheet.name})
-    org = None
-    if sheet.org is not None:
-        theirs = sheet_of(ui, contact_key(sheet.org.id))
-        by = [f"le domaine {i.value}" if i.kind == DOMAIN else f"son {KIND_WORDS.get(i.kind, i.kind)}"
-              for i in (theirs.identifiers if theirs is not None else ()) if i.kind in ORG_KINDS]
-        org = {"name": sheet.org.name, "href": contact_url(sheet.org.id),
-               "why": "par " + (" et ".join(by) if len(by) < 3 else ", ".join(by[:-1]) + " et " + by[-1]) if by else ""}
-    return Markup(env.get_template("handmade/personnes/identifie.html").render(
-        counts=counts, tiles=tiles, names=names, org=org, contact=sheet.kind != ORG, matches=MATCHES))
+        out.append({"name": n, "where": " et ".join(where), "shown": n == sheet.name})
+    return out
 
 
-__all__ = ["ContactFiche", "KIND", "MATCH", "detach_forms", "fact_forms", "head_of", "knows_tab", "line_of",
-           "notes_of", "sheet_of", "shown_value", "tiles_of", "whose_words"]
+def org_of(ui: UI, sheet: ContactSheet) -> dict[str, str] | None:
+    """Son organisation, et par quoi elle s'y rattache (son domaine, son entreprise…)."""
+    if sheet.org is None:
+        return None
+    theirs = sheet_of(ui, contact_key(sheet.org.id))
+    by = [f"le domaine {i.value}" if i.kind == DOMAIN else f"son {KIND_WORDS.get(i.kind, i.kind)}"
+          for i in (theirs.identifiers if theirs is not None else ()) if i.kind in ORG_KINDS]
+    return {"name": sheet.org.name, "href": contact_url(sheet.org.id),
+            "why": "par " + (" et ".join(by) if len(by) < 3 else ", ".join(by[:-1]) + " et " + by[-1]) if by else ""}
+
+
+def known_keys_tab(ui: UI, look: Look, key: str, known: Known, query: Mapping[str, str], forms: Any) -> Markup:
+    """« Ce qui l'identifie » d'une personne qu'elle connaît seulement (ADR 0359) : ses clés (``known_fiche``), puis
+    ses autres moyens de communication avec les tuiles et le « Détacher » de l'annuaire, ses noms, son
+    organisation."""
+    sheet = known.sheet
+    acc = accounts(look)
+    others = {i.id for i in other_ids(sheet)}
+    tiles = [t for t in tiles_of(look, acc, sheet) if t["id"] in others]
+    if len(sheet.identifiers) > 1:
+        ready = detach_forms(ui, key, [t["id"] for t in tiles if t["detachable"]], query, forms)
+        for t in tiles:
+            t["form"] = ready.get(t["id"])
+    return known_fiche.keys_tab(look, acc, port_of(look), known, query, forms, other_tiles=tiles,
+                                names=names_of(sheet), org=org_of(ui, sheet), store=ui.kernel.ports.get("store"))
+
+
+def _shown(ui: UI, sheet: ContactSheet | None) -> Known | None:
+    """La personne qu'elle connaît seulement que cette fiche montre (ADR 0359) ; ``None`` : une fiche comme avant (un
+    contact de Teams ou du courrier, une organisation, une fiche reliée à quelqu'un qui lui parle, ou dont la mémoire
+    mène à quelqu'un qui lui parle, que la collecte n'a pas encore relié)."""
+    known = known_of(ui, sheet)
+    return known if known is not None and not known.talks else None
+
+
+__all__ = ["ContactFiche", "KIND", "MATCH", "detach_forms", "fact_forms", "head_of", "known_keys_tab", "knows_context",
+           "knows_tab", "line_of", "names_of", "notes_of", "org_of", "sheet_of", "shown_value", "tiles_of",
+           "whose_words"]

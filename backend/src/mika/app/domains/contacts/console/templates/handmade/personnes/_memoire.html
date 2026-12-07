@@ -1,0 +1,16 @@
+{# Un élément de sa mémoire sur la fiche d'une personne qu'elle connaît seulement (app/domains/contacts/console/
+   knowing.py, ADR 0359) : sa sorte en étiquette sur la vue d'ensemble, son texte, « sous » la clé où il est né, qui
+   l'a dit ou montré (un téléphone montre, jamais l'expéditeur ne dit : ADR 0120), sa sensibilité, qui d'autre il
+   concerne, quand, la mise en garde d'une clé du téléphone, et où lire son origine. #}
+{% from "handmade/shared/macros.html" import people %}
+{% macro entry(e) -%}
+<li>
+  {% if e.tagged %}<p class="person-entry-tags"><span class="now-tag {{ e.kind_tone }}">{{ e.kind }}</span></p>{% endif %}
+  <div class="person-entry-text">{{ e.text }}</div>
+  <div class="person-entry-foot">
+    <p class="person-entry-facts">{% if e.under %}<span><span class="k">sous</span> {{ e.under }}</span>{% endif %}{% if e.told_by %}<span><span class="k">{{ e.told_word }}</span> {{ people(e.told_by) }}</span>{% elif e.told_word == "montré par" %}<span><span class="k">montré par</span> un téléphone</span>{% endif %}{% if e.tag %}<span><span class="k">sensibilité</span> <span class="{{ e.tone }}">{{ e.tag }}</span></span>{% endif %}{% if e.also %}<span><span class="k">concerne aussi</span> {{ people(e.also) }}</span>{% endif %}<span><span class="k">quand</span> <span class="when">{{ e.when }}</span></span></p>
+    {% if e.warn %}<p class="id-why">{{ e.warn }}</p>{% endif %}
+    <div class="person-entry-more"><a href="{{ e.origin }}">Voir l'origine →</a></div>
+  </div>
+</li>
+{%- endmacro %}

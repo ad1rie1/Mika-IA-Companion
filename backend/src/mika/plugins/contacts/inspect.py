@@ -90,7 +90,7 @@ from mika.ports.contacts import (
 )
 from mika.ports.paging import page_slice
 from mika.vocab.access import SELF
-from mika.vocab.people import known_label
+from mika.vocab.people import is_known_only, key_rank, known_label
 
 KIND = "contact"
 #: la sorte d'un identifiant, en tête de sa tuile (« Identifiant Teams ») et en ligne (« e-mail »)
@@ -244,9 +244,25 @@ def _head(s: ContactsState, frame: Frame, ctx: InspectContext, key: str) -> Head
     if sheet.person:
         facts.append(("reliée à", Ref.subject("person", sheet.person, name_of(frame, sheet.person))))
     theirs = tuple(frame.get(identity_c.HANDLES(sheet.person)) or ()) if sheet.person else ()
+    aliases = (contact_key(sheet.id), *aliases_of(sheet, theirs, ctx.store, frame), *held_keys(ctx, frame, sheet))
     return Head(key=contact_key(sheet.id), title=sheet.name or contact_key(sheet.id), subtitle=subtitle,
-                badges=tuple(badges), facts=tuple(facts),
-                aliases=(contact_key(sheet.id), *aliases_of(sheet, theirs, ctx.store, frame)))
+                badges=tuple(badges), facts=tuple(facts), aliases=tuple(dict.fromkeys(aliases)))
+
+
+def held_keys(ctx: Any, frame: Frame, sheet: ContactSheet) -> tuple[str, ...]:
+    """Les clés que le registre range sous la personne qu'elle connaît seulement que cette fiche montre (ADR 0359) :
+    toutes celles de sa racine (``identity.KEYS``), aussi celles qu'aucune fiche ne tient (un nom confié en secret) —
+    l'oublier oublie toute la personne montrée. Vide : une organisation, une fiche reliée, sans clé de sa mémoire, ou
+    dont la racine est quelqu'un qui lui parle (celui-là s'oublie sur sa fiche à lui)."""
+    if sheet.person or sheet.kind == ORG:
+        return ()
+    keys = sorted((k for k in memory_keys_of(ctx, sheet) if is_known_only(k)), key=key_rank)
+    if not keys:
+        return ()
+    root = frame.get(identity_c.KNOWN(keys[0])) or keys[0]
+    if not is_known_only(root):
+        return ()
+    return tuple(k for k in (frame.get(identity_c.KEYS(root)) or (root,)) if is_known_only(k))
 
 
 @CONTACTS.search(KIND)
@@ -663,4 +679,5 @@ async def _forget_fact(s: ContactsState, frame: Frame, args: FactArgs, ctx: Any)
 
 
 __all__ = ["APP_WORDS", "KIND", "KIND_TITLES", "KIND_WORDS", "SOURCE_WORDS", "account_name", "accounts_of",
-           "aliases_of", "app_word", "contact_id", "contact_key", "contact_ref", "name_of", "seen_count", "span_of"]
+           "aliases_of", "app_word", "contact_id", "contact_key", "contact_ref", "held_keys", "name_of", "seen_count",
+           "span_of"]

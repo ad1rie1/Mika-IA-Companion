@@ -1,0 +1,55 @@
+{# « Ce qui l'identifie » d'une personne qu'elle connaît seulement (app/domains/contacts/console/known_fiche.py et
+   keys.py, ADR 0359) : ses chiffres ; une tuile par clé de sa mémoire (la racine d'abord) — sa sorte, sa valeur, où
+   elle l'a vue, depuis quand, combien d'éléments la concernent, pourquoi ce qu'elle en sait reste à qui le lui a
+   confié ou montré, qui l'a reliée et quand, « Détacher » par l'identité (confirmé) ; ses autres moyens de
+   communication comme sur la fiche d'un contact ; ses noms ; ce qui est tenu à part (« Relier de nouveau »). Les
+   formulaires de l'identité sont écrits à la main : leurs actions sont celles d'une fiche de l'identité. #}
+{% from "_forms.html" import action_form %}
+{% from "handmade/personnes/_detacher.html" import detach_key %}
+{% macro tile(t) -%}
+<li class="id-tile">
+  <div class="id-top"><span class="id-kind">{{ t.kind }}</span><span class="now-tag {{ t.state[1] }}">{{ t.state[0] }}</span></div>
+  <p class="id-value">{% if t.href %}<a href="{{ t.href }}">{{ t.value }}</a>{% else %}{{ t.value }}{% endif %}</p>
+  <div class="person-entry-foot">
+    {% if t.facts %}<p class="person-entry-facts">{% for k, v in t.facts %}<span><span class="k">{{ k }}</span>{{ v }}</span>{% endfor %}</p>{% endif %}
+    {% for text, merged in t.notes or [] %}<p class="id-why{{ ' merged' if merged }}">{{ text }}</p>{% endfor %}
+    {% if t.why %}<p class="id-why{{ ' merged' if t.merged }}">{{ t.why }}</p>{% endif %}
+    {% if t.detach %}<div class="person-entry-more">{{ detach_key(t.detach) }}</div>
+    {% elif t.form %}<div class="person-entry-more">{{ action_form(t.form, True, True) }}</div>{% endif %}
+  </div>
+</li>
+{%- endmacro %}
+<div class="now-page person-tab">
+  <ul class="person-counts">{% for n, label in counts %}<li><span class="now-num">{{ n }}</span> {{ label }}</li>{% endfor %}</ul>
+  <section class="now-card person-list" aria-labelledby="id-title">
+    <header class="now-card-head"><h2 id="id-title">Les clés sous lesquelles elle la connaît</h2><span class="person-count now-num">{{ tiles|length }}</span></header>
+    <ul class="person-entries tiles">
+      {% for t in tiles %}{{ tile(t) }}{% endfor %}
+    </ul>
+  </section>
+  {% if others %}
+  <section class="now-card person-list" aria-labelledby="id-others">
+    <header class="now-card-head"><h2 id="id-others">Ses moyens de communication</h2><span class="person-count now-num">{{ others|length }}</span></header>
+    <ul class="person-entries tiles">
+      {% for t in others %}{{ tile(t) }}{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+  {% if names or org or apart %}
+  <div class="now-grid two">
+    {% if names %}<section class="now-card" aria-labelledby="id-names"><header class="now-card-head"><h2 id="id-names">Ses noms</h2></header>
+      <ul class="who-knows">{% for n in names %}<li><b>{{ n.name }}</b><span class="now-muted">{{ n.where }}{% if n.shown %} · celui qu'elle montre{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
+    {% if org %}<section class="now-card" aria-labelledby="id-org"><header class="now-card-head"><h2 id="id-org">Son organisation</h2></header>
+      <ul class="who-knows"><li><a href="{{ org.href }}"><b>{{ org.name }}</b></a>{% if org.why %}<span class="now-muted">{{ org.why }}</span>{% endif %}</li></ul></section>{% endif %}
+    {% if apart %}<section class="now-card" aria-labelledby="id-apart"><header class="now-card-head"><h2 id="id-apart">Tenues à part</h2></header>
+      <ul class="who-knows">{% for a in apart %}<li>{% if a.href %}<a href="{{ a.href }}"><b>{{ a.name }}</b></a>{% else %}<b>{{ a.name }}</b>{% endif %}<span class="now-muted">{{ a.meta }}</span>{% if a.relink %}{% set r = a.relink %}<form method="post" action="{{ r.url }}" class="inline">
+        <input type="hidden" name="csrf" value="{{ r.csrf }}"><input type="hidden" name="_op" value="{{ r.nonce }}">
+        <input type="hidden" name="_retour" value="{{ r.back }}"><input type="hidden" name="_sujet" value="{{ r.subject }}">
+        <input type="hidden" name="_champs" value="person"><input type="hidden" name="person" value="{{ r.person }}">
+        <button class="btn quiet small">Relier de nouveau</button>
+      </form>{% endif %}</li>{% endfor %}</ul>
+      <p class="person-meta">Ce qu'un opérateur a détaché ne se relie plus d'office, et ne se propose plus.</p></section>{% endif %}
+  </div>
+  {% endif %}
+  <p class="person-tab-note muted">Une clé reliée par erreur se détache (« Détacher ») : elle redevient une personne à part, avec ce que sa mémoire en garde, et sa fiche suit. Une autre personne s'y relie par « C'est la même personne que… ». Un même nom seul ne relie jamais d'office.</p>
+</div>

@@ -19,11 +19,10 @@ from mika.app.domains.contacts.console.directory import port_of
 from mika.app.handmade import Look
 from mika.app.handmade.subjects.parts import safely
 from mika.contracts import identity as identity_c
-from mika.faculties.identity.faculty import key_rank
 from mika.faculties.identity.inspect import known_exists
 from mika.inspector.ui import UI
 from mika.ports.contacts import OPAQUE_KINDS, ORG, PHONE_APP, ContactSheet, phone_app_values, subject_aliases
-from mika.vocab.people import PHONE_PREFIX, is_known_only, known_label
+from mika.vocab.people import PHONE_PREFIX, is_known_only, key_rank, known_label
 
 #: l'action de la fiche que son panneau « C'est la même personne que… » remplace sur une personne qu'elle connaît
 #: seulement : une fiche de Teams ou du courrier s'y réunit depuis la sienne

@@ -99,3 +99,48 @@ a.now-tag:hover { text-decoration: none; filter: brightness(.97); }
   .seen-where .src-name { grid-column: 1 / -1; }
   .dir-find { flex-wrap: wrap; }
 }
+
+/* ── La fiche d'une personne qu'elle connaît seulement (ADR 0359 ; la maquette validée,
+   output/identites/maquette/maquette.css) ── */
+
+/* « dans sa mémoire » : sa mémoire garde quelque chose de cette personne */
+.now-tag.mem { background: var(--accent-soft); color: var(--accent); text-transform: none; letter-spacing: 0; font-weight: 500; }
+.now-tag.mem b { font-weight: 700; }
+a.now-tag.mem:hover { text-decoration: none; filter: brightness(.97); }
+
+/* ses clés, sur la vue d'ensemble : la sorte, la valeur, d'où elle vient et qui l'a reliée */
+.key-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.key-list li { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; min-width: 0; overflow-wrap: anywhere; }
+.key-list .k { color: var(--muted); font-size: 12px; }
+.key-list .v { color: var(--text); font-family: var(--mono); font-size: 12.5px; }
+
+/* « C'est la même personne que… » : une recherche, puis un choix dans une liste, par groupes */
+.same-search { margin: 0 0 4px; }
+.same-search input[type=search] { width: 100%; height: var(--ctl, 32px); padding: 0 12px; border: 1px solid var(--border-strong);
+  border-radius: var(--radius); background: var(--raised); color: var(--text); font: inherit; }
+.same-pick { margin: 0 0 12px; padding: 0; border: 0; min-width: 0; }
+.same-group { margin: 14px 0 4px; color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.same-list { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius); }
+.same-list li + li { border-top: 1px solid var(--border); }
+.same-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; cursor: pointer; }
+.same-row:hover { background: var(--sunken); }
+.same-row:has(input:checked) { background: var(--accent-soft); }
+.same-row .now-avatar { flex: none; }
+.same-who { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 0 10px; align-items: baseline; min-width: 0; }
+.same-who .now-muted { font-size: 12.5px; }
+.same-row .now-tag { flex: none; }
+.same-effect { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius);
+  color: var(--text-2); font-size: 13px; max-width: 80ch; }
+
+/* tenue à part : le geste au bout de la ligne */
+.who-knows li .btn, .who-knows li form { margin-left: auto; }
+
+/* une tuile : son contenu part du haut, que ses voisines soient plus longues ou non */
+.person-entries.tiles > li.id-tile { justify-content: flex-start; align-content: start; }
+
+/* sur un petit écran, la barre d'actions de la fiche passe à gauche : son panneau s'ouvre vers la droite */
+@media (max-width: 760px) {
+  .fiche-head-side .action-bar .action-panel { left: 0; right: auto; }
+  .same-row { align-items: flex-start; }
+  .same-row .now-tag { display: none; }
+}

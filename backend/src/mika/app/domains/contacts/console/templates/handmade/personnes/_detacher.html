@@ -1,0 +1,14 @@
+{# « Détacher » une clé de sa mémoire par l'identité (identity.denommer, ADR 0359), écrit à la main : ses champs
+   cachés, le jeton de la page, la confirmation qui dit ce qui part avec elle (app/domains/contacts/console/keys.py).
+   La fiche d'une personne qu'elle connaît seulement (cles.html) et celle de quelqu'un qui lui parle (identifie.html)
+   le posent pareil. #}
+{% macro detach_key(d) -%}
+<form method="post" action="{{ d.url }}" class="inline" data-confirm="{{ d.ask }}">
+  <input type="hidden" name="csrf" value="{{ d.csrf }}"><input type="hidden" name="_op" value="{{ d.nonce }}">
+  <input type="hidden" name="_retour" value="{{ d.back }}"><input type="hidden" name="_sujet" value="{{ d.subject }}">
+  <input type="hidden" name="_champs" value="name"><input type="hidden" name="name" value="{{ d.name }}">
+  <input type="hidden" name="_fixes" value="key"><input type="hidden" name="key" value="{{ d.key }}">
+  <noscript><label class="check"><input type="checkbox" name="_je_confirme" required> je confirme : {{ d.ask }}</label></noscript>
+  <button class="btn quiet small">Détacher</button>
+</form>
+{%- endmacro %}

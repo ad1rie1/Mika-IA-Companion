@@ -1,0 +1,28 @@
+{# « Ce qu'elle en sait » d'une personne qu'elle connaît seulement (app/domains/contacts/console/known_fiche.py et
+   knowing.py, ADR 0359) : ses chiffres (chaque sorte, puis combien chacun en a dit ou montré), ses souvenirs à
+   gauche, ce qu'elle croit et les moments de sa vie à droite, chaque liste paginée à part ; puis, s'il y en a, ce
+   qu'elle a tiré de ses derniers messages (_savoir.html). #}
+{% from "handmade/personnes/_memoire.html" import entry %}
+{% from "handmade/personnes/_savoir.html" import notes_card %}
+{% from "_navigation.html" import pager as pages %}
+{% macro list_card(l) -%}
+<section class="now-card person-list" aria-label="{{ l.title }}">
+  <header class="now-card-head"><h2>{{ l.title }}</h2><span class="person-count now-num">{{ l.count }}</span></header>
+  {% if l.entries %}<ul class="person-entries dense">
+    {% for e in l.entries %}{{ entry(e) }}{% endfor %}
+  </ul>{% else %}<p class="now-empty">Rien encore.</p>{% endif %}
+  {% set p = l.pager or {} %}{% if p.prev or p.next or p.older or p.newer %}<div class="hm-pager">{{ pages(p) }}</div>{% endif %}
+</section>
+{%- endmacro %}
+<div class="now-page person-tab">
+  <ul class="person-counts">{% for n, label, hint in counts %}<li{% if hint %} title="{{ hint }}"{% endif %}><span class="now-num">{{ n }}</span> {{ label }}</li>{% endfor %}{% if knows %}<li><span class="now-num">{{ knows.notes|length }}</span> {{ "faits tirés de ses messages" if knows.notes|length > 1 else "fait tiré de ses messages" }}</li>{% endif %}</ul>
+  <div class="now-grid two person-lists">
+    {{ list_card(cards[0]) }}
+    <div class="now-stack">
+      {{ list_card(cards[1]) }}
+      {{ list_card(cards[2]) }}
+    </div>
+  </div>
+  {% if knows %}{{ notes_card(knows, "Ce qu'elle a tiré de ses messages") }}{% endif %}
+  <p class="person-tab-note muted">Ce que sa mémoire garde {{ of }}, sous {{ keys }} — ce que <code>contacts_lookup</code> en dit aussi, devant qui peut l'entendre. « Sous » dit la clé sous laquelle l'élément est né, « dit par » ou « montré par » de qui elle le tient : chacun reste à qui le lui a confié ou montré. Un élément qui concerne deux personnes paraît sur leurs deux fiches.</p>
+</div>

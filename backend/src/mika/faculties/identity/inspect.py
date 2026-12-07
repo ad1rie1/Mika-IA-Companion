@@ -877,8 +877,11 @@ def _naming(s: IdentityState, ctx: InspectContext, person: str) -> list[Block]:
     if not free:
         # « C'est la personne dont on lui a parlé » n'est offerte que si un nom attend encore (``actions.py``) : ce
         # nom-ci, déjà relié, se libère d'abord sur la fiche de celle qu'il désigne
-        return [Note(f"« {said} » désigne aujourd'hui {known_as(s, current)} : « Détacher un nom », sur sa fiche, le "
-                     "libère ; il pourra alors se relier ici.", tone="muted")]
+        # une personne qu'elle connaît seulement a sa page dans l'annuaire, où chaque clé se détache (ADR 0359)
+        where = "« Détacher », dans « Ce qui l'identifie » de sa fiche," if is_known_only(root_person(s, key)) else \
+            "« Détacher un nom », sur sa fiche,"
+        return [Note(f"« {said} » désigne aujourd'hui {known_as(s, current)} : {where} le libère ; il pourra alors se "
+                     "relier ici.", tone="muted")]
     items: list[Block] = []
     if current:
         items.append(Note(f"« {said} » désigne aujourd'hui {known_as(s, current)} : le relier ici l'en détache.",
