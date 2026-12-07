@@ -249,10 +249,6 @@ def _page(ctx: Any, port: Any, query: MailQuery, number: int, size: int) -> tupl
     return lines, phrase("email.tools.page.last", number=got.number, pages=pages, total=got.total), True
 
 
-class NoArgs(BaseModel):
-    pass
-
-
 class Filters(BaseModel):
     """Ce qu'une liste et une recherche filtrent de même : les suivis, une période, un destinataire."""
 
@@ -320,8 +316,16 @@ class TidyArgs(BaseModel):
     create: bool = Field(default=False, description=phrase("email.tools.tidy.create"))
 
 
-@EMAIL.tool("email_accounts", description=phrase("email.tools.accounts.description"), label=phrase("email.tools.accounts.label"), args=NoArgs, bundle=BUNDLE, episodes=EPISODES, owner_only=True, owned=owns_a_box)
-async def email_accounts(args: NoArgs, ctx: Any) -> Any:
+class AccountsArgs(BaseModel):
+    folders: bool = Field(default=False, description=phrase("email.tools.accounts.folders"))
+
+
+#: les dossiers dont une boîte dit ce qui n'y est pas lu, au plus (``email_accounts`` ; ``folders`` les nomme tous)
+COUNTED_FOLDERS = 6
+
+
+@EMAIL.tool("email_accounts", description=phrase("email.tools.accounts.description"), label=phrase("email.tools.accounts.label"), args=AccountsArgs, bundle=BUNDLE, episodes=EPISODES, owner_only=True, owned=owns_a_box)
+async def email_accounts(args: AccountsArgs, ctx: Any) -> Any:
     port, refused = _port(ctx)
     if refused is not None:
         return refused
@@ -330,12 +334,17 @@ async def email_accounts(args: NoArgs, ctx: Any) -> Any:
         return phrase("email.tools.accounts.none")
     lines = []
     for a in accounts:
-        folders = [f for f in port.folders(a.key) if f.polled or f.unseen]
+        every = port.folders(a.key)
+        counted = [f for f in every if f.polled or f.unseen][:COUNTED_FOLDERS]
         counts = ", ".join(phrase("email.tools.accounts.folder", folder=f.label, count=f.unseen)
-                           for f in folders[:6]) or phrase("email.tools.accounts.nothing_known")
+                           for f in counted) or phrase("email.tools.accounts.nothing_known")
+        if not args.folders and len(every) > len(counted):  # ce qu'elle ne voit pas, elle sait comment le voir
+            counts += phrase("email.tools.accounts.more", count=len(every) - len(counted))
         state = "" if a.ready else phrase("email.tools.accounts.not_ready")
         lines.append(phrase("email.tools.accounts.line", key=a.key, name=a.name, address=a.address, state=state,
                             voice=voice_word(a.voice), counts=counts))
+        if args.folders:
+            lines.append(_folders_line(a.key, every))
     return "\n".join(lines)
 
 

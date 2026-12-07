@@ -197,6 +197,20 @@ def test_a_search_finds_every_word_by_sender_too_and_says_how_far_it_goes(tmp_pa
     assert out["nobody"] == "Personne ne correspond dans ce que tu as relevé."
 
 
+def test_her_boxes_count_a_few_folders_and_name_them_all_when_asked(tmp_path):
+    async def scenario(kernel):
+        return {"short": await call(kernel, "email_accounts"),
+                "all": await call(kernel, "email_accounts", folders=True)}
+
+    out = live(tmp_path, scenario)
+    # la réception seule est relevée : les cinq autres dossiers, comptés, et comment les voir
+    assert out["short"].endswith(phrase("email.tools.accounts.more", count=5))
+    assert out["all"].splitlines()[-1] == phrase(
+        "email.tools.tidy.folders", account="perso",
+        folders="Réception (INBOX), Brouillons, Envoyés, Archives, Indésirables, Corbeille")
+    assert phrase("email.tools.accounts.more", count=5) not in out["all"]
+
+
 def test_a_list_and_a_search_keep_the_flagged_a_period_and_a_recipient(tmp_path):
     history = [old(10, "Devis signé", at_paris(2024, 3, 5, 9, 0), cc="Bob <bob@exemple.fr>"),
                old(11, "Relevé de mars", at_paris(2024, 3, 20, 9, 0)),

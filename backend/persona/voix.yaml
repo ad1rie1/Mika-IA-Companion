@@ -6456,6 +6456,9 @@ email:
       # L'outil email_accounts.
       description: "Tes boîtes aux lettres : leurs dossiers, ce qui n'est pas lu, comment tu y écris."
       label: Voir tes boîtes aux lettres et leurs dossiers
+      folders: >-
+        nommer tous les dossiers de chaque boîte, leur libellé et leur nom sur le serveur (pour y lister, chercher
+        ou ranger)
       none: Aucune boîte n'est configurée.
       # une boîte. {key}, {name}, {address} : la boîte ; {state} : not_ready, ou rien ; {voice} : email.voice_word ;
       # {counts} : folder, séparés par des virgules, ou nothing_known
@@ -6464,6 +6467,8 @@ email:
       # {folder} : le dossier ; {count} : ce qui n'y est pas lu
       folder: "{folder} : {count} non lu(s)"
       nothing_known: rien de connu encore
+      # derrière les dossiers comptés (avec son espace de tête). {count} : combien d'autres la boîte en a
+      more: " (et {count} autre(s) dossier(s) : folders=true les nomme tous)"
 
     list:
       # L'outil email_list.
