@@ -238,8 +238,9 @@ def _page(ctx: Any, port: Any, query: MailQuery, number: int, size: int) -> tupl
         return None
     pages = max(1, -(-got.total // got.size))
     several = len(port.accounts()) > 1
+    said = _triaged(ctx, got.items)
     lines = [_line(ctx, m, phrase("email.tools.list.box", account=m.account, folder=inert(m.folder, 60))
-                   if several else "") for m in got.items]
+                   if several else "", said) for m in got.items]
     if pages == 1:
         return lines, "", True
     if got.number < pages:
@@ -428,12 +429,22 @@ async def email_fetch(args: FetchArgs, ctx: Any) -> Any:
     return ToolResult(ok=reached, content="\n".join((*said, *head, *lines, *tail)))
 
 
-def _line(ctx: Any, m: Any, box: str = "") -> str:
+def _line(ctx: Any, m: Any, box: str = "", said: Mapping[str, str] | None = None) -> str:
     """Un mail dans une liste : sa référence, sa date, lu ou non, sa boîte, l'expéditeur et l'objet (cités), puis ce
-    que son tri en a jugé et ce qu'il porte."""
+    que son tri en a jugé, ce qu'il porte, et ce que son tri en a dit (``said`` : par référence, ``_triaged``)."""
+    summary = (said or {}).get(m.ref, "")
     return phrase("email.tools.list.line", ref=m.ref, when=when(ctx.frame, m.date), unread=_unread_mark(ctx, m),
                   box=box, sender=inert(m.sender, 200), subject=inert(m.subject, 200), marks=_marks(ctx, m),
-                  twin=_twin(m))
+                  twin=_twin(m), said=phrase("email.tools.list.said", summary=inert(summary, 300)) if summary else "")
+
+
+def _triaged(ctx: Any, items: Any) -> dict[str, str]:
+    """Ce que son tri a dit des mails d'une page (son résumé, à leur arrivée), lu en une fois ; un mail qu'il n'a pas
+    lu, ou dont le résumé a été oublié, n'y est pas."""
+    mails, store = ctx.frame.state("email").mails, ctx.ports.get("store")
+    refs = {m.ref: seen.gist_ref for m in items if (seen := mails.get(m.ref)) is not None and seen.gist_ref}
+    texts = store.content(list(refs.values())) if store is not None and refs else {}
+    return {ref: texts[r] for ref, r in refs.items() if texts.get(r)}
 
 
 def _marks(ctx: Any, m: Any) -> str:

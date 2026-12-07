@@ -97,16 +97,16 @@ async def call(kernel, tool: str, **args):
     return out if isinstance(out, str) else out.content
 
 
-def live(tmp_path, scenario, box_type=FakeMail, *, info=PERSO, remote=()):
-    """Sa boîte, quatre mails relevés et triés ; ``remote`` : ce que le serveur a en plus (son historique, ce qui
-    arrive)."""
+def live(tmp_path, scenario, box_type=FakeMail, *, info=PERSO, remote=(), respond=triage):
+    """Sa boîte, quatre mails relevés et triés (par ``respond``) ; ``remote`` : ce que le serveur a en plus (son
+    historique, ce qui arrive)."""
     box = box_type(boxes=[info], remote=list(remote))
     box.deliver(mail(1, "Facture de votre contrat EDF", "EDF <factures@edf.fr>", at_paris(2026, 10, 28, 9, 5),
                      attachments=(Attachment("facture.pdf", "application/pdf", 1200),)))
     box.deliver(mail(2, "Un café jeudi ?", ALICE, at_paris(2026, 10, 27, 22, 30), seen=True, answered=True))
     box.deliver(mail(3, "Compte rendu", "Bob <bob@exemple.fr>", at_paris(2026, 10, 12, 9, 14), flagged=True))
     box.deliver(mail(4, "Vieux souvenir", ALICE, at_paris(2025, 2, 3, 8, 0)))
-    kernel, clock, _, _ = build(tmp_path, triage, start=START, ports={"mail": box})
+    kernel, clock, _, _ = build(tmp_path, respond, start=START, ports={"mail": box})
     box.now = clock.now
 
     async def main():
@@ -151,6 +151,26 @@ def test_a_list_says_when_what_her_triage_judged_and_how_far_it_goes(tmp_path):
     assert [ref(1), ref(3), ref(4)] == [r for r in (ref(n) for n in range(1, 5)) if f"[{r}]" in out["unread"]]
     assert f"[{ref(1)}]" not in out["unread after"] and f"[{ref(3)}]" in out["unread after"]
     assert "Date : aujourd'hui 9 h 05" in out["read"]
+
+
+def test_a_listed_mail_says_what_her_triage_summed_up(tmp_path):
+    def summed_up(req: LLMRequest) -> LLMResponse:
+        if req.role == "triage" and "Facture" in str(req.messages[0].content):
+            return LLMResponse(json.dumps({"importance": 0.9, "resume": "85 €\nà payer avant le 15",
+                                           "reponse": False, "emotion": ""}))
+        return triage(req)
+
+    async def scenario(kernel):
+        return {"list": await call(kernel, "email_list", limit=2),
+                "search": await call(kernel, "email_search", query="facture")}
+
+    out = live(tmp_path, scenario, respond=summed_up)
+    line = next(t for t in out["list"].splitlines() if t.startswith(f"[{ref(1)}]"))
+    # derrière ce qu'il porte, sur sa ligne (une ligne : rien de ce qu'il dit ne la coupe)
+    assert line.endswith("(1 pièce(s) jointe(s)) — ton tri : 85 € à payer avant le 15")
+    assert f"[{ref(1)}]" in out["search"] and "— ton tri : 85 € à payer avant le 15" in out["search"]
+    # un mail dont le tri n'a rien résumé : rien de plus
+    assert "ton tri" not in next(t for t in out["list"].splitlines() if t.startswith(f"[{ref(2)}]"))
 
 
 def test_a_search_finds_every_word_by_sender_too_and_says_how_far_it_goes(tmp_path):

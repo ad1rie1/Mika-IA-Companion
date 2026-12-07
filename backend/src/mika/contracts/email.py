@@ -57,6 +57,9 @@ class MailNoticed(Signal):
     #: dossier (son nom sur le serveur ; le geste suit l'événement)
     alert: bool = False
     file_to: str = ""
+    #: ce que son tri en a dit, seul (``summary`` le porte derrière l'expéditeur et l'objet) : la ligne d'une liste le
+    #: montre ; aucun sans tri, ni dans les journaux d'avant
+    gist: Content | None = None
 
 
 class MailSent(Signal):
@@ -92,7 +95,8 @@ class DraftAsked(Payload):
     about: tuple[str, ...] = ()
 
 
-NOTICED = event_type("email.noticed", OWNER, MailNoticed, public=True, content=("summary",), subjects=("about",))
+NOTICED = event_type("email.noticed", OWNER, MailNoticed, public=True, content=("summary", "gist"),
+                     subjects=("about",))
 SENT = event_type("email.sent", OWNER, MailSent, public=True, content=("summary",), subjects=("about",))
 DRAFT_ASKED = event_type("email.draft_asked", OWNER, DraftAsked, public=True, content=("instruction",),
                          subjects=("about",))

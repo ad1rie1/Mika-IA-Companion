@@ -211,6 +211,8 @@ class Seen:
     #: ce que les consignes de tri de sa boîte en ont fait (ADR 0243) : prévenir ; le ranger dans ce dossier
     alert: bool = False
     file_to: str = ""
+    #: ce que son tri en a dit, seul (``MailNoticed.gist``) ; vide : rien
+    gist_ref: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -329,7 +331,8 @@ def _noticed(s: EmailState, e, cx) -> EmailState:
     d = e.data
     mails = s.mails.set(d.mail, Seen(e.seq, d.sender, d.address, d.importance, d.needs_reply, e.at,
                                      d.summary.ref or "", account=d.account, folder=d.folder, triage=d.triage,
-                                     alert=d.alert, file_to=d.file_to))
+                                     alert=d.alert, file_to=d.file_to,
+                                     gist_ref=(d.gist.ref or "") if d.gist is not None else ""))
     return replace(s, mails=_pruned(mails, KEEP, lambda kv: kv[1].seq))
 
 

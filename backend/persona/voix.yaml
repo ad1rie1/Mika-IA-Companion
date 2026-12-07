@@ -6469,7 +6469,7 @@ email:
       # L'outil email_list.
       description: >-
         Lister les mails d'une boîte ou d'un dossier, du plus récent au plus ancien, page par page : leur date, ce que
-        ton tri en a jugé (important, attend une réponse), répondu ou non, leurs pièces jointes. Seulement les non-lus,
+        ton tri en a jugé (important, attend une réponse, son résumé), répondu ou non, leurs pièces jointes. Seulement les non-lus,
         les suivis, une période ou un destinataire, si tu veux. Seulement ce qui est gardé ici : pour plus ancien,
         email_search demande au serveur ; pour ce qui vient d'arriver, email_fetch.
       label: Lister les mails de tes boîtes
@@ -6480,8 +6480,11 @@ email:
       empty: Ta boîte est vide.
       # un mail. {ref} : sa référence ; {when} : email.tools.when ; {unread} : email.tools.unread, ou rien ; {box} :
       # box, ou rien ; {sender} : l'expéditeur ; {subject} : l'objet ; {marks} : email.tools.marks (et
-      # email.unread.important, email.unread.needs_reply), ou rien ; {twin} : email.tools.twin, ou rien
-      line: "[{ref}] {when} · {unread}{box}de {sender} : « {subject} »{marks}{twin}"
+      # email.unread.important, email.unread.needs_reply), ou rien ; {twin} : email.tools.twin, ou rien ; {said} :
+      # said, ou rien
+      line: "[{ref}] {when} · {unread}{box}de {sender} : « {subject} »{marks}{twin}{said}"
+      # ce que son tri en a dit à son arrivée (avec son tiret de tête). {summary} : son résumé
+      said: " — ton tri : {summary}"
       # quand elle a plusieurs boîtes (avec son espace de fin). {account} : la boîte ; {folder} : le dossier
       box: "({account}/{folder}) "
       sent_header: "Partis récemment de ta boîte :"

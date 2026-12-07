@@ -225,7 +225,10 @@ class Poll:
                 sensitivity=int(Sensitivity.PERSONAL), bundle=BUNDLE, mail=m.ref,
                 sender=m.sender[:200], address=m.address, importance=importance,
                 needs_reply=bool(triage["reponse"]) and not m.bulk, account=m.account, folder=m.folder,
-                triage=how, alert=alert, file_to=file_to, about=tuple(h for h in (c.address_handle(m.address),) if h), dedupe_key=f"mail:{m.ref}"))
+                triage=how, alert=alert, file_to=file_to,
+                gist=Content.of(inert(triage["resume"], 300), level=int(Sensitivity.PERSONAL)) if triage["resume"]
+                else None,
+                about=tuple(h for h in (c.address_handle(m.address),) if h), dedupe_key=f"mail:{m.ref}"))
             # déjà lu (ou répondu) ailleurs avant ce relevé : elle sait qu'il est arrivé, mais il n'est ni
             # à annoncer, ni à préparer, ni à montrer comme non lu
             if m.seen or m.answered:

@@ -76,8 +76,9 @@ des réponses et envoie.
 ## Ses outils
 
 - **Lire** (`email_accounts`, `email_list`, `email_read`, `email_contacts`) : le cache, page par page, avec ce que
-  le tri a jugé (ADR 0168). Un long mail se lit aussi page par page, relu sur le serveur s'il n'est gardé ici qu'en
-  partie.
+  le tri a jugé (ADR 0168) et, sur la ligne d'un mail listé, ce qu'il en a résumé (`MailNoticed.gist`, à part de
+  la ligne remarquée qui le porte déjà). Un long mail se lit aussi page par page, relu sur le serveur s'il n'est
+  gardé ici qu'en partie.
 - **Chercher** (`email_search`) : le cache, puis le serveur pour ce qui manque, sauf pour une boîte gardée en
   entier ici. Une liste et une recherche filtrent de même les suivis, une période (des jours entiers, au fuseau où
   ses listes datent les mails) et un destinataire (« À » ou copie, chaque mot dans un même destinataire) ; le
