@@ -69,10 +69,14 @@ peut entendre.
 - Un lien entre deux personnes n'a pas de texte à lui : ses mots sont la croyance qui le porte. Le graphe de
   `social` n'en est que l'index (`docs/moteur/facultes/social.md`).
 - Dans le rappel (`recall.tied_beliefs`), ce qui dit un lien de qui parle (les siens, dits par lui) ou d'une personne
-  nommée ne dort pas, et quelques-uns reviennent d'office, en plus du plafond ; ce qui concerne deux personnes
-  nommées ensemble passe devant. Tout passe par le verdict : revenir d'office n'ouvre rien.
-- Une personne nommée se retrouve par le registre (`recall.registered`) ; ce qui revient d'elle se relit entier, avec
-  ses témoignages (`hearing.items_by_id`) — sans eux, le ressenti qu'un témoin a confié passerait par un autre.
+  nommée ne dort pas, et quelques-uns reviennent d'office ; ce qui concerne deux personnes nommées ensemble passe
+  devant (`recall.between_named`) ; les uns et les autres en plus du plafond. Tout passe par le verdict : revenir
+  d'office n'ouvre rien, et d'une même paire revient le dernier dit qui peut se dire ici.
+- Rien ne revient d'office dans le dos de qui parle (`recall.behind_their_back`) : ce qui le concerne — pour le
+  verdict, le registre ou une présomption — sans qu'il l'ait dit ni entendu.
+- Une personne nommée se retrouve par le registre, dans le rappel (`recall.registered`) comme dans la relecture
+  (`shown.known_beliefs`) ; ce qui revient d'elle se relit entier, avec ses témoignages (`hearing.items_by_id`) —
+  sans eux, le ressenti qu'un témoin a confié passerait par un autre.
 
 ## Ce qu'elle lit, la nuit (ADR 0085, 0110, 0127, 0128)
 

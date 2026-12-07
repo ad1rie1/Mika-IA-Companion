@@ -167,10 +167,6 @@ _NAMED_PEOPLE = 2
 #: ce qui dit un lien de qui parle ou d'une personne nommée (qui elle est pour qui), rendu d'office, au plus tant
 #: par personne
 _LINKS_SHOWN = 3
-#: … parmi au plus tant de liens relus du graphe, les derniers dits
-_LINKS_READ = 64
-#: les sortes de lien qui disent qui quelqu'un est pour un autre — sa famille, son couple : elles passent d'abord
-_DEFINING = ("family", "partner")
 
 
 # ── Ce que le rappel rend ─────────────────────────────────────────────────
@@ -434,23 +430,36 @@ def _held_about(frame: Frame, store: Any, p: MemoryParams, *where: Any) -> list[
     return [whole[i] for i in chosen if i in whole]
 
 
-def between_named(frame: Frame, store: Any, named: Mapping[str, tuple[str, ...]], p: MemoryParams) -> list[Item]:
+def between_named(frame: Frame, store: Any, named: Mapping[str, tuple[str, ...]], p: MemoryParams,
+                  person: str | None, memo: dict[str, str]) -> list[Item]:
     """Ce qui concerne à la fois deux personnes nommées (ADR 0357) : « ça en est où entre Karim et Léa ? » parle
     d'eux deux — les fleurs qu'il lui a offertes —, pas de ce que chacun a de plus important. Quelques éléments par
-    paire ; le rappel les passe devant, sous ses règles habituelles (le sommeil, les verdicts)."""
+    paire ; le rappel les passe devant, sous ses règles habituelles (le sommeil, les verdicts).
+
+    Passer devant, c'est revenir d'office : sous les clés reliées de chacun seulement (pas une mention qu'on présume
+    être lui, ADR 0075), et jamais ce qui se serait dit dans le dos de qui parle (``behind_their_back``)."""
+    kept = {who: tuple(k for k in keys if registered(frame, k, memo) == who) for who, keys in named.items()}
     out: list[Item] = []
-    for (_, mine), (_, theirs) in combinations(named.items(), 2):
+    for (_, mine), (_, theirs) in combinations(kept.items(), 2):
         if mine and theirs:
-            out += _held_about(frame, store, p, about_any(mine), about_any(theirs))
+            out += [item for item in _held_about(frame, store, p, about_any(mine), about_any(theirs))
+                    if not behind_their_back(frame, item, person, memo)]
     return out
 
 
-def _knows(frame: Frame, item: Item, person: str | None, memo: dict[str, str]) -> bool:
-    """La personne a-t-elle dit ou entendu cet élément elle-même (l'un de ses témoignages compris) ?"""
+def behind_their_back(frame: Frame, item: Item, person: str | None, memo: dict[str, str]) -> bool:
+    """L'élément concerne-t-il qui parle sans qu'il l'ait dit ni entendu lui-même ? Le lui ramener d'office serait
+    lui dire qu'on a parlé de lui (ADR 0357). « Le concerne » se lit au plus large : par le verdict, par le registre
+    (une clé du téléphone qu'on lui a reliée) et par la présomption (une mention qu'on présume être lui, ADR 0075) —
+    ici on retient, on n'ouvre rien. « Dit ou entendu » : l'un de ses témoignages compris."""
     if person is None:
         return False
+    me = {person, registered(frame, person, memo)}
+    subjects = (*item.about, *((item.holder,) if item.holder else ()))
+    if not any(registered(frame, k, memo) in me or presumed_of(frame, k, memo) in me for k in subjects):
+        return False
     keys = {*item.told_by, *item.heard_by, *(k for t in item.testimonies for k in (*t.told_by, *t.heard_by))}
-    return person in canon(frame, tuple(sorted(keys)), memo)
+    return not any(registered(frame, k, memo) in me for k in keys)
 
 
 def tied_beliefs(frame: Frame, store: Any, named: Mapping[str, tuple[str, ...]], person: str | None,
@@ -463,12 +472,14 @@ def tied_beliefs(frame: Frame, store: Any, named: Mapping[str, tuple[str, ...]],
     - De qui parle : seulement les liens qu'il a dits lui-même (« le petit », « mon ex » ne nomment personne).
     - D'une personne nommée : ses liens, sous ses clés reliées — une mention seulement présumée la désigner n'en
       est pas (ADR 0075 : y penser, jamais la traiter comme elle).
-    - Jamais d'office ce qui concerne qui parle sans qu'il l'ait dit ou entendu : nommer Karim devant Léa ne lui
-      ramène pas ce que Sam a raconté d'eux deux (le rappel ordinaire en décide, sous le verdict).
+    - Jamais d'office ce qui se serait dit dans le dos de qui parle (``behind_their_back``) : nommer Karim devant
+      Léa ne lui ramène pas ce que Sam a raconté d'eux deux (le rappel ordinaire en décide, sous le verdict).
     - L'ordre : ce qui relie à une autre personne présente (nommée, ou qui parle), puis la famille et le couple (qui
-      quelqu'un est pour un autre), puis le plus récent ; pour une même paire et une même sorte, le dernier dit.
+      quelqu'un est pour un autre), puis le plus récent.
+    - Pour une même paire et une même sorte, le dernier dit *qui peut se dire ici* : ce qu'un autre a confié depuis
+      ne fait pas taire ce que la personne a dit elle-même.
 
-    Le rappel les passe par les verdicts habituels : revenir d'office n'ouvre rien."""
+    Le rappel les repasse par les verdicts habituels : revenir d'office n'ouvre rien."""
     people: dict[str, tuple[str, ...]] = {}
     if person is not None and is_identifiable(person):
         people[person] = identity_c.own_keys(frame.get, person)
@@ -481,33 +492,34 @@ def tied_beliefs(frame: Frame, store: Any, named: Mapping[str, tuple[str, ...]],
         if not keys:
             continue
         rows = store.query_mind(social_c.links_touching(keys).order_by(t.c.item.desc(), t.c.subject, t.c.key)
-                                .limit(_LINKS_READ))
+                                .limit(social_c.LINKS_READ))
         edges = [(str(subject), social_c.known_relation(payload)) for subject, _item, payload in rows]
+        if who == person:  # avant de rien relire : ce que d'autres ont dit de ses liens ne compte pas dans la borne
+            edges = [(subject, edge) for subject, edge in edges if person in canon(frame, edge.told_by, memo)]
         whole = items_by_id(store, sorted({edge.item for _, edge in edges}))
-        mine = set(keys)
-        present = {person, *named} - {who, None}
-        latest: dict[tuple[str, str], tuple[int, int]] = {}
-        order: dict[int, tuple[bool, bool, int, int]] = {}
+        mine, selves = set(keys), {who, registered(frame, who, memo)}
+        present = {person, *named} - selves - {None}
+        ranked: list[tuple[tuple[bool, bool, int, int], tuple[str, str], Item]] = []
         for subject, edge in edges:
             item = whole.get(edge.item)
             if item is None or item.kind != c.BELIEF or item.status != c.ACTIVE_STATUS:
                 continue  # la croyance ne tient plus : le lien ne dit plus rien
-            if who == person:
-                if person not in canon(frame, edge.told_by, memo):
-                    continue
-            elif person in canon(frame, item.about, memo) and not _knows(frame, item, person, memo):
-                continue
-            awake.add(item.id)
             far = registered(frame, edge.other if subject in mine else subject, memo)
-            pair = (far, edge.kind)
-            if latest.get(pair, (-1, -1)) > (edge.at, item.id):
-                continue  # la même paire, la même sorte, dit plus récemment ailleurs
-            latest[pair] = (edge.at, item.id)
-            rank_ = (far not in present, edge.kind not in _DEFINING, -edge.at, -item.id)
-            order[item.id] = min(order.get(item.id, rank_), rank_)
-        current = {i for _at, i in latest.values()}
-        for i in sorted((i for i in order if i in current), key=lambda i: order[i])[:_LINKS_SHOWN]:
-            first.setdefault(i, whole[i])
+            if far in selves or behind_their_back(frame, item, person, memo):
+                continue  # deux clés d'une même personne ne font pas un lien ; rien dans le dos de qui parle
+            awake.add(item.id)
+            ranked.append(((far not in present, edge.kind not in social_c.DEFINING, -edge.at, -item.id),
+                           (far, edge.kind), item))
+        taken: set[tuple[str, str]] = set()
+        picked: set[int] = set()
+        for _rank, pair, item in sorted(ranked, key=lambda r: r[0]):
+            if pair in taken or not verdict_of(frame, item, person, frame.audience, memo, store).ok:
+                continue  # la même paire, la même sorte, dit plus récemment ailleurs — ou qui ne peut pas se dire ici
+            taken.add(pair)
+            picked.add(item.id)
+            first.setdefault(item.id, item)
+            if len(picked) == _LINKS_SHOWN:
+                break
     return list(first.values()), awake
 
 
@@ -760,7 +772,7 @@ async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Rec
     # quelques-uns reviennent d'office ; avec ce qui concerne deux personnes nommées ensemble, ils passent devant,
     # sans prendre la place de ce que la question réveille (ADR 0357)
     tied, awake = tied_beliefs(frame, store, named, person, memo) if searching or named else ([], set())
-    first = {item.id: item for item in (*tied, *between_named(frame, store, named, p))}
+    first = {item.id: item for item in (*tied, *between_named(frame, store, named, p, person, memo))}
     for item in first.values():
         found.setdefault(item.id, item)
         candidates[item.id] = max(candidates.get(item.id, 0.0), p.recall_floor)

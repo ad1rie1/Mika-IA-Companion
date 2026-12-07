@@ -434,3 +434,46 @@ def test_her_circle_drops_a_tie_whose_belief_was_denied(world):  # noqa: F811
     assert "hugo" in circle() and "karim" in circle()
     client.portal.call(deny)
     assert "hugo" in circle() and "karim" not in circle()
+
+
+def test_her_circle_leaves_out_a_tie_whose_belief_is_no_longer_held(world):  # noqa: F811
+    """Le graphe peut garder un lien dont sa mémoire ne tient plus la croyance : « Adrien travaille avec Karim » est
+    remplacée, puis quelqu'un la redit — le témoignage repose le lien sous l'ancienne, qui reste remplacée. L'entourage
+    ne montre que ce que sa mémoire tient encore (ADR 0357)."""
+    client, live, _ = world
+    bootstrap(client)
+    hugo, karim = "name:salon:hugo", "name:salon:karim"
+    t = social_c.relations_table()
+    works = memory_c.Relation(subject="user_1", other=karim, kind="colleague", status="active")
+
+    def circle() -> str:
+        text = html.unescape(client.get(PAGE).text)
+        found = re.search(r'<ul class="person-circle">.*?</ul>', text, re.S)
+        return found.group().lower() if found else ""
+
+    def tied_to(other: str) -> list[int]:
+        return [int(i) for (i,) in live.kernel.mind.store.query_mind(select(t.c.item).where(t.c.other == other))]
+
+    async def learn():
+        await live.kernel.mind.append([
+            memory_c.BELIEVED.draft(text=Content.of("Adrien a un fils, Hugo."), about=("user_1", hugo),
+                                    told_by=("user_1",), relations=(memory_c.Relation(
+                                        subject="user_1", other=hugo, kind="family", status="active"),)),
+            memory_c.BELIEVED.draft(text=Content.of("Adrien travaille avec Karim."), about=("user_1", karim),
+                                    told_by=("user_1",), relations=(works,))],
+            emitter="memory", origin=Origin.GENESIS, correlation="test-entourage")
+
+    async def replace_then_retell(old: int):
+        await live.kernel.mind.append([memory_c.BELIEVED.draft(
+            text=Content.of("Adrien a changé de travail en novembre."), about=("user_1",), told_by=("user_1",),
+            replaces=old)], emitter="memory", origin=Origin.GENESIS, correlation="test-entourage")
+        await live.kernel.mind.append([memory_c.ATTESTED.draft(item=old, told_by=("user_2",), about=("user_1", karim),
+                                                               relations=(works,))],
+                                      emitter="memory", origin=Origin.GENESIS, correlation="test-entourage")
+
+    client.portal.call(learn)
+    (old,) = tied_to(karim)
+    assert "karim" in circle()
+    client.portal.call(replace_then_retell, old)
+    assert tied_to(karim) == [old], "le graphe a repris le lien, sous la croyance remplacée"
+    assert "hugo" in circle() and "karim" not in circle()

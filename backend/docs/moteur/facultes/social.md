@@ -16,12 +16,13 @@ Les rythmes de contact, les profils, la proximité, la réciprocité ; saluer, r
   une de ses notes la dit (ADR 0055, 0153).
 - **La confidence d'autrui ne va qu'à une proche liée à la personne** (`social.ties`).
 - **Le graphe des liens est l'index de sa mémoire** (ADR 0357) : un lien vient d'une croyance, qui en porte les mots,
-  et ne lui survit pas — remplacée, démentie ou écartée la nuit, elle emporte ses liens (`contracts.social.untied`),
-  dans l'état comme dans la table. Aucun texte libre sur un lien.
-- **Qui lit les liens de quelqu'un** (le rappel, la relecture, l'annuaire, la console) passe par
+  et ne lui survit pas — remplacée (`replaces`), démentie ou écartée la nuit (`contracts.social.untied`), elle
+  emporte ses liens, dans l'état comme dans la table. Aucun texte libre sur un lien. Un lien n'a qu'une croyance
+  qui le porte : la dernière qui le dit, par témoin.
+- **Qui lit ce qu'elle sait des liens de quelqu'un** (le rappel, la relecture, l'annuaire, la console) passe par
   `contracts.social.links_touching` : le graphe durable, dans les deux sens, par les clés du registre, puis la
-  croyance relue dans sa mémoire. L'état de `social` n'est qu'un cache borné, rechargé à la rencontre : il ne sert
-  qu'à `social.ties`.
+  croyance relue dans sa mémoire, qui doit la tenir encore. L'état de `social` n'est qu'un cache borné, rechargé à
+  la rencontre (`archive.recall_relations`) : il ne sert qu'à `social.ties`.
 - **Ses gestes suivent le lien** par des tables par proximité (ADR 0150) ; une rancune fait reculer l'ordinaire, sans
   veto.
 - **« CE QUI VOUS LIE » dit le lien, une seule fois, jamais la conduite qui irait avec** (ADR 0154).

@@ -15,7 +15,7 @@ ne tient pas (``Shown.shrunk``, ``extract_request``) ; les messages, eux, ne le 
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -48,10 +48,8 @@ from mika.vocab.words import WORD
 KNOWN_SHOWN = 8
 #: … et à leur suite, ce qui dit un lien de ses personnes ou de quelqu'un qu'on y nomme (ADR 0357), au plus
 LINKS_KNOWN = 4
-#: … parmi au plus tant de liens relus du graphe, les derniers dits
-LINKS_READ = 64
-#: les sortes de lien qui disent qui quelqu'un est pour un autre : « mon ex », « le petit », « sa mère »
-DEFINING = ("family", "partner")
+#: … parmi au plus tant de croyances relues, les mieux placées de celles qui disent un lien
+LINKS_TRIED = 64
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,7 +90,12 @@ async def shown_of(frame: Frame, store: Any, state: MemoryState, vectors: Any, c
     # ses personnes telles qu'on leur parle : leurs clés sans celles du téléphone (ADR 0351) — ce qu'un téléphone a
     # montré de quelqu'un ne se recopie pas dans ce qu'il a dit lui-même
     theirs = sorted({k for person in conv.persons for k in (person, *identity_c.own_keys(frame.get, person))})
-    return Shown(known=await known_beliefs(store, vectors, conv, people, directory, theirs),
+
+    def registry(key: str) -> tuple[str, ...]:
+        """Toutes les clés de la personne du registre que cette clé désigne (ADR 0351)."""
+        return tuple(frame.get(identity_c.KEYS(key)) or (key,))
+
+    return Shown(known=await known_beliefs(store, vectors, conv, people, directory, theirs, registry),
                  promises=_promises(frame, store, state, conv) if promises else [],
                  situations=_situations(frame, store, state, conv, labels), moments=moments, ended=ended,
                  passed=passed, upcoming=upcoming, gone=gone, past=past, foreseen=foreseen)
@@ -118,7 +121,8 @@ def extract_request(conv: Conversation, frame: Frame, state: MemoryState, shown:
 
 
 async def known_beliefs(store: Any, vectors: Any, conv: Conversation, people: People,
-                        directory: dict[str, tuple[str, ...]], theirs: Sequence[str] = ()) -> list[tuple[int, str]]:
+                        directory: dict[str, tuple[str, ...]], theirs: Sequence[str] = (),
+                        registry: Callable[[str], Sequence[str]] | None = None) -> list[tuple[int, str]]:
     """Ce qu'elle sait déjà et qui touche cette conversation : ses
     personnes, ou quelqu'un qu'on y nomme — jamais ce que d'autres ont
     confié au-delà de l'anodin (le modèle pourrait le recopier ici). Pour
@@ -128,7 +132,9 @@ async def known_beliefs(store: Any, vectors: Any, conv: Conversation, people: Pe
     D'abord ce qui se rapproche de ce qui s'est dit (c'est ce qu'une correction ou un « garde-le pour toi » doit
     pouvoir désigner), puis ce qui dit un lien de ses personnes (``theirs`` : leurs clés) ou de quelqu'un qu'on y
     nomme (ADR 0357) : « mon ex », « le petit », « sa mère » ne ressemblent à aucune phrase, et désignent quelqu'un
-    qu'elle connaît. Sous le même filtre, et coupés les premiers quand l'appel ne tient pas (``Shown.shrunk``)."""
+    qu'elle connaît. Quelqu'un qu'on y nomme se lit par le registre (``registry`` : toutes les clés de sa personne) —
+    un lien rangé sous un nom dont on lui a parlé ailleurs, relié depuis, est le sien. Sous le même filtre, et coupés
+    les premiers quand l'appel ne tient pas (``Shown.shrunk``)."""
     text = " ".join(ln.text for ln in conv.lines)[-2000:]
     if not text.strip():
         return []
@@ -137,7 +143,10 @@ async def known_beliefs(store: Any, vectors: Any, conv: Conversation, people: Pe
     named = {k for w in said for k in directory.get(w, ()) if len(directory.get(w, ())) == 1}
     hits = await vectors.search(text, KNOWN_SHOWN * 2, kinds={c.BELIEF}) if vectors is not None else []
     near = [k for k, _ in hits]
-    ties = _tie_ids(store, {*theirs, *named, *people.resolve(sorted(w for w in said if len(w) >= 3))})
+    spoken_of = {*named, *people.resolve(sorted(w for w in said if len(w) >= 3))}
+    if registry is not None:
+        spoken_of |= {k for key in sorted(spoken_of) for k in registry(key)}
+    ties = _tie_ids(store, {*theirs, *spoken_of})
     ids = sorted({*near, *ties})
     if not ids:
         return []
@@ -182,7 +191,8 @@ async def known_beliefs(store: Any, vectors: Any, conv: Conversation, people: Pe
 
 def _tie_ids(store: Any, keys: set[str]) -> list[int]:
     """Les croyances qui disent un lien de l'une de ces clés (``social.links_touching``), dans l'ordre où les montrer :
-    ce qui relie deux d'entre elles, puis la famille et le couple, puis le dernier dit."""
+    ce qui relie deux d'entre elles, puis la famille et le couple, puis le dernier dit. Les mieux placées seulement
+    (``LINKS_TRIED``) : la relecture n'en montre que quelques-unes."""
     if not keys:
         return []
     t = social_c.relations_table()
@@ -190,13 +200,13 @@ def _tie_ids(store: Any, keys: set[str]) -> list[int]:
     order: dict[int, tuple[bool, bool, int, int]] = {}
     for chunk in batches(sorted(bounded)):
         rows = store.query_mind(social_c.links_touching(chunk).order_by(t.c.item.desc(), t.c.subject, t.c.key)
-                                .limit(LINKS_READ))
+                                .limit(social_c.LINKS_READ))
         for subject, item, payload in rows:
             edge = social_c.known_relation(payload)
             both = handle_key(str(subject)) in bounded and handle_key(edge.other) in bounded
-            rank = (not both, edge.kind not in DEFINING, -edge.at, -int(item))
+            rank = (not both, edge.kind not in social_c.DEFINING, -edge.at, -int(item))
             order[int(item)] = min(order.get(int(item), rank), rank)
-    return sorted(order, key=lambda i: order[i])
+    return sorted(order, key=lambda i: order[i])[:LINKS_TRIED]
 
 
 def _promises(frame: Frame, store: Any, state: MemoryState,

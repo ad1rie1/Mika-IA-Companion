@@ -322,6 +322,14 @@ def relations_table(sfx: str = "") -> Table:
     )
 
 
+#: Les sortes de lien qui disent qui quelqu'un est pour un autre — sa famille, son couple (« le petit », « mon ex »,
+#: « sa mère ») : qui montre quelques liens d'une personne les passe d'abord (ADR 0357).
+DEFINING = ("family", "partner")
+#: Au plus tant de liens relus du graphe pour une personne, les derniers dits. Large : la borne tombe avant les
+#: filtres de qui lit, et un lien de famille dit il y a longtemps ne doit pas sortir sous des liens plus récents.
+LINKS_READ = 512
+
+
 def links_touching(keys: Iterable[str]) -> Select[Any]:
     """Les liens du graphe qui touchent l'une de ces clés, dans un sens ou dans l'autre (ADR 0357) : ``SELECT subject,
     item, payload`` — le lien se relit de sa charge utile (``known_relation``). ``item`` est l'élément de sa mémoire

@@ -20,11 +20,13 @@ from typing import Any
 from mika.contracts import memory as mc
 from mika.contracts import social as sc
 from mika.faculties.memory.conversation import Conversation, Line
-from mika.faculties.memory.recall import tied_beliefs
+from mika.faculties.memory.params import MemoryParams
+from mika.faculties.memory.recall import between_named, tied_beliefs
 from mika.faculties.memory.shown import KNOWN_SHOWN, known_beliefs
 from mika.faculties.memory.speakers import People, mention_scope
 from mika.kernel.clock import DAY
 from mika.kernel.events import Content, Origin
+from mika.kernel.frame import Audience
 from mika.ports.vectors import VectorItem
 from mika.sim.clock import run_virtual
 from tests.fixtures.memory import Script, chat, section
@@ -219,6 +221,100 @@ def test_a_mention_only_presumed_to_be_someone_gives_no_tie_unasked():
     db.conn.close()
 
 
+#: ce qu'un téléphone a montré d'Alice, et une autre clé de Karim, que le registre leur relie
+PHONE, KARIM_TOO = "phone:user_3:alice", f"name:{mention_scope('private:user_5')}:karim"
+
+
+class Registered(Frame):
+    """Le cadre de test, avec un registre : une clé du téléphone reliée à Alice (``user_2``), deux clés pour Karim.
+    Le verdict, lui, ne les suit pas (``identity.person`` rend la clé)."""
+
+    def get(self, key):
+        if key.name == "identity.known":
+            return {PHONE: SAM, KARIM_TOO: KARIM}.get(key.arg, key.arg)
+        return super().get(key)
+
+
+def test_what_was_said_of_the_listener_under_a_key_the_registry_ties_to_them_stays_back():
+    """Bob a raconté « Karim est l'ex d'Alice », Alice rangée sous ce que son téléphone a montré d'elle. Alice nomme
+    Karim : la clé n'est pas elle pour le verdict, mais c'est d'elle qu'on a parlé — rien d'office."""
+    db = Store()
+    tie(db, 1, "Karim est l'ex d'Alice.", KARIM, PHONE, "partner", BOB, status="ended")
+    assert unasked(db, {KARIM: (KARIM,)}, SAM, Registered()) == ([], set())
+    assert unasked(db, {KARIM: (KARIM,)}, SAM) == ([1], {1}), "contrôle : sans le registre, la clé n'est personne"
+    db.conn.close()
+
+
+def test_what_was_said_of_someone_presumed_to_be_the_listener_stays_back():
+    """Bob a raconté que Karim s'est disputé avec « Alice », qu'elle présume être l'Alice qu'elle connaît (ADR 0075).
+    Alice nomme Karim : présumer suffit à retenir — on ne lui ramène pas d'office ce qui se serait dit d'elle."""
+    db = Store()
+    tie(db, 1, "Karim s'est disputé avec Alice.", KARIM, MENTION, "hostile", BOB)
+    assert unasked(db, {KARIM: (KARIM,)}, "user_2", Presuming()) == ([], set())
+    assert unasked(db, {KARIM: (KARIM,)}, "user_5", Presuming()) == ([1], {1}), "devant une autre, si"
+    db.conn.close()
+
+
+def test_two_keys_of_one_person_are_not_a_tie():
+    db = Store()
+    tie(db, 1, "Karim, c'est Karim de l'asso.", KARIM, KARIM_TOO, "acquaintance", BOB)
+    assert unasked(db, {KARIM: (KARIM, KARIM_TOO)}, "user_5", Registered()) == ([], set())
+    db.conn.close()
+
+
+def test_what_someone_else_confided_since_does_not_silence_what_the_listener_said_themselves():
+    """Alice a dit « Karim et Léa sont en couple ». Depuis, Bob a confié en secret qu'ils sont séparés. Alice nomme
+    Karim : le dernier dit ne peut pas se dire ici ; ce qu'elle a dit elle-même revient, pas rien."""
+    db = Store()
+    tie(db, 1, "Karim et Léa sont en couple.", KARIM, LEA, "partner", SAM)
+    db.put(mc.BELIEVED.draft(text=Content.of("Karim et Léa sont séparés."), about=(KARIM, LEA), told_by=(BOB,),
+                             heard_by=(BOB,), sensitivity=3, secret=True,
+                             relations=(mc.Relation(subject=KARIM, other=LEA, kind="partner", status="ended"),)),
+           2, 2 * DAY)
+    assert unasked(db, {KARIM: (KARIM,)}, SAM) == ([1], {1, 2})
+    assert unasked(db, {KARIM: (KARIM,)}, BOB, Frame(Audience(persons=(BOB,), public=False, level=1, witness_level=2,
+                                                              private_ok=True))) == ([2], {1, 2}), "à Bob : le sien"
+    db.conn.close()
+
+
+def test_a_family_tie_said_long_ago_is_not_lost_under_newer_ties():
+    """Soixante-dix liens plus récents, racontés par d'autres : celui qu'Alice a dit elle-même il y a longtemps reste
+    de ceux qui reviennent quand elle parle (la borne de lecture tombe avant les filtres)."""
+    db = Store()
+    tie(db, 1, "Alice a un fils, Hugo.", SAM, HUGO, "family", SAM)
+    for n in range(2, 72):
+        tie(db, n, f"Alice connaît le voisin numéro {n}.", SAM, f"name:{HERE}:voisin{n}", "acquaintance", BOB)
+    assert unasked(db, {}, SAM) == ([1], {1})
+    db.conn.close()
+
+
+def pairs(db: Store, named: dict[str, tuple[str, ...]], person: str, frame: Any = None) -> list[int]:
+    return [item.id for item in between_named(frame or Frame(), db, named, MemoryParams(), person, {})]
+
+
+def test_what_concerns_two_named_people_never_comes_first_behind_the_listener_s_back():
+    """Inès a raconté « Karim et Léa se sont disputés à cause d'Alice ». Alice demande des nouvelles de Karim et
+    Léa : passer devant, c'est revenir d'office — pas ce qui s'est dit d'elle sans elle. Devant Inès, si."""
+    db = Store()
+    db.put(mc.BELIEVED.draft(text=Content.of("Karim et Léa se sont disputés à cause d'Alice."),
+                             about=(KARIM, LEA, SAM), told_by=("user_5",), heard_by=("user_5",)), 1)
+    named = {KARIM: (KARIM,), LEA: (LEA,)}
+    assert pairs(db, named, SAM) == []
+    assert pairs(db, named, "user_5") == [1]
+    db.conn.close()
+
+
+def test_a_mention_only_presumed_to_be_someone_does_not_pair_them():
+    """« Alice » dont Bob a parlé, présumée être Alice : ce qui la concerne avec Karim n'est pas « ce qui concerne
+    Alice et Karim » — elle y pense par le rappel ordinaire, avec son doute, pas d'office."""
+    db = Store()
+    db.put(mc.BELIEVED.draft(text=Content.of("Alice et Karim montent un projet."), about=(MENTION, KARIM),
+                             told_by=(BOB,), heard_by=(BOB,)), 1)
+    assert pairs(db, {"user_2": (MENTION,), KARIM: (KARIM,)}, "user_5", Presuming()) == []
+    assert pairs(db, {MENTION: (MENTION,), KARIM: (KARIM,)}, "user_5") == [1], "contrôle : la mention elle-même"
+    db.conn.close()
+
+
 def test_the_graph_reads_a_tie_from_either_end():
     """Le contrat du graphe : un lien se lit par son sujet comme par l'autre, avec l'élément d'où il vient."""
     db = Store()
@@ -303,11 +399,12 @@ def test_what_concerns_two_named_people_still_sleeps(tmp_path):
 
 
 async def reread(db: Store, lines: tuple[Line, ...], *, room: str | None = None, vectors: Any = None,
-                 theirs: tuple[str, ...] = (SAM,)) -> list[int]:
+                 theirs: tuple[str, ...] = (SAM,), directory: dict[str, tuple[str, ...]] | None = None,
+                 registry: Any = None) -> list[int]:
     """Les numéros de ce que la relecture de cette conversation d'Alice (``user_2``) voit de ce qu'elle sait déjà."""
     conv = Conversation(f"room:{room}" if room else f"private:{SAM}", ALICE, lines, room=room)
     people = People.of(ALICE, {}, "Mika", scope=conv.key)
-    return [i for i, _text in await known_beliefs(db, vectors, conv, people, {}, theirs)]
+    return [i for i, _text in await known_beliefs(db, vectors, conv, people, directory or {}, theirs, registry)]
 
 
 async def test_the_reread_sees_who_my_ex_and_the_little_one_are():
@@ -333,6 +430,19 @@ async def test_the_reread_sees_the_ties_of_someone_named_there():
     tie(db, 1, "Clara est la mère du petit.", CLARA, HUGO, "family", SAM)
     tie(db, 2, "Karim et Léa sont amis.", KARIM, LEA, "friend", SAM)
     assert await reread(db, (alice_says("Hugo dort chez sa mère ce soir"),)) == [1]
+    db.conn.close()
+
+
+async def test_the_reread_reads_someone_named_there_through_the_registry():
+    """On nomme Bob. Un de ses liens est rangé sous un nom dont on lui a parlé ailleurs, relié depuis à Bob : la
+    relecture le lit par le registre (toutes les clés de sa personne), pas par sa seule clé."""
+    db = Store()
+    told = f"name:{mention_scope('private:user_5')}:bobby"
+    tie(db, 1, "Bobby est le frère de Clara.", told, CLARA, "family", SAM)
+    said, directory = (alice_says("Bob passe ce soir"),), {"bob": (BOB,)}
+    assert await reread(db, said, directory=directory) == [], "contrôle : sa seule clé ne trouve rien"
+    keys = {BOB: (BOB, told)}
+    assert await reread(db, said, directory=directory, registry=lambda key: keys.get(key, (key,))) == [1]
     db.conn.close()
 
 
