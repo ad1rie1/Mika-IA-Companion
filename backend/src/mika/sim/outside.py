@@ -44,6 +44,17 @@ FOLDERS = (("INBOX", "inbox"), ("Brouillons", "drafts"), ("Envoyés", "sent"), (
            ("Indésirables", "junk"), ("Corbeille", "trash"))
 
 
+def _addressed(m: Mail, recipient: str) -> bool:
+    """Chaque mot de ``recipient`` dans un même destinataire du mail (« À » ou copie), comme le cache le cherche."""
+    return not words_of(recipient) or any(has_words(f"{name} {address}", recipient)
+                                          for name, address in addresses(f"{m.to},{m.cc}"))
+
+
+def _within(m: Mail, query: MailQuery) -> bool:
+    """Le mail tombe dans la période demandée."""
+    return (not query.since or m.date >= query.since) and (not query.until or m.date < query.until)
+
+
 @dataclass(slots=True)
 class FakeMail:
     """Une boîte aux lettres simulée, qui suit le port du courrier : des comptes,
@@ -167,7 +178,8 @@ class FakeMail:
                 and (query.flagged is None or m.flagged == query.flagged)
                 and (query.refs is None or m.ref in query.refs) and m.ref not in query.exclude
                 and has_words(f"{m.subject} {m.sender} {m.body}", query.text)
-                and has_words(f"{m.sender} {m.address}", query.sender)]
+                and has_words(f"{m.sender} {m.address}", query.sender)
+                and _addressed(m, query.recipient) and _within(m, query)]
         return Page.of(sorted(kept, key=lambda m: (-m.date, m.ref)), page, size)
 
     def find_ref(self, key):
@@ -381,13 +393,16 @@ class FakeMail:
     async def search_server(self, query: MailQuery, want: int) -> Found:
         """Ce qui correspond sur le serveur sans être ici : les plus récents ramenés, jamais rendus comme arrivés."""
         self.actions.append(("search", query.account, query.text, query.sender))
-        if not words_of(query.text) and not words_of(query.sender):
+        if not any((words_of(query.text), words_of(query.sender), words_of(query.recipient), query.since,
+                    query.until, query.flagged)):
             return Found()
         names = {n for n, role in self._names(query.account) if role not in ASIDE}
         found = sorted((m for m in self.remote if m.account == query.account
                         and ((m.folder or "INBOX") == query.folder if query.folder else (m.folder or "INBOX") in names)
                         and has_words(f"{m.subject} {m.sender} {m.body}", query.text)
-                        and has_words(f"{m.sender} {m.address}", query.sender)), key=lambda m: -m.date)
+                        and has_words(f"{m.sender} {m.address}", query.sender)
+                        and _addressed(m, query.recipient) and _within(m, query)
+                        and (not query.flagged or m.flagged)), key=lambda m: -m.date)
         chosen = found[:max(0, want)]
         return Found(kept=self._bring(chosen, handed=True), left=len(found) - len(chosen))
 

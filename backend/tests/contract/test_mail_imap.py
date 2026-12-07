@@ -501,6 +501,22 @@ def test_a_search_on_the_server_brings_the_newest_missing_and_never_hands_them_t
     assert all(not flags for b in Imap.boxes.values() for flags, _ in b.mails.values())
 
 
+def test_a_search_on_the_server_asks_for_a_recipient_a_period_and_the_flagged(tmp_path, servers):
+    Imap.boxes["Archives"].add(_dated(201, "Devis", "Le devis", 3, to="Bob <bob@exemple.fr>"), uid=1)
+    Imap.boxes["Archives"].add(_dated(202, "Planning", "Le planning", 10, cc="Bob <bob@exemple.fr>"), uid=2)
+    Imap.boxes["Archives"].add(_dated(203, "Autre", "rien", 20, to="carole@exemple.fr"), uid=3)
+    box = box_for(tmp_path, ("perso", account(*servers)))
+    box.ack([m.ref for m in go(box.fetch_new(10))])
+    # « À » ou copie : les deux se cherchent
+    assert go(box.search_server(MailQuery(account="perso", recipient="bob"), 5)) == Found(kept=2, left=0)
+    # une période et les suivis seuls se demandent au serveur, un jour plus large de chaque côté
+    before = len(Imap.commands)
+    go(box.search_server(MailQuery(account="perso", since=int(datetime(2025, 3, 3, tzinfo=UTC).timestamp() * 1e6),
+                                   until=int(datetime(2025, 3, 11, tzinfo=UTC).timestamp() * 1e6), flagged=True), 5))
+    searched = [c for c in Imap.commands[before:] if "SEARCH" in c.upper()]
+    assert searched and all("SINCE 02-Mar-2025 BEFORE 12-Mar-2025 FLAGGED" in c for c in searched)
+
+
 def test_keeping_everything_downloads_history_newest_first_and_never_hands_it(tmp_path, servers):
     Imap.reset({i: raw_mail(i, f"Historique {i}", "Texte") for i in range(1, 31)})
     for uid in range(1, 6):

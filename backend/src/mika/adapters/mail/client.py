@@ -848,7 +848,8 @@ class ImapSmtpMail:
         if not acc.ready:
             raise ValueError("cette boîte n'est pas prête à relever")
         words, senders = written_words(query.text), written_words(query.sender)
-        if not words and not senders:
+        recipients, extra = written_words(query.recipient), self._criteria(query)
+        if not words and not senders and not recipients and not extra:
             return Found()
 
         def run() -> Found:
@@ -869,7 +870,7 @@ class ImapSmtpMail:
                         if previous and validity and previous != validity:
                             skipped.append(name)  # ses UID ne disent plus la même chose ici : la relève le relira
                             continue
-                        found = s.matching(words, senders)
+                        found = s.matching(words, senders, recipients, extra)
                         here = self._cache.known_uids(key, name, found)
                         fresh = [u for u in found if u not in here]
                         beyond += max(0, len(fresh) - SEARCH_HEADS)
@@ -901,6 +902,18 @@ class ImapSmtpMail:
                 return Found(kept=kept, left=len(missing) - len(chosen) + beyond, skipped=tuple(skipped))
 
         return await self._in_thread(key, run)  # type: ignore[no-any-return]
+
+    def _criteria(self, query: MailQuery) -> str:
+        """Ce qu'une recherche demande au serveur en plus de ses mots : sa période, au jour près et un jour plus large
+        de chaque côté (le serveur compte en dates, dans son fuseau ; la page relit l'heure exacte), et les suivis."""
+        out = []
+        if query.since:
+            out.append(f"SINCE {since(datetime.fromtimestamp(query.since / 1e6, self._tz) - timedelta(days=1))}")
+        if query.until:
+            out.append(f"BEFORE {since(datetime.fromtimestamp(query.until / 1e6, self._tz) + timedelta(days=1))}")
+        if query.flagged:
+            out.append("FLAGGED")
+        return " ".join(out)
 
     async def create_folder(self, account: str, name: str) -> str:
         acc = self._account(account)

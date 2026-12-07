@@ -106,6 +106,26 @@ def test_a_search_finds_every_word_in_any_order(tmp_path):
         cache.close()
 
 
+def test_a_page_keeps_a_recipient_in_to_or_copy_and_a_period(tmp_path):
+    box = ImapSmtpMail(lambda: MailConfig(accounts={"pro": MailAccount(address="me@example.test")}), tmp_path / "mail.db")
+    cache = box._cache
+    for i, (to, cc) in enumerate((("Bob Martin <bob@example.test>", ""), ("me@example.test", "bob@example.test"),
+                                  ("me@example.test", "Carole Bobet <carole@example.test>"))):
+        cache.store(Mail(f"<r{i}@example.test>", "Bob <bob@example.test>", "bob@example.test", f"Mail {i}", 10 * i,
+                         "Bonjour.", account="pro", folder="INBOX", to=to, cc=cc), i + 1)
+    try:
+        def found(**query):
+            return [m.subject for m in box.messages_page(MailQuery(**query)).items]
+
+        assert found(recipient="bob") == ["Mail 2", "Mail 1", "Mail 0"]  # « Bobet » aussi : chaque mot, en partie
+        assert found(recipient="bob martin") == ["Mail 0"]  # chaque mot dans un même destinataire
+        assert found(recipient="carole bob") == ["Mail 2"]
+        assert found(recipient="carole@example.test bob@example.test") == []  # deux destinataires : pas un seul
+        assert found(since=10, until=20) == ["Mail 1"]  # le début compris, la fin exclue
+    finally:
+        cache.close()
+
+
 def test_long_message_ids_resolve_without_loading_the_archive(archive, monkeypatch):
     m = Mail("<long/" + "a" * 240 + "@example.test>", "Alice", "a@example.test", "Ancien", -1, "texte", account="pro")
     archive._cache.store(m, 1000)

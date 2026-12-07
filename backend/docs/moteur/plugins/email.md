@@ -79,7 +79,9 @@ des réponses et envoie.
   le tri a jugé (ADR 0168). Un long mail se lit aussi page par page, relu sur le serveur s'il n'est gardé ici qu'en
   partie.
 - **Chercher** (`email_search`) : le cache, puis le serveur pour ce qui manque, sauf pour une boîte gardée en
-  entier ici.
+  entier ici. Une liste et une recherche filtrent de même les suivis, une période (des jours entiers, au fuseau où
+  ses listes datent les mails) et un destinataire (« À » ou copie, chaque mot dans un même destinataire) ; le
+  serveur reçoit la période un jour plus large de chaque côté, le cache retient l'heure exacte.
 - **Relever** (`email_fetch`) : tout de suite ; ce qui arrive est trié aussitôt.
 - **Ranger** (`email_tidy`) : lu, non lu, suivi, archivé, déplacé, corbeille. Crée le dossier au besoin
   (ADR 0248) ; les déplacements partent en un lot par boîte (ADR 0302).

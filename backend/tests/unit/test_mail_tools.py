@@ -171,10 +171,34 @@ def test_a_search_finds_every_word_by_sender_too_and_says_how_far_it_goes(tmp_pa
     assert out["none"] == "Rien ne correspond.\n(cherché ici et sur le serveur)"
     assert [f"[{ref(n)}]" in out["sender"] for n in range(1, 5)] == [False, True, False, True]
     assert out["both"].startswith("Rien ne correspond.")
-    assert out["empty"] == "Dis des mots à chercher, ou un expéditeur."
+    assert out["empty"].startswith("Dis ce que tu cherches")
     # l'adresse de quelqu'un, et combien on s'est écrit
     assert "- Alice <alice@exemple.fr> : 2 reçu(s), 0 envoyé(s) ; dernier échange : hier 22 h 30" in out["contacts"]
     assert out["nobody"] == "Personne ne correspond dans ce que tu as relevé."
+
+
+def test_a_list_and_a_search_keep_the_flagged_a_period_and_a_recipient(tmp_path):
+    history = [old(10, "Devis signé", at_paris(2024, 3, 5, 9, 0), cc="Bob <bob@exemple.fr>"),
+               old(11, "Relevé de mars", at_paris(2024, 3, 20, 9, 0)),
+               old(12, "Relevé d'avril", at_paris(2024, 4, 20, 9, 0), flagged=True)]
+
+    async def scenario(kernel):
+        return {"flagged": await call(kernel, "email_list", flagged_only=True),
+                "yesterday": await call(kernel, "email_list", since="2026-10-27", until="2026-10-27"),
+                "to bob": await call(kernel, "email_search", to="bob"),
+                "march": await call(kernel, "email_search", since="2024-03-01", until="2024-03-31"),
+                "flagged after": await call(kernel, "email_search", flagged_only=True),
+                "bad": await call(kernel, "email_list", since="hier")}
+
+    out = live(tmp_path, scenario, remote=history)
+    listed = {key: [n for n in range(1, 13) if f"[{ref(n)}]" in text] for key, text in out.items()}
+    # ici : le suivi, puis la journée d'hier entière (le jour de fin compris)
+    assert listed["flagged"] == [3] and listed["yesterday"] == [2]
+    # au serveur aussi : un destinataire en copie (pas l'expéditeur), un mois, les suivis
+    assert listed["to bob"] == [10]
+    assert listed["march"] == [10, 11]
+    assert listed["flagged after"] == [3, 12]
+    assert out["bad"] == "« hier » n'est pas une date : écris-la AAAA-MM-JJ (par exemple 2026-11-03)."
 
 
 # ── Ranger ────────────────────────────────────────────────────────────────

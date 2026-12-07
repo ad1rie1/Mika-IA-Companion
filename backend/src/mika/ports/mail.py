@@ -300,10 +300,15 @@ class MailQuery:
     folder: str = ""
     text: str = ""
     sender: str = ""
+    #: chaque mot dans le nom ou l'adresse d'un même destinataire (« À » ou copie)
+    recipient: str = ""
     seen: bool | None = None
     flagged: bool | None = None
     refs: tuple[str, ...] | None = None
     exclude: tuple[str, ...] = ()
+    #: arrivés depuis cet instant (µs, compris), avant celui-ci (µs, exclu) ; 0 : sans borne
+    since: int = 0
+    until: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -673,8 +678,10 @@ class MailPort(Protocol):
     async def search_server(self, query: MailQuery, want: int) -> Found:
         """Cherche sur le serveur d'une boîte (``query.account``), dans ``query.folder`` ou dans tous ses dossiers
         sauf ``ASIDE`` : chaque mot de ``query.text`` dans l'objet, l'expéditeur ou le texte, chaque mot de
-        ``query.sender`` dans l'expéditeur. Garde ici les ``want`` plus récents qui correspondent et n'y sont pas
-        encore — jamais rendus par ``fetch_new`` — et dit combien d'autres attendent (ADR 0249)."""
+        ``query.sender`` dans l'expéditeur, de ``query.recipient`` dans un destinataire ; sa période (au jour près,
+        un peu plus large : la page relit l'heure exacte) et les suivis. Sans aucun de ces critères, rien. Garde ici
+        les ``want`` plus récents qui correspondent et n'y sont pas encore — jamais rendus par ``fetch_new`` — et dit
+        combien d'autres attendent (ADR 0249)."""
         ...
 
     async def keep_history(self, account: str, limit: int) -> int:

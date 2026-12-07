@@ -43,7 +43,7 @@ import logging
 import re
 import socket
 import ssl
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from email import policy
@@ -491,16 +491,22 @@ class Session:
         return found
 
     @_translated
-    def matching(self, words: list[str], senders: list[str]) -> list[int]:
-        """Les UID du dossier ouvert dont l'objet, l'expéditeur ou le texte portent chaque mot de ``words``, et dont
-        l'expéditeur porte chaque mot de ``senders`` (le serveur ne distingue pas la casse). Les mots ASCII partent
-        en une commande ; chaque autre, en littéral UTF-8, une commande par champ."""
-        words, senders = words[:WORDS_MAX], senders[:WORDS_MAX]
+    def matching(self, words: list[str], senders: list[str], recipients: Sequence[str] = (), extra: str = "") \
+            -> list[int]:
+        """Les UID du dossier ouvert dont l'objet, l'expéditeur ou le texte portent chaque mot de ``words``, dont
+        l'expéditeur porte chaque mot de ``senders``, et un destinataire (« À » ou copie) chaque mot de
+        ``recipients`` (le serveur ne distingue pas la casse) ; ``extra`` : des critères IMAP de plus (une période,
+        les suivis). Les mots ASCII partent en une commande ; chaque autre, en littéral UTF-8, une commande par
+        champ."""
+        words, senders, recipients = words[:WORDS_MAX], senders[:WORDS_MAX], list(recipients)[:WORDS_MAX]
         plain = [f"OR SUBJECT {_astring(w)} OR FROM {_astring(w)} BODY {_astring(w)}" for w in words if _ascii(w)]
         plain += [f"FROM {_astring(w)}" for w in senders if _ascii(w)]
+        plain += [f"OR TO {_astring(w)} CC {_astring(w)}" for w in recipients if _ascii(w)]
+        plain += [extra] if extra else []
         found: set[int] | None = set(self.search(" ".join(plain))) if plain else None
         wide = [(("SUBJECT", "FROM", "BODY"), w) for w in words if not _ascii(w)]
         wide += [(("FROM",), w) for w in senders if not _ascii(w)]
+        wide += [(("TO", "CC"), w) for w in recipients if not _ascii(w)]
         for keys, word in wide:
             if found is not None and not found:
                 break

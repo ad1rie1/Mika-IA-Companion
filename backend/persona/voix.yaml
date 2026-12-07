@@ -6442,6 +6442,16 @@ email:
       all: "(tout le courrier de {where} est ici)"
       all_one: "(tout ton courrier est ici)"
 
+    # Ce qu'une liste (email_list) et une recherche (email_search) filtrent de même : leurs arguments, et le refus
+    # d'une date illisible
+    filters:
+      flagged_only: seulement les mails suivis (un drapeau)
+      since: "arrivés depuis ce jour, compris (AAAA-MM-JJ)"
+      until: "arrivés jusqu'à ce jour, compris (AAAA-MM-JJ)"
+      to: "un destinataire (« À » ou copie) : son nom ou son adresse"
+      # {date} : ce qu'elle a écrit
+      bad_date: "« {date} » n'est pas une date : écris-la AAAA-MM-JJ (par exemple 2026-11-03)."
+
     accounts:
       # L'outil email_accounts.
       description: "Tes boîtes aux lettres : leurs dossiers, ce qui n'est pas lu, comment tu y écris."
@@ -6459,8 +6469,9 @@ email:
       # L'outil email_list.
       description: >-
         Lister les mails d'une boîte ou d'un dossier, du plus récent au plus ancien, page par page : leur date, ce que
-        ton tri en a jugé (important, attend une réponse), répondu ou non, leurs pièces jointes. Seulement ce qui est
-        gardé ici : pour plus ancien, email_search demande au serveur ; pour ce qui vient d'arriver, email_fetch.
+        ton tri en a jugé (important, attend une réponse), répondu ou non, leurs pièces jointes. Seulement les non-lus,
+        les suivis, une période ou un destinataire, si tu veux. Seulement ce qui est gardé ici : pour plus ancien,
+        email_search demande au serveur ; pour ce qui vient d'arriver, email_fetch.
       label: Lister les mails de tes boîtes
       account: "une boîte (vide : toutes)"
       folder: "un dossier (vide : tous)"
@@ -6484,14 +6495,14 @@ email:
       # L'outil email_search.
       description: >-
         Chercher dans tes mails : des mots (tous présents, dans n'importe quel ordre) dans l'objet, l'expéditeur ou le
-        texte, un expéditeur, ou les deux. Ce qui n'est pas ici, elle le demande au serveur et ramène les plus
-        récents (sauf les indésirables et la corbeille, à moins de nommer le dossier) ; la page suivante en ramène
-        d'autres.
+        texte, un expéditeur, un destinataire, une période, les suivis — ou plusieurs à la fois. Ce qui n'est pas ici,
+        elle le demande au serveur et ramène les plus récents (sauf les indésirables et la corbeille, à moins de
+        nommer le dossier) ; la page suivante en ramène d'autres.
       label: Chercher dans tes mails
       query: "des mots de l'objet, de l'expéditeur ou du texte (tous doivent y être)"
       sender: "le nom ou l'adresse de l'expéditeur"
-      # ni mots ni expéditeur
-      what: Dis des mots à chercher, ou un expéditeur.
+      # ni mots, ni expéditeur, ni destinataire, ni période, ni suivis
+      what: "Dis ce que tu cherches : des mots, un expéditeur, un destinataire, une période ou les suivis."
       nothing: Rien ne correspond.
       # après les résultats, quand elle a demandé au serveur (ADR 0249)
       server: "(cherché ici et sur le serveur)"

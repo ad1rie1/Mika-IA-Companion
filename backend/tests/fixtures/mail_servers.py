@@ -4,8 +4,8 @@
 L'IMAP tient des dossiers (noms en UTF-7 modifié, attributs special-use), des
 UID par dossier avec UIDVALIDITY et UIDNEXT, des drapeaux ; il répond à LIST,
 SELECT/EXAMINE, STATUS (UIDNEXT), UID SEARCH (SINCE, ALL, DELETED, UID n:*, HEADER
-Message-ID, et SUBJECT, FROM, BODY, TEXT, OR, CHARSET avec un littéral UTF-8, comme
-un vrai serveur : sans casse), UID FETCH (RFC822.SIZE, BODY.PEEK[] avec FLAGS et
+Message-ID, et SUBJECT, FROM, TO, CC, BODY, TEXT, OR, CHARSET avec un littéral UTF-8,
+comme un vrai serveur : sans casse), UID FETCH (RFC822.SIZE, BODY.PEEK[] avec FLAGS et
 INTERNALDATE, FLAGS, et INTERNALDATE avec l'en-tête Message-ID), UID STORE, UID
 MOVE (si annoncé), UID COPY, EXPUNGE / UID EXPUNGE, APPEND, CREATE, SUBSCRIBE et
 NAMESPACE (si annoncé). Un SELECT en lecture seule qui tenterait d'écrire est
@@ -338,7 +338,7 @@ class Imap(socketserver.StreamRequestHandler):
             elif crit.upper().startswith("HEADER MESSAGE-ID"):
                 wanted = crit.split(" ", 2)[2].strip('"')
                 found = [u for u, (_, raw_) in box.mails.items() if wanted.encode() in raw_]
-            elif re.search(r"\b(SUBJECT|FROM|BODY|TEXT|OR|CHARSET)\b", crit, re.I):
+            elif re.search(r"\b(SUBJECT|FROM|TO|CC|BODY|TEXT|OR|CHARSET)\b", crit, re.I):
                 tokens = _tokens(crit, data)
                 found = sorted(u for u, (_, raw_) in box.mails.items() if _all_match(tokens, _fields(raw_)))
             else:
@@ -445,8 +445,9 @@ def _tokens(text: str, literal: bytes) -> list[str]:
 def _fields(raw: bytes) -> dict[str, str]:
     msg = email.message_from_bytes(raw, policy=policy.default)
     body = msg.get_body(("plain", "html"))
-    return {"SUBJECT": str(msg["Subject"] or ""), "FROM": str(msg["From"] or ""),
-            "BODY": body.get_content() if body is not None else "", "TEXT": raw.decode("utf-8", "replace")}
+    return {"SUBJECT": str(msg["Subject"] or ""), "FROM": str(msg["From"] or ""), "TO": str(msg["To"] or ""),
+            "CC": str(msg["Cc"] or ""), "BODY": body.get_content() if body is not None else "",
+            "TEXT": raw.decode("utf-8", "replace")}
 
 
 def _one(tokens: list[str], at: int, fields: dict[str, str]) -> tuple[bool, int]:

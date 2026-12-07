@@ -33,6 +33,7 @@ import json
 import re
 from collections.abc import Mapping
 from dataclasses import replace
+from datetime import date, datetime, time, timedelta
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
@@ -40,6 +41,7 @@ from pydantic import BaseModel, Field
 from mika.contracts import bench as bench_c
 from mika.contracts import email as c
 from mika.contracts import runtime as rt
+from mika.kernel.clock import instant
 from mika.kernel.events import Content
 from mika.kernel.faculty import ToolResult
 from mika.kernel.frame import Frame
@@ -203,6 +205,31 @@ def _covered(ctx: Any, port: Any, account: str, folder: str, *, asked: frozenset
     return "\n".join(out)
 
 
+def day_start(frame: Frame, text: str, *, after: bool = False) -> int | None:
+    """Le début d'un jour écrit AAAA-MM-JJ, à l'heure de chez elle ; ``after`` : celui du lendemain (« jusqu'au
+    3 novembre » le compte entier). ``None`` : ce n'est pas une date."""
+    try:
+        day = date.fromisoformat(text.strip())
+    except ValueError:
+        return None
+    return instant(datetime.combine(day + timedelta(days=int(after)), time(0), tzinfo=frame.local().tzinfo))
+
+
+def _query(ctx: Any, args: Any, *, text: str = "", sender: str = "") -> MailQuery | ToolResult:
+    """Ce que demande une liste ou une recherche : sa boîte, son dossier, ses mots, et ses filtres (les suivis, une
+    période — ses deux jours compris —, un destinataire) ; un refus pour une date qui n'en est pas une."""
+    bounds = {}
+    for name in ("since", "until"):
+        written = getattr(args, name).strip()
+        if written:
+            at = day_start(ctx.frame, written, after=name == "until")
+            if at is None:
+                return ToolResult(ok=False, content=phrase("email.tools.filters.bad_date", date=inert(written, 20)))
+            bounds[name] = at
+    return MailQuery(account=args.account, folder=args.folder, text=text, sender=sender, recipient=args.to.strip(),
+                     flagged=True if args.flagged_only else None, **bounds)
+
+
 def _page(ctx: Any, port: Any, query: MailQuery, number: int, size: int) -> tuple[list[str], str, bool] | None:
     """Une page de mails : ses lignes, où l'on est s'il y a plusieurs pages, et si c'est la dernière ; ``None``
     au-delà de la dernière."""
@@ -225,7 +252,19 @@ class NoArgs(BaseModel):
     pass
 
 
-class ListArgs(BaseModel):
+class Filters(BaseModel):
+    """Ce qu'une liste et une recherche filtrent de même : les suivis, une période, un destinataire."""
+
+    flagged_only: bool = Field(default=False, description=phrase("email.tools.filters.flagged_only"))
+    since: str = Field(default="", max_length=10, description=phrase("email.tools.filters.since"))
+    until: str = Field(default="", max_length=10, description=phrase("email.tools.filters.until"))
+    to: str = Field(default="", max_length=200, description=phrase("email.tools.filters.to"))
+
+    def narrowed(self) -> bool:
+        return self.flagged_only or bool(self.since.strip() or self.until.strip() or self.to.strip())
+
+
+class ListArgs(Filters):
     limit: int = Field(default=10, ge=1, le=30)
     page: int = Field(default=1, ge=1, le=200, description=phrase("email.tools.page.arg"))
     account: str = Field(default="", max_length=40, description=phrase("email.tools.list.account"))
@@ -238,7 +277,7 @@ class FetchArgs(BaseModel):
     folder: str = Field(default="", max_length=200, description=phrase("email.tools.fetch.folder"))
 
 
-class SearchArgs(BaseModel):
+class SearchArgs(Filters):
     query: str = Field(default="", max_length=200, description=phrase("email.tools.search.query"))
     sender: str = Field(default="", max_length=200, description=phrase("email.tools.search.sender"))
     account: str = Field(default="", max_length=40, description=phrase("email.tools.list.account"))
@@ -306,17 +345,19 @@ async def email_list(args: ListArgs, ctx: Any) -> Any:
     port, refused = _port(ctx)
     if refused is not None:
         return refused
-    query = MailQuery(account=args.account, folder=args.folder)
+    query = _query(ctx, args)
+    if isinstance(query, ToolResult):
+        return query
     page = _page(ctx, port, _unread(ctx, query) if args.unread_only else query, args.page, args.limit)
     if page is None:
         return phrase("email.tools.page.past")
     lines, where, last = page
-    first = args.page == 1 and not args.folder and not args.unread_only
+    first = args.page == 1 and not args.folder and not args.unread_only and not args.narrowed()
     gone = port.sent_mails(5, account=args.account) if first else []
     covered = _covered(ctx, port, args.account, args.folder) if last else ""
     if not lines and not gone:
-        empty = phrase("email.tools.list.nothing_here") if (args.account or args.folder or args.unread_only) \
-            else phrase("email.tools.list.empty")
+        empty = phrase("email.tools.list.nothing_here") \
+            if (args.account or args.folder or args.unread_only or args.narrowed()) else phrase("email.tools.list.empty")
         return "\n".join(t for t in (empty, covered) if t)
     if gone:
         lines.append(phrase("email.tools.list.sent_header"))
@@ -422,9 +463,13 @@ async def email_search(args: SearchArgs, ctx: Any) -> Any:
     port, refused = _port(ctx)
     if refused is not None:
         return refused
-    if len(args.query.strip()) < 2 and len(args.sender.strip()) < 2:
+    # des mots, un expéditeur, un destinataire, une période ou les suivis : jamais « tout » sur le serveur
+    if all(len(t.strip()) < 2 for t in (args.query, args.sender, args.to)) \
+            and not (args.flagged_only or args.since.strip() or args.until.strip()):
         return ToolResult(ok=False, content=phrase("email.tools.search.what"))
-    query = MailQuery(account=args.account, folder=args.folder, text=args.query, sender=args.sender)
+    query = _query(ctx, args, text=args.query, sender=args.sender)
+    if isinstance(query, ToolResult):
+        return query
     # ce qui n'est pas ici, le serveur l'a : les plus récents qui manquent, jusqu'à cette page (ADR 0249) ; une boîte
     # qui garde tout en local n'a rien à lui demander, une recherche des non-lus non plus (ils viennent d'arriver)
     asked: set[str] = set()

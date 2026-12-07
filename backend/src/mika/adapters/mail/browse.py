@@ -90,6 +90,13 @@ def conditions(query: MailQuery) -> list[Any]:
         where.append(_contains(M.fold_subject + " " + M.fold_sender + " " + M.fold_body, query.text))
     if query.sender:
         where.append(_contains(M.fold_who, query.sender))
+    if query.recipient:  # chaque mot dans un même destinataire, « À » ou copie (``recipients``)
+        where.append(exists().where(R.kind == MESSAGE, R.owner == M.id, R.role == TO,
+                                    _contains(R.fold_who, query.recipient)))
+    if query.since:
+        where.append(M.date >= int(query.since))
+    if query.until:
+        where.append(M.date < int(query.until))
     if query.refs is not None:
         where.append(M.ref.in_([fit(r, REF) for r in query.refs]))
     if query.exclude:
