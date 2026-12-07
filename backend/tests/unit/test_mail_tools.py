@@ -590,3 +590,30 @@ def test_the_history_cadence_counts_from_the_end_of_a_pass():
     assert keep.next_due(None, frame, frame.now - 5 * MINUTE) == keep.done_at + KEEP_EVERY  # pas « dû aussitôt »
     keep.busy = False
     assert keep.next_due(None, frame, frame.now - 5 * MINUTE) == keep.done_at + KEEP_IDLE
+
+
+# ── Écrire : la copie, répondre à tous ───────────────────────────────────
+
+
+def test_she_writes_with_copies_and_replies_to_all_even_to_someone_else(tmp_path):
+    """« Écris à Paul, Marie en copie » : un mail neuf a sa copie. « Réponds à tous », adressé à quelqu'un d'autre,
+    garde tout le monde : l'expéditeur passe en copie, jamais ses propres boîtes ni deux fois la même adresse ; ce
+    qu'elle a écrit en copie reste tel quel."""
+    async def scenario(kernel):
+        box = kernel.ports["mail"]
+        box.deliver(mail(5, "Réunion", ALICE, at_paris(2026, 10, 28, 9, 30),
+                         cc="Bob <bob@exemple.fr>, mika@exemple.fr"))
+        box.deliver(mail(6, "Pique-nique", ALICE, at_paris(2026, 10, 28, 9, 40), cc="Bob <bob@exemple.fr>"))
+        out = {"new": await call(kernel, "email_draft", to="paul@ailleurs.fr", cc="Marie <marie@ailleurs.fr>",
+                                 subject="Jeudi", body="On se voit jeudi ?"),
+               "to someone": await call(kernel, "email_draft", mail=f"[{ref(5)}]", to="paul@ailleurs.fr",
+                                        cc="bob@exemple.fr", reply_all=True, body="Je transmets."),
+               "to all": await call(kernel, "email_draft", mail=f"[{ref(6)}]", reply_all=True, body="Avec plaisir.")}
+        out["drafts"] = {d.subject: (d.to, d.cc) for d in box.kept_drafts.values()}
+        return out
+
+    out = live(tmp_path, scenario)
+    assert out["drafts"]["Jeudi"] == ("paul@ailleurs.fr", "Marie <marie@ailleurs.fr>")
+    assert "Cc : Marie <marie@ailleurs.fr>" in out["new"].splitlines()
+    assert out["drafts"]["Re: Réunion"] == ("paul@ailleurs.fr", "bob@exemple.fr, Alice <alice@exemple.fr>")
+    assert out["drafts"]["Re: Pique-nique"] == ("Alice <alice@exemple.fr>", "Bob <bob@exemple.fr>")

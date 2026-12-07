@@ -6559,10 +6559,14 @@ email:
       label: Préparer un mail dans une de tes boîtes
       mail: "la référence du mail auquel tu réponds (entre crochets) ; vide : un nouveau mail"
       body: ton texte, sans signature (elle est ajoutée)
-      to: "le destinataire ; vide pour une réponse (l'expéditeur)"
+      to: "les destinataires, séparés par des virgules ; vide pour une réponse (l'expéditeur)"
+      cc: >-
+        en copie : des adresses, séparées par des virgules (pas de copie cachée : seule la personne peut en mettre,
+        en écrivant elle-même)
       subject: "vide pour une réponse (« Re: … »)"
       account: "la boîte d'où écrire ; vide : celle du mail, sinon la première"
-      reply_all: répondre aussi aux autres destinataires (en copie)
+      reply_all: >-
+        répondre à tous : les autres destinataires du mail en copie (et son expéditeur aussi, si tu donnes to)
       quote: citer le mail auquel tu réponds sous ton texte
       # ses refus
       waiting: Un brouillon de réponse à ce mail attend déjà l'accord de {who}.

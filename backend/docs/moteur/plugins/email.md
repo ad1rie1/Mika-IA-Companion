@@ -90,6 +90,8 @@ des réponses et envoie.
 - `email_draft` écrit un brouillon, retouchable par un opérateur, puis envoyé par la capacité `email.send` : sur ton
   accord, ou seul si la règle d'envoi de chaque destinataire le permet (`plugins/email/sending.py`, sur les
   tableaux des canaux : `docs/moteur/canaux.md`).
+- Ce qu'elle écrit a sa copie ; « répondre à tous » garde tout le monde, même adressé à quelqu'un d'autre
+  (l'expéditeur passe en copie). Jamais de copie cachée dans ses brouillons : elle ne se garde pas ici (ADR 0214).
 - Là où une règle le dit, elle prépare des réponses d'elle-même, en tâche silencieuse, montrées en privé à qui en a
   les droits.
 - Le cache garde les pièces reçues et parties (ADR 0172) ; la copie cachée n'est gardée nulle part.

@@ -78,6 +78,7 @@ from mika.ports.mail import (
     RECIPIENTS_TEXT_MAX,
     Draft,
     MailQuery,
+    address_text,
     addresses,
     reply_recipients,
     reply_subject,
@@ -258,6 +259,7 @@ class DraftArgs(BaseModel):
     mail: str = Field(default="", max_length=400, description=phrase("email.tools.draft.mail"))
     body: str = Field(min_length=1, max_length=8000, description=phrase("email.tools.draft.body"))
     to: str = Field(default="", max_length=RECIPIENTS_TEXT_MAX, description=phrase("email.tools.draft.to"))
+    cc: str = Field(default="", max_length=RECIPIENTS_TEXT_MAX, description=phrase("email.tools.draft.cc"))
     subject: str = Field(default="", max_length=200, description=phrase("email.tools.draft.subject"))
     account: str = Field(default="", max_length=40, description=phrase("email.tools.draft.account"))
     reply_all: bool = Field(default=False, description=phrase("email.tools.draft.reply_all"))
@@ -584,6 +586,19 @@ def _asker(ctx: Any) -> tuple[str, ...]:
     return (target,) if target and is_identifiable(target) and not is_work_target(target) else ()
 
 
+def copies(given: str, extra: str, *, besides: str, own: tuple[str, ...]) -> str:
+    """La copie d'un mail : ce qu'elle y a écrit, tel quel (une entrée qui n'est pas une adresse est refusée en la
+    nommant, jamais écartée : ADR 0339), puis chaque adresse d'``extra`` (« répondre à tous ») qui n'y est pas déjà, ni
+    parmi les destinataires (``besides``), ni une de ses boîtes."""
+    taken = {a for _, a in addresses(f"{given},{besides}")} | {a.lower() for a in own}
+    added = []
+    for name, address in addresses(extra):
+        if address not in taken:
+            taken.add(address)
+            added.append(address_text(name, address))
+    return ", ".join(t for t in (given.strip(), *added) if t)
+
+
 @EMAIL.tool("email_draft", acts=True, description=phrase("email.tools.draft.description"),
             label=phrase("email.tools.draft.label"), args=DraftArgs,
             bundle=BUNDLE, episodes=EPISODES, max_calls_per_episode=2, owner_only=True, owned=owns_a_box_to_prepare)
@@ -618,9 +633,15 @@ async def email_draft(args: DraftArgs, ctx: Any) -> Any:
     if info is None:
         return ToolResult(ok=False, content=phrase("email.tools.draft.unknown_box") if key else
                           phrase("email.tools.draft.no_box"))
-    to, cc = args.to, ""
-    if parent is not None and not to:
-        to, cc = reply_recipients(parent, tuple(a.address for a in accounts), everyone=args.reply_all)
+    to, cc = args.to.strip(), args.cc.strip()
+    if parent is not None:
+        own = tuple(a.address for a in accounts)
+        first, others = reply_recipients(parent, own, everyone=args.reply_all)
+        if not to:
+            to = first
+        elif args.reply_all:  # « à tous », adressé à quelqu'un d'autre : l'expéditeur est de « tous », en copie
+            others = ", ".join(x for x in (first, others) if x)
+        cc = copies(cc, others, besides=to, own=own)
     subject = args.subject or (reply_subject(parent.subject) if parent is not None else "")
     if not to or not subject:
         return ToolResult(ok=False, content=phrase("email.tools.draft.incomplete"))
@@ -667,9 +688,10 @@ async def email_draft(args: DraftArgs, ctx: Any) -> Any:
     if shown.blocked:
         after += phrase("email.tools.draft.to_fill", who=who)
     # un brouillon préparé prouve qu'une exécution a produit (ADR 0104)
-    return ToolResult(content="\n".join((after, phrase("email.tools.draft.would_go"),
-                                         phrase("email.header.from", who=shown.sender),
-                                         phrase("email.header.to", who=shown.to),
+    head = [phrase("email.header.from", who=shown.sender), phrase("email.header.to", who=shown.to)]
+    if shown.cc:
+        head.append(phrase("email.header.cc", who=shown.cc))
+    return ToolResult(content="\n".join((after, phrase("email.tools.draft.would_go"), *head,
                                          phrase("email.header.subject", subject=shown.subject), "",
                                          shown.text[:3000])), proof=True)
 
