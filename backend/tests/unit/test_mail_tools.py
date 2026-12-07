@@ -677,6 +677,27 @@ def test_she_writes_with_copies_and_replies_to_all_even_to_someone_else(tmp_path
     assert out["drafts"]["Re: Pique-nique"] == ("Alice <alice@exemple.fr>", "Bob <bob@exemple.fr>")
 
 
+def test_she_follows_up_a_mail_gone_from_her_box_in_its_thread(tmp_path):
+    """« Relance Paul pour jeudi » : la référence d'un mail parti (« Partis récemment ») ouvre une suite, à ses
+    destinataires (copies comprises), « Re : » son objet, dans son fil ; ce n'est la réponse à aucun mail reçu."""
+    async def scenario(kernel):
+        box = kernel.ports["mail"]
+        gone = await box.send("paul@ailleurs.fr", "Jeudi", "On se voit jeudi ?", account="perso",
+                              cc="Marie <marie@ailleurs.fr>")
+        listed = await call(kernel, "email_list", limit=5)
+        said = await call(kernel, "email_draft", mail=f"[{gone}]", body="Petite relance : jeudi tient toujours ?")
+        return {"gone": gone, "listed": listed, "said": said, "drafts": list(box.kept_drafts.values()),
+                "seen": list(kernel.mind.frame().state("email").drafts.values())}
+
+    out = live(tmp_path, scenario)
+    assert f"[{out['gone']}]" in out["listed"]  # la référence que la liste en donne
+    [draft] = out["drafts"]
+    assert (draft.to, draft.cc, draft.subject) == ("paul@ailleurs.fr", "Marie <marie@ailleurs.fr>", "Re: Jeudi")
+    assert draft.reply_to == f"perso:{out['gone']}" and not draft.quote  # son fil ; rien à citer d'un mail reçu
+    assert [d.mail for d in out["seen"]] == [""]
+    assert out["said"].startswith(phrase("email.tools.draft.proposed", who="Adrien"))
+
+
 def test_she_forwards_a_mail_whole_without_its_pieces_and_says_so(tmp_path):
     """« Transfère la facture à la compta » : un mail neuf (« Tr : »), le mail d'origine entier sous son texte ; ses
     pièces jointes ne le suivent pas (elle ne renvoie jamais une pièce reçue, ADR 0106), le mail transféré le dit et

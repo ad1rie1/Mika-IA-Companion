@@ -100,6 +100,8 @@ des réponses et envoie.
 - Elle transfère un mail reçu (`email_draft`, `forward`) : un mail neuf, qui ne répond pas, le mail d'origine entier
   sous son texte, jamais coupé. Ses pièces jointes ne le suivent pas (ADR 0106) : le mail transféré le dit, et elle
   aussi ; pour qu'elles suivent, la personne le transfère elle-même.
+- Elle donne suite à un mail parti de sa boîte (`email_draft` avec sa référence, celle de « Partis récemment ») :
+  à ses destinataires, dans son fil ; ce n'est la réponse à aucun mail reçu.
 - Là où une règle le dit, elle prépare des réponses d'elle-même, en tâche silencieuse, montrées en privé à qui en a
   les droits.
 - Le cache garde les pièces reçues et parties (ADR 0172) ; la copie cachée n'est gardée nulle part.

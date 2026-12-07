@@ -6583,9 +6583,13 @@ email:
         d'envoi de la boîte, il attend l'accord de la personne qui s'occupe de toi (qui peut le retoucher), ou part
         aussitôt : la réponse de l'outil te dit lequel.
       label: Préparer un mail dans une de tes boîtes
-      mail: "la référence du mail auquel tu réponds (entre crochets) ; vide : un nouveau mail"
+      mail: >-
+        la référence du mail auquel tu réponds (entre crochets), ou d'un mail parti de ta boîte pour y donner suite
+        dans le même fil ; vide : un nouveau mail
       body: ton texte, sans signature (elle est ajoutée)
-      to: "les destinataires, séparés par des virgules ; vide pour une réponse (l'expéditeur)"
+      to: >-
+        les destinataires, séparés par des virgules ; vide pour une réponse (l'expéditeur) ou une suite (les
+        destinataires du mail parti, copies comprises)
       cc: >-
         en copie : des adresses, séparées par des virgules (pas de copie cachée : seule la personne peut en mettre,
         en écrivant elle-même)

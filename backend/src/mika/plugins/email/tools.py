@@ -707,7 +707,9 @@ async def email_draft(args: DraftArgs, ctx: Any) -> Any:
     if args.forward and not ref:
         return ToolResult(ok=False, content=phrase("email.tools.draft.forward_which"))
     parent = await port.get(ref) if ref else None
-    if ref and parent is None:
+    # un mail parti de sa boîte (« Partis récemment ») : elle y donne suite, dans son fil, à ses destinataires
+    followed = port.sent_mail(ref) if ref and parent is None and not args.forward else None
+    if ref and parent is None and followed is None:
         return ToolResult(ok=False, content=phrase("email.tools.not_found"))
     since: int | None = None  # au travail : la demande qu'elle remplit (son seq), relue au moment de proposer
     # un transfert n'est pas une réponse : ni un brouillon de réponse qui attend, ni une réponse partie ne l'arrêtent
@@ -727,9 +729,10 @@ async def email_draft(args: DraftArgs, ctx: Any) -> Any:
             since = ask.seq if ask is not None else 0
             if answered(s, ref, since):
                 return ToolResult(ok=False, content=phrase("email.tools.draft.answered"))
-    key = args.account or (parent.account if parent is not None else "")
+    earlier = parent if parent is not None else followed
+    key = args.account or (earlier.account if earlier is not None else "")
     accounts = port.accounts()
-    info = next((a for a in accounts if a.key == key), None) if key or parent is not None \
+    info = next((a for a in accounts if a.key == key), None) if key or earlier is not None \
         else next((a for a in accounts if a.can_send), None)
     if info is None:
         return ToolResult(ok=False, content=phrase("email.tools.draft.unknown_box") if key else
@@ -743,16 +746,20 @@ async def email_draft(args: DraftArgs, ctx: Any) -> Any:
         elif args.reply_all:  # « à tous », adressé à quelqu'un d'autre : l'expéditeur est de « tous », en copie
             others = ", ".join(x for x in (first, others) if x)
         cc = copies(cc, others, besides=to, own=own)
+    elif followed is not None and not to:  # la même conversation : ses destinataires, copies comprises
+        to = followed.to
+        cc = copies(cc, followed.cc, besides=to, own=tuple(a.address for a in accounts))
     if parent is not None and args.forward:
         subject = args.subject or forward_subject(parent.subject)
         if not to:
             return ToolResult(ok=False, content=phrase("email.tools.draft.forward_to"))
     else:
-        subject = args.subject or (reply_subject(parent.subject) if parent is not None else "")
+        subject = args.subject or (reply_subject(earlier.subject) if earlier is not None else "")
     if not to or not subject:
         return ToolResult(ok=False, content=phrase("email.tools.draft.incomplete"))
     # récrit par l'autrice de sa boîte, s'il y en a une (ADR 0124) : ce qu'elle a écrit, dans les codes de ce flux
-    about = f"{inert(parent.sender, 120)} — {inert(parent.subject, 200)}\n{cite(parent.body, 2000)}" if parent else ""
+    about = f"{inert(parent.sender, 120)} — {inert(parent.subject, 200)}\n{cite(parent.body, 2000)}" if parent else \
+        f"{inert(followed.to, 120)} — {inert(followed.subject, 200)}\n{cite(followed.body, 2000)}" if followed else ""
     body = await flows.written(ctx, flows.mail(info.key), args.body, about)
     left_out: tuple[str, ...] = ()
     if parent is not None and args.forward:
@@ -765,7 +772,8 @@ async def email_draft(args: DraftArgs, ctx: Any) -> Any:
         body = forwarded_text(original, body, phrase("mail.forward_left_out", files=", ".join(left_out))
                               if left_out else "")
     draft = port.save_draft(Draft(id="", account=info.key, to=to, subject=subject, body=body, cc=cc,
-                                  reply_to=ref if replying else "", quote=args.quote and replying))
+                                  reply_to=ref if replying else followed.ref if followed is not None else "",
+                                  quote=args.quote and replying))
     shown = port.preview(draft.id)
     # un passage à compléter n'empêche pas de proposer (on le remplira) ; tout autre blocage, si
     if shown is None or (shown.blocked and not to_fill(draft.body, draft.subject, shown.text)):
@@ -779,8 +787,8 @@ async def email_draft(args: DraftArgs, ctx: Any) -> Any:
     # ce qu'elle prépare pour qui n'a qu'un partage « lire et préparer » attend toujours l'accord du propriétaire
     needs_approval = mail_send(rule) != "seule" or bool(shown.blocked) or owner_must_approve(ctx.frame, info.key)
     about = tuple(dict.fromkeys((*_asker(ctx), *(c.address_handle(a) for _, a in addresses(to)[:3]))))
-    what = f"Répondre à {inert(to, 200)}" if replying else f"Transférer à {inert(to, 200)}" if args.forward \
-        else f"Écrire à {inert(to, 200)}"
+    what = f"Répondre à {inert(to, 200)}" if replying or followed is not None else \
+        f"Transférer à {inert(to, 200)}" if args.forward else f"Écrire à {inert(to, 200)}"
     summary = f"{what} (boîte « {inert(info.name, 60)} », {voice_word(info.voice)}) : « {inert(subject, 200)} »"
     # un transfert est un mail neuf : il ne répond pas au mail qu'il cite
     payload = {"draft": draft.id, "account": info.key, "mail": ref if replying else "", "_apercu": shown.digest}
