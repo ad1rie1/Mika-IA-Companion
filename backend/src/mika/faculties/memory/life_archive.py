@@ -134,7 +134,7 @@ def recall_life(s, frame, ev, ports):
     if store is None:
         return []
     person = resolve(ev.data.handle)
-    keys = tuple(sorted({person, ev.data.handle, *frame.get(identity_c.HANDLES(person))}))
+    keys = tuple(sorted({ev.data.handle, *identity_c.own_keys(frame.get, person)}))
     # seulement ce que la tranche garderait : un moment passé depuis longtemps, rechargé, en sortirait au prochain
     # moment noté — et reviendrait dans le journal au message suivant
     p = params(frame.env.params_of("memory", frame.root))

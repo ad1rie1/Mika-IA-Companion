@@ -318,11 +318,11 @@ def life_of(store: Any, frame: Frame, person: str) -> list[tuple[str, int]]:
         told = [t for t in m.told_by if t != person]
         heard = phrase("goals.life.heard", names=_names(frame, told)) if told else ""
         out.append((phrase("goals.life.item", text=text, when=when, heard=heard), int(m.sensitivity)))
-    handles = tuple(frame.get(identity_c.HANDLES(person)) or (person,))
+    keys = identity_c.own_keys(frame.get, person)  # sa clé, ses adresses, les noms qu'on lui a reliés (ADR 0351)
     v = memory_c.KNOWLEDGE
     rows = knowns(store.query_mind(
         memory_c.select_known().where(v.c.kind == memory_c.BELIEF, v.c.status == memory_c.ACTIVE_STATUS, v.c.about_self == 0,
-                                      v.c.born_at >= frame.now - BELIEFS_SINCE, memory_c.concerning(v, handles))
+                                      v.c.born_at >= frame.now - BELIEFS_SINCE, memory_c.concerning(v, keys))
         .order_by(v.c.born_at.desc(), v.c.id.desc()).limit(BELIEFS_SHOWN * 4)), memory_c.KNOWN_COLUMNS)
     beliefs = [(k.text, k.sensitivity) for k in rows if hears(k.lineage)][:BELIEFS_SHOWN]
     return out + [b for b in beliefs if b[0] not in {t for t, _ in out}]
@@ -334,7 +334,7 @@ def _names(frame: Frame, people: list[str]) -> str:
 
 
 @GOALS.enricher("goals_context", episodes=[Kind.STEP], deadline_ms=1500,
-                reads=[identity_c.HANDLES, identity_c.IDENTITY, identity_c.PERSON, identity_c.PRESUMED,
+                reads=[identity_c.HANDLES, identity_c.KEYS, identity_c.IDENTITY, identity_c.PERSON, identity_c.PRESUMED,
                        memory_c.LIFE_EVENTS])
 async def _context(s: GoalsState, frame: Frame, ports: Mapping[str, Any]) -> dict[str, Any] | None:
     """Ce qu'une réflexion sur quelqu'un a sous les yeux : l'échange d'où elle vient, et ce qui se passe dans sa

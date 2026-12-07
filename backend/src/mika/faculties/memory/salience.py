@@ -50,8 +50,9 @@ from mika.faculties.memory.params import MemoryParams
 from mika.faculties.memory.tables import Testimony, keys_of
 from mika.kernel.clock import DAY
 from mika.vocab.affect import emotion_of, facets, facets_valence, valence
+from mika.vocab.knowledge import caution
 from mika.vocab.phrasebook import phrase
-from mika.vocab.privacy import Sensitivity, Verdict
+from mika.vocab.privacy import Verdict
 from mika.vocab.privacy import admissible as admissible  # le verdict vit dans ``vocab.privacy`` : réexporté
 from mika.vocab.words import elided, fold, stems
 
@@ -162,28 +163,8 @@ def dormant(item: Item, now: int, p: MemoryParams, bond: float = 0.0) -> bool:
     return salience(item, now, p, bond) < p.dormant
 
 
-def _names(keys: Sequence[str], names: dict[str, str]) -> tuple[str, bool]:
-    """« Alice », « Alice et Bob », « Alice, Bob et Carol » ; et si c'est un pluriel."""
-    shown = [names.get(k, k) for k in keys]
-    if len(shown) <= 1:
-        return (shown[0] if shown else phrase("memory.names.someone")), False
-    return phrase("memory.names.and", others=", ".join(shown[:-1]), last=shown[-1]), True
-
-
-def tag(verdict: Verdict, names: dict[str, str]) -> str:
-    """L'étiquette qui lui dit d'arbitrer (rien sous le personnel, rien sur
-    ce qu'on lui a dit soi-même) : elle nomme qui l'a confié."""
-    if not verdict.ok or not verdict.others or verdict.level < Sensitivity.PERSONAL:
-        return ""
-    if verdict.tellers:
-        who, many = _names(verdict.tellers, names)
-        if verdict.level >= Sensitivity.CONFIDENCE:
-            return phrase("memory.tag.confided_many", who=who) if many else phrase("memory.tag.confided_one", who=who)
-        return phrase("memory.tag.private_many", who=who) if many else phrase("memory.tag.private_one", who=who)
-    who, _many = _names(verdict.others, names)
-    if verdict.level >= Sensitivity.CONFIDENCE:
-        return phrase("memory.tag.touches_close", who=who)
-    return phrase("memory.tag.touches", who=who)
+#: l'étiquette qui lui dit d'arbitrer une ligne : la même pour tous ceux qui disent sa mémoire (``vocab.knowledge``)
+tag = caution
 
 
 def unsaid(verdict: Verdict, about: Sequence[str], told_by: Sequence[str], interlocutor: str | None) -> tuple[str, ...]:

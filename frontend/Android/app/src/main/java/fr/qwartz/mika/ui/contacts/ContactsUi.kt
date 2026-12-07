@@ -79,7 +79,7 @@ internal fun contactKey(id: Int): String = "contact:$id"
 internal fun sourceIcon(source: String): Int = when (source) {
     "teams" -> R.drawable.ic_m_teams
     "mail" -> R.drawable.ic_m_mail
-    "whatsapp" -> R.drawable.ic_m_chat
+    "whatsapp", "messenger" -> R.drawable.ic_m_chat
     "sms", "phone" -> R.drawable.ic_m_phone
     "told" -> R.drawable.ic_m_sparkle
     else -> R.drawable.ic_m_user

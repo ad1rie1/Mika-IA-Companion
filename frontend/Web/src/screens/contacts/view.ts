@@ -23,7 +23,9 @@ export const KINDS: readonly (readonly [ContactKind | "", string, keyof Contacts
 ];
 
 /** L'icône d'une source (une étiquette de la liste, un fait de la fiche). */
-const SOURCE_ICONS: Record<string, IconName> = { teams: "teams", mail: "mail", whatsapp: "chat", sms: "phone", phone: "phone", told: "sparkle" };
+const SOURCE_ICONS: Record<string, IconName> = { teams: "teams", mail: "mail", whatsapp: "chat", messenger: "chat", sms: "phone", phone: "phone", told: "sparkle" };
+/** Les messageries du téléphone (une bulle) ; les autres applis sont des SMS (un combiné). */
+const CHAT_APPS = new Set(["whatsapp", "whatsapp_business", "messenger"]);
 /** L'icône d'une sorte d'identifiant. */
 const KIND_ICONS: Record<string, IconName> = {
   email: "mail", teams: "teams", phone: "phone", domain: "globe", company: "users", tenant: "teams", phone_app: "chat",
@@ -175,7 +177,7 @@ export function placeParts(p: ContactPlace, name: string, now: number): { icon: 
     return { icon: "mail", title: p.subject || plural(p.count, "mail", "mails"), detail: [p.box_name, p.subject && p.count ? plural(p.count, "mail", "mails") : "", when].filter(Boolean).join(" · "), href: mailHash(p.ref) };
   }
   const where = [p.app_name, p.group ? "groupe" : "", plural(p.count, "message", "messages")].filter(Boolean).join(" · ");
-  return { icon: p.app === "whatsapp" || p.app === "whatsapp_business" ? "chat" : "phone", title: p.title || name, detail: where, href: phoneHash(p.conversation) };
+  return { icon: CHAT_APPS.has(p.app) ? "chat" : "phone", title: p.title || name, detail: where, href: phoneHash(p.conversation) };
 }
 
 /** D'où vient ce que Mika en sait, en une phrase. */

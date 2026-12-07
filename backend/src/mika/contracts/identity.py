@@ -2,10 +2,28 @@
 est sûre, et ce que ça ouvre.
 
 Une **clé de personne** est l'adresse d'une personne (``user_7``, ``ext_42``)
-ou, pour quelqu'un connu seulement de nom, ``name:<nom replié>``. Une adresse
-parle pour elle-même, sauf si elle a été **liée** à une autre personne :
-quand ce qu'elle a dit recoupe ce que seule cette personne pouvait savoir, ou
-quand un opérateur l'a relié.
+ou, pour quelqu'un qu'elle connaît sans qu'il lui parle, une clé de sa mémoire :
+un nom dont on lui a parlé (``name:<portée>:<nom replié>``), un expéditeur du
+téléphone de quelqu'un (``phone:<empreinte>:<nom>``). Une adresse parle pour
+elle-même, sauf si elle a été **liée** à une autre personne : quand ce qu'elle
+a dit recoupe ce que seule cette personne pouvait savoir, ou quand un opérateur
+l'a relié.
+
+Toute personne qu'elle connaît est une identité (ADR 0351), dans l'un de deux
+états : elle **lui parle** (des adresses, des droits, un lien) ou elle est
+seulement **connue** (une clé de sa mémoire, ses alias, rien d'autre : aucune
+adresse ne parle jamais pour elle). Les clés de sa mémoire sont des **alias** :
+une liaison (``identity.name_bound``) en relie une à une personne, sans qu'un
+souvenir soit réécrit, et se lit de proche en proche.
+
+Deux lectures, à ne jamais confondre :
+
+- **le registre** — ``KNOWN`` (la personne qu'une clé désigne), ``KEYS`` (toutes
+  les clés d'une personne) : pour retrouver, montrer, compter et oublier ;
+- **le verdict** — ``PERSON`` (ce qu'une clé vaut devant qui écoute) : il ne suit
+  qu'un nom raconté relié à quelqu'un qui lui parle (ADR 0048). Une clé du
+  téléphone y reste elle-même (ADR 0120), deux personnes connues réunies y
+  gardent chacune sa règle. Relier dans le registre n'ouvre donc rien.
 
 La confiance ne monte que par des preuves que le noyau mesure (connexion,
 recoupement de souvenirs privés, lien d'opérateur) ; le modèle, lui, ne peut
@@ -36,7 +54,7 @@ from mika.kernel.facts import FactFamily, FactKey
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard
 from mika.vocab import privacy
-from mika.vocab.people import clean_display_name
+from mika.vocab.people import PHONE_PREFIX, clean_display_name
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import ChannelTrust, Disclosure
 
@@ -116,10 +134,18 @@ class Linked(Payload):
     by: str = "operator"
 
 
+#: qui relie d'office deux personnes qu'elle connaît seulement : l'annuaire, qui les tient pour une seule fiche
+#: (``NameBound.by``) — jamais vers quelqu'un qui lui parle
+BY_DIRECTORY = "directory"
+
+
 class NameBound(Payload):
-    """Un opérateur dit que la personne dont on lui a parlé sous ce nom (``name:alice``, une clé de la mémoire)
-    est cette personne-là (``None`` : défait). Jamais déduit d'une ressemblance de nom : deux Alice ne se
-    confondent pas d'elles-mêmes (la certitude sur qui est qui reste mécanique)."""
+    """La personne que sa mémoire range sous cette clé (``name:…``, un nom dont on lui a parlé ; ``phone:…``, un
+    expéditeur du téléphone de quelqu'un) est cette personne-là (``None`` : défait) : quelqu'un qui lui parle, ou
+    une autre personne qu'elle connaît seulement (ADR 0351). Vers quelqu'un qui lui parle, toujours la décision d'un
+    opérateur, jamais une ressemblance de nom : deux Alice ne se confondent pas d'elles-mêmes (ADR 0048). Entre deux
+    personnes qu'elle connaît seulement, l'annuaire qui les tient pour une seule fiche peut aussi le dire
+    (``by`` : ``BY_DIRECTORY``) : cela n'ouvre rien, et se défait."""
 
     name: str
     person: str | None
@@ -194,9 +220,15 @@ class IdentityView:
     via: str = ""
 
 
-#: La clé de relation d'une adresse : la personne à laquelle elle est liée,
-#: sinon l'adresse elle-même.
+#: Ce qu'une clé vaut devant qui écoute — la lecture des verdicts, des liens et de la relation. Une adresse : la
+#: personne à laquelle elle est liée, sinon elle-même. Un nom dont on lui a parlé (``name:…``) : la personne qui
+#: lui parle à qui on l'a relié (ADR 0048), sinon lui-même. Une clé du téléphone (``phone:…``) : toujours elle-même
+#: (ADR 0120). Pour retrouver quelqu'un dans le registre, ``KNOWN`` et ``KEYS``.
 PERSON = FactFamily("identity.person", arg=str, type=str)
+#: La personne du registre qu'une clé désigne (ADR 0351) : celle d'une adresse ; pour une clé de sa mémoire, celle
+#: où mènent ses liaisons, de proche en proche — quelqu'un qui lui parle, ou la clé d'une personne qu'elle connaît
+#: seulement. Ne décide jamais de ce qui peut se dire (``PERSON``).
+KNOWN = FactFamily("identity.known", arg=str, type=str)
 #: La personne qu'une mention (``name:…``) désigne *présumément* : la seule personne connue qui porte ce nom, que
 #: rien n'a reliée à la mention ni écartée d'elle (ADR 0075). Un indice pour le rappel, jamais une liaison : ni
 #: ``PERSON``, ni la porte d'une fiche, ni un lien (``social.TIES``), ni une confidence ne la suivent. ``""`` : pas
@@ -221,6 +253,20 @@ def resolvers(get: Callable[[Any], Any]) -> tuple[Callable[[str], str], Callable
 DISCLOSURE = FactFamily("identity.disclosure", arg=tuple, type=Disclosure)
 #: Les adresses qui parlent pour une personne (triées).
 HANDLES = FactFamily("identity.handles", arg=str, type=tuple)
+#: Toutes les clés qui désignent la personne du registre de cette clé (ADR 0351) : la sienne d'abord, puis ses
+#: adresses, puis les clés de sa mémoire qu'on lui a reliées, de proche en proche (``name:…``, ``phone:…``). C'est
+#: sous elles que sa mémoire range ce qu'elle sait d'elle : qui montre, compte ou oublie « ce qu'elle sait de
+#: quelqu'un » lit ce fait, jamais ``HANDLES`` seul (un nom relié n'y est pas) ni une liste refaite. L'inverse de
+#: ``KNOWN`` ; la présomption (``PRESUMED``) n'en est pas. Devant la personne elle-même : ``own_keys``.
+KEYS = FactFamily("identity.keys", arg=str, type=tuple)
+
+
+def own_keys(get: Callable[[Any], Any], key: str) -> tuple[str, ...]:
+    """Les clés d'une personne sous lesquelles chercher ce qui se dit *à elle* : ``KEYS`` sans les clés du
+    téléphone. Ce qu'un téléphone a montré d'elle reste à qui l'a montré (ADR 0120) : le rappel, ce qu'elle lui a
+    raconté de sa vie, ce qui est entre elles ne le ramènent jamais devant elle comme ses propres mots. ``get`` :
+    ``frame.get`` ou ``cx.facts.get`` — qui lit déclare ``KEYS``."""
+    return tuple(k for k in (get(KEYS(key)) or (key,)) if not k.startswith(PHONE_PREFIX))
 #: Celles où l'on peut lui écrire d'elle-même (messages privés), triées. Une
 #: adresse reliée par simple recoupement n'en est pas, tant qu'un opérateur
 #: n'a pas confirmé : on ne pousse pas ce qui la concerne vers un compte peut-être usurpé.

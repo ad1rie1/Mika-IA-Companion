@@ -19,7 +19,7 @@ object ContactKinds {
 }
 
 /** D'où elle le connaît : Teams (tous tes comptes ensemble), une boîte (sous son nom), le téléphone par appli
- *  (`whatsapp`, `sms`, sinon `phone`), ce que tu lui as raconté (`told`) ; combien de fois (0 : un profil seul). */
+ *  (`whatsapp`, `messenger`, `sms`, sinon `phone`), ce que tu lui as raconté (`told`) ; combien de fois (0 : un profil seul). */
 @Serializable
 data class ContactSource(
     val source: String = "",

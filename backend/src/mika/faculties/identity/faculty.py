@@ -26,6 +26,8 @@ from mika.vocab.people import (
     fold,
     is_identifiable,
     is_internal,
+    is_known_only,
+    known_label,
     named_label,
     same_name,
 )
@@ -106,8 +108,13 @@ class Handle:
 @dataclass(frozen=True, slots=True)
 class IdentityState:
     handles: FrozenDict[str, Handle] = field(default_factory=FrozenDict)
-    #: les personnes connues d'abord de nom (``name:alice`` → sa clé), reliées par un opérateur
+    #: les liaisons des clés de sa mémoire (``name:…``, ``phone:…`` → ce à quoi on l'a reliée), comme elles ont été
+    #: dites (ADR 0351) : quelqu'un qui lui parle (sa personne du moment), ou la clé d'une autre personne qu'elle
+    #: connaît seulement. Une chaîne se lit de proche en proche (``root_person``), jamais de boucle
     names: FrozenDict[str, str] = field(default_factory=FrozenDict)
+    #: l'inverse de ``names`` : chaque cible → les clés reliées directement à elle (triées), tenues par ``_bind`` :
+    #: « les clés d'Alice » se lit sans parcourir toutes les liaisons (le rappel le demande à chaque passage)
+    aliases: FrozenDict[str, tuple[str, ...]] = field(default_factory=FrozenDict)
     #: chaque personne → ses adresses (triées) : celles qui parlent pour elle, et elle-même quand c'est une adresse.
     #: Un index tenu par les réducteurs (``_put``) : « les adresses d'Alice » se lit sans parcourir toutes les
     #: adresses connues — avec trois cents inconnues de passage, chaque calcul de proximité le faisait (ADR 0059).
@@ -115,12 +122,14 @@ class IdentityState:
     #: les adresses d'une session d'opérateur (triées), tenues de même : « qui sont ses propriétaires ? » ne
     #: parcourt pas toutes les adresses à chaque passage de l'ordonnanceur (ADR 0059)
     operators: tuple[str, ...] = ()
-    #: les suggestions qu'un opérateur a écartées (``name:carol`` → les personnes, triées) : « ce n'est pas
-    #: elle », la console ne repropose plus ce couple (rien n'est relié ni délié)
+    #: ce qu'un opérateur a dit ne pas être la même personne (``name:carol`` → les personnes, triées) : une
+    #: suggestion écartée (« ce n'est pas elle » : la console ne repropose plus ce couple, la présomption tombe), ou
+    #: deux personnes qu'elle connaît seulement qu'il a détachées (rien ne les réunit plus d'office, ADR 0351)
     dismissed: FrozenDict[str, tuple[str, ...]] = field(default_factory=FrozenDict)
 
 
-#: une personne connue seulement de nom (une clé de la mémoire)
+#: un nom dont on lui a parlé (une clé de la mémoire) : la seule clé qu'une présomption regarde (ADR 0075). Une
+#: personne qu'elle connaît seulement se désigne par elle ou par une clé du téléphone (``is_known_only``, ADR 0351)
 NAMED = "name:"
 
 #: v2 : revendications à deux preuves, démentis jugés à la lecture, une session ne se relie jamais.
@@ -133,7 +142,8 @@ NAMED = "name:"
 IDENTITY = Faculty("identity", state=IdentityState, init=lambda p: IdentityState(), params=IdentityParams,
                    # 7 : ``last_seen`` sur chaque adresse, et les inconnues de passage s'oublient (audit du 2026-10-26)
                    # 8 : ``same_name`` suit le repli commun, « Lætitia » et « Laetitia » sont un seul nom (ADR 0212)
-                   state_version=8)
+                   # 9 : l'index personne → clés reliées (``aliases``), et une clé du téléphone se relie (ADR 0351)
+                   state_version=9)
 IDENTITY.declare(*c.ALL)
 #: les inconnues de passage sont relues à ce rythme
 EXPIRY_PERIOD = DAY
@@ -289,6 +299,9 @@ class Expire:
 
 @IDENTITY.reducer(c.EXPIRED)
 def _expired(s: IdentityState, e, cx) -> IdentityState:
+    # une clé de sa mémoire reliée à cette adresse ne désignerait plus personne : elle redevient libre
+    for key in s.aliases.get(e.data.handle, ()):
+        s = _bind(s, key, None)
     return _remove(s, e.data.handle)
 
 
@@ -301,11 +314,13 @@ def _person_forgotten(s: IdentityState, e, cx) -> IdentityState:
         h = s.handles.get(handle)
         if h is not None and h.person == subject:
             s = _put(s, handle, _unbound(h))
-    names = s.names.without(lambda k: s.names[k] == subject)
+    # les clés reliées à elle redeviennent libres, et la sienne, si c'en est une, ne désigne plus personne
+    for key in (*s.aliases.get(subject, ()), subject):
+        s = _bind(s, key, None)
     dismissed = s.dismissed.without(lambda k: k == subject)
     dismissed = FrozenDict((k, tuple(p for p in v if p != subject)) for k, v in dismissed.items()
                            if any(p != subject for p in v))
-    return replace(s, names=names, dismissed=dismissed)
+    return replace(s, dismissed=dismissed)
 
 
 # ── Revendications, preuves, liaisons ─────────────────────────────────────
@@ -446,8 +461,8 @@ def _evidence(s: IdentityState, e, cx) -> IdentityState:
 @IDENTITY.reducer(c.LINKED)
 def _linked(s: IdentityState, e, cx) -> IdentityState:
     d = e.data
-    if not d.handle or is_internal(d.handle):
-        return s
+    if not d.handle or is_internal(d.handle) or is_known_only(d.handle):
+        return s  # une clé de sa mémoire n'est jamais une adresse : rien ne parle par elle (ADR 0351)
     h = s.handles.get(d.handle)
     if h is None:
         # l'opérateur peut relier une adresse avant qu'elle ait écrit : pas encore vue
@@ -459,23 +474,36 @@ def _linked(s: IdentityState, e, cx) -> IdentityState:
         h = replace(_unbound(h), claim=None)
     else:
         root = root_person(s, d.person)
-        if root == d.handle:
-            return s
+        if root == d.handle or is_known_only(root):
+            return s  # aucune adresse ne parle pour une personne qu'elle connaît seulement (ADR 0351)
         h = replace(h, person=root, certainty=privacy.BOUND, via=c.VIA_OPERATOR, claim=None)
     return _put(s, d.handle, h)
 
 
 @IDENTITY.reducer(c.NAME_BOUND)
 def _name_bound(s: IdentityState, e, cx) -> IdentityState:
+    """Une clé de sa mémoire désigne cette personne (``None`` : plus personne). La liaison se garde comme elle a été
+    dite (ADR 0351) : vers quelqu'un qui lui parle, sa personne du moment ; vers une personne qu'elle connaît
+    seulement, la clé nommée — « l'Arthur du salon, c'est celui dont Bob parlait » —, et qui relie plus tard
+    celle-ci emmène l'autre (``root_person`` suit la chaîne à chaque lecture). Jamais de boucle. Détacher deux
+    personnes qu'elle connaît seulement se retient (``dismissed``) : rien ne les réunit plus d'office."""
     d = e.data
-    if not d.name.startswith(NAMED):
+    if not is_known_only(d.name):
         return s
     if d.person is None:
-        return replace(s, names=s.names.delete(d.name)) if d.name in s.names else s
-    person = root_person(s, d.person)
-    if person.startswith(NAMED) or is_internal(person):
+        old = s.names.get(d.name)
+        s = _bind(s, d.name, None)
+        if old is not None and is_known_only(old):
+            s = replace(s, dismissed=s.dismissed.set(d.name, tuple(sorted({*s.dismissed.get(d.name, ()), old}))))
         return s
-    return replace(s, names=s.names.set(d.name, person))
+    target = d.person if is_known_only(d.person) else root_person(s, d.person)
+    if is_internal(target) or d.name in chain(s, target):
+        return s
+    s = _bind(s, d.name, target)
+    kept = tuple(p for p in s.dismissed.get(d.name, ()) if p != target)  # ce qu'on réunit n'est plus « à part »
+    if len(kept) != len(s.dismissed.get(d.name, ())):
+        s = replace(s, dismissed=s.dismissed.set(d.name, kept) if kept else s.dismissed.delete(d.name))
+    return s
 
 
 @IDENTITY.reducer(c.NAME_DISMISSED)
@@ -493,21 +521,90 @@ def _name_dismissed(s: IdentityState, e, cx) -> IdentityState:
     return replace(s, dismissed=s.dismissed.set(d.name, tuple(sorted({*gone, person}))))
 
 
+def _bind(s: IdentityState, key: str, person: str | None) -> IdentityState:
+    """Relie une clé de sa mémoire à une personne (``None`` : la délie), et tient l'index personne → clés reliées."""
+    old = s.names.get(key)
+    if old == person:
+        return s
+    aliases = s.aliases
+    if old is not None:
+        left = tuple(k for k in aliases.get(old, ()) if k != key)
+        aliases = aliases.set(old, left) if left else aliases.delete(old)
+    if person is None:
+        return replace(s, names=s.names.delete(key), aliases=aliases)
+    aliases = aliases.set(person, tuple(sorted({*aliases.get(person, ()), key})))
+    return replace(s, names=s.names.set(key, person), aliases=aliases)
+
+
 # ── Lectures ──────────────────────────────────────────────────────────────
 
 
+def chain(s: IdentityState, key: str) -> tuple[str, ...]:
+    """Une clé de sa mémoire et celles qu'on atteint en suivant ses liaisons (``names``), dans l'ordre ; la dernière
+    est celle où la chaîne s'arrête : une clé qui ne désigne qu'elle-même, ou une adresse, une personne. Bornée :
+    une clé déjà vue arrête la marche (le réducteur refuse les boucles)."""
+    seen = [key]
+    while is_known_only(seen[-1]):
+        nxt = s.names.get(seen[-1])
+        if nxt is None or nxt in seen:
+            break
+        seen.append(nxt)
+    return tuple(seen)
+
+
 def root_person(s: IdentityState, key: str) -> str:
-    """La clé de personne d'une adresse (jamais de chaîne : une liaison vise
-    toujours une personne racine) ; un nom relié par un opérateur, sa personne."""
-    if key.startswith(NAMED):
-        return s.names.get(key, key)
-    h = s.handles.get(key)
-    return h.person if h is not None and h.person else key
+    """La personne du registre qu'une clé désigne (ADR 0351) : celle d'une adresse ; pour une clé de sa mémoire,
+    celle où mène la chaîne de ses liaisons — une personne qui lui parle (par une de ses adresses aussi : une
+    adresse reliée depuis à quelqu'un y mène), ou la clé d'une personne qu'elle connaît seulement. Ce n'est pas ce
+    que la clé vaut devant qui écoute : ``spoken_person``."""
+    end = chain(s, key)[-1]
+    h = s.handles.get(end)
+    return h.person if h is not None and h.person else end
+
+
+def spoken_person(s: IdentityState, key: str) -> str:
+    """Ce qu'une clé vaut devant qui écoute — ce que lisent les verdicts (``identity.person``). Une adresse : sa
+    personne. Un nom dont on lui a parlé : la personne qui lui parle à qui on l'a relié (ADR 0048), sinon lui-même —
+    deux personnes qu'elle connaît seulement, réunies, gardent chacune la règle de sa clé. Une clé du téléphone :
+    toujours elle-même, même reliée (ADR 0120 : ce qu'un téléphone a montré reste à qui l'a montré). Relier dans le
+    registre n'ouvre donc rien de plus qu'avant l'ADR 0351."""
+    if not is_known_only(key):
+        return root_person(s, key)
+    if not key.startswith(NAMED):
+        return key
+    person = root_person(s, key)
+    return key if is_known_only(person) else person
 
 
 def handles_of(s: IdentityState, person: str) -> tuple[str, ...]:
     """Les adresses d'une personne (triées) : celles qui parlent pour elle, et elle-même si c'est une adresse."""
     return s.by_person.get(person, ())
+
+
+def bound_to(s: IdentityState, person: str) -> tuple[str, ...]:
+    """Les clés de sa mémoire reliées directement à cette personne, ou à l'une de ses adresses (triées)."""
+    return tuple(sorted({k for at in (person, *handles_of(s, person)) for k in s.aliases.get(at, ())}))
+
+
+def aliases_of(s: IdentityState, person: str) -> tuple[str, ...]:
+    """Toutes les clés de sa mémoire qui désignent cette personne (triées) : celles reliées à elle ou à l'une de ses
+    adresses, et de proche en proche celles reliées à celles-là."""
+    out: set[str] = set()
+    todo = [person, *handles_of(s, person)]
+    while todo:
+        for k in s.aliases.get(todo.pop(), ()):
+            if k not in out and k != person:
+                out.add(k)
+                todo.append(k)
+    return tuple(sorted(out))
+
+
+def keys_of(s: IdentityState, key: str) -> tuple[str, ...]:
+    """Toutes les clés qui désignent la personne du registre de cette clé : la sienne d'abord, ses adresses, puis
+    les clés de sa mémoire qu'on lui a reliées, de proche en proche (ADR 0351). Une clé inconnue ne désigne
+    qu'elle-même."""
+    person = root_person(s, key) or key
+    return tuple(dict.fromkeys((person, *handles_of(s, person), *aliases_of(s, person))))
 
 
 def confirmed(h: Handle) -> bool:
@@ -536,8 +633,10 @@ def name_of(s: IdentityState, person: str) -> str:
     h = s.handles.get(person)
     if h is not None and h.name:
         return h.name
-    if person.startswith("name:"):
+    if person.startswith(NAMED):
         return named_label(person).title()
+    if is_known_only(person):
+        return known_label(person)  # un expéditeur du téléphone : son nom tel que le téléphone l'écrit
     for k in handles_of(s, person):
         if s.handles[k].name:
             return s.handles[k].name
@@ -599,7 +698,7 @@ def bearers(s: IdentityState, key: str,
     """Les personnes connues qui portent ce nom : le nom complet, ou un prénom seul d'un côté (« Carol » et
     « Carol Dupont » s'accordent, « Carol Dupont » et « Carol Martin » non). Une suggestion, jamais une liaison :
     deux Carol ne se confondent pas d'elles-mêmes (ADR 0048)."""
-    said = tuple(named_label(key).split()) if key.startswith(NAMED) else ()
+    said = tuple(fold(known_label(key)).split()) if is_known_only(key) else ()
     if not said:
         return []
     worn = worn_names(s) if worn is None else worn
@@ -608,9 +707,11 @@ def bearers(s: IdentityState, key: str,
 
 def presumed(s: IdentityState, key: str, worn: dict[str, list[tuple[str, tuple[str, ...]]]] | None = None) -> str:
     """La personne qu'une mention désigne présumément (ADR 0075) : la seule connue qui porte ce nom, tant que la
-    mention n'est reliée à personne et qu'un opérateur n'a pas écarté ce couple ; ``""`` sinon. Lue à chaque fois :
-    une seconde Alice connue, et la présomption tombe d'elle-même (deux Alice ne se devinent pas)."""
-    if not key.startswith(NAMED) or key in s.names:
+    mention ne mène à personne qui lui parle et qu'un opérateur n'a pas écarté ce couple ; ``""`` sinon. Lue à
+    chaque fois : une seconde Alice connue, et la présomption tombe d'elle-même (deux Alice ne se devinent pas).
+    Chaque mention pour elle-même : réunie à une autre personne qu'elle connaît seulement (ADR 0351), elle garde sa
+    présomption et ce qu'on a écarté pour elle — la réunion n'en ouvre ni n'en ferme aucune."""
+    if not key.startswith(NAMED) or not is_known_only(root_person(s, key)):
         return ""
     found = bearers(s, key, worn)
     return found[0] if len(found) == 1 and found[0] not in s.dismissed.get(key, ()) else ""
@@ -673,7 +774,12 @@ def view_of(s: IdentityState, handle: str, now: int = 0) -> c.IdentityView:
 
 @IDENTITY.fact(c.PERSON)
 def _person(s: IdentityState, cx, handle: str) -> str:
-    return root_person(s, handle) or handle
+    return spoken_person(s, handle) or handle
+
+
+@IDENTITY.fact(c.KNOWN)
+def _known(s: IdentityState, cx, key: str) -> str:
+    return root_person(s, key) or key
 
 
 @IDENTITY.fact(c.PRESUMED)
@@ -689,6 +795,11 @@ def _identity(s: IdentityState, cx, handle: str) -> c.IdentityView:
 @IDENTITY.fact(c.HANDLES)
 def _handles(s: IdentityState, cx, person: str) -> tuple[str, ...]:
     return handles_of(s, person)
+
+
+@IDENTITY.fact(c.KEYS)
+def _keys(s: IdentityState, cx, key: str) -> tuple[str, ...]:
+    return keys_of(s, key)
 
 
 @IDENTITY.fact(c.REACHABLE)

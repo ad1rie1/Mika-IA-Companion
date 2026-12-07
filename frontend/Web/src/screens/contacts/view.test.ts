@@ -222,6 +222,8 @@ describe("Contacts : la fiche", () => {
     expect(mail).toEqual({ icon: "mail", title: "Re: Présentation de jeudi", detail: "Pro · 23 mails · aujourd'hui 13:00", href: "#mail/messages/pro%3A%3Cm1%40lumen%3E" });
     const group = placeParts({ source: "phone", conversation: "whatsapp|g1", app: "whatsapp", app_name: "WhatsApp", title: "Rando dimanche", group: true, count: 3, last: NOW }, "Julien", NOW);
     expect(group).toEqual({ icon: "chat", title: "Rando dimanche", detail: "WhatsApp · groupe · 3 messages", href: "#telephone/messages/whatsapp%7Cg1" });
+    const messenger = placeParts({ source: "phone", conversation: "messenger|t3", app: "messenger", app_name: "Messenger", title: "", group: false, count: 203, last: NOW }, "Elo", NOW);
+    expect(messenger).toMatchObject({ icon: "chat", title: "Elo", detail: "Messenger · 203 messages" });
     const sms = placeParts({ source: "phone", conversation: "messages|t2", app: "messages", app_name: "Messages", title: "", group: false, count: 1, last: NOW }, "Maman", NOW);
     expect(sms).toMatchObject({ icon: "phone", title: "Maman", detail: "Messages · 1 message" });
     const empty = placeParts({ source: "mail", box: "perso", box_name: "Perso", count: 8, last: 0, ref: "", subject: "" }, "Léa", NOW);

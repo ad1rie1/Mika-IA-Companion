@@ -17,6 +17,13 @@
   l'identité à qui la fiche est reliée (seulement à ses propriétaires, qui la voient dans la console ; « te parle
   aussi » seulement si elle lui a écrit, sinon « a un compte »), et pour une
   organisation son domaine, ses adresses génériques et les personnes qu'elle y connaît.
+- **Ce que sa mémoire en garde** (ADR 0351) : sa mémoire est le seul savoir sur quelqu'un, et la fiche n'en a pas à
+  elle. Elle pointe vers son identité par ses clés (``ports.contacts.subject_aliases`` : ses noms racontés, ses clés
+  d'expéditeur du téléphone, ses identifiants Teams, ses adresses) ; l'identité dit qui chacune désigne et toutes les
+  clés de cette personne (``identity.person``, ``identity.keys``) ; sa mémoire se lit alors par sa porte
+  (``contracts.memory.KNOWLEDGE``), chaque souvenir sous le verdict commun (``vocab.lineage.admits``) devant la
+  personne en face — jamais plus que ce que ``memory_search`` dirait ici. « Rien compris » ne se dit que sans fait ni
+  souvenir.
 """
 
 from __future__ import annotations
@@ -26,6 +33,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from mika.contracts import identity as identity_c
+from mika.contracts import memory as memory_c
 from mika.kernel.faculty import ToolResult
 from mika.kernel.frame import Frame
 from mika.plugins.contacts import BUNDLE, CONTACTS
@@ -35,6 +43,7 @@ from mika.ports.contacts import (
     DOMAIN,
     EMAIL,
     MAIL,
+    MESSENGER,
     NOTES_MAX,
     ORG,
     PHONE,
@@ -47,13 +56,18 @@ from mika.ports.contacts import (
     WHATSAPP,
     ContactSheet,
     app_family,
+    subject_aliases,
     visible_sources,
 )
 from mika.ports.preprocess import inert
 from mika.vocab.access import PERSON
 from mika.vocab.episodes import Kind
+from mika.vocab.knowledge import Known, caution, knowns, nature_label
+from mika.vocab.lineage import admits
 from mika.vocab.ownership import shared_with
+from mika.vocab.people import is_known_only, known_label
 from mika.vocab.phrasebook import family, phrase
+from mika.vocab.privacy import Verdict
 
 #: au plus tant de fiches dites d'un appel (les plus récemment vues)
 SHOWN = 3
@@ -67,7 +81,15 @@ SOURCE_KEYS = {TEAMS: "teams", MAIL: "mail", PHONE_SOURCE: "phone", TOLD: "told"
 #: téléphone, un nom raconté ne se montrent pas (le domaine d'une organisation se dit sur sa ligne)
 WAY_KEYS = {EMAIL: "email", PHONE: "phone"}
 #: une famille d'applis du téléphone → sa clé de « apps » (voix.yaml)
-APP_KEYS = {WHATSAPP: "whatsapp", SMS: "sms"}
+APP_KEYS = {WHATSAPP: "whatsapp", MESSENGER: "messenger", SMS: "sms"}
+#: au plus tant de souvenirs dits d'une fiche (ADR 0351), et tant relus avant le verdict de sa mémoire
+MEMORY_SHOWN, MEMORY_SCANNED = 8, 60
+#: au plus tant de pages relues (une fiche très racontée : le compte de ce qui reste est alors un minimum)
+MEMORY_PAGES = 10
+#: un souvenir, au plus, dans la réponse (caractères)
+MEMORY_MAX = 600
+#: ce que sa mémoire dit d'une fiche : ses souvenirs et ses croyances — ce que ``memory_search`` cherche aussi
+MEMORY_KINDS = (memory_c.EPISODE_MEMORY, memory_c.BELIEF)
 
 CONTACTS.bundle(BUNDLE, phrase("contacts.bundle"))
 
@@ -110,7 +132,7 @@ async def contacts_lookup(args: LookupArgs, ctx: Any) -> Any:
     for c in found[:SHOWN]:
         sheet = port.sheet(c.id, visible=visible)
         if sheet is not None:
-            lines += sheet_lines(ctx, sheet, visible, owner=owner)
+            lines += sheet_lines(ctx, sheet, visible, owner=owner, person=person)
     # la personne en face n'est pas parmi les « autres » (sa propre fiche, écartée plus haut)
     hidden = len(got.items) - len(found) if got is not None else 0
     others = (got.total if got is not None else 0) - hidden - min(len(found), SHOWN)
@@ -119,9 +141,11 @@ async def contacts_lookup(args: LookupArgs, ctx: Any) -> Any:
     return "\n".join(lines)
 
 
-def sheet_lines(ctx: Any, sheet: ContactSheet, visible: frozenset[tuple[str, str]], *, owner: bool) -> list[str]:
-    """Une fiche, dans ce que la personne en face voit : sa ligne (nom, poste, organisation, autres noms, où et quand
-    elle la voit), puis ce qui sert à agir — la joindre, relire où elle écrit — et ce qu'elle en a compris."""
+def sheet_lines(ctx: Any, sheet: ContactSheet, visible: frozenset[tuple[str, str]], *, owner: bool,
+                person: str = "") -> list[str]:
+    """Une fiche, dans ce que la personne en face (``person``) voit : sa ligne (nom, poste, organisation, autres noms,
+    où et quand elle la voit), puis ce qui sert à agir — la joindre, relire où elle écrit —, ce qu'elle en a compris
+    (les faits de ses portraits) et ce que sa mémoire en garde (ADR 0351)."""
     frame = ctx.frame
     words = family("contacts.tools.lookup.sources")
     sightings = [x for i in sheet.identifiers for x in i.sightings]
@@ -163,11 +187,107 @@ def sheet_lines(ctx: Any, sheet: ContactSheet, visible: frozenset[tuple[str, str
             out.append(phrase("contacts.tools.lookup.has_account", name=inert(name, 80)))
     out += teams_lines(ctx, sheet, visible) + mail_lines(ctx, sheet, visible) + phone_lines(frame, sheet)
     notes = per_place(ctx.ports.get("contacts").notes(sheet.id, visible=visible))
-    out += [phrase("contacts.tools.lookup.fact", text=inert(n.text, 200),
-                   where=words.get(SOURCE_KEYS.get(n.source, ""), n.source),
-                   place=phrase("contacts.tools.lookup.fact_place", place=inert(n.place, 120)) if n.place else "",
-                   when=day(frame, n.said_at or n.at), confidence=round(n.confidence * 100),
-                   ref=reference(n.ref)) for n in notes] or [phrase("contacts.tools.lookup.no_fact")]
+    facts = [phrase("contacts.tools.lookup.fact", text=inert(n.text, 200),
+                    where=words.get(SOURCE_KEYS.get(n.source, ""), n.source),
+                    place=phrase("contacts.tools.lookup.fact_place", place=inert(n.place, 120)) if n.place else "",
+                    when=day(frame, n.said_at or n.at), confidence=round(n.confidence * 100),
+                    ref=reference(n.ref)) for n in notes]
+    kept = memory_lines(ctx, sheet, person, owner=owner)
+    return out + facts + kept if facts or kept else [*out, phrase("contacts.tools.lookup.no_fact")]
+
+
+def memory_keys(ctx: Any, sheet: ContactSheet, *, owner: bool) -> tuple[tuple[str, ...], int]:
+    """Les clés sous lesquelles sa mémoire range la personne de cette fiche (ADR 0351), et combien de personnes du
+    registre elles désignent. La fiche pointe vers son identité par ses clés (``subject_aliases`` : ses noms
+    racontés, ses clés d'expéditeur du téléphone telles que le journal les nomme, ses identifiants Teams et ses
+    adresses) ; le registre dit qui chacune désigne (``identity.known``) et toutes les clés de cette personne
+    (``identity.keys`` : ce qu'on lui a relié). Quand cette personne lui parle, ses clés ne se lisent que devant ses
+    propriétaires, comme le lien de la fiche lui-même : sinon la fiche dirait à qui elle est reliée. Plus d'une
+    personne : l'annuaire a réuni sur une fiche ce que le registre tient encore à part — la fiche le dit, elle
+    n'attribue pas en silence à l'une ce qu'elle sait de l'autre. La fiche est déjà lue pour la personne en face :
+    seuls ses identifiants visibles comptent."""
+    store, get = ctx.ports.get("store"), ctx.frame.get
+    own = [k for k in subject_aliases(((i.kind, i.value) for i in sheet.identifiers),
+                                      store.subjects if store is not None else None) if k]
+    if owner and sheet.person:
+        own.append(sheet.person)
+    keys: list[str] = []
+    people: set[str] = set()
+    hidden = False
+    for key in own:
+        person = get(identity_c.KNOWN(key)) or key
+        keys.append(key)
+        if owner or is_known_only(person):
+            keys += get(identity_c.KEYS(key)) or ()
+        else:
+            hidden = hidden or person != key  # reliée à quelqu'un qui lui parle : pas dit ici
+        if is_known_only(key) or key == sheet.person:
+            people.add(person)
+    return tuple(dict.fromkeys(keys)), 0 if hidden else len(people)
+
+
+def said_name(frame: Any, key: str) -> str:
+    """Le nom d'une clé dans une mise en garde : celui d'une mention, d'un expéditeur du téléphone, d'une personne."""
+    if is_known_only(key):
+        return known_label(key).title() if key.startswith("name:") else known_label(key)
+    return identity_c.person_name(frame, key) or key
+
+
+def remembered(ctx: Any, sheet: ContactSheet, person: str, *, owner: bool) -> tuple[list[tuple[Known, Verdict]], int]:
+    """Ce que sa mémoire garde de cette fiche et qui peut se dire à la personne en face, et combien de personnes du
+    registre la fiche réunit : ses souvenirs et ses croyances encore tenus, les plus importants d'abord (puis les
+    plus récents), chacun passé par le verdict commun de sa mémoire — une faculté qui refait son filtre finit par
+    fuir. Relus par pages, jusqu'au bout (``MEMORY_PAGES`` au plus) : soixante confidences d'un autre, plus
+    importantes, ne font pas « rien compris »."""
+    store, audience = ctx.ports.get("store"), ctx.frame.audience
+    if store is None or audience is None or not person:
+        return [], 0
+    keys, people = memory_keys(ctx, sheet, owner=owner)
+    if not keys:
+        return [], people
+    v = memory_c.KNOWLEDGE
+    resolve, presumed = identity_c.resolvers(ctx.frame.get)
+    found: list[tuple[Known, Verdict]] = []
+    for page in range(MEMORY_PAGES):
+        rows = knowns(store.query_mind(
+            memory_c.select_known().where(v.c.status == memory_c.ACTIVE_STATUS, v.c.kind.in_(MEMORY_KINDS),
+                                          memory_c.concerning(v, keys))
+            .order_by(v.c.importance.desc(), v.c.born_at.desc(), v.c.id.desc())
+            .limit(MEMORY_SCANNED).offset(page * MEMORY_SCANNED)), memory_c.KNOWN_COLUMNS)
+        for k in rows:
+            verdict = admits(k.lineage, person, audience, resolve=resolve, presumed=presumed)
+            if k.text.strip() and verdict.ok:
+                found.append((k, verdict))
+        if len(rows) < MEMORY_SCANNED:
+            break
+    return found, people
+
+
+def memory_lines(ctx: Any, sheet: ContactSheet, person: str, *, owner: bool) -> list[str]:
+    """Ce que sa mémoire en garde, en lignes : ``MEMORY_SHOWN`` souvenirs au plus, du plus récent au plus ancien,
+    chacun daté, avec la mise en garde que ``memory_search`` lui donnerait (qui l'a confié, qui cela touche) et, pour
+    une croyance, ce qu'elle est (un fait, une hypothèse, l'avis de quelqu'un) ; puis combien il en reste
+    (``memory_search`` les retrouve). Quand la fiche réunit plusieurs personnes du registre, une ligne le dit
+    d'abord."""
+    found, people = remembered(ctx, sheet, person, owner=owner)
+    if not found:
+        return []
+    shown = sorted(found[:MEMORY_SHOWN], key=lambda kv: (-kv[0].born_at, -kv[0].id))
+    frame = ctx.frame
+    names = {key: said_name(frame, key)
+             for k, v in shown for key in (*v.tellers, *v.others, *([k.holder] if k.holder else []))}
+    out = [phrase("contacts.tools.lookup.memory_apart", count=people)] if people > 1 else []
+    for k, verdict in shown:
+        line = phrase("contacts.tools.lookup.memory", text=inert(k.text, MEMORY_MAX), when=day(frame, k.born_at))
+        line += caution(verdict, names)
+        if k.kind == memory_c.BELIEF:
+            line += f" ({nature_label(k.knowledge_kind, names.get(k.holder or '', ''))})"
+        out.append(line)
+    more = len(found) - len(shown)
+    if more == 1:
+        out.append(phrase("contacts.tools.lookup.memory_more.one"))
+    elif more > 1:
+        out.append(phrase("contacts.tools.lookup.memory_more.many", count=more))
     return out
 
 
@@ -281,4 +401,5 @@ def reference(ref: str) -> str:
     """La référence d'un message, entre crochets (vide sans référence) : ``teams_read``, ``email_read`` la relisent."""
     return phrase("contacts.tools.lookup.ref", ref=inert(ref, 120)) if ref else ""
 
-__all__ = ["LookupArgs", "contacts_lookup", "day", "facing", "per_place", "sheet_lines", "visible_here", "ways_of"]
+__all__ = ["MEMORY_SHOWN", "LookupArgs", "contacts_lookup", "day", "facing", "memory_keys", "memory_lines", "per_place",
+           "remembered", "sheet_lines", "visible_here", "ways_of"]

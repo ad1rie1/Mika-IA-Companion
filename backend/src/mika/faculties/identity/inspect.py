@@ -28,7 +28,9 @@ from mika.faculties.identity.faculty import (
     IDENTITY,
     Handle,
     IdentityState,
+    aliases_of,
     bearers,
+    bound_to,
     declared_owners,
     first_seen_of,
     handles_of,
@@ -72,7 +74,14 @@ from mika.kernel.inspect import (
 )
 from mika.ports.contacts import subject_aliases
 from mika.vocab import privacy
-from mika.vocab.people import ACCOUNT_PREFIX, fold, is_identifiable, is_internal
+from mika.vocab.people import (
+    ACCOUNT_PREFIX,
+    fold,
+    is_identifiable,
+    is_internal,
+    is_known_only,
+    known_label,
+)
 from mika.vocab.privacy import LEVEL_WORDS, ChannelTrust, Disclosure, Sensitivity
 from mika.vocab.words import elided
 
@@ -83,8 +92,14 @@ PAGE = 50
 HANDLES_PAGE = "page_adresses"
 #: les revendications en attente se décident dans la file « À valider » (ADR 0180), pas dans une page à elles
 CLAIMS_QUEUE = Ref.approvals("les identités à confirmer", "identites")
-#: Une personne connue seulement de nom (``name:alice``) : pas d'adresse.
+#: Un nom dont on lui a parlé (``name:alice``). Une personne qu'elle connaît seulement se désigne par lui ou par une
+#: clé d'un téléphone (``is_known_only``, ADR 0351) : pas d'adresse.
 NAMED = "name:"
+
+
+def how_known(key: str) -> str:
+    """Comment elle connaît la personne d'une clé de sa mémoire, en mots."""
+    return "dont on lui a parlé" if key.startswith(NAMED) else "qu'elle lit sur un téléphone"
 
 TRUST_FR = {
     ChannelTrust.AUTHENTICATED: "authentifiée (session vérifiée)",
@@ -181,12 +196,26 @@ def _last_from(frame: Frame, handles: Sequence[str]) -> int:
     return max((frame.get(transcript_c.LAST_FROM(k)) for k in handles), default=0)
 
 
-def _named_exists(ctx: InspectContext, key: str) -> bool:
-    """Une personne connue seulement de nom existe si la mémoire en parle."""
-    if len(key) <= len(NAMED) or ctx.store is None:
+def known_exists(store: Any, key: str) -> bool:
+    """Une personne qu'elle connaît seulement (un nom dont on lui a parlé, un expéditeur d'un téléphone) existe tant
+    que son journal garde quelque chose sous sa clé (ADR 0351) : ce qu'on lui a dit d'elle, ce qu'elle a écrit sur
+    le téléphone de quelqu'un — qu'elle en soit le sujet ou seulement la source —, même si sa mémoire n'en tient
+    plus rien d'actif. L'index des sujets du journal : ce que l'oubli atteint, et rien d'autre."""
+    if not is_known_only(key) or not known_label(key) or store is None:
         return False
-    a = memory_c.KNOWLEDGE_ABOUT
-    return bool(ctx.store.query_mind(select(a.c.item).where(a.c.person == key).limit(1)))
+    return key in store.subjects(key)
+
+
+def awaits(s: IdentityState, store: Any, key: str) -> bool:
+    """Cette clé attend-elle encore quelqu'un : libre, et — pour un nom — sa mémoire en garde quelque chose d'actif
+    (``free_names``, comme la file) ; pour un expéditeur du téléphone, tant que son journal le nomme."""
+    if key in s.names:
+        return False
+    return key in free_names(s, store) if key.startswith(NAMED) else known_exists(store, key)
+
+
+def _named_exists(ctx: InspectContext, key: str) -> bool:
+    return known_exists(ctx.store, key)
 
 
 def canonical(s: IdentityState, frame: Frame, ctx: InspectContext, key: str) -> str | None:
@@ -194,7 +223,7 @@ def canonical(s: IdentityState, frame: Frame, ctx: InspectContext, key: str) -> 
     key = key.strip()
     if not key or is_internal(key):
         return None
-    if key.startswith(NAMED):
+    if is_known_only(key):
         return key if _named_exists(ctx, key) else None
     person = frame.get(c.PERSON(key))
     return person if person in people(s, frame) else None
@@ -229,8 +258,8 @@ def name_aliases(s: IdentityState, person: str) -> tuple[str, ...]:
         # le prénom : personne d'autre n'a ce prénom
         if not any(o.split()[:1] == [first] for o in others if o):
             out.add(f"{NAMED}{first}")
-    # les noms qu'un opérateur lui a reliés (« l'Alice dont Bob parlait », c'était elle) : à elle, sans conteste
-    out |= {k for k, p in s.names.items() if p == person}
+    # les clés qu'un opérateur lui a reliées (« l'Alice dont Bob parlait », c'était elle) : à elle, sans conteste
+    out |= set(aliases_of(s, person))
     return tuple(sorted(out))
 
 
@@ -275,18 +304,22 @@ class Waiting:
     homonyms: tuple[str, ...] = ()
 
 
-def free_names(s: IdentityState, store: Any) -> list[str]:
-    """Les noms dont on lui a parlé (``name:carol``, ``name:<portée>:carol``) qu'aucun opérateur n'a encore reliés,
-    triés : ceux dont sa mémoire garde un souvenir, une croyance ou un moment de sa vie actif. Lu dans le magasin, en
-    lecture seule (l'index par personne de la mémoire), jamais dans une autre faculté ; la file « Noms à relier »
-    (``waiting_names``), l'offre de « C'est la personne dont on lui a parlé » (``actions.py``), le formulaire de la
-    Synthèse (``_naming``) et la fiche d'un nom (``_bearing``) le lisent."""
+def _free(s: IdentityState, store: Any, lo: str, hi: str) -> list[str]:
     a, i = memory_c.KNOWLEDGE_ABOUT, memory_c.KNOWLEDGE
     # un intervalle de clés (``name:`` ≤ clé < ``name;``) : comparé en binaire sur les deux moteurs
     rows = store.query_mind(
         select(a.c.person).distinct().select_from(a.join(i, i.c.id == a.c.item))
-        .where(a.c.person >= NAMED, a.c.person < _NAMED_END, i.c.status == memory_c.ACTIVE_STATUS, i.c.kind.in_(list(NAMED_KINDS))))
+        .where(a.c.person >= lo, a.c.person < hi, i.c.status == memory_c.ACTIVE_STATUS,
+               i.c.kind.in_(list(NAMED_KINDS))))
     return sorted({str(k) for (k,) in rows} - set(s.names))
+
+
+def free_names(s: IdentityState, store: Any) -> list[str]:
+    """Les noms dont on lui a parlé (``name:carol``, ``name:<portée>:carol``) qu'aucun opérateur n'a encore reliés,
+    triés : ceux dont sa mémoire garde un souvenir, une croyance ou un moment de sa vie actif. Lu dans le magasin, en
+    lecture seule (l'index par personne de la mémoire), jamais dans une autre faculté ; la file « Noms à relier »
+    (``waiting_names``) le lit."""
+    return _free(s, store, NAMED, _NAMED_END)
 
 
 def waiting_names(s: IdentityState, store: Any) -> list[Waiting]:
@@ -388,10 +421,15 @@ def _person_head(s: IdentityState, frame: Frame, ctx: InspectContext, key: str) 
     person = canonical(s, frame, ctx, key)
     if person is None:
         return None
-    if person.startswith(NAMED):
+    if is_known_only(person):
+        # ses autres clés (reliées à elle par un opérateur) : oublier la personne les oublie aussi
+        if person.startswith(NAMED):
+            return Head(person, known_as(s, person),
+                        "Connue seulement de nom : on lui a parlé d'elle, elle ne lui a jamais écrit.",
+                        badges=(Badge("de nom seulement", "muted"),), aliases=aliases_of(s, person))
         return Head(person, known_as(s, person),
-                    "Connue seulement de nom : on lui a parlé d'elle, elle ne lui a jamais écrit.",
-                    badges=(Badge("de nom seulement", "muted"),))
+                    "Connue par un téléphone : elle y lit ses messages, elle ne lui a jamais écrit.",
+                    badges=(Badge("par un téléphone", "muted"),), aliases=aliases_of(s, person))
     handles = handles_of(s, person)
     main = principal(s, person)
     owner = frame.get(c.IS_OWNER(person))
@@ -820,12 +858,12 @@ def _naming(s: IdentityState, ctx: InspectContext, person: str) -> list[Block]:
     remplacée) n'attend plus personne, et le dit ; un nom déjà relié ailleurs, quand plus rien n'attend, dit comment
     le libérer — jamais un titre de section sans formulaire (audit du 2026-11-05, C3-08)."""
     key = ctx.param(NAMING_PARAM)
-    if not key.startswith(NAMED) or not _named_exists(ctx, key):
-        return []
+    if not key.startswith(NAMED) or key == person or not _named_exists(ctx, key):
+        return []  # un expéditeur du téléphone se relie de sa fiche à lui (« C'est la même personne que… »)
     said = known_as(s, key)
     current = s.names.get(key)
-    if current == person:
-        return [Note(f"« {said} », dont on lui avait parlé, c'est {known_as(s, person)} : ce qu'on lui en a dit s'y "
+    if root_person(s, key) == person:
+        return [Note(f"« {said} », {how_known(key)}, c'est {known_as(s, person)} : ce qu'elle en sait s'y "
                      "rattache.", tone="ok")]
     free = free_names(s, ctx.store)
     if not current and key not in free:
@@ -850,23 +888,47 @@ def _naming(s: IdentityState, ctx: InspectContext, person: str) -> list[Block]:
                           "reste possible.", tone="muted"))
     items.append(ActionSlot("identity.nommer", (("name", said), ("key", key)),
                             title="C'est la personne dont on lui a parlé"))
-    if not dismissed:
+    # « Ce n'est pas elle » écarte une suggestion de la file : elle ne propose qu'un nom, porté par qui lui parle
+    if not dismissed and key.startswith(NAMED) and person in s.by_person:
         items.append(Toolbar((ActionSlot(DISMISS, (("name", key), ("person", person)), title="Ce n'est pas elle",
                                          presentation="button"),), title="Sinon"))
-    return [Section(f"« {said} », dont on lui a parlé", tuple(items), description=(
-        f"Quelqu'un lui a parlé d'une « {said} » avant de connaître {known_as(s, person)}. Si c'est elle, ce qu'on lui "
-        "en a dit s'y rattache — chacun garde qui le lui a confié, et ce qui ne se répète pas reste tu. Rien n'est "
-        "relié tant que tu n'as pas confirmé."))]
+    known = (f"Quelqu'un lui a parlé d'une « {said} »" if key.startswith(NAMED)
+             else f"Elle lit sur un téléphone les messages d'une « {said} »")
+    return [Section(f"« {said} », {how_known(key)}", tuple(items), description=(
+        f"{known}, sans la savoir {known_as(s, person)}. Si c'est elle, ce qu'elle en sait s'y rattache — chacun "
+        "garde qui le lui a confié, et ce qui ne se répète pas reste tu. Rien n'est relié tant que tu n'as pas "
+        "confirmé."))]
+
+
+def _also_known(s: IdentityState, person: str) -> list[Block]:
+    """Les clés de sa mémoire reliées à cette personne (ADR 0351), de proche en proche : sous quels noms on lui en a
+    parlé, sous lesquels elle la lit sur un téléphone, et à quoi chacune a été reliée. Chacune mène à sa fiche ;
+    « Détacher un nom » sépare celles reliées directement à elle."""
+    keys = aliases_of(s, person)
+    if not keys:
+        return []
+    direct = set(bound_to(s, person))
+    rows = tuple(Row((Ref.subject("person", k, f"« {known_as(s, k)} »"), how_known(k),
+                      "à elle" if k in direct else f"à « {known_as(s, s.names.get(k, k))} »", Text(k, "mono")))
+                 for k in keys)
+    return [Table(("nom", "comment elle la connaît", "reliée", Column("clé", detail=True)), rows,
+                  title="C'est aussi elle",
+                  caption="Elle retrouve ensemble ce qu'elle sait sous ces noms. Aucun souvenir n'est réécrit, et "
+                          "rien ne s'ouvre de plus à personne : seul un nom dont on lui a parlé, relié à quelqu'un "
+                          "qui lui parle, est su d'elle. « Détacher un nom » sépare.")]
 
 
 def _bearing(s: IdentityState, key: str, store: Any) -> list[Block]:
-    """Sur la fiche d'un nom : la personne qu'un opérateur lui a reliée, ou celles qu'elle connaît qui le portent
-    (une suggestion : la fiche de chacune permet de le relier). Un nom dont sa mémoire ne garde plus rien d'actif
-    n'attend plus (``free_names``, comme la file) : ses lignes ne mènent plus au formulaire, qui n'y serait pas."""
+    """Sur la fiche d'une clé de sa mémoire : la personne à qui on l'a reliée, ou celles qui lui parlent et portent
+    ce nom (une suggestion). Pour un nom dont on lui a parlé, la ligne mène à la fiche de la personne, où un
+    opérateur le relie ; un nom dont sa mémoire ne garde plus rien d'actif n'attend plus (``free_names``, comme la
+    file). Un expéditeur du téléphone se relie d'ici : « C'est la même personne que… »."""
     current = s.names.get(key)
     if current:
-        return [Fields((("c'était", person_ref(s, current)),), title="Relié par un opérateur")]
-    waits = key in free_names(s, store)
+        return [Fields((("c'est", person_ref(s, root_person(s, key))), ("reliée à", person_ref(s, current))),
+                       title="Reliée")]
+    waits = awaits(s, store, key)
+    named = key.startswith(NAMED)
     gone = s.dismissed.get(key, ())
     rows = []
     for p in bearers(s, key):
@@ -874,13 +936,15 @@ def _bearing(s: IdentityState, key: str, store: Any) -> list[Block]:
         badge = (Badge("écartée", "muted") if p in gone else Badge("à décider", "warn") if waits
                  else Badge("rien à relier", "muted"))
         rows.append(Row((person_ref(s, p), _where(s, handles_of(s, p)), When(first) if first else "—", badge),
-                        href=naming_ref(s, key, p) if waits else None))
-    caption = ("Jamais relié d'une ressemblance de nom : une ligne mène à la fiche de la personne, où un opérateur le "
+                        href=naming_ref(s, key, p) if waits and named else None))
+    caption = ("Jamais relié d'une ressemblance de nom : « C'est la même personne que… », sur cette fiche, la relie."
+               if not named else
+               "Jamais relié d'une ressemblance de nom : une ligne mène à la fiche de la personne, où un opérateur le "
                "relie (ou l'écarte)." if waits else
                "Jamais relié d'une ressemblance de nom. Sa mémoire ne garde plus rien d'actif sous ce nom : il "
                "n'attend plus d'être relié.")
     return [Table(("personne", "par où", "vue pour la première fois", "suggestion"), tuple(rows),
-                  title="Qui porte ce nom", empty="personne qu'elle connaisse ne porte ce nom", caption=caption)]
+                  title="Qui porte ce nom", empty="personne qui lui parle ne porte ce nom", caption=caption)]
 
 
 @IDENTITY.inspect("synthese", title="Synthèse", subject="person", order=10,
@@ -889,10 +953,13 @@ def _synthesis(s: IdentityState, frame: Frame, ctx: InspectContext) -> list[Bloc
     person, blocks = _person_of(s, frame, ctx)
     if person is None:
         return blocks
-    if person.startswith(NAMED):
-        return [Note("Connue seulement de nom : quelqu'un lui a parlé d'elle, mais elle ne lui a jamais écrit. "
-                     "Ce qu'elle en sait est dans sa mémoire.", tone="muted"),
-                Fields((("nom", known_as(s, person)), ("clé", Text(person, "mono")))), *_bearing(s, person, ctx.store)]
+    if is_known_only(person):
+        how = ("Connue seulement de nom : quelqu'un lui a parlé d'elle, mais elle ne lui a jamais écrit."
+               if person.startswith(NAMED) else
+               "Connue par un téléphone : elle y lit ses messages, mais elle ne lui a jamais écrit.")
+        return [Note(f"{how} Ce qu'elle en sait est dans sa mémoire.", tone="muted"), *_naming(s, ctx, person),
+                Fields((("nom", known_as(s, person)), ("clé", Text(person, "mono")))), *_also_known(s, person),
+                *_bearing(s, person, ctx.store)]
     blocks += _naming(s, ctx, person)
     handles = handles_of(s, person)
     owner = frame.get(c.IS_OWNER(person))
@@ -907,6 +974,7 @@ def _synthesis(s: IdentityState, frame: Frame, ctx: InspectContext) -> list[Bloc
         ("joignable d'elle-même", ", ".join(reachable) if reachable
          else "non : il faut que la personne écrive d'abord"),
     ), title="Qui", columns=2))
+    blocks += _also_known(s, person)
     main = principal(s, person)
     if main is None:
         blocks.append(Note("Aucun moyen de communication connu : une propriétaire déclarée qui n'a encore jamais écrit.",
@@ -936,6 +1004,10 @@ def _person_handles(s: IdentityState, frame: Frame, ctx: InspectContext) -> list
     person, blocks = _person_of(s, frame, ctx)
     if person is None:
         return blocks
+    if is_known_only(person):
+        return [*blocks, Note("Elle ne lui parle pas : aucun moyen de communication, et aucun ne se relie à elle. "
+                              "Si elle lui écrit un jour, « C'est la même personne que… », sur cette fiche, dira "
+                              "que c'est elle.", tone="muted")]
     handles = handles_of(s, person)
     bound = sum(1 for k in handles if s.handles[k].person)
     claims = sum(1 for k in handles if view_of(s, k, frame.now).claim)

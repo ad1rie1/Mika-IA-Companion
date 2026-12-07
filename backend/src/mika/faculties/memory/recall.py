@@ -312,11 +312,13 @@ def between_us(frame: Frame, store: Any, person: str, aud: Audience, memo: dict[
     à la personne elle-même, en privé (dit en privé : jamais en public)."""
     if not is_identifiable(person):
         return []
-    handles = sorted({person, *frame.get(identity_c.HANDLES(person))})
+    # ses clés devant elle (ADR 0351) : la sienne, ses adresses, les noms qu'on lui a reliés — jamais ce qu'un
+    # téléphone a montré d'elle, qui reste à qui l'a montré
+    keys = identity_c.own_keys(frame.get, person)
     t = tb.items()
     rows = store.query_mind(select(*item_columns())
                             .where(t.c.kind == c.BELIEF, t.c.status == c.ACTIVE_STATUS, t.c.between_us == 1,
-                                   about_any(handles))
+                                   about_any(keys))
                             .order_by(t.c.importance.desc(), t.c.id.desc()).limit(_BETWEEN_SHOWN))
     out = []
     for row in rows:
@@ -549,7 +551,7 @@ def bond_of(frame: Frame, keys: Sequence[str], memo: dict[str, float]) -> float:
 
 @MEMORY.enricher("recall", episodes=CONVERSATIONAL, deadline_ms=2500,
                  reads=[identity_c.PERSON, identity_c.PRESUMED, identity_c.IDENTITY, identity_c.HANDLES,
-                        identity_c.OWNERS, social_c.CIRCLE, c.PROMISES_TO, c.LIFE_EVENTS, c.AHEAD,
+                        identity_c.KEYS, identity_c.OWNERS, social_c.CIRCLE, c.PROMISES_TO, c.LIFE_EVENTS, c.AHEAD,
                         c.HARD_TIMES, c.DISTRESSED, affect_c.MOOD, affect_c.BOND, social_c.CLOSENESS,
                         social_c.CONTACT])
 async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Recall | None:
@@ -623,7 +625,7 @@ async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Rec
         if is_identifiable(person):
             # ce qu'elle a vécu ou appris avec la personne, cherché à part : des souvenirs que l'audience ne peut pas
             # entendre, plus proches de la question, ne le chassent pas des candidats (audit du 2026-10-08)
-            own = tuple(sorted({person, ep.target, *frame.get(identity_c.HANDLES(person))}))
+            own = tuple(sorted({ep.target, *identity_c.own_keys(frame.get, person)}))
             own_near, own_wider = await search(vectors, query, context, p.recall_k, kinds={c.EPISODE_MEMORY, c.BELIEF},
                                                persons=own)
             near, wider = best_of_searches(near, own_near), best_of_searches(wider, own_wider)
@@ -733,12 +735,12 @@ def _their_life(out: Recall, frame: Frame, store: Any, person: str, aud: Audienc
     premier « salut » de la semaine, « et Moustache, il va mieux ? » lui vient."""
     if p.max_person_items <= 0 or not aud.private_ok or not is_identifiable(person):
         return
-    handles = sorted({person, *frame.get(identity_c.HANDLES(person))})
+    keys = identity_c.own_keys(frame.get, person)
     since = frame.now - round(p.person_recall_days * DAY)
     t = tb.items()
     rows = store.query_mind(select(*item_columns())
                             .where(t.c.kind.in_((c.EPISODE_MEMORY, c.BELIEF)), t.c.status == c.ACTIVE_STATUS, t.c.born_at >= since,
-                                   about_any(handles))
+                                   about_any(keys))
                             .order_by(t.c.importance.desc(), t.c.id.desc()).limit(_THEIR_LIFE_POOL))
     picked: list[tuple[float, Item, Verdict]] = []
     for row in rows:

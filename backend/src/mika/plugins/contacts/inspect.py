@@ -64,6 +64,7 @@ from mika.ports.contacts import (
     EMAIL,
     MAIL,
     MAIL_PREFIX,
+    MESSENGER,
     NAME_PREFIX,
     ORG,
     PHONE,
@@ -99,11 +100,12 @@ KIND_WORDS = {TEAMS_ID: "Teams", EMAIL: "e-mail", PHONE: "téléphone", DOMAIN: 
 #: une source, en mots
 SOURCE_WORDS = {TEAMS: "Teams", MAIL: "Courrier", PHONE_SOURCE: "Téléphone", TOLD: "Racontée"}
 #: une famille d'applis du téléphone, en mots (« WhatsApp · 3 »)
-APP_WORDS = {WHATSAPP: "WhatsApp", SMS: "SMS"}
+APP_WORDS = {WHATSAPP: "WhatsApp", MESSENGER: "Messenger", SMS: "SMS"}
 
 
 def app_word(value: str) -> str:
-    """L'appli d'un expéditeur du téléphone, en mots (« WhatsApp », « SMS ») ; « Téléphone » pour une autre."""
+    """L'appli d'un expéditeur du téléphone, en mots (« WhatsApp », « Messenger », « SMS ») ; « Téléphone » pour une
+    autre."""
     return APP_WORDS.get(app_family(value), SOURCE_WORDS[PHONE_SOURCE])
 #: ses vues et ses membres : tant par page
 PAGE = 50
@@ -148,11 +150,12 @@ def aliases_of(sheet: ContactSheet, theirs: Sequence[str] = (), store: Any = Non
 
 
 def talks_by(frame: Frame, alias: str) -> bool:
-    """Ce sujet est-il à une personne qui lui parle : un de ses moyens de communication (l'identité le connaît), un
-    nom que l'identité relie à une personne (« C'est la personne dont on lui a parlé ») ?"""
-    if alias.startswith(NAME_PREFIX):
-        person = frame.get(identity_c.PERSON(alias)) or alias
-        return bool(person) and person != alias and not person.startswith((NAME_PREFIX, PHONE_PREFIX))
+    """Ce sujet est-il à une personne qui lui parle : un de ses moyens de communication (l'identité le connaît), une
+    clé de sa mémoire que le registre relie à elle, de proche en proche (ADR 0351 : un nom dont on lui a parlé, un
+    expéditeur d'un téléphone) ?"""
+    if alias.startswith((NAME_PREFIX, PHONE_PREFIX)):
+        person = frame.get(identity_c.KNOWN(alias)) or alias
+        return not person.startswith((NAME_PREFIX, PHONE_PREFIX))
     if alias.startswith((TEAMS_PREFIX, MAIL_PREFIX)):
         view = frame.get(identity_c.IDENTITY(alias))
         return bool(getattr(view, "known", False))

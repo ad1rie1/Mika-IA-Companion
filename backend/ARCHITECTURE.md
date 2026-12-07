@@ -111,7 +111,7 @@ n'émettent aucun événement. `projects` a une fiche d'entrée et une fiche par
 | Faculté | Ce qu'elle fait | Fiche |
 |---|---|---|
 | `presence` | Les connexions vivantes, qui est en train d'écrire (volatile) | `docs/moteur/facultes/presence.md` |
-| `identity` | Qui est derrière chaque adresse : preuves, liaisons, noms présumés ; la divulgation ; l'oubli d'une inconnue | `docs/moteur/facultes/identity.md` |
+| `identity` | Qui est qui : celles qui lui parlent (adresses, preuves, liaisons) et celles qu'elle connaît seulement (alias de sa mémoire) ; noms présumés ; la divulgation ; l'oubli d'une inconnue | `docs/moteur/facultes/identity.md` |
 | `transcript` | Le fil et ses résumés ; l'avis de l'opératrice, les fils de travail du mode pro, l'effort de réflexion | `docs/moteur/facultes/transcript.md` |
 
 ### Sa mémoire

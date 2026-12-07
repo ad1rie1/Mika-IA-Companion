@@ -136,14 +136,14 @@ fun forgetFactQuestion(value: String): String = "Mika oubliera ce qu'elle avait 
 
 // ── Où vous vous croisez ────────────────────────────────────────────────
 
-/** L'icône d'une ligne : Teams, un mail, une messagerie du téléphone (WhatsApp) ou ses SMS. */
+/** L'icône d'une ligne : Teams, un mail, une messagerie du téléphone (WhatsApp, Messenger) ou ses SMS. */
 enum class PlaceIcon { TEAMS, MAIL, CHAT, PHONE }
 
 /** Une ligne de « Où vous vous croisez » : son icône, son titre, son détail. */
 data class PlaceLine(val icon: PlaceIcon, val title: String, val detail: String)
 
 private val TEAMS_KINDS = mapOf("dm" to "tête-à-tête", "group" to "groupe", "channel" to "canal", "meeting" to "réunion")
-private val CHAT_APPS = setOf("whatsapp", "whatsapp_business")
+private val CHAT_APPS = setOf("whatsapp", "whatsapp_business", "messenger")
 
 /** « tête-à-tête · 41 messages · 13:41 », « Pro · 23 mails · 13:40 », « groupe WhatsApp · 3 messages · 13:47 ». */
 fun placeLine(p: ContactPlace, name: String, now: Long): PlaceLine {

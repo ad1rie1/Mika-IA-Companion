@@ -17,7 +17,7 @@ export const CONTACTS_LIMITS = {
 export type ContactKind = "person" | "org";
 
 /** D'où elle le connaît : Teams, une boîte (sous son nom), le téléphone par appli, ce que tu lui as raconté. */
-export type SourceKind = "teams" | "mail" | "whatsapp" | "sms" | "phone" | "told";
+export type SourceKind = "teams" | "mail" | "whatsapp" | "messenger" | "sms" | "phone" | "told";
 
 export interface ContactSource {
   source: SourceKind | string;

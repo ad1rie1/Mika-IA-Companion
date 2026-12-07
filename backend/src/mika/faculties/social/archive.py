@@ -100,7 +100,9 @@ def recall_relations(s, frame, ev, ports):
     if store is None:
         return []
     person = frame.get(identity_c.PERSON(ev.data.handle)) or ev.data.handle
-    keys = sorted({fit(k, HANDLE_MAX) for k in (person, ev.data.handle, *frame.get(identity_c.HANDLES(person)))})
+    # sa clé, ses adresses, les noms dont on lui a parlé qu'on lui a reliés (ADR 0351) : ses liens racontés sous
+    # un nom reviennent quand elle écrit
+    keys = sorted({fit(k, HANDLE_MAX) for k in (ev.data.handle, *identity_c.own_keys(frame.get, person))})
     t = c.relations_table()
     # départagés par la clé : plusieurs liens d'un même élément, toujours les mêmes sous la borne
     rows = store.query_mind(select(t.c.subject, t.c.payload)

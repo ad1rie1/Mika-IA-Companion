@@ -33,7 +33,8 @@ def store(tmp_path):
 
 
 class Identity:
-    """L'identité en doublure : les moyens de communication qu'elle connaît, les noms qu'elle relie à une personne."""
+    """L'identité en doublure : les moyens de communication qu'elle connaît, les clés de sa mémoire que son registre
+    relie à une personne (``identity.known``, ADR 0351)."""
 
     def __init__(self, handles: dict[str, str], names: dict[str, str]) -> None:
         self.handles, self.names = handles, names
@@ -41,7 +42,7 @@ class Identity:
     def get(self, key):
         if key.family is identity_c.IDENTITY:
             return SimpleNamespace(known=key.arg in self.handles, person=self.handles.get(key.arg, key.arg))
-        if key.family is identity_c.PERSON:
+        if key.family is identity_c.KNOWN:
             return self.handles.get(key.arg) or self.names.get(key.arg) or key.arg
         return None
 
@@ -86,4 +87,9 @@ def test_forgetting_an_unlinked_entry_never_forgets_a_handle_or_a_name_of_someon
     assert aliases_of(sheet, (), None, talking) == ("teams:8:orgid:gilles",)
     # une mention que l'identité ne relie qu'à un nom, ou à rien, reste à oublier avec la fiche
     assert LEA in aliases_of(sheet, (), None, Identity({}, {LEA: "name:bbbbbbbbbbbbbbbb:lea"}))
+    # sa clé d'expéditeur du téléphone, reliée à quelqu'un qui lui parle, est à lui aussi (ADR 0351) : oublier la
+    # fiche du téléphone ne l'ampute pas de ce que ce téléphone a montré de lui
+    journal = SimpleNamespace(subjects=lambda prefix: [f"{prefix}Gilles"] if prefix == "phone:abc123:" else [])
+    assert "phone:abc123:Gilles" in aliases_of(sheet, (), journal, nobody)
+    assert "phone:abc123:Gilles" not in aliases_of(sheet, (), journal, Identity({}, {"phone:abc123:Gilles": "ext_5"}))
     assert {a for a in aliases_of(store.sheet(cid), (), None, None)} >= {"mail:gilles@nordis.fr", LEA}

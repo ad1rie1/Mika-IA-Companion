@@ -26,6 +26,8 @@ from mika.contracts import phone as phone_c
 from mika.plugins.contacts import PHONE_KEPT, ContactsState, _phoned
 from mika.plugins.contacts.ingest import CURSOR_PHONE, Ingest
 from mika.ports.contacts import (
+    APP_FAMILY,
+    MESSENGER,
     PHONE,
     PHONE_APP,
     PHONE_SOURCE,
@@ -41,6 +43,7 @@ from mika.ports.contacts import (
     phone_app_value,
     visible_sources,
 )
+from mika.ports.phone import APPS as PHONE_APPS
 from mika.ports.store import StoredEvent
 from mika.vocab.access import PERSON
 from tests.fixtures import backend
@@ -204,6 +207,18 @@ def test_the_same_person_on_whatsapp_and_by_sms_is_two_identifiers_and_a_suggest
     assert len(lines) == 2 and {c.apps for c in lines} == {((WHATSAPP, 1),), ((SMS, 1),)}
     (s,) = world.contacts.suggestions()
     assert s.reason == "same_name" and {s.a.id, s.b.id} == {c.id for c in lines}  # proposé, jamais réuni seul
+
+
+def test_every_app_the_phone_relays_has_its_family_in_the_directory(world):
+    """ADR 0351 : Messenger se dit par son nom. Avant, seuls WhatsApp et les SMS avaient une famille : un contact de
+    Messenger était « une messagerie », et vu aussi sur WhatsApp, ses messages de Messenger ne se comptaient plus."""
+    assert set(APP_FAMILY) == set(PHONE_APPS)  # une appli de plus sur le téléphone : sa famille ici
+    j = world.journal
+    world.heard(j.received(ADRIEN, "messenger", "k-elo", "Elo"), j.received(ADRIEN, "messenger", "k-elo", "Elo",
+                                                                            at=NOW + 1))
+    world.run()
+    (line,) = world.contacts.page(size=50).items
+    assert line.apps == ((MESSENGER, 2),) and line.sources == (PHONE_SOURCE,)
 
 
 def test_a_sender_known_only_by_a_number_is_that_number(world):

@@ -8660,10 +8660,11 @@ contacts:
       # L'outil contacts_lookup.
       description: >-
         Ce que tu sais d'une personne ou d'une organisation que tu lis pour celle qui te parle — un collègue de son
-        Teams, un correspondant de sa boîte, un contact de son téléphone : son poste, comment la joindre (e-mail,
-        téléphone), où et quand tu la vois, les conversations où elle écrit, et ce que tu as compris d'elle au fil de
-        ce que tu en lis, chaque fait daté. Une référence entre crochets se relit avec teams_read (Teams) ou
-        email_read (un mail). Seulement quand ça sert ce que vous vous dites.
+        Teams, un correspondant de sa boîte, un contact de son téléphone, quelqu'un dont elle t'a parlé : son poste,
+        comment la joindre (e-mail, téléphone), où et quand tu la vois, les conversations où elle écrit, ce que tu as
+        compris d'elle au fil de ce que tu en lis, chaque fait daté, et ce que ta mémoire en garde. Une référence
+        entre crochets se relit avec teams_read (Teams) ou email_read (un mail). Seulement quand ça sert ce que vous
+        vous dites.
       label: Retrouver ce qu'elle sait de tes contacts
       name: "un nom, un morceau de nom, une adresse ou un numéro"
       not_here: >-
@@ -8736,6 +8737,7 @@ contacts:
       # L'appli (le trou {app} de « phone_place ») ; other : une autre, ou un numéro.
       apps:
         whatsapp: WhatsApp
+        messenger: Messenger
         sms: SMS
         other: une messagerie
       # Ce que tu en as compris. {text} : le fait (cité) ; {where} : d'où (sources) ; {place} : fact_place, ou rien ;
@@ -8743,6 +8745,17 @@ contacts:
       fact: "  · {text} (lu dans {where}{place}, {when}, sûr à {confidence} %){ref}"
       # {place} : où était le message (contacts.portrait.place, déjà dit).
       fact_place: ", {place}"
+      # Ce que ta mémoire garde d'elle (ADR 0351) : ce qu'on t'en a raconté, ce que le téléphone t'a montré. {text} :
+      # le souvenir (cité) ; {when} : lookup.day, le jour où tu l'as retenu.
+      memory: "  · dans ta mémoire ({when}) : {text}"
+      # La fiche réunit ce que ton registre tient encore pour plusieurs personnes (un rapprochement de l'annuaire que
+      # personne n'a confirmé). {count} : combien.
+      memory_apart: "  · ta mémoire range cette fiche sous {count} personnes que rien n'a encore réunies : ce qui suit vient de l'une ou de l'autre"
+      # Il en reste, que la fiche ne dit pas. {count} : combien d'autres.
+      memory_more:
+        one: "  · et un autre souvenir d'elle dans ta mémoire : memory_search le retrouve"
+        many: "  · et {count} autres souvenirs d'elle dans ta mémoire : memory_search les retrouve"
+      # Ni fait tiré de ses messages, ni souvenir.
       no_fact: "  · tu n'en as encore rien compris de particulier"
       # Un jour, court. {day}, {month} : sur deux chiffres ; {year}.
       day:

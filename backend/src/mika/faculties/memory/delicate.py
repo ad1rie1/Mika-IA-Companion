@@ -28,6 +28,7 @@ from mika.kernel.codec import h64
 from mika.kernel.faculty import CatchUp
 from mika.kernel.frame import Frame
 from mika.ports.sql import Prepared, alias_of
+from mika.vocab.people import is_known_only
 from mika.vocab.privacy import Sensitivity
 from mika.vocab.words import stems
 
@@ -41,12 +42,16 @@ def touches(text: str, topics: tuple[str, ...]) -> bool:
 
 
 def person_of(frame: Frame, key: str) -> str:
-    """La personne qu'une clé désigne : elle-même, ou une mention reliée, ou présumée (ADR 0075 : une présomption ne
-    protège pas moins) — vide sinon."""
-    if not key.startswith("name:"):
+    """La personne dont les sujets délicats protègent ce qui est dit sous cette clé : elle-même ; pour une clé de
+    sa mémoire, la personne qui lui parle à qui on l'a reliée dans le registre (ADR 0351 : un nom raconté, mais aussi
+    un expéditeur d'un téléphone — relier ne fait ici que protéger davantage) ; pour une mention, celle qu'on présume
+    (ADR 0075 : une présomption ne protège pas moins) — vide sinon."""
+    if not is_known_only(key):
         return key
-    resolve, presumed = identity_c.resolvers(frame.get)
-    key = resolve(key)
+    known = frame.get(identity_c.KNOWN(key)) or key
+    if not is_known_only(known):
+        return known
+    _resolve, presumed = identity_c.resolvers(frame.get)
     return presumed(key) if key.startswith("name:") else key
 
 
@@ -117,7 +122,7 @@ class Delicate:
             if self.portraits.get(person, ((), "")) == portrait:
                 continue
             self.portraits[person] = portrait
-            keys = sorted({handle_key(k) for k in (person, *(frame.get(identity_c.HANDLES(person)) or ()))})
+            keys = sorted({handle_key(k) for k in frame.get(identity_c.KEYS(person))})
             examine(store.query_mind(of_people, {"keys": keys}))
         drafts = [c.DELICATE.draft(person=person, items=tuple(sorted(ids)), level=int(Sensitivity.CONFIDENCE),
                                    dedupe_key=f"délicat:{person}:{h64(*sorted(ids))}")

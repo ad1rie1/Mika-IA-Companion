@@ -33,8 +33,9 @@ from mika.faculties.memory.salience import Item, facets_sign, valence_sign
 from mika.kernel.frame import Audience, Frame
 from mika.vocab import affect as A
 from mika.vocab.circadian import DAYS_FR, day_month_fr
+from mika.vocab.knowledge import nature_label
 from mika.vocab.people import named_label
-from mika.vocab.phrasebook import family, phrase
+from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity, Verdict
 
 # ── Ce qui en fait douter ─────────────────────────────────────────────────
@@ -139,10 +140,8 @@ def concerned_name(frame: Frame, about: Sequence[str], names: Mapping[str, str],
 
 
 def knowledge_label(item: Item, names: Mapping[str, str]) -> str:
-    labels = family("memory.recall.nature")
-    nature = labels.get(item.knowledge_kind, labels["claim"])
     holder = names.get(item.holder or "") or named_label(item.holder or "") or item.holder
-    return phrase("memory.recall.viewpoint", nature=nature, holder=holder) if holder else nature
+    return nature_label(item.knowledge_kind, holder or "")
 
 
 # ── Quand ─────────────────────────────────────────────────────────────────

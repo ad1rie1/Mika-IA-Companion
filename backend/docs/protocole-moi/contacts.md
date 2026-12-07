@@ -44,7 +44,7 @@ téléphone, ou dont tu lui as parlé — et leurs organisations (ADR 0298). Le 
 ```
 
 - `sources` : d'où elle le connaît, avec combien de fois (0 : un profil seul) — Teams (tous tes comptes ensemble),
-  chaque boîte sous son nom (`account`), le téléphone par appli (`whatsapp`, `sms`, sinon `phone`), ce que tu lui as
+  chaque boîte sous son nom (`account`), le téléphone par appli (`whatsapp`, `messenger`, `sms`, sinon `phone`), ce que tu lui as
   raconté (`told`).
 - `linked` : sa fiche est reliée à une personne qui a un compte ; `talks` : cette personne a déjà écrit à Mika.
 - `members` : pour une organisation, ses personnes parmi tes contacts, seulement celles dont tu vois la preuve

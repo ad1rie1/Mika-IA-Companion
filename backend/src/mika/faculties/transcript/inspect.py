@@ -56,7 +56,7 @@ from mika.ports.errors import describe_error
 from mika.ports.paging import fold_text
 from mika.vocab import privacy
 from mika.vocab.affect import emotion_cell
-from mika.vocab.people import fold, is_identifiable, is_internal
+from mika.vocab.people import fold, is_identifiable, is_internal, is_known_only
 
 # ── Le fil des messages ───────────────────────────────────────────────────
 
@@ -497,8 +497,9 @@ def _exchanges(s: TranscriptState, frame: Frame, ctx: InspectContext) -> list[Bl
     person = ctx.subject
     if not person:
         return [Note("Ouvre la fiche d'une personne : Personnes, puis la personne.", tone="muted")]
-    if person.startswith("name:"):
-        return [Note("Connue seulement de nom : elle ne lui a jamais écrit.", tone="muted")]
+    if is_known_only(person):
+        return [Note("Elle la connaît seulement (on lui en a parlé, ou un téléphone la lui a montrée) : elle ne lui "
+                     "a jamais écrit.", tone="muted")]
     if ctx.store is None:
         return _no_store()
     return _conversation(s, frame, ctx, kind="person", key=person, tab="echanges",

@@ -11,13 +11,16 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
 | Adaptateur | `adapters/contacts/` (`contacts.db`) |
 | Domaine | `app/domains/contacts/` (`api.py` : l'API par personne ; `console/` : ses pages dessinées) |
 | Protocole | `docs/protocole-moi.md` (§ 12) ; la console : `docs/console-carte.md` |
-| Décisions | 0298, 0303, 0304 |
+| Décisions | 0298, 0303, 0304, 0345, 0351 |
 
 ## Les règles à ne pas casser
 
 - **Le monde, pas sa vie.** Les contacts vivent dans `contacts.db`, hors du journal ; rien ne s'écrit au journal.
-  Une personne connue de loin n'est pas une interlocutrice : ni lien, ni initiative, ni droits. La faculté `identity`
-  reste celle de qui lui parle (`docs/moteur/facultes/identity.md`).
+  Une personne connue de loin n'est pas une interlocutrice : ni lien, ni initiative, ni droits.
+- **L'annuaire n'est pas un registre de personnes** (ADR 0351) : c'est l'identité qui dit qui est qui
+  (`docs/moteur/facultes/identity.md`), et sa mémoire qui sait quelque chose de quelqu'un qu'on lui a raconté ou
+  qu'un téléphone lui a montré. L'annuaire montre ce que les sources donnent et se reconstruit. Ses portraits
+  restent ici : ce que Teams et le courrier montrent n'est pas à son journal.
 - **Réunir sur preuve** : le même identifiant est le même contact, jamais un même nom seul. Un identifiant Teams se
   range et se compare sous sa forme canonique (`ports.teams.person_key`, ADR 0304). Deux contacts reliés à la même
   personne de l'identité n'en font qu'un (ADR 0345).
@@ -80,6 +83,25 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
 - Les faits (`ContactsPort.notes`) se lisent par qui voit leur vue et suivent le contact. Oublier un fait garde
   l'empreinte de ses mots (`note_print`), jamais redonnée au modèle : le même fait reformulé n'est plus gardé.
 - Sa consigne : `contacts.portrait` dans `persona/voix.yaml`.
+- **Sur le téléphone, presque jamais.** « Échanger » veut un message de la personne elle-même, que les notifications
+  ne montrent pas (Messenger jamais, WhatsApp seulement après une réponse depuis la notification) : un contact du
+  téléphone n'a en pratique pas de portrait. Ce qu'elle en sait est dans sa mémoire (`memory.relayed`), que sa fiche
+  lit (ci-dessous).
+
+## Ce que sa mémoire en garde (ADR 0351)
+
+- **Une fiche pointe vers son identité par ses clés** (`ports.contacts.subject_aliases`) : ses noms racontés, ses
+  clés d'expéditeur du téléphone, ses identifiants Teams, ses adresses. Le registre de l'identité dit la personne de
+  chacune (`identity.known`) et toutes les clés de cette personne (`identity.keys`). Rien ne se recopie d'une base
+  dans l'autre, et l'annuaire ne refait pas cette résolution.
+- **Quand cette personne lui parle**, ses clés ne se lisent que devant ses propriétaires, comme le lien de la fiche.
+- **Lue par la porte de la mémoire** (`contracts.memory.KNOWLEDGE`), chaque ligne passée par le verdict commun
+  (`vocab.lineage.admits`) devant la personne en face, et dite avec ses mises en garde (`vocab.knowledge.caution`,
+  la nature d'une croyance) : les mêmes que `memory_search`. Ne jamais refaire ce filtre ni ces mises en garde ici.
+- **Retrouver n'est pas réunir** : une fiche que le registre range sous plusieurs personnes le dit, plutôt que de
+  mêler leurs souvenirs sans prévenir.
+- Aujourd'hui, seul `contacts_lookup` la lit. La console et l'API par personne ne montrent encore que les faits des
+  portraits.
 
 ## L'outil `contacts_lookup`
 
@@ -88,6 +110,8 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
   partages n'y comptent pas.
 - Il donne de quoi agir : ses moyens de la joindre (jamais un identifiant Teams ni une clé du téléphone), les
   conversations Teams où elle écrit (que `teams_read` relit), ses derniers mails (pour `email_read`), chaque fait daté.
+- Puis ce que sa mémoire en garde : quelques souvenirs datés, les plus importants, et combien il en reste
+  (`memory_search` les retrouve). « Rien compris » ne se dit que sans fait ni souvenir.
 - `email_contacts` reste : quand elle travaille seule, c'est par lui qu'elle trouve une adresse.
 
 ## Le juge des rapprochements (ADR 0304)

@@ -206,7 +206,7 @@ def between_us(store: Any, frame: Frame, person: str) -> tuple[tuple[int, str, t
     ne concerne qu'elles deux (« Sam et Léa m'appellent Mimi » n'est pas à Sam seul), et ce que le verdict de la
     mémoire laisse dire ici (audit du 2026-10-09). Chacun : (son numéro, son texte, les tours du fil qui dispensent
     de le redire — ``memory.shown_by_thread``, ADR 0263)."""
-    handles = sorted({person, *frame.get(identity_c.HANDLES(person))})
+    handles = identity_c.own_keys(frame.get, person)  # sa clé, ses adresses, les noms reliés (ADR 0351)
     v = memory_c.KNOWLEDGE
     rows = knowns(store.query_mind(
         memory_c.select_known().where(v.c.kind == memory_c.BELIEF, v.c.status == memory_c.ACTIVE_STATUS, v.c.between_us == 1,

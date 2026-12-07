@@ -68,7 +68,7 @@ from mika.kernel.inspect import (
 )
 from mika.kernel.operate import ActionContext, Done, Refused
 from mika.vocab.affect import emotion_cell
-from mika.vocab.people import fold
+from mika.vocab.people import fold, is_known_only
 from mika.vocab.privacy import Sensitivity
 
 FORGOTTEN = "(oublié)"
@@ -187,11 +187,10 @@ def _about_clause(keys: Sequence[str]) -> Any:
 
 
 def person_keys(frame: Frame, key: str) -> set[str]:
-    """Toutes les clés sous lesquelles cette personne peut figurer : la clé
-    donnée, la personne pour laquelle elle parle, et ses adresses."""
-    resolve, _ = identity_c.resolvers(frame.get)
-    person = resolve(key)
-    return {key, person, *frame.get(identity_c.HANDLES(person)), *frame.get(identity_c.HANDLES(key))}
+    """Toutes les clés sous lesquelles cette personne peut figurer : la clé donnée, et celles de la personne
+    qu'elle désigne (``identity.keys`` : sa clé, ses adresses, les noms et les téléphones qu'on lui a reliés,
+    ADR 0351)."""
+    return {key, *frame.get(identity_c.KEYS(key))}
 
 
 def _matching(frame: Frame, store: Any, text: str) -> list[str]:
@@ -207,10 +206,11 @@ def _matching(frame: Frame, store: Any, text: str) -> list[str]:
 
 
 def _person_ref(frame: Frame, key: str, names: dict[str, str]) -> Cell:
-    """Un lien vers la fiche d'une personne qu'elle connaît ; sinon son nom."""
+    """Un lien vers la fiche d'une personne qu'elle connaît, qu'elle lui parle ou qu'elle soit seulement connue
+    (un nom dont on lui a parlé, un expéditeur d'un téléphone : ADR 0351) ; sinon son nom."""
     name = names.get(key, key)
-    if key.startswith("name:") or not frame.get(identity_c.IDENTITY(key)).known:
-        return Text(name, hint="connue seulement de nom")
+    if not is_known_only(key) and not frame.get(identity_c.IDENTITY(key)).known:
+        return Text(name, hint="pas de fiche : ce n'est pas quelqu'un qu'elle connaît")
     return Ref.subject("person", key, name, "memoire")
 
 

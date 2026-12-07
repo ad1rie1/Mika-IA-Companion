@@ -1,7 +1,8 @@
-# La faculté `identity` : qui est derrière chaque adresse
+# La faculté `identity` : qui est qui
 
-Ses moyens de communication (*handles*), la confiance de leur transport, ce que chacun dit être, les preuves et les
-liaisons d'une adresse à une personne ; et la divulgation : ce qu'elle peut dire à qui l'écoute.
+Le seul registre des personnes (ADR 0351) : celles qui lui parlent, avec leurs moyens de communication (*handles*),
+la confiance de leur transport, ce que chacun dit être, les preuves et les liaisons d'une adresse à une personne ;
+celles qu'elle connaît seulement ; et la divulgation : ce qu'elle peut dire à qui l'écoute.
 
 | | |
 |---|---|
@@ -9,7 +10,7 @@ liaisons d'une adresse à une personne ; et la divulgation : ce qu'elle peut dir
 | Contrat | `contracts/identity.py` (dont `resolvers`, que toute faculté lit) |
 | Divulgation | `vocab/privacy.py` (`Disclosure`), `kernel/frame.py` (`Audience`) |
 | Outils | `identity_whoami_with`, `identity_doubt`, `identity_forget_binding` |
-| Décisions | 0012, 0035, 0048, 0075, 0091, 0092, 0345 |
+| Décisions | 0012, 0035, 0048, 0075, 0091, 0092, 0345, 0351 |
 
 ## Les règles à ne pas casser
 
@@ -21,6 +22,32 @@ liaisons d'une adresse à une personne ; et la divulgation : ce qu'elle peut dir
 - **Un nom ne se devine pas** : un nom dont on lui a parlé (`name:alice`) ne se relie à une personne que par un
   opérateur. La seule personne connue de ce nom est seulement présumée (`identity.presumed`) : la mention sert à y
   penser, avec son doute, jamais à la traiter comme elle.
+
+## Toute personne qu'elle connaît (ADR 0351)
+
+- **Deux états, jamais confondus.** Une personne **lui parle** (des adresses, des droits, un lien, des initiatives)
+  ou elle est seulement **connue** : sa mémoire en retient quelque chose, sous une clé à elle (`name:…`, un nom dont
+  on lui a parlé ; `phone:…`, un expéditeur du téléphone de quelqu'un). Une personne connue n'a jamais d'adresse :
+  aucune ne se relie à elle, elle n'est ni joignable, ni propriétaire, ni l'interlocutrice.
+- **Elle existe dès que sa mémoire en parle** : rien ne la crée, rien ne la tient à jour. Sa fiche s'ouvre sur sa clé.
+- **Les clés de sa mémoire sont des alias.** Un opérateur en relie une à une personne (`identity.name_bound`) : à
+  quelqu'un qui lui parle (« C'est la personne dont on lui a parlé », sur sa fiche) ou à une autre personne connue
+  (« C'est la même personne que… », sur la fiche de la clé). Aucun souvenir n'est réécrit.
+- **Une liaison se garde comme elle a été dite** et se lit de proche en proche (une clé, ce à quoi on l'a reliée,
+  puis la personne de l'adresse au bout) : jamais une boucle. « Détacher un nom » n'emporte que la clé et ce qui lui
+  était relié. Deux personnes connues qu'un opérateur a détachées sont tenues à part, jusqu'à ce qu'on les réunisse.
+- **Deux lectures, à ne jamais confondre.**
+  - Le **registre** : `identity.known` (la personne d'une clé), `identity.keys` (sa clé, ses adresses, tous ses
+    alias). Il sert à retrouver, montrer, compter et oublier ; personne ne refait cette liste.
+  - Le **verdict** : `identity.person`, ce qu'une clé vaut devant qui écoute. Une adresse est sa personne ; un nom
+    raconté est la personne qui lui parle à qui il mène (ADR 0048), sinon lui-même ; une clé du téléphone reste
+    toujours elle-même (ADR 0120).
+- **Relier n'ouvre rien.** Ce qu'un téléphone a montré reste à qui l'a montré, et ne passe jamais pour les mots de
+  l'expéditeur, même relié. Deux personnes connues réunies gardent chacune la règle de sa clé. Ce qui parle à la
+  personne en face (le rappel, sa vie, « entre nous ») lit donc `contracts.identity.own_keys` : ses clés sans celles
+  du téléphone. `identity.handles` reste pour ce qui tient aux adresses (la joindre, son fil, ses droits).
+- La file « À valider » ne propose que des noms portés par quelqu'un qui lui parle. Une présomption (ADR 0075) n'est
+  jamais un alias : elle se lit mention par mention, et une réunion ne l'ouvre ni ne la ferme.
 
 ## La divulgation et l'oubli (ADR 0092)
 

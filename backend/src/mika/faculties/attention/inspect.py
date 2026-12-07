@@ -92,8 +92,7 @@ def about_cell(frame: Frame, about: Sequence[str]) -> Cell:
 
 def person_keys(frame: Frame, key: str) -> set[str]:
     """Toutes les clés sous lesquelles cette personne peut figurer."""
-    person = frame.get(identity_c.PERSON(key)) or key
-    return {key, person, *frame.get(identity_c.HANDLES(person)), *frame.get(identity_c.HANDLES(key))}
+    return {key, *frame.get(identity_c.KEYS(key)), *frame.get(identity_c.HANDLES(key))}
 
 
 def _text(texts: dict[str, str], ref: str) -> Text:

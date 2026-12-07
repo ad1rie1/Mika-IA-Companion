@@ -77,7 +77,7 @@ async def memory_search(args: SearchArgs, ctx: Any) -> str | ToolResult:
     found = between_us(frame, store, person, aud, memo) if person and about_us(args.query) else []
     # ce qu'elle a vécu ou appris avec la personne, cherché à part ; et tant que ce qui peut se dire ici manque, plus
     # loin : trente secrets d'un autre, plus proches de la question, ne font pas « rien trouvé » (audit du 2026-10-08)
-    own = tuple(sorted({person, ep.target, *frame.get(identity_c.HANDLES(person))})) \
+    own = tuple(sorted({ep.target, *identity_c.own_keys(frame.get, person)})) \
         if person and ep is not None and is_identifiable(person) else ()
     emotions = [e for e, _x in facets(args.ressenti)]
     if emotions:

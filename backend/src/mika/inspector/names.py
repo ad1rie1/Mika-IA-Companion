@@ -32,6 +32,7 @@ from mika.ports.errors import describe_error
 from mika.runtime import operations as ops
 from mika.runtime.boundary import Failed, call
 from mika.vocab.episodes import GOAL_PREFIX, PROJECT_PREFIX, TASK_PREFIX, Kind, goal_of, project_of, task_of
+from mika.vocab.people import is_known_only, known_label, named_label
 
 #: les sortes d'épisodes, au singulier (« une réponse »)
 KINDS: dict[str, str] = {
@@ -239,8 +240,8 @@ class Names:
             if name:
                 return str(name)
         if person.startswith("name:"):
-            return person[5:].strip().title()
-        return ""
+            return named_label(person).title()  # la portée d'une mention n'est pas un nom
+        return known_label(person) if is_known_only(person) else ""
 
     def who(self, target: str | None) -> str:
         """À qui (ou à quoi) s'adresse un épisode, une ligne de l'arbitre : un nom, jamais une clé."""

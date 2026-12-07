@@ -1,7 +1,8 @@
 """Ce qu'un opérateur peut faire des identités depuis la console : relier une
 adresse à une personne, confirmer une liaison par recoupement, la délier,
 verser une preuve au registre, relier un nom dont on lui a parlé (ou écarter
-la suggestion de la console).
+la suggestion de la console), dire que deux personnes qu'elle connaît n'en
+font qu'une (ADR 0351).
 
 Chaque action rend des brouillons d'événements d'``identity`` (le moteur les
 journalise comme venant de l'extérieur, avec l'audit qui nomme l'opérateur),
@@ -14,7 +15,7 @@ champ par champ. Rien ici ne touche à sa mémoire.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from types import SimpleNamespace
 from typing import Annotated, Any
 
@@ -25,6 +26,9 @@ from mika.faculties.identity.faculty import (
     IDENTITY,
     Handle,
     IdentityState,
+    aliases_of,
+    bound_to,
+    chain,
     denial_target,
     known_as,
     owner_person,
@@ -34,7 +38,7 @@ from mika.faculties.identity.faculty import (
     view_of,
     with_evidence,
 )
-from mika.faculties.identity.inspect import certainty_fr, free_names
+from mika.faculties.identity.inspect import certainty_fr, free_names, how_known, known_exists
 from mika.kernel.events import Content
 from mika.kernel.forms import Knob
 from mika.kernel.frame import Frame
@@ -42,11 +46,14 @@ from mika.kernel.guards import Guard
 from mika.kernel.operate import ActionContext, Done, Refused, confirm_first
 from mika.vocab import privacy
 from mika.vocab.people import (
+    NAME_BEARING,
     clean_display_name,
     fold,
     is_ephemeral,
     is_identifiable,
     is_internal,
+    is_known_only,
+    known_label,
     named_label,
     same_name,
 )
@@ -99,6 +106,10 @@ class LinkArgs(BaseModel):
     confirmed: Annotated[bool, Knob(label="Je confirme", advanced=False, help=CONFIRM_HELP)] = False
 
 
+#: le refus de ``_resolve`` quand personne qui lui parle ne porte ce nom
+UNKNOWN_PERSON = "Personne inconnue."
+
+
 def _resolve(s: IdentityState, frame: Frame, text: str) -> str:
     """La personne que l'opérateur désigne : une clé connue (ou une adresse,
     ramenée à sa personne), sinon un nom qu'une seule personne porte."""
@@ -111,7 +122,7 @@ def _resolve(s: IdentityState, frame: Frame, text: str) -> str:
         exact = [p for p in found if fold(known_as(s, p)) == fold(text)]
         found = exact if len(exact) == 1 else found
         if not found:
-            raise Refused("Personne inconnue.", {"person": f"Aucune personne connue sous « {text} » (ni clé, ni nom)."})
+            raise Refused(UNKNOWN_PERSON, {"person": f"Aucune personne connue sous « {text} » (ni clé, ni nom)."})
         if len(found) > 1:
             listed = ", ".join(f"{known_as(s, p)} ({p})" for p in found[:5])
             raise Refused("Plusieurs personnes portent ce nom.",
@@ -378,34 +389,69 @@ def _named_key(name: str) -> str:
     return "name:" + " ".join(fold(clean_display_name(name)).split())
 
 
+def _label(key: str) -> str:
+    """Le nom d'une clé de sa mémoire, replié comme on le taperait : celui d'une mention, celui que le téléphone
+    écrit pour un expéditeur."""
+    return named_label(key) if key.startswith("name:") else named_label(_named_key(known_label(key)))
+
+
 def _mention(args: NameArgs) -> str:
-    """La clé à relier : la mention proposée par la console (portée par sa conversation — sans elle, la liaison
-    visait ``name:alice`` et laissait l'« Alice » dont on avait parlé à jamais sans personne, audit du
-    2026-10-08), sinon celle du nom tapé."""
+    """La clé à relier : celle que la console propose — une mention (portée par sa conversation : sans elle, la
+    liaison visait ``name:alice`` et laissait l'« Alice » dont on avait parlé à jamais sans personne, audit du
+    2026-10-08) ou un expéditeur du téléphone (ADR 0351) —, sinon celle du nom tapé."""
     typed = _named_key(args.name)
     if not args.key:
         return typed
     key = args.key.strip()
-    if not key.startswith("name:") or named_label(key) != named_label(typed):
+    if not is_known_only(key) or _label(key) != named_label(typed):
         raise Refused("Mention inconnue.", {"name": f"« {args.name} » n'est pas le nom de cette mention."})
     return key
 
 
 def _nameable(s: IdentityState, frame: Frame, key: str) -> bool:
-    """Une personne à qui un nom dont on lui a parlé peut se relier : identifiable, une racine (pas une adresse
-    reliée à une autre), et pas elle-même « connue seulement de nom »."""
-    return is_identifiable(key) and not key.startswith("name:") and root_person(s, key) == key
+    """Une personne à qui une clé de sa mémoire peut se relier : identifiable et une racine du registre — ni une
+    adresse reliée à une autre, ni une clé elle-même reliée à quelqu'un. Une personne qu'elle connaît seulement en
+    est une (ADR 0351)."""
+    return is_identifiable(key) and root_person(s, key) == key
+
+
+def _said(s: IdentityState, keys: Sequence[str]) -> str:
+    shown = ", ".join(f"« {known_as(s, k)} »" for k in keys[:5])
+    return shown + ("…" if len(keys) > 5 else "")
+
+
+def _binding_outcome(s: IdentityState, key: str, target: str, said: str) -> str:
+    """Ce que relier cette clé à cette personne changera, dit avant de confirmer : qui elle devient, ce qui la suit
+    (les clés déjà réunies à elle), et ce que cela ouvre — rien, sauf un nom dont on lui a parlé relié à quelqu'un
+    qui lui parle (ADR 0048). Ce qu'un téléphone a montré reste à qui l'a montré (ADR 0120)."""
+    person = root_person(s, target)
+    who = known_as(s, person)
+    followers = aliases_of(s, key)
+    carried = f" Ce qu'on avait réuni à « {said} » la suit : {_said(s, followers)}." if followers else ""
+    if is_known_only(person):
+        return (f"« {said} » et {who} seront une seule personne pour elle : elle retrouvera ensemble ce qu'elle sait "
+                "de l'une et de l'autre. Rien ne s'ouvre à personne, aucun souvenir n'est réécrit ; « Détacher un "
+                f"nom », sur sa fiche, les sépare.{carried}")
+    moved = (key, *followers)
+    parts = [f"« {said} », {how_known(key)}, sera {who} pour elle."]
+    if any(k.startswith("name:") for k in moved):
+        parts.append(f"Ce qu'on lui a dit de « {said} » sera su de {who} — chacun garde qui le lui a confié.")
+    if any(not k.startswith("name:") for k in moved):
+        parts.append(f"Ce qu'un téléphone lui a montré reste à qui l'a montré : rien n'en est dit à {who}, ni ne "
+                     "passe pour ses propres mots.")
+    return " ".join(parts) + carried
 
 
 def _can_bind_name(s: IdentityState, frame: Frame, key: str, ports: Mapping[str, Any]) -> bool:
     """« C'est la personne dont on lui a parlé » n'est offerte que si au moins un nom dont on lui a parlé attend
-    encore d'être relié (``free_names``, l'index de sa mémoire, comme la file « À valider › Rapprochements » le lit) :
-    sans lui, l'action était en vue sur chaque fiche alors qu'elle n'avait rien à rattacher — c'est la file qui
-    propose les noms et ouvre la fiche, le formulaire pré-rempli (ADR 0180 ; audit du 2026-11-05, C3-08). Dès qu'un
-    nom attend, elle revient sur toute fiche qui s'y prête : relier un surnom que la file ne propose pas, ou un nom
-    qu'un opérateur avait écarté, reste possible. Un nom déjà relié à quelqu'un, quand plus aucun n'attend, se libère
-    d'abord (« Détacher un nom », sur la fiche de celle qu'il désigne). Sans magasin, l'offre ne dépend que de la
-    personne, comme avant."""
+    encore d'être relié (``free_names``, l'index de sa mémoire : les noms que lit la file « À valider ») : sans lui,
+    l'action était en vue sur chaque fiche alors qu'elle n'avait rien à rattacher — c'est la file qui propose les
+    noms et ouvre la fiche, le formulaire pré-rempli (ADR 0180 ; audit du 2026-11-05, C3-08). Dès qu'un nom attend,
+    elle revient sur toute fiche qui s'y prête : relier un surnom que la file ne propose pas, ou un nom qu'un
+    opérateur avait écarté, reste possible. Un nom déjà relié à quelqu'un, quand plus aucun n'attend, se libère
+    d'abord (« Détacher un nom », sur la fiche de celle qu'il désigne). Un expéditeur du téléphone ne compte pas
+    ici (ils attendent presque tous) : il se relie de sa fiche à lui, « C'est la même personne que… ». Sans
+    magasin, l'offre ne dépend que de la personne, comme avant."""
     if not _nameable(s, frame, key):
         return False
     store = ports.get("store")
@@ -423,17 +469,26 @@ def _bind_name(s: IdentityState, frame: Frame, args: NameArgs, ctx: ActionContex
     key = _mention(args)
     if key == "name:":
         raise Refused("Nom manquant.", {"name": "Indique le nom sous lequel on lui en a parlé."})
-    current = s.names.get(key)
-    if current == person:
+    if key == person:
+        raise Refused("C'est elle-même.", {"name": f"« {args.name} » est déjà cette personne."})
+    if root_person(s, key) == person:
         raise Refused("Déjà relié.", {"name": f"« {args.name} » désigne déjà {known_as(s, person)}."})
-    taken = f" (il désignait jusqu'ici {known_as(s, current)})" if current else ""
-    outcome = (f"Ce qu'on lui a dit de « {args.name} » sera su de {known_as(s, person)}{taken} — chacun garde qui "
-               "le lui a confié.")
+    if key in chain(s, person):
+        raise Refused("Déjà la même personne.", {"name": f"{known_as(s, person)} est déjà reliée à « {args.name} »."})
+    current = s.names.get(key)
+    taken = f" Il désignait jusqu'ici {known_as(s, current)}." if current else ""
+    outcome = _binding_outcome(s, key, person, args.name) + taken
     if not args.confirmed:
         raise confirm_first(outcome)
     return Done(drafts=(c.NAME_BOUND.draft(name=key, person=person, by="operator"),),
                 message=f"« {args.name} », c'était {known_as(s, person)}.",
-                guard=Guard("nom inchangé", reads=(c.PERSON(key),)))
+                guard=_bound_guard(key, person))
+
+
+def _bound_guard(key: str, person: str) -> Guard:
+    """Ce qu'une liaison a montré avant de confirmer : qui la clé désigne, ce qui la suit, qui la cible désigne. Un
+    autre opérateur qui change l'un des trois entre-temps, et la confirmation ne vaut plus."""
+    return Guard("nom inchangé", reads=(c.KNOWN(key), c.KEYS(key), c.KNOWN(person)))
 
 
 class UnnameArgs(BaseModel):
@@ -441,27 +496,109 @@ class UnnameArgs(BaseModel):
 
     name: Annotated[str, Field(min_length=1, max_length=60), Knob(
         label="Le nom à détacher", advanced=False, order=10,
-        help="Un nom qu'un opérateur lui avait relié : ce qu'on a dit sous ce nom ne la désigne plus.")]
+        help="Un nom qu'on lui avait relié : ce qu'on a dit sous ce nom ne la désigne plus. Ce qui avait été réuni "
+             "à ce nom part avec lui.")]
+    #: une seule clé, quand plusieurs portent ce nom (l'« Arthur » d'une conversation précise) ; vide : toutes
+    #: celles de ce nom
+    key: Annotated[str, Knob(label="Clé", widget="hidden")] = Field(default="", max_length=512)
 
 
 def _can_unname(s: IdentityState, frame: Frame, key: str) -> bool:
-    return any(p == key for p in s.names.values())
+    return bool(bound_to(s, key))
 
 
 @IDENTITY.action("denommer", title="Détacher un nom", args=UnnameArgs, emits=[c.NAME_BOUND], subject="person",
                  available=_can_unname, order=41,
                  description="Ce n'était pas elle : ce qu'on avait dit sous ce nom redevient « quelqu'un dont on lui "
-                             "a parlé ».")
+                             "a parlé ». Ce qui avait été réuni à ce nom part avec lui.")
 def _unbind_name(s: IdentityState, frame: Frame, args: UnnameArgs, ctx: ActionContext) -> Done:
-    # toutes les mentions de ce nom reliées à elle : le nom tapé, et celles des conversations où on l'a nommée
+    # les clés de ce nom reliées à elle directement (ou à l'une de ses adresses) : le nom tapé, celles des
+    # conversations où on l'a nommée, celles des téléphones où elle écrit sous ce nom. Une clé reliée à l'une
+    # d'elles la suit : la décision « ces deux-là sont la même personne » reste entière
+    bound = bound_to(s, ctx.subject)
     label = named_label(_named_key(args.name))
-    keys = sorted(k for k, p in s.names.items() if p == ctx.subject and named_label(k) == label)
+    wanted = args.key.strip()
+    keys = [k for k in bound if (k == wanted if wanted else _label(k) == label)]
     if not keys:
-        bound = ", ".join(f"« {named_label(k)} »" for k, p in sorted(s.names.items()) if p == ctx.subject) or "aucun"
-        raise Refused("Nom inconnu.", {"name": f"Noms reliés à cette personne : {bound}."})
+        listed = ", ".join(dict.fromkeys(f"« {_label(k)} »" for k in bound)) or "aucun"
+        raise Refused("Nom inconnu.", {"name": f"Noms reliés à cette personne : {listed}."})
     return Done(drafts=tuple(c.NAME_BOUND.draft(name=k, person=None, by="operator") for k in keys),
                 message=f"« {args.name} » ne désigne plus {known_as(s, ctx.subject)}.",
-                guard=Guard("nom inchangé", reads=tuple(c.PERSON(k) for k in keys)))
+                guard=Guard("nom inchangé", reads=tuple(c.KNOWN(k) for k in keys)))
+
+
+# ── Deux personnes qu'elle connaît n'en font qu'une (ADR 0351) ─────────────
+
+
+class SameArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    person: Annotated[str, Field(min_length=1, max_length=512), Knob(
+        label="La même personne que", subject="person", advanced=False, order=10,
+        help="La clé d'une personne (user_7, ou celle d'une autre personne qu'elle connaît seulement), ou le nom de "
+             "quelqu'un qui lui parle.")]
+    confirmed: Annotated[bool, Knob(label="Je confirme", advanced=False, order=20, help=CONFIRM_HELP)] = False
+
+
+def _can_unite(s: IdentityState, frame: Frame, key: str) -> bool:
+    """Sur la fiche d'une personne qu'elle connaît seulement, tant que sa clé ne désigne personne d'autre."""
+    return is_known_only(key) and key not in s.names
+
+
+def _known_as_said(s: IdentityState, store: Any, text: str, but: str) -> list[str]:
+    """Les personnes qu'elle connaît seulement sous ce nom (leur clé au registre), sauf celle-ci : un nom tapé
+    désigne aussi quelqu'un qui ne lui parle pas."""
+    label = named_label(_named_key(text))
+    if not label or store is None:
+        return []
+    found = {root_person(s, k) for prefix in NAME_BEARING for k in store.subjects(prefix) if _label(k) == label}
+    return sorted(p for p in found if is_known_only(p) and p != but)
+
+
+def _same_as(s: IdentityState, frame: Frame, store: Any, key: str, text: str) -> str:
+    """La personne que l'opérateur désigne pour « la même que » : une clé de sa mémoire (telle qu'il la donne : la
+    liaison se garde comme elle est dite), la clé ou le nom de quelqu'un qui lui parle, sinon le nom d'une seule
+    autre personne qu'elle connaît seulement."""
+    if is_known_only(text):
+        if not known_exists(store, text):
+            raise Refused("Personne inconnue.", {"person": "Son journal ne garde rien sous cette clé."})
+        return text
+    try:
+        return _resolve(s, frame, text)
+    except Refused as refused:
+        if refused.message != UNKNOWN_PERSON:
+            raise  # plusieurs personnes qui lui parlent portent ce nom, une connexion jetable : dit tel quel
+        found = _known_as_said(s, store, text, root_person(s, key))
+        if len(found) > 1:
+            listed = ", ".join(f"{known_as(s, p)} ({p})" for p in found[:5])
+            raise Refused("Plusieurs personnes portent ce nom.",
+                          {"person": f"Elle en connaît plusieurs sous ce nom : {listed}. Indique sa clé."}) from None
+        if not found:
+            raise
+        return found[0]
+
+
+@IDENTITY.action("reunir", title="C'est la même personne que…", args=SameArgs, emits=[c.NAME_BOUND],
+                 subject="person", available=_can_unite, order=42,
+                 description="Elle connaît cette personne sans qu'elle lui parle (on lui en a parlé, un téléphone la "
+                             "lui a montrée) : c'est la même que celle-ci — quelqu'un qui lui parle, ou une autre "
+                             "personne qu'elle connaît seulement. Elle retrouve alors ensemble ce qu'elle sait de "
+                             "l'une et de l'autre ; aucun souvenir n'est réécrit. Jamais deviné d'une ressemblance "
+                             "de nom vers quelqu'un qui lui parle.",
+                 confirm="Réunir ces deux personnes ?")
+def _same_person(s: IdentityState, frame: Frame, args: SameArgs, ctx: ActionContext) -> Done:
+    key = ctx.subject
+    if not _can_unite(s, frame, key):
+        raise Refused("Cette clé désigne déjà quelqu'un : « Détacher un nom », sur sa fiche, la libère d'abord.")
+    target = _same_as(s, frame, ctx.store, key, args.person.strip())
+    if key in chain(s, target) or root_person(s, target) == key:
+        raise Refused("C'est elle-même.", {"person": "C'est déjà elle-même : choisis une autre personne."})
+    said = known_as(s, key)
+    if not args.confirmed:
+        raise confirm_first(_binding_outcome(s, key, target, said))
+    return Done(drafts=(c.NAME_BOUND.draft(name=key, person=target, by="operator"),),
+                message=f"« {said} », c'est {known_as(s, root_person(s, target))}.",
+                guard=_bound_guard(key, target))
 
 
 class DismissArgs(BaseModel):

@@ -151,10 +151,10 @@ def _linked(frame: Frame, store: Any, listener: str, person: str, depth: int) ->
     if person in frame.get(social_c.TIES(listener)) or listener in frame.get(social_c.TIES(person)):
         return True
     mine, theirs = handles_of(frame, listener), handles_of(frame, person)
-    # une mention qu'elle présume désigner l'un ou l'autre compte pour lui : « Bob, mon collègue », dit par Alice, la
-    # relie à Bob — un lien qui ferme n'a pas à être prouvé
-    about_me = (*mine, *_presumed_keys(store, frame, listener))
-    about_them = (*theirs, *_presumed_keys(store, frame, person))
+    # ce qu'on lui a relié (ADR 0351) compte pour lui, et une mention qu'elle présume désigner l'un ou l'autre
+    # aussi : « Bob, mon collègue », dit par Alice, la relie à Bob — un lien qui ferme n'a pas à être prouvé
+    about_me = (*identity_c.own_keys(frame.get, listener), *_presumed_keys(store, frame, listener))
+    about_them = (*identity_c.own_keys(frame.get, person), *_presumed_keys(store, frame, person))
     if _rooms(store, mine) & _rooms(store, theirs):
         return True
     if _related(store, about_me, about_them, depth):

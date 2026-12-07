@@ -18,7 +18,7 @@ from mika.kernel import forms
 from mika.kernel.events import Origin
 from mika.runtime import operations
 from mika.runtime.bootstrap import Kernel
-from mika.vocab.people import is_identifiable
+from mika.vocab.people import is_identifiable, is_known_only
 
 
 def ask_password(ask: Callable[[str], str] | None = None) -> str | None:
@@ -59,7 +59,9 @@ async def _prelink(kernel: Kernel, handle: str, person: str) -> dict[str, object
     jamais une adresse interne ou jetable. Audité."""
     frame = kernel.mind.frame()
     root = frame.get(identity_c.PERSON(person))
-    if not is_identifiable(handle):
+    if not is_identifiable(handle) or is_known_only(handle):
+        # ni une adresse interne ou jetable, ni une clé de sa mémoire (un nom raconté, un expéditeur d'un téléphone) :
+        # rien ne parle par elle (ADR 0351), elle se relie dans la console
         return {"ok": False, "message": f"« {handle} » n'est pas une adresse durable : on ne la relie pas."}
     if not frame.get(identity_c.IDENTITY(person)).known or not is_identifiable(root):
         return {"ok": False, "message": f"Personne inconnue : « {person} ». Donne la clé d'une personne connue "

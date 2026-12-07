@@ -1009,7 +1009,7 @@ def _person_tab(s: GoalsState, frame: Frame, ctx: InspectContext) -> list[Block]
     person = ctx.subject
     if not person:
         return [Note("Cette vue se lit sur la fiche d'une personne.", tone="muted")]
-    handles = {person, *frame.get(identity_c.HANDLES(person))}
+    handles = {person, *frame.get(identity_c.KEYS(person))}  # ses adresses et ce qu'on lui a relié (ADR 0351)
     concerned = sorted(of_person(s, handles), key=lambda g: (not live(g, frame.now), -g.id))
     page, pager = paginate(concerned, ctx.pager(size=GOALS_PAGE, total=len(concerned)))
     texts = _texts(ctx, (g.title_ref for g in page))

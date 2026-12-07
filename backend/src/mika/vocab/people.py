@@ -133,6 +133,19 @@ def phone_label(key: str) -> str:
     return parts[2] if len(parts) == 3 else ""
 
 
+def is_known_only(key: str | None) -> bool:
+    """Une clé de sa mémoire qui désigne quelqu'un qui ne lui parle pas (ADR 0351) : un nom dont on lui a parlé
+    (``name:…``) ou un expéditeur du téléphone de quelqu'un (``phone:…``). Jamais une adresse : rien ne parle pour
+    elle, et elle n'est jamais l'interlocutrice."""
+    return (key or "").startswith(NAME_BEARING)
+
+
+def known_label(key: str) -> str:
+    """Le nom lisible d'une telle clé : celui du téléphone tel qu'il l'écrit (« Léa »), le nom replié d'une mention
+    (« lea »)."""
+    return phone_label(key) if key.startswith(PHONE_PREFIX) else named_label(key)
+
+
 #: les sources d'une lecture (ADR 0085) : un flux, un serveur d'outils, une page — des témoins, jamais des personnes
 READ_PREFIXES = ("rss:", "mcp:", "web:")
 

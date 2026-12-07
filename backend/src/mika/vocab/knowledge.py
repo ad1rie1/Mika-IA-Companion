@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from mika.vocab.lineage import Lineage, Requirement, Restriction
+from mika.vocab.phrasebook import family, phrase
+from mika.vocab.privacy import Sensitivity, Verdict
 
 
 def keys(raw: Any) -> tuple[str, ...]:
@@ -102,6 +104,39 @@ def known_of(row: Mapping[str, Any]) -> Known:
         knowledge_kind=str(row.get("knowledge_kind") or "claim"), holder=holder,
         lineage=lineage_of(item, about, sensitivity, told_by=told_by, heard_by=heard_by, secret=secret, holder=holder,
                            constraints=constraints, internal_only=bool(row.get("internal_only"))))
+
+
+def _said(keys: Sequence[str], names: Mapping[str, str]) -> tuple[str, bool]:
+    """« Alice », « Alice et Bob », « Alice, Bob et Carol » ; et si c'est un pluriel."""
+    shown = [names.get(k, k) for k in keys]
+    if len(shown) <= 1:
+        return (shown[0] if shown else phrase("memory.names.someone")), False
+    return phrase("memory.names.and", others=", ".join(shown[:-1]), last=shown[-1]), True
+
+
+def caution(verdict: Verdict, names: Mapping[str, str]) -> str:
+    """L'étiquette qui lui dit d'arbitrer une ligne de ce qu'elle sait, une fois le verdict rendu (rien sous le
+    personnel, rien sur ce qu'on lui a dit soi-même) : elle nomme qui l'a confié, ou qui cela touche. Toute ligne
+    de sa mémoire dite au modèle la porte — ``memory_search``, le rappel, la fiche d'un contact : la même mise en
+    garde partout (ADR 0351)."""
+    if not verdict.ok or not verdict.others or verdict.level < Sensitivity.PERSONAL:
+        return ""
+    if verdict.tellers:
+        who, many = _said(verdict.tellers, names)
+        if verdict.level >= Sensitivity.CONFIDENCE:
+            return phrase("memory.tag.confided_many", who=who) if many else phrase("memory.tag.confided_one", who=who)
+        return phrase("memory.tag.private_many", who=who) if many else phrase("memory.tag.private_one", who=who)
+    who, _many = _said(verdict.others, names)
+    if verdict.level >= Sensitivity.CONFIDENCE:
+        return phrase("memory.tag.touches_close", who=who)
+    return phrase("memory.tag.touches", who=who)
+
+
+def nature_label(knowledge_kind: str, holder: str = "") -> str:
+    """Ce qu'est une croyance, en mots : un fait, une hypothèse, l'avis de quelqu'un (``holder`` : son nom)."""
+    labels = family("memory.recall.nature")
+    nature = labels.get(knowledge_kind, labels["claim"])
+    return phrase("memory.recall.viewpoint", nature=nature, holder=holder) if holder else nature
 
 
 def knowns(rows: Iterable[Sequence[Any]], columns: Sequence[str]) -> list[Known]:

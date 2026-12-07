@@ -98,9 +98,11 @@ SOURCES = (TEAMS, MAIL, PHONE_SOURCE, TOLD)
 PERSON_SOURCES = (PHONE_SOURCE, TOLD)
 
 # ── le téléphone ──
-#: les familles d'applis du téléphone : ce que la console dit (« WhatsApp · 3 », « SMS · 1 »)
-WHATSAPP, SMS = "whatsapp", "sms"
-APP_FAMILY = {"whatsapp": WHATSAPP, "whatsapp_business": WHATSAPP, "messages": SMS, "samsung_messages": SMS}
+#: les familles d'applis du téléphone : ce que la console dit (« WhatsApp · 3 », « Messenger · 12 », « SMS · 1 ») —
+#: chaque appli que le téléphone relaie (``ports.phone.APPS``) a la sienne (ADR 0351)
+WHATSAPP, MESSENGER, SMS = "whatsapp", "messenger", "sms"
+APP_FAMILY = {"whatsapp": WHATSAPP, "whatsapp_business": WHATSAPP, "messenger": MESSENGER, "messages": SMS,
+              "samsung_messages": SMS}
 #: la clé d'un expéditeur du téléphone (``contracts.phone.contact_key``), la clé d'un nom raconté (``memory``)
 PHONE_PREFIX, NAME_PREFIX = "phone:", "name:"
 #: un nom d'expéditeur qui n'est qu'un numéro (chiffres, blancs, points, tirets, parenthèses, « + » en tête)
@@ -233,7 +235,8 @@ def phone_app_values(key: str) -> tuple[str, ...]:
 
 
 def app_family(value: str) -> str:
-    """La famille d'appli d'un identifiant du téléphone (``WHATSAPP``, ``SMS``) ; vide pour une autre."""
+    """La famille d'appli d'un identifiant du téléphone (``WHATSAPP``, ``MESSENGER``, ``SMS``) ; vide pour une
+    autre."""
     return APP_FAMILY.get((value or "").split(":", 1)[0], "")
 
 
@@ -436,7 +439,7 @@ class ContactLine:
     places: tuple[tuple[str, str, int], ...] = ()
     #: une organisation : combien de ses personnes sont visibles
     members: int = 0
-    #: combien de fois elle le voit dans chaque famille d'appli du téléphone (``WHATSAPP``, ``SMS``), dans ce qui est
+    #: combien de fois elle le voit dans chaque famille d'appli du téléphone (``APP_FAMILY``), dans ce qui est
     #: visible : la console dit « WhatsApp · 3 » plutôt que « Téléphone · 3 »
     apps: tuple[tuple[str, int], ...] = ()
 
@@ -805,7 +808,7 @@ class ContactsPort(Protocol):
 __all__ = [
     "APP_FAMILY", "COMPANY", "CONTACT_PREFIX", "DOMAIN", "EMAIL", "GENERIC_LOCALS", "GENERIC_STARTS", "GUEST_MARK",
     "HOSTED_DOMAINS", "KINDS", "MAIL",
-    "MAIL_PREFIX", "NAME_PREFIX", "NOTES_MAX", "NOTE_KINDS", "NOTE_MAX", "OPAQUE_KINDS", "ORG", "ORG_KINDS",
+    "MAIL_PREFIX", "MESSENGER", "NAME_PREFIX", "NOTES_MAX", "NOTE_KINDS", "NOTE_MAX", "OPAQUE_KINDS", "ORG", "ORG_KINDS",
     "PERSON_KIND", "PERSON_SOURCES", "PHONE", "PHONE_APP", "PHONE_PREFIX", "PHONE_SOURCE", "PUBLIC_DOMAINS",
     "APART", "REASON_MAX", "SAME", "SAME_NOTE", "SMS", "SOURCES", "TEAMS", "TEAMS_ID", "TEAMS_PREFIX", "TENANT", "TOLD",
     "TOLD_NAME", "WHATSAPP",

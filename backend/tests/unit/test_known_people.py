@@ -1,0 +1,341 @@
+"""Toute personne qu'elle connaît est une identité, qu'elle lui parle ou non (ADR 0351).
+
+- une clé de sa mémoire désigne une personne qu'elle connaît seulement : un nom dont on lui a parlé, un expéditeur du
+  téléphone de quelqu'un ; une liaison la relie à quelqu'un qui lui parle ou à une autre personne connue ;
+- deux lectures : le registre (``identity.known``, ``identity.keys`` : retrouver, montrer, oublier) et le verdict
+  (``identity.person`` : ce qu'une clé vaut devant qui écoute). **Relier n'ouvre rien** : seul un nom dont on lui a
+  parlé, relié à quelqu'un qui lui parle, est su d'elle (ADR 0048) ; ce qu'un téléphone a montré reste à qui l'a
+  montré (ADR 0120), et deux personnes connues réunies gardent chacune sa règle et sa présomption (ADR 0075) ;
+- une liaison se garde comme elle a été dite et se lit de proche en proche ; détacher une clé emmène ce qui lui était
+  relié ;
+- une personne qu'elle connaît seulement n'a jamais d'adresse, et une clé de sa mémoire n'en est jamais une ;
+- l'oubli défait ce qu'on avait relié.
+"""
+
+from __future__ import annotations
+
+from mika.contracts import identity as identity_c
+from mika.contracts import memory as mc
+from mika.faculties.goals.prompt import life_of
+from mika.faculties.identity.inspect import presumed_mentions
+from mika.faculties.memory.inspect import person_keys, person_total
+from mika.faculties.memory.speakers import mention_scope
+from mika.kernel.events import Content, Origin
+from mika.kernel.frame import Audience
+from mika.runtime.operations import FIXED_FIELD, forget_subject, offered, perform
+from mika.vocab.knowledge import knowns
+from mika.vocab.lineage import admits
+from mika.vocab.privacy import Sensitivity
+from tests.fixtures.mika import connect, said
+from tests.unit.test_identity_security import form, run, say
+
+ARTHUR = f"name:{mention_scope('private:user_2')}:arthur"
+ARTHUR_AGAIN = f"name:{mention_scope('room:salon')}:arthur"
+ARTHUR_THIRD = f"name:{mention_scope('private:user_1')}:arthur"
+ELO = "phone:abc123def456:Elo Petit Kolala"
+ALICE = f"name:{mention_scope('private:user_2')}:alice martin"
+CAROL = f"name:{mention_scope('private:user_2')}:carol"
+CAROL_AGAIN = f"name:{mention_scope('room:salon')}:carol"
+CAROL_THIRD = f"name:{mention_scope('private:user_1')}:carol"
+
+#: une amie proche, en privé : tout ce qui est à elle lui est ouvert, rien d'autrui sans lien
+CLOSE = int(Sensitivity.CONFIDENCE)
+
+
+async def _known(kernel, key: str, text: str, by: str = "user_2", *, level: int = 1, secret: bool = False,
+                 told_by: tuple[str, ...] | None = None) -> None:
+    """Sa mémoire retient quelque chose de quelqu'un : la personne existe pour elle."""
+    p = await say(kernel, said(by, text))
+    await kernel.mind.append([mc.BELIEVED.draft(
+        text=Content.of(text, level=level), about=(key,), sensitivity=level, source=by, secret=secret,
+        told_by=told_by if told_by is not None else (by,), sources=(p.seq,))],
+        emitter="memory", correlation=f"genese:{p.seq}", origin=Origin.GENESIS)
+
+
+async def _people(kernel) -> None:
+    await connect(kernel, "user_1", "Adrien", operator=True)
+    await connect(kernel, "user_2", "Bob")
+    await connect(kernel, "user_3", "Elo")
+    await _known(kernel, ARTHUR, "Arthur vient de déménager à Nantes")
+    await _known(kernel, ARTHUR_AGAIN, "Arthur cherche un nouveau travail")
+    # ce que le téléphone de Bob a montré : l'expéditrice l'a écrit, Bob l'a montré
+    await _known(kernel, ELO, "Elo part en vacances vendredi", told_by=(ELO, "user_2"))
+
+
+def _facts(kernel, *keys: str) -> dict[str, tuple[str, str, tuple[str, ...]]]:
+    """Par clé : ce qu'elle vaut devant qui écoute, sa personne au registre, toutes les clés de cette personne."""
+    get = kernel.mind.frame().get
+    return {k: (get(identity_c.PERSON(k)), get(identity_c.KNOWN(k)), get(identity_c.KEYS(k))) for k in keys}
+
+
+def _hears(kernel, person: str, keys: tuple[str, ...], level: int = CLOSE) -> list[str]:
+    """Ce que sa mémoire range sous ces clés et qui peut se dire à cette personne, en privé, à ce niveau."""
+    frame, store = kernel.mind.frame(), kernel.mind.store
+    v = mc.KNOWLEDGE
+    rows = knowns(store.query_mind(mc.select_known().where(mc.concerning(v, keys)).order_by(v.c.id)),
+                  mc.KNOWN_COLUMNS)
+    audience = Audience(persons=(person,), public=False, level=level, witness_level=level, private_ok=True,
+                        untied_level=int(Sensitivity.ANODYNE))
+    resolve, presumed = identity_c.resolvers(frame.get)
+    return [k.text for k in rows if admits(k.lineage, person, audience, resolve=resolve, presumed=presumed).ok]
+
+
+def _all(person: str, *aliases: str) -> tuple[str, ...]:
+    """Les clés d'une personne comme ``identity.keys`` les rend : la sienne, puis ce qu'on lui a relié, trié."""
+    return (person, *sorted(aliases))
+
+
+def _unite(kernel, key: str, same: str, nonce: str, **more: str):
+    return perform(kernel, "identity.reunir", form(person=same, confirmed="on", **more), by="user_1", subject=key,
+                   nonce=nonce)
+
+
+def test_a_phone_sender_joins_someone_who_talks_and_nothing_opens(tmp_path):
+    """« Elo », dont elle lit les messages sur le téléphone de Bob, c'est l'Elo qui lui écrit : un opérateur le dit
+    sur la fiche de la clé. Le registre les réunit — ce qui montre, compte et oublie les trouve ensemble — mais rien
+    ne s'ouvre : devant Elo, ce que le téléphone de Bob a montré n'est ni ses propres mots ni sa vie racontée ; Bob,
+    qui l'a montré, l'entend toujours."""
+    private = "Elo attend les résultats de son IRM"
+
+    async def scenario(kernel, llm):
+        await _people(kernel)
+        await _known(kernel, ELO, private, level=int(Sensitivity.PERSONAL), told_by=(ELO, "user_2"))
+        before = _facts(kernel, ELO, "user_3")
+        asked = await perform(kernel, "identity.reunir", form(person="user_3"), by="user_1", subject=ELO, nonce="a")
+        bound = await _unite(kernel, ELO, "user_3", "b")
+        frame, store = kernel.mind.frame(), kernel.mind.store
+        after = _facts(kernel, ELO, "user_3")
+        seen = (identity_c.own_keys(frame.get, "user_3"), person_keys(frame, "user_3"),
+                person_total(store, frame, "user_3"), [t for t, _l in life_of(store, frame, "user_3")],
+                _hears(kernel, "user_3", after["user_3"][2]), _hears(kernel, "user_2", after["user_3"][2]))
+        freed = await perform(kernel, "identity.denommer", form(name="Elo Petit Kolala"), by="user_1",
+                              subject="user_3", nonce="c")
+        return before, asked, bound, after, seen, freed, _facts(kernel, ELO, "user_3")
+
+    before, asked, bound, after, seen, freed, at_last = run(tmp_path, scenario)
+    assert before == {ELO: (ELO, ELO, (ELO,)), "user_3": ("user_3", "user_3", ("user_3",))}
+    assert not asked.ok and "reste à qui l'a montré" in asked.errors["confirmed"]  # dit avant de confirmer
+    assert bound.ok, bound
+    # le registre la relie ; devant qui écoute, la clé du téléphone reste elle-même (ADR 0120)
+    assert after == {ELO: (ELO, "user_3", ("user_3", ELO)), "user_3": ("user_3", "user_3", ("user_3", ELO))}
+    own, console, total, life, to_her, to_bob = seen
+    assert own == ("user_3",)  # ce qui se dit à elle ne lit pas ce qu'un téléphone a montré
+    assert console == {"user_3", ELO} and total == 2  # sa fiche, elle, montre tout
+    assert life == [] and private not in to_her  # ni sa vie racontée, ni ses propres mots
+    assert private in to_bob  # Bob l'a montré : il l'entend
+    assert freed.ok, freed
+    assert at_last == before
+
+
+def test_two_people_she_only_knows_are_one_and_each_keeps_its_rule(tmp_path):
+    """L'« Arthur » de deux conversations : un opérateur dit que c'est le même, sur la fiche de l'un, en tapant sa
+    clé — ou son nom, quand elle n'en connaît qu'un autre. Ni l'un ni l'autre ne lui parle ; aucun souvenir n'est
+    réécrit ; devant qui écoute, chaque mention reste elle-même."""
+    async def scenario(kernel, llm):
+        await _people(kernel)
+        await _known(kernel, ARTHUR_THIRD, "Arthur a adopté un chien", by="user_1")
+        spec = kernel.registry.actions["identity.reunir"]
+        shown = [offered(kernel, spec, k) for k in (ARTHUR_AGAIN, "user_2")]
+        vague = await _unite(kernel, ARTHUR_THIRD, "Arthur", "v")  # deux autres Arthur : lequel ?
+        asked = await perform(kernel, "identity.reunir", form(person=ARTHUR), by="user_1", subject=ARTHUR_AGAIN,
+                              nonce="a")
+        done = await _unite(kernel, ARTHUR_AGAIN, ARTHUR, "b")
+        named = await _unite(kernel, ARTHUR_THIRD, "Arthur", "c")  # il n'en reste qu'un autre : son nom suffit
+        again = await _unite(kernel, ARTHUR, ARTHUR_THIRD, "d")  # la boucle
+        rows = kernel.mind.store.query_mind("SELECT about FROM memory_items WHERE text LIKE '%nouveau travail%'")
+        return (shown, vague, asked, done, named, again, _facts(kernel, ARTHUR, ARTHUR_AGAIN, ARTHUR_THIRD), rows,
+                offered(kernel, spec, ARTHUR_AGAIN))
+
+    shown, vague, asked, done, named, again, facts, rows, offered_again = run(tmp_path, scenario)
+    assert shown == [True, False]  # jamais sur la fiche de quelqu'un qui lui parle
+    assert not vague.ok and "plusieurs" in vague.errors["person"]
+    assert not asked.ok and "une seule personne" in asked.errors["confirmed"]  # l'issue se dit avant de confirmer
+    assert "Rien ne s'ouvre" in asked.errors["confirmed"]
+    assert done.ok and named.ok, (done, named)
+    assert not again.ok  # elle-même, par ses liaisons
+    everyone = _all(ARTHUR, ARTHUR_AGAIN, ARTHUR_THIRD)
+    assert facts == {k: (k, ARTHUR, everyone) for k in everyone}  # un registre, trois mentions devant qui écoute
+    assert ARTHUR_AGAIN in str(rows) and ARTHUR not in str(rows).replace(ARTHUR_AGAIN, "")  # rien n'est réécrit
+    assert offered_again is False  # sa clé désigne déjà quelqu'un
+
+
+def test_a_binding_is_kept_as_said_and_read_link_by_link(tmp_path):
+    """Arthur finit par lui écrire : relier l'un de ses noms à lui emmène ce qui était réuni à ce nom, et la
+    confirmation le dit. Détacher ce nom l'emmène de même : « ces deux-là sont la même personne » reste entier."""
+    async def scenario(kernel, llm):
+        await _people(kernel)
+        await connect(kernel, "user_4", "Arthur")
+        await _unite(kernel, ARTHUR_AGAIN, ARTHUR, "a")
+        fixed = {FIXED_FIELD: ["key"], "key": [ARTHUR]}
+        asked = await perform(kernel, "identity.nommer", {**form(name="Arthur"), **fixed}, by="user_1",
+                              subject="user_4", nonce="b")
+        bound = await perform(kernel, "identity.nommer", {**form(name="Arthur", confirmed="on"), **fixed},
+                              by="user_1", subject="user_4", nonce="c")
+        united = _facts(kernel, ARTHUR, ARTHUR_AGAIN, "user_4")
+        names = dict(kernel.mind.frame().state("identity").names.items())
+        freed = await perform(kernel, "identity.denommer", form(name="Arthur"), by="user_1", subject="user_4",
+                              nonce="d")
+        return asked, bound, united, names, freed, _facts(kernel, ARTHUR, ARTHUR_AGAIN, "user_4")
+
+    asked, bound, united, names, freed, apart = run(tmp_path, scenario)
+    assert not asked.ok and "la suit" in asked.errors["confirmed"]  # ce qui était réuni au nom est annoncé
+    assert bound.ok and freed.ok, (bound, freed)
+    everyone = _all("user_4", ARTHUR, ARTHUR_AGAIN)
+    # un nom dont on lui a parlé, relié à quelqu'un qui lui parle, est su de lui (ADR 0048) — par la chaîne aussi
+    assert united == {k: ("user_4", "user_4", everyone) for k in everyone}
+    assert names == {ARTHUR: "user_4", ARTHUR_AGAIN: ARTHUR}  # comme on l'a dit
+    assert apart["user_4"] == ("user_4", "user_4", ("user_4",))
+    assert apart[ARTHUR] == (ARTHUR, ARTHUR, _all(ARTHUR, ARTHUR_AGAIN))
+    assert apart[ARTHUR_AGAIN] == (ARTHUR_AGAIN, ARTHUR, _all(ARTHUR, ARTHUR_AGAIN))
+
+
+def test_a_name_bound_to_an_address_follows_it_to_its_person(tmp_path):
+    """« Alice », reliée à une adresse de passage qu'un opérateur relie ensuite à quelqu'un : le nom la suit. Une
+    adresse qui disparaît rend le nom."""
+    async def scenario(kernel, llm):
+        await _people(kernel)
+        await _known(kernel, ALICE, "Alice Martin part vivre au Japon")
+        await say(kernel, said("ext_9", "coucou", channel="external"))
+        await say(kernel, said("ext_8", "bonjour", channel="external"))
+        await kernel.mind.append([identity_c.NAME_BOUND.draft(name=ALICE, person="ext_9", by="operator")],
+                                 emitter="identity", correlation="test")
+        await kernel.mind.append([identity_c.LINKED.draft(handle="ext_9", person="user_3", by="operator")],
+                                 emitter="identity", correlation="test")
+        followed = _facts(kernel, ALICE, "user_3")
+        await kernel.mind.append([identity_c.NAME_BOUND.draft(name=ARTHUR, person="ext_8", by="operator")],
+                                 emitter="identity", correlation="test")
+        await kernel.mind.append([identity_c.EXPIRED.draft(handle="ext_8", person="ext_8", last_seen=1)],
+                                 emitter="identity", correlation="test")
+        return followed, _facts(kernel, ARTHUR)
+
+    followed, gone = run(tmp_path, scenario)
+    everyone = ("user_3", "ext_9", ALICE)
+    assert followed[ALICE] == ("user_3", "user_3", everyone)
+    assert set(followed["user_3"][2]) == set(everyone)
+    assert gone == {ARTHUR: (ARTHUR, ARTHUR, (ARTHUR,))}
+
+
+def test_someone_she_only_knows_never_has_an_address(tmp_path):
+    """Connaître n'est pas parler : ni adresse, ni joignable, ni propriétaire ; aucune adresse ne se relie à elle,
+    et sa clé n'en devient jamais une — même si un événement le demandait."""
+    async def scenario(kernel, llm):
+        await _people(kernel)
+        await say(kernel, said("ext_9", "coucou", channel="external"))
+        refused = await perform(kernel, "identity.relier", form(person=ARTHUR, confirmed="on"), by="user_1",
+                                subject="ext_9", nonce="a")
+        await kernel.mind.append([identity_c.LINKED.draft(handle="ext_9", person=ARTHUR, by="operator"),
+                                  identity_c.LINKED.draft(handle=ELO, person="user_3", by="operator")],
+                                 emitter="identity", correlation="test")
+        frame = kernel.mind.frame()
+        return refused, [(frame.get(identity_c.HANDLES(k)), frame.get(identity_c.REACHABLE(k)),
+                          frame.get(identity_c.IS_OWNER(k)), frame.get(identity_c.IDENTITY(k)).known)
+                         for k in (ARTHUR, ELO)], frame.get(identity_c.PERSON("ext_9")), \
+            frame.get(identity_c.HANDLES("user_3")), _facts(kernel, ELO)
+
+    refused, known, person, hers, elo = run(tmp_path, scenario)
+    assert not refused.ok
+    assert known == [((), (), False, False)] * 2
+    assert person == "ext_9"
+    assert ELO not in hers and elo == {ELO: (ELO, ELO, (ELO,))}  # une clé de sa mémoire n'est pas une adresse
+
+
+def test_forgetting_undoes_what_was_bound(tmp_path):
+    """Oublier une clé au milieu d'une chaîne libère ce qui lui était relié, sans toucher ce qu'elle désignait ;
+    oublier une personne emporte ce que le registre lui a relié, et ce que sa mémoire en gardait."""
+    async def scenario(kernel, llm):
+        await _people(kernel)
+        await _known(kernel, ARTHUR_THIRD, "Arthur a adopté un chien", by="user_1")
+        await _unite(kernel, ARTHUR_AGAIN, ARTHUR, "a")
+        await _unite(kernel, ARTHUR_THIRD, ARTHUR_AGAIN, "b")
+        await _unite(kernel, ELO, "user_3", "c")
+        chained = _facts(kernel, ARTHUR_THIRD)
+        await kernel.forget(ARTHUR_AGAIN)
+        one = dict(kernel.mind.frame().state("identity").names.items())
+        await forget_subject(kernel, "person", "user_3", by="user_1", action="oublier.person")
+        state = kernel.mind.frame().state("identity")
+        left = kernel.mind.store.query_mind("SELECT text FROM memory_items WHERE text LIKE '%vacances%'")
+        return chained, one, dict(state.names.items()), dict(state.aliases.items()), left
+
+    chained, one, names, aliases, left = run(tmp_path, scenario)
+    assert chained == {ARTHUR_THIRD: (ARTHUR_THIRD, ARTHUR, _all(ARTHUR, ARTHUR_AGAIN, ARTHUR_THIRD))}
+    assert one == {ELO: "user_3"}  # la troisième mention ne désigne plus une clé qui n'existe plus
+    assert names == {} and aliases == {}
+    assert left == []  # ce qu'un téléphone avait montré d'elle part avec elle
+
+
+def test_uniting_neither_opens_nor_closes_a_presumption(tmp_path):
+    """Trois « Carol » racontées, une Carol qui lui parle. Un opérateur a dit que la première n'était pas elle ; il
+    réunit les trois. La réunion ne rouvre pas ce qu'il avait écarté, et n'ôte à aucune sa présomption : chaque
+    mention garde la sienne (ADR 0075), et l'oubli de Carol emporte celles qu'on présume être elle."""
+    async def scenario(kernel, llm):
+        await _people(kernel)
+        await connect(kernel, "user_6", "Carol")
+        for key, by in ((CAROL, "user_2"), (CAROL_AGAIN, "user_2"), (CAROL_THIRD, "user_1")):
+            await _known(kernel, key, "Carol a changé de travail", by=by)
+        await kernel.mind.append([identity_c.NAME_DISMISSED.draft(name=CAROL, person="user_6", by="operator")],
+                                 emitter="identity", correlation="test")
+        await _unite(kernel, CAROL, CAROL_AGAIN, "a")
+        await _unite(kernel, CAROL_THIRD, CAROL_AGAIN, "b")
+        get = kernel.mind.frame().get
+        state = kernel.mind.frame().state("identity")
+        return ([get(identity_c.PRESUMED(k)) for k in (CAROL, CAROL_AGAIN, CAROL_THIRD)],
+                _facts(kernel, CAROL, CAROL_THIRD), presumed_mentions(state, kernel.mind.store, "user_6"))
+
+    presumed, facts, hers = run(tmp_path, scenario)
+    assert presumed == ["", "user_6", "user_6"]
+    everyone = _all(CAROL_AGAIN, CAROL, CAROL_THIRD)
+    assert facts == {CAROL: (CAROL, CAROL_AGAIN, everyone), CAROL_THIRD: (CAROL_THIRD, CAROL_AGAIN, everyone)}
+    assert set(hers) == {CAROL_AGAIN, CAROL_THIRD}  # une mention réunie à une autre reste présumée, et s'oublie
+
+
+def test_detaching_two_people_she_only_knows_is_remembered(tmp_path):
+    """Détacher deux personnes qu'elle connaît seulement se retient : rien ne les réunit plus d'office. Les réunir
+    de nouveau, à la main, lève la réserve."""
+    async def scenario(kernel, llm):
+        await _people(kernel)
+        await _unite(kernel, ARTHUR_AGAIN, ARTHUR, "a")
+        freed = await perform(kernel, "identity.denommer", form(name="Arthur"), by="user_1", subject=ARTHUR,
+                              nonce="b")
+        apart = dict(kernel.mind.frame().state("identity").dismissed.items())
+        again = await _unite(kernel, ARTHUR_AGAIN, ARTHUR, "c")
+        return freed, apart, again, dict(kernel.mind.frame().state("identity").dismissed.items())
+
+    freed, apart, again, at_last = run(tmp_path, scenario)
+    assert freed.ok and again.ok, (freed, again)
+    assert apart == {ARTHUR_AGAIN: (ARTHUR,)}
+    assert at_last == {}
+
+
+def test_a_name_bound_to_someone_who_talks_is_hers_and_a_secret_stays_with_who_told_it(tmp_path):
+    """Bob lui a parlé d'« Alice Martin » avant qu'Alice n'arrive ; un opérateur les relie (ADR 0048). Ce qui
+    cherche ce qu'elle sait d'Alice le trouve alors sous son nom raconté, sans qu'un souvenir soit réécrit — l'onglet
+    Mémoire de sa fiche et son compte, ce qu'une réflexion sur elle a sous les yeux. Ce que Bob a dit d'elle devient
+    sa vie à elle ; ce qu'il a confié en secret reste à lui."""
+    told = "Alice Martin part vivre au Japon en décembre"
+    secret = "Alice Martin a été licenciée"
+
+    async def scenario(kernel, llm):
+        await _people(kernel)
+        await connect(kernel, "user_5", "Alice Martin")
+        await _known(kernel, ALICE, told)
+        await _known(kernel, ALICE, secret, level=int(Sensitivity.PERSONAL), secret=True)
+        store = kernel.mind.store
+
+        def seen():
+            frame = kernel.mind.frame()
+            return (person_keys(frame, "user_5"), person_keys(frame, ALICE), person_total(store, frame, "user_5"),
+                    [text for text, _level in life_of(store, frame, "user_5")], _hears(kernel, "user_5", (ALICE,)),
+                    _hears(kernel, "user_2", (ALICE,)))
+
+        before = seen()
+        bound = await perform(kernel, "identity.nommer", {
+            **form(name="Alice Martin", confirmed="on"), FIXED_FIELD: ["key"], "key": [ALICE]},
+            by="user_1", subject="user_5", nonce="a")
+        return before, bound, seen()
+
+    before, bound, after = run(tmp_path, scenario)
+    assert before[:4] == ({"user_5"}, {ALICE}, 0, [])
+    assert bound.ok, bound
+    assert after[:4] == ({"user_5", ALICE}, {"user_5", ALICE}, 2, [told])
+    assert after[4] == [told]  # sa vie à elle se redit ; le secret de Bob, jamais
+    assert after[5] == [told, secret]  # Bob l'a confié : il l'entend
