@@ -461,14 +461,16 @@ def _person_head(s: IdentityState, frame: Frame, ctx: InspectContext, key: str) 
     # ses adresses, et les noms qui ne désignent qu'elle : oublier la personne les oublie tous — et ce que l'annuaire
     # lit d'elle par ses fiches reliées (ses identifiants Teams, ses adresses, ses noms racontés : ADR 0298)
     aliases = tuple(dict.fromkeys((*handles, *name_aliases(s, person), *presumed_mentions(s, ctx.store, person),
-                                   *directory_aliases(ctx, person))))
+                                   *directory_aliases(s, ctx, person))))
     return Head(person, known_as(s, person), subtitle, tuple(badges), tuple(facts[:6]), aliases)
 
 
-def directory_aliases(ctx: InspectContext, person: str) -> tuple[str, ...]:
+def directory_aliases(s: IdentityState, ctx: InspectContext, person: str) -> tuple[str, ...]:
     """Ce que l'annuaire (le port ``contacts``) garde sous les fiches reliées à cette personne : ses identifiants
-    Teams et ses adresses (``teams:``, ``mail:``), ses clés du téléphone, les noms sous lesquels on lui en a parlé —
-    oublier la personne atteint aussi ce que Teams, le courrier et sa mémoire gardaient sous eux (ADR 0298)."""
+    Teams et ses adresses (``teams:``, ``mail:``) — oublier la personne atteint aussi ce que Teams et le courrier
+    gardaient sous eux (ADR 0298). Une clé de sa mémoire (un nom dont on lui a parlé, un expéditeur du téléphone)
+    n'en est que si le registre la range sous cette personne (ADR 0351) : une fiche peut tenir, sur une preuve ou
+    par le juge, la clé de quelqu'un d'autre — l'oubli ne suit que l'identité, jamais l'annuaire seul."""
     port = ctx.ports.get("contacts") if ctx.ports is not None else None
     if port is None or not person:
         return ()
@@ -476,8 +478,9 @@ def directory_aliases(ctx: InspectContext, person: str) -> tuple[str, ...]:
     for cid in port.links().get(person, ()):
         sheet = port.sheet(cid)
         if sheet is not None:
-            out += subject_aliases(((i.kind, i.value) for i in sheet.identifiers),
-                                   ctx.store.subjects if ctx.store is not None else None)
+            out += [k for k in subject_aliases(((i.kind, i.value) for i in sheet.identifiers),
+                                               ctx.store.subjects if ctx.store is not None else None)
+                    if not is_known_only(k) or root_person(s, k) == person]
     return tuple(out)
 
 

@@ -52,6 +52,11 @@ celles qu'elle connaît seulement ; et la divulgation : ce qu'elle peut dire à 
   rien relier), jamais ce qu'un opérateur a tenu à part ; le réducteur le refuse lui-même (`joinable`). Une
   opératrice qui sépare les deux fiches dans l'annuaire fait tomber la liaison faite d'office ; une fiche qui
   manque seulement ne défait rien, et une liaison d'opérateur ne tombe jamais d'office.
+  - Une liaison d'office ne mène jamais à quelqu'un qui lui parle, même de proche en proche : quand un opérateur
+    relie une clé à une telle personne, ce que l'annuaire avait relié d'office sous elle redevient libre (le
+    réducteur), et le verdict ne suit pas un tel maillon.
+  - Le passage ne relit l'annuaire en entier que s'il a été écrit (`ContactsPort.revision`) ou si le registre a
+    bougé.
 - La file « À valider » ne propose que des noms portés par quelqu'un qui lui parle. Une présomption (ADR 0075) n'est
   jamais un alias : elle se lit mention par mention, et une réunion ne l'ouvre ni ne la ferme.
 

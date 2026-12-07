@@ -130,8 +130,8 @@ class World:
             self.person[key] = person
         else:
             self.person.pop(key, None)
-        self.state = _named(self.state, SimpleNamespace(seq=seq, data=SimpleNamespace(name=key, person=person)),
-                            None)
+        self.state = _named(self.state, SimpleNamespace(
+            seq=seq, data=identity_c.NameBound(name=key, person=person)), None)
 
     def heard(self, *seqs: int) -> None:
         """Ce que la tranche garde : chaque ``phone.received`` passe par son réducteur."""

@@ -209,6 +209,9 @@ class ContactsStore:
         self._session = sessionmaker(self._engine, expire_on_commit=False)
         #: ce que ses écritures changent, dit une fois validées (ADR 0308)
         self._changes = Changes()
+        #: le nombre de ses écritures depuis le démarrage : qui relit l'annuaire en entier saute un passage sans
+        #: changement (``revision``)
+        self._revision = 0
 
     # ── ses écritures, et ce qu'elles changent (ADR 0308) ──
     @contextmanager
@@ -217,6 +220,10 @@ class ContactsStore:
         ensuite, rien si elle est annulée."""
         with self._lock, self._changes.writing(), self._session.begin() as s:
             yield s
+            self._revision += 1
+
+    def revision(self) -> int:
+        return self._revision
 
     def on_change(self, fn: Listener) -> None:
         """Prévenir ``fn`` de chaque écriture qui change ce qu'une personne voit de l'annuaire, une fois validée : les
@@ -972,11 +979,14 @@ class ContactsStore:
     def _told_apart(s: Session, ra: ContactRow, rb: ContactRow) -> bool:
         """Une fiche qui porte un nom raconté, reliée à personne, face à une fiche reliée à quelqu'un qui lui parle :
         c'est l'identité qui les relie (sa mémoire le saura), jamais le juge — même quand le nom raconté a d'abord
-        rejoint une autre fiche (la chaîne ne contourne pas la règle)."""
-        def told(cid: int) -> bool:
-            return s.scalar(select(N.id).where(N.contact == cid, N.kind == TOLD_NAME).limit(1)) is not None
-        return bool((ra.person and not rb.person and told(int(rb.id)))
-                    or (rb.person and not ra.person and told(int(ra.id))))
+        rejoint une autre fiche (la chaîne ne contourne pas la règle). De même une fiche faite seulement de clés de
+        sa mémoire (un expéditeur du téléphone sans rien qui le prouve, ADR 0351)."""
+        def hers(cid: int) -> bool:
+            if s.scalar(select(N.id).where(N.contact == cid, N.kind == TOLD_NAME).limit(1)) is not None:
+                return True
+            return s.scalar(select(N.id).where(N.contact == cid, N.kind.notin_(OPAQUE_KINDS)).limit(1)) is None
+        return bool((ra.person and not rb.person and hers(int(rb.id)))
+                    or (rb.person and not ra.person and hers(int(ra.id))))
 
     def joined(self, *, since: int = 0, limit: int = 100) -> list[Joined]:
         with self._lock, self._session() as s:
@@ -1165,7 +1175,12 @@ class ContactsStore:
                     if ident is None:
                         continue
                     owner = s.get(C, ident.contact)
-                    if ident.generic or (owner is not None and owner.kind == ORG):
+                    # une clé de sa mémoire sur une fiche qui en tient une autre (deux personnes connues réunies, ADR
+                    # 0355) : elle seule part — oublier un nom n'oublie pas l'expéditeur du téléphone d'à côté
+                    shared = kind in OPAQUE_KINDS and any(
+                        (k, v) not in wanted for k, v in s.execute(
+                            select(N.kind, N.value).where(N.contact == ident.contact, N.kind.in_(OPAQUE_KINDS))).all())
+                    if ident.generic or shared or (owner is not None and owner.kind == ORG):
                         alone.add(int(ident.id))
                     else:
                         whole.add(int(ident.contact))

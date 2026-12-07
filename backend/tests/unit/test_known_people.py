@@ -360,9 +360,15 @@ class Sheets:
 
     def __init__(self, *held: Held, apart: tuple[tuple[int, int], ...] = ()) -> None:
         self._held, self.apart = list(held), {tuple(sorted(pair)) for pair in apart}
+        #: ses écritures (sa révision), et combien de fois on l'a relu en entier
+        self.writes = self.reads = 0
 
     def held(self) -> list[Held]:
+        self.reads += 1
         return self._held
+
+    def revision(self) -> int:
+        return self.writes
 
     def separated(self, a: int, b: int) -> bool:
         return tuple(sorted((a, b))) in self.apart
@@ -469,3 +475,67 @@ def test_a_sheet_an_operator_split_undoes_what_the_directory_bound_and_only_that
     assert undone == [(other, None)] and again == []
     assert names == {CAROL_AGAIN: CAROL} and joined == () and dismissed == {}
     assert chained == [(ARTHUR_THIRD, CAROL_AGAIN)] and keys == _all(CAROL, CAROL_AGAIN, ARTHUR_THIRD)
+
+
+def test_what_the_directory_bound_never_leads_to_someone_who_talks_even_step_by_step(tmp_path):
+    """Relecture de l'ADR 0355 : l'annuaire a relié d'office les deux « Arthur » (une fiche les réunit) ; un
+    opérateur dit ensuite que l'un des deux est l'Arthur qui lui parle. L'autre ne suit pas : aucun opérateur ne l'a
+    décidé pour lui, et ce qu'on a dit sous son nom ne devient pas, par une liaison faite d'office, la vie racontée
+    de quelqu'un qui lui parle. C'est dit avant de confirmer. Une liaison qu'un opérateur a redite est la sienne :
+    celle-là suit."""
+    one, other = sorted((ARTHUR, ARTHUR_AGAIN))
+
+    def arthur(nonce: str, confirmed: bool = True):
+        fields = form(name="Arthur", confirmed="on") if confirmed else form(name="Arthur")
+        return {**fields, FIXED_FIELD: ["key"], "key": [one]}, {"by": "user_1", "subject": "user_5", "nonce": nonce}
+
+    async def scenario(kernel, llm):
+        await _people(kernel)
+        await connect(kernel, "user_5", "Arthur")
+        sheets = Sheets(Held(1, "", (ARTHUR, ARTHUR_AGAIN)))
+        joined = await _directory(kernel, sheets)
+        fields, by = arthur("a", confirmed=False)
+        asked = await perform(kernel, "identity.nommer", fields, **by)
+        fields, by = arthur("b")
+        bound = await perform(kernel, "identity.nommer", fields, **by)
+        state = kernel.mind.frame().state("identity")
+        apart = (_facts(kernel, one, other, "user_5"), identity_c.own_keys(kernel.mind.frame().get, "user_5"),
+                 dict(state.names.items()), state.joined, await _directory(kernel, sheets))
+        # un opérateur redit la liaison : elle est la sienne, et suit
+        again = await _unite(kernel, other, one, "c")
+        return joined, asked, bound, apart, again, _facts(kernel, other)[other], \
+            kernel.mind.frame().state("identity").joined
+
+    joined, asked, bound, apart, again, followed, at_last = run(tmp_path, scenario)
+    assert joined == [(other, one)]
+    assert not asked.ok and "ne suit pas" in asked.errors["confirmed"]
+    assert bound.ok, bound
+    facts, own, names, still_joined, replanned = apart
+    assert facts[one] == ("user_5", "user_5", ("user_5", one))
+    assert facts[other] == (other, other, (other,)) and facts["user_5"][2] == ("user_5", one)
+    assert own == ("user_5", one) and names == {one: "user_5"} and still_joined == ()
+    assert replanned == []  # la fiche tient toujours les deux : rien ne se relie d'office vers qui lui parle
+    assert again.ok, again
+    assert followed == ("user_5", "user_5", ("user_5", one, other)) and at_last == ()
+
+
+def test_the_directory_is_read_again_only_when_it_or_the_registry_changed(tmp_path):
+    """Relecture de l'ADR 0355 : rien ne réveille ce passage (l'annuaire n'écrit rien au journal), il revient donc
+    souvent ; il ne relit l'annuaire en entier que si l'annuaire a été écrit, ou si le registre a bougé."""
+    async def scenario(kernel, llm):
+        await _people(kernel)
+        sheets = Sheets(Held(1, "", (ARTHUR,)), Held(2, "", (ARTHUR_AGAIN,)))
+        process = Directory()
+
+        async def turn() -> int:
+            await process.run(SimpleNamespace(ports={"contacts": sheets, "store": kernel.mind.store},
+                                              state=kernel.mind.frame().state("identity"), emit=None))
+            return sheets.reads
+
+        first, same = await turn(), await turn()
+        sheets.writes += 1
+        written = await turn()
+        await _unite(kernel, ARTHUR_AGAIN, ARTHUR, "a")
+        return first, same, written, await turn(), await turn()
+
+    assert run(tmp_path, scenario) == (1, 1, 2, 3, 3)

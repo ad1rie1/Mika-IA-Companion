@@ -34,7 +34,12 @@ curseur, dans la même écriture : un passage coupé reprend où il en était, s
   registre (``identity.known``, ``identity.keys``). Reliée à quelqu'un qui lui parle : sa fiche lui est reliée, sans
   défaire un lien posé avant. Reliée à une autre personne connue : leurs fiches n'en font qu'une. Déliée : elle
   quitte la fiche de ce à quoi elle était reliée (``ContactsState.bound``) ; une fiche qui n'était reliée que par
-  elle se délie. Une clé qu'on vient de ranger rejoint ce que l'identité en dit déjà, sans jamais rien séparer.
+  elle se délie. Reliée ailleurs sans avoir été déliée : elle quitte d'abord ce à quoi elle l'était. Une clé qu'on
+  vient de ranger rejoint ce que l'identité en dit déjà, sans jamais rien séparer.
+- **Qui décide passe avant quoi** : seule une décision neuve d'un opérateur lève ce qu'une opératrice avait tenu à
+  part dans l'annuaire, et seulement entre la fiche de la clé et celle de ce à quoi il l'a reliée. Une liaison que
+  l'annuaire a fait faire d'office, une décision d'avant le premier passage, une clé qu'on vient de ranger ne
+  lèvent rien. Une liaison que l'identité a refusée ne change rien.
 """
 
 from __future__ import annotations
@@ -60,6 +65,7 @@ from mika.ports.contacts import (
     EMAIL,
     MAIL,
     NAME_PREFIX,
+    OPAQUE_KINDS,
     PHONE,
     PHONE_APP,
     PHONE_PREFIX,
@@ -156,7 +162,7 @@ class Ingest:
                                          ctx.state.phone if ctx.state is not None else ()) or more
                 more = await self._told(store, journal, ctx.frame) or more
             if ctx.state is not None:
-                self._follow(store, journal, ctx.frame, ctx.state.named, ctx.state.bound)
+                self._follow(store, journal, ctx.frame, ctx.state.named, ctx.state)
             if not store.cursor(CURSOR_NAMED):
                 store.set_cursor(CURSOR_NAMED, 1)  # le premier passage est fait : les décisions d'après sont neuves
         self.busy, self.done_at, self.handled = more, ctx.now, heard
@@ -279,50 +285,72 @@ class Ingest:
         return more
 
     def _follow(self, store: Any, journal: Any, frame: Frame, names: Mapping[str, int],
-                was: Mapping[str, str] | None = None) -> None:
+                state: ContactsState | None = None) -> None:
         """L'annuaire suit l'identité (ADR 0355). ``names`` : clé de sa mémoire → numéro de la décision de l'identité
         (``identity.name_bound``), chacune appliquée une fois (``CURSOR_NAMED``), dans l'ordre ; -1 : une clé qu'on
-        vient de ranger, qui rejoint ce que l'identité en dit déjà — sans jamais rien séparer. ``was`` : ce à quoi
-        chaque clé a été reliée en dernier. Seule une décision neuve (prise depuis le premier passage) passe avant
-        ce qu'une opératrice a tenu à part dans l'annuaire : les décisions d'avant se rattrapent sans y toucher."""
+        vient de ranger, qui rejoint ce que l'identité en dit déjà — sans jamais rien séparer. ``state`` : ce que la
+        tranche retient de chaque décision (à quoi, par qui, ce qu'il y avait avant).
+
+        Le registre fait foi, pas la décision telle qu'elle a été dite : l'identité peut l'avoir refusée. Seule une
+        décision neuve d'un opérateur (prise depuis le premier passage, pas par l'annuaire) sépare ou passe avant
+        ce qu'une opératrice a tenu à part : les décisions d'avant se rattrapent sans y toucher, et ce que
+        l'annuaire a fait relier d'office ne défait pas ce qu'on y a séparé."""
         done = last = store.cursor(CURSOR_NAMED)
         subjects = journal.subjects if journal is not None else None
         for key, seq in sorted(names.items(), key=lambda kv: (kv[1], kv[0])):
-            decided = seq >= 0
-            if decided and seq <= done:
+            decided = seq >= 0 and state is not None
+            if seq >= 0 and seq <= done:
                 continue
             person = frame.get(identity_c.KNOWN(key)) or key
+            target = state.bound.get(key, "") if decided else ""
+            fresh = decided and done > 0 and key not in state.office
             if person != key:
-                self._unite(store, frame, key, person, fresh=decided and done > 0)
-            else:
-                self._part(store, frame, subjects, key, (was or {}).get(key, "") if decided else "")
+                if fresh:  # reliée ailleurs sans avoir été déliée : elle quitte d'abord ce à quoi elle l'était
+                    for old in state.former.get(key, ()):
+                        if not same_person(frame, key, old):
+                            self._part(store, frame, subjects, key, old)
+                self._unite(store, frame, key, person, target=target, fresh=fresh)
+            elif not decided:
+                self._part(store, frame, subjects, key, "")
+            elif key in state.freed:
+                for old in (*state.former.get(key, ()), target):
+                    self._part(store, frame, subjects, key, old)
+            # sinon : une liaison que l'identité a refusée — il n'y a rien à suivre, rien à défaire
             last = max(last, seq)
         if last != done:
             store.set_cursor(CURSOR_NAMED, last)
 
     @staticmethod
-    def _unite(store: Any, frame: Frame, key: str, person: str, *, fresh: bool) -> None:
+    def _unite(store: Any, frame: Frame, key: str, person: str, *, target: str = "", fresh: bool = False) -> None:
         """Une clé que l'identité relie. À quelqu'un qui lui parle : sa fiche lui est reliée, sans défaire un lien
         posé avant (ses autres fiches la rejoignent, ADR 0345). À une autre personne qu'elle connaît seulement : les
-        fiches de leurs clés n'en font qu'une, comme sur une preuve. Une décision neuve (``fresh``) passe avant ce
-        qu'une opératrice avait tenu à part dans l'annuaire : elle est plus récente."""
+        fiches de leurs clés n'en font qu'une, comme sur une preuve.
+
+        Une décision neuve d'un opérateur (``fresh``) est plus récente que ce qu'une opératrice avait tenu à part
+        dans l'annuaire : elle le lève, mais seulement entre la fiche de la clé et celle de ce à quoi il l'a reliée
+        (``target`` : la clé d'une personne connue, ou la personne qui lui parle) — jamais entre les autres fiches
+        de la personne. Et vers quelqu'un qui lui parle, elle n'emmène que la clé (``settle``)."""
         mine = fiches(store, key)
         if not mine:
             return
         if not is_known_only(person):
+            own = [k for k in frame.get(identity_c.KEYS(key)) or (key,) if is_known_only(k)]
             for cid in mine:
                 if fresh:
+                    cid = settle(store, cid, own, person)
                     for other in store.links().get(person, ()):
                         store.undismiss(cid, other)
                 store.link(cid, person, replace=False)
             return
         keep = mine[0]
+        direct = fiches(store, target) if fresh and is_known_only(target) and target != key else ()
         theirs = [c for k in frame.get(identity_c.KEYS(key)) or () if is_known_only(k) and k != key
                   for c in fiches(store, k)]
-        for other in dict.fromkeys((*mine[1:], *theirs)):
+        # la fiche de ce à quoi il l'a reliée d'abord : ce qui la séparait de celle de la clé tombe, rien d'autre
+        for other in dict.fromkeys((*direct, *mine[1:], *theirs)):
             if other == keep:
                 continue
-            if fresh:
+            if other in direct:
                 store.undismiss(keep, other)
             keep = store.same(keep, other) or keep
 
@@ -535,6 +563,27 @@ def owes(frame: Frame, subjects: Any, identifier: Any, person: str) -> bool:
         return True
     keys = subject_aliases(((identifier.kind, identifier.value),), subjects)
     return any((frame.get(identity_c.KNOWN(k)) or k) == person for k in keys)
+
+
+def same_person(frame: Frame, key: str, other: str) -> bool:
+    """Le registre range-t-il encore cette clé sous la même personne que ``other`` (une clé de sa mémoire, une
+    adresse, une personne) ?"""
+    return (frame.get(identity_c.KNOWN(key)) or key) == (frame.get(identity_c.KNOWN(other)) or other)
+
+
+def settle(store: Any, contact: int, own: Sequence[str], person: str) -> int:
+    """Avant de relier la fiche d'une clé à quelqu'un qui lui parle, sur une décision neuve d'un opérateur : une
+    fiche encore libre qui tient aussi la clé d'une autre personne du registre (un nom raconté, un expéditeur du
+    téléphone que ``own``, les clés de cette personne, ne compte pas) ne part pas entière chez elle — relier à
+    quelqu'un qui lui parle n'emmène que ce que l'opérateur a relié. Les identifiants de la personne quittent la
+    fiche pour une fiche à eux. Rend la fiche à relier."""
+    sheet = store.sheet(contact)
+    if sheet is None or sheet.person:
+        return contact
+    mine = [i for i in sheet.identifiers if holds(i, own)]
+    if mine and any(i.kind in OPAQUE_KINDS and not holds(i, own) for i in sheet.identifiers):
+        return leave(store, mine) or contact
+    return contact
 
 
 def leave(store: Any, identifiers: Sequence[Any]) -> int:

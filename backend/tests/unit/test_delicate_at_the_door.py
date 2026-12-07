@@ -4,15 +4,17 @@ Ce qu'elle sait d'une personne et qui touche un de ses sujets délicats (son por
 confidence. Le rappel seul le recalculait ; ses pensées (une croyance révisée), ses buts, son journal lisaient la porte
 (``KNOWLEDGE_VIEW``) à la sensibilité notée par la consolidation (« personnel ») et pouvaient la redire à une amie.
 Désormais la mémoire le pose elle-même (``memory.delicate``) : un nouvel élément à son arrivée, tous ceux d'une personne
-quand son portrait change ; jamais abaissé.
+quand son portrait change, ou quand le registre lui relie une clé de plus (ADR 0351) ; jamais abaissé.
 """
 
 from __future__ import annotations
 
 import asyncio
 
+from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import social as social_c
+from mika.faculties.memory.speakers import mention_scope
 from mika.kernel.clock import MINUTE, US
 from mika.kernel.events import Content, Origin
 from mika.sim.clock import run_virtual
@@ -83,3 +85,25 @@ def test_a_portrait_that_changes_reaches_what_she_already_knew_and_never_lowers_
     before, during, after = run(tmp_path, scenario)
     text = "Alice cherche un nouveau travail"
     assert (before[text], during[text], after[text]) == (2, 3, 3)
+
+
+def test_a_name_bound_to_her_later_is_read_again_by_her_delicate_subjects(tmp_path):
+    """Relecture de l'ADR 0351 : Bob lui a parlé de « Lili » ; un opérateur dit ensuite que Lili, c'est Alice. Ce
+    qu'on a dit sous ce nom touche un sujet délicat d'Alice : c'est une confidence dès la liaison — avant, il
+    fallait que son portrait change, ou qu'un autre élément arrive."""
+    lili = f"name:{mention_scope('private:user_3')}:lili"
+    text = "Lili vit mal sa rupture avec Marc"
+
+    async def scenario(kernel):
+        await genesis(kernel, profile("sa rupture avec Marc"), "social")
+        await genesis(kernel, memory_c.BELIEVED.draft(text=Content.of(text, level=2), about=(lili,),
+                                                      told_by=("user_3",), heard_by=("user_3",), sensitivity=2),
+                      "memory")
+        before = door(kernel)
+        await kernel.mind.append([identity_c.NAME_BOUND.draft(name=lili, person=ALICE)], emitter="identity",
+                                 correlation="liaison")
+        await asyncio.sleep(MINUTE / US)
+        return before, door(kernel)
+
+    before, after = run(tmp_path, scenario)
+    assert (before[text], after[text]) == (2, 3)

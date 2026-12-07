@@ -27,6 +27,14 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
 - **L'annuaire suit l'identité** (ADR 0355) : pour les clés de sa mémoire (un nom raconté, un expéditeur du
   téléphone), il applique ce que l'identité décide, et ne relie jamais de lui-même l'une d'elles à quelqu'un qui
   lui parle. Ce qu'il réunit entre deux personnes connues, l'identité l'apprend en le relisant (`ContactsPort.held`).
+  - Le registre fait foi, pas l'événement : la tranche note chaque décision telle qu'elle a été dite (à quoi, par
+    qui, ce qu'il y avait avant), la collecte relit `identity.known`. Une liaison refusée ne change rien.
+  - Seule une décision neuve d'un opérateur sépare, ou lève ce qu'une opératrice a tenu à part — et seulement
+    entre la fiche de la clé et celle de sa cible. Une liaison d'office, une décision d'avant le premier passage,
+    une clé qu'on vient de ranger ne lèvent ni ne séparent rien.
+  - Vers quelqu'un qui lui parle, la fiche n'emmène que la clé : jamais la clé d'une autre personne du registre.
+  - Les gestes de la console renvoient à l'identité quand elle décide : relier une fiche faite seulement de clés de
+    sa mémoire à quelqu'un qui lui parle, délier une fiche que l'identité relie.
 - **Ce qu'une opératrice sépare tient** : une preuve ne réunit jamais une paire écartée, et deux contacts reliés à
   deux personnes différentes de l'identité ne se réunissent jamais.
 - **Elle n'est le contact de personne** : l'identifiant Teams et l'adresse de ses comptes à elle ne se rangent pas.
@@ -129,7 +137,8 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
 
 - Le processus `contacts.match` (rôle `match`) soumet les fiches qui pourraient être la même personne sans identifiant
   qui le prouve (`ContactsPort.likenesses`) : les suggestions, et les noms qui partagent des mots rares. Jamais deux
-  fiches écartées, reliées à deux personnes différentes, ni un nom raconté face à quelqu'un qui lui parle.
+  fiches écartées, reliées à deux personnes différentes, ni un nom raconté face à quelqu'un qui lui parle ; et il
+  ne réunit jamais à quelqu'un qui lui parle une fiche faite seulement de clés de sa mémoire (ADR 0355).
 - Il voit de chaque fiche ce que l'annuaire en sait, jamais son identifiant Teams. Sa réponse (`MATCH_SCHEMA`) est
   relue strictement ; sa consigne est `contacts.match` dans `persona/voix.yaml`.
 - Sûr de la même personne : réunies d'office (`ContactsPort.unite`), défait en détachant ses identifiants. Entre
@@ -144,11 +153,13 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
 
 - `contact:<id>`, `teams:<identifiant>`, `mail:<adresse>`, `phone:<empreinte>:<nom>`, `name:…` effacent le contact
   entier (une adresse générique seule : son organisation reste) ; la clé d'une personne de l'identité, ses contacts
-  reliés et ce que son téléphone et ses récits avaient apporté.
+  reliés et ce que son téléphone et ses récits avaient apporté. Une clé de sa mémoire sur une fiche qui en tient une
+  autre part seule (ADR 0355).
 - Oublier un contact dans la console atteint, par ses alias, ce que Teams, le courrier, le téléphone et sa mémoire
   gardaient de lui ; jamais ce qui est à une personne qui lui parle.
 - À l'inverse, oublier une personne qui lui parle atteint l'annuaire par ses fiches reliées
-  (`faculties/identity/inspect.py::directory_aliases`).
+  (`faculties/identity/inspect.py::directory_aliases`) : leurs identifiants Teams et leurs adresses ; une clé de sa
+  mémoire, seulement si le registre la range sous cette personne.
 - Une organisation qui n'existait que par une personne oubliée part avec elle.
 
 ## La console et l'API par personne

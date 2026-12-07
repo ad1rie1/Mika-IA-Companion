@@ -1,8 +1,9 @@
 """Le téléphone et ce qu'on lui raconte, dans l'annuaire de la console (ADR 0298, lot 5), à travers le vrai serveur :
 d'où elle connaît chacun (« WhatsApp · 5 », « SMS · 1 », « Racontée · 3 fois »), où elle le voit (chaque conversation
 du téléphone, chaque personne qui lui en a parlé), ce qui l'identifie (le nom du carnet, le nom raconté), de qui c'est
-le contact (de la personne dont c'est le téléphone, de qui l'a raconté) ; les rapprochements d'un prénom seul ; et un
-nom raconté qui se relie à quelqu'un qui lui parle par l'identité, jamais par l'annuaire seul."""
+le contact (de la personne dont c'est le téléphone, de qui l'a raconté) ; les rapprochements d'un prénom seul ; et
+une clé de sa mémoire (un nom raconté, un expéditeur du téléphone) qui se relie à quelqu'un qui lui parle, ou s'en
+délie, par l'identité, jamais par l'annuaire seul."""
 
 from __future__ import annotations
 
@@ -12,6 +13,9 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from mika.adapters.mail.config import MailAccount, MailConfig
 from mika.app.domains.mail.settings import MailSettings
+from mika.contracts import identity as identity_c
+from mika.contracts import memory as memory_c
+from mika.kernel.events import Content, Origin
 from mika.ports.contacts import EMAIL, MAIL, PHONE_APP, PHONE_SOURCE, TOLD, TOLD_NAME, Observation
 from mika.vocab.access import SELF
 from tests.protocol.test_console_annuaire import ANNUAIRE, HOUR, _entry, fiche
@@ -128,6 +132,65 @@ def test_a_told_name_is_tied_to_who_talks_to_her_through_the_identity(world):  #
     assert target.path == "/admin/fiche/person/user_1"
     assert parse_qs(target.query)["nom"] == [LEA] and parse_qs(target.query)["onglet"] == ["synthese"]
     assert live.kernel.ports["contacts"].sheet(ids["lea"]).person == ""
+
+
+def test_a_phone_sender_is_tied_to_who_talks_to_her_through_the_identity(world):  # noqa: F811
+    """Relecture de l'ADR 0355 : une fiche faite seulement d'un expéditeur du téléphone dont sa mémoire garde
+    quelque chose se relie à quelqu'un qui lui parle par l'identité (« C'est la même personne que… », sur sa fiche à
+    lui) — relier dans l'annuaire seul laissait sa mémoire l'ignorer. Depuis « Réunir avec… » comme depuis un
+    rapprochement accepté. Sans rien dans sa mémoire, la fiche se relie ici, comme avant."""
+    client, live, _ = world
+    ids = setup(client, live)
+    store = live.kernel.ports["contacts"]
+
+    def unite(cid: int) -> str:
+        merge = form_of(drawn(client, fiche(cid)), "contacts.reunir")
+        done = client.post("/admin/action/contacts.reunir", data={**merge, "personne": [ADRIEN], "fiche": [""]},
+                           follow_redirects=False)
+        assert done.status_code == 303
+        return urlsplit(done.headers["location"]).path
+
+    unite(ids["sms"])  # sa mémoire n'en garde rien : la fiche se relie ici
+    assert store.sheet(ids["sms"]).person == ADRIEN
+    key = f"phone:{WHATSAPP_GILLES.split(':')[1]}:Gilles Nordis"
+    client.portal.call(lambda: live.kernel.mind.append([memory_c.BELIEVED.draft(
+        text=Content.of("Gilles Nordis passe samedi", level=1), about=(key,), sensitivity=1, source=ADRIEN,
+        told_by=(key, ADRIEN), sources=())], emitter=memory_c.OWNER, correlation="souvenirs", origin=Origin.GENESIS))
+    assert unite(ids["whatsapp"]) == f"/admin/fiche/person/{quote(key, safe='')}"
+    assert store.sheet(ids["whatsapp"]).person == ""
+    # un rapprochement accepté entre cette fiche et celle d'adrien : le même renvoi, rien ne se réunit
+    queue = drawn(client, "/admin/approbations/rapprochements")
+    same = next(f for f in (form_of(queue, "contacts.rapprocher", having=str(ids["whatsapp"])),)
+                if {f["a"][0], f["b"][0]} == {str(ids["whatsapp"]), str(ids["sms"])})
+    done = client.post("/admin/action/contacts.rapprocher", data=same, follow_redirects=False)
+    assert done.status_code == 303 and store.sheet(ids["whatsapp"]).person == ""
+    assert store.contact_of(PHONE_APP, WHATSAPP_GILLES) == ids["whatsapp"]
+
+
+def test_a_sheet_the_identity_links_is_unlinked_through_the_identity(world):  # noqa: F811
+    """Relecture de l'ADR 0355 : « Délier de la personne », sur une fiche dont l'identité range une clé sous cette
+    personne, ne tenait pas — la collecte la reliait au passage suivant. Le geste renvoie à la fiche de la personne
+    (« Détacher un nom ») ; une fois le nom détaché dans l'identité, la fiche se délie ici."""
+    client, live, _ = world
+    ids = setup(client, live)
+    store = live.kernel.ports["contacts"]
+
+    def bind(person: str | None) -> None:
+        client.portal.call(lambda: live.kernel.mind.append(
+            [identity_c.NAME_BOUND.draft(name=LEA, person=person)], emitter=identity_c.OWNER, correlation="liaison"))
+
+    def unlink():
+        return client.post("/admin/action/contacts.delier",
+                           data=form_of(drawn(client, fiche(ids["lea"])), "contacts.delier"), follow_redirects=False)
+
+    bind(ADRIEN)
+    store.link(ids["lea"], ADRIEN)  # ce que la collecte fait de cette décision
+    done = unlink()
+    assert done.status_code == 303 and urlsplit(done.headers["location"]).path == "/admin/fiche/person/user_1"
+    assert store.sheet(ids["lea"]).person == ADRIEN
+    bind(None)
+    store.link(ids["lea"], ADRIEN)  # reliée à la main, dans l'annuaire seulement : elle se délie ici
+    assert unlink().status_code == 303 and store.sheet(ids["lea"]).person == ""
 
 
 def test_forgetting_a_told_contact_reaches_her_memory_of_the_name(world):  # noqa: F811

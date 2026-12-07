@@ -43,7 +43,8 @@ peut entendre.
   ce que cette audience peut entendre) ; le rappel, les outils, la nuit et la console le lisent de là.
 - La personne qu'une clé désigne maintenant, et celle qu'une mention désigne présumément, se lisent par
   `contracts.identity.resolvers`.
-- Ce qui touche un sujet délicat d'une personne devient une confidence, pour toutes les facultés (`memory.delicate`).
+- Ce qui touche un sujet délicat d'une personne devient une confidence, pour toutes les facultés (`memory.delicate`) :
+  à l'arrivée d'un élément, quand son portrait change, et quand le registre lui relie une clé de plus (ADR 0351).
 - **Nommer exige un lien** (ADR 0092) : la vie de quelqu'un ne se dit nommément, au-delà de l'anodin, qu'à qui a un
   lien déclaré par la personne ou était là. Compte comme raconté ce que sa réponse a repris, pas ce que montrait son
   prompt.

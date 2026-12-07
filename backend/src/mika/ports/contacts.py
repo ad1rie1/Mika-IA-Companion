@@ -707,6 +707,11 @@ class ContactsPort(Protocol):
         qu'une opératrice a séparées. Rend la fiche gardée (0 : rien n'a changé)."""
         ...
 
+    def revision(self) -> int:
+        """Un nombre qui change à chaque écriture de l'annuaire (depuis le démarrage) : qui le relit en entier saute
+        un passage quand il n'a pas bougé."""
+        ...
+
     def held(self) -> list[Held]:
         """Chaque fiche de personne qui tient une clé de sa mémoire (un nom raconté, un expéditeur du téléphone), et
         ce qu'elle en tient : ce que l'identité relit pour relier d'office deux personnes connues qu'une fiche

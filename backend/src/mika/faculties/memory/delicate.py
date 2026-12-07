@@ -4,7 +4,9 @@ Ce qu'elle sait d'une personne et qui touche un de ses sujets délicats (son por
 est une confidence, quoi qu'en ait dit la consolidation. Le rappel le recalculait seul, à chaque tour ; ses pensées
 (une croyance révisée), ses buts, son journal lisaient la porte de la mémoire et n'en savaient rien. Ce processus le
 pose dans la mémoire même (``memory.delicate``) : les nouveaux éléments à leur arrivée, tous ceux d'une personne quand
-son portrait change. Jamais abaissé : un sujet que le portrait ne dit plus ne rouvre rien.
+son portrait change, ou quand le registre lui relie une clé de plus (ADR 0351 : ce qu'on lui a dit sous un nom
+qu'on vient de relier à elle se relit d'après ses sujets à elle). Jamais abaissé : un sujet que le portrait ne dit
+plus ne rouvre rien, une clé détachée non plus.
 
 Ce module porte la règle et le processus : ``sensitivity_of`` (et ce qu'elle lit : ``touches``, ``person_of``,
 ``delicate_topics``) dit quand un élément devient une confidence ; le rappel (``recall.py``) la lit à chaque tour,
@@ -83,11 +85,12 @@ BATCH = 2000
 
 
 @MEMORY.process("memory.delicate", wake_on=[c.REMEMBERED, c.BELIEVED, c.ATTESTED, c.EVENT_NOTED,
-                                           social_c.PROFILE_REVISED],
+                                           social_c.PROFILE_REVISED, identity_c.NAME_BOUND, identity_c.LINKED],
                 catch_up=CatchUp.ONCE, max_quantum_s=3600)
 class Delicate:
     def __init__(self) -> None:
-        #: le dernier élément examiné ; le portrait d'après lequel chaque personne a été relue (ses sujets délicats)
+        #: le dernier élément examiné ; ce d'après quoi chaque personne a été relue : son portrait (ses sujets
+        #: délicats) et ses clés dans le registre (une clé reliée depuis n'a pas été lue d'après ses sujets)
         self.items_upto = 0
         self.portraits: dict[str, tuple[Any, ...]] = {}
 
@@ -116,14 +119,17 @@ class Delicate:
         recent, of_people = _queries()
         # ce qui vient d'arriver, de qui que ce soit (jamais toute la mémoire à chaque passage)
         examine(store.query_mind(recent, {"upto": upto}))
-        # et tout ce qui concerne une personne dont le portrait a changé (ses adresses comprises)
+        # et tout ce qui concerne une personne dont le portrait a changé (ses adresses comprises), ou à qui le
+        # registre a relié une clé de plus
         for person in frame.get(social_c.DELICATE_PEOPLE) or ():
             portrait = (tuple(frame.get(social_c.SENSITIVE(person))), frame.get(social_c.SENSITIVE_REF(person)))
-            if self.portraits.get(person, ((), "")) == portrait:
-                continue
-            self.portraits[person] = portrait
             keys = sorted({handle_key(k) for k in frame.get(identity_c.KEYS(person))})
-            examine(store.query_mind(of_people, {"keys": keys}))
+            read = (*portrait, tuple(keys))
+            if self.portraits.get(person) == read:
+                continue
+            self.portraits[person] = read
+            if any(portrait):  # sans sujet délicat, il n'y a rien à relire
+                examine(store.query_mind(of_people, {"keys": keys}))
         drafts = [c.DELICATE.draft(person=person, items=tuple(sorted(ids)), level=int(Sensitivity.CONFIDENCE),
                                    dedupe_key=f"délicat:{person}:{h64(*sorted(ids))}")
                   for person, ids in sorted(found.items())]

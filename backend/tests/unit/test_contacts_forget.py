@@ -2,23 +2,37 @@
 en doublure (ses faits ``IDENTITY`` et ``PERSON``).
 
 - **oublier une personne qui lui parle** atteint aussi ce que l'annuaire lit d'elle par ses fiches reliées : leurs
-  identifiants Teams, leurs adresses, leurs clés du téléphone, leurs noms racontés — que Teams, le courrier et sa
-  mémoire gardent sous eux ;
+  identifiants Teams, leurs adresses — que Teams et le courrier gardent sous eux ; une clé de sa mémoire (une clé du
+  téléphone, un nom raconté), seulement si le registre de l'identité la range sous cette personne (ADR 0351) ;
 - **oublier une fiche de l'annuaire** n'ampute jamais une personne qui lui parle : ni un de ses moyens de
   communication (reliée ou non à la fiche), ni un nom que l'identité relie à elle.
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
 
 from mika.adapters.contacts import ContactsStore
 from mika.contracts import identity as identity_c
+from mika.faculties.identity.faculty import IdentityState
 from mika.faculties.identity.inspect import directory_aliases
+from mika.kernel.state import FrozenDict
 from mika.plugins.contacts.inspect import aliases_of
-from mika.ports.contacts import EMAIL, PHONE_APP, PHONE_SOURCE, TEAMS, TEAMS_ID, TOLD, TOLD_NAME, Observation
+from mika.ports.contacts import (
+    EMAIL,
+    MAIL,
+    PHONE,
+    PHONE_APP,
+    PHONE_SOURCE,
+    TEAMS,
+    TEAMS_ID,
+    TOLD,
+    TOLD_NAME,
+    Observation,
+)
 from tests.fixtures import backend
 
 NOW = 1_790_000_000_000_000
@@ -68,10 +82,26 @@ def test_forgetting_someone_who_talks_to_her_reaches_her_linked_directory_entrie
     store.link(cid, "ext_5")
     journal = SimpleNamespace(subjects=lambda prefix: [f"{prefix}Gilles"] if prefix == "phone:abc123:" else [])
     ctx = SimpleNamespace(ports={"contacts": store}, store=journal)
-    got = directory_aliases(ctx, "ext_5")
-    assert set(got) == {"teams:8:orgid:gilles", "mail:gilles@nordis.fr", "phone:abc123:Gilles", LEA}
-    assert directory_aliases(ctx, "ext_9") == () and directory_aliases(SimpleNamespace(ports={}, store=None),
-                                                                       "ext_5") == ()
+    # le registre range sa clé du téléphone sous lui ; « Léa Martin », que le juge a réunie à sa fiche, non
+    known = replace(IdentityState(), names=FrozenDict({"phone:abc123:Gilles": "ext_5"}))
+    got = directory_aliases(known, ctx, "ext_5")
+    assert set(got) == {"teams:8:orgid:gilles", "mail:gilles@nordis.fr", "phone:abc123:Gilles"}
+    assert directory_aliases(known, ctx, "ext_9") == ()
+    assert directory_aliases(known, SimpleNamespace(ports={}, store=None), "ext_5") == ()
+
+
+def test_forgetting_someone_never_forgets_a_key_of_her_memory_the_registry_does_not_put_under_her(store):
+    """La fiche de Gilles tient, par le juge ou une preuve, le nom raconté d'une autre et une clé du téléphone que
+    le registre ne lui relie pas : l'oublier, lui, ne les oublie pas — l'oubli suit l'identité, jamais l'annuaire
+    seul. Reliées à lui dans le registre, même de proche en proche, elles partent avec lui."""
+    cid = gilles(store)
+    store.link(cid, "ext_5")
+    journal = SimpleNamespace(subjects=lambda prefix: [f"{prefix}Gilles"] if prefix == "phone:abc123:" else [])
+    ctx = SimpleNamespace(ports={"contacts": store}, store=journal)
+    assert set(directory_aliases(IdentityState(), ctx, "ext_5")) == {"teams:8:orgid:gilles", "mail:gilles@nordis.fr"}
+    chained = replace(IdentityState(), names=FrozenDict({LEA: "phone:abc123:Gilles", "phone:abc123:Gilles": "ext_5"}))
+    assert set(directory_aliases(chained, ctx, "ext_5")) == {
+        "teams:8:orgid:gilles", "mail:gilles@nordis.fr", "phone:abc123:Gilles", LEA}
 
 
 def test_forgetting_an_unlinked_entry_never_forgets_a_handle_or_a_name_of_someone_who_talks_to_her(store):
@@ -93,3 +123,32 @@ def test_forgetting_an_unlinked_entry_never_forgets_a_handle_or_a_name_of_someon
     assert "phone:abc123:Gilles" in aliases_of(sheet, (), journal, nobody)
     assert "phone:abc123:Gilles" not in aliases_of(sheet, (), journal, Identity({}, {"phone:abc123:Gilles": "ext_5"}))
     assert {a for a in aliases_of(store.sheet(cid), (), None, None)} >= {"mail:gilles@nordis.fr", LEA}
+
+
+def test_forgetting_one_key_of_her_memory_leaves_the_other_on_a_shared_sheet(store):
+    """Relecture de l'ADR 0355 : deux personnes connues réunies sur une fiche (un nom raconté, un expéditeur du
+    téléphone). Oublier le nom n'oublie pas l'expéditeur d'à côté — avant, la fiche partait entière. Seule sur sa
+    fiche, la clé l'emporte, comme avant."""
+    store.observe_now([Observation(PHONE_APP, "whatsapp:abc123", PHONE_SOURCE, "user_1", "Léa", 2, NOW, NOW),
+                       Observation(TOLD_NAME, LEA, TOLD, "user_1", "Léa Martin", 1, NOW, NOW)])
+    store.merge(store.contact_of(PHONE_APP, "whatsapp:abc123"), store.contact_of(TOLD_NAME, LEA))
+    assert store.forget_now(LEA) > 0
+    kept = store.sheet(store.contact_of(PHONE_APP, "whatsapp:abc123"))
+    assert kept is not None and [i.kind for i in kept.identifiers] == [PHONE_APP]
+    assert store.contact_of(TOLD_NAME, LEA) is None
+    assert store.forget_now("phone:abc123:Léa") > 0 and store.contact_of(PHONE_APP, "whatsapp:abc123") is None
+
+
+def test_the_judge_never_unites_a_sheet_made_only_of_her_memory_with_someone_who_talks_to_her(store):
+    """Relecture de l'ADR 0355 : un expéditeur du téléphone que rien ne prouve, face à la fiche de quelqu'un qui lui
+    parle — c'est l'identité qui les relie (sa mémoire le saura), jamais le juge, comme pour un nom raconté. Avec un
+    numéro que le téléphone montre, la fiche n'est plus faite que de sa mémoire : le juge peut."""
+    store.observe_now([Observation(PHONE_APP, "whatsapp:abc123", PHONE_SOURCE, "user_1", "Gilles", 2, NOW, NOW),
+                       Observation(EMAIL, "gilles@nordis.fr", MAIL, "pro", "Gilles Rousseau", 3, NOW, NOW)])
+    phone, linked = store.contact_of(PHONE_APP, "whatsapp:abc123"), store.contact_of(EMAIL, "gilles@nordis.fr")
+    store.link(linked, "ext_5")
+    assert store.unite(phone, linked) == 0 and store.unite(linked, phone) == 0
+    store.observe_now([Observation(PHONE, "+33612345678", PHONE_SOURCE, "user_1", "Gilles", 0, NOW, NOW,
+                                   joins=(PHONE_APP, "whatsapp:abc123"))])
+    assert store.contact_of(PHONE, "+33612345678") == phone
+    assert store.unite(phone, linked) in (phone, linked)

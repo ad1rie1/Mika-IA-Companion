@@ -49,6 +49,8 @@ from mika.kernel.state import FrozenDict
 
 #: les noms reliés (ou déliés) dont elle garde la trace, au plus : les plus récents
 NAMED_KEPT = 2000
+#: ce à quoi une clé a été reliée avant sa liaison du moment, au plus : les plus récents
+FORMER_KEPT = 4
 #: les messages du téléphone qu'elle garde à relire, au plus (les plus récents : la collecte passe peu après chacun ;
 #: au-delà, un passage manqué perd les plus anciens)
 PHONE_KEPT = 5000
@@ -138,6 +140,15 @@ class ContactsState:
     #: chaque clé reliée → ce à quoi elle l'a été en dernier (la personne, ou la clé d'une autre personne connue),
     #: gardé une fois déliée : la collecte sait de quelle fiche la détacher (ADR 0355)
     bound: FrozenDict[str, str] = field(default_factory=FrozenDict)
+    #: chaque clé qu'un opérateur a reliée ailleurs sans la délier d'abord → ce à quoi il l'avait reliée avant (les plus
+    #: récents à la fin) : la collecte l'en détache avant de la réunir à sa nouvelle personne
+    former: FrozenDict[str, tuple[str, ...]] = field(default_factory=FrozenDict)
+    #: les clés dont la dernière décision vient de l'annuaire (reliée d'office, ou défaite par lui) : elle ne passe
+    #: jamais avant ce qu'une opératrice a tenu à part
+    office: tuple[str, ...] = ()
+    #: les clés dont la dernière décision les délie (un opérateur, l'annuaire, l'adresse d'une inconnue de passage
+    #: oubliée) : une clé qui ne désigne personne sans y être a vu sa liaison refusée — il n'y a rien à défaire
+    freed: tuple[str, ...] = ()
     #: les numéros des derniers messages du téléphone écrits par quelqu'un d'autre que la personne (``phone.received``),
     #: dans l'ordre : la collecte relit ceux d'après son curseur
     phone: tuple[int, ...] = ()
@@ -156,7 +167,9 @@ def params(p: ContactsParams | None) -> ContactsParams:
 
 
 CONTACTS = Faculty("contacts", state=ContactsState, init=lambda p: ContactsState(), params=ContactsParams,
-                   state_version=3)  # 3 : ce à quoi une clé a été reliée en dernier (``bound``, ADR 0355)
+                   # 3 : ce à quoi une clé a été reliée en dernier (``bound``, ADR 0355)
+                   # 4 : qui a pris la dernière décision, ce qu'elle délie, ce à quoi la clé était reliée avant
+                   state_version=4)
 
 
 @CONTACTS.reducer(teams_c.NOTICED, email_c.NOTICED)
@@ -179,12 +192,50 @@ def _phoned(s: ContactsState, e, cx) -> ContactsState:
 
 @CONTACTS.reducer(identity_c.NAME_BOUND)
 def _named(s: ContactsState, e, cx) -> ContactsState:
-    named = s.named.set(e.data.name, e.seq)
-    bound = s.bound.set(e.data.name, e.data.person) if e.data.person else s.bound
-    if len(named) > NAMED_KEPT:  # les plus récentes décisions (la carte est rangée par nom, pas par arrivée)
-        named = FrozenDict(sorted(named.items(), key=lambda kv: kv[1])[-NAMED_KEPT:])
-        bound = FrozenDict({k: v for k, v in bound.items() if k in named})
-    return replace(s, heard=s.heard + 1, named=named, bound=bound)
+    """Une décision de l'identité sur une clé de sa mémoire, telle qu'elle a été dite : l'identité peut l'avoir
+    refusée (la collecte relit le registre). Elle retient qui l'a prise, si elle délie, et ce à quoi un opérateur
+    avait relié la clé avant de la relier ailleurs."""
+    name, person = e.data.name, e.data.person
+    directory = e.data.by == identity_c.BY_DIRECTORY
+    bound, former = s.bound, s.former
+    if person:
+        old = bound.get(name)
+        past = tuple(t for t in former.get(name, ()) if t != person)
+        if old and old != person and name not in s.office and name not in s.freed and not directory:
+            past = (*(t for t in past if t != old), old)[-FORMER_KEPT:]
+        former = former.set(name, past) if past else former.delete(name) if name in former else former
+        bound = bound.set(name, person)
+    s = replace(s, heard=s.heard + 1, bound=bound, former=former,
+                office=_marked(s.office, name, directory), freed=_marked(s.freed, name, not person))
+    return _decided(s, name, e.seq)
+
+
+@CONTACTS.reducer(identity_c.EXPIRED)
+def _expired(s: ContactsState, e, cx) -> ContactsState:
+    """L'adresse d'une inconnue de passage oubliée : les clés que l'identité lui avait reliées redeviennent libres
+    sans autre événement — c'est, pour chacune, une décision qui la délie."""
+    gone = sorted(k for k, v in s.bound.items() if v == e.data.handle and k not in s.freed)
+    for key in gone:
+        s = _decided(replace(s, office=_marked(s.office, key, False), freed=_marked(s.freed, key, True)), key, e.seq)
+    return replace(s, heard=s.heard + 1) if gone else s
+
+
+def _marked(keys: tuple[str, ...], key: str, on: bool) -> tuple[str, ...]:
+    if on == (key in keys):
+        return keys
+    return tuple(sorted({*keys, key})) if on else tuple(k for k in keys if k != key)
+
+
+def _decided(s: ContactsState, key: str, seq: int) -> ContactsState:
+    """La dernière décision sur cette clé porte ce numéro ; au-delà de ``NAMED_KEPT``, les plus anciennes partent,
+    avec ce qu'on en retenait."""
+    named = s.named.set(key, seq)
+    if len(named) <= NAMED_KEPT:
+        return replace(s, named=named)
+    named = FrozenDict(sorted(named.items(), key=lambda kv: kv[1])[-NAMED_KEPT:])  # rangée par nom, pas par arrivée
+    return replace(s, named=named, bound=FrozenDict({k: v for k, v in s.bound.items() if k in named}),
+                   former=FrozenDict({k: v for k, v in s.former.items() if k in named}),
+                   office=tuple(k for k in s.office if k in named), freed=tuple(k for k in s.freed if k in named))
 
 
 @CONTACTS.reducer(SUBJECT_FORGOTTEN)
@@ -196,6 +247,11 @@ def _forgotten(s: ContactsState, e, cx) -> ContactsState:
         s = replace(s, named=s.named.delete(who))
     if who in s.bound or who in s.bound.values():  # la clé oubliée, et ce qui lui avait été relié
         s = replace(s, bound=FrozenDict({k: v for k, v in s.bound.items() if who not in (k, v)}))
+    if who in s.former or any(who in v for v in s.former.values()):
+        former = {k: tuple(t for t in v if t != who) for k, v in s.former.items() if k != who}
+        s = replace(s, former=FrozenDict({k: v for k, v in former.items() if v}))
+    if who in s.office or who in s.freed:
+        s = replace(s, office=_marked(s.office, who, False), freed=_marked(s.freed, who, False))
     mine = [k for k in s.replied if k.startswith(f"{who}|")]
     if mine:
         replied = s.replied

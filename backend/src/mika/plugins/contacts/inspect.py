@@ -66,6 +66,7 @@ from mika.ports.contacts import (
     MAIL_PREFIX,
     MESSENGER,
     NAME_PREFIX,
+    OPAQUE_KINDS,
     ORG,
     PHONE,
     PHONE_APP,
@@ -89,6 +90,7 @@ from mika.ports.contacts import (
 )
 from mika.ports.paging import page_slice
 from mika.vocab.access import SELF
+from mika.vocab.people import known_label
 
 KIND = "contact"
 #: la sorte d'un identifiant, en tête de sa tuile (« Identifiant Teams ») et en ligne (« e-mail »)
@@ -504,20 +506,24 @@ async def _merge(s: ContactsState, frame: Frame, args: MergeArgs, ctx: Any) -> D
     if person:
         if sheet.kind == ORG:
             raise Refused("Une organisation ne se relie pas à une personne.")
-        told = [i.value for i in sheet.identifiers if i.kind == TOLD_NAME]
-        if told and all(i.kind == TOLD_NAME for i in sheet.identifiers):
-            # un nom raconté : c'est l'identité qui le relie (sa mémoire le saura), la collecte relie la fiche
-            return Done(message=f"« {sheet.name} » est une personne dont on lui a parlé : confirme sur la fiche de "
-                                f"{name_of(frame, person)} que c'est elle — ce qu'on lui en a dit s'y rattachera.",
-                        go=Ref("subject", f"person/{person}", name_of(frame, person),
-                               (("onglet", "synthese"), (NAMING_PARAM, told[0]))))
+        elsewhere = to_identity(frame, ctx, sheet, person)
+        if elsewhere is not None:
+            return elsewhere
         if not port.link(sheet.id, person):
             raise Refused(f"« {sheet.name} » est déjà reliée à {name_of(frame, person)}.")
+        # une clé de sa mémoire que la fiche tient et que l'identité ne range pas sous cette personne : le lien de
+        # l'annuaire ne l'y range pas (ADR 0351) — le dire, plutôt que laisser croire que sa mémoire suit
+        apart = [k for k in memory_keys_of(ctx, sheet) if (frame.get(identity_c.KNOWN(k)) or k) != person]
+        more = (f" Sa mémoire, elle, range encore « {_key_said(apart[0])} » à part : dis-le aussi dans l'identité "
+                "si c'est bien la même personne.") if apart else ""
         return Done(message=f"« {sheet.name} » est reliée à {name_of(frame, person)} : dans l'annuaire, elle paraît "
-                            "comme cette personne ; ses identifiants restent ceux de l'annuaire.")
+                            f"comme cette personne ; ses identifiants restent ceux de l'annuaire.{more}")
     gone = port.sheet(other)
     if gone is None:
         raise Refused("Cette autre fiche n'existe plus.", {"fiche": "Choisis une fiche qui existe."})
+    elsewhere = pair_to_identity(frame, ctx, sheet, gone)
+    if elsewhere is not None:
+        return elsewhere
     try:
         done = port.merge(sheet.id, other)
     except ValueError as exc:
@@ -532,9 +538,19 @@ async def _merge(s: ContactsState, frame: Frame, args: MergeArgs, ctx: Any) -> D
                  description="Cette fiche n'est pas la personne qui lui parle : elle redevient connue de loin.")
 async def _unlink(s: ContactsState, frame: Frame, args: NoArgs, ctx: Any) -> Done:
     port, sheet = _this(ctx)
-    if not sheet.person or not port.link(sheet.id, None):
+    if not sheet.person:
         raise Refused("Elle n'est reliée à personne.")
-    return Done(message=f"« {sheet.name} » n'est plus reliée à {name_of(frame, sheet.person)}.")
+    who = name_of(frame, sheet.person)
+    held = [k for k in memory_keys_of(ctx, sheet) if (frame.get(identity_c.KNOWN(k)) or k) == sheet.person]
+    if held:
+        # son identité la relie : déliée ici, la collecte la relierait au passage suivant (ADR 0355)
+        return Done(message=f"Pour elle, « {_key_said(held[0])} » est {who} : c'est son identité qui relie cette "
+                            f"fiche, et la délier ici ne tiendrait pas. « Détacher un nom », sur la fiche de {who}, "
+                            "les sépare — l'annuaire suivra.", tone="warn",
+                    go=Ref("subject", f"person/{sheet.person}", who, (("onglet", "synthese"),)))
+    if not port.link(sheet.id, None):
+        raise Refused("Elle n'est reliée à personne.")
+    return Done(message=f"« {sheet.name} » n'est plus reliée à {who}.")
 
 
 @CONTACTS.action("detacher", title="Détacher", args=DetachArgs, emits=[], subject=KIND, order=30, inline=True,
@@ -556,6 +572,50 @@ async def _detach(s: ContactsState, frame: Frame, args: DetachArgs, ctx: Any) ->
                 go=contact_ref(new, found.value))
 
 
+def _key_said(key: str) -> str:
+    """Le nom d'une clé de sa mémoire, comme on le dit : celui d'un nom raconté, celui que le téléphone écrit."""
+    return known_label(key).title() if key.startswith(NAME_PREFIX) else known_label(key)
+
+
+def memory_keys_of(ctx: Any, sheet: ContactSheet) -> list[str]:
+    """Les clés de sa mémoire que cette fiche tient (ses noms racontés, ses expéditeurs du téléphone tels que le
+    journal les nomme)."""
+    found = subject_aliases(((i.kind, i.value) for i in sheet.identifiers if i.kind in OPAQUE_KINDS),
+                            ctx.store.subjects if ctx.store is not None else None)
+    return [k for k in found if k.startswith((NAME_PREFIX, PHONE_PREFIX))]
+
+
+def to_identity(frame: Frame, ctx: Any, sheet: ContactSheet, person: str) -> Done | None:
+    """Relier cette fiche à quelqu'un qui lui parle revient-il à l'identité (ADR 0351) ? Oui quand elle n'est faite
+    que de clés de sa mémoire (un nom raconté, un expéditeur du téléphone) dont sa mémoire garde quelque chose :
+    c'est l'identité qui relie — sa mémoire le saura —, et la collecte relie la fiche. Rend où aller le faire ;
+    ``None`` : la fiche se relie ici (ses identifiants prouvent le lien, ou sa mémoire n'en garde rien)."""
+    if sheet.person or not sheet.identifiers or not all(i.kind in OPAQUE_KINDS for i in sheet.identifiers):
+        return None
+    who = name_of(frame, person)
+    told = [i.value for i in sheet.identifiers if i.kind == TOLD_NAME]
+    if told:
+        return Done(message=f"« {sheet.name} » est une personne dont on lui a parlé : confirme sur la fiche de "
+                            f"{who} que c'est elle — ce qu'on lui en a dit s'y rattachera.",
+                    go=Ref("subject", f"person/{person}", who, (("onglet", "synthese"), (NAMING_PARAM, told[0]))))
+    keys = memory_keys_of(ctx, sheet)
+    if not keys:
+        return None
+    return Done(message=f"« {sheet.name} » est quelqu'un dont elle lit les messages sur un téléphone : dis sur sa "
+                        f"fiche « C'est la même personne que… », et choisis {who} — ce qu'elle en sait s'y "
+                        "rattachera, et l'annuaire suivra.",
+                go=Ref("subject", f"person/{keys[0]}", sheet.name, (("onglet", "synthese"),)))
+
+
+def pair_to_identity(frame: Frame, ctx: Any, a: ContactSheet, b: ContactSheet) -> Done | None:
+    """Réunir ces deux fiches revient-il à l'identité ? Oui quand l'une, libre, n'est faite que de clés de sa
+    mémoire et que l'autre est reliée à quelqu'un qui lui parle (``to_identity``)."""
+    for free, linked in ((a, b), (b, a)):
+        if linked.person and not free.person and free.kind != ORG:
+            return to_identity(frame, ctx, free, linked.person)
+    return None
+
+
 def _pair(ctx: Any, args: PairArgs) -> tuple[Any, ContactSheet, ContactSheet]:
     port = _port(ctx)
     a, b = port.sheet(args.a), port.sheet(args.b)
@@ -570,6 +630,9 @@ def _pair(ctx: Any, args: PairArgs) -> tuple[Any, ContactSheet, ContactSheet]:
                              "l'autre.")
 async def _same(s: ContactsState, frame: Frame, args: PairArgs, ctx: Any) -> Done:
     port, a, b = _pair(ctx, args)
+    elsewhere = pair_to_identity(frame, ctx, a, b)
+    if elsewhere is not None:
+        return elsewhere
     keep, other = sorted((a, b), key=lambda x: (-seen_count(x), x.id))
     try:
         port.merge(keep.id, other.id)

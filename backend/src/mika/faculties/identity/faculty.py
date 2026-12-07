@@ -150,7 +150,8 @@ IDENTITY = Faculty("identity", state=IdentityState, init=lambda p: IdentityState
                    # 8 : ``same_name`` suit le repli commun, « Lætitia » et « Laetitia » sont un seul nom (ADR 0212)
                    # 9 : l'index personne → clés reliées (``aliases``), et une clé du téléphone se relie (ADR 0351)
                    # 10 : les liaisons faites d'office par l'annuaire (``joined``, ADR 0355)
-                   state_version=10)
+                   # 11 : une liaison faite d'office ne mène jamais à quelqu'un qui lui parle (ADR 0355)
+                   state_version=11)
 IDENTITY.declare(*c.ALL)
 #: les inconnues de passage sont relues à ce rythme
 EXPIRY_PERIOD = DAY
@@ -316,6 +317,10 @@ class Directory:
     qui lui parle, jamais ce qu'un opérateur a tenu à part ; et une liaison faite d'office tombe quand une
     opératrice a séparé les deux fiches. L'annuaire se lit par son port : il n'écrit rien au journal."""
 
+    def __init__(self) -> None:
+        #: ce qu'il a lu au dernier passage : la révision de l'annuaire, ses liaisons et ce qu'on a tenu à part
+        self.seen: tuple[Any, ...] = ()
+
     def next_due(self, state: IdentityState, frame: Any, last_run: int | None) -> int | None:
         return frame.now if last_run is None else last_run + DIRECTORY_EVERY
 
@@ -323,6 +328,11 @@ class Directory:
         port, journal = ctx.ports.get("contacts"), ctx.ports.get("store")
         if port is None or ctx.state is None:
             return
+        s: IdentityState = ctx.state
+        mark = (port.revision(), s.names, s.joined, s.dismissed)
+        if self.seen and self.seen[0] == mark[0] and all(a is b for a, b in zip(self.seen[1:], mark[1:], strict=True)):
+            return  # ni l'annuaire ni le registre n'ont bougé : le plan serait le même
+        self.seen = mark
         held = port.held()
         if not held:
             return
@@ -529,7 +539,9 @@ def _name_bound(s: IdentityState, e, cx) -> IdentityState:
 
     Ce que l'annuaire dit (``by`` : ``BY_DIRECTORY``, ADR 0355) ne vaut qu'entre deux personnes qu'elle connaît
     seulement, que personne n'a tenues à part (``joinable``), et ne défait que ce qu'il a lui-même relié — sans
-    rien retenir : la séparation est dans l'annuaire."""
+    rien retenir : la séparation est dans l'annuaire. Aucune liaison faite d'office ne mène à quelqu'un qui lui
+    parle, même de proche en proche : quand un opérateur relie une clé à une telle personne, ce que l'annuaire
+    avait relié sous elle redevient libre (``joined_under``)."""
     d = e.data
     directory = d.by == c.BY_DIRECTORY
     if not is_known_only(d.name):
@@ -550,6 +562,13 @@ def _name_bound(s: IdentityState, e, cx) -> IdentityState:
     s = _bind(s, d.name, target)
     if directory:
         s = replace(s, joined=tuple(sorted({*s.joined, d.name})))
+    elif d.name in s.joined:  # un opérateur redit ce que l'annuaire avait relié : la liaison est la sienne
+        s = replace(s, joined=tuple(k for k in s.joined if k != d.name))
+    if not directory and not is_known_only(root_person(s, d.name)):
+        # vers quelqu'un qui lui parle, toujours un opérateur : ce que l'annuaire avait relié d'office sous cette clé
+        # ne la suit pas (ADR 0355) — ni le verdict ni ce qui se dit à cette personne ne passent par un tel maillon
+        for key in joined_under(s, d.name):
+            s = _bind(s, key, None)
     kept = tuple(p for p in s.dismissed.get(d.name, ()) if p != target)  # ce qu'on réunit n'est plus « à part »
     if len(kept) != len(s.dismissed.get(d.name, ())):
         s = replace(s, dismissed=s.dismissed.set(d.name, kept) if kept else s.dismissed.delete(d.name))
@@ -604,6 +623,17 @@ def chain(s: IdentityState, key: str) -> tuple[str, ...]:
     return tuple(seen)
 
 
+def joined_under(s: IdentityState, key: str) -> tuple[str, ...]:
+    """Les clés que l'annuaire a reliées d'office sous cette clé (ADR 0355) : en descendant ses liaisons, les
+    premières faites d'office (triées). Vers quelqu'un qui lui parle, elles ne suivent pas."""
+    out: list[str] = []
+    todo = [key]
+    while todo:
+        for k in s.aliases.get(todo.pop(), ()):
+            (out if k in s.joined else todo).append(k)
+    return tuple(sorted(out))
+
+
 def root_person(s: IdentityState, key: str) -> str:
     """La personne du registre qu'une clé désigne (ADR 0351) : celle d'une adresse ; pour une clé de sa mémoire,
     celle où mène la chaîne de ses liaisons — une personne qui lui parle (par une de ses adresses aussi : une
@@ -619,12 +649,17 @@ def spoken_person(s: IdentityState, key: str) -> str:
     personne. Un nom dont on lui a parlé : la personne qui lui parle à qui on l'a relié (ADR 0048), sinon lui-même —
     deux personnes qu'elle connaît seulement, réunies, gardent chacune la règle de sa clé. Une clé du téléphone :
     toujours elle-même, même reliée (ADR 0120 : ce qu'un téléphone a montré reste à qui l'a montré). Relier dans le
-    registre n'ouvre donc rien de plus qu'avant l'ADR 0351."""
+    registre n'ouvre donc rien de plus qu'avant l'ADR 0351 ; et une liaison que l'annuaire a faite d'office ne mène
+    jamais à quelqu'un qui lui parle (le réducteur la défait ; ici, par précaution, elle ne se suit pas)."""
     if not is_known_only(key):
         return root_person(s, key)
     if not key.startswith(NAMED):
         return key
-    person = root_person(s, key)
+    links = chain(s, key)
+    if any(k in s.joined for k in links[:-1]):  # un maillon fait d'office n'ouvre rien (ADR 0355)
+        return key
+    end = s.handles.get(links[-1])
+    person = end.person if end is not None and end.person else links[-1]
     return key if is_known_only(person) else person
 
 

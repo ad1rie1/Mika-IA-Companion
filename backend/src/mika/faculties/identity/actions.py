@@ -30,6 +30,7 @@ from mika.faculties.identity.faculty import (
     bound_to,
     chain,
     denial_target,
+    joined_under,
     known_as,
     owner_person,
     params,
@@ -427,11 +428,22 @@ def _binding_outcome(s: IdentityState, key: str, target: str, said: str) -> str:
     person = root_person(s, target)
     who = known_as(s, person)
     followers = aliases_of(s, key)
-    carried = f" Ce qu'on avait réuni à « {said} » la suit : {_said(s, followers)}." if followers else ""
+
+    def carried() -> str:
+        return f" Ce qu'on avait réuni à « {said} » la suit : {_said(s, followers)}." if followers else ""
+
     if is_known_only(person):
         return (f"« {said} » et {who} seront une seule personne pour elle : elle retrouvera ensemble ce qu'elle sait "
                 "de l'une et de l'autre. Rien ne s'ouvre à personne, aucun souvenir n'est réécrit ; « Détacher un "
-                f"nom », sur sa fiche, les sépare.{carried}")
+                f"nom », sur sa fiche, les sépare.{carried()}")
+    # ce que l'annuaire avait relié d'office sous cette clé ne suit pas vers quelqu'un qui lui parle (ADR 0355)
+    apart = joined_under(s, key)
+    stay = {k for a in apart for k in (a, *aliases_of(s, a))}
+    followers = tuple(k for k in followers if k not in stay)
+    carried = carried()
+    if apart:
+        carried += (f" {_said(s, apart)}, que l'annuaire lui avait relié d'office, ne suit pas : relier à quelqu'un "
+                    "qui lui parle est toujours ta décision.")
     moved = (key, *followers)
     parts = [f"« {said} », {how_known(key)}, sera {who} pour elle."]
     if any(k.startswith("name:") for k in moved):

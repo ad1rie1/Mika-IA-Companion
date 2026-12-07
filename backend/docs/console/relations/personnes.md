@@ -68,5 +68,9 @@ qui lui parle, la fiche d'un contact qu'elle connaît de loin.
   personne » (`contacts.delier`), « Détacher » un identifiant (`contacts.detacher`), « Oublier » (sous « ⋯ ») et
   « Oublier » un fait.
 - Ses onglets : Personnes (une organisation), Ce qui l'identifie, Ce qu'elle en sait, Où elle la voit.
-- Une fiche qui n'est qu'un nom raconté se relie par l'identité : « Réunir avec… » une personne mène à sa fiche,
-  « C'est la personne dont on lui a parlé » pré-rempli.
+- Une fiche faite seulement de clés de sa mémoire se relie par l'identité (ADR 0355) : « Réunir avec… » une
+  personne (ou un rapprochement accepté avec sa fiche) mène, pour un nom raconté, à la fiche de la personne, « C'est
+  la personne dont on lui a parlé » pré-rempli ; pour un expéditeur du téléphone dont sa mémoire garde quelque
+  chose, à sa fiche à lui (« C'est la même personne que… »).
+- « Délier de la personne », sur une fiche que l'identité relie (elle range une de ses clés sous cette personne),
+  mène à la fiche de la personne : « Détacher un nom » les sépare, l'annuaire suit.
