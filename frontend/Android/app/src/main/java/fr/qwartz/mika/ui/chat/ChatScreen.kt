@@ -56,6 +56,7 @@ import fr.qwartz.mika.data.net.LinkState
 import fr.qwartz.mika.data.net.StrandInfo
 import fr.qwartz.mika.avatar3d.Framing
 import fr.qwartz.mika.avatar3d.LiveAvatar3D
+import fr.qwartz.mika.avatar3d.PetFinger
 import fr.qwartz.mika.data.avatar.AvatarDirector
 import fr.qwartz.mika.ui.avatar.AvatarPortraitBust
 import fr.qwartz.mika.ui.avatar.AvatarWindow
@@ -285,6 +286,8 @@ fun ChatScreen(
     val windowPlace by vm.avatarWindow.collectAsStateWithLifecycle()
     val window = windowPlace.takeIf { scene != null }
     val state3d by vm.avatar3d.collectAsStateWithLifecycle()
+    // Le doigt qui la caresse (ADR 0354) : sa fenêtre le pose, son animation le lit.
+    val petFinger = remember { PetFinger() }
     var keystrokes by remember { mutableIntStateOf(0) }
     LaunchedEffect(vm.input) { if (vm.input.isNotEmpty()) keystrokes++ }
 
@@ -387,7 +390,7 @@ fun ChatScreen(
                         },
                     )
                     if (scene != null && window != null) {
-                        AvatarWindow(window, vm::setAvatarWindow, scene.aura, scene.asleep) {
+                        AvatarWindow(window, vm::setAvatarWindow, scene.aura, scene.asleep, finger = petFinger.takeIf { vm.has3d }) {
                             if (vm.has3d) {
                                 // Mika en 3D native ; le salut de retrouvailles devient son vrai geste (coucou ou hochement).
                                 LiveAvatar3D(
@@ -399,6 +402,7 @@ fun ChatScreen(
                                     reading = talk.reading,
                                     dimmed = window.tucked,
                                     framing = Framing.BUST,
+                                    finger = petFinger,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             } else {

@@ -14,6 +14,8 @@
  *    levés par les temps forts de la parole ;
  *  - la bouche qui parle (`lipSync.ts`) : les visèmes du texte de sa réponse, au rythme où la bulle l'affiche
  *    (`startSpeech`, `seekSpeech`), sous un plafond qui laisse la place à la bouche que l'émotion dessine déjà.
+ *  - la caresse (`setTouch`, ADR 0354) : les yeux qui se ferment et le sourire doux d'une tête qu'on caresse, devant
+ *    lesquels l'émotion s'efface en partie et le clignement se tait, et la rougeur qui monte.
  *
  * Sort des poids par NOM de morphose (le visage est découpé par matériau : chaque maillage retrouve les siennes).
  * Comme three-vrm, chaque groupe est d'abord borné à 0…1 puis ses liens s'additionnent ; la somme est ensuite bornée à
@@ -138,6 +140,17 @@ export const STANDARD_EMOTION_RECIPES: Readonly<Record<string, Recipe>> = {
   curious: { surprised: 0.4, happy: 0.2 },
   melancholic: { sad: 0.6, relaxed: 0.3 },
 };
+
+/**
+ * Le visage d'une tête qu'on caresse (ADR 0354), à plein : `Relaxy` ferme les yeux et pose un sourire doux, bouche
+ * close. Sur un modèle sans ce groupe, le préréglage `relaxed`.
+ */
+export const TOUCH_RECIPE: Recipe = { Relaxy: 1.0 };
+export const STANDARD_TOUCH_RECIPE: Recipe = { relaxed: 0.9 };
+/** Ce que l'émotion cède de son visage à la caresse, à plein : des yeux écarquillés ne se ferment pas à moitié. */
+export const TOUCH_YIELD = 0.6;
+/** Ce qu'une caresse aimée fait monter aux joues. */
+export const TOUCH_BLUSH = 0.55;
 
 /** Le préréglage VRM 0.x d'un préréglage d'émotion VRM 1.0 (`surprised` n'en a pas). */
 const VRM0_EMOTION_PRESET: Readonly<Record<string, string>> = {
@@ -551,6 +564,8 @@ export class FaceDriver {
   /** Recette résolue par émotion : vide quand le modèle n'a pas de quoi la dessiner. */
   private readonly recipes = new Map<string, ReadonlyMap<string, number>>();
   private readonly sources = new Map<string, RecipeSource>();
+  /** Le visage de la caresse, résolu comme une émotion : les groupes du modèle, sinon les préréglages. */
+  private readonly touchRecipe: ReadonlyMap<string, number>;
   private readonly tiredAvailable: boolean;
   private readonly blinkGroup: Group | null;
   /** Les formes ARKit que le modèle expose, telles quelles. */
@@ -578,6 +593,9 @@ export class FaceDriver {
   private gazeShift = 0;
   private speechEmphasis = 0;
   private speechQuestion = 0;
+  /** La caresse : ce que le visage en montre, et ce qui monte aux joues (0…1, déjà adoucis par qui la mesure). */
+  private touchFace = 0;
+  private touchBlush = 0;
 
   private time = 0;
   /** Ce que les expressions écrites cette image laissent de la bouche intacte (« ou » probabiliste de leurs charges :
@@ -639,6 +657,7 @@ export class FaceDriver {
 
     const wanted = new Set<string>();
     for (const recipe of Object.values(EMOTION_RECIPES)) for (const g of Object.keys(recipe)) wanted.add(g);
+    for (const g of Object.keys(TOUCH_RECIPE)) wanted.add(g);
     wanted.add(TIRED_GROUP);
     for (const name of wanted) {
       const e = expressions.get(name);
@@ -647,6 +666,7 @@ export class FaceDriver {
     // Un préréglage qui, nettoyé, ne bouge rien (le `angry` vide du modèle acheté) ne compte pas comme présent.
     const standard = new Set<string>();
     for (const recipe of Object.values(STANDARD_EMOTION_RECIPES)) for (const p of Object.keys(recipe)) standard.add(p);
+    for (const p of Object.keys(STANDARD_TOUCH_RECIPE)) standard.add(p);
     for (const preset of standard) {
       const e = findStandardPreset(expressions, preset);
       const binds = e ? e.binds.filter((b) => !isStripped(b.name)) : [];
@@ -667,6 +687,15 @@ export class FaceDriver {
       }
       this.recipes.set(emotion, fallback);
       this.sources.set(emotion, fallback.size > 0 ? "presets" : "none");
+    }
+    const touch = Object.entries(TOUCH_RECIPE);
+    if (touch.every(([g]) => this.cleanGroups.has(g))) this.touchRecipe = new Map(touch);
+    else {
+      const fallback = new Map<string, number>();
+      for (const [preset, w] of Object.entries(STANDARD_TOUCH_RECIPE)) {
+        if (this.cleanGroups.has(PRESET_KEY + preset)) fallback.set(PRESET_KEY + preset, w);
+      }
+      this.touchRecipe = fallback;
     }
     this.tiredAvailable = this.cleanGroups.has(TIRED_GROUP);
 
@@ -790,6 +819,16 @@ export class FaceDriver {
   }
 
   /**
+   * On lui caresse la tête (ADR 0354) : `face`, ce que son visage en montre (les yeux fermés, un sourire doux), et
+   * `blush`, ce qui lui monte aux joues — 0…1, déjà adoucis (`PetOverlay`). Endormie, son visage n'en montre rien :
+   * ses yeux sont déjà clos.
+   */
+  setTouch(face: number, blush: number): void {
+    this.touchFace = Number.isNaN(face) ? 0 : clamp(face, 0, 1);
+    this.touchBlush = Number.isNaN(blush) ? 0 : clamp(blush, 0, 1);
+  }
+
+  /**
    * Elle commence à dire `text` — sa réponse telle qu'elle s'affiche, Markdown léger et jetons de prosodie compris :
    * `[PAUSE:ms]`, `[SIGH]`, `[LAUGH]`, `[BREATH]` sont des silences de leur durée (la bouche se ferme), un `*` ne se
    * dit pas (la bouche glisse dessus comme sur un blanc). `msPerChar` : la cadence d'affichage, en ms par caractère. Un
@@ -822,11 +861,17 @@ export class FaceDriver {
     this.time += step;
     const out = new Map<string, number>();
     this.mouthUntouched = 1;
-    this.updateEmotion(step, out);
+    const touch = this.sleepPhase === AWAKE ? this.touchFace : 0;
+    this.updateEmotion(step, out, 1 - TOUCH_YIELD * touch);
+    for (const [name, w] of this.touchRecipe) {
+      const group = this.cleanGroups.get(name);
+      if (group) this.addGroup(group, w * touch, out);
+    }
     this.updatePhysiology(step, out);
     this.updateBlink(step);
     this.gazeShift = 0;
-    if (this.blinkGroup) this.addGroup(this.blinkGroup, this.blinkWeight, out);
+    // les yeux que la caresse ferme ne clignent pas par-dessus
+    if (this.blinkGroup) this.addGroup(this.blinkGroup, this.blinkWeight * (1 - touch), out);
     this.updateIdle(step, out);
     this.updateSpeech(step, out);
     for (const [name, v] of out) {
@@ -838,7 +883,8 @@ export class FaceDriver {
 
   // --- Émotion ---
 
-  private updateEmotion(dt: number, out: Map<string, number>): void {
+  /** `share` : ce que l'émotion garde de son visage (elle en cède une part à la caresse). */
+  private updateEmotion(dt: number, out: Map<string, number>, share: number): void {
     // Apparition à la vitesse de l'émotion, disparition plus lente — par forme, car celle qui part (l'émotion d'avant)
     // et celle qui arrive coexistent.
     const onset = Math.min(1, dt * onsetSpeedFor(this.emotion));
@@ -869,7 +915,7 @@ export class FaceDriver {
       }
       // On suit la valeur adoucie nette ; la respiration ne teinte que ce qui sort, elle ne s'accumule pas.
       this.currentWeights.set(name, value);
-      const shaded = value * (1 + pulse(this.time, seed) * PULSE_AMPLITUDE);
+      const shaded = value * share * (1 + pulse(this.time, seed) * PULSE_AMPLITUDE);
       const group = this.cleanGroups.get(name);
       if (group) this.addGroup(group, shaded, out, true, this.openMouth);
     }
@@ -881,7 +927,7 @@ export class FaceDriver {
     const i = clamp(this.intensity, 0, 1);
     const emotion = this.emotion;
 
-    const blushTarget = (own(BLUSH, emotion) ?? 0) * smoothstep(0.2, 0.9, i);
+    const blushTarget = Math.max((own(BLUSH, emotion) ?? 0) * smoothstep(0.2, 0.9, i), TOUCH_BLUSH * this.touchBlush);
     this.blush = approach(this.blush, blushTarget, dt, BLUSH_RISE_S, BLUSH_FALL_S);
 
     let drive = Math.max(0, (own(TEARS, emotion) ?? 0) * i - TEAR_THRESHOLD);

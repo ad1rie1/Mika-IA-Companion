@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -76,7 +77,8 @@ data class ReadingCue(val key: String, val seconds: Float)
  * que la posture. `wave` / `nod` : le salut de retrouvailles. `userTyping` augmente à chaque frappe de la personne.
  * `speech` : les répliques qu'elle dit (le texte de ses bulles qui s'écrit) ; `reading` : le dernier message qu'elle
  * lit ; `dimmed` : on ne la voit qu'à peine (sa fenêtre rangée contre le bord) — moins d'images par seconde.
- * `framing` : ce que l'objectif cadre (sa tête et ses épaules dans sa fenêtre du chat).
+ * `framing` : ce que l'objectif cadre (sa tête et ses épaules dans sa fenêtre du chat). `finger` : le doigt que l'écran
+ * pose sur son image pour la caresser (ADR 0354) ; elle y publie où est sa tête.
  */
 @Composable
 fun LiveAvatar3D(
@@ -88,9 +90,11 @@ fun LiveAvatar3D(
     reading: ReadingCue? = null,
     dimmed: Boolean = false,
     framing: Framing = Framing.FULL,
+    finger: PetFinger? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val touching by rememberUpdatedState(finger)
     val library = remember { MotionLibrary(context) }
     var controller by remember { mutableStateOf<AvatarController?>(null) }
     val scope = rememberCoroutineScope()
@@ -108,7 +112,10 @@ fun LiveAvatar3D(
                     val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceIn(0f, 0.1f)
                     last = now
                     c.setViewer(surface.cameraPosition())
+                    // Le doigt est mesuré depuis sa tête telle que l'image d'avant l'a posée, puis sa tête est redite.
+                    c.setHand(touching?.take())
                     c.frame(dt, now)
+                    touching?.head = c.eyes()?.let(surface::headOnScreen)
                     surface.applyLocals(c.rigLocals())
                     c.springs.forEachLocal { n, t, r -> surface.applyNode(n, t, r) }
                     surface.setMorphs(c.morphs())

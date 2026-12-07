@@ -44,6 +44,11 @@ class BodyContext(
     var viewer: Vec3? = null,
     /** Une demande ponctuelle à la respiration ; la couche la consomme (la remet à `null`). */
     var breathRequest: BreathRequest? = null,
+    /**
+     * La main sur son image, mesurée depuis le dessus de sa tête (ADR 0354) ; `null` : ailleurs, ou pas de main. À
+     * donner avant chaque image : son chemin ([PetHand.moved]) est celui fait depuis l'image d'avant.
+     */
+    var hand: PetHand? = null,
 ) {
     var emotion: String = emotion
 
@@ -172,16 +177,21 @@ object BodyMath {
     fun viewerInHead(rig: AvatarRig, pose: Pose, viewer: Vec3): Vec3? {
         if (pose["head"] == null) return null
         rig.solve(pose)
-        val (headRot, headPos) = rig.world("head") ?: return null
+        val headRot = rig.world("head")?.first ?: return null
+        val origin = eyes(rig) ?: return null
+        return headRot.inverse().rotate(viewer - origin)
+    }
+
+    /** Le milieu de ses yeux en monde (ou sa tête, sans yeux), tel que le squelette vient d'être résolu. */
+    fun eyes(rig: AvatarRig): Vec3? {
         val left = rig.world("leftEye")?.second
         val right = rig.world("rightEye")?.second
-        val origin = when {
+        return when {
             left != null && right != null -> (left + right) * 0.5f
             left != null -> left
             right != null -> right
-            else -> headPos
+            else -> rig.world("head")?.second
         }
-        return headRot.inverse().rotate(viewer - origin)
     }
 
     internal fun smooth(t: Float): Float {
@@ -196,13 +206,15 @@ object BodyMath {
  *   1. [AttentionDirector]     où est son attention (pur), décidé avant qu'aucune couche ne touche la tête ;
  *   2. [BreathingOverlay]      le souffle — poitrine, colonne, épaules, la nuque qui compense ;
  *   3. [LifeOverlay]           la vie entre les images enregistrées : micro-mouvements, transferts de poids ;
- *   4. [SleepOverlay]          la tête qui tombe en dormant ;
- *   5. [HeadEmotionOverlay]    le port de tête de l'émotion ;
- *   6. [HeadAttentionOverlay]  la part de la tête dans un regard, mesurée dans la tête telle que 2–5 l'ont posée ;
- *   7. [SpeechBodyOverlay]     les temps forts de la parole — hochements sur les mots appuyés, menton levé sur une
+ *   4. [PetOverlay]            la main qui la caresse ([PetSensor], ADR 0354) : sa tête s'incline dessous, ou se
+ *                              dérobe ; ses yeux, fermés ou détournés, cessent alors de suivre la personne ;
+ *   5. [SleepOverlay]          la tête qui tombe en dormant ;
+ *   6. [HeadEmotionOverlay]    le port de tête de l'émotion ;
+ *   7. [HeadAttentionOverlay]  la part de la tête dans un regard, mesurée dans la tête telle que 2–6 l'ont posée ;
+ *   8. [SpeechBodyOverlay]     les temps forts de la parole — hochements sur les mots appuyés, menton levé sur une
  *                              question, sourcils publiés pour le visage. APRÈS le tour de tête de l'attention : un
  *                              hochement est un geste, pas un changement de ce qu'elle regarde ;
- *   8. [GazeController]        les yeux, absolus, APRÈS toutes les têtes : ils visent le reste (le réflexe
+ *   9. [GazeController]        les yeux, absolus, APRÈS toutes les têtes : ils visent le reste (le réflexe
  *                              vestibulo-oculaire — le clip tourne la tête, les yeux contre-tournent, le contact tient
  *                              à travers les hochements).
  *
@@ -223,6 +235,8 @@ class BodyLayers(
     val director = AttentionDirector(random)
     val breathing = BreathingOverlay(random)
     val life = LifeOverlay(random)
+    val petSensor = PetSensor()
+    val pet = PetOverlay()
     val sleep = SleepOverlay()
     val headEmotion = HeadEmotionOverlay()
     val headAttention = HeadAttentionOverlay()
@@ -275,11 +289,17 @@ class BodyLayers(
             viewerAngle = if (ctx.viewerMeasured) hypot(ctx.viewerYaw, ctx.viewerPitch) else 0f,
             walking = ctx.walking,
         )
-        val intent = director.update(step, input)
-        ctx.attention = intent
+        val decided = director.update(step, input)
 
         breathing.update(step, ctx, rig, pose)
         life.update(step, ctx, rig, pose)
+        pet.update(step, petSensor.update(step, ctx.hand), PetMood.of(ctx.emotion, ctx.intensity, ctx.phase), rig, pose)
+        // Caressée, elle ne suit plus la personne des yeux : ils se ferment, ou partent à l'opposé de la main.
+        val intent = decided.copy(
+            contact = decided.contact * (1 - pet.absorbed),
+            offset = GazeAngles(decided.offset.pitch, decided.offset.yaw + pet.lookAway),
+        )
+        ctx.attention = intent
         sleep.update(step, ctx, rig, pose)
         headEmotion.update(step, ctx, rig, pose)
         headAttention.update(step, ctx, rig, pose)

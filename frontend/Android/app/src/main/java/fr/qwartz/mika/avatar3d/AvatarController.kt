@@ -5,7 +5,7 @@ import kotlin.random.Random
 /**
  * Mika en 3D, de bout en bout — l'équivalent de `AnimationSystem` du client web. Une image :
  *   1. la machine à états choisit et enchaîne les mouvements de l'atelier ([BodyStateMachine], [AvatarAnimator]) ;
- *   2. les couches procédurales s'y ajoutent ([BodyLayers] : souffle, vie, port de tête, attention, regard) ;
+ *   2. les couches procédurales s'y ajoutent ([BodyLayers] : souffle, vie, caresse, port de tête, attention, regard) ;
  *   3. le squelette pose le corps ([AvatarRig]) ;
  *   4. les mèches et les vêtements suivent ([SpringBones]) ;
  *   5. le visage ([FaceDriver] : expressions, physiologie, clignements, micro-expressions).
@@ -102,6 +102,20 @@ class AvatarController(
     fun setViewer(position: Vec3) {
         ctx.viewer = position
     }
+
+    /**
+     * La main sur son image, mesurée depuis le dessus de sa tête (`null` : ailleurs). À donner avant chaque image : la
+     * main qui va et vient la caresse, et elle le prend selon son humeur (ADR 0354).
+     */
+    fun setHand(hand: PetHand?) {
+        ctx.hand = hand
+    }
+
+    /** Combien elle est caressée en ce moment (0 … 1). */
+    val petting: Float get() = layers.pet.level
+
+    /** Le milieu de ses yeux, en monde, tel que la dernière [frame] l'a posé : de quoi trouver sa tête à l'écran. */
+    fun eyes(): Vec3? = BodyMath.eyes(rig)
 
     /** Les poids des morphoses du visage pour cette image. */
     fun morphs(): Map<String, Float> = morphs
@@ -225,6 +239,7 @@ class AvatarController(
         face.noteGazeShift(gazeShift)
         // Les mots appuyés lèvent les sourcils, une question les tient levés.
         face.setSpeechBeat(ctx.speechEmphasis, ctx.speechQuestion)
+        face.setTouch(layers.pet.face, layers.pet.blush)
         rig.solve(pose)
         springs.update(dt)
         morphs = face.update(dt)

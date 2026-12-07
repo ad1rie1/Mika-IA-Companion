@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseClipManifest } from "./clipManifest";
 import { AvatarDirector, THINK_GESTURE_AFTER_S } from "./director";
+import { FaceDriver } from "./faceDriver";
 import { baseName, MotionClip } from "./motionClip";
 
 /** Un clip d'un seul os, immobile : seuls comptent les noms et les durées. */
@@ -189,5 +190,83 @@ describe("son souffle et la vie de son corps (director.ts, overlays.ts)", () => 
     const d = withClips(director());
     d.setSleepPhase("deep_sleep");
     expect(watch(d, 30).max).toBeGreaterThan(1.1);
+  });
+});
+
+describe("la main sur sa tête (ADR 0354)", () => {
+  /** Un visage réduit à ce que la caresse y écrit. */
+  function face(): FaceDriver {
+    const group = (name: string, morph: string, preset = "unknown") => ({ name, preset, binds: [{ name: morph, weight: 1 }], binary: false });
+    return new FaceDriver(
+      new Map([
+        ["Relaxy", group("Relaxy", "g:Relaxy")],
+        ["Blink", group("Blink", "blinkMorph", "blink")],
+      ]),
+      () => 0.5,
+    );
+  }
+
+  /** La main va et vient sur sa tête, autour de `cx` (> 0 : à SA gauche), pendant `seconds`. */
+  function pet(d: AvatarDirector, seconds: number, cx = 0.4) {
+    let before = cx;
+    let f = d.frame(1 / 30);
+    for (let t = 0; t < seconds; t += 1 / 30) {
+      const x = cx + 0.5 * Math.sin(2 * Math.PI * 2 * t);
+      d.setHand({ x, y: 0, moved: Math.abs(x - before) });
+      before = x;
+      f = d.frame(1 / 30);
+    }
+    return f;
+  }
+  const head = (f: ReturnType<AvatarDirector["frame"]>, axis: "pitch" | "yaw" | "roll"): number =>
+    f.body.filter((t) => t.bone === "neck" || t.bone === "head").reduce((v, t) => v + t[axis], 0);
+
+  it("caressée, elle ferme les yeux en souriant, baisse la tête sous la main et ne te suit plus du regard", () => {
+    const d = new AvatarDirector(face(), () => 0.5);
+    // (les deltas de l'image sont rendus dans un tableau réemployé : on les lit tout de suite)
+    const calm = head(run(d, 2), "pitch");
+    const f = pet(d, 2.5);
+    expect(d.petting).toBeGreaterThan(0.9);
+    expect(f.morphs.get("g:Relaxy") ?? 0).toBeGreaterThan(0.9);
+    expect(head(f, "pitch")).toBeGreaterThan(calm + 0.05);
+    expect(f.attention?.contact ?? 1).toBeLessThan(0.15);
+    // la main partie, elle rouvre les yeux et te regarde de nouveau
+    d.setHand(null);
+    const after = run(d, 4);
+    expect(d.petting).toBeLessThan(0.02);
+    expect(after.morphs.get("g:Relaxy") ?? 0).toBeLessThan(0.02);
+    expect(after.attention?.contact ?? 0).toBeGreaterThan(0.9);
+  });
+
+  it("fâchée, elle se dérobe : la tête et les yeux à l'opposé de la main, sans sourire", () => {
+    const d = new AvatarDirector(face(), () => 0.5);
+    d.feel({ emotion: "angry", intensity: 0.9, blend: [] }, false);
+    const f = pet(d, 2.5);
+    expect(head(f, "yaw")).toBeLessThan(-0.1);
+    expect(f.gaze.yaw).toBeLessThan(-0.15);
+    expect(f.gaze.onViewer).toBeLessThan(0.15);
+    expect(f.morphs.get("g:Relaxy") ?? 0).toBe(0);
+  });
+
+  it("une caresse n'interrompt pas un geste, et n'en déclenche aucun", () => {
+    const d = withClips(new AvatarDirector(face(), () => 0.5));
+    d.greet("wave");
+    pet(d, 1);
+    expect(playing(d)).toBe("gesture_wave");
+    const idle = withClips(new AvatarDirector(face(), () => 0.5));
+    run(idle, 1);
+    const clip = playing(idle);
+    pet(idle, 3);
+    expect(playing(idle)).toBe(clip);
+  });
+
+  it("endormie, elle ne se réveille pas", () => {
+    const d = new AvatarDirector(face(), () => 0.5);
+    d.setSleepPhase("deep_sleep");
+    run(d, 3);
+    const f = pet(d, 3);
+    expect(f.attention).toBeNull();
+    expect(f.morphs.get("g:Relaxy") ?? 0).toBe(0);
+    expect(f.morphs.get("blinkMorph") ?? 0).toBeGreaterThan(0.9);
   });
 });

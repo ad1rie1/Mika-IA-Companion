@@ -21,6 +21,8 @@ import {
   TEARS,
   TIRED_GROUP,
   TIRED_MAX,
+  TOUCH_BLUSH,
+  TOUCH_YIELD,
   offsetSpeedFor,
   onsetSpeedFor,
   secondaryOf,
@@ -883,5 +885,82 @@ describe("la bouche que l'émotion ouvre", () => {
     const rest = runFor(d, 10);
     expect(w(rest, "MouthJoy6")).toBeLessThan(0.05);
     expect(rest.has(CLOSED_SMILE)).toBe(false);
+  });
+});
+
+describe("la caresse (setTouch, ADR 0354)", () => {
+  it("caressée, ses yeux se ferment en souriant, et son émotion lui cède une part du visage", () => {
+    const d = driver();
+    d.setEmotion("surprised", 0.9);
+    const before = w(runFor(d, 3), "g:Shocked");
+    d.setTouch(1, 1);
+    const during = runFor(d, 1);
+    expect(w(during, "g:Relaxy")).toBeCloseTo(1, 6);
+    expect(w(during, "g:Shocked")).toBeLessThan(before * (1 - TOUCH_YIELD) * 1.1);
+    expect(w(during, "g:Shocked")).toBeGreaterThan(0);
+    // la main partie, son visage redevient celui de son émotion
+    d.setTouch(0, 0);
+    const after = runFor(d, 1);
+    expect(w(after, "g:Relaxy")).toBe(0);
+    expect(w(after, "g:Shocked")).toBeGreaterThan(before * 0.9);
+  });
+
+  it("les yeux que la caresse ferme ne clignent pas par-dessus", () => {
+    const blinks = (touch: number): number => {
+      const d = driver(seeded(5));
+      d.setTouch(touch, 0);
+      let max = 0;
+      runFor(d, 30, 60, (out) => {
+        max = Math.max(max, w(out, "blinkMorph"));
+      });
+      return max;
+    };
+    expect(blinks(0)).toBeGreaterThan(0.9);
+    expect(blinks(1)).toBe(0);
+  });
+
+  it("ses joues rosissent, et la rougeur repart bien plus lentement que la main", () => {
+    const d = driver();
+    d.setTouch(1, 1);
+    const during = w(runFor(d, 5, 30), "FaceRed");
+    expect(during).toBeGreaterThan(TOUCH_BLUSH * 0.8);
+    expect(during).toBeLessThanOrEqual(TOUCH_BLUSH + 1e-9);
+    d.setTouch(0, 0);
+    expect(w(runFor(d, 2, 30), "FaceRed")).toBeGreaterThan(during * 0.6);
+    // une émotion qui fait rougir davantage garde sa rougeur
+    const shy = driver();
+    shy.setEmotion("embarrassed", 1);
+    shy.setTouch(1, 1);
+    expect(w(runFor(shy, 8, 30), "FaceRed")).toBeGreaterThan(0.8);
+  });
+
+  it("endormie, son visage n'en montre rien : ses yeux sont déjà clos", () => {
+    const d = driver();
+    d.setSleepPhase("deep_sleep");
+    d.setTouch(1, 0);
+    const out = runFor(d, 4);
+    expect(w(out, "g:Relaxy")).toBe(0);
+    expect(w(out, "blinkMorph")).toBeGreaterThan(0.95);
+  });
+
+  it("sur un modèle sans ce groupe, le préréglage relaxed ; sans lui non plus, rien", () => {
+    const generic = new Map<string, Expression>([
+      ["relaxed", expr("relaxed", [["m:relaxed", 1]], "relaxed")],
+      ["blink", expr("blink", [["m:blink", 1]], "blink")],
+    ]);
+    const d = new FaceDriver(generic, seeded(1));
+    d.setTouch(1, 0);
+    expect(w(runFor(d, 1), "m:relaxed")).toBeCloseTo(0.9, 6);
+    const bare = new FaceDriver(new Map(), seeded(1));
+    bare.setTouch(1, 1);
+    expect([...runFor(bare, 1).keys()].filter((m) => m !== "FaceRed")).toEqual([]);
+  });
+
+  it("une mesure invalide ne casse rien", () => {
+    const d = driver();
+    d.setTouch(Number.NaN, Number.NaN);
+    expect(w(runFor(d, 1), "g:Relaxy")).toBe(0);
+    d.setTouch(7, -3);
+    expect(w(runFor(d, 1), "g:Relaxy")).toBeCloseTo(1, 6);
   });
 });

@@ -797,6 +797,81 @@ class BodyLayersTest {
         assertTrue(angleOf(p["neck"]!!.inverse() * p["head"]!!) < 0.06f)
     }
 
+    // ── La main sur sa tête (ADR 0354) ──────────────────────────────────
+
+    /** La main va et vient sur sa tête, autour de `cx` (> 0 : à SA gauche), pendant `seconds`. */
+    private fun pet(layers: BodyLayers, rig: AvatarRig, ctx: BodyContext, seconds: Float, cx: Float = 0.4f): Pose {
+        var before = cx
+        var p = rest(rig)
+        repeat((seconds * 60).toInt()) { k ->
+            val x = cx + 0.5f * sin(2 * Math.PI.toFloat() * 2f * k * dt)
+            ctx.hand = PetHand(x, 0f, abs(x - before))
+            before = x
+            p = rest(rig)
+            layers.update(dt, p, ctx)
+        }
+        return p
+    }
+
+    @Test fun `caressée, elle baisse la tête sous la main, la penche vers elle, et ne te suit plus du regard`() {
+        val rig = newRig()
+        val viewer = restEyes() + Vec3(0f, 0f, -1.5f)
+        val ctx = BodyContext(viewer = viewer)
+        val layers = BodyLayers(rig, constant(0.99f))
+        val calm = live(layers, rig, ctx, 2f)
+        val calmDown = forward(calm, "head").y
+        val calmTop = calm["head"]!!.rotate(CharacterFrame.UP).x
+        // la main à SA gauche (x < 0)
+        val p = pet(layers, rig, ctx, 2.5f)
+        assertTrue(layers.pet.level > 0.9f)
+        assertTrue("le visage descend", forward(p, "head").y < calmDown - 0.04f)
+        assertTrue("le haut de la tête va vers la main", p["head"]!!.rotate(CharacterFrame.UP).x < calmTop - 0.005f)
+        assertTrue("contact ${ctx.attention!!.contact}", ctx.attention!!.contact < 0.15f)
+        assertTrue(layers.pet.face > 0.9f)
+        // la main partie, elle te regarde de nouveau
+        ctx.hand = null
+        live(layers, rig, ctx, 4f)
+        assertTrue(layers.pet.level < 0.02f)
+        assertTrue(ctx.attention!!.contact > 0.9f)
+    }
+
+    @Test fun `fâchée, elle se dérobe - la tête et les yeux à l'opposé de la main`() {
+        val rig = newRig()
+        val ctx = BodyContext(emotion = "angry", intensity = 0.9f, viewer = restEyes() + Vec3(0f, 0f, -1.5f))
+        val layers = BodyLayers(rig, constant(0.99f))
+        val calm = forward(live(layers, rig, ctx, 2f), "head").x
+        // la main à SA gauche : son visage part à sa droite (x > 0), ses yeux plus loin encore
+        val p = pet(layers, rig, ctx, 2.5f)
+        assertTrue("la tête ${forward(p, "head").x}", forward(p, "head").x > calm + 0.08f)
+        assertTrue("les yeux ${layers.gaze.applied.yaw}", layers.gaze.applied.yaw < -0.1f)
+        assertTrue(ctx.attention!!.contact < 0.15f)
+        assertEquals(0f, layers.pet.face)
+    }
+
+    @Test fun `endormie, la caresse ne la réveille pas`() {
+        val rig = newRig()
+        val ctx = BodyContext(sleepPhase = BodyContext.DEEP_SLEEP, viewer = restEyes() + Vec3(0f, 0f, -1.5f))
+        val layers = BodyLayers(rig, constant(0.5f))
+        live(layers, rig, ctx, 3f)
+        pet(layers, rig, ctx, 3f)
+        assertEquals(AttentionState.ASLEEP, layers.attentionState)
+        assertEquals(0f, layers.pet.face)
+        assertEquals(GazeController.EYE_SLEEP_PITCH, layers.gaze.applied.pitch, 1e-3f)
+    }
+
+    @Test fun `sans main, la couche de la caresse ne touche à rien`() {
+        val rig = newRig()
+        val a = BodyLayers(rig, constant(0.3f))
+        val b = BodyLayers(rig, constant(0.3f))
+        val ctxA = BodyContext(viewer = restEyes() + Vec3(0f, 0f, -1.5f))
+        val ctxB = BodyContext(viewer = restEyes() + Vec3(0f, 0f, -1.5f), hand = PetHand(3f, 3f, 0.2f))
+        // une main ailleurs que sur sa tête, même qui bouge : la même pose que sans main
+        val pa = live(a, rig, ctxA, 2f)
+        val pb = live(b, rig, ctxB, 2f)
+        assertTrue(angleOf(pa["head"]!!.inverse() * pb["head"]!!) < 1e-4f)
+        assertEquals(0f, b.pet.level)
+    }
+
     @Test fun `la demande de souffle est consommée et le remplissage publié`() {
         val rig = newRig()
         val ctx = BodyContext(breathRequest = BreathRequest.SIGH)

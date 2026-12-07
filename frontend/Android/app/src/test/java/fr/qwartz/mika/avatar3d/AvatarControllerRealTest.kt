@@ -7,6 +7,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 import java.nio.ByteBuffer
+import kotlin.math.sin
 import kotlin.random.Random
 
 /**
@@ -76,6 +77,39 @@ class AvatarControllerRealTest {
         assertTrue("elle lit", read)
         c.run(1f, now)
         assertNotEquals(AttentionState.READING, c.layers.attentionState)
+    }
+
+    @Test fun `le doigt qui va et vient sur sa tête la caresse - ses yeux se ferment, puis elle revient`() {
+        assumeTrue(glb.exists() && motions.isDirectory && manifestFile.exists())
+        val c = controller()
+        var now = c.run(1f, 1_000_000_000L)
+        // sa tête dans sa fenêtre du chat, telle que l'objectif du buste la voit
+        val aspect = 212f / 284f
+        val finger = PetFinger()
+        finger.head = Framing.BUST.head(c.eyes()!!, aspect)
+        val start = finger.head!!
+        assertTrue("sa tête est dans le cadre : $start", start.x in 0.3f..0.7f && start.y in 0.05f..0.5f)
+        val state = c.machine.state
+        finger.press(start.x, start.y)
+        var k = 0
+        now = c.run(2.5f, now) {
+            val head = finger.head!!
+            finger.move(head.x + 0.6f * head.radius * sin(2 * Math.PI.toFloat() * 2f * k++ / 60f), head.y)
+            c.setHand(finger.take())
+            finger.head = Framing.BUST.head(c.eyes()!!, aspect)
+        }
+        assertTrue("caressée : ${c.petting}", c.petting > 0.9f)
+        assertEquals("une caresse ne change pas ce que fait son corps", state, c.machine.state)
+        // le visage de la caresse, tel que le modèle le dessine, sans ses symboles
+        val relaxy = VrmDocument.fromGlb(ByteBuffer.wrap(glb.readBytes())).expressions.getValue("Relaxy")
+        val binds = relaxy.binds.filterNot { FaceDriver.isStripped(it.name) }
+        assertTrue(binds.isNotEmpty())
+        for (b in binds) assertTrue("${b.name} ${c.morphs()[b.name]}", (c.morphs()[b.name] ?: 0f) >= minOf(1f, b.weight) * 0.85f)
+        // le doigt levé, ses yeux se rouvrent
+        finger.release()
+        c.setHand(finger.take())
+        c.run(4f, now)
+        assertTrue(c.petting < 0.02f)
     }
 
     @Test fun `toucher la bulle la fait taire tout de suite`() {

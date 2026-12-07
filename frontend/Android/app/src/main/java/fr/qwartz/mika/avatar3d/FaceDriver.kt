@@ -25,7 +25,9 @@ import kotlin.random.Random
  *    accents par émotion, sourcils levés par les temps forts de la parole ;
  *  - la bouche qui parle (`LipSyncController.ts`, voir [LipSync]) : les visèmes `vrc.v_*` du texte de sa réponse,
  *    au rythme où la bulle l'affiche ([startSpeech], [seekSpeech]), sous un plafond qui laisse la place à la bouche
- *    que l'émotion dessine déjà.
+ *    que l'émotion dessine déjà ;
+ *  - la caresse ([setTouch], ADR 0354) : les yeux qui se ferment et le sourire doux d'une tête qu'on caresse, devant
+ *    lesquels l'émotion s'efface en partie et le clignement se tait, et la rougeur qui monte.
  *
  * Sort des poids par NOM de morphose (le moteur les retrouve dans chaque maillage : le visage est découpé par
  * matériau). Comme three-vrm, chaque groupe est d'abord borné à 0…1 puis ses liens s'additionnent (`+=`) ; la somme
@@ -66,6 +68,8 @@ class FaceDriver(
     /** Recette par émotion, réduite à rien quand le modèle n'a pas tous ses groupes (une recette amputée serait une
      * autre expression que celle que l'auteur a réglée). */
     private val recipes: Map<String, Map<String, Float>>
+    /** Le visage de la caresse, résolu comme une émotion : rien si le modèle n'a pas tous ses groupes. */
+    private val touchRecipe: Map<String, Float>
     private val tiredAvailable: Boolean
     private val blinkGroup: Group?
     /** Les formes ARKit que le modèle expose, telles quelles (le web ne les nettoie pas). */
@@ -80,6 +84,7 @@ class FaceDriver(
     init {
         val wanted = LinkedHashSet<String>()
         EMOTION_RECIPES.values.forEach { wanted.addAll(it.keys) }
+        wanted.addAll(TOUCH_RECIPE.keys)
         wanted.add(TIRED_GROUP)
         cleanGroups = wanted.mapNotNull { name ->
             expressions[name]?.let { e -> name to Group(e.binds.filterNot { isStripped(it.name) }, e.binary) }
@@ -87,6 +92,7 @@ class FaceDriver(
         recipes = EMOTION_RECIPES.mapValues { (_, recipe) ->
             if (recipe.isNotEmpty() && recipe.keys.all { it in cleanGroups }) recipe else emptyMap()
         }
+        touchRecipe = if (TOUCH_RECIPE.keys.all { it in cleanGroups }) TOUCH_RECIPE else emptyMap()
         tiredAvailable = TIRED_GROUP in cleanGroups
         // Le web écrit le préréglage `blink` (three-vrm range un groupe VRM 0.x à préréglage sous ce nom), pas le
         // groupe nommé « Blink » : le modèle en a deux, le préréglage (`まばたき`) et un groupe maison qui baisse aussi
@@ -117,6 +123,9 @@ class FaceDriver(
     private var gazeShift = 0f
     private var speechEmphasis = 0f
     private var speechQuestion = 0f
+    /** La caresse : ce que le visage en montre, et ce qui monte aux joues (0…1, déjà adoucis par qui la mesure). */
+    private var touchFace = 0f
+    private var touchBlush = 0f
 
     /** Une horloge en double : des heures de session en `Float` hacheraient les sinus de la respiration. */
     private var time = 0.0
@@ -240,6 +249,16 @@ class FaceDriver(
     }
 
     /**
+     * On lui caresse la tête (ADR 0354) : `face`, ce que son visage en montre (les yeux fermés, un sourire doux), et
+     * `blush`, ce qui lui monte aux joues — 0…1, déjà adoucis ([PetOverlay]). Endormie, son visage n'en montre rien :
+     * ses yeux sont déjà clos.
+     */
+    fun setTouch(face: Float, blush: Float) {
+        touchFace = if (face.isNaN()) 0f else face.coerceIn(0f, 1f)
+        touchBlush = if (blush.isNaN()) 0f else blush.coerceIn(0f, 1f)
+    }
+
+    /**
      * Elle commence à dire `text` — sa réponse telle qu'elle s'affiche, Markdown léger et jetons de prosodie compris :
      * `[PAUSE:ms]`, `[SIGH]`, `[LAUGH]`, `[BREATH]` sont des silences de leur durée (la bouche se ferme), un `*` ne
      * se dit pas (la bouche glisse dessus comme sur un blanc). `msPerChar` : la cadence d'affichage, en ms par
@@ -275,11 +294,14 @@ class FaceDriver(
         time += step
         val out = HashMap<String, Float>()
         mouthUntouched = 1f
-        updateEmotion(step, out)
+        val touch = if (sleepPhase == AWAKE) touchFace else 0f
+        updateEmotion(step, out, 1f - TOUCH_YIELD * touch)
+        for ((name, w) in touchRecipe) cleanGroups[name]?.let { addGroup(it, w * touch, out) }
         updatePhysiology(step, out)
         updateBlink(step)
         gazeShift = 0f
-        blinkGroup?.let { addGroup(it, blinkWeight, out) }
+        // les yeux que la caresse ferme ne clignent pas par-dessus
+        blinkGroup?.let { addGroup(it, blinkWeight * (1f - touch), out) }
         updateIdle(step, out)
         updateSpeech(step, out)
         val entries = out.entries.iterator()
@@ -292,7 +314,8 @@ class FaceDriver(
 
     // --- Émotion ---
 
-    private fun updateEmotion(dt: Float, out: MutableMap<String, Float>) {
+    /** `share` : ce que l'émotion garde de son visage (elle en cède une part à la caresse). */
+    private fun updateEmotion(dt: Float, out: MutableMap<String, Float>, share: Float) {
         // Apparition à la vitesse de l'émotion, disparition plus lente — par forme, car celle qui part (l'émotion
         // d'avant) et celle qui arrive coexistent.
         val onset = min(1f, dt * onsetSpeedFor(emotion))
@@ -322,7 +345,7 @@ class FaceDriver(
             }
             // On suit la valeur adoucie nette ; la respiration ne teinte que ce qui sort, elle ne s'accumule pas.
             currentWeights[name] = value
-            val shaded = value * (1f + pulse(time, seed) * PULSE_AMPLITUDE)
+            val shaded = value * share * (1f + pulse(time, seed) * PULSE_AMPLITUDE)
             cleanGroups[name]?.let { addGroup(it, shaded, out, open = openMouth) }
         }
     }
@@ -332,7 +355,7 @@ class FaceDriver(
     private fun updatePhysiology(dt: Float, out: MutableMap<String, Float>) {
         val i = intensity.coerceIn(0f, 1f)
 
-        val blushTarget = (BLUSH[emotion] ?: 0f) * smoothstep(0.2f, 0.9f, i)
+        val blushTarget = max((BLUSH[emotion] ?: 0f) * smoothstep(0.2f, 0.9f, i), TOUCH_BLUSH * touchBlush)
         blush = approach(blush, blushTarget, dt, BLUSH_RISE_S, BLUSH_FALL_S)
 
         var drive = max(0f, (TEARS[emotion] ?: 0f) * i - TEAR_THRESHOLD)
@@ -637,6 +660,18 @@ class FaceDriver(
         const val SECONDARY_SHARE = 0.45f
         /** Sous ce rapport de poids, la secondaire est du bruit, pas un sentiment. */
         const val SECONDARY_MIN_RATIO = 0.3f
+
+        /**
+         * Le visage d'une tête qu'on caresse (ADR 0354), à plein : `Relaxy` ferme les yeux et pose un sourire doux,
+         * bouche close.
+         */
+        internal val TOUCH_RECIPE: Map<String, Float> = mapOf("Relaxy" to 1.0f)
+
+        /** Ce que l'émotion cède de son visage à la caresse, à plein : des yeux écarquillés ne se ferment pas à moitié. */
+        const val TOUCH_YIELD = 0.6f
+
+        /** Ce qu'une caresse aimée fait monter aux joues. */
+        const val TOUCH_BLUSH = 0.55f
 
         /** Le visage ensommeillé du modèle (paupières lourdes, lèvres entrouvertes), nettoyé, au plus ceci sur un
          * visage éveillé fatigué. */

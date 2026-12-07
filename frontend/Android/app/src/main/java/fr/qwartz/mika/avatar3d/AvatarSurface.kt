@@ -21,6 +21,7 @@ import com.google.android.filament.gltfio.ResourceLoader
 import com.google.android.filament.gltfio.UbershaderProvider
 import com.google.android.filament.utils.Utils
 import java.nio.ByteBuffer
+import kotlin.math.tan
 
 /**
  * Mika en 3D native : Filament rend le VRM dans une `TextureView` transparente, posée sur la lumière du fond
@@ -131,6 +132,12 @@ class AvatarSurface(context: Context, textureView: TextureView) : Choreographer.
         camera.setProjection(framing.fovDegrees, width.toDouble() / height, 0.05, 20.0, Camera.Fov.VERTICAL)
         camera.lookAt(0.0, EYE_HEIGHT, -DISTANCE, 0.0, framing.aim, 0.0, 0.0, 1.0, 0.0)
     }
+
+    /**
+     * Le dessus de sa tête sur l'image, là où on la caresse (ADR 0354), pour le milieu de ses yeux en monde ; `null`
+     * si elle est hors du champ.
+     */
+    fun headOnScreen(eyes: Vec3): PetHead? = framing.head(eyes, width.toFloat() / height)
 
     /** Charge le GLB (le tampon doit rester valide jusqu'à [onReady]). */
     fun load(glb: ByteBuffer) {
@@ -293,4 +300,33 @@ enum class Framing(val aim: Double, val fovDegrees: Double) {
      * du portrait que la maquette a validé (`frontend/Android/maquette/ecrans/chat-portrait.js`).
      */
     BUST(1.116, 13.9),
+    ;
+
+    /**
+     * Où tombe un point du monde sur l'image, en largeurs d'image depuis son coin en haut à gauche (x vers la droite,
+     * y vers le bas), et ce qu'un mètre y mesure à cette profondeur ; `null` derrière l'objectif. [aspect] : la
+     * largeur de l'image sur sa hauteur. La caméra est celle d'[AvatarSurface] : devant elle, donc sa gauche à droite.
+     */
+    fun project(point: Vec3, aspect: Float): ScreenPoint? {
+        val eye = Vec3(0f, EYE_HEIGHT.toFloat(), -DISTANCE.toFloat())
+        val forward = (Vec3(0f, aim.toFloat(), 0f) - eye).normalized()
+        val right = forward.cross(CharacterFrame.UP).normalized()
+        val up = right.cross(forward)
+        val d = point - eye
+        val depth = d.dot(forward)
+        if (!(depth > 0.05f) || !(aspect > 0f)) return null
+        // la demi-hauteur du champ à cette profondeur (m) ; l'image fait 1 / aspect largeurs de haut
+        val half = depth * tan(Math.toRadians(fovDegrees) / 2).toFloat()
+        val perMetre = 1f / (2 * half * aspect)
+        return ScreenPoint(0.5f + d.dot(right) * perMetre, 0.5f / aspect - d.dot(up) * perMetre, perMetre)
+    }
+
+    /** Le dessus de sa tête sur l'image ([PetHead], en largeurs d'image), pour le milieu de ses yeux en monde. */
+    fun head(eyes: Vec3, aspect: Float): PetHead? {
+        val crown = project(eyes + CharacterFrame.UP * PetHead.CROWN_UP, aspect) ?: return null
+        return PetHead(crown.x, crown.y, PetHead.RADIUS * crown.perMetre)
+    }
 }
+
+/** Un point de l'image, en largeurs d'image depuis son coin en haut à gauche, et l'échelle à sa profondeur (largeurs par mètre). */
+data class ScreenPoint(val x: Float, val y: Float, val perMetre: Float)

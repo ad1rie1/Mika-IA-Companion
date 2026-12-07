@@ -13,6 +13,7 @@
  *  - la frappe de la personne (`listen`) : elle la regarde ;
  *  - « Mika écrit… » (`setReplyPending`) : le regard part en haut et de côté, et si cela dure, la main au menton ;
  *  - les retrouvailles (`greet`) : un coucou ou un hochement ;
+ *  - la main sur sa tête (`setHand`) : une caresse, qu'elle prend selon son humeur (`petting.ts`, ADR 0354) ;
  *  - son sommeil et son énergie : les yeux fermés, la tête basse ; fatiguée, des bâillements.
  *
  * Ce qu'il rend, à chaque image (`frame`) : la pose du corps (les mouvements de l'atelier, `null` sans eux), le
@@ -29,6 +30,7 @@ import type { FaceDriver } from "./faceDriver";
 import { CUE_GESTURE, decideGesture } from "./gestures";
 import { AWAKE, BreathingOverlay, LifeOverlay, lifeNoise, SLEEP_PHASES, type BodyState, type Turn } from "./overlays";
 import { baseName, type MotionClip, type Pose } from "./motionClip";
+import { PetOverlay, petMood, PetSensor, type Hand } from "./petting";
 import { cues as speechCues, plan as speechPlan, type BeatKind, type SpeechBeat, type SpeechCueKind } from "./speechBeats";
 import { DampedSpring } from "./spring";
 import { charsPerSecond, SPEECH_TAIL_S } from "./utterance";
@@ -59,7 +61,10 @@ export interface Frame {
   /** Ce que sa tête doit à son regard (`attention.ts`) ; `null` endormie. */
   attention: AttentionIntent | null;
   gaze: Gaze;
-  /** Le souffle et la vie du corps (`overlays.ts`) : de petits deltas par os, à composer dans l'ordre sur le mouvement. */
+  /**
+   * Le souffle, la vie du corps (`overlays.ts`) et la caresse (`petting.ts`) : de petits deltas par os, à composer
+   * dans l'ordre sur le mouvement.
+   */
   body: readonly Turn[];
   /** Le remplissage des poumons, 0 (vides) … 1 (pleins) ; un soupir passe au-delà. */
   breath: number;
@@ -196,6 +201,11 @@ export class AvatarDirector {
   private readonly life: LifeOverlay;
   private readonly turns: Turn[] = [];
   private readonly body: BodyState = { phase: AWAKE, arousal: 0, fatigue: 0, speaking: false };
+
+  // la main sur sa tête : la caresse, reconnue puis posée sur le mouvement
+  private hand: Hand | null = null;
+  private readonly petSensor = new PetSensor();
+  private readonly pet = new PetOverlay();
 
   // le port de tête : les temps forts de la parole et l'acquiescement, dans des ressorts
   private readonly nodPitch = new DampedSpring(11, 0.5);
@@ -372,6 +382,19 @@ export class AvatarDirector {
     if (!this.machine.requestGesture("gesture_nod")) this.acknowledge();
   }
 
+  /**
+   * La main sur sa scène, mesurée depuis le dessus de sa tête (`null` : ailleurs). À donner avant chaque image : son
+   * chemin (`moved`) est celui fait depuis l'image d'avant.
+   */
+  setHand(hand: Hand | null): void {
+    this.hand = hand;
+  }
+
+  /** Combien elle est caressée en ce moment (0 … 1). */
+  get petting(): number {
+    return this.pet.level;
+  }
+
   /** Une image : avance de `dt` secondes. */
   frame(dt: number): Frame {
     this.clock += dt;
@@ -386,12 +409,14 @@ export class AvatarDirector {
     const gazeShift = this.updateGaze(dt);
     this.face?.noteGazeShift(gazeShift);
     this.face?.setSpeechBeat(this.emphasis, this.question);
+    this.face?.setTouch(this.pet.face, this.pet.blush);
     const morphs = this.face?.update(dt) ?? EMPTY_MORPHS;
     const asleep = this.sleepPhase !== "awake";
-    const attention = asleep
-      ? null
-      : { contact: this.contact * this.gaze.onViewer, offset: { yaw: this.gaze.yaw, pitch: this.gaze.pitch } };
-    return { pose, body, breath: this.breathing.fill, head, attention, gaze: this.gaze, morphs };
+    // caressée, elle ne suit plus la personne des yeux : ils se ferment, ou partent à l'opposé de la main
+    const free = 1 - this.pet.absorbed;
+    const gaze: Gaze = { onViewer: this.gaze.onViewer * free, yaw: this.gaze.yaw + this.pet.lookAway, pitch: this.gaze.pitch };
+    const attention = asleep ? null : { contact: this.contact * gaze.onViewer, offset: { yaw: gaze.yaw, pitch: gaze.pitch } };
+    return { pose, body, breath: this.breathing.fill, head, attention, gaze, morphs };
   }
 
   // ── interne ───────────────────────────────────────────────────────
@@ -400,7 +425,7 @@ export class AvatarDirector {
     return (AROUSAL_OF[this.mood.emotion] ?? 0) * this.mood.intensity;
   }
 
-  /** Le souffle puis la vie : ce qu'un corps ne cesse jamais de faire, sur ce que joue le mouvement. */
+  /** Le souffle, la vie, puis la main qui la caresse : ce qui se pose sur ce que joue le mouvement. */
   private updateBody(dt: number): readonly Turn[] {
     const b = this.body;
     b.phase = SLEEP_PHASES.has(this.sleepPhase) ? this.sleepPhase : AWAKE;
@@ -410,6 +435,8 @@ export class AvatarDirector {
     this.turns.length = 0;
     this.breathing.update(dt, b, this.turns);
     this.life.update(dt, b, this.turns);
+    const touch = this.petSensor.update(dt, this.hand);
+    this.pet.update(dt, touch, petMood(this.mood.emotion, this.mood.intensity, b.phase), this.turns);
     return this.turns;
   }
 

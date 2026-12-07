@@ -745,4 +745,75 @@ class FaceDriverTest {
         assertTrue(rest.w("MouthJoy6") < 0.05f)
         assertFalse(FaceDriver.CLOSED_SMILE in rest)
     }
+
+    // --- La caresse (setTouch, ADR 0354) ---
+
+    @Test fun `caressée, ses yeux se ferment en souriant, et son émotion lui cède une part du visage`() {
+        val d = driver()
+        d.setEmotion("surprised", 0.9f)
+        val before = d.runFor(3f).w("g:Shocked")
+        d.setTouch(1f, 1f)
+        val during = d.runFor(1f)
+        assertEquals(1f, during.w("g:Relaxy"), 1e-6f)
+        assertTrue(during.w("g:Shocked") < before * (1 - FaceDriver.TOUCH_YIELD) * 1.1f)
+        assertTrue(during.w("g:Shocked") > 0f)
+        // la main partie, son visage redevient celui de son émotion
+        d.setTouch(0f, 0f)
+        val after = d.runFor(1f)
+        assertEquals(0f, after.w("g:Relaxy"))
+        assertTrue(after.w("g:Shocked") > before * 0.9f)
+    }
+
+    @Test fun `les yeux que la caresse ferme ne clignent pas par-dessus`() {
+        fun blinks(touch: Float): Float {
+            val d = driver(Random(5))
+            d.setTouch(touch, 0f)
+            var most = 0f
+            d.runFor(30f) { out -> most = maxOf(most, out.w("blinkMorph")) }
+            return most
+        }
+        assertTrue(blinks(0f) > 0.9f)
+        assertEquals(0f, blinks(1f))
+    }
+
+    @Test fun `caressée, ses joues rosissent, et la rougeur repart bien plus lentement que la main`() {
+        val d = driver()
+        d.setTouch(1f, 1f)
+        val during = d.runFor(5f, 30).w("FaceRed")
+        assertTrue(during > FaceDriver.TOUCH_BLUSH * 0.8f)
+        assertTrue(during <= FaceDriver.TOUCH_BLUSH + 1e-6f)
+        d.setTouch(0f, 0f)
+        assertTrue(d.runFor(2f, 30).w("FaceRed") > during * 0.6f)
+        // une émotion qui fait rougir davantage garde sa rougeur
+        val shy = driver()
+        shy.setEmotion("embarrassed", 1f)
+        shy.setTouch(1f, 1f)
+        assertTrue(shy.runFor(8f, 30).w("FaceRed") > 0.8f)
+    }
+
+    @Test fun `endormie, son visage ne montre rien de la caresse - ses yeux sont déjà clos`() {
+        val d = driver()
+        d.setSleepPhase("deep_sleep")
+        d.setTouch(1f, 0f)
+        val out = d.runFor(4f)
+        assertEquals(0f, out.w("g:Relaxy"))
+        assertTrue(out.w("blinkMorph") > 0.95f)
+    }
+
+    @Test fun `sur un modèle sans le groupe de la caresse, son visage n'en montre rien`() {
+        val d = FaceDriver(model(withIdle = false, without = setOf("Relaxy")), Random(1))
+        d.setTouch(1f, 0f)
+        assertEquals(0f, d.runFor(1f).w("g:Relaxy"))
+        val bare = FaceDriver(emptyMap(), Random(1))
+        bare.setTouch(1f, 1f)
+        assertEquals(emptySet<String>(), bare.runFor(1f).keys - "FaceRed")
+    }
+
+    @Test fun `une mesure invalide de la caresse ne casse rien`() {
+        val d = driver()
+        d.setTouch(Float.NaN, Float.NaN)
+        assertEquals(0f, d.runFor(1f).w("g:Relaxy"))
+        d.setTouch(7f, -3f)
+        assertEquals(1f, d.runFor(1f).w("g:Relaxy"), 1e-6f)
+    }
 }

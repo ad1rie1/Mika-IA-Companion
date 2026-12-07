@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import fr.qwartz.mika.avatar3d.Avatar3DState
 import fr.qwartz.mika.avatar3d.Framing
 import fr.qwartz.mika.avatar3d.LiveAvatar3D
+import fr.qwartz.mika.avatar3d.PetFinger
 import fr.qwartz.mika.data.avatar.AvatarDirector
 import fr.qwartz.mika.data.avatar.WindowPlace
 import fr.qwartz.mika.data.chat.MessageStatus
@@ -105,13 +106,15 @@ class ChatStudioActivity : ComponentActivity() {
                     track = talk.track,
                     modifier = Modifier.fillMaxSize(),
                 )
-                AvatarWindow(place, { place = it }, AvatarDirector.auraOf(mood.emotion), asleep = false) {
+                val petFinger = remember { PetFinger() }
+                AvatarWindow(place, { place = it }, AvatarDirector.auraOf(mood.emotion), asleep = false, finger = petFinger) {
                     LiveAvatar3D(
                         mood,
                         speech = talk.track.utterances,
                         reading = talk.reading,
                         dimmed = place.tucked,
                         framing = Framing.BUST,
+                        finger = petFinger,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

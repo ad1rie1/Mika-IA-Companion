@@ -9,7 +9,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,10 +44,13 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -53,6 +60,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import fr.qwartz.mika.R
+import fr.qwartz.mika.avatar3d.PetFinger
 import fr.qwartz.mika.data.avatar.AvatarDirector.Aura
 import fr.qwartz.mika.data.avatar.WindowPlace
 import fr.qwartz.mika.ui.avatar.AvatarWindowLayout.LARGE_HEIGHT
@@ -71,6 +79,9 @@ import kotlin.math.roundToInt
  * [content] est elle, cadrée sur sa tête et ses épaules : sa 3D ([fr.qwartz.mika.avatar3d.Framing.BUST]) ou son
  * portrait ([AvatarPortraitBust]). Il se dessine toujours à la grande taille, réduit à l'affichage : changer de taille
  * ne refait pas la surface de la 3D. La nuit, une ombre bleue passe sur elle et des « z » montent de sa tête.
+ *
+ * [finger] : de quoi la caresser (ADR 0354), quand elle est en 3D. Un appui tenu sur sa tête, puis le doigt qui va et
+ * vient dessus : la fenêtre ne bouge pas, et le doigt levé ne change pas sa taille. Tout autre geste reste le sien.
  */
 @Composable
 fun AvatarWindow(
@@ -79,9 +90,11 @@ fun AvatarWindow(
     aura: Aura,
     asleep: Boolean,
     modifier: Modifier = Modifier,
+    finger: PetFinger? = null,
     content: @Composable () -> Unit,
 ) {
     val motion = !rememberReducedMotion()
+    val haptic = LocalHapticFeedback.current
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.surface.luminance() < 0.5f
     val tint by animateColorAsState(auraColor(aura, dark, scheme.primaryContainer), tween(if (motion) 1_200 else 0), label = "aura")
@@ -207,6 +220,31 @@ fun AvatarWindow(
                             }
                         }
                         if (!shown.tucked) add(CustomAccessibilityAction(tuckLabel) { go(shown.copy(large = false, tucked = true)); true })
+                    }
+                }
+                // La caresse, posée en dernier : elle voit le doigt avant le toucher et le glisser de la fenêtre, et
+                // ne leur prend que ce qui suit un appui tenu sur sa tête.
+                .pointerInput(finger) {
+                    val pet = finger ?: return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        // en largeurs de fenêtre : celles de son image, qu'elle remplit
+                        fun x(at: Offset) = at.x / size.width
+                        fun y(at: Offset) = at.y / size.width
+                        if (shown.tucked || !pet.onHead(x(down.position), y(down.position))) return@awaitEachGesture
+                        // le doigt qui part avant (la fenêtre glisse) ou se lève (un toucher) : ce n'est pas pour elle
+                        val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        pet.press(x(held.position), y(held.position))
+                        try {
+                            drag(held.id) { change ->
+                                pet.move(x(change.position), y(change.position))
+                                change.consume()
+                            }
+                            currentEvent.changes.forEach { if (it.changedToUp()) it.consume() }
+                        } finally {
+                            pet.release()
+                        }
                     }
                 },
         ) {

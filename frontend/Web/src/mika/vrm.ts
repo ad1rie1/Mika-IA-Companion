@@ -20,6 +20,7 @@ import { byCategory, parseClipManifest, type ClipManifest } from "./avatar/clipM
 import { AvatarDirector, type Mood } from "./avatar/director";
 import { FaceDriver } from "./avatar/faceDriver";
 import { MotionClip, type Pose } from "./avatar/motionClip";
+import { handOn, PET_CROWN_UP, PET_RADIUS, PET_REACH, type Hand } from "./avatar/petting";
 import { readVrmFace } from "./avatar/vrmDocument";
 import type { MikaCorner } from "./corner";
 import type { Mood as StateMood } from "./state";
@@ -159,6 +160,9 @@ export function startVrm(corner: MikaCorner, store: MikaStore, urls: readonly st
   const morphTargets = new Map<string, Array<{ mesh: THREE.Mesh; index: number }>>();
   let written = new Set<string>();
   const pointer = new THREE.Vector2(0, 0);
+  /** La main : le pointeur sur sa scène, en pixels, et ce qu'il a parcouru depuis la dernière image. */
+  let hand: { x: number; y: number } | null = null;
+  let handMoved = 0;
   /** La personne, là où l'on suppose ses yeux (devant l'écran, vers le pointeur), et le milieu des yeux de Mika. */
   const viewer = new THREE.Vector3(0, 1.35, 1.4);
   const eyes = new THREE.Vector3(0, 1.4, 0.05);
@@ -446,7 +450,44 @@ export function startVrm(corner: MikaCorner, store: MikaStore, urls: readonly st
       THREE.MathUtils.clamp(((e.clientX - (r.left + r.width / 2)) / innerWidth) * 2, -1, 1),
       THREE.MathUtils.clamp(((e.clientY - (r.top + r.height * 0.3)) / innerHeight) * 2, -1, 1),
     );
+    // la main : seulement sur elle (pas à travers ce qui la recouvre), et pas sur son visage réduit dans le rond
+    if (corner.size === "mini" || !(e.target instanceof Node) || !corner.el.contains(e.target)) {
+      dropHand();
+      return;
+    }
+    if (hand) handMoved += Math.hypot(e.clientX - hand.x, e.clientY - hand.y);
+    hand = { x: e.clientX, y: e.clientY };
   });
+  document.documentElement.addEventListener("pointerleave", dropHand);
+  addEventListener("blur", dropHand);
+
+  function dropHand(): void {
+    hand = null;
+    handMoved = 0;
+    stage.style.cursor = "";
+  }
+
+  const crown = new THREE.Vector3();
+  const rim = new THREE.Vector3();
+  /**
+   * La main mesurée depuis le dessus de sa tête, en rayons de tête (`petting.ts`) : le pointeur et sa tête projetés
+   * dans la scène. À l'écran, sa gauche est à droite.
+   */
+  function handOnHead(): Hand | null {
+    if (!hand) return null;
+    const r = stage.getBoundingClientRect();
+    crown.copy(eyes).setY(eyes.y + PET_CROWN_UP).project(camera);
+    rim.set(PET_RADIUS, 0, 0).applyQuaternion(camera.quaternion).add(eyes).setY(rim.y + PET_CROWN_UP).project(camera);
+    const radius = (Math.abs(rim.x - crown.x) / 2) * r.width;
+    const moved = handMoved;
+    handMoved = 0;
+    if (!(radius > 1)) return null;
+    const head = { x: r.left + ((crown.x + 1) / 2) * r.width, y: r.top + ((1 - crown.y) / 2) * r.height, radius };
+    const on = handOn(head, hand.x, hand.y, moved);
+    // une main ouverte au-dessus de sa tête : on voit qu'on peut la caresser
+    stage.style.cursor = Math.hypot(on.x, on.y) <= PET_REACH ? "grab" : "";
+    return on;
+  }
 
   // ── L'image ───────────────────────────────────────────────────────
 
@@ -470,6 +511,7 @@ export function startVrm(corner: MikaCorner, store: MikaStore, urls: readonly st
     if (!vrm || !director) return;
     t += delta;
     viewer.set(aim.x + pointer.x * 1.2, headY + aim.y - pointer.y * 0.6, 1.4);
+    director.setHand(handOnHead());
     const f = director.frame(delta);
     pose(delta, f.pose, f);
     // le regard : sur la personne (le pointeur), ou là où le metteur en scène l'envoie (sa gauche en +X)

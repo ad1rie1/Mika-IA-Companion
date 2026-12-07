@@ -346,6 +346,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0350 — Le portrait sans à-coup, et une bouche qui se referme au repos
 - 0352 — Sur le web aussi, elle respire et son corps vit entre les mouvements
 - 0353 — Les gestes qui lui manquent sont générés en local, puis passés par l'atelier
+- 0354 — Caresser sa tête : son portrait réagit sur le moment, sans le serveur
 
 ## La console et l'exploitation
 
