@@ -11,12 +11,14 @@ faut, sans jamais voir un secret. Le socle (la base, le client SSH, le masque, l
 | Contrat | `contracts/bastion.py` (`BastionRule`, `RIGHTS_SORT`, les capacités `bastion.run`, `bastion.sensitive`, `bastion.propose`, `GRANT_CHOICE`, les événements `bastion.acted`, `bastion.granted`, `bastion.scheduled`, `DONE_REASON`) |
 | Ports | `ports/bastion.py` (`BastionPort`, `BastionHands`, `Order`, `Outcome`, `OpenSessions`) |
 | Domaine | `app/domains/bastion/` (`hands.py` : ses mains ; `sessions.py` : le registre des sessions ouvertes ; `port.py` : qui décide, « Accorder 30 min » ; `options.py` : ses réglages d'exploitation ; `settings.py` : les tableaux de la sorte `serveurs` ; `wiring.py` : câblage, entretien, ce que le plugin reçoit des réglages ; `console/` : Outils › Serveurs, `docs/console/outils/serveurs.md`) |
-| Décisions | 0165, 0311, 0316, 0331, 0332, 0333, 0334, 0342 |
+| Décisions | 0165, 0311, 0316, 0331, 0332, 0333, 0334, 0342, 0344 |
 
 Ses outils (le paquet `bastion`, en tête-à-tête) : `server_list` (ses machines, les sessions ouvertes de la personne
 où elle peut rebondir), `server_run` (une commande ; deux minutes par défaut, `background` pour une longue, relue
 ensuite dans l'historique), `server_read` et `server_write` (SFTP), `server_procedure` (lancer une procédure validée),
 `server_propose` (proposer ou changer une procédure), `server_history` (l'historique d'une machine, cité par numéros).
+`server_read` lit par lignes (ADR 0344) : l'exécutant, qui a le fichier entier, découpe la plage demandée en lignes
+entières dans la place d'une sortie, en-tête compris ; la session garde ce qu'elle a lu, jamais coupé au milieu.
 
 ## Les règles à ne pas casser
 

@@ -3,7 +3,8 @@ tous ou aucun, montrer ce qui a changé."""
 
 from __future__ import annotations
 
-from mika.vocab.textedit import Edit, apply_edits, around, last_line, numbered, spans_in
+from mika.vocab.phrasebook import phrase
+from mika.vocab.textedit import Edit, apply_edits, around, last_line, numbered, read_lines, spans_in
 
 
 def test_edits_replace_exact_fragments_all_or_nothing():
@@ -32,3 +33,15 @@ def test_what_changed_shows_with_a_little_around():
     changed, _ = apply_edits(text, edits, "x_read")
     shown = around(changed, spans_in(changed, edits)).splitlines()
     assert shown == ["     8\tl8", "     9\tl9", "    10\tDIX", "    11\tl11", "    12\tl12"]
+
+
+def test_a_reading_given_a_room_keeps_whole_lines_and_its_header_says_where_it_stops():
+    text = "\n".join(f"ligne {i:04d} " + "x" * 40 for i in range(1, 501))
+    said = read_lines("gros.conf", text, 100, 0, room=2000)
+    head, *lines = said.splitlines()
+    assert len(said) <= 2000 and lines and all(line.endswith("x" * 40) for line in lines)  # rien de coupé
+    last = 99 + len(lines)
+    assert head == phrase("textedit.read_range", path="gros.conf", first=100, last=last, total=500)
+    assert lines[0] == "   100\tligne 0100 " + "x" * 40
+    assert read_lines("un.txt", "y" * 5000, 1, 0, room=100).count("y") == 5000, "une ligne au moins, même longue"
+    assert read_lines("gros.conf", text, 100, 0) == read_lines("gros.conf", text, 100, 0, room=0)

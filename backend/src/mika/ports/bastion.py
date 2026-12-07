@@ -739,7 +739,9 @@ class Order:
     leurs valeurs ; ``refs`` : (clé, entrée) jugées ; ``granted_by`` : qui l'a accordé, ``grant`` : comment
     (``GRANTS``) ; ``approved`` : un accord exprès (une carte, une procédure validée ; jamais « 30 min ») — une
     référence « Sur ton accord » ne part qu'ainsi, et une commande sensible non plus. ``via_session`` : la session ouverte
-    d'une personne où elle rebondit ; ``jump`` : la machine par où elle rebondit d'elle-même (0 : la route serveur)."""
+    d'une personne où elle rebondit ; ``jump`` : la machine par où elle rebondit d'elle-même (0 : la route serveur).
+    Un fichier lu (``OP_READ``) l'est par lignes : de ``offset``, ``limit`` lignes (0 : ``vocab.textedit.READ_LINES``),
+    en lignes entières dans ``room`` caractères (0 : ce que garde une sortie, ``OUTPUT_KEEP``)."""
 
     machine: int
     op: str
@@ -761,6 +763,9 @@ class Order:
     approved: bool = False
     timeout_s: float = 120.0
     background: bool = False
+    offset: int = 1
+    limit: int = 0
+    room: int = 0
 
 
 @dataclass(frozen=True, slots=True)

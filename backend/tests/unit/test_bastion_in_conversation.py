@@ -333,6 +333,35 @@ def test_a_file_is_read_and_written_by_sftp_the_old_one_kept_and_the_difference_
     no_secret(wrote, read, journal)
 
 
+def test_a_file_is_read_by_lines_from_where_she_asks_and_a_big_one_in_whole_lines_with_where_it_stops(tmp_path):
+    """Un fichier se lit par lignes numérotées (ADR 0344) : la plage demandée, ou ce que tient la place d'une sortie,
+    en lignes entières. L'exécutant le découpe : un gros fichier n'est jamais coupé au milieu, ni au magasin ni pour
+    elle, et l'en-tête dit d'où repartir."""
+    big = "\n".join(f"option_{i:04d} = " + "v" * 60 for i in range(1, 3001))
+
+    async def scenario(w: World):
+        w.ssh.disk["nas.example.org"] = {"/etc/gros.conf": big.encode()}
+        w.script.calls = {"lis": ("server_read", {"machine": "nas", "path": "/etc/gros.conf", "offset": 1500,
+                                                  "limit": 3})}
+        await ask(w, LEA, "lis le milieu")
+        middle = tool_said(w.llm)
+        w.script.calls = {"tout": ("server_read", {"machine": "nas", "path": "/etc/gros.conf"})}
+        await ask(w, LEA, "lis tout")
+        whole = tool_said(w.llm)
+        req = last_request(w.kernel)
+        return middle, whole, w.store.commands(session=req.session)
+
+    middle, whole, commands = live(tmp_path, scenario)
+    assert "/etc/gros.conf, lignes 1500 à 1502 sur 3000 :" in middle
+    assert "  1500\toption_1500 = " in middle and "option_1503" not in middle and "option_1499" not in middle
+    assert "/etc/gros.conf, lignes 1 à " in whole and "sur 3000 :" in whole
+    assert "caractères coupés" not in whole and "option_3000" not in whole  # le début, en lignes entières
+    shown = [line for line in whole.splitlines() if "\toption_" in line]
+    assert shown and all(line.endswith("v" * 60) for line in shown)
+    assert len(commands) == 1 and shown[-1].endswith(commands[0].output.splitlines()[-1]), \
+        "la session garde ce qu'elle a lu"
+
+
 def test_a_long_command_goes_to_the_background_and_is_read_back_in_the_history(tmp_path):
     async def scenario(w: World):
         w.ssh.slow = 600.0

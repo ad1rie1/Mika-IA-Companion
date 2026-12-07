@@ -1182,7 +1182,7 @@ OP_RUN, OP_READ, OP_WRITE, OP_PROCEDURE = "commande", "lire", "ecrire", "procedu
 OPS = (OP_RUN, OP_READ, OP_WRITE, OP_PROCEDURE)
 #: ce qui fait l'empreinte qu'on accepte, par capacité (avec qui décide : ``rt.call_digest``)
 _ACT_PINNED = ("machine", "op", "account", "command", "stdin", "path", "content", "procedure", "steps",
-               "via_session", "jump", "refs", "background", "timeout_s")
+               "via_session", "jump", "refs", "background", "timeout_s", "offset", "limit")
 PINNED = {RUN: _ACT_PINNED, SENSITIVE: _ACT_PINNED, PROPOSE: ("machine", "procedure", "name", "steps", "account",
                                                                 "daily_at", "why")}
 #: l'autre décision d'une carte normale (la trame ``approval``) : « Accorder 30 min » — toute la machine, une

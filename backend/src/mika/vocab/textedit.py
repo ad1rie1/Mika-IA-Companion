@@ -1,8 +1,8 @@
 """Lire et retoucher un fichier texte comme le font ses outils de fichiers (ADR 0344).
 
 Une seule forme pour ses jumeaux — la Forge, l'atelier d'un projet, et ceux qui gagnent ces gestes : un fichier se lit
-par lignes numérotées (``numbered``), à partir d'une ligne et pour un nombre de lignes ; il se retouche par une liste
-de fragments exacts (``Edit``, ``apply_edits``), appliqués tous ou aucun ; ce qui a changé se montre avec un peu
+par lignes numérotées (``numbered``, ``read_lines`` avec son en-tête), à partir d'une ligne et pour un nombre de
+lignes ; il se retouche par une liste de fragments exacts (``Edit``, ``apply_edits``), appliqués tous ou aucun ; ce qui a changé se montre avec un peu
 autour (``spans_in``, ``around``). Rien ici ne lit ni n'écrit un fichier : chaque outil le fait chez lui.
 """
 
@@ -16,6 +16,8 @@ from mika.vocab.phrasebook import phrase
 
 #: ce qu'une lecture montre au plus quand elle ne dit pas combien (lignes)
 READ_LINES = 2000
+#: ce que prennent, dans la place d'une lecture, l'en-tête (outre le chemin) et le numéro d'une ligne
+HEADER_ROOM, NUMBER_ROOM = 60, 8
 #: une retouche : combien de fragments au plus, et la taille d'un fragment
 EDITS_MAX, FRAGMENT_MAX = 20, 100_000
 #: à quelles lignes un fragment trouvé plusieurs fois se dit, au plus
@@ -41,6 +43,30 @@ def numbered(text: str, offset: int = 1, limit: int = 0) -> tuple[str, int]:
 def last_line(offset: int, limit: int, total: int) -> int:
     """La dernière ligne qu'une lecture par ``numbered`` montre."""
     return min(total, offset - 1 + (limit or READ_LINES))
+
+
+def read_lines(path: str, text: str, offset: int, limit: int, room: int = 0) -> str:
+    """Un fichier lu par lignes : ses lignes numérotées, de ``offset`` pour ``limit`` lignes, sous un en-tête qui dit
+    la plage lue et le total — de quoi lire la suite d'un gros fichier sans le relire. ``room`` : au plus tant de
+    caractères en tout, en lignes entières (une au moins) ; l'en-tête dit alors où la lecture s'arrête."""
+    lines = text.splitlines()
+    total = len(lines)
+    if not total:
+        return phrase("textedit.read_empty", path=path)
+    if offset > total:
+        return phrase("textedit.read_past", path=path, total=total)
+    count = last_line(offset, limit, total) - offset + 1
+    if room:
+        left = room - len(path) - HEADER_ROOM
+        fit = 0
+        for line in lines[offset - 1: offset - 1 + count]:
+            left -= len(line) + NUMBER_ROOM
+            if fit and left < 0:
+                break
+            fit += 1
+        count = fit
+    body, _ = numbered(text, offset, count)
+    return phrase("textedit.read_range", path=path, first=offset, last=offset + count - 1, total=total) + "\n" + body
 
 
 def apply_edits(text: str, edits: Sequence[Edit], reread: str) -> tuple[str, str]:

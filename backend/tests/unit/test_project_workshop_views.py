@@ -25,7 +25,7 @@ from mika.contracts import projects as c
 from mika.contracts import shares as shares_c
 from mika.contracts import social as social_c
 from mika.faculties.projects import links
-from mika.faculties.projects.atelier import VIEWS_SWEEP_US, Views, no_view_words, read_lines, tidy_views
+from mika.faculties.projects.atelier import VIEWS_SWEEP_US, Views, no_view_words, tidy_views
 from mika.faculties.projects.faculty import LINKS_SET, PROJECTS, REFRAMED, written
 from mika.faculties.projects.inspect import GIVES_DOCS, GIVES_FILES, READS_TITLE, gives_words
 from mika.faculties.projects.prompt import VIEW_TREE_SHOWN, _links_section, _texts, _views
@@ -39,6 +39,7 @@ from mika.runtime.tools import ToolContext
 from mika.vocab.access import CLOSE, OWNER, STEER_NO, STEER_READ
 from mika.vocab.episodes import Kind, project_target
 from mika.vocab.phrasebook import phrase
+from mika.vocab.textedit import read_lines
 from tests.fixtures.atelier import Atelier
 from tests.fixtures.mika import befriend, connect
 from tests.unit import test_shares as shares

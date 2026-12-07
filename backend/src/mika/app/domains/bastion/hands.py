@@ -112,6 +112,7 @@ from mika.ports.ssh import (
 from mika.ports.vault import SENT, SSH_KEY, Act, VaultError, VaultPort
 from mika.vocab.episodes import Kind
 from mika.vocab.rights import closeness_of, rights_of
+from mika.vocab.textedit import read_lines
 
 log = logging.getLogger("mika.bastion")
 
@@ -556,8 +557,9 @@ class Hands:
     async def _file(self, order: Order, session: int, machine: Machine, conn: SshConnection, hide: list[str],
                     resolve: Callable[[str], str], screen: Recorder | None, commands: list[int],
                     ready: Callable[[Outcome], None] | None) -> tuple[int | None, bool]:
-        """Lire ou écrire un fichier par SFTP : ce qu'il contient (lu), ou la différence (écrit), masqués ; l'ancien
-        est gardé à côté."""
+        """Lire ou écrire un fichier par SFTP : ce qu'il contient (lu : les lignes demandées, numérotées, dans la
+        place d'une sortie — un gros fichier se lit par morceaux, jamais coupé au milieu), ou la différence (écrit),
+        masqués ; l'ancien est gardé à côté."""
         reading = order.op == OP_READ
         try:
             sent = substitute("" if reading else order.content, resolve)
@@ -577,7 +579,8 @@ class Hands:
                 files = await conn.files()
                 if reading:
                     data = await files.read(order.path, limit=FILE_MAX)
-                    out = masked(data.decode("utf-8", errors="replace"), forms)
+                    out = read_lines(masked(order.path, forms), masked(data.decode("utf-8", errors="replace"), forms),
+                                     order.offset, order.limit, min(order.room or OUTPUT_KEEP, OUTPUT_KEEP))
                 else:
                     written = await files.write(order.path, sent.text.encode(), keep=True, limit=FILE_MAX)
                     old = written.old.decode("utf-8", errors="replace") if written.old is not None else ""

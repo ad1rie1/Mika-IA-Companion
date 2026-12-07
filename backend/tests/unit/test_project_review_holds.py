@@ -21,7 +21,7 @@ import pytest
 
 from mika.contracts import projects as c
 from mika.faculties.projects import milestones, pulls, review, work
-from mika.faculties.projects.atelier import PushArgs, project_push, read_lines
+from mika.faculties.projects.atelier import PushArgs, project_push
 from mika.faculties.projects.faculty import (
     PULL_REQUEST_CAPABILITY,
     REFRAMED,
@@ -42,6 +42,7 @@ from mika.ports.workshop import PULL_MERGED, PULL_OPEN, REVIEW_CHANGES
 from mika.runtime.operations import initial_values, perform
 from mika.vocab.episodes import project_target
 from mika.vocab.phrasebook import phrase
+from mika.vocab.textedit import read_lines
 from tests.unit.test_project_milestones import reach_all
 from tests.unit.test_project_pulls import NO_RUN, URL, _report, _start
 from tests.unit.test_project_reviews import (
@@ -299,7 +300,7 @@ def test_review_tools_read_and_run_in_a_copy_of_the_commit_and_good_needs_a_read
     # le commit épinglé, pas l'arbre : ni le fichier nouveau, ni la ligne pas enregistrée
     assert "carnet.md" in out["listed"] and "brouillon" not in out["listed"]
     assert out["read"] == read_lines("carnet.md", "Jour 1\n", 1, 0) and out["read"].endswith("     1\tJour 1")
-    assert out["from"] == phrase("projects.workshop.read_past", path="carnet.md", total=1)  # ses lignes, pas l'arbre
+    assert out["from"] == phrase("textedit.read_past", path="carnet.md", total=1)  # ses lignes, pas l'arbre
     assert isinstance(out["draft"], ToolResult) and not out["draft"].ok
     assert out["ran"].ok and out["where"] == ([(pid, sha, ("pytest", "-q"))], [], sha)  # rien dans l'atelier
     assert not out["unread"].ok and not out["unread"].ends and "sans diff lu" in out["unread"].content

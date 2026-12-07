@@ -271,7 +271,8 @@ def order_of(args: Mapping[str, Any], approved: bool, by: str, timeout_s: float,
                  steps=_steps(args), via_session=rt.arg_int(args, "via_session"), jump=rt.arg_int(args, "jump"),
                  refs=_refs(args), sensitive=tuple(str(x) for x in (args.get("sensitive") or ())),
                  granted_by=by, grant=grant, approved=approved, timeout_s=timeout_s,
-                 background=bool(args.get("background")))
+                 background=bool(args.get("background")), offset=max(1, rt.arg_int(args, "offset")),
+                 limit=rt.arg_int(args, "limit"), room=rt.arg_int(args, "room"))
 
 
 def result_text(ok: bool, refused: str, session: int, commands: Sequence[int], exit_status: int | None,

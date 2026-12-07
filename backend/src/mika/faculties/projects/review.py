@@ -54,7 +54,6 @@ from mika.faculties.projects.atelier import (
     RunArgs,
     open_views,
     program_time_left,
-    read_lines,
     view_target,
     ws_list,
     ws_read,
@@ -91,6 +90,7 @@ from mika.kernel.text import clipped
 from mika.ports.workshop import UNREADABLE, OutsideWorkshop, describe
 from mika.vocab.episodes import REVIEW, Kind, Role, project_of
 from mika.vocab.phrasebook import family, phrase
+from mika.vocab.textedit import read_lines
 
 #: son lot d'outils : le seul que son candidat demande (``work.py``) — rien qui écrit n'y est
 BUNDLE = "project_review"

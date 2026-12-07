@@ -120,7 +120,7 @@ from mika.ports.workshop import (
 )
 from mika.vocab.episodes import PROJECT_KINDS, Kind, project_of, project_target
 from mika.vocab.phrasebook import family, phrase
-from mika.vocab.textedit import EDITS_MAX, Edit, around, last_line, numbered, spans_in
+from mika.vocab.textedit import EDITS_MAX, Edit, around, read_lines, spans_in
 
 BUNDLE = "workshop"
 RUNS = list(PROJECT_KINDS)
@@ -378,18 +378,6 @@ async def ws_read(args: ReadArgs, ctx: Any) -> Any:
     except (OutsideWorkshop, FileNotFoundError) as exc:
         return ToolResult(ok=False, content=phrase("projects.workshop.refused", error=exc))
     return read_lines(args.path, text, args.offset, args.limit)
-
-
-def read_lines(path: str, text: str, offset: int, limit: int) -> str:
-    """Un fichier lu par ``ws_read`` : ses lignes numérotées, de ``offset`` pour ``limit`` lignes (ADR 0344), sous
-    un en-tête qui dit la plage lue et le total — de quoi lire la suite d'un gros fichier sans le relire."""
-    body, total = numbered(text, offset, limit)
-    if not total:
-        return phrase("projects.workshop.read_empty", path=path)
-    if offset > total:
-        return phrase("projects.workshop.read_past", path=path, total=total)
-    return phrase("projects.workshop.read_range", path=path, first=offset, last=last_line(offset, limit, total),
-                  total=total) + "\n" + body
 
 
 @PROJECTS.tool("ws_search", description=phrase("projects.workshop.search"), label=phrase("projects.workshop.search_label"), args=SearchArgs, bundle=BUNDLE, episodes=WORKING, here=holds)

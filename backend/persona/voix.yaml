@@ -5734,10 +5734,6 @@ projects:
     read_path: le fichier à lire, relatif au dossier du projet
     read_offset: la première ligne à lire (1 par défaut)
     read_limit: "combien de lignes au plus (0 ou rien : 2 000)"
-    # l'en-tête d'une lecture. {path} : le fichier ; {first}, {last} : les lignes lues ; {total} : combien en tout
-    read_range: "{path}, lignes {first} à {last} sur {total} :"
-    read_empty: "{path} est vide."
-    read_past: "{path} n'a que {total} lignes : rien à partir de là."
     search: >-
       Chercher un texte dans les fichiers du projet, nouveaux compris (jamais .venv, node_modules, les caches ni ce
       que git ignore) : chaque ligne trouvée, « chemin:ligne:texte ». Plus rapide que de lire fichier par fichier,
@@ -9452,8 +9448,9 @@ bastion:
       label: Lancer une commande sur un de tes serveurs
     read:
       description: >-
-        Lire un fichier d'une machine par SFTP (path : son chemin), sur ton accord ou seule selon ton niveau ; ce
-        qu'il contient revient borné, les secrets masqués.
+        Lire un fichier d'une machine par SFTP (path : son chemin), sur ton accord ou seule selon ton niveau : ses
+        lignes numérotées, les secrets masqués, sous un en-tête qui dit lesquelles et combien en tout. Un gros
+        fichier se lit par morceaux (offset : la première ligne, limit : combien).
       label: Lire un fichier sur un de tes serveurs
     write:
       description: >-
@@ -9512,6 +9509,8 @@ bastion:
       background: "la lancer en arrière-plan : ce qu'elle donne se relira dans l'historique de la machine"
       timeout: "au bout de combien de secondes l'arrêter (rien : le délai par défaut ; jamais plus que le délai réglé sur le serveur)"
       path: le chemin du fichier sur la machine
+      offset: "la première ligne à lire (1 par défaut)"
+      limit: "combien de lignes au plus (rien : autant que la place en tient, 2 000 au plus)"
       content: "le contenu entier du fichier (une référence ⟦coffre:<clé>⟧ s'y remplace)"
       procedure: "la procédure : son numéro ou son nom"
       name: le nom de la procédure (« Mettre à jour les paquets »)
@@ -10034,6 +10033,10 @@ textedit:
   missing: "la retouche n° {n} ne trouve pas son fragment (qui commence par « {start} ») — relis le fichier ({read})"
   # {count} : combien de fois ; {lines} : à quelles lignes (les premières)
   many: "le fragment de la retouche n° {n} se trouve {count} fois (lignes {lines}) : allonge-le, ou replace_all"
+  # l'en-tête d'une lecture par lignes. {path} : le fichier ; {first}, {last} : les lignes lues ; {total} : combien
+  read_range: "{path}, lignes {first} à {last} sur {total} :"
+  read_empty: "{path} est vide."
+  read_past: "{path} n'a que {total} lignes : rien à partir de là."
 
 runtime:
   tools:

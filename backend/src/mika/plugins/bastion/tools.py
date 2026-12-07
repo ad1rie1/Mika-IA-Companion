@@ -111,6 +111,11 @@ FLOOR = KEEP_FLOORS["prive"]
 #: ce qu'on accepte au plus d'un contenu à écrire, d'une entrée standard
 CONTENT_MAX = 200_000
 STDIN_MAX = 20_000
+#: une lecture de fichier par lignes : combien de lignes au plus d'un coup (ADR 0344)
+READ_LIMIT_MAX = 5000
+#: la marge d'une lecture sur la place d'une sortie : l'exécutant l'y découpe déjà, en-tête compris et en lignes
+#: entières ; le remasquage peut l'allonger un peu, sans qu'elle soit coupée au milieu pour autant
+READ_HEAD_ROOM = 200
 SHARE_WORDS = dict(SHARES)
 
 
@@ -321,6 +326,9 @@ class _Act:
     session: int = 0
     background: bool = False
     timeout_s: int = 0
+    #: une lecture par lignes (``server_read``) : la première, et combien (0 : autant que la place le permet)
+    offset: int = 1
+    limit: int = 0
 
 
 def _pick_account(desk: _Desk, machine: Machine, wanted: str) -> Account | ToolResult:
@@ -490,6 +498,7 @@ async def _propose_act(desk: _Desk, h: Here, act: _Act) -> ToolResult:
         "content": act.content, "procedure": act.procedure, "name": act.name, "steps": list(act.steps),
         "via_session": via, "jump": jump, "refs": pairs, "sensitive": list(hits), "granted": by_grant,
         "background": act.background, "timeout_s": int(timeout),
+        **({"offset": act.offset, "limit": act.limit, "room": p.shown_chars} if act.op == OP_READ else {}),
         "origin": ON_SESSION if via else (PRO if pro else CHAT),
         "request": f"{ctx.episode_id}:{ctx.call_key or ctx.call_id}"}
     if approval:
@@ -506,12 +515,12 @@ async def _propose_act(desk: _Desk, h: Here, act: _Act) -> ToolResult:
     proposal = commit.seqs[-1]
     if not approval:
         done = await ctx.until(lambda f: _settled(f, proposal), timeout + WAIT_MARGIN_S)
-        return _came_back(desk, (done or ctx.mind.frame()).state(OWNER).requests.get(proposal), m)
+        return _came_back(desk, (done or ctx.mind.frame()).state(OWNER).requests.get(proposal), m, act)
     if pro and decider == desk.target:  # en mode pro, la personne regarde son travail : elle attend (ADR 0165)
         wait = (payload[rt.EXPIRES] - frame.now) / US + rt.EXPIRY_GRACE_S + timeout + WAIT_MARGIN_S
         done = await ctx.until(lambda f: _settled(f, proposal), wait)
         if done is not None:
-            return _came_back(desk, done.state(OWNER).requests.get(proposal), m)
+            return _came_back(desk, done.state(OWNER).requests.get(proposal), m, act)
     who = phrase("bastion.tools.act.by_you") if decider == desk.target \
         else phrase("bastion.tools.act.by_owner", name=name_of(frame, m.owner))
     if hits:
@@ -545,9 +554,9 @@ def outcome_lines(store: Any, req: Request, limit: int, mask: Any = for_model) -
     return lines
 
 
-def _came_back(desk: _Desk, req: Request | None, m: Machine) -> ToolResult:
+def _came_back(desk: _Desk, req: Request | None, m: Machine, act: _Act | None = None) -> ToolResult:
     """Ce qu'est devenu un acte attendu dans la boucle : ce qu'il a donné, ou pourquoi il n'a pas abouti. Son message
-    suivant l'emporte comme dit (``bastion:<proposition>``)."""
+    suivant l'emporte comme dit (``bastion:<proposition>``). Un fichier lu (``act``) revient par lignes."""
     if req is None or req.status not in rt.FINAL:
         return ToolResult(content=phrase("bastion.tools.act.still_running", machine=_name(m)), proof=True)
     told = (f"{PROVENANCE}{req.proposal}",)
@@ -556,14 +565,31 @@ def _came_back(desk: _Desk, req: Request | None, m: Machine) -> ToolResult:
             return ToolResult(content=phrase("bastion.tools.act.background", machine=_name(m), n=req.command),
                               proof=True, provenance=told)
         lines = [phrase("bastion.tools.act.done", machine=_name(m), session=req.session)]
-        lines += outcome_lines(desk.store, req, params_of(desk.frame).shown_chars,
-                               masker_of(desk.hands, m, (desk.person, req.person)))
+        mask = masker_of(desk.hands, m, (desk.person, req.person))
+        if act is not None and act.op == OP_READ:
+            lines += read_back(desk.store, req, params_of(desk.frame).shown_chars, mask)
+        else:
+            lines += outcome_lines(desk.store, req, params_of(desk.frame).shown_chars, mask)
         return ToolResult(content="\n".join(lines), proof=True, floor=FLOOR, provenance=told)
     if req.status == rt.FAILED:
         return ToolResult(ok=False, content=failed_words(desk.store, req, m), provenance=told)
     if req.status == rt.EXPIRED:
         return ToolResult(ok=False, content=phrase("bastion.tools.act.expired", machine=_name(m)), provenance=told)
     return ToolResult(ok=False, content=phrase("bastion.tools.act.refused", machine=_name(m)), provenance=told)
+
+
+def read_back(store: Any, req: Request, room: int, mask: Any = for_model) -> list[str]:
+    """Un fichier lu (``server_read``, ADR 0344) : sa seule lecture, telle que l'exécutant l'a découpée — les lignes
+    demandées, numérotées, en lignes entières dans la place d'une sortie, sous un en-tête qui dit la plage lue et le
+    total, de quoi lire la suite. Même rebondie dans une session où d'autres commandes ont tourné, elle a toute la
+    place. Une lecture en échec, ou introuvable : ce qu'a donné l'acte."""
+    rows = [r for r in store.commands(session=req.session, limit=STEPS_MAX + 1) if r.id == req.command] \
+        if req.session and req.command else []
+    if not rows or rows[0].exit_status != 0 or not rows[0].output.strip():
+        return outcome_lines(store, req, room, mask)
+    r = rows[0]
+    return [phrase("bastion.tools.act.command", text=inert(mask(r.text), 400), code="0", n=r.id),
+            visible(bounded(mask(r.output), room + READ_HEAD_ROOM))]
 
 
 def failed_words(store: Any, req: Request, m: Machine) -> str:
@@ -605,6 +631,8 @@ async def server_run(args: RunArgs, ctx: Any) -> Any:
 class ReadArgs(BaseModel):
     machine: str = Field(min_length=1, max_length=200, description=phrase("bastion.tools.args.machine"))
     path: str = Field(min_length=1, max_length=1000, description=phrase("bastion.tools.args.path"))
+    offset: int = Field(default=1, ge=1, description=phrase("bastion.tools.args.offset"))
+    limit: int = Field(default=0, ge=0, le=READ_LIMIT_MAX, description=phrase("bastion.tools.args.limit"))
     account: str = Field(default="", max_length=USER_MAX, description=phrase("bastion.tools.args.account"))
     session: int = Field(default=0, ge=0, description=phrase("bastion.tools.args.session"))
 
@@ -620,7 +648,7 @@ async def server_read(args: ReadArgs, ctx: Any) -> Any:
     if isinstance(h, ToolResult):
         return h
     return await _propose_act(desk, h, _Act(OP_READ, account=args.account, path=args.path.strip(),
-                                            session=args.session))
+                                            session=args.session, offset=args.offset, limit=args.limit))
 
 
 class WriteArgs(BaseModel):
