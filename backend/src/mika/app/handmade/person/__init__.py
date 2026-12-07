@@ -92,7 +92,7 @@ from mika.inspector.pages.accounts import rights_url
 from mika.inspector.pages.subjects import subject_url
 from mika.inspector.ui import PREFIX, UI, Overview, env, secure
 from mika.kernel.clock import DAY, US
-from mika.kernel.inspect import Fields, Head, Note, Section, Table, num_fr, pct_fr, plural
+from mika.kernel.inspect import Fields, Head, Note, Ref, Section, Table, num_fr, pct_fr, plural
 from mika.runtime.boundary import Failed, call
 from mika.vocab import affect as A
 from mika.vocab import privacy
@@ -346,7 +346,10 @@ def knows(look: Look, who: Who) -> dict[str, Any]:
     frame, now, person = look.frame, look.now, who.person
     v = memory_c.KNOWLEDGE
     about = memory_c.concerning(v, who.keys)
-    beliefs = _known(look, (v.c.kind == memory_c.BELIEF, v.c.status == memory_c.ACTIVE_STATUS, about), SHOWN)
+    # une phrase, un seul endroit (ADR 0358) : une croyance qui dit un lien de son entourage se lit dans « L'entourage »
+    tied = tuple(circle_said(look, person)[0])
+    beliefs = _known(look, (v.c.kind == memory_c.BELIEF, v.c.status == memory_c.ACTIVE_STATUS, about,
+                            *((v.c.id.not_in(tied),) if tied else ())), SHOWN)
     souvenirs = _known(look, (v.c.kind == memory_c.EPISODE_MEMORY, v.c.status == memory_c.ACTIVE_STATUS, about,
                               or_(v.c.origin.is_(None), v.c.origin != memory_c.LIED)), SHOWN)
     lies = _known(look, (v.c.kind == memory_c.EPISODE_MEMORY, v.c.origin == memory_c.LIED, about), SHOWN)
@@ -472,25 +475,29 @@ def pending(look: Look, who: Who) -> dict[str, Any]:
 # ── son entourage ──
 
 
-#: les liens relus du graphe pour l'entourage de quelqu'un, au plus
+#: les liens relus du graphe pour l'entourage de quelqu'un, au plus ; les entrées qu'elle en montre
 CIRCLE_READ = 512
+CIRCLE_SHOWN = 12
+#: ce que quelqu'un est pour elle se dit en tête d'une entrée dès qu'un lien existe (« pas encore de lien » se tait)
+BONDS = (social_c.ACQUAINTANCE, social_c.FRIEND, social_c.CLOSE)
 
 
-def circle(look: Look, who: Who) -> dict[str, Any]:
-    """L'entourage de quelqu'un (ADR 0357) : les liens qu'on lui a racontés qui touchent l'une de ses clés du registre
-    (``identity.KEYS`` : un nom qu'on lui a relié, une clé du téléphone comptent), qu'elle en soit le sujet ou
-    l'autre, lus dans le graphe durable (l'état de ``social`` n'en est qu'un cache de travail) et tant que sa mémoire
-    tient encore la croyance d'où ils viennent ; qui est à l'autre bout se lit par le registre aussi
-    (``identity.KNOWN``) — montrer n'ouvre rien. Un lien entre deux de ses propres clés ne fait pas d'elle son
-    entourage."""
-    frame, person = look.frame, who.person
+def circle_said(look: Look, person: str) -> tuple[dict[int, dict[str, list[str]]], set[int]]:
+    """Les croyances qui disent un lien de l'entourage de quelqu'un : pour chacune, qui elle relie à la personne et
+    les mots du lien ; et celles qui disent une famille ou un couple. Un lien touche l'une de ses clés du registre
+    (``identity.KEYS`` : un nom qu'on lui a relié, une clé du téléphone comptent), qu'elle en soit le sujet ou l'autre.
+    Il se lit dans le graphe durable (l'état de ``social`` n'en est qu'un cache de travail), tant que sa mémoire tient
+    encore la croyance d'où il vient ; qui est à l'autre bout se lit par le registre aussi (``identity.KNOWN``). Un
+    lien entre deux de ses propres clés ne fait pas d'elle son entourage."""
+    frame = look.frame
     mine = {person, *(frame.get(identity_c.KEYS(person)) or ())}
     t, v = social_c.relations_table(), memory_c.KNOWLEDGE
     held = select(v.c.id).where(v.c.status == memory_c.ACTIVE_STATUS)
     rows = _query(look, social_c.links_touching(mine).where(t.c.item.in_(held))
                   .order_by(t.c.item.desc(), t.c.subject, t.c.key).limit(CIRCLE_READ))
-    kinds: dict[str, list[str]] = defaultdict(list)
-    for subject, _item, payload in rows:
+    said: dict[int, dict[str, list[str]]] = {}
+    defining: set[int] = set()
+    for subject, item, payload in rows:
         rel = social_c.known_relation(payload)
         end = rel.other if subject in mine else subject
         other = frame.get(identity_c.KNOWN(end)) or end
@@ -501,19 +508,32 @@ def circle(look: Look, who: Who) -> dict[str, Any]:
             word += f" ({RELATION_STATUS_FR[rel.status]})"
         if rel.secret:
             word += " · secret"
-        if word and word not in kinds[other]:
-            kinds[other].append(word)
-    # qui a dit lui-même son lien avec elle (``social.TIES``, lu par le verdict) se range sous la même personne du
-    # registre que ses liens : jamais deux lignes pour quelqu'un
-    tied = [frame.get(identity_c.KNOWN(k)) or k for k in frame.get(social_c.TIES(person)) or ()]
-    people = []
-    for other in dict.fromkeys((*tied, *kinds)):
-        if other == person or other in mine:
-            continue
-        closeness = frame.get(social_c.CLOSENESS(other)) if is_identifiable(other) else ""
-        people.append({"name": look.name(other), "href": look.href(other), "kinds": kinds.get(other, []),
-                       "closeness": CLOSENESS_FR.get(closeness, "") if closeness else ""})
-    return {"people": people[:12], "more": max(0, len(people) - 12)}
+        words = said.setdefault(int(item), {}).setdefault(other, [])
+        if word and word not in words:
+            words.append(word)
+        if rel.kind in social_c.DEFINING:
+            defining.add(int(item))
+    return said, defining
+
+
+def circle(look: Look, who: Who) -> dict[str, Any]:
+    """L'entourage de quelqu'un (ADR 0357, 0358) : une entrée par croyance qui dit un lien (``circle_said``) — un lien
+    n'a pas de mots à lui. En tête d'une entrée, qui la phrase relie à la personne, la sorte du lien, et ce que
+    quelqu'un est pour elle quand elle le connaît ; dessous ses mots, comme sa mémoire les montre (``_item``), et où
+    la lire. Famille et couple d'abord, puis la plus récente. Montrer n'ouvre rien."""
+    frame = look.frame
+    said, defining = circle_said(look, who.person)
+    beliefs = _known(look, (memory_c.KNOWLEDGE.c.id.in_(tuple(said)),), len(said)) if said else []
+    beliefs.sort(key=lambda k: (k.id not in defining, -k.born_at, -k.id))
+    entries = []
+    for k in beliefs[:CIRCLE_SHOWN]:
+        people = []
+        for other, words in said[k.id].items():
+            closeness = frame.get(social_c.CLOSENESS(other)) if is_identifiable(other) else ""
+            people.append({"name": look.name(other), "href": look.href(other), "kinds": words,
+                           "closeness": CLOSENESS_FR.get(closeness, "") if closeness in BONDS else ""})
+        entries.append({**_item(look, k), "people": people, "href": render.href(Ref("event", str(k.id), ""))})
+    return {"entries": entries, "count": len(beliefs), "more": max(0, len(beliefs) - CIRCLE_SHOWN)}
 
 
 # ── ses comptes : ses boîtes, ses comptes Teams, ses services, ses partages ──

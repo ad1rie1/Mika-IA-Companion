@@ -55,7 +55,7 @@
 .person-steps time { margin-right: 6px; color: var(--muted); font-size: 12px; }
 
 /* Ce qu'elle sait, ce qu'elle lit, ce qui reste en suspens. */
-.person-life, .person-known, .person-pending, .person-circle { margin: 0; padding: 0; list-style: none; }
+.person-life, .person-known, .person-pending { margin: 0; padding: 0; list-style: none; }
 .person-life { display: grid; gap: 12px; }
 .person-life li { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 12px; }
 .person-life time { color: var(--accent); font-size: 12.5px; font-weight: 600; }
@@ -78,7 +78,17 @@
 .person-pending li.tone-danger > div > p:first-child { color: var(--danger); }
 .person-pending li.tone-ok > div > p:first-child { color: var(--ok); }
 .person-pending li.tone-thought > div > p:first-child { font-family: var(--display); font-style: italic; }
-.person-circle { display: grid; gap: 7px; }
+
+/* Son entourage (ADR 0358) : une entrée par croyance qui dit un lien, en colonnes (`person-entries dense` de base.css).
+   En tête, qui la phrase relie à la personne et la sorte du lien ; dessous ses mots. */
+.person-circle-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin: 0; font-size: 14px; }
+.person-circle-one { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
+.person-circle-one b { font-weight: 600; overflow-wrap: anywhere; }
+.person-circle-one .now-muted { font-size: 12.5px; }
+.person-circle .person-entry-text { color: var(--text); }
+/* en colonnes, une entrée plus courte que sa voisine part du haut */
+.person-circle > li { align-content: start; }
+.person-circle-note { margin-top: 14px; max-width: 110ch; line-height: 1.5; }
 
 /* ── Écrans plus étroits ──────────────────────────────────────────────── */
 @media (max-width: 1000px) {

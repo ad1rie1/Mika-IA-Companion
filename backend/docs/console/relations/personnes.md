@@ -39,7 +39,10 @@ qui lui parle, la fiche d'un contact qu'elle connaît de loin.
 - **Vue d'ensemble** : ce qu'elle ressent envers elle, leur histoire, ce qu'elle sait d'elle, ce qui reste en suspens ;
   ce qu'elle résume (Synthèse, Lien, Ce qu'elle devine, Affect, Pensées) est sous « Le détail ». Son entourage
   (ADR 0357) se lit dans le graphe durable des liens, par toutes ses clés du registre et dans les deux sens, tant que
-  sa mémoire tient la croyance d'où vient le lien ; qui est à l'autre bout se lit par le registre aussi.
+  sa mémoire tient la croyance d'où vient le lien ; qui est à l'autre bout se lit par le registre aussi. La carte
+  (ADR 0358), en pleine largeur sous les deux colonnes, a une entrée par croyance qui dit un lien : en tête qui la
+  phrase relie à la personne et la sorte du lien, dessous ses mots, qui l'a dite et où la lire ; famille et couple
+  d'abord, douze entrées au plus. Une croyance qui s'y montre ne se répète pas dans « Ce qu'elle croit ».
 - **Échanges** (`app/handmade/exchanges.py`, ADR 0241) : une conversation à la fois, la leur ou un fil de travail du
   mode pro (`?travail=<fil>`).
 - **Fichiers** (`app/handmade/person/files.py`, ADR 0179) : ce qu'elle a reçu d'elle (ADR 0106) et ce qu'elle lui a

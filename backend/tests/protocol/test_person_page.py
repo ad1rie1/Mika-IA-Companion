@@ -370,6 +370,28 @@ def test_one_message_read_and_one_day_of_contact_are_said_in_the_singular(world)
     assert "1 jour de contact" in felt and "jour(s)" not in felt
 
 
+def entourage(client) -> list[dict]:
+    """Les entrées de la carte « L'entourage » : qui chacune relie à la personne (nom en minuscules → sortes), sa
+    phrase, son pied (qui l'a dite, sa sensibilité, quand) et l'adresse de la croyance."""
+    text = html.unescape(client.get(PAGE).text)
+    found = re.search(r'<ul class="person-entries dense person-circle">(.*?)</ul>', text, re.S)
+    entries = []
+    for li in re.findall(r"<li>(.*?)</li>", found.group(1), re.S) if found else ():
+        people = {name.strip().lower(): re.findall(r'<span class="now-tag">([^<]+)</span>', rest)
+                  for name, rest in re.findall(r'<span class="person-circle-one">.*?<b>([^<]+)</b>(.*?)</span>(?=<span '
+                                               r'class="person-circle-one">|</p>)', li, re.S)}
+        entries.append({"people": people,
+                        "text": re.search(r'<div class="person-entry-text">(.*?)</div>', li, re.S).group(1).strip(),
+                        "foot": re.sub(r"<[^>]+>", "", re.search(r'<p class="person-entry-facts">(.*?)</p>', li,
+                                                                 re.S).group(1)),
+                        "href": re.search(r'<a href="([^"]+)">La croyance', li).group(1)})
+    return entries
+
+
+def in_her_circle(client) -> set[str]:
+    return {name for e in entourage(client) for name in e["people"]}
+
+
 def test_her_circle_follows_the_registry_and_reads_a_tie_both_ways(world):  # noqa: F811
     """L'entourage d'une personne (ADR 0357) : un lien qu'on a raconté d'elle sous un nom qu'on lui a relié compte,
     et un lien dont elle est l'autre bout aussi. Avant, la carte ne lisait que les liens rangés sous sa clé exacte,
@@ -394,12 +416,79 @@ def test_her_circle_follows_the_registry_and_reads_a_tie_both_ways(world):  # no
             tie("Adri, c'est Adrien.", told, "user_1", "acquaintance", lea)],
             emitter="memory", origin=Origin.GENESIS, correlation="test-entourage")
     client.portal.call(go)
-    text = html.unescape(client.get(PAGE).text)
-    circle = re.search(r'<ul class="person-circle">.*?</ul>', text, re.S).group()
-    people = dict(re.findall(r"<li>(?:<a [^>]*>)?([^<]+)(?:</a>)?((?: <span class=\"now-tag\">[^<]+</span>)*)", circle))
-    assert {name.strip().lower() for name in people} == {"hugo", "lea", "karim"}, people
-    words = {name.strip().lower(): re.findall(r">([^<]+)</span>", tags) for name, tags in people.items()}
-    assert words == {"hugo": ["famille"], "lea": ["amitié"], "karim": ["travail"]}
+    entries = entourage(client)
+    assert {e["text"]: e["people"] for e in entries} == {
+        "Adrien a un fils, Hugo.": {"hugo": ["famille"]}, "Léa est une amie d'Adrien.": {"lea": ["amitié"]},
+        "Adri travaille avec Karim.": {"karim": ["travail"]}}, entries
+
+
+def said(text, by, *ties, **more):
+    """Une croyance dite par ``by``, et les liens qu'elle dit : ``(sujet, autre, sorte, état)``."""
+    return memory_c.BELIEVED.draft(
+        text=Content.of(text), about=tuple(dict.fromkeys(k for tie in ties for k in tie[:2])), told_by=(by,),
+        relations=tuple(memory_c.Relation(subject=subject, other=other, kind=kind, status=status)
+                        for subject, other, kind, status in ties), **more)
+
+
+def test_her_circle_is_one_entry_per_belief_that_says_a_tie(world):  # noqa: F811
+    """L'entourage se montre par la croyance qui dit le lien (ADR 0358), pas par personne : une phrase qui relie deux
+    personnes à elle fait une entrée, les deux en tête ; quelqu'un que trois phrases relient à elle paraît trois fois,
+    chaque fois sous ses mots ; famille et couple d'abord, puis la plus récente ; chaque entrée dit qui l'a dite, ce
+    qu'elle a de secret, et mène à la croyance."""
+    client, live, _ = world
+    bootstrap(client)
+    hugo, lea, karim = (f"name:salon:{n}" for n in ("hugo", "lea", "karim"))
+    asso, son = "Adrien connaît Karim et Léa par l'asso de jeux.", "Adrien a un fils, Hugo."
+    ex, draws = "Léa et Adrien ont été ensemble deux ans.", "Léa dessine le jeu d'Adrien."
+    tea = "Adrien préfère le thé au café."  # une croyance qui ne dit aucun lien
+
+    async def go():
+        for belief in (
+                said(asso, "user_1", ("user_1", karim, "acquaintance", "active"),
+                     ("user_1", lea, "acquaintance", "active")),
+                said(son, "user_1", ("user_1", hugo, "family", "active")),
+                said(ex, lea, (lea, "user_1", "partner", "ended")),
+                said(draws, "user_1", (lea, "user_1", "colleague", "active"), secret=True),
+                memory_c.BELIEVED.draft(text=Content.of(tea), about=("user_1",), told_by=("user_1",))):
+            await live.kernel.mind.append([belief], emitter="memory", origin=Origin.GENESIS,
+                                          correlation="test-entourage")
+    client.portal.call(go)
+    entries = entourage(client)
+    assert [e["text"] for e in entries] == [ex, son, draws, asso], "famille et couple d'abord, puis la plus récente"
+    assert [e["people"] for e in entries] == [
+        {"lea": ["en couple (fini)"]}, {"hugo": ["famille"]}, {"lea": ["travail · secret"]},
+        {"karim": ["connaissance"], "lea": ["connaissance"]}]
+    feet = {e["text"]: e["foot"].lower() for e in entries}
+    assert all("dit par" in foot and "quand" in foot for foot in feet.values()), feet
+    assert "lea" in feet[ex] and "secret" in feet[draws] and "secret" not in feet[son]
+    assert len({e["href"] for e in entries}) == 4
+    assert all(re.fullmatch(r"/admin/evenement/\d+", e["href"]) for e in entries), entries
+    assert draws in html.unescape(client.get(entries[2]["href"]).text), "le lien mène à la croyance"
+    page = html.unescape(client.get(PAGE).text)
+    card = page[page.index('aria-labelledby="person-circle-title"'):page.index('aria-labelledby="person-thread-title"')]
+    assert '<span class="person-count now-num">4</span>' in card and "et 1 autre" not in card
+    # une phrase, un seul endroit : ce qui dit un lien ne se répète pas dans « Ce qu'elle croit », le reste y demeure
+    above = page[:page.index('aria-labelledby="person-circle-title"')]
+    assert tea in above and tea not in card and not any(text in above for text in (asso, son, ex, draws))
+    # la carte quitte la colonne de droite : en pleine largeur, entre les deux colonnes et leurs derniers mots
+    assert page.index('id="person-pending-title"') < page.index('id="person-circle-title"') \
+        < page.index('id="person-thread-title"')
+
+
+def test_her_circle_shows_twelve_entries_and_counts_the_rest(world):  # noqa: F811
+    """Douze entrées au plus, et le compte du reste (ADR 0358) : la carte tient dans un écran."""
+    client, live, _ = world
+    bootstrap(client)
+
+    async def go():
+        await live.kernel.mind.append(
+            [said(f"Adrien joue avec Ami{i} le jeudi.", "user_1", ("user_1", f"name:salon:ami{i}", "friend", "active"))
+             for i in range(14)], emitter="memory", origin=Origin.GENESIS, correlation="test-entourage")
+    client.portal.call(go)
+    assert len(entourage(client)) == person.CIRCLE_SHOWN == 12
+    page = html.unescape(client.get(PAGE).text)
+    card = page[page.index('aria-labelledby="person-circle-title"'):page.index('aria-labelledby="person-thread-title"')]
+    assert '<span class="person-count now-num">14</span>' in card and "et 2 autres" in card
 
 
 def test_her_circle_drops_a_tie_whose_belief_was_denied(world):  # noqa: F811
@@ -414,11 +503,6 @@ def test_her_circle_drops_a_tie_whose_belief_was_denied(world):  # noqa: F811
                                        relations=(memory_c.Relation(subject="user_1", other=other, kind=kind,
                                                                     status="active"),))
 
-    def circle() -> str:
-        text = html.unescape(client.get(PAGE).text)
-        found = re.search(r'<ul class="person-circle">.*?</ul>', text, re.S)
-        return found.group().lower() if found else ""
-
     async def learn():
         await live.kernel.mind.append([tie("Adrien a un fils, Hugo.", hugo, "family"),
                                        tie("Adrien travaille avec Karim.", karim, "colleague")],
@@ -431,9 +515,9 @@ def test_her_circle_drops_a_tie_whose_belief_was_denied(world):  # noqa: F811
                                       origin=Origin.GENESIS, correlation="test-entourage")
 
     client.portal.call(learn)
-    assert "hugo" in circle() and "karim" in circle()
+    assert in_her_circle(client) == {"hugo", "karim"}
     client.portal.call(deny)
-    assert "hugo" in circle() and "karim" not in circle()
+    assert in_her_circle(client) == {"hugo"}
 
 
 def test_her_circle_leaves_out_a_tie_whose_belief_is_no_longer_held(world):  # noqa: F811
@@ -445,11 +529,6 @@ def test_her_circle_leaves_out_a_tie_whose_belief_is_no_longer_held(world):  # n
     hugo, karim = "name:salon:hugo", "name:salon:karim"
     t = social_c.relations_table()
     works = memory_c.Relation(subject="user_1", other=karim, kind="colleague", status="active")
-
-    def circle() -> str:
-        text = html.unescape(client.get(PAGE).text)
-        found = re.search(r'<ul class="person-circle">.*?</ul>', text, re.S)
-        return found.group().lower() if found else ""
 
     def tied_to(other: str) -> list[int]:
         return [int(i) for (i,) in live.kernel.mind.store.query_mind(select(t.c.item).where(t.c.other == other))]
@@ -473,7 +552,7 @@ def test_her_circle_leaves_out_a_tie_whose_belief_is_no_longer_held(world):  # n
 
     client.portal.call(learn)
     (old,) = tied_to(karim)
-    assert "karim" in circle()
+    assert "karim" in in_her_circle(client)
     client.portal.call(replace_then_retell, old)
     assert tied_to(karim) == [old], "le graphe a repris le lien, sous la croyance remplacée"
-    assert "hugo" in circle() and "karim" not in circle()
+    assert in_her_circle(client) == {"hugo"}

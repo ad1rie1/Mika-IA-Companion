@@ -32,6 +32,29 @@ async def inner(kernel) -> None:
         about=("user_1",), origin=m.INFERRED, confidence=0.4, sources=refs)])
     await emit("memory", [m.BELIEVED.draft(text=Content.of("Adrien préfère un programme de stream court, avec des questions à la fin."),
         about=("user_1",), origin=m.TOLD, source="user_1", confidence=0.9, sources=refs, replaces=belief.seqs[0])])
+    # son entourage (ADR 0358) : des croyances qui disent un lien — une phrase qui relie deux personnes à quelqu'un,
+    # quelqu'un que deux phrases lui relient, un lien fini, un lien dit par l'autre bout, un autre gardé secret
+    hugo, clara, karim, lea = (f"name:user_1:{name}" for name in ("hugo", "clara", "karim", "lea"))
+
+    def tie(subject, other, kind, status="active"):
+        return m.Relation(subject=subject, other=other, kind=kind, status=status)
+
+    await emit("memory", [
+        m.BELIEVED.draft(text=Content.of("Adrien connaît Karim et Léa par l’asso de jeux de société où il va le jeudi soir."),
+            about=("user_1", karim, lea), told_by=("user_1",), sources=refs,
+            relations=(tie("user_1", karim, "acquaintance"), tie("user_1", lea, "acquaintance"))),
+        m.BELIEVED.draft(text=Content.of("Hugo est le fils d’Adrien, il a 7 ans ; sa mère s’appelle Clara."),
+            about=("user_1", hugo, clara), told_by=("user_1",), sources=refs, sensitivity=2,
+            relations=(tie("user_1", hugo, "family"), tie(clara, hugo, "family"))),
+        m.BELIEVED.draft(text=Content.of("Adrien et Clara sont séparés depuis deux ans ; Hugo est chez lui un week-end sur deux."),
+            about=("user_1", clara, hugo), told_by=("user_1",), sources=refs, sensitivity=2,
+            relations=(tie("user_1", clara, "partner", "ended"),)),
+        m.BELIEVED.draft(text=Content.of("Béa et Adrien sont amis depuis le lycée."), about=("user_2", "user_1"),
+            told_by=("user_2",), relations=(tie("user_2", "user_1", "friend"),)),
+        m.BELIEVED.draft(text=Content.of("Béa dessine les personnages du nouveau jeu d’Adrien."), about=("user_2", "user_1"),
+            told_by=("user_1",), sources=refs, sensitivity=3, secret=True,
+            relations=(tie("user_2", "user_1", "colleague"),)),
+    ])
     promises = await emit("memory", [
         m.PROMISE_NOTICED.draft(text=Content.of("Relire le programme du stream avec Adrien."), to="user_1", due=now + DAY, sources=refs),
         m.PROMISE_NOTICED.draft(text=Content.of("Préparer une première liste de sujets pour Adrien."), to="user_1", sources=refs),
