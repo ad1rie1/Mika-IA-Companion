@@ -12,7 +12,8 @@ Ce n'est pas le dépôt de l'atelier : enregistrer une page n'est pas un commit.
   son espace — le navigateur ou l'application (``web``) ; un outil, par MCP, au nom d'une personne (``mcp`` ;
   ``tool`` : le nom du jeton qu'il présente) ; un opérateur, par une action de la console (``console``).
 - **Pas d'écrasement** : une écriture dit la version que voyait qui écrit (``base`` ; 0 : la page n'existait pas).
-  Elle ne vaut que si la page y est encore (``stepped``) — la même règle pour le réducteur et pour la projection.
+  Elle ne vaut que si la page y est encore (``stepped``) — la même règle pour le réducteur et pour la projection. Un
+  retrait peut la dire aussi (le sien, ADR 0348) : une version écrite depuis ne part pas avec lui (``removable``).
 - **L'état reste borné** (``faculty.Docs``) : le chemin de chaque page, le numéro de sa dernière version et sa date
   (``DOC_PAGES_MAX`` pages) ; le nom, la taille et l'identifiant des octets de chaque image (``DOC_IMAGES_MAX``).
 - **La projection T0** (``Pages`` : ``project_doc_pages``, ``project_doc_versions``), écrite dans la transaction de
@@ -191,6 +192,8 @@ class DocRemoved(Payload):
 
     project: int
     path: str
+    #: la version que voyait qui la retire (0 : sans condition — l'écran, la console) : une page écrite depuis reste
+    base: int = 0
     author: str = c.BY_SELF
     by: str = ""
     via: str = RUN
@@ -257,6 +260,12 @@ def movable(exists: bool, taken: bool, d: DocMoved) -> bool:
     return exists and not taken and d.to != d.path and page_path(d.to) is not None
 
 
+def removable(current: int | None, d: DocRemoved) -> bool:
+    """Un retrait vaut pour une page qui existe (``current`` : sa dernière version) ; s'il nomme la version lue
+    (``base``), seulement si elle en est encore là : ce qu'une personne a écrit depuis ne part pas avec lui."""
+    return current is not None and d.base in (0, current)
+
+
 def space_used(docs: Docs) -> int:
     """La place que prennent ses images (octets)."""
     return sum(i.size for i in docs.images)
@@ -310,8 +319,10 @@ def moving(p: Project, path: str, to: str, *, author: str = c.BY_SELF, by: str =
                            about=p.about)
 
 
-def removing(p: Project, path: str, *, author: str = c.BY_SELF, by: str = "", via: str = RUN) -> Draft[Any]:
-    return DOC_REMOVED.draft(project=p.id, path=path, author=author, by=by, via=via, owner=p.owner, about=p.about)
+def removing(p: Project, path: str, *, base: int = 0, author: str = c.BY_SELF, by: str = "",
+             via: str = RUN) -> Draft[Any]:
+    return DOC_REMOVED.draft(project=p.id, path=path, base=base, author=author, by=by, via=via, owner=p.owner,
+                             about=p.about)
 
 
 def adding_image(p: Project, name: str, file: str, size: int, sha256: str, *, author: str = c.BY_SELF,
@@ -372,8 +383,9 @@ def _doc_moved(s: ProjectsState, e, cx) -> ProjectsState:
 def _doc_removed(s: ProjectsState, e, cx) -> ProjectsState:
     d = e.data
     p = s.projects.get(d.project)
-    if p is None or page_at(p.docs, d.path) is None:
-        return s
+    old = page_at(p.docs, d.path) if p is not None else None
+    if p is None or not removable(old.version if old is not None else None, d):
+        return s  # une page inconnue, ou écrite depuis la version que voyait qui la retire : elle reste
     return _docs(s, p, replace(p.docs, pages=tuple(x for x in p.docs.pages if x.path != d.path)))
 
 
@@ -500,7 +512,7 @@ def _at(t: Table, project: int, path: str) -> Any:
 
 class Pages:
     """T0 : une ligne par page, une ligne par version gardée — dans la transaction de l'ajout : qui vient d'écrire
-    relit aussitôt. Les règles sont celles du réducteur (``stepped``, ``movable``)."""
+    relit aussitôt. Les règles sont celles du réducteur (``stepped``, ``movable``, ``removable``)."""
 
     def create(self, sql: Sql, sfx: str) -> None:
         sql.create(pages_table(sfx))
@@ -519,9 +531,7 @@ class Pages:
             elif name == DOC_MOVED.name:
                 self._move(sql, t, v, e)
             elif name == DOC_REMOVED.name:
-                d = e.data
-                sql.execute(delete(t).where(_at(t, d.project, d.path)))
-                sql.execute(delete(v).where(_at(v, d.project, d.path)))
+                self._remove(sql, t, v, e)
             elif name == DELETED.name:  # le projet supprimé (ADR 0341) : ses pages et leurs versions sortent
                 sql.execute(delete(t).where(t.c.project == e.data.project))
                 sql.execute(delete(v).where(v.c.project == e.data.project))
@@ -560,6 +570,15 @@ class Pages:
         sql.execute(delete(v).where(_at(v, d.project, d.to)))
         sql.execute(update(t).where(_at(t, d.project, d.path)).values(path=d.to))
         sql.execute(update(v).where(_at(v, d.project, d.path)).values(path=d.to))
+
+    def _remove(self, sql: Sql, t: Table, v: Table, e: Any) -> None:
+        d = e.data
+        if d.base:  # il nomme la version lue : la règle du réducteur (sans elle, le retrait vaut sans condition)
+            rows = sql.query(select(t.c.version).where(_at(t, d.project, d.path)))
+            if not removable(int(rows[0][0]) if rows else None, d):
+                return
+        sql.execute(delete(t).where(_at(t, d.project, d.path)))
+        sql.execute(delete(v).where(_at(v, d.project, d.path)))
 
     def forget(self, sql: Sql, subject: str, sfx: str) -> None:
         """L'oubli d'une personne vide les textes de ce qui la concerne : la page et ses versions restent (leur

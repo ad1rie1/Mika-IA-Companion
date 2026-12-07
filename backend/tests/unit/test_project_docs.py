@@ -3,9 +3,10 @@
 Ce que ces tests gardent : les chemins qui ne sortent jamais de l'espace ; une écriture qui part d'une version
 dépassée n'écrase rien, dans l'état comme dans la projection ; créer, renommer, déplacer, supprimer ; les bornes des
 pages et des images ; ce qu'un lien donne (la colonne « documentation », fermée par défaut, ouverte au propriétaire et
-à elle) ; ses outils en exécution — lister, lire, chercher, écrire sa documentation, lire celle d'un projet lu quand
-le lien la donne, jamais l'écrire, le texte d'une page rendu comme une donnée ; l'oubli d'une personne qui atteint
-les pages, leurs versions et leurs images ; et l'onglet de la console.
+à elle) ; ses outils en exécution — lister, lire, chercher, écrire sa documentation, la ranger (déplacer, retirer
+une page à elle, jamais ce qu'une personne y a écrit, ADR 0348), lire celle d'un projet lu quand le lien la donne,
+jamais l'écrire, le texte d'une page rendu comme une donnée ; l'oubli d'une personne qui atteint les pages, leurs
+versions et leurs images ; et l'onglet de la console.
 """
 
 from __future__ import annotations
@@ -19,12 +20,16 @@ from mika.faculties.projects import docs, links
 from mika.faculties.projects.docs import DOC_IMAGE_ADDED, DOC_MOVED, DOC_REMOVED, DOC_WRITTEN
 from mika.faculties.projects.docs_tools import (
     ListArgs,
+    MoveArgs,
     ReadArgs,
+    RemoveArgs,
     SearchArgs,
     WriteArgs,
     _docs_section,
     doc_list,
+    doc_move,
     doc_read,
+    doc_remove,
     doc_search,
     doc_write,
 )
@@ -154,6 +159,20 @@ def test_a_page_is_renamed_moved_and_removed():
     assert _pages(_write(gone, "accueil.md", 0)) == [("archives/a.md", 1), ("accueil.md", 1)]  # elle renaît à 1
 
 
+def test_a_removal_that_names_the_version_read_leaves_a_page_written_since():
+    s = _write(_write(_state(_project(1)), "accueil.md", 0), "accueil.md", 1)
+
+    def remove(s, path, base=0):
+        return docs._doc_removed(s, _ev(DOC_REMOVED.payload(project=1, path=path, base=base)), _cx())
+
+    assert remove(s, "accueil.md", base=1) is s  # elle a lu la version 1, une personne a écrit la 2 : elle reste
+    assert _pages(remove(s, "accueil.md", base=2)) == [] and _pages(remove(s, "accueil.md")) == []
+    assert remove(s, "inconnue.md", base=1) is s
+    seen = DOC_REMOVED.payload(project=1, path="a.md", base=3)
+    assert docs.removable(3, seen) and not docs.removable(4, seen) and not docs.removable(None, seen)
+    assert docs.removable(7, DOC_REMOVED.payload(project=1, path="a.md"))  # sans version nommée : l'écran, la console
+
+
 def test_images_are_bounded_one_by_one_and_per_project():
     file = "a" * 32
 
@@ -254,6 +273,74 @@ def test_her_run_writes_reads_searches_and_never_overwrites(tmp_path):
         (2, "Les commandes", c.BY_SELF, docs.RUN), (1, "Création", c.BY_SELF, docs.RUN)]
     assert out["first"] == "# Outils réseau\n\nUn scan par sous-réseau."
     assert len(out["written"]) == 3 and all(e.data.via == docs.RUN and e.data.text.level >= 1 for e in out["written"])
+
+
+def test_her_run_moves_a_page_and_removes_only_what_is_hers(tmp_path):
+    async def scenario(kernel, llm):
+        pid = await create(kernel, "p1", title="Outils réseau", constants="Documenter", cadence_hours="24")
+        out = {"pid": pid}
+
+        async def tool(fn, args, name):
+            return await fn(args, _run(kernel, pid, name))
+
+        await tool(doc_write, WriteArgs(path="brouillon.md", text="# Brouillon", word="Création"), "doc_write")
+        await tool(doc_write, WriteArgs(path="brouillon.md", text="# Brouillon\n\nSuite.", word="Suite", base=1),
+                   "doc_write")
+        await tool(doc_write, WriteArgs(path="accueil.md", text="# Accueil", word="Création"), "doc_write")
+        # une personne écrit une version de « accueil.md »
+        out["person"] = await perform(kernel, WRITE, form(path="accueil.md", text="# Accueil\n\nMon mot.", word="x",
+                                                          base="1"), by="user_1", subject=str(pid), nonce="w")
+        out["moved"] = await tool(doc_move, MoveArgs(path="brouillon.md", to="archives/brouillon.md"), "doc_move")
+        out["bad_to"] = await tool(doc_move, MoveArgs(path="accueil.md", to="../dehors.md"), "doc_move")
+        out["ghost"] = await tool(doc_move, MoveArgs(path="inconnue.md", to="x.md"), "doc_move")
+        out["same"] = await tool(doc_move, MoveArgs(path="accueil.md", to="accueil.md"), "doc_move")
+        out["taken"] = await tool(doc_move, MoveArgs(path="accueil.md", to="archives/brouillon.md"), "doc_move")
+        store = kernel.ports["store"]
+        out["followed"] = [v.n for v in docs.versions(store, pid, "archives/brouillon.md")]
+        # retirer : la version lue, et seulement une page dont toutes les versions sont d'elle
+        out["stale"] = await tool(doc_remove, RemoveArgs(path="archives/brouillon.md", base=1), "doc_remove")
+        out["theirs"] = await tool(doc_remove, RemoveArgs(path="accueil.md", base=2), "doc_remove")
+        out["unknown"] = await tool(doc_remove, RemoveArgs(path="brouillon.md", base=2), "doc_remove")
+        out["removed"] = await tool(doc_remove, RemoveArgs(path="archives/brouillon.md", base=2), "doc_remove")
+        out["gone"] = (docs.page(store, pid, "archives/brouillon.md"),
+                       docs.versions(store, pid, "archives/brouillon.md"))
+        out["pages"] = [(x.path, x.version) for x in kernel.mind.frame().state("projects").projects[pid].docs.pages]
+        out["moved_ev"], out["removed_ev"] = events(kernel, DOC_MOVED), events(kernel, DOC_REMOVED)
+        return out
+
+    out = live(tmp_path, scenario)
+    assert out["person"].ok, out["person"]
+    assert "« archives/brouillon.md », avec ses versions" in out["moved"] and out["followed"] == [2, 1]
+    for refused in ("bad_to", "ghost", "same", "taken", "stale", "theirs", "unknown"):
+        assert isinstance(out[refused], ToolResult) and not out[refused].ok, refused
+    assert "« ../dehors.md » ne s'écrit pas" in out["bad_to"].content and "rien n'a bougé" in out["taken"].content
+    assert "version 2" in out["stale"].content and "rien n'a été retiré" in out["stale"].content
+    assert "une personne y a écrit" in out["theirs"].content and "doc_move" in out["theirs"].content
+    assert "est retirée" in out["removed"] and "2 versions" in out["removed"] and out["gone"] == (None, [])
+    assert out["pages"] == [("accueil.md", 2)]  # la page d'une personne reste, la sienne est partie
+    assert [(e.data.path, e.data.to, e.data.via) for e in out["moved_ev"]] == [
+        ("brouillon.md", "archives/brouillon.md", docs.RUN)]
+    assert [(e.data.path, e.data.base, e.data.author) for e in out["removed_ev"]] == [
+        ("archives/brouillon.md", 2, c.BY_SELF)]
+
+
+def test_a_removal_from_a_version_a_person_has_just_passed_removes_nothing(tmp_path):
+    """Elle retire la version 1 au moment même où une personne enregistre la 2 : la page reste, dans l'état comme
+    dans la projection — sa version ne part pas avec un retrait qui ne l'a pas lue."""
+    async def scenario(kernel, llm):
+        pid = await create(kernel, "p1", title="Outils réseau", constants="Documenter", cadence_hours="24")
+        await doc_write(WriteArgs(path="a.md", text="la sienne", word="Création"), _run(kernel, pid, "doc_write"))
+        p = kernel.mind.frame().state("projects").projects[pid]
+        await kernel.mind.append(
+            [docs.writing(p, "a.md", "celle de Léa", base=1, author=c.BY_PERSON, by="lea", via=docs.WEB),
+             docs.removing(p, "a.md", base=1)], emitter="projects", correlation="t")
+        store = kernel.ports["store"]
+        return {"page": docs.page(store, pid, "a.md"), "numbers": [v.n for v in docs.versions(store, pid, "a.md")],
+                "state": kernel.mind.frame().state("projects").projects[pid].docs.pages}
+
+    out = live(tmp_path, scenario)
+    assert out["page"] is not None and out["page"].version == 2 and out["numbers"] == [2, 1]
+    assert [(x.path, x.version) for x in out["state"]] == [("a.md", 2)]
 
 
 def test_a_run_reads_the_documentation_of_a_project_it_reads_only_when_the_link_gives_it_and_never_writes_it(tmp_path):

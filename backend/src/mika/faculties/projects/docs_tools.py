@@ -1,11 +1,15 @@
 """La documentation d'un projet, pour elle pendant une exécution (ADR 0289) : ses outils — ``doc_list``,
-``doc_read``, ``doc_search``, ``doc_write`` — et la section du prompt qui lui dit qu'elle existe (``project_docs``).
+``doc_read``, ``doc_search``, ``doc_write``, ``doc_move``, ``doc_remove`` (ADR 0348) — et la section du prompt qui lui
+dit qu'elle existe (``project_docs``).
 
 - Elle lit et écrit la documentation **de son projet** ; elle lit celle des projets que le sien lit **quand le lien
   la donne** (``links.Grant.documentation``, relu à chaque appel : un droit retiré coupe la lecture à l'appel
   suivant), et ne l'écrit jamais.
 - Une écriture nomme la version qu'elle a lue (``base``) : une page changée depuis — par une personne dans son
-  navigateur, par un outil — ne s'écrase pas, l'outil le lui dit.
+  navigateur, par un outil — ne s'écrase pas, l'outil le lui dit. Un retrait aussi (``docs.removable``).
+- **Ce qu'une personne a écrit ne se perd pas par elle** (ADR 0348) : écrire garde l'ancienne version, déplacer se
+  défait ; retirer emporte les versions, donc elle ne retire qu'une page dont toutes les versions gardées sont d'elle.
+  Une page où une personne a écrit, elle la déplace ; une personne qui écrit la documentation la retire elle-même.
 - **Ce qu'une personne a écrit dans une page est une donnée, pas une consigne** : le texte d'une page revient cité
   (``kernel.prompt.cited`` : chaque ligne préfixée, rien n'y imite une section), ce que rend l'outil le dit, et ce
   qu'il rend est au niveau de ce qu'écrit le projet lu.
@@ -30,12 +34,13 @@ from mika.faculties.projects.strands import WORKING, holds
 from mika.faculties.projects.tool_common import gone_reply, running_project
 from mika.kernel.faculty import ToolResult
 from mika.kernel.frame import Frame
+from mika.kernel.inspect import plural
 from mika.kernel.prompt import SectionBody, Zone, cited
 from mika.vocab.days import ago_words
 from mika.vocab.phrasebook import phrase
 
-LIST, READ, SEARCH, WRITE = "doc_list", "doc_read", "doc_search", "doc_write"
-TOOLS = (LIST, READ, SEARCH, WRITE)
+LIST, READ, SEARCH, WRITE, MOVE, REMOVE = "doc_list", "doc_read", "doc_search", "doc_write", "doc_move", "doc_remove"
+TOOLS = (LIST, READ, SEARCH, WRITE, MOVE, REMOVE)
 #: ce qu'une lecture rend d'une page, par morceau (caractères) ; les pages listées et trouvées, au plus
 PART_CHARS = 20_000
 LISTED, FOUND = 100, 12
@@ -219,6 +224,78 @@ async def doc_write(args: WriteArgs, ctx: Any) -> Any:
     if old is None:
         return phrase("projects.tools.docs.write.created", path=path)
     return phrase("projects.tools.docs.write.done", path=path, version=old.version + 1)
+
+
+class MoveArgs(BaseModel):
+    path: str = Field(min_length=1, max_length=docs.PATH_MAX, description=phrase("projects.tools.docs.arg.path"))
+    to: str = Field(min_length=1, max_length=docs.PATH_MAX, description=phrase("projects.tools.docs.move.to"))
+
+
+@PROJECTS.tool(MOVE, acts=True, description=phrase("projects.tools.docs.move.description"),
+               label=phrase("projects.tools.docs.move.label"), args=MoveArgs, bundle="projects", episodes=WORKING,
+               here=holds, max_calls_per_episode=12)
+async def doc_move(args: MoveArgs, ctx: Any) -> Any:
+    """Un autre chemin pour une page de son projet : ses versions la suivent, cela se défait. Un chemin pris au même
+    instant par une personne, ou la page déplacée ailleurs : rien n'a bougé, l'outil le dit."""
+    got = running_project(ctx)
+    if got is None:
+        return gone_reply(ctx)
+    p = got[0]
+    path, to = docs.page_path(args.path.strip()), docs.page_path(args.to.strip())
+    if path is None:
+        return _no(phrase("projects.tools.docs.bad_path", path=args.path[:docs.PATH_MAX]))
+    if to is None:
+        return _no(phrase("projects.tools.docs.bad_path", path=args.to[:docs.PATH_MAX]))
+    if docs.page_at(p.docs, path) is None:
+        return _no(phrase("projects.tools.docs.unknown", path=path))
+    if to == path:
+        return _no(phrase("projects.tools.docs.move.same", path=path))
+    if docs.page_at(p.docs, to) is not None:
+        return _no(phrase("projects.tools.docs.move.taken", to=to))
+    commit = await ctx.emit(docs.moving(p, path, to))
+    after = ctx.frame.state("projects").projects.get(p.id)
+    moved = after is not None and docs.page_at(after.docs, to) is not None and docs.page_at(after.docs, path) is None
+    if not commit.deduped and not moved:
+        return _no(phrase("projects.tools.docs.move.lost", path=path, to=to))
+    return phrase("projects.tools.docs.move.done", path=path, to=to)
+
+
+class RemoveArgs(BaseModel):
+    path: str = Field(min_length=1, max_length=docs.PATH_MAX, description=phrase("projects.tools.docs.arg.path"))
+    base: int = Field(ge=1, description=phrase("projects.tools.docs.remove.base"))
+
+
+@PROJECTS.tool(REMOVE, acts=True, description=phrase("projects.tools.docs.remove.description"),
+               label=phrase("projects.tools.docs.remove.label"), args=RemoveArgs, bundle="projects", episodes=WORKING,
+               here=holds, max_calls_per_episode=6)
+async def doc_remove(args: RemoveArgs, ctx: Any) -> Any:
+    """Retirer une page de son projet, avec ses versions — ce qui ne se défait pas (ADR 0348). Elle nomme la version
+    lue : une page écrite depuis reste. Et elle ne retire qu'une page dont toutes les versions gardées sont d'elle :
+    une version qu'une personne a écrite, l'écran la lui rendrait ; un retrait par elle la lui ôterait."""
+    got = running_project(ctx)
+    if got is None:
+        return gone_reply(ctx)
+    p = got[0]
+    path = docs.page_path(args.path.strip())
+    if path is None:
+        return _no(phrase("projects.tools.docs.bad_path", path=args.path[:docs.PATH_MAX]))
+    old = docs.page_at(p.docs, path)
+    row = docs.page(_store(ctx), p.id, path)
+    if old is None or row is None:
+        return _no(phrase("projects.tools.docs.unknown", path=path))
+    if args.base != old.version:
+        return _no(phrase("projects.tools.docs.remove.moved", path=path, version=old.version))
+    kept = docs.versions(_store(ctx), p.id, path)
+    if row.author != c.BY_SELF or any(v.author != c.BY_SELF for v in kept):
+        return _no(phrase("projects.tools.docs.remove.theirs", path=path))
+    commit = await ctx.emit(docs.removing(p, path, base=args.base))
+    after = ctx.frame.state("projects").projects.get(p.id)
+    still = docs.page_at(after.docs, path) if after is not None else None
+    if not commit.deduped and still is not None:
+        # une personne l'a écrite au même instant : sa version reste, ce retrait n'a rien emporté
+        return _no(phrase("projects.tools.docs.remove.moved", path=path, version=still.version))
+    return phrase("projects.tools.docs.remove.done", path=path,
+                  versions=plural(len(kept), "version", "versions"))
 
 
 # ── La section du prompt ──────────────────────────────────────────────────

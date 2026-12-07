@@ -179,6 +179,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0335 — L'établi : un dossier en cage par personne, pour ouvrir ce qu'on lui envoie
 - 0341 — Un projet archivé se supprime, et tout ce qu'il gardait s'efface
 - 0344 — Ses outils de fichiers ont une seule forme : lire par lignes, retoucher en lot, chercher, dire une coupure
+- 0348 — Sa documentation se range : déplacer une page, retirer une page à elle
 
 ## Les sens et les plugins
 
