@@ -6,11 +6,14 @@ aussi ce que sa mémoire garde de la personne — seulement ce que tu lui as con
 
 from __future__ import annotations
 
+from sqlalchemy import select
+
 from mika.adapters.teams import TeamsAccount, TeamsConfig
 from mika.app.domains.teams.settings import TeamsSettings
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import runtime as rt
+from mika.contracts import social as social_c
 from mika.kernel.events import Content, Origin
 from mika.plugins.email import EmailParams
 from mika.ports.contacts import (
@@ -495,6 +498,76 @@ def test_her_circle_shows_only_what_you_said_yourself_and_never_a_secret(world):
     login(client, "lea")
     assert circle(sheet(client, store.contact_of(TOLD_NAME, hers)).json()) == [
         ("Inès est la cousine de Léa.", [("toi", "famille", "")])]
+
+
+def test_her_circle_keeps_to_the_ties_you_said_when_another_witness_adds_theirs(world):  # noqa: F811
+    """Le graphe range une ligne par lien et par témoin. Léa redit la croyance d'Adrien en y ajoutant son lien — un
+    autre nom, un autre état : sur la fiche d'Inès, Adrien ne lit que le lien qu'il a dit. Avant, l'entrée montrait
+    aussi « Paul Durand », « fini » : ce que Léa seule avait confié."""
+    client, live, ids, adrien, lea = seed(world)
+    hers, paul, durand = "name:p2:ines", "name:p1:paul", "name:p2:paul durand"
+    store = live.kernel.ports["contacts"]
+    now = live.kernel.mind.frame().now
+    client.portal.call(lambda: store.observe([Observation(TOLD_NAME, hers, TOLD, lea, "Inès", 1, now - HOUR,
+                                                          now - HOUR)]))
+    client.portal.call(lambda: live.kernel.mind.append(
+        [identity_c.NAME_BOUND.draft(name=hers, person=TOLD_KEY)], emitter=identity_c.OWNER, correlation="relier",
+        origin=Origin.GENESIS))
+    remember(client, live, believed("Inès est la cousine de Paul.", (TOLD_KEY, paul), adrien, tie(TOLD_KEY, paul)))
+    t = social_c.relations_table()
+    ((item,),) = live.kernel.mind.store.query_mind(select(t.c.item).where(t.c.other == paul))
+    remember(client, live, memory_c.ATTESTED.draft(
+        item=int(item), told_by=(lea,), heard_by=(lea,), about=(hers, durand),
+        relations=(tie(hers, durand, "family", "ended"),)))
+    assert len(live.kernel.mind.store.query_mind(select(t.c.other).where(t.c.item == int(item)))) == 2, "deux témoins"
+    page = sheet(client, ids["ines"])
+    assert circle(page.json()) == [("Inès est la cousine de Paul.", [("Paul", "famille", "")])]
+    assert "Durand" not in page.text and "fini" not in page.text
+
+
+def test_her_circle_never_says_which_sheet_an_account_is_tied_to_before_someone_who_owns_nothing(world):  # noqa: F811
+    """Le bout d'un lien qui est quelqu'un qui lui parle : devant une propriétaire, sa fiche reliée, sous le nom
+    qu'elle lui voit ; devant une autre, son nom seul — la fiche qu'on lui a reliée ne se dit pas (comme
+    ``memory_keys``). Avant, Léa lisait « Camille Roux », et sa fiche, pour une phrase qui nomme Adrien."""
+    client, live, ids, adrien, lea = seed(world)
+    store = live.kernel.ports["contacts"]
+    assert client.portal.call(lambda: store.link(ids["camille"], adrien))  # une fiche de la boîte de Léa, reliée à lui
+    rousseau = "mail:g.rousseau@gmail.com"
+    remember(client, live,
+             believed("G. Rousseau est le cousin d'Adrien.", (rousseau, adrien), lea, tie(rousseau, adrien)),
+             believed("Inès est une amie de Léa.", (TOLD_KEY, lea), adrien, tie(TOLD_KEY, lea, "friend")))
+    # la propriétaire : la fiche reliée à Léa, qu'il voit dans sa boîte
+    got = sheet(client, ids["ines"]).json()
+    assert [(w["name"], w["id"]) for entry in got["ties"] for w in entry["people"]] == [("Léa Martin", ids["lea"])]
+    login(client, "lea")
+    page = sheet(client, ids["rousseau"])
+    ends = [(w["name"], w["id"]) for entry in page.json()["ties"] for w in entry["people"]]
+    assert [cid for _name, cid in ends] == [None] and "Camille" not in page.text, ends
+    assert "G. Rousseau est le cousin d'Adrien." in page.text  # sa phrase, dans l'entourage ou parmi ce qu'elle en sait
+
+
+def test_her_circle_never_shows_a_bare_key_and_your_own_sheet_is_you(world):  # noqa: F811
+    """Qui est au bout d'un lien se nomme par ce que tu vois : une de tes propres fiches est « toi » ; une adresse ne
+    se nomme que par une fiche que tu vois ; une clé que rien ne nomme ne se montre pas — sa phrase reste parmi ce
+    qu'elle en sait. Avant, la clé nue (« mail:… », « teams:… ») s'affichait comme un nom."""
+    client, live, ids, adrien, _lea = seed(world)
+    camille, me, bob = "mail:camille.roux@gmail.com", "teams:8:orgid:adrien", "mail:bob.martin@gmail.com"
+    remember(client, live,
+             believed("Inès travaille avec Camille.", (TOLD_KEY, camille), adrien, tie(TOLD_KEY, camille, "colleague")),
+             believed("Inès est une amie d'Adrien, sur Teams.", (TOLD_KEY, me), adrien, tie(TOLD_KEY, me, "friend")),
+             believed("Inès connaît quelqu'un du club.", (TOLD_KEY, "user_x"), adrien,
+                      tie(TOLD_KEY, "user_x", "acquaintance")),
+             believed("Inès connaît Bob.", (TOLD_KEY, bob), adrien, tie(TOLD_KEY, bob, "acquaintance")))
+    page = sheet(client, ids["ines"])
+    got = page.json()
+    assert {text: [(who, w["id"]) for who, w in zip([p[0] for p in people], entry["people"], strict=True)]
+            for (text, people), entry in zip(circle(got), got["ties"], strict=True)} == {
+        "Inès est une amie d'Adrien, sur Teams.": [("toi", None)],
+        "Inès connaît Bob.": [("Bob Martin", ids["bob"])]}
+    # une boîte qu'il ne lit pas, une clé sans nom : leur phrase n'est pas perdue, leur clé ne se lit nulle part
+    assert kept(got) == {("Inès travaille avec Camille.", "raconté par toi"),
+                         ("Inès connaît quelqu'un du club.", "raconté par toi")}
+    assert not any(key in page.text for key in ("mail:", "teams:", "user_x", "camille.roux", "orgid"))
 
 
 def test_her_circle_shows_twelve_entries_and_counts_the_rest(world):  # noqa: F811

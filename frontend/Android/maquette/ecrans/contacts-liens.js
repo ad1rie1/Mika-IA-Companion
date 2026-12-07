@@ -52,7 +52,7 @@
   const entree = ([qui, phrase, source]) => `<div class="cx-fait cl-lien"><span class="txt"><span class="cl-tete">${qui.map(personne).join('')}</span>
     <p>${h(phrase)}</p><small>${h(source)}</small></span></div>`;
   const bloc = (liens) => `<div class="set-h mk">${ico('sparkle')}Son entourage</div><div class="set-group mk">${liens.map(entree).join('')}</div>
-    <p class="note cl-note">Seulement ce que tu lui as dit toi-même de ses proches.</p>`;
+    <p class="note cl-note">Seulement ce que tu lui as dit ou montré toi-même de ses proches.</p>`;
 
   A.ecran('contacts', (args) => {
     const v = vue0(args), liens = LIENS[args[0]];
@@ -62,6 +62,6 @@
       notes: { ...v.notes,
         reprend: [...(v.notes.reprend || []),
           '<b>Validé le 2026-12-07</b> (ADR 0358) : « Son entourage », avant « Ce que Mika en sait » et en rose comme lui. Une entrée par phrase qui dit un lien : en tête, qui elle relie à la personne (un appui ouvre sa fiche) et la sorte du lien — famille, en couple, amitié, travail, connaissance, en froid ; « fini » ou « incertain » en pointillé. Sans croix : une entrée ne s\'oublie pas d\'ici.',
-          'Seulement ce que tu lui as dit toi-même : ce que d\'autres lui ont confié de leurs proches reste à eux.'] } };
+          'Seulement ce que tu lui as dit ou montré toi-même : ce que d\'autres lui ont confié de leurs proches reste à eux.'] } };
   });
 })();

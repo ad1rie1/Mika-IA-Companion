@@ -75,13 +75,18 @@ Les champs d'une ligne (`photo` compris), plus :
   expéditeur du téléphone est de ceux qui l'ont dit), `at`. Huit au plus, les plus importants, du plus récent au plus
   ancien ; `kept_more` dit combien il en reste. Aucun ne s'oublie un à un depuis l'écran.
 - `ties`, `ties_more` : son entourage (ADR 0358), parmi ce que sa mémoire en garde ainsi — **une entrée par croyance
-  qui dit un lien de la personne**, qui ne se répète pas dans `facts` : `id`, `value` (la phrase), `from`, `at`, et
-  `people`, ceux qu'elle relie à la personne — `you` (c'est toi), `name` (vide pour toi ; sinon le nom du contact, ou
-  celui que la croyance lui donne), `id` (sa fiche, quand il est un de tes contacts ; `null` sinon), `kind` (`family`,
+  qui dit un lien de la personne**, qui ne se répète pas dans `facts` : `id`, `value` (la phrase), `from`, `at` (la
+  dernière fois que tu l'as dit), et `people`, ceux qu'elle relie à la personne — seulement par les liens que tu as
+  dits toi-même (ce qu'un autre a ajouté à ta phrase reste à lui) : `you` (c'est toi : ta personne, ou une de tes
+  propres fiches), `name` (vide pour toi ; sinon le nom du contact, ou celui que la croyance lui donne), `id` (sa
+  fiche, quand il est un de tes contacts ; `null` sinon — la fiche reliée à quelqu'un qui lui parle ne se dit que
+  devant une propriétaire), `kind` (`family`,
   `partner`, `friend`, `colleague`, `acquaintance`, `hostile`) et `label` (« famille », « en couple », « amitié »,
   « travail », « connaissance », « en froid »), `status` (`active`, `ended`, `uncertain`) et `state` (« fini »,
-  « incertain », vide sinon). La famille et le couple d'abord, puis le dernier dit ; douze au plus, `ties_more` dit
-  combien il en reste. Une organisation n'en a pas.
+  « incertain », vide sinon). Une adresse ou un identifiant Teams ne se nomment que par une fiche que tu vois ; une
+  clé que rien ne nomme pour toi ne paraît pas (sa phrase reste alors dans `facts`). La famille et le couple d'abord,
+  puis le dernier dit ; douze au plus, `ties_more` dit combien il en reste. Une organisation n'en a pas. Un client
+  qui ne lit pas `ties` ne montre plus ces phrases : le serveur et les clients se mettent à jour ensemble.
 - `places` : où vous vous croisez, le plus récent d'abord, **seulement là où tu lis**, chacun avec sa `source` :
   `teams` (`conversation`, la clé de `GET …/teams/thread`, `account`, `title`, `kind`, `count`, `last`), `mail`
   (`box`, `box_name`, `count`, `last`, `ref` et `subject` : son dernier mail reçu dans cette boîte, vides sinon),

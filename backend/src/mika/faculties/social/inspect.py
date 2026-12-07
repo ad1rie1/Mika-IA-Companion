@@ -75,6 +75,11 @@ AUTO = "auto"
 CLOSENESS_FR = {c.STRANGER: "pas encore de lien", c.ACQUAINTANCE: "connaissance", c.FRIEND: "amitié",
                 c.CLOSE: "proche"}
 CLOSENESS_TONE = {c.STRANGER: "muted", c.ACQUAINTANCE: "", c.FRIEND: "info", c.CLOSE: "ok"}
+#: les liens qu'on lui a racontés (``memory.Relation``), et ce qu'ils sont devenus : les mots de la console et de la
+#: fiche d'un contact (ADR 0358)
+RELATION_FR = {"friend": "amitié", "family": "famille", "partner": "en couple", "colleague": "travail",
+               "acquaintance": "connaissance", "hostile": "en froid"}
+RELATION_STATUS_FR = {"ended": "fini", "uncertain": "incertain"}
 FORGOTTEN = "(oublié)"
 #: d'où vient sa proximité (``closeness_origin``) : fixée par un opérateur, vécue avec le plancher de sa propriétaire,
 #: vécue

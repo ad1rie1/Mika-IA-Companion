@@ -242,7 +242,7 @@ function tiesBlock(s: ContactSheet, now: number, me: string): string {
   if (!ties.length) return "";
   const more = s.ties_more && s.ties_more > 0 ? `<p class="small muted">et ${plural(s.ties_more, "autre", "autres")} dans son entourage</p>` : "";
   return `<h4 class="rd-h4 cl-h4">${ico("sparkle", "sm")}Son entourage</h4><ul class="cx-sait cl-liens">${ties.map((t) => `<li><div class="cl-tete">${t.people.map((p) => tiePerson(p, me)).join("")}</div><p>${h(t.value)}</p><small>${h(keptSource(t.from, t.at, now))}</small></li>`).join("")}</ul>${more}
-    <p class="small muted cl-note">Seulement ce que tu lui as dit toi-même de ses proches.</p>`;
+    <p class="small muted cl-note">Seulement ce que tu lui as dit ou montré toi-même de ses proches.</p>`;
 }
 
 function factsBlock(s: ContactSheet, now: number): string {

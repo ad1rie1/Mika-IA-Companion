@@ -45,12 +45,12 @@ from starlette.routing import Route
 
 from mika.app.domains.contacts.console.directory import Accounts, merged, take
 from mika.app.domains.teams.api import photo_url
-from mika.app.handmade.person import RELATION_FR, RELATION_STATUS_FR
 from mika.app.me.api import Call, Denied, MeApiBase, done, form, missing
 from mika.app.me.common import allows, held_by, millis
 from mika.contracts import identity as identity_c
 from mika.contracts import social as social_c
 from mika.contracts import transcript as transcript_c
+from mika.faculties.social.inspect import RELATION_FR, RELATION_STATUS_FR
 from mika.plugins import email as email_p
 from mika.plugins import teams as teams_p
 from mika.plugins.contacts.inspect import APP_WORDS, KIND, KIND_TITLES, contact_key
@@ -368,60 +368,85 @@ def _told(call: Call, sheet: ContactSheet) -> tuple[list[Known], tuple[str, ...]
     return mine, (memory_keys(store, get, sheet, owner=owner)[0] if mine else ())
 
 
-def _end(call: Call, port: Any, r: Reach, key: str, linked: Mapping[str, Sequence[int]]) -> dict[str, Any]:
-    """Qui est au bout d'un lien, pour qui regarde : « toi », un de tes contacts (sa fiche, sous le nom que tu lui
-    vois), sinon le nom que la croyance lui donne — celui de la mention, de l'expéditeur du téléphone, de la personne.
-    La clé seule décide : rien de ce que le registre relie par ailleurs ne s'y lit."""
+#: toi, au bout d'un lien
+YOU = {"you": True, "name": "", "id": None}
+
+
+def _end(call: Call, port: Any, r: Reach, key: str, linked: Mapping[str, Sequence[int]],
+         owner: bool) -> dict[str, Any] | None:
+    """Qui est au bout d'un lien, pour qui regarde : « toi » (ta personne, ou l'une de tes propres fiches), un de tes
+    contacts (sa fiche, sous le nom que tu lui vois), sinon le nom que la croyance lui donne — celui de la mention,
+    de l'expéditeur du téléphone, de la personne. ``None`` quand rien ne le nomme pour toi : une clé nue ne se montre
+    jamais, et un identifiant Teams ou une adresse ne se nomment que par une fiche que tu vois (le nom que l'identité
+    leur connaît peut venir du compte d'un autre). La clé seule décide : rien de ce que le registre relie par
+    ailleurs ne s'y lit, et la fiche reliée à quelqu'un qui lui parle ne se lit que devant ses propriétaires
+    (``memory_keys``) — sinon l'entourage dirait à qui une fiche est reliée."""
     person = call.me.person
     resolve, _presumed = identity_c.resolvers(call.frame.get)
     if person in {key, resolve(key)}:
-        return {"you": True, "name": "", "id": None}
-    kinds = {TEAMS_PREFIX: TEAMS_ID, MAIL_PREFIX: EMAIL}
+        return YOU
+    address = next((kind for prefix, kind in ((TEAMS_PREFIX, TEAMS_ID), (MAIL_PREFIX, EMAIL)) if key.startswith(prefix)),
+                   "")
     if key.startswith(NAME_PREFIX):
         found = [port.contact_of(TOLD_NAME, key)]
     elif sender_digest(key):
         found = [port.contact_of(PHONE_APP, value) for value in phone_app_values(key)]
+    elif address:
+        found = [port.contact_of(address, key.partition(":")[2])]
     else:
-        found = [port.contact_of(kind, key[len(prefix):]) for prefix, kind in kinds.items()
-                 if key.startswith(prefix)] or list(linked.get(key, ()))
+        found = list(linked.get(key, ())) if owner else []
+    if any(cid in r.selves for cid in found if cid):
+        return YOU
     for cid in found:
-        sheet = port.sheet(cid, visible=r.visible) if cid and cid not in r.selves else None
+        sheet = port.sheet(cid, visible=r.visible) if cid else None
         if sheet is not None:
             return {"you": False, "name": safe_name(sheet.name, [(i.kind, i.value) for i in sheet.identifiers]),
                     "id": sheet.id}
-    return {"you": False, "name": said_name(call.frame, key), "id": None}
+    name = "" if address else said_name(call.frame, key)
+    return {"you": False, "name": name, "id": None} if name and name != key else None
 
 
 def ties_json(call: Call, port: Any, r: Reach, sheet: ContactSheet, mine: Sequence[Known],
               keys: Sequence[str], apps: Mapping[str, str]) -> tuple[list[dict[str, Any]], int, set[int]]:
     """Son entourage (ADR 0358) : une entrée par croyance, parmi ``mine``, qui dit un lien de cette personne — qui
     elle relie à la personne (``_end``), la sorte du lien et son état, la phrase, d'où elle vient. Le lien se lit dans
-    le graphe durable, dans les deux sens (``links_touching``) ; un lien secret, ou entre deux clés de la personne,
+    le graphe durable, dans les deux sens (``links_touching``), et seulement tel que tu l'as dit toi-même : le graphe
+    range une ligne par témoin, et ce qu'un autre a confié sous la même croyance — un autre nom, une autre sorte, un
+    autre état — reste à lui. Un lien secret, entre deux clés de la personne, ou dont rien ne nomme le bout pour toi
     ne compte pas. La famille et le couple d'abord, puis le dernier dit ; ``TIES_SHOWN`` au plus. Rend les entrées,
     combien il en reste, et les croyances qui en sont (elles ne se répètent pas dans ce qu'elle en sait)."""
     by_id = {k.id: k for k in mine}
     if not by_id or not keys:
         return [], 0, set()
+    person = call.me.person
+    resolve, _presumed = identity_c.resolvers(call.frame.get)
+    owner = person in set(call.frame.get(identity_c.OWNERS) or ())
     t = social_c.relations_table()
     rows = call.port("store").query_mind(
         social_c.links_touching(keys).where(t.c.item.in_(sorted(by_id)))
         .order_by(t.c.item.desc(), t.c.subject, t.c.key).limit(TIES_READ))
     own, linked = set(keys), port.links()
+    ends: dict[str, dict[str, Any] | None] = {}
     people: dict[int, list[dict[str, Any]]] = {}
+    said: dict[int, int] = {}
     for subject, item, payload in rows:
         rel = social_c.known_relation(payload)
         end = rel.other if subject in own else subject
-        if rel.secret or end in own:
+        if rel.secret or end in own or person not in {resolve(teller) or teller for teller in rel.told_by}:
             continue
-        who = {**_end(call, port, r, end, linked), "kind": rel.kind, "label": RELATION_FR.get(rel.kind, rel.kind),
+        if end not in ends:
+            ends[end] = _end(call, port, r, end, linked, owner)
+        if ends[end] is None:
+            continue
+        who = {**ends[end], "kind": rel.kind, "label": RELATION_FR.get(rel.kind, rel.kind),
                "status": rel.status, "state": RELATION_STATUS_FR.get(rel.status, "")}
         if who not in people.setdefault(int(item), []):
             people[int(item)].append(who)
-    order = sorted(people, key=lambda i: (not any(w["kind"] in social_c.DEFINING for w in people[i]),
-                                          -by_id[i].born_at, -i))
+        said[int(item)] = max(said.get(int(item), 0), rel.at)
+    order = sorted(people, key=lambda i: (not any(w["kind"] in social_c.DEFINING for w in people[i]), -said[i], -i))
     shown = order[:TIES_SHOWN]
     return ([{"id": i, "people": sorted(people[i], key=lambda w: (not w["you"], w["name"])), "value": by_id[i].text,
-              "from": kept_from(by_id[i], apps), "at": millis(by_id[i].born_at)} for i in shown],
+              "from": kept_from(by_id[i], apps), "at": millis(said[i])} for i in shown],
             len(order) - len(shown), set(order))
 
 
@@ -429,13 +454,13 @@ def kept_json(call: Call, port: Any, r: Reach, sheet: ContactSheet) \
         -> tuple[list[dict[str, Any]], int, list[dict[str, Any]], int]:
     """Ce que sa mémoire garde de cette personne (ADR 0356) et combien il en reste, puis son entourage (ADR 0358,
     ``ties_json``) et combien il en reste : ce que tu lui as confié ou montré toi-même (``_told``). Une croyance qui
-    dit un lien paraît dans l'entourage, et pas ici. ``KEPT_SHOWN`` au plus — les plus importants —, du plus récent
-    au plus ancien."""
+    dit un lien paraît dans l'entourage, et pas ici. ``KEPT_SHOWN`` au plus — les plus importants, qu'ils disent un
+    lien que l'entourage ne montre pas ou non —, du plus récent au plus ancien."""
     mine, keys = _told(call, sheet)
     apps = {digest: APP_WORDS.get(app_family(i.value), "")
             for i in sheet.identifiers if i.kind == PHONE_APP for digest in [i.value.partition(":")[2]]}
     ties, ties_more, tied = ties_json(call, port, r, sheet, mine, keys, apps)
-    rest = [k for k in mine if k.id not in tied]
+    rest = sorted((k for k in mine if k.id not in tied), key=lambda k: (-k.importance, -k.born_at, -k.id))
     shown = sorted(rest[:KEPT_SHOWN], key=lambda k: (-k.born_at, -k.id))
     return ([{"kind": "memory", "sort": k.kind, "label": "", "value": k.text, "from": kept_from(k, apps),
               "at": millis(k.born_at)} for k in shown], len(rest) - len(shown), ties, ties_more)

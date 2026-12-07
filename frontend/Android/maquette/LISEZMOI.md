@@ -191,7 +191,7 @@ bloc du web validé le même jour (`frontend/Web/maquette/ecrans/contacts-liens.
 entourage »**, en rose comme « Ce que Mika en sait » et juste avant : une entrée par phrase qu'elle garde et qui dit un
 lien, avec en tête qui elle relie à la personne (un appui ouvre sa fiche) et la sorte du lien ; « fini » ou
 « incertain » en pointillé. Sans croix : le « × » proposé sur une entrée a été écarté (ADR 0358). Seulement ce que
-tu lui as dit toi-même.
+tu lui as dit ou montré toi-même.
 `?liens=0` montre la fiche sans. Routes : `#contacts/lea`, `#contacts/maman`, `#contacts/marc`, `#contacts/julien`,
 `#contacts/claire`, `#contacts/ines`.
 

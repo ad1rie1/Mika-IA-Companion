@@ -36,7 +36,7 @@ dernier vu d'abord (l'ordre du serveur). Il sert aussi les destinataires propos�
   (ADR 0358) : une entrée par phrase qui dit un lien, jamais par personne. En tête, ceux qu'elle relie à la personne,
   chacun avec la sorte du lien dans les mots du serveur (« fini », « incertain » en pointillé) ; un de tes contacts
   ouvre sa fiche, « Toi » et un nom seul non. Dessous, la phrase et sa source, comme un fait de sa mémoire ; sans
-  croix. Ce que tu lui as dit toi-même, rien d'autre ; une phrase montrée là ne se répète pas plus bas.
+  croix. Ce que tu lui as dit ou montré toi-même, rien d'autre ; une phrase montrée là ne se répète pas plus bas.
   « Ce que Mika en sait », en rose, pour une personne : son profil, puis ce qu'elle a compris de ses derniers
   messages, chaque fait avec sa source ; enfin ce que sa mémoire en garde et que tu lui as confié ou montré toi-même
   (ADR 0356 : « raconté par toi · hier », sans croix). « Où vous vous croisez » mène à chaque écran. Puis « Oublier

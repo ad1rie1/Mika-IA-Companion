@@ -491,6 +491,36 @@ def test_her_circle_shows_twelve_entries_and_counts_the_rest(world):  # noqa: F8
     assert '<span class="person-count now-num">14</span>' in card and "et 2 autres" in card
 
 
+def test_her_circle_names_everyone_who_said_the_belief(world):  # noqa: F811
+    """Le graphe range une ligne par témoin : quand quelqu'un redit la croyance en y ajoutant son lien, l'entrée le
+    montre sous tous ceux qui l'ont dite. Avant, le lien du second témoin se lisait « dit par » le premier seul."""
+    client, live, _ = world
+    bootstrap(client)
+    hugo, clara = "name:salon:hugo", "name:salon:clara"
+    t = social_c.relations_table()
+
+    async def learn():
+        await live.kernel.mind.append([said("Adrien a un fils, Hugo.", "user_1", ("user_1", hugo, "family", "active"))],
+                                      emitter="memory", origin=Origin.GENESIS, correlation="test-entourage")
+
+    async def retell(item: int):
+        await live.kernel.mind.append([memory_c.ATTESTED.draft(
+            item=item, told_by=("user_2",), about=("user_1", clara),
+            relations=(memory_c.Relation(subject="user_1", other=clara, kind="partner", status="ended"),))],
+            emitter="memory", origin=Origin.GENESIS, correlation="test-entourage")
+
+    client.portal.call(learn)
+    (entry,) = entourage(client)
+    assert entry["people"] == {"hugo": ["famille"]} and "user_2" not in entry["foot"]
+    ((item,),) = live.kernel.mind.store.query_mind(select(t.c.item).where(t.c.other == hugo))
+    client.portal.call(retell, int(item))
+    (entry,) = entourage(client)
+    assert entry["people"] == {"hugo": ["famille"], "clara": ["en couple (fini)"]}
+    assert "dit par" in entry["foot"] and "user_2" in entry["foot"], entry["foot"]
+    assert "pour elle" not in entry["foot"] and "pas encore de lien" not in html.unescape(client.get(PAGE).text).split(
+        'aria-labelledby="person-circle-title"')[1].split('aria-labelledby="person-thread-title"')[0]
+
+
 def test_her_circle_drops_a_tie_whose_belief_was_denied(world):  # noqa: F811
     """L'entourage se lit dans le graphe durable, tant que sa mémoire tient la croyance d'où vient le lien (ADR
     0357) : l'opératrice dément « Adrien travaille avec Karim », Karim quitte l'entourage ; Hugo y reste."""

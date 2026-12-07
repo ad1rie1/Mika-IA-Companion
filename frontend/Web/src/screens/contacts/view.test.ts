@@ -246,7 +246,7 @@ describe("Contacts : la fiche", () => {
     // aucune ne s'oublie d'ici ; le reste se compte ; la note dit d'où elles viennent
     expect(html.slice(html.indexOf("Son entourage"), html.indexOf("Ce que Mika en sait"))).not.toContain("<button class=\"btn");
     expect(html).toContain('<p class="small muted">et 2 autres dans son entourage</p>');
-    expect(html).toContain("Seulement ce que tu lui as dit toi-même de ses proches.");
+    expect(html).toContain("Seulement ce que tu lui as dit ou montré toi-même de ses proches.");
     expect(sheetMarkup(sheet({ ties: [mother], ties_more: 1 }), NOW)).toContain("et 1 autre dans son entourage");
     expect(tiePerson(who({ you: true }))).toContain('title="Toi">T</span><b>Toi</b>'); // ton nom pas encore lu
   });

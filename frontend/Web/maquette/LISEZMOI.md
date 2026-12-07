@@ -117,7 +117,7 @@ l'identifie », **« Son entourage »** : une entrée par phrase que Mika garde 
 relie à la personne (un clic ouvre sa fiche) et la sorte du lien — famille, en couple, amitié, travail, connaissance,
 en froid ; « fini » ou « incertain » en pointillé. Un lien n'a pas de mots à lui : ni rôle, ni champ à remplir, c'est
 la phrase qui dit qui est le fils et d'où ils se connaissent. Sans croix : le « ✕ » proposé sur une entrée a été
-écarté (ADR 0358). Seulement ce que tu lui as dit toi-même. Une phrase qui dit un lien paraît là, et plus dans « Ce que Mika en sait ». `?liens=0` montre
+écarté (ADR 0358). Seulement ce que tu lui as dit ou montré toi-même. Une phrase qui dit un lien paraît là, et plus dans « Ce que Mika en sait ». `?liens=0` montre
 la fiche sans. Routes : `#contacts/lea` (cinq liens, deux états), `#contacts/maman` et `#contacts/marc` (une phrase
 qui relie à deux personnes), `#contacts/julien`, `#contacts/claire`, `#contacts/ines`.
 

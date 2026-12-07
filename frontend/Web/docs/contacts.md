@@ -44,7 +44,8 @@ sur ton téléphone, ou dont tu lui as parlé. Il remplace l'onglet Contacts du 
   une entrée par phrase qui dit un lien, jamais par personne. En tête, ceux qu'elle relie à la personne, chacun avec
   la sorte du lien dans les mots du serveur (« fini », « incertain » en pointillé) ; un de tes contacts ouvre sa
   fiche, « Toi » et un nom seul non. Dessous, la phrase et sa source, comme un fait de sa mémoire ; sans croix. Ce
-  que tu lui as dit toi-même, rien d'autre ; une phrase montrée là ne se répète pas dans « Ce que Mika en sait ».
+  que tu lui as dit ou montré toi-même, rien d'autre — pas même ce qu'un autre a ajouté à ta phrase ; une phrase
+  montrée là ne se répète pas dans « Ce que Mika en sait ».
 - « Ce que Mika en sait » : ce que l'annuaire tient (son poste, son service, son organisation, d'après son profil
   Teams ou son adresse), puis ce qu'elle a compris de ses derniers messages, chaque fait avec sa source et sa
   confiance ; une croix pour ceux d'un de tes comptes. Enfin ce que sa mémoire en garde et que tu lui as confié ou

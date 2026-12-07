@@ -55,7 +55,7 @@
     if (!liens || !colonne) return;
     colonne.insertAdjacentHTML('beforeend', `<h4 class="rd-h4 cl-h4">${ico('sparkle', 'sm')}Son entourage</h4>
       <ul class="cx-sait cl-liens">${liens.map(entree).join('')}</ul>
-      <p class="small muted cl-note">Seulement ce que tu lui as dit toi-même de ses proches.</p>`);
+      <p class="small muted cl-note">Seulement ce que tu lui as dit ou montré toi-même de ses proches.</p>`);
   }
 
   const rendu0 = E.rendu, monte0 = E.monte, notes0 = E.notes;
@@ -66,7 +66,7 @@
   };
   E.notes = (ctx) => [
     { groupe: 'Validé le 2026-12-07', statut: 'existe', titre: 'Les liens entre personnes', texte: 'le moteur les garde et les lit dans les deux sens ; un lien se dit par la phrase qui le porte, et part avec elle', src: 'ADR 0357' },
-    { statut: 'existe', titre: '« Son entourage » sur la fiche', texte: 'une entrée par phrase qui dit un lien : qui elle relie à la personne, la sorte (famille, en couple, amitié, travail, connaissance, en froid), l\'état (fini, incertain) ; seulement ce que tu lui as dit toi-même', src: 'ties, dans GET /api/moi/contacts/fiche' },
+    { statut: 'existe', titre: '« Son entourage » sur la fiche', texte: 'une entrée par phrase qui dit un lien : qui elle relie à la personne, la sorte (famille, en couple, amitié, travail, connaissance, en froid), l\'état (fini, incertain) ; seulement ce que tu lui as dit ou montré toi-même', src: 'ties, dans GET /api/moi/contacts/fiche' },
     { statut: 'existe', titre: 'Une phrase, un seul endroit', texte: 'ce qui dit un lien paraît dans l\'entourage et plus dans « Ce que Mika en sait » ; sans croix : une entrée ne s\'oublie pas d\'ici (on le lui dit, ou une opératrice dément la croyance)', src: 'ADR 0358' },
     ...notes0(ctx)];
 })();
