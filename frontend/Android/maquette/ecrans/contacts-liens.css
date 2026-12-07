@@ -1,4 +1,4 @@
-/* Les liens entre personnes (ADR 0357), proposé le 2026-12-07 : « Son entourage » sur la fiche d'un contact
+/* Les liens entre personnes (ADR 0357, 0358), validé le 2026-12-07 : « Son entourage » sur la fiche d'un contact
    (ecrans/contacts-liens.js). Une entrée reprend celle d'un fait (.cx-fait) ; s'y ajoute sa tête : qui la phrase relie
    à la personne, et la sorte du lien. */
 .cl-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 4px; }

@@ -1,8 +1,9 @@
-/* Les liens entre personnes (ADR 0357) — proposé le 2026-12-07, pas encore validé. Posé par-dessus l'écran Contacts
+/* Les liens entre personnes (ADR 0357, 0358) — validé le 2026-12-07 (« go »). Posé par-dessus l'écran Contacts
    validé (`ecrans/contacts.js`), sans le retoucher : sur la fiche d'une personne, « Son entourage », en rose comme
    « Ce que Mika en sait » et juste avant — c'est sa mémoire aussi. Un lien n'a pas de mots à lui : chaque entrée est
    une phrase qu'elle garde, avec en tête qui elle relie à la personne et la sorte du lien. Celle du web
-   (`frontend/Web/maquette/ecrans/contacts-liens.js`), adaptée au téléphone. `?liens=0` montre la fiche sans. */
+   (`frontend/Web/maquette/ecrans/contacts-liens.js`), adaptée au téléphone. Sans croix : le « × » proposé sur une
+   entrée a été écarté (ADR 0358). `?liens=0` montre la fiche sans. */
 (function () {
   const vue0 = A.vue && A.vue('contacts');
   if (!vue0 || new URLSearchParams(location.search).get('liens') === '0') return;
@@ -49,8 +50,7 @@
     return `<span class="cl-qui"><button class="cl-nom" type="button" ${geste}>${dedans}</button>${lien}</span>`;
   }
   const entree = ([qui, phrase, source]) => `<div class="cx-fait cl-lien"><span class="txt"><span class="cl-tete">${qui.map(personne).join('')}</span>
-    <p>${h(phrase)}</p><small>${h(source)}</small></span>
-    <button class="ibtn cx-x" type="button" data-snack="Maquette : elle oublierait cette phrase, et le lien part avec elle." title="Qu'elle l'oublie" aria-label="Qu'elle oublie cette phrase">${ico('x', 'xs')}</button></div>`;
+    <p>${h(phrase)}</p><small>${h(source)}</small></span></div>`;
   const bloc = (liens) => `<div class="set-h mk">${ico('sparkle')}Son entourage</div><div class="set-group mk">${liens.map(entree).join('')}</div>
     <p class="note cl-note">Seulement ce que tu lui as dit toi-même de ses proches.</p>`;
 
@@ -61,10 +61,7 @@
     return { ...v, html: v.html.slice(0, ou) + bloc(liens) + v.html.slice(ou),
       notes: { ...v.notes,
         reprend: [...(v.notes.reprend || []),
-          '<b>Proposé le 2026-12-07</b> (ADR 0357) : « Son entourage », avant « Ce que Mika en sait » et en rose comme lui. Une entrée par phrase qui dit un lien : en tête, qui elle relie à la personne (un appui ouvre sa fiche) et la sorte du lien — famille, en couple, amitié, travail, connaissance, en froid ; « fini » ou « incertain » en pointillé. × l\'oublie, et le lien part avec elle.',
-          'Seulement ce que tu lui as dit toi-même : ce que d\'autres lui ont confié de leurs proches reste à eux.'],
-        trancher: ['« Son entourage » avant « Ce que Mika en sait » (ici), ou après ?',
-          'Une phrase qui dit un lien paraît dans l\'entourage et plus dans « Ce que Mika en sait » (ici) : ou aux deux endroits ?',
-          ...(v.notes.trancher || [])] } };
+          '<b>Validé le 2026-12-07</b> (ADR 0358) : « Son entourage », avant « Ce que Mika en sait » et en rose comme lui. Une entrée par phrase qui dit un lien : en tête, qui elle relie à la personne (un appui ouvre sa fiche) et la sorte du lien — famille, en couple, amitié, travail, connaissance, en froid ; « fini » ou « incertain » en pointillé. Sans croix : une entrée ne s\'oublie pas d\'ici.',
+          'Seulement ce que tu lui as dit toi-même : ce que d\'autres lui ont confié de leurs proches reste à eux.'] } };
   });
 })();

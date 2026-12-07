@@ -1,8 +1,8 @@
-/* Les liens entre personnes (ADR 0357) — proposé le 2026-12-07, pas encore validé. Posé par-dessus l'écran Contacts
+/* Les liens entre personnes (ADR 0357, 0358) — validé le 2026-12-07 (« go »). Posé par-dessus l'écran Contacts
    validé, sans le retoucher : sur la fiche d'une personne, « Son entourage » — qui elle est pour toi et pour les
    autres. Un lien n'a pas de mots à lui : chaque entrée est une phrase que Mika garde, avec en tête qui elle relie à
    la personne et la sorte du lien. Une phrase qui dit un lien paraît ici, et plus dans « Ce que Mika en sait ».
-   `?liens=0` montre la fiche sans. */
+   Sans croix : le « ✕ » proposé sur une entrée a été écarté (ADR 0358). `?liens=0` montre la fiche sans. */
 (function () {
   const E = M.ecrans.contacts;
   if (!E || new URLSearchParams(location.search).get('liens') === '0') return;
@@ -47,8 +47,7 @@
     return `<span class="cl-qui"><button class="cl-nom" type="button" ${q.id ? `data-cx="${q.id}"` : `data-cl-hors="${h(nom)}"`} title="Sa fiche">${dedans}</button>${lien}</span>`;
   }
   const entree = ([qui, phrase, source]) => `<li><div class="cl-tete">${qui.map(personne).join('')}</div>
-    <p>${h(phrase)}</p><small>${h(source)}</small>
-    <button class="btn xs ghost" type="button" data-cl-oublier title="Qu'elle l'oublie">${ico('x', 'xs')}</button></li>`;
+    <p>${h(phrase)}</p><small>${h(source)}</small></li>`;
 
   function greffer(body) {
     const nom = (body.querySelector('.cx-card .ct-head h2') || {}).textContent;
@@ -64,11 +63,10 @@
   E.monte = (sec) => {
     monte0(sec);
     M.on(sec, '[data-cl-hors]', 'click', (e, b) => M.toast(`Maquette : ouvrirait la fiche de ${b.dataset.clHors}, connu seulement par ce que tu en as dit.`, { ico: 'user' }));
-    M.on(sec, '[data-cl-oublier]', 'click', () => M.toast('Maquette : elle oublierait cette phrase, et le lien part avec elle.', { ico: 'x' }));
   };
   E.notes = (ctx) => [
-    { groupe: 'Proposé le 2026-12-07', statut: 'existe', titre: 'Les liens entre personnes', texte: 'le moteur les garde et les lit dans les deux sens ; un lien se dit par la phrase qui le porte, et part avec elle', src: 'ADR 0357' },
-    { statut: 'manque', titre: '« Son entourage » sur la fiche', texte: 'une entrée par phrase qui dit un lien : qui elle relie à la personne, la sorte (famille, en couple, amitié, travail, connaissance, en froid), l\'état (fini, incertain) ; seulement ce que tu lui as dit toi-même', src: 'ties, dans GET /api/moi/contacts/fiche' },
-    { statut: 'manque', titre: 'Une phrase, un seul endroit', texte: 'ce qui dit un lien paraît dans l\'entourage et plus dans « Ce que Mika en sait » ; l\'oublier (✕) emporte le lien' },
+    { groupe: 'Validé le 2026-12-07', statut: 'existe', titre: 'Les liens entre personnes', texte: 'le moteur les garde et les lit dans les deux sens ; un lien se dit par la phrase qui le porte, et part avec elle', src: 'ADR 0357' },
+    { statut: 'existe', titre: '« Son entourage » sur la fiche', texte: 'une entrée par phrase qui dit un lien : qui elle relie à la personne, la sorte (famille, en couple, amitié, travail, connaissance, en froid), l\'état (fini, incertain) ; seulement ce que tu lui as dit toi-même', src: 'ties, dans GET /api/moi/contacts/fiche' },
+    { statut: 'existe', titre: 'Une phrase, un seul endroit', texte: 'ce qui dit un lien paraît dans l\'entourage et plus dans « Ce que Mika en sait » ; sans croix : une entrée ne s\'oublie pas d\'ici (on le lui dit, ou une opératrice dément la croyance)', src: 'ADR 0358' },
     ...notes0(ctx)];
 })();

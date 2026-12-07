@@ -1,11 +1,12 @@
 /**
  * Le rendu de Contacts (ADR 0298), celui de la maquette validée (`frontend/Web/maquette/ecrans/contacts.js`), nourri par
  * l'API par personne (`protocole-moi.md` § 12) : la liste (la recherche, Tous / Personnes / Organisations, d'où vient
- * chacun) et la fiche (ce qui l'identifie, ce que Mika en sait, où vous vous croisez, ses personnes, l'oublier). Pur :
+ * chacun) et la fiche (ce qui l'identifie, son entourage — ADR 0358 —, ce que Mika en sait, où vous vous croisez, ses
+ * personnes, l'oublier). Pur :
  * des chaînes HTML, tout texte venu d'ailleurs échappé. L'écran ne dit que ce que le serveur sert : jamais de qui
  * d'autre c'est le contact (il ne le sait pas), jamais la clé d'un contact du téléphone (il ne la reçoit pas).
  */
-import type { ContactFact, ContactKind, ContactLine, ContactPlace, ContactSheet, ContactSource, ContactsPage } from "../../api/contacts";
+import type { ContactFact, ContactKind, ContactLine, ContactPlace, ContactSheet, ContactSource, ContactTiePerson, ContactsPage } from "../../api/contacts";
 import { CONTACTS_LIMITS } from "../../api/contacts";
 import { h } from "../../shell/dom";
 import { ico, type IconName } from "../../shell/icons";
@@ -214,8 +215,34 @@ export function noteSource(f: ContactFact): string {
 
 /** D'où vient ce que sa mémoire garde, et de quand : « raconté par toi · hier », « lu dans WhatsApp · aujourd'hui ». */
 export function memorySource(f: ContactFact, now: number): string {
-  const day = f.at ? shortWhen(f.at, now) : "";
-  return [f.from, /^\d{1,2}:\d{2}$/.test(day) ? "aujourd'hui" : day].filter(Boolean).join(" · ");
+  return keptSource(f.from, f.at, now);
+}
+
+/** La ligne de ce que sa mémoire garde, un fait comme une entrée de son entourage : d'où, puis le jour. */
+function keptSource(from: string, at: number | undefined, now: number): string {
+  const day = at ? shortWhen(at, now) : "";
+  return [from, /^\d{1,2}:\d{2}$/.test(day) ? "aujourd'hui" : day].filter(Boolean).join(" · ");
+}
+
+/** Quelqu'un qu'une phrase de son entourage relie à la personne : son rond, son nom — un de tes contacts ouvre sa
+ * fiche ; toi et un nom seul, non —, puis la sorte du lien dans les mots du serveur (fini, incertain : en pointillé). */
+export function tiePerson(p: ContactTiePerson, me = ""): string {
+  const name = p.you ? "Toi" : p.name;
+  const inside = `${avatar(p.you ? me || name : name, "xs", p.you ? "toi" : p.id ? `contact:${p.id}` : name)}<b>${h(name)}</b>`;
+  const who = !p.you && p.id ? `<button class="cl-nom" type="button" data-cx="${p.id}" title="Sa fiche">${inside}</button>` : `<span class="cl-nom">${inside}</span>`;
+  const words = [p.label, p.state].filter(Boolean).join(" · ");
+  return `<span class="cl-qui">${who}${words ? `<span class="tag${p.state ? " cl-pale" : ""}">${h(words)}</span>` : ""}</span>`;
+}
+
+/** Son entourage (ADR 0358), pour une personne : une entrée par croyance qui dit un lien — en tête qui la phrase relie
+ * à elle, dessous la phrase, d'où et de quand, comme ce que sa mémoire garde. Sans croix ; rien quand elle n'en garde
+ * aucune. */
+function tiesBlock(s: ContactSheet, now: number, me: string): string {
+  const ties = s.kind === "org" ? [] : s.ties ?? [];
+  if (!ties.length) return "";
+  const more = s.ties_more && s.ties_more > 0 ? `<p class="small muted">et ${plural(s.ties_more, "autre", "autres")} dans son entourage</p>` : "";
+  return `<h4 class="rd-h4 cl-h4">${ico("sparkle", "sm")}Son entourage</h4><ul class="cx-sait cl-liens">${ties.map((t) => `<li><div class="cl-tete">${t.people.map((p) => tiePerson(p, me)).join("")}</div><p>${h(t.value)}</p><small>${h(keptSource(t.from, t.at, now))}</small></li>`).join("")}</ul>${more}
+    <p class="small muted cl-note">Seulement ce que tu lui as dit toi-même de ses proches.</p>`;
 }
 
 function factsBlock(s: ContactSheet, now: number): string {
@@ -252,13 +279,14 @@ function sheetHead(s: ContactSheet): string {
       <p class="text-2">${h(line)}${org}${tag}</p></div>${write}${teams}${message}</div>`;
 }
 
-export function sheetMarkup(s: ContactSheet, now: number): string {
+/** `me` : le nom de qui est connecté — ses initiales dans le rond de « Toi », dans l'entourage. */
+export function sheetMarkup(s: ContactSheet, now: number, me = ""): string {
   const facts = [...s.sources.map(sourceFact), s.last ? `<span>${ico("clock", "sm")}dernier échange ${h(dayAndClock(s.last, now))}</span>` : ""].join("");
   return `<div class="pane-scroll ct-card cx-card"><button class="btn sm ghost mobile-back" type="button" data-retour-cx>${ico("chev-left", "sm")}Contacts</button>
     ${sheetHead(s)}
     ${facts ? `<div class="facts ct-facts">${facts}</div>` : ""}
     <div class="ct-cols">
-      <div><h4 class="rd-h4">Ce qui l'identifie</h4>${identifiersBlock(s)}${membersBlock(s, now)}</div>
+      <div><h4 class="rd-h4">Ce qui l'identifie</h4>${identifiersBlock(s)}${membersBlock(s, now)}${tiesBlock(s, now, me)}</div>
       <div><h4 class="rd-h4">${ico("sparkle", "sm")}Ce que Mika en sait</h4>${factsBlock(s, now)}${placesBlock(s, now)}</div>
     </div>
     <p class="small muted cx-note">${h(privacyNote(s))}</p>

@@ -118,12 +118,46 @@ export interface ContactMember {
   photo?: string | null;
 }
 
+/** Quelqu'un qu'une phrase de son entourage relie à la personne de la fiche (ADR 0358), et la sorte du lien. Les mots
+ * (`label`, `state`) sont ceux du serveur : l'écran ne traduit rien. */
+export interface ContactTiePerson {
+  /** C'est toi. */
+  you: boolean;
+  /** Vide pour toi ; sinon le nom du contact, ou celui que la croyance lui donne. */
+  name: string;
+  /** Sa fiche, quand il est un de tes contacts ; `null` sinon. */
+  id: number | null;
+  /** `family`, `partner`, `friend`, `colleague`, `acquaintance`, `hostile`. */
+  kind: string;
+  /** « famille », « en couple », « amitié », « travail », « connaissance », « en froid ». */
+  label: string;
+  /** `active`, `ended`, `uncertain`. */
+  status: string;
+  /** « fini », « incertain » ; vide sinon. */
+  state: string;
+}
+
+/** Une entrée de son entourage : une croyance qui dit un lien de la personne — ceux qu'elle relie, sa phrase, d'où
+ * et de quand (comme une ligne `memory` des faits, où elle ne se répète pas). */
+export interface ContactTie {
+  id: number;
+  value: string;
+  /** « raconté par toi », « lu dans WhatsApp »… */
+  from: string;
+  at: number;
+  people: ContactTiePerson[];
+}
+
 export interface ContactSheet extends Omit<ContactLine, "identifiers" | "members"> {
   first: number;
   identifiers: ContactIdentifier[];
   facts: ContactFact[];
   /** Ce que sa mémoire en garde de plus que les lignes `memory` de `facts` (huit au plus y paraissent). */
   kept_more?: number;
+  /** Son entourage (ADR 0358) : la famille et le couple d'abord, puis le dernier dit ; douze au plus. */
+  ties?: ContactTie[];
+  /** Les entrées de son entourage au-delà de `ties`. */
+  ties_more?: number;
   places: ContactPlace[];
   members: ContactMember[];
   members_total: number;

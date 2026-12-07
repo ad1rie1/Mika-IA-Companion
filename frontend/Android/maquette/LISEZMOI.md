@@ -185,12 +185,13 @@ fenêtre flottante, qu'on glisse, agrandit ou range (`#chat/fenetre`, `/grande`,
 mémoire la scène en haut qui se replie (`#chat/scene`, `/historique`, `/ecrit`, `/accord`, `/nuit`) et le fond allégé
 (`#chat/fond`, `/ecrit`). Captures : `output/portrait/captures/` (refaites par `output/portrait/captures.cjs`).
 
-**Proposé le 2026-12-07, pas encore validé** (ADR 0357) : les **liens entre personnes** sur la fiche d'un contact, le
-bloc du web proposé le même jour (`frontend/Web/maquette/ecrans/contacts-liens.js`) adapté au téléphone, dans
+**Validé le 2026-12-07 (« go »)** (ADR 0357, 0358) : les **liens entre personnes** sur la fiche d'un contact, le
+bloc du web validé le même jour (`frontend/Web/maquette/ecrans/contacts-liens.js`) adapté au téléphone, dans
 `ecrans/contacts-liens.js` (`contacts-liens.css`), posé par-dessus l'écran Contacts sans le retoucher. **« Son
 entourage »**, en rose comme « Ce que Mika en sait » et juste avant : une entrée par phrase qu'elle garde et qui dit un
 lien, avec en tête qui elle relie à la personne (un appui ouvre sa fiche) et la sorte du lien ; « fini » ou
-« incertain » en pointillé ; × l'oublie, et le lien part avec elle. Seulement ce que tu lui as dit toi-même.
+« incertain » en pointillé. Sans croix : le « × » proposé sur une entrée a été écarté (ADR 0358). Seulement ce que
+tu lui as dit toi-même.
 `?liens=0` montre la fiche sans. Routes : `#contacts/lea`, `#contacts/maman`, `#contacts/marc`, `#contacts/julien`,
 `#contacts/claire`, `#contacts/ines`.
 
@@ -235,7 +236,7 @@ Paramètres d'adresse : `?theme=dark|light`, `?nav=barre|tiroir`, puis la route 
 | `maquette.js` | le moteur : routes, barre du haut, barre du bas ou tiroir, feuilles, menus, fenêtres, son visage, le panneau |
 | `ecrans/<écran>.js` | un écran chacun : chat (avec la recherche, les fichiers et « Ce qu'elle fait »), mail, teams, carte, telephone, outils, plus (avec Paramètres) |
 | `ecrans/chat-effort.js`, `ecrans/carte-avis.js`, `ecrans/contacts.js` | des propositions posées par-dessus les écrans validés, sans les retoucher |
-| `ecrans/contacts-liens.js`, `contacts-liens.css` | « Son entourage » (proposé le 2026-12-07, ADR 0357), posé de même sur la fiche d'un contact |
+| `ecrans/contacts-liens.js`, `contacts-liens.css` | « Son entourage » (validé le 2026-12-07, ADR 0358), posé de même sur la fiche d'un contact |
 | `ecrans/agenda*.js`, `ecrans/agenda.css` | l'Agenda (proposé), posé de même ; `agenda-crochet.js` garde les vues d'origine |
 | `ecrans/coffre.js`, `coffre-ailleurs.js`, `coffre.css` | le Coffre (proposé), posé de même ; `coffre-ailleurs.js` le pose sur le chat et Paramètres › Services MCP |
 | `ecrans/serveurs.js`, `serveurs-terminal.js`, `serveurs-ailleurs.js`, `serveurs.css` | Serveurs (proposé), posé de même ; `serveurs-ailleurs.js` le pose sur le chat, le Coffre et Paramètres |

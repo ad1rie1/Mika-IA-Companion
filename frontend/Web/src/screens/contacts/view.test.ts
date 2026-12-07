@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ContactLine, ContactSheet, ContactsPage } from "../../api/contacts";
+import type { ContactLine, ContactSheet, ContactTiePerson, ContactsPage } from "../../api/contacts";
 import { parseRoute } from "../../shell/router";
 import { legacyContactsHash, writeToHash, writeToRoute } from "../mail/format";
 import {
@@ -21,6 +21,7 @@ import {
   sheetMarkup,
   sheetPlaceholder,
   teamsHash,
+  tiePerson,
   type ListView,
 } from "./view";
 
@@ -222,6 +223,40 @@ describe("Contacts : la fiche", () => {
     expect(sheetMarkup(sheet({ facts: [told], kept_more: 0 }), NOW)).not.toContain("dans sa mémoire");
     expect(memorySource({ kind: "memory", label: "", value: "x", from: "raconté par toi", at: NOW - 86_400_000 }, NOW)).toBe("raconté par toi · hier");
     expect(memorySource({ kind: "memory", label: "", value: "x", from: "lu sur ton téléphone" }, NOW)).toBe("lu sur ton téléphone");
+  });
+
+  it("son entourage : une entrée par phrase qui dit un lien, qui elle relie en tête, sans croix", () => {
+    const evil = "<img src=x onerror=alert(1)>";
+    const who = (extra: Partial<ContactTiePerson>): ContactTiePerson => ({ you: false, name: "", id: null, kind: "family", label: "famille", status: "active", state: "", ...extra });
+    const mother = { id: 501, value: "Maman est votre mère, à Léa et à toi.", from: "raconté par toi", at: NOW - 86_400_000, people: [who({ you: true }), who({ name: "Léa Moreau", id: 31 })] };
+    const ex = { id: 502, value: evil, from: "raconté par toi", at: NOW, people: [who({ name: evil, kind: "partner", label: "en couple", status: "ended", state: "fini" })] };
+    const html = sheetMarkup(sheet({ ties: [mother, ex], ties_more: 2 }), NOW, "Camille Martin");
+    // sous « Ce qui l'identifie », dans la même colonne, avant « Ce que Mika en sait »
+    expect(html.indexOf("Ce qui l'identifie")).toBeLessThan(html.indexOf("Son entourage"));
+    expect(html.indexOf("Son entourage")).toBeLessThan(html.indexOf("Ce que Mika en sait"));
+    // toi : « Toi », tes initiales, pas de fiche à ouvrir ; un de tes contacts ouvre la sienne
+    expect(html).toMatch(/<span class="cl-qui"><span class="cl-nom"><span class="av xs c\d" title="Camille Martin">CM<\/span><b>Toi<\/b><\/span><span class="tag">famille<\/span><\/span>/);
+    expect(html).toMatch(/<button class="cl-nom" type="button" data-cx="31" title="Sa fiche"><span class="av xs c\d" title="Léa Moreau">LM<\/span><b>Léa Moreau<\/b><\/button><span class="tag">famille<\/span>/);
+    expect(html).toContain("</div><p>Maman est votre mère, à Léa et à toi.</p><small>raconté par toi · hier</small></li>");
+    // un nom seul (aucune fiche) ne s'ouvre pas ; un lien fini : son état dit, en pointillé ; tout est échappé
+    expect(html).not.toContain(evil);
+    expect(html).toContain('<b>&lt;img src=x onerror=alert(1)&gt;</b></span><span class="tag cl-pale">en couple · fini</span>');
+    expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;</p><small>raconté par toi · aujourd&#39;hui</small></li>");
+    expect(html.match(/data-cx="/g)).toHaveLength(1);
+    // aucune ne s'oublie d'ici ; le reste se compte ; la note dit d'où elles viennent
+    expect(html.slice(html.indexOf("Son entourage"), html.indexOf("Ce que Mika en sait"))).not.toContain("<button class=\"btn");
+    expect(html).toContain('<p class="small muted">et 2 autres dans son entourage</p>');
+    expect(html).toContain("Seulement ce que tu lui as dit toi-même de ses proches.");
+    expect(sheetMarkup(sheet({ ties: [mother], ties_more: 1 }), NOW)).toContain("et 1 autre dans son entourage");
+    expect(tiePerson(who({ you: true }))).toContain('title="Toi">T</span><b>Toi</b>'); // ton nom pas encore lu
+  });
+
+  it("son entourage ne paraît que s'il y a quelque chose, et jamais pour une organisation", () => {
+    const tie = { id: 501, value: "Claire travaille avec Marc.", from: "raconté par toi", at: NOW, people: [{ you: false, name: "Marc", id: null, kind: "colleague", label: "travail", status: "active", state: "" }] };
+    expect(sheetMarkup(sheet(), NOW)).not.toContain("Son entourage"); // un serveur d'avant ne l'envoie pas
+    expect(sheetMarkup(sheet({ ties: [], ties_more: 0 }), NOW)).not.toContain("Son entourage");
+    expect(sheetMarkup(sheet({ kind: "org", ties: [tie] }), NOW)).not.toContain("Son entourage");
+    expect(sheetMarkup(sheet({ ties: [tie] }), NOW)).not.toContain("dans son entourage");
   });
 
   it("ce que Mika en sait : le poste et l'organisation, d'où ; rien à oublier sans fait tiré de ses messages", () => {

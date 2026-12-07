@@ -208,7 +208,7 @@ class ContactsScreen {
       const scroll = $<HTMLElement>(".pane-scroll", card);
       // la fiche montrée (pas `data-cx` : ce serait un contact à choisir, et tout clic dans la fiche le rechoisirait)
       const top = card.dataset.shown === String(id) && scroll ? scroll.scrollTop : 0;
-      card.innerHTML = sheetMarkup(cached.value, Date.now());
+      card.innerHTML = sheetMarkup(cached.value, Date.now(), this.shell.user.displayName || this.shell.user.username);
       card.dataset.shown = String(id);
       const next = $<HTMLElement>(".pane-scroll", card);
       if (next) next.scrollTop = top;

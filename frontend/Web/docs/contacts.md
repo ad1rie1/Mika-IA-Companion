@@ -8,8 +8,8 @@ sur ton téléphone, ou dont tu lui as parlé. Il remplace l'onglet Contacts du 
 | Code | `src/screens/contacts/` : `index.ts` (l'état, la liste lue par pages, la fiche ouverte, les gestes), `view.ts` (la liste, la fiche, ses adresses vers Mail, Teams et Téléphone : pur) |
 | API | `src/api/contacts.ts` |
 | Protocole | `backend/docs/protocole-moi/contacts.md` (§ 12) |
-| Maquette | `maquette/ecrans/contacts.js` |
-| Décisions | 0298, 0300, 0308 |
+| Maquette | `maquette/ecrans/contacts.js` ; son entourage : `maquette/ecrans/contacts-liens.js` |
+| Décisions | 0298, 0300, 0308, 0356, 0358 |
 
 ## Les règles à ne pas casser
 
@@ -40,6 +40,11 @@ sur ton téléphone, ou dont tu lui as parlé. Il remplace l'onglet Contacts du 
   conversation), Message (son fil du téléphone) ; d'où il vient et le dernier échange.
 - « Ce qui l'identifie » : chaque identifiant, et d'où elle le tient. Pour une organisation, « Ses personnes parmi
   tes contacts ».
+- « Son entourage » (ADR 0358), sous « Ce qui l'identifie », pour une personne et seulement s'il y a quelque chose :
+  une entrée par phrase qui dit un lien, jamais par personne. En tête, ceux qu'elle relie à la personne, chacun avec
+  la sorte du lien dans les mots du serveur (« fini », « incertain » en pointillé) ; un de tes contacts ouvre sa
+  fiche, « Toi » et un nom seul non. Dessous, la phrase et sa source, comme un fait de sa mémoire ; sans croix. Ce
+  que tu lui as dit toi-même, rien d'autre ; une phrase montrée là ne se répète pas dans « Ce que Mika en sait ».
 - « Ce que Mika en sait » : ce que l'annuaire tient (son poste, son service, son organisation, d'après son profil
   Teams ou son adresse), puis ce qu'elle a compris de ses derniers messages, chaque fait avec sa source et sa
   confiance ; une croix pour ceux d'un de tes comptes. Enfin ce que sa mémoire en garde et que tu lui as confié ou
