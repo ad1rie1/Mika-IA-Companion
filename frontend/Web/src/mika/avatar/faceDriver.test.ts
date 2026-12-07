@@ -5,12 +5,14 @@ import {
   EMOTION_RECIPES,
   FaceDriver,
   BLUSH,
+  CLOSED_SMILE,
   GAZE_BLINK_MIN_SHIFT,
   GAZE_BLINK_REFRACTORY_S,
   HEAVY,
   MICRO_CHANNELS,
   MIN_OFFSET_SPEED,
   ONSET_SPEED,
+  OPEN_MOUTH_HOLD_S,
   PUPIL,
   RESTLESS,
   SECONDARY_SHARE,
@@ -823,5 +825,63 @@ describe("parole", () => {
     const out = runFor(d, 3);
     for (const [m, v] of out) expect(v > 0 && v <= 1, `${m} = ${v}`).toBe(true);
     expect(w(out, "g:Smile1")).toBeGreaterThan(0.9);
+  });
+});
+
+describe("la bouche que l'émotion ouvre", () => {
+  /** Le rire du modèle acheté (`LMAO`) : sa bouche de joie grande ouverte, ses coins relevés. */
+  function laughModel(): Map<string, Expression> {
+    const m = model(false);
+    m.set("LMAO", expr("LMAO", [["g:LMAO", 1], ["MouthJoy6", 1], ["MouthUp", 0.88]]));
+    m.set("Interesting", expr("Interesting", [["g:Interesting", 1], ["MouthOpen2", 0.69]]));
+    return m;
+  }
+  const morphs = new Set(["MouthJoy6", "MouthUp", "MouthOpen2", CLOSED_SMILE]);
+
+  it("un rire s'ouvre à son arrivée, puis se referme en sourire tant qu'elle se tait", () => {
+    const d = new FaceDriver(laughModel(), seeded(1), morphs);
+    d.setEmotion("amused", 1);
+    const arrived = runFor(d, 1);
+    expect(w(arrived, "MouthJoy6")).toBeGreaterThan(0.6);
+    expect(w(arrived, CLOSED_SMILE)).toBe(0);
+    const rest = runFor(d, OPEN_MOUTH_HOLD_S + 4);
+    expect(w(rest, "MouthJoy6")).toBeLessThan(0.05);
+    // le sourire reste : fermé, et le reste du visage du rire n'a pas bougé
+    expect(w(rest, CLOSED_SMILE)).toBeGreaterThan(0.5);
+    expect(w(rest, "MouthUp")).toBeGreaterThan(0.6);
+    expect(w(rest, "g:LMAO")).toBeGreaterThan(0.75);
+  });
+
+  it("elle la garde ouverte tant qu'elle parle, et un instant après", () => {
+    const d = new FaceDriver(laughModel(), seeded(1), morphs);
+    d.setEmotion("amused", 1);
+    d.setSpeaking(true);
+    expect(w(runFor(d, 8), "MouthJoy6")).toBeGreaterThan(0.6);
+    d.setSpeaking(false);
+    expect(w(runFor(d, OPEN_MOUTH_HOLD_S - 0.5), "MouthJoy6")).toBeGreaterThan(0.6);
+    expect(w(runFor(d, 4), "MouthJoy6")).toBeLessThan(0.1);
+  });
+
+  it("une émotion qui arrive, ou qui monte, se montre de nouveau bouche ouverte", () => {
+    const d = new FaceDriver(laughModel(), seeded(1), morphs);
+    d.setEmotion("amused", 0.6);
+    runFor(d, 8);
+    d.setEmotion("amused", 1);
+    expect(w(runFor(d, 1), "MouthJoy6")).toBeGreaterThan(0.6);
+    runFor(d, 8);
+    // la curiosité ouvre la bouche sans sourire : refermée, elle ne sourit pas
+    d.setEmotion("curious", 1);
+    expect(w(runFor(d, 1), "MouthOpen2")).toBeGreaterThan(0.3);
+    const rest = runFor(d, 8);
+    expect(w(rest, "MouthOpen2")).toBeLessThan(0.03);
+    expect(w(rest, CLOSED_SMILE)).toBeLessThan(0.03);
+  });
+
+  it("sans le sourire fermé sur le modèle, la bouche se referme sans rien écrire à sa place", () => {
+    const d = new FaceDriver(laughModel(), seeded(1), new Set(["MouthJoy6", "MouthUp"]));
+    d.setEmotion("amused", 1);
+    const rest = runFor(d, 10);
+    expect(w(rest, "MouthJoy6")).toBeLessThan(0.05);
+    expect(rest.has(CLOSED_SMILE)).toBe(false);
   });
 });

@@ -688,4 +688,61 @@ class FaceDriverTest {
         for ((m, v) in out) assertTrue("$m = $v", v > 0f && v <= 1f)
         assertTrue(out.w("g:Smile1") > 0.9f)
     }
+
+    // --- La bouche que l'émotion ouvre (jumeau de faceDriver.test.ts) ---
+
+    /** Le rire du modèle (`LMAO`) : sa bouche de joie grande ouverte, ses coins relevés. */
+    private fun laughModel(): Map<String, VrmDocument.Expression> = model(withIdle = false) + mapOf(
+        "LMAO" to expr("LMAO", "g:LMAO" to 1f, "MouthJoy6" to 1f, "MouthUp" to 0.88f),
+        "Interesting" to expr("Interesting", "g:Interesting" to 1f, "MouthOpen2" to 0.69f),
+    )
+
+    private val laughMorphs = setOf("MouthJoy6", "MouthUp", "MouthOpen2", FaceDriver.CLOSED_SMILE)
+
+    @Test fun `un rire s'ouvre à son arrivée, puis se referme en sourire tant qu'elle se tait`() {
+        val d = FaceDriver(laughModel(), Random(1), laughMorphs)
+        d.setEmotion("amused", 1f)
+        val arrived = d.runFor(1f)
+        assertTrue(arrived.w("MouthJoy6") > 0.6f)
+        assertEquals(0f, arrived.w(FaceDriver.CLOSED_SMILE), 0f)
+        val rest = d.runFor(FaceDriver.OPEN_MOUTH_HOLD_S + 4f)
+        assertTrue(rest.w("MouthJoy6") < 0.05f)
+        // Le sourire reste : fermé, et le reste du visage du rire n'a pas bougé.
+        assertTrue(rest.w(FaceDriver.CLOSED_SMILE) > 0.5f)
+        assertTrue(rest.w("MouthUp") > 0.6f)
+        assertTrue(rest.w("g:LMAO") > 0.75f)
+    }
+
+    @Test fun `elle la garde ouverte tant qu'elle parle, et un instant après`() {
+        val d = FaceDriver(laughModel(), Random(1), laughMorphs)
+        d.setEmotion("amused", 1f)
+        d.setSpeaking(true)
+        assertTrue(d.runFor(8f).w("MouthJoy6") > 0.6f)
+        d.setSpeaking(false)
+        assertTrue(d.runFor(FaceDriver.OPEN_MOUTH_HOLD_S - 0.5f).w("MouthJoy6") > 0.6f)
+        assertTrue(d.runFor(4f).w("MouthJoy6") < 0.1f)
+    }
+
+    @Test fun `une émotion qui arrive, ou qui monte, se montre de nouveau bouche ouverte`() {
+        val d = FaceDriver(laughModel(), Random(1), laughMorphs)
+        d.setEmotion("amused", 0.6f)
+        d.runFor(8f)
+        d.setEmotion("amused", 1f)
+        assertTrue(d.runFor(1f).w("MouthJoy6") > 0.6f)
+        d.runFor(8f)
+        // La curiosité ouvre la bouche sans sourire : refermée, elle ne sourit pas.
+        d.setEmotion("curious", 1f)
+        assertTrue(d.runFor(1f).w("MouthOpen2") > 0.3f)
+        val rest = d.runFor(8f)
+        assertTrue(rest.w("MouthOpen2") < 0.03f)
+        assertTrue(rest.w(FaceDriver.CLOSED_SMILE) < 0.03f)
+    }
+
+    @Test fun `sans le sourire fermé sur le modèle, la bouche se referme sans rien écrire à sa place`() {
+        val d = FaceDriver(laughModel(), Random(1), setOf("MouthJoy6", "MouthUp"))
+        d.setEmotion("amused", 1f)
+        val rest = d.runFor(10f)
+        assertTrue(rest.w("MouthJoy6") < 0.05f)
+        assertFalse(FaceDriver.CLOSED_SMILE in rest)
+    }
 }

@@ -11,7 +11,7 @@ qu'on sait d'elle, son visage, sa VRM. Et la connexion (`src/main.ts`, `src/logi
 | La connexion | `src/main.ts`, `src/login/`, `src/network/api.ts` |
 | Protocole | `backend/docs/protocole-chat.md` (§ 1, § 2 : s'authentifier, ouvrir la connexion) ; `backend/docs/protocole-moi.md` (§ 2) |
 | Maquette | `maquette/maquette.js`, `maquette/maquette.css`, `maquette/mika-vrm.js` |
-| Décisions | 0065, 0067, 0187, 0252, 0306, 0309, 0319, 0338 |
+| Décisions | 0065, 0067, 0187, 0252, 0306, 0309, 0319, 0338, 0350 |
 
 ## Les règles à ne pas casser
 
@@ -79,3 +79,7 @@ les poids du visage ; `vrm.ts` ne fait que les poser. Par-dessus le mouvement, s
 (`src/mika/avatar/attention.ts`, mesurée dans la tête que le mouvement a posée), et la caméra suit sa tête sans
 tout reprendre : un buste étroit ne perd pas son visage quand une attente se balance. Un VRM 0.x regarde −Z : la
 pose se calcule dans le repère d'un VRM 1.0 et passe à la fin.
+
+Rien ne saute (ADR 0350) : un mouvement qui en interrompt un autre part de la pose affichée, un fondu s'allonge quand
+le bras a un long chemin à faire (`animator.ts`), la tête bat les temps forts par des ressorts (`spring.ts`), et une
+bouche que l'émotion ouvre, un rire par exemple, se referme en sourire quand elle se tait (`faceDriver.ts`).

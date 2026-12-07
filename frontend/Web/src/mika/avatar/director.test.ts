@@ -84,3 +84,37 @@ describe("« Mika écrit… » (director.ts)", () => {
     expect(f.gaze.onViewer).toBeGreaterThan(0.9);
   });
 });
+
+describe("les temps forts de la parole sur la tête (director.ts, jumeau de SpeechBodyOverlay)", () => {
+  const text = "Alors écoute bien : c'est VRAIMENT important ! Tu comprends pourquoi ? Bon, voilà…";
+
+  it("la tête bat les mots sans jamais sauter d'une image à l'autre", () => {
+    const d = withClips(director());
+    d.say(text, text, false);
+    // à 120 images/s, un saut de position se lirait comme une vitesse énorme (4° d'un coup : 9 rad/s)
+    const dt = 1 / 120;
+    let before = d.frame(dt).head;
+    let fastest = 0;
+    let moved = 0;
+    for (let t = 0; t < 7; t += dt) {
+      const h = d.frame(dt).head;
+      const step = Math.max(Math.abs(h.pitch - before.pitch), Math.abs(h.yaw - before.yaw), Math.abs(h.roll - before.roll));
+      fastest = Math.max(fastest, step / dt);
+      moved = Math.max(moved, Math.abs(h.pitch));
+      before = h;
+    }
+    // un hochement se voit (quelques degrés), sans à-coup : une impulsion de vitesse, pas un saut de position
+    expect(moved).toBeGreaterThan(0.02);
+    expect(fastest).toBeLessThan(2);
+  });
+
+  it("une question penche la tête le temps qu'elle attend la réponse, puis la rend", () => {
+    const d = withClips(director());
+    d.say("Tu viens ?", "Tu viens ?", false);
+    let tilted = 0;
+    for (let t = 0; t < 1.2; t += 1 / 60) tilted = Math.max(tilted, Math.abs(d.frame(1 / 60).head.roll));
+    expect(tilted).toBeGreaterThan(0.03);
+    const later = run(d, 4);
+    expect(Math.abs(later.head.roll)).toBeLessThan(0.01);
+  });
+});

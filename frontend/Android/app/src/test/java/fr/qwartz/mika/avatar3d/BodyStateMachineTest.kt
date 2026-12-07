@@ -5,6 +5,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
 import kotlin.random.Random
 
 class BodyStateMachineTest {
@@ -162,5 +169,68 @@ class BodyStateMachineTest {
         assertEquals(Quat.IDENTITY.w, pose["leftHand"]!!.w, 1e-5f)
         assertTrue(pose["rightHand"]!!.w < 0.99f)
         assertEquals(-c.let { val p = Pose(arrayOf("leftHand")); it.sample(0f, p); p.hips.x }, pose.hips.x, 1e-6f)
+    }
+
+    // --- L'animateur (jumeau d'animator.ts) ---
+
+    /** Un squelette d'un bras : les hanches et le bras gauche. */
+    private val armDoc = VrmDocument.fromJson(
+        """{"nodes":[{"name":"Hips","translation":[0,0.8,0],"children":[1]},{"name":"LeftUpperArm","translation":[-0.2,0.4,0]}],
+           "extensions":{"VRM":{"humanoid":{"humanBones":[{"bone":"hips","node":0},{"bone":"leftUpperArm","node":1}]}}}}""",
+    )
+
+    /** Un clip immobile du bras, tourné de `deg` degrés autour de l'axe `axis` de Blender. */
+    private fun arm(name: String, deg: Float, axis: Int = 0): MotionClip {
+        val h = deg * PI.toFloat() / 360f
+        val q = floatArrayOf(cos(h), 0f, 0f, 0f).also { it[1 + axis] = sin(h) }
+        val frame = "[0,0,0.8,${q.joinToString(",")}]"
+        return MotionClip.parse(
+            """{"name":"$name","fps":30,"loop":true,"bones":["leftUpperArm"],
+               "rest":{"leftUpperArm":{"p":[0,0,0],"q":[1,0,0,0]}},"frames":[${List(30) { frame }.joinToString(",")}]}""",
+        )
+    }
+
+    private fun angle(a: Quat, b: Quat): Float = 2f * acos(min(1f, abs(a.dot(b))))
+
+    /** Fait tourner l'animateur et rend la plus grande vitesse du bras d'une image à l'autre (rad/s). */
+    private fun fastest(a: AvatarAnimator, seconds: Float, dt: Float = 1 / 60f): Float {
+        var fastest = 0f
+        var before = a.pose["leftUpperArm"]!!
+        var t = 0f
+        while (t < seconds) {
+            val now = a.update(dt)["leftUpperArm"]!!
+            fastest = max(fastest, angle(before, now) / dt)
+            before = now
+            t += dt
+        }
+        return fastest
+    }
+
+    @Test fun `un changement pendant un fondu part de ce qui est affiché, sans saut`() {
+        val a = AvatarAnimator(AvatarRig(armDoc))
+        a.play(arm("bas", 0f), 0f)
+        a.update(1 / 60f)
+        a.play(arm("devant", 60f), 0.5f)
+        repeat(12) { a.update(1 / 60f) } // le fondu est à mi-chemin
+        a.play(arm("côté", 60f, axis = 1), 0.5f)
+        // Sans la pose figée, la première image sauterait du mélange au clip « devant » seul : 30° d'un coup.
+        assertTrue(fastest(a, 1f) < AvatarAnimator.FADE_MAX_SPEED)
+    }
+
+    @Test fun `un fondu court s'allonge quand le bras a un long chemin à faire, pas quand il est court`() {
+        val a = AvatarAnimator(AvatarRig(armDoc))
+        a.play(arm("bas", 0f), 0f)
+        a.update(1 / 60f)
+        a.play(arm("levé", 100f), 0.2f)
+        assertTrue(fastest(a, AvatarAnimator.FADE_MAX_SECONDS + 0.2f) < AvatarAnimator.FADE_MAX_SPEED * 1.05f)
+
+        val b = AvatarAnimator(AvatarRig(armDoc))
+        b.play(arm("bas", 0f), 0f)
+        b.update(1 / 60f)
+        b.play(arm("à peine", 10f), 0.2f)
+        repeat(13) { b.update(1 / 60f) }
+        // 0,2 s plus tard, le fondu est fini : le bras est sur le clip.
+        val target = AvatarRig(armDoc).newPose().also { arm("x", 10f).sample(0f, it) }
+        assertTrue(angle(b.pose["leftUpperArm"]!!, target["leftUpperArm"]!!) < 1e-3f)
     }
 }

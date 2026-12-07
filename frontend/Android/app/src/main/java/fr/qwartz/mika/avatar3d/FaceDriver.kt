@@ -15,7 +15,9 @@ import kotlin.random.Random
  *  - l'émotion (`EmotionController.ts`) : les groupes du modèle (`Smile1`, `Sad1`…) dans leur copie « propre »
  *    (`faceRig.ts` : sans les symboles manga ni les morphoses du regard), l'apparition à la vitesse propre de
  *    l'émotion, la disparition plus lente, l'émotion secondaire du mélange à une part de son poids, une respiration
- *    de quelques pour cent qui empêche un visage tenu de se figer, et les paupières lourdes de la fatigue (`Sleepy`) ;
+ *    de quelques pour cent qui empêche un visage tenu de se figer, et les paupières lourdes de la fatigue (`Sleepy`).
+ *    Une bouche que l'émotion ouvre (le rire, l'émerveillement) ne reste ouverte qu'à son arrivée et tant qu'elle
+ *    parle : au repos, elle se referme en sourire ;
  *  - la physiologie (`FacePhysiology.ts`) : rougeur, larmes, pupilles, sur leurs propres horloges, lentes ;
  *  - le clignement (`BlinkController.ts`) : cadence irrégulière modulée par l'émotion, la parole et la fatigue,
  *    clignements évoqués par un saut du regard, yeux fermés pendant le sommeil et frémissement du sommeil paradoxal ;
@@ -52,6 +54,11 @@ class FaceDriver(
      */
     private class Group(val binds: List<VrmDocument.Bind>, val binary: Boolean) {
         val mouth: Float = LipSync.mouthInvolvement(binds)
+        /** Par lien : 0, il n'ouvre pas la bouche ; 1, il l'ouvre ; 2, il l'ouvre en souriant (une bouche de joie). */
+        val opening: IntArray = IntArray(binds.size) { i ->
+            val name = binds[i].name
+            if (!opensMouth(name)) 0 else if (name.startsWith("MouthJoy")) 2 else 1
+        }
     }
 
     /** Les groupes des recettes et de la fatigue, sans symboles ni regard (les copies `clean:` du web). */
@@ -67,6 +74,8 @@ class FaceDriver(
     private val lip = LipSync(morphNames)
     /** Les préréglages de bouche du repli, par nom three-vrm (`aa`…) : un VRM 0.x les range sous a, i, u, e, o. */
     private val presetGroups: Map<String, Group>
+    /** Le modèle porte-t-il le sourire fermé ([CLOSED_SMILE]) ? */
+    private val closedSmile: Boolean = morphNames?.contains(CLOSED_SMILE) ?: true
 
     init {
         val wanted = LinkedHashSet<String>()
@@ -121,6 +130,9 @@ class FaceDriver(
     // --- Émotion ---
 
     private val targetWeights = LinkedHashMap<String, Float>()
+    /** Ce que l'émotion garde de sa bouche ouverte, 0…1 ; et combien de temps encore elle la tient entière (s). */
+    private var openMouth = 1f
+    private var openHold = OPEN_MOUTH_HOLD_S
     private val currentWeights = LinkedHashMap<String, Float>()
     /** Paupières lourdes d'un visage fatigué (`Sleepy`), 0…[TIRED_MAX]. */
     private var tiredTarget = 0f
@@ -172,6 +184,8 @@ class FaceDriver(
         val key = secondary?.let { "${it.emotion}:${(it.ratio * 100).roundToInt()}" } ?: ""
         if (name == this.emotion && clamped == this.intensity && key == blendKey) return
 
+        // Une émotion qui arrive, ou qui monte, se montre entière : bouche ouverte comprise.
+        if (name != this.emotion || clamped > this.intensity) openHold = OPEN_MOUTH_HOLD_S
         this.emotion = name
         this.intensity = clamped
         blendKey = key
@@ -287,6 +301,12 @@ class FaceDriver(
         names.addAll(currentWeights.keys)
         if (tiredAvailable && tiredTarget > 0f) names.add(TIRED_GROUP)
 
+        // La bouche ouverte de l'émotion : entière en parlant et un instant après, refermée au repos.
+        openHold = if (talking) OPEN_MOUTH_HOLD_S else max(0f, openHold - dt)
+        val openTarget = if (openHold > 0f) 1f else 0f
+        val openRate = if (openTarget > openMouth) OPEN_MOUTH_RISE else OPEN_MOUTH_FALL
+        openMouth += (openTarget - openMouth) * min(1f, dt * openRate)
+
         var seed = 0
         for (name in names) {
             seed++
@@ -303,7 +323,7 @@ class FaceDriver(
             // On suit la valeur adoucie nette ; la respiration ne teinte que ce qui sort, elle ne s'accumule pas.
             currentWeights[name] = value
             val shaded = value * (1f + pulse(time, seed) * PULSE_AMPLITUDE)
-            cleanGroups[name]?.let { addGroup(it, shaded, out) }
+            cleanGroups[name]?.let { addGroup(it, shaded, out, open = openMouth) }
         }
     }
 
@@ -502,11 +522,27 @@ class FaceDriver(
 
     // --- Composition ---
 
-    private fun addGroup(group: Group, weight: Float, out: MutableMap<String, Float>, countsForMouth: Boolean = true) {
+    /** `open` : ce que le groupe garde de ses liens qui ouvrent la bouche ; une bouche de joie refermée sourit. */
+    private fun addGroup(
+        group: Group,
+        weight: Float,
+        out: MutableMap<String, Float>,
+        countsForMouth: Boolean = true,
+        open: Float = 1f,
+    ) {
         var w = weight.coerceIn(0f, 1f)
         if (group.binary) w = if (w > 0.5f) 1f else 0f
         if (!(w > 0f)) return
-        for (b in group.binds) out[b.name] = (out[b.name] ?: 0f) + b.weight * w
+        for ((i, b) in group.binds.withIndex()) {
+            val opening = if (open < 1f) group.opening[i] else 0
+            val v = b.weight * w
+            if (opening == 0) {
+                out[b.name] = (out[b.name] ?: 0f) + v
+                continue
+            }
+            out[b.name] = (out[b.name] ?: 0f) + v * open
+            if (opening == 2 && closedSmile) out[CLOSED_SMILE] = (out[CLOSED_SMILE] ?: 0f) + v * (1f - open) * CLOSED_SMILE_SHARE
+        }
         if (countsForMouth && group.mouth > 0f && w > 0.001f) mouthUntouched *= 1f - min(1f, w * group.mouth)
     }
 
@@ -647,6 +683,26 @@ class FaceDriver(
         fun onsetSpeedFor(emotion: String): Float = ONSET_SPEED[emotion] ?: DEFAULT_ONSET_SPEED
 
         fun offsetSpeedFor(emotion: String): Float = max(MIN_OFFSET_SPEED, onsetSpeedFor(emotion) * OFFSET_RATIO)
+
+        /**
+         * Les morphoses qui ouvrent la bouche, dans les groupes du modèle : ses bouches de joie (`MouthJoy1`…8, le
+         * rire de `LMAO`, l'émerveillement d'`InWonder`) et ses bouches ouvertes (`MouthOpen1`…8, la curiosité
+         * d'`Interesting`). Un rire se lit sur un instant ; tenu bouche ouverte de longues minutes de silence, il se
+         * lit comme une bouche bée.
+         */
+        private val OPENS_MOUTH = Regex("^Mouth(Joy|Open|BigOpen)\\d*$")
+
+        fun opensMouth(morph: String): Boolean = OPENS_MOUTH.matches(morph) || morph == "jawOpen"
+
+        /** Le sourire bouche fermée qui prend la place d'une bouche de joie qui se referme. */
+        const val CLOSED_SMILE = "MouthSmile2"
+        /** Ce qu'une bouche de joie refermée rend en sourire fermé. */
+        const val CLOSED_SMILE_SHARE = 0.8f
+        /** Combien de temps (s) une émotion tient la bouche ouverte après son arrivée, ou après la fin de la parole. */
+        const val OPEN_MOUTH_HOLD_S = 2.5f
+        /** Les vitesses (1/s) où la bouche de l'émotion se rouvre, et se referme : posément. */
+        const val OPEN_MOUTH_RISE = 6f
+        const val OPEN_MOUTH_FALL = 1.2f
 
         /** La plus forte du mélange hors la principale, avec son poids relatif ; `null` quand rien ne vaut d'être
          * montré. Seule la première candidate compte : sous le seuil, on ne cherche pas plus loin. */

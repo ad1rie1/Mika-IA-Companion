@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { Animator } from "./animator";
+import { Animator, FADE_MAX_SECONDS, FADE_MAX_SPEED } from "./animator";
 import { BodyMachine } from "./bodyMachine";
 import { parseClipManifest } from "./clipManifest";
 import { decideGesture, EMOTION_GESTURE, type GestureInput } from "./gestures";
@@ -209,5 +209,57 @@ describe("un mouvement de l'atelier (motionClip.ts)", () => {
   it("un mouvement illisible ne se lit pas", () => {
     expect(MotionClip.parse(null)).toBeNull();
     expect(MotionClip.parse({ bones: ["hips"], rest: {}, frames: [[0]] })).toBeNull();
+  });
+});
+
+describe("l'animateur (animator.ts, jumeau d'AvatarAnimator.kt)", () => {
+  /** Un clip immobile d'un bras, tourné de `deg` degrés autour de l'axe `axis` de Blender. */
+  function arm(name: string, deg: number, axis: 0 | 1 | 2 = 0): MotionClip {
+    const h = (deg * Math.PI) / 360;
+    const q = [Math.cos(h), 0, 0, 0];
+    q[1 + axis] = Math.sin(h);
+    const frames = Array.from({ length: 30 }, () => [0, 0, 0.8, ...q]);
+    return MotionClip.parse({ name, fps: 30, loop: true, bones: ["leftUpperArm"], rest: { leftUpperArm: { q: [1, 0, 0, 0] } }, frames })!;
+  }
+
+  /** Fait tourner l'animateur et rend la plus grande vitesse du bras d'une image à l'autre (rad/s). */
+  function fastest(a: Animator, seconds: number, dt = 1 / 60): number {
+    let fastest = 0;
+    let before = a.pose.get("leftUpperArm")!.clone();
+    for (let t = 0; t < seconds; t += dt) {
+      const now = a.update(dt).get("leftUpperArm")!.clone();
+      fastest = Math.max(fastest, before.angleTo(now) / dt);
+      before = now;
+    }
+    return fastest;
+  }
+
+  it("un changement pendant un fondu part de ce qui est affiché, sans saut", () => {
+    const a = new Animator();
+    a.play(arm("bas", 0), 0);
+    a.update(1 / 60);
+    a.play(arm("devant", 60), 0.5);
+    for (let k = 0; k < 12; k++) a.update(1 / 60); // le fondu est à mi-chemin
+    a.play(arm("côté", 60, 1), 0.5);
+    // sans la pose figée, la première image sauterait du mélange au clip « devant » seul : 30° d'un coup
+    expect(fastest(a, 1)).toBeLessThan(FADE_MAX_SPEED);
+  });
+
+  it("un fondu court s'allonge quand le bras a un long chemin à faire, pas quand il est court", () => {
+    const a = new Animator();
+    a.play(arm("bas", 0), 0);
+    a.update(1 / 60);
+    a.play(arm("levé", 100), 0.2);
+    expect(fastest(a, FADE_MAX_SECONDS + 0.2)).toBeLessThan(FADE_MAX_SPEED * 1.05);
+
+    const b = new Animator();
+    b.play(arm("bas", 0), 0);
+    b.update(1 / 60);
+    b.play(arm("à peine", 10), 0.2);
+    for (let k = 0; k < 13; k++) b.update(1 / 60);
+    // 0,2 s plus tard, le fondu est fini : le bras est sur le clip
+    const target = new Pose();
+    arm("à peine", 10).sample(0, target);
+    expect(b.pose.get("leftUpperArm")!.angleTo(target.get("leftUpperArm")!)).toBeLessThan(1e-4);
   });
 });

@@ -27,7 +27,8 @@ import { EMPTY_MANIFEST, type ClipManifest } from "./clipManifest";
 import type { FaceDriver } from "./faceDriver";
 import { CUE_GESTURE, decideGesture } from "./gestures";
 import { baseName, type MotionClip, type Pose } from "./motionClip";
-import { cues as speechCues, plan as speechPlan, type SpeechBeat } from "./speechBeats";
+import { cues as speechCues, plan as speechPlan, type BeatKind, type SpeechBeat } from "./speechBeats";
+import { DampedSpring } from "./spring";
 import { charsPerSecond, SPEECH_TAIL_S } from "./utterance";
 
 export interface Mood {
@@ -115,6 +116,37 @@ export const EMOTION_HEAD_POSE: Readonly<Record<string, HeadOffset>> = {
 /** Plus lent que le visage : ça se lit naturel (1/s). */
 const EMOTION_HEAD_EASE = 2;
 
+/**
+ * Les temps forts de la parole sur la tête — jumeaux de `SpeechBodyOverlay` (`BodyOverlays.kt`, Android) : une
+ * impulsion dans un ressort, jamais un saut de position. Le pic du hochement par temps fort (rad, > 0 = tête en bas).
+ */
+export const NOD: Readonly<Record<BeatKind, number>> = {
+  phrase_start: -0.025,
+  stress: 0.045,
+  emphasis: 0.075,
+  pause: 0.02,
+  trail: 0.016,
+  question: 0,
+  final: 0.055,
+};
+/** L'éclair de sourcils par temps fort, 0…1. */
+export const BROW: Readonly<Partial<Record<BeatKind, number>>> = {
+  phrase_start: 0.3,
+  stress: 0.35,
+  emphasis: 1,
+  question: 0.6,
+  trail: 0.25,
+};
+const QUESTION_TILT = 0.075;
+const QUESTION_LIFT = -0.035;
+const QUESTION_HOLD_S = 1.3;
+const TRAIL_TILT = 0.04;
+const TRAIL_HOLD_S = 1.2;
+const BROW_DECAY = 3.2;
+/** Le hochement « j'ai lu » et ses sourcils. */
+const ACK_NOD = 0.04;
+const ACK_BROW = 0.35;
+
 interface Speech {
   text: string;
   cps: number;
@@ -149,14 +181,18 @@ export class AvatarDirector {
   /** Un salut demandé avant l'arrivée des mouvements, et quand. */
   private pendingGreeting: { greeting: "wave" | "nod"; at: number } | null = null;
 
-  // le port de tête : les battements de la parole, l'acquiescement, la lecture
-  private beatPitch = 0;
-  private beatYaw = 0;
-  private beatRoll = 0;
+  // le port de tête : les temps forts de la parole et l'acquiescement, dans des ressorts
+  private readonly nodPitch = new DampedSpring(11, 0.5);
+  private readonly nodYaw = new DampedSpring(8, 0.6);
+  private readonly nodRoll = new DampedSpring(5, 0.75);
+  private pitchHold = 0;
+  private yawHold = 0;
+  private rollHold = 0;
+  private holdLeft = 0;
+  private holdKind: BeatKind | null = null;
+  private questionSide = 1;
   private emphasis = 0;
   private question = 0;
-  private questionHold = 0;
-  private ackLeft = 0;
   /** Le port de tête qu'elle tient : baissée endormie, penchée en composant. */
   private restPitch = 0;
   private restRoll = 0;
@@ -367,42 +403,50 @@ export class AvatarDirector {
     }
     // les temps forts : la tête bat les mots appuyés, se lève sur une question, se pose sur la fin
     while (s.nextBeat < s.beats.length && s.beats[s.nextBeat].at <= cursor) {
-      this.beat(s.beats[s.nextBeat]);
+      this.beat(s.beats[s.nextBeat], s.inner);
       s.nextBeat += 1;
     }
     s.cursor = cursor;
     if (cursor >= s.text.length && s.t >= s.text.length / s.cps + SPEECH_TAIL_S) this.endSpeech();
   }
 
-  /** Un temps fort : une impulsion sur le port de tête, qui retombe d'elle-même. */
-  private beat(b: SpeechBeat): void {
-    const k = Math.min(1, Math.max(0, b.strength));
-    const side = this.random() < 0.5 ? -1 : 1;
+  /**
+   * Un temps fort : une impulsion dans le ressort de la tête (elle part, culmine et revient d'elle-même), et pour une
+   * question ou une fin de phrase suspendue, un port tenu un instant. Un murmure à elle-même ne s'adresse à
+   * personne : à peine un battement.
+   */
+  private beat(b: SpeechBeat, inner: boolean): void {
+    const scale = (inner ? 0.35 : 1) * Math.min(1.4, Math.max(0.55, 1 + 0.45 * this.arousal));
+    const s = Math.min(1, Math.max(0, b.strength)) * scale;
+    this.nodPitch.kick(NOD[b.kind] * s);
+    this.emphasis = Math.min(1, Math.max(this.emphasis, (BROW[b.kind] ?? 0) * s));
     switch (b.kind) {
-      case "phrase_start":
-        this.beatPitch -= 0.025 * k;
-        break;
-      case "stress":
-        this.beatPitch += 0.04 * k;
-        break;
       case "emphasis":
-        this.beatPitch += 0.075 * k;
-        this.emphasis = Math.max(this.emphasis, k);
+        this.nodYaw.kick((this.random() < 0.5 ? -1 : 1) * 0.02 * s);
         break;
       case "pause":
-        this.beatYaw += 0.05 * k * side;
-        break;
-      case "trail":
-        this.beatRoll += 0.06 * k * side;
+        // entre deux idées, on réoriente un peu la tête
+        this.yawHold = (this.random() * 2 - 1) * 0.03 * scale;
         break;
       case "question":
-        this.beatPitch -= 0.06 * k;
-        this.beatRoll += 0.08 * k * side;
-        this.question = Math.max(this.question, k);
-        this.questionHold = 0.9;
+        this.questionSide = this.random() < 0.7 ? this.questionSide : -this.questionSide;
+        this.rollHold = this.questionSide * QUESTION_TILT * s;
+        this.pitchHold = QUESTION_LIFT * s;
+        this.holdLeft = QUESTION_HOLD_S;
+        this.holdKind = "question";
+        break;
+      case "trail":
+        this.rollHold = (this.random() < 0.5 ? -1 : 1) * TRAIL_TILT * s;
+        this.pitchHold = 0.015 * s;
+        this.holdLeft = TRAIL_HOLD_S;
+        this.holdKind = "trail";
         break;
       case "final":
-        this.beatPitch += 0.05 * k;
+        this.pitchHold = 0;
+        this.rollHold = 0;
+        this.holdKind = null;
+        break;
+      default:
         break;
     }
   }
@@ -418,8 +462,8 @@ export class AvatarDirector {
 
   /** « J'ai lu » : un petit hochement, les sourcils qui se lèvent. */
   private acknowledge(): void {
-    this.ackLeft = 0.6;
-    this.emphasis = Math.max(this.emphasis, 0.5);
+    this.nodPitch.kick(ACK_NOD);
+    this.emphasis = Math.max(this.emphasis, ACK_BROW);
   }
 
   private updateThinking(dt: number): void {
@@ -445,19 +489,21 @@ export class AvatarDirector {
   }
 
   private updateHead(dt: number): HeadOffset {
-    const decay = Math.exp(-dt / 0.28);
-    this.beatPitch *= decay;
-    this.beatYaw *= decay;
-    this.beatRoll *= Math.exp(-dt / 0.6);
-    this.emphasis *= Math.exp(-dt / 0.35);
-    if (this.questionHold > 0) this.questionHold -= dt;
-    else this.question *= Math.exp(-dt / 0.4);
-    let pitch = this.beatPitch;
-    // « j'ai lu » : la tête descend et remonte une fois
-    if (this.ackLeft > 0) {
-      this.ackLeft = Math.max(0, this.ackLeft - dt);
-      pitch += 0.12 * Math.sin(((0.6 - this.ackLeft) / 0.6) * Math.PI);
+    if (this.holdLeft > 0) {
+      this.holdLeft -= dt;
+      if (this.holdLeft <= 0) {
+        this.pitchHold = 0;
+        this.rollHold = 0;
+        this.yawHold *= 0.5;
+        this.holdKind = null;
+      }
     }
+    if (!this.speech) this.yawHold += (0 - this.yawHold) * Math.min(1, dt * 0.8);
+    const pitch = this.nodPitch.step(dt, this.pitchHold);
+    const yaw = this.nodYaw.step(dt, this.yawHold);
+    const roll = this.nodRoll.step(dt, this.rollHold);
+    this.question += ((this.holdKind === "question" ? 1 : 0) - this.question) * Math.min(1, dt * 5);
+    this.emphasis = Math.max(0, this.emphasis - dt * BROW_DECAY * Math.max(0.2, this.emphasis));
     const asleep = this.sleepPhase !== "awake";
     const reading = this.readingLeft > 0;
     // endormie, la tête tombe ; elle lit ou compose, la tête suit son regard (`attention`) ; en composant, penchée
@@ -476,8 +522,8 @@ export class AvatarDirector {
     m.roll += ((pose?.roll ?? 0) * scale - m.roll) * ease;
     return {
       pitch: this.restPitch + pitch + m.pitch,
-      yaw: this.beatYaw + m.yaw,
-      roll: this.restRoll + this.beatRoll + m.roll,
+      yaw: yaw + m.yaw,
+      roll: this.restRoll + roll + m.roll,
     };
   }
 

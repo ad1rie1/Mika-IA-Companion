@@ -338,6 +338,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0319 — Le dépôt se resserre : un client web, l'app, l'extension ; plus de monde en 3D
 - 0338 — Le client web joue le même visage et le même corps qu'Android
 - 0340 — Dans le chat de l'app Android, Mika vit dans une fenêtre flottante
+- 0350 — Le portrait sans à-coup, et une bouche qui se referme au repos
 
 ## La console et l'exploitation
 

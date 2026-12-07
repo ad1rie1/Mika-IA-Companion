@@ -5,7 +5,8 @@
  *  - l'émotion : les groupes du modèle (`Smile1`, `Sad1`…) dans leur copie « propre » (sans les symboles manga ni les
  *    morphoses du regard), l'apparition à la vitesse propre de l'émotion, la disparition plus lente, l'émotion
  *    secondaire du mélange à une part de son poids, une respiration de quelques pour cent qui empêche un visage tenu
- *    de se figer, et les paupières lourdes de la fatigue (`Sleepy`) ;
+ *    de se figer, et les paupières lourdes de la fatigue (`Sleepy`). Une bouche que l'émotion ouvre (le rire,
+ *    l'émerveillement) ne reste ouverte qu'à son arrivée et tant qu'elle parle : au repos, elle se referme en sourire ;
  *  - la physiologie : rougeur, larmes, pupilles, sur leurs propres horloges, lentes ;
  *  - le clignement : cadence irrégulière modulée par l'émotion, la parole et la fatigue, clignements évoqués par un
  *    saut du regard, yeux fermés pendant le sommeil et frémissement du sommeil paradoxal ;
@@ -208,6 +209,24 @@ export function onsetSpeedFor(emotion: string): number {
 export function offsetSpeedFor(emotion: string): number {
   return Math.max(MIN_OFFSET_SPEED, onsetSpeedFor(emotion) * OFFSET_RATIO);
 }
+
+/**
+ * Les morphoses qui ouvrent la bouche, dans les groupes du modèle acheté : ses bouches de joie (`MouthJoy1`…8, le rire
+ * de `LMAO`, l'émerveillement d'`InWonder`) et ses bouches ouvertes (`MouthOpen1`…8, la curiosité d'`Interesting`).
+ * Un rire se lit sur un instant ; tenu bouche ouverte de longues minutes de silence, il se lit comme une bouche bée.
+ */
+export function opensMouth(morph: string): boolean {
+  return /^Mouth(Joy|Open|BigOpen)\d*$/.test(morph) || morph === "jawOpen";
+}
+/** Le sourire bouche fermée qui prend la place d'une bouche de joie qui se referme. */
+export const CLOSED_SMILE = "MouthSmile2";
+/** Ce qu'une bouche de joie refermée rend en sourire fermé. */
+export const CLOSED_SMILE_SHARE = 0.8;
+/** Combien de temps (s) une émotion tient la bouche ouverte après son arrivée, ou après la fin de la parole. */
+export const OPEN_MOUTH_HOLD_S = 2.5;
+/** Les vitesses (1/s) où la bouche de l'émotion se rouvre, et se referme : posément. */
+export const OPEN_MOUTH_RISE = 6;
+export const OPEN_MOUTH_FALL = 1.2;
 
 /** Ce que le mélange donne de plus fort hors la principale, avec son poids relatif à elle. */
 export interface Secondary {
@@ -503,11 +522,14 @@ class Group {
   readonly binds: readonly Bind[];
   readonly binary: boolean;
   readonly mouth: number;
+  /** Par lien : 0, il n'ouvre pas la bouche ; 1, il l'ouvre ; 2, il l'ouvre en souriant (une bouche de joie). */
+  readonly opening: readonly number[];
 
   constructor(binds: readonly Bind[], binary: boolean) {
     this.binds = binds;
     this.binary = binary;
     this.mouth = mouthInvolvement(binds);
+    this.opening = binds.map((b) => (!opensMouth(b.name) ? 0 : b.name.startsWith("MouthJoy") ? 2 : 1));
   }
 }
 
@@ -539,6 +561,8 @@ export class FaceDriver {
   private readonly presetGroups = new Map<string, Group>();
   /** Les morphoses de la physiologie que le modèle porte. */
   private readonly physiologyMorphs: ReadonlySet<string>;
+  /** Le modèle porte-t-il le sourire fermé (`CLOSED_SMILE`) ? */
+  private readonly closedSmile: boolean;
   private readonly random: () => number;
 
   // --- Entrées ---
@@ -563,6 +587,9 @@ export class FaceDriver {
   // --- Émotion ---
 
   private readonly targetWeights = new Map<string, number>();
+  /** Ce que l'émotion garde de sa bouche ouverte, 0…1 ; et combien de temps encore elle la tient entière (s). */
+  private openMouth = 1;
+  private openHold = OPEN_MOUTH_HOLD_S;
   private readonly currentWeights = new Map<string, number>();
   /** Paupières lourdes d'un visage fatigué (`Sleepy`), 0…`TIRED_MAX`. */
   private tiredTarget = 0;
@@ -671,6 +698,7 @@ export class FaceDriver {
 
     this.lip = new LipSync(morphNames ?? null);
     this.physiologyMorphs = new Set(morphNames ? PHYSIOLOGY_MORPHS.filter((m) => morphNames.has(m)) : PHYSIOLOGY_MORPHS);
+    this.closedSmile = morphNames ? morphNames.has(CLOSED_SMILE) : true;
   }
 
   /** L'émotion que le visage montre (un nom inconnu est devenu `neutral`). */
@@ -709,6 +737,8 @@ export class FaceDriver {
     const key = secondary ? `${secondary.emotion}:${Math.round(secondary.ratio * 100)}` : "";
     if (name === this.emotion && clamped === this.intensity && key === this.blendKey) return;
 
+    // une émotion qui arrive, ou qui monte, se montre entière : bouche ouverte comprise
+    if (name !== this.emotion || clamped > this.intensity) this.openHold = OPEN_MOUTH_HOLD_S;
     this.emotion = name;
     this.intensity = clamped;
     this.blendKey = key;
@@ -817,6 +847,13 @@ export class FaceDriver {
     for (const name of this.currentWeights.keys()) names.add(name);
     if (this.tiredAvailable && this.tiredTarget > 0) names.add(TIRED_GROUP);
 
+    // la bouche ouverte de l'émotion : entière en parlant et un instant après, refermée au repos
+    if (this.talking) this.openHold = OPEN_MOUTH_HOLD_S;
+    else this.openHold = Math.max(0, this.openHold - dt);
+    const openTarget = this.openHold > 0 ? 1 : 0;
+    const openRate = openTarget > this.openMouth ? OPEN_MOUTH_RISE : OPEN_MOUTH_FALL;
+    this.openMouth += (openTarget - this.openMouth) * Math.min(1, dt * openRate);
+
     let seed = 0;
     for (const name of names) {
       seed++;
@@ -834,7 +871,7 @@ export class FaceDriver {
       this.currentWeights.set(name, value);
       const shaded = value * (1 + pulse(this.time, seed) * PULSE_AMPLITUDE);
       const group = this.cleanGroups.get(name);
-      if (group) this.addGroup(group, shaded, out);
+      if (group) this.addGroup(group, shaded, out, true, this.openMouth);
     }
   }
 
@@ -1042,11 +1079,24 @@ export class FaceDriver {
 
   // --- Composition ---
 
-  private addGroup(group: Group, weight: number, out: Map<string, number>, countsForMouth = true): void {
+  /** `open` : ce que le groupe garde de ses liens qui ouvrent la bouche ; une bouche de joie refermée sourit. */
+  private addGroup(group: Group, weight: number, out: Map<string, number>, countsForMouth = true, open = 1): void {
     let w = clamp(weight, 0, 1);
     if (group.binary) w = w > 0.5 ? 1 : 0;
     if (!(w > 0)) return;
-    for (const b of group.binds) out.set(b.name, (out.get(b.name) ?? 0) + b.weight * w);
+    for (let i = 0; i < group.binds.length; i++) {
+      const b = group.binds[i];
+      const opening = open < 1 ? group.opening[i] : 0;
+      const v = b.weight * w;
+      if (opening === 0) {
+        out.set(b.name, (out.get(b.name) ?? 0) + v);
+        continue;
+      }
+      out.set(b.name, (out.get(b.name) ?? 0) + v * open);
+      if (opening === 2 && this.closedSmile) {
+        out.set(CLOSED_SMILE, (out.get(CLOSED_SMILE) ?? 0) + v * (1 - open) * CLOSED_SMILE_SHARE);
+      }
+    }
     if (countsForMouth && group.mouth > 0 && w > 0.001) this.mouthUntouched *= 1 - Math.min(1, w * group.mouth);
   }
 
