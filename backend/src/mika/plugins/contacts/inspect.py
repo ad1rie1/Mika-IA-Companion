@@ -115,6 +115,9 @@ NO_PORT = "L'annuaire n'est pas branché (le port « contacts »)."
 #: le paramètre de la fiche d'une personne qui y pose le formulaire « C'est la personne dont on lui a parlé » de
 #: l'identité, pré-rempli de ce nom (``?nom=name:…`` : celui de la file « À valider »)
 NAMING_PARAM = "nom"
+#: le paramètre de la fiche d'une personne qu'elle connaît seulement qui ouvre son panneau « C'est la même personne
+#: que… » sur la personne choisie (ADR 0359, ``app/domains/contacts/console/same.py``)
+SAME_PARAM = "meme"
 
 
 def contact_key(contact: int) -> str:
@@ -603,24 +606,27 @@ def memory_keys_of(ctx: Any, sheet: ContactSheet) -> list[str]:
 
 def to_identity(frame: Frame, ctx: Any, sheet: ContactSheet, person: str) -> Done | None:
     """Relier cette fiche à quelqu'un qui lui parle revient-il à l'identité (ADR 0351) ? Oui quand elle n'est faite
-    que de clés de sa mémoire (un nom raconté, un expéditeur du téléphone) dont sa mémoire garde quelque chose :
-    c'est l'identité qui relie — sa mémoire le saura —, et la collecte relie la fiche. Rend où aller le faire ;
-    ``None`` : la fiche se relie ici (ses identifiants prouvent le lien, ou sa mémoire n'en garde rien)."""
+    que de clés de sa mémoire (un nom raconté, un expéditeur du téléphone) : c'est l'identité qui relie — sa mémoire
+    le saura —, et la collecte relie la fiche. Rend où aller le faire : le panneau « C'est la même personne que… » de
+    sa fiche, cette personne choisie, quand son journal garde quelque chose sous une de ses clés (ADR 0359) ; sinon,
+    pour un nom raconté, la fiche de la personne. ``None`` : la fiche se relie ici (ses identifiants prouvent le
+    lien, ou sa mémoire n'en garde rien)."""
     if sheet.person or not sheet.identifiers or not all(i.kind in OPAQUE_KINDS for i in sheet.identifiers):
         return None
     who = name_of(frame, person)
+    kept = [k for k in memory_keys_of(ctx, sheet)
+            if k.startswith(PHONE_PREFIX) or (ctx.store is not None and k in ctx.store.subjects(k))]
+    if kept:
+        return Done(message=f"« {sheet.name} » est une personne qu'elle connaît seulement : dis sur sa fiche « C'est "
+                            f"la même personne que… » {who} — ce qu'elle en sait s'y rattachera, et l'annuaire "
+                            "suivra.",
+                    go=Ref("subject", f"{KIND}/{contact_key(sheet.id)}", sheet.name or who, ((SAME_PARAM, person),)))
     told = [i.value for i in sheet.identifiers if i.kind == TOLD_NAME]
     if told:
         return Done(message=f"« {sheet.name} » est une personne dont on lui a parlé : confirme sur la fiche de "
                             f"{who} que c'est elle — ce qu'on lui en a dit s'y rattachera.",
                     go=Ref("subject", f"person/{person}", who, (("onglet", "synthese"), (NAMING_PARAM, told[0]))))
-    keys = memory_keys_of(ctx, sheet)
-    if not keys:
-        return None
-    return Done(message=f"« {sheet.name} » est quelqu'un dont elle lit les messages sur un téléphone : dis sur sa "
-                        f"fiche « C'est la même personne que… », et choisis {who} — ce qu'elle en sait s'y "
-                        "rattachera, et l'annuaire suivra.",
-                go=Ref("subject", f"person/{keys[0]}", sheet.name, (("onglet", "synthese"),)))
+    return None
 
 
 def pair_to_identity(frame: Frame, ctx: Any, a: ContactSheet, b: ContactSheet) -> Done | None:
@@ -678,6 +684,6 @@ async def _forget_fact(s: ContactsState, frame: Frame, args: FactArgs, ctx: Any)
     return Done(message=f"Oublié : « {found.text} ».")
 
 
-__all__ = ["APP_WORDS", "KIND", "KIND_TITLES", "KIND_WORDS", "SOURCE_WORDS", "account_name", "accounts_of",
-           "aliases_of", "app_word", "contact_id", "contact_key", "contact_ref", "held_keys", "name_of", "seen_count",
-           "span_of"]
+__all__ = ["APP_WORDS", "KIND", "KIND_TITLES", "KIND_WORDS", "SAME_PARAM", "SOURCE_WORDS", "account_name",
+           "accounts_of", "aliases_of", "app_word", "contact_id", "contact_key", "contact_ref", "held_keys", "name_of",
+           "seen_count", "span_of"]

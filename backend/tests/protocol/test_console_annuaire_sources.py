@@ -164,6 +164,9 @@ def test_a_phone_sender_is_tied_to_who_talks_to_her_through_the_identity(world):
                 if {f["a"][0], f["b"][0]} == {str(ids["whatsapp"]), str(ids["sms"])})
     done = client.post("/admin/action/contacts.rapprocher", data=same, follow_redirects=False)
     assert done.status_code == 303 and store.sheet(ids["whatsapp"]).person == ""
+    # … vers le panneau « C'est la même personne que… » de sa fiche, adrien choisi (ADR 0359)
+    there = urlsplit(done.headers["location"])
+    assert there.path == urlsplit(fiche(ids["whatsapp"])).path and parse_qs(there.query)["meme"] == [ADRIEN]
     assert store.contact_of(PHONE_APP, WHATSAPP_GILLES) == ids["whatsapp"]
 
 

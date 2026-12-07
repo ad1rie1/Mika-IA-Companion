@@ -43,13 +43,13 @@ from mika.faculties.identity.faculty import people as everyone_of
 from mika.faculties.identity.inspect import known_exists
 from mika.inspector.ui import PREFIX, Forms, env
 from mika.kernel.inspect import plural
-from mika.plugins.contacts.inspect import APP_WORDS
+from mika.plugins.contacts.inspect import APP_WORDS, SAME_PARAM
 from mika.ports.contacts import OPAQUE_KINDS, PERSON_KIND, PHONE_SOURCE, TOLD, ContactLine, subject_aliases
 from mika.vocab.people import PHONE_PREFIX, fold, is_identifiable, is_known_only, key_rank, known_label
 from mika.vocab.words import elided
 
-#: ouvrir le panneau (``1``, ou la clé d'une personne à choisir d'avance) ; sa recherche
-OPEN, SEARCH = "meme", "meme_q"
+#: ouvrir le panneau (``1``, ou la clé d'une personne à choisir d'avance : ``to_identity`` y mène) ; sa recherche
+OPEN, SEARCH = SAME_PARAM, "meme_q"
 PARAMS = (OPEN, SEARCH)
 #: combien par groupe, au plus ; les pages de l'annuaire relues pour « Qu'elle connaît de loin »
 SHOWN, READ_PAGES, READ_SIZE = 8, 3, 50

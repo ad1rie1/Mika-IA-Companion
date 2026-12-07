@@ -26,7 +26,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from sqlalchemy import select
 from starlette.testclient import TestClient
@@ -508,11 +508,16 @@ def export(out: Path) -> list[str]:
                      f"{PREFIX}/reglages/comptes?nouveau=operateur", f"{PREFIX}/recherche?q=a",
                      f"{PREFIX}/action/projects.creer?retour={PREFIX}/projets",
                      f"{PREFIX}/action/goals.programmer?retour={PREFIX}/buts/vivants"]
+            listed = set(urls)
             for url in dict.fromkeys(u for u in urls if u):
                 r = client.get(url, follow_redirects=True)
                 if r.status_code != 200:  # une page en erreur ne s'exporte pas comme si de rien n'était
                     failed.append(f"{url} ({r.status_code})")
                     continue
+                landed = urlsplit(str(r.url))
+                landed_at = landed.path + (f"?{landed.query}" if landed.query else "")
+                if r.history and landed_at != url and landed_at in listed:
+                    continue  # une page qui mène à une autre déjà exportée (ADR 0359) : une seule fois, sous la sienne
                 name = _name(url)
                 for digest in dict.fromkeys(FRAME.findall(r.text)):  # le cadre, tant que la page le garde
                     framed = client.get(f"{PREFIX}/document/{digest}")

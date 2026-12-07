@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import html
 import re
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
@@ -193,3 +193,37 @@ def test_on_the_sheet_of_someone_who_talks_a_memory_key_detaches_through_the_ide
     assert LEA not in live.kernel.mind.frame().state("identity").names
     back = urlsplit(done.headers["location"])
     assert back.path == "/admin/fiche/person/user_1" and parse_qs(back.query).get("onglet") == ["adresses"]
+
+
+def test_her_identity_sheet_leads_to_her_directory_sheet(world):  # noqa: F811
+    """La fiche de l'identité d'une personne qu'elle connaît seulement mène à sa fiche de l'annuaire, qui est sa page :
+    sa vue d'ensemble, sa mémoire, ce qui l'identifie ; la Synthèse reste servie ; une clé qu'aucune fiche ne tient
+    garde sa fiche."""
+    client, live, _ = world
+    ids = seed(client, live)
+    base = f"/admin/fiche/person/{quote(MUM, safe='')}"
+    for asked, there in (("", ""), ("?onglet=ensemble", ""), ("?onglet=memoire", "savoir"),
+                         ("?onglet=adresses", "identifiants")):
+        r = client.get(base + asked, follow_redirects=False)
+        assert r.status_code == 303, asked
+        got, want = urlsplit(r.headers["location"]), urlsplit(fiche(ids["mum"], there))
+        assert got.path == want.path and parse_qs(got.query) == parse_qs(want.query), asked
+    landed = client.get(f"/admin/fiche/person/{quote(MOTHER, safe='')}?onglet=memoire")
+    assert landed.status_code == 200 and urlsplit(str(landed.url)).path == urlsplit(fiche(ids["mum"])).path
+    assert client.get(base + "?onglet=synthese", follow_redirects=False).status_code == 200
+    secret = "name:user_1:la voisine"
+    append(client, live, [memory_c.BELIEVED.draft(text=Content.of("La voisine arrose ses plantes."), about=(secret,),
+                                                  told_by=(ADRIEN,))], memory_c.OWNER, "souvenirs")
+    assert client.get(f"/admin/fiche/person/{quote(secret, safe='')}", follow_redirects=False).status_code == 200
+
+
+def test_her_panel_opens_with_the_person_chosen_beforehand(world):  # noqa: F811
+    """Un rapprochement accepté avec la fiche de quelqu'un qui lui parle mène au panneau « C'est la même personne
+    que… » de sa fiche, cette personne choisie (``?meme=<clé>``, ADR 0359) : rien ne se relie avant le bouton."""
+    client, live, _ = world
+    ids = seed(client, live)
+    store = live.kernel.ports["contacts"]
+    page = drawn(client, fiche(ids["mum"]) + f"?meme={ADRIEN}")
+    chosen = re.search(r'<input type="radio" name="person" value="user_1"[^>]*>', page).group(0)
+    assert "checked" in chosen
+    assert store.sheet(ids["mum"]).person == ""

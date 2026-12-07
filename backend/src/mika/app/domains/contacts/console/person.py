@@ -10,8 +10,9 @@
   chacun comme l'annuaire les dit. C'est la liste que montrera l'onglet Contacts du client web.
 
 Sa part de la fiche (``PERSON_PART``, ADR 0310) : ces deux onglets et leur compte — pour Ce qui l'identifie, les
-identifiants des fiches reliées, que la fiche ajoute à ses moyens de communication —, et Contacts tu pour qui n'en a
-pas (``hidden``).
+identifiants des fiches reliées, que la fiche ajoute à ses moyens de communication —, Contacts tu pour qui n'en a
+pas (``hidden``), et le renvoi de la fiche d'une personne qu'elle connaît seulement à sa fiche de l'annuaire
+(``known.elsewhere``, ADR 0359).
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ from mika.app.domains.contacts.console.directory import (
     port_of,
 )
 from mika.app.domains.contacts.console.keys import key_detach
-from mika.app.domains.contacts.console.known import phone_name
+from mika.app.domains.contacts.console.known import elsewhere, phone_name
 from mika.app.domains.contacts.console.subject import detach_forms, sheet_of, tiles_of
 from mika.app.domains.domain import PersonPart
 from mika.app.handmade import Look
@@ -202,7 +203,9 @@ PERSON_PART = PersonPart(
     # la feuille de l'annuaire (« Ce qui l'identifie », « Contacts ») ; ``personnes.css``, la fiche la charge déjà
     styles=("handmade/personnes_annuaire.css",),
     # un expéditeur que le téléphone ne nomme que par son numéro : le nom de sa fiche (son entourage, ADR 0359)
-    name=phone_name)
+    name=phone_name,
+    # une personne qu'elle connaît seulement : sa fiche de l'annuaire est sa page (ADR 0359)
+    elsewhere=elsewhere)
 
 
 __all__ = ["PERSON_PART", "contacts", "contacts_count", "hidden", "identifies", "linked_sheets"]
