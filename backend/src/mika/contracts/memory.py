@@ -67,8 +67,9 @@ from mika.kernel.clock import DAY as DAY_US
 from mika.kernel.events import Content, Payload, event_type
 from mika.kernel.facts import FactFamily, FactKey
 from mika.ports.sql import HANDLE_MAX, Key, LongText, projection_table, view_table
-from mika.vocab.affect import facets
+from mika.vocab.affect import facets, facets_valence
 from mika.vocab.lineage import Restriction
+from mika.vocab.people import PHONE_PREFIX
 from mika.vocab.phrasebook import family
 from mika.vocab.privacy import Sensitivity
 
@@ -937,7 +938,8 @@ TO_CHECK = FactKey("memory.to_check", type=tuple, time_varying=True)
 #: aucun autre ne l'a remplacé. Lu par ce qui range ce qu'elle en a dit (``others``).
 MOMENT_THREAD = FactFamily("memory.moment_thread", arg=int, type=int)
 #: Quelque chose de grave l'a touchée ces derniers jours (un deuil, une rupture, une maladie — ce qu'elle a lu de
-#: grave dans ses messages, ou ce qui l'a elle-même profondément attristée pour elle) — ou c'est aujourd'hui que
+#: grave dans ses messages, ce qui l'a elle-même profondément attristée pour elle, ou ce qu'on lui en a raconté de
+#: marquant, même un tiers : ADR 0362) — ou c'est aujourd'hui que
 #: revient une date lourde qu'elle a confiée elle-même (``heavy_date``) : l'instant, 0 sinon. Un
 #: moment banal de sa vie se tait alors (ni « comment s'est passé ton dentiste ? » le lendemain d'un deuil, ni
 #: « bonne chance » pour un rendez-vous de routine) ; ce qui compte passe après des nouvelles d'elle.
@@ -946,6 +948,45 @@ HARD_TIMES = FactFamily("memory.hard_times", arg=str, type=int, time_varying=Tru
 #: ``DISTRESS``) — l'instant, 0 sinon (ADR 0327). Un cas de ``HARD_TIMES`` que sa section dit autrement : « quelque
 #: chose de dur lui est arrivé » ne dit pas qu'elle va mal.
 DISTRESSED = FactFamily("memory.distressed", arg=str, type=int, time_varying=True)
+
+
+@dataclass(frozen=True, slots=True)
+class HeardOf:
+    """Ce qu'un tiers lui a appris de dur sur une personne qui lui parle (ADR 0362) : chaque fois (``marks`` :
+    l'instant, et qui le lui a dit), la plus ancienne d'abord. Rien de ce qui a été dit."""
+
+    person: str
+    marks: tuple[tuple[int, tuple[str, ...]], ...]
+
+
+#: Ce que des tiers lui ont appris de dur, ces derniers jours, sur des personnes qui lui parlent (``HeardOf``) : un
+#: élément qui ne concerne qu'une seule d'entre elles une fois ses conteurs écartés, et dont aucun conteur n'est elle —
+#: résolu à la lecture (un nom relié depuis compte ; un élément démenti, remplacé ou oublié n'y est plus). Lu par
+#: ``others`` : une envie de prendre de ses nouvelles, sans dire pourquoi ; rien ne s'en dit.
+HEARD_OF = FactKey("memory.heard_of", type=tuple, time_varying=True)
+
+
+def hearsay_subjects(d: Any, *, at: int, importance: float, below: float, recent_us: int) -> tuple[str, ...]:
+    """Les sujets d'un souvenir ou d'une croyance qui vient de se retenir (``REMEMBERED``, ``BELIEVED``) quand c'est
+    un tiers qui le lui a appris et que c'est dur pour la personne (ADR 0362) : ses sujets moins ses conteurs ; vide
+    sinon. Un fait rapporté (ni un avis d'elle, ni une opinion, une hypothèse ou une prévision ; pas un mensonge),
+    important (``importance``), douloureux pour la personne concernée — ce qu'elle en ressent, jugé par la relecture,
+    jamais deviné (``felt`` de valence au plus ``-below``) —, récent (``recent_us``), dit par quelqu'un qui n'est ni
+    un téléphone ni dans l'histoire."""
+    told = tuple(getattr(d, "told_by", ()) or ())
+    about = tuple(getattr(d, "about", ()) or ())
+    if not told or any(t.startswith(PHONE_PREFIX) or t in about for t in told):
+        return ()
+    if getattr(d, "origin", None) in OWN or getattr(d, "lie", False) \
+            or getattr(d, "knowledge_kind", "claim") != "claim":
+        return ()
+    felt = tuple(getattr(d, "felt", ()) or ())
+    if getattr(d, "importance", 0.0) < importance or not felt or facets_valence(felt) > -below:
+        return ()
+    as_of, until = getattr(d, "as_of", None), getattr(d, "valid_until", None)
+    if (as_of is not None and at - as_of > recent_us) or (until is not None and until <= at):
+        return ()
+    return tuple(k for k in about if k not in told)
 
 ITEMS_TABLE = "memory_items"
 CHUNKS_TABLE = "memory_chunks"

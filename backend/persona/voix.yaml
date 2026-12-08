@@ -879,6 +879,8 @@ expression:
       recontact: "prendre de ses nouvelles : ça fait un moment"
       rekindle: "prendre de ses nouvelles, après si longtemps"
       check_in: "prendre de ses nouvelles"
+      # jamais murmuré (``murmur.QUIET``) : la phrase est là parce que chaque raison d'initiative en a une
+      check_in_heard: "prendre de ses nouvelles"
       follow_up: "lui demander comment ça s'est passé"
       cheer: "lui faire signe avant ce qui l'attend"
       celebrate: "lui faire signe : c'est un jour qui se fête"
@@ -1019,6 +1021,7 @@ agency:
     motive:
       follow_up: pour lui demander comment ça s'était passé
       check_in: pour prendre de ses nouvelles
+      check_in_heard: pour prendre de ses nouvelles
       celebrate: pour lui souhaiter ce qui se fête aujourd'hui
       cheer: pour l'encourager
       thought: parce que quelque chose à son sujet te trottait dans la tête
@@ -1877,6 +1880,11 @@ others:
   # personne : ce qui tranche ces derniers temps avec son ton habituel (ce qu'elle a senti de ses messages d'avant ;
   # le message auquel elle répond, c'est le modèle qui le lit, ADR 0093). Jamais un nombre. {who} : le nom de la
   # personne entre « », ou others.state.someone.
+  # Quand la personne lui écrit alors qu'elle avait envie d'avoir de ses nouvelles (un tiers lui avait appris
+  # quelque chose de dur, ADR 0362) : un fait, sans raison ni conduite. {who} : son nom entre « », ou state.someone.
+  heard:
+    title: CE QUE TU AVAIS EN TÊTE
+    line: "Tu avais envie d'avoir des nouvelles de {who}."
   state:
     # Le titre de la section.
     title: CE QUE TU PERÇOIS DE SON ÉTAT
@@ -1918,6 +1926,9 @@ others:
     check_in: >-
       {who} n'avait pas l'air bien la dernière fois que vous vous êtes parlé, et tu n'as pas eu de nouvelles depuis :
       tu as envie de savoir comment ça va.
+    # Prendre de ses nouvelles parce qu'un tiers lui a appris quelque chose de dur (ADR 0362) : ni quoi, ni qui le lui
+    # a dit, ni qu'il y a quelque chose — une envie, rien de plus. {who} : en milieu de phrase.
+    check_in_heard: "Tu as envie de prendre des nouvelles de {who}, de savoir comment ça va."
     # La veille au soir (ou le matin même) de ce qu'elle a de prévu. {soon} : others.initiative.tomorrow ou
     # others.initiative.later.
     cheer: "{who} a quelque chose de prévu {soon} (tu le vois dans « CE QUI SE PASSE DANS SA VIE »)."

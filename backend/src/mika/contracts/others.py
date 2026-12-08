@@ -61,6 +61,9 @@ NIGHT, MORNING, AFTERNOON, EVENING = "night", "morning", "afternoon", "evening"
 BANDS = (NIGHT, MORNING, AFTERNOON, EVENING)
 #: Raison de preuve d'initiative : prendre des nouvelles de quelqu'un qui n'avait pas l'air bien.
 CHECK_IN = "check_in"
+#: … de quelqu'un dont un tiers lui a appris quelque chose de dur (``memory.HEARD_OF``, ADR 0362) : le lendemain,
+#: sans dire pourquoi ; une raison à elle, qui ne se murmure pas (le murmure se montre à l'écran de la personne)
+CHECK_IN_HEARD = "check_in_heard"
 #: ce qu'elle lui avait entendu dire de prévu (un entretien, un examen) est passé : « alors, ça s'est passé comment ? »
 FOLLOW_UP = "follow_up"
 #: … et la veille (ou le matin même) : « bonne chance pour demain ! » — plus faible, elle le fait si elle y pense

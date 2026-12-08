@@ -174,8 +174,8 @@ READING = (
     "who", "crossed", "register", "stance", "about_person", "life", "their_day", "agenda_day", "acquainted",
     # vos souvenirs
     "memories", "shared_memories", "past_exchanges", "veiled",
-    # ce qu'elle perçoit de la personne en face, là, juste avant son message
-    "their_state",
+    # ce qu'elle perçoit de la personne en face, là, juste avant son message ; son envie d'avoir de ses nouvelles
+    "their_state", "heard_of",
     # une initiative : ce qui la fait parler — le rendez-vous qu'elle rappelle (ADR 0309), l'entrée du coffre qu'elle
     # fait passer (ADR 0329) compris
     "matter", "subject", "agenda_reminder", "vault_cards", "project_share", "mail_mention", "greeting_tone",

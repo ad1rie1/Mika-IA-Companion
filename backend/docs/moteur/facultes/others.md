@@ -8,19 +8,23 @@ l'inquiétude, et les motifs d'initiative qui en naissent.
 | Faculté | `faculties/others/` (les motifs dans `initiative.py`) |
 | Contrat | `contracts/others.py` |
 | Banc | `tools/banc_lecture/` mesure la lecture de la personne |
-| Décisions | 0028, 0035, 0043, 0046, 0052, 0054, 0093, 0094, 0150, 0154, 0360 |
+| Décisions | 0028, 0035, 0043, 0046, 0052, 0054, 0093, 0094, 0150, 0154, 0360, 0362 |
 
 ## Les règles à ne pas casser
 
 - **Ce qu'elle sent des gens, c'est le modèle qui le lit** en leur répondant (`[EN_FACE: …]` : des facettes, un geste
   envers elle, un événement grave), jamais une liste de mots.
 - **Les heures d'une personne ouvrent sa nuit à elle, jamais ne ferment sa journée** (`others.hours`).
-- **Un motif d'initiative se dit comme un fait** (ADR 0154), jamais sur la foi d'un tiers ; ce qu'elle en fait, son
-  caractère le dit.
+- **Un motif d'initiative se dit comme un fait** (ADR 0154), jamais sur la foi d'un tiers — sauf l'envie de prendre
+  des nouvelles de quelqu'un dont un tiers lui a appris quelque chose de dur, qui ne dit ni quoi, ni qui, ni qu'il y
+  a quelque chose (ADR 0362) ; ce qu'elle en fait, son caractère le dit.
 
 ## Ce qu'elle en fait
 
 - L'inquiétude, née aussi de sa propre réponse, la pousse à prendre des nouvelles (`others.check_in_at`).
+- Ce qu'un tiers lui apprend de dur sur une personne qui lui parle (`memory.HEARD_OF`) lui donne envie de prendre de
+  ses nouvelles le lendemain (`check_in_heard`), entière d'une amie liée à la personne, la moitié sinon ; jamais
+  murmurée. Si la personne écrit d'abord, sa réponse en privé le sait, une fois (`heard_of`) (ADR 0362).
 - Les motifs : prendre des nouvelles (`check_in`), un moment prévu, la veille (`cheer`), comment il s'est passé
   (`follow_up`), un jour qui se fête (`celebrate`), la date d'un deuil d'une proche (`remembrance`). Un suivi est
   gradué par l'importance et se tait les jours durs. Un moment d'un proche que la personne a raconté est un des

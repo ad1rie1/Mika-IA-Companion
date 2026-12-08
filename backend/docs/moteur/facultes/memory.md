@@ -10,7 +10,7 @@ peut entendre.
 | Contrat | `contracts/memory.py` : ses événements, tous publics ; ses vues ; ses mots |
 | Porte commune | `vocab/knowledge.py`, `vocab/privacy.py` (`admissible`), `vocab/lineage.py` (`admits`) |
 | Outils | `memory_search` (avec `ressenti`), `memory_promise_done` |
-| Décisions | 0010, 0043–0055, 0074–0087, 0091, 0092, 0099, 0102, 0107, 0110, 0111, 0127, 0128, 0153, 0224, 0230, 0314, 0315, 0357, 0360, 0361 |
+| Décisions | 0010, 0043–0055, 0074–0087, 0091, 0092, 0099, 0102, 0107, 0110, 0111, 0127, 0128, 0153, 0224, 0230, 0314, 0315, 0357, 0360, 0361, 0362 |
 
 ## Les règles à ne pas casser
 
@@ -57,7 +57,9 @@ peut entendre.
 - Une croyance est une proposition et ses témoignages (`testimonies.py`, `memory.attested`) ; elle l'attribue à un
   témoin que l'audience entend. La discrétion demandée par la personne concernée ferme tout.
 - Les moments de la vie des autres (`life.py`) gardent leur fil (`memory.moment_thread`) ; quand quelque chose de
-  grave la touche, le banal se tait (`memory.hard_times`) ; une détresse se dit le lendemain, comme un fait, même
+  grave la touche, même raconté par un tiers, le banal se tait (`memory.hard_times`) ; ce qu'un tiers lui apprend de
+  dur, même sans être marquant, est gardé à part et résolu à la lecture (`memory.heard_of`, pour `others`, ADR
+  0362) ; une détresse se dit le lendemain, comme un fait, même
   sans moment noté (`memory.distressed`, ADR 0327). Ce qu'elle voit venir est `memory.ahead` ; comment un
   moment a tourné, `memory.resolved`. Une tâche n'est pas un moment de sa vie. Le moment d'un proche de qui le
   raconte est aussi le sien : la relecture la met dans ses personnes, pas pour quelqu'un de plus loin ; ce qu'elle en

@@ -39,7 +39,7 @@ from mika.kernel.state import FrozenDict
 from mika.vocab import causes
 from mika.vocab.affect import Appraisal, Declared, Emotion, emotion_of, facets_valence, valence
 from mika.vocab.episodes import Kind
-from mika.vocab.people import is_identifiable
+from mika.vocab.people import is_identifiable, is_known_only
 from mika.vocab.reading import DISTRESS
 
 PENDING_CAP = 500
@@ -51,6 +51,8 @@ KEEPING_KEPT = 16
 PROMISE_SUBJECT = "promise:"
 #: les personnes que quelque chose de grave a touchées, retenues au plus (les plus récentes)
 HARD_KEPT = 64
+#: au plus tant de choses apprises d'un tiers gardées à la fois (``hearsay``, ADR 0362)
+HEARSAY_KEPT = 64
 
 
 def promise_of(subject: str | None) -> int | None:
@@ -111,6 +113,9 @@ class MemoryState:
     hard: FrozenDict[str, int] = field(default_factory=FrozenDict)
     #: personne → la dernière fois qu'elle a dit aller très mal (des mots de détresse, ADR 0327)
     distress: FrozenDict[str, int] = field(default_factory=FrozenDict)
+    #: ce qu'un tiers lui a appris de dur (ADR 0362) : élément → (quand, ses sujets moins ses conteurs, ses conteurs),
+    #: les plus récents ; résolu à la lecture (``HEARD_OF``)
+    hearsay: FrozenDict[int, tuple[int, tuple[str, ...], tuple[str, ...]]] = field(default_factory=FrozenDict)
     reflections: tuple[Reflection, ...] = ()
     #: ses mensonges pas encore retenus (le ``seq`` de l'énoncé) : chacun devient un souvenir (``memory.lies``)
     lies: tuple[int, ...] = ()
@@ -148,7 +153,8 @@ class MemoryState:
 #: v17 : l'oubli d'une personne emporte ce qu'elle lui avait promis et ce qui l'a touchée de grave ; un moment déplacé
 #: compte à moitié dans ses attentes (``OUTCOME_VALUE``), comme dans la surprise.
 #: v18 : les messages reçus ailleurs qui attendent d'être relus (``relayed``, ADR 0120).
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=19)
+#: v20 : ce qu'un tiers lui a appris de dur sur quelqu'un (``hearsay``, ADR 0362).
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=20)
 MEMORY.declare(*c.ALL)
 
 
@@ -443,7 +449,8 @@ def life_cache(events: FrozenDict[int, c.LifeEvent], keep: frozenset[int] = froz
 @MEMORY.reducer(SUBJECT_FORGOTTEN)
 def _forget_life(s: MemoryState, e, cx) -> MemoryState:
     """Oublier quelqu'un : ses moments, ses réflexions, ce qu'elle a appris de ses annonces — et ce qu'elle lui
-    devait (une promesse dont le texte s'efface ne se tient plus d'elle-même), et ce qui l'a touché de grave."""
+    devait (une promesse dont le texte s'efface ne se tient plus d'elle-même), ce qui l'a touché de grave, et ce
+    qu'elle a appris de dur par lui ou sur lui (ADR 0362)."""
     person = e.data.subject
     gone = {i for i, pr in s.promises.items() if pr.to == person}
     return replace(s, events=FrozenDict((i, item) for i, item in s.events.items()
@@ -455,7 +462,8 @@ def _forget_life(s: MemoryState, e, cx) -> MemoryState:
                    kept=tuple(k for k in s.kept if k not in gone),
                    keeping=FrozenDict((k, v) for k, v in s.keeping.items() if v[0] not in gone),
                    hard=s.hard.delete(person) if person in s.hard else s.hard,
-                   distress=s.distress.delete(person) if person in s.distress else s.distress)
+                   distress=s.distress.delete(person) if person in s.distress else s.distress,
+                   hearsay=FrozenDict((i, h) for i, h in s.hearsay.items() if person not in (*h[1], *h[2])))
 
 
 @MEMORY.reducer(c.LIFE_RECALLED)
@@ -472,12 +480,23 @@ def _life_recalled(s: MemoryState, e, cx) -> MemoryState:
 def _retained(s: MemoryState, e, cx) -> MemoryState:
     """Un élément retenu de plus. Un souvenir ou une croyance marquant et douloureux pour la personne (un deuil vécu
     avec quelqu'un, un proche à l'hôpital) dit aussi que quelque chose de grave touche les personnes qu'il
-    concerne. Son avis sur quelqu'un ne dit rien de tel : ce n'est pas ce que vit la personne (ADR 0361)."""
+    concerne, quel que soit qui l'a dit (ADR 0362). Son avis sur quelqu'un ne dit rien de tel : ce n'est pas ce que
+    vit la personne (ADR 0361). Ce qu'un tiers lui apprend de dur, même sans être marquant, est gardé à part
+    (``hearsay``) : une envie de prendre de ses nouvelles, chez ``others``."""
     d = e.data
     reflections = tuple(r for r in s.reflections if d.call_id != f"{REFLECTION_MARK}:{r.thought}")
     lies = tuple(seq for seq in s.lies if d.call_id != f"{LIE_MARK}:{seq}")
     s = replace(s, items=s.items + 1, reflections=reflections, lies=lies)
-    if d.importance >= params(cx.params).landmark_importance and getattr(d, "origin", None) not in c.OWN:
+    p = params(cx.params)
+    subjects = c.hearsay_subjects(d, at=e.at, importance=p.hearsay_importance, below=p.hearsay_below,
+                                  recent_us=round(p.hearsay_days * DAY))
+    if subjects:
+        # ce qu'un tiers lui en a appris (ADR 0362) : qui c'est se résout à la lecture, pas ici
+        hearsay = s.hearsay.set(e.seq, (e.at, subjects, tuple(d.told_by)))
+        if len(hearsay) > HEARSAY_KEPT:  # les numéros d'élément sont chronologiques
+            hearsay = FrozenDict(sorted(hearsay.items())[-HEARSAY_KEPT:])
+        s = replace(s, hearsay=hearsay)
+    if d.importance >= p.landmark_importance and getattr(d, "origin", None) not in c.OWN:
         # ce que la personne en ressent d'abord (« son père est à l'hôpital » : elle est inquiète), sinon, pour un
         # souvenir, ce qu'elle-même a ressenti en le vivant (ADR 0083)
         mine = emotion_of(d.emotion) if e.type.name == c.REMEMBERED.name else None
@@ -486,6 +505,23 @@ def _retained(s: MemoryState, e, cx) -> MemoryState:
             for person in d.about:
                 s = _hard(s, person, e.at)
     return s
+
+
+@MEMORY.reducer(*c.WITHDRAWING)
+def _hearsay_withdrawn(s: MemoryState, e, cx) -> MemoryState:
+    """Ce qu'un tiers lui a appris s'en va avec l'élément qui le disait : remplacé, démenti, contesté, fini ; joint à
+    un autre, il le suit. Devenu secret ou délicat, il reste : rien n'en est dit (ADR 0362)."""
+    if not s.hearsay:
+        return s
+    hearsay = s.hearsay
+    for w in c.withdrawals(e.type.name, e.data, e.seq):
+        mark = hearsay.get(w.item)
+        if mark is None or w.reason in c.PRIVATE_REASONS:
+            continue
+        hearsay = hearsay.delete(w.item)
+        if w.reason == c.JOINED_TO and w.by is not None and w.by not in hearsay:
+            hearsay = hearsay.set(w.by, mark)
+    return s if hearsay is s.hearsay else replace(s, hearsay=hearsay)
 
 
 @MEMORY.reducer(c.REINFORCED, c.NIGHT_SORTED, c.PROMISE_RESOLVED, c.SITUATION_ENDED, c.ATTESTED, c.JOINED,
@@ -647,8 +683,8 @@ def hard_since(s: MemoryState, keys: Collection[str], now: int, p: MemoryParams,
 
 def heavy_day(s: MemoryState, cx, person: str, p: MemoryParams) -> int:
     """Le début de la journée, quand c'est aujourd'hui que revient une date lourde de cette personne (la date d'un
-    deuil) qu'elle lui a confiée elle-même ; 0 sinon. Ce qu'un tiers en a dit ne fait pas d'elle quelqu'un de touché
-    aux yeux de Mika."""
+    deuil) qu'elle lui a confiée elle-même ; 0 sinon. La date qu'un tiers en a dite ne revient pas chaque année
+    comme un jour difficile pour elle (ce qu'un tiers lui apprend de grave, sur le moment, compte : ADR 0362)."""
     today = day_of(cx.now, cx.tz)
     for ev in s.events.values():
         if not ev.yearly or not ev.told_by or not any(_speaks_for(cx, k, person) for k in ev.about) \
@@ -665,6 +701,29 @@ def _hard_times(s: MemoryState, cx, person: str) -> int:
     p = params(cx.params)
     return max(hard_since(s, [k for k in s.hard if _speaks_for(cx, k, person)], cx.now, p),
                heavy_day(s, cx, person, p))
+
+
+@MEMORY.fact(c.HEARD_OF, reads=[identity_c.PERSON])
+def _heard_of(s: MemoryState, cx) -> tuple[c.HeardOf, ...]:
+    """Ce que des tiers lui ont appris de dur ces derniers jours, par personne qui lui parle, résolu maintenant :
+    un élément qui ne concerne qu'une seule d'entre elles une fois ses conteurs écartés, dont aucun conteur n'est
+    elle (ADR 0362)."""
+    if not s.hearsay:
+        return ()
+    span = round(params(cx.params).hearsay_days * DAY)
+    resolve, _ = identity_c.resolvers(cx.facts.get)
+    marks: dict[str, list[tuple[int, tuple[str, ...]]]] = {}
+    for _item, (at, subjects, tellers) in sorted(s.hearsay.items()):
+        if not 0 <= cx.now - at <= span:
+            continue
+        told = {resolve(t) for t in tellers}
+        people = {resolve(k) for k in subjects}
+        if told & people:
+            continue  # un conteur est dans l'histoire : c'est la sienne, pas un on-dit
+        speaking = {x for x in people if is_identifiable(x) and not is_known_only(x)}
+        if len(speaking) == 1:
+            marks.setdefault(next(iter(speaking)), []).append((at, tellers))
+    return tuple(c.HeardOf(person, tuple(sorted(m))) for person, m in sorted(marks.items()))
 
 
 @MEMORY.fact(c.DISTRESSED, reads=[identity_c.PERSON])

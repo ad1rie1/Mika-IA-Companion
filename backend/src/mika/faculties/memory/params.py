@@ -282,10 +282,22 @@ class MemoryParams(BaseModel):
         help="Après en avoir reparlé, elle ne redemande pas des nouvelles d'une situation avant tant de jours.")] = 3.0
     hard_days: Annotated[float, Knob(
         label="Quelque chose de grave : pendant (jours)", group="La vie des autres", lo=0, hi=30, step=0.5,
-        help="Après un deuil, une rupture, une maladie (ce qu'elle a lu de grave dans ses messages, ou ce qui l'a "
-             "profondément attristée pour la personne), les moments banals de sa vie se taisent pendant tant de "
-             "jours — ni « comment s'est passé ton dentiste ? », ni « bonne chance » pour une course — et ce qui "
-             "compte passe après des nouvelles d'elle. 0 : jamais.")] = 5.0
+        help="Après un deuil, une rupture, une maladie (ce qu'elle a lu de grave dans ses messages, ce qui l'a "
+             "profondément attristée pour la personne, ou ce qu'on lui en a raconté de marquant), les moments "
+             "banals de sa vie se taisent pendant tant de jours — ni « comment s'est passé ton dentiste ? », ni "
+             "« bonne chance » pour une course — et ce qui compte passe après des nouvelles d'elle. 0 : jamais.")] = 5.0
+    hearsay_importance: Annotated[float, Knob(
+        label="Appris d'un tiers : important au moins", group="La vie des autres", lo=0.3, hi=1.0, step=0.05,
+        help="Ce qu'un tiers lui apprend de dur sur quelqu'un qui lui parle (une rupture, un proche malade), au "
+             "moins aussi important, lui donne envie de prendre de ses nouvelles, sans dire pourquoi (ADR 0362).")] = 0.7
+    hearsay_below: Annotated[float, Knob(
+        label="Appris d'un tiers : douloureux au moins", group="La vie des autres", lo=0.0, hi=1.0, step=0.05,
+        help="Ce que la personne en ressent, jugé par la relecture, doit être au moins aussi pénible (une valence "
+             "d'au plus moins cette valeur) ; sans ressenti jugé, rien.")] = 0.3
+    hearsay_days: Annotated[float, Knob(
+        label="Appris d'un tiers : pendant (jours)", group="La vie des autres", lo=0.5, hi=14, step=0.5,
+        help="Ce qu'un tiers lui a appris compte tant de jours ; un fait plus ancien (« son père est mort il y a "
+             "trois ans ») ne compte pas.")] = 3.0
     hard_reply_from: Annotated[float, Knob(
         label="Grave : ce qui l'attriste au moins à ce point", group="La vie des autres", lo=0.3, hi=1.0, step=0.05,
         help="Une réponse, en privé, où elle se dit triste au moins à ce point (sa balise d'émotion) dit que ce "

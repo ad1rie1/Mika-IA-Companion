@@ -107,8 +107,8 @@ NOT_SPEAKING_UP = GREETS | OWED
 #: période réfractaire s'y appliquent), mais pas « écrire toujours la première » : on ne tient pas ses comptes quand
 #: on prend soin de quelqu'un — ``social`` ne le compte pas dans la réciprocité. Avec ce qui prévient (``INFORMS``),
 #: ça n'attend pas que son dernier message ait trouvé sa réponse (``agency``).
-FOR_THEM = others_c.WELL_WISHES | frozenset({others_c.CHECK_IN, others_c.FOLLOW_UP, attention_c.THOUGHT,
-                                             goals_c.SHARE, projects_c.SHARE})
+FOR_THEM = others_c.WELL_WISHES | frozenset({others_c.CHECK_IN, others_c.CHECK_IN_HEARD, others_c.FOLLOW_UP,
+                                             attention_c.THOUGHT, goals_c.SHARE, projects_c.SHARE})
 
 
 def spoke_up(reasons: Iterable[str], *, waiting: bool = False) -> bool:
@@ -134,7 +134,8 @@ def checking_in(reasons: Iterable[str], unanswered: int) -> bool:
 #: l'initiative, dit avec les mots de ``agency.crossed.motive`` (persona/voix.yaml, ADR 0071). Une raison absente
 #: de la liste est tue : la ligne dit seulement qu'elle allait lui écrire.
 CROSSED_MOTIVES: tuple[str, ...] = (
-    others_c.FOLLOW_UP, others_c.CHECK_IN, others_c.CELEBRATE, others_c.CHEER, attention_c.THOUGHT,
+    others_c.FOLLOW_UP, others_c.CHECK_IN, others_c.CHECK_IN_HEARD, others_c.CELEBRATE, others_c.CHEER,
+    attention_c.THOUGHT,
     social_c.RECONTACT, social_c.REKINDLE, social_c.COMFORT, social_c.CHAT, needs_c.NEED_SOCIAL,
 )
 

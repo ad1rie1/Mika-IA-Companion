@@ -26,7 +26,9 @@
   déjà parlé ce soir-là ; quelques heures après, si elle n'a pas eu de
   nouvelles d'elle depuis et qu'elles n'en ont pas reparlé, « alors, ça s'est
   passé comment ? ». Une fois chacun (l'initiative qui le dit porte le moment
-  pour sujet). Jamais ce qu'un tiers a raconté d'elle. Avec insistance pour ce
+  pour sujet). Jamais ce qu'un tiers a raconté d'elle — sauf, sans rien en
+  dire, une envie de prendre de ses nouvelles le lendemain de ce qu'un tiers
+  lui a appris de dur (``memory.HEARD_OF``, ADR 0362). Avec insistance pour ce
   qui compte, si elle y pense pour l'ordinaire ; quand quelque chose de grave
   la touche ces jours-ci (``memory.hard_times`` : un deuil, une rupture),
   l'ordinaire se tait et ce qui compte passe après des nouvelles d'elle.
@@ -303,6 +305,23 @@ class OthersParams(BaseModel):
              "preuve de l'envie de prendre de ses nouvelles : de 0 (jamais) à 1 (entière). Une connaissance à 0,5 "
              "l'inquiète un peu, et elle en prend rarement des nouvelles.")] = {
         social_c.STRANGER: 0.0, social_c.ACQUAINTANCE: 0.5, social_c.FRIEND: 1.0, social_c.CLOSE: 1.0}
+    # ce qu'un tiers lui a appris de dur (ADR 0362) : une envie de prendre de ses nouvelles
+    hearsay_after_us: Annotated[int, Knob(
+        label="Appris d'un tiers : prendre de ses nouvelles après", group="Prendre de ses nouvelles", lo=HOUR,
+        hi=3 * DAY,
+        help="Quand un tiers lui a appris quelque chose de dur sur quelqu'un qui lui parle : passé ce délai (le "
+             "lendemain), dans ses heures, elle a envie de prendre de ses nouvelles, sans dire pourquoi. Plus tôt, "
+             "le moment même trahirait d'où ça vient.")] = 18 * HOUR
+    hearsay_untied_share: Annotated[float, Knob(
+        label="Appris d'un tiers : sans amie commune", group="Prendre de ses nouvelles", lo=0.0, hi=1.0, step=0.05,
+        help="La part de cette envie quand celle qui le lui a dit n'est pas une amie à elle qui a un lien avec la "
+             "personne : elle y pense moins, et écrit plus rarement d'elle-même (si la personne lui écrit, elle "
+             "le sait quand même).")] = 0.5
+    hearsay_rest_us: Annotated[int, Knob(
+        label="Appris d'un tiers : pas deux fois en", group="Prendre de ses nouvelles", lo=HOUR, hi=14 * DAY,
+        help="Une fois qu'elle a pris de ses nouvelles (ou qu'elles se sont parlé), ce qu'elle apprend encore "
+             "d'un tiers pendant ce temps n'en refait pas une envie : une même confidence fait souvent plusieurs "
+             "souvenirs.")] = 3 * DAY
     # la contagion : son ton du moment la colore un peu, selon leur proximité
     contagion_gain: Annotated[float, Knob(
         label="Contagion : force", group="Contagion", lo=0.0, hi=0.5, step=0.01,
@@ -368,6 +387,9 @@ class OthersState:
     concerns: FrozenDict[str, tuple[int, int, int]] = field(default_factory=FrozenDict)
     #: personne → (début de la fenêtre, contagion déjà reçue dans la fenêtre)
     contagion: FrozenDict[str, tuple[int, float]] = field(default_factory=FrozenDict)
+    #: personne → quand son envie d'avoir de ses nouvelles, née de ce qu'un tiers lui a appris, a été comblée
+    #: (ADR 0362)
+    hearsay_done: FrozenDict[str, int] = field(default_factory=FrozenDict)
     #: personne → les (jour local, heure locale) où elle a écrit, distincts, les plus récents
     hours: FrozenDict[str, tuple[tuple[int, int], ...]] = field(default_factory=FrozenDict)
     #: les initiatives en cours qui portent sur un moment de la vie de quelqu'un (corrélation → moment)
@@ -383,8 +405,9 @@ class OthersState:
 #: v5 : ce qu'elle a senti du dernier message (``last_felt``, ADR 0093) ; les heures apprises sur le message reçu.
 #: v6 : sa peine en répondant au premier message d'une amie n'inquiète pas plus que lui ; son ton se lit sous toutes
 #: ses adresses (ADR 0094).
+#: v7 : l'envie de prendre des nouvelles de qui un tiers lui a appris quelque chose de dur (``hearsay_done``, ADR 0362).
 OTHERS = Faculty("others", state=OthersState, init=lambda p: OthersState(), params=OthersParams, derive=derive,
-                 state_version=6)
+                 state_version=7)
 OTHERS.declare(*c.ALL)
 
 
@@ -676,19 +699,49 @@ def _worried_reply(s: OthersState, e: Any, cx: Any) -> OthersState:
     return replace(s, concerns=s.concerns.set(person, (d.reply_to or e.seq, e.at, opens)))
 
 
-#: Ce qui, dans une initiative vers elle, est déjà prendre de ses nouvelles : la prise de nouvelles,
-#: ou la pensée qui pèse entre elles (« tu repenses à votre dernier échange… prendre de ses nouvelles »)
-#: — deux chemins vers le même geste ; le premier qui part éteint l'inquiétude, l'autre n'en refait pas un second.
-REACHED = frozenset({c.CHECK_IN, attention_c.THOUGHT})
+#: Ce qui, dans une initiative vers elle, est déjà prendre de ses nouvelles : la prise de nouvelles (inquiète, ou
+#: après ce qu'un tiers lui a appris), ou la pensée qui pèse entre elles (« tu repenses à votre dernier échange…
+#: prendre de ses nouvelles ») — plusieurs chemins vers le même geste ; le premier qui part éteint l'inquiétude et
+#: l'envie, l'autre n'en refait pas un second.
+REACHED = frozenset({c.CHECK_IN, c.CHECK_IN_HEARD, attention_c.THOUGHT})
 
 
-@OTHERS.reducer(rt.UTTERANCE, reads=[identity_c.PERSON, identity_c.HANDLES, social_c.CLOSENESS])
+def heard_of(frame_get: Any, person: str) -> memory_c.HeardOf | None:
+    """Ce que des tiers lui ont appris de dur sur cette personne ces derniers jours (``memory.HEARD_OF``, ADR 0362).
+    Qui l'appelle déclare ``memory.HEARD_OF``."""
+    return next((h for h in frame_get(memory_c.HEARD_OF) if h.person == person), None)
+
+
+def hearsay_open(s: OthersState, heard: memory_c.HeardOf | None, p: OthersParams) -> tuple[int, tuple[str, ...]] | None:
+    """Son envie d'avoir des nouvelles de la personne, ouverte : (depuis quand, qui le lui a dit), ou ``None``. Ne
+    compte que ce qu'elle a appris après l'avoir comblée, et pas juste après (``hearsay_rest_us`` : une même
+    confidence fait plusieurs souvenirs)."""
+    if heard is None:
+        return None
+    done = s.hearsay_done.get(heard.person, 0)
+    marks = [(at, told) for at, told in heard.marks if not done or at > done + p.hearsay_rest_us]
+    if not marks:
+        return None
+    return marks[0][0], tuple(sorted({t for _, told in marks for t in told}))
+
+
+def _hearsay_met(s: OthersState, person: str, at: int, cx: Any) -> OthersState:
+    """Elle a pris de ses nouvelles, ou elles se sont parlé en privé : son envie ouverte est comblée."""
+    if hearsay_open(s, heard_of(cx.facts.get, person), params(cx.params)) is None:
+        return s
+    return replace(s, hearsay_done=s.hearsay_done.set(person, at))
+
+
+@OTHERS.reducer(rt.UTTERANCE, reads=[identity_c.PERSON, identity_c.HANDLES, social_c.CLOSENESS, memory_c.HEARD_OF])
 def _wrote(s: OthersState, e, cx) -> OthersState:
     """Elle écrit d'elle-même à quelqu'un : on mesurera le temps qu'il met à
     répondre (pas à une salutation ni à un rappel : ce n'était pas une
-    question). Elle lui répond, inquiète : elle prendra de ses nouvelles."""
+    question). Elle lui répond, inquiète : elle prendra de ses nouvelles. Elle lui
+    répond en privé, ou prend de ses nouvelles : l'envie qu'un tiers lui avait
+    donnée est comblée (ADR 0362)."""
     d = e.data
     if d.kind == Kind.REPLY and d.visible and d.target and is_identifiable(d.target) and d.room is None:
+        s = _hearsay_met(s, cx.facts.get(identity_c.PERSON(d.target)), e.at, cx)
         return _worried_reply(s, e, cx)
     moment = s.moments.get(e.correlation)
     if moment is not None:
@@ -705,6 +758,7 @@ def _wrote(s: OthersState, e, cx) -> OthersState:
     person = cx.facts.get(identity_c.PERSON(d.target))
     if REACHED & set(reasons):
         s = replace(s, concerns=s.concerns.delete(person))  # c'est fait : elle a pris de ses nouvelles
+        s = _hearsay_met(s, person, e.at, cx)
     if (agency_c.NOT_SPEAKING_UP | c.WELL_WISHES) & set(reasons):
         return s  # rien n'est attendu en retour : pas un délai de réponse à mesurer
     return replace(s, awaiting=s.awaiting.set(person, (e.at, channel_class(d.channel))))
@@ -847,7 +901,8 @@ def _without_person(s: OthersState, person: str) -> OthersState:
 
     return replace(s, people=s.people.without(drop), hours=s.hours.without(drop), concerns=s.concerns.without(drop),
                    contagion=s.contagion.without(drop), awaiting=s.awaiting.without(drop),
-                   delays=s.delays.without(drop), answers=s.answers.without(drop))
+                   delays=s.delays.without(drop), answers=s.answers.without(drop),
+                   hearsay_done=s.hearsay_done.without(drop))
 
 
 @OTHERS.reducer(identity_c.EXPIRED)

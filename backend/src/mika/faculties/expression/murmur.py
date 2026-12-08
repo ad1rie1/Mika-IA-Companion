@@ -33,6 +33,9 @@ from mika.vocab.words import elided
 
 #: ce qui pèse : une humeur qui déborde, une inquiétude, une peine — on se parle plus à soi-même
 CHARGED = frozenset({affect_c.MOOD_OVERFLOW, others_c.CHECK_IN, social_c.COMFORT, attention_c.THOUGHT})
+#: ce qui ne se murmure jamais : prendre des nouvelles de quelqu'un dont un tiers lui a appris quelque chose de dur
+#: (ADR 0362) — le murmure se montre à son écran, avec l'humeur que ce récit lui a laissée
+QUIET = frozenset({others_c.CHECK_IN_HEARD})
 def why() -> Mapping[str, str]:
     """Pourquoi elle écrit, dit en clair, par raison d'initiative (``expression.murmur.why`` dans sa voix) — jamais
     le motif lui-même (ce qu'on lui a confié, un nom d'autrui, une citation) : le murmure se montre à l'écran de la
@@ -97,7 +100,7 @@ def murmur(frame: Frame, req: Any) -> Prelude | None:
     jamais le motif lui-même."""
     reasons = set(str(getattr(req, "reason", "")).split(","))
     target = getattr(req, "target", None)
-    if not target or is_internal(target) or social_c.GREETING in reasons:
+    if not target or is_internal(target) or social_c.GREETING in reasons or QUIET & reasons:
         return None
     if target not in frame.get(presence_c.PRESENT):
         return None  # personne pour l'entendre (une messagerie : un murmure ne s'écrit pas)

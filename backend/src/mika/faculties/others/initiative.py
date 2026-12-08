@@ -2,8 +2,9 @@
 
 - **À l'heure où la personne répond** (``_receptive``) : ses initiatives vers elle se décalent vers les moments de la
   journée où ses messages trouvent une réponse (``faculty.receptivity``), jamais une salutation ni un rappel promis.
-- **Cinq propositions**, qui partagent leur cadre (où lui écrire, ses heures, comment le brief la nomme, la candidate
-  elle-même) : prendre de ses nouvelles quand elle n'avait pas l'air bien (``check_in``) ; l'encourager la veille de
+- **Six propositions**, qui partagent leur cadre (où lui écrire, ses heures, comment le brief la nomme, la candidate
+  elle-même) : prendre de ses nouvelles quand elle n'avait pas l'air bien (``check_in``), ou le lendemain de ce qu'un
+  tiers lui a appris de dur sur elle, sans dire pourquoi (``check_in_heard``, ADR 0362) ; l'encourager la veille de
   ce qu'elle avait de prévu (``cheer``) ; demander comment ça s'est passé (``follow_up``) ; le lui souhaiter, le jour
   de ce qui se fête (``celebrate``) ; penser à elle le jour d'une date lourde (``remembrance``).
 
@@ -31,6 +32,7 @@ from mika.faculties.others.faculty import (
     OthersState,
     band_of,
     heard,
+    hearsay_open,
     params,
     receptivity,
 )
@@ -125,6 +127,47 @@ def _check_in(s: OthersState, frame: Frame) -> list[Candidate]:
         ramp = min(1.0, (frame.now - opens) / p.checkin_ramp_us)
         evidence = (p.checkin_evidence_start + (p.checkin_evidence - p.checkin_evidence_start) * ramp) * share
         out.append(_moment_candidate(c.CHECK_IN, address, evidence, brief, frame, person))
+    return out
+
+
+@OTHERS.propose(kinds=[Kind.INITIATIVE], reasons={c.CHECK_IN_HEARD: (0.0, 12.0)},
+                reads=[memory_c.HEARD_OF, identity_c.PERSON, identity_c.HANDLES, identity_c.REACHABLE,
+                       identity_c.IDENTITY, presence_c.PRESENT, social_c.CLOSENESS, social_c.TIES,
+                       transcript_c.LAST_FROM])
+def _check_in_heard(s: OthersState, frame: Frame) -> list[Candidate]:
+    """Un tiers lui a appris quelque chose de dur sur quelqu'un qui lui parle (``memory.HEARD_OF``) : le lendemain,
+    dans ses heures, elle a envie de prendre de ses nouvelles — sans dire pourquoi (ADR 0362). Au cran de leur lien ;
+    entière quand c'est une amie à elle, liée à la personne, qui le lui a dit, une part sinon (elle y pense moins).
+    Pas si la personne lui a écrit depuis (sa réponse le sait), ni quand elle s'inquiète déjà pour elle
+    (``check_in``)."""
+    heard = frame.get(memory_c.HEARD_OF)
+    if not heard:
+        return []
+    p = params(frame.env.params_of("others", frame.root))
+    if not _in_checkin_hours(frame, p):
+        return []
+    out: list[Candidate] = []
+    for h in heard:
+        got = hearsay_open(s, h, p)
+        if got is None or h.person in s.concerns:
+            continue
+        since, tellers = got
+        if frame.now < since + p.hearsay_after_us or identity_c.last_heard(frame, h.person) > since:
+            continue
+        share = p.concern_by_closeness.get(frame.get(social_c.CLOSENESS(h.person)), 0.0)
+        if share <= 0:
+            continue
+        address = identity_c.reach_now(frame, h.person)
+        if address is None:
+            continue
+        ties = set(frame.get(social_c.TIES(h.person)))
+        friends = (social_c.FRIEND, social_c.CLOSE)
+        mutual = any((who := frame.get(identity_c.PERSON(t)) or t) in ties
+                     and frame.get(social_c.CLOSENESS(who)) in friends for t in tellers)
+        brief = phrase("others.initiative.check_in_heard", who=_who(frame, h.person, address))
+        out.append(_moment_candidate(c.CHECK_IN_HEARD, address,
+                                     p.checkin_evidence * share * (1.0 if mutual else p.hearsay_untied_share),
+                                     brief, frame, h.person))
     return out
 
 

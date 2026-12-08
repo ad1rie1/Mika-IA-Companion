@@ -12,9 +12,10 @@ from typing import Any
 from sqlalchemy import select
 
 from mika.contracts import identity as identity_c
+from mika.contracts import memory as memory_c
 from mika.contracts import others as c
 from mika.contracts import transcript as transcript_c
-from mika.faculties.others.faculty import OTHERS, OthersState, params
+from mika.faculties.others.faculty import OTHERS, OthersState, heard_of, hearsay_open, params
 from mika.faculties.others.initiative import capitalized
 from mika.kernel.clock import MINUTE
 from mika.kernel.faculty import Zone
@@ -52,6 +53,23 @@ def curt_run(words: tuple[str, ...]) -> bool:
     grand-chose. Un bonjour ou une question parmi eux suffit à dire le contraire. L'échange passé d'où naît une pensée
     a sa propre fenêtre sur la même règle (``attention/watch.py::mostly_curt``)."""
     return len(words) >= CURT_RUN and all(c.few_words(w) for w in words[-CURT_RUN:])
+
+
+@OTHERS.section("heard_of", zone=Zone.VOLATILE, episodes=[Kind.REPLY], trim_rank=39,
+                title=phrase("others.heard.title"),
+                reads=[identity_c.PERSON, identity_c.IDENTITY, memory_c.HEARD_OF])
+def _heard_of(s: OthersState, frame: Frame, enrich: Any) -> SectionBody | None:
+    """La personne lui écrit alors qu'elle avait envie d'avoir de ses nouvelles (un tiers lui avait appris quelque
+    chose de dur, ADR 0362) : un fait, en privé, sans raison ni conduite — jamais dans une initiative ni un salon."""
+    ep, aud = frame.episode, frame.audience
+    if ep is None or not ep.target or not is_identifiable(ep.target) or aud is None or not aud.private_ok \
+            or aud.room or ep.attrs.get("room"):
+        return None
+    person = frame.get(identity_c.PERSON(ep.target))
+    if hearsay_open(s, heard_of(frame.get, person), params(frame.env.params_of("others", frame.root))) is None:
+        return None
+    name = frame.get(identity_c.IDENTITY(person)).name
+    return SectionBody(phrase("others.heard.line", who=f"« {name} »" if name else phrase("others.state.someone")))
 
 
 @OTHERS.section("their_state", zone=Zone.VOLATILE, episodes=CONVERSATIONAL, trim_rank=40,

@@ -169,7 +169,7 @@ SECTION_LABELS: dict[str, str] = _named("sections", {
     "shared_memories": "Ce qu'ils ont vécu ensemble", "past_exchanges": "Des échanges passés",
     "promises": "Ce qu'elle a promis", "rhythm": "Son rythme (heure, énergie)",
     "mood": "Son humeur", "stance": "Sa posture envers la personne",
-    "needs": "Ses besoins", "their_state": "Ce qu'elle devine de l'autre", "thoughts": "Ce qui lui trotte dans la tête",
+    "needs": "Ses besoins", "their_state": "Ce qu'elle devine de l'autre", "heard_of": "Son envie d'avoir de ses nouvelles", "thoughts": "Ce qui lui trotte dans la tête",
     "narrative": "Qui elle est devenue (récit de soi)",
     "self_state": "Son estime d'elle-même", "self_model": "Ce qu'elle sait d'elle (tendances, changements d'avis)",
     "absence": "Son absence (serveur arrêté, de quand à quand)",
@@ -203,7 +203,7 @@ SECTION_LABELS: dict[str, str] = _named("sections", {
 #: Les raisons des preuves de l'arbitre : ce qui la pousse à agir.
 REASON_LABELS: dict[str, str] = _named("reasons", {
     "mood_overflow": "Une humeur qui déborde", "need_expression": "Besoin de s'exprimer",
-    "need_social": "Envie de compagnie", "check_in": "Prendre des nouvelles", "follow_up": "Demander comment ça s'est passé", "thought": "Une pensée à partager",
+    "need_social": "Envie de compagnie", "check_in": "Prendre des nouvelles", "check_in_heard": "Prendre des nouvelles (on lui a appris quelque chose de dur)", "follow_up": "Demander comment ça s'est passé", "thought": "Une pensée à partager",
     "greeting": "Saluer", "present": "Quelqu'un de présent", "chat": "Envie de bavarder",
     "comfort": "Réconforter", "recontact": "Reprendre contact après un silence", "work": "Avancer sur un but",
     "remind": "Rappeler ce qu'on lui a demandé", "share": "Partager où en est un but",
