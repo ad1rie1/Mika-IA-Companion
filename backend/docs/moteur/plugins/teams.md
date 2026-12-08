@@ -11,7 +11,7 @@ navigateur. Elle trie ce qui arrive, prépare des réponses à la place de la pe
 | Domaine | `app/domains/teams/` (`desk.py` : la porte de l'extension) |
 | L'extension | `frontend/ExtensionChromeTeams/` (ses routes `/api/teams/…` : son `README.md`) |
 | Protocole | `docs/protocole-moi.md` (§ 4) |
-| Décisions | 0069, 0132, 0147, 0153, 0186, 0199, 0231, 0251, 0258, 0298, 0300, 0305, 0308, 0323 |
+| Décisions | 0069, 0132, 0147, 0153, 0186, 0199, 0231, 0251, 0258, 0298, 0300, 0305, 0308, 0323, 0365 |
 
 ## Les règles à ne pas casser
 
@@ -29,6 +29,10 @@ navigateur. Elle trie ce qui arrive, prépare des réponses à la place de la pe
   tranche, à l'arrivée de l'image : une plus ancienne est gardée déjà réglée, sans appel au modèle ni rien au journal.
   Elle la regarde par `teams_image` si elle en a besoin, et ce qu'elle y voit est gardé.
 - **Le message que lit son tri part cité**, comme le mail.
+- **Ce que la personne du compte écrit aux autres** se dit à l'attention (`teams.wrote_elsewhere`, la forme
+  `WroteElsewhere` : qui, quand ; ADR 0365), un par lot : seulement ce qu'elle a écrit elle-même (`Stored.wrote` :
+  ni l'écho d'un brouillon, même accusé parti avant de revenir, ni l'historique, ni ses notes), hors des
+  conversations avec un compte de Mika ; la personne d'un compte « à toi » seulement s'il n'a qu'une propriétaire.
 
 ## Trier, préparer, partir (ADR 0132, 0153, 0305)
 

@@ -9,8 +9,9 @@
   combien de comptes il y a), vérifie l'état de Teams, la forme et les tailles du lot, les plafonds du compte —
   **avant** que rien ne soit rangé ni journalisé. Ce que l'extension pousse, relève ou accuse ne concerne que ce
   compte. Un lot admis est rangé par l'adaptateur (hors du journal) ; le journal n'en garde que ``teams.received``
-  (son compte, combien de messages neufs, où la personne a écrit) et, pour chaque réponse que les messages de la
-  personne ont réglée, ``teams.settled``.
+  (son compte, combien de messages neufs, où la personne a écrit), pour chaque réponse que les messages de la
+  personne ont réglée, ``teams.settled``, et, quand elle y a écrit aux autres elle-même, ``teams.wrote_elsewhere``
+  (qui, quand ; ADR 0365).
 - *Les profils* (ADR 0298) : un lot peut joindre le profil des auteurs et des personnes mentionnées de ses messages
   (``profiles``) ; chacun est lu seul, comme un message (un profil illisible est laissé de côté, jamais le lot), avec
   les formes d'identifiant que l'extension reconnaît ; une adresse mal formée est laissée vide. Rien n'en est
@@ -47,7 +48,9 @@ from mika.adapters.web.gate import (
     presented,
 )
 from mika.adapters.web.gate import token_digest as digest
-from mika.kernel.events import Origin
+from mika.contracts import identity as identity_c
+from mika.contracts.teams import WROTE
+from mika.kernel.events import Draft, Origin
 from mika.plugins.teams import IMAGES, RECEIVED, SETTLED
 from mika.ports.changes import OUTBOX, Change
 from mika.ports.gate import (
@@ -80,8 +83,10 @@ from mika.ports.teams import (
     PhotoIn,
     Quote,
     Reaction,
+    person_key,
 )
 from mika.runtime.boundary import call
+from mika.vocab.access import PERSON, SELF
 
 #: requêtes par minute, au plus (l'extension pousse quand Teams reçoit, relève toutes les 30 s)
 PER_MINUTE = 240
@@ -527,6 +532,8 @@ class TeamsDesk:
             # déjà lu, rien n'en est journalisé (ADR 0251)
             if stored.recent or stored.replied:
                 drafts.insert(0, RECEIVED.draft(new=stored.recent, replied=stored.replied, account=account))
+            if (wrote := self._wrote_elsewhere(account, stored.wrote, now)) is not None:
+                drafts.append(wrote)
             if drafts:
                 await self.port.kernel.mind.append(drafts, emitter="teams", correlation="teams:inbox",
                                                    origin=Origin.EXTERNAL)
@@ -534,6 +541,28 @@ class TeamsDesk:
         if isinstance(data, dict) and data.get("profiles"):
             said["profiles"] = stored.profiles  # les profils neufs ou changés (un lot sans profils : la réponse d'avant)
         return GateResult(ACCEPTED, "Reçu.", data=said)
+
+    def _wrote_elsewhere(self, account: str, wrote: tuple[tuple[str, int], ...], now: int) -> Draft[Any] | None:
+        """La personne du compte y a écrit aux autres (ADR 0365) : un événement par lot, l'heure de son dernier
+        message, bornée à maintenant. Qui : la personne du compte, ou la seule propriétaire d'un compte « à toi » ;
+        rien pour un compte à elle, ni à plusieurs propriétaires. Une conversation où figure un de ses comptes à elle
+        ne compte pas : c'est à elle qu'on y écrit."""
+        info = self.store.account(account)
+        owner = info.owner if info is not None else ""
+        if not wrote or owner == SELF or self.port is None:
+            return None
+        if owner.startswith(PERSON):
+            person = owner[len(PERSON):]
+        else:
+            owners = tuple(self.port.kernel.mind.frame().get(identity_c.OWNERS) or ())
+            person = owners[0] if len(owners) == 1 else ""
+        hers = {person_key(a.self_id).removeprefix("8:orgid:") for a in self.store.accounts()
+                if a.owner == SELF and a.self_id.strip()}
+        times = [at for conv, at in wrote if not any(h in conv.lower() for h in hers)]
+        if not person or not times:
+            return None
+        at = min(max(times), now)
+        return WROTE.draft(person=person, wrote_at=at, source="teams", dedupe_key=f"teams-ailleurs:{account}:{at}")
 
     def _items(self, account: str) -> list[dict[str, Any]]:
         """La boîte d'envoi d'un compte, telle que l'extension la lit (le relevé comme la connexion en direct)."""

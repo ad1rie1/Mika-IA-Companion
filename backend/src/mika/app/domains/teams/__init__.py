@@ -64,6 +64,7 @@ TEAMS = Domain(
             "teams.noticed": "Un message Teams remarqué",
             "teams.sent": "Une réponse Teams partie",
             "teams.draft_asked": "Une réponse Teams demandée",
+            "teams.wrote_elsewhere": "La personne d'un compte Teams y a écrit aux autres (ni quoi ni à qui)",
             "teams.received": "Des messages Teams reçus de l'extension",
             "teams.settled": "Une réponse Teams posée, partie ou laissée",
             "teams.written": "Un message Teams écrit depuis le web, en file pour l'extension",

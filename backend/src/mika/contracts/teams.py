@@ -14,7 +14,7 @@ après son accord, ou il part seul. Parti, elle le sait (``teams.sent``), retouc
 
 from __future__ import annotations
 
-from mika.contracts.attention import Signal
+from mika.contracts.attention import Signal, WroteElsewhere
 from mika.kernel.events import Content, Payload, event_type
 from mika.ports.sql import HANDLE_MAX, fit
 from mika.ports.teams import DEFAULT_ACCOUNT, person_key
@@ -82,8 +82,15 @@ class DraftAsked(Payload):
     account: str = DEFAULT_ACCOUNT
 
 
+class TeamsWrote(WroteElsewhere):
+    """La personne d'un compte Teams y a écrit aux autres, elle-même (ADR 0365) : ni ses brouillons à elle, ni ce
+    qu'on a écrit à sa place depuis le web ou la console, ni l'historique, ni ce qu'elle écrit à Mika. Qui, et l'heure
+    de son dernier message du lot : ni quoi, ni à qui, ni où."""
+
+
 NOTICED = event_type("teams.noticed", OWNER, TeamsNoticed, public=True, content=("summary",), subjects=("about",))
 SENT = event_type("teams.sent", OWNER, TeamsSent, public=True, content=("summary",), subjects=("about",))
 DRAFT_ASKED = event_type("teams.draft_asked", OWNER, DraftAsked, public=True, content=("instruction",),
                          subjects=("about",))
-ALL = (NOTICED, SENT, DRAFT_ASKED)
+WROTE = event_type("teams.wrote_elsewhere", OWNER, TeamsWrote, public=True, subjects=("person",))
+ALL = (NOTICED, SENT, DRAFT_ASKED, WROTE)

@@ -127,6 +127,8 @@ SEARCH_SCAN = 5000
 CLOCK_SLACK = 120 * 1_000_000
 #: à partir de cette ressemblance, le message de la personne est le brouillon (retouché ou non)
 SIMILAR = 0.5
+#: la conversation de la personne avec elle-même (ses notes) : y écrire n'est pas écrire aux autres (ADR 0365)
+NOTES_CONVERSATION = "48:notes"
 #: un message Teams est coupé à cette longueur par l'extension : au-delà, on compare ce qui en reste
 CUT_AT = 3990
 #: un même message sous deux identifiants (sa version en attente dans Teams puis celle du service, ou deux sources de
@@ -485,6 +487,7 @@ class TeamsStore:
         moved: set[str] = set()
         answered: set[str] = set()
         replied: dict[str, int] = {}
+        wrote: dict[str, int] = {}
         settled: list[Settled] = []
         key = _account_key(account)
         with self._writing() as s:
@@ -561,10 +564,16 @@ class TeamsStore:
                 found.last_at = max(found.last_at or 0, at)
                 if own and live:
                     replied[conv] = max(replied.get(conv, 0), at)
+                    echo = self._echo_of_gone(s, key, conv, at, m.text)
                     done = self._answered_by_owner(s, key, conv, at, m.text, now)
                     if done:
                         settled.extend(done)
                         answered.add(conv)
+                    # écrit par la personne elle-même (ADR 0365) : ni l'écho d'un brouillon, ni l'historique, ni ses
+                    # notes
+                    echo = echo or any(x.state == GONE for x in done)
+                    if not (echo or batch.history or conv.startswith(NOTES_CONVERSATION)):
+                        wrote[conv] = max(wrote.get(conv, 0), at)
             if touched:
                 self._prune(s, key, touched)
             profiles = self._keep_profiles(s, key, batch.profiles, now) if batch.profiles else 0
@@ -573,7 +582,7 @@ class TeamsStore:
             if answered:  # un brouillon posé qu'elle a vu partir, ou qui n'a pas servi : il quitte la boîte d'envoi
                 self._changed(changes.OUTBOX, key, sorted(answered))
         return Stored(new=new, known=known, replied=tuple(sorted(replied.items())), settled=tuple(settled),
-                      twins=twins, recent=recent, profiles=profiles)
+                      twins=twins, recent=recent, profiles=profiles, wrote=tuple(sorted(wrote.items())))
 
     # ── les profils des personnes croisées (l'annuaire, ADR 0298) ──
     @staticmethod
@@ -658,6 +667,17 @@ class TeamsStore:
             MessageRow.at <= at + TWIN_WINDOW).order_by(MessageRow.at, MessageRow.id)).all()
         return next((r for r in rows if maybe_same_message(r.external_id, external_id)
                      and " ".join(r.text.split()) == wanted), None)
+
+    @staticmethod
+    def _echo_of_gone(s: Session, account: str, conversation: str, at: int, text: str) -> bool:
+        """Ce message revient d'un brouillon déjà accusé « parti » (l'extension l'a dit avant qu'il ne revienne dans
+        le fil, ADR 0365) : parti à cette heure-là, à l'horloge près, et qui lui ressemble — d'elle, ou écrit à la
+        place de la personne depuis le web ou la console."""
+        rows = s.execute(select(*_DRAFT).where(DraftRow.account == account, DraftRow.conversation == conversation,
+                                               DraftRow.state == GONE,
+                                               DraftRow.sent_at.between(at - CLOCK_SLACK, at + CLOCK_SLACK))).all()
+        return any(max(_ratio(text, d.sent_text), _ratio(text, d.final), _ratio(text, d.body)) >= SIMILAR
+                   for d in (_draft(r) for r in rows))
 
     def _answered_by_owner(self, s: Session, account: str, conversation: str, at: int, text: str,
                            now: int) -> list[Settled]:

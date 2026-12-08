@@ -451,6 +451,10 @@ class Stored:
     recent: int = 0
     #: les profils neufs ou changés (ADR 0298) : un profil redit tel quel ne compte pas
     profiles: int = 0
+    #: les conversations où la personne du compte a écrit elle-même (l'heure Teams, µs, de son dernier message dans
+    #: chacune ; ADR 0365) : pas l'écho d'un brouillon (d'elle, ou écrit à sa place depuis le web ou la console), ni
+    #: un lot d'historique, ni ses notes à elle-même
+    wrote: tuple[tuple[str, int], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
