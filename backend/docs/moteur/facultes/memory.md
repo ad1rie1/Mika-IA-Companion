@@ -10,7 +10,7 @@ peut entendre.
 | Contrat | `contracts/memory.py` : ses événements, tous publics ; ses vues ; ses mots |
 | Porte commune | `vocab/knowledge.py`, `vocab/privacy.py` (`admissible`), `vocab/lineage.py` (`admits`) |
 | Outils | `memory_search` (avec `ressenti`), `memory_promise_done` |
-| Décisions | 0010, 0043–0055, 0074–0087, 0091, 0092, 0099, 0102, 0107, 0110, 0111, 0127, 0128, 0153, 0224, 0230, 0314, 0315, 0357 |
+| Décisions | 0010, 0043–0055, 0074–0087, 0091, 0092, 0099, 0102, 0107, 0110, 0111, 0127, 0128, 0153, 0224, 0230, 0314, 0315, 0357, 0360, 0361 |
 
 ## Les règles à ne pas casser
 
@@ -89,7 +89,9 @@ peut entendre.
 
 ## Elle, ses promesses, ses mensonges (ADR 0046, 0076, 0087)
 
-- Ce qu'elle dit d'elle tient : rien de ce qu'elle dit en mentant ne devient une note sur elle.
+- Ce qu'elle dit d'elle tient : rien de ce qu'elle dit en mentant ne devient une note sur elle. Ce qu'elle dit en
+  nommant quelqu'un n'en est pas une, ni « l'avis » de qui lui parle ; son pronostic sur quelqu'un qu'elle connaît
+  non plus (ADR 0361).
 - Une promesse datée se tient le jour dit (`promises.py`). Un mensonge pour botter en touche se garde, étiqueté,
   devant la personne seulement (`lies.py`). L'oubli emporte promesses et temps durs.
 

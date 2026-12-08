@@ -342,7 +342,7 @@ def _beliefs(k: KeepContext, known: Mapping[int, str], p: MemoryParams, call_id:
         if b.sur_elle and conv.relayed:
             continue  # lue ailleurs (ADR 0120) : rien d'elle
         if b.sur_elle and not people.resolve(b.personnes) and k.from_her(b.messages) \
-                and not people.names_someone(b.texte):
+                and not people.names_someone(b.texte) and not (b.point_de_vue and people.one(b.point_de_vue)):
             # ce qu'elle dit d'elle seule ; « Mika a dit à Sam : … », lui, nomme quelqu'un : ce n'est pas une
             # note anodine sur elle (elle sortait telle quelle dans un salon — sonde du 2026-10-03), il suit le
             # chemin commun (sa réplique n'est pas ce qu'on lui a appris)
@@ -352,6 +352,11 @@ def _beliefs(k: KeepContext, known: Mapping[int, str], p: MemoryParams, call_id:
             continue
         # ce qui n'appartient qu'à elle et quelqu'un ne se lit pas dans la conversation d'autres (ADR 0120)
         between = not conv.relayed and (b.entre_vous or any(fold(n) in fold(b.texte) for n in k.nicks))
+        if b.sur_elle and not between and k.from_her(b.messages):
+            # ce qu'elle dit d'elle en nommant quelqu'un (« je trouve que Bastien ne la mérite pas ») : ni une note
+            # sur elle, ni ce qu'on lui a appris — par le chemin commun, il devenait l'avis de Camille, dicible à qui
+            # a un lien avec elle (ADR 0361)
+            continue
         if (not between and k.hers(b.messages)) or banal(b.texte, k.said_names):
             continue  # ce qu'elle a dit des autres n'est pas ce qu'on lui a appris d'eux ; une banalité, rien
         if cues.copy_of(b.texte, k.mine) is not None:
@@ -967,6 +972,10 @@ def _predictions(k: KeepContext, p: MemoryParams, call_id: str) -> list[Draft[An
         mine = pv.sur_elle and k.from_her(pv.messages)
         if mine and k.lied(pv.messages):
             continue  # un pronostic qu'elle a dit en mentant n'est pas ce qu'elle attend
+        if mine and _names_someone_she_knows(k.people, pv.texte, pv.personnes, pv.point_de_vue):
+            # son pronostic sur quelqu'un qu'elle connaît (« je suis sûre que Léa sera prise ») : gardé « sur elle »,
+            # sans personne, il se disait à tous (ADR 0361) — un pronostic sur le monde reste à elle
+            continue
         about = () if mine else k.concerned(pv.personnes)
         holder = None if mine else (k.people.one(pv.point_de_vue) if pv.point_de_vue else
                                     (told_by[0] if len(told_by) == 1 else None))
@@ -983,6 +992,14 @@ def _predictions(k: KeepContext, p: MemoryParams, call_id: str) -> list[Draft[An
             likelihood=lk.likelihood(lk.PREDICTION, pv.probabilite, p),
             valid_until=span.end if span is not None else None, **expected))
     return drafts
+
+
+def _names_someone_she_knows(people: Any, text: str, persons: Sequence[str], view: str | None) -> bool:
+    """Le texte ou les personnes nomment-ils quelqu'un qu'elle connaît (un locuteur, quelqu'un qui lui a parlé, une
+    personne de son annuaire) ? Une mention inconnue (« Macron ») n'en dit rien : la relecture seule sait si c'est
+    une personnalité publique (ADR 0361)."""
+    return people.names_someone(text) or bool(view and people.one(view)) \
+        or any(not key.startswith("name:") for key in people.resolve(persons))
 
 
 def _about_of(store: Any, item: int) -> list[str]:

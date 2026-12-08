@@ -83,6 +83,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0315 — Où va un sous-sujet de sa mémoire : ses événements au contrat, leur réduction dans `faculty.py`
 - 0327 — Une détresse se dit le lendemain, comme un fait
 - 0360 — Le moment d'un proche est aussi un moment de la vie de qui le raconte ; pas celui de quelqu'un de plus loin
+- 0361 — Ce qu'elle pense des gens est à elle, et lui revient quand on les nomme
 
 ## Identité et divulgation
 
