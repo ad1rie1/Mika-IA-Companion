@@ -114,13 +114,16 @@ def _said(keys: Sequence[str], names: Mapping[str, str]) -> tuple[str, bool]:
     return phrase("memory.names.and", others=", ".join(shown[:-1]), last=shown[-1]), True
 
 
-def caution(verdict: Verdict, names: Mapping[str, str]) -> str:
+def caution(verdict: Verdict, names: Mapping[str, str], *, own: bool = False) -> str:
     """L'étiquette qui lui dit d'arbitrer une ligne de ce qu'elle sait, une fois le verdict rendu (rien sous le
     personnel, rien sur ce qu'on lui a dit soi-même) : elle nomme qui l'a confié, ou qui cela touche. Toute ligne
     de sa mémoire dite au modèle la porte — ``memory_search``, le rappel, la fiche d'un contact : la même mise en
-    garde partout (ADR 0351)."""
+    garde partout (ADR 0351). Son avis sur quelqu'un (``own``, ADR 0361) n'est à personne d'autre : ni « Bastien te
+    l'a dit », ni « ne le répète pas » là où le verdict l'admet — de qui il est né, seulement."""
     if not verdict.ok or not verdict.others or verdict.level < Sensitivity.PERSONAL:
         return ""
+    if own:
+        return phrase("memory.tag.own_from", who=_said(verdict.tellers, names)[0]) if verdict.tellers else ""
     if verdict.tellers:
         who, many = _said(verdict.tellers, names)
         if verdict.level >= Sensitivity.CONFIDENCE:

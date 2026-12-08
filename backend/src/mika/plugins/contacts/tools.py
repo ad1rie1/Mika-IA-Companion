@@ -285,7 +285,7 @@ def memory_lines(ctx: Any, sheet: ContactSheet, person: str, *, owner: bool) -> 
     out = [phrase("contacts.tools.lookup.memory_apart", count=people)] if people > 1 else []
     for k, verdict in shown:
         line = phrase("contacts.tools.lookup.memory", text=inert(k.text, MEMORY_MAX), when=day(frame, k.born_at))
-        line += caution(verdict, names)
+        line += caution(verdict, names, own=k.origin in memory_c.OWN)
         if k.kind == memory_c.BELIEF:  # son avis à elle se dit « ton avis » (ADR 0361)
             line += f" ({memory_c.own_label(k.origin) or nature_label(k.knowledge_kind, names.get(k.holder or '', ''))})"
         out.append(line)

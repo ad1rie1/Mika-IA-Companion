@@ -13,7 +13,10 @@ ses mots (« ton avis »), et le revoir, qui est changer d'avis.
 Enfin la relecture qui l'écrit (« avis ») : préliminaire sur un on-dit, forgé quand la personne jugée a parlé, rien
 d'un mensonge ni d'une conversation lue sur un téléphone ; un témoignage de plus seulement dans sa même enveloppe ;
 « remplace » sur un de ses avis montrés de la même personne ; ce qu'elle voit de ses avis ; le souvenir qui reprend
-son jugement suit son secret."""
+son jugement suit son secret.
+
+Et le rappel : son avis lui revient quand on nomme la personne, même endormi, en plus de ce que le rappel en garde ;
+un par personne, le dernier qui peut se dire ici ; après la rencontre, son impression — jamais « il te l'a dit »."""
 from __future__ import annotations
 
 from types import SimpleNamespace as NS
@@ -46,6 +49,7 @@ from mika.faculties.memory.params import MemoryParams
 from mika.faculties.memory.projections import Told
 from mika.faculties.memory.recall import Recall, Recalled, _held_about, _recall, _their_life, about_any
 from mika.faculties.memory.recall_sections import _body, _lines
+from mika.faculties.memory.salience import dormant
 from mika.faculties.memory.shown import _views, known_beliefs
 from mika.faculties.memory.speakers import People
 from mika.faculties.memory.tables import Testimony as Said
@@ -346,6 +350,7 @@ async def test_her_formed_view_is_said_to_him_and_as_an_impression_to_a_friend()
     found = await memory_search(SearchArgs(query=FORMED),
                                 NS(ports={"store": db, "vectors": vectors}, frame=To(NADIA, friend)))
     assert FORMED in found and "(ton avis)" in found and "opinion" not in found
+    assert phrase("memory.tag.own_from", who="Bob") in found and "te l'a dit" not in found
     db.conn.close()
 
 
@@ -607,3 +612,56 @@ def test_the_relecture_reads_her_views_from_the_tool():
     ex = parse(LLMResponse(text="", tool_calls=(ToolCall(id="1", name="record_memories", args=args),)))
     assert ex is not None and [(v.personne, v.messages) for v in ex.avis] == [("[P2]", [12])]
     assert "[P2]" not in ex.avis[0].texte and ex.issues == ["avis[1]: missing"]
+
+
+# ── Le rappel : son avis lui revient quand on nomme la personne ──
+#
+# Dans le cadre du rappel, Camille s'appelle Alice et Bastien, Bob (``test_knowledge_coherence.NAMES``).
+
+
+async def recalled(db, who, aud, text):
+    """Ce que le rappel lui rend quand ``who`` lui écrit ``text`` (sans recherche par le sens : seul ce qu'on nomme)."""
+    db.execute("DELETE FROM thread")
+    db.execute("INSERT INTO thread(id,at,role,person,text,room) VALUES(?,?,?,?,?,?)",
+               (10000, Frame.now, "user", who, text, aud.room))
+    return await _recall(MemoryState(), To(who, aud), {"store": db, "vectors": None})
+
+
+async def test_her_view_comes_back_when_he_is_named_even_asleep_and_beyond_what_the_recall_keeps():
+    """« Tu penses quoi de Bob ? » : son avis d'il y a plus d'un an, endormi, lui revient — en plus de tout ce que
+    Camille lui a appris de lui, qui garde sa place. Sans nommer Bob, rien ; devant Nadia, qui le nomme aussi, rien,
+    pas même une ligne « sans pouvoir le dire »."""
+    db = Kept()
+    p = MemoryParams()
+    db.put(opinion(), 1, Frame.now - 400 * DAY)
+    assert dormant(items_by_id(db, [1])[1], Frame.now, p, 0.0)
+    days = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+    for seq, day in enumerate(days[: p.max_person_items + 2], start=2):
+        db.put(told(f"Bob joue au tennis le {day}", (BASTIEN,), (CAMILLE,), importance=0.9), seq, AT)
+    out = await recalled(db, CAMILLE, TO_CAMILLE, "tu penses quoi de Bob en vrai ?")
+    assert [r.label for r in out.beliefs if r.item.origin in mc.OWN] == [PRELIMINARY]
+    assert len([r for r in out.beliefs if r.item.origin not in mc.OWN]) == p.max_person_items
+    out = await recalled(db, CAMILLE, TO_CAMILLE, "tu as passé une bonne journée ?")
+    assert all(r.item.id != 1 for r in out.beliefs)
+    out = await recalled(db, NADIA, TO_NADIA, "tu penses quoi de Bob ?")
+    assert all(r.item.id != 1 for r in out.beliefs) and out.unsaid == []
+    db.conn.close()
+
+
+async def test_after_meeting_him_she_recalls_her_impression_not_his_words():
+    """Après avoir parlé avec Bob, à Alice qui le connaît : son impression, la dernière qui peut se dire — une seule —,
+    « née de tes échanges avec Bob », jamais « Bob te l'a dit ». Avant, son avis préliminaire, à Alice qui l'a fait
+    naître, sans « ne le répète pas »."""
+    db = Kept()
+    db.put(opinion(), 1, AT)
+    db.put(opinion(FORMED, mc.OWN_FORMED, (BASTIEN,)), 2, AT)
+    out = await recalled(db, CAMILLE, private(CAMILLE, tied_level=PERSONAL, ties=(BASTIEN,)),
+                         "tu penses quoi de Bob maintenant ?")
+    (line,) = [r.label for r in out.beliefs if r.item.origin in mc.OWN]
+    assert line == FORMED + phrase("memory.tag.own_from", who="Bob")
+    before = Kept()
+    before.put(opinion(), 1, AT)
+    out = await recalled(before, CAMILLE, TO_CAMILLE, "tu penses quoi de Bob ?")
+    assert [r.label for r in out.beliefs if r.item.origin in mc.OWN] == [PRELIMINARY]
+    db.conn.close()
+    before.conn.close()

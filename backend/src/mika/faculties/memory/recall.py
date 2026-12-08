@@ -254,6 +254,8 @@ class Recall:
 
 #: au plus tant de prénoms connus signalés par réponse
 ACQUAINTED_SHOWN = 3
+#: ses avis sur une personne nommée lus pour trouver celui qui peut se dire ici, au plus (ADR 0361)
+VIEWS_TRIED = 4
 #: ce qu'est pour elle une propriétaire, dans ``Recall.acquainted``
 OWNER = "owner"
 
@@ -446,6 +448,26 @@ def between_named(frame: Frame, store: Any, named: Mapping[str, tuple[str, ...]]
         if mine and theirs:
             out += [item for item in _held_about(frame, store, p, about_any(mine), about_any(theirs))
                     if not behind_their_back(frame, item, person, memo)]
+    return out
+
+
+def her_views(frame: Frame, store: Any, named: Mapping[str, tuple[str, ...]], person: str | None, aud: Audience,
+              memo: dict[str, str]) -> list[Item]:
+    """Son avis sur chaque personne nommée (ADR 0361) : le dernier qui peut se dire ici, un par personne — après un
+    on-dit, ce qu'elle s'est forgé en lui parlant. Il revient en plus de ce que le rappel en garde, même endormi,
+    sous le verdict ; seulement quand on nomme la personne, jamais par les liens d'office (un sermon tout prêt)."""
+    t = tb.items()
+    out: list[Item] = []
+    for keys in named.values():
+        if not keys:
+            continue
+        ids = [int(i) for (i,) in store.query_mind(
+            select(t.c.id).where(t.c.kind == c.BELIEF, t.c.status == c.ACTIVE_STATUS, t.c.origin.in_(sorted(c.OWN)),
+                                 about_any(keys)).order_by(t.c.id.desc()).limit(VIEWS_TRIED))]
+        whole = items_by_id(store, ids)
+        sayable = (whole[i] for i in ids if i in whole)
+        if (view := next((it for it in sayable if verdict_of(frame, it, person, aud, memo, store).ok), None)):
+            out.append(view)
     return out
 
 
@@ -774,7 +796,10 @@ async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Rec
     # quelques-uns reviennent d'office ; avec ce qui concerne deux personnes nommées ensemble, ils passent devant,
     # sans prendre la place de ce que la question réveille (ADR 0357)
     tied, awake = tied_beliefs(frame, store, named, person, memo) if searching or named else ([], set())
-    first = {item.id: item for item in (*tied, *between_named(frame, store, named, p, person, memo))}
+    # son avis sur qui l'on nomme lui revient aussi, même endormi (ADR 0361)
+    views = her_views(frame, store, named, person, aud, memo)
+    awake = awake | {item.id for item in views}
+    first = {item.id: item for item in (*tied, *between_named(frame, store, named, p, person, memo), *views)}
     for item in first.values():
         found.setdefault(item.id, item)
         candidates[item.id] = max(candidates.get(item.id, 0.0), p.recall_floor)
@@ -830,7 +855,7 @@ async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Rec
         cap += ahead[item.kind]
         # un souvenir se raconte déjà avec ses mots à elle ; une note sur elle n'a personne en face (ADR 0083)
         own = item.empathy if item.kind == c.BELIEF and not item.about_self else ()
-        _add_recalled(bucket, Recalled(item, verdict, item.text + tag(verdict, names) +
+        _add_recalled(bucket, Recalled(item, verdict, item.text + tag(verdict, names, own=item.origin in c.OWN) +
                                        doubted(frame, item, memo, person, verdict) +
                                        contested_line(frame, item, person, aud, memo, store, names) +
                                        expected_line(item, frame) +

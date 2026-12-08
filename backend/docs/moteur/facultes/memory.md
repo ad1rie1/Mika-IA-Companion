@@ -102,6 +102,9 @@ peut entendre.
   préliminaire sinon, au nom de qui l'a fait naître ; rien d'un mensonge ni d'une conversation lue sur un téléphone.
   Elle voit à part ses avis nés de ce que ses personnes lui ont dit, hors salon (`shown.py`), et en change par
   « remplace ». Le souvenir qui reprend un avis fermé en suit le secret (ADR 0361).
+- Quand on nomme quelqu'un, son avis sur lui revient (`recall.her_views`) : un par personne, le dernier qui peut se
+  dire ici, même endormi, en plus de ce que le rappel en garde ; jamais par les liens d'office. Né des mots d'un
+  autre, il se dit « ton impression, née de tes échanges avec… », jamais « … te l'a dit » (ADR 0361).
 - Une promesse datée se tient le jour dit (`promises.py`). Un mensonge pour botter en touche se garde, étiqueté,
   devant la personne seulement (`lies.py`). L'oubli emporte promesses et temps durs.
 

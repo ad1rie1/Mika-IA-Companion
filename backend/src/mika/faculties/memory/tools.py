@@ -107,7 +107,8 @@ async def memory_search(args: SearchArgs, ctx: Any) -> str | ToolResult:
     if not found:
         return phrase("memory.tools.search.nothing")
     names = names_of(frame, {o for it, v in found for o in (*v.others, *it.about, it.holder) if o})
-    return "\n".join(f"- {age_words(it.born_at, frame.now)} : {it.text}{tag(v, names)}{doubted(frame, it, memo, person, v)}"
+    return "\n".join(f"- {age_words(it.born_at, frame.now)} : {it.text}{tag(v, names, own=it.origin in c.OWN)}"
+                     f"{doubted(frame, it, memo, person, v)}"
                      + (f" ({knowledge_label(it, names)})" if it.kind == c.BELIEF else "")
                      + feelings(felt_here(frame, it, person, aud, memo, store), it.empathy,
                                 concerned_name(frame, it.about, names, memo)) for it, v in found)

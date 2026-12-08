@@ -2508,6 +2508,8 @@ memory:
     touches_close: " (ça touche {who} de près : ne le répète pas)"
     # Quelque chose de personnel qui concerne d'autres personnes.
     touches: " (ça touche {who} : à toi de juger si ça se dit ici)"
+    # Son avis sur quelqu'un, né de ce que d'autres lui ont dit (ADR 0361) : son impression, pas leurs mots.
+    own_from: " (ton impression, née de tes échanges avec {who} — rien de ce qu'on t'y a dit)"
     # Une personne seulement présumée (ADR 0075) : Bob lui a parlé d'une « Alice », elle en connaît une, rien ne
     # dit que ce soit la même. Le doute porte sur ce que disait Bob, jamais sur l'Alice qu'elle connaît elle-même.
     presumed: " (c'est {who} qui parlait de « {name} » : peut-être pas la personne que tu connais sous ce nom)"
