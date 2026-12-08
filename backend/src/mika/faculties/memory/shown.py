@@ -2,7 +2,8 @@
 
 Avec les messages, la relecture voit ce qu'elle sait déjà et qui touche cette conversation (``known_beliefs``, au
 plus ``KNOWN_SHOWN``, puis ``LINKS_KNOWN`` croyances qui disent un lien de ses personnes, ADR 0357), ses promesses
-en cours, et de ses personnes : les situations en cours ou finies depuis peu, les
+en cours, ses avis sur les personnes dont on parle (``_views``, ADR 0361 : seulement ceux nés de ce que ces personnes
+lui ont dit, hors salon), et de ses personnes : les situations en cours ou finies depuis peu, les
 moments à venir, ceux passés depuis peu dont elle ne sait pas comment ils ont tourné, et les prévisions passées
 qu'on n'a pas encore constatées (``Forecast``). Chacun vient avec son numéro, par lequel la relecture le désigne
 (une situation que la personne dit finie, un moment reporté). Ni ce qu'un autre a confié au-delà de l'anodin, ni,
@@ -16,7 +17,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from sqlalchemy import func, select
@@ -50,6 +51,8 @@ KNOWN_SHOWN = 8
 LINKS_KNOWN = 4
 #: … parmi au plus tant de croyances relues, les mieux placées de celles qui disent un lien
 LINKS_TRIED = 64
+#: ses avis sur les personnes dont on parle montrés au modèle, au plus — les derniers (ADR 0361)
+VIEWS_SHOWN = 6
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,15 +70,21 @@ class Shown:
     gone: dict[int, c.LifeEvent]
     past: dict[int, c.LifeEvent]
     foreseen: dict[int, Forecast]
+    #: ses avis sur les personnes dont on parle (numéro, qui, texte), et de chacun la personne jugée et s'il est fermé
+    #: (préliminaire ou secret : le souvenir qui reprend son jugement suit son secret, ADR 0361)
+    views: list[tuple[int, str, str]] = field(default_factory=list)
+    judged: dict[int, tuple[str, bool]] = field(default_factory=dict)
 
     @property
     def empty(self) -> bool:
-        return not (self.known or self.promises or self.situations or self.moments or self.ended or self.passed)
+        return not (self.known or self.promises or self.situations or self.moments or self.ended or self.passed
+                    or self.views)
 
     def shrunk(self, times: int) -> Shown:
         return replace(self, known=halved(self.known, times), promises=halved(self.promises, times),
                        situations=halved(self.situations, times), moments=halved(self.moments, times),
-                       ended=halved(self.ended, times), passed=halved(self.passed, times))
+                       ended=halved(self.ended, times), passed=halved(self.passed, times),
+                       views=halved(self.views, times))
 
 
 async def shown_of(frame: Frame, store: Any, state: MemoryState, vectors: Any, conv: Conversation,
@@ -95,10 +104,13 @@ async def shown_of(frame: Frame, store: Any, state: MemoryState, vectors: Any, c
         """Toutes les clés de la personne du registre que cette clé désigne (ADR 0351)."""
         return tuple(frame.get(identity_c.KEYS(key)) or (key,))
 
+    views, judged = _views(store, conv, {*theirs, *spoken_of(conv, people, directory, registry)},
+                           lambda key: labels.get(key) or _whom_of(frame, key))
     return Shown(known=await known_beliefs(store, vectors, conv, people, directory, theirs, registry),
                  promises=_promises(frame, store, state, conv) if promises else [],
                  situations=_situations(frame, store, state, conv, labels), moments=moments, ended=ended,
-                 passed=passed, upcoming=upcoming, gone=gone, past=past, foreseen=foreseen)
+                 passed=passed, upcoming=upcoming, gone=gone, past=past, foreseen=foreseen, views=views,
+                 judged=judged)
 
 
 def prompt_of(conv: Conversation, frame: Frame, state: MemoryState, shown: Shown) -> str:
@@ -106,7 +118,8 @@ def prompt_of(conv: Conversation, frame: Frame, state: MemoryState, shown: Shown
     labels = {speaker.person: speaker.label for speaker in conv.speakers}
     return render(conv, now=frame.local(), beliefs=shown.known,
                   promises=[(i, _whom(frame, state, i, labels.get(to, to)), t) for i, to, t in shown.promises],
-                  situations=shown.situations, moments=shown.moments, ended=shown.ended, passed=shown.passed)
+                  situations=shown.situations, moments=shown.moments, ended=shown.ended, passed=shown.passed,
+                  views=shown.views)
 
 
 def extract_request(conv: Conversation, frame: Frame, state: MemoryState, shown: Shown, times: int, *, system: str,
@@ -135,25 +148,22 @@ async def known_beliefs(store: Any, vectors: Any, conv: Conversation, people: Pe
     qu'elle connaît. Quelqu'un qu'on y nomme se lit par le registre (``registry`` : toutes les clés de sa personne) —
     un lien rangé sous un nom dont on lui a parlé ailleurs, relié depuis, est le sien. Sous le même filtre, et coupés
     les premiers quand l'appel ne tient pas (``Shown.shrunk``)."""
-    text = " ".join(ln.text for ln in conv.lines)[-2000:]
+    text = _said(conv)
     if not text.strip():
         return []
-    said = set(WORD.findall(fold(text)))
     persons = set(conv.persons)
-    named = {k for w in said for k in directory.get(w, ()) if len(directory.get(w, ())) == 1}
+    named = _named(text, directory)
     hits = await vectors.search(text, KNOWN_SHOWN * 2, kinds={c.BELIEF}) if vectors is not None else []
     near = [k for k, _ in hits]
-    spoken_of = {*named, *people.resolve(sorted(w for w in said if len(w) >= 3))}
-    if registry is not None:
-        spoken_of |= {k for key in sorted(spoken_of) for k in registry(key)}
-    ties = _tie_ids(store, {*theirs, *spoken_of})
+    ties = _tie_ids(store, {*theirs, *spoken_of(conv, people, directory, registry)})
     ids = sorted({*near, *ties})
     if not ids:
         return []
     t, tt = tb.items(), tb.testimonies()
+    # ses avis à elle ont leur liste (``_views``) : jamais mêlés à ce qu'on lui a appris (ADR 0361)
     found = {int(r[0]): r for chunk in batches(ids) for r in store.query_mind(
         select(t.c.id, t.c.text, t.c.about, t.c.told_by, t.c.sensitivity, t.c.secret)
-        .where(t.c.id.in_(chunk), t.c.status == c.ACTIVE_STATUS, t.c.kind == c.BELIEF))}
+        .where(t.c.id.in_(chunk), t.c.status == c.ACTIVE_STATUS, t.c.kind == c.BELIEF, c.not_own(t.c.origin)))}
     # qui l'a dit, témoignage par témoignage (ADR 0080) : ce que les personnes d'ici en ont dit elles-mêmes se
     # montre, même quand un autre l'avait confié avant
     tellers_of: dict[int, list[set[str]]] = {}
@@ -187,6 +197,69 @@ async def known_beliefs(store: Any, vectors: Any, conv: Conversation, people: Pe
     close = {i for i, _ in out}
     linked = [(i, words) for i in ties if i not in close and (words := shown(i, tie=True)) is not None]
     return [*out, *linked[:LINKS_KNOWN]]
+
+
+def _said(conv: Conversation) -> str:
+    """Ce qui s'est dit dans la conversation, la fin seulement : de quoi la rapprocher de ce qu'elle sait."""
+    return " ".join(ln.text for ln in conv.lines)[-2000:]
+
+
+def _named(text: str, directory: dict[str, tuple[str, ...]]) -> set[str]:
+    """Les personnes de l'annuaire qu'un mot de ce texte désigne seul."""
+    said = set(WORD.findall(fold(text)))
+    return {k for w in said for k in directory.get(w, ()) if len(directory.get(w, ())) == 1}
+
+
+def spoken_of(conv: Conversation, people: People, directory: dict[str, tuple[str, ...]],
+              registry: Callable[[str], Sequence[str]] | None = None) -> set[str]:
+    """Qui l'on nomme dans cette conversation : quelqu'un de l'annuaire qu'un mot désigne seul, ou un nom que la
+    conversation résout (une mention comprise) — et, par le registre, toutes les clés de sa personne (ADR 0351)."""
+    text = _said(conv)
+    said = set(WORD.findall(fold(text)))
+    keys = {*_named(text, directory), *people.resolve(sorted(w for w in said if len(w) >= 3))}
+    if registry is not None:
+        keys |= {k for key in sorted(keys) for k in registry(key)}
+    return keys
+
+
+def _views(store: Any, conv: Conversation, keys: set[str],
+           name: Callable[[str], str]) -> tuple[list[tuple[int, str, str]], dict[int, tuple[str, bool]]]:
+    """Ses avis sur les personnes dont on parle ici (ADR 0361) — celles de la conversation, ou qu'on y nomme
+    (``keys``) —, les derniers d'abord, chacun avec le nom de qui il juge (``name``). Seulement ceux que cette conversation peut
+    entendre : nés de ce que ses personnes lui ont dit (tous leurs confidents en sont, ``joins`` n'en admet pas
+    d'autres), jamais dans un salon ni dans une conversation lue sur un téléphone. Un avis né d'autres mots est
+    d'une autre enveloppe : la relecture ne le voit pas, et n'en écrit pas un témoignage de plus. De chacun : la
+    personne jugée, et s'il est fermé (préliminaire ou secret)."""
+    if conv.room or conv.relayed or not keys:
+        return [], {}
+    t, ab = tb.items(), tb.about()
+    persons = set(conv.persons)
+    bounded = sorted({handle_key(k) for k in keys})
+    rows = sorted({int(r[0]): r for chunk in batches(bounded) for r in store.query_mind(
+        select(t.c.id, t.c.text, t.c.about, t.c.told_by, t.c.origin, t.c.secret)
+        .where(t.c.status == c.ACTIVE_STATUS, t.c.kind == c.BELIEF, t.c.origin.in_(sorted(c.OWN)),
+               t.c.id.in_(select(ab.c.item).where(ab.c.person.in_(chunk)))))}.values(),
+                  key=lambda r: -int(r[0]))
+    views: list[tuple[int, str, str]] = []
+    judged: dict[int, tuple[str, bool]] = {}
+    for i, words, about, told_by, origin, secret in rows:
+        whom, tellers = keys_of(about), set(keys_of(told_by))
+        if len(whom) != 1 or not tellers or not tellers <= persons:
+            continue
+        views.append((int(i), name(whom[0]), str(words)))
+        judged[int(i)] = (whom[0], origin == c.OWN_PRELIMINARY or bool(secret))
+        if len(views) >= VIEWS_SHOWN:
+            break
+    return views, judged
+
+
+def _whom_of(frame: Frame, key: str) -> str:
+    """Comment dire à la relecture une personne qui n'est pas de la conversation : le prénom de sa mention, sinon
+    celui sous lequel elle la connaît."""
+    if key.startswith("name:"):
+        scope = scope_of(key)
+        return key.removeprefix(f"name:{scope}:" if scope else "name:")
+    return identity_c.person_name(frame, key) or key
 
 
 def _tie_ids(store: Any, keys: set[str]) -> list[int]:

@@ -98,6 +98,10 @@ peut entendre.
   seul son avis remplace son avis, et le revoir, c'est changer d'avis. Il se dit « ton avis » ; il n'est ni ce qu'elle
   sait sans pouvoir le dire, ni la vie de la personne, ni ce qu'on lui a confié, ni un secret qu'on lui a demandé de
   garder, ni une preuve de qui l'on est (ADR 0361).
+- La relecture l'écrit dans sa liste « avis » (`kept.py`) : forgé si la personne jugée a parlé dans la conversation,
+  préliminaire sinon, au nom de qui l'a fait naître ; rien d'un mensonge ni d'une conversation lue sur un téléphone.
+  Elle voit à part ses avis nés de ce que ses personnes lui ont dit, hors salon (`shown.py`), et en change par
+  « remplace ». Le souvenir qui reprend un avis fermé en suit le secret (ADR 0361).
 - Une promesse datée se tient le jour dit (`promises.py`). Un mensonge pour botter en touche se garde, étiqueté,
   devant la personne seulement (`lies.py`). L'oubli emporte promesses et temps durs.
 

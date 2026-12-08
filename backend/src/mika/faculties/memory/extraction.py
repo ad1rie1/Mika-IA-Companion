@@ -223,6 +223,28 @@ class XPromesse(Lenient):
         return clean_tokens(v)
 
 
+class XAvisPersonne(Lenient):
+    """Ce qu'elle pense d'une personne privée (ADR 0361) : dit dans ses répliques, ou qu'elle se forge en écoutant ce
+    qu'on lui en raconte. Préliminaire ou forgé, le code en décide (la personne jugée a-t-elle parlé ici ?)."""
+
+    personne: str = Field(min_length=1, max_length=120, description=phrase("memory.extraction.fields.avis_personne"))
+    texte: str = Field(min_length=3, max_length=400, validation_alias=_TEXT,
+                       description=phrase("memory.extraction.fields.avis_texte"))
+    messages: list[int] = Field(default_factory=list, description=phrase("memory.extraction.fields.messages"))
+    remplace: int | None = Field(default=None, description=phrase("memory.extraction.fields.avis_remplace"))
+    secret: bool = Field(default=False, description=phrase("memory.extraction.fields.secret"))
+
+    @field_validator("messages", mode="before")
+    @classmethod
+    def lenient_messages(cls, v: Any) -> list[int]:
+        return _ints(v)
+
+    @field_validator("texte", mode="after")
+    @classmethod
+    def without_tokens(cls, v: str) -> str:
+        return clean_tokens(v)
+
+
 class XTenue(Lenient):
     id: int
     statut: str
@@ -307,6 +329,8 @@ class Extraction(Lenient):
                                          description=phrase("memory.extraction.fields.situations_finies"))
     #: comment des moments passés ont tourné, de la bouche de la personne concernée (ADR 0086)
     constats: list[XConstat] = Field(default_factory=list, description=phrase("memory.extraction.fields.constats"))
+    #: ce qu'elle pense des personnes privées dont on parle (ADR 0361)
+    avis: list[XAvisPersonne] = Field(default_factory=list, description=phrase("memory.extraction.fields.avis"))
 
     @field_validator("confidentiel", "situations_finies", mode="before")
     @classmethod
@@ -354,14 +378,14 @@ def parse(resp: LLMResponse) -> Extraction | None:
         return None
     raw = {fold(str(k)): v for k, v in raw.items()}
     expected = {"souvenirs", "croyances", "promesses", "promesses_tenues", "evenements", "confidentiel",
-                "situations_finies", "previsions", "constats"}
+                "situations_finies", "previsions", "constats", "avis"}
     if ((not expected.intersection(raw) and not (structured and not raw))
             or resp.stop == "max_tokens" or resp.truncated_tool_call):
         return None
     out = Extraction()
     for key, model in (("souvenirs", XSouvenir), ("croyances", XCroyance), ("promesses", XPromesse),
                        ("promesses_tenues", XTenue), ("evenements", XEvenement), ("previsions", XPrevision),
-                       ("constats", XConstat)):
+                       ("constats", XConstat), ("avis", XAvisPersonne)):
         items = raw.get(key, [])
         if items is None:
             items = []

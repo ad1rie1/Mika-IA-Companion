@@ -140,6 +140,10 @@ def scoped_secrets(ex: Extraction, lines: Sequence[Line]) -> list[str]:
             if sensitivity(item.sensibilite, has_person=True) < Sensitivity.CONFIDENCE:
                 item.sensibilite = "confidence"
             lowered.append(item.texte)
+    for view in ex.avis:
+        # son avis qui s'appuie sur un message couvert est secret ; jamais déclassé (ADR 0361 : sa discrétion d'abord)
+        if {s for s in view.messages if s in by_seq and by_seq[s].person} & scope:
+            view.secret = True
     return lowered
 
 

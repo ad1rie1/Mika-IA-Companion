@@ -3,12 +3,17 @@ quelqu'un passait pour une note sur elle (dicible à tous), ou devenait l'avis d
 vue d'Alice », dicible à qui a un lien avec elle) ; son pronostic sur quelqu'un qu'elle connaît se gardait « sur
 elle », sans personne. Ce qu'elle dit d'elle seule, ce qu'on dit d'elle, ses pronostics sur le monde restent.
 
-Puis son avis lui-même, écrit à la main (la relecture n'en écrit pas encore) : sa forme, que le contrat tient ; à qui
+Puis son avis lui-même, écrit à la main : sa forme, que le contrat tient ; à qui
 il se dit — préliminaire, aux seuls confidents dont les mots l'ont fait naître, jamais à la personne jugée, à un
 tiers ni dans un salon ; forgé, à la personne jugée et, comme une impression, à qui le niveau personnel ouvre ; ce
 qui ne le rouvre jamais (un témoignage, une jointure, la parole d'un autre) ; ce qu'il n'est pas (ce qu'elle sait
 sans pouvoir le dire, la vie de la personne, ce qu'on lui a confié, un secret à garder, une preuve de qui l'on est) ;
-ses mots (« ton avis »), et le revoir, qui est changer d'avis."""
+ses mots (« ton avis »), et le revoir, qui est changer d'avis.
+
+Enfin la relecture qui l'écrit (« avis ») : préliminaire sur un on-dit, forgé quand la personne jugée a parlé, rien
+d'un mensonge ni d'une conversation lue sur un téléphone ; un témoignage de plus seulement dans sa même enveloppe ;
+« remplace » sur un de ses avis montrés de la même personne ; ce qu'elle voit de ses avis ; le souvenir qui reprend
+son jugement suit son secret."""
 from __future__ import annotations
 
 from types import SimpleNamespace as NS
@@ -23,7 +28,16 @@ from mika.faculties.attention.watch import Watch
 from mika.faculties.goals.prompt import life_of
 from mika.faculties.identity.faculty import IdentityState
 from mika.faculties.identity.reading import _candidates
-from mika.faculties.memory.extraction import Extraction, XCroyance, XPrevision
+from mika.faculties.memory import kept
+from mika.faculties.memory.conversation import Conversation, Line, Speaker, render
+from mika.faculties.memory.extraction import (
+    Extraction,
+    XAvisPersonne,
+    XCroyance,
+    XPrevision,
+    XSouvenir,
+    parse,
+)
 from mika.faculties.memory.faculty import MemoryState, _retained
 from mika.faculties.memory.hearing import items_by_id, verdict_of
 from mika.faculties.memory.kept import kept_secrets
@@ -32,6 +46,8 @@ from mika.faculties.memory.params import MemoryParams
 from mika.faculties.memory.projections import Told
 from mika.faculties.memory.recall import Recall, Recalled, _held_about, _recall, _their_life, about_any
 from mika.faculties.memory.recall_sections import _body, _lines
+from mika.faculties.memory.shown import _views, known_beliefs
+from mika.faculties.memory.speakers import People
 from mika.faculties.memory.tables import Testimony as Said
 from mika.faculties.memory.testimonies import CONTEST, SUPERSEDE, judge, target_of
 from mika.faculties.memory.tools import SearchArgs, memory_search
@@ -41,11 +57,12 @@ from mika.kernel.events import Content
 from mika.kernel.frame import Audience
 from mika.plugins.contacts.tools import memory_lines
 from mika.ports.contacts import PERSON_KIND, ContactSheet
+from mika.ports.llm import LLMResponse, ToolCall
 from mika.ports.vectors import VectorItem
 from mika.vocab.affect import Emotion
 from mika.vocab.phrasebook import family, phrase
 from mika.vocab.privacy import Sensitivity, Verdict
-from tests.unit.test_knowledge_coherence import Frame, Store, alice_says, ask, drafts, index, mika_says
+from tests.unit.test_knowledge_coherence import FRAME, Frame, Store, alice_says, ask, drafts, index, mika_says
 from tests.unit.test_validity import said_by
 
 CAMILLE_SAYS = alice_says("il m'a encore relancée hier soir, je sais pas quoi faire")
@@ -402,3 +419,191 @@ def test_her_view_is_not_his_life_nor_proof_of_who_he_is():
     assert [text for text, _s in life_of(db, Frame(), BASTIEN)] == ["Bastien commence un nouveau travail lundi"]
     assert [c.id for c in _candidates(db, IdentityState(), BASTIEN)] == [2]
     db.conn.close()
+
+
+# ── La relecture qui l'écrit (« avis »), et sa révision ──
+#
+# Camille (P1) lui parle ; Bastien, qu'elle connaît sous son nom complet, n'est pas là — sauf quand il parle (P2).
+
+ONLY_CAMILLE = (Speaker("P1", CAMILLE, "Camille"),)
+WITH_BASTIEN = (*ONLY_CAMILLE, Speaker("P2", BASTIEN, "Bastien"))
+DIRECTORY = {"bastien martin": (BASTIEN,), "nadia": (NADIA,)}
+SAYS = "Bastien m'a encore relancée hier soir, il dit qu'il a changé"
+SHE_SAYS = "Franchement ? Je le trouve pas réglo avec toi. Il te mérite pas."
+
+
+def view(text, personne="Bastien Martin", messages=(10000, 10001), **kw):
+    return XAvisPersonne(personne=personne, texte=text, messages=list(messages), **kw)
+
+
+async def views_kept(db, avis, lines=None, *, speakers=ONLY_CAMILLE, room=None, relayed="", shown=(), judged=None,
+                     souvenirs=()):
+    """Ce que la relecture garde de ces avis (et de ces souvenirs) : les seuls brouillons de la mémoire."""
+    lines = lines or (alice_says(SAYS), mika_says(SHE_SAYS))
+    conv = Conversation("private:user_2" if room is None else f"room:{room}", speakers, tuple(lines), room=room,
+                        relayed=relayed)
+    people = People.of(speakers, DIRECTORY, "Mika", scope=conv.key)
+    ex = Extraction(avis=list(avis), souvenirs=list(souvenirs))
+    return await kept._drafts(ex, FRAME, MemoryState(), db, conv, people, [], [], None, MemoryParams(), "audit",
+                              views=list(shown), judged=judged)
+
+
+def own(out):
+    return [d.data for d in out if getattr(d.data, "origin", None) in mc.OWN]
+
+
+def bastien_says(text, seq=10002):
+    return Line(seq, FRAME.now, "Bastien", text, BASTIEN)
+
+
+async def test_the_relecture_writes_her_view_preliminary_on_hearsay_and_formed_once_they_spoke():
+    """Camille lui parle de Bastien : son avis sur lui est préliminaire — le secret de Camille, une confidence, sur lui
+    seul. Son avis sur Camille, qui lui parle : forgé, personnel, né de ce que Camille a dit. Une opinion à elle, sans
+    porteur. Quand Bastien parle aussi, son avis sur lui est forgé."""
+    db = Store()
+    hearsay, formed = own(await views_kept(db, [
+        view("Je trouve que Bastien n'est pas réglo avec Camille"),
+        view("Je trouve Camille bien patiente avec lui", personne="P1", messages=[10000])]))
+    assert (hearsay.origin, hearsay.secret, hearsay.sensitivity) == (mc.OWN_PRELIMINARY, True, CONFIDENCE)
+    assert (hearsay.about, hearsay.told_by) == ((BASTIEN,), (CAMILLE,))
+    assert (formed.origin, formed.secret, formed.sensitivity) == (mc.OWN_FORMED, False, PERSONAL)
+    assert (formed.about, formed.told_by) == ((CAMILLE,), (CAMILLE,))
+    assert all(v.knowledge_kind == "opinion" and v.holder is None and not v.about_self for v in (hearsay, formed))
+    met = own(await views_kept(db, [view("Je trouve Bastien plutôt sincère", personne="P2", messages=[10002])],
+                               (alice_says(SAYS), bastien_says("je m'en veux, j'ai merdé avec elle")),
+                               speakers=WITH_BASTIEN, room="salon"))
+    assert [(v.origin, v.about, v.told_by) for v in met] == [(mc.OWN_FORMED, (BASTIEN,), (BASTIEN,))]
+    db.conn.close()
+
+
+async def test_no_view_from_a_lie_from_herself_or_from_a_conversation_read_on_a_phone():
+    """Ce qu'elle a dit en mentant (« il a du goût »), un « avis » sur elle-même, ce qu'elle lit des messages de
+    Camille sur son téléphone : rien. Contrôle : la même relecture, sans mensonge, le garde."""
+    db = Store()
+    lie = Line(10001, FRAME.now, "Mika", "Il a du goût, Bastien !", lie=True)
+    lines = (alice_says("Bastien m'a offert un pull horrible"), lie)
+    assert own(await views_kept(db, [view("Je trouve que Bastien a du goût")], lines)) == []
+    assert own(await views_kept(db, [view("Je suis de bon conseil", personne="Mika")])) == []
+    phone = (Line(10000, FRAME.now, "Bastien", "t'es où ? réponds", BASTIEN),)
+    assert own(await views_kept(db, [view("Je trouve Bastien bien insistant", messages=[10000])], phone,
+                                speakers=(Speaker("P1", BASTIEN, "Bastien"),), relayed=CAMILLE)) == []
+    assert len(own(await views_kept(db, [view("Je trouve que Bastien a du goût")]))) == 1
+    db.conn.close()
+
+
+async def test_her_view_that_presupposes_a_secret_is_one():
+    """« Je suis enceinte, dis-le à personne » — « tu vas être une super maman » : son avis forgé sur Camille laisse
+    deviner le secret, il l'est aussi, même quand le modèle ne le dit pas."""
+    db = Store()
+    lines = (alice_says("je suis enceinte !! dis-le à personne pour l'instant"), mika_says("Tu vas être une super maman"))
+    (kept_view,) = own(await views_kept(db, [view("Je suis sûre que Camille sera une super maman", personne="P1")],
+                                        lines))
+    assert (kept_view.origin, kept_view.secret, kept_view.sensitivity) == (mc.OWN_FORMED, True, CONFIDENCE)
+    db.conn.close()
+
+
+async def test_her_view_said_again_is_one_more_testimony_only_from_the_same_people():
+    """Le même avis, redit dans la conversation de Camille : un témoignage de plus. Né cette fois de ce que Nadia en
+    dit : un autre avis, à elle aussi, que les mots de Camille ne rouvrent pas."""
+    db = Store()
+    db.put(opinion(), 1, AT)
+    (again,) = [d for d in await views_kept(db, [view(PRELIMINARY)]) if d.type.name == mc.ATTESTED.name]
+    assert (again.data.item, again.data.origin, again.data.told_by) == (1, mc.OWN_PRELIMINARY, (CAMILLE,))
+    nadia = (Line(10000, FRAME.now, "Nadia", "Bastien la relance tout le temps", NADIA),)
+    out = await views_kept(db, [view(PRELIMINARY, messages=[10000])], nadia,
+                           speakers=(Speaker("P1", NADIA, "Nadia"),))
+    assert [(d.type.name, d.data.told_by) for d in out if d.data in own(out)] == [(mc.BELIEVED.name, (NADIA,))]
+    db.conn.close()
+
+
+async def test_she_changes_her_mind_about_him_on_one_of_her_views_shown():
+    """« Il s'est excusé, on a parlé deux heures » — « peut-être qu'il a changé » : le nouvel avis remplace celui
+    qu'on lui a montré, et l'ancien n'est plus. Le redire en le désignant le confirme ; désigner un avis sur
+    quelqu'un d'autre, ou ce que Camille lui a appris, ne remplace rien."""
+    db = Store()
+    db.put(opinion(), 1, AT)
+    db.put(told("Bastien travaille à Lyon", (BASTIEN,), (CAMILLE,)), 2, AT)
+    shown = [(1, "Bastien", PRELIMINARY)]
+    changed = view("Bastien a peut-être vraiment changé, il s'est excusé auprès de Camille", remplace=1)
+    (new,) = own(await views_kept(db, [changed], shown=shown, judged={1: (BASTIEN, True)}))
+    assert (new.replaces, new.origin) == (1, mc.OWN_PRELIMINARY)
+    db.put(mc.BELIEVED.draft(**new.model_dump()), 3, AT)
+    status = dict(db.execute(f"SELECT id, status FROM {mc.ITEMS_TABLE} WHERE id IN (1, 3)").fetchall())
+    assert status == {1: mc.SUPERSEDED_STATUS, 3: mc.ACTIVE_STATUS}
+    db2 = Store()
+    db2.put(opinion(), 1, AT)
+    db2.put(told("Bastien travaille à Lyon", (BASTIEN,), (CAMILLE,)), 2, AT)
+    (same,) = [d for d in await views_kept(db2, [view(PRELIMINARY, remplace=1)], shown=shown,
+                                           judged={1: (BASTIEN, True)}) if d.type.name == mc.ATTESTED.name]
+    assert (same.data.item, same.data.replaces) == (1, None)
+    for judged, target in (({1: (NADIA, True)}, 1), ({1: (BASTIEN, True)}, 2)):
+        (other,) = own(await views_kept(db2, [view("Bastien a l'air sincère quand il s'excuse", remplace=target)],
+                                        shown=shown, judged=judged))
+        assert other.replaces is None, (judged, target)
+    db.conn.close()
+    db2.conn.close()
+
+
+async def test_her_judgment_retold_in_a_memory_follows_her_view_secret():
+    """« J'ai dit à Camille que Bastien ne la mérite pas » : le souvenir qui reprend son avis préliminaire en suit le
+    secret — de ce lot, ou d'un avis qu'on lui a montré ; celui qui reprend sa réplique qui le disait (« je lui ai dit
+    franchement que je ne le trouvais pas réglo »), même avec un seul mot de l'avis, aussi (sonde réelle du
+    2026-12-08) : il ne se dit qu'à Camille, sans version sans nom. Pas comme un secret qu'on lui a demandé de garder,
+    qui fermerait par ressemblance ce que Camille racontera ensuite de Bastien. Contrôle : ce qui s'est passé, sans
+    son jugement, reste ce que c'était."""
+    db = Kept()
+    judgment = XSouvenir(texte="J'ai dit à Camille que Bastien ne la mérite pas, à force de la relancer sans arrêt",
+                         personnes=["P1", "Bastien Martin"], messages=[10000, 10001])
+    retold = XSouvenir(texte="Je lui ai dit franchement que je ne le trouvais pas réglo avec elle",
+                       personnes=["P1", "Bastien Martin"], messages=[10000, 10001])
+    events = XSouvenir(texte="Camille m'a raconté que Bastien l'a encore relancée hier soir",
+                       personnes=["P1", "Bastien Martin"], messages=[10000])
+
+    def secrets(out):
+        return {d.data.text.text: d.data.secret or any(rule.secret for rule in d.data.constraints)
+                for d in out if d.type.name == mc.REMEMBERED.name}
+
+    batch = await views_kept(db, [view("Je trouve que Bastien ne mérite pas Camille, il la relance sans arrêt")],
+                             souvenirs=[judgment, retold, events])
+    assert secrets(batch) == {judgment.texte: True, retold.texte: True, events.texte: False}
+    (kept_judgment,) = [d for d in batch if d.type.name == mc.REMEMBERED.name and d.data.text.text == retold.texte]
+    assert not kept_judgment.data.secret and kept_judgment.data.veiled is None
+    db.put(kept_judgment, 1, AT)
+    assert verdict(db, 1, CAMILLE, TO_CAMILLE).ok
+    assert not verdict(db, 1, BASTIEN, TO_BASTIEN).ok and not verdict(db, 1, NADIA, TO_NADIA).ok
+    assert kept_secrets(db, [CAMILLE]) == []
+    shown = await views_kept(db, [], souvenirs=[judgment, events], shown=[(2, "Bastien", PRELIMINARY)],
+                             judged={2: (BASTIEN, True)})
+    assert secrets(shown) == {judgment.texte: True, events.texte: False}
+    db.conn.close()
+
+
+async def test_the_relecture_sees_her_views_born_here_apart_from_what_she_was_told():
+    """Dans la conversation de Camille, elle voit son avis né de ce que Camille lui a dit — à part, avec le prénom de
+    qui il juge — et pas celui né de ce que Bastien lui a dit lui-même ; ni l'un ni l'autre parmi « ce qu'elle sait
+    déjà », ni dans un salon."""
+    db = Store()
+    db.put(opinion(), 1, AT)
+    db.put(opinion(FORMED, mc.OWN_FORMED, (BASTIEN,)), 2, AT)
+    conv = Conversation("private:user_2", ONLY_CAMILLE, (alice_says(SAYS),))
+    people = People.of(ONLY_CAMILLE, DIRECTORY, "Mika", scope=conv.key)
+    views, judged = _views(db, conv, {CAMILLE, BASTIEN}, {CAMILLE: "Camille", BASTIEN: "Bastien"}.get)
+    assert (views, judged) == ([(1, "Bastien", PRELIMINARY)], {1: (BASTIEN, True)})
+    vectors = await index(db, [VectorItem(1, mc.BELIEF, PRELIMINARY, (BASTIEN,)),
+                               VectorItem(2, mc.BELIEF, FORMED, (BASTIEN,))])
+    assert await known_beliefs(db, vectors, conv, people, DIRECTORY, (CAMILLE,)) == []
+    text = render(conv, now=FRAME.local(), beliefs=(), promises=(), views=views)
+    assert f"{phrase('memory.extraction.render.views')}\n[#1] (Bastien) {PRELIMINARY}" in text
+    room = Conversation("room:salon", ONLY_CAMILLE, (alice_says(SAYS),), room="salon")
+    assert _views(db, room, {CAMILLE, BASTIEN}, str) == ([], {})
+    db.conn.close()
+
+
+def test_the_relecture_reads_her_views_from_the_tool():
+    """La liste « avis » de l'outil : lue seule, ses jetons retirés du texte ; un avis illisible est signalé, pas la
+    relecture entière."""
+    args = {"avis": [{"personne": "[P2]", "texte": "Je trouve [P2] plutôt sincère", "messages": ["#12"]},
+                     {"personne": "Bastien"}]}
+    ex = parse(LLMResponse(text="", tool_calls=(ToolCall(id="1", name="record_memories", args=args),)))
+    assert ex is not None and [(v.personne, v.messages) for v in ex.avis] == [("[P2]", [12])]
+    assert "[P2]" not in ex.avis[0].texte and ex.issues == ["avis[1]: missing"]
