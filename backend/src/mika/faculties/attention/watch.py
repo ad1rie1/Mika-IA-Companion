@@ -405,10 +405,11 @@ class Watch:
         if q.origin == c.REVISION:
             known = _known(store, (q.extra or -1, q.source))
             old, new = known.get(q.extra or -1), known.get(q.source)
-            # changer d'avis elle-même n'est pas une confusion ; revenir à ce qu'elle croyait a ses mots (ADR 0081)
+            # changer d'avis elle-même n'est pas une confusion — sur elle comme sur quelqu'un (ADR 0361) ; revenir à
+            # ce qu'elle croyait a ses mots (ADR 0081)
             if not old or not new:
                 text = phrase("attention.thought.revision_vague")
-            elif new.about_self:
+            elif new.about_self or new.origin in memory_c.OWN:
                 text = phrase("attention.thought.changed_mind", old=clipped(old.text, 120), new=clipped(new.text, 120))
             elif new.id < old.id:
                 text = phrase("attention.thought.revision_back", old=clipped(old.text, 120), new=clipped(new.text, 120))

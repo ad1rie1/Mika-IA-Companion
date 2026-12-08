@@ -87,11 +87,17 @@ peut entendre.
   publics en restent.
 - La nuit (`night.py`) réunit les doublons (`memory.joined`) et confronte deux témoins (`memory.confronted`).
 
-## Elle, ses promesses, ses mensonges (ADR 0046, 0076, 0087)
+## Elle, ses avis, ses promesses, ses mensonges (ADR 0046, 0076, 0087, 0361)
 
 - Ce qu'elle dit d'elle tient : rien de ce qu'elle dit en mentant ne devient une note sur elle. Ce qu'elle dit en
   nommant quelqu'un n'en est pas une, ni « l'avis » de qui lui parle ; son pronostic sur quelqu'un qu'elle connaît
   non plus (ADR 0361).
+- Son avis sur quelqu'un est une croyance d'une origine à elle, dont le contrat tient la forme : une opinion sur une
+  seule personne, sans porteur ni lien, jamais sur elle ; préliminaire, le secret de qui l'a fait naître ; forgé, au
+  moins personnel. Aucun témoignage, aucune jointure ni la parole d'un autre ne le rouvrent ou ne le remplacent ;
+  seul son avis remplace son avis, et le revoir, c'est changer d'avis. Il se dit « ton avis » ; il n'est ni ce qu'elle
+  sait sans pouvoir le dire, ni la vie de la personne, ni ce qu'on lui a confié, ni un secret qu'on lui a demandé de
+  garder, ni une preuve de qui l'on est (ADR 0361).
 - Une promesse datée se tient le jour dit (`promises.py`). Un mensonge pour botter en touche se garde, étiqueté,
   devant la personne seulement (`lies.py`). L'oubli emporte promesses et temps durs.
 

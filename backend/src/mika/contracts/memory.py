@@ -61,7 +61,7 @@ from functools import cache
 from typing import Annotated, Any, Literal
 
 from pydantic import BeforeValidator, model_validator
-from sqlalchemy import BigInteger, Column, Double, Index, Select, Table, select
+from sqlalchemy import BigInteger, Column, Double, Index, Select, Table, or_, select
 
 from mika.kernel.clock import DAY as DAY_US
 from mika.kernel.events import Content, Payload, event_type
@@ -69,6 +69,8 @@ from mika.kernel.facts import FactFamily, FactKey
 from mika.ports.sql import HANDLE_MAX, Key, LongText, projection_table, view_table
 from mika.vocab.affect import facets
 from mika.vocab.lineage import Restriction
+from mika.vocab.phrasebook import family
+from mika.vocab.privacy import Sensitivity
 
 OWNER = "memory"
 
@@ -80,6 +82,14 @@ INFERRED = "inferred"  # elle en déduit
 READ = "read"
 #: l'origine d'un souvenir né d'un mensonge qu'elle a dit (colonne ``origin`` des éléments)
 LIED = "lied"
+#: Son avis sur une personne privée (ADR 0361) : une croyance de la sorte « opinion », à elle — ni une note sur elle,
+#: ni ce qu'on lui a appris, ni un lien. **Préliminaire** tant que la personne jugée n'a pas parlé dans la
+#: conversation qui l'a fait naître (né d'on-dit : le secret de ceux dont les mots l'ont fait naître), **forgé**
+#: sinon (il se dit à elle, et comme une impression à qui le niveau personnel ouvre). Sa forme est gardée à l'entrée
+#: (``Believed``, ``Attested``) ; il ne reçoit de témoignages que de son origine et de ses confidents.
+OWN_PRELIMINARY = "own_preliminary"
+OWN_FORMED = "own_formed"
+OWN = frozenset({OWN_PRELIMINARY, OWN_FORMED})
 
 HONORED = "honored"
 DROPPED = "dropped"
@@ -190,6 +200,29 @@ class Relation(Payload):
     status: Literal["active", "ended", "uncertain"] = "uncertain"
 
 
+def own_shape(origin: str, *, about_self: bool, durable: bool, relations: Sequence[Relation], secret: bool,
+              sensitivity: int, kind: str | None, about: Sequence[str], whole: bool) -> None:
+    """La forme d'un avis à elle (``OWN``, ADR 0361), refusée à l'entrée quand elle n'est pas la sienne — sa croyance
+    (``whole`` : exactement une personne, la personne jugée) comme ses témoignages (au plus celle-là) : une opinion,
+    ni sur elle ni ce qui la définit, sans lien ; préliminaire, le secret de qui l'a fait naître, une confidence au
+    moins ; forgé, du personnel au moins. Rien d'autre qu'un avis à elle n'est jugé ici."""
+    if origin not in OWN:
+        return
+    if kind not in (None, "opinion"):
+        raise ValueError("un avis à elle est une opinion (ADR 0361)")
+    if about_self or durable:
+        raise ValueError("un avis à elle n'est ni une note sur elle ni ce qui la définit (ADR 0361)")
+    if relations:
+        raise ValueError("un avis à elle ne dit aucun lien (ADR 0361)")
+    people = set(about)
+    if "" in people or len(people) > 1 or (whole and len(people) != 1):
+        raise ValueError("un avis à elle porte sur une seule personne, la personne jugée (ADR 0361)")
+    if origin == OWN_PRELIMINARY and (not secret or sensitivity < Sensitivity.CONFIDENCE):
+        raise ValueError("un avis préliminaire est le secret de qui l'a fait naître, une confidence (ADR 0361)")
+    if sensitivity < Sensitivity.PERSONAL:
+        raise ValueError("un avis à elle est au moins personnel (ADR 0361)")
+
+
 class Believed(Payload):
     text: Content
     about: tuple[str, ...] = ()
@@ -251,6 +284,16 @@ class Believed(Payload):
                                              for key in (relation.subject, relation.other))}))
         if about != self.about:
             object.__setattr__(self, "about", about)
+        return self
+
+    @model_validator(mode="after")
+    def _her_view(self):
+        """Son avis sur quelqu'un a sa forme (``own_shape``, ADR 0361), et n'appartient à aucun autre porteur."""
+        if self.origin in OWN and self.holder is not None:
+            raise ValueError("un avis à elle n'a pas d'autre porteur qu'elle (ADR 0361)")
+        own_shape(self.origin, about_self=self.about_self, durable=self.durable, relations=self.relations,
+                  secret=self.secret, sensitivity=self.sensitivity, kind=self.knowledge_kind, about=self.about,
+                  whole=True)
         return self
 
 
@@ -325,6 +368,15 @@ class Attested(Payload):
     call_id: str = ""
     #: ce que la personne concernée en ressent, quand c'est elle qui le dit (ADR 0083) : son mot l'emporte
     felt: Feelings = ()
+
+    @model_validator(mode="after")
+    def _her_view(self):
+        """Un témoignage d'un avis à elle a la forme de l'avis, et le même secret selon son origine (``own_shape``,
+        ADR 0361)."""
+        own_shape(self.origin, about_self=self.about_self, durable=self.durable, relations=self.relations,
+                  secret=self.secret, sensitivity=self.sensitivity, kind=self.knowledge_kind, about=self.about,
+                  whole=False)
+        return self
 
 
 class Reading(Payload):
@@ -1095,3 +1147,16 @@ def concerning(view: Table, keys: Any) -> Any:
     """La condition « l'élément de cette vue concerne l'une de ces clés » (``KNOWLEDGE_ABOUT``, indexée par
     personne) : ``view.c.id IN (SELECT item FROM memory_knowledge_about WHERE person IN (…))``."""
     return view.c.id.in_(select(KNOWLEDGE_ABOUT.c.item).where(KNOWLEDGE_ABOUT.c.person.in_(list(keys))))
+
+
+def not_own(origin: Any) -> Any:
+    """La condition « ce n'est pas un avis à elle » sur une colonne ``origin`` (ADR 0361) : un avis n'est ni la vie
+    de quelqu'un, ni ce qu'on lui a appris de lui, ni ce qui fait d'un message un secret. Une origine vide (un
+    souvenir) en est."""
+    return or_(origin.is_(None), origin.not_in(sorted(OWN)))
+
+
+def own_label(origin: str | None) -> str:
+    """Ce qu'une ligne de sa mémoire dit d'un avis à elle, à la place de sa sorte (« opinion ») et de « appris il y
+    a… » : « ton avis » — préliminaire, d'après ce qu'on lui en a dit (ADR 0361). Vide pour tout le reste."""
+    return family("memory.recall.origin").get(origin or "", "") if origin in OWN else ""

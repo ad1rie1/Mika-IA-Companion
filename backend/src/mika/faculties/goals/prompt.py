@@ -292,7 +292,8 @@ def life_of(store: Any, frame: Frame, person: str) -> list[tuple[str, int]]:
     situation en cours, ce qui vient de se passer, ce qui approche), puis ce qu'elle a appris d'elle ces deux
     dernières semaines — (texte, sensibilité). Rien d'autre : ce qu'elle ne sait pas, une réflexion ne l'invente
     pas. Et rien que la personne ne puisse entendre : ce qu'elle en tire lui revient (audit du 2026-10-09 : le secret
-    que Bob avait confié sur Sam entrait dans la réflexion sur Sam)."""
+    que Bob avait confié sur Sam entrait dans la réflexion sur Sam). Son avis sur la personne n'est pas ce que vit la
+    personne (ADR 0361)."""
     tz = frame.env.tz_of(frame.root)
     floor = private_to(person)
     resolve, presumed = identity_c.resolvers(frame.get)
@@ -322,7 +323,8 @@ def life_of(store: Any, frame: Frame, person: str) -> list[tuple[str, int]]:
     v = memory_c.KNOWLEDGE
     rows = knowns(store.query_mind(
         memory_c.select_known().where(v.c.kind == memory_c.BELIEF, v.c.status == memory_c.ACTIVE_STATUS, v.c.about_self == 0,
-                                      v.c.born_at >= frame.now - BELIEFS_SINCE, memory_c.concerning(v, keys))
+                                      memory_c.not_own(v.c.origin), v.c.born_at >= frame.now - BELIEFS_SINCE,
+                                      memory_c.concerning(v, keys))
         .order_by(v.c.born_at.desc(), v.c.id.desc()).limit(BELIEFS_SHOWN * 4)), memory_c.KNOWN_COLUMNS)
     beliefs = [(k.text, k.sensitivity) for k in rows if hears(k.lineage)][:BELIEFS_SHOWN]
     return out + [b for b in beliefs if b[0] not in {t for t, _ in out}]

@@ -52,7 +52,11 @@ def read_in(item: Item) -> str:
 def _lines(recalled: list[Recalled], now: int, *, beliefs: bool, names: Mapping[str, str] | None = None) -> list[str]:
     lines = []
     for r in recalled:
-        if beliefs:
+        if beliefs and r.item.origin in c.OWN:
+            # son avis sur quelqu'un se dit comme tel : ni « appris il y a… », ni où elle l'aurait lu (ADR 0361)
+            told = knowledge_label(r.item, names or {})
+            lines.append(f"- {clean_tokens(r.label)}" + (f" ({told})" if told else ""))
+        elif beliefs:
             # ce qu'elle devine se dit comme tel ; ce qu'on lui a dit se lit déjà dans le texte
             how = [family("memory.recall.origin").get(r.item.origin or "", "")]
             how.append(knowledge_label(r.item, names or {}))

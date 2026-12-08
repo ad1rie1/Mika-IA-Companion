@@ -75,10 +75,11 @@ def _compact_lines(frame: Frame, person: str, rows: Sequence[Mapping[str, Any]],
 def secret_sources(store: Any, room: str, upto: int) -> set[int]:
     """Les messages d'un salon (jusqu'à ``upto``) d'où vient ce qu'on lui a demandé de garder pour soi — par la porte
     de la mémoire (ADR 0078). Les sources des secrets se déplient en Python (``json_values``), puis le fil dit
-    lesquelles sont de ce salon."""
+    lesquelles sont de ce salon. Un avis préliminaire de Mika est secret sans que personne l'ait demandé : ses
+    sources ne se masquent pas (ADR 0361)."""
     sources: set[int] = set()
     v = memory_c.KNOWLEDGE
-    for (raw,) in store.query_mind(select(v.c.sources).where(v.c.secret == 1)):
+    for (raw,) in store.query_mind(select(v.c.sources).where(v.c.secret == 1, memory_c.not_own(v.c.origin))):
         for x in json_values(raw):
             try:
                 seq = int(x)

@@ -12,7 +12,8 @@
 - **Joindre** : au même passage que le tri, les croyances notées deux fois
   parce que deux personnes les ont dites (d'avant les témoignages, ADR 0080)
   — les mêmes mots, sur les mêmes personnes, de même nature (un avis ou une
-  hypothèse, du même porteur), et pas un de ses mensonges — se réunissent
+  hypothèse, du même porteur ; son avis à elle, des mêmes confidents, ADR
+  0361), et pas un de ses mensonges — se réunissent
   sans modèle (``memory.joined``) : la plus ancienne garde ; chaque autre
   devient un de ses témoignages.
 """
@@ -38,7 +39,7 @@ from mika.faculties.memory.faculty import MEMORY, REFLECTION_MARK, MemoryState, 
 from mika.faculties.memory.kept import kept_secrets
 from mika.faculties.memory.params import params
 from mika.faculties.memory.salience import Item
-from mika.faculties.memory.tables import ITEM_COLUMNS, items, keys_of
+from mika.faculties.memory.tables import ITEM_COLUMNS, items, keys_json, keys_of
 from mika.kernel.clock import instant, local_date_of_night
 from mika.kernel.events import Content
 from mika.kernel.faculty import CatchUp
@@ -234,33 +235,41 @@ class Sort:
 def joinable_pairs(store: Any, p: Any) -> tuple[tuple[int, int], ...]:
     """Les croyances notées deux fois parce que deux personnes les ont dites (d'avant les témoignages, ADR 0080) :
     les mêmes mots, sur les mêmes personnes, de même nature — un avis ou une hypothèse, du même porteur — et pas un
-    de ses mensonges. La plus ancienne garde ; chaque autre devient un de ses témoignages.
+    de ses mensonges. Son avis sur quelqu'un ne se joint qu'à son avis, de la même origine et des mêmes confidents
+    (``envelope``, ADR 0361) : une jointure ne le rouvre jamais. La plus ancienne garde ; chaque autre devient un de
+    ses témoignages.
 
     La base ne groupe que par l'empreinte (une clé) ; les listes des personnes et la nature, des textes longs que
     MariaDB ne grouperait que par leur début (``max_sort_length``), se comparent ici en entier."""
     t = items()
     active = (t.c.kind == c.BELIEF, t.c.status == c.ACTIVE_STATUS)
     twice = select(t.c.fingerprint).where(*active).group_by(t.c.fingerprint).having(func.count() > 1)
-    found = [(int(i), text, about, nature, int(int(own) > 0), holder, origin, mark) for i, text, about, nature, own,
-             holder, origin, mark in store.query_mind(
+    found = [(int(i), text, about, nature, int(int(own) > 0), holder, origin, mark, envelope(origin, told))
+             for i, text, about, nature, own, holder, origin, mark, told in store.query_mind(
                  select(t.c.id, t.c.text, t.c.about, t.c.knowledge_kind, t.c.about_self, t.c.holder, t.c.origin,
-                        t.c.fingerprint).where(*active, t.c.fingerprint.in_(twice)).order_by(t.c.id))]
-    groups = Counter((mark, about, nature, mine) for _i, _t, about, nature, mine, _h, _o, mark in found)
-    rows = [r[:7] for r in found if groups[(r[7], r[2], r[3], r[4])] > 1]
-    kept: list[tuple[int, str, str, str, int, str | None]] = []
+                        t.c.fingerprint, t.c.told_by).where(*active, t.c.fingerprint.in_(twice)).order_by(t.c.id))]
+    groups = Counter((mark, about, nature, mine, env) for _i, _t, about, nature, mine, _h, _o, mark, env in found)
+    rows = [(*r[:7], r[8]) for r in found if groups[(r[7], r[2], r[3], r[4], r[8])] > 1]
+    kept: list[tuple[int, str, str, str, int, str | None, str]] = []
     out: list[tuple[int, int]] = []
-    for item, text, about, nature, mine, holder, origin in rows:
+    for item, text, about, nature, mine, holder, origin, env in rows:
         if len(out) >= p.night_max_joins:
             break
         if origin == c.LIED:
             continue
-        keep = next((k for k, t, a, n, m, h in kept if a == about and n == nature and m == mine
+        keep = next((k for k, t, a, n, m, h, e in kept if a == about and n == nature and m == mine and e == env
                      and (nature == "claim" or (h or None) == (holder or None)) and same_words(t, text)), None)
         if keep is None:
-            kept.append((int(item), str(text), str(about), str(nature), int(mine), holder))
+            kept.append((int(item), str(text), str(about), str(nature), int(mine), holder, env))
         else:
             out.append((keep, int(item)))
     return tuple(out)
+
+
+def envelope(origin: str | None, told_by: Any) -> str:
+    """Ce qu'une croyance doit partager avec une autre pour s'y joindre, au-delà des mots : rien pour ce qu'on lui a
+    appris ; pour son avis sur quelqu'un, son origine et ses confidents (ADR 0361)."""
+    return f"{origin}:{keys_json(keys_of(told_by))}" if origin in c.OWN else ""
 
 
 def _same_people(a: Sequence[Any], b: Sequence[Any]) -> bool:

@@ -472,12 +472,12 @@ def _life_recalled(s: MemoryState, e, cx) -> MemoryState:
 def _retained(s: MemoryState, e, cx) -> MemoryState:
     """Un élément retenu de plus. Un souvenir ou une croyance marquant et douloureux pour la personne (un deuil vécu
     avec quelqu'un, un proche à l'hôpital) dit aussi que quelque chose de grave touche les personnes qu'il
-    concerne."""
+    concerne. Son avis sur quelqu'un ne dit rien de tel : ce n'est pas ce que vit la personne (ADR 0361)."""
     d = e.data
     reflections = tuple(r for r in s.reflections if d.call_id != f"{REFLECTION_MARK}:{r.thought}")
     lies = tuple(seq for seq in s.lies if d.call_id != f"{LIE_MARK}:{seq}")
     s = replace(s, items=s.items + 1, reflections=reflections, lies=lies)
-    if d.importance >= params(cx.params).landmark_importance:
+    if d.importance >= params(cx.params).landmark_importance and getattr(d, "origin", None) not in c.OWN:
         # ce que la personne en ressent d'abord (« son père est à l'hôpital » : elle est inquiète), sinon, pour un
         # souvenir, ce qu'elle-même a ressenti en le vivant (ADR 0083)
         mine = emotion_of(d.emotion) if e.type.name == c.REMEMBERED.name else None

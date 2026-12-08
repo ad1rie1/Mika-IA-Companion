@@ -1064,13 +1064,14 @@ def _resolved(s: AttentionState, e, cx) -> AttentionState:
 def _revised(s: AttentionState, e, cx) -> AttentionState:
     """Cesser de croire quelque chose coûte : une pensée de confusion — y compris revenir à ce qu'elle croyait
     (``memory.attested`` qui remplace la croyance d'après, ADR 0081). Changer d'avis elle-même sur ce qui la définit
-    (« au fond, je préfère les lasagnes ») se ressent aussi, comme une réflexion ; une anecdote sur elle, rien."""
+    (« au fond, je préfère les lasagnes ») se ressent aussi, comme une réflexion ; une anecdote sur elle, rien. Revoir
+    son avis sur quelqu'un est une réflexion aussi, pas une confusion (ADR 0361)."""
     d = e.data
     if d.replaces is None or (e.type.name == memory_c.ATTESTED.name and d.replaces == d.item):
         return s
-    own = bool(d.about_self)
-    if own and not getattr(d, "durable", False):
+    if d.about_self and not getattr(d, "durable", False):
         return s
+    own = bool(d.about_self) or getattr(d, "origin", None) in memory_c.OWN
     p = params(cx.params)
     source = d.item if e.type.name == memory_c.ATTESTED.name else e.seq
     emotion, intensity = (Emotion.THINKING, p.own_revision_intensity) if own else \

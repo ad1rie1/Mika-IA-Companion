@@ -32,13 +32,15 @@ def _aliases(tree: ast.Module) -> set[str]:
             and node.module == "mika.contracts" for a in node.names if a.name == "memory"}
 
 
-def _value(node: ast.AST | None, aliases: set[str]) -> str:
-    """Une origine écrite dans le code : une constante du contrat (``c.READ``) ou sa valeur (``"inferred"``)."""
+def _value(node: ast.AST | None, aliases: set[str]) -> set[str]:
+    """Les origines écrites dans le code : une constante du contrat (``c.READ``), un ensemble du contrat (``c.OWN``,
+    ses avis, ADR 0361 : chacune de ses origines) ou une valeur (``"inferred"``)."""
     if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in aliases:
-        return str(getattr(memory_c, node.attr, ""))
+        value = getattr(memory_c, node.attr, "")
+        return set(value) if isinstance(value, frozenset) else {str(value)}
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        return node.value
-    return ""
+        return {node.value}
+    return set()
 
 
 def origins_given() -> set[str]:
@@ -50,14 +52,14 @@ def origins_given() -> set[str]:
         aliases = _aliases(tree)
         for node in ast.walk(tree):
             if isinstance(node, ast.keyword) and node.arg == "origin":
-                found.add(_value(node.value, aliases))
+                found |= _value(node.value, aliases)
             elif isinstance(node, ast.Compare) and any(isinstance(x, ast.Attribute) and x.attr == "origin"
                                                        for x in (node.left, *node.comparators)):
-                found |= {_value(x, aliases) for x in (node.left, *node.comparators)}
+                found |= {o for x in (node.left, *node.comparators) for o in _value(x, aliases)}
         for node in tree.body:
             if isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict) \
                     and any(isinstance(t, ast.Name) and t.id == "ORIGIN" for t in node.targets):
-                found |= {_value(v, aliases) for v in node.value.values}
+                found |= {o for v in node.value.values for o in _value(v, aliases)}
     return found - {""}
 
 

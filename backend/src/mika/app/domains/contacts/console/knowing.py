@@ -58,6 +58,8 @@ def _clauses(look: Look, known_: Known, kind: str) -> tuple[Any, ...]:
     if kind == memory_c.EPISODE_MEMORY:
         out.append(or_(v.c.origin.is_(None), v.c.origin != memory_c.LIED))
     if kind == memory_c.BELIEF:
+        # son avis sur la personne n'est pas ce qu'elle croit d'elle : il aura sa place à part (ADR 0361)
+        out.append(memory_c.not_own(v.c.origin))
         tied = tuple(circle_said(look, known_.root))
         if tied:
             out.append(v.c.id.not_in(tied))

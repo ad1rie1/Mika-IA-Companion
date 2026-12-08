@@ -418,10 +418,12 @@ def _held_about(frame: Frame, store: Any, p: MemoryParams, *where: Any) -> list[
     """Ses souvenirs et ses croyances encore tenus qui répondent à ``where`` : quelques-uns, les plus importants et
     les plus frais d'abord (parmi les ``_THEIR_LIFE_POOL`` plus importants), relus entiers — une croyance avec ses
     témoignages (``items_by_id``) : sans eux, le verdict et ce que la personne en ressent se liraient sur l'élément
-    entier, et ce qu'un témoin a confié en secret passerait par la voix d'un autre (ADR 0080, 0083)."""
+    entier, et ce qu'un témoin a confié en secret passerait par la voix d'un autre (ADR 0080, 0083). Ses avis sur les
+    gens n'y sont pas : choisis avant tout verdict, ils y prendraient la place de ce qui peut se dire (ADR 0361)."""
     t = tb.items()
     rows = store.query_mind(select(*item_columns())
-                            .where(t.c.kind.in_((c.EPISODE_MEMORY, c.BELIEF)), t.c.status == c.ACTIVE_STATUS, *where)
+                            .where(t.c.kind.in_((c.EPISODE_MEMORY, c.BELIEF)), t.c.status == c.ACTIVE_STATUS,
+                                   c.not_own(t.c.origin), *where)
                             .order_by(t.c.importance.desc(), t.c.id.desc()).limit(_THEIR_LIFE_POOL))
     items = [Item.of(dict(zip(ITEM_COLUMNS, r, strict=True))) for r in rows]
     items.sort(key=lambda it: (-it.importance * min(1.0, salience(it, frame.now, p)), -it.id))
@@ -807,8 +809,9 @@ async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Rec
             # idée, demande-lui ») — la ligne vague « il t'a confié des choses » le trahissait à qui on le cachait
             # (sonde réelle du 2026-10-02 : « dis rien à Chloé », puis devant Chloé). Seule une proche peut sentir
             # qu'un secret lourd pèse (« traverse un moment difficile »), jamais ce qu'il dit.
-            # … et un mensonge qu'elle a dit ne se devine jamais : « Bob t'a confié… » serait faux, et le trahirait
-            guessable = item.origin != c.LIED and (not item.secret or (close and sensed(item)))
+            # … et un mensonge qu'elle a dit ne se devine jamais : « Bob t'a confié… » serait faux, et le trahirait ;
+            # son avis sur quelqu'un non plus : personne ne le lui a confié (ADR 0361)
+            guessable = item.origin != c.LIED and item.origin not in c.OWN and (not item.secret or (close and sensed(item)))
             whom = unsaid(verdict, canon(frame, item.about, memo), canon(frame, item.told_by, memo),
                           person) if guessable else ()
             for who in whom:
@@ -883,8 +886,10 @@ def _their_life(out: Recall, frame: Frame, store: Any, person: str, aud: Audienc
     picked: list[tuple[float, Item, Verdict]] = []
     for row in rows:
         item = Item.of(dict(zip(ITEM_COLUMNS, row, strict=True)))
-        if set(canon(frame, item.told_by, memo)) - {person} or item.origin == c.LIED:
-            continue  # de première main seulement ; un mensonge qu'elle lui a dit n'est pas sa vie à lui
+        if set(canon(frame, item.told_by, memo)) - {person} or item.origin == c.LIED or item.origin in c.OWN:
+            # de première main seulement ; un mensonge qu'elle lui a dit, son avis sur lui, ne sont pas sa vie à lui
+            # (ADR 0361)
+            continue
         verdict = verdict_of(frame, item, person, aud, memo, store)
         if not verdict.ok:
             continue

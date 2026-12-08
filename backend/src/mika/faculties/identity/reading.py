@@ -44,13 +44,15 @@ from mika.vocab.privacy import ChannelTrust
 
 def _candidates(store: Any, s: IdentityState, person: str,
                 exclude: frozenset[int] = frozenset()) -> list[corroboration.Candidate]:
-    """Ce que seule ``person`` pouvait savoir (voir ``corroboration``)."""
+    """Ce que seule ``person`` pouvait savoir (voir ``corroboration``) — jamais l'avis de Mika sur elle : il vient
+    d'elle, pas de la personne (ADR 0361)."""
     own = set(handles_of(s, person)) | {person}
     v = memory_c.KNOWLEDGE
     rows = store.query_mind(
         select(v.c.id, v.c.text, v.c.sources)
         .where(memory_c.concerning(v, [person]), v.c.sensitivity >= int(privacy.Sensitivity.PERSONAL),
-               v.c.status == memory_c.ACTIVE_STATUS, v.c.kind.in_([memory_c.EPISODE_MEMORY, memory_c.BELIEF])).order_by(v.c.id))
+               v.c.status == memory_c.ACTIVE_STATUS, v.c.kind.in_([memory_c.EPISODE_MEMORY, memory_c.BELIEF]),
+               memory_c.not_own(v.c.origin)).order_by(v.c.id))
     rows = [r for r in rows if int(r[0]) not in exclude]
     if not rows:
         return []

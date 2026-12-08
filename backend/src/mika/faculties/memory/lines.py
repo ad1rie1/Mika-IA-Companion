@@ -140,8 +140,9 @@ def concerned_name(frame: Frame, about: Sequence[str], names: Mapping[str, str],
 
 
 def knowledge_label(item: Item, names: Mapping[str, str]) -> str:
+    """Ce qu'est ce qu'elle tient : un fait, l'avis de quelqu'un… ; son avis à elle se dit « ton avis » (ADR 0361)."""
     holder = names.get(item.holder or "") or named_label(item.holder or "") or item.holder
-    return nature_label(item.knowledge_kind, holder or "")
+    return c.own_label(item.origin) or nature_label(item.knowledge_kind, holder or "")
 
 
 # ── Quand ─────────────────────────────────────────────────────────────────

@@ -125,14 +125,15 @@ def item(look: Look, k: Any) -> dict[str, Any]:
 
 def knows(look: Look, who_: Any) -> dict[str, Any]:
     """Ce qu'elle sait de quelqu'un : les moments de sa vie, ses croyances (sans celles qui disent un lien de son
-    entourage : ``circle``), ses souvenirs, ce qu'on lui a menti, ce que la personne dit d'elle-même."""
+    entourage : ``circle``, ni son avis sur la personne, qui aura sa place à part, ADR 0361), ses souvenirs, ce
+    qu'on lui a menti, ce que la personne dit d'elle-même."""
     frame, now, person = look.frame, look.now, who_.person
     v = memory_c.KNOWLEDGE
     about = memory_c.concerning(v, who_.keys)
     # une phrase, un seul endroit (ADR 0358) : une croyance qui dit un lien de son entourage se lit dans « L'entourage »
     tied = tuple(circle_said(look, person))
     beliefs = known(look, (v.c.kind == memory_c.BELIEF, v.c.status == memory_c.ACTIVE_STATUS, about,
-                           *((v.c.id.not_in(tied),) if tied else ())), SHOWN)
+                           memory_c.not_own(v.c.origin), *((v.c.id.not_in(tied),) if tied else ())), SHOWN)
     souvenirs = known(look, (v.c.kind == memory_c.EPISODE_MEMORY, v.c.status == memory_c.ACTIVE_STATUS, about,
                              or_(v.c.origin.is_(None), v.c.origin != memory_c.LIED)), SHOWN)
     lies = known(look, (v.c.kind == memory_c.EPISODE_MEMORY, v.c.origin == memory_c.LIED, about), SHOWN)

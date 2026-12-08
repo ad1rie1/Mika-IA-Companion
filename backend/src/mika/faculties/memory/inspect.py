@@ -103,8 +103,15 @@ STATUS_TONE = {c.ACTIVE_STATUS: "ok", c.SUPERSEDED_STATUS: "muted", c.MERGED_STA
 #: mots — ``ORIGIN_SHORT`` en est la forme courte (la fiche d'une personne). Un souvenir né d'un mensonge
 #: (``LIED``) n'est pas une croyance : il a sa mention à lui (``_text``)
 ORIGIN_FR = {c.TOLD: "on le lui a dit", c.OBSERVED: "elle l'a vu", c.INFERRED: "elle le déduit",
-             c.READ: "elle l'a lu"}
-ORIGIN_SHORT = {c.TOLD: "dit", c.OBSERVED: "vu", c.INFERRED: "déduit", c.READ: "lu"}
+             c.READ: "elle l'a lu", c.OWN_PRELIMINARY: "son avis, préliminaire (d'après ce qu'on lui en a dit)",
+             c.OWN_FORMED: "son avis, forgé"}
+ORIGIN_SHORT = {c.TOLD: "dit", c.OBSERVED: "vu", c.INFERRED: "déduit", c.READ: "lu",
+                c.OWN_PRELIMINARY: "avis préliminaire", c.OWN_FORMED: "avis"}
+#: son avis sur quelqu'un (ADR 0361), au détail : ce qu'il est, et à qui il se dit
+OWN_FR = {c.OWN_PRELIMINARY: "préliminaire : né de ce qu'on lui a dit de cette personne — il ne ressort que devant "
+                             "qui en a parlé, jamais devant la personne jugée, un tiers ou dans un salon",
+          c.OWN_FORMED: "forgé : la personne jugée a parlé dans la conversation qui l'a fait naître — il se dit à "
+                        "elle, et comme une impression à qui le niveau personnel ouvre"}
 #: comment un moment a tourné (ADR 0086), et son ton
 OUTCOME_FR = {c.HAPPENED: ("a eu lieu", "ok"), c.CANCELLED: ("annulé", ""), c.MOVED: ("reporté", "warn"),
               c.UNKNOWN: ("sans nouvelles", "")}
@@ -262,7 +269,13 @@ def _detail(k: KeptLine, frame: Frame, names: dict[str, str]) -> tuple[Block, ..
     item = k.item
     pairs: list[tuple[str, Cell]] = [("sorte", KIND_FR.get(item.kind, item.kind))]
     pairs += [("concerne", _person_ref(frame, a, names)) for a in item.about] or [("concerne", "personne")]
-    if item.kind != c.PROMISE:
+    if item.origin in c.OWN:
+        # son avis : à elle, pas un secret qu'on lui aurait demandé de garder ni une confidence (ADR 0361)
+        pairs.append(("son avis", OWN_FR[item.origin]))
+        pairs += [("né des mots de", _person_ref(frame, a, names)) for a in item.told_by] or [
+            ("né des mots de", Text("personne : elle se l'est fait seule", kind="muted"))]
+        pairs += [("entendu par", _person_ref(frame, a, names)) for a in item.heard_by]
+    elif item.kind != c.PROMISE:
         pairs += [("confié par", _person_ref(frame, a, names)) for a in item.told_by] or [
             ("confié par", Text("personne : elle l'a vécu, vu ou raconté d'elle-même", kind="muted"))]
         pairs += [("entendu par", _person_ref(frame, a, names)) for a in item.heard_by]

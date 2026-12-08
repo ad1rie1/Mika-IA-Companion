@@ -2456,6 +2456,12 @@ memory:
     origin:
       # Une croyance qu'elle a déduite.
       inferred: tu le devines
+      # Son avis sur quelqu'un, né de ce qu'on lui en a raconté : la personne jugée n'a pas parlé dans la
+      # conversation qui l'a fait naître (ADR 0361). Dit aussi par memory_search et contacts_lookup, à la place de
+      # « opinion » ; jamais suivi de « appris il y a… ».
+      own_preliminary: ton avis, préliminaire — d'après ce qu'on t'en a dit
+      # Son avis sur quelqu'un, forgé en lui parlant (ADR 0361).
+      own_formed: ton avis
     # L'en-tête de ce qu'elle sait sans pouvoir le dire devant cette audience (les lignes de memory.unsaid).
     unsaid: "Ce que tu sais sans pouvoir le raconter ici :"
     # Après ces lignes (sans elle, interrogée là-dessus, elle mentait : « il ne m'a rien dit » ; avec une consigne

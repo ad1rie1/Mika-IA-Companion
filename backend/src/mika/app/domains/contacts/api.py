@@ -48,6 +48,7 @@ from mika.app.domains.teams.api import photo_url
 from mika.app.me.api import Call, Denied, MeApiBase, done, form, missing
 from mika.app.me.common import allows, held_by, millis
 from mika.contracts import identity as identity_c
+from mika.contracts import memory as memory_c
 from mika.contracts import social as social_c
 from mika.contracts import transcript as transcript_c
 from mika.faculties.social.inspect import RELATION_FR, RELATION_STATUS_FR
@@ -354,8 +355,8 @@ def _told(call: Call, sheet: ContactSheet) -> tuple[list[Known], tuple[str, ...]
     lesquelles elle la range : ses souvenirs et ses croyances, lus par la même porte que ``contacts_lookup``
     (``remembered`` : les clés de la fiche et celles que le registre leur relie, le verdict commun de sa mémoire)
     devant toi seule (``private_to``) ; puis seulement ce dont tu es un des confidents (``told_by``), jamais un
-    secret — un écran n'arbitre pas ce qu'un autre a confié. Ce qui dit un lien de la personne d'abord (ADR 0357),
-    puis les plus importants."""
+    secret — un écran n'arbitre pas ce qu'un autre a confié —, ni son avis sur la personne : il est à elle, pas ce que
+    tu lui as dit (ADR 0361). Ce qui dit un lien de la personne d'abord (ADR 0357), puis les plus importants."""
     person = call.me.person
     if sheet.kind == ORG or not person:
         return [], ()
@@ -364,7 +365,8 @@ def _told(call: Call, sheet: ContactSheet) -> tuple[list[Known], tuple[str, ...]
     found, _people = remembered(store, get, private_to(person), sheet, person, owner=owner)
     resolve, _presumed = identity_c.resolvers(get)
     mine = [k for k, verdict in found
-            if not k.secret and not verdict.secret and person in {resolve(t) or t for t in k.told_by}]
+            if not k.secret and not verdict.secret and k.origin not in memory_c.OWN
+            and person in {resolve(t) or t for t in k.told_by}]
     return mine, (memory_keys(store, get, sheet, owner=owner)[0] if mine else ())
 
 

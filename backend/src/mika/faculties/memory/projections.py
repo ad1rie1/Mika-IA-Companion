@@ -95,7 +95,7 @@ from mika.faculties.memory.tables import (
     told,
     told_lines,
 )
-from mika.faculties.memory.testimonies import pooled
+from mika.faculties.memory.testimonies import joins, pooled
 from mika.kernel.builtin import SUBJECT_FORGOTTEN
 from mika.kernel.faculty import Tier
 from mika.ports.paging import fold_text
@@ -241,7 +241,7 @@ _ITEM_DEFAULTS: dict[str, Any] = {
     "veiled": "", "felt_from": None}
 #: ce qu'on relit d'un élément pour le renforcer, le fondre ou le joindre
 _ROW_COLUMNS = ("about", "told_by", "heard_by", "informants", "sensitivity", "secret", "importance", "sources", "text",
-                "constraints", "internal_only", "felt", "empathy", "emotion", "between_us")
+                "constraints", "internal_only", "felt", "empathy", "emotion", "between_us", "origin")
 
 
 class Items:
@@ -449,10 +449,14 @@ class Items:
 
     def _attest(self, sql: Sql, sfx: str, d: Any, seq: int, at: int) -> None:
         """Un témoignage de plus — ou une discrétion demandée : sur le témoignage de qui la demande, ou sur tous
-        quand c'est la personne concernée (ADR 0080)."""
+        quand c'est la personne concernée (ADR 0080). Son avis sur quelqu'un ne reçoit que les témoignages de son
+        origine et de ses confidents : tout autre est ignoré, même mal écrit en amont (ADR 0361) — une discrétion
+        demandée, qui ne fait que fermer, passe."""
         row = self._row(sql, sfx, d.item)
         if row is None:
             return  # oubliée entre-temps
+        if not d.restricts and not joins(row["origin"], keys_of(row["told_by"]), d.origin, d.told_by):
+            return  # un témoignage de plus ne rouvre jamais un avis, ni un avis ne témoigne d'autre chose
         t, tt = items(sfx), testimonies(sfx)
         mine = keys_json(d.told_by)
         if d.restricts:
@@ -521,6 +525,8 @@ class Items:
         a, b = self._row(sql, sfx, keep), self._row(sql, sfx, drop)
         if a is None or b is None:
             return
+        if not joins(a["origin"], keys_of(a["told_by"]), b["origin"], keys_of(b["told_by"])):
+            return  # son avis ne se joint qu'à son avis, des mêmes confidents (ADR 0361)
         t, tt = items(sfx), testimonies(sfx)
         sql.execute(update(tt).where(tt.c.item == drop).values(item=keep, **({"speaks": 0} if mute else {})))
         sql.execute(update(t).where(t.c.id == keep).values(

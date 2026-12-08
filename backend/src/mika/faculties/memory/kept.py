@@ -64,12 +64,14 @@ log = logging.getLogger(__name__)
 
 
 def kept_secrets(store: Any, persons: Sequence[str]) -> list[str]:
-    """Les secrets qu'elle garde déjà sur ces personnes : ce qui les concerne, ou ce qu'elles lui ont confié."""
+    """Les secrets qu'elle garde déjà sur ces personnes : ce qui les concerne, ou ce qu'elles lui ont confié. Son avis
+    sur quelqu'un n'en est pas un, d'une conversation à l'autre : sa discrétion est la sienne, pas un « garde-le pour
+    toi » qu'on lui a demandé (ADR 0361)."""
     out: list[str] = []
     t, ab = tb.items(), tb.about()
     for person in persons:
         out += [str(text) for (text,) in store.query_mind(
-            select(t.c.text).where(t.c.secret == 1, t.c.status == c.ACTIVE_STATUS,
+            select(t.c.text).where(t.c.secret == 1, t.c.status == c.ACTIVE_STATUS, c.not_own(t.c.origin),
                                    or_(t.c.id.in_(select(ab.c.item).where(ab.c.person == handle_key(person))),
                                        json_has(t.c.told_by, person)))
             .order_by(t.c.id.desc()).limit(50))]
@@ -403,18 +405,18 @@ def _beliefs(k: KeepContext, known: Mapping[int, str], p: MemoryParams, call_id:
                          first_hand=first_hand)
         # la vérité se juge sans l'audience : la croyance désignée est remplacée par une source au moins aussi
         # sûre, ou le même témoin qui se corrige ; sinon contestée — elle doute (ADR 0081)
-        target = target_of(store, replaces, nature, holder)
+        target = target_of(store, replaces, nature, holder, origin=origin)
         verdict = judge(testimonies_of(store, target), said) if target is not None else None
         replaces = target if verdict == SUPERSEDE else None
         contests = target if verdict == CONTEST else None
         twin = twin_of(store, b.texte, c.BELIEF, about, told_by=told_by, heard_by=k.heard, knowledge_kind=nature,
-                       holder=holder)
+                       holder=holder, origin=origin)
         if target is not None and not same_words(known.get(target, ""), b.texte):
             twin = None  # une correction explicite prime sur la proximité vectorielle
         former = None
         if twin is None and target is None:
             # ce qu'elle a cru, puis cessé de croire, et qu'on lui redit : elle y revient (ou elle doute)
-            former = former_twin(store, b.texte, about, nature, holder)
+            former = former_twin(store, b.texte, about, nature, holder, origin=origin, told_by=told_by)
         if former is not None:
             head = head_of(store, former)
             again = judge(testimonies_of(store, head), said) if head is not None else None
