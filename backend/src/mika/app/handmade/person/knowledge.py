@@ -15,6 +15,7 @@ registre n'a que la forme repliée de sa clé.
 from __future__ import annotations
 
 import functools
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -28,6 +29,8 @@ from mika.contracts import memory as memory_c
 from mika.contracts import social as social_c
 from mika.contracts import transcript as transcript_c
 from mika.faculties.memory.inspect import ORIGIN_SHORT, SENSITIVITY_FR
+from mika.faculties.memory.params import params as memory_params
+from mika.faculties.memory.recall import wary
 from mika.faculties.social.inspect import CLOSENESS_FR, RELATION_FR, RELATION_STATUS_FR
 from mika.faculties.social.sections import profile_parts, refs_of
 from mika.inspector import render
@@ -225,12 +228,28 @@ def replaced(look: Look, items: Sequence[Known]) -> dict[int, tuple[Known, int]]
     return out
 
 
-def view_entries(look: Look, items: Sequence[Known]) -> list[dict[str, Any]]:
+def reserved(look: Look, items: Sequence[Known], every: Sequence[Known]) -> set[int]:
+    """Ceux de ces avis qui la laissent un peu sur la réserve si la personne lui écrit (ADR 0361, à l'essai) : un avis
+    préliminaire vécu mal (``recall.wary``, son ressenti lu au grand livre), tant qu'aucun de ses avis (``every``)
+    n'est forgé et que le réglage le permet (``reserve_messages``) — la règle du rappel, dite avec ses mots."""
+    first = [k.id for k in items if k.origin == memory_c.OWN_PRELIMINARY]
+    if not first or any(k.origin == memory_c.OWN_FORMED for k in every) or \
+            not memory_params(look.frame.env.params_of("memory", look.frame.root)).reserve_messages:
+        return set()
+    v = memory_c.LEDGER
+    rows = query(look, select(v.c.id, v.c.empathy).where(v.c.id.in_(first)))
+    return {int(i) for i, felt in rows if wary(memory_c.OWN_PRELIMINARY, A.facets(json.loads(felt or "[]")))}
+
+
+def view_entries(look: Look, items: Sequence[Known], *, name: str = "",
+                 every: Sequence[Known] | None = None) -> list[dict[str, Any]]:
     """Ses avis, prêts pour une carte (``handmade/person/_views.html``) : son degré en étiquette, de quoi il est né
     (« ce qu'en dit » qui l'a fait naître, ou leurs conversations), à qui elle l'a dit ou « pensé, jamais dit », sa
-    sensibilité, quand, la version qu'il a remplacée, et où lire son origine. Jamais « secret » : le secret d'un avis
-    préliminaire n'est pas un silence qu'on lui a demandé."""
+    sensibilité, quand, la réserve s'il y en a (``reserved`` ; ``name`` : la personne jugée, ``every`` : tous ses
+    avis sur elle, ``items`` par défaut), la version qu'il a remplacée, et où lire son origine. Jamais « secret » : le
+    secret d'un avis préliminaire n'est pas un silence qu'on lui a demandé."""
     to, before = said_to(look, items), replaced(look, items)
+    wary_of = reserved(look, items, items if every is None else every)
     out = []
     for k in items:
         degree, tone = DEGREE.get(k.origin or "", ("", ""))
@@ -242,6 +261,7 @@ def view_entries(look: Look, items: Sequence[Known]) -> list[dict[str, Any]]:
             "born": who(look, [look.frame.get(identity_c.KNOWN(t)) or t for t in k.told_by]),
             "said": said is not None, "said_to": who(look, said or ()),
             "tag": SENSITIVITY_FR.get(k.sensitivity, ""), "when": look.ago(k.born_at),
+            "reserve": k.id in wary_of, "name": name,
             "before": {"text": excerpt(was[0].text, 200), "degree": DEGREE.get(was[0].origin or "", ("", ""))[0],
                        "when": look.ago(was[1])} if was else None,
             "origin": render.href(Ref("event", str(k.sources[0] if k.sources else k.id), ""))})
@@ -252,7 +272,7 @@ def thinks(look: Look, who_: Any) -> dict[str, Any]:
     """Ce qu'elle pense de quelqu'un (ADR 0361), sous toutes ses clés : ses avis les plus récents (``view_entries``),
     combien elle en a et combien ne se montrent pas."""
     items = own_views(look, who_.keys, VIEWS_READ)
-    return {"entries": view_entries(look, items[:VIEWS_SHOWN]), "count": len(items),
+    return {"entries": view_entries(look, items[:VIEWS_SHOWN], name=who_.name, every=items), "count": len(items),
             "more": max(0, len(items) - VIEWS_SHOWN)}
 
 
@@ -330,4 +350,4 @@ def circle(look: Look, who_: Any) -> dict[str, Any]:
 
 __all__ = ["BONDS", "CIRCLE_READ", "CIRCLE_SHOWN", "DEGREE", "HERS", "PAST_MOMENT_DAYS", "SHOWN", "VIEWS_READ",
            "VIEWS_SHOWN", "Tie", "circle", "circle_said", "item", "known", "knows", "name_of", "own_views", "persons",
-           "query", "replaced", "said_to", "store", "tellers", "told", "thinks", "view_entries", "who"]
+           "query", "replaced", "reserved", "said_to", "store", "tellers", "told", "thinks", "view_entries", "who"]

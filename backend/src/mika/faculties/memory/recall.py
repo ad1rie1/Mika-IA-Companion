@@ -110,6 +110,7 @@ from mika.faculties.memory.salience import (
     Verdict,
     admissible,
     dormant,
+    facets_sign,
     rank,
     salience,
     tag,
@@ -247,6 +248,8 @@ class Recall:
     acquainted: list[tuple[str, int, str]] = field(default_factory=list)
     #: ce qu'elle peut raconter sans nommer personne à qui l'écoute (ADR 0091)
     veiled: list[Veiled] = field(default_factory=list)
+    #: sa réserve envers qui lui parle, qu'elle ne connaît que par on-dit (``reserve``, ADR 0361, à l'essai)
+    reserve: str = ""
 
 
 # ── Ce que dit le message, et les gens qu'il nomme ────────────────────────
@@ -469,6 +472,35 @@ def her_views(frame: Frame, store: Any, named: Mapping[str, tuple[str, ...]], pe
         if (view := next((it for it in sayable if verdict_of(frame, it, person, aud, memo, store).ok), None)):
             out.append(view)
     return out
+
+
+def wary(origin: str | None, empathy: Sequence[tuple[str, float]]) -> bool:
+    """Un avis préliminaire qu'elle a vécu mal — son ressenti envers la personne, jugé par la relecture, jamais
+    deviné : si la personne lui écrit, elle reste un peu sur la réserve (``reserve``, ADR 0361, à l'essai). La console
+    le lit d'ici."""
+    return origin == c.OWN_PRELIMINARY and facets_sign(tuple(empathy)) < 0
+
+
+def reserve(frame: Frame, store: Any, person: str, aud: Audience, p: MemoryParams, name: str) -> str:
+    """Sa réserve envers qui lui parle, quand elle ne le connaît que par on-dit (ADR 0361, à l'essai) : un avis
+    préliminaire sur la personne qu'elle vit mal (son ressenti, jugé par la relecture), aucun avis forgé encore, et
+    peu de messages d'elle (``reserve_messages`` ; 0 l'éteint). Une exception à 0082 et à ``unsaid`` : une ligne sans
+    contenu, sans source, sans même dire qu'on lui a parlé de la personne ; en privé seulement (pas de salon)."""
+    if not p.reserve_messages or not aud.private_ok or not is_identifiable(person):
+        return ""
+    t = tb.items()
+    rows = store.query_mind(select(*item_columns()).where(
+        t.c.kind == c.BELIEF, t.c.status == c.ACTIVE_STATUS, t.c.origin.in_(sorted(c.OWN)),
+        about_any(identity_c.own_keys(frame.get, person))))
+    views = [Item.of(dict(zip(ITEM_COLUMNS, row, strict=True))) for row in rows]
+    if any(v.origin == c.OWN_FORMED for v in views) or not any(wary(v.origin, v.empathy) for v in views):
+        return ""
+    try:
+        if frame.get(social_c.CONTACT(person)).inbound > p.reserve_messages:
+            return ""  # elle a eu le temps de s'en faire son idée
+    except KeyError:
+        pass
+    return phrase("memory.recall.reserve", who=name or phrase("memory.names.someone"))
 
 
 def behind_their_back(frame: Frame, item: Item, person: str | None, memo: dict[str, str]) -> bool:
@@ -713,6 +745,8 @@ async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Rec
                  close=is_identifiable(person) and frame.get(social_c.CLOSENESS(person)) in _BOND_FLOOR,
                  hard=is_identifiable(person) and frame.get(c.HARD_TIMES(person)) > 0)
     out.distressed = out.hard and frame.get(c.DISTRESSED(person)) > 0
+    room = ep.attrs.get("room") or aud.room
+    out.reserve = reserve(frame, store, person, aud, p, out.name) if not room else ""
     memo: dict[str, str] = {}
     if aud.private_ok:
         pending = sorted(frame.get(c.PROMISES_TO(person)), key=lambda pr: (pr.due or 2**62, pr.id))
@@ -740,7 +774,6 @@ async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Rec
         out.names = names_of(frame, {o for it, v in mine for o in (*v.others, *it.about)})
         out.beliefs += [Recalled(it, v, it.text + tag(v, out.names)) for it, v in mine]
     # une personne qu'elle connaît, nommée dans le message ou juste avant : elle y pense (ADR 0055)
-    room = ep.attrs.get("room") or aud.room
     here = mention_scope(f"room:{room}" if room else f"private:{person}")
     named = named_people(frame, store, f"{context} {query}", person, memo, scope=here) if is_reply else {}
     # quelqu'un de son cercle qu'on nomme, même sans rien savoir de sa vie : elle le connaît

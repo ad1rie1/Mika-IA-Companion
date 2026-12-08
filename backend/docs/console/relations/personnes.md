@@ -48,7 +48,8 @@ est sa page.
 - **Ce qu'elle en pense** (ADR 0361) : ses avis sur la personne, sous le ressenti, seulement s'il y en a ; jamais dans
   « Ce qu'elle sait ». Un avis se dit par son degré, préliminaire ou forgé, jamais « secret » (ce n'est pas un silence
   qu'on lui a demandé) : de quoi il est né (« ce qu'en dit » qui l'a fait naître, ou leurs conversations), « dit à »
-  qui quand une de ses répliques est parmi ses sources (lu au fil), sinon « pensé, jamais dit », sa sensibilité, la
+  qui quand une de ses répliques est parmi ses sources (lu au fil), sinon « pensé, jamais dit », sa sensibilité, sa
+  réserve s'il l'a vécu mal (à l'essai : la règle du rappel, `recall.wary`, son ressenti lu au grand livre), la
   version qu'il a remplacée (lue au grand livre de sa mémoire). La fiche de l'annuaire d'une personne qu'elle connaît
   seulement les montre pareil (`app/handmade/person/knowledge.py`, `templates/handmade/person/_views.html`).
 - **Échanges** (`app/handmade/exchanges.py`, ADR 0241) : une conversation à la fois, la leur ou un fil de travail du

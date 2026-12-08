@@ -2477,6 +2477,12 @@ memory:
       own_preliminary: ton avis, préliminaire — d'après ce qu'on t'en a dit
       # Son avis sur quelqu'un, forgé en lui parlant (ADR 0361).
       own_formed: ton avis
+    # Sa réserve envers qui lui parle, qu'elle ne connaît que par on-dit (memory/recall.py, ``reserve``, ADR 0361, à
+    # l'essai) : en tête de « CE QUI TE REVIENT », en privé. Rien de ce qu'on lui a dit, ni de qui, ni même qu'on lui
+    # a parlé de la personne : la ligne ne doit rien laisser deviner. {who} : son nom.
+    reserve: >-
+      Tu ne connais pas encore vraiment {who} : tu restes un peu sur ta réserve pour l'instant — aimable, jamais
+      froide ni distante, mais sans te livrer tout de suite. Tu te fais ton idée sur ce que {who} te dit et te montre.
     # L'en-tête de ce qu'elle sait sans pouvoir le dire devant cette audience (les lignes de memory.unsaid).
     unsaid: "Ce que tu sais sans pouvoir le raconter ici :"
     # Après ces lignes (sans elle, interrogée là-dessus, elle mentait : « il ne m'a rien dit » ; avec une consigne

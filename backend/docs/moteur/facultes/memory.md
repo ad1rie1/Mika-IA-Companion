@@ -105,6 +105,10 @@ peut entendre.
 - Quand on nomme quelqu'un, son avis sur lui revient (`recall.her_views`) : un par personne, le dernier qui peut se
   dire ici, même endormi, en plus de ce que le rappel en garde ; jamais par les liens d'office. Né des mots d'un
   autre, il se dit « ton impression, née de tes échanges avec… », jamais « … te l'a dit » (ADR 0361).
+- À l'essai, une exception à 0082 : quand la personne jugée lui écrit en privé, qu'elle n'en a qu'un avis
+  préliminaire vécu mal (son ressenti, jugé par la relecture) et peu de messages d'elle, elle reste un peu sur la
+  réserve (`recall.reserve`, `reserve_messages`) : une ligne sans contenu, sans source, sans même dire qu'on lui a
+  parlé d'elle. Son avis forgé l'éteint ; la console le dit par la même règle (`recall.wary`) (ADR 0361).
 - Une promesse datée se tient le jour dit (`promises.py`). Un mensonge pour botter en touche se garde, étiqueté,
   devant la personne seulement (`lies.py`). L'oubli emporte promesses et temps durs.
 

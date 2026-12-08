@@ -3,7 +3,7 @@
    (ADR 0359 : sa carte dans « Ce qu'elle en sait », le dernier en tête de la vue d'ensemble) les montrent pareil.
    Son degré en étiquette — préliminaire ou forgé, jamais « secret » : ce n'est pas un silence qu'on lui a demandé —,
    de quoi il est né, à qui elle l'a dit (une de ses répliques parmi ses sources) ou « pensé, jamais dit », sa
-   sensibilité, quand, la version qu'il a remplacée, et où lire son origine. ``mine`` : « son avis » en tête, là où
+   sensibilité, quand, sa réserve s'il y en a (à l'essai), la version qu'il a remplacée, et où lire son origine. ``mine`` : « son avis » en tête, là où
    il se mêle à ce qu'elle sait. #}
 {% from "handmade/shared/macros.html" import people, failed %}
 {% macro view_entry(e, mine=False) -%}
@@ -12,6 +12,7 @@
   <div class="person-entry-text">{{ e.text }}</div>
   <div class="person-entry-foot">
     <p class="person-entry-facts">{% if e.formed %}<span><span class="k">né de</span> leurs conversations</span>{% elif e.born %}<span><span class="k">né de ce qu'en dit</span> {{ people(e.born) }}</span>{% else %}<span><span class="k">né de</span> ce qu'on lui en a dit</span>{% endif %}<span>{% if e.said %}dit{% if e.said_to %} à {{ people(e.said_to) }}{% endif %}{% else %}pensé, jamais dit{% endif %}</span>{% if e.tag %}<span><span class="k">sensibilité</span> {{ e.tag }}</span>{% endif %}<span><span class="k">quand</span> <span class="when">{{ e.when }}</span></span></p>
+    {% if e.reserve %}<p class="person-entry-note">Un peu réservée : si {{ e.name or "cette personne" }} lui écrit, elle le sera les premiers messages, sans rien en dire — jusqu'à s'en faire son idée.</p>{% endif %}
     {% if e.before %}<p class="person-entry-note">Avant : « {{ e.before.text }} »{% if e.before.degree %} — {{ e.before.degree }}{% endif %}, revu {{ e.before.when }}.</p>{% endif %}
     <div class="person-entry-more"><a href="{{ e.origin }}">Voir l'origine →</a></div>
   </div>

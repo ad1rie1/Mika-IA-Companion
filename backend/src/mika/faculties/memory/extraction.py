@@ -233,6 +233,16 @@ class XAvisPersonne(Lenient):
     messages: list[int] = Field(default_factory=list, description=phrase("memory.extraction.fields.messages"))
     remplace: int | None = Field(default=None, description=phrase("memory.extraction.fields.avis_remplace"))
     secret: bool = Field(default=False, description=phrase("memory.extraction.fields.secret"))
+    #: ce qu'elle ressent envers la personne, jugé par la relecture (ADR 0083) : un avis préliminaire qu'elle vit mal
+    #: la laisse un peu sur la réserve quand la personne lui parle (``recall.reserve``)
+    mon_ressenti: dict[str, float] = Field(default_factory=dict,
+                                           validation_alias=AliasChoices("mon_ressenti", "emotion"),
+                                           description=phrase("memory.extraction.fields.mon_ressenti"))
+
+    @field_validator("mon_ressenti", mode="before")
+    @classmethod
+    def lenient_feelings(cls, v: Any) -> dict[str, float]:
+        return dict(facets(v))
 
     @field_validator("messages", mode="before")
     @classmethod

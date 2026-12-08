@@ -87,6 +87,11 @@ class MemoryParams(BaseModel):
         help="Quand la conversation touche ce qu'une autre personne lui a confié et qui ne se dit pas ici, elle "
              "sait au moins qu'elle sait — une ligne vague, sans rien du contenu (« Alice t'a confié des choses "
              "en privé : ce n'est pas à toi d'en parler »), au plus pour autant de personnes. Jamais en public.")] = 2
+    reserve_messages: Annotated[int, Knob(
+        label="Réserve envers qui elle ne connaît que par on-dit (messages)", group="Rappel", lo=0, hi=50,
+        help="Quelqu'un dont on lui a dit du mal lui écrit, et elle ne s'en est pas encore fait son idée : elle "
+             "reste un peu sur la réserve, sans rien en dire, tant que la personne lui a envoyé au plus autant "
+             "de messages. En privé seulement. 0 : jamais de réserve (ADR 0361, à l'essai).")] = 6
     max_promises: Annotated[int, Knob(
         label="Promesses montrées", group="Promesses", lo=1, hi=20,
         help="Au plus autant de promesses en cours dans « ce que tu lui as promis », les plus proches de leur "

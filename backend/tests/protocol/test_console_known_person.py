@@ -499,7 +499,7 @@ def test_what_she_thinks_of_her_has_its_card_and_leads_her_overview(world):  # n
     """Ses avis sur Maman (ADR 0361) : « Ce qu'elle en pense », en tête de la colonne de droite de « Ce qu'elle en
     sait », compté à part (« 2 avis ») et jamais dans ce que chacun lui a dit ; chacun son degré (« préliminaire »),
     jamais « secret », de quoi il est né, « dit à » qui ou « pensé, jamais dit » (une de ses répliques parmi ses
-    sources), sa sensibilité, et la version qu'il a remplacée. Le dernier en tête de la vue d'ensemble, « son avis »,
+    sources), sa sensibilité, sa réserve s'il l'a mal vécu, et la version qu'il a remplacée. Le dernier en tête de la vue d'ensemble, « son avis »,
     et compté dans sa mémoire. Avant, ses avis n'étaient nulle part sur sa fiche."""
     client, live, _ = world
     ids = seed(client, live)
@@ -510,7 +510,8 @@ def test_what_she_thinks_of_her_has_its_card_and_leads_her_overview(world):  # n
     append(client, live, [
         own_view("Je trouve Maman attachante : elle s'inquiète pour adrien le soir.", TOLD_MUM, ADRIEN,
                  (said[0], hers[0]), replaces=first),
-        own_view("Maman veut tout régenter, d'après ce qu'en dit adrien.", MOTHER, ADRIEN, said[:1]),
+        own_view("Maman veut tout régenter, d'après ce qu'en dit adrien.", MOTHER, ADRIEN, said[:1],
+                 empathy=(("frustrated", 0.4),)),
     ], memory_c.OWNER, "avis")
     known = drawn(client, fiche(ids["mum"], "savoir"))
     counts = _text(re.search(r'<ul class="person-counts">(.*?)</ul>', known, re.S).group(1))
@@ -528,6 +529,8 @@ def test_what_she_thinks_of_her_has_its_card_and_leads_her_overview(world):  # n
     assert "Avant : « Maman a l'air sévère, d'après adrien. » — préliminaire, revu" in fond
     bossy = next(e for e in entries if "régenter" in e)
     assert "pensé, jamais dit" in bossy and "dit à" not in bossy and "Avant" not in bossy
+    # l'avis qui l'agace la laisserait un peu sur la réserve si Maman lui écrivait (à l'essai) ; l'autre, non
+    assert "Un peu réservée : si Maman lui écrit" in bossy and "réservée" not in fond
     assert "jamais à Maman" in views  # sa règle, en une phrase sous la carte
     # la vue d'ensemble : le dernier en tête de ce qu'elle sait, « son avis » ; il compte dans sa mémoire
     page = drawn(client, fiche(ids["mum"]))

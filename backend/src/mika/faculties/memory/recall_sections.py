@@ -77,9 +77,11 @@ def _body(recall: Recall, frame: Frame, *, witness: bool) -> SectionBody | None:
     memories = [r for r in recall.memories if r.verdict.witness == witness]
     beliefs = [r for r in recall.beliefs if r.verdict.witness == witness]
     hidden = recall.unsaid if not witness else []
-    if not memories and not beliefs and not hidden:
+    wary = recall.reserve if not witness else ""
+    if not memories and not beliefs and not hidden and not wary:
         return None
-    parts: list[Fragment] = []
+    # sa réserve envers qui lui parle, en tête : une humeur, pas un souvenir (ADR 0361, à l'essai)
+    parts: list[Fragment] = [Fragment(wary)] if wary else []
     names = names_of(frame, {r.item.holder for r in beliefs if r.item.holder})
     for bucket, belief, heading in ((memories, False, phrase("memory.recall.souvenirs")),
                                     (beliefs, True, phrase("memory.recall.beliefs"))):

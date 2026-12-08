@@ -176,10 +176,10 @@ def overview(look: Look, known_: Known, got: Mapping[str, Sequence[Any]], under:
     return [item(look, known_, k, under, tagged=True) for k in latest]
 
 
-def latest_view(look: Look, got: Mapping[str, Sequence[Any]]) -> dict[str, Any] | None:
+def latest_view(look: Look, got: Mapping[str, Sequence[Any]], name: str = "") -> dict[str, Any] | None:
     """Son dernier avis sur elle, en tête de la vue d'ensemble ; ``None`` sans avis."""
-    mine = list(got.get(VIEWS, ()))[:1]
-    return view_entries(look, mine)[0] if mine else None
+    every = list(got.get(VIEWS, ()))
+    return view_entries(look, every[:1], name=name, every=every)[0] if every else None
 
 
 def lists(look: Look, known_: Known, got: Mapping[str, Sequence[Any]], under: Mapping[str, str],
@@ -221,7 +221,7 @@ def _views_card(look: Look, known_: Known, items: Sequence[Any], query_: Mapping
     shown, pager = _page(items, VIEWS_PARAM, VIEWS_SIZE, query_)
     name = known_.sheet.name or name_of(look, known_.root)
     return {"kind": VIEWS, "title": VIEWS_TITLE, "count": len(items), "views": True,
-            "entries": view_entries(look, list(shown)), "pager": pager,
+            "entries": view_entries(look, list(shown), name=name, every=items), "pager": pager,
             "note": (f"Son avis à elle, pas ce qu'on lui a appris. Il se dit là où ce qui l'a fait naître se dit : "
                      f"un avis préliminaire, à qui lui en a parlé, jamais à {name}. Préliminaire tant qu'elle n'en "
                      f"connaît que ce qu'on lui en dit ; forgé en lui parlant.")}

@@ -6,8 +6,8 @@ sur WhatsApp, en tête-à-tête et dans le groupe « Famille » ; un SMS du num�
 seulement (ADR 0359) : sa fiche réunit son expéditeur et deux noms racontés, sa mémoire en garde quelque chose sous
 chacun, et « Maman » de Béa — une autre — en est tenue à part ; la fiche de Gilles tient aussi une clé de sa
 mémoire (le SMS de son numéro). Elle s'est fait deux avis préliminaires sur Maman (ADR 0361) : l'un sur ce qu'en dit
-adrien, qu'elle lui a dit ; l'autre sur ce qu'en dit Béa, pensé, jamais dit. Les noms, adresses et numéros sont
-inventés."""
+adrien, qu'elle lui a dit ; l'autre sur ce qu'en dit Béa, pensé, jamais dit, qui l'agace un peu (sa réserve, à
+l'essai). Les noms, adresses et numéros sont inventés."""
 
 from __future__ import annotations
 
@@ -251,4 +251,4 @@ async def remembered(live: Any, now: int, adrien: str, bea: str) -> None:
         own_view("Je trouve Maman attachante : elle s'inquiète pour adrien dès qu'il ne répond pas le soir.",
                  TOLD_MAMAN, adrien, (*said[-1:], *hers[-1:])),
         own_view("D'après Béa, Maman veut tout régenter ; je me ferai mon idée en la connaissant.", TOLD_MOTHER, bea,
-                 tuple(told[-1:]))])
+                 tuple(told[-1:]), empathy=(("frustrated", 0.4),))])

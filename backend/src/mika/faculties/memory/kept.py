@@ -544,7 +544,8 @@ def _views(k: KeepContext, shown: Mapping[int, str], judged: Mapping[int, tuple[
         drafts.append(c.BELIEVED.draft(
             text=Content.of(a.texte, level=sens), about=about, sensitivity=sens, importance=x.IMPORTANCE[2],
             confidence=confidence, origin=origin, replaces=replaces, sources=sources, call_id=call_id,
-            told_by=told_by, heard_by=k.heard, secret=secret, knowledge_kind="opinion"))
+            told_by=told_by, heard_by=k.heard, secret=secret, knowledge_kind="opinion",
+            empathy=facets(a.mon_ressenti)))
     return drafts
 
 

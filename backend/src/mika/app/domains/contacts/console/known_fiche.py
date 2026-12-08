@@ -118,7 +118,7 @@ def overview_context(look: Look, acc: Accounts, port: Any, known: Known, c: dict
     # ses noms sont dans « Ce qui l'identifie » : la carte de ses profils n'en garde que le poste, le service…
     profile = [(k, v) for k, v in c.get("known", ()) if k != "ses noms"]
     return {**c, "mind": True, "known": profile, "figures": figures, "memory": overview(look, known, got, under),
-            "memory_view": latest_view(look, got), "memory_count": memory, "memory_href": contact_url(sheet.id, "savoir"),
+            "memory_view": latest_view(look, got, name), "memory_count": memory, "memory_href": contact_url(sheet.id, "savoir"),
             "key_lines": key_lines(look, acc, tiles, sheet, shown), "circle": entourage,
             "circle_of": elided(name, "de")}
 

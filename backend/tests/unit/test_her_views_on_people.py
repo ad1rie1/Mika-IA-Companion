@@ -467,9 +467,10 @@ async def test_the_relecture_writes_her_view_preliminary_on_hearsay_and_formed_o
     porteur. Quand Bastien parle aussi, son avis sur lui est forgé."""
     db = Store()
     hearsay, formed = own(await views_kept(db, [
-        view("Je trouve que Bastien n'est pas réglo avec Camille"),
+        view("Je trouve que Bastien n'est pas réglo avec Camille", mon_ressenti="agacement:0.6"),
         view("Je trouve Camille bien patiente avec lui", personne="P1", messages=[10000])]))
     assert (hearsay.origin, hearsay.secret, hearsay.sensitivity) == (mc.OWN_PRELIMINARY, True, CONFIDENCE)
+    assert [e for e, _ in hearsay.empathy] == [Emotion.FRUSTRATED] and formed.empathy == ()  # ce qu'elle en ressent
     assert (hearsay.about, hearsay.told_by) == ((BASTIEN,), (CAMILLE,))
     assert (formed.origin, formed.secret, formed.sensitivity) == (mc.OWN_FORMED, False, PERSONAL)
     assert (formed.about, formed.told_by) == ((CAMILLE,), (CAMILLE,))
@@ -665,3 +666,82 @@ async def test_after_meeting_him_she_recalls_her_impression_not_his_words():
     assert [r.label for r in out.beliefs if r.item.origin in mc.OWN] == [PRELIMINARY]
     db.conn.close()
     before.conn.close()
+
+
+# ── Sa réserve envers qui elle ne connaît que par on-dit (à l'essai) ──
+#
+# Bob lui écrit ; elle ne le connaît que par ce qu'Alice lui en a dit, et l'a mal vécu.
+
+#: ce qu'elle a ressenti en se forgeant son avis préliminaire : de l'agacement ; puis de la joie (Karim l'a aidée)
+ANNOYED, GLAD = ((Emotion.FRUSTRATED, 0.6),), ((Emotion.HAPPY, 0.6),)
+
+
+class Writing(To):
+    """Une réponse à ``who``, qui lui a envoyé ``inbound`` messages en tout ; ``params`` : ses réglages."""
+
+    def __init__(self, who, aud, inbound=1, params=None):
+        super().__init__(who, aud)
+        self.inbound = inbound
+        self.env = NS(tz_of=Frame.env.tz_of, params_of=lambda *_: params or MemoryParams())
+
+    def get(self, key):
+        if key.name == "social.contact":
+            return NS(inbound=self.inbound, last_in=0)
+        return super().get(key)
+
+
+async def writes(db, who, aud, text="salut ! c'est Bob", **kw):
+    db.execute("DELETE FROM thread")
+    db.execute("INSERT INTO thread(id,at,role,person,text,room) VALUES(?,?,?,?,?,?)",
+               (10000, Frame.now, "user", who, text, aud.room))
+    frame = Writing(who, aud, **kw)
+    return frame, await _recall(MemoryState(), frame, {"store": db, "vectors": None})
+
+
+async def test_bob_known_only_by_hearsay_finds_her_a_little_reserved_without_a_word_of_why():
+    """Bob lui écrit pour la première fois : elle reste un peu sur la réserve, en tête de ce qui lui revient — une
+    ligne qui ne dit ni ce qu'Alice lui en a dit, ni qu'elle lui en a parlé, ni rien de son avis."""
+    db = Kept()
+    db.put(opinion(empathy=ANNOYED), 1, AT)
+    frame, out = await writes(db, BASTIEN, TO_BASTIEN)
+    assert out.reserve == phrase("memory.recall.reserve", who="Bob")
+    assert not {"Alice", "mérite", "relance", "parlé", "raconté", "entendu"} & set(out.reserve.replace("'", " ").split())
+    assert all(r.item.id != 1 for r in out.beliefs) and out.unsaid == []
+    body = _body(out, frame, witness=False)
+    assert body is not None and str(body.content).startswith(out.reserve)
+    assert _body(out, frame, witness=True) is None
+    # il lui parle de sa journée : toujours un peu sur la réserve
+    _, out = await writes(db, BASTIEN, TO_BASTIEN, "je sors du boulot, grosse journée", inbound=3)
+    assert out.reserve
+    db.conn.close()
+
+
+async def test_no_reserve_in_a_salon_to_anyone_else_nor_on_a_good_or_unfelt_hearsay():
+    """Dans un salon, à Alice, à Nadia : rien. Un on-dit qui l'a réjouie (« Karim m'a aidée à déménager »), ou dont
+    elle n'a rien ressenti : rien non plus — la réserve ne naît que d'un avis qu'elle a mal vécu."""
+    db = Kept()
+    db.put(opinion(empathy=ANNOYED), 1, AT)
+    salon = Audience(persons=(BASTIEN, CAMILLE), room="salon", public=True, level=PERSONAL, witness_level=CONFIDENCE,
+                     private_ok=False, untied_level=ANODYNE)
+    for who, aud in ((BASTIEN, salon), (CAMILLE, TO_CAMILLE), (NADIA, TO_NADIA)):
+        assert (await writes(db, who, aud))[1].reserve == ""
+    for felt in (GLAD, ()):
+        other = Kept()
+        other.put(opinion(empathy=felt), 1, AT)
+        assert (await writes(other, BASTIEN, TO_BASTIEN))[1].reserve == ""
+        other.conn.close()
+    db.conn.close()
+
+
+async def test_her_reserve_fades_once_she_has_her_own_idea_of_him():
+    """Son avis forgé en lui parlant l'efface ; quelques messages de Bob aussi, même sans avis forgé ; à zéro, le
+    réglage n'en laisse jamais."""
+    db = Kept()
+    db.put(opinion(empathy=ANNOYED), 1, AT)
+    p = MemoryParams()
+    assert (await writes(db, BASTIEN, TO_BASTIEN, inbound=p.reserve_messages))[1].reserve
+    assert (await writes(db, BASTIEN, TO_BASTIEN, inbound=p.reserve_messages + 1))[1].reserve == ""
+    assert (await writes(db, BASTIEN, TO_BASTIEN, params=MemoryParams(reserve_messages=0)))[1].reserve == ""
+    db.put(opinion(FORMED, mc.OWN_FORMED, (BASTIEN,)), 2, AT)
+    assert (await writes(db, BASTIEN, TO_BASTIEN))[1].reserve == ""
+    db.conn.close()
