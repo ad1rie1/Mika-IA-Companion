@@ -31,7 +31,7 @@ from mika.app.domains.contacts.console.directory import (
     port_of,
 )
 from mika.app.domains.contacts.console.keys import key_detach
-from mika.app.domains.contacts.console.known import elsewhere, phone_name
+from mika.app.domains.contacts.console.known import elsewhere, key_name, owners_of
 from mika.app.domains.contacts.console.subject import detach_forms, sheet_of, tiles_of
 from mika.app.domains.domain import PersonPart
 from mika.app.handmade import Look
@@ -100,7 +100,7 @@ def identifies(ui: UI, key: str, blocks: Sequence[Any], query: Mapping[str, str]
         ids = {i.id: i for i in sheet.identifiers}
         for t in mine:
             # une clé de sa mémoire que l'identité relie se détache par l'identité (ADR 0359) : l'annuaire suit
-            t["detach"] = key_detach(look, store, ids[t["id"]], name, back, csrf) if t["id"] in ids else None
+            t["detach"] = key_detach(look, store, ids[t["id"]], key, name, back, csrf) if t["id"] in ids else None
         if len(sheet.identifiers) > 1:
             ready = detach_forms(ui, contact_key(sheet.id), [t["id"] for t in mine if t["detachable"]
                                                              and not t["detach"]], query, forms)
@@ -203,7 +203,9 @@ PERSON_PART = PersonPart(
     # la feuille de l'annuaire (« Ce qui l'identifie », « Contacts ») ; ``personnes.css``, la fiche la charge déjà
     styles=("handmade/personnes_annuaire.css",),
     # un expéditeur que le téléphone ne nomme que par son numéro : le nom de sa fiche (son entourage, ADR 0359)
-    name=phone_name,
+    name=key_name,
+    # qui avait le téléphone où un expéditeur a été vu : « montré par » cette personne, « dit par » les autres
+    showed=owners_of,
     # une personne qu'elle connaît seulement : sa fiche de l'annuaire est sa page (ADR 0359)
     elsewhere=elsewhere)
 

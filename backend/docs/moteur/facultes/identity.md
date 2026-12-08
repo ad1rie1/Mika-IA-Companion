@@ -29,13 +29,19 @@ celles qu'elle connaît seulement ; et la divulgation : ce qu'elle peut dire à 
   ou elle est seulement **connue** : sa mémoire en retient quelque chose, sous une clé à elle (`name:…`, un nom dont
   on lui a parlé ; `phone:…`, un expéditeur du téléphone de quelqu'un). Une personne connue n'a jamais d'adresse :
   aucune ne se relie à elle, elle n'est ni joignable, ni propriétaire, ni l'interlocutrice.
-- **Elle existe dès que sa mémoire en parle** : rien ne la crée, rien ne la tient à jour. Sa fiche s'ouvre sur sa clé.
+- **Elle existe dès que sa mémoire en parle** : rien ne la crée, rien ne la tient à jour. Sa page est sa fiche de
+  l'annuaire quand une fiche la tient (ADR 0359) : la fiche de sa clé y mène (vue d'ensemble, mémoire, ce qui
+  l'identifie), seule sa Synthèse reste ici ; sans fiche (un nom confié en secret), la fiche de sa clé reste la sienne.
 - **Les clés de sa mémoire sont des alias.** Un opérateur en relie une à une personne (`identity.name_bound`) : à
   quelqu'un qui lui parle (« C'est la personne dont on lui a parlé », sur sa fiche) ou à une autre personne connue
-  (« C'est la même personne que… », sur la fiche de la clé). Aucun souvenir n'est réécrit.
+  (« C'est la même personne que… », sur sa page). Aucun souvenir n'est réécrit. Une clé se détache là où est la page
+  de sa personne : « Détacher » dans « Ce qui l'identifie » de sa fiche de l'annuaire, sinon « Détacher un nom » sur
+  sa fiche (`inspect.detach_where`) ; ses phrases la nomment comme l'annuaire l'écrit, jamais par la forme repliée
+  de sa clé.
 - **Une liaison se garde comme elle a été dite** et se lit de proche en proche (une clé, ce à quoi on l'a reliée,
   puis la personne de l'adresse au bout) : jamais une boucle. « Détacher un nom » n'emporte que la clé et ce qui lui
-  était relié. Deux personnes connues qu'un opérateur a détachées sont tenues à part, jusqu'à ce qu'on les réunisse.
+  était relié. Deux personnes connues qu'un opérateur a détachées sont tenues à part, jusqu'à ce qu'on les réunisse : la mise à
+  part se lève alors sous quelque clé de la chaîne qu'elle ait été notée.
 - **Deux lectures, à ne jamais confondre.**
   - Le **registre** : `identity.known` (la personne d'une clé), `identity.keys` (sa clé, ses adresses, tous ses
     alias). Il sert à retrouver, montrer, compter et oublier ; personne ne refait cette liste.

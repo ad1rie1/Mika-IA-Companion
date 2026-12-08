@@ -1,7 +1,8 @@
 {# « Ce qu'elle en sait » d'une personne qu'elle connaît seulement (app/domains/contacts/console/known_fiche.py et
    knowing.py, ADR 0359) : ses chiffres (chaque sorte, puis combien chacun en a dit ou montré), ses souvenirs à
-   gauche, ce qu'elle croit et les moments de sa vie à droite, chaque liste paginée à part ; puis, s'il y en a, ce
-   qu'elle a tiré de ses derniers messages (_savoir.html). #}
+   gauche, ce qu'elle croit et les moments de sa vie à droite — puis, s'il y en a, ses promesses et ce qu'elle a
+   menti —, chaque liste paginée à part ; puis, s'il y en a, ce qu'elle a tiré de ses derniers messages
+   (_savoir.html). #}
 {% from "handmade/personnes/_memoire.html" import entry %}
 {% from "handmade/personnes/_savoir.html" import notes_card %}
 {% from "_navigation.html" import pager as pages %}
@@ -19,8 +20,7 @@
   <div class="now-grid two person-lists">
     {{ list_card(cards[0]) }}
     <div class="now-stack">
-      {{ list_card(cards[1]) }}
-      {{ list_card(cards[2]) }}
+      {% for l in cards[1:] %}{{ list_card(l) }}{% endfor %}
     </div>
   </div>
   {% if knows %}{{ notes_card(knows, "Ce qu'elle a tiré de ses messages") }}{% endif %}

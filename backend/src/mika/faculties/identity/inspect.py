@@ -34,6 +34,7 @@ from mika.faculties.identity.faculty import (
     declared_owners,
     first_seen_of,
     handles_of,
+    keys_of,
     known_as,
     people,
     presumed,
@@ -72,10 +73,11 @@ from mika.kernel.inspect import (
     num_fr,
     paginate,
 )
-from mika.ports.contacts import subject_aliases
+from mika.ports.contacts import ORG, key_identifiers, sender_digest, shown_person, subject_aliases
 from mika.vocab import privacy
 from mika.vocab.people import (
     ACCOUNT_PREFIX,
+    PHONE_PREFIX,
     fold,
     is_identifiable,
     is_internal,
@@ -201,8 +203,11 @@ def known_exists(store: Any, key: str) -> bool:
     """Une personne qu'elle connaît seulement (un nom dont on lui a parlé, un expéditeur d'un téléphone) existe tant
     que son journal garde quelque chose sous sa clé (ADR 0351) : ce qu'on lui a dit d'elle, ce qu'elle a écrit sur
     le téléphone de quelqu'un — qu'elle en soit le sujet ou seulement la source —, même si sa mémoire n'en tient
-    plus rien d'actif. L'index des sujets du journal : ce que l'oubli atteint, et rien d'autre."""
-    if not is_known_only(key) or not known_label(key) or store is None:
+    plus rien d'actif. L'index des sujets du journal : ce que l'oubli atteint, et rien d'autre. Un expéditeur que le
+    téléphone ne nomme pas (« phone:<empreinte>: ») existe par son empreinte ; un nom, par son nom."""
+    if not is_known_only(key) or store is None:
+        return False
+    if not (sender_digest(key) if key.startswith(PHONE_PREFIX) else known_label(key)):
         return False
     return key in store.subjects(key)
 
@@ -482,6 +487,59 @@ def directory_aliases(s: IdentityState, ctx: InspectContext, person: str) -> tup
                                                ctx.store.subjects if ctx.store is not None else None)
                     if not is_known_only(k) or root_person(s, k) == person]
     return tuple(out)
+
+
+def directory_page(s: IdentityState, ports: Mapping[str, Any] | None, store: Any, person: str) -> Any | None:
+    """La fiche de l'annuaire qui est la page de cette personne qu'elle connaît seulement (ADR 0359) : elle tient une
+    de ses clés, n'est reliée à personne qui lui parle, et la personne qu'elle montre est celle-ci (``shown_person``,
+    la règle de la fiche et de l'oubli). Sa fiche du registre mène alors à elle, et chacune de ses clés s'y détache
+    (« Détacher », dans « Ce qui l'identifie ») ; ``None`` : sa fiche du registre reste la sienne (« Détacher un
+    nom »)."""
+    port = ports.get("contacts") if ports is not None else None
+    if port is None or not is_known_only(person):
+        return None
+    subjects = store.subjects if store is not None else None
+    for key in keys_of(s, person):
+        for sheet in _sheets_holding(port, key):
+            if sheet.kind == ORG or sheet.person:
+                continue
+            _keys, shown = shown_person(((i.kind, i.value) for i in sheet.identifiers), subjects,
+                                        lambda k: root_person(s, k))
+            if shown == person:
+                return sheet
+    return None
+
+
+def _sheets_holding(port: Any, key: str) -> list[Any]:
+    out = []
+    for kind, value in key_identifiers(key) if is_known_only(key) else ():
+        cid = port.contact_of(kind, value)
+        sheet = port.sheet(cid) if cid else None
+        if sheet is not None:
+            out.append(sheet)
+    return out
+
+
+def written_as(s: IdentityState, ports: Mapping[str, Any] | None, store: Any, key: str) -> str:
+    """Le nom d'une clé tel que l'annuaire l'écrit (« Léa », jamais la forme repliée de sa clé, « Lea ») : pour une
+    personne qu'elle connaît seulement, celui de sa page de l'annuaire (``directory_page``), sinon celui de la fiche
+    qui tient cette clé ; sinon, et pour quelqu'un qui lui parle, ``known_as``."""
+    port = ports.get("contacts") if ports is not None else None
+    person = root_person(s, key)
+    if port is not None and is_known_only(key) and is_known_only(person):
+        page = directory_page(s, ports, store, person) if person == key else None
+        named = [x.name for x in ([page] if page is not None else _sheets_holding(port, key)) if x.name]
+        if named:
+            return str(named[0])
+    return known_as(s, key)
+
+
+def detach_where(s: IdentityState, ports: Mapping[str, Any] | None, store: Any, key: str) -> str:
+    """Où se détache cette clé, dit dans une phrase : dans « Ce qui l'identifie » de la fiche de l'annuaire de la
+    personne qu'elle désigne quand cette fiche est sa page (``directory_page``), sinon sur sa fiche du registre."""
+    if directory_page(s, ports, store, root_person(s, key)) is not None:
+        return "« Détacher », dans « Ce qui l'identifie » de sa fiche,"
+    return "« Détacher un nom », sur sa fiche,"
 
 
 @IDENTITY.search("person")
@@ -877,9 +935,8 @@ def _naming(s: IdentityState, ctx: InspectContext, person: str) -> list[Block]:
     if not free:
         # « C'est la personne dont on lui a parlé » n'est offerte que si un nom attend encore (``actions.py``) : ce
         # nom-ci, déjà relié, se libère d'abord sur la fiche de celle qu'il désigne
-        # une personne qu'elle connaît seulement a sa page dans l'annuaire, où chaque clé se détache (ADR 0359)
-        where = "« Détacher », dans « Ce qui l'identifie » de sa fiche," if is_known_only(root_person(s, key)) else \
-            "« Détacher un nom », sur sa fiche,"
+        # une personne qu'elle connaît seulement qui a sa page dans l'annuaire : chaque clé s'y détache (ADR 0359)
+        where = detach_where(s, ctx.ports, ctx.store, key)
         return [Note(f"« {said} » désigne aujourd'hui {known_as(s, current)} : {where} le libère ; il pourra alors se "
                      "relier ici.", tone="muted")]
     items: list[Block] = []

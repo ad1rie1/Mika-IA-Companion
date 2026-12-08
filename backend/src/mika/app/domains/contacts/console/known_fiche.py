@@ -10,7 +10,8 @@
   ``app/handmade/person/knowledge.py``, sur sa racine).
 - **Ce qui l'identifie** : ses clés en tuiles (``keys``), puis ses autres moyens de communication comme avant (leurs
   tuiles et « Détacher » de l'annuaire), ses noms, ce qui est tenu à part.
-- **Ce qu'elle en sait** : ses chiffres, ses trois listes paginées, puis ce que ses derniers messages en disent.
+- **Ce qu'elle en sait** : ses chiffres, ses trois listes paginées, ses promesses et ce qu'elle a menti s'il y en a, puis
+  ce que ses derniers messages en disent.
 
 Une fiche dont la racine est quelqu'un qui lui parle (la collecte ne l'a pas encore reliée) garde sa forme d'avant,
 sous un bandeau qui le dit.
@@ -24,8 +25,8 @@ from typing import Any
 from markupsafe import Markup
 
 from mika.app.domains.contacts.console.directory import Accounts, contact_url, place_name
-from mika.app.domains.contacts.console.keys import apart_of, describe, keys_of, other_ids
-from mika.app.domains.contacts.console.knowing import counts_of, lists, overview, per_key, read
+from mika.app.domains.contacts.console.keys import apart_of, keys_of, other_ids, views_of
+from mika.app.domains.contacts.console.knowing import counts_of, extras, lists, overview, per_key, read
 from mika.app.domains.contacts.console.known import Known
 from mika.app.handmade import Look
 from mika.app.handmade.person.common import Who
@@ -90,8 +91,7 @@ def overview_context(look: Look, acc: Accounts, port: Any, known: Known, c: dict
     """Ce que la vue d'ensemble d'une personne qu'elle connaît seulement ajoute à celle d'un contact (``c``)."""
     sheet = known.sheet
     got = read(look, known)
-    counts = per_key(look, known.mine)
-    tiles = keys_of(look, acc, port, known, counts)
+    tiles = keys_of(look, acc, port, known, per_key(known, got), dated=False)
     under = {t["key"]: t["under"] for t in tiles}
     name = sheet.name or name_of(look, known.root)
     entourage = circle(look, Who(known.root, name, (), known.held))
@@ -121,7 +121,7 @@ def keys_tab(look: Look, acc: Accounts, port: Any, known: Known, query: Mapping[
     sheet = known.sheet
     csrf = forms.csrf if isinstance(forms, Forms) else ""
     back = contact_url(sheet.id, "identifiants")
-    tiles = keys_of(look, acc, port, known, per_key(look, known.mine), back=back, csrf=csrf)
+    tiles = keys_of(look, acc, port, known, per_key(known, read(look, known)), back=back, csrf=csrf)
     apart = apart_of(look, acc, port, known, back=back, csrf=csrf, store=store)
     joined = sum(1 for t in tiles if t["how"] == "reliée par l'annuaire, d'office")
     by_hand = sum(1 for t in tiles if t["how"] == "reliée par un opérateur")
@@ -142,11 +142,12 @@ def memory_tab(look: Look, acc: Accounts, port: Any, known: Known, query: Mappin
     """« Ce qu'elle en sait » d'une personne qu'elle connaît seulement : ses chiffres, ses trois listes, puis ce
     qu'elle a tiré de ses derniers messages (``knows``, ce que ``subject.knows_context`` en lit), s'il y en a."""
     got = read(look, known)
-    under = {k: describe(look, acc, port, known, k)["under"] for k in known.mine}
+    under = {k: v["under"] for k, v in views_of(look, acc, port, known).items()}
     name = known.sheet.name or name_of(look, known.root)
     n = len(known.mine)
     return Markup(env.get_template("handmade/personnes/memoire.html").render(
-        counts=counts_of(look, got), cards=lists(look, known, got, under, query), of=elided(name, "de"),
+        counts=counts_of(look, got), cards=lists(look, known, got, under, query, extras(look, known)),
+        of=elided(name, "de"),
         keys="sa clé" if n < 2 else f"ses {n} clés", knows=knows))
 
 

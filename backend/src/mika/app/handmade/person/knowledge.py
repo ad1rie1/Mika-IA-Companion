@@ -3,9 +3,10 @@ lu par la seule porte de sa mémoire (``contracts.memory``) et le graphe durable
 
 Un module à lui, que la fiche d'une personne réunit (``PARTS``) et que la fiche de l'annuaire d'une personne qu'elle
 connaît seulement montre aussi (ADR 0359) : la même carte de l'entourage, les mêmes mots pour un élément. Qui a dit
-quoi s'y lit toujours de même : une clé du téléphone dans ``told_by`` est l'expéditeur, jamais celui qui l'a dit —
-l'élément est « montré par » la personne du téléphone (ADR 0120). Le nom d'une clé que le registre ne nomme pas (un
-expéditeur que le téléphone ne nomme que par son numéro) se demande aux parts des domaines (``PersonPart.name``).
+quoi s'y lit toujours de même (``tellers``) : une clé du téléphone dans ``told_by`` est l'expéditeur, jamais celui qui
+l'a dit — l'élément est « montré par » la personne du téléphone, « dit par » qui le lui a dit lui-même (ADR 0120). Le nom d'une personne qu'elle connaît seulement se
+demande d'abord aux parts des domaines (``PersonPart.name`` : sa fiche de l'annuaire, le nom tel qu'on l'a dit) — le
+registre n'a que la forme repliée de sa clé.
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ from mika.kernel.inspect import Ref, pct_fr
 from mika.runtime.boundary import Failed, call
 from mika.vocab import affect as A
 from mika.vocab.knowledge import knowns
-from mika.vocab.people import PHONE_PREFIX, is_identifiable
+from mika.vocab.people import PHONE_PREFIX, is_identifiable, is_known_only
 
 #: au plus tant d'éléments par liste
 SHOWN = 6
@@ -73,16 +74,18 @@ def known(look: Look, where: Sequence[Any], limit: int, *, offset: int = 0) -> l
 
 
 def name_of(look: Look, key: str) -> str:
-    """Le nom d'une personne ou d'une clé : celui du registre ; une clé qu'il ne nomme pas, celui qu'une part lui
-    donne (``PersonPart.name`` : la fiche de l'annuaire d'un expéditeur sans nom) ; un expéditeur que rien ne nomme,
-    « un expéditeur sans nom » — jamais sa clé brute ; sinon la clé."""
+    """Le nom d'une personne ou d'une clé. Une clé de sa mémoire qui désigne une personne qu'elle connaît seulement :
+    le nom qu'une part lui donne d'abord (``PersonPart.name`` : sa fiche de l'annuaire, sinon le nom tel qu'il a été
+    dit) — le registre n'en a que la forme repliée (« Lea ») ; sinon celui du registre ; un expéditeur que rien ne
+    nomme, « un expéditeur sans nom » — jamais sa clé brute ; sinon la clé."""
+    if is_known_only(key) and is_known_only(look.frame.get(identity_c.KNOWN(key)) or key):
+        for p in persons():
+            got = p.name(look, key) if p.name is not None else ""
+            if got:
+                return got
     said = look.ui.names.name_of(key)
     if said and said != key:
         return said
-    for p in persons():
-        got = p.name(look, key) if p.name is not None else ""
-        if got:
-            return got
     return NAMELESS if key.startswith(PHONE_PREFIX) else key
 
 
@@ -91,21 +94,31 @@ def who(look: Look, people: Sequence[str]) -> list[dict[str, str]]:
     return [{"name": name_of(look, p), "href": look.href(p)} for p in dict.fromkeys(people) if p]
 
 
-def tellers(look: Look, told_by: Sequence[str]) -> tuple[str, list[str]]:
-    """Qui le lui a dit, et le mot qui le dit (ADR 0120) : une clé du téléphone dans ``told_by`` est l'expéditeur,
-    jamais celui qui l'a dit — l'élément est alors « montré par » la personne du téléphone ; sinon « dit par ».
-    Chacun par sa personne du registre (``identity.KNOWN``)."""
-    shown = any(t.startswith(PHONE_PREFIX) for t in told_by if t)
-    people = [look.frame.get(identity_c.KNOWN(t)) or t for t in told_by if t and not t.startswith(PHONE_PREFIX)]
-    return ("montré par" if shown else "dit par"), list(dict.fromkeys(people))
+def tellers(look: Look, told_by: Sequence[str]) -> list[tuple[str, list[str]]]:
+    """Qui le lui a dit, et le mot de chacun (ADR 0120) : une clé du téléphone dans ``told_by`` est l'expéditeur,
+    jamais celui qui l'a dit ; « montré par » la personne du téléphone où il a été vu (``PersonPart.showed`` :
+    l'annuaire le sait), « dit par » une autre. Sans rien d'une part sur le téléphone, tous ceux qui l'ont dit avec une
+    clé du téléphone l'ont montré. Chacun par sa personne du registre (``identity.KNOWN``) ; « montré par » sans
+    personne : un téléphone que rien ne nomme."""
+    phones = [t for t in told_by if t and t.startswith(PHONE_PREFIX)]
+    people = list(dict.fromkeys(look.frame.get(identity_c.KNOWN(t)) or t
+                                for t in told_by if t and not t.startswith(PHONE_PREFIX)))
+    owners = frozenset(o for p in persons() if p.showed is not None for k in phones for o in p.showed(look, k))
+    showed = [p for p in people if p in owners] if owners else (people if phones else [])
+    said = [p for p in people if p not in showed]
+    return ([("montré par", showed)] if phones else []) + ([("dit par", said)] if said else [])
+
+
+def told(look: Look, told_by: Sequence[str]) -> list[dict[str, Any]]:
+    """``tellers``, prêt pour un gabarit : un mot et ses personnes nommées (``who``) par groupe."""
+    return [{"word": word, "people": who(look, people)} for word, people in tellers(look, told_by)]
 
 
 def item(look: Look, k: Any) -> dict[str, Any]:
     """Un élément de sa mémoire, comme la fiche d'une personne le montre."""
     tag, tone = ("secret", "danger") if k.secret else (SENSITIVITY_FR.get(k.sensitivity, ""), "")
-    word, told = tellers(look, k.told_by)
     return {"text": excerpt(k.text, 260), "tag": tag, "tone": tone, "when": look.ago(k.born_at),
-            "origin": ORIGIN_SHORT.get(k.origin or "", ""), "told_by": who(look, told), "told_word": word,
+            "origin": ORIGIN_SHORT.get(k.origin or "", ""), "told": told(look, k.told_by),
             "confidence": pct_fr(k.confidence) if k.confidence is not None else "",
             "confidence_w": unit(k.confidence or 0.0)}
 
@@ -206,7 +219,7 @@ def circle(look: Look, who_: Any) -> dict[str, Any]:
     """L'entourage de quelqu'un (ADR 0357, 0358) : une entrée par croyance qui dit un lien (``circle_said``) — un lien
     n'a pas de mots à lui. En tête d'une entrée, qui la phrase relie à la personne, la sorte du lien, et ce que
     quelqu'un est pour elle quand elle le connaît ; dessous ses mots, comme sa mémoire les montre (``item``), tous
-    ceux qui l'ont dite (« montré par » la personne d'un téléphone : ``tellers``), quand pour la dernière fois, et où
+    ceux qui l'ont dite (« montré par » la personne d'un téléphone, « dit par » les autres : ``tellers``), quand pour la dernière fois, et où
     la lire. Famille et couple d'abord, puis le dernier dit. Montrer n'ouvre rien."""
     frame = look.frame
     said = circle_said(look, who_.person)
@@ -219,11 +232,10 @@ def circle(look: Look, who_: Any) -> dict[str, Any]:
             closeness = frame.get(social_c.CLOSENESS(other)) if is_identifiable(other) else ""
             people.append({"name": name_of(look, other), "href": look.href(other), "kinds": words,
                            "closeness": CLOSENESS_FR.get(closeness, "") if closeness in BONDS else ""})
-        word, told = tellers(look, (*k.told_by, *tie.told_by))
-        entries.append({**item(look, k), "people": people, "told_by": who(look, told), "told_word": word,
+        entries.append({**item(look, k), "people": people, "told": told(look, (*k.told_by, *tie.told_by)),
                         "when": look.ago(tie.at or k.born_at), "href": render.href(Ref("event", str(k.id), ""))})
     return {"entries": entries, "count": len(beliefs), "more": max(0, len(beliefs) - CIRCLE_SHOWN)}
 
 
 __all__ = ["BONDS", "CIRCLE_READ", "CIRCLE_SHOWN", "PAST_MOMENT_DAYS", "SHOWN", "Tie", "circle", "circle_said", "item",
-           "known", "knows", "name_of", "persons", "query", "store", "tellers", "who"]
+           "known", "knows", "name_of", "persons", "query", "store", "tellers", "told", "who"]

@@ -16,25 +16,32 @@ Ce module ne lit que ce qui décide : le reste de la fiche (``subject``, ``known
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypeVar
 
 from mika.app.domains.contacts.console.directory import contact_url, port_of
 from mika.app.handmade import Look
+from mika.app.handmade.person.knowledge import known
 from mika.app.handmade.subjects.parts import safely
 from mika.contracts import identity as identity_c
-from mika.faculties.identity.inspect import known_exists
+from mika.contracts import memory as memory_c
 from mika.inspector.ui import UI
+from mika.plugins.contacts.ingest import spelled
 from mika.ports.contacts import (
-    OPAQUE_KINDS,
+    NAME_PREFIX,
     ORG,
-    PHONE_APP,
-    TOLD_NAME,
+    PHONE_SOURCE,
     ContactSheet,
-    phone_app_values,
-    subject_aliases,
+    kept_memory_keys,
+    key_identifiers,
+    shown_person,
 )
-from mika.vocab.people import PHONE_PREFIX, is_known_only, key_rank, known_label
+from mika.vocab.people import is_known_only, key_rank, known_label
+
+T = TypeVar("T")
+#: les éléments de sa mémoire relus pour retrouver comment un nom raconté s'écrit, au plus
+SPELLED_READ = 5
 
 #: l'action de la fiche que son panneau « C'est la même personne que… » remplace sur une personne qu'elle connaît
 #: seulement : une fiche de Teams ou du courrier s'y réunit depuis la sienne
@@ -63,24 +70,51 @@ class Known:
 
 
 def memory_keys(ui: UI, sheet: ContactSheet) -> list[str]:
-    """Les clés de sa mémoire qu'une fiche tient et dont le journal garde quelque chose : ses noms racontés, ses
-    expéditeurs du téléphone tels que le journal les nomme (``subject_aliases`` les y retrouve)."""
+    """Les clés de sa mémoire qu'une fiche tient et dont le journal garde quelque chose, la mieux rangée d'abord
+    (``kept_memory_keys`` : la règle de l'oubli et du panneau aussi)."""
     store = ui.kernel.ports.get("store")
-    found = subject_aliases(((i.kind, i.value) for i in sheet.identifiers if i.kind in OPAQUE_KINDS),
-                            store.subjects if store is not None else None)
-    return [k for k in found if is_known_only(k) and (k.startswith(PHONE_PREFIX) or known_exists(store, k))]
+    return list(kept_memory_keys(((i.kind, i.value) for i in sheet.identifiers),
+                                 store.subjects if store is not None else None))
+
+
+#: ce que les crochets d'un même rendu relisent chacun (l'en-tête, les comptes, la page, le panneau, la barre) : lu
+#: une fois par état du noyau — sa racine change à chaque écriture —, les dernières seulement
+_MEMO: dict[tuple[Any, ...], tuple[object, Any]] = {}
+MEMO_SIZE = 32
+
+
+def memo(ui: UI, key: tuple[Any, ...], make: Callable[[], T]) -> T:
+    """``make()``, une fois par état du noyau (``Mind.frame().root``) et par ``key`` : un rendu de la fiche n'en
+    calcule la personne et ce qu'elle en sait qu'une fois, pour tous ses crochets."""
+    root = ui.kernel.mind.frame().root
+    at = (id(root), *key)
+    got = _MEMO.get(at)
+    if got is not None and got[0] is root:
+        return got[1]  # type: ignore[no-any-return]
+    value = make()
+    while len(_MEMO) >= MEMO_SIZE:
+        _MEMO.pop(next(iter(_MEMO)))
+    _MEMO[at] = (root, value)
+    return value
 
 
 def known_of(ui: UI, sheet: ContactSheet | None) -> Known | None:
-    """La personne qu'elle connaît seulement qu'une fiche montre ; ``None`` : une organisation, une fiche reliée à
-    quelqu'un qui lui parle, ou qui ne tient aucune clé de sa mémoire (une fiche de Teams ou du courrier seuls)."""
+    """La personne qu'elle connaît seulement qu'une fiche montre (``shown_person``, la règle de l'oubli et du renvoi
+    aussi) ; ``None`` : une organisation, une fiche reliée à quelqu'un qui lui parle, ou qui ne tient aucune clé de sa
+    mémoire dont le journal garde quelque chose (une fiche de Teams ou du courrier seuls). Une fois par rendu."""
     if sheet is None or sheet.kind == ORG or sheet.person:
         return None
-    keys = sorted(memory_keys(ui, sheet), key=key_rank)
+    ids = tuple((i.kind, i.value) for i in sheet.identifiers)
+    return memo(ui, ("known", sheet.id, sheet.name, ids), lambda: _known(ui, sheet, ids))
+
+
+def _known(ui: UI, sheet: ContactSheet, ids: tuple[tuple[str, str], ...]) -> Known | None:
+    store = ui.kernel.ports.get("store")
+    frame = ui.kernel.mind.frame()
+    keys, root = shown_person(ids, store.subjects if store is not None else None,
+                              lambda k: frame.get(identity_c.KNOWN(k)))
     if not keys:
         return None
-    frame = ui.kernel.mind.frame()
-    root = frame.get(identity_c.KNOWN(keys[0])) or keys[0]
     held = tuple(frame.get(identity_c.KEYS(root)) or (root,))
     elsewhere = tuple(k for k in keys if (frame.get(identity_c.KNOWN(k)) or k) != root)
     return Known(sheet, tuple(keys), root, not is_known_only(root), held, elsewhere)
@@ -98,9 +132,8 @@ def sheets_of(port: Any, key: str) -> list[ContactSheet]:
     sous chacune de ses applis)."""
     if port is None:
         return []
-    values = [(PHONE_APP, v) for v in phone_app_values(key)] if key.startswith(PHONE_PREFIX) else [(TOLD_NAME, key)]
     out: list[ContactSheet] = []
-    for kind, value in values:
+    for kind, value in key_identifiers(key):
         cid = safely(lambda k=kind, v=value: port.contact_of(k, v), "fiche d'une clé")
         sheet = safely(lambda c=cid: port.sheet(c), "fiche d'une clé") if cid else None
         if sheet is not None and all(sheet.id != x.id for x in out):
@@ -141,19 +174,51 @@ def elsewhere(ui: UI, key: str, tab: str) -> str | None:
     return contact_url(sheet.id, ELSEWHERE[tab]) if sheet is not None else None
 
 
-def phone_name(look: Look, key: str) -> str:
-    """Le nom que l'annuaire donne à un expéditeur du téléphone que le registre ne nomme pas (le téléphone ne lui
-    donne que son numéro) : celui de sa fiche ; vide, aucune (``PersonPart.name``)."""
-    port = port_of(look)
-    if port is None or not key.startswith(PHONE_PREFIX) or known_label(key):
+def key_name(look: Look, key: str) -> str:
+    """Le nom que l'annuaire donne à une personne qu'elle connaît seulement, désignée par une de ses clés
+    (``PersonPart.name``, ADR 0359) : celui de sa fiche de l'annuaire (``home_of``) ; sans fiche, un nom raconté tel
+    qu'un élément de sa mémoire l'écrit (le registre n'en a que la forme repliée), un expéditeur du téléphone tel que
+    le téléphone l'écrit, sinon le nom de la fiche qui le tient. Vide : il n'en sait rien. Une fois par rendu."""
+    root = look.frame.get(identity_c.KNOWN(key)) or key
+    if not is_known_only(key) or not is_known_only(root):
         return ""
-    for value in phone_app_values(key):
-        cid = safely(lambda v=value: port.contact_of(PHONE_APP, v), "fiche d'un expéditeur")
+    return memo(look.ui, ("name", key), lambda: _key_name(look, key, root))
+
+
+def _key_name(look: Look, key: str, root: str) -> str:
+    home = home_of(look.ui, root)
+    if home is not None and home.name:
+        return str(home.name)
+    if key.startswith(NAME_PREFIX):
+        v = memory_c.KNOWLEDGE
+        found = known(look, (memory_c.concerning(v, [key]),), SPELLED_READ)
+        return next((got for k in found if (got := spelled(key, str(k.text or "")))), "")
+    if known_label(key):
+        return known_label(key)
+    port = port_of(look)
+    for kind, value in key_identifiers(key) if port is not None else ():
+        cid = safely(lambda k=kind, v=value: port.contact_of(k, v), "fiche d'un expéditeur")
         sheet = safely(lambda c=cid: port.sheet(c), "fiche d'un expéditeur") if cid else None
         if sheet is not None and sheet.name:
             return str(sheet.name)
     return ""
 
 
-__all__ = ["ELSEWHERE", "MERGE", "Known", "dropped", "elsewhere", "home_of", "known_of", "memory_keys", "phone_name",
-           "sheets_of"]
+def owners_of(look: Look, key: str) -> frozenset[str]:
+    """Les personnes dont le téléphone a montré cet expéditeur (``PersonPart.showed`` : les vues de l'annuaire sous
+    ses identifiants) ; vide : l'annuaire n'en sait rien. Une fois par rendu."""
+    def make() -> frozenset[str]:
+        port = port_of(look)
+        found: set[str] = set()
+        for kind, value in key_identifiers(key) if port is not None else ():
+            cid = safely(lambda k=kind, v=value: port.contact_of(k, v), "fiche d'un expéditeur")
+            sheet = safely(lambda c=cid: port.sheet(c), "fiche d'un expéditeur") if cid else None
+            for i in sheet.identifiers if sheet is not None else ():
+                if (i.kind, i.value) == (kind, value):
+                    found |= {x.account for x in i.sightings if x.source == PHONE_SOURCE and x.account}
+        return frozenset(found)
+    return memo(look.ui, ("owners", key), make)
+
+
+__all__ = ["ELSEWHERE", "MERGE", "Known", "dropped", "elsewhere", "home_of", "key_name", "known_of", "memo",
+           "memory_keys", "owners_of", "sheets_of"]

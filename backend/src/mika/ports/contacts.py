@@ -62,6 +62,7 @@ from mika.ports.phone import APPS as PHONE_APPS
 from mika.ports.teams import person_key
 from mika.vocab.access import PERSON, SELF, SHARE_READ, reaches
 from mika.vocab.ownership import holds
+from mika.vocab.people import key_rank, named_label
 
 # ── les sortes d'identifiants ──
 #: l'identifiant Teams d'une personne (son MRI, ``8:orgid:<guid>`` en minuscules, quelle que soit la forme reçue :
@@ -265,6 +266,38 @@ def subject_aliases(identifiers: Iterable[tuple[str, str]],
             digest = sender_digest(PHONE_PREFIX + value.split(":", 1)[-1] + ":")
             out += list(subjects(f"{PHONE_PREFIX}{digest}:")) if digest else []
     return tuple(dict.fromkeys(a for a in out if a))
+
+
+def key_identifiers(key: str) -> tuple[tuple[str, str], ...]:
+    """Les identifiants de l'annuaire sous lesquels une clé de sa mémoire se range : un nom raconté sous lui-même, un
+    expéditeur du téléphone sous chacune de ses applis possibles (``phone_app_values``)."""
+    if key.startswith(PHONE_PREFIX):
+        return tuple((PHONE_APP, v) for v in phone_app_values(key))
+    return ((TOLD_NAME, key),) if key.startswith(NAME_PREFIX) else ()
+
+
+def kept_memory_keys(identifiers: Iterable[tuple[str, str]],
+                     subjects: Callable[[str], Iterable[str]] | None) -> tuple[str, ...]:
+    """Les clés de sa mémoire que ces identifiants d'une fiche tiennent et dont le journal garde quelque chose
+    (``subjects``, l'index des sujets du port ``store``) — un nom raconté qu'il nomme, un expéditeur du téléphone tel
+    qu'il le nomme —, la mieux rangée d'abord (``key_rank``). Vide sans journal."""
+    if subjects is None:
+        return ()
+    found = subject_aliases(((k, v) for k, v in identifiers if k in OPAQUE_KINDS), subjects)
+    kept = (k for k in found if k.startswith(PHONE_PREFIX) or (k.startswith(NAME_PREFIX) and named_label(k)
+                                                                and k in subjects(k)))
+    return tuple(sorted(kept, key=key_rank))
+
+
+def shown_person(identifiers: Iterable[tuple[str, str]], subjects: Callable[[str], Iterable[str]] | None,
+                 known: Callable[[str], str | None]) -> tuple[tuple[str, ...], str]:
+    """La personne du registre qu'une fiche de l'annuaire montre (ADR 0359) — la seule règle, que lisent son oubli,
+    sa fiche, son renvoi et le panneau « C'est la même personne que… » : les clés de sa mémoire qu'elle tient
+    (``kept_memory_keys``) et la racine de la mieux rangée (``known`` : ``identity.KNOWN``, lu par l'appelant).
+    ``((), "")`` : aucune clé de sa mémoire dont le journal garde quelque chose. La racine peut être quelqu'un qui lui
+    parle : à l'appelant de le voir."""
+    keys = kept_memory_keys(identifiers, subjects)
+    return (keys, (known(keys[0]) or keys[0])) if keys else ((), "")
 
 
 def mail_domain(address: str) -> str:
@@ -854,6 +887,7 @@ __all__ = [
     "Judgement",
     "Likeness", "Note", "Observation", "Portrait",
     "Sighting", "Suggestion", "Thread", "account_person", "app_family", "e164", "generic_address", "mail_domain",
-    "normalized", "note_print", "note_words", "number_in_name", "org_domain", "pair_basis", "person_accounts",
-    "phone_app_value", "phone_app_values", "relearned", "sender_digest", "subject_aliases", "visible_sources",
+    "key_identifiers", "kept_memory_keys", "normalized", "note_print", "note_words", "number_in_name", "org_domain",
+    "pair_basis", "person_accounts", "phone_app_value", "phone_app_values", "relearned", "sender_digest",
+    "shown_person", "subject_aliases", "visible_sources",
 ]

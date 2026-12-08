@@ -1,7 +1,9 @@
 {# « C'est la même personne que… » (app/domains/contacts/console/same.py, ADR 0359) : le panneau de la barre de titre
    de la fiche d'une personne qu'elle connaît seulement. Fermé, un bouton qui le rouvre (ses candidats ne se calculent
-   qu'ouvert). Ouvert : une recherche (GET, à part), des choix par groupes, ce que cela change ; le bouton envoie
-   identity.reunir sans le confirmer — la page de l'action dit l'effet exact avant. #}
+   qu'ouvert). Ouvert : une recherche (GET, à part), des choix par groupes, ce que cela change — avec une personne
+   qu'elle connaît seulement, et, s'il y en a parmi les choix, avec quelqu'un qui lui parle (ce n'est pas la même
+   chose : same.effect_talking) ; le bouton envoie identity.reunir sans le confirmer — la page de l'action dit
+   l'effet exact avant. #}
 {% if not p.open %}<a class="btn" href="{{ p.href }}">{{ p.title }}</a>
 {% else %}
 <details class="action-pop same-pop" data-exclusive open>
@@ -29,7 +31,8 @@
         <p class="now-empty">{% if p.q %}Personne ne porte « {{ p.q }} ».{% else %}Personne d'autre qu'elle connaisse.{% endif %}</p>
         {% endfor %}
       </fieldset>
-      <p class="same-effect"><b>Ce que cela change.</b> Les deux deviennent une seule personne : une fiche, une ligne dans l'annuaire, et leurs souvenirs se retrouvent, se montrent et s'oublient ensemble. <b>Cela n'ouvre rien</b> : {{ p.effect }}. Cela se défait clé par clé (« Détacher »).</p>
+      <p class="same-effect"><b>Ce que cela change.</b> {% if p.effect_talking %}Avec une personne qu'elle connaît seulement, les deux{% else %}Les deux{% endif %} deviennent une seule personne : une fiche, une ligne dans l'annuaire, et leurs souvenirs se retrouvent, se montrent et s'oublient ensemble. <b>Cela n'ouvre rien</b> : {{ p.effect }}. Cela se défait clé par clé (« Détacher »).</p>
+      {% if p.effect_talking %}<p class="same-effect"><b>Avec quelqu'un qui lui parle,</b> {{ p.effect_talking }}</p>{% endif %}
       {% if p.groups %}<div class="form-actions-inline"><button class="btn">C'est la même personne</button></div>{% endif %}
     </form>
   </div>

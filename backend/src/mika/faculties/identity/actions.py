@@ -39,7 +39,14 @@ from mika.faculties.identity.faculty import (
     view_of,
     with_evidence,
 )
-from mika.faculties.identity.inspect import certainty_fr, free_names, how_known, known_exists
+from mika.faculties.identity.inspect import (
+    certainty_fr,
+    detach_where,
+    free_names,
+    how_known,
+    known_exists,
+    written_as,
+)
 from mika.kernel.events import Content
 from mika.kernel.forms import Knob
 from mika.kernel.frame import Frame
@@ -421,21 +428,24 @@ def _said(s: IdentityState, keys: Sequence[str]) -> str:
     return shown + ("…" if len(keys) > 5 else "")
 
 
-def _binding_outcome(s: IdentityState, key: str, target: str, said: str) -> str:
+def _binding_outcome(s: IdentityState, key: str, target: str, said: str, ctx: ActionContext) -> str:
     """Ce que relier cette clé à cette personne changera, dit avant de confirmer : qui elle devient, ce qui la suit
     (les clés déjà réunies à elle), et ce que cela ouvre — rien, sauf un nom dont on lui a parlé relié à quelqu'un
-    qui lui parle (ADR 0048). Ce qu'un téléphone a montré reste à qui l'a montré (ADR 0120)."""
+    qui lui parle (ADR 0048). Ce qu'un téléphone a montré reste à qui l'a montré (ADR 0120). Où cela se défait ne se
+    dit que là où c'est vrai (``detach_where``)."""
     person = root_person(s, target)
-    who = known_as(s, person)
+    who = written_as(s, ctx.ports, ctx.store, person)
     followers = aliases_of(s, key)
 
     def carried() -> str:
         return f" Ce qu'on avait réuni à « {said} » la suit : {_said(s, followers)}." if followers else ""
 
     if is_known_only(person):
+        # la personne qu'elle connaît seulement qu'on réunit garde sa page : celle de l'annuaire si une fiche l'est
+        undo = detach_where(s, ctx.ports, ctx.store, target)
         return (f"« {said} » et {who} seront une seule personne pour elle : elle retrouvera ensemble ce qu'elle sait "
-                "de l'une et de l'autre. Rien ne s'ouvre à personne, aucun souvenir n'est réécrit ; « Détacher », "
-                f"dans « Ce qui l'identifie » de sa fiche, les sépare (ADR 0359).{carried()}")
+                f"de l'une et de l'autre. Rien ne s'ouvre à personne, aucun souvenir n'est réécrit ; {undo} les sépare "
+                f"(ADR 0359).{carried()}")
     # ce que l'annuaire avait relié d'office sous cette clé ne suit pas vers quelqu'un qui lui parle (ADR 0355)
     apart = joined_under(s, key)
     stay = {k for a in apart for k in (a, *aliases_of(s, a))}
@@ -489,7 +499,7 @@ def _bind_name(s: IdentityState, frame: Frame, args: NameArgs, ctx: ActionContex
         raise Refused("Déjà la même personne.", {"name": f"{known_as(s, person)} est déjà reliée à « {args.name} »."})
     current = s.names.get(key)
     taken = f" Il désignait jusqu'ici {known_as(s, current)}." if current else ""
-    outcome = _binding_outcome(s, key, person, args.name) + taken
+    outcome = _binding_outcome(s, key, person, args.name, ctx) + taken
     if not args.confirmed:
         raise confirm_first(outcome)
     return Done(drafts=(c.NAME_BOUND.draft(name=key, person=person, by="operator"),),
@@ -601,17 +611,16 @@ def _same_as(s: IdentityState, frame: Frame, store: Any, key: str, text: str) ->
 def _same_person(s: IdentityState, frame: Frame, args: SameArgs, ctx: ActionContext) -> Done:
     key = ctx.subject
     if not _can_unite(s, frame, key):
-        where = "« Détacher », dans « Ce qui l'identifie » de sa fiche," if is_known_only(root_person(s, key)) else \
-            "« Détacher un nom », sur sa fiche,"
-        raise Refused(f"Cette clé désigne déjà quelqu'un : {where} la libère d'abord.")
+        raise Refused(f"Cette clé désigne déjà quelqu'un : {detach_where(s, ctx.ports, ctx.store, key)} la libère "
+                      "d'abord.")
     target = _same_as(s, frame, ctx.store, key, args.person.strip())
     if key in chain(s, target) or root_person(s, target) == key:
         raise Refused("C'est elle-même.", {"person": "C'est déjà elle-même : choisis une autre personne."})
-    said = known_as(s, key)
+    said = written_as(s, ctx.ports, ctx.store, key)
     if not args.confirmed:
-        raise confirm_first(_binding_outcome(s, key, target, said))
+        raise confirm_first(_binding_outcome(s, key, target, said, ctx))
     return Done(drafts=(c.NAME_BOUND.draft(name=key, person=target, by="operator"),),
-                message=f"« {said} », c'est {known_as(s, root_person(s, target))}.",
+                message=f"« {said} », c'est {written_as(s, ctx.ports, ctx.store, root_person(s, target))}.",
                 guard=_bound_guard(key, target))
 
 

@@ -10,12 +10,15 @@ from __future__ import annotations
 
 import html
 import re
-from urllib.parse import parse_qs, quote, urlsplit
+from types import SimpleNamespace
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
+from mika.app.domains.contacts.console.known import elsewhere, known_of
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.kernel.clock import DAY
 from mika.kernel.events import Content
+from mika.plugins.contacts.inspect import held_keys, shown_of
 from mika.ports.contacts import PHONE_APP, PHONE_SOURCE, TOLD, TOLD_NAME, Observation
 from tests.protocol.test_console_annuaire import HOUR, fiche
 from tests.protocol.test_drawn_fiches import append, drawn, form_of
@@ -125,21 +128,42 @@ def test_the_same_person_panel_sends_the_identity_and_confirms_first(world):  # 
     panel = re.search(r'<details class="action-pop same-pop".*?</details>', page, re.S).group(0)
     assert "Qu'elle connaît de loin" in panel and ">Léa</b>" in panel and "Qui lui parlent" in panel
     assert "Cela n'ouvre rien" in panel and "ce qu'adrien lui a raconté reste à adrien" in panel
+    # avec quelqu'un qui lui parle, ce que cela change exactement : ses noms racontés deviennent sa vie (0048), ce
+    # qu'un téléphone a montré reste à qui l'a montré (0120), une clé reliée d'office ne suit pas (0355)
+    told = _text(panel)
+    assert "Avec quelqu'un qui lui parle, ses clés deviennent les siennes" in told
+    assert "Ce qu'on lui a raconté sous « ma mère » devient sa vie à elle, sauf les secrets" in told
+    assert "Ce qu'un téléphone a montré reste à qui l'a montré" in told
+    assert "La clé « Maman », reliée d'office, ne suit pas" in told
     assert 'name="meme_q"' in panel
     assert " checked" not in panel  # aucun nom presque le même : rien n'est choisi d'avance
     form = form_of(page, "identity.reunir")
     assert form["_sujet"] == [MUM] and form["_champs"] == ["person"]
     data = {**form, "person": [LEA]}
-    first = html.unescape(client.post("/admin/action/identity.reunir", data=data, follow_redirects=False).text)
-    assert "« Maman » et Lea seront une seule personne pour elle" in first and "Je confirme" in first
+    asked = client.post("/admin/action/identity.reunir", data=data, follow_redirects=False)
+    first = html.unescape(asked.text)
+    # nommée comme l'annuaire l'écrit (« Léa »), jamais par la forme repliée de sa clé
+    assert "« Maman » et Léa seront une seule personne pour elle" in first and "Je confirme" in first
     assert "« Détacher », dans « Ce qui l'identifie » de sa fiche, les sépare" in first
-    assert LEA not in live.kernel.mind.frame().state("identity").names  # rien sans confirmer
-    sure = client.post("/admin/action/identity.reunir",
-                       data={**data, "_champs": ["person", "confirmed"], "confirmed": ["on"]}, follow_redirects=False)
+    assert MUM not in live.kernel.mind.frame().state("identity").names  # rien sans confirmer
+    # la page de confirmation a son propre jeton d'opération : renvoyer l'ancien ne referait rien
+    again = form_of(asked.text, "identity.reunir")
+    sure = client.post("/admin/action/identity.reunir", follow_redirects=False,
+                       data={**again, "person": [LEA], "_champs": ["person", "confirmed"], "confirmed": ["on"]})
     assert sure.status_code == 303, sure.text
-    assert live.kernel.mind.frame().get(identity_c.KNOWN(MUM)) in (LEA, MUM)
-    assert set(live.kernel.mind.frame().get(identity_c.KEYS(LEA)) or ()) | \
-        set(live.kernel.mind.frame().get(identity_c.KEYS(MUM)) or ()) >= {MUM, LEA}
+    # le registre : Maman, et tout ce qui la suivait, est désormais Léa
+    frame = live.kernel.mind.frame()
+    assert frame.state("identity").names[MUM] == LEA and frame.get(identity_c.KNOWN(MUM)) == LEA
+    assert frame.get(identity_c.KNOWN(MOTHER)) == LEA and frame.get(identity_c.KNOWN(TOLD_MUM)) == LEA
+    assert set(frame.get(identity_c.KEYS(LEA)) or ()) == {LEA, MUM, TOLD_MUM, MOTHER}
+    # l'annuaire : le geste n'a touché aucune fiche (la collecte suivra) ; la fiche de Maman lit déjà ce qu'elle sait
+    # de Léa, et la fiche de l'identité de Maman mène à celle de Léa, qui tient sa racine
+    store = live.kernel.ports["contacts"]
+    assert store.contact_of(TOLD_NAME, LEA) == ids["lea"] and store.contact_of(TOLD_NAME, TOLD_MUM) == ids["mum"]
+    assert store.sheet(ids["mum"]).person == "" and store.sheet(ids["lea"]).person == ""
+    assert "Léa déménage à Lyon." in drawn(client, fiche(ids["mum"], "savoir"))
+    moved = client.get(f"/admin/fiche/person/{quote(MUM, safe='')}", follow_redirects=False)
+    assert urlsplit(moved.headers["location"]).path == urlsplit(fiche(ids["lea"])).path
     # la recherche rouvre le panneau ; ses paramètres ne passent pas dans les liens d'onglets
     searched = drawn(client, fiche(ids["mum"]) + "?meme=1&meme_q=zzz")
     tabs = searched.split('class="tabs', 1)[1].split("</nav>", 1)[0]
@@ -228,3 +252,224 @@ def test_her_panel_opens_with_the_person_chosen_beforehand(world):  # noqa: F811
     chosen = re.search(r'<input type="radio" name="person" value="user_1"[^>]*>', page).group(0)
     assert "checked" in chosen
     assert store.sheet(ids["mum"]).person == ""
+
+
+def _detach(client, ids, key: str) -> None:
+    tab = drawn(client, fiche(ids["mum"], "identifiants"))
+    done = client.post("/admin/action/identity.denommer", data=form_of(tab, "identity.denommer", having=key),
+                       follow_redirects=False)
+    assert done.status_code == 303, done.text
+
+
+def test_a_phone_key_sharing_its_identifier_with_another_does_not_detach_alone(world):  # noqa: F811
+    """« Maman » renommée « Mum » sur le même téléphone : deux clés, un seul identifiant de l'annuaire, qui ne saurait
+    pas les séparer — ni l'une ni l'autre n'a « Détacher »."""
+    client, live, _ = world
+    ids = seed(client, live)
+    renamed = f"phone:{DIGEST}:Mum"
+    append(client, live, [identity_c.NAME_BOUND.draft(name=renamed, person=MUM, by="operator")], identity_c.OWNER,
+           "liaisons")
+    append(client, live, [memory_c.BELIEVED.draft(text=Content.of("Elle signe « Mum » depuis l'été."), about=(renamed,),
+                                                  told_by=(renamed, ADRIEN))], memory_c.OWNER, "souvenirs")
+    tab = drawn(client, fiche(ids["mum"], "identifiants"))
+    assert '<p class="id-value">Mum</p>' in tab
+    assert "Elle partage son identifiant de téléphone avec une autre de ses clés" in tab
+    forms = re.findall(r'<form[^>]+action="/admin/action/identity.denommer".*?</form>', tab, re.S)
+    assert len(forms) == 2 and not any(renamed in f or MUM in f.split('name="_sujet"')[0] for f in forms)
+
+
+def test_forgetting_her_sheet_spares_a_key_the_registry_files_under_someone_else(world):  # noqa: F811
+    """La fiche tient encore « Maman » d'adrien, qu'un opérateur vient de relier à Léa (la collecte n'est pas
+    repassée) : l'oubli de Maman ne l'atteint pas, ni Léa."""
+    client, live, _ = world
+    ids = seed(client, live)
+    append(client, live, [identity_c.NAME_BOUND.draft(name=TOLD_MUM, person=LEA, by="operator")], identity_c.OWNER,
+           "liaisons")
+    page = drawn(client, fiche(ids["mum"]))
+    form = re.search(r'<form[^>]+action="(/admin/oublier/contact/[^"]+)".*?</form>', page, re.S)
+    data = {name: [html.unescape(value)] for name, value in
+            re.findall(r'<input[^>]*type="hidden"[^>]*name="([^"]+)"[^>]*value="([^"]*)"', form.group(0))}
+    store = live.kernel.ports["contacts"]
+    reached: list[str] = []
+    original = store.forget
+
+    async def spy(subject: str) -> int:
+        reached.append(subject)
+        return await original(subject)
+
+    store.forget = spy
+    try:
+        done = client.post(form.group(1), data={**data, "_confirmer": ["Maman"]}, follow_redirects=False)
+    finally:
+        store.forget = original
+    assert done.status_code == 303
+    assert {MUM, MOTHER} <= set(reached) and TOLD_MUM not in reached and LEA not in reached
+
+
+def test_on_the_sheet_of_someone_who_talks_a_key_filed_under_another_does_not_detach(world):  # noqa: F811
+    """Une fiche reliée à adrien tient « Léa », que le registre range sous Maman : « Détacher » ne se pose pas sur la
+    fiche d'adrien (ce n'est pas sa clé à lui) ; une clé rangée sous lui, si."""
+    client, live, _ = world
+    ids = seed(client, live)
+    append(client, live, [identity_c.NAME_BOUND.draft(name=LEA, person=MUM, by="operator")], identity_c.OWNER,
+           "liaisons")
+    live.kernel.ports["contacts"].link(ids["lea"], ADRIEN)
+    tab = drawn(client, "/admin/fiche/person/user_1?onglet=adresses")
+    assert "Léa" in tab
+    forms = re.findall(r'<form[^>]+action="/admin/action/identity.denommer".*?</form>', tab, re.S)
+    assert not any(f'value="{LEA}"' in f for f in forms)
+
+
+def test_linking_a_sheet_her_memory_already_files_under_someone_who_talks(world):  # noqa: F811
+    """« Réunir avec… » sur une fiche que sa mémoire range déjà sous adrien : vers adrien, la fiche de la personne
+    (jamais un panneau que la fiche ne montre pas) ; vers une autre, un refus qui dit quoi faire."""
+    client, live, _ = world
+    ids = seed(client, live)
+    append(client, live, [identity_c.NAME_BOUND.draft(name=LEA, person=ADRIEN, by="operator")], identity_c.OWNER,
+           "liaisons")
+    merge = form_of(drawn(client, fiche(ids["lea"])), "contacts.reunir")
+    done = client.post("/admin/action/contacts.reunir", data={**merge, "personne": [ADRIEN], "fiche": [""]},
+                       follow_redirects=False)
+    assert done.status_code == 303, done.text
+    assert urlsplit(done.headers["location"]).path == "/admin/fiche/person/user_1"
+    merge = form_of(drawn(client, fiche(ids["lea"])), "contacts.reunir")
+    r = client.post("/admin/action/contacts.reunir", data={**merge, "personne": [MUM], "fiche": [""]},
+                    follow_redirects=False)
+    assert r.status_code == 303 and unquote(urlsplit(r.headers["location"]).path) == unquote(fiche(ids["lea"]))
+    refused = html.unescape(client.get(r.headers["location"]).text)  # le refus, posé sur la fiche
+    assert "pas Maman" in refused and "« Détacher un nom », sur la fiche d'adrien" in refused
+    assert live.kernel.ports["contacts"].sheet(ids["lea"]).person == ""
+
+
+def test_relinking_sends_the_key_back_to_the_one_it_was_detached_from(world):  # noqa: F811
+    """« ma mère » était reliée à « Maman » d'adrien, elle-même reliée à l'expéditeur : détachée, « Relier de
+    nouveau » la rend à « Maman » d'adrien (celle qu'on avait notée), et la mise à part se lève."""
+    client, live, _ = world
+    ids = seed(client, live)
+    append(client, live, [identity_c.NAME_BOUND.draft(name=MOTHER, person=TOLD_MUM, by="operator")], identity_c.OWNER,
+           "liaisons")
+    _detach(client, ids, MOTHER)
+    s = live.kernel.mind.frame().state("identity")
+    assert MOTHER not in s.names and TOLD_MUM in s.dismissed.get(MOTHER, ())
+    tab = drawn(client, fiche(ids["mum"], "identifiants"))
+    assert "Tenues à part" in tab
+    relink = form_of(tab, "identity.reunir", having=MOTHER)
+    assert relink["_sujet"] == [MOTHER] and relink["person"] == [TOLD_MUM]
+    sure = client.post("/admin/action/identity.reunir",
+                       data={**relink, "_champs": ["person", "confirmed"], "confirmed": ["on"]}, follow_redirects=False)
+    assert sure.status_code == 303, sure.text
+    frame = live.kernel.mind.frame()
+    assert frame.state("identity").names[MOTHER] == TOLD_MUM and frame.get(identity_c.KNOWN(MOTHER)) == MUM
+    assert MOTHER not in frame.state("identity").dismissed
+    assert "Tenues à part" not in drawn(client, fiche(ids["mum"], "identifiants"))
+
+
+def test_uniting_again_clears_what_was_held_apart(world):  # noqa: F811
+    """« ma mère » détachée, puis réunie de nouveau par le panneau : plus rien n'est tenu à part, ni d'un côté ni de
+    l'autre."""
+    client, live, _ = world
+    ids = seed(client, live)
+    _detach(client, ids, MOTHER)
+    assert "Tenues à part" in drawn(client, fiche(ids["mother"], "identifiants"))
+    page = drawn(client, fiche(ids["mother"]) + f"?meme={quote(MUM, safe='')}")
+    form = form_of(page, "identity.reunir")
+    sure = client.post("/admin/action/identity.reunir",
+                       data={**form, "person": [MUM], "_champs": ["person", "confirmed"], "confirmed": ["on"]},
+                       follow_redirects=False)
+    assert sure.status_code == 303, sure.text
+    assert live.kernel.mind.frame().get(identity_c.KNOWN(MOTHER)) == MUM
+    assert "Tenues à part" not in drawn(client, fiche(ids["mum"], "identifiants"))
+
+
+def test_her_panel_search_finds_someone_held_apart_and_someone_nameless(world):  # noqa: F811
+    """Les groupes du panneau taisent qui est tenu à part ; la recherche le retrouve, dit tel. Un expéditeur que le
+    téléphone ne nomme que par son numéro y paraît, nommé par sa fiche."""
+    client, live, _ = world
+    ids = seed(client, live)
+    store = live.kernel.ports["contacts"]
+    now = live.kernel.mind.frame().now
+    nameless = "phone:0f1e2d3c4b5a:"
+    client.portal.call(lambda: store.observe([
+        Observation(PHONE_APP, "messages:0f1e2d3c4b5a", PHONE_SOURCE, ADRIEN, "06 11 22 33 44", 2, now - 9 * HOUR,
+                    now - 8 * HOUR, thread="3c4d5e6f7a8b9c0d")]))
+    append(client, live, [memory_c.BELIEVED.draft(text=Content.of("Le plombier passe mardi."), about=(nameless,),
+                                                  told_by=(nameless, ADRIEN))], memory_c.OWNER, "souvenirs")
+    _detach(client, ids, MOTHER)
+    panel = re.search(r'<details class="action-pop same-pop".*?</details>',
+                      drawn(client, fiche(ids["mum"]) + "?meme=1"), re.S).group(0)
+    assert "ma mère" not in panel and "06 11 22 33 44" in panel
+    found = re.search(r'<details class="action-pop same-pop".*?</details>',
+                      drawn(client, fiche(ids["mum"]) + "?meme=1&meme_q=" + quote("mère")), re.S).group(0)
+    assert "ma mère" in found and "tenue à part" in found
+
+
+def test_one_rule_picks_the_person_a_sheet_shows(world):  # noqa: F811
+    """La page, l'oubli et le renvoi choisissent la personne d'une fiche par la même règle (``shown_person``) : la
+    fiche de Maman tient « Maman » d'adrien, qu'un opérateur a reliée à Léa — elle reste Maman, et cette clé est à
+    part ; la fiche de Léa est la page de Léa."""
+    client, live, _ = world
+    ids = seed(client, live)
+    append(client, live, [identity_c.NAME_BOUND.draft(name=TOLD_MUM, person=LEA, by="operator")], identity_c.OWNER,
+           "liaisons")
+    store, frame = live.kernel.ports["contacts"], live.kernel.mind.frame()
+    ui = SimpleNamespace(kernel=live.kernel)
+    ctx = SimpleNamespace(store=live.kernel.ports["store"])
+    for name in ("mum", "mother", "lea"):
+        sheet = store.sheet(ids[name])
+        known = known_of(ui, sheet)
+        _keys, root = shown_of(ctx, frame, sheet)
+        assert known is not None and known.root == root, name
+        assert set(held_keys(ctx, frame, sheet)) == set(known.mine), name
+    assert known_of(ui, store.sheet(ids["mum"])).root == MUM
+    assert known_of(ui, store.sheet(ids["mum"])).elsewhere == (TOLD_MUM,)
+    assert elsewhere(ui, MOTHER, "") == fiche(ids["mum"]) and elsewhere(ui, TOLD_MUM, "") == fiche(ids["lea"])
+
+
+def test_her_tiles_count_what_the_header_counts_and_her_promises_and_lies_have_cards(world):  # noqa: F811
+    """Une croyance de son entourage et un mensonge sur Maman : ni l'en-tête ni ses tuiles ne les comptent (« dans
+    sa mémoire » : ce qu'elle sait d'elle). Ses promesses et ce qu'elle a menti ont leur carte, après ses listes, sans
+    changer ses chiffres."""
+    client, live, _ = world
+    ids = seed(client, live)
+    append(client, live, [
+        memory_c.BELIEVED.draft(text=Content.of("Maman est la sœur de Léa."), about=(MUM, LEA), told_by=(ADRIEN,),
+                                relations=(memory_c.Relation(subject=MUM, other=LEA, kind="family", status="active"),)),
+        memory_c.REMEMBERED.draft(text=Content.of("Elle lui a dit qu'adrien dormait déjà."), about=(MUM,),
+                                  told_by=(ADRIEN,), heard_by=(ADRIEN,), lie=True),
+        memory_c.PROMISE_NOTICED.draft(text=Content.of("Lui rappeler l'anniversaire d'adrien."), to=MUM),
+    ], memory_c.OWNER, "souvenirs")
+    page = drawn(client, fiche(ids["mum"]))
+    assert '<span class="now-num">3</span>dans sa mémoire' in page
+    tab = drawn(client, fiche(ids["mum"], "identifiants"))
+    counted = [int(n) for n in re.findall(r'<span class="k">dans sa mémoire</span>(\d+)', tab)]
+    assert sorted(counted) == [1, 1, 1], counted
+    known = drawn(client, fiche(ids["mum"], "savoir"))
+    counts = re.search(r'<ul class="person-counts">(.*?)</ul>', known, re.S).group(1)
+    assert "1</span> souvenir" in counts and "1</span> croyance" in counts
+    assert "Ses promesses" in known and "Lui rappeler l'anniversaire" in known
+    assert "Ce qu'elle a menti" in known and "adrien dormait déjà" in known
+    assert known.index("Les moments de sa vie") < known.index("Ses promesses") < known.index("Ce qu'elle a menti")
+
+
+def test_each_teller_has_his_word(world):  # noqa: F811
+    """Un élément montré par le téléphone d'adrien puis redit par Léa : « montré par adrien », « dit par Léa » —
+    jamais « montré par » pour tous. De même sur la fiche de quelqu'un qui lui parle, où rien ne dit plus « confié
+    par »."""
+    client, live, _ = world
+    ids = seed(client, live)
+    append(client, live, [
+        memory_c.REMEMBERED.draft(text=Content.of("Elle part en cure en mars."), about=(MUM,),
+                                  told_by=(MUM, ADRIEN, LEA)),
+        memory_c.REMEMBERED.draft(text=Content.of("Adrien a repeint sa cuisine."), about=(ADRIEN,),
+                                  told_by=(MUM, ADRIEN)),
+    ], memory_c.OWNER, "souvenirs")
+    known = drawn(client, fiche(ids["mum"], "savoir"))
+    entry = _text(known[known.index("Elle part en cure en mars."):].split("</li>", 1)[0])
+    assert "montré par adrien" in entry and "dit par Léa" in entry and "montré par Léa" not in entry
+    person = drawn(client, "/admin/fiche/person/user_1")
+    mine = _text(person[person.index("Adrien a repeint sa cuisine."):].split("</li>", 1)[0])
+    assert "montré par adrien" in mine and "confié par" not in person
+
+
+def _text(page: str) -> str:
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", page)))

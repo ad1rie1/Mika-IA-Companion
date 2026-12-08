@@ -1,5 +1,6 @@
 {# Le corps de la page d'une personne : rendu dans la page, puis relu seul par handmade/live.js (le fragment). La personne
-   se nomme toujours par son nom (jamais « il » ni « elle »). Aucun style en ligne (CSP). #}
+   se nomme toujours par son nom (jamais « il » ni « elle »). Qui a dit un élément se dit groupe par groupe (``tellers`` :
+   « montré par » qui avait le téléphone, « dit par » les autres, ADR 0120). Aucun style en ligne (CSP). #}
 {% from "handmade/shared/macros.html" import bar, people, failed %}
 {% from "handmade/person/_circle.html" import circle_card %}
 <span hidden data-now-stamp>{{ now.stamp }}</span>
@@ -106,7 +107,7 @@
     <ul class="person-known">
       {% for b in K.beliefs %}
       <li><p>{{ b.text }}</p>
-        <div class="person-belief"><span class="person-meta">{% if b.origin %}{{ b.origin }}{% endif %}{% if b.told_by %} par {{ people(b.told_by) }}{% endif %} · {{ b.when }}{% if b.tag %} · <span class="{{ b.tone }}">{{ b.tag }}</span>{% endif %}</span>{% if b.confidence %}<span class="person-confidence" title="sa confiance">{{ bar(b.confidence_w, "confidence") }}<span class="now-num">{{ b.confidence }}</span></span>{% endif %}</div>
+        <div class="person-belief"><span class="person-meta">{% if b.origin and (b.origin != 'dit' or not b.told) %}{{ b.origin }}{{ ' · ' if b.told }}{% endif %}{% for g in b.told %}{{ ' · ' if not loop.first }}{{ g.word }} {% if g.people %}{{ people(g.people) }}{% else %}un téléphone{% endif %}{% endfor %}{% if b.told or b.origin %} · {% endif %}{{ b.when }}{% if b.tag %} · <span class="{{ b.tone }}">{{ b.tag }}</span>{% endif %}</span>{% if b.confidence %}<span class="person-confidence" title="sa confiance">{{ bar(b.confidence_w, "confidence") }}<span class="now-num">{{ b.confidence }}</span></span>{% endif %}</div>
       </li>
       {% endfor %}
     </ul>
@@ -114,7 +115,7 @@
     {% if K.souvenirs %}
     <h3 class="now-subhead">Ses souvenirs</h3>
     <ul class="person-known">
-      {% for s in K.souvenirs %}<li><p>{{ s.text }}</p><p class="person-meta">{{ s.when }}{% if s.told_by %} · confié par {{ people(s.told_by) }}{% endif %}{% if s.tag %} · <span class="{{ s.tone }}">{{ s.tag }}</span>{% endif %}</p></li>{% endfor %}
+      {% for s in K.souvenirs %}<li><p>{{ s.text }}</p><p class="person-meta">{{ s.when }}{% for g in s.told %} · {{ g.word }} {% if g.people %}{{ people(g.people) }}{% else %}un téléphone{% endif %}{% endfor %}{% if s.tag %} · <span class="{{ s.tone }}">{{ s.tag }}</span>{% endif %}</p></li>{% endfor %}
     </ul>
     {% endif %}
     {% if K.lies %}

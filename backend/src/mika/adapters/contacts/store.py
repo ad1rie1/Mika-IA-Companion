@@ -1180,7 +1180,10 @@ class ContactsStore:
                     shared = kind in OPAQUE_KINDS and any(
                         (k, v) not in wanted for k, v in s.execute(
                             select(N.kind, N.value).where(N.contact == ident.contact, N.kind.in_(OPAQUE_KINDS))).all())
-                    if ident.generic or shared or (owner is not None and owner.kind == ORG):
+                    # une clé de sa mémoire sur une fiche reliée à quelqu'un qui lui parle (ADR 0359) : elle seule
+                    # part — la fiche est à cette personne, qui s'oublie sur la sienne, jamais par une clé
+                    linked = kind in OPAQUE_KINDS and owner is not None and bool(owner.person)
+                    if ident.generic or shared or linked or (owner is not None and owner.kind == ORG):
                         alone.add(int(ident.id))
                     else:
                         whole.add(int(ident.contact))

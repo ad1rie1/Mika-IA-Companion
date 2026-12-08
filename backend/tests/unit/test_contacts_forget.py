@@ -152,3 +152,19 @@ def test_the_judge_never_unites_a_sheet_made_only_of_her_memory_with_someone_who
                                    joins=(PHONE_APP, "whatsapp:abc123"))])
     assert store.contact_of(PHONE, "+33612345678") == phone
     assert store.unite(phone, linked) in (phone, linked)
+
+
+def test_forgetting_a_key_of_her_memory_never_takes_the_sheet_of_someone_who_talks_to_her(store):
+    """Relecture de l'ADR 0359 : une clé de sa mémoire que l'oubli d'une personne connue atteint (``held_keys``) peut
+    être encore tenue par une fiche reliée à quelqu'un qui lui parle — seule sur sa fiche, elle emportait la fiche
+    entière, son adresse comprise. Elle seule part : la fiche est à cette personne, qui s'oublie sur la sienne."""
+    store.observe_now([Observation(EMAIL, "gilles@nordis.fr", MAIL, "pro", "Gilles Rousseau", 3, NOW, NOW),
+                       Observation(PHONE_APP, "whatsapp:abc123", PHONE_SOURCE, "user_1", "Gilles", 2, NOW, NOW,
+                                   joins=(EMAIL, "gilles@nordis.fr"))])
+    cid = store.contact_of(EMAIL, "gilles@nordis.fr")
+    assert store.contact_of(PHONE_APP, "whatsapp:abc123") == cid
+    store.link(cid, "ext_5")
+    assert store.forget_now("phone:abc123:Gilles") > 0
+    kept = store.sheet(cid)
+    assert kept is not None and kept.person == "ext_5" and [i.kind for i in kept.identifiers] == [EMAIL]
+    assert store.contact_of(PHONE_APP, "whatsapp:abc123") is None

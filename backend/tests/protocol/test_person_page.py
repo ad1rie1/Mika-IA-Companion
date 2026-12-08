@@ -418,8 +418,9 @@ def test_her_circle_follows_the_registry_and_reads_a_tie_both_ways(world):  # no
             emitter="memory", origin=Origin.GENESIS, correlation="test-entourage")
     client.portal.call(go)
     entries = entourage(client)
+    # un nom raconté se dit tel qu'un élément de sa mémoire l'écrit (« Léa »), jamais par sa forme repliée (ADR 0359)
     assert {e["text"]: e["people"] for e in entries} == {
-        "Adrien a un fils, Hugo.": {"hugo": ["famille"]}, "Léa est une amie d'Adrien.": {"lea": ["amitié"]},
+        "Adrien a un fils, Hugo.": {"hugo": ["famille"]}, "Léa est une amie d'Adrien.": {"léa": ["amitié"]},
         "Adri travaille avec Karim.": {"karim": ["travail"]}}, entries
 
 
@@ -457,11 +458,11 @@ def test_her_circle_is_one_entry_per_belief_that_says_a_tie(world):  # noqa: F81
     entries = entourage(client)
     assert [e["text"] for e in entries] == [ex, son, draws, asso], "famille et couple d'abord, puis la plus récente"
     assert [e["people"] for e in entries] == [
-        {"lea": ["en couple (fini)"]}, {"hugo": ["famille"]}, {"lea": ["travail · secret"]},
-        {"karim": ["connaissance"], "lea": ["connaissance"]}]
+        {"léa": ["en couple (fini)"]}, {"hugo": ["famille"]}, {"léa": ["travail · secret"]},
+        {"karim": ["connaissance"], "léa": ["connaissance"]}]
     feet = {e["text"]: e["foot"].lower() for e in entries}
     assert all("dit par" in foot and "quand" in foot for foot in feet.values()), feet
-    assert "lea" in feet[ex] and "secret" in feet[draws] and "secret" not in feet[son]
+    assert "léa" in feet[ex] and "secret" in feet[draws] and "secret" not in feet[son]
     assert len({e["href"] for e in entries}) == 4
     assert all(re.fullmatch(r"/admin/evenement/\d+", e["href"]) for e in entries), entries
     assert draws in html.unescape(client.get(entries[2]["href"]).text), "le lien mène à la croyance"

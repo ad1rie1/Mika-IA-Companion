@@ -21,3 +21,8 @@ def test_the_console_exports_page_by_page(tmp_path):
             assert "Cette vue a échoué" not in text and "Bloc inconnu" not in text, f.name
             ConsoleHTML(text).check()
             assert "console.js" not in text and "live.js" not in text and "../static/console.css" in text, f.name
+    # la fiche de l'identité de Maman, qui mène à sa fiche de l'annuaire (ADR 0359), n'est exportée qu'une fois :
+    # sous la fiche de l'annuaire, ses onglets compris
+    assert not any("/fiche/person/phone" in p for p in pages)
+    assert not list((tmp_path / "clair").glob("fiche_person_phone*"))
+    assert any("/fiche/contact/" in p and "onglet=savoir" in p for p in pages)

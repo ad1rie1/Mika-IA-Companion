@@ -22,7 +22,7 @@ from types import SimpleNamespace
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as mc
 from mika.faculties.goals.prompt import life_of
-from mika.faculties.identity.faculty import Directory
+from mika.faculties.identity.faculty import Directory, held_apart
 from mika.faculties.identity.inspect import presumed_mentions
 from mika.faculties.memory.inspect import person_keys, person_total
 from mika.faculties.memory.speakers import mention_scope
@@ -311,6 +311,29 @@ def test_detaching_two_people_she_only_knows_is_remembered(tmp_path):
     assert freed.ok and again.ok, (freed, again)
     assert apart == {ARTHUR_AGAIN: (ARTHUR,)}
     assert at_last == {}
+
+
+def test_uniting_again_lifts_the_apart_mark_whatever_key_it_was_noted_under(tmp_path):
+    """Relecture de l'ADR 0359 : détacher une clé note la cible d'alors (un maillon de la chaîne), pas la racine ;
+    la relier de nouveau à la racine laissait la réserve en place — la console la disait encore « tenue à part », et
+    montrait le maillon, l'une de ses propres clés, comme une autre personne. Réunies, plus rien ne les tient à
+    part, dans un sens comme dans l'autre."""
+    async def scenario(kernel, llm):
+        await _people(kernel)
+        await _known(kernel, ARTHUR_THIRD, "Arthur a adopté un chat")
+        await _unite(kernel, ARTHUR_AGAIN, ARTHUR, "a")
+        await _unite(kernel, ARTHUR_THIRD, ARTHUR_AGAIN, "b")
+        detach = {**form(name="Arthur"), FIXED_FIELD: ["key"], "key": [ARTHUR_THIRD]}
+        freed = await perform(kernel, "identity.denommer", detach, by="user_1", subject=ARTHUR_AGAIN, nonce="c")
+        apart = dict(kernel.mind.frame().state("identity").dismissed.items())
+        again = await _unite(kernel, ARTHUR_THIRD, ARTHUR, "d")
+        state = kernel.mind.frame().state("identity")
+        return freed, apart, again, dict(state.dismissed.items()), held_apart(state, ARTHUR, ARTHUR_THIRD)
+
+    freed, apart, again, at_last, still = run(tmp_path, scenario)
+    assert freed.ok and again.ok, (freed, again)
+    assert apart == {ARTHUR_THIRD: (ARTHUR_AGAIN,)}
+    assert at_last == {} and not still
 
 
 def test_a_name_bound_to_someone_who_talks_is_hers_and_a_secret_stays_with_who_told_it(tmp_path):

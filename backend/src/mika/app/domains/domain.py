@@ -370,6 +370,9 @@ class PersonPart:
     #: le nom qu'il donne à une clé que le registre ne nomme pas (un expéditeur que le téléphone ne nomme que par son
     #: numéro) : ``name(look, key)`` ; vide : il n'en sait rien
     name: Callable[..., str] | None = None
+    #: les personnes dont le téléphone a montré un expéditeur (une clé ``phone:``) : ``showed(look, key)`` ; vide : il
+    #: n'en sait rien (un élément dit alors « montré par » tous ceux qui l'ont dit avec une clé du téléphone)
+    showed: Callable[..., frozenset[str]] | None = None
 
 
 @dataclass(frozen=True, slots=True)

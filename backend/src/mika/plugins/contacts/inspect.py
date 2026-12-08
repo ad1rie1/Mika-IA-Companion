@@ -10,8 +10,11 @@ onglets, l'onglet « Contacts » de la fiche d'une personne, et les gestes d'une
   ses adresses, ``teams:<id>`` et ``mail:<adresse>``, ses clés d'expéditeur du téléphone (``phone:<empreinte>:<nom>``,
   retrouvées dans le journal) et les noms sous lesquels on lui en a parlé (``name:…``) — atteignent aussi ce que Teams,
   le courrier, le téléphone et sa mémoire gardaient d'elle (ADR 0298 : oublier la personne atteint ce qu'elle a lu
-  d'elle). Jamais ce qui est à une personne qui lui parle — un de ses moyens de communication, qu'elle soit reliée à la
-  fiche ou non, un nom que l'identité relie à elle : celle-là s'oublie sur sa propre fiche.
+  d'elle). Les clés de sa mémoire n'y entrent que sous la personne que la fiche montre (``shown_person``, ADR 0359) :
+  toutes celles de sa racine (``held_keys``), même celles qu'aucune fiche ne tient ; jamais une clé que la fiche tient
+  encore mais que le registre range sous une autre personne. Jamais ce qui est à une personne qui lui parle — un de
+  ses moyens de communication, qu'elle soit reliée à la fiche ou non, un nom que l'identité relie à elle : celle-là
+  s'oublie sur sa propre fiche.
 - **Les gestes** (des actions d'opératrice, auditées comme toutes) : réunir deux fiches, ou relier une fiche à une
   personne qui lui parle (« Réunir avec… ») ; l'en délier ; détacher un identifiant réuni par erreur ; et, depuis la
   file « À valider » (Rapprochements), dire de deux fiches au même nom qu'elles sont la même personne, ou deux. Une
@@ -85,12 +88,14 @@ from mika.ports.contacts import (
     app_family,
     pair_basis,
     person_accounts,
+    shown_person,
     subject_aliases,
     visible_sources,
 )
 from mika.ports.paging import page_slice
 from mika.vocab.access import SELF
-from mika.vocab.people import is_known_only, key_rank, known_label
+from mika.vocab.people import is_known_only, known_label
+from mika.vocab.words import elided
 
 KIND = "contact"
 #: la sorte d'un identifiant, en tête de sa tuile (« Identifiant Teams ») et en ligne (« e-mail »)
@@ -136,8 +141,10 @@ def contact_ref(contact: int, text: str, tab: str = "") -> Ref:
 
 
 def name_of(frame: Frame, person: str) -> str:
-    """Le nom d'une personne de l'identité (sa clé à défaut)."""
-    return frame.get(identity_c.IDENTITY(person)).name or person
+    """Le nom d'une personne de l'identité ; une clé de sa mémoire que le registre ne nomme pas, par son nom lisible
+    (« Maman », jamais sa clé brute) ; sa clé à défaut."""
+    return frame.get(identity_c.IDENTITY(person)).name or (known_label(person) if is_known_only(person) else "") \
+        or person
 
 
 def aliases_of(sheet: ContactSheet, theirs: Sequence[str] = (), store: Any = None,
@@ -247,9 +254,22 @@ def _head(s: ContactsState, frame: Frame, ctx: InspectContext, key: str) -> Head
     if sheet.person:
         facts.append(("reliée à", Ref.subject("person", sheet.person, name_of(frame, sheet.person))))
     theirs = tuple(frame.get(identity_c.HANDLES(sheet.person)) or ()) if sheet.person else ()
-    aliases = (contact_key(sheet.id), *aliases_of(sheet, theirs, ctx.store, frame), *held_keys(ctx, frame, sheet))
+    held = held_keys(ctx, frame, sheet)
+    aliases = (contact_key(sheet.id), *(a for a in aliases_of(sheet, theirs, ctx.store, frame)
+                                        if forgets_with(frame, sheet, held, a)), *held)
     return Head(key=contact_key(sheet.id), title=sheet.name or contact_key(sheet.id), subtitle=subtitle,
                 badges=tuple(badges), facts=tuple(facts), aliases=tuple(dict.fromkeys(aliases)))
+
+
+def shown_of(ctx: Any, frame: Frame, sheet: ContactSheet) -> tuple[tuple[str, ...], str]:
+    """La personne de sa mémoire que cette fiche montre (``shown_person``, la règle que lisent aussi sa fiche
+    dessinée et son renvoi, ADR 0359) : les clés de sa mémoire qu'elle tient, la racine de la mieux rangée. Rien pour
+    une organisation ou une fiche reliée à quelqu'un qui lui parle."""
+    if sheet.person or sheet.kind == ORG:
+        return (), ""
+    return shown_person(((i.kind, i.value) for i in sheet.identifiers),
+                        ctx.store.subjects if ctx.store is not None else None,
+                        lambda k: frame.get(identity_c.KNOWN(k)))
 
 
 def held_keys(ctx: Any, frame: Frame, sheet: ContactSheet) -> tuple[str, ...]:
@@ -257,15 +277,22 @@ def held_keys(ctx: Any, frame: Frame, sheet: ContactSheet) -> tuple[str, ...]:
     toutes celles de sa racine (``identity.KEYS``), aussi celles qu'aucune fiche ne tient (un nom confié en secret) —
     l'oublier oublie toute la personne montrée. Vide : une organisation, une fiche reliée, sans clé de sa mémoire, ou
     dont la racine est quelqu'un qui lui parle (celui-là s'oublie sur sa fiche à lui)."""
-    if sheet.person or sheet.kind == ORG:
-        return ()
-    keys = sorted((k for k in memory_keys_of(ctx, sheet) if is_known_only(k)), key=key_rank)
-    if not keys:
-        return ()
-    root = frame.get(identity_c.KNOWN(keys[0])) or keys[0]
-    if not is_known_only(root):
+    keys, root = shown_of(ctx, frame, sheet)
+    if not keys or not is_known_only(root):
         return ()
     return tuple(k for k in (frame.get(identity_c.KEYS(root)) or (root,)) if is_known_only(k))
+
+
+def forgets_with(frame: Frame, sheet: ContactSheet, held: Sequence[str], alias: str) -> bool:
+    """Une clé de sa mémoire que la fiche tient entre-t-elle dans son oubli ? Seulement si elle désigne la personne
+    que la fiche montre (``held_keys``) ; sans elle, une clé qui ne désigne qu'elle-même, sur une fiche reliée à
+    personne. Jamais une clé que le registre range sous une autre personne — détachée à l'instant, la collecte pas
+    encore repassée — ni sous quelqu'un qui lui parle : chacune s'oublie sur sa fiche à elle."""
+    if not alias.startswith((NAME_PREFIX, PHONE_PREFIX)):
+        return True
+    if held:
+        return alias in held
+    return not sheet.person and (frame.get(identity_c.KNOWN(alias)) or alias) == alias
 
 
 @CONTACTS.search(KIND)
@@ -614,8 +641,17 @@ def to_identity(frame: Frame, ctx: Any, sheet: ContactSheet, person: str) -> Don
     if sheet.person or not sheet.identifiers or not all(i.kind in OPAQUE_KINDS for i in sheet.identifiers):
         return None
     who = name_of(frame, person)
-    kept = [k for k in memory_keys_of(ctx, sheet)
-            if k.startswith(PHONE_PREFIX) or (ctx.store is not None and k in ctx.store.subjects(k))]
+    kept, root = shown_of(ctx, frame, sheet)
+    if kept and not is_known_only(root):
+        # sa mémoire la range déjà sous quelqu'un qui lui parle (la collecte n'est pas repassée) : son panneau ne
+        # s'ouvre pas sur sa fiche, qui renvoie à cette personne
+        held_by = name_of(frame, root)
+        if root == person:
+            return Done(message=f"Pour elle, « {sheet.name} » est déjà {who} : sa mémoire la range sous cette "
+                                "personne, et la collecte reliera cette fiche à son prochain passage.",
+                        go=Ref("subject", f"person/{person}", who))
+        raise Refused(f"Pour elle, « {sheet.name} » est {held_by}, pas {who} : sa mémoire la range sous cette "
+                      f"personne. « Détacher un nom », sur la fiche {elided(held_by, 'de')}, la libère d'abord.")
     if kept:
         return Done(message=f"« {sheet.name} » est une personne qu'elle connaît seulement : dis sur sa fiche « C'est "
                             f"la même personne que… » {who} — ce qu'elle en sait s'y rattachera, et l'annuaire "
@@ -685,5 +721,5 @@ async def _forget_fact(s: ContactsState, frame: Frame, args: FactArgs, ctx: Any)
 
 
 __all__ = ["APP_WORDS", "KIND", "KIND_TITLES", "KIND_WORDS", "SAME_PARAM", "SOURCE_WORDS", "account_name",
-           "accounts_of", "aliases_of", "app_word", "contact_id", "contact_key", "contact_ref", "held_keys", "name_of",
-           "seen_count", "span_of"]
+           "accounts_of", "aliases_of", "app_word", "contact_id", "contact_key", "contact_ref", "forgets_with",
+           "held_keys", "name_of", "seen_count", "shown_of", "span_of"]

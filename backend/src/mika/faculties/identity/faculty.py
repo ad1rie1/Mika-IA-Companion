@@ -570,10 +570,20 @@ def _name_bound(s: IdentityState, e, cx) -> IdentityState:
         # ne la suit pas (ADR 0355) — ni le verdict ni ce qui se dit à cette personne ne passent par un tel maillon
         for key in joined_under(s, d.name):
             s = _bind(s, key, None)
-    kept = tuple(p for p in s.dismissed.get(d.name, ()) if p != target)  # ce qu'on réunit n'est plus « à part »
-    if len(kept) != len(s.dismissed.get(d.name, ())):
-        s = replace(s, dismissed=s.dismissed.set(d.name, kept) if kept else s.dismissed.delete(d.name))
-    return s
+    return _no_longer_apart(s, d.name)
+
+
+def _no_longer_apart(s: IdentityState, key: str) -> IdentityState:
+    """Ce qu'on réunit n'est plus « à part » : entre les clés de la personne que cette liaison vient de faire, les
+    décisions qui les tenaient à part (``dismissed``) tombent, dans les deux sens et quelle que soit la clé qui les
+    portait — un détachement note la cible d'alors, qui n'est pas toujours la racine qu'on relie de nouveau."""
+    together = set(keys_of(s, key))
+    dismissed = s.dismissed
+    for k in sorted(together.intersection(dismissed)):
+        left = tuple(p for p in dismissed[k] if p not in together)
+        if len(left) != len(dismissed[k]):
+            dismissed = dismissed.set(k, left) if left else dismissed.delete(k)
+    return s if dismissed is s.dismissed else replace(s, dismissed=dismissed)
 
 
 @IDENTITY.reducer(c.NAME_DISMISSED)

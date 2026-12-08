@@ -90,20 +90,27 @@ est sa page.
   clé qui mène ailleurs est « tenue à part ». Si la racine lui parle (la collecte n'est pas repassée), un bandeau le
   dit et renvoie à sa fiche, sans sa mémoire.
 - **Vue d'ensemble** : « dans sa mémoire » dans l'en-tête ; les trois éléments les plus récents de sa mémoire, sous
-  toutes les clés de la racine (« sous », « dit par » ou « montré par », la mise en garde du téléphone) ; ses
+  toutes les clés de la racine (« sous », « montré par » qui avait le téléphone et « dit par » les autres, chacun à
+  son mot, la mise en garde du téléphone) ; ses
   profils et ses faits s'il y en a ; ses clés en une ligne chacune, où elle la voit, de qui c'est le contact ; son
   entourage en pleine largeur (la carte de la fiche d'une personne).
 - **Ce qui l'identifie** (`keys.py`) : une tuile par clé — qui l'a reliée et quand, « Détacher » par
   `identity.denommer` (confirmé ; ni la racine, ni une clé du téléphone qui partage son identifiant) ; ses autres
   moyens de communication comme sur la fiche d'un contact ; ses noms ; « Tenues à part », lu dans les deux sens,
-  « Relier de nouveau » (`identity.reunir`) pour une clé détachée restée libre.
+  « Relier de nouveau » (`identity.reunir`) rend une clé détachée restée libre à celle dont on l'a détachée. Sur la
+  fiche de quelqu'un qui lui parle, « Détacher » ne se pose que sur une clé que le registre range sous elle.
 - **Ce qu'elle en sait** (`knowing.py`) : souvenirs, croyances et moments de sa vie, actifs, paginés par carte, et
-  combien chacun en a dit ou montré ; puis les faits tirés de ses messages, s'il y en a.
+  combien chacun en a dit ou montré ; « Ses promesses » et « Ce qu'elle a menti », seulement s'il y en a, hors de
+  ses chiffres ; puis les faits tirés de ses messages, s'il y en a. Une page relit sa personne et sa mémoire une
+  fois (`known.memo`), pour tous ses crochets.
 - **« C'est la même personne que… »** (`same.py`) : le panneau de la barre de titre (`Overview.panel`), à la place
   de « Réunir avec… ». Fermé, un lien (`?meme=1`) : ses candidats ne se calculent qu'ouvert. Une recherche à part
   (`meme_q`), des groupes (le même nom, qu'elle connaît de loin, qui lui parlent) ; seuls la personne choisie
-  d'avance (`?meme=<clé>`) ou le premier nom presque le même sont cochés. Le bouton envoie `identity.reunir`, que
-  la page de l'action fait confirmer.
-- **« Oublier »** atteint toutes les clés de sa racine, aussi celles qu'aucune fiche ne tient.
+  d'avance (`?meme=<clé>`) ou le premier nom presque le même sont cochés ; la recherche trouve toute personne
+  qu'elle connaît, même ancienne ou tenue à part. « Ce que cela change » dit à part le cas de quelqu'un qui lui
+  parle (ses noms racontés deviennent sa vie, sauf les secrets ; ce qu'un téléphone a montré reste à qui l'a montré ;
+  une clé reliée d'office ne suit pas). Le bouton envoie `identity.reunir`, que la page de l'action fait confirmer.
+- **« Oublier »** atteint toutes les clés de sa racine, aussi celles qu'aucune fiche ne tient ; jamais une clé de la
+  fiche rangée sous une autre personne (`docs/moteur/plugins/contacts.md`, « L'oubli »).
 - **La fiche de l'identité y mène** (`PersonPart.elsewhere`) : sans onglet, Mémoire et Ce qui l'identifie ; la
   Synthèse reste servie, et une clé qu'aucune fiche ne tient garde sa fiche.

@@ -169,12 +169,15 @@ async def preview(live: Any, now: int, people: Mapping[str, str]) -> list[str]:
         maman = store.contact_of(PHONE_APP, MAMAN)
         if maman is not None:  # son panneau « C'est la même personne que… », ouvert
             urls.append(f"{PREFIX}/fiche/contact/{quote(f'contact:{maman}', safe='')}?{SAME_PARAM}=1")
+        # la fiche de son identité mène à celle de l'annuaire : l'export ne la garde qu'une fois, sous la sienne
+        urls += [f"{PREFIX}/fiche/person/{quote(MAMAN_KEY, safe='')}",
+                 f"{PREFIX}/fiche/person/{quote(MAMAN_KEY, safe='')}?onglet=memoire"]
     return urls
 
 
 async def remembered(live: Any, now: int, adrien: str, bea: str) -> None:
-    """Ce que sa mémoire garde de Maman, sous ses trois clés, et son entourage ; les liaisons de ses clés ; ce qu'elle
-    garde de la mère de Béa, tenue à part, et du SMS de Gilles."""
+    """Ce que sa mémoire garde de Maman, sous ses trois clés, son entourage et ce qu'elle en a menti ; les liaisons de
+    ses clés ; ce qu'elle garde de la mère de Béa, tenue à part, et du SMS de Gilles."""
     mind = live.kernel.mind
 
     async def emit(owner: str, drafts: list[Any]) -> None:
@@ -206,6 +209,9 @@ async def remembered(live: Any, now: int, adrien: str, bea: str) -> None:
                                 about=(GILLES_SMS_KEY,), told_by=(GILLES_SMS_KEY, adrien)),
         memory_c.EVENT_NOTED.draft(text=Content.of("Ses soixante ans : adrien lui prépare une fête."), when=now + 98 * DAY,
                                    about=(TOLD_MAMAN,)),
+        # ce qu'elle a menti à son sujet : sa carte à part, hors de ses chiffres
+        memory_c.REMEMBERED.draft(text=Content.of("Elle a dit à adrien n'avoir rien su de la fête, alors qu'elle savait."),
+                                  about=(TOLD_MAMAN,), heard_by=(adrien,), lie=True),
         memory_c.BELIEVED.draft(text=Content.of("Maman est la mère d'adrien ; elle vit à Tours."),
                                 about=(adrien, TOLD_MAMAN), told_by=(adrien,),
                                 relations=(memory_c.Relation(subject=adrien, other=TOLD_MAMAN, kind="family",

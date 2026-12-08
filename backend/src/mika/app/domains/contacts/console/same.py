@@ -37,7 +37,7 @@ from mika.app.domains.contacts.console.directory import (
     place_name,
     port_of,
 )
-from mika.app.domains.contacts.console.keys import UNITE, describe, names, ordered
+from mika.app.domains.contacts.console.keys import UNITE, names, views_of
 from mika.app.domains.contacts.console.known import Known
 from mika.app.handmade import Look, person_card
 from mika.app.handmade.person.knowledge import name_of, query
@@ -45,21 +45,22 @@ from mika.app.handmade.subjects.parts import safely
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import transcript as transcript_c
-from mika.faculties.identity.faculty import declared_owners, held_apart, is_stranger
+from mika.faculties.identity.faculty import aliases_of, declared_owners, held_apart, is_stranger, joined_under
 from mika.faculties.identity.faculty import people as everyone_of
-from mika.faculties.identity.inspect import known_exists
 from mika.inspector.ui import PREFIX, Forms, env
 from mika.kernel.inspect import plural
 from mika.plugins.contacts.inspect import APP_WORDS, SAME_PARAM
-from mika.ports.contacts import OPAQUE_KINDS, PERSON_KIND, PHONE_SOURCE, TOLD, ContactLine, subject_aliases
-from mika.vocab.people import PHONE_PREFIX, fold, is_identifiable, is_known_only, key_rank, known_label
+from mika.ports.contacts import PERSON_KIND, PHONE_SOURCE, TOLD, ContactLine, shown_person
+from mika.vocab.people import fold, is_identifiable, is_known_only, known_label
 from mika.vocab.words import elided
 
 #: ouvrir le panneau (``1``, ou la clé d'une personne à choisir d'avance : ``to_identity`` y mène) ; sa recherche
 OPEN, SEARCH = SAME_PARAM, "meme_q"
 PARAMS = (OPEN, SEARCH)
-#: combien par groupe, au plus ; les pages de l'annuaire relues pour « Qu'elle connaît de loin »
+#: combien par groupe, au plus ; les pages de l'annuaire relues pour « Qu'elle connaît de loin » — les plus récentes
+#: (le plan) ; une recherche, elle, relit l'annuaire jusqu'à trouver, même une personne vue il y a longtemps
 SHOWN, READ_PAGES, READ_SIZE = 8, 3, 50
+SEARCH_SHOWN, SEARCH_PAGES = 20, 40
 TITLE = "C'est la même personne que…"
 
 
@@ -80,16 +81,12 @@ class Candidate:
 
 
 def root_of_line(look: Look, store: Any, line: ContactLine) -> str:
-    """La personne du registre qu'une ligne de l'annuaire montre (la racine de sa clé de mémoire la mieux rangée) ;
-    vide : une fiche sans clé de sa mémoire, ou qui mène à quelqu'un qui lui parle."""
-    found = subject_aliases(((k, v) for k, v in line.identifiers if k in OPAQUE_KINDS),
-                            store.subjects if store is not None else None)
-    keys = sorted((k for k in found if is_known_only(k) and (k.startswith(PHONE_PREFIX) or known_exists(store, k))),
-                  key=key_rank)
-    if not keys:
-        return ""
-    root = look.frame.get(identity_c.KNOWN(keys[0])) or keys[0]
-    return root if is_known_only(root) and known_label(root) else ""
+    """La personne du registre qu'une ligne de l'annuaire montre (``shown_person``, la règle de sa fiche) ; vide : une
+    fiche sans clé de sa mémoire, ou qui mène à quelqu'un qui lui parle. Une racine que le téléphone ne nomme pas y
+    est : la ligne la nomme par sa fiche."""
+    _keys, root = shown_person(((k, v) for k, v in line.identifiers), store.subjects if store is not None else None,
+                               lambda k: look.frame.get(identity_c.KNOWN(k)))
+    return root if root and is_known_only(root) else ""
 
 
 def remembered(look: Look, root: str) -> int:
@@ -156,6 +153,8 @@ def talkers(look: Look, q: str = "") -> list[str]:
 
 #: le groupe des candidats qui portent presque son nom : son premier est coché d'avance (aucun sinon : on choisit)
 NEAR = "Elles portent presque le même nom"
+#: le groupe de ceux qui lui parlent : choisir l'un d'eux ne fait pas la même chose (``effect_talking``)
+TALKING = "Qui lui parlent"
 
 
 def candidates(look: Look, acc: Accounts, port: Any, store: Any, known: Known, q: str,
@@ -183,7 +182,7 @@ def candidates(look: Look, acc: Accounts, port: Any, store: Any, known: Known, q
         return out
 
     def pages(search: str = "") -> Iterable[ContactLine]:
-        for number in range(1, READ_PAGES + 1):
+        for number in range(1, (SEARCH_PAGES if search == q and q else READ_PAGES) + 1):
             got = safely(lambda n=number: port.page(q=search, kind=PERSON_KIND, linked=False, page=n, size=READ_SIZE),
                          "annuaire")
             items = list(getattr(got, "items", ()) or ())
@@ -206,7 +205,7 @@ def candidates(look: Look, acc: Accounts, port: Any, store: Any, known: Known, q
             near = [line for line in near if fold(q) in fold(line.name)]
         groups.append((NEAR, take(near, SHOWN)))
         groups.append(("Qu'elle connaît de loin", take((line for line in pages(q) if line.id != known.sheet.id),
-                                                       SHOWN)))
+                                                       SEARCH_SHOWN if q else SHOWN)))
     talking = []
     for person in talkers(look, q):
         apart = held_apart(s, known.root, person)
@@ -215,7 +214,7 @@ def candidates(look: Look, acc: Accounts, port: Any, store: Any, known: Known, q
         talking.append(_talker(look, s, person, apart))
         if len(talking) >= SHOWN:
             break
-    groups.append(("Qui lui parlent", talking))
+    groups.append((TALKING, talking))
     groups = [(title, items) for title, items in groups if items]
     shown = [c for _t, items in groups for c in items]
     pick = next((c for c in shown if c.value == chosen), None)
@@ -232,12 +231,11 @@ def candidates(look: Look, acc: Accounts, port: Any, store: Any, known: Known, q
 
 
 def effect(look: Look, acc: Accounts, port: Any, known: Known) -> str:
-    """« Cela n'ouvre rien » en clair : ce que chacun lui a raconté reste à lui, ce qu'un téléphone a montré reste à
-    qui l'a montré."""
+    """« Cela n'ouvre rien », avec une personne qu'elle connaît seulement, en clair : ce que chacun lui a raconté
+    reste à lui, ce qu'un téléphone a montré reste à qui l'a montré."""
     told: list[str] = []
     shown: list[str] = []
-    for key in ordered(known):
-        v = describe(look, acc, port, known, key)
+    for v in views_of(look, acc, port, known).values():
         (shown if v["phone"] else told).extend(v["by"])
     parts = []
     if told:
@@ -246,6 +244,30 @@ def effect(look: Look, acc: Accounts, port: Any, known: Known) -> str:
     for owner in dict.fromkeys(shown):
         parts.append(f"ce que le téléphone {elided(owner, 'de')} a montré reste à {owner}")
     return ", ".join(parts) if parts else "ce que chacun lui a confié reste à qui le lui a confié"
+
+
+def effect_talking(look: Look, acc: Accounts, port: Any, known: Known) -> str:
+    """Ce que cela change avec quelqu'un qui lui parle, exactement (``identity.name_bound`` par un opérateur, ADR 0048,
+    0120, 0355) : ses clés deviennent les siennes ; un nom raconté devient sa vie à elle, dont elle peut lui parler,
+    sauf ce qu'on a confié en secret ; ce qu'un téléphone a montré n'est jamais ses mots ; ce que l'annuaire avait
+    relié d'office sous sa racine ne suit pas — c'est toujours la décision d'un opérateur. Court : le panneau tient
+    dans un écran."""
+    s = look.frame.state("identity")
+    views = views_of(look, acc, port, known)
+    stay = {k for a in joined_under(s, known.root) for k in (a, *aliases_of(s, a))}
+    told = [f"« {v['value']} »" for k, v in views.items() if not v["phone"] and k not in stay]
+    phone = any(v["phone"] and k not in stay for k, v in views.items())
+    left = [f"« {views[k]['value']} »" if k in views else f"« {known_label(k)} »" for k in sorted(stay)]
+    parts = ["ses clés deviennent les siennes."]
+    if told:
+        parts.append(f"Ce qu'on lui a raconté sous {names(told)} devient sa vie à elle, sauf les secrets.")
+    if phone:
+        parts.append("Ce qu'un téléphone a montré reste à qui l'a montré.")
+    if len(left) == 1:
+        parts.append(f"La clé {left[0]}, reliée d'office, ne suit pas.")
+    elif left:
+        parts.append(f"Les clés {names(left)}, reliées d'office, ne suivent pas.")
+    return " ".join(parts)
 
 
 def panel(ui: Any, sheet_key: str, known: Known, query_: Mapping[str, str], forms: Forms) -> Markup:
@@ -268,9 +290,11 @@ def panel(ui: Any, sheet_key: str, known: Known, query_: Mapping[str, str], form
         "open": True, "title": TITLE, "name": name, "here": here, "keep": keep, "q": q,
         "groups": [{"title": t, "rows": [c.view() for c in items]} for t, items in groups],
         "effect": effect(look, acc, port, known),
+        "effect_talking": effect_talking(look, acc, port, known)
+        if any(not is_known_only(c.value) for _t, items in groups for c in items) else "",
         "form": {"url": f"{PREFIX}/action/{UNITE}", "csrf": forms.csrf, "nonce": secrets.token_urlsafe(12),
                  "back": here, "subject": known.root}}))
 
 
-__all__ = ["OPEN", "PARAMS", "SEARCH", "TITLE", "Candidate", "candidates", "effect", "panel", "remembered",
-           "root_of_line", "said_of", "talkers"]
+__all__ = ["OPEN", "PARAMS", "SEARCH", "TITLE", "Candidate", "candidates", "effect", "effect_talking", "panel",
+           "remembered", "root_of_line", "said_of", "talkers"]

@@ -11,7 +11,7 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
 | Adaptateur | `adapters/contacts/` (`contacts.db`) |
 | Domaine | `app/domains/contacts/` (`api.py` : l'API par personne ; `console/` : ses pages dessinées) |
 | Protocole | `docs/protocole-moi.md` (§ 12) ; la console : `docs/console-carte.md` |
-| Décisions | 0298, 0303, 0304, 0345, 0351, 0355, 0356, 0357 |
+| Décisions | 0298, 0303, 0304, 0345, 0351, 0355, 0356, 0357, 0359 |
 
 ## Les règles à ne pas casser
 
@@ -122,7 +122,8 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
   un autre ordre.
 - **Deux lecteurs, une seule fonction** (`tools.remembered`) : `contacts_lookup`, devant qui l'écoute ; l'API par
   personne (ADR 0356), devant la personne seule, et seulement ce qu'elle lui a confié ou montré elle-même — un écran
-  n'arbitre pas. La console ne montre encore que les faits des portraits.
+  n'arbitre pas. La console montre sa mémoire sur la fiche d'une personne qu'elle connaît seulement (ADR 0359,
+  ci-dessous), sans verdict : l'opératrice voit tout.
 
 ## L'outil `contacts_lookup`
 
@@ -159,6 +160,11 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
   autre part seule (ADR 0355).
 - Oublier un contact dans la console atteint, par ses alias, ce que Teams, le courrier, le téléphone et sa mémoire
   gardaient de lui ; jamais ce qui est à une personne qui lui parle.
+- La fiche d'une personne qu'elle connaît seulement (ADR 0359) oublie sa personne : `inspect.held_keys`, toutes
+  les clés du registre de sa racine, aussi celles qu'aucune fiche ne tient ; de la fiche, seulement les clés qui y
+  mènent (`inspect.forgets_with`). Une clé de la fiche rangée sous une autre personne survit, et la racine se choisit
+  par la même règle que la page et le renvoi (`ports.contacts.shown_person`). Dans l'annuaire, une clé de sa mémoire
+  sur une fiche reliée à quelqu'un qui lui parle part seule : jamais la fiche entière.
 - À l'inverse, oublier une personne qui lui parle atteint l'annuaire par ses fiches reliées
   (`faculties/identity/inspect.py::directory_aliases`) : leurs identifiants Teams et leurs adresses ; une clé de sa
   mémoire, seulement si le registre la range sous cette personne.
@@ -169,6 +175,9 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
 - La console (`plugins/contacts/inspect.py`) : la fiche d'un contact (sujet `contact:<n°>`, celui de son oubli) et
   les gestes audités d'une opératrice : `contacts.reunir`, `contacts.delier`, `contacts.detacher`,
   `contacts.rapprocher`, `contacts.ecarter`.
+- La fiche d'une personne qu'elle connaît seulement est sa page (ADR 0359, `app/domains/contacts/console/known.py`) :
+  ses gestes passent par l'identité (`identity.reunir`, `identity.denommer`), jamais par `contacts.reunir`. Sa fiche
+  côté console : `docs/console/relations/personnes.md`.
 - L'API (`app/domains/contacts/api.py`) lit ses contacts avec `visible=`. L'oubli se juge sur ce qu'elle voit :
   permis quand tout vient de comptes à elle (sinon 403). Si rien n'en vient d'ailleurs, c'est l'oubli de la console ;
   sinon seule sa part s'efface (`ContactsPort.drop_places`). La réponse est la même dans les deux cas.

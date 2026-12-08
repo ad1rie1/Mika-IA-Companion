@@ -25,7 +25,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from mika.app.domains.contacts.console.directory import Accounts, contact_url, place_name
-from mika.app.domains.contacts.console.known import Known
+from mika.app.domains.contacts.console.known import Known, memo
 from mika.app.handmade import Look
 from mika.app.handmade.person.knowledge import NAMELESS, name_of
 from mika.app.handmade.subjects.parts import safely
@@ -43,7 +43,7 @@ from mika.ports.contacts import (
     TOLD_NAME,
     ContactSheet,
     Identifier,
-    phone_app_values,
+    key_identifiers,
     sender_digest,
     subject_aliases,
 )
@@ -75,8 +75,8 @@ def holder_of(port: Any, sheet: ContactSheet, key: str) -> tuple[ContactSheet | 
     found = next((i for i in sheet.identifiers if match(i)), None)
     if found is not None or port is None:
         return (sheet, found) if found is not None else (None, None)
-    for value in phone_app_values(key) if phone else (key,):
-        cid = safely(lambda v=value: port.contact_of(PHONE_APP if phone else TOLD_NAME, v), "fiche d'une clé")
+    for kind, value in key_identifiers(key):
+        cid = safely(lambda k=kind, v=value: port.contact_of(k, v), "fiche d'une clé")
         other = safely(lambda c=cid: port.sheet(c), "fiche d'une clé") if cid else None
         hit = next((i for i in (other.identifiers if other is not None else ()) if match(i)), None)
         if hit is not None:
@@ -121,6 +121,13 @@ def describe(look: Look, acc: Accounts, port: Any, known: Known, key: str) -> di
             "nowhere": holder is None}
 
 
+def views_of(look: Look, acc: Accounts, port: Any, known: Known) -> dict[str, dict[str, Any]]:
+    """Ce que ``describe`` dit de chacune de ses clés, la racine d'abord : une fois par rendu, pour ses tuiles, ses
+    lignes, ce que cela change et ce qu'elle en sait."""
+    return memo(look.ui, ("views", known.sheet.id, known.root, known.held),
+                lambda: {k: describe(look, acc, port, known, k) for k in ordered(known)})
+
+
 def ordered(known: Known) -> list[str]:
     """Ses clés : la racine d'abord, puis les autres dans l'ordre où une clé devient celle de la personne."""
     rest = sorted((k for k in known.mine if k != known.root), key=key_rank)
@@ -158,10 +165,12 @@ def unname(s: Any, key: str, target: str, value: str, person: str, back: str, cs
             "subject": target, "name": (value or known_label(key) or "?")[:60], "key": key, "ask": ask}
 
 
-def key_detach(look: Look, store: Any, ident: Identifier, person: str, back: str, csrf: str) -> dict[str, Any] | None:
-    """« Détacher » un identifiant de l'annuaire qui est une clé de sa mémoire reliée par l'identité, sur la fiche de
-    quelqu'un qui lui parle (ADR 0359) : par ``identity.denommer``, comme sur celle d'une personne qu'elle connaît
-    seulement. ``None`` : pas une clé de sa mémoire, une clé que l'identité ne relie pas (l'annuaire la détache), ou
+def key_detach(look: Look, store: Any, ident: Identifier, person: str, name: str, back: str,
+               csrf: str) -> dict[str, Any] | None:
+    """« Détacher » un identifiant de l'annuaire qui est une clé de sa mémoire reliée par l'identité à ``person``,
+    sur sa fiche — quelqu'un qui lui parle (ADR 0359) : par ``identity.denommer``, comme sur celle d'une personne
+    qu'elle connaît seulement. ``None`` : pas une clé de sa mémoire, une clé que l'identité ne relie pas ou range sous
+    une autre personne (la fiche reliée la tient encore, la collecte n'est pas repassée : l'annuaire la détache), ou
     plusieurs clés sous un même identifiant du téléphone (un contact renommé : l'annuaire ne saurait pas les
     séparer)."""
     if not csrf or ident.kind not in OPAQUE_KINDS:
@@ -170,21 +179,22 @@ def key_detach(look: Look, store: Any, ident: Identifier, person: str, back: str
              if is_known_only(k)]
     s = look.frame.state("identity")
     bound = [k for k in found if k in s.names]
-    if len(found) != 1 or not bound:
+    if len(found) != 1 or not bound or look.frame.get(identity_c.KNOWN(bound[0])) != person:
         return None
     key = bound[0]
     value = next((x.name for x in ident.sightings if x.name), "") or known_label(key)
-    return unname(s, key, s.names[key], value, person, back, csrf)
+    return unname(s, key, s.names[key], value, name, back, csrf)
 
 
 def keys_of(look: Look, acc: Accounts, port: Any, known: Known, counts: Mapping[str, int], *, back: str = "",
-            csrf: str = "") -> list[dict[str, Any]]:
+            csrf: str = "", dated: bool = True) -> list[dict[str, Any]]:
     """Une tuile par clé de sa mémoire (la racine d'abord) : ce que ``describe`` en dit, combien d'éléments de sa
-    mémoire la concernent, pourquoi ce qu'elle en sait reste à qui le lui a confié ou montré, qui l'a reliée et
-    quand, et « Détacher » (``detach_form``)."""
+    mémoire la concernent, pourquoi ce qu'elle en sait reste à qui le lui a confié ou montré, qui l'a reliée et —
+    ``dated`` : seulement sur « Ce qui l'identifie », une lecture du journal par clé — quand, et « Détacher »
+    (``detach_form``)."""
     s = look.frame.state("identity")
     person = known.sheet.name or "cette personne"
-    views = [describe(look, acc, port, known, k) for k in ordered(known)]
+    views = list(views_of(look, acc, port, known).values())
     said = {v["key"]: v["value"] for v in views}
     out = []
     for v in views:
@@ -202,7 +212,7 @@ def keys_of(look: Look, acc: Accounts, port: Any, known: Known, counts: Mapping[
         if key == known.root:
             notes.append(("La clé à laquelle les autres se rattachent.", False))
         elif key in s.names:
-            at = bound_at(look, key)
+            at = bound_at(look, key) if dated else 0
             when = f", {look.ago(at)}" if at else ""
             if key in s.joined:
                 how = "reliée par l'annuaire, d'office"
@@ -226,36 +236,39 @@ def apart_of(look: Look, acc: Accounts, port: Any, known: Known, *, back: str = 
              store: Any = None) -> list[dict[str, Any]]:
     """Ce qu'un opérateur a tenu à part de cette personne, lu dans les deux sens (``dismissed``, comme
     ``held_apart``) : une clé détachée (« Relier de nouveau » tant qu'elle est libre), une suggestion écartée ; puis
-    les clés de la fiche qui mènent à une autre personne (l'annuaire va suivre)."""
+    les clés de la fiche qui mènent à une autre personne (l'annuaire va suivre). Une décision se lit par sa paire : la
+    clé détachée et la cible notée alors (un maillon, pas toujours la racine) — « Relier de nouveau » relie l'une à
+    l'autre, et le registre lève la réserve ; ce que le registre a réuni depuis n'y est plus."""
     s = look.frame.state("identity")
     mine = set(known.held)
-    found: dict[str, str] = {}  # l'autre → la clé qui porte la décision
+    found: dict[str, tuple[str, str]] = {}  # l'autre → (la clé qui porte la décision, la cible qu'elle a notée)
     for key in sorted(mine):
         for other in s.dismissed.get(key, ()):
-            found.setdefault(other, key)
+            found.setdefault(other, (key, other))
     for key, others in sorted(s.dismissed.items()):
-        if key not in mine and any(o in mine for o in others):
-            found.setdefault(key, key)
+        noted = next((o for o in others if o in mine), None)
+        if key not in mine and noted is not None:
+            found.setdefault(key, (key, noted))
     out = []
-    for other, holder in found.items():
-        detached = is_known_only(other) and is_known_only(holder)
-        at = bound_at(look, holder, linked=False)
-        when = f" le {look.date(at)}" if at else ""
+    for other, (loose, noted) in found.items():
         root = look.frame.get(identity_c.KNOWN(other)) or other
+        if other in mine or root == known.root:
+            continue  # réunies depuis : plus à part
+        detached = is_known_only(loose) and is_known_only(noted)
+        at = bound_at(look, loose, linked=False)
+        when = f" le {look.date(at)}" if at else ""
         if is_known_only(other):
             v = describe(look, acc, port, known, other)
-            said = v["where"][0] if v["where"] else v["short"]
-            name = v["value"]
+            said, name = (v["where"][0] if v["where"] else v["short"]), v["value"]
         else:
             said, name = "lui parle", name_of(look, root)
         what = f"détachée par un opérateur{when} : ce n'est pas elle" if detached else \
             f"suggestion écartée par un opérateur{when} : ce n'est pas elle"
         relink = None
-        if detached and csrf and other not in s.names and known_exists(store, other):
+        if detached and csrf and loose not in s.names and known_exists(store, noted):
             relink = {"url": f"{PREFIX}/action/{UNITE}", "csrf": csrf, "nonce": secrets.token_urlsafe(12),
-                      "back": back, "subject": other, "person": known.root}
-        out.append({"name": name, "href": look.href(root),
-                    "meta": f"{said} · {what}", "relink": relink})
+                      "back": back, "subject": loose, "person": noted}
+        out.append({"name": name, "href": look.href(root), "meta": f"{said} · {what}", "relink": relink})
     for key in known.elsewhere:
         v = describe(look, acc, port, known, key)
         root = look.frame.get(identity_c.KNOWN(key)) or key
@@ -272,4 +285,4 @@ def other_ids(sheet: ContactSheet) -> list[Identifier]:
 
 
 __all__ = ["DETACH", "UNITE", "apart_of", "bound_at", "describe", "detach_form", "holder_of", "key_detach", "keys_of",
-           "names", "ordered", "other_ids", "unname"]
+           "names", "ordered", "other_ids", "unname", "views_of"]
