@@ -4,14 +4,16 @@
 - **L'en-tête** : « dans sa mémoire » à côté de « connue de loin » dès qu'un élément actif la concerne ; le lien de ses
   identifiants compte ses clés (« 3 clés · WhatsApp, 2 noms racontés »), puis ses autres moyens de communication.
 - **La vue d'ensemble** : la bande de chiffres (dans sa mémoire, dans son entourage, ses clés, messages lus, fois
-  racontée) ; à gauche « Ce qu'elle sait de X », ses trois éléments les plus récents (``knowing``), et dessous ce que
+  racontée) ; à gauche « Ce qu'elle sait de X », son dernier avis sur elle (« son avis », ADR 0361) puis ses trois
+  éléments les plus récents (``knowing``), et dessous ce que
   ses profils et ses derniers messages en disent quand il y en a ; à droite ses clés en une ligne chacune, où elle la
   voit, de qui c'est le contact ; puis son entourage en pleine largeur (la carte de la fiche d'une personne,
   ``app/handmade/person/knowledge.py``, sur sa racine).
 - **Ce qui l'identifie** : ses clés en tuiles (``keys``), puis ses autres moyens de communication comme avant (leurs
   tuiles et « Détacher » de l'annuaire), ses noms, ce qui est tenu à part.
-- **Ce qu'elle en sait** : ses chiffres, ses trois listes paginées, ses promesses et ce qu'elle a menti s'il y en a, puis
-  ce que ses derniers messages en disent.
+- **Ce qu'elle en sait** : ses chiffres, ses trois listes paginées — « Ce qu'elle en pense », ses avis, en tête de la
+  colonne de droite s'il y en a —, ses promesses et ce qu'elle a menti s'il y en a, puis ce que ses derniers messages
+  en disent.
 
 Une fiche dont la racine est quelqu'un qui lui parle (la collecte ne l'a pas encore reliée) garde sa forme d'avant,
 sous un bandeau qui le dit.
@@ -26,7 +28,15 @@ from markupsafe import Markup
 
 from mika.app.domains.contacts.console.directory import Accounts, contact_url, place_name
 from mika.app.domains.contacts.console.keys import apart_of, keys_of, other_ids, views_of
-from mika.app.domains.contacts.console.knowing import counts_of, extras, lists, overview, per_key, read
+from mika.app.domains.contacts.console.knowing import (
+    counts_of,
+    extras,
+    latest_view,
+    lists,
+    overview,
+    per_key,
+    read,
+)
 from mika.app.domains.contacts.console.known import Known
 from mika.app.handmade import Look
 from mika.app.handmade.person.common import Who
@@ -108,7 +118,7 @@ def overview_context(look: Look, acc: Accounts, port: Any, known: Known, c: dict
     # ses noms sont dans « Ce qui l'identifie » : la carte de ses profils n'en garde que le poste, le service…
     profile = [(k, v) for k, v in c.get("known", ()) if k != "ses noms"]
     return {**c, "mind": True, "known": profile, "figures": figures, "memory": overview(look, known, got, under),
-            "memory_count": memory, "memory_href": contact_url(sheet.id, "savoir"),
+            "memory_view": latest_view(look, got), "memory_count": memory, "memory_href": contact_url(sheet.id, "savoir"),
             "key_lines": key_lines(look, acc, tiles, sheet, shown), "circle": entourage,
             "circle_of": elided(name, "de")}
 

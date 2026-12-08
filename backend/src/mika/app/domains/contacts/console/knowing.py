@@ -10,6 +10,11 @@ clés n'ouvre rien : chacun reste à qui le lui a confié ou montré. Le mot se 
 d'une personne (``knowledge.tellers``) : « montré par » qui avait le téléphone où l'expéditeur a été vu (l'annuaire le
 sait : ``known.owners_of``), « dit par » qui le lui a dit lui-même.
 
+Son avis sur elle (ADR 0361) se lit à part de ce qu'elle croit (``VIEWS``) : il compte dans ce que sa mémoire en
+garde, jamais dans ce que chacun lui en a dit ; sa carte « Ce qu'elle en pense » vient en tête de la colonne de
+droite, et le dernier en tête de la vue d'ensemble, chacun comme sur la fiche d'une personne
+(``app/handmade/person/knowledge.py::view_entries``) — seulement s'il y en a.
+
 Après les moments de sa vie, ce qu'elle a promis à son sujet et ce qu'elle en a menti, chacun seulement s'il y en a
 (``extras``) : ils ne comptent pas dans ses chiffres, qui restent ceux de ce qu'elle sait.
 """
@@ -25,7 +30,15 @@ from sqlalchemy import or_
 from mika.app.domains.contacts.console.keys import names
 from mika.app.domains.contacts.console.known import Known, memo
 from mika.app.handmade import Look, excerpt
-from mika.app.handmade.person.knowledge import circle_said, known, name_of, tellers, who
+from mika.app.handmade.person.knowledge import (
+    circle_said,
+    known,
+    name_of,
+    own_views,
+    tellers,
+    view_entries,
+    who,
+)
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.faculties.memory.inspect import SENSITIVITY_FR, STATUS_FR
@@ -46,6 +59,10 @@ LISTS = (
 PROMISES, LIES = memory_c.PROMISE, "lies"
 EXTRAS = ((PROMISES, "promesse", "Ses promesses", "page_promesses", 3),
           (LIES, "mensonge", "Ce qu'elle a menti", "page_mensonges", 3))
+#: son avis sur elle (ADR 0361) : sa clé dans ce que ``read`` relit (une croyance, à part de ce qu'elle croit), le
+#: titre de sa carte, son paramètre de page, combien par page
+VIEWS = "views"
+VIEWS_TITLE, VIEWS_PARAM, VIEWS_SIZE = "Ce qu'elle en pense", "page_avis", 3
 #: les éléments relus par sorte, au plus (une personne qu'elle connaît seulement en a rarement plus de quelques dizaines)
 READ = 1000
 #: la vue d'ensemble en montre tant, les plus récents
@@ -67,9 +84,11 @@ def _clauses(look: Look, known_: Known, kind: str) -> tuple[Any, ...]:
 
 
 def read(look: Look, known_: Known) -> dict[str, list[Any]]:
-    """Ses éléments actifs, par sorte, du plus récent au plus ancien — une fois par rendu."""
+    """Ses éléments actifs, par sorte, du plus récent au plus ancien, et ses avis sur elle (``VIEWS``) — une fois par
+    rendu."""
     return memo(look.ui, ("read", known_.root, known_.held),
-                lambda: {kind: known(look, _clauses(look, known_, kind), READ) for kind, *_rest in LISTS})
+                lambda: {**{kind: known(look, _clauses(look, known_, kind), READ) for kind, *_rest in LISTS},
+                         VIEWS: own_views(look, known_.mine, READ)})
 
 
 def extras(look: Look, known_: Known) -> dict[str, list[Any]]:
@@ -128,12 +147,18 @@ def item(look: Look, known_: Known, k: Any, under: Mapping[str, str], *, tagged:
 
 
 def counts_of(look: Look, got: Mapping[str, Sequence[Any]]) -> list[tuple[int, str, str]]:
-    """Les chiffres de l'onglet : combien de chaque sorte, puis combien chacun en a dit ou montré (le plus d'abord) —
-    jamais « pour X seulement » : ce que la règle de sa mémoire permet ne se dit pas en un mot (ADR 0358)."""
+    """Les chiffres de l'onglet : combien de chaque sorte — ses avis après ses croyances, s'il y en a —, puis combien
+    chacun en a dit ou montré (le plus d'abord), sans ses avis : ce qu'on lui en a dit n'est pas son avis. Jamais
+    « pour X seulement » : ce que la règle de sa mémoire permet ne se dit pas en un mot (ADR 0358)."""
     out = [(len(got[kind]), one if len(got[kind]) < 2 else many, "")
            for kind, one, many, *_rest in LISTS]
+    mine = len(got.get(VIEWS, ()))
+    if mine:
+        out.insert(2, (mine, "avis", "ses avis à elle"))
     said: Counter[tuple[str, str]] = Counter()
-    for items in got.values():
+    for kind, items in got.items():
+        if kind == VIEWS:
+            continue
         for k in items:
             for word, people in tellers(look, k.told_by):
                 for person in people:
@@ -145,17 +170,28 @@ def counts_of(look: Look, got: Mapping[str, Sequence[Any]]) -> list[tuple[int, s
 
 
 def overview(look: Look, known_: Known, got: Mapping[str, Sequence[Any]], under: Mapping[str, str]) -> list[dict[str, Any]]:
-    """Les trois éléments les plus récents, toutes sortes mêlées, chacun avec sa sorte en étiquette."""
-    latest = sorted((k for items in got.values() for k in items), key=lambda k: -k.id)[:LATEST]
+    """Les trois éléments les plus récents de ce qu'elle sait, toutes sortes mêlées (sans ses avis : ``latest_view``),
+    chacun avec sa sorte en étiquette."""
+    latest = sorted((k for kind, items in got.items() if kind != VIEWS for k in items), key=lambda k: -k.id)[:LATEST]
     return [item(look, known_, k, under, tagged=True) for k in latest]
+
+
+def latest_view(look: Look, got: Mapping[str, Sequence[Any]]) -> dict[str, Any] | None:
+    """Son dernier avis sur elle, en tête de la vue d'ensemble ; ``None`` sans avis."""
+    mine = list(got.get(VIEWS, ()))[:1]
+    return view_entries(look, mine)[0] if mine else None
 
 
 def lists(look: Look, known_: Known, got: Mapping[str, Sequence[Any]], under: Mapping[str, str],
           query_: Mapping[str, str], more: Mapping[str, Sequence[Any]] | None = None) -> list[dict[str, Any]]:
-    """Ses trois listes, puis — ``more`` (``extras``), seulement s'il y en a — ses promesses et ce qu'elle en a menti,
-    chacune paginée à part (``page_souvenirs``…)."""
+    """Ses trois listes — ses avis après ses souvenirs, en tête de la colonne de droite, seulement s'il y en a —,
+    puis — ``more`` (``extras``), seulement s'il y en a — ses promesses et ce qu'elle en a menti, chacune paginée à
+    part (``page_souvenirs``…)."""
     out = [_card(look, known_, kind, list(got[kind]), title, param, size, under, query_)
            for kind, _one, _many, title, _tone, param, size in LISTS]
+    mine = list(got.get(VIEWS, ()))
+    if mine:
+        out.insert(1, _views_card(look, known_, mine, query_))
     for kind, word, title, param, size in EXTRAS:
         items = list((more or {}).get(kind, ()))
         if items:
@@ -163,16 +199,33 @@ def lists(look: Look, known_: Known, got: Mapping[str, Sequence[Any]], under: Ma
     return out
 
 
-def _card(look: Look, known_: Known, kind: str, items: Sequence[Any], title: str, param: str, size: int,
-          under: Mapping[str, str], query_: Mapping[str, str], word: str = "") -> dict[str, Any]:
+def _page(items: Sequence[Any], param: str, size: int, query_: Mapping[str, str]) -> tuple[Sequence[Any], Any]:
+    """La page de ``items`` que demande ``param`` (bornée à la dernière), et son pager s'il y en a plus d'une."""
     raw = str(query_.get(param, "1"))
     number = max(1, int(raw)) if raw.isdigit() and len(raw) < 6 else 1
     number = min(number, max(1, -(-len(items) // size)))
-    shown = items[(number - 1) * size:number * size]
     pager = render.pager_ctx(Pager(param, number, size, len(items)), dict(query_)) if len(items) > size else None
+    return items[(number - 1) * size:number * size], pager
+
+
+def _card(look: Look, known_: Known, kind: str, items: Sequence[Any], title: str, param: str, size: int,
+          under: Mapping[str, str], query_: Mapping[str, str], word: str = "") -> dict[str, Any]:
+    shown, pager = _page(items, param, size, query_)
     return {"kind": kind, "title": title, "count": len(items),
             "entries": [item(look, known_, k, under, kind_word=word) for k in shown], "pager": pager}
 
 
-__all__ = ["EXTRAS", "LATEST", "LIES", "LISTS", "PROMISES", "counts_of", "extras", "item", "lists", "overview",
-           "per_key", "read"]
+def _views_card(look: Look, known_: Known, items: Sequence[Any], query_: Mapping[str, str]) -> dict[str, Any]:
+    """« Ce qu'elle en pense » : ses avis, paginés à part (``page_avis``), et ce qu'un avis est — sans dire en un mot
+    à qui il se dit (ADR 0358) au-delà de sa règle."""
+    shown, pager = _page(items, VIEWS_PARAM, VIEWS_SIZE, query_)
+    name = known_.sheet.name or name_of(look, known_.root)
+    return {"kind": VIEWS, "title": VIEWS_TITLE, "count": len(items), "views": True,
+            "entries": view_entries(look, list(shown)), "pager": pager,
+            "note": (f"Son avis à elle, pas ce qu'on lui a appris. Il se dit là où ce qui l'a fait naître se dit : "
+                     f"un avis préliminaire, à qui lui en a parlé, jamais à {name}. Préliminaire tant qu'elle n'en "
+                     f"connaît que ce qu'on lui en dit ; forgé en lui parlant.")}
+
+
+__all__ = ["EXTRAS", "LATEST", "LIES", "LISTS", "PROMISES", "VIEWS", "VIEWS_PARAM", "VIEWS_SIZE", "VIEWS_TITLE",
+           "counts_of", "extras", "item", "latest_view", "lists", "overview", "per_key", "read"]

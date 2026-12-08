@@ -1,8 +1,11 @@
-"""Ce qu'elle sait de quelqu'un, et son entourage : ce que la fiche d'une personne en montre (``knows``, ``circle``),
-lu par la seule porte de sa mémoire (``contracts.memory``) et le graphe durable de ``social``.
+"""Ce qu'elle sait de quelqu'un, ce qu'elle en pense, et son entourage : ce que la fiche d'une personne en montre
+(``knows``, ``thinks``, ``circle``), lu par la seule porte de sa mémoire (``contracts.memory``) et le graphe durable
+de ``social``.
 
 Un module à lui, que la fiche d'une personne réunit (``PARTS``) et que la fiche de l'annuaire d'une personne qu'elle
-connaît seulement montre aussi (ADR 0359) : la même carte de l'entourage, les mêmes mots pour un élément. Qui a dit
+connaît seulement montre aussi (ADR 0359) : la même carte de l'entourage, les mêmes avis, les mêmes mots pour un
+élément. Son avis sur quelqu'un (ADR 0361, ``view_entries``) se dit par son degré, jamais « secret » : de quoi il est
+né, s'il l'a dit (une de ses répliques parmi ses sources, lue au fil) et à qui, la version qu'il a remplacée. Qui a dit
 quoi s'y lit toujours de même (``tellers``) : une clé du téléphone dans ``told_by`` est l'expéditeur, jamais celui qui
 l'a dit — l'élément est « montré par » la personne du téléphone, « dit par » qui le lui a dit lui-même (ADR 0120). Le nom d'une personne qu'elle connaît seulement se
 demande d'abord aux parts des domaines (``PersonPart.name`` : sa fiche de l'annuaire, le nom tel qu'on l'a dit) — le
@@ -23,6 +26,7 @@ from mika.app.handmade import Look, emotion, excerpt, unit
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import social as social_c
+from mika.contracts import transcript as transcript_c
 from mika.faculties.memory.inspect import ORIGIN_SHORT, SENSITIVITY_FR
 from mika.faculties.social.inspect import CLOSENESS_FR, RELATION_FR, RELATION_STATUS_FR
 from mika.faculties.social.sections import profile_parts, refs_of
@@ -31,7 +35,7 @@ from mika.kernel.clock import DAY
 from mika.kernel.inspect import Ref, pct_fr
 from mika.runtime.boundary import Failed, call
 from mika.vocab import affect as A
-from mika.vocab.knowledge import knowns
+from mika.vocab.knowledge import Known, known_of, knowns
 from mika.vocab.people import PHONE_PREFIX, is_identifiable, is_known_only
 
 #: au plus tant d'éléments par liste
@@ -45,6 +49,14 @@ CIRCLE_SHOWN = 12
 BONDS = (social_c.ACQUAINTANCE, social_c.FRIEND, social_c.CLOSE)
 #: un expéditeur du téléphone que ni le registre ni l'annuaire ne nomment (le téléphone ne lui donne que son numéro)
 NAMELESS = "un expéditeur sans nom"
+#: ses avis sur quelqu'un (ADR 0361) : relus au plus, montrés sur sa fiche au plus
+VIEWS_READ, VIEWS_SHOWN = 64, 6
+#: le degré d'un avis, tel que la console le dit, et sa teinte : préliminaire tant qu'elle ne connaît la personne que
+#: par ce qu'on lui en dit, forgé quand elles se sont parlé — jamais « secret » (ce n'est pas un silence qu'on lui a
+#: demandé)
+DEGREE = {memory_c.OWN_PRELIMINARY: ("préliminaire", "far"), memory_c.OWN_FORMED: ("forgé", "ok")}
+#: le rôle de ses répliques dans le fil (``transcript.thread_table``)
+HERS = "assistant"
 
 
 @functools.cache
@@ -166,6 +178,84 @@ def knows(look: Look, who_: Any) -> dict[str, Any]:
             "lies": [item(look, k) for k in lies], "life": life, "self": said_of_self}
 
 
+# ── ce qu'elle en pense ──
+
+
+def own_views(look: Look, keys: Sequence[str], limit: int, *, offset: int = 0) -> list[Known]:
+    """Ses avis actifs sur la personne de ces clés (ADR 0361 : une croyance d'une origine à elle, ``OWN``), par la
+    seule porte de sa mémoire, du plus récent au plus ancien. Un avis porte sur la seule personne jugée."""
+    v = memory_c.KNOWLEDGE
+    return known(look, (v.c.kind == memory_c.BELIEF, v.c.status == memory_c.ACTIVE_STATUS,
+                        v.c.origin.in_(sorted(memory_c.OWN)), memory_c.concerning(v, keys)), limit, offset=offset)
+
+
+def said_to(look: Look, items: Sequence[Known]) -> dict[int, list[str] | None]:
+    """À qui elle a dit chacun de ces avis : les personnes de ses répliques parmi ses sources (les numéros des
+    messages du fil d'où il est né : une réplique d'elle y a le rôle ``HERS``, et pour personne qui elle visait),
+    chacune par sa personne du registre ; ``None`` : aucune de ses répliques — pensé, jamais dit."""
+    seqs = sorted({int(s) for k in items for s in k.sources})
+    if not seqs:
+        return {k.id: None for k in items}
+    t = transcript_c.thread_table()
+    hers = {int(seq): str(person or "") for seq, person in query(look, select(t.c.id, t.c.person)
+                                                                   .where(t.c.id.in_(seqs), t.c.role == HERS))}
+    out: dict[int, list[str] | None] = {}
+    for k in items:
+        to = [hers[s] for s in k.sources if s in hers]
+        out[k.id] = [look.frame.get(identity_c.KNOWN(p)) or p for p in to if p] if to else None
+    return out
+
+
+def replaced(look: Look, items: Sequence[Known]) -> dict[int, tuple[Known, int]]:
+    """La version d'avant de chacun de ces avis, s'il en a remplacé un (sa parole tranche : l'ancien passe
+    « remplacé », ADR 0361), et quand : lue au grand livre de sa mémoire (``LEDGER``, la console seule), la plus
+    récente quand il y en a plusieurs."""
+    if not items:
+        return {}
+    v = memory_c.LEDGER
+    rows = query(look, select(*(v.c[n] for n in memory_c.KNOWN_COLUMNS), v.c.superseded_by, v.c.superseded_at)
+                 .where(v.c.superseded_by.in_([k.id for k in items]), v.c.status == memory_c.SUPERSEDED_STATUS,
+                        v.c.origin.in_(sorted(memory_c.OWN)))
+                 .order_by(v.c.id.desc()))
+    out: dict[int, tuple[Known, int]] = {}
+    width = len(memory_c.KNOWN_COLUMNS)
+    for row in rows:
+        was = known_of(dict(zip(memory_c.KNOWN_COLUMNS, row[:width], strict=True)))
+        out.setdefault(int(row[width]), (was, int(row[width + 1] or was.born_at)))
+    return out
+
+
+def view_entries(look: Look, items: Sequence[Known]) -> list[dict[str, Any]]:
+    """Ses avis, prêts pour une carte (``handmade/person/_views.html``) : son degré en étiquette, de quoi il est né
+    (« ce qu'en dit » qui l'a fait naître, ou leurs conversations), à qui elle l'a dit ou « pensé, jamais dit », sa
+    sensibilité, quand, la version qu'il a remplacée, et où lire son origine. Jamais « secret » : le secret d'un avis
+    préliminaire n'est pas un silence qu'on lui a demandé."""
+    to, before = said_to(look, items), replaced(look, items)
+    out = []
+    for k in items:
+        degree, tone = DEGREE.get(k.origin or "", ("", ""))
+        was = before.get(k.id)
+        said = to.get(k.id)
+        out.append({
+            "text": excerpt(k.text, 260), "degree": degree, "degree_tone": tone,
+            "formed": k.origin == memory_c.OWN_FORMED,
+            "born": who(look, [look.frame.get(identity_c.KNOWN(t)) or t for t in k.told_by]),
+            "said": said is not None, "said_to": who(look, said or ()),
+            "tag": SENSITIVITY_FR.get(k.sensitivity, ""), "when": look.ago(k.born_at),
+            "before": {"text": excerpt(was[0].text, 200), "degree": DEGREE.get(was[0].origin or "", ("", ""))[0],
+                       "when": look.ago(was[1])} if was else None,
+            "origin": render.href(Ref("event", str(k.sources[0] if k.sources else k.id), ""))})
+    return out
+
+
+def thinks(look: Look, who_: Any) -> dict[str, Any]:
+    """Ce qu'elle pense de quelqu'un (ADR 0361), sous toutes ses clés : ses avis les plus récents (``view_entries``),
+    combien elle en a et combien ne se montrent pas."""
+    items = own_views(look, who_.keys, VIEWS_READ)
+    return {"entries": view_entries(look, items[:VIEWS_SHOWN]), "count": len(items),
+            "more": max(0, len(items) - VIEWS_SHOWN)}
+
+
 # ── son entourage ──
 
 
@@ -238,5 +328,6 @@ def circle(look: Look, who_: Any) -> dict[str, Any]:
     return {"entries": entries, "count": len(beliefs), "more": max(0, len(beliefs) - CIRCLE_SHOWN)}
 
 
-__all__ = ["BONDS", "CIRCLE_READ", "CIRCLE_SHOWN", "PAST_MOMENT_DAYS", "SHOWN", "Tie", "circle", "circle_said", "item",
-           "known", "knows", "name_of", "persons", "query", "store", "tellers", "told", "who"]
+__all__ = ["BONDS", "CIRCLE_READ", "CIRCLE_SHOWN", "DEGREE", "HERS", "PAST_MOMENT_DAYS", "SHOWN", "VIEWS_READ",
+           "VIEWS_SHOWN", "Tie", "circle", "circle_said", "item", "known", "knows", "name_of", "own_views", "persons",
+           "query", "replaced", "said_to", "store", "tellers", "told", "thinks", "view_entries", "who"]

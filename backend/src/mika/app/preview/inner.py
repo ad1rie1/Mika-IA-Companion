@@ -1,8 +1,11 @@
 """Souvenirs, pensées et reprises fictifs pour relire la console sur une vie temporaire."""
 
+from sqlalchemy import select
+
 from mika.contracts import attention as a
 from mika.contracts import memory as m
 from mika.contracts import runtime as rt
+from mika.contracts import transcript as transcript_c
 from mika.kernel.clock import DAY, HOUR
 from mika.kernel.events import Content, Origin
 
@@ -55,6 +58,24 @@ async def inner(kernel) -> None:
             told_by=("user_1",), sources=refs, sensitivity=3, secret=True,
             relations=(tie("user_2", "user_1", "colleague"),)),
     ])
+    # ce qu'elle pense de Béa (ADR 0361) : un avis préliminaire sur ce qu'en dit Adrien, revu en forgé à leur
+    # conversation (une de ses répliques à Béa parmi ses sources : « dit à Bea »), et un autre, préliminaire, jamais dit
+    t = transcript_c.thread_table()
+    rows = kernel.mind.store.query_mind(select(t.c.id, t.c.role).where(t.c.person == "user_2").order_by(t.c.id))
+    talked = tuple(int(i) for i, role in rows if role == "user")[:1] + tuple(
+        int(i) for i, role in rows if role == "assistant")[:1]
+
+    def heard(text, *, by="user_1", **more):
+        """Un avis préliminaire sur Béa, né de ce qu'en dit ``by`` : son secret, une confidence."""
+        return m.BELIEVED.draft(text=Content.of(text, level=3), about=("user_2",), told_by=(by,), heard_by=(by,),
+                                origin=m.OWN_PRELIMINARY, knowledge_kind="opinion", secret=True, sensitivity=3,
+                                **{"sources": refs, **more})
+
+    first = await emit("memory", [heard("Béa a l'air froide, d'après ce qu'en dit Adrien.")])
+    await emit("memory", [heard("Je trouve que Béa en fait trop pour son frère ; il ne lui rend pas la pareille.")])
+    await emit("memory", [m.BELIEVED.draft(
+        text=Content.of("Je trouve Béa drôle et franche, même quand ça pique.", level=2), about=("user_2",), told_by=("user_2",), heard_by=("user_2",), origin=m.OWN_FORMED, knowledge_kind="opinion",
+        sensitivity=2, sources=talked or refs, replaces=first.seqs[0])])
     promises = await emit("memory", [
         m.PROMISE_NOTICED.draft(text=Content.of("Relire le programme du stream avec Adrien."), to="user_1", due=now + DAY, sources=refs),
         m.PROMISE_NOTICED.draft(text=Content.of("Préparer une première liste de sujets pour Adrien."), to="user_1", sources=refs),

@@ -5,7 +5,7 @@ les traverse : cette page les croise, lus aux faits au même instant, à sa mém
 ``contracts.memory``), au fil et au journal :
 
 - qui elle est pour elle : le lien, ce qu'elle ressent envers elle (et ce que son prompt lui en dit), la chaleur,
-  l'attachement, une rancune ;
+  l'attachement, une rancune ; puis ce qu'elle en pense, ses avis (ADR 0361), seulement s'il y en a ;
 - leur histoire : six mois de jours échangés, de la couleur de ce qu'elle ressentait en lui écrivant, les heures où
   la personne écrit, son rythme, qui ouvre leurs conversations, les étapes de leur lien ;
 - ce qu'elle sait d'elle : les moments de sa vie, ses croyances et leurs témoins, ses souvenirs, ce que la personne
@@ -63,7 +63,7 @@ from mika.app.handmade.exchanges import exchanges
 from mika.app.handmade.lists import Roles, drawn, listing
 from mika.app.handmade.person.common import LEVEL_FR, Who, share_person, state_slice
 from mika.app.handmade.person.files import files
-from mika.app.handmade.person.knowledge import SHOWN, circle, known, knows, persons, query, store
+from mika.app.handmade.person.knowledge import SHOWN, circle, known, knows, persons, query, store, thinks
 from mika.app.handmade.person.memory import memory
 from mika.app.handmade.rights import UNSHARE, retiring, share_consoles
 from mika.app.handmade.tabs import anchored
@@ -561,8 +561,8 @@ def tab_counts(look: Look, who: Who) -> dict[str, int]:
 
 #: chaque partie de la page, lue à part
 PARTS: tuple[tuple[str, Callable[[Look, Who], dict[str, Any]]], ...] = (
-    ("portrait", portrait), ("story", story), ("knows", knows), ("reads", reads), ("thread", thread),
-    ("pending", pending), ("circle", circle))
+    ("portrait", portrait), ("views", thinks), ("story", story), ("knows", knows), ("reads", reads),
+    ("thread", thread), ("pending", pending), ("circle", circle))
 
 
 class PersonOverview(Overview):

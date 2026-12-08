@@ -90,6 +90,10 @@
 .person-circle > li { align-content: start; }
 .person-circle-note { margin-top: 14px; max-width: 110ch; line-height: 1.5; }
 
+/* Ce qu'elle en pense (ADR 0361) : ses avis, en colonnes quand la carte est large ; une entrée plus courte que sa
+   voisine part du haut */
+.person-views > li { align-content: start; }
+
 /* ── Écrans plus étroits ──────────────────────────────────────────────── */
 @media (max-width: 1000px) {
   .person-story { grid-template-columns: minmax(0, 1fr); }

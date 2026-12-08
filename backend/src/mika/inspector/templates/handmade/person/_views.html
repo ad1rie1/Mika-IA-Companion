@@ -1,0 +1,34 @@
+{# Ses avis sur quelqu'un (ADR 0361), comme les lit ``app/handmade/person/knowledge.py::view_entries`` : la fiche d'une
+   personne qui lui parle (sa carte sous le ressenti) et celle de l'annuaire d'une personne qu'elle connaît seulement
+   (ADR 0359 : sa carte dans « Ce qu'elle en sait », le dernier en tête de la vue d'ensemble) les montrent pareil.
+   Son degré en étiquette — préliminaire ou forgé, jamais « secret » : ce n'est pas un silence qu'on lui a demandé —,
+   de quoi il est né, à qui elle l'a dit (une de ses répliques parmi ses sources) ou « pensé, jamais dit », sa
+   sensibilité, quand, la version qu'il a remplacée, et où lire son origine. ``mine`` : « son avis » en tête, là où
+   il se mêle à ce qu'elle sait. #}
+{% from "handmade/shared/macros.html" import people, failed %}
+{% macro view_entry(e, mine=False) -%}
+<li>
+  <p class="person-entry-tags">{% if mine %}<span class="now-tag info">son avis</span>{% endif %}{% if e.degree %}<span class="now-tag {{ e.degree_tone }}">{{ e.degree }}</span>{% endif %}</p>
+  <div class="person-entry-text">{{ e.text }}</div>
+  <div class="person-entry-foot">
+    <p class="person-entry-facts">{% if e.formed %}<span><span class="k">né de</span> leurs conversations</span>{% elif e.born %}<span><span class="k">né de ce qu'en dit</span> {{ people(e.born) }}</span>{% else %}<span><span class="k">né de</span> ce qu'on lui en a dit</span>{% endif %}<span>{% if e.said %}dit{% if e.said_to %} à {{ people(e.said_to) }}{% endif %}{% else %}pensé, jamais dit{% endif %}</span>{% if e.tag %}<span><span class="k">sensibilité</span> {{ e.tag }}</span>{% endif %}<span><span class="k">quand</span> <span class="when">{{ e.when }}</span></span></p>
+    {% if e.before %}<p class="person-entry-note">Avant : « {{ e.before.text }} »{% if e.before.degree %} — {{ e.before.degree }}{% endif %}, revu {{ e.before.when }}.</p>{% endif %}
+    <div class="person-entry-more"><a href="{{ e.origin }}">Voir l'origine →</a></div>
+  </div>
+</li>
+{%- endmacro %}
+{# La carte de la fiche d'une personne qui lui parle, en pleine largeur, ses avis en colonnes ; ``V`` : ce que lit
+   ``thinks`` (``None`` : sa lecture a échoué) ; rien quand elle n'en a aucun. #}
+{% macro views_card(V, title) %}
+{% if V is none %}
+<section class="now-card">{{ failed("ses avis") }}</section>
+{% elif V.entries %}
+<section class="now-card person-list" aria-labelledby="person-views-title">
+  <header class="now-card-head"><h2 id="person-views-title">{{ title }}</h2><span class="person-count now-num">{{ V.count }}</span></header>
+  <ul class="person-entries dense person-views">
+    {% for e in V.entries %}{{ view_entry(e) }}{% endfor %}
+  </ul>
+  {% if V.more %}<p class="now-muted now-after">et {{ V.more }} autre{{ 's' if V.more > 1 }}</p>{% endif %}
+</section>
+{% endif %}
+{% endmacro %}

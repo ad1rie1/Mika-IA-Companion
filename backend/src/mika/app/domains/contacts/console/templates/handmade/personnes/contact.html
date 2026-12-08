@@ -4,13 +4,14 @@
    l'onglet du même nom), où elle la voit, de qui c'est le contact (et à qui ce qu'elle en a lu se dit), ce qui
    l'identifie, ses derniers courriers lus. Une organisation : ses personnes, ce qu'elle en sait, ce qui l'identifie
    (et ses adresses sans personne derrière), de qui c'est le contact. Une personne qu'elle connaît seulement (``c.mind``,
-   ADR 0359) : ce qu'elle en sait (les trois plus récents de sa mémoire, puis ses profils et ce qu'elle a tiré de ses
-   messages s'il y en a), ses clés en une ligne chacune, où elle la voit, de qui c'est le contact, puis son entourage
+   ADR 0359) : ce qu'elle en sait (son dernier avis sur elle, « son avis », ADR 0361 ; les trois plus récents de sa
+   mémoire, puis ses profils et ce qu'elle a tiré de ses messages s'il y en a), ses clés en une ligne chacune, où elle la voit, de qui c'est le contact, puis son entourage
    en pleine largeur. Une fiche dont la mémoire mène à quelqu'un qui lui parle (``c.talks``) le dit en bandeau. #}
 {% import "handmade/personnes/_annuaire.html" as dir %}
 {% from "handmade/shared/macros.html" import bar %}
 {% from "handmade/personnes/_memoire.html" import entry %}
 {% from "handmade/person/_circle.html" import circle_card %}
+{% from "handmade/person/_views.html" import view_entry %}
 <div class="now-page person-overview">
 {% if c.talks %}<div class="fiche-alert" role="status"><p>Pour sa mémoire, c'est <b>{{ c.talks.name }}</b>, qui lui parle : la collecte n'a pas encore relié cette fiche à sa personne. Ce qu'elle en sait est sur sa fiche.</p><a class="btn" href="{{ c.talks.href }}">Ouvrir sa fiche</a></div>{% endif %}
 {% if c.alert %}<div class="fiche-alert" role="status"><p><b>« {{ c.alert.name }} »</b>{% if c.alert.said %} ({{ c.alert.said }}){% endif %} porte presque le même nom. La même personne ?</p><a class="btn" href="{{ c.alert.open }}">Voir le rapprochement</a></div>{% endif %}
@@ -84,7 +85,8 @@
   <div class="now-stack">
     <section class="now-card person-list" aria-labelledby="c-memory">
       <header class="now-card-head"><h2 id="c-memory">Ce qu'elle sait {{ c.of }}</h2>{% if c.memory_count %}<a class="now-more" href="{{ c.memory_href }}">{{ 'Les ' ~ c.memory_count ~ ' →' if c.memory_count > 1 else 'Tout →' }}</a>{% endif %}</header>
-      {% if c.memory %}<ul class="person-entries dense">
+      {% if c.memory or c.memory_view %}<ul class="person-entries dense">
+        {% if c.memory_view %}{{ view_entry(c.memory_view, mine=True) }}{% endif %}
         {% for e in c.memory %}{{ entry(e) }}{% endfor %}
       </ul>
       <p class="person-meta">Ce que sa mémoire en garde, sous toutes ses clés. Chaque élément reste à qui le lui a confié ou montré : réunir ses clés n'ouvre rien.</p>

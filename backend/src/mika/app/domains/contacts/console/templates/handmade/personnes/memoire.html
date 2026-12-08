@@ -1,18 +1,20 @@
 {# « Ce qu'elle en sait » d'une personne qu'elle connaît seulement (app/domains/contacts/console/known_fiche.py et
    knowing.py, ADR 0359) : ses chiffres (chaque sorte, puis combien chacun en a dit ou montré), ses souvenirs à
-   gauche, ce qu'elle croit et les moments de sa vie à droite — puis, s'il y en a, ses promesses et ce qu'elle a
-   menti —, chaque liste paginée à part ; puis, s'il y en a, ce qu'elle a tiré de ses derniers messages
-   (_savoir.html). #}
+   gauche ; à droite ce qu'elle en pense (ses avis, ADR 0361, s'il y en a : person/_views.html), ce qu'elle croit et
+   les moments de sa vie — puis, s'il y en a, ses promesses et ce qu'elle a menti —, chaque liste paginée à part ;
+   puis, s'il y en a, ce qu'elle a tiré de ses derniers messages (_savoir.html). #}
 {% from "handmade/personnes/_memoire.html" import entry %}
+{% from "handmade/person/_views.html" import view_entry %}
 {% from "handmade/personnes/_savoir.html" import notes_card %}
 {% from "_navigation.html" import pager as pages %}
 {% macro list_card(l) -%}
 <section class="now-card person-list" aria-label="{{ l.title }}">
   <header class="now-card-head"><h2>{{ l.title }}</h2><span class="person-count now-num">{{ l.count }}</span></header>
-  {% if l.entries %}<ul class="person-entries dense">
-    {% for e in l.entries %}{{ entry(e) }}{% endfor %}
+  {% if l.entries %}<ul class="person-entries dense{{ ' person-views' if l.views }}">
+    {% for e in l.entries %}{% if l.views %}{{ view_entry(e) }}{% else %}{{ entry(e) }}{% endif %}{% endfor %}
   </ul>{% else %}<p class="now-empty">Rien encore.</p>{% endif %}
   {% set p = l.pager or {} %}{% if p.prev or p.next or p.older or p.newer %}<div class="hm-pager">{{ pages(p) }}</div>{% endif %}
+  {% if l.note %}<p class="person-meta">{{ l.note }}</p>{% endif %}
 </section>
 {%- endmacro %}
 <div class="now-page person-tab">

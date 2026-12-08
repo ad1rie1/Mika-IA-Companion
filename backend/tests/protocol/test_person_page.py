@@ -615,3 +615,58 @@ def test_her_circle_leaves_out_a_tie_whose_belief_is_no_longer_held(world):  # n
     client.portal.call(replace_then_retell, old)
     assert tied_to(karim) == [old], "le graphe a repris le lien, sous la croyance remplacée"
     assert in_her_circle(client) == {"hugo"}
+
+
+def test_what_she_thinks_of_someone_who_talks_has_its_card_under_her_feeling(world):  # noqa: F811
+    """Ses avis sur quelqu'un qui lui parle (ADR 0361) : une carte « Ce qu'elle pense d'adrien », sous le bandeau du
+    ressenti, seulement s'il y en a. Chacun son degré — « forgé » quand ils se sont parlé (né de leurs conversations),
+    « préliminaire » né de ce qu'en dit Béa —, jamais « secret » ; « dit à adrien » quand une de ses répliques est
+    parmi ses sources, sinon « pensé, jamais dit » ; la version d'avant d'un avis revu. Ni l'un ni l'autre dans « Ce
+    qu'elle sait ». Avant, la fiche ne les montrait nulle part."""
+    client, live, _ = world
+    bootstrap(client)
+    chat(client, "salut ! je reviens d'un concert")
+    assert "Ce qu'elle pense" not in html.unescape(client.get(PAGE).text)  # sans avis, pas de carte
+    bea = client.portal.call(lambda: live.accounts.create("bea", "un-autre-mot-de-passe", operator=False)).handle
+    t = transcript_c.thread_table()
+    rows = client.portal.call(lambda: live.kernel.mind.store.query_mind(
+        select(t.c.id, t.c.role).where(t.c.person == "user_1").order_by(t.c.id)))
+    said = [int(i) for i, role in rows if role == "user"]
+    hers = [int(i) for i, role in rows if role == "assistant"]
+    assert said and hers
+
+    def view(text, origin, by, sources, **more):
+        closed = origin == memory_c.OWN_PRELIMINARY
+        level = 3 if closed else 2
+        return memory_c.BELIEVED.draft(text=Content.of(text, level=level), about=("user_1",), told_by=(by,),
+                                       heard_by=(by,), origin=origin, knowledge_kind="opinion", secret=closed,
+                                       sensitivity=level, sources=tuple(sources), **more)
+
+    async def go():
+        heard = await live.kernel.mind.append(
+            [view("Adrien a l'air distant, d'après Béa.", memory_c.OWN_PRELIMINARY, bea, ())],
+            emitter="memory", origin=Origin.GENESIS, correlation="test-avis")
+        await live.kernel.mind.append([
+            view("Je trouve Adrien chaleureux et drôle.", memory_c.OWN_FORMED, "user_1", (said[0], hers[0]),
+                 replaces=heard.seqs[0]),
+            view("Adrien travaille trop, d'après ce qu'en dit Béa.", memory_c.OWN_PRELIMINARY, bea, ())],
+            emitter="memory", origin=Origin.GENESIS, correlation="test-avis")
+    client.portal.call(go)
+    page = client.get(PAGE)
+    ConsoleHTML(page.text).check()
+    text = html.unescape(page.text)
+    assert text.index("Ce qu'elle ressent envers adrien") < text.index("Ce qu'elle pense d'adrien") \
+        < text.index("Leur histoire")
+    found = re.search(r'<ul class="person-entries dense person-views">(.*?)</ul>', text, re.S)
+    entries = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", li)).strip()
+               for li in re.findall(r"<li>(.*?)</li>", found.group(1), re.S)]
+    assert len(entries) == 2, entries  # le remplacé n'a pas d'entrée à lui
+    assert entries[0].startswith("préliminaire Adrien travaille trop"), entries
+    assert "né de ce qu'en dit bea" in entries[0] and "pensé, jamais dit" in entries[0]
+    assert entries[1].startswith("forgé Je trouve Adrien chaleureux"), entries
+    assert "né de leurs conversations" in entries[1] and "dit à adrien" in entries[1]
+    assert "sensibilité personnel" in entries[1]
+    assert "Avant : « Adrien a l'air distant, d'après Béa. » — préliminaire, revu" in entries[1]
+    assert '<span class="now-tag ok">forgé</span>' in found.group(1) and "secret" not in found.group(1)
+    knows = text[text.index('id="person-knows-title"'):]
+    assert "chaleureux" not in knows[:knows.index("</section>")] and "travaille trop" not in knows

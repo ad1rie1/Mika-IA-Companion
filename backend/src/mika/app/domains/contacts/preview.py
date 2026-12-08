@@ -5,7 +5,9 @@ sur WhatsApp, en tête-à-tête et dans le groupe « Famille » ; un SMS du num�
 (« Léa », « Maman »), une fiche reliée à Béa, et des rapprochements à valider. Maman est une personne qu'elle connaît
 seulement (ADR 0359) : sa fiche réunit son expéditeur et deux noms racontés, sa mémoire en garde quelque chose sous
 chacun, et « Maman » de Béa — une autre — en est tenue à part ; la fiche de Gilles tient aussi une clé de sa
-mémoire (le SMS de son numéro). Les noms, adresses et numéros sont inventés."""
+mémoire (le SMS de son numéro). Elle s'est fait deux avis préliminaires sur Maman (ADR 0361) : l'un sur ce qu'en dit
+adrien, qu'elle lui a dit ; l'autre sur ce qu'en dit Béa, pensé, jamais dit. Les noms, adresses et numéros sont
+inventés."""
 
 from __future__ import annotations
 
@@ -13,8 +15,11 @@ from collections.abc import Mapping
 from typing import Any
 from urllib.parse import quote
 
+from sqlalchemy import select
+
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
+from mika.contracts import transcript as transcript_c
 from mika.inspector.render import PREFIX
 from mika.kernel.clock import DAY, HOUR
 from mika.kernel.events import Content, Origin
@@ -36,6 +41,7 @@ from mika.ports.contacts import (
     Observation,
     Portrait,
 )
+from mika.vocab.privacy import Sensitivity
 
 GILLES = "8:orgid:7c2e41d0-5b8a-4f0e-9d21-3a6e0c1f91ab"
 DOMINIQUE = "8:orgid:51aa09e2-3c44-4d1b-8f02-77e1c0d4a6b1"
@@ -156,7 +162,7 @@ def directory(live: Any, now: int, adrien: str, bea: str) -> list[str]:
     return urls
 
 
-__all__ = ["directory"]
+__all__ = ["directory", "own_view", "thread_of"]
 
 
 async def preview(live: Any, now: int, people: Mapping[str, str]) -> list[str]:
@@ -175,9 +181,29 @@ async def preview(live: Any, now: int, people: Mapping[str, str]) -> list[str]:
     return urls
 
 
+def thread_of(live: Any, handle: str) -> tuple[list[int], list[int]]:
+    """Le fil de l'aperçu avec cette personne : ses messages, puis les répliques d'elle, dans l'ordre (leurs numéros :
+    les sources d'un élément de sa mémoire)."""
+    t = transcript_c.thread_table()
+    rows = live.kernel.mind.store.query_mind(select(t.c.id, t.c.role).where(t.c.person == handle).order_by(t.c.id))
+    return [int(i) for i, role in rows if role == "user"], [int(i) for i, role in rows if role == "assistant"]
+
+
+def own_view(text: str, judged: str, born_of: str, sources: tuple[int, ...], **more: Any) -> Any:
+    """Un avis à elle sur ``judged`` (ADR 0361) : préliminaire par défaut — né de ce qu'en dit ``born_of``, son
+    secret, une confidence ; forgé (``origin=OWN_FORMED``) — personnel, né de leurs conversations."""
+    formed = more.get("origin") == memory_c.OWN_FORMED
+    level = int(Sensitivity.PERSONAL if formed else Sensitivity.CONFIDENCE)
+    fields: dict[str, Any] = {
+        "text": Content.of(text, level=level), "about": (judged,), "told_by": (born_of,), "heard_by": (born_of,),
+        "origin": memory_c.OWN_PRELIMINARY, "knowledge_kind": "opinion", "secret": not formed, "sensitivity": level,
+        "sources": sources}
+    return memory_c.BELIEVED.draft(**{**fields, **more})
+
+
 async def remembered(live: Any, now: int, adrien: str, bea: str) -> None:
-    """Ce que sa mémoire garde de Maman, sous ses trois clés, son entourage et ce qu'elle en a menti ; les liaisons de
-    ses clés ; ce qu'elle garde de la mère de Béa, tenue à part, et du SMS de Gilles."""
+    """Ce que sa mémoire garde de Maman, sous ses trois clés, son entourage, ce qu'elle en a menti et ce qu'elle en
+    pense ; les liaisons de ses clés ; ce qu'elle garde de la mère de Béa, tenue à part, et du SMS de Gilles."""
     mind = live.kernel.mind
 
     async def emit(owner: str, drafts: list[Any]) -> None:
@@ -217,3 +243,12 @@ async def remembered(live: Any, now: int, adrien: str, bea: str) -> None:
                                 relations=(memory_c.Relation(subject=adrien, other=TOLD_MAMAN, kind="family",
                                                              status="active"),)),
     ])
+    # ce qu'elle en pense (ADR 0361) : deux avis préliminaires — sur ce qu'en dit adrien, et une de ses répliques à
+    # adrien parmi ses sources (« dit à adrien ») ; sur ce qu'en dit Béa, sans réplique (« pensé, jamais dit »)
+    said, hers = thread_of(live, adrien)
+    told, _replies = thread_of(live, bea)
+    await emit(memory_c.OWNER, [
+        own_view("Je trouve Maman attachante : elle s'inquiète pour adrien dès qu'il ne répond pas le soir.",
+                 TOLD_MAMAN, adrien, (*said[-1:], *hers[-1:])),
+        own_view("D'après Béa, Maman veut tout régenter ; je me ferai mon idée en la connaissant.", TOLD_MOTHER, bea,
+                 tuple(told[-1:]))])

@@ -9,7 +9,7 @@ est sa page.
 | Adresses | `/admin/personnes` (Vue d'ensemble), `/admin/personnes/<onglet>` ; `/admin/fiche/person/<clé>`, `/admin/fiche/contact/contact:<n°>` |
 | Dessin | `app/handmade/tabs/people.py` (Vue d'ensemble, Liens, Présents) ; l'Annuaire `app/domains/contacts/console/tabs.py` sur `directory.py` ; la fiche d'une personne `app/handmade/person/` et les parts des domaines (`PersonPart`) ; la fiche d'un contact `app/domains/contacts/console/subject.py` (`known_fiche.py` : une personne connue) |
 | Moteur | `docs/moteur/facultes/identity.md`, `docs/moteur/facultes/social.md`, `docs/moteur/facultes/presence.md`, `docs/moteur/plugins/contacts.md` |
-| Décisions | 0106, 0179, 0185, 0186, 0188, 0192, 0204, 0205, 0210, 0241, 0298, 0310, 0329, 0357, 0358, 0359 |
+| Décisions | 0106, 0179, 0185, 0186, 0188, 0192, 0204, 0205, 0210, 0241, 0298, 0310, 0329, 0357, 0358, 0359, 0361 |
 
 ## Les règles à ne pas casser
 
@@ -45,6 +45,12 @@ est sa page.
   phrase relie à la personne et la sorte du lien, dessous ses mots, tous ceux qui l'ont dite et où la lire ;
   famille et couple d'abord, puis le dernier dit, douze entrées au plus. Une croyance qui s'y montre ne se répète
   pas dans « Ce qu'elle croit ».
+- **Ce qu'elle en pense** (ADR 0361) : ses avis sur la personne, sous le ressenti, seulement s'il y en a ; jamais dans
+  « Ce qu'elle sait ». Un avis se dit par son degré, préliminaire ou forgé, jamais « secret » (ce n'est pas un silence
+  qu'on lui a demandé) : de quoi il est né (« ce qu'en dit » qui l'a fait naître, ou leurs conversations), « dit à »
+  qui quand une de ses répliques est parmi ses sources (lu au fil), sinon « pensé, jamais dit », sa sensibilité, la
+  version qu'il a remplacée (lue au grand livre de sa mémoire). La fiche de l'annuaire d'une personne qu'elle connaît
+  seulement les montre pareil (`app/handmade/person/knowledge.py`, `templates/handmade/person/_views.html`).
 - **Échanges** (`app/handmade/exchanges.py`, ADR 0241) : une conversation à la fois, la leur ou un fil de travail du
   mode pro (`?travail=<fil>`).
 - **Fichiers** (`app/handmade/person/files.py`, ADR 0179) : ce qu'elle a reçu d'elle (ADR 0106) et ce qu'elle lui a
@@ -89,7 +95,8 @@ est sa page.
   journal garde quelque chose (`known.py`). Sa personne du registre est la racine de sa clé la mieux rangée ; une
   clé qui mène ailleurs est « tenue à part ». Si la racine lui parle (la collecte n'est pas repassée), un bandeau le
   dit et renvoie à sa fiche, sans sa mémoire.
-- **Vue d'ensemble** : « dans sa mémoire » dans l'en-tête ; les trois éléments les plus récents de sa mémoire, sous
+- **Vue d'ensemble** : « dans sa mémoire » dans l'en-tête ; son dernier avis (« son avis »), puis les trois éléments
+  les plus récents de sa mémoire, sous
   toutes les clés de la racine (« sous », « montré par » qui avait le téléphone et « dit par » les autres, chacun à
   son mot, la mise en garde du téléphone) ; ses
   profils et ses faits s'il y en a ; ses clés en une ligne chacune, où elle la voit, de qui c'est le contact ; son
@@ -100,7 +107,8 @@ est sa page.
   « Relier de nouveau » (`identity.reunir`) rend une clé détachée restée libre à celle dont on l'a détachée. Sur la
   fiche de quelqu'un qui lui parle, « Détacher » ne se pose que sur une clé que le registre range sous elle.
 - **Ce qu'elle en sait** (`knowing.py`) : souvenirs, croyances et moments de sa vie, actifs, paginés par carte, et
-  combien chacun en a dit ou montré ; « Ses promesses » et « Ce qu'elle a menti », seulement s'il y en a, hors de
+  combien chacun en a dit ou montré ; « Ce qu'elle en pense », ses avis, en tête de la colonne de droite s'il y en a :
+  ils comptent dans sa mémoire, jamais dans ce que chacun lui en a dit ; « Ses promesses » et « Ce qu'elle a menti », seulement s'il y en a, hors de
   ses chiffres ; puis les faits tirés de ses messages, s'il y en a. Une page relit sa personne et sa mémoire une
   fois (`known.memo`), pour tous ses crochets.
 - **« C'est la même personne que… »** (`same.py`) : le panneau de la barre de titre (`Overview.panel`), à la place

@@ -13,9 +13,12 @@ import re
 from types import SimpleNamespace
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
+from sqlalchemy import select
+
 from mika.app.domains.contacts.console.known import elsewhere, known_of
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
+from mika.contracts import transcript as transcript_c
 from mika.kernel.clock import DAY
 from mika.kernel.events import Content
 from mika.plugins.contacts.inspect import held_keys, shown_of
@@ -471,5 +474,70 @@ def test_each_teller_has_his_word(world):  # noqa: F811
     assert "montré par adrien" in mine and "confié par" not in person
 
 
+def thread_of(client, live, handle: str) -> tuple[list[int], list[int]]:
+    """Le fil avec cette personne : ses messages, puis les répliques d'elle (leurs numéros)."""
+    t = transcript_c.thread_table()
+    rows = client.portal.call(lambda: live.kernel.mind.store.query_mind(
+        select(t.c.id, t.c.role).where(t.c.person == handle).order_by(t.c.id)))
+    return [int(i) for i, role in rows if role == "user"], [int(i) for i, role in rows if role == "assistant"]
+
+
+def own_view(text: str, about: str, born_of: str, sources, **more):
+    """Son avis préliminaire sur ``about`` (ADR 0361) : né de ce qu'en dit ``born_of``, son secret, une confidence."""
+    return memory_c.BELIEVED.draft(text=Content.of(text, level=3), about=(about,), told_by=(born_of,),
+                                   heard_by=(born_of,), origin=memory_c.OWN_PRELIMINARY, knowledge_kind="opinion",
+                                   secret=True, sensitivity=3, sources=tuple(sources), **more)
+
+
+def card(page: str, title: str) -> str:
+    """La carte de ce titre, telle qu'elle est dessinée."""
+    start = page.index(f'aria-label="{title}"')
+    return page[start:page.index("</section>", start)]
+
+
+def test_what_she_thinks_of_her_has_its_card_and_leads_her_overview(world):  # noqa: F811
+    """Ses avis sur Maman (ADR 0361) : « Ce qu'elle en pense », en tête de la colonne de droite de « Ce qu'elle en
+    sait », compté à part (« 2 avis ») et jamais dans ce que chacun lui a dit ; chacun son degré (« préliminaire »),
+    jamais « secret », de quoi il est né, « dit à » qui ou « pensé, jamais dit » (une de ses répliques parmi ses
+    sources), sa sensibilité, et la version qu'il a remplacée. Le dernier en tête de la vue d'ensemble, « son avis »,
+    et compté dans sa mémoire. Avant, ses avis n'étaient nulle part sur sa fiche."""
+    client, live, _ = world
+    ids = seed(client, live)
+    said, hers = thread_of(client, live, ADRIEN)
+    assert said and hers
+    first = append(client, live, [own_view("Maman a l'air sévère, d'après adrien.", TOLD_MUM, ADRIEN, said[:1])],
+                   memory_c.OWNER, "avis")[0]
+    append(client, live, [
+        own_view("Je trouve Maman attachante : elle s'inquiète pour adrien le soir.", TOLD_MUM, ADRIEN,
+                 (said[0], hers[0]), replaces=first),
+        own_view("Maman veut tout régenter, d'après ce qu'en dit adrien.", MOTHER, ADRIEN, said[:1]),
+    ], memory_c.OWNER, "avis")
+    known = drawn(client, fiche(ids["mum"], "savoir"))
+    counts = _text(re.search(r'<ul class="person-counts">(.*?)</ul>', known, re.S).group(1))
+    assert "1 croyance 2 avis 1 moment de sa vie" in counts, counts
+    assert "1 dit par adrien" in counts and "dits par adrien" not in counts  # son avis n'est pas ce qu'on lui a dit
+    # la colonne de droite : ses avis d'abord, puis ce qu'elle croit
+    assert known.index("Ses souvenirs") < known.index("Ce qu'elle en pense") < known.index("Ce qu'elle croit")
+    views = card(known, "Ce qu'elle en pense")
+    assert "régenter" in views and "attachante" in views and "régenter" not in card(known, "Ce qu'elle croit")
+    assert views.count('<span class="now-tag far">préliminaire</span>') == 2 and "secret" not in views
+    entries = [_text(li) for li in re.findall(r"<li>(.*?)</li>", views, re.S)]
+    fond = next(e for e in entries if "attachante" in e)
+    assert "né de ce qu'en dit adrien" in fond and "dit à adrien" in fond and "jamais dit" not in fond
+    assert "sensibilité confidence" in fond and "Voir l'origine" in fond
+    assert "Avant : « Maman a l'air sévère, d'après adrien. » — préliminaire, revu" in fond
+    bossy = next(e for e in entries if "régenter" in e)
+    assert "pensé, jamais dit" in bossy and "dit à" not in bossy and "Avant" not in bossy
+    assert "jamais à Maman" in views  # sa règle, en une phrase sous la carte
+    # la vue d'ensemble : le dernier en tête de ce qu'elle sait, « son avis » ; il compte dans sa mémoire
+    page = drawn(client, fiche(ids["mum"]))
+    memory = page[page.index('id="c-memory"'):]
+    memory = memory[:memory.index("</section>")]
+    head = _text(re.findall(r"<li>(.*?)</li>", memory, re.S)[0])
+    assert head.startswith("son avis préliminaire") and "régenter" in head, head
+    assert "attachante" not in memory  # un seul avis en tête, le dernier
+    assert '<span class="now-num">5</span>dans sa mémoire' in page and "Les 5 →" in page
+
+
 def _text(page: str) -> str:
-    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", page)))
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", page))).strip()

@@ -3,6 +3,7 @@
    « montré par » qui avait le téléphone, « dit par » les autres, ADR 0120). Aucun style en ligne (CSP). #}
 {% from "handmade/shared/macros.html" import bar, people, failed %}
 {% from "handmade/person/_circle.html" import circle_card %}
+{% from "handmade/person/_views.html" import views_card %}
 <span hidden data-now-stamp>{{ now.stamp }}</span>
 {% set name = now.name %}
 
@@ -38,6 +39,9 @@
 {% else %}
 <section class="now-hero">{{ failed("ce qu'elle ressent") }}</section>
 {% endif %}
+
+{# ── Ce qu'elle en pense : ses avis (ADR 0361), en pleine largeur, seulement s'il y en a ── #}
+{{ views_card(now.views, "Ce qu'elle pense " ~ now.of) }}
 
 {# ── Leur histoire ───────────────────────────────────────────────────────── #}
 <section class="now-card" aria-labelledby="person-story-title">
