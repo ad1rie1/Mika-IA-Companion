@@ -246,6 +246,11 @@ class AttentionParams(BaseModel):
         help="Ce que garde cette jalousie à chaque cran de leur lien (son intensité en est multipliée), de 0 "
              "(jamais) à 1 (entière) : une connaissance la pique moins qu'une amie.")] = {
         social_c.STRANGER: 0.0, social_c.ACQUAINTANCE: 0.5, social_c.FRIEND: 1.0, social_c.CLOSE: 1.0}
+    envy_after_us: Annotated[int, Knob(
+        label="Jalousie ailleurs : pas avant", group="Révision, manque, blocage", lo=0, hi=DAY,
+        help="Ce qu'elle voit passer dans les comptes qu'on lui a confiés (Teams, un mail) ne la pique que si la "
+             "personne écrit aux autres au moins ce délai après son dernier message à elle : on peut lui parler "
+             "tout en travaillant, ce n'est pas l'ignorer (ADR 0365).")] = 30 * MINUTE
     broken_promise_felt: Annotated[float, Knob(
         label="Promesse non tenue : la gêne ressentie", group="Promesses", lo=0.0, hi=1.0, step=0.05,
         help="Ce qu'elle ressent (de la gêne, pour elle et envers la personne) quand une promesse passe son échéance "
@@ -549,6 +554,10 @@ class Exchange:
     seen_at: int = 0
     #: la dernière fois qu'elle a été jalouse de ce silence-là (la personne écrivait aux autres ; ADR 0100)
     envied_at: int = 0
+    #: le dernier message que la personne a écrit aux autres, vu ailleurs (Teams, un mail ; ADR 0365), pendant que
+    #: son dernier message à elle attend, et d'où elle l'a vu
+    elsewhere_at: int = 0
+    elsewhere_from: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -641,8 +650,9 @@ def derive(t: Temperament, overrides: Any = None) -> AttentionParams:
 
 # 15 : la jalousie d'un silence (``Exchange.envied_at``, ADR 0100)
 # 16 : un remords ou un mensonge en attente n'empêche plus la pensée de l'échange (issue #651)
+# 17 : ce que la personne écrit aux autres, vu ailleurs (``Exchange.elsewhere_at``, ADR 0365)
 ATTENTION = Faculty("attention", state=AttentionState, init=lambda p: AttentionState(), params=AttentionParams,
-                    derive=derive, state_version=16)
+                    derive=derive, state_version=17)
 #: les manques dont on retient la dernière pensée (les plus récents)
 MISSING_KEPT = 64
 #: les souvenirs revenus retenus (un même souvenir ne revient pas tant qu'il y est)
@@ -1475,6 +1485,28 @@ def _envied_felt(e, cx) -> list[Appraisal]:
     d = e.data
     return [Appraisal(Emotion.JEALOUS, d.intensity, reason=causes.ENVIED, relational=True),
             Appraisal(Emotion.JEALOUS, d.intensity, toward=d.person, reason=causes.ENVIED, relational=True)]
+
+
+@ATTENTION.reducer(shapes=[c.WroteElsewhere])
+def _wrote_elsewhere(s: AttentionState, e, cx) -> AttentionState:
+    """Une source a vu la personne écrire aux autres (ADR 0365) : retenu seulement si son dernier message à elle
+    attend encore et que la personne a écrit après lui — l'heure bornée à l'arrivée. La veille en tire la
+    jalousie."""
+    d = e.data
+    ex = s.exchanges.get(d.person)
+    wrote = min(d.wrote_at, e.at)
+    if ex is None or not ex.unanswered or wrote <= max(ex.last_out, ex.elsewhere_at):
+        return s
+    return replace(s, exchanges=s.exchanges.set(d.person, replace(ex, elsewhere_at=wrote, elsewhere_from=d.source)))
+
+
+def envied_elsewhere(s: AttentionState, p: Any) -> list[str]:
+    """Les personnes dont elle attend la réponse et qu'elle a vues écrire aux autres un moment après son dernier
+    message (``envy_after_us``), pas encore jalousée pour cette attente : ni quand son application dit qu'elle n'a
+    pas lu ce message (ADR 0365)."""
+    return sorted(person for person, ex in s.exchanges.items()
+                  if ex.unanswered and ex.elsewhere_at >= ex.last_out + max(1, p.envy_after_us)
+                  and ex.envied_at < ex.last_out and not 0 < ex.seen_upto < ex.initiative_seq)
 
 
 def envy(s: AttentionState, person: str, closeness: str, weight: float, p: Any) -> float:

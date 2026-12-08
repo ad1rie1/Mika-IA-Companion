@@ -40,6 +40,7 @@ from mika.faculties.attention.faculty import (
     Pending,
     awaiting,
     due_at,
+    envied_elsewhere,
     envy,
     habituation,
     params,
@@ -314,7 +315,7 @@ def alone_due(state: AttentionState, p: Any, frame: Frame | None = None) -> int 
                                                memory_c.PROMISE_RESOLVED, goals_c.GOAL_CLOSED,
                                                projects_c.OBJECTIVE_CLOSED, others_c.READ,
                                                *c.ALL, *body_c.ALL, *presence_c.ALL],
-                   wake_on_shapes=[c.Signal],
+                   wake_on_shapes=[c.Signal, c.WroteElsewhere],
                    catch_up=CatchUp.ONCE, max_quantum_s=1800, priority=30)
 class Watch:
     def __init__(self) -> None:
@@ -374,6 +375,7 @@ class Watch:
         if awake and alone is not None and alone <= frame.now:
             drafts.append(self._alone(state, frame, p))
         if awake:
+            drafts += seen_elsewhere(state, frame, p)
             pending = {q.person for q in state.pending if q.origin == c.UNANSWERED}
             for due, person in left_hanging(state, p, here(frame)):
                 if due <= frame.now and person not in pending:
@@ -601,6 +603,19 @@ def _elsewhere(state: AttentionState, frame: Frame, ev: Any, ports: Any) -> list
     felt = envy(state, person, frame.get(social_c.CLOSENESS(person)), frame.get(social_c.WEIGHT(person)),
                 params(frame.env.params_of("attention", frame.root)))
     return [c.ENVIED.draft(person=person, intensity=felt)] if felt > 0 else []
+
+
+def seen_elsewhere(state: AttentionState, frame: Frame, p: Any) -> list[Draft[Any]]:
+    """Quelqu'un dont elle attend la réponse écrit aux autres là où elle le voit passer (Teams, un mail ; ADR 0365) :
+    la même jalousie qu'en salon, une fois par attente, au cran de leur lien. Ni ce qui est écrit, ni à qui."""
+    out: list[Draft[Any]] = []
+    for person in envied_elsewhere(state, p):
+        ex = state.exchanges[person]
+        felt = envy(state, person, frame.get(social_c.CLOSENESS(person)), frame.get(social_c.WEIGHT(person)), p)
+        if felt > 0:
+            out.append(c.ENVIED.draft(person=person, intensity=felt, source=ex.elsewhere_from,
+                                      dedupe_key=f"jalousie:{person}:{ex.last_out}"))
+    return out
 
 
 def _subject(text: str) -> str:

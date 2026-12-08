@@ -171,6 +171,20 @@ class Envied(Payload):
 
     person: str
     intensity: float
+    #: d'où elle l'a vu (``WroteElsewhere.source`` : « teams », « email ») ; vide : un salon où elle est
+    source: str = ""
+
+
+class WroteElsewhere(Payload):
+    """La forme commune de ce qu'une source voit passer : quelqu'un a écrit aux autres, sans s'adresser à elle (un
+    message Teams, un mail ; ADR 0365). Qui, et quand : ni ce qui est écrit, ni à qui. Une source déclare son propre
+    événement public dont la charge utile dérive de celle-ci, avec la personne pour sujet (``subjects=("person",)``) ;
+    l'attention les remarque tous sans connaître aucune source. Jamais un ``Signal`` : rien n'en devient une pensée
+    citée. La source garantit que la personne a écrit elle-même (pas un brouillon de Mika, pas un message à Mika)."""
+
+    person: str  # sa clé, résolue par la source quand elle l'a vu
+    wrote_at: int  # l'heure de son dernier message (l'attention la borne à l'arrivée)
+    source: str  # « teams », « email » : la console le dit
 
 
 class DigestedThought(Payload):

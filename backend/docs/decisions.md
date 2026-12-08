@@ -85,6 +85,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0360 — Le moment d'un proche est aussi un moment de la vie de qui le raconte ; pas celui de quelqu'un de plus loin
 - 0361 — Ce qu'elle pense des gens est à elle, et lui revient quand on les nomme
 - 0362 — Ce qu'un tiers lui apprend de dur sur quelqu'un lui donne envie de prendre de ses nouvelles
+- 0365 — Ce qu'elle voit passer ailleurs peut la rendre jalouse
 
 ## Identité et divulgation
 

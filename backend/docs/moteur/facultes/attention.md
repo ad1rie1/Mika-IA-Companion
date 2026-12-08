@@ -7,7 +7,7 @@ Les signaux remarqués (habituation, dosage), ses pensées, ce qu'elle attend de
 | Faculté | `faculties/attention/` |
 | Contrat | `contracts/attention.py` |
 | Outil | `attention_thoughts` |
-| Décisions | 0043, 0046, 0053, 0058, 0076, 0086, 0098, 0100, 0150, 0154 |
+| Décisions | 0043, 0046, 0053, 0058, 0076, 0086, 0098, 0100, 0150, 0154, 0365 |
 
 ## Les règles à ne pas casser
 
@@ -26,4 +26,7 @@ Les signaux remarqués (habituation, dosage), ses pensées, ce qu'elle attend de
 - Le moment qui approche le plus, d'une personne qui compte ou du monde, se ressent une fois par jour : espoir ou
   inquiétude (`attention.anticipated`).
 - La jalousie : quelqu'un qu'elle attend et qui écrit aux autres la pique (`attention.envied`, ADR 0100), au cran de
-  leur lien, comme le remords et l'envie de reparler d'un bel échange (ADR 0150).
+  leur lien, comme le remords et l'envie de reparler d'un bel échange (ADR 0150). Dans un salon où elle est, ou vu
+  passer ailleurs : une source (Teams, le courrier) déclare un événement public de la forme `WroteElsewhere` (qui,
+  quand ; jamais quoi ni à qui), et la veille ne s'en pique qu'un moment après son dernier message, une fois par
+  attente (ADR 0365).
