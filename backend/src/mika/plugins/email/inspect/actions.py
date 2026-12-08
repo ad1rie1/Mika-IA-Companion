@@ -15,6 +15,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, Field, ValidationError
 
 from mika.contracts import email as c
+from mika.contracts import identity as identity_c
 from mika.kernel import forms
 from mika.kernel.events import Content
 from mika.kernel.forms import Knob
@@ -46,6 +47,8 @@ from mika.ports.mail import (
     whole,
 )
 from mika.ports.preprocess import inert
+from mika.vocab.access import SELF
+from mika.vocab.people import is_identifiable
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
 
@@ -205,18 +208,32 @@ async def _send(frame: Frame, ctx: Any, args: Any, *, account: str = "", reply_t
                          in_reply_to=reply_to, account=gone.account if gone is not None else account,
                          about=tuple(h for h in (c.address_handle(first),) if h), dedupe_key=f"sent:{mail_id}",
                          refused=refused)
+    wrote = _wrote(frame, port, ctx.by, mail_id, (args.to, args.cc, args.bcc))
     joined = f", avec {len(files)} pièce{'s' if len(files) > 1 else ''} jointe{'s' if len(files) > 1 else ''}" if files else ""
     go = Ref.subject("mail", mail_key(mail_id), clip(args.subject))
     hidden_said = f" Copie cachée refusée par le serveur d'envoi, non parvenue : {whole(', '.join(hidden), 300)}." \
         if hidden else ""
     if refused:
-        return Done(drafts=(draft,), tone="warn", go=go,
+        return Done(drafts=(draft, *wrote), tone="warn", go=go,
                     message=f"Envoyé, mais le serveur d'envoi l'a refusé pour {whole(', '.join(refused), 300)} : il ne "
                             f"leur est pas parvenu. Parti pour les autres{joined}. Elle le sait.{hidden_said}")
     if hidden:
-        return Done(drafts=(draft,), tone="warn", go=go,
+        return Done(drafts=(draft, *wrote), tone="warn", go=go,
                     message=f"Envoyé à {whole(args.to, 300)}{joined}. Elle le sait.{hidden_said}")
-    return Done(drafts=(draft,), message=f"Envoyé à {whole(args.to, 300)}{joined}. Elle le sait.", go=go)
+    return Done(drafts=(draft, *wrote), message=f"Envoyé à {whole(args.to, 300)}{joined}. Elle le sait.", go=go)
+
+
+def _wrote(frame: Frame, port: Any, by: str, mail_id: str, recipients: Sequence[str]) -> tuple[Any, ...]:
+    """Pour son attention (ADR 0365) : la personne qui a écrit ce mail aux autres — celle qui l'a écrit, jamais la
+    propriétaire de la boîte —, à l'heure de l'envoi. Rien s'il va aussi à l'une de ses boîtes à elle : c'est aussi à
+    elle qu'il est écrit."""
+    person = frame.get(identity_c.PERSON(by)) if by and is_identifiable(by) else ""
+    hers = {a.address.lower() for a in port.accounts() if a.owner == SELF and a.address}
+    to = {address for field in recipients for _name, address in addresses(field or "")}
+    if not person or to & hers:
+        return ()
+    return (c.WROTE.draft(person=str(person), wrote_at=frame.now, source="email",
+                          dedupe_key=f"email-ailleurs:{mail_id}"),)
 
 
 def _write_fields(s: EmailState, frame: Frame, key: str, fixed: Any, ports: Any = None) -> list[Any]:
@@ -227,7 +244,7 @@ def _write_fields(s: EmailState, frame: Frame, key: str, fixed: Any, ports: Any 
             for f in forms.describe(WriteArgs)]
 
 
-@EMAIL.action("ecrire", title=WRITE_TITLE, args=WriteArgs, emits=[c.SENT], section=SECTION, order=10,
+@EMAIL.action("ecrire", title=WRITE_TITLE, args=WriteArgs, emits=[c.SENT, c.WROTE], section=SECTION, order=10,
               fields=_write_fields, description="Il part de sa boîte tout de suite ; elle le saura.",
               confirm="Envoyer ce mail depuis sa boîte ?")
 async def _write(s: EmailState, frame: Frame, args: Any, ctx: Any) -> Done:
@@ -239,7 +256,7 @@ async def _write(s: EmailState, frame: Frame, args: Any, ctx: Any) -> Done:
     return await _send(frame, ctx, model, account=model.account or "")
 
 
-@EMAIL.action("repondre", title="Répondre", args=ReplyArgs, emits=[c.SENT],
+@EMAIL.action("repondre", title="Répondre", args=ReplyArgs, emits=[c.SENT, c.WROTE],
               description="La réponse part de sa boîte tout de suite ; elle le saura. Ses brouillons qui attendaient "
                           "pour ce mail sont refusés : rien ne part deux fois.",
               confirm="Envoyer cette réponse depuis sa boîte ?")
@@ -262,7 +279,7 @@ async def _reply(s: EmailState, frame: Frame, args: ReplyArgs, ctx: Any) -> Done
                                message=f"{done.message} Son brouillon pour ce mail ne partira pas.")
 
 
-@EMAIL.action("transferer", title="Transférer", args=ForwardArgs, emits=[c.SENT],
+@EMAIL.action("transferer", title="Transférer", args=ForwardArgs, emits=[c.SENT, c.WROTE],
               description="Envoie le message complet depuis son compte d'origine, avec ses pièces jointes si choisies.",
               confirm="Transférer ce message aux destinataires indiqués ?")
 async def _forward(s: EmailState, frame: Frame, args: ForwardArgs, ctx: Any) -> Done:

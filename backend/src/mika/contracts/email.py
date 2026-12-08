@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from mika.contracts.attention import Signal
+from mika.contracts.attention import Signal, WroteElsewhere
 from mika.kernel.events import Content, Payload, event_type
 from mika.kernel.facts import FactFamily, FactKey
 from mika.ports.sql import HANDLE_MAX, fit
@@ -95,12 +95,19 @@ class DraftAsked(Payload):
     about: tuple[str, ...] = ()
 
 
+class MailWrote(WroteElsewhere):
+    """Une personne a écrit un mail aux autres depuis le client de Mika (le web, la console ; ADR 0365) : qui, et
+    quand — ni quoi, ni à qui. Ni un brouillon d'elle, ni ce qui part d'un autre client (« Envoyés » n'est pas
+    relevé), ni un mail qui va aussi à l'une de ses boîtes à elle."""
+
+
 NOTICED = event_type("email.noticed", OWNER, MailNoticed, public=True, content=("summary", "gist"),
                      subjects=("about",))
 SENT = event_type("email.sent", OWNER, MailSent, public=True, content=("summary",), subjects=("about",))
 DRAFT_ASKED = event_type("email.draft_asked", OWNER, DraftAsked, public=True, content=("instruction",),
                          subjects=("about",))
-ALL = (NOTICED, SENT, DRAFT_ASKED)
+WROTE = event_type("email.wrote_elsewhere", OWNER, MailWrote, public=True, subjects=("person",))
+ALL = (NOTICED, SENT, DRAFT_ASKED, WROTE)
 #: la sorte du signal d'un mail écrit par un opérateur
 SENT_KIND = "sent_by_operator"
 

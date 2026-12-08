@@ -10,7 +10,7 @@ des réponses et envoie.
 | Adaptateur | `adapters/mail/` (IMAP/SMTP, le cache, `oauth.py`, `idle.py`) |
 | Domaine | `app/domains/mail/` (réglages, console, API par personne) |
 | Protocole | `docs/protocole-moi.md` (§ 3) |
-| Décisions | 0027, 0037, 0106, 0132, 0147, 0153, 0166, 0168, 0171, 0172, 0175, 0185, 0214, 0238, 0240, 0243, 0247, 0248, 0249, 0266, 0302, 0308, 0318, 0335, 0339 |
+| Décisions | 0027, 0037, 0106, 0132, 0147, 0153, 0166, 0168, 0171, 0172, 0175, 0185, 0214, 0238, 0240, 0243, 0247, 0248, 0249, 0266, 0302, 0308, 0318, 0335, 0339, 0365 |
 
 ## Les règles à ne pas casser
 
@@ -112,6 +112,10 @@ des réponses et envoie.
   autres, et elle sait chez qui il n'est pas arrivé. Une copie cachée refusée n'est dite qu'à qui envoie, une fois ;
   refusé par tous ses destinataires visibles, rien ne part. Une entrée qui n'est pas une adresse est refusée en la nommant, jamais
   écartée ; un champ porte au plus cent adresses, jamais coupées.
+- Un mail qu'une personne écrit aux autres depuis son client (le web, la console) se dit à son attention
+  (`email.wrote_elsewhere`, la forme `WroteElsewhere` : qui l'a écrit, quand ; ADR 0365), sauf s'il va aussi à
+  l'une de ses boîtes à elle. Ses brouillons à elle n'en font pas, et ce qui part d'un autre client ne se voit pas :
+  « Envoyés » n'est pas relevé.
 
 ## Dans la console (ADR 0175)
 
