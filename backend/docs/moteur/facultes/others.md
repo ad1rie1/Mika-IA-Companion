@@ -8,7 +8,7 @@ l'inquiétude, et les motifs d'initiative qui en naissent.
 | Faculté | `faculties/others/` (les motifs dans `initiative.py`) |
 | Contrat | `contracts/others.py` |
 | Banc | `tools/banc_lecture/` mesure la lecture de la personne |
-| Décisions | 0028, 0035, 0043, 0046, 0052, 0054, 0093, 0094, 0150, 0154 |
+| Décisions | 0028, 0035, 0043, 0046, 0052, 0054, 0093, 0094, 0150, 0154, 0360 |
 
 ## Les règles à ne pas casser
 
@@ -23,7 +23,8 @@ l'inquiétude, et les motifs d'initiative qui en naissent.
 - L'inquiétude, née aussi de sa propre réponse, la pousse à prendre des nouvelles (`others.check_in_at`).
 - Les motifs : prendre des nouvelles (`check_in`), un moment prévu, la veille (`cheer`), comment il s'est passé
   (`follow_up`), un jour qui se fête (`celebrate`), la date d'un deuil d'une proche (`remembrance`). Un suivi est
-  gradué par l'importance et se tait les jours durs.
+  gradué par l'importance et se tait les jours durs. Un moment d'un proche que la personne a raconté est un des
+  siens (ADR 0360) : « alors, ta mère ? ».
 - Ses attentions suivent des tables par proximité (`social.ByCloseness`, ADR 0150) : une amie entière, une
   connaissance un peu, une inconnue rien.
 - Un au revoir se reconnaît à sa forme, à l'arrivée du message (`others.farewell`). Trois réponses d'un mot : faire
