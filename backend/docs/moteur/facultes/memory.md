@@ -60,7 +60,8 @@ peut entendre.
   grave la touche, le banal se tait (`memory.hard_times`) ; une détresse se dit le lendemain, comme un fait, même
   sans moment noté (`memory.distressed`, ADR 0327). Ce qu'elle voit venir est `memory.ahead` ; comment un
   moment a tourné, `memory.resolved`. Une tâche n'est pas un moment de sa vie. Le moment d'un proche de qui le
-  raconte est aussi le sien : la relecture la met dans ses personnes (ADR 0360).
+  raconte est aussi le sien : la relecture la met dans ses personnes, pas pour quelqu'un de plus loin ; ce qu'elle en
+  ressent se dit sous son nom ; une autre personne concernée qui le raconte de sa bouche garde le sien (ADR 0360).
 - Une date garde sa précision (`timespan.py`), la vraisemblance dépend d'où ça vient (`likelihood.py`).
 - Un élément porte ce que la personne en ressent et ce qu'elle-même en ressent, jugé par la relecture, jamais deviné ;
   cela ne se dit que là où le témoignage qui l'a dit s'entend.

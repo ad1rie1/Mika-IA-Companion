@@ -164,6 +164,12 @@ def _hard(frame: Frame, person: str) -> bool:
     return frame.get(memory_c.HARD_TIMES(person)) > 0
 
 
+def _close(ev: memory_c.LifeEvent) -> bool:
+    """Un moment qui concerne aussi quelqu'un d'autre : celui d'un proche qu'elle a raconté (ADR 0360) — « quelque
+    chose à fêter dans sa vie », pas « un jour qui se fête pour elle »."""
+    return len(set(ev.about)) > 1
+
+
 def _minor(ev: memory_c.LifeEvent) -> bool:
     """Un moment ordinaire (un rendez-vous de routine, une sortie) : ni important, ni à fêter."""
     return not ev.festive and ev.importance < memory_c.IMPORTANT_MOMENT
@@ -200,7 +206,9 @@ def _cheer(s: OthersState, frame: Frame) -> list[Candidate]:
         ev, (start, _end) = due[0]  # le plus proche
         soon = phrase("others.initiative.tomorrow") if frame.local(ev.when).date() > frame.local().date() else \
             phrase("others.initiative.later")
-        brief = phrase("others.initiative.cheer", who=capitalized(_who(frame, person, address)), soon=soon)
+        who = _who(frame, person, address)
+        brief = phrase("others.initiative.cheer_close", who=who, soon=soon) if _close(ev) else \
+            phrase("others.initiative.cheer", who=capitalized(who), soon=soon)
         ramp = min(1.0, (frame.now - start) / p.checkin_ramp_us)
         evidence = (p.checkin_evidence_start + (p.cheer_evidence - p.checkin_evidence_start) * ramp) * share
         out.append(_moment_candidate(c.CHEER, address, evidence, brief, frame, person, ev))
@@ -263,7 +271,8 @@ def _follow_up(s: OthersState, frame: Frame) -> list[Candidate]:
         ev = due[-1]  # le plus récent
         who = _who(frame, person, address)
         if ev.festive:
-            brief = phrase("others.initiative.follow_up_festive", who=who)
+            brief = phrase("others.initiative.follow_up_festive_close", who=who) if _close(ev) else \
+                phrase("others.initiative.follow_up_festive", who=who)
         else:
             brief = phrase("others.initiative.follow_up", who=capitalized(who))
         full = p.followup_minor_evidence if (_minor(ev) or ev.festive or hard) else p.followup_evidence
@@ -301,7 +310,9 @@ def _celebrate(s: OthersState, frame: Frame) -> list[Candidate]:
             continue
         ev = due[0]
         # ce qui pèse ces jours-ci, la section le dit (« CE QUI SE PASSE DANS SA VIE », en privé) : pas le motif
-        brief = phrase("others.initiative.celebrate", who=_who(frame, person, address))
+        who = _who(frame, person, address)
+        brief = phrase("others.initiative.celebrate_close", who=who) if _close(ev) else \
+            phrase("others.initiative.celebrate", who=who)
         # si la personne écrit entre-temps, c'est sa réponse qui le lui souhaite (« souhaite-le-lui si ce n'est pas
         # fait »), pas une initiative de plus : la garde de ``_moment_candidate``
         out.append(_moment_candidate(c.CELEBRATE, address, p.celebrate_evidence * share, brief, frame, person, ev))

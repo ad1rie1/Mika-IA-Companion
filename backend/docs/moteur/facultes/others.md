@@ -24,7 +24,8 @@ l'inquiétude, et les motifs d'initiative qui en naissent.
 - Les motifs : prendre des nouvelles (`check_in`), un moment prévu, la veille (`cheer`), comment il s'est passé
   (`follow_up`), un jour qui se fête (`celebrate`), la date d'un deuil d'une proche (`remembrance`). Un suivi est
   gradué par l'importance et se tait les jours durs. Un moment d'un proche que la personne a raconté est un des
-  siens (ADR 0360) : « alors, ta mère ? ».
+  siens (ADR 0360) : « alors, ta mère ? » ; sa consigne dit alors « dans la vie de Sam », pas « pour Sam »
+  (`others.initiative.*_close`).
 - Ses attentions suivent des tables par proximité (`social.ByCloseness`, ADR 0150) : une amie entière, une
   connaissance un peu, une inconnue rien.
 - Un au revoir se reconnaît à sa forme, à l'arrivée du message (`others.farewell`). Trois réponses d'un mot : faire

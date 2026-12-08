@@ -844,6 +844,12 @@ async def _events(k: KeepContext, state: MemoryState, vectors: Any, p: MemoryPar
             # examen de maths » n'est pas « son examen de physique », audit du 2026-10-08) — sinon le nouveau
             # moment effacerait l'autre ; deux moments notés valent mieux qu'un moment perdu
             twin = None
+        if twin is not None and (ev.en_cours or abs(twin.when - at) < DAY // 2) and told_by \
+                and set(told_by) <= set(about) and not set(told_by) <= set(twin.told_by) \
+                and set(twin.told_by) & set(twin.about):
+            # une autre personne concernée l'avait déjà raconté (Sam, l'opération de sa mère ; puis sa mère, ou sa
+            # sœur) : chacune garde le sien, et ses attentions avec lui (ADR 0360) — le rappel n'en montre qu'un
+            twin = None
         if twin is not None and (ev.en_cours or abs(twin.when - at) < DAY // 2):
             if not (told_by and set(told_by) <= set(about) and not set(twin.told_by) <= set(twin.about)):
                 continue  # déjà noté (une situation redite dure toujours : rien à changer)

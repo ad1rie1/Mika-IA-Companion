@@ -1103,6 +1103,9 @@ def _moments(frame: Frame, store: Any, person: str, aud: Audience, p: MemoryPara
                and same_moment(text, m.text, who) for m in out):
             continue  # « son anniversaire » et « l'anniversaire de Sam », le même samedi : un seul moment
         concerned = concerned_name(frame, ev.about, names, memo)
+        if not concerned and canon(frame, ev.told_by, memo) == (person,) and person in canon(frame, ev.about, memo):
+            # le moment d'un proche qu'elle a raconté (ADR 0360) : ce qu'il en ressent est ce qu'elle en a dit
+            concerned = names_of(frame, {person}).get(person, "")
         # vécu à travers la personne : à venir, elle le vivra ; passé, elle l'a vécu (ADR 0086)
         lived = "" if not (ev.shared and concerned) else phrase("memory.ahead.shared_past", who=concerned) \
             if over(ev) < frame.now else phrase("memory.ahead.shared", who=concerned)

@@ -60,8 +60,9 @@ def _for(person: str, about: tuple[str, ...], sensitivity: int) -> bool:
 
 def _their_moment(m: Any, person: str, now: int, p: NeedsParams) -> bool:
     """Un moment de sa vie qu'elle lui a annoncé elle-même (jamais ce qu'un tiers en a dit : le demander
-    trahirait le tiers), pas un secret, bientôt ou tout juste passé — pas une situation qu'elle a dite finie."""
-    if tuple(m.about) != (person,) or m.secret or not m.text_ref or set(m.told_by) - {person}:
+    trahirait le tiers) — le sien, ou celui d'un proche qui est aussi le sien (ADR 0360) —, pas un secret, bientôt ou
+    tout juste passé — pas une situation qu'elle a dite finie."""
+    if person not in m.about or m.secret or not m.text_ref or set(m.told_by) - {person}:
         return False
     if getattr(m, "followed_at", 0):
         return False  # elles en ont déjà reparlé (ce que la personne en raconte le jour même compte : ADR 0052)
@@ -108,7 +109,7 @@ def matter(s: NeedsState, person: str, now: int, p: NeedsParams, thoughts: Any, 
         thread = f"moment:{getattr(m, 'thread', 0) or m.id}"
         if _their_moment(m, person, now, p) and m.text_ref not in used and thread not in used:
             weighed.append(((-weight, 0, abs(now - m.when), m.text_ref),
-                            c.Matter(c.MOMENT_MATTER, m.text_ref, m.when, (person,), m.sensitivity,
+                            c.Matter(c.MOMENT_MATTER, m.text_ref, m.when, tuple(m.about), m.sensitivity,
                                      ongoing=bool(getattr(m, "ongoing", False)), key=thread)))
     for t in s.told.get(person, ()):
         if now - t.at <= p.matter_told_us and t.ref not in used:

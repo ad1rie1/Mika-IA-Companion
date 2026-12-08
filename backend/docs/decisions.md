@@ -82,6 +82,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0264 — Sa mémoire et son récit ne recopient pas son portrait
 - 0315 — Où va un sous-sujet de sa mémoire : ses événements au contrat, leur réduction dans `faculty.py`
 - 0327 — Une détresse se dit le lendemain, comme un fait
+- 0360 — Le moment d'un proche est aussi un moment de la vie de qui le raconte ; pas celui de quelqu'un de plus loin
 
 ## Identité et divulgation
 
@@ -109,7 +110,6 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0357 — Un lien entre deux personnes se dit par la croyance qui le porte, et lui revient dès qu'on nomme l'une d'elles
 - 0358 — L'entourage se montre par la croyance qui dit le lien : une entrée par phrase, dans la console et sur la fiche d'un contact
 - 0359 — La fiche d'une personne qu'elle connaît est celle de l'annuaire : sa mémoire, son entourage, ses clés
-- 0360 — Les moments de ses proches comptent dans la vie de qui les raconte
 - 0316 — Les droits d'une ressource sont à son propriétaire
 - 0326 — En groupe, elle esquive comme entre amis
 
