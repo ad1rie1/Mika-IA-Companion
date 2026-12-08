@@ -251,6 +251,11 @@ class AttentionParams(BaseModel):
         help="Ce qu'elle voit passer dans les comptes qu'on lui a confiés (Teams, un mail) ne la pique que si la "
              "personne écrit aux autres au moins ce délai après son dernier message à elle : on peut lui parler "
              "tout en travaillant, ce n'est pas l'ignorer (ADR 0365).")] = 30 * MINUTE
+    envy_asked_only: Annotated[bool, Knob(
+        label="Jalousie ailleurs : seulement une vraie attente", group="Révision, manque, blocage",
+        help="Ce qu'elle voit passer ailleurs ne la pique que si son dernier message attend vraiment une réponse : "
+             "une question, ou un message d'elle-même. Décoché : après n'importe quel dernier mot d'elle, une "
+             "réponse comprise — presque chaque jour pour qui lui parle en travaillant (ADR 0365).")] = True
     broken_promise_felt: Annotated[float, Knob(
         label="Promesse non tenue : la gêne ressentie", group="Promesses", lo=0.0, hi=1.0, step=0.05,
         help="Ce qu'elle ressent (de la gêne, pour elle et envers la personne) quand une promesse passe son échéance "
@@ -1501,11 +1506,13 @@ def _wrote_elsewhere(s: AttentionState, e, cx) -> AttentionState:
 
 
 def envied_elsewhere(s: AttentionState, p: Any) -> list[str]:
-    """Les personnes dont elle attend la réponse et qu'elle a vues écrire aux autres un moment après son dernier
-    message (``envy_after_us``), pas encore jalousée pour cette attente : ni quand son application dit qu'elle n'a
-    pas lu ce message (ADR 0365)."""
+    """Les personnes dont elle attend la réponse — une question, ou un message d'elle-même, si
+    ``envy_asked_only`` — et qu'elle a vues écrire aux autres un moment après son dernier message
+    (``envy_after_us``), pas encore jalousée pour cette attente : ni quand son application dit qu'elle n'a pas lu
+    ce message (ADR 0365)."""
     return sorted(person for person, ex in s.exchanges.items()
                   if ex.unanswered and ex.elsewhere_at >= ex.last_out + max(1, p.envy_after_us)
+                  and (ex.asked or ex.initiatives > 0 or not p.envy_asked_only)
                   and ex.envied_at < ex.last_out and not 0 < ex.seen_upto < ex.initiative_seq)
 
 

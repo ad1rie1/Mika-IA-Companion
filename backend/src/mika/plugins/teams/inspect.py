@@ -72,8 +72,10 @@ from mika.plugins.teams import (
     asked_still,
     her,
     latest,
+    owner_of,
     params_of,
     person_name,
+    to_her,
     under_way,
 )
 from mika.plugins.teams.accounts import Scope
@@ -82,6 +84,7 @@ from mika.ports.drafts import to_fill
 from mika.ports.teams import MODES, OUTBOX_SEND, conversation_key, split_conversation_key
 from mika.ports.teams import Draft as TeamsDraft
 from mika.vocab.access import PERSON, SELF
+from mika.vocab.people import is_identifiable
 from mika.vocab.privacy import Sensitivity
 
 SECTION = "teams"
@@ -708,7 +711,7 @@ class WriteArgs(BaseModel):
 # ton geste est l'envoi (ADR 0189), sous le nom de la personne de ce compte — la tienne, ou celle de son
 # propriétaire quand un opérateur écrit depuis la console dans le compte d'un autre (ADR 0231) : la note de la fiche
 # le dit par son nom (``sent_as``), la confirmation le redit ; ses réponses en attente n'ont plus lieu (ADR 0199)
-@TEAMS.action("ecrire", title=WRITE_TITLE, args=WriteArgs, emits=[WRITTEN],
+@TEAMS.action("ecrire", title=WRITE_TITLE, args=WriteArgs, emits=[WRITTEN, c.WROTE],
               description="Ton message part tout de suite par l'extension de ce compte, sous le nom de la personne de "
                           "ce compte, sans sa signature : ton geste est l'envoi. Elle le verra parti, comme les autres "
                           "messages ; ses réponses qui attendaient un accord ici ne partiront plus.",
@@ -741,7 +744,13 @@ def _write(s: TeamsState, frame: Frame, args: WriteArgs, ctx: Any) -> Done:
     if why:
         port.discard_draft(draft.id)
         raise Refused(f"Il n'a pas pu partir : {why}.")
-    return Done(drafts=(WRITTEN.draft(conversation=conversation, account=account),),
+    # ce qu'une personne écrit aux autres depuis ici, pour son attention (ADR 0365) : au nom de qui l'a écrit ; son
+    # écho dans le fil n'en refera pas (``Stored.wrote`` écarte les brouillons)
+    person = frame.get(identity_c.PERSON(ctx.by)) if ctx.by and is_identifiable(ctx.by) else ""
+    wrote = (c.WROTE.draft(person=str(person), wrote_at=frame.now, source="teams",
+                           dedupe_key=f"teams-ailleurs:{draft.id}"),) \
+        if person and owner_of(frame, account) != SELF and not to_her(port.accounts(), conversation) else ()
+    return Done(drafts=(WRITTEN.draft(conversation=conversation, account=account), *wrote),
                 message="En file : l'extension de ce compte l'enverra dans Teams.")
 
 

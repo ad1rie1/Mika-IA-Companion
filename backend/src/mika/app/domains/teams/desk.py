@@ -51,7 +51,7 @@ from mika.adapters.web.gate import token_digest as digest
 from mika.contracts import identity as identity_c
 from mika.contracts.teams import WROTE
 from mika.kernel.events import Draft, Origin
-from mika.plugins.teams import IMAGES, RECEIVED, SETTLED
+from mika.plugins.teams import IMAGES, RECEIVED, SETTLED, to_her
 from mika.ports.changes import OUTBOX, Change
 from mika.ports.gate import (
     ACCEPTED,
@@ -83,7 +83,6 @@ from mika.ports.teams import (
     PhotoIn,
     Quote,
     Reaction,
-    person_key,
 )
 from mika.runtime.boundary import call
 from mika.vocab.access import PERSON, SELF
@@ -545,20 +544,21 @@ class TeamsDesk:
     def _wrote_elsewhere(self, account: str, wrote: tuple[tuple[str, int], ...], now: int) -> Draft[Any] | None:
         """La personne du compte y a écrit aux autres (ADR 0365) : un événement par lot, l'heure de son dernier
         message, bornée à maintenant. Qui : la personne du compte, ou la seule propriétaire d'un compte « à toi » ;
-        rien pour un compte à elle, ni à plusieurs propriétaires. Une conversation où figure un de ses comptes à elle
-        ne compte pas : c'est à elle qu'on y écrit."""
+        rien pour un compte à elle, ni à plusieurs propriétaires. Un tête-à-tête avec un de ses comptes à elle ne
+        compte pas : c'est à elle qu'on y écrit."""
+        if not wrote or self.port is None:
+            return None
         info = self.store.account(account)
         owner = info.owner if info is not None else ""
-        if not wrote or owner == SELF or self.port is None:
+        if owner == SELF:
             return None
         if owner.startswith(PERSON):
             person = owner[len(PERSON):]
         else:
             owners = tuple(self.port.kernel.mind.frame().get(identity_c.OWNERS) or ())
             person = owners[0] if len(owners) == 1 else ""
-        hers = {person_key(a.self_id).removeprefix("8:orgid:") for a in self.store.accounts()
-                if a.owner == SELF and a.self_id.strip()}
-        times = [at for conv, at in wrote if not any(h in conv.lower() for h in hers)]
+        accounts = self.store.accounts()
+        times = [at for conv, at in wrote if not to_her(accounts, conv)]
         if not person or not times:
             return None
         at = min(max(times), now)

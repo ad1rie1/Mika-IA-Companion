@@ -30,9 +30,10 @@ navigateur. Elle trie ce qui arrive, prépare des réponses à la place de la pe
   Elle la regarde par `teams_image` si elle en a besoin, et ce qu'elle y voit est gardé.
 - **Le message que lit son tri part cité**, comme le mail.
 - **Ce que la personne du compte écrit aux autres** se dit à l'attention (`teams.wrote_elsewhere`, la forme
-  `WroteElsewhere` : qui, quand ; ADR 0365), un par lot : seulement ce qu'elle a écrit elle-même (`Stored.wrote` :
-  ni l'écho d'un brouillon, même accusé parti avant de revenir, ni l'historique, ni ses notes), hors des
-  conversations avec un compte de Mika ; la personne d'un compte « à toi » seulement s'il n'a qu'une propriétaire.
+  `WroteElsewhere` : qui, quand ; ADR 0365) : seulement ce qu'elle a écrit elle-même dans Teams (`Stored.wrote` :
+  ni l'écho d'un brouillon, même accusé parti avant de revenir, ni l'historique), hors d'un tête-à-tête avec un
+  compte de Mika (`to_her`) ; la personne d'un compte « à toi » seulement s'il n'a qu'une propriétaire. Ce qu'on
+  écrit depuis le web ou la console (`ecrire`) le dit au nom de qui l'a écrit.
 
 ## Trier, préparer, partir (ADR 0132, 0153, 0305)
 

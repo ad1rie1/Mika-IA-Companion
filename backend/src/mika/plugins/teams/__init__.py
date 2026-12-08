@@ -56,7 +56,7 @@ from mika.kernel.forms import Knob
 from mika.kernel.frame import Frame
 from mika.kernel.state import FrozenDict
 from mika.plugins.teams.sending import teams_rule
-from mika.ports.teams import DEFAULT_ACCOUNT, conversation_key
+from mika.ports.teams import DEFAULT_ACCOUNT, conversation_key, person_key
 from mika.vocab.access import PERSON, SELF, SHARE_PREPARE, SHARE_READ, SHARE_USE
 from mika.vocab.canals import Canals
 from mika.vocab.episodes import Kind, gave_way, task_of
@@ -533,6 +533,13 @@ def for_owner(frame: Frame) -> bool:
 def owner_of(frame: Frame, account: str) -> str:
     """À qui est un compte Teams (ADR 0186) : vide, ses propriétaires (toi) ; ``elle`` ; ``personne:<clé>``."""
     return params_of(frame).owners.get(account, "")
+
+
+def to_her(accounts: Iterable[Any], conversation: str) -> bool:
+    """Un tête-à-tête avec un de ses comptes à elle (ADR 0365) : l'identifiant d'une conversation à deux porte ceux
+    de ses deux membres ; celui d'un groupe n'en porte aucun (un groupe où elle est se vit comme un salon)."""
+    hers = {person_key(a.self_id).removeprefix("8:orgid:") for a in accounts if a.owner == SELF and a.self_id.strip()}
+    return any(h in conversation.lower() for h in hers)
 
 
 def task_account(frame: Frame, port: Any) -> str:

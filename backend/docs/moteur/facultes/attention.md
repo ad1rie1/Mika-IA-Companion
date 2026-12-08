@@ -28,5 +28,6 @@ Les signaux remarqués (habituation, dosage), ses pensées, ce qu'elle attend de
 - La jalousie : quelqu'un qu'elle attend et qui écrit aux autres la pique (`attention.envied`, ADR 0100), au cran de
   leur lien, comme le remords et l'envie de reparler d'un bel échange (ADR 0150). Dans un salon où elle est, ou vu
   passer ailleurs : une source (Teams, le courrier) déclare un événement public de la forme `WroteElsewhere` (qui,
-  quand ; jamais quoi ni à qui), et la veille ne s'en pique qu'un moment après son dernier message, une fois par
-  attente (ADR 0365).
+  quand ; jamais quoi ni à qui) et garantit que la personne a écrit elle-même — l'attention ne vérifie rien. La
+  veille ne s'en pique que pour une vraie attente, un moment après son dernier message, une fois par attente,
+  éveillée (sinon au réveil) ; `attention.envied` dit d'où elle l'a vu (`source`, ADR 0365).

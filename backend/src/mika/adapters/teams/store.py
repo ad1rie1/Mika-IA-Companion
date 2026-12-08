@@ -127,8 +127,11 @@ SEARCH_SCAN = 5000
 CLOCK_SLACK = 120 * 1_000_000
 #: à partir de cette ressemblance, le message de la personne est le brouillon (retouché ou non)
 SIMILAR = 0.5
-#: la conversation de la personne avec elle-même (ses notes) : y écrire n'est pas écrire aux autres (ADR 0365)
+#: la conversation de la personne avec elle-même (ses notes) : y écrire n'est pas écrire aux autres (ADR 0365).
+#: L'extension ne la pousse pas ; gardée ici par défense
 NOTES_CONVERSATION = "48:notes"
+#: l'accusé « parti » d'un brouillon arrive au plus si tard après le message lui-même (ADR 0365)
+ECHO_LATE = 3600 * 1_000_000
 #: un message Teams est coupé à cette longueur par l'extension : au-delà, on compare ce qui en reste
 CUT_AT = 3990
 #: un même message sous deux identifiants (sa version en attente dans Teams puis celle du service, ou deux sources de
@@ -671,11 +674,11 @@ class TeamsStore:
     @staticmethod
     def _echo_of_gone(s: Session, account: str, conversation: str, at: int, text: str) -> bool:
         """Ce message revient d'un brouillon déjà accusé « parti » (l'extension l'a dit avant qu'il ne revienne dans
-        le fil, ADR 0365) : parti à cette heure-là, à l'horloge près, et qui lui ressemble — d'elle, ou écrit à la
-        place de la personne depuis le web ou la console."""
+        le fil, ADR 0365) : accusé après l'heure du message, à l'horloge près — un accusé peut tarder, au plus
+        ``ECHO_LATE`` —, et qui lui ressemble ; d'elle, ou écrit depuis le web ou la console."""
         rows = s.execute(select(*_DRAFT).where(DraftRow.account == account, DraftRow.conversation == conversation,
                                                DraftRow.state == GONE,
-                                               DraftRow.sent_at.between(at - CLOCK_SLACK, at + CLOCK_SLACK))).all()
+                                               DraftRow.sent_at.between(at - CLOCK_SLACK, at + ECHO_LATE))).all()
         return any(max(_ratio(text, d.sent_text), _ratio(text, d.final), _ratio(text, d.body)) >= SIMILAR
                    for d in (_draft(r) for r in rows))
 

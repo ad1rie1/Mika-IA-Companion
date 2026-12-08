@@ -332,6 +332,8 @@ class Watch:
                  if (t := due_at(x, state.exchanges.get(x.person), p)) is not None]
         times += [ripe(q, frame, p) for q in state.pending]
         if frame.get(body_c.SLEEP) is body_c.SleepPhase.AWAKE:
+            if seen_elsewhere(state, frame, p):  # vu écrire aux autres : tout de suite, pas au prochain tour
+                return frame.now
             thoughts = frame.get(c.THOUGHTS)
             if thoughts and thoughts[0].intensity >= p.dwell_from:
                 times.append(state.dwelt_at + p.dwell_every_us)

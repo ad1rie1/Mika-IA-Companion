@@ -7,6 +7,7 @@ montre deux jours, et une réponse à ce mail lui est présentée comme telle.""
 from __future__ import annotations
 
 import dataclasses
+import difflib
 import email.utils
 import re
 from collections.abc import Sequence
@@ -176,8 +177,12 @@ def _pieces(given: Sequence[File]) -> tuple[File, ...]:
     return tuple(out)
 
 
+#: à partir de cette ressemblance, une réponse reprend un de ses brouillons (comme Teams, ``SIMILAR``)
+HER_WORDS = 0.5
+
+
 async def _send(frame: Frame, ctx: Any, args: Any, *, account: str = "", reply_to: str = "",
-                quote: bool = False, original: str = "") -> Done:
+                quote: bool = False, original: str = "", hers: bool = False) -> Done:
     port = ctx.ports.get("mail")
     if not can_send(port):
         raise Refused(NOT_READY)
@@ -208,7 +213,9 @@ async def _send(frame: Frame, ctx: Any, args: Any, *, account: str = "", reply_t
                          in_reply_to=reply_to, account=gone.account if gone is not None else account,
                          about=tuple(h for h in (c.address_handle(first),) if h), dedupe_key=f"sent:{mail_id}",
                          refused=refused)
-    wrote = _wrote(frame, port, ctx.by, mail_id, (args.to, args.cc, args.bcc))
+    # ses mots à elle (un brouillon repris) ne disent rien de ce que la personne écrit aux autres (ADR 0365)
+    wrote = () if hers else _wrote(frame, port, ctx.by, gone.account if gone is not None else account, mail_id,
+                                   (args.to, args.cc, args.bcc))
     joined = f", avec {len(files)} pièce{'s' if len(files) > 1 else ''} jointe{'s' if len(files) > 1 else ''}" if files else ""
     go = Ref.subject("mail", mail_key(mail_id), clip(args.subject))
     hidden_said = f" Copie cachée refusée par le serveur d'envoi, non parvenue : {whole(', '.join(hidden), 300)}." \
@@ -223,14 +230,16 @@ async def _send(frame: Frame, ctx: Any, args: Any, *, account: str = "", reply_t
     return Done(drafts=(draft, *wrote), message=f"Envoyé à {whole(args.to, 300)}{joined}. Elle le sait.", go=go)
 
 
-def _wrote(frame: Frame, port: Any, by: str, mail_id: str, recipients: Sequence[str]) -> tuple[Any, ...]:
+def _wrote(frame: Frame, port: Any, by: str, account: str, mail_id: str,
+           recipients: Sequence[str]) -> tuple[Any, ...]:
     """Pour son attention (ADR 0365) : la personne qui a écrit ce mail aux autres — celle qui l'a écrit, jamais la
-    propriétaire de la boîte —, à l'heure de l'envoi. Rien s'il va aussi à l'une de ses boîtes à elle : c'est aussi à
-    elle qu'il est écrit."""
+    propriétaire de la boîte —, à l'heure de l'envoi. Rien depuis une de ses boîtes à elle, ni s'il va aussi à l'une
+    d'elles : c'est aussi à elle qu'il est écrit."""
     person = frame.get(identity_c.PERSON(by)) if by and is_identifiable(by) else ""
-    hers = {a.address.lower() for a in port.accounts() if a.owner == SELF and a.address}
+    boxes = port.accounts()
+    hers = {a.address.lower() for a in boxes if a.owner == SELF and a.address}
     to = {address for field in recipients for _name, address in addresses(field or "")}
-    if not person or to & hers:
+    if not person or to & hers or any(a.key == account and a.owner == SELF for a in boxes):
         return ()
     return (c.WROTE.draft(person=str(person), wrote_at=frame.now, source="email",
                           dedupe_key=f"email-ailleurs:{mail_id}"),)
@@ -267,7 +276,8 @@ async def _reply(s: EmailState, frame: Frame, args: ReplyArgs, ctx: Any) -> Done
     que le brouillon attend (``if_pending``) : décidé ailleurs pendant l'envoi, il ne retient pas la réponse, déjà
     partie, qui s'écrit au journal."""
     waiting = [d for d in s.drafts.values() if args.reply_to and d.mail == args.reply_to and d.state == WAITING]
-    done = await _send(frame, ctx, args, reply_to=args.reply_to, quote=args.quote and bool(args.reply_to))
+    done = await _send(frame, ctx, args, reply_to=args.reply_to, quote=args.quote and bool(args.reply_to),
+                       hers=_her_words(s, ctx.ports.get("mail"), args.reply_to, args.body))
     if not waiting:
         return done
     port = ctx.ports.get("mail")
@@ -277,6 +287,18 @@ async def _reply(s: EmailState, frame: Frame, args: ReplyArgs, ctx: Any) -> Done
     return dataclasses.replace(done, decide=tuple(Decision(d.proposal, False, note=note, if_pending=True)
                                                   for d in waiting),
                                message=f"{done.message} Son brouillon pour ce mail ne partira pas.")
+
+
+def _her_words(s: EmailState, port: Any, mail: str, body: str) -> bool:
+    """La réponse reprend un de ses brouillons pour ce mail (« Préremplir avec Mika », quel qu'en soit l'état) : ce
+    sont ses mots, pas ce que la personne écrit aux autres (ADR 0365)."""
+    said = " ".join((body or "").split()).casefold()
+    for d in s.drafts.values():
+        found = port.draft(d.draft) if mail and d.mail == mail and port is not None else None
+        if found is not None and difflib.SequenceMatcher(
+                None, said, " ".join(found.body.split()).casefold()).ratio() >= HER_WORDS:
+            return True
+    return False
 
 
 @EMAIL.action("transferer", title="Transférer", args=ForwardArgs, emits=[c.SENT, c.WROTE],

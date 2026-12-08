@@ -113,9 +113,9 @@ des réponses et envoie.
   refusé par tous ses destinataires visibles, rien ne part. Une entrée qui n'est pas une adresse est refusée en la nommant, jamais
   écartée ; un champ porte au plus cent adresses, jamais coupées.
 - Un mail qu'une personne écrit aux autres depuis son client (le web, la console) se dit à son attention
-  (`email.wrote_elsewhere`, la forme `WroteElsewhere` : qui l'a écrit, quand ; ADR 0365), sauf s'il va aussi à
-  l'une de ses boîtes à elle. Ses brouillons à elle n'en font pas, et ce qui part d'un autre client ne se voit pas :
-  « Envoyés » n'est pas relevé.
+  (`email.wrote_elsewhere`, la forme `WroteElsewhere` : qui l'a écrit, quand ; ADR 0365), sauf depuis l'une de ses
+  boîtes à elle ou s'il va à l'une d'elles. Ses brouillons n'en font pas, même repris dans une réponse (« Préremplir
+  avec Mika »), et ce qui part d'un autre client ne se voit pas : « Envoyés » n'est pas relevé.
 
 ## Dans la console (ADR 0175)
 
