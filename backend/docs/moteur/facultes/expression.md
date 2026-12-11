@@ -7,7 +7,7 @@ ce qu'elle se répète, la seconde passe de l'autrice, le murmure et la livraiso
 |---|---|
 | Faculté | `faculties/expression/` (la carte de ses modules est dans son `__init__.py`) |
 | Balises | `faculties/expression/tags.py` |
-| Décisions | 0043, 0054, 0076, 0093, 0112, 0114, 0140, 0154 |
+| Décisions | 0043, 0054, 0076, 0093, 0112, 0114, 0140, 0154, 0368 |
 
 ## Les règles à ne pas casser
 
@@ -17,8 +17,12 @@ ce qu'elle se répète, la seconde passe de l'autrice, le murmure et la livraiso
 - **Une maison par règle de parole** (ADR 0154) : le style dit le rôle et le protocole ; la forme (longueur, registre,
   émojis, la façon d'une question) est aux codes de l'autrice (« COMMENT TU ÉCRIS ICI » ou la seconde passe,
   ADR 0140) ; « TA RÉPONSE » dit de réagir en personne ; ses questions sont à son caractère.
-- **Ses redites sont des faits** dans « CE QUE TU TE RÉPÈTES » (ouvertures, formules, trois questions d'affilée, ce
-  qu'elle vient de dire d'elle), relevées sur le fil que relit son historique. Pas de relecture par des regex.
+- **Ses redites sont des faits** dans « CE QUE TU TE RÉPÈTES » (ouvertures de deux mots, d'un mot plein ou d'un
+  émoji, formules, part de ses messages qui portent un émoji, trois questions d'affilée, ce qu'elle vient de dire
+  d'elle), relevées sur le fil que relit son historique. Pas de relecture par des regex.
+- **L'autrice lit ce qu'elle se répète** (ADR 0368) : ses redites passent à la seconde passe, dans le message et
+  jamais dans la consigne. Sans elles, elle n'a que le fil à imiter. Ni son humeur ni sa posture : le brouillon les
+  porte déjà.
 - Un changement de sa voix se mesure au banc `tools/banc_conversation/` (ADR 0112).
 
 ## Le reste

@@ -342,7 +342,9 @@ def feelings(sfx: str = "") -> Table:
 
 @cache
 def told(sfx: str = "") -> Table:
-    """``memory_told`` : à qui elle a répété quoi (``veiled`` : seulement sans nommer personne, ADR 0091)."""
+    """``memory_told`` : à qui elle a répété quoi (``veiled`` : seulement sans nommer personne, ADR 0091).
+    ``at`` : la dernière fois qu'on le lui a montré pour parler à cette adresse (dans le doute, c'est dit : la règle
+    de qui ferme) ; ``said_at`` : la dernière fois que sa réponse l'a vraiment repris (0 : jamais, ADR 0367)."""
     name = f"{c.TOLD_TABLE}{sfx}"
     return projection_table(
         name,
@@ -350,6 +352,7 @@ def told(sfx: str = "") -> Table:
         Column("handle", Key(HANDLE_MAX), nullable=False),
         _int("at"),
         _int("veiled", default=0),
+        _int("said_at", default=0),
         PrimaryKeyConstraint("item", "handle", name=f"{name}_pk"),
     )
 

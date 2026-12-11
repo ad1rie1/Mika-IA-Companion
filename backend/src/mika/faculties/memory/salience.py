@@ -39,7 +39,6 @@ sans nom et la console la lisent d'ici.
 from __future__ import annotations
 
 import json
-import math
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -138,23 +137,60 @@ class Item:
         )
 
 
-def salience(item: Item, now: int, p: MemoryParams, bond: float = 0.0) -> float:
-    """Ce qu'il en reste à l'instant ``now`` (souvenir) ; pour une croyance,
-    sa confiance effective. ``bond`` : ce qui l'attache aux personnes du
-    souvenir (0 à 1) — vécu avec quelqu'un à qui elle tient, il dure plus."""
+def remaining(item: Item, now: int, p: MemoryParams, bond: float = 0.0) -> float:
+    """La part qu'il en reste à l'instant ``now``, de 1 (comme au premier jour) vers 0 : ce que le temps a usé depuis
+    la dernière fois qu'il a été touché, sans son importance ni sa confiance de départ — sa netteté (ADR 0370)."""
     age = max(0.0, (now - item.touched_at) / DAY)
     if item.kind == c.BELIEF:
         if item.about_self:
             half = p.self_durable_half_life_days if item.durable_self else p.self_half_life_days
         else:
             half = p.belief_half_life_days
-        return (0.5 if item.confidence is None else item.confidence) * 0.5 ** (age / half)
+        return 0.5 ** (age / half)
     half_life = (p.base_half_life_days + p.importance_half_life_days * item.importance) * (1 + 0.25 * min(item.recalls, 4))
     half_life *= 1.0 + p.bond_memory_gain * max(0.0, min(1.0, bond))
-    value = item.importance * 0.5 ** (age / half_life)
+    return 0.5 ** (age / half_life)
+
+
+def salience(item: Item, now: int, p: MemoryParams, bond: float = 0.0) -> float:
+    """Ce qu'il en reste à l'instant ``now`` (souvenir) ; pour une croyance,
+    sa confiance effective. ``bond`` : ce qui l'attache aux personnes du
+    souvenir (0 à 1) — vécu avec quelqu'un à qui elle tient, il dure plus."""
+    left = remaining(item, now, p, bond)
+    if item.kind == c.BELIEF:
+        return (0.5 if item.confidence is None else item.confidence) * left
+    value = item.importance * left
     if item.importance >= p.landmark_importance:
         value = max(value, p.landmark_floor)  # un moment marquant ne s'endort jamais tout à fait
     return value
+
+
+#: ce qu'il reste d'un souvenir en deçà de quoi il commence à dater, puis en deçà de quoi ses détails lui échappent ;
+#: la confiance en deçà de laquelle elle n'est pas (ou plus) sûre d'une croyance (ADR 0370). Des seuils de lecture,
+#: pas des réglages : ce qui se règle, ce sont les demi-vies
+FADING, FAINT, UNSURE = 0.5, 0.2, 0.5
+
+#: ce qu'il reste, en un mot : les clés de ``memory.recall.faded`` dans sa voix
+FADING_KEY, FAINT_KEY, UNSURE_KEY, STALE_KEY = "fading", "faint", "unsure", "stale"
+
+
+def sharpness(item: Item, now: int, p: MemoryParams, bond: float = 0.0) -> str:
+    """Ce qu'il reste de ce qui lui revient, en un mot (ADR 0370) ; « » tant que c'est net.
+
+    Un souvenir commence à dater (``fading``), puis ses détails lui échappent (``faint``) — jamais un moment marquant,
+    qui date sans se brouiller. Une croyance dont elle n'a jamais été sûre le dit (``unsure``) ; une croyance que le
+    temps a usée sans que rien la confirme aussi (``stale``). Rien pour ce qu'elle dit d'elle, pour ses avis (ils se
+    disent déjà comme tels), ni pour une prévision (sa vraisemblance le dit)."""
+    if item.kind == c.BELIEF:
+        if item.confidence is None or item.about_self or item.origin in c.OWN or item.knowledge_kind == "prediction":
+            return ""
+        if item.confidence < UNSURE:
+            return UNSURE_KEY
+        return STALE_KEY if item.confidence * remaining(item, now, p) < UNSURE else ""
+    left = remaining(item, now, p, bond)
+    if left >= FADING:
+        return ""
+    return FADING_KEY if left >= FAINT or item.importance >= p.landmark_importance else FAINT_KEY
 
 
 def dormant(item: Item, now: int, p: MemoryParams, bond: float = 0.0) -> bool:
@@ -271,16 +307,3 @@ def rank(item: Item, similarity: float, now: int, p: MemoryParams, *, interlocut
     return similarity * weight
 
 
-def age_words(then: int, now: int) -> str:
-    days = (now - then) / DAY
-    if days < 1 / 24:
-        return phrase("memory.age.now")
-    if days < 1:
-        return phrase("memory.age.hours", hours=max(1, round(days * 24)))
-    if days < 2:
-        return phrase("memory.age.yesterday")
-    if days < 14:
-        return phrase("memory.age.days", days=math.floor(days))
-    if days < 60:
-        return phrase("memory.age.weeks", weeks=round(days / 7))
-    return phrase("memory.age.months", months=round(days / 30))

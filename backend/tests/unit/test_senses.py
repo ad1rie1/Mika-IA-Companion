@@ -43,6 +43,7 @@ from mika.runtime.effects import with_content
 from mika.sim.clock import SimClock, run_virtual
 from mika.sim.llm.persona import PersonaSimLLM
 from mika.sim.outside import DEFAULT_ACCOUNT, FakeFeeds, FakeMail
+from mika.vocab.access import SELF
 from mika.vocab.affect import Emotion
 from tests.fixtures.endings import ENDINGS, initiative_ends
 from tests.fixtures.mika import at_paris, boot, build, connect, disconnect, said
@@ -268,6 +269,49 @@ def test_a_burst_of_urgent_mails_is_one_small_emotion_not_ten(tmp_path):
     assert moved[-1].intensity == 0.0  # au-delà, plus rien
 
 
+class Flat(PersonaSimLLM):
+    """Le tri lit chaque mail : important pour qui a la boîte, et rien pour elle."""
+
+    async def complete(self, req):
+        if req.role == "triage":
+            self.calls.append(req)
+            return LLMResponse('{"importance": 0.9, "resume": "Un bilan à lire.", "reponse": false, '
+                               '"emotion": "", "intensite": 0}')
+        return await super().complete(req)
+
+
+def _signal_thoughts(r):
+    return [e.data for e in r.of(attention_c.THOUGHT_BORN) if e.data.origin == attention_c.SIGNAL]
+
+
+def test_a_mail_she_reads_for_someone_stays_a_task_unless_it_does_something_to_her(tmp_path):
+    """La boîte professionnelle de quelqu'un, qu'elle lit pour l'aider : un mail important *pour lui* reste une
+    tâche (noté, montré, annoncé) — il ne lui reste pas en tête. Onze de ses vingt-cinq pensées étaient des mails
+    de ce genre, puis des explorations, puis des souvenirs (audit du 2026-12-08, ADR 0366). Contrôles : le même
+    mail quand il l'inquiète ; le même dans sa propre boîte, où il lui reste en tête, sans couleur — « curieuse »
+    n'est plus posée d'office."""
+    async def scenario(kernel, llm, mail_, feeds):
+        await asyncio.sleep(15 * MINUTE / US)
+
+    def after(folder, model, account=DEFAULT_ACCOUNT):
+        box = FakeMail(boxes=[account])
+        box.deliver(mail(1, "Bilan du trimestre", "Le bilan est disponible."))
+        folder.mkdir()
+        return run(folder, scenario, start=at_paris(2026, 9, 28, 10, 0), mail=box, model=model)
+
+    task = after(tmp_path / "pour lui", Flat)
+    (noticed,) = task.of(email_c.NOTICED)
+    assert noticed.data.errand and noticed.data.importance == 0.9  # noté, et important pour lui
+    assert "que Mika lit pour l'aider" in task.prompts("triage")[0].system_stable
+    assert _signal_thoughts(task) == []
+    felt = after(tmp_path / "inquiète", Worried)
+    assert [t.emotion for t in _signal_thoughts(felt)] == ["anxious"]
+    own = after(tmp_path / "la sienne", Flat, dataclasses.replace(DEFAULT_ACCOUNT, owner=SELF))
+    assert not own.of(email_c.NOTICED)[0].data.errand
+    assert "la sienne" in own.prompts("triage")[0].system_stable
+    assert [t.emotion for t in _signal_thoughts(own)] == [Emotion.THINKING.value]
+
+
 class Calm(PersonaSimLLM):
     """Le tri lit chaque mail : un avis, rien à répondre."""
 
@@ -439,6 +483,12 @@ def test_the_triage_says_what_a_mail_does_to_her_among_all_her_emotions():
     system = triage_system("Nova", "Tu es Nova. PORTRAIT-CANARI")
     assert all(e.value in system for e in Emotion if e is not Emotion.NEUTRAL)
     assert "PORTRAIT-CANARI" in system  # ce qu'un mail lui fait se juge à qui elle est (ADR 0153)
+    # la consigne dit à qui est la boîte (ADR 0366) : la sienne, ou celle de quelqu'un pour qui elle la lit
+    assert "la boîte de Nova, la sienne." in system and "ce que ce mail fait à Nova —" in system
+    for_him = triage_system("Nova", "Tu es Nova.", owner="Adrien", own=False)
+    assert "la boîte de Adrien, que Nova lit pour l'aider." in for_him
+    assert "ce que ce mail fait à Nova, qui le lit pour Adrien : ce courrier n'est pas le sien —" in for_him
+    assert "la personne qui s'occupe de Nova" in triage_system("Nova", "Tu es Nova.", own=False)
 
 
 def test_headlines_that_do_not_touch_her_go_unnoticed(tmp_path):

@@ -24,7 +24,7 @@ PERSONA = PersonaRender(text="Tu es Mika. Tu lis beaucoup.", hash="h", depth="fu
                         reference="Léa : Coucouuu\nMoi : salut")
 
 
-def test_the_author_reads_her_portrait_the_thread_and_the_draft_but_not_her_tags_nor_her_state():
+def test_the_author_reads_her_portrait_the_thread_the_draft_and_what_she_repeats_but_not_her_tags():
     state = (f"{CONTEXT_HEADER}\n--- {phrase('social.about.title')} ---\nAdrien adore plaisanter, sauf au boulot.\n\n"
              f"--- {phrase('expression.answer.title')} ---\n{phrase('expression.answer.react')}\n"
              f"{CONTEXT_FOOTER}\n\nbah personne voit le taf que je fais")
@@ -45,6 +45,20 @@ def test_the_author_reads_her_portrait_the_thread_and_the_draft_but_not_her_tags
     assert keep("Mika : et julien qui dit rien Mika : c'est ça qui m'énerverait L'autre : grave") == \
         "et julien qui dit rien\n\nc'est ça qui m'énerverait"
     assert polish("[EMOTION: sad 0.4]", messages, "", PERSONA) is None
+    # ce qu'elle s'entend répéter (ADR 0368) — dans le message, avant le fil ; la consigne (gardée en cache) ne
+    # change pas d'un tour à l'autre. Ni son humeur ni sa posture : le brouillon les porte déjà
+    inner = {**bodies, "mood": "Tu es un peu agacée depuis ce matin.", "stance": "Tu boudes un peu Adrien.",
+             "habits": "En te relisant, tu remarques : 5 de tes 6 derniers messages portent un émoji."}
+    told_system, told, _keep, _stop = polish(DRAFT, messages, "bah personne voit le taf que je fais", PERSONA, None,
+                                             inner)
+    assert told_system == system and told.endswith(message)
+    head = told[: -len(message)]
+    assert head.startswith(phrase("expression.polish.inner", name="Mika", state="")[:20])
+    assert inner["habits"] in head and "Réagis d'abord" not in told
+    assert inner["mood"] not in told and inner["stance"] not in told
+    # sans redite relevée, rien ne s'ajoute
+    assert polish(DRAFT, messages, "bah personne voit le taf que je fais", PERSONA, None,
+                  {**bodies, "mood": inner["mood"]})[1] == message
     # sans fil de référence, rien n'en est dit
     bare = PersonaRender(text="Tu es Mika.", hash="h", depth="full", name="Mika")
     assert "fil_de_reference" not in polish(DRAFT, messages, "", bare)[0]

@@ -43,7 +43,7 @@ from mika.faculties.memory.hearing import items_by_id, names_of, verdict_of
 from mika.faculties.memory.life import resolution
 from mika.faculties.memory.life_archive import decode
 from mika.faculties.memory.params import MemoryParams, params
-from mika.faculties.memory.salience import Item, age_words
+from mika.faculties.memory.salience import Item
 from mika.faculties.memory.tables import Testimony
 from mika.faculties.memory.testimonies import CONTEST, SUPERSEDE, judge, target_of, testimonies_of, twin_of
 from mika.kernel.clock import DAY, local_date_of_night
@@ -680,7 +680,7 @@ def _learned_section(s: MemoryState, frame: Frame, enrich: Mapping[str, Any]) ->
     if not got:
         return None
     lines = [phrase("memory.learned.line", text=clean_tokens(lr.item.text), source=lr.source,
-                    age=age_words(lr.at, frame.now)) for lr in got]
+                    age=c.age_words(lr.at, frame.now)) for lr in got]
     return SectionBody("\n".join(lines), level=max(lr.level for lr in got),
                        provenance=tuple(c.provenance_of(lr.item.id) for lr in got))
 

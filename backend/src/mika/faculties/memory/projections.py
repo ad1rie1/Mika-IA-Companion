@@ -56,6 +56,7 @@ met à jour, ``INSERT … SELECT`` sur elle-même) se lit d'abord, puis s'écrit
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Iterable, Sequence
 from typing import Any
 
@@ -110,6 +111,10 @@ CHUNK_TEXT_MAX = 600
 _CREATES = frozenset({c.REMEMBERED.name, c.BELIEVED.name, c.PROMISE_NOTICED.name, c.EVENT_NOTED.name})
 #: deux radicaux en commun entre ce qu'elle a dit et un élément montré : elle s'en est servie
 USED_STEMS = 2
+#: … et pour l'avoir *raconté* à quelqu'un, sa réponse en reprend le fond : cette part de ses radicaux, deux au
+#: moins (tous, quand il en a moins). Deux mots communs avec un long souvenir ne sont qu'une allusion : « tu le lui
+#: as déjà raconté » serait faux (ADR 0367)
+RETOLD_SHARE, RETOLD_STEMS = 0.4, 2
 
 
 def informants_of(source: str | None, told_by: Sequence[str]) -> tuple[str, ...]:
@@ -178,6 +183,16 @@ def _about_rows(sql: Sql, sfx: str, item: int, keys: Iterable[str]) -> None:
 def used(item_text: str, said: str) -> bool:
     """Elle s'en est servie : ce qu'elle a dit reprend l'élément (radicaux communs)."""
     return len(stems(item_text) & stems(said)) >= USED_STEMS
+
+
+def retold(item_text: str, said: str) -> bool:
+    """Elle l'a raconté : sa réponse reprend le fond de l'élément, pas deux mots (ADR 0367). Plus strict que
+    ``used`` : se servir d'un souvenir le renforce, le raconter se sait ensuite (« tu le lui as déjà raconté »)."""
+    theirs = stems(item_text)
+    if not theirs:
+        return False
+    need = min(len(theirs), max(RETOLD_STEMS, math.ceil(RETOLD_SHARE * len(theirs))))
+    return len(theirs & stems(said)) >= need
 
 
 #: les vues de la porte (``contracts.memory``) que ``memory_items`` porte ; ``RETOLD_VIEW`` est à ``memory_told``
@@ -682,6 +697,9 @@ class Told:
     Ce qu'elle a lu pour quelqu'un en conversation, elle le lui a dit sur le
     moment : la croyance qu'elle en garde la nuit compte comme dite à qui
     l'a entendue (ADR 0110).
+    « Montré » ferme les portes ; « raconté » est plus étroit (``said_at``) : sa
+    réponse en a repris le fond (``retold``, lu dans ``memory_items``, que son
+    projecteur tient avant celui-ci). C'est lui que le rappel lui dit (ADR 0367).
     La vue de la porte (``RETOLD_VIEW``) naît et meurt avec ces tables."""
 
     def create(self, sql: Sql, sfx: str) -> None:
@@ -694,17 +712,20 @@ class Told:
         sql.drop(told(sfx), told_lines(sfx))
 
     def apply(self, sql: Sql, events: Sequence[Any], sfx: str) -> None:
-        tt, tl = told(sfx), told_lines(sfx)
+        tt, tl, it = told(sfx), told_lines(sfx), items()
         rows: list[tuple[int, str, int, int]] = []
         lines: list[tuple[int, str, int, int]] = []
+        #: (élément, adresse) → la dernière fois que sa réponse l'a repris
+        spoken: dict[tuple[int, str], int] = {}
         for e in events:
             d = e.data
             if e.type.name == c.JOINED.name:
                 # ce qu'elle avait raconté de la jointe, elle l'a raconté de la gardée (lu, puis écrit : MariaDB
                 # n'insère pas dans une table ce qu'il y lit)
                 for keep, drop in d.pairs:
-                    got = sql.query(select(tt.c.handle, tt.c.at, tt.c.veiled).where(tt.c.item == drop))
-                    insert_ignore(sql, tt, [{"item": keep, "handle": h, "at": at, "veiled": v} for h, at, v in got])
+                    got = sql.query(select(tt.c.handle, tt.c.at, tt.c.veiled, tt.c.said_at).where(tt.c.item == drop))
+                    insert_ignore(sql, tt, [{"item": keep, "handle": h, "at": at, "veiled": v, "said_at": said}
+                                            for h, at, v, said in got])
                     got = sql.query(select(tl.c.handle, tl.c.utterance, tl.c.at).where(tl.c.item == drop))
                     insert_ignore(sql, tl, [{"item": keep, "handle": h, "utterance": u, "at": at} for h, u, at in got])
                 continue
@@ -712,16 +733,23 @@ class Told:
                 if d.origin == c.READ:
                     item = e.seq if e.type.name == c.BELIEVED.name else int(d.item)
                     rows += [(item, handle_key(h), e.at, 0) for h in d.heard_by if h]
+                    spoken.update({(item, handle_key(h)): e.at for h in d.heard_by if h})  # dit sur le moment
                 continue
             if not d.visible or not d.target:
                 continue
             target = handle_key(d.target)
-            rows += [(n, target, e.at, 0) for n in map(c.cited_item, d.provenance) if n is not None]
+            cited = [(n, target, e.at, 0) for n in map(c.cited_item, d.provenance) if n is not None]
+            rows += cited
             # raconté sans nommer personne (ADR 0091) : compté à part — une fois nommé, il reste nommé
             veiled = [(n, target, e.at, 1) for n in (c.cited_item(p, c.VEILED_PROVENANCE) for p in d.provenance)
                       if n is not None]
             rows += veiled
             lines += [(item, handle, e.seq, at) for item, handle, at, _ in veiled]
+            said = strip_prosody(d.text.text or "")
+            shown = sorted({n for n, *_ in (*cited, *veiled)})
+            if said and shown:
+                texts = sql.query(select(it.c.id, it.c.text).where(it.c.id.in_(shown)))
+                spoken.update({(int(i), target): e.at for i, text in texts if retold(text or "", said)})
         if lines:
             insert_ignore(sql, tl, [{"item": i, "handle": h, "utterance": u, "at": at} for i, h, u, at in lines])
         if rows:
@@ -736,8 +764,13 @@ class Told:
                                                  .where(tt.c.item.in_(chunk))):
                     if (key := (int(item), str(handle))) in merged:
                         merged[key] = (merged[key][0], min(merged[key][1], int(v)))
-            upsert(sql, tt, [{"item": i, "handle": h, "at": at, "veiled": v} for (i, h), (at, v) in merged.items()],
+            # « raconté » ne s'écrit que quand il vient d'avoir lieu : une ligne seulement montrée garde le sien
+            upsert(sql, tt, [{"item": i, "handle": h, "at": at, "veiled": v}
+                             for (i, h), (at, v) in merged.items() if (i, h) not in spoken],
                    keys=["item", "handle"], update=["at", "veiled"])
+            upsert(sql, tt, [{"item": i, "handle": h, "at": at, "veiled": v, "said_at": spoken[(i, h)]}
+                             for (i, h), (at, v) in merged.items() if (i, h) in spoken],
+                   keys=["item", "handle"], update=["at", "veiled", "said_at"])
 
     def forget(self, sql: Sql, subject: str, sfx: str) -> None:
         tt, tl = told(sfx), told_lines(sfx)
@@ -777,7 +810,8 @@ MEMORY.projector(c.CHUNKS_TABLE, version=5, tier=Tier.T0, types=[rt.UTTERANCE])(
 # v4 : chaque énoncé qui lui montrait un récit sans nom (``memory_told_lines``) : raconté se juge sur sa réponse
 # v5 : les tables déclarées pour les deux moteurs (ADR 0101) ; la vue ``memory_retold`` naît avec elles
 # v6 : ce qu'elle a lu pour quelqu'un en conversation compte comme dit à qui l'a entendu (ADR 0110)
-MEMORY.projector(c.TOLD_TABLE, version=6, tier=Tier.T0,
+# v7 : ``said_at``, la dernière fois que sa réponse l'a vraiment repris (ADR 0367)
+MEMORY.projector(c.TOLD_TABLE, version=7, tier=Tier.T0,
                  types=[rt.UTTERANCE, c.JOINED, c.BELIEVED, c.ATTESTED])(Told)
 
 

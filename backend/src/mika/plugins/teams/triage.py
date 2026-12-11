@@ -195,6 +195,8 @@ class Triage:
                 importance=triage["importance"],
                 needs_reply=bool(addressed and triage["question"] and triage["aide"]),
                 mentions_me=m.mentions_me, prepare=rule.prepare, send=rule.reply, account=m.account,
+                # le compte de quelqu'un, lu pour l'aider : une tâche, pas sa vie (ADR 0366)
+                errand=owner_of(ctx.frame, m.account) != SELF,
                 about=tuple(h for h in (c.person_handle(m.author_id),) if h), dedupe_key=f"teams:{m.ref}"))
         if drafts:
             await ctx.emit(*drafts)

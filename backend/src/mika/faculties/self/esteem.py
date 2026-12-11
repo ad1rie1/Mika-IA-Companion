@@ -154,7 +154,9 @@ def _goal_closed(s: SelfState, e, cx) -> SelfState:
     """Mener quelque chose à bout redonne confiance (selon l'effort, et seulement
     s'il est prouvé) ; bloquer en retire un peu. Un rappel dit n'y change rien ;
     renoncer non plus (ce n'est pas un échec) ; rêvasser non plus — ce n'est pas
-    un exploit (HUM-19), son journal le dit comme une rêverie."""
+    un exploit (HUM-19), son journal le dit comme une rêverie. Une curiosité
+    ordinaire menée au bout non plus (ADR 0366) : son journal dit ce qu'elle a
+    fait, son estime n'y gagne rien."""
     d = e.data
     key = f"goal:{d.goal}"
     title = d.title.ref or ""
@@ -167,6 +169,8 @@ def _goal_closed(s: SelfState, e, cx) -> SelfState:
         # repenser à ce qu'une amie lui a confié n'est ni un exploit ni un échec : son estime n'y gagne ni n'y perd
         if d.status == goals_c.ACHIEVED:
             s = _deed(s, Deed(e.at, REFLECTED, title, d.owner or "", **who))
+    elif d.status == goals_c.ACHIEVED and goals_c.routine(d.kind, d.authority, d.origin, d.notable):
+        s = _deed(s, Deed(e.at, DONE, title, d.owner or "", **who))
     elif d.status == goals_c.ACHIEVED:
         # l'effort ne compte que s'il a été prouvé pendant ses séances (un but clos à la main n'en a pas)
         s = _deed(_achieved(s, key, e.at, False, cx), Deed(e.at, DONE, title, d.owner or "", **who))

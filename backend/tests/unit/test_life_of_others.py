@@ -296,6 +296,56 @@ def test_a_situation_in_her_life_comes_back_at_the_first_hello_but_never_in_a_ro
         assert "Moustache" in section(prompt, "CE QUI TE REVIENT")
 
 
+
+def _chemo(tmp_path, *later):
+    """Lundi 28 septembre, Alice : « mon père est en chimio depuis fin juillet » (la relecture le note en cours
+    depuis le 27 juillet) ; samedi 3 octobre, « salut ! » ; puis, à chaque date de ``later``, ce qu'elle écrit.
+    Rend ce qui se passe dans sa vie, tel que Mika l'a sous les yeux à chacune de ces réponses."""
+
+    def extract(prompt):
+        cited = [int(line.split("]")[0][2:]) for line in prompt.splitlines()
+                 if "chimio" in line and line.startswith("[#")]
+        if not cited:
+            return None
+        return {"evenements": [{"texte": "Son père est en chimio", "personnes": ["[P1]"], "quand": "2026-07-27",
+                                "en_cours": True, "sensibilite": "personnel", "messages": cited}]}
+
+    script = Script(extract=extract)
+    seen = []
+
+    async def scenario(kernel):
+        await befriend(kernel, "user_1", social_c.FRIEND)
+        await connect(kernel, "user_1", "Alice")
+        await chat(kernel, "user_1", ["mon père est en chimio depuis fin juillet", "un", "deux", "trois", "quatre",
+                                      "bonne soirée !"])
+        await asyncio.sleep(10 * MINUTE / US)
+        for when, text in ((at_paris(2026, 10, 3, 11, 0), "salut !"), *later):
+            await until(kernel, when)
+            await chat(kernel, "user_1", [text])
+            seen.append(section(script.prompts("reply", "user_1")[-1], LIFE))
+        return None
+
+    run(tmp_path, scenario, script, start=at_paris(2026, 9, 28, 18, 0))
+    return seen
+
+
+def test_a_situation_that_began_long_before_she_heard_of_it_is_followed_from_that_day(tmp_path):
+    """« Mon père est en chimio depuis fin juillet », dit lundi. Samedi, au premier « salut ! », ça lui revient
+    (« en ce moment ») : le suivi se comptait depuis le début de la situation — deux mois plus tôt, fermé avant
+    d'avoir été ouvert, et elle n'en reparlait jamais (audit du 2026-12-08, ADR 0364)."""
+    (saturday,) = _chemo(tmp_path)
+    assert "chimio" in saturday and "en ce moment" in saturday
+
+
+@pytest.mark.slow
+def test_a_situation_nobody_speaks_of_goes_quiet_and_comes_back_when_she_is_told_again(tmp_path):
+    """Trois semaines sans qu'il en soit question : la situation se tait, sans être finie. Alice en reparle : elle
+    se suit de nouveau, dès cette réponse."""
+    _saturday, quiet, again = _chemo(tmp_path, (at_paris(2026, 10, 24, 11, 0), "salut !"),
+                                     (at_paris(2026, 10, 24, 11, 5), "la chimio de mon père se passe mieux"))
+    assert "chimio" not in quiet
+    assert "chimio" in again and "en ce moment" in again
+
 # ── Un bel échange, le lendemain (HUM-20) ─────────────────────────────────
 
 

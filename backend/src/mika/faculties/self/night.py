@@ -85,7 +85,7 @@ from mika.vocab.access import ROOM, STRANGER, situation
 from mika.vocab.affect import Appraisal
 from mika.vocab.episodes import CONVERSATIONAL, Kind, Tag
 from mika.vocab.knowledge import knowns
-from mika.vocab.lineage import Lineage, admits, merged, of_message, requirement
+from mika.vocab.lineage import Lineage, admits, known_to, merged, of_message, requirement
 from mika.vocab.people import clean_tokens, named_label, phone_label
 from mika.vocab.phrasebook import family, phrase, phrases
 from mika.vocab.privacy import Sensitivity
@@ -459,8 +459,9 @@ def notes_of(frame: Frame, store: Any, state: SelfState,
     if thought_texts:
         lines += [phrase("self.night.notes.thoughts")] + [f"- {t}" for t in thought_texts.values()]
         people |= {p for t in thoughts if t.text_ref in thought_texts for p in t.about}
-    # ce que chacun lui a dit (cité), ce qu'elle a promis, retenu, ce qui la travaille : sa filiation
-    lineage = merged(Lineage(requirements=tuple(of_message(None, p) for p in sorted(told) if p)),
+    # ce que chacun lui a dit (cité), à qui elle a parlé ou écrit, ce qu'elle a promis, retenu, ce qui la travaille :
+    # sa filiation — quiconque ses notes nomment y a sa source (ADR 0372)
+    lineage = merged(Lineage(requirements=tuple(of_message(None, p) for p in sorted({*told, *said, *reached}) if p)),
                      *(k.lineage for k in (*promised, *souvenirs)),
                      *(_thought_lineage(t) for t in thoughts if t.text_ref in thought_texts))
     mood = _mood_line(frame, felt)
@@ -860,18 +861,26 @@ def _when_written(frame: Frame, day: str) -> tuple[str, str] | None:
 def journal_ref(reading: c.JournalReading, person: str | None, aud: Audience | None, frame: Frame | None = None) -> str:
     """Quelle version du journal peut se montrer à cette personne (``""`` : aucune). Son journal intime parle de
     tout le monde, et ce qu'on lui a dit ou confié y est mêlé : il ne se montre qu'en privé à qui en est le seul
-    concerné (ou quand il ne parle de personne). Devant les autres, c'est sa journée à elle, sans personne d'autre
-    — masquer des prénoms ne protège rien (« il m'a demandé de ne rien dire à Chloé », lu à Chloé) ; un journal
-    ancien sans version partageable ne se montre à personne d'autre. Une seule règle, pour le prompt et le
-    panneau de la personne. Un journal qui garde sa filiation ne montre sa version intime que là où tout ce qu'il
-    reprend peut se dire (une note secrète à elle ne parle de personne, et ne se lit pas pour autant dans un
-    salon)."""
+    concerné (ou quand il ne parle de personne) — ou à qui sait déjà tout ce qu'il reprend (ADR 0372) : une journée
+    passée avec lui, où il lui a parlé d'Elo et d'Arthur, reste la sienne devant lui. Devant les autres, c'est sa
+    journée à elle, sans personne d'autre — masquer des prénoms ne protège rien (« il m'a demandé de ne rien dire à
+    Chloé », lu à Chloé) ; un journal ancien sans version partageable ne se montre à personne d'autre. Une seule
+    règle, pour le prompt et le panneau de la personne. Un journal qui garde sa filiation ne montre sa version
+    intime que là où tout ce qu'il reprend peut se dire (une note secrète à elle ne parle de personne, et ne se lit
+    pas pour autant dans un salon)."""
     private = aud is not None and aud.private_ok
-    intimate = not reading.masked and (not reading.about or (person is not None and private
-                                                             and set(reading.about) <= {person}))
-    if intimate and reading.lineage is not None:
-        intimate = frame is not None and says(reading.lineage, person, aud, frame)
-    return reading.text_ref if intimate else reading.shareable_ref
+    alone = not reading.about or (person is not None and private and set(reading.about) <= {person})
+    if reading.lineage is None:
+        intimate = alone  # un journal d'avant la filiation : la règle de ses personnes
+    elif frame is None:
+        intimate = False
+    else:
+        # ce que la personne sait déjà ne lui apprend rien de personne : qui le lui a dit tranche, pas la liste de
+        # ceux dont il parle
+        known = alone or (person is not None and private and known_to(
+            reading.lineage, reading.about, person, resolve=identity_c.resolvers(frame.get)[0]))
+        intimate = known and says(reading.lineage, person, aud, frame)
+    return reading.text_ref if intimate and not reading.masked else reading.shareable_ref
 
 
 def _journal_text(frame: Frame, reading: c.JournalReading, texts: Mapping[str, str]) -> str | None:

@@ -28,7 +28,7 @@ from mika.faculties.memory.extraction import Extraction, XCroyance, XEvenement
 from mika.faculties.memory.faculty import MEMORY, MemoryState
 from mika.faculties.memory.life_archive import LifeArchive
 from mika.faculties.memory.params import MemoryParams
-from mika.faculties.memory.projections import Chunks, Items
+from mika.faculties.memory.projections import Chunks, Items, Told
 from mika.faculties.memory.recall import _recall, named_people
 from mika.faculties.memory.recall_sections import _body
 from mika.faculties.memory.salience import admissible
@@ -66,7 +66,7 @@ class Store(DB):
     def __init__(self):
         super().__init__()
         self.texts: dict[str, str] = {}
-        for cls in (Items, Chunks, LifeArchive, Relations, Thread):
+        for cls in (Items, Chunks, Told, LifeArchive, Relations, Thread):
             cls().create(self, "")
 
     def content(self, refs):

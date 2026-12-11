@@ -6,11 +6,15 @@ demain ») était rangé sous l'ancien numéro — redit par la personne le mêm
 suivi jugé sur l'ancien numéro, remplacé entre-temps, se perdait ; « il est de nouveau malade » ouvrait une situation
 sans rien savoir de la précédente. Chaque cible échoue sur l'arbre d'avant ; les contrôles montrent qu'un moment
 vraiment déplacé garde son propre encouragement.
+
+Une situation qui dure se suit tant qu'on en parle (ADR 0364), pas depuis son début : « mon père est en chimio
+depuis deux mois », dit aujourd'hui, se suit à partir d'aujourd'hui.
 """
 
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from types import SimpleNamespace as NS
 
 from mika.contracts import memory as memory_c
@@ -21,7 +25,7 @@ from mika.faculties.memory import kept, shown
 from mika.faculties.memory.conversation import Conversation, render
 from mika.faculties.memory.extraction import Extraction, XEvenement
 from mika.faculties.memory.faculty import MemoryState, _followed, _life_recalled, _noted, moment_thread
-from mika.faculties.memory.life import Follow, _told_about
+from mika.faculties.memory.life import Follow, _told_about, open_moment, still_followed
 from mika.faculties.memory.life_archive import recall_life
 from mika.faculties.memory.params import MemoryParams
 from mika.faculties.memory.speakers import People
@@ -122,6 +126,76 @@ async def test_a_relapse_the_reread_designates_reopens_its_thread():
                              [], [], None, MemoryParams(), "audit", moments=gone)
     (noted,) = [d for d in out if d.type.name == memory_c.EVENT_NOTED.name]
     assert noted.data.recurs == 1 and noted.data.ongoing and noted.data.replaces is None  # la même, de nouveau
+    db.conn.close()
+
+
+# ── Une situation se suit tant qu'on en parle (ADR 0364) ────────────────────
+
+
+def _situation(began, told, *, followed=0, renoted=0):
+    """Une situation commencée à ``began`` et dite à ``told`` ; reprise en mots à ``followed`` ; redite (la relecture
+    la renote, même date) à ``renoted``."""
+    s = _noted(MemoryState(), _event(_note("son père est en chimio", began, ongoing=True), 1, told), CX)
+    if followed:
+        s = _followed(s, _event(memory_c.MOMENT_FOLLOWED.draft(event=1, thread=1, occurrence=began), 2, followed),
+                      CX)
+    if renoted:
+        s = _noted(s, _event(_note("son père est en chimio", began, ongoing=True, replaces=1), 3, renoted), CX)
+    (ev,) = s.events.values()
+    return ev
+
+
+def test_a_situation_is_followed_from_the_day_it_was_told_not_the_day_it_began():
+    """« Mon père est en chimio depuis deux mois », dit hier : la fenêtre partait du début — fermée avant d'avoir
+    été ouverte, elle ne lui en reparlait jamais (audit du 2026-12-08). Elle part du jour où on le lui a dit."""
+    p = MemoryParams()
+    now = 100 * DAY
+    span = round(p.situation_days * DAY)
+    ev = _situation(now - 60 * DAY, now - DAY)
+    assert ev.noted_at == ev.spoken_at == now - DAY
+    assert still_followed(ev, now, p) and open_moment(ev, now, p)
+    # elle se tait tant de jours après la dernière fois qu'il en a été question…
+    assert still_followed(ev, now - DAY + span, p) and not still_followed(ev, now + span, p)
+    assert not open_moment(ev, now + span, p)
+    # … sans être finie : ce que la personne en redit la fait suivre de nouveau
+    assert not ev.ended_at and open_moment(ev, now + span, p, theirs=True)
+    # un journal d'avant (noté sans date) : son début, comme avant
+    assert not still_followed(replace(ev, noted_at=0), now, p)
+
+
+def test_speaking_of_a_situation_again_keeps_it_followed():
+    p = MemoryParams()
+    now = 100 * DAY
+    late = now + round(p.situation_days * DAY)
+    # reprise en mots par l'une ou l'autre dix jours après : le délai repart de là
+    assert still_followed(_situation(now - 60 * DAY, now - DAY, followed=now + 10 * DAY), late, p)
+    # redite et renotée par la relecture : notée de nouveau, donc dite de nouveau
+    assert still_followed(_situation(now - 60 * DAY, now - DAY, renoted=now + 10 * DAY), late, p)
+    # une situation pas encore commencée ne se suit pas
+    assert not still_followed(_situation(now + DAY, now - DAY), now, p)
+
+
+async def test_a_situation_told_again_in_other_words_is_followed_again():
+    """« Papa a eu sa troisième séance » : la relecture reconnaît la situation déjà notée (aucun mot commun avec
+    « son père est en chimio » pour que le message la reprenne à lui seul) — rien de neuf à noter, mais il vient
+    d'en être question. Contrôles : une situation finie, ou un moment d'un jour, ne se « suivent » pas ainsi."""
+    db = Store()
+    db.put(memory_c.EVENT_NOTED.draft(text=Content.of("Le chat Moustache est malade"), when=FRAME.now - 40 * DAY,
+                                      ongoing=True, about=("user_2",), told_by=("user_2",), heard_by=("user_2",)), 1,
+           FRAME.now - 30 * DAY)
+    out = await drafts(db, _extraction("Le chat Moustache est malade"), (alice_says("Moustache ne va pas mieux"),))
+    assert not [d for d in out if d.type.name == memory_c.EVENT_NOTED.name]  # déjà noté
+    (again,) = [d for d in out if d.type.name == memory_c.MOMENT_FOLLOWED.name]
+    assert (again.data.event, again.data.by, again.data.thread) == (1, "user_2", 1)
+    assert again.data.occurrence == FRAME.now - 40 * DAY
+    # sans message cité, rien ne dit qu'on en a reparlé (la relecture l'a lue dans ce qu'elle sait déjà)
+    uncited = Extraction(evenements=[XEvenement(texte="Le chat Moustache est malade", quand="2026-10-08",
+                                                en_cours=True, personnes=["P1"])])
+    assert not [d for d in await drafts(db, uncited, (alice_says("salut !"),))
+                if d.type.name == memory_c.MOMENT_FOLLOWED.name]
+    db.put(memory_c.SITUATION_ENDED.draft(event=1), 2, FRAME.now - DAY)
+    out = await drafts(db, _extraction("Le chat Moustache est malade"), (alice_says("Moustache ne va pas mieux"),))
+    assert not [d for d in out if d.type.name == memory_c.MOMENT_FOLLOWED.name]
     db.conn.close()
 
 

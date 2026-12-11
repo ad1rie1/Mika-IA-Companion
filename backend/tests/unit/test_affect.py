@@ -22,6 +22,7 @@ from mika.sim.clock import run_virtual
 from mika.vocab import affect as A
 from mika.vocab import circadian
 from mika.vocab.affect import Emotion
+from mika.vocab.phrasebook import phrase
 from mika.vocab.temperament import Temperament
 from tests.fixtures.mika import AFTERNOON, PARIS, at_paris, befriend, boot, build, said
 
@@ -179,6 +180,43 @@ def test_what_she_just_declared_is_what_the_prompt_says(tmp_path):
 
     s = run(tmp_path, scenario)
     assert s.declared is not None and s.declared.emotion is Emotion.EMBARRASSED
+
+
+def said_tag(tmp_path, tag: str) -> str:
+    """Ce que son prompt dit de sa posture, juste après une réponse qui portait cette balise."""
+    async def scenario(kernel, script):
+        script.tag = tag
+        p = await kernel.perceive(said("user_1", "…"))
+        await p.reply
+        return stance_prose(kernel, "user_1")
+
+    return run(tmp_path, scenario)
+
+
+def under(emotion: Emotion) -> str:
+    return phrase("affect.under", what=A.partitive(emotion))
+
+
+def test_a_second_declared_colour_is_said_as_she_declared_it(tmp_path):
+    """Deux facettes qui tirent en sens contraires se mêlent dans la position, qui ne ressemble plus ni à l'une ni à
+    l'autre : le prompt dit la seconde telle qu'elle l'a déclarée, comme son visage (ADR 0373)."""
+    line = said_tag(tmp_path, "[EMOTION: sad 0.5, curious 0.3]")
+    assert A.FR[Emotion.SAD] in line and under(Emotion.CURIOUS) in line, line
+    # ce que la position mêlée, relue seule, aurait nommé : rien qu'elle ait déclaré
+    blended = {e for e, _w in A.blend(ph.blend(A.ORIGIN, (("sad", 0.5), ("curious", 0.3))), top_k=3)}
+    assert Emotion.CURIOUS not in blended
+
+
+def test_a_bittersweet_moment_keeps_both_colours(tmp_path):
+    line = said_tag(tmp_path, "[EMOTION: happy 0.5, sad 0.4]")
+    assert A.FR[Emotion.HAPPY] in line and under(Emotion.SAD) in line, line
+
+
+def test_a_faint_second_colour_is_not_said(tmp_path):
+    """Une seconde facette bien plus faible que la première ne fait pas une couleur : rien « en dessous », et pas
+    davantage ce que la position mêlée aurait soufflé."""
+    line = said_tag(tmp_path, "[EMOTION: happy 0.8, curious 0.2]")
+    assert A.FR[Emotion.HAPPY] in line and phrase("affect.under", what="").strip(" .") not in line, line
 
 
 def test_escalation_saturates_below_the_anchor(tmp_path):

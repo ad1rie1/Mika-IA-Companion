@@ -954,7 +954,14 @@ async def _events(k: KeepContext, state: MemoryState, vectors: Any, p: MemoryPar
             twin = None
         if twin is not None and (ev.en_cours or abs(twin.when - at) < DAY // 2):
             if not (told_by and set(told_by) <= set(about) and not set(twin.told_by) <= set(twin.about)):
-                continue  # déjà noté (une situation redite dure toujours : rien à changer)
+                if ev.en_cours and twin.ongoing and not twin.ended_at and told_by and cited:
+                    # une situation redite dure toujours, et il vient d'en être question : elle se suit de nouveau
+                    # (ADR 0364) — la relecture en juge, là où les mots du message ne la reprenaient pas. Il faut
+                    # un message cité de quelqu'un : sans citation, rien ne dit qu'on en a reparlé
+                    drafts.append(c.MOMENT_FOLLOWED.draft(event=twin.id, by=told_by[0], thread=twin.key,
+                                                          occurrence=twin.when,
+                                                          dedupe_key=f"redit:{twin.id}:{call_id}"))
+                continue  # déjà noté
             # un tiers l'avait annoncé, la personne le lui dit elle-même : le même moment, de première main
             # (ses vœux, son encouragement, « alors ? » ne se font jamais sur la foi d'un tiers)
             noted.append((ev.texte, twin.when, about))

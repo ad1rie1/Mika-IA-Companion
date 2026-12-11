@@ -236,6 +236,31 @@ def test_yesterdays_thread_tells_others_only_her_own_day(tmp_path):
     assert "Alice de son chagrin" in replies[-1][1], "contre-exemple : seule concernée, Alice relit le journal"
 
 
+def test_a_day_spent_with_her_comes_back_whole_though_she_spoke_of_someone_else(tmp_path):
+    """Alice lui a parlé de Bob : son journal nomme Bob, et Alice sait déjà tout ce qu'il reprend — elle le retrouve
+    entier (ADR 0372 ; avant, « il parle aussi de Bob » ne lui laissait que « tu as discuté avec une personne »).
+    Contre-exemple : devant quelqu'un d'autre, sa journée à elle, sans personne."""
+    script = Script()
+    script.journal = "Alice m'a raconté que Bob déménage à Nantes, et ça l'attriste un peu."
+
+    async def scenario(kernel):
+        await connect(kernel, "user_1", "Alice")
+        await (await kernel.perceive(said("user_1", "Bob déménage à Nantes, ça me fait drôle"))).reply
+        await genesis(kernel, memory_c.REMEMBERED.draft(
+            text=Content.of("Alice m'a dit que Bob déménage à Nantes", level=1), about=("user_2",),
+            told_by=("user_1",), heard_by=("user_1",), sensitivity=1, importance=0.6, emotion="sad"))
+        await until(kernel, at_paris(2026, 9, 29, 10, 0))
+        for handle in ("user_1", "user_3"):
+            await (await kernel.perceive(said(handle, "salut, bien dormi ?"))).reply
+        return events(kernel, self_c.JOURNALED.name)
+
+    journals, llm = build_run(tmp_path, scenario, script=script)
+    assert set(journals[0].data.about) >= {"user_1", "user_2"}, "le test suppose un journal qui concerne aussi Bob"
+    morning = {c.meta.get("target"): c.messages[-1].content for c in llm.calls if c.role == "reply"}
+    assert script.journal in morning["user_1"]
+    assert "Bob" not in morning["user_3"] and "Tu as discuté avec une personne" in morning["user_3"]
+
+
 def test_a_heavy_day_is_told_vaguely_but_truly(tmp_path):
     """Ce qu'elle raconte à n'importe qui d'une journée lourde (le chat d'un ami est mort, elle a été triste en lui
     répondant) : « un peu lourde », sans dire pourquoi — ni « rien de spécial », ni une activité qui n'a pas eu lieu,

@@ -100,7 +100,9 @@ class SelfState:
 #: v13 : son caractère écrit par le modèle d'après sa matrice, et l'empreinte du tempérament qu'il décrit (ADR 0139)
 #: v14 : son caractère relu sans les balises de voix par le réducteur (``character.written``) : un instantané d'avant
 #: garderait « … [EMOTION:happy:0.7] » dans sa persona
-SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=14,
+#: v15 : une curiosité ordinaire menée au bout n'est pas un exploit : ni estime, ni « elle mène ses buts au bout »
+#: (ADR 0366)
+SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=15,
                retired_params=("achieved_knock",))
 SELF.declare(c.PERSONA_REVISED, c.NARRATED, c.JOURNALED, c.DREAMT, c.WOKE_WITH, c.TOUCHED, c.INTEREST_BORN,
              c.REFLECTED, c.CHARACTER_WRITTEN)

@@ -34,7 +34,7 @@ from mika.kernel.frame import Audience
 from mika.ports.llm import LLMResponse, ToolCall
 from mika.sim.clock import run_virtual
 from mika.vocab.knowledge import knowns
-from mika.vocab.lineage import Lineage, admits, requirement
+from mika.vocab.lineage import Lineage, Requirement, admits, known_to, of_message, requirement
 from mika.vocab.privacy import PUBLIC_FLOOR, Sensitivity, private_to
 from tests.fixtures.mika import at_paris, boot, build, said
 from tests.fixtures.sqldb import SqlDB
@@ -122,6 +122,70 @@ def test_an_about_less_secret_journal_is_not_read_in_a_room():
     assert journal_ref(_journal(her_secret), SAM, confidant, Frame(confidant)) == "intime"
     # un journal d'avant la filiation garde l'ancienne règle (il ne parle de personne)
     assert journal_ref(_journal(None), SAM, room, Frame(room)) == "intime"
+
+
+def _day(about, *requirements):
+    return self_c.JournalReading("2026-12-07", "intime", tuple(about), "happy", "partageable",
+                                 Lineage(requirements=tuple(requirements)))
+
+
+def test_her_journal_comes_back_before_who_already_knows_all_it_draws_on():
+    """Une journée passée avec Sam, où il lui a parlé de Léa et montré ses messages : son journal nomme Léa, et ne
+    lui apprend rien (ADR 0372). Avant, « il parle de quelqu'un d'autre » suffisait à ne lui laisser que « tu as
+    discuté avec une personne »."""
+    private = Audience(persons=(SAM,), public=False, level=int(Sensitivity.PERSONAL),
+                       witness_level=int(Sensitivity.PERSONAL), private_ok=True)
+    told_by_sam = requirement(5, (LEA,), int(Sensitivity.PERSONAL), told_by=(SAM,), heard_by=(SAM,))
+    on_his_phone = requirement(6, (LEA, SAM), int(Sensitivity.PERSONAL), told_by=(LEA, SAM), heard_by=(LEA, SAM),
+                               secret=True)  # un message de Léa lu sur le téléphone de Sam : il le lui a montré
+    his_words = of_message(None, SAM)
+    hers_alone = requirement(None, (), int(Sensitivity.ANODYNE))  # ce qu'elle a lu de son côté
+    day = _day((LEA, SAM), his_words, told_by_sam, on_his_phone, hers_alone)
+    assert journal_ref(day, SAM, private, Frame(private)) == "intime"
+    # devant Léa, c'est ce que Sam lui a dit d'elle : la version à raconter
+    to_lea = Audience(persons=(LEA,), public=False, level=int(Sensitivity.PERSONAL),
+                      witness_level=int(Sensitivity.PERSONAL), private_ok=True)
+    assert journal_ref(day, LEA, to_lea, Frame(to_lea)) == "partageable"
+    # dans un salon, même devant lui ; et sans cadre pour lire qui est qui
+    room = Audience(persons=(SAM,), public=True, level=int(Sensitivity.ANODYNE))
+    assert journal_ref(day, SAM, room, Frame(room)) == "partageable"
+    assert journal_ref(day, SAM, private, None) == "partageable"
+
+
+def test_one_source_the_person_does_not_know_keeps_the_journal_to_herself():
+    private = Audience(persons=(SAM,), public=False, level=int(Sensitivity.CONFIDENCE),
+                       witness_level=int(Sensitivity.CONFIDENCE), private_ok=True,
+                       untied_level=int(Sensitivity.CONFIDENCE))
+    his_words = of_message(None, SAM)
+    # ce que Bob lui a dit ce jour-là : même à un niveau qui l'admettrait, Sam ne le sait pas
+    assert journal_ref(_day((BOB, SAM), his_words, of_message(None, BOB)), SAM, private,
+                       Frame(private)) == "partageable"
+    # « il m'a demandé de ne rien dire à Léa », que la relecture n'a pas noté secret
+    said_of_lea = requirement(7, (LEA,), int(Sensitivity.ANODYNE), told_by=(BOB,), heard_by=(BOB,))
+    to_lea = Audience(persons=(LEA,), public=False, level=int(Sensitivity.CONFIDENCE),
+                      witness_level=int(Sensitivity.CONFIDENCE), private_ok=True,
+                      untied_level=int(Sensitivity.CONFIDENCE))
+    assert journal_ref(_day((BOB, LEA), said_of_lea), LEA, to_lea, Frame(to_lea)) == "partageable"
+    # une pensée sur quelqu'un d'autre, née d'on ne sait où (ni confident ni témoin)
+    thought = requirement(None, (BOB,), int(Sensitivity.ANODYNE))
+    assert journal_ref(_day((BOB, SAM), his_words, thought), SAM, private, Frame(private)) == "partageable"
+    # quelqu'un que le journal nomme sans qu'aucune source le couvre (un journal d'avant : elle lui avait écrit)
+    assert journal_ref(_day((BOB, SAM), his_words), SAM, private, Frame(private)) == "partageable"
+    # contrôle : sans Bob, le même journal lui revient
+    assert journal_ref(_day((SAM,), his_words), SAM, private, Frame(private)) == "intime"
+
+
+def test_who_knows_it_all_reads_addresses_as_the_person_they_are_now():
+    """Ce que « l'adresse de Sam » lui a dit est su de Sam, une fois l'adresse reliée à lui."""
+    via_address = requirement(8, (LEA,), int(Sensitivity.PERSONAL), told_by=("mail:sam@example.org",),
+                              heard_by=("mail:sam@example.org",))
+    resolve = {"mail:sam@example.org": SAM}.get
+    assert known_to(Lineage(requirements=(via_address,)), (LEA,), SAM, resolve=lambda k: resolve(k) or k)
+    assert not known_to(Lineage(requirements=(via_address,)), (LEA,), SAM)
+    assert not known_to(Lineage(requirements=(via_address,), internal_only=True), (LEA,), SAM,
+                        resolve=lambda k: resolve(k) or k)
+    assert not known_to(Lineage(requirements=(Requirement(item=9),)), (), SAM)  # une source dont on ne sait rien
+    assert known_to(Lineage(), (), SAM) and not known_to(Lineage(), (BOB,), SAM)
 
 
 # ── Ce qu'une réflexion sur Sam a sous les yeux ─────────────────────────────

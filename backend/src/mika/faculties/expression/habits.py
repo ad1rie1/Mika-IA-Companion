@@ -29,6 +29,11 @@ HABIT_WINDOW = 6
 _TOKEN = re.compile(r"\w+(?:'\w+)?")
 GREETINGS = frozenset({"salut", "coucou", "hey", "bonjour", "bonsoir", "yo", "hello", "re", "hi", "yoo",
                        "heey", "heyy", "coucouu"})
+#: un émoji : un pictogramme (émoticônes, symboles, drapeaux) et ce qui le prolonge (variante, teinte, liaison)
+_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B50\u2B55]"
+                    "(?:[\uFE0F\U0001F3FB-\U0001F3FF]|\u200D[\U0001F000-\U0001FAFF\u2600-\u27BF])*")
+#: à partir de tant de messages relus, presque tous porteurs d'un émoji (tous sauf un), elle se l'entend dire
+EMOJI_MIN_MESSAGES = 5
 
 
 def _tokens(text: str) -> list[tuple[str, str]]:
@@ -46,6 +51,32 @@ def _opener(text: str) -> tuple[str, str]:
     return raw.strip(" ,;:!?."), " ".join(_words(raw)[:2])
 
 
+def _first_word(text: str) -> tuple[str, str]:
+    """Le premier mot d'un message, tel qu'elle l'a écrit (en minuscules), et sa clé ; (« », « ») sans mot."""
+    return (_tokens(text)[:1] or [("", "")])[0]
+
+
+def _leading_emoji(text: str) -> str:
+    """L'émoji par lequel un message commence, ou « »."""
+    m = _EMOJI.match(strip_prosody(text).lstrip())
+    return m.group() if m else ""
+
+
+def _same_first_word(texts: Sequence[str], times: int, *, greetings: bool) -> str:
+    """Le premier mot qui ouvre au moins ``times`` de ces messages, tel qu'elle l'a écrit la dernière fois, ou « ».
+    Seul un mot plein compte : ni un mot vide, ni un mot de deux lettres, ni une élision (« j'ai », « c'est », « t'as »
+    ouvrent une phrase sur deux sans être un tic). Un bonjour n'en est un que d'une conversation à l'autre
+    (``greetings``)."""
+    firsts = [_first_word(t) for t in texts]
+    keys = [k for _w, k in firsts]
+    for word, key in reversed(firsts):
+        if len(key) < 3 or "'" in key or key in STOPWORDS or (key in GREETINGS and not greetings):
+            continue
+        if keys.count(key) >= times:
+            return word
+    return ""
+
+
 def asking_in_a_row(said: Sequence[tuple[int, str]]) -> bool:
     """Ses trois derniers messages posent tous une question (2026-10-14, avec Sonnet : « un seul ou plusieurs ? »,
     « tu les as essayés, ou… ? », « tu comptes y aller, ou… ? »). Elle se l'entend dire comme un fait (« ce que tu te
@@ -57,9 +88,12 @@ def asking_in_a_row(said: Sequence[tuple[int, str]]) -> bool:
 
 def repeats(said: Sequence[tuple[int, str]], now: int, opened: Sequence[str] = ()) -> list[str]:
     """Ce qu'on entendrait se répéter dans ses derniers messages : une même ouverture (deux des trois derniers, ou
-    trois des six derniers) et une même formule de quatre mots ou plus dans au moins trois messages. Une
-    personne s'entend se répéter ; la consigne de style seule n'y suffit pas (sonde réelle du 2026-10-02 :
-    « Adrien… Je t'entends dire que… » en tête de quatre réponses sur cinq)."""
+    trois des six derniers) — deux mots, un seul qui n'est pas un mot vide, ou un émoji —, une même formule de quatre
+    mots ou plus dans au moins trois messages, un émoji dans presque tous. Une personne s'entend se répéter ; la
+    consigne de style seule n'y suffit pas (sonde réelle du 2026-10-02 : « Adrien… Je t'entends dire que… » en tête de
+    quatre réponses sur cinq ; audit du 2026-12-08 : 42 de ses 50 derniers messages portaient un émoji, 18
+    commençaient par 😂 ou 😄, 13 de ses 25 dernières initiatives par « coucou » — rien de tout cela ne se voyait
+    avec des ouvertures de deux mots, ADR 0368)."""
     kept = [(at, t) for at, t in said if t and t.strip() and SILENCE_TOKEN not in t][-HABIT_WINDOW:]
     msgs = [t for _at, t in kept]
     out: list[str] = []
@@ -74,6 +108,16 @@ def repeats(said: Sequence[tuple[int, str]], now: int, opened: Sequence[str] = (
             out.append(phrase("expression.habits.opener", opener=raw))
             seen_opener = key
             break
+    if not seen_opener and (word := _same_first_word(msgs, 3, greetings=False)):
+        # un seul mot qui revient en tête (« haha », « ooh ») : les deux premiers mots ne se répétaient pas
+        out.append(phrase("expression.habits.opener", opener=word))
+        seen_opener = fold(word)
+    heads = [e for t in msgs if (e := _leading_emoji(t))]
+    if len(heads) >= 3 or sum(1 for t in msgs[-3:] if _leading_emoji(t)) >= 2:
+        out.append(phrase("expression.habits.emoji_opener", emojis=" ".join(dict.fromkeys(heads))))
+    carrying = sum(1 for t in msgs if _EMOJI.search(strip_prosody(t)))
+    if len(msgs) >= EMOJI_MIN_MESSAGES and carrying >= len(msgs) - 1:
+        out.append(phrase("expression.habits.emoji", count=carrying, total=len(msgs)))
     grams: dict[tuple[str, ...], int] = {}
     shown: dict[tuple[str, ...], str] = {}
     for t in msgs:
@@ -98,6 +142,10 @@ def repeats(said: Sequence[tuple[int, str]], now: int, opened: Sequence[str] = (
     if twice is not None:
         raw = next(r for r, k in reversed(starts) if k == twice)
         out.append(phrase("expression.habits.reunion", opener=raw))
+    elif word := _same_first_word([t for t in opened if t and t.strip()][-3:], 2, greetings=True):
+        # « coucou toi », « Coucou ! », « coucou 😄 » : le même premier mot à chaque retrouvaille
+        if fold(word) != seen_opener:
+            out.append(phrase("expression.habits.reunion", opener=word))
     if asking_in_a_row(said):
         out.append(phrase("expression.habits.questions"))
     return out

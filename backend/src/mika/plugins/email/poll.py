@@ -36,6 +36,7 @@ from mika.plugins.email import (
 )
 from mika.ports.llm import LLMRequest, Message, json_object
 from mika.ports.preprocess import cite, inert
+from mika.vocab.access import SELF
 from mika.vocab.affect import Emotion, felt_schema, named_feeling
 from mika.vocab.episodes import Kind
 from mika.vocab.phrasebook import phrase
@@ -44,13 +45,24 @@ from mika.vocab.privacy import Sensitivity
 log = logging.getLogger(__name__)
 
 
-def triage_system(name: str, persona: str) -> str:
-    """La consigne du tri, pour la boîte de celle qui lit (son nom, celui de sa persona : jamais écrit ici) ; les
-    émotions qu'un mail peut lui faire sont celles de son vocabulaire (ADR 0147), et ce qu'il lui fait se juge à qui
-    elle est (``persona``, sa persona rendue : ``self.portrayed``, ADR 0153)."""
-    return phrase("email.triage.system", name=name,
+def triage_system(name: str, persona: str, *, owner: str = "", own: bool = True) -> str:
+    """La consigne du tri d'une boîte : la sienne (``own`` ; son nom, celui de sa persona : jamais écrit ici), ou
+    celle de ``owner``, qu'elle lit pour l'aider (ADR 0366) — ce qu'un mail lui fait ne se juge pas pareil quand il
+    n'est pas pour elle. Les émotions qu'un mail peut lui faire sont celles de son vocabulaire (ADR 0147), et ce
+    qu'il lui fait se juge à qui elle est (``persona``, sa persona rendue : ``self.portrayed``, ADR 0153)."""
+    owner = owner or phrase("email.triage.caretaker", name=name)
+    intro = phrase("email.triage.intro_own", name=name) if own else \
+        phrase("email.triage.intro", owner=owner, name=name)
+    return phrase("email.triage.system", intro=intro, name=name,
+                  reading="" if own else phrase("email.triage.reading", owner=owner),
                   names=", ".join(e.value for e in Emotion if e is not Emotion.NEUTRAL)) + "\n\n" + phrase(
         "self.portrayed.intro", name=name, persona=persona)
+
+
+def hers(info: Any) -> bool:
+    """Cette boîte est la sienne (ADR 0185) — pas celle d'une personne, ni de ses propriétaires, qu'elle lit pour
+    eux."""
+    return getattr(info, "owner", "") == SELF
 
 #: les dossiers où ses consignes de tri ne rangent jamais (ADR 0243)
 UNFILED = ("drafts", "sent")
@@ -162,8 +174,8 @@ class Poll:
         labels = {k: a.name for k, a in accounts.items()}
         several = len(labels) > 1
         drafts: list[Any] = []
-        base = triage_system(self_c.name_of(frame.get(self_c.PERSONA)), frame.get(self_c.PORTRAYED("compact"))) \
-            if mails else ""
+        her = self_c.name_of(frame.get(self_c.PERSONA))
+        persona = frame.get(self_c.PORTRAYED("compact")) if mails else ""
         # par boîte : la consigne du tri, ses consignes de tri à elle (ADR 0243), et ses dossiers où ranger
         boxes: dict[str, tuple[str, str, list[Any]]] = {}
         moves: list[tuple[str, str, bool]] = []  # (réf, dossier, prévenir) : rangés après l'événement
@@ -174,8 +186,12 @@ class Poll:
         later: set[str] = set()
         for i, m in enumerate(mails):
             if m.account not in boxes:
+                info = accounts.get(m.account)
                 folders = port.folders(m.account)
-                rules = triage_rules(accounts.get(m.account), folders)
+                rules = triage_rules(info, folders)
+                # à qui est la boîte : la sienne, ou celle de quelqu'un pour qui elle la lit (ADR 0366)
+                base = triage_system(her, persona, own=hers(info),
+                                     owner=inert(getattr(info, "display_name", "").strip(), 60))
                 boxes[m.account] = (base + ("\n\n" + rules if rules else ""), rules, folders)
             system, rules, folders = boxes[m.account]
             guess = heuristic(m)
@@ -225,7 +241,7 @@ class Poll:
                 sensitivity=int(Sensitivity.PERSONAL), bundle=BUNDLE, mail=m.ref,
                 sender=m.sender[:200], address=m.address, importance=importance,
                 needs_reply=bool(triage["reponse"]) and not m.bulk, account=m.account, folder=m.folder,
-                triage=how, alert=alert, file_to=file_to,
+                triage=how, alert=alert, file_to=file_to, errand=not hers(accounts.get(m.account)),
                 gist=Content.of(inert(triage["resume"], 300), level=int(Sensitivity.PERSONAL)) if triage["resume"]
                 else None,
                 about=tuple(h for h in (c.address_handle(m.address),) if h), dedupe_key=f"mail:{m.ref}"))

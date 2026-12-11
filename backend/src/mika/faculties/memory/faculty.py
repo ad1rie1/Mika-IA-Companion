@@ -71,6 +71,9 @@ class Reflection:
     about: tuple[str, ...]
     sensitivity: int
     emotion: str
+    #: ce qu'il en restait à la digestion (``DigestedThought.before``) : le souvenir pèse ce qu'elle pesait
+    #: (ADR 0366) ; 0 dans un état d'avant
+    strength: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,7 +157,9 @@ class MemoryState:
 #: compte à moitié dans ses attentes (``OUTCOME_VALUE``), comme dans la surprise.
 #: v18 : les messages reçus ailleurs qui attendent d'être relus (``relayed``, ADR 0120).
 #: v20 : ce qu'un tiers lui a appris de dur sur quelqu'un (``hearsay``, ADR 0362).
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=20)
+#: v21 : quand un moment a été noté (``LifeEvent.noted_at``, ADR 0364) ; ce qu'il restait d'une pensée digérée
+#: (``Reflection.strength``, ADR 0366).
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=21)
 MEMORY.declare(*c.ALL)
 
 
@@ -405,7 +410,8 @@ def _noted(s: MemoryState, e, cx) -> MemoryState:
     # le fil : celui de ce qu'il remplace (reporté, redit) ou de la situation qu'il rouvre ; sinon le sien
     origin = d.replaces if d.replaces is not None else d.recurs
     thread = thread_of(s, origin) if origin is not None else e.seq
-    events = events.set(e.seq, c.life_event_of(e.seq, d, followed_at=followed, ended_at=ended, thread=thread))
+    events = events.set(e.seq, c.life_event_of(e.seq, d, followed_at=followed, ended_at=ended, thread=thread,
+                                               noted_at=e.at))
     if d.recurs is not None:
         events = events.delete(d.recurs)  # la situation finie laisse la place à celle qui recommence
     threads = s.threads.set(e.seq, thread) if thread != e.seq else s.threads
@@ -535,7 +541,7 @@ def _index_changed(s: MemoryState, e, cx) -> MemoryState:
 @MEMORY.reducer(attention_c.DIGESTED)
 def _digested(s: MemoryState, e, cx) -> MemoryState:
     """Ce qui est resté fort toute la journée, repensé la nuit, devient un souvenir."""
-    new = tuple(Reflection(i.thought, i.text_ref, tuple(i.about), i.sensitivity, i.emotion)
+    new = tuple(Reflection(i.thought, i.text_ref, tuple(i.about), i.sensitivity, i.emotion, i.before)
                 for i in e.data.items if i.reflective and i.text_ref)
     return replace(s, reflections=(*s.reflections, *new)[-20:]) if new else s
 

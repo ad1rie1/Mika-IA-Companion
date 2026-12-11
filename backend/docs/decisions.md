@@ -85,6 +85,10 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0360 — Le moment d'un proche est aussi un moment de la vie de qui le raconte ; pas celui de quelqu'un de plus loin
 - 0361 — Ce qu'elle pense des gens est à elle, et lui revient quand on les nomme
 - 0362 — Ce qu'un tiers lui apprend de dur sur quelqu'un lui donne envie de prendre de ses nouvelles
+- 0364 — Une situation se suit tant qu'on en parle ; un souvenir qui revient dit de quand il date
+- 0367 — Elle sait ce qu'elle a déjà raconté, et à qui
+- 0370 — Ce qui lui revient dit ce qu'il en reste
+- 0371 — Une période se rappelle
 - 0365 — Ce qu'elle voit passer ailleurs peut la rendre jalouse
 
 ## Identité et divulgation
@@ -130,11 +134,13 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0044 — Ce qui est dû, ce qui prévient, et le courrier dit à l'énoncé
 - 0047 — Le cœur, le soi et la conversation
 - 0053 — Ce qu'elle se raconte d'elle-même est vrai
+- 0372 — Son journal lui revient devant qui sait déjà tout ce qu'il reprend
 - 0058 — Les liens dans la durée
 - 0088 — Ce qu'elle sait d'elle
 - 0089 — Ce qui la passionne
 - 0090 — Qui elle devient
 - 0093 — Le modèle lit la personne ; ses émotions ont des facettes
+- 0373 — Sa seconde couleur déclarée se dit telle qu'elle l'a déclarée
 - 0094 — Chacun compte à sa façon : joignable, sa propriétaire, ce qu'elle ressent envers chacun
 - 0095 — Chaque cause de ce qu'elle ressent se dit
 - 0096 — Une réflexion apaise, ce n'est pas un exploit
@@ -149,6 +155,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0160 — Sa journée, ce sont ses vraies activités
 - 0227 — Le corps dit l'instant de son sommeil paradoxal et la fin d'une nuit coupée
 - 0283 — Ce qui la marque se lit sur l'échelle que sa voix emploie
+- 0366 — Ce qu'elle lit pour quelqu'un reste une tâche ; sa fierté vient de ce qui compte
 
 ## Buts, projets, Forge et atelier
 
@@ -305,6 +312,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0156 — Le contexte ne joue pas un caractère à sa place
 - 0159 — Son élan suit son caractère, pas sa persona
 - 0261 — L'autrice s'arrête où l'autre répond
+- 0368 — Ses habitudes voient ses émojis, et la seconde passe les lit
 
 ## Les clients, le fil, le monde
 

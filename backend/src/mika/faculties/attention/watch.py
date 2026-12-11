@@ -254,7 +254,8 @@ def reminiscence(state: AttentionState, frame: Frame, store: Any, p: Any) -> Dra
     """Un souvenir qui lui revient de lui-même : ce qui s'est passé il y a un an jour pour jour d'abord, sinon l'un
     de ses souvenirs qui comptent, sans raison. Un peu ancien, jamais un qui vient de revenir. Ses mots à elle, son
     émotion d'alors (jugée à la relecture, jamais devinée) ; sa filiation le suit : il ne se redit que devant qui ses
-    sources le permettent."""
+    sources le permettent. Il dit de quand il date (ADR 0364) : « personne ne m'a parlé depuis trois jours », revenu
+    sans son âge, se lisait comme vrai ce soir."""
     if store is None:
         return None
     v = memory_c.KNOWLEDGE
@@ -281,7 +282,8 @@ def reminiscence(state: AttentionState, frame: Frame, store: Any, p: Any) -> Dra
             if pick <= 0:
                 k = option
                 break
-        text = phrase("attention.thought.reminisce.plain", text=clipped(k.text, 200))
+        text = phrase("attention.thought.reminisce.plain", age=memory_c.age_words(k.born_at, frame.now),
+                      text=clipped(k.text, 200))
         weight = 0.5 + 0.5 * min(1.0, max(0.0, k.importance))
     emotion = Emotion(k.emotion) if k.emotion in {e.value for e in Emotion} else Emotion.THINKING
     return c.THOUGHT_BORN.draft(text=Content.of(text, level=k.sensitivity), emotion=emotion.value,
@@ -496,10 +498,15 @@ class Watch:
                                        emotion=x.emotion, intensity=intensity, dedupe_key=f"remarqué:{x.seq}"))
             extra.append(Heard(frame.now, x.source, x.kind, intensity))
             text = texts.get(x.summary_ref)
-            if text and x.pertinence * weight >= p.signal_thought_from:
+            # ce qu'elle lit pour quelqu'un (sa boîte, son compte) reste une tâche : il ne lui reste en tête que
+            # s'il lui a fait quelque chose, jamais par sa seule importance pour l'autre (ADR 0366)
+            hers = not x.errand or bool(x.emotion)
+            if text and hers and x.pertinence * weight >= p.signal_thought_from:
                 level = x.sensitivity
                 out.append(c.THOUGHT_BORN.draft(
-                    text=Content.of(clipped(text, 240), level=level), emotion=x.emotion or Emotion.CURIOUS.value,
+                    # sans émotion dite par la source, la pensée reste sans couleur : « curieuse » d'office
+                    # colorait son humeur de ce que personne n'avait jugé (ADR 0366)
+                    text=Content.of(clipped(text, 240), level=level), emotion=x.emotion or Emotion.THINKING.value,
                     intensity=round(min(p.signal_thought_max, x.pertinence * weight * p.signal_thought_factor), 3),
                     origin=c.SIGNAL, about=x.about, sensitivity=level, source=x.seq, bundle=x.bundle,
                     foreign=x.foreign, dedupe_key=f"pensée:signal:{x.seq}"))
@@ -664,6 +671,8 @@ class Digest:
                 continue  # trop récente pour être digérée cette nuit
             items.append(c.DigestedThought(
                 thought=t.id, before=t.intensity, after=round(t.intensity * p.digest_factor, 4),
-                emotion=DRIFT.get(t.emotion, t.emotion), reflective=t.intensity >= p.reflective_from,
+                emotion=DRIFT.get(t.emotion, t.emotion),
+                # un souvenir qui lui est revenu est déjà un souvenir : la nuit n'en écrit pas une copie (ADR 0364)
+                reflective=t.intensity >= p.reflective_from and t.origin != c.REMINISCENCE,
                 text_ref=t.text_ref, about=t.about, sensitivity=t.sensitivity))
         await ctx.emit(c.DIGESTED.draft(night=night, items=tuple(items), dedupe_key=f"digestion:{night}"))

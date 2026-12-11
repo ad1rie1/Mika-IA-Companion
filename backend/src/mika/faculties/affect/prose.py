@@ -34,6 +34,8 @@ CAUSES_OVER = ENDED_BY_SOMEONE | ENDED_BY_ANYTHING
 APOLOGY_SAID_US = 6 * HOUR
 #: En deçà, sa dernière balise date d'« à l'instant ».
 JUST_NOW_US = 3 * MINUTE
+#: Sa seconde facette déclarée se dit à partir de cette part de la première (ADR 0373).
+SECOND_SAID = 0.4
 
 
 def unknown_cause() -> str:
@@ -140,8 +142,13 @@ def stance(s: StanceReading, p: AffectParams, *, name: str = "", now: int = 0) -
         when = phrase("affect.stance.just_now") if now and now - s.declared_at < JUST_NOW_US else \
             phrase("affect.stance.earlier")
         word = intensity_word(s.declared.intensity)
+        # sa seconde facette déclarée se dit telle qu'elle l'a déclarée, comme sur son visage (ADR 0373) : relue sur
+        # la position, où ses facettes se mêlent, « triste et curieuse » donnait « un peu de peur »
+        second = [(Emotion(e), x) for e, x in s.declared.facets[1:2]]
+        below = _under([(shown, s.declared.intensity), *second], shown, ratio=SECOND_SAID) if second else \
+            _under(under, shown, floor=0.25)
         lines.append(phrase("affect.stance.declared", when=_capital(when), how=how, intensity=word, feeling=FR[shown])
-                     + _under(under, shown, floor=0.25))
+                     + below)
     elif not s.at_rest and s.felt_intensity >= 0.1 and s.felt is not Emotion.NEUTRAL:
         shown = s.felt
         lines.append(phrase("affect.stance.felt", who=who, intensity=intensity_word(s.felt_intensity),

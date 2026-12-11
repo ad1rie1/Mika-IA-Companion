@@ -4,8 +4,10 @@ Une ligne, c'est un souvenir, une croyance ou un moment, dit avec ce qui l'accom
 
 - ce qui en fait douter : une personne seulement présumée (``doubted``, ADR 0075), une autre version qui la contredit
   sans la remplacer (``contested_line``, ADR 0081) ;
-- ce qu'on en ressent : la personne concernée, elle-même (``feelings``), ce que c'est pour qui le vit (``tone``), ce
-  qui pèse ou se sent sans rien en savoir (``heavy``, ``sensed``, ``mood_of``, ADR 0083) ;
+- ce qu'on en ressent : la personne concernée, elle-même (``feelings``, au passé quand ça date : ``settled``), ce
+  que c'est pour qui le vit (``tone``), ce qui pèse ou se sent sans rien en savoir (``heavy``, ``sensed``,
+  ``mood_of``, ADR 0083) ;
+- ce qu'il en reste (``faded``, ADR 0370) : un souvenir qui date, une croyance dont elle n'est plus sûre ;
 - qui elle concerne (``concerned_name``), sa nature et selon qui (``knowledge_label``) ;
 - quand : un jour dit comme on le dit (``when_words``), ce qu'elle attend d'une prévision (``expected_line``,
   ADR 0084).
@@ -29,13 +31,15 @@ from mika.faculties.memory import timespan
 from mika.faculties.memory.conversation import facet_words
 from mika.faculties.memory.hearing import canon, hearing, items_by_id, names_of, presumed_of, verdict_of
 from mika.faculties.memory.likelihood import likely_words
-from mika.faculties.memory.salience import Item, facets_sign, valence_sign
+from mika.faculties.memory.params import MemoryParams
+from mika.faculties.memory.salience import Item, facets_sign, sharpness, valence_sign
+from mika.kernel.clock import DAY
 from mika.kernel.frame import Audience, Frame
 from mika.vocab import affect as A
 from mika.vocab.circadian import DAYS_FR, day_month_fr
 from mika.vocab.knowledge import nature_label
 from mika.vocab.people import named_label
-from mika.vocab.phrasebook import phrase
+from mika.vocab.phrasebook import family, phrase
 from mika.vocab.privacy import Sensitivity, Verdict
 
 # ── Ce qui en fait douter ─────────────────────────────────────────────────
@@ -99,18 +103,41 @@ def tone(item: Item) -> int:
     return facets_sign(item.felt) or facets_sign(item.empathy) or valence_sign(item.emotion)
 
 
-def feelings(felt: Sequence[tuple[str, float]], empathy: Sequence[tuple[str, float]], who: str) -> str:
+#: un ressenti gardé depuis plus longtemps se dit au passé (ADR 0370) : ce qu'on en ressentait alors, pas ce qu'on
+#: en ressent — personne n'a dit que c'était encore vrai
+SETTLED_AFTER_US = 30 * DAY
+
+
+def settled(item: Item, now: int) -> bool:
+    """Le ressenti de ce qui lui revient date-t-il (ADR 0370) ? Depuis quand c'est vrai, sinon depuis sa naissance."""
+    return now - (item.as_of or item.born_at) >= SETTLED_AFTER_US
+
+
+def feelings(felt: Sequence[tuple[str, float]], empathy: Sequence[tuple[str, float]], who: str, *,
+             past: bool = False) -> str:
     """Ce que la personne concernée en ressent (« Inès le vit avec colère et un peu de dégoût ») et ce qu'elle-même
     en ressent (« toi, tu en es triste, avec un peu d'inquiétude ») : l'empathie, en mots (ADR 0083), jugée par la
     relecture. ``who`` : le nom de la personne concernée — vide, ce qu'elle ressent ne se dit pas (on ne sait pas
-    de qui)."""
-    parts = [phrase("memory.recall.felt.theirs", who=who, what=facet_words(felt))] if felt and who else []
+    de qui). ``past`` : ça date, et se dit au passé (« Inès le vivait avec colère », « toi, tu en étais triste »,
+    ADR 0370)."""
+    parts = []
+    if felt and who:
+        parts.append(phrase("memory.recall.felt.theirs_then", who=who, what=facet_words(felt)) if past else
+                     phrase("memory.recall.felt.theirs", who=who, what=facet_words(felt)))
     if empathy:
-        mine = phrase("memory.recall.felt.yours", feeling=A.FR[A.Emotion(empathy[0][0])])
+        feeling = A.FR[A.Emotion(empathy[0][0])]
+        mine = phrase("memory.recall.felt.yours_then", feeling=feeling) if past else \
+            phrase("memory.recall.felt.yours", feeling=feeling)
         if empathy[1:]:
             mine += phrase("memory.recall.felt.yours_more", what=facet_words(empathy[1:], lead=False))
         parts.append(mine)
     return phrase("memory.recall.felt.both", what=" ; ".join(parts)) if parts else ""
+
+
+def faded(item: Item, now: int, p: MemoryParams, bond: float = 0.0) -> str:
+    """Ce qu'il reste de ce qui lui revient, dit comme un fait (« ça commence à dater », « tu n'en es plus très
+    sûre », ADR 0370) ; « » tant que c'est net. Elle décide seule comment elle hésite."""
+    return family("memory.recall.faded").get(sharpness(item, now, p, bond), "")
 
 
 def heavy(item: Item) -> bool:

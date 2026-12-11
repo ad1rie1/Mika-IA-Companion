@@ -27,7 +27,7 @@ from mika.contracts import memory as memory_c
 from mika.contracts import social as social_c
 from mika.faculties.memory import cues
 from mika.faculties.memory.recall import about_us
-from mika.faculties.social.profile import grounded, note_worthy, tastes
+from mika.faculties.social.profile import SENSITIVE_WIDTH, SHORT, _short, grounded, note_worthy, tastes
 from mika.kernel.clock import DAY, HOUR, MINUTE, US
 from mika.kernel.events import Content, Origin
 from mika.ports.llm import LLMResponse, ToolCall
@@ -404,6 +404,22 @@ def test_the_pure_rules_of_a_profile():
     assert not note_worthy("Sam est parti en disant 'allez j'y vais'", ["Sam"])
     assert not note_worthy("Dors bien Sam… demain, tu as ton rendez-vous chez le dentiste", ["Sam"])
     assert note_worthy("Sam m'a dit : « tu es un peu ma meilleure amie »", ["Sam"])
+
+
+def test_a_list_of_a_profile_never_ends_in_the_middle_of_a_word():
+    """« la discrétion sur ses données personnelles et celles de ses » : un sujet délicat coupé net à 60 caractères
+    ne disait plus de qui (audit du 2026-12-08). Un sujet délicat a la place de sa phrase ; ce qui dépasse quand
+    même se coupe à un mot entier, et le dit (« … »)."""
+    subject = "la discrétion sur ses données personnelles et celles de ses proches"
+    assert _short([subject], width=SENSITIVE_WIDTH) == (subject,)
+    (cut,) = _short([subject])
+    assert cut == "la discrétion sur ses données personnelles et celles de ses…" and len(cut) <= SHORT
+    longer = f"{subject}, surtout au travail, où ses collègues ne savent rien de ce qu'il traverse en ce moment"
+    (kept,) = _short([longer], width=SENSITIVE_WIDTH)
+    assert kept.endswith("…") and len(kept) <= SENSITIVE_WIDTH
+    assert longer.startswith(kept[:-1]) and longer[len(kept) - 1] in " ,"  # coupé entre deux mots
+    assert _short(["x" * 80]) == ("x" * (SHORT - 1) + "…",)  # un seul mot trop long : tenu quand même
+    assert _short(["le jazz", "le  jazz", " "]) == ("le jazz",)
 
 
 @pytest.mark.parametrize("said_single", [False, True])

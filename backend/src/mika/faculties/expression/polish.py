@@ -118,6 +118,10 @@ def stops() -> tuple[str, ...]:
 
 #: les sections de son état qui disent qui est l'autre (qui écrit, le ton entre eux, sa fiche), que l'autrice lit
 OTHER_SECTIONS = ("who", "register", "about_person")
+#: … et celle qui dit ce qu'elle s'entend répéter (ADR 0368). Sans elle, l'autrice n'avait que le fil à imiter :
+#: seize messages avec un émoji en donnaient un dix-septième. Son humeur et sa posture n'y sont pas : le brouillon
+#: les porte déjà, et les lui redire aplatissait sa voix (banc du 2026-12-09)
+INNER_SECTIONS = ("habits",)
 
 
 #: « Nom : … » en tête d'une ligne de SMS (un nom court, éventuellement en gras)
@@ -138,7 +142,8 @@ def polish(draft: str, messages: Sequence[Any], heard: str = "", persona: Any = 
     rendue pour la conversation (``text``, ``name``, ``reference`` : un fil de référence pour le registre) ;
     ``author`` : l'autrice du chat (``vocab.flows.Author``, ADR 0124) — ses codes s'ajoutent au cadre, son exemple
     prend la place du fil de référence ; ``bodies`` : le texte de chaque section de son prompt, par clé — l'autrice
-    en lit qui est l'autre (``OTHER_SECTIONS``)."""
+    en lit qui est l'autre (``OTHER_SECTIONS``) et ce qu'elle se répète (``INNER_SECTIONS``) : des faits, dans le message
+    (ce qui change à chaque tour ne va pas dans la consigne, que le fournisseur garde en cache)."""
     text = _bubbles(draft)
     if not text:
         return None
@@ -169,6 +174,9 @@ def polish(draft: str, messages: Sequence[Any], heard: str = "", persona: Any = 
         system += "\n\n" + phrase("expression.polish.reference", thread=reference, name=name)
     message = phrase("expression.polish.message", thread="\n".join(lines), name=name,
                      draft=" / ".join(text.split("\n\n")))
+    inner = [body for key in INNER_SECTIONS if (body := (bodies or {}).get(key, "").strip())]
+    if inner:
+        message = phrase("expression.polish.inner", name=name, state="\n".join(inner)) + "\n\n" + message
     return system, message, lambda written: authored(written, name), stops()
 
 

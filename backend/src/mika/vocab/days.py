@@ -8,7 +8,7 @@ pas « aujourd'hui » quand elle a franchi minuit.
 from __future__ import annotations
 
 import re
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from mika.kernel.clock import HOUR, MINUTE, instant, local
@@ -105,14 +105,82 @@ _WHEN = re.compile(r"\b(avant-hier|hier|ce|cet|cette|" + "|".join(_WEEKDAYS) + r
                    r"(?:\s+(?:dernier|derniere))?(?:\s+(matin|midi|apres-midi|aprem|soir|nuit))?")
 
 
-def window_of(text: str, now: int, tz: Any) -> tuple[int, int] | None:
-    """Le moment passé qu'une phrase désigne, en instants [début, fin) : « lundi matin » (le dernier lundi passé),
-    « hier soir », « avant-hier », « ce matin ». ``None`` si elle n'en désigne aucun. Sert à se souvenir par le
-    temps — « tu te souviens de ce que je t'ai dit lundi matin ? » ne contient aucun mot du souvenir."""
-    m = next((m for m in _WHEN.finditer(fold(text))
-              if m.group(1) not in ("ce", "cet", "cette") or m.group(2)), None)  # « ce que », « ce truc » : non
+_MONTHS = ("janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre",
+           "novembre", "decembre")
+_NUMBERS = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7, "huit": 8,
+            "neuf": 9, "dix": 10, "quinze": 15}
+_LAST = r"\s+(?:dernier|derniere|passe|passee)\b"
+_SPAN = r"(semaine|week-end|week end|weekend|mois|an|annee)"
+_MONTH = "(" + "|".join(_MONTHS) + ")"
+#: une période passée, dite sans ambiguïté (ADR 0371) : « la semaine dernière », « octobre dernier », « il y a deux
+#: mois ». Un mois nommé seul (« en mai ») ne dit pas s'il est passé : ``_NAMED``, pour qui sait qu'il cherche
+_PERIOD = re.compile(rf"\b(?:{_SPAN}{_LAST}|{_MONTH}{_LAST}"
+                     rf"|(?:il\s+)?y a\s+(\d{{1,3}}|{'|'.join(_NUMBERS)})\s+(jours?|semaines?|mois|ans?|annees?)\b)")
+#: un mois ou une année nommés (« octobre », « octobre 2025 », « 2025 ») : seulement quand on demande une période
+_NAMED = re.compile(rf"\b(?:{_MONTH}(?:\s+((?:19|20)\d\d))?|((?:19|20)\d\d))\b")
+#: ce qu'une durée « il y a N … » vaut en jours, et sa marge de part et d'autre : on ne compte pas au jour près
+_AGO = {"jour": (1, 0), "semaine": (7, 3), "mois": (30.4, 15), "an": (365.25, 61), "annee": (365.25, 61)}
+
+
+def _days(start: date, end: date, now: int, tz: Any) -> tuple[int, int] | None:
+    """Les jours [``start``, ``end``) en instants, sans dépasser maintenant ; ``None`` si rien n'en est passé."""
+    lo, hi = instant(datetime.combine(start, time(0), tzinfo=tz)), instant(datetime.combine(end, time(0), tzinfo=tz))
+    return (lo, min(hi, now)) if lo < now else None
+
+
+def _month(year: int, month: int, now: int, tz: Any) -> tuple[int, int] | None:
+    return _days(date(year, month, 1), date(year + month // 12, month % 12 + 1, 1), now, tz)
+
+
+def _period(text: str, now: int, tz: Any, *, named: bool) -> tuple[int, int] | None:
+    """La période passée qu'une phrase désigne (ADR 0371) : la semaine, le week-end, le mois ou l'année d'avant ;
+    le dernier « octobre » passé ; « il y a deux mois », à peu près. ``named`` : aussi un mois ou une année nommés
+    seuls — le dernier mois de ce nom qui a commencé."""
+    today = local(now, tz).date()
+    m = _PERIOD.search(text)
+    if m is not None and m.group(1):
+        span = m.group(1)
+        if span == "semaine":
+            monday = today - timedelta(days=today.weekday())
+            return _days(monday - timedelta(days=7), monday, now, tz)
+        if span in ("week-end", "week end", "weekend"):
+            saturday = today - timedelta(days=(today.weekday() - 5) % 7 or 7)  # le dernier fini, jamais celui en cours
+            saturday -= timedelta(days=7) if today.weekday() == 6 else timedelta(0)
+            return _days(saturday, saturday + timedelta(days=2), now, tz)
+        if span == "mois":
+            last = today.replace(day=1) - timedelta(days=1)
+            return _month(last.year, last.month, now, tz)
+        return _days(date(today.year - 1, 1, 1), date(today.year, 1, 1), now, tz)
+    if m is not None and m.group(2):
+        month = _MONTHS.index(m.group(2)) + 1
+        return _month(today.year - (month >= today.month), month, now, tz)  # le dernier fini, jamais celui en cours
+    if m is not None:
+        count = int(m.group(3)) if m.group(3).isdigit() else _NUMBERS[m.group(3)]
+        unit = m.group(4) if m.group(4) == "mois" else m.group(4).rstrip("s")
+        days, margin = _AGO[unit]
+        centre = today - timedelta(days=round(count * days))
+        return _days(centre - timedelta(days=margin), centre + timedelta(days=margin + 1), now, tz)
+    m = _NAMED.search(text) if named else None
     if m is None:
         return None
+    if m.group(3):
+        year = int(m.group(3))
+        return _days(date(year, 1, 1), date(year + 1, 1, 1), now, tz)
+    month = _MONTHS.index(m.group(1)) + 1
+    return _month(int(m.group(2)) if m.group(2) else today.year - (month > today.month), month, now, tz)
+
+
+def window_of(text: str, now: int, tz: Any, *, named: bool = False) -> tuple[int, int] | None:
+    """Le moment passé qu'une phrase désigne, en instants [début, fin) : « lundi matin » (le dernier lundi passé),
+    « hier soir », « avant-hier », « ce matin » ; ou une période (ADR 0371) : « la semaine dernière », « le mois
+    dernier », « octobre dernier », « il y a deux mois ». ``None`` si elle n'en désigne aucun. Sert à se souvenir
+    par le temps — « tu te souviens de ce que je t'ai dit lundi matin ? » ne contient aucun mot du souvenir.
+    ``named`` : on lui demande une période (« octobre », « 2025 ») — un mois ou une année nommés seuls comptent."""
+    folded = fold(text)
+    m = next((m for m in _WHEN.finditer(folded)
+              if m.group(1) not in ("ce", "cet", "cette") or m.group(2)), None)  # « ce que », « ce truc » : non
+    if m is None:
+        return _period(folded, now, tz, named=named)
     word, part = m.group(1), m.group(2)
     today = local(now, tz).date()
     if word in ("ce", "cet", "cette"):

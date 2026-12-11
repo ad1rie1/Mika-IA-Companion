@@ -25,7 +25,7 @@ from mika.faculties.memory.likelihood import cautious, likely_words, nature_of
 from mika.faculties.memory.lines import knowledge_label, when_words
 from mika.faculties.memory.params import params
 from mika.faculties.memory.recall import OWNER, Moment, Recall, Recalled
-from mika.faculties.memory.salience import Item, age_words
+from mika.faculties.memory.salience import Item
 from mika.kernel.clock import DAY
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
@@ -49,7 +49,20 @@ def read_in(item: Item) -> str:
     return phrase("memory.recall.read_in", source=source) if source else ""
 
 
-def _lines(recalled: list[Recalled], now: int, *, beliefs: bool, names: Mapping[str, str] | None = None) -> list[str]:
+def told_them(told: Mapping[int, int], item: int, now: int) -> str:
+    """« — tu le lui as déjà raconté il y a 3 jours » : la fin d'une ligne qu'elle a déjà dite à qui est en face
+    (ADR 0367) ; « » sinon."""
+    return phrase("memory.recall.told_them", age=c.age_words(told[item], now)) if told.get(item) else ""
+
+
+def _lines(recalled: list[Recalled], now: int, *, beliefs: bool, names: Mapping[str, str] | None = None,
+           told: Mapping[int, int] | None = None) -> list[str]:
+    return [line + told_them(told or {}, r.item.id, now)
+            for r, line in zip(recalled, _plain_lines(recalled, now, beliefs=beliefs, names=names), strict=True)]
+
+
+def _plain_lines(recalled: list[Recalled], now: int, *, beliefs: bool,
+                 names: Mapping[str, str] | None = None) -> list[str]:
     lines = []
     for r in recalled:
         if beliefs and r.item.origin in c.OWN:
@@ -65,11 +78,14 @@ def _lines(recalled: list[Recalled], now: int, *, beliefs: bool, names: Mapping[
             if now - since >= DATED_AFTER_US:
                 # « ma sœur vient ce week-end », relu trois semaines plus tard, n'est plus vrai : elle sait depuis quand
                 # (depuis quand c'est vrai, quand on le lui a dit — ADR 0081)
-                how.append(phrase("memory.recall.learned", age=age_words(since, now)))
+                how.append(phrase("memory.recall.learned", age=c.age_words(since, now)))
+            how.append(r.faded)  # … et si elle en est encore sûre (ADR 0370)
             told = ", ".join(h for h in how if h)
             lines.append(f"- {clean_tokens(r.label)}" + (f" ({told})" if told else ""))
         else:
-            lines.append(f"- {age_words(r.item.born_at, now)} : {clean_tokens(r.label)}")
+            # un souvenir qui date le dit : le texte, lui, est celui du premier jour (ADR 0370)
+            lines.append(f"- {c.age_words(r.item.born_at, now)} : {clean_tokens(r.label)}"
+                         + (f" ({r.faded})" if r.faded else ""))
     return lines
 
 
@@ -90,7 +106,7 @@ def _body(recall: Recall, frame: Frame, *, witness: bool) -> SectionBody | None:
             # ce qui lui revient se redit même quand le fil le montre encore (ADR 0263 ne vaut que pour ce qu'elle a
             # dit d'elle et ce qui vous lie) : ce qu'elle a sous les yeux est ce que son usage renforce
             parts.extend(Fragment(line, tuple(c.provenance_of(i) for i in (r.evidence or (r.item.id,)))) for r, line in zip(
-                bucket, _lines(bucket, frame.now, beliefs=belief, names=names), strict=True))
+                bucket, _lines(bucket, frame.now, beliefs=belief, names=names, told=recall.told), strict=True))
     if hidden:
         # sonde réelle du 2026-10-02 : sans cette ligne, interrogée là-dessus, elle mentait (« il ne m'a rien dit »)
         parts.append(Fragment(phrase("memory.recall.unsaid"), heading=True))
@@ -153,7 +169,7 @@ def _exchanges(s: MemoryState, frame: Frame, enrich: Mapping[str, Any]) -> Secti
     lines = []
     for e in exchanges:
         who = names.get(e.person) or recall.name or phrase("memory.exchanges.someone")
-        lines.append(phrase("memory.exchanges.line", age=age_words(e.at, frame.now), who=who, said=e.user_text[:240],
+        lines.append(phrase("memory.exchanges.line", age=c.age_words(e.at, frame.now), who=who, said=e.user_text[:240],
                             reply=e.reply_text[:240]))
     return SectionBody("\n".join(lines), provenance=tuple(c.provenance_of(e.id, c.CHUNK_PROVENANCE) for e in exchanges),
                        fragments=tuple(Fragment(line, (c.provenance_of(e.id, c.CHUNK_PROVENANCE),),
@@ -293,7 +309,10 @@ def _self_said_section(s: MemoryState, frame: Frame, enrich: Mapping[str, Any]) 
     recall: Recall | None = enrich.get("recall")
     if not recall or not recall.self_said:
         return None
-    lines = [phrase("memory.self_said.line", age=age_words(it.born_at, frame.now), text=it.text)
+    # à qui est en face, quand elle le sait : « tu le lui as déjà dit » (ADR 0367) ; sinon, quand elle l'a dit
+    lines = [phrase("memory.self_said.line_them", age=c.age_words(recall.told[it.id], frame.now), text=it.text)
+             if recall.told.get(it.id) else
+             phrase("memory.self_said.line", age=c.age_words(it.born_at, frame.now), text=it.text)
              for it in recall.self_said]
     # ce que le fil montre encore ne se redit pas (ADR 0263) : le dernier message où elle l'a dit, tant qu'il est
     # frais — une redite complète ses sources, et c'est la plus récente que le fil garde ; la fenêtre glissée, ou

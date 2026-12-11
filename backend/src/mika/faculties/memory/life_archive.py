@@ -76,7 +76,7 @@ class LifeArchive:
                     continue
                 item = c.life_event_of(e.seq, d, followed_at=old.followed_at if old and old.when == d.when else 0,
                                        ended_at=old.ended_at if old and old.ongoing and d.ongoing else 0,
-                                       thread=thread)
+                                       thread=thread, noted_at=e.at)
             else:
                 previous = payload(d.event)
                 if not previous and e.type.name in (c.MOMENT_FOLLOWED.name, c.RESOLVED.name) and d.thread:
@@ -112,8 +112,8 @@ class LifeArchive:
 # retrouve le moment tel qu'il est noté maintenant (ADR 0079). v3 : ce que chacun en ressent (ADR 0083). v4 : une
 # période (``when_at`` : sa fin, pour que le calendrier la recharge tant qu'elle dure), le monde, le partage, la
 # vraisemblance (ADR 0084). v5 : comment il a tourné (``outcome``, ADR 0086). v6 : la table déclarée pour les deux
-# moteurs (ADR 0101) ; le jour de l'année calculé ici, en UTC
-MEMORY.projector(c.LIFE_TABLE, version=6, tier=Tier.T0,
+# moteurs (ADR 0101) ; le jour de l'année calculé ici, en UTC. v7 : quand il a été noté (``noted_at``, ADR 0364)
+MEMORY.projector(c.LIFE_TABLE, version=7, tier=Tier.T0,
                  types=[c.EVENT_NOTED, c.MOMENT_FOLLOWED, c.SITUATION_ENDED, c.RESOLVED])(LifeArchive)
 
 

@@ -368,8 +368,8 @@ class KernelPort(*MIXED):
                                "intensity": round(t.intensity, 2), "emotion": t.emotion}
                               for t in thoughts if texts.get(t.text_ref)]
         yesterday, dream = frame.get(self_c.YESTERDAY), frame.get(self_c.DREAM_RESIDUE)
-        # la même version que celle qu'elle a en tête devant cette personne (ADR 0043) : l'intime à qui en est le
-        # seul concerné, en privé ; sinon la partageable ; sinon rien
+        # la même version que celle qu'elle a en tête devant cette personne (ADR 0043, 0372) : l'intime à qui en
+        # est le seul concerné ou sait déjà tout ce qu'il reprend, en privé ; sinon la partageable ; sinon rien
         ref = night.journal_ref(yesterday, person, audience, frame) if yesterday is not None else ""
         if yesterday is not None and ref:
             text = self._store.content([ref]).get(ref)

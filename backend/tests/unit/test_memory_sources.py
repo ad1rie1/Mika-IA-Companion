@@ -9,9 +9,9 @@ from types import SimpleNamespace as NS
 
 from mika.contracts import attention as ac
 from mika.contracts import memory as mc
-from mika.faculties.memory.faculty import REFLECTION_MARK, MemoryState, _retained
+from mika.faculties.memory.faculty import REFLECTION_MARK, MemoryState, _digested, _retained
 from mika.faculties.memory.hearing import verdict_of
-from mika.faculties.memory.night import Reflect, Reflection
+from mika.faculties.memory.night import Reflect, Reflection, reflection_weight
 from mika.faculties.memory.recall import Recalled, _add_recalled
 from mika.faculties.memory.salience import Item, Verdict
 from mika.faculties.social.profile import grounded
@@ -86,10 +86,30 @@ def test_the_souvenir_of_a_night_reflection_is_recognised_when_it_returns(tmp_pa
         await Reflect().run(NS(frame=kernel.mind.frame(), state=state, ports={'store': kernel.mind.store}, emit=emit))
         assert REFLECTION_MARK == 'réflexion'
         assert [d.data.call_id for d in saved] == [f'réflexion:{thought}']
+        # « cette nuit-là », et aucune date en mots : relu un mois après, il ne parle plus d'aujourd'hui, et
+        # ni « lundi » ni « octobre » ne le font remonter quand on prononce un jour ou un mois (ADR 0364)
+        assert saved[0].data.text.text == 'Après y avoir repensé cette nuit-là : Alice a perdu son chat'
+        # il pèse ce que la pensée pesait encore cette nuit-là, pas 0,5 pour toutes (ADR 0366)
+        saved.clear()
+        strong = replace(state, reflections=(replace(state.reflections[0], strength=0.31),))
+        await Reflect().run(NS(frame=kernel.mind.frame(), state=strong, ports={'store': kernel.mind.store}, emit=emit))
+        assert saved[0].data.importance == 0.31
         back = _retained(state, NS(type=saved[0].type, data=saved[0].data, at=DAY, seq=thought + 1), NS(params=None))
         assert back.reflections == ()
         await kernel.stop()
     run_virtual(clock, main)
+
+
+def test_the_memory_of_a_night_thought_weighs_what_was_left_of_the_thought():
+    """Toute pensée digérée devenait un souvenir d'importance 0,5 : un mail resté à peine en tête pesait plus que
+    ses vrais échanges, et ses souvenirs les plus importants étaient des mails (audit du 2026-12-08). Bornée ; un
+    état d'avant, qui ne dit pas ce qu'il en restait, garde 0,5."""
+    assert [reflection_weight(x) for x in (0.31, 0.05, 0.95, 0.0)] == [0.31, 0.15, 0.8, 0.5]
+    digested = NS(data=NS(night='2026-10-11', items=(
+        NS(thought=7, text_ref='7.text', about=('user_2',), sensitivity=1, emotion='sad', reflective=True, before=0.31),
+        NS(thought=8, text_ref='8.text', about=(), sensitivity=1, emotion='sad', reflective=False, before=0.2))))
+    (kept,) = _digested(MemoryState(), digested, NS(params=None)).reflections
+    assert (kept.thought, kept.strength) == (7, 0.31)
 
 
 def test_identical_visible_claims_share_a_line_but_keep_both_sources():

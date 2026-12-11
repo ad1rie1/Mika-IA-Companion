@@ -111,6 +111,28 @@ def admits(lineage: Lineage, interlocutor: str | None, audience: Audience, *,
                    tied=any(v.tied for v in kept))
 
 
+def known_to(lineage: Lineage, about: Sequence[str], interlocutor: str, *,
+             resolve: Callable[[str], str] | None = None) -> bool:
+    """La personne sait-elle déjà tout ce que le texte reprend (ADR 0372) ? Chaque source lui a été dite par elle
+    ou devant elle, ou ne concerne qu'elle (ou personne : une note qui n'est qu'à l'autrice) ; et quiconque le texte
+    concerne (``about``) y figure par une de ces sources — une personne nommée sans source connue ferme, comme une
+    source dont on ne sait rien. Ne dit pas que le texte peut se dire ici (``admits``, que l'appelant demande aussi) :
+    seulement qu'il ne lui apprend rien de personne. Plus étroit que les niveaux d'une audience, et sans eux : une
+    confidence que la relecture n'a pas notée secrète ne passe pas pour autant."""
+    if lineage.internal_only:
+        return False
+    me = _canon((interlocutor,), resolve)[0]
+    covered = {me}
+    for req in lineage.requirements:
+        theirs = [r for r in req.any_of
+                  if me in _canon((*r.told_by, *r.heard_by), resolve)
+                  or set(_canon((*r.about, *r.told_by), resolve)) <= {me}]
+        if not theirs:
+            return False
+        covered |= {k for r in theirs for k in _canon((*r.about, *r.told_by), resolve)}
+    return set(_canon(tuple(about), resolve)) <= covered
+
+
 def without_whom(lineage: Lineage, ceiling: int) -> bool:
     """Peut-il se dire sans dire de qui (« un concert de jazz », ADR 0087) ? Rien d'interne, et chaque source apprise
     au moins une fois hors secret, au plus à ``ceiling`` — qui l'a confié, qui l'a entendu n'y comptent pas, puisque

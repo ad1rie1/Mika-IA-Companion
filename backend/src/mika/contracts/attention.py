@@ -110,6 +110,10 @@ class Signal(Payload):
     #: se montre citée. Faux pour ce qu'elle se dit elle-même, écrit par le code (qu'un lien change, que c'est
     #: toujours elle qui écrit) : une pensée à elle, dite comme les autres.
     foreign: bool = True
+    #: elle le lit pour quelqu'un (la boîte, le compte d'une autre personne) : une tâche, pas sa vie — il ne devient
+    #: une pensée que s'il lui fait quelque chose (``emotion``), jamais par sa seule importance pour l'autre
+    #: (ADR 0366). Faux : ce qui lui arrive à elle (sa boîte, sa veille, ses apps, ses liens).
+    errand: bool = False
 
 
 class Noticed(Payload):

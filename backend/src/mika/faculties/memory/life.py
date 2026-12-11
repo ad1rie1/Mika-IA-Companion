@@ -27,8 +27,9 @@ consolidation et la relecture de la nuit le disent pareil.
 
 **Le temps d'un moment.** Ce module dit aussi, pour tous ceux qui le lisent — le rappel et ses sections, ce que le
 code garde d'une relecture, les promesses —, depuis quand un moment passé peut être repris (``opens_at``), s'il peut
-encore l'être (``open_moment``), si deux instants tombent le même jour (``same_day``), si elles viennent d'en reparler
-ou si la personne vient de le dire fini (``followed_lately``, ``ended_lately``), s'il se passe aujourd'hui
+encore l'être (``open_moment`` ; une situation qui dure se suit tant qu'on en parle : ``still_followed``), si deux
+instants tombent le même jour (``same_day``), si elles viennent d'en reparler ou si la personne vient de le dire
+fini (``followed_lately``, ``ended_lately``), s'il se passe aujourd'hui
 (``happens_today``) et quand il est, dit comme on le dit (``moment_when``). Le moment tel qu'il se présente à un
 instant — sa prochaine occurrence, sa fin — est dans ``faculty.py`` (``occurrence``, ``over``, ``events_at``,
 ``day_of``), que lisent aussi les faits.
@@ -113,11 +114,22 @@ def opens_at(ev: c.LifeEvent, frame: Frame, *, theirs: bool) -> int:
     return ev.when
 
 
-def open_moment(ev: c.LifeEvent, now: int, p: MemoryParams, opens: int | None = None) -> bool:
+def still_followed(ev: c.LifeEvent, now: int, p: MemoryParams) -> bool:
+    """Une situation qui dure se suit tant qu'on en parle (ADR 0364) : ``situation_days`` après la dernière fois
+    qu'il en a été question (``spoken_at`` : notée, ou reprise en mots par l'une ou l'autre) — jamais après son
+    début : « mon père est en chimio depuis deux mois », dit aujourd'hui, commence à se suivre aujourd'hui. Passé
+    ce délai elle se tait, sans être finie."""
+    return ev.when <= now <= ev.spoken_at + round(p.situation_days * DAY)
+
+
+def open_moment(ev: c.LifeEvent, now: int, p: MemoryParams, opens: int | None = None, *,
+                theirs: bool = False) -> bool:
     """Un moment dont on peut encore reparler : ouvert (``opens``, son heure par défaut), passé depuis peu et pas
-    encore repris ; une situation en cours, que la personne n'a pas dite finie, pas reprise ces derniers jours."""
+    encore repris ; une situation en cours, que la personne n'a pas dite finie, pas reprise ces derniers jours.
+    ``theirs`` : par ce que la personne en dit elle-même — une situation qui s'était tue (``still_followed``) se
+    reprend alors quand même : qu'elle en reparle la fait suivre de nouveau."""
     if ev.ongoing:
-        if ev.ended_at or not ev.when <= now <= ev.when + round(p.situation_days * DAY):
+        if ev.ended_at or ev.when > now or not (theirs or still_followed(ev, now, p)):
             return False
         return not ev.followed_at or now - ev.followed_at >= round(p.situation_reask_days * DAY)
     start = ev.when if opens is None else opens
@@ -179,7 +191,7 @@ def _told_about(s: MemoryState, frame: Frame, ev: Any, ports: Any) -> list[Draft
     # ce qui se fête n'est « repris » que par ses vœux à elle : « c'est mon anniv aujourd'hui ! » ne le lui souhaite pas
     mine = [e for e in events_at(s, ev.at, frame.env.tz_of(frame.root), p)
             if _concerns(frame, e, person) and e.id < ev.seq and not e.festive
-            and open_moment(e, ev.at, p, opens_at(e, frame, theirs=True))]
+            and open_moment(e, ev.at, p, opens_at(e, frame, theirs=True), theirs=True)]
     store = ports.get("store") if ports else None
     if not mine or store is None:
         return []

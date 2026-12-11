@@ -70,7 +70,11 @@ def _their_moment(m: Any, person: str, now: int, p: NeedsParams) -> bool:
         return False  # une situation que la personne a dite finie : plus rien à en demander
     if getattr(m, "vague", False):
         return False  # une période (« en novembre ») : ni bientôt ni tout juste passé au jour près (ADR 0084)
-    return -p.matter_moment_ahead_us <= now - m.when <= p.matter_told_us
+    at = m.when
+    if getattr(m, "ongoing", False):
+        # une situation se compte depuis qu'on la lui a dite, pas depuis qu'elle dure (ADR 0364)
+        at = max(at, getattr(m, "noted_at", 0))
+    return -p.matter_moment_ahead_us <= now - at <= p.matter_told_us
 
 
 def _their_dream(d: Any, person: str, used: Mapping[str, int]) -> bool:

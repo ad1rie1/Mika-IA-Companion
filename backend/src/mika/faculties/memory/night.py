@@ -1,7 +1,7 @@
 """La nuit de la mémoire.
 
 - **Réfléchir** : une pensée restée forte, digérée pendant la nuit, devient un
-  souvenir (« Après y avoir repensé cette nuit : … ») — une fois. Ce qu'on lui
+  souvenir (« Après y avoir repensé cette nuit-là : … ») — une fois. Ce qu'on lui
   a demandé de taire, ou ce qui laisse deviner un secret qu'elle garde déjà,
   reste un secret : la nuit ne le blanchit pas.
 - **Trier** : après trois heures de sommeil, une fois par nuit, un souvenir du
@@ -48,6 +48,21 @@ from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
 from mika.vocab.words import same_words, stems
 
+#: ce que pèse au moins, et au plus, le souvenir d'une pensée repensée la nuit
+REFLECTION_WEIGHTS = (0.15, 0.8)
+#: ce qu'il pèse quand la digestion ne dit pas ce qu'il restait de la pensée (un état d'avant)
+REFLECTION_DEFAULT = 0.5
+
+
+def reflection_weight(strength: float) -> float:
+    """L'importance du souvenir d'une pensée repensée la nuit : ce qu'il restait d'elle (ADR 0366). Elle valait
+    0,5 pour toutes : un mail resté à peine en tête pesait plus que ses vrais échanges, et ses souvenirs les plus
+    importants étaient des mails."""
+    if strength <= 0:
+        return REFLECTION_DEFAULT
+    low, high = REFLECTION_WEIGHTS
+    return round(min(high, max(low, strength)), 2)
+
 
 @MEMORY.process("memory.reflect", wake_on=[attention_c.DIGESTED, c.REMEMBERED],
                 catch_up=CatchUp.ONCE, max_quantum_s=3600)
@@ -80,7 +95,8 @@ class Reflect:
                                                 for who in (*rule.about, *rule.told_by))}))
             drafts.append(c.REMEMBERED.draft(
                 text=Content.of(phrase("memory.night.reflection", text=text), level=r.sensitivity), about=subjects,
-                sensitivity=r.sensitivity, importance=0.5, emotion=r.emotion, call_id=mark, dedupe_key=mark,
+                sensitivity=r.sensitivity, importance=reflection_weight(r.strength), emotion=r.emotion,
+                call_id=mark, dedupe_key=mark,
                 sources=(r.thought,), told_by=(), heard_by=(), secret=secret,
                 constraints=constraints, internal_only=internal or (secret and not any(rule.secret for rule in constraints))))
         if drafts:

@@ -70,7 +70,7 @@ from mika.ports.sql import HANDLE_MAX, Key, LongText, projection_table, view_tab
 from mika.vocab.affect import facets, facets_valence
 from mika.vocab.lineage import Restriction
 from mika.vocab.people import PHONE_PREFIX
-from mika.vocab.phrasebook import family
+from mika.vocab.phrasebook import family, phrase
 from mika.vocab.privacy import Sensitivity
 
 OWNER = "memory"
@@ -780,6 +780,9 @@ class LifeEvent:
     #: comment il a tourné (``HAPPENED``…, vide : pas encore su) et quand on l'a su (ADR 0086)
     outcome: str = ""
     resolved_at: int = 0
+    #: quand elle l'a noté (0 : un journal d'avant) — une situation commencée il y a deux mois peut n'être dite
+    #: qu'aujourd'hui (ADR 0364)
+    noted_at: int = 0
 
     @property
     def key(self) -> int:
@@ -796,15 +799,48 @@ class LifeEvent:
         """La fin du moment : celle de sa période, sinon le moment lui-même."""
         return self.until or self.when
 
+    @property
+    def spoken_at(self) -> int:
+        """La dernière fois qu'il a été question d'une situation qui dure : notée, ou reprise en mots par l'une ou
+        l'autre (ADR 0364) ; son début, pour un journal d'avant."""
+        return max(self.when, self.noted_at, self.followed_at)
 
-def life_event_of(seq: int, d: EventNoted, *, followed_at: int = 0, ended_at: int = 0, thread: int = 0) -> LifeEvent:
-    """Le moment tel qu'il est gardé, d'après ce qui l'a noté — une seule façon, pour la tranche et l'archive."""
+
+def age_words(then: int, now: int) -> str:
+    """L'âge d'un souvenir, dit comme on le dit (« il y a 9 jours », « il y a 3 semaines » : ``memory.age`` dans sa
+    voix) — le même mot dans le rappel et quand un souvenir lui revient de lui-même (ADR 0364)."""
+    days = (now - then) / DAY_US
+    if days < 1 / 24:
+        return phrase("memory.age.now")
+    if days < 1:
+        return phrase("memory.age.hours", hours=max(1, round(days * 24)))
+    if days < 2:
+        return phrase("memory.age.yesterday")
+    if days < 14:
+        return phrase("memory.age.days", days=int(days))
+    if days < 60:
+        return phrase("memory.age.weeks", weeks=round(days / 7))
+    if days < 345:
+        return phrase("memory.age.months", months=round(days / 30))
+    # au-delà, on compte en années (ADR 0370) : « il y a 14 mois » ne se dit pas
+    years = days / 365
+    if years < 1.25:
+        return phrase("memory.age.year")
+    if years < 1.75:
+        return phrase("memory.age.year_half")
+    return phrase("memory.age.years", years=round(years))
+
+
+def life_event_of(seq: int, d: EventNoted, *, followed_at: int = 0, ended_at: int = 0, thread: int = 0,
+                  noted_at: int = 0) -> LifeEvent:
+    """Le moment tel qu'il est gardé, d'après ce qui l'a noté (``noted_at`` : l'instant de l'événement) — une seule
+    façon, pour la tranche et l'archive."""
     return LifeEvent(seq, tuple(d.about), d.when, d.all_day, d.sensitivity, tuple(d.told_by), d.text.ref or "",
                      d.secret, followed_at=followed_at, ongoing=d.ongoing, importance=d.importance,
                      festive=d.festive, ended_at=ended_at, yearly=d.yearly and not d.ongoing, thread=thread,
                      recurs=d.recurs or 0, felt=tuple(d.felt), empathy=tuple(d.empathy), until=d.until or 0,
                      precision=d.precision, scope=d.scope, shared=d.shared, official=d.official,
-                     likelihood=d.likelihood)
+                     likelihood=d.likelihood, noted_at=noted_at)
 
 
 def heavy_date(ev: LifeEvent) -> bool:

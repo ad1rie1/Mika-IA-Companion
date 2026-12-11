@@ -33,7 +33,7 @@ from mika.faculties.memory import cues
 from mika.faculties.memory import extraction as x
 from mika.faculties.memory.life import same_task, wishes
 from mika.faculties.needs import NeedsParams
-from mika.faculties.needs.matter import _lead
+from mika.faculties.needs.matter import _lead, _their_moment
 from mika.faculties.others.initiative import _follow_up
 from mika.kernel.clock import DAY, HOUR, MINUTE, US
 from mika.kernel.events import Content, Origin
@@ -552,6 +552,25 @@ def test_what_she_could_talk_about_starts_from_what_weighs_most(tmp_path, weight
         assert matter.kind == needs_c.TOLD_MATTER and "insuffisance rénale" in texts[matter.ref]
     else:
         assert matter.kind == needs_c.MOMENT_MATTER and "dentiste" in texts[matter.ref]
+
+
+def test_a_situation_told_yesterday_is_something_to_talk_about_however_long_it_has_lasted():
+    """« Mon père est en chimio depuis deux mois », dit hier : de quoi prendre de ses nouvelles — la fenêtre se
+    comptait depuis le début de la situation, fermée avant d'avoir été ouverte (ADR 0364). Contrôles : dite il y
+    a dix jours, non ; un moment d'un jour, passé depuis deux mois, non plus ; ni un journal d'avant, qui ne dit
+    pas quand elle a été notée."""
+    now = at_paris(2026, 10, 8, 18, 0)
+
+    def moment(**kw):
+        return SimpleNamespace(**{"about": ("ext_1",), "secret": False, "text_ref": "r", "told_by": ("ext_1",),
+                                  "followed_at": 0, "ended_at": 0, "vague": False, "when": now - 60 * DAY,
+                                  "ongoing": True, "noted_at": now - DAY, **kw})
+
+    p = NeedsParams()
+    assert _their_moment(moment(), "ext_1", now, p)
+    assert not _their_moment(moment(noted_at=now - 10 * DAY), "ext_1", now, p)
+    assert not _their_moment(moment(ongoing=False), "ext_1", now, p)
+    assert not _their_moment(moment(noted_at=0), "ext_1", now, p)
 
 
 def test_a_situation_that_lasts_is_spoken_of_in_the_present():

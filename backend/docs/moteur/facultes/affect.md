@@ -7,7 +7,7 @@ le moment, le fond de la journée, la relation (une ancre qui guérit, un attach
 |---|---|
 | Faculté | `faculties/affect/` |
 | Contrat | `contracts/affect.py` ; les causes dans `vocab/causes.py` |
-| Décisions | 0032, 0047, 0093, 0094, 0095, 0102, 0107 |
+| Décisions | 0032, 0047, 0093, 0094, 0095, 0102, 0107, 0373 |
 
 ## Les règles à ne pas casser
 
@@ -20,6 +20,8 @@ le moment, le fond de la journée, la relation (une ancre qui guérit, un attach
 ## Envers chacun
 
 - Les impulsions visent un point depuis le repos ; humeur et posture visent le mélange de ses facettes déclarées.
+- Sa seconde facette déclarée, le prompt la dit telle quelle, comme son visage (ADR 0373) : la position mêlée de
+  deux facettes contraires ne ressemble à aucune, et lui prêtait une émotion qu'elle n'avait pas déclarée.
 - Ce qu'une personne lui fait vivre (ne pas répondre, un lien qui change, l'inquiétude pour elle) colore sa posture
   envers elle, toutes ses adresses réunies. Sa propriétaire la touche davantage (`social.weight`).
 - Des excuses sincères (`self.touched`) pardonnent, selon la proximité.

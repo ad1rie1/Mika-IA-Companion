@@ -17,6 +17,7 @@ trouvé » reste une réponse."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -26,15 +27,32 @@ from mika.contracts import identity as identity_c
 from mika.contracts import memory as c
 from mika.faculties.memory import tables as tb
 from mika.faculties.memory.faculty import MEMORY
-from mika.faculties.memory.hearing import felt_here, items_by_id, names_of, verdict_of
-from mika.faculties.memory.lines import concerned_name, doubted, feelings, knowledge_label, when_words
-from mika.faculties.memory.params import params
+from mika.faculties.memory.hearing import (
+    canon,
+    felt_here,
+    heard_confidence,
+    items_by_id,
+    names_of,
+    verdict_of,
+)
+from mika.faculties.memory.lines import (
+    concerned_name,
+    doubted,
+    faded,
+    feelings,
+    knowledge_label,
+    settled,
+    when_words,
+)
+from mika.faculties.memory.params import MemoryParams, params
 from mika.faculties.memory.promises import kept_too_early
-from mika.faculties.memory.recall import about_us, between_us, relevance, topic
-from mika.faculties.memory.salience import age_words, tag
+from mika.faculties.memory.recall import about_us, between_us, bond_of, born_within, relevance, topic
+from mika.faculties.memory.salience import Item, tag
 from mika.kernel.faculty import ToolResult
+from mika.kernel.frame import Audience, Frame
 from mika.ports.sql import alias_of
 from mika.vocab.affect import facets
+from mika.vocab.days import window_of
 from mika.vocab.episodes import CONVERSATIONAL, WORKING
 from mika.vocab.people import is_identifiable
 from mika.vocab.phrasebook import phrase
@@ -50,6 +68,8 @@ class SearchArgs(BaseModel):
     ressenti: list[str] = Field(default_factory=list, max_length=6, description=phrase("memory.tools.search.ressenti"))
     de_qui: Literal["moi", "la_personne", "les_deux"] = Field(default="moi",
                                                               description=phrase("memory.tools.search.de_qui"))
+    #: chercher dans une période passée (ADR 0371) : « la semaine dernière », « octobre », « mars 2025 »
+    quand: str = Field(default="", max_length=60, description=phrase("memory.tools.search.quand"))
 
 
 class PromiseArgs(BaseModel):
@@ -73,6 +93,10 @@ async def memory_search(args: SearchArgs, ctx: Any) -> str | ToolResult:
     person = frame.get(identity_c.PERSON(ep.target)) if ep is not None and ep.target else None
     wanted = topic(args.query)
     memo: dict[str, str] = {}
+    window = window_of(args.quand, frame.now, frame.env.tz_of(frame.root), named=True) if args.quand.strip() else None
+    if args.quand.strip() and window is None:
+        # une période qu'elle ne sait pas lire : un refus qui dit comment la dire, jamais une recherche sans elle
+        return ToolResult(ok=False, content=phrase("memory.tools.search.when_unknown", when=args.quand.strip()))
     # « comment je t'appelle ? » : ce qui n'appartient qu'à vous, que les vecteurs ne rapprochent pas (ADR 0055)
     found = between_us(frame, store, person, aud, memo) if person and about_us(args.query) else []
     # ce qu'elle a vécu ou appris avec la personne, cherché à part ; et tant que ce qui peut se dire ici manque, plus
@@ -81,10 +105,13 @@ async def memory_search(args: SearchArgs, ctx: Any) -> str | ToolResult:
         if person and ep is not None and is_identifiable(person) else ()
     emotions = [e for e, _x in facets(args.ressenti)]
     if emotions:
-        found += await _by_feeling(args, emotions, ctx, person, wanted, memo, found)
+        felt = await _by_feeling(args, emotions, ctx, person, wanted, memo, found)
+        found += [(it, v) for it, v in felt if window is None or window[0] <= it.born_at < window[1]]
+    elif window is not None:
+        found += await _within(args, window, ctx, person, wanted, memo, found, p)
     seen: set[int] = set()
     k = SEARCH_FIRST
-    while not emotions:
+    while not emotions and window is None:
         hits = dict(await vectors.search(args.query, k, kinds={c.EPISODE_MEMORY, c.BELIEF}))
         if own:
             for key, sim in await vectors.search(args.query, k, kinds={c.EPISODE_MEMORY, c.BELIEF}, persons=own):
@@ -107,11 +134,52 @@ async def memory_search(args: SearchArgs, ctx: Any) -> str | ToolResult:
     if not found:
         return phrase("memory.tools.search.nothing")
     names = names_of(frame, {o for it, v in found for o in (*v.others, *it.about, it.holder) if o})
-    return "\n".join(f"- {age_words(it.born_at, frame.now)} : {it.text}{tag(v, names, own=it.origin in c.OWN)}"
+    bonds: dict[str, float] = {}
+    return "\n".join(f"- {c.age_words(it.born_at, frame.now)} : {it.text}{tag(v, names, own=it.origin in c.OWN)}"
                      f"{doubted(frame, it, memo, person, v)}"
                      + (f" ({knowledge_label(it, names)})" if it.kind == c.BELIEF else "")
                      + feelings(felt_here(frame, it, person, aud, memo, store), it.empathy,
-                                concerned_name(frame, it.about, names, memo)) for it, v in found)
+                                concerned_name(frame, it.about, names, memo), past=settled(it, frame.now))
+                     + _faded(frame, it, person, aud, memo, store, p, bonds) for it, v in found)
+
+
+def _faded(frame: Frame, item: Item, person: str | None, aud: Audience, memo: dict[str, str], store: Any,
+           p: MemoryParams, bonds: dict[str, float]) -> str:
+    """Ce qu'il reste de ce qu'elle retrouve (ADR 0370), entre parenthèses : sa confiance devant cette audience, comme
+    au rappel (ADR 0080) ; un souvenir vécu avec quelqu'un à qui elle tient s'use moins vite."""
+    if item.testimonies:
+        item = replace(item, confidence=heard_confidence(frame, item, person, aud, memo, store))
+    bond = bond_of(frame, canon(frame, item.about, memo), bonds) if item.kind == c.EPISODE_MEMORY else 0.0
+    words = faded(item, frame.now, p, bond)
+    return f" ({words})" if words else ""
+
+
+#: dans une période, au plus tant d'éléments relus avant le verdict (les plus importants)
+PERIOD_CANDIDATES = 200
+
+
+async def _within(args: SearchArgs, window: tuple[int, int], ctx: Any, person: str | None, wanted: set[str],
+                  memo: dict[str, str], found: list[Any], p: MemoryParams) -> list[Any]:
+    """Ce qu'elle a vécu ou appris dans une période (ADR 0371) : ce qui touche la question d'abord, puis le plus
+    important — sans seuil pour le reste : « qu'est-ce qui s'est passé en octobre ? » ne porte aucun mot du souvenir.
+    Le verdict de chaque élément, comme toujours."""
+    vectors, store, frame = ctx.ports.get("vectors"), ctx.ports.get("store"), ctx.frame
+    items = {it.id: it for it in born_within(store, window, PERIOD_CANDIDATES)}
+    if not items:
+        return []
+    hits = dict(await vectors.search(args.query, len(items), kinds={c.EPISODE_MEMORY, c.BELIEF}, keys=sorted(items)))
+    scores = {i: relevance(hits.get(i, 0.0), wanted, it.text) for i, it in items.items()}
+    near = {i: s for i, s in scores.items() if s >= p.recall_floor * 0.8}
+    out: list[Any] = []
+    for item in sorted(items.values(), key=lambda it: (-near.get(it.id, 0.0), -it.importance, -it.id)):
+        if any(it.id == item.id for it, _v in (*found, *out)):
+            continue
+        verdict = verdict_of(frame, item, person, frame.audience, memo, store)
+        if verdict.ok:
+            out.append((item, verdict))
+        if len(found) + len(out) >= args.limit:
+            break
+    return out
 
 
 #: par émotion, au plus tant d'éléments relus avant le verdict

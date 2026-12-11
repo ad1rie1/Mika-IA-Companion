@@ -88,6 +88,25 @@ def reflective(origin: str, source: str) -> bool:
     la mener au bout apaise, ce n'est pas un exploit (ni fierté, ni estime, ni « elle mène ses buts au bout ») ;
     ADR 0096. Un journal d'avant n'a pas l'origine : née d'une pensée."""
     return origin in REFLECTIONS or (not origin and source.startswith("thought:"))
+
+
+#: ce qu'elle fouille par curiosité, sans que personne l'attende : ce qu'elle a remarqué (un mail, un titre), un
+#: centre d'intérêt, un sujet de conversation, un moment du monde dont elle veut savoir la suite
+CURIOSITIES = frozenset({FROM_SIGNAL, FROM_INTEREST, FROM_TALK, FROM_CHECK})
+#: sous cette note (``GoalClosed.notable``, donnée par sa dernière séance : « 0 ordinaire, 1 à raconter »), ce
+#: qu'elle tire d'une curiosité est ordinaire à ses propres yeux
+ORDINARY_BELOW = 0.5
+
+
+def routine(kind: str, authority: str, origin: str, notable: float) -> bool:
+    """Une curiosité ordinaire : une exploration à elle, née de sa curiosité, dont elle juge elle-même le résultat
+    ordinaire (ADR 0366). La mener au bout n'est pas un exploit : ni fierté, ni estime, ni « elle mène ses buts au
+    bout » — sa veille de tous les jours la rendait fière et sûre d'elle en permanence. Ce que quelqu'un attendait
+    d'elle (une demande, une promesse, une app à réparer), ou ce qu'elle-même trouve notable, reste une réussite.
+    Un journal d'avant n'a pas l'origine : une réussite, comme avant."""
+    return kind == EXPLORATION and authority == SELF and origin in CURIOSITIES and notable < ORDINARY_BELOW
+
+
 CLOSED_STATUSES = (ACHIEVED, STUCK, ABANDONED, FAILED, CANCELLED)
 
 # priorités (le vocabulaire du panneau du frontend) : elles déplacent la preuve d'un pas

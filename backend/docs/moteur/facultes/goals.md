@@ -8,7 +8,7 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
 | Faculté | `faculties/goals/` |
 | Contrat | `contracts/goals.py` (les sortes, les autorités) |
 | Outils | `report_step` (clôt la boucle), `goal_*` |
-| Décisions | 0020, 0030, 0043, 0047, 0053, 0054, 0089, 0094, 0096, 0097, 0150, 0160 |
+| Décisions | 0020, 0030, 0043, 0047, 0053, 0054, 0089, 0094, 0096, 0097, 0150, 0160, 0366 |
 
 ## Les règles à ne pas casser
 
@@ -18,6 +18,9 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
   dit, en nombre borné par jour.
 - **Une réflexion ne « bloque » jamais** : elle tient en une séance et apaise quand elle est menée au bout, sans être
   un exploit.
+- **Une curiosité ordinaire menée au bout n'est pas un exploit non plus** (ADR 0366) : une exploration à elle,
+  qu'elle juge elle-même ordinaire à sa dernière séance, ne donne ni fierté ni estime. La règle est une fonction
+  du contrat (`routine`) : la fierté, l'estime et ce qu'elle sait d'elle la lisent, aucune ne la recopie.
 
 ## Ce qui la fait entreprendre (ADR 0160)
 

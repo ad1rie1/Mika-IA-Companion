@@ -68,7 +68,6 @@ class LLM:
 def store() -> Store:
     db = Store()
     Readings().create(db, "")
-    Told().create(db, "")
     return db
 
 
@@ -356,7 +355,8 @@ async def test_she_says_jai_lu_que_once_per_person():
     # le message ne le décide plus)
     shown = await section(CAROL, Kind.REPLY)
     assert WEBB in shown and "Tu peux en parler" not in shown
-    said = NS(type=NS(name=rt.UTTERANCE.name), data=NS(visible=True, target=CAROL, provenance=("memory:12",)), at=NOW)
+    said = NS(type=NS(name=rt.UTTERANCE.name), data=NS(visible=True, target=CAROL, provenance=("memory:12",),
+                                                          text=Content.of("…")), at=NOW)
     Told().apply(db, [said], "")  # elle l'a raconté à Carol
     assert await section(CAROL) is None
     assert WEBB in await section(BOB)  # pas encore à Bob

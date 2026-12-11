@@ -665,6 +665,7 @@ def test_what_a_message_does_to_her_is_what_the_triage_says(tmp_path):
     out = live(tmp_path, Upset(), scenario, cfg=TeamsConfig(display_name="Adrien"))
     [noticed] = out["noticed"]
     assert (noticed.data.emotion, noticed.data.intensity) == ("angry", 0.7)
+    assert noticed.data.errand  # le compte d'Adrien : elle le lit pour lui (ADR 0366)
     [heard] = [h for h in out["heard"] if h.data.source == "teams"]
     assert heard.data.emotion == "angry" and heard.data.intensity == 0.6  # « Émotion par source au plus »
     [call] = out["triage"]

@@ -84,6 +84,63 @@ def test_the_reply_prompt_tells_her_she_repeats_herself(tmp_path):
     assert "CE QUE TU TE RÉPÈTES" in prompts[-1] and "« Adrien… Je »" in prompts[-1]
 
 
+def test_an_emoji_at_the_head_of_her_messages_is_heard():
+    """Un émoji n'est pas un mot : ses ouvertures par 😂 ou 😄 ne se voyaient pas (audit du 2026-12-08 : 18 de ses 50
+    derniers messages). Deux des trois derniers, ou trois des six ; quel que soit l'émoji (ADR 0368)."""
+    said_ = [(0, "😂 mais non"), (M, "Ah ça dépend"), (2 * M, "😄 trop bien, raconte"), (3 * M, "😂 j'avoue")]
+    assert phrase("expression.habits.emoji_opener", emojis="😂 😄") in repeats(said_, 4 * M)
+    # sa balise de voix ne cache pas l'émoji qui la suit
+    tagged = [(0, "ok"), (M, "[EMOTION:happy:0.4] 😄 trop bien"), (2 * M, "😄 grave")]
+    assert any("commencent par un émoji" in f for f in repeats(tagged, 3 * M))
+    # contre-exemples : un seul sur trois ; un émoji ailleurs qu'en tête
+    assert not any("commencent par un émoji" in f
+                   for f in repeats([(0, "😂 mais non"), (M, "Ah ça dépend"), (2 * M, "ok je vois")], 3 * M))
+    assert not any("commencent par un émoji" in f
+                   for f in repeats([(0, "mais non 😂"), (M, "trop bien 😄"), (2 * M, "j'avoue 😂")], 3 * M))
+
+
+def test_an_emoji_in_nearly_every_message_is_counted():
+    """42 de ses 50 derniers messages portaient un émoji : elle se l'entend dire, comptée (ADR 0368). Un fait, pas
+    un reproche : qui déborde d'émojis par caractère le reste."""
+    texts = ["ah ouais 😄", "trop bien ça ✨", "mais non 😂", "je vois", "grave 😅", "allez raconte 👀"]
+    assert phrase("expression.habits.emoji", count=5, total=6) in repeats([(i * M, t) for i, t in enumerate(texts)],
+                                                                         7 * M)
+    # un cœur avec sa variante, une teinte de peau, une famille : un émoji chacun
+    rich = ["merci ❤️", "top 👍🏽", "les voilà 👨‍👩‍👧", "ok 🙂", "super ☀️"]
+    assert phrase("expression.habits.emoji", count=5, total=5) in repeats([(i * M, t) for i, t in enumerate(rich)],
+                                                                         6 * M)
+    # contre-exemples : quatre messages seulement ; deux messages sans émoji
+    assert not any("portent un émoji" in f for f in repeats([(i * M, t) for i, t in enumerate(texts[:4])], 5 * M))
+    plain = ["ah ouais 😄", "trop bien ça", "mais non 😂", "je vois", "grave 😅", "allez raconte 👀"]
+    assert not any("portent un émoji" in f for f in repeats([(i * M, t) for i, t in enumerate(plain)], 7 * M))
+    # une flèche ou un symbole de texte n'est pas un émoji
+    arrows = ["a → b", "c ← d", "prix : 3 € ± 1", "n° 4 – ok", "« oui » — non"]
+    assert not any("émoji" in f for f in repeats([(i * M, t) for i, t in enumerate(arrows)], 6 * M))
+
+
+def test_one_word_that_opens_her_messages_again_and_again_is_heard():
+    """« haha » en tête de trois de ses six derniers messages : les deux premiers mots, eux, changeaient (ADR 0368).
+    Contre-exemples : une élision ou un mot vide ouvrent une phrase sur deux sans être un tic."""
+    said_ = [(0, "Haha mais non"), (M, "haha trop bien ça"), (2 * M, "Franchement oui"), (3 * M, "Haha j'avoue")]
+    assert phrase("expression.habits.opener", opener="haha") in repeats(said_, 4 * M)
+    for word in ("J'ai", "C'est", "Mais", "Tu", "Oui"):
+        usual = [(i * M, f"{word} {tail}") for i, tail in enumerate(["vu ça", "trop ri hier", "pas faux du tout"])]
+        assert not any("commencent souvent" in f for f in repeats(usual, 4 * M)), word
+
+
+def test_the_same_hello_each_time_they_meet_is_heard():
+    """13 de ses 25 dernières initiatives commençaient par « coucou », suivi d'autre chose à chaque fois : le même
+    premier mot à deux retrouvailles sur trois (ADR 0368). Contre-exemple : trois bonjours différents."""
+    same = ["Coucou toi ! Ça va ?", "Hey, j'ai pensé à un truc", "coucou 😄 t'es là ?"]
+    found = repeats([(0, "ah ok")], M, same)
+    assert phrase("expression.habits.reunion", opener="coucou") in found
+    assert not any("quand vous vous retrouvez" in f
+                   for f in repeats([(0, "ah ok")], M, ["Coucou toi", "Salut !", "Hey, ça va ?"]))
+    # au fil d'une conversation, un bonjour en tête n'est pas un tic : « tu lui as dit bonjour » le dit déjà
+    hello = [(0, "Coucou !"), (20 * HOUR, "Coucou toi"), (40 * HOUR, "Coucou, bien dormi ?")]
+    assert not any("commencent souvent" in f for f in repeats(hello, 60 * HOUR))
+
+
 def test_long_messages_are_left_to_the_author():
     """La longueur est une forme : elle n'a qu'une maison, les codes de l'autrice (ADR 0140, 0154). Trois longs
     messages d'affilée ne se remarquent plus ici."""

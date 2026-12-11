@@ -348,7 +348,7 @@ class AttentionParams(BaseModel):
     reflective_from: Annotated[float, Knob(
         label="Souvenir réfléchi dès", group="La nuit", lo=0.0, hi=1.0, step=0.05,
         help="Une pensée encore au moins aussi forte à la digestion devient un souvenir réfléchi (« après y avoir "
-             "repensé cette nuit… »).")] = 0.25
+             "repensé cette nuit-là… »). Sauf un souvenir qui lui était revenu : il en est déjà un.")] = 0.25
     # ce que signalent les sources extérieures : l'habituation (la même source,
     # la même sorte, à répétition, se remarque de moins en moins) et le dosage
     # (une source ne fait pas plus qu'une petite émotion en dix minutes)
@@ -480,6 +480,8 @@ class SignalHeard:
     at: int
     #: le résumé vient d'ailleurs (``Signal.foreign``)
     foreign: bool = True
+    #: lu pour quelqu'un (``Signal.errand``) : une pensée seulement s'il lui fait quelque chose (ADR 0366)
+    errand: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -656,8 +658,9 @@ def derive(t: Temperament, overrides: Any = None) -> AttentionParams:
 # 15 : la jalousie d'un silence (``Exchange.envied_at``, ADR 0100)
 # 16 : un remords ou un mensonge en attente n'empêche plus la pensée de l'échange (issue #651)
 # 17 : ce que la personne écrit aux autres, vu ailleurs (``Exchange.elsewhere_at``, ADR 0365)
+# 18 : un signal lu pour quelqu'un (``SignalHeard.errand``, ADR 0366)
 ATTENTION = Faculty("attention", state=AttentionState, init=lambda p: AttentionState(), params=AttentionParams,
-                    derive=derive, state_version=17)
+                    derive=derive, state_version=18)
 #: les manques dont on retient la dernière pensée (les plus récents)
 MISSING_KEPT = 64
 #: les souvenirs revenus retenus (un même souvenir ne revient pas tant qu'il y est)
@@ -1205,7 +1208,7 @@ def _signaled(s: AttentionState, e, cx) -> AttentionState:
     d = e.data
     p = params(cx.params)
     heard = SignalHeard(e.seq, d.source, d.kind, d.summary.ref or "", d.pertinence, d.emotion, d.intensity,
-                        tuple(d.about), d.sensitivity, d.bundle, e.at, d.foreign)
+                        tuple(d.about), d.sensitivity, d.bundle, e.at, d.foreign, d.errand)
     return replace(s, signals=(*s.signals, heard)[-p.signals_kept:])
 
 

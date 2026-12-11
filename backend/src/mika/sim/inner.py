@@ -22,6 +22,7 @@ from mika.contracts import attention as attention_c
 from mika.contracts import body as body_c
 from mika.contracts import goals as goals_c
 from mika.contracts import runtime as rt
+from mika.faculties.memory.faculty import REFLECTION_MARK
 from mika.kernel.clock import DAY, HOUR, MINUTE, US
 from mika.sim import expect
 from mika.sim.lane import PARIS, Plan, Result, at_paris, persona_llm
@@ -295,7 +296,9 @@ async def s08(driver: Driver, rng: RngTree, res: Result) -> None:
             dreams[e.data.night] = dreams.get(e.data.night, 0) + 1
     digested = [e for e in events if e.type.name == "attention.digested"]
     friday = [i for e in digested if e.data.night == "2026-10-02" for i in e.data.items]
-    reflective = [e for e in events if e.type.name == "memory.remembered" and "repensé cette nuit" in (e.data.text.text or "")]
+    # reconnu à sa marque, pas à sa phrase : la phrase est sa voix, elle change (ADR 0364)
+    reflective = [e for e in events if e.type.name == "memory.remembered"
+                  and (e.data.call_id or "").startswith(f"{REFLECTION_MARK}:")]
     asleep_speaking = [e for e in _initiatives(events) if asleep_at(spans, e.at)]
     morning = [r for r in llm.calls if r.role == "reply" and r.meta.get("target") == "user_2"
                and "bien dormi" in r.messages[-1].content]

@@ -91,10 +91,22 @@ def parse(resp: LLMResponse) -> XProfile | None:
         return None
 
 
-def _short(values: list[str], limit: int = 6) -> tuple[str, ...]:
+#: au plus tant de caractères par élément d'une liste du profil : un goût se dit en quelques mots ; un sujet délicat
+#: a besoin de sa phrase (« la discrétion sur ses données personnelles et celles de ses proches »)
+SHORT = 60
+SENSITIVE_WIDTH = 120
+
+
+def _short(values: list[str], limit: int = 6, *, width: int = SHORT) -> tuple[str, ...]:
+    """Une liste courte du profil : sans doublon, chaque élément tenu à ``width`` caractères — coupé à un mot
+    entier et fini par « … », jamais au milieu d'un mot : « la discrétion sur ses données personnelles et celles
+    de ses », lu dans son prompt, ne disait plus de qui."""
     out = []
     for v in values:
-        v = " ".join(str(v).split())[:60]
+        v = " ".join(str(v).split())
+        if len(v) > width:
+            head = v[:width].rsplit(" ", 1)[0] if " " in v[:width] else v[:width - 1]
+            v = head.rstrip(" ,;:'’") + "…"
         if v and v not in out:
             out.append(v)
     return tuple(out[:limit])
@@ -297,7 +309,8 @@ class Revise:
             await ctx.emit(c.PROFILE_REVISED.draft(
                 person=person, summary=Content.of(summary, level=int(Sensitivity.PERSONAL)),
                 tone=Content.of(tone, level=int(Sensitivity.PERSONAL)) if tone else None,
-                interests=_lines(_short(tastes(got.interets))), sensitive=_lines(_short(got.sujets_sensibles)),
+                interests=_lines(_short(tastes(got.interets))),
+                sensitive=_lines(_short(got.sujets_sensibles, width=SENSITIVE_WIDTH)),
                 upto=max(int(i) for i, _t, _imp in items), call_id=request.call_id, model=response.model,
                 sources=tuple(sorted(int(i) for i, _t, _imp in items))))
         if len(todo) <= p.profile_per_run:

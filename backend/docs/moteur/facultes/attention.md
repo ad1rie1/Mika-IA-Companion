@@ -7,15 +7,19 @@ Les signaux remarqués (habituation, dosage), ses pensées, ce qu'elle attend de
 | Faculté | `faculties/attention/` |
 | Contrat | `contracts/attention.py` |
 | Outil | `attention_thoughts` |
-| Décisions | 0043, 0046, 0053, 0058, 0076, 0086, 0098, 0100, 0150, 0154, 0365 |
+| Décisions | 0043, 0046, 0053, 0058, 0076, 0086, 0098, 0100, 0150, 0154, 0364, 0365, 0366 |
 
 ## Les règles à ne pas casser
 
 - **D'un signal venu d'ailleurs, seul le texte est cité ; ce qu'elle en ressent est à elle** (« CE QUE TU AS
   REMARQUÉ ») ; une pensée née d'elle-même va avec ses pensées (ADR 0154).
+- **Ce qu'elle lit pour quelqu'un reste une tâche** (`Signal.errand`, que la source pose) : un tel signal ne
+  devient une pensée que si la source dit qu'il lui a fait quelque chose, jamais par sa seule importance pour
+  l'autre. Une pensée née d'un signal sans émotion reste sans couleur (ADR 0366).
 - **Une conversation close n'attend rien** (`attention.awaiting`) ; solitude et attente se mesurent au rythme de la
   personne.
-- **Un souvenir qui revient seul n'est jamais à lui seul une raison d'écrire** (origine `reminiscence`).
+- **Un souvenir qui revient seul n'est jamais à lui seul une raison d'écrire** (origine `reminiscence`). Il dit
+  son âge, et la nuit ne le recopie pas en souvenir (ADR 0364).
 - **« J'ai menti à X » est une gêne devant X seulement**, sans relance.
 
 ## Ses pensées et ses attentes

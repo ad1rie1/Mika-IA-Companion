@@ -276,7 +276,9 @@ class MemoryParams(BaseModel):
     situation_days: Annotated[float, Knob(
         label="Situations en cours suivies (jours)", group="La vie des autres", lo=1, hi=60,
         help="Une situation qui dure dans la vie de quelqu'un (« mon chat Moustache est malade ») lui revient, "
-             "pour qu'elle en prenne des nouvelles, pendant tant de jours après qu'elle a commencé.")] = 14.0
+             "pour qu'elle en prenne des nouvelles, pendant tant de jours après la dernière fois qu'il en a été "
+             "question : quand on la lui a dite, ou quand l'une ou l'autre en a reparlé. Passé ce délai elle se "
+             "tait, sans être finie ; elle revient dès que la personne en reparle.")] = 14.0
     situation_reask_days: Annotated[float, Knob(
         label="Situation : redemander après (jours)", group="La vie des autres", lo=0.5, hi=30, step=0.5,
         help="Après en avoir reparlé, elle ne redemande pas des nouvelles d'une situation avant tant de jours.")] = 3.0

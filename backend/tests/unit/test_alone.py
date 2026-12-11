@@ -4,6 +4,8 @@ Avant : aucun souvenir ne lui revenait de lui-même (ses rêves seuls puisaient 
 la solitude se ressentaient, et c'était tout. Désormais, borné et sans appel au modèle, *un souvenir qui revient* : un
 peu ancien, à sa date anniversaire d'abord, sinon l'un de ceux qui comptent — une pensée à elle (``reminiscence``),
 qui se ressent et peut se raconter à qui il concerne, jamais une raison d'écrire à elle seule ; sa filiation le suit.
+Il dit de quand il date, et la nuit n'en écrit pas une copie (ADR 0364) : sans son âge, « personne ne m'a parlé depuis
+ce matin », revenu neuf jours après, se lisait comme vrai aujourd'hui — puis se recopiait chaque nuit.
 
 S'occuper d'elle-même dans sa chambre (dessiner, feuilleter un livre) est parti avec le monde (ADR 0319) : il reste
 que le vide de la solitude se compte depuis que personne ne lui a parlé.
@@ -17,10 +19,11 @@ from types import SimpleNamespace as NS
 from sqlalchemy import insert
 
 from mika.contracts import attention as attention_c
+from mika.contracts import body as body_c
 from mika.contracts import memory as memory_c
-from mika.faculties.attention.faculty import AttentionParams, AttentionState
+from mika.faculties.attention.faculty import AttentionParams, AttentionState, Thought
 from mika.faculties.attention.prompt import FELT_ONLY
-from mika.faculties.attention.watch import reminisce_due, reminiscence
+from mika.faculties.attention.watch import Digest, reminisce_due, reminiscence
 from mika.faculties.needs import WITH_THEM
 from mika.kernel.clock import DAY, HOUR, MINUTE
 from mika.vocab import causes
@@ -78,11 +81,37 @@ def test_otherwise_one_that_counts_and_never_one_just_back_nor_too_fresh():
             row(3, "Hier, une recette ratée.", NOW - DAY, importance=1.0)]  # trop frais : pas un souvenir qui remonte
     d = reminiscence(AttentionState(), frame(), Store(rows), P)
     assert d.data.source == 1 and d.data.text.text.startswith("Un souvenir me revient")
+    # il dit de quand il date : sans son âge, un vieux « personne ne m'a parlé depuis ce matin » se lit au présent
+    assert "C'était il y a 6 semaines : Une longue discussion sur la cuisine." in d.data.text.text
     back = AttentionState(reminisced=((NOW - 2 * DAY, 1),))
     assert reminiscence(back, frame(), Store(rows), P) is None  # il vient de revenir
     no_feeling = reminiscence(AttentionState(), frame(), Store([row(4, "Une balade.", NOW - 9 * DAY, emotion="")]),
                               P)
     assert no_feeling.data.emotion == Emotion.THINKING.value
+
+
+async def test_the_night_does_not_write_a_memory_that_came_back_a_second_time():
+    """Un souvenir revenu est déjà un souvenir : la nuit l'apaise comme une autre pensée, sans en écrire une copie
+    — « Après y avoir repensé cette nuit : Un souvenir me revient : Après y avoir repensé cette nuit : … », six
+    fois dans sa mémoire (audit du 2026-12-08). Contrôle : une inquiétude aussi vive, elle, se garde."""
+
+    def thought(item, origin):
+        return Thought(id=item, text_ref=f"{item}.text", emotion="sad", intensity=0.9, touched_at=NOW - 10 * HOUR,
+                       born_at=NOW - 10 * HOUR, origin=origin)
+
+    facts = {body_c.ASLEEP_SINCE.name: NOW - 4 * HOUR,
+             attention_c.THOUGHTS.name: (thought(1, attention_c.REMINISCENCE), thought(2, attention_c.CONCERN))}
+    night = NS(now=NOW, root=None, get=lambda key: facts[key.name],
+               env=NS(tz_of=lambda root: PARIS, params_of=lambda *_: None))
+    emitted = []
+
+    async def emit(*drafts):
+        emitted.extend(drafts)
+
+    await Digest().run(NS(frame=night, state=AttentionState(), emit=emit))
+    (digested,) = emitted
+    assert {i.thought: i.reflective for i in digested.data.items} == {1: False, 2: True}
+    assert all(i.after < i.before for i in digested.data.items)  # apaisées toutes les deux
 
 
 def test_memories_come_back_rarely_and_only_when_nothing_happens():

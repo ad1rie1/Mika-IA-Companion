@@ -93,15 +93,23 @@ from mika.faculties.memory.hearing import (
     presumer,
     verdict_of,
 )
-from mika.faculties.memory.life import ended_lately, followed_lately, happens_today, takes_up_moment
+from mika.faculties.memory.life import (
+    ended_lately,
+    followed_lately,
+    happens_today,
+    still_followed,
+    takes_up_moment,
+)
 from mika.faculties.memory.lines import (
     concerned_name,
     contested_line,
     doubted,
     expected_line,
+    faded,
     feelings,
     mood_of,
     sensed,
+    settled,
 )
 from mika.faculties.memory.params import MemoryParams, params
 from mika.faculties.memory.promises import due_now, due_today
@@ -179,6 +187,8 @@ class Recalled:
     verdict: Verdict
     label: str  # le texte à montrer, étiquette comprise
     evidence: tuple[int, ...] = ()
+    #: ce qu'il en reste, en mots (``lines.faded``, ADR 0370) : « » tant que c'est net
+    faded: str = ""
 
 
 def _add_recalled(bucket: list[Recalled], recalled: Recalled, cap: int) -> None:
@@ -250,6 +260,8 @@ class Recall:
     veiled: list[Veiled] = field(default_factory=list)
     #: sa réserve envers qui lui parle, qu'elle ne connaît que par on-dit (``reserve``, ADR 0361, à l'essai)
     reserve: str = ""
+    #: ce qu'elle a déjà raconté à qui est en face : élément → quand, pour la dernière fois (``told_here``, ADR 0367)
+    told: dict[int, int] = field(default_factory=dict)
 
 
 # ── Ce que dit le message, et les gens qu'il nomme ────────────────────────
@@ -417,6 +429,29 @@ def about_named(frame: Frame, store: Any, named: Mapping[str, tuple[str, ...]], 
         if keys:
             out += _held_about(frame, store, p, about_any(keys))
     return out
+
+
+#: une période, pas un moment : au-delà d'un jour (un week-end, une semaine, un mois), le temps ramène aussi ce
+#: qu'elle a vécu et appris (ADR 0371)
+WIDE_US = 36 * HOUR
+#: ce qui est né dans une période, lu au plus (les plus importants)
+_PERIOD_POOL = 24
+
+
+def wide(window: tuple[int, int]) -> bool:
+    """Une période (« la semaine dernière », « en octobre dernier »), pas un moment (« hier soir », « lundi »)."""
+    return window[1] - window[0] > WIDE_US
+
+
+def born_within(store: Any, window: tuple[int, int], limit: int = _PERIOD_POOL) -> list[Item]:
+    """Ses souvenirs et ses croyances encore tenus nés dans cette période (ADR 0371), les plus importants d'abord,
+    relus entiers (une croyance avec ses témoignages, comme ``_held_about``). Ses avis sur les gens n'y sont pas."""
+    t = tb.items()
+    ids = [int(i) for (i,) in store.query_mind(
+        select(t.c.id).where(t.c.kind.in_((c.EPISODE_MEMORY, c.BELIEF)), t.c.status == c.ACTIVE_STATUS,
+                             c.not_own(t.c.origin), t.c.born_at >= window[0], t.c.born_at < window[1])
+        .order_by(t.c.importance.desc(), t.c.id.desc()).limit(limit))]
+    return list(items_by_id(store, ids).values())
 
 
 def _held_about(frame: Frame, store: Any, p: MemoryParams, *where: Any) -> list[Item]:
@@ -735,6 +770,46 @@ def bond_of(frame: Frame, keys: Sequence[str], memo: dict[str, float]) -> float:
                         c.HARD_TIMES, c.DISTRESSED, affect_c.MOOD, affect_c.BOND, social_c.CLOSENESS,
                         social_c.CONTACT])
 async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Recall | None:
+    out = await _gathered(s, frame, ports)
+    if out is not None:
+        out.told = told_here(frame, ports.get("store"), out)
+    return out
+
+
+def told_here(frame: Frame, store: Any, recall: Recall) -> dict[int, int]:
+    """Parmi ce qui lui revient, ce qu'elle a déjà raconté à qui est en face, et quand pour la dernière fois
+    (ADR 0367). Seulement ce que sa réponse a vraiment repris (``memory_told.said_at``), jamais ce qu'on lui a
+    seulement montré. Ce que la personne lui a dit elle-même, ou ce qui s'est dit devant elle, ne compte pas : elle
+    le sait déjà, ce n'est pas « raconté » — sauf ce qu'elle a dit d'elle-même, dit à qui l'a entendu. En tête à
+    tête seulement : dans un salon, « à qui » n'a pas une seule réponse. Un fait vrai ou rien : sans trace, elle ne
+    sait pas, et rien ne dit « pas encore »."""
+    ep, aud = frame.episode, frame.audience
+    if store is None or ep is None or aud is None or not ep.target or ep.attrs.get("room") or aud.room:
+        return {}
+    person = frame.get(identity_c.PERSON(ep.target))
+    memo: dict[str, str] = {}
+    out: dict[int, int] = {}
+    wanted: list[int] = []
+    for item in recall.self_said:
+        wanted.append(item.id)
+        if is_identifiable(person) and person in canon(frame, item.heard_by, memo):
+            out[item.id] = item.born_at  # elle l'a dit devant cette personne, ce jour-là
+    for r in (*recall.memories, *recall.beliefs):
+        if not (is_identifiable(person) and person in canon(frame, (*r.item.heard_by, *r.item.told_by), memo)):
+            wanted.append(r.item.id)
+    if not wanted:
+        return out
+    handles = {ep.target, *(identity_c.own_keys(frame.get, person) if is_identifiable(person) else ())}
+    tt = tb.told()
+    for item, at in store.query_mind(
+            select(tt.c.item, func.max(tt.c.said_at))
+            .where(tt.c.item.in_(sorted(set(wanted))), tt.c.handle.in_(sorted({handle_key(h) for h in handles})),
+                   tt.c.said_at > 0).group_by(tt.c.item)):
+        out[int(item)] = max(out.get(int(item), 0), int(at))
+    return out
+
+
+async def _gathered(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Recall | None:
     vectors, store = ports.get("vectors"), ports.get("store")
     ep, aud = frame.episode, frame.audience
     if store is None or ep is None or aud is None or not ep.target:
@@ -780,7 +855,8 @@ async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Rec
     out.acquainted = acquainted(frame, query, person) if is_reply else []
     # « tu te souviens de ce que je t'ai dit hier soir ? » est fait des mots d'une politesse (« hier », « soir »),
     # mais désigne un moment : elle s'en souvient aussi par le temps (ADR 0059)
-    dated = is_reply and window_of(query, frame.now, frame.env.tz_of(frame.root)) is not None
+    window = window_of(query, frame.now, frame.env.tz_of(frame.root)) if is_reply else None
+    dated = window is not None
     # « quoi de neuf ? » : ce qu'elle a appris de récent sur d'autres, à raconter sans nommer personne (ADR 0091)
     told_news = news(frame, store, person, aud, p, memo) if ep.kind == Kind.REPLY and is_reply and asks_news(query) \
         else []
@@ -825,6 +901,15 @@ async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Rec
     for item in about_named(frame, store, named, p):
         found.setdefault(item.id, item)
         candidates[item.id] = max(candidates.get(item.id, 0.0), p.recall_floor)
+    if window is not None and wide(window):
+        # le temps comme indice (ADR 0371) : « la semaine dernière », « en octobre dernier » ne portent aucun mot du
+        # souvenir. Ce qu'elle a vécu ou appris à ce moment-là revient ; ce qui touche qui lui parle, comme un indice
+        # fort (même endormi), le reste s'il y a de la place — les verdicts habituels ensuite
+        for item in born_within(store, window):
+            found.setdefault(item.id, item)
+            theirs = person is not None and person in canon(frame, (*item.about, *item.told_by, *item.heard_by), memo)
+            # … en plus de ce que ses mots valaient déjà : « mon entretien, la semaine dernière » reste devant
+            candidates[item.id] = candidates.get(item.id, 0.0) + (p.strong_cue if theirs else p.recall_floor)
     # qui est quelqu'un pour qui : ce qui dit un lien de qui parle ou d'une personne nommée ne dort pas, et
     # quelques-uns reviennent d'office ; avec ce qui concerne deux personnes nommées ensemble, ils passent devant,
     # sans prendre la place de ce que la question réveille (ADR 0357)
@@ -842,6 +927,7 @@ async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Rec
     mood_valence = A.valence(mood.felt) * mood.felt_intensity if mood.felt_intensity >= 0.1 else 0.0
     now = frame.now
     ranked: list[tuple[float, Item, Verdict]] = []
+    bonds_of: dict[int, float] = {}  # ce qui l'attache aux personnes de chaque souvenir retenu : sa netteté en dépend
     hidden: dict[str, list[Item]] = {}
     veil: list[tuple[float, Candidate]] = []
     asked: dict[str, tuple[str, ...]] = {}
@@ -876,6 +962,7 @@ async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Rec
                 hidden.setdefault(who, []).append(item)
                 asked[who] = asked.get(who, ()) + tuple(w for w in touched(query, item.text) if w not in asked.get(who, ()))
             continue
+        bonds_of[item.id] = bond
         ranked.append((rank(item, candidates[item.id], now, p, interlocutor=person, mood_valence=mood_valence,
                             bond=bond), item, verdict))
     ranked.sort(key=lambda r: (r[1].id not in first, -r[0], r[1].id))
@@ -893,7 +980,9 @@ async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Rec
                                        contested_line(frame, item, person, aud, memo, store, names) +
                                        expected_line(item, frame) +
                                        feelings(felt_here(frame, item, person, aud, memo, store), own,
-                                                concerned_name(frame, item.about, names, memo))), cap)
+                                                concerned_name(frame, item.about, names, memo),
+                                                past=settled(item, now)),
+                                       faded=faded(item, now, p, bonds_of.get(item.id, 0.0))), cap)
     relevant = [cand for _score, cand in sorted(veil, key=lambda v: (-v[0], v[1].item.id))]
     out.veiled = choose(frame, store, [*relevant, *(n for n in told_news if n.item.id not in {r.item.id for r in relevant})],
                         person, aud, p)
@@ -960,7 +1049,9 @@ def _their_life(out: Recall, frame: Frame, store: Any, person: str, aud: Audienc
     out.names = names
     for _w, item, verdict in picked[: p.max_person_items]:
         bucket = out.memories if item.kind == c.EPISODE_MEMORY else out.beliefs
-        _add_recalled(bucket, Recalled(item, verdict, item.text + tag(verdict, names)), len(bucket) + 1)
+        bond = bond_of(frame, canon(frame, item.about, memo), bonds) if item.kind == c.EPISODE_MEMORY else 0.0
+        _add_recalled(bucket, Recalled(item, verdict, item.text + tag(verdict, names),
+                                       faded=faded(item, frame.now, p, bond)), len(bucket) + 1)
 
 
 async def _self_said(vectors: Any, store: Any, query: str, p: MemoryParams) -> list[Item]:
@@ -1013,6 +1104,26 @@ def distinct(exchanges: Sequence[Exchange], taken: Sequence[Exchange] = ()) -> l
     return out
 
 
+#: les échanges d'une période parmi lesquels chercher ceux qui touchent la question (les plus récents)
+_PERIOD_EXCHANGES = 400
+
+
+async def _nearest_within(store: Any, vectors: Any, query: str, context: str, within: Sequence[Any],
+                          columns: Sequence[Any], exchanges: Any, p: MemoryParams) -> list[Exchange]:
+    """Les échanges d'une période qui touchent la question, les plus proches d'abord (ADR 0371) ; aucun quand elle
+    ne porte que des mots de temps (« on s'était dit quoi la semaine dernière ? ») : rien ne passe le seuil."""
+    t = c.chunks_table()
+    ids = [int(i) for (i,) in store.query_mind(select(t.c.id).where(*within).order_by(t.c.id.desc())
+                                               .limit(_PERIOD_EXCHANGES))]
+    if not ids:
+        return []
+    near, wider = await search(vectors, query, context, p.max_chunks * 4, kinds={c.CHUNK}, keys=ids)
+    found = exchanges(store.query_mind(select(*columns).where(t.c.id.in_(sorted({*near, *wider}))).order_by(t.c.id)))
+    sims = above_floor(scored(near, wider, {e.id: f"{e.user_text}\n{e.reply_text}" for e in found}, query, context),
+                       p)
+    return sorted((e for e in found if e.id in sims), key=lambda e: (-sims[e.id], -e.at, -e.id))
+
+
 async def _exchanges_for(frame: Frame, store: Any, vectors: Any, query: str, context: str, aud: Audience,
                          p: MemoryParams, names: Sequence[str] = ()) -> list[Exchange]:
     """Les échanges passés avec cette personne (ou dans ce salon), cherchés
@@ -1059,11 +1170,16 @@ async def _exchanges_for(frame: Frame, store: Any, vectors: Any, query: str, con
     dated: list[Exchange] = []
     window = window_of(query, frame.now, frame.env.tz_of(frame.root)) if ep.attrs.get("reply_to") else None
     if window is not None:
+        within = (*scope, t.c.at >= window[0], t.c.at < window[1], t.c.at < shown_after, t.c.id < before)
         # la longueur en caractères (``char_length`` : ``length`` compte des octets sous MariaDB)
-        dated = distinct(exchanges(store.query_mind(
-            select(*columns).where(*scope, t.c.at >= window[0], t.c.at < window[1], t.c.at < shown_after,
-                                   t.c.id < before)
-            .order_by(func.char_length(t.c.user_text).desc(), t.c.id).limit(p.max_chunks * 4))))[: p.max_chunks]
+        longest = exchanges(store.query_mind(
+            select(*columns).where(*within)
+            .order_by(func.char_length(t.c.user_text).desc(), t.c.id).limit(p.max_chunks * 4)))
+        if wide(window) and vectors is not None:
+            # une période (ADR 0371) : parmi ses échanges de ce temps-là, ceux qui touchent la question d'abord —
+            # les plus fournis d'une semaine entière ne sont pas forcément ceux qu'on lui demande
+            longest = await _nearest_within(store, vectors, query, context, within, columns, exchanges, p) + longest
+        dated = distinct(longest)[: p.max_chunks]
         dated = [replace(e, dated=True) for e in dated]
     if vectors is None:
         return dated  # une question faite des mots d'une politesse : seulement le moment qu'elle désigne
@@ -1123,9 +1239,9 @@ def _moments(frame: Frame, store: Any, person: str, aud: Audience, p: MemoryPara
         if ev.ongoing and ev.ended_at:
             keep = ended_lately(ev, now)  # finie : ni redemandée, ni « en ce moment »
         elif ev.ongoing:
-            current = ev.when <= now <= ev.when + round(p.situation_days * DAY)
-            keep = current and (not ev.followed_at or followed_lately(ev, now)
-                                or now - ev.followed_at >= round(p.situation_reask_days * DAY))
+            # suivie tant qu'on en parle, pas depuis son début (ADR 0364)
+            keep = still_followed(ev, now, p) and (not ev.followed_at or followed_lately(ev, now)
+                                                   or now - ev.followed_at >= round(p.situation_reask_days * DAY))
         elif hard and not ev.festive and ev.importance < c.IMPORTANT_MOMENT:
             keep = False  # le lendemain d'un deuil, on ne demande pas comment s'est passé le coiffeur
         elif ev.followed_at:

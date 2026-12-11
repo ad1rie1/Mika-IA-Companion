@@ -901,7 +901,8 @@ async def test_what_someone_feels_is_told_only_where_the_testimony_that_said_it_
                                    sensitivity=int(Sensitivity.CONFIDENCE), felt=shame), 2)
     ask(db, "Tu sais ce qui arrive à Alice avec son travail chez Ubisoft ?")
     vectors = await index(db, [VectorItem(1, memory_c.BELIEF, text, (alice, bob))])
-    told = feelings(shame, (), "Alice")
+    # le magasin du test naît à l'instant 0 : la croyance date, son ressenti se dit au passé (ADR 0370)
+    told = feelings(shame, (), "Alice", past=True)
     friend = Audience(persons=(carol,), public=False, level=int(Sensitivity.ANODYNE),
                       witness_level=int(Sensitivity.PERSONAL), private_ok=True)
     to_carol = _listener(carol, friend)

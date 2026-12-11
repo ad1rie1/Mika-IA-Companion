@@ -1056,7 +1056,10 @@ def _closed_felt(e, cx) -> Appraisal | None:
     """Mener à bout rend fière ; bloquer frustre ; renoncer d'elle-même laisse
     une teinte de mélancolie. Un rappel dit n'est pas un exploit ; une réflexion
     menée au bout (repenser à ce qu'une amie lui a confié) apaise, elle ne rend
-    pas fière — et quand elle n'aboutit pas, ça reste un peu lourd, sans frustration."""
+    pas fière — et quand elle n'aboutit pas, ça reste un peu lourd, sans frustration.
+    Une curiosité ordinaire menée au bout (sa veille, une lecture qu'elle juge
+    elle-même ordinaire) ne fait rien de particulier : la fierté vient de ce qui
+    compte (ADR 0366)."""
     d = e.data
     if d.kind == c.REMINDER:
         return None
@@ -1066,6 +1069,8 @@ def _closed_felt(e, cx) -> Appraisal | None:
         return (Appraisal(Emotion.RELIEVED, 0.2, reason=causes.REFLECTED) if d.status == c.ACHIEVED else
                 Appraisal(Emotion.MELANCHOLIC, 0.2, reason=causes.STUCK))
     if d.status == c.ACHIEVED:
+        if c.routine(d.kind, d.authority, d.origin, d.notable):
+            return None
         return Appraisal(Emotion.PROUD, 0.4, reason=causes.ACHIEVED)
     if d.status == c.STUCK:
         return Appraisal(Emotion.FRUSTRATED, 0.35, reason=causes.STUCK)

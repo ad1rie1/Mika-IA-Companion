@@ -46,7 +46,6 @@ from mika.faculties.memory.hearing import items_by_id, verdict_of
 from mika.faculties.memory.kept import kept_secrets
 from mika.faculties.memory.night import joinable_pairs
 from mika.faculties.memory.params import MemoryParams
-from mika.faculties.memory.projections import Told
 from mika.faculties.memory.recall import Recall, Recalled, _held_about, _recall, _their_life, about_any
 from mika.faculties.memory.recall_sections import _body, _lines
 from mika.faculties.memory.salience import dormant
@@ -166,10 +165,6 @@ class To(Frame):
 
 class Kept(Store):
     """Sa mémoire, ce qu'elle a répété (rien ici) et les sujets du journal que lit la fiche d'un contact (aucun)."""
-
-    def __init__(self):
-        super().__init__()
-        Told().create(self, "")
 
     def subjects(self, prefix):
         return []

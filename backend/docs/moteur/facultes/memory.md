@@ -10,7 +10,7 @@ peut entendre.
 | Contrat | `contracts/memory.py` : ses événements, tous publics ; ses vues ; ses mots |
 | Porte commune | `vocab/knowledge.py`, `vocab/privacy.py` (`admissible`), `vocab/lineage.py` (`admits`) |
 | Outils | `memory_search` (avec `ressenti`), `memory_promise_done` |
-| Décisions | 0010, 0043–0055, 0074–0087, 0091, 0092, 0099, 0102, 0107, 0110, 0111, 0127, 0128, 0153, 0224, 0230, 0314, 0315, 0357, 0360, 0361, 0362 |
+| Décisions | 0010, 0043–0055, 0074–0087, 0091, 0092, 0099, 0102, 0107, 0110, 0111, 0127, 0128, 0153, 0224, 0230, 0314, 0315, 0357, 0360, 0361, 0362, 0364, 0366, 0367, 0370, 0371 |
 
 ## Les règles à ne pas casser
 
@@ -49,6 +49,9 @@ peut entendre.
 - **Nommer exige un lien** (ADR 0092) : la vie de quelqu'un ne se dit nommément, au-delà de l'anodin, qu'à qui a un
   lien déclaré par la personne ou était là. Compte comme raconté ce que sa réponse a repris, pas ce que montrait son
   prompt.
+- **Montré ferme les portes, raconté se dit** (ADR 0367) : `memory_told` garde à part la dernière fois que sa
+  réponse a repris le fond d'un élément (`said_at`), et le rappel le lui dit pour qui est en face
+  (`recall.told_here`) — un fait vrai ou rien, en tête à tête, jamais pour ce que la personne sait déjà.
 - **Raconter sans nommer** (ADR 0091, `veiled.py`) : à qui n'a aucun lien connu, une version sans nom écrite par la
   relecture. Jamais pour un secret ni pour la vie de sa propriétaire, et seulement en réponse.
 
@@ -64,9 +67,18 @@ peut entendre.
   moment a tourné, `memory.resolved`. Une tâche n'est pas un moment de sa vie. Le moment d'un proche de qui le
   raconte est aussi le sien : la relecture la met dans ses personnes, pas pour quelqu'un de plus loin ; ce qu'elle en
   ressent se dit sous son nom ; une autre personne concernée qui le raconte de sa bouche garde le sien (ADR 0360).
+  Une situation qui dure se suit tant qu'on en parle, pas depuis son début ; passé le délai elle se tait sans
+  être finie, et revient dès que la personne en reparle (ADR 0364).
 - Une date garde sa précision (`timespan.py`), la vraisemblance dépend d'où ça vient (`likelihood.py`).
 - Un élément porte ce que la personne en ressent et ce qu'elle-même en ressent, jugé par la relecture, jamais deviné ;
   cela ne se dit que là où le témoignage qui l'a dit s'entend.
+- **Une période se rappelle** (ADR 0371) : « la semaine dernière », « octobre dernier », « il y a deux mois »
+  (`vocab.days.window_of`) ramènent ce qui est né à ce moment-là (`recall.born_within`) et ses échanges de ce
+  temps-là ; `memory_search` prend une période (`quand`). Un mois nommé seul n'est une période que dans l'outil.
+- **Ce qui lui revient dit ce qu'il en reste** (ADR 0370, `salience.sharpness`, `lines.faded`) : un souvenir qui
+  date, une croyance dont elle n'est pas ou plus sûre le disent en fin de ligne, au rappel comme dans
+  `memory_search` ; un ressenti de plus d'un mois se dit au passé. C'est la même usure que celle qui endort
+  (`salience.remaining`) : un seul calcul, jamais une seconde horloge. Un fait, pas une consigne d'hésiter.
 
 ## Qui est quelqu'un pour qui (ADR 0357)
 
@@ -88,6 +100,8 @@ peut entendre.
   par lots bornés (`reread.py`). Ce qu'elle a lu pour quelqu'un porte son nom : seules les nouvelles et les faits
   publics en restent.
 - La nuit (`night.py`) réunit les doublons (`memory.joined`) et confronte deux témoins (`memory.confronted`).
+- Une pensée restée forte, digérée la nuit, devient un souvenir : il pèse ce qu'il restait d'elle, jamais une
+  importance fixe (ADR 0366).
 
 ## Elle, ses avis, ses promesses, ses mensonges (ADR 0046, 0076, 0087, 0361)
 
