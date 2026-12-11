@@ -337,6 +337,16 @@ class AffectParams(BaseModel):
         label="Ce que le sommeil allège", group="Le fond d'une journée", lo=0, hi=1, step=0.05,
         help="Le fond ne bouge pas pendant qu'elle dort ; au réveil, il perd cette part. Le reste colore son "
              "matin.")] = 0.6
+    # ce qu'une relation a installé de sombre pèse encore au réveil, tant que ça dure (ADR 0375)
+    carry_weight: Annotated[float, Knob(
+        label="Ce qui dure : poids au réveil", group="Le fond d'une journée", lo=0, hi=1, step=0.05,
+        help="Au réveil, son fond reprend cette part de ce qu'une relation a installé de sombre (une grosse "
+             "colère, une blessure) au-delà du seuil ci-dessous, pesé par ce que la personne compte ; jamais "
+             "au-delà du plafond du fond. 0 : rien ne passe la nuit.")] = 0.5
+    carry_from: Annotated[float, Knob(
+        label="Ce qui dure : à partir de", group="Le fond d'une journée", lo=0, hi=0.7, step=0.01,
+        help="En deçà (ce que la relation a installé de sombre, pesé par ce que la personne compte), rien ne "
+             "revient au réveil : une petite colère s'éteint dans la nuit. Seul ce qui dépasse pèse.")] = 0.2
     # ── l'histoire d'une relation ──
     anchor_history_days: Annotated[float, Knob(
         label="Histoire qui ralentit l'ancre (jours)", group="L'histoire d'une relation", lo=1, hi=365, step=1,

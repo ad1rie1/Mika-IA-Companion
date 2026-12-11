@@ -142,6 +142,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0090 — Qui elle devient
 - 0093 — Le modèle lit la personne ; ses émotions ont des facettes
 - 0373 — Sa seconde couleur déclarée se dit telle qu'elle l'a déclarée
+- 0375 — Ce qu'une relation a installé de sombre colore encore son matin
 - 0094 — Chacun compte à sa façon : joignable, sa propriétaire, ce qu'elle ressent envers chacun
 - 0095 — Chaque cause de ce qu'elle ressent se dit
 - 0096 — Une réflexion apaise, ce n'est pas un exploit

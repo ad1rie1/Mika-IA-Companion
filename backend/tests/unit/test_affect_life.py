@@ -9,6 +9,7 @@ la balise qu'on lui dicte) ; le reste lit les mêmes fonctions que les faits.
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -25,7 +26,7 @@ from mika.kernel.clock import DAY, HOUR, MINUTE, US
 from mika.ports.llm import LLMResponse
 from mika.sim.clock import run_virtual
 from mika.vocab import affect as A
-from mika.vocab import circadian
+from mika.vocab import causes, circadian
 from mika.vocab.affect import Appraisal, Emotion
 from mika.vocab.episodes import Kind
 from tests.fixtures.mika import PARIS, at_paris, befriend, boot, build, connect, said
@@ -375,6 +376,128 @@ def test_a_night_cut_by_a_message_wakes_her_mood_and_lightens_it_once():
     evening = t + DAY
     fresh = ph.fall_asleep(ph.advance_mood(late, evening, p, cw), evening, cw)
     assert fresh.roused_at == 0 and fresh.relieved == 0.0
+
+
+# ── ADR 0375 : ce qu'une relation a installé de sombre passe la nuit ──────
+
+
+def _grudge(t, p, cw, size, *, bond=0.0):
+    """Une posture dont l'ancre est une colère de cette taille (mesurée depuis son repos moyen)."""
+    ref = ph.reference(p, cw)
+    ray = A.sub(A.ANCHORS[Emotion.ANGRY], ref)
+    return ph.Stance(ph.Osc(ref, A.ORIGIN, t), anchor=A.scale(ray, size / A.norm(ray)), bond=bond)
+
+
+def test_only_what_exceeds_the_floor_weighs_at_waking_and_never_past_the_cap():
+    """Au réveil, seul ce qui dépasse le seuil pèse (une petite colère s'éteint dans la nuit), en proportion, dans le
+    sens de l'ancre, jamais au-delà du plafond du fond. De plusieurs, la plus lourde ; ce que la personne compte
+    entre dans le poids ; le réglage à zéro coupe tout."""
+    p = DEFAULT
+    dark = (-0.6, 0.3, 0.1)
+    unit = A.scale(dark, 1 / A.norm(dark))
+    small = A.scale(unit, 0.9 * p.carry_from)
+    assert ph.carried([], p) is None
+    assert ph.carried([(small, 1.0, "user_2")], p) is None  # contre-exemple : sous le seuil, rien
+    carry, who = ph.carried([(small, 1.0, "user_2"), (A.scale(unit, p.carry_from + 0.2), 1.0, "user_1")], p)
+    assert who == "user_1"
+    assert A.norm(carry) == pytest.approx(0.2 * p.carry_weight)
+    assert A.dot(carry, unit) == pytest.approx(A.norm(carry))  # dans le sens de l'ancre
+    assert ph.carried([(small, 2.0, "user_2")], p) is not None  # la même, d'une personne qui compte double
+    huge = [(A.scale(unit, 0.9), 1.5, "user_1")]
+    assert A.norm(ph.carried(huge, p)[0]) == pytest.approx(p.fond_max)
+    assert ph.carried(huge, p.model_copy(update={"carry_weight": 0.0})) is None
+
+
+def test_waking_puts_back_what_still_weighs_and_never_piles_it_up():
+    """Ce qui pèse reprend sa place dans le fond du matin, avec sa trace (de qui ça vient) ; un fond déjà plus sombre
+    dans ce sens ne grossit pas ; un reste de joie de la veille ne l'efface pas. Sans rien qui pèse : le réveil seul."""
+    cw = ph.Clockwork(PARIS, circadian.DEFAULT)
+    p = DEFAULT
+    t = at_paris(2026, 9, 28, 23, 0)
+    morning = t + 7 * HOUR
+    carry = (-0.09, 0.05, 0.02)
+    unit = A.scale(carry, 1 / A.norm(carry))
+    mark = ph.Mark(morning, "angry", causes.RANKLES, "user_1")
+
+    def wakes(fond, weighs):
+        m = ph.fall_asleep(ph.Mood(ph.Osc(ph.common_home(t, p, cw), A.ORIGIN, t), fond=fond), t, cw)
+        return ph.woke(ph.advance_mood(m, morning, p, cw), morning, p, cw, weighs)
+
+    plain = wakes(A.ORIGIN, (carry, mark))
+    assert plain.fond == pytest.approx(carry) and plain.marks == (mark,)
+    darker = wakes(A.scale(carry, 3.0 / (1 - p.sleep_relief)), (carry, mark))
+    assert darker.fond == pytest.approx(A.scale(carry, 3.0))  # déjà plus sombre : rien ne s'ajoute
+    joyful = wakes((0.1, 0.05, 0.0), (carry, mark))
+    assert A.dot(joyful.fond, unit) == pytest.approx(A.norm(carry))
+    nothing = wakes(A.ORIGIN, None)  # contre-exemple
+    assert nothing.fond == A.ORIGIN and nothing.marks == ()
+
+
+def test_what_weighs_heals_with_the_grudge_and_an_apology_lightens_it():
+    """Ce qui pèse est l'ancre même de la relation : elle guérit en jours, l'attachement l'amortit, des excuses
+    l'allègent. Ce qu'une relation a installé de chaleureux ne pèse rien."""
+    cw = ph.Clockwork(PARIS, circadian.DEFAULT)
+    p = DEFAULT
+    t = at_paris(2026, 9, 28, 23, 0)
+    st = _grudge(t, p, cw, 0.6)
+    now = ph.dark(st, t, p)
+    assert A.norm(now) == pytest.approx(0.6)
+    assert 0 < A.norm(ph.dark(st, t + 3 * DAY, p)) < A.norm(now)
+    assert ph.dark(st, t + 90 * DAY, p) is None
+    assert A.norm(ph.dark(_grudge(t, p, cw, 0.6, bond=0.8), t, p)) < A.norm(now)
+    assert A.norm(ph.dark(ph.forgive(st, 0.5, t), t, p)) == pytest.approx(0.3)
+    assert ph.dark(replace(st, anchor=A.scale(st.anchor, -1.0)), t, p) is None  # contre-exemple : de la chaleur
+    assert ph.dark(replace(st, anchor=None), t, p) is None
+
+
+def _mornings_after(tmp_path, emotion, intensity, turns, *, who="user_1", days=(1, 2, 21)):
+    """Un soir, ``turns`` répliques où cette proche la met dans cet état ; puis ses matins, à 10 h."""
+    async def scenario(kernel, script):
+        await befriend(kernel, "user_1", social_c.CLOSE)
+        for _ in range(turns):
+            await turn(kernel, script, who, emotion, intensity, "t'es vraiment nulle")
+            await asyncio.sleep(120)
+        script.tag = ""
+        out = {}
+        for day in days:
+            await asyncio.sleep((at_paris(2026, 9, 1 + day, 10, 0) - kernel.mind.clock.now()) / US)
+            out[day] = (fact(kernel, affect_c.MOOD), kernel.mind.root.slices["affect"].mood.marks)
+        return out
+
+    return run(tmp_path, scenario, start=at_paris(2026, 9, 1, 20, 0))
+
+
+def test_a_big_anger_at_someone_close_still_colours_her_next_mornings(tmp_path):
+    """Une proche la met vraiment en colère un soir. Le lendemain et le surlendemain matin, son humeur générale n'est
+    pas « comme d'habitude » : il y reste de la colère qui ne passe pas, et elle sait de qui ça vient. Trois semaines
+    plus tard, c'est passé. Avant l'ADR 0375, la nuit effaçait tout dès le premier matin, alors que sa rancune
+    envers la personne durait une semaine."""
+    got = _mornings_after(tmp_path, "angry", 0.8, 8)
+    for day in (1, 2):
+        mood, marks = got[day]
+        said_mood = prose.mood(mood, DEFAULT, current="user_1")
+        assert mood.fond_cause == causes.RANKLES, (day, mood)
+        assert mood.fond[0] < 0 and A.norm(mood.fond) >= DEFAULT.fond_said, (day, mood.fond)
+        assert "comme d'habitude." not in said_mood, (day, said_mood)
+        assert "qui ne passe pas" in said_mood or "entre vous" in said_mood, (day, said_mood)
+        assert [m.person for m in marks if m.cause == causes.RANKLES][-1] == "user_1"
+    late, _ = got[21]
+    assert late.fond_cause != causes.RANKLES and prose.mood(late, DEFAULT).endswith("comme d'habitude."), late
+
+
+def test_a_small_annoyance_is_gone_by_morning(tmp_path):
+    """Contre-exemple : deux répliques agacées la veille ne lui restent pas sur le cœur. Le lendemain, rien ne pèse."""
+    mood, marks = _mornings_after(tmp_path, "frustrated", 0.4, 2, days=(1,))[1]
+    assert mood.fond_cause != causes.RANKLES and not [m for m in marks if m.cause == causes.RANKLES]
+    assert prose.mood(mood, DEFAULT).endswith("comme d'habitude."), prose.mood(mood, DEFAULT)
+
+
+def test_what_rankles_is_said_between_you_only_to_the_one_it_is_about():
+    """Devant la personne, « ce qui s'est passé entre vous » ; devant une autre, « avec quelqu'un », sans la nommer."""
+    here = prose.cause_line(causes.RANKLES, "user_1", "user_1")
+    elsewhere = prose.cause_line(causes.RANKLES, "user_1", "user_2")
+    assert "entre vous" in here and "entre vous" not in elsewhere and "quelqu'un" in elsewhere
+    assert "user_1" not in here + elsewhere
 
 
 # ── PSY-8 / PRM-4 : « installé » seulement quand ça l'est ─────────────────

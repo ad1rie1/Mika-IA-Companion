@@ -52,6 +52,8 @@ def cause_line(cause: str, person: str = "", current: str = "", ended: bool = Fa
         if not person:
             return ""
         return phrase("affect.cause.talk_here") if person == current else phrase("affect.cause.talk_elsewhere")
+    if cause == causes.RANKLES and person and person == current:
+        return phrase("affect.cause.rankles_here")  # ce qui lui pèse encore, c'est avec la personne en face
     key = causes.said_as(cause)
     # la phrase de la cause (``vocab.causes``) ; une cause qui n'en a pas se tait (``test_causes_are_said``)
     return "" if key in causes.NOT_CAUSES - {"forge"} else family("affect.cause").get(key, "")
@@ -73,6 +75,9 @@ def mood(m: MoodReading, p: AffectParams, current: str = "") -> str:
             # le reste d'une journée : trop peu pour la changer, assez pour la colorer
             residue = m.fond_emotion
             if residue is not default and residue is not Emotion.NEUTRAL:
+                # ce qui dure depuis des jours n'est pas « de tout à l'heure » (ADR 0375)
+                if m.fond_cause == causes.RANKLES:
+                    return phrase("affect.mood_line.residue_lasting", usual=FR[default], what=partitive(residue))
                 return phrase("affect.mood_line.residue", usual=FR[default], what=partitive(residue))
         return phrase("affect.mood_line.usual", usual=FR[default])
     word, adj = intensity_word(m.felt_intensity), FR[m.felt]

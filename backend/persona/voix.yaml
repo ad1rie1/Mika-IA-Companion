@@ -1194,6 +1194,11 @@ affect:
     envied: "Ça vient de quelqu'un dont tu attends la réponse, et qui écrit aux autres."
     bond_warming: "Ça vient d'un lien qui s'approfondit."
     bond_cooling: "Ça vient d'un lien qui se refroidit."
+    # ce qu'une relation a installé de sombre et qui lui pèse encore au réveil, les jours suivants (ADR 0375) :
+    # avec quelqu'un d'autre que la personne en face…
+    rankles: "Ça vient de ce qui s'est passé avec quelqu'un, et qui te reste sur le cœur."
+    # … avec la personne en face
+    rankles_here: "Ça vient de ce qui s'est passé entre vous, et qui te reste sur le cœur."
     remorse: "Ça vient d'un moment où tu as été dure avec quelqu'un."
     lie: "Ça vient d'un mensonge que tu as dû dire."
     dream_forgotten: "Ça vient d'un rêve dont il ne te reste qu'une impression."
@@ -1233,6 +1238,8 @@ affect:
     usual: "Ton humeur générale est {usual}, comme d'habitude."
     # au repos, avec le reste d'une émotion de la journée. {what} : « de colère » (affect.noun)
     residue: "Ton humeur générale est à peu près comme d'habitude ({usual}), avec un petit reste {what} de tout à l'heure."
+    # le même reste, quand il vient de ce qui dure depuis la veille ou plus (affect.cause.rankles, ADR 0375)
+    residue_lasting: "Ton humeur générale est à peu près comme d'habitude ({usual}), avec un petit reste {what} qui ne passe pas."
     # sa pente naturelle, nettement plus que d'habitude
     marked: "Ton humeur générale est {feeling}, nettement plus que d'habitude."
     # sa pente naturelle

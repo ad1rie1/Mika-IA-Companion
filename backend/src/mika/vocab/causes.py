@@ -28,6 +28,9 @@ ONE_SIDED = "one_sided"  # c'est toujours elle qui écrit la première
 ENVIED = "envied"  # quelqu'un dont elle attend la réponse écrit aux autres (la jalousie, ADR 0100)
 BOND_WARMING = "bond_warming"  # un lien qui s'approfondit
 BOND_COOLING = "bond_cooling"  # un lien qui se refroidit
+#: ce qu'une relation a installé de sombre et qui lui pèse encore au réveil (ADR 0375) : dit selon qu'elle parle à
+#: la personne (``rankles_here``) ou non
+RANKLES = "rankles"
 #: ce qu'elle a déclaré en parlant : dit selon qu'elle parle à la même personne (``talk_here``, ``talk_elsewhere``)
 TALK = "talk"
 
@@ -61,7 +64,7 @@ FORGE_PREFIX = "forge:"
 #: des codes nés ailleurs (les origines d'une pensée) qui se disent par la phrase d'une autre cause
 ALIASES: Mapping[str, str] = MappingProxyType({"concern": WORRIED, "blocked": STUCK})
 #: les phrases sous ``affect.cause`` qui ne sont pas des causes : ce que devient ``TALK``, une app, l'inconnu
-NOT_CAUSES = frozenset({"talk_here", "talk_elsewhere", "forge", "unknown"})
+NOT_CAUSES = frozenset({"talk_here", "talk_elsewhere", "rankles_here", "forge", "unknown"})
 
 
 def said_as(cause: str) -> str:

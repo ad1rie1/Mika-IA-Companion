@@ -155,10 +155,14 @@ def mood(look: Look) -> dict[str, Any]:
         x += width
     residue = ""
     if A.norm(m.fond) >= p.fond_said and m.fond_emotion not in (A.Emotion.NEUTRAL, shown):
-        residue = f"un reste {A.partitive(m.fond_emotion)} de sa journée"
+        # ce qui dure depuis la veille ou plus n'est pas « de sa journée » (ADR 0375)
+        lasting = m.fond_cause == causes.RANKLES
+        residue = f"un reste {A.partitive(m.fond_emotion)} " + ("qui ne passe pas" if lasting else "de sa journée")
     because = None
     if m.cause == causes.TALK and m.cause_person:
         because = {"text": "depuis son échange avec", "who": look.who([m.cause_person])}
+    elif m.cause == causes.RANKLES and m.cause_person:
+        because = {"text": "ce qui s'est passé avec", "who": look.who([m.cause_person])}
     overflow = m.overflow > p.overflow_floor
     home_x, home_y = plane_xy(m.home[0], m.home[1])
     now_x, now_y = plane_xy(m.position[0], m.position[1])

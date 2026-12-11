@@ -318,12 +318,27 @@ def roused(m: Mood, at: int, p: AffectParams, cw: Clockwork) -> Mood:
     return replace(wake(m, p, share), roused_at=at, relieved=m.relieved + share)
 
 
-def woke(m: Mood, at: int, p: AffectParams, cw: Clockwork) -> Mood:
-    """Le réveil du matin : tout l'allègement d'une nuit ; après une nuit coupée, la part qu'elle vient de dormir."""
+def woke(m: Mood, at: int, p: AffectParams, cw: Clockwork, carry: tuple[Vec3, Mark] | None = None) -> Mood:
+    """Le réveil du matin : tout l'allègement d'une nuit ; après une nuit coupée, la part qu'elle vient de dormir.
+    Puis ce qui dure encore (``carry`` : ce que le fond en reprend, et sa trace — ADR 0375) reprend sa place."""
     if not m.asleep:
-        return replace(m, roused_at=0, relieved=0.0)
-    share = min(slept_share(m, at, cw), 1.0 - m.relieved) if m.roused_at else 1.0
-    return replace(wake(m, p, share), roused_at=0, relieved=0.0)
+        out = replace(m, roused_at=0, relieved=0.0)
+    else:
+        share = min(slept_share(m, at, cw), 1.0 - m.relieved) if m.roused_at else 1.0
+        out = replace(wake(m, p, share), roused_at=0, relieved=0.0)
+    return out if carry is None else weighed_down(out, *carry)
+
+
+def weighed_down(m: Mood, carry: Vec3, mark: Mark) -> Mood:
+    """Ce qui dure encore reprend sa place dans le fond : au moins ``carry`` dans sa direction, jamais deux fois (un
+    fond qui le portait déjà ne s'alourdit pas). Sa trace dit d'où ça vient."""
+    weight = A.norm(carry)
+    if weight < 1e-9:
+        return m
+    unit = A.scale(carry, 1.0 / weight)
+    missing = weight - A.dot(m.fond, unit)
+    fond = A.add(m.fond, A.scale(unit, missing)) if missing > 0 else m.fond
+    return replace(m, fond=fond, marks=_marked(m, mark))
 
 
 # ── Les postures ──────────────────────────────────────────────────────────
@@ -525,6 +540,33 @@ def relation_at(st: Stance, now: int, p: AffectParams) -> tuple[Vec3 | None, flo
     """L'ancre et l'attachement à l'instant (sans propager les oscillateurs)."""
     dt = max(0, now - st.at)
     return heal(st.anchor, st.hostile, dt, p), bond_at(st.bond, dt, p)
+
+
+def dark(st: Stance, now: int, p: AffectParams, loving: bool = True) -> Vec3 | None:
+    """Ce que cette relation a installé de sombre, à l'instant (ADR 0375) : son ancre guérie jusque-là quand elle est
+    un déplaisir (une colère, une blessure — jamais une peine partagée, qui installe de la tendresse), amortie comme
+    la rancune par l'attachement et par ce qu'elle a d'amoureuse. ``None`` : rien de sombre."""
+    anchor, bond = relation_at(st, now, p)
+    if anchor is None or anchor[0] >= 0:
+        return None
+    love = love_at(st.love, max(0, now - st.at), p) if loving else 0.0
+    damping = (1.0 - p.bond_damping * max(0.0, min(1.0, bond))) * (1.0 - p.love_damping * in_love_share(love, p))
+    return A.scale(anchor, damping)
+
+
+def carried(parts: Sequence[tuple[Vec3, float, str]], p: AffectParams) -> tuple[Vec3, str] | None:
+    """Ce qui lui pèse encore le plus au réveil (ADR 0375) : parmi ce que ses relations ont installé de sombre
+    — ``(ancre, ce que la personne compte, sa clé)`` —, le plus lourd, s'il pèse assez (``carry_from`` : une petite
+    colère s'éteint dans la nuit). Rend ce que le fond en reprend, et de qui : une part de ce qui dépasse ce seuil,
+    dans le sens de l'ancre, jamais au-delà du plafond du fond — elle s'éteint donc avec la rancune, sans à-coup."""
+    if not parts or p.carry_weight <= 0:
+        return None
+    anchor, counts, key = max(parts, key=lambda x: (A.norm(x[0]) * x[1], x[2]))
+    size = A.norm(anchor)
+    beyond = size * counts - p.carry_from
+    if beyond <= 0:
+        return None
+    return A.scale(anchor, min(p.fond_max, beyond * p.carry_weight) / size), key
 
 
 def love_joined(stances: Sequence[Stance], now: int, p: AffectParams) -> float:

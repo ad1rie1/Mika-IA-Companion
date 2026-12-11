@@ -77,7 +77,8 @@ AFFECT = Faculty("affect", state=AffectState, init=lambda p: AffectState(), para
                  # 10 : blessée ou touchée en répondant seulement — une initiative ne lit aucun geste (ADR 0093)
                  # 11 : l'amour envers chacun, et depuis quand elle est amoureuse (ADR 0363)
                  # 12 : l'amour se nourrit de jours distincts ; fidèle, un second amour reste sous le seuil (ADR 0363)
-                 state_version=12, retired_params=("declared_window_us",))
+                 # 13 : au réveil, ce qu'une relation a installé de sombre reprend sa place dans le fond (ADR 0375)
+                 state_version=13, retired_params=("declared_window_us",))
 #: Ni une amie ni une proche : une hostilité forte y laisse de la méfiance.
 _DISTANT = frozenset({social_c.STRANGER, social_c.ACQUAINTANCE})
 
@@ -262,12 +263,36 @@ def _asleep(s: AffectState, e, cx) -> AffectState:
     return replace(s, mood=ph.fall_asleep(ph.advance_mood(s.mood, e.data.at, p, cw), e.data.at, cw))
 
 
-@AFFECT.reducer(body_c.WOKE, reads=[body_c.RHYTHM])
+@AFFECT.reducer(body_c.WOKE, reads=[body_c.RHYTHM, social_c.CLOSENESS, social_c.WEIGHT, identity_c.IS_OWNER])
 def _woke(s: AffectState, e, cx) -> AffectState:
-    """Le sommeil l'allège : au réveil, il en reste une part, qui colore son matin."""
+    """Le sommeil l'allège : au réveil, il en reste une part, qui colore son matin — et ce qu'une relation a
+    installé de sombre lui pèse encore, tant que ça dure (ADR 0375)."""
     p = params(cx.params)
     cw = _clockwork(cx)
-    return replace(s, mood=ph.woke(ph.advance_mood(s.mood, e.data.at, p, cw), e.data.at, p, cw))
+    at = e.data.at
+    return replace(s, mood=ph.woke(ph.advance_mood(s.mood, at, p, cw), at, p, cw, _still_weighs(s, at, p, cw, cx)))
+
+
+def _still_weighs(s: AffectState, at: int, p: AffectParams, cw: ph.Clockwork, cx: Any) -> tuple[Vec3, ph.Mark] | None:
+    """Ce qui lui pèse encore au réveil (ADR 0375) : la plus lourde des choses sombres que ses relations ont
+    installées — une grosse colère, une blessure —, pesée par ce que la personne compte (leur proximité, sa
+    propriétaire davantage). Elle guérit avec l'ancre, des excuses l'allègent : elle dure tant que dure son objet.
+    Jamais une inconnue de passage (une adresse qu'elle ne peut pas reconnaître)."""
+    parts = []
+    for key, st in s.stances.items():
+        if not is_identifiable(key):
+            continue
+        weight = ph.dark(st, at, p, loving=_open(cx, key, p))
+        if weight is not None:
+            parts.append((weight, p.bleed(cx.facts.get(social_c.CLOSENESS(key))) * cx.facts.get(social_c.WEIGHT(key)),
+                          key))
+    got = ph.carried(parts, p)
+    if got is None:
+        return None
+    carry, key = got
+    ref = ph.reference(p, cw)
+    emotion = A.felt(A.add(ref, carry), ref, skip=A.OBJECT_BOUND | A.DECLARED_ONLY)[0]
+    return carry, ph.Mark(at, emotion.value, causes.RANKLES, key)
 
 
 @AFFECT.reducer(body_c.ROUSED, reads=[body_c.RHYTHM])
@@ -320,23 +345,25 @@ def over(cause: str, at: int, needs: Any) -> bool:
     return False
 
 
-def _lingering(m: ph.Mood, fond: Vec3, now: int, p: AffectParams, cw: ph.Clockwork) -> Emotion:
-    """Ce que garde le fond : parmi ses émotions récentes, celle qui l'explique le
-    mieux, lue contre son repos moyen. Contre le repos de l'heure, une colère de
+def _lingering(m: ph.Mood, fond: Vec3, now: int, p: AffectParams, cw: ph.Clockwork) -> tuple[Emotion, str]:
+    """Ce que garde le fond, et d'où ça vient : parmi ses émotions récentes, celle qui l'explique le
+    mieux, lue contre son repos moyen, avec le code de sa cause. Contre le repos de l'heure, une colère de
     l'après-midi se lisait « pensive » le soir."""
     if A.norm(fond) < 1e-6:
-        return Emotion.NEUTRAL
+        return Emotion.NEUTRAL, ""
     ref = ph.reference(p, cw)
-    best, score = Emotion.NEUTRAL, 0.0
-    for mark in m.marks:
+    best, score, cause = Emotion.NEUTRAL, 0.0, ""
+    for mark in reversed(m.marks):  # à égalité, la plus récente : ce qui pèse au réveil, pas la dispute de la veille
         emotion = A.emotion_of(mark.emotion)
         if emotion is None or now - mark.at > 2 * p.fond_tau_us or not _said(mark, emotion):
             continue
         ray = A.sub(A.ANCHORS[emotion], ref)
         cos = A.dot(fond, ray) / max(1e-9, A.norm(fond) * A.norm(ray))
         if cos > score:
-            best, score = emotion, cos
-    return best if best is not Emotion.NEUTRAL else A.felt(A.add(ref, fond), ref, skip=A.OBJECT_BOUND)[0]
+            best, score, cause = emotion, cos, mark.cause
+    if best is not Emotion.NEUTRAL:
+        return best, cause
+    return A.felt(A.add(ref, fond), ref, skip=A.OBJECT_BOUND)[0], ""
 
 
 def _said(mark: ph.Mark, emotion: Emotion) -> bool:
@@ -363,8 +390,9 @@ def mood_reading(s: AffectState, now: int, p: AffectParams, cw: ph.Clockwork, ne
     felt, felt_i = A.felt(position, rest, skip=unpushed(m, now, p))
     label, intensity = A.label(position)
     cause, who, at = _cause(m, A.sub(position, rest), now, p)
+    kept, kept_by = _lingering(m, fond, now, p, cw)
     return c.MoodReading(position, rest, felt, felt_i, A.felt(moment, rest)[1], label, intensity, fond, cause, who,
-                         _lingering(m, fond, now, p, cw), over(cause, at, needs))
+                         kept, over(cause, at, needs), fond_cause=kept_by)
 
 
 def stored_stances(s: AffectState, person: str, handles: tuple[str, ...] = ()) -> list[ph.Stance]:
