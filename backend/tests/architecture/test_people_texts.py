@@ -55,10 +55,12 @@ PLAIN = {
     "social.one_sided": {
         "source": "la source (code)", "kind": "une sorte (code)", "emotion": "une émotion (code)",
         "about": "des clés de personnes", "bundle": "un lot d'outils (code)",
+        "read_for": "des clés de personnes (toujours vide ici : ce signal n'est lu pour personne, ADR 0374)",
     },
     "social.bond_shifted": {
         "source": "la source (code)", "kind": "une sorte (code)", "emotion": "une émotion (code)",
         "about": "des clés de personnes", "bundle": "un lot d'outils (code)", "person": "une clé de personne",
+        "read_for": "des clés de personnes (toujours vide ici : ce signal n'est lu pour personne, ADR 0374)",
         "before": "un cran de lien (code)", "after": "un cran de lien (code)",
         "cause": "ce qui l'a fait basculer (code : ``start``, ``declared``, ``owner``…)",
     },

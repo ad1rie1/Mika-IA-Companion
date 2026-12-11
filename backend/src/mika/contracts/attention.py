@@ -114,6 +114,10 @@ class Signal(Payload):
     #: une pensée que s'il lui fait quelque chose (``emotion``), jamais par sa seule importance pour l'autre
     #: (ADR 0366). Faux : ce qui lui arrive à elle (sa boîte, sa veille, ses apps, ses liens).
     errand: bool = False
+    #: pour qui elle le lit : les personnes à qui est la boîte, le compte (leurs clés). Elles le savent déjà : la
+    #: pensée qui en naît, et ce qu'elle en garde la nuit, les ont pour témoins (ADR 0374). Vide : ce qui lui arrive
+    #: à elle.
+    read_for: tuple[str, ...] = ()
 
 
 class Noticed(Payload):

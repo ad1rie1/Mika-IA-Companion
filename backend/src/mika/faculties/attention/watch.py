@@ -54,7 +54,7 @@ from mika.kernel.text import clipped
 from mika.vocab.affect import Emotion
 from mika.vocab.days import since_fr
 from mika.vocab.knowledge import Known, knowns
-from mika.vocab.lineage import merged
+from mika.vocab.lineage import Lineage, merged, requirement
 from mika.vocab.people import is_identifiable
 from mika.vocab.phrasebook import family, phrase
 from mika.vocab.privacy import Sensitivity
@@ -509,6 +509,9 @@ class Watch:
                     text=Content.of(clipped(text, 240), level=level), emotion=x.emotion or Emotion.THINKING.value,
                     intensity=round(min(p.signal_thought_max, x.pertinence * weight * p.signal_thought_factor), 3),
                     origin=c.SIGNAL, about=x.about, sensitivity=level, source=x.seq, bundle=x.bundle,
+                    # lu pour quelqu'un : cette personne le sait déjà, la pensée la garde pour témoin (ADR 0374)
+                    lineage=Lineage(requirements=(requirement(None, x.about, level, heard_by=x.read_for),))
+                    if x.read_for else None,
                     foreign=x.foreign, dedupe_key=f"pensée:signal:{x.seq}"))
         return out
 

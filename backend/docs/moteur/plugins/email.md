@@ -10,7 +10,7 @@ des réponses et envoie.
 | Adaptateur | `adapters/mail/` (IMAP/SMTP, le cache, `oauth.py`, `idle.py`) |
 | Domaine | `app/domains/mail/` (réglages, console, API par personne) |
 | Protocole | `docs/protocole-moi.md` (§ 3) |
-| Décisions | 0027, 0037, 0106, 0132, 0147, 0153, 0166, 0168, 0171, 0172, 0175, 0185, 0214, 0238, 0240, 0243, 0247, 0248, 0249, 0266, 0302, 0308, 0318, 0335, 0339, 0365, 0366 |
+| Décisions | 0027, 0037, 0106, 0132, 0147, 0153, 0166, 0168, 0171, 0172, 0175, 0185, 0214, 0238, 0240, 0243, 0247, 0248, 0249, 0266, 0302, 0308, 0318, 0335, 0339, 0365, 0366, 0374 |
 
 ## Les règles à ne pas casser
 
@@ -70,7 +70,7 @@ des réponses et envoie.
   jugé à sa persona. Le nombre trié par relevé est borné ; le reste attend le suivant.
 - La consigne du tri dit à qui est la boîte. Un mail d'une boîte qui n'est pas à elle part en signal lu pour
   quelqu'un (`errand`) : il est annoncé à son propriétaire comme avant, et ne lui reste en tête que s'il la
-  touche (ADR 0366).
+  touche (ADR 0366). Le signal dit aussi pour qui (`read_for`) : cette personne le sait déjà (ADR 0374).
 - Le repli (un tri en panne) devine l'importance, jamais une réponse attendue ni une émotion. Qui a jugé chaque
   mail est au journal.
 - Les consignes de tri d'une boîte vont au tri avec ses dossiers : le modèle peut ranger le mail ou demander de

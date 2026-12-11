@@ -4,6 +4,7 @@ leurs deux sources."""
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from types import SimpleNamespace as NS
 
@@ -11,7 +12,7 @@ from mika.contracts import attention as ac
 from mika.contracts import memory as mc
 from mika.faculties.memory.faculty import REFLECTION_MARK, MemoryState, _digested, _retained
 from mika.faculties.memory.hearing import verdict_of
-from mika.faculties.memory.night import Reflect, Reflection, reflection_weight
+from mika.faculties.memory.night import Reflect, Reflection, _disclosure, reflection_weight
 from mika.faculties.memory.recall import Recalled, _add_recalled
 from mika.faculties.memory.salience import Item, Verdict
 from mika.faculties.social.profile import grounded
@@ -21,6 +22,7 @@ from mika.kernel.frame import Audience
 from mika.sim.clock import run_virtual
 from tests.fixtures.memory import Script
 from tests.fixtures.mika import boot, build, connect
+from tests.unit.test_knowledge_coherence import FRAME
 
 
 def test_profiles_do_not_validate_opposite_relationship_status():
@@ -57,11 +59,33 @@ def test_reflection_inherits_its_confidants_permission(tmp_path):
         aud = Audience(public=False, private_ok=True, level=3)
         assert not verdict_of(kernel.mind.frame(), item, 'user_2', aud, {}).ok
         assert verdict_of(kernel.mind.frame(), item, 'user_3', aud, {}).ok
-        from mika.faculties.memory.night import _disclosure
         again, unknown = _disclosure(kernel.mind.frame(), kernel.mind.store, item.id)
         assert not unknown and again == item.constraints
         await kernel.stop()
     run_virtual(clock, main)
+
+
+def test_a_night_reflection_on_what_she_read_for_someone_keeps_them_as_witness():
+    """La pensée née d'un mail lu pour quelqu'un, repensée la nuit : le souvenir garde cette personne pour témoin,
+    au lieu de rester à elle seule comme toute origine inconnue (ADR 0374). Contrôle : un signal qui n'est lu pour
+    personne (sa veille, sa boîte) reste d'origine inconnue."""
+    def traced(read_for):
+        thought = NS(seq=41, type=ac.THOUGHT_BORN.name, data=json.dumps({"origin": ac.SIGNAL, "source": 40}))
+        signal = NS(seq=40, type="email.noticed", data=json.dumps(
+            {"about": ["mail:alice@exemple.fr"], "read_for": read_for, "sensitivity": 2}))
+
+        class Store:
+            def query_mind(self, sql, args=()):
+                return []
+
+            def get_events(self, seqs):
+                return [e for e in (thought, signal) if e.seq in seqs]
+
+        return _disclosure(FRAME, Store(), 41)
+
+    assert traced(["user_1"]) == ((mc.Disclosure(about=("mail:alice@exemple.fr",), heard_by=("user_1",),
+                                                 sensitivity=2),), False)
+    assert traced([]) == ((), True)
 
 
 def test_the_souvenir_of_a_night_reflection_is_recognised_when_it_returns(tmp_path):

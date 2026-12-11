@@ -135,6 +135,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0047 — Le cœur, le soi et la conversation
 - 0053 — Ce qu'elle se raconte d'elle-même est vrai
 - 0372 — Son journal lui revient devant qui sait déjà tout ce qu'il reprend
+- 0374 — Ce qu'elle lit pour quelqu'un, cette personne le sait déjà
 - 0058 — Les liens dans la durée
 - 0088 — Ce qu'elle sait d'elle
 - 0089 — Ce qui la passionne

@@ -53,7 +53,7 @@ from mika.kernel.events import Content, Payload, event_type
 from mika.kernel.facts import FactFamily, FactKey
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard
-from mika.vocab import privacy
+from mika.vocab import access, privacy
 from mika.vocab.people import PHONE_PREFIX, clean_display_name
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import ChannelTrust, Disclosure
@@ -330,6 +330,17 @@ def keepers(frame: Frame, *, quoted: bool = False) -> str:
     if not names:
         return keeper()
     return phrase("identity.keeper.either").join(map(_quoted, names) if quoted else names)
+
+
+def persons_of(frame: Frame, owner: str) -> tuple[str, ...]:
+    """Les personnes à qui est une boîte ou un compte, d'après ce que dit son propriétaire (ADR 0185, 0186) : la
+    personne nommée (``personne:<clé>``) ; ses propriétaires (vide) ; personne, quand il est à elle (``elle``). Qui
+    l'appelle doit déclarer ``OWNERS``."""
+    if owner == access.SELF:
+        return ()
+    if owner.startswith(access.PERSON):
+        return (owner[len(access.PERSON):],)
+    return tuple(frame.get(OWNERS) or ())
 
 
 # ── Comment la console nomme un moyen de communication ────────────────────

@@ -11,7 +11,7 @@ navigateur. Elle trie ce qui arrive, prépare des réponses à la place de la pe
 | Domaine | `app/domains/teams/` (`desk.py` : la porte de l'extension) |
 | L'extension | `frontend/ExtensionChromeTeams/` (ses routes `/api/teams/…` : son `README.md`) |
 | Protocole | `docs/protocole-moi.md` (§ 4) |
-| Décisions | 0069, 0132, 0147, 0153, 0186, 0199, 0231, 0251, 0258, 0298, 0300, 0305, 0308, 0323, 0365, 0366 |
+| Décisions | 0069, 0132, 0147, 0153, 0186, 0199, 0231, 0251, 0258, 0298, 0300, 0305, 0308, 0323, 0365, 0366, 0374 |
 
 ## Les règles à ne pas casser
 
@@ -39,7 +39,7 @@ navigateur. Elle trie ce qui arrive, prépare des réponses à la place de la pe
 
 - Chaque message reçu est trié (`teams.triage`) : son importance, s'il pose une question où elle peut aider, ce qu'il
   lui fait. Il devient un signal (`teams.noticed`), lu pour quelqu'un quand le compte n'est pas à elle
-  (`errand`, ADR 0366).
+  (`errand`, ADR 0366), et il dit pour qui (`read_for`, ADR 0374).
 - Un tel message appelle une tâche (`task:teams:<réf>`, le lot `teams` seul) si la ligne de la conversation le veut
   (`triage.rule_of`, `docs/moteur/canaux.md`).
 - Ses outils : `teams_conversations`, `teams_read`, `teams_search`, `teams_image`, `teams_draft`, réduits aux

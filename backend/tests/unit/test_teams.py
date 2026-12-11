@@ -666,6 +666,7 @@ def test_what_a_message_does_to_her_is_what_the_triage_says(tmp_path):
     [noticed] = out["noticed"]
     assert (noticed.data.emotion, noticed.data.intensity) == ("angry", 0.7)
     assert noticed.data.errand  # le compte d'Adrien : elle le lit pour lui (ADR 0366)
+    assert noticed.data.read_for == ("user_1",)  # … et il le sait déjà (ADR 0374)
     [heard] = [h for h in out["heard"] if h.data.source == "teams"]
     assert heard.data.emotion == "angry" and heard.data.intensity == 0.6  # « Émotion par source au plus »
     [call] = out["triage"]

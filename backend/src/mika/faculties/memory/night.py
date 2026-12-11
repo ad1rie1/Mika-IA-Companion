@@ -182,6 +182,12 @@ def _disclosure(frame: Frame, store: Any, thought: int) -> tuple[tuple[c.Disclos
                 refs.append(data["reply_to"])
             pending.extend(refs)
             unknown |= not bool(refs)
+        elif data.get("read_for"):
+            # un signal lu pour quelqu'un (``attention.Signal.read_for``) : cette personne le sait déjà, elle en est
+            # témoin (ADR 0374) — tout autre signal reste d'origine inconnue
+            rules.append(c.Disclosure(about=tuple(resolve(a) for a in data.get("about") or ()),
+                                      heard_by=tuple(data["read_for"]),
+                                      sensitivity=int(data.get("sensitivity") or Sensitivity.PERSONAL)))
         else:
             unknown = True
     return tuple(dict.fromkeys(rules)), unknown or bool(pending)

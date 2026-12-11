@@ -10,7 +10,7 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
 | Tempérament | `vocab/temperament.py` (la matrice, `PROFILES`) |
 | Persona | `persona/mika.yaml` ; ses phrases dans `persona/voix.yaml` |
 | Outil | `self_journal` |
-| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372 |
+| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374 |
 
 ## Les règles à ne pas casser
 
@@ -48,6 +48,7 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
 - Son récit part de ce qui a marqué et se réécrit quand elle a changé. Ses centres d'intérêt vivent
   (`self.interests`) : d'autres naissent la nuit de ses pistes, jugés par le modèle et bornés par le code.
 - Son journal a une version « à raconter », la seule montrée à qui n'en est pas le seul concerné ni ne sait déjà
-  tout ce qu'il reprend (ADR 0372, `vocab.lineage.known_to`) ; `self_journal` la
+  tout ce qu'il reprend (ADR 0372, `vocab.lineage.known_to` ; ce qu'elle a lu pour lui en est, ADR 0374) ;
+  `self_journal` la
   relit, jamais devant une inconnue ni dans un salon. Le modèle dit lui-même la sorte de ses rêves (`[RÊVE: …]`) ;
   la couleur se pose au réveil (`self.woke_with`).

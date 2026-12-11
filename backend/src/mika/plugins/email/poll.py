@@ -242,6 +242,8 @@ class Poll:
                 sender=m.sender[:200], address=m.address, importance=importance,
                 needs_reply=bool(triage["reponse"]) and not m.bulk, account=m.account, folder=m.folder,
                 triage=how, alert=alert, file_to=file_to, errand=not hers(accounts.get(m.account)),
+                # … et pour qui : cette personne le sait déjà (ADR 0374)
+                read_for=identity_c.persons_of(frame, getattr(accounts.get(m.account), "owner", "")),
                 gist=Content.of(inert(triage["resume"], 300), level=int(Sensitivity.PERSONAL)) if triage["resume"]
                 else None,
                 about=tuple(h for h in (c.address_handle(m.address),) if h), dedupe_key=f"mail:{m.ref}"))

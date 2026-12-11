@@ -43,8 +43,9 @@ from mika.runtime.effects import with_content
 from mika.sim.clock import SimClock, run_virtual
 from mika.sim.llm.persona import PersonaSimLLM
 from mika.sim.outside import DEFAULT_ACCOUNT, FakeFeeds, FakeMail
-from mika.vocab.access import SELF
+from mika.vocab.access import PERSON, SELF
 from mika.vocab.affect import FELT_NAMES, Emotion
+from mika.vocab.lineage import known_to
 from tests.fixtures.endings import ENDINGS, initiative_ends
 from tests.fixtures.mika import at_paris, boot, build, connect, disconnect, said
 
@@ -310,6 +311,33 @@ def test_a_mail_she_reads_for_someone_stays_a_task_unless_it_does_something_to_h
     assert not own.of(email_c.NOTICED)[0].data.errand
     assert "la sienne" in own.prompts("triage")[0].system_stable
     assert [t.emotion for t in _signal_thoughts(own)] == [Emotion.THINKING.value]
+
+
+def test_what_she_reads_for_someone_keeps_them_as_witness(tmp_path):
+    """Un mail de la boîte de quelqu'un, qui l'inquiète : la pensée qui en naît garde cette personne pour témoin —
+    c'est son courrier, elle le sait déjà —, sans en faire un confident ni un sujet. Son journal du jour peut donc
+    lui revenir entier devant elle, et devant personne d'autre (ADR 0374). Contrôle : dans sa propre boîte, la
+    pensée n'a pas de filiation, comme avant."""
+    async def scenario(kernel, llm, mail_, feeds):
+        await asyncio.sleep(15 * MINUTE / US)
+
+    def after(folder, owner):
+        box = FakeMail(boxes=[dataclasses.replace(DEFAULT_ACCOUNT, owner=owner)])
+        box.deliver(mail(1, "Bilan du trimestre", "Le bilan est disponible."))
+        folder.mkdir()
+        return run(folder, scenario, start=at_paris(2026, 9, 28, 10, 0), mail=box, model=Worried)
+
+    his = after(tmp_path / "la boîte de quelqu'un", f"{PERSON}user_1")
+    assert his.of(email_c.NOTICED)[0].data.read_for == ("user_1",)
+    (thought,) = _signal_thoughts(his)
+    (rule,) = thought.lineage.requirements[0].any_of
+    assert (rule.heard_by, rule.told_by, rule.about) == (("user_1",), (), thought.about)
+    assert thought.about and "user_1" not in thought.about
+    assert known_to(thought.lineage, thought.about, "user_1")
+    assert not known_to(thought.lineage, thought.about, "user_2")
+    hers = after(tmp_path / "la sienne", SELF)
+    assert hers.of(email_c.NOTICED)[0].data.read_for == ()
+    assert [t.lineage for t in _signal_thoughts(hers)] == [None]
 
 
 class Calm(PersonaSimLLM):

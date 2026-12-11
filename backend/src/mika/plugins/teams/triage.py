@@ -11,6 +11,7 @@ import re
 from typing import Any
 
 from mika.contracts import body as body_c
+from mika.contracts import identity as identity_c
 from mika.contracts import self_ as self_c
 from mika.contracts import teams as c
 from mika.kernel.events import Content
@@ -197,6 +198,8 @@ class Triage:
                 mentions_me=m.mentions_me, prepare=rule.prepare, send=rule.reply, account=m.account,
                 # le compte de quelqu'un, lu pour l'aider : une tâche, pas sa vie (ADR 0366)
                 errand=owner_of(ctx.frame, m.account) != SELF,
+                # … et pour qui : cette personne le sait déjà (ADR 0374)
+                read_for=identity_c.persons_of(ctx.frame, owner_of(ctx.frame, m.account)),
                 about=tuple(h for h in (c.person_handle(m.author_id),) if h), dedupe_key=f"teams:{m.ref}"))
         if drafts:
             await ctx.emit(*drafts)

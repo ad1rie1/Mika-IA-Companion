@@ -482,6 +482,8 @@ class SignalHeard:
     foreign: bool = True
     #: lu pour quelqu'un (``Signal.errand``) : une pensée seulement s'il lui fait quelque chose (ADR 0366)
     errand: bool = False
+    #: pour qui (``Signal.read_for``) : les témoins de la pensée qui en naît (ADR 0374)
+    read_for: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -659,8 +661,9 @@ def derive(t: Temperament, overrides: Any = None) -> AttentionParams:
 # 16 : un remords ou un mensonge en attente n'empêche plus la pensée de l'échange (issue #651)
 # 17 : ce que la personne écrit aux autres, vu ailleurs (``Exchange.elsewhere_at``, ADR 0365)
 # 18 : un signal lu pour quelqu'un (``SignalHeard.errand``, ADR 0366)
+# 19 : … et pour qui (``SignalHeard.read_for``, ADR 0374)
 ATTENTION = Faculty("attention", state=AttentionState, init=lambda p: AttentionState(), params=AttentionParams,
-                    derive=derive, state_version=18)
+                    derive=derive, state_version=19)
 #: les manques dont on retient la dernière pensée (les plus récents)
 MISSING_KEPT = 64
 #: les souvenirs revenus retenus (un même souvenir ne revient pas tant qu'il y est)
@@ -1208,7 +1211,7 @@ def _signaled(s: AttentionState, e, cx) -> AttentionState:
     d = e.data
     p = params(cx.params)
     heard = SignalHeard(e.seq, d.source, d.kind, d.summary.ref or "", d.pertinence, d.emotion, d.intensity,
-                        tuple(d.about), d.sensitivity, d.bundle, e.at, d.foreign, d.errand)
+                        tuple(d.about), d.sensitivity, d.bundle, e.at, d.foreign, d.errand, tuple(d.read_for))
     return replace(s, signals=(*s.signals, heard)[-p.signals_kept:])
 
 

@@ -7,7 +7,7 @@ Les signaux remarqués (habituation, dosage), ses pensées, ce qu'elle attend de
 | Faculté | `faculties/attention/` |
 | Contrat | `contracts/attention.py` |
 | Outil | `attention_thoughts` |
-| Décisions | 0043, 0046, 0053, 0058, 0076, 0086, 0098, 0100, 0150, 0154, 0364, 0365, 0366 |
+| Décisions | 0043, 0046, 0053, 0058, 0076, 0086, 0098, 0100, 0150, 0154, 0364, 0365, 0366, 0374 |
 
 ## Les règles à ne pas casser
 
@@ -16,6 +16,9 @@ Les signaux remarqués (habituation, dosage), ses pensées, ce qu'elle attend de
 - **Ce qu'elle lit pour quelqu'un reste une tâche** (`Signal.errand`, que la source pose) : un tel signal ne
   devient une pensée que si la source dit qu'il lui a fait quelque chose, jamais par sa seule importance pour
   l'autre. Une pensée née d'un signal sans émotion reste sans couleur (ADR 0366).
+- **Celui pour qui elle le lit le sait déjà** (`Signal.read_for`) : la pensée née d'un tel signal le garde pour
+  témoin dans sa filiation — ni confident, ni sujet. Devant lui, ce qui la reprend (son journal) n'apprend rien
+  de personne ; devant les autres, la règle d'avant juge (ADR 0374).
 - **Une conversation close n'attend rien** (`attention.awaiting`) ; solitude et attente se mesurent au rythme de la
   personne.
 - **Un souvenir qui revient seul n'est jamais à lui seul une raison d'écrire** (origine `reminiscence`). Il dit
