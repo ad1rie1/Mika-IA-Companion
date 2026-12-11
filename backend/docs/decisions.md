@@ -90,6 +90,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0370 — Ce qui lui revient dit ce qu'il en reste
 - 0371 — Une période se rappelle
 - 0365 — Ce qu'elle voit passer ailleurs peut la rendre jalouse
+- 0377 — Ce qui revient chez quelqu'un : une tendance tient à deux notes de deux jours
 
 ## Identité et divulgation
 

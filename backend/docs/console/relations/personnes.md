@@ -49,6 +49,10 @@ est sa page.
   phrase relie à la personne et la sorte du lien, dessous ses mots, tous ceux qui l'ont dite et où la lire ;
   famille et couple d'abord, puis le dernier dit, douze entrées au plus. Une croyance qui s'y montre ne se répète
   pas dans « Ce qu'elle croit ».
+- **Ce qui revient** (ADR 0377) : dans « Ce qu'elle sait », sous ce que la personne dit de soi, seulement s'il y en a.
+  Chaque tendance de sa fiche dit combien de notes la montrent et sur quels jours ; repliées, ces notes, leur jour
+  vécu et le lien vers l'événement où chacune est née. La lecture (`knowledge.recurring`) relit les notes : une
+  tendance dont il ne reste plus deux notes de deux jours, tenues et non secrètes, ne se montre pas.
 - **Ce qu'elle en pense** (ADR 0361) : ses avis sur la personne, sous le ressenti, seulement s'il y en a ; jamais dans
   « Ce qu'elle sait ». Un avis se dit par son degré, préliminaire ou forgé, jamais « secret » (ce n'est pas un silence
   qu'on lui a demandé) : de quoi il est né (« ce qu'en dit » qui l'a fait naître, ou leurs conversations), « dit à »

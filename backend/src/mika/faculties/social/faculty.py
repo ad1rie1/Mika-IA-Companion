@@ -374,6 +374,10 @@ class Profile:
     sources: tuple[int, ...] = ()
     stale: bool = False
     masked: bool = False
+    #: ce qui revient chez elle (ADR 0377) : une tendance par ligne, gardée à part ; pour chacune, dans le même
+    #: ordre, les éléments de mémoire qui la montrent
+    recurring_ref: str = ""
+    recurring_sources: tuple[tuple[int, ...], ...] = ()
 
 
 KnownRelation = c.KnownRelation
@@ -462,8 +466,9 @@ def derive(t: Temperament, overrides: Any = None) -> SocialParams:
 #: v12 : un portrait suit ce qu'il reprenait : devenu secret, il se tait ; changé, il se réécrit (ADR 0082).
 #: v13 : … devenu une confidence (un sujet délicat, ``memory.delicate``), aussi (ADR 0099).
 #: v14 : le jour où elle a voulu savoir comment se passait la journée de chacun (``asked_day``, ADR 0137).
+#: v16 : une fiche garde ce qui revient chez la personne, et les éléments qui le montrent (ADR 0377).
 SOCIAL = Faculty("social", state=SocialState, init=lambda p: SocialState(), params=SocialParams, derive=derive,
-                 state_version=15, retired_params=("ignored_shift", "tie_room_max"))
+                 state_version=16, retired_params=("ignored_shift", "tie_room_max"))
 SOCIAL.declare(*c.ALL)
 
 
@@ -725,7 +730,9 @@ def _profiled(s: SocialState, e, cx) -> SocialState:
                       sensitive=tuple(d.legacy_sensitive), revised_at=e.at, upto=d.upto,
                       mentions_at=s.mentions.get(d.person, 0), tone_ref=d.tone.ref or "" if d.tone else "",
                       interests_ref=d.interests.ref or "" if d.interests else "",
-                      sensitive_ref=d.sensitive.ref or "" if d.sensitive else "", sources=tuple(d.sources))
+                      sensitive_ref=d.sensitive.ref or "" if d.sensitive else "", sources=tuple(d.sources),
+                      recurring_ref=d.recurring.ref or "" if d.recurring else "",
+                      recurring_sources=tuple(tuple(src) for src in d.recurring_sources))
     return replace(s, profiles=s.profiles.set(d.person, profile))
 
 

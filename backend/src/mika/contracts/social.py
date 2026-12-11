@@ -99,6 +99,10 @@ class ProfileRevised(Payload):
     interests: Content | None = None
     #: un sujet délicat par ligne
     sensitive: Content | None = None
+    #: ce qui revient chez la personne (ADR 0377) : une tendance par ligne…
+    recurring: Content | None = None
+    #: … et, pour chacune, dans le même ordre, les éléments de mémoire qui la montrent
+    recurring_sources: tuple[tuple[int, ...], ...] = ()
     upto: int = 0  # le dernier élément de mémoire relu
     call_id: str = ""
     model: str = ""
@@ -161,7 +165,7 @@ class BondNoted(Payload):
 
 
 PROFILE_REVISED = event_type("social.profile_revised", OWNER, ProfileRevised, version=2, public=True,
-                             upcasters={1: _profile_v1}, content=("summary", "tone", "interests", "sensitive"),
+                             upcasters={1: _profile_v1}, content=("summary", "tone", "interests", "sensitive", "recurring"),
                              subjects=("person",))
 CLOSENESS_SET = event_type("social.closeness_set", OWNER, ClosenessSet, public=True, subjects=("person",))
 ONE_SIDED = event_type("social.one_sided", OWNER, OneSided, public=True, content=("summary",), subjects=("about",))

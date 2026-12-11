@@ -111,7 +111,7 @@ def test_the_profile_and_the_ledger_keep_their_words_apart():
     registry = Registry([RUNTIME, *faculties()])
     profile = registry.events.get("social.profile_revised")
     evidence = registry.events.get("identity.evidence")
-    assert {"summary", "tone", "interests", "sensitive"} <= profile.content_fields
+    assert {"summary", "tone", "interests", "sensitive", "recurring"} <= profile.content_fields
     assert {"name", "note"} <= evidence.content_fields
     assert profile.subject_fields and {"handle", "about"} <= evidence.subject_fields
 

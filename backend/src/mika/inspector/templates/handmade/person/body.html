@@ -106,6 +106,17 @@
     {% if K.self.interests %}<ul class="person-chips">{% for i in K.self.interests %}<li>{{ i }}</li>{% endfor %}</ul>{% endif %}
     {% if K.self.sensitive %}<p class="person-meta">sujets délicats :</p><ul class="person-chips delicate">{% for i in K.self.sensitive %}<li>{{ i }}</li>{% endfor %}</ul>{% endif %}
     {% endif %}
+    {% if K.recurring %}
+    <h3 class="now-subhead">Ce qui revient</h3>
+    <ul class="person-known person-recurring">
+      {% for r in K.recurring %}
+      <li><p>{{ r.text }}</p>
+        <details class="person-seen"><summary><span class="now-num">{{ r.count }}</span> notes · du {{ r.since }} au {{ r.until }}</summary><ul>{% for n in r.notes %}<li><time>{{ n.day }}</time><span>{{ n.text }}</span><a href="{{ n.href }}">Le souvenir →</a></li>{% endfor %}</ul></details>
+      </li>
+      {% endfor %}
+    </ul>
+    <details class="person-list-help"><summary>Comprendre cette liste</summary><p>Relu avec sa fiche, au plus une fois par jour, depuis ce que la personne lui a dit elle-même et ce qu'elle a vécu avec elle. Une tendance ne tient que si deux de ses notes au moins, de deux jours différents, la montrent : sinon elle tombe. Elle ne la lit pas encore dans son prompt.</p></details>
+    {% endif %}
     {% if K.beliefs %}
     <h3 class="now-subhead">Ce qu'elle croit</h3>
     <ul class="person-known">

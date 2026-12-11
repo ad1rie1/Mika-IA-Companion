@@ -7,13 +7,16 @@ Les rythmes de contact, les profils, la proximité, la réciprocité ; saluer, r
 | Faculté | `faculties/social/` |
 | Contrat | `contracts/social.py` (`social.closeness`, `CIRCLE`, `KNOWN`, `TIES`, `WEIGHT`, `ByCloseness`) |
 | Outil | `social_about` |
-| Décisions | 0013, 0018, 0035, 0055, 0058, 0094, 0137, 0150, 0153, 0154, 0263, 0357, 0363 |
+| Décisions | 0013, 0018, 0035, 0055, 0058, 0094, 0137, 0150, 0153, 0154, 0263, 0357, 0363, 0377 |
 
 ## Les règles à ne pas casser
 
 - **Une amitié se mesure au temps vécu** : l'assiduité seule ne fait pas une proche.
 - **Un profil se nourrit de ce que la personne a dit elle-même** ; une proposition sur sa situation ne tient que si
   une de ses notes la dit (ADR 0055, 0153).
+- **Ce qui revient chez quelqu'un se prouve** (ADR 0377) : la relecture de sa fiche le relève dans le même appel, et
+  une tendance ne tient que si deux notes au moins, de deux jours vécus différents, la portent. Elle se garde avec
+  les numéros de ces éléments de mémoire. La console la montre ; son prompt ne la lit pas.
 - **La confidence d'autrui ne va qu'à une proche liée à la personne** (`social.ties`).
 - **Le graphe des liens est l'index de sa mémoire** (ADR 0357) : un lien vient d'une croyance, qui en porte les mots,
   et ne lui survit pas — remplacée (`replaces`), démentie ou écartée la nuit (`contracts.social.untied`), elle

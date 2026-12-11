@@ -670,3 +670,36 @@ def test_what_she_thinks_of_someone_who_talks_has_its_card_under_her_feeling(wor
     assert '<span class="now-tag ok">forgé</span>' in found.group(1) and "secret" not in found.group(1)
     knows = text[text.index('id="person-knows-title"'):]
     assert "chaleureux" not in knows[:knows.index("</section>")] and "travaille trop" not in knows
+
+
+def test_what_comes_back_is_drawn_under_what_he_says_of_himself(world, monkeypatch):  # noqa: F811
+    """Ce qui revient chez quelqu'un (ADR 0377) : un bloc de « Ce qu'elle sait », seulement s'il y a une tendance ;
+    chacune dit combien de notes la montrent et sur quels jours, et les garde repliées — leur jour, leur texte, le
+    lien vers l'événement où le souvenir est né. La lecture elle-même (les notes qui tiennent encore) a ses tests
+    dans ``tests/unit/test_what_comes_back.py``."""
+    client, _, _ = world
+    bootstrap(client)
+    chat(client, "salut ! je reviens d'un concert")
+    assert "Ce qui revient" not in html.unescape(client.get(PAGE).text)
+    trend = {"text": "Il lui écrit surtout le lundi soir.", "count": 2, "since": "5 oct.", "until": "12 oct.",
+             "notes": [{"day": "lundi 5 oct.", "text": "Il rentre tard du travail le lundi.", "href": "/admin/evenement/12"},
+                       {"day": "lundi 12 oct.", "text": "Encore un lundi fini à 21 h.", "href": "/admin/evenement/40"}]}
+
+    def knows(look, who):
+        return {**knowledge.knows(look, who), "recurring": [trend]}
+
+    monkeypatch.setattr(person, "PARTS", tuple((k, knows if k == "knows" else fn) for k, fn in person.PARTS))
+    page = client.get(PAGE)
+    assert page.status_code == 200
+    ConsoleHTML(page.text).check()
+    text = html.unescape(page.text)
+    block = re.search(r'<ul class="person-known person-recurring">(.*?)</ul>\s*<details class="person-list-help">',
+                      text, re.S)
+    assert block is not None and text.index("Ce qui revient") < block.start()
+    assert "Il lui écrit surtout le lundi soir." in block.group(1)
+    # repliées : le ``<details>`` n'est pas ouvert
+    folded = re.search(r'<details class="person-seen"><summary>(.*?)</summary>(.*?)</details>', block.group(1), re.S)
+    assert folded is not None
+    assert re.sub(r"<[^>]+>", "", folded.group(1)) == "2 notes · du 5 oct. au 12 oct."
+    assert re.findall(r"<time>(.*?)</time>", folded.group(2)) == ["lundi 5 oct.", "lundi 12 oct."]
+    assert re.findall(r'href="([^"]+)"', folded.group(2)) == ["/admin/evenement/12", "/admin/evenement/40"]

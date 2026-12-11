@@ -67,6 +67,19 @@
 .person-known li { padding-bottom: 10px; border-bottom: 1px dashed var(--border); }
 .person-known li:last-child { padding-bottom: 0; border-bottom: 0; }
 .person-known.lies li > p:first-child { color: var(--danger); }
+/* ce qui revient (ADR 0377) : sous chaque tendance, les notes qui la montrent, repliées */
+.person-seen { margin-top: 3px; color: var(--muted); font-size: 12px; }
+.person-seen > summary { width: fit-content; cursor: pointer; }
+.person-seen ul { display: grid; gap: 6px; margin: 8px 0 2px; padding: 0 0 0 12px; border-left: 2px solid var(--border);
+  list-style: none; }
+.person-known .person-seen li { padding-bottom: 0; border-bottom: 0; }
+.person-seen li { display: grid; grid-template-columns: 116px minmax(0, 1fr) auto; gap: 12px; align-items: baseline;
+  color: var(--text-2); font-size: 12.5px; line-height: 1.45; }
+.person-seen time { color: var(--muted); }
+.person-seen a { white-space: nowrap; }
+@media (max-width: 640px) {
+  .person-seen li { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+}
 .person-belief { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 3px; }
 .person-belief .person-meta { margin: 0; }
 .person-confidence { display: grid; flex: none; grid-template-columns: 70px auto; align-items: center; gap: 8px;

@@ -23,7 +23,7 @@ from typing import Any
 from sqlalchemy import or_, select
 
 from mika.app.domains import DOMAINS, PersonPart, part
-from mika.app.handmade import Look, emotion, excerpt, unit
+from mika.app.handmade import MONTHS, Look, date_fr, emotion, excerpt, unit
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import social as social_c
@@ -32,9 +32,10 @@ from mika.faculties.memory.inspect import ORIGIN_SHORT, SENSITIVITY_FR
 from mika.faculties.memory.params import params as memory_params
 from mika.faculties.memory.recall import wary
 from mika.faculties.social.inspect import CLOSENESS_FR, RELATION_FR, RELATION_STATUS_FR
+from mika.faculties.social.profile import RECURRING_DAYS, RECURRING_NOTES, lines_of
 from mika.faculties.social.sections import profile_parts, refs_of
 from mika.inspector import render
-from mika.kernel.clock import DAY
+from mika.kernel.clock import DAY, local_date_of_night
 from mika.kernel.inspect import Ref, pct_fr
 from mika.runtime.boundary import Failed, call
 from mika.vocab import affect as A
@@ -163,7 +164,8 @@ def knows(look: Look, who_: Any) -> dict[str, Any]:
     moments.sort(key=lambda m: (m[0], m[1]))
     shown = [ev for _o, _d, ev in moments[:SHOWN]]
     profile = frame.state("social").profiles.get(person)
-    texts = look.texts([ev.text_ref for ev in shown] + (refs_of(profile) if profile is not None else []))
+    texts = look.texts([ev.text_ref for ev in shown]
+                       + ([*refs_of(profile), profile.recurring_ref] if profile is not None else []))
     life = []
     for ev in shown:
         when = f"depuis le {look.date(ev.when)}" if ev.ongoing else look.day(ev.when, all_day=ev.all_day)
@@ -171,14 +173,42 @@ def knows(look: Look, who_: Any) -> dict[str, Any]:
         life.append({"text": excerpt(texts.get(ev.text_ref), 200), "when": when, "ongoing": ev.ongoing,
                      "past": not ev.ongoing and ev.when < now, "secret": ev.secret,
                      "important": ev.importance >= memory_c.IMPORTANT_MOMENT, "festive": ev.festive, "felt": felt})
-    said_of_self = None
+    said_of_self, comes_back = None, []
     if profile is not None and not getattr(profile, "masked", False):
         summary, _tone, interests, sensitive = profile_parts(profile, texts)
         if summary or interests or sensitive:
             said_of_self = {"summary": excerpt(summary, 400) if summary else "",
                             "interests": list(interests)[:10], "sensitive": list(sensitive)[:8]}
+        comes_back = recurring(look, profile, texts)
     return {"beliefs": [item(look, k) for k in beliefs], "souvenirs": [item(look, k) for k in souvenirs],
-            "lies": [item(look, k) for k in lies], "life": life, "self": said_of_self}
+            "lies": [item(look, k) for k in lies], "life": life, "self": said_of_self, "recurring": comes_back}
+
+
+def recurring(look: Look, profile: Any, texts: dict[str, str]) -> list[dict[str, Any]]:
+    """Ce qui revient chez la personne (ADR 0377) : chaque tendance de sa fiche, et les notes qui la montrent encore
+    — leur jour vécu, leur texte, l'événement où elle est née. Une tendance dont il ne reste plus deux notes de deux
+    jours (un souvenir oublié, remplacé, devenu secret) ne se montre pas : la fiche se réécrira sans elle."""
+    lines = lines_of(texts.get(profile.recurring_ref)) if profile.recurring_ref else ()
+    ids = sorted({i for src in profile.recurring_sources for i in src})
+    if not lines or not ids:
+        return []
+    v = memory_c.KNOWLEDGE
+    notes = {k.id: k for k in known(look, (v.c.id.in_(ids), v.c.status == memory_c.ACTIVE_STATUS, v.c.secret == 0),
+                                    len(ids))}
+    tz = look.frame.env.tz_of(look.frame.root)
+    out = []
+    for text, src in zip(lines, profile.recurring_sources, strict=False):
+        seen = sorted(((local_date_of_night(notes[i].born_at, tz), notes[i]) for i in src if i in notes),
+                      key=lambda pair: (pair[0], pair[1].id))
+        days = [day for day, _k in seen]
+        if len(seen) < RECURRING_NOTES or len(set(days)) < RECURRING_DAYS:
+            continue
+        out.append({"text": text, "count": len(seen),
+                    "since": f"{days[0].day} {MONTHS[days[0].month - 1]}",
+                    "until": f"{days[-1].day} {MONTHS[days[-1].month - 1]}",
+                    "notes": [{"day": date_fr(day), "text": excerpt(k.text, 220),
+                               "href": f"{render.PREFIX}/evenement/{k.id}"} for day, k in seen]})
+    return out
 
 
 # ── ce qu'elle en pense ──

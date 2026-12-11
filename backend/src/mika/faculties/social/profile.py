@@ -21,6 +21,11 @@ tracas du moment (« sa santé dentaire », « son anniversaire »). Les matéri
 sont choisis par importance, sans les banalités (« allez j'y vais ») ni les
 répliques de Mika recopiées par une extraction ancienne ; ce qui n'appartient
 qu'à elles deux (un surnom) se vit dans leur registre, pas dans la fiche.
+
+**Ce qui revient** (ADR 0377). Le même appel dit aussi ce qui revient chez la
+personne (« Le lundi, il est souvent à plat. »), en citant les notes qui le
+montrent : chacune lui est donnée avec son numéro et son jour. Le code ne garde
+une tendance que si deux notes au moins, de deux jours différents, la portent.
 """
 
 from __future__ import annotations
@@ -28,19 +33,22 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Sequence
+from datetime import date
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import self_ as self_c
 from mika.contracts import social as c
 from mika.faculties.social.faculty import SOCIAL, SocialState, params
+from mika.kernel.clock import local_date_of_night
 from mika.kernel.events import Content
 from mika.kernel.faculty import CatchUp, schema_of
 from mika.kernel.frame import Frame
 from mika.ports.llm import LLMRequest, LLMResponse, Message, ToolDecl
+from mika.vocab.circadian import day_fr
 from mika.vocab.knowledge import knowns
 from mika.vocab.lineage import admits
 from mika.vocab.phrasebook import family, phrase
@@ -50,6 +58,30 @@ from mika.vocab.words import banal, elided, fold, stems
 TOOL_NAME = "record_profile"
 
 
+class XTendance(BaseModel):
+    """Ce qui revient chez la personne, et les numéros des notes qui le montrent."""
+
+    # rien n'est borné ici : ce qui ne tient pas tombe plus loin (``recurring``), sans emporter la fiche
+    model_config = ConfigDict(extra="ignore")
+
+    texte: str = ""
+    notes: list[int] = Field(default_factory=list)
+
+    @field_validator("texte", mode="before")
+    @classmethod
+    def _text(cls, raw: Any) -> str:
+        return raw if isinstance(raw, str) else ""
+
+    @field_validator("notes", mode="before")
+    @classmethod
+    def _numbers(cls, raw: Any) -> list[int]:
+        """Les numéros qui en sont (« 3 », 3) ; le reste est ignoré."""
+        if not isinstance(raw, list):
+            return []
+        return [int(n) for n in raw
+                if isinstance(n, int | str) and not isinstance(n, bool) and str(n).strip().isdigit()]
+
+
 class XProfile(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -57,6 +89,13 @@ class XProfile(BaseModel):
     ton: str = Field(default="", max_length=300)
     interets: list[str] = Field(default_factory=list)
     sujets_sensibles: list[str] = Field(default_factory=list)
+    tendances: list[XTendance] = Field(default_factory=list)
+
+    @field_validator("tendances", mode="before")
+    @classmethod
+    def _trends(cls, raw: Any) -> list[Any]:
+        """Une liste mal formée ne fait pas perdre la fiche : ce qui n'est pas une tendance est ignoré."""
+        return [t for t in raw if isinstance(t, dict)] if isinstance(raw, list) else []
 
 
 def tool(name: str) -> ToolDecl:
@@ -202,6 +241,54 @@ def grounded(summary: str, notes: Sequence[str], names: Sequence[str] = ()) -> s
     return " ".join(out)
 
 
+#: au plus tant de tendances gardées, chacune tenue à tant de caractères (une phrase courte)
+RECURRING_MAX = 4
+RECURRING_WIDTH = 160
+#: une tendance tient à au moins tant de notes, de tant de jours différents (ADR 0377)
+RECURRING_NOTES = 2
+RECURRING_DAYS = 2
+
+
+def _situation_said(text: str, notes: Sequence[str]) -> bool:
+    """Ce que cette phrase dit de sa situation (un âge, un couple, un métier…), ces notes en portent-elles les mots,
+    à leur radical près ? Plus large que ``supported`` : une tendance généralise, ses autres mots (« le lundi »,
+    « souvent ») ne sont dans aucune note ; mais elle n'invente pas plus qu'un portrait."""
+    said = _folded(text)
+    joined = " ".join(notes)
+    if any(found.group(0) not in joined for found in _AGE.finditer(said)):
+        return False
+    terms = " ".join(found.group(0) for pattern in SITUATION.values() for found in pattern.finditer(said))
+    return stems(terms) <= stems(joined)
+
+
+def recurring(found: Sequence[XTendance], items: Sequence[tuple[Any, ...]],
+              days: Sequence[date]) -> list[tuple[str, tuple[int, ...]]]:
+    """Ce qui revient chez la personne, tel que le code le garde (ADR 0377) : ``(la tendance, les éléments de mémoire
+    qui la montrent)``. ``items`` et ``days`` : les notes relues et le jour vécu de chacune, dans l'ordre où le
+    modèle les a lues (il les cite par leur numéro, à partir de 1). Une tendance tombe si elle ne cite pas deux
+    notes au moins, de deux jours différents ; si elle s'adresse à quelqu'un ; si elle dit de sa situation ce que
+    ses notes ne disent pas ; si elle est trop longue ou déjà dite."""
+    out: list[tuple[str, tuple[int, ...]]] = []
+    seen: set[str] = set()
+    for trend in found:
+        text = " ".join(trend.texte.split())
+        cited = sorted({n for n in trend.notes if 1 <= n <= len(items)})
+        key = _folded(text)
+        if not text or len(text) > RECURRING_WIDTH or key in seen:
+            continue
+        if len(cited) < RECURRING_NOTES or len({days[n - 1] for n in cited}) < RECURRING_DAYS:
+            continue
+        if _SECOND_PERSON.search(_QUOTE.sub(" ", key)):
+            continue
+        if not _situation_said(text, [_folded(str(items[n - 1][1])) for n in cited]):
+            continue
+        seen.add(key)
+        out.append((text, tuple(sorted(int(items[n - 1][0]) for n in cited))))  # dans l'ordre où elles sont nées
+        if len(out) == RECURRING_MAX:
+            break
+    return out
+
+
 def tastes(interests: Sequence[str]) -> list[str]:
     """Ses goûts seulement : « sa santé dentaire », « son anniversaire » ne sont pas des intérêts."""
     return [i for i in interests if not _WORRY.search(_folded(i))]
@@ -288,12 +375,16 @@ class Revise:
             # … et ce que la personne peut entendre de sa propre fiche (le verdict de la mémoire : une réflexion de
             # nuit qui reprend ce qu'un autre a confié n'y entre pas)
             floor, (resolve, presumed) = private_to(person), identity_c.resolvers(frame.get)
-            items = [(k.id, k.text, k.importance) for k in rows if note_worthy(k.text, names)
-                     and admits(k.lineage, person, floor, resolve=resolve, presumed=presumed).ok][: p.profile_max_items]
+            kept = [k for k in rows if note_worthy(k.text, names)
+                    and admits(k.lineage, person, floor, resolve=resolve, presumed=presumed).ok][: p.profile_max_items]
+            items = [(k.id, k.text, k.importance) for k in kept]
             if not items:
                 continue
+            # le jour vécu de chaque note (avant 5 h, la nuit est encore à la veille) : ce qui revient se voit là
+            tz = frame.env.tz_of(frame.root)
+            days = [local_date_of_night(k.born_at, tz) for k in kept]
             notes = [_folded(str(t)) for _i, t, _imp in items]
-            prompt = self._prompt(frame, state, person, items, store, notes, names)
+            prompt = self._prompt(frame, state, person, items, store, notes, names, days)
             request = LLMRequest(role="profile", call_id=f"{ctx.run_id}#{person}",
                                  system_stable=system(her, frame.get(self_c.PORTRAYED("compact"))),
                                  messages=(Message("user", prompt),), tools=(tool(her),), max_tokens=900,
@@ -306,18 +397,21 @@ class Revise:
             if not summary:
                 continue  # rien qui tienne : la fiche d'avant reste
             tone = got.ton.strip()[:300]
+            trends = recurring(got.tendances, items, days)
             await ctx.emit(c.PROFILE_REVISED.draft(
                 person=person, summary=Content.of(summary, level=int(Sensitivity.PERSONAL)),
                 tone=Content.of(tone, level=int(Sensitivity.PERSONAL)) if tone else None,
                 interests=_lines(_short(tastes(got.interets))),
                 sensitive=_lines(_short(got.sujets_sensibles, width=SENSITIVE_WIDTH)),
+                recurring=_lines([text for text, _src in trends]),
+                recurring_sources=tuple(src for _text, src in trends),
                 upto=max(int(i) for i, _t, _imp in items), call_id=request.call_id, model=response.model,
                 sources=tuple(sorted(int(i) for i, _t, _imp in items))))
         if len(todo) <= p.profile_per_run:
             self.retry_at = 0  # plus rien n'attend ; sinon le délai posé plus haut tient : pas de rafale
 
     def _prompt(self, frame: Frame, state: SocialState, person: str, items: list[tuple[Any, ...]], store: Any,
-                notes: Sequence[str] = (), names: Sequence[str] = ()) -> str:
+                notes: Sequence[str] = (), names: Sequence[str] = (), days: Sequence[date] = ()) -> str:
         view = frame.get(identity_c.IDENTITY(person))
         name = view.name or phrase("social.profile.someone")
         # ni comptes ni ressenti : un modèle qui voit « 15 messages » ou « de la sympathie » les recopie dans la
@@ -334,7 +428,9 @@ class Revise:
         lines.append("")
         her = self_c.name_of(frame.get(self_c.PERSONA))
         lines.append(phrase("social.profile.material", her=her, name=name, that_name=elided(name, "que")))
-        lines += [f"- {text}" for _i, text, _imp in items]
+        # chaque note avec son numéro et son jour : ce qui revient se cite (ADR 0377)
+        lines += [f"- [{n}] {day_fr(days[n - 1])} : {text}" if days else f"- {text}"
+                  for n, (_i, text, _imp) in enumerate(items, 1)]
         return "\n".join(lines)
 
 

@@ -1802,14 +1802,16 @@ social:
   # (self.portrayed, ADR 0153).
   profile:
     # La consigne système de l'appel « profile ». {name} : son nom (celui de sa persona, partout où il apparaît).
-    # Les noms des champs (resume, ton, interets, sujets_sensibles) et de l'outil (record_profile) sont ceux que le
-    # code lit : ne pas les traduire.
+    # Les noms des champs (resume, ton, interets, sujets_sensibles, tendances et, dans une tendance, texte et notes)
+    # et de l'outil (record_profile) sont ceux que le code lit : ne pas les traduire.
     system: |-
       Tu aides {name} à se faire une idée de quelqu'un qu'elle connaît, à partir de ce que cette personne lui a dit elle-même et de ce que {name} a vécu avec elle. Écris comme des notes de {name} sur cette personne, sans jamais nommer {name} ni parler d'elle (ni « {name} », ni « elle », ni « moi », ni « me ») : la personne à la troisième personne, avec son prénom (« C'est quelqu'un qui… »).
       - resume : qui est cette personne — sa vie, ce qui compte pour elle, son caractère, et les proches qu'elle a nommés (« sa sœur Léa », « son chat Moustache ») — en 2 à 4 phrases ; ne répète pas les détails intimes. N'invente rien : rien de sa situation (en couple ou non, enfants, famille, travail, âge, où et avec qui elle vit) que ces notes ne disent pas. Ni chiffres, ni jugement sur votre lien (« connaissance récente », « ami proche ») : le lien, {name} le vit, elle ne le note pas.
       - ton : sa façon d'échanger, d'après ce que la personne fait elle-même — son registre et ce qu'elle aime dans un échange (« écrit vite et familier, aime qu'on le charrie »), jamais une conduite à tenir avec elle (pas « écoute bienveillante », pas « sans le juger » : comment {name} lui parle, c'est son caractère qui le dit), jamais une phrase à lui dire, ni un sujet à aborder ou sur lequel le taquiner (pas « le taquiner sur ses parties perdues ») : ce qu'il aime est dans interets, et on n'y revient que quand ça vient.
       - interets : ses goûts et ses passions — ce qu'elle aime faire, regarder, écouter, lire (quelques mots chacun, au plus 6) ; jamais ses soucis du moment, sa santé, ses rendez-vous ni ce qui lui arrive ; aucun si rien ne le dit.
       - sujets_sensibles : les sujets délicats avec cette personne (au plus 6), sinon une liste vide.
+      - tendances : ce qui revient chez cette personne et que plusieurs notes montrent, à des jours différents — un rythme (un jour de la semaine, un moment de la journée), une habitude, une façon de réagir. Pour chacune, texte : une phrase courte au présent, à la troisième personne ; notes : les numéros des notes qui la montrent, au moins deux, de deux jours différents. Au plus 4 ; une liste vide si rien ne revient : ce qui n'est arrivé qu'une fois n'est pas une tendance.
+      Chaque note porte son numéro et son jour : ils ne servent qu'aux tendances, ne les recopie nulle part ailleurs.
       Réponds uniquement en appelant l'outil record_profile.
     # La description de l'outil record_profile. {name} : son nom.
     tool: Enregistre ce que {name} pense de cette personne.
@@ -1819,7 +1821,8 @@ social:
     no_name: sans nom connu
     # Le portrait de la fiche d'avant (débarrassé de ce qu'il avait inventé). {text} : ce portrait.
     previous: "Ce qu'elle en pensait jusqu'ici : {text}"
-    # L'en-tête des notes à relire (une ligne « - … » par note suit). {that_name} : « que » élidé devant son nom
+    # L'en-tête des notes à relire (une ligne « - [numéro] jour : note » par note suit, ADR 0377). {that_name} :
+    # « que » élidé devant son nom
     # (« qu'Alice », « que Sam ») ; {her} : son nom à elle ; {name} : le nom de la personne (ou
     # social.profile.someone).
     material: "Ce {that_name} lui a dit, et ce que {her} a vécu avec {name} :"
