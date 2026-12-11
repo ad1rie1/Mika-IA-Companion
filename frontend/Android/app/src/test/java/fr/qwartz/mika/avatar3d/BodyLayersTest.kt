@@ -848,6 +848,20 @@ class BodyLayersTest {
         assertEquals(0f, layers.pet.face)
     }
 
+    @Test fun `la caresse finie, elle le dit une fois, avec sa durée - l'écran la fait savoir au serveur (ADR 0369)`() {
+        val rig = newRig()
+        val ctx = BodyContext(viewer = restEyes() + Vec3(0f, 0f, -1.5f))
+        val layers = BodyLayers(rig, constant(0.5f))
+        val told = ArrayList<Float>()
+        layers.onPetted = { told += it }
+        pet(layers, rig, ctx, 2.5f)
+        assertTrue(told.isEmpty())
+        ctx.hand = null
+        live(layers, rig, ctx, 3f)
+        assertEquals(1, told.size)
+        assertTrue("${told[0]}", told[0] > 1.5f && told[0] < 3.5f)
+    }
+
     @Test fun `endormie, la caresse ne la réveille pas`() {
         val rig = newRig()
         val ctx = BodyContext(sleepPhase = BodyContext.DEEP_SLEEP, viewer = restEyes() + Vec3(0f, 0f, -1.5f))

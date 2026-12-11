@@ -248,6 +248,19 @@ describe("la main sur sa tête (ADR 0354)", () => {
     expect(f.morphs.get("g:Relaxy") ?? 0).toBe(0);
   });
 
+  it("la caresse finie, elle le dit une fois, avec sa durée : le chat la fait savoir au serveur (ADR 0369)", () => {
+    const d = new AvatarDirector(face(), () => 0.5);
+    const told: number[] = [];
+    d.onPetted((s) => told.push(s));
+    pet(d, 2.5);
+    expect(told).toEqual([]);
+    d.setHand(null);
+    run(d, 3);
+    expect(told).toHaveLength(1);
+    expect(told[0]).toBeGreaterThan(1.5);
+    expect(told[0]).toBeLessThan(3.5);
+  });
+
   it("une caresse n'interrompt pas un geste, et n'en déclenche aucun", () => {
     const d = withClips(new AvatarDirector(face(), () => 0.5));
     d.greet("wave");

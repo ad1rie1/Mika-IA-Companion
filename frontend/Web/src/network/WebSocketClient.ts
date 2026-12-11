@@ -6,6 +6,7 @@ import type {
   StrandFrame,
   StrandHistoryFrame,
   ComposingFrame,
+  GestureFrame,
   PresenceFrame,
   ServerMessageMap,
 } from "../types";
@@ -869,6 +870,11 @@ export class WebSocketClient {
 
   /** Une de ses réponses jugée (ADR 0113) : jamais mise en file, comme une décision. */
   sendVerdict(frame: VerdictFrame): boolean {
+    return this.sendNow(frame);
+  }
+
+  /** Une caresse sur sa tête vient de finir (ADR 0369) : jamais mise en file, perdue si la connexion est tombée. */
+  sendGesture(frame: GestureFrame): boolean {
     return this.sendNow(frame);
   }
 

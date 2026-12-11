@@ -237,6 +237,9 @@ class BodyLayers(
     val life = LifeOverlay(random)
     val petSensor = PetSensor()
     val pet = PetOverlay()
+
+    /** Qui apprend qu'une caresse vient de finir, et sa durée (s) : l'écran du chat, qui le dit au serveur (ADR 0369). */
+    var onPetted: ((Float) -> Unit)? = null
     val sleep = SleepOverlay()
     val headEmotion = HeadEmotionOverlay()
     val headAttention = HeadAttentionOverlay()
@@ -293,7 +296,9 @@ class BodyLayers(
 
         breathing.update(step, ctx, rig, pose)
         life.update(step, ctx, rig, pose)
-        pet.update(step, petSensor.update(step, ctx.hand), PetMood.of(ctx.emotion, ctx.intensity, ctx.phase), rig, pose)
+        val touch = petSensor.update(step, ctx.hand)
+        pet.update(step, touch, PetMood.of(ctx.emotion, ctx.intensity, ctx.phase), rig, pose)
+        touch.ended?.let { onPetted?.invoke(it) }
         // Caressée, elle ne suit plus la personne des yeux : ils se ferment, ou partent à l'opposé de la main.
         val intent = decided.copy(
             contact = decided.contact * (1 - pet.absorbed),

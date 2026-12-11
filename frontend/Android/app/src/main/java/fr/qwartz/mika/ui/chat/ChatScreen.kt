@@ -286,8 +286,9 @@ fun ChatScreen(
     val windowPlace by vm.avatarWindow.collectAsStateWithLifecycle()
     val window = windowPlace.takeIf { scene != null }
     val state3d by vm.avatar3d.collectAsStateWithLifecycle()
-    // Le doigt qui la caresse (ADR 0354) : sa fenêtre le pose, son animation le lit.
-    val petFinger = remember { PetFinger() }
+    // Le doigt qui la caresse (ADR 0354) : sa fenêtre le pose, son animation le lit ; la caresse finie, elle le sait
+    // (ADR 0369).
+    val petFinger = remember(vm) { PetFinger(vm::petted) }
     var keystrokes by remember { mutableIntStateOf(0) }
     LaunchedEffect(vm.input) { if (vm.input.isNotEmpty()) keystrokes++ }
 

@@ -2975,6 +2975,18 @@ transcript:
       failed: "tu n'as pas pu lui répondre : une panne"
       # Une question qu'elle a lue trop tard pour y répondre.
       late: tu ne l'as pas lu à temps
+    # Un geste de la personne sur son avatar, à sa place dans le fil (ADR 0369) : ce n'est pas un message, elle n'a
+    # rien écrit. C'est aussi ce qu'elle lit quand un geste ouvre une réponse. Rien ne lui dit qu'elle aime ça : ce
+    # qu'elle en ressent est à elle.
+    gesture:
+      # La main qui a caressé sa tête. {length} : combien de temps, en mots (short, some ou long).
+      pet: "(Pas un message : sur son écran, sa main est venue sur ta tête, celle de ton avatar, et l'a caressée {length}.)"
+      # Une caresse de moins de trois secondes.
+      short: un instant
+      # De trois à dix secondes.
+      some: quelques secondes
+      # Plus longue.
+      long: un long moment
 
   # Un fil de travail du mode pro (ADR 0164), épinglé en tête de son historique : elle n'y relit que ses messages,
   # sous ce que son opératrice en a écrit. Ce qui s'est dit ailleurs, elle le retrouve par sa mémoire.

@@ -102,6 +102,18 @@ def _reply_wait(frame: Frame, seq: int) -> int | None:
     return due
 
 
+def _feels_gesture(frame: Frame) -> bool:
+    """Sent-elle un geste sur son avatar (ADR 0369) ? Éveillée seulement : une caresse ne la réveille pas (son écran
+    le montre, 0354), et elle n'en saura rien."""
+    return frame.get(body_c.SLEEP) == body_c.SleepPhase.AWAKE
+
+
+def _answers_gesture(frame: Frame, handle: str) -> bool:
+    """Peut-elle répondre maintenant à un geste de ``handle`` (ADR 0369) ? Pas pendant que la personne écrit : sa
+    réponse au message lira le geste avec lui."""
+    return frame.get(presence_c.COMPOSING(handle)) is None
+
+
 #: les lots des outils venus d'ailleurs (ADR 0064) : une famille, ``mcp.<serveur>`` — chaque serveur dit lui-même
 #: dans quelles sortes d'épisodes il sert ; un but ou un projet ne s'en sert que s'il a pris son lot
 EXTERNAL = "mcp.*"
@@ -345,6 +357,8 @@ def deps(**kw: Any) -> KernelDeps:
         "scope": reply_scope,
         "reply_kind": Kind.REPLY,
         "reply_wait": _reply_wait,
+        "feels_gesture": _feels_gesture,
+        "answers_gesture": _answers_gesture,
         "lanes": LANES,
     }
     base.update(kw)

@@ -118,6 +118,27 @@ describe("reconnaître une caresse (PetSensor)", () => {
     expect(last(follow(new PetSensor(), 2, stroke(-0.6, 0.3))).side).toBeLessThan(-0.3);
   });
 
+  it("une caresse finie dit sa durée, une seule fois, à l'image où elle cesse (ADR 0369)", () => {
+    const sensor = new PetSensor();
+    const seen = [...follow(sensor, 3, stroke()), ...follow(sensor, 2, () => null)];
+    const ended = seen.filter((t) => t.ended !== undefined);
+    expect(ended).toHaveLength(1);
+    const at = seen.indexOf(ended[0]);
+    expect(ended[0].active).toBe(false);
+    expect(seen[at - 1].active).toBe(true);
+    // commencée en moins d'une seconde, tenue jusqu'au départ de la main, puis un peu après : entre deux et quatre
+    const started = seen.findIndex((t) => t.active);
+    expect(ended[0].ended).toBeCloseTo((at - started) * DT, 1);
+    expect(ended[0].ended).toBeGreaterThan(2);
+    expect(ended[0].ended).toBeLessThan(4);
+  });
+
+  it("ni une main qui passe ni une main posée ne font une caresse finie", () => {
+    const passing = follow(new PetSensor(), 2, (t) => ({ x: -1 + t, y: 0 }));
+    const resting = follow(new PetSensor(), 2, () => ({ x: 0.1, y: 0 }));
+    expect([...passing, ...resting].some((t) => t.ended !== undefined)).toBe(false);
+  });
+
   it("un pas invalide ne casse rien", () => {
     const sensor = new PetSensor();
     for (const dt of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {

@@ -15,6 +15,7 @@ from mika.kernel.facts import FactFamily, FactKey
 from mika.kernel.guards import Guard
 from mika.vocab.access import CARD, can_approve
 from mika.vocab.episodes import is_work_target
+from mika.vocab.phrasebook import phrase
 
 OWNER = "runtime"
 #: dans les arguments d'un effet proposé (ADR 0064) : l'adresse de la personne qui en décide **dans le chat** (une
@@ -64,6 +65,44 @@ class PerceptionReceived(Payload):
     #: panneau du terminal porte ; 0 : d'ailleurs (le Chat, le téléphone). Un numéro opaque pour le runtime : son
     #: propriétaire le vérifie au moment d'agir, jamais sur la foi du client.
     terminal: int = 0
+
+
+#: Les gestes qu'un écran peut lui faire sur son avatar (ADR 0369) : ``pet``, la main qui caresse sa tête.
+PET = "pet"
+GESTURES = frozenset({PET})
+#: la plus longue durée qu'un geste dit (s) : au-delà, c'est la même caresse, longue
+GESTURE_MAX_S = 600.0
+#: le déclencheur d'une réponse à un geste, suivi de son ``seq`` (``gesture:812``)
+GESTURE_TRIGGER = "gesture:"
+
+
+class Gesture(Payload):
+    """Un geste de la personne sur son avatar, que son écran a vu et lui dit quand il finit (ADR 0369) : lequel
+    (``GESTURES``) et combien de temps. Pas un message : le fil ne le montre pas, et rien de ce qui lit un message ne
+    le lit ; elle le relit dans son fil, à sa place, et il peut ouvrir une réponse sans message."""
+
+    handle: str
+    channel: str
+    gesture: str
+    seconds: float
+
+
+#: la durée d'un geste, en mots, par palier (s)
+_GESTURE_SHORT_S, _GESTURE_LONG_S = 3.0, 10.0
+
+
+def gesture_line(gesture: str, seconds: float) -> str:
+    """Ce qu'elle lit d'un geste, à sa place dans son fil, et quand il ouvre une réponse (ADR 0369) : ce qu'a fait la
+    main de la personne, et combien de temps, en mots."""
+    if seconds < _GESTURE_SHORT_S:
+        length = phrase("transcript.thread.gesture.short")
+    elif seconds < _GESTURE_LONG_S:
+        length = phrase("transcript.thread.gesture.some")
+    else:
+        length = phrase("transcript.thread.gesture.long")
+    # un seul geste pour l'instant (``GESTURES``, que l'adaptateur vérifie) : un geste de plus aura sa phrase, à côté
+    # de celle-ci
+    return phrase("transcript.thread.gesture.pet", length=length)
 
 
 class EpisodeStarted(Payload):
@@ -221,6 +260,7 @@ class Operated(Payload):
 PERCEPTION_RECEIVED = event_type(
     "perception.received", OWNER, PerceptionReceived, public=True, content=("text",), subjects=("handle",)
 )
+PERCEPTION_GESTURE = event_type("perception.gesture", OWNER, Gesture, public=True, subjects=("handle",))
 EPISODE_STARTED = event_type("episode.started", OWNER, EpisodeStarted, public=True)
 UTTERANCE = event_type(
     "episode.utterance", OWNER, Utterance, public=True, content=("text",), subjects=("target", "about"),
@@ -236,7 +276,7 @@ EFFECT_EXECUTED = event_type("effect.executed", OWNER, EffectExecuted, public=Tr
 
 OPERATED = event_type("runtime.operated", OWNER, Operated, public=True)
 ALL = (
-    PERCEPTION_RECEIVED, EPISODE_STARTED, UTTERANCE, EPISODE_ENDED, PROCESS_FAILED,
+    PERCEPTION_RECEIVED, PERCEPTION_GESTURE, EPISODE_STARTED, UTTERANCE, EPISODE_ENDED, PROCESS_FAILED,
     EFFECT_PROPOSED, EFFECT_RESOLVED, EFFECT_EXECUTED, OPERATED,
 )
 

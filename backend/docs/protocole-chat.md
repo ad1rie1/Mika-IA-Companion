@@ -15,7 +15,7 @@ derrière : `docs/moteur/chat.md` ; les écrans de tous les jours passent par l'
 | Qui reçoit quoi | `adapters/web/hub.py` (`Hub`) |
 | Sessions, jetons, CSRF | `adapters/web/session.py`, `adapters/web/accounts.py` |
 | Les notifications | `adapters/web/push.py`, `adapters/push/seal.py` |
-| Décisions | 0038, 0051, 0056, 0062, 0064, 0077, 0116, 0164, 0215, 0287, 0308 |
+| Décisions | 0038, 0051, 0056, 0062, 0064, 0077, 0116, 0164, 0215, 0287, 0308, 0369 |
 
 ## 1. S'authentifier
 
@@ -121,6 +121,7 @@ authentifiée d'un compte opérateur.
 | `chat` | `message`, `client_msg_id`, `attachments?`, `mode?`, `strand?` | un message, ses pièces jointes ; le mode pro et son fil de travail | toute connexion |
 | `presence` | `here` | l'application passe au premier plan, ou le quitte | authentifiée |
 | `composing` | `on` | la personne commence à écrire, ou cesse | authentifiée et présente |
+| `gesture` | `gesture`, `seconds` | une caresse sur sa tête, quand elle finit (ADR 0369) | authentifiée et présente |
 | `read` | `up_to` | jusqu'où elle a lu son fil, si elle l'a permis | authentifiée |
 | `where` | `lat`, `lon`, `accuracy?`, `label?`, `age_ms?` — ou `off` | où elle est, si elle l'a permis (ADR 0119) | authentifiée |
 | `approval` | `id`, `decision`, `digest` | décider d'une carte d'accord (ADR 0064) | authentifiée |

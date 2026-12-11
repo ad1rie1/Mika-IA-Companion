@@ -13,7 +13,7 @@ fatiguée et s'endort la nuit (lumière bleue, « z », étoiles en thème sombr
 | La scène, les portraits | `app/src/main/java/fr/qwartz/mika/data/avatar/` (`AvatarDirector` : la scène et le salut), `app/src/main/java/fr/qwartz/mika/ui/avatar/AvatarBackdrop.kt` |
 | Le modèle | `tools/vrm_mobile.py` |
 | Les studios | `app/src/debug/java/fr/qwartz/mika/studio/` |
-| Décisions | 0065, 0067, 0252, 0319, 0338, 0340, 0350, 0354 |
+| Décisions | 0065, 0067, 0252, 0319, 0338, 0340, 0350, 0354, 0369 |
 
 ## Les règles à ne pas casser
 
@@ -48,7 +48,9 @@ fatiguée et s'endort la nuit (lumière bleue, « z », étoiles en thème sombr
   doigt qui va et vient dessus. La fenêtre ne bouge alors pas, et le doigt levé ne change pas sa taille ; glisser
   d'emblée et toucher restent les gestes de la fenêtre. `PetFinger` porte le doigt de la fenêtre à l'animation, qui y
   redit à chaque image où est sa tête (`Framing.head`) ; `app/src/main/java/fr/qwartz/mika/avatar3d/Petting.kt`,
-  jumeau de `petting.ts` du web, dit si c'est une caresse et comment elle la prend. Rien ne part au serveur.
+  jumeau de `petting.ts` du web, dit si c'est une caresse et comment elle la prend. Elle le sait (ADR 0369) : la
+  caresse finie, l'animation en rend la durée au doigt, et l'écran du chat envoie la trame `gesture`, jamais en file ;
+  le serveur la lui fait savoir, et elle peut y répondre ou se taire.
 
 ## Elle vit la conversation (ADR 0067)
 

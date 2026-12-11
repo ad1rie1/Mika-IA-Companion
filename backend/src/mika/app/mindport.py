@@ -188,6 +188,10 @@ class KernelPort(*MIXED):
         await self.kernel.mind.append([presence_c.COMPOSE.draft(handle=handle, connection=connection, on=on)],
                                       emitter="presence", correlation=f"ws:{connection}", origin=Origin.EXTERNAL)
 
+    async def gesture(self, handle: str, channel: str, gesture: str, seconds: float) -> None:
+        """Un geste sur son avatar (ADR 0369) : le noyau le journalise, et décide s'il ouvre une réponse."""
+        await self.kernel.gesture(rt.Gesture(handle=handle, channel=channel, gesture=gesture, seconds=seconds))
+
     def frame(self) -> Frame:
         return self.kernel.mind.frame()
 

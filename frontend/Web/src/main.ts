@@ -187,10 +187,10 @@ function startApp(state: AuthState, loginRoot: HTMLElement, appRoot: HTMLElement
 
   // Sa VRM, à part : three et three-vrm ne retardent pas l'écran ; ?vrm=0 la coupe (portrait seul). Sur un téléphone,
   // son coin est masqué (son portrait seul) : ni three ni le modèle (~100 Mo) ne se chargent, sauf si la fenêtre
-  // s'élargit.
+  // s'élargit. Une caresse sur sa tête, finie, part par le chat (ADR 0369).
   startVrmWhenShown(location.search, matchMedia(MOBILE_QUERY), () => {
     import("./mika/vrm")
-      .then((m) => m.startVrm(shell.corner, store))
+      .then((m) => m.startVrm(shell.corner, store, (seconds) => chat.petted(seconds)))
       .catch((err) => console.warn("VRM indisponible, le portrait reste :", err));
   });
 }

@@ -11,7 +11,7 @@ import kotlin.math.min
  * La caresse — jumelle de `petting.ts` (web) : les deux doivent rester d'accord (ADR 0354). La main (le doigt sur le
  * téléphone, le pointeur sur le web) qui passe et repasse sur le dessus de sa tête, et ce qu'elle en fait sur le
  * moment : sa tête s'incline sous la main, ses yeux se ferment, ses joues rosissent — ou elle se dérobe, fâchée. Le
- * client réagit seul : rien ne part au serveur, elle n'en sait rien.
+ * client réagit seul, sur le moment ; la caresse finie, sa durée part au serveur, et elle le sait (ADR 0369).
  *
  * Quatre morceaux, purs : [PetHead] mesure la main depuis sa tête ; [PetSensor] reconnaît la caresse ; [PetMood] dit
  * comment elle la prend, d'après l'humeur que montre son visage ; [PetOverlay] en fait un port de tête et dit au
@@ -24,8 +24,11 @@ import kotlin.math.min
  */
 data class PetHand(val x: Float, val y: Float, val moved: Float)
 
-/** Ce que le capteur rend : est-elle caressée, et de quel côté de sa tête est la main (−1 … 1, > 0 à SA gauche). */
-data class PetTouch(val active: Boolean, val side: Float)
+/**
+ * Ce que le capteur rend : est-elle caressée, de quel côté de sa tête est la main (−1 … 1, > 0 à SA gauche), et, à
+ * l'image où une caresse cesse, combien de temps elle a duré (s) : ce qui part au serveur (ADR 0369).
+ */
+data class PetTouch(val active: Boolean, val side: Float, val ended: Float? = null)
 
 /**
  * Le dessus de sa tête sur son image, là où on la caresse : une ellipse, des sourcils au sommet des cheveux. [x], [y] :
@@ -56,6 +59,9 @@ class PetSensor {
     private var active = false
     private var side = 0f
 
+    /** Depuis quand (s) elle est caressée. */
+    private var held = 0f
+
     /** Une image : `hand`, la main sur son image, ou `null` (ailleurs, ou pas de main). */
     fun update(dt: Float, hand: PetHand?): PetTouch {
         val step = if (dt > 0f && dt.isFinite()) dt else 0f
@@ -63,9 +69,18 @@ class PetSensor {
         val over = hand != null && hypot(hand.x, hand.y) <= reach
         val moved = if (hand != null && over && hand.moved > 0f) min(MAX_STEP, hand.moved) else 0f
         travel = if (step > 0f && moved / step >= STILL) min(FULL, travel + moved) else max(0f, travel - step * FULL / FORGET_S)
-        if (!active && travel >= START) active = true else if (active && travel < STOP) active = false
+        var ended: Float? = null
+        if (!active && travel >= START) {
+            active = true
+            held = 0f
+        } else if (active && travel < STOP) {
+            active = false
+            ended = held
+        } else if (active) {
+            held += step
+        }
         if (hand != null && over) side += (hand.x.coerceIn(-1f, 1f) - side) * (1 - exp(-step / SIDE_TAU))
-        return PetTouch(active, side)
+        return PetTouch(active, side, ended)
     }
 
     companion object {
@@ -251,7 +266,10 @@ class PetOverlay {
  * ([onHead]). Les positions sont en largeurs d'image depuis son coin en haut à gauche, x vers la droite, y vers le bas.
  * Un seul fil : le principal, celui des gestes et de l'image.
  */
-class PetFinger {
+class PetFinger(
+    /** La caresse finie, sa durée (s) : l'écran du chat la dit au serveur (ADR 0369). */
+    private val petted: (Float) -> Unit = {},
+) {
     /** Sa tête sur son image, telle que la dernière image l'a posée ; `null` tant qu'elle n'est pas là. */
     var head: PetHead? = null
 
@@ -279,6 +297,9 @@ class PetFinger {
         at = null
         travel = 0f
     }
+
+    /** L'animation a vu une caresse finir, qui a duré [seconds] : une fois par caresse. */
+    fun ended(seconds: Float) = petted(seconds)
 
     /** La main de cette image, mesurée depuis sa tête ; `null` sans doigt ou sans tête. Son chemin est consommé. */
     fun take(): PetHand? {

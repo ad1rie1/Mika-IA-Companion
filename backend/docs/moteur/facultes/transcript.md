@@ -7,7 +7,7 @@ qui lit sa persona. Son opératrice y règle aussi son avis, les fils de travail
 |---|---|
 | Faculté | `faculties/transcript/` (la carte de ses modules est dans son `__init__.py`) |
 | Contrat | `contracts/transcript.py` |
-| Décisions | 0113, 0153, 0164, 0285, 0287 |
+| Décisions | 0113, 0153, 0164, 0285, 0287, 0369 |
 
 ## Les règles à ne pas casser
 
@@ -15,6 +15,11 @@ qui lit sa persona. Son opératrice y règle aussi son avis, les fils de travail
   jamais par la cause technique.
 - **L'avis de son opératrice n'est pas quelque chose qu'elle vit** : `transcript.judged` n'est pas public.
 - **Le fil privé ne relit pas les fils de travail**, et un fil de travail ne relit que ses messages.
+- **Un geste n'est pas un message** (ADR 0369) : une caresse (`perception.gesture`) n'entre pas dans la table du fil,
+  que montrent les écrans. Seul l'historique du prompt la relit, à sa place parmi les messages de son fil privé
+  (`history.gesture_rows`), lus au journal jusqu'à maintenant ; une réponse à un geste relit le fil jusqu'à lui. Une
+  suite de gestes se relit en un seul (`fold_gestures` : le début du fil reste en cache) ; ceux d'avant l'oubli de
+  l'adresse (`kernel.subject_forgotten`) ne se relisent plus.
 
 ## Ce que son opératrice règle depuis le chat
 

@@ -127,6 +127,8 @@ class Conn:
     typing: SlidingWindow = field(default_factory=lambda: SlidingWindow(*protocol.COMPOSING_RATE))
     #: où est la personne (``where``, ADR 0119) : au plus ``WHERE_RATE`` écritures au journal
     places: SlidingWindow = field(default_factory=lambda: SlidingWindow(*protocol.WHERE_RATE))
+    #: ses gestes sur son avatar (``gesture``, ADR 0369) : au plus ``GESTURE_RATE``
+    gestures: SlidingWindow = field(default_factory=lambda: SlidingWindow(*protocol.GESTURE_RATE))
 
 
 class Hub:

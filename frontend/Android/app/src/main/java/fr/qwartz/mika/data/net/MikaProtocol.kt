@@ -112,6 +112,9 @@ object MikaProtocol {
     const val TYPE_PING = "ping"
     const val TYPE_PRESENCE = "presence"
     const val TYPE_COMPOSING = "composing"
+    /** Une caresse sur sa tête vient de finir (ADR 0369) : `pet` et sa durée ; elle le sait, et peut y répondre. */
+    const val TYPE_GESTURE = "gesture"
+    const val GESTURE_PET = "pet"
     const val TYPE_APPROVAL = "approval"
     const val TYPE_READ = "read"
     /** Où est la personne (« Lui dire où je suis », ADR 0119) : sa position, ou `off` pour l'effacer. */

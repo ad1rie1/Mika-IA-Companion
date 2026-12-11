@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 from typing import Any
 
 from starlette.websockets import WebSocket, WebSocketDisconnect
@@ -24,7 +25,7 @@ from mika.adapters.web.accounts import Account, Accounts
 from mika.adapters.web.hub import Conn, Hub
 from mika.contracts.entry import MindPort
 from mika.contracts.presence import Connected
-from mika.contracts.runtime import AttachmentMeta, PerceptionReceived
+from mika.contracts.runtime import GESTURE_MAX_S, GESTURES, AttachmentMeta, PerceptionReceived
 from mika.kernel.events import Content
 from mika.ports.preprocess import Perceived, Preprocessor, Upload, render
 from mika.vocab import privacy
@@ -257,6 +258,27 @@ class ChatSession:
         await self.port.locate(c.handle, lat=fix.lat, lon=fix.lon, accuracy_m=fix.accuracy_m, label=fix.label,
                                age_ms=fix.age_ms)
 
+    # ── un geste sur son avatar (ADR 0369) ──
+    async def gesture(self, frame: dict[str, Any]) -> None:
+        """``{"type": "gesture", "gesture": "pet", "seconds": 4.2}`` : la personne a caressé sa tête sur cet écran,
+        qui le dit quand la caresse finit. Une connexion authentifiée et présente seulement ; un geste inconnu, ou une
+        durée qui n'est pas un nombre positif, est ignoré ; une durée trop longue est bornée ; au plus
+        ``GESTURE_RATE`` par connexion, les suivants ignorés. Rien ne revient : si elle y répond, sa réponse arrive
+        comme une parole."""
+        c = self.conn
+        name, seconds = frame.get("gesture"), frame.get("seconds")
+        if self.account is None or not c.authenticated or not c.announced or not self._session_valid():
+            return
+        if name not in GESTURES or isinstance(seconds, bool) or not isinstance(seconds, int | float):
+            return
+        if isinstance(seconds, float) and not math.isfinite(seconds):
+            return
+        # bornée avant de passer en flottant : un entier de quatre cents chiffres n'y passe pas
+        value = min(seconds, GESTURE_MAX_S)
+        if value <= 0 or not c.gestures.allow(self.hub._monotonic()):
+            return
+        await self.port.gesture(c.handle, c.channel, str(name), float(value))
+
     # ── en train d'écrire ──
     async def composing(self, frame: dict[str, Any]) -> None:
         """``{"type": "composing", "on": bool}`` : la personne commence à écrire un message sur cet écran, ou cesse
@@ -338,6 +360,8 @@ class ChatSession:
             await self.presence(frame)
         elif kind == "composing":
             await self.composing(frame)
+        elif kind == "gesture":
+            await self.gesture(frame)
         elif kind == "read":
             if self.conn.control.allow():
                 await self.read(frame)

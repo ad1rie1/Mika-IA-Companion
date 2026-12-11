@@ -521,6 +521,29 @@ describe("WebSocketClient — décisions d'accord (ADR 0064)", () => {
   });
 });
 
+describe("WebSocketClient — une caresse finie (ADR 0369)", () => {
+  const frame = { type: "gesture" as const, gesture: "pet" as const, seconds: 4.2 };
+
+  it("connexion ouverte : elle part telle quelle", () => {
+    installDom();
+    const { ws } = client();
+    ws.connect();
+    last().open();
+    expect(ws.sendGesture(frame)).toBe(true);
+    const sent = last().frames();
+    expect(sent[sent.length - 1]).toEqual(frame);
+  });
+
+  it("connexion fermée : elle est perdue, jamais rejouée à la reconnexion", () => {
+    installDom();
+    const { ws } = client();
+    ws.connect();
+    expect(ws.sendGesture(frame)).toBe(false);
+    last().open();
+    expect(last().types()).not.toContain("gesture");
+  });
+});
+
 describe("WebSocketClient — le mode pro (ADR 0116)", () => {
   const chats = () => last().frames().filter((f) => f.type === "chat");
 

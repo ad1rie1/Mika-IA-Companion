@@ -106,6 +106,7 @@ fun LiveAvatar3D(
                 val manifest = library.manifest() ?: return@launch
                 val clips = library.loadAll(manifest)
                 val c = AvatarController(AvatarRig(surface.vrm ?: return@launch), manifest, clips)
+                c.onPetted { seconds -> touching?.ended(seconds) }
                 c.start()
                 var last = 0L
                 surface.onFrame = { now ->

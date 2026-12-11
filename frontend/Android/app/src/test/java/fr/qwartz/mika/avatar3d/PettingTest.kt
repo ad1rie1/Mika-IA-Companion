@@ -108,6 +108,26 @@ class PettingTest {
         assertTrue(follow(PetSensor(), 2f, stroke(cx = -0.6f, amp = 0.3f)).last().side < -0.3f)
     }
 
+    @Test fun `une caresse finie dit sa durée, une seule fois, à l'image où elle cesse (ADR 0369)`() {
+        val sensor = PetSensor()
+        val seen = follow(sensor, 3f, stroke()) + follow(sensor, 2f) { null }
+        val ended = seen.filter { it.ended != null }
+        assertEquals(1, ended.size)
+        val at = seen.indexOf(ended[0])
+        assertFalse(ended[0].active)
+        assertTrue(seen[at - 1].active)
+        // commencée en moins d'une seconde, tenue jusqu'au départ de la main, puis un peu après : entre deux et quatre
+        val started = seen.indexOfFirst { it.active }
+        assertEquals((at - started) * dt, ended[0].ended!!, 0.05f)
+        assertTrue("${ended[0].ended}", ended[0].ended!! > 2f && ended[0].ended!! < 4f)
+    }
+
+    @Test fun `ni une main qui passe ni une main posée ne font une caresse finie`() {
+        val passing = follow(PetSensor(), 2f) { t -> (-1f + t) to 0f }
+        val resting = follow(PetSensor(), 2f) { 0.1f to 0f }
+        assertFalse((passing + resting).any { it.ended != null })
+    }
+
     @Test fun `un pas invalide ne casse rien`() {
         val sensor = PetSensor()
         for (step in listOf(0f, -1f, Float.NaN, Float.POSITIVE_INFINITY)) {
@@ -301,6 +321,12 @@ class PettingTest {
         assertFalse(finger.onHead(0.5f, 0.3f))
         finger.press(0.5f, 0.3f)
         assertNull(finger.take())
+    }
+
+    @Test fun `le doigt rend à l'écran la caresse finie, avec sa durée (ADR 0369)`() {
+        val told = ArrayList<Float>()
+        PetFinger { told += it }.ended(3.5f)
+        assertEquals(listOf(3.5f), told)
     }
 
     @Test fun `le doigt posé puis glissé donne la main de chaque image, son chemin compté une fois`() {

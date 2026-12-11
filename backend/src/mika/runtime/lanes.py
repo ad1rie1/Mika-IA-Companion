@@ -114,6 +114,11 @@ class Lanes:
         fut: asyncio.Future[EpisodeReport] = asyncio.get_running_loop().create_future()
         key = _turn_key(req)
         slot = self._waiting.get(key) if key is not None else None
+        if slot is not None and slot.req.gesture is not None and req.gesture is None and \
+                self.lane_of(slot.req.kind, slot.req.mode) != lane:
+            # une réponse à un geste attend dans une autre voie que ce message (le mode pro a la sienne) : elle ne
+            # l'absorbe pas, sa garde la fera céder (ADR 0369)
+            slot = None
         if slot is not None:
             # le même tour attend déjà : il répondra au dernier message
             if req.reply_to is not None and (slot.req.reply_to is None or req.reply_to > slot.req.reply_to):
@@ -231,7 +236,9 @@ class Lanes:
 
 def _turn_key(req: EpisodeRequest) -> tuple[str, str, str | None, str | None] | None:
     """Le tour d'une demande de réponse : (type, adresse, salon, fil de travail). ``None`` pour ce qui ne répond à
-    rien."""
-    if req.reply_to is None or not req.target:
+    rien. Une réponse à un geste (ADR 0369) est du tour de la personne : un message qui arrive tant qu'elle attend
+    la remplace (la réponse au message lira le geste), et un geste qui arrive derrière une réponse en attente s'y
+    fond."""
+    if (req.reply_to is None and req.gesture is None) or not req.target:
         return None
     return (req.kind, req.target, req.room, req.strand)

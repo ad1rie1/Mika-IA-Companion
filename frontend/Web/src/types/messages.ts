@@ -673,6 +673,17 @@ export interface ComposingFrame {
   on: boolean;
 }
 
+/**
+ * Client → serveur : une caresse sur sa tête vient de finir (ADR 0369), qui a duré `seconds`. Le client y a déjà
+ * réagi sur le moment ; le serveur la lui fait savoir, et elle peut y répondre. Jamais mise en file : elle ne vaut
+ * que pour l'instant où elle part. Sans effet sur une connexion anonyme ou partie.
+ */
+export interface GestureFrame {
+  type: "gesture";
+  gesture: "pet";
+  seconds: number;
+}
+
 /** Synthetic local event emitted by WebSocketClient (not from the wire). */
 export interface ConnectionEvent {
   /** "unauthorized" is terminal: the socket was refused (4401) and no

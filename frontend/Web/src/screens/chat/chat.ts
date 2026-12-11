@@ -1108,6 +1108,14 @@ export class ChatScreen {
     this.shell.go("#chat");
   }
 
+  /**
+   * Une caresse sur sa tête vient de finir (`seconds` : sa durée) : le serveur la lui fait savoir, dans la conversation
+   * avec elle, et elle peut y répondre (ADR 0369). Partie seulement si la connexion est là, jamais remise à plus tard.
+   */
+  petted(seconds: number): void {
+    this.ws?.sendGesture({ type: "gesture", gesture: "pet", seconds });
+  }
+
   private mount(section: HTMLElement): void {
     on(section, "[data-older]", "click", () => this.askOlder());
     on(section, "[data-file-open]", "click", (_e, b) => this.openThreadFile(b));

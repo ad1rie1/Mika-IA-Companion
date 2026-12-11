@@ -12,6 +12,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from mika.contracts import identity as identity_c
+from mika.contracts import runtime as rt
 from mika.contracts import transcript as c
 from mika.faculties.transcript.faculty import TRANSCRIPT, TranscriptState, params
 from mika.faculties.transcript.marks import gap_mark, left_unanswered, opening_mark, read_late
@@ -23,6 +24,7 @@ from mika.faculties.transcript.thread import (
     strand_setting,
     strand_thread,
 )
+from mika.kernel.builtin import SUBJECT_FORGOTTEN
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
 from mika.kernel.prompt import ChatTurn, SectionBody
@@ -136,6 +138,35 @@ def thread_turns(rows: Sequence[Mapping[str, Any]], tz: ZoneInfo, now: int, afte
     return out
 
 
+#: les gestes d'une adresse lus au plus dans la fenêtre du fil (ADR 0369) : autant que de messages ; une suite de
+#: gestes se relit en une ligne (``fold_gestures``)
+GESTURES_READ = 320
+
+
+def gesture_rows(store: Any, handle: str, *, after: int, before: int | None) -> list[dict[str, Any]]:
+    """Les gestes de ``handle`` sur son avatar (``perception.gesture``, ADR 0369) entre les événements ``after`` et
+    ``before`` (exclus ; ``None`` : jusqu'à maintenant), comme des lignes du fil : ce qu'elle en lit, à leur place.
+    Ils ne sont pas dans la table du fil (ce ne sont pas des messages : l'écran ne les montre pas) ; le prompt seul
+    les relit, lus au journal : l'oubli de l'adresse les atteint par sa date, ceux d'avant ne se relisent plus."""
+    forgotten = store.latest([SUBJECT_FORGOTTEN.name], 1, where=("subject", handle), before=before)
+    floor = max(after, forgotten[0].seq if forgotten else 0)
+    out: list[dict[str, Any]] = []
+    for ev in store.latest([rt.PERCEPTION_GESTURE.name], GESTURES_READ, where=("handle", handle), before=before):
+        if ev.seq <= floor:
+            continue
+        d = rt.Gesture.model_validate_json(ev.data)
+        out.append({"id": ev.seq, "at": ev.at, "role": "user", "person": d.handle, "room": None, "kind": "gesture",
+                    "text": rt.gesture_line(d.gesture, d.seconds), "unanswered": None})
+    return out
+
+
+def fold_gestures(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Le fil, dans l'ordre, où une suite de gestes sans message entre eux se relit en un seul : le dernier (ADR 0369).
+    Un geste neuf ne change que la fin du fil : son début reste en cache."""
+    return [r for i, r in enumerate(rows)
+            if not (r.get("kind") == "gesture" and i + 1 < len(rows) and rows[i + 1].get("kind") == "gesture")]
+
+
 @TRANSCRIPT.enricher("thread", episodes=CONVERSATIONAL, deadline_ms=1500, reads=[identity_c.PERSON, identity_c.THREAD])
 async def _thread(s: TranscriptState, frame: Frame, ports: Mapping[str, Any]) -> ThreadView | None:
     """Le fil avec l'interlocuteur. Ce que les autres lui ont dit en privé n'y
@@ -199,13 +230,16 @@ async def _thread(s: TranscriptState, frame: Frame, ports: Mapping[str, Any]) ->
         # Chaque résumé couvre son adresse seulement. Celui d'Alice sur un écran ne masque pas
         # des messages plus anciens, jamais résumés, sur son autre adresse confirmée.
         rows = []
+        # les gestes (ADR 0369) jusqu'à maintenant : ceux faits pendant que sa réponse attendait son tour sont lus avec
+        # le message ; une réponse à un geste les relit jusqu'à lui, son dernier tour, sans message
+        upto = ep.attrs.get("gesture")
         for handle in handles:
             since = summary_for(handle)
             part = private_thread(store, (handle,), limit, before=before, after=since, step=p.window_step)
             gap |= bool(part) and any_message(store, *c.thread_where(t, handles=(handle,)), t.c.id > since,
                                               t.c.id < part[0]["id"])
-            rows += part
-        rows.sort(key=lambda r: r["id"])
+            rows += part + gesture_rows(store, handle, after=part[0]["id"] if part else since, before=upto)
+        rows = fold_gestures(sorted(rows, key=lambda r: r["id"]))
     if gap:
         pinned.append(ChatTurn("user", phrase("transcript.thread.gap"), pinned=True))
     turns = pinned + thread_turns(rows, tz, frame.now, p.mark_after_us, names)

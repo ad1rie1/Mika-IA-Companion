@@ -27,15 +27,25 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from mika.contracts.runtime import EPISODE_ENDED, PERCEPTION_RECEIVED, PerceptionReceived
+from mika.contracts.runtime import (
+    EPISODE_ENDED,
+    GESTURE_TRIGGER,
+    PERCEPTION_GESTURE,
+    PERCEPTION_RECEIVED,
+    TURN,
+    Gesture,
+    PerceptionReceived,
+    gesture_line,
+)
 from mika.kernel.arbitration import Row
 from mika.kernel.builtin import BOOT, PARAMS_CHANGED, STOPPED
-from mika.kernel.clock import Clock
+from mika.kernel.clock import US, Clock
 from mika.kernel.codec import canonical_json
 from mika.kernel.episode import EpisodeMode, EpisodePolicy
 from mika.kernel.events import Origin
 from mika.kernel.faculty import Faculty
 from mika.kernel.frame import Frame
+from mika.kernel.guards import Guard
 from mika.kernel.ids import IdGen
 from mika.kernel.prompt import Budget
 from mika.kernel.registry import ArbitrationPolicy, Registry
@@ -118,6 +128,15 @@ class KernelDeps:
     #: attente, sans épisode) ou l'instant d'où elle est due — son réveil, d'où la
     #: reprise au démarrage compte l'âge de la question.
     reply_wait: Callable[[Frame, int], int | None] | None = None
+    #: Sent-elle un geste sur son avatar maintenant (``feels_gesture(frame)``, ADR 0369) ? Non quand elle dort : il
+    #: n'entre pas au journal, elle n'en saura rien. ``None`` : oui.
+    feels_gesture: Callable[[Frame], bool] | None = None
+    #: Peut-elle répondre maintenant à un geste de cette adresse (``answers_gesture(frame, adresse)``, ADR 0369) ?
+    #: Ce que le runtime ne lit pas lui-même : la personne est en train d'écrire. ``None`` : oui.
+    answers_gesture: Callable[[Frame, str], bool] | None = None
+    #: Elle ne répond pas deux fois au même tant de secondes à des gestes de la même adresse : les suivants, elle les
+    #: relit seulement dans son fil.
+    gesture_quiet_s: float = 120.0
     #: les tableaux de droits réglés (ADR 0134 : ``vocab.rights.Rights``), posés sur le registre ; ``None`` : les
     #: minimums vitaux seuls
     access_tables: Callable[[], Any] | None = None
@@ -209,6 +228,9 @@ class Kernel:
         self._held: dict[int, None] = {}
         #: reprises d'affilée par tour (adresse, salon) : le recul entre deux reprises
         self._retry_counts: dict[tuple[str, str | None, str | None], int] = {}
+        #: la dernière fois qu'un geste de chaque adresse lui a demandé une réponse (ADR 0369) — en mémoire : un
+        #: redémarrage n'en coûte au plus qu'une de plus
+        self._gestured: dict[str, int] = {}
         #: les mesures des courbes de la console (``@f.series``), dans ``views.db``
         self.series = SeriesStore(deps.store)
         self.sampler = Sampler(self.series, list(registry.series.values()))
@@ -398,6 +420,60 @@ class Kernel:
         if fut is None:
             await self._saturated(seq)
         return Perceived(commit, fut)
+
+    async def gesture(self, data: Gesture, *, correlation: str | None = None) -> int | None:
+        """Un geste de la personne sur son avatar (ADR 0369), que son écran dit quand il finit : journalisé si elle
+        le sent (pas en dormant), puis, si elle peut y répondre, une réponse sans message, au premier plan
+        (``_answers_gesture``). Elle prend le tour de la personne (``Lanes``) : une réponse à un message qui attend
+        encore le sien l'absorbe et lit le geste dans le fil ; une réponse qui s'écrit déjà la fait attendre la fin ;
+        un message qui arrive la remplace tant qu'elle attend, et la supplante ensuite (sa garde : rien n'attend dans
+        le tour de la personne). Rend le ``seq`` du geste, ``None`` s'il n'est pas journalisé."""
+        if self.deps.feels_gesture is not None and \
+                call(self.deps.feels_gesture, self.mind.frame(), label="sentir un geste") is not True:
+            return None
+        correlation = correlation or f"gesture:{self.mind.ids.new(self.mind.clock.now())}"
+        commit = await self.mind.append([PERCEPTION_GESTURE.draft(data)], emitter="runtime", origin=Origin.EXTERNAL,
+                                        correlation=correlation)
+        if not commit.seqs:
+            return None
+        seq = commit.seqs[-1]
+        if commit.deduped or not self._answers_gesture(data):
+            return seq
+        self._gestured[data.handle] = self.mind.clock.now()
+        if self.lanes.submit(self._gesture_request(seq, data)) is None:
+            self._gestured.pop(data.handle, None)  # la voie est pleine : rien n'a été demandé
+        return seq
+
+    def _answers_gesture(self, data: Gesture) -> bool:
+        """Répondra-t-elle à ce geste ? Pas avant que le noyau vive, ni quand sa voie est pleine ; pas deux fois de
+        suite (``gesture_quiet_s``). Le reste, la composition le dit (``answers_gesture`` : la personne écrit, et la
+        réponse à son message lira le geste) ; une panne n'y répond pas. Une réponse à la personne en file ou en cours
+        n'empêche rien : les voies s'en chargent (``gesture``)."""
+        kind = self.deps.reply_kind
+        if not self.started or kind not in self.runner.policies or self.lanes.full(kind):
+            return False
+        last = self._gestured.get(data.handle)
+        if last is not None and self.mind.clock.now() - last < self.deps.gesture_quiet_s * US:
+            return False
+        if self.deps.answers_gesture is None:
+            return True
+        got = call(self.deps.answers_gesture, self.mind.frame(), data.handle, label="répondre à un geste")
+        return got is True
+
+    def _gesture_request(self, seq: int, data: Gesture) -> EpisodeRequest:
+        """La réponse au geste ``seq`` : sans message de la personne, ce qu'elle lit du geste en dernier ; sa garde
+        tient tant que rien n'attend dans le tour de la personne (vérifiée dès qu'elle commence : un message arrivé
+        pendant qu'elle attendait la fin d'une autre réponse la fait céder)."""
+        key = (data.handle, None, None)
+
+        def quiet(view: Any) -> bool:
+            return not view.get(TURN(key))
+
+        return EpisodeRequest(
+            kind=self.deps.reply_kind, target=data.handle, trigger=f"{GESTURE_TRIGGER}{seq}",
+            message=gesture_line(data.gesture, data.seconds), priority=0, channel=data.channel, gesture=seq,
+            extra_guard=Guard("geste", predicate=quiet),
+        )
 
     def _reply_request(self, seq: int, data: PerceptionReceived, trigger: str) -> EpisodeRequest:
         """La demande de réponse au message ``seq`` — le dernier de son tour : le modèle lit les précédents

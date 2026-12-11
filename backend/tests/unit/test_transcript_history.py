@@ -40,6 +40,7 @@ async def test_default_history_covers_the_gap_before_first_compaction(db):
                                          "text": f"Message {i}", "folded": f"message {i}"} for i in range(1, 62)])
     frame = NS(episode=NS(target="user_2", attrs={}), audience=None, root=None, now=DAY + 62,
                env=NS(params_of=lambda *a: TranscriptParams(), tz_of=lambda *a: ZoneInfo("UTC")))
+    db.latest = lambda *a, **kw: []  # le journal : aucun geste sur son avatar (ADR 0369)
     view = await _thread(TranscriptState(), frame, {"store": db})
     assert [t.id for t in view.turns] == list(range(1, 62))
 

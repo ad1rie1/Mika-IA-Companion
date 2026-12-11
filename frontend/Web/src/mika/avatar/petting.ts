@@ -2,7 +2,7 @@
  * La caresse — jumelle de `Petting.kt` (Android) : les deux doivent rester d'accord (ADR 0354). La main (le pointeur
  * sur le web, le doigt sur le téléphone) qui passe et repasse sur le dessus de sa tête, et ce qu'elle en fait sur le
  * moment : sa tête s'incline sous la main, ses yeux se ferment, ses joues rosissent — ou elle se dérobe, fâchée. Le
- * client réagit seul : rien ne part au serveur, elle n'en sait rien.
+ * client réagit seul, sur le moment ; la caresse finie, sa durée part au serveur, et elle le sait (ADR 0369).
  *
  * Quatre morceaux, purs : `handOn` mesure la main depuis sa tête ; `PetSensor` reconnaît la caresse ; `petMood` dit
  * comment elle la prend, d'après l'humeur que montre son visage ; `PetOverlay` en fait un port de tête (de petits
@@ -21,10 +21,14 @@ export interface Hand {
   moved: number;
 }
 
-/** Ce que le capteur rend : est-elle caressée, et de quel côté de sa tête est la main (−1 … 1, > 0 à SA gauche). */
+/**
+ * Ce que le capteur rend : est-elle caressée, de quel côté de sa tête est la main (−1 … 1, > 0 à SA gauche), et, à
+ * l'image où une caresse cesse, combien de temps elle a duré (s) : ce qui part au serveur (ADR 0369).
+ */
 export interface Touch {
   active: boolean;
   side: number;
+  ended?: number;
 }
 
 /**
@@ -77,6 +81,8 @@ export class PetSensor {
   private travel = 0;
   private active = false;
   private side = 0;
+  /** Depuis quand (s) elle est caressée. */
+  private held = 0;
 
   /** Une image : `hand`, la main sur sa scène, ou `null` (ailleurs, ou pas de main). */
   update(dt: number, hand: Hand | null): Touch {
@@ -86,10 +92,16 @@ export class PetSensor {
     const moved = over && hand.moved > 0 ? Math.min(PET_MAX_STEP, hand.moved) : 0;
     if (step > 0 && moved / step >= PET_STILL) this.travel = Math.min(PET_FULL, this.travel + moved);
     else this.travel = Math.max(0, this.travel - (step * PET_FULL) / PET_FORGET_S);
-    if (!this.active && this.travel >= PET_START) this.active = true;
-    else if (this.active && this.travel < PET_STOP) this.active = false;
+    let ended: number | undefined;
+    if (!this.active && this.travel >= PET_START) {
+      this.active = true;
+      this.held = 0;
+    } else if (this.active && this.travel < PET_STOP) {
+      this.active = false;
+      ended = this.held;
+    } else if (this.active) this.held += step;
     if (over) this.side += (clamp(hand.x, -1, 1) - this.side) * (1 - Math.exp(-step / SIDE_TAU));
-    return { active: this.active, side: this.side };
+    return ended === undefined ? { active: this.active, side: this.side } : { active: false, side: this.side, ended };
   }
 }
 

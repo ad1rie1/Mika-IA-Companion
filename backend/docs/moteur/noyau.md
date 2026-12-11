@@ -12,7 +12,7 @@ après le commit. Le prompt et les outils : `docs/moteur/prompt.md` ; les modèl
 | Arbitre | `kernel/arbitration.py`, `runtime/arbiter.py` ; seuils, politiques et modes dans `app/composition.py` |
 | Temps et effets | `runtime/scheduler.py`, `runtime/effects.py`, `runtime/decisions.py` |
 | Réglages et gestes | `runtime/params.py`, `runtime/operations.py` |
-| Décisions | 0009, 0014, 0015, 0017, 0021, 0024, 0040, 0054, 0112, 0114, 0116, 0124, 0140, 0149, 0203, 0223, 0234, 0276, 0306, 0321, 0336 |
+| Décisions | 0009, 0014, 0015, 0017, 0021, 0024, 0040, 0054, 0112, 0114, 0116, 0124, 0140, 0149, 0203, 0223, 0234, 0276, 0306, 0321, 0336, 0369 |
 
 ## Les règles à ne pas casser
 
@@ -54,6 +54,11 @@ après le commit. Le prompt et les outils : `docs/moteur/prompt.md` ; les modèl
 - Admission, baux, enrichissements, composition, appel (une seule boucle d'outils), analyse, seconde passe,
   prélude, commit gardé, règlement. Types et politiques : `vocab/episodes.py`, `app/composition.py::policies()`.
 - Jamais un silence déguisé ni la redite de son dernier message, sauf avec un fichier (`runtime/reply_text.py`).
+- **Une réponse à un geste** (`Kernel.gesture`, ADR 0369) : une caresse ouvre une réponse sans message, au premier
+  plan, où elle peut se taire. Endormie, elle ne la sent pas : rien au journal (`feels_gesture`). Pas deux fois de suite
+  (`gesture_quiet_s`), ni quand la personne écrit (`answers_gesture`). Elle prend le tour de la personne dans les voies :
+  une réponse qui attend son tour l'absorbe (elle lira le geste), une réponse en cours la fait attendre, un message la
+  remplace tant qu'elle attend, puis la supplante (sa garde : le tour vide), jamais depuis une autre voie (le mode pro).
 - **Une réponse par tour** (`runtime/lanes.py`) : une rafale de messages au même endroit n'a qu'une réponse, au
   dernier. Jamais deux réponses à la même personne à la fois, ni deux initiatives. Un fil de travail du mode pro est
   un tour à lui, avec sa parole (`floor(personne, fil)`) : sa longue réponse ne retient ni la conversation ni les

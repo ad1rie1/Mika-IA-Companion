@@ -281,6 +281,9 @@ class MikaSocket(
     fun sendApproval(id: Long, decision: ApprovalDecision, digest: String): Boolean =
         sendNow(FrameCodec.approval(id, decision, digest))
 
+    /** Une caresse finie (ADR 0369) : maintenant ou pas du tout, jamais en file. */
+    fun sendGesture(gesture: String, seconds: Float): Boolean = sendNow(FrameCodec.gesture(gesture, seconds))
+
     /** Un avis sur une de ses réponses (ADR 0113) : maintenant ou pas du tout, comme une décision. */
     fun sendVerdict(messageId: Long, verdict: String, comment: String): Boolean =
         sendNow(FrameCodec.verdict(messageId, verdict, comment))

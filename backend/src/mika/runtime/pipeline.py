@@ -164,6 +164,9 @@ class EpisodeRequest:
     #: l'effort de réflexion que demande le candidat choisi (``effort`` dans ses arguments, ADR 0287) ; ``""`` : ce
     #: que la composition lit pour lui (``EpisodeRunner.effort``), sinon le rôle
     effort: str = ""
+    #: le geste de la personne auquel elle répond, sans message (``perception.gesture``, ADR 0369) : son ``seq``. Le
+    #: fil la relit jusqu'à lui ; un message de la personne la supplante, ou s'y fond tant qu'elle attend son tour
+    gesture: int | None = None
 
 
 #: les étapes d'un épisode en cours (``EpisodeStep.phase``) : il réfléchit, ou un outil tourne
@@ -427,6 +430,8 @@ class EpisodeRunner:
                     attrs["strand"] = req.strand
                 if req.terminal:
                     attrs["terminal"] = req.terminal
+                if req.gesture is not None:
+                    attrs["gesture"] = req.gesture
                 if req.kind in CONVERSATIONAL:
                     # la forme n'a qu'une maison, l'autrice du chat (ADR 0140) : ses codes passent en seconde passe,
                     # ou, quand aucune ne suivra, dans le premier jet (« COMMENT TU ÉCRIS ICI »)

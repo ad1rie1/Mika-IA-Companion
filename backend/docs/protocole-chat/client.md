@@ -9,7 +9,7 @@ méthode par trame) et `adapters/web/protocol.py` (validations, bornes) ; ce que
 |---|---|---|
 | `ping`, `sync`, `chat` | toute connexion | `pong` ; `history` ; `ack` puis `speech` |
 | `presence`, `read`, `where` | authentifiée | rien |
-| `composing` | authentifiée et présente | rien |
+| `composing`, `gesture` | authentifiée et présente | rien |
 | `approval` | authentifiée | `approval_result`, puis `approvals` |
 | `strand_history` | authentifiée (`id` vide), opératrice (un fil de travail) | `history` |
 | `verdict`, `strand`, `effort` | opératrice | `verdict_result` ; `strand_result` puis `strands` ; `effort_result` puis `efforts` |
@@ -92,6 +92,19 @@ un fil, c'est choisir un identifiant neuf et y écrire (`/clear` dans le client 
 - `{"type": "where", "off": true}` : elle ne le permet plus, sa dernière position s'efface (à redire à chaque
   ouverture tant que le réglage est coupé).
 - Mika ne la regarde qu'en tête-à-tête avec elle ; chaque regard se voit dans le fil (`notes` de la `speech`).
+
+## `gesture` (ADR 0369)
+
+```json
+{"type": "gesture", "gesture": "pet", "seconds": 4.5}
+```
+
+- La personne a caressé sa tête sur cet écran (ADR 0354) : le client le dit **quand la caresse finit**, une fois par
+  caresse, avec sa durée en secondes. `gesture` : `pet`, le seul geste ; un autre, ou une durée qui n'est pas un
+  nombre positif, est ignoré ; une durée trop longue est bornée. Au plus quelques gestes par minute et par connexion.
+- Ce n'est pas un message : rien ne revient, le fil ne la montre pas. Mika la relit dans son fil, et peut y répondre
+  tout de suite : sa réponse arrive comme une parole (`speech`, sans `reply_to`), ou rien si elle se tait. Endormie,
+  elle ne la sent pas : la trame est sans effet.
 
 ## `approval`, `verdict`
 

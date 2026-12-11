@@ -78,6 +78,9 @@ WHERE_REFRESH_S = 600.0
 #: une mesure plus vieille que ça ne dit plus où est la personne : ignorée
 WHERE_MAX_AGE_MS = 24 * 3600 * 1000
 WHERE_LABEL_MAX = 200
+#: un geste sur son avatar (trame ``gesture``, ADR 0369) : au plus 6 par minute et par connexion, les suivants ne
+#: comptent pas — une caresse dure quelques secondes, et l'écran ne la dit qu'à sa fin
+GESTURE_RATE = (6, 60.0)
 WHERE_ACCURACY_MAX = 100_000
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]+")

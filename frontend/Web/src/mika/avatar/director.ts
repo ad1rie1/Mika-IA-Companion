@@ -206,6 +206,8 @@ export class AvatarDirector {
   private hand: Hand | null = null;
   private readonly petSensor = new PetSensor();
   private readonly pet = new PetOverlay();
+  /** Qui apprend qu'une caresse vient de finir, et sa durée (s) : le chat, qui le dit au serveur (ADR 0369). */
+  private petted: ((seconds: number) => void) | null = null;
 
   // le port de tête : les temps forts de la parole et l'acquiescement, dans des ressorts
   private readonly nodPitch = new DampedSpring(11, 0.5);
@@ -390,6 +392,11 @@ export class AvatarDirector {
     this.hand = hand;
   }
 
+  /** Qui prévenir quand une caresse finit, avec sa durée (s) : une fois par caresse (ADR 0369). */
+  onPetted(fn: ((seconds: number) => void) | null): void {
+    this.petted = fn;
+  }
+
   /** Combien elle est caressée en ce moment (0 … 1). */
   get petting(): number {
     return this.pet.level;
@@ -437,6 +444,7 @@ export class AvatarDirector {
     this.life.update(dt, b, this.turns);
     const touch = this.petSensor.update(dt, this.hand);
     this.pet.update(dt, touch, petMood(this.mood.emotion, this.mood.intensity, b.phase), this.turns);
+    if (touch.ended !== undefined) this.petted?.(touch.ended);
     return this.turns;
   }
 

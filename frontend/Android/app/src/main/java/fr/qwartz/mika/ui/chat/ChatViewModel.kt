@@ -374,6 +374,9 @@ class ChatViewModel(
         viewModelScope.launch { graph.settings.setAvatarWindow(place) }
     }
 
+    /** Une caresse sur sa tête vient de finir, qui a duré [seconds] : elle le sait, et peut y répondre (ADR 0369). */
+    fun petted(seconds: Float) = graph.connection.petted(seconds)
+
     /** Ce qu'un refus a dit d'un avis sur une de ses réponses, par message (ADR 0113). */
     val verdictErrors: StateFlow<Map<Long, String>> = graph.chatEngine.verdictErrors
 

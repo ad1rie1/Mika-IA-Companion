@@ -12,6 +12,7 @@ import fr.qwartz.mika.data.mind.MindStateRepository
 import fr.qwartz.mika.data.moi.Live
 import fr.qwartz.mika.data.net.ApprovalDecision
 import fr.qwartz.mika.data.net.LinkState
+import fr.qwartz.mika.data.net.MikaProtocol
 import fr.qwartz.mika.data.net.MikaSocket
 import fr.qwartz.mika.data.net.ServerFrame
 import fr.qwartz.mika.data.net.WsTransport
@@ -153,6 +154,14 @@ class ConnectionManager(
      */
     fun composing(on: Boolean) {
         scope.launch { socket.setComposing(on) }
+    }
+
+    /**
+     * Une caresse sur sa tête vient de finir, qui a duré [seconds] (trame `gesture`, ADR 0369) : le serveur la lui fait
+     * savoir, et elle peut y répondre. Partie seulement si la socket est ouverte, jamais en file.
+     */
+    fun petted(seconds: Float) {
+        scope.launch { socket.sendGesture(MikaProtocol.GESTURE_PET, seconds) }
     }
 
     /**

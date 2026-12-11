@@ -114,6 +114,11 @@ class AvatarController(
     /** Combien elle est caressée en ce moment (0 … 1). */
     val petting: Float get() = layers.pet.level
 
+    /** Qui prévenir quand une caresse finit, avec sa durée (s) : une fois par caresse (ADR 0369). */
+    fun onPetted(fn: ((Float) -> Unit)?) {
+        layers.onPetted = fn
+    }
+
     /** Le milieu de ses yeux, en monde, tel que la dernière [frame] l'a posé : de quoi trouver sa tête à l'écran. */
     fun eyes(): Vec3? = BodyMath.eyes(rig)
 

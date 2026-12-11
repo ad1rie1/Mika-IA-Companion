@@ -129,7 +129,16 @@ function toVrm0(q: THREE.Quaternion): THREE.Quaternion {
   return q.set(-q.x, q.y, -q.z, q.w);
 }
 
-export function startVrm(corner: MikaCorner, store: MikaStore, urls: readonly string[] = vrmUrls()): void {
+/**
+ * Sa VRM dans son coin. `petted` apprend qu'une caresse vient de finir, et sa durée (s) : le chat le dit au serveur
+ * (ADR 0369).
+ */
+export function startVrm(
+  corner: MikaCorner,
+  store: MikaStore,
+  petted: (seconds: number) => void,
+  urls: readonly string[] = vrmUrls(),
+): void {
   const { canvas, stage, live } = corner;
   let renderer: THREE.WebGLRenderer;
   try {
@@ -206,6 +215,7 @@ export function startVrm(corner: MikaCorner, store: MikaStore, urls: readonly st
         scene.add(root);
         buildRig(vrm);
         director = new AvatarDirector(face);
+        director.onPetted(petted);
         wire(director);
         pose(0, null);
         vrm.update(0);

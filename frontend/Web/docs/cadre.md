@@ -11,7 +11,7 @@ qu'on sait d'elle, son visage, sa VRM. Et la connexion (`src/main.ts`, `src/logi
 | La connexion | `src/main.ts`, `src/login/`, `src/network/api.ts` |
 | Protocole | `backend/docs/protocole-chat.md` (§ 1, § 2 : s'authentifier, ouvrir la connexion) ; `backend/docs/protocole-moi.md` (§ 2) |
 | Maquette | `maquette/maquette.js`, `maquette/maquette.css`, `maquette/mika-vrm.js` |
-| Décisions | 0065, 0067, 0187, 0252, 0306, 0309, 0319, 0338, 0350, 0352, 0353, 0354 |
+| Décisions | 0065, 0067, 0187, 0252, 0306, 0309, 0319, 0338, 0350, 0352, 0353, 0354, 0369 |
 
 ## Les règles à ne pas casser
 
@@ -92,5 +92,6 @@ le port de tête, dans l'ordre d'Android.
 On peut lui caresser la tête (ADR 0354) : le pointeur qui va et vient sur le dessus de sa tête (`vrm.ts` le mesure
 depuis sa tête, le curseur devient une main), et `src/mika/avatar/petting.ts` dit si c'est une caresse et comment
 elle la prend, d'après l'humeur de son visage : les yeux fermés et la tête sous la main, apaisée, ou la tête
-retirée. Ce n'est pas un signal du store : rien ne part au serveur, et ni un geste ni une parole n'en sont
-interrompus.
+retirée. Ce n'est pas un signal du store, et ni un geste ni une parole n'en sont interrompus. Elle le sait
+(ADR 0369) : la caresse finie, le metteur en scène en donne la durée au chat, qui envoie la trame `gesture` sans la
+mettre en file ; le serveur la lui fait savoir, et elle peut y répondre ou se taire.

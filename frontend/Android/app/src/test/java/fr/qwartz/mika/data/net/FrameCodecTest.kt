@@ -174,6 +174,7 @@ class FrameCodecTest {
         assertEquals("""{"type":"ping","t":1700000000123}""", FrameCodec.ping(1_700_000_000_123))
         assertEquals("""{"type":"presence","here":true}""", FrameCodec.presence(true))
         assertEquals("""{"type":"presence","here":false}""", FrameCodec.presence(false))
+        assertEquals("""{"type":"gesture","gesture":"pet","seconds":4.5}""", FrameCodec.gesture(MikaProtocol.GESTURE_PET, 4.5f))
     }
 
     // ── Cartes d'accord (ADR 0064) ───────────────────────────────────────────────────────

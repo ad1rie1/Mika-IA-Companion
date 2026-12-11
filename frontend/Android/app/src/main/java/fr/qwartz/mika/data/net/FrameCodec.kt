@@ -445,6 +445,13 @@ object FrameCodec {
         put("on", on)
     }.toString()
 
+    /** Une caresse sur sa tête vient de finir, qui a duré [seconds] (ADR 0369). */
+    fun gesture(gesture: String, seconds: Float): String = buildJsonObject {
+        put("type", MikaProtocol.TYPE_GESTURE)
+        put("gesture", gesture)
+        put("seconds", seconds)
+    }.toString()
+
     /** « Lu jusqu'ici » : le plus grand identifiant de message que la personne a vu. */
     fun read(upTo: Long): String = buildJsonObject {
         put("type", MikaProtocol.TYPE_READ)
