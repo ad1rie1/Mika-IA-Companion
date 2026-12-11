@@ -36,6 +36,7 @@
   --emo-happy: #2e9e63;
   --emo-excited: #d97a1f;
   --emo-love: #cc4f8f;
+  --emo-in_love: #d42a3c;
   --emo-proud: #c19022;
   --emo-grateful: #559e35;
   --emo-playful: #d98a35;
@@ -78,6 +79,7 @@
     --emo-happy: #52c489;
     --emo-excited: #eda153;
     --emo-love: #e87ab0;
+    --emo-in_love: #ff6b5e;
     --emo-proud: #e0b653;
     --emo-grateful: #85c964;
     --emo-playful: #edad63;
@@ -120,6 +122,7 @@
   --emo-happy: #52c489;
   --emo-excited: #eda153;
   --emo-love: #e87ab0;
+  --emo-in_love: #ff6b5e;
   --emo-proud: #e0b653;
   --emo-grateful: #85c964;
   --emo-playful: #edad63;
@@ -674,6 +677,7 @@ form.inline { display: inline; }
 .sw-happy { --sw: var(--emo-happy); }
 .sw-excited { --sw: var(--emo-excited); }
 .sw-love { --sw: var(--emo-love); }
+.sw-in_love { --sw: var(--emo-in_love); }
 .sw-proud { --sw: var(--emo-proud); }
 .sw-grateful { --sw: var(--emo-grateful); }
 .sw-playful { --sw: var(--emo-playful); }

@@ -77,7 +77,8 @@ export const EMOTION_META: Record<EmotionName, EmotionMeta> = {
   // Positive
   happy: { label: "Contente", emoji: "😊", category: "positive" },
   excited: { label: "Excitée !", emoji: "🤩", category: "positive" },
-  love: { label: "Amoureuse", emoji: "🥰", category: "positive" },
+  // « tendre » : amoureuse ne se dit qu'à la console, et sort du serveur en ``love`` (ADR 0363)
+  love: { label: "Tendre", emoji: "🤗", category: "positive" },
   proud: { label: "Fière", emoji: "😌", category: "positive" },
   grateful: { label: "Reconnaissante", emoji: "🙏", category: "positive" },
   playful: { label: "Joueuse", emoji: "😜", category: "positive" },

@@ -146,7 +146,7 @@ class _Item(Lenient):
     @field_validator("ressenti", "mon_ressenti", mode="before")
     @classmethod
     def lenient_feelings(cls, v: Any) -> dict[str, float]:
-        """Un objet, une liste, « colère:0.8, dégoût:0.4 » ou un mot seul : rangé parmi les 29 émotions (ADR 0083),
+        """Un objet, une liste, « colère:0.8, dégoût:0.4 » ou un mot seul : rangé parmi les 30 émotions (ADR 0083),
         jamais une erreur qui ferait perdre l'élément."""
         return dict(facets(v))
 

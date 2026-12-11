@@ -36,7 +36,7 @@ from mika.kernel.prompt import SectionBody
 from mika.kernel.state import FrozenDict
 from mika.ports.llm import Image, LLMRequest, Message, json_object
 from mika.ports.preprocess import inert
-from mika.vocab.affect import Emotion, felt_schema, named_feeling
+from mika.vocab.affect import FELT_NAMES, felt_schema, named_feeling
 from mika.vocab.days import ago_words
 from mika.vocab.episodes import CONVERSATIONAL, WORKING, Kind
 from mika.vocab.phrasebook import phrase
@@ -134,7 +134,7 @@ def look(name: str, persona: str) -> str:
     écrit ici) : ce que l'image lui fait se juge à qui elle est (``persona``, sa persona rendue :
     ``self.portrayed``), parmi les émotions de son vocabulaire (ADR 0153)."""
     return phrase("camera.look.system", name=name,
-                  names=", ".join(e.value for e in Emotion if e is not Emotion.NEUTRAL)) + "\n\n" + phrase(
+                  names=", ".join(FELT_NAMES)) + "\n\n" + phrase(
         "self.portrayed.intro", name=name, persona=persona)
 
 

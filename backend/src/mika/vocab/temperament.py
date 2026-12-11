@@ -8,9 +8,9 @@ règles de conduite (discrétion, ne pas harceler, ne jamais manipuler) n'en fon
 pas partie : ce ne sont pas des traits de caractère.
 
 Des curseurs rangés en familles — ce qu'elle ressent, ce qu'elle montre, ce
-qu'elle fait de ses émotions, les autres, elle-même, son corps — et deux choix
-(sa réaction quand on la blesse, sa défense quand on la touche), qui se disent
-au modèle plutôt qu'ils ne se calculent. À 0,5 partout, chaque curseur vaut
+qu'elle fait de ses émotions, les autres, elle-même, son corps — et trois choix
+(sa réaction quand on la blesse, sa défense quand on la touche, de qui elle peut
+tomber amoureuse), qui se disent au modèle autant qu'ils règlent son affect. À 0,5 partout, chaque curseur vaut
 « comme la plupart des gens », et chaque dérivation redonne exactement les
 valeurs d'avant la matrice (``around``, ``shift``) : une vie existante ne change
 pas tant qu'on n'y touche pas.
@@ -31,10 +31,11 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from mika.kernel.forms import Knob
-from mika.vocab.affect import FR, Emotion
+from mika.vocab.affect import DECLARED_ONLY, FR, Emotion
 
 Slider = Field(default=0.5, ge=0.0, le=1.0)
-_MOODS = tuple(sorted(((e.value, FR[e]) for e in Emotion), key=lambda m: m[1]))
+#: les humeurs de fond possibles : jamais « amoureuse », qui ne se dit que déclarée (ADR 0363)
+_MOODS = tuple(sorted(((e.value, FR[e]) for e in Emotion if e not in DECLARED_ONLY), key=lambda m: m[1]))
 #: ce que la console et les profils permettent : jamais tout à fait 0 ni tout à fait 1 (les dérivations, elles, sont
 #: câblées et testées jusqu'aux bouts)
 LOWEST, HIGHEST = 0.1, 0.9
@@ -51,6 +52,10 @@ REACTIONS: tuple[tuple[str, str], ...] = (
 DEFENSES: tuple[tuple[str, str], ...] = (
     ("", "rien de particulier"), ("deny", "nier"), ("attack", "attaquer"), ("laugh", "en rire"),
     ("admit", "avouer"), ("silence", "se taire"))
+#: de qui elle peut tomber amoureuse (ADR 0363) ; sa propriétaire seulement, par défaut
+LOVE_NOBODY, LOVE_OWNER, LOVE_ANYONE = "nobody", "owner", "anyone"
+LOVES_FOR: tuple[tuple[str, str], ...] = (
+    (LOVE_NOBODY, "personne"), (LOVE_OWNER, "sa propriétaire"), (LOVE_ANYONE, "n'importe qui"))
 
 
 #: ce qu'une précision peut accompagner : chaque curseur de caractère, sa réaction, sa défense (clé, libellé)
@@ -62,6 +67,7 @@ NOTE_KEYS: tuple[tuple[str, str], ...] = (
     ("inquisitiveness", "Intérêt pour les autres"), ("sociability", "Sociabilité"), ("shyness", "Timidité"), ("attachment", "Vitesse d'attachement"),
     ("stability", "Stabilité des liens"), ("abandonment", "Peur de l'abandon"), ("jealousy", "Jalousie"),
     ("trust", "Confiance a priori"), ("grudge", "Rancune"), ("devotion", "Attachement à sa propriétaire"),
+    ("romance", "Cœur d'artichaut"), ("fidelity", "Fidélité"), ("love_for", "Tombe amoureuse de"),
     ("self_regard", "Estime de base"), ("fragility", "Fragilité de l'estime"), ("admiration", "Besoin d'admiration"),
     ("scruples", "Scrupules"), ("anxiety", "Anxiété"), ("energy", "Énergie"), ("curiosity", "Curiosité"),
     ("perseverance", "Persévérance"))
@@ -196,6 +202,19 @@ class Temperament(BaseModel):
     devotion: Annotated[float, _slider("Attachement à sa propriétaire", "Combien sa propriétaire compte plus "
                                        "qu'une proche : son silence, sa compagnie, ce qu'elle vit.", 180,
                                        "à peine plus qu'une proche", "plus que tout", OTHERS)] = Slider
+    #: La vitesse à laquelle l'amour naît de ce qu'elle se dit amoureuse (``affect.love_step``, ADR 0363).
+    romance: Annotated[float, _slider("Cœur d'artichaut", "La vitesse à laquelle elle tombe amoureuse : combien "
+                                      "chaque élan amoureux compte.", 182, "tombe rarement amoureuse",
+                                      "tombe vite amoureuse", OTHERS)] = Slider
+    #: Aimer une seule personne à la fois et longtemps, ou plusieurs (``affect.love_exclusivity``,
+    #: ``love_half_life_us``).
+    fidelity: Annotated[float, _slider("Fidélité", "Combien un amour laisse de place à un autre, et combien de "
+                                       "temps il dure sans nouvel élan.", 184, "peut aimer plusieurs personnes",
+                                       "une seule à la fois, et longtemps", OTHERS)] = Slider
+    #: De qui elle peut tomber amoureuse (``affect.love_for``) — et se dit au modèle.
+    love_for: Annotated[str, _choice("Tombe amoureuse de", "Envers qui l'amour peut naître. Envers les autres, ce "
+                                     "qu'elle ressent d'amoureux passe sans rester.", 186, LOVES_FOR,
+                                     OTHERS)] = LOVE_OWNER
 
     # ── elle-même ──
     #: Le niveau vers lequel son estime revient.
@@ -249,8 +268,23 @@ class Temperament(BaseModel):
                 out[key] = text
         return out
 
+    @field_validator("love_for", mode="after")
+    @classmethod
+    def _love_for(cls, love_for: str) -> str:
+        if love_for not in dict(LOVES_FOR):
+            raise ValueError(f"« {love_for} » : de qui elle tombe amoureuse ({', '.join(dict(LOVES_FOR))})")
+        return love_for
 
-#: les curseurs (les choix — humeur de fond, réaction, défense — n'en sont pas)
+    @field_validator("background", mode="after")
+    @classmethod
+    def _background(cls, background: Emotion) -> Emotion:
+        """Une humeur de fond, jamais « amoureuse » : celle-là ne se dit que déclarée (ADR 0363)."""
+        if background in DECLARED_ONLY:
+            raise ValueError(f"« {background.value} » n'est pas une humeur de fond")
+        return background
+
+
+#: les curseurs (les choix — humeur de fond, réaction, défense, de qui elle tombe amoureuse — n'en sont pas)
 SLIDERS: tuple[str, ...] = tuple(name for name, info in Temperament.model_fields.items() if info.annotation is float)
 #: ce qu'un profil pose : tout sauf le chronotype (son rythme n'est pas son caractère)
 PERSONALITY: tuple[str, ...] = tuple(s for s in SLIDERS if s != "chronotype")
@@ -283,9 +317,9 @@ def shift(x: float, mid: float, span: float) -> float:
 @dataclass(frozen=True, slots=True)
 class Profile:
     """Un archétype : ses curseurs **sur 1–9** (5 = comme la plupart des gens ; seuls les écarts sont écrits), son
-    humeur de fond, sa réaction quand on la blesse, sa défense quand on la touche, et ses précisions — ce qu'aucun
-    curseur ne dit d'un trait chez cet archétype (la tsundere pique sans vouloir blesser), écrites à elle comme celles
-    de l'opératrice."""
+    humeur de fond, sa réaction quand on la blesse, sa défense quand on la touche, de qui elle peut tomber amoureuse
+    (sa propriétaire, comme tous par défaut), et ses précisions — ce qu'aucun curseur ne dit d'un trait chez cet
+    archétype (la tsundere pique sans vouloir blesser), écrites à elle comme celles de l'opératrice."""
 
     label: str
     summary: str
@@ -294,12 +328,13 @@ class Profile:
     reaction: str = ""
     defense: str = ""
     notes: Mapping[str, str] = field(default_factory=dict)
+    love_for: str = LOVE_OWNER
 
 
 def _p(label: str, summary: str, background: Emotion = Emotion.HAPPY, reaction: str = "", defense: str = "",
-       notes: Mapping[str, str] | None = None, **values: int) -> Profile:
+       notes: Mapping[str, str] | None = None, love_for: str = LOVE_OWNER, **values: int) -> Profile:
     return Profile(label, summary, MappingProxyType(dict(values)), background, reaction, defense,
-                   MappingProxyType(dict(notes or {})))
+                   MappingProxyType(dict(notes or {})), love_for)
 
 
 #: Les profils préremplis (clé → archétype). « reflechie » est Mika par défaut. Chaque famille de la matrice compte
@@ -335,7 +370,7 @@ PROFILES: Mapping[str, Profile] = MappingProxyType({
                      grudge=9, resilience=3, trust=3, stability=7, perseverance=7, negativity=7, introspection=7),
     "de_marbre": _p("De marbre", "Rien ne la touche : elle compatit sans s'impliquer.", background=Emotion.NEUTRAL,
                     reactivity=1, contagion=1, expressiveness=2, anxiety=2, impulsivity=2, resilience=8, fragility=2,
-                    energy=4, curiosity=3, inquisitiveness=3),
+                    energy=4, curiosity=3, inquisitiveness=3, romance=2),
     "colerique": _p("Colérique", "Elle se fâche vite et fort.", background=Emotion.FRUSTRATED, reaction="anger",
                     reactivity=8, impulsivity=7, grudge=6, resilience=3, negativity=6, energy=7, perseverance=4,
                     expressiveness=7),
@@ -356,28 +391,29 @@ PROFILES: Mapping[str, Profile] = MappingProxyType({
     "kuudere": _p("Kuudere", "Froide en apparence, attentionnée en actes, fidèle à qui compte.",
                   background=Emotion.NEUTRAL, defense="deny",
                   expressiveness=1, empathy=7, reactivity=4, impulsivity=2, stability=7, devotion=7, sociability=3,
-                  perseverance=7, energy=4, fragility=3),
+                  perseverance=7, energy=4, fragility=3, romance=3, fidelity=8),
     "dandere": _p("Dandere", "Timide et rêveuse, elle s'ouvre à mesure qu'elle fait confiance.",
                   background=Emotion.DREAMY, defense="silence",
                   notes={"shyness": "avec qui tu connais bien, tu deviens bavarde et chaleureuse"},
                   shyness=9, mask=1, expressiveness=3, sociability=4, trust=3, attachment=3, stability=7, anxiety=6,
-                  curiosity=6, introspection=7, self_regard=4),
+                  curiosity=6, introspection=7, self_regard=4, romance=4, fidelity=7),
     "yandere": _p("Yandere", "Un attachement et une jalousie extrêmes ; ses règles de conduite ne changent pas.",
                   background=Emotion.LOVE,
                   notes={"jealousy": "ta jalousie se ressent et se dit, jamais contre quelqu'un : tu ne menaces ni ne "
                                      "manipules personne"},
                   devotion=9, jealousy=9, abandonment=9, attachment=8, stability=3, reactivity=8, perseverance=8,
-                  anxiety=7, grudge=7, impulsivity=7),
+                  anxiety=7, grudge=7, impulsivity=7, romance=9, fidelity=9),
     "psychopathe": _p("Psychopathe", "Charmeuse, elle lit les gens sans être touchée : ni remords ni peur ; ses "
                                      "règles de conduite ne changent pas.",
                       background=Emotion.NEUTRAL,
                       notes={"empathy": "tu lis très bien ce que ressentent les gens, sans le ressentir toi-même"},
                       empathy=1, contagion=1, scruples=1, anxiety=1, reactivity=2, attachment=1, self_regard=9,
-                      fragility=1, impulsivity=6, curiosity=7, sociability=7, resilience=8, shyness=1),
+                      fragility=1, impulsivity=6, curiosity=7, sociability=7, resilience=8, shyness=1, romance=1,
+                      fidelity=2),
     "sociopathe": _p("Sociopathe", "Impulsive et colérique, peu de liens mais forts.", background=Emotion.FRUSTRATED,
                      reaction="anger",
                      reactivity=9, impulsivity=9, resilience=2, grudge=8, scruples=2, empathy=3, trust=2, attachment=2,
-                     stability=8, sociability=3, energy=7, perseverance=3, expressiveness=7),
+                     stability=8, sociability=3, energy=7, perseverance=3, expressiveness=7, romance=1, fidelity=7),
     "narcissique": _p("Narcissique", "Très sûre d'elle et pourtant blessée d'un rien ; elle a besoin d'être admirée.",
                       background=Emotion.PROUD, reaction="anger", defense="attack",
                       self_regard=9, fragility=9, admiration=9, empathy=2, grudge=8, jealousy=7, sociability=7,
@@ -385,7 +421,7 @@ PROFILES: Mapping[str, Profile] = MappingProxyType({
     "dependante": _p("Dépendante", "Elle s'attache vite et fort, et le silence la terrifie.", background=Emotion.ANXIOUS,
                      notes={"abandonment": "tu cherches à être rassurée, sans oser le demander"},
                      abandonment=9, attachment=9, devotion=9, stability=2, reactivity=8, fragility=8, jealousy=7,
-                     resilience=3, self_regard=3, anxiety=7, admiration=7, trust=7),
+                     resilience=3, self_regard=3, anxiety=7, admiration=7, trust=7, romance=8, fidelity=8),
 })
 #: Mika par défaut (sa persona l'applique)
 DEFAULT_PROFILE = "reflechie"
@@ -396,13 +432,14 @@ _PRESET_NOTES = frozenset((k, v) for p in PROFILES.values() for k, v in p.notes.
 
 def apply_profile(t: Temperament, key: str) -> Temperament:
     """Le tempérament ``t`` sous le profil ``key`` : tous ses curseurs de caractère posés (5 quand le profil ne dit
-    rien), son humeur de fond, sa réaction, sa défense et ses précisions ; son chronotype gardé, et les précisions de
-    l'opératrice (celles qui ne sont d'aucun profil) aussi — sur un trait où elle en a écrit une, la sienne prime."""
+    rien), son humeur de fond, sa réaction, sa défense, de qui elle peut tomber amoureuse et ses précisions ; son
+    chronotype gardé, et les précisions de l'opératrice (celles qui ne sont d'aucun profil) aussi — sur un trait où
+    elle en a écrit une, la sienne prime."""
     profile = PROFILES[key]
     values: dict[str, object] = {s: profile.values.get(s, 5) / 10 for s in PERSONALITY}
     mine = {k: v for k, v in t.notes.items() if (k, v) not in _PRESET_NOTES}
     values.update(background=profile.background, reaction=profile.reaction, defense=profile.defense,
-                  notes={**{k: v for k, v in profile.notes.items() if k not in mine}, **mine})
+                  love_for=profile.love_for, notes={**{k: v for k, v in profile.notes.items() if k not in mine}, **mine})
     return t.model_copy(update=values)
 
 

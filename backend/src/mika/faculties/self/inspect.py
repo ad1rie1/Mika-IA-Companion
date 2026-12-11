@@ -277,6 +277,7 @@ def _persona(s: SelfState) -> list[Block]:
     character = Fields((
         ("quand on la blesse", dict(T.REACTIONS).get(t.reaction, t.reaction) or Text("—", kind="muted")),
         ("quand on la touche", dict(T.DEFENSES).get(t.defense, t.defense) or Text("—", kind="muted")),
+        ("tombe amoureuse de", dict(T.LOVES_FOR).get(t.love_for, t.love_for)),
         *((f"précision · {labels.get(k, k).lower()}", Text(note, clamp=CLAMP)) for k, note in sorted(t.notes.items())),
     ), title="Quand on la blesse, quand on la touche", columns=2)
     return [persona, temperament, character]

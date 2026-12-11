@@ -61,6 +61,7 @@ from mika.kernel.inspect import (
 )
 from mika.vocab import affect as A
 from mika.vocab import privacy
+from mika.vocab import temperament as T
 from mika.vocab.episodes import Kind
 from mika.vocab.people import is_identifiable
 
@@ -76,6 +77,12 @@ GRUDGE_FROM = 0.3
 INSTALLED = Badge("oui (plusieurs tours concordants)", "info", key="yes")
 NOT_INSTALLED = Badge("non", "muted", key="no")
 EXCERPT = 160
+#: l'amour envers qui son tempérament ne le laisse pas naître (« Tombe amoureuse de », ADR 0363) : ce que la console
+#: en dit à la place de la jauge, et pourquoi (au survol) ; ses pages dessinées le disent pareil
+LOVE_CLOSED = {
+    T.LOVE_OWNER: ("sa propriétaire seulement", "elle ne peut tomber amoureuse que de sa propriétaire (son tempérament)"),
+    T.LOVE_NOBODY: ("l'amour n'est pour personne", "elle ne tombe amoureuse de personne (son tempérament)"),
+}
 
 #: la période des courbes
 PERIODS = (("24h", "24 h"), ("7j", "7 jours"))
@@ -94,7 +101,7 @@ def _feeling(emotion: A.Emotion, intensity: float) -> str:
 
 
 def _declared_cell(name: object, intensity: object) -> Cell:
-    """Une balise lue dans le fil : sa pastille, ou le nom brut s'il n'est pas l'une des 29."""
+    """Une balise lue dans le fil : sa pastille, ou le nom brut s'il n'est pas l'une des 30."""
     emotion = A.emotion_of(str(name))
     if emotion is None:
         return Text(str(name), kind="muted")
@@ -281,6 +288,30 @@ def _bond_cell(value: float) -> Meter:
     return Meter(value, pct_fr(value), tone="ok" if value >= 0.35 else "")
 
 
+def _love_cell(r: c.StanceReading) -> Meter:
+    """L'amour (ADR 0363) : la jauge, au ton « ok » quand elle est amoureuse."""
+    return Meter(r.love, pct_fr(r.love), tone="ok" if r.in_love else "")
+
+
+def in_love_for(since: int, now: int) -> str:
+    """Depuis combien de temps elle est amoureuse, au jour près : « 4 jours », « moins d'un jour »."""
+    days = max(0, now - since) // DAY
+    return plural(days, "jour", "jours") if days else "moins d'un jour"
+
+
+def _love_stat(frame: Frame, key: str, r: c.StanceReading, p: AffectParams) -> Stat:
+    """L'amour sur la fiche d'une personne (ADR 0363) : la jauge, depuis quand elle est amoureuse et au-delà de quoi ;
+    envers qui son tempérament ne le laisse pas naître, ce qu'il permet à la place."""
+    said = pct_fr(p.love_said)
+    if not frame.get(c.LOVE_OPEN(key)):
+        closed, why = LOVE_CLOSED.get(p.love_for, ("—", ""))
+        return Stat("amour", Text(closed, kind="muted", hint=why), sub="ce que permet son tempérament")
+    if r.in_love and r.in_love_since:
+        return Stat("amour", _love_cell(r), sub=f"amoureuse depuis {in_love_for(r.in_love_since, frame.now)} "
+                                                f"(au-delà de {said})")
+    return Stat("amour", _love_cell(r), sub=f"amoureuse au-delà de {said}")
+
+
 def _anchor_cell(r: c.StanceReading) -> Cell:
     if r.anchor is None:
         return Text("aucune", kind="muted")
@@ -295,7 +326,8 @@ def _stance_prose(frame: Frame, r: c.StanceReading, p: AffectParams) -> str:
 def _stance_row(s: AffectState, frame: Frame, person: str, p: AffectParams,
                 cw: ph.Clockwork) -> Row:
     stored = s.stances[person]
-    r = stance_reading(s, person, frame.now, p, cw)
+    loving = bool(frame.get(c.LOVE_OPEN(person)))  # fermé depuis, l'amour né avant ne compte pas (ADR 0363)
+    r = stance_reading(s, person, frame.now, p, cw, loving=loving)
     last = A.Declared.decode(stored.declared)
     who = (Ref.subject("person", person, _name(frame, person), "affect") if is_identifiable(person)
            else Text(_name(frame, person), kind="muted", hint=person))
@@ -315,9 +347,10 @@ def _stance_row(s: AffectState, frame: Frame, person: str, p: AffectParams,
     return Row((
         who,
         Text("au repos", kind="muted") if r.at_rest else A.emotion_cell(r.felt, r.felt_intensity),
-        _warmth_cell(regard(s, person, frame.now, p, cw)),
-        _hostility_cell(hostility(s, person, frame.now, p, cw)),
+        _warmth_cell(regard(s, person, frame.now, p, cw, loving=loving)),
+        _hostility_cell(hostility(s, person, frame.now, p, cw, loving=loving)),
         _bond_cell(r.bond),
+        _love_cell(r),
         _anchor_cell(r),
         A.emotion_cell(last.emotion, last.intensity) if last else Text("—", kind="muted"),
         When(stored.declared_at) if stored.declared_at else Text("—", kind="muted"),
@@ -328,6 +361,8 @@ POSTURE_COLUMNS = (Column("personne"), Column("ressentie envers elle"),
                    Column("chaleur (−1…1)", hint="ce que ses échanges ont installé : > 0 chaleureux, < 0 froid"),
                    Column("hostilité", hint="un écart déplaisant et dominant, amorti par l'attachement : la rancune"),
                    Column("attachement", hint="ce qui l'attache à cette personne (jamais négatif)"),
+                   Column("amour", hint="ce qu'elle a d'amoureux envers elle, à part de l'attachement : au-delà de "
+                                        "son seuil, elle est amoureuse (ADR 0363)"),
                    Column("ancre", hint="ce qui s'est installé", detail=True), Column("dernière balise", detail=True),
                    Column("quand", "fit"))
 
@@ -365,20 +400,21 @@ def _person_view(s: AffectState, frame: Frame, ctx: InspectContext) -> list[Bloc
                                tone="muted"))
             continue
         stored = s.stances[key]
-        r = stance_reading(s, key, frame.now, p, cw)
-        last = A.Declared.decode(stored.declared)
-        warmth = regard(s, key, frame.now, p, cw)
+        loving = bool(frame.get(c.LOVE_OPEN(key)))  # fermé depuis, l'amour né avant ne compte pas (ADR 0363)
+        r = stance_reading(s, key, frame.now, p, cw, loving=loving)
+        warmth = regard(s, key, frame.now, p, cw, loving=loving)
         blocks += [
             Stats((
                 Stat("ressentie", "au repos" if r.at_rest else A.emotion_cell(r.felt, r.felt_intensity),
                      sub="envers elle, à l'instant"),
                 Stat("chaleur", _warmth_cell(warmth), sub="ce que leurs échanges ont installé (−1…1)"),
-                Stat("hostilité", _hostility_cell(hostility(s, key, frame.now, p, cw)), sub="la rancune"),
+                Stat("hostilité", _hostility_cell(hostility(s, key, frame.now, p, cw, loving=loving)),
+                     sub="la rancune"),
                 Stat("attachement", _bond_cell(r.bond), sub="ce qui l'attache à elle"),
+                _love_stat(frame, key, r, p),
                 Stat("ancre", _anchor_cell(r),
                      sub=plural(stored.days, "jour de contact", "jours de contact") if r.anchor is not None else ""),
-                Stat("dernière balise", A.emotion_cell(last.emotion, last.intensity) if last else "—",
-                     sub=relative_fr(stored.declared_at, frame.now) if stored.declared_at else ""),
+                # six cadres au plus : sa dernière balise ouvre la frise juste dessous (ADR 0363)
             ), title="Envers elle" if key == person else f"Envers le moyen de communication {key} (avant d'être relié)"),
             Note(_stance_prose(frame, r, p) or "Rien de particulier envers cette personne."),
         ]

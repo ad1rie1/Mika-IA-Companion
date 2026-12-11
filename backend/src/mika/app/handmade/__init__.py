@@ -24,16 +24,19 @@ from mika.contracts import identity as identity_c
 from mika.contracts import presence as presence_c
 from mika.contracts import social as social_c
 from mika.faculties.affect import AFFECT
+from mika.faculties.affect.inspect import LOVE_CLOSED, in_love_for
 from mika.faculties.agency import AGENCY
+from mika.faculties.identity.faculty import people as everyone_of
 from mika.faculties.social.inspect import CLOSENESS_FR
 from mika.inspector.pages.subjects import subject_url
 from mika.inspector.ui import PREFIX, UI
 from mika.kernel.clock import DAY, HOUR, MINUTE
 from mika.kernel.frame import Frame
-from mika.kernel.inspect import Badge, Ref, Text, pct_fr
+from mika.kernel.inspect import Badge, Ref, Text, num_fr, pct_fr
 from mika.runtime.boundary import Failed, call
 from mika.vocab import affect as A
 from mika.vocab.people import is_identifiable, is_internal
+from mika.vocab.words import elided
 
 #: l'adresse courte d'une personne : elle mène à sa fiche (``person/``)
 PERSON_BASE = f"{PREFIX}/personne"
@@ -89,7 +92,7 @@ def excerpt(text: str | None, limit: int = EXCERPT) -> str:
 
 
 def emotion(name: str | None) -> A.Emotion:
-    """Une émotion par son nom ; un nom qui n'est pas l'une des 29 : le neutre."""
+    """Une émotion par son nom ; un nom qui n'est pas l'une des 30 : le neutre."""
     return A.emotion_of(name) or A.Emotion.NEUTRAL
 
 
@@ -265,7 +268,8 @@ def presences(look: Look) -> dict[str, dict[str, Any]]:
 
 def person_card(look: Look, person: str, here: dict[str, Any] | None) -> dict[str, Any]:
     """Une personne en une carte, pour elle : son nom, ce qu'elle est pour elle, ce qu'elle ressent envers elle,
-    l'attachement, et ce qui se passe entre elles en mots (en ligne, une réponse attendue, un silence, une rancune).
+    l'attachement, la chaleur, l'amour (``love_of``), et ce qui se passe entre elles en mots (en ligne, une réponse
+    attendue, un silence, une rancune).
     ``here`` : sa présence (``presences``), ou ``None``."""
     frame, now = look.frame, look.now
     closeness = frame.get(social_c.CLOSENESS(person))
@@ -298,6 +302,42 @@ def person_card(look: Look, person: str, here: dict[str, Any] | None) -> dict[st
         "closeness": CLOSENESS_FR.get(closeness, closeness), "close": closeness in (social_c.FRIEND, social_c.CLOSE),
         "owner": bool(frame.get(identity_c.IS_OWNER(person))),
         "felt": felt_of(stance), "bond": pct_fr(stance.bond), "bond_w": unit(stance.bond),
+        "regard": num_fr(stance.regard, 2, signed=True), "love": love_of(look, person, stance),
         "online": here is not None, "composing": bool(here and here["composing"]),
         "notes": notes, "last_in": contact.last_in,
     }
+
+
+# ── son amour envers quelqu'un (ADR 0363) : la console seule le montre ──
+
+
+def love_of(look: Look, person: str, stance: Any = None) -> dict[str, Any]:
+    """Son amour envers quelqu'un, lu à ses faits : la jauge (``w``, ``text``) et son seuil (``said``), si elle est
+    amoureuse et depuis combien de temps (``since``) ; s'il ne peut pas naître envers cette personne (``open`` faux),
+    ce que son tempérament permet à la place (``closed``, et pourquoi : ``why``)."""
+    frame = look.frame
+    stance = stance if stance is not None else frame.get(affect_c.STANCE(person))
+    p = affect_params(frame)
+    closed, why = LOVE_CLOSED.get(p.love_for, ("—", ""))
+    in_love = bool(stance.in_love)
+    return {"open": bool(frame.get(affect_c.LOVE_OPEN(person))), "in_love": in_love,
+            "w": unit(stance.love), "text": pct_fr(stance.love), "said": unit(p.love_said),
+            "since": in_love_for(stance.in_love_since, look.now) if in_love and stance.in_love_since else "",
+            "closed": closed, "why": why}
+
+
+def loved(look: Look) -> list[dict[str, Any]]:
+    """Ceux dont elle est amoureuse, depuis le plus longtemps d'abord : leur nom (``of`` : « d' » ou « de », devant
+    lui), leur fiche, depuis combien de temps."""
+    frame = look.frame
+    found = []
+    for person in everyone_of(frame.state("identity"), frame):
+        if not is_identifiable(person):
+            continue
+        stance = frame.get(affect_c.STANCE(person))
+        if stance.in_love:
+            name = look.name(person)
+            found.append((stance.in_love_since or look.now, {
+                "name": name, "of": elided(name, "de")[: -len(name)] if name else "de ", "href": look.href(person),
+                "since": in_love_for(stance.in_love_since, look.now) if stance.in_love_since else ""}))
+    return [x for _at, x in sorted(found, key=lambda f: f[0])]

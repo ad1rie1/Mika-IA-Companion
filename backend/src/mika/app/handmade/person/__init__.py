@@ -58,6 +58,7 @@ from mika.app.handmade import (
     span,
     unit,
 )
+from mika.app.handmade.blocks import draw, rendered
 from mika.app.handmade.blocks import tab as blocks_tab
 from mika.app.handmade.exchanges import exchanges
 from mika.app.handmade.lists import Roles, drawn, listing
@@ -129,8 +130,8 @@ def who_of(look: Look, person: str) -> Who:
 
 
 def heading(look: Look, who: Who) -> dict[str, Any]:
-    """Le haut de sa fiche, sur tous ses onglets : son nom, ce qu'elle est pour elle, depuis quand elles se
-    parlent, par où, et ce qu'elle ferait envers elle maintenant."""
+    """Le haut de sa fiche, sur tous ses onglets : son nom, ce qu'elle est pour elle (et si elle en est amoureuse),
+    depuis quand elles se parlent, par où, et ce qu'elle ferait envers elle maintenant."""
     frame, person = look.frame, who.person
     closeness = frame.get(social_c.CLOSENESS(person))
     contact = frame.get(social_c.CONTACT(person))
@@ -156,6 +157,7 @@ def heading(look: Look, who: Who) -> dict[str, Any]:
         "emotion": felt["emotion"] if felt else "neutral",
         "owner": bool(frame.get(identity_c.IS_OWNER(person))),
         "closeness": CLOSENESS_FR.get(closeness, closeness), "close": closeness in (social_c.FRIEND, social_c.CLOSE),
+        "in_love": bool(stance.in_love),  # amoureuse (ADR 0363) : sur tous ses onglets
         "online": bool(set(frame.get(presence_c.PRESENT) or ()) & set(who.handles)),
         "composing": any(frame.get(presence_c.COMPOSING(h)) for h in who.handles),
         "facts": facts,
@@ -464,6 +466,31 @@ def owned(ui: UI, key: str, blocks: Sequence[Any], query: Mapping[str, str],
         unshare=UNSHARE, csrf=getattr(forms, "csrf", ""), back=subject_url("person", key, kinds[0][0]) + "#partages"))
 
 
+# ── ce qu'elle ressent envers elle, bloc par bloc ──
+
+
+def affect(ui: UI, key: str, blocks: Sequence[Any], query: Mapping[str, str],
+           forms: Mapping[str, Any] | None = None) -> Markup | None:
+    """Le détail · Affect, bloc par bloc comme les autres détails (``blocks_tab``), l'amour à sa couleur (ADR 0363) :
+    la jauge de sa tuile, et ce que son prompt lui dit d'elle quand elle en est amoureuse — lu à ses faits, jamais au
+    ton de la vue."""
+    if not blocks:
+        return None
+    drawn = rendered(ui, blocks, query, ui.names.name_of(key))
+    in_love = bool(ui.kernel.mind.frame().get(affect_c.STANCE(key)).in_love)
+    for i, d in enumerate(drawn):
+        if d.get("t") != "stats":
+            continue
+        for item in d.get("items", []):
+            if item.get("label") == "amour" and (item.get("value") or {}).get("t") == "meter":
+                item["value"] = {**item["value"], "tone": "love"}
+        # ce que son prompt lui dit d'elle suit ses chiffres ; celui d'un moyen de communication d'avant le lien, non
+        after = drawn[i + 1] if i + 1 < len(drawn) else {}
+        if in_love and i == 0 and after.get("t") == "note" and after.get("tone") == "info":
+            after["tone"] = "love"
+    return draw(drawn, forms=forms)
+
+
 # ── la page ──
 
 #: les onglets des facultés que le cadre dessine : leur nom → ce qui les dessine (les données restent celles de la
@@ -481,7 +508,7 @@ TABS: dict[str, Callable[..., Any]] = {
                           tiles=True), "pieces"),
     "buts": drawn(Roles(title="titre", badges=("sorte", "statut"), time="ouvert"), "buts"),
     # le détail de ce que la vue d'ensemble résume : bloc par bloc, ses formulaires laissés à la console
-    "synthese": blocks_tab, "lien": blocks_tab, "devine": blocks_tab, "affect": blocks_tab, "pensees_personne": blocks_tab,
+    "synthese": blocks_tab, "lien": blocks_tab, "devine": blocks_tab, "affect": affect, "pensees_personne": blocks_tab,
 }
 
 @functools.cache

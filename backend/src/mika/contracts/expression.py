@@ -12,7 +12,7 @@ EMOTION_ANNOTATION = "emotion"
 #: envers elle, un événement grave (``vocab.reading.Reading``, sa balise ``[EN_FACE: …]``, ADR 0093). Absente : il
 #: n'a rien déclaré, rien ne se lit.
 READING_ANNOTATION = "their_feeling"
-#: Un nom hors des 29 (compté, jamais une impulsion).
+#: Un nom hors des 30 (compté, jamais une impulsion).
 UNKNOWN_EMOTION_ANNOTATION = "emotion_unknown"
 #: Clé d'annotation d'un énoncé qui pose une question (``"1"``) : on en attend la réponse.
 QUESTION_ANNOTATION = "question"

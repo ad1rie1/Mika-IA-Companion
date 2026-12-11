@@ -2,7 +2,7 @@
 
 La matrice de personnalité règle la physique de ses émotions (chaque faculté en dérive ses paramètres) ; mais c'est
 le modèle qui écrit ses mots et choisit sa balise d'émotion. Sans le lui dire, une Mika anxieuse ou tsundere aurait
-les balises et les répliques d'une Mika au milieu partout. Ses 29 mesures, chacune avec ce qu'elle veut dire chez
+les balises et les répliques d'une Mika au milieu partout. Ses mesures, chacune avec ce qu'elle veut dire chez
 elle (``told`` : « Introspection : 90 % — tu repenses longuement… », les phrases de ``self.temperament`` dans
 ``persona/voix.yaml``), ne vont pas au modèle qui parle : elles vont à celui qui **écrit son caractère** — six à
 huit phrases, à la deuxième personne, qui disent ce que ses traits font ensemble (``self.character.system``). Il lit
@@ -39,6 +39,8 @@ VERY_LOW, VERY_HIGH = 0.15, 0.85
 #: nettement marqué (0,3 ou moins, 0,7 ou plus) : ce que la console montre comme « ce qui la marque le plus »
 CLEARLY = 0.2
 _EPS = 1e-9
+#: ses choix qui se disent d'une phrase à eux (``self.temperament.trait.<choix>.<valeur>`` ; vide : ``none``)
+CHOICES = ("reaction", "defense", "love_for")
 #: les familles de la matrice et le nom de leur titre (``self.temperament.family.*``)
 FAMILIES = {T.FEEL: "feel", T.SHOW: "show", T.ACT: "act", T.OTHERS: "others", T.SELF: "self", T.BODY: "body"}
 #: ses traits dans l'ordre de la matrice (famille, puis rang dans la famille) — ses précisions mises à part
@@ -75,8 +77,9 @@ def sentence(slider: str, value: float) -> str:
 
 def told(t: T.Temperament) -> list[str]:
     """Son tempérament ligne par ligne, dans l'ordre de la matrice : le titre de chaque famille, puis chacun de ses
-    traits avec sa mesure et sa phrase, son humeur de fond, sa réaction, sa défense — chacun suivi de sa précision
-    s'il y en a une (``notes``). Ce que lit le modèle qui écrit son caractère."""
+    traits avec sa mesure et sa phrase, son humeur de fond, ses choix (sa réaction, sa défense, de qui elle peut tomber
+    amoureuse) — chacun suivi de sa précision s'il y en a une (``notes``). Ce que lit le modèle qui écrit son
+    caractère."""
     out: list[str] = []
     family = ""
     for field in _FIELDS:
@@ -87,7 +90,7 @@ def told(t: T.Temperament) -> list[str]:
         value = getattr(t, key)
         if key == "background":
             line = phrase("self.temperament.background", feeling=FR[value])
-        elif key in ("reaction", "defense"):
+        elif key in CHOICES:
             line = phrase(f"self.temperament.trait.{key}.{value or 'none'}")
         else:
             line = phrase("self.temperament.line", name=phrase(f"self.temperament.name.{key}"),

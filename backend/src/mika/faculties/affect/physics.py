@@ -19,7 +19,8 @@ relation a installé, mesuré depuis son repos *moyen sur 24 h* (jamais depuis
 l'heure qu'il est), qui guérit exponentiellement — lentement si elle est
 chaleureuse, d'autant plus lentement qu'une hostilité s'est répétée. Un
 **attachement** (``bond``), plus lent encore, naît des déclarations
-chaleureuses et empathiques ; il ne devient jamais négatif.
+chaleureuses et empathiques ; il ne devient jamais négatif. L'**amour** (``love``, ADR 0363) est à part : il ne
+naît que de ce qu'elle se dit amoureuse envers la personne, ne baisse pas d'une dispute, s'éteint lentement.
 
 Une impulsion vise un point du **rayon** qui va du repos vers l'ancre de
 l'émotion (``lerp(repos, ancre, intensité)``) : depuis un repos déjà positif,
@@ -49,8 +50,8 @@ RECENT_IMPULSES = 8
 MARKS = 8
 
 #: Ce qu'elle déclare envers quelqu'un et qui l'attache à lui : de la chaleur…
-WARM = frozenset({Emotion.HAPPY, Emotion.EXCITED, Emotion.LOVE, Emotion.PROUD, Emotion.GRATEFUL, Emotion.PLAYFUL,
-                  Emotion.AMUSED, Emotion.HOPEFUL, Emotion.RELIEVED})
+WARM = frozenset({Emotion.HAPPY, Emotion.EXCITED, Emotion.LOVE, Emotion.IN_LOVE, Emotion.PROUD, Emotion.GRATEFUL,
+                  Emotion.PLAYFUL, Emotion.AMUSED, Emotion.HOPEFUL, Emotion.RELIEVED})
 #: … ou de l'empathie : être triste *avec* quelqu'un rapproche, et se fond vers
 #: un point tendre plutôt que vers sa propre ancre.
 EMPATHIC = frozenset({Emotion.SAD, Emotion.LONELY, Emotion.ANXIOUS, Emotion.SCARED, Emotion.MELANCHOLIC,
@@ -71,7 +72,8 @@ REACTION_FAMILIES: Mapping[str, tuple[Emotion, ...]] = {
 }
 WITHDRAWAL, FEAR = "withdrawal", "fear"
 #: Ce qu'on la surprend à ressentir quand on la touche (un compliment, un merci) : sa tendresse.
-TENDER = frozenset({Emotion.LOVE, Emotion.GRATEFUL, Emotion.EMBARRASSED, Emotion.HAPPY, Emotion.PROUD})
+TENDER = frozenset({Emotion.LOVE, Emotion.IN_LOVE, Emotion.GRATEFUL, Emotion.EMBARRASSED, Emotion.HAPPY,
+                    Emotion.PROUD})
 #: Ce que montre son visage quand on la prend en flagrant délit de tendresse (``Temperament.defense``) : (émotion
 #: montrée, part de l'intensité déclarée) — ``None`` : sa tendresse elle-même. Ce qu'elle ressent ne change pas.
 DEFENSE_FACE: Mapping[str, tuple[tuple[Emotion | None, float], ...]] = {
@@ -125,6 +127,11 @@ class Stance:
     #: ce que la relation a installé, mesuré depuis son repos moyen ; valable à ``rest.at``
     anchor: Vec3 | None = None
     bond: float = 0.0  # valable à ``rest.at``
+    love: float = 0.0  # l'amour (ADR 0363), valable à ``rest.at``
+    #: l'instant où l'amour a passé ``love_said`` (0 : elle n'est pas amoureuse) ; remis à zéro quand il retombe
+    in_love_since: int = 0
+    love_day: int = 0  # le dernier jour (ordinal local) où un élan a nourri l'amour
+    love_today: int = 0  # les élans qui l'ont nourri ce jour-là (``LOVE_SAME_DAY``)
     hostile: int = 0  # déclarations hostiles fondues (allongent la guérison)
     days: int = 0  # jours distincts où elle lui a déclaré quelque chose
     last_day: int = 0  # le dernier de ces jours (ordinal local)
@@ -352,6 +359,31 @@ def bond_at(bond: float, dt_us: int, p: AffectParams) -> float:
     return bond * math.exp(-math.log(2.0) * dt_us / max(1, p.bond_half_life_us))
 
 
+def love_at(love: float, dt_us: int, p: AffectParams) -> float:
+    """L'amour après ``dt_us`` sans nouvel élan : il s'éteint lentement (``love_half_life_us``)."""
+    if love <= 0 or dt_us <= 0:
+        return max(0.0, love)
+    return love * math.exp(-math.log(2.0) * dt_us / max(1, p.love_half_life_us))
+
+
+def in_love_share(love: float, p: AffectParams) -> float:
+    """Ce qu'elle a d'amoureuse : 0 en deçà de ``love_said`` (elle ne l'est pas), l'amour lui-même au-delà — tomber
+    amoureuse se sent d'un coup. Ce que l'amour fait à sa chaleur, à sa rancune et à ce que la personne compte."""
+    if love < p.love_said:
+        return 0.0
+    return max(0.0, min(1.0, love))
+
+
+#: Ce que compte chaque nouvel élan amoureux d'un même jour, rapporté au précédent (ADR 0363) : des élans de jours
+#: distincts font l'amour, pas une soirée — une soirée entière ne vaut guère plus de deux élans.
+LOVE_SAME_DAY = 0.5
+
+
+def in_love_facet(declared: Declared) -> float:
+    """La facette amoureuse de ce qu'elle a déclaré (0 : aucune), la plus forte ou non (ADR 0363)."""
+    return max((x for e, x in declared.all if e == Emotion.IN_LOVE.value), default=0.0)
+
+
 def new_stance(t: int, p: AffectParams, cw: Clockwork) -> Stance:
     """Une posture neuve commence au repos, pas à l'origine."""
     return Stance(Osc(common_home(t, p, cw), A.ORIGIN, t))
@@ -367,7 +399,9 @@ def advance_stance(st: Stance, t: int, p: AffectParams, cw: Clockwork) -> Stance
     rest = _follow(oscillator, st.rest, t, p, cw, SETTLED_TAUS * p.person.tau_s, offset,
                    heal_rate(st.anchor, st.hostile, p))
     gap, vel = propagate(oscillator, st.gap, st.gap_velocity, A.ORIGIN, dt_us / 1e6)
+    love = love_at(st.love, dt_us, p)
     return replace(st, rest=rest, gap=gap, gap_velocity=vel, anchor=anchor, bond=bond_at(st.bond, dt_us, p),
+                   love=love, in_love_since=st.in_love_since if love >= p.love_said else 0,
                    hostile=st.hostile if anchor is not None else 0)
 
 
@@ -415,13 +449,20 @@ def fold_point(declared: Declared, current: Vec3, ref: Vec3, p: AffectParams, hu
         return blend(ref, declared.all)
     if declared.emotion in EMPATHIC:
         return A.lerp(current, A.ANCHORS[Emotion.LOVE], p.empathy_tenderness * declared.intensity)
-    return A.lerp(ref, A.ANCHORS[declared.emotion], declared.intensity)
+    # ce qui ne se nomme que déclaré tire l'ancre comme il sort (ADR 0363) : des élans amoureux installent de la
+    # tendresse, que l'ancre relue ne prenne pas pour de la reconnaissance
+    return A.lerp(ref, A.ANCHORS[A.OUTWARD.get(declared.emotion, declared.emotion)], declared.intensity)
 
 
-def fold(st: Stance, declared: Declared, at: int, day: int, ref: Vec3, p: AffectParams, hurt: bool = False) -> Stance:
+def fold(st: Stance, declared: Declared, at: int, day: int, ref: Vec3, p: AffectParams, hurt: bool = False,
+         love_room: float = 0.0, love_cap: float = 1.0) -> Stance:
     """Une déclaration envers une personne identifiable : l'ancre s'en
     rapproche, l'attachement en naît s'il y a de la chaleur ou de l'empathie — jamais de mots qui la blessent
-    (``hurt``) : ni tendresse ni attachement, et une facette hostile nette compte comme une hostilité."""
+    (``hurt``) : ni tendresse ni attachement, et une facette hostile nette compte comme une hostilité. L'amour
+    (ADR 0363) naît de sa seule facette amoureuse, jamais blessée, dans la place que lui laisse ``love_room`` (0 :
+    aucune — envers qui elle ne peut pas tomber amoureuse ; moins quand elle en aime déjà une autre), chaque élan
+    d'un même jour comptant moins que le précédent (``LOVE_SAME_DAY``), sans dépasser ``love_cap`` (fidèle, juste
+    sous le seuil tant qu'elle en aime une autre) — ce qu'il avait déjà atteint reste."""
     days, last_day = (st.days + 1, day) if day != st.last_day else (st.days, st.last_day)
     st = replace(st, days=days, last_day=last_day)
     current = ref if st.anchor is None else A.add(ref, st.anchor)
@@ -431,22 +472,33 @@ def fold(st: Stance, declared: Declared, at: int, day: int, ref: Vec3, p: Affect
     bond = st.bond
     if not hurt and (declared.emotion in WARM or declared.emotion in EMPATHIC):
         bond = min(1.0, bond + p.bond_step * declared.intensity * (1.0 - bond))
+    love, since = st.love, st.in_love_since if st.love >= p.love_said else 0
+    love_day, love_today = st.love_day, st.love_today
+    room = max(0.0, min(1.0, love_room))
+    facet = in_love_facet(declared)
+    if not hurt and room > 0 and facet > 0:
+        love_today = love_today + 1 if love_day == day else 1
+        love_day = day
+        grown = love + p.love_step * facet * (1.0 - love) * room * LOVE_SAME_DAY ** (love_today - 1)
+        love = min(1.0, max(love, min(love_cap, grown)))
+        if love >= p.love_said and not since:
+            since = at  # elle vient de tomber amoureuse
     hostile_now = declared.emotion in HOSTILE or (
         hurt and any(Emotion(e) in HOSTILE and x >= HOSTILE_FACET for e, x in declared.all))
     hostile = st.hostile + (1 if hostile_now else 0)
-    return replace(st, anchor=None if A.norm(anchor) < HEALED_NORM else anchor, bond=bond, hostile=hostile,
-                   folded_at=at)
+    return replace(st, anchor=None if A.norm(anchor) < HEALED_NORM else anchor, bond=bond, love=love,
+                   in_love_since=since, love_day=love_day, love_today=love_today, hostile=hostile, folded_at=at)
 
 
-def regard_of(anchor: Vec3 | None, bond: float, ref: Vec3, p: AffectParams) -> float:
+def regard_of(anchor: Vec3 | None, bond: float, ref: Vec3, p: AffectParams, love: float = 0.0) -> float:
     """Ce que la relation a installé, signé, dans [−1, 1] : la part du chemin du
-    plaisir moyen vers le plaisir maximal (ou minimal), plus l'attachement."""
+    plaisir moyen vers le plaisir maximal (ou minimal), plus l'attachement, plus ce qu'elle a d'amoureuse."""
     part = 0.0
     if anchor is not None:
         delta = anchor[0]
         span = (1.0 - ref[0]) if delta >= 0 else (1.0 + ref[0])
         part = delta / max(1e-6, span)
-    return max(-1.0, min(1.0, part + p.bond_regard * bond))
+    return max(-1.0, min(1.0, part + p.bond_regard * bond + p.love_regard * in_love_share(love, p)))
 
 
 def raw_hostility(anchor: Vec3 | None, ref: Vec3, p: AffectParams) -> float:
@@ -458,10 +510,12 @@ def raw_hostility(anchor: Vec3 | None, ref: Vec3, p: AffectParams) -> float:
     return max(0.0, min(1.0, displeasure * dominance))
 
 
-def hostility_of(anchor: Vec3 | None, bond: float, wary_until: int, now: int, ref: Vec3, p: AffectParams) -> float:
-    """La rancune : amortie par l'attachement, jamais sous la méfiance plancher
+def hostility_of(anchor: Vec3 | None, bond: float, wary_until: int, now: int, ref: Vec3, p: AffectParams,
+                 love: float = 0.0) -> float:
+    """La rancune : amortie par l'attachement et par ce qu'elle a d'amoureuse, jamais sous la méfiance plancher
     qu'une inconnue très hostile laisse quelques jours."""
-    value = raw_hostility(anchor, ref, p) * (1.0 - p.bond_damping * max(0.0, min(1.0, bond)))
+    value = raw_hostility(anchor, ref, p) * (1.0 - p.bond_damping * max(0.0, min(1.0, bond))) \
+        * (1.0 - p.love_damping * in_love_share(love, p))
     if now < wary_until:
         value = max(value, p.wary_floor)
     return max(0.0, min(1.0, value))
@@ -471,6 +525,11 @@ def relation_at(st: Stance, now: int, p: AffectParams) -> tuple[Vec3 | None, flo
     """L'ancre et l'attachement à l'instant (sans propager les oscillateurs)."""
     dt = max(0, now - st.at)
     return heal(st.anchor, st.hostile, dt, p), bond_at(st.bond, dt, p)
+
+
+def love_joined(stances: Sequence[Stance], now: int, p: AffectParams) -> float:
+    """L'amour envers une personne à l'instant, toutes ses adresses réunies : le plus fort (comme l'attachement)."""
+    return max((love_at(st.love, max(0, now - st.at), p) for st in stances), default=0.0)
 
 
 # ── Une personne, plusieurs adresses ──────────────────────────────────────
@@ -491,14 +550,16 @@ def joined(stances: Sequence[Stance]) -> Stance:
     """Une même personne parlée sous plusieurs adresses (reliées depuis à elle) : une seule posture — une adresse
     reliée n'emporte pas ce qu'elle avait vécu avec elle. Toutes avancées au même instant. Le moment (la position, sa
     dernière balise) est celui de l'adresse à qui elle a déclaré quelque chose en dernier ; ce que la relation a
-    installé se réunit : l'ancre au poids des jours, l'attachement le plus fort, la méfiance qui dure le plus, les
-    excuses les plus récentes."""
+    installé se réunit : l'ancre au poids des jours, l'attachement et l'amour les plus forts, la méfiance qui dure
+    le plus, les excuses les plus récentes."""
     if len(stances) == 1:
         return stances[0]
     latest = max(stances, key=lambda st: (st.declared_at, st.folded_at, st.days))
     recent = tuple(sorted({x for st in stances for x in st.recent}))[-RECENT_IMPULSES:]
     return replace(latest, anchor=joined_anchor([(st.anchor, st.days) for st in stances]),
-                   bond=max(st.bond for st in stances), hostile=sum(st.hostile for st in stances),
+                   bond=max(st.bond for st in stances), love=max(st.love for st in stances),
+                   in_love_since=min((st.in_love_since for st in stances if st.in_love_since), default=0),
+                   hostile=sum(st.hostile for st in stances),
                    days=sum(st.days for st in stances), last_day=max(st.last_day for st in stances),
                    wary_until=max(st.wary_until for st in stances),
                    apologized_at=max(st.apologized_at for st in stances), recent=recent,

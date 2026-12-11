@@ -5,11 +5,11 @@ humeur de fond, sa réaction, sa défense et ses précisions ; son chronotype et
 (``profile_of``). La page le choisit donc ici : ``?profil=<clé>`` pré-remplit le formulaire sans rien enregistrer
 (``SettingsSection.prefill``) ; on ajuste, on regarde l'effet, on enregistre une fois.
 
-La forme : tous ses curseurs (les 28 du caractère et son chronotype), rangés par famille dans l'ordre du formulaire,
+La forme : tous ses curseurs (les 30 du caractère et son chronotype), rangés par famille dans l'ordre du formulaire,
 chaque famille un secteur nommé (chacun de ses 18 profils s'y reconnaît, sa silhouette à côté de son nom). La forme en
 place est grise en pointillé quand un profil est proposé, la proposée pleine, dans la couleur d'accent ; chaque sommet
-dit sa valeur dans une bulle, ses traits les plus marqués se disent à côté en mots, et ses trois choix (humeur de fond,
-quand on la blesse, quand on la touche) en clair.
+dit sa valeur dans une bulle, ses traits les plus marqués se disent à côté en mots, et ses quatre choix (humeur de
+fond, quand on la blesse, quand on la touche, de qui elle tombe amoureuse — ADR 0363) en clair.
 """
 
 from __future__ import annotations
@@ -30,6 +30,7 @@ from mika.kernel import forms
 from mika.vocab.affect import FR
 from mika.vocab.temperament import (
     DEFENSES,
+    LOVES_FOR,
     NOTE_KEYS,
     PERSONALITY,
     PROFILES,
@@ -52,7 +53,8 @@ FAMILIES = tuple((group, tuple(i for i, f in enumerate(_SLIDERS) if f.group == g
                  for group in dict.fromkeys(f.group for f in _SLIDERS))
 #: les noms courts des axes et des familles sur la figure (la bulle et le formulaire gardent les longs)
 SHORT = {"mask": "Masque", "attachment": "Attachement", "stability": "Liens stables", "trust": "Confiance",
-         "devotion": "Sa propriétaire", "fragility": "Estime fragile", "admiration": "Admiration",
+         "devotion": "Sa propriétaire", "romance": "Élans amoureux", "fidelity": "Fidélité",
+         "fragility": "Estime fragile", "admiration": "Admiration",
          "Ce qu'elle fait de ses émotions": "Ce qu'elle en fait", "Son corps et son élan": "Son corps, son élan"}
 #: le rayon de la grande forme, celui d'une vignette ; où commencent les noms des axes, où passent ceux des familles
 RADIUS, SMALL = 150.0, 20.0
@@ -128,16 +130,16 @@ def view(shown: Temperament, before: Temperament | None = None) -> dict[str, Any
             "points": points, "marked": ", ".join(marked(shown)), "choices": choices(shown, before)}
 
 
-#: ses trois choix qui ne sont pas des curseurs (leur nom est celui du formulaire)
-CHOICES = ("background", "reaction", "defense")
+#: ses quatre choix qui ne sont pas des curseurs (leur nom est celui du formulaire)
+CHOICES = ("background", "reaction", "defense", "love_for")
 
 
 def choices(shown: Temperament, before: Temperament | None = None) -> list[str]:
-    """Ses trois choix, en clair, dans l'ordre de ``CHOICES`` ; ce qu'ils étaient, quand un profil les change."""
-    reactions, defenses = dict(REACTIONS), dict(DEFENSES)
+    """Ses quatre choix, en clair, dans l'ordre de ``CHOICES`` ; ce qu'ils étaient, quand un profil les change."""
+    reactions, defenses, loves = dict(REACTIONS), dict(DEFENSES), dict(LOVES_FOR)
     said = []
     for of in (lambda t: FR[t.background], lambda t: reactions.get(t.reaction, t.reaction),
-               lambda t: defenses.get(t.defense, t.defense)):
+               lambda t: defenses.get(t.defense, t.defense), lambda t: loves.get(t.love_for, t.love_for)):
         now = of(shown)
         was = of(before) if before is not None else now
         said.append(now + (f" (aujourd'hui {was})" if was != now else ""))
@@ -192,7 +194,7 @@ def figure(current: Temperament, proposed: Temperament | None = None) -> dict[st
 
 
 def marked(t: Temperament, limit: int = 6) -> list[str]:
-    """Ses traits les plus marqués, des 28 curseurs du caractère, en mots : « à fleur de peau (réactivité 0,8) »."""
+    """Ses traits les plus marqués, des 30 curseurs du caractère, en mots : « à fleur de peau (réactivité 0,8) »."""
     sliders = _sliders()
     far = sorted(((abs(float(getattr(t, s)) - 0.5), s) for s in PERSONALITY), reverse=True)
     out = []
@@ -214,6 +216,8 @@ def _sets(key: str) -> str:
         moved.append(f"blessée : {dict(REACTIONS)[p.reaction]}")
     if p.defense:
         moved.append(f"touchée : {dict(DEFENSES)[p.defense]}")
+    if p.love_for != Temperament.model_fields["love_for"].default:
+        moved.append(f"amoureuse de : {dict(LOVES_FOR)[p.love_for]}")
     return " · ".join(moved) or "5 partout"
 
 

@@ -155,6 +155,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0160 — Sa journée, ce sont ses vraies activités
 - 0227 — Le corps dit l'instant de son sommeil paradoxal et la fin d'une nuit coupée
 - 0283 — Ce qui la marque se lit sur l'échelle que sa voix emploie
+- 0363 — Tendre n'est pas amoureuse : l'amour a sa mesure, réglée par son tempérament, vue de la console seule
 - 0366 — Ce qu'elle lit pour quelqu'un reste une tâche ; sa fierté vient de ce qui compte
 
 ## Buts, projets, Forge et atelier

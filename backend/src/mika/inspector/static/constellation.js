@@ -56,7 +56,7 @@
   const NATURE = { claim: 'affirmation', opinion: 'opinion', preference: 'goût', hypothesis: 'hypothèse', prediction: 'prévision' };
   const FORMER = new Set(['superseded', 'merged', 'joined']);
   const EMOTIONS = {
-    neutral: '#9aa3b2', happy: '#4ce08c', excited: '#ff9b3d', love: '#ff5fa2', proud: '#ffc93c', grateful: '#8be05a',
+    neutral: '#9aa3b2', happy: '#4ce08c', excited: '#ff9b3d', love: '#ff5fa2', in_love: '#ff6b5e', proud: '#ffc93c', grateful: '#8be05a',
     playful: '#ffad5a', amused: '#ffe066', hopeful: '#45d6f0', relieved: '#5fe3b0', sad: '#5b84ff', angry: '#ff4b3e',
     scared: '#b07cff', disgusted: '#9acd32', frustrated: '#ff7043', lonely: '#7f8cff', anxious: '#c9a0ff', bored: '#8c97a8',
     jealous: '#6ccf6c', surprised: '#ffe14d', thinking: '#62b6ff', confused: '#d1a6ff', embarrassed: '#ff8fb1',

@@ -1,8 +1,12 @@
-{# Les macros des pages dessinées à la main (app/handmade) : une jauge, des noms en liens, une carte dont la
+{# Les macros des pages dessinées à la main (app/handmade) : une jauge (celle de l'amour, son seuil marqué), des noms en liens, une carte dont la
    lecture a échoué ; son humeur en mots et le mélange de ce qu'elle ressent, sa journée en chiffres (l'accueil et
    « En ce moment »). Aucun style en ligne (CSP) : une longueur est un attribut SVG. #}
 {% macro bar(w, cls="") -%}
 <svg class="now-bar {{ cls }}" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><line class="track" x1="0" x2="100" y1="3" y2="3" vector-effect="non-scaling-stroke"/>{% if w > 0 %}<line class="fill" x1="0" x2="{{ w }}" y1="3" y2="3" vector-effect="non-scaling-stroke"/>{% endif %}</svg>
+{%- endmacro %}
+{# l'amour envers quelqu'un (ADR 0363, ``love_of``) : sa jauge, et le trait de son seuil — au-delà, elle est amoureuse #}
+{% macro love_bar(l) -%}
+<svg class="now-bar love" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><line class="track" x1="0" x2="100" y1="3" y2="3" vector-effect="non-scaling-stroke"/>{% if l.w > 0 %}<line class="fill" x1="0" x2="{{ l.w }}" y1="3" y2="3" vector-effect="non-scaling-stroke"/>{% endif %}<line class="seuil" x1="{{ l.said }}" x2="{{ l.said }}" y1="-2" y2="8" vector-effect="non-scaling-stroke"/></svg>
 {%- endmacro %}
 {% macro people(list) -%}
 {% for p in list %}{% if p.href %}<a href="{{ p.href }}">{{ p.name }}</a>{% else %}{{ p.name }}{% endif %}{{ ", " if not loop.last }}{% endfor %}

@@ -37,7 +37,7 @@ from mika.plugins.email import (
 from mika.ports.llm import LLMRequest, Message, json_object
 from mika.ports.preprocess import cite, inert
 from mika.vocab.access import SELF
-from mika.vocab.affect import Emotion, felt_schema, named_feeling
+from mika.vocab.affect import FELT_NAMES, felt_schema, named_feeling
 from mika.vocab.episodes import Kind
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
@@ -55,7 +55,7 @@ def triage_system(name: str, persona: str, *, owner: str = "", own: bool = True)
         phrase("email.triage.intro", owner=owner, name=name)
     return phrase("email.triage.system", intro=intro, name=name,
                   reading="" if own else phrase("email.triage.reading", owner=owner),
-                  names=", ".join(e.value for e in Emotion if e is not Emotion.NEUTRAL)) + "\n\n" + phrase(
+                  names=", ".join(FELT_NAMES)) + "\n\n" + phrase(
         "self.portrayed.intro", name=name, persona=persona)
 
 

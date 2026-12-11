@@ -17,6 +17,8 @@ import argparse
 import asyncio
 from pathlib import Path
 
+import pytest
+
 from mika.app.cli.common import with_settings
 from mika.app.cli.sim import profile_command
 from mika.app.composition import faculties
@@ -27,6 +29,7 @@ from mika.contracts import needs as needs_c
 from mika.contracts import self_ as self_c
 from mika.contracts import social as social_c
 from mika.faculties.affect import overflow_evidence
+from mika.faculties.affect import physics as ph
 from mika.faculties.social.initiative import _arrivals
 from mika.kernel import forms
 from mika.kernel.clock import DAY, HOUR, MINUTE, US
@@ -529,6 +532,85 @@ def test_devotion_what_her_owner_says_to_her_moves_her_more_than_a_close_friend(
         assert owner[0] > close[0] and owner[1] > close[1], name  # humeur et posture
     assert got["devouee", "proprietaire"][0] > got["milieu", "proprietaire"][0]
     assert abs(got["devouee", "proche"][0] - got["milieu", "proche"][0]) < 1e-9
+
+
+#: une déclaration amoureuse franche, répétée de minute en minute (au-delà de l'intervalle de fonte) ; le sens de ses
+#: curseurs se lit sur une soirée, où chaque élan compte pleinement (``same_day`` : ``test_love`` garde le rythme des
+#: jours, ADR 0363)
+IN_LOVE_TURNS = 18
+
+
+@pytest.fixture
+def same_day(monkeypatch):  # type: ignore[no-untyped-def]
+    monkeypatch.setattr(ph, "LOVE_SAME_DAY", 1.0)
+
+
+async def _in_love_with(kernel, voice, handle: str, n: int = IN_LOVE_TURNS) -> None:  # type: ignore[no-untyped-def]
+    for _ in range(n):
+        await say(kernel, voice, handle, "[EMOTION: in_love 0.9]")
+        await wait(60)
+
+
+def _love_toward(kernel, handle: str) -> tuple[float, bool, float]:  # type: ignore[no-untyped-def]
+    """L'amour envers la personne, si elle en est amoureuse, et ce que la personne compte pour elle."""
+    return (fact(kernel, affect_c.LOVE(handle)), fact(kernel, affect_c.STANCE(handle)).in_love,
+            fact(kernel, social_c.WEIGHT(handle)))
+
+
+def test_romance_she_falls_for_her_owner_fast_or_hardly_and_she_counts_more(tmp_path, same_day):
+    """Les mêmes élans amoureux envers sa propriétaire (ADR 0363) : la yandere en tombe amoureuse — « Tu es
+    amoureuse » au prompt, et sa propriétaire compte davantage —, la psychopathe à peine."""
+    async def scenario(kernel, voice):  # type: ignore[no-untyped-def]
+        await connect(kernel, "user_1", "Adrien", operator=True)
+        before = fact(kernel, social_c.WEIGHT("user_1"))
+        await _in_love_with(kernel, voice, "user_1")
+        await say(kernel, voice, "user_1")
+        return (*_love_toward(kernel, "user_1"), before, fact(kernel, affect_c.STANCE("user_1")).in_love_since,
+                voice.prompts[-1])
+
+    got = each(tmp_path, {"yandere": profile("yandere"), "psychopathe": profile("psychopathe")}, scenario)
+    love, in_love, weight, before, since, prompt = got["yandere"]
+    assert in_love and since > 0 and weight > before
+    assert "Tu es amoureuse de" in prompt
+    love_p, in_love_p, weight_p, before_p, since_p, prompt_p = got["psychopathe"]
+    assert 0 < love_p < love / 3 and not in_love_p and since_p == 0 and weight_p == before_p
+    assert "Tu es amoureuse" not in prompt_p
+
+
+def test_love_for_by_default_only_her_owner_and_never_with_nobody(tmp_path, same_day):
+    """« Tombe amoureuse de » : par défaut sa propriétaire seulement — envers une amie, ce qu'elle ressent d'amoureux
+    passe sans rester ; « n'importe qui » l'ouvre à elle ; « personne » le ferme à toutes."""
+    async def scenario(kernel, voice):  # type: ignore[no-untyped-def]
+        await connect(kernel, "user_1", "Adrien", operator=True)
+        await connect(kernel, "user_2", "Alice")
+        await _in_love_with(kernel, voice, "user_2", n=6)
+        return (fact(kernel, affect_c.LOVE("user_2")), fact(kernel, affect_c.LOVE_OPEN("user_2")),
+                fact(kernel, affect_c.LOVE_OPEN("user_1")))
+
+    fast = {"romance": T.HIGHEST}
+    got = each(tmp_path, {"defaut": T.Temperament(**fast), "tous": T.Temperament(love_for=T.LOVE_ANYONE, **fast),
+                          "personne": T.Temperament(love_for=T.LOVE_NOBODY, **fast)}, scenario)
+    assert got["defaut"] == (0.0, False, True)
+    assert got["tous"][0] > 0 and got["tous"][1:] == (True, True)
+    assert got["personne"] == (0.0, False, False)
+
+
+def test_fidelity_loving_one_slows_loving_another(tmp_path, same_day):
+    """Amoureuse de sa propriétaire, puis les mêmes élans envers une autre (« n'importe qui ») : fidèle, l'amour
+    envers l'autre naît bien plus lentement ; volage, presque aussi vite que le premier."""
+    async def scenario(kernel, voice):  # type: ignore[no-untyped-def]
+        await connect(kernel, "user_1", "Adrien", operator=True)
+        await connect(kernel, "user_2", "Alice")
+        await _in_love_with(kernel, voice, "user_1")
+        first = fact(kernel, affect_c.LOVE("user_1"))
+        await _in_love_with(kernel, voice, "user_2", n=6)
+        return first, fact(kernel, affect_c.LOVE("user_2"))
+
+    base = {"romance": T.HIGHEST, "love_for": T.LOVE_ANYONE}
+    got = each(tmp_path, {"fidele": T.Temperament(fidelity=T.HIGHEST, **base),
+                          "volage": T.Temperament(fidelity=T.LOWEST, **base)}, scenario)
+    assert got["fidele"][0] >= 0.5 and got["volage"][0] >= 0.5  # amoureuse de la première
+    assert got["volage"][1] > 1.5 * got["fidele"][1] > 0
 
 
 # ── elle-même ─────────────────────────────────────────────────────────────

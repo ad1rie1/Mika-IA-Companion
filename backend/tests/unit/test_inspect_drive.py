@@ -410,10 +410,11 @@ def test_the_person_tab_speaks_only_of_that_person(tmp_path):
     alice_replies = [e.title for e in alice_tags if e.meta.startswith("en répondant")]
     bruno_replies = [e.title for e in bruno_tags if e.meta.startswith("en répondant")]
     assert len(alice_replies) == 4 and all("en colère" in t for t in alice_replies)
-    assert len(bruno_replies) == 4 and all("amoureuse" in t for t in bruno_replies)
-    assert stat(alice, "ressentie").value.key in ANGER and stat(alice, "dernière balise").value.key == "angry"
+    assert len(bruno_replies) == 4 and all("tendre" in t for t in bruno_replies)
+    # sa dernière balise ouvre la frise (six cadres au plus, ADR 0363)
+    assert stat(alice, "ressentie").value.key in ANGER and "en colère" in alice_tags[0].title
     assert _num(stat(alice, "chaleur").value.text) < 0 < _num(stat(bruno, "chaleur").value.text)
-    assert stat(bruno, "dernière balise").value.key == "love"
+    assert "tendre" in bruno_tags[0].title
     assert "Aucune posture" in flat(stranger) and "elle ne lui a encore rien déclaré" in flat(stranger)
     assert nobody[0].text == "Cette vue se lit sur la fiche d'une personne."
 
@@ -451,9 +452,9 @@ def test_a_moment_reads_relative_and_never_frozen_in_a_text(tmp_path):
     assert isinstance(field(mood, "dernière mise à jour"), When)
     assert isinstance(field(shown[("affect", "postures")], "dernier mouvement"), When)
     assert "Alice" in stat(mood, "dernière balise").sub
-    for blocks in (mood, shown[("affect", "affect")]):  # l'humeur, et la fiche d'Alice
-        sub = stat(blocks, "dernière balise").sub
-        assert sub.startswith(("il y a ", "à l'instant")), sub
+    sub = stat(mood, "dernière balise").sub  # la fiche d'Alice l'ouvre dans sa frise, datée par l'entrée (ADR 0363)
+    assert sub.startswith(("il y a ", "à l'instant")), sub
+    assert timeline(shown[("affect", "affect")], "Ses dernières balises envers elle").entries[0].at > 0
 
 
 # ── Le corps : la nuit ────────────────────────────────────────────────────

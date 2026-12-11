@@ -14,10 +14,11 @@ from pydantic import BaseModel, ConfigDict
 from mika.kernel.clock import DAY, HOUR, MINUTE
 from mika.kernel.dynamics import Oscillator
 from mika.kernel.forms import Knob
-from mika.vocab.affect import ANCHORS, FR, Emotion
-from mika.vocab.temperament import DEFENSES, REACTIONS, Temperament, around, geometric, lerp, shift
+from mika.vocab.affect import ANCHORS, DECLARED_ONLY, FR, Emotion
+from mika.vocab.temperament import DEFENSES, LOVES_FOR, REACTIONS, Temperament, around, geometric, lerp, shift
 
-_MOODS = tuple(sorted(((e.value, FR[e]) for e in Emotion), key=lambda m: m[1]))
+#: les humeurs de fond possibles : jamais « amoureuse », qui ne se dit que déclarée (ADR 0363)
+_MOODS = tuple(sorted(((e.value, FR[e]) for e in Emotion if e not in DECLARED_ONLY), key=lambda m: m[1]))
 
 
 class Osc(BaseModel):
@@ -99,6 +100,12 @@ def physics_of(t: Temperament) -> dict[str, Any]:
         "jealous_weight": around(t.jealousy, 1.0, 2.5),
         "stranger_shown": round(1.0 - 1.6 * max(0.0, 0.5 - t.mask), 4),
         "tender_shown": round(1.0 - 1.6 * max(0.0, t.mask - 0.5), 4),
+        # l'amour (ADR 0363) : son cœur d'artichaut règle la vitesse à laquelle il naît ; sa fidélité, combien
+        # d'autres il laisse naître à côté et combien de temps il dure sans nouvel élan
+        "love_step": around(t.romance, 0.02, 3.0),
+        "love_exclusivity": shift(t.fidelity, 0.5, 0.5),
+        "love_half_life_us": round(around(t.fidelity, 90 * DAY, 3.0)),
+        "love_for": t.love_for,
     }
 
 
@@ -368,6 +375,40 @@ class AffectParams(BaseModel):
     bond_said: Annotated[float, Knob(
         label="Attachement : « tu tiens à elle »", group="L'histoire d'une relation", lo=0, hi=1, step=0.05,
         help="Au-delà de cet attachement, le prompt lui dit qu'elle tient à cette personne.")] = 0.35
+    # ── l'amour (ADR 0363) ──
+    love_for: Annotated[str, Knob(
+        label="Tombe amoureuse de", group="L'amour", choices=LOVES_FOR,
+        help="Envers qui l'amour peut naître : personne, sa propriétaire seulement, n'importe qui. Envers les "
+             "autres, ce qu'elle ressent d'amoureux passe sans rester. Vient du tempérament.")] = "owner"
+    love_step: Annotated[float, Knob(
+        label="Amour : pas", group="L'amour", lo=0, hi=0.2, step=0.005,
+        help="Chaque fois qu'elle se dit amoureuse envers quelqu'un (sa facette « amoureuse », la plus forte ou non), "
+             "l'amour grandit de ce pas × intensité × ce qui reste à gagner — jamais en répondant à des mots qui la "
+             "blessent, pas plus d'une fois par intervalle de fonte, et chaque élan d'un même jour compte moitié moins "
+             "que le précédent : des jours font l'amour, pas une soirée. Dérivé du cœur d'artichaut.")] = _DEFAULTS[
+        "love_step"]
+    love_said: Annotated[float, Knob(
+        label="Amour : « tu es amoureuse »", group="L'amour", lo=0.05, hi=0.95, step=0.05,
+        help="Au-delà de cet amour, elle est amoureuse : le prompt le lui dit, sa chaleur monte, sa rancune "
+             "s'amortit, la personne compte davantage (social).")] = 0.5
+    love_exclusivity: Annotated[float, Knob(
+        label="Amour : exclusivité", group="L'amour", lo=0, hi=1, step=0.05,
+        help="Quand elle aime déjà quelqu'un, l'amour envers une autre personne grandit (1 − ceci × le plus fort de "
+             "ses autres amours) fois moins vite ; au-delà de 0,5, il reste sous le seuil tant qu'elle est amoureuse "
+             "d'une autre (une seule à la fois). 0 : son cœur peut aimer plusieurs personnes. Dérivé de la "
+             "fidélité.")] = _DEFAULTS["love_exclusivity"]
+    love_half_life_us: Annotated[int, Knob(
+        label="Amour : demi-vie", group="L'amour", lo=7 * DAY, hi=730 * DAY,
+        help="Sans nouvel élan, l'amour s'éteint avec cette demi-vie ; une dispute ne l'entame pas. Dérivée de la "
+             "fidélité.")] = _DEFAULTS["love_half_life_us"]
+    love_regard: Annotated[float, Knob(
+        label="Amour : part dans la chaleur", group="L'amour", lo=0, hi=1, step=0.05,
+        help="Ce que l'amour, au-delà du seuil, ajoute à la chaleur installée envers la personne (comme "
+             "l'attachement).")] = 0.3
+    love_damping: Annotated[float, Knob(
+        label="Amour : ce qu'il ôte à la rancune", group="L'amour", lo=0, hi=1, step=0.05,
+        help="Amoureuse, sa rancune envers la personne est encore multipliée par (1 − ceci × ce qu'elle a "
+             "d'amoureuse) : on en veut moins à qui on aime.")] = 0.5
     wary_from: Annotated[float, Knob(
         label="Méfiance : hostilité qui la déclenche", group="L'histoire d'une relation", lo=0, hi=1, step=0.05,
         help="Envers quelqu'un qui n'est ni une amie ni une proche, une hostilité qui dépasse ce seuil laisse une "

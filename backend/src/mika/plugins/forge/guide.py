@@ -186,7 +186,7 @@ Blocs ("type") :
 
 Cellules : un texte, un nombre, vrai/faux, null, ou un objet {"kind": …} :
 - text / mono / num / muted {text, tone?, hint?, clamp?, secondary?, emphasis?} ; badge {text, tone?} ;
-- meter {ratio (0 à 1), text?, tone?} ; emotion {key (une des 29 émotions), text?, weight?} ;
+- meter {ratio (0 à 1), text?, tone?} ; emotion {key (une des 30 émotions), text?, weight?} ;
 - when {at, relative?} ; link {text, view, params?} (une autre de tes vues) ou {text, url} (http(s)).
 Un instant (at, points d'une courbe) est en microsecondes depuis 1970 : int(time.time() * 1_000_000).
 """

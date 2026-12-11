@@ -22,7 +22,7 @@ from mika.plugins.teams.sending import teams_rule
 from mika.ports.llm import LLMRequest, Message, json_object
 from mika.ports.preprocess import cite, inert
 from mika.vocab.access import SELF
-from mika.vocab.affect import Emotion, felt_schema, named_feeling
+from mika.vocab.affect import FELT_NAMES, felt_schema, named_feeling
 from mika.vocab.canals import CanalRule
 from mika.vocab.phrasebook import family, phrase
 from mika.vocab.privacy import Sensitivity
@@ -48,7 +48,7 @@ def triage_system(owner: str, name: str, persona: str, *, own: bool = False) -> 
         phrase("teams.triage.intro", owner=owner, name=name)
     return phrase("teams.triage.system", intro=intro, owner=owner, name=name,
                   reading="" if own else phrase("teams.triage.reading", owner=owner),
-                  names=", ".join(e.value for e in Emotion if e is not Emotion.NEUTRAL)) + "\n\n" + phrase(
+                  names=", ".join(FELT_NAMES)) + "\n\n" + phrase(
         "self.portrayed.intro", name=name, persona=persona)
 
 

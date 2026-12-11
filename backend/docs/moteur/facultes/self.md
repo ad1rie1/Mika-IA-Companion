@@ -10,7 +10,7 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
 | Tempérament | `vocab/temperament.py` (la matrice, `PROFILES`) |
 | Persona | `persona/mika.yaml` ; ses phrases dans `persona/voix.yaml` |
 | Outil | `self_journal` |
-| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0366, 0372 |
+| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372 |
 
 ## Les règles à ne pas casser
 
@@ -26,8 +26,8 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
 
 ## La matrice et le caractère (ADR 0100, 0137, 0139, 0152)
 
-- Des curseurs en familles, deux choix (sa réaction quand on la blesse, sa défense quand on la touche), une précision
-  facultative par trait. Chaque faculté à `derive=` en tire ses paramètres, exacts au milieu ; des profils préremplis
+- Des curseurs en familles, trois choix (sa réaction quand on la blesse, sa défense quand on la touche, de qui elle
+  tombe amoureuse, ADR 0363), une précision facultative par trait. Son humeur de fond n'est jamais « amoureuse ». Chaque faculté à `derive=` en tire ses paramètres, exacts au milieu ; des profils préremplis
   s'appliquent puis s'ajustent.
 - Son caractère est écrit par le modèle (`character.py`, `self.character_written`) d'après ses mesures et son
   portrait, et réécrit dès que l'un d'eux, son nom ou sa langue change, jamais autrement. Tant qu'il n'est pas écrit,

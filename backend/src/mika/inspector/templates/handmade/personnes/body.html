@@ -1,10 +1,11 @@
 {# Le corps de Personnes : rendu dans la page, puis relu seul par handmade/live.js (le fragment). Une personne se
-   nomme par son nom, jamais par un pronom. Aucun style en ligne (CSP). #}
-{% from "handmade/shared/macros.html" import bar, failed %}
+   nomme par son nom, jamais par un pronom. Son cœur (ADR 0363) : de qui elle est amoureuse, depuis quand ; sur une
+   carte, l'étiquette « amoureuse » et la jauge de l'amour, là seulement où il peut naître. Aucun style en ligne (CSP). #}
+{% from "handmade/shared/macros.html" import bar, failed, love_bar %}
 <span hidden data-now-stamp>{{ now.stamp }}</span>
 {% set P = now.people %}
 {% if P %}
-<section class="people-now" aria-label="En ce moment">
+<section class="people-now with-heart" aria-label="En ce moment">
   <div class="people-online">
     {# le titre mène à Présents, qui dit chacune de leurs connexions : la vue d'ensemble ne filtre pas « en ligne » #}
     <h2 class="now-eyebrow"><a href="{{ base }}/presents">En ligne{% if P.online %} · {{ P.online|length }}{% endif %} →</a></h2>
@@ -17,6 +18,12 @@
     {% if P.missed %}
     <ul class="person-chips">{% for m in P.missed %}<li><a href="{{ m.href }}">{{ m.name }}</a> <span class="now-muted" title="son silence, en fois son rythme habituel">×{{ m.ratio }}</span></li>{% endfor %}</ul>
     {% else %}<p class="now-empty">Personne en ce moment.</p>{% endif %}
+  </div>
+  <div class="people-missed people-heart">
+    <h2 class="now-eyebrow">Son cœur</h2>
+    {% if P.loves %}
+    <ul class="people-loves">{% for x in P.loves %}<li>Amoureuse {{ x.of }}<a href="{{ x.href }}">{{ x.name }}</a>{% if x.since %} <span class="now-muted">· depuis {{ x.since }}</span>{% endif %}</li>{% endfor %}</ul>
+    {% else %}<p class="now-empty">Amoureuse de personne.</p>{% endif %}
   </div>
 </section>
 
@@ -38,7 +45,7 @@
       <span class="now-avatar sw-{{ p.felt.emotion if p.felt else 'neutral' }}" aria-hidden="true">{{ p.initial }}{% if p.online %}<span class="now-presence{{ ' typing' if p.composing }}"></span>{% endif %}</span>
       <div class="people-card-id">
         <p class="people-card-name">{% if p.href %}<a href="{{ p.href }}">{{ p.name }}</a>{% else %}{{ p.name }}{% endif %}</p>
-        <p class="person-tags">{% if p.owner %}<span class="now-tag owner">propriétaire</span>{% endif %}<span class="now-tag{{ ' close' if p.close }}">{{ p.closeness or "de passage" }}</span></p>
+        <p class="person-tags">{% if p.owner %}<span class="now-tag owner">propriétaire</span>{% endif %}<span class="now-tag{{ ' close' if p.close }}">{{ p.closeness or "de passage" }}</span>{% if p.love and p.love.in_love %}<span class="now-tag love">amoureuse</span>{% endif %}</p>
       </div>
     </div>
     <p class="people-card-felt">{% if p.felt %}<span class="now-dot sw-{{ p.felt.emotion }}" aria-hidden="true"></span>{{ p.felt.how }} {{ p.felt.word }} envers cette personne{% else %}<span class="now-muted">rien de particulier envers cette personne</span>{% endif %}</p>
@@ -46,6 +53,7 @@
     {% if p.summary %}<p class="people-card-summary">{{ p.summary }}</p>{% endif %}
     <div class="people-card-foot">
       <span class="people-bond" title="ce qui l'attache à cette personne">attachement {{ bar(p.bond_w, "bond") }} <span class="now-num">{{ p.bond }}</span></span>
+      {% if p.love and p.love.open %}<span class="people-bond people-love" title="ce qu'elle ressent d'amoureux pour cette personne : au-delà du trait, elle est amoureuse">amour {{ love_bar(p.love) }} <span class="now-num">{{ p.love.text }}</span></span>{% endif %}
       <span class="now-muted">{% if p.rhythm %}{{ p.rhythm }} · {% endif %}{{ p.handles }} moyen{{ 's' if p.handles > 1 }} de communication</span>
     </div>
   </li>

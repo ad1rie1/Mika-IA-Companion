@@ -46,9 +46,20 @@ def page(ui: UI, blocks: Sequence[Any], query: Mapping[str, str], name: str = ""
     lisibles en colonnes). ``tab`` : l'onglet dont ces blocs sont l'état vide, le nom que porte leur racine (ADR 0177)."""
     if not blocks:
         return None
+    return draw(rendered(ui, blocks, query, name), tables=tables, forms=forms, tab=tab)
+
+
+def rendered(ui: UI, blocks: Sequence[Any], query: Mapping[str, str], name: str = "") -> list[dict[str, Any]]:
+    """Des blocs rendus par la console, leurs listes prêtes pour une carte : ce qu'un onglet retouche avant de les
+    dessiner (``draw``)."""
     # numérotées comme la console les numérote sur toute la page : leur ancre, leur pagination, « vue_… »
-    drawn = [shape_block(d, name) for d in render.blocks(blocks, ui.env(), query)]
-    return Markup(env.get_template("handmade/shared/blocks.html").render(blocks=drawn, tables=tables,
+    return [shape_block(d, name) for d in render.blocks(blocks, ui.env(), query)]
+
+
+def draw(drawn: Sequence[dict[str, Any]], tables: str = "cards", forms: Mapping[str, Any] | None = None,
+         tab: str = "") -> Markup:
+    """Des blocs rendus (``rendered``), dessinés."""
+    return Markup(env.get_template("handmade/shared/blocks.html").render(blocks=list(drawn), tables=tables,
                                                                         forms=forms or {}, tab=tab))
 
 

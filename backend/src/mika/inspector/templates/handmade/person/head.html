@@ -1,7 +1,7 @@
 {# L'en-tête de la fiche d'une personne (app/handmade/person, ADR 0121), sur tous ses onglets : la console y ajoute ses
    actions. La personne se nomme par son nom, jamais par un pronom. Quand un de ses moyens de communication est un
    compte, il le dit (utilisateur ou opérateur) et mène à sa page (« Modifier le compte », Réglages › Comptes) et à
-   ses droits exacts (« Ses droits », Réglages › Droits). #}
+   ses droits exacts (« Ses droits », Réglages › Droits). « amoureuse » : elle l'est (ADR 0363), sur tous ses onglets. #}
 <div class="person-head sw-{{ h.emotion }}">
   <span class="person-avatar" aria-hidden="true">{{ h.initial }}{% if h.online %}<span class="now-presence{{ ' typing' if h.composing }}"></span>{% endif %}</span>
   <div class="person-head-text">
@@ -9,6 +9,7 @@
     <p class="person-tags">
       {% if h.owner %}<span class="now-tag owner">propriétaire</span>{% endif %}
       <span class="now-tag{{ ' close' if h.close }}">{{ h.closeness }}</span>
+      {% if h.in_love %}<span class="now-tag love">amoureuse</span>{% endif %}
       {% if h.composing %}<span class="now-tag live">écrit…</span>{% elif h.online %}<span class="now-tag close">en ligne</span>{% endif %}
     </p>
     {% if h.facts %}<p class="person-head-facts">{{ h.facts|join(" · ")|capitalize }}</p>{% endif %}

@@ -164,7 +164,7 @@ def test_every_trait_is_told_with_its_measure_and_its_sentence():
     neutral = told(T.Temperament())
     for slider in T.SLIDERS:
         assert _line(T.Temperament(), slider).endswith(f": 50 % — {middle}")
-    assert sum(1 for line in neutral if line.startswith("- ")) == len(T.SLIDERS) + 3  # humeur, réaction, défense
+    assert sum(1 for line in neutral if line.startswith("- ")) == len(T.SLIDERS) + 4  # humeur, réaction, défense, de qui
     reflechie = SHIPPED.temperament
     marked = phrase("self.temperament.marked")
     introspection = phrase("self.temperament.trait.introspection.high")
@@ -219,7 +219,7 @@ def test_a_note_follows_its_trait_and_never_replaces_it():
     assert _line(t, "grudge").endswith(phrase("self.temperament.middle") + " " + phrase(
         "self.temperament.precisely", note="tu pardonnes tout à ceux qui te font rire"))
     assert T.apply_profile(t, "calme").notes == t.notes
-    assert {k for k, _ in T.NOTE_KEYS} == {*T.PERSONALITY, "reaction", "defense"}
+    assert {k for k, _ in T.NOTE_KEYS} == {*T.PERSONALITY, "reaction", "defense", "love_for"}
     with pytest.raises(ValueError):
         T.Temperament(notes={"inconnu": "x"})
     with pytest.raises(ValueError):

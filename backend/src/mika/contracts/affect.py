@@ -7,7 +7,7 @@ Trois échelles de temps, que les lectures gardent séparées :
 - le **fond d'une journée** (quelques heures d'éveil) : ce que l'émotion du
   moment, tenue longtemps, laisse derrière elle — le sommeil l'allège ;
 - ce qu'une **relation** a installé (jours, semaines) : l'ancre, qui guérit, et
-  l'attachement, plus lent encore.
+  l'attachement, plus lent encore ; l'amour, à part (ADR 0363).
 
 Toutes les mesures d'une relation se lisent contre son repos **moyen sur
 24 h** : elles ne varient jamais avec l'heure qu'il est.
@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from mika.kernel.dynamics import Vec3
 from mika.kernel.facts import FactFamily, FactKey
 from mika.vocab.affect import ORIGIN, Declared, Emotion
+from mika.vocab.temperament import LOVE_ANYONE, LOVE_OWNER
 
 OWNER = "affect"
 
@@ -77,6 +78,11 @@ class StanceReading:
     apologized_at: int = 0
     #: blessée par elle, elle s'est refermée jusqu'à cet instant (0 : jamais ; ADR 0100)
     withdrawn_until: int = 0
+    love: float = 0.0  # voir ``LOVE``
+    #: elle est amoureuse de cette personne (l'amour au-delà de son seuil, ``love_said``)
+    in_love: bool = False
+    #: depuis quand elle l'est (l'instant où l'amour a passé le seuil ; 0 : elle ne l'est pas)
+    in_love_since: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,4 +121,25 @@ HOSTILITY = FactFamily("affect.hostility", arg=str, type=float, time_varying=Tru
 #: chaleureuses **et** empathiques envers elle, demi-vie de deux mois, jamais
 #: négatif. Une dispute ne l'entame pas.
 BOND = FactFamily("affect.bond", arg=str, type=float, time_varying=True)
+#: L'amour envers cette personne, dans [0, 1], à part de l'attachement (ADR 0363) : nourri seulement par ce qu'elle
+#: se dit amoureuse envers elle (sa facette ``in_love``), jamais en répondant à des mots qui la blessent ; une
+#: dispute ne l'entame pas ; sans nouvel élan, il s'éteint lentement. Il ne naît qu'envers qui son tempérament le
+#: permet (``LOVE_OPEN``), et moins vite quand elle en aime déjà une autre ; fidèle, un second amour ne passe pas le
+#: seuil tant qu'un premier y est. Fermé depuis (le choix a changé, la personne n'est plus sa propriétaire), il ne
+#: compte plus — ici 0, ni amoureuse, ni chaleur, ni poids — sans s'effacer du journal. La console seule le lit : ni
+#: l'API par personne ni les clients (une garde le tient).
+LOVE = FactFamily("affect.love", arg=str, type=float, time_varying=True)
+#: Ce qu'elle a d'amoureuse envers cette personne, dans [0, 1] : 0 en deçà du seuil où elle l'est (``love_said``),
+#: l'amour lui-même au-delà — tomber amoureuse se sent d'un coup. Ce que la personne compte de plus pour elle
+#: (``social.WEIGHT``) le lit.
+IN_LOVE = FactFamily("affect.in_love", arg=str, type=float, time_varying=True)
+#: L'amour peut-il compter envers cette personne ? Le choix de son tempérament (« Tombe amoureuse de » :
+#: personne, sa propriétaire — par défaut, tout compte opérateur —, n'importe qui), lu par ``may_love``.
+LOVE_OPEN = FactFamily("affect.love_open", arg=str, type=bool)
 FACE = FactFamily("affect.face", arg=str, type=Face, time_varying=True)
+
+
+def may_love(love_for: str, owner: bool) -> bool:
+    """L'amour peut-il naître et compter envers une personne, sous ce choix du tempérament (``love_for``) ? Envers
+    n'importe qui ; envers sa propriétaire seulement (``owner`` : la personne en est une) ; envers personne."""
+    return love_for == LOVE_ANYONE or (love_for == LOVE_OWNER and owner)

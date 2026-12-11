@@ -699,6 +699,8 @@ def test_emotions():
 
     # seuls les noms canoniques passent, sans ensemble à fournir
     assert ok(payload("happy"))[0].pairs[0][1] == Swatch("happy", "emotion", "happy")
+    # une vue est pour un client : « amoureuse » y sort « tendre » (ADR 0363)
+    assert ok(payload("in_love"))[0].pairs[0][1] == Swatch("love", "emotion", "love")
     assert invalid(payload("joy")) == "blocks[0].items[0].value.key : émotion inconnue « joy »"
     assert invalid(payload("Joie!")) == "blocks[0].items[0].value.key : émotion inconnue « Joie! »"
 

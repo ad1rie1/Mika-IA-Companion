@@ -7,7 +7,9 @@ sous-onglet.
   chiffres (son envie d'en parler, son fond, son visage, sa dernière balise) ; sa valence à côté de ses dernières
   balises, chacune avec ce qu'elle a dit ; les chiffres bruts repliés.
 - **Postures** : une carte par personne — ce qu'elle ressent envers elle, la chaleur de part et d'autre du milieu,
-  l'hostilité, l'attachement, ce qu'elle s'en dit — ; un bandeau si elle en veut à quelqu'un.
+  l'hostilité, l'attachement, l'amour et son seuil (ou, envers qui il ne peut pas naître, ce que permet son
+  tempérament), ce qu'elle s'en dit — ; un bandeau si elle en veut à quelqu'un, un autre si elle est amoureuse
+  (ADR 0363).
 - **Besoins** : ses trois besoins en tuiles (la tension et son sens sur la dernière heure, ce qui le comble), ce que
   son prompt en dit, leur courbe, ce qui se passe ; ses règles repliées.
 - **Sommeil et rythme** : une bande de chiffres ; ce que son prompt dit de l'heure et sa journée sur 24 heures (ses
@@ -24,7 +26,8 @@ paginations et la bascule « Tableau » des besoins aussi. Ce que leurs blocs ne
 même instant (``Look``) : le mélange et le plan de son humeur, son visage, le sens de ses besoins, ses nuits à
 l'heure près, les familles de son tempérament. L'état d'un élément — une posture installée, réveillée par un message,
 ses initiatives libres ou retenues, une nuit veillée tard — se lit à la clé de son étiquette (``key_of``), jamais à
-ses mots ; la rancune, à la part de la jauge d'hostilité contre le seuil de la vue (``GRUDGE_FROM``).
+ses mots ; la rancune, à la part de la jauge d'hostilité contre le seuil de la vue (``GRUDGE_FROM``) ; l'amour, à
+ses faits (amoureuse, depuis quand, s'il peut naître : ``love_of``), sa jauge à la colonne de la vue.
 """
 
 from __future__ import annotations
@@ -35,7 +38,7 @@ from typing import Any
 
 from markupsafe import Markup
 
-from mika.app.handmade import Look, date_fr, unit
+from mika.app.handmade import Look, date_fr, love_of, loved, unit
 from mika.app.handmade.now import mood as mood_of
 from mika.app.handmade.now import needs as needs_of
 from mika.app.handmade.tabs import Got, Line, Tab, anchored, blank, key_of, number, pairs, rest, text, tiles
@@ -47,6 +50,7 @@ from mika.faculties.body import inspect as body_view
 from mika.faculties.needs import describe as needs_said
 from mika.faculties.needs.inspect import NAMES as NEED_NAMES
 from mika.faculties.self.params import params as self_params
+from mika.inspector.pages.subjects import subject_url_key
 from mika.kernel import forms
 from mika.kernel.clock import DAY
 from mika.kernel.inspect import When, agree, num_fr, pct_fr, plural
@@ -148,10 +152,26 @@ def _signed(c: Mapping[str, Any] | None) -> dict[str, Any] | None:
             "side": "cold" if cold and half > 2.5 else "warm" if half > 2.5 else ""}
 
 
-def _stance(line: Line) -> dict[str, Any]:
+def _person(who: Mapping[str, Any]) -> str:
+    """La personne d'une carte : la clé de la fiche où mène son nom, ou celle que dit son survol (un moyen de
+    communication qui n'est pas encore une personne)."""
+    return subject_url_key(str(who.get("href") or ""), "person") or str(who.get("hint") or "")
+
+
+def _love(look: Look | None, who: Mapping[str, Any], gauge: dict[str, Any] | None) -> dict[str, Any] | None:
+    """L'amour sur la carte : la jauge de la vue, ce que ses faits disent de plus (amoureuse, depuis quand, son seuil,
+    s'il peut naître) ; ``None`` sans jauge (une vue qui ne la porte pas)."""
+    person = _person(who)
+    if gauge is None or look is None or not person:
+        return None
+    return {**love_of(look, person), "w": gauge["w"], "text": gauge["text"]}
+
+
+def _stance(line: Line, look: Look | None = None) -> dict[str, Any]:
     who = line.get("personne") or {"t": "text", "text": "?"}
     felt = line.get("ressentie envers elle")
     hostility = _meter(line.get("hostilité"))
+    love = _love(look, who, _meter(line.get("amour")))
     # le détail de la carte : ses faits, et ce que les colonnes repliées disent que la carte ne montre pas (l'ancre)
     facts = [d for d in rest(line, ("dernière balise",)) if d.get("t") != "note"]
     installed = next((key_of(p["value"]) for d in facts if d.get("t") == "fields" for p in d.get("pairs", [])
@@ -161,7 +181,8 @@ def _stance(line: Line) -> dict[str, Any]:
         "felt": felt if felt and felt.get("t") == "swatch" else None,
         "emotion": felt["key"] if felt and felt.get("t") == "swatch" else "neutral",
         "warmth": _signed(line.get("chaleur (−1…1)")), "hostility": hostility,
-        "bond": _meter(line.get("attachement")), "last": _cell(line, "dernière balise"), "when": line.get("quand"),
+        "bond": _meter(line.get("attachement")), "love": love, "in_love": bool(love and love["in_love"]),
+        "last": _cell(line, "dernière balise"), "when": line.get("quand"),
         "says": _note(line.rest),
         "installed": installed == INSTALLED.key, "grudge": bool(hostility and hostility["ratio"] >= GRUDGE_FROM),
         "facts": facts, "open": line.open,
@@ -169,16 +190,23 @@ def _stance(line: Line) -> dict[str, Any]:
 
 
 def postures(got: Got) -> Markup | None:
-    """Postures : une carte par personne, un bandeau si elle en veut à quelqu'un."""
+    """Postures : une carte par personne, un bandeau si elle en veut à quelqu'un, un autre si elle est amoureuse (de
+    qui, depuis quand : toutes ses amours, pas seulement celles de la page)."""
     table = got.table("Postures envers chacun")
     if table is None:
         return None
-    people = [_stance(x) for x in got.lines("Postures envers chacun")]
+    lines = got.lines("Postures envers chacun")
+    # ses faits, au même instant, seulement quand la vue porte la jauge de l'amour (ADR 0363)
+    look = Look.of(got.ui, DAY) if any(_meter(x.get("amour")) for x in lines) else None
+    people = [_stance(x, look) for x in lines]
+    loves = loved(look) if look is not None else []
     installed = sum(1 for p in people if p["installed"])
     lede = "ce qu'elle ressent envers chacun, et ce que leurs échanges ont installé"
+    if loves:
+        lede = "amoureuse " + ", ".join(f"{x['of']}{x['name']}" for x in loves) + " · " + lede
     if installed:
         lede = f"{plural(installed, 'posture installée', 'postures installées')} (plusieurs échanges concordants) · " + lede
-    return got.draw("handmade/vie/postures.html", t=table, people=people, lede=lede,
+    return got.draw("handmade/vie/postures.html", t=table, people=people, lede=lede, loves=loves,
                     grudges=[p["who"] for p in people if p["grudge"]])
 
 

@@ -152,6 +152,13 @@ class SocialParams(BaseModel):
         help="Sa propriétaire compte pour elle plus que tout autre : son silence lui manque plus tôt (le seuil du "
              "manque divisé d'autant), sa compagnie la comble davantage, ce qu'elle ressent et ce qu'elle vit la "
              "touchent davantage. Une tendance, jamais une obligation. 1 : comme une autre proche.")] = 1.3
+    # l'amour (ADR 0363)
+    love_weight: Annotated[float, Knob(
+        label="Ce que compte qui elle aime", group="Sa propriétaire", lo=0.0, hi=1.0, step=0.05,
+        help="Amoureuse de quelqu'un, ce qu'il compte pour elle est multiplié par (1 + ceci × ce qu'elle a "
+             "d'amoureuse, de 0 au seuil à 1 à l'amour plein) — par-dessus ce que compte sa propriétaire : le manque "
+             "vient plus tôt, la jalousie pique plus, sa compagnie la comble davantage. 0 : l'amour n'y change "
+             "rien.")] = 0.5
     recontact_factor: Annotated[float, Knob(
         label="Manque : silence ÷ rythme", group="Reprendre contact", lo=1, hi=10, step=0.1,
         help="Une amie ou un proche lui manque quand son silence dépasse tant de fois son rythme habituel : elle "
@@ -1218,9 +1225,13 @@ def _interests_ref(s: SocialState, cx, person: str) -> str:
     return profile.interests_ref if profile and not profile.masked else ""
 
 
-@SOCIAL.fact(c.WEIGHT, reads=[identity_c.IS_OWNER])
+@SOCIAL.fact(c.WEIGHT, reads=[identity_c.IS_OWNER, affect_c.IN_LOVE])
 def _weight(s: SocialState, cx, person: str) -> float:
-    return params(cx.params).owner_weight if cx.facts.get(identity_c.IS_OWNER(person)) else 1.0
+    """Sa propriétaire plus que tout autre (``owner_weight``) ; qui elle aime, davantage encore (``love_weight``,
+    ADR 0363). L'amour se lit chez l'affect, qui ne le tire jamais de ce poids : pas de boucle."""
+    p = params(cx.params)
+    base = p.owner_weight if cx.facts.get(identity_c.IS_OWNER(person)) else 1.0
+    return base * (1.0 + p.love_weight * cx.facts.get(affect_c.IN_LOVE(person)))
 
 
 @SOCIAL.fact(c.MISSED, reads=[c.CIRCLE, c.CONTACT, c.WEIGHT, affect_c.HOSTILITY, identity_c.IS_OWNER,

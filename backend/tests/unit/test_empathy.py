@@ -75,7 +75,7 @@ async def test_the_reread_says_what_the_person_feels_and_what_she_feels():
     out = {d.type.name: d.data for d in await drafts(db, ex, said)}
     souvenir, belief, moment = out[mc.REMEMBERED.name], out[mc.BELIEVED.name], out[mc.EVENT_NOTED.name]
     assert (souvenir.felt, souvenir.emotion) == ((("happy", 0.7),), "happy")
-    # plusieurs facettes, la plus forte d'abord ; « compréhension » n'est pas une de ses 29 émotions
+    # plusieurs facettes, la plus forte d'abord ; « compréhension » n'est pas une de ses 30 émotions
     assert belief.felt == (("happy", 0.9), ("excited", 0.6))
     assert belief.empathy == (("amused", 0.7), ("love", 0.7), ("happy", 0.7))
     assert (moment.felt, moment.empathy) == ((("anxious", 0.7),), (("curious", 0.7),))

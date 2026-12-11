@@ -6,6 +6,9 @@
 
 /* ── Vue d'ensemble · en ce moment : en ligne, qui lui manque ─────────── */
 .people-now { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--now-gap); }
+/* son cœur à côté de qui lui manque (ADR 0363) */
+.people-now.with-heart { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); }
+.people-loves { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .people-online, .people-missed { display: grid; gap: 10px; align-content: start; padding: 16px 20px;
   border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
 .people-faces { display: flex; flex-wrap: wrap; gap: 10px 16px; margin: 0; padding: 0; list-style: none; }
@@ -42,7 +45,7 @@
 
 /* ── Vue d'ensemble · écrans plus étroits ─────────────────────────────── */
 @media (max-width: 900px) {
-  .people-now { grid-template-columns: minmax(0, 1fr); }
+  .people-now, .people-now.with-heart { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ── ce que partagent les onglets ─────────────────────────────────────── */
@@ -79,6 +82,10 @@
 .pers-silence { display: grid; grid-template-columns: auto minmax(60px, 180px) auto auto; align-items: center; gap: 8px;
   justify-content: start; margin: 0; font-size: 12.5px; }
 .pers-bond-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; }
+/* ce qu'elle ressent pour chacun : l'attachement, l'amour et son seuil (ADR 0363), la chaleur */
+.pers-feel { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0; font-size: 12.5px; }
+.pers-feel > span { display: inline-flex; align-items: center; gap: 6px; }
+.pers-feel .now-bar { width: 90px; }
 .pers-more { font-size: 12.5px; white-space: nowrap; }
 .pers-gauge { display: block; width: 100%; height: 10px; overflow: visible; }
 .pers-gauge line { stroke-linecap: round; }

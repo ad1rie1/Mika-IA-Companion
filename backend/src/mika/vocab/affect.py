@@ -1,4 +1,4 @@
-"""Vocabulaire affectif : les 29 émotions, l'espace PAD, ce qu'elle déclare ressentir.
+"""Vocabulaire affectif : les 30 émotions, l'espace PAD, ce qu'elle déclare ressentir.
 
 Une émotion est un point de l'espace Plaisir–Activation–Dominance (chaque axe
 dans [−1, 1]). Le nom discret ne sert qu'aux entrées et sorties (la balise que
@@ -42,7 +42,8 @@ class Emotion(enum.StrEnum):
     # positives
     HAPPY = "happy"
     EXCITED = "excited"
-    LOVE = "love"
+    LOVE = "love"  # tendre : la tendresse, l'affection (ADR 0363)
+    IN_LOVE = "in_love"  # amoureuse, au sens amoureux (ADR 0363)
     PROUD = "proud"
     GRATEFUL = "grateful"
     PLAYFUL = "playful"
@@ -73,7 +74,7 @@ class Emotion(enum.StrEnum):
 
 
 def emotion_of(name: str | None) -> Emotion | None:
-    """Le nom canonique, ou ``None`` s'il n'est pas l'une des 29."""
+    """Le nom canonique, ou ``None`` s'il n'est pas l'une des 30."""
     if not name:
         return None
     try:
@@ -87,6 +88,10 @@ ANCHORS: Mapping[Emotion, Vec3] = MappingProxyType({
     Emotion.HAPPY: (0.8, 0.3, 0.3),
     Emotion.EXCITED: (0.7, 0.9, 0.5),
     Emotion.LOVE: (0.9, 0.4, 0.2),
+    # amoureuse (ADR 0363) : le plaisir de la tendresse, le cœur qui bat plus vite (plus d'agitation), et l'on
+    # s'expose (moins de dominance). Une fois sa déclaration passée, ce qu'il en reste se lit « tendre », sa plus
+    # proche voisine ; aucune position ne se lit « amoureuse » (``DECLARED_ONLY``).
+    Emotion.IN_LOVE: (0.9, 0.5, -0.2),
     Emotion.PROUD: (0.7, 0.3, 0.8),
     Emotion.GRATEFUL: (0.7, 0.1, 0.0),
     Emotion.PLAYFUL: (0.7, 0.6, 0.5),
@@ -161,7 +166,14 @@ MAX_ANCHOR_NORM = max(norm(a) for a in ANCHORS.values())
 #: quelqu'un. Déclarées ou ressenties envers une personne, elles disent vrai ; lues dans une humeur générale qu'aucune
 #: n'a poussée, elles ne sont qu'un voisinage de l'espace : « frustrée, gênée et triste » y tombe à 0,23 de
 #: « jalouse » (banc du profil, 2026-10-28 : « ton humeur est légèrement jalouse. Ça vient de l'humeur de quelqu'un »).
-OBJECT_BOUND = frozenset({Emotion.JEALOUS, Emotion.LOVE, Emotion.GRATEFUL})
+OBJECT_BOUND = frozenset({Emotion.JEALOUS, Emotion.LOVE, Emotion.IN_LOVE, Emotion.GRATEFUL})
+#: Ce qu'aucune position ne nomme (ADR 0363) : « amoureuse » ne se dit que déclarée, jamais devinée d'un voisinage
+#: de l'espace — « contente et gênée » tombe dans son cône. ``label``, ``felt`` et ``blend`` l'écartent d'office ;
+#: une lecture qui sait qu'elle vient de la déclarer passe un ``skip`` qui ne l'écarte plus.
+DECLARED_ONLY = frozenset({Emotion.IN_LOVE})
+#: Ce qu'un modèle peut dire qu'une chose lui fait hors de ses balises (le tri d'un mail, d'un message, un regard par
+#: la caméra) : son vocabulaire sans « rien » ni ce qui ne se dit que déclaré — un mail ne la rend pas amoureuse.
+FELT_NAMES: tuple[str, ...] = tuple(e.value for e in Emotion if e is not Emotion.NEUTRAL and e not in DECLARED_ONLY)
 #: Plancher des lectures d'intensité : la plus courte des ancres négatives
 #: (``bored``). Sans lui, une humeur ordinaire dans le cône d'une émotion à
 #: ancre courte (``thinking``, ``nostalgic``) lirait 1,0.
@@ -184,14 +196,17 @@ def arousal(emotion: Emotion) -> float:
 # ── Lectures ──────────────────────────────────────────────────────────────
 
 
-def label(position: Vec3) -> tuple[Emotion, float]:
+def label(position: Vec3, *, skip: frozenset[Emotion] = DECLARED_ONLY) -> tuple[Emotion, float]:
     """L'ancre la plus proche en direction, et la norme rapportée à la plus
-    longue ancre (lecture absolue : ce que montre le visage)."""
+    longue ancre (lecture absolue : ce que montre le visage). Jamais ce que ``skip`` écarte (d'office :
+    ``DECLARED_ONLY``)."""
     mag = norm(position)
     if mag < 1e-6:
         return Emotion.NEUTRAL, 0.0
     best, best_score = Emotion.NEUTRAL, -2.0
     for emotion, anchor in ANCHORS.items():
+        if emotion in skip:
+            continue
         n = norm(anchor)
         if n < 1e-6:
             continue
@@ -202,14 +217,14 @@ def label(position: Vec3) -> tuple[Emotion, float]:
 
 
 def felt(position: Vec3, home: Vec3, *, floor: float | None = None,
-         skip: frozenset[Emotion] = frozenset()) -> tuple[Emotion, float]:
+         skip: frozenset[Emotion] = DECLARED_ONLY) -> tuple[Emotion, float]:
     """Ce que dit l'écart au repos : l'émotion vers laquelle il pointe, et la
     part du chemin parcourue vers elle.
 
     La direction se compare aux **rayons** ``ancre − repos``, pas aux ancres :
     une impulsion déplace la position depuis le repos vers une ancre, donc
     l'écart est colinéaire à ce rayon. Le neutre n'est jamais candidat, ni
-    ce que ``skip`` écarte (``OBJECT_BOUND`` pour une humeur générale).
+    ce que ``skip`` écarte (d'office ``DECLARED_ONLY`` ; ``OBJECT_BOUND`` pour une humeur générale).
     """
     gap = sub(position, home)
     mag = norm(gap)
@@ -253,7 +268,7 @@ def blend(
     similarity_floor: float = 0.35,
     residual_floor: float = 0.15,
     home: Vec3 | None = None,
-    skip: frozenset[Emotion] = frozenset(),
+    skip: frozenset[Emotion] = DECLARED_ONLY,
 ) -> list[tuple[Emotion, float]]:
     """Décomposition d'une position en émotions, par poursuite du résidu.
 
@@ -419,7 +434,7 @@ def felt_schema() -> dict[str, dict[str, Any]]:
     """Les deux champs JSON d'une émotion dite par un modèle hors de ses balises (le tri d'un mail, d'un message, un
     regard par la caméra), pour le schéma de sa réponse (``ports.llm.json_object``) : « emotion », un nom de son
     vocabulaire ou « » (rien) ; « intensite », un nombre. ``named_feeling`` les relit."""
-    return {"emotion": {"type": "string", "enum": ["", *(e.value for e in Emotion if e is not Emotion.NEUTRAL)]},
+    return {"emotion": {"type": "string", "enum": ["", *FELT_NAMES]},
             "intensite": {"type": "number"}}
 
 
@@ -427,8 +442,10 @@ def named_feeling(name: object, intensity: object) -> tuple[str, float]:
     """Ce qu'une chose lui fait, dit par un modèle hors de ses balises (le tri d'un mail, d'un message, ADR 0147) :
     l'émotion d'après tout nom qu'``emotion_named`` comprend, l'intensité lue comme celle d'une balise — ou
     ``("", 0.0)``. Un nom inconnu, ``neutral`` (rien), une intensité absente, illisible ou nulle ne comptent pas :
-    aucun nombre n'est inventé."""
+    aucun nombre n'est inventé. Ce qui ne se dit que déclaré s'y lit comme il sort (``OUTWARD``) : « amoureuse »
+    d'un mail, c'est de la tendresse (ADR 0363)."""
     found = emotion_named(name) if isinstance(name, str) else None
+    found = OUTWARD.get(found, found) if found is not None else None
     if found is None or found is Emotion.NEUTRAL or isinstance(intensity, bool) \
             or not isinstance(intensity, (int, float, str)):
         return "", 0.0
@@ -456,7 +473,7 @@ _FACET_VALUE = re.compile(r"^(?P<word>.*?)[\s:=(]+(?P<value>\d+(?:[.,]\d+)?)\s*(
 def facets(raw: Any) -> tuple[Facet, ...]:
     """Un ressenti à plusieurs facettes, d'après ce qu'un modèle en écrit : ``{"colère": 0.8, "dégoût": 0.4}``, une
     liste (de mots, de paires, d'objets ``{"emotion", "intensite"}``), « colère:0.8, dégoût:0.4 », ou un mot seul
-    (``FACET_DEFAULT``). Rangé parmi les 29 émotions (``emotion_named``) — le calme et un mot inconnu sont laissés —,
+    (``FACET_DEFAULT``). Rangé parmi les 30 émotions (``emotion_named``) — le calme et un mot inconnu sont laissés —,
     l'intensité bornée à [0, 1], une émotion redite garde sa plus forte, la plus forte d'abord (à égalité, l'ordre
     écrit), ``FACETS_MAX`` au plus. Le jugement est celui du modèle : rien ici ne devine une émotion dans un texte."""
     pairs: list[tuple[Any, Any]] = []
@@ -567,15 +584,19 @@ def partitive(emotion: Emotion) -> str:
     return elided(NOUN[emotion], "de")
 
 
-#: Les noms qu'écrivent les modèles, rabattus sur les 29 (clés : ``emotion_key``).
+#: Les noms qu'écrivent les modèles, rabattus sur les 30 (clés : ``emotion_key``).
 _ALIASES: Mapping[Emotion, tuple[str, ...]] = MappingProxyType({
     Emotion.NEUTRAL: ("neutre", "calme", "calm", "neutral", "rien", "none"),
     Emotion.HAPPY: ("content", "heureuse", "heureux", "joyeuse", "joyeux", "joie", "bonheur", "ravie", "ravi",
                     "joy", "joyful", "glad", "cheerful", "pleased", "happiness", "contentement"),
     Emotion.EXCITED: ("excite", "excitation", "enthousiaste", "enthousiasme", "surexcitee", "excitement",
                       "enthusiastic", "thrilled"),
-    Emotion.LOVE: ("amour", "amoureux", "tendresse", "tendre", "affection", "affectueuse", "loving", "affectionate",
-                   "tender", "warm", "warmth", "caring"),
+    # tendre (ADR 0363) : « amour » seul y reste — il dit autant l'affection (« amusement, amour, joie » devant une
+    # amie enceinte) ; seul un mot sans ambiguïté (« amoureuse », « amoureux », « in_love ») nourrit l'amour
+    Emotion.LOVE: ("affection", "affectueuse", "affectueux", "tendresse", "amour", "loving", "affectionate", "tender",
+                   "warm", "warmth", "caring", "fondness"),
+    Emotion.IN_LOVE: ("amoureux", "eprise", "epris", "in love", "in-love", "inlove", "amorous", "smitten",
+                      "infatuated"),
     Emotion.PROUD: ("fier", "fierte", "pride"),
     Emotion.GRATEFUL: ("reconnaissant", "reconnaissance", "gratitude", "thankful", "touchee", "touche", "touched"),
     Emotion.PLAYFUL: ("joueur", "espiegle", "taquine", "taquin", "enjouee", "enjoue", "fun", "silly"),
@@ -658,6 +679,21 @@ class Appraisal:
     #: né d'une relation (une pensée sur ce que quelqu'un a dit) : suit la
     #: contagion du tempérament, comme ce que vit une relation
     relational: bool = False
+
+
+#: Ce que montrent les clients (ADR 0363) : l'amour se lit à la console seule ; vers le web, Android, une app de la
+#: Forge, son visage amoureux reste « tendre ».
+OUTWARD: Mapping[Emotion, Emotion] = MappingProxyType({Emotion.IN_LOVE: Emotion.LOVE})
+
+
+def outward(name: Emotion | str) -> str:
+    """Le nom d'une émotion tel qu'il part vers un client (une trame de ``/ws``, une notification, une vue d'app) :
+    ``in_love`` sort en ``love`` (``OUTWARD``) ; tout autre nom, tel quel. La seule porte de sortie d'un nom
+    d'émotion ; elle s'appelle aux bords, jamais dans ce qu'elle ressent."""
+    e = name if isinstance(name, Emotion) else emotion_of(name)
+    if e is None:
+        return str(name)
+    return OUTWARD.get(e, e).value
 
 
 def emotion_cell(emotion: Emotion | str | None, intensity: float | None = None) -> Swatch | str:

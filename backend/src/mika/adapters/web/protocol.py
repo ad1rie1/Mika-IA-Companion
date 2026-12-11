@@ -2,8 +2,9 @@
 des trames entrantes, limites. Le contrat est celui que lit le code du
 frontend (``frontend/Web/src/types/messages.ts``, ``network/WebSocketClient.ts``).
 
-Invariants tenus ici : ``emotion`` est l'un des 29 noms ; ``emotion_blend``
-est toujours un tableau ; ``voice_profile`` n'est jamais nul ; les
+Invariants tenus ici : ``emotion`` est l'un des noms que montrent les clients
+(``vocab.affect.outward`` : jamais ``in_love``, qui sort en ``love``, ADR 0363) ;
+``emotion_blend`` est toujours un tableau ; ``voice_profile`` n'est jamais nul ; les
 identifiants de messages sont les ``seq`` du journal, partagés par questions
 et réponses ; toute trame ``inner_state`` porte ``sleep_phase``.
 """
@@ -32,7 +33,7 @@ from mika.kernel.frame import Frame
 from mika.ports.delivery import DONE, NOTE, TOO_LATE, Activity, Delivery
 from mika.ports.llm import EFFORTS
 from mika.vocab import privacy, voice
-from mika.vocab.affect import Emotion, emotion_of
+from mika.vocab.affect import Emotion, emotion_of, outward
 from mika.vocab.episodes import MODES
 from mika.vocab.people import is_identifiable
 from mika.vocab.phrasebook import phrase
@@ -271,7 +272,7 @@ def history_item(row: HistoryRow, shared: Mapping[str, SharedMeta] | None = None
         "text": row.text,
         "ts": row.at // 1000,
         "source": row.source,
-        "emotion": emotion.value if emotion else "",
+        "emotion": outward(emotion) if emotion else "",
         "emotion_intensity": float(row.emotion_intensity or 0.0),
         "attachments": attachments,
     }
@@ -326,12 +327,33 @@ def history(mode: str, rows: Sequence[HistoryRow], *, after_id: int = 0, truncat
     }
 
 
-def _blend(parts: Sequence[tuple[str, float]]) -> list[dict[str, Any]]:
-    out = []
+def _blend(parts: Sequence[tuple[str, float]] | Sequence[tuple[Emotion, float]]) -> list[dict[str, Any]]:
+    """Un mélange d'émotions tel qu'un client le lit : des noms qu'il connaît (``outward``), chacun une fois (« amoureuse
+    0,6, tendre 0,3 » sort en « tendre 0,6 »)."""
+    out, seen = [], set()
     for name, weight in parts:
         e = emotion_of(name)
-        if e is not None:
-            out.append({"emotion": e.value, "weight": round(float(weight), 2)})
+        if e is None:
+            continue
+        shown = outward(e)
+        if shown not in seen:
+            seen.add(shown)
+            out.append({"emotion": shown, "weight": round(float(weight), 2)})
+    return out
+
+
+def _state(state: Mapping[str, Any]) -> dict[str, Any]:
+    """Ce que le visage montre de la posture, de l'humeur et de la réplique (``emotion_state``), en noms qu'un client
+    connaît (``outward``)."""
+    out = dict(state)
+    for key in ("person", "global"):
+        part = out.get(key)
+        if isinstance(part, Mapping) and "emotion" in part:
+            out[key] = {**part, "emotion": outward(str(part["emotion"]))}
+    message = out.get("message")
+    if isinstance(message, Mapping):
+        blend = [(b.get("emotion", ""), b.get("weight", 0.0)) for b in message.get("blend", ()) if isinstance(b, Mapping)]
+        out["message"] = {**message, "emotion": outward(str(message.get("emotion", ""))), "blend": _blend(blend)}
     return out
 
 
@@ -357,9 +379,9 @@ def speech(d: Delivery, *, present: bool = True, muted: bool = False, voiced: bo
     frame = {
         "type": "speech",
         "text": d.text,
-        "emotion": emotion.value,
+        "emotion": outward(emotion),
         "emotion_intensity": round(float(d.emotion.intensity), 2),
-        "emotion_state": dict(d.emotion.state),
+        "emotion_state": _state(d.emotion.state),
         "emotion_blend": _blend(d.emotion.blend),
         "source": d.source,
         "person_id": d.target,
@@ -466,9 +488,9 @@ def silence(handle: str, face: affect_c.Face, *, user_message_id: int | None,
     attend son réveil) : une trame ``speech`` sans texte. Le client cesse d'afficher
     « Mika écrit… », rattache sa bulle au message enregistré, et le visage garde ce qu'il
     montrait (son visage du moment, pas un neutre)."""
-    blend = [{"emotion": e.value, "weight": round(w, 2)} for e, w in face.blend]
+    blend = _blend(face.blend)
     return {
-        "type": "speech", "text": "", "emotion": face.emotion.value,
+        "type": "speech", "text": "", "emotion": outward(face.emotion),
         "emotion_intensity": round(float(face.intensity), 2), "emotion_state": face_state(face),
         "emotion_blend": blend, "source": "reply", "person_id": handle, "speak": False,
         "voice_reason": reason, "voice_persona": voice.SPEAKING,
@@ -483,10 +505,9 @@ def face_signature(face: affect_c.Face) -> tuple[str, float, tuple[str, ...]]:
 
 def face_state(face: affect_c.Face) -> dict[str, Any]:
     return {
-        "person": {"emotion": face.person[0].value, "intensity": face.person[1]},
-        "global": {"emotion": face.mood[0].value, "intensity": face.mood[1]},
-        "message": {"emotion": face.emotion.value, "intensity": face.intensity,
-                    "blend": [{"emotion": e.value, "weight": round(w, 2)} for e, w in face.blend]},
+        "person": {"emotion": outward(face.person[0]), "intensity": face.person[1]},
+        "global": {"emotion": outward(face.mood[0]), "intensity": face.mood[1]},
+        "message": {"emotion": outward(face.emotion), "intensity": face.intensity, "blend": _blend(face.blend)},
     }
 
 
@@ -494,9 +515,9 @@ def emotion_update(person_id: str, face: affect_c.Face) -> dict[str, Any]:
     return {
         "type": "emotion_update",
         "person_id": person_id,
-        "emotion": face.emotion.value,
+        "emotion": outward(face.emotion),
         "emotion_intensity": face.intensity,
-        "emotion_blend": [{"emotion": e.value, "weight": round(w, 2)} for e, w in face.blend],
+        "emotion_blend": _blend(face.blend),
         "emotion_state": face_state(face),
     }
 
@@ -512,7 +533,7 @@ def inner_state(frame: Frame, handle: str | None, panel: dict[str, Any] | None =
         "sleep_phase": frame.get(body_c.SLEEP).value,
         "energy": round(energy, 3),
         "circadian": {"phase": phase.value, "hour": local.hour, "energy": round(energy, 3),
-                      "bias_emotion": rhythm.tints[phase].value},
+                      "bias_emotion": outward(rhythm.tints[phase])},
         "ruminations": [],
         "person_scope": bool(handle) and is_identifiable(handle),
     }

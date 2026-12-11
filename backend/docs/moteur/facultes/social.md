@@ -7,7 +7,7 @@ Les rythmes de contact, les profils, la proximité, la réciprocité ; saluer, r
 | Faculté | `faculties/social/` |
 | Contrat | `contracts/social.py` (`social.closeness`, `CIRCLE`, `KNOWN`, `TIES`, `WEIGHT`, `ByCloseness`) |
 | Outil | `social_about` |
-| Décisions | 0013, 0018, 0035, 0055, 0058, 0094, 0137, 0150, 0153, 0154, 0263, 0357 |
+| Décisions | 0013, 0018, 0035, 0055, 0058, 0094, 0137, 0150, 0153, 0154, 0263, 0357, 0363 |
 
 ## Les règles à ne pas casser
 
@@ -34,7 +34,8 @@ Les rythmes de contact, les profils, la proximité, la réciprocité ; saluer, r
 
 - Le cercle (`social.circle`) borne les calculs ; `social.known`, un cran plus bas, quand un geste regarde aussi les
   connaissances. Une amie perdue de vue reçoit une seule prise de nouvelles.
-- Sa propriétaire compte davantage (`social.weight`) : son silence lui manque plus tôt.
+- Sa propriétaire compte davantage (`social.weight`) : son silence lui manque plus tôt. Qui elle aime d'amour
+  compte davantage encore (ADR 0363) : le poids lit `affect.in_love`, jamais l'inverse.
 - Elle remarque, une fois, qu'un lien a changé (`social.bond_shifted`), jamais par le silence, que le manque vit déjà.
   À la mise en service, les niveaux du jour sont relevés sans être vécus (`social.bond_noted`).
 - Une blague fraîche dont tous les messages sont encore dans le fil ne se redit pas (`memory.shown_by_thread`,

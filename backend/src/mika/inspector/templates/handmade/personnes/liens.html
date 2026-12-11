@@ -3,9 +3,12 @@
    avec son échelon (déclaré par un opérateur ou né de leur histoire), le rythme de leurs échanges, le silence rapporté
    à ce rythme (à la moitié de la jauge, elle lui manque), son dernier message, ce qu'elle en sait. Une entrée mène à
    l'onglet « Lien » de sa fiche. Ils se parcourent (on cherche quelqu'un depuis la vue d'ensemble, ses groupes disent
-   la proximité) ; la pagination est celle de la faculté. #}
+   la proximité) ; la pagination est celle de la faculté. Ce qu'elle ressent pour chacun (ADR 0363) : l'attachement,
+   l'amour là seulement où il peut naître (son seuil marqué), la chaleur ; « amoureuse » en étiquette, et de qui dans
+   la bande. #}
 {% import "handmade/shared/tab.html" as tab with context %}
 {% import "handmade/personnes/_personnes.html" as pers %}
+{% from "handmade/shared/macros.html" import love_bar %}
 <div class="now-page pers pers-liens" data-tab="personnes/liens">
   {% if missed %}<p class="person-tab-note warn">Qui lui manque : {{ missed }} — un silence plus long que leur rythme habituel.</p>{% endif %}
   {{ pers.band(band, "Ses liens en chiffres") }}
@@ -19,7 +22,7 @@
         <li class="pers-bond{{ ' missed' if b.silence and b.silence.missed }}">
           {{ pers.avatar(b) }}
           <div class="pers-bond-main">
-            <p class="pers-head">{{ pers.name(b, closeness=False) }}
+            <p class="pers-head">{{ pers.name(b, closeness=False) }}{% if b.love and b.love.in_love %}<span class="now-tag love">amoureuse</span>{% endif %}
               <span class="pers-rungs r{{ b.rung }}" title="proximité : {{ b.word }}" aria-label="proximité : {{ b.word }}">{% for i in range(1, 4) %}<i class="{{ 'on' if i <= b.rung }}"></i>{% endfor %}</span>
               <span class="pers-level">{{ b.word }}</span>
               {% if b.last and b.last.t == "when" %}<span class="pers-when">lui a écrit {{ tab.cell(b.last) }}</span>{% endif %}
@@ -29,6 +32,11 @@
               {% if b.every %}<span>écrit {{ b.every }}{% if not b.measured %} <span class="now-muted">(supposé : pas encore mesuré)</span>{% endif %}</span>{% endif %}
               {% if b.unanswered %}<span class="warn">{{ b.unanswered }} initiative{{ 's' if b.unanswered != '1' }} d'elle sans réponse</span>{% endif %}
             </p>
+            {% if b.love %}<p class="pers-feel">
+              <span title="ce qui l'attache à cette personne"><span class="now-muted">attachement</span>{{ tab.bar(b.bond_w, "bond") }}<span class="now-num">{{ b.bond }}</span></span>
+              {% if b.love.open %}<span title="ce qu'elle ressent d'amoureux pour cette personne : au-delà du trait, elle est amoureuse"><span class="now-muted">amour</span>{{ love_bar(b.love) }}<span class="now-num">{{ b.love.text }}</span></span>{% endif %}
+              <span title="ce que leurs échanges ont installé (−1…1)"><span class="now-muted">chaleur</span> <span class="now-num">{{ b.regard }}</span></span>
+            </p>{% endif %}
             <div class="pers-bond-foot">
               {% if b.silence %}
               <p class="pers-silence" title="son silence rapporté à son rythme habituel : au-delà de la moitié de la jauge, elle lui manque">

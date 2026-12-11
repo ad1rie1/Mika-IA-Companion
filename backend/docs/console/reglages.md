@@ -9,7 +9,7 @@ les onglets d'un lien et Tous les réglages y mènent.
 | Sections | `app/settings_sections/` (`intelligence.py`, `persona.py`, `map_phone.py`, `plugins.py`) et celles des domaines (`settings.py` de leur `console/`) |
 | Dessin | le formulaire `inspector/pages/settings_form.py`, l'annuaire `inspector/pages/settings_directory.py`, les onglets dessinés `app/handmade/tabs/settings.py`, Droits `app/handmade/rights.py` et `inspector/pages/rights.py`, Canaux `inspector/pages/canals.py`, Comptes `inspector/pages/accounts.py` |
 | Moteur | `docs/moteur/canaux.md`, `docs/moteur/noyau.md` (paramètres et gestes) |
-| Décisions | 0061, 0062, 0073, 0124, 0133, 0134, 0138, 0139, 0140, 0173, 0193, 0194, 0197, 0206, 0210, 0245, 0256, 0285, 0309 |
+| Décisions | 0061, 0062, 0073, 0124, 0133, 0134, 0138, 0139, 0140, 0173, 0193, 0194, 0197, 0206, 0210, 0245, 0256, 0285, 0309, 0363 |
 
 ## Les règles à ne pas casser
 
@@ -60,6 +60,7 @@ Onglets : Identité (`identite`), Portrait (`portrait`), Sa parole (`parole`), T
   touché à droite ; son caractère écrit par le modèle d'après ses curseurs (ADR 0139), suivi après « Enregistrer » par
   la sonde de la page ; la forme de son caractère ; partir d'un profil (`?profil=<clé>` pré-remplit, rien n'est
   enregistré avant « Enregistrer », `static/handmade/temperament.js`) ; « Voir l'effet » (`app/handmade/temperament.py`).
+  Ses quatre choix en clair à côté de la forme, dont « Tombe amoureuse de » (ADR 0363).
 - **Autrices** (`app/authors.py`, `app/handmade/authors.py`, ADR 0124, 0140) : ses autrices en cartes, puis où elles
   écrivent, flux par flux ; un bandeau quand aucun modèle ne sert « rendre naturel ». Les codes portent toute la forme
   du flux.

@@ -144,7 +144,7 @@ ROOM_CHUNK = "room_chunk"
 Disclosure = Restriction
 
 
-#: Un ressenti à plusieurs facettes (ADR 0083) : des émotions parmi les 29 et leur intensité, de 0 à 1, la plus forte
+#: Un ressenti à plusieurs facettes (ADR 0083) : des émotions parmi les 30 et leur intensité, de 0 à 1, la plus forte
 #: d'abord — « colère 0,8, dégoût 0,4 ». Jugé par la relecture ; un ressenti d'un seul mot se lit comme une facette.
 Feelings = Annotated[tuple[tuple[str, float], ...], BeforeValidator(facets)]
 
@@ -265,7 +265,7 @@ class Believed(Payload):
     #: jusqu'à quand c'est vrai, quand c'est dit (« jusqu'à la fin du mois ») ; ``None`` : jusqu'à preuve du contraire
     valid_until: int | None = None
     #: ce que la personne concernée en ressent, et ce qu'elle-même en ressent — de l'empathie, selon ce qu'elle
-    #: sait et pense (ADR 0083) ; jugés par la relecture, une des 29 émotions
+    #: sait et pense (ADR 0083) ; jugés par la relecture, une des 30 émotions
     felt: Feelings = ()
     empathy: Feelings = ()
     #: une prévision (``knowledge_kind`` « prediction », ADR 0084) : quand c'est attendu (``expected`` : le début,

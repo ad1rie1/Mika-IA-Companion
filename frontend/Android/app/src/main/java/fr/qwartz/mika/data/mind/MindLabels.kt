@@ -16,7 +16,8 @@ object MindLabels {
         "neutral" to EmotionMeta("Neutre", Category.NEUTRAL),
         "happy" to EmotionMeta("Contente", Category.POSITIVE),
         "excited" to EmotionMeta("Excitée !", Category.POSITIVE),
-        "love" to EmotionMeta("Amoureuse", Category.POSITIVE),
+        // « tendre » : amoureuse ne se dit qu'à la console, et sort du serveur en `love` (ADR 0363)
+        "love" to EmotionMeta("Tendre", Category.POSITIVE),
         "proud" to EmotionMeta("Fière", Category.POSITIVE),
         "grateful" to EmotionMeta("Reconnaissante", Category.POSITIVE),
         "playful" to EmotionMeta("Joueuse", Category.POSITIVE),

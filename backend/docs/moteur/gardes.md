@@ -26,6 +26,7 @@ d'import et de style (`lint-imports`, `ruff`) : la carte, `ARCHITECTURE.md` (« 
 | `test_audiences_say_who_knows_whom` | Toute audience réelle précise `untied_level`. |
 | `test_changes_signalled` | Toute écriture d'une base tenue à côté du journal, des comptes et des réglages passe par sa seule porte et dit ce qu'elle change (ADR 0308). |
 | `test_secrets_stay_out_of_the_journal` | Ce que les réglages d'un domaine donnent à ses plugins ne porte jamais un secret (ADR 0311) ; les valeurs du coffre restent scellées dans sa base. |
+| `test_feelings_toward_people_stay_out_of_clients` | Ni l'API par personne, ni le chat, ni le port d'entrée ne lisent ce qu'elle ressent envers chacun (amour, attachement, chaleur, rancune, posture, ADR 0363) ; tout nom d'émotion qui sort passe par `outward`, et les clients web et Android traduisent exactement ces noms. |
 | `test_vault_unseal_stays_out` | Ni une faculté, ni un plugin, ni le runtime, ni la console n'ouvrent une valeur du coffre (`unseal*`, ADR 0329). |
 | `test_private_names_stay_in_their_module` | Un nom privé (`_nom`) ne se lit pas d'un autre module (ADR 0314). |
 | `test_resource_rights_stay_with_their_owner` | Les droits d'une ressource sont à son propriétaire (ADR 0316). Ne voit pas un calcul d'une seule sorte ajouté à `vocab/rights.py`. |

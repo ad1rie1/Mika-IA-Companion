@@ -263,9 +263,11 @@ KNOWN = FactKey("social.known", type=tuple)
 #: nommée en lui racontant sa vie), telles qu'elles valent maintenant (ADR 0058).
 TIES = FactFamily("social.ties", arg=str, type=tuple)
 #: ``WEIGHT(personne)`` : ce que cette personne compte pour elle au-delà de leur lien — sa propriétaire plus que tout
-#: autre (un réglage, ``owner_weight`` ; 1 pour les autres). Une tendance : le manque vient plus tôt, la compagnie
-#: comble plus, ce qu'elle ressent et ce qu'elle vit la touchent davantage
-WEIGHT = FactFamily("social.weight", arg=str, type=float)
+#: autre (un réglage, ``owner_weight`` ; 1 pour les autres), et qui elle aime davantage encore (``love_weight`` ×
+#: ``affect.IN_LOVE``, ADR 0363 ; l'amour s'éteignant lentement, le poids varie avec le temps). Une tendance : le
+#: manque vient plus tôt, la compagnie comble plus, la jalousie pique plus, ce qu'elle ressent et ce qu'elle vit la
+#: touchent davantage
+WEIGHT = FactFamily("social.weight", arg=str, type=float, time_varying=True)
 
 
 @dataclass(frozen=True, slots=True)

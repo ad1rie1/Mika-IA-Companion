@@ -44,7 +44,7 @@ from mika.sim.clock import SimClock, run_virtual
 from mika.sim.llm.persona import PersonaSimLLM
 from mika.sim.outside import DEFAULT_ACCOUNT, FakeFeeds, FakeMail
 from mika.vocab.access import SELF
-from mika.vocab.affect import Emotion
+from mika.vocab.affect import FELT_NAMES, Emotion
 from tests.fixtures.endings import ENDINGS, initiative_ends
 from tests.fixtures.mika import at_paris, boot, build, connect, disconnect, said
 
@@ -481,7 +481,7 @@ def test_the_triage_says_what_a_mail_does_to_her_among_all_her_emotions():
     assert read_triage('{"importance": 0.7, "emotion": "angry"}', guess)["emotion"] == ""
     assert read_triage("pas de JSON", guess) == guess
     system = triage_system("Nova", "Tu es Nova. PORTRAIT-CANARI")
-    assert all(e.value in system for e in Emotion if e is not Emotion.NEUTRAL)
+    assert all(name in system for name in FELT_NAMES) and "in_love" not in system  # ADR 0363
     assert "PORTRAIT-CANARI" in system  # ce qu'un mail lui fait se juge à qui elle est (ADR 0153)
     # la consigne dit à qui est la boîte (ADR 0366) : la sienne, ou celle de quelqu'un pour qui elle la lit
     assert "la boîte de Nova, la sienne." in system and "ce que ce mail fait à Nova —" in system

@@ -22,7 +22,8 @@ Contrat de ``decode`` :
   identifiants ni caractère de contrôle. Rien d'autre (``javascript:``,
   ``data:``, chemins relatifs, ``//hôte``) ;
 - **émotions** : une pastille d'émotion ne nomme qu'un des noms canoniques
-  (``EMOTIONS``, les valeurs de ``mika.vocab.affect.Emotion``).
+  (``EMOTIONS``, les valeurs de ``mika.vocab.affect.Emotion``), et sort sous le nom qu'un client montre
+  (``vocab.affect.outward`` : ``in_love`` devient ``love``, ADR 0363).
 
 Le formulaire (``"form"``) donne un ``ActionSlot`` dont ``action`` est la clé
 *locale* à l'app : c'est à l'hôte de la qualifier (``<propriétaire>.<nom>``).
@@ -74,10 +75,10 @@ from mika.kernel.inspect import (
     tone,
 )
 from mika.plugins.forge.safe import FORBIDDEN, URL_MAX, kind_of, shown, url_problem
-from mika.vocab.affect import Emotion
+from mika.vocab.affect import Emotion, outward
 
 VERSION = 2
-#: les pastilles d'émotion admises dans une vue (les 29 noms canoniques)
+#: les pastilles d'émotion admises dans une vue (les 30 noms canoniques)
 EMOTIONS = frozenset(e.value for e in Emotion)
 
 
@@ -382,6 +383,7 @@ class _Decoder:
         key = self.string(d["key"], kp)
         if key not in EMOTIONS:
             raise Invalid(kp, f"émotion inconnue « {_show(key)} »")
+        key = outward(key)  # une vue est pour un client : son visage amoureux y reste « tendre » (ADR 0363)
         weight = None
         if "weight" in d:
             weight = min(1.0, max(0.0, self.number(d["weight"], _at(path, "weight"))))

@@ -9,7 +9,7 @@ est sa page.
 | Adresses | `/admin/personnes` (Vue d'ensemble), `/admin/personnes/<onglet>` ; `/admin/fiche/person/<clé>`, `/admin/fiche/contact/contact:<n°>` |
 | Dessin | `app/handmade/tabs/people.py` (Vue d'ensemble, Liens, Présents) ; l'Annuaire `app/domains/contacts/console/tabs.py` sur `directory.py` ; la fiche d'une personne `app/handmade/person/` et les parts des domaines (`PersonPart`) ; la fiche d'un contact `app/domains/contacts/console/subject.py` (`known_fiche.py` : une personne connue) |
 | Moteur | `docs/moteur/facultes/identity.md`, `docs/moteur/facultes/social.md`, `docs/moteur/facultes/presence.md`, `docs/moteur/plugins/contacts.md` |
-| Décisions | 0106, 0179, 0185, 0186, 0188, 0192, 0204, 0205, 0210, 0241, 0298, 0310, 0329, 0357, 0358, 0359, 0361 |
+| Décisions | 0106, 0179, 0185, 0186, 0188, 0192, 0204, 0205, 0210, 0241, 0298, 0310, 0329, 0357, 0358, 0359, 0361, 0363 |
 
 ## Les règles à ne pas casser
 
@@ -26,12 +26,16 @@ est sa page.
 ## Les onglets de Personnes
 
 - **Vue d'ensemble** : une carte par personne (ce qu'elle est pour elle, ce qu'elle ressent, ce qu'elle en sait), qui
-  est là, qui lui manque ; une recherche, un filtre de proximité.
+  est là, qui lui manque, son cœur (de qui elle est amoureuse, depuis quand) ; une recherche, un filtre de proximité.
 - **Annuaire** (`personnes`, ADR 0298) : tous ceux qu'elle connaît, qui lui parle (`identity`) ou de loin (le port
   `contacts`), personnes et organisations — ce qui l'identifie, d'où elle la connaît, de qui c'est le contact. Ses
   filtres à lui : « Qui » en bouton à choix, une recherche, des puces « Contacts de… ».
-- **Liens** (`liens`) : les liens par proximité, le rythme, le silence. **Présents** (`presents`) : qui est là et par
-  où.
+- **Liens** (`liens`) : les liens par proximité, ce qu'elle ressent pour chacun (l'attachement, l'amour, la chaleur),
+  le rythme, le silence ; de qui elle est amoureuse dans la bande de chiffres. **Présents** (`presents`) : qui est là et
+  par où.
+- **L'amour** (ADR 0363) ne se lit que dans la console : « amoureuse » en étiquette (la carte, Liens, l'en-tête de sa
+  fiche), sa jauge et son seuil là seulement où son tempérament le laisse naître, en rouge — à part du rose de la
+  tendresse et de l'attachement. Ni l'API par personne ni les clients ne le servent.
 - Dans la console en MCP, on cherche quelqu'un par `identity/annuaire` ou `transcript/conversations`, un contact par la
   recherche des fiches (`contact`).
 
@@ -73,6 +77,8 @@ est sa page.
   machines et ce que Mika peut y faire, celles qu'on lui partage (« Retirer »), ce que Mika fait pour elle sur 30
   jours, ses dernières sessions (« Fermer la session »). Jamais une valeur du coffre.
 - Quand un de ses moyens de communication est un compte, l'en-tête le dit et mène à Réglages › Comptes et Droits.
+- **Le détail · Affect** : ses chiffres envers elle en tuiles, dont l'amour (depuis quand elle est amoureuse, au-delà de
+  quel seuil), puis ce que son prompt lui en dit — sur fond rouge quand elle est amoureuse.
 
 ## La fiche d'un contact (`app/domains/contacts/console/subject.py`, ADR 0298)
 

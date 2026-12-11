@@ -8,7 +8,7 @@ quoi pense-t-elle, que retient-elle. Deux pages seules et trois destinations.
 | Adresses | `/admin/maintenant`, `/admin/constellation` ; `/admin/vie/<onglet>`, `/admin/pensees/<onglet>`, `/admin/memoire/<onglet>` (`/admin/souvenirs` y mène, ADR 0237) |
 | Dessin | `app/handmade/now.py`, `app/handmade/tabs/life.py`, `app/handmade/tabs/thoughts.py`, `app/handmade/tabs/memory.py`, `app/constellation.py` |
 | Moteur | `docs/moteur/facultes/` : `affect.md`, `needs.md`, `body.md`, `self.md`, `attention.md`, `memory.md`, `attachments.md`, `shares.md` |
-| Décisions | 0103, 0177, 0182, 0205, 0224, 0230 |
+| Décisions | 0103, 0177, 0182, 0205, 0224, 0230, 0363 |
 
 ## Les règles à ne pas casser
 
@@ -28,7 +28,10 @@ quoi pense-t-elle, que retient-elle. Deux pages seules et trois destinations.
 ## Humeur et corps (`app/handmade/tabs/life.py`)
 
 - Humeur (`humeur`) : son humeur, le plan plaisir × éveil, ses dernières balises. Postures (`postures`) : une carte par
-  personne, un bandeau si elle en veut à quelqu'un. Besoins (`needs`), Sommeil et rythme (`rythme`).
+  personne (chaleur et hostilité, attachement et amour, deux par deux), un bandeau si elle en veut à quelqu'un, un
+  autre si elle est amoureuse (ADR 0363 : de qui, depuis quand). La jauge de l'amour marque son seuil ; envers qui il
+  ne peut pas naître, elle dit ce que permet son tempérament (« sa propriétaire seulement »). Besoins (`needs`),
+  Sommeil et rythme (`rythme`).
 - Estime et récit (`soi`), Qui elle devient (`devenir`) : en sous-onglets, son estime, son récit, sa persona, son
   tempérament par famille, ce qui la passionne, ses changements d'avis.
 

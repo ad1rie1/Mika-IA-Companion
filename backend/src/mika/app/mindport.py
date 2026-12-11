@@ -50,6 +50,7 @@ from mika.ports.shares import MAX_SHARE_BYTES, valid_id
 from mika.runtime import decisions, health, operations
 from mika.runtime.bootstrap import Kernel, ReadOnlyStore
 from mika.runtime.boundary import call
+from mika.vocab.affect import outward
 from mika.vocab.circadian import day_fr
 from mika.vocab.episodes import PRO
 
@@ -365,7 +366,7 @@ class KernelPort(*MIXED):
         # les mots d'un message privé ne se citent qu'à qui les a écrits (attention)
         out["ruminations"] = [{"summary": attention_prompt.shown(t, texts[t.text_ref], person, name_of,
                                                                 name=attention_prompt.named(t, person, audience)),
-                               "intensity": round(t.intensity, 2), "emotion": t.emotion}
+                               "intensity": round(t.intensity, 2), "emotion": outward(t.emotion)}
                               for t in thoughts if texts.get(t.text_ref)]
         yesterday, dream = frame.get(self_c.YESTERDAY), frame.get(self_c.DREAM_RESIDUE)
         # la même version que celle qu'elle a en tête devant cette personne (ADR 0043, 0372) : l'intime à qui en
@@ -377,13 +378,13 @@ class KernelPort(*MIXED):
                 # le journal d'une journée passée (il s'écrit la nuit) : son titre le dit, le panneau ne l'invente pas
                 out["today_journal"] = {"date": yesterday.day, "title": journal_title(yesterday.day,
                                                                                       lived_date(frame)),
-                                        "narrative": text, "dominant_emotion": yesterday.dominant,
+                                        "narrative": text, "dominant_emotion": outward(yesterday.dominant),
                                         "persons_interacted": []}
         if dream is not None and night.dream_hearable(dream, person, audience, frame):
             text = self._store.content([dream.text_ref]).get(dream.text_ref)
             if text:
                 out["last_dream"] = {"content": text, "dream_type": dream.kind, "vividness": dream.vividness,
-                                     "emotion": dream.emotion or "dreamy", "night_of": dream.night,
+                                     "emotion": outward(dream.emotion or "dreamy"), "night_of": dream.night,
                                      "recalled": dream.recalled}
         me = frame.state("self")
         ref = me.narrative_ref if not me.narrative_masked else ""  # un souvenir repris est devenu secret (ADR 0082)

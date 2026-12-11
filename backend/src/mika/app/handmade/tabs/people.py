@@ -7,15 +7,17 @@ ressent envers elle, sa présence, ce qu'elle est pour elle — et montrent chac
   liens (``social``), les présents (``presence``). « Qui connaît-elle, et où en est-elle avec chacun ? » les traverse :
   cette page les croise, une carte par personne — ce qu'elle est pour elle, ce qu'elle ressent envers elle,
   l'attachement, ce qui se passe entre elles (en ligne, une réponse attendue, un silence qui pèse), ce qu'elle en
-  sait —, avec qui est là en ce moment et qui lui manque, une recherche par nom ou moyen de communication et un
+  sait —, avec qui est là en ce moment, qui lui manque et son cœur (de qui elle est amoureuse et depuis quand ; sur
+  la carte, l'étiquette et la jauge de l'amour, ADR 0363), une recherche par nom ou moyen de communication et un
   filtre de proximité ; le titre « En ligne » de la bande mène à Présents (pas d'onglet qui répète un filtre,
   ADR 0176 ; un ancien ``?presence=`` est ignoré). Les trois onglets des facultés suivent dans la barre, la même sur
   ses quatre pages (``Destination.lead``). Elle se relit seule (``handmade/live.js``).
 - **Annuaire** : l'onglet de l'annuaire est à son domaine (``app/domains/contacts/console/tabs.py``), sous la même
   clé ; sa place dans la barre ne change pas.
-- **Liens** : un bandeau si quelqu'un lui manque, une bande de chiffres, puis les liens rangés par proximité (proches,
-  amitiés, connaissances, pas encore de lien) — chacun avec son échelon, s'il est déclaré ou vécu, le rythme de leurs
-  échanges, le silence sur une jauge dont la moitié dit « elle lui manque », ce qu'elle en sait.
+- **Liens** : un bandeau si quelqu'un lui manque, une bande de chiffres (et de qui elle est amoureuse, ADR 0363), puis
+  les liens rangés par proximité (proches, amitiés, connaissances, pas encore de lien) — chacun avec son échelon, s'il
+  est déclaré ou vécu, ce qu'elle ressent (l'attachement, l'amour là seulement où il peut naître, la chaleur), le
+  rythme de leurs échanges, le silence sur une jauge dont la moitié dit « elle lui manque », ce qu'elle en sait.
 - **Présents** : qui est là en ce moment, une entrée par personne (en ligne depuis, en train d'écrire), et sous elle
   chacune de ses connexions — par où, le moyen de communication, l'audience (privée ou publique).
 
@@ -38,7 +40,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from mika.app.handmade import Look, excerpt, person_card, presences, read_parts, span
+from mika.app.handmade import Look, excerpt, loved, person_card, presences, read_parts, span
 from mika.app.handmade.subjects.handle import CHANNELS
 from mika.app.handmade.tabs import Got, Line, Tab, text, tiles
 from mika.contracts import social as social_c
@@ -58,7 +60,7 @@ from mika.inspector.catalog import destinations
 from mika.inspector.pages.subjects import subject_url_key
 from mika.inspector.ui import PREFIX, UI
 from mika.kernel.clock import DAY
-from mika.kernel.inspect import num_fr
+from mika.kernel.inspect import num_fr, plural
 from mika.vocab.people import fold, is_identifiable
 
 STYLES = ("handmade/personnes.css",)
@@ -144,7 +146,7 @@ def directory(look: Look, query: Mapping[str, str]) -> dict[str, Any]:
               for p, r in (frame.get(social_c.MISSED) or ())[:8]]
     return {
         "cards": cards, "chips": chips, "total": len(matched), "count": len(shown), "q": query.get("q", ""),
-        "level": level, "online": here, "missed": missed,
+        "level": level, "online": here, "missed": missed, "loves": loved(look),
         "page": page, "pages": pages,
         "prev": _page_href(query, page - 1) if page > 1 else "",
         "next": _page_href(query, page + 1) if page < pages else "",
@@ -203,7 +205,7 @@ def _face(look: Look, person: str, online: Mapping[str, dict[str, Any]], c: Mapp
         return person_card(look, person, online.get(person))
     name = text(c) or "?"
     return {"name": name, "initial": name[:1].upper(), "href": "", "closeness": "", "close": False, "owner": False,
-            "felt": None, "online": False, "composing": False, "notes": []}
+            "felt": None, "love": None, "online": False, "composing": False, "notes": []}
 
 
 def _emotion(face: Mapping[str, Any]) -> str:
@@ -257,9 +259,23 @@ def liens(got: Got) -> Markup | None:
     s = tiles(stats)
     missed = s.get("qui lui manquent", {})
     groups = [{"key": k, "title": RUNG_TITLES[k], "items": [b for b in bonds if b["level"] == k]} for k in RUNGS]
-    return got.draw("handmade/personnes/liens.html", t=table, band=stats["items"],
+    return got.draw("handmade/personnes/liens.html", t=table, band=_with_loves(stats["items"], loved(look)),
                     missed=missed.get("sub", "") if missed.get("tone") == "warn" else "",
                     groups=[g for g in groups if g["items"]])
+
+
+def _with_loves(band: list[dict[str, Any]], loves: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """La bande de chiffres, et de qui elle est amoureuse (ADR 0363 : depuis le plus longtemps, les autres comptés),
+    avant son dernier réconfort ; rien si elle ne l'est de personne."""
+    if not loves:
+        return band
+    first, more = loves[0], len(loves) - 1
+    since = f"depuis {first['since']}" if first["since"] else ""
+    tile = {"label": "Amoureuse de", "value": {"t": "link", "text": first["name"], "href": first["href"]},
+            "sub": " · ".join(x for x in (since, f"et {plural(more, 'autre', 'autres')}" if more else "") if x),
+            "tone": ""}
+    at = next((i for i, x in enumerate(band) if str(x.get("label", "")).startswith("dernier réconfort")), len(band))
+    return [*band[:at], tile, *band[at:]]
 
 
 # ── Présents ──────────────────────────────────────────────────────────────

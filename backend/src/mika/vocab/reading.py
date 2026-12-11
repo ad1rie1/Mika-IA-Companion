@@ -5,7 +5,7 @@ Le modèle qui lui répond lit le message ; c'est lui qui juge, jamais une liste
 
     [EN_FACE: sad 0.6, anxious 0.3 | geste : excuses | grave : rupture]
 
-- **ce qu'elle ressent**, en facettes (les 29 émotions, une intensité de 0 à 1) — « rien » quand rien ne se lit ;
+- **ce qu'elle ressent**, en facettes (les 30 émotions, une intensité de 0 à 1) — « rien » quand rien ne se lit ;
 - **son geste envers Mika**, s'il est net : un merci, un compliment, des excuses, des mots qui blessent, ou ce
   qui la déçoit (un oubli, de la froideur, un rejet) ;
 - **un événement grave** qui la touche : un deuil, une maladie ou un accident, une rupture, une perte de travail,

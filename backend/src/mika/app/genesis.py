@@ -147,7 +147,7 @@ def _feelings(raw: object) -> tuple[tuple[str, float], ...]:
         return ()
     found = facets(raw)
     if not found:
-        raise ValueError(f"ressenti inconnu : « {raw} » (des émotions parmi les 29, d'intensité 0 à 1)")
+        raise ValueError(f"ressenti inconnu : « {raw} » (des émotions parmi les 30, d'intensité 0 à 1)")
     return found
 
 
@@ -156,7 +156,7 @@ def _emotion(name: str | Emotion | None) -> str | None:
         return None
     found = emotion_of(str(name.value if isinstance(name, Emotion) else name))
     if found is None:
-        raise ValueError(f"émotion inconnue : « {name} » (l'une des 29)")
+        raise ValueError(f"émotion inconnue : « {name} » (l'une des 30)")
     return found.value
 
 

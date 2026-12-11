@@ -72,7 +72,7 @@ from mika.ports.teams import Preview as TeamsPreview
 from mika.ports.teams import message_ref
 from mika.runtime.operations import perform
 from mika.sim.clock import SimClock, run_virtual
-from mika.vocab.affect import Emotion
+from mika.vocab.affect import FELT_NAMES
 from mika.vocab.episodes import PREEMPTION_GUARD, Kind, task_target
 from mika.vocab.phrasebook import phrase
 from tests.fixtures.mika import DOC, at_paris, build, connect
@@ -685,7 +685,7 @@ def test_the_triage_reads_any_emotion_she_knows_and_never_invents_one():
     assert read_triage('{"importance": 0.8, "emotion": "angry"}', guess)["emotion"] == ""
     assert read_triage('{"importance": 0.8, "emotion": "bof", "intensite": 0.4}', guess)["emotion"] == ""
     system = triage_system("Adrien", "Nova", "Tu es Nova. PORTRAIT-CANARI")
-    assert all(e.value in system for e in Emotion if e is not Emotion.NEUTRAL)
+    assert all(name in system for name in FELT_NAMES) and "in_love" not in system  # ADR 0363
     assert "PORTRAIT-CANARI" in system  # ce qu'un message lui fait se juge à qui elle est (ADR 0153)
     assert place_of("chat", "") == phrase("teams.where.other")  # une sorte inconnue
     assert "Projet" in place_of("group", "Projet")

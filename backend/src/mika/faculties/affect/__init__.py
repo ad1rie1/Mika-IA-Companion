@@ -12,6 +12,11 @@ Des excuses sincères (``self.touched``, une fois par jour et par personne)
 ôtent une part de ce que la relation a installé d'hostile — davantage venant
 d'une amie que d'une inconnue, dont la méfiance plancher reste (ADR 0047).
 
+L'amour envers chacun (ADR 0363) naît de sa seule facette amoureuse, de jours distincts plus que d'une soirée,
+envers qui son tempérament le permet (« Tombe amoureuse de »), moins vite quand elle en aime une autre (sa fidélité ;
+fidèle, une seule à la fois) ; au-delà d'un seuil, elle est amoureuse. « Amoureuse » ne lui vient jamais d'ailleurs
+que de sa propre balise : l'amour d'un autre, un mail la rendent tendre.
+
 Son tempérament (ADR 0100) agit sur ce qu'elle déclare : blessée (le modèle a lu des mots qui la blessent, ou une
 déception — un oubli, de la froideur, un rejet, ADR 0107), sa réaction pèse (la colère, la tristesse, la peur) ou
 elle se referme ; touchée (un compliment, un merci), son visage se défend ; sa jalousie pèse ce qu'elle pèse ; son
@@ -70,7 +75,9 @@ AFFECT = Faculty("affect", state=AffectState, init=lambda p: AffectState(), para
                  # ses nuits datées de l'instant du croisement (ADR 0102)
                  # 9 : sa propriétaire la touche davantage (``social.WEIGHT``, ADR 0107)
                  # 10 : blessée ou touchée en répondant seulement — une initiative ne lit aucun geste (ADR 0093)
-                 state_version=10, retired_params=("declared_window_us",))
+                 # 11 : l'amour envers chacun, et depuis quand elle est amoureuse (ADR 0363)
+                 # 12 : l'amour se nourrit de jours distincts ; fidèle, un second amour reste sous le seuil (ADR 0363)
+                 state_version=12, retired_params=("declared_window_us",))
 #: Ni une amie ni une proche : une hostilité forte y laisse de la méfiance.
 _DISTANT = frozenset({social_c.STRANGER, social_c.ACQUAINTANCE})
 
@@ -83,7 +90,8 @@ def _clockwork(cx: Any) -> ph.Clockwork:
     return ph.Clockwork(cx.tz, cx.facts.get(body_c.RHYTHM))
 
 
-@AFFECT.reducer(rt.UTTERANCE, reads=[identity_c.PERSON, body_c.RHYTHM, social_c.CLOSENESS, social_c.WEIGHT])
+@AFFECT.reducer(rt.UTTERANCE, reads=[identity_c.PERSON, body_c.RHYTHM, social_c.CLOSENESS, social_c.WEIGHT,
+                                     identity_c.IS_OWNER, identity_c.HANDLES])
 def _declared(s: AffectState, e, cx) -> AffectState:
     d = e.data
     if d.visible:
@@ -129,7 +137,7 @@ def _declared(s: AffectState, e, cx) -> AffectState:
     if gain > 0:
         # toutes ses facettes (« triste 0,6, anxieuse 0,3 »), pas seulement la plus forte (ADR 0093)
         mood = ph.push_mood(mood, ph.mood_target_of(mood, declared, p), gain, p,
-                            ph.Mark(e.at, declared.emotion.value, "talk", key))
+                            ph.Mark(e.at, declared.emotion.value, causes.TALK, key))
     s = replace(s, mood=mood)
     if not d.target:
         return s  # un monologue : seule l'humeur générale bouge
@@ -151,14 +159,43 @@ def _declared(s: AffectState, e, cx) -> AffectState:
         stance = replace(stance, defended_at=e.at)  # prise en flagrant délit de tendresse : son visage se défend
     if is_identifiable(d.target) and e.at - stance.folded_at >= p.anchor_fold_interval_us:
         ref = ph.reference(p, cw)
-        stance = ph.fold(stance, declared, e.at, cx.local(e.at).date().toordinal(), ref, p, hurt=hurt)
-        if level in _DISTANT and ph.hostility_of(stance.anchor, stance.bond, 0, e.at, ref, p) > p.wary_from:
+        # l'amour (ADR 0363) : seulement de sa facette amoureuse, et envers qui son tempérament le permet
+        room, cap = _love_room(s, key, d.target, e.at, p, cx) if ph.in_love_facet(declared) > 0 else (0.0, 1.0)
+        stance = ph.fold(stance, declared, e.at, cx.local(e.at).date().toordinal(), ref, p, hurt=hurt,
+                         love_room=room, love_cap=cap)
+        if level in _DISTANT and ph.hostility_of(stance.anchor, stance.bond, 0, e.at, ref, p,
+                                                 love=stance.love) > p.wary_from:
             stance = replace(stance, wary_until=e.at + p.wary_us)
     if hurt and p.reaction == ph.FEAR and is_identifiable(d.target):
         # la peur : elle se méfie de qui l'a blessée (moins longtemps d'une amie que d'une inconnue)
         lasting = p.wary_us if level in _DISTANT else round(p.wary_us * p.fear_wary_close)
         stance = replace(stance, wary_until=max(stance.wary_until, e.at + lasting))
     return replace(s, stances=s.stances.set(key, stance))
+
+
+#: au-delà de cette exclusivité (sa fidélité au-dessus du milieu), un second amour ne passe pas le seuil tant qu'un
+#: premier y est (ADR 0363) : « une seule personne à la fois »
+_ONE_AT_A_TIME = 0.5
+
+
+def _love_room(s: AffectState, key: str, handle: str, at: int, p: AffectParams, cx: Any) -> tuple[float, float]:
+    """La place que l'amour envers cette personne peut prendre, et jusqu'où (ADR 0363) : aucune envers qui son
+    tempérament ne le permet pas (``may_love``) ; sinon, moins elle en aime déjà une autre — ``1 − exclusivité × le
+    plus fort de ses autres amours`` —, et, fidèle, juste sous le seuil tant qu'elle est amoureuse d'une autre. Sous
+    ses autres adresses, la même personne n'est pas une autre ; un amour que son tempérament ferme ne compte pas."""
+    if not _open(cx, key, p):
+        return 0.0, 1.0
+    mine = {key, handle, *(cx.facts.get(identity_c.HANDLES(key)) or ())}
+    elsewhere = max((ph.love_at(st.love, max(0, at - st.at), p) for k, st in s.stances.items()
+                     if st.love > 0 and k not in mine and _open(cx, k, p)), default=0.0)
+    cap = p.love_said - 0.01 if p.love_exclusivity > _ONE_AT_A_TIME and elsewhere >= p.love_said else 1.0
+    return max(0.0, 1.0 - p.love_exclusivity * elsewhere), cap
+
+
+def _open(cx: Any, person: str, p: AffectParams) -> bool:
+    """L'amour peut-il naître et compter envers cette personne (« Tombe amoureuse de », ADR 0363) ? Fermé depuis, celui
+    qui était né ne compte plus — ni amoureuse, ni chaleur, ni poids — sans s'effacer pour autant."""
+    return c.may_love(p.love_for, bool(cx.facts.get(identity_c.IS_OWNER(person))))
 
 
 @AFFECT.feels(reads=[body_c.RHYTHM])
@@ -174,13 +211,15 @@ def _feel(s: AffectState, appraisals: tuple[A.Appraisal, ...], e, cx) -> AffectS
         if not isinstance(a, A.Appraisal) or a.emotion is Emotion.NEUTRAL:
             continue
         force = max(0.0, min(1.0, a.intensity * (p.relational_scale if a.relational else 1.0)))
-        target = A.ANCHORS[a.emotion]
-        gain = min(0.9, ph.resonant_gain(target, p) * force * p.valence_gain(a.emotion))
+        # « amoureuse » ne se dit que déclarée (ADR 0363) : l'amour d'un autre, un mail, une contagion la rendent tendre
+        emotion = A.OUTWARD.get(a.emotion, a.emotion)
+        target = A.ANCHORS[emotion]
+        gain = min(0.9, ph.resonant_gain(target, p) * force * p.valence_gain(emotion))
         if gain <= 0:
             continue
         if a.toward is None:
             mood = ph.advance_mood(s.mood, e.at, p, cw)
-            s = replace(s, mood=ph.push_mood(mood, target, gain, p, ph.Mark(e.at, a.emotion.value, a.reason[:40])))
+            s = replace(s, mood=ph.push_mood(mood, target, gain, p, ph.Mark(e.at, emotion.value, a.reason[:40])))
             continue
         stance = s.stances.get(a.toward) or ph.new_stance(e.at, p, cw)
         stance = ph.push_stance(ph.advance_stance(stance, e.at, p, cw), target, gain)
@@ -291,7 +330,7 @@ def _lingering(m: ph.Mood, fond: Vec3, now: int, p: AffectParams, cw: ph.Clockwo
     best, score = Emotion.NEUTRAL, 0.0
     for mark in m.marks:
         emotion = A.emotion_of(mark.emotion)
-        if emotion is None or now - mark.at > 2 * p.fond_tau_us:
+        if emotion is None or now - mark.at > 2 * p.fond_tau_us or not _said(mark, emotion):
             continue
         ray = A.sub(A.ANCHORS[emotion], ref)
         cos = A.dot(fond, ray) / max(1e-9, A.norm(fond) * A.norm(ray))
@@ -300,10 +339,18 @@ def _lingering(m: ph.Mood, fond: Vec3, now: int, p: AffectParams, cw: ph.Clockwo
     return best if best is not Emotion.NEUTRAL else A.felt(A.add(ref, fond), ref, skip=A.OBJECT_BOUND)[0]
 
 
+def _said(mark: ph.Mark, emotion: Emotion) -> bool:
+    """Une impulsion peut-elle nommer son humeur ? Ce qui ne se dit que déclaré (``A.DECLARED_ONLY`` : amoureuse), seulement
+    si elle l'a dit elle-même (ADR 0363)."""
+    return emotion not in A.DECLARED_ONLY or mark.cause == causes.TALK
+
+
 def unpushed(m: ph.Mood, now: int, p: AffectParams) -> frozenset[Emotion]:
     """Les émotions à objet (``A.OBJECT_BOUND``) qu'aucune impulsion récente de son humeur n'a portées : son humeur
-    générale ne se dit pas en elles (un voisinage de l'espace n'est pas une jalousie)."""
-    pushed = {mark.emotion for mark in m.marks if now - mark.at <= 2 * p.fond_tau_us}
+    générale ne se dit pas en elles (un voisinage de l'espace n'est pas une jalousie). « Amoureuse », seule son
+    propre élan la porte (``_said``)."""
+    pushed = {mark.emotion for mark in m.marks if now - mark.at <= 2 * p.fond_tau_us
+              and _said(mark, A.emotion_of(mark.emotion) or Emotion.NEUTRAL)}
     return frozenset(e for e in A.OBJECT_BOUND if e.value not in pushed)
 
 
@@ -332,15 +379,27 @@ def _now_toward(s: AffectState, person: str, handles: tuple[str, ...], now: int,
     return ph.joined([ph.advance_stance(st, now, p, cw) for st in parts]) if parts else None
 
 
+def unnamed(st: ph.Stance, now: int, p: AffectParams) -> frozenset[Emotion]:
+    """Ce que sa posture envers quelqu'un ne nomme pas d'après sa position (``A.DECLARED_ONLY`` : amoureuse), sauf
+    ce qu'elle lui a déclaré dans la fenêtre d'une posture ancrée (ADR 0363, comme ``unpushed`` pour son humeur)."""
+    said = {name for at, name in st.recent if now - at <= p.anchored_window_us}
+    last = Declared.decode(st.declared)
+    if last is not None and now - st.declared_at <= p.anchored_window_us:
+        said |= {name for name, _x in last.all}
+    return frozenset(e for e in A.DECLARED_ONLY if e.value not in said)
+
+
 def stance_reading(s: AffectState, person: str, now: int, p: AffectParams, cw: ph.Clockwork,
-                   handles: tuple[str, ...] = ()) -> c.StanceReading:
+                   handles: tuple[str, ...] = (), loving: bool = True) -> c.StanceReading:
+    """Sa posture envers une personne ; ``loving`` faux (son tempérament ferme l'amour envers elle), l'amour né avant
+    n'y compte pas (ADR 0363)."""
     ref = ph.reference(p, cw)
     st = _now_toward(s, person, handles, now, p, cw)
     if st is None:
         base = ph.common_home(now, p, cw)
         return c.StanceReading(person, base, base, Emotion.NEUTRAL, 0.0, None, None, True, False, ref)
     rest, position = st.rest.position, st.position
-    felt, felt_i = A.felt(position, rest)
+    felt, felt_i = A.felt(position, rest, skip=unnamed(st, now, p))
     quiet = A.distance(position, rest) < p.rest_tolerance
     declared = ph.fresh(st, now, p)
     if declared is not None and not quiet and declared.intensity < felt_i:
@@ -349,10 +408,14 @@ def stance_reading(s: AffectState, person: str, now: int, p: AffectParams, cw: p
     anchored = ph.anchored(st, now, p)
     lasting = anchored and st.anchor is not None and A.dot(st.anchor, st.gap) > 0 and \
         A.felt(A.add(ref, st.anchor), ref)[1] >= p.fond_min
+    loved = st.love if loving else 0.0
+    in_love = loved >= p.love_said
     return c.StanceReading(
         person, position, rest, felt, felt_i, declared, anchor, quiet, anchored, ref,
-        ph.regard_of(st.anchor, st.bond, ref, p), ph.hostility_of(st.anchor, st.bond, st.wary_until, now, ref, p),
-        st.bond, st.declared_at, st.declared_reply, lasting, st.apologized_at, withdrawn_until=st.withdrawn_until)
+        ph.regard_of(st.anchor, st.bond, ref, p, loved),
+        ph.hostility_of(st.anchor, st.bond, st.wary_until, now, ref, p, loved),
+        st.bond, st.declared_at, st.declared_reply, lasting, st.apologized_at, withdrawn_until=st.withdrawn_until,
+        love=loved, in_love=in_love, in_love_since=st.in_love_since if in_love else 0)
 
 
 @AFFECT.fact(c.MOOD, reads=[body_c.RHYTHM, needs_c.NEEDS])
@@ -364,29 +427,31 @@ def _handles(cx: Any, person: str) -> tuple[str, ...]:
     return tuple(cx.facts.get(identity_c.HANDLES(person)) or ())
 
 
-@AFFECT.fact(c.STANCE, reads=[body_c.RHYTHM, identity_c.HANDLES])
+@AFFECT.fact(c.STANCE, reads=[body_c.RHYTHM, identity_c.HANDLES, identity_c.IS_OWNER])
 def _stance(s: AffectState, cx, person: str) -> c.StanceReading:
-    return stance_reading(s, person, cx.now, params(cx.params), _clockwork(cx), _handles(cx, person))
+    p = params(cx.params)
+    return stance_reading(s, person, cx.now, p, _clockwork(cx), _handles(cx, person), _open(cx, person, p))
 
 
 def regard(s: AffectState, person: str, now: int, p: AffectParams, cw: ph.Clockwork,
-           handles: tuple[str, ...] = ()) -> float:
+           handles: tuple[str, ...] = (), loving: bool = True) -> float:
     """Ce que cette personne a installé, signé (voir ``contracts.affect.REGARD``) :
     mesuré depuis son repos moyen, jamais depuis l'heure qu'il est — toutes ses adresses réunies."""
     parts = stored_stances(s, person, handles)
     if not parts:
         return 0.0
     anchor, attachment, _wary = ph.relation_joined(parts, now, p)
-    return ph.regard_of(anchor, attachment, ph.reference(p, cw), p)
+    return ph.regard_of(anchor, attachment, ph.reference(p, cw), p, love(s, person, now, p, handles, loving))
 
 
 def hostility(s: AffectState, person: str, now: int, p: AffectParams, cw: ph.Clockwork,
-              handles: tuple[str, ...] = ()) -> float:
+              handles: tuple[str, ...] = (), loving: bool = True) -> float:
     parts = stored_stances(s, person, handles)
     if not parts:
         return 0.0
     anchor, attachment, wary = ph.relation_joined(parts, now, p)
-    return ph.hostility_of(anchor, attachment, wary, now, ph.reference(p, cw), p)
+    return ph.hostility_of(anchor, attachment, wary, now, ph.reference(p, cw), p,
+                           love(s, person, now, p, handles, loving))
 
 
 def bond(s: AffectState, person: str, now: int, p: AffectParams, handles: tuple[str, ...] = ()) -> float:
@@ -394,24 +459,52 @@ def bond(s: AffectState, person: str, now: int, p: AffectParams, handles: tuple[
     return ph.relation_joined(parts, now, p)[1] if parts else 0.0
 
 
-@AFFECT.fact(c.HOSTILITY, reads=[body_c.RHYTHM, identity_c.HANDLES])
+@AFFECT.fact(c.HOSTILITY, reads=[body_c.RHYTHM, identity_c.HANDLES, identity_c.IS_OWNER])
 def _hostility(s: AffectState, cx, person: str) -> float:
-    return hostility(s, person, cx.now, params(cx.params), _clockwork(cx), _handles(cx, person))
+    p = params(cx.params)
+    return hostility(s, person, cx.now, p, _clockwork(cx), _handles(cx, person), _open(cx, person, p))
 
 
-@AFFECT.fact(c.WARMTH, reads=[body_c.RHYTHM, identity_c.HANDLES])
+@AFFECT.fact(c.WARMTH, reads=[body_c.RHYTHM, identity_c.HANDLES, identity_c.IS_OWNER])
 def _warmth(s: AffectState, cx, person: str) -> float:
-    return max(0.0, regard(s, person, cx.now, params(cx.params), _clockwork(cx), _handles(cx, person)))
+    p = params(cx.params)
+    return max(0.0, regard(s, person, cx.now, p, _clockwork(cx), _handles(cx, person), _open(cx, person, p)))
 
 
-@AFFECT.fact(c.REGARD, reads=[body_c.RHYTHM, identity_c.HANDLES])
+@AFFECT.fact(c.REGARD, reads=[body_c.RHYTHM, identity_c.HANDLES, identity_c.IS_OWNER])
 def _regard(s: AffectState, cx, person: str) -> float:
-    return regard(s, person, cx.now, params(cx.params), _clockwork(cx), _handles(cx, person))
+    p = params(cx.params)
+    return regard(s, person, cx.now, p, _clockwork(cx), _handles(cx, person), _open(cx, person, p))
 
 
 @AFFECT.fact(c.BOND, reads=[identity_c.HANDLES])
 def _bond(s: AffectState, cx, person: str) -> float:
     return bond(s, person, cx.now, params(cx.params), _handles(cx, person))
+
+
+def love(s: AffectState, person: str, now: int, p: AffectParams, handles: tuple[str, ...] = (),
+         loving: bool = True) -> float:
+    """L'amour envers une personne à l'instant, toutes ses adresses réunies (ADR 0363) ; 0 quand son tempérament le
+    ferme envers elle (``loving`` faux)."""
+    parts = stored_stances(s, person, handles)
+    return ph.love_joined(parts, now, p) if parts and loving else 0.0
+
+
+@AFFECT.fact(c.LOVE, reads=[identity_c.HANDLES, identity_c.IS_OWNER])
+def _love(s: AffectState, cx, person: str) -> float:
+    p = params(cx.params)
+    return love(s, person, cx.now, p, _handles(cx, person), _open(cx, person, p))
+
+
+@AFFECT.fact(c.IN_LOVE, reads=[identity_c.HANDLES, identity_c.IS_OWNER])
+def _in_love(s: AffectState, cx, person: str) -> float:
+    p = params(cx.params)
+    return ph.in_love_share(love(s, person, cx.now, p, _handles(cx, person), _open(cx, person, p)), p)
+
+
+@AFFECT.fact(c.LOVE_OPEN, reads=[identity_c.IS_OWNER])
+def _love_open(s: AffectState, cx, person: str) -> bool:
+    return _open(cx, person, params(cx.params))
 
 
 def shown_factor(p: AffectParams, closeness: str, withdrawn: bool, defended: bool = False) -> Any:

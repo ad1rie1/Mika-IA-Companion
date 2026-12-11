@@ -57,7 +57,8 @@ Un statut inconnu est un refus. `no_reply` suit une `speech` sans texte ; la bul
 - **Texte vide** : « Mika écrit… » cesse, la bulle de la personne reçoit son identifiant. Elle a choisi de se taire,
   sauf `voice_reason: "asleep"` (elle répondra à son réveil) ou un `ack` `no_reply` qui suit.
 - `emotion`, `emotion_intensity`, `emotion_blend` (toujours une liste), `emotion_state` : le visage du message, sous la
-  forme d'`emotion_update`.
+  forme d'`emotion_update`. Une émotion est l'un des noms que connaissent les clients : jamais `in_love`, qui y sort
+  en `love` (ADR 0363), dans toutes les trames et l'historique.
 - `voice_reason` : le serveur pose `silence`, `asleep`, `other_tab` (un autre écran parle), `pro` et
   `error_fallback_muted` ; toute autre valeur est informative. `voice_profile` n'est jamais nul.
 - `voice_persona: "inner"` : une pensée à voix haute, hors du fil (`message_id`, `user_message_id`, `client_msg_id`

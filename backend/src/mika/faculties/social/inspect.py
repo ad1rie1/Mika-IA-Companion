@@ -448,7 +448,8 @@ def _link(s: SocialState, frame: Frame, ctx: InspectContext) -> list[Block]:
 # Personnes, seule à le faire dans la destination ; le dessin de cet onglet range déjà les liens par proximité
 # (ADR 0176 : pas d'onglet qui répète un filtre).
 @SOCIAL.inspect("liens", title="Liens", section="personnes", order=20, params=[],
-                description="Chaque lien : sa proximité, son rythme, le silence ; une ligne mène à la fiche.")
+                description="Chaque lien : sa proximité, ce qu'elle ressent (l'attachement, l'amour, la chaleur), son "
+                            "rythme, le silence ; une ligne mène à la fiche.")
 def _links(s: SocialState, frame: Frame, ctx: InspectContext) -> list[Block]:
     p = params(frame.env.params_of("social", frame.root))
     people = sorted(_known(s), key=lambda k: (-(s.contacts[k].last_in if k in s.contacts else 0), k))

@@ -265,7 +265,7 @@ def parse_tag(text: str, speaker: str = "") -> Tag:
     Pas de balise → ``declared=None`` (aucune impulsion) ; plusieurs balises →
     la **dernière** (c'est ce qu'elle ressent en finissant d'écrire) ; une balise
     à facettes (« sad 0.6, anxious 0.3 ») les garde toutes, rangées (ADR 0093) ;
-    un nom hors des 29 (et d'aucune table de synonymes) → ``declared=None`` et
+    un nom hors des 30 (et d'aucune table de synonymes) → ``declared=None`` et
     ``unknown`` renseigné. ``neutral`` reste une déclaration : c'est l'affect
     qui décide qu'elle ne fait rien bouger."""
     raw = _drop_thinking(text or "")

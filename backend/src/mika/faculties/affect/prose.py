@@ -3,7 +3,7 @@
 Trois choses qu'on ne confond pas : ce qu'elle ressent (son humeur), ce
 qu'elle était en écrivant son dernier message à quelqu'un (sa balise, qui
 s'estompe), et ce que la relation a installé (« Envers … » : le fond, réservé
-à ce qui est chaleureux ou hostile, et l'attachement). Une cause se dit quand
+à ce qui est chaleureux ou hostile, l'attachement, et l'amour quand elle est amoureuse, ADR 0363). Une cause se dit quand
 elle est connue, en termes génériques (jamais le nom d'un tiers) ; sinon
 « sans trop savoir pourquoi ».
 """
@@ -107,18 +107,25 @@ def _tenderness(regard: float) -> str:
 
 def fond(s: StanceReading, p: AffectParams, name: str = "") -> str:
     """Ce que la relation a installé, s'il est chaleureux ou hostile (un chagrin
-    partagé n'installe pas de froid), et l'attachement."""
+    partagé n'installe pas de froid), et l'attachement — ou l'amour, qui le dit mieux, quand elle est amoureuse de
+    la personne (ADR 0363 : « tu es amoureuse » remplace « tu tiens à »)."""
     who = _who(name)
     attached = s.bond >= p.bond_said
     if s.anchor is not None:
         label, intensity = A.felt(s.anchor, s.reference)
         if intensity >= p.fond_min and label in HOSTILE:
             line = phrase("affect.stance.hostile", who=who, feeling=FR[label])
+            if s.in_love:
+                return f"{line} {phrase('affect.stance.but_in_love', who=who)}"
             return line + (" " + phrase("affect.stance.but_attached", who=who) if attached else "")
         if intensity >= p.fond_min and A.valence(label) > 0 and s.regard > 0:
+            if s.in_love:
+                return phrase("affect.stance.in_love_warm", who=who, tenderness=_tenderness(s.regard))
             if attached:
                 return phrase("affect.stance.attached_warm", who=who, tenderness=_tenderness(s.regard))
             return phrase("affect.stance.warm", who=who, tenderness=_tenderness(s.regard))
+    if s.in_love:
+        return phrase("affect.stance.in_love", who=who)
     return phrase("affect.stance.attached", who=who) if attached else ""
 
 

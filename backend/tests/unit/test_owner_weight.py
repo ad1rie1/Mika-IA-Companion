@@ -31,6 +31,7 @@ OWNER, FRIEND, STRANGER = "user_1", "user_2", "user_9"
 def facts(over=None):
     table = {("identity.is_owner", OWNER): True, ("identity.is_owner", FRIEND): False,
              ("identity.is_owner", STRANGER): False,
+             ("affect.in_love", OWNER): 0.0, ("affect.in_love", FRIEND): 0.0, ("affect.in_love", STRANGER): 0.0,
              ("social.weight", OWNER): 1.3, ("social.weight", FRIEND): 1.0, ("social.weight", STRANGER): 1.0,
              ("social.closeness", OWNER): social_c.CLOSE, ("social.closeness", FRIEND): social_c.CLOSE,
              ("social.closeness", STRANGER): social_c.STRANGER, **(over or {})}
