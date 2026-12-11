@@ -316,6 +316,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0159 — Son élan suit son caractère, pas sa persona
 - 0261 — L'autrice s'arrête où l'autre répond
 - 0368 — Ses habitudes voient ses émojis, et la seconde passe les lit
+- 0376 — Son humour est une précision de son expressivité ; ce qui l'agace ne se dit pas en trait
 
 ## Les clients, le fil, le monde
 
