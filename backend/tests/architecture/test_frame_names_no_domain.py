@@ -137,6 +137,7 @@ FRAME_OWNED: dict[str, str] = {
     "adapters.changes": "ce qu'une base tenue à côté du journal dit de ses écritures (ADR 0308) : la machinerie du "
                         "direct, commune à ces bases",
     "adapters.database": STORAGE,
+    "adapters.jev": "un avis binaire local pour les incarnations qui le demandent après arbitrage",
     "adapters.listing": "ce que propose un fournisseur, lu par la passerelle des modèles et par celle des images",
     "adapters.llm": MODELS,
     "adapters.preprocess": "le prétraitement de ce qu'on lui envoie, au bord du cœur",

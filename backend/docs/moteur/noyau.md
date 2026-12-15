@@ -48,6 +48,11 @@ après le commit. Le prompt et les outils : `docs/moteur/prompt.md` ; les modèl
   références opaques, comme `ToolResult.attach`) — une carte du coffre qu'elle fait passer (ADR 0329) — si elle parle.
 - Une ligne **attendue** (`Candidate.awaited` : quelqu'un a demandé ce travail) part au premier plan, même endormie,
   et supplante ce qu'elle fait d'elle-même sur la même ressource (`gave_way`) ; sinon elle attend sous le veto `busy`.
+- Une incarnation peut demander un avis binaire à `runtime.quick.consult` après classement de deux gestes libres
+  du même type. Elle prépare elle-même les seuls faits à partager et conserve la décision dans son journal.
+  Un veto, une tâche attendue ou une ressource réservée exclut la consultation. Une réponse incertaine, absente
+  ou tardive laisse le choix initial intact. L’adaptateur facultatif `adapters.jev` interroge la boucle locale.
+  La conversation personnelle n’active pas cet adaptateur.
 
 ## Les épisodes (ADR 0009)
 
