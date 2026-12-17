@@ -1,5 +1,6 @@
 package fr.qwartz.mika.data.net
 
+import fr.qwartz.mika.core.either
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -53,18 +54,18 @@ class ServerBase private constructor(private val url: HttpUrl) {
     companion object {
         fun parse(input: String): Parsed {
             val raw = input.trim()
-            if (raw.isEmpty()) return Parsed.Error("Indique l'adresse du serveur.")
+            if (raw.isEmpty()) return Parsed.Error(either("Indique l'adresse du serveur.", "Enter the server's address."))
             val withScheme = if ("://" in raw) raw else "http://$raw"
             val scheme = withScheme.substringBefore("://").lowercase()
             if (scheme != "http" && scheme != "https") {
-                return Parsed.Error("Adresse invalide : elle commence par http:// ou https://.")
+                return Parsed.Error(either("Adresse invalide : elle commence par http:// ou https://.", "Invalid address: it starts with http:// or https://."))
             }
-            val url = withScheme.toHttpUrlOrNull() ?: return Parsed.Error("Adresse invalide.")
+            val url = withScheme.toHttpUrlOrNull() ?: return Parsed.Error(either("Adresse invalide.", "Invalid address."))
             if (url.encodedQuery != null || url.encodedFragment != null || '?' in raw || '#' in raw) {
-                return Parsed.Error("L'adresse ne doit contenir ni « ? » ni « # ».")
+                return Parsed.Error(either("L'adresse ne doit contenir ni « ? » ni « # ».", "The address must contain neither “?” nor “#”."))
             }
             if (url.username.isNotEmpty() || url.password.isNotEmpty()) {
-                return Parsed.Error("L'adresse ne doit pas contenir d'identifiants.")
+                return Parsed.Error(either("L'adresse ne doit pas contenir d'identifiants.", "The address must not contain credentials."))
             }
             val path = url.encodedPath.trimEnd('/').ifEmpty { "/" }
             return Parsed.Ok(ServerBase(url.newBuilder().encodedPath(path).build()))

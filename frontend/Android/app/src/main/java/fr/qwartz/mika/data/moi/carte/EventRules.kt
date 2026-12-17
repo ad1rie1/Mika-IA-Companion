@@ -1,5 +1,7 @@
 package fr.qwartz.mika.data.moi.carte
 
+import fr.qwartz.mika.core.DateNames
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.Tone
 import java.time.DayOfWeek
 import java.time.Instant
@@ -19,10 +21,10 @@ import java.time.temporal.ChronoUnit
 
 /** Quand chercher, dans l'ordre des puces. */
 enum class WhenKind(val id: String, val label: String) {
-    TODAY("today", "Aujourd'hui"),
-    WEEKEND("weekend", "Ce week-end"),
-    WEEK("week", "Cette semaine"),
-    DATES("dates", "Des dates…"),
+    TODAY("today", either("Aujourd'hui", "Today")),
+    WEEKEND("weekend", either("Ce week-end", "This weekend")),
+    WEEK("week", either("Cette semaine", "This week")),
+    DATES("dates", either("Des dates…", "Pick dates…")),
 }
 
 /** Des jours, `AAAA-MM-JJ` (vide : pas choisi). */
@@ -69,17 +71,15 @@ fun rangeWords(r: DayRange, now: Long, zone: ZoneId = PARIS): String {
     val b = isoDay(r.end) ?: a
     val n = (ChronoUnit.DAYS.between(a, b) + 1).toInt().coerceAtLeast(1)
     val span = tripSpan(isoOf(a), n, now, zone)
-    return if (n > 1) "du ${span.replace("–", " au ")}" else span
+    return if (n > 1) either("du ${span.replace("–", " au ")}", "${span.replace("–", " to ")}") else span
 }
 
 // ── Les jours ───────────────────────────────────────────────────────────
 
-private val WEEKDAYS = listOf("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
-private val WEEKDAYS_SHORT = listOf("lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim.")
-private val MONTHS = listOf(
-    "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre",
-)
-private val MONTHS_SHORT = listOf("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
+private val WEEKDAYS = DateNames.DAYS
+private val WEEKDAYS_SHORT = DateNames.DAYS_SHORT
+private val MONTHS = DateNames.MONTHS
+private val MONTHS_SHORT = DateNames.MONTHS_SHORT
 private val ISO_START = Regex("""^(\d{4}-\d{2}-\d{2})""")
 
 /** Le jour d'un événement (`AAAA-MM-JJ`), de sa prochaine date (`start` : une date, ou une date et une heure) ; sinon vide. */
@@ -90,13 +90,13 @@ fun eventDayOf(e: EventItem): String {
 
 /** La tête d'un jour : « Aujourd'hui · vendredi 20 novembre », « Demain · samedi 21 novembre », « Lundi 23 novembre ». */
 fun dayHeading(iso: String, now: Long, zone: ZoneId = PARIS): String {
-    val d = isoDay(iso) ?: return "Plus tard"
+    val d = isoDay(iso) ?: return either("Plus tard", "Later")
     val t = today(now, zone)
     val year = if (d.year != t.year) " ${d.year}" else ""
-    val day = "${WEEKDAYS[d.dayOfWeek.value - 1]} ${if (d.dayOfMonth == 1) "1er" else d.dayOfMonth} ${MONTHS[d.monthValue - 1]}$year"
+    val day = "${WEEKDAYS[d.dayOfWeek.value - 1]} ${DateNames.number(d.dayOfMonth)} ${MONTHS[d.monthValue - 1]}$year"
     return when (ChronoUnit.DAYS.between(t, d)) {
-        0L -> "Aujourd'hui · $day"
-        1L -> "Demain · $day"
+        0L -> either("Aujourd'hui · $day", "Today · $day")
+        1L -> either("Demain · $day", "Tomorrow · $day")
         else -> day.replaceFirstChar { it.uppercase() }
     }
 }
@@ -104,7 +104,7 @@ fun dayHeading(iso: String, now: Long, zone: ZoneId = PARIS): String {
 /** « sam. 21 nov. » d'un jour : ce par quoi commence le `when_text` d'un événement de ce jour-là. */
 private fun shortDay(iso: String): String {
     val d = isoDay(iso) ?: return ""
-    return "${WEEKDAYS_SHORT[d.dayOfWeek.value - 1]} ${if (d.dayOfMonth == 1) "1er" else d.dayOfMonth} ${MONTHS_SHORT[d.monthValue - 1]}"
+    return "${WEEKDAYS_SHORT[d.dayOfWeek.value - 1]} ${DateNames.number(d.dayOfMonth)} ${MONTHS_SHORT[d.monthValue - 1]}"
 }
 
 /** Son quand, sous la tête de son jour : sans le jour qu'elle dit déjà (« sam. 21 nov. · 19:00–22:00 » → « 19:00–22:00 »). */
@@ -141,12 +141,15 @@ fun themeWords(themes: List<String>, labels: List<Category>): String {
     return themes.mapNotNull { names[it]?.takeIf { l -> l.isNotBlank() } }.joinToString(", ")
 }
 
+/** Comment un tarif dit déjà « gratuit », dans les deux langues du serveur. */
+private val FREE_WORDS = listOf("gratuit", "free")
+
 /** Son prix en court : « Gratuit » (et ce que ses tarifs en disent, sans le redire), ses tarifs, ou rien. */
 fun priceWords(e: EventItem): String {
     val price = e.price.trim()
     if (e.free != true) return price
-    if (price.isEmpty()) return "Gratuit"
-    return if (price.startsWith("gratuit", ignoreCase = true)) price.replaceFirstChar { it.uppercase() } else "Gratuit · $price"
+    if (price.isEmpty()) return either("Gratuit", "Free")
+    return if (FREE_WORDS.any { price.startsWith(it, ignoreCase = true) }) price.replaceFirstChar { it.uppercase() } else either("Gratuit · $price", "Free · $price")
 }
 
 /** La ligne d'un événement sous son nom : son premier thème, son quand (sans son jour, sous la tête du jour), son lieu. */
@@ -157,12 +160,12 @@ fun eventLine(e: EventItem, labels: List<Category>, inDay: Boolean): String =
 /** « En parler à Mika » d'un événement : la phrase qu'on lui prépare, à compléter. */
 fun askAboutEvent(e: EventItem): String {
     val what = listOf(e.whenText, e.place).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
-    return "Tu as vu « ${e.name} »${if (what.isNotEmpty()) " ($what)" else ""} ? "
+    return either("Tu as vu « ${e.name} »${if (what.isNotEmpty()) " ($what)" else ""} ? ", "Have you seen “${e.name}”${if (what.isNotEmpty()) " ($what)" else ""}? ")
 }
 
 /** Un événement comme lieu (un arrêt de voyage, la fin d'un itinéraire) : son nom, et où. */
 fun eventAsPlace(e: EventItem): Place =
-    Place(name = e.name, kindFr = "Événement", lat = e.lat, lon = e.lon, distanceM = e.distanceM)
+    Place(name = e.name, kindFr = either("Événement", "Event"), lat = e.lat, lon = e.lon, distanceM = e.distanceM)
 
 /**
  * Le jour d'un voyage où tombe un événement (« Ajouter au voyage », au bon jour) : [start] sa date de départ, [days]
@@ -206,7 +209,7 @@ data class EventShown(
 fun eventTags(e: EventItem): List<FicheTag> = buildList {
     e.whenText.trim().takeIf { it.isNotEmpty() }?.let { add(FicheTag(TagKind.WHEN, it, Tone.INFO)) }
     priceWords(e).takeIf { it.isNotEmpty() }?.let { add(FicheTag(TagKind.PRICE, it, if (e.free == true) Tone.OK else Tone.NEUTRAL)) }
-    km(e.distanceM).takeIf { it.isNotEmpty() }?.let { add(FicheTag(TagKind.DISTANCE, "à $it")) }
+    km(e.distanceM).takeIf { it.isNotEmpty() }?.let { add(FicheTag(TagKind.DISTANCE, either("à $it", "$it away"))) }
 }
 
 /** La fiche d'un événement telle qu'on la montre ; [hint] : sa ligne de la liste (sa distance, que la fiche n'a pas). */
@@ -217,8 +220,8 @@ fun eventShown(f: EventFiche, hint: EventItem? = null): EventShown {
         .filter { it.isNotEmpty() }.joinToString(", ")
     val rows = shownFacts(
         listOfNotNull(
-            where.takeIf { it.isNotEmpty() }?.let { Fact("Adresse", it) },
-            f.prices.trim().takeIf { it.isNotEmpty() }?.let { Fact("Tarifs", it) },
+            where.takeIf { it.isNotEmpty() }?.let { Fact(either("Adresse", "Address"), it) },
+            f.prices.trim().takeIf { it.isNotEmpty() }?.let { Fact(either("Tarifs", "Prices"), it) },
         ) + f.contacts,
     )
     val more = f.moreDates.coerceAtLeast(0)
@@ -226,14 +229,14 @@ fun eventShown(f: EventFiche, hint: EventItem? = null): EventShown {
         tags = eventTags(e),
         paragraphs = paragraphs(f.description),
         dates = f.dates.map { it.text.trim() }.filter { it.isNotEmpty() },
-        moreDates = if (more > 0) "Et $more autre${if (more > 1) "s" else ""} date${if (more > 1) "s" else ""}." else "",
+        moreDates = if (more > 0) either("Et $more autre${if (more > 1) "s" else ""} date${if (more > 1) "s" else ""}.", "And $more other date${if (more != 1) "s" else ""}.") else "",
         venue = f.venue.trim(),
         venueId = if (f.venue.isNotBlank()) placeRef(f.venuePlace) else null,
         rows = rows,
         attribution = f.attribution.trim().ifEmpty { TOURISM_SOURCE },
         licence = linkText(f.licence.trim().ifEmpty { TOURISM_LICENCE }, f.licenceUrl),
-        fiche = safeHref(f.url)?.let { LinkText("Sa fiche", it) },
-        merged = if (f.merged > 1) "${f.merged} fiches de l'office réunies" else "",
+        fiche = safeHref(f.url)?.let { LinkText(either("Sa fiche", "Details"), it) },
+        merged = if (f.merged > 1) either("${f.merged} fiches de l'office réunies", "${f.merged} tourist office listings combined") else "",
     )
 }
 

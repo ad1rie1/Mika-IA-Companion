@@ -1,5 +1,6 @@
 package fr.qwartz.mika.data.moi
 
+import fr.qwartz.mika.core.either
 import kotlinx.serialization.Serializable
 
 /*
@@ -38,15 +39,15 @@ data class Work(
 }
 
 /** Le libellé d'un outil sans nom. */
-private const val SOME_TOOL = "Un de ses outils"
+private val SOME_TOOL = either("Un de ses outils", "One of her tools")
 
 /** L'étape en mots : « Elle s'y met… », « Réflexion en cours… », « Relire une de tes conversations Teams… » — jamais deux
  *  points de suspension ; un outil sans libellé, « Un de ses outils… ». Une étape inconnue (un serveur plus récent) se
  *  dit comme l'attente. */
 fun workText(w: Work): String = when (w.step) {
     WorkSteps.TOOL -> w.label.trim().ifEmpty { SOME_TOOL }.trimEnd('.', '…') + "…"
-    WorkSteps.THINKING -> "Réflexion en cours…"
-    else -> "Elle s'y met…"
+    WorkSteps.THINKING -> either("Réflexion en cours…", "Thinking…")
+    else -> either("Elle s'y met…", "Getting to it…")
 }
 
 /** Un chrono : « 0:07 », « 1:30 », puis « 1:02:05 » au-delà d'une heure — jamais négatif (une horloge un peu en avance

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- L'anglais de values/strings_contacts.xml (ADR 0381) : les mêmes noms, dans le même ordre. À quoi sert chaque texte est dit là-bas. -->
+<resources>
+    <string name="nav_contacts">Contacts</string>
+    <string name="search_sub_contacts">everyone she knows for you</string>
+    <string name="contacts_for_you">%1$d for you</string>
+    <string name="contacts_search_hint">A name, an email, a number…</string>
+    <string name="contacts_search_label">Search for a contact</string>
+    <string name="contacts_search_clear">Clear the search</string>
+    <string name="contacts_kind_all">All</string>
+    <string name="contacts_kind_person">People</string>
+    <string name="contacts_kind_org">Organisations</string>
+    <string name="contacts_list_note">Those Mika knows for you: seen in your Teams, your mailboxes, your phone, or that you told her about. Last seen first.</string>
+    <string name="contacts_empty_search_title">No one</string>
+    <string name="contacts_empty_search">No contact matches “%1$s”.</string>
+    <string name="contacts_empty_org_title">No organisations</string>
+    <string name="contacts_empty_org">An organisation comes from an address\'s domain or from a Teams profile.</string>
+    <string name="contacts_empty_title">No contacts</string>
+    <string name="contacts_empty">The people Mika reads about in your Teams accounts, your mailboxes, your phone, or that you tell her about, show up here.</string>
+    <string name="contacts_introduce">Introduce someone to her</string>
+    <string name="contacts_more_failed">The rest can\'t be read: %1$s</string>
+    <string name="contacts_write">Write</string>
+    <string name="contacts_teams">Teams</string>
+    <string name="contacts_message">Message</string>
+    <string name="contacts_identifies">What identifies them</string>
+    <string name="contacts_no_ways">No contact details: you\'ve only told her about them.</string>
+    <string name="contacts_no_ways_org">Nothing other than the name.</string>
+    <string name="contacts_write_at">Write to %1$s</string>
+    <string name="contacts_members">Its people among your contacts</string>
+    <plurals name="contacts_members_more">
+        <item quantity="one">and %d more</item>
+        <item quantity="other">and %d more</item>
+    </plurals>
+    <string name="contacts_ties">Their circle</string>
+    <string name="contacts_ties_note">Only what you\'ve told or shown her yourself about the people close to them.</string>
+    <string name="contacts_knows">What Mika knows about them</string>
+    <string name="contacts_knows_nothing">Nothing beyond what identifies them.</string>
+    <string name="contacts_fact_forget_label">Have her forget this fact</string>
+    <string name="contacts_fact_locked_label">Why she can\'t forget it from here</string>
+    <string name="contacts_crossed">Where your paths cross</string>
+    <string name="contacts_forget">Forget this contact</string>
+    <string name="contacts_forget_title">Forget %1$s?</string>
+    <string name="contacts_forget_refused_title">Forget %1$s</string>
+    <string name="contacts_forget_fact_title">Forget this fact?</string>
+    <string name="contacts_forget_fact_locked_title">Forget this fact</string>
+    <string name="contacts_forget_fact_after">She won\'t learn it again, even put differently; the messages stay where they are.</string>
+    <string name="contacts_not_your_fact">This fact comes from an account that is not yours: she read it somewhere other than in your accounts. An operator can make her forget it from the console.</string>
+    <string name="contacts_forget_confirm">Forget</string>
+    <string name="contacts_understood">Got it</string>
+    <string name="contacts_menu_ask">Talk to Mika about it</string>
+    <string name="contacts_menu_copy">Copy their address</string>
+    <string name="contacts_copied">Copied: %1$s</string>
+    <string name="contacts_open_org">Open %1$s\'s page</string>
+    <string name="mail_suggest_generic">generic</string>
+    <string name="mail_suggest_none_kept">No contact: “%1$s” will be used as is.</string>
+    <string name="mail_suggest_none">No contact matches “%1$s”.</string>
+</resources>

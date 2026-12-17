@@ -1,5 +1,6 @@
 package fr.qwartz.mika.data.moi.servers
 
+import fr.qwartz.mika.core.decimal
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -92,7 +93,7 @@ object CastPlay {
     }
 
     /** « 0,5× », « 2× ». */
-    fun speedWords(v: Double): String = (if (v % 1.0 == 0.0) v.toLong().toString() else v.toString().replace('.', ',')) + "×"
+    fun speedWords(v: Double): String = (if (v % 1.0 == 0.0) v.toLong().toString() else decimal(v.toString())) + "×"
 }
 
 /** Ce que « Télécharger » écrit : l'asciicast tel que le serveur l'a gardé, ou, sans écran, les commandes en texte. */

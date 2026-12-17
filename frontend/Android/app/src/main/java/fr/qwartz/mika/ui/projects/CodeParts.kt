@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.ProjectsLive
 import fr.qwartz.mika.data.moi.projects.Checks
 import fr.qwartz.mika.data.moi.projects.CheckRun
@@ -909,7 +910,7 @@ internal fun MergeDialog(asking: MergeFlow.Asking, onConfirm: () -> Unit, onDism
                     BranchChip(f.base)
                 }
                 MergeFact(R.drawable.ic_m_commit, plural(f.commits, "commit", "commits"))
-                if (f.counted) MergeFact(R.drawable.ic_m_file, stringResource(R.string.proj_code_merge_files, plural(f.files, "fichier", "fichiers"), f.insertions, f.deletions))
+                if (f.counted) MergeFact(R.drawable.ic_m_file, stringResource(R.string.proj_code_merge_files, plural(f.files, either("fichier", "file"), either("fichiers", "files")), f.insertions, f.deletions))
                 MergeFact(R.drawable.ic_m_check, mergeStateWords(f))
                 Text(stringResource(R.string.proj_code_merge_head, f.head.take(12)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(stringResource(R.string.proj_code_merge_yours), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

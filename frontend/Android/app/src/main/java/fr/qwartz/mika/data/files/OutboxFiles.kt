@@ -1,5 +1,6 @@
 package fr.qwartz.mika.data.files
 
+import fr.qwartz.mika.core.either
 import kotlinx.serialization.Serializable
 import java.io.File
 import java.io.IOException
@@ -153,7 +154,7 @@ class OutboxFiles(
         fun sanitize(name: String): String {
             val base = name.substringAfterLast('/').substringAfterLast('\\')
             val cleaned = UNSAFE.replace(base, "_").take(80).trimEnd().trimStart(' ', '.')
-            return cleaned.ifEmpty { "fichier" }
+            return cleaned.ifEmpty { either("fichier", "file") }
         }
 
         private fun safe(cid: String) = sanitize(cid)

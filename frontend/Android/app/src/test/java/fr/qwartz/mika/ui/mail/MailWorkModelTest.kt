@@ -82,7 +82,7 @@ class MailWorkModelTest {
         assertTrue(reader.watching)
         assertEquals(asked, reader.said.next())
         // déjà demandée : ce que dit le serveur, tel quel
-        api.prefillResult = MoiApi.Result.Ok(MailDone(ok = true, asked = true, message = "Elle y travaille déjà."))
+        api.prefillResult = MoiApi.Result.Ok(MailDone(ok = true, asked = true, already = true, message = "Elle y travaille déjà."))
         reader.prefill(asked)
         advanceUntilIdle()
         assertEquals("Elle y travaille déjà.", reader.said.next())

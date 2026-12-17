@@ -12,7 +12,6 @@ import fr.qwartz.mika.data.moi.TeamsLive
 import fr.qwartz.mika.data.moi.Work
 import fr.qwartz.mika.data.moi.WorkTurn
 import fr.qwartz.mika.data.moi.chars
-import fr.qwartz.mika.data.moi.teams.ALREADY_ASKED
 import fr.qwartz.mika.data.moi.teams.ConversationThread
 import fr.qwartz.mika.data.moi.teams.SentHere
 import fr.qwartz.mika.data.moi.teams.TeamsLimits
@@ -384,7 +383,7 @@ class TeamsThreadViewModel(deps: TeamsDeps) : TeamsScreenModel(deps) {
             when (got) {
                 is MoiApi.Result.Ok -> {
                     val draft = got.value.draft.isNotBlank()
-                    say(if (draft || got.value.message == ALREADY_ASKED) got.value.message else askedText)
+                    say(if (draft || got.value.already) got.value.message else askedText)
                     if (!draft && key == k) {
                         val at = now()
                         askedSince = askedSince + (k to at)

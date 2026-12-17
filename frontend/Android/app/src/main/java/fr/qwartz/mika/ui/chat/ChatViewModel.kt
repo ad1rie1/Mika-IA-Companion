@@ -15,6 +15,7 @@ import fr.qwartz.mika.data.approvals.Approvals
 import fr.qwartz.mika.data.approvals.ApprovalView
 import fr.qwartz.mika.data.auth.Session
 import fr.qwartz.mika.avatar3d.Avatar3DState
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.avatar.AvatarDirector
 import fr.qwartz.mika.data.avatar.WindowPlace
 import fr.qwartz.mika.data.chat.ChatRepository
@@ -775,8 +776,8 @@ class ChatViewModel(
     private companion object {
         /** Une vue de fil de travail sans fil encore : aucun message n'y est (un identifiant n'est jamais vide). */
         const val NO_STRAND = ""
-        const val USAGE_RENAME = "Écris le titre après la commande : /renommer Devis IN"
-        const val USAGE_DESCRIBE = "Écris la description après la commande : /description Le commercial d'IN, montants HT"
+        val USAGE_RENAME = either("Écris le titre après la commande : /renommer Devis IN", "Write the title after the command: /renommer IN quote")
+        val USAGE_DESCRIBE = either("Écris la description après la commande : /description Le commercial d'IN, montants HT", "Write the description after the command: /description IN's sales contact, amounts excluding tax")
         const val KEY_CAMERA = "camera_path"
         const val DRAFT_DEBOUNCE_MS = 400L
         const val GREETING_MS = 2_600L

@@ -1,5 +1,6 @@
 package fr.qwartz.mika.data.chat
 
+import fr.qwartz.mika.core.Language
 import fr.qwartz.mika.core.MikaJson
 import fr.qwartz.mika.data.net.MikaProtocol
 import fr.qwartz.mika.data.net.ServerFrame
@@ -7,7 +8,6 @@ import fr.qwartz.mika.data.net.ToolUse
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import java.util.Locale
 
 /**
  * Ses cartes de travail (ADR 0116) : ce qu'elle fait, outil par outil, pendant qu'elle écrit une réponse pro. Tenues
@@ -219,7 +219,7 @@ object WorkText {
     /** « 182 ms », « 3,2 s », « 2 min 05 s ». */
     fun duration(ms: Long): String = when {
         ms < 1_000 -> "${ms.coerceAtLeast(0)} ms"
-        ms < 60_000 -> String.format(Locale.FRENCH, "%.1f s", ms / 1_000.0)
+        ms < 60_000 -> String.format(Language.locale, "%.1f s", ms / 1_000.0)
         else -> {
             val s = ms / 1_000
             "${s / 60} min ${(s % 60).toString().padStart(2, '0')} s"

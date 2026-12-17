@@ -1,5 +1,9 @@
 package fr.qwartz.mika.data.moi.mail
 
+import fr.qwartz.mika.core.decimal
+import fr.qwartz.mika.core.either
+import fr.qwartz.mika.core.octets
+
 /*
  * Ce que Mail écrit d'une taille, d'une pièce et d'un texte : en français, comme le client web
  * (`frontend/Web/src/screens/mail/`), pur et testé sur la JVM. Les instants et les personnes : `data/moi/MoiText.kt`.
@@ -8,11 +12,11 @@ package fr.qwartz.mika.data.moi.mail
 /** « 512 o », « 212 Ko », « 1,8 Mo ». */
 fun sizeLabel(bytes: Long): String = when {
     bytes < 0 -> ""
-    bytes < 1024 -> "$bytes o"
-    bytes < 1024 * 1024 -> "${Math.round(bytes / 1024.0)} Ko"
+    bytes < 1024 -> octets(bytes)
+    bytes < 1024 * 1024 -> either("${Math.round(bytes / 1024.0)} Ko", "${Math.round(bytes / 1024.0)} KB")
     else -> {
         val mo = Math.round(bytes / (1024.0 * 1024.0) * 10) / 10.0
-        (if (mo % 1.0 == 0.0) mo.toLong().toString() else mo.toString().replace('.', ',')) + " Mo"
+        (if (mo % 1.0 == 0.0) mo.toLong().toString() else decimal(mo.toString())) + either(" Mo", " MB")
     }
 }
 
@@ -21,7 +25,7 @@ fun attachmentKind(name: String, mime: String): String {
     Regex("""\.([a-z0-9]{1,5})$""", RegexOption.IGNORE_CASE).find(name)?.let { return it.groupValues[1].uppercase() }
     val sub = mime.substringAfter('/', "")
     val head = sub.split(Regex("""[.+;-]""")).firstOrNull().orEmpty()
-    return head.take(5).uppercase().ifEmpty { "FICHIER" }
+    return head.take(5).uppercase().ifEmpty { either("FICHIER", "FILE") }
 }
 
 /** Un bloc du texte d'un mail : un paragraphe ([depth] 0), ou ce qu'il cite (« > », [depth] ≥ 1, imbriqué). */

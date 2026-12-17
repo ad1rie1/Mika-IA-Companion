@@ -1,5 +1,6 @@
 package fr.qwartz.mika.data.files
 
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.chat.MessageAttachment
 import java.io.IOException
 import java.net.ConnectException
@@ -41,7 +42,7 @@ object MikaFileRefs {
     /** Le nom sous lequel le ranger : celui qu'elle a donné, nettoyé ; à défaut, d'après l'identifiant. */
     fun localName(att: MessageAttachment): String {
         val cleaned = OutboxFiles.sanitize(att.name)
-        return if (att.name.isBlank()) "fichier-${att.id?.take(8) ?: "mika"}" else cleaned
+        return if (att.name.isBlank()) either("fichier-${att.id?.take(8) ?: "mika"}", "file-${att.id?.take(8) ?: "mika"}") else cleaned
     }
 
     /**
@@ -89,15 +90,15 @@ object MikaFileRefs {
 
 /** Ce qu'on dit d'un téléchargement qui n'a pas abouti. */
 object DownloadErrors {
-    const val NOT_FOUND = "Fichier introuvable"
-    const val GONE = "Fichier retiré"
-    const val SESSION_EXPIRED = "Session expirée"
-    const val RATE_LIMITED = "Trop de téléchargements — réessaie dans une minute."
-    const val UNREACHABLE = "Serveur injoignable : téléchargement impossible."
-    const val INTERRUPTED = "Téléchargement interrompu."
-    const val TLS = "Certificat HTTPS refusé."
-    const val NOT_A_FILE = "Ce fichier ne vient pas de Mika."
-    const val STORAGE = "Impossible d'écrire le fichier sur le téléphone."
+    val NOT_FOUND = either("Fichier introuvable", "File not found")
+    val GONE = either("Fichier retiré", "File removed")
+    val SESSION_EXPIRED = either("Session expirée", "Session expired")
+    val RATE_LIMITED = either("Trop de téléchargements — réessaie dans une minute.", "Too many downloads — try again in a minute.")
+    val UNREACHABLE = either("Serveur injoignable : téléchargement impossible.", "Server unreachable: can't download.")
+    val INTERRUPTED = either("Téléchargement interrompu.", "Download interrupted.")
+    val TLS = either("Certificat HTTPS refusé.", "HTTPS certificate refused.")
+    val NOT_A_FILE = either("Ce fichier ne vient pas de Mika.", "This file doesn't come from Mika.")
+    val STORAGE = either("Impossible d'écrire le fichier sur le téléphone.", "The file can't be written to the phone.")
 
     /** 404 : inconnu *ou* pas à toi (le serveur ne distingue pas) ; 410 : retiré par la rétention. */
     fun forHttp(code: Int): String = when (code) {
@@ -105,8 +106,8 @@ object DownloadErrors {
         404 -> NOT_FOUND
         410 -> GONE
         429 -> RATE_LIMITED
-        in 500..599 -> "Erreur du serveur ($code)."
-        else -> "Téléchargement refusé ($code)."
+        in 500..599 -> either("Erreur du serveur ($code).", "Server error ($code).")
+        else -> either("Téléchargement refusé ($code).", "Download refused ($code).")
     }
 
     fun forException(error: Throwable): String = when (error) {

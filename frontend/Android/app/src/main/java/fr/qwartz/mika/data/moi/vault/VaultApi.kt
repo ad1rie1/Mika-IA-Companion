@@ -1,6 +1,7 @@
 package fr.qwartz.mika.data.moi.vault
 
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.decode
 import kotlinx.serialization.json.JsonElement
@@ -164,7 +165,7 @@ open class VaultApi(private val api: MoiApi) {
             val who = login.trim()
             if (who.isNotEmpty()) {
                 m["login"] = JsonPrimitive(who)
-                m["comment"] = JsonPrimitive("$who (serveur de Mika)")
+                m["comment"] = JsonPrimitive(either("$who (serveur de Mika)", "$who (Mika's server)"))
             }
             for ((k, v) in more) if (v.isNotEmpty()) m[k] = JsonPrimitive(v)
             return JsonObject(m)

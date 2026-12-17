@@ -73,6 +73,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.files.ComposerDraft
 import fr.qwartz.mika.data.moi.LiveSignal
 import fr.qwartz.mika.data.moi.MoiApi
@@ -302,7 +303,7 @@ fun ContactSheetScreen(graph: AppGraph, route: Route.Contact) {
     val copiedText = stringResource(R.string.contacts_copied)
     val s = vm.sheet.valueOrNull?.takeIf { it.id == route.id }
     val talkAbout = { name: String ->
-        graph.scope.launch { graph.shareInbox.deposit(ComposerDraft(text = "À propos de $name : ")) }
+        graph.scope.launch { graph.shareInbox.deposit(ComposerDraft(text = either("À propos de $name : ", "About $name: "))) }
         shell.open(Route.Chat)
     }
     val copy = { text: String ->
@@ -801,7 +802,7 @@ private fun ForgetContactSheet(s: ContactSheet, busy: Boolean, onDismiss: () -> 
 @Composable
 private fun ForgetFactSheet(f: ContactFact, busy: Boolean, onDismiss: () -> Unit, onForget: () -> Unit) {
     if (!f.forget) {
-        AskSheet(stringResource(R.string.contacts_forget_fact_locked_title), listOf("« ${f.value} »", stringResource(R.string.contacts_not_your_fact)), onDismiss, confirm = null, onConfirm = {})
+        AskSheet(stringResource(R.string.contacts_forget_fact_locked_title), listOf(either("« ${f.value} »", "“${f.value}”"), stringResource(R.string.contacts_not_your_fact)), onDismiss, confirm = null, onConfirm = {})
     } else {
         AskSheet(
             stringResource(R.string.contacts_forget_fact_title),

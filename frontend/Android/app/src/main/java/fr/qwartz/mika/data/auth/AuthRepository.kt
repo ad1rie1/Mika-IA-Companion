@@ -1,6 +1,7 @@
 package fr.qwartz.mika.data.auth
 
 import fr.qwartz.mika.core.Clock
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.net.ServerBase
 import fr.qwartz.mika.data.settings.SettingsStore
 import kotlinx.coroutines.NonCancellable
@@ -39,6 +40,9 @@ interface SessionHooks {
     suspend fun wipeLocalData(keepDraft: Boolean)
     suspend fun localOwner(): String?
     suspend fun setLocalOwner(owner: String)
+
+    /** La langue que le serveur dit parler (ADR 0381) ; `null` : un serveur d'avant, qui ne la dit pas. */
+    suspend fun language(said: String?)
 }
 
 class AuthRepository(
@@ -98,15 +102,16 @@ class AuthRepository(
         }
         val name = username.trim()
         if (name.isEmpty() || password.isEmpty()) {
-            return LoginResult.Failure(AuthError("Nom d'utilisateur et mot de passe requis."))
+            return LoginResult.Failure(AuthError(either("Nom d'utilisateur et mot de passe requis.", "Username and password required.")))
         }
         return when (val r = api.login(base, name, password, deviceLabel.take(LABEL_MAX))) {
             is AuthApi.Result.Ok -> {
                 val grant = r.value
                 if (grant.token.isEmpty() || grant.personId.isEmpty()) {
-                    LoginResult.Failure(AuthError("Réponse inattendue du serveur."))
+                    LoginResult.Failure(AuthError(either("Réponse inattendue du serveur.", "Unexpected reply from the server.")))
                 } else {
                     open(base, name, grant.token, grant.profile)
+                    hooks.language(grant.language)
                     LoginResult.Success
                 }
             }
@@ -122,13 +127,14 @@ class AuthRepository(
             is ServerBase.Parsed.Error -> return LoginResult.Failure(AuthError(parsed.message))
         }
         val raw = token.trim()
-        if (raw.isEmpty()) return LoginResult.Failure(AuthError("Colle un jeton."))
+        if (raw.isEmpty()) return LoginResult.Failure(AuthError(either("Colle un jeton.", "Paste a token.")))
         return when (val r = api.whoami(base, raw)) {
             is AuthApi.Result.Ok -> if (r.value.authenticated && r.value.personId.isNotEmpty()) {
                 open(base, r.value.username, raw, r.value.profile)
+                hooks.language(r.value.language)
                 LoginResult.Success
             } else {
-                LoginResult.Failure(AuthError("Ce jeton n'ouvre aucune session sur ce serveur."))
+                LoginResult.Failure(AuthError(either("Ce jeton n'ouvre aucune session sur ce serveur.", "This token doesn't open any session on this server.")))
             }
             is AuthApi.Result.Http -> LoginResult.Failure(AuthErrors.forHttp(r.code, r.error, r.retryAfter, clock.wallMs()))
             is AuthApi.Result.Network -> LoginResult.Failure(AuthErrors.forException(r.error, base.hostPort))
@@ -161,6 +167,13 @@ class AuthRepository(
      * moins de 5 s, sans rien changer.
      */
     suspend fun closeSession(reason: String) = signOut(revoke = true, reason = reason)
+
+    /** App ouverte, session ouverte : la langue de l'installation a pu changer depuis (un `.env` relancé). */
+    suspend fun readLanguage() {
+        val c = credentials ?: return
+        val r = api.whoami(c.base, c.token)
+        if (r is AuthApi.Result.Ok) hooks.language(r.value.language)
+    }
 
     /** Après un 4401 : `whoami` avec le jeton dit si la session est finie ou si c'était autre chose. */
     suspend fun checkAfterUnauthorized(): Check {

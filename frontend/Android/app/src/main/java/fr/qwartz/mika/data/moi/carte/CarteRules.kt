@@ -1,5 +1,6 @@
 package fr.qwartz.mika.data.moi.carte
 
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.MoiError
 import kotlinx.coroutines.CoroutineScope
@@ -102,20 +103,20 @@ const val NEARBY_M = 20_000.0
  * ne s'élargit pas. [near] : la recherche est partie de ta position (inconnue, elle a cherché dans la zone de la carte).
  */
 fun searchReach(near: Boolean, places: List<Place>): String {
-    if (!near) return "dans cette zone"
+    if (!near) return either("dans cette zone", "in this area")
     val far = places.mapNotNull { p -> p.distanceM?.takeIf { it.isFinite() } }.maxOrNull()?.coerceAtLeast(0.0) ?: 0.0
-    return if (far <= NEARBY_M) "autour de ta position" else "les plus proches que l'index connaisse · jusqu'à ${km(far)}"
+    return if (far <= NEARBY_M) either("autour de ta position", "around your location") else either("les plus proches que l'index connaisse · jusqu'à ${km(far)}", "the closest the index knows · up to ${km(far)}")
 }
 
 /** Le titre de ce qu'on cherche : « Dormir · camping », « Camping », « Dormir » ; rien : « Lieux ». */
 fun searchTitle(info: CarteInfo?, q: String, cat: String): String {
     val label = info?.categories?.firstOrNull { it.id == cat }?.label.orEmpty()
-    return listOf(label, q.trim()).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Lieux" }
+    return listOf(label, q.trim()).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { either("Lieux", "Places") }
 }
 
 /** « 12 lieux · autour de ta position » : la ligne de la légende d'une recherche. */
 fun searchLegend(near: Boolean, places: List<Place>): String =
-    "${plural(places.size.toLong(), "lieu", "lieux")} · ${searchReach(near, places)}"
+    either("${plural(places.size.toLong(), "lieu", "lieux")} · ${searchReach(near, places)}", "${plural(places.size.toLong(), "place")} · ${searchReach(near, places)}")
 
 // ── Explorer ────────────────────────────────────────────────────────────
 
@@ -150,14 +151,14 @@ fun explorerScene(places: List<Place>, addresses: List<Place>, sel: String?, her
 
 /** La ligne sous le nom d'un lieu choisi : « Camping · Sévrier · à 5,8 km de toi ». */
 fun placeLine(p: Place, where: Where): String {
-    val dist = p.distanceM?.let { "à ${km(it)}${if (where == Where.HERE) " de toi" else ""}" }.orEmpty()
+    val dist = p.distanceM?.let { either("à ${km(it)}${if (where == Where.HERE) " de toi" else ""}", "${km(it)}${if (where == Where.HERE) " from you" else " away"}") }.orEmpty()
     return listOf(placeWhat(p), dist).filter { it.isNotBlank() }.joinToString(" · ")
 }
 
 /** « En parler à Mika » : la phrase qu'on lui prépare, qu'on complète avant de l'envoyer. */
 fun askAboutPlace(p: Place): String {
     val what = listOf(p.kindFr, p.town).filter { it.isNotBlank() }.joinToString(", ")
-    return "Tu connais « ${p.name} »${if (what.isNotBlank()) " ($what)" else ""} ? "
+    return either("Tu connais « ${p.name} »${if (what.isNotBlank()) " ($what)" else ""} ? ", "Do you know “${p.name}”${if (what.isNotBlank()) " ($what)" else ""}? ")
 }
 
 // ── La vraie carte, ou le plan ──────────────────────────────────────────
@@ -194,13 +195,13 @@ fun miniWanted(fond: MapFond?, scene: Scene, refused: Boolean): Boolean {
  * Position du Téléphone).
  */
 fun planWhy(fond: MapFond?, error: MoiError?, failure: LiveFailure?, here: Boolean = false): String = when {
-    fond == null -> error?.message ?: "la carte du serveur se lit…"
-    !fond.ready -> fond.reason.ifBlank { "aucune carte n'est réglée sur ce serveur." }
-    failure == LiveFailure.TILES -> "ses tuiles ne se lisent pas sur ce serveur en ce moment."
-    failure == LiveFailure.LOAD -> "elle ne se charge pas sur ce téléphone."
-    failure == LiveFailure.STYLE -> "elle ne se dessine pas sur ce téléphone."
-    here -> "ta position est hors de la zone qu'elle couvre."
-    else -> "ces lieux sont hors de la zone qu'elle couvre."
+    fond == null -> error?.message ?: either("la carte du serveur se lit…", "the server's map is loading…")
+    !fond.ready -> fond.reason.ifBlank { either("aucune carte n'est réglée sur ce serveur.", "no map is set up on this server.") }
+    failure == LiveFailure.TILES -> either("ses tuiles ne se lisent pas sur ce serveur en ce moment.", "its tiles can't be read on this server right now.")
+    failure == LiveFailure.LOAD -> either("elle ne se charge pas sur ce téléphone.", "it can't be loaded on this phone.")
+    failure == LiveFailure.STYLE -> either("elle ne se dessine pas sur ce téléphone.", "it can't be drawn on this phone.")
+    here -> either("ta position est hors de la zone qu'elle couvre.", "your location is outside the area it covers.")
+    else -> either("ces lieux sont hors de la zone qu'elle couvre.", "these places are outside the area it covers.")
 }
 
 /** Au-delà de tant de tuiles en échec d'affilée (aucune lue entre deux), la carte ne se dessine pas : le plan revient. */

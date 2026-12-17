@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.files.DownloadStore
 import fr.qwartz.mika.data.moi.LiveSignal
 import fr.qwartz.mika.data.moi.MoiApi
@@ -70,7 +71,7 @@ class TripDeps(
     /** Une phrase de l'app (ses chaînes, et ce qu'elles prennent). */
     val words: (Int, Array<out Any>) -> String = { id, args -> (listOf<Any>(id) + args).joinToString("|") },
     /** Le GPX du serveur, rangé dans Téléchargements/Mika. */
-    val saveGpx: suspend (DownloadStore.ServedFile) -> DownloadStore.Outcome = { DownloadStore.Outcome.Saved("Téléchargements/Mika") },
+    val saveGpx: suspend (DownloadStore.ServedFile) -> DownloadStore.Outcome = { DownloadStore.Outcome.Saved(either("Téléchargements/Mika", "Downloads/Mika")) },
     /** Un 401 : la session est à vérifier. */
     val unauthorized: () -> Unit = {},
 ) {
@@ -501,7 +502,7 @@ class TripViewModel(private val deps: TripDeps, val id: String) : ViewModel() {
         viewModelScope.launch {
             gestures.settled()
             val trip = shown ?: return@launch
-            val name = fileName(trip.title.ifBlank { "voyage-$id" }, "gpx")
+            val name = fileName(trip.title.ifBlank { either("voyage-$id", "trip-$id") }, "gpx")
             val file = DownloadStore.ServedFile(url, name, GpxDownloads.MIME, "trip-gpx|$id|${trip.updated}")
             when (val got = deps.saveGpx(file)) {
                 is DownloadStore.Outcome.Saved -> say(words(R.string.carte_gpx_saved_trip, got.folder))

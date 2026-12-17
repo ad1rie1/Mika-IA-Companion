@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.MoiDates
 import fr.qwartz.mika.data.moi.projects.ActivityDays
 import fr.qwartz.mika.data.moi.projects.ActivityTabs
@@ -258,7 +259,7 @@ private fun FeedInfos(activity: ActivityViewModel, sheet: Sheet, now: Long) {
         is Load.Failed -> RefusalNote(load.error.message)
         is Load.Ready -> {
             val d = load.value
-            Text(plural(d.total, "événement", "événements"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(plural(d.total, either("événement", "event"), either("événements", "events")), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Gap(6.dp)
             DaysChart(d, activity.kind)
             Gap(8.dp)
@@ -266,7 +267,7 @@ private fun FeedInfos(activity: ActivityViewModel, sheet: Sheet, now: Long) {
             if (d.cut) Hint(stringResource(R.string.proj_act_days_cut))
             if (d.by.isNotEmpty()) {
                 SideTitle(stringResource(R.string.proj_act_side_by))
-                for (b in d.by) Fact(b.label.replaceFirstChar { it.uppercase() }, plural(b.count, "événement", "événements"))
+                for (b in d.by) Fact(b.label.replaceFirstChar { it.uppercase() }, plural(b.count, either("événement", "event"), either("événements", "events")))
             }
         }
     }

@@ -49,6 +49,10 @@ BORNE_MEM=5G BORNE_TEMPS=40m ../../scripts/borne.sh ./gradlew --no-daemon testDe
   - `MergePathTest` : l'unique chemin vers la fusion d'une pull request (la route écrite une fois, un seul appel qui
     l'envoie, `ProjectsApi.merge`, un seul endroit qui fabrique son ordre, `MergeOrder`, un seul qui le lance,
     `MergeFlow`).
+  - `TranslationsTest` : tout texte a son français et son anglais. Lui lit les chaînes : un texte français du Kotlin hors
+    d'`either` est listé avec sa raison (un code du serveur, une clé).
+- **Les règles se testent en français** ; `LanguageTest` en rejoue quelques-unes en anglais, dans des classes rechargées à
+  part (un libellé est souvent une constante, calculée au chargement de sa classe).
 - **Les mots de l'app se lisent tels quels** : `AppStrings` (`app/src/test/java/fr/qwartz/mika/data/moi/AppStrings.kt`)
   lit `res/values/strings.xml` pour la JVM, pluriels compris.
 - Un `Log` oublié ne fait pas échouer un test JVM (`isReturnDefaultValues`).

@@ -47,6 +47,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.MoiDates
 import fr.qwartz.mika.data.moi.MoiError
@@ -961,8 +962,8 @@ internal fun NewBoxPage(graph: AppGraph) {
                 SetHead(p.title)
                 SetGroup {
                     Gap(6.dp)
-                    SetField(BOX_LABELS.getValue("address"), t.address, { x -> vm.edit("address") { it.copy(address = x) } }, error = e["address"], placeholder = "toi@exemple.fr", keyboard = KeyboardType.Email, max = 300)
-                    SetField(BOX_LABELS.getValue("label"), t.label, { x -> vm.edit("label") { it.copy(label = x) } }, help = stringResource(R.string.settings_box_label_new_help), error = e["label"], placeholder = "Pro, Perso…", max = 120)
+                    SetField(BOX_LABELS.getValue("address"), t.address, { x -> vm.edit("address") { it.copy(address = x) } }, error = e["address"], placeholder = either("toi@exemple.fr", "you@example.com"), keyboard = KeyboardType.Email, max = 300)
+                    SetField(BOX_LABELS.getValue("label"), t.label, { x -> vm.edit("label") { it.copy(label = x) } }, help = stringResource(R.string.settings_box_label_new_help), error = e["label"], placeholder = either("Pro, Perso…", "Work, Personal…"), max = 120)
                     if (p == Provider.MICROSOFT) {
                         if (vm.instanceApp) {
                             SetItem(null, stringResource(R.string.settings_box_advanced), stringResource(R.string.settings_box_advanced_help), onClick = vm::toggleAdvanced, boxed = false) {

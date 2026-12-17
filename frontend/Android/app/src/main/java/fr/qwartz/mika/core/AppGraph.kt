@@ -185,6 +185,9 @@ class AppGraph(context: Context) {
 
         override suspend fun localOwner(): String? = store.kvGet(Kv.OWNER)
         override suspend fun setLocalOwner(owner: String) = store.kvPut(Kv.OWNER, owner)
+        override suspend fun language(said: String?) {
+            if (Language.learn(context, said)) Language.restart(context)
+        }
     }
 
     val auth: AuthRepository = AuthRepository(authApi, tokenVault, settings, hooks, clock, deviceLabel)
@@ -465,6 +468,7 @@ class AppGraph(context: Context) {
                 .collect {
                     // Une inscription en échec (base des réglages illisible…) n'arrête pas celles des ouvertures suivantes.
                     try {
+                        auth.readLanguage()
                         push.sync()
                     } catch (e: CancellationException) {
                         throw e

@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.agenda.ALERT_PRESETS
 import fr.qwartz.mika.data.moi.agenda.AgendaCalendar
 import fr.qwartz.mika.data.moi.agenda.AgendaKinds
@@ -515,6 +516,9 @@ internal fun ChoiceSheet(title: String, options: List<Pair<String, String>>, sel
     }
 }
 
+/** Les unités de « Personnalisée » (`CustomRule.unit`, des codes), à lire. */
+private val UNIT_WORDS = mapOf("jours" to either("jours", "days"), "semaines" to either("semaines", "weeks"), "mois" to either("mois", "months"), "ans" to either("ans", "years"))
+
 /** « Personnalisée… » : tous les N jours, semaines, mois, ans ; les jours d'une semaine ; jamais, le…, après N fois. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -536,7 +540,7 @@ private fun CustomDialog(v: FormValues, onDismiss: () -> Unit, onDone: (CustomRu
                     OutlinedTextField(interval, { interval = it.filter(Char::isDigit).take(3) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(72.dp))
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (u in listOf("jours", "semaines", "mois", "ans")) FilterChip(selected = u == unit, onClick = { unit = u }, label = { Text(u) })
+                    for (u in listOf("jours", "semaines", "mois", "ans")) FilterChip(selected = u == unit, onClick = { unit = u }, label = { Text(UNIT_WORDS[u] ?: u) })
                 }
                 if (unit == "semaines") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -554,7 +558,7 @@ private fun CustomDialog(v: FormValues, onDismiss: () -> Unit, onDone: (CustomRu
                         Text(label)
                     }
                 }
-                if (ends == "le") OutlinedTextField(until, { until = it.take(10) }, singleLine = true, placeholder = { Text("AAAA-MM-JJ") }, label = { Text(stringResource(R.string.agenda_form_last_day)) })
+                if (ends == "le") OutlinedTextField(until, { until = it.take(10) }, singleLine = true, placeholder = { Text(either("AAAA-MM-JJ", "YYYY-MM-DD")) }, label = { Text(stringResource(R.string.agenda_form_last_day)) })
                 if (ends == "apres") OutlinedTextField(count, { count = it.filter(Char::isDigit).take(4) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), label = { Text(stringResource(R.string.agenda_form_times)) })
                 Text(
                     ruleWords(ruleOf(RepeatChoice.CUSTOM, v.d1, CustomRule(interval.toIntOrNull() ?: 1, unit, days, ends, until, count.toIntOrNull() ?: 1)), v.d1, v.d1),

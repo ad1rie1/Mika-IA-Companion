@@ -3,6 +3,7 @@ package fr.qwartz.mika.service
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -11,9 +12,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.PendingIntentCompat
 import fr.qwartz.mika.MainActivity
 import fr.qwartz.mika.R
+import fr.qwartz.mika.core.DeepLinks
+import fr.qwartz.mika.core.Language
 import fr.qwartz.mika.data.net.LinkState
 import fr.qwartz.mika.graph
-import fr.qwartz.mika.core.DeepLinks
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,6 +38,8 @@ class MikaConnectionService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var oneShotTimer: Job? = null
     private var foreground = false
+
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(Language.wrap(newBase))
 
     override fun onBind(intent: Intent?): IBinder? = null
 

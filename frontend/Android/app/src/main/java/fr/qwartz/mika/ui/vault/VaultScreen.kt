@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.Tone
 import fr.qwartz.mika.data.moi.servers.ServersForms
 import fr.qwartz.mika.data.moi.vault.VaultCategory
@@ -237,10 +238,10 @@ internal fun VaultSearchField(query: String, onQuery: (String) -> Unit) {
 @Composable
 private fun ViewChips(view: String, s: VaultSummary, onOpen: (String) -> Unit) {
     val views = buildList {
-        add(Triple(VaultViews.ALL, "Tout", null as VaultCategory?))
-        add(Triple(VaultViews.FAVORITES, "Favoris", null))
+        add(Triple(VaultViews.ALL, either("Tout", "All"), null as VaultCategory?))
+        add(Triple(VaultViews.FAVORITES, either("Favoris", "Favourites"), null))
         for (c in s.categories) add(Triple(VaultWords.viewOf(c.id), c.name, c))
-        if (s.counts.uncategorized > 0) add(Triple(VaultWords.viewOf(0), "Hors catégorie", null))
+        if (s.counts.uncategorized > 0) add(Triple(VaultWords.viewOf(0), either("Hors catégorie", "No category"), null))
     }
     // la puce choisie reste à l'écran (une catégorie ouverte depuis la feuille, loin à droite)
     val state = rememberLazyListState()
@@ -495,8 +496,8 @@ private fun ViewsSheet(s: VaultSummary, current: String, onDismiss: () -> Unit, 
                     Text(stringResource(R.string.vault_category_add))
                 }
             }
-            ViewLine(R.drawable.ic_m_key, null, "Tout", "", s.counts.all, current == VaultViews.ALL) { onOpen(VaultViews.ALL) }
-            ViewLine(R.drawable.ic_m_star, null, "Favoris", "", s.counts.favorites, current == VaultViews.FAVORITES) { onOpen(VaultViews.FAVORITES) }
+            ViewLine(R.drawable.ic_m_key, null, either("Tout", "All"), "", s.counts.all, current == VaultViews.ALL) { onOpen(VaultViews.ALL) }
+            ViewLine(R.drawable.ic_m_star, null, either("Favoris", "Favourites"), "", s.counts.favorites, current == VaultViews.FAVORITES) { onOpen(VaultViews.FAVORITES) }
             ListHead(stringResource(R.string.vault_views_categories))
             for (c in s.categories) {
                 val v = VaultWords.viewOf(c.id)

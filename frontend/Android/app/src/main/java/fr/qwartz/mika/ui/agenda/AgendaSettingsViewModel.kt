@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.LiveSignal
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.agenda.Accounts
@@ -371,7 +372,7 @@ class AgendaSettingsViewModel(private val deps: AgendaDeps) : ViewModel() {
     /** Un abonnement iCal : son adresse et son nom ; il se relit aussitôt, sa page s'ouvre. */
     fun icalPlug(url: String, label: String) = gesture {
         val p = plug ?: return@gesture
-        when (val got = api.saveAccount(AgendaKinds.ICAL, "", mapOf("label" to label.ifBlank { "Abonnement" }, "url" to url.trim()))) {
+        when (val got = api.saveAccount(AgendaKinds.ICAL, "", mapOf("label" to label.ifBlank { either("Abonnement", "Subscription") }, "url" to url.trim()))) {
             is MoiApi.Result.Ok -> {
                 say(got.value.message)
                 plug = null
@@ -417,7 +418,7 @@ class AgendaSettingsViewModel(private val deps: AgendaDeps) : ViewModel() {
     }
 
     private companion object {
-        const val NAME_IT = "Donne-lui un nom."
-        const val PASTE_IT = "Colle l'adresse de la page qui n'a pas pu s'ouvrir."
+        val NAME_IT = either("Donne-lui un nom.", "Give it a name.")
+        val PASTE_IT = either("Colle l'adresse de la page qui n'a pas pu s'ouvrir.", "Paste the address of the page that couldn't open.")
     }
 }

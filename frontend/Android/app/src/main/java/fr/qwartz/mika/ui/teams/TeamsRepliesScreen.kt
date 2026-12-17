@@ -35,6 +35,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.LiveSignal
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.MoiDates
@@ -223,7 +224,7 @@ private fun ReplyItem(r: TeamsReply, account: TeamsAccount?, busy: Boolean, now:
             val text = replyText(r)
             if (text.isNotBlank()) {
                 Gap(8.dp)
-                ToFillText("« $text »")
+                ToFillText(either("« $text »", "“$text”"))
             }
             Gap(8.dp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

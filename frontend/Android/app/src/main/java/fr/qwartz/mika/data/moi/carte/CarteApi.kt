@@ -1,5 +1,6 @@
 package fr.qwartz.mika.data.moi.carte
 
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.MoiError
 import fr.qwartz.mika.data.moi.decode
@@ -121,7 +122,7 @@ fun bboxText(b: Bounds): String =
 fun pointsText(points: List<LatLon>): String = points.joinToString(";") { pointText(it) }
 
 /** Ce qui n'est pas un identifiant du serveur ne part pas : on le dit comme lui (404). */
-internal const val NOT_HERE = "Introuvable : ce n'est plus là."
+internal val NOT_HERE = either("Introuvable : ce n'est plus là.", "Not found: it's no longer there.")
 
 private val REF = Regex("""^\d{1,18}$""")
 

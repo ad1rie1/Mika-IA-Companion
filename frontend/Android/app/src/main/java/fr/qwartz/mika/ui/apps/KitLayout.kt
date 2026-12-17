@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.qwartz.mika.R
+import fr.qwartz.mika.core.percent
 import fr.qwartz.mika.data.moi.apps.AppsRules
 import fr.qwartz.mika.data.moi.apps.Block
 import fr.qwartz.mika.data.moi.apps.KitText
@@ -189,7 +190,7 @@ private fun Hero(b: Block.Hero) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Ring(r, 104.dp, if (cover) Color.White else c) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                KText(p.text.ifEmpty { "${Math.round(r * 100)} %" }, 21.sp, weight = FontWeight.SemiBold, maxLines = 1)
+                                KText(p.text.ifEmpty { percent(Math.round(r * 100)) }, 21.sp, weight = FontWeight.SemiBold, maxLines = 1)
                                 if (p.label.isNotEmpty()) KText(p.label, 10.5.sp, color = inkMuted(), maxLines = 1)
                             }
                         }

@@ -1,5 +1,6 @@
 package fr.qwartz.mika.data.moi.tools
 
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.Tone
 import fr.qwartz.mika.data.moi.settings.Replies
 import fr.qwartz.mika.data.moi.settings.SendRules
@@ -21,24 +22,24 @@ import okhttp3.HttpUrl
 data class LevelWords(val tone: Tone, val word: String, val long: String, val unused: Boolean = false)
 
 private val LEVELS = mapOf(
-    RightsLevel.ALONE to LevelWords(Tone.OK, "Seule", "Elle s'en sert seule, sans te demander."),
-    RightsLevel.CARD to LevelWords(Tone.WARN, "Demande", "Elle te demande d'abord : une carte dans ton chat."),
-    RightsLevel.YOU to LevelWords(Tone.WARN, "Accord", "Elle attend ton accord avant de s'en servir."),
-    RightsLevel.NO to LevelWords(Tone.NEUTRAL, "Non", "Elle ne s'en sert pas."),
+    RightsLevel.ALONE to LevelWords(Tone.OK, either("Seule", "On her own"), either("Elle s'en sert seule, sans te demander.", "She uses it on her own, without asking you.")),
+    RightsLevel.CARD to LevelWords(Tone.WARN, either("Demande", "Asks"), either("Elle te demande d'abord : une carte dans ton chat.", "She asks you first: a card in your chat.")),
+    RightsLevel.YOU to LevelWords(Tone.WARN, either("Accord", "Approval"), either("Elle attend ton accord avant de s'en servir.", "She waits for your approval before using it.")),
+    RightsLevel.NO to LevelWords(Tone.NEUTRAL, either("Non", "No"), either("Elle ne s'en sert pas.", "She doesn't use it.")),
 )
 
 /** Une case absente : l'outil ne sert pas à ce moment. */
-val UNUSED = LevelWords(Tone.NEUTRAL, "—", "Il ne sert pas à ce moment-là.", unused = true)
+val UNUSED = LevelWords(Tone.NEUTRAL, "—", either("Il ne sert pas à ce moment-là.", "It isn't used at that moment."), unused = true)
 
 fun levelOf(cell: RightsCell?): LevelWords =
     if (cell == null) UNUSED else LEVELS[cell.level] ?: LevelWords(Tone.NEUTRAL, cell.level, cell.level)
 
 /** Ce qu'elle garde de ce qu'il rend : un savoir, un souvenir, une confidence, rien. */
 fun keepWords(keep: String): String = when (keep) {
-    Keeps.PUBLIC -> "un savoir"
-    Keeps.PERSONAL -> "un souvenir"
-    Keeps.PRIVATE -> "une confidence"
-    Keeps.NOTHING -> "rien"
+    Keeps.PUBLIC -> either("un savoir", "knowledge")
+    Keeps.PERSONAL -> either("un souvenir", "a memory")
+    Keeps.PRIVATE -> either("une confidence", "a confidence")
+    Keeps.NOTHING -> either("rien", "nothing")
     else -> keep
 }
 
@@ -56,9 +57,9 @@ fun chosenCanal(canals: List<RightsCanal>, wanted: String): String =
 
 /** Un mot de plus sous certains canaux, comme le web et la maquette. */
 fun canalSub(key: String): String = when (key) {
-    "web" -> "en privé"
-    "salon" -> "à plusieurs"
-    RightsKeys.ALONE -> "au travail"
+    "web" -> either("en privé", "in private")
+    "salon" -> either("à plusieurs", "in a group")
+    RightsKeys.ALONE -> either("au travail", "working")
     else -> ""
 }
 
@@ -104,7 +105,7 @@ fun toolLabel(description: String, name: String): String {
 fun labelOf(tool: RightsTool): String = tool.label.trim().ifEmpty { toolLabel(tool.description, tool.name) }
 
 /** Ce que « Lui demander » pose dans le champ du chat, à relire avant d'envoyer. */
-fun askFor(tool: RightsTool): String = "Tu peux te servir de « ${labelOf(tool)} » pour moi ?"
+fun askFor(tool: RightsTool): String = either("Tu peux te servir de « ${labelOf(tool)} » pour moi ?", "Can you use “${labelOf(tool)}” for me?")
 
 /** La condition qui le garde (ce que dit une case fermée par elle), s'il en a une. */
 fun conditionOf(tool: RightsTool): String =
@@ -119,7 +120,7 @@ data class Why(val why: String, val keep: String)
 
 fun whyOf(cell: RightsCell): Why {
     val said = cell.why.trim()
-    val why = if (cell.reason == Reasons.WHEN && said.isNotEmpty()) "sa condition : $said" else said
+    val why = if (cell.reason == Reasons.WHEN && said.isNotEmpty()) either("sa condition : $said", "its condition: $said") else said
     val keep = if (cell.level != RightsLevel.NO && cell.keep != Keeps.NOTHING) keepWords(cell.keep) else ""
     return Why(why, keep)
 }
@@ -223,7 +224,7 @@ fun accountKey(res: ToolsResource): String = res.key.substringAfter(':')
 
 /** « partagé avec toi par Adrien (s'en servir) ». */
 fun receivedWords(r: ReceivedService): String =
-    "partagé avec toi par ${r.ownerName.ifBlank { "quelqu'un" }} (${shareWords(r.level).lowercase()})"
+    either("partagé avec toi par ${r.ownerName.ifBlank { "quelqu'un" }} (${shareWords(r.level).lowercase()})", "shared with you by ${r.ownerName.ifBlank { "someone" }} (${shareWords(r.level).lowercase()})")
 
 /**
  * Ses ressources dans l'ordre de la matrice. Un compte n'a que ce qui est à lui — son adresse, à qui il est (les tiens
@@ -244,8 +245,8 @@ fun resourcesOf(rights: Rights, services: Services? = null): List<ToolsResource>
                     val family = families[r.family]
                     out += ToolsResource(
                         key = r.key, group = g.key, groupTitle = g.title,
-                        title = "${if (teams) "Teams" else "Courrier"} · ${r.title}",
-                        sub = listOf(r.address, "à toi").filter { it.isNotBlank() }.joinToString(" · "),
+                        title = either("${if (teams) "Teams" else "Courrier"} · ${r.title}", "${if (teams) "Teams" else "Mail"} · ${r.title}"),
+                        sub = listOf(r.address, either("à toi", "yours")).filter { it.isNotBlank() }.joinToString(" · "),
                         icon = if (teams) "teams" else "mail", aloneOnly = false, tools = emptyList(), rules = r.rules,
                         kind = if (teams) "teams" else "mail", family = family?.let { FamilyRef(it.key, it.title) },
                     )
@@ -254,10 +255,10 @@ fun resourcesOf(rights: Rights, services: Services? = null): List<ToolsResource>
                     val name = bare(r.key)
                     val app = g.key == RightsKeys.APPS
                     val whose = when {
-                        !app && name in own -> "à toi"
+                        !app && name in own -> either("à toi", "yours")
                         !app && name in received -> receivedWords(received.getValue(name))
-                        app -> "une app de la Forge"
-                        else -> "un service de Mika"
+                        app -> either("une app de la Forge", "a Forge app")
+                        else -> either("un service de Mika", "one of Mika's services")
                     }
                     out += ToolsResource(
                         key = r.key, group = g.key, groupTitle = g.title, title = r.title,
@@ -268,7 +269,7 @@ fun resourcesOf(rights: Rights, services: Services? = null): List<ToolsResource>
                 }
                 else -> {
                     val internal = internalOnly(r.tools)
-                    val sub = if (internal) listOf(r.description, "ce qu'elle seule utilise").filter { it.isNotBlank() }.joinToString(" · ") else r.description
+                    val sub = if (internal) listOf(r.description, either("ce qu'elle seule utilise", "what only she uses")).filter { it.isNotBlank() }.joinToString(" · ") else r.description
                     out += ToolsResource(
                         key = r.key, group = g.key, groupTitle = g.title, title = r.title, sub = sub,
                         icon = familyIcon(r.key), aloneOnly = internal, tools = r.tools, href = r.href, description = r.description,
@@ -364,14 +365,14 @@ fun serviceRows(resources: List<ToolsResource>, own: List<Service>, received: Li
     return rows
 }
 
-fun serviceTitle(row: ServiceRow): String = row.resource?.title ?: "Service « ${row.name} »"
+fun serviceTitle(row: ServiceRow): String = row.resource?.title ?: either("Service « ${row.name} »", "Service “${row.name}”")
 
 /** À qui il est : à toi, partagé avec toi (par qui, à quel niveau), une app de la Forge, un service de Mika. */
 fun serviceWhose(row: ServiceRow): String = when {
-    row.own != null -> "à toi"
+    row.own != null -> either("à toi", "yours")
     row.received != null -> receivedWords(row.received)
-    row.resource?.group == RightsKeys.APPS -> "une app de la Forge"
-    else -> "un service de Mika"
+    row.resource?.group == RightsKeys.APPS -> either("une app de la Forge", "a Forge app")
+    else -> either("un service de Mika", "one of Mika's services")
 }
 
 /** À quoi il lui sert : le but qu'une personne lui a donné, ou celui que le serveur écrit pour toi ; rien pour un
@@ -381,7 +382,7 @@ fun servicePurpose(row: ServiceRow): String =
 
 /** Son état : celui de ton service ou de celui qu'on te partage ; sinon, dans la matrice, « ouvert ». */
 fun serviceState(row: ServiceRow): Pair<Tone, String> =
-    (row.own?.state ?: row.received?.state)?.let { stateWords(it) } ?: (Tone.OK to "ouvert")
+    (row.own?.state ?: row.received?.state)?.let { stateWords(it) } ?: (Tone.OK to either("ouvert", "open"))
 
 /** Ses outils pour toi : ceux qu'une case t'ouvre ; pour un service qui n'en ouvre encore aucun, ceux qu'il sert ;
  *  [review] : les tiens à regarder (jamais choisis, nouveaux, changés). */

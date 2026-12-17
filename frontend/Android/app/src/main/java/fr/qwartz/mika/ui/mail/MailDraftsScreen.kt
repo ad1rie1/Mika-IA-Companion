@@ -55,6 +55,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.LiveSignal
 import fr.qwartz.mika.data.moi.MailLive
 import fr.qwartz.mika.data.moi.MoiApi
@@ -214,7 +215,7 @@ class MailDraftsViewModel(deps: MailDeps) : MailScreenModel(deps) {
     }
 
     private companion object {
-        const val GONE = "Ce brouillon n'est plus là."
+        val GONE = either("Ce brouillon n'est plus là.", "This draft is no longer there.")
     }
 }
 

@@ -74,6 +74,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.Caps
 import fr.qwartz.mika.data.moi.CorrectWords
 import fr.qwartz.mika.data.moi.Levels
@@ -666,7 +667,7 @@ class MailComposeViewModel(deps: MailDeps, directory: ContactsApi? = null) : Mai
                             // elle s'y met tout de suite (ADR 0306) : sa ligne paraît aussitôt, le direct la corrige
                             asked = true
                             if (work == null) work = Work.waiting(deps.now())
-                            say(if (got.value.message == ALREADY) got.value.message else askedText)
+                            say(if (got.value.already) got.value.message else askedText)
                         }
                     }
                 }
@@ -909,7 +910,7 @@ class MailComposeViewModel(deps: MailDeps, directory: ContactsApi? = null) : Mai
         }
         if (now == null || !now.waiting) return MoiApi.Result.Failed(MoiError(409, draftNotWaiting(now?.state.orEmpty())))
         val preview = now.preview ?: return MoiApi.Result.Failed(MoiError(409, draftNotWaiting("")))
-        if (preview.blocked.isNotBlank()) return MoiApi.Result.Failed(MoiError(409, "Il ne peut pas partir tel quel : ${preview.blocked}."))
+        if (preview.blocked.isNotBlank()) return MoiApi.Result.Failed(MoiError(409, either("Il ne peut pas partir tel quel : ${preview.blocked}.", "It can't be sent as is: ${preview.blocked}.")))
         return api.draftSend(id, preview.digest, key)
     }
 
@@ -920,11 +921,10 @@ class MailComposeViewModel(deps: MailDeps, directory: ContactsApi? = null) : Mai
         const val MODE_FORWARD = "forward"
         const val MODE_EDIT = "edit"
         private const val SUGGEST_DEBOUNCE_MS = 150L
-        private const val ALREADY = "Elle y travaille déjà."
-        private const val NO_BOX = "Aucune de tes boîtes ne peut envoyer : sa connexion n'est pas prête (Paramètres › Boîtes mail)."
-        private const val NOT_WAITING = "Ce brouillon n'attend plus de décision : il ne se retouche plus."
-        private const val READ_ONLY = "Cette boîte ne t'est pas ouverte pour écrire."
-        private const val NOT_ANSWERABLE = "On ne répond pas à un mail parti de ta boîte : transfère-le."
+        private val NO_BOX = either("Aucune de tes boîtes ne peut envoyer : sa connexion n'est pas prête (Paramètres › Boîtes mail).", "None of your mailboxes can send: the connection isn't ready (Settings › Mailboxes).")
+        private val NOT_WAITING = either("Ce brouillon n'attend plus de décision : il ne se retouche plus.", "This draft is no longer waiting for a decision: it can't be edited any more.")
+        private val READ_ONLY = either("Cette boîte ne t'est pas ouverte pour écrire.", "This mailbox isn't open to you for writing.")
+        private val NOT_ANSWERABLE = either("On ne répond pas à un mail parti de ta boîte : transfère-le.", "You can't reply to an email sent from your own mailbox: forward it.")
     }
 }
 

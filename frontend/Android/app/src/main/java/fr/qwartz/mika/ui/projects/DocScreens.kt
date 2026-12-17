@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.projects.Decision
 import fr.qwartz.mika.data.moi.projects.DocPage
 import fr.qwartz.mika.data.moi.projects.DocVersion
@@ -215,7 +216,7 @@ private fun VersionCard(v: DocVersion, p: DocPage, now: Long, busy: Boolean, onR
             stringResource(R.string.proj_doc_version_n, v.n),
             listOf(v.author, v.viaLabel).filter { it.isNotBlank() }.joinToString(", "),
             moment(v.at, now),
-        ).filter { it.isNotBlank() }.joinToString(" · ") + if (v.word.isBlank()) "" else " — « ${v.word} »",
+        ).filter { it.isNotBlank() }.joinToString(" · ") + if (v.word.isBlank()) "" else either(" — « ${v.word} »", " — “${v.word}”"),
     )
     when {
         v.current -> Muted(stringResource(R.string.proj_doc_version_current))
@@ -254,7 +255,7 @@ private fun PageInfos(p: DocPage, vm: DocPageViewModel, now: Long, onVersion: (I
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    if (v.word.isNotBlank()) Text("« ${v.word} »", style = MaterialTheme.typography.bodyMedium)
+                    if (v.word.isNotBlank()) Text(either("« ${v.word} »", "“${v.word}”"), style = MaterialTheme.typography.bodyMedium)
                     Text(listOf(v.author, since(v.at, now)).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

@@ -1,5 +1,6 @@
 package fr.qwartz.mika.ui.chat
 
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.chat.MessageAttachment
 import fr.qwartz.mika.data.chat.Sender
 import fr.qwartz.mika.data.chat.StoredMessage
@@ -72,11 +73,11 @@ object ExchangedFiles {
     /** « 212 Ko · Mika · aujourd'hui 13:31 », « toi · hier 21:41 · plus disponible ». */
     fun detail(file: ExchangedFile, nowMs: Long, zone: ZoneId): String = listOfNotNull(
         file.att.size?.takeIf { it > 0 }?.let(AttachmentPolicy::humanSize),
-        if (file.hers) "Mika" else "toi",
+        if (file.hers) "Mika" else either("toi", "you"),
         MoiDates.dayAndClock(file.ts, nowMs, zone).ifEmpty { null },
         when {
-            file.removed -> "plus disponible"
-            !file.fetchable -> "sur ce téléphone seulement"
+            file.removed -> either("plus disponible", "no longer available")
+            !file.fetchable -> either("sur ce téléphone seulement", "on this phone only")
             else -> null
         },
     ).joinToString(" · ")

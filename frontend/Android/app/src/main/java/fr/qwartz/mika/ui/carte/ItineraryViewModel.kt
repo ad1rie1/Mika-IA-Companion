@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.files.DownloadStore
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.MoiError
@@ -383,7 +384,7 @@ class ItineraryViewModel(private val graph: AppGraph, private val store: CarteSt
         addrJob?.cancel()
         store.loadPosition()
         val here = store.here
-        val mine = if (here != null && (q.isEmpty() || "ma position".startsWith(q.lowercase()))) {
+        val mine = if (here != null && (q.isEmpty() || either("ma position", "my location").startsWith(q.lowercase()))) {
             listOf(Suggestion(graph.context.getString(R.string.carte_my_position), here.label.ifBlank { graph.context.getString(R.string.carte_last_position) }, herePoint(here.lat, here.lon, here.label), mine = true))
         } else {
             emptyList()

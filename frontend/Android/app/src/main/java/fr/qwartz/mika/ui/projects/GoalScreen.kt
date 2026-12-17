@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.projects.ActivityPage
 import fr.qwartz.mika.data.moi.projects.Goal
 import fr.qwartz.mika.data.moi.projects.Milestone
@@ -264,7 +265,7 @@ private fun GoalHead(g: Goal, sheet: Sheet, now: Long, busy: Boolean, onLaunch: 
                 Gap(4.dp)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     StatePill(tone, statusLabel)
-                    Text(plural(runs, "passage", "passages"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(plural(runs, either("passage", "run"), either("passages", "runs")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (last > 0) Text(stringResource(R.string.proj_last_one, since(last, now)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

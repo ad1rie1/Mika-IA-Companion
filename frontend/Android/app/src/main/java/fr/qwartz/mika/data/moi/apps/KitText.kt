@@ -1,5 +1,7 @@
 package fr.qwartz.mika.data.moi.apps
 
+import fr.qwartz.mika.core.DateNames
+import fr.qwartz.mika.core.either
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
@@ -15,21 +17,19 @@ import kotlin.math.roundToLong
 
 /*
  * Ce que le kit écrit et mesure (ADR 0322), comme le rendu du web (`frontend/Web/maquette/ecrans/apps-kit.js`) : les
- * nombres à la française, les instants (« il y a 3 min »), le Markdown réduit, les initiales, le mois d'un calendrier,
+ * nombres à la façon de la langue, les instants (« il y a 3 min »), le Markdown réduit, les initiales, le mois d'un calendrier,
  * les bornes et les axes d'une courbe. Pur, testé sur la JVM ; l'écran ne fait que dessiner.
  */
 object KitText {
-    private val MONTHS = listOf("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
-    private val MONTHS_LONG = listOf(
-        "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre",
-    )
+    private val MONTHS = DateNames.MONTHS_SHORT
+    private val MONTHS_LONG = DateNames.MONTHS
 
     /** L'espace fine insécable qui groupe les milliers en français. */
     const val THIN = ' '
 
     // ── Les nombres ─────────────────────────────────────────────────────
 
-    /** Un nombre à la française, deux décimales au plus : « 1 234 567,89 », « 2,5 », « -3 ». */
+    /** Un nombre à la façon de la langue, deux décimales au plus : « 1 234 567,89 », « 2,5 », « -3 » ; “1,234,567.89”. */
     fun number(n: Double): String {
         if (!n.isFinite()) return n.toString()
         val rounded = BigDecimal(n.toString()).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros()
@@ -38,8 +38,8 @@ object KitText {
         val dot = plain.indexOf('.')
         val whole = if (dot < 0) plain else plain.substring(0, dot)
         val fraction = if (dot < 0) "" else plain.substring(dot + 1)
-        val grouped = whole.reversed().chunked(3).joinToString(THIN.toString()).reversed()
-        return (if (negative) "-" else "") + grouped + (if (fraction.isNotEmpty()) ",$fraction" else "")
+        val grouped = whole.reversed().chunked(3).joinToString(either(THIN.toString(), ",")).reversed()
+        return (if (negative) "-" else "") + grouped + (if (fraction.isNotEmpty()) either(",", ".") + fraction else "")
     }
 
     /** Une valeur de chiffre (`stats`) : un nombre à la française, un texte tel quel. */
@@ -61,10 +61,10 @@ object KitText {
         if (ms < -60_000) return stamp
         val minutes = Math.round(ms / 60_000.0)
         return when {
-            minutes < 1 -> "à l'instant"
-            minutes < 60 -> "il y a $minutes min"
-            minutes < 60 * 24 -> "il y a ${Math.round(minutes / 60.0)} h"
-            minutes < 60 * 24 * 7 -> "il y a ${Math.round(minutes / 1440.0)} j"
+            minutes < 1 -> either("à l'instant", "just now")
+            minutes < 60 -> either("il y a $minutes min", "$minutes min ago")
+            minutes < 60 * 24 -> either("il y a ${Math.round(minutes / 60.0)} h", "${Math.round(minutes / 60.0)} h ago")
+            minutes < 60 * 24 * 7 -> either("il y a ${Math.round(minutes / 1440.0)} j", "${Math.round(minutes / 1440.0)} d ago")
             else -> day
         }
     }

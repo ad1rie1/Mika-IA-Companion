@@ -1,5 +1,6 @@
 package fr.qwartz.mika.data.moi.projects
 
+import fr.qwartz.mika.core.either
 import java.text.Normalizer
 
 /*
@@ -231,7 +232,7 @@ const val WORD_MAX = 200
 fun saveOf(d: Draft, word: String): DocSave = DocSave(d.path, d.text, word.trim().take(WORD_MAX), d.base)
 
 /** Le mot de la première version d'une page (celui du client web). */
-const val NEW_PAGE_WORD = "Création de la page"
+val NEW_PAGE_WORD = either("Création de la page", "Page creation")
 
 /**
  * Une page nouvelle, créée dès qu'on valide « Nouvelle page » : son titre pour premier texte, `base` 0. Le serveur juge
@@ -274,8 +275,9 @@ fun decisionTone(status: String): StateTone = if (status == "active") StateTone.
 
 /** Les options écartées, une par ligne non vide (le serveur les garde en un seul texte) : son titre, et pourquoi. */
 fun optionLines(options: String): List<Pair<String, String>> = options.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.map { l ->
-    val i = l.indexOf(" : ")
-    if (i > 0) l.substring(0, i).trim() to l.substring(i + 3).trim() else l to ""
+    val mark = either(" : ", ": ")
+    val i = l.indexOf(mark)
+    if (i > 0) l.substring(0, i).trim() to l.substring(i + mark.length).trim() else l to ""
 }
 
 // ── L'éditeur : les transformations de la barre d'outils ────────────────

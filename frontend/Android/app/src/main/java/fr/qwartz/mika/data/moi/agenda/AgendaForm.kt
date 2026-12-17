@@ -1,5 +1,7 @@
 package fr.qwartz.mika.data.moi.agenda
 
+import fr.qwartz.mika.core.either
+
 /*
  * Créer et modifier un événement, pur (porté de `frontend/Web/src/screens/agenda/form.ts` et `model.ts`, la forme de la
  * maquette validée `agenda-edition.js`) : les valeurs de départ du formulaire (un événement nouveau, à un créneau
@@ -87,27 +89,27 @@ fun ruleWords(rule: String, day: String, today: String): String {
     val p = parts(rule)
     fun names(days: List<Int>): String {
         val w = days.map { JOURS[it] }
-        return if (w.size == 1) w[0] else "${w.dropLast(1).joinToString(", ")} et ${w.last()}"
+        return if (w.size == 1) w[0] else either("${w.dropLast(1).joinToString(", ")} et ${w.last()}", "${w.dropLast(1).joinToString(", ")} and ${w.last()}")
     }
     var base = when (c.unit) {
-        "jours" -> if (c.interval > 1) "Tous les ${c.interval} jours" else "Chaque jour"
-        "semaines" -> if (c.interval > 1) "Toutes les ${c.interval} semaines, le ${names(c.days)}" else "Chaque ${names(c.days)}"
-        "mois" -> "${if (c.interval > 1) "Tous les ${c.interval} mois" else "Chaque mois"}, le ${p["BYMONTHDAY"]?.let { if (it == "1") "1er" else it } ?: dayNumber(day)}"
-        else -> "${if (c.interval > 1) "Tous les ${c.interval} ans" else "Chaque année"}, le ${dayNumber(day)} ${MOIS[partsOf(day).m - 1]}"
+        "jours" -> if (c.interval > 1) either("Tous les ${c.interval} jours", "Every ${c.interval} days") else either("Chaque jour", "Every day")
+        "semaines" -> if (c.interval > 1) either("Toutes les ${c.interval} semaines, le ${names(c.days)}", "Every ${c.interval} weeks, on ${names(c.days)}") else either("Chaque ${names(c.days)}", "Every ${names(c.days)}")
+        "mois" -> either("${if (c.interval > 1) "Tous les ${c.interval} mois" else "Chaque mois"}, le ${p["BYMONTHDAY"]?.let { if (it == "1") "1er" else it } ?: dayNumber(day)}", "${if (c.interval > 1) "Every ${c.interval} months" else "Every month"}, on day ${p["BYMONTHDAY"] ?: dayNumber(day)}")
+        else -> either("${if (c.interval > 1) "Tous les ${c.interval} ans" else "Chaque année"}, le ${dayNumber(day)} ${MOIS[partsOf(day).m - 1]}", "${if (c.interval > 1) "Every ${c.interval} years" else "Every year"}, on ${dayNumber(day)} ${MOIS[partsOf(day).m - 1]}")
     }
-    if (c.ends == "le" && c.until.isNotEmpty()) base += ", jusqu'au ${dayWords(c.until, today)}"
-    if (c.ends == "apres" && p["COUNT"] != null) base += ", ${p["COUNT"]} fois"
+    if (c.ends == "le" && c.until.isNotEmpty()) base += either(", jusqu'au ${dayWords(c.until, today)}", ", until ${dayWords(c.until, today)}")
+    if (c.ends == "apres" && p["COUNT"] != null) base += either(", ${p["COUNT"]} fois", ", ${p["COUNT"]} times")
     return base
 }
 
 /** Les choix du formulaire, dits pour le jour [day]. */
 fun repeatChoices(day: String): List<Pair<RepeatChoice, String>> = listOf(
-    RepeatChoice.NONE to "Ne se répète pas",
-    RepeatChoice.DAILY to "Chaque jour",
-    RepeatChoice.WEEKLY to "Chaque semaine, le ${JOURS[weekday(day)]}",
-    RepeatChoice.MONTHLY to "Chaque mois, le ${dayNumber(day)}",
-    RepeatChoice.YEARLY to "Chaque année, le ${dayNumber(day)} ${MOIS[partsOf(day).m - 1]}",
-    RepeatChoice.CUSTOM to "Personnalisée…",
+    RepeatChoice.NONE to either("Ne se répète pas", "Doesn't repeat"),
+    RepeatChoice.DAILY to either("Chaque jour", "Every day"),
+    RepeatChoice.WEEKLY to either("Chaque semaine, le ${JOURS[weekday(day)]}", "Every week, on ${JOURS[weekday(day)]}"),
+    RepeatChoice.MONTHLY to either("Chaque mois, le ${dayNumber(day)}", "Every month, on day ${dayNumber(day)}"),
+    RepeatChoice.YEARLY to either("Chaque année, le ${dayNumber(day)} ${MOIS[partsOf(day).m - 1]}", "Every year, on ${dayNumber(day)} ${MOIS[partsOf(day).m - 1]}"),
+    RepeatChoice.CUSTOM to either("Personnalisée…", "Custom…"),
 )
 
 /** Les fuseaux qu'on choisit d'ici (celui du serveur d'abord). */
@@ -217,7 +219,7 @@ fun initialValues(
     val title = (if (copy) item?.title?.ifBlank { null } else item?.title) ?: draft?.title ?: o?.title.orEmpty()
     return FormValues(
         calendar = calendar,
-        title = if (copy) "$title${if (calendar == item?.calendar) " (copie)" else ""}" else title,
+        title = if (copy) either("$title${if (calendar == item?.calendar) " (copie)" else ""}", "$title${if (calendar == item?.calendar) " (copy)" else ""}") else title,
         d1 = d1, h1 = h1, d2 = d2, h2 = h2, allDay = allDay, zone = z,
         repeat = choiceOf(rule, d1),
         custom = customOf(rule.ifEmpty { ruleOf(RepeatChoice.WEEKLY, d1) }, d1),
@@ -305,13 +307,13 @@ fun fitAlerts(alerts: List<Alert>, can: ProviderReminders): List<Alert> {
 
 /** Ce qu'on ne peut pas enregistrer tel quel : la fin avant le début. */
 fun formProblem(v: FormValues): String? = when {
-    v.d2 < v.d1 -> "La fin est avant le début."
-    !v.allDay && v.d2 == v.d1 && v.h2 <= v.h1 -> "La fin est avant le début."
+    v.d2 < v.d1 -> either("La fin est avant le début.", "The end is before the start.")
+    !v.allDay && v.d2 == v.d1 && v.h2 <= v.h1 -> either("La fin est avant le début.", "The end is before the start.")
     else -> null
 }
 
 /** Le pied du formulaire : où il part. */
-fun formFoot(cal: AgendaCalendar?): String = if (cal == null) "" else "Enregistré dans « ${cal.name} », il part tout de suite ${whereWords(cal.kind)}."
+fun formFoot(cal: AgendaCalendar?): String = if (cal == null) "" else either("Enregistré dans « ${cal.name} », il part tout de suite ${whereWords(cal.kind)}.", "Saved in “${cal.name}”, it goes out right away ${whereWords(cal.kind)}.")
 
 /** Les portées d'une écriture sur une série : cet événement, celui-ci et les suivants, tous. */
-val SCOPES = listOf("un" to "Cet événement", "suivants" to "Celui-ci et les suivants", "tous" to "Tous les événements")
+val SCOPES = listOf("un" to either("Cet événement", "This event"), "suivants" to either("Celui-ci et les suivants", "This one and the following ones"), "tous" to either("Tous les événements", "All events"))

@@ -49,6 +49,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fr.qwartz.mika.R
+import fr.qwartz.mika.core.DateNames
 import fr.qwartz.mika.data.moi.projects.Diagram
 import fr.qwartz.mika.data.moi.projects.DiagramRow
 import fr.qwartz.mika.data.moi.projects.ROW_GOAL
@@ -82,7 +83,7 @@ import java.time.ZoneId
 
 private val NAMES = 132.dp
 private val AXIS = 30.dp
-private val DAYS = listOf("lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim.")
+private val DAYS = DateNames.DAYS_SHORT
 
 /** Les couleurs du dessin, lues une fois hors du trait. */
 private class TimeColors(val tones: Map<StateTone, ToneColors>, val line: Color, val ghost: Color, val ink: Color, val today: Color, val surface: Color)

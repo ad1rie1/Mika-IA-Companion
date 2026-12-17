@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.Tone
 import fr.qwartz.mika.data.moi.carte.MiniData
 import fr.qwartz.mika.data.moi.carte.MiniOpen
@@ -95,9 +96,9 @@ private fun TripCard(graph: AppGraph, store: CarteStore, slots: MiniSlots, t: Tr
             }
             Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Text(t.title.ifBlank { stringResource(R.string.carte_untitled) }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val dates = tripDates(t.start, t.days, now).removeSuffix(" · passé").ifBlank { stringResource(R.string.carte_no_date) }
+                val dates = tripDates(t.start, t.days, now).removeSuffix(either(" · passé", " · past")).ifBlank { stringResource(R.string.carte_no_date) }
                 Text(
-                    listOf(dates, plural(t.days.toLong(), "jour"), plural(t.stops.toLong(), "arrêt")).joinToString(" · "),
+                    listOf(dates, plural(t.days.toLong(), either("jour", "day")), plural(t.stops.toLong(), either("arrêt", "stop"))).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
                 )

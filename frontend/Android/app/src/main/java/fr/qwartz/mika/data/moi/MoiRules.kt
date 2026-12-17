@@ -1,5 +1,9 @@
 package fr.qwartz.mika.data.moi
 
+import fr.qwartz.mika.core.either
+import fr.qwartz.mika.core.labelled
+import fr.qwartz.mika.core.quoted
+import fr.qwartz.mika.core.thousands
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.text.Normalizer
@@ -42,21 +46,22 @@ fun caps(level: String): Caps {
 
 /** L'étiquette courte d'un partage ; vide pour la sienne. */
 fun levelTag(level: String): String = when (level) {
-    Levels.READ -> "lecture seule"
-    Levels.PREPARE -> "préparer"
-    Levels.USE -> "s'en servir"
+    Levels.READ -> either("lecture seule", "read only")
+    Levels.PREPARE -> either("préparer", "draft")
+    Levels.USE -> either("s'en servir", "use")
     else -> ""
 }
 
 /** Le prénom : « Adrien Moreau » → « Adrien ». */
 fun firstName(full: String): String = full.trim().split(Regex("\\s+")).firstOrNull().orEmpty()
 
-/** « de Léa », « d'Adrien », « d'Hélène » : l'élision devant une voyelle ou un h muet ; vide pour un nom vide. */
+/** « de Léa », « d'Adrien », « d'Hélène » : l'élision devant une voyelle ou un h muet ; en anglais “Léa's”, qui se place
+ *  avant ce qui est à elle ou à lui. Vide pour un nom vide. */
 fun ofName(name: String): String {
     val n = name.trim()
     if (n.isEmpty()) return ""
-    val first = unaccented(n).firstOrNull()?.lowercaseChar() ?: return "de $n"
-    return if (first in "aeiouyh") "d'$n" else "de $n"
+    val elided = unaccented(n).firstOrNull()?.lowercaseChar()?.let { it in "aeiouyh" } == true
+    return either("${if (elided) "d'" else "de "}$n", "$n's")
 }
 
 // ── Ce que le serveur compte ────────────────────────────────────────────
@@ -64,12 +69,15 @@ fun ofName(name: String): String {
 /** Ce qu'en compte le serveur (`len` en Python) : des caractères, pas des unités UTF-16 (un emoji compte pour un). */
 fun chars(text: String): Int = text.codePointCount(0, text.length)
 
-/** « 20 000 » : les milliers séparés d'une espace, comme en français. */
-fun thousands(n: Int): String = n.toString().reversed().chunked(3).joinToString(" ").reversed()
+/** « 20 000 », “20,000”. */
+fun thousands(n: Int): String = thousands(n.toLong(), " ")
 
 // ── Le texte à compléter ────────────────────────────────────────────────
 
-private val TO_FILL = Regex("""\[\s*(?:a\s*)?(?:completer|remplir|preciser)\b""")
+private val TO_FILL = Regex(
+    """\[\s*(?:(?:a\s*)?(?:completer|remplir|preciser)|to\s+be\s+\w+|to\s+(?:complete|fill|specify|confirm|check|add)|""" +
+        """(?:please\s+)?(?:fill\s+in|specify)|please\s+complete|complete\s+(?:this|the|your|here|with)|insert|tbd|tbc|todo|your\s+name)\b""",
+)
 private val BRACKETED = Regex("""\[[^\]\n]{0,300}(?:\]|$)""", RegexOption.MULTILINE)
 
 /** Sans accents ni casse, les ligatures et les crochets pleine chasse dépliés (comme `kernel/text.py::fold`). */
@@ -79,7 +87,7 @@ internal fun fold(text: String): String =
 private fun unaccented(text: String): String =
     Normalizer.normalize(text, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
 
-/** Reste-t-il un « [À COMPLÉTER » (sous toutes ses graphies, comme `ports/drafts.py::to_fill`) ? */
+/** Reste-t-il un « [À COMPLÉTER » (sous toutes ses graphies, en français et en anglais, comme `ports/drafts.py::to_fill`) ? */
 fun toFill(vararg texts: String): Boolean = texts.any { TO_FILL.containsMatchIn(fold(it)) }
 
 /** Les passages à compléter d'un texte (pour les surligner) : chaque `[…]` qui en est un. */
@@ -94,17 +102,17 @@ enum class Tone { NEUTRAL, WARN, OK, DANGER, INFO, MIKA }
 // ── Les refus ───────────────────────────────────────────────────────────
 
 private val FIELD_LABEL = mapOf(
-    "to" to "À", "cc" to "Cc", "bcc" to "Cci", "files" to "Pièces", "subject" to "Objet", "body" to "Message",
-    "instruction" to "Consigne", "note" to "Note", "q" to "Recherche", "box" to "Boîte", "folder" to "Dossier",
-    "conversation" to "Discussion", "reply_to" to "Réponse à",
+    "to" to either("À", "To"), "cc" to "Cc", "bcc" to either("Cci", "Bcc"), "files" to either("Pièces", "Attachments"), "subject" to either("Objet", "Subject"), "body" to "Message",
+    "instruction" to either("Consigne", "Instructions"), "note" to "Note", "q" to either("Recherche", "Search"), "box" to either("Boîte", "Mailbox"), "folder" to either("Dossier", "Folder"),
+    "conversation" to "Discussion", "reply_to" to either("Réponse à", "Reply to"),
 )
 
 /** Le texte d'un refus : son message, et ce qu'il dit champ par champ — le champ seul quand le message ne fait que le
  *  nommer (« « body » : 20000 caractères au plus. » devient « Message : 20000 caractères au plus »). */
 fun refusalText(message: String, fields: Map<String, String>): String {
     if (fields.isEmpty()) return message
-    val said = fields.entries.joinToString(" · ") { (k, v) -> "${FIELD_LABEL[k] ?: k} : $v" }
-    return if (fields.keys.any { "« $it »" in message }) said else "$message ($said)"
+    val said = fields.entries.joinToString(" · ") { (k, v) -> labelled(FIELD_LABEL[k] ?: k, v) }
+    return if (fields.keys.any { quoted(it) in message }) said else "$message ($said)"
 }
 
 // ── Les écritures ───────────────────────────────────────────────────────

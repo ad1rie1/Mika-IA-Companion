@@ -1,5 +1,6 @@
 package fr.qwartz.mika.data.moi.apps
 
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.LiveSignal
 import fr.qwartz.mika.data.moi.fold
 import fr.qwartz.mika.data.net.Topics
@@ -397,7 +398,7 @@ object AppsRules {
 
     /** « 1–12 sur 86 ». */
     fun pageSpan(p: Pagination): String =
-        "${(p.page - 1) * p.perPage + 1}–${minOf(p.total, p.page * p.perPage)} sur ${KitText.number(p.total.toDouble())}"
+        either("${(p.page - 1) * p.perPage + 1}–${minOf(p.total, p.page * p.perPage)} sur ${KitText.number(p.total.toDouble())}", "${(p.page - 1) * p.perPage + 1}–${minOf(p.total, p.page * p.perPage)} of ${KitText.number(p.total.toDouble())}")
 
     /** Le paramètre de la pagination (`page` ou `page_<nom>`). */
     fun pageParam(p: Pagination): String = p.param.ifEmpty { "page" }

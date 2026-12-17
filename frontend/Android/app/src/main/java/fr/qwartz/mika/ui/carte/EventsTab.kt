@@ -65,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.Tone
 import fr.qwartz.mika.data.moi.carte.Category
 import fr.qwartz.mika.data.moi.carte.DayRange
@@ -411,7 +412,7 @@ private fun LazyListScope.regardItems(graph: AppGraph, vm: EventsViewModel, them
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            "${plural(shown.size.toLong(), "événement")} · ${stringResource(R.string.events_regard_lc)}",
+                            either("${plural(shown.size.toLong(), "événement")} · ${stringResource(R.string.events_regard_lc)}", "${plural(shown.size.toLong(), "event")} · ${stringResource(R.string.events_regard_lc)}"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

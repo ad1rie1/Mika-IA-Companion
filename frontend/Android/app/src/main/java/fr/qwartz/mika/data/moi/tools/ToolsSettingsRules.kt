@@ -1,5 +1,6 @@
 package fr.qwartz.mika.data.moi.tools
 
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.Levels
 import fr.qwartz.mika.data.moi.Tone
 import fr.qwartz.mika.data.moi.settings.shareWords
@@ -21,12 +22,12 @@ import java.net.URISyntaxException
 // ── Les services MCP (ADR 0192) ─────────────────────────────────────────
 
 fun stateWords(state: String): Pair<Tone, String> = when (state) {
-    "connecte" -> Tone.OK to "connecté"
-    "jamais" -> Tone.NEUTRAL to "jamais joint"
-    "erreur" -> Tone.DANGER to "erreur"
-    "panne" -> Tone.DANGER to "en panne"
-    "incomplet" -> Tone.WARN to "incomplet"
-    "inactif" -> Tone.NEUTRAL to "inactif"
+    "connecte" -> Tone.OK to either("connecté", "connected")
+    "jamais" -> Tone.NEUTRAL to either("jamais joint", "never reached")
+    "erreur" -> Tone.DANGER to either("erreur", "error")
+    "panne" -> Tone.DANGER to either("en panne", "down")
+    "incomplet" -> Tone.WARN to either("incomplet", "incomplete")
+    "inactif" -> Tone.NEUTRAL to either("inactif", "off")
     else -> Tone.NEUTRAL to state
 }
 
@@ -43,19 +44,19 @@ fun servedOf(tools: List<ServiceTool>): Served = Served(
 )
 
 val CHOICES: List<Pair<String, String>> = listOf(
-    ToolChoices.OFF to "Coupé",
-    ToolChoices.READ to "Il lit",
-    ToolChoices.ACT to "Il agit",
+    ToolChoices.OFF to either("Coupé", "Off"),
+    ToolChoices.READ to either("Il lit", "It reads"),
+    ToolChoices.ACT to either("Il agit", "It acts"),
 )
 
 fun choiceWords(choice: String): String = CHOICES.firstOrNull { it.first == choice }?.second ?: choice
 
 /** L'état d'un outil : nouveau, changé, coupé, servi. */
 fun toolState(t: ServiceTool): Pair<Tone, String> = when {
-    t.new -> Tone.INFO to "nouveau"
-    t.changed -> Tone.WARN to "changé"
-    t.choice == ToolChoices.OFF -> Tone.NEUTRAL to "coupé"
-    else -> Tone.OK to "servi"
+    t.new -> Tone.INFO to either("nouveau", "new")
+    t.changed -> Tone.WARN to either("changé", "changed")
+    t.choice == ToolChoices.OFF -> Tone.NEUTRAL to either("coupé", "off")
+    else -> Tone.OK to either("servi", "used")
 }
 
 /** Le choix qu'un outil montre : aucun s'il attend (nouveau, changé) — le choisir, même comme avant, le décide. */
@@ -108,7 +109,7 @@ private val HEADER_NAME = Regex("^[A-Za-z0-9-]{1,64}$")
 
 /** Un nom d'en-tête que le serveur accepte (des lettres, des chiffres, des tirets) ; sinon le refus en mots. */
 fun vaultHeaderProblem(name: String): String =
-    if (HEADER_NAME.matches(name.trim())) "" else "Un nom d'en-tête : des lettres, des chiffres et des tirets (X-Api-Key)."
+    if (HEADER_NAME.matches(name.trim())) "" else either("Un nom d'en-tête : des lettres, des chiffres et des tirets (X-Api-Key).", "A header name: letters, digits and hyphens (X-Api-Key).")
 
 /** La liste entière que `save` reçoit : `[{target, entry, prefix}]` (`[]` : n'en prendre plus aucun). */
 fun vaultJson(refs: List<ServiceVault>): JsonArray = JsonArray(
@@ -128,7 +129,7 @@ fun vaultChanged(before: List<ServiceVault>, now: List<ServiceVault>): Boolean =
     before.map { Triple(it.target, it.entry, it.prefix) } != now.map { Triple(it.target, it.entry, it.prefix) }
 
 /** Ce que dit le choix d'une entrée quand l'adresse mène ailleurs (le serveur refuse tant qu'on ne la redonne pas). */
-const val VAULT_TO_RETYPE = "à redonner : l'adresse a changé — choisis de nouveau l'entrée (ou retire-la)"
+val VAULT_TO_RETYPE = either("à redonner : l'adresse a changé — choisis de nouveau l'entrée (ou retire-la)", "to give again: the address has changed — choose the entry again (or remove it)")
 
 /**
  * Ce qu'il prend dans le coffre, à redonner avant d'envoyer [changes] : son adresse mène ailleurs et l'entrée n'a pas été
@@ -157,7 +158,7 @@ fun urlOrigin(url: String): String = try {
 private val DEFAULT_PORTS = mapOf("https" to 443, "http" to 80)
 
 /** Ce que dit le champ des en-têtes quand l'adresse mène ailleurs (les mots du serveur, `app/domains/tools/api.py`). */
-const val HEADERS_TO_RETYPE = "à redonner : l'adresse a changé (ou à retirer)"
+val HEADERS_TO_RETYPE = either("à redonner : l'adresse a changé (ou à retirer)", "to give again: the address has changed (or remove it)")
 
 /**
  * Les en-têtes gardés d'un service à redonner avant d'envoyer [changes] (ADR 0236) : son adresse mène ailleurs — un
@@ -181,47 +182,47 @@ private val SERVICE_NAME = Regex("^[a-z][a-z0-9_]{0,23}$")
 
 /** Le nom d'un service : il entre dans le nom de ses outils (`mcp_<nom>_<outil>`). */
 fun serviceNameProblem(name: String): String = when {
-    name.isEmpty() -> "Un nom court."
+    name.isEmpty() -> either("Un nom court.", "A short name.")
     SERVICE_NAME.matches(name) -> ""
-    else -> "Des minuscules, chiffres et _, en commençant par une lettre (24 au plus)."
+    else -> either("Des minuscules, chiffres et _, en commençant par une lettre (24 au plus).", "Lowercase letters, digits and _, starting with a letter (24 at most).")
 }
 
 fun urlProblem(url: String): String = when {
-    url.isBlank() -> "Son adresse."
+    url.isBlank() -> either("Son adresse.", "Its address.")
     Regex("""^https://\S+$""", RegexOption.IGNORE_CASE).matches(url.trim()) -> ""
-    else -> "Une adresse https://… (l'adresse MCP « streamable HTTP » du service)."
+    else -> either("Une adresse https://… (l'adresse MCP « streamable HTTP » du service).", "An https://… address (the service's “streamable HTTP” MCP address).")
 }
 
 /** Qui une ligne désigne : « toi » pour la tienne — l'API le dit (`mine`), jamais un nom comparé. */
-fun whoWords(a: AccessLine): String = if (a.mine) "toi" else a.who.ifBlank { "tout le monde" }
+fun whoWords(a: AccessLine): String = if (a.mine) either("toi", "you") else a.who.ifBlank { either("tout le monde", "everyone") }
 
 /** Avec qui il est partagé : ses lignes qui ne sont pas la tienne. */
 fun sharedWith(s: Service): String = s.access.filter { it.who.isNotBlank() && !it.mine }.joinToString(", ") { it.who }
 
 /** La ligne par défaut d'un service : fermée (personne d'autre), ou ce qu'elle ouvre. */
 fun defaultWords(d: AccessLine?): String =
-    if (d == null || (d.read == "non" && d.act == "non")) "fermé : personne d'autre"
-    else "il lit : ${d.readWords} · il agit : ${d.actWords} · ${d.keepWords}"
+    if (d == null || (d.read == "non" && d.act == "non")) either("fermé : personne d'autre", "closed: no one else")
+    else either("il lit : ${d.readWords} · il agit : ${d.actWords} · ${d.keepWords}", "it reads: ${d.readWords} · it acts: ${d.actWords} · ${d.keepWords}")
 
 /** Ce que son niveau lui ouvre d'un service qu'on lui partage, en une phrase. */
 fun receivedSentence(r: ReceivedService): String {
-    val owner = r.ownerName.ifBlank { "Son propriétaire" }
+    val owner = r.ownerName.ifBlank { either("Son propriétaire", "Its owner") }
     val what = if (r.level == Levels.USE) {
-        "Mika s'en sert pour toi : ses outils qui lisent, et ceux qui agissent."
+        either("Mika s'en sert pour toi : ses outils qui lisent, et ceux qui agissent.", "Mika uses it for you: its tools that read, and those that act.")
     } else {
-        "Mika s'en sert pour toi, seulement ses outils qui lisent."
+        either("Mika s'en sert pour toi, seulement ses outils qui lisent.", "Mika uses it for you, only its tools that read.")
     }
-    return "$owner te l'a ouvert : ${shareWords(r.level).lowercase()}. $what Seul son propriétaire le règle."
+    return either("$owner te l'a ouvert : ${shareWords(r.level).lowercase()}. $what Seul son propriétaire le règle.", "$owner opened it to you: ${shareWords(r.level).lowercase()}. $what Only its owner can configure it.")
 }
 
 /** Pour toi, ce qu'elle fait d'un outil servi d'un service partagé : ce que dit ta ligne. */
 fun forYou(r: ReceivedService, choice: String): String =
-    (if (choice == ToolChoices.ACT) r.line.actWords else r.line.readWords).ifBlank { "non" }
+    (if (choice == ToolChoices.ACT) r.line.actWords else r.line.readWords).ifBlank { either("non", "no") }
 
 // ── Ses formulaires ─────────────────────────────────────────────────────
 
 val SERVICE_LABELS: Map<String, String> = mapOf(
-    "name" to "Son nom", "purpose" to "À quoi il lui sert", "when_to_use" to "Quand y penser", "url" to "Adresse",
-    "headers" to "En-têtes secrets", "secret_headers" to "En-têtes secrets", "enabled" to "Actif",
-    "vault" to "Pris dans le Coffre",
+    "name" to either("Son nom", "Its name"), "purpose" to either("À quoi il lui sert", "What she uses it for"), "when_to_use" to either("Quand y penser", "When to think of it"), "url" to either("Adresse", "Address"),
+    "headers" to either("En-têtes secrets", "Secret headers"), "secret_headers" to either("En-têtes secrets", "Secret headers"), "enabled" to either("Actif", "Active"),
+    "vault" to either("Pris dans le Coffre", "Taken from the Vault"),
 )

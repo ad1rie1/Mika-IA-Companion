@@ -1,5 +1,7 @@
 package fr.qwartz.mika.data.moi.contacts
 
+import fr.qwartz.mika.core.either
+import fr.qwartz.mika.core.many
 import fr.qwartz.mika.data.moi.MoiDates
 import fr.qwartz.mika.data.moi.mail.MailContact
 import java.time.ZoneId
@@ -38,7 +40,7 @@ fun clippedQuery(q: String): String {
 }
 
 /** « 1 personne », « 5 personnes ». */
-fun plural(n: Int, one: String, many: String): String = "$n ${if (n > 1) many else one}"
+fun plural(n: Int, one: String, many: String): String = "$n ${if (many(n)) many else one}"
 
 /** Ce qu'on sait de lui en une ligne : son poste et son service. */
 fun idea(title: String, department: String): String = listOf(title, department).filter { it.isNotBlank() }.joinToString(" · ")
@@ -46,8 +48,8 @@ fun idea(title: String, department: String): String = listOf(title, department).
 /** Ce que dit une fiche reliée : « parle aussi à Mika » s'il lui a écrit, sinon « a un compte » (vide : pas reliée). */
 fun linkedWords(linked: Boolean, talks: Boolean): String = when {
     !linked -> ""
-    talks -> "parle aussi à Mika"
-    else -> "a un compte"
+    talks -> either("parle aussi à Mika", "also talks to Mika")
+    else -> either("a un compte", "has an account")
 }
 
 /**
@@ -56,7 +58,7 @@ fun linkedWords(linked: Boolean, talks: Boolean): String = when {
  * a un compte.
  */
 fun lineSub(c: ContactLine): String {
-    if (c.org) return if (c.members > 0) "Organisation · ${plural(c.members, "personne", "personnes")}" else "Organisation"
+    if (c.org) return if (c.members > 0) either("Organisation · ${plural(c.members, "personne", "personnes")}", "Organisation · ${plural(c.members, "person", "people")}") else "Organisation"
     val said = listOf(c.title.ifBlank { c.department }, c.organisation?.name.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
     return said.ifBlank { c.identifiers.firstOrNull()?.value.orEmpty() }.ifBlank { linkedWords(c.linked, c.talks) }
 }
@@ -64,12 +66,12 @@ fun lineSub(c: ContactLine): String {
 /** Ce que la tête de la fiche dit sous son nom : son poste et son service ; une organisation, ses personnes. */
 fun headLine(s: ContactSheet): String = when {
     !s.org -> idea(s.title, s.department)
-    s.membersTotal > 0 -> "Organisation · ${plural(s.membersTotal, "personne", "personnes")} parmi tes contacts"
+    s.membersTotal > 0 -> either("Organisation · ${plural(s.membersTotal, "personne", "personnes")} parmi tes contacts", "Organisation · ${plural(s.membersTotal, "person", "people")} among your contacts")
     else -> "Organisation"
 }
 
 /** « dernier échange 14:09 », « dernier échange hier ». */
-fun lastExchange(last: Long, now: Long): String = MoiDates.short(last, now).let { if (it.isEmpty()) "" else "dernier échange $it" }
+fun lastExchange(last: Long, now: Long): String = MoiDates.short(last, now).let { if (it.isEmpty()) "" else either("dernier échange $it", "last exchange $it") }
 
 // ── Ce qui l'identifie ──────────────────────────────────────────────────
 
@@ -85,14 +87,14 @@ object IdentKinds {
 
 /** Sa valeur telle qu'elle se montre : un contact du téléphone, par le nom que lui donne ton carnet (sa clé ne se dit
  *  jamais). */
-fun identifierShown(i: ContactIdentifier): String = i.value.ifBlank { i.name }.ifBlank { "hors de ton carnet" }
+fun identifierShown(i: ContactIdentifier): String = i.value.ifBlank { i.name }.ifBlank { either("hors de ton carnet", "not in your address book") }
 
 /** Sa ligne sous la valeur : sa sorte, d'où elle la tient ; une adresse générique le dit dans sa ligne (la maquette :
  *  pas en étiquette au bout, elle mangerait l'adresse). */
 fun identifierSub(i: ContactIdentifier): String = listOf(
-    if (i.generic) "Adresse générique" else i.label,
+    if (i.generic) either("Adresse générique", "Generic address") else i.label,
     i.where.filter { it.isNotBlank() }.joinToString(", "),
-    if (i.generic) "sans personne derrière" else "",
+    if (i.generic) either("sans personne derrière", "no one behind it") else "",
 ).filter { it.isNotBlank() }.joinToString(" · ")
 
 /** On peut lui écrire à cette adresse d'ici : une adresse d'une personne (pas générique), et le serveur dit qu'une de
@@ -106,7 +108,7 @@ fun copied(i: ContactIdentifier): String = i.value
 // ── Son entourage ───────────────────────────────────────────────────────
 
 /** Toi, au bout d'un lien. */
-const val TIE_YOU = "Toi"
+val TIE_YOU = either("Toi", "You")
 
 /** Le nom d'une personne au bout d'un lien : « Toi », sinon celui que le serveur lui donne (le nom du contact, ou
  *  celui que la croyance lui donne). */
@@ -130,8 +132,8 @@ fun tieSource(t: ContactTie, now: Long, zone: ZoneId = ZoneId.systemDefault()): 
 /** Ce qu'il reste de son entourage au-delà des entrées montrées : « et 3 autres dans son entourage » ; vide sinon. */
 fun tiesMore(s: ContactSheet): String = when {
     s.tiesMore <= 0 -> ""
-    s.tiesMore == 1 -> "et 1 autre dans son entourage"
-    else -> "et ${s.tiesMore} autres dans son entourage"
+    s.tiesMore == 1 -> either("et 1 autre dans son entourage", "and 1 other in their circle")
+    else -> either("et ${s.tiesMore} autres dans son entourage", "and ${s.tiesMore} others in their circle")
 }
 
 // ── Ce que Mika en sait ─────────────────────────────────────────────────
@@ -144,9 +146,9 @@ fun noteFacts(s: ContactSheet): List<ContactFact> = s.facts.filter { it.note }
 
 /** D'où vient un fait, et sa confiance : « d'après ses messages dans Teams · en tête-à-tête · sûre à 80 % ». */
 fun noteSource(f: ContactFact): String = listOf(
-    if (f.from.isNotBlank()) "d'après ${f.from}" else "",
+    if (f.from.isNotBlank()) either("d'après ${f.from}", "according to ${f.from}") else "",
     f.place,
-    f.confidence?.let { "sûre à ${(it * 100).roundToInt()} %" }.orEmpty(),
+    f.confidence?.let { either("sûre à ${(it * 100).roundToInt()} %", "${(it * 100).roundToInt()}% sure") }.orEmpty(),
 ).filter { it.isNotBlank() }.joinToString(" · ")
 
 /** Ce que sa mémoire garde de la personne et que tu lui as confié ou montré toi-même (ADR 0356). */
@@ -158,33 +160,33 @@ fun memorySource(f: ContactFact, now: Long, zone: ZoneId = ZoneId.systemDefault(
 /** La ligne de ce que sa mémoire garde, un fait comme une entrée de son entourage : d'où, puis le jour. */
 private fun keptSource(from: String, at: Long, now: Long, zone: ZoneId): String {
     val day = MoiDates.short(at, now, zone)
-    val said = if (day.isNotEmpty() && day == MoiDates.clock(at, zone)) "aujourd'hui" else day
+    val said = if (day.isNotEmpty() && day == MoiDates.clock(at, zone)) either("aujourd'hui", "today") else day
     return listOf(from, said).filter { it.isNotBlank() }.joinToString(" · ")
 }
 
 /** Ce qu'il en reste dans sa mémoire, au-delà des lignes montrées : « et 3 autres dans sa mémoire » ; vide sinon. */
 fun keptMore(s: ContactSheet): String = when {
     s.keptMore <= 0 -> ""
-    s.keptMore == 1 -> "et 1 autre dans sa mémoire"
-    else -> "et ${s.keptMore} autres dans sa mémoire"
+    s.keptMore == 1 -> either("et 1 autre dans sa mémoire", "and 1 other in her memory")
+    else -> either("et ${s.keptMore} autres dans sa mémoire", "and ${s.keptMore} others in her memory")
 }
 
 /** Ce qu'en dit la fiche d'un fait de son profil : « d'après son profil Teams ». */
-fun profileFrom(f: ContactFact): String = if (f.from.isNotBlank()) "d'après ${f.from}" else ""
+fun profileFrom(f: ContactFact): String = if (f.from.isNotBlank()) either("d'après ${f.from}", "according to ${f.from}") else ""
 
 /** D'où vient ce que Mika en sait, en une phrase. */
 fun privacyNote(name: String, privacy: String): String = if (privacy == ContactSheet.PRIVACY_MINE) {
-    "Ce que Mika sait de $name vient de tes comptes et de ce que tu lui as dit : elle n'en parle qu'à toi."
+    either("Ce que Mika sait de $name vient de tes comptes et de ce que tu lui as dit : elle n'en parle qu'à toi.", "What Mika knows about $name comes from your accounts and from what you've told her: she only talks about it with you.")
 } else {
-    "Ce que Mika sait de $name vient aussi d'un compte qu'on te partage ou d'un des siens : d'autres que toi peuvent le lire."
+    either("Ce que Mika sait de $name vient aussi d'un compte qu'on te partage ou d'un des siens : d'autres que toi peuvent le lire.", "What Mika knows about $name also comes from an account shared with you or from one of hers: people other than you can read it.")
 }
 
 /** Ce que demande la confirmation de l'oubli d'un contact. */
 fun forgetQuestion(name: String): String =
-    "Mika oubliera $name : sa fiche, et ce que Teams, le courrier, ton téléphone et sa mémoire en gardaient. Les messages restent dans leurs boîtes."
+    either("Mika oubliera $name : sa fiche, et ce que Teams, le courrier, ton téléphone et sa mémoire en gardaient. Les messages restent dans leurs boîtes.", "Mika will forget $name: their page, and what Teams, mail, your phone and her memory kept about them. The messages stay in their mailboxes.")
 
 /** Ce que demande la confirmation de l'oubli d'un fait. */
-fun forgetFactQuestion(value: String): String = "Mika oubliera ce qu'elle avait compris : « $value »"
+fun forgetFactQuestion(value: String): String = either("Mika oubliera ce qu'elle avait compris : « $value »", "Mika will forget what she had understood: “$value”")
 
 // ── Où vous vous croisez ────────────────────────────────────────────────
 
@@ -194,7 +196,7 @@ enum class PlaceIcon { TEAMS, MAIL, CHAT, PHONE }
 /** Une ligne de « Où vous vous croisez » : son icône, son titre, son détail. */
 data class PlaceLine(val icon: PlaceIcon, val title: String, val detail: String)
 
-private val TEAMS_KINDS = mapOf("dm" to "tête-à-tête", "group" to "groupe", "channel" to "canal", "meeting" to "réunion")
+private val TEAMS_KINDS = mapOf("dm" to either("tête-à-tête", "one-to-one"), "group" to either("groupe", "group"), "channel" to either("canal", "channel"), "meeting" to either("réunion", "meeting"))
 private val CHAT_APPS = setOf("whatsapp", "whatsapp_business", "messenger")
 
 /** « tête-à-tête · 41 messages · 13:41 », « Pro · 23 mails · 13:40 », « groupe WhatsApp · 3 messages · 13:47 ». */
@@ -203,19 +205,19 @@ fun placeLine(p: ContactPlace, name: String, now: Long): PlaceLine {
     return when (p.source) {
         PlaceSources.TEAMS -> PlaceLine(
             PlaceIcon.TEAMS,
-            p.title.ifBlank { if (p.kind == "dm") name else "Conversation Teams" },
+            p.title.ifBlank { if (p.kind == "dm") name else either("Conversation Teams", "Teams conversation") },
             listOf(TEAMS_KINDS[p.kind] ?: "conversation", plural(p.count, "message", "messages"), at).filter { it.isNotBlank() }.joinToString(" · "),
         )
         PlaceSources.MAIL -> PlaceLine(
             PlaceIcon.MAIL,
-            p.subject.ifBlank { plural(p.count, "mail", "mails") },
-            listOf(p.boxName, if (p.subject.isNotBlank() && p.count > 0) plural(p.count, "mail", "mails") else "", at)
+            p.subject.ifBlank { plural(p.count, either("mail", "email"), either("mails", "emails")) },
+            listOf(p.boxName, if (p.subject.isNotBlank() && p.count > 0) plural(p.count, either("mail", "email"), either("mails", "emails")) else "", at)
                 .filter { it.isNotBlank() }.joinToString(" · "),
         )
         else -> PlaceLine(
             if (p.app in CHAT_APPS) PlaceIcon.CHAT else PlaceIcon.PHONE,
             p.title.ifBlank { name },
-            listOf(if (p.group) "groupe ${p.appName}".trim() else p.appName, plural(p.count, "message", "messages"), at)
+            listOf(if (p.group) either("groupe ${p.appName}", "${p.appName} group").trim() else p.appName, plural(p.count, "message", "messages"), at)
                 .filter { it.isNotBlank() }.joinToString(" · "),
         )
     }
@@ -257,10 +259,10 @@ fun proposalHint(c: ContactLine): ProposalHint? {
     val emails = c.identifiers.count { it.kind == IdentKinds.EMAIL }
     return when {
         boxes.isNotEmpty() && !c.org && emails == 1 -> boxes.first().let {
-            ProposalHint(teams = false, top = it.label, bottom = if (it.count > 0) plural(it.count, "mail", "mails") else "")
+            ProposalHint(teams = false, top = it.label, bottom = if (it.count > 0) plural(it.count, either("mail", "email"), either("mails", "emails")) else "")
         }
         boxes.isNotEmpty() -> ProposalHint(teams = false, top = boxes.take(2).joinToString(", ") { it.label }, bottom = "")
-        c.sources.any { it.source == PlaceSources.TEAMS } -> ProposalHint(teams = true, top = "Teams", bottom = "son profil")
+        c.sources.any { it.source == PlaceSources.TEAMS } -> ProposalHint(teams = true, top = "Teams", bottom = either("son profil", "their profile"))
         else -> null
     }
 }
@@ -298,6 +300,6 @@ fun proposalsFromMail(list: List<MailContact>, chosen: Set<String>, max: Int = P
     val seen = HashSet(chosen)
     return list.filter { it.address.isNotBlank() && seen.add(it.address.lowercase()) }.take(max).map {
         val n = it.received + it.sent
-        RecipientProposal(name = it.name, address = it.address, hint = if (n > 0) ProposalHint(teams = false, top = "", bottom = plural(n, "mail", "mails")) else null)
+        RecipientProposal(name = it.name, address = it.address, hint = if (n > 0) ProposalHint(teams = false, top = "", bottom = plural(n, either("mail", "email"), either("mails", "emails"))) else null)
     }
 }

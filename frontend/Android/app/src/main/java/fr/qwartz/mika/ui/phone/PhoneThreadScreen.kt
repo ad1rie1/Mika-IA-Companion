@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.approvals.Approvals
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.PhoneLive
@@ -356,7 +357,7 @@ private fun OfferCard(o: PhoneOffer, vm: PhoneThreadViewModel, app: String, now:
                 )
             }
             Text(
-                "« ${draft?.text ?: o.text} »",
+                either("« ${draft?.text ?: o.text} »", "“${draft?.text ?: o.text}”"),
                 style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 21.sp),
                 color = if (open) scheme.onSurface else scheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp),

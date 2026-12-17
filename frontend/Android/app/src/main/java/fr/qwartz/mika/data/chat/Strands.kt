@@ -1,5 +1,6 @@
 package fr.qwartz.mika.data.chat
 
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.net.MikaProtocol
 import fr.qwartz.mika.data.net.StrandInfo
 import kotlin.random.Random
@@ -14,13 +15,13 @@ import kotlin.random.Random
  */
 object Strands {
     /** Un réglage de fil qui n'a pas pu partir : la socket était fermée. */
-    const val NOT_SENT = "Hors ligne : le fil n'a pas été réglé. Réessaie une fois reconnecté."
+    val NOT_SENT = either("Hors ligne : le fil n'a pas été réglé. Réessaie une fois reconnecté.", "Offline: the thread wasn't changed. Try again once reconnected.")
 
     /** Ce qu'un refus de réglage veut dire, en français. */
     fun resultNotice(status: String): String = when (status) {
-        "forbidden" -> "Seule une opératrice peut régler ses fils de travail."
-        "invalid" -> "Ce réglage n'a pas été accepté (un titre ou une description trop long ?)."
-        else -> "Le fil n'a pas été réglé : réessaie."
+        "forbidden" -> either("Seule une opératrice peut régler ses fils de travail.", "Only an operator can set up work threads.")
+        "invalid" -> either("Ce réglage n'a pas été accepté (un titre ou une description trop long ?).", "This setting wasn't accepted (is a title or a description too long?).")
+        else -> either("Le fil n'a pas été réglé : réessaie.", "The thread wasn't changed: try again.")
     }
 
     fun isValidId(id: String?): Boolean = id != null && MikaProtocol.STRAND_ID.matches(id)
@@ -94,12 +95,12 @@ object Strands {
 
     /** Ce que chaque commande fait, pour l'aide. */
     val HELP: List<String> = listOf(
-        "/clear — ouvrir un fil neuf (l'actuel reste dans la liste)",
-        "/renommer <titre> — donner un titre à ce fil",
-        "/description <texte> — ce qu'elle relit en tête de ce fil",
-        "/archiver — ranger ce fil",
-        "/desarchiver — le sortir des archives",
-        "/aide — ces commandes",
+        either("/clear — ouvrir un fil neuf (l'actuel reste dans la liste)", "/clear — open a new thread (the current one stays in the list)"),
+        either("/renommer <titre> — donner un titre à ce fil", "/renommer <title> — give this thread a title"),
+        either("/description <texte> — ce qu'elle relit en tête de ce fil", "/description <text> — what she rereads at the top of this thread"),
+        either("/archiver — ranger ce fil", "/archiver — archive this thread"),
+        either("/desarchiver — le sortir des archives", "/desarchiver — take it out of the archive"),
+        either("/aide — ces commandes", "/aide — these commands"),
     )
 
     /**
@@ -130,5 +131,5 @@ object Strands {
     }
 
     /** La note d'une commande inconnue. */
-    fun unknownNotice(typed: String): String = "Commande inconnue : $typed — /aide pour la liste."
+    fun unknownNotice(typed: String): String = either("Commande inconnue : $typed — /aide pour la liste.", "Unknown command: $typed — /aide for the list.")
 }

@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.projects.ProjectSettings
 import fr.qwartz.mika.data.moi.projects.SettingField
 import fr.qwartz.mika.data.moi.projects.SettingsSection
@@ -314,9 +315,9 @@ private fun bounds(f: SettingField): String? {
     val lo = f.min?.toLong()
     val hi = f.max?.toLong()
     return when {
-        lo != null && hi != null -> "de $lo à $hi"
-        lo != null -> "au moins $lo"
-        hi != null -> "au plus $hi"
+        lo != null && hi != null -> either("de $lo à $hi", "from $lo to $hi")
+        lo != null -> either("au moins $lo", "at least $lo")
+        hi != null -> either("au plus $hi", "at most $hi")
         else -> null
     }
 }

@@ -63,6 +63,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.Tone
 import fr.qwartz.mika.data.moi.firstName
 import fr.qwartz.mika.data.moi.ofName
@@ -369,7 +370,7 @@ private fun Alerts(x: VaultEntry, vm: VaultEntryViewModel, onEdit: (generate: Bo
         val danger = value.any { it.code == "faible" }
         AlertBox(if (danger) Tone.DANGER else Tone.WARN, R.drawable.ic_m_alert) {
             for (h in value) {
-                val also = if (h.code == "reutilise" && x.reusedWith.isNotEmpty()) " " + stringResource(R.string.vault_also, x.reusedWith.joinToString(", ") { "« ${it.name} »" }) else ""
+                val also = if (h.code == "reutilise" && x.reusedWith.isNotEmpty()) " " + stringResource(R.string.vault_also, x.reusedWith.joinToString(", ") { either("« ${it.name} »", "“${it.name}”") }) else ""
                 Text("${h.label}. ${h.says}$also", style = MaterialTheme.typography.bodyMedium)
             }
             if (x.can.edit) {

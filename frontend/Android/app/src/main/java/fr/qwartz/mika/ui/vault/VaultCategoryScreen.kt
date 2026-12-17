@@ -57,6 +57,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.MoiError
 import fr.qwartz.mika.data.moi.SendKey
@@ -307,7 +308,7 @@ class VaultCategoryViewModel(deps: VaultDeps) : ViewModel() {
     }
 
     companion object {
-        const val NAME_REQUIRED = "Un nom, pour la retrouver."
+        val NAME_REQUIRED = either("Un nom, pour la retrouver.", "A name, to find it again.")
     }
 }
 

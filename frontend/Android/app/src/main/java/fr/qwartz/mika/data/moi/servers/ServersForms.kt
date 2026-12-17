@@ -1,5 +1,7 @@
 package fr.qwartz.mika.data.moi.servers
 
+import fr.qwartz.mika.core.Language
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.vault.VaultAccess
 import fr.qwartz.mika.data.moi.vault.VaultEntry
 import fr.qwartz.mika.data.moi.vault.VaultKinds
@@ -123,14 +125,14 @@ object ServersForms {
 
     /** Ce qui empêche d'enregistrer, dans l'ordre du formulaire ; `null` : rien. */
     fun check(d: MachineDraft): FormProblem? {
-        if (d.name.isBlank()) return FormProblem(FIELD_NAME, "Donne-lui un nom.")
-        if (d.host.isBlank()) return FormProblem(FIELD_HOST, "Son adresse manque.")
-        if (portOf(d.port) == null) return FormProblem(FIELD_PORT, "Le port est un nombre de 1 à 65535.")
-        if (routesOf(d).isEmpty()) return FormProblem(FIELD_ROUTES, "Choisis au moins une route.")
+        if (d.name.isBlank()) return FormProblem(FIELD_NAME, either("Donne-lui un nom.", "Give it a name."))
+        if (d.host.isBlank()) return FormProblem(FIELD_HOST, either("Son adresse manque.", "Its address is missing."))
+        if (portOf(d.port) == null) return FormProblem(FIELD_PORT, either("Le port est un nombre de 1 à 65535.", "The port is a number from 1 to 65535."))
+        if (routesOf(d).isEmpty()) return FormProblem(FIELD_ROUTES, either("Choisis au moins une route.", "Choose at least one route."))
         val bad = filledAccounts(d).firstOrNull { !hasLogin(it.user) }
         if (bad != null) {
             val named = ServersWords.clean(bad.entryName.ifBlank { "#${bad.entry}" })
-            return FormProblem(FIELD_ACCOUNTS, "« $named » n'a pas d'identifiant : ajoute-le dans le coffre, le compte le prend là.")
+            return FormProblem(FIELD_ACCOUNTS, either("« $named » n'a pas d'identifiant : ajoute-le dans le coffre, le compte le prend là.", "“$named” has no username: add it in the vault, that's where the account takes it."))
         }
         return null
     }
@@ -232,10 +234,10 @@ object ServersForms {
     fun localNote(host: String, operator: Boolean, mode: String): String {
         if (!looksLocal(host)) return ""
         return when {
-            mode == LOCAL_CLOSED -> "Une adresse locale par la route « serveur » est fermée à tous sur ce serveur : passe par un rebond."
-            operator -> "Une adresse locale (192.168…, 10…) par la route « serveur » est réservée aux opérateurs : tu l'es."
-            mode == LOCAL_ALL -> "Une adresse locale par la route « serveur » est ouverte à tous les comptes sur ce serveur (le serveur lui-même excepté)."
-            else -> "Une adresse locale (192.168…, 10…) par la route « serveur » est réservée aux opérateurs : un opérateur peut l'ouvrir, sinon passe par un rebond."
+            mode == LOCAL_CLOSED -> either("Une adresse locale par la route « serveur » est fermée à tous sur ce serveur : passe par un rebond.", "A local address through the “server” route is closed to everyone on this server: use a jump host.")
+            operator -> either("Une adresse locale (192.168…, 10…) par la route « serveur » est réservée aux opérateurs : tu l'es.", "A local address (192.168…, 10…) through the “server” route is reserved for operators: you are one.")
+            mode == LOCAL_ALL -> either("Une adresse locale par la route « serveur » est ouverte à tous les comptes sur ce serveur (le serveur lui-même excepté).", "A local address through the “server” route is open to every account on this server (except the server itself).")
+            else -> either("Une adresse locale (192.168…, 10…) par la route « serveur » est réservée aux opérateurs : un opérateur peut l'ouvrir, sinon passe par un rebond.", "A local address (192.168…, 10…) through the “server” route is reserved for operators: an operator can open it, otherwise use a jump host.")
         }
     }
 
@@ -245,7 +247,10 @@ object ServersForms {
     val ACCOUNT_KINDS = setOf(VaultKinds.LOGIN, VaultKinds.KEY, VaultKinds.SSH)
 
     /** La catégorie que la feuille montre d'abord. */
-    const val SERVERS_CATEGORY = "Serveurs"
+    val SERVERS_CATEGORY = either("Serveurs", "Servers")
+
+    /** La même, quelle que soit la langue qui l'a nommée. */
+    private val SERVERS_CATEGORIES = listOf("Serveurs", "Servers")
 
     /**
      * Les entrées dont un compte peut se servir : les tiennes et celles qu'on te partage (une carte ne suffit pas), d'une
@@ -254,37 +259,37 @@ object ServersForms {
     fun accountEntries(mine: List<VaultEntry>, received: List<VaultEntry>): List<VaultEntry> {
         val seen = HashSet<Int>()
         val out = (mine + received).filter { it.access != VaultAccess.CARD && it.kind in ACCOUNT_KINDS && seen.add(it.id) }
-        val collator = Collator.getInstance(Locale.FRENCH).apply { strength = Collator.PRIMARY }
+        val collator = Collator.getInstance(Language.locale).apply { strength = Collator.PRIMARY }
         return out.sortedWith(compareBy<VaultEntry> { if (inServers(it)) 0 else 1 }.thenComparator { a, b -> collator.compare(a.name, b.name) })
     }
 
-    fun inServers(e: VaultEntry): Boolean = e.mine && e.categoryName.trim().equals(SERVERS_CATEGORY, ignoreCase = true)
+    fun inServers(e: VaultEntry): Boolean = e.mine && SERVERS_CATEGORIES.any { e.categoryName.trim().equals(it, ignoreCase = true) }
 
     /**
      * Pour une entrée de « Serveurs », ce que règle son niveau pour Mika (ADR 0332) : seulement une référence
      * ⟦coffre:…⟧ qu'elle écrirait dans une commande ; la connexion suit son niveau sur chaque machine.
      */
     fun refSays(level: String): String = when (level) {
-        VaultLevels.KNOWS -> "Elle voit le nom et l'identifiant, sans pouvoir faire injecter le secret dans une commande."
-        VaultLevels.ASK -> "Elle peut faire injecter le secret dans une commande, après ton accord, à chaque fois."
-        VaultLevels.ALONE -> "Elle peut faire injecter le secret dans une commande sans demander."
-        else -> "Elle ignore que cette entrée existe : une référence à elle dans une commande serait refusée."
+        VaultLevels.KNOWS -> either("Elle voit le nom et l'identifiant, sans pouvoir faire injecter le secret dans une commande.", "She sees the name and the username, but can't have the secret injected into a command.")
+        VaultLevels.ASK -> either("Elle peut faire injecter le secret dans une commande, après ton accord, à chaque fois.", "She can have the secret injected into a command, with your approval, every time.")
+        VaultLevels.ALONE -> either("Elle peut faire injecter le secret dans une commande sans demander.", "She can have the secret injected into a command without asking.")
+        else -> either("Elle ignore que cette entrée existe : une référence à elle dans une commande serait refusée.", "She doesn't know this entry exists: a reference to it in a command would be refused.")
     }
 
     /** « clé SSH », « clé d'API », « mot de passe ». */
     fun entryKindWords(kind: String): String = when (kind) {
-        VaultKinds.SSH -> "clé SSH"
-        VaultKinds.KEY -> "clé d'API"
-        else -> "mot de passe"
+        VaultKinds.SSH -> either("clé SSH", "SSH key")
+        VaultKinds.KEY -> either("clé d'API", "API key")
+        else -> either("mot de passe", "password")
     }
 
     // ── Les procédures ──
 
     /** Ce qui empêche d'enregistrer une procédure ; `null` : rien. */
     fun checkProcedure(name: String, steps: List<String>): FormProblem? = when {
-        name.isBlank() -> FormProblem(FIELD_NAME, "Donne-lui un nom.")
-        steps.isEmpty() -> FormProblem(FIELD_STEPS, "Écris au moins une commande.")
-        steps.any { it.length > ServerLimits.COMMAND } -> FormProblem(FIELD_STEPS, "Une commande est trop longue.")
+        name.isBlank() -> FormProblem(FIELD_NAME, either("Donne-lui un nom.", "Give it a name."))
+        steps.isEmpty() -> FormProblem(FIELD_STEPS, either("Écris au moins une commande.", "Write at least one command."))
+        steps.any { it.length > ServerLimits.COMMAND } -> FormProblem(FIELD_STEPS, either("Une commande est trop longue.", "One command is too long."))
         else -> null
     }
 

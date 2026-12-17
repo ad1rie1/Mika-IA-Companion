@@ -1,6 +1,7 @@
 package fr.qwartz.mika.data.auth
 
 import fr.qwartz.mika.core.MikaJson
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.net.MikaProtocol
 import fr.qwartz.mika.data.net.ServerBase
 import kotlinx.coroutines.CoroutineDispatcher
@@ -60,6 +61,8 @@ class AuthApi(
         @SerialName("display_name") val displayName: String = "",
         @SerialName("person_id") val personId: String = "",
         val operator: Boolean = false,
+        /** La langue de l'installation (ADR 0381) ; absente d'un serveur d'avant. */
+        val language: String? = null,
     ) {
         val profile: Profile get() = Profile(username, displayName, personId, operator, tokenId)
         override fun toString() = "TokenGrant(tokenId=$tokenId, client=$client, personId=$personId)"
@@ -74,6 +77,7 @@ class AuthApi(
         val operator: Boolean = false,
         val client: String? = null,
         @SerialName("token_id") val tokenId: Long? = null,
+        val language: String? = null,
     ) {
         val profile: Profile get() = Profile(username, displayName, personId, operator, tokenId)
     }
@@ -158,7 +162,7 @@ class AuthApi(
         return try {
             Result.Ok(parse(text))
         } catch (_: IllegalArgumentException) {
-            Result.Http(response.code, "Réponse illisible du serveur.", null)
+            Result.Http(response.code, either("Réponse illisible du serveur.", "The server's reply can't be read."), null)
         }
     }
 

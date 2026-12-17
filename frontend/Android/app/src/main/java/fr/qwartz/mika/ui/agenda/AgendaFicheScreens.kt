@@ -59,6 +59,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.Tone
 import fr.qwartz.mika.data.moi.agenda.ANSWERS
 import fr.qwartz.mika.data.moi.agenda.AgendaCalendar
@@ -464,7 +465,7 @@ private fun People(i: AgendaItem) {
             PersonAvatar(r.name, r.address.ifBlank { r.name }, 32.dp)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(if (r.me && r.name != "Toi") "${r.name} ${stringResource(R.string.agenda_you)}" else r.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (r.me && r.name != either("Toi", "You")) "${r.name} ${stringResource(R.string.agenda_you)}" else r.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (r.address.isNotBlank()) Text(r.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Tag(r.word, r.tone)

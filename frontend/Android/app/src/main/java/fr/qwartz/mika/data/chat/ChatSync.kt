@@ -1,5 +1,6 @@
 package fr.qwartz.mika.data.chat
 
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.net.AttachmentRef
 import fr.qwartz.mika.data.net.HistoryEntry
 import fr.qwartz.mika.data.net.MessageNote
@@ -107,35 +108,35 @@ object ChatSync {
      * du client web.
      */
     val ACK_REASONS: Map<String, String> = mapOf(
-        "rate_limited" to "trop de messages d'affilée",
-        "empty" to "message vide",
-        "overloaded" to "Mika est saturée, réessaie dans un instant",
-        "too_long" to "message trop long",
-        "attachments_rejected" to "pièces jointes refusées (format ou taille)",
-        "frame_too_large" to "envoi trop volumineux — retire une pièce jointe",
-        "send_abandoned" to "envoi abandonné après plusieurs tentatives",
-        "unauthorized" to "session expirée — reconnecte-toi",
+        "rate_limited" to either("trop de messages d'affilée", "too many messages in a row"),
+        "empty" to either("message vide", "empty message"),
+        "overloaded" to either("Mika est saturée, réessaie dans un instant", "Mika is overloaded, try again in a moment"),
+        "too_long" to either("message trop long", "message too long"),
+        "attachments_rejected" to either("pièces jointes refusées (format ou taille)", "attachments refused (format or size)"),
+        "frame_too_large" to either("envoi trop volumineux — retire une pièce jointe", "too large to send — remove an attachment"),
+        "send_abandoned" to either("envoi abandonné après plusieurs tentatives", "given up after several attempts"),
+        "unauthorized" to either("session expirée — reconnecte-toi", "session expired — sign in again"),
     )
 
     /** Refus que seule l'app peut constater (ils n'atteignent jamais le serveur). */
     private val APP_ACK_REASONS: Map<String, String> = mapOf(
-        MikaProtocol.ACK_CONNECTION_REFUSED to "le serveur refuse la connexion",
-        MikaProtocol.ACK_FILES_MISSING to "fichiers introuvables sur le téléphone",
+        MikaProtocol.ACK_CONNECTION_REFUSED to either("le serveur refuse la connexion", "the server refuses the connection"),
+        MikaProtocol.ACK_FILES_MISSING to either("fichiers introuvables sur le téléphone", "files not found on the phone"),
     )
 
     fun ackReason(status: String): String =
-        ACK_REASONS[status] ?: APP_ACK_REASONS[status] ?: "refusé par le serveur"
+        ACK_REASONS[status] ?: APP_ACK_REASONS[status] ?: either("refusé par le serveur", "refused by the server")
 
     /** Pourquoi une pièce jointe n'est pas passée (`protocol.py::validate_attachments`). */
     private val REJECT_REASONS: Map<String, String> = mapOf(
-        "too_large" to "trop volumineux",
-        "too_many" to "au-delà de la limite de pièces jointes",
-        "invalid" to "illisible",
+        "too_large" to either("trop volumineux", "too large"),
+        "too_many" to either("au-delà de la limite de pièces jointes", "over the attachment limit"),
+        "invalid" to either("illisible", "unreadable"),
     )
 
     fun rejectedNote(rejected: List<RejectedAttachment>): String {
-        val noms = rejected.joinToString(", ") { "${it.name} (${REJECT_REASONS[it.reason] ?: "refusé"})" }
-        return "Non transmis à Mika : $noms"
+        val noms = rejected.joinToString(", ") { either("${it.name} (${REJECT_REASONS[it.reason] ?: "refusé"})", "${it.name} (${REJECT_REASONS[it.reason] ?: "refused"})") }
+        return either("Non transmis à Mika : $noms", "Not passed on to Mika: $noms")
     }
 
     private val cidCounter = AtomicInteger(0)
@@ -212,7 +213,7 @@ object ChatSync {
     }
 
     /** Pourquoi une bulle restée « en attente d'envoi » ne l'est plus après un redémarrage. */
-    const val RESTORED_PENDING_REASON = "non envoyé — l'application a été fermée"
+    val RESTORED_PENDING_REASON = either("non envoyé — l'application a été fermée", "not sent — the app was closed")
 
     data class Restored(val status: MessageStatus?, val reason: String? = null)
 
@@ -235,9 +236,9 @@ object ChatSync {
     /** La note posée sous la bulle quand la réponse ne viendra pas. */
     fun noReplyNote(reason: String? = null, detail: String? = null): String {
         val base = if (reason == "too_late") {
-            "Mika n'a pas pu répondre à temps — redis-le-lui si c'est encore d'actualité."
+            either("Mika n'a pas pu répondre à temps — redis-le-lui si c'est encore d'actualité.", "Mika couldn't answer in time — tell her again if it still matters.")
         } else {
-            "Mika n'a pas pu répondre — réessaie."
+            either("Mika n'a pas pu répondre — réessaie.", "Mika couldn't answer — try again.")
         }
         val cause = detail?.trim().orEmpty()
         return if (cause.isNotEmpty()) "$base ($cause)" else base
@@ -281,7 +282,7 @@ object ChatSync {
     }
 
     const val ASLEEP = "asleep"
-    const val ASLEEP_NOTE = "Mika dort — elle te répondra à son réveil."
+    val ASLEEP_NOTE = either("Mika dort — elle te répondra à son réveil.", "Mika is asleep — she'll answer when she wakes up.")
 
     /** Une trame `speech` sans texte, `voice_reason: "asleep"` : la réponse attend son réveil. */
     fun markAsleep(history: List<StoredMessage>, cid: String): Boolean {
@@ -344,7 +345,7 @@ object ChatSync {
      * coupure laisse au bout part aussi : le serveur le retirerait en relisant ce nom.
      */
     fun fileName(name: String): String {
-        val text = FILENAME_BLANKS.replace(FILENAME_CONTROL.replace(name, " "), " ").trim(' ').ifEmpty { "fichier" }
+        val text = FILENAME_BLANKS.replace(FILENAME_CONTROL.replace(name, " "), " ").trim(' ').ifEmpty { either("fichier", "file") }
         if (text.codePointCount(0, text.length) <= FILENAME_MAX) return text
         return text.substring(0, text.offsetByCodePoints(0, FILENAME_MAX)).trimEnd(' ')
     }
@@ -384,13 +385,13 @@ object ChatSync {
         return verdict to entry.verdictNote?.takeIf { verdict != null && it.isNotEmpty() }
     }
 
-    const val VERDICT_NOT_SENT = "Hors ligne : ton avis n'est pas parti."
+    val VERDICT_NOT_SENT = either("Hors ligne : ton avis n'est pas parti.", "Offline: your rating wasn't sent.")
 
     /** Ce qu'un refus d'avis veut dire, en français. */
     fun verdictError(status: String): String = when (status) {
-        "forbidden" -> "Seule une opératrice peut juger ses réponses."
-        "invalid" -> "Ce message ne peut pas être jugé (il a peut-être été oublié)."
-        else -> "L'avis n'a pas été enregistré : réessaie."
+        "forbidden" -> either("Seule une opératrice peut juger ses réponses.", "Only an operator can rate her answers.")
+        "invalid" -> either("Ce message ne peut pas être jugé (il a peut-être été oublié).", "This message can't be rated (it may have been forgotten).")
+        else -> either("L'avis n'a pas été enregistré : réessaie.", "The rating wasn't saved: try again.")
     }
 
     /** Un clic sur 👍 ou 👎 : l'avis choisi, ou retiré (vide) si c'était déjà le sien. */

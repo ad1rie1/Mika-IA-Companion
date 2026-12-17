@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.labelled
 import fr.qwartz.mika.data.moi.Tone
 import fr.qwartz.mika.data.moi.servers.HostKeyStates
 import fr.qwartz.mika.data.moi.servers.MachineDetail
@@ -263,7 +264,7 @@ private fun OverviewTab(vm: MachineViewModel, m: MachineDetail, terminals: List<
                     stringResource(
                         if (m.mine) R.string.sv_proposes_text_mine else R.string.sv_proposes_text_other,
                         ServersWords.whenWords(p.updated.takeIf { it > 0 } ?: p.created, now),
-                        if (p.why.isNotBlank()) " : " + ServersWords.clean(p.why) else "",
+                        if (p.why.isNotBlank()) labelled("", ServersWords.clean(p.why)) else "",
                         owner,
                     ),
                     if (her) Tone.MIKA else Tone.INFO,

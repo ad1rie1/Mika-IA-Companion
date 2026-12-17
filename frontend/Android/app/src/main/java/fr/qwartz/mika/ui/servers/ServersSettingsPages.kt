@@ -35,6 +35,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.clauses
 import fr.qwartz.mika.data.moi.LiveSignal
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.Tone
@@ -227,7 +228,7 @@ private fun KeyLine(k: SshKeyLine, now: Long, onOpen: () -> Unit, onCopy: () -> 
             Text(k.fingerprint, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 if (k.usedBy.isEmpty()) stringResource(R.string.sv_set_key_unused)
-                else k.usedBy.joinToString(" ; ") { "${ServersWords.clean(it.machine.name)} · ${ServersWords.clean(it.account.user)}" },
+                else clauses(k.usedBy.map { "${ServersWords.clean(it.machine.name)} · ${ServersWords.clean(it.account.user)}" }),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (k.created > 0) Text(stringResource(R.string.sv_set_key_created, ServersWords.dayWords(k.created, now)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

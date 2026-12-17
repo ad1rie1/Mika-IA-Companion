@@ -56,6 +56,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.agenda.AgendaAccount
 import fr.qwartz.mika.data.moi.agenda.AgendaCalendar
@@ -274,7 +275,7 @@ internal fun CalendarSheet(graph: AppGraph, vm: AgendaViewModel, cal: AgendaCale
                 SheetRow(
                     R.drawable.ic_m_user_plus,
                     stringResource(if (owner) R.string.agenda_share else R.string.agenda_share_owner_only),
-                    if (cal.shares.isNotEmpty()) stringResource(R.string.agenda_shared_with, cal.shares.joinToString(" et ") { firstName(it.name).ifBlank { it.name } }) else "",
+                    if (cal.shares.isNotEmpty()) stringResource(R.string.agenda_shared_with, cal.shares.joinToString(either(" et ", " and ")) { firstName(it.name).ifBlank { it.name } }) else "",
                     onClick = onShare,
                 )
             }

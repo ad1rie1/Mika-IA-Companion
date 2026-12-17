@@ -51,6 +51,8 @@ android {
         resValues = true
     }
 
+    // l'app choisit sa langue (celle du serveur, ADR 0381) : un paquet découpé par langue n'embarquerait que celle du téléphone
+    bundle { language { enableSplit = false } }
     lint {
         // Timber n'arrive qu'avec MapLibre (sa dépendance) : l'app écrit par `core/Logger`, la remarque n'a pas d'objet.
         disable += "LogNotTimber"

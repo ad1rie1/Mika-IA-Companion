@@ -1,5 +1,6 @@
 package fr.qwartz.mika.data.moi.mail
 
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.Levels
 import fr.qwartz.mika.data.moi.Tone
 import fr.qwartz.mika.data.moi.caps
@@ -40,16 +41,16 @@ fun boxTitle(box: MailBox, all: List<MailBox> = emptyList()): String {
     if (box.own || box.ownerName.isBlank()) return box.name.ifBlank { box.address }
     val first = firstName(box.ownerName)
     val same = all.count { !it.own && it.ownerName == box.ownerName }
-    return if (same > 1) "${box.name} ${ofName(first)}" else "Boîte ${ofName(first)}"
+    return if (same > 1) either("${box.name} ${ofName(first)}", "${ofName(first)} ${box.name}") else either("Boîte ${ofName(first)}", "${ofName(first)} mailbox")
 }
 
 /** Ce qu'un partage permet, en une phrase (le bandeau d'une boîte partagée). */
 fun shareSentence(level: String, owner: String): String {
-    val who = owner.ifBlank { "son propriétaire" }
+    val who = owner.ifBlank { either("son propriétaire", "its owner") }
     return when (level) {
-        Levels.READ -> "partagée avec toi en lecture seule : tu la lis, sans y répondre ni la ranger."
-        Levels.PREPARE -> "partagée avec toi en lecture et préparation : tu la lis, et Mika peut t'y préparer des réponses, que $who approuve."
-        Levels.USE -> "partagée avec toi pour t'en servir : tu y réponds et tu la ranges ; ses brouillons, c'est $who qui en décide."
+        Levels.READ -> either("partagée avec toi en lecture seule : tu la lis, sans y répondre ni la ranger.", "shared with you as read only: you can read it, but not reply or file.")
+        Levels.PREPARE -> either("partagée avec toi en lecture et préparation : tu la lis, et Mika peut t'y préparer des réponses, que $who approuve.", "shared with you for reading and drafting: you can read it, and Mika can draft replies for you there, which $who approves.")
+        Levels.USE -> either("partagée avec toi pour t'en servir : tu y réponds et tu la ranges ; ses brouillons, c'est $who qui en décide.", "shared with you to use: you can reply and file; $who decides on her drafts.")
         else -> ""
     }
 }
@@ -147,8 +148,8 @@ fun viewTitle(view: MailView, boxes: List<MailBox>): String {
     val box = view.boxKey?.let { key -> boxes.firstOrNull { it.key == key } }
     val title = box?.let { boxTitle(it, boxes) } ?: view.boxKey.orEmpty()
     return when (view) {
-        MailView.All -> "Toutes les réceptions"
-        is MailView.Sent -> "Envoyés"
+        MailView.All -> either("Toutes les réceptions", "All inboxes")
+        is MailView.Sent -> either("Envoyés", "Sent")
         is MailView.Folder -> {
             val f = box?.folders?.firstOrNull { it.name == view.folder }
             if (f == null || f.role == "inbox" || f.name == INBOX) title else f.shown
@@ -405,12 +406,12 @@ fun replyTargets(m: MailFull, boxAddress: String, all: Boolean): Pair<List<MailP
 fun toLine(m: MailFull, box: MailBox?): String {
     fun who(p: MailPerson): String {
         if (box == null || !sameAddress(p.address, box.address)) return p.shown
-        return if (box.own) "toi" else firstName(box.ownerName).ifBlank { p.shown }
+        return if (box.own) either("toi", "you") else firstName(box.ownerName).ifBlank { p.shown }
     }
     val people = m.to.ifEmpty { if (box != null) listOf(MailPerson("", box.address)) else emptyList() }
     if (people.isEmpty()) return ""
     val shown = people.take(3).joinToString(", ") { "${who(it)} <${it.address}>" }
-    return "à $shown" + if (people.size > 3) " +${people.size - 3}" else ""
+    return either("à $shown", "to $shown") + if (people.size > 3) " +${people.size - 3}" else ""
 }
 
 /** « Re: … » une fois, pas deux. */
@@ -422,7 +423,7 @@ fun replySubject(subject: String): String {
 /** « Tr : … » une fois, pas deux. */
 fun forwardSubject(subject: String): String {
     val s = subject.trim()
-    return if (Regex("""^(tr|fw|fwd)\s*:""", RegexOption.IGNORE_CASE).containsMatchIn(s)) s else "Tr : $s"
+    return if (Regex("""^(tr|fw|fwd)\s*:""", RegexOption.IGNORE_CASE).containsMatchIn(s)) s else either("Tr : $s", "Fwd: $s")
 }
 
 // ── Les bornes d'un envoi ───────────────────────────────────────────────
@@ -456,24 +457,24 @@ fun checkOutgoing(
     bodyRequired: Boolean = true,
     fillChecked: Boolean = true,
 ): Checked {
-    if (to.isEmpty()) return Checked(null, "À qui ? Ajoute au moins un destinataire.")
-    if (subject.isBlank()) return Checked(null, "Il lui faut un objet.")
-    if (bodyRequired && body.isBlank()) return Checked(null, "Le message est vide.")
-    if (fillChecked && toFill(subject, body)) return Checked(null, "Il reste des passages [À COMPLÉTER] à remplir.")
+    if (to.isEmpty()) return Checked(null, either("À qui ? Ajoute au moins un destinataire.", "To whom? Add at least one recipient."))
+    if (subject.isBlank()) return Checked(null, either("Il lui faut un objet.", "It needs a subject."))
+    if (bodyRequired && body.isBlank()) return Checked(null, either("Le message est vide.", "The message is empty."))
+    if (fillChecked && toFill(subject, body)) return Checked(null, either("Il reste des passages [À COMPLÉTER] à remplir.", "There are still [TO COMPLETE] passages to fill in."))
     fun crowded(field: String) = Checked(
         null,
-        "Trop de destinataires dans « $field » : ${thousands(MailLimits.ADDRESSES)} adresses au plus. Envoie-le en plusieurs fois.",
+        either("Trop de destinataires dans « $field » : ${thousands(MailLimits.ADDRESSES)} adresses au plus. Envoie-le en plusieurs fois.", "Too many recipients in “$field”: ${thousands(MailLimits.ADDRESSES)} addresses at most. Send it in several batches."),
     )
-    val toText = recipientsText(to) ?: return crowded("À")
+    val toText = recipientsText(to) ?: return crowded(either("À", "To"))
     val ccText = recipientsText(cc) ?: return crowded("Cc")
-    val bccText = recipientsText(bcc) ?: return crowded("Cci")
+    val bccText = recipientsText(bcc) ?: return crowded(either("Cci", "Bcc"))
     val s = chars(subject)
     if (s > MailLimits.SUBJECT) {
-        return Checked(null, "L'objet est trop long : ${thousands(MailLimits.SUBJECT)} caractères au plus (il en a ${thousands(s)}).")
+        return Checked(null, either("L'objet est trop long : ${thousands(MailLimits.SUBJECT)} caractères au plus (il en a ${thousands(s)}).", "The subject is too long: ${thousands(MailLimits.SUBJECT)} characters at most (it has ${thousands(s)})."))
     }
     val b = chars(body)
     if (b > MailLimits.BODY) {
-        return Checked(null, "Le message est trop long : ${thousands(MailLimits.BODY)} caractères au plus (il en a ${thousands(b)}).")
+        return Checked(null, either("Le message est trop long : ${thousands(MailLimits.BODY)} caractères au plus (il en a ${thousands(b)}).", "The message is too long: ${thousands(MailLimits.BODY)} characters at most (it has ${thousands(b)})."))
     }
     return Checked(Outgoing(toText, ccText, bccText, subject.trim(), body))
 }
@@ -489,7 +490,7 @@ interface Sized {
 /** Ce qui s'ajoute, et le premier refus en mots (les autres fichiers choisis passent quand même). */
 data class Pieces<T : Sized>(val pieces: List<T>, val problem: String = "")
 
-private fun megabytes(bytes: Long): String = "${bytes / (1024 * 1024)} Mo"
+private fun megabytes(bytes: Long): String = either("${bytes / (1024 * 1024)} Mo", "${bytes / (1024 * 1024)} MB")
 
 /**
  * Ceux de [picked] qui s'ajoutent à [current] dans les bornes de l'API ; le même fichier choisi deux fois (nom et
@@ -498,16 +499,16 @@ private fun megabytes(bytes: Long): String = "${bytes / (1024 * 1024)} Mo"
 fun <T : Sized> addPieces(current: List<T>, picked: List<T>, carried: List<Sized> = emptyList()): Pieces<T> {
     val pieces = current.toMutableList()
     var total = carried.sumOf { it.size } + pieces.sumOf { it.size }
-    val also = if (carried.isNotEmpty()) ", celles du mail d'origine comprises" else ""
+    val also = if (carried.isNotEmpty()) either(", celles du mail d'origine comprises", ", including those of the original email") else ""
     var problem = ""
     for (file in picked) {
         if (pieces.any { it.name == file.name && it.size == file.size }) continue
         val refused = when {
-            file.size <= 0 -> "« ${file.name} » est vide."
-            file.size > MailLimits.PIECE_BYTES -> "« ${file.name} » est trop grosse : ${megabytes(MailLimits.PIECE_BYTES)} par pièce."
-            pieces.size + carried.size >= MailLimits.PIECES -> "Un mail porte au plus ${MailLimits.PIECES} pièces$also."
+            file.size <= 0 -> either("« ${file.name} » est vide.", "“${file.name}” is empty.")
+            file.size > MailLimits.PIECE_BYTES -> either("« ${file.name} » est trop grosse : ${megabytes(MailLimits.PIECE_BYTES)} par pièce.", "“${file.name}” is too big: ${megabytes(MailLimits.PIECE_BYTES)} per attachment.")
+            pieces.size + carried.size >= MailLimits.PIECES -> either("Un mail porte au plus ${MailLimits.PIECES} pièces$also.", "An email can carry at most ${MailLimits.PIECES} attachments$also.")
             total + file.size > MailLimits.PIECES_BYTES ->
-                "Ces pièces sont trop lourdes pour un seul mail : ${megabytes(MailLimits.PIECES_BYTES)} en tout$also."
+                either("Ces pièces sont trop lourdes pour un seul mail : ${megabytes(MailLimits.PIECES_BYTES)} en tout$also.", "These attachments are too heavy for a single email: ${megabytes(MailLimits.PIECES_BYTES)} in total$also.")
             else -> ""
         }
         if (refused.isNotEmpty()) {
@@ -525,20 +526,20 @@ fun <T : Sized> addPieces(current: List<T>, picked: List<T>, carried: List<Sized
 /** L'état d'un de ses brouillons, en mots, et son ton. */
 fun draftState(d: MailDraft): Pair<Tone, String> {
     val (tone, label) = when (d.state) {
-        DraftStates.WAITING -> Tone.WARN to (if (d.decides) "attend ton accord" else "attend son propriétaire")
-        DraftStates.APPROVED -> Tone.INFO to "approuvé, en partance"
-        DraftStates.SENT -> Tone.OK to "parti"
-        DraftStates.REFUSED -> Tone.NEUTRAL to "refusé"
-        DraftStates.FAILED -> Tone.DANGER to "échec de l'envoi"
+        DraftStates.WAITING -> Tone.WARN to (if (d.decides) either("attend ton accord", "awaiting your approval") else either("attend son propriétaire", "awaiting its owner"))
+        DraftStates.APPROVED -> Tone.INFO to either("approuvé, en partance", "approved, going out")
+        DraftStates.SENT -> Tone.OK to either("parti", "sent")
+        DraftStates.REFUSED -> Tone.NEUTRAL to either("refusé", "refused")
+        DraftStates.FAILED -> Tone.DANGER to either("échec de l'envoi", "sending failed")
         else -> Tone.NEUTRAL to d.state
     }
     val edited = d.edited && (d.state == DraftStates.SENT || d.state == DraftStates.APPROVED)
-    return tone to (if (edited) "$label · retouché par toi" else label)
+    return tone to (if (edited) either("$label · retouché par toi", "$label · edited by you") else label)
 }
 
 /** Il ne peut pas partir tel quel : ce que dit l'aperçu, ou un passage à compléter. */
 fun draftBlocked(d: MailDraft): String = d.preview?.blocked?.takeIf { it.isNotBlank() }
-    ?: if (d.waiting && d.toFill) "il reste des passages à compléter" else ""
+    ?: if (d.waiting && d.toFill) either("il reste des passages à compléter", "there are still passages to fill in") else ""
 
 /** Ce que devient ta réponse partie d'un de ses brouillons, d'après ce qu'il est devenu entre-temps. */
 sealed interface DraftReply {
@@ -568,16 +569,16 @@ fun draftReply(drafts: List<MailDraft>, id: String): DraftReply {
 
 /** Pourquoi rien ne part par un de ses brouillons qui n'attend plus ([state] : ce qu'il est devenu). */
 fun draftNotWaiting(state: String): String = when (state) {
-    DraftStates.SENT, DraftStates.APPROVED -> "Son brouillon est déjà parti."
-    DraftStates.FAILED -> "L'envoi de son brouillon a échoué : regarde « Ses brouillons »."
-    else -> "Son brouillon n'attend plus de décision : rien n'est parti."
+    DraftStates.SENT, DraftStates.APPROVED -> either("Son brouillon est déjà parti.", "Her draft has already been sent.")
+    DraftStates.FAILED -> either("L'envoi de son brouillon a échoué : regarde « Ses brouillons ».", "Sending her draft failed: look under “Her drafts”.")
+    else -> either("Son brouillon n'attend plus de décision : rien n'est parti.", "Her draft is no longer awaiting a decision: nothing was sent.")
 }
 
 /** Comment elle y écrit, en mots. */
 fun voiceLabel(voice: String): String = when (voice) {
-    "proprietaire" -> "à ta place"
-    "assistante" -> "en assistante"
-    "elle" -> "en son nom"
+    "proprietaire" -> either("à ta place", "in your place")
+    "assistante" -> either("en assistante", "as an assistant")
+    "elle" -> either("en son nom", "in her own name")
     else -> ""
 }
 
@@ -604,8 +605,18 @@ fun howLabel(how: String): Pair<String, String> {
         verb == "répondu" -> "reply"
         else -> "eye"
     }
-    return (if (verb == "corbeille") "mis à la corbeille par Mika" else "$verb par Mika") to kind
+    return (HER_GESTURES[verb] ?: either("$verb par Mika", "$verb by Mika")) to kind
 }
+
+/** Les gestes que dit le serveur (`how`, un code en français), dans la langue de l'installation. */
+private val HER_GESTURES = mapOf(
+    "lu" to either("lu par Mika", "read by Mika"),
+    "archivé" to either("archivé par Mika", "archived by Mika"),
+    "déplacé" to either("déplacé par Mika", "moved by Mika"),
+    "répondu" to either("répondu par Mika", "replied to by Mika"),
+    "supprimé" to either("supprimé par Mika", "deleted by Mika"),
+    "corbeille" to either("mis à la corbeille par Mika", "moved to the bin by Mika"),
+)
 
 // ── Son tri ─────────────────────────────────────────────────────────────
 

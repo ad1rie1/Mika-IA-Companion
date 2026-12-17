@@ -2,6 +2,7 @@ package fr.qwartz.mika.data.push
 
 import fr.qwartz.mika.core.Clock
 import fr.qwartz.mika.core.Logger
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.auth.AuthApi
 import fr.qwartz.mika.data.auth.Credentials
 import fr.qwartz.mika.data.auth.TokenVault
@@ -81,7 +82,7 @@ class PushRegistrar(
             null
         }
         if (device.isNullOrEmpty()) {
-            _state.value = PushState.Failed("Firebase n'a pas donné de jeton (pas de réseau, ou services Google absents).")
+            _state.value = PushState.Failed(either("Firebase n'a pas donné de jeton (pas de réseau, ou services Google absents).", "Firebase gave no token (no network, or Google services missing)."))
             return@withLock
         }
         val fingerprint = fingerprint(c.base.canonical, device, key)
@@ -99,8 +100,8 @@ class PushRegistrar(
             is AuthApi.Result.Http -> {
                 logger.w(TAG, "inscription refusée (HTTP ${r.code})")
                 PushState.Failed(
-                    if (r.code == 404) "Ce serveur ne sait pas encore notifier un téléphone : mets Mika à jour."
-                    else r.error ?: "Le serveur a refusé l'inscription (HTTP ${r.code}).",
+                    if (r.code == 404) either("Ce serveur ne sait pas encore notifier un téléphone : mets Mika à jour.", "This server can't notify a phone yet: update Mika.")
+                    else r.error ?: either("Le serveur a refusé l'inscription (HTTP ${r.code}).", "The server refused the registration (HTTP ${r.code})."),
                 )
             }
             // Hors de portée : ce qui a été dit avant vaut toujours, sinon ce sera à la prochaine ouverture.

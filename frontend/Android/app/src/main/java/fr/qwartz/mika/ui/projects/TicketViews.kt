@@ -83,6 +83,8 @@ import fr.qwartz.mika.ui.shell.SectionScaffold
 import fr.qwartz.mika.ui.shell.Shell
 import fr.qwartz.mika.ui.shell.rememberSessionKey
 import androidx.compose.runtime.saveable.rememberSaveable
+import fr.qwartz.mika.core.either
+import fr.qwartz.mika.core.labelled
 
 /*
  * Les tickets d'un projet (ADR 0296) : l'onglet — une recherche, ses filtres (À toi, Ouverts, Tous), « Nouveau ticket »,
@@ -146,7 +148,7 @@ internal fun TicketsTab(vm: ProjectViewModel, sheet: Sheet, now: Long, onNew: ()
                 itemsIndexed(shown, key = { i, t -> "t${t.number}:$i" }) { _, t -> TicketRow(t, now) { shell.navigate(Route.ProjectTicket(vm.id, t.number)) } }
                 if (load.value.total > all.size) {
                     item(key = "more") {
-                        Hint(stringResource(R.string.proj_tickets_refine, plural(load.value.total - all.size, "autre ticket", "autres tickets")), modifier = Modifier.padding(12.dp))
+                        Hint(stringResource(R.string.proj_tickets_refine, plural(load.value.total - all.size, either("autre ticket", "other ticket"), either("autres tickets", "other tickets"))), modifier = Modifier.padding(12.dp))
                     }
                 }
             }
@@ -392,7 +394,7 @@ internal fun ThreadNoteView(n: ThreadNote, now: Long) {
         n.kind == "change" -> Row(verticalAlignment = Alignment.CenterVertically) {
             MIcon(R.drawable.ic_m_check, null, size = 14.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(6.dp))
-            Text("${n.author} : ${n.text}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Text(labelled(n.author, n.text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
             Text(at, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         else -> Bubble(

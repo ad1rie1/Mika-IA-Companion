@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.projects.CodePages
 import fr.qwartz.mika.data.moi.projects.Demand
 import fr.qwartz.mika.data.moi.projects.Gives
@@ -143,7 +144,7 @@ private fun linkedName(x: Linked): String = if (x.visible && x.title.isNotBlank(
 @Composable
 private fun demandProject(links: Links, a: Demand): String {
     val found = (links.reads + links.readers + links.candidates).firstOrNull { it.project != null && it.project == a.project && it.visible }
-    return if (found != null && found.title.isNotBlank()) "« ${found.title} »" else stringResource(R.string.proj_hidden_project)
+    return if (found != null && found.title.isNotBlank()) either("« ${found.title} »", "“${found.title}”") else stringResource(R.string.proj_hidden_project)
 }
 
 @Composable
@@ -310,7 +311,7 @@ private fun TieCard(t: Tie, now: Long, onClick: () -> Unit) {
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
-                    if (x.asks.isEmpty()) stringResource(R.string.proj_dep_no_demand) else plural(x.asks.size, "demande", "demandes"),
+                    if (x.asks.isEmpty()) stringResource(R.string.proj_dep_no_demand) else plural(x.asks.size, either("demande", "request"), either("demandes", "requests")),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

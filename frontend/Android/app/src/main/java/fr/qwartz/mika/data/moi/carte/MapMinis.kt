@@ -1,5 +1,7 @@
 package fr.qwartz.mika.data.moi.carte
 
+import fr.qwartz.mika.core.either
+
 /*
  * La carte miniature d'un voyage ou d'un regard de Mika (ADR 0196), sans Compose, portée de `frontend/Web/src/map/cards.ts`
  * et `minis.ts` : ce qu'elle montre (un voyage — ses arrêts reliés —, ses lieux, le trajet qu'elle a gardé), son titre,
@@ -65,12 +67,12 @@ fun tripMini(trip: Trip): MiniData {
     val hers = hersCount(trip)
     val line = straightLine(pins.map { LatLon(it.lat, it.lon) })
     val sub = listOfNotNull(
-        plural(trip.days.size.toLong(), "jour"),
-        plural(stopCount(trip).toLong(), "arrêt"),
-        if (hers > 0) "$hers de Mika" else null,
+        plural(trip.days.size.toLong(), either("jour", "day")),
+        plural(stopCount(trip).toLong(), either("arrêt", "stop")),
+        if (hers > 0) either("$hers de Mika", "$hers from Mika") else null,
     ).joinToString(" · ")
     return MiniData(
-        title = "Voyage · ${trip.title.ifBlank { "sans titre" }}",
+        title = either("Voyage · ${trip.title.ifBlank { "sans titre" }}", "Trip · ${trip.title.ifBlank { "untitled" }}"),
         sub = sub,
         opens = MiniOpen(trip = trip.id),
         scene = Scene(pins = pins, lines = listOfNotNull(line)),
@@ -102,8 +104,8 @@ fun regardMini(seq: String, regard: Regard): MiniData {
     if (regard.isEvents) {
         val pins = eventPins(regard.events, sel = null, mika = true)
         return MiniData(
-            regard.title.ifBlank { "Ce que Mika a trouvé" },
-            "Mika a cherché · ${plural(regard.events.size.toLong(), "événement")}",
+            regard.title.ifBlank { either("Ce que Mika a trouvé", "What Mika found") },
+            either("Mika a cherché · ${plural(regard.events.size.toLong(), "événement")}", "Mika searched · ${plural(regard.events.size.toLong(), "event")}"),
             MiniOpen(tab = regardTab(regard), look = seq),
             Scene(pins = pins),
         )
@@ -114,33 +116,33 @@ fun regardMini(seq: String, regard: Regard): MiniData {
     val r = regard.route
     val trip = if (r != null) listOf(km(r.distanceM), duration(r.durationS)).filter { it.isNotBlank() }.joinToString(" · ") else ""
     val how = r?.mode?.let { modeWords(it) }.orEmpty()
-    val places = plural(pins.size.toLong(), "lieu", "lieux")
+    val places = plural(pins.size.toLong(), either("lieu", "place"), either("lieux", "places"))
     val sub = when {
-        route -> listOf("Mika a calculé le trajet", listOf(trip, how).filter { it.isNotBlank() }.joinToString(" "))
+        route -> listOf(either("Mika a calculé le trajet", "Mika worked out the route"), listOf(trip, how).filter { it.isNotBlank() }.joinToString(" "))
             .filter { it.isNotBlank() }.joinToString(" · ")
-        regard.kind == Regard.KIND_LOOK -> "Mika a cherché · $places"
-        else -> listOf("Une carte de Mika", places, trip).filter { it.isNotBlank() }.joinToString(" · ")
+        regard.kind == Regard.KIND_LOOK -> either("Mika a cherché · $places", "Mika searched · $places")
+        else -> listOf(either("Une carte de Mika", "A map from Mika"), places, trip).filter { it.isNotBlank() }.joinToString(" · ")
     }
     val opens = when {
         regard.trip.isNotBlank() -> MiniOpen(trip = regard.trip)
         else -> MiniOpen(tab = regardTab(regard), look = seq)
     }
-    return MiniData(regard.title.ifBlank { "Sa carte" }, sub, opens, Scene(pins = pins, lines = lines))
+    return MiniData(regard.title.ifBlank { either("Sa carte", "Her map") }, sub, opens, Scene(pins = pins, lines = lines))
 }
 
 /** Avant d'être lue : le texte de la note ([text]), et ce qu'elle est. */
 fun pendingMini(ref: MiniRef, text: String): MiniData {
     val sub = when (ref.kind) {
-        MapNoteKind.TRIP -> "Un voyage préparé avec Mika"
-        MapNoteKind.MAP -> "Une carte de Mika"
-        else -> "Ce que Mika a cherché"
+        MapNoteKind.TRIP -> either("Un voyage préparé avec Mika", "A trip planned with Mika")
+        MapNoteKind.MAP -> either("Une carte de Mika", "A map from Mika")
+        else -> either("Ce que Mika a cherché", "What Mika searched for")
     }
-    return MiniData(if (ref.kind == MapNoteKind.TRIP) "Voyage · $text" else text, sub, noteOpen(ref))
+    return MiniData(if (ref.kind == MapNoteKind.TRIP) either("Voyage · $text", "Trip · $text") else text, sub, noteOpen(ref))
 }
 
 /** Plus là : le voyage supprimé, le regard oublié. */
 fun goneMini(ref: MiniRef, text: String = ""): MiniData = pendingMini(ref, text).copy(
-    sub = if (ref.kind == MapNoteKind.TRIP) "Ce voyage n'existe plus." else "Ce qu'elle avait vu n'est plus là.",
+    sub = if (ref.kind == MapNoteKind.TRIP) either("Ce voyage n'existe plus.", "This trip no longer exists.") else either("Ce qu'elle avait vu n'est plus là.", "What she had seen is no longer there."),
     gone = true,
 )
 

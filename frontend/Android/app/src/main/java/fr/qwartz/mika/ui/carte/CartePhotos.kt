@@ -60,6 +60,7 @@ import coil3.request.Options
 import coil3.request.crossfade
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.carte.CarteApi
 import fr.qwartz.mika.data.moi.carte.LinkText
 import fr.qwartz.mika.data.moi.carte.MapHttp
@@ -273,7 +274,7 @@ internal fun ThumbCredit(thumb: Photo, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val credit = photoCredit(thumb)
     val parts = listOfNotNull(
-        credit.author?.let { it.copy(text = "Photo : ${it.text}") },
+        credit.author?.let { it.copy(text = either("Photo : ${it.text}", "Photo: ${it.text}")) },
         credit.licence.takeIf { it.isNotEmpty() }?.let { LinkText(it) },
         LinkText(credit.source),
     )
@@ -341,7 +342,7 @@ internal fun PhotoViewer(graph: AppGraph, photos: List<Photo>, start: Int, outsi
                     Spacer(Modifier.height(4.dp))
                 }
                 val parts = listOfNotNull(
-                    credit.author?.let { it.copy(text = "Photo : ${it.text}") },
+                    credit.author?.let { it.copy(text = either("Photo : ${it.text}", "Photo: ${it.text}")) },
                     credit.licence.takeIf { it.isNotEmpty() }?.let { LinkText(it) },
                     LinkText(credit.source),
                 )

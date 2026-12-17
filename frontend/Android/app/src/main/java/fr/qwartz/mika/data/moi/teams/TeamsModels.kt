@@ -249,4 +249,6 @@ data class TeamsDone(
     val draft: String = "",
     /** `prefill` : elle y travaille (demandée maintenant, ou déjà). */
     val asked: Boolean = false,
+    /** `prefill` : elle y travaillait déjà ; `message` le dit. */
+    val already: Boolean = false,
 )

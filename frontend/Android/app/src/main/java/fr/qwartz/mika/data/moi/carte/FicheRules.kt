@@ -1,5 +1,11 @@
 package fr.qwartz.mika.data.moi.carte
 
+import fr.qwartz.mika.core.DateNames
+import fr.qwartz.mika.core.Language
+import fr.qwartz.mika.core.decimal
+import fr.qwartz.mika.core.either
+import fr.qwartz.mika.core.many
+import fr.qwartz.mika.core.thousands
 import fr.qwartz.mika.data.moi.Tone
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.text.Collator
@@ -72,19 +78,18 @@ private const val NBSP = "\u00A0"
 
 /** Un nombre, ses milliers séparés d'une espace insécable : « 15 235 ». */
 fun thousands(n: Long): String {
-    if (n < 0) return "-" + thousands(-n)
-    return n.toString().reversed().chunked(3).joinToString(NBSP).reversed()
+    return thousands(n, NBSP)
 }
 
 /** Une note sur 5, à la française : « 4,8 », « 4 » ; inconnue : vide. */
 fun ratingWords(n: Double?): String {
     if (n == null || !n.isFinite()) return ""
     val r = (n * 10).roundToLong() / 10.0
-    return if (r == Math.floor(r)) r.toLong().toString() else String.format(Locale.ROOT, "%.1f", r).replace('.', ',')
+    return if (r == Math.floor(r)) r.toLong().toString() else decimal(String.format(Locale.ROOT, "%.1f", r))
 }
 
 /** « 15 235 avis », « 1 avis » ; inconnu : vide. */
-fun countWords(n: Long?): String = if (n == null || n < 0) "" else "${thousands(n)} avis"
+fun countWords(n: Long?): String = if (n == null || n < 0) "" else either("${thousands(n)} avis", "${thousands(n)} ${if (many(n)) "reviews" else "review"}")
 
 /** Combien d'étoiles pleines, à moitié, vides pour une note (comme le web : une moitié dès 0,25, pleine dès 0,75). */
 enum class StarFill { FULL, HALF, EMPTY }
@@ -102,15 +107,13 @@ fun starFills(rating: Double?): List<StarFill> {
 
 // ── Les dates de lecture ────────────────────────────────────────────────
 
-private val MONTHS_LONG = listOf(
-    "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre",
-)
+private val MONTHS_LONG = DateNames.MONTHS
 
 private fun localDay(ms: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
 
 /** « 18 novembre », « 1er mars », et l'année si ce n'est pas celle de [today]. */
 fun dayWords(d: LocalDate, today: LocalDate): String {
-    val n = if (d.dayOfMonth == 1) "1er" else d.dayOfMonth.toString()
+    val n = DateNames.number(d.dayOfMonth)
     return "$n ${MONTHS_LONG[d.monthValue - 1]}${if (d.year != today.year) " ${d.year}" else ""}"
 }
 
@@ -121,9 +124,9 @@ fun readWhen(ms: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String
     val today = localDay(now, zone)
     val clock = String.format(Locale.ROOT, "%02d:%02d", t.hour, t.minute)
     return when (ChronoUnit.DAYS.between(t.toLocalDate(), today)) {
-        in Long.MIN_VALUE..0L -> "aujourd'hui à $clock"
-        1L -> "hier à $clock"
-        else -> "le ${dayWords(t.toLocalDate(), today)}"
+        in Long.MIN_VALUE..0L -> either("aujourd'hui à $clock", "today at $clock")
+        1L -> either("hier à $clock", "yesterday at $clock")
+        else -> either("le ${dayWords(t.toLocalDate(), today)}", "on ${dayWords(t.toLocalDate(), today)}")
     }
 }
 
@@ -134,8 +137,8 @@ fun isoWords(iso: String?, now: Long, zone: ZoneId = ZoneId.systemDefault()): St
 }
 
 /** Ce qu'on dit d'une liste de lieux notée, et d'une liste d'événements, quand rien d'autre n'est à en dire. */
-const val REVIEWS_READ = "Notes Google Maps lues"
-const val EVENTS_READ = "Événements des offices de tourisme lus"
+val REVIEWS_READ = either("Notes Google Maps lues", "Google Maps ratings read")
+val EVENTS_READ = either("Événements des offices de tourisme lus", "Tourist office events read")
 
 /**
  * La ligne de couverture d'une liste : sa `note` quand elle en a une (telle quelle : « lue en partie… », un quota
@@ -157,7 +160,7 @@ fun coverageLine(c: Coverage?, what: String, now: Long, zone: ZoneId = ZoneId.sy
 fun ratingsLine(places: List<Place>, c: Coverage?, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
     val rated = places.any { it.rating?.isFinite() == true }
     val read = if (c != null && c.ready && c.oldest > 0) "$REVIEWS_READ ${readWhen(c.oldest, now, zone)}" else ""
-    val head = read.ifEmpty { if (rated) "Notes : $GOOGLE_LABEL" else "" }
+    val head = read.ifEmpty { if (rated) either("Notes : $GOOGLE_LABEL", "Ratings: $GOOGLE_LABEL") else "" }
     return listOf(head, c?.note?.trim().orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
 }
 
@@ -185,7 +188,7 @@ const val SOURCE_TOURISM = "datatourisme"
 /** D'où vient une photo, en mots : « Google Maps », « Office de tourisme ». */
 fun photoSource(p: Photo): String = when (p.source) {
     SOURCE_GOOGLE -> "Google Maps"
-    SOURCE_TOURISM -> "Office de tourisme"
+    SOURCE_TOURISM -> either("Office de tourisme", "Tourist office")
     else -> "Photo"
 }
 
@@ -207,7 +210,7 @@ fun shownPhotos(vararg lists: List<Photo>?): List<Photo> {
 data class PhotoCredit(val author: LinkText?, val licence: String, val source: String) {
     /** En une ligne, pour un lecteur d'écran et la visionneuse : « Photo : Camille R. · Google Maps ». */
     val line: String
-        get() = listOfNotNull(author?.let { "Photo : ${it.text}" }, licence.ifBlank { null }, source).joinToString(" · ")
+        get() = listOfNotNull(author?.let { either("Photo : ${it.text}", "Photo: ${it.text}") }, licence.ifBlank { null }, source).joinToString(" · ")
 }
 
 fun photoCredit(p: Photo): PhotoCredit = PhotoCredit(
@@ -218,9 +221,9 @@ fun photoCredit(p: Photo): PhotoCredit = PhotoCredit(
 
 /** Ce que la visionneuse dit d'une photo : d'où elle vient et ce qu'on en garde. */
 fun photoWhy(p: Photo): String = if (p.source == SOURCE_GOOGLE) {
-    "Publiée sur Google Maps, gardée sur ce serveur le temps du cache."
+    either("Publiée sur Google Maps, gardée sur ce serveur le temps du cache.", "Published on Google Maps, kept on this server for as long as the cache lasts.")
 } else {
-    "De l'office de tourisme, par DATAtourisme : son crédit et sa licence se montrent toujours."
+    either("De l'office de tourisme, par DATAtourisme : son crédit et sa licence se montrent toujours.", "From the tourist office, via DATAtourisme: its credit and licence are always shown.")
 }
 
 /**
@@ -273,10 +276,10 @@ fun photoMemoryKey(url: String, now: Long): String = "$url#${Math.floorDiv(now, 
 
 /** Ce qu'une photo dit à un lecteur d'écran : sa légende, sinon « Photo 2, de Camille R. ». */
 fun photoAlt(p: Photo, i: Int): String =
-    p.caption.trim().ifEmpty { "Photo ${i + 1}${if (p.credit.isNotBlank()) ", de ${p.credit.trim()}" else ""}" }
+    p.caption.trim().ifEmpty { either("Photo ${i + 1}${if (p.credit.isNotBlank()) ", de ${p.credit.trim()}" else ""}", "Photo ${i + 1}${if (p.credit.isNotBlank()) ", by ${p.credit.trim()}" else ""}") }
 
 /** « 11 photos », « 1 photo ». */
-fun photoCount(n: Int): String = "$n photo${if (n > 1) "s" else ""}"
+fun photoCount(n: Int): String = either("$n photo${if (n > 1) "s" else ""}", "$n photo${if (n != 1) "s" else ""}")
 
 // ── La fiche d'un lieu ──────────────────────────────────────────────────
 
@@ -376,18 +379,18 @@ data class GoogleShown(
 )
 
 const val GOOGLE_LABEL = "Google Maps"
-const val GOOGLE_NOTHING = "Google n'a rien de ce lieu."
+val GOOGLE_NOTHING = either("Google n'a rien de ce lieu.", "Google has nothing on this place.")
 
 fun googleShown(r: ReviewsPart, now: Long, zone: ZoneId = ZoneId.systemDefault()): GoogleShown {
     val label = r.sourceLabel.trim().ifEmpty { GOOGLE_LABEL }
-    val cached = if (r.cached > 0) "Lu ${readWhen(r.cached, now, zone)} · gardé sur ce serveur" else ""
+    val cached = if (r.cached > 0) either("Lu ${readWhen(r.cached, now, zone)} · gardé sur ce serveur", "Read ${readWhen(r.cached, now, zone)} · kept on this server") else ""
     if (!r.found) {
         return GoogleShown(label, false, null, null, "", "", "", emptyList(), emptyList(), r.note.trim().ifEmpty { GOOGLE_NOTHING }, cached)
     }
     val reviews = r.reviews.map { x ->
         ReviewShown(
             rating = x.rating?.takeIf { it.isFinite() },
-            author = x.author.trim().takeIf { it.isNotEmpty() }?.let { linkText(it, x.authorUrl) } ?: LinkText("Un visiteur"),
+            author = x.author.trim().takeIf { it.isNotEmpty() }?.let { linkText(it, x.authorUrl) } ?: LinkText(either("Un visiteur", "A visitor")),
             relative = x.relative.trim(),
             paragraphs = paragraphs(x.text),
             long = x.text.length > LONG_REVIEW,
@@ -411,26 +414,26 @@ fun googleShown(r: ReviewsPart, now: Long, zone: ZoneId = ZoneId.systemDefault()
 /** Les infos pratiques d'OpenStreetMap, et leur source : sa mention (liée à sa licence), la date de l'extrait, « Corriger ». */
 data class OsmShown(val rows: List<Fact>, val attribution: LinkText, val extract: String, val fix: LinkText?)
 
-const val OSM_CREDIT = "© les contributeurs d'OpenStreetMap"
+val OSM_CREDIT = either("© les contributeurs d'OpenStreetMap", "© OpenStreetMap contributors")
 
 /** Ce que montre le bloc d'OpenStreetMap ; rien à y montrer : `null` (et sa mention avec). */
 fun osmShown(o: OsmPart?, now: Long, zone: ZoneId = ZoneId.systemDefault()): OsmShown? {
     o ?: return null
-    val labels = o.facts.map { it.label.trim().lowercase(Locale.FRENCH) }.toSet()
+    val labels = o.facts.map { it.label.trim().lowercase(Language.locale) }.toSet()
     val rows = buildList {
-        if (o.address.isNotBlank() && "adresse" !in labels) add(Fact("Adresse", o.address.trim()))
+        if (o.address.isNotBlank() && "adresse" !in labels && "address" !in labels) add(Fact(either("Adresse", "Address"), o.address.trim()))
         addAll(o.facts)
-        if (o.phone.isNotBlank() && "téléphone" !in labels) add(Fact("Téléphone", o.phone.trim()))
-        safeHref(o.website)?.let { if ("site" !in labels) add(Fact("Site", it)) }
-        if (o.email.isNotBlank() && "courriel" !in labels) add(Fact("Courriel", o.email.trim()))
+        if (o.phone.isNotBlank() && "téléphone" !in labels && "phone" !in labels) add(Fact(either("Téléphone", "Phone"), o.phone.trim()))
+        safeHref(o.website)?.let { if ("site" !in labels && "website" !in labels) add(Fact(either("Site", "Website"), it)) }
+        if (o.email.isNotBlank() && "courriel" !in labels && "email" !in labels) add(Fact(either("Courriel", "Email"), o.email.trim()))
     }.let(::shownFacts)
     if (rows.isEmpty()) return null
     val extract = isoWords(o.extract, now, zone)
     return OsmShown(
         rows = rows,
         attribution = linkText(o.attribution.trim().ifEmpty { OSM_CREDIT }, o.licenceUrl),
-        extract = if (extract.isEmpty()) "" else "extrait du $extract, dans l'index de ce serveur",
-        fix = safeHref(o.url)?.let { LinkText("Corriger sur OpenStreetMap", it) },
+        extract = if (extract.isEmpty()) "" else either("extrait du $extract, dans l'index de ce serveur", "extract of $extract, in this server's index"),
+        fix = safeHref(o.url)?.let { LinkText(either("Corriger sur OpenStreetMap", "Correct on OpenStreetMap"), it) },
     )
 }
 
@@ -452,7 +455,7 @@ fun tourismShown(t: TourismPart?): TourismShown? {
     t ?: return null
     val desc = paragraphs(t.description)
     val labels = t.labels.map { it.trim() }.filter { it.isNotEmpty() }
-    val rows = shownFacts(listOfNotNull(t.prices.trim().takeIf { it.isNotEmpty() }?.let { Fact("Tarifs", it) }) + t.contacts)
+    val rows = shownFacts(listOfNotNull(t.prices.trim().takeIf { it.isNotEmpty() }?.let { Fact(either("Tarifs", "Prices"), it) }) + t.contacts)
     if (desc.isEmpty() && labels.isEmpty() && rows.isEmpty()) return null
     return TourismShown(
         paragraphs = desc,
@@ -460,17 +463,17 @@ fun tourismShown(t: TourismPart?): TourismShown? {
         rows = rows,
         attribution = t.attribution.trim().ifEmpty { TOURISM_SOURCE },
         licence = linkText(t.licence.trim().ifEmpty { TOURISM_LICENCE }, t.licenceUrl),
-        fiche = safeHref(t.url)?.let { LinkText("Sa fiche", it) },
+        fiche = safeHref(t.url)?.let { LinkText(either("Sa fiche", "Details"), it) },
     )
 }
 
 /** La ligne d'un événement tout près, dans la fiche d'un lieu : « sam. 21 nov. · 19:00–22:00 · 780 m · 12/8 € ». */
 fun nearEventLine(e: EventItem): String =
-    listOf(e.whenText, km(e.distanceM), if (e.free == true) "gratuit" else e.price)
+    listOf(e.whenText, km(e.distanceM), if (e.free == true) either("gratuit", "free") else e.price)
         .map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" · ")
 
 /** La ligne sous le nom d'une fiche : « Restaurant · Lille · à 240 m ». */
-fun ficheSub(p: Place): String = listOf(placeWhat(p), km(p.distanceM).let { if (it.isEmpty()) "" else "à $it" })
+fun ficheSub(p: Place): String = listOf(placeWhat(p), km(p.distanceM).let { if (it.isEmpty()) "" else either("à $it", "$it away") })
     .filter { it.isNotEmpty() }.joinToString(" · ")
 
 /** « En parler à Mika » d'une fiche : la même phrase qu'Explorer. */
@@ -508,11 +511,11 @@ fun cuisineChoices(places: List<Place>, current: String = ""): List<String> {
     for (p in places) for (raw in p.cuisine.split(',', ';')) {
         val label = raw.trim()
         if (label.isEmpty() || label.length > CUISINE_MAX) continue
-        val key = label.lowercase(Locale.FRENCH)
+        val key = label.lowercase(Language.locale)
         val seen = counts[key]
-        counts[key] = if (seen != null) seen.first to seen.second + 1 else label.replaceFirstChar { it.titlecase(Locale.FRENCH) } to 1
+        counts[key] = if (seen != null) seen.first to seen.second + 1 else label.replaceFirstChar { it.titlecase(Language.locale) } to 1
     }
-    val collator = Collator.getInstance(Locale.FRENCH)
+    val collator = Collator.getInstance(Language.locale)
     val out = counts.values.sortedWith { a, b -> if (a.second != b.second) b.second - a.second else collator.compare(a.first, b.first) }
         .take(12).map { it.first }.toMutableList()
     val chosen = current.trim()

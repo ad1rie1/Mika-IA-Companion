@@ -57,6 +57,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.clauses
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.Tone
 import fr.qwartz.mika.data.moi.agenda.ABOUT_MAX
 import fr.qwartz.mika.data.moi.agenda.AgendaCalendar
@@ -463,7 +465,7 @@ fun AgendaAccountPage(graph: AppGraph, key: String) {
                             SetItem(
                                 null,
                                 c.name,
-                                if (c.shares.isEmpty()) stringResource(R.string.agenda_nobody) else c.shares.joinToString(" ; ") { "${firstName(it.name)} · ${levelWords(it.level).lowercase()}" },
+                                if (c.shares.isEmpty()) stringResource(R.string.agenda_nobody) else clauses(c.shares.map { "${firstName(it.name)} · ${levelWords(it.level).lowercase()}" }),
                                 onClick = { share = c.key },
                                 lead = { Swatch(colorOf(c), 22.dp) },
                             ) { Text(stringResource(R.string.agenda_share), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }
@@ -875,7 +877,7 @@ private fun PlugSteps(graph: AppGraph, vm: AgendaSettingsViewModel, p: Plug, goo
                 } else {
                     Text(stringResource(R.string.agenda_plug_microsoft_1_text), style = body)
                     TextButton(onClick = { shell.replace(settingsPage(SettingsPages.AGENDA_PLUG, AgendaKinds.CALDAV)) }) { Text(stringResource(R.string.agenda_plug_davmail_short)) }
-                    OutlinedTextField(address, { address = it.trim() }, label = { Text(stringResource(R.string.agenda_plug_address)) }, placeholder = { Text("prenom.nom@outlook.fr") }, singleLine = true, enabled = p.account.isEmpty(), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(address, { address = it.trim() }, label = { Text(stringResource(R.string.agenda_plug_address)) }, placeholder = { Text(either("prenom.nom@outlook.fr", "first.last@outlook.com")) }, singleLine = true, enabled = p.account.isEmpty(), modifier = Modifier.fillMaxWidth())
                     err()
                     Button(onClick = { vm.microsoftStart(address) }, enabled = !vm.acting && (address.contains('@') || p.account.isNotEmpty()), modifier = Modifier.fillMaxWidth()) {
                         MIcon(R.drawable.ic_m_key, null, size = 18.dp)

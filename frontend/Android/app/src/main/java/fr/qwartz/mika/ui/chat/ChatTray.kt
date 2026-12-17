@@ -1,5 +1,6 @@
 package fr.qwartz.mika.ui.chat
 
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.approvals.ApprovalView
 import fr.qwartz.mika.data.moi.Counts
 import fr.qwartz.mika.data.moi.mail.MailDraft
@@ -137,7 +138,7 @@ object ChatTray {
         val flat = text.replace(Regex("\\s+"), " ").trim()
         if (flat.isEmpty()) return ""
         val cut = if (flat.length > DETAIL_CHARS) flat.take(DETAIL_CHARS - 1).trimEnd() + "…" else flat
-        return "« $cut »"
+        return either("« $cut »", "“$cut”")
     }
 
     /** Le compte à rebours de la ligne, arrondi à la minute supérieure : « 4 min », « 2 h 05 », « 3 j » ; passé : `null`. */
@@ -190,6 +191,6 @@ object ChatTray {
             it.digest == target.digest && it.canAccept && place(it) == null && !oneByOne(it)
         }
 
-    private const val NO_SUBJECT = "(sans objet)"
-    private const val NO_TITLE = "Une discussion"
+    private val NO_SUBJECT = either("(sans objet)", "(no subject)")
+    private val NO_TITLE = either("Une discussion", "A chat")
 }

@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
+import fr.qwartz.mika.core.either
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody
 import okio.BufferedSink
@@ -31,7 +32,7 @@ fun ContentResolver.outgoingPiece(uri: Uri): OutgoingPiece? {
         return null
     }
     if (size < 0) return null
-    val shown = name?.substringAfterLast('/')?.trim()?.takeIf { it.isNotEmpty() } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "fichier"
+    val shown = name?.substringAfterLast('/')?.trim()?.takeIf { it.isNotEmpty() } ?: uri.lastPathSegment?.substringAfterLast('/') ?: either("fichier", "file")
     val mime = getType(uri)?.takeIf { '/' in it }
         ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(shown.substringAfterLast('.', "").lowercase())
         ?: "application/octet-stream"

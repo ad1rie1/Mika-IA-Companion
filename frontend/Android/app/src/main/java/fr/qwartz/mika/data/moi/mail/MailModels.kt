@@ -293,4 +293,6 @@ data class MailDone(
     val draft: String = "",
     /** `prefill` : elle s'y met tout de suite (ADR 0306). */
     val asked: Boolean = false,
+    /** `prefill` : elle y travaillait déjà ; `message` le dit. */
+    val already: Boolean = false,
 )

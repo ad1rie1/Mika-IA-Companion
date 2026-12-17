@@ -1,6 +1,7 @@
 package fr.qwartz.mika.data.moi
 
 import fr.qwartz.mika.core.MikaJson
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.auth.Credentials
 import fr.qwartz.mika.data.net.MikaProtocol
 import kotlinx.coroutines.CoroutineDispatcher
@@ -156,9 +157,9 @@ data class MoiError(val code: Int, val message: String, val fields: Map<String, 
     val outcomeUnknown: Boolean get() = code == 0 || code >= 500
 
     companion object {
-        const val NETWORK = "Le serveur ne répond pas. Vérifie ta connexion, puis réessaie."
-        const val SIGNED_OUT = "Tu n'es plus connectée."
-        private const val UNREADABLE = "Le serveur a répondu sans dire pourquoi"
+        val NETWORK = either("Le serveur ne répond pas. Vérifie ta connexion, puis réessaie.", "The server isn't responding. Check your connection, then try again.")
+        val SIGNED_OUT = either("Tu n'es plus connectée.", "You are no longer signed in.")
+        private val UNREADABLE = either("Le serveur a répondu sans dire pourquoi", "The server replied without saying why")
 
         fun of(code: Int, body: JsonObject?): MoiError {
             val error = (body?.get("error") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -172,12 +173,12 @@ data class MoiError(val code: Int, val message: String, val fields: Map<String, 
 
         private fun fallback(code: Int): String = when (code) {
             401 -> SIGNED_OUT
-            403 -> "Ce n'est pas ouvert pour toi."
-            404 -> "Introuvable : ce n'est plus là."
-            409 -> "La situation a changé entre-temps. Relis, puis recommence."
-            413 -> "C'est trop gros pour le serveur."
-            429 -> "Trop d'essais d'un coup : attends un peu."
-            503 -> "Ce n'est pas encore prêt sur ce serveur."
+            403 -> either("Ce n'est pas ouvert pour toi.", "This isn't open to you.")
+            404 -> either("Introuvable : ce n'est plus là.", "Not found: it's no longer there.")
+            409 -> either("La situation a changé entre-temps. Relis, puis recommence.", "Things have changed in the meantime. Read it again, then start over.")
+            413 -> either("C'est trop gros pour le serveur.", "It's too big for the server.")
+            429 -> either("Trop d'essais d'un coup : attends un peu.", "Too many tries at once: wait a little.")
+            503 -> either("Ce n'est pas encore prêt sur ce serveur.", "This isn't ready on this server yet.")
             else -> "$UNREADABLE ($code)."
         }
     }
@@ -188,9 +189,9 @@ fun <T> MoiApi.Result<JsonObject>.decode(reader: DeserializationStrategy<T>): Mo
     is MoiApi.Result.Ok -> try {
         MoiApi.Result.Ok(MikaJson.decodeFromJsonElement(reader, value))
     } catch (_: SerializationException) {
-        MoiApi.Result.Failed(MoiError(-1, "La réponse du serveur ne se lit pas : mets l'application à jour."))
+        MoiApi.Result.Failed(MoiError(-1, either("La réponse du serveur ne se lit pas : mets l'application à jour.", "The server's reply can't be read: update the app.")))
     } catch (_: IllegalArgumentException) {
-        MoiApi.Result.Failed(MoiError(-1, "La réponse du serveur ne se lit pas : mets l'application à jour."))
+        MoiApi.Result.Failed(MoiError(-1, either("La réponse du serveur ne se lit pas : mets l'application à jour.", "The server's reply can't be read: update the app.")))
     }
     is MoiApi.Result.Failed -> this
 }

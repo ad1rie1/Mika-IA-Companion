@@ -1,5 +1,7 @@
 package fr.qwartz.mika.data.moi.phone
 
+import fr.qwartz.mika.core.either
+
 /*
  * Paramètres › Téléphones, pur (porté de `frontend/Web/src/screens/telephone/settings.ts`) : ce qu'un téléphone reçoit
  * application fermée, l'ordre de la liste et ce qui s'y révoque (R3-03). Tout se teste sur la JVM.
@@ -8,7 +10,7 @@ package fr.qwartz.mika.data.moi.phone
 // ── Tes téléphones ──────────────────────────────────────────────────────
 
 /** Ce qu'un téléphone reçoit application fermée : ses notifications (Firebase, ADR 0077), ou rien. */
-fun pushWords(push: Boolean): String = if (push) "même application fermée" else "sans notifications"
+fun pushWords(push: Boolean): String = if (push) either("même application fermée", "even with the app closed") else either("sans notifications", "no notifications")
 
 /**
  * Une ligne de la liste : le téléphone, si c'est celui-ci ([mine]), et s'il pourrait l'être sans qu'on le sache

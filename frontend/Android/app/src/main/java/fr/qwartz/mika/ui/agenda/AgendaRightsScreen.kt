@@ -37,6 +37,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.LiveSignal
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.MoiError
@@ -211,7 +212,7 @@ fun CalendarRightsScreen(graph: AppGraph, route: Route.CalendarRights) {
                                 val who = ruleWho(line, person)
                                 when {
                                     who == "Mika" -> MikaFace(32.dp)
-                                    else -> PersonAvatar(if (who == "Toi") me?.shown.orEmpty() else who, line.who.firstOrNull().orEmpty(), 32.dp)
+                                    else -> PersonAvatar(if (who == either("Toi", "You")) me?.shown.orEmpty() else who, line.who.firstOrNull().orEmpty(), 32.dp)
                                 }
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
@@ -223,7 +224,7 @@ fun CalendarRightsScreen(graph: AppGraph, route: Route.CalendarRights) {
                                         }
                                     }
                                     Text(
-                                        listOf(line.words?.canal ?: line.canal.joinToString(", "), line.words?.moment ?: line.moment.joinToString(", ").ifEmpty { "toujours" })
+                                        listOf(line.words?.canal ?: line.canal.joinToString(", "), line.words?.moment ?: line.moment.joinToString(", ").ifEmpty { either("toujours", "always") })
                                             .filter { it.isNotBlank() }.joinToString(" · "),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,

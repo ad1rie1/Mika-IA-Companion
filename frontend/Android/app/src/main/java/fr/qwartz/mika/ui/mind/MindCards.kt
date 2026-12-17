@@ -1,5 +1,7 @@
 package fr.qwartz.mika.ui.mind
 
+import fr.qwartz.mika.core.Language
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.mind.MindLabels
 import fr.qwartz.mika.data.mind.MindState
 import fr.qwartz.mika.data.mind.SleepPhases
@@ -9,7 +11,6 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /** Une carte de l'écran « Ce qu'elle fait », déjà mise en mots : l'écran ne fait que dessiner. */
@@ -94,7 +95,7 @@ object MindCards {
     /** « mais aussi » : la seconde émotion n'est dite que si elle pèse au moins 40 % de la première. */
     const val SECONDARY_MIN_RATIO = 0.4
 
-    private val NEXT_RUN = DateTimeFormatter.ofPattern("dd/MM HH:mm", Locale.FRENCH)
+    private val NEXT_RUN = DateTimeFormatter.ofPattern("dd/MM HH:mm", Language.locale)
 
     fun build(state: MindState?, zone: ZoneId): List<MindCard> {
         if (state == null) return emptyList()
@@ -109,7 +110,7 @@ object MindCards {
         state.dream?.takeIf { it.content.isNotBlank() }?.let { d ->
             val vividness = d.vividness.coerceIn(0.0, 1.0)
             out += MindCard.Dream(
-                type = MindLabels.dreamType(d.dreamType).ifBlank { "rêve" },
+                type = MindLabels.dreamType(d.dreamType).ifBlank { either("rêve", "dream") },
                 emotion = d.emotion.takeIf(String::isNotBlank)?.let(MindLabels::emotion),
                 vividnessPct = pct(vividness),
                 recalled = d.recalled,
@@ -134,12 +135,12 @@ object MindCards {
             out += MindCard.Projects(
                 state.projects.map { p ->
                     MindCard.Project(
-                        title = p.title.ifBlank { "Projet ${p.id}" },
+                        title = p.title.ifBlank { either("Projet ${p.id}", "Project ${p.id}") },
                         mode = p.modeLabel.takeIf(String::isNotBlank),
                         done = p.tasksDone,
                         total = p.tasksTotal,
                         blocked = p.tasksBlocked,
-                        schedule = p.scheduleLabel.ifBlank { "dès que possible" },
+                        schedule = p.scheduleLabel.ifBlank { either("dès que possible", "as soon as possible") },
                         nextRun = formatNextRun(p.nextRunAt, zone),
                     )
                 },
@@ -230,10 +231,10 @@ object MindCards {
         if (updatedAtMs <= 0) return null
         val seconds = ((nowMs - updatedAtMs) / 1000).coerceAtLeast(0)
         return when {
-            seconds < 60 -> "Mis à jour à l'instant"
-            seconds < 3600 -> "Mis à jour il y a ${seconds / 60} min"
-            seconds < 86_400 -> "Mis à jour il y a ${seconds / 3600} h"
-            else -> "Mis à jour il y a ${seconds / 86_400} j"
+            seconds < 60 -> either("Mis à jour à l'instant", "Updated just now")
+            seconds < 3600 -> either("Mis à jour il y a ${seconds / 60} min", "Updated ${seconds / 60} min ago")
+            seconds < 86_400 -> either("Mis à jour il y a ${seconds / 3600} h", "Updated ${seconds / 3600} h ago")
+            else -> either("Mis à jour il y a ${seconds / 86_400} j", "Updated ${seconds / 86_400} d ago")
         }
     }
 

@@ -1,5 +1,7 @@
 package fr.qwartz.mika.ui.chat
 
+import fr.qwartz.mika.core.Language
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.chat.ChatSync
 import fr.qwartz.mika.data.chat.MessageStatus
 import fr.qwartz.mika.data.chat.Sender
@@ -14,7 +16,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /** Une ligne de la conversation telle que l'écran la dessine, avec une clé stable pour la liste. */
 sealed interface ChatItem {
@@ -98,8 +99,8 @@ sealed interface ChatItem {
  * « Mika écrit… ». Pur : l'heure et le fuseau sont passés, pour que les tests ne dépendent pas de l'horloge.
  */
 object ChatItems {
-    private val DAY = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRENCH)
-    private val DAY_YEAR = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.FRENCH)
+    private val DAY = DateTimeFormatter.ofPattern("EEEE d MMMM", Language.locale)
+    private val DAY_YEAR = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Language.locale)
 
     fun build(
         messages: List<StoredMessage>,
@@ -249,8 +250,8 @@ object ChatItems {
         !card.answered && (card.running || card.outcome == MikaProtocol.TOOL_OUTCOME_DONE)
 
     fun dayLabel(day: LocalDate, today: LocalDate): String = when (day) {
-        today -> "Aujourd'hui"
-        today.minusDays(1) -> "Hier"
+        today -> either("Aujourd'hui", "Today")
+        today.minusDays(1) -> either("Hier", "Yesterday")
         else -> (if (day.year == today.year) DAY else DAY_YEAR).format(day)
     }
 

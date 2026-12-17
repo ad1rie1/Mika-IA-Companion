@@ -41,6 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import fr.qwartz.mika.core.DateNames
+import fr.qwartz.mika.core.percent
 import fr.qwartz.mika.data.moi.apps.Block
 import fr.qwartz.mika.data.moi.apps.KitMeter
 import fr.qwartz.mika.data.moi.apps.KitText
@@ -245,7 +247,7 @@ private fun Donut(b: Block.Chart) {
                     Box(Modifier.size(9.dp).clip(RoundedCornerShape(3.dp)).background(seriesColor(k, s, i)))
                     KText(s.label, 13.sp, Modifier.weight(1f), color = k.text2, maxLines = 1)
                     KText(said(values[i]), 13.sp, weight = FontWeight.SemiBold, maxLines = 1)
-                    Text("${KitText.percent(values[i], total)} %", color = k.muted, fontSize = 12.sp, textAlign = TextAlign.End, modifier = Modifier.width(38.dp))
+                    Text(percent(KitText.percent(values[i], total)), color = k.muted, fontSize = 12.sp, textAlign = TextAlign.End, modifier = Modifier.width(38.dp))
                 }
             }
         }
@@ -259,7 +261,7 @@ internal fun ProgressBlock(b: Block.Progress) {
     val k = LocalKit.current.colors
     val c = k.of(b.tint)
     val r = KitText.ratio(b.value, b.max)
-    val said = b.text.ifEmpty { "${Math.round(r * 100)} %" }
+    val said = b.text.ifEmpty { percent(Math.round(r * 100)) }
     when (b.style) {
         "ring" -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Ring(r, 76.dp, c) { KText(said, 16.sp, weight = FontWeight.SemiBold, maxLines = 1) }
@@ -297,7 +299,7 @@ private fun ProgressHead(label: String, value: String, c: Color) {
 
 // ── calendar ────────────────────────────────────────────────────────────
 
-private val WEEKDAYS = listOf("L", "M", "M", "J", "V", "S", "D")
+private val WEEKDAYS = DateNames.DAY_LETTERS
 
 @Composable
 internal fun CalendarBlock(b: Block.Calendar) {

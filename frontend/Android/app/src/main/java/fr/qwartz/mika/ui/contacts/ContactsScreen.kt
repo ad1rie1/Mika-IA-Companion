@@ -53,6 +53,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.files.ComposerDraft
 import fr.qwartz.mika.data.moi.LiveSignal
 import fr.qwartz.mika.data.moi.MoiApi
@@ -87,7 +88,7 @@ import kotlinx.coroutines.launch
 
 private const val SEARCH_DEBOUNCE_MS = 300L
 /** « Lui présenter quelqu'un » : la phrase posée dans le champ du chat (celle du web), à compléter. */
-private const val INTRODUCE = "Je voudrais te présenter quelqu'un : "
+private val INTRODUCE = either("Je voudrais te présenter quelqu'un : ", "I'd like to introduce someone to you: ")
 
 /** Ce que la liste montre : ses contacts lus (la première page et la suite), combien en tout, pour quelle recherche et
  *  quelle sorte. */

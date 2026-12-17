@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.Tone
 import fr.qwartz.mika.data.moi.carte.Category
 import fr.qwartz.mika.data.moi.carte.MIN_RATING
@@ -533,7 +534,7 @@ private fun RegardResults(graph: AppGraph, vm: ExplorerViewModel, links: CarteLi
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                "${plural(r.places.size.toLong(), "lieu", "lieux")} · ${stringResource(if (shown) R.string.carte_regard_shown_lc else R.string.carte_regard_looked_lc)}",
+                                either("${plural(r.places.size.toLong(), "lieu", "lieux")} · ${stringResource(if (shown) R.string.carte_regard_shown_lc else R.string.carte_regard_looked_lc)}", "${plural(r.places.size.toLong(), "place")} · ${stringResource(if (shown) R.string.carte_regard_shown_lc else R.string.carte_regard_looked_lc)}"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = scheme.onSurfaceVariant,
                             )

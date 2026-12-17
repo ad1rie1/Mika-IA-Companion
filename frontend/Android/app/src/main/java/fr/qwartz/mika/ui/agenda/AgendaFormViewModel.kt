@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.MoiError
 import fr.qwartz.mika.data.moi.SendKey
@@ -269,8 +270,8 @@ class AgendaFormViewModel(
 
     private companion object {
         const val SUGGEST_MS = 300L
-        const val NOTHING_CHANGED = "Rien n'a changé."
-        const val NOWHERE = "Aucun de tes agendas ne s'écrit d'ici : branche-en un dans Paramètres › Agendas."
-        const val GONE_PROPOSAL = "Cette proposition n'attend plus : elle a été décidée, ou sa date est passée."
+        val NOTHING_CHANGED = either("Rien n'a changé.", "Nothing changed.")
+        val NOWHERE = either("Aucun de tes agendas ne s'écrit d'ici : branche-en un dans Paramètres › Agendas.", "None of your calendars can be written to from here: connect one in Settings › Calendars.")
+        val GONE_PROPOSAL = either("Cette proposition n'attend plus : elle a été décidée, ou sa date est passée.", "This suggestion is no longer waiting: it has been decided, or its date has passed.")
     }
 }

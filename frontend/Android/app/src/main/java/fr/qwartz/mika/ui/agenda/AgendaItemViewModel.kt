@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.LiveSignal
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.MoiError
@@ -182,7 +183,7 @@ class AgendaItemViewModel(private val deps: AgendaDeps) : ViewModel() {
     }
 
     private companion object {
-        const val GONE_EVENT = "Cet événement n'est plus là : supprimé, ou plus à toi."
-        const val GONE_PROPOSAL = "Cette proposition n'attend plus : elle a été décidée, ou sa date est passée."
+        val GONE_EVENT = either("Cet événement n'est plus là : supprimé, ou plus à toi.", "This event is no longer there: deleted, or no longer yours.")
+        val GONE_PROPOSAL = either("Cette proposition n'attend plus : elle a été décidée, ou sa date est passée.", "This suggestion is no longer waiting: it has been decided, or its date has passed.")
     }
 }

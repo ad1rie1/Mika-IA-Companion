@@ -1,9 +1,9 @@
 package fr.qwartz.mika.ui.chat
 
+import fr.qwartz.mika.core.Language
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * De quand datait la position qu'elle a regardée (ADR 0119), telle que sa petite bulle le dit : « 📍 Mika a regardé
@@ -13,10 +13,10 @@ object LookedNote {
     /** Une mesure plus jeune que ça, au moment de sa réponse, est « maintenant » : la bulle n'en dit pas l'heure. */
     const val FRESH_MS = 2 * 60_000L
 
-    private val DAY = DateTimeFormatter.ofPattern("dd/MM", Locale.FRENCH)
-    private val DAY_YEAR = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.FRENCH)
-    private val SPOKEN_DAY = DateTimeFormatter.ofPattern("d MMMM", Locale.FRENCH)
-    private val SPOKEN_DAY_YEAR = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.FRENCH)
+    private val DAY = DateTimeFormatter.ofPattern("dd/MM", Language.locale)
+    private val DAY_YEAR = DateTimeFormatter.ofPattern("dd/MM/yyyy", Language.locale)
+    private val SPOKEN_DAY = DateTimeFormatter.ofPattern("d MMMM", Language.locale)
+    private val SPOKEN_DAY_YEAR = DateTimeFormatter.ofPattern("d MMMM yyyy", Language.locale)
 
     /** L'âge de la mesure, en mots : rien, son heure, ou son jour et son heure ; chacun écrit et dit. */
     sealed interface FixAge {

@@ -1,6 +1,7 @@
 package fr.qwartz.mika.service
 
 import fr.qwartz.mika.core.Logger
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.chat.ChatRepository
 import fr.qwartz.mika.data.chat.MessageStatus
 import fr.qwartz.mika.data.chat.StoredMessage
@@ -37,7 +38,7 @@ class ReplySender(
         val result = chat.send(text)
         if (result !is ChatRepository.SendResult.Queued) {
             val reason = (result as ChatRepository.SendResult.Rejected).reason
-            notifier.onReplied("Non envoyé — $reason")
+            notifier.onReplied(either("Non envoyé — $reason", "Not sent — $reason"))
             release(oneShot = false)
             return
         }

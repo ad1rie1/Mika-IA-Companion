@@ -1,5 +1,8 @@
 package fr.qwartz.mika.data.moi.projects
 
+import fr.qwartz.mika.core.decimal
+import fr.qwartz.mika.core.either
+import fr.qwartz.mika.core.octets
 import fr.qwartz.mika.data.moi.MoiDates
 import kotlinx.serialization.json.JsonObject
 import java.time.ZoneId
@@ -112,18 +115,18 @@ fun reviewTone(r: CodeReview): StateTone = when (r.ok) {
 fun issueTone(state: String): StateTone = if (state == "closed") StateTone.DONE else StateTone.WAIT
 
 /** Le titre qu'on montre d'une issue : celui de l'hôte si elle se lit, sinon pourquoi elle ne se lit pas, sinon son numéro. */
-fun issueTitle(x: Issue): String = hostText(x.title).ifBlank { x.veiledLabel.ifBlank { "Issue n° ${x.number}" } }
+fun issueTitle(x: Issue): String = hostText(x.title).ifBlank { x.veiledLabel.ifBlank { either("Issue n° ${x.number}", "Issue no. ${x.number}") } }
 
 /** D'où vient le texte d'une issue : publiée d'ici (sous quel compte), ou écrite chez l'hôte (par qui). */
 fun issueSource(x: Issue): String {
     val who = hostText(x.account)
-    return if (x.fromHere) "publiée d'ici" + (if (who.isBlank()) "" else ", sous le compte $who") else "${who.ifBlank { "quelqu'un" }}, chez l'hôte"
+    return if (x.fromHere) either("publiée d'ici", "published from here") + (if (who.isBlank()) "" else either(", sous le compte $who", ", under the account $who")) else either("${who.ifBlank { "quelqu'un" }}, chez l'hôte", "${who.ifBlank { "someone" }}, at the host")
 }
 
 /** D'où vient un échange de l'hôte, et depuis quand : « netfan42, chez l'hôte · il y a 1 h ». */
 fun remarkSource(x: Remark, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
-    val who = hostText(x.account).ifBlank { "quelqu'un" }
-    val from = if (x.fromHere) "publié d'ici, sous le compte $who" else "$who, chez l'hôte"
+    val who = hostText(x.account).ifBlank { either("quelqu'un", "someone") }
+    val from = if (x.fromHere) either("publié d'ici, sous le compte $who", "published from here, under the account $who") else either("$who, chez l'hôte", "$who, at the host")
     return listOf(from, since(x.at, now, zone)).filter { it.isNotBlank() }.joinToString(" · ")
 }
 
@@ -139,12 +142,12 @@ fun messageRest(c: Commit): String = (if (c.body.startsWith(c.title)) c.body.sub
 
 /** L'avance et le retard d'une branche sur la base, en mots. */
 fun aheadBehind(b: Branch, base: String): String =
-    if (b.base) "la branche par défaut" else "${plural(b.ahead, "commit", "commits")} d'avance sur $base, ${b.behind} de retard"
+    if (b.base) either("la branche par défaut", "the default branch") else either("${plural(b.ahead, "commit", "commits")} d'avance sur $base, ${b.behind} de retard", "${plural(b.ahead, "commit", "commits")} ahead of $base, ${b.behind} behind")
 
 /** Pour quoi une branche existe : son ticket, sinon son objectif. */
 fun branchAbout(b: Branch): String = when {
     b.ticket != null -> "Ticket #${b.ticket.number}"
-    b.objective != null -> "Objectif n° ${b.objective.id}"
+    b.objective != null -> either("Objectif n° ${b.objective.id}", "Objective no. ${b.objective.id}")
     else -> ""
 }
 
@@ -176,20 +179,20 @@ fun isMarkdown(path: String): Boolean = Regex("\\.(md|markdown)$", RegexOption.I
 private val LANGUAGES = mapOf(
     "py" to "Python", "toml" to "TOML", "yml" to "YAML", "yaml" to "YAML", "md" to "Markdown", "json" to "JSON", "js" to "JavaScript",
     "ts" to "TypeScript", "tsx" to "TypeScript", "sh" to "Shell", "css" to "CSS", "html" to "HTML", "rs" to "Rust", "go" to "Go",
-    "java" to "Java", "kt" to "Kotlin", "c" to "C", "h" to "C", "cpp" to "C++", "cs" to "C#", "txt" to "texte",
+    "java" to "Java", "kt" to "Kotlin", "c" to "C", "h" to "C", "cpp" to "C++", "cs" to "C#", "txt" to either("texte", "text"),
 )
 
 private fun extension(path: String): String = Regex("\\.([A-Za-z0-9]+)$").find(path)?.groupValues?.get(1)?.lowercase().orEmpty()
 
 /** Le langage d'un fichier, d'après son extension ; « texte » sinon. */
-fun languageOf(path: String): String = LANGUAGES[extension(path)] ?: "texte"
+fun languageOf(path: String): String = LANGUAGES[extension(path)] ?: either("texte", "text")
 
 /** Un poids en octets, en mots : « 812 o », « 1,3 Ko », « 2,4 Mo ». */
 fun sizeWords(bytes: Long): String {
     if (bytes < 0) return ""
-    if (bytes < 1024) return "$bytes o"
-    fun comma(n: Double): String = ((n * 10).roundToInt() / 10.0).let { if (it == floor(it)) it.toInt().toString() else it.toString().replace('.', ',') }
-    return if (bytes < 1_048_576) "${comma(bytes / 1024.0)} Ko" else "${comma(bytes / 1_048_576.0)} Mo"
+    if (bytes < 1024) return octets(bytes)
+    fun comma(n: Double): String = ((n * 10).roundToInt() / 10.0).let { if (it == floor(it)) it.toInt().toString() else decimal(it.toString()) }
+    return if (bytes < 1_048_576) either("${comma(bytes / 1024.0)} Ko", "${comma(bytes / 1024.0)} KB") else either("${comma(bytes / 1_048_576.0)} Mo", "${comma(bytes / 1_048_576.0)} MB")
 }
 
 /** Les lignes d'un texte : la dernière, vide après un saut final, ne compte pas. */
@@ -422,9 +425,9 @@ fun mergeFacts(d: PullDetail): MergeFacts {
 
 /** Où elle en est, en une ligne de la confirmation : sa relecture, ses vérifications, ses conflits — les mots du serveur. */
 fun mergeStateWords(f: MergeFacts): String = listOf(
-    if (f.review.isBlank()) "" else "relecture : ${f.review}",
-    if (f.checks.isBlank()) "" else "vérifications : ${f.checks}",
-    if (f.conflicts) "des conflits" else "aucun conflit",
+    if (f.review.isBlank()) "" else either("relecture : ${f.review}", "review: ${f.review}"),
+    if (f.checks.isBlank()) "" else either("vérifications : ${f.checks}", "checks: ${f.checks}"),
+    if (f.conflicts) either("des conflits", "conflicts") else either("aucun conflit", "no conflicts"),
 ).filter { it.isNotBlank() }.joinToString(" · ")
 
 private val FULL_SHA = Regex("^[0-9a-f]{40}$")
@@ -451,7 +454,7 @@ class MergeOrder private constructor(val number: Int, val head: String) {
 }
 
 /** Ce qu'on dit quand une pull request relue n'a plus de quoi être fusionnée et que le serveur n'en dit pas plus. */
-const val MERGE_NOT_NOW = "Cette pull request ne peut pas être fusionnée pour l'instant : relis-la."
+val MERGE_NOT_NOW = either("Cette pull request ne peut pas être fusionnée pour l'instant : relis-la.", "This pull request can't be merged for now: read it again.")
 
 /** Modifier son titre et son texte chez l'hôte : seulement ce qui change de ce qu'on a relu (un champ vide ne change rien). */
 fun pullEditRequest(number: Int, title: String, body: String, beforeTitle: String, beforeBody: String): GestureRequest {
@@ -496,9 +499,9 @@ fun <T> bySha(items: List<T>, said: String, sha: (T) -> String): T? {
 fun pullWhen(p: CodePull, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
     if (p.at <= 0) return ""
     val what = when (p.state) {
-        "merged" -> "fusionnée"
-        "closed" -> "fermée"
-        else -> "ouverte"
+        "merged" -> either("fusionnée", "merged")
+        "closed" -> either("fermée", "closed")
+        else -> either("ouverte", "opened")
     }
     return "$what ${since(p.at, now, zone)}"
 }
@@ -506,14 +509,14 @@ fun pullWhen(p: CodePull, now: Long, zone: ZoneId = ZoneId.systemDefault()): Str
 /** Une fusion faite : dans quelle branche, par qui, quand — ce que le serveur en sert. */
 fun mergedWords(p: CodePull, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
     val m = p.merge
-    return "Fusionnée dans ${p.base}" + (if (m.askedBy.isBlank()) "" else " par ${m.askedBy}") + (if (m.askedAt > 0) ", ${moment(m.askedAt, now, zone)}" else "") + "."
+    return either("Fusionnée dans ${p.base}", "Merged into ${p.base}") + (if (m.askedBy.isBlank()) "" else either(" par ${m.askedBy}", " by ${m.askedBy}")) + (if (m.askedAt > 0) ", ${moment(m.askedAt, now, zone)}" else "") + "."
 }
 
 /** Une fusion en route : les mots du serveur (`merge.why`), sinon qu'elle est demandée ; puis par qui, et quand. */
 fun askedWords(p: CodePull, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
     val m = p.merge
-    val by = if (m.askedBy.isBlank()) "" else " Demandée par ${m.askedBy}" + (if (m.askedAt > 0) ", ${moment(m.askedAt, now, zone)}" else "") + "."
-    return m.why.ifBlank { "La fusion est demandée chez l'hôte." } + by
+    val by = if (m.askedBy.isBlank()) "" else either(" Demandée par ${m.askedBy}", " Requested by ${m.askedBy}") + (if (m.askedAt > 0) ", ${moment(m.askedAt, now, zone)}" else "") + "."
+    return m.why.ifBlank { either("La fusion est demandée chez l'hôte.", "The merge has been requested at the host.") } + by
 }
 
 /** Pourquoi la dernière demande de fusion n'a pas abouti : les mots du serveur, et quand. */
@@ -524,11 +527,11 @@ fun refusedWords(p: CodePull, now: Long, zone: ZoneId = ZoneId.systemDefault()):
 
 /** Ce qui entoure ses conflits : avec quelle branche, et ce qui la retient encore. */
 fun conflictsWords(p: CodePull): String =
-    "avec ${p.base}" + (if (p.changesAsked) " · des changements sont demandés" else "") + (if (p.unsent) " · un commit n'est pas encore envoyé" else "")
+    either("avec ${p.base}", "with ${p.base}") + (if (p.changesAsked) either(" · des changements sont demandés", " · changes are requested") else "") + (if (p.unsent) either(" · un commit n'est pas encore envoyé", " · a commit hasn't been pushed yet") else "")
 
 /** Sa branche, en une ligne : ce qu'elle a d'avance, et son commit de tête. */
 fun pullBranchWords(d: PullDetail): String =
-    "${plural(d.commits.size, "commit", "commits")} d'avance" + (if (d.pull.head.isBlank()) "" else " · tête ${d.pull.head.take(7)}")
+    either("${plural(d.commits.size, "commit", "commits")} d'avance", "${plural(d.commits.size, "commit", "commits")} ahead") + (if (d.pull.head.isBlank()) "" else either(" · tête ${d.pull.head.take(7)}", " · head ${d.pull.head.take(7)}"))
 
 /** Ce qu'un dossier tait : « 2 entrées cachées ». */
-fun hiddenWords(count: Int): String = plural(count, "entrée cachée", "entrées cachées")
+fun hiddenWords(count: Int): String = plural(count, either("entrée cachée", "hidden entry"), either("entrées cachées", "hidden entries"))

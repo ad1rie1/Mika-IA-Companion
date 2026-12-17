@@ -1,5 +1,10 @@
 package fr.qwartz.mika.data.moi.phone
 
+import fr.qwartz.mika.core.Language
+import fr.qwartz.mika.core.clauses
+import fr.qwartz.mika.core.either
+import fr.qwartz.mika.core.inSentence
+import fr.qwartz.mika.core.labelled
 import fr.qwartz.mika.data.approvals.Approvals
 import fr.qwartz.mika.data.moi.MoiDates
 import fr.qwartz.mika.data.moi.Tone
@@ -43,22 +48,22 @@ fun underWay(state: String): Boolean = state == OfferStates.PREPARED || state ==
 
 /** Ce qu'est devenue une proposition, en mots, et son ton (le web, `OFFER_WORDS`). */
 fun offerWords(state: String): Pair<Tone, String> = when (state) {
-    OfferStates.PREPARED -> Tone.MIKA to "préparée"
-    OfferStates.OFFERED -> Tone.WARN to "au téléphone — attend ton geste"
-    OfferStates.SENT -> Tone.OK to "envoyée"
-    OfferStates.OTHER -> Tone.NEUTRAL to "tu as écrit autre chose"
-    OfferStates.COPIED -> Tone.INFO to "copiée"
-    OfferStates.IGNORED -> Tone.NEUTRAL to "laissée"
-    OfferStates.FAILED -> Tone.DANGER to "échec"
-    OfferStates.EXPIRED -> Tone.NEUTRAL to "expirée"
+    OfferStates.PREPARED -> Tone.MIKA to either("préparée", "drafted")
+    OfferStates.OFFERED -> Tone.WARN to either("au téléphone — attend ton geste", "on the phone — waiting for you")
+    OfferStates.SENT -> Tone.OK to either("envoyée", "sent")
+    OfferStates.OTHER -> Tone.NEUTRAL to either("tu as écrit autre chose", "something else was written instead")
+    OfferStates.COPIED -> Tone.INFO to either("copiée", "copied")
+    OfferStates.IGNORED -> Tone.NEUTRAL to either("laissée", "left")
+    OfferStates.FAILED -> Tone.DANGER to either("échec", "failed")
+    OfferStates.EXPIRED -> Tone.NEUTRAL to either("expirée", "expired")
     else -> Tone.NEUTRAL to state
 }
 
 /** Le titre de sa carte dans le fil : elle propose tant que c'est en chemin, puis partie ou non. */
 fun offerTitle(state: String): String = when {
-    underWay(state) -> "Mika propose de répondre"
-    state == OfferStates.SENT || state == OfferStates.COPIED -> "Réponse de Mika"
-    else -> "Réponse de Mika, non partie"
+    underWay(state) -> either("Mika propose de répondre", "Mika suggests a reply")
+    state == OfferStates.SENT || state == OfferStates.COPIED -> either("Réponse de Mika", "Mika's reply")
+    else -> either("Réponse de Mika, non partie", "Mika's reply, not sent")
 }
 
 /**
@@ -67,10 +72,10 @@ fun offerTitle(state: String): String = when {
  */
 fun herMark(state: String?): Pair<Tone, String>? = when {
     state == null -> null
-    underWay(state) -> Tone.MIKA to "réponse proposée"
-    state == OfferStates.SENT -> Tone.OK to "Mika a répondu"
-    state == OfferStates.COPIED -> Tone.INFO to "copiée"
-    state == OfferStates.FAILED -> Tone.DANGER to "échec"
+    underWay(state) -> Tone.MIKA to either("réponse proposée", "suggested reply")
+    state == OfferStates.SENT -> Tone.OK to either("Mika a répondu", "Mika replied")
+    state == OfferStates.COPIED -> Tone.INFO to either("copiée", "copied")
+    state == OfferStates.FAILED -> Tone.DANGER to either("échec", "failed")
     else -> null
 }
 
@@ -110,7 +115,7 @@ fun draftFor(c: PhoneConversation, waiting: List<PhoneDraft>): PhoneDraft? =
 fun proposalLine(c: PhoneConversation, draft: PhoneDraft?, now: Long): String =
     listOfNotNull(
         conversationTitle(c),
-        draft?.let { "« ${lead(it.text, LEAD)} »" },
+        draft?.let { either("« ${lead(it.text, LEAD)} »", "“${lead(it.text, LEAD)}”") },
         draft?.let { Approvals.expiryLabel(it.exp, now) },
     ).filter { it.isNotBlank() }.joinToString(" · ")
 
@@ -128,7 +133,7 @@ fun lead(text: String, max: Int): String {
 // ── Les conversations ───────────────────────────────────────────────────
 
 /** Ce qui se dit pour toi, devant ton dernier message. */
-const val YOU = "Toi"
+val YOU = either("Toi", "You")
 
 /** Le titre d'une conversation : le groupe ou qui écrit ; sinon l'appli. */
 fun conversationTitle(title: String, appName: String): String =
@@ -172,8 +177,8 @@ fun replyWay(kept: String?, t: PhoneThread): ReplyWay {
 fun snippetOf(c: PhoneConversation): String {
     val last = c.last ?: return ""
     val who = when {
-        last.own -> "$YOU : "
-        c.group && last.sender.isNotBlank() -> "${firstName(last.sender)} : "
+        last.own -> labelled(YOU, "")
+        c.group && last.sender.isNotBlank() -> labelled(firstName(last.sender), "")
         else -> ""
     }
     return who + last.text
@@ -181,10 +186,10 @@ fun snippetOf(c: PhoneConversation): String {
 
 /** Sous le titre d'un fil : son appli ; dans un groupe, aussi ceux qui y écrivent (les plus récents d'abord). */
 fun threadSubtitle(t: PhoneThread): String {
-    val app = t.appName.trim().ifEmpty { "Téléphone" }
+    val app = t.appName.trim().ifEmpty { either("Téléphone", "Phone") }
     if (!t.group) return app
     val names = t.messages.asReversed().filter { !it.own && it.sender.isNotBlank() }.map { firstName(it.sender) }.distinct()
-    if (names.isEmpty()) return "Groupe $app"
+    if (names.isEmpty()) return either("Groupe $app", "$app group")
     return "$app · " + names.take(MEMBERS).joinToString(", ") + if (names.size > MEMBERS) "…" else ""
 }
 
@@ -275,7 +280,7 @@ private const val SENT_HERE_SLACK_MS = 60_000L
 
 /** Le nom court d'un téléphone : « samsung SM-S931B » pour « Android · samsung SM-S931B ». */
 fun shortPhone(label: String): String =
-    label.replace(Regex("""^Android\s*·\s*"""), "").trim().ifEmpty { label.trim().ifEmpty { "Téléphone" } }
+    label.replace(Regex("""^Android\s*·\s*"""), "").trim().ifEmpty { label.trim().ifEmpty { either("Téléphone", "Phone") } }
 
 /** Tes téléphones qui reçoivent encore (un révoqué ne reçoit plus rien). */
 fun activePhones(phones: List<PhoneDevice>): List<PhoneDevice> = phones.filterNot { it.revoked }
@@ -293,19 +298,19 @@ fun thisPhone(phones: List<PhoneDevice>, deviceLabel: String, tokenId: Long?): P
 }
 
 /** Ce que dit le point d'un téléphone : s'il reçoit les notifications de Mika, même application fermée. */
-fun pushNote(push: Boolean): String = if (push) "reçoit les notifications" else "ne reçoit pas les notifications"
+fun pushNote(push: Boolean): String = if (push) either("reçoit les notifications", "receives notifications") else either("ne reçoit pas les notifications", "doesn't receive notifications")
 
 /** Ce que dit le point de plusieurs téléphones. */
 fun pushNotes(phones: List<PhoneDevice>): String {
     val without = phones.count { !it.push }
     return when (without) {
-        0 -> "les ${phones.size} reçoivent les notifications"
-        phones.size -> "aucun ne reçoit les notifications"
-        else -> "$without sur ${phones.size} ne ${if (without > 1) "reçoivent" else "reçoit"} pas les notifications"
+        0 -> either("les ${phones.size} reçoivent les notifications", "all ${phones.size} receive notifications")
+        phones.size -> either("aucun ne reçoit les notifications", "none receive notifications")
+        else -> either("$without sur ${phones.size} ne ${if (without > 1) "reçoivent" else "reçoit"} pas les notifications", "$without of ${phones.size} ${if (without > 1) "don't" else "doesn't"} receive notifications")
     }
 }
 
-private fun seen(lastUsed: Long, now: Long): String = if (lastUsed > 0) "vu ${ago(lastUsed, now)}" else ""
+private fun seen(lastUsed: Long, now: Long): String = if (lastUsed > 0) either("vu ${ago(lastUsed, now)}", "seen ${ago(lastUsed, now)}") else ""
 
 /**
  * L'état de tes téléphones tel que la barre de titre le dit : un état, pas un choix (ADR 0233) — le serveur ne dit pas
@@ -317,30 +322,30 @@ data class PhoneBar(val label: String, val detail: String, val warn: Boolean, va
 }
 
 /** Où mène l'état : Paramètres › Téléphones, qui les détaille. */
-private const val WHERE = "Paramètres › Téléphones"
+private val WHERE = either("Paramètres › Téléphones", "Settings › Phones")
 
 fun phoneBar(phones: List<PhoneDevice>, deviceLabel: String, tokenId: Long?, now: Long): PhoneBar {
     val active = activePhones(phones)
-    if (active.isEmpty()) return PhoneBar("Aucun téléphone", "", false, "Aucun téléphone : en connecter un, dans $WHERE")
+    if (active.isEmpty()) return PhoneBar(either("Aucun téléphone", "No phones"), "", false, either("Aucun téléphone : en connecter un, dans $WHERE", "No phone: connect one, in $WHERE"))
     val mine = thisPhone(active, deviceLabel, tokenId)
     val warn = active.any { !it.push }
     // ce téléphone sert à l'instant même : dire quand on l'a vu n'apprendrait rien
     fun sentence(p: PhoneDevice) = listOf(if (p == mine) "" else seen(p.lastUsed, now), pushNote(p.push)).filter { it.isNotBlank() }.joinToString(", ")
-    fun name(p: PhoneDevice) = if (p == mine) "ce téléphone (${shortPhone(p.label)})" else shortPhone(p.label)
+    fun name(p: PhoneDevice) = if (p == mine) either("ce téléphone (${shortPhone(p.label)})", "this phone (${shortPhone(p.label)})") else shortPhone(p.label)
     if (active.size == 1) {
         val one = active[0]
-        val label = if (one == mine) "Ce téléphone · ${shortPhone(one.label)}" else shortPhone(one.label)
+        val label = if (one == mine) either("Ce téléphone · ${shortPhone(one.label)}", "This phone · ${shortPhone(one.label)}") else shortPhone(one.label)
         val detail = listOf(if (one == mine) "" else seen(one.lastUsed, now), if (one.push) "" else pushNote(false))
             .filter { it.isNotBlank() }.joinToString(" · ")
         return PhoneBar(label, detail, warn, "${name(one).replaceFirstChar { it.uppercase() }}, ${sentence(one)} — $WHERE")
     }
-    val label = "${active.size} téléphones"
+    val label = either("${active.size} téléphones", "${active.size} phones")
     val detail = when {
         warn -> pushNotes(active)
-        mine != null -> "dont celui-ci"
+        mine != null -> either("dont celui-ci", "this one included")
         else -> seen(active.maxOf { it.lastUsed }, now)
     }
-    val each = active.joinToString(" ; ") { "${name(it)} : ${sentence(it)}" }
+    val each = clauses(active.map { labelled(name(it), sentence(it)) })
     return PhoneBar(label, detail, warn, "$label — $each — $WHERE")
 }
 
@@ -365,7 +370,7 @@ fun distanceWords(meters: Double): String {
     if (!meters.isFinite() || meters <= 0) return ""
     if (meters < 1000) return "${meters.roundToInt()} m"
     val tenths = (meters / 100).roundToLong()
-    return if (tenths % 10 == 0L) "${tenths / 10} km" else String.format(Locale.FRANCE, "%.1f km", tenths / 10.0)
+    return if (tenths % 10 == 0L) "${tenths / 10} km" else String.format(Language.locale, "%.1f km", tenths / 10.0)
 }
 
 /** « 50.636512, 3.058271 ». */
@@ -375,16 +380,14 @@ fun coordsText(c: PhoneCoords): String = String.format(Locale.ROOT, "%.6f, %.6f"
 fun whenWords(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
     if (at <= 0) return ""
     val time = MoiDates.clock(at, zone)
-    return when (val day = MoiDates.dayLabel(at, now, zone)) {
-        "Aujourd'hui" -> "à $time"
-        "Hier" -> "hier à $time"
-        else -> "$day à $time"
-    }
+    val day = inSentence(MoiDates.dayLabel(at, now, zone))
+    val today = Instant.ofEpochMilli(at).atZone(zone).toLocalDate() == Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    return if (today) either("à $time", "at $time") else either("$day à $time", "$day at $time")
 }
 
 /** « mesurée à 14:10 », « mesurée hier à 22:05 », « mesurée lundi 2 novembre à 08:12 ». */
 fun measuredWords(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String =
-    whenWords(at, now, zone).let { if (it.isEmpty()) "" else "mesurée $it" }
+    whenWords(at, now, zone).let { if (it.isEmpty()) "" else either("mesurée $it", "measured $it") }
 
 /** La fiche d'une position, sous son lieu : « ±12 m · mesurée à 14:10 · 50.636512, 3.058271 ». */
 fun positionLine(p: PhonePosition, now: Long, zone: ZoneId = ZoneId.systemDefault()): String =

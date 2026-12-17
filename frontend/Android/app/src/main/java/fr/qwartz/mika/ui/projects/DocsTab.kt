@@ -51,6 +51,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.Language
+import fr.qwartz.mika.core.either
+import fr.qwartz.mika.core.octets
 import fr.qwartz.mika.data.moi.projects.Coded
 import fr.qwartz.mika.data.moi.projects.Decision
 import fr.qwartz.mika.data.moi.projects.DocImage
@@ -265,9 +268,9 @@ private fun NewPageSheet(docs: DocsViewModel, sheet: Sheet, space: DocSpace, onD
 
 /** Un poids en mots : « 18 Ko », « 1,2 Mo ». */
 internal fun weight(bytes: Long): String = when {
-    bytes < 1024 -> "$bytes o"
-    bytes < 1024 * 1024 -> "${(bytes + 512) / 1024} Ko"
-    else -> "%.1f Mo".format(java.util.Locale.FRANCE, bytes / (1024.0 * 1024.0))
+    bytes < 1024 -> octets(bytes)
+    bytes < 1024 * 1024 -> either("${(bytes + 512) / 1024} Ko", "${(bytes + 512) / 1024} KB")
+    else -> either("%.1f Mo", "%.1f MB").format(Language.locale, bytes / (1024.0 * 1024.0))
 }
 
 @Composable

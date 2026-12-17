@@ -1,5 +1,7 @@
 package fr.qwartz.mika.data.moi
 
+import fr.qwartz.mika.core.DateNames
+import fr.qwartz.mika.core.either
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -12,11 +14,9 @@ import java.util.Locale
  */
 
 object MoiDates {
-    private val WEEKDAYS = listOf("lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim.")
-    private val MONTHS = listOf("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
-    private val MONTH_NAMES = listOf(
-        "Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre",
-    )
+    private val WEEKDAYS = DateNames.DAYS_SHORT
+    private val MONTHS = DateNames.MONTHS_SHORT
+    private val MONTH_NAMES = DateNames.MONTHS.map { it.replaceFirstChar(Char::uppercase) }
 
     private fun day(ms: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
 
@@ -35,7 +35,7 @@ object MoiDates {
         if (ms <= 0) return ""
         val days = daysAgo(ms, now, zone)
         if (days <= 0) return clock(ms, zone)
-        if (days == 1L) return "hier"
+        if (days == 1L) return either("hier", "yesterday")
         val d = day(ms, zone)
         if (days < 7) return WEEKDAYS[d.dayOfWeek.value - 1]
         val label = "${d.dayOfMonth} ${MONTHS[d.monthValue - 1]}"
@@ -47,22 +47,20 @@ object MoiDates {
         val d = short(ms, now, zone)
         if (d.isEmpty()) return ""
         val time = clock(ms, zone)
-        return if (d == time) "aujourd'hui $time" else "$d $time"
+        return if (d == time) either("aujourd'hui $time", "today $time") else "$d $time"
     }
 
-    private val DAY_NAMES = listOf("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
-    private val MONTHS_LONG = listOf(
-        "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre",
-    )
+    private val DAY_NAMES = DateNames.DAYS
+    private val MONTHS_LONG = DateNames.MONTHS
 
     /** Le repère de jour d'un fil : « Aujourd'hui », « Hier », sinon « lundi 2 novembre » (l'année si ce n'est pas
      *  celle-ci, « 1er » le premier). */
     fun dayLabel(ms: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
         val d = day(ms, zone)
         val today = day(now, zone)
-        if (d == today) return "Aujourd'hui"
-        if (d == today.minusDays(1)) return "Hier"
-        val n = if (d.dayOfMonth == 1) "1er" else d.dayOfMonth.toString()
+        if (d == today) return either("Aujourd'hui", "Today")
+        if (d == today.minusDays(1)) return either("Hier", "Yesterday")
+        val n = DateNames.number(d.dayOfMonth)
         val label = "${DAY_NAMES[d.dayOfWeek.value - 1]} $n ${MONTHS_LONG[d.monthValue - 1]}"
         return if (d.year == today.year) label else "$label ${d.year}"
     }
@@ -70,12 +68,12 @@ object MoiDates {
     /** Le groupe d'une ligne dans la liste : « Aujourd'hui », « Hier », « Cette semaine », puis le mois (et l'année si
      *  ce n'est pas celle-ci). Un instant inconnu : « Plus ancien ». */
     fun group(ms: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
-        if (ms <= 0) return "Plus ancien"
+        if (ms <= 0) return either("Plus ancien", "Older")
         val days = daysAgo(ms, now, zone)
         return when {
-            days <= 0 -> "Aujourd'hui"
-            days == 1L -> "Hier"
-            days < 7 -> "Cette semaine"
+            days <= 0 -> either("Aujourd'hui", "Today")
+            days == 1L -> either("Hier", "Yesterday")
+            days < 7 -> either("Cette semaine", "This week")
             else -> {
                 val d = day(ms, zone)
                 val month = MONTH_NAMES[d.monthValue - 1]
@@ -105,12 +103,12 @@ fun hue(key: String): Int {
 
 /** Depuis quand, en mots : « à l'instant », « il y a 5 min », « il y a 3 h », « il y a 2 j » ; « jamais » pour 0. */
 fun ago(ms: Long, now: Long): String {
-    if (ms <= 0) return "jamais"
+    if (ms <= 0) return either("jamais", "never")
     val s = Math.round(maxOf(0L, now - ms) / 1000.0)
-    if (s < 45) return "à l'instant"
+    if (s < 45) return either("à l'instant", "just now")
     val min = Math.round(s / 60.0)
-    if (min < 60) return "il y a $min min"
+    if (min < 60) return either("il y a $min min", "$min min ago")
     val hours = Math.round(min / 60.0)
-    if (hours < 24) return "il y a $hours h"
-    return "il y a ${Math.round(hours / 24.0)} j"
+    if (hours < 24) return either("il y a $hours h", "$hours h ago")
+    return either("il y a ${Math.round(hours / 24.0)} j", "${Math.round(hours / 24.0)} d ago")
 }

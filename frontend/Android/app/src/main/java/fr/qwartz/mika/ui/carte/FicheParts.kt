@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import fr.qwartz.mika.R
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.carte.Fact
 import fr.qwartz.mika.data.moi.carte.FicheTag
 import fr.qwartz.mika.data.moi.carte.LinkText
@@ -105,7 +106,7 @@ internal fun rememberOutside(): Outside {
 /** Cinq étoiles (pleines, à moitié, vides) ; un lecteur d'écran lit « 4,5 sur 5 ». */
 @Composable
 internal fun Stars(rating: Double?, modifier: Modifier = Modifier, size: Dp = 16.dp) {
-    val said = "${ratingWords(rating)} sur 5"
+    val said = either("${ratingWords(rating)} sur 5", "${ratingWords(rating)} out of 5")
     Row(modifier.clearAndSetSemantics { contentDescription = said }, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
         for (fill in starFills(rating)) {
             Box(Modifier.size(size)) {

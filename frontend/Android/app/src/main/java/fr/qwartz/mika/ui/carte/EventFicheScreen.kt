@@ -45,6 +45,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.files.ComposerDraft
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.Tone
@@ -212,7 +213,7 @@ private fun EventFicheBody(
     val load = vm.load
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 32.dp)) {
         item("band") {
-            val title = stringResource(R.string.fiche_event_where, event.name.ifBlank { "cet événement" })
+            val title = stringResource(R.string.fiche_event_where, event.name.ifBlank { either("cet événement", "this event") })
             PhotoBand(graph, ficheScene(event.lat, event.lon, here, hers), title, photos, outside, onPhoto)
         }
         item("head") {

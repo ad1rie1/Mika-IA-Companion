@@ -1,5 +1,6 @@
 package fr.qwartz.mika
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -7,11 +8,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableStateOf
 import fr.qwartz.mika.core.DeepLinks
+import fr.qwartz.mika.core.Language
 import fr.qwartz.mika.ui.MikaRoot
 
 class MainActivity : ComponentActivity() {
     /** Ce qu'une notification ou un raccourci demande d'ouvrir ; consommé une fois par l'écran. */
     private val deepLink = mutableStateOf<String?>(null)
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        applyOverrideConfiguration(Language.override())
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()

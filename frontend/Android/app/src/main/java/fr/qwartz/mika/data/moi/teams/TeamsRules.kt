@@ -1,5 +1,7 @@
 package fr.qwartz.mika.data.moi.teams
 
+import fr.qwartz.mika.core.either
+import fr.qwartz.mika.core.labelled
 import fr.qwartz.mika.data.moi.Caps
 import fr.qwartz.mika.data.moi.Levels
 import fr.qwartz.mika.data.moi.MoiDates
@@ -39,9 +41,6 @@ object TeamsLimits {
 /** Une réponse encore en chemin (une autre ne se prépare pas dans la même conversation). */
 val UNDER_WAY: Set<String> = setOf(ReplyStates.WAITING, ReplyStates.APPROVED, ReplyStates.QUEUED, ReplyStates.PLACED)
 
-/** Ce que dit le serveur d'une demande déjà faite (`app/domains/teams/api.py::prefill`). */
-const val ALREADY_ASKED = "Elle y travaille déjà."
-
 /** Au-delà, l'extension ne s'est pas manifestée depuis trop longtemps pour que ce qui part parte vite. */
 const val QUIET_MS = 2 * 3600_000L
 
@@ -59,7 +58,7 @@ fun ownAccount(a: TeamsAccount?): Boolean = a?.level == Levels.OWNER
 fun fromYou(m: TeamsMessage, a: TeamsAccount?): Boolean = m.own && ownAccount(a)
 
 /** Ce que dit « Toi ». */
-const val YOU = "Toi"
+val YOU = either("Toi", "You")
 
 /** Qui a écrit un message, tel qu'on le montre : « Toi » sur un compte à toi ; sur un compte qu'on te partage, la
  *  personne du compte (son nom dans Teams, à défaut son propriétaire) ; sinon son auteur. */
@@ -81,9 +80,9 @@ fun selfName(a: TeamsAccount?, myName: String): String =
  *  te partage, sous celui de sa personne (son nom dans Teams, à défaut son propriétaire) — jamais le tien. Un compte
  *  qu'on ne connaît pas (pas encore lu) : « sous le nom du compte ». */
 fun sentUnder(a: TeamsAccount?): String = when {
-    a == null -> "sous le nom du compte"
-    ownAccount(a) -> "sous ton nom"
-    else -> "sous le nom ${ofName(selfName(a, "").ifBlank { "son propriétaire" })}"
+    a == null -> either("sous le nom du compte", "under the account's name")
+    ownAccount(a) -> either("sous ton nom", "under your name")
+    else -> either("sous le nom ${ofName(selfName(a, "").ifBlank { "son propriétaire" })}", "under ${ofName(selfName(a, "").ifBlank { "its owner" })} name")
 }
 
 /** Tu décides de ce qui part de ce compte (ses réponses qui attendent) ; sinon c'est son propriétaire. */
@@ -92,7 +91,7 @@ fun decides(a: TeamsAccount?): Boolean = capsOf(a).decide
 /** Le nom d'un compte : le tien, son nom ; partagé, à son propriétaire (« Atelier d'Adrien Moreau », ADR 0188). */
 fun accountTitle(a: TeamsAccount): String {
     val name = a.name.ifBlank { a.key }
-    return if (a.own || a.ownerName.isBlank()) name else "$name ${ofName(a.ownerName)}"
+    return if (a.own || a.ownerName.isBlank()) name else either("$name ${ofName(a.ownerName)}", "${ofName(a.ownerName)} $name")
 }
 
 /** Les tiens d'abord, puis ceux qu'on te partage. */
@@ -116,32 +115,32 @@ fun decidable(r: TeamsReply, a: TeamsAccount?): Boolean = r.waiting && !r.answer
 fun lastPrefix(c: Conversation, a: TeamsAccount?): String {
     val last = c.last ?: return ""
     return when {
-        last.own -> "${firstName(authorLabel(last, a))} : "
-        c.kind != Kinds.DM -> "${firstName(last.author)} : "
+        last.own -> labelled(firstName(authorLabel(last, a)), "")
+        c.kind != Kinds.DM -> labelled(firstName(last.author), "")
         else -> ""
     }
 }
 
 /** Ce que dit une réponse qui attend : ton accord, ou celui du propriétaire du compte quand ce n'est pas toi qui
  *  décides (un compte qu'on te partage). */
-private fun awaits(decides: Boolean): String = if (decides) "attend ton accord" else "attend l'accord de son propriétaire"
+private fun awaits(decides: Boolean): String = if (decides) either("attend ton accord", "awaiting your approval") else either("attend l'accord de son propriétaire", "awaiting its owner's approval")
 
 /** Ce que dit une ligne d'une réponse d'elle en chemin ([decides] : tu décides sur ce compte). */
 fun herMark(state: String, decides: Boolean = true): String = when (state) {
     ReplyStates.WAITING -> awaits(decides)
-    ReplyStates.PLACED -> "posée dans Teams"
-    ReplyStates.QUEUED, ReplyStates.APPROVED -> "en file"
-    else -> "brouillon de Mika"
+    ReplyStates.PLACED -> either("posée dans Teams", "placed in Teams")
+    ReplyStates.QUEUED, ReplyStates.APPROVED -> either("en file", "queued")
+    else -> either("brouillon de Mika", "draft from Mika")
 }
 
 /** Une conversation de groupe (plusieurs personnes) : son rond est un carré, ses messages disent qui les a écrits. */
 fun isGroup(kind: String): Boolean = kind != Kinds.DM && kind != Kinds.OTHER
 
 fun kindLabel(kind: String): String = when (kind) {
-    Kinds.DM -> "tête-à-tête"
-    Kinds.GROUP -> "groupe"
-    Kinds.CHANNEL -> "canal"
-    Kinds.MEETING -> "réunion"
+    Kinds.DM -> either("tête-à-tête", "one-to-one")
+    Kinds.GROUP -> either("groupe", "group")
+    Kinds.CHANNEL -> either("canal", "channel")
+    Kinds.MEETING -> either("réunion", "meeting")
     else -> "conversation"
 }
 
@@ -150,7 +149,7 @@ fun kindLabel(kind: String): String = when (kind) {
 fun threadSubtitle(kind: String, a: TeamsAccount?, accounts: Int): String {
     val shared = a != null && !a.own
     val account = if (a != null && (accounts > 1 || shared)) {
-        "compte ${a.name.ifBlank { a.key }}" + if (shared && a.ownerName.isNotBlank()) " ${ofName(a.ownerName)}" else ""
+        either("compte ${accountTitle(a)}", if (a.own || a.ownerName.isBlank()) "the ${accountTitle(a)} account" else "${accountTitle(a)} account")
     } else {
         ""
     }
@@ -172,18 +171,18 @@ fun retouched(r: TeamsReply): Boolean {
  *  propriétaire). Une réponse à laquelle on a répondu autrement n'attend plus rien, même avant que le moteur ne l'ait
  *  refusée, et son refus le dit (ADR 0199). */
 fun replyState(r: TeamsReply, zone: ZoneId = ZoneId.systemDefault(), decides: Boolean = true): Pair<Tone, String> {
-    if (r.answered && r.state == ReplyStates.WAITING) return Tone.NEUTRAL to "répondu autrement"
-    if (r.answered && r.state == ReplyStates.REFUSED) return Tone.NEUTRAL to "refusée · répondu autrement"
+    if (r.answered && r.state == ReplyStates.WAITING) return Tone.NEUTRAL to either("répondu autrement", "answered another way")
+    if (r.answered && r.state == ReplyStates.REFUSED) return Tone.NEUTRAL to either("refusée · répondu autrement", "refused · answered another way")
     return when (r.state) {
-        ReplyStates.WAITING -> Tone.WARN to (awaits(decides) + if (r.expires > 0) " · jusqu'à ${MoiDates.clock(r.expires, zone)}" else "")
-        ReplyStates.APPROVED -> Tone.INFO to "approuvée, en partance"
-        ReplyStates.QUEUED -> Tone.INFO to "en file"
-        ReplyStates.PLACED -> Tone.INFO to "posée dans Teams"
-        ReplyStates.SENT -> Tone.OK to (if (retouched(r)) "partie · retouchée" else "partie")
-        ReplyStates.UNUSED -> Tone.DANGER to "pas servie"
-        ReplyStates.REFUSED -> Tone.NEUTRAL to "refusée"
-        ReplyStates.EXPIRED -> Tone.NEUTRAL to "expirée"
-        ReplyStates.FAILED -> Tone.DANGER to "échec"
+        ReplyStates.WAITING -> Tone.WARN to (awaits(decides) + if (r.expires > 0) either(" · jusqu'à ${MoiDates.clock(r.expires, zone)}", " · until ${MoiDates.clock(r.expires, zone)}") else "")
+        ReplyStates.APPROVED -> Tone.INFO to either("approuvée, en partance", "approved, going out")
+        ReplyStates.QUEUED -> Tone.INFO to either("en file", "queued")
+        ReplyStates.PLACED -> Tone.INFO to either("posée dans Teams", "placed in Teams")
+        ReplyStates.SENT -> Tone.OK to (if (retouched(r)) either("partie · retouchée", "sent · edited") else either("partie", "sent"))
+        ReplyStates.UNUSED -> Tone.DANGER to either("pas servie", "not used")
+        ReplyStates.REFUSED -> Tone.NEUTRAL to either("refusée", "refused")
+        ReplyStates.EXPIRED -> Tone.NEUTRAL to either("expirée", "expired")
+        ReplyStates.FAILED -> Tone.DANGER to either("échec", "failed")
         else -> Tone.NEUTRAL to r.state
     }
 }
@@ -193,36 +192,36 @@ fun replyState(r: TeamsReply, zone: ZoneId = ZoneId.systemDefault(), decides: Bo
 fun cardState(
     r: TeamsReply,
     zone: ZoneId = ZoneId.systemDefault(),
-    under: String = "sous ton nom",
+    under: String = either("sous ton nom", "under your name"),
     decides: Boolean = true,
 ): Pair<Tone, String> = when (r.state) {
     ReplyStates.WAITING -> Tone.WARN to (
-        (if (decides) "Ton accord : elle part quand tu l'acceptes, ici" else "L'accord de son propriétaire : elle part quand il l'accepte") +
-            if (r.expires > 0) " · jusqu'à ${MoiDates.clock(r.expires, zone)}" else ""
+        (if (decides) either("Ton accord : elle part quand tu l'acceptes, ici", "Your approval: it goes out when you accept it, here") else either("L'accord de son propriétaire : elle part quand il l'accepte", "Its owner's approval: it goes out when they accept it")) +
+            if (r.expires > 0) either(" · jusqu'à ${MoiDates.clock(r.expires, zone)}", " · until ${MoiDates.clock(r.expires, zone)}") else ""
         )
-    ReplyStates.APPROVED, ReplyStates.QUEUED -> Tone.INFO to "En file : l'extension l'envoie dans Teams, $under"
-    ReplyStates.PLACED -> Tone.INFO to "Posée dans la zone de saisie de Teams : tu l'envoies là-bas"
+    ReplyStates.APPROVED, ReplyStates.QUEUED -> Tone.INFO to either("En file : l'extension l'envoie dans Teams, $under", "Queued: the extension sends it in Teams, $under")
+    ReplyStates.PLACED -> Tone.INFO to either("Posée dans la zone de saisie de Teams : tu l'envoies là-bas", "Placed in the Teams input box: you send it from there")
     else -> Tone.NEUTRAL to ""
 }
 
 /** Comment part ce qu'elle prépare, en mots. */
 fun modeLabel(mode: String): String = when (mode) {
-    ReplyModes.DRAFT -> "brouillon"
-    ReplyModes.APPROVAL -> "ton accord"
-    ReplyModes.ALONE -> "seule"
+    ReplyModes.DRAFT -> either("brouillon", "draft")
+    ReplyModes.APPROVAL -> either("ton accord", "your approval")
+    ReplyModes.ALONE -> either("seule", "on her own")
     else -> mode
 }
 
 fun modeTitle(mode: String): String = when (mode) {
-    ReplyModes.DRAFT -> "Posée dans la zone de saisie de Teams : c'est toi qui l'envoies"
-    ReplyModes.APPROVAL -> "Après ton accord : elle part une fois que tu l'as acceptée"
-    ReplyModes.ALONE -> "Seule : elle part sans te demander"
+    ReplyModes.DRAFT -> either("Posée dans la zone de saisie de Teams : c'est toi qui l'envoies", "Placed in the Teams input box: you're the one who sends it")
+    ReplyModes.APPROVAL -> either("Après ton accord : elle part une fois que tu l'as acceptée", "With your approval: it goes out once you've accepted it")
+    ReplyModes.ALONE -> either("Seule : elle part sans te demander", "On her own: it goes out without asking you")
     else -> ""
 }
 
 /** Il ne peut pas partir tel quel : ce que dit l'aperçu, ou un passage à compléter. */
 fun replyBlocked(r: TeamsReply): String = r.preview?.blocked?.takeIf { it.isNotBlank() }
-    ?: if (r.waiting && r.toFill) "il reste des passages à compléter" else ""
+    ?: if (r.waiting && r.toFill) either("il reste des passages à compléter", "there are still passages to fill in") else ""
 
 /** Le texte qu'on montre d'une réponse : ce qui est parti, sinon exactement ce qui partira, sinon ce qu'elle a écrit. */
 fun replyText(r: TeamsReply): String =
@@ -313,7 +312,7 @@ fun quoteAuthor(q: TeamsQuote, messages: List<TeamsMessage>, a: TeamsAccount?): 
     }
 
 /** Ce que dit une citation dont on ne sait pas l'auteur. */
-const val SOMEONE = "Quelqu'un"
+val SOMEONE = either("Quelqu'un", "Someone")
 
 // ── Ce que tu as écrit toi-même et qui n'est pas encore dans le fil (ADR 0189) ──
 
@@ -330,14 +329,14 @@ data class OwnBubble(
 
 /** Ce que dit l'état d'un de tes messages en attente, et s'il ne partira pas. [under] : sous quel nom il part
  *  ([sentUnder] : sur un compte qu'on te partage, celui de sa personne). */
-fun pendingNote(state: String, reason: String = "", under: String = "sous ton nom"): Pair<String, Boolean> = when (state) {
-    OwnStates.QUEUED -> "en file : l'extension l'envoie dans Teams, $under" to false
-    OwnStates.SENDING -> "en cours d'envoi par l'extension" to false
-    OwnStates.PLACED -> "posé dans la zone de saisie de Teams : c'est toi qui l'envoies, de là-bas" to false
-    OwnStates.SENT -> "parti dans Teams" to false
-    OwnStates.UNUSED -> "pas parti : l'extension ne l'a pas relevé à temps (Teams web n'était pas ouvert avec elle)" to true
-    OwnStates.FAILED -> "pas parti : l'envoi a échoué${if (reason.isNotBlank()) " ($reason)" else ""}" to true
-    else -> state.ifBlank { "en attente" } to false
+fun pendingNote(state: String, reason: String = "", under: String = either("sous ton nom", "under your name")): Pair<String, Boolean> = when (state) {
+    OwnStates.QUEUED -> either("en file : l'extension l'envoie dans Teams, $under", "queued: the extension sends it in Teams, $under") to false
+    OwnStates.SENDING -> either("en cours d'envoi par l'extension", "being sent by the extension") to false
+    OwnStates.PLACED -> either("posé dans la zone de saisie de Teams : c'est toi qui l'envoies, de là-bas", "placed in the Teams input box: you're the one who sends it, from there") to false
+    OwnStates.SENT -> either("parti dans Teams", "sent in Teams") to false
+    OwnStates.UNUSED -> either("pas parti : l'extension ne l'a pas relevé à temps (Teams web n'était pas ouvert avec elle)", "not sent: the extension didn't pick it up in time (Teams web wasn't open with it)") to true
+    OwnStates.FAILED -> either("pas parti : l'envoi a échoué${if (reason.isNotBlank()) " ($reason)" else ""}", "not sent: sending failed${if (reason.isNotBlank()) " ($reason)" else ""}") to true
+    else -> state.ifBlank { either("en attente", "pending") } to false
 }
 
 private fun norm(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFD).replace(Regex("[̀-ͯ]"), "").lowercase()
@@ -360,7 +359,7 @@ fun stillSentHere(local: List<SentHere>, t: ConversationThread, started: Long): 
 
 /** Les bulles de toi au bas du fil : ce que le moteur dit de tes messages en attente, du plus ancien au plus récent,
  *  puis tes envois d'ici qu'il n'a pas encore pu dire. [under] : sous quel nom ils partent ([sentUnder]). */
-fun ownBubbles(pending: List<OwnPending>?, local: List<SentHere>, under: String = "sous ton nom"): List<OwnBubble> {
+fun ownBubbles(pending: List<OwnPending>?, local: List<SentHere>, under: String = either("sous ton nom", "under your name")): List<OwnBubble> {
     val fromEngine = pending.orEmpty().sortedBy { it.at }.map { p ->
         val (note, failed) = pendingNote(p.state, p.reason, under)
         OwnBubble(p.id, p.body, p.at, note, failed, sent = p.state == OwnStates.SENT)
@@ -380,10 +379,10 @@ fun withoutSent(value: String, sent: String): String? {
  *  de toute façon : rien ne part coupé. */
 fun messageProblem(text: String): String {
     val t = text.trim()
-    if (toFill(t)) return "Il reste des passages [À COMPLÉTER] à remplir."
+    if (toFill(t)) return either("Il reste des passages [À COMPLÉTER] à remplir.", "There are still [TO COMPLETE] passages to fill in.")
     val n = chars(t)
     if (n > TeamsLimits.BODY) {
-        return "Ton message est trop long : ${thousands(TeamsLimits.BODY)} caractères au plus (il en a ${thousands(n)})."
+        return either("Ton message est trop long : ${thousands(TeamsLimits.BODY)} caractères au plus (il en a ${thousands(n)}).", "Your message is too long: ${thousands(TeamsLimits.BODY)} characters at most (it has ${thousands(n)}).")
     }
     return ""
 }
@@ -392,26 +391,26 @@ fun messageProblem(text: String): String {
 
 /** Teams coupé, ou ce compte décoché : rien n'en part, et elle n'y prépare rien (l'API refuse « Préremplir », 409). */
 fun accountOff(enabled: Boolean, a: TeamsAccount?): String = when {
-    !enabled -> "Teams est désactivé"
-    a != null && !a.enabled -> "Ce compte Teams est décoché"
+    !enabled -> either("Teams est désactivé", "Teams is turned off")
+    a != null && !a.enabled -> either("Ce compte Teams est décoché", "This Teams account is unticked")
     else -> ""
 }
 
 /** Pourquoi « Préremplir » ne servirait à rien ici ; vide : il sert. */
 fun prefillOff(enabled: Boolean, a: TeamsAccount?): String =
-    accountOff(enabled, a).let { if (it.isEmpty()) "" else "$it : elle n'y prépare rien." }
+    accountOff(enabled, a).let { if (it.isEmpty()) "" else either("$it : elle n'y prépare rien.", "$it: she drafts nothing there.") }
 
 /** Ce qui retient ce qui part de ce compte : Teams coupé, le compte décoché, ou une extension qui se tait depuis
  *  longtemps (ou ne s'est jamais manifestée) ; vide : rien ne le retient. */
 fun quietLine(enabled: Boolean, a: TeamsAccount?, now: Long): String {
     val off = accountOff(enabled, a)
     return when {
-        !enabled -> "Teams est désactivé : rien ne part."
-        off.isNotEmpty() -> "$off : rien n'en part."
+        !enabled -> either("Teams est désactivé : rien ne part.", "Teams is turned off: nothing goes out.")
+        off.isNotEmpty() -> either("$off : rien n'en part.", "$off: nothing goes out from it.")
         a == null -> ""
-        a.lastBatch <= 0 -> "L'extension de ce compte ne s'est encore jamais manifestée : rien ne partira tant que Teams web n'est pas ouvert avec elle."
+        a.lastBatch <= 0 -> either("L'extension de ce compte ne s'est encore jamais manifestée : rien ne partira tant que Teams web n'est pas ouvert avec elle.", "This account's extension has never shown up yet: nothing will go out until Teams web is open with it.")
         now - a.lastBatch > QUIET_MS ->
-            "L'extension ne s'est pas manifestée depuis ${ago(a.lastBatch, now).removePrefix("il y a ")} : ce qui part attend que Teams web soit ouvert avec elle."
+            either("L'extension ne s'est pas manifestée depuis ${ago(a.lastBatch, now).removePrefix("il y a ")} : ce qui part attend que Teams web soit ouvert avec elle.", "The extension was last seen ${ago(a.lastBatch, now)}: whatever goes out waits for Teams web to be open with it.")
         else -> ""
     }
 }
@@ -419,7 +418,7 @@ fun quietLine(enabled: Boolean, a: TeamsAccount?, now: Long): String {
 /** Ce que dit un compte qu'on ne te partage pas pour t'en servir, à la place du champ. */
 fun readOnlyLine(level: String, owner: String): String =
     if (level == Levels.PREPARE) {
-        "Ce compte t'est partagé en lecture et préparation : Mika peut t'y préparer une réponse, que ${owner.ifBlank { "son propriétaire" }} approuve."
+        either("Ce compte t'est partagé en lecture et préparation : Mika peut t'y préparer une réponse, que ${owner.ifBlank { "son propriétaire" }} approuve.", "This account is shared with you for reading and drafting: Mika can draft a reply for you here, which ${owner.ifBlank { "its owner" }} approves.")
     } else {
-        "Ce compte t'est partagé en lecture : tu lis ses discussions, sans y écrire."
+        either("Ce compte t'est partagé en lecture : tu lis ses discussions, sans y écrire.", "This account is shared with you for reading: you can read its discussions, not write in them.")
     }

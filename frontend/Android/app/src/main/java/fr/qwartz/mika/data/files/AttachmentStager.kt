@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import fr.qwartz.mika.core.Logger
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.net.MikaProtocol
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -72,7 +73,7 @@ class AttachmentStager(
                     val out = compressor.reencode(copy, d.budget)
                     copy.delete()
                     if (out == null) {
-                        notices += "${meta.name} ignorée : trop lourde, même réduite."
+                        notices += either("${meta.name} ignorée : trop lourde, même réduite.", "${meta.name} ignored: too big, even reduced.")
                     } else {
                         staged += StagedFile(ImagePlan.jpegName(meta.name), "image/jpeg", out.absolutePath, out.length())
                         used += out.length()
@@ -104,7 +105,7 @@ class AttachmentStager(
             // Un fournisseur qui refuse la requête n'empêche pas forcément la lecture du flux.
             logger.w(TAG, "métadonnées illisibles", e)
         }
-        val finalName = name?.trim()?.takeIf { it.isNotEmpty() } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "fichier"
+        val finalName = name?.trim()?.takeIf { it.isNotEmpty() } ?: uri.lastPathSegment?.substringAfterLast('/') ?: either("fichier", "file")
         val mime = typeOf(uri, finalName)
         return Meta(finalName, mime, size)
     }

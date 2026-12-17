@@ -1,5 +1,6 @@
 package fr.qwartz.mika.data.moi.carte
 
+import fr.qwartz.mika.core.either
 import java.text.Normalizer
 import java.time.ZoneId
 import java.util.Locale
@@ -22,7 +23,7 @@ data class NamedPoint(val name: String, val lat: Double, val lon: Double)
 /** Sa position, en point d'un itinéraire (son nom, celui du lieu : c'est lui qu'un voyage gardera). */
 fun herePoint(lat: Double, lon: Double, label: String): ItiPoint {
     val l = label.trim()
-    return ItiPoint(query = if (l.isNotEmpty()) "Ma position · $l" else "Ma position", name = l.ifEmpty { "Ma position" }, lat = lat, lon = lon)
+    return ItiPoint(query = if (l.isNotEmpty()) either("Ma position · $l", "My location · $l") else either("Ma position", "My location"), name = l.ifEmpty { either("Ma position", "My location") }, lat = lat, lon = lon)
 }
 
 /** Un lieu (d'Explorer, d'une proposition, d'un regard), en point d'un itinéraire. */
@@ -51,7 +52,7 @@ fun pointLetter(i: Int, n: Int): String = when (i) {
 
 /** « Itinéraire de Lille à Annecy » ; moins de deux points : « Itinéraire ». */
 fun routeTitle(chosen: List<NamedPoint>): String =
-    if (chosen.size >= 2) "Itinéraire de ${chosen.first().name} à ${chosen.last().name}" else "Itinéraire"
+    if (chosen.size >= 2) either("Itinéraire de ${chosen.first().name} à ${chosen.last().name}", "Directions from ${chosen.first().name} to ${chosen.last().name}") else either("Itinéraire", "Directions")
 
 /** « Lille → Annecy » : le nom d'un voyage ou d'un GPX fait d'un itinéraire. */
 fun routeName(chosen: List<NamedPoint>): String = "${chosen.first().name} → ${chosen.last().name}"
@@ -93,12 +94,12 @@ fun withChoice(choices: RouteChoices, choice: RouteChoice): RouteChoices = when 
 }
 
 /** Les cases d'un itinéraire, comme la maquette les dit : « Sans péage »… (« Éviter les péages » pour un lecteur d'écran). */
-val AVOID_CHIPS: Map<String, String> = linkedMapOf("peages" to "Sans péage", "autoroutes" to "Sans autoroute", "ferries" to "Sans ferry")
+val AVOID_CHIPS: Map<String, String> = linkedMapOf("peages" to either("Sans péage", "No tolls"), "autoroutes" to either("Sans autoroute", "No motorways"), "ferries" to either("Sans ferry", "No ferries"))
 
 /** Pourquoi les cases ne se cochent pas hors voiture ; en voiture : rien. */
 fun avoidNote(mode: String): String = when (mode) {
-    "velo" -> "À vélo, le trajet évite d'office péages et autoroutes."
-    "pied" -> "À pied, rien à éviter."
+    "velo" -> either("À vélo, le trajet évite d'office péages et autoroutes.", "By bike, the route avoids tolls and motorways automatically.")
+    "pied" -> either("À pied, rien à éviter.", "On foot, there's nothing to avoid.")
     else -> ""
 }
 
@@ -108,15 +109,15 @@ fun avoidNote(mode: String): String = when (mode) {
 fun routeFacts(route: Itinerary, mode: String, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
     val facts = buildList {
         add(modeWords(mode))
-        if (route.hasToll) add("avec péages") else if (mode == "voiture") add("sans péage")
-        if (route.hasFerry) add("avec un ferry")
+        if (route.hasToll) add(either("avec péages", "with tolls")) else if (mode == "voiture") add(either("sans péage", "no tolls"))
+        if (route.hasFerry) add(either("avec un ferry", "with a ferry"))
     }
     return listOf(facts.joinToString(", "), arrival(now, route.durationS, zone)).filter { it.isNotBlank() }.joinToString(" · ")
 }
 
 /** D'où vient un itinéraire : il ne voit que ses points. */
 fun routeSource(route: Itinerary): String =
-    "Calculé par ${route.provider.ifBlank { "le serveur d'itinéraires" }}, relayé par ce serveur : il ne voit que les points du trajet, jamais qui tu es."
+    either("Calculé par ${route.provider.ifBlank { "le serveur d'itinéraires" }}, relayé par ce serveur : il ne voit que les points du trajet, jamais qui tu es.", "Calculated by ${route.provider.ifBlank { "the routing server" }}, relayed by this server: it only sees the points of the route, never who you are.")
 
 /** « Envoyer à Mika », d'un itinéraire : « Regarde ce trajet : Lille → Annecy (7 h 05, 751 km en voiture). » */
 fun askAboutRoute(names: List<String>, distanceM: Double?, durationS: Double?, mode: String): String {
@@ -125,7 +126,7 @@ fun askAboutRoute(names: List<String>, distanceM: Double?, durationS: Double?, m
     } else {
         ""
     }
-    return "Regarde ce trajet : ${names.joinToString(" → ")}$facts. "
+    return either("Regarde ce trajet : ${names.joinToString(" → ")}$facts. ", "Look at this route: ${names.joinToString(" → ")}$facts. ")
 }
 
 /** Le tracé entier d'un itinéraire calculé : ses tronçons bout à bout (le premier point d'un tronçon est le dernier du précédent). */
@@ -183,5 +184,5 @@ private val EDGES = Regex("^-+|-+$")
 /** Le nom d'un fichier : sans ce qu'un système refuse (« Lille → Annecy » : `Lille-Annecy.gpx`). */
 fun fileName(title: String, ext: String): String {
     val base = Normalizer.normalize(title, Normalizer.Form.NFD).replace(MARKS, "").replace(UNSAFE, "-").replace(EDGES, "").take(60)
-    return "${base.ifEmpty { "itineraire" }}.$ext"
+    return either("${base.ifEmpty { "itineraire" }}.$ext", "${base.ifEmpty { "route" }}.$ext")
 }

@@ -29,6 +29,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.MoiError
 import fr.qwartz.mika.data.moi.Tone
@@ -616,10 +617,10 @@ private fun AccessRow(n: Int, a: AccessLine) {
 @Composable
 private fun ReceivedServiceView(r: ReceivedService, modifier: Modifier) {
     Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        HeadCard(R.drawable.ic_m_lock, r.name, stringResource(R.string.settings_service_of, ofName(r.ownerName.ifBlank { "son propriétaire" })), stateWords(r.state))
+        HeadCard(R.drawable.ic_m_lock, r.name, stringResource(R.string.settings_service_of, ofName(r.ownerName.ifBlank { either("son propriétaire", "its owner") })), stateWords(r.state))
         if (r.purpose.isNotBlank()) SetNote(r.purpose)
         NoteBox(
-            receivedSentence(r) + " " + stringResource(R.string.settings_service_keeps, r.line.keepWords.ifBlank { "rien" }),
+            receivedSentence(r) + " " + stringResource(R.string.settings_service_keeps, r.line.keepWords.ifBlank { either("rien", "nothing") }),
             R.drawable.ic_m_info,
             Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         )

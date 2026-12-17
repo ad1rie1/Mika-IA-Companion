@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.projects.Branch
 import fr.qwartz.mika.data.moi.projects.CodePages
 import fr.qwartz.mika.data.moi.projects.CodePull
@@ -391,14 +392,14 @@ private fun CommitsList(code: CodeViewModel, shell: Shell, now: Long) {
 private fun PullsList(code: CodeViewModel, shell: Shell, now: Long) {
     Listed(code.pulls.load, code.pulls::retry) { page ->
         item(key = "title") {
-            ListTitle(stringResource(R.string.proj_code_tab_pulls), plural(page.items.count { pullLive(it) }, "ouverte", "ouvertes"))
+            ListTitle(stringResource(R.string.proj_code_tab_pulls), plural(page.items.count { pullLive(it) }, either("ouverte", "open"), either("ouvertes", "open")))
         }
         if (page.items.isEmpty()) {
             item(key = "none") { EmptyNote(R.drawable.ic_m_pr, stringResource(R.string.proj_code_pulls_none), stringResource(R.string.proj_code_pulls_none_sub)) }
         }
         itemsIndexed(page.items, key = { i, p -> "${pullKey(p)}:$i" }) { _, p -> PullRow(p, now) { shell.navigate(Route.ProjectCode(code.id, CodePages.PULL, pullKey(p))) } }
         if (page.total > page.items.size) {
-            item(key = "more") { Hint(plural(page.total - page.items.size, "autre pull request, plus ancienne.", "autres pull requests, plus anciennes."), modifier = Modifier.padding(12.dp)) }
+            item(key = "more") { Hint(plural(page.total - page.items.size, either("autre pull request, plus ancienne.", "other, older pull request."), either("autres pull requests, plus anciennes.", "other, older pull requests.")), modifier = Modifier.padding(12.dp)) }
         }
     }
 }
@@ -463,7 +464,7 @@ private fun BranchRow(b: Branch, now: Long, onClick: () -> Unit) {
 private fun IssuesList(code: CodeViewModel, shell: Shell, now: Long) {
     Listed(code.issues.load, code.issues::retry) { page ->
         item(key = "title") {
-            ListTitle(stringResource(R.string.proj_code_tab_issues), plural(page.items.count { it.state == "open" }, "ouverte", "ouvertes"))
+            ListTitle(stringResource(R.string.proj_code_tab_issues), plural(page.items.count { it.state == "open" }, either("ouverte", "open"), either("ouvertes", "open")))
         }
         if (page.error.isNotBlank()) item(key = "error") { Banner(StateTone.FAIL, R.drawable.ic_m_alert, page.error, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
         if (page.items.isEmpty()) {

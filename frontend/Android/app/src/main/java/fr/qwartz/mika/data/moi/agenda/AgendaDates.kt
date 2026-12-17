@@ -1,5 +1,7 @@
 package fr.qwartz.mika.data.moi.agenda
 
+import fr.qwartz.mika.core.DateNames
+import fr.qwartz.mika.core.either
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
@@ -16,13 +18,13 @@ import kotlin.math.abs
  * § 13) —, les mots d'un jour, d'une heure, d'une période, et les bornes des cinq vues. La semaine commence le lundi.
  */
 
-val JOURS = listOf("dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi")
-val JC = listOf("dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam.")
-val MOIS = listOf("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
-val MC = listOf("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
+val JOURS = listOf(DateNames.DAYS.last()) + DateNames.DAYS.dropLast(1)
+val JC = listOf(DateNames.DAYS_SHORT.last()) + DateNames.DAYS_SHORT.dropLast(1)
+val MOIS = DateNames.MONTHS
+val MC = DateNames.MONTHS_SHORT
 
 /** Les titres d'une colonne de semaine, d'un caractère (la semaine sur 384 dp, recommandation validée). */
-val WEEK_LETTERS = listOf("L", "M", "M", "J", "V", "S", "D")
+val WEEK_LETTERS = DateNames.DAY_LETTERS
 
 /** Les cinq vues du téléphone (dans ⋮), Planning d'abord. */
 enum class AgendaView(val code: String) {
@@ -86,7 +88,7 @@ fun monthStart(key: String): String = "${key.take(7)}-01"
 fun addMonths(key: String, n: Int): String = (date(monthStart(key)) ?: EPOCH_DAY).plusMonths(n.toLong()).toString()
 
 /** « 1er », « 23 ». */
-fun dayNumber(key: String): String = partsOf(key).d.let { if (it == 1) "1er" else it.toString() }
+fun dayNumber(key: String): String = DateNames.number(partsOf(key).d)
 
 /** « lundi 23 novembre » (l'année si ce n'est pas celle d'aujourd'hui). */
 fun dayWords(key: String, today: String): String {
@@ -105,9 +107,9 @@ fun formDay(key: String): String = "${shortDay(key)} ${partsOf(key).y}"
 
 /** « aujourd'hui », « demain », « hier », sinon le jour en mots. */
 fun nearDay(key: String, today: String): String = when (daysFrom(today, key)) {
-    0 -> "aujourd'hui"
-    1 -> "demain"
-    -1 -> "hier"
+    0 -> either("aujourd'hui", "today")
+    1 -> either("demain", "tomorrow")
+    -1 -> either("hier", "yesterday")
     else -> dayWords(key, today)
 }
 

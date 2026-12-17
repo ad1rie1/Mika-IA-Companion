@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.percent
 import fr.qwartz.mika.ui.components.TitledCard
 import fr.qwartz.mika.ui.components.rememberNow
 import java.time.ZoneId
@@ -111,7 +112,7 @@ private fun MindCardView(card: MindCard) {
             Text(
                 card.primary,
                 style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.semantics { contentDescription = "${card.primary}, ${card.primaryPct} %" },
+                modifier = Modifier.semantics { contentDescription = "${card.primary}, ${percent(card.primaryPct)}" },
             )
             Meter(card.primaryPct, stringResource(R.string.mind_intensity))
             if (card.secondary != null && card.secondaryPct != null) {
@@ -129,9 +130,9 @@ private fun MindCardView(card: MindCard) {
         is MindCard.Thoughts -> TitledCard(stringResource(R.string.mind_thoughts)) {
             for (t in card.items) {
                 Row(verticalAlignment = Alignment.Top, modifier = Modifier.clearAndSetSemantics {
-                    contentDescription = "${t.text}, ${t.pct} %"
+                    contentDescription = "${t.text}, ${percent(t.pct)}"
                 }) {
-                    Text("${t.pct} %", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 12.dp))
+                    Text(percent(t.pct), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 12.dp))
                     Text(t.text, modifier = Modifier.weight(1f))
                 }
             }
@@ -239,14 +240,14 @@ private fun ProjectRow(p: MindCard.Project) {
 private fun Meter(pct: Int, label: String) {
     Column(
         Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-            stateDescription = "$pct %"
+            stateDescription = percent(pct)
             progressBarRangeInfo = ProgressBarRangeInfo(pct / 100f, 0f..1f)
         },
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row {
             Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Text("$pct %", style = MaterialTheme.typography.labelMedium)
+            Text(percent(pct), style = MaterialTheme.typography.labelMedium)
         }
         LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth())
     }

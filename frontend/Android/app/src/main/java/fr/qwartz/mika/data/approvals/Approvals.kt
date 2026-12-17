@@ -1,5 +1,6 @@
 package fr.qwartz.mika.data.approvals
 
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.net.ApprovalCard
 import fr.qwartz.mika.data.net.ApprovalDecision
 import fr.qwartz.mika.data.net.MikaProtocol
@@ -57,8 +58,8 @@ object Approvals {
     const val TICK_MS = 30_000L
     const val MIN_TICK_MS = 1_000L
 
-    const val FALLBACK_TITLE = "Une demande d'accord"
-    const val NOT_SENT = "Hors ligne : ta décision n'est pas partie."
+    val FALLBACK_TITLE = either("Une demande d'accord", "An approval request")
+    val NOT_SENT = either("Hors ligne : ta décision n'est pas partie.", "Offline: your decision wasn't sent.")
 
     // ── L'état ───────────────────────────────────────────────────────────────────────────
 
@@ -96,15 +97,15 @@ object Approvals {
         val blocked = card.blocked.takeIf { it.isNotEmpty() }
         val acceptable = blocked == null && !expired && card.digest.isNotEmpty() && card.complete
         val hint = when {
-            waiting == ApprovalDecision.ACCEPT -> "Accord envoyé…"
-            waiting == ApprovalDecision.REFUSE -> "Refus envoyé…"
-            waiting == ApprovalDecision.SHARE -> "Partage envoyé…"
-            waiting == ApprovalDecision.TRENTE -> "Accord de 30 min envoyé…"
-            !online -> "Hors ligne : tu pourras décider au retour de la connexion."
-            expired -> "Le délai est passé : seul le refus reste possible."
+            waiting == ApprovalDecision.ACCEPT -> either("Accord envoyé…", "Approval sent…")
+            waiting == ApprovalDecision.REFUSE -> either("Refus envoyé…", "Refusal sent…")
+            waiting == ApprovalDecision.SHARE -> either("Partage envoyé…", "Share sent…")
+            waiting == ApprovalDecision.TRENTE -> either("Accord de 30 min envoyé…", "30 min approval sent…")
+            !online -> either("Hors ligne : tu pourras décider au retour de la connexion.", "Offline: you can decide once the connection is back.")
+            expired -> either("Le délai est passé : seul le refus reste possible.", "The deadline has passed: you can only refuse.")
             blocked != null -> null // la raison est dite juste au-dessus
-            !card.complete -> "Trop longue pour être montrée en entier ici : seul le refus est possible."
-            card.digest.isEmpty() -> "Ce qui partirait n'a pas pu être relu : seul le refus est possible."
+            !card.complete -> either("Trop longue pour être montrée en entier ici : seul le refus est possible.", "Too long to be shown in full here: you can only refuse.")
+            card.digest.isEmpty() -> either("Ce qui partirait n'a pas pu être relu : seul le refus est possible.", "What would be sent couldn't be read again: you can only refuse.")
             else -> null
         }
         return ApprovalView(
@@ -112,7 +113,7 @@ object Approvals {
             title = card.title.ifBlank { FALLBACK_TITLE },
             text = card.text,
             digest = card.digest,
-            blocked = blocked?.let { "Ne peut pas partir tel quel : ${it.ifBlank { "raison non précisée" }.trim()}" },
+            blocked = blocked?.let { either("Ne peut pas partir tel quel : ${it.ifBlank { "raison non précisée" }.trim()}", "Can't be sent as is: ${it.ifBlank { "reason not given" }.trim()}") },
             expiry = expiryLabel(card.expiresAt, nowWallMs),
             expired = expired,
             pending = waiting,
@@ -130,17 +131,17 @@ object Approvals {
     fun expiryLabel(expiresAt: Long?, nowWallMs: Long): String? {
         if (expiresAt == null) return null
         val left = expiresAt - nowWallMs
-        if (left <= 0) return "expirée"
-        if (left < MINUTE_MS) return "expire dans moins d'une minute"
+        if (left <= 0) return either("expirée", "expired")
+        if (left < MINUTE_MS) return either("expire dans moins d'une minute", "expires in less than a minute")
         val minutes = (left + MINUTE_MS - 1) / MINUTE_MS
         return when {
-            minutes < 60 -> "expire dans $minutes min"
+            minutes < 60 -> either("expire dans $minutes min", "expires in $minutes min")
             minutes < 24 * 60 -> {
                 val h = minutes / 60
                 val m = minutes % 60
-                if (m == 0L) "expire dans $h h" else "expire dans $h h ${m.toString().padStart(2, '0')}"
+                if (m == 0L) either("expire dans $h h", "expires in $h h") else either("expire dans $h h ${m.toString().padStart(2, '0')}", "expires in $h h ${m.toString().padStart(2, '0')}")
             }
-            else -> "expire dans ${minutes / (24 * 60)} j"
+            else -> either("expire dans ${minutes / (24 * 60)} j", "expires in ${minutes / (24 * 60)} d")
         }
     }
 
@@ -164,16 +165,16 @@ object Approvals {
     /** Ce que dit le sort d'une décision. Un statut inconnu n'est jamais un succès. */
     fun resultMessage(status: String, decision: ApprovalDecision? = null): String = when (status) {
         MikaProtocol.APPROVAL_APPROVED ->
-            if (decision == ApprovalDecision.TRENTE) "Accordé pour 30 min sur cette machine, sauf les commandes sensibles."
-            else "Accepté : la demande part."
-        MikaProtocol.APPROVAL_REJECTED -> "Refusé : rien ne partira."
-        MikaProtocol.APPROVAL_UNKNOWN -> "Cette demande n'attend plus rien : déjà décidée, ou inconnue."
-        MikaProtocol.APPROVAL_CHANGED -> "Ce qui partirait a changé : relis la carte avant de décider."
-        MikaProtocol.APPROVAL_BLOCKED -> "Ça ne peut pas partir tel quel : rien n'est parti."
-        MikaProtocol.APPROVAL_EXPIRED -> "Trop tard, la demande a expiré : rien n'est parti."
-        MikaProtocol.APPROVAL_FORBIDDEN -> "Ce n'est pas à toi d'en décider : rien n'est parti."
-        MikaProtocol.APPROVAL_INVALID -> "Ce choix n'est pas proposé pour cette demande : rien n'est parti."
-        else -> "Décision non prise : rien n'est parti."
+            if (decision == ApprovalDecision.TRENTE) either("Accordé pour 30 min sur cette machine, sauf les commandes sensibles.", "Granted for 30 min on this machine, except sensitive commands.")
+            else either("Accepté : la demande part.", "Accepted: the request is on its way.")
+        MikaProtocol.APPROVAL_REJECTED -> either("Refusé : rien ne partira.", "Refused: nothing will be sent.")
+        MikaProtocol.APPROVAL_UNKNOWN -> either("Cette demande n'attend plus rien : déjà décidée, ou inconnue.", "This request is no longer waiting: already decided, or unknown.")
+        MikaProtocol.APPROVAL_CHANGED -> either("Ce qui partirait a changé : relis la carte avant de décider.", "What would be sent has changed: read the card again before deciding.")
+        MikaProtocol.APPROVAL_BLOCKED -> either("Ça ne peut pas partir tel quel : rien n'est parti.", "It can't be sent as is: nothing was sent.")
+        MikaProtocol.APPROVAL_EXPIRED -> either("Trop tard, la demande a expiré : rien n'est parti.", "Too late, the request has expired: nothing was sent.")
+        MikaProtocol.APPROVAL_FORBIDDEN -> either("Ce n'est pas à toi d'en décider : rien n'est parti.", "It isn't yours to decide: nothing was sent.")
+        MikaProtocol.APPROVAL_INVALID -> either("Ce choix n'est pas proposé pour cette demande : rien n'est parti.", "This choice isn't offered for this request: nothing was sent.")
+        else -> either("Décision non prise : rien n'est parti.", "Decision not taken: nothing was sent.")
     }
 
     private const val MINUTE_MS = 60_000L

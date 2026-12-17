@@ -1,5 +1,6 @@
 package fr.qwartz.mika.data.moi.agenda
 
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.LiveSignal
 import fr.qwartz.mika.data.moi.Tone
 import fr.qwartz.mika.data.moi.firstName
@@ -66,7 +67,7 @@ private fun placed(startMs: Long, endMs: Long, allDay: Boolean, firstDay: String
 fun occOfItem(item: AgendaItem, zone: String): Occ {
     val p = placed(item.start, item.end, item.allDay, item.firstDay, item.lastDay, zone)
     return Occ(
-        OccKind.EVENT, "e:${item.event}:${item.occurrence}", if (item.masked) "Occupé" else item.title.ifBlank { NO_TITLE },
+        OccKind.EVENT, "e:${item.event}:${item.occurrence}", if (item.masked) either("Occupé", "Busy") else item.title.ifBlank { NO_TITLE },
         item.calendar, p.day, p.last, p.allDay, p.start, p.end, item.start, item.end, item = item,
     )
 }
@@ -85,7 +86,7 @@ fun occOfProposal(p: Proposal, zone: String): Occ? {
     return Occ(OccKind.PROPOSAL, "p:${p.id}", d.title.ifBlank { NO_TITLE }, p.calendar, x.day, x.last, x.allDay, x.start, x.end, d.start, d.end, proposal = p)
 }
 
-const val NO_TITLE = "(sans titre)"
+val NO_TITLE = either("(sans titre)", "(untitled)")
 
 /** Dans l'ordre : par jour, les journées d'abord, puis l'heure. */
 fun sortOccs(occs: List<Occ>): List<Occ> =
@@ -126,8 +127,8 @@ val PALETTE = listOf("indigo", "bleu", "sarcelle", "vert", "ambre", "orange", "v
 
 /** Les mots de chaque couleur. */
 val PALETTE_WORDS = mapOf(
-    "indigo" to "Indigo", "bleu" to "Bleu", "sarcelle" to "Sarcelle", "vert" to "Vert", "ambre" to "Ambre",
-    "orange" to "Orange", "violet" to "Violet", "ardoise" to "Ardoise",
+    "indigo" to "Indigo", "bleu" to either("Bleu", "Blue"), "sarcelle" to either("Sarcelle", "Teal"), "vert" to either("Vert", "Green"), "ambre" to either("Ambre", "Amber"),
+    "orange" to "Orange", "violet" to either("Violet", "Purple"), "ardoise" to either("Ardoise", "Slate"),
 )
 
 private val RGB = mapOf(
@@ -279,15 +280,15 @@ fun busyDays(occs: List<Occ>): Set<String> {
 
 /** « Lundi 23 novembre · 14:00 – 15:00 », « Du … au … · journées entières ». */
 fun whenWords(o: Occ, today: String): String = when {
-    o.allDay && o.day == o.last -> "${cap(dayWords(o.day, today))} · journée entière"
-    o.allDay -> "Du ${dayWords(o.day, today)} au ${dayWords(o.last, today)}"
+    o.allDay && o.day == o.last -> either("${cap(dayWords(o.day, today))} · journée entière", "${cap(dayWords(o.day, today))} · all day")
+    o.allDay -> either("Du ${dayWords(o.day, today)} au ${dayWords(o.last, today)}", "From ${dayWords(o.day, today)} to ${dayWords(o.last, today)}")
     else -> "${cap(dayWords(o.day, today))} · ${hm(o.start)} – ${hm(o.end)}"
 }
 
 /** Le moment d'une ligne du Planning : « 09:00 – 09:30 », « Journée entière », « Jusqu'au mer. 25 nov. ». */
 fun shortWhen(o: Occ): String = when {
-    o.allDay && o.day == o.last -> "Journée entière"
-    o.allDay -> "Jusqu'au ${shortDay(o.last)}"
+    o.allDay && o.day == o.last -> either("Journée entière", "All day")
+    o.allDay -> either("Jusqu'au ${shortDay(o.last)}", "Until ${shortDay(o.last)}")
     else -> "${hm(o.start)} – ${hm(o.end)}"
 }
 
@@ -295,49 +296,49 @@ fun shortWhen(o: Occ): String = when {
 fun relative(o: Occ, today: String, nowMinute: Int): Pair<Tone, String> {
     val e = daysFrom(today, o.day)
     if (o.allDay) {
-        if (daysFrom(today, o.last) < 0) return Tone.NEUTRAL to "passé"
-        if (e <= 0) return Tone.INFO to "aujourd'hui"
-        return Tone.NEUTRAL to if (e == 1) "demain" else "dans $e jours"
+        if (daysFrom(today, o.last) < 0) return Tone.NEUTRAL to either("passé", "past")
+        if (e <= 0) return Tone.INFO to either("aujourd'hui", "today")
+        return Tone.NEUTRAL to if (e == 1) either("demain", "tomorrow") else either("dans $e jours", "in $e days")
     }
-    if (isPast(o, today, nowMinute)) return Tone.NEUTRAL to "passé"
-    if (e == 0 && o.start <= nowMinute) return Tone.OK to "en cours"
+    if (isPast(o, today, nowMinute)) return Tone.NEUTRAL to either("passé", "past")
+    if (e == 0 && o.start <= nowMinute) return Tone.OK to either("en cours", "in progress")
     if (e == 0) {
         val m = o.start - nowMinute
-        return Tone.INFO to if (m < 60) "dans $m min" else "dans ${m / 60} h${if (m % 60 != 0) " ${pad(m % 60)}" else ""}"
+        return Tone.INFO to if (m < 60) either("dans $m min", "in $m min") else either("dans ${m / 60} h${if (m % 60 != 0) " ${pad(m % 60)}" else ""}", "in ${m / 60} h${if (m % 60 != 0) " ${pad(m % 60)}" else ""}")
     }
-    if (e < 0) return Tone.NEUTRAL to "passé"
-    return Tone.NEUTRAL to if (e == 1) "demain" else "dans $e jours"
+    if (e < 0) return Tone.NEUTRAL to either("passé", "past")
+    return Tone.NEUTRAL to if (e == 1) either("demain", "tomorrow") else either("dans $e jours", "in $e days")
 }
 
 fun isPast(o: Occ, today: String, nowMinute: Int): Boolean =
     daysFrom(today, o.last) < 0 || (o.last == today && !o.allDay && o.end <= nowMinute)
 
 /** « Mika te le rappelle » : les choix, dans l'ordre. */
-val MIKA_REMINDERS = listOf("non" to "Non", "15" to "15 min avant", "30" to "30 min avant", "60" to "1 h avant", "veille" to "La veille au soir")
+val MIKA_REMINDERS = listOf("non" to either("Non", "No"), "15" to either("15 min avant", "15 min before"), "30" to either("30 min avant", "30 min before"), "60" to either("1 h avant", "1 h before"), "veille" to either("La veille au soir", "The evening before"))
 
 fun mikaReminderWords(value: String): String = when (value) {
-    "non" -> "non"
-    "15" -> "15 min avant"
-    "30" -> "30 min avant"
-    "60" -> "1 h avant"
-    "veille" -> "la veille au soir"
+    "non" -> either("non", "no")
+    "15" -> either("15 min avant", "15 min before")
+    "30" -> either("30 min avant", "30 min before")
+    "60" -> either("1 h avant", "1 h before")
+    "veille" -> either("la veille au soir", "the evening before")
     else -> value
 }
 
 /** « Mika te le rappelle 30 min avant », « Mika ne te le rappelle pas ». */
 fun mikaReminderLine(value: String): String =
-    if (value == "non" || value.isEmpty()) "Mika ne te le rappelle pas" else "Mika te le rappelle ${mikaReminderWords(value)}"
+    if (value == "non" || value.isEmpty()) either("Mika ne te le rappelle pas", "Mika won't remind you") else either("Mika te le rappelle ${mikaReminderWords(value)}", "Mika reminds you ${mikaReminderWords(value)}")
 
 /** Les choix du menu « Changer » d'un événement, celui de l'agenda en premier. */
 fun remindChoices(cal: AgendaCalendar?): List<Pair<String, String>> =
-    listOf("" to "Comme l'agenda (${mikaReminderWords(cal?.reminder ?: "non")})") + MIKA_REMINDERS
+    listOf("" to either("Comme l'agenda (${mikaReminderWords(cal?.reminder ?: "non")})", "Same as the calendar (${mikaReminderWords(cal?.reminder ?: "non")})")) + MIKA_REMINDERS
 
 /** Un rappel du fournisseur en mots : « notification 10 min avant », « e-mail 1 jour avant ». */
-fun alertWords(a: Alert): String = "${if (a.method == Alert.EMAIL) "e-mail" else "notification"} ${durationWords(a.minutes)} avant"
+fun alertWords(a: Alert): String = either("${if (a.method == Alert.EMAIL) "e-mail" else "notification"} ${durationWords(a.minutes)} avant", "${if (a.method == Alert.EMAIL) "email" else "notification"} ${durationWords(a.minutes)} before")
 
 fun durationWords(minutes: Int): String = when {
-    minutes == 0 -> "au début,"
-    minutes % 1440 == 0 -> "${minutes / 1440} jour${if (minutes / 1440 > 1) "s" else ""}"
+    minutes == 0 -> either("au début,", "at the start,")
+    minutes % 1440 == 0 -> either("${minutes / 1440} jour${if (minutes / 1440 > 1) "s" else ""}", "${minutes / 1440} day${if (minutes / 1440 != 1) "s" else ""}")
     minutes % 60 == 0 -> "${minutes / 60} h"
     else -> "$minutes min"
 }
@@ -347,22 +348,22 @@ val ALERT_PRESETS = listOf(5, 10, 30, 60, 1440)
 
 /** Où part une écriture, selon la sorte de l'agenda. */
 fun whereWords(kind: String): String = when (kind) {
-    AgendaKinds.SYSTEM -> "sur ce serveur"
-    AgendaKinds.GOOGLE -> "chez Google"
-    AgendaKinds.MICROSOFT -> "chez Microsoft"
-    AgendaKinds.CALDAV -> "chez le serveur CalDAV"
+    AgendaKinds.SYSTEM -> either("sur ce serveur", "on this server")
+    AgendaKinds.GOOGLE -> either("chez Google", "at Google")
+    AgendaKinds.MICROSOFT -> either("chez Microsoft", "at Microsoft")
+    AgendaKinds.CALDAV -> either("chez le serveur CalDAV", "on the CalDAV server")
     else -> ""
 }
 
 /** D'où un événement supprimé disparaît aussi : « de ce serveur », « chez Google »… */
-fun deletedWhere(kind: String): String = if (kind == AgendaKinds.SYSTEM) "de ce serveur" else whereWords(kind).ifEmpty { "de l'agenda" }
+fun deletedWhere(kind: String): String = if (kind == AgendaKinds.SYSTEM) either("de ce serveur", "from this server") else whereWords(kind).ifEmpty { either("de l'agenda", "from the calendar") }
 
 /** Ce que le fournisseur d'un agenda est, en court. */
 fun providerShort(cal: AgendaCalendar): String = when {
-    cal.group == AgendaGroups.SHARED -> "de ${firstName(cal.ownerName).ifEmpty { "quelqu'un" }} · ${levelWords(cal.level).lowercase()}"
-    cal.kind == AgendaKinds.MIKA -> "sa mémoire · lecture seule"
-    cal.kind == AgendaKinds.ICAL -> "abonnement iCal"
-    cal.kind == AgendaKinds.SYSTEM -> "Système"
+    cal.group == AgendaGroups.SHARED -> either("de ${firstName(cal.ownerName).ifEmpty { "quelqu'un" }} · ${levelWords(cal.level).lowercase()}", "from ${firstName(cal.ownerName).ifEmpty { "someone" }} · ${levelWords(cal.level).lowercase()}")
+    cal.kind == AgendaKinds.MIKA -> either("sa mémoire · lecture seule", "her memory · read only")
+    cal.kind == AgendaKinds.ICAL -> either("abonnement iCal", "iCal subscription")
+    cal.kind == AgendaKinds.SYSTEM -> either("Système", "System")
     cal.kind == AgendaKinds.MICROSOFT -> "Outlook"
     cal.kind == AgendaKinds.CALDAV -> "CalDAV"
     cal.kind == AgendaKinds.GOOGLE -> "Google"
@@ -371,17 +372,20 @@ fun providerShort(cal: AgendaCalendar): String = when {
 
 /** Les trois niveaux d'un partage, dits en entier (la fenêtre « Partager »). */
 val LEVELS: List<Triple<String, String, String>> = listOf(
-    Triple(AgendaLevels.READ, "Lire", "Voit ses événements dans son Agenda, sans rien y changer."),
-    Triple(AgendaLevels.PREPARE, "Lire et préparer", "Les voit, et Mika peut y préparer un ajout pour elle ou lui : il n'entre qu'avec ton accord."),
-    Triple(AgendaLevels.USE, "S'en servir", "Mika s'en sert avec elle ou lui, en tête-à-tête : trouver un créneau, y ajouter un rendez-vous, selon ton tableau de droits."),
+    Triple(AgendaLevels.READ, either("Lire", "Read"), either("Voit ses événements dans son Agenda, sans rien y changer.", "Sees its events in their Calendar, without changing anything.")),
+    Triple(AgendaLevels.PREPARE, either("Lire et préparer", "Read and draft"), either("Les voit, et Mika peut y préparer un ajout pour elle ou lui : il n'entre qu'avec ton accord.", "Sees them, and Mika can draft an addition there for them: it only goes in with your approval.")),
+    Triple(AgendaLevels.USE, either("S'en servir", "Use"), either("Mika s'en sert avec elle ou lui, en tête-à-tête : trouver un créneau, y ajouter un rendez-vous, selon ton tableau de droits.", "Mika uses it with them, one-to-one: finding a free slot, adding an appointment, according to your permissions table.")),
 )
 
 fun levelWords(level: String): String = LEVELS.firstOrNull { it.first == level }?.second ?: level
 
+/** Le nom que le serveur donne à l'agenda de chacun, dans ses deux langues. */
+private val OWN_NAMES = setOf("Mon agenda", "My calendar")
+
 /** Le nom qu'on montre d'un agenda : « Mon agenda » d'une autre personne, qu'elle te partage, devient « Agenda de Léa ». */
 fun shownName(cal: AgendaCalendar): String =
-    if (cal.group == AgendaGroups.SHARED && cal.kind == AgendaKinds.SYSTEM && cal.primary && cal.name == "Mon agenda" && cal.ownerName.isNotBlank()) {
-        "Agenda ${ofName(firstName(cal.ownerName).ifEmpty { cal.ownerName })}"
+    if (cal.group == AgendaGroups.SHARED && cal.kind == AgendaKinds.SYSTEM && cal.primary && cal.name in OWN_NAMES && cal.ownerName.isNotBlank()) {
+        either("Agenda ${ofName(firstName(cal.ownerName).ifEmpty { cal.ownerName })}", "${ofName(firstName(cal.ownerName).ifEmpty { cal.ownerName })} calendar")
     } else {
         cal.name
     }
@@ -391,17 +395,17 @@ fun withShownNames(list: List<AgendaCalendar>): List<AgendaCalendar> = list.map 
 /** Les groupes de la feuille « Agendas à afficher » et de Paramètres : Mes agendas · Partagés avec moi · Abonnements ·
  *  L'agenda de Mika ; un agenda masqué dans Paramètres n'y est pas. */
 val CALENDAR_GROUPS = listOf(
-    AgendaGroups.MINE to "Mes agendas",
-    AgendaGroups.SHARED to "Partagés avec moi",
-    AgendaGroups.SUBSCRIPTIONS to "Abonnements",
-    AgendaGroups.MIKA to "L'agenda de Mika",
+    AgendaGroups.MINE to either("Mes agendas", "My calendars"),
+    AgendaGroups.SHARED to either("Partagés avec moi", "Shared with me"),
+    AgendaGroups.SUBSCRIPTIONS to either("Abonnements", "Subscriptions"),
+    AgendaGroups.MIKA to either("L'agenda de Mika", "Mika's calendar"),
 )
 
 fun groupedCalendars(list: List<AgendaCalendar>): List<Pair<String, List<AgendaCalendar>>> =
     CALENDAR_GROUPS.mapNotNull { (g, title) -> list.filter { it.group == g && !it.hidden }.takeIf { it.isNotEmpty() }?.let { title to it } }
 
 /** Ce qu'une ligne de la feuille dit sous le nom d'un agenda : son fournisseur, et combien de partages. */
-fun calendarLine(cal: AgendaCalendar): String = providerShort(cal) + if (cal.shares.isNotEmpty()) " · partagé à ${cal.shares.size}" else ""
+fun calendarLine(cal: AgendaCalendar): String = providerShort(cal) + if (cal.shares.isNotEmpty()) either(" · partagé à ${cal.shares.size}", " · shared with ${cal.shares.size}") else ""
 
 /** Les agendas où elle écrit (le choix de l'agenda du formulaire). */
 fun writableCalendars(list: List<AgendaCalendar>): List<AgendaCalendar> = list.filter { it.writable && it.can.write && !it.hidden }
@@ -430,12 +434,12 @@ fun shownHere(key: String, list: List<AgendaCalendar>, off: Set<String>): Boolea
 
 /** La réponse d'un participant en mots, et son ton. */
 fun responseTag(p: AgendaPerson, organizer: Boolean): Pair<Tone, String> = when {
-    organizer -> Tone.INFO to "organise"
-    p.response == "oui" -> Tone.OK to "oui"
-    p.response == "peut" -> Tone.WARN to "peut-être"
-    p.response == "non" -> Tone.DANGER to "non"
-    p.response == "attente" -> Tone.NEUTRAL to "sans réponse"
-    else -> Tone.NEUTRAL to "invité"
+    organizer -> Tone.INFO to either("organise", "organises")
+    p.response == "oui" -> Tone.OK to either("oui", "yes")
+    p.response == "peut" -> Tone.WARN to either("peut-être", "maybe")
+    p.response == "non" -> Tone.DANGER to either("non", "no")
+    p.response == "attente" -> Tone.NEUTRAL to either("sans réponse", "no reply")
+    else -> Tone.NEUTRAL to either("invité", "invited")
 }
 
 /** Une personne de la fiche : son nom (celui que le serveur donne, sinon celui d'une personne qui a un compte ici, sinon
@@ -450,7 +454,7 @@ fun peopleOf(item: AgendaItem, names: Map<String, String> = emptyMap()): List<Pe
     if (list.size < 2 && item.participants.isEmpty()) return emptyList()
     return list.map { (p, org) ->
         val me = p.me || (org && item.organized)
-        val name = p.name.ifBlank { names[p.person].orEmpty() }.ifBlank { p.address }.ifBlank { if (me) "Toi" else "Une personne qui a un compte ici" }
+        val name = p.name.ifBlank { names[p.person].orEmpty() }.ifBlank { p.address }.ifBlank { if (me) either("Toi", "You") else either("Une personne qui a un compte ici", "Someone who has an account here") }
         val (tone, word) = responseTag(p, org)
         PersonRow(name, if (p.name.isNotBlank()) p.address else "", me, tone, word)
     }
@@ -462,15 +466,15 @@ fun peopleSummary(rows: List<PersonRow>): String {
     var maybe = 0
     var no = 0
     var wait = 0
-    for (r in rows) when (r.word) {
-        "organise", "oui" -> yes++
-        "peut-être" -> maybe++
-        "non" -> no++
+    for (r in rows) when (r.tone) {
+        Tone.INFO, Tone.OK -> yes++
+        Tone.WARN -> maybe++
+        Tone.DANGER -> no++
         else -> wait++
     }
     return listOf(
-        if (yes > 0) "$yes oui" else "", if (maybe > 0) "$maybe peut-être" else "", if (no > 0) "$no non" else "",
-        if (wait > 0) "$wait sans réponse" else "",
+        if (yes > 0) either("$yes oui", "$yes yes") else "", if (maybe > 0) either("$maybe peut-être", "$maybe maybe") else "", if (no > 0) either("$no non", "$no no") else "",
+        if (wait > 0) either("$wait sans réponse", "$wait no reply") else "",
     ).filter { it.isNotEmpty() }.joinToString(" · ")
 }
 
@@ -481,19 +485,19 @@ fun inviter(item: AgendaItem, names: Map<String, String> = emptyMap()): String {
 }
 
 /** Les trois réponses à une invitation. */
-val ANSWERS = listOf("oui" to "Accepter", "peut" to "Peut-être", "non" to "Refuser")
+val ANSWERS = listOf("oui" to either("Accepter", "Accept"), "peut" to either("Peut-être", "Maybe"), "non" to either("Refuser", "Decline"))
 
 fun answerWord(answer: String): String = when (answer) {
-    "oui" -> "oui"
-    "peut" -> "peut-être"
-    "non" -> "non"
+    "oui" -> either("oui", "yes")
+    "peut" -> either("peut-être", "maybe")
+    "non" -> either("non", "no")
     else -> answer
 }
 
 /** La réponse que Mika a préparée en mots : « Refuser, avec un mot : « … » ». */
 fun preparedWords(p: Proposal): String {
     val verb = ANSWERS.firstOrNull { it.first == p.answer }?.second ?: p.answer
-    return if (p.comment.isNotBlank()) "$verb, avec un mot : « ${p.comment} »" else verb
+    return if (p.comment.isNotBlank()) either("$verb, avec un mot : « ${p.comment} »", "$verb, with a note: “${p.comment}”") else verb
 }
 
 /** Une invitation ou un événement qu'on n'organise pas : le supprimer, c'est le retirer (le refuser). */
@@ -501,28 +505,28 @@ fun removesInvitation(item: AgendaItem): Boolean = item.invitation || !item.orga
 
 /** Le pied de la fiche : pourquoi on n'y change rien, ou où part une modification. */
 fun ficheFoot(item: AgendaItem, cal: AgendaCalendar?): String = when {
-    item.masked -> "Un événement privé : tu n'en vois que le créneau."
+    item.masked -> either("Un événement privé : tu n'en vois que le créneau.", "A private event: you only see its time slot.")
     cal?.group == AgendaGroups.SHARED && !cal.writable ->
-        "${cal.ownerName.ifBlank { "Son propriétaire" }} partage cet agenda avec toi${if (cal.level == AgendaLevels.PREPARE) " en lecture et préparation" else " en lecture"} : tu le vois, tu n'y changes rien."
-    cal?.kind == AgendaKinds.ICAL -> "Un abonnement est en lecture seule : ni toi ni Mika n'y écrivez."
-    cal?.readOnly == true -> "Son fournisseur ne laisse pas écrire dans cet agenda."
-    cal != null && cal.writable -> "Une modification part tout de suite ${whereWords(cal.kind)}${if (cal.kind == AgendaKinds.SYSTEM) "" else ", puis l'agenda se relit"}."
+        either("${cal.ownerName.ifBlank { "Son propriétaire" }} partage cet agenda avec toi${if (cal.level == AgendaLevels.PREPARE) " en lecture et préparation" else " en lecture"} : tu le vois, tu n'y changes rien.", "${cal.ownerName.ifBlank { "Its owner" }} shares this calendar with you${if (cal.level == AgendaLevels.PREPARE) " for reading and drafting" else " for reading"}: you can see it, not change it.")
+    cal?.kind == AgendaKinds.ICAL -> either("Un abonnement est en lecture seule : ni toi ni Mika n'y écrivez.", "A subscription is read only: neither you nor Mika can write to it.")
+    cal?.readOnly == true -> either("Son fournisseur ne laisse pas écrire dans cet agenda.", "Its provider doesn't allow writing to this calendar.")
+    cal != null && cal.writable -> either("Une modification part tout de suite ${whereWords(cal.kind)}${if (cal.kind == AgendaKinds.SYSTEM) "" else ", puis l'agenda se relit"}.", "A change goes out right away ${whereWords(cal.kind)}${if (cal.kind == AgendaKinds.SYSTEM) "" else ", then the calendar refreshes"}.")
     else -> ""
 }
 
 /** Les rappels du fournisseur d'un événement, en lignes. */
 fun providerReminderLines(item: AgendaItem, cal: AgendaCalendar?): List<String> {
     if (cal == null) return emptyList()
-    if (cal.kind == AgendaKinds.SYSTEM) return listOf("L'agenda du système n'envoie rien lui-même : c'est Mika qui te le rappelle.")
+    if (cal.kind == AgendaKinds.SYSTEM) return listOf(either("L'agenda du système n'envoie rien lui-même : c'est Mika qui te le rappelle.", "The system calendar sends nothing itself: Mika reminds you."))
     val who = when (cal.kind) {
-        AgendaKinds.GOOGLE -> "par Google"
-        AgendaKinds.MICROSOFT -> "par Outlook"
-        AgendaKinds.CALDAV -> "par le serveur CalDAV"
-        AgendaKinds.ICAL -> "dans l'abonnement"
+        AgendaKinds.GOOGLE -> either("par Google", "through Google")
+        AgendaKinds.MICROSOFT -> either("par Outlook", "through Outlook")
+        AgendaKinds.CALDAV -> either("par le serveur CalDAV", "through the CalDAV server")
+        AgendaKinds.ICAL -> either("dans l'abonnement", "in the subscription")
         else -> ""
     }
-    if (item.reminders.isEmpty()) return listOf(if (cal.providerReminders.max > 0 || cal.kind == AgendaKinds.ICAL) "Aucun rappel $who" else "Aucun rappel du fournisseur")
-    return item.reminders.map { a -> cap(alertWords(a)) + (if (who.isNotEmpty()) ", $who" else "") + if (item.remindersDefault) " · le réglage de l'agenda" else "" }
+    if (item.reminders.isEmpty()) return listOf(if (cal.providerReminders.max > 0 || cal.kind == AgendaKinds.ICAL) either("Aucun rappel $who", "No reminder $who") else either("Aucun rappel du fournisseur", "No reminder from the provider"))
+    return item.reminders.map { a -> cap(alertWords(a)) + (if (who.isNotEmpty()) ", $who" else "") + if (item.remindersDefault) either(" · le réglage de l'agenda", " · the calendar's setting") else "" }
 }
 
 // ── ce que Mika fait d'un agenda (son tableau) ──────────────────────────
@@ -536,18 +540,18 @@ fun ownerLine(t: AgendaRights, me: String, moment: String = "conversation"): Age
 fun rightsSummary(t: AgendaRights, me: String, shares: List<AgendaShare> = emptyList(), writable: Boolean = true): String {
     val l = ownerLine(t, me) ?: return ""
     val write = if (writable) when (l.write) {
-        "non" -> "n'y écrit pas"
-        "accord" -> "y ajoute avec ton accord"
-        "seule" -> "y ajoute seule"
+        "non" -> either("n'y écrit pas", "doesn't write to it")
+        "accord" -> either("y ajoute avec ton accord", "adds to it with your approval")
+        "seule" -> either("y ajoute seule", "adds to it on her own")
         else -> ""
     } else {
         ""
     }
-    val parts = listOf(if (l.read) "le lit" else "ne le lit pas", if (l.read) write else "", if (writable && l.respond == "accord") "prépare tes réponses" else "").filter { it.isNotEmpty() }
+    val parts = listOf(if (l.read) either("le lit", "reads it") else either("ne le lit pas", "doesn't read it"), if (l.read) write else "", if (writable && l.respond == "accord") either("prépare tes réponses", "drafts your replies") else "").filter { it.isNotEmpty() }
     val initiative = ownerLine(t, me, "initiative")
-    val remind = if (initiative != null && initiative != l && initiative.read) " ; elle te rappelle ses rendez-vous" else ""
-    val others = if (shares.isNotEmpty()) " · aussi avec ${shares.joinToString(" et ") { firstName(it.name).ifEmpty { it.name } }}" else ""
-    return "Avec toi, elle ${parts.joinToString(", ")}$remind$others"
+    val remind = if (initiative != null && initiative != l && initiative.read) either(" ; elle te rappelle ses rendez-vous", "; she reminds you of its appointments") else ""
+    val others = if (shares.isNotEmpty()) either(" · aussi avec ${shares.joinToString(" et ") { firstName(it.name).ifEmpty { it.name } }}", " · also with ${shares.joinToString(" and ") { firstName(it.name).ifEmpty { it.name } }}") else ""
+    return either("Avec toi, elle ${parts.joinToString(", ")}$remind$others", "With you, she ${parts.joinToString(", ")}$remind$others")
 }
 
 /** Combien d'outils seule, avec ton accord, non — pour son propriétaire quand elle lui répond (les pastilles). */
@@ -567,17 +571,17 @@ object RightsColumns {
     const val KEEP = "keep"
 
     val ALL = listOf(
-        Triple(READ, "Lire", "agenda_list · agenda_events · agenda_free"),
-        Triple(WRITE, "Ajouter, modifier, supprimer", "agenda_create · agenda_edit · agenda_delete"),
-        Triple(RESPOND, "Répondre aux invitations", "agenda_respond"),
-        Triple(KEEP, "Ce qu'elle en garde", ""),
+        Triple(READ, either("Lire", "Read"), "agenda_list · agenda_events · agenda_free"),
+        Triple(WRITE, either("Ajouter, modifier, supprimer", "Add, edit, delete"), "agenda_create · agenda_edit · agenda_delete"),
+        Triple(RESPOND, either("Répondre aux invitations", "Reply to invitations"), "agenda_respond"),
+        Triple(KEEP, either("Ce qu'elle en garde", "What she keeps of it"), ""),
     )
 
     fun choices(col: String): List<Pair<String, String>> = when (col) {
-        READ -> listOf("oui" to "Oui", "non" to "Non")
-        WRITE -> listOf("non" to "Non", "accord" to "Avec ton accord", "seule" to "Seule")
-        RESPOND -> listOf("non" to "Non", "accord" to "Avec ton accord")
-        else -> listOf("rien" to "Rien", "perso" to "Un souvenir", "public" to "Un savoir", "prive" to "Une confidence")
+        READ -> listOf("oui" to either("Oui", "Yes"), "non" to either("Non", "No"))
+        WRITE -> listOf("non" to either("Non", "No"), "accord" to either("Avec ton accord", "With your approval"), "seule" to either("Seule", "On her own"))
+        RESPOND -> listOf("non" to either("Non", "No"), "accord" to either("Avec ton accord", "With your approval"))
+        else -> listOf("rien" to either("Rien", "Nothing"), "perso" to either("Un souvenir", "A memory"), "public" to either("Un savoir", "Knowledge"), "prive" to either("Une confidence", "A confidence"))
     }
 
     fun valueOf(line: AgendaRule, col: String): String = when (col) {
@@ -614,18 +618,18 @@ fun sharedPerson(cal: AgendaCalendar, line: AgendaRule): String {
 
 /** Qui une ligne nomme, en mots : « Toi », « Mika », sinon le nom du serveur. */
 fun ruleWho(line: AgendaRule, me: String): String = when {
-    "proprietaire" in line.who || (me.isNotEmpty() && line.who == listOf("personne:$me")) -> "Toi"
+    "proprietaire" in line.who || (me.isNotEmpty() && line.who == listOf("personne:$me")) -> either("Toi", "You")
     line.who == listOf("elle") -> "Mika"
     else -> line.words?.who?.ifBlank { null } ?: line.who.joinToString(", ")
 }
 
 /** Les règles en tête d'un tableau. */
 fun rightsRules(cal: AgendaCalendar, t: AgendaRights): List<String> = buildList {
-    add("Lues de haut en bas : la première ligne qui correspond décide")
-    add("Le propriétaire et le partage d'abord : une ligne n'ouvre jamais un agenda à qui il n'est pas")
-    if (!cal.writable) add(if (cal.kind == AgendaKinds.ICAL) "Un abonnement est en lecture seule : ni toi ni elle n'y écrivez" else "Son fournisseur ne laisse pas écrire dans cet agenda")
-    if (cal.shares.isNotEmpty()) add("Partagé dans Mika avec ${cal.shares.joinToString(" et ") { it.name }} : une ligne chacun")
-    if (!t.set) add("Le tableau de départ, que son propriétaire et ses partages donnent")
+    add(either("Lues de haut en bas : la première ligne qui correspond décide", "Read from top to bottom: the first matching line decides"))
+    add(either("Le propriétaire et le partage d'abord : une ligne n'ouvre jamais un agenda à qui il n'est pas", "The owner and sharing come first: a line never opens a calendar to someone it doesn't belong to"))
+    if (!cal.writable) add(if (cal.kind == AgendaKinds.ICAL) either("Un abonnement est en lecture seule : ni toi ni elle n'y écrivez", "A subscription is read only: neither you nor she can write to it") else either("Son fournisseur ne laisse pas écrire dans cet agenda", "Its provider doesn't allow writing to this calendar"))
+    if (cal.shares.isNotEmpty()) add(either("Partagé dans Mika avec ${cal.shares.joinToString(" et ") { it.name }} : une ligne chacun", "Shared in Mika with ${cal.shares.joinToString(" and ") { it.name }}: one line each"))
+    if (!t.set) add(either("Le tableau de départ, que son propriétaire et ses partages donnent", "The initial table, given by its owner and its shares"))
 }
 
 // ── À décider ───────────────────────────────────────────────────────────
@@ -635,8 +639,8 @@ fun pendingAdds(proposals: List<Proposal>): List<Proposal> = proposals.filter { 
 
 /** « Mika propose « Dîner chez Léa » · 2 invitations » : le bandeau replié. */
 fun decideSummary(adds: List<Proposal>, invitations: Int): String = listOf(
-    adds.firstOrNull()?.let { "Mika propose « ${it.draft?.title?.ifBlank { NO_TITLE }} »" }.orEmpty(),
-    if (invitations > 0) "$invitations invitation${if (invitations > 1) "s" else ""}" else "",
+    adds.firstOrNull()?.let { either("Mika propose « ${it.draft?.title?.ifBlank { NO_TITLE }} »", "Mika suggests “${it.draft?.title?.ifBlank { NO_TITLE }}”") }.orEmpty(),
+    if (invitations > 0) either("$invitations invitation${if (invitations > 1) "s" else ""}", "$invitations invitation${if (invitations != 1) "s" else ""}") else "",
 ).filter { it.isNotEmpty() }.joinToString(" · ")
 
 /** Le moment d'une proposition, dans le bandeau : « Sam. 28 nov. · 20:00 – 23:00 ». */
@@ -692,17 +696,17 @@ fun agendaNotes(invitations: List<AgendaItem>, proposals: List<Proposal>, calend
     val out = ArrayList<AgendaNote>()
     for (i in invitations) {
         val o = occOfItem(i, zone)
-        val who = inviter(i).ifBlank { "Quelqu'un" }
+        val who = inviter(i).ifBlank { either("Quelqu'un", "Someone") }
         val where = i.location.substringBefore(" · ").takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
-        val prep = i.prepared?.takeIf { it.decides }?.let { " Mika a préparé : ${preparedWords(it).replaceFirstChar { c -> c.lowercase() }}." }.orEmpty()
-        out += AgendaNote("i:${i.event}:${i.occurrence}", "$who t'invite : ${o.title}", "${cap(whenWords(o, today))}$where.$prep", AgendaTarget.Event(i.event, i.occurrence))
+        val prep = i.prepared?.takeIf { it.decides }?.let { either(" Mika a préparé : ${preparedWords(it).replaceFirstChar { c -> c.lowercase() }}.", " Mika has prepared: ${preparedWords(it).replaceFirstChar { c -> c.lowercase() }}.") }.orEmpty()
+        out += AgendaNote("i:${i.event}:${i.occurrence}", either("$who t'invite : ${o.title}", "$who invites you: ${o.title}"), "${cap(whenWords(o, today))}$where.$prep", AgendaTarget.Event(i.event, i.occurrence))
     }
     for (p in pendingAdds(proposals)) {
         val o = occOfProposal(p, zone) ?: continue
-        val cal = calendars.firstOrNull { it.key == p.calendar }?.let(::shownName) ?: "ton agenda"
+        val cal = calendars.firstOrNull { it.key == p.calendar }?.let(::shownName) ?: either("ton agenda", "your calendar")
         val where = p.draft?.location?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
-        val remind = p.remind?.takeIf { it.isNotEmpty() && it != "non" }?.let { " Elle te le rappellera ${mikaReminderWords(it)}." }.orEmpty()
-        out += AgendaNote("p:${p.id}", "Ajouter « ${o.title} » à $cal ?", "${proposalWhen(o)}$where.$remind", AgendaTarget.Ask(p.id))
+        val remind = p.remind?.takeIf { it.isNotEmpty() && it != "non" }?.let { either(" Elle te le rappellera ${mikaReminderWords(it)}.", " She'll remind you ${mikaReminderWords(it)}.") }.orEmpty()
+        out += AgendaNote("p:${p.id}", either("Ajouter « ${o.title} » à $cal ?", "Add “${o.title}” to $cal?"), "${proposalWhen(o)}$where.$remind", AgendaTarget.Ask(p.id))
     }
     return out
 }
@@ -711,11 +715,11 @@ fun agendaNotes(invitations: List<AgendaItem>, proposals: List<Proposal>, calend
 
 /** Les cinq sortes qu'on branche, dans l'ordre : leur nom long, ce qu'il faut pour les brancher. */
 val PLUG_KINDS: List<Triple<String, String, String>> = listOf(
-    Triple(AgendaKinds.SYSTEM, "Agenda du système", "Sur ce serveur : rien ne sort d'ici. Chaque personne qui a un compte a déjà « Mon agenda »."),
-    Triple(AgendaKinds.GOOGLE, "Google Agenda", "Autorise Mika chez Google, puis colle l’adresse de retour si Mika te la demande."),
-    Triple(AgendaKinds.MICROSOFT, "Outlook.com / Microsoft 365", "Code pour un compte personnel. Pour Microsoft 365, configure d’abord l’annuaire via l’API de Mika."),
-    Triple(AgendaKinds.CALDAV, "CalDAV", "Une adresse, un identifiant, un mot de passe d'application. Outlook pro par DavMail, iCloud, Nextcloud, Fastmail."),
-    Triple(AgendaKinds.ICAL, "Abonnement iCal", "Une adresse .ics, en lecture seule : jours fériés, adresse secrète d'un agenda."),
+    Triple(AgendaKinds.SYSTEM, either("Agenda du système", "System calendar"), either("Sur ce serveur : rien ne sort d'ici. Chaque personne qui a un compte a déjà « Mon agenda ».", "On this server: nothing leaves it. Everyone who has an account already has “My calendar”.")),
+    Triple(AgendaKinds.GOOGLE, either("Google Agenda", "Google Calendar"), either("Autorise Mika chez Google, puis colle l’adresse de retour si Mika te la demande.", "Authorise Mika at Google, then paste the return address if Mika asks for it.")),
+    Triple(AgendaKinds.MICROSOFT, "Outlook.com / Microsoft 365", either("Code pour un compte personnel. Pour Microsoft 365, configure d’abord l’annuaire via l’API de Mika.", "A code for a personal account. For Microsoft 365, set up the directory through Mika's API first.")),
+    Triple(AgendaKinds.CALDAV, "CalDAV", either("Une adresse, un identifiant, un mot de passe d'application. Outlook pro par DavMail, iCloud, Nextcloud, Fastmail.", "An address, a username, an app password. Work Outlook via DavMail, iCloud, Nextcloud, Fastmail.")),
+    Triple(AgendaKinds.ICAL, either("Abonnement iCal", "iCal subscription"), either("Une adresse .ics, en lecture seule : jours fériés, adresse secrète d'un agenda.", "An .ics address, read only: public holidays, a calendar's secret address.")),
 )
 
 fun kindLong(kind: String, label: String = ""): String = PLUG_KINDS.firstOrNull { it.first == kind }?.second ?: label.ifBlank { kind }
@@ -726,38 +730,38 @@ fun needsSignin(a: AgendaAccount): Boolean =
 
 /** L'état d'un compte en mots : à jour, décoché, à connecter, en panne, pas encore synchronisé, synchronisé. */
 fun accountState(a: AgendaAccount): Pair<Tone, String> = when {
-    a.system -> Tone.OK to "à jour"
-    !a.enabled -> Tone.NEUTRAL to "décoché"
-    needsSignin(a) -> Tone.WARN to "à connecter"
-    a.error.isNotBlank() -> Tone.WARN to "en panne"
-    a.syncedAt <= 0 -> Tone.NEUTRAL to "pas encore synchronisé"
-    else -> Tone.OK to if (a.kind == AgendaKinds.ICAL) "relu" else "synchronisé"
+    a.system -> Tone.OK to either("à jour", "up to date")
+    !a.enabled -> Tone.NEUTRAL to either("décoché", "unticked")
+    needsSignin(a) -> Tone.WARN to either("à connecter", "to connect")
+    a.error.isNotBlank() -> Tone.WARN to either("en panne", "down")
+    a.syncedAt <= 0 -> Tone.NEUTRAL to either("pas encore synchronisé", "not synced yet")
+    else -> Tone.OK to if (a.kind == AgendaKinds.ICAL) either("relu", "refreshed") else either("synchronisé", "synced")
 }
 
 /** Sa dernière synchronisation, en mots. */
 fun accountSync(a: AgendaAccount, now: Long): String = when {
-    a.system -> "Toujours à jour : il est sur ce serveur."
-    a.syncedAt <= 0 -> if (a.triedAt > 0) "Dernier essai ${fr.qwartz.mika.data.moi.ago(a.triedAt, now)}." else "Pas encore synchronisé."
-    else -> "${if (a.kind == AgendaKinds.ICAL) "Relu" else "Synchronisé"} ${fr.qwartz.mika.data.moi.ago(a.syncedAt, now)}."
+    a.system -> either("Toujours à jour : il est sur ce serveur.", "Always up to date: it lives on this server.")
+    a.syncedAt <= 0 -> if (a.triedAt > 0) either("Dernier essai ${fr.qwartz.mika.data.moi.ago(a.triedAt, now)}.", "Last try ${fr.qwartz.mika.data.moi.ago(a.triedAt, now)}.") else either("Pas encore synchronisé.", "Not synced yet.")
+    else -> either("${if (a.kind == AgendaKinds.ICAL) "Relu" else "Synchronisé"} ${fr.qwartz.mika.data.moi.ago(a.syncedAt, now)}.", "${if (a.kind == AgendaKinds.ICAL) "Refreshed" else "Synced"} ${fr.qwartz.mika.data.moi.ago(a.syncedAt, now)}.")
 }
 
 /** La ligne d'un compte dans la liste : sa panne, ou sa synchro et combien d'agendas. */
 fun accountLine(a: AgendaAccount, now: Long): String = when {
-    needsSignin(a) && a.enabled -> "À reconnecter${a.signin?.error?.takeIf { it.isNotBlank() }?.let { " : $it" }.orEmpty()}"
+    needsSignin(a) && a.enabled -> either("À reconnecter${a.signin?.error?.takeIf { it.isNotBlank() }?.let { " : $it" }.orEmpty()}", "To be reconnected${a.signin?.error?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()}")
     a.error.isNotBlank() && a.enabled -> a.error
-    else -> "${accountSync(a, now).removeSuffix(".")} · ${a.calendars.size} agenda${if (a.calendars.size > 1) "s" else ""}"
+    else -> either("${accountSync(a, now).removeSuffix(".")} · ${a.calendars.size} agenda${if (a.calendars.size > 1) "s" else ""}", "${accountSync(a, now).removeSuffix(".")} · ${a.calendars.size} calendar${if (a.calendars.size != 1) "s" else ""}")
 }
 
 /** La ligne « Agendas » de la page racine de Paramètres : « 4 comptes · 1 à reconnecter ». */
 fun accountsSummary(accounts: List<AgendaAccount>): String {
     val n = accounts.size
     val broken = accounts.count { !it.system && it.enabled && (needsSignin(it) || it.error.isNotBlank()) }
-    return "$n compte${if (n > 1) "s" else ""}${if (broken > 0) " · $broken à reconnecter" else ""}"
+    return either("$n compte${if (n > 1) "s" else ""}${if (broken > 0) " · $broken à reconnecter" else ""}", "$n account${if (n != 1) "s" else ""}${if (broken > 0) " · $broken to reconnect" else ""}")
 }
 
 /** Ce que la ligne d'un agenda dit dans la page de son compte. */
 fun calendarState(c: AgendaCalendar): String =
-    if (c.hidden) "Masqué : Mika ne s'en sert pas" else "Dans l'Agenda · Mika te le rappelle : ${mikaReminderWords(c.reminder)}"
+    if (c.hidden) either("Masqué : Mika ne s'en sert pas", "Hidden: Mika doesn't use it") else either("Dans l'Agenda · Mika te le rappelle : ${mikaReminderWords(c.reminder)}", "In the Calendar · Mika reminds you: ${mikaReminderWords(c.reminder)}")
 
 /**
  * Ce que « Enregistrer » envoie de la page d'un agenda : son nom et « À quoi il sert » tels qu'ils sont tapés ([name],
@@ -783,9 +787,9 @@ fun stillRefused(r: CalendarRefusal?, calendar: String, changes: Map<String, Any
 
 /** Les rappels de son fournisseur, en une ligne (la page d'un agenda). */
 fun providerDefaults(c: AgendaCalendar): String = when {
-    c.kind == AgendaKinds.SYSTEM -> "Aucun : l'agenda du système n'envoie rien lui-même, Mika te le rappelle."
-    c.kind == AgendaKinds.ICAL -> "Ceux de l'abonnement, en lecture seule."
-    c.providerReminders.defaults.isEmpty() -> "Aucun par défaut."
+    c.kind == AgendaKinds.SYSTEM -> either("Aucun : l'agenda du système n'envoie rien lui-même, Mika te le rappelle.", "None: the system calendar sends nothing itself, Mika reminds you.")
+    c.kind == AgendaKinds.ICAL -> either("Ceux de l'abonnement, en lecture seule.", "Those of the subscription, read only.")
+    c.providerReminders.defaults.isEmpty() -> either("Aucun par défaut.", "None by default.")
     else -> c.providerReminders.defaults.joinToString(", ") { cap(alertWords(it)) }
 }
 
@@ -814,7 +818,7 @@ fun agendaCards(items: List<Proposal>, calendars: List<AgendaCalendar>, zone: St
         val cal = calendars.firstOrNull { it.key == p.calendar }
         out[p.id] = AgendaCard(
             id = p.id,
-            calendar = cal?.let(::shownName) ?: "ton agenda",
+            calendar = cal?.let(::shownName) ?: either("ton agenda", "your calendar"),
             color = colorOf(cal),
             title = p.draft?.title?.ifBlank { NO_TITLE } ?: NO_TITLE,
             whenWords = whenWords(o, today),

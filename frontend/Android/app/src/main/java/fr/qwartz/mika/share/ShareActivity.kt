@@ -1,5 +1,6 @@
 package fr.qwartz.mika.share
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -10,6 +11,7 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import fr.qwartz.mika.MainActivity
 import fr.qwartz.mika.core.DeepLinks
+import fr.qwartz.mika.core.Language
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -22,6 +24,11 @@ import kotlinx.coroutines.launch
  */
 class ShareActivity : ComponentActivity() {
     private val share: ShareViewModel by viewModels()
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        applyOverrideConfiguration(Language.override())
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

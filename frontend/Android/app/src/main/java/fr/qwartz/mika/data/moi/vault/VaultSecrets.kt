@@ -1,5 +1,7 @@
 package fr.qwartz.mika.data.moi.vault
 
+import fr.qwartz.mika.core.either
+
 /*
  * Ce que le Coffre montre d'une valeur, et combien de temps (ADR 0329), porté de `screens/coffre/secrets.ts` : une
  * valeur révélée l'est `hide_after_s` secondes (30 par défaut), puis masquée de nouveau ; un code 2FA, le temps qui lui
@@ -114,7 +116,7 @@ class TotpCodes(private val now: () -> Long) {
  * ailleurs entre-temps comprise. Un mot de passe oublié dans le presse-papier coûte plus qu'une copie perdue.
  */
 object ClipPolicy {
-    const val LABEL = "Mika · Coffre"
+    val LABEL = either("Mika · Coffre", "Mika · Vault")
 
     fun shouldClear(stamp: Long, latest: Long, currentLabel: String?): Boolean =
         stamp == latest && (currentLabel == null || currentLabel == LABEL)

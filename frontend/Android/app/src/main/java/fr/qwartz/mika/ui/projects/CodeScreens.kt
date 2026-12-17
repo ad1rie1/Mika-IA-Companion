@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.projects.Blob
 import fr.qwartz.mika.data.moi.projects.BranchDetail
 import fr.qwartz.mika.data.moi.projects.CodePages
@@ -133,7 +134,7 @@ private fun FileHead(f: Blob, source: Boolean, onSource: (Boolean) -> Unit, onCo
             SmallAction(R.drawable.ic_m_copy, stringResource(R.string.proj_code_copy_path), onClick = onCopy)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (f.readable) MetaText(plural(f.lines, "ligne", "lignes"))
+            if (f.readable) MetaText(plural(f.lines, either("ligne", "line"), either("lignes", "lines")))
             MetaText(sizeWords(f.size))
             if (f.readable && isMarkdown(f.path)) {
                 Spacer(Modifier.weight(1f))

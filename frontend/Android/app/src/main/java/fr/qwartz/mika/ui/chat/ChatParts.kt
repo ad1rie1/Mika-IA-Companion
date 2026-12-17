@@ -115,6 +115,8 @@ import fr.qwartz.mika.ui.shell.MIcon
 import fr.qwartz.mika.ui.shell.MenuEntry
 import androidx.compose.foundation.background
 import androidx.compose.material3.HorizontalDivider
+import fr.qwartz.mika.core.either
+import fr.qwartz.mika.core.labelled
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
@@ -582,7 +584,7 @@ private fun Thought(m: StoredMessage) {
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
-            .clearAndSetSemantics { contentDescription = "Mika, $label : ${m.text}" },
+            .clearAndSetSemantics { contentDescription = either("Mika, $label : ${m.text}", "Mika, $label: ${m.text}") },
     ) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(m.text, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -661,7 +663,7 @@ private fun Bubble(
                                     if (body.isNotEmpty()) add(CustomAccessibilityAction(copyLabel) { actions.copy(copyText); true })
                                     if (failed) add(CustomAccessibilityAction(retryLabel) { actions.retry(m.localId); true })
                                     for ((label, url) in links) {
-                                        add(CustomAccessibilityAction("$openLink : $label") { uriHandler.openUri(url); true })
+                                        add(CustomAccessibilityAction(labelled(openLink, label)) { uriHandler.openUri(url); true })
                                     }
                                 }
                             },
@@ -837,7 +839,7 @@ private fun WorkCardView(item: ChatItem.Work, wide: Boolean = false) {
                         .heightIn(min = 40.dp)
                         .clickable(onClickLabel = toggleLabel) { open = !open }
                         .semantics {
-                            contentDescription = "$title : $summary"
+                            contentDescription = labelled(title, summary)
                             if (card.running) liveRegion = LiveRegionMode.Polite
                         },
                     verticalAlignment = Alignment.CenterVertically,

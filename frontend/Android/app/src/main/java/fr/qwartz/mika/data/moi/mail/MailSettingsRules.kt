@@ -1,6 +1,7 @@
 package fr.qwartz.mika.data.moi.mail
 
 import fr.qwartz.mika.core.MikaJson
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.Levels
 import fr.qwartz.mika.data.moi.Tone
 import fr.qwartz.mika.data.moi.ago
@@ -26,75 +27,75 @@ import kotlinx.serialization.json.jsonObject
 /** Son état : inactive, incomplète, en erreur, prête. */
 fun boxState(enabled: Boolean, ready: Boolean, error: String): Pair<Tone, String> = when {
     !enabled -> Tone.NEUTRAL to "inactive"
-    !ready -> Tone.WARN to "incomplète"
-    error.isNotBlank() -> Tone.DANGER to "erreur"
-    else -> Tone.OK to "prête"
+    !ready -> Tone.WARN to either("incomplète", "incomplete")
+    error.isNotBlank() -> Tone.DANGER to either("erreur", "error")
+    else -> Tone.OK to either("prête", "ready")
 }
 
 fun boxState(b: MailBox): Pair<Tone, String> = boxState(b.enabled, b.ready, b.error)
 
 /** Comment elle y écrit : en son nom, en assistante, à ta place. */
 val VOICES: List<Pair<String, String>> = listOf(
-    Voices.HER to "En son nom",
-    Voices.ASSISTANT to "En assistante",
-    Voices.OWNER to "À ta place",
+    Voices.HER to either("En son nom", "In her own name"),
+    Voices.ASSISTANT to either("En assistante", "As an assistant"),
+    Voices.OWNER to either("À ta place", "In your place"),
 )
 
 fun voiceWords(voice: String): String = when (voice) {
-    Voices.HER -> "elle y écrit en son nom"
-    Voices.ASSISTANT -> "elle y écrit en assistante"
-    Voices.OWNER -> "elle y écrit à ta place"
+    Voices.HER -> either("elle y écrit en son nom", "she writes in her own name")
+    Voices.ASSISTANT -> either("elle y écrit en assistante", "she writes as an assistant")
+    Voices.OWNER -> either("elle y écrit à ta place", "she writes in your place")
     else -> ""
 }
 
 fun authWords(auth: String): String =
-    if (auth == Auths.MICROSOFT) "Microsoft · OAuth2 (code d'appareil)" else "IMAP/SMTP · mot de passe"
+    if (auth == Auths.MICROSOFT) either("Microsoft · OAuth2 (code d'appareil)", "Microsoft · OAuth2 (device code)") else either("IMAP/SMTP · mot de passe", "IMAP/SMTP · password")
 
 /** Les deux connexions d'une boîte : par mot de passe, ou par un compte Microsoft. */
 val AUTHS: List<Pair<String, String>> = listOf(
-    Auths.PASSWORD to "Par mot de passe",
-    Auths.MICROSOFT to "Par un compte Microsoft",
+    Auths.PASSWORD to either("Par mot de passe", "With a password"),
+    Auths.MICROSOFT to either("Par un compte Microsoft", "With a Microsoft account"),
 )
 
 val SMTP_SECURITY: List<Pair<String, String>> = listOf(
     "starttls" to "STARTTLS (587)",
     "ssl" to "SSL (465)",
-    "none" to "aucune (tests)",
+    "none" to either("aucune (tests)", "none (tests)"),
 )
 
 /** Ce qu'en dit la liste : relevée quand, ses non-lus, ses brouillons ; ou sa dernière erreur. */
 fun boxStatusLine(b: MailBox, now: Long): String {
-    val polled = if (b.lastPoll > 0) "relevée ${ago(b.lastPoll, now)}" else "pas encore relevée"
+    val polled = if (b.lastPoll > 0) either("relevée ${ago(b.lastPoll, now)}", "checked ${ago(b.lastPoll, now)}") else either("pas encore relevée", "not checked yet")
     if (b.error.isNotBlank()) {
-        return "${if (b.lastPoll > 0) "dernier relevé ${ago(b.lastPoll, now)}" else "pas encore relevée"} : ${b.error}"
+        return either("${if (b.lastPoll > 0) "dernier relevé ${ago(b.lastPoll, now)}" else "pas encore relevée"} : ${b.error}", "${if (b.lastPoll > 0) "last checked ${ago(b.lastPoll, now)}" else "not checked yet"}: ${b.error}")
     }
     val parts = mutableListOf(polled)
     val unseen = unseenOf(b)
-    if (unseen > 0) parts += "$unseen non lu${if (unseen > 1) "s" else ""}"
-    if (b.draftsWaiting > 0) parts += "${b.draftsWaiting} brouillon${if (b.draftsWaiting > 1) "s" else ""} d'elle à relire"
+    if (unseen > 0) parts += either("$unseen non lu${if (unseen > 1) "s" else ""}", "$unseen unread")
+    if (b.draftsWaiting > 0) parts += either("${b.draftsWaiting} brouillon${if (b.draftsWaiting > 1) "s" else ""} d'elle à relire", "${b.draftsWaiting} draft${if (b.draftsWaiting != 1) "s" else ""} from her to review")
     return parts.joinToString(" · ")
 }
 
 /** Une boîte qu'on te partage, en une phrase : ce que son niveau t'ouvre. */
 fun sharedBoxSentence(b: MailBox): String {
-    val owner = b.ownerName.ifBlank { "Son propriétaire" }
+    val owner = b.ownerName.ifBlank { either("Son propriétaire", "Its owner") }
     return when (b.level) {
-        Levels.PREPARE -> "$owner te l'a ouverte en lecture et préparation : tu la lis dans Mail, et Mika peut t'y préparer des réponses que $owner approuve."
-        Levels.USE -> "$owner te l'a ouverte pour t'en servir : Mika s'en sert pour toi, en tête-à-tête, comme pour $owner."
-        else -> "$owner te l'a ouverte en lecture : tu la lis dans Mail ; tu ne peux ni répondre ni ranger."
+        Levels.PREPARE -> either("$owner te l'a ouverte en lecture et préparation : tu la lis dans Mail, et Mika peut t'y préparer des réponses que $owner approuve.", "$owner opened it to you for reading and drafting: you read it in Mail, and Mika can draft replies for you there, which $owner approves.")
+        Levels.USE -> either("$owner te l'a ouverte pour t'en servir : Mika s'en sert pour toi, en tête-à-tête, comme pour $owner.", "$owner opened it to you to use: Mika uses it for you, one-to-one, as she does for $owner.")
+        else -> either("$owner te l'a ouverte en lecture : tu la lis dans Mail ; tu ne peux ni répondre ni ranger.", "$owner opened it to you for reading: you read it in Mail; you can't reply or file.")
     }
 }
 
 /** Le nom d'une boîte partagée : « Boîte de Léa ». */
 fun sharedBoxTitle(b: MailBox): String =
-    if (b.ownerName.isNotBlank()) "Boîte ${ofName(firstName(b.ownerName))}" else b.name.ifBlank { b.key }
+    if (b.ownerName.isNotBlank()) either("Boîte ${ofName(firstName(b.ownerName))}", "${ofName(firstName(b.ownerName))} mailbox") else b.name.ifBlank { b.key }
 
 /** Les fournisseurs d'« Ajouter une boîte ». */
 enum class Provider(val title: String, val description: String) {
-    MICROSOFT("Microsoft", "Outlook.com, Hotmail, Live : tu te connectes chez Microsoft, par un code"),
-    DAVMAIL("Exchange pro", "Ta boîte de travail par la passerelle DavMail (O365Graph) sur la machine de Mika"),
-    GMAIL("Gmail", "Avec un mot de passe d'application"),
-    IMAP("Autre", "N'importe quelle boîte IMAP et SMTP, par mot de passe"),
+    MICROSOFT("Microsoft", either("Outlook.com, Hotmail, Live : tu te connectes chez Microsoft, par un code", "Outlook.com, Hotmail, Live: you sign in at Microsoft, with a code")),
+    DAVMAIL(either("Exchange pro", "Work Exchange"), either("Ta boîte de travail par la passerelle DavMail (O365Graph) sur la machine de Mika", "Your work mailbox through the DavMail gateway (O365Graph) on Mika's machine")),
+    GMAIL("Gmail", either("Avec un mot de passe d'application", "With an app password")),
+    IMAP(either("Autre", "Other"), either("N'importe quelle boîte IMAP et SMTP, par mot de passe", "Any IMAP and SMTP mailbox, with a password")),
 }
 
 /** Ce qu'on peut proposer : la passerelle DavMail vit sur la machine de Mika, qu'une personne qui n'est pas opératrice
@@ -156,7 +157,7 @@ data class NewBox(
 /** Ce qu'il manque ou ne va pas avant d'envoyer une boîte nouvelle, par champ. */
 fun newBoxProblems(p: Provider, typed: NewBox): Map<String, String> {
     val out = linkedMapOf<String, String>()
-    if (typed.address.isBlank()) out["address"] = "son adresse"
+    if (typed.address.isBlank()) out["address"] = either("son adresse", "its address")
     if (p != Provider.MICROSOFT) {
         out += rangeProblems(mapOf("imap_port" to typed.imapPort.trim(), "smtp_port" to typed.smtpPort.trim()).filterValues { it.isNotEmpty() })
     }
@@ -223,9 +224,9 @@ fun boxChanges(before: BoxValues, after: BoxValues, password: String = "", smtpP
 
 /** Les bornes que le serveur ne vérifie pas d'avance : un port, la fenêtre de relève. */
 private val RANGES = mapOf(
-    "imap_port" to Triple(1, 65_535, "un port entre 1 et 65535"),
-    "smtp_port" to Triple(1, 65_535, "un port entre 1 et 65535"),
-    "since_days" to Triple(1, 60, "entre 1 et 60 jours"),
+    "imap_port" to Triple(1, 65_535, either("un port entre 1 et 65535", "a port between 1 and 65535")),
+    "smtp_port" to Triple(1, 65_535, either("un port entre 1 et 65535", "a port between 1 and 65535")),
+    "since_days" to Triple(1, 60, either("entre 1 et 60 jours", "between 1 and 60 days")),
 )
 
 /** Ce qui sort de ses bornes, par champ ; [values] : la valeur telle que tapée. */
@@ -263,23 +264,23 @@ fun secretsToRetype(changes: JsonObject, kept: BoxSecrets, auth: String, imapHos
         val outgoing = (if (secret == "password") kept.password else kept.smtpPassword) ||
             (secret == "smtp_password" && kept.password && !changes.containsKey("password"))
         if (!outgoing || CONNECTION.getValue(secret).none { changes.containsKey(it) }) continue
-        out[secret] = "à redonner : la connexion a changé, il ne part pas vers un autre serveur"
+        out[secret] = either("à redonner : la connexion a changé, il ne part pas vers un autre serveur", "enter it again: the connection has changed, it won't go to another server")
     }
     return out
 }
 
 /** Les noms des champs d'une boîte, tels que le formulaire les montre. */
 val BOX_LABELS: Map<String, String> = mapOf(
-    "label" to "Nom court", "address" to "Adresse", "enabled" to "Active", "auth" to "Connexion",
-    "imap_host" to "Serveur IMAP", "imap_port" to "Port IMAP", "imap_ssl" to "SSL", "user" to "Utilisateur",
-    "password" to "Mot de passe", "folders" to "Dossiers relevés", "sync_all" to "Synchroniser tous les dossiers",
-    "keep_all" to "Tout garder en local",
-    "since_days" to "Fenêtre de relève", "triage_instructions" to "Consignes de tri",
-    "oauth_client_id" to "Application Microsoft", "oauth_tenant" to "Annuaire Microsoft",
-    "smtp_host" to "Serveur SMTP", "smtp_port" to "Port SMTP", "smtp_security" to "Sécurité SMTP",
-    "smtp_user" to "Utilisateur SMTP", "smtp_password" to "Mot de passe SMTP", "save_sent" to "Copier les envois",
-    "voice" to "Elle écrit", "display_name" to "Ton nom", "sender_name" to "Son nom d'expéditrice", "tone" to "Son ton",
-    "instructions" to "Consignes", "signature" to "Signature",
+    "label" to either("Nom court", "Short name"), "address" to either("Adresse", "Address"), "enabled" to "Active", "auth" to either("Connexion", "Sign-in"),
+    "imap_host" to either("Serveur IMAP", "IMAP server"), "imap_port" to either("Port IMAP", "IMAP port"), "imap_ssl" to "SSL", "user" to either("Utilisateur", "Username"),
+    "password" to either("Mot de passe", "Password"), "folders" to either("Dossiers relevés", "Checked folders"), "sync_all" to either("Synchroniser tous les dossiers", "Sync all folders"),
+    "keep_all" to either("Tout garder en local", "Keep everything locally"),
+    "since_days" to either("Fenêtre de relève", "Check window"), "triage_instructions" to either("Consignes de tri", "Triage instructions"),
+    "oauth_client_id" to either("Application Microsoft", "Microsoft application"), "oauth_tenant" to either("Annuaire Microsoft", "Microsoft directory"),
+    "smtp_host" to either("Serveur SMTP", "SMTP server"), "smtp_port" to either("Port SMTP", "SMTP port"), "smtp_security" to either("Sécurité SMTP", "SMTP security"),
+    "smtp_user" to either("Utilisateur SMTP", "SMTP username"), "smtp_password" to either("Mot de passe SMTP", "SMTP password"), "save_sent" to either("Copier les envois", "Copy sent mail"),
+    "voice" to either("Elle écrit", "She writes"), "display_name" to either("Ton nom", "Your name"), "sender_name" to either("Son nom d'expéditrice", "Her sender name"), "tone" to either("Son ton", "Her tone"),
+    "instructions" to either("Consignes", "Instructions"), "signature" to "Signature",
 )
 
 /** Les champs que le formulaire d'une boîte montre pour ces valeurs (certains ne valent que pour un choix). */

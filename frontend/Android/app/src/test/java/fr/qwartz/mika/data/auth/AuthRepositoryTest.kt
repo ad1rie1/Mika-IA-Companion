@@ -50,6 +50,10 @@ class AuthRepositoryTest {
 
     /** Ce que la session fait ailleurs ; [gate] retient la coupure de la connexion, le temps d'annuler l'appelant. */
     private class FakeHooks : SessionHooks {
+        val languages = mutableListOf<String?>()
+        override suspend fun language(said: String?) {
+            languages += said
+        }
         @Volatile var gate: CompletableDeferred<Unit>? = null
         val entered = CompletableDeferred<Unit>()
         @Volatile var wiped = 0
@@ -115,6 +119,20 @@ class AuthRepositoryTest {
         server.enqueue(json(200, """{"authenticated":true,"username":"adrien","person_id":"p-1"}"""))
         assertEquals(AuthRepository.LoginResult.Success, repo.loginWithToken(server.url("/").toString(), "mw_telephone"))
         assertNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+    }
+
+    @Test fun `la langue de l'installation s'apprend à la connexion et à chaque ouverture`() = runBlocking {
+        server.enqueue(json(200, """{"token":"mw_telephone","token_id":4,"client":"mobile","username":"adrien","person_id":"p-1","language":"en"}"""))
+        assertEquals(AuthRepository.LoginResult.Success, repo.login(server.url("/").toString(), "adrien", "secret"))
+        assertEquals(listOf<String?>("en"), hooks.languages)
+        server.enqueue(json(200, """{"authenticated":true,"username":"adrien","person_id":"p-1","language":"fr"}"""))
+        repo.readLanguage()
+        // un serveur d'avant ne la dit pas ; un serveur qui ne répond pas n'apprend rien
+        server.enqueue(json(200, """{"authenticated":true,"username":"adrien","person_id":"p-1"}"""))
+        repo.readLanguage()
+        server.enqueue(json(503, """{"error":"arrêt en cours"}"""))
+        repo.readLanguage()
+        assertEquals(listOf("en", "fr", null), hooks.languages)
     }
 
     @Test fun `une déconnexion commencée va au bout, même si la portée qui l'a lancée est annulée`() = runBlocking {

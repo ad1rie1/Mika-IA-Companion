@@ -1,6 +1,7 @@
 package fr.qwartz.mika.data.moi.servers
 
 import fr.qwartz.mika.core.MikaJson
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.auth.Credentials
 import fr.qwartz.mika.data.moi.MoiError
 import kotlinx.coroutines.CoroutineScope
@@ -233,7 +234,7 @@ class TerminalSession internal constructor(
     private var ending = false
 
     internal fun start(cols: Int, rows: Int) {
-        log.add(ServersWords.sysLine("Connexion à ${name.ifBlank { key }}…"))
+        log.add(ServersWords.sysLine(either("Connexion à ${name.ifBlank { key }}…", "Connecting to ${name.ifBlank { key }}…")))
         scope.launch {
             val (c, r) = ServersWords.boundedSize(cols, rows)
             this@TerminalSession.cols = c
@@ -269,19 +270,19 @@ class TerminalSession internal constructor(
                 val changed = f.state == HostKeyStates.CHANGED
                 log.add(
                     ServersWords.sysLine(
-                        if (changed) "La clé d'hôte de cette machine a changé depuis celle que tu avais confirmée."
-                        else "La clé d'hôte de cette machine est inconnue du serveur : c'est la première connexion.",
+                        if (changed) either("La clé d'hôte de cette machine a changé depuis celle que tu avais confirmée.", "This machine's host key has changed since the one you confirmed.")
+                        else either("La clé d'hôte de cette machine est inconnue du serveur : c'est la première connexion.", "This machine's host key is unknown to the server: this is the first connection."),
                         if (changed) ServersWords.SysTone.BAD else ServersWords.SysTone.SYS,
                     ),
                 )
                 log.add("${ServersWords.clean(f.algorithm)} key fingerprint is \u001b[33m${ServersWords.clean(f.fingerprint)}\u001b[0m.\r\n")
-                val owner = ServersWords.clean(f.owner.name).ifBlank { "son propriétaire" }
-                log.add(ServersWords.sysLine(if (f.canConfirm) "En attente de ta confirmation…" else "Seul·e $owner, son propriétaire, peut la confirmer."))
+                val owner = ServersWords.clean(f.owner.name).ifBlank { either("son propriétaire", "its owner") }
+                log.add(ServersWords.sysLine(if (f.canConfirm) either("En attente de ta confirmation…", "Waiting for your confirmation…") else either("Seul·e $owner, son propriétaire, peut la confirmer.", "Only $owner, its owner, can confirm it.")))
                 _state.update { it.copy(phase = TerminalPhase.HOST_KEY, hostKey = f) }
             }
             is TerminalIn.Ready -> {
-                val via = f.via?.let { "par rebond via ${ServersWords.clean(it.name)}" } ?: "par le serveur"
-                log.add(ServersWords.sysLine("Connecté $via · clé d'hôte vérifiée · compte ${ServersWords.clean(f.account.user)}"))
+                val via = f.via?.let { either("par rebond via ${ServersWords.clean(it.name)}", "via ${ServersWords.clean(it.name)} as jump host") } ?: either("par le serveur", "through the server")
+                log.add(ServersWords.sysLine(either("Connecté $via · clé d'hôte vérifiée · compte ${ServersWords.clean(f.account.user)}", "Connected $via · host key verified · account ${ServersWords.clean(f.account.user)}")))
                 _state.update { it.copy(phase = TerminalPhase.READY, ready = f, readyAt = clock(), mika = f.mika, hostKey = null) }
                 socket?.send(TerminalOut.entries())
                 socket?.send(TerminalOut.resize(cols, rows))
@@ -296,12 +297,12 @@ class TerminalSession internal constructor(
             is TerminalIn.Mika -> _state.update { it.copy(mika = MikaOnSession(f.level, f.levelLabel, f.cut)) }
             is TerminalIn.Error -> {
                 if (_state.value.phase == TerminalPhase.READY) _notices.tryEmit(TerminalNotice.Error(ServersWords.clean(f.message)))
-                else fail(ServersWords.clean(f.message).ifBlank { "Le serveur n'a pas ouvert le terminal." }, f.code)
+                else fail(ServersWords.clean(f.message).ifBlank { either("Le serveur n'a pas ouvert le terminal.", "The server didn't open the terminal.") }, f.code)
             }
             is TerminalIn.Closed -> {
-                val by = f.by?.let { " (par ${ServersWords.clean(it.name)})" }.orEmpty()
+                val by = f.by?.let { either(" (par ${ServersWords.clean(it.name)})", " (by ${ServersWords.clean(it.name)})") }.orEmpty()
                 val exit = f.exitStatus?.let { " · code $it" }.orEmpty()
-                log.add("\r\n" + ServersWords.sysLine("Session fermée : ${ServersWords.clean(f.reason)}$by$exit"))
+                log.add("\r\n" + ServersWords.sysLine(either("Session fermée : ${ServersWords.clean(f.reason)}$by$exit", "Session closed: ${ServersWords.clean(f.reason)}$by$exit")))
                 _state.update { it.copy(phase = TerminalPhase.CLOSED, closed = f) }
             }
         }
@@ -321,7 +322,7 @@ class TerminalSession internal constructor(
             // fermé d'ici (« Annuler » devant la clé d'hôte, « Fermer la session ») : rien à expliquer
             ending -> _state.update { it.copy(phase = TerminalPhase.CLOSED, closed = it.closed ?: TerminalIn.Closed(reason = CLOSED_HERE), hostKey = null) }
             s.phase == TerminalPhase.READY -> {
-                log.add("\r\n" + ServersWords.sysLine("La connexion au serveur est tombée : la session s'est fermée.", ServersWords.SysTone.WARN))
+                log.add("\r\n" + ServersWords.sysLine(either("La connexion au serveur est tombée : la session s'est fermée.", "The connection to the server dropped: the session closed."), ServersWords.SysTone.WARN))
                 _state.update { it.copy(phase = TerminalPhase.CLOSED, closed = it.closed ?: TerminalIn.Closed(reason = DROPPED)) }
             }
             else -> fail(ServersWords.goneWords(code, status == 403 && reason == INSECURE), reason)
@@ -353,7 +354,7 @@ class TerminalSession internal constructor(
             val hk = _state.value.hostKey ?: return@launch
             if (!hk.canConfirm) return@launch
             socket?.send(TerminalOut.hostKey(machine, hk.fingerprint)) ?: return@launch
-            log.add(ServersWords.sysLine("Clé d'hôte confirmée par toi : gardée pour les prochaines connexions."))
+            log.add(ServersWords.sysLine(either("Clé d'hôte confirmée par toi : gardée pour les prochaines connexions.", "Host key confirmed by you: kept for future connections.")))
             _state.update { it.copy(phase = TerminalPhase.CONNECTING, hostKey = null) }
             _notices.tryEmit(TerminalNotice.HostKeyConfirmed)
         }
@@ -395,7 +396,7 @@ class TerminalSession internal constructor(
             ending = true
             s?.send(TerminalOut.close())
             s?.close(1000, "")
-            log.add("\r\n" + ServersWords.sysLine("Session fermée : $reason", ServersWords.SysTone.WARN))
+            log.add("\r\n" + ServersWords.sysLine(either("Session fermée : $reason", "Session closed: $reason"), ServersWords.SysTone.WARN))
             _state.update { it.copy(phase = TerminalPhase.CLOSED, closed = TerminalIn.Closed(reason = reason), hostKey = null) }
         }
     }
@@ -404,8 +405,8 @@ class TerminalSession internal constructor(
         const val INSECURE = "insecure_transport"
         /** Après `close`, le temps laissé au serveur pour le dire avant de fermer la socket. */
         const val CLOSE_GRACE_MS = 1_500L
-        const val CLOSED_HERE = "terminal fermé"
-        const val DROPPED = "la connexion au serveur est tombée"
+        val CLOSED_HERE = either("terminal fermé", "terminal closed")
+        val DROPPED = either("la connexion au serveur est tombée", "the connection to the server was lost")
     }
 }
 
@@ -482,7 +483,7 @@ class Terminals(
         const val MAX = 8
         /** Un passage par une autre app (copier une commande, un code) ne coupe rien ; au-delà, tout se ferme. */
         const val BACKGROUND_GRACE_MS = 120_000L
-        const val BACKGROUND = "l'app est restée en arrière-plan"
-        const val SIGNED_OUT = "compte déconnecté"
+        val BACKGROUND = either("l'app est restée en arrière-plan", "the app stayed in the background")
+        val SIGNED_OUT = either("compte déconnecté", "account signed out")
     }
 }

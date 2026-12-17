@@ -1,9 +1,11 @@
 package fr.qwartz.mika.data.files
 
+import fr.qwartz.mika.core.Language
+import fr.qwartz.mika.core.either
+import fr.qwartz.mika.core.octets
 import fr.qwartz.mika.data.net.ChatFrameWriter
 import fr.qwartz.mika.data.net.MikaProtocol
 import java.text.NumberFormat
-import java.util.Locale
 
 /**
  * Ce qu'on peut joindre, et ce qu'on dit de ce qui ne passe pas — avant que rien ne quitte le
@@ -38,38 +40,38 @@ object AttachmentPolicy {
 
     /** « 2 fichiers ignorés : maximum 5 pièces jointes. » */
     fun tooMany(dropped: Int): String = if (dropped > 1) {
-        "$dropped fichiers ignorés : maximum ${MikaProtocol.MAX_ATTACHMENTS} pièces jointes."
+        either("$dropped fichiers ignorés : maximum ${MikaProtocol.MAX_ATTACHMENTS} pièces jointes.", "$dropped files ignored: ${MikaProtocol.MAX_ATTACHMENTS} attachments at most.")
     } else {
-        "1 fichier ignoré : maximum ${MikaProtocol.MAX_ATTACHMENTS} pièces jointes."
+        either("1 fichier ignoré : maximum ${MikaProtocol.MAX_ATTACHMENTS} pièces jointes.", "1 file ignored: ${MikaProtocol.MAX_ATTACHMENTS} attachments at most.")
     }
 
     /** « photo.jpg ignoré : 7,2 Mo (maximum 5 Mo). » */
     fun tooLarge(name: String, size: Long): String =
-        "$name ignoré : ${formatSize(size)} (maximum ${formatSize(MikaProtocol.MAX_FILE_BYTES)})."
+        either("$name ignoré : ${formatSize(size)} (maximum ${formatSize(MikaProtocol.MAX_FILE_BYTES)}).", "$name ignored: ${formatSize(size)} (${formatSize(MikaProtocol.MAX_FILE_BYTES)} at most).")
 
-    fun unreadable(name: String): String = "$name illisible : non joint."
+    fun unreadable(name: String): String = either("$name illisible : non joint.", "$name unreadable: not attached.")
 
     /** Une photo réduite pour passer : on le dit, la personne n'enverra pas l'original. */
     fun reduced(name: String, toFitMessage: Boolean): String =
-        if (toFitMessage) "$name réduite pour tenir dans un seul message." else "$name réduite pour tenir sous 5 Mo."
+        if (toFitMessage) either("$name réduite pour tenir dans un seul message.", "$name reduced to fit in a single message.") else either("$name réduite pour tenir sous 5 Mo.", "$name reduced to stay under 5 MB.")
 
     /** « 312 o », « 12 Ko », « 7,2 Mo » : la taille d'une pièce jointe, sous sa puce. */
     fun humanSize(bytes: Long): String = when {
-        bytes < 1024 -> "$bytes o"
-        bytes < 1024 * 1024 -> "${(bytes + 512) / 1024} Ko"
+        bytes < 1024 -> octets(bytes)
+        bytes < 1024 * 1024 -> either("${(bytes + 512) / 1024} Ko", "${(bytes + 512) / 1024} KB")
         else -> formatSize(bytes)
     }
 
-    const val TOO_HEAVY = "Trop lourd pour un seul message (11 Mo de fichiers au plus) : envoie le reste à part."
+    val TOO_HEAVY = either("Trop lourd pour un seul message (11 Mo de fichiers au plus) : envoie le reste à part.", "Too big for a single message (11 MB of files at most): send the rest separately.")
 
     /** Pourquoi ce message ne peut pas partir tel quel, ou `null` s'il le peut. */
     fun checkSend(text: String, files: List<StagedFile>): String? {
-        if (text.isEmpty() && files.isEmpty()) return "Message vide."
+        if (text.isEmpty() && files.isEmpty()) return either("Message vide.", "Empty message.")
         if (text.length > MikaProtocol.MAX_MESSAGE_CHARS) {
-            return "Message trop long : ${MikaProtocol.MAX_MESSAGE_CHARS} caractères au plus."
+            return either("Message trop long : ${MikaProtocol.MAX_MESSAGE_CHARS} caractères au plus.", "Message too long: ${MikaProtocol.MAX_MESSAGE_CHARS} characters at most.")
         }
         if (files.size > MikaProtocol.MAX_ATTACHMENTS) {
-            return "${MikaProtocol.MAX_ATTACHMENTS} pièces jointes au plus."
+            return either("${MikaProtocol.MAX_ATTACHMENTS} pièces jointes au plus.", "${MikaProtocol.MAX_ATTACHMENTS} attachments at most.")
         }
         files.firstOrNull { it.size > MikaProtocol.MAX_FILE_BYTES }?.let { return tooLarge(it.name, it.size) }
         val total = files.sumOf { it.size }
@@ -80,8 +82,8 @@ object AttachmentPolicy {
 
     /** « 7,2 Mo » — un refus qui donne la taille dit du même coup pourquoi. */
     fun formatSize(bytes: Long): String {
-        val format = NumberFormat.getNumberInstance(Locale.FRANCE).apply { maximumFractionDigits = 1 }
-        return "${format.format(bytes / (1024.0 * 1024.0))} Mo"
+        val format = NumberFormat.getNumberInstance(Language.locale).apply { maximumFractionDigits = 1 }
+        return either("${format.format(bytes / (1024.0 * 1024.0))} Mo", "${format.format(bytes / (1024.0 * 1024.0))} MB")
     }
 
     /** La sorte d'une pièce jointe, d'après son type (`protocol.py::Attachment.kind`). */

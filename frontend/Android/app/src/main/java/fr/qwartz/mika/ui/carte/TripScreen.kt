@@ -65,6 +65,7 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.files.ComposerDraft
 import fr.qwartz.mika.data.moi.MoiError
 import fr.qwartz.mika.data.moi.Tone
@@ -263,9 +264,9 @@ private fun TripBody(
         ) {
             if (route != null && route.distanceM > 0) Tag(km(route.distanceM), Tone.NEUTRAL)
             if (route != null && route.durationS > 0) Tag(stringResource(R.string.carte_trip_driving, duration(route.durationS)), Tone.NEUTRAL)
-            if (route == null || route.distanceM <= 0) Tag(plural(trip.days.size.toLong(), "jour"), Tone.NEUTRAL)
+            if (route == null || route.distanceM <= 0) Tag(plural(trip.days.size.toLong(), either("jour", "day")), Tone.NEUTRAL)
             val hers = hersCount(trip)
-            if (hers > 0) Tag(plural(hers.toLong(), "arrêt de Mika", "arrêts de Mika"), Tone.MIKA)
+            if (hers > 0) Tag(plural(hers.toLong(), either("arrêt de Mika", "stop from Mika"), either("arrêts de Mika", "stops from Mika")), Tone.MIKA)
             else if (trip.mika) Tag(stringResource(R.string.carte_trip_with_mika), Tone.MIKA)
             Spacer(Modifier.weight(1f))
             if (stopCount(trip) >= 2) {

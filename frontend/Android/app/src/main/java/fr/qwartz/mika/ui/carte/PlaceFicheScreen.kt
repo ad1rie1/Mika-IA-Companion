@@ -56,6 +56,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.files.ComposerDraft
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.Tone
@@ -345,7 +346,7 @@ private fun PlaceFicheBody(
     val load = vm.load
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 32.dp)) {
         item("band") {
-            val title = stringResource(R.string.fiche_where_is, place.name.ifBlank { "ce lieu" })
+            val title = stringResource(R.string.fiche_where_is, place.name.ifBlank { either("ce lieu", "this place") })
             PhotoBand(graph, ficheScene(place.lat, place.lon, here, hers), title, photos, outside, onPhoto)
         }
         item("head") {

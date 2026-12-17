@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fr.qwartz.mika.R
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.MoiError
 import fr.qwartz.mika.data.moi.carte.ADDRESS_WAIT_MS
@@ -276,7 +277,7 @@ internal fun AddToTripSheet(
                     SheetRow(
                         icon = R.drawable.ic_m_flag,
                         title = t.title.ifBlank { stringResource(R.string.carte_untitled) },
-                        sub = listOfNotNull(tripSpan(t.start, t.days, now).ifBlank { null }, said?.let { "jour $it" }).joinToString(" · "),
+                        sub = listOfNotNull(tripSpan(t.start, t.days, now).ifBlank { null }, said?.let { either("jour $it", "day $it") }).joinToString(" · "),
                         enabled = busy == null,
                     ) {
                         val key = keys.getOrPut(t.id) { MoiApi.newKey() }

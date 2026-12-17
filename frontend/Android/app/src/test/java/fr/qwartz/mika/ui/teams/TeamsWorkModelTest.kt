@@ -5,7 +5,6 @@ import fr.qwartz.mika.data.moi.MoiError
 import fr.qwartz.mika.data.moi.LiveSignal
 import fr.qwartz.mika.data.moi.Work
 import fr.qwartz.mika.data.moi.WorkSteps
-import fr.qwartz.mika.data.moi.teams.ALREADY_ASKED
 import fr.qwartz.mika.data.moi.teams.ConversationThread
 import fr.qwartz.mika.data.moi.teams.Kinds
 import fr.qwartz.mika.data.moi.teams.ReplyStates
@@ -85,10 +84,10 @@ class TeamsWorkModelTest {
     @Test fun `déjà demandée, ou une réponse en chemin - ce que dit le serveur se dit tel quel`() = runTest {
         open()
         advanceUntilIdle()
-        api.prefillResult = MoiApi.Result.Ok(TeamsDone(ok = true, message = ALREADY_ASKED, asked = true))
+        api.prefillResult = MoiApi.Result.Ok(TeamsDone(ok = true, message = "Elle y travaille déjà.", asked = true, already = true))
         prefill()
         advanceUntilIdle()
-        assertEquals(ALREADY_ASKED, vm.said.next())
+        assertEquals("Elle y travaille déjà.", vm.said.next())
         api.prefillResult = MoiApi.Result.Ok(TeamsDone(ok = true, message = "Une réponse est déjà en chemin.", draft = "r1"))
         prefill()
         advanceUntilIdle()

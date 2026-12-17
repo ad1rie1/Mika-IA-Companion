@@ -135,6 +135,11 @@ par le Keystore, qui vaut jusqu'à ce que tu te déconnectes ou qu'on le révoqu
 - **Ce qui fait sortir des données du téléphone est coupé par défaut** (« Lui dire où je suis », « Lui montrer mes
   messages ») et revient à zéro à la déconnexion : un autre compte n'en hérite jamais.
 - **Rien ne se relit à intervalles** : ce qui change est poussé par le direct (`docs/direct.md`, `TimedLoopsTest`).
+- **Deux langues, celle du serveur** (ADR 0381) : `MIKA_LANGUAGE` décide, jamais le téléphone (`Language.kt`). Un texte
+  neuf s'écrit en français dans `values/` et en anglais dans `values-en/`, ou dans le Kotlin par
+  `either("Réessayer", "Try again")` ; `TranslationsTest` refuse l'un sans l'autre. Un pluriel s'accorde par `many(n)`, un
+  nombre par `thousands` et `decimal`, une citation par `quoted`. Un mot du serveur se compare par son code, jamais par
+  sa traduction.
 - **Pas de son** : ni messages vocaux, ni lecture à voix haute ; l'app ne lit ni `speak` ni `voice_profile`, et ôte du
   texte affiché les jetons de voix (`ChatSync`) ; la bouche de Mika en 3D suit le texte (`docs/mika-dans-le-chat.md`).
 - **Les couches** : `core`, `data` et `service` ne voient jamais les écrans (`LayersTest`). Le fil, la socket et la
@@ -151,13 +156,13 @@ Les paquets, sous `app/src/main/java/fr/qwartz/mika/` :
 
 | Paquet | Ce qu'il tient |
 |---|---|
-| `core` | le graphe de l'app (`AppGraph`), les horloges, le premier plan (`AppForeground`), le réseau, la localisation, les cibles des notifications (`DeepLinks`) |
+| `core` | le graphe de l'app (`AppGraph`), la langue (`Language`, `DateNames`), les horloges, le premier plan (`AppForeground`), le réseau, la localisation, les cibles des notifications (`DeepLinks`) |
 | `data/net` | la socket du chat (`MikaSocket`), les trames (`FrameCodec`, `Topics`), l'adresse du serveur |
 | `data/db` | Room : les messages, la file d'envoi, les petites valeurs |
 | `data/chat` | le fil (`ChatSync`, `ChatEngine`, `ChatRepository`), les fils de travail (`Strands`) |
 | `data/approvals` | les cartes d'accord et leurs règles |
 | `data/mind` | l'état de Mika, ses libellés, sa ligne d'état |
-| `data/auth` | le jeton chiffré, la connexion, ses erreurs en français |
+| `data/auth` | le jeton chiffré, la connexion, ses erreurs en mots |
 | `data/files` | les pièces jointes, leur réduction, le brouillon, les partages reçus, les fichiers de Mika |
 | `data/location` | « Lui dire où je suis » : ce qui part, le nom du lieu |
 | `data/phone` | « Lui montrer mes messages » : le tri, les clés opaques, la file, les réponses proposées |
@@ -182,7 +187,7 @@ Et autour :
 | `app/src/debug/` | les studios (Mika sans serveur ni compte) |
 | `app/src/test/`, `app/src/androidTest/` | les tests JVM, les tests instrumentés |
 | `app/src/main/assets/` | le style de la carte (`carte/`), l'émulateur du terminal (`terminal/`, xterm.js) ; le modèle 3D et les portraits (non versionnés) |
-| `app/src/main/res/` | les mots (`values/strings.xml`), les icônes (`drawable/ic_m_*.xml`) |
+| `app/src/main/res/` | les mots (`values/`, et en anglais `values-en/`), les icônes (`drawable/ic_m_*.xml`) |
 | `app/schemas/` | les schémas de la base Room |
 | `tools/` | `vrm_mobile.py` (le modèle 3D), `carte_style.mjs` (le style de la carte), `icones.py` (les icônes), `kit_exemples.py` (les écrans de la vitrine des apps, tels que le serveur les rend), `xterm.py` (l'émulateur du terminal, copié du web) |
 | `maquette/` | la maquette validée |

@@ -48,12 +48,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import fr.qwartz.mika.R
+import fr.qwartz.mika.core.Language
 import fr.qwartz.mika.data.files.AttachmentPolicy
 import fr.qwartz.mika.data.files.StagedFile
 import fr.qwartz.mika.data.net.MikaProtocol
 import java.io.File
 import java.text.NumberFormat
-import java.util.Locale
 
 /**
  * La barre de saisie : ce qu'il faut dire des fichiers (refus, réductions), les puces des pièces
@@ -77,7 +77,7 @@ internal fun Composer(
     onPro: (Boolean) -> Unit = {},
 ) {
     val count = input.length
-    val format = remember { NumberFormat.getIntegerInstance(Locale.FRANCE) }
+    val format = remember { NumberFormat.getIntegerInstance(Language.locale) }
     Surface(tonalElevation = 2.dp) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 8.dp, vertical = 6.dp),

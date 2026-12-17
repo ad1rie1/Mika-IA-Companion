@@ -1,6 +1,7 @@
 package fr.qwartz.mika.data.moi.projects
 
 import fr.qwartz.mika.core.MikaJson
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.MoiError
 import fr.qwartz.mika.data.moi.decode
@@ -308,9 +309,9 @@ open class ProjectsApi(private val api: MoiApi, private val uploads: MoiApi = ap
             MoiApi.Result.Failed(MoiError(-1, UNREADABLE))
         }
 
-        private const val UNREADABLE = "La réponse du serveur ne se lit pas : mets l'application à jour."
+        private val UNREADABLE = either("La réponse du serveur ne se lit pas : mets l'application à jour.", "The server's reply can't be read: update the app.")
         /** Ce qu'on dit d'un geste qui n'en est pas un : sans route, ou la fusion hors de sa confirmation. */
-        const val NOT_A_GESTURE = "Ce geste ne part pas d'ici."
+        val NOT_A_GESTURE = either("Ce geste ne part pas d'ici.", "This can't be done from here.")
     }
 }
 

@@ -1,5 +1,10 @@
 package fr.qwartz.mika.data.moi.projects
 
+import fr.qwartz.mika.core.DateNames
+import fr.qwartz.mika.core.clauses
+import fr.qwartz.mika.core.either
+import fr.qwartz.mika.core.inSentence
+import fr.qwartz.mika.core.many
 import fr.qwartz.mika.data.moi.MoiDates
 import fr.qwartz.mika.data.moi.ofName
 import kotlinx.serialization.json.JsonArray
@@ -117,20 +122,20 @@ fun milestoneIcon(tone: StateTone): String = when (tone) {
 
 // ── Les mots ────────────────────────────────────────────────────────────
 
-fun plural(n: Int, one: String, many: String): String = "$n ${if (n > 1) many else one}"
+fun plural(n: Int, one: String, many: String): String = "$n ${if (many(n)) many else one}"
 
 /** Les objectifs terminés d'un projet, en mots : « 1 sur 3 terminé », « 2 sur 3 terminés ». */
-fun doneOf(done: Int, total: Int): String = "$done sur $total ${if (done > 1) "terminés" else "terminé"}"
+fun doneOf(done: Int, total: Int): String = either("$done sur $total ${if (done > 1) "terminés" else "terminé"}", "$done of $total finished")
 
 /** Pour qui est un projet, tel que le serveur le dit (`mine`, `hers`, `owner_name`). */
 fun forWhom(p: ProjectHead): String = when {
-    p.mine -> if (p.hers) "à Mika · tu t'en occupes" else "à toi"
+    p.mine -> if (p.hers) either("à Mika · tu t'en occupes", "Mika's · you look after it") else either("à toi", "yours")
     p.ownerName.isNotBlank() -> ofName(p.ownerName)
-    else -> "à quelqu'un d'autre"
+    else -> either("à quelqu'un d'autre", "someone else's")
 }
 
 /** Pour qui est un projet, et par qui il est mené (`led_by` : son nom à elle, servi avec le détail). */
-fun whose(p: ProjectHead, ledBy: String = ""): String = forWhom(p) + if (ledBy.isBlank()) "" else " · menée par $ledBy"
+fun whose(p: ProjectHead, ledBy: String = ""): String = forWhom(p) + if (ledBy.isBlank()) "" else either(" · menée par $ledBy", " · led by $ledBy")
 
 /** Un lien qu'on peut ouvrir : http ou https seulement (une adresse venue d'ailleurs ne devient jamais autre chose). */
 fun safeLink(url: String?): String = if (url != null && Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(url)) url else ""
@@ -138,13 +143,13 @@ fun safeLink(url: String?): String = if (url != null && Regex("^https?://", Rege
 /** Ce que dit un refus : son message, puis ce que disent ses champs (une raison exigée, un statut inconnu). */
 fun refusalWords(message: String, fields: Map<String, String> = emptyMap()): String {
     val more = fields.values.filter { it.isNotBlank() && it !in message }
-    return if (more.isEmpty()) message else "$message ${more.joinToString(" ; ")}"
+    return if (more.isEmpty()) message else "$message ${clauses(more)}"
 }
 
 /** Ce qui attend quelqu'un d'autre dans un projet, en une phrase : « 2 choses attendent quelqu'un d'autre (Léa). » */
 fun othersWaiting(theirs: List<Waiting>): String {
     val who = theirs.firstOrNull()?.waitsFor.orEmpty()
-    return plural(theirs.size, "chose attend", "choses attendent") + " quelqu'un d'autre" + (if (who.isBlank()) "" else " ($who)") + "."
+    return plural(theirs.size, either("chose attend", "thing is waiting"), either("choses attendent", "things are waiting")) + either(" quelqu'un d'autre", " for someone else") + (if (who.isBlank()) "" else " ($who)") + "."
 }
 
 /** Le plan d'un projet quand il attend quelque chose (proposé, à cadrer) : sa couleur et ses mots ; `null` sinon. */
@@ -163,12 +168,12 @@ fun nextWhen(next: NextPass, now: Long, zone: ZoneId = ZoneId.systemDefault()): 
 fun nextAbout(next: NextPass): String = listOf(next.sortLabel, next.objective?.text.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
 
 /** Qui a donné une consigne : « Ta consigne », « Consigne de Léa ». */
-fun instructionBy(c: Instruction): String = if (c.authorKind == "you") "Ta consigne" else "Consigne ${ofName(c.author)}".trim()
+fun instructionBy(c: Instruction): String = if (c.authorKind == "you") either("Ta consigne", "Your instruction") else either("Consigne ${ofName(c.author)}", "${ofName(c.author)} instruction").trim()
 
 // ── Les instants ────────────────────────────────────────────────────────
 
-private val DAYS = listOf("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
-private val MONTHS = listOf("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
+private val DAYS = DateNames.DAYS
+private val MONTHS = DateNames.MONTHS_SHORT
 
 private fun dayOf(ms: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
 
@@ -184,25 +189,26 @@ fun shortDate(ms: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): Strin
 fun since(ms: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
     if (ms <= 0) return ""
     val minutes = Math.floorDiv(now - ms, 60_000L)
-    if (minutes < 1) return "à l'instant"
-    if (minutes < 60) return "il y a $minutes min"
+    if (minutes < 1) return either("à l'instant", "just now")
+    if (minutes < 60) return either("il y a $minutes min", "$minutes min ago")
     val days = ChronoUnit.DAYS.between(dayOf(ms, zone), dayOf(now, zone))
     return when {
-        days <= 0 -> "il y a ${minutes / 60} h"
-        days == 1L -> "hier"
+        days <= 0 -> either("il y a ${minutes / 60} h", "${minutes / 60} h ago")
+        days == 1L -> either("hier", "yesterday")
         days < 7 -> DAYS[dayOf(ms, zone).dayOfWeek.value - 1]
         else -> shortDate(ms, now, zone)
     }
 }
 
-/** L'âge d'une ligne serrée : [since] sans « il y a ». */
-fun age(ms: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String = since(ms, now, zone).removePrefix("il y a ")
+/** L'âge d'une ligne serrée : [since] sans « il y a » (“ago”). */
+fun age(ms: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String = since(ms, now, zone).removePrefix("il y a ").removeSuffix(" ago")
 
 /** Un instant dit en entier : « aujourd'hui à 14:14 », « hier à 09:02 », « lundi 2 novembre à 18:40 ». */
 fun moment(ms: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
     if (ms <= 0) return ""
-    if (now >= ms && now - ms < 60_000) return "à l'instant"
-    return "${MoiDates.dayLabel(ms, now, zone).lowercase()} à ${MoiDates.clock(ms, zone)}"
+    if (now >= ms && now - ms < 60_000) return either("à l'instant", "just now")
+    val day = inSentence(MoiDates.dayLabel(ms, now, zone))
+    return either("$day à ${MoiDates.clock(ms, zone)}", "$day at ${MoiDates.clock(ms, zone)}")
 }
 
 // ── Une requête ─────────────────────────────────────────────────────────
@@ -813,7 +819,7 @@ object TicketPanes {
 fun stepNote(j: Journey, s: JourneyStep, handLabel: String): String = when (s.state) {
     "current" -> listOfNotNull(
         j.fineLabel.takeIf { it.isNotBlank() && !it.equals(s.label, ignoreCase = true) },
-        handLabel.takeIf { j.ended.isEmpty() && it.isNotBlank() }?.let { "la main est $it" },
+        handLabel.takeIf { j.ended.isEmpty() && it.isNotBlank() }?.let { either("la main est $it", "it's $it") },
     ).joinToString(" · ")
     "skipped" -> s.stateLabel
     else -> ""
@@ -837,7 +843,7 @@ private fun passageTone(p: Passage): StateTone = when {
  */
 fun storyRows(history: EntryHistory, around: List<Happening>): List<StoryRow> {
     val rows = history.items.map { p ->
-        val text = if (p.was.isNotEmpty()) "${p.statusLabel.replaceFirstChar { it.uppercase() }} — par ${p.author}" else "Ouvert par ${p.author} — ${p.statusLabel}"
+        val text = if (p.was.isNotEmpty()) either("${p.statusLabel.replaceFirstChar { it.uppercase() }} — par ${p.author}", "${p.statusLabel.replaceFirstChar { it.uppercase() }} — by ${p.author}") else either("Ouvert par ${p.author} — ${p.statusLabel}", "Opened by ${p.author} — ${p.statusLabel}")
         StoryRow(p.at, p.seq, passageTone(p), text, outside = p.outside)
     } + around.filter { it.kind != "ticket" && it.kind != "gesture" }.map { x ->
         StoryRow(x.at, x.seq, if (x.what == "merged") StateTone.DONE else null, x.title, sha = x.sha.take(7), outside = x.outside)
@@ -904,24 +910,24 @@ fun goalSegments(o: DiagramObjective): List<Segment> {
     return SEGMENT_ORDER.filter { (sums[it] ?: 0f) > 0f }.map { Segment(it, sums.getValue(it)) }
 }
 
-private fun runsWord(n: Int): String = plural(maxOf(1, n), "exécution", "exécutions")
+private fun runsWord(n: Int): String = plural(maxOf(1, n), either("exécution", "run"), either("exécutions", "runs"))
 
 /** Le mot au bout de la barre d'un jalon : quand il a été atteint, ce qu'il attend, ce qu'il a pris ; sinon son état servi. */
 fun milestoneWord(m: DiagramMilestone, now: Long, zone: ZoneId = ZoneId.systemDefault()): String = when {
-    m.status == "reached" -> if (m.reachedAt > 0) "atteint le ${shortDate(m.reachedAt, now, zone)}" else m.statusLabel
-    m.ready -> "à toi · attend ta validation"
+    m.status == "reached" -> if (m.reachedAt > 0) either("atteint le ${shortDate(m.reachedAt, now, zone)}", "reached on ${shortDate(m.reachedAt, now, zone)}") else m.statusLabel
+    m.ready -> either("à toi · attend ta validation", "yours · waiting for you to validate it")
     m.startedAt > 0 -> runsWord(m.runs)
     else -> m.statusLabel
 }
 
 fun goalWord(o: DiagramObjective, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
     val base = when {
-        o.milestonesTotal > 0 -> "${o.reached} / ${plural(o.milestonesTotal, "jalon atteint", "jalons atteints")}"
-        o.status == "done" && o.closedAt > 0 -> "${o.statusLabel} le ${shortDate(o.closedAt, now, zone)}"
+        o.milestonesTotal > 0 -> either("${o.reached} / ${plural(o.milestonesTotal, "jalon atteint", "jalons atteints")}", "${o.reached} / ${plural(o.milestonesTotal, "milestone reached", "milestones reached")}")
+        o.status == "done" && o.closedAt > 0 -> either("${o.statusLabel} le ${shortDate(o.closedAt, now, zone)}", "${o.statusLabel} on ${shortDate(o.closedAt, now, zone)}")
         else -> o.statusLabel
     }
     return base + if (o.runs > 0) " · ${runsWord(o.runs)}" else ""
 }
 
 fun missionWord(o: DiagramObjective, now: Long, zone: ZoneId = ZoneId.systemDefault()): String =
-    plural(o.runs, "passage", "passages") + if (o.lastRun > 0) " · le dernier ${since(o.lastRun, now, zone)}" else ""
+    plural(o.runs, either("passage", "run"), either("passages", "runs")) + if (o.lastRun > 0) either(" · le dernier ${since(o.lastRun, now, zone)}", " · the last one ${since(o.lastRun, now, zone)}") else ""

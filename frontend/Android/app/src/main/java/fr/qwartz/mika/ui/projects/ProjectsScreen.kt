@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.hue
 import fr.qwartz.mika.data.moi.initials
 import fr.qwartz.mika.data.moi.projects.Archived
@@ -395,7 +396,7 @@ private fun ProjectCardView(p: ProjectHead, now: Long, onClick: () -> Unit) {
                     MilestoneBar(card.objectives.states.map { progressTone(it.state) }.ifEmpty { listOf(StateTone.WAIT) }, Modifier.weight(1f))
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        "${card.objectives.done} / ${plural(card.objectives.total, "objectif", "objectifs")}",
+                        either("${card.objectives.done} / ${plural(card.objectives.total, "objectif", "objectifs")}", "${card.objectives.done} / ${plural(card.objectives.total, "goal", "goals")}"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

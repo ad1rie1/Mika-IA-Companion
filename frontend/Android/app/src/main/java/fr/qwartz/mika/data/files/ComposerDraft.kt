@@ -1,6 +1,7 @@
 package fr.qwartz.mika.data.files
 
 import fr.qwartz.mika.core.MikaJson
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.net.MikaProtocol
 import kotlinx.serialization.Serializable
 
@@ -35,7 +36,7 @@ data class ComposerDraft(
             else -> text.trimEnd() + "\n" + incoming.text
         }
         val bounded = joined.take(MikaProtocol.MAX_MESSAGE_CHARS)
-        if (bounded.length < joined.length) notices += "Texte partagé coupé à ${MikaProtocol.MAX_MESSAGE_CHARS} caractères."
+        if (bounded.length < joined.length) notices += either("Texte partagé coupé à ${MikaProtocol.MAX_MESSAGE_CHARS} caractères.", "Shared text cut at ${MikaProtocol.MAX_MESSAGE_CHARS} characters.")
         val room = (MikaProtocol.MAX_ATTACHMENTS - files.size).coerceAtLeast(0)
         val kept = incoming.files.take(room)
         val dropped = incoming.files.drop(room)

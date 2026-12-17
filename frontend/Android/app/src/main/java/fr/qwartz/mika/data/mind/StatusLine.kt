@@ -1,5 +1,6 @@
 package fr.qwartz.mika.data.mind
 
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.net.LinkState
 import kotlin.math.ceil
 
@@ -13,14 +14,14 @@ object StatusLine {
 
     fun of(link: LinkState, typing: Boolean, mind: MindState?, nowElapsedMs: Long): String {
         linkProblem(link, nowElapsedMs)?.let { return it }
-        if (typing) return "en train d'écrire…"
-        if (mind == null) return "en ligne"
+        if (typing) return either("en train d'écrire…", "typing…")
+        if (mind == null) return either("en ligne", "online")
         when (mind.sleepPhase) {
-            SleepPhases.LIGHT -> return "dort"
-            SleepPhases.REM -> return "dort · rêve"
-            SleepPhases.DEEP -> return "dort profondément"
+            SleepPhases.LIGHT -> return either("dort", "asleep")
+            SleepPhases.REM -> return either("dort · rêve", "asleep · dreaming")
+            SleepPhases.DEEP -> return either("dort profondément", "in deep sleep")
         }
-        val parts = mutableListOf("éveillée")
+        val parts = mutableListOf(either("éveillée", "awake"))
         val mood = mind.mood
         if (mood != null && mood.emotion != "neutral" && mood.intensity >= EMOTION_MIN_INTENSITY) {
             parts += MindLabels.emotionLower(mood.emotion)
@@ -30,14 +31,14 @@ object StatusLine {
 
     fun linkProblem(link: LinkState, nowElapsedMs: Long): String? = when (link) {
         LinkState.Online -> null
-        LinkState.Connecting -> "connexion…"
-        LinkState.Idle -> "hors ligne"
-        LinkState.NoNetwork -> "pas de réseau"
-        LinkState.SessionExpired -> "session expirée"
-        is LinkState.Refused -> "connexion refusée"
+        LinkState.Connecting -> either("connexion…", "connecting…")
+        LinkState.Idle -> either("hors ligne", "offline")
+        LinkState.NoNetwork -> either("pas de réseau", "no network")
+        LinkState.SessionExpired -> either("session expirée", "session expired")
+        is LinkState.Refused -> either("connexion refusée", "connection refused")
         is LinkState.Offline -> {
             val seconds = ceil((link.retryAtElapsedMs - nowElapsedMs) / 1000.0).toLong()
-            if (seconds <= 0) "connexion…" else "hors ligne · nouvel essai dans $seconds s"
+            if (seconds <= 0) either("connexion…", "connecting…") else either("hors ligne · nouvel essai dans $seconds s", "offline · trying again in $seconds s")
         }
     }
 }

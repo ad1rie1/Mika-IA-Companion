@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.MoiError
 import fr.qwartz.mika.data.moi.SendKey
@@ -245,6 +246,6 @@ class VaultFormViewModel(val deps: VaultDeps) : ViewModel() {
     }
 
     companion object {
-        const val NAME_REQUIRED = "Un nom, pour la retrouver."
+        val NAME_REQUIRED = either("Un nom, pour la retrouver.", "A name, to find it again.")
     }
 }

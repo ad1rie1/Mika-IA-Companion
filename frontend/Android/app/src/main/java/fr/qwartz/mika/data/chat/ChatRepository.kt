@@ -2,6 +2,7 @@ package fr.qwartz.mika.data.chat
 
 import fr.qwartz.mika.core.Clock
 import fr.qwartz.mika.core.MikaJson
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.db.ChatStore
 import fr.qwartz.mika.data.db.Kv
 import fr.qwartz.mika.data.db.OutboxEntity
@@ -233,6 +234,6 @@ class ChatRepository(
 
     private companion object {
         val OUTBOX_FILES = ListSerializer(OutboxFile.serializer())
-        const val RETRY_FILES_GONE = "Fichiers plus disponibles sur ce téléphone : rien n'a été renvoyé."
+        val RETRY_FILES_GONE = either("Fichiers plus disponibles sur ce téléphone : rien n'a été renvoyé.", "Files no longer available on this phone: nothing was sent again.")
     }
 }

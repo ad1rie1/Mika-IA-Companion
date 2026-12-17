@@ -8,6 +8,7 @@ import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
+import fr.qwartz.mika.core.Language
 import fr.qwartz.mika.data.phone.ActionShape
 import fr.qwartz.mika.data.phone.PhoneApp
 import fr.qwartz.mika.data.phone.PhoneOutbox
@@ -34,6 +35,8 @@ import kotlinx.coroutines.launch
  */
 class PhoneListenerService : NotificationListenerService() {
     private var watch: Job? = null
+
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(Language.wrap(newBase))
 
     override fun onListenerConnected() {
         val graph = applicationContext.graph

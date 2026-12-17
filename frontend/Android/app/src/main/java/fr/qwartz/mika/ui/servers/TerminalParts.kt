@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.qwartz.mika.R
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.Tone
 import fr.qwartz.mika.data.moi.servers.Accord
 import fr.qwartz.mika.data.moi.servers.AccordDecisions
@@ -107,7 +108,7 @@ private sealed interface BarKey {
 }
 
 private val ROW_1: List<BarKey> = listOf(
-    BarKey.Special("Échap", TermKey.ESC), BarKey.Special("Tab", TermKey.TAB), BarKey.Ctrl, BarKey.Alt, BarKey.Text("~"),
+    BarKey.Special(either("Échap", "Esc"), TermKey.ESC), BarKey.Special("Tab", TermKey.TAB), BarKey.Ctrl, BarKey.Alt, BarKey.Text("~"),
     BarKey.Special("↑", TermKey.UP), BarKey.Keyboard,
 )
 private val ROW_2: List<BarKey> = listOf(

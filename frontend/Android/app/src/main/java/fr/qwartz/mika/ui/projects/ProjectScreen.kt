@@ -86,6 +86,9 @@ import fr.qwartz.mika.ui.shell.SectionScaffold
 import fr.qwartz.mika.ui.shell.rememberSessionKey
 import fr.qwartz.mika.ui.theme.mika
 import androidx.compose.runtime.saveable.rememberSaveable
+import fr.qwartz.mika.core.either
+import fr.qwartz.mika.core.labelled
+import fr.qwartz.mika.core.quoted
 
 /*
  * La fiche d'un projet (ADR 0296), en page : son en-tête (son titre, son état, pour qui ; piloter : donner une consigne,
@@ -421,7 +424,7 @@ private fun OverviewTab(graph: AppGraph, vm: ProjectViewModel, sheet: Sheet, now
         }
         // ses tickets : leur répartition par étape du parcours, en une barre
         val tickets = ticketList(sheet)
-        OverviewCard(R.drawable.ic_m_ticket, stringResource(R.string.proj_tab_tickets), link = plural(tickets?.living ?: 0, "ouvert", "ouverts"), onLink = { go(SheetTabs.TICKETS) }) {
+        OverviewCard(R.drawable.ic_m_ticket, stringResource(R.string.proj_tab_tickets), link = plural(tickets?.living ?: 0, either("ouvert", "open"), either("ouverts", "open")), onLink = { go(SheetTabs.TICKETS) }) {
             TicketStages(tickets)
         }
         // son prochain passage : daté par le moteur, jamais estimé
@@ -443,7 +446,7 @@ private fun OverviewTab(graph: AppGraph, vm: ProjectViewModel, sheet: Sheet, now
             for (c in sheet.instructions) {
                 NoteLine(
                     if (c.veiled) R.drawable.ic_m_lock else R.drawable.ic_m_pen,
-                    "${instructionBy(c)} : " + (if (c.veiled) c.text else "« ${c.text} »") + since(c.at, now).let { if (it.isBlank()) "" else " · $it" },
+                    labelled(instructionBy(c), if (c.veiled) c.text else quoted(c.text)) + since(c.at, now).let { if (it.isBlank()) "" else " · $it" },
                 )
             }
             for (m in sheet.missions) {

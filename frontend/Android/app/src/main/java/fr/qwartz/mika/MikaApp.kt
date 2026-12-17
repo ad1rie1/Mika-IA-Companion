@@ -6,11 +6,18 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.Language
 import fr.qwartz.mika.service.NotificationChannels
 
 class MikaApp : Application(), SingletonImageLoader.Factory {
     lateinit var graph: AppGraph
         private set
+
+    /** La langue d'abord : les libellés constants se calculent au chargement de leur classe. */
+    override fun attachBaseContext(base: Context) {
+        Language.load(base)
+        super.attachBaseContext(Language.wrap(base))
+    }
 
     override fun onCreate() {
         super.onCreate()

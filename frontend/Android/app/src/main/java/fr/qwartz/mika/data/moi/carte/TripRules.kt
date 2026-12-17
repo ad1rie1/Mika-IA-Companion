@@ -1,5 +1,6 @@
 package fr.qwartz.mika.data.moi.carte
 
+import fr.qwartz.mika.core.either
 import java.time.ZoneId
 import kotlin.math.max
 
@@ -80,7 +81,7 @@ fun noopMove(trip: Trip, moving: String, day: Int, index: Int): Boolean =
 fun movedWords(trip: Trip, stopId: String): String {
     val day = trip.days.firstOrNull { d -> d.stops.any { it.id == stopId } } ?: return ""
     val at = day.stops.indexOfFirst { it.id == stopId }
-    return "${day.stops[at].name.ifBlank { "L'arrêt" }} : jour ${day.n}, arrêt ${at + 1} sur ${day.stops.size}."
+    return either("${day.stops[at].name.ifBlank { "L'arrêt" }} : jour ${day.n}, arrêt ${at + 1} sur ${day.stops.size}.", "${day.stops[at].name.ifBlank { "The stop" }}: day ${day.n}, stop ${at + 1} of ${day.stops.size}.")
 }
 
 /** Combien de ses arrêts ont des coordonnées : sous deux, un voyage n'a pas de trajet. */
@@ -197,8 +198,8 @@ fun alongIndexOf(pinId: String): Int? = ALONG_PIN.matchEntire(pinId)?.groupValue
 
 /** La ligne d'un lieu de « Sur la route » : « jour 1 · Camping · Sévrier · à 3 km de la route » — le jour d'abord. */
 fun alongFacts(trip: Trip, route: TripRoute?, p: Place): String {
-    val far = p.distanceM?.let { if (it < 150) "sur la route" else "à ${km(it)} de la route" }.orEmpty()
-    return listOf("jour ${alongPlace(trip, route, p.alongM).first}", placeWhat(p), far).filter { it.isNotBlank() }.joinToString(" · ")
+    val far = p.distanceM?.let { if (it < 150) either("sur la route", "on the way") else either("à ${km(it)} de la route", "${km(it)} off the route") }.orEmpty()
+    return listOf(either("jour ${alongPlace(trip, route, p.alongM).first}", "day ${alongPlace(trip, route, p.alongM).first}"), placeWhat(p), far).filter { it.isNotBlank() }.joinToString(" · ")
 }
 
 /** La liste de « Sur la route » montre ses lieux : deux arrêts au moins, une catégorie, ni en recherche ni refusée. */
@@ -221,7 +222,7 @@ fun alongPins(trip: Trip, route: TripRoute?, along: AlongState): List<ScenePin> 
 /** Sous le titre d'un voyage : « sam. 3 – mer. 7 avril · en voiture · sans péage » ([short] : « 3–7 avr. »). */
 fun tripHead(trip: Trip, now: Long, short: Boolean = false, zone: ZoneId = ZoneId.systemDefault()): String {
     val dates = if (short) tripSpan(trip.start, trip.days.size, now, zone) else tripDates(trip.start, trip.days.size, now, zone)
-    return listOf(dates.ifBlank { "sans date" }, modeWords(trip.mode), avoidWords(trip.avoid, trip.mode))
+    return listOf(dates.ifBlank { either("sans date", "no date") }, modeWords(trip.mode), avoidWords(trip.avoid, trip.mode))
         .filter { it.isNotBlank() }.joinToString(" · ")
 }
 
@@ -236,7 +237,7 @@ fun dayFacts(day: TripDay, route: TripRoute?, now: Long, zone: ZoneId = ZoneId.s
 }
 
 /** « Demander à Mika », d'un voyage. */
-fun askAboutTrip(title: String): String = "Tu peux m'aider à préparer notre voyage « $title » ? "
+fun askAboutTrip(title: String): String = either("Tu peux m'aider à préparer notre voyage « $title » ? ", "Can you help me plan our trip “$title”? ")
 
 // ── Ce que la fenêtre d'un voyage envoie ────────────────────────────────
 
@@ -274,7 +275,7 @@ fun tripChanges(trip: Trip, form: TripForm): TripValues {
 }
 
 /** Le titre d'un voyage qu'on crée depuis un lieu (« Ajouter au voyage ») : « Autour de Sévrier ». */
-fun tripTitleFor(first: Place): String = "Autour de ${first.town.ifBlank { first.name }}".take(CarteLimits.TITLE)
+fun tripTitleFor(first: Place): String = either("Autour de ${first.town.ifBlank { first.name }}", "Around ${first.town.ifBlank { first.name }}").take(CarteLimits.TITLE)
 
 /** Ce qui désigne un lieu, d'une recherche à l'autre (son identifiant d'index change à chaque reconstruction). */
 fun placeIntent(p: Place): String = "${p.lat},${p.lon},${p.name}"
@@ -283,7 +284,7 @@ fun placeIntent(p: Place): String = "${p.lat},${p.lon},${p.name}"
 fun stopOfPlace(p: Place, day: Int, index: Int, note: String = ""): NewStop? {
     val at = p.at ?: return null
     return NewStop(
-        name = p.name.take(CarteLimits.NAME).ifBlank { "Lieu" },
+        name = p.name.take(CarteLimits.NAME).ifBlank { either("Lieu", "Place") },
         lat = at.lat,
         lon = at.lon,
         kind = p.kindFr.take(CarteLimits.KIND),

@@ -1,5 +1,6 @@
 package fr.qwartz.mika.share
 
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.net.MikaProtocol
 
 /** Ce qu'un `Intent` de partage porte, lu sans Android (testable sur la JVM). */
@@ -38,12 +39,12 @@ object ShareParser {
             if (isForeignContent(uri, ownAuthorities)) streams += uri else refused++
         }
         if (refused > 0) {
-            notices += if (refused > 1) "$refused fichiers refusés : source non autorisée." else "1 fichier refusé : source non autorisée."
+            notices += if (refused > 1) either("$refused fichiers refusés : source non autorisée.", "$refused files refused: source not allowed.") else either("1 fichier refusé : source non autorisée.", "1 file refused: source not allowed.")
         }
         var text = composeText(input.text, input.subject)
         if (text != null && text.length > MikaProtocol.MAX_MESSAGE_CHARS) {
             text = text.take(MikaProtocol.MAX_MESSAGE_CHARS)
-            notices += "Texte partagé coupé à ${MikaProtocol.MAX_MESSAGE_CHARS} caractères."
+            notices += either("Texte partagé coupé à ${MikaProtocol.MAX_MESSAGE_CHARS} caractères.", "Shared text cut at ${MikaProtocol.MAX_MESSAGE_CHARS} characters.")
         }
         if (streams.isEmpty() && text == null) {
             return if (notices.isEmpty()) null else ShareRequest(null, emptyList(), notices)

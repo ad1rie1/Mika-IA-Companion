@@ -1,6 +1,7 @@
 package fr.qwartz.mika.data.moi.apps
 
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.core.either
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.MoiError
 import kotlinx.serialization.json.JsonElement
@@ -62,7 +63,7 @@ open class AppsApi(private val api: MoiApi) {
 
     companion object {
         const val ROOT = "/apps"
-        private const val UNREADABLE = "La réponse du serveur ne se lit pas : mets l'application à jour."
+        private val UNREADABLE = either("La réponse du serveur ne se lit pas : mets l'application à jour.", "The server's reply can't be read: update the app.")
     }
 }
 
