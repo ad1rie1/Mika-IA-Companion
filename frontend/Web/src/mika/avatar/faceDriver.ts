@@ -40,6 +40,7 @@ import {
   speechPlan,
 } from "./lipSync";
 import type { Bind, Expression } from "./vrmDocument";
+import { vroidFace } from "./vroidFace";
 
 export const NEUTRAL = "neutral";
 export const AWAKE = "awake";
@@ -578,6 +579,7 @@ export class FaceDriver {
   private readonly physiologyMorphs: ReadonlySet<string>;
   /** Le modèle porte-t-il le sourire fermé (`CLOSED_SMILE`) ? */
   private readonly closedSmile: boolean;
+  private readonly composeVroid: ReturnType<typeof vroidFace>;
   private readonly random: () => number;
 
   // --- Entrées ---
@@ -653,6 +655,7 @@ export class FaceDriver {
     morphNames?: ReadonlySet<string>,
   ) {
     this.random = random;
+    this.composeVroid = vroidFace(morphNames);
     this.nextBlinkAt = 3 + random() * 2;
 
     const wanted = new Set<string>();
@@ -874,6 +877,7 @@ export class FaceDriver {
     if (this.blinkGroup) this.addGroup(this.blinkGroup, this.blinkWeight * (1 - touch), out);
     this.updateIdle(step, out);
     this.updateSpeech(step, out);
+    this.composeVroid?.(out, this.openMouth);
     for (const [name, v] of out) {
       if (!(v > 0)) out.delete(name);
       else if (v > 1) out.set(name, 1);

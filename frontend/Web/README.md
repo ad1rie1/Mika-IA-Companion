@@ -19,6 +19,7 @@ Depuis `frontend/Web/` :
 
 ```bash
 npm install
+npm run atelier    # construire uniquement l’éditeur 3D dans la console du moteur
 npm run dev        # http://localhost:4173 (port fixe, admis d'office par le moteur), vise http://localhost:8001
 npm run build      # tsc (src/), tsc -p tsconfig.node.json (vite.config.ts, tools/), puis vite build : la vraie barrière
 npm test           # vitest run : les tests de src/ et les gardes de tools/ (docs/structure.md)
@@ -33,6 +34,20 @@ npm run preview    # le résultat de build, sur le même port
 - **Le même nom d'hôte** pour la page et le moteur (`localhost` avec `localhost`, `127.0.0.1` avec `127.0.0.1`) : le
   cookie de session est `SameSite=Lax`.
 - **Pour une capture** : `?vrm=0` coupe la VRM (portrait seul), `?theme=dark|light` force le thème sans le retenir.
+
+## Personnaliser Mika
+
+L'[atelier 3D](docs/apparence.md) se trouve dans la console, sous **Réglages › Personnage › Apparence**.
+Il est aussi construit par `npm run dev` et `npm run build`. En présence d'un profil actif, le chat web lit
+`/ext/models/mika-libre.vrm` et applique le même profil. À la désactivation, il retrouve le choix de modèle ci-dessous.
+Le [chat Android](../Android/docs/mika-dans-le-chat.md) applique ce profil au modèle libre embarqué dans l'APK.
+
+## Connecter ses comptes
+
+Les guides [Google Agenda](../../backend/deploy/docs/google.md) et
+[Microsoft Entra pour Outlook et le courrier](../../backend/deploy/docs/microsoft.md) distinguent les
+réglages de l'opérateur des autorisations à donner dans ton espace. Les secrets restent sur le serveur.
+Consulte [le guide HTTPS](../../backend/deploy/docs/mandataire.md) pour héberger le client sur ton domaine.
 
 ## Les règles de tous les écrans
 

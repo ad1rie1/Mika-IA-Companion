@@ -90,8 +90,8 @@ MENU = (
         MenuLink("Modèles d’image", "reglages/images-fournisseurs", ("reglages/images-roles",), hint="Qui dessine"),
         # la page qui la décrit d'abord, l'outil d'import et d'export en dernier (C7-03 : l'ordre de la barre)
         MenuLink("Personnage", "reglages/identite",
-                 ("reglages/portrait", "reglages/parole", "reglages/temperament", "reglages/autrices",
-                  "reglages/document"), hint="Identité, portrait, tempérament, autrices"),
+                 ("reglages/portrait", "reglages/apparence", "reglages/parole", "reglages/temperament", "reglages/autrices",
+                  "reglages/document"), hint="Identité, portrait, apparence, tempérament, autrices"),
         # la vue d'ensemble : leurs réglages vivent dans leur destination, derrière sa roue (ADR 0206)
         MenuLink("Configuration des plugins", "reglages/plugins", hint="Où se règle chaque plugin"),
         # sa position, les lieux, les trajets, les données touristiques, les avis et leur réchauffage (ADR 0245,

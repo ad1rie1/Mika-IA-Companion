@@ -183,7 +183,12 @@ async def rules_save(call: Call) -> dict[str, Any]:
     return {"ok": True, "message": "Règle d'envoi enregistrée."}
 
 
+async def appearance(call: Call) -> dict[str, Any]:
+    """Le profil actif de son avatar, commun à tous les clients. Les réserves restent dans la console."""
+    return settings_of(call).appearances().model_dump(mode="json", include={"version", "active"})
+
+
 def routes(api: MeApiBase) -> list[Route]:
     r = api.route
     return [r("/account/name", account_name, write=True), r("/account/password", account_password, write=True),
-            r("/rules", rules_save, write=True)]
+            r("/rules", rules_save, write=True), r("/apparence", appearance)]

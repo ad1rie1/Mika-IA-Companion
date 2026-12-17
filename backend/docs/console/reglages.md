@@ -51,11 +51,14 @@ les onglets d'un lien et Tous les réglages y mènent.
 
 ## Personnage (`persona.py`)
 
-Onglets : Identité (`identite`), Portrait (`portrait`), Sa parole (`parole`), Tempérament (`temperament`), Autrices
+Onglets : Identité (`identite`), Portrait (`portrait`), Apparence (`apparence`), Sa parole (`parole`), Tempérament (`temperament`), Autrices
 (`autrices`), Import / export (`document`).
 
 - **Identité** : nom, nature, description, langue, fuseau. **Portrait** : le seul texte qui la décrit, lu partout
   (ADR 0138). **Sa parole** : ses exemples de voix, ses salutations, son fil de référence pour l'autrice.
+- **Apparence** ouvre l'[éditeur du modèle libre](../../../frontend/Web/docs/apparence.md).
+  L'onglet n'écrit pas dans le portrait ni dans la persona. Une révision regroupe le profil actif et les quatre
+  variantes. Les chats web et Android reçoivent seulement la copie active via `GET /api/moi/apparence` (ADR 0379).
 - **Tempérament** : une table de mixage (`SettingsSection.aside`) — tous ses curseurs par famille, l'aide du curseur
   touché à droite ; son caractère écrit par le modèle d'après ses curseurs (ADR 0139), suivi après « Enregistrer » par
   la sonde de la page ; la forme de son caractère ; partir d'un profil (`?profil=<clé>` pré-remplit, rien n'est
@@ -88,7 +91,8 @@ touristiques (`tourisme`), Avis (`avis`), Réchauffage des caches (`rechauffage`
   qui serait facturé se compte dans `cartes/quotas.db` de ce dossier seul : la même clé ailleurs puise dans le même
   quota offert.
 - **Réchauffage** (ADR 0245, 0256) : le passage du soir, le budget de chaque source, « Réchauffer maintenant ».
-  **Notifications** (ADR 0077) : la clé Firebase, les téléphones notifiables, le dernier échec.
+  **Notifications** (ADR 0077) affiche le projet Firebase, les téléphones notifiables et le dernier échec.
+  [Configurer le projet et vérifier la réception sur Android](../../deploy/docs/telephone.md).
 
 ## Paramètres avancés (`comportement`, et `comportement-<faculté>`)
 

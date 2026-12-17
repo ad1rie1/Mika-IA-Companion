@@ -4,8 +4,10 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "atelier": "node tools/buildAppearance.mjs",
+    "predev": "npm run atelier",
     "dev": "vite",
-    "build": "tsc && tsc -p tsconfig.node.json && vite build",
+    "build": "tsc && tsc -p tsconfig.node.json && npm run atelier && vite build",
     "preview": "vite preview",
     "test": "vitest run"
   },

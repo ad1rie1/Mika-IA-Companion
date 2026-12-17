@@ -340,7 +340,7 @@ export class AvatarDirector {
   }
 
   /** Elle dit une bulle : `text` tel qu'il se lit, `raw` avec ses jetons de voix. */
-  say(text: string, raw: string, inner: boolean): void {
+  say(text: string, raw: string, inner: boolean, cps = charsPerSecond(text.length)): void {
     if (this.sleepPhase !== "awake" || !text) return;
     this.endSpeech();
     this.readingLeft = 0;
@@ -353,7 +353,6 @@ export class AvatarDirector {
         cues.push({ at: Math.min(text.length, visibleLength(raw.slice(0, cue.at))), kind: cue.kind });
       }
     }
-    const cps = charsPerSecond(text.length);
     this.speech = { text, cps, t: 0, inner, beats: speechPlan(text), nextBeat: 0, cues, firstBreath: true, cursor: -1 };
     this.machine.setSpeaking(true);
     this.face?.setSpeaking(true);
@@ -362,9 +361,14 @@ export class AvatarDirector {
 
   /** La personne vient d'envoyer un message : elle se tait pour le lire, puis hoche la tête. */
   read(chars: number): void {
+    this.readFor(readingSeconds(chars));
+  }
+
+  /** Android transmet la durée déjà calculée à partir de la bulle et de ses pièces jointes. */
+  readFor(seconds: number): void {
     if (this.sleepPhase !== "awake") return;
     this.endSpeech();
-    this.readingLeft = readingSeconds(chars);
+    this.readingLeft = seconds;
   }
 
   /** La personne écrit : elle la regarde, sans détourner les yeux. */
@@ -448,7 +452,7 @@ export class AvatarDirector {
     return this.turns;
   }
 
-  private endSpeech(): void {
+  endSpeech(): void {
     if (!this.speech) return;
     this.speech = null;
     this.face?.stopSpeech();

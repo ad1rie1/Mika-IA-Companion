@@ -8,9 +8,9 @@ client prend ce qu'il lui faut, à l'endroit que dit le tableau.
 
 | Dossier | Contenu | Lu par |
 |---|---|---|
-| `models/` | `default.vrm` (la VRM achetée, non versionnée), `mika-libre.vrm` (le modèle libre, ADR 0252), `room.glb` | le client web en développement (`/ext/models/`, `frontend/Web/tools/extAssets.ts`), le mandataire en service (`backend/deploy/README.md`), `frontend/Android/tools/vrm_mobile.py` |
+| `models/` | `default.vrm` (la VRM achetée, non versionnée), `mika-libre.vrm` (le modèle libre, ADR 0252), `room.glb` | le client web (`frontend/Web/tools/extAssets.ts`), le mandataire (`backend/deploy/README.md`), Android (`frontend/Web/tools/buildMobileAvatar.mjs` et `frontend/Android/tools/vrm_mobile.py`) |
 | `atelier/` | l'atelier d'animation : `mika_rig.blend` (non versionné), `motions/*.json.gz` (versionnés), les relevés `*_layout.json` et `desk_plan.json`, `held/`, `previews/` (non versionné) | `blender/atelier_*.py`, `blender/portraits.py`, `blender/portrait_loops.py` |
-| `animations/` | les clips sources (Mixamo en FBX, Kimodo dans `kimodo/`, ADR 0353), `manifest.json`, et `atelier/`, un lien vers `../atelier/motions/` | `blender/atelier_mika.py`, `blender/atelier_audit.py` ; le manifeste, par les deux clients |
+| `animations/` | le générateur des [21 mouvements originaux](animations/README.md) (`choreography.py`), les gestes Kimodo (`kimodo/`, ADR 0353), `manifest.json`, et `atelier/`, un lien vers `../atelier/motions/` | `blender/atelier_mika.py`, `blender/atelier_audit.py` et les deux clients pour le manifeste |
 | `mocap/` | des clips de la base CMU, en FBX (provenance et licence dans son `README.md`) | `blender/atelier_mika.py`, `blender/atelier_audit.py` |
 | `objects/`, `textures/`, `room.blend` | la chambre : un `.blend` par objet, ses textures, la scène entière | `blender/build_*.py`, `blender/run_final.py` |
 | `blender/` | les scripts (Blender 5.x, module VRM « blender_org.vrm ») | |

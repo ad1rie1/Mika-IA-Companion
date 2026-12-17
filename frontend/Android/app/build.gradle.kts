@@ -85,7 +85,30 @@ val copyAvatarMotions by tasks.registering(Copy::class) {
     from(rootProject.file("../Assets/animations/manifest.json"))
 }
 android.sourceSets.getByName("main").assets.srcDir(avatarMotions.get().asFile)
-tasks.named("preBuild") { dependsOn(copyAvatarMotions) }
+
+// Lecteur hors ligne du VRM 1.0, composé uniquement du code de rendu et du modèle libre.
+// Les deux lecteurs (Filament et WebGL) partagent les mêmes fichiers de mouvements.
+val portableAvatar = layout.buildDirectory.dir("generated/portableAvatar")
+val buildPortableAvatar by tasks.registering(Exec::class) {
+    val web = rootProject.file("../Web")
+    val dest = portableAvatar.get().dir("avatar3d/portable").asFile
+    inputs.files(fileTree(web.resolve("src")) {
+        include("mika/**/*.ts", "appearance/**/*.ts")
+        exclude("**/*.test.ts")
+    })
+    inputs.files(web.resolve("tools/buildMobileAvatar.mjs"), web.resolve("package-lock.json"),
+        rootProject.file("../Assets/models/mika-libre.vrm"))
+    outputs.dir(dest)
+    workingDir(web)
+    commandLine("node", "tools/buildMobileAvatar.mjs", dest.absolutePath)
+    doFirst {
+        check(web.resolve("node_modules/vite/package.json").isFile) {
+            "Exécute npm ci dans frontend/Web pour préparer le lecteur d’apparence."
+        }
+    }
+}
+android.sourceSets.getByName("main").assets.srcDir(portableAvatar.get().asFile)
+tasks.named("preBuild") { dependsOn(copyAvatarMotions, buildPortableAvatar) }
 
 // Les notifications app fermée passent par Firebase (ADR 0077). Le fichier google-services.json du projet Firebase
 // (non versionné, à poser dans app/) donne à chaque variante ses identifiants, en ressources que FirebaseInitProvider

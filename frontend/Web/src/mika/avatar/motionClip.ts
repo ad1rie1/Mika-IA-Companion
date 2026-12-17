@@ -8,7 +8,7 @@
  * ramène dans le repère d'un VRM 1.0 (Y en haut, il regarde +Z, sa gauche en +X) : (x, y, z) → (x, z, −y). Un VRM 0.x
  * regarde −Z : `vrm.ts` y passe à la fin, pas ici.
  *
- * Seuls les os du buste sont gardés (hanches, colonne, tête, bras, mains, doigts) : jambes et pieds sont hors du
+ * Dans le chat, seuls les os du buste sont gardés (hanches, colonne, tête, bras, mains, doigts) : jambes et pieds sont hors du
  * cadre, les yeux sont au regard.
  */
 import { Quaternion } from "three";
@@ -148,7 +148,7 @@ export class MotionClip {
   }
 
   /** Un mouvement lu (le JSON décompressé), ou `null` s'il est illisible. */
-  static parse(raw: unknown): MotionClip | null {
+  static parse(raw: unknown, fullBody = false): MotionClip | null {
     if (!raw || typeof raw !== "object") return null;
     const o = raw as Record<string, unknown>;
     if (!Array.isArray(o.bones) || !Array.isArray(o.frames) || !o.rest || typeof o.rest !== "object") return null;
@@ -157,7 +157,7 @@ export class MotionClip {
     // les os gardés, et leur repos en Blender, inversé une fois
     const kept: Array<{ name: string; column: number; restInv: Quaternion }> = [];
     all.forEach((name, column) => {
-      if (!BODY_SET.has(name)) return;
+      if (!BODY_SET.has(name) && !(fullBody && /^(left|right)(UpperLeg|LowerLeg|Foot|Toes)$/.test(name))) return;
       const q = rest[name]?.q;
       if (!Array.isArray(q) || q.length !== 4 || !q.every((v) => typeof v === "number")) return;
       kept.push({ name, column, restInv: new Quaternion(q[1], q[2], q[3], q[0]).normalize().invert() });

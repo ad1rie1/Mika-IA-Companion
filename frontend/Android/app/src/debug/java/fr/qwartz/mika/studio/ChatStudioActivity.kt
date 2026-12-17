@@ -44,6 +44,11 @@ import fr.qwartz.mika.ui.chat.rememberConversationStage
 import fr.qwartz.mika.ui.theme.MikaTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import java.time.ZoneId
 
 /**
@@ -92,6 +97,8 @@ class ChatStudioActivity : ComponentActivity() {
             )
         }
 
+        var style by remember { mutableStateOf(if (intent.getBooleanExtra("appearance", false)) 1 else 0) }
+        val appearance = remember(style) { if (style == 0) null else sampleProfile(style) }
         var place by remember { mutableStateOf(WindowPlace()) }
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             // La place de la barre du haut de la vraie conversation.
@@ -110,6 +117,7 @@ class ChatStudioActivity : ComponentActivity() {
                 AvatarWindow(place, { place = it }, AvatarDirector.auraOf(mood.emotion), asleep = false, finger = petFinger) {
                     LiveAvatar3D(
                         mood,
+                        appearance = appearance,
                         speech = talk.track.utterances,
                         reading = talk.reading,
                         dimmed = place.tucked,
@@ -124,6 +132,11 @@ class ChatStudioActivity : ComponentActivity() {
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                item {
+                    AssistChip(onClick = { style = (style + 1) % 3 }, label = {
+                        Text(when (style) { 0 -> "Couettes" 1 -> "Chignon" else -> "Modèle initial" })
+                    })
+                }
                 items(BUTTONS) { (label, action) ->
                     AssistChip(onClick = {
                         when (action) {
@@ -155,6 +168,21 @@ class ChatStudioActivity : ComponentActivity() {
     }
 
     private companion object {
+        /** Deux profils d'essai hors ligne, sans accès aux emplacements de la console. */
+        fun sampleProfile(style: Int) = buildJsonObject {
+            putJsonArray("tissus") { repeat(117) { addJsonObject { put("volume", 1) } } }
+            putJsonObject("aspect") {
+                val tails = style == 1
+                put("coiffure", if (tails) 3 else 5)
+                put("longueur", .8)
+                put("cheveux", if (tails) 9 else 3)
+                put("iris", if (tails) 2 else 3)
+                put("parure", if (tails) 0 else 4)
+                put("veste", if (tails) 4 else 7)
+                put("taches", tails)
+            }
+        }.toString()
+
         val BUTTONS = listOf("Elle répond" to "reply", "J'envoie" to "send", "Deux bulles" to "burst", "Longue réponse" to "long")
 
         val REPLIES = listOf(

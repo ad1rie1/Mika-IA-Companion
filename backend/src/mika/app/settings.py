@@ -30,6 +30,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from mika.adapters.llm.config import ROLES, BackendSpec, LLMConfig
 from mika.adapters.web.gate import new_key, token_digest
 from mika.app import authors as authors_m
+from mika.app.appearance import Appearances
 from mika.app.domains import DOMAINS, gathered, part
 from mika.inspector import mcp as console_mcp
 from mika.ports.sql import Key, LongText, MindBase, upsert
@@ -62,6 +63,7 @@ LENT_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 #: ce qui commence le jeton d'un point de prêt (ce qu'on en montre ensuite : son début)
 LENT_PREFIX = "mlp_"
 PERSONA_KEY = "persona"
+APPEARANCE_KEY = "appearance"
 OVERRIDES_KEY = "overrides"
 #: ses droits (ADR 0134) : les tableaux de ses canaux, de ses familles d'outils, et l'offre réglée de ses outils —
 #: ceux des ressources d'un domaine sont dans ses réglages, sous sa clé (``SettingsPart.access_tables``, ADR 0316)
@@ -574,6 +576,19 @@ class Settings:
 
     async def save_persona(self, text: str | None) -> None:
         await self._put(PERSONA_KEY, text or "")
+
+    def appearances(self) -> Appearances:
+        raw = self._get(APPEARANCE_KEY)
+        return Appearances.empty() if raw is None else Appearances.model_validate(raw)
+
+    async def save_appearances(self, proposed: Appearances) -> Appearances | None:
+        """Relire sous le verrou commun. Une révision dépassée ne modifie aucun emplacement."""
+        async with self.writing:
+            if self.appearances().revision != proposed.revision:
+                return None
+            saved = proposed.model_copy(update={"revision": proposed.revision + 1})
+            await self._put(APPEARANCE_KEY, saved.model_dump(mode="json"))
+            return saved
 
     def overrides(self) -> dict[str, dict[str, Any]]:
         """Surcharges des paramètres dérivés, par faculté (diagnostic)."""

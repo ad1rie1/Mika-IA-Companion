@@ -35,8 +35,10 @@ data class Avatar3DState(
             )
         }
 
-        /** Le VRM préparé est-il dans les assets ? Sans lui, l'app retombe sur les portraits. */
-        fun available(context: Context): Boolean =
-            context.assets.list("avatar3d")?.contains("mika.glb") == true
+        /** La construction publique inclut le modèle libre. Le modèle personnel reste facultatif. */
+        fun available(context: Context): Boolean = hasNative(context) || hasPortable(context)
+        internal fun hasNative(context: Context) = context.assets.list("avatar3d")?.contains("mika.glb") == true
+        internal fun hasPortable(context: Context) = context.assets.list("avatar3d/portable")?.toSet()
+            ?.containsAll(listOf("mobile.js", "index.html", "mika-libre.vrm")) == true
     }
 }

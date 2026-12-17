@@ -1,0 +1,11 @@
+{# Le profil d'apparence est indépendant de la persona en YAML. Le modèle libre et le code de l'éditeur
+   sont préparés par frontend/Web/tools/buildAppearance.mjs. L'atelier reste utilisable sans Vite ouvert. #}
+<section id="appearance-studio" class="ap-studio" data-csrf="{{ sections[0].csrf }}"
+         data-api="{{ PREFIX }}/apparence/profils" aria-label="Apparence de Mika">
+  <p class="now-muted">Ouverture de l’atelier 3D…</p>
+  <details><summary>Si l’éditeur ne s’ouvre pas</summary>
+    <p>Dans <code>frontend/Web</code>, lance <code>npm ci</code> puis <code>npm run atelier</code>.
+      Recharge ensuite la page avec JavaScript et WebGL activés.</p>
+  </details>
+</section>
+<script type="module" src="{{ PREFIX }}/static/dist/appearance/editor.mjs?v={{ ASSET_VERSION }}"></script>

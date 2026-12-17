@@ -163,6 +163,11 @@ def sections(live: Live) -> tuple[SettingsSection, ...]:
                                                                   "d'elle, et ce qui la passionne. Ce qu'elle "
                                                                   "ressent, montre et fait de ses émotions se règle "
                                                                   "dans son tempérament, pas ici."),
+                            SettingsPage("apparence", "Apparence", order=25, form=False, facts=False,
+                                         template="handmade/reglages/apparence.html",
+                                         styles=("handmade/apparence.css",),
+                                         description="Son avatar 3D sur le Web et Android. Ajuste sa silhouette, son visage, "
+                                                     "ses cheveux et sa tenue, puis compare ses mouvements."),
                             SettingsPage("parole", "Sa parole", ("samples", "greetings", "reference_thread"),
                                          order=30, facts=False,
                                          description="Comment elle écrit : des échanges qui montrent sa voix en "

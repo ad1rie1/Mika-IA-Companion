@@ -273,6 +273,9 @@ class PetFinger(
     /** Sa tête sur son image, telle que la dernière image l'a posée ; `null` tant qu'elle n'est pas là. */
     var head: PetHead? = null
 
+    /** Le lecteur embarqué reçoit les gestes à leur arrivée. Filament les consomme à chaque image. */
+    internal var onTouch: (() -> Unit)? = null
+
     private var at: Pair<Float, Float>? = null
     private var travel = 0f
 
@@ -285,17 +288,20 @@ class PetFinger(
     fun press(x: Float, y: Float) {
         at = x to y
         travel = 0f
+        onTouch?.invoke()
     }
 
     fun move(x: Float, y: Float) {
         val from = at ?: return
         travel += hypot(x - from.first, y - from.second)
         at = x to y
+        onTouch?.invoke()
     }
 
     fun release() {
         at = null
         travel = 0f
+        onTouch?.invoke()
     }
 
     /** L'animation a vu une caresse finir, qui a duré [seconds] : une fois par caresse. */

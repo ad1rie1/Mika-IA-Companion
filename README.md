@@ -18,10 +18,10 @@ et vient vous parler d'elle-même : sur le web, sur votre téléphone, jusque da
 [![Tickets résolus](https://img.shields.io/github/issues-closed/ad1rie1/Mika-IA-Companion?label=tickets%20r%C3%A9solus&color=22c55e)](https://github.com/ad1rie1/Mika-IA-Companion/issues?q=is%3Aclosed)
 [![PR fermées](https://img.shields.io/github/issues-pr-closed/ad1rie1/Mika-IA-Companion?label=PR%20ferm%C3%A9es&color=22c55e)](https://github.com/ad1rie1/Mika-IA-Companion/pulls?q=is%3Aclosed)
 
-[![Tests](https://img.shields.io/badge/tests-~5_570-22c55e?logo=pytest&logoColor=white)](backend/tests)
-[![Décisions](https://img.shields.io/badge/d%C3%A9cisions_%C3%A9crites-319_ADR-0ea5e9)](backend/docs/decisions.md)
+[![Tests](https://img.shields.io/badge/tests-pytest-22c55e?logo=pytest&logoColor=white)](backend/tests)
+[![Décisions](https://img.shields.io/badge/architecture-d%C3%A9cisions-0ea5e9)](backend/docs/decisions.md)
 [![Facultés](https://img.shields.io/badge/facult%C3%A9s-17-ec4899)](backend/ARCHITECTURE.md#les-facultés)
-[![Plugins](https://img.shields.io/badge/plugins-15-ec4899)](backend/ARCHITECTURE.md#les-plugins)
+[![Plugins](https://img.shields.io/badge/plugins-catalogue-ec4899)](backend/ARCHITECTURE.md#les-plugins)
 
 [![Python](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)](backend)
 [![Claude](https://img.shields.io/badge/Claude-API_%C2%B7_Claude_Code-D97757?logo=claude&logoColor=white)](https://www.anthropic.com/claude)
@@ -32,7 +32,7 @@ et vient vous parler d'elle-même : sur le web, sur votre téléphone, jusque da
 
 <br>
 
-[Qui est Mika](#-qui-est-mika) · [Ce qu'elle sait faire](#-ce-quelle-sait-faire) · [En images](#-en-images) · [Sous le capot](#-sous-le-capot) · [L'essayer](#-lessayer) · [État du projet](#-état-du-projet) · [Licence](#-licence)
+[Qui est Mika](#-qui-est-mika) · [Ce qu'elle sait faire](#-ce-quelle-sait-faire) · [En images](#-en-images) · [Sous le capot](#-sous-le-capot) · [L'essayer](#-lessayer) · [Connecter ses services](#connecter-ses-services) · [État du projet](#-état-du-projet) · [Licence](#-licence)
 
 <sub>🇬🇧 An AI companion with a life of her own. The code is in English; the docs, prompts and interface are in French.</sub>
 
@@ -102,6 +102,12 @@ posée.
   <sub><b>La console</b> : son humeur du moment, son fond, et chaque émotion qu'elle a déclarée en écrivant.</sub>
 </p>
 
+<p align="center">
+  <a href="frontend/Web/docs/apparence.md"><img src="frontend/Web/docs/apparence.png" width="900" alt="Atelier 3D de Mika avec les réglages de coiffure et les variantes enregistrées"></a>
+  <br>
+  <sub>Dans <a href="frontend/Web/docs/apparence.md">l’atelier 3D</a>, personnalise Mika et essaie ses mouvements avant d’appliquer son apparence au chat Web et à Android.</sub>
+</p>
+
 <sub>Les captures montrent des données de démonstration.</sub>
 
 ## 🔧 Sous le capot
@@ -123,13 +129,13 @@ flowchart LR
         direction TB
         runtime["Runtime<br/>arbitre · épisodes · ordonnanceur"]
         journal[("Journal<br/>d'événements")]
-        facultes["17 facultés · 13 plugins<br/>mémoire, affect, besoins, liens,<br/>courrier, carte, Forge…"]
+        facultes["Facultés et plugins<br/>mémoire, affect, besoins, liens,<br/>courrier, carte, Forge…"]
         runtime -- "Mind.append" --> journal
         journal -- "réducteurs purs" --> facultes
         facultes -- "faits déclarés" --> runtime
     end
 
-    llm["Claude (API ou Claude Code)<br/>ou Ollama"]
+    llm["Claude, Claude Code, Codex,<br/>Ollama ou API compatible OpenAI"]
 
     clients <--> runtime
     runtime <--> llm
@@ -145,17 +151,17 @@ Quelques principes qui tiennent l'ensemble :
   [`persona/`](backend/persona).
 - **Pas de repli silencieux.** Un appel au modèle qui échoue est journalisé et remonté, jamais basculé vers un autre
   fournisseur.
-- **Mesuré plutôt que deviné** : environ 5 570 tests, des gardes d'architecture, un simulateur, et des bancs où de
-  vraies conversations sont jouées puis notées par Opus.
-- **Chaque décision est écrite** : 319 décisions argumentées, une par fichier ; leur index :
-  [`docs/decisions.md`](backend/docs/decisions.md).
+- **Les tests** couvrent le moteur, ses contrats et son architecture. Un simulateur rejoue sa vie et des bancs
+  de mesure font évaluer de vraies conversations par Opus.
+- **Les décisions d'architecture** sont expliquées et regroupées dans [un index](backend/docs/decisions.md).
 
 Pour le détail : [`backend/ARCHITECTURE.md`](backend/ARCHITECTURE.md), la carte du moteur, qui mène à la fiche de
 chaque sujet (`backend/docs/moteur/`).
 
 ## 🚀 L'essayer
 
-Il faut Python 3.12 ou plus.
+Il faut Python 3.12 ou plus pour le moteur, ainsi que Node.js et npm pour le chat web.
+Depuis la racine du dépôt, lance d'abord le moteur.
 
 ```bash
 cd backend
@@ -164,14 +170,40 @@ python3 -m venv .venv
 .venv/bin/python -m mika serve
 ```
 
-Ouvrez <http://127.0.0.1:8001> : la première page crée votre compte, puis **Réglages › Modèles de texte** lui donne
-une voix (Claude, Claude Code, Ollama ou un modèle compatible OpenAI).
+Ouvre [la console](http://localhost:8001/admin/), crée le compte opérateur et ajoute un fournisseur dans
+**Réglages › Modèles de texte**. Mika a besoin d'un modèle pour répondre.
 
-Son corps en 3D est le modèle libre du dépôt. Pour lui en donner un autre, posez votre VRM dans
-`frontend/Assets/models/default.vrm` : il passe devant, et il ne sera jamais versionné.
+Pour lui parler, garde le moteur ouvert. Dans un second terminal, repars de la racine du dépôt.
 
-La suite, pas à pas : [`backend/README.md`](backend/README.md). La mise en service (systemd, MariaDB,
-sauvegardes) : [`backend/deploy/README.md`](backend/deploy/README.md).
+```bash
+cd frontend/Web
+npm ci
+npm run dev
+```
+
+Ouvre [le chat](http://localhost:4173) et connecte-toi avec le même compte.
+Le [guide local](backend/README.md) détaille les autres clients et la configuration du modèle.
+
+Dans la console, **Réglages › Personnage › Apparence** ouvre [l'éditeur 3D](frontend/Web/docs/apparence.md).
+Ajuste le visage, les cheveux, la silhouette et la tenue, essaie les mouvements puis choisis **Appliquer au chat**.
+Les [21 mouvements de l'éditeur](frontend/Assets/animations/README.md) sont fournis avec Mika et se
+régénèrent localement sans compte Mixamo.
+Le profil utilise le modèle libre. Sans profil actif, en local, tu peux utiliser ton propre
+`frontend/Assets/models/default.vrm`. Git ignore ce fichier, mais le navigateur le télécharge si le serveur le propose.
+
+## Connecter ses services
+
+Ces services sont facultatifs. Choisis uniquement ceux dont tu as besoin.
+
+| Pour… | Guide pas à pas | Ce qu'il faut préparer |
+|---|---|---|
+| Recevoir les messages sur Android quand Mika est fermée | [Notifications push avec Firebase](backend/deploy/docs/telephone.md) | Une application Android par variante et un compte de service côté serveur |
+| Synchroniser Google Agenda | [Inscription dans Google Cloud](backend/deploy/docs/google.md) | Un client OAuth de bureau en local ou un client Web en HTTPS |
+| Connecter Outlook, Hotmail ou Microsoft 365 | [Inscription dans Microsoft Entra](backend/deploy/docs/microsoft.md) | Le client fourni pour un compte personnel ou l'identifiant de ta propre application |
+
+Chaque guide indique comment vérifier la connexion et résoudre les erreurs courantes.
+Garde les secrets OAuth et les clés de service hors du dépôt. Pour installer Mika sur un serveur, consulte
+[la mise en service](backend/deploy/README.md) et [la configuration HTTPS](backend/deploy/docs/mandataire.md).
 
 ## 📦 Le dépôt
 
@@ -179,7 +211,7 @@ sauvegardes) : [`backend/deploy/README.md`](backend/deploy/README.md).
 |---|---|
 | [`backend/`](backend) | Le moteur (paquet Python `mika`), sa persona, ses docs et ses bancs de mesure |
 | [`frontend/Web/`](frontend/Web) | Le client web de tous les jours : chat, mode pro, courrier, Teams, téléphone, carte |
-| [`frontend/Android/`](frontend/Android) | L'app Android, en Kotlin et Compose, avec Mika en 3D native |
+| [`frontend/Android/`](frontend/Android) | L'app Android, en Kotlin et Compose, avec Mika en 3D et l'apparence choisie dans la console |
 | [`frontend/ExtensionChromeTeams/`](frontend/ExtensionChromeTeams) | L'extension Chrome qui la relie à Teams |
 | [`frontend/Assets/`](frontend/Assets) | L'art : son modèle, ses mouvements, les scripts Blender de ses portraits |
 | [`services/mika-images/`](services/mika-images) | Le serveur d'images local |

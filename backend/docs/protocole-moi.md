@@ -82,6 +82,12 @@ serveurs en http hors du réseau local, § 16 et § 17).
   § 11) ; `agenda`, tes invitations sans réponse et ce que Mika propose d'écrire dans tes agendas (§ 13).
 - `correct` : « Corriger » marche, un modèle est donné au rôle `correct` (ADR 0307) ; faux, le bouton reste éteint.
 
+**`GET /api/moi/apparence`** renvoie `{"version": 1, "active": null}` tant que le client choisit son modèle habituel.
+Lorsqu'un opérateur applique une apparence, `active` contient le profil du modèle libre commun à tous les clients.
+Son objet `aspect` règle la silhouette, le visage, les cheveux et la tenue. `tissus` conserve les 117 entrées du
+squelette de Multiverse, dont les 21 zones réglables. `cheveux`, `liberte` et `ecartPoitrine` complètent la forme.
+Le contrat exact figure dans `app/appearance.py`. Les quatre emplacements de travail restent privés à la console.
+
 **`POST /api/moi/correct`** — « Corriger », dans le champ de Mail et de Teams : `text` → `{"text", "changes",
 "refused"}`.
 
@@ -123,7 +129,7 @@ quittée depuis peu (`here` faux).
 | `agenda` | `calendars` | `…/agenda/calendars`, la période affichée (si elle montre un de ces agendas), l'événement ouvert, `…/agenda/invitations`, `…/agenda/proposals`, `…/agenda/accounts` ; sans clé, tout l'agenda |
 | `projects` | `projects` | `…/projets`, « À faire », « Accords », la fiche ouverte si elle est nommée (et ses onglets) |
 | `trips` | — | `…/voyages`, le voyage ouvert |
-| `settings` | — | Paramètres : boîtes, comptes Teams, services, partages, droits (§ 6 à 9) |
+| `settings` | — | `…/apparence` (§ 2), boîtes, comptes Teams, services, partages, droits (§ 6 à 9) |
 | `apps` | `apps` | `…/apps`, l'écran ouvert si son app est nommée (§ 15) ; sans clé, la liste des apps |
 | `coffre` | `entries` | `…/coffre`, la liste affichée, l'entrée ouverte et son onglet si elle est nommée (des numéros), une carte reçue ouverte (§ 16) ; sans clé, tout le coffre |
 | `serveurs` | `machines` | `…/serveurs`, la machine ouverte et son onglet si elle est nommée (des numéros), « Mes sessions », les accords (§ 17) ; sans clé, tout le domaine |

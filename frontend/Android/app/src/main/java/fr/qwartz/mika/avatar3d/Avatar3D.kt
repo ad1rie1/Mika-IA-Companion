@@ -92,8 +92,23 @@ fun LiveAvatar3D(
     framing: Framing = Framing.FULL,
     finger: PetFinger? = null,
     modifier: Modifier = Modifier,
+    appearance: String? = null,
 ) {
     val context = LocalContext.current
+    val native = remember(context) { Avatar3DState.hasNative(context) }
+    val portable = remember(context) { Avatar3DState.hasPortable(context) }
+    var failed by remember(appearance) { mutableStateOf(false) }
+    if ((appearance != null || !native) && portable && !failed) {
+        PortableAvatar(
+            appearance, state, wave, nod, userTyping, speech, reading, dimmed, framing, finger, modifier,
+            onGone = { failed = true },
+        )
+        return
+    }
+    if (!native) {
+        PortablePortrait(modifier)
+        return
+    }
     val touching by rememberUpdatedState(finger)
     val library = remember { MotionLibrary(context) }
     var controller by remember { mutableStateOf<AvatarController?>(null) }

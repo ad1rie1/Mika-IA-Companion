@@ -370,6 +370,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0353 — Les gestes qui lui manquent sont générés en local, puis passés par l'atelier
 - 0354 — Caresser sa tête : son portrait réagit sur le moment, sans le serveur
 - 0369 — Elle sait qu'on lui caresse la tête, et peut y répondre
+- 0379 — La console et le chat partagent le modèle libre et le profil de Multiverse
 
 ## La console et l'exploitation
 

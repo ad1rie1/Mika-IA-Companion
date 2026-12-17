@@ -34,6 +34,9 @@ serveur par dossier : un second est refusé.
 
 Ouvre `http://127.0.0.1:8001/` (qui mène à `/admin/`).
 
+Pour utiliser [l'éditeur 3D](../frontend/Web/docs/apparence.md) sans lancer le chat web, exécute
+`npm ci` puis `npm run atelier` dans `frontend/Web/`. L'onglet se trouve dans **Réglages › Personnage › Apparence**.
+
 1. **Le compte opérateur.** Sans aucun compte, la page de connexion le crée :
    le premier compte est opérateur — il ouvre la console et le chat. Depuis
    une autre machine que celle du serveur, la page demande le **code de premier
@@ -42,7 +45,7 @@ Ouvre `http://127.0.0.1:8001/` (qui mène à `/admin/`).
    arrêté : `mika account <nom> --operator`, le mot de passe est demandé sans
    écho.)
 2. **Un fournisseur de modèles.** Réglages › Modèles de texte › Ajouter :
-   son type (Claude, Claude Code, compatible OpenAI, Ollama, Ollama Cloud), le
+   son type (Claude, Claude Code, Codex, compatible OpenAI, Ollama, Ollama Cloud), le
    modèle, la clé s'il en faut une. **Le premier fournisseur déclaré la fait
    parler** : il sert « répondre » d'office, et les autres rôles (rêver,
    retenir, trier le courrier…) y retombent. « Qui sert quoi » n'est à toucher
@@ -79,6 +82,17 @@ client>` à `serve`. Garde le même nom d'hôte que le serveur (`localhost` avec
 `localhost`) : le cookie de session est `SameSite=Lax`.
 
 Connecte-toi avec le compte créé à l'étape 3, et parle-lui.
+
+## Services facultatifs
+
+| Service | Configuration du serveur | Côté utilisateur |
+|---|---|---|
+| [Notifications push Android](deploy/docs/telephone.md) | Créer le projet Firebase et installer la clé du compte de service | Installer l'APK du même projet et autoriser les notifications |
+| [Google Agenda](deploy/docs/google.md) | Inscrire un client OAuth Google et le renseigner dans Agendas › Paramètres | Ouvrir Paramètres › Agendas et se connecter à Google |
+| [Courrier et agendas Microsoft](deploy/docs/microsoft.md) | Garder le client fourni pour Outlook.com ou inscrire le sien dans Entra | Autoriser séparément le courrier et les agendas par code d'appareil |
+
+Pour héberger le site, configure [HTTPS et le client web](deploy/docs/mandataire.md) avant de déclarer
+l'adresse de retour de Google.
 
 ## Et ensuite
 

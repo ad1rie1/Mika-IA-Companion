@@ -448,7 +448,11 @@ def test_each_settings_page_belongs_to_one_menu_link_and_its_bar_follows_it(worl
         assert len(owners) == 1, (page, owners)
     personnage = bar_of(client.get('/admin/reglages/portrait').text)
     assert [title for _href, title in personnage] == [
-        "Identité", "Portrait", "Sa parole", "Tempérament", "Autrices", "Import / export"]
+        "Identité", "Portrait", "Apparence", "Sa parole", "Tempérament", "Autrices", "Import / export"]
+    editor = client.get('/admin/reglages/apparence')
+    assert editor.status_code == 200 and 'id="appearance-studio"' in editor.text
+    assert 'data-api="/admin/apparence/profils"' in editor.text and 'editor.mjs' in editor.text
+    assert 'data-csrf="' + client.cookies.get('csrftoken') + '"' in editor.text
     map_and_phone = client.get('/admin/reglages/lieux').text
     assert [href.rsplit('/', 1)[1] for href, _title in bar_of(map_and_phone)] == [
         "carte", "lieux", "itineraires", "tourisme", "avis", "rechauffage", "notifications"]

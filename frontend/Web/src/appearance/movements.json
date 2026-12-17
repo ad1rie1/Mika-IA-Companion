@@ -1,0 +1,23 @@
+{
+  "idle_breathing": "Respirer",
+  "idle_happy": "Se réjouir",
+  "idle_bored": "S’ennuyer",
+  "idle_sad": "S’attrister",
+  "idle_nervous": "S’impatienter",
+  "talk_main": "Parler",
+  "talk_variant_b": "Expliquer",
+  "talk_variant_c": "Raconter",
+  "talk_heated": "Insister",
+  "gesture_wave": "Saluer",
+  "gesture_nod": "Acquiescer",
+  "gesture_headshake": "Dire non",
+  "gesture_think": "Réfléchir",
+  "gesture_laugh": "Rire",
+  "gesture_stretch": "S’étirer",
+  "gesture_angry": "Se fâcher",
+  "gesture_bashful": "Être gênée",
+  "gesture_excited": "S’enthousiasmer",
+  "gesture_sigh": "Soupirer",
+  "gesture_surprised": "S’étonner",
+  "gesture_yawn": "Bâiller"
+}

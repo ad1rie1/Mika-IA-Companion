@@ -208,6 +208,57 @@ describe("le modèle libre du dépôt (VRM 1.0)", () => {
     }
   });
 
+  it("contente, elle garde le regard ouvert et un sourire fermé, même à pleine intensité", () => {
+    const d = new FaceDriver(face.expressions, () => .99, face.morphNames);
+    d.setEmotion("happy", 1);
+    for (const out of [settle(d, 60, 1 / 60), settle(d, 540, 1 / 60)]) {
+      expect(out.has("Fcl_ALL_Joy")).toBe(false);
+      expect(out.has("Fcl_EYE_Joy")).toBe(false);
+      expect(out.has("Fcl_MTH_Joy")).toBe(false);
+      expect(out.get("Fcl_EYE_Fun")).toBeLessThanOrEqual(.2);
+      expect(out.get("Fcl_MTH_Fun")).toBeGreaterThan(.5);
+    }
+  });
+
+  it("pendant un sourire, le clignement et les voyelles prennent chacun la place nécessaire", () => {
+    const d = new FaceDriver(face.expressions, () => .5, face.morphNames);
+    d.setEmotion("love", 1);
+    settle(d, 60, 1 / 60);
+    d.startSpeech("Ah oui ! Bonjour, je suis Mika.", 75);
+    let spoken = 0, closed = 0;
+    for (let k = 0; k < 360; k++) {
+      const out = d.update(1 / 60);
+      const blink = out.get("Fcl_EYE_Close") ?? 0;
+      const vowels = [..."AIUEO"].reduce((s, v) => s + (out.get("Fcl_MTH_" + v) ?? 0), 0);
+      expect(blink + (out.get("Fcl_EYE_Fun") ?? 0)).toBeLessThanOrEqual(1.00001);
+      expect(vowels + (out.get("Fcl_MTH_Fun") ?? 0)).toBeLessThanOrEqual(1.00001);
+      spoken = Math.max(spoken, vowels);
+      closed = Math.max(closed, blink);
+    }
+    expect(spoken).toBeGreaterThan(.3);
+    expect(closed).toBeGreaterThan(.9);
+    expect(d.update(1 / 60).get("Fcl_MTH_Fun")).toBeGreaterThan(.4);
+  });
+
+  it("la bouche se referme après la surprise et le sommeil a priorité sur les paupières", () => {
+    const d = new FaceDriver(face.expressions, () => .99, face.morphNames);
+    d.setEmotion("surprised", 1);
+    expect(settle(d, 60, 1 / 60).get("Fcl_MTH_Surprised")).toBeGreaterThan(.25);
+    d.setSleepPhase("deep_sleep");
+    const asleep = settle(d, 540, 1 / 60);
+    expect(asleep.get("Fcl_EYE_Close")).toBe(1);
+    expect(asleep.has("Fcl_EYE_Surprised")).toBe(false);
+    expect(asleep.get("Fcl_MTH_Surprised") ?? 0).toBeLessThan(.001);
+  });
+
+  it("garde le préréglage d'origine si le modèle ne sait pas séparer bouche et yeux", () => {
+    const partial = new Set(face.morphNames);
+    partial.delete("Fcl_MTH_Fun");
+    const d = new FaceDriver(face.expressions, () => .99, partial);
+    d.setEmotion("happy", 1);
+    expect(settle(d, 60, 1 / 60).get("Fcl_ALL_Joy")).toBeGreaterThan(.9);
+  });
+
   it("elle y parle sur les préréglages de la bouche, et y cligne", () => {
     const d = new FaceDriver(face.expressions, () => 0.5, face.morphNames);
     d.startSpeech("Bonjour, je suis Mika.", 60);

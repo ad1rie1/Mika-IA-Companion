@@ -31,6 +31,7 @@ import fr.qwartz.mika.data.files.OutboxFiles
 import fr.qwartz.mika.data.files.ShareInbox
 import fr.qwartz.mika.data.location.WhereShare
 import fr.qwartz.mika.data.mind.MindStateRepository
+import fr.qwartz.mika.data.moi.AppearanceRepository
 import fr.qwartz.mika.data.moi.Live
 import fr.qwartz.mika.data.moi.agenda.AgendaApi
 import fr.qwartz.mika.data.moi.agenda.AgendaPrefs
@@ -362,6 +363,9 @@ class AppGraph(context: Context) {
     /** Qui est connecté, et ce qui attend sa décision (les pastilles du tiroir). */
     val me: MeRepository = MeRepository(moi, scope)
 
+    /** Le profil que l'opérateur a appliqué à l'avatar du chat. */
+    val appearance = AppearanceRepository(moi, scope)
+
     /** Ce que l'Agenda retient sur ce téléphone (ADR 0309) : la dernière vue, les agendas décochés, ce qu'il a notifié. */
     val agendaPrefs: AgendaPrefs by lazy { StoredAgendaPrefs(this.context) }
 
@@ -380,6 +384,7 @@ class AppGraph(context: Context) {
     init {
         onWipe += { notifier.wipe() }
         onWipe += { me.clear() }
+        onWipe += { appearance.clear() }
         onWipe += { agendaNotifier.wipe() }
         onWipe += {
             unsentMail.clear()

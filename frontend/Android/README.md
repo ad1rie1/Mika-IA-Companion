@@ -20,17 +20,19 @@ Sur cette machine : le JDK 25 (`/usr/lib/jvm/java-25-openjdk`) et le SDK Android
 `local.properties`, non versionné, pointe dessus).
 
 ```bash
+(cd frontend/Web && npm ci)
 cd frontend/Android
 export JAVA_HOME=/usr/lib/jvm/java-25-openjdk
 export ANDROID_HOME=~/Android/Sdk
 ./gradlew assembleDebug
 ```
 
-- Pour les notifications application fermée, pose d'abord le `google-services.json` du projet Firebase dans `app/`
-  (jamais versionné : `docs/notifications.md`). Sans lui, l'app se construit et marche, sans ces notifications, et la
-  construction le dit.
-- Pour Mika en 3D, prépare d'abord son modèle (`python3 frontend/Android/tools/vrm_mobile.py`, `docs/mika-dans-le-chat.md`) ;
-  sans lui, l'app montre les portraits, ou rien.
+- Pour les notifications application fermée, suis [la procédure Firebase](../../backend/deploy/docs/telephone.md)
+  avant la construction. Seul `app/google-services.json` va dans le projet Android. Garde la clé privée du compte
+  de service sur le serveur. Sans Firebase, la messagerie reste disponible à l'ouverture de l'application.
+- Gradle utilise Node.js et les dépendances de `frontend/Web` pour embarquer le modèle libre et le lecteur de
+  l'[atelier](../Web/docs/apparence.md). Relance `npm ci` après un changement du fichier de verrouillage.
+  Pour utiliser aussi le modèle privé avec Filament, suis [la préparation facultative](docs/mika-dans-le-chat.md#le-modèle-et-le-repli).
 - L'APK de débogage est `app/build/outputs/apk/debug/app-debug.apk`. Il s'installe à côté d'une version « release »
   (identifiant `fr.qwartz.mika.debug`, nom « Mika (dev) »). `./gradlew assembleRelease` donne une version minifiée,
   signée avec la clé de débogage : rien n'est publié sur un magasin.
@@ -116,7 +118,7 @@ par le Keystore, qui vaut jusqu'à ce que tu te déconnectes ou qu'on le révoqu
   (`docs/organisation.md`).
 - **La maquette validée** (`maquette/`) ne se retouche plus ; son sprite reste la source des icônes
   (`tools/icones.py`).
-- **Jamais versionnés** : `app/google-services.json`, la clé d'un compte de service Firebase, le modèle 3D et les
+- **Jamais versionnés** : `app/google-services.json`, la clé d'un compte de service Firebase, le modèle 3D privé et les
   portraits (sous licence de l'acheteur), `local.properties`.
 
 ## La carte du code
@@ -142,7 +144,7 @@ Les paquets, sous `app/src/main/java/fr/qwartz/mika/` :
 | `service` | qui veut la connexion, les notifications, la réponse depuis une notification, le lecteur des notifications du téléphone |
 | `push` | Firebase : le jeton et la réception |
 | `share` | « Partager vers Mika », le raccourci de conversation |
-| `avatar3d` | Mika en 3D native (Filament) |
+| `avatar3d` | Mika en 3D avec le lecteur local du modèle libre ou Filament pour le modèle privé |
 | `ui` | la racine (`MikaRoot`), la navigation (`Route`, `Navigation.kt`) |
 | `ui/shell`, `ui/components`, `ui/theme` | le cadre des rubriques ; ce que les écrans partagent ; le thème |
 | `ui/chat`, `ui/mind`, `ui/viewer`, `ui/login`, `ui/avatar` | la conversation ; « Ce qu'elle fait » ; la visionneuse ; la connexion ; les portraits |
@@ -167,7 +169,7 @@ Et autour :
 | Sujet | Ce qu'on y trouve | Fiche |
 |---|---|---|
 | La conversation | Le fil, les cartes d'accord et « Tout accepter », ses notes de carte, le mode pro et les fils de travail, Rechercher, les fichiers envoyés, partagés et échangés, « Ce qu'elle fait » | `docs/conversation.md` |
-| Mika dans le chat | Sa fenêtre flottante, la 3D native avec Filament : ce que le fil lui dit, le modèle et `vrm_mobile.py`, les mouvements, le repli sur les portraits, les studios | `docs/mika-dans-le-chat.md` |
+| Mika dans le chat | Sa fenêtre flottante, l'apparence de la console, Filament et `vrm_mobile.py`, les mouvements, les portraits et les studios | `docs/mika-dans-le-chat.md` |
 | Les notifications et la batterie | Aucune connexion fermée, la présence, Firebase chiffré, quand notifier, répondre depuis une notification | `docs/notifications.md` |
 | Sa position, tes messages | « Lui dire où je suis » et sa bulle 📍, « Lui montrer mes messages », ses réponses proposées et leurs gestes | `docs/position-et-messages.md` |
 | Le direct | La trame `changed`, le service `Live`, ce que chaque écran relit, rien à intervalles | `docs/direct.md` |

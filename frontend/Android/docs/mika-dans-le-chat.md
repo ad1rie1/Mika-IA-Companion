@@ -1,7 +1,7 @@
-# Mika dans le chat : sa fenêtre et sa 3D native
+# Mika dans le chat et sa fenêtre 3D
 
-Dans le chat, Mika vit dans une petite fenêtre qui flotte sur le fil (ADR 0340) : sa 3D native avec Filament, cadrée
-sur sa tête et ses épaules, dans la lumière de son humeur ; à défaut, ses portraits pré-rendus. Elle respire, cligne
+Dans le chat, Mika vit dans une petite fenêtre qui flotte sur le fil (ADR 0340). On voit sa tête et ses épaules,
+dans la lumière de son humeur. Elle respire, cligne
 des yeux, te regarde quand tu écris, salue à la mesure de ton absence (jamais joyeuse si elle est fâchée), bâille
 fatiguée et s'endort la nuit (lumière bleue, « z », étoiles en thème sombre).
 
@@ -11,13 +11,14 @@ fatiguée et s'endort la nuit (lumière bleue, « z », étoiles en thème sombr
 | Sa fenêtre | `app/src/main/java/fr/qwartz/mika/ui/avatar/AvatarWindow.kt`, sa géométrie `AvatarWindowLayout.kt` ; sa place retenue : `app/src/main/java/fr/qwartz/mika/data/avatar/WindowPlace.kt`, `SettingsStore` |
 | Ce que le fil lui dit | `app/src/main/java/fr/qwartz/mika/ui/chat/ConversationCues.kt` (`ConversationCues`, `SpeechTrack`) ; une réplique : `Utterance` |
 | La scène, les portraits | `app/src/main/java/fr/qwartz/mika/data/avatar/` (`AvatarDirector` : la scène et le salut), `app/src/main/java/fr/qwartz/mika/ui/avatar/AvatarBackdrop.kt` |
-| Le modèle | `tools/vrm_mobile.py` |
+| Le modèle libre | `app/src/main/java/fr/qwartz/mika/avatar3d/PortableAvatar.kt`, `app/src/main/java/fr/qwartz/mika/data/moi/AppearanceRepository.kt` et `../Web/src/appearance/mobile.ts` |
+| Le modèle privé | `tools/vrm_mobile.py` |
 | Les studios | `app/src/debug/java/fr/qwartz/mika/studio/` |
-| Décisions | 0065, 0067, 0252, 0319, 0338, 0340, 0350, 0354, 0369 |
+| Décisions | 0065, 0067, 0252, 0319, 0338, 0340, 0350, 0354, 0369, 0379 |
 
 ## Les règles à ne pas casser
 
-- **Le modèle et les portraits ne sont jamais versionnés** (licence de l'acheteur) : `app/src/main/assets/avatar3d/`,
+- **Le modèle privé et ses portraits ne sont jamais versionnés** (licence de l'acheteur). `app/src/main/assets/avatar3d/`,
   `app/src/main/assets/avatar/` et `avatar-lab/out/` sont ignorés par git.
 - **Les mouvements ont une seule source** : `frontend/Assets/atelier/motions` et
   `frontend/Assets/animations/manifest.json`, copiés dans l'APK à chaque construction (`copyAvatarMotions`,
@@ -60,19 +61,24 @@ fatiguée et s'endort la nuit (lumière bleue, « z », étoiles en thème sombr
 
 ## Le modèle et le repli
 
-- `vrm_mobile.py` prépare `frontend/Assets/models/default.vrm` pour le téléphone, sans perte de qualité (les morphoses
-  inutilisées retirées : Filament en accepte un nombre borné) :
+- Dans la console, ouvre [Réglages › Personnage › Apparence](../../Web/docs/apparence.md). **Appliquer au chat**
+  change le modèle du chat sur le Web et sur Android. **Reprendre le modèle habituel** désactive le profil.
+  Le chat connecté lit `GET /api/moi/apparence` à l'ouverture, sur changement des réglages et à la resynchronisation.
+  Il garde le dernier profil en mémoire si le serveur est indisponible et l'oublie à la déconnexion.
+- Gradle lance `../Web/tools/buildMobileAvatar.mjs` pour embarquer le modèle libre VRM 1.0, sa vignette et le
+  lecteur Three.js de l'atelier. Une WebView limitée aux ressources de l'APK affiche le profil actif.
+  Compose garde la main sur les gestes et sur l'horloge de la parole.
+- Sans profil, le chat utilise le modèle privé si l'APK le contient, sinon le modèle libre. Si le lecteur du
+  modèle libre échoue, la fenêtre revient au modèle privé ou à la vignette du modèle libre.
+- Pour préparer le modèle privé VRM 0.x dans Filament, lance cette commande depuis la racine du dépôt.
+  Elle retire les morphoses inutilisées pour respecter la limite de Filament.
 
   ```bash
   python3 frontend/Android/tools/vrm_mobile.py   # → app/src/main/assets/avatar3d/mika.glb (ignoré par git)
   ```
 
-- Il ne lit qu'un VRM 0.x : le modèle libre (`frontend/Assets/models/mika-libre.vrm`, ADR 0252), en 1.0, n'arrive pas
-  encore sur le téléphone.
-- Sans le modèle, la fenêtre montre ses portraits, grossis sur sa tête et ses épaules (ADR 0065,
-  `frontend/Assets/blender/portraits.py`) ; sans les deux, pas d'avatar. L'interrupteur « Mika dans le chat »
-  (Paramètres › Apparence) paraît dès qu'il y a de quoi la montrer, le modèle ou les portraits, et l'éteint dans les
-  deux cas.
+- L'interrupteur **Paramètres › Apparence › Mika dans le chat** masque aussi les portraits pré-rendus
+  (`frontend/Assets/blender/portraits.py`, ADR 0065).
 - Le labo des portraits : `avatar-lab/index.html`, une page à ouvrir dans un navigateur.
 
 ## Les studios (versions de débogage, sans serveur ni compte)
@@ -82,6 +88,8 @@ fatiguée et s'endort la nuit (lumière bleue, « z », étoiles en thème sombr
 adb shell am start -n fr.qwartz.mika.debug/fr.qwartz.mika.studio.Avatar3DStudioActivity [--ez dark true]
 # le vrai fil et sa fenêtre en 3D : la faire répondre, lui écrire, glisser et ranger sa fenêtre
 adb shell am start -n fr.qwartz.mika.debug/fr.qwartz.mika.studio.ChatStudioActivity [--ez dark true]
+# le premier bouton passe des couettes au chignon puis au modèle habituel, sans toucher à la console
+adb shell am start -n fr.qwartz.mika.debug/fr.qwartz.mika.studio.ChatStudioActivity --ez appearance true
 # les portraits dans sa fenêtre
 adb shell am start -n fr.qwartz.mika.debug/fr.qwartz.mika.studio.AvatarStudioActivity --es portrait sad --ez dark true
 ```

@@ -52,7 +52,7 @@ from mika.app.console import FACULTY_LABELS, LABELS, NAVIGATION, PARAM_FAMILIES
 from mika.app.console_menu import menu_for
 from mika.app.constellation import Constellation
 from mika.app.domains import DOMAINS, gathered, part
-from mika.app.handmade import access, approval_sources, rights, waiting
+from mika.app.handmade import access, appearance, approval_sources, rights, waiting
 from mika.app.handmade.home import HomePage
 from mika.app.handmade.now import NowPage
 from mika.app.handmade.pages import DRAWN, OVERVIEWS, PLAIN_OWNERS
@@ -413,6 +413,7 @@ def build(data: Path, *, persona: Path = PERSONA, web: WebConfig | None = None,
                                     *home_page.routes(), *now_page.routes(), *people_page.routes(),
                                     *person_overview.routes(console_pages.ui, outbound=moi.outbound),
                                     *rights.routes(console_pages.ui),
+                                    *appearance.routes(console_pages.ui, origins=web.origins),
                                     *inspector, relay, console_mcp,
                                     *wiring.routes],
                       preprocess=preprocess, sensor_digest=settings.sensors_digest,

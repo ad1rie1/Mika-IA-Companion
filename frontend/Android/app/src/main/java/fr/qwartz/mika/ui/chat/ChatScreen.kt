@@ -393,9 +393,14 @@ fun ChatScreen(
                     if (scene != null && window != null) {
                         AvatarWindow(window, vm::setAvatarWindow, scene.aura, scene.asleep, finger = petFinger.takeIf { vm.has3d }) {
                             if (vm.has3d) {
-                                // Mika en 3D native ; le salut de retrouvailles devient son vrai geste (coucou ou hochement).
+                                // Sa fenêtre seule suit le profil, à l'ouverture, sur réglage et après une reconnexion.
+                                val appearance by graph.appearance.active.collectAsStateWithLifecycle()
+                                FollowLive(graph.live, graph.appearance.topics, vm, onShown = { graph.appearance.refresh() }) {
+                                    graph.appearance.refresh()
+                                }
                                 LiveAvatar3D(
                                     state3d,
+                                    appearance = appearance,
                                     wave = scene.greeting == AvatarDirector.Greeting.WAVE,
                                     nod = scene.greeting == AvatarDirector.Greeting.NOD,
                                     userTyping = keystrokes,
