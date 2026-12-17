@@ -70,6 +70,9 @@ la carte d'accord du chat ; leur code est dans ce dossier.
 - **« Brancher un agenda »**, un parcours par sorte : ce serveur, Google (l'adresse de retour collée, ou le retour
   direct), Outlook.com / Microsoft 365 (un code, sa fin poussée par le direct, ADR 0166, 0238), CalDAV (essayé, puis
   choisi), un abonnement iCal (`#parametres/agendas/brancher[/<sorte>[/<compte>]]`).
+  Consulte les guides [Google Agenda](../../../backend/deploy/docs/google.md) et
+  [Microsoft 365](../../../backend/deploy/docs/microsoft.md#agendas). Pour un agenda professionnel Microsoft,
+  configure l’annuaire via l’API avant de demander un code.
 - **Outils › Droits, « Tes agendas »** (`rights.ts`, `#outils/droits/ag:<agenda>`) : le tableau de chaque agenda à
   toi, réglé case par case ; qui, par où, quand et l'ordre des lignes restent à la console. Un agenda qu'on te
   partage n'y est pas : son tableau est à son propriétaire.

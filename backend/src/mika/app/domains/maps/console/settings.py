@@ -156,34 +156,25 @@ def sections(live: Any) -> tuple[SettingsSection, ...]:
                             "nommé où il se tient. Sans clé, rien ne part et l'écran Carte le dit.")),)),
         SettingsSection("avis", "Avis (Google)", "carte-telephone", ReviewsConfig, settings.reviews_config,
                         save_reviews, order=29, facts=reviews_facts,
-                        description="Les notes, les avis et les photos de Google Maps, par l'API officielle Places "
-                                    "(New) : un cache sur ce serveur, par cases, autour des personnes, où l'écran "
-                                    "Carte et ses outils lisent sans que rien ne sorte ; chaque appel est compté, et "
-                                    "par défaut rien ne dépasse le quota offert chaque mois.",
+                        description="Vérifie ton contrat avant d’activer les avis. Sous les conditions EEE de Google, "
+                                    "laisse la clé vide et vérifie aussi la variable MIKA_GOOGLE_PLACES_API_KEY.",
                         pages=(SettingsPage("avis", "Avis (Google)", description=(
-                            "La note, le nombre d'avis, le prix, les horaires, les avis en français, le résumé et les "
-                            "photos des restaurants, de ce qui est à voir et des hébergements viennent de l'API "
-                            "officielle Places (New) de Google, avec ta clé, qui ne part que vers elle — rien d'autre "
-                            "n'est lu de Google. Ce serveur les garde dans un cache à lui (cartes/avis.db, jamais "
-                            "sauvegardé : il se relit) case par case — une case de quelques kilomètres, demandée par "
-                            "le cercle qui la couvre, jamais à la position de la personne : par sorte, les vingt "
-                            "lieux les plus connus, et ceux de ses quarts quand elle est dense. La fiche d'un lieu lit "
-                            "en direct ce qui lui manque (le lieu cherché tout près de lui, puis sa fiche avec ses "
-                            "avis), sur la réserve gardée au direct ; une liste ne lit que le cache. Google facture "
-                            "chaque appel selon les champs demandés : une recherche pour une liste (Nearby Search "
-                            "Enterprise), la fiche avec ses avis (Place Details Enterprise + Atmosphere), une photo "
-                            "(Place Details Photos) — 1 000 de chaque offertes chaque mois ; les plafonds sont réglés "
-                            "là-dessus, et le cache est gardé sept jours. Ces comptes sont ceux de ce dossier de "
-                            "données (cartes/quotas.db, qui part avec la sauvegarde) : Google compte, lui, par compte "
-                            "de facturation — la même clé sur un autre serveur, ou dans le .env d'un poste, puise dans "
-                            "le même quota offert sans que ce serveur le voie ; prends une clé à part pour un autre "
-                            "serveur ou un poste de développement (un autre projet Google), ou baisse ses plafonds. "
-                            "Ses conditions ne permettent de garder que "
-                            "l'identifiant d'un lieu : tu as choisi de garder ce cache et de le lui faire lire, sous "
-                            "ta responsabilité (ADR 0256) ; la mention « Google Maps », le lien vers la page du "
-                            "lieu et le nom et le lien de l'auteur de chaque avis et de chaque photo restent toujours "
-                            "avec. Dans Google Cloud, restreins ta clé à « Places API (New) ». Sans clé, rien ne part "
-                            "et l'écran Carte le dit.")),)),
+                            "Mika associe les avis et les photos aux lieux de la carte OpenStreetMap et les conserve "
+                            "sur ce serveur. Les conditions EEE de Google restreignent ces deux usages (ADR 0256). "
+                            "Retirer la clé ne supprime pas les données déjà présentes. "
+                            "Pour une installation autorisée, restreins la clé à « Places API (New) » dans Google "
+                            "Cloud et à l’adresse IP de sortie du serveur. Commence avec des plafonds bas. "
+                            "Les listes lisent le cache. Ouvrir une fiche peut déclencher une recherche près du lieu "
+                            "et charger ses avis. Google facture selon les champs demandés et le type d’appel "
+                            "(Nearby Search Enterprise, Place Details Enterprise + Atmosphere ou Place Details Photos). "
+                            "Les plafonds par défaut sont de 1 000 appels par catégorie et par mois. "
+                            "Ce serveur compte ses propres appels dans cartes/quotas.db. Pour suivre chaque usage, "
+                            "crée une clé à part pour un autre serveur ou un poste de développement. "
+                            "Google regroupe les usages du même compte de facturation, même avec des clés ou des "
+                            "projets distincts. Répartis les plafonds entre les installations et vérifie la "
+                            "consommation dans Google Cloud. "
+                            "Le délai de sept jours par défaut permet de rafraîchir les cases de cartes/avis.db. "
+                            "Il ne garantit pas la suppression des données à cette date.")),)),
         SettingsSection("rechauffage", "Réchauffage des caches", "carte-telephone", WarmConfig, settings.warm_config,
                         save_warm, order=30, facts=warm_facts,
                         commands=(Command("rechauffer", "Réchauffer maintenant", warm_now),),

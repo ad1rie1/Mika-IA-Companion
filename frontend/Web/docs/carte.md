@@ -4,6 +4,11 @@ Chercher un lieu ou une adresse et ouvrir sa fiche, voir ce qui se passe autour,
 voyage jour par jour, à deux : ce que Mika a cherché, proposé ou ajouté se voit en rose. Sur la carte du serveur, ou
 sur son plan dessiné quand elle ne se dessine pas (`docs/map.md`).
 
+Pour préparer le serveur, commence par [charger OpenStreetMap](../../../backend/deploy/docs/cartes.md).
+Les [événements DATAtourisme](../../../backend/deploy/docs/cartes-tourisme-avis.md#datatourisme) et
+les [avis Google Places](../../../backend/deploy/docs/cartes-tourisme-avis.md#google-places) ont chacun
+leur clé et leurs conditions d’utilisation. Les clés restent sur le serveur.
+
 | | |
 |---|---|
 | Code | `src/screens/carte/` : `index.ts` (le cadre : les onglets, les lectures communes, la carte gardée et son cadrage, les photos) ; un contrôleur par onglet, `explorer.ts`, `events.ts`, `itinerary.ts`, `trip.ts` ; `view.ts`, `fiche.ts`, `sources.ts`, `format.ts` (purs) ; `requests.ts` (sans DOM) |

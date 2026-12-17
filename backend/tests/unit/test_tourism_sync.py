@@ -12,6 +12,7 @@ import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
+from functools import partial
 
 import httpx
 import pytest
@@ -376,6 +377,8 @@ async def test_a_base_of_another_version_is_remade_not_converted(tmp_path):
 
 def test_the_command_syncs_a_folder_without_a_mika_with_the_key_of_the_environment(tmp_path, capsys, monkeypatch):
     api = tf.FakeApi(BOTH())
+    # Les événements de la fausse API ont des dates fixes. Utiliser le même jour que l'extrait.
+    monkeypatch.setattr(cli_maps, "TourismSync", partial(cli_maps.TourismSync, clock=lambda: tf.NOW))
     real = cli_maps.DataTourismeClient
     monkeypatch.setattr(cli_maps, "DataTourismeClient",
                         lambda config, limiter: real(config, limiter, transport=httpx.MockTransport(api)))
@@ -392,5 +395,5 @@ def test_the_command_syncs_a_folder_without_a_mika_with_the_key_of_the_environme
     assert said["ok"] is True and said["sorte"] == "complète" and said["clé"] == "variable d'environnement"
     assert said["événements"] > 10 and said["lieux"] == 8 and said["zones"] == ["59"]
     assert tf.KEY not in out
-    assert "takesPlaceAt.startDate[lte]=" in api.filters()[0]
+    assert f"takesPlaceAt.startDate[lte]={(tf.NOW.date() + timedelta(days=60)).isoformat()}" in api.filters()[0]
     assert not (tmp_path / "mind.db").exists() and not (tmp_path / "secret.key").exists()  # rien d'autre n'est né

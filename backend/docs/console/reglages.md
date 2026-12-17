@@ -83,13 +83,15 @@ Onglets : Carte de sa position (`carte`), Lieux et adresses (`lieux`), Itinérai
 touristiques (`tourisme`), Avis (`avis`), Réchauffage des caches (`rechauffage`), Notifications du téléphone
 (`notifications`).
 
-- **Carte** (ADR 0193) : d'où viennent les tuiles (aucune, un fichier PMTiles de `cartes/`, un serveur relayé).
+- **Carte** (ADR 0193) permet de choisir la source des tuiles. Pour démarrer, suis le
+  [guide de chargement d’OpenStreetMap](../../deploy/docs/cartes.md).
   **Lieux** (ADR 0194, 0244) : l'index des lieux de l'écran Carte (refait par `mika carte lieux`) et les adresses.
   **Itinéraires** (ADR 0194) : qui les calcule (aucun, le Valhalla public de FOSSGIS, un Valhalla à toi).
-- **Données touristiques** (ADR 0245) et **Avis** de Google (ADR 0256) : leur clé (ici, ou `MIKA_DATATOURISME_API_KEY`,
-  `MIKA_GOOGLE_PLACES_API_KEY`), leurs bornes, leur cache ; en faits ce qui bloque et ce que tiennent leurs bases. Ce
-  qui serait facturé se compte dans `cartes/quotas.db` de ce dossier seul : la même clé ailleurs puise dans le même
-  quota offert.
+- [**Données touristiques**](../../deploy/docs/cartes-tourisme-avis.md#datatourisme) (ADR 0245) utilise la clé
+  enregistrée dans la console ou, à défaut, `MIKA_DATATOURISME_API_KEY`.
+- Consulte les [limites de Google Places](../../deploy/docs/cartes-tourisme-avis.md#google-places) avant de
+  renseigner **Avis (Google)** (ADR 0256) ou `MIKA_GOOGLE_PLACES_API_KEY`. Les compteurs de `cartes/quotas.db`
+  ne couvrent que cette instance. Une autre installation utilisant la même clé consomme le même quota chez le fournisseur.
 - **Réchauffage** (ADR 0245, 0256) : le passage du soir, le budget de chaque source, « Réchauffer maintenant ».
   **Notifications** (ADR 0077) affiche le projet Firebase, les téléphones notifiables et le dernier échec.
   [Configurer le projet et vérifier la réception sur Android](../../deploy/docs/telephone.md).

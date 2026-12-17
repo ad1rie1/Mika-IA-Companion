@@ -5,9 +5,10 @@ conversation (on lui écrit, on lui envoie des photos et des fichiers, elle rép
 messagerie, elle peut écrire la première quand l'application est fermée), puis, par le tiroir, ce que fait le client
 web `frontend/Web/` : Projets, Apps, Mail, Teams, Agenda, Carte, Téléphone, Contacts, Coffre, Serveurs, Outils et Paramètres. On voit aussi ce
 qu'elle fait : sa ligne d'état sous son nom, son visage au bout de chaque barre du haut, l'écran « Ce qu'elle fait »,
-et Mika en 3D derrière la conversation.
+et Mika en 3D dans une fenêtre flottante sur la conversation.
 
-Kotlin, Jetpack Compose, paquet `fr.qwartz.mika`, Android 10 ou plus récent. Le serveur est `backend/`
+Kotlin, Jetpack Compose, paquet `fr.qwartz.mika`, Android 10 ou plus récent (API 29). L'APK embarque les
+bibliothèques natives pour `arm64-v8a` et `x86_64`. Le serveur est `backend/`
 (`python -m mika serve`). La conversation passe par `backend/docs/protocole-chat.md`, le reste par l'API par personne,
 `backend/docs/protocole-moi.md`. La maquette validée des écrans est dans `maquette/` (`maquette/LISEZMOI.md`).
 
@@ -16,35 +17,54 @@ dans ses fiches (en bas), à n'ouvrir que pour le sujet qu'on touche.
 
 ## Construire
 
-Sur cette machine : le JDK 25 (`/usr/lib/jvm/java-25-openjdk`) et le SDK Android dans `~/Android/Sdk` (le fichier
-`local.properties`, non versionné, pointe dessus).
+Installe un JDK (version 25 testée), Node.js (version 24 testée), npm et le SDK Android.
+Dans le gestionnaire du SDK, installe la plate-forme **Android SDK Platform 37** et les **Android SDK
+Platform-Tools** pour `adb`. Le dépôt fournit Gradle avec `gradlew`.
+
+Si tu souhaites recevoir des notifications quand l'application est fermée, suis d'abord les étapes 1 à 3
+du [guide Firebase](../../backend/deploy/docs/telephone.md). Place uniquement `app/google-services.json`
+dans `frontend/Android/`. Garde la clé privée du compte de service sur le serveur. Sans Firebase, la
+messagerie reste disponible à l'ouverture de l'application.
+
+Depuis la racine du dépôt, adapte les deux chemins à ton installation. Exemple sous Linux avec Bash.
 
 ```bash
-(cd frontend/Web && npm ci)
-cd frontend/Android
 export JAVA_HOME=/usr/lib/jvm/java-25-openjdk
-export ANDROID_HOME=~/Android/Sdk
-./gradlew assembleDebug
+export ANDROID_HOME="$HOME/Android/Sdk"
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
+(cd frontend/Web && npm ci --include=dev)
+cd frontend/Android
+./gradlew --no-daemon assembleDebug
 ```
 
-- Pour les notifications application fermée, suis [la procédure Firebase](../../backend/deploy/docs/telephone.md)
-  avant la construction. Seul `app/google-services.json` va dans le projet Android. Garde la clé privée du compte
-  de service sur le serveur. Sans Firebase, la messagerie reste disponible à l'ouverture de l'application.
-- Gradle utilise Node.js et les dépendances de `frontend/Web` pour embarquer le modèle libre et le lecteur de
-  l'[atelier](../Web/docs/apparence.md). Relance `npm ci` après un changement du fichier de verrouillage.
+- Gradle utilise Node.js et Vite dans `frontend/Web` pour embarquer le modèle libre et le lecteur de
+  l'[atelier](../Web/docs/apparence.md). Relance `npm ci --include=dev` dans ce dossier après un changement du fichier de verrouillage.
   Pour utiliser aussi le modèle privé avec Filament, suis [la préparation facultative](docs/mika-dans-le-chat.md#le-modèle-et-le-repli).
-- L'APK de débogage est `app/build/outputs/apk/debug/app-debug.apk`. Il s'installe à côté d'une version « release »
-  (identifiant `fr.qwartz.mika.debug`, nom « Mika (dev) »). `./gradlew assembleRelease` donne une version minifiée,
-  signée avec la clé de débogage : rien n'est publié sur un magasin.
-- La machine est partagée et une construction prend environ 2 Gio : lance-la seule, sans démon, à travers la borne
-  du dépôt (depuis `frontend/Android/` : `BORNE_MEM=5G BORNE_TEMPS=40m ../../scripts/borne.sh ./gradlew --no-daemon …`).
+- La variante `debug` produit **Mika (dev)** (`fr.qwartz.mika.debug`) dans
+  `app/build/outputs/apk/debug/app-debug.apk`. Elle s'installe à côté de **Mika** (`fr.qwartz.mika`).
+- Depuis `frontend/Android/`, `./gradlew --no-daemon assembleRelease` produit **Mika** dans
+  `app/build/outputs/apk/release/app-release.apk`. Ce fichier minifié est signé avec la clé de débogage
+  pour les essais. Prévois une signature de publication pour le distribuer.
+- Pour partager l'APK, pars d'une copie propre du dépôt. Les dossiers locaux `app/src/main/assets/avatar/` et
+  `app/src/main/assets/avatar3d/` peuvent contenir des portraits et un modèle privés. Gradle les embarque
+  s'ils existent, même si Git les ignore.
+- Sur une machine Linux partagée avec systemd, tu peux limiter les ressources de la compilation depuis
+  `frontend/Android/` avec `BORNE_MEM=5G BORNE_TEMPS=40m ../../scripts/borne.sh ./gradlew --no-daemon assembleDebug`.
 
 ## Installer
 
-Téléphone en mode développeur avec le débogage USB activé, ou émulateur démarré :
+Active le débogage USB sur le téléphone et accepte la demande de connexion, ou démarre un émulateur.
+Depuis `frontend/Android/`, vérifie que `adb devices` affiche un appareil avec l'état `device`.
 
 ```bash
 adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Pour [essayer Mika en 3D sans serveur ni compte](docs/mika-dans-le-chat.md#les-studios-versions-de-débogage-sans-serveur-ni-compte),
+lance le studio de conversation de **Mika (dev)**.
+
+```bash
+adb shell am start -n fr.qwartz.mika.debug/fr.qwartz.mika.studio.ChatStudioActivity --ez appearance true
 ```
 
 ## Tester
@@ -62,6 +82,10 @@ Ce que garde chaque famille de tests, et leurs règles : `docs/tests.md`.
 
 ## Se connecter au serveur
 
+Crée d'abord un compte dans [la console de Mika](../../backend/README.md). Pour les commandes du tableau,
+place-toi dans `backend/` sur le poste du serveur et active son environnement Python. Un tunnel USB
+avec `adb reverse` permet au téléphone de joindre un moteur qui écoute uniquement sur le poste.
+
 L'adresse se saisit à l'écran de connexion (`http://` est ajouté si tu l'omets), avec le nom d'utilisateur et le mot
 de passe du compte web. Le mot de passe sert une fois : le serveur rend un jeton propre à ce téléphone, gardé chiffré
 par le Keystore, qui vaut jusqu'à ce que tu te déconnectes ou qu'on le révoque.
@@ -69,10 +93,10 @@ par le Keystore, qui vaut jusqu'à ce que tu te déconnectes ou qu'on le révoqu
 | Situation | Côté serveur | Adresse dans l'app |
 |---|---|---|
 | Émulateur sur cette machine | `python -m mika serve` | `http://10.0.2.2:8001` |
-| Téléphone en USB | `python -m mika serve` puis `adb reverse tcp:8001 tcp:8001` | `http://localhost:8001` |
+| Téléphone en USB | `python -m mika serve` puis `adb reverse tcp:8001 tcp:8001` dans un second terminal | `http://localhost:8001` |
 | Téléphone sur le Wi-Fi de la maison | `python -m mika serve --host 0.0.0.0` | `http://192.168.x.y:8001` |
-| Tailscale | `--host 0.0.0.0` | `http://machine.xxx.ts.net:8001` |
-| Hors de chez toi | un mandataire TLS devant (`backend/deploy/README.md`) | `https://mika.example.org` |
+| Tailscale | `python -m mika serve --host 0.0.0.0` | `http://machine.xxx.ts.net:8001` |
+| Hors de chez toi | un [mandataire TLS](../../backend/deploy/docs/mandataire.md) devant Mika | `https://mika.example.org` |
 
 - Ne donne pas à `--host` l'adresse Tailscale : une adresse autre que la boucle locale, `0.0.0.0` ou `::` coupe les
   appels de Claude Code (le relais MCP, `relay_base` dans `backend/src/mika/app/server.py`).

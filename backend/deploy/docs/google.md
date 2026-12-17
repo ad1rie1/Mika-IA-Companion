@@ -98,6 +98,10 @@ Dans la console opérateur, ouvre **Agendas › Paramètres** (roue dentée) **�
 2. Coche **Un client « Application Web » (retour direct)** uniquement pour le client Web.
 3. Clique sur **Enregistrer**. Vérifie que la mention **réglée** apparaît.
 
+Le retour automatique exige à la fois un site HTTPS et un client Web déclaré comme tel dans Mika.
+Si tu gardes un client de bureau sur un site HTTPS, laisse la case décochée et colle l’adresse de retour
+à chaque nouvelle connexion Google.
+
 Le secret est chiffré dans les réglages du serveur. Aucun fichier JSON ni variable d’environnement OAuth
 Google n’est lu pour l’agenda. Ne mets jamais le secret dans le code ou dans une variable `VITE_*`.
 
@@ -134,7 +138,8 @@ Un changement d’identifiant demande de reconnecter les comptes.
      barre d’adresse, colle-la dans le champ de Mika et clique sur **Valider**.
    - **Android sans session web** — si la page « Encore une étape » apparaît, colle son adresse complète dans
      l’application qui a lancé la connexion. Cette adresse contient un code confidentiel.
-4. Attends la première synchronisation, sélectionne les agendas à afficher puis clique sur **Terminé**.
+4. Attends la première synchronisation. Dans **Choisis tes agendas**, décoche ceux que Mika ne doit pas
+   utiliser, puis clique sur **Terminé**. Tu peux [modifier cette sélection](agendas.md#vérifier-la-connexion) ensuite.
    Vérifie un rendez-vous connu dans l’Agenda. Au besoin, ouvre **Plus › Synchroniser maintenant** sur le compte.
    Vérifie les actions autorisées dans **Outils › Droits**.
 

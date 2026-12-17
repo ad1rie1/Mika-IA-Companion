@@ -13,13 +13,21 @@ calendrier, ouvre **Paramètres › Agendas › Brancher un agenda** dans le cli
 | CalDAV | Vérifier que le serveur CalDAV est accessible depuis le moteur. | Renseigner l’adresse du serveur, l’identifiant et, si nécessaire, un mot de passe d’application. |
 | Abonnement iCal | Aucune application OAuth à inscrire. | Coller le lien du calendrier. L’abonnement est en lecture seule. Garder l’adresse privée. |
 
+Pour CalDAV et iCal, seuls les opérateurs peuvent indiquer une adresse locale ou privée.
+Pour les autres comptes, Mika vérifie à chaque connexion que le serveur est sur Internet.
+
 ## Vérifier la connexion
 
-1. Choisis les calendriers à afficher et laisse la première synchronisation se terminer.
+1. Attends la première synchronisation. Pour Google et Microsoft, l’étape **Choisis tes agendas**
+   te permet de masquer les calendriers dont Mika ne doit pas se servir.
 2. Dans **Agenda**, retrouve un événement connu et vérifie son horaire. Si le calendrier est vide,
    vérifie la sélection des calendriers et l’état du compte avant de relancer la synchronisation.
-3. Vérifie les droits accordés à Mika et les partages. Décocher un agenda dans la vue modifie seulement
-   l’affichage. Masquer un agenda à Mika lui en retire l’accès.
+3. Vérifie les actions autorisées dans **Outils › Droits** et les partages sur la fiche du compte.
+
+**Où décocher un agenda ?** Dans la vue **Agenda**, la case change uniquement ce que tu vois.
+Dans **Choisis tes agendas**, décocher un calendrier le masque et empêche Mika de s’en servir.
+Le compte reste connecté au fournisseur. Sur le Web, tu peux revenir sur ce choix dans
+**Paramètres › Agendas › Régler › Ses agendas**, colonne **Dans l’Agenda**.
 
 L’opérateur peut consulter les agendas depuis la console. Préviens les personnes concernées avant de
 connecter des comptes sur une instance partagée. Les règles sont détaillées dans la

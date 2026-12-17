@@ -1,109 +1,236 @@
-# La carte : les données touristiques et les avis
+# Configurer les données touristiques et les avis de la carte
 
-## Les données touristiques et les événements (DATAtourisme, ADR 0245)
+Ces deux services sont facultatifs. Le moteur de Mika fait les demandes depuis le serveur.
+Le [fond de carte et l’index OpenStreetMap](cartes.md) se règlent séparément.
 
-Les fiches des offices de tourisme (musées, sites, restaurants, hébergements) et leurs événements à venir (concerts,
-spectacles, expositions, marchés…) viennent de l'API de DATAtourisme, gardées dans `cartes/tourisme.db` : un cache
-**par cases** (une dizaine de kilomètres), où l'écran Carte cherche sans que rien ne sorte. Seule une case part vers
-DATAtourisme, jamais la position d'une personne. Il faut une clé personnelle de leur API (www.datatourisme.fr,
-« Utiliser les données »). Elle se colle dans la console, **Réglages › Carte et téléphone › Données touristiques
-(DATAtourisme)** : chiffrée, jamais réaffichée, jamais écrite au journal. À défaut, le serveur prend la variable
-`MIKA_DATATOURISME_API_KEY` de son environnement (`/etc/mika/mika.env`) ; la page dit laquelle sert, jamais sa
-valeur. On y règle aussi les bornes des demandes (900 par heure et 8 par seconde par défaut ; leur API en permet 1 000
-et une dizaine), la réserve gardée à ce qu'une personne ouvre (20 %), la taille d'une case, combien de temps on garde
-ses lieux (7 jours) et ses événements (1 jour), et jusqu'où voir les événements.
+| Pour obtenir… | Clé à demander | Où la coller dans **Réglages › Carte et téléphone** |
+|---|---|---|
+| Les lieux et les événements des offices de tourisme | [DATAtourisme](#datatourisme) | **Données touristiques (DATAtourisme)** |
+| Les notes, avis et photos de lieux, si ton contrat l’autorise | [Google Places](#google-places) | **Avis (Google)** |
 
-Avec une clé, rien d'autre à faire :
+**Pour une installation en France, commence avec DATAtourisme et laisse Google Places sans clé.**
+Les conditions européennes de Google posent un problème pour l’affichage des avis avec la carte et leur
+conservation par Mika. Lis les [limites de l’intégration](#google-places) avant d’activer cette option.
+Tu peux utiliser [Google Agenda](google.md) et les [notifications Android](telephone.md) sans Places.
 
-- **Chaque soir** (22:00 par défaut, **Réglages › Carte et téléphone › Réchauffage des caches**), le serveur relit les
-  cases autour de la dernière position que le téléphone de chacun a donnée (s'il l'a permis) et des points fixes qu'on y
-  ajoute (« Lille », « 45.90, 6.13 ») : les événements d'abord, puis les lieux, les cases les plus vieilles d'abord, sur
-  ce qui reste du quota — la réserve gardée. « Réchauffer maintenant » lance un passage. La page dit le dernier, les
-  cases rafraîchies, le budget consommé et restant, le prochain.
-- **En direct** : une case jamais vue qu'une personne ouvre (les événements autour d'elle, la fiche d'un lieu) se lit
-  tout de suite, quelques pages, si le quota le permet ; sinon l'écran montre ce qu'on a, et dit pourquoi.
+## DATAtourisme
 
-Les compteurs des demandes sont dans `cartes/quotas.db` : un redémarrage ne les oublie pas.
+### Demander la clé
 
-**En option**, des départements copiés en entier (le réglage « Départements tenus en entier » ; « France » : tous),
-une fois par semaine et ce qui y change chaque nuit. Toute la France, c'est environ 6 000 demandes, **plus de six
-heures** au rythme permis : la première se fait mieux **sur le PC**, puis la base se copie (une synchronisation à la
-fois : un verrou, `cartes/tourisme.lock`) :
+1. Ouvre [Utiliser les données](https://www.datatourisme.fr/utiliser-les-donnees/) et descends jusqu’à
+   **Recevoir votre clé API**. La demande est gratuite. Le compte de la plateforme Diffuseur est indépendant.
+2. Saisis ton nom, ton prénom et une adresse e-mail que tu consultes. Choisis ton profil et le type d’usage.
+   Indique ta structure si le formulaire la demande. Pour un usage personnel, tu peux préciser que Mika
+   affiche les lieux touristiques et les événements à proximité.
+3. Lis les conditions, accepte-les si elles te conviennent et clique sur **Envoyer**.
+   Si le formulaire reste bloqué, active JavaScript pour la vérification antispam.
+4. Une fois la clé reçue, conserve-la dans ton gestionnaire de secrets. Si elle tarde, vérifie les courriers
+   indésirables, puis contacte le [support DATAtourisme](https://support.datatourisme.fr/).
+
+### Activer et vérifier dans Mika
+
+1. Avec un compte opérateur, ouvre **Réglages › Carte et téléphone › Données touristiques (DATAtourisme)**
+   (`/admin/reglages/tourisme`). Colle la clé seule dans **Clé d’API** et clique sur **Enregistrer**.
+   Laisse **Départements tenus en entier** vide pour ce premier essai.
+2. Vérifie que la ligne **Clé** indique **réglée ici**. Cela confirme l’enregistrement.
+   Il faut encore réussir une demande auprès du fournisseur.
+3. Ouvre **Réchauffage des caches** (`/admin/reglages/rechauffage`). Dans **Points fixes**, ajoute
+   une ligne de coordonnées, par exemple `47.2184, -1.5536` pour Nantes. Les coordonnées fonctionnent
+   même sans index des villes. Pour limiter le test aux points fixes, décoche **Autour des personnes**.
+4. Enregistre, puis clique sur **Réchauffer maintenant**. Ce bouton lance les sources configurées,
+   y compris Google si sa clé est renseignée et son réchauffage activé. Recharge la page et regarde
+   **Dernier passage**. Dans **Données touristiques**, vérifie **Demandes**, **Base**, **Cache** et
+   l’éventuelle **Dernière erreur**.
+5. Sur le Web, cadre la ville dans **Carte › Événements**, choisis **Dans cette zone** et élargis les dates.
+   Vérifie la source et la date d’une fiche. Tu peux ensuite retirer le point de test et rétablir tes réglages.
+
+Mika utilise [l’API v1](https://api.datatourisme.fr/v1/docs) sur `api.datatourisme.fr` et transmet la clé
+dans l’en-tête `X-API-Key`. Une demande concerne une zone géographique ou un département, des filtres et
+des dates. Le moteur garde les fiches dans `cartes/tourisme.db` sous le dossier de données.
+Conserve l’auteur et la date de mise à jour des données, ainsi que les crédits et les droits des photos
+lors d’une réutilisation. Voir la [FAQ de DATAtourisme](https://www.datatourisme.fr/faq/).
+
+### Ajuster les volumes
+
+| Réglage initial | Effet |
+|---|---|
+| 900 demandes par heure glissante, 8 par seconde | Marge sous les limites annoncées de 1 000 par heure et environ 10 par seconde en continu. |
+| 20 % de réserve | 180 demandes par heure restent disponibles pour les consultations directes. |
+| Cases de 10 km de côté | Mika interroge la zone de la position et conserve les résultats pour les prochaines consultations. |
+| Lieux de 7 jours, événements de 1 jour, horizon de 90 jours | Le serveur rafraîchit plus souvent les événements et limite les dates qu’il recherche. |
+| Réchauffage à 22 h, heure de Paris | Le serveur traite les événements puis les lieux autour des points fixes et, si autorisé, des dernières positions connues depuis moins de 30 jours. |
+
+Le soir, les cases les plus anciennes passent en premier. En journée, ouvrir une fiche ou chercher des
+événements peut déclencher une première lecture de la zone. La réserve et les quotas limitent ces demandes.
+Le moteur conserve les compteurs dans `cartes/quotas.db` après redémarrage.
+
+### Copier des départements entiers, en option
+
+Pour des consultations régulières hors des zones habituelles, indique les départements voulus dans
+**Départements tenus en entier**, par exemple `59,62` ou `85`. Enregistre puis clique sur
+**Synchroniser maintenant** pour lancer la copie. Ce bouton agit sur les départements.
+Pour tester une ville, utilise **Réchauffer maintenant** dans l’autre onglet.
+
+Le serveur reprend une copie interrompue, relit les changements chaque nuit à 4 h, heure de Paris par défaut,
+et refait une copie complète chaque semaine. Le choix `France` peut nécessiter plusieurs milliers de demandes
+et de nombreuses heures. Commence par un département et surveille **Dernière synchronisation**.
+Le verrou `cartes/tourisme.lock` empêche deux synchronisations simultanées dans un même dossier.
+
+Tu peux aussi préparer la base sur un autre PC. Depuis `backend/`, dans Bash, utilise un dossier de données
+distinct. L’exemple limite l’exécution à neuf heures avec le script du dépôt sur Linux avec systemd.
 
 ```bash
-# sur le PC, dans backend : le dossier de la carte (il n'a pas besoin d'être celui d'un Mika)
-read -rs MIKA_DATATOURISME_API_KEY && export MIKA_DATATOURISME_API_KEY   # tapée, jamais sur la ligne de commande
-BORNE_TEMPS=9h ../scripts/borne.sh .venv/bin/python -m mika --data data/carte carte tourisme --zones 59,62 \
-  > tourisme.log 2>&1
-tail -1 tourisme.log      # {"ok": true, "lieux": …, "événements": …, "demandes": …}
-# interrompue (Ctrl-C, une erreur, la borne) : la même commande reprend là où elle s'est arrêtée
-# puis sur le portable, serveur arrêté le temps de la copie
-rsync -a data/carte/cartes/tourisme.db mika-portable:tourisme.db.neuf
-ssh -t mika-portable 'sudo systemctl stop mika \
-  && sudo install -o mika -g mika -m 0644 tourisme.db.neuf /var/lib/mika/cartes/tourisme.db \
-  && sudo rm -f /var/lib/mika/cartes/tourisme.db-journal && rm tourisme.db.neuf && sudo systemctl start mika'
+(
+  set -e
+  read -r -s -p "Clé DATAtourisme : " MIKA_DATATOURISME_API_KEY
+  printf '\n'
+  export MIKA_DATATOURISME_API_KEY
+  BORNE_TEMPS=9h ../scripts/borne.sh .venv/bin/python -m mika --data data/carte carte tourisme --zones 59,62 \
+    > tourisme.log 2>&1
+)
+tail -n 1 tourisme.log
 ```
 
-Puis, dans la console, les mêmes départements dans « Départements tenus en entier » : le serveur prend la suite
-(chaque nuit, et une complète par semaine). Si `data/carte/cartes/lieux.db` est là, la commande rapproche aussi chaque
-fiche de son lieu d'OpenStreetMap ; sinon, le portable le fait de lui-même, avec son index. `--complete` pour tout
-refaire, `--horizon 60` pour les événements des 60 prochains jours. `cartes/tourisme.db` n'entre dans aucune
-sauvegarde : la base se relit.
+Vérifie que la dernière ligne contient `"ok": true` et les totaux de lieux, d’événements et de demandes.
+Pour reprendre après une interruption, relance la même commande. Utilise `--complete` pour demander une
+nouvelle lecture complète ou `--horizon 60` pour limiter les événements aux 60 prochains jours.
+Les appels effectués depuis un autre PC avec la même clé partagent le quota du fournisseur.
 
-## Les avis (Google Places, ADR 0256)
+Pour transférer la base, adapte l’hôte SSH et le [dossier du service](../README.md) à ton installation.
 
-Les notes, le nombre d'avis, le prix, les horaires, les avis en français, le résumé et les photos des restaurants, de
-ce qui est à voir et des hébergements viennent de l'**API officielle Places (New)** de Google — rien d'autre n'est lu
-de Google —, gardés dans `cartes/avis.db` : un cache **par cases** (3 km par défaut), où l'écran Carte lit sans que
-rien ne sorte. Vers Google ne part que le cercle qui couvre une case (son centre et son rayon), jamais la position
-d'une personne. Ses conditions ne permettent de garder que l'identifiant d'un lieu (et ses coordonnées trente jours) :
-l'opérateur a choisi de garder ce cache sept jours et de le faire lire par Mika, sous sa responsabilité (ADR 0256) ; la
-mention « Google Maps », le lien vers la page du lieu, le nom et le lien de l'auteur de chaque avis et de chaque photo
-restent toujours avec.
+```bash
+rsync -a data/carte/cartes/tourisme.db compte@serveur.example.org:tourisme.db.neuf
+```
 
-**La clé.** Dans [Google Cloud](https://console.cloud.google.com/) : un projet, **un compte de facturation** lié (Google
-le demande, même pour ne rien payer), l'API **Places API (New)** activée, puis une clé (« API et services ›
-Identifiants »). Le même projet peut porter le client OAuth des agendas (« Les agendas Google et Outlook », plus bas). **Restreins-la** : « Restrictions relatives aux API » → *Places API (New)* seule ; et, si l'adresse
-du portable est fixe, « Restrictions relatives aux applications » → *Adresses IP* (son IPv6). Elle se pose :
+Sur le serveur, attends la fin de toute tâche `mika-cartes.service`, puis arrête `mika.service`.
+Conserve une copie de la base précédente avec ses éventuels fichiers de journal SQLite.
+Installe la nouvelle base sous `/var/lib/mika/cartes/tourisme.db` avec le propriétaire `mika:mika`
+et les droits `0600`, puis relance `mika.service`. Renseigne aussi la clé et les mêmes départements dans
+la console du serveur pour les mises à jour. L’index `cartes/lieux.db`, s’il est disponible, permet
+à Mika de rapprocher les fiches des lieux OpenStreetMap sur le PC ou sur le serveur.
 
-- **sur le portable** : dans la console, **Réglages › Carte et téléphone › Avis (Google)** (chiffrée, jamais
-  réaffichée, jamais écrite au journal), ou dans `/etc/mika/mika.env` (`MIKA_GOOGLE_PLACES_API_KEY=…`, droits 0600,
-  puis `sudo systemctl restart mika`) — la console passe en premier, et sa page dit laquelle sert, jamais sa valeur ;
-- **en local** : dans `backend/.env` (`MIKA_GOOGLE_PLACES_API_KEY=…`, droits 0600, ignoré par git) : la commande
-  `mika` lit le `.env` du dossier où on la lance, sans jamais écraser une variable déjà posée (`MIKA_ENV_FILE` en
-  nomme un autre ; vide, aucun). Ne le copie pas dans `/opt/mika/backend` : il y serait lu aussi. **Une clé à
-  part**, d'un autre projet Google (ou, à défaut, des plafonds bas dans la console de chaque dossier local, 50 par
-  SKU) : les plafonds ci-dessous comptent par dossier de données (`cartes/quotas.db`), et Google par compte de
-  facturation — la même clé dans `backend/.env` et sur le portable, c'est un seul quota offert chez Google, que
-  chaque dossier local (`data/v2`, la démo, une sonde) croit avoir à lui seul.
+## Google Places
 
-**Ce que ça coûte.** Google facture **chaque appel**, au niveau des champs qu'il demande (prix et quotas vérifiés le
-2026-11-20) :
+### Vérifier les conditions avant activation
 
-| Appel | SKU | Offerts chaque mois | Puis |
-|---|---|---|---|
-| une recherche pour une liste (vingt lieux au plus) | Nearby Search Enterprise | 1 000 | 35 $ les 1 000 |
-| la fiche d'un lieu, avec ses avis | Place Details Enterprise + Atmosphere | 1 000 | 25 $ les 1 000 |
-| une photo, la première fois qu'on la montre | Place Details Photos | 1 000 | 7 $ les 1 000 |
+Mika associe les avis et les photos aux lieux de sa carte OpenStreetMap. Son lecteur utilise les services web
+Places API (New) et garde des données dans `cartes/avis.db`. Le délai de sept jours par défaut fixe le moment
+où il peut les relire. Des fiches plus anciennes peuvent donc rester en base. Le serveur conserve aussi des
+images. Voir la [décision 0256](../../docs/decisions/0256.md).
 
-Une case coûte, par sorte, une recherche (un cercle qui la couvre), ou cinq quand elle est dense (ce cercle rend vingt
-lieux : ses quatre quarts sont redemandés) ; un réchauffage autour d'une personne (neuf cases, trois sortes), de 27 à
-135 recherches, une fois par semaine. La fiche d'un lieu jamais vu coûte une recherche (le chercher tout près de lui)
-et une fiche ; relue, une fiche. Le mois de Google commence le 1er à minuit, **heure du Pacifique** (9 h à Paris).
-D'où, réglés sur la même page et relus à chaque appel :
+Pour un compte de facturation de l’Espace économique européen, dont la France, les
+[conditions spécifiques EEE, section 15](https://cloud.google.com/terms/maps-platform/eea/maps-service-terms?hl=fr)
+restreignent l’association de ces contenus à une carte. Les exceptions concernent les coordonnées,
+l’identifiant du lieu et un composant distinct, Places UI Kit, que Mika n’utilise pas.
+Les [règles de stockage et d’attribution](https://developers.google.com/maps/documentation/places/web-service/policies?hl=fr)
+limitent aussi la mise en cache. Conserver les identifiants de lieu et, dans les limites prévues, les coordonnées
+pendant 30 jours ne donne pas le droit de conserver les avis pendant sept jours.
+Préserve aussi la mention Google Maps, le lien du lieu et les crédits des auteurs des avis et des photos.
 
-- **un plafond par mois et par SKU**, par défaut **le quota offert** (1 000 recherches, 1 000 fiches, 1 000 photos) :
-  sans rien toucher, rien n'est facturé **tant que cette clé ne sert qu'à ce serveur** (ces comptes sont ceux de son
-  dossier de données) ; chaque appel compte dès qu'il part, même en erreur ;
-- 5 appels par seconde, 500 sur 24 heures glissantes (tous niveaux : un garde-fou) ;
-- la réserve gardée au direct (20 %) : le réchauffage et le préchargement ne prennent que le reste ;
-- la durée du cache (7 jours) : d'ici là, rien ne repart ; la taille d'une case et son découpage.
+**Laisse cette option désactivée tant que ton contrat et l’intégration ne permettent pas ces usages.**
+Si l’instance a déjà servi, retirer la clé coupe les nouvelles demandes d’API mais laisse le cache accessible.
+Vérifie aussi les données déjà présentes avant de publier le site. Les étapes suivantes décrivent le réglage
+technique pour une installation autorisée.
 
-Avec une clé, rien d'autre à faire : **chaque soir** (Réchauffage des caches), les restaurants autour de la dernière
-position de chacun et des points fixes, puis ce qui est à voir, puis les hébergements, les cases les plus vieilles
-d'abord, puis la fiche des lieux ouverts depuis un mois ; **en direct**, la fiche d'un lieu lit ce qui lui manque, et
-« Actualiser » la relit (vingt qui partent par 24 heures pour tout le serveur ; un refus qui ne fait rien partir, le
-mois de Google atteint, ne compte pas). Les compteurs sont dans `cartes/quotas.db` (un redémarrage ne les oublie pas) :
-seul fichier de `cartes/` que prend la sauvegarde ; restaurés là où il n'y en a pas (une machine neuve), ceux du
-dossier restent sur une restauration sur place. La page dit les appels du mois de chaque SKU, ce qui serait facturé
-au-delà des quotas offerts, ce que tient le cache, la dernière erreur.
+### Créer et restreindre la clé dans Google Cloud
+
+1. Ouvre [Google Cloud](https://console.cloud.google.com/), sélectionne ou crée le projet du serveur et
+   associe-lui un compte de facturation. Une clé de démonstration exclut notamment les avis et les photos.
+2. Dans **API et services › Bibliothèque**, recherche **Places API (New)**, ouvre sa fiche et clique sur
+   **Activer**. Vérifie que le sélecteur de projet affiche toujours le bon projet.
+3. Ouvre **Google Maps Platform › Clés et identifiants › Créer des identifiants › Clé API**.
+   Donne-lui un nom qui identifie ce serveur. Dans les restrictions d’API, sélectionne uniquement
+   **Places API (New)**. Crée la clé et conserve sa valeur dans ton gestionnaire de secrets.
+4. Ouvre la clé et, sous **Restrictions relatives aux applications**, choisis **Adresses IP**.
+   Autorise l’IPv4 ou l’IPv6 publique de sortie que Google voit pour le serveur, puis enregistre.
+   En cas de NAT, utilise l’adresse publique de la passerelle. Si elle change, prévois une sortie stable
+   ou actualise la restriction. Les restrictions de navigateur et d’application Android ne conviennent
+   pas aux appels du serveur.
+5. Dans Google Cloud, vérifie les quotas des méthodes utilisées et configure une alerte de budget.
+   Une alerte t’avertit sans interrompre automatiquement les appels.
+
+Consulte [la procédure Google](https://developers.google.com/maps/documentation/places/web-service/get-api-key?hl=fr),
+[la protection des clés](https://developers.google.com/maps/api-security-best-practices)
+et [la maîtrise des coûts](https://developers.google.com/maps/billing-and-pricing/manage-costs).
+
+### Activer et vérifier les avis
+
+1. Dans **Réglages › Carte et téléphone › Avis (Google)** (`/admin/reglages/avis`), fixe d’abord tes trois
+   plafonds mensuels. Pour un essai limité, tu peux choisir 10 recherches, 5 fiches et 0 photo.
+   Dans les réglages avancés, décoche **Précharger autour de la position** et **Réchauffer chaque soir**.
+   Enregistre ces limites avant de fournir la clé.
+2. Colle la clé seule dans **Clé d’API**, enregistre et vérifie que **Clé** indique **réglée ici**.
+   Le moteur la transmet à `places.googleapis.com` dans l’en-tête `X-Goog-Api-Key`.
+3. Dans **Carte**, ouvre la fiche d’un restaurant encore absent du cache des avis. Une simple liste
+   lit le cache existant. Une fiche peut déclencher une recherche près du lieu puis la lecture de ses avis.
+4. Recharge **Avis (Google)**. Vérifie les compteurs de recherches et de fiches, **Cache** et
+   **Dernière erreur**. Une recherche peut réussir sans trouver de correspondance. Compare aussi la
+   consommation avec Google Cloud. Réajuste les plafonds après l’essai si nécessaire.
+
+### Comprendre la consommation
+
+Le [barème général de Google](https://developers.google.com/maps/billing-and-pricing/pricing) consulté le
+17 décembre 2026 donne les montants suivants en dollars américains, au premier palier payant.
+Les champs demandés par le moteur déterminent la catégorie facturée, appelée SKU.
+
+| Appel | SKU | Franchise mensuelle | Prix des 1 000 appels suivants |
+|---|---|---:|---:|
+| Recherche autour d’un lieu ou d’une zone | Nearby Search Enterprise | 1 000 | 35 $ |
+| Fiche avec avis | Place Details Enterprise + Atmosphere | 1 000 | 25 $ |
+| Chargement d’une photo | Place Details Photos | 1 000 | 7 $ |
+
+Mika fixe initialement chaque plafond à 1 000 appels par mois. La valeur `0` bloque la catégorie concernée.
+Le serveur compte chaque appel dès son départ, y compris les erreurs. Il limite aussi le total à 5 appels par
+seconde et 500 sur 24 heures glissantes, dont 20 % réservés aux consultations directes. Le compteur mensuel
+repart le premier jour du mois à minuit, heure du Pacifique.
+
+**La ligne « Facturé ce mois » est une estimation locale.** Chaque dossier de données possède ses compteurs.
+Google regroupe les projets du même compte de facturation. Des clés distinctes pour le développement et
+la production facilitent le suivi, mais ne doublent pas les franchises. Répartis les plafonds entre les
+installations et vérifie le relevé Google Cloud.
+
+Par défaut, une case de 3 km coûte une recherche par catégorie. Si Google renvoie le maximum de 20 lieux,
+Mika demande les quatre quarts de la case. Neuf cases neuves et trois catégories peuvent donc coûter
+de 27 à 135 recherches. Le réchauffage traite les restaurants, les lieux à voir, les hébergements puis les
+fiches consultées au cours du dernier mois. Pour une recherche autour d’une personne, Mika transmet
+à Google le centre et le rayon des zones. Pour retrouver un lieu et ouvrir sa fiche, le moteur peut
+transmettre les coordonnées du lieu, son identifiant Google et une référence de photo.
+
+**Actualiser** sur une fiche respecte un délai de dix minutes par source et un plafond partagé de
+20 actualisations sur 24 heures pour le serveur. Seules comptent les actualisations qui déclenchent un appel.
+Les compteurs de `cartes/quotas.db` persistent au redémarrage. La sauvegarde Mika conserve ce fichier,
+mais exclut `cartes/tourisme.db` et `cartes/avis.db`.
+
+## Utiliser les variables du serveur
+
+Pour chaque service, tu peux remplacer la saisie dans la console par une variable d’environnement.
+Ajoute seulement les lignes nécessaires, en remplaçant les valeurs d’exemple.
+
+```ini
+MIKA_DATATOURISME_API_KEY=REMPLACER_PAR_LA_CLE_DATATOURISME
+MIKA_GOOGLE_PLACES_API_KEY=REMPLACER_PAR_LA_CLE_PLACES
+```
+
+- **Installation locale** — Lance Mika depuis `backend/` avec les variables dans `backend/.env`
+  (droits `0600`). La commande lit le fichier du répertoire courant. `MIKA_ENV_FILE` permet d’en choisir
+  un autre et une valeur vide désactive cette lecture. Une variable déjà définie conserve sa valeur.
+- **Service systemd** — Modifie `/etc/mika/mika.env` avec `sudoedit`, réserve le fichier à root
+  (`sudo chmod 600 /etc/mika/mika.env`), puis lance `sudo systemctl restart mika.service`.
+  Garde le fichier local hors du répertoire de déploiement.
+
+Une clé enregistrée dans Mika est chiffrée et prioritaire. Laisser le champ vide conserve la valeur précédente.
+Coche **effacer** puis enregistre pour reprendre la variable d’environnement. Vérifie la source indiquée à
+la ligne **Clé**. Pour arrêter les appels, retire aussi la variable et redémarre le processus qui la lisait.
+La ligne doit indiquer **aucune**. Garde les clés hors de Git, des variables `VITE_*` et de l’application Android.
+
+## Dépannage
+
+| Symptôme | Vérification |
+|---|---|
+| La console indique « aucune » | Vérifie la rubrique, le dossier de lancement, le fichier lu et le redémarrage du service après modification de l’environnement. |
+| Clé refusée ou erreur 401 | Colle uniquement la valeur de la clé du bon service, sans nom de variable, en-tête ou guillemets. Vérifie si une ancienne clé de la console est prioritaire. |
+| DATAtourisme ne récupère rien | Vérifie le nombre de points dans **Dernier passage**. Remplace la ville par ses coordonnées si l’index local manque. Une case encore fraîche peut déjà être en cache. |
+| « Aucun département » | Pour une seule ville, utilise **Réchauffer maintenant**. Pour une copie départementale, enregistre les codes avant de lancer **Synchroniser maintenant**. |
+| Google renvoie 403 | Vérifie le projet, la facturation, l’activation de Places API (New), l’API autorisée sur la clé et les adresses publiques de sortie. |
+| Erreur 429 ou plafond atteint | Consulte les compteurs et l’heure de reprise. Attends avant de relancer. Vérifie les autres usages de la clé et du compte de facturation. |
+| Aucun avis ou aucune photo | Essaie un restaurant connu. Vérifie les plafonds mensuels et la présence d’une fiche correspondante. Une photo nécessite son propre budget d’appels. |

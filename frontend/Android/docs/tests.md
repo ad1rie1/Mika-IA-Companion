@@ -12,7 +12,9 @@ fausse API. Les tests instrumentés éprouvent Room et quelques écrans Compose 
 
 ## Les lancer
 
-Depuis `frontend/Android/`, avec `JAVA_HOME` et `ANDROID_HOME` posés (le README, « Construire ») :
+Suis la [préparation Android](../README.md#construire), y compris l'installation des dépendances de
+`frontend/Web`. Gradle construit le lecteur de Mika pour les tests aussi. Depuis `frontend/Android/` avec
+`JAVA_HOME` et `ANDROID_HOME` définis, lance les commandes voulues.
 
 ```bash
 ./gradlew testDebugUnitTest          # les tests JVM
@@ -23,7 +25,7 @@ node tools/carte_style.mjs --check   # le style de la carte, tiré du web, est �
 python3 tools/icones.py --check      # les icônes, tirées de la maquette, sont à jour
 ```
 
-La machine est partagée : une construction prend environ 2 Gio. Une à la fois, sans démon, à travers la borne :
+Sur une machine Linux partagée avec systemd, tu peux limiter les ressources des tests.
 
 ```bash
 BORNE_MEM=5G BORNE_TEMPS=40m ../../scripts/borne.sh ./gradlew --no-daemon testDebugUnitTest

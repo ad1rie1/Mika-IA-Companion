@@ -36,13 +36,14 @@ seul, et une notification de conversation les montre. Ouverte, elle tient la soc
 
 ## Application fermée
 
-- Une fois : un projet Firebase où l'application est déclarée (`fr.qwartz.mika`, `fr.qwartz.mika.debug`), son
-  `google-services.json` dans `app/` (lu par `app/build.gradle.kts`, sans le greffon de Google), et la clé du compte
-  de service côté serveur.
+- Déclare chaque variante utilisée dans le même projet Firebase. **Mika (dev)** utilise
+  `fr.qwartz.mika.debug` et **Mika** utilise `fr.qwartz.mika`. Après la dernière inscription, télécharge
+  `google-services.json` dans `app/` et reconstruis l'APK. Le fichier est lu par `app/build.gradle.kts`.
+  La clé du compte de service reste côté serveur.
 - L'app redit son inscription aux ouvertures chez toi ; « Application fermée » dit où elle en est (active, en attente,
   serveur sans clé, version sans Firebase), avec « Réessayer ».
-- Hors de chez toi, la notification arrive mais l'app ne joint pas le serveur : le message n'entre dans le fil qu'à la
-  prochaine connexion, et la notification le garde d'ici là.
+- Quand le téléphone a accès à Internet mais que le serveur est hors de portée, la notification peut
+  arriver. Le message entre dans le fil à la prochaine connexion au serveur.
 
 ## Les notifications
 

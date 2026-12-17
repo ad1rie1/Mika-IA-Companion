@@ -19,6 +19,10 @@ n'ouvrir que pour le sujet qu'on touche. Ce que le serveur en fait : `backend/do
 
 ## Installer
 
+Dans le chat Web de Mika, ouvre **Paramètres › Teams**. Si la liste est vide, choisis **Ajouter un compte Teams**.
+Dans la console, l’opérateur peut aussi déclarer ce compte dans **Teams › Paramètres** et l’attribuer à son
+propriétaire. Vérifie que Teams et le compte sont actifs. Utilise un profil de navigateur par compte Teams.
+
 1. La prendre : dans le client web, Paramètres › Teams › ton compte › L'extension › **Télécharger** (un zip que le
    serveur fait depuis ce dossier, tel qu'il est déployé, ADR 0246), puis le décompresser ; ou, sur la machine du
    dépôt, ce dossier même (`frontend/ExtensionChromeTeams/`).
@@ -38,17 +42,30 @@ Le zip emporte les fichiers du dossier tels qu'ils sont, sauf `tests/`, `node_mo
 
 ## Brancher sur Mika
 
-L'extension parle au plugin `teams` de Mika (`/api/teams/…`) sous la **clé Teams** d'un compte (elle commence par
-`mtk_` ; un compte par personne, chacun sa clé : ADR 0186). La clé se prend :
+L’extension appelle `/api/teams/…` avec la **clé Teams** du compte (préfixe `mtk_`, ADR 0186).
+Dans le chat Web, ouvre **Paramètres › Teams › ton compte › L’extension › Nouvelle clé**.
+L’opérateur peut aussi passer par **Relations & échanges › Teams › Extension** dans la console.
+Copie la clé dès sa création. Elle s’affiche une seule fois et remplace immédiatement la précédente.
 
-- dans la console : Relations & échanges › Teams › Extension, sur le compte Teams de la personne ;
-- ou en ligne de commande, depuis `backend/` : `.venv/bin/python -m mika --data data/v2 teams key --compte <clé>`
-  (sans `--compte`, le compte `principal`).
+En ligne de commande, arrête d’abord le moteur. Depuis `backend/`, remplace `principal` par le nom court
+du compte déjà déclaré, puis relance le moteur une fois la clé copiée.
+
+```bash
+.venv/bin/python -m mika --data data/v2 teams key --compte principal
+```
+
+Avec systemd, utilise plutôt [l’environnement du service](../../backend/deploy/README.md#les-commandes-à-la-main)
+et la commande `mika teams key --compte principal` pour écrire dans les bonnes données.
 
 Dans la fenêtre de l'extension, colle l'adresse de Mika (`http://127.0.0.1:8001` par défaut) et la clé, puis
 **Enregistrer** et **Tester**. « Tester » enregistre d'abord ce qu'on voit, puis relève la boîte d'envoi de Mika sans
 rien y changer, et dit ce qu'il en est : la clé acceptée ou refusée, Teams coupé chez Mika, pas de plugin Teams à cette
 adresse, l'accès que Chrome n'a pas donné, ou l'erreur réseau.
+
+Si Mika est sur un autre ordinateur, utilise l’adresse HTTPS du serveur, par exemple `https://mika.example.org`.
+Le mandataire doit relayer les requêtes `/api/teams/…`, y compris la WebSocket `/api/teams/live`.
+Cette extension utilise la session de Teams Web. L’[inscription Microsoft pour le courrier et les agendas](../../backend/deploy/docs/microsoft.md)
+ne sert pas à la connecter.
 
 - La clé n'est jamais réaffichée (le champ dit seulement qu'elle est définie). Une clé refusée arrête tout envoi
   jusqu'à ce que les réglages changent.

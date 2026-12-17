@@ -341,6 +341,20 @@ def test_setup_guides_match_the_connectors():
     assert f"`{package}`" in phone and f"`{package}{suffix}`" in phone
 
 
+def test_map_setup_matches_the_server():
+    """Les clés se configurent sur le moteur et les commandes de chargement doivent rester disponibles."""
+    from mika.adapters.maps.config import REVIEWS_KEY_ENV, TOURISM_KEY_ENV
+
+    guides = ROOT / "deploy" / "docs"
+    for path in (REPO / "README.md", ROOT / "README.md", ROOT / "deploy" / "README.md",
+                 guides / "cartes-tourisme-avis.md"):
+        page = _text(path)
+        assert TOURISM_KEY_ENV in page and REVIEWS_KEY_ENV in page, path
+    loading = _text(guides / "cartes.md")
+    for command in ("extraire", "polices", "lieux"):
+        assert f"carte {command}" in loading
+
+
 def test_every_cited_path_exists():
     missing = []
     for doc in DOCS:

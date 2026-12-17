@@ -8,9 +8,8 @@ un VPN ou une règle de pare-feu. Crée le premier compte avant d’ouvrir un ac
 
 Le moteur reste sur la boucle locale. Ces trois options de `serve` règlent l’accès via le mandataire.
 
-- `--origin https://mika.example` (répétable) : l'origine du frontend servi en
-  HTTPS. Elle **remplace** les origines de développement (`localhost:3000`…) :
-  sans elle, le navigateur se voit refuser CORS, CSRF et la WebSocket.
+- `--origin https://mika.example.org` déclare l'origine du chat Web. Répète l’option pour chaque
+  autre origine autorisée. Cette liste remplace les origines de développement.
 - `--behind-proxy` : l'adresse du client est lue dans `X-Forwarded-For` (envoyé
   par un mandataire **local** seulement — 127.0.0.1, ::1) ; l'étranglement des
   connexions vise alors la vraie adresse. Implique `--cookie-secure`. Sans elle,
@@ -21,19 +20,25 @@ Le moteur reste sur la boucle locale. Ces trois options de `serve` règlent l’
 - `--cookie-secure` : cookies de session et CSRF marqués `Secure`.
 
 **Le coffre** (ADR 0329) ne rend ni ne reçoit une valeur en http hors de la boucle locale et du réseau local (403
-`insecure_transport`, `docs/protocole-moi/coffre.md`). Derrière `--behind-proxy`, il croit le schéma que le mandataire
-transmet (`X-Forwarded-Proto`, que Caddy pose de lui-même ; Avec nginx, adapte les emplacements du site HTTPS privé. la ligne ci-dessous) : un mandataire qui ne le
-transmet pas fait refuser le coffre aux clients venus d'Internet, même en https.
+`insecure_transport`, `docs/protocole-moi/coffre.md`). Avec `--behind-proxy`, le moteur lit le schéma
+dans `X-Forwarded-Proto`. Caddy le transmet automatiquement. Avec nginx, garde la directive
+`proxy_set_header X-Forwarded-Proto $scheme;` pour que le coffre reconnaisse les connexions HTTPS.
 
-Pose-les par une surcharge, qu'une nouvelle copie de `mika.service` n'écrasera
-pas : `sudo systemctl edit mika`, puis
+Remplace les deux domaines par les tiens. Si tu n’exposes pas la console derrière un mandataire privé,
+retire son option `--origin`. Conserve dans chaque origine le port affiché par le navigateur s’il diffère de 443.
+Lance `sudo systemctl edit mika` et ajoute cette surcharge.
 
 ```ini
 [Service]
 ExecStart=
 ExecStart=/opt/mika/backend/.venv/bin/python -m mika --data /var/lib/mika serve --host 127.0.0.1 --port 8001 \
-    --origin https://mika.example --behind-proxy
+    --origin https://mika.example.org --origin https://console.example.org --behind-proxy
 ```
+
+Redémarre le moteur avec `sudo systemctl restart mika`. La déclaration d’une origine ne crée aucune route.
+Seul le mandataire privé doit relayer la console. L’atelier 3D vérifie que l’origine de la page correspond à
+l’hôte de la requête, port compris. Si Mika reçoit la requête en HTTP après la terminaison TLS, elle accepte
+l’origine HTTPS correspondante uniquement si elle figure dans les origines déclarées.
 
 Le mandataire **doit** transmettre l'adresse du client (`X-Forwarded-For`) et ne
 relayer de `/mcp/` que la console MCP (`/mcp/console/`). Le relais de Claude Code
@@ -57,7 +62,7 @@ qui change fait changer ces réglages.
 Caddy transmet lui-même l’adresse du client.
 
 ```
-mika.example {
+console.example.org {
     @mcp {
         path /mcp /mcp/*
         not path /mcp/console /mcp/console/*
@@ -67,12 +72,13 @@ mika.example {
 }
 ```
 
-Avec nginx, adapte les emplacements du site HTTPS privé.
+Avec nginx, ajoute ces emplacements au bloc `server` du site HTTPS privé. La variable `$http_host`
+préserve un éventuel port dans `Host`, par exemple `console.example.org:8443`.
 
 ```nginx
 location /mcp/console/ {                              # la console MCP, si on l'ouvre au réseau
     proxy_pass http://127.0.0.1:8001;
-    proxy_set_header Host $host;
+    proxy_set_header Host $http_host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
 }
@@ -82,7 +88,7 @@ location / {
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;          # la WebSocket (/ws)
     proxy_set_header Connection "upgrade";
-    proxy_set_header Host $host;
+    proxy_set_header Host $http_host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
     client_max_body_size 52m;                         # un dépôt de fichier, un mail et ses pièces (50 Mo, ADR 0214)
@@ -95,7 +101,7 @@ déclarer (`--origin` ne la concerne pas), et passe `Authorization: Bearer …` 
 `X-Mika-Presence` à la mise à niveau de `/ws` ; Caddy et nginx les transmettent
 tels quels (ne les retire pas). Les fichiers qu'elle télécharge (`/files/…`)
 passent par le même mandataire. Fermée, elle ne garde rien d'ouvert : ses
-messages lui arrivent par Firebase (ADR 0077, plus bas).
+messages lui arrivent par [Firebase](telephone.md) (ADR 0077).
 
 Les journaux du mandataire sont indépendants de ceux de Mika. Évite de journaliser les paramètres
 des URL, en particulier le code et l’état du retour OAuth de Google. Ne partage jamais une URL complète
@@ -110,18 +116,43 @@ Pour [Google Agenda](google.md), déclare chez Google l’URI
 
 ### Construire le site
 
-Installe Node.js et npm sur la machine de construction. Depuis la copie de déploiement, lance les commandes
-suivantes avec un compte qui peut écrire dans le dossier du client.
+Installe Node.js (par exemple la version 24), npm et rsync. La construction écrit à deux endroits.
+
+| Contenu | Destination sur le serveur |
+|---|---|
+| Client du chat servi par Caddy | `/opt/mika/frontend/Web/dist/` |
+| Atelier 3D servi par le moteur | `/opt/mika/backend/src/mika/inspector/static/dist/appearance/` |
+
+Si le dépôt de [l’installation](../README.md) appartient à root, lance ce bloc dans Bash avec ton compte
+habituel sur le serveur. Il extrait les sources du commit installé dans un dossier temporaire et lance npm
+sans privilèges. Pour installer **seulement l’atelier**, remplace `chat=1` par `chat=0`.
 
 ```bash
-cd /opt/mika/frontend/Web
-npm ci
-VITE_BACKEND_ORIGIN= VITE_MIKA_VRM_URL=/ext/models/mika-libre.vrm npm run build
+(
+  set -euo pipefail
+  chat=1
+  build=$(mktemp -d "$HOME/mika-build.XXXXXXXX")
+  trap 'rm -rf -- "$build"' EXIT
+  sudo git -C /opt/mika archive HEAD frontend/Web frontend/Assets | tar -x -C "$build"
+  cd "$build/frontend/Web"
+  npm ci --include=dev
+  if [ "$chat" = 1 ]; then
+    VITE_BACKEND_ORIGIN= VITE_MIKA_VRM_URL=/ext/models/mika-libre.vrm npm run build
+    sudo install -d -m 755 /opt/mika/frontend/Web/dist
+    sudo rsync -rtp --chmod=D755,F644 dist/ /opt/mika/frontend/Web/dist/
+  else
+    npm run atelier
+  fi
+  atelier=backend/src/mika/inspector/static/dist/appearance
+  test -s "$build/$atelier/editor.mjs"
+  sudo install -d -m 755 "/opt/mika/$atelier"
+  sudo rsync -rtp --chmod=D755,F644 "$build/$atelier/" "/opt/mika/$atelier/"
+)
 ```
 
-La valeur vide de `VITE_BACKEND_ORIGIN` fait utiliser l’adresse de la page. Si tu reprends la copie appartenant
-à root du [guide d’installation](../README.md), utilise un dossier de construction accessible à ton compte
-puis installe le contenu de `dist/` dans le dossier indiqué à Caddy. Reconstruis le site à chaque mise à jour.
+La valeur vide de `VITE_BACKEND_ORIGIN` fait utiliser l’adresse de la page. Si tu construis sur une autre
+machine, exécute les commandes npm dans `frontend/Web/` à la même révision Git que le serveur, puis transfère
+les deux dossiers du tableau. À chaque mise à jour du chat, actualise aussi les ressources ci-dessous.
 
 ### Limiter les fichiers servis
 
@@ -170,9 +201,16 @@ mika.example.org {
 }
 ```
 
-Pour valider la configuration avant de la charger, lance
-`caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile`. Une fois le site ouvert, vérifie les
-résultats suivants sur le domaine du chat.
+Avec Caddy installé comme service, vérifie la configuration avant de la recharger.
+
+```bash
+sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile &&
+  sudo systemctl reload caddy
+```
+
+Le bloc public ne relaie pas `/health`. Depuis le serveur, vérifie le moteur avec
+`curl -fsS http://127.0.0.1:8001/health`. Depuis la console privée, ouvre **Réglages › Personnage › Apparence**
+et vérifie que l’aperçu se charge. Sur le domaine du chat, contrôle les points suivants.
 
 | Vérification | Résultat attendu |
 |---|---|

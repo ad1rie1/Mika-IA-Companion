@@ -15,7 +15,9 @@ Tous les agendas du système, par personne, ce qu'elle en fait, et sa mémoire m
   compris.
 - **Rien ne s'y crée, ne s'y modifie ni ne s'y répond à la place de quelqu'un** ; ce qui change les réglages passe par
   le port `agenda_desk`. Chacun branche ses comptes dans son espace.
-- **Décocher un agenda** (`?masques=`) ne change que l'affichage.
+- **Décocher un agenda dans la console** (`?masques=`) change uniquement l'affichage.
+  Le propriétaire peut [masquer cet agenda à Mika](../../../deploy/docs/agendas.md#vérifier-la-connexion)
+  dans son espace personnel. Ce choix laisse le compte connecté et l'agenda consultable par l'opérateur.
 - **« Reconnecter » un compte Google ou Microsoft est refusé si ce n'est pas le tien** : la connexion demande le compte
   de son propriétaire.
 

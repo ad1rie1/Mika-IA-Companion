@@ -291,7 +291,8 @@ def test_the_first_steps_lead_to_the_everyday_space(capsys):
     with pytest.raises(SystemExit):
         cli.main(["--help"])
     text = capsys.readouterr().out
-    assert "cd frontend/Web && npm install && npm run dev" in text and "http://localhost:4173" in text
+    assert "cd frontend/Web && npm ci && npm run dev" in text and "http://localhost:4173" in text
+    assert "http://localhost:8001/admin/" in text and "backend/deploy/README.md" in text
     assert "localhost:3000" not in text and "client 3D" not in text
 
 

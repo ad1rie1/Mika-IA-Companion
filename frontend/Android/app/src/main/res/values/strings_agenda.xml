@@ -412,7 +412,7 @@
     <string name="agenda_paste">Coller</string>
     <string name="agenda_validate">Valider</string>
     <string name="agenda_plug_google_reopen">Rouvrir la page de Google</string>
-    <string name="agenda_plug_google_https">Si ce serveur a une adresse en https, Google y revient tout seul et cette étape disparaît.</string>
+    <string name="agenda_plug_google_https">Le retour direct nécessite un client Google « Application Web » configuré sur le serveur et une adresse HTTPS.</string>
     <string name="agenda_plug_choose">Choisis tes agendas</string>
     <string name="agenda_plug_syncing">Synchronisation… Ses agendas arrivent ici dès qu\'ils sont lus.</string>
     <plurals name="agenda_plug_found">
@@ -423,7 +423,7 @@
     <string name="agenda_read_only">lecture seule</string>
     <string name="agenda_plug_microsoft_1">Ton compte Microsoft</string>
     <string name="agenda_plug_microsoft_no_app">L\'application Microsoft de ce serveur n\'est pas réglée : demande-le à qui s\'occupe d\'elle. Un Outlook pro passe aussi par CalDAV avec DavMail.</string>
-    <string name="agenda_plug_microsoft_1_text">Outlook.com, Hotmail, Live, ou un compte Microsoft 365. Un compte pro dépend de l\'accord de son organisation : si elle le refuse, passe par CalDAV avec DavMail.</string>
+    <string name="agenda_plug_microsoft_1_text">Cet assistant crée un compte personnel Outlook.com, Hotmail ou Live. Pour un agenda professionnel Microsoft 365, configure d’abord l’annuaire du compte via l’API de Mika, puis ouvre sa fiche pour obtenir le code.</string>
     <string name="agenda_plug_davmail_short">CalDAV avec DavMail</string>
     <string name="agenda_plug_address">Adresse</string>
     <string name="agenda_plug_get_code">Obtenir un code</string>

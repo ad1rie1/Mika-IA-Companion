@@ -67,10 +67,12 @@ chat.
   « À quoi il sert, pour Mika » (ADR 0328) s'écrit sur la page d'un agenda, sous son nom, par son propriétaire
   (`can.describe`), et s'enregistre avec lui ; sous un agenda qu'on te partage, ce que son propriétaire a écrit, en
   lecture.
-- **Brancher un agenda**, un parcours par sorte. Google : le navigateur s'ouvre sur le consentement, puis on colle
-  l'adresse de la page qui n'a pas pu s'ouvrir ; en https, la page du serveur demande de copier son adresse, collée de
-  même (`googleReturn`) : le navigateur du téléphone n'a pas de session. Outlook : un code (ADR 0166, 0238). CalDAV :
-  « Essayer », puis choisir. Un abonnement iCal.
+- **Brancher un agenda** propose Google, Outlook par code (ADR 0166, 0238), CalDAV et iCal.
+  Avec un client de bureau Google, colle l’adresse locale complète dans Mika. Avec un client Web en HTTPS,
+  colle celle de la page « Encore une étape » si le navigateur n’a pas de session Mika (`googleReturn`).
+  Consulte les guides [Google Agenda](../../../backend/deploy/docs/google.md) et
+  [Microsoft 365](../../../backend/deploy/docs/microsoft.md#agendas). Pour un agenda professionnel Microsoft,
+  configure l’annuaire via l’API avant de demander un code.
 - **Outils › Droits, « Tes agendas »** (`Route.CalendarRights`) : le tableau de chaque agenda à toi, en cartes, une par
   ligne, chaque case réglée dans une feuille par son propriétaire.
 - **Dans le chat** : la carte d'accord d'un ajout (`capability: agenda.write`) montre l'événement ; seuls ses boutons

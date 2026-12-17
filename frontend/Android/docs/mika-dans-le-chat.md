@@ -70,12 +70,18 @@ fatiguée et s'endort la nuit (lumière bleue, « z », étoiles en thème sombr
   Compose garde la main sur les gestes et sur l'horloge de la parole.
 - Sans profil, le chat utilise le modèle privé si l'APK le contient, sinon le modèle libre. Si le lecteur du
   modèle libre échoue, la fenêtre revient au modèle privé ou à la vignette du modèle libre.
-- Pour préparer le modèle privé VRM 0.x dans Filament, lance cette commande depuis la racine du dépôt.
-  Elle retire les morphoses inutilisées pour respecter la limite de Filament.
+- Pour préparer le modèle privé VRM 0.x dans Filament, place le modèle compatible dans
+  `frontend/Assets/models/default.vrm`. Depuis la racine du dépôt, lance les commandes suivantes.
+  Le script utilise NumPy et Pillow. Il retire les morphoses inutilisées pour respecter la limite de Filament.
 
   ```bash
-  python3 frontend/Android/tools/vrm_mobile.py   # → app/src/main/assets/avatar3d/mika.glb (ignoré par git)
+  python3 -m venv "$HOME/.venvs/mika-vrm"
+  "$HOME/.venvs/mika-vrm/bin/python" -m pip install numpy Pillow
+  "$HOME/.venvs/mika-vrm/bin/python" frontend/Android/tools/vrm_mobile.py
   ```
+
+  [Reconstruis et réinstalle l'APK](../README.md#construire) pour inclure
+  `frontend/Android/app/src/main/assets/avatar3d/mika.glb`. Réserve cette copie à ton usage personnel.
 
 - L'interrupteur **Paramètres › Apparence › Mika dans le chat** masque aussi les portraits pré-rendus
   (`frontend/Assets/blender/portraits.py`, ADR 0065).
@@ -83,18 +89,25 @@ fatiguée et s'endort la nuit (lumière bleue, « z », étoiles en thème sombr
 
 ## Les studios (versions de débogage, sans serveur ni compte)
 
+Après l'installation de **Mika (dev)**, le studio de conversation fonctionne avec les seules ressources du dépôt.
+L'option `--ez appearance true` sélectionne les couettes au démarrage. Le premier bouton passe au chignon,
+puis au modèle initial. **Elle répond** déclenche une réplique fictive. Aucune variante de la console ne change.
+Pour le thème sombre, ajoute `--ez dark true` à la commande.
+
 ```bash
-# la 3D en pied : chaque émotion « dite » (geste permis) ou « en dérive » (posture seulement), le sommeil, la fatigue
-adb shell am start -n fr.qwartz.mika.debug/fr.qwartz.mika.studio.Avatar3DStudioActivity [--ez dark true]
-# le vrai fil et sa fenêtre en 3D : la faire répondre, lui écrire, glisser et ranger sa fenêtre
-adb shell am start -n fr.qwartz.mika.debug/fr.qwartz.mika.studio.ChatStudioActivity [--ez dark true]
-# le premier bouton passe des couettes au chignon puis au modèle habituel, sans toucher à la console
 adb shell am start -n fr.qwartz.mika.debug/fr.qwartz.mika.studio.ChatStudioActivity --ez appearance true
-# les portraits dans sa fenêtre
+```
+
+Les autres studios supposent que tu as intégré tes propres ressources à l'APK.
+
+```bash
+# Modèle privé en pied dans Filament (mika.glb)
+adb shell am start -n fr.qwartz.mika.debug/fr.qwartz.mika.studio.Avatar3DStudioActivity
+# Portraits préparés avec Blender
 adb shell am start -n fr.qwartz.mika.debug/fr.qwartz.mika.studio.AvatarStudioActivity --es portrait sad --ez dark true
 ```
 
-Son corps, ses gestes et son visage sont portés en Kotlin pur de l'ancien client web en 3D (le tag git `avant-menage`,
-ADR 0319) et testés sur la JVM. Ils ont un jumeau dans le client web, `frontend/Web/src/mika/avatar/` (ADR 0338) :
-une règle changée ici se change là-bas, dans le même lot. Ce qui tient son portrait sans à-coup, la bouche de son rire comprise,
-est dans l'ADR 0350 (`AvatarAnimator.kt`, `FaceDriver.kt`).
+Le modèle libre utilise le même lecteur que le chat Web (`frontend/Web/src/mika/avatar/`).
+Dans `vroidFace.ts`, les mouvements des sourcils, des paupières et de la bouche sont séparés.
+Quand Mika est contente, elle garde un sourire léger au repos. Les clignements et la parole ont priorité.
+Le lecteur Filament du modèle privé reste en Kotlin (`AvatarAnimator.kt`, `FaceDriver.kt`, ADR 0350).

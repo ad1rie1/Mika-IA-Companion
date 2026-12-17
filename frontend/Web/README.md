@@ -15,25 +15,42 @@ dépôt.
 
 ## Le lancer, le tester, le construire
 
-Depuis `frontend/Web/` :
+Utilise Node.js 24 LTS (ou la branche 22 à partir de 22.12) et npm. Commence par
+[lancer le moteur, créer le compte opérateur et choisir un modèle](../../backend/README.md).
+Laisse le moteur en marche et ouvre un second terminal à la racine du dépôt.
 
 ```bash
-npm install
-npm run atelier    # construire uniquement l’éditeur 3D dans la console du moteur
-npm run dev        # http://localhost:4173 (port fixe, admis d'office par le moteur), vise http://localhost:8001
-npm run build      # tsc (src/), tsc -p tsconfig.node.json (vite.config.ts, tools/), puis vite build : la vraie barrière
-npm test           # vitest run : les tests de src/ et les gardes de tools/ (docs/structure.md)
-npm run preview    # le résultat de build, sur le même port
+cd frontend/Web
+npm ci
+npm run dev
 ```
 
-- **Un autre moteur** : `VITE_BACKEND_ORIGIN` dans `.env.local` (voir `.env.example`). Le moteur doit admettre la
-  page : sans `--origin`, il admet d'office les ports 3000 et 4173 de localhost et de 127.0.0.1
-  (`backend/src/mika/adapters/web/app.py`, `DEV_ORIGINS`) ; avec, il n'admet que les origines données
-  (`python -m mika serve --origin <adresse>`). Le port de Vite est strict : il échoue plutôt que d'en prendre un
-  autre, que le moteur refuserait.
-- **Le même nom d'hôte** pour la page et le moteur (`localhost` avec `localhost`, `127.0.0.1` avec `127.0.0.1`) : le
-  cookie de session est `SameSite=Lax`.
-- **Pour une capture** : `?vrm=0` coupe la VRM (portrait seul), `?theme=dark|light` force le thème sans le retenir.
+Ouvre [le chat](http://localhost:4173) et utilise le compte de la [console](http://localhost:8001/admin/).
+Le moteur écoute par défaut sur `http://localhost:8001`. Garde le même nom d'hôte pour les deux pages afin que
+le navigateur retrouve les cookies de session et de protection CSRF.
+
+| Depuis `frontend/Web/` | Résultat |
+|---|---|
+| `npm run atelier` | Reconstruit uniquement l'éditeur 3D de la console. |
+| `npm test` | Lance les tests de `src/` et les contrôles de `tools/` décrits dans [la structure](docs/structure.md). |
+| `npm run build` | Vérifie les types, construit l'atelier dans le moteur puis produit le chat dans `dist/`. |
+| `npm run preview` | Affiche le dernier build sur le port 4173. Arrête d'abord `npm run dev` pour libérer ce port. |
+
+### Changer d'adresse
+
+- **Moteur sur un autre port.** Copie [`.env.example`](.env.example) en `.env.local`, indique par exemple
+  `VITE_BACKEND_ORIGIN=http://localhost:8010` pour un moteur lancé avec `serve --port 8010`, puis relance Vite.
+  Saisis l'origine sans barre finale. Les variables `VITE_*` sont lisibles dans le navigateur, garde les secrets
+  sur le serveur.
+- **Client sur une autre origine.** Par défaut le moteur accepte en HTTP les ports 3000 et 4173 de
+  `localhost` et de `127.0.0.1`. L'option `serve --origin <origine du client>` remplace cette liste.
+  Répète `--origin` pour chaque origine à conserver.
+- **Chat et moteur derrière le même domaine HTTPS.** Construis le chat avec `VITE_BACKEND_ORIGIN=` vide
+  pour joindre le moteur via le domaine de la page. Suis [le guide HTTPS](../../backend/deploy/docs/mandataire.md)
+  pour le routage et les fichiers à servir.
+
+Pour une capture, `?vrm=0` coupe la VRM (portrait seul) et `?theme=dark` ou `?theme=light` force le thème
+sans le retenir.
 
 ## Personnaliser Mika
 
@@ -41,6 +58,7 @@ L'[atelier 3D](docs/apparence.md) se trouve dans la console, sous **Réglages �
 Il est aussi construit par `npm run dev` et `npm run build`. En présence d'un profil actif, le chat web lit
 `/ext/models/mika-libre.vrm` et applique le même profil. À la désactivation, il retrouve le choix de modèle ci-dessous.
 Le [chat Android](../Android/docs/mika-dans-le-chat.md) applique ce profil au modèle libre embarqué dans l'APK.
+Les modifications de l'éditeur demandent de relancer `npm run atelier` puis de recharger la page de la console.
 
 ## Connecter ses comptes
 
@@ -95,8 +113,12 @@ sont :
 | `/ext/motions/…` | `frontend/Assets/atelier/motions/` (les mouvements de l'atelier, `*.json.gz`, versionnés, ADR 0338) |
 | `/ext/animations/manifest.json` | `frontend/Assets/animations/manifest.json` (leurs poids, leurs durées, leurs fondus) |
 
-- `vite build` ne les embarque pas : un déploiement sert ces chemins à côté de `dist/`, ou donne
-  `VITE_MIKA_VRM_URL` (la VRM) et `VITE_MIKA_AVATAR_URL` (le dossier des portraits).
+- En production, sers ces chemins à côté de `dist/`. Le chat utilise toujours `/ext/models/mika-libre.vrm`
+  quand un profil de l'atelier est actif. `VITE_MIKA_VRM_URL` remplace la recherche de modèle uniquement
+  sans profil actif. `VITE_MIKA_AVATAR_URL` change le dossier des portraits. Ces deux variables se règlent
+  avant la construction du chat.
+- En développement et en aperçu, les fichiers VRM du dossier `frontend/Assets/models/` sont téléchargeables
+  via `/ext/models/`. Garde les modèles privés hors des répertoires exposés sur Internet.
 - Sans police, la page prend celle du système ; sans portraits, ses ronds restent à leur couleur ; sans aucune des
   deux VRM, son portrait reste ; sans mouvements, sa VRM garde une attente procédurale et tout son visage.
 - Une carte ne joint que ce serveur (`docs/map.md`). Une photo d'un lieu ou d'un profil Teams ne vient que de lui

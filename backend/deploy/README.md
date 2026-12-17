@@ -7,28 +7,42 @@ sauvegarder et la restaurer. Les commandes supposent le dépôt dans
 
 ## Installer
 
+Ce guide utilise Linux avec systemd, Python 3.12 ou plus et un compte de service dédié.
+Installe d’abord les outils système avec la commande de ta distribution.
+
 ```bash
-sudo useradd --system --home /var/lib/mika --shell /usr/sbin/nologin mika
-sudo install -d -o mika -g mika -m 0700 /var/lib/mika /var/backups/mika
-sudo git clone <dépôt> /opt/mika
-cd /opt/mika/backend
-sudo python3 -m venv .venv                       # Python ≥ 3.12 ; développé et testé en 3.14 — garder la même
-                                                 # version que le poste de développement (torch et les pilotes suivent
-                                                 # les nouvelles versions de Python avec retard)
-sudo .venv/bin/pip install -e ".[llm,memory,documents,cartes,keepass,ssh]"   # documents : les PDF ; cartes : pyosmium ;
-                                                 # keepass : importer un .kdbx dans le coffre ; ssh : le bastion
-                                                 # (asyncssh, bcrypt) ; + mariadb, plus bas
-sudo dnf install bubblewrap passt iproute git   # ou apt install bubblewrap passt iproute2 git
+# Fedora
+sudo dnf install git curl rsync python3 python3-pip bubblewrap passt iproute
+
+# Debian ou Ubuntu avec Python 3.12 ou plus
+sudo apt update
+sudo apt install git curl rsync python3 python3-venv bubblewrap passt iproute2
 ```
 
-Pour [l'atelier 3D de la console](../../frontend/Web/docs/apparence.md), prépare les fichiers sur la machine de
-construction depuis `frontend/Web/` avec `npm ci` puis `npm run atelier`. La construction complète du client web
-le fait aussi. Si le serveur utilise un autre répertoire, copie le dossier produit
-`backend/src/mika/inspector/static/dist/appearance/` au même emplacement sur le serveur, y compris les textures
-et les mouvements. Refais cette étape à chaque mise à jour de l'éditeur. Le moteur Python peut ensuite le servir seul.
+Vérifie la version avec `python3 --version`. Sur une installation neuve, crée le compte et les dossiers,
+puis installe le moteur. Pour une instance existante, suis la [mise à jour](docs/exploitation.md#mettre-à-jour).
 
-Ce qui exécute du code (la Forge, les ateliers de ses projets, les serveurs MCP
-lancés ici) tourne sous bubblewrap ; leur réseau, quand il est permis (la
+```bash
+sudo useradd --system --user-group --home-dir /var/lib/mika --shell /usr/sbin/nologin mika
+sudo install -d -o mika -g mika -m 0700 /var/lib/mika /var/backups/mika
+sudo install -d -o root -g root -m 0755 /etc/mika
+sudo git clone https://github.com/ad1rie1/Mika-IA-Companion.git /opt/mika
+cd /opt/mika/backend
+sudo python3 -m venv .venv
+sudo .venv/bin/pip install -e ".[llm,memory,documents,cartes,keepass,ssh]"
+```
+
+SQLite convient au démarrage. Si tu choisis [MariaDB](docs/mariadb.md), configure-la **avant le premier
+démarrage**. Le changement de moteur de base de données ne migre pas les données existantes.
+
+Pour le chat Web et [l’atelier 3D](../../frontend/Web/docs/apparence.md), suis la
+[construction du site](docs/mandataire.md#construire-le-site) avec Node.js 24 et npm depuis une copie
+accessible en écriture. `npm run build` produit le chat et l’éditeur. Pour la console seule,
+`npm run atelier` suffit après `npm ci --include=dev`. Déploie aussi les fichiers de l’éditeur sur le serveur
+dans `/opt/mika/backend/src/mika/inspector/static/dist/appearance/`.
+
+Codex, la Forge, les ateliers des projets et les serveurs MCP lancés ici
+tournent sous bubblewrap. Leur réseau, quand il est permis (la
 recherche web, une commande approuvée d'un atelier), passe par `pasta` (paquet
 `passt`) et `ip` ; les ateliers sont des dépôts `git`. **Aucun n'a de repli** :
 sans eux, ces fonctions échouent. Bubblewrap doit pouvoir créer des espaces de
@@ -70,9 +84,10 @@ du journal d'un échec). Un jeton classique `repo` les couvre. Le journal d'un
 lue sans le jeton. Sans ces droits, rien ne casse : les issues ne se lisent
 pas, et des vérifications illisibles ne bloquent aucune pull request.
 
-`/etc/mika/mika.env` (facultatif, droits 0600) — une affectation `NOM=valeur`
-par ligne, les commentaires sur leur propre ligne (systemd ne coupe pas un
-commentaire en fin de ligne : il le garderait dans la valeur) :
+Le fichier facultatif `/etc/mika/mika.env` est lu par systemd et par la fonction shell ci-dessous.
+Si tu en as besoin, crée-le avec `sudoedit /etc/mika/mika.env`, puis applique
+`sudo chmod 600 /etc/mika/mika.env`. Garde-le sous le contrôle de root. Utilise des affectations
+`NOM=valeur` compatibles avec les deux lecteurs et place les commentaires sur leur propre ligne.
 
 ```ini
 # La clé qui chiffre les secrets rangés dans mind.db (clés d'API, jeton
@@ -83,14 +98,21 @@ commentaire en fin de ligne : il le garderait dans la valeur) :
 #MIKA_SECRET_KEY=...
 ```
 
-Puis :
+Depuis `/opt/mika/backend`, installe les unités et active le serveur et les sauvegardes.
 
 ```bash
 sudo cp deploy/mika.service deploy/mika-backup.service deploy/mika-backup.timer \
   deploy/mika-cartes.service deploy/mika-cartes.timer /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now mika.service mika-backup.timer mika-cartes.timer   # cartes : toutes les deux semaines
+sudo systemctl enable --now mika.service mika-backup.timer
+sudo systemctl is-active mika.service
+curl -fsS --retry 10 --retry-connrefused --retry-delay 2 http://127.0.0.1:8001/health
 ```
+
+Au premier lancement, le moteur peut indiquer `degraded` tant qu’aucun modèle ne sert **répondre**.
+En cas d’erreur, consulte `sudo journalctl -u mika -n 50`. Si tu utilises les [cartes de France](docs/cartes.md),
+active leur mise à jour avec `sudo systemctl enable --now mika-cartes.timer`. Elle s’exécute le 1er et le 15
+de chaque mois et télécharge plusieurs gigaoctets.
 
 Le serveur écoute sur `127.0.0.1:8001`. Pour l'ouvrir au réseau, place un
 mandataire TLS devant (Caddy, nginx) plutôt que de changer `--host` : un autre
@@ -118,30 +140,40 @@ Les commandes qui écrivent les réglages (`account`, `token create`, `llm`,
 `mail`…) se lancent serveur arrêté. La suite de ce document suppose cette
 fonction.
 
-**Claude Code comme fournisseur** : la CLI `claude` installée pour
-l'utilisateur `mika`, puis `mika claude-code login` (le login de la CLI, jamais
-un jeton) et `mika claude-code check` (un appel d'essai).
+### Claude Code et Codex
 
-**ChatGPT par Codex comme fournisseur** (ADR 0378) : la CLI installée dans le
-système (`sudo npm install -g @openai/codex` : la cage où elle tourne ne voit
-que les dossiers système), puis `mika codex login --device-auth` (le login du
-compte ChatGPT par un code d'appareil, jamais une clé d'API ; le compte doit
-peut-être l'autoriser dans ses réglages de sécurité) et `mika codex check` (un
-appel d'essai). Le login est gardé dans `/var/lib/mika/.config/mika/codex`, que
-la sauvegarde ne prend pas : après une restauration, refais `mika codex login`.
+Pour ces deux fournisseurs, vérifie que la commande est accessible à l’utilisateur du service. Utilise
+la fonction `mika` ci-dessus pour que le test lise les réglages de la bonne instance. Chaque commande
+`check` réalise un appel de test et utilise le quota du compte.
+
+**Claude Code** utilise par défaut la connexion de l’utilisateur système `mika`. Lance
+`sudo -H -u mika claude`, saisis `/login` puis quitte. Si tu as déclaré un dossier de configuration
+dédié dans la fiche du fournisseur, utilise plutôt `mika claude-code login` puis `/login` dans cette session.
+Vérifie ensuite avec `mika claude-code check`.
+
+**ChatGPT par Codex** (ADR 0378) nécessite une installation système de la CLI et de son interpréteur
+sous `/usr` ou `/usr/local`. Avec Node.js et npm installés sur le serveur, exécute
+`sudo npm install -g @openai/codex`, puis `mika codex login --device-auth` et `mika codex check`.
+Si nécessaire, active la connexion par code d’appareil dans les paramètres de sécurité du compte ChatGPT.
+La session est conservée par défaut dans `/var/lib/mika/.config/mika/codex`. Après une restauration,
+refais la connexion. Si plusieurs fournisseurs utilisent la même CLI, ajoute `--name` suivi du nom de la
+fiche aux commandes `login` et `check`.
 
 ## Premier démarrage
 
-1. Ouvre la console (`http://localhost:8001/`) ou le frontend : le premier compte créé est opérateur (ou
+1. Sur le serveur, ouvre la console [Mika](http://localhost:8001/admin/) avant d’exposer le site.
+   Le premier compte créé est opérateur (ou
    `mika account <nom> --operator`, serveur arrêté, le mot de passe demandé sans écho). Depuis une autre machine
    que le serveur (derrière Caddy, avec `--behind-proxy`), la page demande le **code de premier démarrage** :
-   `journalctl -u mika | grep "code de premier démarrage"` — tiré à chaque démarrage tant qu'aucun compte
+   `sudo journalctl -u mika -n 1 --grep "code de premier démarrage"` — tiré à chaque démarrage tant qu'aucun compte
    n'existe, pour que le premier arrivé sur le réseau ne devienne pas opérateur.
-2. **Réglages › Modèles de texte** (`/admin/reglages/fournisseurs`) : ajoute un fournisseur (sa clé est
+2. Dans **Réglages › Modèles de texte › Fournisseurs › Ajouter** (`/admin/reglages/fournisseurs`),
+   ajoute un fournisseur (sa clé est
    chiffrée et jamais réaffichée ; « Charger la liste » propose ses modèles ; à l'enregistrement, la fenêtre du
    modèle est lue chez le fournisseur et borne le contexte, ADR 0136). Le premier déclaré sert « répondre »
-   d'office, et les autres rôles y retombent — sauf la seconde passe (`polish`, l'autrice qui récrit ses messages),
-   qui ne se fait que si un fournisseur lui est confié dans « Qui sert quoi ». La même table règle l'effort de
+   d'office. Dans **Qui sert quoi**, attribue explicitement un fournisseur aux deux rôles facultatifs si tu
+   veux les activer. `polish` reprend les messages de Mika et `correct` active **Corriger** dans Mail et Teams.
+   La même table règle l'effort de
    réflexion de chaque rôle (vide : celui de la fiche ; `mika llm effort low polish triage caption` fait de même).
    Tant qu'aucun modèle ne sert « répondre », `/health` dit `degraded` et elle ne peut pas parler.
 3. Le reste se règle dans **Réglages** (« Tous les réglages » les liste) : sa personnalité (identité, parole,
@@ -169,14 +201,21 @@ page des pièces reçues, « Place par personne »).
 
 ## Configurer les services externes
 
-Ces trois intégrations sont indépendantes. Configure uniquement celles dont tu as besoin.
-Chaque personne autorise ensuite son propre compte depuis le client web ou Android.
+Configure uniquement les services dont tu as besoin. Les autorisations de l’agenda et du courrier
+se donnent ensuite par compte. Les réglages de la carte s’appliquent à l’instance.
 
 | Guide | À préparer une fois par serveur | Comment vérifier |
 |---|---|---|
 | [Push Android avec Firebase](docs/telephone.md) | Déclarer les paquets Android, activer FCM et installer la clé du compte de service côté serveur | Programmer un rappel et vérifier la réception sur le téléphone verrouillé |
 | [Google Agenda avec Google Cloud](docs/google.md) | Activer Calendar API, configurer le consentement et créer un client de bureau ou Web | Connecter un compte test et retrouver un événement connu |
 | [Outlook et Microsoft 365 avec Entra](docs/microsoft.md) | Utiliser le client personnel fourni ou enregistrer une application publique pour le courrier et les agendas | Tester la connexion de la boîte et synchroniser le calendrier séparément |
+| [OpenStreetMap](docs/cartes.md) | Préparer le fond de carte, les polices et l’index des lieux. Régler le calcul des itinéraires séparément | Rechercher un lieu sur la carte, puis calculer un trajet |
+| [DATAtourisme](docs/cartes-tourisme-avis.md#datatourisme) | Coller la clé dans **Données touristiques (DATAtourisme)** ou définir `MIKA_DATATOURISME_API_KEY` | Réchauffer la zone d’essai et vérifier un événement |
+| [Google Places](docs/cartes-tourisme-avis.md#google-places) | Vérifier les conditions applicables avant d’utiliser **Avis (Google)** ou `MIKA_GOOGLE_PLACES_API_KEY` | Garder Places désactivé sur une nouvelle installation soumise aux conditions EEE |
+
+Les clés de la carte se règlent dans **Réglages › Tous les réglages › Carte et téléphone**.
+Si tu préfères les variables du service, utilise `/etc/mika/mika.env` et relance `sudo systemctl restart mika`.
+Les clés de la console ont priorité. Garde-les hors du client Web et de l’APK.
 
 L'[aide au choix des agendas](docs/agendas.md) détaille les autres possibilités, dont CalDAV et iCal.
 Pour un client Google Web, commence par [configurer l'adresse HTTPS](docs/mandataire.md).
@@ -197,8 +236,8 @@ Chaque sujet a sa fiche dans `deploy/docs/` : n'ouvrir que celle dont on a besoi
 | La carte de sa position (ADR 0193) | Extraire le fond de carte servi depuis la machine, ses polices et ses icônes | [cartes.md](docs/cartes.md) |
 | Les lieux, les adresses et les itinéraires de l'écran Carte (ADR 0194, 0244) | L'index des lieux tiré d'OpenStreetMap, les adresses, les itinéraires | [cartes.md](docs/cartes.md) |
 | Un Valhalla à toi, sur le portable | Construire et servir son propre service d'itinéraires | [cartes.md](docs/cartes.md) |
-| Les données touristiques et les événements (DATAtourisme, ADR 0245) | La clé de DATAtourisme, son cache par cases | [cartes-tourisme-avis.md](docs/cartes-tourisme-avis.md) |
-| Les avis (Google Places, ADR 0256) | La clé de l'API Places de Google, son cache par cases | [cartes-tourisme-avis.md](docs/cartes-tourisme-avis.md) |
+| Les données touristiques et les événements (DATAtourisme, ADR 0245) | La clé de DATAtourisme et son cache par zone | [Configurer DATAtourisme](docs/cartes-tourisme-avis.md#datatourisme) |
+| Les avis (Google Places, ADR 0256) | Les limites d’utilisation, la clé et la facturation de Places API (New) | [Vérifier Google Places](docs/cartes-tourisme-avis.md#google-places) |
 | Surveiller | `GET /health` et ce qu'il dit | [exploitation.md](docs/exploitation.md) |
 | Sauvegarder | L'archive de chaque nuit, la faire à la main | [exploitation.md](docs/exploitation.md) |
 | Restaurer | Rejouer une archive | [exploitation.md](docs/exploitation.md) |

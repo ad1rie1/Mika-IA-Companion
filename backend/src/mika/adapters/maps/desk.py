@@ -703,12 +703,9 @@ class MapsDesk:
         error = self.google.last_error or cells.note
         if error:
             facts.append(("Dernière erreur", error))
-        facts.append(("Conditions de Google", "elles ne permettent de garder que l'identifiant d'un lieu (et ses "
-                                              "coordonnées trente jours) ; l'opérateur a choisi le 20 novembre 2026 "
-                                              "de garder ce cache sept jours et de le lui faire lire, sous sa "
-                                              "responsabilité (ADR 0256). La mention « Google Maps », le lien vers "
-                                              "la page du lieu et le nom et le lien de l'auteur de chaque avis et de "
-                                              "chaque photo se montrent toujours avec"))
+        facts.append(("Conditions de Google", "Sous les conditions EEE, laisse les avis désactivés. "
+                                              "L’affichage avec une carte et la mise en cache des avis sont "
+                                              "restreints (section 15, ADR 0256)."))
         facts.append(("Ta clé", "dans Google Cloud, restreins-la à « Places API (New) » (restrictions d'API) et, si "
                                 "tu peux, à l'adresse IP de ce serveur"))
         return facts

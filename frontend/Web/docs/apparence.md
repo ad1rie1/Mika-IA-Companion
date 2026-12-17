@@ -1,5 +1,6 @@
 # L’apparence de Mika
 
+Après un premier téléchargement du dépôt, commence par [installer l’atelier](#installer-ou-mettre-à-jour-latelier).
 Ouvre la console avec un compte opérateur, puis **Réglages › Personnage › Apparence**.
 Tu peux aussi ouvrir [l’atelier local](http://localhost:8001/admin/reglages/apparence) si le moteur utilise son port habituel.
 
@@ -40,11 +41,27 @@ le modèle préparé à leur construction.
 
 ## Installer ou mettre à jour l’atelier
 
-Depuis `frontend/Web/`, lance `npm ci` puis `npm run atelier`. Les commandes `npm run dev` et `npm run build`
-le construisent aussi. Le script `tools/buildAppearance.mjs` écrit dans
+Sur la machine de construction, installe Node.js (version 24 testée) et npm. Depuis la racine du dépôt,
+lance ces commandes si tu souhaites utiliser l’atelier sans démarrer le chat Web.
+
+```bash
+cd frontend/Web
+npm ci --include=dev
+npm run atelier
+```
+
+Les commandes `npm run dev` et `npm run build` construisent aussi l’atelier.
+Le script `tools/buildAppearance.mjs` écrit dans
 `backend/src/mika/inspector/static/dist/appearance/`. Il ne prend que le modèle libre, ses textures,
 les 21 mouvements de [l’atelier](../../Assets/animations/README.md) et le code du lecteur.
-Le serveur de la console sert ces fichiers directement. Aucune connexion à Unity n’est nécessaire.
+Le serveur de la console sert ces fichiers directement. Si tu construis sur une autre machine,
+copie le dossier `appearance/` complet au même emplacement sur le serveur. Aucune connexion à Unity
+n’est nécessaire. [Démarre le moteur](../../../backend/README.md) et ouvre l’atelier avec JavaScript et WebGL 2 activés.
+
+Si la page reste sur « Ouverture de l’atelier 3D… », vérifie que la console sert
+`/admin/static/dist/appearance/editor.mjs`. Si l’aperçu reste vide, vérifie aussi `avatar.gltf`,
+`avatar.bin` et les textures dans le même dossier. Derrière un mandataire HTTPS, ajoute l’origine
+de la console à `--origin` et conserve son en-tête `Host` pour enregistrer les modifications.
 
 En production, vérifie aussi que le serveur du **chat** sert `/ext/models/mika-libre.vrm` et les mouvements de
 `/ext/motions/` comme dans [le guide de déploiement](../../../backend/deploy/docs/mandataire.md).

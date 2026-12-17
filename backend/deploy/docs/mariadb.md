@@ -8,7 +8,8 @@ des apps de la Forge : sous MariaDB, ce droit vaut administration) :
 
 ```bash
 sudo dnf install mariadb-server            # ou apt install mariadb-server
-sudo .venv/bin/pip install -e ".[llm,memory,documents,cartes,mariadb]"   # mariadb : le pilote PyMySQL
+cd /opt/mika/backend
+sudo .venv/bin/pip install -e ".[llm,memory,documents,cartes,keepass,ssh,mariadb]"
 ```
 
 `/etc/my.cnf.d/mika.cnf` (Debian : `/etc/mysql/mariadb.conf.d/90-mika.cnf`) :

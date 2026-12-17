@@ -18,6 +18,14 @@ Un serveur d'images autonome pour Mika : **Qwen-Image 2.1** (7B, GGUF) servi par
 
 ## Installer
 
+Depuis la racine du dépôt, entre dans `services/mika-images/`. Prévois Linux x86_64, un pilote Vulkan,
+Bash, curl, unzip, sha256sum et Python 3 pour les essais. Vérifie dans `mika-images.conf` que ton compte peut
+écrire dans `MIKA_IMAGES_HOME` et que `GPU_MATCH` correspond au nom de ta carte (par défaut `NVIDIA`).
+Pour systemd, choisis un chemin absolu sans espace. Mets les valeurs persistantes dans ce fichier avant
+l’installation. Le service charge sa copie dans `$MIKA_IMAGES_HOME/service/`.
+
+Choisis une seule des commandes suivantes selon le mode de démarrage souhaité.
+
 ```bash
 ./install.sh            # binaire + poids (reprise possible, empreintes vérifiées) + scripts dans $MIKA_IMAGES_HOME/service
 ./install.sh --units    # … et les unités systemd utilisateur (sans les activer)
@@ -27,7 +35,8 @@ Un serveur d'images autonome pour Mika : **Qwen-Image 2.1** (7B, GGUF) servi par
 `install.sh` fait du dossier `local/` du paquet un lien vers `MIKA_IMAGES_HOME`, ignoré par git : les poids, le
 binaire et les images d'essai s'y voient depuis le projet sans entrer dans le dépôt.
 
-Sans systemd, à la main : `serve.sh` (écoute sur `SD_PORT`, 8191). Les réglages sont dans `mika-images.conf`
+Sans systemd, lance `./serve.sh` et laisse ce terminal ouvert. Le serveur écoute sur `SD_PORT` (8191).
+Les réglages sont dans `mika-images.conf`
 (une variable d'environnement l'emporte) : poids (Q8_0), ports, pas (40), CFG (6), échantillonneur (`euler`),
 ordonnanceur (`simple`), cache de pas (aucun), options en plus.
 
@@ -51,9 +60,18 @@ Licence du modèle : *Qwen Research License* (à relire avant tout usage commerc
 
 ## Essayer
 
+Avec la socket systemd, utilise le port du relais (`PUBLIC_PORT`, 8190).
+
 ```bash
 systemctl --user start mika-images.socket          # si elle n'est pas activée
 STEPS=30 NEG="blurry, low quality, deformed" ./essai.sh "<prompt>" local/out/essai.png 1536x864
+```
+
+Si tu as lancé `./serve.sh` directement, ouvre un deuxième terminal dans `services/mika-images/`
+et vise le port du serveur.
+
+```bash
+PORT=8191 ./essai.sh "a red cat" local/out/essai.png 1024x1024
 ```
 
 `essai.sh` passe par l'API native : `STEPS`, `CFG`, `SEED`, `NEG` (prompt négatif), `SCHEDULER` et `CACHE`
@@ -72,15 +90,26 @@ détail) ; des poids moins compressés (Q8_0 par défaut ; les variantes Q4_K_M 
 
 ## Brancher Mika
 
-Dans la console (Réglages › Modèles d’image › Fournisseurs d'images, type *stable-diffusion.cpp*) ou en
-ligne de commande :
+Le moteur Mika et le serveur d’images doivent pouvoir se joindre sur la même boucle locale. Dans la console,
+ouvre **Réglages › Modèles d’image › Fournisseurs d’images**. Choisis *stable-diffusion.cpp*, modèle
+`sd-cpp-local`, adresse `http://127.0.0.1:8190` avec la socket systemd ou `http://127.0.0.1:8191`
+avec `./serve.sh`. Le premier fournisseur déclaré sert le rôle `draw`. Si un autre fournisseur est déjà
+configuré, sélectionne celui que tu veux dans **Qui dessine quoi**.
+
+Pour régler Mika en ligne de commande, arrête le moteur et garde le serveur d’images disponible.
+Depuis la racine du dépôt, avec les données locales et la socket systemd, exécute les commandes suivantes.
 
 ```bash
 cd backend
 .venv/bin/python -m mika --data data/v2 images backend maison --kind sdcpp \
-    --model sd-cpp-local --base-url http://127.0.0.1:8190 --adult
+    --model sd-cpp-local --base-url http://127.0.0.1:8190
 .venv/bin/python -m mika --data data/v2 images essai "un chat roux" --out essai.png --quality draft
 ```
+
+Redémarre ensuite le moteur. Si Mika tourne comme service système, utilise
+[l’environnement du service](../../backend/deploy/README.md#les-commandes-à-la-main) avec
+`mika images backend …` et `mika images essai …`. Dans ce cas, donne à `--out` un chemin accessible
+en écriture au compte du service, par exemple `/var/lib/mika/essai.png`.
 
 Le type `sdcpp` passe par l'API native : une tâche suivie jusqu'à son terme (annulée côté serveur si Mika n'en veut
 plus et qu'elle attend encore), les pas selon la qualité (brouillon 16, normale 25, haute 40 — réglables), prompt

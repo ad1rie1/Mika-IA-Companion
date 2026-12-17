@@ -1,8 +1,9 @@
 # Assets : l'art de Mika
 
-Les sources graphiques des clients, réunies ici par l'ADR 0319 : son modèle, ses mouvements, les scripts Blender
-qui en tirent ses portraits, et les sources de la chambre en 3D d'avant. Rien ici n'est servi tel quel : chaque
-client prend ce qu'il lui faut, à l'endroit que dit le tableau.
+Le dépôt contient le modèle libre `models/mika-libre.vrm` et les mouvements prêts à jouer. Pour
+[personnaliser Mika dans l'atelier 3D](../Web/docs/apparence.md), seuls le serveur et les outils Web sont
+nécessaires. [La construction Android](../Android/README.md#construire) intègre le même modèle et ses mouvements
+dans l'APK. Blender est utile si tu veux refaire des prises, des objets ou des portraits.
 
 ## Ce qu'il contient, et qui le lit
 
@@ -16,6 +17,10 @@ client prend ce qu'il lui faut, à l'endroit que dit le tableau.
 | `blender/` | les scripts (Blender 5.x, module VRM « blender_org.vrm ») | |
 
 ## Les portraits
+
+Cette étape facultative concerne le modèle privé. Les commandes Blender de cette section et de la suivante
+supposent que tu as déjà préparé `frontend/Assets/atelier/mika_rig.blend`, absent du dépôt. Les indications
+de préparation figurent en tête de [l'outil Blender](blender/atelier_mika.py).
 
 `blender/portraits.py` rend une image par émotion, que l'app Android et le client web affichent (dans
 `frontend/Android/app/src/main/assets/avatar/`, non versionné ; le client web les lit par `/ext/avatar/`). Le corps
@@ -50,15 +55,13 @@ préparée pour Android) sont sous la licence de l'acheteur : jamais versionnés
 
 ## Ce qui n'a plus de destination
 
-Depuis l'ADR 0319, il n'y a plus de client Unity ni de client web en 3D. Ces scripts restent, mais n'ont plus de
-lecteur :
+L'ancienne scène de la chambre a été retirée avec les clients historiques (ADR 0319).
+Le chat Web actuel affiche Mika en 3D dans une fenêtre flottante. Il ne charge plus la chambre.
 
 - `blender/export_unity.py` et `blender/duvet_states.py` écrivent la chambre et la couette en FBX pour Unity ;
   `blender/atelier_decor.py` lit encore la couette et le plaid de cet export (`FBX_OBJECTS`), qui ne sont plus dans
   l'arbre ;
 - `blender/run_final.py` reconstruit `models/room.glb`, que plus aucun client ne charge.
-
-Le dernier état des deux clients est au tag git `avant-menage`.
 
 ## Reconstruire la chambre
 

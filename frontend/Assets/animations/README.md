@@ -1,8 +1,9 @@
 # Animations
 
-Le chat web, le téléphone et l'importeur du jeu utilisent les mouvements préparés de
-`../atelier/motions/`. Le lien `atelier/` pointe vers ce répertoire. Le fichier `manifest.json`
-décrit le choix des mouvements. Le jeu en sélectionne une partie lors de sa propre construction.
+Le chat Web et Android utilisent les mouvements préparés de `../atelier/motions/`.
+Le lien `atelier/` pointe vers ce répertoire. Le fichier `manifest.json` décrit le choix des mouvements.
+L'[éditeur 3D](../../Web/docs/apparence.md) propose les 21 mouvements listés dans
+[`movements.json`](../../Web/src/appearance/movements.json).
 
 ## Refaire les mouvements de Mika
 
@@ -139,7 +140,7 @@ Trois limites à connaître avant d'en générer d'autres :
 - `fadeIn`/`fadeOut`: durées de crossfade du geste
 - `stripRootXZ`: `true` pour forcer un clip de locomotion « in place »
 - `arousal` / `valence` (−1…1, optionnels) : l'affect que le clip exprime,
-  confronté à l'émotion courante au moment du tirage (`animation/affect.ts`).
+  confronté à l'émotion courante au moment du tirage ([`affect.ts`](../../Web/src/mika/avatar/affect.ts)).
   `talk_heated` déclare `arousal: 0.8` — favorisé pour une réponse en colère,
   rare pour une réponse rêveuse ; `idle_happy` déclare `valence: 0.7` et
   n'est presque plus tiré quand elle est triste. Un clip qui ne déclare

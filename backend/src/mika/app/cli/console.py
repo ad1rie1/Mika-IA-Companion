@@ -28,8 +28,7 @@ def _run_console(args: argparse.Namespace) -> int:
 
 
 def add_serve(sub) -> None:  # type: ignore[no-untyped-def]
-    sv = sub.add_parser("serve", help="la lancer : le serveur du chat et sa console (http://127.0.0.1:8001/"
-                                      "inspecteur/)")
+    sv = sub.add_parser("serve", help="la lancer : le serveur du chat et sa console (http://localhost:8001/admin/)")
     sv.add_argument("--port", type=int, default=8001, help="le port (défaut : 8001)")
     sv.add_argument("--host", default="127.0.0.1", help="l'adresse d'écoute (défaut : cette machine seulement)")
     sv.add_argument("--reports", type=Path, default=None, help="dossier des rapports de simulation (inspecteur)")

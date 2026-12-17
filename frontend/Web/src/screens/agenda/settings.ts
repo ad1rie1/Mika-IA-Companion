@@ -40,8 +40,8 @@ import type { FormValue, Host, Page } from "../../shared/settings";
 const TAB = "#parametres/agendas";
 const KINDS: Record<string, { long: string; icon: IconName; help: string }> = {
   systeme: { long: "Agenda du système", icon: "server", help: "Sur ce serveur : rien ne sort d'ici. Chaque personne qui a un compte a déjà « Mon agenda »." },
-  google: { long: "Google Agenda", icon: "globe", help: "Se connecter à Google, puis coller l'adresse de retour." },
-  microsoft: { long: "Outlook.com / Microsoft 365", icon: "key", help: "Un code à entrer chez Microsoft, comme pour une boîte Outlook." },
+  google: { long: "Google Agenda", icon: "globe", help: "Autorise Mika chez Google, puis colle l’adresse de retour si Mika te la demande." },
+  microsoft: { long: "Outlook.com / Microsoft 365", icon: "key", help: "Code pour un compte personnel. Pour Microsoft 365, configure d’abord l’annuaire via l’API de Mika." },
   caldav: { long: "CalDAV", icon: "server", help: "Une adresse, un identifiant, un mot de passe d'application. Outlook pro par DavMail, iCloud, Nextcloud, Fastmail." },
   ical: { long: "Abonnement iCal", icon: "link", help: "Une adresse .ics, en lecture seule : jours fériés, adresse secrète d'un agenda." },
 };
@@ -318,7 +318,7 @@ function parcours(f: Flow, acc: Accounts): string {
   }
   if (f.kind === "google") {
     const one = !acc.google.app
-      ? `<div class="ag-err warn">${ico("alert", "sm")}<span><b>L'application Google de ce serveur n'est pas réglée : demande-le à qui s'occupe d'elle.</b><small>Sans elle, Google refuse de te connecter. Elle se règle dans la console, Échanges › Agendas, la roue (un client « Application de bureau » d'un projet Google Cloud).</small></span></div>
+      ? `<div class="ag-err warn">${ico("alert", "sm")}<span><b>L'application Google de ce serveur n'est pas réglée : demande-le à qui s'occupe d'elle.</b><small>Dans la console, ouvre Agendas › Paramètres › Application Google. Choisis un client de bureau pour un essai local ou un client Web pour le retour direct en HTTPS.</small></span></div>
         <p class="small text-2">En attendant, tu peux t'abonner à l'adresse secrète iCal de ton agenda Google : en lecture seule. <a href="${TAB}/brancher/ical">Un abonnement iCal</a></p>`
       : `<p class="small text-2">Une page Google s'ouvre dans un nouvel onglet : choisis ton compte, puis accepte que Mika lise et modifie tes agendas.</p>
         <div class="row wrap"><button class="btn primary" type="button" data-act="ag-google">${ico("globe", "sm")}Se connecter à Google</button><span class="small muted">Avec l'application Google de ce serveur, réglée par l'opérateur.</span></div>${f.step === 1 ? err : ""}`;
@@ -327,13 +327,13 @@ function parcours(f: Flow, acc: Accounts): string {
       : `<p class="small text-2">Après ton accord, Google te renvoie vers une adresse qui commence par <code>http://127.0.0.1</code>. La page ne s'ouvre pas, c'est normal : son adresse porte le code qui prouve ton accord. Copie-la dans la barre d'adresse, et colle-la ici.</p>
         <div class="ag-faux"><div class="ag-faux-barre">${ico("lock", "xs")}<span class="mono">http://127.0.0.1/?state=…&amp;<b>code=4/0Aan…</b>&amp;scope=…calendar</span></div><div class="ag-faux-page">${ico("alert")}<b>Ce site est inaccessible</b><span>127.0.0.1 n'autorise pas la connexion.</span></div></div>
         <div class="row"><input class="grow mono" data-agf="colle" placeholder="http://127.0.0.1/?state=…&amp;code=…" aria-label="L'adresse de la page qui n'a pas pu s'ouvrir"><button class="btn primary" type="button" data-act="ag-coller">Valider</button></div>
-        ${f.url ? `<p class="small muted">La page de Google ne s'est pas ouverte ? <a href="${h(f.url)}" target="_blank" rel="noopener noreferrer">L'ouvrir</a>. Si ce serveur a une adresse en https, Google y revient tout seul et cette étape disparaît.</p>` : ""}${f.step === 2 ? err : ""}`;
+        ${f.url ? `<p class="small muted">La page de Google ne s'est pas ouverte ? <a href="${h(f.url)}" target="_blank" rel="noopener noreferrer">L'ouvrir</a>. Le retour direct nécessite un client Google « Application Web » configuré sur le serveur et une adresse HTTPS.</p>` : ""}${f.step === 2 ? err : ""}`;
     return steps([["Se connecter à Google", one], [f.direct ? "Finir chez Google" : "Colle ici l'adresse de la page qui n'a pas pu s'ouvrir", two], ["Choisis tes agendas", f.account ? chosen(f.account) : ""]], f.step);
   }
   if (f.kind === "microsoft") {
     const one = !acc.microsoft_app
       ? `<div class="ag-err warn">${ico("alert", "sm")}<span><b>L'application Microsoft de ce serveur n'est pas réglée : demande-le à qui s'occupe d'elle.</b><small>Un Outlook pro passe aussi par <a href="${TAB}/brancher/caldav">CalDAV avec DavMail</a>.</small></span></div>`
-      : `<p class="small text-2">Outlook.com, Hotmail, Live, ou un compte Microsoft 365. Un compte pro dépend de l'accord de son organisation : si elle le refuse, passe par <a href="${TAB}/brancher/caldav">CalDAV avec DavMail</a>.</p>
+      : `<p class="small text-2">Cet assistant crée un compte personnel Outlook.com, Hotmail ou Live. Pour un agenda professionnel Microsoft 365, configure d’abord l’annuaire du compte via l’API de Mika, puis ouvre sa fiche pour obtenir le code. Autre possibilité, <a href="${TAB}/brancher/caldav">CalDAV avec DavMail</a>.</p>
         <div class="row wrap"><input data-agf="address" placeholder="prenom.nom@outlook.fr" value="${h(v.address)}" class="grow" aria-label="Ton adresse Microsoft"${f.account ? " disabled" : ""}><button class="btn primary" type="button" data-act="ag-code">${ico("key", "sm")}Obtenir un code</button></div>${f.step === 1 ? err : ""}`;
     const two = f.code
       ? `<div class="device ag-device">${ico("key")}<div><b>Ouvre <a href="${h(f.url || "https://microsoft.com/devicelogin")}" target="_blank" rel="noopener noreferrer">${h((f.url || "https://microsoft.com/devicelogin").replace(/^https?:\/\//, ""))}</a> et entre ce code</b><div class="code">${h(f.code)}</div>

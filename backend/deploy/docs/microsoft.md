@@ -86,7 +86,9 @@ la seconde vérification restent chez Microsoft. Si le code expire ou si Mika re
 3. Clique sur **Ajouter la boîte** et suis les instructions de Microsoft. Pour une boîte déjà créée, ouvre
    **Connexion › Se connecter à Microsoft**.
 4. Dans **Connexion**, vérifie les serveurs. Le préréglage Microsoft du client web utilise le SMTP d'Outlook.com.
-   Pour Microsoft 365, remplace-le par celui d'Exchange Online. Enregistre et lance **Tester la connexion**.
+   Pour Microsoft 365, remplace-le dans **Envoyer (SMTP)** par celui d'Exchange Online.
+5. Enregistre et lance **Tester la connexion**. Vérifie que le résultat indique **Lecture : ok** et
+   **envoi : ok**. Ce test liste les dossiers IMAP et vérifie l’authentification SMTP sans envoyer de message.
 
 | Service | IMAP avec SSL/TLS, port 993 | SMTP avec STARTTLS, port 587 |
 |---|---|---|
@@ -95,14 +97,15 @@ la seconde vérification restent chez Microsoft. Si le code expire ou si Mika re
 
 ### Agendas
 
-Dans le client web, ouvre **Paramètres › Agendas › Brancher un agenda › Outlook.com / Microsoft 365**.
-Saisis ton adresse, clique sur **Obtenir un code**, valide chez Microsoft, puis choisis les agendas à synchroniser.
-Vérifie que la liste des calendriers apparaît.
+**Compte personnel.** Dans le client web, ouvre **Paramètres › Agendas › Brancher un agenda › Outlook.com / Microsoft 365**.
+Saisis ton adresse et clique sur **Obtenir un code**.
 
-**Limite pour Microsoft 365.** À la création, les assistants web et Android utilisent `consumers`.
-Ils ne proposent pas le choix de l'annuaire. Pour un compte professionnel, utilise
+**Compte professionnel Microsoft 365.** Choisis une application Entra qui accepte les comptes professionnels
+et configure l'annuaire du compte avant de demander un code.
+À la création, les assistants web et Android utilisent `consumers` et ne proposent pas le choix de l'annuaire.
+Pour définir l'annuaire dans Mika, utilise
 [l'API par personne](../../docs/protocole-moi/agenda/comptes.md) avec
-[la session du propriétaire](../../docs/protocole-moi.md#1-qui-demande) avant de le connecter.
+[la session du propriétaire](../../docs/protocole-moi.md#1-qui-demande).
 Voici le corps d'un `POST /api/moi/agenda/account/save` pour une application qui accepte plusieurs organisations.
 
 ```json
@@ -117,9 +120,15 @@ Voici le corps d'un `POST /api/moi/agenda/account/save` pour une application qui
 ```
 
 Remplace l'adresse et, pour une application à locataire unique, mets l'ID de l'annuaire dans `oauth_tenant`.
-Ajoute `oauth_client_id` dans `values` si le compte a son propre client. Pour modifier un compte existant,
-remplace `kind` par `account` avec sa clé. Dans Mika, ouvre ensuite ce compte et choisis **Se connecter**
-ou **Se reconnecter**.
+Ajoute `oauth_client_id` dans `values` si le compte a son propre client. Si tu as déjà créé le compte dans
+l'assistant, retrouve sa clé `key` dans la réponse de `GET /api/moi/agenda/accounts`. Dans le corps du
+`POST`, remplace `"kind": "microsoft"` par `"account": "clé-du-compte"` et garde uniquement les champs
+à modifier dans `values`. Dans **Paramètres › Agendas**, ouvre ensuite ce compte et choisis **Se connecter**
+ou **Se reconnecter** pour obtenir le code.
+
+**Pour les deux types de comptes**, entre le code chez Microsoft et attends la liste des calendriers.
+Dans **Choisis tes agendas**, décoche ceux que Mika ne doit pas utiliser, puis valide avec **Terminé**.
+Tu peux [modifier cette sélection](agendas.md#vérifier-la-connexion) ensuite.
 
 ## Si Microsoft refuse la connexion
 

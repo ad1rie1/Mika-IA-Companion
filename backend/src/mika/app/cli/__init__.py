@@ -27,15 +27,17 @@ __all__ = ["FIRST_STEPS", "main"]
 #: ce que ``mika --help`` dit à qui la lance pour la première fois
 FIRST_STEPS = """Premiers pas :
   1. mika serve                 la lance (http://127.0.0.1:8001), ses données dans ./data/v2
-  2. http://127.0.0.1:8001/admin/
+  2. http://localhost:8001/admin/
                                 la console : crée le compte opérateur (le premier compte l'est)
   3. Réglages › Modèles de texte › Fournisseurs › Ajouter
                                 un modèle (Claude, Ollama…) : le premier déclaré la fait parler
-  4. l'espace de tous les jours : cd frontend/Web && npm install && npm run dev, puis http://localhost:4173
-                                (il vise :8001 ; VITE_BACKEND_ORIGIN pour une autre adresse)
+  4. Dans un second terminal, depuis la racine du dépôt
+     cd frontend/Web && npm ci && npm run dev
+     Ouvre http://localhost:4173 (le chat vise http://localhost:8001 par défaut).
+     Pour une autre adresse, règle VITE_BACKEND_ORIGIN dans frontend/Web/.env.local.
 
 Tout se règle aussi d'ici : mika llm, mika account, mika token… (mika <commande> --help).
-Démarrage local pas à pas : backend/README.md ; en service (systemd) : deploy/README.md."""
+Guides du dépôt — backend/README.md pour le démarrage local et backend/deploy/README.md pour systemd."""
 
 #: les familles de commandes, dans l'ordre où ``mika --help`` les montre
 FAMILIES = (journal.add_journal, sim.add_sim, console.add_serve, journal.add_archives, models.add_models,

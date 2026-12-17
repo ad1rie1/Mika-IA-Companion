@@ -4,6 +4,11 @@ Une rubrique du tiroir, quatre onglets sous la barre du haut (Explorer · Évén
 remplacent sans s'empiler. Ce que Mika a cherché, proposé ou ajouté se voit en rose. La carte est celle que sert ce
 serveur, et lui seul ; sans elle, un plan dessiné, dont la note dit pourquoi : `docs/carte-maplibre.md`.
 
+Pour préparer le serveur, commence par [charger OpenStreetMap](../../../backend/deploy/docs/cartes.md).
+Les [événements DATAtourisme](../../../backend/deploy/docs/cartes-tourisme-avis.md#datatourisme) et
+les [avis Google Places](../../../backend/deploy/docs/cartes-tourisme-avis.md#google-places) ont chacun
+leur clé et leurs conditions d’utilisation. Les clés restent sur le serveur.
+
 | | |
 |---|---|
 | Code | `app/src/main/java/fr/qwartz/mika/ui/carte/` : `CarteScreen.kt` (les onglets), `CarteStore.kt` (ce que les onglets partagent : la position, les regards, les voyages lus), un onglet et son modèle par fichier (`ExplorerTab.kt`, `EventsTab.kt`, `ItineraryTab.kt`, `TripsTab.kt`), `PlaceFicheScreen.kt`, `EventFicheScreen.kt`, `TripScreen.kt` et `TripViewModel.kt`, `CartePhotos.kt` |

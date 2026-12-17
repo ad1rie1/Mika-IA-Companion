@@ -1,24 +1,28 @@
 # Mika v2 — démarrer en local
 
 Ce qu'il faut pour la faire tourner sur ta machine et lui parler, pas à pas.
-La carte de l'architecture est dans `ARCHITECTURE.md` (ses fiches dans `docs/moteur/`), l'index de ses décisions
-dans `docs/decisions.md`, et l'installation en service (systemd, MariaDB, sauvegardes, mandataire TLS) dans
-`deploy/README.md`.
+Consulte aussi [l'architecture](ARCHITECTURE.md), [les décisions](docs/decisions.md) et
+[l'installation sur un serveur](deploy/README.md) (systemd, MariaDB, sauvegardes, HTTPS).
 
 ## 1. Installer
+
+Utilise Python 3.12 ou plus. Pour le chat Web et l'atelier 3D, prévois Node.js 24 LTS
+(ou la branche 22 à partir de 22.12) et npm. Depuis la racine du dépôt sous Linux, lance ces commandes.
 
 ```bash
 cd backend
 python3 -m venv .venv
-.venv/bin/pip install -e ".[llm,memory]"     # + documents (lire les PDF), dev (les tests), mariadb, cartes (OSM), ssh (le bastion)
+.venv/bin/pip install -e ".[llm,memory]"
 ```
 
-Seule l'installation éditable (`-e`) est prise en charge : sa persona et sa voix
-(`persona/`) sont lues à côté de `src/` (`src/mika/app/paths.py`,
-`src/mika/vocab/phrasebook.py`), et une roue ne les emporte pas.
+Garde l'option `-e` pour que le moteur trouve la persona et la voix dans `persona/`, à côté de `src/`.
+Tu peux ajouter des options entre les crochets selon tes besoins, par exemple `documents` pour les PDF,
+`keepass` pour les fichiers KDBX, `mariadb`, `cartes` pour OpenStreetMap ou `ssh` pour le bastion.
 
-Bubblewrap (`dnf install bubblewrap`, `apt install bubblewrap`) n'est utile
-qu'à ce qui exécute du code : la Forge, les ateliers de ses projets et ses établis.
+Codex, la Forge, les ateliers de code et les serveurs MCP lancés localement utilisent Bubblewrap.
+Codex et les ateliers qui accèdent au réseau demandent aussi `pasta` (paquet `passt`) et `ip`
+(`iproute2` sur Debian et Ubuntu, `iproute` sur Fedora). Les [prérequis système](deploy/README.md#installer)
+détaillent l'installation de ces outils.
 
 ## 2. Lancer
 
@@ -26,62 +30,80 @@ qu'à ce qui exécute du code : la Forge, les ateliers de ses projets et ses ét
 .venv/bin/python -m mika serve
 ```
 
-Elle écoute sur `http://127.0.0.1:8001` ; sa vie est rangée dans `./data/v2`
-(relatif au dossier courant ; `--data <dossier>` pour un autre). Un seul
-serveur par dossier : un second est refusé.
+Le serveur écoute sur `127.0.0.1:8001` et garde ses données dans `./data/v2`, relatif au dossier courant.
+Un seul serveur peut ouvrir ce dossier. Pour en choisir un autre, place `--data <dossier>` avant `serve`
+et reprends le même dossier pour toutes les commandes du moteur.
 
-## 3. La console : ton compte, puis un modèle
+## 3. Créer le compte et configurer un modèle
 
-Ouvre `http://127.0.0.1:8001/` (qui mène à `/admin/`).
+1. Ouvre [la console](http://localhost:8001/admin/) et crée le premier compte. Il est opérateur et donne
+   accès à la console et au chat. Sur une installation accessible à distance, la page demande aussi le
+   **code de premier démarrage** affiché dans le journal du serveur.
+2. Ouvre **Réglages › Modèles de texte › Fournisseurs › Ajouter**. Donne un nom au fournisseur,
+   choisis son type et prépare sa connexion à l'aide du tableau. Pour une CLI, connecte-toi d'abord
+   comme indiqué ci-dessous.
+3. Clique sur **Charger la liste**, sélectionne un modèle et enregistre la fiche.
+   Le premier fournisseur déclaré sert automatiquement le rôle **répondre**.
 
-Pour utiliser [l'éditeur 3D](../frontend/Web/docs/apparence.md) sans lancer le chat web, exécute
-`npm ci` puis `npm run atelier` dans `frontend/Web/`. L'onglet se trouve dans **Réglages › Personnage › Apparence**.
+| Type | Connexion |
+|---|---|
+| Ollama (local) | Démarre Ollama et vérifie avec `ollama list` qu'un modèle est installé. L'hôte par défaut est `http://localhost:11434` sur la machine du moteur. |
+| Ollama Cloud | Renseigne ta clé d'API Ollama. L'hôte par défaut est `https://ollama.com`. |
+| Claude (Anthropic) | Renseigne la clé d'API Anthropic et, si nécessaire, l'identifiant de l'espace de travail. |
+| Compatible OpenAI | Renseigne la clé d'API. Pour un autre serveur, indique sa base d'API dans **Options avancées › Adresse du serveur**, par exemple `http://localhost:8080/v1`. |
+| Claude Code | Utilise la connexion de la CLI `claude` ou choisis la connexion par clé d'API. |
+| ChatGPT par Codex | Utilise la connexion ChatGPT dédiée à Mika, avec la CLI `codex`. |
 
-1. **Le compte opérateur.** Sans aucun compte, la page de connexion le crée :
-   le premier compte est opérateur — il ouvre la console et le chat. Depuis
-   une autre machine que celle du serveur, la page demande le **code de premier
-   démarrage** écrit dans le journal du serveur au lancement (le premier arrivé
-   sur le réseau ne devient pas opérateur). (En ligne de commande, serveur
-   arrêté : `mika account <nom> --operator`, le mot de passe est demandé sans
-   écho.)
-2. **Un fournisseur de modèles.** Réglages › Modèles de texte › Ajouter :
-   son type (Claude, Claude Code, Codex, compatible OpenAI, Ollama, Ollama Cloud), le
-   modèle, la clé s'il en faut une. **Le premier fournisseur déclaré la fait
-   parler** : il sert « répondre » d'office, et les autres rôles (rêver,
-   retenir, trier le courrier…) y retombent. « Qui sert quoi » n'est à toucher
-   que pour confier un rôle à un autre fournisseur — sauf la seconde passe
-   (`polish`, qui récrit ses messages comme une autrice) : elle ne se fait que
-   si un fournisseur lui est confié.
+### Connexion de Codex ou de Claude Code
 
-Les budgets se règlent sur la fiche de chaque fournisseur, dans « Budgets » :
-contexte total (messages, outils et réserve de réponse compris), plafond de
-sortie, caractères par jeton. Le comptage est une estimation, pas le tokenizer
-exact du modèle. Un appel en échec est journalisé et propagé : rien ne bascule
-vers un autre fournisseur (ADR 0073).
+Exécute uniquement les commandes du fournisseur choisi, depuis `backend/`, avec le compte système
+qui lance Mika. Les commandes `check` font un appel d'essai qui peut consommer du quota.
 
-Tant qu'aucun modèle ne sert « répondre », chaque message reste sans réponse ;
-l'accueil de la console le dit, et `/health` aussi.
+**Codex.** Installe la CLI `@openai/codex` et Node.js dans un emplacement système visible depuis Bubblewrap
+(`/usr/bin` ou `/usr/local/bin`). Mika utilise son propre dossier de connexion, par défaut
+`~/.config/mika/codex` ou `$XDG_CONFIG_HOME/mika/codex` si la variable est définie. Garde ce dossier séparé de
+`~/.codex`. Sans navigateur sur la machine, ajoute `--device-auth` à la commande `login`.
 
-## 4. Les clients
+```bash
+.venv/bin/python -m mika codex login
+.venv/bin/python -m mika codex check
+```
 
-Le client de tous les jours est `frontend/Web/` (ADR 0187) : le chat avec Mika, et
-pour chaque personne qui a un compte, ses Outils, Mail, Teams, Téléphone, Carte et
-Paramètres (`frontend/Web/README.md`).
+**Claude Code.** Pour la connexion habituelle, lance `claude`, saisis `/login` si nécessaire et quitte la CLI.
+Si tu as renseigné **Options avancées › Dossier de la CLI** sur une fiche enregistrée, utilise
+`.venv/bin/python -m mika claude-code login` pour ouvrir ce dossier. Vérifie la connexion avec
+`.venv/bin/python -m mika claude-code check`.
+
+Si tu as plusieurs fournisseurs du même type, ajoute `--name <nom>` à `login` ou `check` pour viser la bonne fiche.
+
+### Vérifier le modèle
+
+Dans **Qui sert quoi**, vérifie le fournisseur de **répondre**. Deux rôles facultatifs demandent
+une affectation explicite, même pour réutiliser ce fournisseur. **Rendre naturel** (`polish`) active la
+seconde passe sur ses messages et **Corriger les fautes** (`correct`) active la correction dans Mail et Teams.
+
+La rubrique **Budgets** permet de régler le contexte total, la limite de sortie et le nombre estimé de
+caractères par jeton. Un appel en échec reste associé à son fournisseur (ADR 0073).
+Sur [la page de santé](http://localhost:8001/health), regarde `checks.llm`. La valeur `degraded` peut
+indiquer qu'aucun modèle ne sert **répondre** ou qu'un fournisseur est en difficulté.
+
+## 4. Ouvrir le chat Web
+
+Laisse le serveur en marche. Dans un second terminal, pars de la racine du dépôt.
 
 ```bash
 cd frontend/Web
-npm install
-npm run dev        # http://localhost:4173
+npm ci
+npm run dev
 ```
 
-Il vise `http://localhost:8001` par défaut ; pour une autre adresse,
-`VITE_BACKEND_ORIGIN` dans son `.env.local` (voir son `.env.example`). Le serveur
-admet d'office les origines de développement (les ports 3000 et 4173 de
-`localhost` et de `127.0.0.1`) ; servi d'ailleurs, ajoute `--origin <adresse du
-client>` à `serve`. Garde le même nom d'hôte que le serveur (`localhost` avec
-`localhost`) : le cookie de session est `SameSite=Lax`.
+Ouvre [le chat](http://localhost:4173), connecte-toi avec le compte de l'étape 3 et envoie un message.
+Le client vise `http://localhost:8001` par défaut. Pour changer l'adresse, suis le
+[guide du client Web](../frontend/Web/README.md).
 
-Connecte-toi avec le compte créé à l'étape 3, et parle-lui.
+La commande `npm run dev` prépare aussi [l'atelier 3D](../frontend/Web/docs/apparence.md) de la console,
+dans **Réglages › Personnage › Apparence**. Pour construire uniquement l'éditeur après `npm ci`,
+lance `npm run atelier` dans `frontend/Web/`.
 
 ## Services facultatifs
 
@@ -90,11 +112,22 @@ Connecte-toi avec le compte créé à l'étape 3, et parle-lui.
 | [Notifications push Android](deploy/docs/telephone.md) | Créer le projet Firebase et installer la clé du compte de service | Installer l'APK du même projet et autoriser les notifications |
 | [Google Agenda](deploy/docs/google.md) | Inscrire un client OAuth Google et le renseigner dans Agendas › Paramètres | Ouvrir Paramètres › Agendas et se connecter à Google |
 | [Courrier et agendas Microsoft](deploy/docs/microsoft.md) | Garder le client fourni pour Outlook.com ou inscrire le sien dans Entra | Autoriser séparément le courrier et les agendas par code d'appareil |
+| [OpenStreetMap](deploy/docs/cartes.md) | Charger les tuiles, les polices et l’index des lieux, puis choisir un moteur d’itinéraires | Chercher un lieu et préparer un trajet dans Carte |
+| [DATAtourisme](deploy/docs/cartes-tourisme-avis.md#datatourisme) | Renseigner la clé dans **Données touristiques** ou définir `MIKA_DATATOURISME_API_KEY` | Consulter les visites et les événements de la zone |
+| [Google Places](deploy/docs/cartes-tourisme-avis.md#google-places) | Vérifier les conditions avant de renseigner la clé dans **Avis (Google)** ou `MIKA_GOOGLE_PLACES_API_KEY` | Laisser les avis Google désactivés pour une nouvelle installation sous les conditions EEE |
+
+Les réglages de la carte se trouvent dans **Réglages › Tous les réglages › Carte et téléphone**.
+Une clé saisie dans la console prime sur celle de l’environnement. Pour un essai local, le moteur lancé
+depuis `backend/` lit aussi les variables du fichier `.env` de ce dossier. Les clés restent sur le serveur.
 
 Pour héberger le site, configure [HTTPS et le client web](deploy/docs/mandataire.md) avant de déclarer
 l'adresse de retour de Google.
 
 ## Et ensuite
+
+Pour les commandes ci-dessous, reviens dans `backend/` et active l'environnement avec
+`source .venv/bin/activate`. Pour créer un compte opérateur depuis le terminal, arrête le serveur
+et lance `python -m mika account <nom> --operator`. Le terminal demande le mot de passe sans l'afficher.
 
 - **Lui écrire** se fait par une application dédiée (`frontend/Web/`, l'application
   Android de `frontend/Android/`), avec un compte ; il n'y a pas de Telegram
@@ -132,8 +165,8 @@ l'adresse de retour de Google.
 - **Tout se règle aussi en ligne de commande** : `python -m mika --help`.
 - **Des variables à toi, sans les retaper** : la commande lit le `.env` du dossier
   où tu la lances (`NOM=valeur` par ligne, les commentaires en `#`), sans jamais
-  écraser une variable déjà posée — par exemple `MIKA_GOOGLE_PLACES_API_KEY`, la
-  clé des avis de la carte (ADR 0256 ; droits 0600, il est ignoré par git).
+  écraser une variable déjà posée, par exemple `MIKA_DATATOURISME_API_KEY`.
+  Git ignore ce fichier. Limite ses droits à `0600`.
 - **Les tests** : `pip install -e ".[dev]"`, puis `python -m pytest -q` (les tests
   longs — scénarios complets, vies de plusieurs semaines, performances — sont
   écartés par défaut : `--slow` les ajoute, `-m slow` ne lance qu'eux). `--mariadb`

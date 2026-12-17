@@ -84,12 +84,23 @@ En cas de fuite, révoque immédiatement la clé exposée.
 
 ### 4. Construire, installer et inscrire le téléphone
 
-Il faut Android 10 ou plus récent avec les services Google Play et le Play Store, ou un émulateur avec les API Google.
-Prépare le JDK, le SDK Android (plate-forme 37) et `adb` comme dans le [guide Android de Mika](../../../frontend/Android/README.md).
-Branche le téléphone en débogage USB. Pour **Mika (dev)**, lance ces commandes depuis la racine du dépôt.
+Utilise un téléphone Android 10 ou plus récent avec les services Google Play et le Play Store, ou un
+émulateur avec les API Google. L'APK prend en charge les architectures `arm64-v8a` et `x86_64`.
+Prépare le JDK, le SDK Android (plate-forme 37), `adb`, Node.js et npm comme dans le
+[guide Android de Mika](../../../frontend/Android/README.md#construire). Active le débogage USB et accepte la
+connexion sur le téléphone. Pour les deux variantes, pars de la racine du dépôt. Gradle a besoin des
+dépendances Web, dont Vite, pour construire le lecteur 3D intégré à l'APK.
 
 ```bash
+(cd frontend/Web && npm ci --include=dev)
 cd frontend/Android
+adb devices
+```
+
+Quand l'appareil est indiqué comme `device`, reste dans `frontend/Android/` et choisis la variante déclarée
+à l'étape 1. Pour **Mika (dev)**, lance les commandes suivantes.
+
+```bash
 ./gradlew --no-daemon assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -102,6 +113,8 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
 La variante `release` du dépôt est signée avec la clé de débogage pour une installation directe.
+Pour distribuer l'APK à d'autres personnes, prévois une signature de publication et une copie du dépôt
+sans les [portraits ni le modèle privés](../../../frontend/Android/README.md#construire).
 Si Gradle annonce « Firebase : pas d'identifiants pour… », regarde **le paquet indiqué**.
 L'APK peut se construire sans Firebase. Si l'avertissement vise ta variante, corrige le fichier, reconstruis et réinstalle.
 Si tu proposes le téléchargement depuis Mika, remplace aussi [l'APK servi](#lapplication-du-téléphone-adr-0190).
@@ -113,8 +126,10 @@ Si tu proposes le téléchargement depuis Mika, remplace aussi [l'APK servi](#la
    [autorisation](https://firebase.google.com/docs/cloud-messaging/android/get-started?hl=fr) est demandée explicitement.
    Dans **Paramètres › Notifications**, vérifie **Messages de Mika › Autorisées** et **Application fermée**.
 3. L'application obtient son jeton FCM et crée une clé de chiffrement propre au téléphone. Elle les transmet à Mika
-   avec sa session mobile (`POST /auth/push`). Rien à copier à la main. Le résumé des paramètres doit indiquer
-   **application fermée : active**. Dans la console, **Téléphones notifiables** doit compter au moins un appareil.
+   avec sa session mobile (`POST /auth/push`). Rien à copier à la main. Dans **Notifications**, la ligne
+   **Application fermée** commence par « Ses messages t'arrivent par Firebase ». Sur la page principale
+   des paramètres, le résumé indique **application fermée : active**. Dans la console,
+   **Téléphones notifiables** doit compter au moins un appareil.
 
 ### 5. Vérifier un envoi réel
 
@@ -139,6 +154,7 @@ peut arriver. Le fil se synchronise et les réponses en attente partent à la pr
 
 | Ce que tu vois | Vérification |
 |---|---|
+| « Exécute npm ci dans frontend/Web » | Depuis la racine du dépôt, lance `(cd frontend/Web && npm ci --include=dev)`, puis relance Gradle dans `frontend/Android/`. |
 | « Cette version de l'application est construite sans Firebase » | Reprends les étapes 1 et 4. Vérifie le nom du fichier et le paquet exact de l'APK installé. |
 | « Firebase n'a pas donné de jeton » | Vérifie les services Google Play et l'accès Internet du téléphone. Sur un réseau filtré, vérifie les [connexions sortantes FCM](https://firebase.google.com/docs/cloud-messaging/network-configuration?hl=fr), notamment TCP 443 et 5228 à 5230. |
 | « Pas encore actives » ou « Le serveur n'a pas encore de clé » | Vérifie la connexion à Mika, la clé retenue dans la console et les droits de lecture du fichier. Touche **Réessayer** lorsqu'il est proposé. |

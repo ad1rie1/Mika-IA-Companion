@@ -80,3 +80,5 @@ def test_the_page_says_its_counts_are_those_of_this_data_folder_only(world):  # 
     assert "d'après les comptes de ce dossier de données" in text
     assert "la même clé ailleurs puise dans le même quota offert" in text
     assert "une clé à part pour un autre serveur ou un poste de développement" in text
+    assert "Google regroupe les usages du même compte de facturation" in text
+    assert "les conditions EEE" in text and "Retirer la clé ne supprime pas" in text

@@ -7,7 +7,7 @@
 ### Une compagne IA qui a sa propre vie
 
 Elle se souvient, ressent, dort et rêve, mène ses projets,<br>
-et vient vous parler d'elle-même : sur le web, sur votre téléphone, jusque dans Teams.
+et vient te parler d’elle-même sur le Web et sur ton téléphone.
 
 <br>
 
@@ -32,7 +32,7 @@ et vient vous parler d'elle-même : sur le web, sur votre téléphone, jusque da
 
 <br>
 
-[Qui est Mika](#-qui-est-mika) · [Ce qu'elle sait faire](#-ce-quelle-sait-faire) · [En images](#-en-images) · [Sous le capot](#-sous-le-capot) · [L'essayer](#-lessayer) · [Connecter ses services](#connecter-ses-services) · [État du projet](#-état-du-projet) · [Licence](#-licence)
+[Qui est Mika](#-qui-est-mika) · [Ce qu'elle sait faire](#-ce-quelle-sait-faire) · [Les huit espaces](#les-huit-espaces) · [En images](#-en-images) · [Sous le capot](#-sous-le-capot) · [L'essayer](#-lessayer) · [Services](#connecter-ses-services) · [Configurer la carte](#configurer-la-carte) · [État du projet](#-état-du-projet) · [Licence](#-licence)
 
 <sub>🇬🇧 An AI companion with a life of her own. The code is in English; the docs, prompts and interface are in French.</sub>
 
@@ -46,9 +46,8 @@ Mika n'est pas un assistant qui attend qu'on lui parle. Elle a une humeur qui mo
 sommeil, des souvenirs qui s'usent avec le temps, un lien différent avec chaque personne qu'elle connaît, et des
 projets à elle. Quand elle a quelque chose à dire, elle le dit, sans qu'on lui ait rien demandé.
 
-Elle sait aussi donner un coup de main : trier le courrier, préparer une réponse Teams, organiser un voyage, mener un
-projet de code du plan jusqu'au livrable. Et rien ne part en votre nom sans votre accord ou une règle que vous avez
-posée.
+Tu peux aussi lui confier un ticket, lui demander de préparer une réponse Teams ou organiser un voyage avec elle.
+Tu décides ce qu’elle peut lire, ce qu’elle peut faire seule et ce qui attend ton accord.
 
 <div align="center">
 <table>
@@ -65,21 +64,42 @@ posée.
 
 ## ✨ Ce qu'elle sait faire
 
-- 💬 **Parler** : dans le chat web, sur Android, dans Teams, par courrier. Une seconde passe réécrit ses messages
-  pour qu'ils sonnent comme elle.
-- 🧠 **Se souvenir, et oublier** : souvenirs, croyances, promesses, dont la force s'use. Oublier quelqu'un emporte
-  vraiment tout ce qui le concerne.
-- 💗 **Ressentir** : plusieurs émotions à la fois, lues par le modèle plutôt que devinées par mots-clés, envers chacun,
-  et une humeur de fond vers laquelle elle revient.
-- 🎛 **Avoir du caractère** : une matrice de personnalité à curseurs et à profils, qui change sa façon de réagir.
-- 🌙 **Vivre ses journées** : sommeil, rêves, besoins, attention.
-- 📬 **Courrier, Teams, téléphone** : elle lit, trie et prépare des brouillons ; l'envoi suit les règles que vous avez
-  posées.
-- 🗺 **Carte et voyages** : OpenStreetMap, itinéraires, lieux et avis.
-- 🛠 **Travailler** : un mode pro façon Claude Code, des projets qui naissent d'un plan, et la Forge, où elle fabrique
-  ses propres petites applis dans un bac à sable.
-- 🎨 **Dessiner** : génération d'images en local.
-- 🔌 **Outils MCP** : des serveurs externes, avec des droits par personne et par situation.
+- 🧠 **Se souvenir et oublier.** Mika retient une promesse, un goût ou une conversation. Les souvenirs évoluent avec le temps.
+- 💗 **Avoir son propre caractère.** Son humeur, ses émotions et sa personnalité influencent ses réponses. Tu peux ajuster son tempérament dans la console.
+- 🌙 **Vivre à son rythme.** Elle dort, rêve et reprend ses projets pendant que tu es ailleurs.
+- 🎨 **Créer des images** avec un [moteur local](services/mika-images/README.md).
+- 🔌 **Utiliser tes outils** grâce aux serveurs MCP et aux droits que tu accordes à chacun.
+
+## Les huit espaces
+
+Les aperçus viennent des [maquettes Web](frontend/Web/maquette/LISEZMOI.md) et utilisent des données fictives.
+Clique sur un titre pour ouvrir le guide ou sur une image pour l’agrandir.
+
+| [Projets](frontend/Web/docs/projets.md) | [Mode Pro](frontend/Web/docs/chat.md#pour-une-opératrice) |
+|---|---|
+| Confie un ticket à Mika, valide son plan et suis les jalons, les tests et les commits. Tu gardes la main sur la fusion de la pull request. | Ouvre un fil par mission. Compare un devis au budget dans un fil, prépare une sauvegarde dans un autre et suis les outils en direct. Réservé aux opérateurs. |
+| ![Jalons du projet et avancement du module RDP](.github/readme/projets.png) | ![Analyse d’un devis dans un fil de travail](.github/readme/pro.png) |
+
+| [Mail](frontend/Web/docs/mail.md) | [Teams](frontend/ExtensionChromeTeams/README.md) |
+|---|---|
+| Regroupe tes boîtes. Mika repère les messages qui attendent une réponse et prépare un brouillon dans le fil. Relis-le ou demande-lui une autre version. | L’extension relie Mika à ton onglet Teams Web connecté. Dans une discussion existante, elle peut préparer une réponse et te laisser l’envoyer depuis Teams. |
+| ![Message à traiter et réponse préparée par Mika](.github/readme/mail.png) | ![Discussion Teams et proposition de réponse](.github/readme/teams.png) |
+
+| [Forge et Apps](frontend/Web/docs/apps.md) | [Carte et voyages](frontend/Web/docs/carte.md) |
+|---|---|
+| « Fais-moi une appli pour suivre mes courses à pied. » Mika écrit et teste l’appli sur ton serveur. Retrouve-la dans **Apps** sur le Web et Android. [Exemples](backend/examples/forge) | Prépare un voyage jour par jour. Ajoute un restaurant sur la route ou un concert à la bonne date, optimise l’ordre des étapes et exporte l’itinéraire en GPX. [Configurer la carte](#configurer-la-carte) |
+| ![Exemple d’une appli de suivi de course à pied](.github/readme/forge.png) | ![Voyage de cinq jours dans les Alpes](.github/readme/carte.png) |
+
+| [Bastion SSH](frontend/Web/docs/serveurs.md) | [Coffre et import KeePass](frontend/Web/docs/coffre.md) |
+|---|---|
+| Ouvre un terminal depuis le Web ou Android et rejoue une session enregistrée. Sur le Web en mode Pro, sélectionne une erreur et demande à Mika de t’aider dans ce terminal. | Importe un fichier KeePass **.kdbx**, vérifie les doublons et génère tes codes 2FA. Choisis pour chaque entrée si Mika peut l’utiliser et si elle doit te demander l’accord. |
+| ![Terminal SSH et commande soumise à validation](.github/readme/bastion.png) | ![Fiche d’un identifiant et permissions de Mika](.github/readme/coffre.png) |
+
+Pour le bastion et l’import KeePass, ajoute les options Python `ssh` et `keepass` à
+[l’installation du moteur](backend/README.md#1-installer). L’import crée une copie dans le coffre de Mika.
+Le fichier KeePass d’origine reste indépendant.
+
+<sub>Fond de carte de démonstration via Protomaps, données © <a href="https://www.openstreetmap.org/copyright">les contributeurs d’OpenStreetMap</a>.</sub>
 
 ## 📸 En images
 
@@ -160,8 +180,18 @@ chaque sujet (`backend/docs/moteur/`).
 
 ## 🚀 L'essayer
 
-Il faut Python 3.12 ou plus pour le moteur, ainsi que Node.js et npm pour le chat web.
-Depuis la racine du dépôt, lance d'abord le moteur.
+Pour un essai local sous Linux, prépare **Python 3.12 ou plus** avec `venv`, **Node.js 24** (ou 22 à partir
+de 22.12) et **npm**. Prévois aussi un fournisseur de modèles pour le premier échange.
+Pour une installation sur serveur, suis directement le [guide de déploiement](backend/deploy/README.md).
+
+Si tu pars de zéro, récupère le projet dans un terminal.
+
+```bash
+git clone https://github.com/ad1rie1/Mika-IA-Companion.git
+cd Mika-IA-Companion
+```
+
+Depuis la racine du dépôt, lance le moteur.
 
 ```bash
 cd backend
@@ -170,8 +200,10 @@ python3 -m venv .venv
 .venv/bin/python -m mika serve
 ```
 
-Ouvre [la console](http://localhost:8001/admin/), crée le compte opérateur et ajoute un fournisseur dans
-**Réglages › Modèles de texte**. Mika a besoin d'un modèle pour répondre.
+Ouvre [la console](http://localhost:8001/admin/) et crée le premier compte, qui sera opérateur.
+Dans **Réglages › Modèles de texte › Fournisseurs › Ajouter**, choisis ton fournisseur et son modèle,
+puis enregistre. Le premier fournisseur sert automatiquement le rôle **répondre**. Pour Claude Code ou
+Codex, suis les [étapes de connexion du guide local](backend/README.md).
 
 Pour lui parler, garde le moteur ouvert. Dans un second terminal, repars de la racine du dépôt.
 
@@ -181,8 +213,9 @@ npm ci
 npm run dev
 ```
 
-Ouvre [le chat](http://localhost:4173) et connecte-toi avec le même compte.
-Le [guide local](backend/README.md) détaille les autres clients et la configuration du modèle.
+Ouvre [le chat](http://localhost:4173), connecte-toi avec le même compte puis envoie un premier message.
+Si Mika reste silencieuse, consulte [l’état du moteur](http://localhost:8001/health) et vérifie le rôle
+**répondre** dans **Réglages › Modèles de texte › Qui sert quoi**.
 
 Dans la console, **Réglages › Personnage › Apparence** ouvre [l'éditeur 3D](frontend/Web/docs/apparence.md).
 Ajuste le visage, les cheveux, la silhouette et la tenue, essaie les mouvements puis choisis **Appliquer au chat**.
@@ -193,7 +226,8 @@ Le profil utilise le modèle libre. Sans profil actif, en local, tu peux utilise
 
 ## Connecter ses services
 
-Ces services sont facultatifs. Choisis uniquement ceux dont tu as besoin.
+Ces services sont facultatifs. Tu peux [installer l’application Android](frontend/Android/README.md)
+et discuter avec Mika sans configurer Firebase, Google Agenda ni Microsoft.
 
 | Pour… | Guide pas à pas | Ce qu'il faut préparer |
 |---|---|---|
@@ -202,8 +236,28 @@ Ces services sont facultatifs. Choisis uniquement ceux dont tu as besoin.
 | Connecter Outlook, Hotmail ou Microsoft 365 | [Inscription dans Microsoft Entra](backend/deploy/docs/microsoft.md) | Le client fourni pour un compte personnel ou l'identifiant de ta propre application |
 
 Chaque guide indique comment vérifier la connexion et résoudre les erreurs courantes.
+Deux limites méritent ton attention avant de proposer ces services à d’autres utilisateurs.
+
+- Google Agenda utilise un seul client OAuth par serveur. Consulte les [conditions pour les usages humains et IA](backend/deploy/docs/google.md#3-créer-les-identifiants-oauth).
+- Pour un agenda professionnel Microsoft 365, [configure d’abord l’annuaire via l’API de Mika](backend/deploy/docs/microsoft.md#agendas). L’assistant de création utilise l’annuaire des comptes personnels.
+
 Garde les secrets OAuth et les clés de service hors du dépôt. Pour installer Mika sur un serveur, consulte
 [la mise en service](backend/deploy/README.md) et [la configuration HTTPS](backend/deploy/docs/mandataire.md).
+
+## Configurer la carte
+
+Commence par **OpenStreetMap**. Les deux clés d’API sont facultatives. Dans la console, ouvre
+**Réglages › Tous les réglages › Carte et téléphone**.
+
+| Besoin | Guide et réglages |
+|---|---|
+| Fond de carte et recherche locale | [Charger OpenStreetMap](backend/deploy/docs/cartes.md) puis régler **Carte de sa position**, **Lieux et adresses** et **Itinéraires**. Le fond, l’index de lieux et le calcul des trajets sont distincts. |
+| Sorties, visites et événements | [Obtenir une clé DATAtourisme](backend/deploy/docs/cartes-tourisme-avis.md#datatourisme) et la coller dans **Données touristiques (DATAtourisme)** ou définir `MIKA_DATATOURISME_API_KEY` sur le serveur. |
+| Notes, horaires et avis | [Vérifier les conditions de Google Places](backend/deploy/docs/cartes-tourisme-avis.md#google-places). Si elles le permettent, coller la clé Places API (New) dans **Avis (Google)** ou définir `MIKA_GOOGLE_PLACES_API_KEY` sur le serveur. |
+
+**Pour une nouvelle installation avec facturation dans l’EEE**, je recommande de garder Google Places désactivé.
+Mika associe les avis à la carte et les conserve en cache. Les [conditions Google, § 15](https://cloud.google.com/terms/maps-platform/eea/maps-service-terms)
+restreignent ces usages. OpenStreetMap et DATAtourisme fonctionnent sans cette clé.
 
 ## 📦 Le dépôt
 
@@ -235,8 +289,8 @@ redistribuer ou le vendre, sans condition, sans même avoir à citer l'auteur.
 Ce qui vient d'ailleurs garde sa propre licence :
 
 - le modèle 3D libre de Mika, [`mika-libre.vrm`](frontend/Assets/models/mika-libre.vrm), fait dans VRoid Studio,
-  est sous licence publique VRM 1.0 : redistribution et modification permises. Les animations et les captures de
-  [`.github/readme/`](.github/readme) le montrent ;
+  est sous licence publique VRM 1.0 : redistribution et modification permises. Les portraits de
+  [`.github/readme/`](.github/readme) sont issus de ce modèle ;
 - un modèle acheté peut le remplacer chez soi : il n'entre jamais dans le dépôt ;
 - les textures de la pièce, en CC0, venues de Poly Haven ([le détail](frontend/Assets/README.md#licences-des-textures)) ;
 - les clips de mocap, tirés de la CMU Graphics Lab Motion Capture Database

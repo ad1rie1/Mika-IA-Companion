@@ -712,8 +712,8 @@ fun agendaNotes(invitations: List<AgendaItem>, proposals: List<Proposal>, calend
 /** Les cinq sortes qu'on branche, dans l'ordre : leur nom long, ce qu'il faut pour les brancher. */
 val PLUG_KINDS: List<Triple<String, String, String>> = listOf(
     Triple(AgendaKinds.SYSTEM, "Agenda du système", "Sur ce serveur : rien ne sort d'ici. Chaque personne qui a un compte a déjà « Mon agenda »."),
-    Triple(AgendaKinds.GOOGLE, "Google Agenda", "Se connecter à Google, puis coller l'adresse de retour."),
-    Triple(AgendaKinds.MICROSOFT, "Outlook.com / Microsoft 365", "Un code à entrer chez Microsoft, comme pour une boîte Outlook."),
+    Triple(AgendaKinds.GOOGLE, "Google Agenda", "Autorise Mika chez Google, puis colle l’adresse de retour si Mika te la demande."),
+    Triple(AgendaKinds.MICROSOFT, "Outlook.com / Microsoft 365", "Code pour un compte personnel. Pour Microsoft 365, configure d’abord l’annuaire via l’API de Mika."),
     Triple(AgendaKinds.CALDAV, "CalDAV", "Une adresse, un identifiant, un mot de passe d'application. Outlook pro par DavMail, iCloud, Nextcloud, Fastmail."),
     Triple(AgendaKinds.ICAL, "Abonnement iCal", "Une adresse .ics, en lecture seule : jours fériés, adresse secrète d'un agenda."),
 )
