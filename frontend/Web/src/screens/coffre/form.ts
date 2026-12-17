@@ -5,6 +5,7 @@
  * pour le code, sa catégorie, ses sites, le niveau de Mika) n'est offert qu'à son propriétaire. Les champs secrets ne
  * se proposent pas au gestionnaire de mots de passe du navigateur (`autocomplete="new-password"`).
  */
+import { tr } from "../../lang/tr";
 import { ApiError } from "../../api/moi";
 import {
   createEntry,
@@ -31,7 +32,7 @@ import { LEVELS, STRENGTH } from "./words";
 /** Les sortes qu'on tape : une clé SSH se génère ou s'importe (Serveurs, Paramètres › Serveurs), jamais ici. */
 type TypedKind = Exclude<VaultKind, "ssh">;
 const KIND_ICONS: Record<TypedKind, "user" | "key" | "file"> = { login: "user", cle: "key", note: "file" };
-const KIND_LABELS: Record<TypedKind, string> = { login: "Identifiant", cle: "Clé d'API", note: "Note sécurisée" };
+const KIND_LABELS: Record<TypedKind, string> = { login: tr("Identifiant"), cle: tr("Clé d'API"), note: tr("Note sécurisée") };
 
 /** Les sites tapés (« edf.fr, *.edf.fr ») : séparés par des virgules ou des espaces, sans doublon. */
 export function parseSites(raw: string): string[] {
@@ -141,16 +142,16 @@ export function openGenerator(summary: VaultSummary | null, use?: (value: string
   const sw = (k: "upper" | "digits" | "symbols", label: string) =>
     `<label class="row cf-sw"><span class="switch"><input type="checkbox" data-g="${k}"${o[k] ? " checked" : ""}><i></i></span>${h(label)}</label>`;
   const el = openModal({
-    title: "Générer un mot de passe",
+    title: tr("Générer un mot de passe"),
     size: "narrow",
-    body: `<div class="cf-gen"><div class="seg" data-seg="cf-gen-mode" role="group"><button type="button" data-v="caracteres" aria-pressed="true">Caractères</button><button type="button" data-v="phrase" aria-pressed="false">Phrase de passe</button></div>
+    body: `<div class="cf-gen"><div class="seg" data-seg="cf-gen-mode" role="group"><button type="button" data-v="caracteres" aria-pressed="true">${tr`Caractères`}</button><button type="button" data-v="phrase" aria-pressed="false">${tr`Phrase de passe`}</button></div>
       <div class="cf-gen-out mono" data-gen-out aria-live="polite"></div><div class="cf-force"><span class="cf-bar ok" data-gen-bar><i style="width:100%"></i></span><span class="small muted" data-gen-force></span></div>
-      <div data-gen-car><label class="field"><span>Longueur · <b data-gen-long>${o.length}</b></span><input type="range" min="${lenMin}" max="${Math.min(lenMax, 64)}" value="${o.length}" data-g="length"></label>
-        <div class="cf-gen-sw">${sw("upper", "Majuscules")}${sw("digits", "Chiffres")}${sw("symbols", "Symboles")}</div></div>
-      <div data-gen-phrase hidden><label class="field"><span>Mots · <b data-gen-mots>${o.words}</b></span><input type="range" min="${wMin}" max="${wMax}" value="${o.words}" data-g="words"></label>
-        <div class="cf-gen-sw">${sw("upper", "Une majuscule")}${sw("digits", "Un nombre")}</div></div>
-      <p class="small muted">Tiré sur le serveur ; rien n'en est gardé tant que tu ne l'enregistres pas. Quand Mika en range un, elle ne le voit pas.</p></div>`,
-    foot: `<button class="btn" type="button" data-g-again>${ico("refresh", "sm")}Un autre</button><span class="grow"></span><button class="btn" type="button" data-g-copy>${ico("copy", "sm")}Copier</button>${use ? '<button class="btn primary" type="button" data-g-use>Utiliser</button>' : ""}`,
+      <div data-gen-car><label class="field"><span>${tr`Longueur · <b data-gen-long>${o.length}</b>`}</span><input type="range" min="${lenMin}" max="${Math.min(lenMax, 64)}" value="${o.length}" data-g="length"></label>
+        <div class="cf-gen-sw">${sw("upper", tr("Majuscules"))}${sw("digits", tr("Chiffres"))}${sw("symbols", tr("Symboles"))}</div></div>
+      <div data-gen-phrase hidden><label class="field"><span>${tr`Mots · <b data-gen-mots>${o.words}</b>`}</span><input type="range" min="${wMin}" max="${wMax}" value="${o.words}" data-g="words"></label>
+        <div class="cf-gen-sw">${sw("upper", tr("Une majuscule"))}${sw("digits", tr("Un nombre"))}</div></div>
+      <p class="small muted">${tr`Tiré sur le serveur ; rien n'en est gardé tant que tu ne l'enregistres pas. Quand Mika en range un, elle ne le voit pas.`}</p></div>`,
+    foot: `<button class="btn" type="button" data-g-again>${ico("refresh", "sm")}${tr`Un autre`}</button><span class="grow"></span><button class="btn" type="button" data-g-copy>${ico("copy", "sm")}${tr`Copier`}</button>${use ? `<button class="btn primary" type="button" data-g-use>${tr`Utiliser`}</button>` : ""}`,
   });
   const scrim = el.parentElement!;
   let value = "";
@@ -168,7 +169,7 @@ export function openGenerator(summary: VaultSummary | null, use?: (value: string
       const bar = el.querySelector<HTMLElement>("[data-gen-bar]")!;
       bar.className = `cf-bar ${s ? s[1] : "ok"}`;
       bar.querySelector("i")!.setAttribute("style", `width:${s ? s[2] : 100}%`);
-      el.querySelector<HTMLElement>("[data-gen-force]")!.textContent = `${s ? s[0] : "—"} · ${o.kind === "phrase" ? `${o.words} mots` : `${o.length} caractères`}`;
+      el.querySelector<HTMLElement>("[data-gen-force]")!.textContent = `${s ? s[0] : "—"} · ${o.kind === "phrase" ? tr`${o.words} mots` : tr`${o.length} caractères`}`;
     } catch (err) {
       if (mine !== seq) return;
       value = "";
@@ -200,7 +201,7 @@ export function openGenerator(summary: VaultSummary | null, use?: (value: string
   scrim.querySelector("[data-g-copy]")?.addEventListener("click", async () => {
     if (!value) return;
     const ok = await copyPlain(value, hideAfter);
-    toast(ok ? `Copié · le presse-papier se vide dans ${hideAfter} s` : "Le navigateur n'a pas permis de copier.", { ico: ok ? "copy" : "alert" });
+    toast(ok ? tr`Copié · le presse-papier se vide dans ${hideAfter} s` : tr("Le navigateur n'a pas permis de copier."), { ico: ok ? "copy" : "alert" });
   });
   scrim.querySelector("[data-g-use]")?.addEventListener("click", () => {
     if (!value || !use) return;
@@ -232,11 +233,11 @@ interface FieldRow extends FieldDraft {
 /** Un QR code d'une capture (le code 2FA d'un site) : lu par le navigateur, quand il sait le faire. */
 async function readQr(file: File): Promise<string> {
   const Detector = (globalThis as { BarcodeDetector?: new (o: { formats: string[] }) => { detect(i: ImageBitmapSource): Promise<{ rawValue: string }[]> } }).BarcodeDetector;
-  if (!Detector) throw new Error("Ce navigateur ne lit pas les QR codes : colle la clé secrète, ou l'adresse otpauth:// que le site donne sous le QR code.");
+  if (!Detector) throw new Error(tr("Ce navigateur ne lit pas les QR codes : colle la clé secrète, ou l'adresse otpauth:// que le site donne sous le QR code."));
   const bitmap = await createImageBitmap(file);
   const found = await new Detector({ formats: ["qr_code"] }).detect(bitmap);
   const raw = found.find((f) => f.rawValue)?.rawValue ?? "";
-  if (!raw) throw new Error("Aucun QR code lisible sur cette image.");
+  if (!raw) throw new Error(tr("Aucun QR code lisible sur cette image."));
   return raw;
 }
 
@@ -249,39 +250,39 @@ export function openEntryForm(opts: EntryFormOptions): void {
   let icon = x?.icon ?? "";
   const firstCat = opts.category !== undefined && (opts.category === 0 || cats.some((c) => c.id === opts.category)) ? opts.category : cats[0]?.id ?? 0;
   const rows: FieldRow[] = (x?.fields ?? []).map((f) => ({ id: f.id, name: f.name, sealed: f.sealed, value: f.sealed ? undefined : f.value, hasValue: !f.sealed }));
-  const keep = (what: string) => `Inchangé${what} — écris pour remplacer`;
+  
   const option = (v: number, label: string, on: boolean) => `<option value="${v}"${on ? " selected" : ""}>${h(label)}</option>`;
-  const catSelect = `<select data-f="category">${cats.map((c) => option(c.id, c.name, (x ? x.category : firstCat) === c.id)).join("")}${option(0, "Hors catégorie", (x ? x.category : firstCat) === 0)}</select>`;
+  const catSelect = `<select data-f="category">${cats.map((c) => option(c.id, c.name, (x ? x.category : firstCat) === c.id)).join("")}${option(0, tr("Hors catégorie"), (x ? x.category : firstCat) === 0)}</select>`;
   const el = openModal({
-    title: x ? `Modifier « ${x.name} »` : "Nouvelle entrée",
+    title: x ? tr`Modifier « ${x.name} »` : tr("Nouvelle entrée"),
     size: "wide",
     body: `<form class="cf-form" autocomplete="off" data-cf-form novalidate>
-      ${x ? "" : `<div class="seg" data-seg="cf-sorte" role="group" aria-label="Sorte">${(Object.keys(KIND_LABELS) as TypedKind[]).map((k) =>
+      ${x ? "" : `<div class="seg" data-seg="cf-sorte" role="group" aria-label="${tr`Sorte`}">${(Object.keys(KIND_LABELS) as TypedKind[]).map((k) =>
         `<button type="button" data-v="${k}" aria-pressed="${k === kind}">${ico(KIND_ICONS[k], "xs")}${h(KIND_LABELS[k])}</button>`).join("")}</div>`}
       <div class="cf-form-grid">
-        <div class="field"><span>Nom</span><span class="cf-nom-ico"><button type="button" class="cf-av-btn" data-f-icon title="Choisir son icône" aria-label="Choisir son icône" aria-expanded="false"><span data-f-avatar></span><span class="cf-av-pen">${ico("chev-down", "xs")}</span></button>
-          <input class="grow" data-f="name" value="${h(x?.name ?? "")}" maxlength="${VAULT_LIMITS.name}" placeholder="EDF, le Wi-Fi de la maison…" autocomplete="off" aria-label="Nom" required></span></div>
-        ${owner ? `<label class="field"><span>Catégorie</span>${catSelect}</label>` : '<span></span>'}
-        <div class="field span2" data-f-icons hidden><span>Icône <small class="muted">· dans la couleur de sa catégorie</small></span><div data-f-picker></div></div>
-        <label class="field" data-pour="login"><span>Identifiant</span><input data-f="login" value="${h(x?.login ?? "")}" maxlength="${VAULT_LIMITS.login}" placeholder="adresse e-mail, nom d'utilisateur…" autocomplete="off"></label>
-        <label class="field" data-pour="login cle"><span data-f-secret-label>${kind === "cle" ? "Clé" : "Mot de passe"}</span><span class="unit"><input type="password" class="mono" data-f="secret" maxlength="${VAULT_LIMITS.secret}" autocomplete="new-password" spellcheck="false" placeholder="${x && x.has_secret ? h(keep("")) : ""}">
-          <button class="btn xs icon ghost" type="button" data-f-see title="Voir" aria-label="Voir ce que tu tapes">${ico("eye", "xs")}</button><button class="btn xs ghost" type="button" data-f-generate>${ico("refresh", "xs")}Générer</button></span></label>
-        ${owner ? `<label class="field span2" data-pour="login cle"><span>Sites où il peut partir</span><input class="mono" data-f="sites" value="${h((x?.sites ?? []).join(", "))}" placeholder="edf.fr, *.edf.fr" autocomplete="off" spellcheck="false"><small class="muted">Une app ne l'envoie que là. L'extension ne le remplira que là.</small></label>` : ""}
-        <div class="field span2" data-pour="login"><span>Code 2FA</span><span class="row"><input class="mono grow" type="password" data-f="totp" maxlength="${VAULT_LIMITS.totp}" autocomplete="new-password" spellcheck="false" placeholder="${x?.has_totp ? h(keep(" (scellé)")) : "la clé secrète, ou l'adresse otpauth://…"}">
-          <button class="btn sm" type="button" data-f-qr>${ico("qr", "sm")}Lire un QR code</button><input type="file" accept="image/*" data-f-qr-file hidden></span>
-          ${x?.has_totp ? '<label class="row small cf-sw"><span class="switch"><input type="checkbox" data-f="dropTotp"><i></i></span>Retirer le code 2FA</label>' : ""}</div>
-        <label class="field span2" data-pour="note"><span>Note</span><textarea rows="5" data-f="noteText" maxlength="${VAULT_LIMITS.secret}" placeholder="${x && x.kind === "note" ? h(keep("e (scellée)")) : "Scellée, comme un mot de passe."}"></textarea></label>
-        <div class="field span2" data-pour="login cle"><span>Notes</span><textarea rows="2" data-f="notes" maxlength="${VAULT_LIMITS.secret}" placeholder="${x?.has_notes ? h(keep("es (scellées)")) : "Scellées."}"></textarea>
-          ${x?.has_notes ? '<label class="row small cf-sw"><span class="switch"><input type="checkbox" data-f="dropNotes"><i></i></span>Retirer les notes</label>' : ""}</div>
+        <div class="field"><span>${tr`Nom`}</span><span class="cf-nom-ico"><button type="button" class="cf-av-btn" data-f-icon title="${tr`Choisir son icône`}" aria-label="${tr`Choisir son icône`}" aria-expanded="false"><span data-f-avatar></span><span class="cf-av-pen">${ico("chev-down", "xs")}</span></button>
+          <input class="grow" data-f="name" value="${h(x?.name ?? "")}" maxlength="${VAULT_LIMITS.name}" placeholder="${tr`EDF, le Wi-Fi de la maison…`}" autocomplete="off" aria-label="${tr`Nom`}" required></span></div>
+        ${owner ? `<label class="field"><span>${tr`Catégorie`}</span>${catSelect}</label>` : '<span></span>'}
+        <div class="field span2" data-f-icons hidden><span>${tr`Icône`} <small class="muted">· ${tr`dans la couleur de sa catégorie`}</small></span><div data-f-picker></div></div>
+        <label class="field" data-pour="login"><span>${tr`Identifiant`}</span><input data-f="login" value="${h(x?.login ?? "")}" maxlength="${VAULT_LIMITS.login}" placeholder="${tr`adresse e-mail, nom d'utilisateur…`}" autocomplete="off"></label>
+        <label class="field" data-pour="login cle"><span data-f-secret-label>${kind === "cle" ? tr("Clé") : tr("Mot de passe")}</span><span class="unit"><input type="password" class="mono" data-f="secret" maxlength="${VAULT_LIMITS.secret}" autocomplete="new-password" spellcheck="false" placeholder="${x && x.has_secret ? h(tr("Inchangé — écris pour remplacer")) : ""}">
+          <button class="btn xs icon ghost" type="button" data-f-see title="${tr`Voir`}" aria-label="${tr`Voir ce que tu tapes`}">${ico("eye", "xs")}</button><button class="btn xs ghost" type="button" data-f-generate>${ico("refresh", "xs")}${tr`Générer`}</button></span></label>
+        ${owner ? `<label class="field span2" data-pour="login cle"><span>${tr`Sites où il peut partir`}</span><input class="mono" data-f="sites" value="${h((x?.sites ?? []).join(", "))}" placeholder="${tr`edf.fr, *.edf.fr`}" autocomplete="off" spellcheck="false"><small class="muted">${tr`Une app ne l'envoie que là. L'extension ne le remplira que là.`}</small></label>` : ""}
+        <div class="field span2" data-pour="login"><span>${tr`Code 2FA`}</span><span class="row"><input class="mono grow" type="password" data-f="totp" maxlength="${VAULT_LIMITS.totp}" autocomplete="new-password" spellcheck="false" placeholder="${x?.has_totp ? h(tr("Inchangé (scellé) — écris pour remplacer")) : tr("la clé secrète, ou l'adresse otpauth://…")}">
+          <button class="btn sm" type="button" data-f-qr>${ico("qr", "sm")}${tr`Lire un QR code`}</button><input type="file" accept="image/*" data-f-qr-file hidden></span>
+          ${x?.has_totp ? `<label class="row small cf-sw"><span class="switch"><input type="checkbox" data-f="dropTotp"><i></i></span>${tr`Retirer le code 2FA`}</label>` : ""}</div>
+        <label class="field span2" data-pour="note"><span>${tr`Note`}</span><textarea rows="5" data-f="noteText" maxlength="${VAULT_LIMITS.secret}" placeholder="${x && x.kind === "note" ? h(tr("Inchangée (scellée) — écris pour remplacer")) : tr("Scellée, comme un mot de passe.")}"></textarea></label>
+        <div class="field span2" data-pour="login cle"><span>${tr`Notes`}</span><textarea rows="2" data-f="notes" maxlength="${VAULT_LIMITS.secret}" placeholder="${x?.has_notes ? h(tr("Inchangées (scellées) — écris pour remplacer")) : tr("Scellées.")}"></textarea>
+          ${x?.has_notes ? `<label class="row small cf-sw"><span class="switch"><input type="checkbox" data-f="dropNotes"><i></i></span>${tr`Retirer les notes`}</label>` : ""}</div>
       </div>
-      <div class="cf-champs" data-pour="login cle"><div class="row"><b class="small grow">Champs en plus</b><button class="btn xs" type="button" data-f-field>${ico("plus", "xs")}Ajouter un champ</button></div><div data-f-fields></div></div>
-      ${owner ? `<div class="cf-form-mika"><b class="small">${ico("sparkle", "xs")}Pour Mika</b>
-        <div class="seg mika" data-seg="cf-f-mika" role="group" aria-label="Ce que Mika en fait"><button type="button" data-v="cat" aria-pressed="${level === "cat"}">Comme la catégorie</button>${LEVELS.map((l) =>
+      <div class="cf-champs" data-pour="login cle"><div class="row"><b class="small grow">${tr`Champs en plus`}</b><button class="btn xs" type="button" data-f-field>${ico("plus", "xs")}${tr`Ajouter un champ`}</button></div><div data-f-fields></div></div>
+      ${owner ? `<div class="cf-form-mika"><b class="small">${ico("sparkle", "xs")}${tr`Pour Mika`}</b>
+        <div class="seg mika" data-seg="cf-f-mika" role="group" aria-label="${tr`Ce que Mika en fait`}"><button type="button" data-v="cat" aria-pressed="${level === "cat"}">${tr`Comme la catégorie`}</button>${LEVELS.map((l) =>
           `<button type="button" data-v="${l.code}" aria-pressed="${l.code === level}">${ico(l.icon, "xs")}${h(l.label)}</button>`).join("")}</div>
-        <label class="field"><span>Sa clé dans le code</span><span class="row"><code class="cf-code-pre">api.password("</code><input class="mono cf-cle" data-f="key" value="${h(x?.key ?? "")}" maxlength="${VAULT_LIMITS.key}" placeholder="tirée du nom" autocomplete="off" spellcheck="false"><code class="cf-code-pre">")</code></span></label></div>` : ""}
+        <label class="field"><span>${tr`Sa clé dans le code`}</span><span class="row"><code class="cf-code-pre">api.password("</code><input class="mono cf-cle" data-f="key" value="${h(x?.key ?? "")}" maxlength="${VAULT_LIMITS.key}" placeholder="${tr`tirée du nom`}" autocomplete="off" spellcheck="false"><code class="cf-code-pre">")</code></span></label></div>` : ""}
       <p class="cf-err" data-f-error hidden></p>
     </form>`,
-    foot: `<span class="small muted grow">${x ? (x.has_secret ? "L'ancienne valeur reste dans ses versions." : "Ce que tu laisses vide ne change pas.") : "Tout est scellé dès l'enregistrement."}</span><button class="btn" type="button" data-close>Annuler</button><button class="btn primary" type="button" data-f-ok>Enregistrer</button>`,
+    foot: `<span class="small muted grow">${x ? (x.has_secret ? tr("L'ancienne valeur reste dans ses versions.") : tr("Ce que tu laisses vide ne change pas.")) : tr("Tout est scellé dès l'enregistrement.")}</span><button class="btn" type="button" data-close>${tr`Annuler`}</button><button class="btn primary" type="button" data-f-ok>${tr`Enregistrer`}</button>`,
   });
   el.classList.add("cf-modal");
   const scrim = el.parentElement!;
@@ -290,16 +291,16 @@ export function openEntryForm(opts: EntryFormOptions): void {
     kind = k;
     el.querySelectorAll<HTMLElement>("[data-pour]").forEach((n) => { n.hidden = !(n.dataset.pour ?? "").split(" ").includes(k); });
     const label = q<HTMLElement>("[data-f-secret-label]");
-    if (label) label.textContent = k === "cle" ? "Clé" : "Mot de passe";
+    if (label) label.textContent = k === "cle" ? tr("Clé") : tr("Mot de passe");
   };
   const paintFields = () => {
     const box = q<HTMLElement>("[data-f-fields]")!;
     box.innerHTML = rows.length
-      ? rows.map((f, i) => `<div class="cf-champ" data-row="${i}"><input value="${h(f.name)}" data-fr="name" maxlength="${VAULT_LIMITS.fieldName}" placeholder="Code PIN, n° de client…" aria-label="Nom du champ" autocomplete="off">
-          <input class="mono" type="${f.sealed ? "password" : "text"}" data-fr="value" value="${h(f.hasValue ? f.value ?? "" : "")}" placeholder="${f.hasValue ? "" : "inchangé (scellé)"}" aria-label="Valeur" autocomplete="${f.sealed ? "new-password" : "off"}" spellcheck="false">
-          <label class="row small"><span class="switch"><input type="checkbox" data-fr="sealed"${f.sealed ? " checked" : ""}><i></i></span>scellé</label>
-          <button class="btn xs icon ghost" type="button" data-fr-drop title="Retirer" aria-label="Retirer ce champ">${ico("x", "xs")}</button></div>`).join("")
-      : '<p class="small muted">Un code PIN, un numéro de client, une question secrète…</p>';
+      ? rows.map((f, i) => `<div class="cf-champ" data-row="${i}"><input value="${h(f.name)}" data-fr="name" maxlength="${VAULT_LIMITS.fieldName}" placeholder="${tr`Code PIN, n° de client…`}" aria-label="${tr`Nom du champ`}" autocomplete="off">
+          <input class="mono" type="${f.sealed ? "password" : "text"}" data-fr="value" value="${h(f.hasValue ? f.value ?? "" : "")}" placeholder="${f.hasValue ? "" : tr("inchangé (scellé)")}" aria-label="${tr`Valeur`}" autocomplete="${f.sealed ? "new-password" : "off"}" spellcheck="false">
+          <label class="row small"><span class="switch"><input type="checkbox" data-fr="sealed"${f.sealed ? " checked" : ""}><i></i></span>${tr`scellé`}</label>
+          <button class="btn xs icon ghost" type="button" data-fr-drop title="${tr`Retirer`}" aria-label="${tr`Retirer ce champ`}">${ico("x", "xs")}</button></div>`).join("")
+      : `<p class="small muted">${tr`Un code PIN, un numéro de client, une question secrète…`}</p>`;
   };
   // l'icône : le rond à gauche du nom ouvre le jeu ; le nom, la sorte et la catégorie redessinent son aperçu
   const preview = () => {
@@ -373,7 +374,7 @@ export function openEntryForm(opts: EntryFormOptions): void {
     try {
       secret.value = await drawDefault();
       secret.type = "text";
-      if (said) toast("Un mot de passe neuf : enregistre pour le garder", { ico: "refresh" });
+      if (said) toast(tr("Un mot de passe neuf : enregistre pour le garder"), { ico: "refresh" });
     } catch (err) {
       toast(failureText(err), { ico: "alert" });
     }
@@ -387,9 +388,9 @@ export function openEntryForm(opts: EntryFormOptions): void {
     if (!file) return;
     try {
       q('[data-f="totp"]')!.value = await readQr(file);
-      toast("QR code lu : enregistre pour garder le code 2FA", { ico: "qr" });
+      toast(tr("QR code lu : enregistre pour garder le code 2FA"), { ico: "qr" });
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Ce QR code ne se lit pas.", { ico: "alert", duration: 6000 });
+      toast(err instanceof Error ? err.message : tr("Ce QR code ne se lit pas."), { ico: "alert", duration: 6000 });
     }
   });
   const state = (): FormState => ({
@@ -416,7 +417,7 @@ export function openEntryForm(opts: EntryFormOptions): void {
     const s = state();
     if (!s.name.trim()) {
       error.hidden = false;
-      error.textContent = "Donne-lui un nom.";
+      error.textContent = tr("Donne-lui un nom.");
       q('[data-f="name"]')!.focus();
       return;
     }

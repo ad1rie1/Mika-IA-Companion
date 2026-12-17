@@ -48,7 +48,8 @@ Comment `mika serve` démarre, ce que garde le dossier de données, quelles vari
 - `mika` lit d'abord le `.env` du dossier courant, **sans écraser une variable déjà posée** (en service, celles de
   `/etc/mika/mika.env`). `MIKA_ENV_FILE` en nomme un autre ; vide, aucun : les tests ne lisent jamais celui
   de qui les lance.
-- `MIKA_SECRET_KEY` ; `MIKA_DATABASE_URL` et `MIKA_DATABASE_PREFIX` (MariaDB, ADR 0101) ; `MIKA_VOIX` (une autre
+- `MIKA_LANGUAGE` (`fr`, `en` : la langue des écrans du client web, dite par `whoami`, ADR 0380) ;
+  `MIKA_SECRET_KEY` ; `MIKA_DATABASE_URL` et `MIKA_DATABASE_PREFIX` (MariaDB, ADR 0101) ; `MIKA_VOIX` (une autre
   voix, pour un jumeau) ; `MIKA_EMBEDDINGS_MODEL` et `MIKA_EMBEDDINGS_DEVICE` (ADR 0109) ; `MIKA_WEB_*` (le plugin
   web) ; `MIKA_DATATOURISME_API_KEY`, `MIKA_GOOGLE_PLACES_API_KEY` (la carte, quand la console n'a pas de clé) ;
   `MIKA_TEST_MARIADB` (les tests).

@@ -1,3 +1,5 @@
+import { tr, trc } from "../lang/tr";
+
 // Single source of truth for the 29 emotions, matching backend
 // emotion/types.py::Emotion. Never re-declare EmotionName elsewhere.
 export const EMOTION_NAMES = [
@@ -73,39 +75,39 @@ export interface EmotionMeta {
  * la table couvre exactement les 29 valeurs.
  */
 export const EMOTION_META: Record<EmotionName, EmotionMeta> = {
-  neutral: { label: "Neutre", emoji: "😐", category: "neutral" },
+  neutral: { label: tr("Neutre"), emoji: "😐", category: "neutral" },
   // Positive
-  happy: { label: "Contente", emoji: "😊", category: "positive" },
-  excited: { label: "Excitée !", emoji: "🤩", category: "positive" },
+  happy: { label: tr("Contente"), emoji: "😊", category: "positive" },
+  excited: { label: tr("Excitée !"), emoji: "🤩", category: "positive" },
   // « tendre » : amoureuse ne se dit qu'à la console, et sort du serveur en ``love`` (ADR 0363)
-  love: { label: "Tendre", emoji: "🤗", category: "positive" },
-  proud: { label: "Fière", emoji: "😌", category: "positive" },
-  grateful: { label: "Reconnaissante", emoji: "🙏", category: "positive" },
-  playful: { label: "Joueuse", emoji: "😜", category: "positive" },
-  amused: { label: "Amusée", emoji: "😄", category: "positive" },
-  hopeful: { label: "Pleine d'espoir", emoji: "🌱", category: "positive" },
-  relieved: { label: "Soulagée", emoji: "😮‍💨", category: "positive" },
+  love: { label: tr("Tendre"), emoji: "🤗", category: "positive" },
+  proud: { label: tr("Fière"), emoji: "😌", category: "positive" },
+  grateful: { label: tr("Reconnaissante"), emoji: "🙏", category: "positive" },
+  playful: { label: tr("Joueuse"), emoji: "😜", category: "positive" },
+  amused: { label: tr("Amusée"), emoji: "😄", category: "positive" },
+  hopeful: { label: tr("Pleine d'espoir"), emoji: "🌱", category: "positive" },
+  relieved: { label: tr("Soulagée"), emoji: "😮‍💨", category: "positive" },
   // Negative
-  sad: { label: "Triste", emoji: "😢", category: "negative" },
-  angry: { label: "En colère", emoji: "😠", category: "negative" },
-  scared: { label: "Effrayée", emoji: "😨", category: "negative" },
-  disgusted: { label: "Dégoûtée", emoji: "🤢", category: "negative" },
-  frustrated: { label: "Frustrée", emoji: "😤", category: "negative" },
-  lonely: { label: "Seule", emoji: "🌧️", category: "negative" },
-  anxious: { label: "Anxieuse", emoji: "😰", category: "negative" },
-  bored: { label: "S'ennuie...", emoji: "🥱", category: "negative" },
-  jealous: { label: "Jalouse", emoji: "😒", category: "negative" },
+  sad: { label: tr("Triste"), emoji: "😢", category: "negative" },
+  angry: { label: tr("En colère"), emoji: "😠", category: "negative" },
+  scared: { label: tr("Effrayée"), emoji: "😨", category: "negative" },
+  disgusted: { label: tr("Dégoûtée"), emoji: "🤢", category: "negative" },
+  frustrated: { label: tr("Frustrée"), emoji: "😤", category: "negative" },
+  lonely: { label: trc("émotion", "Seule"), emoji: "🌧️", category: "negative" },
+  anxious: { label: tr("Anxieuse"), emoji: "😰", category: "negative" },
+  bored: { label: tr("S'ennuie..."), emoji: "🥱", category: "negative" },
+  jealous: { label: tr("Jalouse"), emoji: "😒", category: "negative" },
   // Complex
-  surprised: { label: "Surprise !", emoji: "😲", category: "complex" },
-  thinking: { label: "Réfléchit...", emoji: "🤔", category: "complex" },
-  confused: { label: "Confuse", emoji: "😵‍💫", category: "complex" },
-  embarrassed: { label: "Gênée", emoji: "😳", category: "complex" },
-  nostalgic: { label: "Nostalgique", emoji: "🍂", category: "complex" },
-  dreamy: { label: "Rêveuse", emoji: "💭", category: "complex" },
-  determined: { label: "Déterminée", emoji: "💪", category: "complex" },
-  mischievous: { label: "Malicieuse", emoji: "😏", category: "complex" },
-  curious: { label: "Curieuse", emoji: "🧐", category: "complex" },
-  melancholic: { label: "Mélancolique", emoji: "🌫️", category: "complex" },
+  surprised: { label: tr("Surprise !"), emoji: "😲", category: "complex" },
+  thinking: { label: tr("Réfléchit..."), emoji: "🤔", category: "complex" },
+  confused: { label: tr("Confuse"), emoji: "😵‍💫", category: "complex" },
+  embarrassed: { label: tr("Gênée"), emoji: "😳", category: "complex" },
+  nostalgic: { label: tr("Nostalgique"), emoji: "🍂", category: "complex" },
+  dreamy: { label: tr("Rêveuse"), emoji: "💭", category: "complex" },
+  determined: { label: tr("Déterminée"), emoji: "💪", category: "complex" },
+  mischievous: { label: tr("Malicieuse"), emoji: "😏", category: "complex" },
+  curious: { label: tr("Curieuse"), emoji: "🧐", category: "complex" },
+  melancholic: { label: tr("Mélancolique"), emoji: "🌫️", category: "complex" },
 };
 
 /**

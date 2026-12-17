@@ -4,6 +4,7 @@
  * serveur garde l'avis à côté du message et le montre dans la console. Ici, la
  * logique pure : quel avis donne un clic, la trame, ce qu'un refus veut dire.
  */
+import { tr } from "../lang/tr";
 import type { StoredMessage } from "./chatSync";
 import type { Verdict, VerdictFrame, VerdictResultMessage } from "../types";
 
@@ -43,10 +44,10 @@ export function verdictError(status: VerdictResultMessage["status"]): string | n
     case "ok":
       return null;
     case "forbidden":
-      return "Seule une opératrice peut juger ses réponses.";
+      return tr("Seule une opératrice peut juger ses réponses.");
     case "invalid":
-      return "Ce message ne peut pas être jugé (il a peut-être été oublié).";
+      return tr("Ce message ne peut pas être jugé (il a peut-être été oublié).");
     default:
-      return "L'avis n'a pas été enregistré : réessaie.";
+      return tr("L'avis n'a pas été enregistré : réessaie.");
   }
 }

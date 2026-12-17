@@ -6,6 +6,7 @@
  * `procedures`, `acces` ; `#serveurs/sessions[/<s>[/<seconde>]]` (le lecteur) ; `#serveurs/terminal[/<n>[/<k>]]` (le
  * k-ième terminal ouvert sur la machine n, le premier par défaut).
  */
+import { decimal, tr } from "../../lang/tr";
 import type { IconName } from "../../shell/icons";
 import type { Machine, RouteInfo, ServerLevel, Session, SessionOrigin, Who } from "../../api/servers";
 
@@ -13,7 +14,7 @@ export const ID = "serveurs";
 
 export type MachineTab = "apercu" | "sessions" | "procedures" | "acces";
 export const MACHINE_TABS: ReadonlyArray<readonly [MachineTab, string]> = [
-  ["apercu", "Aperçu"], ["sessions", "Sessions"], ["procedures", "Procédures"], ["acces", "Accès"],
+  ["apercu", tr("Aperçu")], ["sessions", tr("Sessions")], ["procedures", tr("Procédures")], ["acces", tr("Accès")],
 ];
 
 export interface ServersRoute {
@@ -97,10 +98,10 @@ export interface LevelWords {
 
 /** Ses quatre niveaux, leurs mots et leur icône (la maquette). */
 export const LEVELS: readonly LevelWords[] = [
-  { code: "invisible", label: "Invisible", icon: "eye-off", says: "Elle ignore que cette machine existe : ni son nom, ni ses procédures, ni ses sessions. Elle ne s'y connecte jamais." },
-  { code: "connait", label: "La connaît", icon: "eye", says: "Le nom, à quoi elle sert, ses procédures, l'historique des sessions. Elle t'en parle ; elle ne s'y connecte pas." },
-  { code: "accord", label: "Sur ton accord", icon: "shield", says: "Chaque commande qu'elle voudrait lancer passe par une carte, dans le chat ou dans ton terminal ; tu peux lui accorder 30 min d'un coup." },
-  { code: "seule", label: "Seule", icon: "bolt", says: "Elle lance ses commandes et tes procédures validées sans demander. Les commandes sensibles passent toujours par ta carte, et elle ne confirme jamais une clé d'hôte." },
+  { code: "invisible", label: tr("Invisible"), icon: "eye-off", says: tr("Elle ignore que cette machine existe : ni son nom, ni ses procédures, ni ses sessions. Elle ne s'y connecte jamais.") },
+  { code: "connait", label: tr("La connaît"), icon: "eye", says: tr("Le nom, à quoi elle sert, ses procédures, l'historique des sessions. Elle t'en parle ; elle ne s'y connecte pas.") },
+  { code: "accord", label: tr("Sur ton accord"), icon: "shield", says: tr("Chaque commande qu'elle voudrait lancer passe par une carte, dans le chat ou dans ton terminal ; tu peux lui accorder 30 min d'un coup.") },
+  { code: "seule", label: tr("Seule"), icon: "bolt", says: tr("Elle lance ses commandes et tes procédures validées sans demander. Les commandes sensibles passent toujours par ta carte, et elle ne confirme jamais une clé d'hôte.") },
 ];
 
 export function levelOf(code: string): LevelWords {
@@ -121,17 +122,17 @@ export function firstName(full: string): string {
 
 /** « Toi », « Mika », « Léa », « Une personne oubliée ». */
 export function whoName(who: Who | null | undefined, full = false): string {
-  if (!who || !who.kind) return "Personne";
-  if (who.kind === "mika") return "Mika";
-  if (who.kind === "oubliee") return "Une personne oubliée";
-  if (who.me) return "Toi";
+  if (!who || !who.kind) return tr("Personne");
+  if (who.kind === "mika") return tr("Mika");
+  if (who.kind === "oubliee") return tr("Une personne oubliée");
+  if (who.me) return tr("Toi");
   return (full ? who.name : firstName(who.name)) || who.key;
 }
 
 /** En minuscules au fil d'une phrase : « toi », « Léa ». */
 export function whoInline(who: Who | null | undefined): string {
   const n = whoName(who);
-  return n === "Toi" ? "toi" : n;
+  return n === tr("Toi") ? tr("toi") : n;
 }
 
 export function isHer(who: Who | null | undefined): boolean {
@@ -141,7 +142,7 @@ export function isHer(who: Who | null | undefined): boolean {
 // ── Les sessions ─────────────────────────────────────────────────────
 
 const ORIGIN_SHORT: Record<string, string> = {
-  terminal: "terminal web", chat: "chat", pro: "mode pro", procedure: "procédure", rebond: "rebond sur ta session",
+  terminal: tr("terminal web"), chat: "chat", pro: tr("mode pro"), procedure: tr("procédure"), rebond: tr("rebond sur ta session"),
 };
 
 /** D'où vient une session, en mots courts (« terminal web », « procédure »). */
@@ -151,29 +152,29 @@ export function originWords(origin: SessionOrigin | string): string {
 
 /** Par où elle passe : « par le serveur », « rebond via vps ». */
 export function routeWords(route: RouteInfo | null | undefined): string {
-  if (!route) return "par le serveur";
-  if (route.kind === "rebond") return `rebond via ${route.via?.name || "une autre machine"}`;
-  return route.label || "par le serveur";
+  if (!route) return tr("par le serveur");
+  if (route.kind === "rebond") return tr`rebond via ${route.via?.name || tr("une autre machine")}`;
+  return route.label || tr("par le serveur");
 }
 
 /** La route d'une machine (sa première), comme l'en-tête de sa fiche la dit. */
 export function machineRoute(m: Pick<Machine, "routes">): string {
   const r = m.routes[0];
-  if (!r) return "par le serveur";
-  return r.kind === "rebond" ? `rebond par ${r.via?.name || "une autre machine"}` : "par le serveur";
+  if (!r) return tr("par le serveur");
+  return r.kind === "rebond" ? tr`rebond par ${r.via?.name || tr("une autre machine")}` : tr("par le serveur");
 }
 
 /** Un poids, en base 1024 : « 812 o », « 1,3 Ko », « 41 Mo », « 1,4 Go ». */
 export function bytesWords(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "";
-  const units = ["o", "Ko", "Mo", "Go"];
+  const units = ["o", tr("Ko"), tr("Mo"), tr("Go")];
   let value = bytes;
   let unit = 0;
   while (value >= 1024 && unit < units.length - 1) {
     value /= 1024;
     unit += 1;
   }
-  const shown = unit === 0 || value >= 10 ? String(Math.round(value)) : (Math.round(value * 10) / 10).toString().replace(".", ",");
+  const shown = unit === 0 || value >= 10 ? String(Math.round(value)) : decimal((Math.round(value * 10) / 10).toString());
   return `${shown} ${units[unit]}`;
 }
 
@@ -261,12 +262,12 @@ export function authorizedKeysLine(publicKey: string): string {
 
 /** L'issue d'un lancement de procédure (`runs[].status`, les mots du runtime) : sa classe d'étiquette, son mot. */
 export function runTag(ok: boolean, status: string, exit: number | null): readonly [string, string] {
-  if (status === "attend") return ["warn", "attend un accord"];
-  if (status === "acceptée") return ["accent", "en cours"];
-  if (ok) return ["ok", `code ${exit ?? 0}`];
-  if (status === "refusée") return ["danger", "refusée"];
-  if (status === "expirée") return ["", "sans réponse"];
-  return ["danger", exit !== null && exit !== undefined ? `code ${exit}` : "échec"];
+  if (status === "attend") return ["warn", tr("attend un accord")];
+  if (status === "acceptée") return ["accent", tr("en cours")];
+  if (ok) return ["ok", tr`code ${exit ?? 0}`];
+  if (status === "refusée") return ["danger", tr("refusée")];
+  if (status === "expirée") return ["", tr("sans réponse")];
+  return ["danger", exit !== null && exit !== undefined ? tr`code ${exit}` : tr("échec")];
 }
 
 // ── L'écran enregistré ───────────────────────────────────────────────
@@ -318,8 +319,8 @@ export function accordCommand(text: string): string {
 
 /** Ce que Mika voudrait faire, d'après l'opération de la demande. */
 export function accordVerb(op: string): string {
-  if (op === "lire") return "Mika voudrait lire";
-  if (op === "ecrire") return "Mika voudrait écrire";
-  if (op === "procedure") return "Mika voudrait lancer la procédure";
-  return "Mika voudrait lancer";
+  if (op === "lire") return tr("Mika voudrait lire");
+  if (op === "ecrire") return tr("Mika voudrait écrire");
+  if (op === "procedure") return tr("Mika voudrait lancer la procédure");
+  return tr("Mika voudrait lancer");
 }

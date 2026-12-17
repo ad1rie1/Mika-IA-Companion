@@ -129,7 +129,7 @@ def test_the_clients_know_exactly_the_names_that_leave():
     android = ANDROID.read_text(encoding="utf-8")
     assert set(re.findall(r'"(\w+)"', _between(web, "EMOTION_NAMES = [", "]"))) == leaving
     assert set(re.findall(r'"(\w+)" to EmotionMeta', _between(android, "val EMOTIONS", "\n    )"))) == leaving
-    assert 'love: { label: "Tendre"' in web and '"love" to EmotionMeta("Tendre"' in android
+    assert 'love: { label: tr("Tendre")' in web and '"love" to EmotionMeta("Tendre"' in android
 
 
 #: les champs d'une trame ou d'un panneau qui portent un nom d'émotion

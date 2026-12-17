@@ -59,6 +59,8 @@ log = logging.getLogger("mika.web")
 
 #: les origines du frontend en développement (Vite) ; ``--origin`` les remplace
 DEV_ORIGINS = ("http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:4173", "http://127.0.0.1:4173")
+#: la langue des interfaces quand la machine n'en dit rien (ADR 0380)
+DEFAULT_LANGUAGE = "fr"
 #: les fichiers qu'elle envoie : au plus tant de téléchargements par compte et par minute
 FILES_RATE = (60, 60.0)
 #: les sortes qu'un téléchargement peut annoncer telles quelles ; toute autre (du HTML, du SVG, un script…) part
@@ -94,6 +96,8 @@ class WebConfig:
     #: une autre machine que celle du serveur l'exige — le premier arrivé sur le réseau ne devient pas opérateur
     #: (audit du 2026-10-26) ; vide : pas de code (tests, un montage sans ``serve``)
     bootstrap_code: str = ""
+    #: la langue des interfaces, dite par ``/auth/whoami`` (ADR 0380)
+    language: str = DEFAULT_LANGUAGE
     extra: dict[str, Any] = field(default_factory=dict)
 
 

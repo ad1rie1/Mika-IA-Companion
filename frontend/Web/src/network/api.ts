@@ -13,12 +13,12 @@
 //
 // `VITE_BACKEND_ORIGIN` (voir `frontend/Web/.env.example`) change la cible.
 
-const BACKEND_ORIGIN =
-  (import.meta as any).env?.VITE_BACKEND_ORIGIN ?? "http://localhost:8001";
+import { heard } from "../lang/choice";
+import { tr } from "../lang/tr";
+import { API_BASE } from "./origin";
 
-export const API_BASE = BACKEND_ORIGIN;
-export const WS_URL =
-  BACKEND_ORIGIN.replace(/^http/, "ws") + "/ws";
+export { API_BASE };
+export const WS_URL = API_BASE.replace(/^http/, "ws") + "/ws";
 
 export interface AuthState {
   authenticated: boolean;
@@ -41,6 +41,8 @@ export interface AuthState {
    * device on the network must not become the operator (audit 2026-10-26).
    */
   bootstrap_code_required?: boolean;
+  /** La langue des interfaces de cette installation (`MIKA_LANGUAGE`, ADR 0380) : « fr » ou « en ». */
+  language?: string;
   /**
    * Operator account (`is_staff`). Only operators may approve or reject a
    * project's pending actions: the server answers 403 to a chat account, so
@@ -121,10 +123,7 @@ export class BackendUnreachableError extends Error {
 
   constructor(reason?: unknown) {
     super(
-      `Le serveur de Mika ne répond pas sur ${API_BASE}. Vérifie qu'il tourne ` +
-        `(dans backend/ : python -m mika serve), et qu'il admet cette page : ` +
-        `${serveCommand(location.origin)}. Un autre serveur se vise par ` +
-        `VITE_BACKEND_ORIGIN (frontend/Web/.env.example).`
+      tr`Le serveur de Mika ne répond pas sur ${API_BASE}. Vérifie qu'il tourne (dans backend/ : python -m mika serve), et qu'il admet cette page : ${serveCommand(location.origin)}. Un autre serveur se vise par VITE_BACKEND_ORIGIN (frontend/Web/.env.example).`
     );
     this.name = "BackendUnreachableError";
     this.reason = reason;
@@ -145,7 +144,9 @@ export async function whoami(): Promise<AuthState> {
   } catch (err) {
     throw new BackendUnreachableError(err);
   }
-  return (await resp.json()) as AuthState;
+  const state = (await resp.json()) as AuthState;
+  heard(state.language);
+  return state;
 }
 
 /** Refus applicatif du serveur : il a répondu, il dit non. */
@@ -173,7 +174,7 @@ export async function bootstrap(
   const resp = await postJson("/auth/bootstrap", code ? { username, password, code } : { username, password });
   const body = await resp.json().catch(() => ({}));
   if (!resp.ok) {
-    throw new LoginRefusedError(resp.status, body.error || "création du compte refusée");
+    throw new LoginRefusedError(resp.status, body.error || tr("création du compte refusée"));
   }
   return body as AuthState;
 }
@@ -188,13 +189,12 @@ export async function login(
     // rejet CSRF (cookie absent, ou cette origine non admise par le serveur)
     // — un mot de passe correct n'y changera rien.
     if (resp.status === 401) {
-      throw new LoginRefusedError(401, "Identifiants invalides.");
+      throw new LoginRefusedError(401, tr("Identifiants invalides."));
     }
     if (resp.status === 403) {
       throw new LoginRefusedError(
         403,
-        "Requête refusée (CSRF). Recharge la page ; si ça persiste, le serveur " +
-          `n'admet pas cette page : ${serveCommand(location.origin)}.`
+        tr`Requête refusée (CSRF). Recharge la page ; si ça persiste, le serveur n'admet pas cette page : ${serveCommand(location.origin)}.`
       );
     }
     // Le backend plafonne les échecs par fenêtre glissante : réessayer tout
@@ -202,12 +202,12 @@ export async function login(
     if (resp.status === 429) {
       throw new LoginRefusedError(
         429,
-        "Trop de tentatives de connexion. Attends une minute avant de réessayer."
+        tr("Trop de tentatives de connexion. Attends une minute avant de réessayer.")
       );
     }
     throw new LoginRefusedError(
       resp.status,
-      `Le serveur a refusé la connexion (HTTP ${resp.status}).`
+      tr`Le serveur a refusé la connexion (HTTP ${resp.status}).`
     );
   }
   return (await resp.json()) as AuthState;

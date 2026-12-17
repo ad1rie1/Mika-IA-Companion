@@ -9,6 +9,7 @@
  * carte du serveur se reposent sans la refaire. Son cycle de vie dans un écran (la monter, la reposer, ses échecs) :
  * `live.ts`.
  */
+import { tr } from "../lang/tr";
 import type { FeatureCollection } from "geojson";
 import type { GeoJSONSource, LngLatBoundsLike, Map as MapLibre, Marker } from "maplibre-gl";
 import type { MapInfo } from "../api/carte";
@@ -134,8 +135,8 @@ function pinElement(pin: ScenePin, interactive: boolean): HTMLElement {
 function hereElement(): HTMLElement {
   const el = document.createElement("span");
   el.className = "cm-here-el";
-  el.title = "Ta position";
-  el.setAttribute("aria-label", "Ta position");
+  el.title = tr("Ta position");
+  el.setAttribute("aria-label", tr("Ta position"));
   return el;
 }
 

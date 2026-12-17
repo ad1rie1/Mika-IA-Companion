@@ -2,7 +2,9 @@
  * Le kit d'interface des apps (ADR 0322), ses chiffres : les courbes (du SVG étiré, traits à épaisseur fixe, les
  * libellés en HTML), les anneaux, l'avancée et le calendrier. Le port de `maquette/ecrans/apps-kit.js`. Pur.
  */
+import { locale, percent } from "../../lang/tr";
 import { h } from "../../shell/dom";
+import { WEEK_LETTERS } from "../../shared/dates";
 import { clamp, isColor, link, num, tint, type KitCtx } from "./kit";
 
 interface Series {
@@ -75,7 +77,7 @@ export function chart(b: Record<string, any>): string {
       .join("");
     return `<div class="k-chart donut">${b.title ? `<div class="k-chart-head"><b>${h(b.title)}</b></div>` : ""}<div class="k-donut">
         <div class="k-donut-ring"><svg viewBox="0 0 42 42" aria-hidden="true">${arcs}</svg><div><b>${h(b.center || said(total))}</b>${b.center_label ? `<small>${h(b.center_label)}</small>` : ""}</div></div>
-        <ul>${series.map((x, i) => `<li${seriesTint(x, i)}><i></i><span>${h(x.label)}</span><b>${h(said(x.values[0] || 0))}</b><small>${Math.round(((x.values[0] || 0) / total) * 100)} %</small></li>`).join("")}</ul></div></div>`;
+        <ul>${series.map((x, i) => `<li${seriesTint(x, i)}><i></i><span>${h(x.label)}</span><b>${h(said(x.values[0] || 0))}</b><small>${percent((x.values[0] || 0) / total)}</small></li>`).join("")}</ul></div></div>`;
   }
   const labels: string[] = Array.isArray(b.x) ? b.x : [];
   const height = b.height ? ` data-h="${h(b.height)}"` : "";
@@ -116,7 +118,7 @@ export function ring(ratio: number, inner: string, cls = "", o: { tone?: unknown
 export function progress(b: Record<string, any>): string {
   const max = typeof b.max === "number" && b.max > 0 ? b.max : 1;
   const r = clamp(b.value / max, 0, 1);
-  const said: string = b.text || `${Math.round(r * 100)} %`;
+  const said: string = b.text || percent(r);
   if (b.style === "ring") {
     return `<div class="k-progress ring"${tint(b)}>${ring(r, `<b>${h(said)}</b>`, "lg")}<div>${b.label ? `<b>${h(b.label)}</b>` : ""}${b.hint ? `<p>${h(b.hint)}</p>` : ""}</div></div>`;
   }
@@ -128,14 +130,12 @@ export function progress(b: Record<string, any>): string {
   return `<div class="k-progress"${tint(b)}><div class="k-prog-t"><span>${h(b.label || "")}</span><b>${h(said)}</b></div><span class="k-meter wide big"><i><b style="width:${(r * 100).toFixed(1)}%"></b></i></span>${b.hint ? `<p>${h(b.hint)}</p>` : ""}</div>`;
 }
 
-const WEEKDAYS = ["L", "M", "M", "J", "V", "S", "D"];
-
 export function calendar(b: Record<string, any>, ctx: KitCtx): string {
   const [year, month] = String(b.month || "").split("-").map(Number);
   if (!year || !month) return "";
   const first = (new Date(year, month - 1, 1).getDay() + 6) % 7;
   const days = new Date(year, month, 0).getDate();
-  const name = new Date(year, month - 1, 1).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+  const name = new Date(year, month - 1, 1).toLocaleDateString(locale(), { month: "long", year: "numeric" });
   const known: Record<string, Record<string, any>> = b.days && typeof b.days === "object" ? b.days : {};
   const cells = Array.from({ length: first }, () => '<span class="vide"></span>')
     .concat(
@@ -152,5 +152,5 @@ export function calendar(b: Record<string, any>, ctx: KitCtx): string {
     ? `<span class="k-cal-leg"><span>${h(b.legend[0])}</span><i class="n1"></i><i class="n2"></i><i class="n3"></i><i class="n4"></i><span>${h(b.legend[1])}</span></span>`
     : "";
   return `<div class="k-calendar"${tint(b)}><div class="k-cal-head"><b>${h(b.title || name.charAt(0).toUpperCase() + name.slice(1))}</b>${legend}</div>
-      <div class="k-cal-grid">${WEEKDAYS.map((j) => `<em>${j}</em>`).join("")}${cells}</div></div>`;
+      <div class="k-cal-grid">${WEEK_LETTERS.map((j) => `<em>${j}</em>`).join("")}${cells}</div></div>`;
 }

@@ -13,6 +13,7 @@
  * cassée. Quand la place manque (`ctx.compact`), c'est le client qui s'arrange : les gestes d'une ligne passent sous ⋯
  * dès qu'il y en a deux, une table de plus de quatre colonnes devient une fiche par ligne. Pur.
  */
+import { percent, tr } from "../../lang/tr";
 import type { KitButton, KitPage } from "../../api/apps";
 import { h } from "../../shell/dom";
 import { ico } from "../../shell/icons";
@@ -30,7 +31,7 @@ export function blocks(items: readonly Block[] | null | undefined, ctx: KitCtx):
 
 /** L'encadré d'un bloc que ce client ne sait pas montrer. */
 export function unknownBlock(type: unknown): string {
-  return `<div class="k-note" data-t="muted">${ico("puzzle")}<div><b class="k-note-t">Bloc « ${h(type)} »</b><p>Cette version du client ne sait pas encore le montrer : mets-la à jour.</p></div></div>`;
+  return `<div class="k-note" data-t="muted">${ico("puzzle")}<div><b class="k-note-t">${tr`Bloc « ${h(type)} »`}</b><p>${tr`Cette version du client ne sait pas encore le montrer : mets-la à jour.`}</p></div></div>`;
 }
 
 export function block(b: Block, ctx: KitCtx): string {
@@ -90,7 +91,7 @@ function pager(p: Block | undefined, ctx: KitCtx): string {
     off
       ? `<span class="k-btn sm plain icon" aria-disabled="true">${inner}</span>`
       : `<a class="k-btn sm plain icon" href="${h(appRoute(ctx.app, ctx.screen, { ...ctx.params, [key]: String(page) }))}">${inner}</a>`;
-  return `<div class="k-pager"><span>${num((p.page - 1) * p.per_page + 1)}–${num(Math.min(p.total, p.page * p.per_page))} sur ${num(p.total)}</span>${to(p.page - 1, ico("chev-left"), p.page <= 1)}<b>${p.page} / ${n}</b>${to(p.page + 1, ico("chev-right"), p.page >= n)}</div>`;
+  return `<div class="k-pager"><span>${tr`${num((p.page - 1) * p.per_page + 1)}–${num(Math.min(p.total, p.page * p.per_page))} sur ${num(p.total)}`}</span>${to(p.page - 1, ico("chev-left"), p.page <= 1)}<b>${p.page} / ${n}</b>${to(p.page + 1, ico("chev-right"), p.page >= n)}</div>`;
 }
 
 function isBadgeCell(v: unknown): boolean {
@@ -103,7 +104,7 @@ const BLOCKS: Record<string, Render> = {
     const stats = (b.stats ?? []).map((s: Block) => `<div><b>${h(typeof s.value === "number" ? num(s.value) : s.value)}</b><span>${h(s.label)}</span></div>`).join("");
     const p = b.progress;
     const max = p && typeof p.max === "number" && p.max > 0 ? p.max : 1;
-    const side = p ? ring(p.value / max, `<b>${h(p.text || `${Math.round((p.value / max) * 100)} %`)}</b>${p.label ? `<small>${h(p.label)}</small>` : ""}`, "xl") : "";
+    const side = p ? ring(p.value / max, `<b>${h(p.text || percent(p.value / max))}</b>${p.label ? `<small>${h(p.label)}</small>` : ""}`, "xl") : "";
     const img = style === "cover" ? imageUrl(b.image) : "";
     const cover = img ? ` style="--img:url('${h(img)}')"` : "";
     return `<section class="k-hero ${h(style)}"${tint(b)}${cover}>
@@ -176,14 +177,14 @@ const BLOCKS: Record<string, Render> = {
   list: (b, ctx) => {
     const style = b.style || "rows";
     const items: Block[] = b.items ?? [];
-    if (!items.length) return empty({ title: b.empty || "Rien ici pour le moment", icon: "inbox", compact: true }, ctx);
+    if (!items.length) return empty({ title: b.empty || tr("Rien ici pour le moment"), icon: "inbox", compact: true }, ctx);
     return `<div class="k-list-wrap">${b.title ? `<b class="k-sub">${h(b.title)}</b>` : ""}<ul class="k-list ${h(style)}"${style === "cards" ? ` data-min="${h(b.min || "md")}"` : ""}>${items.map((it) => row(it, ctx, style)).join("")}</ul>${pager(b.pagination, ctx)}</div>`;
   },
 
   table: (b, ctx) => {
     const cols: Block[] = (b.columns ?? []).map((c: unknown) => (typeof c === "string" ? { key: c, label: c } : c));
     const rows: Block[] = (b.rows ?? []).map((r: unknown) => (Array.isArray(r) ? { cells: r } : r));
-    if (!rows.length) return empty({ title: b.empty || "Aucune ligne", icon: "table", compact: true }, null);
+    if (!rows.length) return empty({ title: b.empty || tr("Aucune ligne"), icon: "table", compact: true }, null);
     const title = b.title ? `<b class="k-sub">${h(b.title)}</b>` : "";
     if (ctx.compact && cols.length > 4) {
       // sur un téléphone, plus de quatre colonnes ne tiennent pas : la première devient le titre, les autres des paires
@@ -207,7 +208,7 @@ const BLOCKS: Record<string, Render> = {
 
   timeline: (b, ctx) => {
     const items: Block[] = b.items ?? [];
-    if (!items.length) return empty({ title: b.empty || "Rien encore", icon: "clock", compact: true }, null);
+    if (!items.length) return empty({ title: b.empty || tr("Rien encore"), icon: "clock", compact: true }, null);
     return `<div class="k-tl-wrap">${b.title ? `<b class="k-sub">${h(b.title)}</b>` : ""}<ol class="k-timeline">${items
       .map((e) => {
         const inner = `<div class="k-tl-t"><b>${h(e.title)}</b><time>${h(when(e.at, ctx.now))}</time></div>${e.text ? `<p>${h(e.text)}</p>` : ""}${e.meta ? `<small>${h(e.meta)}</small>` : ""}`;

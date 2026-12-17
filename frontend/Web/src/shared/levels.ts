@@ -3,6 +3,8 @@
  * servir, préparer, lire. Pur.
  */
 
+import { tr } from "../lang/tr";
+
 export interface Caps {
   /** La sienne : la régler, décider des brouillons de Mika. */
   own: boolean;
@@ -23,5 +25,5 @@ export function caps(level: string): Caps {
 
 /** L'étiquette courte d'un partage (« lecture »…) ; vide pour la sienne. */
 export function levelTag(level: string): string {
-  return ({ lire: "lecture", preparer: "préparer", servir: "s'en servir" } as Record<string, string>)[level] ?? "";
+  return ({ lire: tr("lecture"), preparer: tr("préparer"), servir: tr("s'en servir") } as Record<string, string>)[level] ?? "";
 }

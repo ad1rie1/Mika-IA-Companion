@@ -7,6 +7,7 @@
  * domaine a son client typé à côté (`mail.ts`, `teams.ts`, `phone.ts`, `contacts.ts`, `rights.ts`, `settings.ts`,
  * `shares.ts`, `mcp.ts`).
  */
+import { tr } from "../lang/tr";
 import { API_BASE, BackendUnreachableError, postForm, postJson } from "../network/api";
 
 export { postJson };
@@ -38,12 +39,12 @@ function refusal(resp: Response, got: unknown): ApiError {
 
 /** Le texte qu'on montre pour un statut sans message. */
 export function statusMessage(status: number): string {
-  if (status === 401) return "Ta session a expiré : reconnecte-toi.";
-  if (status === 403) return "Ce n'est pas à toi.";
-  if (status === 404) return "Introuvable.";
-  if (status === 429) return "Trop de demandes d'affilée : attends un instant.";
-  if (status >= 500) return "Le serveur n'a pas pu répondre.";
-  return `Refusé (HTTP ${status}).`;
+  if (status === 401) return tr("Ta session a expiré : reconnecte-toi.");
+  if (status === 403) return tr("Ce n'est pas à toi.");
+  if (status === 404) return tr("Introuvable.");
+  if (status === 429) return tr("Trop de demandes d'affilée : attends un instant.");
+  if (status >= 500) return tr("Le serveur n'a pas pu répondre.");
+  return tr`Refusé (HTTP ${status}).`;
 }
 
 /**

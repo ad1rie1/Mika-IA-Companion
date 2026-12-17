@@ -11,6 +11,7 @@
  * page modifiée et pas enregistrée le montre (dans sa tête, dans l'arbre, sur l'onglet), et quitter la vue le dit.
  * Une image téléversée — par le bouton, glissée, collée — part au serveur, puis s'insère dans la page.
  */
+import { tr } from "../../lang/tr";
 import { ApiError } from "../../api/moi";
 import {
   docImageUrl, fetchDecision, fetchDecisions, fetchDocHistory, fetchDocPage, fetchDocs, fetchDocVersion, saveDocPage, searchDocs, uploadDocImage,
@@ -103,7 +104,7 @@ interface Live {
 let live: Live | null = null;
 
 /** Ce qu'une page cite et que le navigateur peut charger : une image de l'espace, servie par l'API ; rien d'ailleurs. */
-const ELSEWHERE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="64"><rect width="360" height="64" rx="10" fill="#e9e9f0"/><text x="180" y="38" font-family="sans-serif" font-size="13" fill="#555" text-anchor="middle">image d\'ailleurs : non chargée</text></svg>')}`;
+const ELSEWHERE = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="360" height="64"><rect width="360" height="64" rx="10" fill="#e9e9f0"/><text x="180" y="38" font-family="sans-serif" font-size="13" fill="#555" text-anchor="middle">${tr`image d'ailleurs : non chargée`}</text></svg>`)}`;
 
 function shownImage(project: number, src: string): string {
   const name = spaceImage(String(src ?? ""));
@@ -114,7 +115,7 @@ function shownImage(project: number, src: string): string {
 async function upload(project: number, file: File): Promise<string> {
   const r = await uploadDocImage(project, file, newNonce());
   spaces.invalidate(String(project));
-  toast(r.message || `Image ajoutée : images/${r.name}`, { ico: "image" });
+  toast(r.message || tr`Image ajoutée : images/${r.name}`, { ico: "image" });
   // la liste des images du panneau se relit, sans toucher à l'éditeur
   void spaces.get(String(project)).load(true).then((space) => {
     const pick = document.querySelector("[data-p2-pick]");
@@ -151,14 +152,14 @@ function showDraft(d: Draft): void {
 function dot(el: Element | null, on: boolean): void {
   if (!el) return;
   const there = el.querySelector(".p2-dirty");
-  if (on && !there) el.insertAdjacentHTML("beforeend", '<i class="p2-dirty" title="Modifiée, pas encore enregistrée"></i>');
+  if (on && !there) el.insertAdjacentHTML("beforeend", `<i class="p2-dirty" title="${tr`Modifiée, pas encore enregistrée`}"></i>`);
   if (!on) there?.remove();
 }
 
 function openEditor(project: number, path: string, key: string): Live {
   const root = document.createElement("div");
   root.className = "p2-crepe-root";
-  root.innerHTML = loadingBlock("L'éditeur se charge…");
+  root.innerHTML = loadingBlock(tr("L'éditeur se charge…"));
   const it: Live = { key, project, path, root, editor: null, focused: false };
   const start = drafts.get(key)?.text ?? "";
   // le paquet de l'éditeur n'a pas chargé : une zone de texte, pour ne rien perdre
@@ -167,7 +168,7 @@ function openEditor(project: number, path: string, key: string): Live {
     const area = document.createElement("textarea");
     area.className = "p2-secours";
     area.spellcheck = false;
-    area.setAttribute("aria-label", "Le Markdown de la page");
+    area.setAttribute("aria-label", tr("Le Markdown de la page"));
     area.value = drafts.get(key)?.text ?? start;
     area.addEventListener("input", () => track(it, area.value));
     root.replaceChildren(area);
@@ -224,7 +225,7 @@ function left(): void {
   if (same && now?.mode === "modifier") return;
   const d = drafts.get(live.key);
   if (isDirty(d)) {
-    if (!same) toast(`« ${live.path} » n'est pas enregistrée : ton brouillon est gardé.`, { ico: "alert", duration: 4200 });
+    if (!same) toast(tr`« ${live.path} » n'est pas enregistrée : ton brouillon est gardé.`, { ico: "alert", duration: 4200 });
   } else drafts.delete(live.key);
   closeEditor();
 }
@@ -240,15 +241,15 @@ function render(sheet: Sheet, rest: string[], h0: TabHost): string {
   const space = h0.read(spaces.get(String(id)));
   const list = h0.read(decisionLists.get(String(id)));
   const s = space.value;
-  const right = s ? `<span class="p2-remote plain" title="Un espace à part du dépôt du code">${ico("book", "sm")}<span>${plural(s.pages.length, "page", "pages")} · ${h(sizeWords(s.space_used))}</span></span><span class="p2-sync">${ico("info", "xs")}à part du dépôt du code</span>` : "";
-  const bar = subbar([[sheetRoute(id, "documentation"), "Pages", s ? s.pages.length : null], [imageRoute(id), "Images", s ? s.images.length : null], [decisionRoute(id), "Décisions", list.value ? list.value.in_force : null]],
+  const right = s ? `<span class="p2-remote plain" title="${tr`Un espace à part du dépôt du code`}">${ico("book", "sm")}<span>${plural(s.pages.length, tr("page"), tr("pages"))} · ${h(sizeWords(s.space_used))}</span></span><span class="p2-sync">${ico("info", "xs")}${tr`à part du dépôt du code`}</span>` : "";
+  const bar = subbar([[sheetRoute(id, "documentation"), tr("Pages"), s ? s.pages.length : null], [imageRoute(id), tr("Images"), s ? s.images.length : null], [decisionRoute(id), tr("Décisions"), list.value ? list.value.in_force : null]],
     place.tab === "pages" ? 0 : place.tab === "images" ? 1 : 2, right);
   let inner: string;
   if (place.tab === "decisions") {
     const items = list.value?.items ?? [];
     const wanted = /^\d+$/.test(place.rest[0] ?? "") ? place.rest[0] : ctx.mobile || !items.length ? "" : String((items.find((d) => d.status === "active") ?? items[0]).number);
     inner = decisionsView(sheet, { list, wanted, decision: wanted ? h0.read(decisions.get(k(id, wanted))) : null }, place.rest[1], ctx);
-  } else if (!s) inner = waitingBlock(space, "Impossible de lire sa documentation");
+  } else if (!s) inner = waitingBlock(space, tr("Impossible de lire sa documentation"));
   else if (place.tab === "images") inner = imagesView(sheet, s, place.path, ctx);
   else {
     const target = place.path || (ctx.mobile ? "" : (homePage(s.pages)?.path ?? ""));
@@ -314,19 +315,19 @@ const pageMenu: Act = (d, el, h0) => {
   };
   const items: MenuItem[] = [
     ...(write ? [
-      { label: "Renommer", icon: "pen" as const, action: () => drawer("Renommer la page", "Renommer", () => F.text("name", "Nom du fichier", nameOf(path), { required: true, help: "Les liens des autres pages vers celle-ci ne sont pas réécrits.", error: fieldErrorsAt(h0.ui, key).to })) },
-      { label: "Déplacer", icon: "folder" as const, action: () => drawer("Déplacer la page", "Déplacer", () => `${F.select("folder", "Dossier", folderOf(path), [["", "la racine de l'espace"], ...(space?.folders ?? []).map((f): [string, string] => [f, f])])}${F.text("newFolder", "Ou un nouveau dossier", "", { hint: "par exemple : archives", error: fieldErrorsAt(h0.ui, key).to })}`) },
+      { label: tr("Renommer"), icon: "pen" as const, action: () => drawer(tr("Renommer la page"), tr("Renommer"), () => F.text("name", tr("Nom du fichier"), nameOf(path), { required: true, help: tr("Les liens des autres pages vers celle-ci ne sont pas réécrits."), error: fieldErrorsAt(h0.ui, key).to })) },
+      { label: tr("Déplacer"), icon: "folder" as const, action: () => drawer(tr("Déplacer la page"), tr("Déplacer"), () => `${F.select("folder", tr("Dossier"), folderOf(path), [["", tr("la racine de l'espace")], ...(space?.folders ?? []).map((f): [string, string] => [f, f])])}${F.text("newFolder", tr("Ou un nouveau dossier"), "", { hint: tr("par exemple : archives"), error: fieldErrorsAt(h0.ui, key).to })}`) },
     ] : []),
-    { label: "Son historique", icon: "history", action: () => {
+    { label: tr("Son historique"), icon: "history", action: () => {
       ui.version = null;
       h0.go(pageRoute(id, "historique", path));
     } },
-    { label: "Copier son lien", icon: "copy", action: () => {
+    { label: tr("Copier son lien"), icon: "copy", action: () => {
       const text = `[${page?.title ?? nameOf(path)}](${path})`;
-      void copyText(text).then((ok) => toast(ok ? `Copié : ${text}` : "La copie n'a pas abouti.", { ico: "copy" }));
+      void copyText(text).then((ok) => toast(ok ? tr`Copié : ${text}` : tr("La copie n'a pas abouti."), { ico: "copy" }));
     } },
-    ...(write ? ["sep" as const, { label: "Supprimer", icon: "trash" as const, danger: true, action: async () => {
-      if (!(await h0.confirm({ title: "Supprimer la page ?", text: `« ${path} » et ses versions seront supprimées de l'espace de documentation. Les pages qui y renvoient garderont un lien sans cible.`, ok: "Supprimer", danger: true }))) return;
+    ...(write ? ["sep" as const, { label: tr("Supprimer"), icon: "trash" as const, danger: true, action: async () => {
+      if (!(await h0.confirm({ title: tr("Supprimer la page ?"), text: tr`« ${path} » et ses versions seront supprimées de l'espace de documentation. Les pages qui y renvoient garderont un lien sans cible.`, ok: tr("Supprimer"), danger: true }))) return;
       const sent = await h0.send(id, removeRequest(path), `doc:${id}:${path}`, () => {
         drafts.delete(draftKey(id, path));
         invalidateDocs();
@@ -343,7 +344,7 @@ const decisionDrawer: Act = (d, _el, h0) => {
   const replaces = Number(d.c) || 0;
   const key = `decision-new:${id}`;
   h0.ui.refusal = null;
-  h0.drawer(() => ({ name: "decision", key, data: { p: id }, title: "Nouvelle décision", sub: "Un choix technique durable : elle le relit avant chaque passage.", submit: "Noter la décision", error: refusalAt(h0.ui, key),
+  h0.drawer(() => ({ name: "decision", key, data: { p: id }, title: tr("Nouvelle décision"), sub: tr("Un choix technique durable : elle le relit avant chaque passage."), submit: tr("Noter la décision"), error: refusalAt(h0.ui, key),
     bodyHtml: decisionFields(null, (decisionLists.get(String(id)).value?.items ?? []).filter((x) => x.can.replace), replaces, fieldErrorsAt(h0.ui, key)) }));
 };
 
@@ -366,15 +367,15 @@ const acts: Record<string, Act> = {
     const here = docAddress(location.hash);
     const key = `doc-new:${id}`;
     h0.ui.refusal = null;
-    h0.drawer(() => ({ name: "docPage", key, data: { p: id }, title: "Nouvelle page", sub: "Dans l'espace de documentation du projet", submit: "Créer la page", error: refusalAt(h0.ui, key),
-      bodyHtml: `${F.text("title", "Son titre", "", { required: true, hint: "Par exemple : Dépannage", error: fieldErrorsAt(h0.ui, key).path })}
-        ${F.select("folder", "Dossier", here?.path ? folderOf(here.path) : "", [["", "la racine de l'espace"], ...(space?.folders ?? []).map((f): [string, string] => [f, f])])}${F.text("newFolder", "Ou un nouveau dossier", "", { hint: "par exemple : guide/avance" })}` }));
+    h0.drawer(() => ({ name: "docPage", key, data: { p: id }, title: tr("Nouvelle page"), sub: tr("Dans l'espace de documentation du projet"), submit: tr("Créer la page"), error: refusalAt(h0.ui, key),
+      bodyHtml: `${F.text("title", tr("Son titre"), "", { required: true, hint: tr("Par exemple : Dépannage"), error: fieldErrorsAt(h0.ui, key).path })}
+        ${F.select("folder", tr("Dossier"), here?.path ? folderOf(here.path) : "", [["", tr("la racine de l'espace")], ...(space?.folders ?? []).map((f): [string, string] => [f, f])])}${F.text("newFolder", tr("Ou un nouveau dossier"), "", { hint: tr("par exemple : guide/avance") })}` }));
   },
   docDiscard: (d, _el, h0) => {
     const key = draftKey(Number(d.p), d.c ?? "");
     drafts.delete(key);
     if (live?.key === key) closeEditor();
-    toast("Modifications abandonnées.", { ico: "refresh" });
+    toast(tr("Modifications abandonnées."), { ico: "refresh" });
     h0.repaint();
   },
   /** Enregistrer : un mot sur ce qui a changé, puis le Markdown part avec la version lue. Refusé, rien n'est perdu. */
@@ -384,8 +385,8 @@ const acts: Record<string, Act> = {
     const key = draftKey(id, path);
     const draft = drafts.get(key);
     if (!draft || saving || !isDirty(draft)) return;
-    const word = await askLine({ title: "Enregistrer la page", label: "Un mot sur ce qui a changé", hint: "Par exemple : ajout de la section Dépannage", ok: "Enregistrer", required: true,
-      noteHtml: '<p class="small muted">Une version de la page est créée dans l\'espace de documentation, à ton nom. Le dépôt du code n\'est pas touché.</p>' });
+    const word = await askLine({ title: tr("Enregistrer la page"), label: tr("Un mot sur ce qui a changé"), hint: tr("Par exemple : ajout de la section Dépannage"), ok: tr("Enregistrer"), required: true,
+      noteHtml: `<p class="small muted">${tr`Une version de la page est créée dans l'espace de documentation, à ton nom. Le dépôt du code n'est pas touché.`}</p>` });
     const current = drafts.get(key);
     if (word === null || !current) return;
     saving = true;
@@ -393,7 +394,7 @@ const acts: Record<string, Act> = {
       const r = await saveDocPage(id, saveBody(current, word), newNonce());
       drafts.delete(key);
       invalidateDocs();
-      toast(r.message || `Version ${r.version} enregistrée.`);
+      toast(r.message || tr`Version ${r.version} enregistrée.`);
       h0.go(pageRoute(id, "pages", path));
     } catch (err) {
       if (sessionGone(err)) {
@@ -435,7 +436,7 @@ const acts: Record<string, Act> = {
       h0.repaint();
       return;
     }
-    if (!(await h0.confirm({ title: `Reprendre sur la version ${page.version} ?`, text: `Ton texte deviendra la version suivante de la page. Ce que la version ${page.version} a changé et que tu n'as pas repris n'y sera plus : elle reste dans son historique.`, ok: "Reprendre sur cette version" }))) return;
+    if (!(await h0.confirm({ title: tr`Reprendre sur la version ${page.version} ?`, text: tr`Ton texte deviendra la version suivante de la page. Ce que la version ${page.version} a changé et que tu n'as pas repris n'y sera plus : elle reste dans son historique.`, ok: tr("Reprendre sur cette version") }))) return;
     drafts.set(key, rebased(drafts.get(key) ?? draft, page));
     h0.repaint();
   },
@@ -443,7 +444,7 @@ const acts: Record<string, Act> = {
     const id = Number(d.p);
     const path = d.c ?? "";
     const n = Number(d.v);
-    if (!(await h0.confirm({ title: `Revenir à la version ${n} ?`, text: `La page reprend le texte de la version ${n}. Rien n'est perdu : c'est une version de plus, et les autres restent dans l'historique.`, ok: "Revenir à cette version" }))) return;
+    if (!(await h0.confirm({ title: tr`Revenir à la version ${n} ?`, text: tr`La page reprend le texte de la version ${n}. Rien n'est perdu : c'est une version de plus, et les autres restent dans l'historique.`, ok: tr("Revenir à cette version") }))) return;
     const sent = await h0.send(id, restoreRequest(path, n, Number(d.b)), `doc:${id}:${path}`, () => {
       drafts.delete(draftKey(id, path));
       invalidateDocs();
@@ -455,7 +456,7 @@ const acts: Record<string, Act> = {
   docInsertImage: (d) => {
     if (!live?.editor) return;
     live.editor.insert(imageMarkdown(d.c ?? ""));
-    toast(`Image insérée : images/${d.c}`, { ico: "image" });
+    toast(tr`Image insérée : images/${d.c}`, { ico: "image" });
   },
   docToc: (d, _el, h0) => {
     if (h0.ui.infos) {
@@ -468,7 +469,7 @@ const acts: Record<string, Act> = {
     const id = Number(d.p);
     const name = d.c ?? "";
     const used = Number(d.n) || 0;
-    if (!(await h0.confirm({ title: "Retirer l'image ?", text: `« ${name} » sera retirée de l'espace de documentation.${used ? ` ${plural(used, "page la cite", "pages la citent")} : elle y apparaîtra comme introuvable.` : ""}`, ok: "Retirer", danger: true }))) return;
+    if (!(await h0.confirm({ title: tr("Retirer l'image ?"), text: tr`« ${name} » sera retirée de l'espace de documentation.${used ? tr` ${plural(used, tr("page la cite"), tr("pages la citent"))} : elle y apparaîtra comme introuvable.` : ""}`, ok: tr("Retirer"), danger: true }))) return;
     const sent = await h0.send(id, imageRemoveRequest(name), `doc-image:${id}`, () => {
       invalidateDocs();
       h0.go(imageRoute(id));
@@ -480,8 +481,8 @@ const acts: Record<string, Act> = {
     const id = Number(d.p);
     const number = Number(d.c);
     const status = d.s === "active" ? "active" : "withdrawn";
-    const title = decisions.get(k(id, number)).value?.title ?? `La décision n° ${number}`;
-    if (status === "withdrawn" && !(await h0.confirm({ title: "Retirer la décision ?", text: `« ${title} » ne s'imposera plus à elle. Elle reste lisible, retirée.`, ok: "Retirer", danger: true }))) return;
+    const title = decisions.get(k(id, number)).value?.title ?? tr`La décision n° ${number}`;
+    if (status === "withdrawn" && !(await h0.confirm({ title: tr("Retirer la décision ?"), text: tr`« ${title} » ne s'imposera plus à elle. Elle reste lisible, retirée.`, ok: tr("Retirer"), danger: true }))) return;
     const sent = await h0.send(id, decisionStatusRequest(number, status), `decision:${id}:${number}`, () => invalidateDocs());
     if (!sent) invalidateDocs();
   },
@@ -494,7 +495,7 @@ const forms: Record<string, FormAct> = {
     const title = String(values.title ?? "").trim();
     const path = pagePath(folderPath(String(values.newFolder ?? "")) || String(values.folder ?? ""), title);
     const where = `doc-new:${id}`;
-    const sent = await h0.send(id, { route: "documentation/page/enregistrer", body: { path, text: `# ${title}\n\n`, word: "Création de la page", base: 0 } }, where, () => {
+    const sent = await h0.send(id, { route: "documentation/page/enregistrer", body: { path, text: `# ${title}\n\n`, word: tr("Création de la page"), base: 0 } }, where, () => {
       invalidateDocs();
       ui.query = "";
       h0.closeDrawer();

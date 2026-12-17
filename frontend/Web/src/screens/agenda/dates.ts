@@ -4,13 +4,15 @@
  * d'une heure, d'une période, et les bornes de chaque vue (Jour, Semaine, Mois, Planning). La semaine commence le lundi.
  */
 
-export const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
-export const JC = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
-export const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
-export const MC = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+import { tr } from "../../lang/tr";
+
+export const JOURS = [tr("dimanche"), tr("lundi"), tr("mardi"), tr("mercredi"), tr("jeudi"), tr("vendredi"), tr("samedi")];
+export const JC = [tr("dim."), tr("lun."), tr("mar."), tr("mer."), tr("jeu."), tr("ven."), tr("sam.")];
+export const MOIS = [tr("janvier"), tr("février"), tr("mars"), tr("avril"), tr("mai"), tr("juin"), tr("juillet"), tr("août"), tr("septembre"), tr("octobre"), tr("novembre"), tr("décembre")];
+export const MC = [tr("janv."), tr("févr."), tr("mars"), tr("avr."), tr("mai"), tr("juin"), tr("juil."), tr("août"), tr("sept."), tr("oct."), tr("nov."), tr("déc.")];
 
 export type View = "jour" | "semaine" | "mois" | "planning";
-export const VIEWS: readonly (readonly [View, string])[] = [["jour", "Jour"], ["semaine", "Semaine"], ["mois", "Mois"], ["planning", "Planning"]];
+export const VIEWS: readonly (readonly [View, string])[] = [["jour", tr("Jour")], ["semaine", tr("Semaine")], ["mois", tr("Mois")], ["planning", tr("Planning")]];
 /** Le Planning montre quatre semaines. */
 export const PLANNING_DAYS = 28;
 
@@ -80,7 +82,7 @@ export function addMonths(key: string, n: number): string {
 /** « 1er », « 23 ». */
 export function dayNumber(key: string): string {
   const d = partsOf(key).d;
-  return d === 1 ? "1er" : String(d);
+  return d === 1 ? tr("1er") : String(d);
 }
 
 /** « lundi 23 novembre » (l'année si ce n'est pas celle d'aujourd'hui). */
@@ -98,7 +100,7 @@ export function shortDay(key: string): string {
 /** « aujourd'hui », « demain », « hier », sinon le jour en mots. */
 export function nearDay(key: string, today: string): string {
   const e = daysFrom(today, key);
-  return e === 0 ? "aujourd'hui" : e === 1 ? "demain" : e === -1 ? "hier" : dayWords(key, today);
+  return e === 0 ? tr("aujourd'hui") : e === 1 ? tr("demain") : e === -1 ? tr("hier") : dayWords(key, today);
 }
 
 // ── des instants, à l'heure d'un fuseau ──────────────────────────────
@@ -179,7 +181,7 @@ export function periodWords(view: View, date: string, today: string, short = fal
     if (a.m === b.m) return short ? `${a.d} – ${b.d} ${MC[b.m - 1]}` : `${a.d} – ${b.d} ${MOIS[b.m - 1]} ${b.y}`;
     return `${a.d} ${MC[a.m - 1]} – ${b.d} ${MC[b.m - 1]}${short ? "" : ` ${b.y}`}`;
   }
-  return short ? `Dès le ${a.d} ${MC[a.m - 1]}` : `À partir du ${dayWords(first, today)}`;
+  return short ? tr`Dès le ${a.d} ${MC[a.m - 1]}` : tr`À partir du ${dayWords(first, today)}`;
 }
 
 /** La date d'une vue un pas plus loin (`sense` : 1) ou plus tôt (-1) ; un mois qui revient à celui d'aujourd'hui y

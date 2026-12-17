@@ -14,6 +14,7 @@
  * l'onglet caché, se relit à son retour. Seule la connexion Microsoft d'une boîte relit encore à son rythme : elle
  * attend Microsoft, que rien du journal ne dit (`../mail/settings.ts::watchSignin`).
  */
+import { tr } from "../../lang/tr";
 import { $, $$, on } from "../../shell/dom";
 import type { PaletteEntry } from "../../shell/palette";
 import { applyTheme, isThemeChoice, THEME_LABELS } from "../../shell/theme";
@@ -56,14 +57,14 @@ export function routeAction(tab: string | null, item: string | null): { act: str
 }
 
 const TABS = [
-  { id: "compte", title: "Compte" },
-  { id: "comptes-mail", title: "Comptes mail" },
-  { id: "teams", title: "Teams" },
-  { id: "agendas", title: "Agendas" },
-  { id: "telephones", title: "Téléphones" },
-  { id: "partages", title: "Partages" },
-  { id: "mcp", title: "Services MCP" },
-  { id: "serveurs", title: "Serveurs" },
+  { id: "compte", title: tr("Compte") },
+  { id: "comptes-mail", title: tr("Comptes mail") },
+  { id: "teams", title: tr("Teams") },
+  { id: "agendas", title: tr("Agendas") },
+  { id: "telephones", title: tr("Téléphones") },
+  { id: "partages", title: tr("Partages") },
+  { id: "mcp", title: tr("Services MCP") },
+  { id: "serveurs", title: tr("Serveurs") },
 ];
 /** Ce que le direct fait relire à la page ouverte (ses lectures, toutes). */
 const FOLLOWED: readonly Topic[] = ["settings", "me", "phone.phones", "mail", "teams", "agenda", "serveurs", "coffre"];
@@ -108,9 +109,9 @@ class ParametresScreen {
   def(): ScreenDef {
     return {
       id: ID,
-      title: "Paramètres",
+      title: tr("Paramètres"),
       // la barre du bas d'un téléphone a huit entrées : un mot plus court y tient
-      short: "Réglages",
+      short: tr("Réglages"),
       icon: "settings",
       tabs: TABS,
       defaultTab: "compte",
@@ -274,7 +275,7 @@ class ParametresScreen {
       if (detail.name === "theme" && isThemeChoice(detail.value)) {
         applyTheme(detail.value);
         this.paintThemeButton();
-        toast(`Thème : ${THEME_LABELS[detail.value]}`, { ico: "sun" });
+        toast(tr`Thème : ${THEME_LABELS[detail.value]}`, { ico: "sun" });
         return;
       }
       touched(e);
@@ -293,16 +294,16 @@ class ParametresScreen {
     const choice = document.documentElement.dataset.themeChoice;
     const dark = document.documentElement.dataset.theme === "dark";
     btn.innerHTML = ico(choice === "system" ? "monitor" : dark ? "moon" : "sun");
-    if (isThemeChoice(choice)) btn.title = `Thème : ${THEME_LABELS[choice]} (cliquer pour changer)`;
+    if (isThemeChoice(choice)) btn.title = tr`Thème : ${THEME_LABELS[choice]} (cliquer pour changer)`;
   }
 
   private searchEntries(): PaletteEntry[] {
     const out: PaletteEntry[] = [
       // un geste promis s'ouvre au clic : sa route d'action (`ACTION_ROUTES`)
-      { group: "Paramètres", title: "Changer le mot de passe", sub: "Compte", icon: "key", route: `#${ID}/compte/+mot-de-passe` },
-      { group: "Paramètres", title: "Télécharger l'application Android", sub: "Téléphones", icon: "download", route: `#${ID}/telephones` },
-      { group: "Paramètres", title: "Partager une boîte ou un service", sub: "Partages", icon: "users", route: `#${ID}/partages/+partager` },
-      { group: "Paramètres", title: "Brancher un service MCP", sub: "Services MCP", icon: "plug", route: `#${ID}/mcp/+brancher` },
+      { group: tr("Paramètres"), title: tr("Changer le mot de passe"), sub: tr("Compte"), icon: "key", route: `#${ID}/compte/+mot-de-passe` },
+      { group: tr("Paramètres"), title: tr("Télécharger l'application Android"), sub: tr("Téléphones"), icon: "download", route: `#${ID}/telephones` },
+      { group: tr("Paramètres"), title: tr("Partager une boîte ou un service"), sub: tr("Partages"), icon: "users", route: `#${ID}/partages/+partager` },
+      { group: tr("Paramètres"), title: tr("Brancher un service MCP"), sub: tr("Services MCP"), icon: "plug", route: `#${ID}/mcp/+brancher` },
     ];
     for (const p of PAGES) out.push(...(p.search?.() ?? []));
     return out;

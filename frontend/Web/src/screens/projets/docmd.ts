@@ -9,6 +9,7 @@
  * ne s'ouvre que vers une autre page de l'espace (`link`) ou vers une adresse http(s), dans un nouvel onglet, sans
  * référent. Aucun attribut ne reçoit de texte non échappé.
  */
+import { labelled, tr } from "../../lang/tr";
 import { h } from "../../shell/dom";
 import { ico } from "../../shell/icons";
 
@@ -54,13 +55,13 @@ function inline(source: string, o: MdOptions): string {
     const name = spaceImage(plain(src));
     const url = name && o.image ? o.image(name) : null;
     if (url) return keep(`<img src="${h(url)}" alt="${said}" title="${said}" loading="lazy" referrerpolicy="no-referrer">`);
-    return keep(`<span class="p2-md-noimg">${ico("image", "sm")}${name ? "image introuvable" : "image d'ailleurs, non chargée"} : ${src}</span>`);
+    return keep(`<span class="p2-md-noimg">${ico("image", "sm")}${labelled(name ? tr("image introuvable") : tr("image d'ailleurs, non chargée"), src)}</span>`);
   });
   x = x.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+&quot;.*?&quot;)?\)/g, (_m, text: string, href: string) => {
     const raw = plain(href);
     if (/^https?:\/\//i.test(raw)) return `${keep(`<a href="${href}" target="_blank" rel="noopener noreferrer">`)}${text}${keep("</a>")}`;
     const to = o.link ? o.link(raw) : null;
-    return to ? `${keep(`<a href="${h(to)}">`)}${text}${keep("</a>")}` : `${keep(`<span class="p2-md-nolink" title="Lien sans cible : ${href}">`)}${text}${keep("</span>")}`;
+    return to ? `${keep(`<a href="${h(to)}">`)}${text}${keep("</a>")}` : `${keep(`<span class="p2-md-nolink" title="${tr`Lien sans cible : ${href}`}">`)}${text}${keep("</span>")}`;
   });
   x = x
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")

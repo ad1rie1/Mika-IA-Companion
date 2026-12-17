@@ -13,6 +13,7 @@
  * chat ne fait que peindre.
  */
 
+import { many, tr } from "../lang/tr";
 import { clock } from "../shared/dates";
 import type {
   ApprovalCard,
@@ -34,17 +35,17 @@ const MAX_STATUS_CHARS = 32;
 export const REFRESH_MS = 30_000;
 
 /** Le titre d'une carte qui n'en porte pas (le même que le serveur). */
-export const DEFAULT_TITLE = "Une demande d'accord";
+export const DEFAULT_TITLE = tr("Une demande d'accord");
 /**
  * Un texte plus long que ce qu'on montre ne peut pas être accepté : on
  * n'accepte pas ce qu'on n'a pas pu lire en entier. La carte devient
  * « bloquée » de ce côté-ci — seul le refus reste possible.
  */
 export const TEXT_TOO_LONG =
-  "trop long pour être montré en entier ici — on ne l'accepte pas sans l'avoir lu";
+  tr("trop long pour être montré en entier ici — on ne l'accepte pas sans l'avoir lu");
 export const UNSHOWN =
-  "Ce qui partirait ne peut pas être montré : seul le refus est possible.";
-export const EXPIRED = "Expirée : on ne peut plus l'accepter.";
+  tr("Ce qui partirait ne peut pas être montré : seul le refus est possible.");
+export const EXPIRED = tr("Expirée : on ne peut plus l'accepter.");
 
 /** `""` pour une valeur absente, `null` pour une valeur du mauvais type. */
 function optionalString(value: unknown): string | null {
@@ -143,7 +144,7 @@ export function isExpired(card: ApprovalCard, nowMs: number): boolean {
  * d'empreinte : le serveur refuserait un accord sans empreinte), ou expirée.
  */
 export function acceptRefusal(card: ApprovalCard, nowMs: number): string {
-  if (card.blocked) return `Ne peut pas partir tel quel — ${card.blocked}`;
+  if (card.blocked) return tr`Ne peut pas partir tel quel — ${card.blocked}`;
   if (!card.text || !card.digest) return UNSHOWN;
   if (isExpired(card, nowMs)) return EXPIRED;
   return "";
@@ -161,17 +162,17 @@ export function canAccept(card: ApprovalCard, nowMs: number): boolean {
 export function expiryLabel(card: ApprovalCard, nowMs: number): string {
   if (card.expires_at === null) return "";
   const remaining = card.expires_at - nowMs;
-  if (remaining <= 0) return "expirée";
-  if (remaining < 60_000) return "expire dans moins d'une minute";
+  if (remaining <= 0) return tr("expirée");
+  if (remaining < 60_000) return tr("expire dans moins d'une minute");
   const minutes = Math.ceil(remaining / 60_000);
-  if (minutes < 60) return `expire dans ${minutes} min`;
+  if (minutes < 60) return tr`expire dans ${minutes} min`;
   const hours = Math.floor(minutes / 60);
   if (hours < 24) {
     const rest = minutes % 60;
-    return rest ? `expire dans ${hours} h ${String(rest).padStart(2, "0")}` : `expire dans ${hours} h`;
+    return rest ? tr`expire dans ${hours} h ${String(rest).padStart(2, "0")}` : tr`expire dans ${hours} h`;
   }
   const days = Math.floor(hours / 24);
-  return `expire dans ${days} jour${days > 1 ? "s" : ""}`;
+  return tr`expire dans ${days} jour${many(days) ? "s" : ""}`;
 }
 
 /**
@@ -194,19 +195,19 @@ export function nextRefreshDelay(cards: readonly ApprovalCard[], nowMs: number):
 // ── Le sort d'une décision ──────────────────────────────────────────
 
 const RESULT_MESSAGES: Record<string, string> = {
-  approved: "Accepté — l'appel peut partir.",
-  rejected: "Refusé — rien ne partira.",
-  unknown: "Cette demande n'attend plus rien (déjà décidée, ou inconnue).",
-  changed: "Ce qui partirait a changé — relis la carte avant de décider.",
-  blocked: "Cette demande ne peut pas partir telle quelle.",
-  expired: "Trop tard : cette demande a expiré.",
-  forbidden: "Ce n'est pas à toi de décider de cette demande.",
-  invalid: "Cette carte ne propose pas ce choix.",
+  approved: tr("Accepté — l'appel peut partir."),
+  rejected: tr("Refusé — rien ne partira."),
+  unknown: tr("Cette demande n'attend plus rien (déjà décidée, ou inconnue)."),
+  changed: tr("Ce qui partirait a changé — relis la carte avant de décider."),
+  blocked: tr("Cette demande ne peut pas partir telle quelle."),
+  expired: tr("Trop tard : cette demande a expiré."),
+  forbidden: tr("Ce n'est pas à toi de décider de cette demande."),
+  invalid: tr("Cette carte ne propose pas ce choix."),
 };
 
 /** Ce qui est dit pour un statut inconnu : un refus, jamais un succès. */
 export const UNEXPECTED_RESULT =
-  "Décision non prise en compte (réponse inattendue du serveur).";
+  tr("Décision non prise en compte (réponse inattendue du serveur).");
 
 /** Le sort d'une décision, en français. */
 export function resultMessage(status: unknown): string {
@@ -223,9 +224,9 @@ const THIRTY_MIN_MS = 30 * 60_000;
 /** Le sort d'une décision, selon ce qu'on a choisi : un partage durable accepté (`share`, ADR 0329) le dit ainsi ;
  *  « Accorder 30 min » (`trente`, ADR 0333) dit jusqu'à quand, compté de la réponse du serveur (`now`). */
 export function resultMessageFor(status: unknown, decision: ApprovalDecision | undefined, now = Date.now()): string {
-  if (status === "approved" && decision === "share") return "Partagé durablement — l'entrée est dans son Coffre, pour s'en servir.";
+  if (status === "approved" && decision === "share") return tr("Partagé durablement — l'entrée est dans son Coffre, pour s'en servir.");
   if (status === "approved" && decision === "trente") {
-    return `Accordé pour 30 min sur cette machine, jusqu'à ${clock(now + THIRTY_MIN_MS)} : ses commandes passent sans carte, sauf les commandes sensibles.`;
+    return tr`Accordé pour 30 min sur cette machine, jusqu'à ${clock(now + THIRTY_MIN_MS)} : ses commandes passent sans carte, sauf les commandes sensibles.`;
   }
   return resultMessage(status);
 }

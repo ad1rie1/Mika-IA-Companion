@@ -96,6 +96,9 @@ Si tu en as besoin, crée-le avec `sudoedit /etc/mika/mika.env`, puis applique
 # dans /var/lib/mika au premier démarrage — et il est sauvegardé avec le reste.
 # Si tu la mets ici, sauvegarde-la à part : sans elle, les secrets sont perdus.
 #MIKA_SECRET_KEY=...
+
+# La langue des écrans du client web : fr (par défaut) ou en (ADR 0380).
+#MIKA_LANGUAGE=en
 ```
 
 Depuis `/opt/mika/backend`, installe les unités et active le serveur et les sauvegardes.

@@ -3,6 +3,7 @@
  * qui partent, l'acceptation d'office, leur dessin. Les règles sont dans le module pur `ui/approvals`, le balisage
  * dans `markup.ts` ; `chat.ts` lui passe les trames.
  */
+import { tr } from "../../lang/tr";
 import type { WebSocketClient } from "../../network/WebSocketClient";
 import type { ApprovalDecision, ConnectionEvent } from "../../types";
 import {
@@ -28,7 +29,7 @@ import { isBastionCapability } from "../serveurs/chat";
 import { accordToggle, approvalsMarkup, cardKinds, elsewhere, type ApprovalNote, type CardKind } from "./markup";
 
 const APPROVAL_NOTE_MS = 6000;
-const OFFLINE_NOT_SENT = "Hors ligne : ta décision n'est pas partie. Réessaie à la reconnexion.";
+const OFFLINE_NOT_SENT = tr("Hors ligne : ta décision n'est pas partie. Réessaie à la reconnexion.");
 /** « Tout accepter » (ADR 0170) : retenu par l'onglet seulement. */
 const AUTO_KEY = "mika2_chat_auto_accept";
 

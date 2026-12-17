@@ -15,6 +15,7 @@
  * while the database held both.
  */
 
+import { tr } from "../lang/tr";
 import type {
   AckMessage,
   HistoryAttachment,
@@ -221,36 +222,36 @@ function verdictOf(entry: HistoryEntry): { verdict?: Verdict; verdictNote?: stri
  * peut le dire.
  */
 const ACK_REASONS: Record<string, string> = {
-  rate_limited: "trop de messages d'affilée",
-  empty: "message vide",
+  rate_limited: tr("trop de messages d'affilée"),
+  empty: tr("message vide"),
   // Une file pleine : le message n'a pas été pris. (Une réponse qui échoue
   // n'est plus dite ainsi : c'est `no_reply`, et le message reste envoyé.)
-  overloaded: "Mika est saturée, réessaie dans un instant",
-  too_long: "message trop long",
-  attachments_rejected: "pièces jointes refusées (format ou taille)",
-  frame_too_large: "envoi trop volumineux — retire une pièce jointe",
-  send_abandoned: "envoi abandonné après plusieurs tentatives",
-  unauthorized: "session expirée — reconnecte-toi",
+  overloaded: tr("Mika est saturée, réessaie dans un instant"),
+  too_long: tr("message trop long"),
+  attachments_rejected: tr("pièces jointes refusées (format ou taille)"),
+  frame_too_large: tr("envoi trop volumineux — retire une pièce jointe"),
+  send_abandoned: tr("envoi abandonné après plusieurs tentatives"),
+  unauthorized: tr("session expirée — reconnecte-toi"),
 };
 
 /** French wording for a refusal status, for display. */
 export function ackReason(status: string): string {
-  return ACK_REASONS[status] ?? "refusé par le serveur";
+  return ACK_REASONS[status] ?? tr("refusé par le serveur");
 }
 
 /** Pourquoi une pièce jointe n'est pas passée (backend/src/mika/adapters/web/protocol.py). */
 const REJECT_REASONS: Record<string, string> = {
-  too_large: "trop volumineux",
-  too_many: "au-delà de la limite de pièces jointes",
-  invalid: "illisible",
+  too_large: tr("trop volumineux"),
+  too_many: tr("au-delà de la limite de pièces jointes"),
+  invalid: tr("illisible"),
 };
 
 /** Ce qui n'a pas été transmis, en français, pour la note sous la bulle. */
 export function rejectedNote(rejected: RejectedAttachment[]): string {
   const noms = rejected
-    .map((r) => `${r.name} (${REJECT_REASONS[r.reason] ?? "refusé"})`)
+    .map((r) => `${r.name} (${REJECT_REASONS[r.reason] ?? tr("refusé")})`)
     .join(", ");
-  return `Non transmis à Mika : ${noms}`;
+  return tr`Non transmis à Mika : ${noms}`;
 }
 
 let cidCounter = 0;
@@ -352,7 +353,7 @@ export function coerceStatus(raw: unknown): MessageStatus | undefined {
  * Pourquoi une bulle restaurée « en attente d'envoi » ne peut plus jamais le
  * devenir : voir `restoredStatus`.
  */
-export const RESTORED_PENDING_REASON = "non envoyé — recharge de la page";
+export const RESTORED_PENDING_REASON = tr("non envoyé — recharge de la page");
 
 /**
  * Ce qu'un statut restauré du localStorage doit devenir à l'ouverture.
@@ -389,8 +390,8 @@ export const NO_REPLY = "no_reply";
 export function noReplyNote(reason?: string, detail?: string): string {
   const base =
     reason === "too_late"
-      ? "Mika n'a pas pu répondre à temps — redis-le-lui si c'est encore d'actualité."
-      : "Mika n'a pas pu répondre — réessaie.";
+      ? tr("Mika n'a pas pu répondre à temps — redis-le-lui si c'est encore d'actualité.")
+      : tr("Mika n'a pas pu répondre — réessaie.");
   const cause = typeof detail === "string" ? detail.trim() : "";
   return cause ? `${base} (${cause})` : base;
 }
@@ -405,8 +406,8 @@ export function consoleHref(href: unknown): string | undefined {
 
 /** Les pages de la console qu'ouvre le menu ⚙️ du chat, dans l'ordre. */
 export const OPERATOR_PAGES: readonly { href: string; label: string }[] = [
-  { href: "/admin/reglages/apercu", label: "Réglages" },
-  { href: "/admin/constellation", label: "Sa mémoire en 3D" },
+  { href: "/admin/reglages/apercu", label: tr("Réglages") },
+  { href: "/admin/constellation", label: tr("Sa mémoire en 3D") },
 ];
 
 /**
@@ -437,8 +438,8 @@ export function operatorLinks(operator: boolean): { href: string; label: string 
 export function whyLink(msg: StoredMessage): { href: string; label: string } | undefined {
   if (typeof msg.id !== "number" || !Number.isInteger(msg.id) || msg.id <= 0) return undefined;
   let label: string;
-  if (msg.sender === "vtuber" && !msg.inner) label = "pourquoi ?";
-  else if (msg.sender === "user" && msg.replyNote) label = "pourquoi pas de réponse ?";
+  if (msg.sender === "vtuber" && !msg.inner) label = tr("pourquoi ?");
+  else if (msg.sender === "user" && msg.replyNote) label = tr("pourquoi pas de réponse ?");
   else return undefined;
   const href = consoleHref(`/admin/parole/${msg.id}`);
   return href ? { href, label } : undefined;
@@ -480,7 +481,7 @@ export function applyAck(
 }
 
 /** Sa note de sommeil : « elle dort, elle te répondra à son réveil ». */
-export const ASLEEP_NOTE = "Mika dort — elle te répondra à son réveil.";
+export const ASLEEP_NOTE = tr("Mika dort — elle te répondra à son réveil.");
 
 /**
  * Une trame `speech` sans texte, `voice_reason: "asleep"` : elle dort, la
@@ -556,7 +557,7 @@ export function sentFiles(raw: unknown): SentFile[] {
     if (a.url !== `/files/${a.id}`) continue;
     out.push({
       id: a.id,
-      name: typeof a.name === "string" && a.name ? a.name : "fichier",
+      name: typeof a.name === "string" && a.name ? a.name : tr("fichier"),
       kind: a.kind === "image" ? "image" : "file",
       mime: typeof a.mime === "string" ? a.mime : undefined,
       size: typeof a.size === "number" ? a.size : undefined,
@@ -896,10 +897,10 @@ export const RESUME_GAP_MS = 3 * 60 * 60 * 1000;
  */
 export const CLOCK_SKEW_MS = 5 * 60 * 1000;
 
-const WEEKDAYS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+const WEEKDAYS = [tr("dimanche"), tr("lundi"), tr("mardi"), tr("mercredi"), tr("jeudi"), tr("vendredi"), tr("samedi")];
 const MONTHS = [
-  "janvier", "février", "mars", "avril", "mai", "juin",
-  "juillet", "août", "septembre", "octobre", "novembre", "décembre",
+  tr("janvier"), tr("février"), tr("mars"), tr("avril"), tr("mai"), tr("juin"),
+  tr("juillet"), tr("août"), tr("septembre"), tr("octobre"), tr("novembre"), tr("décembre"),
 ];
 
 /** Le jour local du navigateur, comparable par égalité. */
@@ -912,10 +913,10 @@ function dayLabel(t: number, now: number): string {
   const d = new Date(t);
   const today = new Date(now);
   const key = localDayKey(d);
-  if (key === localDayKey(today)) return "Aujourd'hui";
+  if (key === localDayKey(today)) return tr("Aujourd'hui");
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-  if (key === localDayKey(yesterday)) return "Hier";
-  const date = d.getDate() === 1 ? "1er" : String(d.getDate());
+  if (key === localDayKey(yesterday)) return tr("Hier");
+  const date = d.getDate() === 1 ? tr("1er") : String(d.getDate());
   const label = `${WEEKDAYS[d.getDay()]} ${date} ${MONTHS[d.getMonth()]}`;
   return d.getFullYear() === today.getFullYear() ? label : `${label} ${d.getFullYear()}`;
 }
@@ -923,7 +924,7 @@ function dayLabel(t: number, now: number): string {
 /** « 18 h 05 ». */
 function hourLabel(t: number): string {
   const d = new Date(t);
-  return `${d.getHours()} h ${String(d.getMinutes()).padStart(2, "0")}`;
+  return tr`${d.getHours()} h ${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
 /**

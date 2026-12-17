@@ -7,6 +7,7 @@
  * `protocole-moi.md` § 2 bis) : `projects` relit la liste, « À faire », et la fiche ouverte (ses onglets compris) si
  * elle est nommée — ce qui n'a pas changé ne se redessine pas ; l'écran au second plan se relit à son retour.
  */
+import { tr } from "../../lang/tr";
 import {
   createProject, fetchActivity, fetchActivityDays, fetchActivityTotals, fetchApprovals, fetchArchives, fetchDiagram, fetchElement, fetchElements, fetchHistory, fetchNewProject, fetchNotebook,
   fetchOverview, fetchRun, fetchRuns, fetchSettings, fetchSheet, fetchTodo, sendGesture,
@@ -117,8 +118,8 @@ class Projets implements TabHost {
 
   screen(): ScreenDef {
     return {
-      id: "projets", title: "Projets", icon: "flag", noHead: true,
-      tabs: [{ id: "a-faire", title: "À faire" }, { id: "projets", title: "Projets" }],
+      id: "projets", title: tr("Projets"), icon: "flag", noHead: true,
+      tabs: [{ id: "a-faire", title: tr("À faire") }, { id: "projets", title: tr("Projets") }],
       mount: () => this.mount(),
       render: (body) => {
         this.body = body;
@@ -129,7 +130,7 @@ class Projets implements TabHost {
         }
         this.paint();
       },
-      search: () => (this.overview.value?.projects ?? []).map((p) => ({ group: "Projets", title: p.title, sub: p.where || p.status_label, icon: "flag" as const, route: sheetRoute(p.id) })),
+      search: () => (this.overview.value?.projects ?? []).map((p) => ({ group: tr("Projets"), title: p.title, sub: p.where || p.status_label, icon: "flag" as const, route: sheetRoute(p.id) })),
       count: () => countOf("projects"),
     };
   }
@@ -189,7 +190,7 @@ class Projets implements TabHost {
       let answered = false;
       const el = openModal({
         title: o.title, size: "narrow", body: `<div class="stack">${F.long("typed", o.label, "", { rows: 4 })}</div>`,
-        foot: `<span class="grow"></span><button class="btn" type="button" data-close>Annuler</button><button class="btn ${o.danger ? "danger" : "primary"}" type="button" data-ok>${h(o.ok)}</button>`,
+        foot: `<span class="grow"></span><button class="btn" type="button" data-close>${tr`Annuler`}</button><button class="btn ${o.danger ? "danger" : "primary"}" type="button" data-ok>${h(o.ok)}</button>`,
       });
       const field = el.querySelector<HTMLTextAreaElement>("textarea");
       el.querySelector("[data-ok]")?.addEventListener("click", () => {
@@ -366,8 +367,8 @@ class Projets implements TabHost {
     const got = this.read(this.sheets.get(String(place.id)));
     const sheet = got.value;
     if (!sheet) {
-      const head = `<header class="page-head p2-fhead"><a class="p2-crumb" href="${route("projets")}" title="Tous les projets">${ico("chev-left", "sm")}<span>Projets</span></a><div class="ph-title"><h1>Projet</h1></div><div class="ph-actions"></div></header><nav class="p2-tabs"></nav>`;
-      return [head, got.error && !this.vanished.has(place.id) ? errorBlock(got.error, "Impossible d'ouvrir ce projet") : loadingBlock(), null, []];
+      const head = `<header class="page-head p2-fhead"><a class="p2-crumb" href="${route("projets")}" title="${tr`Tous les projets`}">${ico("chev-left", "sm")}<span>${tr`Projets`}</span></a><div class="ph-title"><h1>${tr`Projet`}</h1></div><div class="ph-actions"></div></header><nav class="p2-tabs"></nav>`;
+      return [head, got.error && !this.vanished.has(place.id) ? errorBlock(got.error, tr("Impossible d'ouvrir ce projet")) : loadingBlock(), null, []];
     }
     const tab = sheet.rights.detail ? place.tab : "vue";
     const rest = place.rest;
@@ -566,7 +567,7 @@ class Projets implements TabHost {
         const page = await fetchTodo(Math.floor(this.todo().length / size) + 1);
         const known = new Set(this.todo().map((w) => `${w.project}/${waitingKey(w)}`));
         this.todoMore.push(...page.items.filter((w) => !known.has(`${w.project}/${waitingKey(w)}`)));
-        if (!page.items.length && total) toast("Il n'y a rien de plus.", { ico: "info" });
+        if (!page.items.length && total) toast(tr("Il n'y a rien de plus."), { ico: "info" });
         this.paint();
       } catch (err) {
         this.refused(err, "top");
@@ -588,7 +589,7 @@ class Projets implements TabHost {
           return;
         }
       } else if (d.ask) {
-        const said = await this.ask({ title: b.textContent?.trim() || w.gesture.label, label: d.ask, ok: b.textContent?.trim() || "Envoyer", required: !/facultatif/.test(d.ask), danger: action === "refuse" || action === "dismiss" });
+        const said = await this.ask({ title: b.textContent?.trim() || w.gesture.label, label: d.ask, ok: b.textContent?.trim() || tr("Envoyer"), required: !/facultatif/.test(d.ask), danger: action === "refuse" || action === "dismiss" });
         if (said === null) return;
         typed = said;
       }
@@ -602,7 +603,7 @@ class Projets implements TabHost {
         const got = this.fresh.value;
         const errors = fieldErrorsAt(this.ui, "new");
         return {
-          name: "projectNew", key: "new", title: "Nouveau projet", sub: "Dis-lui ce que tu veux : elle pose ses questions, puis te propose un plan.", submit: "Le lui confier", error: refusalAt(this.ui, "new") || (got && !got.can ? got.why : ""),
+          name: "projectNew", key: "new", title: tr("Nouveau projet"), sub: tr("Dis-lui ce que tu veux : elle pose ses questions, puis te propose un plan."), submit: tr("Le lui confier"), error: refusalAt(this.ui, "new") || (got && !got.can ? got.why : ""),
           bodyHtml: got ? got.fields.map((f) => served(f, {}, errors)).join("") : loadingBlock(),
         };
       };
@@ -613,24 +614,24 @@ class Projets implements TabHost {
     projectMenu: (d, b) => {
       const id = Number(d.p);
       openMenu(b, [
-        { label: "Modifier le projet", icon: "settings", action: () => this.go(sheetRoute(id, "reglages")) },
+        { label: tr("Modifier le projet"), icon: "settings", action: () => this.go(sheetRoute(id, "reglages")) },
         "sep",
-        { label: "Archiver", icon: "archive", action: () => void this.acts.projectArchive({ p: String(id) }, b, this) },
+        { label: tr("Archiver"), icon: "archive", action: () => void this.acts.projectArchive({ p: String(id) }, b, this) },
       ]);
     },
     projectArchive: async (d) => {
       const sheet = this.sheetOf(d.p);
-      if (!(await this.confirm({ title: "Archiver le projet ?", text: `« ${sheet?.project.title ?? "Ce projet"} » ne travaillera plus et ne te demandera plus rien. Rien n'est effacé : il se désarchive depuis la grille des projets.`, ok: "Archiver" }))) return;
+      if (!(await this.confirm({ title: tr("Archiver le projet ?"), text: tr`« ${sheet?.project.title ?? tr("Ce projet")} » ne travaillera plus et ne te demandera plus rien. Rien n'est effacé : il se désarchive depuis la grille des projets.`, ok: tr("Archiver") }))) return;
       void this.send(Number(d.p), { route: "archiver", body: {} }, sheet ? `project:${d.p}` : "top", () => this.go(route("projets")));
     },
     projectRestore: (d) => void this.send(Number(d.p), { route: "restaurer", body: {} }, "top", () => this.go(sheetRoute(Number(d.p)))),
     projectDelete: async (d) => {
-      const text = `« ${d.c || "Ce projet"} » s'efface pour de bon : son atelier, son dépôt local, sa documentation, ses tickets et ses textes. Son dépôt distant reste chez l'hôte. C'est sans retour.`;
-      if (!(await this.confirm({ title: "Supprimer le projet ?", text, ok: "Supprimer", danger: true }))) return;
+      const text = tr`« ${d.c || tr("Ce projet")} » s'efface pour de bon : son atelier, son dépôt local, sa documentation, ses tickets et ses textes. Son dépôt distant reste chez l'hôte. C'est sans retour.`;
+      if (!(await this.confirm({ title: tr("Supprimer le projet ?"), text, ok: tr("Supprimer"), danger: true }))) return;
       void this.send(Number(d.p), { route: "supprimer", body: {} }, "top");
     },
     instruct: async (d) => {
-      const text = await this.ask({ title: "Donner une consigne", label: "Ta consigne (elle la lira avant son prochain passage)", ok: "Donner la consigne", required: true });
+      const text = await this.ask({ title: tr("Donner une consigne"), label: tr("Ta consigne (elle la lira avant son prochain passage)"), ok: tr("Donner la consigne"), required: true });
       if (text !== null) void this.send(Number(d.p), pilotRequest("instruct", text), "top");
     },
     runNow: (d) => void this.send(Number(d.p), pilotRequest("now", "", Number(d.o) || 0), "top"),
@@ -645,13 +646,13 @@ class Projets implements TabHost {
       if (!sheet) return;
       this.ui.refusal = null;
       const key = `goal-new:${d.p}`;
-      this.drawer(() => ({ name: "goal", key, data: { p: Number(d.p) }, title: "Ajouter un objectif", sub: "Un objectif ponctuel, ou une mission qui revient.", submit: "Ajouter", error: refusalAt(this.ui, key), bodyHtml: goalDrawerBody(sheet, fieldErrorsAt(this.ui, key)) }));
+      this.drawer(() => ({ name: "goal", key, data: { p: Number(d.p) }, title: tr("Ajouter un objectif"), sub: tr("Un objectif ponctuel, ou une mission qui revient."), submit: tr("Ajouter"), error: refusalAt(this.ui, key), bodyHtml: goalDrawerBody(sheet, fieldErrorsAt(this.ui, key)) }));
     },
     goalStatus: async (d) => {
       const sheet = this.sheetOf(d.p);
       const g = sheet ? findGoal(sheet, `${d.m ? "m" : "o"}${d.c}`) : null;
       if (!sheet || !g) return;
-      if (d.s === "dropped" && !(await this.confirm({ title: g.mission ? "Retirer la mission ?" : "Retirer l'objectif ?", text: `« ${g.o.text} » sort du projet : elle n'y travaillera plus. ${g.mission ? "Ses passages restent dans l'activité." : "Sa branche, sa pull request et ses comptes rendus restent là où ils sont."}`, ok: "Retirer", danger: true }))) return;
+      if (d.s === "dropped" && !(await this.confirm({ title: g.mission ? tr("Retirer la mission ?") : tr("Retirer l'objectif ?"), text: tr`« ${g.o.text} » sort du projet : elle n'y travaillera plus. ${g.mission ? tr("Ses passages restent dans l'activité.") : tr("Sa branche, sa pull request et ses comptes rendus restent là où ils sont.")}`, ok: tr("Retirer"), danger: true }))) return;
       void this.send(Number(d.p), objectiveStatusRequest(g.o.id, d.s ?? ""), `goal-act:${d.p}:${d.c}`, () => {
         if (d.s === "dropped") this.go(sheetRoute(Number(d.p), "objectifs"));
       });
@@ -662,13 +663,13 @@ class Projets implements TabHost {
       const sheet = this.sheetOf(d.p);
       const m = sheet?.objectives?.find((o) => o.id === Number(d.o))?.milestones.find((x) => x.id === Number(d.c));
       if (!m) return;
-      const reason = await this.ask({ title: "Retirer le jalon ?", label: `« ${m.text} » reste lisible, retiré. Pourquoi (facultatif)`, ok: "Retirer", danger: true });
+      const reason = await this.ask({ title: tr("Retirer le jalon ?"), label: tr`« ${m.text} » reste lisible, retiré. Pourquoi (facultatif)`, ok: tr("Retirer"), danger: true });
       if (reason !== null) void this.send(Number(d.p), { route: "jalon/retirer", body: { objective: Number(d.o), milestone: m.id, ...(reason ? { reason } : {}) } }, `goal-act:${d.p}:${d.o}`);
     },
     checkpoint: async (d) => {
       let reason = "";
       if (d.v === "refuse") {
-        const said = await this.ask({ title: "Refuser le jalon", label: "Ce qui manque", ok: "Refuser", required: true, danger: true });
+        const said = await this.ask({ title: tr("Refuser le jalon"), label: tr("Ce qui manque"), ok: tr("Refuser"), required: true, danger: true });
         if (said === null) return;
         reason = said;
       }
@@ -701,14 +702,14 @@ class Projets implements TabHost {
       if (!sheet) return;
       this.ui.refusal = null;
       const key = `ticket-new:${d.p}`;
-      this.drawer(() => ({ name: "ticket", key, data: { p: Number(d.p) }, title: "Nouveau ticket", sub: sheet.project.title, submit: "Ouvrir le ticket", error: refusalAt(this.ui, key), bodyHtml: ticketFields(ticketList(sheet), null, fieldErrorsAt(this.ui, key), sheet.rights.ticket_born) }));
+      this.drawer(() => ({ name: "ticket", key, data: { p: Number(d.p) }, title: tr("Nouveau ticket"), sub: sheet.project.title, submit: tr("Ouvrir le ticket"), error: refusalAt(this.ui, key), bodyHtml: ticketFields(ticketList(sheet), null, fieldErrorsAt(this.ui, key), sheet.rights.ticket_born) }));
     },
     settle: async (d, b) => {
       const e = this.element.get(cacheKey(d.p, "tickets", `#${d.c}`)).value;
       if (!e) return;
       let reason = "";
       if (d.ask) {
-        const said = await this.ask({ title: `${b.textContent?.trim()} — #${e.number}`, label: d.ask, ok: b.textContent?.trim() || "Envoyer", required: !/facultatif/.test(d.ask), danger: true });
+        const said = await this.ask({ title: `${b.textContent?.trim()} — #${e.number}`, label: d.ask, ok: b.textContent?.trim() || tr("Envoyer"), required: !/facultatif/.test(d.ask), danger: true });
         if (said === null) return;
         reason = said;
       }
@@ -735,7 +736,7 @@ class Projets implements TabHost {
         this.ui.feedObjective = id;
         this.paint();
       };
-      openMenu(b, [{ label: "Tous les objectifs", checked: !this.ui.feedObjective, action: () => pick(0) }, "sep",
+      openMenu(b, [{ label: tr("Tous les objectifs"), checked: !this.ui.feedObjective, action: () => pick(0) }, "sep",
         ...(sheet?.objectives ?? []).map((o) => ({ label: `n° ${o.id} · ${o.text}`, icon: "p2-target" as const, checked: this.ui.feedObjective === o.id, action: () => pick(o.id) }))], { align: "left" });
     },
     feedMore: async (d) => {
@@ -762,13 +763,13 @@ class Projets implements TabHost {
       if (!sheet?.links) return;
       this.ui.refusal = null;
       const key = `link-new:${d.p}`;
-      this.drawer(() => ({ name: "link", key, data: { p: Number(d.p) }, title: "Ajouter une dépendance", sub: `Ce que « ${sheet.project.title} » se met à lire.`, submit: linkCandidates(sheet.links!).length ? "Ajouter" : "", error: refusalAt(this.ui, key), bodyHtml: linkDrawerBody(sheet, fieldErrorsAt(this.ui, key)) }));
+      this.drawer(() => ({ name: "link", key, data: { p: Number(d.p) }, title: tr("Ajouter une dépendance"), sub: tr`Ce que « ${sheet.project.title} » se met à lire.`, submit: linkCandidates(sheet.links!).length ? tr("Ajouter") : "", error: refusalAt(this.ui, key), bodyHtml: linkDrawerBody(sheet, fieldErrorsAt(this.ui, key)) }));
     },
     linkWhy: async (d) => {
       const sheet = this.sheetOf(d.p);
       const x = sheet?.links?.reads.find((r) => r.project === Number(d.c));
       if (!sheet || !x) return;
-      const why = await this.ask({ title: "Le mot du lien", label: `Pourquoi « ${sheet.project.title} » lit « ${x.title} »`, ok: "Enregistrer", required: true });
+      const why = await this.ask({ title: tr("Le mot du lien"), label: tr`Pourquoi « ${sheet.project.title} » lit « ${x.title} »`, ok: tr("Enregistrer"), required: true });
       if (why !== null) void this.send(Number(d.p), linkWhyRequest(Number(d.c), why), `link:${d.p}`);
     },
     // « Lui demander quelque chose » : un ticket qu'elle ouvre elle-même chez un projet lu (`ask_here` : la garde, dite d'avance)
@@ -780,12 +781,12 @@ class Projets implements TabHost {
         if (!sheet || !x) return;
         this.ui.refusal = null;
         const key = `ask:${d.p}:${target}`;
-        this.drawer(() => ({ name: "ask", key, data: { p: Number(d.p), c: target }, title: "Lui demander quelque chose", sub: `Tu ouvres un ticket chez « ${x.title} », en ton nom : c'est le tien, pas une demande de « ${sheet.project.title} ».`, submit: "Ouvrir le ticket",
+        this.drawer(() => ({ name: "ask", key, data: { p: Number(d.p), c: target }, title: tr("Lui demander quelque chose"), sub: tr`Tu ouvres un ticket chez « ${x.title} », en ton nom : c'est le tien, pas une demande de « ${sheet.project.title} ».`, submit: tr("Ouvrir le ticket"),
           error: refusalAt(this.ui, key), bodyHtml: askDrawerBody(x.ask_here?.born ?? "", fieldErrorsAt(this.ui, key)) }));
       };
       if (d.c) open(Number(d.c));
       else if (able.length === 1) open(able[0].ask_here!.project as number);
-      else if (able.length) openMenu(b, [{ header: "À quel projet" }, ...able.map((r) => ({ label: r.title, icon: "flag" as const, action: () => open(r.ask_here!.project as number) }))]);
+      else if (able.length) openMenu(b, [{ header: tr("À quel projet") }, ...able.map((r) => ({ label: r.title, icon: "flag" as const, action: () => open(r.ask_here!.project as number) }))]);
     },
     itemAdd: (d) => {
       const sheet = this.sheetOf(d.p);
@@ -793,20 +794,20 @@ class Projets implements TabHost {
       if (!list) return;
       this.ui.refusal = null;
       const key = `item-new:${d.p}:${list.name}`;
-      this.drawer(() => ({ name: "item", key, data: { p: Number(d.p), l: list.name }, title: `Ajouter à « ${list.title} »`, submit: "Ajouter", error: refusalAt(this.ui, key), bodyHtml: itemDrawerBody(list, fieldErrorsAt(this.ui, key)) }));
+      this.drawer(() => ({ name: "item", key, data: { p: Number(d.p), l: list.name }, title: tr`Ajouter à « ${list.title} »`, submit: tr("Ajouter"), error: refusalAt(this.ui, key), bodyHtml: itemDrawerBody(list, fieldErrorsAt(this.ui, key)) }));
     },
     itemAssign: (d, b) => {
       const sheet = this.sheetOf(d.p);
       const list = sheet ? followLists(sheet).find((l) => l.name === d.l) : null;
       const e = this.elements.get(cacheKey(d.p, d.l, "", "")).value?.items.find((x) => x.key === d.c);
       if (!list || !e) return;
-      openMenu(b, [{ header: "À la charge de" }, ...(list.actors ?? []).map((a) => ({ label: a.label, checked: e.actor === a.code, action: () => void this.send(Number(d.p), assignRequest(e, a.code), `list:${d.p}`) }))]);
+      openMenu(b, [{ header: tr("À la charge de") }, ...(list.actors ?? []).map((a) => ({ label: a.label, checked: e.actor === a.code, action: () => void this.send(Number(d.p), assignRequest(e, a.code), `list:${d.p}`) }))]);
     },
     linkRemove: async (d) => {
       const sheet = this.sheetOf(d.p);
       const x = sheet?.links?.reads.find((r) => r.project === Number(d.c));
       if (!x) return;
-      if (!(await this.confirm({ title: "Retirer la dépendance ?", text: `« ${sheet?.project.title} » ne lira plus « ${x.title} ».`, ok: "Retirer", danger: true }))) return;
+      if (!(await this.confirm({ title: tr("Retirer la dépendance ?"), text: tr`« ${sheet?.project.title} » ne lira plus « ${x.title} ».`, ok: tr("Retirer"), danger: true }))) return;
       void this.send(Number(d.p), linkRequest("remove", Number(d.c)), `link:${d.p}`, () => this.go(sheetRoute(Number(d.p), "dependances")));
     },
     listView: (d) => {
@@ -829,7 +830,7 @@ class Projets implements TabHost {
     const m = edit ? (o.milestones.find((x) => x.id === Number(d.c)) ?? null) : null;
     this.ui.refusal = null;
     const key = `milestone:${d.p}:${o.id}:${m?.id ?? "new"}`;
-    this.drawer(() => ({ name: "milestone", key, data: { p: Number(d.p), o: o.id, c: m?.id ?? "" }, title: m ? "Modifier le jalon" : "Ajouter un jalon", sub: `Objectif n° ${o.id} · ${o.text}`, submit: m ? "Enregistrer" : "Ajouter",
+    this.drawer(() => ({ name: "milestone", key, data: { p: Number(d.p), o: o.id, c: m?.id ?? "" }, title: m ? tr("Modifier le jalon") : tr("Ajouter un jalon"), sub: tr`Objectif n° ${o.id} · ${o.text}`, submit: m ? tr("Enregistrer") : tr("Ajouter"),
       error: refusalAt(this.ui, key), bodyHtml: milestoneDrawerBody(sheet, m, fieldErrorsAt(this.ui, key)) }));
   }
 

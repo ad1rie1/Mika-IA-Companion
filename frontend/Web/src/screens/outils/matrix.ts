@@ -5,6 +5,7 @@
  * s'y nomme pour toi (`label`, ADR 0208) ; un de tes comptes n'y a que ce qui est à lui (ses outils sont ceux de sa
  * famille) ; les services s'y lisent avec ceux que tu as branchés et ceux qu'on te partage. Pur, sans DOM.
  */
+import { many, quoted, tr, trc } from "../../lang/tr";
 import type { ReceivedService, Service } from "../../api/mcp";
 import type { Canal, Cell, Keep, Level, Moment, Resource, Rights, Rules, ToolRow } from "../../api/rights";
 import { h, norm } from "../../shell/dom";
@@ -16,23 +17,23 @@ import { servedOf, stateWords } from "./words";
 
 /** Une case : sa couleur, son mot, et ce qu'elle veut dire en entier. */
 export const LEVELS: Record<Level, { cls: string; word: string; long: string }> = {
-  seule: { cls: "ok", word: "Seule", long: "Elle s'en sert seule, sans te demander." },
-  carte: { cls: "warn", word: "Demande", long: "Elle te demande d'abord : une carte dans ton chat." },
-  toi: { cls: "warn", word: "Ton accord", long: "Elle attend ton accord avant de s'en servir." },
-  non: { cls: "off", word: "Non", long: "Elle ne s'en sert pas." },
+  seule: { cls: "ok", word: trc("case", "Seule"), long: tr("Elle s'en sert seule, sans te demander.") },
+  carte: { cls: "warn", word: tr("Demande"), long: tr("Elle te demande d'abord : une carte dans ton chat.") },
+  toi: { cls: "warn", word: trc("case", "Ton accord"), long: tr("Elle attend ton accord avant de s'en servir.") },
+  non: { cls: "off", word: tr("Non"), long: tr("Elle ne s'en sert pas.") },
 };
 
 export function levelOf(cell: Cell | null | undefined): { cls: string; word: string; long: string } {
-  if (!cell) return { cls: "off", word: "—", long: "Il ne sert pas à ce moment-là." };
+  if (!cell) return { cls: "off", word: "—", long: tr("Il ne sert pas à ce moment-là.") };
   return LEVELS[cell.level] ?? { cls: "off", word: cell.level, long: cell.level };
 }
 
-export const KEEP_WORDS: Record<Keep, string> = { public: "un savoir", perso: "un souvenir", prive: "une confidence", rien: "rien" };
+export const KEEP_WORDS: Record<Keep, string> = { public: tr("un savoir"), perso: tr("un souvenir"), prive: tr("une confidence"), rien: tr("rien") };
 
 /** Les moments, en court, sous chaque canal. */
-const MOMENT_SHORT: Record<string, string> = { reply: "répond", initiative: "d'elle-même", work: "au travail" };
+const MOMENT_SHORT: Record<string, string> = { reply: tr("répond"), initiative: tr("d'elle-même"), work: tr("au travail") };
 /** Un mot de plus sous certains canaux, comme dans la maquette. */
-const CANAL_SUB: Record<string, string> = { web: "en privé", salon: "à plusieurs", seule: "au travail" };
+const CANAL_SUB: Record<string, string> = { web: tr("en privé"), salon: tr("à plusieurs"), seule: tr("au travail") };
 /** Le moment d'« elle seule » : quand elle travaille. */
 const WORK = "work";
 const ALONE_CANAL = "seule";
@@ -43,8 +44,8 @@ export const FIRST_CANAL = "web";
 const COUNTED = ["web/reply", "mobile/reply"];
 
 /** « 1 outil », « 3 outils » : un nom qui suit son nombre. */
-function plural(n: number, one: string, many: string = `${one}s`): string {
-  return `${n} ${n > 1 ? many : one}`;
+function plural(n: number, one: string, several: string = `${one}s`): string {
+  return `${n} ${many(n) ? several : one}`;
 }
 
 // ── Les colonnes ─────────────────────────────────────────────────────
@@ -137,7 +138,7 @@ export function resourcesOf(rights: Rights, owned: Ownership = { words: new Map(
         const kind = r.kind === "teams" ? "teams" : "mail";
         const whose = owned.words.get(`${kind}:${r.key.replace(/^(courrier|teams):/, "")}`);
         const family = r.family ? families.get(r.family) : undefined;
-        const title = `${kind === "teams" ? "Teams" : "Courrier"} · ${r.title}`;
+        const title = `${kind === "teams" ? tr("Teams") : tr("Courrier")} · ${r.title}`;
         out.push({
           key: r.key, group: g.key, groupTitle: g.title, title, navTitle: title,
           sub: [r.address, whose].filter(Boolean).join(" · "),
@@ -149,7 +150,7 @@ export function resourcesOf(rights: Rights, owned: Ownership = { words: new Map(
       const tools = r.tools ?? [];
       if (g.key === "services" || g.key === "apps") {
         const name = bare(r.key);
-        const whose = owned.words.get(`mcp:${name}`) ?? (g.key === "apps" ? "une app de la Forge" : "un service de Mika");
+        const whose = owned.words.get(`mcp:${name}`) ?? (g.key === "apps" ? tr("une app de la Forge") : tr("un service de Mika"));
         out.push({
           key: r.key, group: g.key, groupTitle: g.title, title: r.title, navTitle: r.title,
           sub: [r.description, whose].filter(Boolean).join(" · "), description: r.description || "",
@@ -160,7 +161,7 @@ export function resourcesOf(rights: Rights, owned: Ownership = { words: new Map(
       const internal = internalOnly(tools);
       out.push({
         key: r.key, group: g.key, groupTitle: g.title, title: r.title, navTitle: r.title,
-        sub: internal ? `${r.description || ""}${r.description ? " · " : ""}ce qu'elle seule utilise` : r.description || "",
+        sub: internal ? tr`${r.description || ""}${r.description ? " · " : ""}ce qu'elle seule utilise` : r.description || "",
         icon: familyIcon(r.key), internal, tools, href: r.href,
       });
     }
@@ -186,12 +187,12 @@ export function countsOf(tools: readonly ToolRow[]): { alone: number; ask: numbe
 /** Ce que disent les chiffres du menu, en entier (la bulle des pastilles). */
 export function countsWords(c: { alone: number; ask: number }): string {
   const parts = [
-    c.alone ? `${plural(c.alone, "outil")} dont elle se sert seule` : "",
-    c.ask ? `${plural(c.ask, "outil")} pour ${c.ask > 1 ? "lesquels" : "lequel"} elle te demande` : "",
+    c.alone ? tr`${plural(c.alone, tr("outil"))} dont elle se sert seule` : "",
+    c.ask ? tr`${plural(c.ask, tr("outil"))} pour ${many(c.ask) ? "lesquels" : "lequel"} elle te demande` : "",
   ].filter(Boolean);
   return parts.length
-    ? `${parts.join(", ")}, quand elle te répond sur le web ou l'app Android`
-    : "Aucun outil ne s'ouvre pour toi quand elle te répond sur le web ou l'app Android";
+    ? tr`${parts.join(", ")}, quand elle te répond sur le web ou l'app Android`
+    : tr("Aucun outil ne s'ouvre pour toi quand elle te répond sur le web ou l'app Android");
 }
 
 // ── Un outil ─────────────────────────────────────────────────────────
@@ -221,7 +222,7 @@ export function labelOf(tool: Pick<ToolRow, "label" | "description" | "name">): 
 
 /** Ce que « Lui demander » pose dans le champ du chat, à relire avant d'envoyer. */
 export function askFor(tool: Pick<ToolRow, "label" | "description" | "name">): string {
-  return `Tu peux te servir de « ${labelOf(tool)} » pour moi ?`;
+  return tr`Tu peux te servir de « ${labelOf(tool)} » pour moi ?`;
 }
 
 /** La condition qui le garde (ce que dit une case fermée par elle), s'il en a une. */
@@ -242,7 +243,7 @@ export function keepsOf(tool: ToolRow): string[] {
 /** Pourquoi une case, tel que le moteur le dit pour toi ; sa condition, s'il en a une ; ce qu'elle en garde. */
 export function whyOf(cell: Cell): { why: string; keep: string } {
   let why = cell.why.trim();
-  if (cell.reason === "when" && why) why = `sa condition : ${why}`;
+  if (cell.reason === "when" && why) why = tr`sa condition : ${why}`;
   const keep = cell.level !== "non" && cell.keep !== "rien" ? KEEP_WORDS[cell.keep] ?? cell.keep : "";
   return { why, keep };
 }
@@ -257,8 +258,8 @@ export function toolMatches(res: MatrixResource, tool: ToolRow, q: string): bool
 
 export function legendMarkup(): string {
   const lv = (l: Level) => `<span class="lv ${LEVELS[l].cls}">${h(LEVELS[l].word)}</span>`;
-  return `<div class="mx-legend">${lv("seule")}${lv("carte")}${lv("toi")}${lv("non")}<span><span class="lv off">—</span> il ne sert pas à ce moment</span>
-    <span>${ico("lock", "xs")} sous une condition</span><span>${ico("book", "xs")} ce qu'elle en garde</span></div>`;
+  return `<div class="mx-legend">${lv("seule")}${lv("carte")}${lv("toi")}${lv("non")}<span><span class="lv off">—</span> ${tr`il ne sert pas à ce moment`}</span>
+    <span>${ico("lock", "xs")} ${tr`sous une condition`}</span><span>${ico("book", "xs")} ${tr`ce qu'elle en garde`}</span></div>`;
 }
 
 /** Sur un téléphone, une seule colonne se lit : celles des autres canaux s'effacent (`mx-other`, `outils.css`). */
@@ -277,7 +278,7 @@ function headMarkup(cols: readonly CanalColumns[], only: string | null): string 
     .map((c) => c.moments.map((m) => `<th class="mx-q${other(c.canal.key, only)}" title="${h(m.label)}">${h(MOMENT_SHORT[m.key] ?? m.label)}</th>`).join(""))
     .join("");
   const last = alone ? `<th rowspan="2" class="mx-canal seule${other(alone.canal.key, only)}" title="${h(alone.moments.map((m) => m.label).join(", "))}">${h(alone.canal.label)}${sub(alone.canal.key)}</th>` : "";
-  return `<thead><tr><th rowspan="2" class="mx-tool-h">Outil</th>${first}${last}</tr><tr>${second}</tr></thead>`;
+  return `<thead><tr><th rowspan="2" class="mx-tool-h">${tr`Outil`}</th>${first}${last}</tr><tr>${second}</tr></thead>`;
 }
 
 function cellMarkup(tool: ToolRow, canal: string, moment: string, only: string | null): string {
@@ -295,10 +296,10 @@ function rowMarkup(res: MatrixResource, tool: ToolRow, cols: readonly CanalColum
   const ordered = [...cols.filter((c) => c.canal.key !== ALONE_CANAL), ...cols.filter((c) => c.canal.key === ALONE_CANAL)];
   const cells = ordered.map((c) => c.moments.map((m) => cellMarkup(tool, c.canal.key, m.key, only)).join("")).join("");
   return `<tr data-tool="${h(tool.name)}"><th class="mx-tool"><button type="button" class="mx-name" data-outil="${h(res.key)}|${h(tool.name)}">
-      <span class="tool-nat ${tool.acts ? "agit" : "lit"}" title="${tool.acts ? "elle agit" : "elle lit"}">${ico(tool.acts ? "bolt" : "eye", "xs")}</span>
+      <span class="tool-nat ${tool.acts ? "agit" : "lit"}" title="${tool.acts ? tr("elle agit") : tr("elle lit")}">${ico(tool.acts ? "bolt" : "eye", "xs")}</span>
       <span class="mx-label"><b>${h(labelOf(tool))}</b></span>
       ${condition ? `<span class="mx-cond" title="${h(condition)}">${ico("lock", "xs")}</span>` : ""}
-      ${keeps.length ? `<span class="mx-cond" title="Ce qu'elle en garde : ${h(keeps.join(", "))}">${ico("book", "xs")}</span>` : ""}</button></th>
+      ${keeps.length ? `<span class="mx-cond" title="${tr`Ce qu'elle en garde : ${h(keeps.join(", "))}`}">${ico("book", "xs")}</span>` : ""}</button></th>
     ${cells}</tr>`;
 }
 
@@ -307,32 +308,32 @@ const REPLY_TAGS: Record<string, string> = { seule: "ok", accord: "warn", brouil
 /** La règle qui vaut pour un de tes comptes : qui, préparer d'elle-même, comment ça part, lue de haut en bas. */
 export function rulesMarkup(rules: Rules, kind: "mail" | "teams"): string {
   const line = (n: string, who: string, prepare: boolean, reply: string, words: string, def = false) =>
-    `<tr${def ? ' class="def"' : ""}><td class="muted">${h(n)}</td><td>${def ? "<b>Par défaut</b>" : h(who)}</td>
-      <td>${prepare ? "oui" : "non"}</td><td><span class="tag ${REPLY_TAGS[reply] ?? ""}">${h(words)}</span></td></tr>`;
-  const rows = rules.lines.map((l, i) => line(String(i + 1), [l.who || "tout le monde", l.when && l.when !== "toujours" ? l.when : ""].filter(Boolean).join(" · "), l.prepare, l.reply, l.reply_words)).join("");
+    `<tr${def ? ' class="def"' : ""}><td class="muted">${h(n)}</td><td>${def ? `<b>${tr`Par défaut`}</b>` : h(who)}</td>
+      <td>${prepare ? tr("oui") : tr("non")}</td><td><span class="tag ${REPLY_TAGS[reply] ?? ""}">${h(words)}</span></td></tr>`;
+  const rows = rules.lines.map((l, i) => line(String(i + 1), [l.who || tr("tout le monde"), l.when && l.when !== "toujours" ? l.when : ""].filter(Boolean).join(" · "), l.prepare, l.reply, l.reply_words)).join("");
   const mail = kind === "mail";
-  const where = mail ? "Mail" : "Teams";
-  const which = mail ? "cette boîte" : "ce compte";
+  const where = mail ? tr("Mail") : tr("Teams");
+  const which = mail ? tr("cette boîte") : tr("ce compte");
   const origin = rules.set
     ? ""
     : rules.common
-      ? ` C'est la règle commune à ${mail ? "toutes tes boîtes" : "tous tes comptes Teams"}.`
-      : " Ce tableau n'a jamais été réglé : c'est sa règle de départ.";
-  return `<div class="mx-envoi"><h4>${ico("send", "sm")}Comment part ce qu'elle prépare <span class="muted">· pour ${which}</span></h4>
-    <p class="small muted">Lue de haut en bas : la première ligne qui correspond décide.</p>
-    <table class="tbl mx-rules"><thead><tr><th>#</th><th>Qui écrit (ou quelle discussion)</th><th>Préparer d'elle-même</th><th>Comment ça part</th></tr></thead><tbody>
+      ? tr` C'est la règle commune à ${mail ? tr("toutes tes boîtes") : tr("tous tes comptes Teams")}.`
+      : tr(" Ce tableau n'a jamais été réglé : c'est sa règle de départ.");
+  return `<div class="mx-envoi"><h4>${ico("send", "sm")}${tr`Comment part ce qu'elle prépare`} <span class="muted">· ${tr`pour ${which}`}</span></h4>
+    <p class="small muted">${tr`Lue de haut en bas : la première ligne qui correspond décide.`}</p>
+    <table class="tbl mx-rules"><thead><tr><th>#</th><th>${tr`Qui écrit (ou quelle discussion)`}</th><th>${tr`Préparer d'elle-même`}</th><th>${tr`Comment ça part`}</th></tr></thead><tbody>
     ${rows}${line("—", "", rules.default.prepare, rules.default.reply, rules.default.reply_words, true)}</tbody></table>
-    <p class="small muted">Ce qu'elle prépare se relit dans ${where}, dans « Ses brouillons ».${origin}</p></div>`;
+    <p class="small muted">${tr`Ce qu'elle prépare se relit dans ${where}, dans « Ses brouillons ».${origin}`}</p></div>`;
 }
 
 /** Ce qu'un compte ne recopie pas : ses outils sont ceux de sa famille, les mêmes pour tous ; et où se règle sa règle. */
 function accountMarkup(res: MatrixResource): string {
   const mail = res.kind !== "teams";
   const fam = res.family
-    ? `<button type="button" class="mx-link" data-res="${h(res.family.key)}">« ${h(res.family.title)} »</button>`
-    : `« ${mail ? "Courrier" : "Teams"} »`;
+    ? `<button type="button" class="mx-link" data-res="${h(res.family.key)}">${quoted(h(res.family.title))}</button>`
+    : quoted(mail ? tr("Courrier") : tr("Teams"));
   const settings = `#parametres/${mail ? "comptes-mail" : "teams"}/${encodeURIComponent(res.key.replace(/^(courrier|teams):/, ""))}`;
-  return `<p class="mx-family small text-2">${ico("tools", "sm")}<span>Ses outils sont ceux de ${fam}, les mêmes pour ${mail ? "toutes tes boîtes" : "tous tes comptes Teams"}. Sa règle d'envoi se règle dans <a href="${h(settings)}">Paramètres</a>.</span></p>`;
+  return `<p class="mx-family small text-2">${ico("tools", "sm")}<span>${tr`Ses outils sont ceux de ${fam}, les mêmes pour ${mail ? tr("toutes tes boîtes") : tr("tous tes comptes Teams")}. Sa règle d'envoi se règle dans <a href="${h(settings)}">Paramètres</a>.`}</span></p>`;
 }
 
 /** Un outil dont aucune case ne dit rien (il ne sert à aucun de ces moments : une séance à elle, un réveil…). */
@@ -350,8 +351,8 @@ function idleMarkup(res: MatrixResource, quiet: readonly ToolRow[], shown: numbe
   if (!quiet.length) return "";
   const n = quiet.length;
   const said = n === 1
-    ? `${shown ? "Un autre outil" : "Un outil"} ne sert à aucun de ces moments`
-    : `${n} ${shown ? "autres outils" : "outils"} ne servent à aucun de ces moments`;
+    ? tr`${shown ? tr("Un autre outil") : tr("Un outil")} ne sert à aucun de ces moments`
+    : tr`${n} ${shown ? tr("autres outils") : tr("outils")} ne servent à aucun de ces moments`;
   const items = quiet
     .map((t) => `<li><button type="button" class="mx-idle-tool" data-outil="${h(res.key)}|${h(t.name)}">${h(labelOf(t))}</button></li>`)
     .join("");
@@ -401,21 +402,21 @@ export function navMarkup(resources: readonly MatrixResource[], selected: string
   const link = (r: MatrixResource) =>
     `<button type="button" data-res="${h(r.key)}" class="${selected === r.key ? "on" : ""}" title="${h(r.title)}${r.sub ? ` — ${h(r.sub)}` : ""}">${ico(r.icon)}<span class="ellipsis">${h(r.navTitle)}</span>
       ${pills(countsOf(r.tools))}</button>`;
-  return `<div class="pane-scroll mx-nav"><p class="mx-nav-help small muted">Les chiffres comptent ses outils : seule, ou en te demandant, quand elle te répond sur le web ou l'app Android.</p>
-    <div class="nav-list"><button type="button" data-res="" class="${selected ? "" : "on"}">${ico("tools")}<span>Tout</span>${pills(total)}</button></div>
+  return `<div class="pane-scroll mx-nav"><p class="mx-nav-help small muted">${tr`Les chiffres comptent ses outils : seule, ou en te demandant, quand elle te répond sur le web ou l'app Android.`}</p>
+    <div class="nav-list"><button type="button" data-res="" class="${selected ? "" : "on"}">${ico("tools")}<span>${tr`Tout`}</span>${pills(total)}</button></div>
     ${groups.map((g) => `<div class="group-label">${h(g.title)}</div><div class="nav-list">${g.items.length ? g.items.map(link).join("") : ""}</div>`).join("")}</div>`;
 }
 
 export function selectMarkup(resources: readonly MatrixResource[], selected: string | null): string {
-  return `<select class="mx-select" data-res-select aria-label="Ressource">${[
-    `<option value="">Toutes les ressources</option>`,
+  return `<select class="mx-select" data-res-select aria-label="${tr`Ressource`}">${[
+    `<option value="">${tr`Toutes les ressources`}</option>`,
     ...resources.map((r) => `<option value="${h(r.key)}"${selected === r.key ? " selected" : ""}>${h(r.navTitle)}</option>`),
   ].join("")}</select>`;
 }
 
 /** Sur un téléphone, le canal dont on lit la colonne (ADR 0209) ; caché sur un grand écran, où tout se lit. */
 export function canalPickMarkup(canals: readonly Canal[], only: string): string {
-  return `<label class="mx-canal-pick"><span class="small muted">Par où</span><select data-mx-canal aria-label="Canal">${canals
+  return `<label class="mx-canal-pick"><span class="small muted">${tr`Par où`}</span><select data-mx-canal aria-label="${tr`Canal`}">${canals
     .map((c) => `<option value="${h(c.key)}"${c.key === only ? " selected" : ""}>${h(c.label)}${CANAL_SUB[c.key] ? ` (${h(CANAL_SUB[c.key])})` : ""}</option>`)
     .join("")}</select></label>`;
 }
@@ -427,11 +428,11 @@ export function whyMarkup(tool: ToolRow, cell: Cell, canal: string, moment: stri
   const { why, keep } = whyOf(cell);
   const line = cell.line?.trim() ?? "";
   const rule = line
-    ? `<span>Dans la console : ${console ? `<a href="${h(console)}" target="_blank" rel="noopener">${h(line)}</a>` : h(line)}</span>`
+    ? `<span>${tr`Dans la console :`} ${console ? `<a href="${h(console)}" target="_blank" rel="noopener">${h(line)}</a>` : h(line)}</span>`
     : "";
   return `<div class="pq"><b>${h(labelOf(tool))}</b><span class="muted">${h(canal)} · ${h(moment)}</span>
     <span><span class="lv ${l.cls}">${h(l.word)}</span> ${h(l.long)}</span>
-    ${why ? `<span>Pourquoi : ${h(why)}</span>` : ""}${keep ? `<span>Ce qu'elle en garde : ${h(keep)}</span>` : ""}${rule}</div>`;
+    ${why ? `<span>${tr`Pourquoi : ${h(why)}`}</span>` : ""}${keep ? `<span>${tr`Ce qu'elle en garde : ${h(keep)}`}</span>` : ""}${rule}</div>`;
 }
 
 /**
@@ -454,15 +455,15 @@ export function toolDetailMarkup(res: MatrixResource, tool: ToolRow, rights: Rig
   const said = tool.label?.trim()
     ? ""
     : tool.description.trim()
-      ? `<p class="text-2"><span class="muted">Ce que son service en dit : </span>${h(tool.description)}</p>`
+      ? `<p class="text-2"><span class="muted">${tr`Ce que son service en dit :`} </span>${h(tool.description)}</p>`
       : "";
-  return `<div class="stack"><p class="small muted">${h(res.title)} · ${tool.acts ? "elle agit : ça change quelque chose ailleurs" : "elle lit : rien ne change ailleurs"}</p>
+  return `<div class="stack"><p class="small muted">${h(res.title)} · ${tool.acts ? tr("elle agit : ça change quelque chose ailleurs") : tr("elle lit : rien ne change ailleurs")}</p>
     ${said}
     ${condition ? `<p class="det-p">${ico("lock", "sm")}<span>${h(condition)}</span></p>` : ""}
-    ${keeps.length ? `<p class="det-p">${ico("book", "sm")}<span>Ce qu'elle en garde : ${h(keeps.join(", "))}</span></p>` : ""}
-    <p class="small text-2">${open.length ? "Pour toi, elle s'en sert :" : "Pour toi, aucune case ne l'ouvre."}</p>
+    ${keeps.length ? `<p class="det-p">${ico("book", "sm")}<span>${tr`Ce qu'elle en garde : ${h(keeps.join(", "))}`}</span></p>` : ""}
+    <p class="small text-2">${open.length ? tr("Pour toi, elle s'en sert :") : tr("Pour toi, aucune case ne l'ouvre.")}</p>
     ${open.length ? `<ul class="mx-lines det-open">${open.join("")}</ul>` : ""}
-    <p class="tiny muted">Son nom pour elle : <code>${h(tool.name)}</code></p></div>`;
+    <p class="tiny muted">${tr`Son nom pour elle : <code>${h(tool.name)}</code>`}</p></div>`;
 }
 
 // ── Les services ─────────────────────────────────────────────────────
@@ -499,14 +500,14 @@ export function serviceRows(resources: readonly MatrixResource[], own: readonly 
 
 /** « partagé avec toi par Adrien (s'en servir) ». */
 export function receivedWords(r: Pick<ReceivedService, "owner_name" | "level">): string {
-  return `partagé avec toi par ${r.owner_name || "quelqu'un"} (${shareWords(r.level).toLowerCase()})`;
+  return tr`partagé avec toi par ${r.owner_name || tr("quelqu'un")} (${shareWords(r.level).toLowerCase()})`;
 }
 
 /** Avec qui elle s'en sert : pour un des tiens, ses lignes — la tienne se dit « toi », par ce qu'en dit l'API (`mine`),
  *  jamais par un nom comparé ; un service de Mika ou qu'on te partage, toi : une case, ou ta ligne, te l'ouvre. */
 export function serviceWho(row: ServiceRow): string {
-  if (row.own) return row.own.access.map((a) => (a.mine ? "toi" : a.who)).filter(Boolean).join(", ") || "—";
-  return row.resource || row.received ? "toi" : "—";
+  if (row.own) return row.own.access.map((a) => (a.mine ? tr("toi") : a.who)).filter(Boolean).join(", ") || "—";
+  return row.resource || row.received ? tr("toi") : "—";
 }
 
 function serviceRowMarkup(row: ServiceRow, tab: string): string {
@@ -518,7 +519,7 @@ function serviceRowMarkup(row: ServiceRow, tab: string): string {
   const app = resource?.group === "apps";
   const where = own
     ? `<span class="mono">${h(own.url)}</span>`
-    : h(received ? receivedWords(received) : app ? "app de la Forge" : "un service de Mika");
+    : h(received ? receivedWords(received) : app ? tr("app de la Forge") : tr("un service de Mika"));
   const purpose = own?.purpose || received?.purpose || resource?.description || "";
   const status = own?.state ?? received?.state;
   const [stateCls, stateText] = status ? stateWords(status) : ["", ""];
@@ -537,28 +538,28 @@ function serviceRowMarkup(row: ServiceRow, tab: string): string {
   const keep = own
     ? [...new Set(own.access.map((a) => a.keep_words).filter(Boolean))].join(", ") || "—"
     : received && !resource
-      ? received.line.keep_words || "rien"
-      : [...keeps].join(", ") || "rien";
-  const title = resource?.title ?? `Service « ${name} »`;
-  const tag = own ? '<span class="tag accent">à toi</span>' : received ? '<span class="tag">partagé</span>' : "";
+      ? received.line.keep_words || tr("rien")
+      : [...keeps].join(", ") || tr("rien");
+  const title = resource?.title ?? tr`Service « ${name} »`;
+  const tag = own ? `<span class="tag accent">${tr`à toi`}</span>` : received ? `<span class="tag">${tr`partagé`}</span>` : "";
   const actions = [
-    resource ? `<a class="btn xs ghost" href="#${tab}/droits/${encodeURIComponent(key)}">Ses droits</a>` : "",
-    own ? `<a class="btn xs" href="#parametres/mcp/${encodeURIComponent(name)}">Régler</a>` : "",
-    received ? `<a class="btn xs" href="#parametres/mcp/${encodeURIComponent(name)}">Voir</a>` : "",
+    resource ? `<a class="btn xs ghost" href="#${tab}/droits/${encodeURIComponent(key)}">${tr`Ses droits`}</a>` : "",
+    own ? `<a class="btn xs" href="#parametres/mcp/${encodeURIComponent(name)}">${tr`Régler`}</a>` : "",
+    received ? `<a class="btn xs" href="#parametres/mcp/${encodeURIComponent(name)}">${tr`Voir`}</a>` : "",
   ].filter(Boolean).join(" ");
   return `<tr><td><div class="row nowrap">${ico(app ? "code" : name === "web" ? "globe" : "server", "sm")}<b>${h(title)}</b>${tag}</div></td>
     <td class="small">${where}</td><td class="small text-2">${h(purpose || "—")}</td><td>${state}</td>
-    <td class="num nowrap">${h(count)}${review ? ` <span class="tag warn">${review} à regarder</span>` : ""}</td><td class="small">${h(serviceWho(row))}</td><td class="small">${h(keep)}</td>
+    <td class="num nowrap">${h(count)}${review ? ` <span class="tag warn">${tr`${review} à regarder`}</span>` : ""}</td><td class="small">${h(serviceWho(row))}</td><td class="small">${h(keep)}</td>
     <td class="actions nowrap">${actions}</td></tr>`;
 }
 
 /** L'onglet « Services » : un tableau, une ligne par service ; `tab` : l'écran (ses liens vers « Tes droits »). */
 export function servicesMarkup(rows: readonly ServiceRow[], tab: string): string {
   const table = rows.length
-    ? `<div class="mx-scroll"><table class="tbl svc-tbl"><thead><tr><th>Service</th><th>Où</th><th>À quoi il lui sert</th><th>État</th><th>Outils pour toi</th><th>Avec qui</th><th>Ce qu'elle en garde</th><th></th></tr></thead><tbody>${rows.map((r) => serviceRowMarkup(r, tab)).join("")}</tbody></table></div>`
-    : `<div class="empty">${ico("server")}<b>Aucun service pour toi</b><p>Tu n'as branché aucun service, on ne t'en partage aucun, et aucun de ceux de Mika ne t'est ouvert.</p></div>`;
+    ? `<div class="mx-scroll"><table class="tbl svc-tbl"><thead><tr><th>${tr`Service`}</th><th>${tr`Où`}</th><th>${tr`À quoi il lui sert`}</th><th>${tr`État`}</th><th>${tr`Outils pour toi`}</th><th>${tr`Avec qui`}</th><th>${tr`Ce qu'elle en garde`}</th><th></th></tr></thead><tbody>${rows.map((r) => serviceRowMarkup(r, tab)).join("")}</tbody></table></div>`
+    : `<div class="empty">${ico("server")}<b>${tr`Aucun service pour toi`}</b><p>${tr`Tu n'as branché aucun service, on ne t'en partage aucun, et aucun de ceux de Mika ne t'est ouvert.`}</p></div>`;
   return `<div class="fill-scroll"><div class="page-pad">
-      <p class="lede">Les services d'où viennent ses outils « venus d'ailleurs » : des serveurs MCP et les apps de la Forge. Elle s'en sert pour toi selon leurs lignes d'accès. Tu branches les tiens dans <a href="#parametres/mcp">Paramètres › Services MCP</a>.</p>
+      <p class="lede">${tr`Les services d'où viennent ses outils « venus d'ailleurs » : des serveurs MCP et les apps de la Forge. Elle s'en sert pour toi selon leurs lignes d'accès. Tu branches les tiens dans <a href="#parametres/mcp">Paramètres › Services MCP</a>.`}</p>
       ${table}
-      <p class="small muted tbl-help">« Outils pour toi » : ceux qu'au moins une case de tes droits lui ouvre ; pour un service qui n'en ouvre encore aucun, ceux qu'il sert.</p></div></div>`;
+      <p class="small muted tbl-help">${tr`« Outils pour toi » : ceux qu'au moins une case de tes droits lui ouvre ; pour un service qui n'en ouvre encore aucun, ceux qu'il sert.`}</p></div></div>`;
 }

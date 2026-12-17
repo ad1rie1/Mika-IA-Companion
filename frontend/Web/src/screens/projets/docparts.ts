@@ -262,7 +262,8 @@ export function decisionOrder<T extends Pick<Decision, "status">>(items: readonl
 /** Les options écartées, une par ligne non vide (le serveur les garde en un seul texte). */
 export function optionLines(options: string): { title: string; why: string }[] {
   return String(options ?? "").split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
-    const i = l.indexOf(" : ");
-    return i > 0 ? { title: l.slice(0, i).trim(), why: l.slice(i + 3).trim() } : { title: l, why: "" };
+    // « l'option : pourquoi », ou « the option: why » : le deux-points que suit un blanc
+    const [, title = "", why = ""] = /^(.*?\S)\s*:\s+(.*)$/.exec(l) ?? [];
+    return title ? { title, why } : { title: l, why: "" };
   });
 }

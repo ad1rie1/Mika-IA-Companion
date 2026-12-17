@@ -4,6 +4,7 @@
  * pas seulement dans les messages chargés. Chercher par nom, trier par sorte et par qui l'a envoyé, en liste ou en
  * vignettes ; un fichier s'ouvre dans la visionneuse (qui y ramène), s'enregistre, ou mène à son message.
  */
+import { many, tr } from "../../lang/tr";
 import { chatFiles, CHAT_FILES_LIMITS, FILE_SORTS, type ChatFileItem, type ChatFilesPage, type FileSort } from "../../api/chat";
 import { dayAndClock } from "../../shared/dates";
 import { read, write } from "../../shared/storage";
@@ -23,7 +24,7 @@ const SEARCH_PAUSE_MS = 250;
 /** En liste ou en vignettes : retenu par ce navigateur. */
 const GRID_KEY = "mika2_chat_files_grid";
 
-const SORT_LABELS: Record<FileSort, string> = { image: "Images", pdf: "PDF", texte: "Textes", tableau: "Tableaux", autre: "Autres" };
+const SORT_LABELS: Record<FileSort, string> = { image: tr("Images"), pdf: "PDF", texte: tr("Textes"), tableau: tr("Tableaux"), autre: tr("Autres") };
 
 export interface PanelHost {
   blobs: FileBlobs;
@@ -65,24 +66,24 @@ export function viewerFile(item: ChatFileItem): ViewerFile {
 }
 
 function who(item: ChatFileItem, me: string): string {
-  return `<span class="fx-who">${item.from === "mika" ? mikaAvatar("xs") : me}${item.from === "mika" ? "Mika" : "Toi"}</span>`;
+  return `<span class="fx-who">${item.from === "mika" ? mikaAvatar("xs") : me}${item.from === "mika" ? tr("Mika") : tr("Toi")}</span>`;
 }
 
 function rowsMarkup(items: readonly ChatFileItem[], me: string, now: number): string {
   const rows = items.map((item) => {
     const f = viewerFile(item);
     const when = dayAndClock(item.at, now);
-    const sub = item.available ? typeLabel(item.name, item.sorte, item.mime) : `plus disponible · ${reasonWords(item.reason)}`;
+    const sub = item.available ? typeLabel(item.name, item.sorte, item.mime) : tr`plus disponible · ${reasonWords(item.reason)}`;
     const acts = item.available
-      ? `<button class="btn icon ghost xs" type="button" data-fx-open="${h(item.key)}" title="Aperçu" aria-label="Aperçu">${ico("eye", "sm")}</button>
-         <button class="btn icon ghost xs" type="button" data-fx-save="${h(item.key)}" title="Enregistrer" aria-label="Enregistrer">${ico("download", "sm")}</button>`
+      ? `<button class="btn icon ghost xs" type="button" data-fx-open="${h(item.key)}" title="${tr`Aperçu`}" aria-label="${tr`Aperçu`}">${ico("eye", "sm")}</button>
+         <button class="btn icon ghost xs" type="button" data-fx-save="${h(item.key)}" title="${tr`Enregistrer`}" aria-label="${tr`Enregistrer`}">${ico("download", "sm")}</button>`
       : "";
     return `<tr class="${item.available ? "" : "gone"}"${item.available ? ` data-fx-open="${h(item.key)}"` : ""}>
-      <td><span class="fx-name">${tile(f)}<span><b title="${h(item.name)}">${h(item.name)}</b><small>${h(sub)}<span class="fx-m"> · ${item.from === "mika" ? "Mika" : "Toi"} · ${h(when)}</span></small></span></span></td>
+      <td><span class="fx-name">${tile(f)}<span><b title="${h(item.name)}">${h(item.name)}</b><small>${h(sub)}<span class="fx-m"> · ${item.from === "mika" ? tr("Mika") : tr("Toi")} · ${h(when)}</span></small></span></span></td>
       <td class="fx-c-de">${who(item, me)}</td><td class="fx-c-quand">${h(when)}</td><td class="fx-c-taille">${h(sizeLabel(item.size || undefined))}</td>
-      <td class="actions">${acts}<button class="btn icon ghost xs" type="button" data-fx-msg="${h(item.key)}" title="Voir le message" aria-label="Voir le message">${ico("chat", "sm")}</button></td></tr>`;
+      <td class="actions">${acts}<button class="btn icon ghost xs" type="button" data-fx-msg="${h(item.key)}" title="${tr`Voir le message`}" aria-label="${tr`Voir le message`}">${ico("chat", "sm")}</button></td></tr>`;
   });
-  return `<table class="tbl fx-tbl"><thead><tr><th>Fichier</th><th class="fx-c-de">De</th><th class="fx-c-quand">Quand</th><th class="fx-c-taille">Taille</th><th></th></tr></thead>
+  return `<table class="tbl fx-tbl"><thead><tr><th>${tr`Fichier`}</th><th class="fx-c-de">${tr`De`}</th><th class="fx-c-quand">${tr`Quand`}</th><th class="fx-c-taille">${tr`Taille`}</th><th></th></tr></thead>
     <tbody>${rows.join("")}</tbody></table>`;
 }
 
@@ -94,38 +95,38 @@ function gridMarkup(items: readonly ChatFileItem[], now: number): string {
         ? `<span class="fx-thumb" data-thumb><img data-file="${h(f.src)}" alt=""></span>`
         : `<span class="fx-thumb">${tile({ ...f, src: undefined }, "lg")}</span>`;
       return `<button class="fx-card${item.available ? "" : " gone"}" type="button"${item.available ? ` data-fx-open="${h(item.key)}"` : " disabled"} title="${h(item.name)}">
-        ${thumb}<b>${h(item.name)}</b><small>${item.available ? `${item.from === "mika" ? "Mika" : "Toi"} · ${h(dayAndClock(item.at, now))}` : "plus disponible"}</small></button>`;
+        ${thumb}<b>${h(item.name)}</b><small>${item.available ? `${item.from === "mika" ? tr("Mika") : tr("Toi")} · ${h(dayAndClock(item.at, now))}` : tr("plus disponible")}</small></button>`;
     })
     .join("")}</div>`;
 }
 
 function kindsMarkup(page: ChatFilesPage | null, state: PanelState): string {
   const count = (v: FileSort | ""): string => (page ? `<span class="cnt">${page.counts[v] ?? 0}</span>` : "");
-  return [["", "Tout"] as const, ...FILE_SORTS.map((s) => [s, SORT_LABELS[s]] as const)]
+  return [["", tr("Tout")] as const, ...FILE_SORTS.map((s) => [s, SORT_LABELS[s]] as const)]
     .map(([v, label]) => `<button class="fx-kind" type="button" data-fx-sorte="${v}" aria-pressed="${state.sorte === v}">${label}${count(v)}</button>`)
     .join("");
 }
 
 function barMarkup(state: PanelState, grid: boolean): string {
-  const de = ([["", "Tous"], ["toi", "Toi"], ["mika", "Mika"]] as const)
+  const de = ([["", tr("Tous")], ["toi", tr("Toi")], ["mika", tr("Mika")]] as const)
     .map(([v, l]) => `<button type="button" data-fx-de="${v}" aria-pressed="${state.de === v}">${l}</button>`)
     .join("");
   return `<div class="fx-bar">
-    <label class="search fx-search">${ico("search", "sm")}<input type="search" data-fx-q maxlength="${CHAT_FILES_LIMITS.q}" placeholder="Chercher un fichier par son nom" value="${h(state.q)}" aria-label="Chercher un fichier"></label>
-    <div class="seg" role="group" aria-label="Envoyé par">${de}</div>
-    <div class="seg" role="group" aria-label="Affichage"><button type="button" data-fx-grid="0" aria-pressed="${!grid}" title="En liste" aria-label="En liste">${ico("menu", "sm")}</button><button type="button" data-fx-grid="1" aria-pressed="${grid}" title="En vignettes" aria-label="En vignettes">${ico("image", "sm")}</button></div></div>
+    <label class="search fx-search">${ico("search", "sm")}<input type="search" data-fx-q maxlength="${CHAT_FILES_LIMITS.q}" placeholder="${tr`Chercher un fichier par son nom`}" value="${h(state.q)}" aria-label="${tr`Chercher un fichier`}"></label>
+    <div class="seg" role="group" aria-label="${tr`Envoyé par`}">${de}</div>
+    <div class="seg" role="group" aria-label="${tr`Affichage`}"><button type="button" data-fx-grid="0" aria-pressed="${!grid}" title="${tr`En liste`}" aria-label="${tr`En liste`}">${ico("menu", "sm")}</button><button type="button" data-fx-grid="1" aria-pressed="${grid}" title="${tr`En vignettes`}" aria-label="${tr`En vignettes`}">${ico("image", "sm")}</button></div></div>
     <div class="fx-kinds" data-fx-kinds></div>`;
 }
 
 function pagerMarkup(page: ChatFilesPage, filtered: boolean): string {
   const first = page.total ? (page.page - 1) * page.per + 1 : 0;
   const last = first ? first + page.items.length - 1 : 0;
-  const shown = page.total ? `${first}–${last} sur ${page.total}` : "aucun fichier";
-  const gone = page.unavailable && !filtered ? ` · dont ${page.unavailable} retiré${page.unavailable > 1 ? "s" : ""}` : "";
+  const shown = page.total ? tr`${first}–${last} sur ${page.total}` : tr("aucun fichier");
+  const gone = page.unavailable && !filtered ? tr` · dont ${page.unavailable} retiré${many(page.unavailable) ? "s" : ""}` : "";
   return `<div class="fx-pager"><span class="muted small">${shown}${gone}</span><span class="grow"></span>
-    <button class="btn icon ghost sm" type="button" data-fx-page="-1" title="Page précédente" aria-label="Page précédente"${page.page <= 1 ? " disabled" : ""}>${ico("chev-left")}</button>
+    <button class="btn icon ghost sm" type="button" data-fx-page="-1" title="${tr`Page précédente`}" aria-label="${tr`Page précédente`}"${page.page <= 1 ? " disabled" : ""}>${ico("chev-left")}</button>
     <span class="small">${page.page} / ${page.pages}</span>
-    <button class="btn icon ghost sm" type="button" data-fx-page="1" title="Page suivante" aria-label="Page suivante"${page.page >= page.pages ? " disabled" : ""}>${ico("chev-right")}</button></div>`;
+    <button class="btn icon ghost sm" type="button" data-fx-page="1" title="${tr`Page suivante`}" aria-label="${tr`Page suivante`}"${page.page >= page.pages ? " disabled" : ""}>${ico("chev-right")}</button></div>`;
 }
 
 export function openFilesPanel(host: PanelHost): void {
@@ -136,7 +137,7 @@ export function openFilesPanel(host: PanelHost): void {
   let token = 0;
   let pause: number | null = null;
 
-  const el = openModal({ title: "Les fichiers de la conversation", size: "wide", body: `${barMarkup(state, grid)}<div class="fx-content" data-fx-content></div>` });
+  const el = openModal({ title: tr("Les fichiers de la conversation"), size: "wide", body: `${barMarkup(state, grid)}<div class="fx-content" data-fx-content></div>` });
   el.classList.add("fx-panel");
   const content = $<HTMLElement>("[data-fx-content]", el)!;
   const kinds = $<HTMLElement>("[data-fx-kinds]", el)!;
@@ -154,8 +155,8 @@ export function openFilesPanel(host: PanelHost): void {
     const list = current.items.length
       ? grid ? gridMarkup(current.items, now) : rowsMarkup(current.items, host.me, now)
       : filtered()
-        ? `<div class="empty">${ico("search")}<b>Aucun fichier ne correspond</b><p>Essaie un autre mot, ou retire un filtre.</p><button class="btn sm" type="button" data-fx-reset>Tout montrer</button></div>`
-        : `<div class="empty">${ico("clip")}<b>Aucun fichier dans cette conversation</b><p>Ce que vous vous envoyez se retrouve ici, tant que c'est gardé.</p></div>`;
+        ? `<div class="empty">${ico("search")}<b>${tr`Aucun fichier ne correspond`}</b><p>${tr`Essaie un autre mot, ou retire un filtre.`}</p><button class="btn sm" type="button" data-fx-reset>${tr`Tout montrer`}</button></div>`
+        : `<div class="empty">${ico("clip")}<b>${tr`Aucun fichier dans cette conversation`}</b><p>${tr`Ce que vous vous envoyez se retrouve ici, tant que c'est gardé.`}</p></div>`;
     content.innerHTML = `<div class="fx-list" data-fx-list>${list}</div>${current.total ? pagerMarkup(current, filtered()) : ""}`;
     host.blobs.fill(content);
   };
@@ -163,7 +164,7 @@ export function openFilesPanel(host: PanelHost): void {
   const reload = async (): Promise<void> => {
     const mine = ++token;
     remember();
-    if (!current) content.innerHTML = `<div class="fx-list"><div class="empty"><i class="spin"></i><p>Chargement…</p></div></div>`;
+    if (!current) content.innerHTML = `<div class="fx-list"><div class="empty"><i class="spin"></i><p>${tr`Chargement…`}</p></div></div>`;
     try {
       const got = await chatFiles({ q: state.q.trim(), sorte: state.sorte, de: state.de, fil: state.strand, page: state.page, par: PER_PAGE });
       if (mine !== token || !el.isConnected) return;
@@ -174,7 +175,7 @@ export function openFilesPanel(host: PanelHost): void {
     } catch (err) {
       if (mine !== token || !el.isConnected) return;
       kinds.innerHTML = kindsMarkup(null, state);
-      content.innerHTML = `<div class="fx-list"><div class="empty">${ico("alert")}<b>Les fichiers n'ont pas pu être lus</b><p>${h(err instanceof Error ? err.message : "")}</p><button class="btn sm" type="button" data-fx-retry>Réessayer</button></div></div>`;
+      content.innerHTML = `<div class="fx-list"><div class="empty">${ico("alert")}<b>${tr`Les fichiers n'ont pas pu être lus`}</b><p>${h(err instanceof Error ? err.message : "")}</p><button class="btn sm" type="button" data-fx-retry>${tr`Réessayer`}</button></div></div>`;
     }
   };
 
@@ -272,7 +273,7 @@ export function openFilesPanel(host: PanelHost): void {
     host.blobs
       .load(item.url)
       .then((blob) => saveBlob(blob, item.name))
-      .catch((err: unknown) => toast(err instanceof Error ? err.message : "Le fichier n'a pas pu être lu.", { ico: "alert" }));
+      .catch((err: unknown) => toast(err instanceof Error ? err.message : tr("Le fichier n'a pas pu être lu."), { ico: "alert" }));
   });
   on(el, "[data-fx-open]", "click", (e, b) => {
     if ((e.target as HTMLElement).closest("[data-fx-save], [data-fx-msg]")) return;

@@ -6,6 +6,7 @@
  * fiche d'un lieu dans la route, les cuisines d'une liste, un itinéraire en GPX, les phrases qu'on prépare pour Mika,
  * le contrôle qui garde la main d'un dessin à l'autre, les icônes des catégories.
  */
+import { tr } from "../../lang/tr";
 import { AVOIDS, EVENT_REF, MODES, PLACE_REF, type Place, type Route, type Trip, type TripRoute, type TripStop, type TripValues } from "../../api/carte";
 import { meters, validPoint } from "../../map/mapgeo";
 import type { MapFocus } from "../../map/scene";
@@ -78,7 +79,7 @@ export function movedWords(trip: Trip, stopId: string): string {
   const day = trip.days.find((d) => d.stops.some((s) => s.id === stopId));
   if (!day) return "";
   const at = day.stops.findIndex((s) => s.id === stopId);
-  return `${day.stops[at].name || "L'arrêt"} : jour ${day.n}, arrêt ${at + 1} sur ${day.stops.length}.`;
+  return tr`${day.stops[at].name || tr("L'arrêt")} : jour ${day.n}, arrêt ${at + 1} sur ${day.stops.length}.`;
 }
 
 /** Combien de ses arrêts ont des coordonnées : sous deux, un voyage n'a pas de trajet. */
@@ -245,9 +246,9 @@ export const NEARBY_M = 20_000;
  * zone ». `near` : la recherche est partie de ta position (inconnue, elle cherche dans la zone de la carte).
  */
 export function searchReach(near: boolean, places: readonly Pick<Place, "distance_m">[]): string {
-  if (!near) return "dans cette zone";
+  if (!near) return tr("dans cette zone");
   const far = Math.max(0, ...places.map((p) => (typeof p.distance_m === "number" && Number.isFinite(p.distance_m) ? p.distance_m : 0)));
-  return far <= NEARBY_M ? "autour de ta position" : `les plus proches que l'index connaisse · jusqu'à ${km(far)}`;
+  return far <= NEARBY_M ? tr("autour de ta position") : tr`les plus proches que l'index connaisse · jusqu'à ${km(far)}`;
 }
 
 // ── Une ville qu'on nomme, un lieu qu'on montre (ADR 0337) ───────────
@@ -393,10 +394,10 @@ export function crossOrigin(before: string, now: string): Origin | null {
   const place = (item: string) => item.startsWith("lieu-") && PLACE_REF.test(item.slice(5));
   const event = (item: string) => EVENT_REF.test(item);
   if (fromTab === "explorer" && place(fromItem) && toTab === "evenements" && event(toItem)) {
-    return { href: `#carte/explorer/${lieuItem(encodeURIComponent(fromItem.slice(5)))}`, label: "Retour au lieu" };
+    return { href: `#carte/explorer/${lieuItem(encodeURIComponent(fromItem.slice(5)))}`, label: tr("Retour au lieu") };
   }
   if (fromTab === "evenements" && event(fromItem) && toTab === "explorer" && place(toItem)) {
-    return { href: `#carte/evenements/${encodeURIComponent(fromItem)}`, label: "Retour à l'événement" };
+    return { href: `#carte/evenements/${encodeURIComponent(fromItem)}`, label: tr("Retour à l'événement") };
   }
   return null;
 }
@@ -446,18 +447,18 @@ export function categoryIcon(category: string): IconName {
 /** « En parler à Mika » : la phrase qu'on lui prépare, qu'on complète avant de l'envoyer. */
 export function askAboutPlace(p: Pick<Place, "name" | "kind_fr" | "town">): string {
   const what = [p.kind_fr, p.town].filter(Boolean).join(", ");
-  return `Tu connais « ${p.name} »${what ? ` (${what})` : ""} ? `;
+  return tr`Tu connais « ${p.name} »${what ? ` (${what})` : ""} ? `;
 }
 
 /** « Demander à Mika », d'un voyage. */
 export function askAboutTrip(t: Pick<Trip, "title">): string {
-  return `Tu peux m'aider à préparer notre voyage « ${t.title} » ? `;
+  return tr`Tu peux m'aider à préparer notre voyage « ${t.title} » ? `;
 }
 
 /** « Envoyer à Mika », d'un itinéraire. */
 export function askAboutRoute(names: readonly string[], route: Pick<Route, "distance_m" | "duration_s"> | null, mode: string): string {
   const facts = route ? ` (${[duration(route.duration_s), km(route.distance_m)].filter(Boolean).join(", ")} ${modeWords(mode)})` : "";
-  return `Regarde ce trajet : ${names.join(" → ")}${facts}. `;
+  return tr`Regarde ce trajet : ${names.join(" → ")}${facts}. `;
 }
 
 // ── Le GPX d'un itinéraire ───────────────────────────────────────────

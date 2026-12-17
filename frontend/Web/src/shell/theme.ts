@@ -3,10 +3,12 @@
  * même clé), puis ici : le bouton de la barre du haut fait le tour des trois, le menu du compte les propose.
  */
 
+import { tr } from "../lang/tr";
+
 export type ThemeChoice = "system" | "light" | "dark";
 
 export const THEME_KEY = "mika-theme";
-export const THEME_LABELS: Record<ThemeChoice, string> = { system: "Système", light: "Clair", dark: "Sombre" };
+export const THEME_LABELS: Record<ThemeChoice, string> = { system: tr("Système"), light: tr("Clair"), dark: tr("Sombre") };
 const ORDER: readonly ThemeChoice[] = ["system", "light", "dark"];
 
 export function isThemeChoice(value: unknown): value is ThemeChoice {

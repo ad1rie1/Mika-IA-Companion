@@ -15,6 +15,7 @@
  * brut : rien ici ne les interprète, et la carte les pose en `textContent`.
  */
 
+import { locale, many, tr } from "../lang/tr";
 import type { ToolMessage, ToolUse } from "../types";
 import { strandOf } from "./strands";
 
@@ -136,7 +137,7 @@ export function toolFrame(raw: unknown): ToolFrame | null {
     case "end": {
       const callId = text(r.call_id, MAX_ID_CHARS);
       if (!callId) return null;
-      const name = text(r.name, MAX_NAME_CHARS).trim() || "outil";
+      const name = text(r.name, MAX_NAME_CHARS).trim() || tr("outil");
       const args = text(r.args, MAX_DETAIL_CHARS);
       if (r.phase === "start") return { ...base, phase: "start", callId, name, args };
       const duration = r.duration_ms;
@@ -347,14 +348,14 @@ export function durationLabel(ms: number): string {
   if (!Number.isFinite(ms) || ms < 0) return "";
   if (ms < 1000) return `${Math.round(ms)} ms`;
   const s = ms / 1000;
-  if (s < 10) return `${s.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} s`;
+  if (s < 10) return `${s.toLocaleString(locale(), { maximumFractionDigits: 1 })} s`;
   if (s < 60) return `${Math.round(s)} s`;
   const whole = Math.round(s);
   return `${Math.floor(whole / 60)} min ${String(whole % 60).padStart(2, "0")} s`;
 }
 
-function count(n: number, one: string, many: string): string {
-  return n === 0 ? `aucun ${one}` : `${n} ${n > 1 ? many : one}`;
+function count(n: number, one: string, several: string): string {
+  return n === 0 ? tr`aucun ${one}` : `${n} ${many(n) ? several : one}`;
 }
 
 /** Le temps qu'a duré le travail, de la première trame au dernier `done` (ou à la dernière trame). */
@@ -367,9 +368,9 @@ export function cardDurationMs(card: WorkCard): number | null {
 /** Le résumé d'une carte repliée : « 4 outils · 3,2 s », les échecs dits s'il y en a. */
 export function cardSummary(card: WorkCard): string {
   const tools = toolSteps(card);
-  const parts = [count(tools.length, "outil", "outils")];
+  const parts = [count(tools.length, tr("outil"), tr("outils"))];
   const failed = tools.filter((t) => t.status === "failed").length;
-  if (failed) parts.push(count(failed, "échec", "échecs"));
+  if (failed) parts.push(count(failed, tr("échec"), tr("échecs")));
   const ms = cardDurationMs(card);
   if (ms !== null) parts.push(durationLabel(ms));
   return parts.join(" · ");
@@ -378,23 +379,23 @@ export function cardSummary(card: WorkCard): string {
 /** Ce que dit l'en-tête d'une carte qui travaille encore. */
 export function runningLabel(card: WorkCard): string {
   const n = toolSteps(card).length;
-  return n ? `Au travail… · ${count(n, "outil", "outils")}` : "Au travail…";
+  return n ? tr`Au travail… · ${count(n, tr("outil"), tr("outils"))}` : tr("Au travail…");
 }
 
 const OUTCOMES: Record<string, string> = {
-  failed: "le travail a échoué",
-  timeout: "délai dépassé",
-  abstained: "elle a choisi de ne pas répondre",
-  superseded: "remplacé par une nouvelle réponse",
-  preempted: "interrompu par un message plus récent",
-  cancelled: "annulé",
-  interrupted: "interrompu",
+  failed: tr("le travail a échoué"),
+  timeout: tr("délai dépassé"),
+  abstained: tr("elle a choisi de ne pas répondre"),
+  superseded: tr("remplacé par une nouvelle réponse"),
+  preempted: tr("interrompu par un message plus récent"),
+  cancelled: tr("annulé"),
+  interrupted: tr("interrompu"),
 };
 
 /** L'issue d'un épisode fini autrement que par sa réponse, en français (`""` pour `done`). */
 export function outcomeLabel(outcome: string): string {
   if (!outcome || outcome === "done") return "";
-  return OUTCOMES[outcome] ?? `fini : ${outcome}`;
+  return OUTCOMES[outcome] ?? tr`fini : ${outcome}`;
 }
 
 /**
@@ -449,7 +450,7 @@ export function sameToolUses(a: readonly ToolUse[] | undefined, b: readonly Tool
 /** La ligne discrète sous une réponse pro relue : « outils : email_search ✓ · email_read ✗ » (`""` sans outil). */
 export function toolsLine(tools: readonly ToolUse[] | undefined): string {
   if (!tools?.length) return "";
-  return `outils : ${tools.map((t) => `${t.name} ${t.ok ? "✓" : "✗"}`).join(" · ")}`;
+  return tr`outils : ${tools.map((t) => `${t.name} ${t.ok ? "✓" : "✗"}`).join(" · ")}`;
 }
 
 // ── Où poser les cartes dans le fil ───────────────────────────────────

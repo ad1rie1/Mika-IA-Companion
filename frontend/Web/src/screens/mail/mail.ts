@@ -5,6 +5,7 @@
  * `backend/docs/protocole-moi.md` § 3 ; le rendu : `markup.ts`. Rien ne se relit à intervalles : le direct dit ce
  * qui a changé (ADR 0308, § 2 bis ; ce qu'il fait relire : `live.ts`), et l'écran au second plan se relit à son retour.
  */
+import { many, tr } from "../../lang/tr";
 import {
   editDraft,
   fetchBoxes,
@@ -144,7 +145,7 @@ export class MailScreen {
   private draftsLoaded = false;
 
   /** Ses correspondants sont dans l'écran Contacts (ADR 0298) : `#mail/contacts` y mène (`legacyContactsHash`). */
-  private readonly tabs: ScreenTab[] = [{ id: "messages", title: "Messages" }];
+  private readonly tabs: ScreenTab[] = [{ id: "messages", title: tr("Messages") }];
 
   // ses boîtes
   private boxes: MailBox[] = [];
@@ -221,7 +222,7 @@ export class MailScreen {
   screen(): ScreenDef {
     return {
       id: "mail",
-      title: "Mail",
+      title: tr("Mail"),
       icon: "mail",
       tabs: this.tabs,
       actions: () => this.actions(),
@@ -276,7 +277,7 @@ export class MailScreen {
 
   private actions(): string {
     if (!this.writable().length) return "";
-    return `<button class="btn primary" type="button" data-nouveau>${ico("plus", "sm")}<span class="lbl">Nouveau message</span></button>`;
+    return `<button class="btn primary" type="button" data-nouveau>${ico("plus", "sm")}<span class="lbl">${tr`Nouveau message`}</span></button>`;
   }
 
   private render(body: HTMLElement, ctx: ScreenContext): void {
@@ -390,11 +391,11 @@ export class MailScreen {
     this.captureReply();
     const r = this.reply;
     if (r && (r.sending || r.body.trim() || r.files.length)) {
-      toast("Ce mail n'est plus là : il a été rangé ou supprimé ailleurs. Ta réponse ne pourra pas partir ; copie-la si tu veux la garder.", { ico: "alert", duration: 8000 });
+      toast(tr("Ce mail n'est plus là : il a été rangé ou supprimé ailleurs. Ta réponse ne pourra pas partir ; copie-la si tu veux la garder."), { ico: "alert", duration: 8000 });
       return;
     }
     this.closeReader();
-    toast("Ce mail n'est plus là : il a été rangé ou supprimé ailleurs.", { ico: "alert" });
+    toast(tr("Ce mail n'est plus là : il a été rangé ou supprimé ailleurs."), { ico: "alert" });
   }
 
   // ── Charger ────────────────────────────────────────────────────────
@@ -698,9 +699,9 @@ export class MailScreen {
   }
 
   private placeholder(): string {
-    if (this.view.kind === "drafts") return "Chercher dans ses brouillons…";
-    if (this.view.kind === "sent") return "Chercher dans ce qui est parti…";
-    return "Chercher dans tes mails : des mots, un expéditeur…";
+    if (this.view.kind === "drafts") return tr("Chercher dans ses brouillons…");
+    if (this.view.kind === "sent") return tr("Chercher dans ce qui est parti…");
+    return tr("Chercher dans tes mails : des mots, un expéditeur…");
   }
 
   private paintListPane(): void {
@@ -740,38 +741,38 @@ export class MailScreen {
 
   private rowsMarkup(): string {
     const v = this.view;
-    if (!this.plugged) return emptyList("mail", "Le courrier n'est pas branché", "Ce serveur n'a pas de courrier.");
+    if (!this.plugged) return emptyList("mail", tr("Le courrier n'est pas branché"), tr("Ce serveur n'a pas de courrier."));
     if (this.listError) {
-      return `<div class="empty">${ico("alert")}<b>La liste n'a pas pu se charger</b><p>${h(this.listError)}</p><button class="btn sm" type="button" data-recharger>${ico("refresh", "sm")}Réessayer</button></div>`;
+      return `<div class="empty">${ico("alert")}<b>${tr`La liste n'a pas pu se charger`}</b><p>${h(this.listError)}</p><button class="btn sm" type="button" data-recharger>${ico("refresh", "sm")}${tr`Réessayer`}</button></div>`;
     }
     const rv = this.rowView();
     if (v.kind === "drafts") {
       const list = this.visibleDrafts();
-      if (!list.length && !this.draftsLoaded) return emptyList("refresh", "Chargement…", "Ses brouillons se lisent.");
+      if (!list.length && !this.draftsLoaded) return emptyList("refresh", tr("Chargement…"), tr("Ses brouillons se lisent."));
       if (!list.length) {
         return this.q
-          ? emptyList("search", "Rien trouvé", `Aucun de ses brouillons ne contient « ${this.q} ».`)
-          : emptyList("pen", "Aucun brouillon d'elle", "Ce qu'elle prépare pour toi arrive ici : tu le relis, tu le retouches, tu l'envoies.");
+          ? emptyList("search", tr("Rien trouvé"), tr`Aucun de ses brouillons ne contient « ${this.q} ».`)
+          : emptyList("pen", tr("Aucun brouillon d'elle"), tr("Ce qu'elle prépare pour toi arrive ici : tu le relis, tu le retouches, tu l'envoies."));
       }
       const waiting = list.filter((d) => d.state === "attend");
       const decided = list.filter((d) => d.state !== "attend");
-      return `${waiting.map((d) => draftRow(d, rv)).join("")}${decided.length ? `<div class="group-label">Décidés<span class="cnt">${decided.length}</span></div>${decided.map((d) => draftRow(d, rv)).join("")}` : ""}`;
+      return `${waiting.map((d) => draftRow(d, rv)).join("")}${decided.length ? `<div class="group-label">${tr`Décidés`}<span class="cnt">${decided.length}</span></div>${decided.map((d) => draftRow(d, rv)).join("")}` : ""}`;
     }
-    if (this.listLoading && !this.rows.length && !this.sentRows.length) return emptyList("refresh", "Chargement…", "Ses boîtes se lisent.");
+    if (this.listLoading && !this.rows.length && !this.sentRows.length) return emptyList("refresh", tr("Chargement…"), tr("Ses boîtes se lisent."));
     if (v.kind === "sent") {
       const list = this.visibleSent();
-      if (!list.length) return this.q ? emptyList("search", "Rien trouvé", `Rien de parti ne contient « ${this.q} ».`) : emptyList("send", "Rien n'est parti", "Ce qui part de tes boîtes, de toi ou d'elle, se retrouve ici.");
+      if (!list.length) return this.q ? emptyList("search", tr("Rien trouvé"), tr`Rien de parti ne contient « ${this.q} ».`) : emptyList("send", tr("Rien n'est parti"), tr("Ce qui part de tes boîtes, de toi ou d'elle, se retrouve ici."));
       return list.map((s) => sentRow(s, rv)).join("");
     }
     if (!this.rows.length) {
-      if (this.q) return emptyList("search", "Rien trouvé", `Aucun mail ne contient « ${this.q} ».`);
+      if (this.q) return emptyList("search", tr("Rien trouvé"), tr`Aucun mail ne contient « ${this.q} ».`);
       if (v.kind === "folder") {
         const f = this.boxOf(v.box)?.folders.find((x) => x.name === v.folder);
-        if (f && !f.polled) return emptyList("folder", "Ce dossier n'est pas relevé", "Mika ne relève pas ce dossier : choisis-le dans Paramètres › Comptes mail pour qu'il arrive ici.");
+        if (f && !f.polled) return emptyList("folder", tr("Ce dossier n'est pas relevé"), tr("Mika ne relève pas ce dossier : choisis-le dans Paramètres › Comptes mail pour qu'il arrive ici."));
       }
-      if (v.kind === "needs_reply") return emptyList("reply", "Rien n'attend de réponse", "Les mails qu'elle juge appeler une réponse arrivent ici, tant qu'ils ne sont pas lus.");
-      if (v.kind === "flagged") return emptyList("star", "Aucun mail suivi", "Suis un mail (l'étoile) pour le retrouver ici.");
-      return emptyList("inbox", "Rien ici", this.filter ? "Aucun mail pour ce filtre." : "Aucun mail dans ce dossier.");
+      if (v.kind === "needs_reply") return emptyList("reply", tr("Rien n'attend de réponse"), tr("Les mails qu'elle juge appeler une réponse arrivent ici, tant qu'ils ne sont pas lus."));
+      if (v.kind === "flagged") return emptyList("star", tr("Aucun mail suivi"), tr("Suis un mail (l'étoile) pour le retrouver ici."));
+      return emptyList("inbox", tr("Rien ici"), this.filter ? tr("Aucun mail pour ce filtre.") : tr("Aucun mail dans ce dossier."));
     }
     return this.rows.map((r) => mailRow(r, rv, this.capsOf(r.box).write)).join("");
   }
@@ -839,19 +840,19 @@ export class MailScreen {
 
   private readerMarkup(): string {
     const mobile = isMobile();
-    const back = mobile ? `<button class="btn sm ghost rd-back" type="button" data-retour>${ico("chev-left", "sm")}Retour</button>` : "";
+    const back = mobile ? `<button class="btn sm ghost rd-back" type="button" data-retour>${ico("chev-left", "sm")}${tr`Retour`}</button>` : "";
     if (this.open?.kind === "draft") {
       const id = this.open.id;
       const d = this.drafts.find((x) => x.id === id);
-      if (!d && !this.draftsLoaded) return `${back}${readerEmpty("pen", "Chargement…", "Ses brouillons se lisent.")}`;
-      if (!d) return `${back}${readerEmpty("pen", "Ce brouillon n'est plus là", "Il a peut-être été décidé ailleurs. Choisis-en un autre dans la liste.")}`;
+      if (!d && !this.draftsLoaded) return `${back}${readerEmpty("pen", tr("Chargement…"), tr("Ses brouillons se lisent."))}`;
+      if (!d) return `${back}${readerEmpty("pen", tr("Ce brouillon n'est plus là"), tr("Il a peut-être été décidé ailleurs. Choisis-en un autre dans la liste."))}`;
       const box = this.boxMap().get(d.box) ?? null;
       return `${back}${readerDraft(d, { now: Date.now(), box, caps: this.capsOf(d.box), mobile, sending: this.draftsSending.has(d.id) })}`;
     }
     if (this.open?.kind === "mail") {
-      if (this.mailError) return `${back}${readerEmpty("alert", "Ce mail ne s'ouvre pas", this.mailError)}`;
+      if (this.mailError) return `${back}${readerEmpty("alert", tr("Ce mail ne s'ouvre pas"), this.mailError)}`;
       const m = this.mail;
-      if (!m) return `${back}${readerEmpty("mail", "Chargement…", "Le mail s'ouvre.")}`;
+      if (!m) return `${back}${readerEmpty("mail", tr("Chargement…"), tr("Le mail s'ouvre."))}`;
       const bv = this.boxMap().get(m.box) ?? null;
       const c = this.capsOf(m.box);
       const draft = this.draftFor(m.ref) ?? (m.her?.draft ? this.drafts.find((d) => d.id === m.her!.draft && d.state === "attend") ?? null : null);
@@ -875,7 +876,7 @@ export class MailScreen {
         (part) => fileUrl(m.ref, part),
       );
     }
-    return readerEmpty("mail", "Choisis un mail", "Il s'ouvre ici, à côté de la liste.");
+    return readerEmpty("mail", tr("Choisis un mail"), tr("Il s'ouvre ici, à côté de la liste."));
   }
 
   /** Un mail HTML : son cadre à la hauteur de son contenu quand on peut la lire (même origine), sinon sa hauteur fixe.
@@ -916,8 +917,8 @@ export class MailScreen {
     if (!wrap || !frame.isConnected || this.mail?.ref !== m.ref) return;
     wrap.classList.remove("framed");
     wrap.removeAttribute("title");
-    wrap.innerHTML = textHtml(m.body) || '<p class="muted">(ce mail n\'a pas de texte)</p>';
-    wrap.insertAdjacentHTML("beforebegin", `<p class="small muted">${ico("info", "xs")} Sa mise en page n'a pas pu s'afficher : voici son texte.</p>`);
+    wrap.innerHTML = textHtml(m.body) || `<p class="muted">${tr`(ce mail n'a pas de texte)`}</p>`;
+    wrap.insertAdjacentHTML("beforebegin", `<p class="small muted">${ico("info", "xs")} ${tr`Sa mise en page n'a pas pu s'afficher : voici son texte.`}</p>`);
   }
 
   /** Un lien `mailto:` du mail ouvre ta fenêtre d'écriture ici, ses destinataires posés — si une de tes boîtes peut
@@ -1069,7 +1070,7 @@ export class MailScreen {
     const head = $("[data-rd-tags]", this.body!);
     if (head) {
       const star = $(".tag.accent", head);
-      if (m.flagged && !star) head.insertAdjacentHTML("beforeend", '<span class="tag accent">★ suivi</span>');
+      if (m.flagged && !star) head.insertAdjacentHTML("beforeend", `<span class="tag accent">${tr`★ suivi`}</span>`);
       if (!m.flagged) star?.remove();
     }
   }
@@ -1133,7 +1134,7 @@ export class MailScreen {
       body: d.body,
       quote: d.quote,
       fromDraft: d.id,
-      filled: "Son brouillon, repris ici",
+      filled: tr("Son brouillon, repris ici"),
       sending: false,
       error: "",
       typed: before?.typed ?? { to: "", cc: "", bcc: "" },
@@ -1156,9 +1157,9 @@ export class MailScreen {
         const d = this.drafts.find((x) => x.id === got.draft);
         if (d && c.write && this.mail?.ref === m.ref) {
           this.takeDraft(d);
-          toast("Son brouillon est repris dans ta réponse : relis-le avant d'envoyer.", { mika: true });
+          toast(tr("Son brouillon est repris dans ta réponse : relis-le avant d'envoyer."), { mika: true });
         } else {
-          toast(c.write ? got.message : `${got.message} Il attend l'accord de ${this.boxOf(m.box)?.owner_name || "son propriétaire"}.`, { mika: true });
+          toast(c.write ? got.message : tr`${got.message} Il attend l'accord de ${this.boxOf(m.box)?.owner_name || tr("son propriétaire")}.`, { mika: true });
           this.paintReader();
         }
         return;
@@ -1167,7 +1168,7 @@ export class MailScreen {
       this.asked.set(m.ref, now);
       // elle s'y met tout de suite (ADR 0306) : sa ligne paraît sans attendre que le direct dise son étape (ADR 0308)
       m.work ??= { step: "waiting", label: "", since: now, started: now };
-      toast(got.message && got.message !== "Elle y travaille déjà." ? "Demandé : elle s'y met tout de suite ; sa réponse arrivera ici." : got.message, { mika: true });
+      toast(got.message && got.message !== "Elle y travaille déjà." ? tr("Demandé : elle s'y met tout de suite ; sa réponse arrivera ici.") : got.message, { mika: true });
       this.paintReader();
     } catch (err) {
       toast(errorText(err), { ico: "alert" });
@@ -1195,7 +1196,7 @@ export class MailScreen {
       if (!here() || !this.mail) return;
       this.asked.delete(ref);
       this.mail.work = null;
-      if (waited) toast("Sa réponse est arrivée : elle t'attend ici.", { mika: true });
+      if (waited) toast(tr("Sa réponse est arrivée : elle t'attend ici."), { mika: true });
       this.paintReader(true);
       return;
     }
@@ -1237,17 +1238,17 @@ export class MailScreen {
       r.error = text;
       this.paintReader();
     };
-    if (!answerable(m)) return fail("On ne répond pas à un mail parti de ta boîte : transfère-le.");
+    if (!answerable(m)) return fail(tr("On ne répond pas à un mail parti de ta boîte : transfère-le."));
     // les puces, et ce qui est tapé à côté : une adresse part avec elles, une entrée qui n'en est pas une se dit
     const typed = { to: splitAddresses(r.typed.to), cc: splitAddresses(r.typed.cc), bcc: splitAddresses(r.typed.bcc) };
     const bad = [...typed.to.bad, ...typed.cc.bad, ...typed.bcc.bad];
-    if (bad.length) return fail(`${notAnAddress(bad)} Corrige-la ou retire-la.`);
+    if (bad.length) return fail(tr`${notAnAddress(bad)} Corrige-la ou retire-la.`);
     const to = uniquePeople([...r.to, ...typed.to.people]);
     const cc = uniquePeople([...r.cc, ...typed.cc.people]);
     const bcc = uniquePeople([...r.bcc, ...typed.bcc.people]);
-    if (!to.length) return fail("À qui ? Ajoute au moins un destinataire.");
-    if (!r.body.trim()) return fail("Ta réponse est vide.");
-    if (toFill(r.subject, r.body)) return fail("Il reste des passages [À COMPLÉTER] à remplir.");
+    if (!to.length) return fail(tr("À qui ? Ajoute au moins un destinataire."));
+    if (!r.body.trim()) return fail(tr("Ta réponse est vide."));
+    if (toFill(r.subject, r.body)) return fail(tr("Il reste des passages [À COMPLÉTER] à remplir."));
     const fits = outgoingText({ to, cc, bcc, subject: r.subject, body: r.body });
     if (!fits.mail) return fail(fits.problem);
     r.sending = true;
@@ -1282,8 +1283,8 @@ export class MailScreen {
       else if (!this.parked.has(ref)) this.parked.set(ref, r);
       toast(
         shown
-          ? `Ta réponse n'est pas partie : ${r.error}`
-          : `Ta réponse à « ${m.subject || "(sans objet)"} » n'est pas partie : ${r.error} Elle t'attend dans ce mail.`,
+          ? tr`Ta réponse n'est pas partie : ${r.error}`
+          : tr`Ta réponse à « ${m.subject || tr("(sans objet)")} » n'est pas partie : ${r.error} Elle t'attend dans ce mail.`,
         { ico: "alert", duration: 6000 },
       );
     }
@@ -1303,7 +1304,7 @@ export class MailScreen {
     if (changed) await editDraft(id, mail);
     const now = (await fetchDrafts()).find((x) => x.id === id);
     if (!now?.preview || now.state !== "attend") throw new Error(draftNotWaiting(now?.state ?? ""));
-    if (now.preview.blocked) throw new Error(`Il ne peut pas partir tel quel : ${now.preview.blocked}.`);
+    if (now.preview.blocked) throw new Error(tr`Il ne peut pas partir tel quel : ${now.preview.blocked}.`);
     return sendDraft(id, now.preview.digest, nonce);
   }
 
@@ -1331,13 +1332,13 @@ export class MailScreen {
   private newMail(to: Person[] = [], more: { cc?: Person[]; subject?: string; body?: string } = {}): void {
     const boxes = this.writable();
     if (!boxes.length) {
-      toast("Aucune de tes boîtes ne peut envoyer : sa connexion n'est pas prête (Paramètres › Comptes mail).", { ico: "alert" });
+      toast(tr("Aucune de tes boîtes ne peut envoyer : sa connexion n'est pas prête (Paramètres › Comptes mail)."), { ico: "alert" });
       return;
     }
     const views = boxViews(boxes, new Set());
     const open = this.mail && boxes.some((b) => b.key === this.mail!.box) ? this.mail.box : boxes[0].key;
     openCompose({
-      title: "Nouveau message",
+      title: tr("Nouveau message"),
       kind: "new",
       boxes: views,
       box: open,
@@ -1347,7 +1348,7 @@ export class MailScreen {
       body: more.body ?? "",
       attachments: 0,
       quote: null,
-      submitLabel: "Envoyer",
+      submitLabel: tr("Envoyer"),
       submit: async (v: ComposeValues) => {
         const done = await sendMail(v.box, v.mail, v.nonce, v.files);
         if (toFill(v.subject, v.body)) return done.message;
@@ -1360,7 +1361,7 @@ export class MailScreen {
   private forward(m: MailFull): void {
     const views = this.boxViewList();
     openCompose({
-      title: "Transférer",
+      title: tr("Transférer"),
       kind: "forward",
       boxes: views,
       box: m.box,
@@ -1372,7 +1373,7 @@ export class MailScreen {
       carried: m.attachments,
       quote: null,
       emptyBody: true,
-      submitLabel: "Transférer",
+      submitLabel: tr("Transférer"),
       submit: async (v) => {
         const done = await forwardMail(m.ref, { ...v.mail, attachments: v.pieces }, v.nonce, v.files);
         return done.message;
@@ -1413,7 +1414,7 @@ export class MailScreen {
     if (kind === "retoucher") {
       const views = this.boxViewList();
       openCompose({
-        title: "Retoucher son brouillon",
+        title: tr("Retoucher son brouillon"),
         kind: "edit",
         boxes: views,
         box: d.box,
@@ -1424,7 +1425,7 @@ export class MailScreen {
         attachments: 0,
         quote: d.in_reply_to ? d.quote : null,
         sender: draftSender(d),
-        submitLabel: "Enregistrer ta version",
+        submitLabel: tr("Enregistrer ta version"),
         submit: async (v) => {
           const done = await editDraft(d.id, { ...v.mail, quote: d.in_reply_to ? v.quote : false });
           await this.loadDrafts();
@@ -1435,13 +1436,13 @@ export class MailScreen {
     }
     if (kind === "refuser") {
       openAsk({
-        title: "Refuser son brouillon",
-        lede: `« ${d.subject} » ne partira pas ; elle le saura. Dis-lui pourquoi, si tu veux : elle en tiendra compte.`,
-        label: "Pourquoi (facultatif)",
-        placeholder: "« trop long », « je préfère répondre moi-même »…",
+        title: tr("Refuser son brouillon"),
+        lede: tr`« ${d.subject} » ne partira pas ; elle le saura. Dis-lui pourquoi, si tu veux : elle en tiendra compte.`,
+        label: tr("Pourquoi (facultatif)"),
+        placeholder: tr("« trop long », « je préfère répondre moi-même »…"),
         required: false,
         max: MAIL_LIMITS.note,
-        submitLabel: "Refuser",
+        submitLabel: tr("Refuser"),
         danger: true,
         submit: async (note) => {
           const done = await refuseDraft(d.id, note);
@@ -1454,13 +1455,13 @@ export class MailScreen {
     }
     if (kind === "reprendre") {
       openAsk({
-        title: "Lui demander de le reprendre",
-        lede: `Celui-ci est refusé ; elle en écrit un autre tout de suite, en tenant compte de ce que tu dis. Tu le reliras avant qu'il parte.`,
-        label: "Ce qu'il faut changer",
-        placeholder: "« plus court », « dis-lui oui pour jeudi »…",
+        title: tr("Lui demander de le reprendre"),
+        lede: tr`Celui-ci est refusé ; elle en écrit un autre tout de suite, en tenant compte de ce que tu dis. Tu le reliras avant qu'il parte.`,
+        label: tr("Ce qu'il faut changer"),
+        placeholder: tr("« plus court », « dis-lui oui pour jeudi »…"),
         required: true,
         max: MAIL_LIMITS.instruction,
-        submitLabel: "Lui demander",
+        submitLabel: tr("Lui demander"),
         mika: true,
         submit: async (instruction) => {
           const done = await redoDraft(d.id, instruction);
@@ -1732,7 +1733,7 @@ export class MailScreen {
       m.images.shown = shown;
       if (!shown) this.imagesOnce.delete(m.ref);
       this.paintReader();
-      toast(done.message || (shown ? "Ses images s'afficheront désormais pour cet expéditeur." : "Ses images resteront masquées."), { ico: "image" });
+      toast(done.message || (shown ? tr("Ses images s'afficheront désormais pour cet expéditeur.") : tr("Ses images resteront masquées.")), { ico: "image" });
     } catch (err) {
       toast(errorText(err), { ico: "alert" });
     }
@@ -1754,7 +1755,7 @@ export class MailScreen {
     }
     try {
       // ce que la relève apporte arrive par le direct (ADR 0308) : rien à relire d'ici
-      toast((await pollBox(key)).message || "Relève demandée.", { ico: "refresh" });
+      toast((await pollBox(key)).message || tr("Relève demandée."), { ico: "refresh" });
     } catch (err) {
       toast(errorText(err), { ico: "alert", duration: 4200 });
     }
@@ -1767,17 +1768,17 @@ export class MailScreen {
     const keys = new Set(found.map((r) => r?.box ?? ""));
     const box = keys.size === 1 ? this.boxOf([...keys][0]) : undefined;
     if (!box || !refs.length) {
-      toast("Choisis des mails d'une seule boîte : chacune a ses dossiers.", { ico: "alert" });
+      toast(tr("Choisis des mails d'une seule boîte : chacune a ses dossiers."), { ico: "alert" });
       return;
     }
     const here = new Set(found.map((r) => r?.folder ?? ""));
     const targets = moveTargets(box, here.size === 1 ? [...here][0] : "");
     if (!targets.length) {
-      toast("Cette boîte n'a pas d'autre dossier où les ranger.", { ico: "folder" });
+      toast(tr("Cette boîte n'a pas d'autre dossier où les ranger."), { ico: "folder" });
       return;
     }
     const items: MenuItem[] = [
-      { header: refs.length > 1 ? `Déplacer ${refs.length} mails vers` : "Déplacer vers" },
+      { header: many(refs.length) ? tr`Déplacer ${refs.length} mails vers` : tr("Déplacer vers") },
       ...targets.map((f): MenuItem => ({ label: f.label || f.name, icon: folderIcon(f), action: () => void this.gesture(refs, "move", false, f.name) })),
     ];
     openMenu(anchor, items, { align: "right" });
@@ -1791,16 +1792,16 @@ export class MailScreen {
       this.setView(v);
     };
     const items: MenuItem[] = [
-      { header: "Mika" },
-      { label: "Ses brouillons", icon: "pen", action: pick({ kind: "drafts", box: "" }) },
-      { label: "Réponse attendue", icon: "reply", action: pick({ kind: "needs_reply" }) },
-      { header: "Réceptions" },
-      { label: "Toutes les réceptions", icon: "inbox", action: pick({ kind: "inbox" }) },
-      { label: "Suivis", icon: "star", action: pick({ kind: "flagged" }) },
-      { label: "Envoyés", icon: "send", action: pick({ kind: "sent", box: "" }) },
+      { header: tr("Mika") },
+      { label: tr("Ses brouillons"), icon: "pen", action: pick({ kind: "drafts", box: "" }) },
+      { label: tr("Réponse attendue"), icon: "reply", action: pick({ kind: "needs_reply" }) },
+      { header: tr("Réceptions") },
+      { label: tr("Toutes les réceptions"), icon: "inbox", action: pick({ kind: "inbox" }) },
+      { label: tr("Suivis"), icon: "star", action: pick({ kind: "flagged" }) },
+      { label: tr("Envoyés"), icon: "send", action: pick({ kind: "sent", box: "" }) },
       ...views.map((b): MenuItem => {
         const inbox = inboxOf(b.box);
-        return { label: `${b.title} · Réception`, icon: b.box.level === "proprietaire" ? "mail" : "lock", action: pick({ kind: "folder", box: b.box.key, folder: inbox?.name ?? "INBOX" }) };
+        return { label: tr`${b.title} · Réception`, icon: b.box.level === "proprietaire" ? "mail" : "lock", action: pick({ kind: "folder", box: b.box.key, folder: inbox?.name ?? "INBOX" }) };
       }),
     ];
     openMenu(anchor, items, { align: "left" });
@@ -1812,14 +1813,14 @@ export class MailScreen {
     const now = Date.now();
     const boxes = this.boxMap();
     const out: PaletteEntry[] = this.rows.slice(0, 30).map((r) => ({
-      group: "Mails",
-      title: r.subject || "(sans objet)",
+      group: tr("Mails"),
+      title: r.subject || tr("(sans objet)"),
       sub: `${personName(r.from)} · ${boxes.get(r.box)?.title ?? r.box} · ${dayAndClock(r.date, now)}`,
       icon: "mail",
       route: mailHash(r.ref),
     }));
     for (const d of this.drafts.filter((x) => x.state === "attend")) {
-      out.push({ group: "Ses brouillons", title: d.subject || "(sans objet)", sub: `à ${d.to} · attend ton accord`, icon: "pen", route: draftHash(d.id) });
+      out.push({ group: tr("Ses brouillons"), title: d.subject || tr("(sans objet)"), sub: tr`à ${d.to} · attend ton accord`, icon: "pen", route: draftHash(d.id) });
     }
     return out;
   }

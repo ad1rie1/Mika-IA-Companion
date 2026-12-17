@@ -9,6 +9,7 @@
  *
  * MapLibre et la vue arrivent par `load.ts` : ce module n'en importe que les types.
  */
+import { tr } from "../lang/tr";
 import type { MapInfo } from "../api/carte";
 import { failureText } from "../shared/kit";
 import { isDark } from "../shell/theme";
@@ -40,12 +41,12 @@ export function liveWanted(info: MapInfo | null, scene: Scene, refused: boolean,
  * se lit pas (`error`), aucune de réglée, son refus ici (`failure`), sinon des lieux hors de sa zone.
  */
 export function planWhy(info: MapInfo | null, error: unknown, failure: LiveFailure | null): string {
-  if (!info) return error ? failureText(error) : "la carte du serveur se lit…";
-  if (!info.ready) return info.reason || "aucune carte n'est réglée sur ce serveur.";
-  if (failure === "tiles") return "ses tuiles ne se lisent pas sur ce serveur en ce moment.";
-  if (failure === "load") return "elle n'a pas pu se charger : recharge la page.";
-  if (failure === "webgl") return "elle ne se dessine pas dans ce navigateur.";
-  return "ces lieux sont hors de la zone qu'elle couvre.";
+  if (!info) return error ? failureText(error) : tr("la carte du serveur se lit…");
+  if (!info.ready) return info.reason || tr("aucune carte n'est réglée sur ce serveur.");
+  if (failure === "tiles") return tr("ses tuiles ne se lisent pas sur ce serveur en ce moment.");
+  if (failure === "load") return tr("elle n'a pas pu se charger : recharge la page.");
+  if (failure === "webgl") return tr("elle ne se dessine pas dans ce navigateur.");
+  return tr("ces lieux sont hors de la zone qu'elle couvre.");
 }
 
 /** Ce que la carte vivante demande à son écran. */

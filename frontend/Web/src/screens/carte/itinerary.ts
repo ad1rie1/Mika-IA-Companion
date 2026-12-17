@@ -4,6 +4,7 @@
  * évite, écrits par tes seuls gestes), le GPX et « En faire un voyage ». Son état et ses gestes sont à lui ; le cadre
  * (`index.ts`) lui donne les lectures communes et la carte (`ItineraryHost`).
  */
+import { tr } from "../../lang/tr";
 import { addStop, createTrip, fetchRoute, searchPlaces, CARTE_LIMITS, type Place, type Route } from "../../api/carte";
 import { safeDecode, type LatLon } from "../../map/polyline";
 import type { ScenePin } from "../../map/scene";
@@ -119,7 +120,7 @@ export class ItineraryTab {
 
   /** Sa position, en point d'un itinéraire (son nom, celui du lieu : c'est lui qu'un voyage gardera). */
   private herePoint(here: { lat: number; lon: number; label: string }): ItiPoint {
-    return { query: here.label ? `Ma position · ${here.label}` : "Ma position", name: here.label || "Ma position", lat: here.lat, lon: here.lon };
+    return { query: here.label ? tr`Ma position · ${here.label}` : tr("Ma position"), name: here.label || tr("Ma position"), lat: here.lat, lon: here.lon };
   }
 
   /** « Itinéraire jusqu'ici » (Explorer) : de ta position à ce lieu. */
@@ -185,7 +186,7 @@ export class ItineraryTab {
       : this.route ? this.route.legs.map((l) => ({ points: safeDecode(l.shape) })).filter((l) => l.points.length >= 2)
       : this.itiRegard && this.itiRegard.line.length >= 2 ? [{ points: this.itiRegard.line, mika: true }] : [];
     const chosen = chosenPoints(this.points);
-    const title = chosen.length >= 2 ? `Itinéraire de ${chosen[0].name} à ${chosen[chosen.length - 1].name}` : "Itinéraire";
+    const title = chosen.length >= 2 ? tr`Itinéraire de ${chosen[0].name} à ${chosen[chosen.length - 1].name}` : tr("Itinéraire");
     const map = this.host.pane({ pins, lines }, title);
     return itineraryMarkup({
       points: this.points,
@@ -273,8 +274,8 @@ export class ItineraryTab {
     const seq = ++this.suggestSeq;
     window.clearTimeout(this.pointAddrTimer);
     const here = this.host.here();
-    const mine: Suggestion[] = here && (!q || "ma position".startsWith(q.toLowerCase()))
-      ? [{ label: "Ma position", sub: here.label || "ta dernière position", mine: true, point: this.herePoint(here) }] : [];
+    const mine: Suggestion[] = here && (!q || tr("ma position").startsWith(q.toLowerCase()))
+      ? [{ label: tr("Ma position"), sub: here.label || tr("ta dernière position"), mine: true, point: this.herePoint(here) }] : [];
     const info = this.host.carte.value;
     const places = q.length >= 2 && info?.places.ready ? await searchPlaces({ q, near: here, limit: 6 }).catch(() => [] as Place[]) : [];
     if (seq !== this.suggestSeq || !this.host.open() || this.host.current() !== "itineraire") return;
@@ -348,11 +349,11 @@ export class ItineraryTab {
     try {
       const made = await createTrip({ title, mode: this.mode, avoid: this.mode === "voiture" ? this.avoid : [] }, nonce);
       for (const [i, p] of chosen.entries()) {
-        await addStop(made.id, { name: p.name.slice(0, CARTE_LIMITS.name) || "Point", lat: p.lat, lon: p.lon, day: 1, index: -1 }, `${nonce}-${i + 1}`);
+        await addStop(made.id, { name: p.name.slice(0, CARTE_LIMITS.name) || tr("Point"), lat: p.lat, lon: p.lon, day: 1, index: -1 }, `${nonce}-${i + 1}`);
       }
       this.tripIntent = null;
       this.host.trips.invalidate();
-      toast("Voyage créé : ses arrêts, au jour 1.", { ico: "plus" });
+      toast(tr("Voyage créé : ses arrêts, au jour 1."), { ico: "plus" });
       this.host.shell.go(`#carte/voyages/${encodeURIComponent(made.id)}`);
     } catch (err) {
       if (refused(err)) this.tripIntent = null;
@@ -374,7 +375,7 @@ export class ItineraryTab {
       })
       : this.itiRegard?.line ?? [];
     download(fileName(title, "gpx"), routeGpx(title, chosen, track), "application/gpx+xml");
-    toast("Le fichier GPX se télécharge : le tracé et les arrêts.", { ico: "download" });
+    toast(tr("Le fichier GPX se télécharge : le tracé et les arrêts."), { ico: "download" });
   }
 
   // ── Les gestes ─────────────────────────────────────────────────────

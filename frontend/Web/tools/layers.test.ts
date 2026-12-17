@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 
 /**
  * Deux règles de couches, tests compris :
- * - ce que les écrans partagent ne dépend d'aucun écran : `shared/`, `api/`, `live/`, `shell/`, `map/`, `mika/`,
- *   `login/`, `network/`, `types/` et `ui/` n'importent rien de `screens/`. Une aide dont deux écrans ont besoin vit
+ * - ce que les écrans partagent ne dépend d'aucun écran : `lang/`, `shared/`, `api/`, `live/`, `shell/`, `map/`,
+ *   `mika/`, `login/`, `network/`, `types/` et `ui/` n'importent rien de `screens/`. Une aide dont deux écrans ont besoin vit
  *   dans `shared/`, pas dans le dossier de l'un d'eux ;
  * - Paramètres est un cadre qui montre les pages de réglages des écrans de domaine (`screens/parametres/index.ts` les
  *   importe) : aucun fichier de `screens/<x>/`, pour `x` autre que `parametres`, n'importe rien de
@@ -18,7 +18,7 @@ import { describe, expect, it } from "vitest";
 const SRC = new URL("../src/", import.meta.url);
 
 /** Les dossiers communs de `src/`, ceux que les écrans se partagent. */
-const COMMON = ["shared", "api", "live", "shell", "map", "mika", "login", "network", "types", "ui"];
+const COMMON = ["lang", "shared", "api", "live", "shell", "map", "mika", "login", "network", "types", "ui"];
 
 /** Le cadre de Paramètres, qu'aucun écran de domaine n'importe. */
 const PARAMETRES = "screens/parametres";

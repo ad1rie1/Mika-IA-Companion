@@ -14,6 +14,7 @@
  * `dialogs.ts` ; le dessin, pur, dans `view.ts`. Le direct (ADR 0308) : le sujet `serveurs` (des numéros de machine)
  * relit la liste, les demandes et ce que montre la fiche ouverte.
  */
+import { many, quoted, tr } from "../../lang/tr";
 import {
   closeSession,
   deleteAccount,
@@ -145,15 +146,15 @@ class ServeursScreen {
   def(): ScreenDef {
     return {
       id: ID,
-      title: "Serveurs",
+      title: tr("Serveurs"),
       icon: "server",
-      tabs: [{ id: "machines", title: "Machines" }, { id: "sessions", title: "Sessions" }, { id: "terminal", title: "Terminal" }],
+      tabs: [{ id: "machines", title: tr("Machines") }, { id: "sessions", title: tr("Sessions") }, { id: "terminal", title: tr("Terminal") }],
       defaultTab: "machines",
       subtitle: () => this.subtitle(),
       actions: (ctx) => (ctx.tab === "terminal"
-        ? `<button class="btn" type="button" data-sv-term-new>${ico("plus", "sm")}<span class="lbl">Nouveau terminal</span></button>`
-        : `<button class="btn" type="button" data-sv-generate>${ico("key", "sm")}<span class="lbl">Générer une clé SSH</span></button>
-          <button class="btn primary" type="button" data-sv-declare>${ico("plus", "sm")}<span class="lbl">Déclarer une machine</span></button>`),
+        ? `<button class="btn" type="button" data-sv-term-new>${ico("plus", "sm")}<span class="lbl">${tr`Nouveau terminal`}</span></button>`
+        : `<button class="btn" type="button" data-sv-generate>${ico("key", "sm")}<span class="lbl">${tr`Générer une clé SSH`}</span></button>
+          <button class="btn primary" type="button" data-sv-declare>${ico("plus", "sm")}<span class="lbl">${tr`Déclarer une machine`}</span></button>`),
       mount: (section) => this.mount(section),
       render: (body, ctx) => this.render(body, ctx),
       search: () => this.searchEntries(),
@@ -163,9 +164,9 @@ class ServeursScreen {
   private subtitle(): string {
     const s = this.summary.value;
     if (!s) return "";
-    if (!s.machines.length) return "aucune machine";
+    if (!s.machines.length) return tr("aucune machine");
     const open = s.machines.reduce((n, m) => n + m.opened.length, 0);
-    return `${s.machines.length} machine${s.machines.length > 1 ? "s" : ""}${open ? ` · ${open} session${open > 1 ? "s" : ""} ouverte${open > 1 ? "s" : ""}` : ""}`;
+    return tr`${s.machines.length} machine${many(s.machines.length) ? "s" : ""}${open ? tr` · ${open} session${many(open) ? "s" : ""} ouverte${many(open) ? "s" : ""}` : ""}`;
   }
 
   /** La pastille : ce qui attend de toi (« À voir »). */
@@ -308,7 +309,7 @@ class ServeursScreen {
     }
     const s = this.summary.value;
     if (!s) {
-      body.innerHTML = this.summary.error ? errorBlock(this.summary.error, "Impossible de lire tes machines") : loadingBlock();
+      body.innerHTML = this.summary.error ? errorBlock(this.summary.error, tr("Impossible de lire tes machines")) : loadingBlock();
       return;
     }
     const focus = this.focused(body);
@@ -340,7 +341,7 @@ class ServeursScreen {
     const c = this.sessionLists.get(`0|${this.sessionsLimit}`);
     const items = c.value?.items ?? [];
     const tools = sessionTools(this.q, this.who, whoChoices(items, true));
-    const list = c.value ? this.listOrFound(items, now, true, false) : c.error ? errorBlock(c.error, "Impossible de lire les sessions") : loadingBlock();
+    const list = c.value ? this.listOrFound(items, now, true, false) : c.error ? errorBlock(c.error, tr("Impossible de lire les sessions")) : loadingBlock();
     return sessionsPaneMarkup(tools, list, !this.q.trim() && !!c.value?.more, this.keep());
   }
 
@@ -354,7 +355,7 @@ class ServeursScreen {
     const c = this.machines.get(String(id));
     const m = c.value;
     if (!m) {
-      const inner = c.error ? errorBlock(c.error, "Cette machine n'est plus à toi ni partagée avec toi") : loadingBlock();
+      const inner = c.error ? errorBlock(c.error, tr("Cette machine n'est plus à toi ni partagée avec toi")) : loadingBlock();
       return `<div class="split sv-split">${sideMarkup(s, id)}<section class="pane sv-fiche"><div class="pane-scroll">${inner}</div></section></div>`;
     }
     const r = this.route;
@@ -469,13 +470,13 @@ class ServeursScreen {
     });
     on(section, "[data-sv-account-drop]", "click", (_e, b) => void this.dropAccount(Number(b.dataset.svAccountDrop), b.dataset.svUser ?? ""));
     on(section, "[data-sv-route]", "change", () => void this.saveRoutes(section));
-    on(section, "[data-sv-copy]", "click", (_e, b) => void copyText(b.dataset.svCopy ?? "").then((ok) => toast(ok ? `Copié : ${b.dataset.svCopyWhat ?? ""}` : "Le navigateur n'a pas permis de copier.", { ico: ok ? "copy" : "alert" })));
+    on(section, "[data-sv-copy]", "click", (_e, b) => void copyText(b.dataset.svCopy ?? "").then((ok) => toast(ok ? tr`Copié : ${b.dataset.svCopyWhat ?? ""}` : tr("Le navigateur n'a pas permis de copier."), { ico: ok ? "copy" : "alert" })));
     on(section, "[data-sv-forget-key]", "click", () => void this.forgetKey());
     on(section, "[data-sv-sens-add]", "click", () => {
       const m = this.machine();
       if (m) openSensitiveAdd(m, () => this.wrote());
     });
-    on(section, "[data-sv-sens-remove]", "click", (_e, b) => void this.write(() => removeSensitive(this.route.machine ?? 0, b.dataset.svSensRemove ?? ""), "Retirée pour cette machine : elle reste dans la liste de départ", "x"));
+    on(section, "[data-sv-sens-remove]", "click", (_e, b) => void this.write(() => removeSensitive(this.route.machine ?? 0, b.dataset.svSensRemove ?? ""), tr("Retirée pour cette machine : elle reste dans la liste de départ"), "x"));
     on(section, "[data-sv-sens-drop]", "click", (_e, b) => void this.write(() => dropSensitive(this.route.machine ?? 0, Number(b.dataset.svSensDrop)), "", "check"));
     on(section, "[data-sv-share]", "click", () => {
       const m = this.machine();
@@ -520,7 +521,7 @@ class ServeursScreen {
   private async write(run: () => Promise<{ message?: string; machine?: MachineDetail }>, said: string, icon: "check" | "x"): Promise<void> {
     try {
       const done = await run();
-      toast(said || done.message || "C'est fait", { ico: icon });
+      toast(said || done.message || tr("C'est fait"), { ico: icon });
       this.wrote(done.machine);
     } catch (err) {
       toastFailure(err);
@@ -548,21 +549,21 @@ class ServeursScreen {
     const m = this.machine();
     if (!m) return;
     const items: MenuItem[] = [];
-    if (m.mine) items.push({ label: "Partager", icon: "user-plus", action: () => openShare(m, () => this.wrote()) });
-    items.push({ label: "Les sessions", icon: "history", action: () => this.shell.go(machineHash(m.id, "sessions")) });
-    if (m.can.connect) items.push({ label: "Nouveau terminal", icon: "terminal", action: () => void this.terminals.connect(m.id, { fresh: true }) });
-    items.push({ label: "Copier l'adresse", icon: "copy", action: () => void copyText(`${m.host}:${m.port}`).then((ok) => toast(ok ? "Adresse copiée" : "Le navigateur n'a pas permis de copier.", { ico: ok ? "copy" : "alert" })) });
-    if (m.my_share) items.push("sep", { label: "Ne plus la recevoir", icon: "x", danger: true, action: () => void this.quit(m.my_share) });
-    if (m.can.delete) items.push("sep", { label: "Retirer cette machine", icon: "trash", danger: true, action: () => void this.dropMachine(m) });
+    if (m.mine) items.push({ label: tr("Partager"), icon: "user-plus", action: () => openShare(m, () => this.wrote()) });
+    items.push({ label: tr("Les sessions"), icon: "history", action: () => this.shell.go(machineHash(m.id, "sessions")) });
+    if (m.can.connect) items.push({ label: tr("Nouveau terminal"), icon: "terminal", action: () => void this.terminals.connect(m.id, { fresh: true }) });
+    items.push({ label: tr("Copier l'adresse"), icon: "copy", action: () => void copyText(`${m.host}:${m.port}`).then((ok) => toast(ok ? tr("Adresse copiée") : tr("Le navigateur n'a pas permis de copier."), { ico: ok ? "copy" : "alert" })) });
+    if (m.my_share) items.push("sep", { label: tr("Ne plus la recevoir"), icon: "x", danger: true, action: () => void this.quit(m.my_share) });
+    if (m.can.delete) items.push("sep", { label: tr("Retirer cette machine"), icon: "trash", danger: true, action: () => void this.dropMachine(m) });
     openMenu(anchor, items, { align: "right" });
   }
 
   private async dropMachine(m: MachineDetail): Promise<void> {
-    const ok = await confirmModal({ title: `Retirer « ${m.name} »`, text: "Ses comptes, ses partages, ses procédures, ses sessions et leurs écrans s'effacent ; ses terminaux ouverts se ferment. Les entrées du coffre restent.", ok: "Retirer la machine", danger: true });
+    const ok = await confirmModal({ title: tr`Retirer « ${m.name} »`, text: tr("Ses comptes, ses partages, ses procédures, ses sessions et leurs écrans s'effacent ; ses terminaux ouverts se ferment. Les entrées du coffre restent."), ok: tr("Retirer la machine"), danger: true });
     if (!ok) return;
     try {
       await deleteMachine(m.id);
-      toast(`« ${m.name} » est retirée`, { ico: "trash" });
+      toast(tr`« ${m.name} » est retirée`, { ico: "trash" });
       this.shell.go(machineHash());
       this.wrote();
     } catch (err) {
@@ -571,11 +572,11 @@ class ServeursScreen {
   }
 
   private async closeOther(session: number, who: string): Promise<void> {
-    const ok = await confirmModal({ title: `Fermer la session de ${who}`, text: `Son terminal se ferme tout de suite et le lui dit ; son enregistrement s'arrête là. ${who} le verra.`, ok: "Fermer sa session", danger: true });
+    const ok = await confirmModal({ title: tr`Fermer la session de ${who}`, text: tr`Son terminal se ferme tout de suite et le lui dit ; son enregistrement s'arrête là. ${who} le verra.`, ok: tr("Fermer sa session"), danger: true });
     if (!ok) return;
     try {
-      await closeSession(session, "fermée par le propriétaire de la machine");
-      toast(`La session de ${who} est fermée`, { ico: "x" });
+      await closeSession(session, tr("fermée par le propriétaire de la machine"));
+      toast(tr`La session de ${who} est fermée`, { ico: "x" });
       this.touched();
     } catch (err) {
       toastFailure(err);
@@ -593,7 +594,7 @@ class ServeursScreen {
     if (!p) return;
     try {
       await validateProcedure(id, p.seen, launch, launch ? newNonce() : "");
-      toast(launch ? "Validée et lancée : son enregistrement s'ouvre dans Sessions" : "Procédure validée : elle se lance sur un seul accord", { ico: "check", mika: true });
+      toast(launch ? tr("Validée et lancée : son enregistrement s'ouvre dans Sessions") : tr("Procédure validée : elle se lance sur un seul accord"), { ico: "check", mika: true });
       this.wrote();
     } catch (err) {
       toastFailure(err);
@@ -605,7 +606,7 @@ class ServeursScreen {
     const p = this.machine()?.procedures.find((x) => x.id === id);
     try {
       await launchProcedure(id, newNonce());
-      toast(`« ${p?.name ?? "La procédure"} » lancée · son enregistrement s'ouvre dans Sessions`, { ico: "play" });
+      toast(tr`« ${p?.name ?? tr("La procédure")} » lancée · son enregistrement s'ouvre dans Sessions`, { ico: "play" });
       this.wrote();
     } catch (err) {
       toastFailure(err);
@@ -615,9 +616,9 @@ class ServeursScreen {
   private async refuseProcedure(id: number): Promise<void> {
     const p = this.machine()?.procedures.find((x) => x.id === id);
     const her = p?.proposed_by?.kind === "mika";
-    const ok = await confirmModal({ title: `Refuser « ${p?.name ?? "cette procédure"} »`, text: her ? "Elle s'efface ; Mika le saura, sans insister." : "Elle s'efface.", ok: "Refuser", danger: true });
+    const ok = await confirmModal({ title: tr`Refuser « ${p?.name ?? tr("cette procédure")} »`, text: her ? tr("Elle s'efface ; Mika le saura, sans insister.") : tr("Elle s'efface."), ok: tr("Refuser"), danger: true });
     if (!ok) return;
-    await this.write(() => deleteProcedure(id), her ? "Refusée : Mika le saura, sans insister" : "Procédure effacée", "x");
+    await this.write(() => deleteProcedure(id), her ? tr("Refusée : Mika le saura, sans insister") : tr("Procédure effacée"), "x");
     const m = this.route.machine;
     if (m !== null) this.shell.go(machineHash(m, "procedures"));
   }
@@ -628,29 +629,29 @@ class ServeursScreen {
     if (!m || !p) return;
     const items: MenuItem[] = [];
     if (m.can.validate && p.state === "validee") {
-      items.push({ label: p.daily_at !== null ? "Changer son heure" : "Chaque jour à une heure", icon: "clock", action: () => openProcedureHour(p, () => this.wrote()) });
-      items.push({ label: "Retirer la validation", icon: "x", action: () => void this.write(() => withdrawProcedure(id), "Elle redevient proposée : rien ne part avant une nouvelle validation", "x") });
+      items.push({ label: p.daily_at !== null ? tr("Changer son heure") : tr("Chaque jour à une heure"), icon: "clock", action: () => openProcedureHour(p, () => this.wrote()) });
+      items.push({ label: tr("Retirer la validation"), icon: "x", action: () => void this.write(() => withdrawProcedure(id), tr("Elle redevient proposée : rien ne part avant une nouvelle validation"), "x") });
     }
     if (m.can.procedures) {
       if (items.length) items.push("sep");
-      items.push({ label: "Supprimer", icon: "trash", danger: true, action: () => void this.dropProcedure(m.id, p.id, p.name) });
+      items.push({ label: tr("Supprimer"), icon: "trash", danger: true, action: () => void this.dropProcedure(m.id, p.id, p.name) });
     }
     if (items.length) openMenu(anchor, items, { align: "right" });
   }
 
   private async dropProcedure(machine: number, id: number, name: string): Promise<void> {
-    const ok = await confirmModal({ title: `Supprimer « ${name} »`, text: "Elle s'efface ; ses sessions passées restent lisibles.", ok: "Supprimer", danger: true });
+    const ok = await confirmModal({ title: tr`Supprimer « ${name} »`, text: tr("Elle s'efface ; ses sessions passées restent lisibles."), ok: tr("Supprimer"), danger: true });
     if (!ok) return;
-    await this.write(() => deleteProcedure(id), "Procédure supprimée", "x");
+    await this.write(() => deleteProcedure(id), tr("Procédure supprimée"), "x");
     this.shell.go(machineHash(machine, "procedures"));
   }
 
   private async dropAccount(id: number, user: string): Promise<void> {
     const m = this.machine();
     if (!m) return;
-    const ok = await confirmModal({ title: `Retirer le compte « ${user} »`, text: "Il ne sert plus pour cette machine ; un partage borné à ce compte part avec lui. L'entrée du coffre reste.", ok: "Retirer", danger: true });
+    const ok = await confirmModal({ title: tr`Retirer le compte « ${user} »`, text: tr("Il ne sert plus pour cette machine ; un partage borné à ce compte part avec lui. L'entrée du coffre reste."), ok: tr("Retirer"), danger: true });
     if (!ok) return;
-    await this.write(() => deleteAccount(m.id, id), `Compte « ${user} » retiré`, "x");
+    await this.write(() => deleteAccount(m.id, id), tr`Compte « ${user} » retiré`, "x");
   }
 
   private async saveRoutes(section: HTMLElement): Promise<void> {
@@ -658,19 +659,19 @@ class ServeursScreen {
     if (!m) return;
     const routes = [...section.querySelectorAll<HTMLInputElement>("[data-sv-route]")].filter((x) => x.checked).map((x) => x.dataset.svRoute ?? "");
     if (!routes.length) {
-      toast("Il lui faut au moins une route.", { ico: "alert" });
+      toast(tr("Il lui faut au moins une route."), { ico: "alert" });
       this.repaint();
       return;
     }
-    await this.write(() => editMachine(m.id, { routes }), "Routes enregistrées", "check");
+    await this.write(() => editMachine(m.id, { routes }), tr("Routes enregistrées"), "check");
   }
 
   private async forgetKey(): Promise<void> {
     const m = this.machine();
     if (!m) return;
-    const ok = await confirmModal({ title: "Oublier cette clé d'hôte", text: "La prochaine connexion redemandera l'empreinte ; d'ici là, Mika ne peut pas la joindre.", ok: "Oublier", danger: true });
+    const ok = await confirmModal({ title: tr("Oublier cette clé d'hôte"), text: tr("La prochaine connexion redemandera l'empreinte ; d'ici là, Mika ne peut pas la joindre."), ok: tr("Oublier"), danger: true });
     if (!ok) return;
-    await this.write(() => forgetHostKey(m.id), "La prochaine connexion redemandera l'empreinte", "x");
+    await this.write(() => forgetHostKey(m.id), tr("La prochaine connexion redemandera l'empreinte"), "x");
   }
 
   private async setLevel(level: ServerLevel): Promise<void> {
@@ -678,7 +679,7 @@ class ServeursScreen {
     if (!m || m.level === level) return;
     try {
       const done = await setMachineLevel(m.id, level);
-      toast(`Mika : « ${levelOf(level).label} » sur ${m.key}`, { mika: true });
+      toast(tr`Mika : « ${levelOf(level).label} » sur ${m.key}`, { mika: true });
       this.wrote(done.machine);
     } catch (err) {
       toastFailure(err);
@@ -689,18 +690,18 @@ class ServeursScreen {
   private async unshare(id: number, who: string): Promise<void> {
     const m = this.machine();
     if (!m) return;
-    const ok = await confirmModal({ title: `Retirer le partage avec ${who}`, text: "Ses terminaux ouverts sur cette machine se ferment ; ses sessions passées restent lisibles par toi.", ok: "Retirer", danger: true });
+    const ok = await confirmModal({ title: tr`Retirer le partage avec ${who}`, text: tr("Ses terminaux ouverts sur cette machine se ferment ; ses sessions passées restent lisibles par toi."), ok: tr("Retirer"), danger: true });
     if (!ok) return;
-    await this.write(() => unshareMachine(m.id, id), "Partage retiré : ses sessions ouvertes se ferment", "x");
+    await this.write(() => unshareMachine(m.id, id), tr("Partage retiré : ses sessions ouvertes se ferment"), "x");
   }
 
   private async quit(share: number): Promise<void> {
     const m = this.machine();
-    const ok = await confirmModal({ title: "Ne plus la recevoir", text: "Elle disparaît de tes machines ; tes terminaux ouverts dessus se ferment.", ok: "Ne plus la recevoir", danger: true });
+    const ok = await confirmModal({ title: tr("Ne plus la recevoir"), text: tr("Elle disparaît de tes machines ; tes terminaux ouverts dessus se ferment."), ok: tr("Ne plus la recevoir"), danger: true });
     if (!ok) return;
     try {
       await quitMachine(share);
-      toast(`${m ? `« ${m.name} »` : "La machine"} n'est plus partagée avec toi`, { ico: "x" });
+      toast(tr`${m ? quoted(m.name) : tr("La machine")} n'est plus partagée avec toi`, { ico: "x" });
       this.shell.go(machineHash());
       this.wrote();
     } catch (err) {
@@ -713,10 +714,10 @@ class ServeursScreen {
   private searchEntries(): PaletteEntry[] {
     const s = this.summary.value;
     if (!s) void this.summary.load();
-    const out: PaletteEntry[] = (s?.machines ?? []).map((m) => ({ group: "Serveurs", title: m.name, sub: `${m.key} · ${m.host}`, icon: "server", route: machineHash(m.id) }));
-    out.push({ group: "Serveurs", title: "Terminal", sub: "tes sessions ouvertes", icon: "terminal", route: terminalHash() });
-    out.push({ group: "Serveurs", title: "Sessions", sub: "les relire, chercher une commande", icon: "history", route: sessionHash() });
-    for (const o of s?.open ?? []) out.push({ group: "Sessions", title: `${o.machine.name} · ${o.user}`, sub: "ouverte", icon: "terminal", route: terminalHash(o.machine.id) });
+    const out: PaletteEntry[] = (s?.machines ?? []).map((m) => ({ group: tr("Serveurs"), title: m.name, sub: `${m.key} · ${m.host}`, icon: "server", route: machineHash(m.id) }));
+    out.push({ group: tr("Serveurs"), title: tr("Terminal"), sub: tr("tes sessions ouvertes"), icon: "terminal", route: terminalHash() });
+    out.push({ group: tr("Serveurs"), title: tr("Sessions"), sub: tr("les relire, chercher une commande"), icon: "history", route: sessionHash() });
+    for (const o of s?.open ?? []) out.push({ group: tr("Sessions"), title: `${o.machine.name} · ${o.user}`, sub: tr("ouverte"), icon: "terminal", route: terminalHash(o.machine.id) });
     return out;
   }
 }

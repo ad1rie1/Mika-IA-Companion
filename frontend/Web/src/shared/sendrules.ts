@@ -4,6 +4,7 @@
  * l'enregistrent par les mêmes pièces : le tableau à régler (`rulesEditor`), les changements d'un formulaire sans ceux
  * de la règle (`withoutRule`), ce qui part au serveur (`ruleUpdate`). Pur : des chaînes HTML.
  */
+import { tr } from "../lang/tr";
 import type { RuleLine } from "../api/rights";
 import type { SendChoice, SendRules, SendRulesUpdate } from "../api/settings";
 import { h } from "../shell/dom";
@@ -13,9 +14,9 @@ import { seg, select, type FormValue } from "./settings";
 /** Un champ de la règle : `rule.<n>.prepare`, `rule.<n>.reply` — `<n>` sa ligne (à partir de 1), `d` la ligne par
  *  défaut. Ils partent à part (`saveSendRules`), jamais avec les réglages du compte. */
 const RULE = "rule.";
-const PREPARE = [["oui", "Oui"], ["non", "Non"]] as const;
+const PREPARE = [["oui", tr("Oui")], ["non", tr("Non")]] as const;
 /** Comment ça part, dans les mots du moteur (`vocab.access.REPLY_WORDS`). */
-const SENDS = [["accord", "ton accord"], ["seule", "seule"], ["brouillon", "brouillon — c'est toi qui l'envoies"], ["non", "non"]] as const;
+const SENDS = [["accord", tr("ton accord")], ["seule", tr("seule")], ["brouillon", tr("brouillon — c'est toi qui l'envoies")], ["non", tr("non")]] as const;
 
 export type RulesKind = "mail" | "teams";
 
@@ -26,28 +27,28 @@ export function sendChoices(kind: RulesKind, current: string): (readonly [string
 }
 
 function ruleWho(l: RuleLine): string {
-  return [l.who || "Tout le monde", l.when && l.when !== "toujours" ? l.when : ""].filter(Boolean).join(" · ");
+  return [l.who || tr("Tout le monde"), l.when && l.when !== "toujours" ? l.when : ""].filter(Boolean).join(" · ");
 }
 
 /** La règle d'un de ses comptes, à régler : pour chaque ligne et pour le défaut, préparer d'elle-même et comment ça
  *  part ; qui écrit et l'ordre des lignes restent à la console. */
 export function rulesEditor(rules: SendRules, kind: RulesKind): string {
   const line = (n: string, l: RuleLine, def = false) =>
-    `<tr${def ? ' class="def"' : ""}><td class="muted">${def ? "—" : h(n)}</td><td>${def ? '<b>Par défaut</b> <span class="small muted">quand aucune ligne au-dessus ne correspond</span>' : h(ruleWho(l))}</td>
+    `<tr${def ? ' class="def"' : ""}><td class="muted">${def ? "—" : h(n)}</td><td>${def ? `<b>${tr`Par défaut`}</b> <span class="small muted">${tr`quand aucune ligne au-dessus ne correspond`}</span>` : h(ruleWho(l))}</td>
       <td>${seg(`${RULE}${n}.prepare`, PREPARE, l.prepare ? "oui" : "non")}</td>
       <td>${select(`${RULE}${n}.reply`, sendChoices(kind, l.reply), l.reply, 'class="sm-select"')}</td></tr>`;
   const rows = rules.lines.map((l, i) => line(String(i + 1), l)).join("");
-  const where = kind === "teams" ? "Teams" : "Mail";
+  const where = kind === "teams" ? tr("Teams") : tr("Mail");
   const origin = rules.set
     ? ""
     : rules.common
-      ? ` Ce compte suit la règle de tout ${kind === "teams" ? "Teams" : "le courrier"}, réglée dans la console : l'enregistrer ici lui en donne une à lui.`
-      : " Elle n'a jamais été réglée : c'est sa règle de départ.";
-  const help = `Lue de haut en bas : la première ligne qui correspond décide. Tu règles ici ce qu'elle prépare d'elle-même et comment ça part ; qui écrit et l'ordre des lignes se règlent dans la console.${kind === "mail" ? " Le courrier n'a pas de brouillon que tu envoies toi-même : « ton accord » en tient lieu." : ""} Ce qu'elle prépare se relit dans ${where}, dans « Ses brouillons ».${origin}`;
-  return `<div class="set-row full"><table class="tbl"><thead><tr><th>#</th><th>${kind === "teams" ? "Qui écrit (ou quelle discussion)" : "Qui écrit (une adresse, un @domaine)"}</th><th>Préparer d'elle-même</th><th>Comment ça part</th></tr></thead>
+      ? tr` Ce compte suit la règle de tout ${kind === "teams" ? tr("Teams") : tr("le courrier")}, réglée dans la console : l'enregistrer ici lui en donne une à lui.`
+      : tr(" Elle n'a jamais été réglée : c'est sa règle de départ.");
+  const help = tr`Lue de haut en bas : la première ligne qui correspond décide. Tu règles ici ce qu'elle prépare d'elle-même et comment ça part ; qui écrit et l'ordre des lignes se règlent dans la console.${kind === "mail" ? tr(" Le courrier n'a pas de brouillon que tu envoies toi-même : « ton accord » en tient lieu.") : ""} Ce qu'elle prépare se relit dans ${where}, dans « Ses brouillons ».${origin}`;
+  return `<div class="set-row full"><table class="tbl"><thead><tr><th>#</th><th>${kind === "teams" ? tr("Qui écrit (ou quelle discussion)") : tr("Qui écrit (une adresse, un @domaine)")}</th><th>${tr`Préparer d'elle-même`}</th><th>${tr`Comment ça part`}</th></tr></thead>
     <tbody>${rows}${line("d", rules.default, true)}</tbody></table>
     <p class="small muted tbl-help">${h(help)}</p>
-    <div class="row tbl-help"><a class="btn xs ghost" href="#outils/droits/${encodeURIComponent(rules.canal)}">${ico("tools", "xs")}Ses outils dans Outils</a></div></div>`;
+    <div class="row tbl-help"><a class="btn xs ghost" href="#outils/droits/${encodeURIComponent(rules.canal)}">${ico("tools", "xs")}${tr`Ses outils dans Outils`}</a></div></div>`;
 }
 
 /** Les changements d'un formulaire sans ceux de la règle, qui partent à part ; `rule` : une case de la règle a bougé. */

@@ -5,13 +5,13 @@ est dans `README.md`.
 
 | | |
 |---|---|
-| Les gardes | `tools/layers.test.ts`, `tools/timers.test.ts`, `tools/dependencies.test.ts`, `tools/styles.test.ts`, `tools/extAssets.test.ts`, `tools/appsKit.test.ts`, `tools/modals.test.ts` |
+| Les gardes | `tools/layers.test.ts`, `tools/timers.test.ts`, `tools/dependencies.test.ts`, `tools/styles.test.ts`, `tools/extAssets.test.ts`, `tools/appsKit.test.ts`, `tools/modals.test.ts`, `tools/translations.test.ts` |
 | La construction | `vite.config.ts`, `tsconfig.json` (`src/`, tests compris), `tsconfig.node.json` (`vite.config.ts` et `tools/`) |
-| Décisions | 0187, 0308, 0319 |
+| Décisions | 0187, 0308, 0319, 0380 |
 
 ## Les règles à ne pas casser
 
-- **Ce qui est commun n'importe aucun écran** (`tools/layers.test.ts`) : `shared/`, `api/`, `live/`, `shell/`,
+- **Ce qui est commun n'importe aucun écran** (`tools/layers.test.ts`) : `lang/`, `shared/`, `api/`, `live/`, `shell/`,
   `map/`, `mika/`, `login/`, `network/`, `types/` et `ui/` n'importent rien de `screens/`.
 - **Aucun écran de domaine n'importe rien de `screens/parametres/`**, tests compris : Paramètres est un cadre qui
   importe leurs pages, pas l'inverse.
@@ -30,6 +30,21 @@ est dans `README.md`.
   commentaire qui nomme `../screens/…` ou `setInterval` ne compte pas. Une garde neuve fait de même.
 - **Les modules repris de l'ancien client en 3D** (`network/`, `types/`, `ui/`) restent à leurs chemins (ADR 0319) :
   l'app Android en tient les portages, un changement de leur comportement se reporte là-bas (`docs/chat.md`).
+
+## Écrire un texte (ADR 0380)
+
+Le français s'écrit dans le code et sert de clé ; l'anglais vit dans `src/lang/en/<écran>.json`. Le mode d'emploi est
+en tête de `src/lang/tr.ts`. `tools/translations.test.ts` nomme le fichier et la ligne de ce qui manque.
+
+- **Tout texte qui se lit passe par `tr`** : tr`Répondre à ${nom}`, et sa traduction s'ajoute au catalogue de son
+  écran (`commun.json` pour ce que plusieurs partagent). `tr` n'échappe rien : une valeur passe par `h()` avant.
+- **Une phrase se traduit entière.** Jamais un morceau collé à un autre (« de » + nom) : l'anglais change l'ordre. Un
+  mot à deux sens passe par `trc(contexte, texte)`.
+- **Accorder** : `many(n)` choisit « s » ou rien, et rien d'autre (en anglais, `many(0)` est vrai) ; l'anglais
+  s'accorde dans sa phrase, `{0#box|boxes}`.
+- **Nombres, dates, ponctuation** : `locale()`, `decimal`, `percent`, `quoted`, `labelled`, `clauses` (`lang/tr.ts`),
+  jamais `"fr-FR"` ni des guillemets français posés autour d'une valeur hors de `tr`.
+- **Un texte que dit le serveur se montre tel quel.** S'il faut le comparer, il est nommé dans la garde, avec sa raison.
 
 ## Où va quoi
 

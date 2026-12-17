@@ -4,6 +4,7 @@
  * l'écran, l'invite d'un mot de passe que son shell montre pendant sa commande, et leurs mots. L'état et les gestes
  * sont dans `strandPanel.ts` et `terminal.ts`, le dessin dans `strandView.ts`.
  */
+import { tr } from "../../lang/tr";
 import type { InjectEntry, TypingState, TypingWhy } from "../../api/servers";
 import { strandOf, STRAND_DESCRIPTION_MAX, STRAND_TITLE_MAX } from "../../ui/strands";
 
@@ -73,7 +74,7 @@ export function chooseStrand(server: string, known: string, fresh: () => string)
 export function strandTitle(name: string, key: string): { title: string; description: string } {
   return {
     title: (name.trim() || key).slice(0, STRAND_TITLE_MAX),
-    description: `Le fil de la machine ${key}, depuis son terminal`.slice(0, STRAND_DESCRIPTION_MAX),
+    description: tr`Le fil de la machine ${key}, depuis son terminal`.slice(0, STRAND_DESCRIPTION_MAX),
   };
 }
 
@@ -206,19 +207,19 @@ export function commandStart(command: string): string {
 export function waitingWhy(why: TypingWhy): { before: string; after: string } {
   switch (why) {
     case "busy":
-      return { before: "Une commande tourne dans ton shell : elle tapera", after: "dès que tu reprends la main (Ctrl C)." };
+      return { before: tr("Une commande tourne dans ton shell : elle tapera"), after: tr("dès que tu reprends la main (Ctrl C).") };
     case "typing":
-      return { before: "Tu as commencé une ligne : elle tapera", after: "dès que ton invite est libre (Entrée, ou efface ta ligne)." };
+      return { before: tr("Tu as commencé une ligne : elle tapera"), after: tr("dès que ton invite est libre (Entrée, ou efface ta ligne).") };
     case "alt":
-      return { before: "Un programme plein écran est ouvert : elle tapera", after: "dès que tu en sors." };
+      return { before: tr("Un programme plein écran est ouvert : elle tapera"), after: tr("dès que tu en sors.") };
     default:
-      return { before: "Elle tapera", after: "dès que ton invite est libre." };
+      return { before: tr("Elle tapera"), after: tr("dès que ton invite est libre.") };
   }
 }
 
 /** Ce que dit la pastille « Mika » de l'en-tête quand le fil est là. */
 export function presenceWords(key: string, typing: Typing | null, password: PasswordPrompt | null): string {
-  if (typing?.state === "waiting") return "attend ton invite";
-  if (password && typing?.state === "typing") return "attend ton mot de passe";
-  return `fil de ${key}`;
+  if (typing?.state === "waiting") return tr("attend ton invite");
+  if (password && typing?.state === "typing") return tr("attend ton mot de passe");
+  return tr`fil de ${key}`;
 }

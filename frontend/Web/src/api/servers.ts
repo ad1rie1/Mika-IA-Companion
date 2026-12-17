@@ -5,6 +5,7 @@
  * `serveurs/terminal.md`). Aucune réponse ne porte un secret : un compte nomme son entrée du coffre, une commande et un
  * écran sont rangés masqués. Les numéros sont ceux de la base ; les instants, en millisecondes.
  */
+import { tr } from "../lang/tr";
 import { API_BASE } from "../network/api";
 import { query } from "./mail";
 import { getJson, MOI, sendJson, type Done } from "./moi";

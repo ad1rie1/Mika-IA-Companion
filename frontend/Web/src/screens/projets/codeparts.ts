@@ -5,6 +5,7 @@
  * lignes d'un diff — unifié ou côte à côte —, et les requêtes des gestes d'une pull request : la fusionner en nommant
  * le commit de tête lu, la modifier, y répondre. Aucune règle n'est refaite ici (`merge.can`, `merge.why`).
  */
+import { decimal, tr } from "../../lang/tr";
 import type { Commit, Diff, DiffFile, DiffLine, Hunk, PullDetail, PullLine } from "../../api/projectCode";
 import { changed, plural, type GestureRequest, type Values } from "./gestures";
 import { sheetRoute } from "./routes";
@@ -12,11 +13,11 @@ import { sheetRoute } from "./routes";
 // ── Les adresses ─────────────────────────────────────────────────────
 
 export const CODE_TABS = [
-  ["fichiers", "Fichiers"],
-  ["commits", "Commits"],
-  ["pulls", "Pull requests"],
-  ["branches", "Branches"],
-  ["issues", "Issues"],
+  ["fichiers", tr("Fichiers")],
+  ["commits", tr("Commits")],
+  ["pulls", tr("Pull requests")],
+  ["branches", tr("Branches")],
+  ["issues", tr("Issues")],
   ["ci", "CI"],
 ] as const;
 
@@ -151,8 +152,8 @@ export function tokens(line: string, path: string): Token[] {
 }
 
 const LANGUAGES: Record<string, string> = {
-  py: "Python", toml: "TOML", yml: "YAML", yaml: "YAML", md: "Markdown", json: "JSON", js: "JavaScript", ts: "TypeScript", tsx: "TypeScript",
-  sh: "Shell", css: "CSS", html: "HTML", rs: "Rust", go: "Go", java: "Java", kt: "Kotlin", c: "C", h: "C", cpp: "C++", cs: "C#", txt: "texte",
+  py: tr("Python"), toml: "TOML", yml: "YAML", yaml: "YAML", md: tr("Markdown"), json: "JSON", js: tr("JavaScript"), ts: tr("TypeScript"), tsx: tr("TypeScript"),
+  sh: tr("Shell"), css: "CSS", html: "HTML", rs: tr("Rust"), go: tr("Go"), java: tr("Java"), kt: tr("Kotlin"), c: "C", h: "C", cpp: "C++", cs: "C#", txt: "texte",
 };
 
 /** Le langage d'un fichier, d'après son extension ; « texte » sinon. */
@@ -164,8 +165,8 @@ export function languageOf(path: string): string {
 export function sizeWords(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "";
   if (bytes < 1024) return `${bytes} o`;
-  const comma = (n: number): string => (Math.round(n * 10) / 10).toString().replace(".", ",");
-  return bytes < 1_048_576 ? `${comma(bytes / 1024)} Ko` : `${comma(bytes / 1_048_576)} Mo`;
+  const comma = (n: number): string => decimal((Math.round(n * 10) / 10).toString());
+  return bytes < 1_048_576 ? tr`${comma(bytes / 1024)} Ko` : tr`${comma(bytes / 1_048_576)} Mo`;
 }
 
 /** Les lignes d'un texte : la dernière, vide après un saut final, ne compte pas. */
@@ -271,10 +272,10 @@ export function mergeFacts(d: PullDetail): MergeFacts {
 
 /** Les mots de la confirmation, ligne par ligne : ses commits, ses fichiers si elle les lit, et où elle en est. */
 export function mergeLines(f: MergeFacts): { icon: "p2-commit" | "file" | "check"; text: string }[] {
-  const state = [f.review ? `relecture : ${f.review}` : "", f.checks ? `vérifications : ${f.checks}` : "", f.conflicts ? "des conflits" : "aucun conflit"].filter(Boolean).join(" · ");
+  const state = [f.review ? tr`relecture : ${f.review}` : "", f.checks ? tr`vérifications : ${f.checks}` : "", f.conflicts ? tr("des conflits") : tr("aucun conflit")].filter(Boolean).join(" · ");
   return [
-    { icon: "p2-commit" as const, text: plural(f.commits, "commit", "commits") },
-    ...(f.counted ? [{ icon: "file" as const, text: `${plural(f.files, "fichier", "fichiers")}, +${f.insertions} −${f.deletions}` }] : []),
+    { icon: "p2-commit" as const, text: plural(f.commits, tr("commit"), tr("commits")) },
+    ...(f.counted ? [{ icon: "file" as const, text: `${plural(f.files, tr("fichier"), tr("fichiers"))}, +${f.insertions} −${f.deletions}` }] : []),
     { icon: "check" as const, text: state },
   ];
 }
@@ -300,5 +301,5 @@ export function pullCommentRequest(number: number, text: string): GestureRequest
 
 /** Les comptes d'un diff, en mots courts pour un titre : « 3 fichiers ». */
 export function filesWords(d: Pick<Diff, "files">): string {
-  return plural(d.files.length, "fichier", "fichiers");
+  return plural(d.files.length, tr("fichier"), tr("fichiers"));
 }

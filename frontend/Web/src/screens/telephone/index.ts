@@ -16,6 +16,7 @@
  * liste, le fil ouvert s'il est nommé), `phone.position`, `phone.phones`, `me` —, et l'écran au second plan, ou
  * l'onglet caché, se relit à son retour.
  */
+import { tr } from "../../lang/tr";
 import { fetchConversations, fetchThread, type Phone, type PhoneThread } from "../../api/phone";
 import { Freshness, live, names, pageShown, type Changed } from "../../live/live";
 import { ages } from "../../shell/ages";
@@ -114,8 +115,8 @@ class TelephoneScreen {
   def(): ScreenDef {
     return {
       id: ID,
-      title: "Téléphone",
-      short: "Tél.",
+      title: tr("Téléphone"),
+      short: tr("Tél."),
       icon: "phone",
       tabs: this.tabs,
       defaultTab: "messages",
@@ -214,7 +215,7 @@ class TelephoneScreen {
     this.map.drop();
     const convs = this.conversations;
     if (!convs.value) {
-      body.innerHTML = convs.error ? errorBlock(convs.error, "Impossible de lire ton téléphone") : loadingBlock();
+      body.innerHTML = convs.error ? errorBlock(convs.error, tr("Impossible de lire ton téléphone")) : loadingBlock();
       return;
     }
     this.paintMessages(body, now);
@@ -225,7 +226,7 @@ class TelephoneScreen {
     const p = this.position.value;
     if (!p) {
       this.map.drop();
-      body.innerHTML = this.position.error ? errorBlock(this.position.error, "Impossible de lire ta position") : loadingBlock();
+      body.innerHTML = this.position.error ? errorBlock(this.position.error, tr("Impossible de lire ta position")) : loadingBlock();
       return;
     }
     const info = this.mapInfo.value;
@@ -256,7 +257,7 @@ class TelephoneScreen {
     const search = $<HTMLInputElement>("[data-cq]", body);
     const typing = search !== null && document.activeElement === search ? search.selectionStart : null;
     body.innerHTML = `<div class="split tel-split${reading ? " lire" : ""}">
-      <aside class="pane"><div class="pane-head"><label class="search grow">${ico("search", "sm")}<input type="search" data-cq placeholder="Chercher une conversation" value="${h(this.query)}" aria-label="Chercher une conversation"></label></div>
+      <aside class="pane"><div class="pane-head"><label class="search grow">${ico("search", "sm")}<input type="search" data-cq placeholder="${tr`Chercher une conversation`}" value="${h(this.query)}" aria-label="${tr`Chercher une conversation`}"></label></div>
         <div class="pane-scroll" data-convs>${list}</div></aside>
       <section class="pane tel-thread">${this.threadPane(key, now)}</section></div>`;
     body.dataset.thread = key ?? "";
@@ -274,7 +275,7 @@ class TelephoneScreen {
   private listMarkup(key: string | null, now: number): string {
     const items = (this.conversations.value?.items ?? []).filter((c) => matches(c, this.query));
     if (!items.length) {
-      return `<div class="empty">${ico("search")}<p>Aucune conversation ne correspond à « ${h(this.query)} ».</p></div>`;
+      return `<div class="empty">${ico("search")}<p>${tr`Aucune conversation ne correspond à « ${h(this.query)} ».`}</p></div>`;
     }
     return items.map((c) => conversationItem(c, c.key === key, now)).join("");
   }
@@ -282,14 +283,14 @@ class TelephoneScreen {
   private threadPane(key: string | null, now: number): string {
     const conv = key ? this.conversations.value?.items.find((c) => c.key === key) : null;
     if (!key || !conv) {
-      return `<div class="empty">${ico("chat")}<b>${key ? "Conversation introuvable" : "Choisis une conversation"}</b>
-        <p>${key ? "Elle n'est plus parmi celles de ton téléphone." : "Ses messages et les réponses que Mika y a proposées s'affichent ici."}</p></div>`;
+      return `<div class="empty">${ico("chat")}<b>${key ? tr("Conversation introuvable") : tr("Choisis une conversation")}</b>
+        <p>${key ? tr("Elle n'est plus parmi celles de ton téléphone.") : tr("Ses messages et les réponses que Mika y a proposées s'affichent ici.")}</p></div>`;
     }
     const cached = this.threads.get(key);
     const title = conversationTitle(conv);
     const thread = cached.value
       ? `<div class="tel-msgs">${threadMarkup(cached.value, title, now)}</div>`
-      : cached.error ? errorBlock(cached.error, "Impossible de lire cette conversation") : loadingBlock();
+      : cached.error ? errorBlock(cached.error, tr("Impossible de lire cette conversation")) : loadingBlock();
     return `${threadHead(conv)}
       <div class="chat-scroll" data-scroll>${thread}</div>
       ${composerMarkup(title)}`;
@@ -338,7 +339,7 @@ class TelephoneScreen {
     on(section, "[data-retour]", "click", () => this.shell.go(`#${ID}/messages`));
     on(section, "[data-more]", "click", (e, b) => {
       e.stopPropagation();
-      openMenu(b, [{ label: "Lui en parler dans le chat", icon: "sparkle", action: () => this.askAbout() }]);
+      openMenu(b, [{ label: tr("Lui en parler dans le chat"), icon: "sparkle", action: () => this.askAbout() }]);
     });
     on(section, "[data-retry]", "click", () => void this.ensure(true));
     on(section, "[data-relogin]", "click", () => location.reload());
@@ -361,7 +362,7 @@ class TelephoneScreen {
 
   private searchEntries(): PaletteEntry[] {
     return (this.conversations.value?.items ?? []).map((c) => ({
-      group: "Téléphone",
+      group: tr("Téléphone"),
       title: conversationTitle(c),
       sub: `${c.app_name} · ${c.last.text}`,
       icon: "phone",

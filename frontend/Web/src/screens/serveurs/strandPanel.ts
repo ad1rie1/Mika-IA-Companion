@@ -11,6 +11,7 @@
  * d'avant ; une autre erreur se dit et se réessaie. Ce qui est à un onglet (sa citation, son brouillon, son état) vit
  * dans `terminal.ts::Tab` ; le dessin est dans `strandView.ts`.
  */
+import { locale, tr } from "../../lang/tr";
 import { ApiError } from "../../api/moi";
 import { bindStrand } from "../../api/servers";
 import type { WebSocketClient } from "../../network/WebSocketClient";
@@ -195,8 +196,8 @@ export class StrandPanel {
         t.refused = true;
         return { refused: true, problem: err.message };
       }
-      const why = err instanceof ApiError ? err.message : "le serveur ne répond pas";
-      return { refused: false, problem: `Le fil n'a pas pu se lier à la machine (${why}) : il se reliera à ton prochain message.` };
+      const why = err instanceof ApiError ? err.message : tr("le serveur ne répond pas");
+      return { refused: false, problem: tr`Le fil n'a pas pu se lier à la machine (${why}) : il se reliera à ton prochain message.` };
     }
     if (t.strand !== strand) return { refused: false, problem: "" };
     t.bound = true;
@@ -338,15 +339,15 @@ export class StrandPanel {
    * empêché de partir (en mots), ou `""`. Ni la citation ni le brouillon ne sont touchés : ils sont à l'onglet.
    */
   async send(t: MachineThread, typed: string, quote: Quote | null, terminal: number): Promise<string> {
-    if (!this.ws || !t.strand) return "Le fil s'ouvre avec la session : attends qu'elle soit ouverte.";
+    if (!this.ws || !t.strand) return tr("Le fil s'ouvre avec la session : attends qu'elle soit ouverte.");
     const text = quotedMessage(quote, unescapeSlash(typed));
     if (!text) return "";
-    if (text.length > MAX_MESSAGE_CHARS) return `Trop long : ${MAX_MESSAGE_CHARS.toLocaleString("fr-FR")} caractères au plus, citation comprise.`;
+    if (text.length > MAX_MESSAGE_CHARS) return tr`Trop long : ${MAX_MESSAGE_CHARS.toLocaleString(locale())} caractères au plus, citation comprise.`;
     if (!t.bound) {
       const linked = await this.link(t);
-      if (linked.refused) return `Ce fil ne peut pas se lier à la machine : ${linked.problem}`;
+      if (linked.refused) return tr`Ce fil ne peut pas se lier à la machine : ${linked.problem}`;
       // tant qu'il n'est pas lié, elle n'aurait pas ton terminal : le message attend
-      if (!t.bound) return linked.problem || "Le fil n'a pas pu se lier à la machine : réessaie dans un instant.";
+      if (!t.bound) return linked.problem || tr("Le fil n'a pas pu se lier à la machine : réessaie dans un instant.");
     }
     const cid = nextClientMsgId();
     t.messages.push({ text, sender: "user", ts: Date.now(), cid, status: "pending", mode: "pro", strand: t.strand });

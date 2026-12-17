@@ -10,6 +10,7 @@
  * ouvert se relit ; sans, la liste aussi. Une saisie en cours tient : l'écran se redessine quand elle s'arrête, et
  * le panneau d'un formulaire n'est jamais redessiné sous les doigts.
  */
+import { tr, trc } from "../../lang/tr";
 import { appGesture, fetchAppScreen, fetchApps, type AppItem, type AppScreen } from "../../api/apps";
 import { ApiError } from "../../api/moi";
 import { $, h, isMobile, on } from "../../shell/dom";
@@ -78,7 +79,7 @@ class AppsScreen {
   def(): ScreenDef {
     return {
       id: ID,
-      title: "Apps",
+      title: tr("Apps"),
       icon: "apps",
       noHead: true,
       mount: (section) => this.mount(section),
@@ -443,16 +444,16 @@ class AppsScreen {
       if (nav.length > 1) {
         const groups = [...new Set(nav.map((s) => s.group || ""))].sort((p, q) => (p === "" ? -1 : q === "" ? 1 : 0));
         for (const g of groups) {
-          items.push({ header: g || "Les écrans de l'app" });
+          items.push({ header: g || tr("Les écrans de l'app") });
           for (const s of nav.filter((x) => (x.group || "") === g)) {
             items.push({ label: s.label, icon: iconName(s.icon || a.icon), checked: s.key === lit ? true : undefined, action: () => this.shell.go(appRoute(a.name, s.key)) });
           }
         }
-        items.push("sep", { header: "Changer d'app" });
+        items.push("sep", { header: tr("Changer d'app") });
       }
     }
     for (const o of apps) items.push({ label: o.title, icon: iconName(o.icon), checked: a && o.name === a.name ? true : undefined, action: () => this.shell.go(appRoute(o.name, o.first)) });
-    items.push("sep", { label: "Toutes les apps", icon: "apps", action: () => this.shell.go(appRoute()) });
+    items.push("sep", { label: tr("Toutes les apps"), icon: "apps", action: () => this.shell.go(appRoute()) });
     openMenu(anchor, items, { align: "left" });
   }
 
@@ -463,9 +464,9 @@ class AppsScreen {
     const v = this.view(a);
     const more = entries(titleGestures(v.shown, v.ctx).more, v.ctx);
     const items: MenuItem[] = [];
-    if (more.length) items.push({ header: "Cet écran" }, ...this.menuItems(more), "sep");
+    if (more.length) items.push({ header: tr("Cet écran") }, ...this.menuItems(more), "sep");
     items.push({
-      label: "Actualiser",
+      label: tr("Actualiser"),
       icon: "refresh",
       action: () => {
         void this.loadList(true);
@@ -475,11 +476,11 @@ class AppsScreen {
     items.push("sep");
     if (a.project && a.mine) {
       const p = a.project;
-      items.push({ label: "Qui peut l'ouvrir", icon: "users", action: () => this.shell.go(sheetRoute(p.id, "reglages")) });
-      items.push({ label: `Son projet · ${p.title || `n° ${p.id}`}`, icon: "flag", action: () => this.shell.go(sheetRoute(p.id)) });
+      items.push({ label: tr("Qui peut l'ouvrir"), icon: "users", action: () => this.shell.go(sheetRoute(p.id, "reglages")) });
+      items.push({ label: tr`Son projet · ${p.title || `n° ${p.id}`}`, icon: "flag", action: () => this.shell.go(sheetRoute(p.id)) });
     }
-    if (a.mine) items.push({ label: "Demander à Mika de la modifier", icon: "sparkle", action: () => this.hooks.ask(`Dans l'app « ${a.title} », j'aimerais `) });
-    items.push("sep", { label: "À propos de cette app", icon: "info", action: () => this.about(a) });
+    if (a.mine) items.push({ label: tr("Demander à Mika de la modifier"), icon: "sparkle", action: () => this.hooks.ask(tr`Dans l'app « ${a.title} », j'aimerais `) });
+    items.push("sep", { label: tr("À propos de cette app"), icon: "info", action: () => this.about(a) });
     openMenu(anchor, items);
   }
 
@@ -488,12 +489,12 @@ class AppsScreen {
       title: a.title,
       size: "narrow",
       body: `<p class="lede">${h(a.description)}</p><dl class="kv" style="margin-top:14px">
-          <dt>Écrite par</dt><dd>Mika</dd>
-          <dt>Projet</dt><dd>${a.project ? h(a.project.title || `n° ${a.project.id}`) : "aucun"}</dd>
-          <dt>À</dt><dd>${a.mine ? "toi" : h(a.owner || "une autre personne")}</dd>
-          <dt>Tu peux</dt><dd>${a.can.act ? "la lire et t'en servir" : "la lire"}</dd>
-          <dt>Ses données</dt><dd>dans sa base à elle, sur ce serveur</dd>
-          <dt>Version</dt><dd>${a.version}</dd></dl>`,
+          <dt>${tr`Écrite par`}</dt><dd>${tr`Mika`}</dd>
+          <dt>${tr`Projet`}</dt><dd>${a.project ? h(a.project.title || `n° ${a.project.id}`) : tr("aucun")}</dd>
+          <dt>${trc("propriétaire", "À")}</dt><dd>${a.mine ? tr("toi") : h(a.owner || tr("une autre personne"))}</dd>
+          <dt>${tr`Tu peux`}</dt><dd>${a.can.act ? tr("la lire et t'en servir") : tr("la lire")}</dd>
+          <dt>${tr`Ses données`}</dt><dd>${tr`dans sa base à elle, sur ce serveur`}</dd>
+          <dt>${tr`Version`}</dt><dd>${a.version}</dd></dl>`,
     });
   }
 

@@ -49,6 +49,12 @@ le navigateur retrouve les cookies de session et de protection CSRF.
   pour joindre le moteur via le domaine de la page. Suis [le guide HTTPS](../../backend/deploy/docs/mandataire.md)
   pour le routage et les fichiers à servir.
 
+### Changer de langue
+
+`MIKA_LANGUAGE=en` dans le `.env` du moteur (`backend/.env`), puis relance le moteur : l'interface passe en anglais
+au rechargement suivant, sans reconstruire le client. `fr` ou rien, en français. Les textes que le serveur écrit
+restent en français (ADR 0380).
+
 Pour une capture, `?vrm=0` coupe la VRM (portrait seul) et `?theme=dark` ou `?theme=light` force le thème
 sans le retenir.
 
@@ -82,6 +88,7 @@ Consulte [le guide HTTPS](../../backend/deploy/docs/mandataire.md) pour héberge
 - **Rien du serveur n'est posé en HTML brut** : tout texte passe par `h()` (`shell/dom.ts`) ; un texte venu d'ailleurs
   est cité, échappé ; un lien vers le dehors ne s'ouvre que s'il est http ou https, dans un autre onglet, sans
   référent.
+- **Tout texte qui se lit passe par `tr`** et a son anglais (ADR 0380, `docs/structure.md`).
 - **Une écriture passe par `sendJson` ou `sendForm`** (`api/moi.ts`), les seuls chemins qui portent le jeton CSRF.
 - **Ce qui est commun n'importe aucun écran**, et aucun écran de domaine n'importe Paramètres
   (`tools/layers.test.ts`, `docs/structure.md`).
@@ -130,7 +137,9 @@ sont :
 
 | Dossier | Ce qu'il tient |
 |---|---|
-| `src/main.ts` | Le démarrage : `whoami()`, puis la connexion ou l'application ; le direct branché sur chaque connexion (`docs/cadre.md`) |
+| `src/start.ts` | Le tout début : la langue de l'installation, les feuilles de style, puis `main.ts` |
+| `src/lang/` | La langue de l'interface : `tr`, le catalogue anglais, un fichier par écran (ADR 0380, `docs/structure.md`) |
+| `src/main.ts` | L'application : `whoami()`, puis la connexion ou l'application ; le direct branché sur chaque connexion (`docs/cadre.md`) |
 | `src/login/` | La carte de connexion, et celle du premier compte |
 | `src/network/`, `src/types/`, `src/ui/` | Les modules purs du chat et de la connexion, repris de l'ancien client en 3D (ADR 0319) et portés dans l'app Android : la session et `/ws`, les trames, le fil, les accords, les fils de travail, les bulles |
 | `src/api/` | Un client typé par domaine de `/api/moi`, sur `api/moi.ts` |
@@ -141,7 +150,7 @@ sont :
 | `src/shared/` | Ce que plusieurs écrans partagent : lectures gardées, dates et textes, écrire un message, destinataires, le kit des réglages, règles d'envoi, partages (`docs/structure.md`) |
 | `src/screens/` | Un dossier par écran ; les pages de réglages d'un domaine sont dans le sien |
 | `src/styles/` | `base.css` et `chat.css` portés de la maquette, `ecrans/` pour chaque écran, `app.css` pour ce qu'elle ne montrait pas |
-| `tools/` | `extAssets.ts` (le greffon de Vite qui sert `/ext/`) et les gardes : couches, minuteries, fenêtres, paquets déclarés, feuilles |
+| `tools/` | `extAssets.ts` (le greffon de Vite qui sert `/ext/`) et les gardes : couches, minuteries, fenêtres, paquets déclarés, feuilles, traductions |
 
 ## Les écrans et leurs fiches
 

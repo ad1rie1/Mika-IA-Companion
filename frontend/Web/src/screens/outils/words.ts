@@ -4,18 +4,19 @@
  * la page de leurs réglages (Paramètres › Services MCP : `settings.ts`) et la matrice d'Outils (`matrix.ts`). Les
  * codes sont ceux du moteur (`app/domains/tools/api.py`).
  */
+import { tr } from "../../lang/tr";
 import type { ServiceTool, ServiceVault, ServiceVaultIn, ToolChoice } from "../../api/mcp";
 import type { FormValue } from "../../shared/settings";
 
 // ── Les services MCP (ADR 0192) ──────────────────────────────────────
 
 const STATES: Record<string, [string, string]> = {
-  connecte: ["ok", "connecté"],
-  jamais: ["", "jamais joint"],
-  erreur: ["danger", "erreur"],
-  panne: ["danger", "en panne"],
-  incomplet: ["warn", "incomplet"],
-  inactif: ["", "inactif"],
+  connecte: ["ok", tr("connecté")],
+  jamais: ["", tr("jamais joint")],
+  erreur: ["danger", tr("erreur")],
+  panne: ["danger", tr("en panne")],
+  incomplet: ["warn", tr("incomplet")],
+  inactif: ["", tr("inactif")],
 };
 
 export function stateWords(state: string): [string, string] {
@@ -32,22 +33,22 @@ export function servedOf(tools: readonly ServiceTool[]): { served: number; total
 }
 
 export const CHOICES: readonly [ToolChoice, string][] = [
-  ["non", "Coupé"],
-  ["lecture", "Il lit"],
-  ["action", "Il agit"],
+  ["non", tr("Coupé")],
+  ["lecture", tr("Il lit")],
+  ["action", tr("Il agit")],
 ];
 
 /** Le nom d'un service : il entre dans le nom de ses outils (`mcp_<nom>_<outil>`). */
 export const SERVICE_NAME = /^[a-z][a-z0-9_]{0,23}$/;
 
 export function serviceNameProblem(name: string): string {
-  if (!name) return "Un nom court.";
-  return SERVICE_NAME.test(name) ? "" : "Des minuscules, chiffres et _, en commençant par une lettre (24 au plus).";
+  if (!name) return tr("Un nom court.");
+  return SERVICE_NAME.test(name) ? "" : tr("Des minuscules, chiffres et _, en commençant par une lettre (24 au plus).");
 }
 
 export function urlProblem(url: string): string {
-  if (!url.trim()) return "Son adresse.";
-  return /^https:\/\/\S+$/i.test(url.trim()) ? "" : "Une adresse https://… (l'adresse MCP « streamable HTTP » du service).";
+  if (!url.trim()) return tr("Son adresse.");
+  return /^https:\/\/\S+$/i.test(url.trim()) ? "" : tr("Une adresse https://… (l'adresse MCP « streamable HTTP » du service).");
 }
 
 /** Où une adresse mène : son schéma, son hôte, son port (celui du schéma s'il n'en dit pas). Illisible : elle-même. */
@@ -62,7 +63,7 @@ export function urlOrigin(url: string): string {
 }
 
 /** Ce que dit le champ des en-têtes quand l'adresse mène ailleurs (les mots du serveur, `app/domains/tools/api.py`). */
-export const HEADERS_TO_RETYPE = "à redonner : l'adresse a changé (ou à retirer)";
+export const HEADERS_TO_RETYPE = tr("à redonner : l'adresse a changé (ou à retirer)");
 
 /**
  * Les en-têtes gardés d'un service à redonner (ADR 0236) : son adresse mène ailleurs — un autre hôte, schéma ou port
@@ -79,7 +80,7 @@ export function headersToRetype(changes: Record<string, FormValue>, kept: boolea
 /** Les champs du formulaire qui règlent ce qu'il prend dans le coffre : la source (collé ici, pris dans le coffre),
  *  la sorte (le jeton Bearer, un en-tête nommé), le nom de l'en-tête, l'entrée, et un choix redonné (un compteur). */
 export const VAULT_FIELDS = ["vault_src", "vault_kind", "vault_header", "vault_entry", "vault_pick"] as const;
-export const VAULT_TO_RETYPE = "L'adresse a changé : choisis de nouveau l'entrée de ton coffre (elle ne suit pas un autre serveur), ou passe à « Collé ici ».";
+export const VAULT_TO_RETYPE = tr("L'adresse a changé : choisis de nouveau l'entrée de ton coffre (elle ne suit pas un autre serveur), ou passe à « Collé ici ».");
 const HEADER_NAME = /^[A-Za-z0-9-]{1,64}$/;
 
 /** Ce que cette page règle : le premier en-tête pris dans le coffre (les autres — le jeton, une variable, réglés depuis
@@ -111,12 +112,12 @@ export function vaultChange(refs: readonly ServiceVault[] | undefined, changes: 
   const others = list.filter((_r, i) => i !== mine).map((r) => ({ target: r.target, entry: r.entry, prefix: r.prefix }));
   if (values.vault_src !== "coffre") return { vault: others };
   const entry = Number(values.vault_entry);
-  if (!Number.isSafeInteger(entry) || entry <= 0) return { errors: { vault_entry: "Choisis une entrée de ton coffre." } };
+  if (!Number.isSafeInteger(entry) || entry <= 0) return { errors: { vault_entry: tr("Choisis une entrée de ton coffre.") } };
   const bearer = values.vault_kind !== "header";
-  const name = bearer ? "Authorization" : String(values.vault_header ?? "").trim();
-  if (!HEADER_NAME.test(name)) return { errors: { vault_header: "Le nom d'un en-tête : des lettres, des chiffres et -." } };
+  const name = bearer ? tr("Authorization") : String(values.vault_header ?? "").trim();
+  if (!HEADER_NAME.test(name)) return { errors: { vault_header: tr("Le nom d'un en-tête : des lettres, des chiffres et -.") } };
   const target = `entete:${name}`;
-  return { vault: [...others.filter((r) => r.target.toLowerCase() !== target.toLowerCase()), { target, entry, prefix: bearer ? "Bearer " : "" }] };
+  return { vault: [...others.filter((r) => r.target.toLowerCase() !== target.toLowerCase()), { target, entry, prefix: bearer ? tr("Bearer ") : "" }] };
 }
 
 /** Une adresse qui mène ailleurs redemande ce qu'il prend dans le coffre (ADR 0236, comme ses en-têtes gardés) : tant

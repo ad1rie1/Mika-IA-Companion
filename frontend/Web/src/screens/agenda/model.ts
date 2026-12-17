@@ -4,6 +4,7 @@
  * leur couleur, leur place dans la grille (les chevauchements en colonnes, les journées en bandes), les mots de leur
  * moment, de leur répétition, de leurs rappels ; les adresses de l'écran (`#agenda/…`).
  */
+import { many, tr } from "../../lang/tr";
 import type { AgendaCalendar, AgendaItem, AgendaRights, AgendaRule, Alert, HerDate, MikaReminder, Proposal } from "../../api/agenda";
 import { ofName } from "../../shared/names";
 import { addDays, cap, daysFrom, dayNumber, dayWords, hm, JOURS, localOf, MOIS, pad, partsOf, weekday } from "./dates";
@@ -88,7 +89,7 @@ export function occOfItem(item: AgendaItem, zone: string): Occ {
   return {
     key: eventKey(item.event, item.occurrence),
     kind: "event",
-    title: item.masked ? "Occupé" : item.title || "(sans titre)",
+    title: item.masked ? tr("Occupé") : item.title || tr("(sans titre)"),
     calendar: item.calendar,
     startMs: item.start,
     endMs: item.end,
@@ -119,7 +120,7 @@ export function occOfProposal(p: Proposal, zone: string): Occ | null {
   return {
     key: proposalKey(p.id),
     kind: "proposal",
-    title: d.title || "(sans titre)",
+    title: d.title || tr("(sans titre)"),
     calendar: p.calendar,
     startMs: d.start,
     endMs: d.end,
@@ -261,8 +262,8 @@ export function lanes(occs: readonly Occ[], first: string, n: number): Lane[] {
 /** « Lundi 23 novembre · 14:00 – 15:00 », « Du … au … · journées entières ». */
 export function whenWords(o: Occ, today: string): string {
   if (o.allDay) {
-    if (o.day === o.last) return `${cap(dayWords(o.day, today))} · journée entière`;
-    return `Du ${dayWords(o.day, today)} au ${dayWords(o.last, today)} · journées entières`;
+    if (o.day === o.last) return tr`${cap(dayWords(o.day, today))} · journée entière`;
+    return tr`Du ${dayWords(o.day, today)} au ${dayWords(o.last, today)} · journées entières`;
   }
   return `${cap(dayWords(o.day, today))} · ${hm(o.start)} – ${hm(o.end)}`;
 }
@@ -271,17 +272,17 @@ export function whenWords(o: Occ, today: string): string {
 export function relative(o: Occ, today: string, nowMinute: number): [string, string] {
   const e = daysFrom(today, o.day);
   if (o.allDay) {
-    if (daysFrom(today, o.last) < 0) return ["", "passé"];
-    if (e <= 0) return ["accent", "aujourd'hui"];
-    return ["", e === 1 ? "demain" : `dans ${e} jours`];
+    if (daysFrom(today, o.last) < 0) return ["", tr("passé")];
+    if (e <= 0) return ["accent", tr("aujourd'hui")];
+    return ["", e === 1 ? tr("demain") : tr`dans ${e} jours`];
   }
-  if (isPast(o, today, nowMinute)) return ["", "passé"];
-  if (e === 0 && o.start <= nowMinute) return ["ok", "en cours"];
+  if (isPast(o, today, nowMinute)) return ["", tr("passé")];
+  if (e === 0 && o.start <= nowMinute) return ["ok", tr("en cours")];
   if (e === 0) {
     const m = o.start - nowMinute;
-    return ["accent", m < 60 ? `dans ${m} min` : `dans ${Math.floor(m / 60)} h${m % 60 ? ` ${pad(m % 60)}` : ""}`];
+    return ["accent", m < 60 ? tr`dans ${m} min` : tr`dans ${Math.floor(m / 60)} h${m % 60 ? ` ${pad(m % 60)}` : ""}`];
   }
-  return ["", e === 1 ? "demain" : `dans ${e} jours`];
+  return ["", e === 1 ? tr("demain") : tr`dans ${e} jours`];
 }
 
 export function isPast(o: Occ, today: string, nowMinute: number): boolean {
@@ -290,22 +291,22 @@ export function isPast(o: Occ, today: string, nowMinute: number): boolean {
 
 /** « Mika te le rappelle » en mots. */
 export const MIKA_REMINDERS: readonly (readonly [Exclude<MikaReminder, "">, string])[] = [
-  ["non", "Non"], ["15", "15 min avant"], ["30", "30 min avant"], ["60", "1 h avant"], ["veille", "La veille au soir"],
+  ["non", tr("Non")], ["15", tr("15 min avant")], ["30", tr("30 min avant")], ["60", tr("1 h avant")], ["veille", tr("La veille au soir")],
 ];
 
 export function mikaReminderWords(value: string): string {
-  return ({ non: "non", 15: "15 min avant", 30: "30 min avant", 60: "1 h avant", veille: "la veille au soir" } as Record<string, string>)[value] ?? value;
+  return ({ non: tr("non"), 15: tr("15 min avant"), 30: tr("30 min avant"), 60: tr("1 h avant"), veille: tr("la veille au soir") } as Record<string, string>)[value] ?? value;
 }
 
 /** Un rappel du fournisseur en mots : « notification 10 min avant », « e-mail 1 jour avant ». */
 export function alertWords(a: Alert): string {
-  const how = a.method === "email" ? "e-mail" : "notification";
-  return `${how} ${durationWords(a.minutes)} avant`;
+  const how = a.method === "email" ? tr("e-mail") : tr("notification");
+  return tr`${how} ${durationWords(a.minutes)} avant`;
 }
 
 export function durationWords(minutes: number): string {
-  if (minutes === 0) return "au début,";
-  if (minutes % 1440 === 0) return `${minutes / 1440} jour${minutes / 1440 > 1 ? "s" : ""}`;
+  if (minutes === 0) return tr("au début,");
+  if (minutes % 1440 === 0) return tr`${minutes / 1440} jour${many(minutes / 1440) ? "s" : ""}`;
   if (minutes % 60 === 0) return `${minutes / 60} h`;
   return `${minutes} min`;
 }
@@ -324,25 +325,25 @@ export function alertMinutes(n: number, unit: string): number {
 
 /** Où part une écriture, selon la sorte de l'agenda. */
 export function whereWords(kind: string): string {
-  return ({ systeme: "sur ce serveur", google: "chez Google", microsoft: "chez Microsoft", caldav: "chez le serveur CalDAV" } as Record<string, string>)[kind] ?? "";
+  return ({ systeme: tr("sur ce serveur"), google: tr("chez Google"), microsoft: tr("chez Microsoft"), caldav: tr("chez le serveur CalDAV") } as Record<string, string>)[kind] ?? "";
 }
 
 /** Ce que le fournisseur de l'agenda est, en court. */
 export function providerShort(cal: AgendaCalendar): string {
-  if (cal.group === "shared") return `de ${cal.owner_name || "quelqu'un"} · ${levelWords(cal.level).toLowerCase()}`;
-  if (cal.kind === "mika") return "sa mémoire · lecture seule";
-  if (cal.kind === "ical") return "abonnement iCal";
-  if (cal.kind === "systeme") return "Système";
-  if (cal.kind === "microsoft") return "Outlook";
-  if (cal.kind === "caldav") return "CalDAV";
-  if (cal.kind === "google") return "Google";
+  if (cal.group === "shared") return tr`de ${cal.owner_name || tr("quelqu'un")} · ${levelWords(cal.level).toLowerCase()}`;
+  if (cal.kind === "mika") return tr("sa mémoire · lecture seule");
+  if (cal.kind === "ical") return tr("abonnement iCal");
+  if (cal.kind === "systeme") return tr("Système");
+  if (cal.kind === "microsoft") return tr("Outlook");
+  if (cal.kind === "caldav") return tr("CalDAV");
+  if (cal.kind === "google") return tr("Google");
   return cal.kind_label;
 }
 
 export const LEVELS: Record<string, [string, string]> = {
-  lire: ["Lire", "voit ses événements dans son Agenda, sans rien y changer."],
-  preparer: ["Lire et préparer", "les voit, et Mika peut y préparer un ajout pour elle ou lui : il n'entre qu'avec ton accord."],
-  servir: ["S'en servir", "Mika s'en sert avec elle ou lui, en tête-à-tête : trouver un créneau, y ajouter un rendez-vous, selon ton tableau de droits."],
+  lire: [tr("Lire"), tr("voit ses événements dans son Agenda, sans rien y changer.")],
+  preparer: [tr("Lire et préparer"), tr("les voit, et Mika peut y préparer un ajout pour elle ou lui : il n'entre qu'avec ton accord.")],
+  servir: [tr("S'en servir"), tr("Mika s'en sert avec elle ou lui, en tête-à-tête : trouver un créneau, y ajouter un rendez-vous, selon ton tableau de droits.")],
 };
 
 export function levelWords(level: string): string {
@@ -416,26 +417,26 @@ export function ruleWords(rule: string, day: string, today: string): string {
   let base: string;
   const names = (days: number[]) => {
     const w = days.map((d) => JOURS[d]);
-    return w.length === 1 ? w[0] : `${w.slice(0, -1).join(", ")} et ${w[w.length - 1]}`;
+    return w.length === 1 ? w[0] : tr`${w.slice(0, -1).join(", ")} et ${w[w.length - 1]}`;
   };
-  if (c.unit === "jours") base = c.interval > 1 ? `Tous les ${c.interval} jours` : "Chaque jour";
-  else if (c.unit === "semaines") base = c.interval > 1 ? `Toutes les ${c.interval} semaines, le ${names(c.days)}` : `Chaque ${names(c.days)}`;
-  else if (c.unit === "mois") base = `${c.interval > 1 ? `Tous les ${c.interval} mois` : "Chaque mois"}, le ${parts.BYMONTHDAY ? (parts.BYMONTHDAY === "1" ? "1er" : parts.BYMONTHDAY) : dayNumber(day)}`;
-  else base = `${c.interval > 1 ? `Tous les ${c.interval} ans` : "Chaque année"}, le ${dayNumber(day)} ${MOIS[partsOf(day).m - 1]}`;
-  if (c.ends === "le" && c.until) base += `, jusqu'au ${dayWords(c.until, today)}`;
-  if (c.ends === "apres" && parts.COUNT) base += `, ${parts.COUNT} fois`;
+  if (c.unit === "jours") base = many(c.interval) ? tr`Tous les ${c.interval} jours` : tr("Chaque jour");
+  else if (c.unit === "semaines") base = many(c.interval) ? tr`Toutes les ${c.interval} semaines, le ${names(c.days)}` : tr`Chaque ${names(c.days)}`;
+  else if (c.unit === "mois") base = tr`${many(c.interval) ? tr`Tous les ${c.interval} mois` : tr("Chaque mois")}, le ${parts.BYMONTHDAY ? (parts.BYMONTHDAY === "1" ? tr("1er") : parts.BYMONTHDAY) : dayNumber(day)}`;
+  else base = tr`${many(c.interval) ? tr`Tous les ${c.interval} ans` : tr("Chaque année")}, le ${dayNumber(day)} ${MOIS[partsOf(day).m - 1]}`;
+  if (c.ends === "le" && c.until) base += tr`, jusqu'au ${dayWords(c.until, today)}`;
+  if (c.ends === "apres" && parts.COUNT) base += tr`, ${parts.COUNT} fois`;
   return base;
 }
 
 /** Les choix du formulaire, dits pour le jour `day`. */
 export function repeatChoices(day: string): (readonly [RepeatChoice, string])[] {
   return [
-    ["", "Ne se répète pas"],
-    ["jour", "Chaque jour"],
-    ["semaine", `Chaque semaine, le ${JOURS[weekday(day)]}`],
-    ["mois", `Chaque mois, le ${dayNumber(day)}`],
-    ["an", `Chaque année, le ${dayNumber(day)} ${MOIS[partsOf(day).m - 1]}`],
-    ["perso", "Personnalisée…"],
+    ["", tr("Ne se répète pas")],
+    ["jour", tr("Chaque jour")],
+    ["semaine", tr`Chaque semaine, le ${JOURS[weekday(day)]}`],
+    ["mois", tr`Chaque mois, le ${dayNumber(day)}`],
+    ["an", tr`Chaque année, le ${dayNumber(day)} ${MOIS[partsOf(day).m - 1]}`],
+    ["perso", tr("Personnalisée…")],
   ];
 }
 
@@ -452,20 +453,20 @@ export function rightsSummary(t: AgendaRights, me: string, shares: readonly { na
   const l = ownerLine(t, me);
   if (!l) return "";
   // un agenda qu'on n'écrit pas d'ici (un abonnement) : elle ne fait que le lire, quoi que dise son tableau
-  const write = writable ? { non: "n'y écrit pas", accord: "y ajoute avec ton accord", seule: "y ajoute seule" }[l.write] ?? "" : "";
-  const parts = [l.read ? "le lit" : "ne le lit pas", l.read ? write : "", writable && l.respond === "accord" ? "prépare tes réponses" : ""].filter(Boolean);
+  const write = writable ? { non: tr("n'y écrit pas"), accord: tr("y ajoute avec ton accord"), seule: tr("y ajoute seule") }[l.write] ?? "" : "";
+  const parts = [l.read ? tr("le lit") : tr("ne le lit pas"), l.read ? write : "", writable && l.respond === "accord" ? tr("prépare tes réponses") : ""].filter(Boolean);
   const initiative = ownerLine(t, me, "initiative");
-  const remind = initiative && initiative !== l && initiative.read ? " ; elle te rappelle ses rendez-vous" : "";
+  const remind = initiative && initiative !== l && initiative.read ? tr(" ; elle te rappelle ses rendez-vous") : "";
   const first = (n: string) => n.split(/\s+/)[0] || n;
-  const others = shares.length ? ` · aussi avec ${shares.map((s) => first(s.name)).join(" et ")}` : "";
-  return `Avec toi, elle ${parts.join(", ")}${remind}${others}`;
+  const others = shares.length ? tr` · aussi avec ${shares.map((s) => first(s.name)).join(tr(" et "))}` : "";
+  return tr`Avec toi, elle ${parts.join(", ")}${remind}${others}`;
 }
 
 /** Le nom qu'on montre d'un agenda : « Mon agenda » d'une autre personne, qu'elle te partage, devient « Agenda de Léa »
  *  (le sien et le tien porteraient le même nom). */
 export function shownName(cal: AgendaCalendar): string {
   if (cal.group === "shared" && cal.kind === "systeme" && cal.primary && cal.name === "Mon agenda" && cal.owner_name) {
-    return `Agenda ${ofName(cal.owner_name.split(/\s+/)[0] || cal.owner_name)}`;
+    return tr`Agenda ${ofName(cal.owner_name.split(/\s+/)[0] || cal.owner_name)}`;
   }
   return cal.name;
 }

@@ -8,6 +8,7 @@
  * MapLibre n'est pas importé ici (seulement ses types) : il se charge à part (`load.ts`), et chaque carte le reçoit —
  * ce qui laisse aussi les tests lui en donner un faux.
  */
+import { tr } from "../lang/tr";
 import { API_BASE } from "../network/api";
 import type { Map as MapLibre, MapOptions, RequestParameters } from "maplibre-gl";
 import type { MapInfo } from "../api/carte";
@@ -42,31 +43,31 @@ export function transformFor(base: string): (url: string) => RequestParameters {
 
 /** Les commandes et les noms de MapLibre, en français (ses défauts sont anglais). */
 export const FR_LOCALE: Record<string, string> = {
-  "AttributionControl.ToggleAttribution": "Afficher ou masquer les mentions",
-  "AttributionControl.MapFeedback": "Signaler une erreur de la carte",
-  "FullscreenControl.Enter": "Plein écran",
-  "FullscreenControl.Exit": "Quitter le plein écran",
-  "GeolocateControl.FindMyLocation": "Trouver ma position",
-  "GeolocateControl.LocationNotAvailable": "Position indisponible",
-  "LogoControl.Title": "Logo de MapLibre",
-  "Map.Title": "Carte",
-  "Marker.Title": "Repère",
-  "NavigationControl.ResetBearing": "Glisser pour tourner la carte, cliquer pour remettre le nord en haut",
-  "NavigationControl.ZoomIn": "Zoomer",
-  "NavigationControl.ZoomOut": "Dézoomer",
-  "Popup.Close": "Fermer",
+  "AttributionControl.ToggleAttribution": tr("Afficher ou masquer les mentions"),
+  "AttributionControl.MapFeedback": tr("Signaler une erreur de la carte"),
+  "FullscreenControl.Enter": tr("Plein écran"),
+  "FullscreenControl.Exit": tr("Quitter le plein écran"),
+  "GeolocateControl.FindMyLocation": tr("Trouver ma position"),
+  "GeolocateControl.LocationNotAvailable": tr("Position indisponible"),
+  "LogoControl.Title": tr("Logo de MapLibre"),
+  "Map.Title": tr("Carte"),
+  "Marker.Title": tr("Repère"),
+  "NavigationControl.ResetBearing": tr("Glisser pour tourner la carte, cliquer pour remettre le nord en haut"),
+  "NavigationControl.ZoomIn": tr("Zoomer"),
+  "NavigationControl.ZoomOut": tr("Dézoomer"),
+  "Popup.Close": tr("Fermer"),
   "ScaleControl.Feet": "pi",
   "ScaleControl.Meters": "m",
   "ScaleControl.Kilometers": "km",
   "ScaleControl.Miles": "mi",
   "ScaleControl.NauticalMiles": "nmi",
-  "GlobeControl.Enable": "Afficher le globe",
-  "GlobeControl.Disable": "Afficher la carte à plat",
-  "TerrainControl.Enable": "Afficher le relief",
-  "TerrainControl.Disable": "Masquer le relief",
-  "CooperativeGesturesHandler.WindowsHelpText": "Ctrl + molette pour zoomer",
-  "CooperativeGesturesHandler.MacHelpText": "⌘ + molette pour zoomer",
-  "CooperativeGesturesHandler.MobileHelpText": "Deux doigts pour déplacer la carte",
+  "GlobeControl.Enable": tr("Afficher le globe"),
+  "GlobeControl.Disable": tr("Afficher la carte à plat"),
+  "TerrainControl.Enable": tr("Afficher le relief"),
+  "TerrainControl.Disable": tr("Masquer le relief"),
+  "CooperativeGesturesHandler.WindowsHelpText": tr("Ctrl + molette pour zoomer"),
+  "CooperativeGesturesHandler.MacHelpText": tr("⌘ + molette pour zoomer"),
+  "CooperativeGesturesHandler.MobileHelpText": tr("Deux doigts pour déplacer la carte"),
 };
 
 /** Au-delà de tant de tuiles en échec d'affilée (aucune lue entre deux), la carte ne se dessine pas : le plan revient. */

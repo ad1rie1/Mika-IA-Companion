@@ -14,6 +14,7 @@
  * ouvert, ses invitations et ce que Mika propose se relisent ; l'écran au second plan, ou l'onglet caché, à son retour.
  * L'agenda de Mika n'est pas poussé : il se relit à l'ouverture de l'écran.
  */
+import { tr, trc } from "../../lang/tr";
 import type { AgendaCalendar, AgendaItem, Calendars, Period, Proposal, Scope } from "../../api/agenda";
 import {
   acceptProposal,
@@ -169,7 +170,7 @@ class AgendaScreen {
   def(): ScreenDef {
     return {
       id: ID,
-      title: "Agenda",
+      title: tr("Agenda"),
       icon: "agenda",
       actions: (ctx) => this.actions(ctx),
       mount: (section) => this.mount(section),
@@ -285,7 +286,7 @@ class AgendaScreen {
   private names(): Map<string, string> {
     const out = new Map<string, string>((this.people.value?.items ?? []).map((p) => [p.person, p.name]));
     const me = store.me.value;
-    if (me?.person) out.set(me.person, me.name || "Toi");
+    if (me?.person) out.set(me.person, me.name || tr("Toi"));
     return out;
   }
 
@@ -390,8 +391,8 @@ class AgendaScreen {
     const cals = store.agendaCalendars;
     if (!cals.value) {
       body.innerHTML = cals.error
-        ? `<div class="empty">${ico("alert")}<b>Impossible de lire tes agendas</b><p>${h(failureText(cals.error))}</p><button class="btn sm" type="button" data-agrelire>${ico("refresh", "sm")}Réessayer</button></div>`
-        : `<div class="empty">${ico("refresh")}<p>Chargement…</p></div>`;
+        ? `<div class="empty">${ico("alert")}<b>${tr`Impossible de lire tes agendas`}</b><p>${h(failureText(cals.error))}</p><button class="btn sm" type="button" data-agrelire>${ico("refresh", "sm")}${tr`Réessayer`}</button></div>`
+        : `<div class="empty">${ico("refresh")}<p>${tr`Chargement…`}</p></div>`;
       return;
     }
     const r = parse(ctx.item);
@@ -407,7 +408,7 @@ class AgendaScreen {
         const t = r.target;
         const err = t.kind === "event" ? this.events.get(`${t.event}|${t.occurrence}`).error : null;
         const reading = (t.kind === "proposal" && !this.proposals.settled) || (t.kind === "her" && !(key0 && this.periods.get(key0).settled));
-        volet = reading ? missingFiche("Chargement…") : err || t.kind !== "event" ? missingFiche(t.kind === "proposal" ? "Cette proposition n'attend plus : elle a été décidée, ou sa date est passée." : t.kind === "her" ? "Cette date n'est plus dans la période affichée." : failureText(err)) : missingFiche("Chargement…");
+        volet = reading ? missingFiche(tr("Chargement…")) : err || t.kind !== "event" ? missingFiche(t.kind === "proposal" ? tr("Cette proposition n'attend plus : elle a été décidée, ou sa date est passée.") : t.kind === "her" ? tr("Cette date n'est plus dans la période affichée.") : failureText(err)) : missingFiche(tr("Chargement…"));
       }
     } else if (r.invitations) {
       const inv = this.invitations;
@@ -420,7 +421,7 @@ class AgendaScreen {
     if (this.q) {
       const mine = this.found && this.found.q === this.q ? this.found : null;
       main = searchView(v, mine ? mine.occs : null, this.found?.more ?? false, mine ? mine.error : "", mine?.unchecked ?? false);
-    } else if (period && !period.value && period.error) main = `<div class="empty">${ico("alert")}<b>Impossible de lire cette période</b><p>${h(failureText(period.error))}</p><button class="btn sm" type="button" data-agrelire>${ico("refresh", "sm")}Réessayer</button></div>`;
+    } else if (period && !period.value && period.error) main = `<div class="empty">${ico("alert")}<b>${tr`Impossible de lire cette période`}</b><p>${h(failureText(period.error))}</p><button class="btn sm" type="button" data-agrelire>${ico("refresh", "sm")}${tr`Réessayer`}</button></div>`;
     else if (this.view === "mois") main = monthView(v, occs, range);
     else if (this.view === "planning") main = planningView(v, occs, range);
     else if (this.view === "jour") main = gridView(v, occs, [this.date]);
@@ -532,7 +533,7 @@ class AgendaScreen {
   private form(mode: FormMode, o: Occ | null, slot?: { day: string; minute?: number }, values?: FormValues): void {
     const writable = this.writable();
     if (!writable.length) {
-      toast("Aucun de tes agendas ne s'écrit d'ici : branche-en un dans Paramètres › Agendas.", { ico: "info", duration: 5000 });
+      toast(tr("Aucun de tes agendas ne s'écrit d'ici : branche-en un dans Paramètres › Agendas."), { ico: "info", duration: 5000 });
       return;
     }
     const { today, minute } = this.now();
@@ -564,7 +565,7 @@ class AgendaScreen {
     try {
       if (mode === "modifier" && o?.item) {
         if (!Object.keys(result.fields).length) {
-          toast("Rien n'a changé.", { ico: "info" });
+          toast(tr("Rien n'a changé."), { ico: "info" });
           return true;
         }
         let scope: Scope = "un";
@@ -585,12 +586,12 @@ class AgendaScreen {
       }
       if (mode === "proposition" && o?.proposal) {
         const done = await editProposal(o.proposal.id, result.calendar, result.fields, newNonce());
-        toast(done.message || `Ajouté à « ${cal?.name ?? ""} », avec tes changements.`, { ico: "check" });
+        toast(done.message || tr`Ajouté à « ${cal?.name ?? ""} », avec tes changements.`, { ico: "check" });
         this.after(done.made?.event ? `#${ID}/${eventKey(done.made.event, "")}` : this.routeBack());
         return true;
       }
       const done = await createEvent(result.calendar, result.fields, newNonce());
-      toast(done.message || `Enregistré dans « ${cal?.name ?? ""} ».`, { ico: "check" });
+      toast(done.message || tr`Enregistré dans « ${cal?.name ?? ""} ».`, { ico: "check" });
       this.after(done.made?.event ? `#${ID}/${eventKey(done.made.event, "")}` : this.routeBack());
       return true;
     } catch (err) {
@@ -787,18 +788,18 @@ class AgendaScreen {
       { header: cal.name },
       ...(about ? [{ html: about }] : []),
       {
-        label: "Afficher seulement celui-ci", icon: "eye", action: () => showOnly(key, [...this.calendarsList().map((c) => c.key), "mika"]),
+        label: tr("Afficher seulement celui-ci"), icon: "eye", action: () => showOnly(key, [...this.calendarsList().map((c) => c.key), "mika"]),
       },
     ];
-    if (cal.kind === "mika") items.push({ html: '<div class="mh">Couleur · son rose, qui ne change pas</div>' });
+    if (cal.kind === "mika") items.push({ html: `<div class="mh">${tr`Couleur · son rose, qui ne change pas`}</div>` });
     else if (owner && cal.can.settings) {
-      items.push({ header: "Couleur" });
+      items.push({ header: tr("Couleur") });
       items.push({ html: `<div class="ag-swatches">${PALETTE.map((k) => `<button type="button" class="ag-swatch${colorOf(cal) === k ? " on" : ""}" style="--c:var(--ag-${k})" data-agcoul="${k}" title="${cap(k)}" aria-label="${cap(k)}"></button>`).join("")}</div>` });
     }
     items.push("sep");
-    items.push({ label: owner ? "Partager" : "Partager (seul son propriétaire)", icon: "users", action: () => this.shell.go(`#${ID}/partager/${encodeURIComponent(key)}`) });
+    items.push({ label: owner ? tr("Partager") : tr("Partager (seul son propriétaire)"), icon: "users", action: () => this.shell.go(`#${ID}/partager/${encodeURIComponent(key)}`) });
     if (cal.kind !== "mika") {
-      items.push({ label: owner ? "Paramètres" : "Paramètres › Agendas", icon: "settings", action: () => this.shell.go(owner ? `#parametres/agendas/${encodeURIComponent(cal.account)}` : "#parametres/agendas") });
+      items.push({ label: owner ? tr("Paramètres") : tr("Paramètres › Agendas"), icon: "settings", action: () => this.shell.go(owner ? `#parametres/agendas/${encodeURIComponent(cal.account)}` : "#parametres/agendas") });
     }
     const menu = openMenu(anchor, items, { align: "left" });
     // « Modifier » : Paramètres › Agendas, ce compte, « Ses agendas », le curseur dans son « À quoi il sert »
@@ -818,7 +819,7 @@ class AgendaScreen {
   private calendarsMenu(anchor: HTMLElement): void {
     const v = this.viewState();
     openMenu(anchor, [{ html: `<div class="ag-cals-menu">${calendarGroups(v)}</div>` }, "sep",
-      { label: "Brancher un agenda", icon: "plus", action: () => this.shell.go("#parametres/agendas/brancher") }]);
+      { label: tr("Brancher un agenda"), icon: "plus", action: () => this.shell.go("#parametres/agendas/brancher") }]);
   }
 
   private remindMenu(anchor: HTMLElement): void {
@@ -827,12 +828,12 @@ class AgendaScreen {
     const item = o?.item;
     if (!item) return;
     const cal = this.calendarsList().find((c) => c.key === item.calendar);
-    openMenu(anchor, [{ header: "Mika te le rappelle" }, ...remindChoices(cal).map(([k, l]) => ({
+    openMenu(anchor, [{ header: tr("Mika te le rappelle") }, ...remindChoices(cal).map(([k, l]) => ({
       label: l,
       checked: item.remind === k,
       action: () => {
         void remindEvent(item.event, k as MikaReminder).then(() => {
-          toast(k === "non" ? "Elle ne te le rappellera pas." : k ? `Elle te le rappellera ${mikaReminderWords(k)}.` : "Elle suit le réglage de l'agenda.", { mika: true, ico: "bell" });
+          toast(k === "non" ? tr("Elle ne te le rappellera pas.") : k ? tr`Elle te le rappellera ${mikaReminderWords(k)}.` : tr("Elle suit le réglage de l'agenda."), { mika: true, ico: "bell" });
           this.after(location.hash);
         }, toastFailure);
       },
@@ -884,9 +885,9 @@ class AgendaScreen {
   private async respondWithWord(event: number, occurrence: string, prepared: number): Promise<void> {
     const p = this.findProposal(prepared);
     const item = this.invitations.value?.items.find((i) => i.event === event) ?? this.events.get(`${event}|${occurrence}`).value;
-    const to = item?.organizer?.name || item?.organizer?.address || "l'organisateur";
+    const to = item?.organizer?.name || item?.organizer?.address || tr("l'organisateur");
     const cal = this.calendarsList().find((c) => c.key === item?.calendar);
-    const via = cal?.kind === "systeme" ? "dans son Agenda" : cal ? `par ${providerShort(cal)}` : "par l'agenda";
+    const via = cal?.kind === "systeme" ? tr("dans son Agenda") : cal ? tr`par ${providerShort(cal)}` : tr("par l'agenda");
     const got = await askAnswer(to, p?.answer || "oui", p?.comment ?? "", via);
     if (got) await this.respond(event, occurrence, got.answer, got.comment);
   }
@@ -897,11 +898,11 @@ class AgendaScreen {
     if (!o) return;
     const { today } = this.now();
     if (kind === "demander") {
-      this.hooks.ask(`à propos de « ${o.title} » (${shortDay(o.day)}${o.allDay ? "" : ` à ${hm(o.start)}`}) : `);
+      this.hooks.ask(tr`à propos de « ${o.title} » (${shortDay(o.day)}${o.allDay ? "" : trc("une heure", " à {0}", hm(o.start))}) : `);
       return;
     }
     if (kind === "parler") {
-      this.hooks.ask(`à propos de « ${o.title.charAt(0).toLowerCase()}${o.title.slice(1)} » : `);
+      this.hooks.ask(tr`à propos de « ${o.title.charAt(0).toLowerCase()}${o.title.slice(1)} » : `);
       return;
     }
     if (kind === "dupliquer") {
@@ -918,11 +919,11 @@ class AgendaScreen {
       } else {
         const cal = this.calendarsList().find((c) => c.key === item.calendar);
         const sure = await confirmModal({
-          title: item.invitation || !item.organized ? "Retirer l'invitation" : "Supprimer l'événement",
+          title: item.invitation || !item.organized ? tr("Retirer l'invitation") : tr("Supprimer l'événement"),
           text: item.invitation || !item.organized
-            ? `Retirer « ${o.title} » (${shortDay(o.day)}) de ton agenda ? C'est la refuser : la réponse part à qui l'organise.`
-            : `Supprimer « ${o.title} » (${shortDay(o.day)}) ? Il disparaît aussi ${cal ? whereLine(cal) : "de l'agenda"}.${item.participants.length > 1 ? " Les participants sont prévenus." : ""}`,
-          ok: item.invitation || !item.organized ? "Retirer" : "Supprimer",
+            ? tr`Retirer « ${o.title} » (${shortDay(o.day)}) de ton agenda ? C'est la refuser : la réponse part à qui l'organise.`
+            : tr`Supprimer « ${o.title} » (${shortDay(o.day)}) ? Il disparaît aussi ${cal ? whereLine(cal) : tr("de l'agenda")}.${item.participants.length > 1 ? tr(" Les participants sont prévenus.") : ""}`,
+          ok: item.invitation || !item.organized ? tr("Retirer") : tr("Supprimer"),
           danger: true,
         });
         if (!sure) return;
@@ -939,23 +940,23 @@ class AgendaScreen {
 
   private searchEntries(): PaletteEntry[] {
     const out: PaletteEntry[] = [
-      { group: "Agenda", title: "Créer un événement", icon: "plus", route: `#${ID}/nouveau` },
-      { group: "Agenda", title: "Les invitations", sub: `${this.invitations.value?.items.length ?? 0} en attente`, icon: "inbox", route: `#${ID}/invitations` },
+      { group: tr("Agenda"), title: tr("Créer un événement"), icon: "plus", route: `#${ID}/nouveau` },
+      { group: tr("Agenda"), title: tr("Les invitations"), sub: tr`${this.invitations.value?.items.length ?? 0} en attente`, icon: "inbox", route: `#${ID}/invitations` },
     ];
     const { today } = this.now();
     for (const o of this.occurrences().filter((x) => x.day >= today).slice(0, 40)) {
       const cal = this.calendarsList().find((c) => c.key === o.calendar);
-      out.push({ group: "Agenda", title: o.title, sub: `${o.kind === "her" ? "L'agenda de Mika" : cal?.name ?? ""} · ${shortDay(o.day)}${o.allDay ? "" : ` ${hm(o.start)}`}`, icon: "agenda", route: `#${ID}/${o.key}` });
+      out.push({ group: tr("Agenda"), title: o.title, sub: `${o.kind === "her" ? tr("L'agenda de Mika") : cal?.name ?? ""} · ${shortDay(o.day)}${o.allDay ? "" : ` ${hm(o.start)}`}`, icon: "agenda", route: `#${ID}/${o.key}` });
     }
     for (const c of this.calendarsList().filter((x) => !x.hidden && x.kind !== "mika")) {
-      out.push({ group: "Agenda", title: `Agenda « ${c.name} »`, sub: providerShort(c), icon: "agenda", route: c.level === "proprietaire" ? `#parametres/agendas/${encodeURIComponent(c.account)}` : "#parametres/agendas" });
+      out.push({ group: tr("Agenda"), title: tr`Agenda « ${c.name} »`, sub: providerShort(c), icon: "agenda", route: c.level === "proprietaire" ? `#parametres/agendas/${encodeURIComponent(c.account)}` : "#parametres/agendas" });
     }
     return out;
   }
 }
 
 function whereLine(cal: AgendaCalendar): string {
-  return ({ systeme: "de ce serveur", google: "chez Google", microsoft: "chez Microsoft", caldav: "chez le serveur CalDAV" } as Record<string, string>)[cal.kind] ?? "de l'agenda";
+  return ({ systeme: tr("de ce serveur"), google: tr("chez Google"), microsoft: tr("chez Microsoft"), caldav: tr("chez le serveur CalDAV") } as Record<string, string>)[cal.kind] ?? tr("de l'agenda");
 }
 
 function shift(day: string, n: number): string {

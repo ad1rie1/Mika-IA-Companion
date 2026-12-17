@@ -3,6 +3,7 @@
  * et les refus du serveur dits sur place. Les données, elles, restent celles du serveur : rien n'est recalculé ici
  * que leur présentation (un groupe par projet, les objectifs par état, la requête d'un filtre).
  */
+import { tr } from "../../lang/tr";
 import type { ElementsQuery, Listing, Mission, Objective, Sheet, Waiting } from "../../api/projects";
 import { waitingKey } from "./routes";
 
@@ -102,9 +103,9 @@ export function goalGroups(sheet: Pick<Sheet, "objectives" | "missions">): GoalG
   const once = (sheet.objectives ?? []).map((o): Goal => ({ mission: false, o }));
   const missions = (sheet.missions ?? []).map((o): Goal => ({ mission: true, o }));
   return [
-    { code: "open", label: "En cours", items: once.filter((g) => g.o.status !== "done") },
-    { code: "missions", label: "Missions", items: missions },
-    { code: "done", label: "Terminés", items: once.filter((g) => g.o.status === "done") },
+    { code: "open", label: tr("En cours"), items: once.filter((g) => g.o.status !== "done") },
+    { code: "missions", label: tr("Missions"), items: missions },
+    { code: "done", label: tr("Terminés"), items: once.filter((g) => g.o.status === "done") },
   ];
 }
 

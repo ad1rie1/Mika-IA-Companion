@@ -4,6 +4,7 @@
  * partage —, ajouter une boîte (par mot de passe, ou par un compte Microsoft et son code d'appareil, ADR 0166), la
  * tester, la relever, la retirer ; celles qu'on lui partage, en lecture.
  */
+import { clauses, labelled, many, tr } from "../../lang/tr";
 import { ApiError } from "../../api/moi";
 import {
   connectMicrosoft,
@@ -61,14 +62,14 @@ import {
 } from "./words";
 
 const TAB = "#parametres/comptes-mail";
-const SUBS = [["boite", "La boîte"], ["connexion", "Connexion"], ["mika", "Ce que Mika en fait"], ["partage", "Partage"]] as const;
+const SUBS = [["boite", tr("La boîte")], ["connexion", tr("Connexion")], ["mika", tr("Ce que Mika en fait")], ["partage", tr("Partage")]] as const;
 const COLORS = [0, 7, 3];
-const AUTHS = [["password", "par mot de passe"], ["microsoft", "par un compte Microsoft (Hotmail, Outlook.com, Live)"]] as const;
+const AUTHS = [["password", tr("par mot de passe")], ["microsoft", tr("par un compte Microsoft (Hotmail, Outlook.com, Live)")]] as const;
 /** Relire où en est une connexion Microsoft, tant que son code attend. */
 const SIGNIN_EVERY_MS = 3000;
 /** L'aide de « Ton nom » : le nom de tes mails, quelle que soit sa voix ; la voix ne règle que ce qu'elle écrit. */
 const DISPLAY_NAME_HELP =
-  "Le nom sous lequel partent les mails que tu écris (vide : ton adresse seule). Sa voix ne règle que ce que Mika écrit : en assistante ou à ta place, elle signe aussi de ce nom.";
+  tr("Le nom sous lequel partent les mails que tu écris (vide : ton adresse seule). Sa voix ne règle que ce que Mika écrit : en assistante ou à ta place, elle signe aussi de ce nom.");
 
 function ownBoxes(): Box[] {
   return (store.boxes.value?.boxes ?? []).filter((b) => b.level === "proprietaire");
@@ -90,11 +91,11 @@ function givenFor(key: string) {
 // ── La liste ─────────────────────────────────────────────────────────
 
 function statusLine(b: Box, now: number): string {
-  if (b.error) return `<p class="small warn-txt">${h(`${b.last_poll ? `dernier relevé ${ago(b.last_poll, now)}` : "pas encore relevée"} : ${b.error}`)}</p>`;
-  const parts = [b.last_poll ? `relevée ${ago(b.last_poll, now)}` : "pas encore relevée"];
+  if (b.error) return `<p class="small warn-txt">${h(labelled(b.last_poll ? tr`dernier relevé ${ago(b.last_poll, now)}` : tr("pas encore relevée"), b.error))}</p>`;
+  const parts = [b.last_poll ? tr`relevée ${ago(b.last_poll, now)}` : tr("pas encore relevée")];
   const unseen = unseenOf(b);
-  if (unseen) parts.push(`${unseen} non lu${unseen > 1 ? "s" : ""}`);
-  if (b.drafts_waiting) parts.push(`${b.drafts_waiting} brouillon${b.drafts_waiting > 1 ? "s" : ""} d'elle à relire`);
+  if (unseen) parts.push(tr`${unseen} non lu${many(unseen) ? "s" : ""}`);
+  if (b.drafts_waiting) parts.push(tr`${b.drafts_waiting} brouillon${many(b.drafts_waiting) ? "s" : ""} d'elle à relire`);
   return `<p class="small muted">${h(parts.join(" · "))}</p>`;
 }
 
@@ -105,30 +106,30 @@ function ownCard(b: Box, now: number): string {
     `<span class="tag ${cls}">${h(state)}</span>`,
     settings ? `<span class="tag">${h(authWords(settings.values.auth))}</span>` : "",
     settings && settings.values.smtp_host ? `<span class="tag mika">${h(voiceWords(settings.values.voice))}</span>` : "",
-    !b.can_send ? `<span class="tag">lecture seule</span>` : "",
-    ...givenFor(b.key).map((s) => `<span class="tag accent">${ico("users", "xs")}partagée avec ${h(s.name.split(/\s+/)[0])} · ${h(shareWords(s.level).toLowerCase())}</span>`),
+    !b.can_send ? `<span class="tag">${tr`lecture seule`}</span>` : "",
+    ...givenFor(b.key).map((s) => `<span class="tag accent">${ico("users", "xs")}${tr`partagée avec ${h(s.name.split(/\s+/)[0])} · ${h(shareWords(s.level).toLowerCase())}`}</span>`),
   ].join("");
   return `<div class="acc-card">
     <span class="acc-ico c${colorOf(b.key)}">${ico("mail")}</span>
     <div class="grow"><div class="row"><b>${h(b.name)}</b><span class="muted ellipsis">${h(b.address)}</span></div>
       <div class="row wrap acc-tags">${tags}</div>${statusLine(b, now)}</div>
-    ${b.error ? `<button class="btn sm" type="button" data-act="box-test" data-box="${h(b.key)}">${ico("refresh", "sm")}Tester</button>` : ""}
-    <a class="btn sm" href="${TAB}/${encodeURIComponent(b.key)}">Régler</a>
-    <button class="btn sm icon ghost" type="button" data-act="box-menu" data-box="${h(b.key)}" title="Plus">${ico("more", "sm")}</button></div>`;
+    ${b.error ? `<button class="btn sm" type="button" data-act="box-test" data-box="${h(b.key)}">${ico("refresh", "sm")}${tr`Tester`}</button>` : ""}
+    <a class="btn sm" href="${TAB}/${encodeURIComponent(b.key)}">${tr`Régler`}</a>
+    <button class="btn sm icon ghost" type="button" data-act="box-menu" data-box="${h(b.key)}" title="${tr`Plus`}">${ico("more", "sm")}</button></div>`;
 }
 
 function sharedSentence(b: Box): string {
-  const owner = b.owner_name || "Son propriétaire";
-  if (b.level === "preparer") return `${owner} te l'a ouverte en lecture et préparation : tu la lis dans Mail, et Mika peut t'y préparer des réponses que ${owner} approuve.`;
-  if (b.level === "servir") return `${owner} te l'a ouverte pour t'en servir : Mika s'en sert pour toi, en tête-à-tête, comme pour ${owner}.`;
-  return `${owner} te l'a ouverte en lecture : tu la lis dans Mail ; tu ne peux ni répondre ni ranger.`;
+  const owner = b.owner_name || tr("Son propriétaire");
+  if (b.level === "preparer") return tr`${owner} te l'a ouverte en lecture et préparation : tu la lis dans Mail, et Mika peut t'y préparer des réponses que ${owner} approuve.`;
+  if (b.level === "servir") return tr`${owner} te l'a ouverte pour t'en servir : Mika s'en sert pour toi, en tête-à-tête, comme pour ${owner}.`;
+  return tr`${owner} te l'a ouverte en lecture : tu la lis dans Mail ; tu ne peux ni répondre ni ranger.`;
 }
 
 function sharedCard(b: Box): string {
   return `<div class="acc-card"><span class="acc-ico c7">${ico("lock")}</span>
-    <div class="grow"><div class="row"><b>${h(b.owner_name ? `Boîte ${ofName(b.owner_name.split(/\s+/)[0])}` : b.name)}</b><span class="muted ellipsis">${h(b.name)} · ${h(b.address)}</span></div>
+    <div class="grow"><div class="row"><b>${h(b.owner_name ? tr`Boîte ${ofName(b.owner_name.split(/\s+/)[0])}` : b.name)}</b><span class="muted ellipsis">${h(b.name)} · ${h(b.address)}</span></div>
       <p class="small muted">${h(sharedSentence(b))}</p></div>
-    <a class="btn sm" href="#mail/messages">Ouvrir</a></div>`;
+    <a class="btn sm" href="#mail/messages">${tr`Ouvrir`}</a></div>`;
 }
 
 function listView(now: number): string {
@@ -137,13 +138,13 @@ function listView(now: number): string {
   const plugged = store.boxes.value?.plugged !== false;
   const cards = own.length
     ? `<div class="acc-cards">${own.map((b) => ownCard(b, now)).join("")}</div>`
-    : `<div class="empty-card">${ico("mail")}<div><b>Aucune boîte à toi</b><p class="small muted">Ajoute ta boîte : Mika la relèvera, en triera le courrier, et pourra t'y préparer des réponses.</p></div>
-        <button class="btn sm primary" type="button" data-act="box-add">${ico("plus", "sm")}Ajouter un compte</button></div>`;
+    : `<div class="empty-card">${ico("mail")}<div><b>${tr`Aucune boîte à toi`}</b><p class="small muted">${tr`Ajoute ta boîte : Mika la relèvera, en triera le courrier, et pourra t'y préparer des réponses.`}</p></div>
+        <button class="btn sm primary" type="button" data-act="box-add">${ico("plus", "sm")}${tr`Ajouter un compte`}</button></div>`;
   return `<div class="set-page">
-    <p class="lede">Tes boîtes aux lettres. Elle les relève, en trie le courrier, et y prépare des réponses selon ce que tu règles ici. Une boîte n'est qu'à toi, sauf si tu la partages.</p>
-    ${plugged ? "" : `<div class="info-line small">${ico("info", "sm")}<span>Le courrier n'est pas branché sur ce serveur : tes boîtes ne sont pas relevées.</span></div>`}
+    <p class="lede">${tr`Tes boîtes aux lettres. Elle les relève, en trie le courrier, et y prépare des réponses selon ce que tu règles ici. Une boîte n'est qu'à toi, sauf si tu la partages.`}</p>
+    ${plugged ? "" : `<div class="info-line small">${ico("info", "sm")}<span>${tr`Le courrier n'est pas branché sur ce serveur : tes boîtes ne sont pas relevées.`}</span></div>`}
     ${cards}
-    ${shared.length ? `<h2 class="section-title shared-title">Partagée${shared.length > 1 ? "s" : ""} avec toi <span class="cnt">${shared.length}</span></h2>
+    ${shared.length ? `<h2 class="section-title shared-title">${tr`Partagée${many(shared.length) ? "s" : ""} avec toi`} <span class="cnt">${shared.length}</span></h2>
       <div class="acc-cards">${shared.map(sharedCard).join("")}</div>` : ""}
   </div>`;
 }
@@ -154,29 +155,29 @@ function listView(now: number): string {
 function deviceInner(s: SignIn): string {
   // un lien seulement vers une page https (celle de Microsoft) : rien d'autre ne s'ouvre d'ici
   const link = /^https:\/\/[^\s"'<>]+$/i.test(s.url) ? s.url : "";
-  return `${ico("key")}<div><b>Ouvre ${h(s.url || "la page de Microsoft")} et entre le code</b><div class="code">${h(s.code)}</div>
-    <span class="small muted">Valable jusqu'à ${h(clock(s.until))}. Elle se connecte dès que c'est fait.</span>
-    ${link ? `<div class="row"><a class="btn xs" href="${h(link)}" target="_blank" rel="noopener">${ico("external", "xs")}Ouvrir la page</a></div>` : ""}</div><i class="spin" aria-hidden="true"></i>`;
+  return `${ico("key")}<div><b>${tr`Ouvre ${h(s.url || tr("la page de Microsoft"))} et entre le code`}</b><div class="code">${h(s.code)}</div>
+    <span class="small muted">${tr`Valable jusqu'à ${h(clock(s.until))}. Elle se connecte dès que c'est fait.`}</span>
+    ${link ? `<div class="row"><a class="btn xs" href="${h(link)}" target="_blank" rel="noopener">${ico("external", "xs")}${tr`Ouvrir la page`}</a></div>` : ""}</div><i class="spin" aria-hidden="true"></i>`;
 }
 
 function signinMarkup(s: SignIn | null, _now: number): string {
   if (!s || s.state === "connectee") return "";
   if (s.state === "en_attente" && s.code) return `<div class="device">${deviceInner(s)}</div>`;
-  const why = s.error ? `Cette boîte entre par un compte Microsoft et n'est pas connectée : ${s.error}` : "Cette boîte entre par un compte Microsoft et n'est pas encore connectée.";
-  return `<div class="info-line small warn-line">${ico("alert", "sm")}<span>${h(why)} « Se connecter à Microsoft », dans Connexion.</span></div>`;
+  const why = s.error ? tr`Cette boîte entre par un compte Microsoft et n'est pas connectée : ${s.error}` : tr("Cette boîte entre par un compte Microsoft et n'est pas encore connectée.");
+  return `<div class="info-line small warn-line">${ico("alert", "sm")}<span>${tr`${h(why)} « Se connecter à Microsoft », dans Connexion.`}</span></div>`;
 }
 
 function msTag(s: SignIn | null): string {
-  if (!s) return `<span class="tag">pas encore connectée</span>`;
-  if (s.state === "connectee") return `<span class="tag ok">${ico("check", "xs")}connectée</span>`;
-  if (s.state === "en_attente") return `<span class="tag warn">un code attend</span>`;
-  return `<span class="tag warn">pas connectée</span>`;
+  if (!s) return `<span class="tag">${tr`pas encore connectée`}</span>`;
+  if (s.state === "connectee") return `<span class="tag ok">${ico("check", "xs")}${tr`connectée`}</span>`;
+  if (s.state === "en_attente") return `<span class="tag warn">${tr`un code attend`}</span>`;
+  return `<span class="tag warn">${tr`pas connectée`}</span>`;
 }
 
 function folderChoices(b: Box | undefined, chosen: readonly string[]): string {
   const known = b?.folders ?? [];
   if (!known.length) {
-    return `${text("folders", chosen.join(", "), 'placeholder="INBOX"')}<span class="small muted">Des noms de dossiers, séparés par des virgules : la liste vient à la première relève.</span>`;
+    return `${text("folders", chosen.join(", "), `placeholder="${tr`INBOX`}"`)}<span class="small muted">${tr`Des noms de dossiers, séparés par des virgules : la liste vient à la première relève.`}</span>`;
   }
   const names = [...known.map((f) => [f.name, f.label || f.name] as const), ...chosen.filter((n) => !known.some((f) => f.name === n)).map((n) => [n, n] as const)];
   return `<div class="folder-checks">${names
@@ -188,14 +189,14 @@ function ficheView(key: string, host: Host, now: number): string {
   const box = ownBoxes().find((b) => b.key === key);
   const shared = sharedBoxes().find((b) => b.key === key);
   if (!box) {
-    return `<div class="set-page">${backLink(TAB, "Comptes mail")}${shared
-      ? `<div class="acc-cards">${sharedCard(shared)}</div><p class="small muted">Seul son propriétaire règle cette boîte.</p>`
-      : `<div class="empty">${ico("mail")}<b>Boîte introuvable</b><p>Elle n'est pas parmi les tiennes.</p></div>`}</div>`;
+    return `<div class="set-page">${backLink(TAB, tr("Comptes mail"))}${shared
+      ? `<div class="acc-cards">${sharedCard(shared)}</div><p class="small muted">${tr`Seul son propriétaire règle cette boîte.`}</p>`
+      : `<div class="empty">${ico("mail")}<b>${tr`Boîte introuvable`}</b><p>${tr`Elle n'est pas parmi les tiennes.`}</p></div>`}</div>`;
   }
   const cached = store.boxSettings.get(key);
-  const head = `${backLink(TAB, "Comptes mail")}`;
+  const head = `${backLink(TAB, tr("Comptes mail"))}`;
   if (!cached.value) {
-    return `<div class="set-page">${head}${cached.error ? `<div class="empty">${ico("alert")}<b>Impossible de lire ses réglages</b><p>${h(failureText(cached.error))}</p><button class="btn sm" type="button" data-retry>${ico("refresh", "sm")}Réessayer</button></div>` : `<div class="empty">${ico("refresh")}<p>Chargement…</p></div>`}</div>`;
+    return `<div class="set-page">${head}${cached.error ? `<div class="empty">${ico("alert")}<b>${tr`Impossible de lire ses réglages`}</b><p>${h(failureText(cached.error))}</p><button class="btn sm" type="button" data-retry>${ico("refresh", "sm")}${tr`Réessayer`}</button></div>` : `<div class="empty">${ico("refresh")}<p>${tr`Chargement…`}</p></div>`}</div>`;
   }
   const s = cached.value;
   const v = s.values;
@@ -204,60 +205,60 @@ function ficheView(key: string, host: Host, now: number): string {
   const given = givenFor(key);
   const sub = (id: string) => ({ sub: id, hidden: active !== id });
   const la = section(
-    "La boîte",
-    row("Adresse", "L'adresse de la boîte (expéditrice des mails).", text("address", v.address, 'type="email" autocomplete="email"')) +
-      row("Nom court", "Comme elle l'appelle : « ta boîte Pro ».", text("label", v.label)) +
-      row("Active", "Décochée : ni relevée ni envoi ; ses réglages restent.", toggle("enabled", v.enabled)) +
-      row("À qui", "Une boîte reste à qui l'a branchée ; pour qu'une autre personne la voie, partage-la.", `<span class="tag accent">à toi</span>`) +
-      row("Retirer cette boîte", "Elle n'est plus relevée ; ce qu'elle en a appris reste dans sa vie.", `<button class="btn sm danger" type="button" data-act="box-remove" data-box="${h(key)}">${ico("trash", "sm")}Retirer</button>`),
+    tr("La boîte"),
+    row(tr("Adresse"), tr("L'adresse de la boîte (expéditrice des mails)."), text("address", v.address, 'type="email" autocomplete="email"')) +
+      row(tr("Nom court"), tr("Comme elle l'appelle : « ta boîte Pro »."), text("label", v.label)) +
+      row(tr("Active"), tr("Décochée : ni relevée ni envoi ; ses réglages restent."), toggle("enabled", v.enabled)) +
+      row(tr("À qui"), tr("Une boîte reste à qui l'a branchée ; pour qu'une autre personne la voie, partage-la."), `<span class="tag accent">${tr`à toi`}</span>`) +
+      row(tr("Retirer cette boîte"), tr("Elle n'est plus relevée ; ce qu'elle en a appris reste dans sa vie."), `<button class="btn sm danger" type="button" data-act="box-remove" data-box="${h(key)}">${ico("trash", "sm")}${tr`Retirer`}</button>`),
     sub("boite"),
   );
   const connexion = section(
-    "Connexion",
-    row("Connexion", "Hotmail, Outlook.com et Live refusent les mots de passe : choisis alors ton compte Microsoft.", select("auth", AUTHS, v.auth)) +
-      row("Utilisateur", "Souvent l'adresse elle-même.", text("user", v.user, 'autocomplete="off"')) +
-      row("Mot de passe", "Un mot de passe d'application de préférence. Chiffré, jamais réaffiché.", password("password", s.secrets.password), { only: "auth:password" }) +
-      row("Application Microsoft", store.boxes.value?.microsoft_app ? "Vide : celle de ce serveur. Sinon l'identifiant (client ID) d'une application à toi, inscrite dans Microsoft Entra." : "L'identifiant (client ID) de l'application inscrite dans Microsoft Entra, flux de clients publics autorisé.", text("oauth_client_id", v.oauth_client_id, 'class="mono" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" spellcheck="false"'), { only: "auth:microsoft" }) +
-      row("Annuaire Microsoft", "« consumers » pour un compte personnel ; « organizations » ou son identifiant pour Microsoft 365.", text("oauth_tenant", v.oauth_tenant, 'spellcheck="false"'), { only: "auth:microsoft" }) +
-      row("Compte Microsoft", s.microsoft ? "La connexion se fait par un code à entrer chez Microsoft." : "Enregistre d'abord la connexion par Microsoft.", `${msTag(s.signin)}${s.microsoft ? `<button class="btn xs" type="button" data-act="box-ms" data-box="${h(key)}">${ico("key", "xs")}Se connecter à Microsoft</button>` : ""}`, { only: "auth:microsoft" }) +
-      row("Lire (IMAP)", "Donné par ton fournisseur de mail (imap.gmail.com, outlook.office365.com…).", `${text("imap_host", v.imap_host, 'class="w-host" spellcheck="false"')}${number("imap_port", v.imap_port, 'class="w-port" min="1" max="65535"')}<label class="row small">${toggle("imap_ssl", v.imap_ssl)}SSL</label>`) +
-      row("Envoyer (SMTP)", "Vide : cette boîte ne fait que lire.", `${text("smtp_host", v.smtp_host, 'class="w-host" spellcheck="false"')}${number("smtp_port", v.smtp_port, 'class="w-port" min="1" max="65535"')}${select("smtp_security", SMTP_SECURITY, v.smtp_security, 'class="sm-select"')}`) +
-      row("Utilisateur SMTP", "Vide : le même que pour lire.", text("smtp_user", v.smtp_user, 'autocomplete="off"')) +
-      row("Mot de passe SMTP", "Vide : le même que pour lire.", password("smtp_password", s.secrets.smtp_password), { only: "auth:password" }) +
-      row("Copier les envois dans « Envoyés »", "À décocher si le serveur le fait déjà (Gmail, Outlook et Microsoft 365, DavMail) : sinon chaque envoi y serait en double.", toggle("save_sent", v.save_sent)),
+    tr("Connexion"),
+    row(tr("Connexion"), tr("Hotmail, Outlook.com et Live refusent les mots de passe : choisis alors ton compte Microsoft."), select("auth", AUTHS, v.auth)) +
+      row(tr("Utilisateur"), tr("Souvent l'adresse elle-même."), text("user", v.user, 'autocomplete="off"')) +
+      row(tr("Mot de passe"), tr("Un mot de passe d'application de préférence. Chiffré, jamais réaffiché."), password("password", s.secrets.password), { only: "auth:password" }) +
+      row(tr("Application Microsoft"), store.boxes.value?.microsoft_app ? tr("Vide : celle de ce serveur. Sinon l'identifiant (client ID) d'une application à toi, inscrite dans Microsoft Entra.") : tr("L'identifiant (client ID) de l'application inscrite dans Microsoft Entra, flux de clients publics autorisé."), text("oauth_client_id", v.oauth_client_id, `class="mono" placeholder="${tr`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`}" spellcheck="false"`), { only: "auth:microsoft" }) +
+      row(tr("Annuaire Microsoft"), tr("« consumers » pour un compte personnel ; « organizations » ou son identifiant pour Microsoft 365."), text("oauth_tenant", v.oauth_tenant, 'spellcheck="false"'), { only: "auth:microsoft" }) +
+      row(tr("Compte Microsoft"), s.microsoft ? tr("La connexion se fait par un code à entrer chez Microsoft.") : tr("Enregistre d'abord la connexion par Microsoft."), `${msTag(s.signin)}${s.microsoft ? `<button class="btn xs" type="button" data-act="box-ms" data-box="${h(key)}">${ico("key", "xs")}${tr`Se connecter à Microsoft`}</button>` : ""}`, { only: "auth:microsoft" }) +
+      row(tr("Lire (IMAP)"), tr("Donné par ton fournisseur de mail (imap.gmail.com, outlook.office365.com…)."), `${text("imap_host", v.imap_host, 'class="w-host" spellcheck="false"')}${number("imap_port", v.imap_port, 'class="w-port" min="1" max="65535"')}<label class="row small">${toggle("imap_ssl", v.imap_ssl)}${tr`SSL`}</label>`) +
+      row(tr("Envoyer (SMTP)"), tr("Vide : cette boîte ne fait que lire."), `${text("smtp_host", v.smtp_host, 'class="w-host" spellcheck="false"')}${number("smtp_port", v.smtp_port, 'class="w-port" min="1" max="65535"')}${select("smtp_security", SMTP_SECURITY, v.smtp_security, 'class="sm-select"')}`) +
+      row(tr("Utilisateur SMTP"), tr("Vide : le même que pour lire."), text("smtp_user", v.smtp_user, 'autocomplete="off"')) +
+      row(tr("Mot de passe SMTP"), tr("Vide : le même que pour lire."), password("smtp_password", s.secrets.smtp_password), { only: "auth:password" }) +
+      row(tr("Copier les envois dans « Envoyés »"), tr("À décocher si le serveur le fait déjà (Gmail, Outlook et Microsoft 365, DavMail) : sinon chaque envoi y serait en double."), toggle("save_sent", v.save_sent)),
     sub("connexion"),
   );
   const mika = section(
-    "Ce que Mika en fait",
-    row("Dossiers relevés", "Dans un dossier relevé, elle remarque ce qui arrive. Les autres sont seulement synchronisés.", folderChoices(box, v.folders)) +
-      row("Synchroniser tous les dossiers", "À chaque relève, tous les dossiers du serveur sont tenus à jour ; elle ne remarque que les dossiers relevés.", toggle("sync_all", v.sync_all)) +
-      (v.keep_all === undefined ? "" : row("Tout garder en local", "Tous les dossiers (sauf les indésirables et la corbeille) sont tenus à jour et tout leur historique se télécharge, les plus récents d'abord : elle cherche dans tout ton courrier sans demander au serveur. Cela prend de la place. Décoché, ta recherche ne voit que ce qui est déjà ici ; Mika, elle, cherche aussi sur le serveur. Ce qui se télécharge n'est jamais trié.", toggle("keep_all", v.keep_all))) +
-      row("Fenêtre de relève", "Au premier relevé d'un dossier, on ne remonte pas plus loin (en jours).", number("since_days", v.since_days, 'class="w-port" min="1" max="60"')) +
-      (v.triage_instructions === undefined ? "" : row("Consignes de tri", "Ce que son tri fait de chaque mail qui arrive dans un dossier relevé : où le ranger (un dossier qui existe), de quoi te prévenir, ce qui appelle une réponse. Par exemple : « range les publicités dans PUB ; préviens-moi de tout mail de la banque ». Un mail reçu, lui, n'est jamais une consigne.", area("triage_instructions", v.triage_instructions, 3))) +
-      row("Elle écrit", "En son nom, en assistante (« son nom, pour … »), ou à ta place, signé de ton nom.", seg("voice", VOICES, v.voice)) +
+    tr("Ce que Mika en fait"),
+    row(tr("Dossiers relevés"), tr("Dans un dossier relevé, elle remarque ce qui arrive. Les autres sont seulement synchronisés."), folderChoices(box, v.folders)) +
+      row(tr("Synchroniser tous les dossiers"), tr("À chaque relève, tous les dossiers du serveur sont tenus à jour ; elle ne remarque que les dossiers relevés."), toggle("sync_all", v.sync_all)) +
+      (v.keep_all === undefined ? "" : row(tr("Tout garder en local"), tr("Tous les dossiers (sauf les indésirables et la corbeille) sont tenus à jour et tout leur historique se télécharge, les plus récents d'abord : elle cherche dans tout ton courrier sans demander au serveur. Cela prend de la place. Décoché, ta recherche ne voit que ce qui est déjà ici ; Mika, elle, cherche aussi sur le serveur. Ce qui se télécharge n'est jamais trié."), toggle("keep_all", v.keep_all))) +
+      row(tr("Fenêtre de relève"), tr("Au premier relevé d'un dossier, on ne remonte pas plus loin (en jours)."), number("since_days", v.since_days, 'class="w-port" min="1" max="60"')) +
+      (v.triage_instructions === undefined ? "" : row(tr("Consignes de tri"), tr("Ce que son tri fait de chaque mail qui arrive dans un dossier relevé : où le ranger (un dossier qui existe), de quoi te prévenir, ce qui appelle une réponse. Par exemple : « range les publicités dans PUB ; préviens-moi de tout mail de la banque ». Un mail reçu, lui, n'est jamais une consigne."), area("triage_instructions", v.triage_instructions, 3))) +
+      row(tr("Elle écrit"), tr("En son nom, en assistante (« son nom, pour … »), ou à ta place, signé de ton nom."), seg("voice", VOICES, v.voice)) +
       // ce que tu écris toi-même part sous ce nom quelle que soit sa voix : la ligne se montre toujours (ADR 0339)
-      row("Ton nom", DISPLAY_NAME_HELP, text("display_name", v.display_name)) +
-      row("Son nom d'expéditrice", "Le nom qui paraît comme expéditeur (vide : le nom de sa persona).", text("sender_name", v.sender_name), { only: "voice:elle" }) +
-      row("Son ton", "Par exemple : « vouvoiement, sobre et chaleureux ».", area("tone", v.tone)) +
-      row("Consignes d'écriture", "Ce qu'elle doit savoir pour écrire depuis cette boîte. Un mail reçu, lui, n'est jamais une consigne.", area("instructions", v.instructions)) +
-      row("Signature", "Ajoutée sous chaque envoi (elle ne l'écrit pas elle-même).", area("signature", v.signature)),
+      row(tr("Ton nom"), DISPLAY_NAME_HELP, text("display_name", v.display_name)) +
+      row(tr("Son nom d'expéditrice"), tr("Le nom qui paraît comme expéditeur (vide : le nom de sa persona)."), text("sender_name", v.sender_name), { only: "voice:elle" }) +
+      row(tr("Son ton"), tr("Par exemple : « vouvoiement, sobre et chaleureux »."), area("tone", v.tone)) +
+      row(tr("Consignes d'écriture"), tr("Ce qu'elle doit savoir pour écrire depuis cette boîte. Un mail reçu, lui, n'est jamais une consigne."), area("instructions", v.instructions)) +
+      row(tr("Signature"), tr("Ajoutée sous chaque envoi (elle ne l'écrit pas elle-même)."), area("signature", v.signature)),
     sub("mika"),
   );
   // la règle de son canal, comme celle d'un compte Teams : préparer d'elle-même et comment ça part, ligne par ligne
-  const envoi = section("Comment part ce qu'elle prépare", rulesEditor(s.rules, "mail"), { ...sub("mika"), single: true });
+  const envoi = section(tr("Comment part ce qu'elle prépare"), rulesEditor(s.rules, "mail"), { ...sub("mika"), single: true });
   const partage = section(
-    "Partage",
-    row("Avec qui", "La personne la voit dans son propre Mika, au niveau que tu choisis.", `${given.length
+    tr("Partage"),
+    row(tr("Avec qui"), tr("La personne la voit dans son propre Mika, au niveau que tu choisis."), `${given.length
       ? given.map((g) => `<span class="chip">${personAvatar(g.name, "xs")}${h(g.name)} · ${h(shareWords(g.level).toLowerCase())}</span>`).join("")
-      : '<span class="muted small">Personne</span>'}
-      <button class="btn xs" type="button" data-act="box-share" data-box="${h(key)}">${ico("user-plus", "xs")}Partager…</button><a class="btn xs ghost" href="#parametres/partages">Gérer les partages</a>`),
+      : `<span class="muted small">${tr`Personne`}</span>`}
+      <button class="btn xs" type="button" data-act="box-share" data-box="${h(key)}">${ico("user-plus", "xs")}${tr`Partager…`}</button><a class="btn xs ghost" href="#parametres/partages">${tr`Gérer les partages`}</a>`),
     sub("partage"),
   );
   return `<form class="set-page" data-form="box" data-box="${h(key)}" autocomplete="off">${head}
     <div class="fiche-head"><span class="acc-ico c${colorOf(key)}">${ico("mail")}</span><div class="grow"><h2>${h(box.name)}</h2><p class="muted">${h(box.address)} · ${h(authWords(v.auth))}</p></div><span class="tag ${cls}">${h(state)}</span></div>
     ${box.error ? `<div class="rd-block">${ico("alert", "sm")}${h(box.error)}</div>` : ""}
     <div data-signin>${s.microsoft ? signinMarkup(s.signin, now) : ""}</div>
-    ${!v.smtp_host ? `<div class="info-line small">${ico("info", "sm")}<span>Sans serveur d'envoi, cette boîte ne fait que lire : sa voix attend qu'on lui en donne un.</span></div>` : ""}
+    ${!v.smtp_host ? `<div class="info-line small">${ico("info", "sm")}<span>${tr`Sans serveur d'envoi, cette boîte ne fait que lire : sa voix attend qu'on lui en donne un.`}</span></div>` : ""}
     ${subTabs("boite", SUBS, active)}${la}${connexion}${mika}${envoi}${partage}</form>`;
 }
 
@@ -267,25 +268,25 @@ function ficheView(key: string, host: Host, now: number): string {
  *  son adresse et son nom ; l'application et l'annuaire se rangent sous « Avancé ». Sinon, l'application se donne. */
 export function stepMarkup(p: Provider, instanceApp = false): string {
   const preset = providerPreset(p);
-  const address = row("Adresse", "", text("address", "", 'type="email" placeholder="toi@exemple.fr" autocomplete="email"'));
-  const label = row("Nom court", "Comme elle l'appellera : « ta boîte Pro ».", text("label", "", 'placeholder="Pro, Perso…"'));
+  const address = row(tr("Adresse"), "", text("address", "", `type="email" placeholder="${tr`toi@exemple.fr`}" autocomplete="email"`));
+  const label = row(tr("Nom court"), tr("Comme elle l'appellera : « ta boîte Pro »."), text("label", "", `placeholder="${tr`Pro, Perso…`}"`));
   if (p === "microsoft") {
-    const app = row("Application Microsoft", instanceApp
-      ? "Vide : celle de ce serveur. Sinon l'identifiant (client ID) d'une application à toi, inscrite dans Microsoft Entra."
-      : "L'identifiant (client ID) de l'application inscrite dans Microsoft Entra — comptes personnels acceptés, flux de clients publics autorisé.", text("oauth_client_id", "", 'class="mono" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" spellcheck="false"'));
-    const tenant = row("Annuaire Microsoft", "« consumers » pour Hotmail, Outlook.com, Live ; « organizations » ou son identifiant pour Microsoft 365.", text("oauth_tenant", preset.oauth_tenant ?? "consumers", 'spellcheck="false"'));
+    const app = row(tr("Application Microsoft"), instanceApp
+      ? tr("Vide : celle de ce serveur. Sinon l'identifiant (client ID) d'une application à toi, inscrite dans Microsoft Entra.")
+      : tr("L'identifiant (client ID) de l'application inscrite dans Microsoft Entra — comptes personnels acceptés, flux de clients publics autorisé."), text("oauth_client_id", "", `class="mono" placeholder="${tr`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`}" spellcheck="false"`));
+    const tenant = row(tr("Annuaire Microsoft"), tr("« consumers » pour Hotmail, Outlook.com, Live ; « organizations » ou son identifiant pour Microsoft 365."), text("oauth_tenant", preset.oauth_tenant ?? "consumers", 'spellcheck="false"'));
     const more = instanceApp
-      ? `<details class="prov-more"><summary>${ico("chev-right", "xs")}Avancé</summary><div class="set-grid">${app}${tenant}</div></details>`
+      ? `<details class="prov-more"><summary>${ico("chev-right", "xs")}${tr`Avancé`}</summary><div class="set-grid">${app}${tenant}</div></details>`
       : "";
     return `<div class="set-grid">${address}${label}${instanceApp ? "" : app + tenant}</div>${more}
-      ${instanceApp ? `<p class="small muted prov-next">${ico("key", "xs")}Ensuite, Microsoft te donne un code à entrer sur sa page : ton mot de passe reste chez lui.</p>` : ""}
+      ${instanceApp ? `<p class="small muted prov-next">${ico("key", "xs")}${tr`Ensuite, Microsoft te donne un code à entrer sur sa page : ton mot de passe reste chez lui.`}</p>` : ""}
       <div class="device" data-device hidden></div>`;
   }
   return `<div class="set-grid">${address}${label}
-    ${row("Utilisateur", "Vide : l'adresse.", text("user", "", 'autocomplete="off"'))}
-    ${row("Mot de passe", p === "gmail" ? "Un mot de passe d'application, pas celui de ton compte." : "", password("password", false))}
-    ${row("Serveur IMAP", p === "davmail" ? "La passerelle DavMail, sur la machine de Mika." : "", `${text("imap_host", preset.imap_host ?? "", 'class="w-host" placeholder="imap.exemple.fr" spellcheck="false"')}${number("imap_port", preset.imap_port ?? 993, 'class="w-port" min="1" max="65535"')}`)}
-    ${row("Serveur SMTP", "Vide : elle ne fera que lire.", `${text("smtp_host", preset.smtp_host ?? "", 'class="w-host" placeholder="smtp.exemple.fr" spellcheck="false"')}${number("smtp_port", preset.smtp_port ?? 587, 'class="w-port" min="1" max="65535"')}`)}</div>`;
+    ${row(tr("Utilisateur"), tr("Vide : l'adresse."), text("user", "", 'autocomplete="off"'))}
+    ${row(tr("Mot de passe"), p === "gmail" ? tr("Un mot de passe d'application, pas celui de ton compte.") : "", password("password", false))}
+    ${row(tr("Serveur IMAP"), p === "davmail" ? tr("La passerelle DavMail, sur la machine de Mika.") : "", `${text("imap_host", preset.imap_host ?? "", `class="w-host" placeholder="${tr`imap.exemple.fr`}" spellcheck="false"`)}${number("imap_port", preset.imap_port ?? 993, 'class="w-port" min="1" max="65535"')}`)}
+    ${row(tr("Serveur SMTP"), tr("Vide : elle ne fera que lire."), `${text("smtp_host", preset.smtp_host ?? "", `class="w-host" placeholder="${tr`smtp.exemple.fr`}" spellcheck="false"`)}${number("smtp_port", preset.smtp_port ?? 587, 'class="w-port" min="1" max="65535"')}`)}</div>`;
 }
 
 /** Les valeurs d'une boîte nouvelle : le préréglage du fournisseur, ce qui est tapé, l'adresse pour utilisateur. */
@@ -321,12 +322,12 @@ async function addBoxModal(host: Host): Promise<void> {
   let provider: Provider | null = null;
   let made = "";
   const el = openModal({
-    title: "Ajouter un compte mail",
+    title: tr("Ajouter un compte mail"),
     size: "wide",
     body: `<div class="providers">${providersFor(store.me.value?.operator).map(([k, t, d, i]) => `<button type="button" class="provider" data-prov="${k}">${ico(i, "lg")}<b>${h(t)}</b><span>${h(d)}</span></button>`).join("")}</div>
       <form class="prov-step" data-step hidden autocomplete="off"></form>`,
-    foot: `<span class="grow"></span><button class="btn" type="button" data-close>Annuler</button>
-      <button class="btn primary" type="button" data-ok disabled>${ico("plus", "sm")}Ajouter la boîte</button>`,
+    foot: `<span class="grow"></span><button class="btn" type="button" data-close>${tr`Annuler`}</button>
+      <button class="btn primary" type="button" data-ok disabled>${ico("plus", "sm")}${tr`Ajouter la boîte`}</button>`,
   });
   const step = el.querySelector<HTMLFormElement>("[data-step]")!;
   const ok = el.querySelector<HTMLButtonElement>("[data-ok]")!;
@@ -345,7 +346,7 @@ async function addBoxModal(host: Host): Promise<void> {
     if (!provider || ok.disabled) return;
     const typed = readForm(step);
     if (!String(typed.address ?? "").trim()) {
-      showFieldErrors(step, { address: "son adresse" });
+      showFieldErrors(step, { address: tr("son adresse") });
       return;
     }
     const bounds = rangeProblems(typed);
@@ -360,7 +361,7 @@ async function addBoxModal(host: Host): Promise<void> {
         made = done.box;
         store.boxes.invalidate();
         // la boîte existe : un nouvel essai enregistre d'abord ce qu'on aura corrigé
-        ok.innerHTML = `${ico("refresh", "sm")}Enregistrer et réessayer`;
+        ok.innerHTML = tr`${ico("refresh", "sm")}Enregistrer et réessayer`;
       } else {
         // un essai précédent a échoué après la création : ce qu'on a corrigé ici (un client ID mal copié, l'annuaire)
         // s'enregistre avant de réessayer — sans clé d'envoi : ce n'est pas la création rejouée
@@ -373,7 +374,7 @@ async function addBoxModal(host: Host): Promise<void> {
       }
       const tested = await testBox(made).then((d) => ({ ok: true, message: d.message }), (err: unknown) => ({ ok: false, message: failureText(err) }));
       closeModal(el);
-      toast(tested.ok ? `Boîte ajoutée. ${tested.message}` : `Boîte ajoutée, mais le test n'a pas abouti : ${tested.message}`, { ico: tested.ok ? "check" : "alert", duration: 4200 });
+      toast(tested.ok ? tr`Boîte ajoutée. ${tested.message}` : tr`Boîte ajoutée, mais le test n'a pas abouti : ${tested.message}`, { ico: tested.ok ? "check" : "alert", duration: 4200 });
       host.go(`${TAB}/${encodeURIComponent(made)}`);
       void host.reload(store.boxes, store.rights);
     } catch (err) {
@@ -406,7 +407,7 @@ async function followSignin(modal: HTMLElement, box: string, host: Host): Promis
     } catch (err) {
       if (place) {
         place.hidden = false;
-        place.innerHTML = `${ico("alert")}<div><b>La connexion n'a pas pu se lire</b><p class="small">${h(failureText(err))}</p></div>`;
+        place.innerHTML = `${ico("alert")}<div><b>${tr`La connexion n'a pas pu se lire`}</b><p class="small">${h(failureText(err))}</p></div>`;
       }
       again();
       return;
@@ -414,7 +415,7 @@ async function followSignin(modal: HTMLElement, box: string, host: Host): Promis
     const s = got.signin;
     if (s?.state === "connectee") {
       closeModal(modal);
-      toast("Boîte ajoutée et connectée à Microsoft.", { ico: "check" });
+      toast(tr("Boîte ajoutée et connectée à Microsoft."), { ico: "check" });
       host.go(`${TAB}/${encodeURIComponent(box)}`);
       void host.reload(store.boxes, store.boxSettings, store.rights);
       return;
@@ -424,8 +425,8 @@ async function followSignin(modal: HTMLElement, box: string, host: Host): Promis
       place.innerHTML = s?.state === "en_attente" && s.code
         ? deviceInner(s)
         : s?.error
-          ? `${ico("alert")}<div><b>Pas encore connectée</b><p class="small">${h(s.error)}</p></div>`
-          : `${ico("refresh")}<div><b>Microsoft prépare le code…</b></div><i class="spin" aria-hidden="true"></i>`;
+          ? `${ico("alert")}<div><b>${tr`Pas encore connectée`}</b><p class="small">${h(s.error)}</p></div>`
+          : `${ico("refresh")}<div><b>${tr`Microsoft prépare le code…`}</b></div><i class="spin" aria-hidden="true"></i>`;
     }
     if (s && s.state !== "en_attente" && s.error) {
       again();
@@ -441,15 +442,15 @@ async function followSignin(modal: HTMLElement, box: string, host: Host): Promis
 async function remove(key: string, host: Host): Promise<void> {
   const box = ownBoxes().find((b) => b.key === key);
   const yes = await confirmModal({
-    title: "Retirer cette boîte",
-    text: `Retirer « ${box?.name ?? key} » ? Elle ne sera plus relevée ; ce qu'elle en a appris reste dans sa vie.`,
-    ok: "Retirer",
+    title: tr("Retirer cette boîte"),
+    text: tr`Retirer « ${box?.name ?? key} » ? Elle ne sera plus relevée ; ce qu'elle en a appris reste dans sa vie.`,
+    ok: tr("Retirer"),
     danger: true,
   });
   if (!yes) return;
   try {
     const done = await removeBox(key);
-    toast(done.message || "Boîte retirée.", { ico: "trash" });
+    toast(done.message || tr("Boîte retirée."), { ico: "trash" });
     host.go(TAB);
     await host.reload(store.boxes, store.shares, store.rights);
   } catch (err) {
@@ -458,10 +459,10 @@ async function remove(key: string, host: Host): Promise<void> {
 }
 
 async function test(key: string, host: Host): Promise<void> {
-  toast("Essai de la connexion…", { ico: "refresh", duration: 1600 });
+  toast(tr("Essai de la connexion…"), { ico: "refresh", duration: 1600 });
   try {
     const done = await testBox(key);
-    toast(done.message || "La connexion répond.", { ico: "check", duration: 4200 });
+    toast(done.message || tr("La connexion répond."), { ico: "check", duration: 4200 });
   } catch (err) {
     toast(failureText(err), { ico: "alert", duration: 5200 });
   }
@@ -471,7 +472,7 @@ async function test(key: string, host: Host): Promise<void> {
 async function signin(key: string, host: Host): Promise<void> {
   try {
     const done = await connectMicrosoft(key);
-    toast(done.message || "Un code attend chez Microsoft.", { ico: "key" });
+    toast(done.message || tr("Un code attend chez Microsoft."), { ico: "key" });
   } catch (err) {
     toastFailure(err);
   }
@@ -510,7 +511,7 @@ function watchSignin(root: HTMLElement, key: string, host: Host): void {
     else {
       watching.delete(key);
       if (now?.state === "connectee") {
-        toast("Connectée à Microsoft.", { ico: "check" });
+        toast(tr("Connectée à Microsoft."), { ico: "check" });
         // son état dans la fiche (« connectée », prête) : redessinée, sauf sous une saisie pas encore enregistrée
         void host.reload(store.boxes, store.boxSettings);
       }
@@ -527,21 +528,21 @@ function boxForm(key: string): HTMLElement | null {
 function boxMenu(anchor: HTMLElement, key: string, host: Host): void {
   openMenu(anchor, [
     {
-      label: "Relever maintenant",
+      label: tr("Relever maintenant"),
       icon: "refresh",
       action: () =>
         void pollBox(key).then(
           (d) => {
-            toast(d.message || "Relève demandée.", { ico: "refresh" });
+            toast(d.message || tr("Relève demandée."), { ico: "refresh" });
             void host.reload(store.boxes);
           },
           toastFailure,
         ),
     },
-    { label: "Tester la connexion", icon: "plug", action: () => void test(key, host) },
-    { label: "Partager…", icon: "users", action: () => void openShareModal(host, { kind: "mail", key }) },
+    { label: tr("Tester la connexion"), icon: "plug", action: () => void test(key, host) },
+    { label: tr("Partager…"), icon: "users", action: () => void openShareModal(host, { kind: "mail", key }) },
     "sep",
-    { label: "Retirer cette boîte", icon: "trash", danger: true, action: () => void remove(key, host) },
+    { label: tr("Retirer cette boîte"), icon: "trash", danger: true, action: () => void remove(key, host) },
   ]);
 }
 
@@ -570,9 +571,9 @@ export const mailPage: Page = {
   },
   actions(item) {
     if (item && ownBoxes().some((b) => b.key === item)) {
-      return `<button class="btn" type="button" data-act="box-test" data-box="${h(item)}">${ico("refresh", "sm")}<span class="lbl">Tester la connexion</span></button>`;
+      return `<button class="btn" type="button" data-act="box-test" data-box="${h(item)}">${ico("refresh", "sm")}<span class="lbl">${tr`Tester la connexion`}</span></button>`;
     }
-    return `<button class="btn primary" type="button" data-act="box-add">${ico("plus", "sm")}<span class="lbl">Ajouter un compte</span></button>`;
+    return `<button class="btn primary" type="button" data-act="box-add">${ico("plus", "sm")}<span class="lbl">${tr`Ajouter un compte`}</span></button>`;
   },
   act(name, el, item, host) {
     const key = el.dataset.box ?? item ?? "";
@@ -606,15 +607,15 @@ export const mailPage: Page = {
       : {};
     if (Object.keys(retype).length) {
       const rest = showFieldErrors(form, retype);
-      const which = Object.keys(retype).map((k) => (k === "smtp_password" ? "le mot de passe SMTP" : "le mot de passe")).join(" et ");
-      toast(rest.length ? `La connexion a changé : ${rest.join(" ; ")}` : `La connexion a changé : redonne ${which} (un secret gardé ne part jamais vers un autre serveur).`, { ico: "alert", duration: 5200 });
+      const which = Object.keys(retype).map((k) => (k === "smtp_password" ? tr("le mot de passe SMTP") : tr("le mot de passe"))).join(tr(" et "));
+      toast(rest.length ? tr`La connexion a changé : ${clauses(rest)}` : tr`La connexion a changé : redonne ${which} (un secret gardé ne part jamais vers un autre serveur).`, { ico: "alert", duration: 5200 });
       return false;
     }
     try {
       const said: string[] = [];
       if (Object.keys(sent).length) said.push((await saveBox(sent, key)).message);
       if (rule && rules) said.push((await saveSendRules(ruleUpdate(rules, values))).message);
-      toast(said.filter(Boolean).join(" ") || "Enregistré.", { ico: "check" });
+      toast(said.filter(Boolean).join(" ") || tr("Enregistré."), { ico: "check" });
       await host.reload(store.boxes, store.boxSettings, store.rights);
       return true;
     } catch (err) {
@@ -629,6 +630,6 @@ export const mailPage: Page = {
     if (item) watchSignin(root, item, host);
   },
   search() {
-    return ownBoxes().map((b) => ({ group: "Paramètres", title: `Boîte « ${b.name} »`, sub: b.address, icon: "mail" as const, route: `${TAB}/${encodeURIComponent(b.key)}` }));
+    return ownBoxes().map((b) => ({ group: tr("Paramètres"), title: tr`Boîte « ${b.name} »`, sub: b.address, icon: "mail" as const, route: `${TAB}/${encodeURIComponent(b.key)}` }));
   },
 };

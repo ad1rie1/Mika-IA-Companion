@@ -89,7 +89,8 @@ def test_whoami_plants_the_csrf_cookie_and_reports_the_bootstrap_window(world):
     r = client.get("/auth/whoami")
     body = r.json()
     assert body == {"authenticated": False, "auth_required": True, "needs_bootstrap": True,
-                    "bootstrap_code_required": False}  # pas de code dans ce montage : il vient de ``serve``
+                    "bootstrap_code_required": False,  # pas de code dans ce montage : il vient de ``serve``
+                    "language": "fr"}
     assert client.cookies.get("csrftoken")
     assert r.headers["access-control-allow-origin"] == ORIGIN
     assert r.headers["access-control-allow-credentials"] == "true"

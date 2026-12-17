@@ -4,6 +4,7 @@
  * le rappelle » —, mène à « Modifier » et à la proposition qui attend dans l'Agenda. Ses boutons sont ceux de toute
  * carte : seuls eux décident. Ce que la carte montre se lit dans `GET /api/moi/agenda/proposals` (le même numéro).
  */
+import { tr } from "../../lang/tr";
 import type { AgendaCalendar, Proposal } from "../../api/agenda";
 import { fetchProposals } from "../../api/agenda";
 import * as store from "../../shared/store";
@@ -33,9 +34,9 @@ export function agendaCards(items: readonly Proposal[], calendars: readonly Agen
     if (!o) continue;
     const cal = calendars.find((c) => c.key === p.calendar);
     out.set(p.id, {
-      calendar: cal?.name ?? "ton agenda",
+      calendar: cal?.name ?? tr("ton agenda"),
       color: colorOf(cal),
-      title: p.draft.title || "(sans titre)",
+      title: p.draft.title || tr("(sans titre)"),
       when: whenWords(o, today),
       place: p.draft.location,
       remind: p.remind && p.remind !== "non" ? mikaReminderWords(p.remind) : "",

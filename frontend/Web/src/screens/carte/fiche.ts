@@ -9,6 +9,7 @@
  * l'office de tourisme, son auteur, sa date et sa licence sous ce qu'il en dit. Tout texte venu du dehors passe par
  * `h()` ; un lien ne mène qu'en http ou https (`sources.ts`).
  */
+import { many, tr, trc } from "../../lang/tr";
 import { PLACE_REF, type EventFiche, type EventItem, type Fact, type Photo, type Place, type PlaceFiche, type ReviewsPart } from "../../api/carte";
 import { drawnScene } from "../../map/drawn";
 import type { Scene } from "../../map/scene";
@@ -73,8 +74,8 @@ function sourceLine(parts: readonly string[]): string {
 /** La tuile du plan, en tête de la bande : le lieu et toi, dessinés ; un clic recadre la carte sur lui. */
 function planTile(scene: Scene, title: string, dist: string, count: number): string {
   const plan = drawnScene(scene, { width: 200, height: 150, title, pad: 34 });
-  const n = count ? `<span class="ph-count">${ico("image", "xs")}${count} photo${count > 1 ? "s" : ""}</span>` : "";
-  return `<button class="ph ph-plan" type="button" data-plan title="Recadrer la carte sur ce lieu">${plan}<span class="ph-src">${ico("map", "xs")}Plan</span>${n}${
+  const n = count ? `<span class="ph-count">${ico("image", "xs")}${tr`${count} photo${many(count) ? "s" : ""}`}</span>` : "";
+  return `<button class="ph ph-plan" type="button" data-plan title="${tr`Recadrer la carte sur ce lieu`}">${plan}<span class="ph-src">${ico("map", "xs")}${trc("carte", "Plan")}</span>${n}${
     dist ? `<span class="ph-credit">${h(dist)}</span>` : ""}</button>`;
 }
 
@@ -88,9 +89,9 @@ export function photoBand(o: { scene: Scene; title: string; dist: string; photos
   const plan = planTile(o.scene, o.title, o.dist, o.photos.length);
   if (!o.photos.length) return `<div class="ph-band solo">${plan}</div>`;
   const items = o.photos.map((p, i) => {
-    const alt = p.caption.trim() || `Photo ${i + 1}${p.credit ? `, de ${p.credit}` : ""}`;
+    const alt = p.caption.trim() || tr`Photo ${i + 1}${p.credit ? tr`, de ${p.credit}` : ""}`;
     return `<figure class="ph">
-      <button class="ph-open" type="button" data-photo="${i}" aria-label="${h(`Voir en grand : ${alt}`)}">${photoImg(p.ref, alt, o.seen)}<span class="ph-fallback">${ico("image")}</span></button>
+      <button class="ph-open" type="button" data-photo="${i}" aria-label="${h(tr`Voir en grand : ${alt}`)}">${photoImg(p.ref, alt, o.seen)}<span class="ph-fallback">${ico("image")}</span></button>
       <span class="ph-src ${h(p.source)}">${h(photoSource(p))}</span>
       ${bandCredit(p) ? `<figcaption class="ph-credit">${bandCredit(p)}</figcaption>` : ""}</figure>`;
   }).join("");
@@ -102,16 +103,16 @@ export function photoBand(o: { scene: Scene; title: string; dist: string; photos
  * série ; « précédente » et « suivante » (les flèches du clavier aussi).
  */
 export function viewerMarkup(photos: readonly Photo[], index: number): string {
-  if (!photos.length) return `<div class="empty">${ico("image")}<p>Aucune photo.</p></div>`;
+  if (!photos.length) return `<div class="empty">${ico("image")}<p>${tr`Aucune photo.`}</p></div>`;
   const i = ((index % photos.length) + photos.length) % photos.length;
   const p = photos[i];
-  const alt = p.caption.trim() || `Photo ${i + 1}`;
+  const alt = p.caption.trim() || tr`Photo ${i + 1}`;
   const nav = photos.length > 1
-    ? `<button class="btn icon vw-prev" type="button" data-vw="-1" title="Photo précédente (←)" aria-label="Photo précédente">${ico("chev-left")}</button>
-       <button class="btn icon vw-next" type="button" data-vw="1" title="Photo suivante (→)" aria-label="Photo suivante">${ico("chev-right")}</button>` : "";
+    ? `<button class="btn icon vw-prev" type="button" data-vw="-1" title="${tr`Photo précédente (←)`}" aria-label="${tr`Photo précédente`}">${ico("chev-left")}</button>
+       <button class="btn icon vw-next" type="button" data-vw="1" title="${tr`Photo suivante (→)`}" aria-label="${tr`Photo suivante`}">${ico("chev-right")}</button>` : "";
   const why = p.source === "google"
-    ? "Publiée sur Google Maps, gardée sur ce serveur le temps du cache."
-    : "De l'office de tourisme, par DATAtourisme : son crédit et sa licence se montrent toujours.";
+    ? tr("Publiée sur Google Maps, gardée sur ce serveur le temps du cache.")
+    : tr("De l'office de tourisme, par DATAtourisme : son crédit et sa licence se montrent toujours.");
   return `<div class="viewer" data-viewer="${i}">
     <div class="vw-img">${photoImg(p.ref, alt, () => true)}${nav}</div>
     <div class="vw-meta">${p.caption.trim() ? `<p class="vw-caption">${h(p.caption.trim())}</p>` : ""}
@@ -167,7 +168,7 @@ export function placeTags(p: Place, r: ReviewsPart | null): string {
     p.cuisine?.trim() ? `<span class="tag">${h(p.cuisine.trim())}</span>` : "",
     price?.trim() ? `<span class="tag">${h(price.trim())}</span>` : "",
     typeof rating === "number"
-      ? `<span class="tag g-tag">${stars(rating, "xs")}${h(ratingWords(rating))}${fromBlock ? "" : '<span class="muted">· Google Maps</span>'}</span>` : "",
+      ? `<span class="tag g-tag">${stars(rating, "xs")}${h(ratingWords(rating))}${fromBlock ? "" : `<span class="muted">· ${tr`Google Maps`}</span>`}</span>` : "",
   ].filter(Boolean);
   return tags.length ? `<div class="row wrap fiche-tags">${tags.join("")}</div>` : "";
 }
@@ -184,15 +185,15 @@ function placeActions(f: PlaceFiche | null): string {
   const { phone, site } = placeContacts(f);
   const tel = telHref(phone);
   return `<div class="row wrap fiche-acts">
-      <button class="btn sm primary" type="button" data-go-route>${ico("map", "sm")}Itinéraire</button>
-      <button class="btn sm" type="button" data-add-trip>${ico("plus", "sm")}Ajouter au voyage</button>
-      ${tel ? `<a class="btn sm" href="${h(tel)}" title="${h(phone)}">${ico("phone", "sm")}Appeler</a>` : ""}
-      ${site ? `<a class="btn sm" href="${h(site)}" target="_blank" rel="noopener noreferrer nofollow" title="${h(siteLabel(site))}">${ico("globe", "sm")}Site</a>` : ""}
-      <button class="btn sm mika" type="button" data-ask-place>${ico("chat", "sm")}En parler à Mika</button></div>`;
+      <button class="btn sm primary" type="button" data-go-route>${ico("map", "sm")}${tr`Itinéraire`}</button>
+      <button class="btn sm" type="button" data-add-trip>${ico("plus", "sm")}${tr`Ajouter au voyage`}</button>
+      ${tel ? `<a class="btn sm" href="${h(tel)}" title="${h(phone)}">${ico("phone", "sm")}${tr`Appeler`}</a>` : ""}
+      ${site ? `<a class="btn sm" href="${h(site)}" target="_blank" rel="noopener noreferrer nofollow" title="${h(siteLabel(site))}">${ico("globe", "sm")}${tr`Site`}</a>` : ""}
+      <button class="btn sm mika" type="button" data-ask-place>${ico("chat", "sm")}${tr`En parler à Mika`}</button></div>`;
 }
 
-function refreshButton(v: Pick<PlaceFicheView, "refreshing">, label = "Actualiser"): string {
-  return `<button class="btn sm" type="button" data-refresh${v.refreshing ? " disabled" : ""} title="Relire tout de suite la fiche chez Google et à l'office de tourisme">${ico("refresh", "sm")}${h(v.refreshing ? "Actualisation…" : label)}</button>`;
+function refreshButton(v: Pick<PlaceFicheView, "refreshing">, label = tr("Actualiser")): string {
+  return `<button class="btn sm" type="button" data-refresh${v.refreshing ? " disabled" : ""} title="${tr`Relire tout de suite la fiche chez Google et à l'office de tourisme`}">${ico("refresh", "sm")}${h(v.refreshing ? tr("Actualisation…") : label)}</button>`;
 }
 
 function refreshSaid(v: Pick<PlaceFicheView, "refreshNote">): string {
@@ -205,15 +206,15 @@ function refreshSaid(v: Pick<PlaceFicheView, "refreshNote">): string {
  * « Actualiser ». `found` faux : ce qu'en dit sa `note` (rien trouvé, ou pourquoi on n'a pas pu chercher).
  */
 export function googleBlock(r: ReviewsPart, v: Pick<PlaceFicheView, "refreshing" | "refreshNote" | "now">): string {
-  const label = r.source_label?.trim() || "Google Maps";
-  const link = r.found ? outLink(r.url, "Voir sur Google Maps", "g-link") : "";
+  const label = r.source_label?.trim() || tr("Google Maps");
+  const link = r.found ? outLink(r.url, tr("Voir sur Google Maps"), "g-link") : "";
   const head = `<div class="g-head"><span class="g-logo">${h(label)}</span><span class="grow"></span>${link.startsWith("<a") ? link : ""}</div>`;
-  const cached = r.cached > 0 ? `Lu ${readWhen(r.cached, v.now)} · gardé sur ce serveur` : "";
+  const cached = r.cached > 0 ? tr`Lu ${readWhen(r.cached, v.now)} · gardé sur ce serveur` : "";
   const foot = `<div class="g-foot">${ico("history", "xs")}<span class="grow">${h(cached)}</span>${refreshButton(v)}</div>`;
   const note = r.note.trim() ? `<p class="small muted g-note">${h(r.note.trim())}</p>` : "";
   if (!r.found) {
     return `<section class="fiche-sec g-sec none" aria-label="${h(label)}">${head}
-      <p class="small">${h(r.note.trim() || "Google n'a rien de ce lieu.")}</p>${foot}${refreshSaid(v)}</section>`;
+      <p class="small">${h(r.note.trim() || tr("Google n'a rien de ce lieu."))}</p>${foot}${refreshSaid(v)}</section>`;
   }
   const price = [r.price, r.price_range].map((x) => x?.trim()).filter(Boolean).join(" · ");
   const score = typeof r.rating === "number"
@@ -223,16 +224,16 @@ export function googleBlock(r: ReviewsPart, v: Pick<PlaceFicheView, "refreshing"
   const summary = r.summary.trim() ? `<p class="g-summary">${h(r.summary.trim())}</p>` : "";
   const facts = factRows(r.facts);
   const reviews = r.reviews.map((x) => {
-    const who = x.author.trim() ? outLink(x.author_url, x.author.trim(), "g-author") : "Un visiteur";
+    const who = x.author.trim() ? outLink(x.author_url, x.author.trim(), "g-author") : tr("Un visiteur");
     // un long avis se replie (cinq lignes) : « Lire la suite » le déplie
     const long = x.text.length > LONG_REVIEW;
     return `<article class="g-review${long ? " long" : ""}"><div class="g-r-head">${stars(x.rating, "xs")}<span class="g-r-who">${who}</span>${
       x.relative.trim() ? `<span class="muted">· ${h(x.relative.trim())}</span>` : ""}</div>
-      <div class="g-r-text">${paragraphs(x.text)}</div>${long ? `<button class="btn xs ghost g-more" type="button" data-review-more aria-expanded="false">Lire la suite</button>` : ""}</article>`;
+      <div class="g-r-text">${paragraphs(x.text)}</div>${long ? `<button class="btn xs ghost g-more" type="button" data-review-more aria-expanded="false">${tr`Lire la suite`}</button>` : ""}</article>`;
   }).join("");
   return `<section class="fiche-sec g-sec" aria-label="${h(label)}">${head}${score}${summary}
     ${facts ? `<dl class="kv g-facts">${facts}</dl>` : ""}
-    ${reviews ? `<h3 class="fiche-h">Les avis les plus récents <span class="cnt">${r.reviews.length}</span></h3>${reviews}` : ""}
+    ${reviews ? `<h3 class="fiche-h">${tr`Les avis les plus récents`} <span class="cnt">${r.reviews.length}</span></h3>${reviews}` : ""}
     ${note}${foot}${refreshSaid(v)}</section>`;
 }
 
@@ -242,18 +243,18 @@ export function osmBlock(f: PlaceFiche, now: number): string {
   if (!o) return "";
   const labels = new Set(o.facts.map((x) => x.label.toLowerCase()));
   const rows: Fact[] = [
-    ...(o.address.trim() && !labels.has("adresse") ? [{ label: "Adresse", value: o.address }] : []),
+    ...(o.address.trim() && !labels.has("adresse") ? [{ label: tr("Adresse"), value: o.address }] : []),
     ...o.facts,
-    ...(o.phone.trim() && !labels.has("téléphone") ? [{ label: "Téléphone", value: o.phone }] : []),
-    ...(safeHref(o.website) && !labels.has("site") ? [{ label: "Site", value: safeHref(o.website) }] : []),
-    ...(o.email.trim() && !labels.has("courriel") ? [{ label: "Courriel", value: o.email }] : []),
+    ...(o.phone.trim() && !labels.has("téléphone") ? [{ label: tr("Téléphone"), value: o.phone }] : []),
+    ...(safeHref(o.website) && !labels.has("site") ? [{ label: tr("Site"), value: safeHref(o.website) }] : []),
+    ...(o.email.trim() && !labels.has("courriel") ? [{ label: tr("Courriel"), value: o.email }] : []),
   ];
   const body = factRows(rows);
   if (!body) return "";
   const extract = isoWords(o.extract, now);
-  return `<section class="fiche-sec"><h3 class="fiche-h">Infos pratiques</h3><dl class="kv">${body}</dl>
-    ${sourceLine([outLink(o.licence_url, o.attribution || "© les contributeurs d'OpenStreetMap"),
-      extract ? h(`extrait du ${extract}, dans l'index de ce serveur`) : "", outLink(o.url, "Corriger sur OpenStreetMap")])}</section>`;
+  return `<section class="fiche-sec"><h3 class="fiche-h">${tr`Infos pratiques`}</h3><dl class="kv">${body}</dl>
+    ${sourceLine([outLink(o.licence_url, o.attribution || tr("© les contributeurs d'OpenStreetMap")),
+      extract ? h(tr`extrait du ${extract}, dans l'index de ce serveur`) : "", outLink(o.url, tr("Corriger sur OpenStreetMap"))])}</section>`;
 }
 
 /** Ce qu'en dit l'office de tourisme (DATAtourisme) : la description, les labels, les tarifs, les contacts, et qui l'a écrit. */
@@ -261,17 +262,17 @@ export function tourismBlock(f: PlaceFiche): string {
   const t = f.tourism;
   if (!t) return "";
   const labels = t.labels.filter((l) => l?.trim()).map((l) => `<span class="tag ok">${ico("shield-check", "xs")}${h(l.trim())}</span>`).join("");
-  const rows = factRows([...(t.prices.trim() ? [{ label: "Tarifs", value: t.prices }] : []), ...t.contacts]);
+  const rows = factRows([...(t.prices.trim() ? [{ label: tr("Tarifs"), value: t.prices }] : []), ...t.contacts]);
   const desc = paragraphs(t.description, "fiche-desc");
   if (!desc && !labels && !rows) return "";
-  return `<section class="fiche-sec"><h3 class="fiche-h">Ce qu'en dit l'office de tourisme</h3>${desc}
+  return `<section class="fiche-sec"><h3 class="fiche-h">${tr`Ce qu'en dit l'office de tourisme`}</h3>${desc}
     ${labels ? `<div class="row wrap fiche-labels">${labels}</div>` : ""}${rows ? `<dl class="kv">${rows}</dl>` : ""}
-    ${sourceLine([h(t.attribution || "DATAtourisme"), outLink(t.licence_url, t.licence || "Licence Ouverte"), outLink(t.url, "Sa fiche")])}</section>`;
+    ${sourceLine([h(t.attribution || "DATAtourisme"), outLink(t.licence_url, t.licence || tr("Licence Ouverte")), outLink(t.url, tr("Sa fiche"))])}</section>`;
 }
 
 /** La ligne d'un événement tout près (dans une fiche de lieu) : elle ouvre sa fiche dans l'onglet Événements. */
 export function nearEvent(e: EventItem): string {
-  const sub = [e.when_text, typeof e.distance_m === "number" ? km(e.distance_m) : "", e.free ? "gratuit" : e.price].filter((x) => x?.trim()).join(" · ");
+  const sub = [e.when_text, typeof e.distance_m === "number" ? km(e.distance_m) : "", e.free ? tr("gratuit") : e.price].filter((x) => x?.trim()).join(" · ");
   return `<a class="li place ev-near" href="#carte/evenements/${encodeURIComponent(e.id)}"><span class="pl-dot">${ico("calendar", "xs")}</span>
     <span class="li-main"><span class="li-title">${h(e.name || "—")}</span>${sub ? `<span class="li-snip">${h(sub)}</span>` : ""}</span></a>`;
 }
@@ -289,37 +290,37 @@ export function placeFicheMarkup(v: PlaceFicheView): string {
   const top = backLink(v.back);
   if (!p) {
     const body = v.gone
-      ? `<div class="empty carte-failed">${ico("alert")}<b>Ce lieu n'est plus là</b><p>L'index des lieux a changé depuis, ou ce lieu n'existe pas.</p></div>`
-      : v.error ? `<div class="empty carte-failed">${ico("alert")}<b>La fiche ne se lit pas</b><p>${h(failureText(v.error))}</p>
-          <button class="btn sm" type="button" data-fiche-retry>${ico("refresh", "sm")}Réessayer</button></div>`
-      : `<div class="empty">${ico("refresh")}<p>Lecture de la fiche…</p></div>`;
+      ? `<div class="empty carte-failed">${ico("alert")}<b>${tr`Ce lieu n'est plus là`}</b><p>${tr`L'index des lieux a changé depuis, ou ce lieu n'existe pas.`}</p></div>`
+      : v.error ? `<div class="empty carte-failed">${ico("alert")}<b>${tr`La fiche ne se lit pas`}</b><p>${h(failureText(v.error))}</p>
+          <button class="btn sm" type="button" data-fiche-retry>${ico("refresh", "sm")}${tr`Réessayer`}</button></div>`
+      : `<div class="empty">${ico("refresh")}<p>${tr`Lecture de la fiche…`}</p></div>`;
     return `<div class="fiche">${top}<div class="pane-scroll fiche-scroll">${body}</div></div>`;
   }
-  const dist = typeof p.distance_m === "number" ? `à ${km(p.distance_m)}` : "";
+  const dist = typeof p.distance_m === "number" ? trc("une distance", "à {0}", km(p.distance_m)) : "";
   const sub = [placeWhat(p), dist].filter(Boolean).join(" · ");
   const photos = shownPhotos(f?.tourism?.photos, f?.reviews?.photos);
-  const band = photoBand({ scene: ficheScene(p.lat, p.lon, v.here, v.mika), title: `Où est ${p.name || "ce lieu"}`, dist, photos, seen: v.seen });
+  const band = photoBand({ scene: ficheScene(p.lat, p.lon, v.here, v.mika), title: tr`Où est ${p.name || tr("ce lieu")}`, dist, photos, seen: v.seen });
   let sources = "";
   if (f) {
     const google = f.reviews ? googleBlock(f.reviews, v)
-      : `<p class="small muted fiche-none">${ico("info", "xs")}Pas de note ni d'avis Google Maps pour ce lieu.</p>`;
-    const events = f.events.length ? `<section class="fiche-sec"><h3 class="fiche-h">Bientôt, tout près <span class="cnt">${f.events.length}</span></h3>
+      : `<p class="small muted fiche-none">${ico("info", "xs")}${tr`Pas de note ni d'avis Google Maps pour ce lieu.`}</p>`;
+    const events = f.events.length ? `<section class="fiche-sec"><h3 class="fiche-h">${tr`Bientôt, tout près`} <span class="cnt">${f.events.length}</span></h3>
       <div class="ev-near-list">${f.events.map(nearEvent).join("")}</div></section>` : "";
     // sans bloc Google, « Actualiser » relit tout de même l'office de tourisme
-    const refresh = f.reviews ? "" : `<div class="fiche-end">${refreshButton(v, "Actualiser la fiche")}${refreshSaid(v)}</div>`;
+    const refresh = f.reviews ? "" : `<div class="fiche-end">${refreshButton(v, tr("Actualiser la fiche"))}${refreshSaid(v)}</div>`;
     sources = google + osmBlock(f, v.now) + tourismBlock(f) + events + refresh;
   } else if (v.gone) {
-    sources = `<p class="small cs-warn">${ico("alert", "xs")}Ce lieu n'est plus dans l'index des lieux : sa fiche ne se lit plus.</p>`;
+    sources = `<p class="small cs-warn">${ico("alert", "xs")}${tr`Ce lieu n'est plus dans l'index des lieux : sa fiche ne se lit plus.`}</p>`;
   } else if (v.error) {
     sources = `<div class="fiche-end"><p class="small cs-warn">${ico("alert", "xs")}${h(failureText(v.error))}</p>
-      <button class="btn sm" type="button" data-fiche-retry>${ico("refresh", "sm")}Réessayer</button></div>`;
+      <button class="btn sm" type="button" data-fiche-retry>${ico("refresh", "sm")}${tr`Réessayer`}</button></div>`;
   } else if (v.loading) {
-    sources = `<p class="small muted fiche-loading">${ico("refresh", "xs")} Lecture de la fiche…</p>`;
+    sources = `<p class="small muted fiche-loading">${ico("refresh", "xs")} ${tr`Lecture de la fiche…`}</p>`;
   }
   return `<div class="fiche${v.mika ? " by-mika" : ""}" data-place-fiche>${top}
     <div class="pane-scroll fiche-scroll">
       <header class="fc-head"><h2>${h(p.name || "—")}</h2>${sub ? `<span class="muted small">${h(sub)}</span>` : ""}
-        ${v.mika ? `<span class="stop-mika">${ico("sparkle", "xs")}Mika te l'a proposé</span>` : ""}</header>
+        ${v.mika ? `<span class="stop-mika">${ico("sparkle", "xs")}${tr`Mika te l'a proposé`}</span>` : ""}</header>
       ${band}${placeTags(p, f?.reviews ?? null)}${placeActions(f)}${sources}
     </div></div>`;
 }
@@ -351,8 +352,8 @@ export function themeWords(e: Pick<EventItem, "themes">, themes: ReadonlyMap<str
 export function priceWords(e: Pick<EventItem, "free" | "price">): string {
   const price = e.price?.trim() ?? "";
   if (e.free !== true) return price;
-  if (!price) return "Gratuit";
-  return /^gratuit/i.test(price) ? price[0].toUpperCase() + price.slice(1) : `Gratuit · ${price}`;
+  if (!price) return tr("Gratuit");
+  return /^gratuit/i.test(price) ? price[0].toUpperCase() + price.slice(1) : tr`Gratuit · ${price}`;
 }
 
 /** La fiche d'un événement : quand, où, combien, le programme, ses dates, les contacts, et qui l'a écrite. */
@@ -362,16 +363,16 @@ export function eventFicheMarkup(v: EventFicheView): string {
   const top = backLink(v.back);
   if (!e) {
     const body = v.gone
-      ? `<div class="empty carte-failed">${ico("alert")}<b>Cet événement n'est plus là</b><p>Il est passé, ou l'office de tourisme l'a retiré.</p></div>`
-      : v.error ? `<div class="empty carte-failed">${ico("alert")}<b>La fiche ne se lit pas</b><p>${h(failureText(v.error))}</p>
-          <button class="btn sm" type="button" data-fiche-retry>${ico("refresh", "sm")}Réessayer</button></div>`
-      : `<div class="empty">${ico("refresh")}<p>Lecture de la fiche…</p></div>`;
+      ? `<div class="empty carte-failed">${ico("alert")}<b>${tr`Cet événement n'est plus là`}</b><p>${tr`Il est passé, ou l'office de tourisme l'a retiré.`}</p></div>`
+      : v.error ? `<div class="empty carte-failed">${ico("alert")}<b>${tr`La fiche ne se lit pas`}</b><p>${h(failureText(v.error))}</p>
+          <button class="btn sm" type="button" data-fiche-retry>${ico("refresh", "sm")}${tr`Réessayer`}</button></div>`
+      : `<div class="empty">${ico("refresh")}<p>${tr`Lecture de la fiche…`}</p></div>`;
     return `<div class="fiche">${top}<div class="pane-scroll fiche-scroll">${body}</div></div>`;
   }
   const town = f?.town?.trim() ?? "";
   const sub = [themeWords(e, v.themes), town].filter(Boolean).join(" · ");
-  const dist = typeof (v.event?.distance_m ?? e.distance_m) === "number" ? `à ${km((v.event?.distance_m ?? e.distance_m) as number)}` : "";
-  const band = photoBand({ scene: ficheScene(e.lat, e.lon, v.here, v.mika), title: `Où se tient ${e.name || "cet événement"}`, dist,
+  const dist = typeof (v.event?.distance_m ?? e.distance_m) === "number" ? trc("une distance", "à {0}", km((v.event?.distance_m ?? e.distance_m) as number)) : "";
+  const band = photoBand({ scene: ficheScene(e.lat, e.lon, v.here, v.mika), title: tr`Où se tient ${e.name || tr("cet événement")}`, dist,
     photos: shownPhotos(f?.photos), seen: v.seen });
   const price = priceWords(e);
   const tags = [
@@ -380,9 +381,9 @@ export function eventFicheMarkup(v: EventFicheView): string {
     dist ? `<span class="tag">${h(dist)}</span>` : "",
   ].filter(Boolean).join("");
   const acts = `<div class="row wrap fiche-acts">
-      <button class="btn sm primary" type="button" data-ev-route${typeof e.lat === "number" ? "" : " disabled"}>${ico("map", "sm")}Itinéraire</button>
-      <button class="btn sm" type="button" data-ev-trip${typeof e.lat === "number" ? "" : " disabled"}>${ico("plus", "sm")}Ajouter au voyage</button>
-      <button class="btn sm mika" type="button" data-ev-ask>${ico("chat", "sm")}En parler à Mika</button></div>`;
+      <button class="btn sm primary" type="button" data-ev-route${typeof e.lat === "number" ? "" : " disabled"}>${ico("map", "sm")}${tr`Itinéraire`}</button>
+      <button class="btn sm" type="button" data-ev-trip${typeof e.lat === "number" ? "" : " disabled"}>${ico("plus", "sm")}${tr`Ajouter au voyage`}</button>
+      <button class="btn sm mika" type="button" data-ev-ask>${ico("chat", "sm")}${tr`En parler à Mika`}</button></div>`;
   let more = "";
   if (f) {
     const desc = paragraphs(f.description, "fiche-desc");
@@ -392,27 +393,27 @@ export function eventFicheMarkup(v: EventFicheView): string {
         ? `<a href="#carte/explorer/lieu-${encodeURIComponent(f.venue_place)}">${h(f.venue.trim())}</a>` : h(f.venue.trim())
       : "";
     const where = [f.address.trim(), f.address.includes(town) ? "" : town].filter(Boolean).join(", ");
-    const rows = (venue ? `<dt>Lieu</dt><dd>${venue}</dd>` : "")
-      + factRows([...(where ? [{ label: "Adresse", value: where }] : []), ...(f.prices.trim() ? [{ label: "Tarifs", value: f.prices }] : []), ...f.contacts]);
-    more = `${desc ? `<section class="fiche-sec"><h3 class="fiche-h">Le programme</h3>${desc}</section>` : ""}
-      ${dates ? `<section class="fiche-sec"><h3 class="fiche-h">Ses dates</h3><ul class="ev-dates">${dates}</ul>${
-        f.more_dates > 0 ? `<p class="small muted">${h(`Et ${f.more_dates} autre${f.more_dates > 1 ? "s" : ""} date${f.more_dates > 1 ? "s" : ""}.`)}</p>` : ""}</section>` : ""}
-      ${rows ? `<section class="fiche-sec"><h3 class="fiche-h">Pratique</h3><dl class="kv">${rows}</dl></section>` : ""}
-      ${sourceLine([h(f.attribution || "DATAtourisme"), outLink(f.licence_url, f.licence || "Licence Ouverte"), outLink(f.url, "Sa fiche"),
-        f.merged > 1 ? h(`${f.merged} fiches de l'office réunies`) : ""])}`;
+    const rows = (venue ? `<dt>${tr`Lieu`}</dt><dd>${venue}</dd>` : "")
+      + factRows([...(where ? [{ label: tr("Adresse"), value: where }] : []), ...(f.prices.trim() ? [{ label: tr("Tarifs"), value: f.prices }] : []), ...f.contacts]);
+    more = `${desc ? `<section class="fiche-sec"><h3 class="fiche-h">${tr`Le programme`}</h3>${desc}</section>` : ""}
+      ${dates ? `<section class="fiche-sec"><h3 class="fiche-h">${tr`Ses dates`}</h3><ul class="ev-dates">${dates}</ul>${
+        f.more_dates > 0 ? `<p class="small muted">${h(tr`Et ${f.more_dates} autre${many(f.more_dates) ? "s" : ""} date${many(f.more_dates) ? "s" : ""}.`)}</p>` : ""}</section>` : ""}
+      ${rows ? `<section class="fiche-sec"><h3 class="fiche-h">${tr`Pratique`}</h3><dl class="kv">${rows}</dl></section>` : ""}
+      ${sourceLine([h(f.attribution || "DATAtourisme"), outLink(f.licence_url, f.licence || tr("Licence Ouverte")), outLink(f.url, tr("Sa fiche")),
+        f.merged > 1 ? h(tr`${f.merged} fiches de l'office réunies`) : ""])}`;
   } else if (v.gone) {
-    more = `<p class="small cs-warn">${ico("alert", "xs")}Cet événement n'est plus là : sa fiche ne se lit plus.</p>`;
+    more = `<p class="small cs-warn">${ico("alert", "xs")}${tr`Cet événement n'est plus là : sa fiche ne se lit plus.`}</p>`;
   } else if (v.error) {
     more = `<div class="fiche-end"><p class="small cs-warn">${ico("alert", "xs")}${h(failureText(v.error))}</p>
-      <button class="btn sm" type="button" data-fiche-retry>${ico("refresh", "sm")}Réessayer</button></div>`;
+      <button class="btn sm" type="button" data-fiche-retry>${ico("refresh", "sm")}${tr`Réessayer`}</button></div>`;
   } else if (v.loading) {
-    more = `<p class="small muted fiche-loading">${ico("refresh", "xs")} Lecture de la fiche…</p>`;
+    more = `<p class="small muted fiche-loading">${ico("refresh", "xs")} ${tr`Lecture de la fiche…`}</p>`;
   }
   return `<div class="fiche${v.mika ? " by-mika" : ""}" data-event-fiche>${top}
     <div class="pane-scroll fiche-scroll">
       <header class="fc-head"><h2>${h(e.name || "—")}</h2>${sub ? `<span class="muted small">${h(sub)}</span>` : ""}
         ${e.place.trim() ? `<span class="small">${ico("pin", "xs")}${h(e.place.trim())}</span>` : ""}
-        ${v.mika ? `<span class="stop-mika">${ico("sparkle", "xs")}Mika l'a trouvé pour toi</span>` : ""}</header>
+        ${v.mika ? `<span class="stop-mika">${ico("sparkle", "xs")}${tr`Mika l'a trouvé pour toi`}</span>` : ""}</header>
       ${band}${tags ? `<div class="row wrap fiche-tags">${tags}</div>` : ""}${acts}${more}
     </div></div>`;
 }

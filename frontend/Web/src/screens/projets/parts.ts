@@ -5,6 +5,7 @@
  * champs d'un formulaire (dans la zone de contenu, ou dans un panneau qui s'ouvre), un texte venu d'ailleurs.
  * Tout texte passe par `h` ; ce qui est déjà du HTML le dit dans son nom (`…Html`) ou sa doc.
  */
+import { tr } from "../../lang/tr";
 import type { Checks, Field, OutsideText, Pull, Review, TicketLine } from "../../api/projects";
 import { mikaAvatar } from "../../mika/face";
 import { personAvatar } from "../../shared/kit";
@@ -22,7 +23,7 @@ export function st(tone: Tone | "out" | "", label: string, title = ""): string {
 }
 
 /** La marque d'un texte venu d'ailleurs. */
-export const OUTSIDE = "venu d'ailleurs";
+export const OUTSIDE = tr("venu d'ailleurs");
 
 export function tile(icon: IconName, tone = ""): string {
   return `<span class="p2-tile ${tone}">${ico(icon)}</span>`;
@@ -39,7 +40,7 @@ export function nothing(icon: IconName, title: string, text: string, moreHtml = 
 /** Une barre en segments : un segment par chose, à la couleur de son état. */
 export function bar(tones: readonly string[]): string {
   const done = tones.filter((x) => x === "done").length;
-  return `<span class="p2-seg" role="img" aria-label="${done} sur ${tones.length}">${tones.map((x) => `<i class="${x}"></i>`).join("")}</span>`;
+  return `<span class="p2-seg" role="img" aria-label="${tr`${done} sur ${tones.length}`}">${tones.map((x) => `<i class="${x}"></i>`).join("")}</span>`;
 }
 
 /** Le logo d'un projet : sa première lettre, sur une teinte stable. */
@@ -53,7 +54,7 @@ export function logo(id: number | null, title: string): string {
  * balisage. `mono` : une sortie, en chasse fixe.
  */
 export function outside(source: string, text: string, mono = false): string {
-  return `<figure class="p2-out"><figcaption>${ico("external", "xs")}Venu d'ailleurs · ${h(source)}<span>cité tel quel</span></figcaption>
+  return `<figure class="p2-out"><figcaption>${ico("external", "xs")}${tr`Venu d'ailleurs · ${h(source)}`}<span>${tr`cité tel quel`}</span></figcaption>
     ${mono ? `<pre>${h(text)}</pre>` : `<blockquote>${h(text)}</blockquote>`}</figure>`;
 }
 
@@ -130,17 +131,17 @@ export function trio(o: Trio): string {
   const infos = !!o.infos && !!o.side;
   const link = o.link ?? (() => "");
   const nav = panes.length
-    ? `<nav class="p2-volets${panes.length > 1 ? "" : " seul"}" aria-label="Volets">${panes
+    ? `<nav class="p2-volets${panes.length > 1 ? "" : " seul"}" aria-label="${tr`Volets`}">${panes
         .map(([k, label, n]) => `<a href="${link(k)}" data-p2="volet" data-va="1"${k === o.active && !infos ? ' aria-current="page"' : ""}>${h(label)}${n !== null && n !== undefined ? `<span class="cnt">${h(n)}</span>` : ""}</a>`)
         .join("")}
-      ${o.side ? `<button type="button" class="p2-v-infos" data-p2="infos"${infos ? ' aria-current="page"' : ""}>Infos</button>` : ""}${o.tools ? `<span class="p2-volets-side">${o.tools}</span>` : ""}</nav>`
+      ${o.side ? `<button type="button" class="p2-v-infos" data-p2="infos"${infos ? ' aria-current="page"' : ""}>${tr`Infos`}</button>` : ""}${o.tools ? `<span class="p2-volets-side">${o.tools}</span>` : ""}</nav>`
     : "";
   const scroll = h(o.scroll ?? "detail");
   const detail =
     o.empty ??
     `${o.back ? `<a class="p2-back mobile-back" href="${o.back[0]}">${ico("chev-left", "sm")}${h(o.back[1])}</a>` : ""}${o.head ?? ""}
       <div class="p2-dz${infos ? " infos" : ""}${o.side ? "" : " sans-cote"}"><div class="p2-main">${nav}<div class="pane-scroll p2-vbody" data-scroll="${scroll}">${o.plain ? (o.body ?? "") : `<article class="p2-c">${o.body ?? ""}</article>`}</div>${o.foot ?? ""}</div>
-        ${o.side ? `<aside class="p2-side pane-scroll" data-scroll="${scroll}-cote" aria-label="Infos">${o.side}</aside>` : ""}</div>`;
+        ${o.side ? `<aside class="p2-side pane-scroll" data-scroll="${scroll}-cote" aria-label="${tr`Infos`}">${o.side}</aside>` : ""}</div>`;
   const hasList = o.list !== null && o.list !== undefined;
   return `<div class="split p2-split${hasList ? "" : " sans-liste"}${o.open ? " lire" : ""}${o.cls ? ` ${o.cls}` : ""}">
       ${hasList ? `<section class="pane p2-list">${o.list}</section>` : ""}<section class="pane p2-detail">${detail}</section></div>`;
@@ -166,18 +167,18 @@ export function linked(href: string, icon: IconName, tone: string, title: string
 /** Un ticket lié, en une ligne (sur un objectif, un accord) : son titre s'il se lit, son étape avec les mots du serveur. */
 export function ticketLine(project: number, t: TicketLine): string {
   const tone = ticketTone({ status: t.status, open: t.open, yours: false });
-  return linked(sheetRoute(project, "tickets", t.number), "p2-ticket", tone, t.title || t.veiled_label || `Ticket ${t.handle}`, h(t.handle), st(tone, t.status_label));
+  return linked(sheetRoute(project, "tickets", t.number), "p2-ticket", tone, t.title || t.veiled_label || tr`Ticket ${t.handle}`, h(t.handle), st(tone, t.status_label));
 }
 
 /** Une pull request liée, avec son titre et son statut : son état, sa CI, sa relecture ; et sa page chez l'hôte. */
 export function pullCard(project: number, pull: Pull | null, checks: Checks | null, review: Review | null, now: number): string {
   if (!pull) return "";
   const tone = pullTone(pull.state);
-  const dots = `<span class="p2-dots">${checks ? `<span title="${h(checks.state_label)}"><i class="${checksTone(checks.state)}"></i>CI</span>` : ""}${review ? `<span title="${h(review.label)}"><i class="${review.ok ? "done" : "wait"}"></i>${h(review.label)}</span>` : ""}</span>`;
+  const dots = `<span class="p2-dots">${checks ? `<span title="${h(checks.state_label)}">${tr`<i class="${checksTone(checks.state)}"></i>CI`}</span>` : ""}${review ? `<span title="${h(review.label)}"><i class="${review.ok ? "done" : "wait"}"></i>${h(review.label)}</span>` : ""}</span>`;
   const url = safeLink(pull.url);
-  return `<a class="p2-lie haut" href="${sheetRoute(project, "code", "pulls", pull.number)}">${tile(pull.state === "merged" ? "p2-merge" : "p2-pr", tone)}<span><b>${h(pull.title || `Pull request n° ${pull.number}`)}</b>
-      <small>n° ${pull.number}${pull.words ? ` · ${h(pull.words)}` : ""}${pull.at ? ` · ${h(when(pull.at, now))}` : ""}</small><span class="p2-lie-etat">${st(tone, pull.state_label)}${pull.conflicts ? st("fail", "en conflit") : ""}${pull.changes_asked ? st("fail", "changements demandés") : ""}${pull.state === "open" ? dots : ""}</span></span></a>
-    ${url ? `<a class="p2-more" href="${h(url)}" target="_blank" rel="noopener noreferrer">${ico("external", "xs")}Voir chez l'hôte</a>` : ""}`;
+  return `<a class="p2-lie haut" href="${sheetRoute(project, "code", "pulls", pull.number)}">${tile(pull.state === "merged" ? "p2-merge" : "p2-pr", tone)}<span><b>${h(pull.title || tr`Pull request n° ${pull.number}`)}</b>
+      <small>${tr`n° ${pull.number}${pull.words ? ` · ${h(pull.words)}` : ""}${pull.at ? ` · ${h(when(pull.at, now))}` : ""}`}</small><span class="p2-lie-etat">${st(tone, pull.state_label)}${pull.conflicts ? st("fail", tr("en conflit")) : ""}${pull.changes_asked ? st("fail", tr("changements demandés")) : ""}${pull.state === "open" ? dots : ""}</span></span></a>
+    ${url ? `<a class="p2-more" href="${h(url)}" target="_blank" rel="noopener noreferrer">${ico("external", "xs")}${tr`Voir chez l'hôte`}</a>` : ""}`;
 }
 
 export interface Head {
@@ -197,7 +198,7 @@ export function head(o: Head): string {
 
 /** Des sous-onglets (Activité, Dépendances, Listes) : une rangée de pastilles, et ce qui va à droite. */
 export function subbar(tabs: Array<[href: string, label: string, count?: number | string | null]>, active: number, rightHtml = ""): string {
-  return `<div class="p2-subbar"><nav class="p2-sub" aria-label="Sous-onglets">${tabs
+  return `<div class="p2-subbar"><nav class="p2-sub" aria-label="${tr`Sous-onglets`}">${tabs
     .map(([href, label, n], i) => `<a href="${href}"${i === active ? ' aria-current="page"' : ""}>${h(label)}${n !== null && n !== undefined ? `<span class="cnt">${h(n)}</span>` : ""}</a>`)
     .join("")}</nav>${rightHtml ? `<div class="p2-subbar-side">${rightHtml}</div>` : ""}</div>`;
 }
@@ -311,7 +312,7 @@ function dataset(d: Record<string, string | number> | undefined): string {
 /** Un formulaire dans la zone de contenu : on ne perd pas où l'on était. */
 export function form(o: FormOpts): string {
   return `<form class="p2-form" data-p2-form="${h(o.name)}" data-form-key="${h(o.key)}" ${dataset(o.data)}><header class="p2-form-h"><h3>${h(o.title)}</h3>${o.sub ? `<p>${h(o.sub)}</p>` : ""}</header>${refusal(o.error ?? "")}${o.bodyHtml}
-    <footer class="p2-form-foot">${o.locked ? hint(o.locked, "lock") : ""}<a class="btn" href="${o.cancel}">${o.locked ? "Fermer" : "Annuler"}</a>${o.locked ? "" : `<button class="btn primary" type="submit">${ico("check", "sm")}${h(o.submit ?? "Enregistrer")}</button>`}</footer></form>`;
+    <footer class="p2-form-foot">${o.locked ? hint(o.locked, "lock") : ""}<a class="btn" href="${o.cancel}">${o.locked ? tr("Fermer") : tr("Annuler")}</a>${o.locked ? "" : `<button class="btn primary" type="submit">${ico("check", "sm")}${h(o.submit ?? tr("Enregistrer"))}</button>`}</footer></form>`;
 }
 
 export interface DrawerOpts {
@@ -328,9 +329,9 @@ export interface DrawerOpts {
 /** Un panneau qui s'ouvre à droite, pour un ajout. */
 export function drawer(o: DrawerOpts): string {
   return `<div class="p2-drawer-scrim" data-p2="drawerClose"></div><aside class="p2-drawer" role="dialog" aria-label="${h(o.title)}"><header><div><h2>${h(o.title)}</h2>${o.sub ? `<p>${h(o.sub)}</p>` : ""}</div>
-      <button class="btn icon ghost" type="button" data-p2="drawerClose" title="Fermer">${ico("x")}</button></header>
+      <button class="btn icon ghost" type="button" data-p2="drawerClose" title="${tr`Fermer`}">${ico("x")}</button></header>
       <form data-p2-form="${h(o.name)}" data-form-key="${h(o.key)}" ${dataset(o.data)}><div class="p2-drawer-body">${refusal(o.error ?? "")}${o.bodyHtml}</div>
-        <footer><button class="btn" type="button" data-p2="drawerClose">${o.submit === "" ? "Fermer" : "Annuler"}</button>${o.submit === "" ? "" : `<button class="btn primary" type="submit">${h(o.submit ?? "Enregistrer")}</button>`}</footer></form></aside>`;
+        <footer><button class="btn" type="button" data-p2="drawerClose">${o.submit === "" ? tr("Fermer") : tr("Annuler")}</button>${o.submit === "" ? "" : `<button class="btn primary" type="submit">${h(o.submit ?? tr("Enregistrer"))}</button>`}</footer></form></aside>`;
 }
 
 /** Un plan à lire : son texte (Markdown léger), et ses questions s'il en pose. */

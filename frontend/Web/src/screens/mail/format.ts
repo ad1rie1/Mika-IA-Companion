@@ -3,6 +3,7 @@
  * d'un envoi, le texte d'un mail en HTML. Ce que Mail partage avec Teams (ce qu'un niveau ouvre, une personne, le
  * compte d'un texte, les « [À COMPLÉTER ») est dans `shared/`. Sans DOM : tout se teste.
  */
+import { tr, trc } from "../../lang/tr";
 import { h } from "../../shell/dom";
 import type { IconName } from "../../shell/icons";
 import { MAIL_LIMITS, PIECE_LIMITS, type MailBox, type MailDraft, type MailFull, type Person } from "../../api/mail";
@@ -20,16 +21,16 @@ export function boxTitle(box: Pick<MailBox, "key" | "name" | "level" | "owner_na
   if (box.level === "proprietaire" || !box.owner_name) return box.name;
   const first = firstName(box.owner_name);
   const same = all.filter((b) => b.level !== "proprietaire" && b.owner_name === box.owner_name).length;
-  return same > 1 ? `${box.name} ${ofName(first)}` : `Boîte ${ofName(first)}`;
+  return same > 1 ? trc("boîte partagée", "{0} {1}", box.name, ofName(first)) : tr`Boîte ${ofName(first)}`;
 }
 
 /** Ce qu'un partage permet, en une phrase (le bandeau d'une boîte partagée). */
 export function shareSentence(level: string, owner: string): string {
-  const who = owner || "son propriétaire";
-  if (level === "lire") return `partagée avec toi en lecture seule : tu la lis, sans y répondre ni la ranger.`;
+  const who = owner || tr("son propriétaire");
+  if (level === "lire") return tr`partagée avec toi en lecture seule : tu la lis, sans y répondre ni la ranger.`;
   if (level === "preparer")
-    return `partagée avec toi en lecture et préparation : tu la lis, et Mika peut t'y préparer des réponses, que ${who} approuve.`;
-  if (level === "servir") return `partagée avec toi pour t'en servir : tu y réponds et tu la ranges ; ses brouillons, c'est ${who} qui en décide.`;
+    return tr`partagée avec toi en lecture et préparation : tu la lis, et Mika peut t'y préparer des réponses, que ${who} approuve.`;
+  if (level === "servir") return tr`partagée avec toi pour t'en servir : tu y réponds et tu la ranges ; ses brouillons, c'est ${who} qui en décide.`;
   return "";
 }
 
@@ -78,13 +79,13 @@ export function replyTargets(
 /** « Re: … » une fois, pas deux. */
 export function replySubject(subject: string): string {
   const s = String(subject || "").trim();
-  return /^(re|ré|aw|sv)\s*:/i.test(s) ? s : `Re: ${s}`;
+  return /^(re|ré|aw|sv)\s*:/i.test(s) ? s : tr`Re: ${s}`;
 }
 
 /** « Tr : … » une fois, pas deux. */
 export function forwardSubject(subject: string): string {
   const s = String(subject || "").trim();
-  return /^(tr|fw|fwd)\s*:/i.test(s) ? s : `Tr : ${s}`;
+  return /^(tr|fw|fwd)\s*:/i.test(s) ? s : tr`Tr : ${s}`;
 }
 
 // ── Les bornes d'un envoi ─────────────────────────────────────────────
@@ -120,14 +121,14 @@ export function outgoingText(v: { to: readonly Person[]; cc: readonly Person[]; 
   const cc = recipientsText(v.cc);
   const bcc = recipientsText(v.bcc ?? []);
   const crowded = (field: string) =>
-    `Trop de destinataires dans « ${field} » : ${thousands(max.addresses)} adresses au plus. Envoie-le en plusieurs fois.`;
-  if (to === null) return { mail: null, problem: crowded("À") };
-  if (cc === null) return { mail: null, problem: crowded("Cc") };
-  if (bcc === null) return { mail: null, problem: crowded("Cci") };
+    tr`Trop de destinataires dans « ${field} » : ${thousands(max.addresses)} adresses au plus. Envoie-le en plusieurs fois.`;
+  if (to === null) return { mail: null, problem: crowded(tr("À")) };
+  if (cc === null) return { mail: null, problem: crowded(tr("Cc")) };
+  if (bcc === null) return { mail: null, problem: crowded(tr("Cci")) };
   const subject = chars(v.subject);
-  if (subject > max.subject) return { mail: null, problem: `L'objet est trop long : ${thousands(max.subject)} caractères au plus (il en a ${thousands(subject)}).` };
+  if (subject > max.subject) return { mail: null, problem: tr`L'objet est trop long : ${thousands(max.subject)} caractères au plus (il en a ${thousands(subject)}).` };
   const body = chars(v.body);
-  if (body > max.body) return { mail: null, problem: `Le message est trop long : ${thousands(max.body)} caractères au plus (il en a ${thousands(body)}).` };
+  if (body > max.body) return { mail: null, problem: tr`Le message est trop long : ${thousands(max.body)} caractères au plus (il en a ${thousands(body)}).` };
   return { mail: { to, cc, bcc, subject: v.subject, body: v.body }, problem: "" };
 }
 
@@ -135,10 +136,10 @@ export function outgoingText(v: { to: readonly Person[]; cc: readonly Person[]; 
  *  dit ce qui pèse et ses bornes ; le reste, les mots du serveur. `files` : des pièces partaient avec lui. */
 export function sendErrorText(err: unknown, files = 0): string {
   if (!(err instanceof ApiError) || err.status !== 413) return errorText(err);
-  const mo = (bytes: number) => `${bytes / (1024 * 1024)} Mo`;
+  const mo = (bytes: number) => tr`${bytes / (1024 * 1024)} Mo`;
   return files
-    ? `Ce mail est trop lourd pour le serveur : ses pièces font au plus ${mo(PIECE_LIMITS.each)} chacune et ${mo(PIECE_LIMITS.total)} en tout. Retire ou allège une pièce.`
-    : `Ce mail est trop lourd pour le serveur : raccourcis son texte (${thousands(MAIL_LIMITS.body)} caractères au plus) ou sa liste de destinataires.`;
+    ? tr`Ce mail est trop lourd pour le serveur : ses pièces font au plus ${mo(PIECE_LIMITS.each)} chacune et ${mo(PIECE_LIMITS.total)} en tout. Retire ou allège une pièce.`
+    : tr`Ce mail est trop lourd pour le serveur : raccourcis son texte (${thousands(MAIL_LIMITS.body)} caractères au plus) ou sa liste de destinataires.`;
 }
 
 /** Le serveur a répondu non (un refus, 4xx) : rien n'est parti, la clé de l'envoi suivant sera neuve — un refus
@@ -248,7 +249,7 @@ export interface Piece {
   size: number;
 }
 
-const inMegabytes = (bytes: number) => `${bytes / (1024 * 1024)} Mo`;
+const inMegabytes = (bytes: number) => tr`${bytes / (1024 * 1024)} Mo`;
 
 /**
  * Ceux de `picked` qui s'ajoutent à `current` dans les bornes de l'API (`PIECE_LIMITS`) ; `problem` dit le premier
@@ -258,15 +259,15 @@ const inMegabytes = (bytes: number) => `${bytes / (1024 * 1024)} Mo`;
 export function addPieces<T extends Piece>(current: readonly T[], picked: readonly T[], carried: readonly Piece[] = []): { pieces: T[]; problem: string } {
   const pieces = [...current];
   let total = [...carried, ...pieces].reduce((sum, p) => sum + p.size, 0);
-  const also = carried.length ? ", celles du mail d'origine comprises" : "";
+  const also = carried.length ? tr(", celles du mail d'origine comprises") : "";
   let problem = "";
   for (const file of picked) {
     if (pieces.some((p) => p.name === file.name && p.size === file.size)) continue;
     let refused = "";
-    if (!file.size) refused = `« ${file.name} » est vide.`;
-    else if (file.size > PIECE_LIMITS.each) refused = `« ${file.name} » est trop grosse : ${inMegabytes(PIECE_LIMITS.each)} par pièce.`;
-    else if (pieces.length + carried.length >= PIECE_LIMITS.count) refused = `Un mail porte au plus ${PIECE_LIMITS.count} pièces${also}.`;
-    else if (total + file.size > PIECE_LIMITS.total) refused = `Ces pièces sont trop lourdes pour un seul mail : ${inMegabytes(PIECE_LIMITS.total)} en tout${also}.`;
+    if (!file.size) refused = tr`« ${file.name} » est vide.`;
+    else if (file.size > PIECE_LIMITS.each) refused = tr`« ${file.name} » est trop grosse : ${inMegabytes(PIECE_LIMITS.each)} par pièce.`;
+    else if (pieces.length + carried.length >= PIECE_LIMITS.count) refused = tr`Un mail porte au plus ${PIECE_LIMITS.count} pièces${also}.`;
+    else if (total + file.size > PIECE_LIMITS.total) refused = tr`Ces pièces sont trop lourdes pour un seul mail : ${inMegabytes(PIECE_LIMITS.total)} en tout${also}.`;
     if (refused) {
       problem ||= refused;
       continue;
@@ -330,11 +331,21 @@ export function bodyLead(body: string): string {
   return paras.length > 1 && paras[0].length < 60 ? paras[1] : paras[0];
 }
 
+/** Les gestes que dit le serveur (`how`), dans la langue de l'interface. */
+const HER_GESTURES: Readonly<Record<string, string>> = {
+  lu: tr("lu par elle"),
+  archivé: tr("archivé par elle"),
+  déplacé: tr("déplacé par elle"),
+  répondu: tr("répondu par elle"),
+  supprimé: tr("supprimé par elle"),
+  corbeille: tr("mis à la corbeille par elle"),
+};
+
 /** Ce qu'elle en a fait, en mots : « lu par elle », « archivé par elle »… */
 export function howLabel(how: string): { text: string; icon: IconName } {
   const verb = !how || how === "lu" ? "lu" : how;
   const icon: IconName = verb.startsWith("archiv") ? "archive" : verb === "corbeille" || verb === "supprimé" ? "trash" : verb === "répondu" ? "reply" : "eye";
-  return { text: verb === "corbeille" ? "mis à la corbeille par elle" : `${verb} par elle`, icon };
+  return { text: HER_GESTURES[verb] ?? tr`${verb} par elle`, icon };
 }
 
 /** Ce que la touche Suppr met à la corbeille : les mails cochés, sinon le mail ouvert si sa boîte permet de le ranger ;
@@ -366,13 +377,13 @@ export function keptRows<T extends { ref: string }>(rows: readonly T[], leaving:
 export function triageLabel(triage: string | undefined): { text: string; icon: IconName; row: boolean; quiet: boolean; note: string } | null {
   switch (triage) {
     case "read":
-      return { text: "lu par son tri", icon: "eye", row: true, quiet: true, note: "" };
+      return { text: tr("lu par son tri"), icon: "eye", row: true, quiet: true, note: "" };
     case "waiting":
-      return { text: "en attente de son tri", icon: "clock", row: true, quiet: false, note: "Son tri ne l'a pas encore lu : il le lira au prochain relevé." };
+      return { text: tr("en attente de son tri"), icon: "clock", row: true, quiet: false, note: tr("Son tri ne l'a pas encore lu : il le lira au prochain relevé.") };
     case "guessed":
-      return { text: "tri deviné", icon: "alert", row: true, quiet: false, note: "Son tri n'a pas pu le lire (modèle indisponible) : son importance est devinée." };
+      return { text: tr("tri deviné"), icon: "alert", row: true, quiet: false, note: tr("Son tri n'a pas pu le lire (modèle indisponible) : son importance est devinée.") };
     case "bulk":
-      return { text: "survolé (envoi en masse)", icon: "eye", row: false, quiet: true, note: "" };
+      return { text: tr("survolé (envoi en masse)"), icon: "eye", row: false, quiet: true, note: "" };
     default:
       return null;
   }
@@ -405,9 +416,9 @@ export function draftReply<D extends { id: string; state: MailDraft["state"] }>(
 
 /** Pourquoi rien ne part par un de ses brouillons qui n'attend plus (`state` : ce qu'il est devenu). */
 export function draftNotWaiting(state: string): string {
-  if (state === "parti" || state === "approuve") return "Son brouillon est déjà parti.";
-  if (state === "echec") return "L'envoi de son brouillon a échoué : regarde « Ses brouillons ».";
-  return "Son brouillon n'attend plus de décision : rien n'est parti.";
+  if (state === "parti" || state === "approuve") return tr("Son brouillon est déjà parti.");
+  if (state === "echec") return tr("L'envoi de son brouillon a échoué : regarde « Ses brouillons ».");
+  return tr("Son brouillon n'attend plus de décision : rien n'est parti.");
 }
 
 /** On y répond (l'API aussi) : un mail reçu, ou une copie reçue d'un mail parti de ta boîte ; un mail parti sans

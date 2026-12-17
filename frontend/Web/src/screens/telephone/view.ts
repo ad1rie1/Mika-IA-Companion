@@ -7,6 +7,7 @@
  * attend que chaque message dise le sien (ADR 0190, 0233), et le plan de la position : celui de la Carte
  * (`map/drawn.ts`), le point et sa précision sans les rues ni la rivière, inventées, de la maquette.
  */
+import { clauses, labelled, locale, many, quoted, tr } from "../../lang/tr";
 import type { Phone, PhoneConversation, PhoneMessage, PhoneOffer, PhonePosition, PhoneThread } from "../../api/phone";
 import { drawnScene } from "../../map/drawn";
 import type { Scene } from "../../map/scene";
@@ -23,22 +24,22 @@ import { plainHtml } from "../../shared/text";
  * redire Messages ; une ancienne adresse `#telephone/notifications` retombe sur Messages (ADR 0233).
  */
 export const TELEPHONE_TABS: readonly Readonly<ScreenTab>[] = [
-  { id: "messages", title: "Messages" },
-  { id: "position", title: "Position" },
+  { id: "messages", title: tr("Messages") },
+  { id: "position", title: tr("Position") },
 ];
 
 // ── Les mots ─────────────────────────────────────────────────────────
 
 /** Ce qu'est devenue une réponse proposée : [ton de l'étiquette, mots]. */
 export const OFFER_WORDS: Record<string, [string, string]> = {
-  prepared: ["mika", "préparée"],
-  offered: ["warn", "au téléphone — attend ton geste"],
-  sent: ["ok", "envoyée"],
-  other: ["", "tu as écrit autre chose"],
-  copied: ["info", "copiée"],
-  ignored: ["", "laissée"],
-  failed: ["danger", "échec"],
-  expired: ["", "expirée"],
+  prepared: ["mika", tr("préparée")],
+  offered: ["warn", tr("au téléphone — attend ton geste")],
+  sent: ["ok", tr("envoyée")],
+  other: ["", tr("tu as écrit autre chose")],
+  copied: ["info", tr("copiée")],
+  ignored: ["", tr("laissée")],
+  failed: ["danger", tr("échec")],
+  expired: ["", tr("expirée")],
 };
 
 export function offerWords(state: string): [string, string] {
@@ -66,7 +67,7 @@ export function appIcon(app: string, appName: string): string {
 
 /** Le nom court d'un téléphone : « samsung SM-S931B » pour « Android · samsung SM-S931B ». */
 export function shortPhone(label: string): string {
-  return label.replace(/^Android\s*·\s*/u, "").trim() || label || "Téléphone";
+  return label.replace(/^Android\s*·\s*/u, "").trim() || label || tr("Téléphone");
 }
 
 /** Ses téléphones qui reçoivent encore. */
@@ -94,13 +95,13 @@ export function osmUrl(lat: number, lon: number, zoom = 17): string {
 export function distanceWords(meters: number): string {
   if (!Number.isFinite(meters) || meters <= 0) return "";
   if (meters < 1000) return `${Math.round(meters)} m`;
-  return `${(meters / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} km`;
+  return `${(meters / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 })} km`;
 }
 
 // ── Les conversations ────────────────────────────────────────────────
 
 export function conversationTitle(c: Pick<PhoneConversation, "title" | "app_name">): string {
-  return c.title.trim() || c.app_name || "Conversation";
+  return c.title.trim() || c.app_name || tr("Conversation");
 }
 
 export function matches(c: PhoneConversation, q: string): boolean {
@@ -111,7 +112,7 @@ export function matches(c: PhoneConversation, q: string): boolean {
 
 /** Qui a écrit le dernier message, devant son texte : « Toi : », « Julien : » dans un groupe, rien sinon. */
 export function snippetOf(c: PhoneConversation): string {
-  const who = c.last.own ? "Toi : " : c.group && c.last.sender ? `${c.last.sender.split(/\s+/)[0]} : ` : "";
+  const who = c.last.own ? tr("Toi : ") : c.group && c.last.sender ? labelled(c.last.sender.split(/\s+/)[0], "") : "";
   return `${who}${c.last.text}`;
 }
 
@@ -122,10 +123,10 @@ export function snippetOf(c: PhoneConversation): string {
  */
 export function herMark(c: Pick<PhoneConversation, "her">): [string, string] | null {
   const state = c.her?.state ?? "";
-  if (underWay(state)) return ["warn", "réponse proposée"];
-  if (state === "sent") return ["ok", "Mika a répondu"];
-  if (state === "copied") return ["info", "copiée"];
-  if (state === "failed") return ["danger", "échec"];
+  if (underWay(state)) return ["warn", tr("réponse proposée")];
+  if (state === "sent") return ["ok", tr("Mika a répondu")];
+  if (state === "copied") return ["info", tr("copiée")];
+  if (state === "failed") return ["danger", tr("échec")];
   return null;
 }
 
@@ -165,15 +166,15 @@ export function askAboutConversation(c: Pick<PhoneConversation, "title" | "app_n
   const app = c.app_name.trim();
   const on = app ? ` ${app}` : "";
   const title = c.title.trim();
-  if (!title) return `À propos d'une de mes conversations${on} : `;
-  return `À propos de ma conversation${on} avec ${c.group ? "le groupe " : ""}${title} : `;
+  if (!title) return tr`À propos d'une de mes conversations${on} : `;
+  return tr`À propos de ma conversation${on} avec ${c.group ? tr("le groupe ") : ""}${title} : `;
 }
 
 // ── Quand rien ne vient du téléphone ─────────────────────────────────
 
 /** Ce que dit un compte qui n'est pas propriétaire : Mika ne lit pas ses messages, et ce n'est pas un réglage. */
 export const NOT_OWNER_NOTE =
-  "Mika ne lit les messages du téléphone que pour une de ses propriétaires. Ta position, elle, se voit dans l'onglet Position.";
+  tr("Mika ne lit les messages du téléphone que pour une de ses propriétaires. Ta position, elle, se voit dans l'onglet Position.");
 
 /** Le pourquoi d'un téléphone d'où rien ne vient, et le lien qui mène où l'on peut quelque chose. */
 export interface EmptyPhone {
@@ -190,14 +191,14 @@ export interface EmptyPhone {
  * propriétaire. `phones` : combien de téléphones son compte a connus.
  */
 export function emptyPhone(owner: boolean | undefined, phones: number): EmptyPhone {
-  if (owner === false) return { text: NOT_OWNER_NOTE, href: "#telephone/position", icon: "pin", label: "Ta position" };
+  if (owner === false) return { text: NOT_OWNER_NOTE, href: "#telephone/position", icon: "pin", label: tr("Ta position") };
   return {
     text: phones
-      ? "Sur ton téléphone, allume « Lui montrer mes messages » : Mika lira tes conversations WhatsApp et Messages."
-      : "Installe Mika sur ton téléphone et connecte-toi : elle lira tes conversations WhatsApp et Messages, si tu le lui permets.",
+      ? tr("Sur ton téléphone, allume « Lui montrer mes messages » : Mika lira tes conversations WhatsApp et Messages.")
+      : tr("Installe Mika sur ton téléphone et connecte-toi : elle lira tes conversations WhatsApp et Messages, si tu le lui permets."),
     href: "#parametres/telephones",
     icon: "settings",
-    label: "Tes téléphones",
+    label: tr("Tes téléphones"),
   };
 }
 
@@ -208,7 +209,7 @@ function emptyBlock(icon: IconName, title: string, e: EmptyPhone): string {
 
 /** L'onglet Messages sans aucune conversation. */
 export function emptyMessagesMarkup(owner: boolean | undefined, phones: number): string {
-  return `<div class="fill-scroll">${emptyBlock("phone", "Aucun message de ton téléphone", emptyPhone(owner, phones))}</div>`;
+  return `<div class="fill-scroll">${emptyBlock("phone", tr("Aucun message de ton téléphone"), emptyPhone(owner, phones))}</div>`;
 }
 
 // ── Le fil ───────────────────────────────────────────────────────────
@@ -249,13 +250,13 @@ function messageMarkup(m: PhoneMessage, group: boolean): string {
 /** « expire dans 1 h 52 » ; passée, « échue ». */
 function expiry(until: number, now: number): string {
   const left = remaining(until, now);
-  return left === "échue" ? left : `expire ${left}`;
+  return left === tr("échue") ? left : tr`expire ${left}`;
 }
 
 /** Le titre d'une réponse de Mika dans le fil : proposée tant qu'elle est en chemin, puis partie ou non. */
 export function offerTitle(state: string): string {
-  if (underWay(state)) return "Réponse proposée par Mika";
-  return state === "sent" || state === "copied" ? "Réponse de Mika" : "Réponse de Mika, non partie";
+  if (underWay(state)) return tr("Réponse proposée par Mika");
+  return state === "sent" || state === "copied" ? tr("Réponse de Mika") : tr("Réponse de Mika, non partie");
 }
 
 /**
@@ -268,11 +269,11 @@ export function offerMarkup(o: PhoneOffer, thread: Pick<PhoneThread, "app_name">
   const when = o.state === "offered" && o.expires ? expiry(o.expires, now) : o.decided_at && !underWay(o.state) ? ago(o.decided_at, now) : "";
   const icon: IconName = o.state === "offered" || o.state === "prepared" ? "phone" : o.state === "sent" ? "check" : o.state === "failed" ? "alert" : "x";
   const help = o.state === "offered"
-    ? `<p class="prop-help">Ton téléphone affiche « Répondre à ${h(title)} (${h(thread.app_name)}) ? » avec Envoyer, Écrire autre chose et Ignorer : ton geste vaut accord.</p>`
-    : o.state === "prepared" ? `<p class="prop-help">Elle part à ton téléphone, qui te demandera ton geste.</p>` : "";
+    ? `<p class="prop-help">${tr`Ton téléphone affiche « Répondre à ${h(title)} (${h(thread.app_name)}) ? » avec Envoyer, Écrire autre chose et Ignorer : ton geste vaut accord.`}</p>`
+    : o.state === "prepared" ? `<p class="prop-help">${tr`Elle part à ton téléphone, qui te demandera ton geste.`}</p>` : "";
   return `<div class="prop${underWay(o.state) ? "" : " settled"}"${o.reason ? ` title="${h(o.reason)}"` : ""}>
     <div class="prop-head">${mikaAvatar("xs")}<b>${h(offerTitle(o.state))}</b><span class="muted small">${h(clock(o.at))}</span></div>
-    <div class="prop-txt">« ${plainHtml(o.text)} »</div>
+    <div class="prop-txt">${quoted(plainHtml(o.text))}</div>
     <div class="prop-foot"><span class="tag ${cls}">${ico(icon)}${h(words)}</span>${when ? `<span class="small muted">${h(when)}</span>` : ""}</div>${help}
   </div>`;
 }
@@ -286,14 +287,14 @@ export function threadMarkup(t: PhoneThread, title: string, now: number): string
       return messageMarkup(it.message, t.group);
     })
     .join("");
-  const more = t.more ? `<div class="day"><span>Les messages plus anciens ne sont pas montrés ici</span></div>` : "";
+  const more = t.more ? `<div class="day"><span>${tr`Les messages plus anciens ne sont pas montrés ici`}</span></div>` : "";
   return more + body;
 }
 
 /** Ce que dit la saisie coupée : son début seul sur un téléphone (une ligne), la suite sur un écran plus large. */
-export const COMPOSER_NOTE = "Répondre d'ici arrive bientôt";
+export const COMPOSER_NOTE = tr("Répondre d'ici arrive bientôt");
 export const COMPOSER_NOTE_MORE =
-  "pour l'instant, Mika prépare ses réponses quand tu lui en parles dans le chat, et ton téléphone te demande le geste";
+  tr("pour l'instant, Mika prépare ses réponses quand tu lui en parles dans le chat, et ton téléphone te demande le geste");
 
 /**
  * La saisie, coupée tant que l'API ne sait pas envoyer depuis le web (ADR 0189) ni préremplir (ADR 0191). Sur un
@@ -302,10 +303,10 @@ export const COMPOSER_NOTE_MORE =
 export function composerMarkup(title: string): string {
   return `<div class="tel-dock">
     <div class="composer tel-cmp" aria-disabled="true">
-      <textarea rows="1" disabled placeholder="Ta réponse à ${h(title)}…" aria-label="Ta réponse"></textarea>
-      <div class="cmp-bar"><button class="btn sm mika" type="button" disabled>${ico("sparkle", "sm")}<span class="lbl">Préremplir avec Mika</span></button>
+      <textarea rows="1" disabled placeholder="${tr`Ta réponse à ${h(title)}…`}" aria-label="${tr`Ta réponse`}"></textarea>
+      <div class="cmp-bar"><button class="btn sm mika" type="button" disabled>${ico("sparkle", "sm")}<span class="lbl">${tr`Préremplir avec Mika`}</span></button>
         <span class="grow"></span>
-        <button class="btn sm primary" type="button" disabled>${ico("send", "sm")}<span class="lbl">Envoyer</span></button></div>
+        <button class="btn sm primary" type="button" disabled>${ico("send", "sm")}<span class="lbl">${tr`Envoyer`}</span></button></div>
     </div>
     <p class="tel-soon small muted">${ico("info", "xs")}<span>${h(COMPOSER_NOTE)}<span class="tel-soon-more"> : ${h(COMPOSER_NOTE_MORE)}</span>.</span></p></div>`;
 }
@@ -316,11 +317,11 @@ export function composerMarkup(title: string): string {
  */
 export function threadHead(c: PhoneConversation): string {
   const title = conversationTitle(c);
-  const parts = [c.group ? `Groupe ${c.app_name}` : c.app_name, `${c.count} message${c.count > 1 ? "s" : ""}`];
-  return `<div class="pane-head thread-head"><button class="btn sm icon ghost mobile-back" type="button" data-retour title="Les conversations">${ico("chev-left", "sm")}</button>
+  const parts = [c.group ? tr`Groupe ${c.app_name}` : c.app_name, tr`${c.count} message${many(c.count) ? "s" : ""}`];
+  return `<div class="pane-head thread-head"><button class="btn sm icon ghost mobile-back" type="button" data-retour title="${tr`Les conversations`}">${ico("chev-left", "sm")}</button>
     ${avatarOf(title, c.group, "lg")}
     <div class="grow"><h2>${h(title)} ${appIcon(c.app, c.app_name)}</h2><p class="small muted">${h(parts.join(" · "))}</p></div>
-    <button class="btn icon ghost sm" type="button" title="Plus" data-more>${ico("more")}</button></div>`;
+    <button class="btn icon ghost sm" type="button" title="${tr`Plus`}" data-more>${ico("more")}</button></div>`;
 }
 
 // ── La position ──────────────────────────────────────────────────────
@@ -339,7 +340,7 @@ export function positionScene(coords: { lat: number; lon: number } | null, accur
  * rivière n'y est inventée autour de la vraie position. Sans coordonnées, le plan vide (sa note dit pourquoi).
  */
 export function positionPlan(coords: { lat: number; lon: number } | null, accuracy: number, label: string): string {
-  const title = coords ? `Plan autour de ${label || "ta position"}` : "Plan vide : le serveur n'a pas les coordonnées de ta position";
+  const title = coords ? tr`Plan autour de ${label || tr("ta position")}` : tr("Plan vide : le serveur n'a pas les coordonnées de ta position");
   return drawnScene(positionScene(coords, accuracy), { width: 800, height: 560, title, pad: 48 });
 }
 
@@ -350,34 +351,34 @@ export function positionPlan(coords: { lat: number; lon: number } | null, accura
  */
 export function positionMarkup(p: PhonePosition, phone: Phone | null, now: number, live = false): string {
   if (!p.known) {
-    return `<div class="fill-scroll"><div class="empty">${ico("pin")}<b>Mika ne sait pas où tu es</b>
-      <p>Ton téléphone ne lui a pas donné ta position, ou elle a été effacée. Sur le téléphone, « Lui dire où je suis » est coupé par défaut.</p>
-      <a class="btn sm" href="#parametres/telephones">${ico("phone", "sm")}Tes téléphones</a></div></div>`;
+    return `<div class="fill-scroll"><div class="empty">${ico("pin")}<b>${tr`Mika ne sait pas où tu es`}</b>
+      <p>${tr`Ton téléphone ne lui a pas donné ta position, ou elle a été effacée. Sur le téléphone, « Lui dire où je suis » est coupé par défaut.`}</p>
+      <a class="btn sm" href="#parametres/telephones">${ico("phone", "sm")}${tr`Tes téléphones`}</a></div></div>`;
   }
   const label = p.label.trim();
   const accuracy = distanceWords(p.accuracy_m);
-  const when = p.at ? `${dayWords(p.at, now).toLowerCase()} à ${clock(p.at)}` : "";
-  const legend = [accuracy ? `à ${accuracy} près` : "", when].filter(Boolean).join(" · ");
+  const when = p.at ? tr`${dayWords(p.at, now).toLowerCase()} à ${clock(p.at)}` : "";
+  const legend = [accuracy ? tr`à ${accuracy} près` : "", when].filter(Boolean).join(" · ");
   const coords = p.coords;
   const link = coords
-    ? `<a class="btn sm" href="${h(osmUrl(coords.lat, coords.lon))}" target="_blank" rel="noopener">${ico("external", "sm")}Ouvrir dans OpenStreetMap</a>`
+    ? `<a class="btn sm" href="${h(osmUrl(coords.lat, coords.lon))}" target="_blank" rel="noopener">${ico("external", "sm")}${tr`Ouvrir dans OpenStreetMap`}</a>`
     : "";
   return `<div class="split pos-split">
     <section class="pane map-pane">${live
-      ? `<div class="map-live" data-map role="region" aria-label="Carte autour de ${h(label || "ta position")}"></div>`
-      : positionPlan(coords, p.accuracy_m, label)}<div class="map-legend">${ico("pin", "sm")}<b>${h(label || "Ta position")}</b>${legend ? `<span class="muted">${h(legend)}</span>` : ""}</div>
-      ${live ? "" : `<p class="map-note small muted">Un plan dessiné, pas une carte : ${coords ? "le lien ouvre la vraie, sur OpenStreetMap." : "le serveur n'a pas ses coordonnées."}</p>`}</section>
+      ? `<div class="map-live" data-map role="region" aria-label="${tr`Carte autour de ${h(label || tr("ta position"))}`}"></div>`
+      : positionPlan(coords, p.accuracy_m, label)}<div class="map-legend">${ico("pin", "sm")}<b>${h(label || tr("Ta position"))}</b>${legend ? `<span class="muted">${h(legend)}</span>` : ""}</div>
+      ${live ? "" : `<p class="map-note small muted">${tr`Un plan dessiné, pas une carte : ${coords ? tr("le lien ouvre la vraie, sur OpenStreetMap.") : tr("le serveur n'a pas ses coordonnées.")}`}</p>`}</section>
     <aside class="pane"><div class="pane-scroll pos-side">
-      <h2 class="section-title">Ta dernière position</h2>
-      <dl class="kv"><dt>Lieu</dt><dd><b>${h(label || "—")}</b></dd>
-        <dt>Précision</dt><dd>${h(accuracy ? `à ${accuracy} près` : "—")}</dd>
-        <dt>Position de</dt><dd>${h(when || "—")}</dd>
-        <dt>Coordonnées</dt><dd class="mono">${coords ? h(`${coords.lat.toFixed(6)}, ${coords.lon.toFixed(6)}`) : "—"}</dd>
-        ${phone ? `<dt>Envoyée par</dt><dd>${h(phone.label)}, application ouverte</dd>` : ""}</dl>
+      <h2 class="section-title">${tr`Ta dernière position`}</h2>
+      <dl class="kv"><dt>${tr`Lieu`}</dt><dd><b>${h(label || "—")}</b></dd>
+        <dt>${tr`Précision`}</dt><dd>${h(accuracy ? tr`à ${accuracy} près` : "—")}</dd>
+        <dt>${tr`Position de`}</dt><dd>${h(when || "—")}</dd>
+        <dt>${tr`Coordonnées`}</dt><dd class="mono">${coords ? h(`${coords.lat.toFixed(6)}, ${coords.lon.toFixed(6)}`) : "—"}</dd>
+        ${phone ? `<dt>${tr`Envoyée par`}</dt><dd>${tr`${h(phone.label)}, application ouverte`}</dd>` : ""}</dl>
       ${link ? `<div class="row pos-actions">${link}</div>` : ""}
-      <div class="pos-switch">${ico("pin")}<div><b>Lui dire où je suis</b>
-        <p class="small muted">Réglé sur le téléphone, coupé par défaut. Il ne donne ta position que quand l'application est ouverte.</p></div></div>
-      <p class="small muted">Elle ne regarde où tu es que quand vous vous parlez en tête-à-tête, jamais d'elle-même ; chaque regard laisse une bulle 📍 dans le chat.</p>
+      <div class="pos-switch">${ico("pin")}<div><b>${tr`Lui dire où je suis`}</b>
+        <p class="small muted">${tr`Réglé sur le téléphone, coupé par défaut. Il ne donne ta position que quand l'application est ouverte.`}</p></div></div>
+      <p class="small muted">${tr`Elle ne regarde où tu es que quand vous vous parlez en tête-à-tête, jamais d'elle-même ; chaque regard laisse une bulle 📍 dans le chat.`}</p>
     </div></aside></div>`;
 }
 
@@ -388,21 +389,21 @@ export function positionMarkup(p: PhonePosition, phone: Phone | null, now: numbe
  * donné où le notifier, ADR 0077).
  */
 export function pushNote(push: boolean): string {
-  return push ? "reçoit les notifications" : "ne reçoit pas les notifications";
+  return push ? tr("reçoit les notifications") : tr("ne reçoit pas les notifications");
 }
 
 /** Ce que dit le point de plusieurs téléphones. */
 function pushNotes(phones: readonly Phone[]): string {
   const without = phones.filter((p) => !p.push).length;
-  if (!without) return `les ${phones.length} reçoivent les notifications`;
-  if (without === phones.length) return "aucun ne reçoit les notifications";
-  return `${without} sur ${phones.length} ne ${without > 1 ? "reçoivent" : "reçoit"} pas les notifications`;
+  if (!without) return tr`les ${phones.length} reçoivent les notifications`;
+  if (without === phones.length) return tr("aucun ne reçoit les notifications");
+  return tr`${without} sur ${phones.length} ne ${many(without) ? "reçoivent" : "reçoit"} pas les notifications`;
 }
 
 /** « vu il y a 4 min » ; rien pour un téléphone qui n'a jamais servi. */
 function seenWords(lastUsed: number, now: number): string {
   const when = ago(lastUsed, now);
-  return when ? `vu ${when}` : "";
+  return when ? tr`vu ${when}` : "";
 }
 
 /** L'état de ses téléphones, tel que la barre de titre le dit. */
@@ -429,7 +430,7 @@ export const PHONES_HREF = "#parametres/telephones";
 export function phoneState(phones: readonly Phone[], now: number): PhoneState {
   const active = activePhones(phones);
   if (!active.length) {
-    return { label: "Aucun téléphone", seen: "", dot: null, push: "", title: "Aucun téléphone : en connecter un, dans Paramètres › Téléphones" };
+    return { label: tr("Aucun téléphone"), seen: "", dot: null, push: "", title: tr("Aucun téléphone : en connecter un, dans Paramètres › Téléphones") };
   }
   const seen = seenWords(Math.max(...active.map((p) => p.last_used)), now);
   const dot = active.every((p) => p.push) ? "ok" : "warn";
@@ -437,11 +438,11 @@ export function phoneState(phones: readonly Phone[], now: number): PhoneState {
   if (active.length === 1) {
     const one = active[0];
     const label = shortPhone(one.label);
-    return { label, seen, dot, push: pushNote(one.push), title: `${label}, ${sentence(one)} — Paramètres › Téléphones` };
+    return { label, seen, dot, push: pushNote(one.push), title: tr`${label}, ${sentence(one)} — Paramètres › Téléphones` };
   }
-  const label = `${active.length} téléphones`;
-  const each = active.map((p) => `${shortPhone(p.label)} : ${sentence(p)}`).join(" ; ");
-  return { label, seen, dot, push: pushNotes(active), title: `${label} — ${each} — Paramètres › Téléphones` };
+  const label = tr`${active.length} téléphones`;
+  const each = clauses(active.map((p) => labelled(shortPhone(p.label), sentence(p))));
+  return { label, seen, dot, push: pushNotes(active), title: tr`${label} — ${each} — Paramètres › Téléphones` };
 }
 
 /**

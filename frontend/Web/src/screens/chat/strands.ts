@@ -3,6 +3,7 @@
  * le fil actif, ce qu'on en règle, le menu des commandes, leur dessin. Les règles sont dans le module pur
  * `ui/strands`, le balisage dans `markup.ts` ; `chat.ts` lui passe les trames.
  */
+import { tr } from "../../lang/tr";
 import type { WebSocketClient } from "../../network/WebSocketClient";
 import type { StrandResultMessage } from "../../types";
 import type { StoredMessage } from "../../ui/chatSync";
@@ -28,9 +29,9 @@ const STRAND_NOTE_MS = 6000;
 const STRAND_PREFIX = "mika2_chat_strand";
 
 const STRAND_RESULT_NOTES: Record<string, string> = {
-  invalid: "Réglage refusé : un champ est trop long.",
-  forbidden: "Réglage refusé : réservé à une opératrice.",
-  failed: "Le réglage n'a pas abouti — réessaie.",
+  invalid: tr("Réglage refusé : un champ est trop long."),
+  forbidden: tr("Réglage refusé : réservé à une opératrice."),
+  failed: tr("Le réglage n'a pas abouti — réessaie."),
 };
 
 /** Ce que les fils demandent au chat. */
@@ -167,7 +168,7 @@ export class WorkStrands {
     this.localStrands = [localStrand(id), ...this.localStrands];
     this.selectStrand(id);
     this.host.refreshHead();
-    toast("Fil neuf ouvert : rien n'est effacé.", { ico: "threads" });
+    toast(tr("Fil neuf ouvert : rien n'est effacé."), { ico: "threads" });
   }
 
   noteOpener(id: string, text: string): void {
@@ -188,7 +189,7 @@ export class WorkStrands {
       archived: next.archived,
     });
     if (!sent) {
-      this.noteStrand("Hors ligne : le réglage n'est pas parti.");
+      this.noteStrand(tr("Hors ligne : le réglage n'est pas parti."));
       return;
     }
     const known = this.strands.some((s) => s.id === id);
@@ -213,7 +214,7 @@ export class WorkStrands {
         return;
       case "archive":
         this.setStrand({ archived: true });
-        toast("Fil archivé", { ico: "archive" });
+        toast(tr("Fil archivé"), { ico: "archive" });
         return;
       case "unarchive":
         this.setStrand({ archived: false });
@@ -222,7 +223,7 @@ export class WorkStrands {
         this.commandsMenu();
         return;
       case "unknown":
-        this.noteStrand(`Commande inconnue : ${command.typed} — tape /aide.`);
+        this.noteStrand(tr`Commande inconnue : ${command.typed} — tape /aide.`);
         return;
     }
   }
@@ -241,11 +242,11 @@ export class WorkStrands {
   private editStrand(): void {
     const info = this.strandInfo(this.activeStrand);
     const el = openModal({
-      title: "Le fil",
+      title: tr("Le fil"),
       size: "narrow",
-      body: `<div class="stack"><label class="field"><span>Titre</span><input data-f="title" maxlength="${STRAND_TITLE_MAX}" value="${h(info.title)}" placeholder="${h(strandLabel(info))}"></label>
-        <label class="field"><span>Petite description</span><textarea data-f="description" rows="3" maxlength="${STRAND_DESCRIPTION_MAX}" placeholder="Ce que Mika doit savoir de ce fil, et rien d'autre.">${h(info.description)}</textarea></label></div>`,
-      foot: `<span class="grow"></span><button class="btn" type="button" data-close>Annuler</button><button class="btn primary" type="button" data-ok>Enregistrer</button>`,
+      body: `<div class="stack"><label class="field"><span>${tr`Titre`}</span><input data-f="title" maxlength="${STRAND_TITLE_MAX}" value="${h(info.title)}" placeholder="${h(strandLabel(info))}"></label>
+        <label class="field"><span>${tr`Petite description`}</span><textarea data-f="description" rows="3" maxlength="${STRAND_DESCRIPTION_MAX}" placeholder="${tr`Ce que Mika doit savoir de ce fil, et rien d'autre.`}">${h(info.description)}</textarea></label></div>`,
+      foot: `<span class="grow"></span><button class="btn" type="button" data-close>${tr`Annuler`}</button><button class="btn primary" type="button" data-ok>${tr`Enregistrer`}</button>`,
     });
     el.querySelector("[data-ok]")!.addEventListener("click", () => {
       const title = el.querySelector<HTMLInputElement>('[data-f="title"]')!.value.trim();
@@ -259,13 +260,13 @@ export class WorkStrands {
     const at: HTMLElement | null = anchor ?? (this.body ? $<HTMLElement>('[data-cmp="commandes"]', this.body) : null) ?? this.body;
     if (!at) return;
     const items: MenuItem[] = [
-      { header: "Commandes du fil" },
-      { label: "/clear — ouvrir un fil neuf", icon: "plus", action: () => this.runCommand({ name: "clear" }) },
-      { label: "/renommer <titre>", icon: "pen", action: () => this.complete("renommer") },
-      { label: "/description <texte>", icon: "threads", action: () => this.complete("description") },
+      { header: tr("Commandes du fil") },
+      { label: tr("/clear — ouvrir un fil neuf"), icon: "plus", action: () => this.runCommand({ name: "clear" }) },
+      { label: `${tr`/renommer`} <titre>`, icon: "pen", action: () => this.complete("renommer") },
+      { label: `${tr`/description`} <texte>`, icon: "threads", action: () => this.complete("description") },
       { label: "/archiver", icon: "archive", action: () => this.runCommand({ name: "archive" }) },
       { label: "/desarchiver", icon: "archive", action: () => this.runCommand({ name: "unarchive" }) },
-      { label: "/aide — // en tête envoie un seul /", icon: "info", action: () => toast("// en tête envoie le message avec un seul /.", { ico: "info" }) },
+      { label: tr("/aide — // en tête envoie un seul /"), icon: "info", action: () => toast(tr("// en tête envoie le message avec un seul /."), { ico: "info" }) },
     ];
     openMenu(at, items, { align: "left" });
   }
@@ -284,14 +285,14 @@ export class WorkStrands {
     openMenu(
       anchor,
       [
-        { header: "Fils de travail" },
+        { header: tr("Fils de travail") },
         ...live.map((s): MenuItem => ({
           label: strandLabel(s),
           icon: s.id === this.activeStrand ? "check" : "threads",
           action: () => this.selectStrand(s.id),
         })),
         "sep",
-        { label: "Nouveau fil", icon: "plus", action: () => this.openNewStrand() },
+        { label: tr("Nouveau fil"), icon: "plus", action: () => this.openNewStrand() },
       ],
       { align: "left" },
     );

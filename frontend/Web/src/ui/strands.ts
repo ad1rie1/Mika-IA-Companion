@@ -10,6 +10,8 @@
  * son premier réglage) : jusque-là, il n'existe que dans cet onglet.
  */
 
+import { tr } from "../lang/tr";
+
 /** Un identifiant de fil : 1 à 40 lettres, chiffres, `_` ou `-` (`protocol.py::strand_id`). */
 const STRAND_ID = /^[A-Za-z0-9_-]{1,40}$/;
 /** Le titre d'un fil, sa description : au plus (`transcript/actions.py`). */
@@ -78,7 +80,7 @@ export function strandLabel(strand: Pick<StrandInfo, "title" | "opener"> | undef
   const title = strand?.title.trim();
   if (title) return title;
   const opener = strand?.opener.replace(/\s+/g, " ").trim() ?? "";
-  if (!opener) return "Nouveau fil";
+  if (!opener) return tr("Nouveau fil");
   return opener.length <= LABEL_MAX ? opener : `${opener.slice(0, LABEL_MAX - 1)}…`;
 }
 
@@ -110,12 +112,12 @@ export type StrandCommand =
 
 /** Ce que chaque commande fait, pour l'aide et les suggestions du champ. */
 export const COMMANDS: readonly { usage: string; words: readonly string[]; help: string }[] = [
-  { usage: "/clear", words: ["clear", "nouveau"], help: "ouvrir un fil neuf (l'actuel reste dans la liste)" },
-  { usage: "/renommer <titre>", words: ["renommer"], help: "donner un titre à ce fil" },
-  { usage: "/description <texte>", words: ["description"], help: "ce qu'elle relit en tête de ce fil" },
-  { usage: "/archiver", words: ["archiver"], help: "ranger ce fil" },
-  { usage: "/desarchiver", words: ["desarchiver", "désarchiver"], help: "le sortir des archives" },
-  { usage: "/aide", words: ["aide"], help: "ces commandes" },
+  { usage: "/clear", words: ["clear", "nouveau"], help: tr("ouvrir un fil neuf (l'actuel reste dans la liste)") },
+  { usage: `${tr`/renommer`} <titre>`, words: ["renommer"], help: tr("donner un titre à ce fil") },
+  { usage: `${tr`/description`} <texte>`, words: ["description"], help: tr("ce qu'elle relit en tête de ce fil") },
+  { usage: "/archiver", words: ["archiver"], help: tr("ranger ce fil") },
+  { usage: "/desarchiver", words: ["desarchiver", "désarchiver"], help: tr("le sortir des archives") },
+  { usage: "/aide", words: ["aide"], help: tr("ces commandes") },
 ];
 
 /**

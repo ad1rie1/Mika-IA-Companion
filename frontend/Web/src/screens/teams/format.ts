@@ -3,6 +3,7 @@
  * suite d'un même auteur, une mention mise en valeur, qui a écrit un message, depuis quand (le dernier lot de
  * l'extension, son dernier signe). Sans DOM : tout se teste.
  */
+import { many, tr } from "../../lang/tr";
 import { h, norm } from "../../shell/dom";
 import type { ConversationKind, OwnPending, Reply, ReplyMode, ReplyState, TeamsAccount, TeamsMessage, TeamsReaction, Thread } from "../../api/teams";
 import { clock } from "../../shared/dates";
@@ -32,9 +33,9 @@ export function ownAccount(a: Pick<TeamsAccount, "level"> | null | undefined): b
  *  te partage, sous celui de sa personne (son nom dans Teams, à défaut son propriétaire) — jamais le tien. Un compte
  *  qu'on ne connaît pas (pas encore lu) : « sous le nom du compte ». */
 export function sentUnder(a: AccountWho | null | undefined): string {
-  if (!a) return "sous le nom du compte";
-  if (ownAccount(a)) return "sous ton nom";
-  return `sous le nom ${ofName(a.self_name || a.owner_name || "son propriétaire")}`;
+  if (!a) return tr("sous le nom du compte");
+  if (ownAccount(a)) return tr("sous ton nom");
+  return tr`sous le nom ${ofName(a.self_name || a.owner_name || tr("son propriétaire"))}`;
 }
 
 /** Le fil ouvert n'est plus d'un de tes comptes (relus dans `…/teams/accounts` : retiré, plus partagé) : il se ferme,
@@ -47,7 +48,7 @@ export function threadGone(account: string | null | undefined, accounts: readonl
 /** Ce que dit une réponse qui attend : ton accord, ou celui du propriétaire du compte quand ce n'est pas toi qui
  *  décides (un compte qu'on te partage). */
 export function awaits(decides: boolean): string {
-  return decides ? "attend ton accord" : "attend l'accord de son propriétaire";
+  return decides ? tr("attend ton accord") : tr("attend l'accord de son propriétaire");
 }
 
 /** Un message de toi : écrit par la personne du compte, sur un compte à toi (à droite, comme dans Teams). Sur un
@@ -60,7 +61,7 @@ export function fromYou(m: Pick<TeamsMessage, "own">, a: Pick<TeamsAccount, "lev
  *  personne du compte (son nom dans Teams, à défaut son propriétaire) ; sinon son auteur. */
 export function authorLabel(m: Pick<TeamsMessage, "own" | "author">, a: AccountWho | null | undefined): string {
   if (!m.own) return m.author || "?";
-  if (ownAccount(a)) return "Toi";
+  if (ownAccount(a)) return tr("Toi");
   return a?.self_name || a?.owner_name || m.author || "?";
 }
 
@@ -71,10 +72,10 @@ export function authorLabel(m: Pick<TeamsMessage, "own" | "author">, a: AccountW
  *  combien d'autres — le serveur en nomme dix au plus. */
 export function reactionWho(r: Pick<TeamsReaction, "count" | "mine" | "names">, a: AccountWho | null | undefined): string {
   const names = r.names.filter(Boolean);
-  if (r.mine) names.push(ownAccount(a) ? "toi" : a?.self_name || a?.owner_name || "la personne du compte");
+  if (r.mine) names.push(ownAccount(a) ? tr("toi") : a?.self_name || a?.owner_name || tr("la personne du compte"));
   const rest = Math.max(0, r.count - names.length);
-  if (!names.length) return `${r.count} personne${r.count > 1 ? "s" : ""}`;
-  return rest ? `${names.join(", ")} et ${rest} autre${rest > 1 ? "s" : ""}` : names.join(", ");
+  if (!names.length) return tr`${r.count} personne${many(r.count) ? "s" : ""}`;
+  return rest ? tr`${names.join(", ")} et ${rest} autre${many(rest) ? "s" : ""}` : names.join(", ");
 }
 
 /** Les réactions d'un message, sous sa bulle : chacune son emoji (sa clé quand le serveur ne le connaît pas) et son
@@ -115,27 +116,27 @@ export function retouched(r: Pick<Reply, "edited" | "sent_text" | "body">): bool
  *  propriétaire). Une réponse à laquelle on a répondu autrement n'attend plus rien, même avant que le moteur ne l'ait
  *  refusée, et son refus le dit (ADR 0199). */
 export function replyState(r: Pick<Reply, "state" | "edited" | "sent_text" | "body" | "expires" | "answered">, decides = true): [string, string] {
-  if (r.answered && r.state === "attend") return ["", "répondu autrement"];
-  if (r.answered && r.state === "refuse") return ["", "refusée · répondu autrement"];
+  if (r.answered && r.state === "attend") return ["", tr("répondu autrement")];
+  if (r.answered && r.state === "refuse") return ["", tr("refusée · répondu autrement")];
   switch (r.state) {
     case "attend":
-      return ["warn", r.expires ? `${awaits(decides)} · jusqu'à ${clock(r.expires)}` : awaits(decides)];
+      return ["warn", r.expires ? tr`${awaits(decides)} · jusqu'à ${clock(r.expires)}` : awaits(decides)];
     case "approuve":
-      return ["info", "approuvée, en partance"];
+      return ["info", tr("approuvée, en partance")];
     case "en_file":
-      return ["info", "en file"];
+      return ["info", tr("en file")];
     case "pose":
-      return ["info", "posée dans Teams"];
+      return ["info", tr("posée dans Teams")];
     case "parti":
-      return ["ok", retouched(r) ? "partie · retouchée" : "partie"];
+      return ["ok", retouched(r) ? tr("partie · retouchée") : tr("partie")];
     case "inutilise":
-      return ["danger", "pas servie"];
+      return ["danger", tr("pas servie")];
     case "refuse":
-      return ["", "refusée"];
+      return ["", tr("refusée")];
     case "expire":
-      return ["", "expirée"];
+      return ["", tr("expirée")];
     case "echec":
-      return ["danger", "échec"];
+      return ["danger", tr("échec")];
     default:
       return ["", String(r.state)];
   }
@@ -143,17 +144,17 @@ export function replyState(r: Pick<Reply, "state" | "edited" | "sent_text" | "bo
 
 /** Ce que dit la carte d'une réponse en chemin, dans sa conversation (comme la maquette) ; `under` : sous quel nom
  *  part ce qui part du compte (`sentUnder`), `decides` : tu décides sur ce compte (sinon son propriétaire). */
-export function cardState(r: Pick<Reply, "state" | "expires">, under = "sous ton nom", decides = true): [string, string] {
+export function cardState(r: Pick<Reply, "state" | "expires">, under = tr("sous ton nom"), decides = true): [string, string] {
   switch (r.state) {
     case "attend": {
-      const who = decides ? "Ton accord : elle part quand tu l'acceptes, ici" : "L'accord de son propriétaire : elle part quand il l'accepte";
-      return ["warn", r.expires ? `${who} · jusqu'à ${clock(r.expires)}` : who];
+      const who = decides ? tr("Ton accord : elle part quand tu l'acceptes, ici") : tr("L'accord de son propriétaire : elle part quand il l'accepte");
+      return ["warn", r.expires ? tr`${who} · jusqu'à ${clock(r.expires)}` : who];
     }
     case "approuve":
     case "en_file":
-      return ["info", `En file : l'extension l'envoie dans Teams, ${under}`];
+      return ["info", tr`En file : l'extension l'envoie dans Teams, ${under}`];
     case "pose":
-      return ["info", "Posée dans la zone de saisie de Teams : tu l'envoies là-bas"];
+      return ["info", tr("Posée dans la zone de saisie de Teams : tu l'envoies là-bas")];
     default:
       return ["", ""];
   }
@@ -161,25 +162,25 @@ export function cardState(r: Pick<Reply, "state" | "expires">, under = "sous ton
 
 /** Comment part ce qu'elle prépare, en mots. */
 export function modeLabel(mode: ReplyMode | string): string {
-  return ({ brouillon: "brouillon", validation: "ton accord", autonome: "seule" } as Record<string, string>)[mode] ?? mode;
+  return ({ brouillon: tr("brouillon"), validation: tr("ton accord"), autonome: tr("seule") } as Record<string, string>)[mode] ?? mode;
 }
 
 export function modeTitle(mode: ReplyMode | string): string {
   return (
     ({
-      brouillon: "Posée dans la zone de saisie de Teams : c'est toi qui l'envoies",
-      validation: "Après ton accord : elle part une fois que tu l'as acceptée",
-      autonome: "Seule : elle part sans te demander",
+      brouillon: tr("Posée dans la zone de saisie de Teams : c'est toi qui l'envoies"),
+      validation: tr("Après ton accord : elle part une fois que tu l'as acceptée"),
+      autonome: tr("Seule : elle part sans te demander"),
     } as Record<string, string>)[mode] ?? ""
   );
 }
 
 export function kindLabel(kind: ConversationKind | string): string {
-  return ({ dm: "tête-à-tête", group: "groupe", channel: "canal", meeting: "réunion" } as Record<string, string>)[kind] ?? "conversation";
+  return ({ dm: tr("tête-à-tête"), group: tr("groupe"), channel: tr("canal"), meeting: tr("réunion") } as Record<string, string>)[kind] ?? tr("conversation");
 }
 
-const WEEKDAYS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
-const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const WEEKDAYS = [tr("dimanche"), tr("lundi"), tr("mardi"), tr("mercredi"), tr("jeudi"), tr("vendredi"), tr("samedi")];
+const MONTHS = [tr("janvier"), tr("février"), tr("mars"), tr("avril"), tr("mai"), tr("juin"), tr("juillet"), tr("août"), tr("septembre"), tr("octobre"), tr("novembre"), tr("décembre")];
 
 function dayKey(ms: number): number {
   const d = new Date(ms);
@@ -189,11 +190,11 @@ function dayKey(ms: number): number {
 /** « Aujourd'hui », « Hier », sinon « lundi 2 novembre » (l'année si ce n'est pas celle-ci). */
 export function dayLabel(ms: number, now: number): string {
   const today = new Date(now);
-  if (dayKey(ms) === dayKey(now)) return "Aujourd'hui";
+  if (dayKey(ms) === dayKey(now)) return tr("Aujourd'hui");
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).getTime();
-  if (dayKey(ms) === dayKey(yesterday)) return "Hier";
+  if (dayKey(ms) === dayKey(yesterday)) return tr("Hier");
   const d = new Date(ms);
-  const label = `${WEEKDAYS[d.getDay()]} ${d.getDate() === 1 ? "1er" : d.getDate()} ${MONTHS[d.getMonth()]}`;
+  const label = `${WEEKDAYS[d.getDay()]} ${d.getDate() === 1 ? tr("1er") : d.getDate()} ${MONTHS[d.getMonth()]}`;
   return d.getFullYear() === today.getFullYear() ? label : `${label} ${d.getFullYear()}`;
 }
 
@@ -302,22 +303,22 @@ export interface OwnBubble {
 
 /** Ce que dit l'état d'un de tes messages en attente ; `failed` : il ne partira pas ; `under` : sous quel nom il part
  *  (`sentUnder` : sur un compte qu'on te partage, celui de sa personne). */
-export function pendingNote(state: string, reason = "", under = "sous ton nom"): { note: string; failed: boolean; sent?: boolean } {
+export function pendingNote(state: string, reason = "", under = tr("sous ton nom")): { note: string; failed: boolean; sent?: boolean } {
   switch (state) {
     case "en_file":
-      return { note: `en file : l'extension l'envoie dans Teams, ${under}`, failed: false };
+      return { note: tr`en file : l'extension l'envoie dans Teams, ${under}`, failed: false };
     case "envoi":
-      return { note: "en cours d'envoi par l'extension", failed: false };
+      return { note: tr("en cours d'envoi par l'extension"), failed: false };
     case "pose":
-      return { note: "posé dans la zone de saisie de Teams : c'est toi qui l'envoies, de là-bas", failed: false };
+      return { note: tr("posé dans la zone de saisie de Teams : c'est toi qui l'envoies, de là-bas"), failed: false };
     case "parti":
-      return { note: "parti dans Teams", failed: false, sent: true };
+      return { note: tr("parti dans Teams"), failed: false, sent: true };
     case "inutilise":
-      return { note: "pas parti : l'extension ne l'a pas relevé à temps (Teams web n'était pas ouvert avec elle)", failed: true };
+      return { note: tr("pas parti : l'extension ne l'a pas relevé à temps (Teams web n'était pas ouvert avec elle)"), failed: true };
     case "echec":
-      return { note: `pas parti : l'envoi a échoué${reason ? ` (${reason})` : ""}`, failed: true };
+      return { note: tr`pas parti : l'envoi a échoué${reason ? ` (${reason})` : ""}`, failed: true };
     default:
-      return { note: String(state || "en attente"), failed: false };
+      return { note: String(state || tr("en attente")), failed: false };
   }
 }
 
@@ -337,7 +338,7 @@ export function stillSentHere(local: readonly SentHere[], t: Pick<Thread, "key" 
 
 /** Les bulles de toi au bas du fil : ce que le moteur dit de tes messages en attente, du plus ancien au plus récent,
  *  puis tes envois d'ici qu'il n'a pas encore pu dire ; `under` : sous quel nom ils partent (`sentUnder`). */
-export function ownBubbles(pending: readonly OwnPending[] | undefined, local: readonly SentHere[], under = "sous ton nom"): OwnBubble[] {
+export function ownBubbles(pending: readonly OwnPending[] | undefined, local: readonly SentHere[], under = tr("sous ton nom")): OwnBubble[] {
   const fromEngine = [...(pending ?? [])]
     .sort((a, b) => a.at - b.at)
     .map((p) => ({ id: p.id, text: p.body, at: p.at, ...pendingNote(p.state, p.reason ?? "", under) }));
@@ -363,12 +364,12 @@ export function withoutSent(value: string, sent: string): string | null {
 
 /** « à l'instant », « il y a 3 min », « il y a 2 h », « il y a 4 j ». */
 export function ago(ms: number, now: number): string {
-  if (!ms) return "jamais";
+  if (!ms) return tr("jamais");
   const s = Math.max(0, Math.round((now - ms) / 1000));
-  if (s < 45) return "à l'instant";
+  if (s < 45) return tr("à l'instant");
   const min = Math.round(s / 60);
-  if (min < 60) return `il y a ${min} min`;
+  if (min < 60) return tr`il y a ${min} min`;
   const hours = Math.round(min / 60);
-  if (hours < 24) return `il y a ${hours} h`;
-  return `il y a ${Math.round(hours / 24)} j`;
+  if (hours < 24) return tr`il y a ${hours} h`;
+  return tr`il y a ${Math.round(hours / 24)} j`;
 }

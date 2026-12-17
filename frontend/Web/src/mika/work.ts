@@ -4,6 +4,7 @@
  * étapes (`tickWork`). Le moteur la dit dans `work` (`backend/docs/protocole-moi.md`) et pousse chaque étape qui
  * commence (`mail.work`, `teams.work`, ADR 0308) : l'écran relit alors `work` ; rien n'en est gardé.
  */
+import { tr } from "../lang/tr";
 import { h } from "../shell/dom";
 import { mikaAvatar } from "./face";
 
@@ -22,9 +23,9 @@ export interface Work {
 
 /** L'étape en mots : « Elle s'y met… », « Réflexion en cours… », « Relire une de tes conversations Teams… ». */
 export function workText(w: Work): string {
-  if (w.step === "tool") return `${(w.label || "Un de ses outils").replace(/[.…]+$/, "")}…`;
-  if (w.step === "thinking") return "Réflexion en cours…";
-  return "Elle s'y met…";
+  if (w.step === "tool") return `${(w.label || tr("Un de ses outils")).replace(/[.…]+$/, "")}…`;
+  if (w.step === "thinking") return tr("Réflexion en cours…");
+  return tr("Elle s'y met…");
 }
 
 /** Un chrono : « 0:07 », « 1:30 », « 1:02:05 » (jamais négatif : une horloge un peu en avance donne 0:00). */

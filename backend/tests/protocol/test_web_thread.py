@@ -257,7 +257,7 @@ def test_the_web_client_names_her_needs_with_the_console_words():
         pytest.skip("frontend absent")
     table = re.search(r"const DRIVES[^=]*=\s*\{(.*?)\};", source.read_text(encoding="utf-8"), re.S)
     assert table is not None, "DRIVES introuvable"
-    labels = dict(re.findall(r'(\w+):\s*"([^"]+)"', table.group(1)))
+    labels = dict(re.findall(r'(\w+):\s*tr\("([^"]+)"\)', table.group(1)))
     assert {k: v.casefold() for k, v in labels.items()} == {k: v.casefold() for k, v in needs_inspect.NAMES.items()}
 
 

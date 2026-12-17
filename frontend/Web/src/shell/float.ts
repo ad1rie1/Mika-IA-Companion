@@ -2,6 +2,7 @@
  * Ce qui flotte au-dessus des écrans : les toasts, la fenêtre, les menus. Les mêmes que la maquette
  * (`M.toast`, `M.modal`, `M.menu`), avec les mêmes classes.
  */
+import { tr } from "../lang/tr";
 import { $, h, on } from "./dom";
 import { ico, type IconName } from "./icons";
 
@@ -63,7 +64,7 @@ export function openModal(opts: ModalOptions): HTMLElement {
   scrim.className = "modal-scrim";
   scrim.innerHTML = `<div class="modal${opts.size ? ` ${opts.size}` : ""}" role="dialog" aria-modal="true" aria-label="${h(opts.title)}">
     <div class="modal-head"><h2>${h(opts.title)}</h2><div class="ph-actions">${opts.head ?? ""}
-      <button class="btn icon ghost sm" type="button" data-close title="Fermer">${ico("x")}</button></div></div>
+      <button class="btn icon ghost sm" type="button" data-close title="${tr`Fermer`}">${ico("x")}</button></div></div>
     <div class="modal-body">${opts.body}</div>${opts.foot ? `<div class="modal-foot">${opts.foot}</div>` : ""}</div>`;
   scrim.addEventListener("mousedown", (e) => {
     if (e.target === scrim) dismissModal();

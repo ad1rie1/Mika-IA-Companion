@@ -3,6 +3,7 @@
  * pendant une lecture ou après un refus, l'avatar d'une personne, les dates en mots, copier un texte, une question
  * de confirmation, la clé d'un envoi. Le reste du DOM, des fenêtres et des toasts vient du cadre (`shell/`).
  */
+import { tr } from "../lang/tr";
 import { BackendUnreachableError } from "../network/api";
 import { ApiError } from "../api/moi";
 import { h, hue, initials } from "../shell/dom";
@@ -137,23 +138,23 @@ export class CachedMap<T> {
 /** Ce que dit une erreur, en français : le refus du serveur, ou qu'il ne répond pas. */
 export function failureText(err: unknown): string {
   if (err instanceof ApiError) return err.message;
-  if (err instanceof BackendUnreachableError) return "Le serveur de Mika ne répond pas.";
-  return "Ça n'a pas abouti.";
+  if (err instanceof BackendUnreachableError) return tr("Le serveur de Mika ne répond pas.");
+  return tr("Ça n'a pas abouti.");
 }
 
 export function sessionGone(err: unknown): boolean {
   return err instanceof ApiError && err.status === 401;
 }
 
-export function loadingBlock(text = "Chargement…"): string {
+export function loadingBlock(text = tr("Chargement…")): string {
   return `<div class="empty">${ico("refresh")}<p>${h(text)}</p></div>`;
 }
 
 /** Une lecture refusée : ce qu'elle dit, et de quoi réessayer (`data-retry`) ou se reconnecter. */
-export function errorBlock(err: unknown, what = "Impossible de lire cette page"): string {
+export function errorBlock(err: unknown, what = tr("Impossible de lire cette page")): string {
   const again = sessionGone(err)
-    ? `<button class="btn sm" type="button" data-relogin>${ico("logout", "sm")}Se reconnecter</button>`
-    : `<button class="btn sm" type="button" data-retry>${ico("refresh", "sm")}Réessayer</button>`;
+    ? `<button class="btn sm" type="button" data-relogin>${ico("logout", "sm")}${tr`Se reconnecter`}</button>`
+    : `<button class="btn sm" type="button" data-retry>${ico("refresh", "sm")}${tr`Réessayer`}</button>`;
   return `<div class="empty">${ico("alert")}<b>${h(what)}</b><p>${h(failureText(err))}</p>${again}</div>`;
 }
 
@@ -170,9 +171,9 @@ export function personAvatar(name: string, size?: "xs" | "sm" | "lg"): string {
 
 // ── Les dates ────────────────────────────────────────────────────────
 
-const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
-  "novembre", "décembre"];
-const WEEKDAYS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+const MONTHS = [tr("janvier"), tr("février"), tr("mars"), tr("avril"), tr("mai"), tr("juin"), tr("juillet"), tr("août"), tr("septembre"), tr("octobre"),
+  tr("novembre"), tr("décembre")];
+const WEEKDAYS = [tr("dimanche"), tr("lundi"), tr("mardi"), tr("mercredi"), tr("jeudi"), tr("vendredi"), tr("samedi")];
 
 function dayStart(ms: number): number {
   const d = new Date(ms);
@@ -194,8 +195,8 @@ export function dateWords(ms: number, now: number): string {
 /** Le repère d'un jour dans un fil : « Aujourd'hui », « Hier », « lundi 2 novembre ». */
 export function dayWords(ms: number, now: number): string {
   const days = daysBetween(ms, now);
-  if (days <= 0) return "Aujourd'hui";
-  if (days === 1) return "Hier";
+  if (days <= 0) return tr("Aujourd'hui");
+  if (days === 1) return tr("Hier");
   return `${WEEKDAYS[new Date(ms).getDay()]} ${dateWords(ms, now)}`;
 }
 
@@ -203,22 +204,22 @@ export function dayWords(ms: number, now: number): string {
 export function ago(ms: number, now: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return "";
   const minutes = Math.floor((now - ms) / 60_000);
-  if (minutes < 1) return "à l'instant";
-  if (minutes < 60) return `il y a ${minutes} min`;
+  if (minutes < 1) return tr("à l'instant");
+  if (minutes < 60) return tr`il y a ${minutes} min`;
   const days = daysBetween(ms, now);
-  if (days <= 0) return `il y a ${Math.floor(minutes / 60)} h`;
-  if (days === 1) return `hier à ${clock(ms)}`;
-  return `le ${dateWords(ms, now)}`;
+  if (days <= 0) return tr`il y a ${Math.floor(minutes / 60)} h`;
+  if (days === 1) return tr`hier à ${clock(ms)}`;
+  return tr`le ${dateWords(ms, now)}`;
 }
 
 /** Jusqu'à quand, depuis maintenant : « dans 1 h 52 », « dans 4 min », « échue ». */
 export function remaining(until: number, now: number): string {
   const minutes = Math.ceil((until - now) / 60_000);
-  if (!Number.isFinite(minutes) || minutes <= 0) return "échue";
-  if (minutes < 60) return `dans ${minutes} min`;
+  if (!Number.isFinite(minutes) || minutes <= 0) return tr("échue");
+  if (minutes < 60) return tr`dans ${minutes} min`;
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  return rest ? `dans ${hours} h ${String(rest).padStart(2, "0")}` : `dans ${hours} h`;
+  return rest ? tr`dans ${hours} h ${String(rest).padStart(2, "0")}` : tr`dans ${hours} h`;
 }
 
 // ── Copier, confirmer, la clé d'un envoi ─────────────────────────────
@@ -269,7 +270,7 @@ export function confirmModal(opts: ConfirmOptions): Promise<boolean> {
       title: opts.title,
       size: "narrow",
       body: `<p>${h(opts.text)}</p>`,
-      foot: `<span class="grow"></span><button class="btn" type="button" data-close>Annuler</button>
+      foot: `<span class="grow"></span><button class="btn" type="button" data-close>${tr`Annuler`}</button>
         <button class="btn ${opts.danger ? "danger" : "primary"}" type="button" data-ok>${h(opts.ok)}</button>`,
     });
     el.querySelector("[data-ok]")?.addEventListener("click", () => {

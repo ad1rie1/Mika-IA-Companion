@@ -1,3 +1,4 @@
+import { tr } from "../lang/tr";
 import {
   BOOTSTRAP_CLOSED,
   LoginRefusedError,
@@ -77,11 +78,11 @@ export class LoginOverlay {
           display:flex; flex-direction:column; gap:12px; width:340px;
           padding:28px; background:#16213e; border-radius:12px;
           box-shadow:0 10px 40px rgba(0,0,0,.4);">
-        <h2 style="color:#e2e8f0; font-size:18px;">Connexion au serveur impossible</h2>
+        <h2 style="color:#e2e8f0; font-size:18px;">${tr`Connexion au serveur impossible`}</h2>
         <p id="unreachable-msg" style="color:#f87171; font-size:13px; line-height:1.45;"></p>
         <button id="unreachable-retry" style="
           padding:10px; border:0; border-radius:8px; background:#6366f1; color:#fff;
-          font-weight:600; cursor:pointer;">Réessayer</button>
+          font-weight:600; cursor:pointer;">${tr`Réessayer`}</button>
       </div>`;
     // textContent, jamais innerHTML : le message cite location.origin.
     this.root.querySelector<HTMLParagraphElement>("#unreachable-msg")!.textContent =
@@ -96,20 +97,20 @@ export class LoginOverlay {
   }
 
   private render(isBootstrap: boolean, codeRequired = false): void {
-    const title = isBootstrap ? "Bienvenue" : "Connexion";
+    const title = isBootstrap ? tr("Bienvenue") : tr("Connexion");
     const hint = isBootstrap
       ? `<p style="color:#94a3b8; font-size:13px; line-height:1.45;">
-           Aucun compte n'existe encore. Crée le tien : c'est lui qui permet à
-           Mika de savoir que c'est bien toi.
+           ${tr`Aucun compte n'existe encore. Crée le tien : c'est lui qui permet à
+           Mika de savoir que c'est bien toi.`}
          </p>`
       : "";
-    const action = isBootstrap ? "Créer mon compte" : "Se connecter";
+    const action = isBootstrap ? tr("Créer mon compte") : tr("Se connecter");
     const autocomplete = isBootstrap ? "new-password" : "current-password";
     // Depuis une autre machine que celle du serveur, le premier compte demande
     // le code écrit dans le journal du serveur au démarrage (audit 2026-10-26).
     const codeField =
       isBootstrap && codeRequired
-        ? `<input id="login-code" type="text" placeholder="Code de premier démarrage (journal du serveur)"
+        ? `<input id="login-code" type="text" placeholder="${tr`Code de premier démarrage (journal du serveur)`}"
           autocomplete="one-time-code"
           style="padding:10px; border-radius:8px; border:1px solid #2d3a5e; background:#0f1830; color:#e2e8f0;" />`
         : "";
@@ -122,9 +123,9 @@ export class LoginOverlay {
         <h2 style="color:#e2e8f0; font-size:18px;">${title}</h2>
         ${hint}
         ${codeField}
-        <input id="login-user" type="text" placeholder="Identifiant" autocomplete="username"
+        <input id="login-user" type="text" placeholder="${tr`Identifiant`}" autocomplete="username"
           style="padding:10px; border-radius:8px; border:1px solid #2d3a5e; background:#0f1830; color:#e2e8f0;" />
-        <input id="login-pass" type="password" placeholder="Mot de passe" autocomplete="${autocomplete}"
+        <input id="login-pass" type="password" placeholder="${tr`Mot de passe`}" autocomplete="${autocomplete}"
           style="padding:10px; border-radius:8px; border:1px solid #2d3a5e; background:#0f1830; color:#e2e8f0;" />
         <button type="submit" style="
           padding:10px; border:0; border-radius:8px; background:#6366f1; color:#fff;
@@ -151,12 +152,12 @@ export class LoginOverlay {
         const username = userEl.value.trim();
         const password = passEl.value;
         if (!username || !password) {
-          errorEl.textContent = "Identifiant et mot de passe requis.";
+          errorEl.textContent = tr("Identifiant et mot de passe requis.");
           return;
         }
         const code = codeEl ? codeEl.value.trim() : "";
         if (isBootstrap && codeRequired && !code) {
-          errorEl.textContent = "Le code de premier démarrage est dans le journal du serveur.";
+          errorEl.textContent = tr("Le code de premier démarrage est dans le journal du serveur.");
           return;
         }
         try {
@@ -170,7 +171,7 @@ export class LoginOverlay {
           // second tab got there first). Fall back to the login form rather
           // than leaving the user staring at a form that can't succeed.
           const message =
-            err instanceof Error ? err.message : "Identifiants invalides.";
+            err instanceof Error ? err.message : tr("Identifiants invalides.");
           if (isBootstrap && bootstrapClosed(err)) {
             this.root.remove();
             resolve(await this.prompt(false));

@@ -3,6 +3,7 @@
  * serveur (`can`, `why`, `rights`), et lui seul dit si ce qui est saisi suffit (une raison exigée, un plan réécrit
  * depuis). Ce module dit seulement quelle route et quel corps un bouton envoie (`protocole-moi.md` § 11).
  */
+import { clauses, many, tr } from "../../lang/tr";
 import type { EntryDetail, Field, Gives, Links, ProjectHead, Waiting } from "../../api/projects";
 
 /** La liste des tickets, dans le registre d'un projet. */
@@ -20,14 +21,14 @@ function filled(body: Record<string, unknown>): Record<string, unknown> {
 
 // ── Les mots ─────────────────────────────────────────────────────────
 
-export function plural(n: number, one: string, many: string): string {
-  return `${n} ${n > 1 ? many : one}`;
+export function plural(n: number, one: string, several: string): string {
+  return `${n} ${many(n) ? several : one}`;
 }
 
 /** Pour qui est un projet, tel que le serveur le dit (`mine`, `hers`, `owner_name`). */
 export function forWhom(p: Pick<ProjectHead, "mine" | "hers" | "owner_name">): string {
-  if (p.mine) return p.hers ? "à Mika · tu t'en occupes" : "à toi";
-  return p.owner_name ? `de ${p.owner_name}` : "à quelqu'un d'autre";
+  if (p.mine) return p.hers ? tr("à Mika · tu t'en occupes") : tr("à toi");
+  return p.owner_name ? tr`de ${p.owner_name}` : tr("à quelqu'un d'autre");
 }
 
 /** Un lien qu'on peut ouvrir : http ou https seulement (une adresse venue d'ailleurs ne devient jamais autre chose). */
@@ -38,7 +39,7 @@ export function safeLink(url: string | null | undefined): string {
 /** Ce que dit un refus : son message, puis ce que disent ses champs (une raison exigée, un statut inconnu). */
 export function refusalWords(message: string, fields: Record<string, string> = {}): string {
   const more = Object.values(fields).filter((f) => f && !message.includes(f));
-  return more.length ? `${message} ${more.join(" ; ")}` : message;
+  return more.length ? `${message} ${clauses(more)}` : message;
 }
 
 // ── Une attente et son geste ─────────────────────────────────────────

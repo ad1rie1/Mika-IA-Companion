@@ -3,6 +3,7 @@
  * coffre, tes machines — avec qui et à quel niveau, ce qu'on te partage, et « Partager… ». Seul le propriétaire
  * partage, et seulement avec une personne qui a un compte (`app/me/sharing.py`).
  */
+import { tr } from "../../lang/tr";
 import { setShare, type GivenShare, type ShareKind } from "../../api/shares";
 import { h } from "../../shell/dom";
 import { toast } from "../../shell/float";
@@ -46,15 +47,15 @@ export function openOf(kind: ShareKind, key: string): string {
 
 async function withdraw(s: GivenShare, host: Host): Promise<void> {
   const yes = await confirmModal({
-    title: "Retirer ce partage",
-    text: `${s.name} ne verra plus « ${s.title} » dans son Mika, et Mika ne s'en servira plus pour elle ou lui.`,
-    ok: "Retirer",
+    title: tr("Retirer ce partage"),
+    text: tr`${s.name} ne verra plus « ${s.title} » dans son Mika, et Mika ne s'en servira plus pour elle ou lui.`,
+    ok: tr("Retirer"),
     danger: true,
   });
   if (!yes) return;
   try {
     const done = await setShare(s.kind, s.key, s.person, "");
-    toast(done.message || "Partage retiré.", { ico: "x" });
+    toast(done.message || tr("Partage retiré."), { ico: "x" });
     await host.reload(store.shares, store.boxes, store.teamsAccounts, store.services, store.rights);
   } catch (err) {
     toastFailure(err);
@@ -65,25 +66,25 @@ async function withdraw(s: GivenShare, host: Host): Promise<void> {
 
 function givenTable(given: readonly GivenShare[]): string {
   if (!given.length) {
-    return `<p class="small muted share-none">Tu ne partages rien pour l'instant. « Partager… » ouvre une de tes boîtes, un de tes comptes Teams ou un de tes services à une personne qui a un compte.</p>`;
+    return `<p class="small muted share-none">${tr`Tu ne partages rien pour l'instant. « Partager… » ouvre une de tes boîtes, un de tes comptes Teams ou un de tes services à une personne qui a un compte.`}</p>`;
   }
-  return `<table class="tbl"><thead><tr><th>Quoi</th><th>Avec</th><th>Ce que la personne peut</th><th></th></tr></thead><tbody>${given
+  return `<table class="tbl"><thead><tr><th>${tr`Quoi`}</th><th>${tr`Avec`}</th><th>${tr`Ce que la personne peut`}</th><th></th></tr></thead><tbody>${given
     .map((s, i) => {
       const sub = subOf(s.kind, s.key);
       return `<tr><td><div class="row">${ico(KIND_ICONS[s.kind], "sm")}<div><b>${h(whatLabel(s.kind, s.title))}</b>${sub ? `<div class="tiny muted">${h(sub)}</div>` : ""}</div></div></td>
         <td><div class="row">${personAvatar(s.name, "sm")}${h(s.name)}</div></td><td><span class="tag accent">${h(s.level_label || shareWords(s.level))}</span></td>
-        <td class="actions">${s.kind === "coffre" || s.kind === "serveurs" ? `<a class="btn xs ghost" href="${h(s.kind === "coffre" ? vaultOpenOf(s.key, true) : machineOpenOf(s.key, true))}">Ouvrir</a> ` : ""}<button class="btn xs" type="button" data-act="share-edit" data-i="${i}">Modifier</button> <button class="btn xs ghost danger" type="button" data-act="share-remove" data-i="${i}">Retirer</button></td></tr>`;
+        <td class="actions">${s.kind === "coffre" || s.kind === "serveurs" ? `<a class="btn xs ghost" href="${h(s.kind === "coffre" ? vaultOpenOf(s.key, true) : machineOpenOf(s.key, true))}">${tr`Ouvrir`}</a> ` : ""}<button class="btn xs" type="button" data-act="share-edit" data-i="${i}">${tr`Modifier`}</button> <button class="btn xs ghost danger" type="button" data-act="share-remove" data-i="${i}">${tr`Retirer`}</button></td></tr>`;
     })
     .join("")}</tbody></table>`;
 }
 
 function receivedTable(): string {
   const received = store.shares.value?.received ?? [];
-  if (!received.length) return `<p class="small muted share-none">Personne ne te partage rien pour l'instant.</p>`;
-  return `<table class="tbl"><thead><tr><th>Quoi</th><th>De</th><th>Ce que tu peux</th><th></th></tr></thead><tbody>${received
+  if (!received.length) return `<p class="small muted share-none">${tr`Personne ne te partage rien pour l'instant.`}</p>`;
+  return `<table class="tbl"><thead><tr><th>${tr`Quoi`}</th><th>${tr`De`}</th><th>${tr`Ce que tu peux`}</th><th></th></tr></thead><tbody>${received
     .map((s) => `<tr><td><div class="row">${ico(KIND_ICONS[s.kind], "sm")}<b>${h(whatLabel(s.kind, s.title))}</b></div></td>
       <td><div class="row">${personAvatar(s.owner_name, "sm")}${h(s.owner_name)}</div></td><td><span class="tag">${h(s.level_label || shareWords(s.level))}</span></td>
-      <td class="actions"><a class="btn xs" href="${openOf(s.kind, s.key)}">Ouvrir</a></td></tr>`)
+      <td class="actions"><a class="btn xs" href="${openOf(s.kind, s.key)}">${tr`Ouvrir`}</a></td></tr>`)
     .join("")}</tbody></table>`;
 }
 
@@ -95,12 +96,12 @@ export const sharesPage: Page = {
     const given = store.shares.value?.given ?? [];
     const received = store.shares.value?.received ?? [];
     return `<div class="set-page">
-      <p class="lede">Ce que tu partages apparaît dans le Mika de la personne, à son nom : elle le voit dans son propre Mika. Mika ne lui en dit pas plus que ce que tu ouvres, et tu retires un partage quand tu veux.</p>
-      <div><h2 class="section-title">Ce que tu partages <span class="cnt">${given.length}</span></h2>${givenTable(given)}</div>
-      <div><h2 class="section-title shared-title">Partagé avec toi <span class="cnt">${received.length}</span></h2>${receivedTable()}</div>
+      <p class="lede">${tr`Ce que tu partages apparaît dans le Mika de la personne, à son nom : elle le voit dans son propre Mika. Mika ne lui en dit pas plus que ce que tu ouvres, et tu retires un partage quand tu veux.`}</p>
+      <div><h2 class="section-title">${tr`Ce que tu partages`} <span class="cnt">${given.length}</span></h2>${givenTable(given)}</div>
+      <div><h2 class="section-title shared-title">${tr`Partagé avec toi`} <span class="cnt">${received.length}</span></h2>${receivedTable()}</div>
     </div>`;
   },
-  actions: () => `<button class="btn primary" type="button" data-act="share-new">${ico("user-plus", "sm")}<span class="lbl">Partager…</span></button>`,
+  actions: () => `<button class="btn primary" type="button" data-act="share-new">${ico("user-plus", "sm")}<span class="lbl">${tr`Partager…`}</span></button>`,
   act(name, el, _item, host) {
     const given = store.shares.value?.given ?? [];
     const s = given[Number(el.dataset.i)];

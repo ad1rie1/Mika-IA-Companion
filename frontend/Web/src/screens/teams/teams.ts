@@ -7,6 +7,7 @@
  * s'il est nommé), `teams.replies` (« Ses brouillons »), `teams.work` (où elle en est, dans le fil ouvert s'il est
  * nommé) —, et l'écran au second plan se relit à son retour.
  */
+import { labelled, tr } from "../../lang/tr";
 import { insertEmoji } from "../../ui/emojis";
 import type { RuleLine } from "../../api/rights";
 import {
@@ -90,8 +91,8 @@ export class TeamsScreen {
   private started = false;
 
   private readonly tabs: ScreenTab[] = [
-    { id: "discussions", title: "Discussions" },
-    { id: "brouillons", title: "Ses brouillons" },
+    { id: "discussions", title: tr("Discussions") },
+    { id: "brouillons", title: tr("Ses brouillons") },
   ];
 
   private accounts: TeamsAccount[] = [];
@@ -165,7 +166,7 @@ export class TeamsScreen {
   screen(): ScreenDef {
     return {
       id: "teams",
-      title: "Teams",
+      title: tr("Teams"),
       icon: "teams",
       tabs: this.tabs,
       actions: () => this.actions(),
@@ -210,7 +211,7 @@ export class TeamsScreen {
     const a = this.account(this.thread?.account ?? this.conv(this.open)?.account ?? "") ?? this.accounts[0] ?? null;
     if (!a) return "";
     return `${extensionChip(a, Date.now())}
-      <button class="btn sm" type="button" data-mode-teams title="Comment part ce qu'elle prépare">${ico("send", "sm")}<span class="lbl">Comment ça part</span>${ico("chev-down", "sm")}</button>`;
+      <button class="btn sm" type="button" data-mode-teams title="${tr`Comment part ce qu'elle prépare`}">${ico("send", "sm")}<span class="lbl">${tr`Comment ça part`}</span>${ico("chev-down", "sm")}</button>`;
   }
 
   private render(body: HTMLElement, ctx: ScreenContext): void {
@@ -382,7 +383,7 @@ export class TeamsScreen {
       const arrived = quiet && !!before && t.replies.some((r) => UNDER_WAY.has(r.state) && !r.answered && !before.replies.some((x) => x.id === r.id));
       if (arrived) {
         this.asked.delete(key);
-        toast("Sa réponse est arrivée : elle t'attend dans la discussion.", { mika: true });
+        toast(tr("Sa réponse est arrivée : elle t'attend dans la discussion."), { mika: true });
         void this.loadReplies();
         void refreshCounts();
       }
@@ -530,19 +531,19 @@ export class TeamsScreen {
     const now = Date.now();
     const many = this.accounts.length > 1;
     let html: string;
-    if (!this.plugged) html = `<div class="empty">${ico("teams")}<b>Teams n'est pas branché</b><p>Ce serveur n'a pas Teams.</p></div>`;
-    else if (this.accountsError) html = `<div class="empty">${ico("alert")}<b>Tes comptes ne se lisent pas</b><p>${h(this.accountsError)}</p></div>`;
+    if (!this.plugged) html = `<div class="empty">${ico("teams")}<b>${tr`Teams n'est pas branché`}</b><p>${tr`Ce serveur n'a pas Teams.`}</p></div>`;
+    else if (this.accountsError) html = `<div class="empty">${ico("alert")}<b>${tr`Tes comptes ne se lisent pas`}</b><p>${h(this.accountsError)}</p></div>`;
     else if (this.accountsLoaded && !this.accounts.length)
-      html = `<div class="empty">${ico("teams")}<b>Aucun compte Teams</b><p>Branche le tien dans Paramètres › Teams : l'extension « Mika · Teams » lira ce que Teams web reçoit.</p><a class="btn sm" href="#parametres/teams">${ico("settings", "sm")}Paramètres › Teams</a></div>`;
-    else if (!this.convsLoaded) html = `<div class="empty">${ico("refresh")}<b>Chargement…</b></div>`;
-    else if (this.convsError) html = `<div class="empty">${ico("alert")}<b>Les discussions ne se lisent pas</b><p>${h(this.convsError)}</p></div>`;
+      html = `<div class="empty">${ico("teams")}<b>${tr`Aucun compte Teams`}</b><p>${tr`Branche le tien dans Paramètres › Teams : l'extension « Mika · Teams » lira ce que Teams web reçoit.`}</p><a class="btn sm" href="#parametres/teams">${ico("settings", "sm")}${tr`Paramètres › Teams`}</a></div>`;
+    else if (!this.convsLoaded) html = `<div class="empty">${ico("refresh")}<b>${tr`Chargement…`}</b></div>`;
+    else if (this.convsError) html = `<div class="empty">${ico("alert")}<b>${tr`Les discussions ne se lisent pas`}</b><p>${h(this.convsError)}</p></div>`;
     else {
       const list = this.shownConversations();
       html = list.length
         ? list.map((c) => conversationRow(c, this.open, now, many, this.account(c.account))).join("")
         : this.q
-          ? `<div class="empty">${ico("search")}<b>Rien trouvé</b><p>Aucune discussion ne s'appelle « ${h(this.q)} ».</p></div>`
-          : `<div class="empty">${ico("teams")}<b>Rien ici</b><p>${this.filter === "tout" ? "L'extension n'a encore vu aucune discussion : installe « Mika · Teams » avec la clé de ton compte (Paramètres › Teams), puis ouvre Teams web." : "Aucune discussion pour ce filtre."}</p></div>`;
+          ? `<div class="empty">${ico("search")}<b>${tr`Rien trouvé`}</b><p>${tr`Aucune discussion ne s'appelle « ${h(this.q)} ».`}</p></div>`
+          : `<div class="empty">${ico("teams")}<b>${tr`Rien ici`}</b><p>${this.filter === "tout" ? tr("L'extension n'a encore vu aucune discussion : installe « Mika · Teams » avec la clé de ton compte (Paramètres › Teams), puis ouvre Teams web.") : tr("Aucune discussion pour ce filtre.")}</p></div>`;
     }
     const scroll = host.scrollTop;
     host.innerHTML = html;
@@ -583,21 +584,21 @@ export class TeamsScreen {
     const c = this.conv(this.open);
     if (!this.open || (!t && !c && !this.threadError)) {
       host.innerHTML = this.accountsLoaded && !this.accounts.length
-        ? `<div class="empty">${ico("teams")}<b>Tes discussions arrivent ici</b><p>Une fois ton compte branché, avec Teams web ouvert et l'extension installée.</p></div>`
-        : `<div class="empty">${ico("teams")}<b>Choisis une discussion</b><p>Elle s'ouvre ici, comme dans Teams.</p></div>`;
+        ? `<div class="empty">${ico("teams")}<b>${tr`Tes discussions arrivent ici`}</b><p>${tr`Une fois ton compte branché, avec Teams web ouvert et l'extension installée.`}</p></div>`
+        : `<div class="empty">${ico("teams")}<b>${tr`Choisis une discussion`}</b><p>${tr`Elle s'ouvre ici, comme dans Teams.`}</p></div>`;
       this.paintSplit();
       return;
     }
     if (this.threadError) {
-      host.innerHTML = `<div class="pane-head thread-head"><button class="btn sm icon ghost mobile-back" type="button" data-retour title="Les discussions">${ico("chev-left", "sm")}</button><div class="grow"><h2>${h(c?.title ?? "")}</h2></div></div>
-        <div class="empty">${ico("alert")}<b>Cette discussion ne s'ouvre pas</b><p>${h(this.threadError)}</p></div>`;
+      host.innerHTML = `<div class="pane-head thread-head"><button class="btn sm icon ghost mobile-back" type="button" data-retour title="${tr`Les discussions`}">${ico("chev-left", "sm")}</button><div class="grow"><h2>${h(c?.title ?? "")}</h2></div></div>
+        <div class="empty">${ico("alert")}<b>${tr`Cette discussion ne s'ouvre pas`}</b><p>${h(this.threadError)}</p></div>`;
       this.paintSplit();
       return;
     }
     const conv = t ?? c!;
     const a = this.account(conv.account);
     const shared = !!a && a.level !== "proprietaire";
-    const sub = [kindLabel(conv.kind), this.accounts.length > 1 || shared ? `compte ${a?.name ?? conv.account}${shared && a.owner_name ? ` ${ofName(a.owner_name)}` : ""}` : ""].filter(Boolean).join(" · ");
+    const sub = [kindLabel(conv.kind), this.accounts.length > 1 || shared ? (shared && a.owner_name ? tr`compte ${a.name} ${ofName(a.owner_name)}` : tr`compte ${a?.name ?? conv.account}`) : ""].filter(Boolean).join(" · ");
     // sa photo (ADR 0300) : celle que dit le fil, sinon la liste (un moteur qui ne la dit pas dans le fil)
     const photo = t?.photo || c?.photo || "";
     host.innerHTML = `<div class="pane-head thread-head" data-tm-head>${threadHead({ conv: { title: conv.title, kind: conv.kind, key: conv.key, photo }, sub, infoOpen: this.info })}</div>
@@ -616,7 +617,7 @@ export class TeamsScreen {
     const t = this.thread;
     if (!host || !scroll) return;
     if (!t) {
-      host.innerHTML = `<div class="empty tm-empty">${ico("refresh")}<b>Chargement…</b></div>`;
+      host.innerHTML = `<div class="empty tm-empty">${ico("refresh")}<b>${tr`Chargement…`}</b></div>`;
       return;
     }
     const atBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 40;
@@ -646,12 +647,12 @@ export class TeamsScreen {
     // un dimanche sans message, le dernier lot vieillit sans qu'elle soit partie (le 2026-11-22)
     const seen = a ? Math.max(a.last_seen || 0, a.last_batch || 0) : 0;
     const quiet = !seen
-      ? "L'extension de ce compte ne s'est encore jamais manifestée : rien ne partira tant que Teams web n'est pas ouvert avec elle."
+      ? tr("L'extension de ce compte ne s'est encore jamais manifestée : rien ne partira tant que Teams web n'est pas ouvert avec elle.")
       : now - seen > QUIET_MS
-        ? `L'extension ne s'est pas manifestée depuis ${ago(seen, now).replace("il y a ", "")} : ce qui part attend que Teams web soit ouvert avec elle.`
+        ? tr`L'extension ne s'est pas manifestée depuis ${ago(seen, now).replace(tr("il y a "), "")} : ce qui part attend que Teams web soit ouvert avec elle.`
         : "";
     // Teams coupé, ou ce compte décoché : rien n'en part, et elle n'y prépare rien (l'API refuse « Préremplir », 409)
-    const off = !this.enabled ? "Teams est désactivé" : a && !a.enabled ? "Ce compte Teams est décoché" : "";
+    const off = !this.enabled ? tr("Teams est désactivé") : a && !a.enabled ? tr("Ce compte Teams est décoché") : "";
     const view: DockView = {
       title: t.title,
       caps: capsOf(a),
@@ -660,8 +661,8 @@ export class TeamsScreen {
       asked: this.asked.has(t.key) || t.asked,
       underWay: t.under_way,
       canPrefill: !!this.lastReceived(t) && !off,
-      prefillOff: off ? `${off} : elle n'y prépare rien.` : "",
-      quiet: !this.enabled ? "Teams est désactivé : rien ne part." : off ? `${off} : rien n'en part.` : quiet,
+      prefillOff: off ? tr`${off} : elle n'y prépare rien.` : "",
+      quiet: !this.enabled ? tr("Teams est désactivé : rien ne part.") : off ? tr`${off} : rien n'en part.` : quiet,
       sending: this.sending,
       quoting: this.quoting?.conversation === t.key
         ? { author: this.quoting.author, at: this.quoting.at, preview: this.quoting.preview } : null,
@@ -764,7 +765,7 @@ export class TeamsScreen {
     // le corps passe au tableau : ce qui était tapé dans la discussion est gardé avant de disparaître
     this.keepTyped();
     if (!this.repliesLoaded) {
-      this.body.innerHTML = `<div class="fill-scroll" data-tm-root="brouillons"><div class="empty">${ico("refresh")}<b>Chargement…</b></div></div>`;
+      this.body.innerHTML = `<div class="fill-scroll" data-tm-root="brouillons"><div class="empty">${ico("refresh")}<b>${tr`Chargement…`}</b></div></div>`;
       return;
     }
     const scroll = $(".fill-scroll", this.body)?.scrollTop ?? 0;
@@ -793,7 +794,7 @@ export class TeamsScreen {
     this.focusShown = true;
     const row = $(`[data-reply-row="${CSS.escape(this.focusReply)}"]`, this.body);
     if (row) row.scrollIntoView({ block: "center" });
-    else toast("Cette réponse n'est plus dans « Ses brouillons ».", { ico: "info" });
+    else toast(tr("Cette réponse n'est plus dans « Ses brouillons »."), { ico: "info" });
   }
 
   // ── Demander, où elle en est ───────────────────────────────────────
@@ -834,13 +835,13 @@ export class TeamsScreen {
     if (!t) return;
     const last = this.lastReceived(t);
     if (!last) {
-      toast("Aucun message reçu à quoi répondre ici.", { ico: "info" });
+      toast(tr("Aucun message reçu à quoi répondre ici."), { ico: "info" });
       return;
     }
     try {
       const got = await prefill(last.ref);
       if (got.draft) {
-        toast("Une réponse d'elle est déjà en chemin dans cette discussion.", { mika: true });
+        toast(tr("Une réponse d'elle est déjà en chemin dans cette discussion."), { mika: true });
         this.body && $(`[data-reply-card="${CSS.escape(got.draft)}"]`, this.body)?.scrollIntoView({ block: "center", behavior: "smooth" });
         return;
       }
@@ -849,7 +850,7 @@ export class TeamsScreen {
       // elle s'y met tout de suite (ADR 0306) : sa ligne paraît sans attendre que le direct dise son étape (ADR 0308)
       t.asked = true;
       t.work ??= { step: "waiting", label: "", since: now, started: now };
-      toast(got.message === "Elle y travaille déjà." ? got.message : "Demandé : elle s'y met tout de suite ; sa réponse arrivera ici.", { mika: true });
+      toast(got.message === "Elle y travaille déjà." ? got.message : tr("Demandé : elle s'y met tout de suite ; sa réponse arrivera ici."), { mika: true });
       this.paintDock();
     } catch (err) {
       toast(errorText(err), { ico: "alert" });
@@ -876,7 +877,7 @@ export class TeamsScreen {
   private goToMessage(ref: string): void {
     const target = ref && this.body ? $<HTMLElement>(`.tm-msg[data-ref="${CSS.escape(ref)}"]`, this.body) : null;
     if (!target) {
-      toast("Ce message n'est plus dans ce qui est chargé ici.", { ico: "info" });
+      toast(tr("Ce message n'est plus dans ce qui est chargé ici."), { ico: "info" });
       return;
     }
     target.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -892,12 +893,12 @@ export class TeamsScreen {
     const text = input.value.trim();
     if (!text) return;
     if (toFill(text)) {
-      toast("Il reste des passages [À COMPLÉTER] à remplir.", { ico: "alert" });
+      toast(tr("Il reste des passages [À COMPLÉTER] à remplir."), { ico: "alert" });
       return;
     }
     if (chars(text) > MAX_CHARS) {
       // l'API le refuserait (rien ne part coupé) : le dire avant
-      toast(`Ton message est trop long : ${thousands(MAX_CHARS)} caractères au plus (il en a ${thousands(chars(text))}).`, { ico: "alert", duration: 4200 });
+      toast(tr`Ton message est trop long : ${thousands(MAX_CHARS)} caractères au plus (il en a ${thousands(chars(text))}).`, { ico: "alert", duration: 4200 });
       return;
     }
     this.sending = true;
@@ -925,7 +926,7 @@ export class TeamsScreen {
       if (kept === "") this.typed.delete(t.key);
       else if (kept !== null) this.typed.set(t.key, kept);
       this.sent.push({ conversation: t.key, text, at: Date.now() });
-      toast(done.message || "En file : l'extension de ce compte l'enverra dans Teams.", { ico: "send" });
+      toast(done.message || tr("En file : l'extension de ce compte l'enverra dans Teams."), { ico: "send" });
       if (t.replies.some((r) => r.state === "attend" && !r.answered)) {
         // sa réponse qui attendait ici ne partira plus (ADR 0199) : « Ses brouillons » et les pastilles le suivent
         void this.loadReplies();
@@ -950,7 +951,7 @@ export class TeamsScreen {
     const input = this.body && $<HTMLTextAreaElement>("[data-tm-input]", this.body);
     if (!p || !input) return;
     if (input.value.trim() && input.value.trim() !== p.body.trim()) {
-      toast("Ton champ n'est pas vide : envoie ou efface d'abord ce que tu y as écrit.", { ico: "info" });
+      toast(tr("Ton champ n'est pas vide : envoie ou efface d'abord ce que tu y as écrit."), { ico: "info" });
       input.focus();
       return;
     }
@@ -1012,13 +1013,13 @@ export class TeamsScreen {
     }
     if (kind === "refuser") {
       openAsk({
-        title: "Refuser sa réponse",
-        lede: `« ${r.body.slice(0, 140)} » ne partira pas ; elle le saura. Dis-lui pourquoi, si tu veux.`,
-        label: "Pourquoi (facultatif)",
-        placeholder: "« pas besoin de répondre », « je préfère le dire moi-même »…",
+        title: tr("Refuser sa réponse"),
+        lede: tr`« ${r.body.slice(0, 140)} » ne partira pas ; elle le saura. Dis-lui pourquoi, si tu veux.`,
+        label: tr("Pourquoi (facultatif)"),
+        placeholder: tr("« pas besoin de répondre », « je préfère le dire moi-même »…"),
         required: false,
         max: TEAMS_LIMITS.note,
-        submitLabel: "Refuser",
+        submitLabel: tr("Refuser"),
         danger: true,
         submit: async (note) => {
           const done = await refuseReply(r.id, note);
@@ -1030,13 +1031,13 @@ export class TeamsScreen {
     }
     if (kind === "reprendre") {
       openAsk({
-        title: "Lui demander de la reprendre",
-        lede: "Celle-ci est refusée ; elle en écrit une autre tout de suite, en tenant compte de ce que tu dis.",
-        label: "Ce qu'il faut changer",
-        placeholder: "« plus court », « propose plutôt 16 h »…",
+        title: tr("Lui demander de la reprendre"),
+        lede: tr("Celle-ci est refusée ; elle en écrit une autre tout de suite, en tenant compte de ce que tu dis."),
+        label: tr("Ce qu'il faut changer"),
+        placeholder: tr("« plus court », « propose plutôt 16 h »…"),
         required: true,
         max: TEAMS_LIMITS.instruction,
-        submitLabel: "Lui demander",
+        submitLabel: tr("Lui demander"),
         mika: true,
         submit: async (instruction) => {
           const done = await redoReply(r.id, instruction);
@@ -1051,7 +1052,7 @@ export class TeamsScreen {
   private async saveEdit(r: Reply, body: string): Promise<boolean> {
     const text = body.trim();
     if (!text) {
-      toast("Sa réponse ne peut pas être vide.", { ico: "alert" });
+      toast(tr("Sa réponse ne peut pas être vide."), { ico: "alert" });
       return false;
     }
     try {
@@ -1069,12 +1070,12 @@ export class TeamsScreen {
 
   private editModal(r: Reply): void {
     const el = openModal({
-      title: "Retoucher sa réponse",
+      title: tr("Retoucher sa réponse"),
       size: "narrow",
-      body: `<p class="small text-2 ask-lede">Ta version remplace la sienne (elle apprendra de la différence). Relis-la, puis envoie-la.</p>
-        <label class="field"><span>Le message</span><textarea rows="5" data-rep-modal maxlength="${TEAMS_LIMITS.body}">${h(r.body)}</textarea></label>
-        <p class="small muted">Sans signature : elle est ajoutée.</p>`,
-      foot: `<span class="grow"></span><button class="btn" type="button" data-close>Annuler</button><button class="btn primary" type="button" data-ok>${ico("check", "sm")}Enregistrer ta version</button>`,
+      body: `<p class="small text-2 ask-lede">${tr`Ta version remplace la sienne (elle apprendra de la différence). Relis-la, puis envoie-la.`}</p>
+        <label class="field"><span>${tr`Le message`}</span><textarea rows="5" data-rep-modal maxlength="${TEAMS_LIMITS.body}">${h(r.body)}</textarea></label>
+        <p class="small muted">${tr`Sans signature : elle est ajoutée.`}</p>`,
+      foot: `<span class="grow"></span><button class="btn" type="button" data-close>${tr`Annuler`}</button><button class="btn primary" type="button" data-ok>${ico("check", "sm")}${tr`Enregistrer ta version`}</button>`,
     });
     $<HTMLButtonElement>("[data-ok]", el)!.addEventListener("click", async (e) => {
       const button = e.currentTarget as HTMLButtonElement;
@@ -1086,10 +1087,10 @@ export class TeamsScreen {
 
   private moreMenu(anchor: HTMLElement, r: Reply): void {
     const items: MenuItem[] = [
-      { label: "Retoucher", icon: "pen", action: () => void this.decide("retoucher", r) },
-      ...(r.in_reply_to ? [{ label: "Lui demander de la reprendre", icon: "refresh", action: () => void this.decide("reprendre", r) } as MenuItem] : []),
+      { label: tr("Retoucher"), icon: "pen", action: () => void this.decide("retoucher", r) },
+      ...(r.in_reply_to ? [{ label: tr("Lui demander de la reprendre"), icon: "refresh", action: () => void this.decide("reprendre", r) } as MenuItem] : []),
       "sep",
-      { label: "Refuser", icon: "x", danger: true, action: () => void this.decide("refuser", r) },
+      { label: tr("Refuser"), icon: "x", danger: true, action: () => void this.decide("refuser", r) },
     ];
     openMenu(anchor, items);
   }
@@ -1106,15 +1107,15 @@ export class TeamsScreen {
     }
     const accounts = got.groups.find((g) => g.key === "accounts")?.resources.filter((r) => r.kind === "teams") ?? [];
     const line = (l: RuleLine, label?: string) =>
-      ({ html: `<div class="rule-line"><b>${h(label ?? l.who)}${l.when && l.when !== "toujours" ? ` · ${h(l.when)}` : ""}</b><span>préparer d'elle-même : ${l.prepare ? "oui" : "non"}</span><span>part : ${h(l.reply_words)}</span></div>` }) as MenuItem;
-    const items: MenuItem[] = [{ header: "Comment part ce qu'elle prépare" }];
+      ({ html: `<div class="rule-line"><b>${h(label ?? l.who)}${l.when && l.when !== "toujours" ? ` · ${h(l.when)}` : ""}</b><span>${tr`préparer d'elle-même : ${l.prepare ? tr("oui") : tr("non")}`}</span><span>${tr`part : ${h(l.reply_words)}`}</span></div>` }) as MenuItem;
+    const items: MenuItem[] = [{ header: tr("Comment part ce qu'elle prépare") }];
     for (const a of accounts) {
       if (accounts.length > 1) items.push({ header: a.title });
       for (const l of a.rules?.lines ?? []) items.push(line(l));
-      if (a.rules?.default) items.push(line(a.rules.default, "par défaut"));
+      if (a.rules?.default) items.push(line(a.rules.default, tr("par défaut")));
     }
-    if (!accounts.length) items.push({ html: '<p class="small muted rule-none">Aucun compte Teams à toi : ce qui part se règle par son propriétaire.</p>' });
-    items.push("sep", { label: "Voir tes droits", icon: "shield", action: () => this.shell.go("#outils/droits") });
+    if (!accounts.length) items.push({ html: `<p class="small muted rule-none">${tr`Aucun compte Teams à toi : ce qui part se règle par son propriétaire.`}</p>` });
+    items.push("sep", { label: tr("Voir tes droits"), icon: "shield", action: () => this.shell.go("#outils/droits") });
     openMenu(anchor, items);
   }
 
@@ -1215,9 +1216,9 @@ export class TeamsScreen {
 
   private searchEntries(): PaletteEntry[] {
     return this.conversations.slice(0, 40).map((c) => ({
-      group: "Teams",
-      title: c.title || "(sans titre)",
-      sub: c.last ? `${authorLabel(c.last, this.account(c.account))} : ${c.last.text}` : kindLabel(c.kind),
+      group: tr("Teams"),
+      title: c.title || tr("(sans titre)"),
+      sub: c.last ? labelled(authorLabel(c.last, this.account(c.account)), c.last.text) : kindLabel(c.kind),
       icon: "teams",
       route: conversationHash(c.key),
     }));

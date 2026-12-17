@@ -3,6 +3,7 @@
  * mode pro part vers `strands.ts` au lieu d'être envoyée. Le balisage est dans `markup.ts` ; ce qui part, `chat.ts` le
  * pose dans le fil (`addMessage`).
  */
+import { locale, many, tr } from "../../lang/tr";
 import type { WebSocketClient } from "../../network/WebSocketClient";
 import type { ChatMode, HistoryAttachment } from "../../types";
 import { nextClientMsgId, proMode, withAttachments, type MessageStatus } from "../../ui/chatSync";
@@ -29,7 +30,7 @@ const EMOJIS = ["😊", "😅", "😂", "🙂", "😉", "😍", "🥲", "😴", 
 
 /** « 7,2 Mo » — un refus qui donne la taille dit du même coup pourquoi. */
 function megabytes(bytes: number): string {
-  return `${(bytes / (1024 * 1024)).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo`;
+  return tr`${(bytes / (1024 * 1024)).toLocaleString(locale(), { maximumFractionDigits: 1 })} Mo`;
 }
 
 function readBase64(file: File): Promise<string> {
@@ -100,20 +101,20 @@ export class ChatComposer {
     const dropped = list.length - room;
     if (dropped > 0) {
       this.notices.push(
-        dropped > 1
-          ? `${dropped} fichiers ignorés : ${MAX_ATTACHMENTS} pièces jointes au plus.`
-          : `1 fichier ignoré : ${MAX_ATTACHMENTS} pièces jointes au plus.`,
+        many(dropped)
+          ? tr`${dropped} fichiers ignorés : ${MAX_ATTACHMENTS} pièces jointes au plus.`
+          : tr`1 fichier ignoré : ${MAX_ATTACHMENTS} pièces jointes au plus.`,
       );
     }
     for (const file of list.slice(0, Math.max(0, room))) {
       if (file.size > MAX_FILE_SIZE) {
-        this.notices.push(`${file.name} ignoré : ${megabytes(file.size)} (${megabytes(MAX_FILE_SIZE)} au plus).`);
+        this.notices.push(tr`${file.name} ignoré : ${megabytes(file.size)} (${megabytes(MAX_FILE_SIZE)} au plus).`);
         continue;
       }
       try {
         this.pending.push({ name: file.name, type: file.type, size: file.size, data: await readBase64(file), blob: file });
       } catch {
-        this.notices.push(`${file.name} illisible : non joint.`);
+        this.notices.push(tr`${file.name} illisible : non joint.`);
       }
     }
     this.paintAttachments();
@@ -198,7 +199,7 @@ export class ChatComposer {
     if (!counter) return;
     const n = input.value.length;
     counter.hidden = n < COUNTER_FROM;
-    counter.textContent = `${n.toLocaleString("fr-FR")} / ${MAX_MESSAGE_CHARS.toLocaleString("fr-FR")}${n >= MAX_MESSAGE_CHARS ? " — la limite" : ""}`;
+    counter.textContent = `${n.toLocaleString(locale())} / ${MAX_MESSAGE_CHARS.toLocaleString(locale())}${n >= MAX_MESSAGE_CHARS ? tr(" — la limite") : ""}`;
   }
 
   emojis(anchor: HTMLElement): void {

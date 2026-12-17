@@ -4,6 +4,7 @@
  * couverture de la zone, le jour d'un voyage où un événement tombe, la phrase qu'on prépare pour Mika. Les événements
  * viennent des offices de tourisme, par DATAtourisme : une base de ce serveur, lue par cases autour des personnes.
  */
+import { many, tr } from "../../lang/tr";
 import type { CarteInfo, Choice, Coverage, EventItem } from "../../api/carte";
 import { isoDay, isoOf, km } from "../../map/words";
 import { h } from "../../shell/dom";
@@ -18,7 +19,7 @@ import { failedBlock, legendMarkup, type Where } from "./view";
 export type WhenKind = "today" | "weekend" | "week" | "dates";
 
 export const WHEN_LABELS: ReadonlyArray<readonly [WhenKind, string]> = [
-  ["today", "Aujourd'hui"], ["weekend", "Ce week-end"], ["week", "Cette semaine"], ["dates", "Des dates…"],
+  ["today", tr("Aujourd'hui")], ["weekend", tr("Ce week-end")], ["week", tr("Cette semaine")], ["dates", tr("Des dates…")],
 ];
 
 function addDays(d: Date, n: number): Date {
@@ -62,10 +63,10 @@ export function whenRange(kind: WhenKind, now: number, dates: { start: string; e
 
 // ── Les jours ────────────────────────────────────────────────────────
 
-const WEEKDAYS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
-const WEEKDAYS_SHORT = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
-const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
-const MONTHS_SHORT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const WEEKDAYS = [tr("dimanche"), tr("lundi"), tr("mardi"), tr("mercredi"), tr("jeudi"), tr("vendredi"), tr("samedi")];
+const WEEKDAYS_SHORT = [tr("dim."), tr("lun."), tr("mar."), tr("mer."), tr("jeu."), tr("ven."), tr("sam.")];
+const MONTHS = [tr("janvier"), tr("février"), tr("mars"), tr("avril"), tr("mai"), tr("juin"), tr("juillet"), tr("août"), tr("septembre"), tr("octobre"), tr("novembre"), tr("décembre")];
+const MONTHS_SHORT = [tr("janv."), tr("févr."), tr("mars"), tr("avr."), tr("mai"), tr("juin"), tr("juil."), tr("août"), tr("sept."), tr("oct."), tr("nov."), tr("déc.")];
 
 /** Le jour d'un événement (`AAAA-MM-JJ`), de sa prochaine date (`start`, une date ou une date et une heure). */
 export function eventDayOf(e: Pick<EventItem, "start">): string {
@@ -76,20 +77,20 @@ export function eventDayOf(e: Pick<EventItem, "start">): string {
 /** La tête d'un jour : « Aujourd'hui · vendredi 20 novembre », « Demain · samedi 21 novembre », « Lundi 23 novembre ». */
 export function dayHeading(iso: string, now: number): string {
   const d = isoDay(iso);
-  if (!d) return "Plus tard";
+  if (!d) return tr("Plus tard");
   const today = parisToday(now);
   const diff = Math.round((d.getTime() - today.getTime()) / 86_400_000);
   const year = d.getFullYear() !== today.getFullYear() ? ` ${d.getFullYear()}` : "";
-  const day = `${WEEKDAYS[d.getDay()]} ${d.getDate() === 1 ? "1er" : d.getDate()} ${MONTHS[d.getMonth()]}${year}`;
-  if (diff === 0) return `Aujourd'hui · ${day}`;
-  if (diff === 1) return `Demain · ${day}`;
+  const day = `${WEEKDAYS[d.getDay()]} ${d.getDate() === 1 ? tr("1er") : d.getDate()} ${MONTHS[d.getMonth()]}${year}`;
+  if (diff === 0) return tr`Aujourd'hui · ${day}`;
+  if (diff === 1) return tr`Demain · ${day}`;
   return day[0].toUpperCase() + day.slice(1);
 }
 
 /** « sam. 21 nov. » d'un jour : ce par quoi commence le `when_text` d'un événement de ce jour-là. */
 function shortDay(iso: string): string {
   const d = isoDay(iso);
-  return d ? `${WEEKDAYS_SHORT[d.getDay()]} ${d.getDate() === 1 ? "1er" : d.getDate()} ${MONTHS_SHORT[d.getMonth()]}` : "";
+  return d ? `${WEEKDAYS_SHORT[d.getDay()]} ${d.getDate() === 1 ? tr("1er") : d.getDate()} ${MONTHS_SHORT[d.getMonth()]}` : "";
 }
 
 /** Son quand, sous la tête de son jour : sans le jour qu'elle dit déjà (« sam. 21 nov. · 19:00–22:00 » → « 19:00–22:00 »). */
@@ -137,7 +138,7 @@ export function eventTripDay(trip: { start: string; days: number }, e: Pick<Even
 /** « En parler à Mika » d'un événement : la phrase qu'on lui prépare. */
 export function askAboutEvent(e: Pick<EventItem, "name" | "when_text" | "place">): string {
   const what = [e.when_text, e.place].map((x) => x?.trim()).filter(Boolean).join(", ");
-  return `Tu as vu « ${e.name} »${what ? ` (${what})` : ""} ? `;
+  return tr`Tu as vu « ${e.name} »${what ? ` (${what})` : ""} ? `;
 }
 
 /** Les libellés des thèmes, depuis ce que le serveur sait (`GET /carte` : `themes`). */
@@ -191,7 +192,7 @@ export function eventItem(e: EventItem, o: { on: boolean; mika: boolean; themes:
   return thumbRow(`<button class="li place ev${o.on ? " on" : ""}${o.mika ? " by-mika" : ""}" type="button" data-ev="${h(e.id)}">${lead}
     <span class="li-main"><span class="li-top"><span class="li-title">${h(e.name || "—")}</span>${dist ? `<span class="pl-dist">${h(dist)}</span>` : ""}</span>
     ${line ? `<span class="li-snip">${h(line)}</span>` : ""}
-    ${price || o.mika ? `<span class="li-snip${e.free ? " ok-txt" : ""}">${h(price)}${o.mika ? `${price ? " · " : ""}<b class="mika-txt">repéré par Mika</b>` : ""}</span>` : ""}</span></button>`,
+    ${price || o.mika ? `<span class="li-snip${e.free ? " ok-txt" : ""}">${h(price)}${o.mika ? `${price ? " · " : ""}<b class="mika-txt">${tr`repéré par Mika`}</b>` : ""}</span>` : ""}</span></button>`,
   img ? thumb : null, o.mika);
 }
 
@@ -213,27 +214,27 @@ function listMarkup(v: EventsView): string {
   if (v.hint) out.push(`<p class="small muted cs-hint">${ico("info", "xs")}${h(v.hint)}</p>`);
   if (v.regardError) {
     return out.join("") + (v.regardGone
-      ? failedBlock("Ce que Mika avait trouvé n'est plus là", "Elle l'a peut-être oublié, ou c'était pour quelqu'un d'autre.")
-      : errorBlock(v.regardError, "Ce que Mika avait trouvé ne se lit pas"));
+      ? failedBlock(tr("Ce que Mika avait trouvé n'est plus là"), tr("Elle l'a peut-être oublié, ou c'était pour quelqu'un d'autre."))
+      : errorBlock(v.regardError, tr("Ce que Mika avait trouvé ne se lit pas")));
   }
-  if (v.error) return out.join("") + failedBlock("Les événements ne se cherchent pas ici", v.error);
+  if (v.error) return out.join("") + failedBlock(tr("Les événements ne se cherchent pas ici"), v.error);
   if (!v.searched) {
-    out.push(v.loading ? `<div class="empty">${ico("refresh")}<p>Recherche…</p></div>`
-      : `<div class="empty">${ico("calendar")}<b>Ce qui se passe autour</b><p>Concerts, expositions, marchés, fêtes… : autour de toi, ou dans la zone de la carte. Ils viennent des offices de tourisme, gardés sur ce serveur : chercher ne fait rien sortir.</p></div>`);
+    out.push(v.loading ? `<div class="empty">${ico("refresh")}<p>${tr`Recherche…`}</p></div>`
+      : `<div class="empty">${ico("calendar")}<b>${tr`Ce qui se passe autour`}</b><p>${tr`Concerts, expositions, marchés, fêtes… : autour de toi, ou dans la zone de la carte. Ils viennent des offices de tourisme, gardés sur ce serveur : chercher ne fait rien sortir.`}</p></div>`);
     return out.join("");
   }
-  const cover = coverageLine(v.coverage, "Événements des offices de tourisme lus", v.now);
-  const title = v.regard ? (v.regard.title || "Ce que Mika a trouvé") : "Événements";
+  const cover = coverageLine(v.coverage, tr("Événements des offices de tourisme lus"), v.now);
+  const title = v.regard ? (v.regard.title || tr("Ce que Mika a trouvé")) : tr("Événements");
   out.push(`<div class="group-label${v.regard ? " mika-label" : ""}">${v.regard ? ico("sparkle", "xs") : ""}${h(title)} <span class="cnt">${v.events.length}</span><span class="grow"></span>${
-    v.regard ? "" : `<span class="muted">${h(v.where === "moi" ? "autour de toi" : "dans cette zone")}</span>`}</div>`);
+    v.regard ? "" : `<span class="muted">${h(v.where === "moi" ? tr("autour de toi") : tr("dans cette zone"))}</span>`}</div>`);
   if (cover) out.push(`<p class="small muted cov-line">${ico("info", "xs")}<span>${h(cover)}</span></p>`);
-  if (v.loading && !v.events.length) out.push(`<div class="empty">${ico("refresh")}<p>Recherche…</p></div>`);
-  else if (!v.events.length) out.push(`<div class="empty">${ico("calendar")}<p>${h(v.regard ? "Elle n'a gardé aucun événement de ce regard." : `Rien de prévu ${v.where === "moi" ? "autour de toi" : "dans cette zone"} à ces dates.`)}</p></div>`);
+  if (v.loading && !v.events.length) out.push(`<div class="empty">${ico("refresh")}<p>${tr`Recherche…`}</p></div>`);
+  else if (!v.events.length) out.push(`<div class="empty">${ico("calendar")}<p>${h(v.regard ? tr("Elle n'a gardé aucun événement de ce regard.") : tr`Rien de prévu ${v.where === "moi" ? tr("autour de toi") : tr("dans cette zone")} à ces dates.`)}</p></div>`);
   for (const g of eventDays(v.events, v.now)) {
     out.push(`<div class="day-label">${h(g.title)}</div>`);
     out.push(...g.events.map((e) => eventItem(e, { on: v.sel === e.id, mika: !!v.regard, themes, seen: v.seen, inDay: !!g.day })));
   }
-  if (v.events.length) out.push(`<p class="src-line">${ico("info", "xs")}<span>Les offices de tourisme, par DATAtourisme (Licence Ouverte) : une base sur ce serveur, lue autour de toi et remise à jour chaque soir.</span></p>`);
+  if (v.events.length) out.push(`<p class="src-line">${ico("info", "xs")}<span>${tr`Les offices de tourisme, par DATAtourisme (Licence Ouverte) : une base sur ce serveur, lue autour de toi et remise à jour chaque soir.`}</span></p>`);
   return out.join("");
 }
 
@@ -241,18 +242,18 @@ export function eventsMarkup(v: EventsView): string {
   if (v.fiche) return `<div class="split carte-split"><aside class="pane carte-side">${v.fiche}</aside>${v.map}</div>`;
   const themes: readonly Choice[] = v.info?.themes ?? [];
   const dates = v.when === "dates"
-    ? `<div class="row wrap ev-dates-pick"><label class="field-inline"><span>Du</span><input type="date" data-ev-start value="${h(v.dates.start)}"></label>
-        <label class="field-inline"><span>au</span><input type="date" data-ev-end value="${h(v.dates.end)}"></label></div>` : "";
+    ? `<div class="row wrap ev-dates-pick"><label class="field-inline"><span>${tr`Du`}</span><input type="date" data-ev-start value="${h(v.dates.start)}"></label>
+        <label class="field-inline"><span>${tr`au`}</span><input type="date" data-ev-end value="${h(v.dates.end)}"></label></div>` : "";
   const search = v.regard ? "" : `<div class="cs-search">
-      <label class="search-field">${ico("search", "sm")}<input type="search" data-evq value="${h(v.q)}" maxlength="200" placeholder="Un concert, un marché, une fête…" aria-label="Chercher un événement"></label>
-      <div class="cs-cats" role="group" aria-label="Quand">${WHEN_LABELS.map(([id, label]) => chip("data-when", id, label, v.when === id, id === "dates" ? ico("calendar", "xs") : "")).join("")}</div>
+      <label class="search-field">${ico("search", "sm")}<input type="search" data-evq value="${h(v.q)}" maxlength="200" placeholder="${tr`Un concert, un marché, une fête…`}" aria-label="${tr`Chercher un événement`}"></label>
+      <div class="cs-cats" role="group" aria-label="${tr`Quand`}">${WHEN_LABELS.map(([id, label]) => chip("data-when", id, label, v.when === id, id === "dates" ? ico("calendar", "xs") : "")).join("")}</div>
       ${dates}
-      <div class="cs-cats" role="group" aria-label="Quoi">${themes.map((t) => chip("data-theme", t.id, t.label, v.themes.includes(t.id))).join("")}${chip("data-free", "1", "Gratuit", v.free)}</div>
-      <div class="seg" role="group" aria-label="Où chercher">
-        <button type="button" aria-pressed="${v.where === "moi"}" data-ev-where="moi">${ico("pin", "sm")}Autour de moi</button>
-        <button type="button" aria-pressed="${v.where === "zone"}" data-ev-where="zone">${ico("map", "sm")}Dans cette zone</button></div>
+      <div class="cs-cats" role="group" aria-label="${tr`Quoi`}">${themes.map((t) => chip("data-theme", t.id, t.label, v.themes.includes(t.id))).join("")}${chip("data-free", "1", tr("Gratuit"), v.free)}</div>
+      <div class="seg" role="group" aria-label="${tr`Où chercher`}">
+        <button type="button" aria-pressed="${v.where === "moi"}" data-ev-where="moi">${ico("pin", "sm")}${tr`Autour de moi`}</button>
+        <button type="button" aria-pressed="${v.where === "zone"}" data-ev-where="zone">${ico("map", "sm")}${tr`Dans cette zone`}</button></div>
     </div>`;
-  const foot = v.regard ? `<div class="pane-foot row wrap"><a class="btn sm" href="#carte/evenements">${ico("chev-left", "sm")}Tous les événements</a></div>` : "";
+  const foot = v.regard ? `<div class="pane-foot row wrap"><a class="btn sm" href="#carte/evenements">${ico("chev-left", "sm")}${tr`Tous les événements`}</a></div>` : "";
   return `<div class="split carte-split">
     <aside class="pane carte-side">${search}<div class="pane-scroll" data-results>${listMarkup(v)}</div>${foot}</aside>
     ${v.map}</div>`;
@@ -261,7 +262,7 @@ export function eventsMarkup(v: EventsView): string {
 /** La légende de la carte des événements. */
 export function eventsLegend(v: Pick<EventsView, "events" | "where" | "regard" | "searched">): string {
   if (!v.searched) return "";
-  const n = `${v.events.length} événement${v.events.length > 1 ? "s" : ""}`;
-  return v.regard ? legendMarkup("sparkle", v.regard.title || "Ce que Mika a trouvé", `${n} · ce que Mika a trouvé`)
-    : legendMarkup("pin", "Événements", `${n} · ${v.where === "moi" ? "autour de ta position" : "dans cette zone"}`);
+  const n = tr`${v.events.length} événement${many(v.events.length) ? "s" : ""}`;
+  return v.regard ? legendMarkup("sparkle", v.regard.title || tr("Ce que Mika a trouvé"), tr`${n} · ce que Mika a trouvé`)
+    : legendMarkup("pin", tr("Événements"), `${n} · ${v.where === "moi" ? tr("autour de ta position") : tr("dans cette zone")}`);
 }

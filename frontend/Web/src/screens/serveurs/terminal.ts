@@ -16,6 +16,7 @@
  * la ligne qu'elle tape marquée « Mika » (`typing`), « Mika a lu ton écran » (`read`), « Demander à Mika » sur une
  * sélection, Injecter quand ton shell demande un mot de passe pendant sa commande. Les autres gardent le panneau d'avant.
  */
+import { labelled, tr } from "../../lang/tr";
 import {
   decideAccord,
   terminalFrame,
@@ -139,7 +140,7 @@ class Tab {
     this.ask.type = "button";
     this.ask.className = "svc-ask";
     this.ask.hidden = true;
-    this.ask.innerHTML = `${mikaAvatar("xs", "on")}Demander à Mika`;
+    this.ask.innerHTML = tr`${mikaAvatar("xs", "on")}Demander à Mika`;
     // la sélection reste : le bouton ne prend pas le focus de l'écran
     this.ask.addEventListener("mousedown", (e) => e.preventDefault());
     this.ask.addEventListener("click", () => this.owner.quote(this));
@@ -170,7 +171,7 @@ class Tab {
       this.connect();
     } catch (err) {
       this.phase = "echec";
-      this.failure = "Le terminal n'a pas pu se charger : recharge la page.";
+      this.failure = tr("Le terminal n'a pas pu se charger : recharge la page.");
       toastFailure(err);
       this.owner.paint();
     } finally {
@@ -190,12 +191,12 @@ class Tab {
   private connect(): void {
     const term = this.screen?.term;
     if (!term) return;
-    term.write(sysLine(`Connexion à ${this.name}…`));
+    term.write(sysLine(tr`Connexion à ${this.name}…`));
     let ws: WebSocket;
     try {
       ws = new WebSocket(terminalUrl());
     } catch {
-      this.fail("Le navigateur n'a pas pu joindre le serveur de Mika.");
+      this.fail(tr("Le navigateur n'a pas pu joindre le serveur de Mika."));
       return;
     }
     this.ws = ws;
@@ -231,10 +232,10 @@ class Tab {
         this.phase = "cle";
         this.hostKey = f;
         term?.write(sysLine(f.state === "changee"
-          ? "La clé d'hôte de cette machine a changé depuis celle que tu avais confirmée."
-          : "La clé d'hôte de cette machine est inconnue du serveur : c'est la première connexion.", f.state === "changee" ? "bad" : "sys"));
+          ? tr("La clé d'hôte de cette machine a changé depuis celle que tu avais confirmée.")
+          : tr("La clé d'hôte de cette machine est inconnue du serveur : c'est la première connexion."), f.state === "changee" ? "bad" : "sys"));
         term?.write(`${f.algorithm} key fingerprint is \x1b[33m${f.fingerprint}\x1b[0m.\r\n`);
-        term?.write(sysLine(f.can_confirm ? "En attente de ta confirmation…" : `Seul·e ${f.owner.name}, son propriétaire, peut la confirmer.`));
+        term?.write(sysLine(f.can_confirm ? tr("En attente de ta confirmation…") : tr`Seul·e ${f.owner.name}, son propriétaire, peut la confirmer.`));
         this.owner.paint();
         return;
       case "ready":
@@ -245,7 +246,7 @@ class Tab {
         this.account = f.account.id;
         this.user = f.account.user;
         this.peopleOnly = this.peopleAccounts.has(f.account.id);
-        term?.write(sysLine(`Connecté ${f.via ? `par rebond via ${f.via.name}` : "par le serveur"} · clé d'hôte vérifiée · compte ${f.account.user}`));
+        term?.write(sysLine(tr`Connecté ${f.via ? tr`par rebond via ${f.via.name}` : tr("par le serveur")} · clé d'hôte vérifiée · compte ${f.account.user}`));
         this.send({ type: "entries" });
         this.fit();
         this.owner.opened(this, readyStrand(f));
@@ -267,8 +268,8 @@ class Tab {
           this.owner.paintPanel(this);
         }
         toast(this.owner.chatOn(this)
-          ? `Injecté : « ${f.name} » · ni ton navigateur, ni l'enregistrement, ni Mika n'ont la valeur`
-          : `Injecté : « ${f.name} » · l'enregistrement note le nom, jamais la valeur`, { ico: "key", duration: 3600 });
+          ? tr`Injecté : « ${f.name} » · ni ton navigateur, ni l'enregistrement, ni Mika n'ont la valeur`
+          : tr`Injecté : « ${f.name} » · l'enregistrement note le nom, jamais la valeur`, { ico: "key", duration: 3600 });
         return;
       case "panel": {
         const before = this.panel.get(f.line.command);
@@ -316,7 +317,7 @@ class Tab {
         this.closed = f;
         this.typing = null;
         this.password = null;
-        term?.write(`\r\n${sysLine(`Session fermée : ${f.reason}${f.by ? ` (par ${f.by.name})` : ""}${f.exit_status !== null ? ` · code ${f.exit_status}` : ""}`)}`);
+        term?.write(`\r\n${sysLine(tr`Session fermée : ${f.reason}${f.by ? tr` (par ${f.by.name})` : ""}${f.exit_status !== null ? tr` · code ${f.exit_status}` : ""}`)}`);
         this.owner.paint();
         this.owner.host.touched();
         return;
@@ -339,25 +340,25 @@ class Tab {
       this.phase = "fermee";
       this.typing = null;
       this.password = null;
-      this.screen?.term.write(`\r\n${sysLine("La connexion au serveur est tombée : la session s'est fermée.", "warn")}`);
+      this.screen?.term.write(`\r\n${sysLine(tr("La connexion au serveur est tombée : la session s'est fermée."), "warn")}`);
       this.owner.paint();
       this.owner.host.touched();
       return;
     }
     if (code === 4401) {
-      this.fail("Ta session a expiré : reconnecte-toi.");
+      this.fail(tr("Ta session a expiré : reconnecte-toi."));
       return;
     }
     if (code === 1008) {
-      this.fail("Le serveur a refusé ce navigateur (son origine) : ouvre le client web par son adresse habituelle.");
+      this.fail(tr("Le serveur a refusé ce navigateur (son origine) : ouvre le client web par son adresse habituelle."));
       return;
     }
     const secure = await this.owner.host.secure();
     if (code === 4403 || !secure) {
-      this.fail("Le terminal est refusé sur cette connexion : le serveur ne l'ouvre qu'en https, ou depuis le réseau local (insecure_transport).");
+      this.fail(tr("Le terminal est refusé sur cette connexion : le serveur ne l'ouvre qu'en https, ou depuis le réseau local (insecure_transport)."));
       return;
     }
-    this.fail(`Le serveur n'a pas ouvert le terminal${code && code !== 1006 ? ` (code ${code})` : ""}.`);
+    this.fail(tr`Le serveur n'a pas ouvert le terminal${code && code !== 1006 ? tr` (code ${code})` : ""}.`);
   }
 
   /** Fermer : la session (si elle est ouverte), la connexion, l'écran. */
@@ -408,7 +409,7 @@ class Tab {
         const tag = term.registerDecoration({ marker, x, width: TAG_CELLS });
         tag?.onRender((el) => {
           el.classList.add("svc-xt-tag");
-          if (!el.childElementCount) el.innerHTML = `${ico("sparkle", "xs")}<span>Mika</span>`;
+          if (!el.childElementCount) el.innerHTML = `${ico("sparkle", "xs")}<span>${tr`Mika`}</span>`;
         });
       } catch {
         // un écran sans l'API des décorations : sa ligne reste sans marque, le reste suit
@@ -512,16 +513,16 @@ export class Terminals {
 
   private async create(machine: number, account: number): Promise<Tab | null> {
     if (!(await this.host.secure())) {
-      toast("Le terminal est refusé sur cette connexion : le serveur ne l'ouvre qu'en https, ou depuis le réseau local.", { ico: "lock", duration: 5200 });
+      toast(tr("Le terminal est refusé sur cette connexion : le serveur ne l'ouvre qu'en https, ou depuis le réseau local."), { ico: "lock", duration: 5200 });
       return null;
     }
     const m = await this.host.machine(machine);
     if (!m) {
-      toast("Cette machine n'est plus à toi ni partagée avec toi.", { ico: "alert" });
+      toast(tr("Cette machine n'est plus à toi ni partagée avec toi."), { ico: "alert" });
       return null;
     }
     if (!m.can.connect) {
-      toast("Tu ne peux pas t'y connecter.", { ico: "alert" });
+      toast(tr("Tu ne peux pas t'y connecter."), { ico: "alert" });
       return null;
     }
     const usable = m.accounts.filter((a) => a.usable);
@@ -542,7 +543,7 @@ export class Terminals {
       const mine = this.tabs.filter((t) => t.machine === machine);
       const tab = mine[nth - 1] ?? mine[0];
       if (!tab) {
-        body.innerHTML = `<div class="sv-term"><div class="empty sv-term-wait">${ico("terminal")}<b>Connexion…</b></div></div>`;
+        body.innerHTML = `<div class="sv-term"><div class="empty sv-term-wait">${ico("terminal")}<b>${tr`Connexion…`}</b></div></div>`;
         void this.create(machine, 0).then((t) => {
           if (t) this.host.go(this.hashOf(t));
           else this.host.go(terminalHash());
@@ -572,7 +573,7 @@ export class Terminals {
     document.body.classList.toggle("sv-plein", this.full && this.tabs.length > 0);
     const tab = this.active();
     if (!tab) {
-      body.innerHTML = `<div class="empty">${ico("terminal")}<b>Aucun terminal ouvert</b><p>Ouvre une machine et « Se connecter » : le serveur de Mika s'y connecte pour toi, tu n'as aucun mot de passe à taper.</p><a class="btn primary" href="${machineHash()}">Les machines</a></div>`;
+      body.innerHTML = `<div class="empty">${ico("terminal")}<b>${tr`Aucun terminal ouvert`}</b><p>${tr`Ouvre une machine et « Se connecter » : le serveur de Mika s'y connecte pour toi, tu n'as aucun mot de passe à taper.`}</p><a class="btn primary" href="${machineHash()}">${tr`Les machines`}</a></div>`;
       return;
     }
     const focus = tab.hasFocus();
@@ -834,18 +835,18 @@ export class Terminals {
         const ok = command.name === "rename"
           ? chat.retitle(thread, command.arg.slice(0, STRAND_TITLE_MAX), now.description)
           : chat.retitle(thread, now.title, command.arg.slice(0, STRAND_DESCRIPTION_MAX));
-        toast(ok ? "Fil réglé" : "Hors ligne : le réglage n'est pas parti.", { ico: ok ? "threads" : "alert" });
+        toast(ok ? tr("Fil réglé") : tr("Hors ligne : le réglage n'est pas parti."), { ico: ok ? "threads" : "alert" });
         return;
       }
       case "help":
-        toast("Ici : /clear (un fil neuf pour cette machine), /renommer, /description ; // en tête envoie un seul /.", { ico: "info", duration: 5200 });
+        toast(tr("Ici : /clear (un fil neuf pour cette machine), /renommer, /description ; // en tête envoie un seul /."), { ico: "info", duration: 5200 });
         return;
       case "archive":
       case "unarchive":
-        toast("Archiver le fil d'une machine se fait dans le Chat.", { ico: "info" });
+        toast(tr("Archiver le fil d'une machine se fait dans le Chat."), { ico: "info" });
         return;
       case "unknown":
-        toast(`Commande inconnue : ${command.typed} — // en tête l'envoie telle quelle.`, { ico: "alert" });
+        toast(tr`Commande inconnue : ${command.typed} — // en tête l'envoie telle quelle.`, { ico: "alert" });
         return;
     }
   }
@@ -856,18 +857,18 @@ export class Terminals {
     if (!chat || !thread.strand) return;
     const info = chat.info(thread);
     const el = openModal({
-      title: "Le fil",
+      title: tr("Le fil"),
       size: "narrow",
-      body: `<div class="stack"><label class="field"><span>Titre</span><input data-f="title" maxlength="${STRAND_TITLE_MAX}" value="${h(info.title)}" placeholder="${h(thread.name)}"></label>
-        <label class="field"><span>Petite description</span><textarea data-f="description" rows="3" maxlength="${STRAND_DESCRIPTION_MAX}" placeholder="Ce que Mika doit savoir de ce fil, et rien d'autre.">${h(info.description)}</textarea></label></div>`,
-      foot: `<span class="grow"></span><button class="btn" type="button" data-close>Annuler</button><button class="btn primary" type="button" data-ok>Enregistrer</button>`,
+      body: `<div class="stack"><label class="field"><span>${tr`Titre`}</span><input data-f="title" maxlength="${STRAND_TITLE_MAX}" value="${h(info.title)}" placeholder="${h(thread.name)}"></label>
+        <label class="field"><span>${tr`Petite description`}</span><textarea data-f="description" rows="3" maxlength="${STRAND_DESCRIPTION_MAX}" placeholder="${tr`Ce que Mika doit savoir de ce fil, et rien d'autre.`}">${h(info.description)}</textarea></label></div>`,
+      foot: `<span class="grow"></span><button class="btn" type="button" data-close>${tr`Annuler`}</button><button class="btn primary" type="button" data-ok>${tr`Enregistrer`}</button>`,
     });
     el.querySelector("[data-ok]")?.addEventListener("click", () => {
       const title = el.querySelector<HTMLInputElement>('[data-f="title"]')?.value.trim() ?? "";
       const description = el.querySelector<HTMLTextAreaElement>('[data-f="description"]')?.value.trim() ?? "";
       closeModal(el);
-      if (!chat.retitle(thread, title, description)) toast("Hors ligne : le réglage n'est pas parti.", { ico: "alert" });
-      else toast("Fil réglé", { ico: "threads" });
+      if (!chat.retitle(thread, title, description)) toast(tr("Hors ligne : le réglage n'est pas parti."), { ico: "alert" });
+      else toast(tr("Fil réglé"), { ico: "threads" });
     });
   }
 
@@ -875,7 +876,7 @@ export class Terminals {
   private async renew(t: Tab, thread: MachineThread): Promise<void> {
     try {
       await this.host.chat?.renew(thread);
-      toast("L'ancien fil reste dans la liste du Chat ; le nouveau devient celui de la machine.", { ico: "plus", duration: 3600 });
+      toast(tr("L'ancien fil reste dans la liste du Chat ; le nouveau devient celui de la machine."), { ico: "plus", duration: 3600 });
       if (this.isActive(t)) this.paintChat(t, "all");
     } catch (err) {
       toastFailure(err);
@@ -888,12 +889,12 @@ export class Terminals {
     if (!thread?.strand) return;
     const canCut = t.phase === "ouverte" && !!t.mika && !t.mika.cut;
     openMenu(anchor, [
-      { header: `Le fil de ${t.key}` },
-      { label: "Ouvrir dans le Chat", icon: "chat", action: () => this.host.openStrand(thread.strand) },
-      { label: "Renommer, décrire", icon: "pen", action: () => this.retitle(thread) },
-      { label: "Nouveau fil pour cette machine", icon: "plus", action: () => void this.renew(t, thread) },
+      { header: tr`Le fil de ${t.key}` },
+      { label: tr("Ouvrir dans le Chat"), icon: "chat", action: () => this.host.openStrand(thread.strand) },
+      { label: tr("Renommer, décrire"), icon: "pen", action: () => this.retitle(thread) },
+      { label: tr("Nouveau fil pour cette machine"), icon: "plus", action: () => void this.renew(t, thread) },
       "sep",
-      ...(canCut ? [{ label: "Couper Mika de ta session", icon: "sv-ciseaux", action: () => void this.cut(t) } as MenuItem] : []),
+      ...(canCut ? [{ label: tr("Couper Mika de ta session"), icon: "sv-ciseaux", action: () => void this.cut(t) } as MenuItem] : []),
     ]);
   }
 
@@ -931,11 +932,11 @@ export class Terminals {
   }
 
   private dot(t: Tab): string {
-    if (t.phase === "cle") return '<span class="sv-tt-dot warn" title="Clé d\'hôte à confirmer"></span>';
-    if (t.phase === "fermee" || t.phase === "echec") return '<span class="sv-tt-dot off" title="Fermée"></span>';
-    if (t.phase === "attente") return '<span class="sv-tt-dot off" title="Connexion…"></span>';
-    if (this.chatOn(t) && t.phase === "ouverte" && !t.mika?.cut) return '<span class="sv-tt-dot mika" title="Le fil de Mika est ouvert sur cette session"></span>';
-    if (t.herActive()) return '<span class="sv-tt-dot mika" title="Mika passe par cette session"></span>';
+    if (t.phase === "cle") return `<span class="sv-tt-dot warn" title="${tr`Clé d'hôte à confirmer`}"></span>`;
+    if (t.phase === "fermee" || t.phase === "echec") return `<span class="sv-tt-dot off" title="${tr`Fermée`}"></span>`;
+    if (t.phase === "attente") return `<span class="sv-tt-dot off" title="${tr`Connexion…`}"></span>`;
+    if (this.chatOn(t) && t.phase === "ouverte" && !t.mika?.cut) return `<span class="sv-tt-dot mika" title="${tr`Le fil de Mika est ouvert sur cette session`}"></span>`;
+    if (t.herActive()) return `<span class="sv-tt-dot mika" title="${tr`Mika passe par cette session`}"></span>`;
     return '<span class="sv-tt-dot ok"></span>';
   }
 
@@ -944,35 +945,35 @@ export class Terminals {
       const on = t === active;
       // une carte, une attente, un mot de passe dans un autre onglet : il le dit (chaque onglet a son état)
       const n = !on && this.chatOn(t) ? chatView.pendingCount(t) : 0;
-      const badge = n ? `<b class="badge mika" title="Cet onglet attend ton geste">${n}</b>` : "";
+      const badge = n ? `<b class="badge mika" title="${tr`Cet onglet attend ton geste`}">${n}</b>` : "";
       return `<a class="sv-ttab${on ? " on" : ""}" role="tab" aria-selected="${on}" href="${this.hashOf(t)}">${this.dot(t)}<b>${h(t.key)}</b><span class="sv-tt-acct">${h(t.user)}</span>${badge}
-        <button class="sv-tt-x" type="button" data-sv-term-close="${t.id}" title="Fermer ce terminal">${ico("x", "xs")}</button></a>`;
-    }).join("")}<button class="sv-ttab-new" type="button" data-sv-term-new title="Ouvrir un terminal">${ico("plus", "sm")}</button>
-      <span class="sv-ttabs-note">${ico("history", "xs")}Enregistré : l'écran et les commandes, pas tes frappes</span></div>`;
+        <button class="sv-tt-x" type="button" data-sv-term-close="${t.id}" title="${tr`Fermer ce terminal`}">${ico("x", "xs")}</button></a>`;
+    }).join("")}<button class="sv-ttab-new" type="button" data-sv-term-new title="${tr`Ouvrir un terminal`}">${ico("plus", "sm")}</button>
+      <span class="sv-ttabs-note">${ico("history", "xs")}${tr`Enregistré : l'écran et les commandes, pas tes frappes`}</span></div>`;
   }
 
   private presenceMarkup(t: Tab): string {
     if (this.chatOn(t)) return chatView.presenceMarkup(t, this.panelOpen);
     const level = t.mika ? levelOf(t.mika.level) : null;
-    if (t.mika?.cut) return `<button class="sv-th-mika off" type="button" data-sv-panel data-sv-presence title="Mika n'a plus cette session">${mikaAvatar("xs")}<span>Mika coupée</span></button>`;
+    if (t.mika?.cut) return `<button class="sv-th-mika off" type="button" data-sv-panel data-sv-presence title="${tr`Mika n'a plus cette session`}">${mikaAvatar("xs")}<span>${tr`Mika coupée`}</span></button>`;
     if (t.herActive()) {
       const n = t.accords.length ? `<b class="badge mika">${t.accords.length}</b>` : "";
-      return `<button class="sv-th-mika" type="button" data-sv-panel data-sv-presence aria-pressed="${this.panelOpen}" title="Le panneau de Mika">${mikaAvatar("xs", "on")}<span>Mika · son canal</span>${n}</button>`;
+      return `<button class="sv-th-mika" type="button" data-sv-panel data-sv-presence aria-pressed="${this.panelOpen}" title="${tr`Le panneau de Mika`}">${mikaAvatar("xs", "on")}<span>${tr`Mika · son canal`}</span>${n}</button>`;
     }
-    return `<button class="sv-th-mika off" type="button" data-sv-panel data-sv-presence title="Le panneau de Mika">${mikaAvatar("xs")}<span>Mika${level ? ` · ${h(t.mika?.level_label || level.label)}` : ""}</span></button>`;
+    return `<button class="sv-th-mika off" type="button" data-sv-panel data-sv-presence title="${tr`Le panneau de Mika`}">${mikaAvatar("xs")}<span>${tr`Mika${level ? ` · ${h(t.mika?.level_label || level.label)}` : ""}`}</span></button>`;
   }
 
   private headMarkup(t: Tab): string {
     const via = t.ready?.via;
-    const route = via ? `par rebond via ${via.name}` : "par le serveur";
+    const route = via ? tr`par rebond via ${via.name}` : tr("par le serveur");
     return `<div class="sv-thead">
-      <a class="sv-th-machine" href="${machineHash(t.machine)}" title="La fiche de la machine">${ico("server", "sm")}<b class="ellipsis">${h(t.name)}</b><code>${h(t.key)}</code></a>
-      <button class="sv-th-chip" type="button" data-sv-term-account="${t.id}" title="Le compte de cette session">${ico("user", "xs")}<span>${h(t.user || "compte")}</span>${ico("chev-down", "xs")}</button>
-      <span class="sv-th-chip route" title="La route de cette session.">${ico(via ? "link" : "server", "xs")}<span>${h(route)}</span></span>
+      <a class="sv-th-machine" href="${machineHash(t.machine)}" title="${tr`La fiche de la machine`}">${ico("server", "sm")}<b class="ellipsis">${h(t.name)}</b><code>${h(t.key)}</code></a>
+      <button class="sv-th-chip" type="button" data-sv-term-account="${t.id}" title="${tr`Le compte de cette session`}">${ico("user", "xs")}<span>${h(t.user || "compte")}</span>${ico("chev-down", "xs")}</button>
+      <span class="sv-th-chip route" title="${tr`La route de cette session.`}">${ico(via ? "link" : "server", "xs")}<span>${h(route)}</span></span>
       <span class="grow"></span>
-      <button class="btn sm" type="button" data-sv-inject="${t.id}"${t.phase === "ouverte" ? "" : " disabled"} title="Le serveur tape une entrée de ton coffre dans la session ; ton navigateur ne la reçoit jamais">${ico("key", "sm")}<span class="lbl">Injecter</span>${ico("chev-down", "xs")}</button>
+      <button class="btn sm" type="button" data-sv-inject="${t.id}"${t.phase === "ouverte" ? "" : " disabled"} title="${tr`Le serveur tape une entrée de ton coffre dans la session ; ton navigateur ne la reçoit jamais`}">${ico("key", "sm")}<span class="lbl">${tr`Injecter`}</span>${ico("chev-down", "xs")}</button>
       ${this.presenceMarkup(t)}
-      <button class="btn sm icon ghost" type="button" data-sv-full title="${this.full ? "Revenir (Échap, hors de l’écran du terminal)" : "Plein écran"}">${ico(this.full ? "shrink" : "expand", "sm")}</button></div>`;
+      <button class="btn sm icon ghost" type="button" data-sv-full title="${this.full ? tr("Revenir (Échap, hors de l’écran du terminal)") : tr("Plein écran")}">${ico(this.full ? "shrink" : "expand", "sm")}</button></div>`;
   }
 
   private bannerMarkup(t: Tab): string {
@@ -981,43 +982,43 @@ export class Terminals {
       const changed = k.state === "changee";
       return `<div class="sv-hostkey${changed ? " changee" : ""}">
         <span class="sv-hk-ico">${ico("sv-empreinte", "lg")}</span>
-        <div class="sv-hk-main"><b>${changed ? `La clé d'hôte de « ${h(t.name)} » a changé` : `Première connexion à « ${h(t.name)} »`}</b>
+        <div class="sv-hk-main"><b>${changed ? tr`La clé d'hôte de « ${h(t.name)} » a changé` : tr`Première connexion à « ${h(t.name)} »`}</b>
           <p>${changed
-    ? `Elle n'est plus celle que tu avais confirmée${k.expected ? ` (<code>${h(k.expected)}</code>)` : ""}. Une machine réinstallée change de clé ; sinon, quelqu'un pourrait se faire passer pour elle. Vérifie sur la machine elle-même avant d'accepter.`
-    : "Le serveur ne connaît pas encore cette machine. Vérifie que c'est bien sa clé d'hôte avant de continuer : sur la machine elle-même, <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> doit afficher la même empreinte."}</p>
-          <div class="sv-fp"><span class="tag">${h(k.algorithm)}</span><code>${h(k.fingerprint)}</code><button class="btn xs icon ghost" type="button" data-sv-copy="${h(k.fingerprint)}" data-sv-copy-what="l'empreinte" title="Copier">${ico("copy", "xs")}</button></div>
-          <p class="sv-hk-mika">${ico("sparkle", "xs")}Mika ne confirme jamais une clé d'hôte. Tant que son propriétaire ne l'a pas fait, personne ne peut joindre cette machine ; si la clé change un jour, la connexion est refusée.</p></div>
-        <div class="sv-hk-act"><button class="btn" type="button" data-sv-term-close="${t.id}">Annuler</button>${k.can_confirm
-    ? `<button class="btn primary" type="button" data-sv-hostkey-ok="${t.id}">${ico("check", "sm")}C'est la bonne, se connecter</button>`
-    : `<span class="small">À confirmer par ${h(k.owner.name)}, son propriétaire.</span>`}</div></div>`;
+    ? tr`Elle n'est plus celle que tu avais confirmée${k.expected ? ` (<code>${h(k.expected)}</code>)` : ""}. Une machine réinstallée change de clé ; sinon, quelqu'un pourrait se faire passer pour elle. Vérifie sur la machine elle-même avant d'accepter.`
+    : `${tr`Le serveur ne connaît pas encore cette machine. Vérifie que c'est bien sa clé d'hôte avant de continuer : sur la machine elle-même, <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> doit afficher la même empreinte.`}`}</p>
+          <div class="sv-fp"><span class="tag">${h(k.algorithm)}</span><code>${h(k.fingerprint)}</code><button class="btn xs icon ghost" type="button" data-sv-copy="${h(k.fingerprint)}" data-sv-copy-what="l'empreinte" title="${tr`Copier`}">${ico("copy", "xs")}</button></div>
+          <p class="sv-hk-mika">${ico("sparkle", "xs")}${tr`Mika ne confirme jamais une clé d'hôte. Tant que son propriétaire ne l'a pas fait, personne ne peut joindre cette machine ; si la clé change un jour, la connexion est refusée.`}</p></div>
+        <div class="sv-hk-act"><button class="btn" type="button" data-sv-term-close="${t.id}">${tr`Annuler`}</button>${k.can_confirm
+    ? `<button class="btn primary" type="button" data-sv-hostkey-ok="${t.id}">${ico("check", "sm")}${tr`C'est la bonne, se connecter`}</button>`
+    : `<span class="small">${tr`À confirmer par ${h(k.owner.name)}, son propriétaire.`}</span>`}</div></div>`;
     }
     if (t.phase === "echec") {
-      return `<div class="sv-tstrip bad">${ico("alert", "sm")}<span class="grow">${h(t.failure ?? "Le terminal n'a pas pu s'ouvrir.")}</span><button class="btn sm" type="button" data-sv-term-again="${t.id}">${ico("refresh", "sm")}Réessayer</button></div>`;
+      return `<div class="sv-tstrip bad">${ico("alert", "sm")}<span class="grow">${h(t.failure ?? tr("Le terminal n'a pas pu s'ouvrir."))}</span><button class="btn sm" type="button" data-sv-term-again="${t.id}">${ico("refresh", "sm")}${tr`Réessayer`}</button></div>`;
     }
     if (t.phase === "fermee") {
       const c = t.closed;
-      return `<div class="sv-tstrip">${ico("history", "sm")}<span class="grow">Session fermée${c ? ` : ${h(c.reason)}${c.by ? ` (par ${h(c.by.name)})` : ""}` : ""}. Son enregistrement est dans Sessions.</span>
-        ${c?.session ? `<a class="btn sm" href="#serveurs/sessions/${c.session}">${ico("play", "sm")}Rejouer</a>` : ""}<button class="btn sm" type="button" data-sv-term-again="${t.id}">${ico("terminal", "sm")}Se reconnecter</button></div>`;
+      return `<div class="sv-tstrip">${ico("history", "sm")}<span class="grow">${tr`${c ? labelled(tr("Session fermée"), h(c.reason) + (c.by ? tr` (par ${h(c.by.name)})` : "")) : tr("Session fermée")}. Son enregistrement est dans Sessions.`}</span>
+        ${c?.session ? `<a class="btn sm" href="#serveurs/sessions/${c.session}">${ico("play", "sm")}${tr`Rejouer`}</a>` : ""}<button class="btn sm" type="button" data-sv-term-again="${t.id}">${ico("terminal", "sm")}${tr`Se reconnecter`}</button></div>`;
     }
     return "";
   }
 
   private statusMarkup(t: Tab): string {
     const address = t.address ? `<span>${h(t.address)}</span>` : "";
-    if (t.phase === "cle") return `<div class="sv-tstatus">${address}<span>${ico("sv-empreinte", "xs")}clé d'hôte à confirmer</span><span>rien n'est encore enregistré</span></div>`;
-    if (t.phase !== "ouverte" || !t.ready) return `<div class="sv-tstatus"><span>${t.phase === "attente" ? "connexion…" : "hors ligne"}</span></div>`;
+    if (t.phase === "cle") return `<div class="sv-tstatus">${address}<span>${ico("sv-empreinte", "xs")}${tr`clé d'hôte à confirmer`}</span><span>${tr`rien n'est encore enregistré`}</span></div>`;
+    if (t.phase !== "ouverte" || !t.ready) return `<div class="sv-tstatus"><span>${t.phase === "attente" ? tr("connexion…") : tr("hors ligne")}</span></div>`;
     const k: HostKey | null = t.ready.host_key;
     const keep = this.host.keep();
-    const kept = keep ? `écran gardé ${keep.screens} jours, commandes ${keep.sessions >= 365 && keep.sessions % 365 === 0 ? (keep.sessions === 365 ? "un an" : `${keep.sessions / 365} ans`) : `${keep.sessions} jours`}` : "écran et commandes enregistrés";
+    const kept = keep ? tr`écran gardé ${keep.screens} jours, commandes ${keep.sessions >= 365 && keep.sessions % 365 === 0 ? (keep.sessions === 365 ? tr("un an") : tr`${keep.sessions / 365} ans`) : tr`${keep.sessions} jours`}` : tr("écran et commandes enregistrés");
     const size = t.screen ? `${t.screen.term.cols} × ${t.screen.term.rows}` : "";
-    return `<div class="sv-tstatus">${address}<span>${ico("shield-check", "xs")}clé d'hôte ${h(sshTypeWords(k?.algorithm ?? "").toUpperCase())} vérifiée</span>${size ? `<span>${size}</span>` : ""}
-      <span>session depuis ${h(hhmm(t.readyAt))}</span><span>${ico("history", "xs")}${h(kept)}</span>${this.chatOn(t) && t.readAt && !t.mika?.cut ? chatView.readMarkup(t.readAt) : ""}</div>`;
+    return `<div class="sv-tstatus">${address}<span>${ico("shield-check", "xs")}${tr`clé d'hôte ${h(sshTypeWords(k?.algorithm ?? "").toUpperCase())} vérifiée`}</span>${size ? `<span>${size}</span>` : ""}
+      <span>${tr`session depuis ${h(hhmm(t.readyAt))}`}</span><span>${ico("history", "xs")}${h(kept)}</span>${this.chatOn(t) && t.readAt && !t.mika?.cut ? chatView.readMarkup(t.readAt) : ""}</div>`;
   }
 
   private lineMarkup(l: PanelLine & { seen: number }): string {
-    const tag = !l.done ? '<span class="tag accent">en cours</span>'
+    const tag = !l.done ? `<span class="tag accent">${tr`en cours`}</span>`
       : `<span class="tag ${l.exit_status ? "danger" : "ok"}">${l.exit_status ?? 0}</span>`;
-    const thirty = l.grant === "trente" ? '<span class="tag mika" title="Pendant les 30 min accordées">30 min</span>' : "";
+    const thirty = l.grant === "trente" ? `<span class="tag mika" title="${tr`Pendant les 30 min accordées`}">${tr`30 min`}</span>` : "";
     return `<div class="sv-mc"><div class="sv-mc-h"><time>${h(hhmm(l.seen))}</time><code class="ellipsis">${h(l.text)}</code>${thirty}${tag}</div>
       ${l.output ? `<pre class="sv-mc-out">${h(l.output)}</pre>` : ""}</div>`;
   }
@@ -1027,19 +1028,19 @@ export class Terminals {
     if (chatView.isTyped(a)) return chatView.typedCard(t, a);
     const sensitive = a.capability === "bastion.sensitive";
     const busy = t.deciding.has(a.id);
-    const exp = a.expires ? `<span class="ap-exp">expire ${h(remaining(a.expires, Date.now()))}</span>` : "";
+    const exp = a.expires ? `<span class="ap-exp">${tr`expire ${h(remaining(a.expires, Date.now()))}`}</span>` : "";
     const buttons = a.mine
-      ? `<div class="sv-ap-btns"><button class="btn sm" type="button" data-sv-accord="refuse" data-sv-accord-id="${a.id}" data-sv-tab="${t.id}"${busy ? " disabled" : ""}>Refuser</button>${a.choices.includes("trente")
-        ? `<button class="btn sm" type="button" data-sv-accord="trente" data-sv-accord-id="${a.id}" data-sv-tab="${t.id}"${busy ? " disabled" : ""}>${ico("clock", "sm")}Accorder 30 min</button>` : ""}<button class="btn sm primary" type="button" data-sv-accord="accept" data-sv-accord-id="${a.id}" data-sv-tab="${t.id}"${busy ? " disabled" : ""}>${ico("check", "sm")}Accorder</button></div>`
-      : `<p class="small muted">C'est la propriétaire ou le propriétaire de la machine qui décide.</p>`;
+      ? `<div class="sv-ap-btns"><button class="btn sm" type="button" data-sv-accord="refuse" data-sv-accord-id="${a.id}" data-sv-tab="${t.id}"${busy ? " disabled" : ""}>${tr`Refuser`}</button>${a.choices.includes("trente")
+        ? `<button class="btn sm" type="button" data-sv-accord="trente" data-sv-accord-id="${a.id}" data-sv-tab="${t.id}"${busy ? " disabled" : ""}>${ico("clock", "sm")}${tr`Accorder 30 min`}</button>` : ""}<button class="btn sm primary" type="button" data-sv-accord="accept" data-sv-accord-id="${a.id}" data-sv-tab="${t.id}"${busy ? " disabled" : ""}>${ico("check", "sm")}${tr`Accorder`}</button></div>`
+      : `<p class="small muted">${tr`C'est la propriétaire ou le propriétaire de la machine qui décide.`}</p>`;
     const help = sensitive
-      ? "C'est une commande sensible : elle passe toujours par une carte, même quand Mika est « Seule » et même pendant 30 min accordées."
-      : `La commande part sur son canal, à côté de ton shell : elle ne tape pas dans ton terminal.${a.choices.includes("trente") ? ` « Accorder 30 min » laisse passer ses commandes sur ${h(a.machine.name)} pendant 30 min, sauf les commandes sensibles.` : ""}`;
+      ? tr("C'est une commande sensible : elle passe toujours par une carte, même quand Mika est « Seule » et même pendant 30 min accordées.")
+      : tr`La commande part sur son canal, à côté de ton shell : elle ne tape pas dans ton terminal.${a.choices.includes("trente") ? tr` « Accorder 30 min » laisse passer ses commandes sur ${h(a.machine.name)} pendant 30 min, sauf les commandes sensibles.` : ""}`;
     return `<div class="approval sv-ap"><div class="ap-line">${ico("shield")}<div class="ap-main"><b>${h(accordVerb(a.op))}</b><code class="sv-ap-cmd">${h(accordCommand(a.text))}</code>
-        <span class="ap-meta">sur ${h(t.key)} · ${sensitive ? "commande sensible · " : ""}${exp}</span></div></div>
+        <span class="ap-meta">${tr`sur ${h(t.key)} · ${sensitive ? tr("commande sensible · ") : ""}${exp}`}</span></div></div>
       ${buttons}
-      <details class="ap-more"><summary>${ico("chev-right", "xs")}Ce que ça fait</summary>
-        <pre class="ap-raw">${h(a.text)}</pre><p class="ap-help">${help} La même carte est dans le chat : y répondre suffit.</p></details></div>`;
+      <details class="ap-more"><summary>${ico("chev-right", "xs")}${tr`Ce que ça fait`}</summary>
+        <pre class="ap-raw">${h(a.text)}</pre><p class="ap-help">${tr`${help} La même carte est dans le chat : y répondre suffit.`}</p></details></div>`;
   }
 
   panelMarkup(t: Tab): string {
@@ -1048,30 +1049,30 @@ export class Terminals {
     const level = t.mika ? levelOf(t.mika.level) : t.levelHint ? levelOf(t.levelHint) : null;
     const active = t.herActive();
     if (!this.panelOpen) {
-      return `<aside class="sv-mpanel replie"><button class="sv-mp-rail" type="button" data-sv-panel title="Ouvrir le panneau de Mika">${mikaAvatar("sm", active ? "on" : undefined)}${t.accords.length ? `<b class="badge mika">${t.accords.length}</b>` : ""}<span>Mika</span>${ico("chev-left", "xs")}</button></aside>`;
+      return `<aside class="sv-mpanel replie"><button class="sv-mp-rail" type="button" data-sv-panel title="${tr`Ouvrir le panneau de Mika`}">${mikaAvatar("sm", active ? "on" : undefined)}${t.accords.length ? `<b class="badge mika">${t.accords.length}</b>` : ""}<span>${tr`Mika`}</span>${ico("chev-left", "xs")}</button></aside>`;
     }
     const lines = [...t.panel.values()].map((l) => this.lineMarkup(l)).join("");
     let body: string;
     if (t.phase === "fermee" || t.phase === "echec") {
-      body = `<div class="sv-mp-vide">${ico("history")}<b>${t.phase === "fermee" ? "Session fermée" : "Pas de session"}</b><p>${t.phase === "fermee" ? "Ce que Mika y a fait en passant par elle est dans son enregistrement, avec le reste." : "La connexion n'a pas abouti : Mika n'a rien pu faire par elle."}</p></div>${lines}`;
+      body = `<div class="sv-mp-vide">${ico("history")}<b>${t.phase === "fermee" ? tr("Session fermée") : tr("Pas de session")}</b><p>${t.phase === "fermee" ? tr("Ce que Mika y a fait en passant par elle est dans son enregistrement, avec le reste.") : tr("La connexion n'a pas abouti : Mika n'a rien pu faire par elle.")}</p></div>${lines}`;
     } else if (!t.mika || t.phase !== "ouverte") {
-      body = `<div class="sv-mp-vide">${ico("terminal")}<b>Pas encore de session</b><p>Une fois la session ouverte, ce que Mika fait sur cette machine en passant par elle s'affichera ici.</p></div>${lines}`;
+      body = `<div class="sv-mp-vide">${ico("terminal")}<b>${tr`Pas encore de session`}</b><p>${tr`Une fois la session ouverte, ce que Mika fait sur cette machine en passant par elle s'affichera ici.`}</p></div>${lines}`;
     } else if (!connects(t.mika.level)) {
-      body = `<div class="sv-mp-vide">${ico("eye")}<b>Elle ne travaille pas sur cette machine</b><p>Son niveau ici est « ${h(t.mika.level_label || level?.label || "")} ». ${h(level?.says ?? "")}</p><a class="btn sm" href="${machineHash(t.machine, "acces")}">${ico("sliders", "sm")}Son niveau</a></div>`;
+      body = `<div class="sv-mp-vide">${ico("eye")}<b>${tr`Elle ne travaille pas sur cette machine`}</b><p>${tr`Son niveau ici est « ${h(t.mika.level_label || level?.label || "")} ». ${h(level?.says ?? "")}`}</p><a class="btn sm" href="${machineHash(t.machine, "acces")}">${ico("sliders", "sm")}${tr`Son niveau`}</a></div>`;
     } else if (t.mika.cut) {
-      body = `${lines}<div class="sv-mp-coupee">${ico("sv-ciseaux")}<div><b>Coupée</b><p>Elle n'a plus ta session : ce qu'elle attendait par là est refusé, elle le saura dans le chat.</p></div><button class="btn sm" type="button" data-sv-mika-back="${t.id}">Lui rendre ta session</button></div>`;
+      body = `${lines}<div class="sv-mp-coupee">${ico("sv-ciseaux")}<div><b>${tr`Coupée`}</b><p>${tr`Elle n'a plus ta session : ce qu'elle attendait par là est refusé, elle le saura dans le chat.`}</p></div><button class="btn sm" type="button" data-sv-mika-back="${t.id}">${tr`Lui rendre ta session`}</button></div>`;
     } else if (!lines && !t.accords.length) {
-      body = `<div class="sv-mp-vide">${ico("terminal")}<b>Rien pour l'instant</b><p>Son niveau ici est « ${h(t.mika.level_label || level?.label || "")} ». Si elle travaille sur ${h(t.key)} pendant que ce terminal est ouvert, elle passera par ta session, sur son propre canal : ses commandes et leurs sorties s'afficheront ici.</p></div>`;
+      body = `<div class="sv-mp-vide">${ico("terminal")}<b>${tr`Rien pour l'instant`}</b><p>${tr`Son niveau ici est « ${h(t.mika.level_label || level?.label || "")} ». Si elle travaille sur ${h(t.key)} pendant que ce terminal est ouvert, elle passera par ta session, sur son propre canal : ses commandes et leurs sorties s'afficheront ici.`}</p></div>`;
     } else {
       body = `${lines}${t.accords.map((a) => this.accordMarkup(t, a)).join("")}`;
     }
-    const sub = t.mika?.cut ? "coupée de ta session" : active ? "rebond sur ta session · son canal, à côté de ton shell" : `sur ${h(t.key)} : ${h(t.mika?.level_label || level?.label || "…")}`;
+    const sub = t.mika?.cut ? tr("coupée de ta session") : active ? tr("rebond sur ta session · son canal, à côté de ton shell") : tr`sur ${h(t.key)} : ${h(t.mika?.level_label || level?.label || "…")}`;
     const foot = t.phase === "ouverte" && t.mika && connects(t.mika.level) && !t.mika.cut
-      ? `<div class="sv-mp-foot"><button class="btn sm danger" type="button" data-sv-mika-cut="${t.id}">${ico("sv-ciseaux", "sm")}Couper Mika</button><span class="small muted">Elle perd ta session tout de suite ; son rebond tombe aussi quand tu fermes ce terminal.</span></div>`
+      ? `<div class="sv-mp-foot"><button class="btn sm danger" type="button" data-sv-mika-cut="${t.id}">${ico("sv-ciseaux", "sm")}${tr`Couper Mika`}</button><span class="small muted">${tr`Elle perd ta session tout de suite ; son rebond tombe aussi quand tu fermes ce terminal.`}</span></div>`
       : "";
-    return `<aside class="sv-mpanel"><div class="sv-mp-head">${mikaAvatar("sm", active ? "on" : undefined)}<div class="grow"><b>Mika</b><small>${sub}</small></div>
-        <button class="btn icon ghost sm" type="button" data-sv-panel title="Replier">${ico("chev-right", "sm")}</button></div>
-      <div class="sv-mp-scroll" data-sv-mp-scroll>${t.mika ? `<p class="sv-mp-niv">Niveau sur ${h(t.key)} : <span class="sv-lvl n-${h(t.mika.level)}">${ico(level?.icon ?? "eye", "xs")}${h(t.mika.level_label || level?.label || "")}</span> · <a href="${machineHash(t.machine, "acces")}">Voir</a></p>` : ""}${body}</div>
+    return `<aside class="sv-mpanel"><div class="sv-mp-head">${mikaAvatar("sm", active ? "on" : undefined)}<div class="grow"><b>${tr`Mika`}</b><small>${sub}</small></div>
+        <button class="btn icon ghost sm" type="button" data-sv-panel title="${tr`Replier`}">${ico("chev-right", "sm")}</button></div>
+      <div class="sv-mp-scroll" data-sv-mp-scroll>${t.mika ? `<p class="sv-mp-niv">${tr`Niveau sur ${h(t.key)} :`} <span class="sv-lvl n-${h(t.mika.level)}">${ico(level?.icon ?? "eye", "xs")}${h(t.mika.level_label || level?.label || "")}</span> · <a href="${machineHash(t.machine, "acces")}">${tr`Voir`}</a></p>` : ""}${body}</div>
       ${foot}</aside>`;
   }
 
@@ -1116,8 +1117,8 @@ export class Terminals {
       const t = this.tabOf(b.dataset.svHostkeyOk);
       if (!t?.hostKey) return;
       t.send({ type: "host_key", machine: t.machine, fingerprint: t.hostKey.fingerprint });
-      t.screen?.term.write(sysLine("Clé d'hôte confirmée par toi : gardée pour les prochaines connexions."));
-      toast("Clé d'hôte confirmée et gardée : les prochaines connexions la vérifient", { ico: "shield-check", duration: 3600 });
+      t.screen?.term.write(sysLine(tr("Clé d'hôte confirmée par toi : gardée pour les prochaines connexions.")));
+      toast(tr("Clé d'hôte confirmée et gardée : les prochaines connexions la vérifient"), { ico: "shield-check", duration: 3600 });
       t.phase = "attente";
       this.paint();
       this.host.touched();
@@ -1134,7 +1135,7 @@ export class Terminals {
       const t = this.tabOf(b.dataset.svMikaBack);
       if (!t) return;
       t.send({ type: "mika", cut: false });
-      toast("Elle peut de nouveau passer par ta session", { mika: true });
+      toast(tr("Elle peut de nouveau passer par ta session"), { mika: true });
     });
     on(section, "[data-sv-accord]", "click", (_e, b) => {
       const t = this.tabOf(b.dataset.svTab);
@@ -1164,7 +1165,7 @@ export class Terminals {
       const t = this.tabOf(b.dataset.svcRendre);
       if (!t) return;
       t.send({ type: "mika", cut: false });
-      toast("Elle lit de nouveau ton écran et tape dans ton shell, en « Un par un » : chaque commande attend ta carte.", { mika: true, duration: 3600 });
+      toast(tr("Elle lit de nouveau ton écran et tape dans ton shell, en « Un par un » : chaque commande attend ta carte."), { mika: true, duration: 3600 });
     });
     on(section, "[data-svc-mode]", "click", (_e, b) => {
       const t = this.tabOf(b.dataset.svcMode);
@@ -1172,15 +1173,15 @@ export class Terminals {
       const trust = !chatView.trustOn(t);
       t.send({ type: "trust", on: trust });
       toast(trust
-        ? "Tout accepter : ses commandes partent dans ton shell sans carte, sauf les commandes sensibles. Pour cette session."
-        : "Un par un : chaque commande attend ta carte.", { ico: trust ? "bolt" : "shield", duration: 3600 });
+        ? tr("Tout accepter : ses commandes partent dans ton shell sans carte, sauf les commandes sensibles. Pour cette session.")
+        : tr("Un par un : chaque commande attend ta carte."), { ico: trust ? "bolt" : "shield", duration: 3600 });
     });
     on(section, "[data-svc-annuler]", "click", (_e, b) => {
       const t = this.tabOf(b.dataset.svcAnnuler);
       const proposal = Number(b.dataset.svcProposal);
       if (!t || !proposal) return;
       t.send({ type: "cancel_typing", proposal });
-      toast("Sa commande est retirée : rien n'est tapé, elle le saura.", { ico: "x" });
+      toast(tr("Sa commande est retirée : rien n'est tapé, elle le saura."), { ico: "x" });
     });
     on(section, "[data-svc-ctrlc]", "click", (_e, b) => {
       const t = this.tabOf(b.dataset.svcCtrlc);
@@ -1260,12 +1261,12 @@ export class Terminals {
   private async closeTab(t: Tab): Promise<void> {
     if (t.phase === "ouverte") {
       const ok = await confirmModal({
-        title: `Fermer la session sur ${t.key}`,
-        text: `La session se ferme et son enregistrement s'arrête.${t.herActive() ? " Mika, qui y passe, perd son canal avec elle : ce qu'elle attendait par là est refusé." : ""}`,
-        ok: "Fermer", danger: true,
+        title: tr`Fermer la session sur ${t.key}`,
+        text: tr`La session se ferme et son enregistrement s'arrête.${t.herActive() ? tr(" Mika, qui y passe, perd son canal avec elle : ce qu'elle attendait par là est refusé.") : ""}`,
+        ok: tr("Fermer"), danger: true,
       });
       if (!ok) return;
-      toast(`Session fermée · ${durationWords(Date.now() - t.readyAt)} · enregistrée`, { ico: "history" });
+      toast(tr`Session fermée · ${durationWords(Date.now() - t.readyAt)} · enregistrée`, { ico: "history" });
     }
     const at = this.tabs.indexOf(t);
     this.tabs.splice(at, 1);
@@ -1293,15 +1294,15 @@ export class Terminals {
 
   private async cut(t: Tab): Promise<void> {
     const ok = await confirmModal({
-      title: "Couper Mika",
+      title: tr("Couper Mika"),
       text: this.chatOn(t)
-        ? "Elle ne lit plus ton écran et ne tape plus rien dans ton shell tant que ce terminal est ouvert ; sa commande en attente est retirée. Le fil reste : vous pouvez continuer à parler. Ce qu'elle a déjà tapé reste dans l'enregistrement."
-        : `Elle perd ta session sur ${t.key} tout de suite : ce qu'elle attendait par là est refusé, et elle ne pourra plus y passer tant que ce terminal est ouvert. Ce qu'elle a déjà fait reste dans l'enregistrement.`,
-      ok: "Couper Mika", danger: true,
+        ? tr("Elle ne lit plus ton écran et ne tape plus rien dans ton shell tant que ce terminal est ouvert ; sa commande en attente est retirée. Le fil reste : vous pouvez continuer à parler. Ce qu'elle a déjà tapé reste dans l'enregistrement.")
+        : tr`Elle perd ta session sur ${t.key} tout de suite : ce qu'elle attendait par là est refusé, et elle ne pourra plus y passer tant que ce terminal est ouvert. Ce qu'elle a déjà fait reste dans l'enregistrement.`,
+      ok: tr("Couper Mika"), danger: true,
     });
     if (!ok) return;
     t.send({ type: "mika", cut: true });
-    toast("Mika coupée de ta session", { ico: "x" });
+    toast(tr("Mika coupée de ta session"), { ico: "x" });
   }
 
   private async decide(t: Tab, a: Accord, decision: AccordDecision): Promise<void> {
@@ -1314,11 +1315,11 @@ export class Terminals {
       const thread = typed && decision === "refuse" ? this.threadOf(t) : null;
       if (thread) this.host.chat?.noteRefusal(thread, Date.now());
       toast(typed
-        ? decision === "refuse" ? "Refusé : rien n'est tapé" : "Elle la tape à ton invite : regarde ton terminal"
+        ? decision === "refuse" ? tr("Refusé : rien n'est tapé") : tr("Elle la tape à ton invite : regarde ton terminal")
         : {
-          accept: "Accordé : la commande part sur son canal",
-          trente: `Accordé pour 30 min sur ${a.machine.name}, jusqu'à ${hhmm(Date.now() + 30 * 60_000)} (sauf les commandes sensibles)`,
-          refuse: "Refusé : rien n'est parti",
+          accept: tr("Accordé : la commande part sur son canal"),
+          trente: tr`Accordé pour 30 min sur ${a.machine.name}, jusqu'à ${hhmm(Date.now() + 30 * 60_000)} (sauf les commandes sensibles)`,
+          refuse: tr("Refusé : rien n'est parti"),
         }[decision], { ico: decision === "refuse" ? "x" : typed ? "terminal" : "check", mika: decision !== "refuse" });
       this.host.touched();
     } catch (err) {
@@ -1330,9 +1331,9 @@ export class Terminals {
 
   private newMenu(anchor: HTMLElement): void {
     const list = this.host.connectable();
-    const items: MenuItem[] = [{ header: "Ouvrir un terminal" },
+    const items: MenuItem[] = [{ header: tr("Ouvrir un terminal") },
       ...list.map((m): MenuItem => ({ label: `${m.name} · ${m.key}`, icon: m.pending ? "alert" : "server", action: () => void this.connect(m.id, { fresh: true }) }))];
-    if (list.length === 0) items.push({ html: '<p class="sv-inj-aide">Aucune machine où tu peux te connecter.</p>' });
+    if (list.length === 0) items.push({ html: `<p class="sv-inj-aide">${tr`Aucune machine où tu peux te connecter.`}</p>` });
     openMenu(anchor, items, { align: "left" });
   }
 
@@ -1340,12 +1341,12 @@ export class Terminals {
     const m = await this.host.machine(t.machine);
     if (!m || !anchor.isConnected) return;
     const usable = m.accounts.filter((a) => a.usable);
-    openMenu(anchor, [{ header: "Ouvrir avec le compte" }, ...usable.map((a): MenuItem => ({
-      label: `${a.user}${a.people_only ? " · réservé aux personnes" : ""}`, icon: a.entry.kind === "ssh" ? "key" : "lock",
+    openMenu(anchor, [{ header: tr("Ouvrir avec le compte") }, ...usable.map((a): MenuItem => ({
+      label: `${a.user}${a.people_only ? tr(" · réservé aux personnes") : ""}`, icon: a.entry.kind === "ssh" ? "key" : "lock",
       checked: a.id === t.account,
       action: () => {
         if (a.id === t.account) return;
-        toast(`Une autre session s'ouvre, en ${a.user} ; celle-ci reste ouverte.`, { ico: "user" });
+        toast(tr`Une autre session s'ouvre, en ${a.user} ; celle-ci reste ouverte.`, { ico: "user" });
         void this.connect(t.machine, { fresh: true, account: a.id });
       },
     }))]);
@@ -1354,15 +1355,15 @@ export class Terminals {
   /** Injecter : les entrées du coffre qu'on peut taper dans la session. La valeur ne passe jamais par le navigateur. */
   injectMenu(t: Tab, anchor: HTMLElement): void {
     const list = t.entries ?? [];
-    const item = (e: InjectEntry) => ({ html: `<button class="mi sv-inj-mi" type="button" data-inj="${e.id}" data-inj-q="${h(`${e.name} ${e.login} ${e.owner}`.toLowerCase())}">${ico(e.kind === "cle" ? "key" : "lock")}<span class="sv-inj-n"><b>${h(e.name)}</b><small>${h([e.kind_label, e.login, e.mine ? "" : `de ${e.owner}`].filter(Boolean).join(" · "))}</small></span></button>` });
+    const item = (e: InjectEntry) => ({ html: `<button class="mi sv-inj-mi" type="button" data-inj="${e.id}" data-inj-q="${h(`${e.name} ${e.login} ${e.owner}`.toLowerCase())}">${ico(e.kind === "cle" ? "key" : "lock")}<span class="sv-inj-n"><b>${h(e.name)}</b><small>${h([e.kind_label, e.login, e.mine ? "" : tr`de ${e.owner}`].filter(Boolean).join(" · "))}</small></span></button>` });
     const mine = list.filter((e) => e.mine);
     const theirs = list.filter((e) => !e.mine);
     const menu = openMenu(anchor, [
-      { html: '<p class="sv-inj-aide">Le serveur tape la valeur dans la session. Ton navigateur ne la reçoit pas ; l\'enregistrement note seulement le nom de l\'entrée.</p>' },
-      ...(mine.length ? [{ header: "Ton coffre" } as MenuItem, ...mine.map(item)] : []),
-      ...(theirs.length ? [{ header: "Partagées avec toi" } as MenuItem, ...theirs.map(item)] : []),
-      ...(list.length ? [] : [{ html: '<p class="sv-inj-aide">Aucune entrée à injecter : un identifiant ou une clé d\'API de ton coffre.</p>' }]),
-      ...(list.length > 6 ? ["sep" as const, { html: `<label class="search sv-inj-q">${ico("search", "sm")}<input type="search" placeholder="Chercher une entrée…" data-inj-search></label>` }] : []),
+      { html: `<p class="sv-inj-aide">${tr`Le serveur tape la valeur dans la session. Ton navigateur ne la reçoit pas ; l'enregistrement note seulement le nom de l'entrée.`}</p>` },
+      ...(mine.length ? [{ header: tr("Ton coffre") } as MenuItem, ...mine.map(item)] : []),
+      ...(theirs.length ? [{ header: tr("Partagées avec toi") } as MenuItem, ...theirs.map(item)] : []),
+      ...(list.length ? [] : [{ html: `<p class="sv-inj-aide">${tr`Aucune entrée à injecter : un identifiant ou une clé d'API de ton coffre.`}</p>` }]),
+      ...(list.length > 6 ? ["sep" as const, { html: `<label class="search sv-inj-q">${ico("search", "sm")}<input type="search" placeholder="${tr`Chercher une entrée…`}" data-inj-search></label>` }] : []),
     ]);
     on(menu, "[data-inj]", "click", (_e, b) => {
       closeMenu();
@@ -1391,6 +1392,6 @@ export class Terminals {
   /** Copier l'empreinte vue (le bandeau de la clé d'hôte). */
   static async copy(text: string, what: string): Promise<void> {
     const ok = await copyText(text);
-    toast(ok ? `Copié : ${what}` : "Le navigateur n'a pas permis de copier.", { ico: ok ? "copy" : "alert" });
+    toast(ok ? tr`Copié : ${what}` : tr("Le navigateur n'a pas permis de copier."), { ico: ok ? "copy" : "alert" });
   }
 }

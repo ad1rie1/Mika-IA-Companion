@@ -8,6 +8,7 @@
  * Le direct (ADR 0308, `protocole-moi.md` § 2 bis) : `settings` (tes boîtes, tes comptes Teams, tes services, tes
  * droits) relit ce qu'il montre ; l'écran au second plan, ou l'onglet caché, se relit à son retour.
  */
+import { tr } from "../../lang/tr";
 import { apiUrl } from "../../api/moi";
 import type { Rights } from "../../api/rights";
 import { $, h, on } from "../../shell/dom";
@@ -48,8 +49,8 @@ const CONSOLE_PAGE = /^\/admin\/[\w\-/]*(\?[\w=%.\-&]*)?$/;
 
 class OutilsScreen {
   private readonly tabs: ScreenTab[] = [
-    { id: "droits", title: "Tes droits" },
-    { id: "services", title: "Services" },
+    { id: "droits", title: tr("Tes droits") },
+    { id: "services", title: tr("Services") },
   ];
   private body: HTMLElement | null = null;
   private ctx: ScreenContext | null = null;
@@ -75,7 +76,7 @@ class OutilsScreen {
   def(): ScreenDef {
     return {
       id: ID,
-      title: "Outils",
+      title: tr("Outils"),
       icon: "tools",
       tabs: this.tabs,
       defaultTab: "droits",
@@ -122,12 +123,12 @@ class OutilsScreen {
   private ownership(): Ownership {
     const words = new Map<string, string>();
     for (const b of store.boxes.value?.boxes ?? []) {
-      words.set(`mail:${b.key}`, b.level === "proprietaire" ? "à toi" : `partagée avec toi par ${b.owner_name || "quelqu'un"} (${shareWords(b.level).toLowerCase()})`);
+      words.set(`mail:${b.key}`, b.level === "proprietaire" ? tr("à toi") : tr`partagée avec toi par ${b.owner_name || tr("quelqu'un")} (${shareWords(b.level).toLowerCase()})`);
     }
     for (const a of store.teamsAccounts.value?.accounts ?? []) {
-      words.set(`teams:${a.key}`, a.level === "proprietaire" ? "à toi" : `partagé avec toi par ${a.owner_name || "quelqu'un"} (${shareWords(a.level).toLowerCase()})`);
+      words.set(`teams:${a.key}`, a.level === "proprietaire" ? tr("à toi") : tr`partagé avec toi par ${a.owner_name || tr("quelqu'un")} (${shareWords(a.level).toLowerCase()})`);
     }
-    for (const s of store.services.value?.items ?? []) words.set(`mcp:${s.name}`, "ton service");
+    for (const s of store.services.value?.items ?? []) words.set(`mcp:${s.name}`, tr("ton service"));
     for (const r of store.services.value?.received ?? []) words.set(`mcp:${r.name}`, receivedWords(r));
     return { words };
   }
@@ -164,7 +165,7 @@ class OutilsScreen {
   private paintBody(body: HTMLElement, ctx: ScreenContext): void {
     const rights = store.rights.value;
     if (!rights) {
-      body.innerHTML = store.rights.error ? errorBlock(store.rights.error, "Impossible de lire tes droits") : loadingBlock();
+      body.innerHTML = store.rights.error ? errorBlock(store.rights.error, tr("Impossible de lire tes droits")) : loadingBlock();
       return;
     }
     body.innerHTML = ctx.tab === "services" ? this.servicesMarkup() : this.rightsMarkup(rights, ctx.item);
@@ -185,13 +186,13 @@ class OutilsScreen {
     return `<div class="split mx-split"><aside class="pane">${nav}</aside>
       <section class="pane"><div class="pane-scroll mx-main" data-mx-main>
         <div class="mx-picks">${pick}${canalPickMarkup(rights.canals, this.canal)}</div>
-        <div class="mx-top"><p class="lede">Ce que Mika peut faire pour toi, ressource par ressource : chaque case est la décision même de ses règles, pour toi, selon par où tu lui parles et quand. Clique une case pour savoir pourquoi. Tes accords se décident dans le chat ; ce qu'elle prépare se relit dans <a href="#teams/brouillons">Teams</a> et dans <a href="#mail/messages">Mail</a>.</p>
+        <div class="mx-top"><p class="lede">${tr`Ce que Mika peut faire pour toi, ressource par ressource : chaque case est la décision même de ses règles, pour toi, selon par où tu lui parles et quand. Clique une case pour savoir pourquoi. Tes accords se décident dans le chat ; ce qu'elle prépare se relit dans <a href="#teams/brouillons">Teams</a> et dans <a href="#mail/messages">Mail</a>.`}</p>
           ${legendMarkup()}</div>
         <div data-mx-tables>${tables || this.nothingFound()}</div></div></section></div>`;
   }
 
   private nothingFound(): string {
-    return `<div class="empty">${ico("search")}<b>Aucun outil</b><p>${this.query.trim() ? `Rien ne correspond à « ${h(this.query)} ».` : "Rien ici."}</p></div>`;
+    return `<div class="empty">${ico("search")}<b>${tr`Aucun outil`}</b><p>${this.query.trim() ? tr`Rien ne correspond à « ${h(this.query)} ».` : tr("Rien ici.")}</p></div>`;
   }
 
   /** Les lignes de « Services » : ceux dont elle se sert pour toi (la matrice), ceux que tu as branchés, et ceux
@@ -208,11 +209,11 @@ class OutilsScreen {
 
   private actions(ctx: ScreenContext): string {
     if (ctx.tab === "droits") {
-      return `<label class="search mx-search">${ico("search", "sm")}<input type="search" data-q placeholder="Chercher un outil…" value="${h(this.query)}" aria-label="Chercher un outil"></label>`;
+      return `<label class="search mx-search">${ico("search", "sm")}<input type="search" data-q placeholder="${tr`Chercher un outil…`}" value="${h(this.query)}" aria-label="${tr`Chercher un outil`}"></label>`;
     }
     if (ctx.tab === "services") {
       // la route d'action ouvre la fenêtre même, dans Paramètres (et l'adresse y redevient celle de l'onglet)
-      return `<a class="btn primary" href="#parametres/mcp/+brancher">${ico("plus", "sm")}<span class="lbl">Brancher un service</span></a>`;
+      return `<a class="btn primary" href="#parametres/mcp/+brancher">${ico("plus", "sm")}<span class="lbl">${tr`Brancher un service`}</span></a>`;
     }
     return "";
   }
@@ -302,8 +303,8 @@ class OutilsScreen {
       title: labelOf(found.tool),
       size: "narrow",
       body: toolDetailMarkup(found.res, found.tool, rights),
-      foot: `<span class="grow"></span><button class="btn" type="button" data-close>Fermer</button>
-        <button class="btn mika" type="button" data-demander>${ico("sparkle", "sm")}Lui demander</button>`,
+      foot: `<span class="grow"></span><button class="btn" type="button" data-close>${tr`Fermer`}</button>
+        <button class="btn mika" type="button" data-demander>${ico("sparkle", "sm")}${tr`Lui demander`}</button>`,
     });
     el.querySelector("[data-demander]")?.addEventListener("click", () => {
       closeModal(el);
@@ -319,7 +320,7 @@ class OutilsScreen {
     for (const r of this.resources()) {
       for (const t of r.tools) {
         out.push({
-          group: "Outils",
+          group: tr("Outils"),
           title: labelOf(t),
           sub: r.title,
           icon: "tools",

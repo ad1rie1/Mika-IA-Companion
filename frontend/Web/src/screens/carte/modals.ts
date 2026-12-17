@@ -4,6 +4,7 @@
  * hors de l'écran (`#modal-root`) ; ce qu'elles écrivent sur le voyage ouvert passe par les gestes de Voyages
  * (`trip.ts`), que le cadre (`index.ts`) leur donne (`ModalsHost`).
  */
+import { tr } from "../../lang/tr";
 import {
   addStop,
   changeTrip,
@@ -66,9 +67,9 @@ export class TripModals {
   /** Un voyage neuf : un titre, une date, un mode, ce qu'il évite en voiture ; `first` : son premier arrêt (« Ajouter au voyage »). */
   newTripModal(opts: { first?: Place } = {}): void {
     const el = openModal({
-      title: "Nouveau voyage",
+      title: tr("Nouveau voyage"),
       size: "narrow",
-      body: tripFormMarkup({ edit: false, title: opts.first ? `Autour de ${opts.first.town || opts.first.name}` : "", start: "", mode: "voiture",
+      body: tripFormMarkup({ edit: false, title: opts.first ? tr`Autour de ${opts.first.town || opts.first.name}` : "", start: "", mode: "voiture",
         avoid: [], first: opts.first ?? null }),
       foot: tripFormFoot(false),
     });
@@ -83,7 +84,7 @@ export class TripModals {
       if (ok.disabled) return;
       const values = newTripValues(this.readTripForm(form, "voiture"));
       if (!values.title) {
-        error.innerHTML = `${ico("alert", "xs")}<span>Un voyage a un titre.</span>`;
+        error.innerHTML = `${ico("alert", "xs")}<span>${tr`Un voyage a un titre.`}</span>`;
         error.hidden = false;
         return;
       }
@@ -91,12 +92,12 @@ export class TripModals {
       try {
         const made = await createTrip(values, nonce);
         if (opts.first) {
-          await addStop(made.id, { name: opts.first.name.slice(0, CARTE_LIMITS.name) || "Lieu", lat: opts.first.lat, lon: opts.first.lon,
+          await addStop(made.id, { name: opts.first.name.slice(0, CARTE_LIMITS.name) || tr("Lieu"), lat: opts.first.lat, lon: opts.first.lon,
             kind: (opts.first.kind_fr || "").slice(0, CARTE_LIMITS.kind), day: 1, index: -1 }, firstNonce);
         }
         closeModal();
         this.host.trips.invalidate();
-        toast("Voyage créé.", { ico: "plus" });
+        toast(tr("Voyage créé."), { ico: "plus" });
         this.host.shell.go(`#carte/voyages/${encodeURIComponent(made.id)}`);
       } catch (err) {
         // refusé (un titre, la borne des voyages) : la prochaine fois est une autre demande
@@ -118,7 +119,7 @@ export class TripModals {
 
   editTripModal(trip: Trip): void {
     const el = openModal({
-      title: "Le voyage",
+      title: tr("Le voyage"),
       size: "narrow",
       body: tripFormMarkup({ edit: true, title: trip.title, start: trip.start, mode: trip.mode, avoid: trip.avoid }),
       foot: tripFormFoot(true),
@@ -135,7 +136,7 @@ export class TripModals {
     okButton.addEventListener("click", async () => {
       if (okButton.disabled) return;
       const said = this.readTripForm(form, trip.mode);
-      if (!said.title.trim()) return say("Un voyage a un titre.");
+      if (!said.title.trim()) return say(tr("Un voyage a un titre."));
       // ce qui a changé ; ce qu'il évite ne part qu'en voiture (un voyage qui la quitte ne l'envoie plus)
       const values = tripChanges(trip, said);
       if (!Object.keys(values).length) {
@@ -148,7 +149,7 @@ export class TripModals {
       okButton.disabled = false;
       if (ok) {
         closeModal();
-        toast("Voyage modifié.", { ico: "check" });
+        toast(tr("Voyage modifié."), { ico: "check" });
         return;
       }
       if (refused(err)) nonce = newNonce();
@@ -156,12 +157,12 @@ export class TripModals {
     });
     el.querySelector("[data-delete]")?.addEventListener("click", async () => {
       closeModal();
-      const yes = await confirmModal({ title: "Supprimer ce voyage ?", text: `« ${trip.title} » et tous ses arrêts disparaissent. Mika ne s'en souviendra plus comme d'un voyage à faire.`, ok: "Supprimer", danger: true });
+      const yes = await confirmModal({ title: tr("Supprimer ce voyage ?"), text: tr`« ${trip.title} » et tous ses arrêts disparaissent. Mika ne s'en souviendra plus comme d'un voyage à faire.`, ok: tr("Supprimer"), danger: true });
       if (!yes) return;
       try {
         await removeTrip(trip.id, newNonce());
         this.host.invalidateTrip(trip.id);
-        toast("Voyage supprimé.", { ico: "trash" });
+        toast(tr("Voyage supprimé."), { ico: "trash" });
         this.host.shell.go("#carte/voyages");
       } catch (err) {
         toastFailure(err);
@@ -175,12 +176,12 @@ export class TripModals {
     const trip = this.host.shownTrip();
     if (!id || !trip) return;
     const el = openModal({
-      title: `Ajouter un arrêt · jour ${day}`,
+      title: tr`Ajouter un arrêt · jour ${day}`,
       body: `<div class="stack add-stop-modal">
-        <label class="search-field">${ico("search", "sm")}<input type="search" data-stop-q maxlength="200" placeholder="Un lieu, une adresse…" aria-label="Chercher un lieu ou une adresse" autocomplete="off"></label>
+        <label class="search-field">${ico("search", "sm")}<input type="search" data-stop-q maxlength="200" placeholder="${tr`Un lieu, une adresse…`}" aria-label="${tr`Chercher un lieu ou une adresse`}" autocomplete="off"></label>
         <div class="add-stop-list" data-stop-list></div>
-        <label class="field"><span>Une note <span class="muted">(facultatif)</span></span><input data-stop-note maxlength="${CARTE_LIMITS.note}" placeholder="Réserver avant le 15, arriver avant 17 h…"></label></div>`,
-      foot: `<span class="grow"></span><button class="btn" type="button" data-close>Fermer</button>`,
+        <label class="field"><span>${tr`Une note`} <span class="muted">${tr`(facultatif)`}</span></span><input data-stop-note maxlength="${CARTE_LIMITS.note}" placeholder="${tr`Réserver avant le 15, arriver avant 17 h…`}"></label></div>`,
+      foot: `<span class="grow"></span><button class="btn" type="button" data-close>${tr`Fermer`}</button>`,
     });
     const input = el.querySelector<HTMLInputElement>("[data-stop-q]")!;
     const list = el.querySelector<HTMLElement>("[data-stop-list]")!;
@@ -205,7 +206,7 @@ export class TripModals {
     const paintList = () => {
       const off = sending ? " disabled" : "";
       const mine = here && !input.value.trim()
-        ? `<button class="li place" type="button" data-stop-here${off}>${ico("pin", "sm")}<span class="li-main"><span class="li-title">Ma position</span><span class="li-snip">${h(here.label || "ta dernière position")}</span></span></button>` : "";
+        ? `<button class="li place" type="button" data-stop-here${off}>${ico("pin", "sm")}<span class="li-main"><span class="li-title">${tr`Ma position`}</span><span class="li-snip">${h(here.label || tr("ta dernière position"))}</span></span></button>` : "";
       list.innerHTML = mine + (message ? `<p class="small muted">${h(message)}</p>` : "") + found
         .map((p, i) => `<button class="li place" type="button" data-stop-pick="${i}"${off}>${ico("search", "sm")}<span class="li-main"><span class="li-title">${h(p.name)}</span><span class="li-snip">${h(placeWhat(p))}</span></span></button>`)
         .join("");
@@ -231,18 +232,18 @@ export class TripModals {
       const known = wanted ? this.host.addressBook.peek(q) : null;
       found = [...(known ?? []).slice(0, ADDRESSES_SUGGESTED), ...places];
       const waiting = wanted && !known;
-      message = placesError || (!found.length && !waiting ? "Rien de tel." : "");
+      message = placesError || (!found.length && !waiting ? tr("Rien de tel.") : "");
       paintList();
       if (!waiting) return;
       addrTimer = window.setTimeout(async () => {
         let addrError = "";
         const got = await this.host.addressBook.lookup(q).catch((err: unknown) => {
-          addrError = `Adresses : ${failureText(err)}`;
+          addrError = tr`Adresses : ${failureText(err)}`;
           return [] as Place[];
         });
         if (mine !== seq) return;
         found = [...got.slice(0, ADDRESSES_SUGGESTED), ...places];
-        message = [placesError, addrError].filter(Boolean).join(" ") || (!found.length ? "Rien de tel." : "");
+        message = [placesError, addrError].filter(Boolean).join(" ") || (!found.length ? tr("Rien de tel.") : "");
         paintList();
       }, Math.max(0, typedAt + ADDRESS_WAIT_MS - Date.now()));
     };
@@ -274,7 +275,7 @@ export class TripModals {
       if (p) void choose(p);
     });
     on(list, "[data-stop-here]", "click", () => {
-      if (here) void choose({ id: "", name: here.label || "Ma position", kind: "", kind_fr: "Ta position", category: "", lat: here.lat, lon: here.lon, town: "", distance_m: null, along_m: null });
+      if (here) void choose({ id: "", name: here.label || tr("Ma position"), kind: "", kind_fr: tr("Ta position"), category: "", lat: here.lat, lon: here.lon, town: "", distance_m: null, along_m: null });
     });
     paintList();
   }

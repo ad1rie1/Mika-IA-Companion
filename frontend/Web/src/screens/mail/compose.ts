@@ -7,6 +7,7 @@
  * demande d'abord ; fermée pendant l'envoi, elle revient si l'envoi est refusé ; la page qu'on quitte prévient
  * (`unsentWriting`). Une fenêtre a sa clé d'envoi, gardée tant qu'on ne sait pas si le mail est parti.
  */
+import { tr } from "../../lang/tr";
 import type { Person } from "../../api/mail";
 import { bindCounts, canCorrect, correctButton, correctField } from "../../shared/compose";
 import { confirmModal } from "../../shared/kit";
@@ -146,7 +147,7 @@ export function openCompose(opts: ComposeOptions): HTMLElement {
     title: opts.title,
     size: "wide",
     body: composeForm(opts),
-    foot: `${correctButton("data-corriger", canCorrect())}<span class="grow"></span><button class="btn" type="button" data-close>Annuler</button>
+    foot: `${correctButton("data-corriger", canCorrect())}<span class="grow"></span><button class="btn" type="button" data-close>${tr`Annuler`}</button>
       <button class="btn primary" type="button" data-envoyer-mail>${ico(opts.kind === "edit" ? "check" : "send", "sm")}${h(opts.submitLabel)}</button>`,
     // pendant l'envoi, elle se ferme : l'envoi va au bout, et revient s'il est refusé
     closing: () => {
@@ -170,7 +171,7 @@ export function openCompose(opts: ComposeOptions): HTMLElement {
   /** Fermer ce qui est écrit : mise de côté le temps de la question, la fenêtre revient telle quelle si l'on continue. */
   const askLeave = async () => {
     scrim.remove();
-    const leave = await confirmModal({ title: "Abandonner ce message ?", text: "Ce que tu as écrit ici sera perdu.", ok: "Abandonner", danger: true });
+    const leave = await confirmModal({ title: tr("Abandonner ce message ?"), text: tr("Ce que tu as écrit ici sera perdu."), ok: tr("Abandonner"), danger: true });
     if (leave) forget();
     else if (restoreModal(scrim)) $<HTMLTextAreaElement>("[data-corps]", form!)?.focus();
     else forget();
@@ -209,12 +210,12 @@ export function openCompose(opts: ComposeOptions): HTMLElement {
     const bcc = recipientsOf(f, "bcc");
     // une entrée qui n'est pas une adresse se dit : écartée en silence, le mail partirait sans elle
     const bad = [...to.bad, ...cc.bad, ...bcc.bad];
-    if (bad.length) return say(`${notAnAddress(bad)} Corrige-la ou retire-la.`);
+    if (bad.length) return say(tr`${notAnAddress(bad)} Corrige-la ou retire-la.`);
     const subject = $<HTMLInputElement>("[data-objet]", f)!.value.trim();
     const body = $<HTMLTextAreaElement>("[data-corps]", f)!.value;
-    if (!to.people.length) return say("À qui ? Ajoute au moins un destinataire.");
-    if (!subject) return say("Il lui faut un objet.");
-    if (!body.trim() && !opts.emptyBody) return say("Le message est vide.");
+    if (!to.people.length) return say(tr("À qui ? Ajoute au moins un destinataire."));
+    if (!subject) return say(tr("Il lui faut un objet."));
+    if (!body.trim() && !opts.emptyBody) return say(tr("Le message est vide."));
     // dans les bornes de l'API, sinon rien ne part (le serveur refuserait : rien ne part coupé)
     const fits = outgoingText({ to: to.people, cc: cc.people, bcc: bcc.people, subject, body });
     if (!fits.mail) return say(fits.problem);
@@ -252,10 +253,10 @@ export function openCompose(opts: ComposeOptions): HTMLElement {
       // fermée pendant l'envoi : elle revient, avec ce qui l'a refusée ; une autre fenêtre ouverte depuis, un toast
       // la rouvre
       if (!el.isConnected && !restoreModal(scrim)) {
-        toast(`Ton message n'est pas parti : ${why}`, {
+        toast(tr`Ton message n'est pas parti : ${why}`, {
           ico: "alert",
           duration: 8000,
-          action: { label: "Le rouvrir", run: () => {
+          action: { label: tr("Le rouvrir"), run: () => {
             dismissModal();
             restoreModal(scrim);
           } },

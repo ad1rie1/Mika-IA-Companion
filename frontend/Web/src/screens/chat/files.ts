@@ -4,6 +4,7 @@
  * télécharge plus, et ce que la visionneuse lit de ses octets — un texte borné, un CSV en lignes, un PDF reconnu à son
  * en-tête ; et la tuile d'un fichier, en HTML. Rien ici ne touche au DOM ni au réseau.
  */
+import { tr } from "../../lang/tr";
 import type { FileReason, FileSort } from "../../api/chat";
 import { h } from "../../shell/dom";
 import { ico } from "../../shell/icons";
@@ -50,12 +51,12 @@ export function badgeOf(name: string, sorte: FileSort): string {
 /** Ce qu'est un fichier, en mots courts : « image JPEG », « PDF », « Markdown », « texte », « fichier XLSX ». */
 export function typeLabel(name: string, sorte: FileSort, mime?: string): string {
   const ext = extOf(name).toUpperCase();
-  if (sorte === "image") return ext ? `image ${ext === "JPG" ? "JPEG" : ext}` : "image";
+  if (sorte === "image") return ext ? tr`image ${ext === "JPG" ? "JPEG" : ext}` : tr("image");
   if (sorte === "pdf") return "PDF";
   if (sorte === "tableau") return ext === "TSV" ? "TSV" : "CSV";
-  if (sorte === "texte") return isMarkdown(name, mime) ? "Markdown" : ext === "JSON" ? "JSON" : "texte";
-  if (baseMime(mime).startsWith("audio/")) return ext ? `son ${ext}` : "son";
-  return ext ? `fichier ${ext}` : "fichier";
+  if (sorte === "texte") return isMarkdown(name, mime) ? tr("Markdown") : ext === "JSON" ? "JSON" : tr("texte");
+  if (baseMime(mime).startsWith("audio/")) return ext ? tr`son ${ext}` : tr("son");
+  return ext ? tr`fichier ${ext}` : tr("fichier");
 }
 
 /**
@@ -68,19 +69,19 @@ export const NOT_YET = "not-yet";
 export function reasonWords(reason: FileReason | string | undefined): string {
   switch (reason) {
     case "retention":
-      return "trop vieux";
+      return tr("trop vieux");
     case "budget":
-      return "la place manquait";
+      return tr("la place manquait");
     case "operator":
-      return "retiré par une opératrice";
+      return tr("retiré par une opératrice");
     case "missing":
-      return "introuvable";
+      return tr("introuvable");
     case "unkept":
-      return "pas gardé";
+      return tr("pas gardé");
     case NOT_YET:
-      return "pas encore arrivé";
+      return tr("pas encore arrivé");
     default:
-      return "plus disponible";
+      return tr("plus disponible");
   }
 }
 

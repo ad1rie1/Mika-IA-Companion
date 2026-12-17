@@ -8,6 +8,7 @@
  * que son écran a déjà enregistré (ADR 0334 : même celle d'une autre personne, sur ta machine) ; « Relire la suite »
  * reprend le reste. Un écran qui n'est plus gardé (90 jours par défaut) : ses commandes et leurs sorties, masquées.
  */
+import { decimal, tr } from "../../lang/tr";
 import {
   closeSession,
   fetchScreen,
@@ -180,29 +181,29 @@ export class Player {
     if (!body?.isConnected) return;
     const s = this.sheet;
     if (!s) {
-      body.innerHTML = `<div class="sv-player">${this.error ? errorBlock(this.error, "Impossible de lire cette session") : loadingBlock()}</div>`;
+      body.innerHTML = `<div class="sv-player">${this.error ? errorBlock(this.error, tr("Impossible de lire cette session")) : loadingBlock()}</div>`;
       return;
     }
     const reps = this.reps();
-    const caption = this.noScreen ? `${ico("terminal", "xs")}Ses commandes et leurs sorties, masquées` : `${ico("monitor", "xs")}L'écran, rejoué · <span data-sv-horloge>${h(this.clock(this.t))}</span>`;
+    const caption = this.noScreen ? tr`${ico("terminal", "xs")}Ses commandes et leurs sorties, masquées` : `${ico("monitor", "xs")}${tr`L'écran, rejoué`} · <span data-sv-horloge>${h(this.clock(this.t))}</span>`;
     body.innerHTML = `<div class="sv-player">
-      <div class="sv-pl-top"><a class="btn sm ghost" href="${sessionHash()}">${ico("chev-left", "sm")}Sessions</a>${this.metaMarkup(s)}</div>
-      ${this.stillOpen || s.open ? `<div class="sv-alert sv-pl-open">${ico("history", "sm")}<div class="grow"><b>Session en cours</b><span class="small">Tu la relis jusqu'à sa dernière minute enregistrée.</span></div><button class="btn sm" type="button" data-sv-pl-more>${ico("refresh", "sm")}Relire la suite</button>${s.can_close && !s.who.me ? `<button class="btn sm ghost danger" type="button" data-sv-pl-close>Fermer sa session</button>` : ""}</div>` : ""}
+      <div class="sv-pl-top"><a class="btn sm ghost" href="${sessionHash()}">${ico("chev-left", "sm")}${tr`Sessions`}</a>${this.metaMarkup(s)}</div>
+      ${this.stillOpen || s.open ? `<div class="sv-alert sv-pl-open">${ico("history", "sm")}<div class="grow"><b>${tr`Session en cours`}</b><span class="small">${tr`Tu la relis jusqu'à sa dernière minute enregistrée.`}</span></div><button class="btn sm" type="button" data-sv-pl-more>${ico("refresh", "sm")}${tr`Relire la suite`}</button>${s.can_close && !s.who.me ? `<button class="btn sm ghost danger" type="button" data-sv-pl-close>${tr`Fermer sa session`}</button>` : ""}</div>` : ""}
       <div class="sv-pl-main">
         <div class="sv-pl-screen"><div class="sv-pl-cap">${caption}</div>
           ${this.noScreen ? `<div class="sv-screen sv-pl-cmds">${this.commandsMarkup(s)}</div>` : '<div data-sv-replay-slot></div>'}</div>
-        <aside class="sv-pl-side"><div class="sv-pl-side-h"><b>Repéré</b><span class="cnt">${this.noScreen ? s.commands.length : reps.length}</span></div>
+        <aside class="sv-pl-side"><div class="sv-pl-side-h"><b>${tr`Repéré`}</b><span class="cnt">${this.noScreen ? s.commands.length : reps.length}</span></div>
           <ol class="sv-pl-reps">${this.noScreen ? s.commands.map((c) => `<li><span class="sv-pl-cmdrow k-c${isHer(c.who) ? " her" : ""}"><time>${h(hhmmss(c.at))}</time><span class="sv-rep-ico">${ico("terminal", "xs")}</span><span class="sv-rep-q"><code>${h(c.text)}</code></span></span></li>`).join("")
     : reps.map((r, i) => `<li data-sv-rep="${i}"><button type="button" data-sv-goto="${r.t}" class="k-${r.kind}${r.her ? " her" : ""}">
-            <time>${h(this.clock(r.t))}</time><span class="sv-rep-ico">${ico(r.kind === "i" ? "key" : "terminal", "xs")}</span><span class="sv-rep-q">${r.kind === "i" ? `injection de « ${h(r.text)} »` : `<code>${h(r.text)}</code>`}</span></button></li>`).join("")}</ol>
-          <p class="sv-pl-note small muted">${s.origin === "terminal" ? "Les commandes sont repérées dans l'écran, que le shell renvoie. Les frappes ne sont pas enregistrées : un mot de passe tapé à la main n'y est pas." : "Ce qu'elle a lancé, tel quel : une référence au coffre reste une référence, jamais la valeur."}</p></aside>
+            <time>${h(this.clock(r.t))}</time><span class="sv-rep-ico">${ico(r.kind === "i" ? "key" : "terminal", "xs")}</span><span class="sv-rep-q">${r.kind === "i" ? tr`injection de « ${h(r.text)} »` : `<code>${h(r.text)}</code>`}</span></button></li>`).join("")}</ol>
+          <p class="sv-pl-note small muted">${s.origin === "terminal" ? tr("Les commandes sont repérées dans l'écran, que le shell renvoie. Les frappes ne sont pas enregistrées : un mot de passe tapé à la main n'y est pas.") : tr("Ce qu'elle a lancé, tel quel : une référence au coffre reste une référence, jamais la valeur.")}</p></aside>
       </div>
-      ${this.noScreen ? "" : `<div class="sv-pl-bar"><button class="btn sm icon" type="button" data-sv-start title="Au début" aria-label="Au début">${ico("sv-debut", "sm")}</button>
-        <button class="btn icon primary sv-pl-play" type="button" data-sv-play title="Lecture / pause (espace)" aria-label="Lecture / pause">${ico(this.playing ? "pause" : "play", "sm")}</button>
+      ${this.noScreen ? "" : `<div class="sv-pl-bar"><button class="btn sm icon" type="button" data-sv-start title="${tr`Au début`}" aria-label="${tr`Au début`}">${ico("sv-debut", "sm")}</button>
+        <button class="btn icon primary sv-pl-play" type="button" data-sv-play title="${tr`Lecture / pause (espace)`}" aria-label="${tr`Lecture / pause`}">${ico(this.playing ? "pause" : "play", "sm")}</button>
         <span class="sv-pl-temps num" data-sv-time>${mmss(this.t)} / ${mmss(this.duration)}</span>
         ${this.friseMarkup(reps)}
-        <div class="seg" data-seg="sv-speed" role="group" aria-label="Vitesse">${[0.5, 1, 2, 4].map((v) => `<button type="button" data-v="${v}" aria-pressed="${this.speed === v}">${String(v).replace(".", ",")}×</button>`).join("")}</div>
-        <label class="row small sv-pl-sil"><span class="switch"><input type="checkbox" data-sv-silences${this.skip ? " checked" : ""}><i></i></span>Sauter les silences</label></div>`}
+        <div class="seg" data-seg="sv-speed" role="group" aria-label="${tr`Vitesse`}">${[0.5, 1, 2, 4].map((v) => `<button type="button" data-v="${v}" aria-pressed="${this.speed === v}">${decimal(String(v))}×</button>`).join("")}</div>
+        <label class="row small sv-pl-sil"><span class="switch"><input type="checkbox" data-sv-silences${this.skip ? " checked" : ""}><i></i></span>${tr`Sauter les silences`}</label></div>`}
     </div>`;
     if (this.noScreen) return;
     const slot = $<HTMLElement>("[data-sv-replay-slot]", body);
@@ -218,34 +219,34 @@ export class Player {
     const keep = this.owner.keep();
     const end = s.ended || (s.started + this.duration * 1000);
     const kept = this.noScreen
-      ? `ses commandes, leur code et leur sortie masquée${keep ? ` : ${keep.sessions} jours` : ""}`
-      : keep ? `l'écran jusqu'au ${dateWords(s.started + keep.screens * 86_400_000, now)} · les commandes ${keep.sessions >= 365 && keep.sessions % 365 === 0 ? (keep.sessions === 365 ? "un an" : `${keep.sessions / 365} ans`) : `${keep.sessions} jours`}` : "l'écran et les commandes";
+      ? tr`ses commandes, leur code et leur sortie masquée${keep ? tr` : ${keep.sessions} jours` : ""}`
+      : keep ? tr`l'écran jusqu'au ${dateWords(s.started + keep.screens * 86_400_000, now)} · les commandes ${keep.sessions >= 365 && keep.sessions % 365 === 0 ? (keep.sessions === 365 ? tr("un an") : tr`${keep.sessions / 365} ans`) : tr`${keep.sessions} jours`}` : tr("l'écran et les commandes");
     const avatar = isHer(s.who) ? mikaAvatar("lg") : personAvatar(s.who.name || "?", "lg");
-    const from = s.origin === "pro" ? "mode pro" : s.origin === "chat" ? "chat" : originWords(s.origin);
+    const from = s.origin === "pro" ? tr("mode pro") : s.origin === "chat" ? "chat" : originWords(s.origin);
     return `<div class="sv-pl-meta">
-      <div class="sv-pl-qui">${avatar}<div><b>${h(whoName(s.who, true))}</b><small>${h(from)}${s.for && !s.for.me ? ` · pour ${h(whoName(s.for))}` : s.for?.me && isHer(s.who) ? ", à ta demande" : ""}</small></div></div>
-      <dl class="sv-pl-kv"><div><dt>Machine</dt><dd><a href="${machineHash(s.machine.id)}">${h(s.machine.name)}</a></dd></div>
-        <div><dt>Compte</dt><dd><code>${h(s.user)}</code></dd></div><div><dt>Par où</dt><dd>${h(routeWords(s.route))}</dd></div>
-        <div><dt>Quand</dt><dd>${h(dayWords(s.started, now))} · ${h(hhmm(s.started))} → ${s.open ? "en cours" : h(hhmm(end))}${s.open ? "" : ` · ${h(durationWords(end - s.started))}`}</dd></div>
-        <div><dt>Gardé</dt><dd>${h(kept)}</dd></div>${s.closed_by && !s.closed_by.me ? `<div><dt>Fermée par</dt><dd>${h(whoName(s.closed_by))}${s.reason ? ` · ${h(s.reason)}` : ""}</dd></div>` : ""}</dl>
-      <div class="sv-pl-act"><button class="btn sm" type="button" data-sv-cast>${ico("download", "sm")}<span class="lbl">${this.noScreen ? "Télécharger" : "Télécharger (.cast)"}</span></button></div></div>`;
+      <div class="sv-pl-qui">${avatar}<div><b>${h(whoName(s.who, true))}</b><small>${h(from)}${s.for && !s.for.me ? tr` · pour ${h(whoName(s.for))}` : s.for?.me && isHer(s.who) ? tr(", à ta demande") : ""}</small></div></div>
+      <dl class="sv-pl-kv"><div><dt>${tr`Machine`}</dt><dd><a href="${machineHash(s.machine.id)}">${h(s.machine.name)}</a></dd></div>
+        <div><dt>${tr`Compte`}</dt><dd><code>${h(s.user)}</code></dd></div><div><dt>${tr`Par où`}</dt><dd>${h(routeWords(s.route))}</dd></div>
+        <div><dt>${tr`Quand`}</dt><dd>${h(dayWords(s.started, now))} · ${h(hhmm(s.started))} → ${s.open ? tr("en cours") : h(hhmm(end))}${s.open ? "" : ` · ${h(durationWords(end - s.started))}`}</dd></div>
+        <div><dt>${tr`Gardé`}</dt><dd>${h(kept)}</dd></div>${s.closed_by && !s.closed_by.me ? `<div><dt>${tr`Fermée par`}</dt><dd>${h(whoName(s.closed_by))}${s.reason ? ` · ${h(s.reason)}` : ""}</dd></div>` : ""}</dl>
+      <div class="sv-pl-act"><button class="btn sm" type="button" data-sv-cast>${ico("download", "sm")}<span class="lbl">${this.noScreen ? tr("Télécharger") : tr("Télécharger (.cast)")}</span></button></div></div>`;
   }
 
   private commandsMarkup(s: SessionSheet): string {
-    if (!s.commands.length) return '<p class="sv-l sys">Aucune commande repérée dans cette session.</p>';
+    if (!s.commands.length) return `<p class="sv-l sys">${tr`Aucune commande repérée dans cette session.`}</p>`;
     // dans un terminal, une commande d'elle est tapée dans le shell (ADR 0343) ; « Tout accepter » : sans carte
     const typed = (c: Command) => isHer(c.who) && s.origin === "terminal"
-      ? `<span class="tag mika" title="Tapée par Mika dans ce shell${c.grant === "confiance" ? ", en « Tout accepter »" : ""}">${ico("sparkle", "xs")}${c.grant === "confiance" ? "Tout accepter" : "Mika"}</span>` : "";
-    return s.commands.map((c) => `<div class="sv-mc"><div class="sv-mc-h"><time>${h(hhmmss(c.at))}</time><code class="ellipsis">${h(c.text)}</code>${typed(c)}${c.grant === "trente" ? '<span class="tag mika" title="Pendant les 30 min accordées">30 min</span>' : ""}${c.exit_status === null ? "" : `<span class="tag ${c.exit_status ? "danger" : "ok"}">${c.exit_status}</span>`}${c.duration_ms ? `<span class="sv-mc-d">${h(durationWords(c.duration_ms))}</span>` : ""}</div>
+      ? `<span class="tag mika" title="${tr`Tapée par Mika dans ce shell${c.grant === "confiance" ? tr(", en « Tout accepter »") : ""}`}">${ico("sparkle", "xs")}${c.grant === "confiance" ? tr("Tout accepter") : tr("Mika")}</span>` : "";
+    return s.commands.map((c) => `<div class="sv-mc"><div class="sv-mc-h"><time>${h(hhmmss(c.at))}</time><code class="ellipsis">${h(c.text)}</code>${typed(c)}${c.grant === "trente" ? `<span class="tag mika" title="${tr`Pendant les 30 min accordées`}">${tr`30 min`}</span>` : ""}${c.exit_status === null ? "" : `<span class="tag ${c.exit_status ? "danger" : "ok"}">${c.exit_status}</span>`}${c.duration_ms ? `<span class="sv-mc-d">${h(durationWords(c.duration_ms))}</span>` : ""}</div>
       ${c.output ? `<pre class="sv-mc-out">${h(c.output)}${c.output_cut ? "\n…" : ""}</pre>` : ""}</div>`).join("");
   }
 
   private friseMarkup(reps: readonly Rep[]): string {
     const d = this.duration || 1;
     const p = (this.t / d) * 100;
-    return `<div class="sv-frise" data-sv-frise title="Cliquer pour aller à ce moment">
+    return `<div class="sv-frise" data-sv-frise title="${tr`Cliquer pour aller à ce moment`}">
       <div class="sv-fr-track" data-sv-track><i class="sv-fr-fait" style="width:${p}%"></i></div>
-      ${reps.map((r) => `<button class="sv-fr-m k-${r.kind}${r.her ? " her" : ""}" type="button" style="left:${(r.t / d) * 100}%" data-sv-goto="${r.t}" title="${h(this.clock(r.t))} · ${h(r.kind === "i" ? `injection de « ${r.text} »` : r.text)}">${r.kind === "i" ? ico("key", "xs") : ""}</button>`).join("")}
+      ${reps.map((r) => `<button class="sv-fr-m k-${r.kind}${r.her ? " her" : ""}" type="button" style="left:${(r.t / d) * 100}%" data-sv-goto="${r.t}" title="${h(this.clock(r.t))} · ${h(r.kind === "i" ? tr`injection de « ${r.text} »` : r.text)}">${r.kind === "i" ? ico("key", "xs") : ""}</button>`).join("")}
       <i class="sv-fr-tete" style="left:${p}%"></i></div>`;
   }
 
@@ -376,11 +377,11 @@ export class Player {
     const s = this.sheet;
     if (!s) return;
     const who = whoName(s.who);
-    const ok = await confirmModal({ title: `Fermer la session de ${who}`, text: `Son terminal se ferme tout de suite et le lui dit ; son enregistrement s'arrête là. ${who} le verra.`, ok: "Fermer sa session", danger: true });
+    const ok = await confirmModal({ title: tr`Fermer la session de ${who}`, text: tr`Son terminal se ferme tout de suite et le lui dit ; son enregistrement s'arrête là. ${who} le verra.`, ok: tr("Fermer sa session"), danger: true });
     if (!ok) return;
     try {
-      await closeSession(s.id, "fermée par le propriétaire de la machine");
-      toast(`La session de ${who} est fermée`, { ico: "x" });
+      await closeSession(s.id, tr("fermée par le propriétaire de la machine"));
+      toast(tr`La session de ${who} est fermée`, { ico: "x" });
       this.owner.touched();
       void this.load(true);
     } catch (err) {
@@ -396,7 +397,7 @@ export class Player {
     let text: string;
     let name: string;
     if (this.noScreen) {
-      text = s.commands.map((c) => `# ${hhmmss(c.at)} · ${whoName(c.who)}${c.exit_status !== null ? ` · code ${c.exit_status}` : ""}\n$ ${c.text}\n${c.output}${c.output_cut ? "\n…" : ""}\n`).join("\n");
+      text = s.commands.map((c) => `# ${hhmmss(c.at)} · ${whoName(c.who)}${c.exit_status !== null ? tr` · code ${c.exit_status}` : ""}\n$ ${c.text}\n${c.output}${c.output_cut ? "\n…" : ""}\n`).join("\n");
       name = `session-${s.id}.txt`;
     } else {
       const hd = this.header;

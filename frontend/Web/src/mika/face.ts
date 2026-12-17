@@ -2,6 +2,7 @@
  * Son visage en avatar rond (la pastille quand la VRM est en grand, son nom sur un téléphone, ses bulles du
  * chat, la carte « Ce qu'elle fait ») : le portrait de son humeur, centré d'après le manifeste.
  */
+import { tr } from "../lang/tr";
 import { h } from "../shell/dom";
 import { avatarBase, avatarFrame, portraitOf, type PortraitManifest } from "./portraits";
 
@@ -45,5 +46,5 @@ export function mikaAvatar(size?: AvatarSize, presence?: Presence, key: string =
     p && manifest
       ? `<img src="${h(portraitUrl(p.file))}" alt="" draggable="false" style="${avatarFrame(p, manifest)}">`
       : "";
-  return `<span class="${cls}" title="Mika">${img}${pres}</span>`;
+  return `<span class="${cls}" title="${tr`Mika`}">${img}${pres}</span>`;
 }

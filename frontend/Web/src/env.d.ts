@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  /** Le moteur visé (défaut : http://localhost:8001), lu par `network/api.ts`. */
+  /** Le moteur visé (défaut : http://localhost:8001), lu par `network/origin.ts`. */
   readonly VITE_BACKEND_ORIGIN?: string;
   /** La VRM de Mika (défaut : /ext/models/default.vrm, sinon /ext/models/mika-libre.vrm). */
   readonly VITE_MIKA_VRM_URL?: string;

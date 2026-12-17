@@ -2,9 +2,11 @@
  * Les mots d'une carte, en français : distances, durées, modes, ce qu'un trajet peut éviter et ce qu'il évite, les
  * jours d'un voyage (en long, et en court pour un menu). Purs : le chat (ses miniatures) et l'écran Carte les partagent.
  */
+import { decimal, locale, many, tr } from "../lang/tr";
+
 /** « 14:05 » (comme `shared/dates.ts::clock`). */
 function clock(ms: number): string {
-  return new Date(ms).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  return new Date(ms).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 }
 
 /** Un espace insécable entre les milliers : « 1 388 km » ne se coupe pas en fin de ligne. */
@@ -16,7 +18,7 @@ function grouped(n: number): string {
 export function km(meters: number | null | undefined): string {
   if (typeof meters !== "number" || !Number.isFinite(meters) || meters < 0) return "";
   if (meters < 1000) return `${Math.max(0, Math.round(meters / 10) * 10)} m`;
-  if (meters < 10_000) return `${(meters / 1000).toFixed(1).replace(".", ",").replace(",0", "")} km`;
+  if (meters < 10_000) return `${decimal((meters / 1000).toFixed(1).replace(".0", ""))} km`;
   return `${grouped(meters / 1000)} km`;
 }
 
@@ -30,8 +32,8 @@ export function duration(seconds: number | null | undefined): string {
   return rest ? `${hours} h ${String(rest).padStart(2, "0")}` : `${hours} h`;
 }
 
-export const MODE_LABELS: Record<string, string> = { voiture: "Voiture", velo: "Vélo", pied: "À pied" };
-const MODE_WORDS: Record<string, string> = { voiture: "en voiture", velo: "à vélo", pied: "à pied" };
+export const MODE_LABELS: Record<string, string> = { voiture: tr("Voiture"), velo: tr("Vélo"), pied: tr("À pied") };
+const MODE_WORDS: Record<string, string> = { voiture: tr("en voiture"), velo: tr("à vélo"), pied: tr("à pied") };
 
 /** « en voiture », « à vélo », « à pied ». */
 export function modeWords(mode: string): string {
@@ -42,22 +44,22 @@ export function modeWords(mode: string): string {
  * Ce qu'un trajet en voiture peut éviter, dans l'ordre de l'écran (`AVOIDS`, `api/carte.ts`) : une seule table, que
  * lisent Itinéraire (« Éviter les péages ») et les fenêtres d'un voyage (« En voiture, éviter » : « les péages »).
  */
-export const AVOID_LABELS: Readonly<Record<string, string>> = { peages: "les péages", autoroutes: "les autoroutes", ferries: "les ferries" };
+export const AVOID_LABELS: Readonly<Record<string, string>> = { peages: tr("les péages"), autoroutes: tr("les autoroutes"), ferries: tr("les ferries") };
 
 /** Ce qu'un trajet évite, en mots : « sans péage ni autoroute », ou « péages acceptés » en voiture. */
 export function avoidWords(avoid: readonly string[], mode = "voiture"): string {
   const parts = [
-    ...(avoid.includes("peages") ? ["péage"] : []),
-    ...(avoid.includes("autoroutes") ? ["autoroute"] : []),
-    ...(avoid.includes("ferries") ? ["ferry"] : []),
+    ...(avoid.includes("peages") ? [tr("péage")] : []),
+    ...(avoid.includes("autoroutes") ? [tr("autoroute")] : []),
+    ...(avoid.includes("ferries") ? [tr("ferry")] : []),
   ];
-  if (!parts.length) return mode === "voiture" ? "péages acceptés" : "";
-  return `sans ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} ni ${parts[parts.length - 1]}` : parts[0]}`;
+  if (!parts.length) return mode === "voiture" ? tr("péages acceptés") : "";
+  return tr`sans ${parts.length > 1 ? tr`${parts.slice(0, -1).join(", ")} ni ${parts[parts.length - 1]}` : parts[0]}`;
 }
 
-const WEEKDAYS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
-const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
-  "novembre", "décembre"];
+const WEEKDAYS = [tr("dim."), tr("lun."), tr("mar."), tr("mer."), tr("jeu."), tr("ven."), tr("sam.")];
+const MONTHS = [tr("janvier"), tr("février"), tr("mars"), tr("avril"), tr("mai"), tr("juin"), tr("juillet"), tr("août"), tr("septembre"), tr("octobre"),
+  tr("novembre"), tr("décembre")];
 
 /** Une date `AAAA-MM-JJ` en date locale (minuit), sinon `null`. */
 export function isoDay(text: string): Date | null {
@@ -73,7 +75,7 @@ export function isoOf(d: Date): string {
 }
 
 function dayNumber(d: Date): string {
-  return d.getDate() === 1 ? "1er" : String(d.getDate());
+  return d.getDate() === 1 ? tr("1er") : String(d.getDate());
 }
 
 /** « sam. 3 avril » (et l'année, si ce n'est pas celle de `now`). */
@@ -97,13 +99,13 @@ export function tripDates(start: string, days: number, now: number): string {
   const sameMonth = first.getMonth() === last.getMonth() && first.getFullYear() === last.getFullYear();
   const a = `${WEEKDAYS[first.getDay()]} ${dayNumber(first)}${sameMonth ? "" : ` ${MONTHS[first.getMonth()]}`}`;
   const b = `${WEEKDAYS[last.getDay()]} ${dayNumber(last)} ${MONTHS[last.getMonth()]}${year}`;
-  const text = n === 1 ? b : n === 2 ? `${a} et ${b}` : `du ${a} au ${b}`;
+  const text = n === 1 ? b : n === 2 ? tr`${a} et ${b}` : tr`du ${a} au ${b}`;
   const today = new Date(now);
   const past = last.getTime() < new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-  return past ? `${text} · passé` : text;
+  return past ? tr`${text} · passé` : text;
 }
 
-const MONTHS_SHORT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const MONTHS_SHORT = [tr("janv."), tr("févr."), tr("mars"), tr("avr."), tr("mai"), tr("juin"), tr("juil."), tr("août"), tr("sept."), tr("oct."), tr("nov."), tr("déc.")];
 
 /**
  * Les dates d'un voyage en court, là où la place manque (le menu « Ajouter au voyage », sur un téléphone) : « 3 avr. »,
@@ -123,21 +125,21 @@ export function tripSpan(start: string, days: number, now: number): string {
 
 /** Le dernier jour d'un voyage est-il passé ? */
 export function tripPast(start: string, days: number, now: number): boolean {
-  return tripDates(start, days, now).endsWith("· passé");
+  return tripDates(start, days, now).endsWith(tr("· passé"));
 }
 
 /** « arrivée vers 15:35 si tu pars maintenant ». */
 export function arrival(now: number, seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) return "";
-  return `arrivée vers ${clock(now + seconds * 1000)} si tu pars maintenant`;
+  return tr`arrivée vers ${clock(now + seconds * 1000)} si tu pars maintenant`;
 }
 
 /** « 3 jours », « 1 arrêt ». */
-export function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n.toLocaleString("fr-FR")} ${n > 1 ? many : one}`;
+export function plural(n: number, one: string, several = `${one}s`): string {
+  return `${n.toLocaleString(locale())} ${many(n) ? several : one}`;
 }
 
 /** Ce qu'est un lieu, en une ligne : « Camping · Sévrier ». */
 export function placeWhat(p: { kind_fr?: string; town?: string; category?: string }): string {
-  return [p.kind_fr || (p.category === "adresse" ? "Adresse" : ""), p.town].filter(Boolean).join(" · ");
+  return [p.kind_fr || (p.category === "adresse" ? tr("Adresse") : ""), p.town].filter(Boolean).join(" · ");
 }

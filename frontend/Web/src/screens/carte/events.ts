@@ -6,6 +6,7 @@
  * a trouvé (`#carte/evenements/regard-<n>`), en rose. Les événements viennent des offices de tourisme (DATAtourisme),
  * gardés sur ce serveur. Son état et ses gestes sont à lui ; le cadre lui donne les lectures communes et la carte.
  */
+import { tr } from "../../lang/tr";
 import { EVENT_REF, fetchEvent, listEvents, type Coverage, type EventFiche, type EventItem, type Photo, type Place } from "../../api/carte";
 import { ApiError } from "../../api/moi";
 import { mapInfo } from "../../map/info";
@@ -39,7 +40,7 @@ export interface EventsHost extends CarteFrame, Pick<ExplorerHost, "routeTo" | "
 
 /** Un événement comme lieu (un arrêt de voyage, la fin d'un itinéraire) : son nom, et où. */
 function asPlace(e: EventItem): Place {
-  return { id: "", name: e.name, kind: "", kind_fr: "Événement", category: "", lat: e.lat ?? NaN, lon: e.lon ?? NaN,
+  return { id: "", name: e.name, kind: "", kind_fr: tr("Événement"), category: "", lat: e.lat ?? NaN, lon: e.lon ?? NaN,
     town: "", distance_m: e.distance_m, along_m: null };
 }
 
@@ -198,7 +199,7 @@ export class EventsTab {
     let fiche = "";
     let pins: ScenePin[] = events.flatMap((e): ScenePin[] => (typeof e.lat === "number" && typeof e.lon === "number"
       ? [{ id: e.id, lat: e.lat, lon: e.lon, title: e.name, mika: !!regard, selected: e.id === this.sel }] : []));
-    let title = regard ? regard.title || "Ce que Mika a trouvé" : "Événements";
+    let title = regard ? regard.title || tr("Ce que Mika a trouvé") : tr("Événements");
     if (this.fiche) {
       const cached = this.fiches.get(this.fiche);
       const f = gone(cached.error) ? null : cached.value;
@@ -212,7 +213,7 @@ export class EventsTab {
         pins = e && typeof e.lat === "number" && typeof e.lon === "number"
           ? [{ id: "fiche", lat: e.lat, lon: e.lon, title: e.name, selected: true, mika: ficheIsHers(regard, this.fiche) }] : [];
       }
-      title = e?.name || "Cet événement";
+      title = e?.name || tr("Cet événement");
     }
     const legend = this.fiche ? "" : eventsLegend({ events, where: this.searchedNear ? "moi" : "zone", regard, searched: inRegard ? !!regard : this.searched });
     const map = this.host.pane({ pins, lines: [], here: this.fiche && !pins.length ? null : here }, title, legend, !!pendingRegard?.error);
@@ -230,9 +231,9 @@ export class EventsTab {
   private ficheBack(): FicheBack {
     if (this.from) return this.from;
     if (this.regard && ficheIsHers(this.regardEvents(), this.fiche)) {
-      return { href: `#carte/evenements/${regardItem(this.regard)}`, label: "Ce que Mika a trouvé" };
+      return { href: `#carte/evenements/${regardItem(this.regard)}`, label: tr("Ce que Mika a trouvé") };
     }
-    return { href: "#carte/evenements", label: "Les événements" };
+    return { href: "#carte/evenements", label: tr("Les événements") };
   }
 
   // ── La recherche ───────────────────────────────────────────────────
@@ -252,10 +253,10 @@ export class EventsTab {
     const where = this.where ?? "zone";
     const q = this.q.trim();
     let ici = where === "moi" && !!this.host.here();
-    if (where === "moi" && !ici) this.hint = "Mika ne sait pas où tu es : ton téléphone ne lui a pas donné ta position. Elle cherche dans la zone de la carte.";
+    if (where === "moi" && !ici) this.hint = tr("Mika ne sait pas où tu es : ton téléphone ne lui a pas donné ta position. Elle cherche dans la zone de la carte.");
     const bbox = ici ? null : this.zone();
     if (!ici && !bbox && !q) {
-      this.hint = "Déplace la carte sur l'endroit à explorer, ou cherche un nom.";
+      this.hint = tr("Déplace la carte sur l'endroit à explorer, ou cherche un nom.");
       this.host.paint();
       return;
     }
@@ -273,7 +274,7 @@ export class EventsTab {
       if (got.here) this.hereFix = { lat: got.here.lat, lon: got.here.lon };
     } catch (err) {
       if (ici && err instanceof ApiError && err.status === 409) {
-        this.hint = `${err.message} Elle cherche dans la zone de la carte.`;
+        this.hint = tr`${err.message} Elle cherche dans la zone de la carte.`;
         this.hereFix = null;
         ici = false;
         const zone = this.zone();

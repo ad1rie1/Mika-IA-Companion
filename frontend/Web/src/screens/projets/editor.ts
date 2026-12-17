@@ -14,6 +14,7 @@
  * chargerait n'importe quelle adresse — `imageUrl` (son `proxyDomURL`) décide donc de ce qui se charge, et le client
  * ne laisse charger que les images de l'espace de documentation, servies par l'API.
  */
+import { tr } from "../../lang/tr";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { CrepeBuilder } from "@milkdown/crepe/builder";
 import { blockEdit } from "@milkdown/crepe/feature/block-edit";
@@ -41,14 +42,14 @@ import "@milkdown/crepe/theme/common/top-bar.css";
 
 const FR = {
   blockEdit: {
-    textGroup: { label: "Texte", text: { label: "Texte" }, h1: { label: "Titre 1" }, h2: { label: "Titre 2" }, h3: { label: "Titre 3" }, h4: { label: "Titre 4" }, h5: null, h6: null,
-      quote: { label: "Citation" }, divider: { label: "Séparateur" } },
-    listGroup: { label: "Listes", bulletList: { label: "Liste à puces" }, orderedList: { label: "Liste numérotée" }, taskList: { label: "Liste à cocher" } },
-    advancedGroup: { label: "Blocs", image: { label: "Image" }, codeBlock: { label: "Bloc de code" }, table: { label: "Tableau" }, math: null },
+    textGroup: { label: tr("Texte"), text: { label: tr("Texte") }, h1: { label: tr("Titre 1") }, h2: { label: tr("Titre 2") }, h3: { label: tr("Titre 3") }, h4: { label: tr("Titre 4") }, h5: null, h6: null,
+      quote: { label: tr("Citation") }, divider: { label: tr("Séparateur") } },
+    listGroup: { label: tr("Listes"), bulletList: { label: tr("Liste à puces") }, orderedList: { label: tr("Liste numérotée") }, taskList: { label: tr("Liste à cocher") } },
+    advancedGroup: { label: tr("Blocs"), image: { label: tr("Image") }, codeBlock: { label: tr("Bloc de code") }, table: { label: tr("Tableau") }, math: null },
   },
-  topBar: { headingOptions: [{ label: "Texte", level: null }, { label: "Titre 1", level: 1 }, { label: "Titre 2", level: 2 }, { label: "Titre 3", level: 3 }, { label: "Titre 4", level: 4 }] },
-  linkTooltip: { inputPlaceholder: "Colle une adresse…" },
-  codeMirror: { searchPlaceholder: "Chercher un langage", noResultText: "Aucun langage", copyText: "Copier", previewLabel: "Aperçu", previewToggleText: (only: boolean) => (only ? "Modifier" : "Masquer") },
+  topBar: { headingOptions: [{ label: tr("Texte"), level: null }, { label: tr("Titre 1"), level: 1 }, { label: tr("Titre 2"), level: 2 }, { label: tr("Titre 3"), level: 3 }, { label: tr("Titre 4"), level: 4 }] },
+  linkTooltip: { inputPlaceholder: tr("Colle une adresse…") },
+  codeMirror: { searchPlaceholder: tr("Chercher un langage"), noResultText: tr("Aucun langage"), copyText: tr("Copier"), previewLabel: tr("Aperçu"), previewToggleText: (only: boolean) => (only ? tr("Modifier") : tr("Masquer")) },
 };
 
 export interface EditorOptions {
@@ -92,11 +93,11 @@ export function createEditor(root: HTMLElement, o: EditorOptions): PageEditor {
     .addFeature(linkTooltip, FR.linkTooltip)
     .addFeature(imageBlock, {
       onUpload: o.upload, inlineOnUpload: o.upload, blockOnUpload: o.upload, proxyDomURL: o.imageUrl,
-      inlineUploadButton: "Téléverser", inlineUploadPlaceholderText: "ou colle une adresse", inlineConfirmButton: "Valider",
-      blockUploadButton: "Téléverser une image", blockUploadPlaceholderText: "ou colle l'adresse d'une image", blockConfirmButton: "Valider", blockCaptionPlaceholderText: "Une légende…",
+      inlineUploadButton: tr("Téléverser"), inlineUploadPlaceholderText: tr("ou colle une adresse"), inlineConfirmButton: tr("Valider"),
+      blockUploadButton: tr("Téléverser une image"), blockUploadPlaceholderText: tr("ou colle l'adresse d'une image"), blockConfirmButton: tr("Valider"), blockCaptionPlaceholderText: tr("Une légende…"),
     })
     .addFeature(blockEdit, FR.blockEdit)
-    .addFeature(placeholder, { text: "Écris ici, ou tape « / » pour insérer un bloc…", mode: "block" })
+    .addFeature(placeholder, { text: tr("Écris ici, ou tape « / » pour insérer un bloc…"), mode: "block" })
     .addFeature(toolbar)
     .addFeature(codeMirror, isDark() ? { ...FR.codeMirror, theme: oneDark } : FR.codeMirror)
     .addFeature(table)

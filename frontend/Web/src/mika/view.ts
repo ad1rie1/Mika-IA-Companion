@@ -9,6 +9,7 @@
  * facette, une promesse — ne s'écrivent qu'ici. Et quand sa VRM se charge : seulement si son coin se voit
  * (`startVrmWhenShown`, sans DOM : la requête média lui est donnée).
  */
+import { percent as inPercent, tr } from "../lang/tr";
 import type { EmotionCategory } from "../types";
 import { h } from "../shell/dom";
 import { ico } from "../shell/icons";
@@ -31,9 +32,9 @@ export interface StatusLine {
 }
 
 const LINK_PROBLEMS: Partial<Record<LinkState, string>> = {
-  connecting: "connexion…",
-  offline: "hors ligne",
-  unauthorized: "session expirée",
+  connecting: tr("connexion…"),
+  offline: tr("hors ligne"),
+  unauthorized: tr("session expirée"),
 };
 
 export function moodWord(mood: Mood | null): string | null {
@@ -51,12 +52,12 @@ export function statusLine(
     const words = sleepLabel(state.sleepPhase);
     return { full: words, short: words, state: "dort" };
   }
-  const doing = opts.typing ? "en train d'écrire…" : null;
+  const doing = opts.typing ? tr("en train d'écrire…") : null;
   const mood = moodWord(state.mood);
   const rest = [doing, mood].filter((p): p is string => !!p);
   return {
-    full: ["éveillée", ...rest].join(" · "),
-    short: rest.length ? rest.join(" · ") : "éveillée",
+    full: [tr("éveillée"), ...rest].join(" · "),
+    short: rest.length ? rest.join(" · ") : tr("éveillée"),
     state: opts.typing ? "ecrit" : "eveillee",
   };
 }
@@ -90,7 +91,7 @@ export function facetsOf(mood: Mood | null, max = 4): Facet[] {
 }
 
 export function percent(value: number): string {
-  return `${Math.round(Math.min(1, Math.max(0, value)) * 100)} %`;
+  return inPercent(Math.min(1, Math.max(0, value)));
 }
 
 // ── Les lignes de « Ce qu'elle fait » et de sa colonne du chat ──────

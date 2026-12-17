@@ -60,12 +60,12 @@ def _whoami(account: Account | None, cfg: WebConfig, accounts: Accounts, *, code
     if account is None:
         needs = accounts.count() == 0
         return {"authenticated": False, "auth_required": cfg.auth_required, "needs_bootstrap": needs,
-                "bootstrap_code_required": needs and code_required}
+                "bootstrap_code_required": needs and code_required, "language": cfg.language}
     return {
         "authenticated": True, "auth_required": cfg.auth_required, "needs_bootstrap": False,
         "bootstrap_code_required": False,
         "username": account.username, "display_name": account.display_name, "person_id": account.handle,
-        "operator": account.operator,
+        "operator": account.operator, "language": cfg.language,
     }
 
 

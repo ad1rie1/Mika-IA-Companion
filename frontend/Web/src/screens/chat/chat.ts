@@ -13,6 +13,7 @@
  * la bulle 📍 : elles se lisent ici (`map/notes.ts`), se gardent avec le message
  * (`maps`) et se montrent en cartes miniatures (`map/minis.ts`), qui s'ouvrent dans l'écran Carte.
  */
+import { many, quoted, tr } from "../../lang/tr";
 import { API_BASE } from "../../network/api";
 import type { WebSocketClient } from "../../network/WebSocketClient";
 import type {
@@ -323,7 +324,7 @@ export class ChatScreen {
       this.store.setLink(this.link);
       this.approvalCards.paintApprovals();
       this.refreshHead();
-      if (d.status === "unauthorized") this.failPending("session expirée — reconnecte-toi");
+      if (d.status === "unauthorized") this.failPending(tr("session expirée — reconnecte-toi"));
     });
   }
 
@@ -506,7 +507,7 @@ export class ChatScreen {
     const before = oldestLoaded(this.history);
     const sent = this.ws.requestStrandHistory({ type: "strand_history", id: "", ...(before !== undefined ? { before } : {}) });
     if (!sent) {
-      toast("Hors ligne : réessaie quand la connexion est revenue.", { ico: "alert" });
+      toast(tr("Hors ligne : réessaie quand la connexion est revenue."), { ico: "alert" });
       return false;
     }
     this.stick = false;  // on lit vers le haut : rien ne redescend tout seul
@@ -662,7 +663,7 @@ export class ChatScreen {
     const before = { verdict: msg.verdict, note: msg.verdictNote };
     this.verdictErrors.delete(id);
     if (!this.ws.sendVerdict(verdictFrame(id, verdict, comment))) {
-      this.verdictErrors.set(id, "Hors ligne : ton avis n'est pas parti.");
+      this.verdictErrors.set(id, tr("Hors ligne : ton avis n'est pas parti."));
       this.paintThread();
       return;
     }
@@ -693,15 +694,15 @@ export class ChatScreen {
     if (!msg) return;
     const next = nextVerdict(msg.verdict, clicked);
     this.judge(id, next);
-    if (next === "ok") toast("Noté : bonne réponse.", { ico: "thumb-up" });
+    if (next === "ok") toast(tr("Noté : bonne réponse."), { ico: "thumb-up" });
     if (next !== "ko") return;
     // 👎 : on dit d'ordinaire ce qu'elle aurait dû dire
     const el = openModal({
-      title: "Ce qu'elle aurait dû dire",
+      title: tr("Ce qu'elle aurait dû dire"),
       size: "narrow",
-      body: `<p class="text-2 small" style="margin-bottom:8px">Ta version reste à côté de la sienne, comme exemple (ADR 0113).</p>
-        <textarea rows="4" maxlength="${COMMENT_MAX}" data-f="note" placeholder="Ce qu'elle aurait dû répondre, ou pourquoi (facultatif)">${h(msg.verdictNote ?? "")}</textarea>`,
-      foot: `<span class="grow"></span><button class="btn" type="button" data-close>Plus tard</button><button class="btn primary" type="button" data-ok>Enregistrer</button>`,
+      body: `<p class="text-2 small" style="margin-bottom:8px">${tr`Ta version reste à côté de la sienne, comme exemple (ADR 0113).`}</p>
+        <textarea rows="4" maxlength="${COMMENT_MAX}" data-f="note" placeholder="${tr`Ce qu'elle aurait dû répondre, ou pourquoi (facultatif)`}">${h(msg.verdictNote ?? "")}</textarea>`,
+      foot: `<span class="grow"></span><button class="btn" type="button" data-close>${tr`Plus tard`}</button><button class="btn primary" type="button" data-ok>${tr`Enregistrer`}</button>`,
     });
     el.querySelector("[data-ok]")!.addEventListener("click", () => {
       const note = el.querySelector<HTMLTextAreaElement>('[data-f="note"]')!.value;
@@ -723,7 +724,7 @@ export class ChatScreen {
     this.strands.ensureStrand();
     if (this.proMode) this.strands.askStrandHistory(this.strands.activeStrand);
     toast(
-      this.proMode ? "Mode pro : sans son caractère, ses outils en direct, tes fils de travail." : "Retour à la conversation avec Mika.",
+      this.proMode ? tr("Mode pro : sans son caractère, ses outils en direct, tes fils de travail.") : tr("Retour à la conversation avec Mika."),
       { ico: "terminal" },
     );
   }
@@ -809,22 +810,22 @@ export class ChatScreen {
     if (!who || !body) return;
     const s = snap.state;
     const line = statusLine(s, { link: snap.link, typing: snap.typing });
-    who.innerHTML = `<b>Mika</b><span>${h(line.full)}</span>`;
+    who.innerHTML = `<b>${tr`Mika`}</b><span>${h(line.full)}</span>`;
     const sections: string[] = [];
     const facets = facetsOf(s.mood);
     sections.push(
-      `<section><h4>Humeur</h4>${
-        facets.length ? facets.map(facetHtml).join("") : `<p class="muted">Elle ne laisse rien paraître pour l'instant.</p>`
+      `<section><h4>${tr`Humeur`}</h4>${
+        facets.length ? facets.map(facetHtml).join("") : `<p class="muted">${tr`Elle ne laisse rien paraître pour l'instant.`}</p>`
       }</section>`,
     );
     // sa forme courte, voulue : deux pensées en simples paragraphes (la carte « Ce qu'elle fait » en montre trois)
     if (s.ruminations.length) {
-      sections.push(`<section><h4>Elle repense à…</h4>${s.ruminations.slice(0, 2).map((r) => `<p>${h(r.summary)}</p>`).join("")}</section>`);
+      sections.push(`<section><h4>${tr`Elle repense à…`}</h4>${s.ruminations.slice(0, 2).map((r) => `<p>${h(r.summary)}</p>`).join("")}</section>`);
     }
     if (s.commitments.length) {
-      sections.push(`<section><h4>Ce qu'elle t'a promis</h4>${s.commitments.slice(0, 5).map(promiseHtml).join("")}</section>`);
+      sections.push(`<section><h4>${tr`Ce qu'elle t'a promis`}</h4>${s.commitments.slice(0, 5).map(promiseHtml).join("")}</section>`);
     }
-    body.innerHTML = `${sections.join("")}<button class="btn sm ghost cm-more" type="button" data-more-state>${ico("sparkle", "sm")}Tout ce qu'elle fait</button>`;
+    body.innerHTML = `${sections.join("")}<button class="btn sm ghost cm-more" type="button" data-more-state>${ico("sparkle", "sm")}${tr`Tout ce qu'elle fait`}</button>`;
   }
 
   private ordinarySkeleton(): string {
@@ -832,7 +833,7 @@ export class ChatScreen {
         <div class="chat-scroll" data-scroll><div class="chat-thread" data-thread></div></div>
         <div class="chat-dock"><div class="ap-zone" data-approvals hidden></div>${composerMarkup({ pro: false, operator: this.operator, auto: this.approvalCards.autoAccept }, MAX_MESSAGE_CHARS, ACCEPTED_TYPES)}</div>
       </div></div>
-      <aside class="chat-mika" aria-label="Mika">
+      <aside class="chat-mika" aria-label="${tr`Mika`}">
         <div class="cm-scene" data-mika-scene></div>
         <div class="cm-who" data-mika-who></div>
         <div class="cm-body" data-mika-body></div>
@@ -969,7 +970,7 @@ export class ChatScreen {
     this.blobs
       .load(f.src)
       .then((blob) => saveBlob(blob, f.name))
-      .catch((err: unknown) => toast(err instanceof Error ? err.message : "Le fichier n'a pas pu être lu.", { ico: "alert" }));
+      .catch((err: unknown) => toast(err instanceof Error ? err.message : tr("Le fichier n'a pas pu être lu."), { ico: "alert" }));
   }
 
   /**
@@ -1016,7 +1017,7 @@ export class ChatScreen {
     }
     // un fil de travail se relit en entier à son ouverture : ce qui n'y est pas n'est plus là
     if (this.viewThread !== "" || !this.moreOlder) {
-      toast("Ce message n'est plus dans la conversation chargée.", { ico: "info" });
+      toast(tr("Ce message n'est plus dans la conversation chargée."), { ico: "info" });
       return;
     }
     this.seeking = { id: f.message, pages: 0 };
@@ -1025,7 +1026,7 @@ export class ChatScreen {
       this.seeking = null;
       return;
     }
-    toast("Je remonte la conversation jusqu'à ce message…", { ico: "history" });
+    toast(tr("Je remonte la conversation jusqu'à ce message…"), { ico: "history" });
   }
 
   /** Une page plus ancienne est arrivée : le message cherché y est-il ? Sinon la suivante, jusqu'à une borne. */
@@ -1041,7 +1042,7 @@ export class ChatScreen {
     s.pages += 1;
     if (!this.moreOlder || s.pages >= SEEK_MAX_PAGES) {
       this.seeking = null;
-      toast("Ce message est trop loin dans la conversation pour être chargé ici.", { ico: "info" });
+      toast(tr("Ce message est trop loin dans la conversation pour être chargé ici."), { ico: "info" });
       return;
     }
     if (!this.askOlder()) this.seeking = null;
@@ -1080,7 +1081,7 @@ export class ChatScreen {
     this.showing = null;
     const el = $(`[data-msg="${CSS.escape(key)}"]`, this.body);
     if (!el) {
-      toast("Ce message n'est plus dans la conversation chargée.", { ico: "info" });
+      toast(tr("Ce message n'est plus dans la conversation chargée."), { ico: "info" });
       return;
     }
     if (this.foundTimer !== null) window.clearTimeout(this.foundTimer);
@@ -1211,20 +1212,20 @@ export class ChatScreen {
   private subtitle(): string {
     if (this.proMode) {
       const n = this.strands.allStrands.filter((s) => !s.archived).length;
-      return `mode pro · ${n} fil${n > 1 ? "s" : ""}`;
+      return tr`mode pro · ${n} fil${many(n) ? "s" : ""}`;
     }
-    if (this.link === "connected") return "Mika · en ligne";
-    if (this.link === "unauthorized") return "Mika · session expirée";
-    return this.link === "offline" ? "Mika · hors ligne" : "Mika · connexion…";
+    if (this.link === "connected") return tr("Mika · en ligne");
+    if (this.link === "unauthorized") return tr("Mika · session expirée");
+    return this.link === "offline" ? tr("Mika · hors ligne") : tr("Mika · connexion…");
   }
 
   private actions(): string {
     const search =
       this.search !== null
-        ? `<label class="search chat-search">${ico("search", "sm")}<input type="search" data-chat-q placeholder="Chercher dans la conversation…" value="${h(this.search)}" aria-label="Chercher dans la conversation"></label>`
+        ? `<label class="search chat-search">${ico("search", "sm")}<input type="search" data-chat-q placeholder="${tr`Chercher dans la conversation…`}" value="${h(this.search)}" aria-label="${tr`Chercher dans la conversation`}"></label>`
         : "";
-    return `${search}<button class="btn icon ghost" type="button" data-head="chercher" title="${this.search !== null ? "Fermer la recherche" : "Chercher dans la conversation"}"${this.search !== null ? ' aria-pressed="true"' : ""}>${ico(this.search !== null ? "x" : "search")}</button>
-      <button class="btn ghost sm" type="button" data-head="fichiers" title="Les fichiers échangés">${ico("clip", "sm")}<span class="lbl">Fichiers</span></button>`;
+    return `${search}<button class="btn icon ghost" type="button" data-head="chercher" title="${this.search !== null ? tr("Fermer la recherche") : tr("Chercher dans la conversation")}"${this.search !== null ? ' aria-pressed="true"' : ""}>${ico(this.search !== null ? "x" : "search")}</button>
+      <button class="btn ghost sm" type="button" data-head="fichiers" title="${tr`Les fichiers échangés`}">${ico("clip", "sm")}<span class="lbl">${tr`Fichiers`}</span></button>`;
   }
 
   /** Un message chargé, dans la palette : son début en titre, tout son texte où chercher ; le choisir y mène. */
@@ -1234,7 +1235,7 @@ export class ChatScreen {
     return {
       group,
       title,
-      sub: [m.sender === "user" ? "Toi" : "Mika", where, dayAndClock(m.ts, now)].filter(Boolean).join(" · "),
+      sub: [m.sender === "user" ? tr("Toi") : tr("Mika"), where, dayAndClock(m.ts, now)].filter(Boolean).join(" · "),
       text,
       icon: "chat",
       action: () => this.showMessage(m),
@@ -1251,11 +1252,11 @@ export class ChatScreen {
     const out: PaletteEntry[] = loaded
       .filter((m) => threadOf(m) === "")
       .reverse()
-      .map((m) => this.messageEntry(m, "Conversation", "", now));
+      .map((m) => this.messageEntry(m, tr("Conversation"), "", now));
     if (this.operator) {
       for (const s of this.strands.allStrands) {
         out.push({
-          group: "Fils de travail",
+          group: tr("Fils de travail"),
           title: strandLabel(s),
           sub: s.description,
           icon: "terminal",
@@ -1269,7 +1270,7 @@ export class ChatScreen {
       }
       const inStrands = loaded.filter((m) => threadOf(m) !== "").sort((a, b) => b.ts - a.ts);
       for (const m of inStrands) {
-        out.push(this.messageEntry(m, "Fils de travail", `« ${strandLabel(this.strands.strandInfo(threadOf(m)))} »`, now));
+        out.push(this.messageEntry(m, tr("Fils de travail"), quoted(strandLabel(this.strands.strandInfo(threadOf(m)))), now));
       }
     }
     return out;
@@ -1290,7 +1291,7 @@ export class ChatScreen {
   screen(): ScreenDef {
     return {
       id: "chat",
-      title: "Chat",
+      title: tr("Chat"),
       icon: "chat",
       subtitle: () => this.subtitle(),
       actions: () => this.actions(),

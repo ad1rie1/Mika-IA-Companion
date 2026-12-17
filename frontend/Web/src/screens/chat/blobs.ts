@@ -10,6 +10,7 @@
  * ne se redemande plus de la session, un refus pour trop de téléchargements pas avant une minute, une panne du réseau
  * pas avant quelques secondes — le fil, redessiné à chaque message, ne relance pas sa lecture à chaque dessin.
  */
+import { tr } from "../../lang/tr";
 import { apiUrl } from "../../api/moi";
 
 /** La mémoire que les fichiers lus peuvent occuper. */
@@ -23,14 +24,14 @@ export class FileLoadError extends Error {
   constructor(readonly status: number) {
     super(
       status === 410
-        ? "Ce fichier a été retiré."
+        ? tr("Ce fichier a été retiré.")
         : status === 404
-          ? "Ce fichier est introuvable."
+          ? tr("Ce fichier est introuvable.")
           : status === 429
-            ? "Trop de téléchargements d'affilée : réessaie dans une minute."
+            ? tr("Trop de téléchargements d'affilée : réessaie dans une minute.")
             : status === 0
-              ? "Le serveur est injoignable."
-              : `Le fichier n'a pas pu être lu (HTTP ${status}).`,
+              ? tr("Le serveur est injoignable.")
+              : tr`Le fichier n'a pas pu être lu (HTTP ${status}).`,
     );
   }
 }
@@ -209,7 +210,7 @@ export function saveBlob(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = name || "fichier";
+  a.download = name || tr("fichier");
   a.rel = "noopener";
   document.body.appendChild(a);
   a.click();

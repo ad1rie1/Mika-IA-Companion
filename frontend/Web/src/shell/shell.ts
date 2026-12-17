@@ -16,6 +16,7 @@
  * Mika est dans la pastille du haut ; un écran lui offre une scène plus grande en posant un
  * `[data-mika-scene]` dans son corps (la colonne du chat).
  */
+import { quoted, tr } from "../lang/tr";
 import { MikaCorner } from "../mika/corner";
 import { mikaAvatar } from "../mika/face";
 import { dreamLabel, driveLabel, momentLabel, sleepLabel } from "../mika/labels";
@@ -84,7 +85,7 @@ function cornerMarkup(): string {
       <img class="mc-portrait" id="mc-portrait" alt="" draggable="false" hidden>
       <img class="mc-blink" id="mc-blink" alt="" draggable="false" hidden>
       <canvas class="mc-canvas" id="mc-canvas" hidden></canvas>
-      <span class="mc-live" id="mc-live" hidden>VRM</span>
+      <span class="mc-live" id="mc-live" hidden>${tr`VRM`}</span>
     </span>
   </span>`;
 }
@@ -182,36 +183,36 @@ export class Shell {
       .map(
         (d) => `<a href="#${d.id}" data-nav="${d.id}"${plus.includes(d.id) ? " data-plus" : ""}>${ico(d.icon)}<span>${h(d.short ?? d.title)}</span><b class="badge" data-count="${d.id}"></b></a>`,
       )
-      .join("") + (plus.length ? `<button class="tab-plus" type="button" data-tab-plus aria-haspopup="menu" title="${h(plus.map((id) => this.screens.get(id)!.short ?? this.screens.get(id)!.title).join(", "))}">${ico("more")}<span>Plus</span></button>` : "");
+      .join("") + (plus.length ? `<button class="tab-plus" type="button" data-tab-plus aria-haspopup="menu" title="${h(plus.map((id) => this.screens.get(id)!.short ?? this.screens.get(id)!.title).join(", "))}">${ico("more")}<span>${tr`Plus`}</span></button>` : "");
     const sections = defs.map((d) => `<section class="screen" data-screen="${d.id}" hidden></section>`).join("");
     return `<header class="top">
-      <a class="brand" href="#chat" aria-label="Mika, accueil"><span class="brand-mark" aria-hidden="true">M</span><span class="brand-name">Mika</span></a>
-      <button class="brand-face" id="brand-face" type="button" title="Ce qu'elle fait"></button>
-      <nav class="nav" id="nav" aria-label="Rubriques">${nav}</nav>
+      <a class="brand" href="#chat" aria-label="${tr`Mika, accueil`}"><span class="brand-mark" aria-hidden="true">${tr`M`}</span><span class="brand-name">${tr`Mika`}</span></a>
+      <button class="brand-face" id="brand-face" type="button" title="${tr`Ce qu'elle fait`}"></button>
+      <nav class="nav" id="nav" aria-label="${tr`Rubriques`}">${nav}</nav>
       <div class="top-right">
-        <button class="gsearch" id="gsearch" type="button" title="Rechercher partout (Ctrl K)" aria-label="Rechercher partout">
-          ${ico("search", "sm")}<span>Rechercher partout</span><kbd class="kbd">Ctrl K</kbd></button>
-        <button class="state-pill" id="state-pill" type="button" aria-haspopup="dialog" title="Ce qu'elle fait">
+        <button class="gsearch" id="gsearch" type="button" title="${tr`Rechercher partout (Ctrl K)`}" aria-label="${tr`Rechercher partout`}">
+          ${ico("search", "sm")}<span>${tr`Rechercher partout`}</span><kbd class="kbd">${tr`Ctrl K`}</kbd></button>
+        <button class="state-pill" id="state-pill" type="button" aria-haspopup="dialog" title="${tr`Ce qu'elle fait`}">
           <span class="sp-face">${cornerMarkup()}
             <span class="sp-static" id="sp-static" aria-hidden="true"></span>
             <i class="sp-on" aria-hidden="true"></i>
             <span class="mc-typing" id="mc-typing" hidden><i></i><i></i><i></i></span>
           </span>
-          <span class="sp-text"><b>Mika</b><span class="sp-doing">connexion…</span></span>
+          <span class="sp-text"><b>${tr`Mika`}</b><span class="sp-doing">${tr`connexion…`}</span></span>
         </button>
-        <button class="btn icon ghost" id="theme-btn" type="button" title="Thème">${ico("sun")}</button>
-        <button class="acct" id="acct-btn" type="button" aria-haspopup="menu" title="Ton compte"></button>
+        <button class="btn icon ghost" id="theme-btn" type="button" title="${tr`Thème`}">${ico("sun")}</button>
+        <button class="acct" id="acct-btn" type="button" aria-haspopup="menu" title="${tr`Ton compte`}"></button>
       </div>
     </header>
     <main class="screens" id="screens">${sections}</main>
-    <nav class="tabbar" id="tabbar" aria-label="Rubriques">${tabbar}</nav>`;
+    <nav class="tabbar" id="tabbar" aria-label="${tr`Rubriques`}">${tabbar}</nav>`;
   }
 
   private bind(): void {
     $("#theme-btn", this.root)!.addEventListener("click", () => {
       applyTheme(nextTheme(currentChoice()));
       this.paintTheme();
-      toast(`Thème : ${THEME_LABELS[currentChoice()]}`, { ico: "sun" });
+      toast(tr`Thème : ${THEME_LABELS[currentChoice()]}`, { ico: "sun" });
     });
     $("#acct-btn", this.root)!.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -296,7 +297,7 @@ export class Shell {
       .join("");
     const sub = def.subtitle ? def.subtitle(ctx) : "";
     return `<div class="ph-title"><h1>${h(def.title)}</h1>${sub ? `<span class="cnt">${h(sub)}</span>` : ""}</div>
-      ${tabs ? `<nav class="subtabs" aria-label="Onglets">${tabs}</nav>` : ""}
+      ${tabs ? `<nav class="subtabs" aria-label="${tr`Onglets`}">${tabs}</nav>` : ""}
       <div class="ph-actions">${def.actions ? def.actions(ctx) : ""}</div>`;
   }
 
@@ -343,9 +344,9 @@ export class Shell {
     const pill = $("#state-pill", this.root);
     if (!pill) return;
     $(".sp-doing", pill)!.textContent = line.short;
-    pill.title = `Mika : ${line.full} — ce qu'elle fait`;
+    pill.title = tr`Mika : ${line.full} — ce qu'elle fait`;
     pill.dataset.state = line.state;
-    $("#brand-face", this.root)!.innerHTML = `${mikaAvatar("sm", asleep ? "away" : "on")}<span>Mika</span>`;
+    $("#brand-face", this.root)!.innerHTML = `${mikaAvatar("sm", asleep ? "away" : "on")}<span>${tr`Mika`}</span>`;
     $("#sp-static", this.root)!.innerHTML = mikaAvatar("sm");
     const card = $("#state-card");
     if (card && !card.hidden) card.innerHTML = this.stateCardMarkup(snap);
@@ -358,27 +359,27 @@ export class Shell {
     const sections: string[] = [];
     const facets = facetsOf(s.mood);
     if (facets.length) {
-      sections.push(`<div class="sc-sec"><h4>Humeur</h4>${facets.map(facetHtml).join("")}</div>`);
+      sections.push(`<div class="sc-sec"><h4>${tr`Humeur`}</h4>${facets.map(facetHtml).join("")}</div>`);
     }
     const body: string[] = [];
     const moment = s.circadian ? momentLabel(s.circadian.phase) : null;
     const awake = sleepLabel(s.sleepPhase);
     body.push(`<div class="sc-line">${ico("clock", "sm")}<span>${h(capital(awake))}${moment ? ` · ${h(moment)}` : ""}</span></div>`);
-    if (s.energy !== null) body.push(`<div class="sc-line">${ico("bolt", "sm")}<span>Énergie ${percent(s.energy)}</span></div>`);
-    if (s.estime !== null) body.push(`<div class="sc-line">${ico("heart", "sm")}<span>Estime de soi · ${percent(s.estime)}</span></div>`);
-    sections.push(`<div class="sc-sec"><h4>Corps</h4>${body.join("")}</div>`);
+    if (s.energy !== null) body.push(`<div class="sc-line">${ico("bolt", "sm")}<span>${tr`Énergie ${percent(s.energy)}`}</span></div>`);
+    if (s.estime !== null) body.push(`<div class="sc-line">${ico("heart", "sm")}<span>${tr`Estime de soi · ${percent(s.estime)}`}</span></div>`);
+    sections.push(`<div class="sc-sec"><h4>${tr`Corps`}</h4>${body.join("")}</div>`);
     if (s.ruminations.length) {
       sections.push(
-        `<div class="sc-sec"><h4>Elle repense à…</h4>${s.ruminations
+        `<div class="sc-sec"><h4>${tr`Elle repense à…`}</h4>${s.ruminations
           .slice(0, 3)
           .map((r) => `<div class="sc-line">${ico("sparkle", "sm")}<span>${h(r.summary)}</span></div>`)
           .join("")}</div>`,
       );
     }
     if (s.dream) {
-      const meta = [dreamLabel(s.dream.kind), `netteté ${percent(s.dream.vividness)}`, ...(s.dream.recalled ? ["évoqué"] : [])];
+      const meta = [dreamLabel(s.dream.kind), tr`netteté ${percent(s.dream.vividness)}`, ...(s.dream.recalled ? [tr("évoqué")] : [])];
       sections.push(
-        `<div class="sc-sec"><h4>Son dernier rêve</h4><div class="sc-line">${ico("moon", "sm")}<span>${h(s.dream.content)} <span class="muted">· ${h(meta.join(" · "))}</span></span></div></div>`,
+        `<div class="sc-sec"><h4>${tr`Son dernier rêve`}</h4><div class="sc-line">${ico("moon", "sm")}<span>${h(s.dream.content)} <span class="muted">· ${h(meta.join(" · "))}</span></span></div></div>`,
       );
     }
     const needs = Object.entries(s.drives)
@@ -386,25 +387,25 @@ export class Shell {
       .sort((a, b) => b[1] - a[1]);
     if (needs.length) {
       sections.push(
-        `<div class="sc-sec"><h4>Ses besoins</h4><div class="row wrap">${needs
+        `<div class="sc-sec"><h4>${tr`Ses besoins`}</h4><div class="row wrap">${needs
           .map(([kind]) => `<span class="tag mika">${h(driveLabel(kind))}</span>`)
           .join("")}</div></div>`,
       );
     }
     if (s.commitments.length) {
-      sections.push(`<div class="sc-sec"><h4>Ce qu'elle t'a promis</h4>${s.commitments.map(promiseHtml).join("")}</div>`);
+      sections.push(`<div class="sc-sec"><h4>${tr`Ce qu'elle t'a promis`}</h4>${s.commitments.map(promiseHtml).join("")}</div>`);
     }
     if (s.journal) {
       sections.push(
-        `<div class="sc-sec"><h4>${h(s.journal.title || "Son dernier journal")}</h4><p class="text-2">« ${h(s.journal.narrative)} »</p></div>`,
+        `<div class="sc-sec"><h4>${h(s.journal.title || tr("Son dernier journal"))}</h4><p class="text-2">${quoted(h(s.journal.narrative))}</p></div>`,
       );
     }
     if (s.projects.length) {
-      sections.push(`<div class="sc-sec"><h4>Ses projets avec toi</h4>${s.projects.map(projectHtml).join("")}</div>`);
+      sections.push(`<div class="sc-sec"><h4>${tr`Ses projets avec toi`}</h4>${s.projects.map(projectHtml).join("")}</div>`);
     }
-    return `<div class="sc-head">${mikaAvatar("lg", asleep ? "away" : "on")}<div><b>Mika</b>
+    return `<div class="sc-head">${mikaAvatar("lg", asleep ? "away" : "on")}<div><b>${tr`Mika`}</b>
         <span>${h(line.full)}</span></div>
-        <button class="btn icon ghost sm" type="button" data-close-state style="margin-left:auto" title="Fermer">${ico("x")}</button></div>
+        <button class="btn icon ghost sm" type="button" data-close-state style="margin-left:auto" title="${tr`Fermer`}">${ico("x")}</button></div>
       ${sections.join("")}`;
   }
 
@@ -454,7 +455,7 @@ export class Shell {
     const dark = document.documentElement.dataset.theme === "dark";
     const btn = $("#theme-btn", this.root)!;
     btn.innerHTML = ico(choice === "system" ? "monitor" : dark ? "moon" : "sun");
-    btn.title = `Thème : ${THEME_LABELS[choice]} (cliquer pour changer)`;
+    btn.title = tr`Thème : ${THEME_LABELS[choice]} (cliquer pour changer)`;
   }
 
   private paintAccount(): void {
@@ -463,7 +464,7 @@ export class Shell {
     const name = this.account.displayName || this.account.username;
     // toi, c'est l'indigo (ce que tu fais) ; elle, le rose
     btn.innerHTML = `<span class="av sm c0">${h(initials(name))}</span>`;
-    btn.title = `Ton compte : ${name}`;
+    btn.title = tr`Ton compte : ${name}`;
   }
 
   private accountMenu(anchor: HTMLElement): void {
@@ -480,13 +481,13 @@ export class Shell {
     });
     const items: MenuItem[] = [
       {
-        html: `<div class="who"><span class="av lg c0">${h(initials(name))}</span><div><b>${h(name)}</b><span>${h(this.account.username)}${this.account.operator ? " · opérateur" : ""}</span></div></div>`,
+        html: `<div class="who"><span class="av lg c0">${h(initials(name))}</span><div><b>${h(name)}</b><span>${h(this.account.username)}${this.account.operator ? tr(" · opérateur") : ""}</span></div></div>`,
       },
       "sep",
-      { label: "Mon compte", icon: "user", action: () => this.go("#parametres/compte") },
-      { label: "Mes partages", icon: "users", action: () => this.go("#parametres/partages") },
+      { label: tr("Mon compte"), icon: "user", action: () => this.go("#parametres/compte") },
+      { label: tr("Mes partages"), icon: "users", action: () => this.go("#parametres/partages") },
       "sep",
-      { header: "Thème" },
+      { header: tr("Thème") },
       theme("system", "monitor"),
       theme("light", "sun"),
       theme("dark", "moon"),
@@ -494,9 +495,9 @@ export class Shell {
     ];
     if (this.account.operator && this.hooks.console) {
       const href = this.hooks.console;
-      items.push({ label: "Ouvrir la console de Mika", icon: "external", action: () => window.open(href, "_blank", "noopener") });
+      items.push({ label: tr("Ouvrir la console de Mika"), icon: "external", action: () => window.open(href, "_blank", "noopener") });
     }
-    items.push({ label: "Se déconnecter", icon: "logout", danger: true, action: () => this.hooks.logout() });
+    items.push({ label: tr("Se déconnecter"), icon: "logout", danger: true, action: () => this.hooks.logout() });
     openMenu(anchor, items);
   }
 
@@ -544,7 +545,7 @@ export class Shell {
               <span class="pr-main"><b>${h(e.title)}</b>${e.sub ? `<small>${h(e.sub)}</small>` : ""}</span>${e.side ? `<span class="muted">${h(e.side)}</span>` : ""}</button>`;
           })
           .join("")
-      : '<div class="empty"><b>Rien trouvé</b><p>Essaie un écran, un réglage ou un mot de la conversation.</p></div>';
+      : `<div class="empty"><b>${tr`Rien trouvé`}</b><p>${tr`Essaie un écran, un réglage ou un mot de la conversation.`}</p></div>`;
   }
 
   private choosePalette(i: number): void {

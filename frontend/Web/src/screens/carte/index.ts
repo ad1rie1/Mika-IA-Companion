@@ -21,6 +21,7 @@
  * Le direct (ADR 0308, `protocole-moi.md` § 2 bis) : `trips` relit tes voyages et le voyage ouvert (pas pendant tes
  * gestes sur lui : leur relecture suit), `phone.position` ta position ; l'écran au second plan se relit à son retour.
  */
+import { tr } from "../../lang/tr";
 import {
   fetchCarte,
   fetchRegard,
@@ -103,10 +104,10 @@ export interface CarteFrame {
 
 class CarteScreen {
   private readonly tabs: ScreenTab[] = [
-    { id: "explorer", title: "Explorer", icon: "search" },
-    { id: "evenements", title: "Événements", icon: "calendar" },
-    { id: "itineraire", title: "Itinéraire", icon: "map" },
-    { id: "voyages", title: "Voyages" },
+    { id: "explorer", title: tr("Explorer"), icon: "search" },
+    { id: "evenements", title: tr("Événements"), icon: "calendar" },
+    { id: "itineraire", title: tr("Itinéraire"), icon: "map" },
+    { id: "voyages", title: tr("Voyages") },
   ];
   private body: HTMLElement | null = null;
   private ctx: ScreenContext | null = null;
@@ -310,7 +311,7 @@ class CarteScreen {
   def(): ScreenDef {
     return {
       id: ID,
-      title: "Carte",
+      title: tr("Carte"),
       icon: "map",
       tabs: this.tabs,
       defaultTab: "explorer",
@@ -343,7 +344,7 @@ class CarteScreen {
     this.headTrip = ctx.tab === "voyages" && ctx.item ? !!this.tripsTab.tripOf(ctx.item) : null;
     if (ctx.tab === "voyages" && ctx.item) return tripActions(ctx.item, !!this.headTrip);
     if (ctx.tab === "voyages") {
-      return `<button class="btn sm primary" type="button" data-new-trip>${ico("plus", "sm")}<span class="lbl">Nouveau voyage</span></button>`;
+      return `<button class="btn sm primary" type="button" data-new-trip>${ico("plus", "sm")}<span class="lbl">${tr`Nouveau voyage`}</span></button>`;
     }
     return "";
   }
@@ -559,14 +560,14 @@ class CarteScreen {
   private searchEntries(): PaletteEntry[] {
     const now = Date.now();
     const trips = (this.trips.value ?? []).map((t): PaletteEntry => ({
-      group: "Voyages",
-      title: t.title || "Sans titre",
-      sub: tripDates(t.start, t.days, now) || "sans date",
+      group: tr("Voyages"),
+      title: t.title || tr("Sans titre"),
+      sub: tripDates(t.start, t.days, now) || tr("sans date"),
       icon: "map",
       route: `#carte/voyages/${encodeURIComponent(t.id)}`,
     }));
     const places = this.explorer.places.slice(0, 8).map((p, i): PaletteEntry => ({
-      group: "Lieux",
+      group: tr("Lieux"),
       title: p.name,
       sub: placeWhat(p),
       icon: "pin",

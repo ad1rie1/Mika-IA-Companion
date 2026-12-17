@@ -2,6 +2,7 @@
  * Les destinataires en puces, proposés depuis ses correspondants (`/mail/contacts?q=`, flèches et Entrée comme dans
  * la maquette) : ceux d'un mail qu'on écrit, et les participants d'un événement de l'Agenda.
  */
+import { many, quoted, tr } from "../lang/tr";
 import { fetchContacts, MAIL_LIMITS, type Contact, type Person } from "../api/mail";
 import { $, $$, h } from "../shell/dom";
 import { toast } from "../shell/float";
@@ -12,15 +13,15 @@ import { chars } from "./text";
 /** Un destinataire en puce (son adresse dans `data-addr`). */
 export function chip(p: Person): string {
   const name = personName(p);
-  return `<span class="chip" title="${h(p.address)}" data-addr="${h(p.address)}" data-name="${h(p.name)}">${avatar(name, "xs", p.address)}${h(name)}<button type="button" title="Retirer" data-unchip>${ico("x", "xs")}</button></span>`;
+  return `<span class="chip" title="${h(p.address)}" data-addr="${h(p.address)}" data-name="${h(p.name)}">${avatar(name, "xs", p.address)}${h(name)}<button type="button" title="${tr`Retirer`}" data-unchip>${ico("x", "xs")}</button></span>`;
 }
 
 /** Les correspondants proposés sous un champ de destinataires. */
 export function suggestions(found: readonly Contact[], typed: string, sel: number): string {
-  if (!found.length) return `<div class="ac-none">Aucun contact : « ${h(typed)} » sera pris tel quel.</div>`;
+  if (!found.length) return `<div class="ac-none">${tr`Aucun contact : « ${h(typed)} » sera pris tel quel.`}</div>`;
   return found
     .map((c, k) => `<button type="button" class="ac-item${k === sel ? " on" : ""}" data-pick="${k}">${avatar(c.name || c.address, "sm", c.address)}
-      <span><b>${h(c.name || c.address)}</b><small>${h(c.address)} · ${c.received} reçu${c.received > 1 ? "s" : ""} · ${c.sent} envoyé${c.sent > 1 ? "s" : ""}</small></span></button>`)
+      <span><b>${h(c.name || c.address)}</b><small>${tr`${h(c.address)} · ${c.received} reçu${many(c.received) ? "s" : ""} · ${c.sent} envoyé${many(c.sent) ? "s" : ""}`}</small></span></button>`)
     .join("");
 }
 
@@ -60,7 +61,7 @@ export function recipientsOf(root: ParentNode, field: "to" | "cc" | "bcc"): { pe
 
 /** Ce qu'on dit d'une entrée qui n'est pas une adresse. */
 export function notAnAddress(bad: readonly string[]): string {
-  return bad.length > 1 ? `${bad.map((b) => `« ${b} »`).join(", ")} ne sont pas des adresses.` : `« ${bad[0] ?? ""} » n'est pas une adresse.`;
+  return bad.length > 1 ? tr`${bad.map((b) => quoted(b)).join(", ")} ne sont pas des adresses.` : tr`« ${bad[0] ?? ""} » n'est pas une adresse.`;
 }
 
 function container(el: Element): HTMLElement | null {

@@ -2,6 +2,7 @@
  * Les mots de son état, en français. Les noms restent anglais sur le fil ; on ne les traduit qu'ici, comme
  * l'application Android (`data/mind/MindLabels.kt`) ; les 29 émotions sont celles de `types/emotions.ts`.
  */
+import { tr } from "../lang/tr";
 import { EMOTION_META, isEmotionName, type EmotionCategory } from "../types";
 
 /** `curious` → « Curieuse » ; « Réfléchit… » avec sa vraie ellipse. Un nom hors des 29 est rendu tel quel. */
@@ -24,7 +25,7 @@ export function emotionCategory(name: string): EmotionCategory | null {
 }
 
 /** Ses besoins, avec les mots de la console. */
-const DRIVES: Record<string, string> = { social: "Compagnie", expression: "S'exprimer", curiosity: "Apprendre" };
+const DRIVES: Record<string, string> = { social: tr("Compagnie"), expression: tr("S'exprimer"), curiosity: tr("Apprendre") };
 
 export function driveLabel(kind: string): string {
   return DRIVES[kind] ?? kind;
@@ -32,21 +33,21 @@ export function driveLabel(kind: string): string {
 
 /** Les sortes de rêve (`contracts/self_.py::DREAM_KINDS`). */
 const DREAMS: Record<string, string> = {
-  associative: "Un rêve associatif",
-  nightmare: "Un cauchemar léger",
-  pleasant: "Un rêve doux",
-  mundane: "Un rêve banal",
-  melancholic: "Un rêve mélancolique",
+  associative: tr("Un rêve associatif"),
+  nightmare: tr("Un cauchemar léger"),
+  pleasant: tr("Un rêve doux"),
+  mundane: tr("Un rêve banal"),
+  melancholic: tr("Un rêve mélancolique"),
 };
 
 export function dreamLabel(kind: string): string {
-  return DREAMS[kind] ?? "Un rêve";
+  return DREAMS[kind] ?? tr("Un rêve");
 }
 
 /** Le statut d'un de ses projets, tel que le serveur l'envoie (`app/domains/projects/port.py` : `active`, `paused`). */
 const PROJECT_STATUSES: ReadonlyMap<string, string> = new Map([
-  ["active", "en cours"],
-  ["paused", "en pause"],
+  ["active", tr("en cours")],
+  ["paused", tr("en pause")],
 ]);
 
 /** « en cours », « en pause » ; un statut que ce client ne connaît pas ne se montre pas (jamais la clé anglaise). */
@@ -56,10 +57,10 @@ export function projectStatusLabel(status: string | null | undefined): string | 
 
 /** Le moment de la journée. */
 const MOMENTS: Record<string, string> = {
-  morning: "le matin",
-  afternoon: "l'après-midi",
-  evening: "le soir",
-  night: "la nuit",
+  morning: tr("le matin"),
+  afternoon: tr("l'après-midi"),
+  evening: tr("le soir"),
+  night: tr("la nuit"),
 };
 
 export function momentLabel(phase: string | null | undefined): string | null {
@@ -70,12 +71,12 @@ export function momentLabel(phase: string | null | undefined): string | null {
 export function sleepLabel(phase: string): string {
   switch (phase) {
     case "light_sleep":
-      return "dort";
+      return tr("dort");
     case "rem":
-      return "dort · rêve";
+      return tr("dort · rêve");
     case "deep_sleep":
-      return "dort profondément";
+      return tr("dort profondément");
     default:
-      return "éveillée";
+      return tr("éveillée");
   }
 }

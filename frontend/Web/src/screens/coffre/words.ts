@@ -4,6 +4,7 @@
  * validée (`maquette/ecrans/coffre-donnees.js`, `coffre.js`) ; les codes, ceux de l'API (`protocole-moi/coffre.md`).
  * Pur : il se teste.
  */
+import { labelled, many, quoted, tr } from "../../lang/tr";
 import type { HistoryFilter, HistoryLine, VaultHealth, VaultLevel, VaultStrength } from "../../api/vault";
 import { ICONS, type IconName } from "../../shell/icons";
 
@@ -13,10 +14,10 @@ export const ID = "coffre";
 
 /** Les quatre niveaux, dans leur ordre : libellé (celui du serveur, s'il le dit), icône, ce que ça veut dire. */
 export const LEVELS: readonly { code: VaultLevel; label: string; icon: IconName; says: string }[] = [
-  { code: "invisible", label: "Invisible", icon: "eye-off", says: "Elle ignore que cette entrée existe. Une app qui la demande reçoit « introuvable »." },
-  { code: "connait", label: "Le connaît", icon: "eye", says: "Elle voit le nom, les sites et l'identifiant, et peut te la faire passer. Elle ne s'en sert pas." },
-  { code: "accord", label: "Sur ton accord", icon: "shield", says: "Elle s'en sert après ton accord, à chaque fois : une carte dans le chat." },
-  { code: "seule", label: "S'en sert seule", icon: "bolt", says: "Elle s'en sert sans demander, par les apps que tu as acceptées et vers les sites de l'entrée seulement." },
+  { code: "invisible", label: tr("Invisible"), icon: "eye-off", says: tr("Elle ignore que cette entrée existe. Une app qui la demande reçoit « introuvable ».") },
+  { code: "connait", label: tr("Le connaît"), icon: "eye", says: tr("Elle voit le nom, les sites et l'identifiant, et peut te la faire passer. Elle ne s'en sert pas.") },
+  { code: "accord", label: tr("Sur ton accord"), icon: "shield", says: tr("Elle s'en sert après ton accord, à chaque fois : une carte dans le chat.") },
+  { code: "seule", label: tr("S'en sert seule"), icon: "bolt", says: tr("Elle s'en sert sans demander, par les apps que tu as acceptées et vers les sites de l'entrée seulement.") },
 ];
 
 export function levelOf(code: string): (typeof LEVELS)[number] {
@@ -27,11 +28,11 @@ export function levelOf(code: string): (typeof LEVELS)[number] {
 
 /** Ce que « À revoir » signale, dans l'ordre de gravité du serveur : libellé, ton, phrase. */
 export const HEALTH: Readonly<Record<VaultHealth, readonly [string, "danger" | "warn" | "info", string]>> = {
-  faible: ["Faible", "danger", "Il se devine en quelques minutes."],
-  reutilise: ["Réutilisé", "warn", "Le même mot de passe sert ailleurs dans ton coffre."],
-  ancien: ["Ancien", "warn", "Pas changé depuis plus d'un an."],
-  "2fa": ["2FA possible", "info", "Le site propose un code 2FA, et l'entrée n'en a pas."],
-  doublon: ["Doublon", "warn", "Un import l'a laissée à revoir : une entrée semblable était déjà dans ton coffre."],
+  faible: [tr("Faible"), "danger", tr("Il se devine en quelques minutes.")],
+  reutilise: [tr("Réutilisé"), "warn", tr("Le même mot de passe sert ailleurs dans ton coffre.")],
+  ancien: [tr("Ancien"), "warn", tr("Pas changé depuis plus d'un an.")],
+  "2fa": [tr("2FA possible"), "info", tr("Le site propose un code 2FA, et l'entrée n'en a pas.")],
+  doublon: [tr("Doublon"), "warn", tr("Un import l'a laissée à revoir : une entrée semblable était déjà dans ton coffre.")],
 };
 export const HEALTH_ORDER: readonly VaultHealth[] = ["faible", "reutilise", "ancien", "2fa", "doublon"];
 
@@ -40,9 +41,9 @@ export function healthOf(flags: readonly string[]): VaultHealth[] {
 }
 
 export const STRENGTH: Readonly<Record<Exclude<VaultStrength, "">, readonly [string, "ok" | "warn" | "danger", number]>> = {
-  forte: ["Fort", "ok", 100],
-  moyenne: ["Moyen", "warn", 55],
-  faible: ["Faible", "danger", 20],
+  forte: [tr("Fort"), "ok", 100],
+  moyenne: [tr("Moyen"), "warn", 55],
+  faible: [tr("Faible"), "danger", 20],
 };
 
 // ── Les catégories : leur icône et leur couleur, gardées ─────────────
@@ -67,18 +68,18 @@ export function iconOf(name: string | undefined | null): IconName {
 /** Le jeu fermé des icônes d'une entrée, par thème : son nom (celui que garde le serveur) et ce qu'elle dit. La
  *  maquette validée (`maquette/ecrans/coffre.js`, `ICONES_ENTREE`) ; Android lit les mêmes noms. */
 export const ENTRY_ICONS: readonly (readonly [string, readonly (readonly [IconName, string])[]])[] = [
-  ["Comptes et web", [["globe", "Site web"], ["at", "Adresse"], ["mail", "Courrier"], ["chat", "Messagerie"], ["user", "Compte"], ["users", "Compte partagé"],
-    ["key", "Clé"], ["lock", "Cadenas"], ["shield", "Bouclier"], ["link", "Lien"], ["cloud", "Nuage"], ["wifi", "Wi-Fi"]]],
-  ["Argent et achats", [["wallet", "Banque"], ["card", "Carte bancaire"], ["euro", "Argent"], ["receipt", "Facture"], ["chart-line", "Placements"],
-    ["cart", "Boutique"], ["bag", "Achats"], ["basket", "Courses"], ["package", "Colis"], ["gift", "Cadeau"], ["tag", "Étiquette"]]],
-  ["Travail et papiers", [["briefcase", "Travail"], ["building", "Administration"], ["teams", "Équipe"], ["grad-cap", "Études"], ["book", "Livre"],
-    ["calendar", "Agenda"], ["file", "Document"], ["newspaper", "Presse"], ["phone", "Téléphone"], ["video", "Visio"]]],
-  ["Maison et santé", [["home", "Maison"], ["heart", "Famille"], ["paw", "Animaux"], ["tree", "Jardin"], ["bulb", "Énergie"], ["bolt", "Électricité"],
-    ["heart-pulse", "Santé"], ["pill", "Pharmacie"], ["bed", "Hôtel"], ["utensils", "Restaurant"], ["coffee", "Café"]]],
-  ["Sorties et voyages", [["plane", "Avion"], ["car", "Voiture"], ["bike", "Vélo"], ["compass", "Voyage"], ["pin", "Lieu"], ["film", "Films"],
-    ["tv", "Télévision"], ["music", "Musique"], ["gamepad", "Jeux"], ["camera", "Photo"], ["trophy", "Sport"], ["dumbbell", "Salle de sport"]]],
-  ["Technique", [["code", "Code"], ["terminal", "Terminal"], ["server", "Serveur"], ["monitor", "Ordinateur"], ["plug", "Service"], ["wrench", "Outil"],
-    ["puzzle", "Extension"], ["qr", "QR code"], ["rss", "Flux"], ["mic", "Micro"], ["star", "Étoile"], ["sparkle", "Autre"]]],
+  [tr("Comptes et web"), [["globe", tr("Site web")], ["at", tr("Adresse")], ["mail", tr("Courrier")], ["chat", tr("Messagerie")], ["user", tr("Compte")], ["users", tr("Compte partagé")],
+    ["key", tr("Clé")], ["lock", tr("Cadenas")], ["shield", tr("Bouclier")], ["link", tr("Lien")], ["cloud", tr("Nuage")], ["wifi", tr("Wi-Fi")]]],
+  [tr("Argent et achats"), [["wallet", tr("Banque")], ["card", tr("Carte bancaire")], ["euro", tr("Argent")], ["receipt", tr("Facture")], ["chart-line", tr("Placements")],
+    ["cart", tr("Boutique")], ["bag", tr("Achats")], ["basket", tr("Courses")], ["package", tr("Colis")], ["gift", tr("Cadeau")], ["tag", tr("Étiquette")]]],
+  [tr("Travail et papiers"), [["briefcase", tr("Travail")], ["building", tr("Administration")], ["teams", tr("Équipe")], ["grad-cap", tr("Études")], ["book", tr("Livre")],
+    ["calendar", tr("Agenda")], ["file", tr("Document")], ["newspaper", tr("Presse")], ["phone", tr("Téléphone")], ["video", tr("Visio")]]],
+  [tr("Maison et santé"), [["home", tr("Maison")], ["heart", tr("Famille")], ["paw", tr("Animaux")], ["tree", tr("Jardin")], ["bulb", tr("Énergie")], ["bolt", tr("Électricité")],
+    ["heart-pulse", tr("Santé")], ["pill", tr("Pharmacie")], ["bed", tr("Hôtel")], ["utensils", tr("Restaurant")], ["coffee", tr("Café")]]],
+  [tr("Sorties et voyages"), [["plane", tr("Avion")], ["car", tr("Voiture")], ["bike", tr("Vélo")], ["compass", tr("Voyage")], ["pin", tr("Lieu")], ["film", tr("Films")],
+    ["tv", tr("Télévision")], ["music", tr("Musique")], ["gamepad", tr("Jeux")], ["camera", tr("Photo")], ["trophy", tr("Sport")], ["dumbbell", tr("Salle de sport")]]],
+  [tr("Technique"), [["code", tr("Code")], ["terminal", tr("Terminal")], ["server", tr("Serveur")], ["monitor", tr("Ordinateur")], ["plug", tr("Service")], ["wrench", tr("Outil")],
+    ["puzzle", tr("Extension")], ["qr", tr("QR code")], ["rss", tr("Flux")], ["mic", tr("Micro")], ["star", tr("Étoile")], ["sparkle", tr("Autre")]]],
 ];
 
 const ENTRY_ICON_WORDS: ReadonlyMap<string, string> = new Map(ENTRY_ICONS.flatMap(([, list]) => list.map(([n, w]) => [n, w] as const)));
@@ -135,7 +136,7 @@ export function isCardRef(entry: string | null): boolean {
 
 // ── Les dates ─────────────────────────────────────────────────────────
 
-const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const MONTHS = [tr("janv."), tr("févr."), tr("mars"), tr("avr."), tr("mai"), tr("juin"), tr("juil."), tr("août"), tr("sept."), tr("oct."), tr("nov."), tr("déc.")];
 
 function dayStart(ms: number): number {
   const d = new Date(ms);
@@ -159,8 +160,8 @@ export function shortDate(ms: number, now: number): string {
 export function historyWhen(ms: number, now: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return "";
   const days = Math.round((dayStart(now) - dayStart(ms)) / 86_400_000);
-  if (days <= 0) return `Aujourd'hui ${hhmm(ms)}`;
-  if (days === 1) return `Hier ${hhmm(ms)}`;
+  if (days <= 0) return tr`Aujourd'hui ${hhmm(ms)}`;
+  if (days === 1) return tr`Hier ${hhmm(ms)}`;
   const d = new Date(ms);
   return d.getFullYear() === new Date(now).getFullYear() ? `${shortDate(ms, now)} ${hhmm(ms)}` : shortDate(ms, now);
 }
@@ -169,34 +170,34 @@ export function historyWhen(ms: number, now: number): string {
 export function since(ms: number, now: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return "";
   const minutes = Math.floor((now - ms) / 60_000);
-  if (minutes < 1) return "à l'instant";
-  if (minutes < 60) return `il y a ${minutes} min`;
+  if (minutes < 1) return tr("à l'instant");
+  if (minutes < 60) return tr`il y a ${minutes} min`;
   const days = Math.round((dayStart(now) - dayStart(ms)) / 86_400_000);
-  if (days <= 0) return `il y a ${Math.floor(minutes / 60)} h`;
-  if (days === 1) return "hier";
-  if (days < 14) return `il y a ${days} jours`;
-  if (days < 60) return `il y a ${Math.floor(days / 7)} semaines`;
-  if (days < 365) return `il y a ${Math.floor(days / 30.44)} mois`;
+  if (days <= 0) return tr`il y a ${Math.floor(minutes / 60)} h`;
+  if (days === 1) return tr("hier");
+  if (days < 14) return tr`il y a ${days} jours`;
+  if (days < 60) return tr`il y a ${Math.floor(days / 7)} semaines`;
+  if (days < 365) return tr`il y a ${Math.floor(days / 30.44)} mois`;
   const years = Math.floor(days / 365.25);
-  return `il y a ${years} an${years > 1 ? "s" : ""}`;
+  return tr`il y a ${years} an${many(years) ? "s" : ""}`;
 }
 
 /** Jusqu'à quand vaut une carte : « expire dans 23 h », « expire dans 12 min », « échue ». */
 export function expiresWords(until: number, now: number): string {
   const minutes = Math.ceil((until - now) / 60_000);
-  if (!Number.isFinite(minutes) || minutes <= 0) return "échue";
-  if (minutes < 60) return `expire dans ${minutes} min`;
-  return `expire dans ${Math.floor(minutes / 60)} h`;
+  if (!Number.isFinite(minutes) || minutes <= 0) return tr("échue");
+  if (minutes < 60) return tr`expire dans ${minutes} min`;
+  return tr`expire dans ${Math.floor(minutes / 60)} h`;
 }
 
 // ── L'historique ──────────────────────────────────────────────────────
 
 /** Les filtres de l'historique : la valeur de l'écran → celle de l'API. */
 export const HISTORY_FILTERS: readonly { code: HistoryFilter; label: string }[] = [
-  { code: "", label: "Tout" },
-  { code: "elle", label: "Mika et les services" },
-  { code: "personnes", label: "Personnes" },
-  { code: "changements", label: "Changements" },
+  { code: "", label: tr("Tout") },
+  { code: "elle", label: tr("Mika et les services") },
+  { code: "personnes", label: tr("Personnes") },
+  { code: "changements", label: tr("Changements") },
 ];
 
 export function historyFilterOf(value: string | undefined): HistoryFilter {
@@ -205,106 +206,102 @@ export function historyFilterOf(value: string | undefined): HistoryFilter {
 
 /** L'issue d'un usage : son ton et son mot. */
 export const OUTCOMES: Readonly<Record<string, readonly [string, string]>> = {
-  ok: ["ok", "fait"],
-  refuse: ["danger", "refusé"],
-  attente: ["warn", "accord demandé"],
+  ok: ["ok", tr("fait")],
+  refuse: ["danger", tr("refusé")],
+  attente: ["warn", tr("accord demandé")],
 };
 
 const PARTS: Readonly<Record<string, string>> = {
-  nom: "le nom",
-  name: "le nom",
-  cle: "la clé pour le code",
-  key: "la clé pour le code",
-  identifiant: "l'identifiant",
-  login: "l'identifiant",
-  sites: "les sites",
-  notes: "les notes",
-  code2fa: "le code 2FA",
-  totp: "le code 2FA",
-  champs: "les champs en plus",
-  categorie: "la catégorie",
-  favori: "le favori",
-  icone: "l'icône",
+  nom: tr("le nom"),
+  name: tr("le nom"),
+  cle: tr("la clé pour le code"),
+  key: tr("la clé pour le code"),
+  identifiant: tr("l'identifiant"),
+  login: tr("l'identifiant"),
+  sites: tr("les sites"),
+  notes: tr("les notes"),
+  code2fa: tr("le code 2FA"),
+  totp: tr("le code 2FA"),
+  champs: tr("les champs en plus"),
+  categorie: tr("la catégorie"),
+  favori: tr("le favori"),
+  icone: tr("l'icône"),
 };
-
-function quoted(name: string): string {
-  return `« ${name} »`;
-}
 
 /** Ce qu'une app ou un service est, d'après `app:<nom>` ou `mcp:<nom>` (le `detail` d'un lien, ou `via`). */
 function linkWords(raw: string): string {
-  if (raw.startsWith("app:")) return `l'app ${quoted(raw.slice(4))}`;
-  if (raw.startsWith("mcp:")) return `le service ${quoted(raw.slice(4))}`;
-  return raw ? quoted(raw) : "une app";
+  if (raw.startsWith("app:")) return tr`l'app ${quoted(raw.slice(4))}`;
+  if (raw.startsWith("mcp:")) return tr`le service ${quoted(raw.slice(4))}`;
+  return raw ? quoted(raw) : tr("une app");
 }
 
 /** La part ouverte dite par le `detail` d'une ouverture : la valeur (vide), les notes, une version, un champ. */
 function openedWhat(detail: string, verb: string): string {
   if (!detail) return verb;
-  if (detail === "notes") return `Notes : ${verb.toLowerCase()}`;
+  if (detail === "notes") return tr`Notes : ${verb.toLowerCase()}`;
   const v = /^version (\d+)$/.exec(detail);
-  if (v) return `Version ${v[1]} : ${verb.toLowerCase()}`;
-  return `${quoted(detail)} : ${verb.toLowerCase()}`;
+  if (v) return tr`Version ${v[1]} : ${verb.toLowerCase()}`;
+  return labelled(quoted(detail), verb.toLowerCase());
 }
 
 /** Ce qui s'est passé, en mots (jamais une valeur : le serveur n'en met aucune dans une ligne). */
 export function historyText(line: HistoryLine, kind = "login"): string {
   const app = line.app || (line.via.startsWith("app:") ? line.via.slice(4) : "");
-  const by = app ? ` par l'app ${quoted(app)}` : line.via.startsWith("mcp:") ? ` par le service ${quoted(line.via.slice(4))}` : "";
+  const by = app ? tr` par l'app ${quoted(app)}` : line.via.startsWith("mcp:") ? tr` par le service ${quoted(line.via.slice(4))}` : "";
   const about = line.about || line.detail.split(" ")[0] || "";
-  const value = kind === "cle" ? "Clé changée" : kind === "note" ? "Note changée" : "Mot de passe changé";
+  const value = kind === "cle" ? tr("Clé changée") : kind === "note" ? tr("Note changée") : tr("Mot de passe changé");
   switch (line.action) {
     case "creee":
-      return "Créée";
+      return tr("Créée");
     case "importee":
-      return line.detail ? `Importée (${line.detail})` : "Importée";
+      return line.detail ? tr`Importée (${line.detail})` : tr("Importée");
     case "modifiee": {
       const parts = line.detail.split(",").map((p) => PARTS[p.trim()] ?? "").filter(Boolean);
-      return parts.length ? `Modifiée : ${parts.join(", ")}` : "Modifiée";
+      return parts.length ? tr`Modifiée : ${parts.join(", ")}` : tr("Modifiée");
     }
     case "valeur": {
       const v = /version (\d+)/.exec(line.detail);
-      return v ? `${value} (version ${v[1]})` : value;
+      return v ? tr`${value} (version ${v[1]})` : value;
     }
     case "restauree": {
       const v = /version (\d+)/.exec(line.detail);
-      return v ? `Version ${v[1]} restaurée` : "Ancienne version restaurée";
+      return v ? tr`Version ${v[1]} restaurée` : tr("Ancienne version restaurée");
     }
     case "niveau":
-      return line.detail && line.detail !== "categorie" ? `Pour Mika : ${levelOf(line.detail).label}` : "Pour Mika : comme sa catégorie";
+      return line.detail && line.detail !== "categorie" ? tr`Pour Mika : ${levelOf(line.detail).label}` : tr("Pour Mika : comme sa catégorie");
     case "partagee": {
       const lv = line.detail.split(" ")[1];
-      return `Partagée avec ${about}${lv === "modifier" ? " (Modifier)" : lv === "utiliser" ? " (Utiliser)" : ""}`;
+      return tr`Partagée avec ${about}${lv === "modifier" ? ` (${tr("Modifier")})` : lv === "utiliser" ? ` (${tr("Utiliser")})` : ""}`;
     }
     case "partage_retire":
-      return `Partage retiré : ${about}`;
+      return tr`Partage retiré : ${about}`;
     case "carte":
-      return line.detail.endsWith(" code2fa") ? `Carte du code 2FA tendue à ${about}` : `Carte à usage limité tendue à ${about}`;
+      return line.detail.endsWith(" code2fa") ? tr`Carte du code 2FA tendue à ${about}` : tr`Carte à usage limité tendue à ${about}`;
     case "carte_retiree":
-      return `Carte retirée : ${about}`;
+      return tr`Carte retirée : ${about}`;
     case "lien":
-      return `Accepté : ${linkWords(line.detail)} peut s'en servir`;
+      return tr`Accepté : ${linkWords(line.detail)} peut s'en servir`;
     case "lien_retire":
-      return `Retiré : ${linkWords(line.detail)} ne peut plus s'en servir`;
+      return tr`Retiré : ${linkWords(line.detail)} ne peut plus s'en servir`;
     case "revelee":
-      return openedWhat(line.detail, "Révélé");
+      return openedWhat(line.detail, tr("Révélé"));
     case "copiee":
-      return openedWhat(line.detail, "Copié");
+      return openedWhat(line.detail, tr("Copié"));
     case "code":
-      return "Code 2FA montré";
+      return tr("Code 2FA montré");
     case "envoyee":
-      if (line.outcome === "refuse") return `Refusé${by ? ` : envoyé${by}` : ""}${line.detail ? ` (${line.detail})` : ""}`;
-      return `Envoyé${by}`;
+      if (line.outcome === "refuse") return tr`Refusé${by ? tr` : envoyé${by}` : ""}${line.detail ? ` (${line.detail})` : ""}`;
+      return tr`Envoyé${by}`;
     case "passee": {
       const code = line.detail.endsWith(" code");
-      return `${code ? "Code 2FA passé" : "Passé"} par Mika`;
+      return tr`${code ? tr("Code 2FA passé") : tr("Passé")} par Mika`;
     }
     case "accord_demande":
-      if (line.outcome === "refuse") return `Accord refusé${by ? ` pour ${by.replace(/^ par /, "")}` : ""}`;
-      if (line.outcome === "ok") return `Accepté cette fois${by}`;
-      return `Accord demandé${by ? ` pour ${by.replace(/^ par /, "")}` : ""}`;
+      if (line.outcome === "refuse") return tr`Accord refusé${by ? tr` pour ${by.replace(/^ par /, "")}` : ""}`;
+      if (line.outcome === "ok") return tr`Accepté cette fois${by}`;
+      return tr`Accord demandé${by ? tr` pour ${by.replace(/^ par /, "")}` : ""}`;
     case "remplie":
-      return "Rempli par l'extension";
+      return tr("Rempli par l'extension");
     default:
       return line.action;
   }
@@ -312,17 +309,17 @@ export function historyText(line: HistoryLine, kind = "login"): string {
 
 /** Qui l'a fait : « Toi », « Mika », « Léa », « Service « Factures » ». */
 export function whoWords(line: HistoryLine): string {
-  if (line.who_kind === "moi") return "Toi";
-  if (line.who_kind === "elle") return "Mika";
-  if (line.who_kind === "service") return `Service ${quoted(line.who_name)}`;
-  if (line.who_kind === "oubliee") return "Une personne oubliée";
+  if (line.who_kind === "moi") return tr("Toi");
+  if (line.who_kind === "elle") return tr("Mika");
+  if (line.who_kind === "service") return tr`Service ${quoted(line.who_name)}`;
+  if (line.who_kind === "oubliee") return tr("Une personne oubliée");
   return line.who_name || line.who;
 }
 
 const VIA: Readonly<Record<string, string>> = {
   web: "web",
-  android: "Android",
-  chat: "carte du chat",
+  android: tr("Android"),
+  chat: tr("carte du chat"),
   import: "import",
   console: "console",
 };
@@ -331,16 +328,16 @@ const VIA: Readonly<Record<string, string>> = {
 export function viaWords(line: HistoryLine): string {
   const parts: string[] = [];
   if (line.via && !line.via.startsWith("app:") && !line.via.startsWith("mcp:")) parts.push(VIA[line.via] ?? line.via);
-  if (line.host) parts.push(`vers ${line.host}`);
+  if (line.host) parts.push(tr`vers ${line.host}`);
   return parts.join(" · ");
 }
 
 /** Ce que garde l'historique, en mots : « gardé un an », « gardé 90 jours ». */
 export function keptWords(days: number | undefined): string {
   const d = Math.max(1, Math.round(days ?? 365));
-  if (d % 365 === 0) return d === 365 ? "gardé un an" : `gardé ${d / 365} ans`;
-  if (d % 30 === 0 && d >= 60) return `gardé ${d / 30} mois`;
-  return d === 1 ? "gardé un jour" : `gardé ${d} jours`;
+  if (d % 365 === 0) return d === 365 ? tr("gardé un an") : tr`gardé ${d / 365} ans`;
+  if (d % 30 === 0 && d >= 60) return tr`gardé ${d / 30} mois`;
+  return d === 1 ? tr("gardé un jour") : tr`gardé ${d} jours`;
 }
 
 /** Un code 2FA en deux groupes de chiffres : « 482 913 ». */

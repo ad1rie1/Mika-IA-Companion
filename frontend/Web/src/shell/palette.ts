@@ -3,6 +3,7 @@
  * puis ce que chaque écran sait chercher (les messages chargés du chat, les fils de travail). La part
  * pure : quelles entrées montrer pour ce qui est tapé.
  */
+import { tr } from "../lang/tr";
 import { norm } from "./dom";
 import type { IconName } from "./icons";
 
@@ -22,7 +23,7 @@ export interface PaletteEntry {
   action?: () => void;
 }
 
-export const GO_TO = "Aller à";
+export const GO_TO = tr("Aller à");
 const MAX_RESULTS = 40;
 /** Un groupe n'en montre pas plus : des messages qui se ressemblent ne cachent pas le reste. */
 const MAX_PER_GROUP = 10;

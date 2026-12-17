@@ -8,6 +8,8 @@
  * pour ne jamais couper un emoji composé (`❤️‍🔥`, `😮‍💨`) en morceaux.
  */
 
+import { tr } from "../lang/tr";
+
 export interface EmojiGroup {
   /** L'onglet : un emoji qui représente la famille. */
   readonly icon: string;
@@ -20,37 +22,37 @@ function group(icon: string, label: string, list: string): EmojiGroup {
 }
 
 export const EMOJI_GROUPS: readonly EmojiGroup[] = [
-  group("😀", "Visages", `
+  group("😀", tr("Visages"), `
     😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 😉 😊 😇 🥰 😍 🤩 😘 😗 😚 😙 🥲 😋 😛 😜 🤪 😝
     🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 😮‍💨 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🥵 🥶 🥴
     😵‍💫 🤯 🤠 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😯 😲 😳 🥺 🥹 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣
     😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 💀 👻 👽 🤖 💩 🫠 🫡 🫣 🫢 🤡
   `),
-  group("👋", "Gestes", `
+  group("👋", tr("Gestes"), `
     👋 🤚 🖐️ ✋ 🖖 👌 🤌 🤏 ✌️ 🤞 🫰 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ 👍 👎 ✊ 👊 🤛 🤜 👏
     🙌 🫶 👐 🤲 🤝 🙏 ✍️ 💪 🫂 🙋 🤷 🤦 🙇 💁 🙅 🙆
   `),
-  group("❤️", "Cœurs", `
+  group("❤️", tr("Cœurs"), `
     ❤️ 🧡 💛 💚 💙 💜 🤎 🖤 🤍 🩷 🩵 💔 ❤️‍🔥 ❤️‍🩹 ❣️ 💕 💞 💓 💗 💖 💘 💝 💟 💋 💌 😻
   `),
-  group("🌸", "Nature", `
+  group("🌸", tr("Nature"), `
     🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🦉 🦄 🐝 🦋 🐌 🐢 🐙 🐬
     🐳 🐾 🌸 🌹 🌻 🌷 🌼 🌱 🌿 🍀 🍁 🍂 🌳 🌵 🌈 ☀️ 🌤️ ⛅ 🌧️ ⛈️ ❄️ ☃️ 🔥 💧 🌊 🌙
     ⭐ 🌟 🌍
   `),
-  group("🍕", "À table", `
+  group("🍕", tr("À table"), `
     🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🥑 🥕 🌽 🥐 🥖 🧀 🥚 🍳 🥞 🥓 🍔
     🍟 🍕 🌭 🥪 🌮 🍝 🍜 🍣 🍱 🍙 🍰 🎂 🧁 🍩 🍪 🍫 🍬 🍿 ☕ 🍵 🧋 🍺 🍷 🥂 🍾
   `),
-  group("⚽", "Loisirs", `
+  group("⚽", tr("Loisirs"), `
     ⚽ 🏀 🏈 ⚾ 🎾 🏐 🏉 🎱 🏓 🏸 ⛳ 🎣 🚴 🏊 🧘 🎮 🕹️ 🎲 ♟️ 🎯 🎳 🎨 🎭 🎬 🎤 🎧
     🎵 🎶 🎹 🎸 🥁 📚 🎉 🎊 🎁 🎈 🏆 🥇
   `),
-  group("💡", "Objets", `
+  group("💡", tr("Objets"), `
     💡 📱 💻 ⌨️ 🖥️ 🖨️ 📷 📖 ✏️ 📝 📌 📎 ✂️ 🗓️ ⏰ ⌛ 🔑 🔒 🔓 🛠️ ⚙️ 🧪 🔭 💊 🛏️ 🛋️
     🚗 🚆 ✈️ 🚀 🏠 🏖️ ⛰️ 🗺️ 💰 💳 ✉️ 📦 🧸 🕯️
   `),
-  group("✨", "Symboles", `
+  group("✨", tr("Symboles"), `
     ✨ ⚡ 💥 💫 💤 💬 💭 ❗ ❓ ‼️ ⁉️ ✅ ❌ ⭕ 🚫 ⚠️ 💯 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ ➡️
     ⬅️ ⬆️ ⬇️ 🔄 ➕ ➖ ✖️ ➗ ♾️ 🆗 🆕 🆒 🔝
   `),

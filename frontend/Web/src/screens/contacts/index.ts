@@ -13,6 +13,7 @@
  * Rien ne se relit à intervalles : le direct (ADR 0308, `protocole-moi.md` § 2 bis) dit `contacts` — la liste et la
  * fiche ouverte se relisent —, et l'écran au second plan, ou l'onglet caché, se relit à son retour.
  */
+import { tr } from "../../lang/tr";
 import { fetchContactSheet, fetchContactsPage, forgetContact, forgetContactFact, type ContactKind, type ContactLine, type ContactSheet, type ContactsPage } from "../../api/contacts";
 import { ApiError } from "../../api/moi";
 import { $, isMobile, on } from "../../shell/dom";
@@ -63,10 +64,10 @@ class ContactsScreen {
   def(): ScreenDef {
     return {
       id: ID,
-      title: "Contacts",
+      title: tr("Contacts"),
       icon: "users",
-      subtitle: () => (this.page ? `${this.page.counts.all} pour toi` : ""),
-      actions: () => `<button class="btn" type="button" data-cx-presenter>${ico("user-plus", "sm")}<span class="lbl">Lui présenter quelqu'un</span></button>`,
+      subtitle: () => (this.page ? tr`${this.page.counts.all} pour toi` : ""),
+      actions: () => `<button class="btn" type="button" data-cx-presenter>${ico("user-plus", "sm")}<span class="lbl">${tr`Lui présenter quelqu'un`}</span></button>`,
       mount: (section) => this.mount(section),
       render: (body, ctx) => this.render(body, ctx),
       search: () => this.searchEntries(),
@@ -244,7 +245,7 @@ class ContactsScreen {
     });
     on(section, "[data-cx-oublier]", "click", () => void this.forget());
     on(section, "[data-cx-oublier-fait]", "click", (_e, b) => void this.forgetFact(Number(b.dataset.cxOublierFait)));
-    on(section, "[data-cx-presenter]", "click", () => this.hooks.ask("Je voudrais te présenter quelqu'un : "));
+    on(section, "[data-cx-presenter]", "click", () => this.hooks.ask(tr("Je voudrais te présenter quelqu'un : ")));
     section.addEventListener("input", (e) => {
       const t = e.target as HTMLInputElement;
       if (!t.matches("[data-cxq]")) return;
@@ -263,7 +264,7 @@ class ContactsScreen {
       toast(s.forget.reason, { ico: "lock", duration: 6000 });
       return;
     }
-    const sure = await confirmModal({ title: "Oublier ce contact ?", text: forgetQuestion(s), ok: "Oublier", danger: true });
+    const sure = await confirmModal({ title: tr("Oublier ce contact ?"), text: forgetQuestion(s), ok: tr("Oublier"), danger: true });
     if (!sure) return;
     try {
       const done = await forgetContact(s.id);
@@ -284,7 +285,7 @@ class ContactsScreen {
     const s = id !== null ? this.sheets.get(String(id)).value : null;
     const fact = s?.facts.find((f) => f.kind === "note" && f.id === factId);
     if (!s || !fact) return;
-    const sure = await confirmModal({ title: "Oublier ce fait ?", text: forgetFactQuestion(fact), ok: "Oublier", danger: true });
+    const sure = await confirmModal({ title: tr("Oublier ce fait ?"), text: forgetFactQuestion(fact), ok: tr("Oublier"), danger: true });
     if (!sure) return;
     try {
       const done = await forgetContactFact(factId);
@@ -298,7 +299,7 @@ class ContactsScreen {
 
   private searchEntries(): PaletteEntry[] {
     return this.items.slice(0, 60).map((c) => ({
-      group: "Contacts",
+      group: tr("Contacts"),
       title: c.name,
       sub: paletteSub(c),
       icon: c.kind === "org" ? "users" : "user",

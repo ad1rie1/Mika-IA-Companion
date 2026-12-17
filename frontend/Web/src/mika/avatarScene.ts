@@ -1,5 +1,6 @@
 /** Rendu commun à la carte du chat et au modèle libre embarqué sur Android.
  * Le lecteur reçoit le profil et les signaux de conversation de son hôte, sans accès à sa session. */
+import { percent, tr } from "../lang/tr";
 import { dress } from "../appearance/model";
 import type { ProfilMika } from "../appearance/profile";
 import * as THREE from "three";
@@ -136,7 +137,7 @@ export function renderAvatar(
   const attention = new HeadAttention();
 
   live.hidden = false;
-  live.textContent = "VRM…";
+  live.textContent = tr("VRM…");
 
   const loader = new GLTFLoader();
   loader.register((parser) => new VRMLoaderPlugin(parser));
@@ -222,7 +223,7 @@ export function renderAvatar(
         });
       },
       (ev) => {
-        if (ev.total && ticket === generation && !vrm) live.textContent = `VRM ${Math.round((ev.loaded / ev.total) * 100)} %`;
+        if (ev.total && ticket === generation && !vrm) live.textContent = `VRM ${percent(ev.loaded / ev.total)}`;
       },
       (err) => {
         if (ticket !== generation) return;

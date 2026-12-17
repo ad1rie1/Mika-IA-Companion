@@ -4,6 +4,7 @@
  * que le serveur ne vérifie pas, les secrets gardés qu'un enregistrement doit redonner. Les codes sont ceux du
  * moteur (`adapters/mail/config.py`, `app/domains/mail/account_settings.py`).
  */
+import { tr } from "../../lang/tr";
 import type { Box, BoxValues } from "../../api/settings";
 import type { FormValue } from "../../shared/settings";
 
@@ -12,29 +13,29 @@ import type { FormValue } from "../../shared/settings";
 /** Son état : [ton, mot] — prête, incomplète, inactive, en erreur. */
 export function boxState(b: Pick<Box, "enabled" | "ready" | "error">): [string, string] {
   if (!b.enabled) return ["", "inactive"];
-  if (!b.ready) return ["warn", "incomplète"];
-  if (b.error) return ["danger", "erreur"];
-  return ["ok", "prête"];
+  if (!b.ready) return ["warn", tr("incomplète")];
+  if (b.error) return ["danger", tr("erreur")];
+  return ["ok", tr("prête")];
 }
 
 export const VOICES: readonly [BoxValues["voice"], string][] = [
-  ["elle", "En son nom"],
-  ["assistante", "En assistante"],
-  ["proprietaire", "À ta place"],
+  ["elle", tr("En son nom")],
+  ["assistante", tr("En assistante")],
+  ["proprietaire", tr("À ta place")],
 ];
 
 export function voiceWords(voice: string): string {
-  return { elle: "elle y écrit en son nom", assistante: "elle y écrit en assistante", proprietaire: "elle y écrit à ta place" }[voice] ?? "";
+  return { elle: tr("elle y écrit en son nom"), assistante: tr("elle y écrit en assistante"), proprietaire: tr("elle y écrit à ta place") }[voice] ?? "";
 }
 
 export function authWords(auth: string): string {
-  return auth === "microsoft" ? "Microsoft · OAuth2 (code d'appareil)" : "IMAP/SMTP · mot de passe";
+  return auth === "microsoft" ? tr("Microsoft · OAuth2 (code d'appareil)") : tr("IMAP/SMTP · mot de passe");
 }
 
 export const SMTP_SECURITY: readonly [string, string][] = [
   ["starttls", "STARTTLS (587)"],
   ["ssl", "SSL (465)"],
-  ["none", "aucune (tests)"],
+  ["none", tr("aucune (tests)")],
 ];
 
 /** Le non-lu de la réception d'une boîte. */
@@ -46,10 +47,10 @@ export type Provider = "microsoft" | "gmail" | "davmail" | "imap";
 
 /** Les fournisseurs de « Ajouter un compte mail » : [clé, titre, ce que c'est, icône]. */
 export const PROVIDERS: readonly [Provider, string, string, "globe" | "server" | "mail" | "settings"][] = [
-  ["microsoft", "Microsoft", "Outlook.com, Hotmail, Live : tu te connectes chez Microsoft, par un code", "globe"],
-  ["davmail", "Exchange pro", "Ta boîte de travail par la passerelle DavMail (O365Graph) sur la machine de Mika", "server"],
-  ["gmail", "Gmail", "Avec un mot de passe d'application", "mail"],
-  ["imap", "Autre", "N'importe quelle boîte IMAP et SMTP, par mot de passe", "settings"],
+  ["microsoft", tr("Microsoft"), tr("Outlook.com, Hotmail, Live : tu te connectes chez Microsoft, par un code"), "globe"],
+  ["davmail", tr("Exchange pro"), tr("Ta boîte de travail par la passerelle DavMail (O365Graph) sur la machine de Mika"), "server"],
+  ["gmail", tr("Gmail"), tr("Avec un mot de passe d'application"), "mail"],
+  ["imap", tr("Autre"), tr("N'importe quelle boîte IMAP et SMTP, par mot de passe"), "settings"],
 ];
 
 /** Les réglages de départ d'une boîte, selon son fournisseur. */
@@ -78,9 +79,9 @@ export function securityFor(port: number, current: string): string {
 
 /** Les bornes que le serveur ne vérifie pas (`Knob(lo, hi)` ne guide que la console) : un port, la fenêtre de relève. */
 const RANGES: Record<string, [number, number, string]> = {
-  imap_port: [1, 65_535, "un port entre 1 et 65535"],
-  smtp_port: [1, 65_535, "un port entre 1 et 65535"],
-  since_days: [1, 60, "entre 1 et 60 jours"],
+  imap_port: [1, 65_535, tr("un port entre 1 et 65535")],
+  smtp_port: [1, 65_535, tr("un port entre 1 et 65535")],
+  since_days: [1, 60, tr("entre 1 et 60 jours")],
 };
 
 export function rangeProblems(values: Record<string, FormValue>): Record<string, string> {
@@ -126,7 +127,7 @@ export function secretsToRetype(
     // ce qui partirait vers cette connexion : son secret, ou pour l'envoi sans le sien, celui de la lecture
     const outgoing = kept[secret] || (secret === "smtp_password" && kept.password && !changes.password);
     if (!outgoing || !CONNECTION[secret].some((f) => f in changes)) continue;
-    out[secret] = "à redonner : la connexion a changé, il ne part pas vers un autre serveur";
+    out[secret] = tr("à redonner : la connexion a changé, il ne part pas vers un autre serveur");
   }
   return out;
 }

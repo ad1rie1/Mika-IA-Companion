@@ -46,7 +46,7 @@ from mika.adapters.web.accounts import Accounts
 from mika.adapters.web.app import DEV_ORIGINS, WebConfig, create_app
 from mika.adapters.web.hub import Hub
 from mika.adapters.web.push import MobilePush
-from mika.app import backup, composition, datadir, embeddings, schema, settings_sections
+from mika.app import backup, composition, datadir, embeddings, language, schema, settings_sections
 from mika.app import persona as persona_file
 from mika.app.console import FACULTY_LABELS, LABELS, NAVIGATION, PARAM_FAMILIES
 from mika.app.console_menu import menu_for
@@ -482,10 +482,12 @@ def web_config(*, origins: Sequence[str] = (), cookie_secure: bool = False, behi
                bootstrap_code: str = "") -> WebConfig:
     """La configuration web d'un déploiement : les origines du frontend (par défaut celles du
     développement), des cookies ``Secure`` derrière TLS, l'adresse du client lue chez le mandataire, et le code de
-    premier démarrage que le premier compte créé depuis une autre machine doit donner."""
+    premier démarrage que le premier compte créé depuis une autre machine doit donner ; la langue des interfaces vient de
+    l'environnement (``app/language.py``)."""
     clean = tuple(dict.fromkeys(o.strip().rstrip("/") for o in origins if o.strip()))
     return WebConfig(origins=clean or DEV_ORIGINS, cookie_secure=cookie_secure or behind_proxy,
-                     behind_proxy=behind_proxy, bootstrap_code=bootstrap_code)
+                     behind_proxy=behind_proxy, bootstrap_code=bootstrap_code,
+                     language=language.configured())
 
 
 def serve(*, host: str = "127.0.0.1", port: int = 8001, data: Path = Path("data/v2"),

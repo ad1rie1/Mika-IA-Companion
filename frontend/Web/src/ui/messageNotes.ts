@@ -10,6 +10,7 @@
  * de la bulle. L'écran du chat ne fait que peindre, en `textContent`.
  */
 
+import { locale, tr } from "../lang/tr";
 import type { MessageNote } from "../types";
 
 /** La seule sorte connue ; une autre s'ignore. */
@@ -60,14 +61,14 @@ function fixLabel(at: number, messageTs: number): string {
   const known = Number.isFinite(messageTs) && messageTs > 0;
   if (known && messageTs - at < STALE_FIX_MS) return "";
   const fix = new Date(at);
-  const time = fix.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-  if (!known || fix.toDateString() === new Date(messageTs).toDateString()) return `position de ${time}`;
-  return `position du ${fix.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })} à ${time}`;
+  const time = fix.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
+  if (!known || fix.toDateString() === new Date(messageTs).toDateString()) return tr`position de ${time}`;
+  return tr`position du ${fix.toLocaleDateString(locale(), { day: "2-digit", month: "2-digit" })} à ${time}`;
 }
 
 /** Le texte d'une petite bulle, posée avant son message de l'instant `messageTs` (ms). */
 export function noteLine(note: MessageNote, messageTs: number): string {
-  const parts = ["📍 Mika a regardé où tu es"];
+  const parts = [tr("📍 Mika a regardé où tu es")];
   const place = note.text.trim();
   if (place) parts.push(place);
   const when = fixLabel(note.at, messageTs);

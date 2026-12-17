@@ -8,18 +8,19 @@
  *
  * La coquille découpe l'écran, l'onglet (`a-faire`, `projets`) et l'objet (le reste, segments décodés).
  */
+import { tr } from "../../lang/tr";
 import type { Waiting } from "../../api/projects";
 
 /** Les onglets d'une fiche, dans l'ordre de la maquette : leur segment d'adresse et leur titre. */
 export const SHEET_TABS = [
-  ["vue", "Vue d'ensemble"],
-  ["objectifs", "Objectifs"],
-  ["tickets", "Tickets"],
-  ["code", "Code"],
-  ["documentation", "Documentation"],
-  ["activite", "Activité"],
-  ["dependances", "Dépendances"],
-  ["listes", "Listes"],
+  ["vue", tr("Vue d'ensemble")],
+  ["objectifs", tr("Objectifs")],
+  ["tickets", tr("Tickets")],
+  ["code", tr("Code")],
+  ["documentation", tr("Documentation")],
+  ["activite", tr("Activité")],
+  ["dependances", tr("Dépendances")],
+  ["listes", tr("Listes")],
 ] as const;
 
 export type SheetTab = (typeof SHEET_TABS)[number][0] | "reglages";

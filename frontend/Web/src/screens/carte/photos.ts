@@ -6,6 +6,7 @@
  * `sources.ts::photoImg`), jamais les dix d'une fiche d'un coup. Une photo déjà montrée se pose tout de suite au dessin
  * suivant (`seen` : le navigateur la garde un jour, `private, max-age=86400`), sans clignoter.
  */
+import { tr } from "../../lang/tr";
 import { $, $$, on } from "../../shell/dom";
 import { openModal } from "../../shell/float";
 import type { Photo } from "../../api/carte";
@@ -86,7 +87,7 @@ export function attachPhotos(root: HTMLElement): void {
 export function openViewer(photos: readonly Photo[], index: number): void {
   if (!photos.length) return;
   let at = index;
-  const el = openModal({ title: "Photos", size: "wide", body: viewerMarkup(photos, at) });
+  const el = openModal({ title: tr("Photos"), size: "wide", body: viewerMarkup(photos, at) });
   el.classList.add("viewer-modal");
   const body = $<HTMLElement>(".modal-body", el);
   const show = (delta: number) => {

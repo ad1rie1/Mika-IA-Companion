@@ -371,6 +371,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0354 — Caresser sa tête : son portrait réagit sur le moment, sans le serveur
 - 0369 — Elle sait qu'on lui caresse la tête, et peut y répondre
 - 0379 — La console et le chat partagent le modèle libre et le profil de Multiverse
+- 0380 — La langue de l'interface : une variable de l'installation, le français dans le code
 
 ## La console et l'exploitation
 

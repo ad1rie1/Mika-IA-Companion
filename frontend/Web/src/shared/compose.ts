@@ -3,6 +3,7 @@
  * d'un refus, la petite fenêtre à un champ (une note, une consigne), les passages « [À COMPLÉTER » d'un brouillon
  * qu'elle a prérempli. Les destinataires en puces sont dans `recipients.ts`.
  */
+import { labelled, many, tr } from "../lang/tr";
 import { BackendUnreachableError } from "../network/api";
 import { correctText } from "../api/me";
 import { ApiError } from "../api/moi";
@@ -19,7 +20,7 @@ import { chars, thousands } from "./text";
 export function countLabel(text: string, max: number): string {
   const n = chars(text);
   if (n < max * 0.8) return "";
-  return `${thousands(n)} / ${thousands(max)}${n >= max ? " — la limite" : ""}`;
+  return `${thousands(n)} / ${thousands(max)}${n >= max ? tr(" — la limite") : ""}`;
 }
 
 /** Le compte d'un texte borné (près de son champ) : caché tant qu'il est loin de sa borne ; `paintCount` le suit.
@@ -51,12 +52,12 @@ export function bindCounts(root: HTMLElement): void {
 // ── Corriger (ADR 0307) ──────────────────────────────────────────────
 
 /** « Corriger » éteint : pourquoi (le rôle `correct` n'a pas de modèle). */
-export const CORRECT_OFF = "Aucun modèle ne corrige : un opérateur en choisit un dans Réglages › Intelligence.";
+export const CORRECT_OFF = tr("Aucun modèle ne corrige : un opérateur en choisit un dans Réglages › Intelligence.");
 
 /** Le bouton « Corriger » d'un champ : `attr` le désigne à son écran (`data-tm="corriger"`, `data-act="corriger"`) ;
  *  éteint sans modèle, il dit pourquoi. */
 export function correctButton(attr: string, on: boolean): string {
-  return `<button class="btn sm ghost" type="button" ${attr} title="${h(on ? "Corriger les fautes, sans changer les mots" : CORRECT_OFF)}"${on ? "" : " disabled"}>${ico("check", "sm")}<span class="lbl">Corriger</span></button>`;
+  return `<button class="btn sm ghost" type="button" ${attr} title="${h(on ? tr("Corriger les fautes, sans changer les mots") : CORRECT_OFF)}"${on ? "" : " disabled"}>${ico("check", "sm")}<span class="lbl">${tr`Corriger`}</span></button>`;
 }
 
 /** « Corriger » marche-t-il ? Un modèle est donné au rôle `correct` (`GET /api/moi` → `correct`). */
@@ -67,10 +68,10 @@ export function canCorrect(): boolean {
 /** Ce que dit « Corriger » une fois fait : combien de fautes, ou aucune ; et ce qui a été écarté parce que ça touchait
  *  aux mots (ADR 0307). */
 export function correctedText(changes: number, refused = 0): string {
-  if (!changes) return refused ? "La correction touchait aux mots : rien n'a été changé." : "Aucune faute : ton texte reste tel quel.";
-  const done = changes > 1 ? `${changes} fautes corrigées` : "1 faute corrigée";
+  if (!changes) return refused ? tr("La correction touchait aux mots : rien n'a été changé.") : tr("Aucune faute : ton texte reste tel quel.");
+  const done = many(changes) ? tr`${changes} fautes corrigées` : tr("1 faute corrigée");
   if (!refused) return `${done}.`;
-  return `${done} ; ${refused > 1 ? `${refused} changements écartés : ils touchaient` : "1 changement écarté : il touchait"} aux mots.`;
+  return many(refused) ? tr`${done} ; ${refused} changements écartés : ils touchaient aux mots.` : tr`${done} ; 1 changement écarté : il touchait aux mots.`;
 }
 
 /** Ce que devient une correction revenue (ADR 0307) : posée, ou non — le champ n'est plus là (la fenêtre fermée,
@@ -100,7 +101,7 @@ export async function correctField(field: () => HTMLTextAreaElement | null, butt
   const before = start.value;
   const where = scope();
   if (!before.trim()) {
-    toast("Rien à corriger : le champ est vide.", { ico: "info" });
+    toast(tr("Rien à corriger : le champ est vide."), { ico: "info" });
     return;
   }
   correcting = true;
@@ -109,14 +110,14 @@ export async function correctField(field: () => HTMLTextAreaElement | null, butt
     button.disabled = true;
     button.setAttribute("aria-busy", "true");
   }
-  if (label) label.textContent = "Correction…";
+  if (label) label.textContent = tr("Correction…");
   try {
     const got = await correctText(before);
     const now = field();
     const turn = correctTurn(before, now?.isConnected ? now.value : null, scope() === where);
     if (turn === "gone" || !now) return;
     if (turn === "moved") {
-      toast("Tu as continué d'écrire : la correction n'a pas été posée.", { ico: "info" });
+      toast(tr("Tu as continué d'écrire : la correction n'a pas été posée."), { ico: "info" });
       return;
     }
     if (!got.changes) {
@@ -126,7 +127,7 @@ export async function correctField(field: () => HTMLTextAreaElement | null, butt
     put(now, got.text);
     toast(correctedText(got.changes, got.refused ?? 0), {
       action: {
-        label: "Annuler",
+        label: tr("Annuler"),
         run: () => {
           const t = field();
           if (t && t.value === got.text) put(t, before);
@@ -141,7 +142,7 @@ export async function correctField(field: () => HTMLTextAreaElement | null, butt
       button.disabled = false;
       button.removeAttribute("aria-busy");
     }
-    if (label) label.textContent = "Corriger";
+    if (label) label.textContent = tr("Corriger");
   }
 }
 
@@ -151,13 +152,13 @@ export async function correctField(field: () => HTMLTextAreaElement | null, butt
  *  nommer (« « body » : 20000 caractères au plus. » devient « Message : 20000 caractères au plus »). */
 export function errorText(err: unknown): string {
   if (err instanceof ApiError) return refusalText(err.message, err.fields);
-  if (err instanceof BackendUnreachableError) return "Le serveur ne répond pas : réessaie dans un instant.";
+  if (err instanceof BackendUnreachableError) return tr("Le serveur ne répond pas : réessaie dans un instant.");
   return err instanceof Error ? err.message : String(err);
 }
 
 export function refusalText(message: string, fields: Readonly<Record<string, string>>): string {
   const names = Object.keys(fields);
-  const said = names.map((k) => `${FIELD_LABEL[k] ?? k} : ${fields[k]}`).join(" · ");
+  const said = names.map((k) => labelled(FIELD_LABEL[k] ?? k, fields[k])).join(" · ");
   if (!said) return message;
   // le message d'une borne (`Call.arg`) nomme le champ par son code : ses mots par champ suffisent
   if (names.some((k) => message.includes(`« ${k} »`))) return said;
@@ -165,17 +166,17 @@ export function refusalText(message: string, fields: Readonly<Record<string, str
 }
 
 const FIELD_LABEL: Record<string, string> = {
-  to: "À",
-  cc: "Cc",
-  bcc: "Cci",
-  files: "Pièces",
-  subject: "Objet",
-  body: "Message",
-  instruction: "Consigne",
-  note: "Note",
-  q: "Recherche",
-  box: "Boîte",
-  conversation: "Discussion",
+  to: tr("À"),
+  cc: tr("Cc"),
+  bcc: tr("Cci"),
+  files: tr("Pièces"),
+  subject: tr("Objet"),
+  body: tr("Message"),
+  instruction: tr("Consigne"),
+  note: tr("Note"),
+  q: tr("Recherche"),
+  box: tr("Boîte"),
+  conversation: tr("Discussion"),
 };
 
 // ── Une petite fenêtre à un champ ────────────────────────────────────
@@ -200,7 +201,7 @@ export function openAsk(opts: {
     body: `<p class="small text-2 ask-lede">${h(opts.lede)}</p>
       <label class="field"><span>${h(opts.label)}</span><textarea rows="4" data-ask placeholder="${h(opts.placeholder)}" maxlength="${opts.max}"></textarea></label>
       <p class="small cf-error" data-erreur hidden></p>`,
-    foot: `<span class="grow"></span><button class="btn" type="button" data-close>Annuler</button>
+    foot: `<span class="grow"></span><button class="btn" type="button" data-close>${tr`Annuler`}</button>
       <button class="btn ${opts.mika ? "mika" : opts.danger ? "danger" : "primary"}" type="button" data-ok>${opts.mika ? ico("sparkle", "sm") : ""}${h(opts.submitLabel)}</button>`,
   });
   const ok = $<HTMLButtonElement>("[data-ok]", el)!;
@@ -208,7 +209,7 @@ export function openAsk(opts: {
   ok.addEventListener("click", async () => {
     const text = $<HTMLTextAreaElement>("[data-ask]", el)!.value.trim();
     if (opts.required && text.length < 2) {
-      error.textContent = "Dis-lui en quelques mots ce qu'il faut changer.";
+      error.textContent = tr("Dis-lui en quelques mots ce qu'il faut changer.");
       error.hidden = false;
       return;
     }

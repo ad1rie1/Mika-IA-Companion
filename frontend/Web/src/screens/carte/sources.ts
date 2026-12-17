@@ -6,6 +6,7 @@
  * lecture en mots, la ligne de couverture d'une liste. Tout texte venu du dehors (un avis, un nom, une description, un
  * crédit) passe par `h()`.
  */
+import { locale, tr } from "../../lang/tr";
 import { photoUrl, type Coverage, type Photo, type Place } from "../../api/carte";
 import { h } from "../../shell/dom";
 import { dateWords, daysBetween } from "../../shared/kit";
@@ -73,7 +74,7 @@ export function paragraphs(text: string | null | undefined, cls = ""): string {
 /** Une note sur 5, à la française : « 4,8 », « 4 ». */
 export function ratingWords(n: number | null | undefined): string {
   if (typeof n !== "number" || !Number.isFinite(n)) return "";
-  return (Math.round(n * 10) / 10).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+  return (Math.round(n * 10) / 10).toLocaleString(locale(), { maximumFractionDigits: 1 });
 }
 
 /** Un nombre, ses milliers séparés d'un espace insécable (comme `map/words.ts::km`) : « 15 235 ». */
@@ -84,7 +85,7 @@ export function grouped(n: number): string {
 /** « 15 235 avis », « 1 avis ». */
 export function countWords(n: number | null | undefined): string {
   if (typeof n !== "number" || !Number.isFinite(n) || n < 0) return "";
-  return `${grouped(n)} avis`;
+  return tr`${grouped(n)} avis`;
 }
 
 /** Des étoiles (pleines, à moitié, vides) : un dessin, et sa note pour un lecteur d'écran. */
@@ -92,7 +93,7 @@ export function stars(n: number | null | undefined, size = ""): string {
   if (typeof n !== "number" || !Number.isFinite(n)) return "";
   const v = Math.max(0, Math.min(5, n));
   const marks = [1, 2, 3, 4, 5].map((i) => `<i class="${v >= i - 0.25 ? "on" : v >= i - 0.75 ? "half" : ""}"></i>`).join("");
-  return `<span class="stars${size ? ` ${size}` : ""}" role="img" aria-label="${h(`${ratingWords(v)} sur 5`)}">${marks}</span>`;
+  return `<span class="stars${size ? ` ${size}` : ""}" role="img" aria-label="${h(tr`${ratingWords(v)} sur 5`)}">${marks}</span>`;
 }
 
 /** La note d'une ligne de liste : « ★ 4,8 (15 235) ». */
@@ -105,16 +106,16 @@ export function ratingInline(rating: number | null | undefined, count: number | 
 // ── Les dates de lecture ─────────────────────────────────────────────
 
 function clockOf(ms: number): string {
-  return new Date(ms).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  return new Date(ms).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 }
 
 /** Quand une source a été lue : « aujourd'hui à 22:00 », « hier à 09:10 », « le 18 novembre ». */
 export function readWhen(ms: number, now: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return "";
   const days = daysBetween(ms, now);
-  if (days <= 0) return `aujourd'hui à ${clockOf(ms)}`;
-  if (days === 1) return `hier à ${clockOf(ms)}`;
-  return `le ${dateWords(ms, now)}`;
+  if (days <= 0) return tr`aujourd'hui à ${clockOf(ms)}`;
+  if (days === 1) return tr`hier à ${clockOf(ms)}`;
+  return tr`le ${dateWords(ms, now)}`;
 }
 
 /** « 16 novembre » d'une date `AAAA-MM-JJ` (l'extrait d'OpenStreetMap) ; illisible : vide. */
@@ -142,18 +143,18 @@ export function coverageLine(c: Coverage | null | undefined, what: string, now: 
  */
 export function ratingsLine(places: readonly Pick<Place, "rating">[], c: Coverage | null | undefined, now: number): string {
   const rated = places.some((p) => typeof p.rating === "number" && Number.isFinite(p.rating));
-  const read = c && c.ready && c.oldest > 0 ? `Notes Google Maps lues ${readWhen(c.oldest, now)}` : "";
-  const head = read || (rated ? "Notes : Google Maps" : "");
+  const read = c && c.ready && c.oldest > 0 ? tr`Notes Google Maps lues ${readWhen(c.oldest, now)}` : "";
+  const head = read || (rated ? tr("Notes : Google Maps") : "");
   return [head, c?.note.trim() ?? ""].filter(Boolean).join(" · ");
 }
 
 // ── Les photos ───────────────────────────────────────────────────────
 
-const SOURCE_LABELS: Record<string, string> = { google: "Google Maps", datatourisme: "Office de tourisme" };
+const SOURCE_LABELS: Record<string, string> = { google: tr("Google Maps"), datatourisme: tr("Office de tourisme") };
 
 /** D'où vient une photo, en mots : « Google Maps », « Office de tourisme ». */
 export function photoSource(p: Pick<Photo, "source">): string {
-  return SOURCE_LABELS[p.source] ?? "Photo";
+  return SOURCE_LABELS[p.source] ?? tr("Photo");
 }
 
 /**
@@ -170,7 +171,7 @@ export function photoImg(ref: string, alt: string, seen: (ref: string) => boolea
 
 /** Ce qu'on cite d'une photo : son auteur (lié), sa licence (une photo de l'office de tourisme), d'où elle vient. */
 export function photoCredit(p: Photo): string {
-  const who = p.credit.trim() ? `Photo : ${outLink(p.credit_url, p.credit.trim())}` : "";
+  const who = p.credit.trim() ? tr`Photo : ${outLink(p.credit_url, p.credit.trim())}` : "";
   return [who, p.licence.trim() ? h(p.licence.trim()) : "", h(photoSource(p))].filter(Boolean).join(" · ");
 }
 

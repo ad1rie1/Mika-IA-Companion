@@ -3,6 +3,7 @@
  * les donne avec l'écran, `actions`), et la barre de filtres que donnent les paramètres de l'écran. Le port de
  * `maquette/ecrans/apps-kit.js`. Pur ; la lecture d'un formulaire envoyé est dans `wire.ts`.
  */
+import { tr } from "../../lang/tr";
 import type { AppAction, AppField, AppParam } from "../../api/apps";
 import { h } from "../../shell/dom";
 import { ico } from "../../shell/icons";
@@ -30,7 +31,7 @@ export function field(f: AppField, initial: Record<string, unknown> | undefined,
     control = `<select ${name}>${f.required ? "" : '<option value=""></option>'}${choices.map(([v, label]) => `<option value="${h(v)}"${String(raw) === v ? " selected" : ""}>${h(label)}</option>`).join("")}</select>`;
   } else if (f.type === "textarea" || f.type === "lines") {
     const text = Array.isArray(raw) ? raw.join("\n") : String(raw);
-    const hint = f.placeholder || (f.type === "lines" ? "Une ligne par élément" : "");
+    const hint = f.placeholder || (f.type === "lines" ? tr("Une ligne par élément") : "");
     control = `<textarea ${name} rows="${f.type === "lines" ? 4 : 3}" placeholder="${h(hint)}"${f.max_length ? ` maxlength="${h(f.max_length)}"` : ""}>${h(text)}</textarea>`;
   } else {
     const type = INPUT_TYPES[f.type] ?? "text";
@@ -68,7 +69,7 @@ export function form(key: string, def: AppAction, opts: FormOptions = {}): strin
   return `<form class="k-form${opts.layout ? ` ${opts.layout}` : ""}" data-k-submit="${h(key)}" data-k-args="${attrJson(opts.args)}" novalidate>
       ${opts.title ? `<b class="k-form-title">${h(opts.title)}</b>` : ""}${fields ? `<div class="k-fields">${fields}</div>` : ""}${confirm}
       <p class="k-form-err" data-k-err hidden></p>
-      <div class="k-form-foot">${opts.cancel ? '<button type="button" class="k-btn plain" data-k-close>Annuler</button>' : ""}${submit}</div></form>`;
+      <div class="k-form-foot">${opts.cancel ? `<button type="button" class="k-btn plain" data-k-close>${tr`Annuler`}</button>` : ""}${submit}</div></form>`;
 }
 
 /** Les valeurs des filtres : celle de la route, sinon le défaut déclaré. */
@@ -78,7 +79,7 @@ function current(p: AppParam, values: Record<string, string>): string {
   return v === null || v === undefined || v === false ? "" : v === true ? "true" : String(v);
 }
 
-const ALL = "Tout";
+const ALL = tr("Tout");
 
 /** La barre de filtres d'un écran ; sur un téléphone, une recherche puis des puces sur une rangée qui défile. */
 export function filters(params: readonly AppParam[], values: Record<string, string>, compact: boolean, clearHref: string): string {
@@ -101,7 +102,7 @@ export function filters(params: readonly AppParam[], values: Record<string, stri
       const cur = current(p, values);
       return cur !== "" && cur !== "false" && cur !== String(p.default ?? "");
     }).length;
-    const clear = active ? `<a class="k-fchip clear" href="${h(clearHref)}">${ico("x", "xs")}<span>Effacer${active > 1 ? ` (${active})` : ""}</span></a>` : "";
+    const clear = active ? `<a class="k-fchip clear" href="${h(clearHref)}">${ico("x", "xs")}<span>${tr`Effacer${active > 1 ? ` (${active})` : ""}`}</span></a>` : "";
     return `<form class="k-filters compact" data-k-filters>${texts.map((p) => `<label class="k-search">${ico("search", "sm")}<input type="search" name="${h(p.key)}" value="${h(current(p, values))}" placeholder="${h(p.label)}"></label>`).join("")}
         ${chips ? `<div class="k-fchips">${clear}${chips}</div>` : ""}</form>`;
   }

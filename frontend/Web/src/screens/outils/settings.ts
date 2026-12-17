@@ -4,6 +4,7 @@
  * (coupé, il lit, il agit : ADR 0129 — un outil nouveau ou changé attend son choix), le régler, le retirer ; ses lignes
  * d'accès, en lecture. Ceux qu'on lui partage (ADR 0188), en lecture : « Partagé avec toi ».
  */
+import { clauses, many, tr, trc } from "../../lang/tr";
 import {
   chooseTools,
   plugService,
@@ -31,7 +32,7 @@ import { CHOICES, headersToRetype, managedVault, serviceNameProblem, servedOf, s
 const TAB = "#parametres/mcp";
 /** Les bornes de l'API pour brancher un service (`app/domains/tools/api.py`, en caractères) : au-delà, elle refuse. */
 const MCP_LIMITS = { purpose: 1024, url: 500, headers: 8000 } as const;
-const SUBS = [["service", "Le service"], ["outils", "Ses outils"], ["acces", "Accès"]] as const;
+const SUBS = [["service", tr("Le service")], ["outils", tr("Ses outils")], ["acces", tr("Accès")]] as const;
 /** Un choix d'outil dans le formulaire : `tool:<son nom sur le serveur>`. */
 const TOOL = "tool:";
 
@@ -47,7 +48,7 @@ function received(): ReceivedService[] {
 /** Qui une ligne désigne : « toi » pour la tienne — l'API le dit (`mine`), jamais un nom comparé (deux personnes
  *  peuvent porter le même, et le nom d'une identité n'est pas toujours celui du compte). */
 export function whoWords(a: AccessLine): string {
-  return a.mine ? "toi" : a.who || "tout le monde";
+  return a.mine ? tr("toi") : a.who || tr("tout le monde");
 }
 
 /** Avec qui il est partagé : ses lignes qui ne sont pas la tienne. */
@@ -63,25 +64,25 @@ function listView(): string {
   const items = list();
   const plugged = store.services.value?.plugged !== false;
   const table = items.length
-    ? `<table class="tbl"><thead><tr><th>Service</th><th>Adresse</th><th>Authentification</th><th>État</th><th>Outils servis</th><th>Partagé avec</th><th></th></tr></thead><tbody>${items
+    ? `<table class="tbl"><thead><tr><th>${tr`Service`}</th><th>${tr`Adresse`}</th><th>${tr`Authentification`}</th><th>${tr`État`}</th><th>${tr`Outils servis`}</th><th>${tr`Partagé avec`}</th><th></th></tr></thead><tbody>${items
         .map((s) => {
           const [cls, state] = stateWords(s.state);
           const served = servedOf(s.tools);
           return `<tr><td><div class="row">${ico("server", "sm")}<div><b>${h(s.name)}</b>${s.purpose ? `<div class="tiny muted">${h(s.purpose)}</div>` : ""}</div></div></td>
-            <td class="small mono">${h(s.url)}</td><td class="small">${s.headers ? "en-têtes secrets" : "aucune"}</td>
+            <td class="small mono">${h(s.url)}</td><td class="small">${s.headers ? tr("en-têtes secrets") : tr("aucune")}</td>
             <td><span class="tag ${cls}">${h(state)}</span></td>
-            <td class="num nowrap">${served.served} / ${served.total}${served.review ? ` <span class="tag warn">${served.review} à regarder</span>` : ""}</td>
+            <td class="num nowrap">${served.served} / ${served.total}${served.review ? ` <span class="tag warn">${tr`${served.review} à regarder`}</span>` : ""}</td>
             <td class="small">${h(sharedWith(s) || "—")}</td>
-            <td class="actions"><button class="btn xs" type="button" data-act="mcp-test" data-name="${h(s.name)}">Tester</button> <a class="btn xs" href="${TAB}/${encodeURIComponent(s.name)}">Régler</a></td></tr>`;
+            <td class="actions"><button class="btn xs" type="button" data-act="mcp-test" data-name="${h(s.name)}">${tr`Tester`}</button> <a class="btn xs" href="${TAB}/${encodeURIComponent(s.name)}">${tr`Régler`}</a></td></tr>`;
         })
         .join("")}</tbody></table>`
-    : `<div class="empty-card">${ico("plug")}<div><b>Aucun service branché</b><p class="small muted">Un service MCP distant (une adresse https) donne à Mika des outils de plus : ils ne servent qu'à toi, et à qui tu les partages.</p></div>
-        <button class="btn sm primary" type="button" data-act="mcp-plug">${ico("plus", "sm")}Brancher un service</button></div>`;
+    : `<div class="empty-card">${ico("plug")}<div><b>${tr`Aucun service branché`}</b><p class="small muted">${tr`Un service MCP distant (une adresse https) donne à Mika des outils de plus : ils ne servent qu'à toi, et à qui tu les partages.`}</p></div>
+        <button class="btn sm primary" type="button" data-act="mcp-plug">${ico("plus", "sm")}${tr`Brancher un service`}</button></div>`;
   return `<div class="set-page">
-    <p class="lede">Les services MCP que tu as branchés. Mika s'en sert pour toi, et pour les personnes avec qui tu les partages ; chaque outil se choisit un par un.</p>
-    ${plugged ? "" : `<div class="info-line small">${ico("info", "sm")}<span>Les services ne sont pas branchés sur ce serveur.</span></div>`}
+    <p class="lede">${tr`Les services MCP que tu as branchés. Mika s'en sert pour toi, et pour les personnes avec qui tu les partages ; chaque outil se choisit un par un.`}</p>
+    ${plugged ? "" : `<div class="info-line small">${ico("info", "sm")}<span>${tr`Les services ne sont pas branchés sur ce serveur.`}</span></div>`}
     ${table}
-    <p class="small muted tbl-help">Un service que tu branches ici est distant ; lancer un service sur la machine de Mika reste aux opérateurs, dans la console. Ceux de Mika (le web…) n'apparaissent pas ici : <a href="#outils/services">Outils › Services</a>.</p>
+    <p class="small muted tbl-help">${tr`Un service que tu branches ici est distant ; lancer un service sur la machine de Mika reste aux opérateurs, dans la console. Ceux de Mika (le web…) n'apparaissent pas ici : <a href="#outils/services">Outils › Services</a>.`}</p>
     ${receivedList()}
   </div>`;
 }
@@ -90,44 +91,44 @@ function listView(): string {
 
 /** Ce que son niveau lui ouvre, en une phrase. */
 function receivedSentence(r: ReceivedService): string {
-  const owner = r.owner_name || "Son propriétaire";
+  const owner = r.owner_name || tr("Son propriétaire");
   const what = r.level === "servir"
-    ? "Mika s'en sert pour toi : ses outils qui lisent, et ceux qui agissent."
-    : "Mika s'en sert pour toi, seulement ses outils qui lisent.";
-  return `${owner} te l'a ouvert : ${shareWords(r.level).toLowerCase()}. ${what} Seul son propriétaire le règle.`;
+    ? tr("Mika s'en sert pour toi : ses outils qui lisent, et ceux qui agissent.")
+    : tr("Mika s'en sert pour toi, seulement ses outils qui lisent.");
+  return tr`${owner} te l'a ouvert : ${shareWords(r.level).toLowerCase()}. ${what} Seul son propriétaire le règle.`;
 }
 
 function receivedCard(r: ReceivedService): string {
   const [cls, state] = stateWords(r.state);
-  const tools = r.tools.length ? `${r.tools.length} outil${r.tools.length > 1 ? "s" : ""} servi${r.tools.length > 1 ? "s" : ""}` : "aucun outil servi";
+  const tools = r.tools.length ? tr`${r.tools.length} outil${many(r.tools.length) ? "s" : ""} servi${many(r.tools.length) ? "s" : ""}` : tr("aucun outil servi");
   return `<div class="acc-card"><span class="acc-ico c7">${ico("lock")}</span>
-    <div class="grow"><div class="row wrap"><b>${h(r.name)}</b><span class="muted">${h(ofName(r.owner_name || "son propriétaire"))}</span><span class="tag ${cls}">${h(state)}</span><span class="tag">${h(tools)}</span></div>
+    <div class="grow"><div class="row wrap"><b>${h(r.name)}</b><span class="muted">${h(ofName(r.owner_name || tr("son propriétaire")))}</span><span class="tag ${cls}">${h(state)}</span><span class="tag">${h(tools)}</span></div>
       ${r.purpose ? `<p class="small text-2">${h(r.purpose)}</p>` : ""}<p class="small muted">${h(receivedSentence(r))}</p></div>
-    <a class="btn sm" href="${TAB}/${encodeURIComponent(r.name)}">Voir</a></div>`;
+    <a class="btn sm" href="${TAB}/${encodeURIComponent(r.name)}">${tr`Voir`}</a></div>`;
 }
 
 export function receivedList(items: readonly ReceivedService[] = received()): string {
   if (!items.length) return "";
-  return `<h2 class="section-title shared-title">Partagé avec toi <span class="cnt">${items.length}</span></h2>
+  return `<h2 class="section-title shared-title">${tr`Partagé avec toi`} <span class="cnt">${items.length}</span></h2>
     <div class="acc-cards">${items.map(receivedCard).join("")}</div>`;
 }
 
 /** La fiche d'un service qu'on lui partage, en lecture : ses outils servis, et ce que Mika en fait pour elle. */
 export function receivedFiche(r: ReceivedService): string {
   const [cls, state] = stateWords(r.state);
-  const forYou = (choice: string) => (choice === "action" ? r.line.act_words : r.line.read_words) || "non";
+  const forYou = (choice: string) => (choice === "action" ? r.line.act_words : r.line.read_words) || tr("non");
   const rows = r.tools
     .map((t) => `<tr><td class="mono small">${h(t.remote)}</td><td class="small">${h(t.description || "—")}</td>
       <td><span class="tag accent">${h(CHOICES.find(([k]) => k === t.choice)?.[1] ?? t.choice)}</span></td><td class="small">${h(forYou(t.choice))}</td></tr>`)
     .join("");
   const table = rows
-    ? `<table class="tbl"><thead><tr><th>Outil</th><th>Ce qu'il fait</th><th>Il</th><th>Pour toi, elle</th></tr></thead><tbody>${rows}</tbody></table>`
-    : `<p class="small muted">Son propriétaire n'en sert encore aucun outil.</p>`;
-  return `<div class="set-page">${backLink(TAB, "Services MCP")}
-    <div class="fiche-head"><span class="acc-ico c7">${ico("lock")}</span><div class="grow"><h2>${h(r.name)}</h2><p class="muted">${h(`Service ${ofName(r.owner_name || "son propriétaire")}`)}</p></div><span class="tag ${cls}">${h(state)}</span></div>
+    ? `<table class="tbl"><thead><tr><th>${tr`Outil`}</th><th>${tr`Ce qu'il fait`}</th><th>${tr`Il`}</th><th>${tr`Pour toi, elle`}</th></tr></thead><tbody>${rows}</tbody></table>`
+    : `<p class="small muted">${tr`Son propriétaire n'en sert encore aucun outil.`}</p>`;
+  return `<div class="set-page">${backLink(TAB, tr("Services MCP"))}
+    <div class="fiche-head"><span class="acc-ico c7">${ico("lock")}</span><div class="grow"><h2>${h(r.name)}</h2><p class="muted">${h(trc("service partagé", "Service {0}", ofName(r.owner_name || tr("son propriétaire"))))}</p></div><span class="tag ${cls}">${h(state)}</span></div>
     ${r.purpose ? `<p class="lede">${h(r.purpose)}</p>` : ""}
-    <div class="info-line small">${ico("info", "sm")}<span>${h(receivedSentence(r))} Ce qu'elle en lit, elle le garde : ${h(r.line.keep_words || "rien")}.</span></div>
-    ${section("Ses outils servis", `<div class="set-row full">${table}</div>`, { single: true })}</div>`;
+    <div class="info-line small">${ico("info", "sm")}<span>${tr`${h(receivedSentence(r))} Ce qu'elle en lit, elle le garde : ${h(r.line.keep_words || tr("rien"))}.`}</span></div>
+    ${section(tr("Ses outils servis"), `<div class="set-row full">${table}</div>`, { single: true })}</div>`;
 }
 
 // ── La fiche ─────────────────────────────────────────────────────────
@@ -139,39 +140,39 @@ export function receivedFiche(r: ReceivedService): string {
  */
 export function toolsTable(s: Service): string {
   if (!s.tools.length) {
-    return `<div class="set-row full"><p class="small muted">${s.state === "connecte" ? "Ce service ne propose aucun outil." : "Ses outils se lisent quand il répond : teste-le."}</p></div>`;
+    return `<div class="set-row full"><p class="small muted">${s.state === "connecte" ? tr("Ce service ne propose aucun outil.") : tr("Ses outils se lisent quand il répond : teste-le.")}</p></div>`;
   }
   const rows = s.tools
     .map((t) => {
       const waiting = t.new || t.changed;
       const before = CHOICES.find(([k]) => k === t.choice)?.[1];
       const state = t.new
-        ? '<span class="tag info">nouveau</span>'
+        ? `<span class="tag info">${tr`nouveau`}</span>`
         : t.changed
-          ? `<span class="tag warn">changé</span>${before ? `<div class="tiny muted">avant : ${h(before.toLowerCase())}</div>` : ""}`
+          ? `<span class="tag warn">${tr`changé`}</span>${before ? `<div class="tiny muted">${tr`avant : ${h(before.toLowerCase())}`}</div>` : ""}`
           : t.choice === "non"
-            ? '<span class="tag">coupé</span>'
-            : '<span class="tag ok">servi</span>';
+            ? `<span class="tag">${tr`coupé`}</span>`
+            : `<span class="tag ok">${tr`servi`}</span>`;
       const choice = seg(`${TOOL}${t.remote}`, CHOICES, waiting ? "" : t.choice);
       return `<tr><td class="mono small">${h(t.remote)}${t.name ? `<div class="tiny muted">${h(t.name)}</div>` : ""}</td><td class="small">${h(t.description || "—")}</td><td>${state}</td><td>${choice}</td></tr>`;
     })
     .join("");
-  return `<div class="set-row full"><table class="tbl"><thead><tr><th>Outil</th><th>Ce qu'il fait</th><th>État</th><th>Ton choix</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="small muted tbl-help">Chaque outil se règle ici : coupé, il lit, ou il agit (ce qu'il change ailleurs, Mika te le demande d'abord). Un outil nouveau ou changé ne sert pas tant que tu ne l'as pas choisi.</p></div>`;
+  return `<div class="set-row full"><table class="tbl"><thead><tr><th>${tr`Outil`}</th><th>${tr`Ce qu'il fait`}</th><th>${tr`État`}</th><th>${tr`Ton choix`}</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="small muted tbl-help">${tr`Chaque outil se règle ici : coupé, il lit, ou il agit (ce qu'il change ailleurs, Mika te le demande d'abord). Un outil nouveau ou changé ne sert pas tant que tu ne l'as pas choisi.`}</p></div>`;
 }
 
 function accessTable(s: Service): string {
   const lv = (code: string, words: string) => `<span class="lv ${LEVEL_CLS[code] ?? "off"}">${h(words)}</span>`;
   const rows = s.access
-    .map((a, i) => `<tr><td class="muted">${i + 1}</td><td>${h(whoWords(a))}${a.who && !a.mine ? ' <span class="tag accent">partage</span>' : ""}</td><td class="small">${h(a.when || "toujours")}</td>
+    .map((a, i) => `<tr><td class="muted">${i + 1}</td><td>${h(whoWords(a))}${a.who && !a.mine ? ` <span class="tag accent">${tr`partage`}</span>` : ""}</td><td class="small">${h(a.when || tr("toujours"))}</td>
       <td>${lv(a.read, a.read_words)}</td><td>${lv(a.act, a.act_words)}</td><td class="small">${h(a.keep_words)}</td></tr>`)
     .join("");
   const d = s.default;
   const closed = !d || (d.read === "non" && d.act === "non");
-  const def = `<tr class="def"><td class="muted">—</td><td><b>Par défaut</b></td><td colspan="4" class="small">${closed ? "fermé : personne d'autre" : h(`il lit : ${d!.read_words} · il agit : ${d!.act_words} · ${d!.keep_words}`)}</td></tr>`;
-  return `<div class="set-row full"><p class="small text-2">Ses lignes d'accès, lues de haut en bas. Un service que tu branches n'a que la tienne ; le partager ajoute une ligne pour la personne.</p>
-    <table class="tbl"><thead><tr><th>#</th><th>Qui</th><th>Quand</th><th>Il lit</th><th>Il agit</th><th>Ce qu'elle en garde</th></tr></thead><tbody>${rows}${def}</tbody></table>
-    <div class="row tbl-help"><button class="btn xs" type="button" data-act="mcp-share" data-name="${h(s.name)}">${ico("user-plus", "xs")}Partager avec quelqu'un</button><a class="btn xs ghost" href="#parametres/partages">Gérer les partages</a></div></div>`;
+  const def = `<tr class="def"><td class="muted">—</td><td><b>${tr`Par défaut`}</b></td><td colspan="4" class="small">${closed ? tr("fermé : personne d'autre") : h(tr`il lit : ${d!.read_words} · il agit : ${d!.act_words} · ${d!.keep_words}`)}</td></tr>`;
+  return `<div class="set-row full"><p class="small text-2">${tr`Ses lignes d'accès, lues de haut en bas. Un service que tu branches n'a que la tienne ; le partager ajoute une ligne pour la personne.`}</p>
+    <table class="tbl"><thead><tr><th>#</th><th>${tr`Qui`}</th><th>${tr`Quand`}</th><th>${tr`Il lit`}</th><th>${tr`Il agit`}</th><th>${tr`Ce qu'elle en garde`}</th></tr></thead><tbody>${rows}${def}</tbody></table>
+    <div class="row tbl-help"><button class="btn xs" type="button" data-act="mcp-share" data-name="${h(s.name)}">${ico("user-plus", "xs")}${tr`Partager avec quelqu'un`}</button><a class="btn xs ghost" href="#parametres/partages">${tr`Gérer les partages`}</a></div></div>`;
 }
 
 /**
@@ -183,17 +184,17 @@ function vaultRows(s: Service): string {
   const v = vaultFormOf(s.vault);
   const others = (s.vault ?? []).length - (managedVault(s.vault) >= 0 ? 1 : 0);
   const chosen = v.entry
-    ? `<span class="grow"><b data-vault-name>${h(v.name || `Entrée n° ${v.entry}`)}</b>${v.ok ? "" : ' <span class="tag warn">ne l\'accepte plus</span>'}</span>
-       <a class="btn xs ghost" href="#coffre/tout/${v.entry}" data-vault-open>Ouvrir</a>`
-    : '<span class="grow muted" data-vault-name>Aucune entrée choisie</span>';
-  return row("Authentification", "Collée ici, ou prise dans une entrée de ton Coffre : la changer là-bas suffit. Le service la lit à chaque connexion, quel que soit le réglage de Mika (c'est toi qui l'as branché) ; chaque connexion s'inscrit à son historique.",
-    `<div class="mcp-vault">${seg("vault_src", [["colle", "Collé ici"], ["coffre", "Pris dans le Coffre"]], v.src)}</div>`) +
-    row("Ce qu'elle remplit", "Le jeton, ou l'en-tête nommé que le service attend.",
-      `<div class="mcp-vault-kind">${select("vault_kind", [["bearer", "Le jeton (Authorization: Bearer …)"], ["header", "Un en-tête nommé"]], v.kind)}
-       <span data-only="vault_kind:header">${text("vault_header", v.header, 'class="mono" spellcheck="false" maxlength="64" placeholder="X-Api-Key" aria-label="Le nom de l\'en-tête"')}</span></div>`,
+    ? `<span class="grow"><b data-vault-name>${h(v.name || tr`Entrée n° ${v.entry}`)}</b>${v.ok ? "" : ` <span class="tag warn">${tr`ne l'accepte plus`}</span>`}</span>
+       <a class="btn xs ghost" href="#coffre/tout/${v.entry}" data-vault-open>${tr`Ouvrir`}</a>`
+    : `<span class="grow muted" data-vault-name>${tr`Aucune entrée choisie`}</span>`;
+  return row(tr("Authentification"), tr("Collée ici, ou prise dans une entrée de ton Coffre : la changer là-bas suffit. Le service la lit à chaque connexion, quel que soit le réglage de Mika (c'est toi qui l'as branché) ; chaque connexion s'inscrit à son historique."),
+    `<div class="mcp-vault">${seg("vault_src", [["colle", tr("Collé ici")], ["coffre", tr("Pris dans le Coffre")]], v.src)}</div>`) +
+    row(tr("Ce qu'elle remplit"), tr("Le jeton, ou l'en-tête nommé que le service attend."),
+      `<div class="mcp-vault-kind">${select("vault_kind", [["bearer", tr("Le jeton (Authorization: Bearer …)")], ["header", tr("Un en-tête nommé")]], v.kind)}
+       <span data-only="vault_kind:header">${text("vault_header", v.header, `class="mono" spellcheck="false" maxlength="64" placeholder="${tr`X-Api-Key`}" aria-label="${tr`Le nom de l'en-tête`}"`)}</span></div>`,
       { only: "vault_src:coffre" }) +
-    row("L'entrée", others ? `Et ${others} autre${others > 1 ? "s" : ""} réglé${others > 1 ? "s" : ""} depuis la console, qui reste${others > 1 ? "nt" : ""}.` : "Une entrée de ton Coffre, avec une valeur.",
-      `<div class="mcp-vault-entry">${chosen}<button class="btn xs" type="button" data-act="mcp-vault-pick" data-name="${h(s.name)}">${ico("key", "xs")}${v.entry ? "Changer" : "Choisir"}</button>
+    row(tr("L'entrée"), others ? tr`Et ${others} autre${many(others) ? "s" : ""} réglé${many(others) ? "s" : ""} depuis la console, qui reste${many(others) ? "nt" : ""}.` : tr("Une entrée de ton Coffre, avec une valeur."),
+      `<div class="mcp-vault-entry">${chosen}<button class="btn xs" type="button" data-act="mcp-vault-pick" data-name="${h(s.name)}">${ico("key", "xs")}${v.entry ? tr("Changer") : tr("Choisir")}</button>
        <input type="hidden" name="vault_entry" value="${v.entry || ""}"><input type="hidden" name="vault_pick" value="0"></div>`, { only: "vault_src:coffre" });
 }
 
@@ -222,9 +223,9 @@ async function pickVaultEntry(name: string, anchor: HTMLElement): Promise<void> 
     entry.dispatchEvent(new Event("input", { bubbles: true }));
   };
   openMenu(anchor, items.length
-    ? [{ header: "Une entrée de ton Coffre" }, ...items.slice(0, 40).map((e): MenuItem => ({
+    ? [{ header: tr("Une entrée de ton Coffre") }, ...items.slice(0, 40).map((e): MenuItem => ({
       label: e.name, icon: e.kind === "cle" ? "key" : "user", checked: e.id === current || undefined, action: () => choose(e) }))]
-    : [{ html: '<div class="mh">Ton Coffre n\'a aucune entrée avec une valeur : ranges-en une d\'abord.</div>' }]);
+    : [{ html: `<div class="mh">${tr`Ton Coffre n'a aucune entrée avec une valeur : ranges-en une d'abord.`}</div>` }]);
 }
 
 function ficheView(name: string, host: Host): string {
@@ -232,30 +233,30 @@ function ficheView(name: string, host: Host): string {
   if (!s) {
     const shared = received().find((x) => x.name === name);
     if (shared) return receivedFiche(shared);
-    return `<div class="set-page">${backLink(TAB, "Services MCP")}<div class="empty">${ico("server")}<b>Service introuvable</b><p>Il n'est pas parmi les tiens, ni parmi ceux qu'on te partage.</p></div></div>`;
+    return `<div class="set-page">${backLink(TAB, tr("Services MCP"))}<div class="empty">${ico("server")}<b>${tr`Service introuvable`}</b><p>${tr`Il n'est pas parmi les tiens, ni parmi ceux qu'on te partage.`}</p></div></div>`;
   }
   const [cls, state] = stateWords(s.state);
   const active = host.sub("mcp", "service");
   const sub = (id: string) => ({ sub: id, hidden: active !== id });
   const problem = s.state === "erreur" || s.state === "panne" || s.state === "incomplet";
   const service = section(
-    "Le service",
-    row("À quoi il lui sert", "Ce qu'elle lit pour savoir quand s'en servir.", text("purpose", s.purpose, `maxlength="${MCP_LIMITS.purpose}"`)) +
-      row("Quand y penser", "Facultatif : quand elle devrait y penser d'elle-même.", area("when_to_use", s.when_to_use, 2, `maxlength="${MCP_LIMITS.purpose}"`)) +
-      row("Adresse", "L'adresse MCP « streamable HTTP » du service, en https.", text("url", s.url, `class="mono" spellcheck="false" maxlength="${MCP_LIMITS.url}"`)) +
-      row("En-têtes secrets", s.headers ? "Gardés, jamais réaffichés : laisse vide pour ne pas les changer. Une adresse qui mène à un autre serveur les redemande : ils ne le suivent pas." : "Un par ligne (Authorization: Bearer …), s'il en demande.", area("secret_headers", "", 2, `class="mono" spellcheck="false" maxlength="${MCP_LIMITS.headers}" placeholder="${s.headers ? "gardés — vide : inchangés" : "Authorization: Bearer …"}"`)) +
-      (s.headers ? row("Retirer ses en-têtes", "Coché : ils sont effacés à l'enregistrement, rien ne partira plus.", toggle("clear_headers", false)) : "") +
+    tr("Le service"),
+    row(tr("À quoi il lui sert"), tr("Ce qu'elle lit pour savoir quand s'en servir."), text("purpose", s.purpose, `maxlength="${MCP_LIMITS.purpose}"`)) +
+      row(tr("Quand y penser"), tr("Facultatif : quand elle devrait y penser d'elle-même."), area("when_to_use", s.when_to_use, 2, `maxlength="${MCP_LIMITS.purpose}"`)) +
+      row(tr("Adresse"), tr("L'adresse MCP « streamable HTTP » du service, en https."), text("url", s.url, `class="mono" spellcheck="false" maxlength="${MCP_LIMITS.url}"`)) +
+      row(tr("En-têtes secrets"), s.headers ? tr("Gardés, jamais réaffichés : laisse vide pour ne pas les changer. Une adresse qui mène à un autre serveur les redemande : ils ne le suivent pas.") : tr("Un par ligne (Authorization: Bearer …), s'il en demande."), area("secret_headers", "", 2, `class="mono" spellcheck="false" maxlength="${MCP_LIMITS.headers}" placeholder="${s.headers ? tr("gardés — vide : inchangés") : tr("Authorization: Bearer …")}"`)) +
+      (s.headers ? row(tr("Retirer ses en-têtes"), tr("Coché : ils sont effacés à l'enregistrement, rien ne partira plus."), toggle("clear_headers", false)) : "") +
       (s.vault ? vaultRows(s) : "") +
-      row("Actif", "Décoché : plus joint ni offert ; ses réglages restent.", toggle("enabled", s.enabled)) +
-      row("Retirer ce service", "Il n'est plus joint ni offert ; ce qu'elle y a lu reste dans sa vie.", `<button class="btn sm danger" type="button" data-act="mcp-remove" data-name="${h(s.name)}">${ico("trash", "sm")}Retirer</button>`),
+      row(tr("Actif"), tr("Décoché : plus joint ni offert ; ses réglages restent."), toggle("enabled", s.enabled)) +
+      row(tr("Retirer ce service"), tr("Il n'est plus joint ni offert ; ce qu'elle y a lu reste dans sa vie."), `<button class="btn sm danger" type="button" data-act="mcp-remove" data-name="${h(s.name)}">${ico("trash", "sm")}${tr`Retirer`}</button>`),
     sub("service"),
   );
-  return `<form class="set-page" data-form="mcp" data-name="${h(s.name)}" autocomplete="off">${backLink(TAB, "Services MCP")}
+  return `<form class="set-page" data-form="mcp" data-name="${h(s.name)}" autocomplete="off">${backLink(TAB, tr("Services MCP"))}
     <div class="fiche-head"><span class="acc-ico c0">${ico("server")}</span><div class="grow"><h2>${h(s.name)}</h2><p class="muted mono small">${h(s.url)}</p></div><span class="tag ${cls}">${h(state)}</span></div>
     ${problem && s.detail ? `<div class="rd-block">${ico("alert", "sm")}${h(s.detail)}</div>` : ""}
     ${subTabs("mcp", SUBS, active)}${service}
-    ${section("Ses outils", toolsTable(s), { ...sub("outils"), single: true })}
-    ${section("Accès", accessTable(s), { ...sub("acces"), single: true })}</form>`;
+    ${section(tr("Ses outils"), toolsTable(s), { ...sub("outils"), single: true })}
+    ${section(tr("Accès"), accessTable(s), { ...sub("acces"), single: true })}</form>`;
 }
 
 // ── Les gestes ───────────────────────────────────────────────────────
@@ -266,10 +267,10 @@ function serviceForm(name: string): HTMLElement | null {
 }
 
 async function test(name: string, host: Host): Promise<void> {
-  toast("Essai du service…", { ico: "refresh", duration: 1600 });
+  toast(tr("Essai du service…"), { ico: "refresh", duration: 1600 });
   try {
     const got = await testService(name);
-    toast(got.message || (got.ok ? "Il répond." : "Il ne répond pas."), { ico: got.ok ? "check" : "alert", duration: 5200 });
+    toast(got.message || (got.ok ? tr("Il répond.") : tr("Il ne répond pas.")), { ico: got.ok ? "check" : "alert", duration: 5200 });
   } catch (err) {
     toastFailure(err);
   }
@@ -278,15 +279,15 @@ async function test(name: string, host: Host): Promise<void> {
 
 async function remove(name: string, host: Host): Promise<void> {
   const yes = await confirmModal({
-    title: "Retirer ce service",
-    text: `Retirer « ${name} » ? Il ne sera plus joint ni offert, à toi comme à qui tu l'as partagé ; ce qu'elle y a lu reste dans sa vie.`,
-    ok: "Retirer",
+    title: tr("Retirer ce service"),
+    text: tr`Retirer « ${name} » ? Il ne sera plus joint ni offert, à toi comme à qui tu l'as partagé ; ce qu'elle y a lu reste dans sa vie.`,
+    ok: tr("Retirer"),
     danger: true,
   });
   if (!yes) return;
   try {
     const done = await removeService(name);
-    toast(done.message || "Service retiré.", { ico: "trash" });
+    toast(done.message || tr("Service retiré."), { ico: "trash" });
     host.go(TAB);
     await host.reload(store.services, store.shares, store.rights);
   } catch (err) {
@@ -296,16 +297,16 @@ async function remove(name: string, host: Host): Promise<void> {
 
 function plugModal(host: Host): void {
   const el = openModal({
-    title: "Brancher un service MCP",
+    title: tr("Brancher un service MCP"),
     size: "wide",
     body: `<form class="set-grid" data-plug autocomplete="off">
-      ${row("Son nom", "Court : des minuscules, chiffres et _ (il entre dans le nom de ses outils).", text("name", "", 'class="mono" placeholder="agenda_club" spellcheck="false" maxlength="24"'))}
-      ${row("À quoi il lui sert", "Elle le lit pour savoir quand s'en servir.", text("purpose", "", `placeholder="Les sorties et les inscriptions de l'association" maxlength="${MCP_LIMITS.purpose}"`))}
-      ${row("Adresse", "Un serveur MCP distant, en https (« streamable HTTP »).", text("url", "", `class="mono" placeholder="https://…/mcp" spellcheck="false" maxlength="${MCP_LIMITS.url}"`))}
-      ${row("En-têtes secrets", "Facultatif : un par ligne, gardés scellés, jamais réaffichés.", area("headers", "", 2, `class="mono" placeholder="Authorization: Bearer …" spellcheck="false" maxlength="${MCP_LIMITS.headers}"`))}
-      ${row("Quand y penser", "Facultatif.", text("when_to_use", "", `maxlength="${MCP_LIMITS.purpose}"`))}</form>
-      <div class="info-line small">${ico("info", "sm")}<span>Il sera à toi : une seule ligne d'accès, la tienne. Ses outils arrivent coupés : tu les choisis un par un. Pour qu'un autre s'en serve, partage-le.</span></div>`,
-    foot: `<span class="grow"></span><button class="btn" type="button" data-close>Annuler</button><button class="btn primary" type="button" data-ok>${ico("plug", "sm")}Brancher et tester</button>`,
+      ${row(tr("Son nom"), tr("Court : des minuscules, chiffres et _ (il entre dans le nom de ses outils)."), text("name", "", `class="mono" placeholder="${tr`agenda_club`}" spellcheck="false" maxlength="24"`))}
+      ${row(tr("À quoi il lui sert"), tr("Elle le lit pour savoir quand s'en servir."), text("purpose", "", `placeholder="${tr`Les sorties et les inscriptions de l'association`}" maxlength="${MCP_LIMITS.purpose}"`))}
+      ${row(tr("Adresse"), tr("Un serveur MCP distant, en https (« streamable HTTP »)."), text("url", "", `class="mono" placeholder="${tr`https://…/mcp`}" spellcheck="false" maxlength="${MCP_LIMITS.url}"`))}
+      ${row(tr("En-têtes secrets"), tr("Facultatif : un par ligne, gardés scellés, jamais réaffichés."), area("headers", "", 2, `class="mono" placeholder="${tr`Authorization: Bearer …`}" spellcheck="false" maxlength="${MCP_LIMITS.headers}"`))}
+      ${row(tr("Quand y penser"), tr("Facultatif."), text("when_to_use", "", `maxlength="${MCP_LIMITS.purpose}"`))}</form>
+      <div class="info-line small">${ico("info", "sm")}<span>${tr`Il sera à toi : une seule ligne d'accès, la tienne. Ses outils arrivent coupés : tu les choisis un par un. Pour qu'un autre s'en serve, partage-le.`}</span></div>`,
+    foot: `<span class="grow"></span><button class="btn" type="button" data-close>${tr`Annuler`}</button><button class="btn primary" type="button" data-ok>${ico("plug", "sm")}${tr`Brancher et tester`}</button>`,
   });
   const form = el.querySelector<HTMLFormElement>("[data-plug]")!;
   const ok = el.querySelector<HTMLButtonElement>("[data-ok]")!;
@@ -328,7 +329,7 @@ function plugModal(host: Host): void {
       const done = await plugService({ name, url, purpose: String(v.purpose ?? "").trim(), headers: String(v.headers ?? ""), when_to_use: String(v.when_to_use ?? "") }, nonce);
       closeModal(el);
       const tested = await testService(done.name).catch((err: unknown) => ({ ok: false, message: failureText(err) }));
-      toast(tested.ok ? `${done.message} ${tested.message}` : `Branché, mais il ne répond pas encore : ${tested.message}`, { ico: tested.ok ? "check" : "alert", duration: 5200 });
+      toast(tested.ok ? `${done.message} ${tested.message}` : tr`Branché, mais il ne répond pas encore : ${tested.message}`, { ico: tested.ok ? "check" : "alert", duration: 5200 });
       host.setSub("mcp", "outils");
       host.go(`${TAB}/${encodeURIComponent(done.name)}`);
       await host.reload(store.services, store.rights);
@@ -366,9 +367,9 @@ export const mcpPage: Page = {
   },
   actions(item) {
     if (item && list().some((s) => s.name === item)) {
-      return `<button class="btn" type="button" data-act="mcp-test" data-name="${h(item)}">${ico("refresh", "sm")}<span class="lbl">Tester</span></button>`;
+      return `<button class="btn" type="button" data-act="mcp-test" data-name="${h(item)}">${ico("refresh", "sm")}<span class="lbl">${tr`Tester`}</span></button>`;
     }
-    return `<button class="btn primary" type="button" data-act="mcp-plug">${ico("plus", "sm")}<span class="lbl">Brancher un service</span></button>`;
+    return `<button class="btn primary" type="button" data-act="mcp-plug">${ico("plus", "sm")}<span class="lbl">${tr`Brancher un service`}</span></button>`;
   },
   act(name, el, item, host) {
     const service = el.dataset.name ?? item ?? "";
@@ -391,20 +392,20 @@ export const mcpPage: Page = {
     const vault = before ? vaultChange(before.vault, changes, all) : null;
     if (vault && "errors" in vault) {
       const rest = showFieldErrors(form, vault.errors);
-      toast(rest.length ? rest.join(" ; ") : "Ce qu'il prend dans ton Coffre n'est pas complet.", { ico: "alert", duration: 5200 });
+      toast(rest.length ? clauses(rest) : tr("Ce qu'il prend dans ton Coffre n'est pas complet."), { ico: "alert", duration: 5200 });
       return false;
     }
     if (vault) values.vault = vault.vault;
     if (Object.keys(retype).length) {
       const rest = showFieldErrors(form, retype);
-      toast(rest.length ? `L'adresse a changé : ${rest.join(" ; ")}` : "L'adresse a changé : redonne ses en-têtes secrets, ou retire-les (ils ne partent pas vers un autre serveur).", { ico: "alert", duration: 5200 });
+      toast(rest.length ? tr`L'adresse a changé : ${clauses(rest)}` : tr("L'adresse a changé : redonne ses en-têtes secrets, ou retire-les (ils ne partent pas vers un autre serveur)."), { ico: "alert", duration: 5200 });
       return false;
     }
     try {
       const said: string[] = [];
       if (Object.keys(values).length) said.push((await saveService(name, values)).message);
       if (Object.keys(choices).length) said.push((await chooseTools(name, choices)).message);
-      toast(said.filter(Boolean).join(" ") || "Enregistré.", { ico: "check" });
+      toast(said.filter(Boolean).join(" ") || tr("Enregistré."), { ico: "check" });
       await host.reload(store.services, store.rights);
       return true;
     } catch (err) {
@@ -413,6 +414,6 @@ export const mcpPage: Page = {
     }
   },
   search() {
-    return [...list(), ...received()].map((s) => ({ group: "Paramètres", title: `Service « ${s.name} »`, sub: s.purpose, icon: "server" as const, route: `${TAB}/${encodeURIComponent(s.name)}` }));
+    return [...list(), ...received()].map((s) => ({ group: tr("Paramètres"), title: tr`Service « ${s.name} »`, sub: s.purpose, icon: "server" as const, route: `${TAB}/${encodeURIComponent(s.name)}` }));
   },
 };

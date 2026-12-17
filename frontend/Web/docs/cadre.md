@@ -8,13 +8,16 @@ qu'on sait d'elle, son visage, sa VRM. Et la connexion (`src/main.ts`, `src/logi
 |---|---|
 | Le cadre | `src/shell/` : `shell.ts` (le port typé de `maquette/maquette.js`, `Shell.register`), `router.ts`, `palette.ts`, `float.ts`, `theme.ts`, `icons.ts`, `dom.ts`, `counts.ts`, `ages.ts` |
 | Mika | `src/mika/` : `state.ts` (pli des trames, pur), `store.ts` (et ses signaux), `view.ts` et `labels.ts` (ses facettes, « Ce qu'elle fait »), `work.ts`, `face.ts`, `portraits.ts`, `corner.ts`, `greeting.ts`, `vrm.ts` ; `avatar/` (son visage et son corps, purs) |
-| La connexion | `src/main.ts`, `src/login/`, `src/network/api.ts` |
+| Le démarrage et la connexion | `src/start.ts`, `src/lang/choice.ts` (la langue), puis `src/main.ts`, `src/login/`, `src/network/api.ts` |
 | Protocole | `backend/docs/protocole-chat.md` (§ 1, § 2 : s'authentifier, ouvrir la connexion) ; `backend/docs/protocole-moi.md` (§ 2) |
 | Maquette | `maquette/maquette.js`, `maquette/maquette.css`, `maquette/mika-vrm.js` |
-| Décisions | 0065, 0067, 0187, 0252, 0306, 0309, 0319, 0338, 0350, 0352, 0353, 0354, 0369 |
+| Décisions | 0065, 0067, 0187, 0252, 0306, 0309, 0319, 0338, 0350, 0352, 0353, 0354, 0369, 0380 |
 
 ## Les règles à ne pas casser
 
+- **La langue se pose avant l'application** (`start.ts`, ADR 0380) : les écrans calculent leurs libellés à leur
+  chargement, `main.ts` ne s'importe donc jamais en tête. Elle vient de `whoami`, jamais du navigateur ; différente de
+  celle qu'on avait retenue, la page se recharge une fois au démarrage (`lang/choice.ts::heard`).
 - **Mika n'a qu'un élément** (`#mika-corner`) : son visage dans la pastille du haut, ou en grand dans la colonne du
   chat (`[data-mika-scene]`). Le cadre la gare avant de redessiner un écran et la reloge après (`corner.park()`,
   `corner.lodge()`), comme la maquette.

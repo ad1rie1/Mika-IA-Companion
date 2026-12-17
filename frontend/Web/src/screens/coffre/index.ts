@@ -17,6 +17,7 @@
  * toast offre « Annuler ». Une catégorie se glisse entre les autres (`categories/ordre`). Sur un téléphone, rien ne
  * glisse : « Déplacer vers… ».
  */
+import { many, tr } from "../../lang/tr";
 import type { Person } from "../../api/shares";
 import { fetchPeople } from "../../api/shares";
 import { ApiError } from "../../api/moi";
@@ -155,15 +156,15 @@ class CoffreScreen {
   def(): ScreenDef {
     return {
       id: ID,
-      title: "Coffre",
+      title: tr("Coffre"),
       icon: "key",
       subtitle: () => {
         const n = this.summary.value?.counts.all;
-        return n === undefined ? "" : `${n} entrée${n > 1 ? "s" : ""}`;
+        return n === undefined ? "" : tr`${n} entrée${many(n) ? "s" : ""}`;
       },
-      actions: () => `<button class="btn" type="button" data-cf-generate>${ico("refresh", "sm")}<span class="lbl">Générer</span></button>
-        <button class="btn" type="button" data-cf-import>${ico("upload", "sm")}<span class="lbl">Importer</span></button>
-        <button class="btn primary" type="button" data-cf-new>${ico("plus", "sm")}<span class="lbl">Nouvelle entrée</span></button>`,
+      actions: () => `<button class="btn" type="button" data-cf-generate>${ico("refresh", "sm")}<span class="lbl">${tr`Générer`}</span></button>
+        <button class="btn" type="button" data-cf-import>${ico("upload", "sm")}<span class="lbl">${tr`Importer`}</span></button>
+        <button class="btn primary" type="button" data-cf-new>${ico("plus", "sm")}<span class="lbl">${tr`Nouvelle entrée`}</span></button>`,
       mount: (section) => this.mount(section),
       render: (body, ctx) => this.render(body, ctx),
       search: () => this.searchEntries(),
@@ -510,9 +511,9 @@ class CoffreScreen {
     });
     on(section, "[data-cf-sort]", "click", (e, b) => {
       e.stopPropagation();
-      openMenu(b, [{ header: "Trier" },
-        { label: "Par nom", checked: this.sort === "nom", action: () => this.setSort("nom") },
-        { label: "Par date de changement", checked: this.sort === "change", action: () => this.setSort("change") }]);
+      openMenu(b, [{ header: tr("Trier") },
+        { label: tr("Par nom"), checked: this.sort === "nom", action: () => this.setSort("nom") },
+        { label: tr("Par date de changement"), checked: this.sort === "change", action: () => this.setSort("change") }]);
     });
     on(section, "[data-cf-filters]", "click", (e, b) => {
       e.stopPropagation();
@@ -554,16 +555,16 @@ class CoffreScreen {
     const s = this.summary.value;
     const go = (f: Filter) => () => this.shell.go(coffreHash(f));
     const items: MenuItem[] = [
-      { label: "Tout", icon: "key", checked: this.route.filter === "tout" || undefined, action: go("tout") },
-      { label: "Favoris", icon: "star", checked: this.route.filter === "favoris" || undefined, action: go("favoris") },
+      { label: tr("Tout"), icon: "key", checked: this.route.filter === "tout" || undefined, action: go("tout") },
+      { label: tr("Favoris"), icon: "star", checked: this.route.filter === "favoris" || undefined, action: go("favoris") },
       "sep",
-      { header: "Catégories" },
+      { header: tr("Catégories") },
       ...(s?.categories ?? []).map((c): MenuItem => ({ label: c.name, icon: iconOf(c.icon), checked: this.route.filter === `cat-${c.id}` || undefined, action: go(`cat-${c.id}`) })),
-      ...(s?.counts.uncategorized ? [{ label: "Hors catégorie", icon: "folder" as const, action: go("cat-0") }] : []),
+      ...(s?.counts.uncategorized ? [{ label: tr("Hors catégorie"), icon: "folder" as const, action: go("cat-0") }] : []),
       "sep",
-      { label: "Partagées avec moi", icon: "users", checked: this.route.filter === "recus" || undefined, action: go("recus") },
-      { label: "Que tu partages", icon: "user-plus", checked: this.route.filter === "partages" || undefined, action: go("partages") },
-      { label: "À revoir", icon: "shield-check", checked: this.route.filter === "sante" || undefined, action: go("sante") },
+      { label: tr("Partagées avec moi"), icon: "users", checked: this.route.filter === "recus" || undefined, action: go("recus") },
+      { label: tr("Que tu partages"), icon: "user-plus", checked: this.route.filter === "partages" || undefined, action: go("partages") },
+      { label: tr("À revoir"), icon: "shield-check", checked: this.route.filter === "sante" || undefined, action: go("sante") },
     ];
     openMenu(anchor, items, { align: "left" });
   }
@@ -596,7 +597,7 @@ class CoffreScreen {
     try {
       const got = await this.open_(cur.key, p, "revelee");
       this.shown.show(k, got.value, got.hide_after_s || this.hideAfter());
-      toast(`Révélé · masqué de nouveau dans ${got.hide_after_s || this.hideAfter()} s · inscrit à l'historique`, { ico: "eye" });
+      toast(tr`Révélé · masqué de nouveau dans ${got.hide_after_s || this.hideAfter()} s · inscrit à l'historique`, { ico: "eye" });
       this.paintPane();
     } catch (err) {
       toastFailure(err);
@@ -611,13 +612,13 @@ class CoffreScreen {
     try {
       if (what === "login") {
         const ok = await copyPlain(x.login);
-        toast(ok ? "Identifiant copié" : "Le navigateur n'a pas permis de copier.", { ico: ok ? "copy" : "alert" });
+        toast(ok ? tr("Identifiant copié") : tr("Le navigateur n'a pas permis de copier."), { ico: ok ? "copy" : "alert" });
         return;
       }
       // une clé SSH : sa clé publique et son empreinte se copient telles quelles ; sa clé privée jamais (ADR 0332)
       if ((what === "ssh-pub" || what === "ssh-fp") && x.ssh) {
         const ok = await copyPlain(what === "ssh-pub" ? x.ssh.public_key : x.ssh.fingerprint);
-        toast(ok ? (what === "ssh-pub" ? "Clé publique copiée" : "Empreinte copiée") : "Le navigateur n'a pas permis de copier.", { ico: ok ? "copy" : "alert" });
+        toast(ok ? (what === "ssh-pub" ? tr("Clé publique copiée") : tr("Empreinte copiée")) : tr("Le navigateur n'a pas permis de copier."), { ico: ok ? "copy" : "alert" });
         return;
       }
       const plain = /^plain:(\d+)$/.exec(what);
@@ -625,7 +626,7 @@ class CoffreScreen {
         const f = x.fields.find((y) => y.id === Number(plain[1]));
         if (!f) return;
         const ok = await copyPlain(f.value);
-        toast(ok ? `« ${f.name} » copié` : "Le navigateur n'a pas permis de copier.", { ico: ok ? "copy" : "alert" });
+        toast(ok ? tr`« ${f.name} » copié` : tr("Le navigateur n'a pas permis de copier."), { ico: ok ? "copy" : "alert" });
         return;
       }
       if (what === "code") {
@@ -636,13 +637,13 @@ class CoffreScreen {
         }), seconds);
         this.watchCode();
         this.paintPane();
-        toast(ok ? `Code copié · le presse-papier se vide dans ${seconds} s · inscrit à l'historique` : "Le navigateur n'a pas permis de copier.", { ico: ok ? "copy" : "alert" });
+        toast(ok ? tr`Code copié · le presse-papier se vide dans ${seconds} s · inscrit à l'historique` : tr("Le navigateur n'a pas permis de copier."), { ico: ok ? "copy" : "alert" });
         return;
       }
       const p = this.partOf(what);
       if (!p) return;
       const ok = await copySecret(this.open_(key, p, "copiee").then((got) => got.value), seconds);
-      toast(ok ? `Copié · le presse-papier se vide dans ${seconds} s · inscrit à l'historique` : "Le navigateur n'a pas permis de copier.", { ico: ok ? "copy" : "alert" });
+      toast(ok ? tr`Copié · le presse-papier se vide dans ${seconds} s · inscrit à l'historique` : tr("Le navigateur n'a pas permis de copier."), { ico: ok ? "copy" : "alert" });
     } catch (err) {
       toastFailure(err);
     }
@@ -715,7 +716,7 @@ class CoffreScreen {
     if (!cur || !cur.x.can.level || cur.x.level === level) return;
     try {
       await setEntryLevel(cur.x.id, level);
-      toast(`Mika : « ${levelOf(level).label} » pour « ${cur.x.name} »`, { mika: true });
+      toast(tr`Mika : « ${levelOf(level).label} » pour « ${cur.x.name} »`, { mika: true });
       this.afterWrite(cur.key);
     } catch (err) {
       toastFailure(err);
@@ -755,12 +756,12 @@ class CoffreScreen {
     if (!cur || cur.x.access === "carte") return;
     const x = cur.x as VaultSheet;
     const items: MenuItem[] = [];
-    if (x.can.card || x.can.share) items.push({ label: "Faire passer à quelqu'un", icon: "send", action: () => void this.share() });
-    if (x.can.move) items.push({ label: "Déplacer vers…", icon: "folder", action: () => this.moveMenu(anchor, x) });
-    if (x.mine) items.push({ label: "Dupliquer", icon: "copy", action: () => void this.duplicate(x) });
-    if (x.can.versions && x.versions) items.push({ label: "Versions précédentes", icon: "history", action: () => this.versions() });
-    if (x.can.quit) items.push({ label: "Ne plus la recevoir", icon: "x", action: () => this.shell.go(coffreHash(this.route.filter, cur.key, "partages")) });
-    if (x.can.delete) items.push("sep", { label: "Supprimer", icon: "trash", danger: true, action: () => void this.remove(x) });
+    if (x.can.card || x.can.share) items.push({ label: tr("Faire passer à quelqu'un"), icon: "send", action: () => void this.share() });
+    if (x.can.move) items.push({ label: tr("Déplacer vers…"), icon: "folder", action: () => this.moveMenu(anchor, x) });
+    if (x.mine) items.push({ label: tr("Dupliquer"), icon: "copy", action: () => void this.duplicate(x) });
+    if (x.can.versions && x.versions) items.push({ label: tr("Versions précédentes"), icon: "history", action: () => this.versions() });
+    if (x.can.quit) items.push({ label: tr("Ne plus la recevoir"), icon: "x", action: () => this.shell.go(coffreHash(this.route.filter, cur.key, "partages")) });
+    if (x.can.delete) items.push("sep", { label: tr("Supprimer"), icon: "trash", danger: true, action: () => void this.remove(x) });
     if (items.length) openMenu(anchor, items);
   }
 
@@ -768,9 +769,9 @@ class CoffreScreen {
     const s = this.summary.value;
     if (!s) return;
     window.setTimeout(() => openMenu(anchor, [
-      { header: "Déplacer vers" },
+      { header: tr("Déplacer vers") },
       ...s.categories.map((c): MenuItem => ({ label: c.name, icon: "folder", checked: c.id === x.category || undefined, action: () => void this.gesture(() => moveEntry(x.id, c.id)) })),
-      { label: "Hors catégorie", icon: "folder", checked: x.category === 0 || undefined, action: () => void this.gesture(() => moveEntry(x.id, 0)) },
+      { label: tr("Hors catégorie"), icon: "folder", checked: x.category === 0 || undefined, action: () => void this.gesture(() => moveEntry(x.id, 0)) },
     ]), 0);
   }
 
@@ -788,9 +789,9 @@ class CoffreScreen {
 
   private async remove(x: VaultSheet): Promise<void> {
     const sure = await confirmModal({
-      title: `Supprimer « ${x.name} » ?`,
-      text: "Elle part avec ses versions et son historique ; ses partages et ses cartes s'éteignent, et une app qui la demandait reçoit « introuvable ».",
-      ok: "Supprimer",
+      title: tr`Supprimer « ${x.name} » ?`,
+      text: tr("Elle part avec ses versions et son historique ; ses partages et ses cartes s'éteignent, et une app qui la demandait reçoit « introuvable »."),
+      ok: tr("Supprimer"),
       danger: true,
     });
     if (!sure) return;
@@ -864,9 +865,9 @@ class CoffreScreen {
     const cur = this.current();
     if (!cur) return;
     const sure = await confirmModal({
-      title: `Retirer « ${name} » ?`,
-      text: `« ${name} » ne pourra plus se servir de « ${cur.x.name} » : sa prochaine demande repassera par une carte d'accord.`,
-      ok: "Retirer",
+      title: tr`Retirer « ${name} » ?`,
+      text: tr`« ${name} » ne pourra plus se servir de « ${cur.x.name} » : sa prochaine demande repassera par une carte d'accord.`,
+      ok: tr("Retirer"),
       danger: true,
     });
     if (sure) await this.gesture(() => dropLink(cur.x.id, link), "x");
@@ -876,9 +877,9 @@ class CoffreScreen {
     const cur = this.current();
     if (!cur) return;
     const sure = await confirmModal({
-      title: `Ne plus recevoir « ${cur.x.name} » ?`,
-      text: `${cur.x.owner_name || "Son propriétaire"} le verra dans son historique ; il pourra te la repartager.`,
-      ok: "Ne plus la recevoir",
+      title: tr`Ne plus recevoir « ${cur.x.name} » ?`,
+      text: tr`${cur.x.owner_name || tr("Son propriétaire")} le verra dans son historique ; il pourra te la repartager.`,
+      ok: tr("Ne plus la recevoir"),
       danger: true,
     });
     if (!sure) return;
@@ -897,7 +898,7 @@ class CoffreScreen {
     const cur = this.current();
     if (!cur || cur.x.access === "carte" || !cur.x.can.edit) return;
     const x = cur.x;
-    const menu = openMenu(anchor, [{ header: `Icône de « ${x.name} »` }, { html: iconPicker(x, x.icon ?? "") }], { align: "left" });
+    const menu = openMenu(anchor, [{ header: tr`Icône de « ${x.name} »` }, { html: iconPicker(x, x.icon ?? "") }], { align: "left" });
     menu.classList.add("cf-pop");
     menu.setAttribute("role", "dialog");
     on(menu, "[data-pick-ico]", "click", (_e, b) => {
@@ -910,7 +911,7 @@ class CoffreScreen {
     if (icon === (x.icon ?? "")) return;
     try {
       await editEntry(x.id, { icon });
-      toast(icon ? `« ${x.name} » : icône « ${entryIconWords(icon)} »` : `« ${x.name} » : ses initiales`, { ico: entryIconOf(icon) ?? "check" });
+      toast(icon ? tr`« ${x.name} » : icône « ${entryIconWords(icon)} »` : tr`« ${x.name} » : ses initiales`, { ico: entryIconOf(icon) ?? "check" });
       this.afterWrite(String(x.id));
     } catch (err) {
       toastFailure(err);
@@ -1036,17 +1037,17 @@ class CoffreScreen {
   private async drop(x: VaultEntry, target: DropTarget): Promise<void> {
     if (dropIsIdle(x, target)) return;
     const back = (run: () => Promise<unknown>) => ({
-      label: "Annuler",
+      label: tr("Annuler"),
       run: () => void this.undo(run, x.id),
     });
     try {
       if (target === "favoris") {
         await setFavorite(x.id, true);
-        toast(`« ${x.name} » est dans tes favoris`, { ico: "star", action: back(() => setFavorite(x.id, false)) });
+        toast(tr`« ${x.name} » est dans tes favoris`, { ico: "star", action: back(() => setFavorite(x.id, false)) });
       } else {
         const before = x.category;
         await moveEntry(x.id, target);
-        toast(`« ${x.name} » rangée dans « ${targetName(target, this.summary.value)} »`, { ico: "folder", action: back(() => moveEntry(x.id, before)) });
+        toast(tr`« ${x.name} » rangée dans « ${targetName(target, this.summary.value)} »`, { ico: "folder", action: back(() => moveEntry(x.id, before)) });
       }
       this.afterWrite(String(x.id));
     } catch (err) {
@@ -1057,7 +1058,7 @@ class CoffreScreen {
   private async undo(run: () => Promise<unknown>, id: number): Promise<void> {
     try {
       await run();
-      toast("Remise comme avant", { ico: "refresh" });
+      toast(tr("Remise comme avant"), { ico: "refresh" });
       this.afterWrite(String(id));
     } catch (err) {
       toastFailure(err);
@@ -1088,7 +1089,7 @@ class CoffreScreen {
 
   private searchEntries(): PaletteEntry[] {
     return this.items.slice(0, 80).map((x) => ({
-      group: "Coffre",
+      group: tr("Coffre"),
       title: x.name,
       sub: subtitle(x),
       icon: paletteIcon(x),

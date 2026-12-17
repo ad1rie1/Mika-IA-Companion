@@ -4,6 +4,8 @@
  * bout (jamais une opération sur 32 bits : une longitude de 180° y tient, ses écarts aussi), puis divisés par 10⁶.
  */
 
+import { tr } from "../lang/tr";
+
 /** Un point (latitude, longitude), en degrés. */
 export type LatLon = [number, number];
 
@@ -20,10 +22,10 @@ export function decodePolyline6(text: string): LatLon[] {
       let result = 0;
       let factor = 1;
       for (;;) {
-        if (index >= n) throw new Error("un tracé tronqué");
+        if (index >= n) throw new Error(tr("un tracé tronqué"));
         const byte = text.charCodeAt(index) - 63;
         index += 1;
-        if (!(byte >= 0 && byte < 64)) throw new Error("un tracé illisible");
+        if (!(byte >= 0 && byte < 64)) throw new Error(tr("un tracé illisible"));
         result += (byte & 0x1f) * factor;
         factor *= 32;
         if (byte < 0x20) break;

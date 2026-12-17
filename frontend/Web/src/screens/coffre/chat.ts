@@ -12,6 +12,7 @@
  * Les notes se gardent avec le message (le nom et la référence : jamais une valeur) ; les cartes lues ne vivent qu'en
  * mémoire, et le direct (`coffre`) les fait relire.
  */
+import { locale, tr } from "../../lang/tr";
 import { ApiError } from "../../api/moi";
 import { cardCode, fetchCard, revealCard, type VaultCardSheet } from "../../api/vault";
 import { live } from "../../live/live";
@@ -77,10 +78,10 @@ export function cardRoute(x: Pick<VaultCardSheet, "id" | "mine" | "card">, ref: 
 
 /** La ligne au-dessus de sa bulle : ce qu'elle t'a passé. */
 export function noteLineMarkup(note: VaultNote, x: VaultCardSheet | null): string {
-  const name = note.text || "une entrée";
-  const what = note.kind === "vault_code" ? `le code 2FA de « ${name} »` : `« ${name} » du Coffre`;
+  const name = note.text || tr("une entrée");
+  const what = note.kind === "vault_code" ? tr`le code 2FA de « ${name} »` : tr`« ${name} » du Coffre`;
   const href = x && note.ref ? cardRoute(x, note.ref) : "#coffre";
-  return `<a class="msg-note" href="${h(href)}">${ico("key", "xs")}Mika t'a passé ${h(what)}${note.ref ? "" : " · la carte n'est plus valable"}</a>`;
+  return `<a class="msg-note" href="${h(href)}">${ico("key", "xs")}${tr`Mika t'a passé ${h(what)}${note.ref ? "" : tr(" · la carte n'est plus valable")}`}</a>`;
 }
 
 const rowOf = (label: string, value: string, act = "") =>
@@ -97,27 +98,27 @@ export function vaultCardMarkup(
   const code = note.kind === "vault_code";
   if (!x) {
     const gone = state.error instanceof ApiError && (state.error.status === 404 || state.error.status === 403);
-    const msg = state.error ? (gone ? "Cette carte n'est plus valable : elle a expiré, ou on te l'a retirée." : "La carte ne se lit pas pour l'instant.") : "Lecture de la carte…";
-    return `<div class="cf-carte"><div class="cf-carte-head">${ico("key", "sm")}<div class="grow"><b>${h(note.text || "Une entrée du Coffre")}${code ? " · code 2FA" : ""}</b><small>passé par Mika</small></div></div><p class="cf-carte-msg">${h(msg)}</p></div>`;
+    const msg = state.error ? (gone ? tr("Cette carte n'est plus valable : elle a expiré, ou on te l'a retirée.") : tr("La carte ne se lit pas pour l'instant.")) : tr("Lecture de la carte…");
+    return `<div class="cf-carte"><div class="cf-carte-head">${ico("key", "sm")}<div class="grow"><b>${h(note.text || tr("Une entrée du Coffre"))}${code ? tr(" · code 2FA") : ""}</b><small>${tr`passé par Mika`}</small></div></div><p class="cf-carte-msg">${h(msg)}</p></div>`;
   }
-  const whose = x.mine ? (x.category_name || x.kind_label) : `${firstName(x.owner_name) ? `de ${firstName(x.owner_name)}` : "partagée"}${x.card ? ` · jusqu'au ${shortDate(x.card.expires, state.now)} ${new Date(x.card.expires).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}` : ""}`;
-  const copy = (what: string, label: string) => `<button class="btn xs icon ghost" type="button" data-cfc-copy="${h(what)}" data-ref="${ref}" title="Copier ${h(label)}" aria-label="Copier ${h(label)}">${ico("copy", "xs")}</button>`;
+  const whose = x.mine ? (x.category_name || x.kind_label) : `${firstName(x.owner_name) ? tr`de ${firstName(x.owner_name)}` : tr("partagée")}${x.card ? tr` · jusqu'au ${shortDate(x.card.expires, state.now)} ${new Date(x.card.expires).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}` : ""}`;
+  const copy = (what: string, label: string) => `<button class="btn xs icon ghost" type="button" data-cfc-copy="${h(what)}" data-ref="${ref}" title="${tr`Copier ${h(label)}`}" aria-label="${tr`Copier ${h(label)}`}">${ico("copy", "xs")}</button>`;
   const rows: string[] = [];
   if (code) {
-    rows.push(rowOf("Code", `<span class="cf-carte-code" data-cfc-codebox="${ref}">${codeMarkup(state.code ?? null, note.ref, `data-cfc-code data-ref="${ref}"`)}</span>`, x.can.code ? copy("code", "le code") : ""));
+    rows.push(rowOf(tr("Code"), `<span class="cf-carte-code" data-cfc-codebox="${ref}">${codeMarkup(state.code ?? null, note.ref, `data-cfc-code data-ref="${ref}"`)}</span>`, x.can.code ? copy("code", tr("le code")) : ""));
   } else {
-    if (x.kind === "login" && x.login) rows.push(rowOf("Identifiant", `<span class="cf-login">${h(x.login)}</span>`, copy("login", "l'identifiant")));
+    if (x.kind === "login" && x.login) rows.push(rowOf(tr("Identifiant"), `<span class="cf-login">${h(x.login)}</span>`, copy("login", tr("l'identifiant"))));
     if (x.has_secret && x.can.reveal) {
       const shown = state.shown;
-      const label = x.kind === "cle" ? "Clé" : x.kind === "note" ? "Note" : "Mot de passe";
+      const label = x.kind === "cle" ? tr("Clé") : x.kind === "note" ? tr("Note") : tr("Mot de passe");
       rows.push(rowOf(label, shown !== undefined ? `<span class="mono cf-secret on">${colored(shown)}</span>` : `<span class="mono cf-secret">${DOTS}</span>`,
-        `<button class="btn xs icon ghost" type="button" data-cfc-reveal data-ref="${ref}" title="${shown !== undefined ? "Masquer" : "Révéler (30 s)"}" aria-label="${shown !== undefined ? "Masquer" : "Révéler"}">${ico(shown !== undefined ? "eye-off" : "eye", "xs")}</button>${copy("secret", label.toLowerCase())}`));
+        `<button class="btn xs icon ghost" type="button" data-cfc-reveal data-ref="${ref}" title="${shown !== undefined ? tr("Masquer") : tr("Révéler (30 s)")}" aria-label="${shown !== undefined ? tr("Masquer") : tr("Révéler")}">${ico(shown !== undefined ? "eye-off" : "eye", "xs")}</button>${copy("secret", label.toLowerCase())}`));
     }
   }
-  const foot = code ? "Calculé par le serveur pour toi. Mika ne l'a pas vu." : "Toi seul peux l'ouvrir. Mika n'en a rien vu.";
-  return `<div class="cf-carte" data-cfc="${ref}"><div class="cf-carte-head">${entryAvatar(x)}<div class="grow"><b>${h(x.name)}${code ? " · code 2FA" : ""}</b><small>${h(code && x.login ? x.login : whose)} · passé par Mika</small></div></div>
+  const foot = code ? tr("Calculé par le serveur pour toi. Mika ne l'a pas vu.") : tr("Toi seul peux l'ouvrir. Mika n'en a rien vu.");
+  return `<div class="cf-carte" data-cfc="${ref}"><div class="cf-carte-head">${entryAvatar(x)}<div class="grow"><b>${h(x.name)}${code ? tr(" · code 2FA") : ""}</b><small>${tr`${h(code && x.login ? x.login : whose)} · passé par Mika`}</small></div></div>
     ${rows.join("")}
-    <div class="cf-carte-foot">${ico("lock", "xs")}<span>${foot}</span><a href="${h(cardRoute(x, note.ref))}">Dans le Coffre</a></div></div>`;
+    <div class="cf-carte-foot">${ico("lock", "xs")}<span>${foot}</span><a href="${h(cardRoute(x, note.ref))}">${tr`Dans le Coffre`}</a></div></div>`;
 }
 
 // ── Les cartes d'accord du coffre ─────────────────────────────────────
@@ -140,22 +141,22 @@ export function vaultApprovalCard(state: ApprovalsState, card: ApprovalCard, now
   const refusal = acceptRefusal(card, now);
   const expiry = isExpired(card, now) ? "" : expiryLabel(card, now);
   const meta = [
-    capability === "vault.link" ? "Première fois" : "Mika demande ton accord",
+    capability === "vault.link" ? tr("Première fois") : tr("Mika demande ton accord"),
     ...(expiry ? [`<span class="ap-exp">${h(expiry)}</span>`] : []),
-    ...(controls.sending ? ["envoyé…"] : []),
+    ...(controls.sending ? [tr("envoyé…")] : []),
   ].join(" · ");
-  const accept = capability === "vault.pass" ? `${ico("clock", "sm")}Faire passer · ${cardHours} h` : capability === "vault.use" ? `${ico("check", "sm")}Accepter cette fois` : `${ico("check", "sm")}Accepter`;
+  const accept = capability === "vault.pass" ? tr`${ico("clock", "sm")}Faire passer · ${cardHours} h` : capability === "vault.use" ? tr`${ico("check", "sm")}Accepter cette fois` : tr`${ico("check", "sm")}Accepter`;
   const share = capability === "vault.pass" && choices.includes("share")
-    ? `<button class="btn sm" type="button" data-ap="share" data-id="${card.id}"${controls.accept ? "" : " disabled"} title="L'entrée va dans son coffre (pour s'en servir), jusqu'à ce que tu retires le partage.">Partager durablement</button>`
+    ? `<button class="btn sm" type="button" data-ap="share" data-id="${card.id}"${controls.accept ? "" : " disabled"} title="${tr`L'entrée va dans son coffre (pour s'en servir), jusqu'à ce que tu retires le partage.`}">${tr`Partager durablement`}</button>`
     : "";
-  const summary = capability === "vault.link" ? "Ce que ça veut dire" : "Ce qui partira";
+  const summary = capability === "vault.link" ? tr("Ce que ça veut dire") : tr("Ce qui partira");
   return `<div class="approval cf-ap${refusal ? " blocked" : ""}" data-card="${card.id}">
     <div class="ap-line">${ico(capability === "vault.link" ? "apps" : "key")}<div class="ap-main"><b>${h(card.title)}</b><span class="ap-meta">${meta}</span>${refusal ? `<span class="ap-meta ap-ko">${h(refusal)}</span>` : ""}</div>
-      <button class="btn sm" type="button" data-ap="refuse" data-id="${card.id}"${controls.refuse ? "" : " disabled"}>Refuser</button>${share}
+      <button class="btn sm" type="button" data-ap="refuse" data-id="${card.id}"${controls.refuse ? "" : " disabled"}>${tr`Refuser`}</button>${share}
       <button class="btn sm primary" type="button" data-ap="accept" data-id="${card.id}"${controls.accept ? "" : " disabled"}${refusal ? ` title="${h(refusal)}"` : ""}>${accept}</button></div>
     <details class="ap-more" data-ap-more="${card.id}"${open ? " open" : ""}><summary>${ico("chev-right", "xs")}${summary}</summary>
-      <pre class="ap-raw">${h(card.text || "(rien à montrer)")}</pre>
-      <p class="ap-help">Seuls ces boutons décident : un « oui » tapé dans la conversation ne vaut pas accord.</p></details></div>`;
+      <pre class="ap-raw">${h(card.text || tr("(rien à montrer)"))}</pre>
+      <p class="ap-help">${tr`Seuls ces boutons décident : un « oui » tapé dans la conversation ne vaut pas accord.`}</p></details></div>`;
 }
 
 // ── Les cartes lues, leurs gestes ─────────────────────────────────────
@@ -226,7 +227,7 @@ export class VaultChat {
       const got = await revealCard(ref, { part: "secret" }, "revelee");
       this.hideAfter = got.hide_after_s || this.hideAfter;
       this.shown.show(key, got.value, this.hideAfter);
-      toast(`Révélé · masqué de nouveau dans ${this.hideAfter} s`, { ico: "eye" });
+      toast(tr`Révélé · masqué de nouveau dans ${this.hideAfter} s`, { ico: "eye" });
       this.repaint();
     } catch (err) {
       toastFailure(err);
@@ -250,7 +251,7 @@ export class VaultChat {
     try {
       if (what === "login") {
         const ok = await copyPlain(x.login);
-        toast(ok ? "Identifiant copié" : "Le navigateur n'a pas permis de copier.", { ico: ok ? "copy" : "alert" });
+        toast(ok ? tr("Identifiant copié") : tr("Le navigateur n'a pas permis de copier."), { ico: ok ? "copy" : "alert" });
         return;
       }
       const value = what === "code"
@@ -264,7 +265,7 @@ export class VaultChat {
         this.watch();
         this.repaint();
       }
-      toast(ok ? `Copié · le presse-papier se vide dans ${this.hideAfter} s` : "Le navigateur n'a pas permis de copier.", { ico: ok ? "copy" : "alert" });
+      toast(ok ? tr`Copié · le presse-papier se vide dans ${this.hideAfter} s` : tr("Le navigateur n'a pas permis de copier."), { ico: ok ? "copy" : "alert" });
     } catch (err) {
       toastFailure(err);
     }

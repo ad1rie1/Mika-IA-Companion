@@ -5,6 +5,7 @@
  * ou d'un service ouvrent. Seul le propriétaire partage, et seulement avec une personne qui a un compte
  * (`app/me/sharing.py`) ; les codes sont ceux du moteur (`vocab/access.py`).
  */
+import { quoted, tr } from "../lang/tr";
 import { ApiError } from "../api/moi";
 import { setShare, type ShareKind, type ShareLevel } from "../api/shares";
 import { h } from "../shell/dom";
@@ -17,22 +18,22 @@ import * as store from "./store";
 // ── Les partages (ADR 0188) ──────────────────────────────────────────
 
 export const SHARE_LEVELS: readonly [ShareLevel, string][] = [
-  ["lire", "Lire"],
-  ["preparer", "Lire et préparer"],
-  ["servir", "S'en servir"],
+  ["lire", tr("Lire")],
+  ["preparer", tr("Lire et préparer")],
+  ["servir", tr("S'en servir")],
 ];
 
 /** Les niveaux d'une entrée ou d'une catégorie du coffre (ADR 0329) : s'en servir (révéler, copier, le code 2FA), et
  *  en plus la changer. */
 export const VAULT_SHARE_LEVELS: readonly [ShareLevel, string][] = [
-  ["utiliser", "Utiliser"],
-  ["modifier", "Modifier"],
+  ["utiliser", tr("Utiliser")],
+  ["modifier", tr("Modifier")],
 ];
 
 /** Les niveaux d'une machine du bastion (ADR 0331) : s'y connecter sans voir aucun secret, et en plus la régler. */
 export const MACHINE_SHARE_LEVELS: readonly [ShareLevel, string][] = [
-  ["connecter", "Se connecter"],
-  ["administrer", "Administrer"],
+  ["connecter", tr("Se connecter")],
+  ["administrer", tr("Administrer")],
 ];
 
 /** Les niveaux d'un partage : ceux que le serveur dit pour lui (`levels`), sinon ceux de sa sorte — un service se
@@ -48,7 +49,7 @@ export function shareLevelsFor(kind: ShareKind, said?: readonly { code: ShareLev
 /** « Lire », « Lire et préparer », « S'en servir », « Utiliser », « Modifier », « Se connecter », « Administrer » ;
  *  « Propriétaire » pour la sienne. */
 export function shareWords(level: string): string {
-  if (level === "proprietaire") return "Propriétaire";
+  if (level === "proprietaire") return tr("Propriétaire");
   return [...SHARE_LEVELS, ...VAULT_SHARE_LEVELS, ...MACHINE_SHARE_LEVELS].find(([k]) => k === level)?.[1] ?? level;
 }
 
@@ -56,28 +57,28 @@ export function shareWords(level: string): string {
 export function sharePhrase(kind: ShareKind, title: string, person: string, level: ShareLevel): string {
   const first = person.split(/\s+/)[0] || person;
   if (kind === "coffre") {
-    return `${first} verra « ${title} » dans son Coffre (Partagées avec moi), pour s'en servir : révéler, copier, le code 2FA${
-      level === "modifier" ? ", et la changer" : ""}. Mika s'en sert pour elle ou lui à ton réglage.`;
+    return tr`${first} verra « ${title} » dans son Coffre (Partagées avec moi), pour s'en servir : révéler, copier, le code 2FA${
+      level === "modifier" ? tr(", et la changer") : ""}. Mika s'en sert pour elle ou lui à ton réglage.`;
   }
   if (kind === "serveurs") {
-    return `${first} verra « ${title} » dans ses Serveurs, pour s'y connecter sans jamais voir un secret${
-      level === "administrer" ? ", et la régler : comptes, procédures" : ""}. Ses sessions s'enregistrent.`;
+    return tr`${first} verra « ${title} » dans ses Serveurs, pour s'y connecter sans jamais voir un secret${
+      level === "administrer" ? tr(", et la régler : comptes, procédures") : ""}. Ses sessions s'enregistrent.`;
   }
-  const where = kind === "mcp" ? "dans ses Outils" : kind === "teams" ? "dans son Teams" : kind === "agenda" ? "dans son Agenda" : "dans son Mail";
+  const where = kind === "mcp" ? tr("dans ses Outils") : kind === "teams" ? tr("dans son Teams") : kind === "agenda" ? tr("dans son Agenda") : tr("dans son Mail");
   const can =
     level === "lire"
       ? kind === "mcp"
-        ? "pour que Mika s'en serve pour lire, en tête-à-tête avec elle ou lui"
-        : "en lecture seule : ni répondre ni ranger"
+        ? tr("pour que Mika s'en serve pour lire, en tête-à-tête avec elle ou lui")
+        : tr("en lecture seule : ni répondre ni ranger")
       : level === "preparer"
-        ? "en lecture, et Mika pourra lui préparer des réponses que tu approuveras"
+        ? tr("en lecture, et Mika pourra lui préparer des réponses que tu approuveras")
         : kind === "mcp"
-          ? "pour que Mika s'en serve pour elle ou lui, sur son accord pour ce qui agit"
-          : "pour que Mika s'en serve pour elle ou lui, en tête-à-tête, comme pour toi";
-  return `${first} verra « ${title} » ${where}, ${can}.`;
+          ? tr("pour que Mika s'en serve pour elle ou lui, sur son accord pour ce qui agit")
+          : tr("pour que Mika s'en serve pour elle ou lui, en tête-à-tête, comme pour toi");
+  return tr`${first} verra « ${title} » ${where}, ${can}.`;
 }
 
-export const KIND_WORDS: Record<ShareKind, string> = { mail: "Boîte", teams: "Compte Teams", mcp: "Service", agenda: "Agenda", coffre: "Entrée du coffre", serveurs: "Machine" };
+export const KIND_WORDS: Record<ShareKind, string> = { mail: tr("Boîte"), teams: tr("Compte Teams"), mcp: tr("Service"), agenda: tr("Agenda"), coffre: tr("Entrée du coffre"), serveurs: tr("Machine") };
 
 export interface ShareTarget {
   kind: ShareKind;
@@ -131,7 +132,7 @@ export function shareables(): Shareable[] {
     if (b.level === "proprietaire") out.push({ kind: "mail", key: b.key, title: b.name, sub: b.address, common: b.common });
   }
   for (const a of store.teamsAccounts.value?.accounts ?? []) {
-    if (a.level === "proprietaire") out.push({ kind: "teams", key: a.key, title: a.name, sub: a.self_name ? `ton nom dans Teams : ${a.self_name}` : "", common: a.common });
+    if (a.level === "proprietaire") out.push({ kind: "teams", key: a.key, title: a.name, sub: a.self_name ? tr`ton nom dans Teams : ${a.self_name}` : "", common: a.common });
   }
   for (const s of store.services.value?.items ?? []) {
     out.push({ kind: "mcp", key: s.name, title: s.name, sub: s.purpose });
@@ -141,8 +142,8 @@ export function shareables(): Shareable[] {
 
 export function whatLabel(kind: ShareKind, title: string): string {
   // une catégorie du coffre : son titre la nomme déjà (« catégorie « Famille » »)
-  if (kind === "coffre" && title.startsWith("catégorie")) return `Coffre : ${title}`;
-  return `${KIND_WORDS[kind] ?? "Partage"} « ${title} »`;
+  if (kind === "coffre" && title.startsWith("catégorie")) return tr`Coffre : ${title}`;
+  return `${KIND_WORDS[kind] ?? tr("Partage")} ${quoted(title)}`;
 }
 
 // ── La fenêtre « Partager » ──────────────────────────────────────────
@@ -175,12 +176,12 @@ export async function openShareModal(host: Host, preset: SharePreset = {}): Prom
   const editing = fixed.editing;
   if (!editing && (!things.length || !people.length)) {
     openModal({
-      title: "Partager",
+      title: tr("Partager"),
       size: "narrow",
       body: `<p>${h(!things.length
-        ? "Tu n'as rien à partager : branche d'abord une boîte, un compte Teams ou un service."
-        : "Personne d'autre n'a de compte : un partage va à une personne qui a un compte.")}</p>`,
-      foot: `<span class="grow"></span><button class="btn" type="button" data-close>Fermer</button>`,
+        ? tr("Tu n'as rien à partager : branche d'abord une boîte, un compte Teams ou un service.")
+        : tr("Personne d'autre n'a de compte : un partage va à une personne qui a un compte."))}</p>`,
+      foot: `<span class="grow"></span><button class="btn" type="button" data-close>${tr`Fermer`}</button>`,
     });
     return;
   }
@@ -199,27 +200,27 @@ export async function openShareModal(host: Host, preset: SharePreset = {}): Prom
   const gone = fixed.gone || owns;
   const goneName = preset.name || fixed.person;
   const goneWhy = owns
-    ? `${goneName} est une de ses propriétaires : elle l'a déjà. Ce partage ne sert plus ; tu peux le retirer.`
-    : `${goneName} n'a plus de compte actif : ce partage ne se change plus. Tu peux le retirer.`;
+    ? tr`${goneName} est une de ses propriétaires : elle l'a déjà. Ce partage ne sert plus ; tu peux le retirer.`
+    : tr`${goneName} n'a plus de compte actif : ce partage ne se change plus. Tu peux le retirer.`;
   const el = openModal({
-    title: editing ? "Changer ce partage" : "Partager",
+    title: editing ? tr("Changer ce partage") : tr("Partager"),
     size: "narrow",
     body: `<div class="stack">
-      <label class="field"><span>Quoi</span><select data-quoi${editing ? " disabled" : ""}>${options
+      <label class="field"><span>${tr`Quoi`}</span><select data-quoi${editing ? " disabled" : ""}>${options
         .map((t) => `<option value="${t.kind}:${h(t.key)}"${t === chosen ? " selected" : ""}>${h(whatLabel(t.kind, t.title))}</option>`)
         .join("")}</select></label>
-      <label class="field"><span>Avec qui</span><select data-qui${editing ? " disabled" : ""}>${(editing ? whom : sharePeople(chosen, whom))
+      <label class="field"><span>${tr`Avec qui`}</span><select data-qui${editing ? " disabled" : ""}>${(editing ? whom : sharePeople(chosen, whom))
         .map((p) => `<option value="${h(p.person)}"${editing && p.person === fixed.person ? " selected" : ""}>${h(p.name)}</option>`)
         .join("")}</select></label>
-      <div class="info-line small" data-nobody hidden>${ico("info", "sm")}<span>Les autres personnes sont ses propriétaires : ce qui est « à toi » est déjà à elles.</span></div>
+      <div class="info-line small" data-nobody hidden>${ico("info", "sm")}<span>${tr`Les autres personnes sont ses propriétaires : ce qui est « à toi » est déjà à elles.`}</span></div>
       ${gone
         ? `<div class="info-line small warn-line">${ico("alert", "sm")}<span>${h(goneWhy)}</span></div>`
-        : `<div class="field"><span>Ce que la personne peut</span><div data-levels></div></div>
+        : `<div class="field"><span>${tr`Ce que la personne peut`}</span><div data-levels></div></div>
       <div class="info-line small" data-phrase>${ico("info", "sm")}<span></span></div>`}</div>`,
-    foot: `<span class="grow"></span><button class="btn" type="button" data-close>Annuler</button>
+    foot: `<span class="grow"></span><button class="btn" type="button" data-close>${tr`Annuler`}</button>
       ${gone
-        ? `<button class="btn danger" type="button" data-ok>${ico("x", "sm")}Retirer ce partage</button>`
-        : `<button class="btn primary" type="button" data-ok>${ico("users", "sm")}${editing ? "Enregistrer" : "Partager"}</button>`}`,
+        ? `<button class="btn danger" type="button" data-ok>${ico("x", "sm")}${tr`Retirer ce partage`}</button>`
+        : `<button class="btn primary" type="button" data-ok>${ico("users", "sm")}${editing ? tr("Enregistrer") : tr("Partager")}</button>`}`,
   });
   const quoi = el.querySelector<HTMLSelectElement>("[data-quoi]")!;
   const qui = el.querySelector<HTMLSelectElement>("[data-qui]")!;
@@ -282,7 +283,7 @@ export async function openShareModal(host: Host, preset: SharePreset = {}): Prom
       const removing = gone || target.gone;
       const done = await setShare(target.kind, target.key, target.person, removing ? "" : level);
       closeModal(el);
-      toast(done.message || (removing ? "Partage retiré." : "Partagé."), { ico: removing ? "x" : "users" });
+      toast(done.message || (removing ? tr("Partage retiré.") : tr("Partagé.")), { ico: removing ? "x" : "users" });
       await host.reload(store.shares, store.boxes, store.teamsAccounts, store.services, store.rights);
     } catch (err) {
       ok.disabled = false;

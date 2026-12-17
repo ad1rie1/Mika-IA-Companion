@@ -1,27 +1,12 @@
 /**
- * Le démarrage : le thème, ses portraits, `whoami()` → la connexion ou l'application. L'application, c'est le
- * cadre (shell/), Mika (mika/) et les écrans (screens/), sur une connexion `/ws` du compte. Une fermeture en
- * 4401 (session révoquée, déconnexion, droits changés) ramène à la connexion, comme le veut le protocole :
- * `whoami` d'abord, et seulement si la session ne vaut plus, l'écran de connexion. Le direct (`live/`, ADR 0308) se
- * branche sur chaque client de cette connexion : ce qui change est poussé aux écrans, rien ne se relit à intervalles.
+ * Le démarrage, une fois la langue posée (`start.ts`) : le thème, ses portraits, `whoami()` → la connexion ou
+ * l'application. L'application, c'est le cadre (shell/), Mika (mika/) et les écrans (screens/), sur une connexion
+ * `/ws` du compte. Une fermeture en 4401 (session révoquée, déconnexion, droits changés) ramène à la connexion, comme
+ * le veut le protocole : `whoami` d'abord, et seulement si la session ne vaut plus, l'écran de connexion. Le direct
+ * (`live/`, ADR 0308) se branche sur chaque client de cette connexion : ce qui change est poussé aux écrans, rien ne se
+ * relit à intervalles.
  */
-import "./styles/base.css";
-import "./styles/chat.css";
-import "./styles/ecrans/projets.css";
-import "./styles/ecrans/outils.css";
-import "./styles/ecrans/mail.css";
-import "./styles/ecrans/teams.css";
-import "./styles/ecrans/telephone.css";
-import "./styles/ecrans/contacts.css";
-import "./styles/ecrans/carte.css";
-import "./styles/ecrans/parametres.css";
-import "./styles/ecrans/agenda.css";
-import "./styles/ecrans/apps.css";
-import "./styles/ecrans/coffre.css";
-import "./styles/ecrans/serveurs.css";
-import "./styles/ecrans/serveurs-chat.css";
-import "./styles/app.css";
-
+import { tr } from "./lang/tr";
 import { API_BASE, logout, whoami, WS_URL, type AuthState } from "./network/api";
 import { WebSocketClient } from "./network/WebSocketClient";
 import { consoleHref } from "./ui/chatSync";
@@ -61,7 +46,7 @@ function accountOf(state: AuthState): Account {
   const username = state.username ?? "";
   return {
     username,
-    displayName: state.display_name || username || "Invité",
+    displayName: state.display_name || username || tr("Invité"),
     operator: state.operator === true,
     personId: state.person_id ?? "",
   };
@@ -167,7 +152,7 @@ function startApp(state: AuthState, loginRoot: HTMLElement, appRoot: HTMLElement
       return;
     }
     appRoot.hidden = true;
-    const again = await ensureSession(loginRoot, "Ta session a expiré : reconnecte-toi.");
+    const again = await ensureSession(loginRoot, tr("Ta session a expiré : reconnecte-toi."));
     if (again.person_id !== account.personId) {
       // quelqu'un d'autre : rien de la personne d'avant ne reste dans la page
       location.reload();

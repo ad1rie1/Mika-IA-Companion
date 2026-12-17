@@ -8,6 +8,7 @@
  * lien du dehors ne s'ouvre que s'il est http(s), à part, sans référent ; une image ne vient que de ce serveur
  * (`isServedImage`).
  */
+import { locale, tr } from "../../lang/tr";
 import { isServedImage, type AppAction, type KitButton, type KitHref } from "../../api/apps";
 import { apiUrl } from "../../api/moi";
 import { h } from "../../shell/dom";
@@ -62,7 +63,7 @@ export function tint(o: { tone?: unknown; color?: unknown } | null | undefined):
 }
 
 export function num(n: unknown): string {
-  return typeof n === "number" ? n.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) : String(n ?? "");
+  return typeof n === "number" ? n.toLocaleString(locale(), { maximumFractionDigits: 2 }) : String(n ?? "");
 }
 
 /** Un nombre borné : ce qui n'en est pas un vaut `lo`. */
@@ -196,7 +197,7 @@ export function entries(list: readonly KitButton[] | null | undefined, ctx: KitC
 export function rowGestures(list: readonly KitButton[] | null | undefined, ctx: KitCtx): string {
   const l = entries(list, ctx);
   if (!ctx.compact || l.length < 2) return buttons(list, ctx, "sm");
-  return `<button type="button" class="k-btn sm plain icon" data-k-menu="${attrJson(l)}" title="Plus" aria-label="Plus">${ico("more")}</button>`;
+  return `<button type="button" class="k-btn sm plain icon" data-k-menu="${attrJson(l)}" title="${tr`Plus`}" aria-label="${tr`Plus`}">${ico("more")}</button>`;
 }
 
 // ── Petites pièces ──
@@ -238,13 +239,13 @@ export function avatar(name: string, cls = ""): string {
 /** Un instant (des millisecondes) : relatif (« il y a 3 h »), ou daté. */
 export function when(at: number, now: number, relative?: boolean): string {
   const d = new Date(at);
-  if (relative === false) return d.toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  if (relative === false) return d.toLocaleString(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const min = Math.round((now - d.getTime()) / 60000);
-  if (min < 1) return "à l'instant";
-  if (min < 60) return `il y a ${min} min`;
-  if (min < 60 * 24) return `il y a ${Math.round(min / 60)} h`;
-  if (min < 60 * 24 * 7) return `il y a ${Math.round(min / 1440)} j`;
-  return d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+  if (min < 1) return tr("à l'instant");
+  if (min < 60) return tr`il y a ${min} min`;
+  if (min < 60 * 24) return tr`il y a ${Math.round(min / 60)} h`;
+  if (min < 60 * 24 * 7) return tr`il y a ${Math.round(min / 1440)} j`;
+  return d.toLocaleDateString(locale(), { day: "numeric", month: "short" });
 }
 
 /** Une valeur (d'un fait, d'une cellule de table) : un texte, un nombre, vrai/faux, rien, ou un objet `{kind}`. Une

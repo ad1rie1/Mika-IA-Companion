@@ -12,6 +12,7 @@
  * d'enregistrement, ce qu'une page et son hôte se doivent (`Page`, `Host`), les valeurs d'un formulaire et ce
  * qui en a changé.
  */
+import { clauses, labelled, tr } from "../lang/tr";
 import { ApiError } from "../api/moi";
 import { $, $$, h } from "../shell/dom";
 import { toast } from "../shell/float";
@@ -39,7 +40,7 @@ export function text(name: string, value: string, attrs = ""): string {
 }
 
 export function password(name: string, kept: boolean, attrs = ""): string {
-  const hint = kept ? "gardé — laisse vide pour ne pas le changer" : "";
+  const hint = kept ? tr("gardé — laisse vide pour ne pas le changer") : "";
   return `<input type="password" name="${h(name)}" value="" autocomplete="new-password" placeholder="${h(hint)}"${attrs ? ` ${attrs}` : ""}>`;
 }
 
@@ -144,7 +145,7 @@ export function showFieldErrors(root: HTMLElement, errors: Record<string, string
     const place = field?.closest<HTMLElement>(".set-value, .field");
     if (!place || place.closest<HTMLElement>("[data-only]")?.hidden) {
       const label = field?.closest(".set-row")?.querySelector(".set-label b")?.textContent?.trim();
-      unplaced.push(`${label || name} : ${message}`);
+      unplaced.push(labelled(label || name, message));
       continue;
     }
     place.insertAdjacentHTML("beforeend", `<p class="set-err">${ico("alert", "xs")}${h(message)}</p>`);
@@ -161,7 +162,7 @@ export function showFieldErrors(root: HTMLElement, errors: Record<string, string
 export function showRefusal(root: HTMLElement, err: unknown, say: (text: string) => void = alertToast): void {
   if (err instanceof ApiError && Object.keys(err.fields).length) {
     const rest = showFieldErrors(root, fieldErrors(err.fields));
-    if (rest.length) say(rest.join(" ; "));
+    if (rest.length) say(clauses(rest));
   } else say(failureText(err));
 }
 
@@ -265,10 +266,10 @@ export class SaveBar {
     const el = document.createElement("div");
     el.className = "savebar";
     el.setAttribute("role", "region");
-    el.setAttribute("aria-label", "Modifications non enregistrées");
-    el.innerHTML = `<span>Modifications non enregistrées</span>
-      <button class="btn sm" type="button" data-sb="annuler">Annuler</button>
-      <button class="btn sm primary" type="button" data-sb="enregistrer">Enregistrer</button>`;
+    el.setAttribute("aria-label", tr("Modifications non enregistrées"));
+    el.innerHTML = `<span>${tr`Modifications non enregistrées`}</span>
+      <button class="btn sm" type="button" data-sb="annuler">${tr`Annuler`}</button>
+      <button class="btn sm primary" type="button" data-sb="enregistrer">${tr`Enregistrer`}</button>`;
     el.addEventListener("click", (e) => {
       const b = (e.target as Element).closest<HTMLElement>("[data-sb]");
       const form = this.form;
@@ -355,7 +356,7 @@ export function fieldErrors(fields: Record<string, string>): Record<string, stri
   const out: Record<string, string> = {};
   for (const [path, message] of Object.entries(fields)) {
     const name = path.split(".").pop() || path;
-    out[name] = out[name] ? `${out[name]} ; ${message}` : message;
+    out[name] = out[name] ? clauses([out[name], message]) : message;
   }
   return out;
 }

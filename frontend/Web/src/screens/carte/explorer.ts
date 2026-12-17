@@ -13,6 +13,7 @@
  * quand le texte en a l'air (`asksAddress`). La carte ne se recadre pas sur une recherche : elle se centre sur un lieu
  * qu'on touche — dans la liste, une épingle, une adresse (`placeFocus`, ADR 0337).
  */
+import { many, tr } from "../../lang/tr";
 import { fetchPlace, listPlaces, refreshPlace, type Coverage, type Photo, type Place, type PlaceFiche, type Regard } from "../../api/carte";
 import { ApiError } from "../../api/moi";
 import { regardLine, regardPins } from "../../map/cards";
@@ -77,20 +78,20 @@ export async function addToTripMenu(host: TripMenuHost, anchor: HTMLElement, p: 
   await host.trips.load();
   const list = (host.trips.value ?? []).slice(0, 8);
   const items: MenuItem[] = [
-    { header: "Ajouter au voyage" },
+    { header: tr("Ajouter au voyage") },
     ...list.map((t): MenuItem => {
       // la clé de cette intention, faite avec le menu : un clic redit ne l'ajoute qu'une fois
       const nonce = newNonce();
       const day = dayOf ? dayOf(t) : -1;
       return {
         // ses dates en court : un menu d'un téléphone n'a pas la place de « du sam. 3 au mer. 7 avril 2027 »
-        label: `${t.title || "Sans titre"}${t.start ? ` · ${tripSpan(t.start, t.days, Date.now())}` : ""}${day > 0 ? ` · jour ${day}` : ""}`,
+        label: `${t.title || tr("Sans titre")}${t.start ? ` · ${tripSpan(t.start, t.days, Date.now())}` : ""}${day > 0 ? tr` · jour ${day}` : ""}`,
         icon: "map",
         action: () => void host.addPlace(t.id, t.title, p, day > 0 ? day : Math.max(1, t.days), -1, nonce),
       };
     }),
     ...(list.length ? ["sep" as const] : []),
-    { label: "Nouveau voyage…", icon: "plus", action: () => host.newTripModal({ first: p }) },
+    { label: tr("Nouveau voyage…"), icon: "plus", action: () => host.newTripModal({ first: p }) },
   ];
   openMenu(anchor, items);
 }
@@ -293,7 +294,7 @@ export class ExplorerTab {
       this.fiches.get(id).put({ place: got.place, osm: got.osm, tourism: got.tourism, reviews: got.reviews, events: got.events });
       // la ligne de la liste montre ce que la fiche relue dit (sa note, ses avis), sa distance gardée (R2-W07)
       this.places = withRefreshed(this.places, id, got.place);
-      toast(got.message || "Fiche relue.", { ico: "refresh" });
+      toast(got.message || tr("Fiche relue."), { ico: "refresh" });
     } catch (err) {
       note = failureText(err);
       // ce qui a pu se relire est gardé : la fiche se relit (sauf un refus de trop de demandes, qui n'a rien tenté)
@@ -326,8 +327,8 @@ export class ExplorerTab {
    */
   private ficheBack(): FicheBack {
     if (this.from) return this.from;
-    if (this.regard && this.ficheMika) return { href: `#carte/explorer/${regardItem(this.regard)}`, label: "Ce que Mika a cherché" };
-    return { href: "#carte/explorer", label: this.searched && this.places.length ? "Les résultats" : "Explorer" };
+    if (this.regard && this.ficheMika) return { href: `#carte/explorer/${regardItem(this.regard)}`, label: tr("Ce que Mika a cherché") };
+    return { href: "#carte/explorer", label: this.searched && this.places.length ? tr("Les résultats") : tr("Explorer") };
   }
 
   private ficheHtml(): { html: string; scene: Scene; title: string } {
@@ -361,7 +362,7 @@ export class ExplorerTab {
     }
     // tant que son lieu n'est pas connu, la scène reste vide (ta position seule) : le cadrage demandé attend qu'il arrive
     const scene: Scene = { pins, lines: [], here: pins.length && this.where === "moi" && here ? here : null };
-    return { html, scene, title: p?.name || "Ce lieu" };
+    return { html, scene, title: p?.name || tr("Ce lieu") };
   }
 
   // ── Le dessin ──────────────────────────────────────────────────────
@@ -381,7 +382,7 @@ export class ExplorerTab {
       places = shown.regard.places.map(regardPlace);
       // ses épingles portent l'identifiant de leur lieu dans la liste (`placeId`) : un clic sur l'une choisit l'autre
       scene = { pins: regardPins(shown.regard).map((p) => ({ ...p, selected: p.id === this.sel })), lines: regardLine(shown.regard) };
-      legend = legendMarkup("sparkle", shown.regard.title || "Ce que Mika a cherché", `${places.length} lieu${places.length > 1 ? "x" : ""} · ce que Mika a ${shown.regard.what === "trajet" || shown.regard.kind === "map" ? "montré" : "cherché"}`);
+      legend = legendMarkup("sparkle", shown.regard.title || tr("Ce que Mika a cherché"), tr`${places.length} lieu${many(places.length) ? "x" : ""} · ce que Mika a ${shown.regard.what === "trajet" || shown.regard.kind === "map" ? tr("montré") : tr("cherché")}`);
     } else if (seq) {
       // son regard se lit encore (ou n'est plus là) : rien de la recherche d'avant
       places = [];
@@ -396,7 +397,7 @@ export class ExplorerTab {
       scene = { pins, lines: [], here: here ? { lat: here.lat, lon: here.lon } : null };
       legend = this.searched
         ? legendMarkup("search", searchTitle(this.host.carte.value, this.q, this.cat),
-          `${this.places.length} lieu${this.places.length > 1 ? "x" : ""} · ${searchReach(this.searchedNear, this.places.filter((p) => !namesTown(p, this.searchedQ)))}`)
+          tr`${this.places.length} lieu${many(this.places.length) ? "x" : ""} · ${searchReach(this.searchedNear, this.places.filter((p) => !namesTown(p, this.searchedQ)))}`)
         : "";
     }
     const pending = seq && !shown ? this.host.regards.get(seq) : null;
@@ -405,7 +406,7 @@ export class ExplorerTab {
     const framed = seq && (shown || pending?.error) ? `${seq}/${shown ? "lu" : "échec"}` : "";
     if (framed && framed !== this.regardFramed) this.host.fitNext();
     this.regardFramed = framed;
-    const map = this.host.pane(scene, shown ? shown.regard.title : "Carte des lieux", legend, !!pending?.error);
+    const map = this.host.pane(scene, shown ? shown.regard.title : tr("Carte des lieux"), legend, !!pending?.error);
     return explorerMarkup({
       ...this.viewBase(),
       places,
@@ -421,8 +422,8 @@ export class ExplorerTab {
         title: shown.regard.title,
         route: shown.regard.what === "trajet" || shown.regard.kind === "map",
         links: [
-          ...(shown.regard.what === "trajet" ? [{ href: `#carte/itineraire/${regardItem(shown.seq)}`, label: "Ouvrir dans Itinéraire" }] : []),
-          ...(shown.regard.trip ? [{ href: `#carte/voyages/${encodeURIComponent(shown.regard.trip)}`, label: "Ouvrir le voyage" }] : []),
+          ...(shown.regard.what === "trajet" ? [{ href: `#carte/itineraire/${regardItem(shown.seq)}`, label: tr("Ouvrir dans Itinéraire") }] : []),
+          ...(shown.regard.trip ? [{ href: `#carte/voyages/${encodeURIComponent(shown.regard.trip)}`, label: tr("Ouvrir le voyage") }] : []),
         ],
       } : null,
       map,
@@ -486,11 +487,11 @@ export class ExplorerTab {
     const where = this.where ?? "zone";
     if (where === "moi") {
       if (this.host.here()) ici = true;
-      else this.hint = "Mika ne sait pas où tu es : ton téléphone ne lui a pas donné ta position. Elle cherche dans la zone de la carte.";
+      else this.hint = tr("Mika ne sait pas où tu es : ton téléphone ne lui a pas donné ta position. Elle cherche dans la zone de la carte.");
     }
     if (!ici) bbox = this.zone();
     if (!q && !ici && !bbox) {
-      this.hint = "Choisis où chercher : autour de toi, ou dans la zone de la carte.";
+      this.hint = tr("Choisis où chercher : autour de toi, ou dans la zone de la carte.");
       this.host.paint();
       return;
     }
@@ -513,7 +514,7 @@ export class ExplorerTab {
     } catch (err) {
       if (ici && err instanceof ApiError && err.status === 409) {
         // sa position n'est plus connue du serveur (cessé de la partager) : il le dit, et on cherche dans la zone
-        this.hint = `${err.message} Elle cherche dans la zone de la carte.`;
+        this.hint = tr`${err.message} Elle cherche dans la zone de la carte.`;
         this.hereFix = null;
         near = false;
         const zone = this.zone();
@@ -691,7 +692,7 @@ export class ExplorerTab {
     on(section, "[data-review-more]", "click", (_e, b) => {
       const open = !!b.closest(".g-review")?.classList.toggle("open");
       b.setAttribute("aria-expanded", String(open));
-      b.textContent = open ? "Replier" : "Lire la suite";
+      b.textContent = open ? tr("Replier") : tr("Lire la suite");
     });
     section.addEventListener("input", (e) => {
       const t = e.target as HTMLInputElement;

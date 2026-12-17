@@ -13,6 +13,7 @@
  * pull request (`gesture.url`). Un texte venu d'ailleurs porte `outside` (ou est un `OutsideText`).
  * Les instants sont en millisecondes (0 : jamais).
  */
+import { tr } from "../lang/tr";
 import { getJson, MOI, sendJson, type Done } from "./moi";
 
 /** Un texte venu d'ailleurs (un commentaire de l'hôte, la fin d'un journal, la sortie d'une commande) : cité, jamais lu. */

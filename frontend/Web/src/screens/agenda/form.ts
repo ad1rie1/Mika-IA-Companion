@@ -6,6 +6,7 @@
  * disponible, privé. Une modification n'envoie que ce qui a changé ; une série demande sa portée (cet événement, celui-ci
  * et les suivants, tous). Aussi : supprimer (et sa portée), et répondre avec un mot.
  */
+import { tr } from "../../lang/tr";
 import type { AgendaCalendar, AgendaItem, Alert, EventFields, MikaReminder, Proposal, Scope } from "../../api/agenda";
 import { AGENDA_LIMITS } from "../../api/agenda";
 import { mikaAvatar } from "../../mika/face";
@@ -13,6 +14,7 @@ import { $, $$, h } from "../../shell/dom";
 import { closeModal, openMenu, openModal } from "../../shell/float";
 import { ico } from "../../shell/icons";
 import { bindRecipients, chip, readRecipients } from "../../shared/recipients";
+import { WEEK_LETTERS } from "../../shared/dates";
 import { addDays, hm, localInput, shortDay } from "./dates";
 import {
   alertMinutes,
@@ -124,7 +126,7 @@ export function initialValues(spec: FormSpec): FormValues {
     : (draft?.invite ?? []).map((address) => ({ name: "", address }));
   return {
     calendar: spec.calendar,
-    title: spec.mode === "dupliquer" ? `${item?.title || o?.title || ""}${spec.calendar === item?.calendar ? " (copie)" : ""}` : item?.title ?? draft?.title ?? "",
+    title: spec.mode === "dupliquer" ? `${item?.title || o?.title || ""}${spec.calendar === item?.calendar ? tr(" (copie)") : ""}` : item?.title ?? draft?.title ?? "",
     d1, h1, d2, h2, allDay, zone,
     repeat,
     custom: customOf(rule || ruleOf("semaine", d1), d1),
@@ -150,27 +152,27 @@ function zoneLabel(zone: string): string {
 
 function alertRow(a: Alert, i: number, email: boolean): string {
   const { n, unit } = alertUnit(a.minutes);
-  return `<div class="row" data-agalert="${i}"><select class="sm-select" data-alert-method aria-label="Comment">${email || a.method === "email"
-    ? `<option value="notification"${a.method === "notification" ? " selected" : ""}>Notification</option><option value="email"${a.method === "email" ? " selected" : ""}>E-mail</option>`
-    : '<option value="notification" selected>Notification</option>'}</select>
-    <input type="number" min="0" value="${n}" class="ag-n" data-alert-n aria-label="Combien">
-    <select class="sm-select" data-alert-unit aria-label="Unité">${["minutes", "heures", "jours"].map((u) => `<option${u === unit ? " selected" : ""}>${u}</option>`).join("")}</select> avant
-    <button class="btn xs icon ghost" type="button" data-agrappelx="${i}" title="Retirer" aria-label="Retirer ce rappel">${ico("x", "xs")}</button></div>`;
+  return `<div class="row" data-agalert="${i}"><select class="sm-select" data-alert-method aria-label="${tr`Comment`}">${email || a.method === "email"
+    ? `<option value="notification"${a.method === "notification" ? " selected" : ""}>${tr`Notification`}</option><option value="email"${a.method === "email" ? " selected" : ""}>${tr`E-mail`}</option>`
+    : `<option value="notification" selected>${tr`Notification`}</option>`}</select>
+    <input type="number" min="0" value="${n}" class="ag-n" data-alert-n aria-label="${tr`Combien`}">
+    <select class="sm-select" data-alert-unit aria-label="${tr`Unité`}">${([["minutes", tr("minutes")], ["heures", tr("heures")], ["jours", tr("jours")]] as const).map(([u, words]) => `<option value="${u}"${u === unit ? " selected" : ""}>${words}</option>`).join("")}</select> ${tr`avant`}
+    <button class="btn xs icon ghost" type="button" data-agrappelx="${i}" title="${tr`Retirer`}" aria-label="${tr`Retirer ce rappel`}">${ico("x", "xs")}</button></div>`;
 }
 
 function providerWho(cal: AgendaCalendar | undefined): string {
-  return cal ? ({ google: "de Google", microsoft: "d'Outlook", caldav: "du serveur CalDAV" } as Record<string, string>)[cal.kind] ?? "" : "";
+  return cal ? ({ google: tr("de Google"), microsoft: tr("d'Outlook"), caldav: tr("du serveur CalDAV") } as Record<string, string>)[cal.kind] ?? "" : "";
 }
 
 function remindersBox(cal: AgendaCalendar | undefined, values: FormValues): string {
   if (!cal) return "";
   const max = cal.provider_reminders?.max ?? 0;
-  if (cal.kind === "systeme") return '<p class="small muted">L\'agenda du système n\'envoie rien lui-même : c\'est Mika qui te le rappelle.</p>';
-  if (!max) return `<p class="small muted">${h(cal.name)} ne garde pas de rappel d'ici.</p>`;
+  if (cal.kind === "systeme") return `<p class="small muted">${tr`L'agenda du système n'envoie rien lui-même : c'est Mika qui te le rappelle.`}</p>`;
+  if (!max) return `<p class="small muted">${tr`${h(cal.name)} ne garde pas de rappel d'ici.`}</p>`;
   const email = cal.provider_reminders?.email ?? false;
   const rows = values.reminders.map((a, i) => alertRow(a, i, email)).join("");
-  const one = max === 1 ? '<p class="small muted">Outlook n\'en garde qu\'un, une notification.</p>' : "";
-  return `${rows || '<p class="small muted">Aucun.</p>'}${one}`;
+  const one = max === 1 ? `<p class="small muted">${tr`Outlook n'en garde qu'un, une notification.`}</p>` : "";
+  return `${rows || `<p class="small muted">${tr`Aucun.`}</p>`}${one}`;
 }
 
 function formBody(spec: FormSpec, v: FormValues): string {
@@ -178,45 +180,44 @@ function formBody(spec: FormSpec, v: FormValues): string {
   const color = colorOf(cal);
   const owner = cal?.level === "proprietaire";
   const custom = v.custom;
-  const days = ["L", "M", "M", "J", "V", "S", "D"];
   const prop = spec.mode === "proposition";
   const max = cal?.provider_reminders?.max ?? 0;
   return `<div class="ag-form">
-    ${prop ? `<div class="mika-note small">${mikaAvatar("xs")}<div class="mn-body"><div class="mn-title">${ico("sparkle", "xs")}Ce que Mika propose</div><span>Change ce que tu veux : « Ajouter » l'enregistre dans ton agenda, avec tes changements.</span></div></div>` : ""}
-    <input class="ag-titre" data-f="title" placeholder="Ajouter un titre" value="${h(v.title)}" maxlength="${AGENDA_LIMITS.title}" aria-label="Titre">
+    ${prop ? `<div class="mika-note small">${mikaAvatar("xs")}<div class="mn-body"><div class="mn-title">${ico("sparkle", "xs")}${tr`Ce que Mika propose`}</div><span>${tr`Change ce que tu veux : « Ajouter » l'enregistre dans ton agenda, avec tes changements.`}</span></div></div>` : ""}
+    <input class="ag-titre" data-f="title" placeholder="${tr`Ajouter un titre`}" value="${h(v.title)}" maxlength="${AGENDA_LIMITS.title}" aria-label="${tr`Titre`}">
     <div class="ag-form-cols"><div class="ag-fcol">
       <div class="ag-frow">${ico("clock")}<div class="ag-fval">
-        <div class="row wrap ag-dates"><input type="date" data-f="d1" value="${h(v.d1)}" aria-label="Début, le jour"><input type="time" data-f="h1" class="ag-h" value="${h(v.h1)}" aria-label="Début, l'heure"${v.allDay ? " hidden" : ""}><span class="muted">→</span>
-          <input type="time" data-f="h2" class="ag-h" value="${h(v.h2)}" aria-label="Fin, l'heure"${v.allDay ? " hidden" : ""}><input type="date" data-f="d2" value="${h(v.d2)}" aria-label="Fin, le jour"></div>
-        <div class="row wrap"><label class="row small"><span class="switch"><input type="checkbox" data-f="allDay"${v.allDay ? " checked" : ""}><i></i></span>Journée entière</label>
-          <select class="sm-select" data-f="zone" title="Le fuseau horaire" aria-label="Le fuseau horaire"${v.allDay ? " hidden" : ""}>${zoneChoices(v.zone).map((z) => `<option value="${h(z)}"${z === v.zone ? " selected" : ""}>${h(zoneLabel(z))}</option>`).join("")}</select></div></div></div>
-      <div class="ag-frow">${ico("repeat")}<div class="ag-fval"><select data-f="repeat" aria-label="La répétition">${repeatChoices(v.d1).map(([k, l]) => `<option value="${k}"${k === v.repeat ? " selected" : ""}>${h(l)}</option>`).join("")}</select>
-        <div class="ag-perso" data-recperso${v.repeat === "perso" ? "" : " hidden"}><div class="row wrap small">Tous les <input type="number" min="1" value="${custom.interval}" class="ag-n" data-f="interval" aria-label="Tous les"> <select class="sm-select" data-f="unit" aria-label="Unité">${(["jours", "semaines", "mois", "ans"] as const).map((u) => `<option${u === custom.unit ? " selected" : ""}>${u}</option>`).join("")}</select><span data-jsemrow${custom.unit === "semaines" ? "" : " hidden"}>, le
-          <span class="ag-jsem">${days.map((x, i) => `<button type="button" class="${custom.days.includes((i + 1) % 7) ? "on" : ""}" data-agjsem="${(i + 1) % 7}" aria-pressed="${custom.days.includes((i + 1) % 7)}">${x}</button>`).join("")}</span></span></div>
-          <div class="row wrap small">Se termine <select class="sm-select" data-f="ends" aria-label="Se termine"><option value="jamais"${custom.ends === "jamais" ? " selected" : ""}>jamais</option><option value="le"${custom.ends === "le" ? " selected" : ""}>le…</option><option value="apres"${custom.ends === "apres" ? " selected" : ""}>après…</option></select>
-            <input type="date" data-f="until" value="${h(custom.until || addDays(v.d1, 90))}" class="ag-fin-rec" aria-label="Le dernier jour"${custom.ends === "le" ? "" : " hidden"}><span data-countrow${custom.ends === "apres" ? "" : " hidden"}><input type="number" min="1" value="${custom.count}" class="ag-n" data-f="count" aria-label="Combien de fois"> fois</span></div></div></div></div>
-      <div class="ag-frow">${ico("pin")}<div class="ag-fval"><input data-f="location" placeholder="Ajouter un lieu" value="${h(v.location)}" maxlength="${AGENDA_LIMITS.location}" aria-label="Lieu"></div></div>
-      <div class="ag-frow">${ico("video")}<div class="ag-fval"><select data-f="visio" aria-label="La visio"><option value=""${v.conference ? "" : " selected"}>Pas de visio</option><option value="lien"${v.conference ? " selected" : ""}>Coller un lien…</option></select>
-        <input data-f="conference" class="mono" placeholder="https://…" value="${h(v.conference)}" maxlength="${AGENDA_LIMITS.link}" aria-label="Le lien de la réunion"${v.conference ? "" : " hidden"}></div></div>
-      <div class="ag-frow">${ico("file")}<div class="ag-fval"><textarea rows="4" data-f="description" placeholder="Ajouter une description" maxlength="${AGENDA_LIMITS.description}" aria-label="Description">${h(v.description)}</textarea></div></div>
+        <div class="row wrap ag-dates"><input type="date" data-f="d1" value="${h(v.d1)}" aria-label="${tr`Début, le jour`}"><input type="time" data-f="h1" class="ag-h" value="${h(v.h1)}" aria-label="${tr`Début, l'heure`}"${v.allDay ? " hidden" : ""}><span class="muted">→</span>
+          <input type="time" data-f="h2" class="ag-h" value="${h(v.h2)}" aria-label="${tr`Fin, l'heure`}"${v.allDay ? " hidden" : ""}><input type="date" data-f="d2" value="${h(v.d2)}" aria-label="${tr`Fin, le jour`}"></div>
+        <div class="row wrap"><label class="row small"><span class="switch"><input type="checkbox" data-f="allDay"${v.allDay ? " checked" : ""}><i></i></span>${tr`Journée entière`}</label>
+          <select class="sm-select" data-f="zone" title="${tr`Le fuseau horaire`}" aria-label="${tr`Le fuseau horaire`}"${v.allDay ? " hidden" : ""}>${zoneChoices(v.zone).map((z) => `<option value="${h(z)}"${z === v.zone ? " selected" : ""}>${h(zoneLabel(z))}</option>`).join("")}</select></div></div></div>
+      <div class="ag-frow">${ico("repeat")}<div class="ag-fval"><select data-f="repeat" aria-label="${tr`La répétition`}">${repeatChoices(v.d1).map(([k, l]) => `<option value="${k}"${k === v.repeat ? " selected" : ""}>${h(l)}</option>`).join("")}</select>
+        <div class="ag-perso" data-recperso${v.repeat === "perso" ? "" : " hidden"}><div class="row wrap small">${tr`Tous les`} <input type="number" min="1" value="${custom.interval}" class="ag-n" data-f="interval" aria-label="${tr`Tous les`}"> <select class="sm-select" data-f="unit" aria-label="${tr`Unité`}">${([["jours", tr("jours")], ["semaines", tr("semaines")], ["mois", tr("mois")], ["ans", tr("ans")]] as const).map(([u, words]) => `<option value="${u}"${u === custom.unit ? " selected" : ""}>${words}</option>`).join("")}</select><span data-jsemrow${custom.unit === "semaines" ? "" : " hidden"}>${tr`, le`}
+          <span class="ag-jsem">${WEEK_LETTERS.map((x, i) => `<button type="button" class="${custom.days.includes((i + 1) % 7) ? "on" : ""}" data-agjsem="${(i + 1) % 7}" aria-pressed="${custom.days.includes((i + 1) % 7)}">${x}</button>`).join("")}</span></span></div>
+          <div class="row wrap small">${tr`Se termine`} <select class="sm-select" data-f="ends" aria-label="${tr`Se termine`}"><option value="jamais"${custom.ends === "jamais" ? " selected" : ""}>${tr`jamais`}</option><option value="le"${custom.ends === "le" ? " selected" : ""}>${tr`le…`}</option><option value="apres"${custom.ends === "apres" ? " selected" : ""}>${tr`après…`}</option></select>
+            <input type="date" data-f="until" value="${h(custom.until || addDays(v.d1, 90))}" class="ag-fin-rec" aria-label="${tr`Le dernier jour`}"${custom.ends === "le" ? "" : " hidden"}><span data-countrow${custom.ends === "apres" ? "" : " hidden"}><input type="number" min="1" value="${custom.count}" class="ag-n" data-f="count" aria-label="${tr`Combien de fois`}"> ${tr`fois`}</span></div></div></div></div>
+      <div class="ag-frow">${ico("pin")}<div class="ag-fval"><input data-f="location" placeholder="${tr`Ajouter un lieu`}" value="${h(v.location)}" maxlength="${AGENDA_LIMITS.location}" aria-label="${tr`Lieu`}"></div></div>
+      <div class="ag-frow">${ico("video")}<div class="ag-fval"><select data-f="visio" aria-label="${tr`La visio`}"><option value=""${v.conference ? "" : " selected"}>${tr`Pas de visio`}</option><option value="lien"${v.conference ? " selected" : ""}>${tr`Coller un lien…`}</option></select>
+        <input data-f="conference" class="mono" placeholder="${tr`https://…`}" value="${h(v.conference)}" maxlength="${AGENDA_LIMITS.link}" aria-label="${tr`Le lien de la réunion`}"${v.conference ? "" : " hidden"}></div></div>
+      <div class="ag-frow">${ico("file")}<div class="ag-fval"><textarea rows="4" data-f="description" placeholder="${tr`Ajouter une description`}" maxlength="${AGENDA_LIMITS.description}" aria-label="${tr`Description`}">${h(v.description)}</textarea></div></div>
     </div>
     <div class="ag-fcol ag-fcol-d">
-      <div class="field"><span>Agenda</span><button type="button" class="ag-pick" data-agpick${spec.mode === "modifier" ? " disabled" : ""}>${`<span class="ag-sw" style="--c:var(--ag-${h(color)})"></span>`}<b>${h(cal?.name ?? "")}</b><small>${h(cal ? providerShort(cal) : "")}</small>${spec.mode === "modifier" ? "" : ico("chev-down", "sm")}</button>
-        <small class="muted">${spec.mode === "modifier" ? "Un événement reste dans son agenda : pour le mettre ailleurs, duplique-le." : "Seuls ceux où tu peux écrire. Pas les abonnements, ni ceux qu'on te partage en lecture, ni celui de Mika."}</small></div>
-      <div class="field ag-ppl-f" data-compose><span>Participants</span><div class="rcpt" data-rcpt="to">${v.invite.map((p) => chip(p)).join("")}<input data-ac placeholder="Un nom, une adresse…" autocomplete="off" aria-label="Participants"></div>
+      <div class="field"><span>${tr`Agenda`}</span><button type="button" class="ag-pick" data-agpick${spec.mode === "modifier" ? " disabled" : ""}>${`<span class="ag-sw" style="--c:var(--ag-${h(color)})"></span>`}<b>${h(cal?.name ?? "")}</b><small>${h(cal ? providerShort(cal) : "")}</small>${spec.mode === "modifier" ? "" : ico("chev-down", "sm")}</button>
+        <small class="muted">${spec.mode === "modifier" ? tr("Un événement reste dans son agenda : pour le mettre ailleurs, duplique-le.") : tr("Seuls ceux où tu peux écrire. Pas les abonnements, ni ceux qu'on te partage en lecture, ni celui de Mika.")}</small></div>
+      <div class="field ag-ppl-f" data-compose><span>${tr`Participants`}</span><div class="rcpt" data-rcpt="to">${v.invite.map((p) => chip(p)).join("")}<input data-ac placeholder="${tr`Un nom, une adresse…`}" autocomplete="off" aria-label="${tr`Participants`}"></div>
         <div class="ac-pop" data-acpop hidden></div>
-        <small class="muted">${cal?.kind === "systeme" ? "Une personne qui a un compte ici reçoit l'invitation dans son Agenda ; les autres, rien." : "L'invitation part par l'agenda choisi."}</small></div>
-      <div class="field"><span>Rappels <span class="muted" data-agrfourn>${h(providerWho(cal))}</span></span><div class="ag-rappels" data-agrappels>${remindersBox(cal, v)}</div>
-        <button class="btn xs ghost ag-add" type="button" data-agrappeladd${max && v.reminders.length < max ? "" : " hidden"}>${ico("plus", "xs")}Ajouter un rappel</button></div>
-      ${owner ? `<div class="field ag-f-mika"><span>${ico("sparkle", "xs")}Mika te le rappelle</span><select data-f="remind" aria-label="Mika te le rappelle"><option value=""${v.remind === "" ? " selected" : ""}>Comme l'agenda (${h(mikaReminderWords(cal?.reminder ?? "non"))})</option>${MIKA_REMINDERS.map(([k, l]) => `<option value="${k}"${k === v.remind ? " selected" : ""}>${h(l)}</option>`).join("")}</select>
-        <small>Elle te l'écrit dans le chat ou par une notification, comme ses autres rappels.</small></div>` : ""}
-      <div class="row wrap ag-segs"><div class="field"><span>Afficher comme</span><div class="seg" data-seg="agdispo"><button type="button" data-v="occupe" aria-pressed="${!v.free}">Occupé</button><button type="button" data-v="libre" aria-pressed="${v.free}">Disponible</button></div></div>
-        <div class="field"><span>Visibilité</span><div class="seg" data-seg="agvis"><button type="button" data-v="defaut" aria-pressed="${!v.private}">Par défaut</button><button type="button" data-v="prive" aria-pressed="${v.private}">Privée</button></div></div></div>
+        <small class="muted">${cal?.kind === "systeme" ? tr("Une personne qui a un compte ici reçoit l'invitation dans son Agenda ; les autres, rien.") : tr("L'invitation part par l'agenda choisi.")}</small></div>
+      <div class="field"><span>${tr`Rappels`} <span class="muted" data-agrfourn>${h(providerWho(cal))}</span></span><div class="ag-rappels" data-agrappels>${remindersBox(cal, v)}</div>
+        <button class="btn xs ghost ag-add" type="button" data-agrappeladd${max && v.reminders.length < max ? "" : " hidden"}>${ico("plus", "xs")}${tr`Ajouter un rappel`}</button></div>
+      ${owner ? `<div class="field ag-f-mika"><span>${ico("sparkle", "xs")}${tr`Mika te le rappelle`}</span><select data-f="remind" aria-label="${tr`Mika te le rappelle`}"><option value=""${v.remind === "" ? " selected" : ""}>${tr`Comme l'agenda (${h(mikaReminderWords(cal?.reminder ?? "non"))})`}</option>${MIKA_REMINDERS.map(([k, l]) => `<option value="${k}"${k === v.remind ? " selected" : ""}>${h(l)}</option>`).join("")}</select>
+        <small>${tr`Elle te l'écrit dans le chat ou par une notification, comme ses autres rappels.`}</small></div>` : ""}
+      <div class="row wrap ag-segs"><div class="field"><span>${tr`Afficher comme`}</span><div class="seg" data-seg="agdispo"><button type="button" data-v="occupe" aria-pressed="${!v.free}">${tr`Occupé`}</button><button type="button" data-v="libre" aria-pressed="${v.free}">${tr`Disponible`}</button></div></div>
+        <div class="field"><span>${tr`Visibilité`}</span><div class="seg" data-seg="agvis"><button type="button" data-v="defaut" aria-pressed="${!v.private}">${tr`Par défaut`}</button><button type="button" data-v="prive" aria-pressed="${v.private}">${tr`Privée`}</button></div></div></div>
     </div></div></div>`;
 }
 
 function footWords(cal: AgendaCalendar | undefined): string {
-  return cal ? `Enregistré dans « ${cal.name} », il part tout de suite ${whereWords(cal.kind)}.` : "";
+  return cal ? tr`Enregistré dans « ${cal.name} », il part tout de suite ${whereWords(cal.kind)}.` : "";
 }
 
 /** Ce que le formulaire dit, lu dans la fenêtre. */
@@ -311,14 +312,14 @@ export function openEventForm(spec: FormSpec, handlers: FormHandlers, values?: F
   const start = initialValues(spec);
   let v = values ?? start;
   const prop = spec.mode === "proposition";
-  const title = spec.mode === "modifier" ? "Modifier l'événement" : spec.mode === "dupliquer" ? "Dupliquer l'événement" : prop ? "Modifier ce que Mika propose" : "Nouvel événement";
+  const title = spec.mode === "modifier" ? tr("Modifier l'événement") : spec.mode === "dupliquer" ? tr("Dupliquer l'événement") : prop ? tr("Modifier ce que Mika propose") : tr("Nouvel événement");
   const cal = () => spec.calendars.find((c) => c.key === v.calendar);
   const el = openModal({
     title,
     size: "wide",
     body: formBody(spec, v),
-    foot: `<span class="grow small muted" data-agpied>${h(footWords(cal()))}</span><button class="btn" type="button" data-close>Annuler</button>
-      <button class="btn primary" type="button" data-agsave>${prop ? `${ico("check", "sm")}Ajouter` : "Enregistrer"}</button>`,
+    foot: `<span class="grow small muted" data-agpied>${h(footWords(cal()))}</span><button class="btn" type="button" data-close>${tr`Annuler`}</button>
+      <button class="btn primary" type="button" data-agsave>${prop ? tr`${ico("check", "sm")}Ajouter` : tr("Enregistrer")}</button>`,
   });
   el.classList.add("ag-modal");
   let saved = false;
@@ -404,7 +405,7 @@ export function openEventForm(spec: FormSpec, handlers: FormHandlers, values?: F
     const pick = t.closest<HTMLButtonElement>("[data-agpick]");
     if (pick && !pick.disabled) {
       openMenu(pick, [
-        { header: "Où tu peux écrire" },
+        { header: tr("Où tu peux écrire") },
         ...spec.writable.map((c) => ({ html: `<button class="mi" type="button" data-agpicki="${h(c.key)}"${c.key === v.calendar ? ' aria-checked="true"' : ""}><span class="ag-sw" style="--c:var(--ag-${h(colorOf(c))})"></span><span>${h(c.name)}</span><span class="cnt">${h(providerShort(c))}</span></button>` })),
       ], { align: "left" });
     }
@@ -425,7 +426,7 @@ export function openEventForm(spec: FormSpec, handlers: FormHandlers, values?: F
     if (who) who.textContent = providerWho(c);
     paintReminders();
     const remind = f("remind");
-    if (remind && c) (remind.firstElementChild as HTMLOptionElement).textContent = `Comme l'agenda (${mikaReminderWords(c.reminder)})`;
+    if (remind && c) (remind.firstElementChild as HTMLOptionElement).textContent = tr`Comme l'agenda (${mikaReminderWords(c.reminder)})`;
   };
   document.addEventListener("click", onPick, true);
   const stop = new MutationObserver(() => {
@@ -459,16 +460,16 @@ export function openEventForm(spec: FormSpec, handlers: FormHandlers, values?: F
 export function askScope(o: Occ, what: "modifier" | "supprimer", today: string, withFollowing = true): Promise<Scope | null> {
   return new Promise((resolve) => {
     const item = o.item;
-    const words = item?.rule ? ruleWords(item.rule, o.day, today).toLowerCase() : "elle fait partie d'une série";
+    const words = item?.rule ? ruleWords(item.rule, o.day, today).toLowerCase() : tr("elle fait partie d'une série");
     const el = openModal({
-      title: what === "supprimer" ? "Supprimer un événement récurrent" : "Modifier un événement récurrent",
+      title: what === "supprimer" ? tr("Supprimer un événement récurrent") : tr("Modifier un événement récurrent"),
       size: "narrow",
-      body: `<div class="stack ag-recq"><p class="small text-2">« ${h(o.title)} » se répète : ${h(words)}.</p>
-        <label class="row"><input type="radio" name="agrq" value="un" checked> Cet événement <span class="muted small">· ${h(shortDay(o.day))}</span></label>
-        ${withFollowing ? '<label class="row"><input type="radio" name="agrq" value="suivants"> Celui-ci et les suivants</label>' : ""}
-        <label class="row"><input type="radio" name="agrq" value="tous"> Tous les événements</label>
-        ${item && item.participants.length > 1 ? '<p class="small muted">Les participants sont prévenus par l\'agenda.</p>' : ""}</div>`,
-      foot: `<span class="grow"></span><button class="btn" type="button" data-close>Annuler</button><button class="btn ${what === "supprimer" ? "danger" : "primary"}" type="button" data-ok>${what === "supprimer" ? "Supprimer" : "OK"}</button>`,
+      body: `<div class="stack ag-recq"><p class="small text-2">${tr`« ${h(o.title)} » se répète : ${h(words)}.`}</p>
+        <label class="row"><input type="radio" name="agrq" value="un" checked> ${tr`Cet événement`} <span class="muted small">· ${h(shortDay(o.day))}</span></label>
+        ${withFollowing ? `<label class="row"><input type="radio" name="agrq" value="suivants"> ${tr`Celui-ci et les suivants`}</label>` : ""}
+        <label class="row"><input type="radio" name="agrq" value="tous"> ${tr`Tous les événements`}</label>
+        ${item && item.participants.length > 1 ? `<p class="small muted">${tr`Les participants sont prévenus par l'agenda.`}</p>` : ""}</div>`,
+      foot: `<span class="grow"></span><button class="btn" type="button" data-close>${tr`Annuler`}</button><button class="btn ${what === "supprimer" ? "danger" : "primary"}" type="button" data-ok>${what === "supprimer" ? tr("Supprimer") : tr("OK")}</button>`,
     });
     el.classList.add("ag-modal");
     let answered = false;
@@ -492,13 +493,13 @@ export function askScope(o: Occ, what: "modifier" | "supprimer", today: string, 
 /** Répondre à une invitation avec un mot (« Modifier le mot » de la réponse que Mika a préparée). */
 export function askAnswer(to: string, answer: string, comment: string, via: string): Promise<{ answer: "oui" | "peut" | "non"; comment: string } | null> {
   return new Promise((resolve) => {
-    const words = [["oui", "Accepter"], ["peut", "Peut-être"], ["non", "Refuser"]] as const;
+    const words = [["oui", tr("Accepter")], ["peut", tr("Peut-être")], ["non", tr("Refuser")]] as const;
     const el = openModal({
-      title: `Répondre à ${to}`,
+      title: tr`Répondre à ${to}`,
       size: "narrow",
       body: `<div class="stack"><div class="seg" data-seg="agrepm">${words.map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${k === answer}">${l}</button>`).join("")}</div>
-        <label class="field"><span>Le mot qui part avec</span><textarea rows="3" data-agmot maxlength="${AGENDA_LIMITS.comment}">${h(comment)}</textarea></label><p class="small muted">Préparé par Mika ; il part ${h(via)}.</p></div>`,
-      foot: `<span class="grow"></span><button class="btn" type="button" data-close>Annuler</button><button class="btn primary" type="button" data-ok>${ico("send", "sm")}Envoyer</button>`,
+        <label class="field"><span>${tr`Le mot qui part avec`}</span><textarea rows="3" data-agmot maxlength="${AGENDA_LIMITS.comment}">${h(comment)}</textarea></label><p class="small muted">${tr`Préparé par Mika ; il part ${h(via)}.`}</p></div>`,
+      foot: `<span class="grow"></span><button class="btn" type="button" data-close>${tr`Annuler`}</button><button class="btn primary" type="button" data-ok>${ico("send", "sm")}${tr`Envoyer`}</button>`,
     });
     let answered = false;
     el.querySelector("[data-ok]")?.addEventListener("click", () => {

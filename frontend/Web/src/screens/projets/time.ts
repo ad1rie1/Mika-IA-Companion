@@ -1,10 +1,12 @@
 /**
  * Projets, le temps (pur) : les mots de la maquette pour un instant en millisecondes (0 : jamais), face à `now`.
  */
-const DAYS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
-const DAYS_SHORT = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
-const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
-const MONTHS_SHORT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+import { tr } from "../../lang/tr";
+
+const DAYS = [tr("dimanche"), tr("lundi"), tr("mardi"), tr("mercredi"), tr("jeudi"), tr("vendredi"), tr("samedi")];
+const DAYS_SHORT = [tr("dim."), tr("lun."), tr("mar."), tr("mer."), tr("jeu."), tr("ven."), tr("sam.")];
+const MONTHS = [tr("janvier"), tr("février"), tr("mars"), tr("avril"), tr("mai"), tr("juin"), tr("juillet"), tr("août"), tr("septembre"), tr("octobre"), tr("novembre"), tr("décembre")];
+const MONTHS_SHORT = [tr("janv."), tr("févr."), tr("mars"), tr("avr."), tr("mai"), tr("juin"), tr("juil."), tr("août"), tr("sept."), tr("oct."), tr("nov."), tr("déc.")];
 
 export const DAY_MS = 86_400_000;
 
@@ -35,18 +37,18 @@ export function shortDate(ms: number): string {
 export function dayLabel(ms: number, now: number): string {
   const n = daysAgo(ms, now);
   const d = new Date(ms);
-  return n === 0 ? "Aujourd'hui" : n === 1 ? "Hier" : n === -1 ? "Demain" : `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return n === 0 ? tr("Aujourd'hui") : n === 1 ? tr("Hier") : n === -1 ? tr("Demain") : `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
 
 /** Depuis quand, en court : « à l'instant », « il y a 6 min », « il y a 4 h », « hier », « samedi », « 3 nov. ». */
 export function when(ms: number, now: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return "";
   const minutes = Math.floor((now - ms) / 60_000);
-  if (minutes < 1) return "à l'instant";
-  if (minutes < 60) return `il y a ${minutes} min`;
+  if (minutes < 1) return tr("à l'instant");
+  if (minutes < 60) return tr`il y a ${minutes} min`;
   const n = daysAgo(ms, now);
-  if (n <= 0) return `il y a ${Math.floor(minutes / 60)} h`;
-  if (n === 1) return "hier";
+  if (n <= 0) return tr`il y a ${Math.floor(minutes / 60)} h`;
+  if (n === 1) return tr("hier");
   return n < 7 ? DAYS[new Date(ms).getDay()] : shortDate(ms);
 }
 
@@ -58,8 +60,8 @@ export function age(ms: number, now: number): string {
 /** Un instant dit en entier : « aujourd'hui à 14:14 », « hier à 09:02 », « lundi 2 novembre à 18:40 ». */
 export function moment(ms: number, now: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return "";
-  if (now - ms < 60_000 && now >= ms) return "à l'instant";
-  return `${dayLabel(ms, now).toLowerCase()} à ${clock(ms)}`;
+  if (now - ms < 60_000 && now >= ms) return tr("à l'instant");
+  return tr`${dayLabel(ms, now).toLowerCase()} à ${clock(ms)}`;
 }
 
 /** Une durée en secondes : « 45 s », « 12 min », « 1 h 05 ». */

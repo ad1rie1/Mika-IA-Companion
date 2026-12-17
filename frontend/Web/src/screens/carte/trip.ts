@@ -4,6 +4,7 @@
  * jour, et ajouter un lieu à un voyage (depuis Explorer, « Sur la route » ou la fenêtre « Ajouter un arrêt »). Son état
  * et ses gestes sont à lui ; le cadre (`index.ts`) lui donne les lectures communes et la carte (`TripHost`).
  */
+import { tr } from "../../lang/tr";
 import {
   addStop,
   fetchOnRoute,
@@ -141,7 +142,7 @@ export class TripsTab {
   tripsHtml(): string {
     const trips = this.host.trips;
     if (!trips.value) {
-      return trips.error ? `<div class="fill-scroll">${errorBlock(trips.error, "Impossible de lire tes voyages")}</div>` : loadingBlock();
+      return trips.error ? `<div class="fill-scroll">${errorBlock(trips.error, tr("Impossible de lire tes voyages"))}</div>` : loadingBlock();
     }
     // sa miniature se relit si la liste dit le voyage changé depuis (par elle dans le chat, ailleurs)
     return tripsMarkup(trips.value, (t) => this.host.minis.dataOf({ kind: "trip", ref: t.id }, t.updated), Date.now());
@@ -166,8 +167,8 @@ export class TripsTab {
       this.host.emptyScene();
       return cached.error
         ? `<div class="fill-scroll">${gone(cached.error)
-          ? `<div class="empty">${ico("map")}<b>Ce voyage n'existe pas</b><p>Il a été supprimé, ou il n'est pas à toi.</p><a class="btn sm" href="#carte/voyages">${ico("chev-left", "sm")}Tes voyages</a></div>`
-          : errorBlock(cached.error, "Impossible de lire ce voyage")}</div>`
+          ? `<div class="empty">${ico("map")}<b>${tr`Ce voyage n'existe pas`}</b><p>${tr`Il a été supprimé, ou il n'est pas à toi.`}</p><a class="btn sm" href="#carte/voyages">${ico("chev-left", "sm")}${tr`Tes voyages`}</a></div>`
+          : errorBlock(cached.error, tr("Impossible de lire ce voyage"))}</div>`
         : loadingBlock();
     }
     // le trajet de ces arrêts-ci, jamais celui d'avant un geste : en attendant, les arrêts reliés à vol d'oiseau
@@ -181,7 +182,7 @@ export class TripsTab {
     // les lieux de « Sur la route », en épingles secondaires à côté des arrêts ; leur arrivée ne recadre pas la carte
     // (seuls l'ouverture du voyage et le changement de vue demandent un cadrage : `fitNext`)
     const pins = [...alongPins({ trip, route, onRoute }), ...stops];
-    const map = this.host.pane({ pins, lines }, trip.title || "Le voyage");
+    const map = this.host.pane({ pins, lines }, trip.title || tr("Le voyage"));
     return tripEditorMarkup({
       trip,
       route,
@@ -208,9 +209,9 @@ export class TripsTab {
   async addPlace(trip: string, title: string, p: Place, day: number, index: number, nonce: string,
     note = ""): Promise<{ ok: boolean; error: unknown }> {
     const write = async () => {
-      const done = await addStop(trip, { name: p.name.slice(0, CARTE_LIMITS.name) || "Lieu", lat: p.lat, lon: p.lon, kind: (p.kind_fr || "").slice(0, CARTE_LIMITS.kind),
+      const done = await addStop(trip, { name: p.name.slice(0, CARTE_LIMITS.name) || tr("Lieu"), lat: p.lat, lon: p.lon, kind: (p.kind_fr || "").slice(0, CARTE_LIMITS.kind),
         day, index, ...(note ? { note } : {}) }, nonce);
-      toast(done.deduped ? `Déjà ajouté au voyage « ${title || "sans titre"} ».` : `Ajouté au voyage « ${title || "sans titre"} », jour ${day}.`, { ico: "plus" });
+      toast(done.deduped ? tr`Déjà ajouté au voyage « ${title || tr("sans titre")} ».` : tr`Ajouté au voyage « ${title || tr("sans titre")} », jour ${day}.`, { ico: "plus" });
     };
     if (trip === this.host.tripId()) return this.gesture(trip, write);
     try {
@@ -260,8 +261,8 @@ export class TripsTab {
     if (failed) {
       const kept = this.optimistic?.id === id && !this.refusedSince ? this.optimistic : null;
       toast(kept
-        ? `C'est enregistré, mais le voyage ne s'est pas relu : ${failureText(failed)} L'écran garde ce que tu as fait.`
-        : `Le voyage ne s'est pas relu : ${failureText(failed)}`, { ico: "alert", duration: 4200 });
+        ? tr`C'est enregistré, mais le voyage ne s'est pas relu : ${failureText(failed)} L'écran garde ce que tu as fait.`
+        : tr`Le voyage ne s'est pas relu : ${failureText(failed)}`, { ico: "alert", duration: 4200 });
       if (kept) {
         this.routes.want(kept);
         if (this.host.open()) this.host.paint();
@@ -333,7 +334,7 @@ export class TripsTab {
     const nonce = newNonce();
     void this.gesture(id, async () => {
       await removeStop(id, stop, nonce);
-      toast(s.by === "mika" ? "Arrêt retiré. Mika le saura en relisant le voyage." : "Arrêt retiré.", { ico: "x" });
+      toast(s.by === "mika" ? tr("Arrêt retiré. Mika le saura en relisant le voyage.") : tr("Arrêt retiré."), { ico: "x" });
     });
   }
 
@@ -387,7 +388,7 @@ export class TripsTab {
     this.focusAfterPaint(`[data-note-stop="${CSS.escape(stop)}"]`);
     void this.gesture(id, async () => {
       await noteStop(id, stop, note, nonce);
-      toast(note ? "Note enregistrée." : "Note effacée.", { ico: "pen" });
+      toast(note ? tr("Note enregistrée.") : tr("Note effacée."), { ico: "pen" });
     }).then(({ ok, error }) => {
       if (ok || refused(error)) this.noteIntent = null;
       // pas écrite : ce qu'on avait tapé revient dans son champ, si on n'en a pas ouvert un autre entre-temps
@@ -404,7 +405,7 @@ export class TripsTab {
     if (!id || !trip || this.optimizing) return;
     const days = trip.days.filter((d) => d.stops.length >= 3);
     if (!days.length) {
-      toast("Rien à réordonner : il faut trois arrêts dans un même jour.", { ico: "info" });
+      toast(tr("Rien à réordonner : il faut trois arrêts dans un même jour."), { ico: "info" });
       return;
     }
     this.optimizing = true;
@@ -416,7 +417,7 @@ export class TripsTab {
       }
     });
     this.optimizing = false;
-    if (ok) toast(moved ? "Les arrêts de chaque jour remis dans le meilleur ordre ; départ et nuit ne bougent pas." : "Déjà dans le meilleur ordre.", { ico: "refresh" });
+    if (ok) toast(moved ? tr("Les arrêts de chaque jour remis dans le meilleur ordre ; départ et nuit ne bougent pas.") : tr("Déjà dans le meilleur ordre."), { ico: "refresh" });
   }
 
   private addAlong(i: number): void {

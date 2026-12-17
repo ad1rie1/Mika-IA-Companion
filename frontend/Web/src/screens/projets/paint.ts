@@ -7,6 +7,7 @@
  * Ce qui est posé après coup ne peut pas retrouver seul où il avait défilé (le cadre était vide quand l'écran a remis
  * ses défilements) : `keepLateScroll` s'en charge, pour le code comme pour l'éditeur d'une page.
  */
+import { tr } from "../../lang/tr";
 import type { DiffFile, DiffLine } from "../../api/projectCode";
 import { h } from "../../shell/dom";
 import { linesOf, sideRows, tokens, unifiedRows } from "./codeparts";

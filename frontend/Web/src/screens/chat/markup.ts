@@ -4,6 +4,7 @@
  * Des fonctions pures qui rendent du HTML : tout texte venu du serveur passe par `h()`, sauf la réponse pro,
  * que `renderProMarkdown` échappe en entier avant de poser ses propres balises.
  */
+import { many, tr } from "../../lang/tr";
 import type { AgendaCardData } from "../agenda/chat";
 import { isVaultCapability, vaultApprovalCard } from "../coffre/chat";
 import { bastionApprovalCard, isBastionCapability } from "../serveurs/chat";
@@ -137,14 +138,14 @@ function msgAttrs(msg: StoredMessage, found: string | undefined): { key: string;
 }
 
 function sysNote(text: string, side: "me" | "her", href?: string, icon: "info" | "alert" | "moon-z" = "info"): string {
-  const link = href ? ` <a href="${h(href)}" target="_blank" rel="noopener">ouvrir la console</a>` : "";
+  const link = href ? ` <a href="${h(href)}" target="_blank" rel="noopener">${tr`ouvrir la console`}</a>` : "";
   return `<div class="msg-sys ${side}">${ico(icon, "xs")}<span>${h(text)}${link}</span></div>`;
 }
 
 function userStatus(msg: StoredMessage, answered: boolean): string {
-  if (msg.status === "pending") return ` · ${ico("clock", "xs")} en attente d'envoi`;
-  if (msg.status === "failed") return ` · ${ico("x", "xs")} ${h(msg.reason ? `refusé — ${msg.reason}` : "refusé")}`;
-  return answered ? ` · ${ico("checks", "xs")} lu` : ` · ${ico("check", "xs")} envoyé`;
+  if (msg.status === "pending") return tr` · ${ico("clock", "xs")} en attente d'envoi`;
+  if (msg.status === "failed") return ` · ${ico("x", "xs")} ${h(msg.reason ? tr`refusé — ${msg.reason}` : tr("refusé"))}`;
+  return answered ? tr` · ${ico("checks", "xs")} lu` : tr` · ${ico("check", "xs")} envoyé`;
 }
 
 // ── Les fichiers dans les bulles (ADR 0312) ───────────────────────────
@@ -172,20 +173,20 @@ export function bubbleFile(f: BubbleFile, mk: string, index: number, from: "toi"
   const ref = ` data-mk="${h(mk)}" data-fi="${index}" data-from="${from}"`;
   if (f.gone) {
     const why = f.reason ? reasonWords(f.reason) : "";
-    return `<div class="msg-file gone">${tile({ ...f, available: false })}<span class="mf-txt"><b>${h(f.name)}</b><small>plus disponible${why ? ` · ${h(why)}` : ""}</small></span></div>`;
+    return `<div class="msg-file gone">${tile({ ...f, available: false })}<span class="mf-txt"><b>${h(f.name)}</b><small>${tr`plus disponible${why ? ` · ${h(why)}` : ""}`}</small></span></div>`;
   }
   // une pièce gardée pas encore lue de près n'a pas encore de taille (0) : rien plutôt que « 0 o »
   const size = sizeLabel(f.size || undefined);
   if (f.sorte === "image" && f.src) {
-    return `<button class="msg-file img mf-open" type="button" data-file-open${ref} data-thumb title="Voir en grand">
-      <img data-file="${h(f.src)}" alt="">${sending ? `<span class="mf-wait">${ico("clock", "xs")}envoi…</span>` : ""}<span class="mf-zoom">${ico("expand", "sm")}</span>
+    return `<button class="msg-file img mf-open" type="button" data-file-open${ref} data-thumb title="${tr`Voir en grand`}">
+      <img data-file="${h(f.src)}" alt="">${sending ? `<span class="mf-wait">${ico("clock", "xs")}${tr`envoi…`}</span>` : ""}<span class="mf-zoom">${ico("expand", "sm")}</span>
       <span class="mf-cap">${h(f.name)}${size ? ` · ${h(size)}` : ""}</span></button>`;
   }
   const sub = [size, typeLabel(f.name, f.sorte, f.mime)].filter(Boolean).join(" · ");
   const save = f.src
-    ? `<button class="btn icon ghost xs" type="button" data-file-save${ref} title="Enregistrer" aria-label="Enregistrer ${h(f.name)}">${ico("download", "sm")}</button>`
+    ? `<button class="btn icon ghost xs" type="button" data-file-save${ref} title="${tr`Enregistrer`}" aria-label="${tr`Enregistrer ${h(f.name)}`}">${ico("download", "sm")}</button>`
     : "";
-  return `<div class="msg-file doc"><button class="mf-open mf-main" type="button" data-file-open${ref} title="Ouvrir l'aperçu">${tile({ ...f, src: undefined, available: true })}<span class="mf-txt"><b>${h(f.name)}</b><small>${h(sub)}</small></span></button>${save}</div>`;
+  return `<div class="msg-file doc"><button class="mf-open mf-main" type="button" data-file-open${ref} title="${tr`Ouvrir l'aperçu`}">${tile({ ...f, src: undefined, available: true })}<span class="mf-txt"><b>${h(f.name)}</b><small>${h(sub)}</small></span></button>${save}</div>`;
 }
 
 /** Les fichiers d'un message : plusieurs images côte à côte, sinon l'un sous l'autre. */
@@ -237,12 +238,12 @@ export function userMessage(msg: StoredMessage, answered: boolean, view: Pick<Th
 function verdictButtons(msg: StoredMessage, id: number, api: string, operator: boolean): string {
   if (!operator) return "";
   const why = whyLink(msg);
-  const whyHtml = why ? `<a class="why" href="${h(api + why.href)}" target="_blank" rel="noopener" title="L'explication dans la console">${h(why.label)}</a>` : "";
+  const whyHtml = why ? `<a class="why" href="${h(api + why.href)}" target="_blank" rel="noopener" title="${tr`L'explication dans la console`}">${h(why.label)}</a>` : "";
   const up = msg.verdict === "ok";
   const down = msg.verdict === "ko";
   return `<span class="verdict${msg.verdict ? " set" : ""}">
-    <button type="button" class="${up ? "on" : ""}" title="${up ? "Bonne réponse — un clic retire ton avis" : "Bonne réponse"}" aria-pressed="${up}" data-verdict="ok" data-mid="${id}">${ico("thumb-up", "xs")}</button>
-    <button type="button" class="${down ? "on" : ""}" title="${down ? "Pas la bonne réponse — un clic retire ton avis" : "Elle aurait dû dire autre chose"}" aria-pressed="${down}" data-verdict="ko" data-mid="${id}">${ico("thumb-down", "xs")}</button>
+    <button type="button" class="${up ? "on" : ""}" title="${up ? tr("Bonne réponse — un clic retire ton avis") : tr("Bonne réponse")}" aria-pressed="${up}" data-verdict="ok" data-mid="${id}">${ico("thumb-up", "xs")}</button>
+    <button type="button" class="${down ? "on" : ""}" title="${down ? tr("Pas la bonne réponse — un clic retire ton avis") : tr("Elle aurait dû dire autre chose")}" aria-pressed="${down}" data-verdict="ko" data-mid="${id}">${ico("thumb-down", "xs")}</button>
     ${whyHtml}</span>`;
 }
 
@@ -268,7 +269,7 @@ export function mikaMessage(msg: StoredMessage, view: ThreadView, carded: boolea
   const vault = complete && view.vaultCards ? view.vaultCards(msg) : "";
   const vaultLine = view.vaultNotes ? view.vaultNotes(msg) : "";
   const judged = complete && !msg.inner && typeof msg.id === "number" ? verdictButtons(msg, msg.id, view.api, view.operator) : "";
-  const label = [clock(msg.ts), ...(pro ? ["mode pro"] : []), ...(msg.inner ? ["pensée à voix haute"] : [])].join(" · ");
+  const label = [clock(msg.ts), ...(pro ? [tr("mode pro")] : []), ...(msg.inner ? [tr("pensée à voix haute")] : [])].join(" · ");
   let out = "";
   // une réponse pro relue sans sa carte en direct (qui ne survit pas à un rechargement) : ses outils, repliés
   if (pro && !carded && msg.tools?.length) out += historyTools(msg.tools);
@@ -276,7 +277,7 @@ export function mikaMessage(msg: StoredMessage, view: ThreadView, carded: boolea
   // chaque bulle garde le visage qu'elle avait en l'écrivant ; une bulle d'un cache d'avant, le neutre
   out += `<div class="msg ${pro ? "pro" : "her"}${at.found}"${at.key}>${mikaAvatar("sm", undefined, msg.face ?? "neutral")}<div class="msg-col">${locationNote(msg)}${vaultLine}${bubbles}${files}${maps}${vault}
     <div class="msg-meta">${h(label)}${judged}</div></div></div>`;
-  if (view.operator && msg.verdictNote) out += sysNote(`Ce qu'elle aurait dû dire : ${msg.verdictNote}`, "her");
+  if (view.operator && msg.verdictNote) out += sysNote(tr`Ce qu'elle aurait dû dire : ${msg.verdictNote}`, "her");
   const error = typeof msg.id === "number" ? view.verdictErrors.get(msg.id) : undefined;
   if (error) out += sysNote(error, "her", undefined, "alert");
   return out;
@@ -300,15 +301,15 @@ export function workCard(card: WorkCard, collapsed: boolean, open: boolean): str
   const summary = running ? runningLabel(card) : cardSummary(card);
   const isOpen = running || open;
   return `<details class="tools-card${running ? " live" : ""}" data-work="${h(card.key)}"${isOpen ? " open" : ""}>
-    <summary>${ico("terminal", "sm")}<b>Son travail</b><span class="muted">${h(summary)}</span>${ico("chev-down", "sm")}</summary>
+    <summary>${ico("terminal", "sm")}<b>${tr`Son travail`}</b><span class="muted">${h(summary)}</span>${ico("chev-down", "sm")}</summary>
     ${card.steps.length ? `<ol>${card.steps.map(stepMarkup).join("")}</ol>` : ""}</details>`;
 }
 
 /** Les outils d'une réponse pro relue : leurs noms et s'ils ont réussi, sans plus (l'historique n'en garde pas plus). */
 export function historyTools(tools: readonly ToolUse[]): string {
   const failed = tools.filter((t) => !t.ok).length;
-  const summary = `${tools.length} outil${tools.length > 1 ? "s" : ""}${failed ? ` · ${failed} échec${failed > 1 ? "s" : ""}` : ""}`;
-  return `<details class="tools-card"><summary>${ico("terminal", "sm")}<b>Son travail</b><span class="muted">${h(summary)}</span>${ico("chev-down", "sm")}</summary>
+  const summary = tr`${tools.length} outil${many(tools.length) ? "s" : ""}${failed ? tr` · ${failed} échec${many(failed) ? "s" : ""}` : ""}`;
+  return `<details class="tools-card"><summary>${ico("terminal", "sm")}<b>${tr`Son travail`}</b><span class="muted">${h(summary)}</span>${ico("chev-down", "sm")}</summary>
     <ol>${tools.map((t) => `<li class="${t.ok ? "ok" : "ko"}"><span class="st">${ico(t.ok ? "check" : "x", "xs")}</span><code>${h(t.name)}</code><span class="arg"></span><span class="d"></span></li>`).join("")}</ol></details>`;
 }
 
@@ -319,7 +320,7 @@ export function threadMarkup(view: ThreadView): string {
   const out: string[] = [];
   if (view.older !== "none") {
     const loading = view.older === "loading";
-    out.push(`<div class="chat-older"><button class="btn xs ghost" type="button" data-older${loading ? " disabled" : ""}>${ico("history", "xs")}${loading ? "Chargement…" : "Messages plus anciens"}</button></div>`);
+    out.push(`<div class="chat-older"><button class="btn xs ghost" type="button" data-older${loading ? " disabled" : ""}>${ico("history", "xs")}${loading ? tr("Chargement…") : tr("Messages plus anciens")}</button></div>`);
   }
   // ses cartes de travail : repliées au-dessus de leur réponse, après le message de la personne, ou en bas
   const before = new Map<number, string[]>();
@@ -358,12 +359,12 @@ export function threadMarkup(view: ThreadView): string {
   });
   out.push(...end);
   if (view.filter && !shownMessages.length) {
-    out.push(`<div class="empty">${ico("search")}<b>Rien dans ces messages</b><p>La recherche ne porte que sur les messages chargés ici.</p></div>`);
+    out.push(`<div class="empty">${ico("search")}<b>${tr`Rien dans ces messages`}</b><p>${tr`La recherche ne porte que sur les messages chargés ici.`}</p></div>`);
   }
   if (!all.length && view.pro) {
-    out.push(`<div class="empty">${ico("threads")}<b>Un fil à part</b><p>Mika n'y relit que ce qui s'y dit. Demande-lui un travail ; /aide pour les commandes.</p></div>`);
+    out.push(`<div class="empty">${ico("threads")}<b>${tr`Un fil à part`}</b><p>${tr`Mika n'y relit que ce qui s'y dit. Demande-lui un travail ; /aide pour les commandes.`}</p></div>`);
   }
-  out.push(`<div class="msg her typing-row" data-typing${view.typing ? "" : " hidden"}>${mikaAvatar("sm")}<div class="bubble typing" aria-label="Mika écrit…"><i></i><i></i><i></i></div></div>`);
+  out.push(`<div class="msg her typing-row" data-typing${view.typing ? "" : " hidden"}>${mikaAvatar("sm")}<div class="bubble typing" aria-label="${tr`Mika écrit…`}"><i></i><i></i><i></i></div></div>`);
   return out.join("");
 }
 
@@ -379,18 +380,18 @@ function approvalCard(state: ApprovalsState, card: ApprovalCard, now: number, op
   const refusal = acceptRefusal(card, now);
   const expiry = isExpired(card, now) ? "" : expiryLabel(card, now);
   const meta = [
-    "Mika demande ton accord",
+    tr("Mika demande ton accord"),
     ...(expiry ? [`<span class="ap-exp">${h(expiry)}</span>`] : []),
-    ...(controls.sending ? ["envoyé…"] : []),
+    ...(controls.sending ? [tr("envoyé…")] : []),
   ].join(" · ");
   const refusalLine = refusal ? `<span class="ap-meta ap-ko">${h(refusal)}</span>` : "";
   return `<div class="approval${refusal ? " blocked" : ""}" data-card="${card.id}">
     <div class="ap-line">${ico("shield")}<div class="ap-main"><b>${h(card.title)}</b><span class="ap-meta">${meta}</span>${refusalLine}</div>
-      <button class="btn sm" type="button" data-ap="refuse" data-id="${card.id}"${controls.refuse ? "" : " disabled"}>Refuser</button>
-      <button class="btn sm primary" type="button" data-ap="accept" data-id="${card.id}"${controls.accept ? "" : " disabled"}${refusal ? ` title="${h(refusal)}"` : ""}>${ico("check", "sm")}Accepter</button></div>
-    <details class="ap-more" data-ap-more="${card.id}"${open ? " open" : ""}><summary>${ico("chev-right", "xs")}Voir exactement ce qui partira</summary>
-      <pre class="ap-raw">${h(card.text || "(rien à montrer)")}</pre>
-      <p class="ap-help">Seuls ces boutons décident : un « oui » tapé dans la conversation ne vaut pas accord.</p></details></div>`;
+      <button class="btn sm" type="button" data-ap="refuse" data-id="${card.id}"${controls.refuse ? "" : " disabled"}>${tr`Refuser`}</button>
+      <button class="btn sm primary" type="button" data-ap="accept" data-id="${card.id}"${controls.accept ? "" : " disabled"}${refusal ? ` title="${h(refusal)}"` : ""}>${ico("check", "sm")}${tr`Accepter`}</button></div>
+    <details class="ap-more" data-ap-more="${card.id}"${open ? " open" : ""}><summary>${ico("chev-right", "xs")}${tr`Voir exactement ce qui partira`}</summary>
+      <pre class="ap-raw">${h(card.text || tr("(rien à montrer)"))}</pre>
+      <p class="ap-help">${tr`Seuls ces boutons décident : un « oui » tapé dans la conversation ne vaut pas accord.`}</p></details></div>`;
 }
 
 /**
@@ -402,17 +403,17 @@ function agendaApprovalCard(state: ApprovalsState, card: ApprovalCard, now: numb
   const controls = cardControls(state, card, now);
   const refusal = acceptRefusal(card, now);
   const expiry = isExpired(card, now) ? "" : expiryLabel(card, now);
-  const meta = ["Mika demande ton accord", ...(expiry ? [`<span class="ap-exp">${h(expiry)}</span>`] : []), ...(controls.sending ? ["envoyé…"] : [])].join(" · ");
+  const meta = [tr("Mika demande ton accord"), ...(expiry ? [`<span class="ap-exp">${h(expiry)}</span>`] : []), ...(controls.sending ? [tr("envoyé…")] : [])].join(" · ");
   return `<div class="approval ag-ap${refusal ? " blocked" : ""}" data-card="${card.id}">
-    <div class="ap-line">${ico("agenda")}<div class="ap-main"><b>Mika voudrait ajouter à ton agenda « ${h(a.calendar)} »</b><span class="ap-meta">${meta}</span>${refusal ? `<span class="ap-meta ap-ko">${h(refusal)}</span>` : ""}</div>
-      <button class="btn sm" type="button" data-ap="refuse" data-id="${card.id}"${controls.refuse ? "" : " disabled"}>Refuser</button><a class="btn sm" href="${h(a.edit)}">Modifier</a>
-      <button class="btn sm primary" type="button" data-ap="accept" data-id="${card.id}"${controls.accept ? "" : " disabled"}${refusal ? ` title="${h(refusal)}"` : ""}>${ico("check", "sm")}Ajouter</button></div>
+    <div class="ap-line">${ico("agenda")}<div class="ap-main"><b>${tr`Mika voudrait ajouter à ton agenda « ${h(a.calendar)} »`}</b><span class="ap-meta">${meta}</span>${refusal ? `<span class="ap-meta ap-ko">${h(refusal)}</span>` : ""}</div>
+      <button class="btn sm" type="button" data-ap="refuse" data-id="${card.id}"${controls.refuse ? "" : " disabled"}>${tr`Refuser`}</button><a class="btn sm" href="${h(a.edit)}">${tr`Modifier`}</a>
+      <button class="btn sm primary" type="button" data-ap="accept" data-id="${card.id}"${controls.accept ? "" : " disabled"}${refusal ? ` title="${h(refusal)}"` : ""}>${ico("check", "sm")}${tr`Ajouter`}</button></div>
     <div class="ag-ap-ev" style="--c:var(--ag-${h(a.color)})"><span class="ag-ap-bar"></span>
-      <div class="grow"><b>${h(a.title)}</b><span>${h(a.when)}</span>${a.place ? `<span>${ico("pin", "xs")}${h(a.place)}</span>` : ""}${a.remind ? `<span class="ag-ap-mika">${ico("sparkle", "xs")}Mika te le rappelle : ${h(a.remind)}</span>` : ""}</div>
-      <a class="small ag-ap-lien" href="${h(a.href)}">En attente dans ton Agenda ${ico("chev-right", "xs")}</a></div>
-    <details class="ap-more" data-ap-more="${card.id}"${open ? " open" : ""}><summary>${ico("chev-right", "xs")}Voir exactement ce qui partira</summary>
-      <pre class="ap-raw">${h(card.text || "(rien à montrer)")}</pre>
-      <p class="ap-help">Seuls ces boutons décident : un « oui » tapé dans la conversation ne vaut pas accord. Sans réponse, la carte expire ; la proposition reste dans ton Agenda jusqu'à sa date.</p></details></div>`;
+      <div class="grow"><b>${h(a.title)}</b><span>${h(a.when)}</span>${a.place ? `<span>${ico("pin", "xs")}${h(a.place)}</span>` : ""}${a.remind ? `<span class="ag-ap-mika">${ico("sparkle", "xs")}${tr`Mika te le rappelle : ${h(a.remind)}`}</span>` : ""}</div>
+      <a class="small ag-ap-lien" href="${h(a.href)}">${tr`En attente dans ton Agenda`} ${ico("chev-right", "xs")}</a></div>
+    <details class="ap-more" data-ap-more="${card.id}"${open ? " open" : ""}><summary>${ico("chev-right", "xs")}${tr`Voir exactement ce qui partira`}</summary>
+      <pre class="ap-raw">${h(card.text || tr("(rien à montrer)"))}</pre>
+      <p class="ap-help">${tr`Seuls ces boutons décident : un « oui » tapé dans la conversation ne vaut pas accord. Sans réponse, la carte expire ; la proposition reste dans ton Agenda jusqu'à sa date.`}</p></details></div>`;
 }
 
 /**
@@ -472,8 +473,8 @@ export function cardKinds(items: unknown): Map<number, CardKind> {
  */
 function linkCard(card: ApprovalCard, to: Elsewhere): string {
   return `<div class="approval link" data-card="${card.id}">
-    <div class="ap-line">${ico(to.icon)}<div class="ap-main"><b title="${h(card.title)}">${h(card.title)}</b><span class="ap-meta">À relire et décider dans ${h(to.where)}</span></div>
-      <a class="btn sm primary" href="${h(to.href)}" aria-label="Ouvrir dans ${h(to.where)}">${ico("chev-right", "sm")}Ouvrir<span class="lbl"> dans ${h(to.where)}</span></a></div></div>`;
+    <div class="ap-line">${ico(to.icon)}<div class="ap-main"><b title="${h(card.title)}">${h(card.title)}</b><span class="ap-meta">${tr`À relire et décider dans ${h(to.where)}`}</span></div>
+      <a class="btn sm primary" href="${h(to.href)}" aria-label="${tr`Ouvrir dans ${h(to.where)}`}">${ico("chev-right", "sm")}${tr`Ouvrir`}<span class="lbl"> ${tr`dans ${h(to.where)}`}</span></a></div></div>`;
 }
 
 /**
@@ -484,7 +485,7 @@ function linkCard(card: ApprovalCard, to: Elsewhere): string {
 function linksSummary(targets: readonly Elsewhere[], open: boolean): string {
   const places = [...new Set(targets.map((t) => t.where))];
   const n = targets.length;
-  return `<button class="ap-links" type="button" data-ap-links aria-expanded="${open}">${ico("pen", "sm")}<b>${n} brouillons à relire</b><span class="ap-meta">${h(places.join(" · "))}</span>${ico(open ? "chev-down" : "chev-right", "sm")}</button>`;
+  return `<button class="ap-links" type="button" data-ap-links aria-expanded="${open}">${ico("pen", "sm")}<b>${tr`${n} brouillons à relire`}</b><span class="ap-meta">${h(places.join(" · "))}</span>${ico(open ? "chev-down" : "chev-right", "sm")}</button>`;
 }
 
 /** La bande des cartes, au-dessus du champ : seules ses cartes décident. */
@@ -507,10 +508,10 @@ export function approvalsMarkup(
     out.push(`<div class="approval done${opts.note.ok ? "" : " ko"}" role="status">${ico(opts.note.ok ? "check" : "info")}<span>${h(opts.note.text)}</span></div>`);
   }
   if (state.cards.length && !state.connected) {
-    out.push(`<div class="ap-offline">${ico("wifi", "sm")}<span>Hors ligne — tu pourras décider à la reconnexion.</span></div>`);
+    out.push(`<div class="ap-offline">${ico("wifi", "sm")}<span>${tr`Hors ligne — tu pourras décider à la reconnexion.`}</span></div>`);
   }
   if (state.cards.length && opts.auto) {
-    out.push(`<div class="ap-offline auto">${ico("bolt", "sm")}<span>« Tout accepter » est allumé : chaque carte acceptable part acceptée.</span></div>`);
+    out.push(`<div class="ap-offline auto">${ico("bolt", "sm")}<span>${tr`« Tout accepter » est allumé : chaque carte acceptable part acceptée.`}</span></div>`);
   }
   const targets = state.cards.map((card) => elsewhere(opts.kinds?.get(card.id)));
   const links = targets.filter((t): t is Elsewhere => t !== null);
@@ -544,22 +545,22 @@ export interface ComposerView {
 
 /** L'invite du champ : en mode pro, assez courte pour tenir sur une ligne d'un téléphone. */
 export function composerPlaceholder(pro: boolean): string {
-  return pro ? "Une tâche pour Mika… (/ : commandes)" : "Écrire à Mika…";
+  return pro ? tr("Une tâche pour Mika… (/ : commandes)") : tr("Écrire à Mika…");
 }
 
 export function composerMarkup(view: ComposerView, maxLength: number, accept: string): string {
   return `<div class="composer${view.pro ? " pro" : ""}" data-composer>
     <div class="cmp-attach" data-attach hidden></div>
-    <textarea data-chat-input rows="1" maxlength="${maxLength}" aria-label="Ton message" placeholder="${h(composerPlaceholder(view.pro))}"></textarea>
+    <textarea data-chat-input rows="1" maxlength="${maxLength}" aria-label="${tr`Ton message`}" placeholder="${h(composerPlaceholder(view.pro))}"></textarea>
     <div class="cmp-bar">
-      <button class="btn icon ghost sm" type="button" data-cmp="joindre" title="Joindre des fichiers (5 au plus, 5 Mo chacun)">${ico("clip")}</button>
-      <button class="btn icon ghost sm" type="button" data-cmp="emoji" title="Emojis">${ico("smile")}</button>
-      ${view.pro ? `<button class="btn ghost sm" type="button" data-cmp="commandes" title="Commandes du fil">/<span class="lbl"> commandes</span></button>` : ""}
+      <button class="btn icon ghost sm" type="button" data-cmp="joindre" title="${tr`Joindre des fichiers (5 au plus, 5 Mo chacun)`}">${ico("clip")}</button>
+      <button class="btn icon ghost sm" type="button" data-cmp="emoji" title="${tr`Emojis`}">${ico("smile")}</button>
+      ${view.pro ? `<button class="btn ghost sm" type="button" data-cmp="commandes" title="${tr`Commandes du fil`}">/<span class="lbl"> ${tr`commandes`}</span></button>` : ""}
       <span class="grow"></span>
       <span class="cmp-count tiny muted" data-counter hidden></span>
       ${view.operator ? `<button class="pill-toggle" type="button" data-cmp="accord"></button>
-      <button class="pill-toggle pro${view.pro ? " on" : ""}" type="button" data-cmp="pro" aria-pressed="${view.pro}" title="Mode pro : sans son caractère, outils en direct, fils de travail">${ico("terminal", "sm")}<span>Pro</span></button>` : ""}
-      <button class="btn primary sm" type="button" data-cmp="envoyer">${ico("send", "sm")}<span class="lbl">Envoyer</span></button>
+      <button class="pill-toggle pro${view.pro ? " on" : ""}" type="button" data-cmp="pro" aria-pressed="${view.pro}" title="${tr`Mode pro : sans son caractère, outils en direct, fils de travail`}">${ico("terminal", "sm")}<span>${tr`Pro`}</span></button>` : ""}
+      <button class="btn primary sm" type="button" data-cmp="envoyer">${ico("send", "sm")}<span class="lbl">${tr`Envoyer`}</span></button>
       <input type="file" multiple hidden data-file accept="${h(accept)}">
     </div></div>`;
 }
@@ -572,12 +573,12 @@ export function composerMarkup(view: ComposerView, maxLength: number, accept: st
 export function accordToggle(auto: boolean): { html: string; title: string } {
   return auto
     ? {
-        html: `${ico("bolt", "sm")}<span>Tout accepter</span>`,
-        title: "Tout accepter : chaque carte acceptable part acceptée, une à la fois (pour cet onglet). Cliquer pour revenir à « un par un ».",
+        html: `${ico("bolt", "sm")}<span>${tr`Tout accepter`}</span>`,
+        title: tr("Tout accepter : chaque carte acceptable part acceptée, une à la fois (pour cet onglet). Cliquer pour revenir à « un par un »."),
       }
     : {
-        html: `${ico("shield", "sm")}<span class="lbl">Accords : un par un</span><span class="lbl-short">Un par un</span>`,
-        title: "Chaque appel extérieur attend ta carte d'accord. Cliquer pour tout accepter (cet onglet seulement).",
+        html: `${ico("shield", "sm")}<span class="lbl">${tr`Accords : un par un`}</span><span class="lbl-short">${tr`Un par un`}</span>`,
+        title: tr("Chaque appel extérieur attend ta carte d'accord. Cliquer pour tout accepter (cet onglet seulement)."),
       };
 }
 
@@ -594,7 +595,7 @@ export function attachmentsMarkup(pending: readonly PendingAttachment[], notices
   const chips = pending
     .map(
       (a, i) => `<span class="chip">${ico(a.type.startsWith("image/") ? "image" : "file", "xs")}${h(a.name)}<span class="muted">${h(sizeLabel(a.size))}</span>
-        <button type="button" title="Retirer" data-unattach="${i}">${ico("x", "xs")}</button></span>`,
+        <button type="button" title="${tr`Retirer`}" data-unattach="${i}">${ico("x", "xs")}</button></span>`,
     )
     .join("");
   const notes = notices.map((n) => `<span class="cmp-notice">${ico("alert", "xs")}${h(n)}</span>`).join("");
@@ -606,7 +607,7 @@ export function attachmentsMarkup(pending: readonly PendingAttachment[], notices
 export function strandItem(s: StrandInfo, active: string, unread: boolean, now: number): string {
   return `<button class="li${s.id === active ? " on" : ""}${unread ? " unread" : ""}" type="button" data-fil="${h(s.id)}"${s.id === active ? ' aria-current="true"' : ""}>
     <span class="li-main"><span class="li-top"><span class="li-title">${h(strandLabel(s))}</span><time>${h(shortWhen(s.lastAt, now))}</time></span>
-    <span class="li-snip">${h(s.description || "Sans description")}</span></span></button>`;
+    <span class="li-snip">${h(s.description || tr("Sans description"))}</span></span></button>`;
 }
 
 export function strandsPane(
@@ -617,19 +618,19 @@ export function strandsPane(
   const live = all.filter((s) => !s.archived || s.id === active);
   const archived = all.filter((s) => s.archived && s.id !== active);
   const item = (s: StrandInfo) => strandItem(s, active, opts.unread.has(s.id), opts.now);
-  return `<div class="pane-head"><h2>Fils de travail</h2><span class="cnt">${live.length}</span><span class="grow"></span>
-      <button class="btn sm" type="button" data-cmd="nouveau" title="Ouvrir un fil neuf (/clear) : l'actuel reste dans la liste">${ico("plus", "sm")}Nouveau</button></div>
+  return `<div class="pane-head"><h2>${tr`Fils de travail`}</h2><span class="cnt">${live.length}</span><span class="grow"></span>
+      <button class="btn sm" type="button" data-cmd="nouveau" title="${tr`Ouvrir un fil neuf (/clear) : l'actuel reste dans la liste`}">${ico("plus", "sm")}${tr`Nouveau`}</button></div>
     <div class="pane-scroll">${live.map(item).join("")}
-      ${archived.length ? `<button class="group-label as-btn" type="button" data-archives aria-expanded="${opts.showArchived}">${ico(opts.showArchived ? "chev-down" : "chev-right", "xs")}Archivés<span class="cnt">${archived.length}</span></button>
+      ${archived.length ? `<button class="group-label as-btn" type="button" data-archives aria-expanded="${opts.showArchived}">${ico(opts.showArchived ? "chev-down" : "chev-right", "xs")}${tr`Archivés`}<span class="cnt">${archived.length}</span></button>
       ${opts.showArchived ? archived.map(item).join("") : ""}` : ""}</div>
-    <div class="pane-foot small muted">Le fil avec Mika est caché en mode pro ; il revient quand tu l'éteins.</div>`;
+    <div class="pane-foot small muted">${tr`Le fil avec Mika est caché en mode pro ; il revient quand tu l'éteins.`}</div>`;
 }
 
 export function strandHead(info: StrandInfo, note: string): string {
-  return `<button class="btn sm icon ghost mobile-back" type="button" data-fils-mobile title="Les fils">${ico("threads", "sm")}</button>
-    <div class="grow"><h2>${h(strandLabel(info))}${info.archived ? ' <span class="tag">archivé</span>' : ""}</h2>
-      <p class="small muted ellipsis">${h(info.description || "Ajoute une petite description : c'est tout le contexte du fil.")}</p>
+  return `<button class="btn sm icon ghost mobile-back" type="button" data-fils-mobile title="${tr`Les fils`}">${ico("threads", "sm")}</button>
+    <div class="grow"><h2>${h(strandLabel(info))}${info.archived ? ` <span class="tag">${tr`archivé`}</span>` : ""}</h2>
+      <p class="small muted ellipsis">${h(info.description || tr("Ajoute une petite description : c'est tout le contexte du fil."))}</p>
       ${note ? `<p class="small strand-note" role="status">${h(note)}</p>` : ""}</div>
-    <button class="btn icon ghost sm" type="button" data-cmd="renommer" title="Titre et description">${ico("pen", "sm")}</button>
-    <button class="btn icon ghost sm" type="button" data-cmd="${info.archived ? "desarchiver" : "archiver"}" title="${info.archived ? "Sortir le fil des archives" : "Archiver le fil"}">${ico("archive", "sm")}</button>`;
+    <button class="btn icon ghost sm" type="button" data-cmd="renommer" title="${tr`Titre et description`}">${ico("pen", "sm")}</button>
+    <button class="btn icon ghost sm" type="button" data-cmd="${info.archived ? "desarchiver" : "archiver"}" title="${info.archived ? tr("Sortir le fil des archives") : tr("Archiver le fil")}">${ico("archive", "sm")}</button>`;
 }

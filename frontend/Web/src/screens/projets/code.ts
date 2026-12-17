@@ -7,6 +7,7 @@
  * la modifier, y répondre. Les vues sont dans `views/code.ts` et `views/codehost.ts`, le calcul pur dans
  * `codeparts.ts`, le contenu des fichiers et des diffs dans `paint.ts` (par insertion de texte).
  */
+import { tr } from "../../lang/tr";
 import {
   fetchBlob, fetchBranch, fetchBranches, fetchChecks, fetchCode, fetchCommit, fetchCommitChecks, fetchCommits, fetchIssue, fetchIssues, fetchPull, fetchPullHost, fetchPulls, fetchTree,
   type Blob, type BranchDetail, type BranchList, type CodeSummary, type Commit, type CommitChecks, type CommitDetail, type CommitPage, type Diff, type DiffFile, type IssueDetail, type IssuePage,
@@ -150,19 +151,19 @@ function render(sheet: Sheet, rest: string[], host: TabHost): string {
   const ctx = host.ctx();
   const summary = host.read(summaries.get(String(id)));
   const s = summary.value;
-  if (!s) return waitingBlock(summary, "Impossible de lire le code de ce projet");
-  if (!s.has_repo) return empty("code", "Pas de dépôt", "Ce projet n'a pas encore de dépôt : ni fichiers, ni commits, ni pull requests.");
+  if (!s) return waitingBlock(summary, tr("Impossible de lire le code de ce projet"));
+  if (!s.has_repo) return empty("code", tr("Pas de dépôt"), tr("Ce projet n'a pas encore de dépôt : ni fichiers, ni commits, ni pull requests."));
   const place = codePlace(rest);
   const counts: Record<CodeTab, number | null> = { fichiers: null, commits: s.counts.commits, pulls: s.counts.pulls_open, branches: s.counts.branches, issues: s.counts.issues_open, ci: s.counts.checks_failed || null };
   const web = safeLink(s.remote.web);
-  const remote = !s.remote.has ? `<span class="p2-sync">${ico("info", "xs")}sans dépôt distant</span>`
-    : `${web ? `<a class="p2-remote" href="${h(web)}" target="_blank" rel="noopener noreferrer" title="Ouvrir le dépôt chez l'hôte">${ico("globe", "sm")}<span>${h(web.replace(/^https?:\/\//, ""))}</span></a>` : `<span class="p2-remote plain">${ico("globe", "sm")}<span>dépôt distant</span></span>`}
-      ${s.remote.synced_at ? `<span class="p2-sync">${ico(sheet.repo?.remote_ok === false ? "alert" : "check", "xs")}relu ${h(when(s.remote.synced_at, ctx.now))}</span>` : ""}`;
+  const remote = !s.remote.has ? `<span class="p2-sync">${ico("info", "xs")}${tr`sans dépôt distant`}</span>`
+    : `${web ? `<a class="p2-remote" href="${h(web)}" target="_blank" rel="noopener noreferrer" title="${tr`Ouvrir le dépôt chez l'hôte`}">${ico("globe", "sm")}<span>${h(web.replace(/^https?:\/\//, ""))}</span></a>` : `<span class="p2-remote plain">${ico("globe", "sm")}<span>${tr`dépôt distant`}</span></span>`}
+      ${s.remote.synced_at ? `<span class="p2-sync">${ico(sheet.repo?.remote_ok === false ? "alert" : "check", "xs")}${tr`relu ${h(when(s.remote.synced_at, ctx.now))}`}</span>` : ""}`;
   const bar = subbar(CODE_TABS.map(([t, label]): [string, string, number | null] => [sheetRoute(id, "code", t), label, counts[t]]), CODE_TABS.findIndex(([t]) => t === place.tab), remote);
   let inner: string;
   if (place.tab === "fichiers") {
     const lists = host.read(branchLists.get(String(id)));
-    inner = lists.value ? filesView(sheet, filesData(id, s, place.rest, lists.value.items.map((b) => b.name), host), ui, ctx) : waitingBlock(lists, "Impossible de lire ses branches");
+    inner = lists.value ? filesView(sheet, filesData(id, s, place.rest, lists.value.items.map((b) => b.name), host), ui, ctx) : waitingBlock(lists, tr("Impossible de lire ses branches"));
   } else if (place.tab === "commits") {
     const key = k(id, ui.commitsRef);
     const page = host.read(commitPages.get(key));
@@ -225,7 +226,7 @@ const pickBranch: Act = async (d, el, host) => {
     } else host.go(fileRoute(id, name));
   };
   const items: MenuItem[] = [
-    ...(forCommits ? [{ label: "Toutes les branches", icon: "p2-commit" as const, checked: !ui.commitsRef, action: () => pick("") }, "sep" as const] : []),
+    ...(forCommits ? [{ label: tr("Toutes les branches"), icon: "p2-commit" as const, checked: !ui.commitsRef, action: () => pick("") }, "sep" as const] : []),
     ...list.items.map((b) => ({ label: b.name, icon: "p2-branch" as const, checked: (forCommits ? ui.commitsRef : d.r) === b.name, action: () => pick(b.name) })),
   ];
   openMenu(el, items, { align: "left" });
@@ -252,7 +253,7 @@ const merge: Act = async (d, _el, host) => {
       return;
     }
     const facts = mergeFacts(detail);
-    const yes = await confirmHtml({ title: `Fusionner la pull request n° ${facts.number} ?`, bodyHtml: mergeConfirm(facts), ok: `Fusionner dans ${facts.base}`, icon: "p2-merge" });
+    const yes = await confirmHtml({ title: tr`Fusionner la pull request n° ${facts.number} ?`, bodyHtml: mergeConfirm(facts), ok: tr`Fusionner dans ${facts.base}`, icon: "p2-merge" });
     if (!yes) return;
     const sent = await host.send(project, mergeRequest(facts), where, () => invalidateCode());
     if (!sent) {
@@ -267,7 +268,7 @@ const merge: Act = async (d, _el, host) => {
 const acts: Record<string, Act> = {
   copy: async (d) => {
     const text = d.c ?? "";
-    toast((await copyText(text)) ? `Copié : ${text.length > 60 ? `${text.slice(0, 60)}…` : text}` : "La copie n'a pas abouti.", { ico: "copy" });
+    toast((await copyText(text)) ? tr`Copié : ${text.length > 60 ? `${text.slice(0, 60)}…` : text}` : tr("La copie n'a pas abouti."), { ico: "copy" });
   },
   codeFold: (d, _el, host) => {
     const key = `${d.r}|${d.c}`;
@@ -305,7 +306,7 @@ const acts: Record<string, Act> = {
       const next = await fetchCommits(id, ui.commitsRef, Math.floor((page.items.length + known.length) / page.size) + 1, page.size);
       const seen = new Set([...page.items, ...known].map((c) => c.sha));
       moreCommits.set(key, [...known, ...next.items.filter((c) => !seen.has(c.sha))]);
-      if (!next.items.length) toast("Il n'y a rien de plus.", { ico: "info" });
+      if (!next.items.length) toast(tr("Il n'y a rien de plus."), { ico: "info" });
       host.repaint();
     } catch (err) {
       refuse(host, "top", err);

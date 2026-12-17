@@ -4,6 +4,7 @@
  * `frontend/Web/maquette/ecrans/chat.js`, `.msg-map`). Rien n'y appelle le serveur d'itinéraires : un voyage s'y dessine
  * en reliant ses arrêts, un regard avec le tracé résumé qu'elle a gardé.
  */
+import { tr } from "../lang/tr";
 import type { MapInfo, Regard, Trip } from "../api/carte";
 import { h } from "../shell/dom";
 import { ico } from "../shell/icons";
@@ -44,9 +45,9 @@ export function tripMini(trip: Trip): MiniData {
   const stops = trip.days.reduce((a, d) => a + d.stops.length, 0);
   const hers = trip.days.reduce((a, d) => a + d.stops.filter((s) => s.by === "mika").length, 0);
   const line = straightLine(pins.map((p): LatLon => [p.lat, p.lon]));
-  const sub = [plural(trip.days.length, "jour"), plural(stops, "arrêt"), ...(hers ? [`${hers} de Mika`] : [])].join(" · ");
+  const sub = [plural(trip.days.length, tr("jour")), plural(stops, tr("arrêt")), ...(hers ? [tr`${hers} de Mika`] : [])].join(" · ");
   return {
-    title: `Voyage · ${trip.title || "sans titre"}`,
+    title: tr`Voyage · ${trip.title || tr("sans titre")}`,
     sub,
     href: noteRoute({ kind: "trip", ref: trip.id }),
     scene: { pins, lines: line ? [line] : [] },
@@ -92,7 +93,7 @@ function regardEventPins(regard: Regard): ScenePin[] {
 export function regardMini(seq: string, regard: Regard): MiniData {
   if (regard.kind === "look" && regard.what === "evenements") {
     const found = regard.events?.length ?? 0;
-    return { title: regard.title || "Ce que Mika a trouvé", sub: `Mika a cherché · ${plural(found, "événement")}`,
+    return { title: regard.title || tr("Ce que Mika a trouvé"), sub: tr`Mika a cherché · ${plural(found, tr("événement"))}`,
       href: regardHref(seq, regard), scene: { pins: regardEventPins(regard), lines: [] } };
   }
   const route = regard.kind === "look" && regard.what === "trajet";
@@ -102,21 +103,21 @@ export function regardMini(seq: string, regard: Regard): MiniData {
   const trip = r ? [km(r.distance_m), duration(r.duration_s)].filter(Boolean).join(" · ") : "";
   const how = r?.mode ? modeWords(r.mode) : "";
   let sub: string;
-  if (route) sub = ["Mika a calculé le trajet", [trip, how].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
-  else if (regard.kind === "look") sub = `Mika a cherché · ${plural(pins.length, "lieu", "lieux")}`;
-  else sub = ["Une carte de Mika", plural(pins.length, "lieu", "lieux"), ...(trip ? [trip] : [])].join(" · ");
-  return { title: regard.title || "Sa carte", sub, href: regardHref(seq, regard), scene: { pins, lines } };
+  if (route) sub = [tr("Mika a calculé le trajet"), [trip, how].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
+  else if (regard.kind === "look") sub = tr`Mika a cherché · ${plural(pins.length, tr("lieu"), tr("lieux"))}`;
+  else sub = [tr("Une carte de Mika"), plural(pins.length, tr("lieu"), tr("lieux")), ...(trip ? [trip] : [])].join(" · ");
+  return { title: regard.title || tr("Sa carte"), sub, href: regardHref(seq, regard), scene: { pins, lines } };
 }
 
 /** Avant d'être lue : le texte de la note, et ce qu'elle est. */
 export function pendingMini(note: MapNote): MiniData {
-  const sub = note.kind === "trip" ? "Un voyage préparé avec Mika" : note.kind === "map" ? "Une carte de Mika" : "Ce que Mika a cherché";
-  return { title: note.kind === "trip" ? `Voyage · ${note.text}` : note.text, sub, href: noteRoute(note), scene: { pins: [], lines: [] } };
+  const sub = note.kind === "trip" ? tr("Un voyage préparé avec Mika") : note.kind === "map" ? tr("Une carte de Mika") : tr("Ce que Mika a cherché");
+  return { title: note.kind === "trip" ? tr`Voyage · ${note.text}` : note.text, sub, href: noteRoute(note), scene: { pins: [], lines: [] } };
 }
 
 /** Plus là : le voyage supprimé, le regard oublié. */
 export function goneMini(note: MapNote): MiniData {
-  return { ...pendingMini(note), sub: note.kind === "trip" ? "Ce voyage n'existe plus." : "Ce qu'elle avait vu n'est plus là.", gone: true };
+  return { ...pendingMini(note), sub: note.kind === "trip" ? tr("Ce voyage n'existe plus.") : tr("Ce qu'elle avait vu n'est plus là."), gone: true };
 }
 
 /** La mention de la carte en texte (sans balise) : ce qu'une miniature écrit sous elle, sans lien. */
