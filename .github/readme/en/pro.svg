@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="378" height="158" viewBox="-4 -4 386 158" lang="en">
+<title>Pro mode · A thread for every task</title>
+<defs><linearGradient id="ink" x2=".28" y2="1"><stop stop-color="#A273D6"/><stop offset="1" stop-color="#6546AF"/></linearGradient>
+<clipPath id="frame"><rect width="378" height="150" rx="17"/></clipPath></defs>
+<g clip-path="url(#frame)">
+<path d="M0 0h378v150H0z" fill="#EEE4FC"/>
+<circle cx="370" cy="146" r="146" fill="#A273D6" opacity=".115"/>
+<circle cx="370" cy="146" r="126" fill="none" stroke="#A273D6" stroke-width="1" stroke-opacity=".23"/>
+<g fill="#522D71" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+<text x="22" y="51" font-size="29" font-weight="700" letter-spacing="-1">Pro mode</text>
+<text x="23" y="81" font-size="16" letter-spacing="-.15">A thread for every task</text></g>
+<path d="M24 115h31m-8-8 8 8-8 8" stroke="#522D71" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path fill="#6546AF" d="M245 24q1 8 7 9-6 1-7 9-1-8-7-9 6-1 7-9m-6 71q1 6 5 7-4 1-5 7-1-6-5-7 4-1 5-7m121-19q1 5 4 6-3 1-4 6-1-5-4-6 3-1 4-6"/>
+<g transform="rotate(-8 301 78)">
+<rect x="265" y="28" width="72" height="93" rx="8" fill="url(#ink)"/>
+<path d="M278 45h27m-27 12h43m-43 12h36m-36 12h25" stroke="#fffcff" stroke-width="4.5" stroke-linecap="round"/>
+<path d="M278 100h24" stroke="#ffd78d" stroke-width="5" stroke-linecap="round"/></g>
+<path d="M334 98l20 22" stroke="#472c6e" stroke-width="11" stroke-linecap="round"/>
+<circle cx="320" cy="83" r="23" fill="#fff8d8" stroke="#472c6e" stroke-width="6"/><path d="M306 83h27m-27 8h19" stroke="#d88a55" stroke-width="4" stroke-linecap="round"/>
+</g></svg>

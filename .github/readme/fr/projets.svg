@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="378" height="158" viewBox="-4 -4 386 158" lang="fr">
+<title>Projets · De l’idée à la livraison</title>
+<defs><linearGradient id="ink" x2=".28" y2="1"><stop stop-color="#609AF0"/><stop offset="1" stop-color="#4161BC"/></linearGradient>
+<clipPath id="frame"><rect width="378" height="150" rx="17"/></clipPath></defs>
+<g clip-path="url(#frame)">
+<path d="M0 0h378v150H0z" fill="#DBEDFF"/>
+<circle cx="370" cy="146" r="146" fill="#609AF0" opacity=".115"/>
+<circle cx="370" cy="146" r="126" fill="none" stroke="#609AF0" stroke-width="1" stroke-opacity=".23"/>
+<g fill="#1B416A" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+<text x="22" y="51" font-size="29" font-weight="700" letter-spacing="-1">Projets</text>
+<text x="23" y="81" font-size="16" letter-spacing="-.15">De l’idée à la livraison</text></g>
+<path d="M24 115h31m-8-8 8 8-8 8" stroke="#1B416A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path fill="#4161BC" d="M245 24q1 8 7 9-6 1-7 9-1-8-7-9 6-1 7-9m-6 71q1 6 5 7-4 1-5 7-1-6-5-7 4-1 5-7m121-19q1 5 4 6-3 1-4 6-1-5-4-6 3-1 4-6"/>
+<g transform="rotate(-7 305 80)">
+<rect x="250" y="39" width="105" height="84" rx="10" fill="#fafcff"/>
+<path d="M269 55v53m23-53v53m23-53v53m23-53v53" stroke="#dcebff" stroke-width="2"/>
+<path d="M266 62h26m-8 17h36m-7 17h23" stroke="url(#ink)" stroke-width="10" stroke-linecap="round"/>
+<path d="M292 62v17m28 0v17" stroke="#6089d9" stroke-width="2" fill="none"/></g>
+<circle cx="338" cy="41" r="18" fill="#264C87"/><path d="M329 41l6 6 11-13" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</g></svg>

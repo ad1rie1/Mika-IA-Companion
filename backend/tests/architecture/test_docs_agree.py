@@ -61,7 +61,8 @@ BASES = (ROOT, PACKAGE, PACKAGE / "app", PACKAGE / "inspector", PACKAGE / "inspe
          PACKAGE / "inspector" / "static", ROOT / "tests", REPO, WEB, WEB / "src")
 #: ce que la doc cite et que git ignore (des fichiers sous licence ou à soi, déposés à la main ; une sortie d'outil) :
 #: un clone ne l'a pas, la doc le nomme pour dire où le mettre
-UNVERSIONED = frozenset({"frontend/Android/app/src/main/assets/avatar/", "app/src/main/assets/avatar/",
+UNVERSIONED = frozenset({"backend/src/mika/inspector/static/dist/appearance/",
+                         "frontend/Android/app/src/main/assets/avatar/", "app/src/main/assets/avatar/",
                          "app/src/main/assets/avatar3d/", "avatar-lab/out/", "app/google-services.json"})
 #: une trame que le serveur lit et ignore toujours : l'identité vient de la session ou du jeton
 IGNORED = frozenset({"identify"})
@@ -346,13 +347,29 @@ def test_map_setup_matches_the_server():
     from mika.adapters.maps.config import REVIEWS_KEY_ENV, TOURISM_KEY_ENV
 
     guides = ROOT / "deploy" / "docs"
-    for path in (REPO / "README.md", ROOT / "README.md", ROOT / "deploy" / "README.md",
+    for path in (REPO / "demarrer.md", REPO / "getting-started.md", ROOT / "README.md", ROOT / "deploy" / "README.md",
                  guides / "cartes-tourisme-avis.md"):
         page = _text(path)
         assert TOURISM_KEY_ENV in page and REVIEWS_KEY_ENV in page, path
     loading = _text(guides / "cartes.md")
     for command in ("extraire", "polices", "lieux"):
         assert f"carte {command}" in loading
+
+
+@pytest.mark.parametrize(("home", "folder", "translation"), [
+    ("README.md", "decouvrir", "discover"),
+    ("README.en.md", "discover", "decouvrir"),
+])
+def test_showcase_links_to_paired_pages(home, folder, translation):
+    """Chaque carte ouvre une page grand public dont le sélecteur de langue permet un aller-retour."""
+    landing = _text(REPO / home)
+    pages = set((REPO / folder).glob("*.md"))
+    assert pages and {REPO / ref for ref in re.findall(rf'href="({folder}/[^"#]+[.]md)', landing)} == pages
+    for page in pages:
+        cross = re.findall(rf'href="[.][.]/{translation}/([^/"]+[.]md)"', _text(page))
+        assert len(cross) == 1, page
+        alternate = REPO / translation / cross[0]
+        assert f'href="../{folder}/{page.name}"' in _text(alternate), page
 
 
 def test_every_cited_path_exists():
@@ -373,7 +390,10 @@ PAGE, DECISION, INDEX, LINE = 20_000, 5_000, 32_000, 400
 def _pages() -> list[Path]:
     """Toute la doc qu'on lit par cartes et par fiches : les instructions du dépôt, la carte du moteur et ses fiches,
     les protocoles, la console, les décisions, la mise en service, le README et les fiches de chaque client."""
-    pages = [REPO / "CLAUDE.md", REPO / "README.md", ARCHITECTURE, ROOT / "README.md",
+    pages = [REPO / "CLAUDE.md", REPO / "README.md", REPO / "README.en.md",
+             REPO / "demarrer.md", REPO / "getting-started.md",
+             *(REPO / "decouvrir").glob("*.md"), *(REPO / "discover").glob("*.md"),
+             ARCHITECTURE, ROOT / "README.md",
              *(ROOT / "docs").rglob("*.md"), *(ROOT / "deploy").rglob("*.md"),
              *(REPO / ".claude" / "rules").glob("*.md")]
     for client in CLIENTS:

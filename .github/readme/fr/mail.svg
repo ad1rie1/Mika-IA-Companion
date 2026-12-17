@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="378" height="158" viewBox="-4 -4 386 158" lang="fr">
+<title>Mail · Tes réponses en brouillon</title>
+<defs><linearGradient id="ink" x2=".28" y2="1"><stop stop-color="#EF646E"/><stop offset="1" stop-color="#B82B55"/></linearGradient>
+<clipPath id="frame"><rect width="378" height="150" rx="17"/></clipPath></defs>
+<g clip-path="url(#frame)">
+<path d="M0 0h378v150H0z" fill="#FFE4E0"/>
+<circle cx="370" cy="146" r="146" fill="#EF646E" opacity=".115"/>
+<circle cx="370" cy="146" r="126" fill="none" stroke="#EF646E" stroke-width="1" stroke-opacity=".23"/>
+<g fill="#772638" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+<text x="22" y="51" font-size="29" font-weight="700" letter-spacing="-1">Mail</text>
+<text x="23" y="81" font-size="16" letter-spacing="-.15">Tes réponses en brouillon</text></g>
+<path d="M24 115h31m-8-8 8 8-8 8" stroke="#772638" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path fill="#B82B55" d="M245 24q1 8 7 9-6 1-7 9-1-8-7-9 6-1 7-9m-6 71q1 6 5 7-4 1-5 7-1-6-5-7 4-1 5-7m121-19q1 5 4 6-3 1-4 6-1-5-4-6 3-1 4-6"/>
+<g transform="rotate(-9 307 85)">
+<rect x="250" y="51" width="111" height="74" rx="10" fill="url(#ink)"/>
+<path d="M250 60l55 36 56-36" fill="#94304B"/>
+<rect x="262" y="28" width="86" height="70" rx="5" fill="#fffbf6"/>
+<path d="M273 43h38M273 52h60M273 61h51" stroke="#f4ac9f" stroke-width="4" stroke-linecap="round"/>
+<path d="M250 60l55 35 56-35v56q0 9-9 9h-93q-9 0-9-9z" fill="#ff827f"/>
+<path d="M253 122l45-33q8-5 15 0l44 33q-1 3-7 3h-90q-5 0-7-3" fill="url(#ink)"/>
+</g>
+<circle cx="345" cy="40" r="16" fill="#912451" stroke="#FFE4E0" stroke-width="3"/><path d="M338 40l5 5 9-10" stroke="white" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g></svg>

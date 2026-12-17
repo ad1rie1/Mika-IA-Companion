@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="378" height="158" viewBox="-4 -4 386 158" lang="en">
+<title>SSH bastion · Mika in your terminal</title>
+<defs><linearGradient id="ink" x2=".28" y2="1"><stop stop-color="#98F0DC"/><stop offset="1" stop-color="#4CBEBC"/></linearGradient>
+<clipPath id="frame"><rect width="378" height="150" rx="17"/></clipPath></defs>
+<g clip-path="url(#frame)">
+<path d="M0 0h378v150H0z" fill="#243952"/>
+<circle cx="370" cy="146" r="146" fill="#98F0DC" opacity=".115"/>
+<circle cx="370" cy="146" r="126" fill="none" stroke="#98F0DC" stroke-width="1" stroke-opacity=".23"/>
+<g fill="#E1FAFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+<text x="22" y="51" font-size="29" font-weight="700" letter-spacing="-1">SSH bastion</text>
+<text x="23" y="81" font-size="16" letter-spacing="-.15">Mika in your terminal</text></g>
+<path d="M24 115h31m-8-8 8 8-8 8" stroke="#E1FAFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path fill="#E1FAFF" d="M245 24q1 8 7 9-6 1-7 9-1-8-7-9 6-1 7-9m-6 71q1 6 5 7-4 1-5 7-1-6-5-7 4-1 5-7m121-19q1 5 4 6-3 1-4 6-1-5-4-6 3-1 4-6"/>
+<g transform="rotate(-7 305 80)">
+<rect x="248" y="37" width="111" height="84" rx="11" fill="#111E34" stroke="#6b8eb2" stroke-width="2"/>
+<path d="M249 57h109" stroke="#445a76" stroke-width="1.5"/>
+<path d="M261 48h.1m9 0h.1m9 0h.1" stroke="#97bcea" stroke-width="4.7" stroke-linecap="round"/>
+<path d="M268 75l10 9-10 9m18 0h12" stroke="#8affda" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M310 85h34" stroke="#4E6374" stroke-width="6" stroke-linecap="round"/>
+<path d="M310 85h28" stroke="#FFBE78" stroke-width="6" stroke-linecap="round"/></g>
+</g></svg>

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="378" height="158" viewBox="-4 -4 386 158" lang="fr">
+<title>Teams · Qui attend ta réponse ?</title>
+<defs><linearGradient id="ink" x2=".28" y2="1"><stop stop-color="#8186F9"/><stop offset="1" stop-color="#4B48B9"/></linearGradient>
+<clipPath id="frame"><rect width="378" height="150" rx="17"/></clipPath></defs>
+<g clip-path="url(#frame)">
+<path d="M0 0h378v150H0z" fill="#E5E8FF"/>
+<circle cx="370" cy="146" r="146" fill="#8186F9" opacity=".115"/>
+<circle cx="370" cy="146" r="126" fill="none" stroke="#8186F9" stroke-width="1" stroke-opacity=".23"/>
+<g fill="#383373" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+<text x="22" y="51" font-size="29" font-weight="700" letter-spacing="-1">Teams</text>
+<text x="23" y="81" font-size="16" letter-spacing="-.15">Qui attend ta réponse ?</text></g>
+<path d="M24 115h31m-8-8 8 8-8 8" stroke="#383373" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path fill="#4B48B9" d="M245 24q1 8 7 9-6 1-7 9-1-8-7-9 6-1 7-9m-6 71q1 6 5 7-4 1-5 7-1-6-5-7 4-1 5-7m121-19q1 5 4 6-3 1-4 6-1-5-4-6 3-1 4-6"/>
+<g transform="rotate(-7 289 67)">
+<path d="M265 33h58q16 0 16 16v22q0 16-16 16h-36l-20 13v-13h-2q-16 0-16-16V49q0-16 16-16" fill="url(#ink)"/>
+<path d="M267 52h49m-49 10h30" fill="none" stroke="#fdf9ff" stroke-width="4.3" stroke-linecap="round"/>
+</g>
+<g transform="rotate(6 324 91)">
+<path d="M303 70h40q15 0 15 15v17q0 14-14 14h-1v12l-18-12h-22q-15 0-15-15V85q0-15 15-15" fill="#fff"/>
+<path d="M309 94h.2M323 94h.2M337 94h.2" stroke="#6555D0" stroke-width="7" stroke-linecap="round"/></g>
+</g></svg>
