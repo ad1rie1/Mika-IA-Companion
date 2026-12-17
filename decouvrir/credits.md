@@ -1,4 +1,4 @@
-<p align="center"><a href="../README.md">← Mika</a>　·　<b>Français</b>　/　<a href="../discover/credits.md" lang="en">English</a></p>
+<p align="center"><a href="../README.fr.md">← Mika</a>　·　<b>Français</b>　/　<a href="../discover/credits.md" lang="en">English</a></p>
 
 # Crédits et licences
 
@@ -12,4 +12,4 @@ Le code de Mika est libre sous [licence MIT-0](../LICENSE). Les créations et bi
 
 Les conversations et les chiffres présentés illustrent des situations fictives. Les écrans de démonstration peuvent différer de la version installée.
 
-[Retour à Mika](../README.md)
+[Retour à Mika](../README.fr.md)

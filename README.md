@@ -1,91 +1,88 @@
-<p align="center"><b>Français</b>　/　<a href="README.en.md" lang="en">English</a></p>
+<p align="center"><a href="README.fr.md" lang="fr" title="Lire en français"><img src=".github/readme/drapeau-fr.svg" height="20" align="absmiddle" alt=""> Français</a></p>
 
 <p align="center">
-  <a href="decouvrir/mika.md"><img src=".github/readme/mika.svg" width="100%" alt="Mika te fait signe au bord du lac, au coucher du soleil. Fais connaissance avec elle."></a>
+  <a href="discover/mika.md"><img src=".github/readme/mika.svg" width="100%" alt="Mika waves from a lakeside at sunset. Meet Mika."></a>
 </p>
 
-<h1 align="center">Et si Mika t’écrivait en premier ?</h1>
+<h1 align="center">What if Mika texted you first?</h1>
 
 <p align="center">
-  Hier soir, tu as préparé ton entretien avec elle sur ton PC.<br>
-  Aujourd’hui, en sortant, tu regardes ton téléphone.
+  Last night, you practiced for a job interview with her on your laptop.<br>
+  Today, you walk out of the interview and check your phone.
 </p>
 
-<p align="center"><b>« Alors, ils t’ont posé la question qu’on avait préparée ? 👀 »</b></p>
+<p align="center"><b>“So… did they ask you the question we practiced? 👀”</b></p>
 
 <p align="center">
-  Mika est une <b>compagne IA en 3D</b>. Elle se souvient de ce qui compte pour toi,<br>
-  cultive ses propres centres d’intérêt et peut prendre de tes nouvelles.
+  Mika is a <b>3D AI companion</b>. She remembers what matters to you,<br>
+  develops interests of her own and can reach out to see how things went.
 </p>
 
 <p align="center">
-  <b><a href="decouvrir/mika.md">Rencontrer Mika</a></b> ·
-  <a href="#les-huit-espaces">En action</a> ·
-  <b><a href="demarrer.md">Installer Mika</a></b>
+  <b><a href="discover/mika.md">Meet Mika</a></b> ·
+  <a href="#see-mika-in-action">See Mika in action</a> ·
+  <b><a href="getting-started.md">Get started</a></b>
 </p>
 
-<a name="les-huit-espaces"></a>
+<a name="see-mika-in-action"></a>
 
-## Qu’est-ce qu’on fait ensemble ?
+## What will you do together?
 
-Le matin, tu lui demandes qui attend une réponse. Le soir, vous cherchez une halte sur la route des Alpes.
-Et si l’appli dont tu as besoin n’existe pas, **demande-lui de la créer**.
+Over breakfast, ask who’s waiting for a reply. After dinner, pick a stop on the way to the Alps.
+And if the app you need doesn’t exist yet, **ask Mika to build it**.
 
 <p align="center">
-  <a href="decouvrir/mail.md"><img width="364" src=".github/readme/fr/mail.svg" alt="Mail · Repérer la demande de Claire et préparer une réponse"></a>
-  <a href="decouvrir/teams.md"><img width="364" src=".github/readme/fr/teams.svg" alt="Teams · Retrouver qui attend tes chiffres pour jeudi"></a>
+  <a href="discover/mail.md"><img width="364" src=".github/readme/en/mail.svg" alt="Mail · Find the one thing Claire needs and draft a reply"></a>
+  <a href="discover/teams.md"><img width="364" src=".github/readme/en/teams.svg" alt="Teams · See who needs your numbers for Thursday"></a>
 </p>
 <p align="center">
-  <a href="decouvrir/carte.md"><img width="364" src=".github/readme/fr/carte.svg" alt="Carte · Ajouter une halte sur la route des Alpes"></a>
-  <a href="decouvrir/forge.md"><img width="364" src=".github/readme/fr/forge.svg" alt="Forge · Créer une appli pour suivre tes sorties de course à pied"></a>
+  <a href="discover/map.md"><img width="364" src=".github/readme/en/carte.svg" alt="Maps · Add a stop on the way to the Alps"></a>
+  <a href="discover/forge.md"><img width="364" src=".github/readme/en/forge.svg" alt="Forge · Build a running tracker that fits your routine"></a>
 </p>
 <p align="center">
-  <a href="decouvrir/pro.md"><img width="364" src=".github/readme/fr/pro.svg" alt="Mode Pro · Comprendre pourquoi un devis dépasse ton budget"></a>
-  <a href="decouvrir/projets.md"><img width="364" src=".github/readme/fr/projets.svg" alt="Projets · Suivre les étapes et valider le travail de Mika"></a>
+  <a href="discover/pro.md"><img width="364" src=".github/readme/en/pro.svg" alt="Pro mode · Find out why a quote came in over budget"></a>
+  <a href="discover/projects.md"><img width="364" src=".github/readme/en/projets.svg" alt="Projects · Track milestones and review Mika’s work"></a>
 </p>
 <p align="center">
-  <a href="decouvrir/bastion.md"><img width="364" src=".github/readme/fr/bastion.svg" alt="Bastion SSH · Examiner un disque presque plein avec Mika dans le terminal"></a>
-  <a href="decouvrir/coffre.md"><img width="364" src=".github/readme/fr/coffre.svg" alt="Coffre · Importer depuis KeePass et choisir les accès de Mika"></a>
+  <a href="discover/bastion.md"><img width="364" src=".github/readme/en/bastion.svg" alt="SSH bastion · Investigate a nearly full disk with Mika in your terminal"></a>
+  <a href="discover/vault.md"><img width="364" src=".github/readme/en/coffre.svg" alt="Vault · Import from KeePass and choose what Mika can access"></a>
 </p>
 
-## Tu le vois à sa tête
+## You can see it on her face
 
-Elle lève les yeux quand tu écris. Si elle cherche ses mots, sa main vient se poser sous son menton.
-Et le soir, même si tu as encore des choses à lui raconter, elle peut déjà bâiller.
+She looks up as you type. When she’s searching for the right words, she rests her chin on her hand.
+And late at night, she might start yawning while you’re still telling her about your day.
 
 <p align="center">
-  <a href="decouvrir/mika.md#son-humeur"><img src=".github/readme/mika-joyeuse.webp" width="19%" alt="Mika rit"></a>
-  <a href="decouvrir/mika.md#son-humeur"><img src=".github/readme/mika-pensive.webp" width="19%" alt="Mika réfléchit"></a>
-  <a href="decouvrir/mika.md#son-humeur"><img src=".github/readme/mika-surprise.webp" width="19%" alt="Mika est surprise"></a>
-  <a href="decouvrir/mika.md#son-humeur"><img src=".github/readme/mika-endormie.webp" width="19%" alt="Mika s’endort"></a>
+  <a href="discover/mika.md#her-mood"><img src=".github/readme/mika-joyeuse.webp" width="19%" alt="Mika laughing"></a>
+  <a href="discover/mika.md#her-mood"><img src=".github/readme/mika-pensive.webp" width="19%" alt="Mika thinking"></a>
+  <a href="discover/mika.md#her-mood"><img src=".github/readme/mika-surprise.webp" width="19%" alt="Mika looking surprised"></a>
+  <a href="discover/mika.md#her-mood"><img src=".github/readme/mika-endormie.webp" width="19%" alt="Mika falling asleep"></a>
 </p>
 
-<p align="center"><a href="decouvrir/mika.md#atelier-3d"><b>Découvrir l’atelier 3D et choisir son apparence →</b></a></p>
+<p align="center"><a href="discover/mika.md#3d-studio"><b>Explore the 3D studio and give Mika a new look →</b></a></p>
 
-<a name="-lessayer"></a>
+## Your server, your choices
 
-## Chez toi, à tes conditions
-
-Tu héberges Mika sur ton ordinateur ou ton serveur. Tu choisis son modèle d’IA, local ou en ligne,
-et les services que tu lui ouvres. Tu peux lui confier la rédaction de tes mails et garder le dernier mot sur chaque envoi.
+Host Mika on your computer or server. Pick a local or cloud AI model and choose which services to connect.
+You can let Mika draft your emails and still decide what gets sent.
 
 <p align="center">
-  <a href="decouvrir/mika.md"><picture>
+  <a href="discover/mika.md"><picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/chat-sombre.webp">
-    <img src=".github/readme/chat-clair.webp" width="900" alt="Dans le chat, Mika partage une carte et un programme de voyage. Sa réponse Teams attend ta relecture.">
+    <img src=".github/readme/chat-clair.webp" width="900" alt="In chat, Mika shares a map and an itinerary. A Teams reply is waiting for your review.">
   </picture></a>
-  <br><sub>Aperçu du chat avec des données de démonstration.</sub>
+  <br><sub>Chat preview with sample data, shown in French. Mika and her apps also <a href="getting-started.md#1-start-mika">speak English</a>.</sub>
 </p>
 
 <p align="center">
-  <b><a href="demarrer.md">Commencer sur le Web</a></b>　·　
-  <b><a href="demarrer.md#retrouver-mika-sur-android">Sur Android</a></b>
+  <b><a href="getting-started.md">Start on the web</a></b>　·　
+  <b><a href="getting-started.md#take-mika-with-you-on-android">Android setup</a></b>
 </p>
 
 ---
 
-<a name="configurer-la-carte"></a><a name="connecter-ses-services"></a>
 <p align="center"><sub>
-  Projet libre en développement · Web disponible · Android et extension Teams en test<br>
-  <a href="demarrer.md#connecter-ses-services">Connecter mes services</a> · <a href="demarrer.md#configurer-la-carte">Configurer la carte</a> · <a href="decouvrir/credits.md">Crédits et licences</a> · <a href="README.en.md">English</a>
+  Open source and in active development · Web available · Android and Teams extension in testing<br>
+  <a href="getting-started.md#connect-your-services">Connect your services</a> · <a href="getting-started.md#set-up-the-map">Set up the map</a> · <a href="discover/credits.md">Credits and licenses</a> · <a href="README.fr.md" lang="fr">Français</a>
 </sub></p>

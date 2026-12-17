@@ -357,8 +357,8 @@ def test_map_setup_matches_the_server():
 
 
 @pytest.mark.parametrize(("home", "folder", "translation"), [
-    ("README.md", "decouvrir", "discover"),
-    ("README.en.md", "discover", "decouvrir"),
+    ("README.fr.md", "decouvrir", "discover"),
+    ("README.md", "discover", "decouvrir"),
 ])
 def test_showcase_links_to_paired_pages(home, folder, translation):
     """Chaque carte ouvre une page grand public dont le sélecteur de langue permet un aller-retour."""
@@ -390,7 +390,7 @@ PAGE, DECISION, INDEX, LINE = 20_000, 5_000, 32_000, 400
 def _pages() -> list[Path]:
     """Toute la doc qu'on lit par cartes et par fiches : les instructions du dépôt, la carte du moteur et ses fiches,
     les protocoles, la console, les décisions, la mise en service, le README et les fiches de chaque client."""
-    pages = [REPO / "CLAUDE.md", REPO / "README.md", REPO / "README.en.md",
+    pages = [REPO / "CLAUDE.md", REPO / "README.md", REPO / "README.fr.md",
              REPO / "demarrer.md", REPO / "getting-started.md",
              *(REPO / "decouvrir").glob("*.md"), *(REPO / "discover").glob("*.md"),
              ARCHITECTURE, ROOT / "README.md",

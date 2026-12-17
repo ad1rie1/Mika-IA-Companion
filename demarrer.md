@@ -1,4 +1,4 @@
-<p align="center"><a href="README.md">← Mika</a>　·　<b>Français</b>　/　<a href="getting-started.md">English</a></p>
+<p align="center"><a href="README.fr.md">← Mika</a>　·　<b>Français</b>　/　<a href="getting-started.md">English</a></p>
 
 <p align="center"><img src=".github/readme/mika-joyeuse.webp" width="116" alt="Mika sourit"></p>
 
@@ -120,4 +120,4 @@ restreignent ces usages. OpenStreetMap et DATAtourisme fonctionnent sans cette c
 
 Pour contribuer au code, ouvre la [documentation du moteur](backend/ARCHITECTURE.md), du [Web](frontend/Web/README.md) ou d’[Android](frontend/Android/README.md).
 
-[← Retour à la présentation de Mika](README.md)
+[← Retour à la présentation de Mika](README.fr.md)

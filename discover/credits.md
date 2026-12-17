@@ -1,4 +1,4 @@
-<p align="center"><a href="../README.en.md">← Mika</a>　·　<a href="../decouvrir/credits.md" lang="fr">Français</a>　/　<b>English</b></p>
+<p align="center"><a href="../README.md">← Mika</a>　·　<a href="../decouvrir/credits.md" lang="fr">Français</a>　/　<b>English</b></p>
 
 # Credits and licenses
 
@@ -12,4 +12,4 @@ Mika’s code is open source under the [MIT-0 license](../LICENSE). Third-party 
 
 The sample conversations and figures illustrate fictional scenarios. The demo screens may differ from the version you install.
 
-[Back to Mika](../README.en.md)
+[Back to Mika](../README.md)

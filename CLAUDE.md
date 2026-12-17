@@ -35,6 +35,7 @@ En cas de désaccord entre une doc et le code, le code fait foi : corriger la do
 | `frontend/Android/` | L'app Android (Kotlin, Compose, paquet `fr.qwartz.mika`) : le chat, puis par un tiroir ce que fait le client web (ADR 0235), sur la même API par personne. Commencer par son `README.md` ; `maquette/` est la maquette validée. Côté serveur, voir les ADR 0062, 0067, 0077 et 0235. |
 | `frontend/ExtensionChromeTeams/` | Extension Chrome MV3 « Mika · Teams » (JS sans build). Elle lit ce que Teams web reçoit déjà et pose dans Teams ce que Mika a écrit (ADR 0069). Tests : `npm test`. |
 | `frontend/Assets/` | L'art des clients (ADR 0319) : les modèles VRM (`models/`, la VRM achetée n'est jamais versionnée), l'atelier d'animation et ses mouvements, la mocap, les scripts Blender des portraits. Commencer par son `README.md`. |
+| `README.md`, `discover/`, `getting-started.md` | La vitrine du dépôt, en anglais. Son pendant français, page pour page : `README.fr.md`, `decouvrir/`, `demarrer.md`. Les deux changent ensemble. |
 | `scripts/ai_pipeline/` | Des agents auditent le dépôt, ouvrent des issues et les corrigent en PR, sur `backend/` et les clients. |
 | `scripts/borne.sh` | La borne mémoire des commandes lourdes (voir plus bas). |
 | `output/` | Captures de travail (aperçus de la console). Non versionné. |

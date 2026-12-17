@@ -1,4 +1,4 @@
-<p align="center"><a href="../README.en.md">← Mika</a>　·　<a href="../decouvrir/bastion.md" lang="fr">Français</a>　/　<b>English</b></p>
+<p align="center"><a href="../README.md">← Mika</a>　·　<a href="../decouvrir/bastion.md" lang="fr">Français</a>　/　<b>English</b></p>
 
 <p align="center"><b>SSH bastion</b></p>
 

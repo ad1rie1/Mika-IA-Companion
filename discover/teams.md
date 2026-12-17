@@ -1,4 +1,4 @@
-<p align="center"><a href="../README.en.md">← Mika</a>　·　<a href="../decouvrir/teams.md" lang="fr">Français</a>　/　<b>English</b></p>
+<p align="center"><a href="../README.md">← Mika</a>　·　<a href="../decouvrir/teams.md" lang="fr">Français</a>　/　<b>English</b></p>
 
 <p align="center"><b>Teams</b></p>
 
@@ -16,7 +16,7 @@ Mika suggests a reply right there in the conversation.
 > I’ll check the numbers tomorrow morning and get back to you before noon.
 
 Can’t promise noon? Change the time in the draft. Or quote a different message and choose
-**Préremplir avec Mika** to draft a reply to that specific question.
+**Prefill with Mika** to draft a reply to that specific question.
 
 The Chrome extension is in testing. It uses your signed-in Teams web tab, and you pick the conversations Mika can access.
 

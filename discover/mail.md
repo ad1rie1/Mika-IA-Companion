@@ -1,11 +1,11 @@
-<p align="center"><a href="../README.en.md">← Mika</a>　·　<a href="../decouvrir/mail.md" lang="fr">Français</a>　/　<b>English</b></p>
+<p align="center"><a href="../README.md">← Mika</a>　·　<a href="../decouvrir/mail.md" lang="fr">Français</a>　/　<b>English</b></p>
 
 <p align="center"><b>Mail</b></p>
 
 # Do I have to redo the whole deck?
 
 You get out of a meeting with three inboxes to check and a client to call. Then you spot a note from Claire about Thursday’s slides.
-You open **Réponse attendue**, the view for messages that need a reply. Mika has picked out Claire’s request.
+You open **Reply expected**, the view for messages that need a reply. Mika has picked out Claire’s request.
 
 **She likes the outline. She just wants a budget figure on slide two.**
 

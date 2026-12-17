@@ -1,4 +1,4 @@
-<p align="center"><a href="../README.md">← Mika</a>　·　<b>Français</b>　/　<a href="../discover/mika.md" lang="en">English</a></p>
+<p align="center"><a href="../README.fr.md">← Mika</a>　·　<b>Français</b>　/　<a href="../discover/mika.md" lang="en">English</a></p>
 
 # « Ça m’a fait penser à toi. »
 

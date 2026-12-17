@@ -1,4 +1,4 @@
-<p align="center"><a href="README.en.md">← Mika</a>　·　<a href="demarrer.md">Français</a>　/　<b>English</b></p>
+<p align="center"><a href="README.md">← Mika</a>　·　<a href="demarrer.md">Français</a>　/　<b>English</b></p>
 
 <p align="center"><img src=".github/readme/mika-joyeuse.webp" width="116" alt="Mika smiling"></p>
 
@@ -9,7 +9,8 @@
 **Want to host Mika yourself?** Start with [the Linux setup](#install-mika-on-linux).
 The `localhost` links in this guide work on the computer running Mika.
 
-Mika’s interface and the detailed setup guides are in French. This page uses the labels you’ll see on screen.
+Mika, her web and Android apps and the Teams extension speak English or French. The admin console and the detailed setup
+guides are in French. This page uses the labels you’ll see on screen.
 
 ## Try a conversation
 
@@ -38,10 +39,14 @@ cd Mika-IA-Companion
 cd backend
 python3 -m venv .venv
 .venv/bin/pip install -e ".[llm,memory]"
+echo "MIKA_LANGUAGE=en" >> .env
 .venv/bin/python -m mika serve
 ```
 
 Leave this terminal open. Mika stores your data in `backend/data/v2`.
+
+`MIKA_LANGUAGE=en` makes Mika think, talk and show her apps in English. Without it, everything is in French. Set it before
+your first conversation. If you change it later, restart the server. Earlier messages and memories keep their language.
 
 ### 2. Create your account and choose a model
 
@@ -122,4 +127,4 @@ restrict these uses. OpenStreetMap and DATAtourisme work without a Google key.
 
 Developers can explore the [engine](backend/ARCHITECTURE.md), [web](frontend/Web/README.md) and [Android](frontend/Android/README.md) documentation in French.
 
-[← Back to Mika](README.en.md)
+[← Back to Mika](README.md)
