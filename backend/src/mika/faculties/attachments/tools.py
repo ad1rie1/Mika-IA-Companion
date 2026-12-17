@@ -44,9 +44,10 @@ from mika.faculties.attachments.tables import (
     subjects_of,
 )
 from mika.kernel.faculty import ToolResult
+from mika.kernel.figures import size_text
 from mika.kernel.frame import Audience, Frame
-from mika.kernel.inspect import size_fr
 from mika.kernel.text import pages
+from mika.kernel.translate import localized
 from mika.ports.bench import MAX_PLACED_BYTES
 from mika.ports.preprocess import Upload, cite, inert
 from mika.ports.shares import MAX_SHARE_BYTES
@@ -356,15 +357,15 @@ async def attachment_to_bench(args: ToBenchArgs, ctx: Any) -> Any:
     if data is None:
         return ToolResult(ok=False, content=phrase("attachments.tools.bench.gone"))
     if len(data) > MAX_PLACED_BYTES:
-        return ToolResult(ok=False, content=phrase("attachments.tools.bench.too_big", most=size_fr(MAX_PLACED_BYTES)))
+        return ToolResult(ok=False, content=phrase("attachments.tools.bench.too_big", most=size_text(MAX_PLACED_BYTES)))
     bench.touch(person, ctx.frame.now)
     try:
         # qui l'a envoyée (son adresse, la personne derrière) : l'oublier vide l'établi où elle a été posée
         rel = await bench.put(person, r.name, data,
                               subjects=(r.handle, *subjects_of(store, [r.id]).get(r.id, ())))
     except (OSError, ValueError) as exc:  # hors de l'établi, établi plein (``WorkshopFull`` est une ValueError)
-        return ToolResult(ok=False, content=phrase("attachments.tools.bench.refused", error=inert(str(exc), 300)))
-    placed = phrase("attachments.tools.bench.placed", path=inert(rel, 300), size=size_fr(len(data)))
+        return ToolResult(ok=False, content=phrase("attachments.tools.bench.refused", error=inert(localized(str(exc)), 300)))
+    placed = phrase("attachments.tools.bench.placed", path=inert(rel, 300), size=size_text(len(data)))
     note = bench_c.executable_note(r.name, data)
     return placed + ("\n" + note if note else "")
 

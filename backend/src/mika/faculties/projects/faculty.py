@@ -78,6 +78,7 @@ from mika.kernel.clock import DAY, HOUR, MINUTE
 from mika.kernel.events import Content, Draft, Payload
 from mika.kernel.faculty import Faculty
 from mika.kernel.forms import Knob
+from mika.kernel.language import COLON, quoted
 from mika.kernel.state import FrozenDict
 from mika.ports.workshop import (
     BASE_BRANCH,
@@ -3011,7 +3012,7 @@ def _resolved(s: ProjectsState, e, cx) -> ProjectsState:
         # refusé ici même : ce départ ne se repropose pas de lui-même (le redemander, ou le ticket qui change d'état)
         p = with_issue_move(p, replace(unsent, proposal=0, tries=MOVE_TRIES_MAX))
     # la note de qui refuse est gardée à part (l'oubli l'atteint) : seule celle d'un journal ancien est en clair
-    note = f" : « {e.data.legacy_note[:200]} »" if e.data.legacy_note else ""
+    note = f"{COLON}{quoted(e.data.legacy_note[:200])}" if e.data.legacy_note else ""
     if e.data.note is not None and e.data.note.ref:
         p = replace(p, refusals=(*p.refusals, (e.data.proposal, e.data.note.ref))[-EFFECTS_KEPT:])
     return with_project(s, _effect_line(p, f"#{e.data.proposal} {phrase('projects.effect.refused')}{note}"))
@@ -3034,7 +3035,7 @@ def _executed(s: ProjectsState, e, cx) -> ProjectsState:
         p = replace(p, network_out=result[:NETWORK_OUT_KEPT], network_out_at=e.at)
     if got[1] in (PUSH_CAPABILITY, PULL_CAPABILITY, PULL_REQUEST_CAPABILITY):
         p = replace(p, remote_at=e.at, remote_ok=e.data.ok,
-                    remote_line=f"{effect_words(got[1], '')} : {result[:400]}")
+                    remote_line=f"{effect_words(got[1], '')}{COLON}{result[:400]}")
     if got[1] == PULL_CAPABILITY and e.data.ok:
         # une récupération a abouti : la base a peut-être avancé — ``projects.pulls`` la relit dans l'atelier et pose
         # ce qu'il y trouve (``projects.base_seen``, ADR 0280) ; ce que la commande a rendu est un texte, rien ne

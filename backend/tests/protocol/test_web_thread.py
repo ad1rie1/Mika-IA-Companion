@@ -270,6 +270,6 @@ def test_the_android_app_names_her_sleep_with_the_console_words():
     body = re.search(r"fun sleepPhase\([^)]*\)[^{]*\{(.*?)\n    \}", ANDROID_LABELS.read_text(encoding="utf-8"), re.S)
     assert body is not None, "sleepPhase introuvable"
     phases = {"LIGHT": "light_sleep", "REM": "rem", "DEEP": "deep_sleep", "else": "awake"}
-    branches = re.findall(r'(?:SleepPhases\.(\w+)|(else))\s*->\s*"([^"]+)"', body.group(1))
+    branches = re.findall(r'(?:SleepPhases\.(\w+)|(else))\s*->\s*either\("([^"]+)", "[^"]+"\)', body.group(1))
     labels = {phases[named or other]: words for named, other, words in branches}
     assert labels == {str(phase): words for phase, words in body_inspect.SLEEP_FR.items()}

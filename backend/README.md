@@ -105,17 +105,19 @@ La commande `npm run dev` prépare aussi [l'atelier 3D](../frontend/Web/docs/app
 dans **Réglages › Personnage › Apparence**. Pour construire uniquement l'éditeur après `npm ci`,
 lance `npm run atelier` dans `frontend/Web/`.
 
-### Passer l'interface en anglais
+### Passer en anglais
 
-Le client web est en français par défaut. Pour l'anglais, ajoute cette ligne au fichier `.env` de `backend/`,
-relance le serveur, puis recharge la page. Rien n'est à reconstruire.
+Le moteur et les clients sont en français par défaut. Pour l'anglais, ajoute cette ligne au fichier `.env` de
+`backend/`, relance le serveur, puis recharge la page. Rien n'est à reconstruire.
 
 ```bash
 MIKA_LANGUAGE=en
 ```
 
-Les valeurs admises sont `fr` et `en`. Le choix vaut pour toute l'installation. La console, l'application Android et
-les textes que le serveur écrit (noms des outils, états, refus) restent en français (ADR 0380).
+Les valeurs admises sont `fr` et `en`. Le choix vaut pour toute l'installation : les écrans, les textes du serveur, et
+tout ce que le modèle lit, voix et persona comprises (ADR 0380, 0381). Il se pose de préférence avant la première
+conversation : ce qui est déjà écrit (ses souvenirs, ses messages) garde sa langue. La console et les journaux
+techniques restent en français.
 
 ## Services facultatifs
 

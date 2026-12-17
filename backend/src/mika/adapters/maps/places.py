@@ -42,6 +42,7 @@ from mika.adapters.maps.config import PlacesConfig
 from mika.adapters.maps.geo import M_PER_DEG, box_around, meters_between, widened_box
 from mika.adapters.maps.mvt import read_points
 from mika.adapters.maps.tiles import BROKEN, DIR_MAX_BYTES, read_directory
+from mika.adapters.maps.words import KIND, named, worded
 from mika.ports.maps import MapsUnavailable, OsmFacts, PlaceDetail, PlaceHit
 
 #: ce qu'une recherche lève quand l'index manque ou s'abîme : une personne (``app/domains/maps/api.py``) et le modèle (les outils
@@ -76,7 +77,7 @@ CATEGORIES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("villes", "Villes et lieux-dits", PLACE_KINDS),
 )
 TOWNS = "villes"
-LABELS: tuple[tuple[str, str], ...] = tuple((key, label) for key, label, _kinds in CATEGORIES)
+LABELS: tuple[tuple[str, str], ...] = tuple((key, worded(label)) for key, label, _kinds in CATEGORIES)
 #: la catégorie de chaque sorte du calque ``pois``
 POI_CATEGORY = {kind: key for key, _label, kinds in CATEGORIES if key != TOWNS for kind in kinds}
 #: chaque sorte en français
@@ -196,6 +197,12 @@ ALONG_PER_SEGMENT = 200
 ALONG_BOXES_MAX = 1_500
 #: ouest, sud, est, nord : partout
 WORLD = (-180.0, -90.0, 180.0, 90.0)
+
+
+def _kind_name(kind: str) -> str:
+    """La sorte d'un lieu, en mots ; une sorte qu'on ne connaît pas : sa clé, lisible."""
+    name = named(kind, KIND_FR, KIND)
+    return name[:1].upper() + name[1:]
 
 
 class BuildFailed(Exception):
@@ -628,7 +635,7 @@ def _hit(row: Sequence[Any], ask: _Ask, *, distance_m: float | None = None,
         state, text = hours.state_at(raw_hours, ask.at) if raw_hours else ("", "")
         more = {"osm": osm, "open_state": state, "open_text": text, "cuisine": osm_tags.cuisine_fr(cuisine),
                 "tags": osm_tags.features_named(int(features or 0))}
-    return PlaceHit(id=f"l{pid}", name=name, kind=kind, kind_fr=KIND_FR.get(kind, kind.replace("_", " ").capitalize()),
+    return PlaceHit(id=f"l{pid}", name=name, kind=kind, kind_fr=_kind_name(kind),
                     category=category, lat=lat, lon=lon, town=town,
                     distance_m=None if distance_m is None else round(distance_m),
                     along_m=None if along_m is None else round(along_m), **more)

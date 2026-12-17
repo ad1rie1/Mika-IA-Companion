@@ -100,6 +100,13 @@ GRANTS = (GRANT_CARD, GRANT_PROCEDURE, GRANT_THIRTY, GRANT_TRUST)
 
 # ── garder ──────────────────────────────────────────────────────────────────
 
+#: les fins de session que le serveur écrit lui-même (``Session.reason``) ; toute autre est le mot d'une personne, ou un
+#: code de refus
+ENDINGS = frozenset({
+    "terminal fermé", "fin du shell", "serveur arrêté", "compte déconnecté", "jeton révoqué", "machine supprimée",
+    "accès retiré", "réseau local refermé", "fermée par un opérateur", "fermée par son propriétaire", "plus tenue",
+})
+
 DAY_US = 24 * 3600 * 1_000_000
 #: les sessions et les commandes : un an ; les écrans : 90 jours (ADR 0334)
 SESSIONS_KEEP_US = 365 * DAY_US
@@ -974,7 +981,7 @@ class BastionTerminals(Protocol):
 
 
 __all__ = ["ADMIN", "ALONE", "ASK", "AUTH_FAILED", "BUSY", "CANCELLED", "CHANGED", "CHAT", "COMMAND_MAX",
-           "CONFIRMED", "CONNECT", "CUT", "DAY_US", "FAILED", "FILE_FAILED", "FORGOTTEN", "GONE", "GRANTS",
+           "CONFIRMED", "CONNECT", "CUT", "ENDINGS", "DAY_US", "FAILED", "FILE_FAILED", "FORGOTTEN", "GONE", "GRANTS",
            "GRANT_CARD", "GRANT_PROCEDURE", "GRANT_THIRTY", "GRANT_TRUST", "HER", "HOST_KEY_CHANGED",
            "HOST_KEY_STATES", "HOST_KEY_UNKNOWN", "HOST_KEY_WORDS", "HOST_MAX", "INVISIBLE", "KEY_MAX",
            "KEY_PATTERN", "KNOWS", "LEVELS", "LEVEL_RANK", "LEVEL_WORDS", "NAME_MAX", "NEEDS_CARD",

@@ -17,7 +17,7 @@ import {
 export function bootstrapClosed(err: unknown): boolean {
   if (err instanceof LoginRefusedError && err.status === BOOTSTRAP_CLOSED) return true;
   const message = err instanceof Error ? err.message : String(err ?? "");
-  return /existe d[ée]j[àa]/i.test(message);
+  return /existe d[ée]j[àa]|already exists/i.test(message);
 }
 
 // Full-screen auth gate. Resolves once the user is authenticated, so the app

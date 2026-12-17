@@ -16,6 +16,7 @@ import asyncio
 import json
 import logging
 import math
+from collections.abc import Callable
 from typing import Any
 
 from starlette.websockets import WebSocket, WebSocketDisconnect
@@ -42,8 +43,11 @@ class ChatSession:
 
     def __init__(self, websocket: WebSocket, port: MindPort, hub: Hub, account: Account | None,
                  preprocess: Preprocessor | None = None, *, accounts: Accounts | None = None,
-                 session_key: str | None = None, channel: str = privacy.WEB, here: bool = True) -> None:
+                 session_key: str | None = None, channel: str = privacy.WEB, here: bool = True,
+                 render: Callable[[Any], Any] | None = None) -> None:
         self.ws = websocket
+        #: les mots du serveur dans la langue des interfaces (ADR 0381) ; ``None`` : tels quels
+        self.render = render
         self.port = port
         self.preprocess = preprocess
         self.hub = hub
@@ -72,7 +76,7 @@ class ChatSession:
 
     async def send(self, frame: dict[str, Any]) -> None:
         async with self._lock:
-            await self.ws.send_json(frame)
+            await self.ws.send_json(self.render(frame) if self.render is not None else frame)
 
     async def close(self, code: int) -> None:
         """Fermée par le serveur (session révoquée) : le client lit 4401 et ne réessaie pas."""

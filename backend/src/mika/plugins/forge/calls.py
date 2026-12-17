@@ -46,9 +46,11 @@ from mika.kernel.events import Content
 from mika.kernel.faculty import ToolResult, Zone
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard, Superseded, floor
+from mika.kernel.language import quoted
 from mika.kernel.operate import Preview
 from mika.kernel.prompt import SectionBody
 from mika.kernel.state import FrozenDict
+from mika.kernel.translate import localized
 from mika.plugins.forge import (
     FORGE,
     App,
@@ -139,7 +141,7 @@ def preview(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Preview:
     shown = json.dumps(args.get("args") or {}, ensure_ascii=False, indent=1, sort_keys=True)
     text = phrase("forge.calls.preview", app=app.title if app is not None else name,
                   version=app.version if app is not None else "?", tool=str(args.get("tool") or ""),
-                  keep=KEEP_WORDS.get(str(args.get("keep") or ""), "—"), args=shown)
+                  keep=localized(KEEP_WORDS.get(str(args.get("keep") or ""), "—")), args=shown)
     info = port.info(name) if port is not None else None
     blocked = ""
     if app is None or info is None:
@@ -163,7 +165,7 @@ async def call(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]) 
     info = port.info(name) if port is not None else None
     if frame is None or app is None or info is None or info.fingerprint != args.get("fingerprint") \
             or app.held or not app.enabled or app.broken:
-        return False, "refusé : l'app a changé ou s'est arrêtée depuis l'accord"
+        return False, localized("refusé : l'app a changé ou s'est arrêtée depuis l'accord")
     function = str(args.get("function") or "")
     # pour qui elle tourne : qui l'a demandé, en tête-à-tête (le coffre ne lui sert que ce qu'il a, ADR 0329) ;
     # personne pour un travail (un projet, un but)
@@ -364,7 +366,7 @@ def _owed(s: ForgeState, frame: Frame) -> list[Candidate]:
             continue
         address = _address(frame, r)
         app = s.apps.get(r.app)
-        brief = _brief(r.status, f"« {inert(app.title if app is not None else r.app, 60)} »")
+        brief = _brief(r.status, quoted(inert(app.title if app is not None else r.app, 60)))
         out.append(Candidate(Kind.INITIATIVE, address, c.ANSWERED_REASON, EVIDENCE,
                              resources=frozenset({floor(address)}), guards=(_still_untold(r.proposal),),
                              args=FrozenDict({"brief:forge": brief, "subject": f"forge-call:{r.proposal}"})))

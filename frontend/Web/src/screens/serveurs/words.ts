@@ -281,7 +281,7 @@ export interface Mark {
 }
 
 /** Ce que dit un repère (`adapters/ssh/recorder.py` : « commande repérée : … », « Mika (rebond) : … », « injection
- *  de … »). */
+ *  de … », « Mika (tapé) : … ») : écrit en français dans l'enregistrement, quelle que soit la langue. */
 export function markOf(t: number, data: string): Mark {
   const spotted = /^commande repérée : ([\s\S]*)$/.exec(data);
   if (spotted) return { t, kind: "c", text: spotted[1] };
@@ -289,6 +289,9 @@ export function markOf(t: number, data: string): Mark {
   if (injected) return { t, kind: "i", text: injected[1] };
   const rebound = /^(?:[^:]*\(rebond\)|rebond) : ([\s\S]*)$/.exec(data);
   if (rebound) return { t, kind: "k", text: rebound[1] };
+  // une commande qu'elle a tapée dans le terminal d'une personne (ADR 0343)
+  const typed = /^(?:([^:]*) \(tapé\)|tapé) : ([\s\S]*)$/.exec(data);
+  if (typed) return { t, kind: "x", text: typed[1] ? tr`${typed[1]} (tapé) : ${typed[2]}` : tr`tapé : ${typed[2]}` };
   return { t, kind: "x", text: data };
 }
 

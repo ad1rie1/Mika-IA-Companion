@@ -12,6 +12,7 @@ import math
 import re
 from collections.abc import Sequence
 
+from mika.kernel.language import either
 from mika.ports.maps import (
     ROUTE_POINTS_MAX,
     MapsPort,
@@ -141,7 +142,7 @@ def km_text(meters: float) -> str:
     if meters < 1_000:
         return f"{round(meters / 10) * 10:.0f} m"
     km = meters / 1_000
-    return f"{km:.1f} km".replace(".", ",") if km < 10 else f"{km:.0f} km"
+    return f"{km:.1f} km".replace(".", either(",", ".")) if km < 10 else f"{km:.0f} km"
 
 
 def duration_text(seconds: float) -> str:
@@ -150,4 +151,4 @@ def duration_text(seconds: float) -> str:
     if minutes < 60:
         return f"{minutes} min"
     hours, rest = divmod(minutes, 60)
-    return f"{hours} h {rest:02d}" if rest else f"{hours} h"
+    return f"{hours} h {rest:02d}{either('', ' min')}" if rest else f"{hours} h"

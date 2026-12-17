@@ -14,6 +14,7 @@ from typing import Any
 
 from mika.app.domains.domain import AccountsPart
 from mika.app.domains.teams import api as teams_me
+from mika.kernel.translate import localized
 from mika.ports.teams import AccountInfo
 from mika.vocab.access import TEAMS
 
@@ -30,4 +31,4 @@ def configured(settings: Any) -> dict[str, Any]:
 
 ACCOUNTS = AccountsPart(TEAMS, kind="teams", family="teams", held=teams_me.accounts, owned=teams_me.owned,
                         shown=shown, configured=configured, audit="moi.compte_teams", subject_kind="compte_teams",
-                        yours="ton compte", tab="teams", label="Teams", noun="compte", badges=("état",))
+                        yours=localized("ton compte"), tab="teams", label="Teams", noun="compte", badges=("état",))

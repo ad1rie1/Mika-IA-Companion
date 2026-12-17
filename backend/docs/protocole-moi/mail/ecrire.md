@@ -68,7 +68,7 @@ ajoute (§ 1).
 
 - **`prefill`** : `ref`, `instruction?`. Elle s'y met tout de suite, même endormie, et écrit une réponse dans ses
   brouillons → `{"asked": true, "draft": ""}` ; un brouillon qui attend déjà : `{"draft": "<id>"}` ; une demande en
-  cours : `asked` vrai. Où elle en est : `work`. Demande `preparer`.
+  cours : `asked` et `already` vrais. Où elle en est : `work`. Demande `preparer`.
 - Jamais pour un mail parti de ta boîte (`sent`, même revenu en copie) : 409, on y répond soi-même.
 - **`draft/send`** : `id`, `seen` (le `digest` de son aperçu) : l'envoyer tel qu'il a été lu. Un `[À COMPLÉTER` le
   bloque.

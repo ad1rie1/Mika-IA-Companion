@@ -23,6 +23,7 @@ from mika.faculties.expression.faculty import EXPRESSION, MURMURS_KEPT, Expressi
 from mika.kernel.codec import h64
 from mika.kernel.episode import Prelude
 from mika.kernel.frame import Frame
+from mika.kernel.language import quoted
 from mika.kernel.state import FrozenDict
 from mika.vocab import affect as A
 from mika.vocab.days import when_fr
@@ -118,7 +119,7 @@ def murmur(frame: Frame, req: Any) -> Prelude | None:
     firm = bool((agency_c.OWED | agency_c.INFORMS) & reasons)
     adrift = not firm and _draw("sans suite", trigger, target, frame.seq) < p.murmur_adrift
     known = frame.get(identity_c.IDENTITY(target)).name
-    name = f"« {known} »" if known else phrase("expression.person.unnamed")
+    name = quoted(known) if known else phrase("expression.person.unnamed")
     reason = why_fr(frame, req, target, name)
     now = frame.local()
     scene = phrase("expression.murmur.scene", hour=now.hour, minute=f"{now.minute:02d}", mood=_mood(frame))

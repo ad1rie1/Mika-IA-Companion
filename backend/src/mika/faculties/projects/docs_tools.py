@@ -33,8 +33,8 @@ from mika.faculties.projects.prompt import episode_project
 from mika.faculties.projects.strands import WORKING, holds
 from mika.faculties.projects.tool_common import gone_reply, running_project
 from mika.kernel.faculty import ToolResult
+from mika.kernel.figures import counted
 from mika.kernel.frame import Frame
-from mika.kernel.inspect import plural
 from mika.kernel.prompt import SectionBody, Zone, cited
 from mika.vocab.days import ago_words
 from mika.vocab.phrasebook import phrase
@@ -88,12 +88,14 @@ def _who(page: docs.Page | docs.Version) -> str:
 
 #: ce qu'on montre, au plus, du titre d'une page dans une liste
 TITLE_SHOWN = 120
+#: rien d'un titre ne ferme les guillemets qui l'entourent
+_QUOTES = str.maketrans("«»“”", "‹›‘’")
 
 
 def _title(page: docs.Page) -> str:
     """Le titre d'une page, cité (ADR 0292) : c'est le texte de qui l'a écrite — une personne, un outil par MCP —,
     pas un mot du moteur. Sur une ligne, borné, sans rien qui ferme ses guillemets ni imite une section."""
-    raw = " ".join((page.title or page.path).split()).replace("«", "‹").replace("»", "›")
+    raw = " ".join((page.title or page.path).split()).translate(_QUOTES)
     return cited(raw, TITLE_SHOWN, note=False).removeprefix("> ") if raw else page.path
 
 
@@ -295,7 +297,7 @@ async def doc_remove(args: RemoveArgs, ctx: Any) -> Any:
         # une personne l'a écrite au même instant : sa version reste, ce retrait n'a rien emporté
         return _no(phrase("projects.tools.docs.remove.moved", path=path, version=still.version))
     return phrase("projects.tools.docs.remove.done", path=path,
-                  versions=plural(len(kept), "version", "versions"))
+                  versions=counted(len(kept), *[("version", "versions")] * 2))
 
 
 # ── La section du prompt ──────────────────────────────────────────────────

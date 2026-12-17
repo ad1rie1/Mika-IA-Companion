@@ -61,6 +61,7 @@ from mika.kernel.faculty import Faculty, Zone
 from mika.kernel.forms import Knob
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard
+from mika.kernel.language import quoted
 from mika.kernel.state import FrozenDict
 from mika.vocab import affect as A
 from mika.vocab.days import when_fr
@@ -587,7 +588,7 @@ def _crossed(s: AgencyState, frame: Frame, enrich: Mapping[str, Any]) -> str | N
 
 def _name(frame: Frame, person: str) -> str:
     name = identity_c.person_name(frame, person)
-    return f"« {name} »" if name else phrase("expression.person.unnamed")
+    return quoted(name) if name else phrase("expression.person.unnamed")
 
 
 def _checking_in(frame: Frame, target: str, reasons: Any) -> bool:

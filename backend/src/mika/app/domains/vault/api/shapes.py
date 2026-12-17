@@ -15,6 +15,7 @@ from typing import Any
 from mika.app.domains.vault.reach import CARD, can_edit, card_ref, me_key, person_name
 from mika.app.me.api import Call
 from mika.app.me.common import millis
+from mika.kernel.words import words
 from mika.ports.vault import (
     APP_PREFIX,
     CARD_DROPPED,
@@ -128,7 +129,7 @@ def line_json(call: Call, line: HistoryLine) -> dict[str, Any]:
                            "group": history_group(line.who, line.action), "about": ""}
     if line.action in (SHARED, UNSHARED, CARD_GIVEN, CARD_DROPPED) and line.detail:
         head = line.detail.split()[0]
-        out["about"] = FORGOTTEN_SAID if head == FORGOTTEN else person_name(call, head)
+        out["about"] = words(FORGOTTEN_SAID) if head == FORGOTTEN else person_name(call, head)
     return out
 
 

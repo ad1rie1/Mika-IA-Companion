@@ -97,7 +97,8 @@ Si tu en as besoin, crée-le avec `sudoedit /etc/mika/mika.env`, puis applique
 # Si tu la mets ici, sauvegarde-la à part : sans elle, les secrets sont perdus.
 #MIKA_SECRET_KEY=...
 
-# La langue des écrans du client web : fr (par défaut) ou en (ADR 0380).
+# La langue de l'installation, des écrans à ce que le modèle lit : fr (par défaut) ou en (ADR 0380, 0381).
+# Ce qui est déjà écrit garde sa langue ; la console reste en français.
 #MIKA_LANGUAGE=en
 ```
 

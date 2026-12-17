@@ -6,7 +6,7 @@
  * Écarts à la maquette, voulus par les ADR : la session ouverte d'une autre personne se relit jusqu'à sa dernière
  * minute enregistrée (pas « une fois fermée ») ; une commande sensible n'a jamais « Accorder 30 min ».
  */
-import { labelled, many, tr } from "../../lang/tr";
+import { labelled, many, tr, trc } from "../../lang/tr";
 import type {
   Accord,
   Command,
@@ -589,7 +589,7 @@ export function accessMarkup(m: MachineDetail, now: number): string {
     : `<p class="small muted">${tr`Personne d'autre que toi.`}</p>`}
       <p class="small muted">${tr`Se connecter : ouvrir un terminal sur le compte partagé, sans jamais voir son secret. Administrer : en plus, régler ses comptes et ses procédures ; son adresse, ses routes et sa clé d'hôte restent à toi.`}</p></section>`
     : `<section class="sv-acc-sec"><h3 class="sv-h3">${tr`Partage`}</h3>
-      <ul class="cf-people"><li>${whoAvatar(m.owner, "sm")}<span class="grow"><b>${h(whoName(m.owner, true))}</b><small>${tr`propriétaire · te la partage`}</small></span><span class="tag accent">${m.access === "administrer" ? tr("Administrer") : tr("Se connecter")}</span></li></ul>
+      <ul class="cf-people"><li>${whoAvatar(m.owner, "sm")}<span class="grow"><b>${h(whoName(m.owner, true))}</b><small>${tr`propriétaire · te la partage`}</small></span><span class="tag accent">${m.access === "administrer" ? tr("Administrer") : trc("machine", "Se connecter")}</span></li></ul>
       <p class="small muted">${m.access === "administrer" ? tr("Tu t'y connectes et tu la règles (comptes, procédures) ; son adresse, ses routes, sa clé d'hôte et les sessions des autres restent à ") + h(ownerShort) + "." : tr("Tu t'y connectes sans jamais voir le secret du compte ; tes sessions s'enregistrent, et ") + h(ownerShort) + tr(" peut les relire.")}</p>
       ${m.my_share ? `<div><button class="btn sm ghost danger" type="button" data-sv-quit="${m.my_share}">${ico("x", "sm")}${tr`Ne plus la recevoir`}</button></div>` : ""}</section>`;
   return `<div class="sv-body sv-acces"><div class="sv-acc-col">${accounts}${routes}${hostKey}</div><div class="sv-acc-col">${mika}${shares}</div></div>`;

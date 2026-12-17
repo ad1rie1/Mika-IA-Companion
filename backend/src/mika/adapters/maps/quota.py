@@ -39,6 +39,8 @@ from pathlib import Path
 from mika.adapters.maps.config import MAPS_DIR
 from mika.adapters.maps.hours import PARIS
 from mika.adapters.maps.pace import Pace
+from mika.kernel.language import either
+from mika.kernel.translate import localized
 from mika.ports.maps import MapsUnavailable
 
 QUOTAS_FILE = f"{MAPS_DIR}/quotas.db"
@@ -244,10 +246,11 @@ def when_fr(until: datetime, now: datetime) -> str:
     """« à 14:05 », « demain à 09:12 », « le 1er décembre » : quand une borne revient, vu de maintenant (Paris)."""
     local, today = until.astimezone(PARIS), now.astimezone(PARIS).date()
     if local.date() == today:
-        return f"à {local:%H:%M}"
+        return f"{either('à', 'at')} {local:%H:%M}"
     if local.date() == today + timedelta(days=1):
-        return f"demain à {local:%H:%M}"
-    return f"le {'1er' if local.day == 1 else local.day} {MONTHS_FR[local.month - 1]}"
+        return f"{either('demain à', 'tomorrow at')} {local:%H:%M}"
+    month = MONTHS_FR[local.month - 1]
+    return either(f"le {'1er' if local.day == 1 else local.day} {month}", f"on {local.day} {month}")
 
 
 class Limiter:
@@ -278,7 +281,7 @@ class Limiter:
         part = "la part de fond du quota" if background and reserve else "le quota"
         held = self.store.backoff(self.service)
         if held > now:
-            return f"{self.label} a demandé d'attendre", held, WAIT
+            return localized(f"{self.label} a demandé d'attendre"), held, WAIT
         for name, span, limit in ((HOUR, HOUR_S, lim.per_hour), (DAY, DAY_S, lim.per_day)):
             if limit is None:
                 continue
@@ -286,12 +289,13 @@ class Limiter:
             calls = self.store.calls_since(self.service, now - span)
             if len(calls) >= cap:
                 until = calls[len(calls) - cap] + span if cap else now + span
-                return f"{part} de l'{name} de {self.label} est atteint" if name == HOUR else \
-                    f"{part} du {name} de {self.label} est atteint", until + 0.5, name
+                said = f"{part} de l'heure de {self.label} est atteint" if name == HOUR else \
+                    f"{part} du jour de {self.label} est atteint"
+                return localized(said), until + 0.5, name
         if lim.per_month is not None:
             cap = self._cap(lim.per_month, reserve, background)
             if self.store.month_used(self.service, _month_of(now, self.month_zone)) + cost > cap:
-                return f"{part} du mois de {self.label} est atteint", \
+                return localized(f"{part} du mois de {self.label} est atteint"), \
                     _next_month(now, self.month_zone).timestamp(), MONTH
         return None
 

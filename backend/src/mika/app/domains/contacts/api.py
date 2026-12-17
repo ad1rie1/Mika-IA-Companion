@@ -52,6 +52,8 @@ from mika.contracts import memory as memory_c
 from mika.contracts import social as social_c
 from mika.contracts import transcript as transcript_c
 from mika.faculties.social.inspect import RELATION_FR, RELATION_STATUS_FR
+from mika.kernel.translate import localized
+from mika.kernel.words import theirs, words
 from mika.plugins import email as email_p
 from mika.plugins import teams as teams_p
 from mika.plugins.contacts.inspect import APP_WORDS, KIND, KIND_TITLES, contact_key
@@ -205,7 +207,7 @@ def sources(places: Sequence[tuple[str, str, int]], apps: Sequence[tuple[str, in
     if teams:
         out.append({"source": TEAMS, "label": SOURCE_LABELS[TEAMS], "count": sum(teams)})
     boxes = sorted(((a, n) for s, a, n in places if s == MAIL), key=lambda an: (-an[1], an[0]))
-    out += [{"source": MAIL, "account": a, "label": labels.get((MAIL, a), a), "count": n} for a, n in boxes]
+    out += [{"source": MAIL, "account": a, "label": theirs(labels.get((MAIL, a), a)), "count": n} for a, n in boxes]
     phone = [n for s, _a, n in places if s == PHONE_SOURCE]
     if phone:
         if apps:
@@ -270,13 +272,13 @@ def _where(r: Reach, person: str, kind: str, source: str, account: str, count: i
     """D'où elle tient un identifiant, en mots : Teams (son profil, pour l'e-mail ou le numéro qu'il dit), une boîte
     par son nom, ton téléphone, ce que tu lui as raconté."""
     if source == TEAMS:
-        return "son profil Teams" if kind in (EMAIL, PHONE) and not count else "Teams"
+        return localized("son profil Teams") if kind in (EMAIL, PHONE) and not count else "Teams"
     if source == MAIL:
         return r.accounts.label.get((MAIL, account), account)
     if source == PHONE_SOURCE:
-        return "ton téléphone"
+        return localized("ton téléphone")
     if source == TOLD:
-        return "ce qu'elle a appris d'elle-même" if account == SELF else "raconté par toi"
+        return localized("ce qu'elle a appris d'elle-même" if account == SELF else "raconté par toi")
     return source
 
 
@@ -288,7 +290,7 @@ def identifiers_json(sheet: ContactSheet, r: Reach, person: str) -> list[dict[st
     for i in sheet.identifiers:
         if i.kind == TOLD_NAME:
             continue
-        where = list(dict.fromkeys(_where(r, person, i.kind, x.source, x.account, x.count) for x in i.sightings))
+        where = [words(x) for x in dict.fromkeys(_where(r, person, i.kind, x.source, x.account, x.count) for x in i.sightings)]
         if i.kind == PHONE_APP:
             word = APP_WORDS.get(app_family(i.value), "")
             named = next((x.name for x in i.sightings if x.name and x.name != i.value), "")
@@ -315,7 +317,7 @@ def notes_json(port: Any, sheet: ContactSheet, r: Reach) -> list[dict[str, Any]]
     if sheet.kind == ORG:
         return []
     return [{"kind": "note", "id": n.id, "sort": n.kind, "label": "", "value": n.text,
-             "confidence": round(n.confidence, 2), "from": note_from(r, n.source, n.account), "place": n.place,
+             "confidence": round(n.confidence, 2), "from": words(note_from(r, n.source, n.account)), "place": n.place,
              "at": millis(n.said_at or n.at), "forget": (n.source, n.account) in r.mine}
             for n in port.notes(sheet.id, visible=r.visible)]
 
@@ -325,16 +327,16 @@ def facts_json(call: Call, port: Any, sheet: ContactSheet, r: Reach) -> list[dic
     (son adresse, ou ce que dit son profil) —, puis ce qu'elle a tiré de ses derniers messages (``notes_json``)."""
     out: list[dict[str, Any]] = []
     if sheet.title:
-        out.append({"kind": "title", "label": "Poste", "value": sheet.title, "from": "son profil Teams"})
+        out.append({"kind": "title", "label": "Poste", "value": sheet.title, "from": words("son profil Teams")})
     if sheet.department:
-        out.append({"kind": "department", "label": "Service", "value": sheet.department, "from": "son profil Teams"})
+        out.append({"kind": "department", "label": "Service", "value": sheet.department, "from": words("son profil Teams")})
     if sheet.org is not None:
         org = port.sheet(sheet.org.id, visible=r.visible)
         domains = {i.value for i in org.identifiers if i.kind == "domain"} if org is not None else set()
         mails = {i.value.rpartition("@")[2] for i in sheet.identifiers if i.kind == EMAIL}
         by_address = any(m == d or m.endswith("." + d) for m in mails for d in domains)
         out.append({"kind": "organisation", "label": "Organisation", "value": sheet.org.name, "id": sheet.org.id,
-                    "from": "son adresse e-mail" if by_address else "son profil Teams"})
+                    "from": words("son adresse e-mail" if by_address else "son profil Teams")})
     return out + notes_json(port, sheet, r)
 
 
@@ -441,14 +443,14 @@ def ties_json(call: Call, port: Any, r: Reach, sheet: ContactSheet, mine: Sequen
         if ends[end] is None:
             continue
         who = {**ends[end], "kind": rel.kind, "label": RELATION_FR.get(rel.kind, rel.kind),
-               "status": rel.status, "state": RELATION_STATUS_FR.get(rel.status, "")}
+               "status": rel.status, "state": words(RELATION_STATUS_FR.get(rel.status, ""))}
         if who not in people.setdefault(int(item), []):
             people[int(item)].append(who)
         said[int(item)] = max(said.get(int(item), 0), rel.at)
     order = sorted(people, key=lambda i: (not any(w["kind"] in social_c.DEFINING for w in people[i]), -said[i], -i))
     shown = order[:TIES_SHOWN]
     return ([{"id": i, "people": sorted(people[i], key=lambda w: (not w["you"], w["name"])), "value": by_id[i].text,
-              "from": kept_from(by_id[i], apps), "at": millis(said[i])} for i in shown],
+              "from": words(kept_from(by_id[i], apps)), "at": millis(said[i])} for i in shown],
             len(order) - len(shown), set(order))
 
 
@@ -464,7 +466,7 @@ def kept_json(call: Call, port: Any, r: Reach, sheet: ContactSheet) \
     ties, ties_more, tied = ties_json(call, port, r, sheet, mine, keys, apps)
     rest = sorted((k for k in mine if k.id not in tied), key=lambda k: (-k.importance, -k.born_at, -k.id))
     shown = sorted(rest[:KEPT_SHOWN], key=lambda k: (-k.born_at, -k.id))
-    return ([{"kind": "memory", "sort": k.kind, "label": "", "value": k.text, "from": kept_from(k, apps),
+    return ([{"kind": "memory", "sort": k.kind, "label": "", "value": k.text, "from": words(kept_from(k, apps)),
               "at": millis(k.born_at)} for k in shown], len(rest) - len(shown), ties, ties_more)
 
 
@@ -693,7 +695,7 @@ async def fiche(call: Call) -> dict[str, Any]:
             "places": places, "members": members, "members_total": members_total,
             "write": _writer(call, sheet, r), "teams": dm["conversation"] if dm else "",
             "message": phone["conversation"] if phone else "", "privacy": _privacy(sheet, r),
-            "forget": {"allowed": allowed, "reason": "" if allowed else NOT_ALL_YOURS}, "photo": photo}
+            "forget": {"allowed": allowed, "reason": words("" if allowed else NOT_ALL_YOURS)}, "photo": photo}
 
 
 # ── oublier ──

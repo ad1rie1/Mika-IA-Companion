@@ -29,6 +29,7 @@ from mika.faculties.memory.salience import Item
 from mika.kernel.clock import DAY
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
+from mika.kernel.language import COLON
 from mika.kernel.prompt import Fragment, SectionBody
 from mika.vocab.episodes import CONVERSATIONAL, Kind
 from mika.vocab.people import clean_tokens, read_source
@@ -84,7 +85,7 @@ def _plain_lines(recalled: list[Recalled], now: int, *, beliefs: bool,
             lines.append(f"- {clean_tokens(r.label)}" + (f" ({told})" if told else ""))
         else:
             # un souvenir qui date le dit : le texte, lui, est celui du premier jour (ADR 0370)
-            lines.append(f"- {c.age_words(r.item.born_at, now)} : {clean_tokens(r.label)}"
+            lines.append(f"- {c.age_words(r.item.born_at, now)}{COLON}{clean_tokens(r.label)}"
                          + (f" ({r.faded})" if r.faded else ""))
     return lines
 
@@ -262,43 +263,43 @@ def _moment_line(m: Moment, frame: Frame, close: bool) -> str:
         # « en novembre » : ni « jeudi », ni « comment ça s'est passé » tant que la période dure (ADR 0084)
         when = moment_when(ev, frame)
         if ev.ends >= frame.now:
-            return f"- {when} : {m.label}" + (phrase("memory.life.already_said") if m.mentioned else "")
-        return f"- {when} : {m.label}" + (phrase("memory.life.past_close") if close and ev.importance >=
+            return f"- {when}{COLON}{m.label}" + (phrase("memory.life.already_said") if m.mentioned else "")
+        return f"- {when}{COLON}{m.label}" + (phrase("memory.life.past_close") if close and ev.importance >=
                                            c.IMPORTANT_MOMENT else phrase("memory.life.past"))
     when = when_words(ev.when, frame, all_day=ev.all_day)
     if ev.outcome in (c.CANCELLED, c.MOVED):
         # elle sait comment il a tourné (ADR 0086) : ni « alors, ça s'est passé comment ? », ni « bonne chance »
         outcome = phrase("memory.life.outcome.cancelled") if ev.outcome == c.CANCELLED else \
             phrase("memory.life.outcome.moved")
-        return f"- {when} : {m.label}" + outcome
+        return f"- {when}{COLON}{m.label}" + outcome
     if ev.festive:
         return _festive_line(m, frame, when)
     if ev.outcome == c.HAPPENED and not ev.followed_at:
-        return f"- {when} : {m.label}" + phrase("memory.life.outcome.happened")
+        return f"- {when}{COLON}{m.label}" + phrase("memory.life.outcome.happened")
     if ev.followed_at:
-        return f"- {when} : {m.label}" + (phrase("memory.life.talked_again") if ev.when > frame.now
+        return f"- {when}{COLON}{m.label}" + (phrase("memory.life.talked_again") if ev.when > frame.now
                                            else phrase("memory.life.past_talked"))
     if ev.yearly and happens_today(ev, frame):
         if c.heavy_date(ev):
             return phrase("memory.life.heavy_today", label=m.label)
         return phrase("memory.life.yearly_today", label=m.label)
     if ev.when > frame.now:
-        return f"- {when} : {m.label}" + (phrase("memory.life.already_said") if m.mentioned else "")
+        return f"- {when}{COLON}{m.label}" + (phrase("memory.life.already_said") if m.mentioned else "")
     if close and ev.importance >= c.IMPORTANT_MOMENT:
-        return f"- {when} : {m.label}" + phrase("memory.life.past_close")
-    return f"- {when} : {m.label}" + phrase("memory.life.past")
+        return f"- {when}{COLON}{m.label}" + phrase("memory.life.past_close")
+    return f"- {when}{COLON}{m.label}" + phrase("memory.life.past")
 
 
 def _festive_line(m: Moment, frame: Frame, when: str) -> str:
     """Ce qui se fête : souhaité ou pas encore, le jour même ou passé."""
     ev = m.event
     if ev.followed_at:
-        return f"- {when} : {m.label}" + phrase("memory.life.festive_wished")
+        return f"- {when}{COLON}{m.label}" + phrase("memory.life.festive_wished")
     if happens_today(ev, frame):
         return phrase("memory.life.festive_today", label=m.label)
     if ev.when > frame.now:
-        return f"- {when} : {m.label}" + (phrase("memory.life.already_said") if m.mentioned else "")
-    return f"- {when} : {m.label}" + phrase("memory.life.festive_missed")
+        return f"- {when}{COLON}{m.label}" + (phrase("memory.life.already_said") if m.mentioned else "")
+    return f"- {when}{COLON}{m.label}" + phrase("memory.life.festive_missed")
 
 
 @MEMORY.section("self_said", zone=Zone.VOLATILE, episodes=CONVERSATIONAL, trim_rank=35,

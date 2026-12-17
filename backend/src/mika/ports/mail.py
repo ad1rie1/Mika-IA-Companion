@@ -42,6 +42,7 @@ from email.errors import HeaderParseError
 from email.headerregistry import Address
 from typing import Literal, Protocol
 
+from mika.kernel.language import either, quoted
 from mika.ports.paging import Page
 from mika.ports.signin import SignIn
 
@@ -108,15 +109,18 @@ def reply_subject(subject: str) -> str:
 
 def forward_subject(subject: str) -> str:
     subject = " ".join((subject or "").split())
-    return subject if subject.lower().startswith(("fwd:", "tr :", "tr:", "fw:")) else f"Tr : {subject}"
+    return subject if subject.lower().startswith(("fwd:", "tr :", "tr:", "fw:")) else \
+        f"{either('Tr :', 'Fwd:')} {subject}"
 
 
 def forwarded_text(mail, introduction: str = "", note: str = "") -> str:
     """Le texte transféré n'est jamais coupé ; l'opérateur écrit son introduction séparément. ``note`` : une ligne de
     plus sous son en-tête (les pièces jointes qui ne le suivent pas)."""
     sender = getattr(mail, "sender", "")
-    head = f"De : {sender}\nObjet : {mail.subject}\nÀ : {mail.to}" + (f"\n{note}" if note else "")
-    return introduction.rstrip() + f"\n\n---------- Message transféré ----------\n{head}\n\n{mail.body}"
+    head = either(f"De : {sender}\nObjet : {mail.subject}\nÀ : {mail.to}",
+                  f"From: {sender}\nSubject: {mail.subject}\nTo: {mail.to}") + (f"\n{note}" if note else "")
+    title = either("Message transféré", "Forwarded message")
+    return introduction.rstrip() + f"\n\n---------- {title} ----------\n{head}\n\n{mail.body}"
 
 
 #: des virgules sans adresse entre elles, au bord ou au milieu (« à, » quand la copie est vide)
@@ -182,7 +186,7 @@ def recipients_problem(field: str) -> str:
     entries = _entries(field or "")
     wrong = [e for e in entries if not _one_address(e)]
     if wrong:
-        shown = ", ".join(f"« {_shown_entry(w)} »" for w in wrong[:5]) + (" …" if len(wrong) > 5 else "")
+        shown = ", ".join(quoted(_shown_entry(w)) for w in wrong[:5]) + (" …" if len(wrong) > 5 else "")
         return f"pas une adresse : {shown}"
     if len(entries) > RECIPIENTS_MAX:
         return f"{len(entries)} adresses : {RECIPIENTS_MAX} au plus"

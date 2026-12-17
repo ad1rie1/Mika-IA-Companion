@@ -818,7 +818,7 @@ async def _promised(k: KeepContext, state: MemoryState, promises: list[tuple[int
     for done in k.ex.promesses_tenues:
         if done.id not in pending_ids:
             continue
-        status = c.HONORED if fold(done.statut).startswith("tenu") else c.DROPPED
+        status = c.HONORED if fold(done.statut).strip().startswith(x.KEPT) else c.DROPPED
         pending = state.promises.get(done.id)
         if status == c.HONORED and pending is not None and kept_too_early(pending, said_at, frame):
             continue  # la veille, « demain je te le rappelle » ne la tient pas : elle part le jour dit

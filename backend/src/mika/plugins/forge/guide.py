@@ -7,18 +7,20 @@ références, ce qui fait partir une requête, le masquage.
 
 Du texte seulement : ce qu'un manifeste déclare, comment une vue, une action
 et des réglages s'écrivent, le vocabulaire des blocs d'une vue, sa base, et un exemple
-complet — **valide** (un test l'exécute et décode sa vue).
+complet — **valide** (un test l'exécute et décode sa vue). En anglais (ADR 0381), ``guide_en.py``.
 """
 
 from __future__ import annotations
 
+from mika.kernel.language import COLON, either
+from mika.plugins.forge import guide_en
 from mika.plugins.forge.kit import described
 from mika.vocab.phrasebook import phrase
 
 TOPICS = ("manifeste", "outils", "reseau", "vues", "actions", "reglages", "blocs", "base", "veille", "exemple",
           "interface", "composants", "coffre")
 
-MANIFESTO = """\
+MANIFESTO = either("""\
 Une app = un manifeste (manifest.yaml) + du code (main.py), écrits ensemble par forge_write.
 
 Une app ne dit rien d'elle-même : ce qu'elle range reste dans sa base. Si quelqu'un doit l'apprendre (une
@@ -69,9 +71,9 @@ qu'il signale part dans sa file (seul on_event reçoit un événement inventé, 
 
 Pour changer une app : forge_read (ses lignes numérotées), forge_search (un texte dans tes apps), puis forge_edit
 (remplacer des fragments exacts) — forge_write réécrit tout, c'est pour créer.
-"""
+""", guide_en.MANIFESTO)
 
-VIEWS = """\
+VIEWS = either("""\
 Une vue est une page de la console que l'opérateur ouvre sur la fiche de ton app (onglet « Vues »).
 
 Déclaration (au plus 8 vues) :
@@ -101,9 +103,9 @@ Le code : def view_releves(api, params): … return {"version": 2, "blocks": [..
 - Un formulaire d'action en place : {"type": "form", "action": "ajouter", "initial": {"ville": "Lyon"}}.
 - Une ancienne view(api) sans vues déclarées devient la vue « principale ».
 forge_test view_releves {"ville": "Lyon"} rend la vue et te dit si l'enveloppe est valide.
-"""
+""", guide_en.VIEWS)
 
-ACTIONS = """\
+ACTIONS = either("""\
 Une action est un formulaire que l'opérateur remplit dans une de tes vues ; elle s'exécute chez toi.
 
 Déclaration (dans une vue, au plus 10) :
@@ -131,9 +133,9 @@ Le code : def action_<vue>_<action>(api, data): … return {"ok": True, "message
 Dans ta vue : {"type": "form", "action": "ajouter", "initial": {"ville": "Paris"}}.
 forge_test action_releves_ajouter {"ville": "Paris", "temperature": 12} vérifie ses données comme la console et
 qu'elle rend {ok, message} — le relevé reste dans ta base : retire-le ensuite s'il était inventé.
-"""
+""", guide_en.ACTIONS)
 
-SETTINGS = """\
+SETTINGS = either("""\
 Tes réglages sont ce qu'un opérateur peut régler pour ton app, dans la console (onglet « Réglages »),
 même quand elle est cassée. Tu les lis avec api.config(clé, défaut).
 
@@ -149,9 +151,9 @@ même quand elle est cassée. Tu les lis avec api.config(clé, défaut).
 Types : str, text, int, float, bool, secret, select, lines. Un secret est scellé au repos et jamais
 montré (la console dit seulement « défini » ou « non défini ») ; toi, tu le lis en clair.
 L'ancienne forme plate (config: {seuil: 3, actif: false}) reste comprise.
-"""
+""", guide_en.SETTINGS)
 
-BLOCKS = """\
+BLOCKS = either("""\
 L'enveloppe d'une vue : {"version": 2, "blocks": [ … ]} — des objets fermés (un champ inconnu invalide
 la vue), au plus 200 blocs, 8 niveaux, 200 lignes, 30 colonnes, 10 000 caractères par texte,
 300 000 au total, des nombres finis.
@@ -189,14 +191,14 @@ Cellules : un texte, un nombre, vrai/faux, null, ou un objet {"kind": …} :
 - meter {ratio (0 à 1), text?, tone?} ; emotion {key (une des 30 émotions), text?, weight?} ;
 - when {at, relative?} ; link {text, view, params?} (une autre de tes vues) ou {text, url} (http(s)).
 Un instant (at, points d'une courbe) est en microsecondes depuis 1970 : int(time.time() * 1_000_000).
-"""
+""", guide_en.BLOCKS)
 
 BASE = phrase("forge.guide.base")  # le texte vit dans sa voix (ADR 0071)
 TOOLS = phrase("forge.guide.outils")
 NETWORK = phrase("forge.guide.reseau")
 
 
-EXAMPLE_MANIFEST = """\
+EXAMPLE_MANIFEST = either("""\
 title: Carnet météo
 description: Des relevés de température par ville, notés par l'opérateur, avec leur courbe.
 schedule: manual
@@ -224,9 +226,9 @@ views:
         confirm: Effacer tous les relevés de cette ville ?
         fields:
           - {key: ville, type: text, label: Ville, required: true}
-"""
+""", guide_en.EXAMPLE_MANIFEST)
 
-EXAMPLE_CODE = '''\
+EXAMPLE_CODE = either('''\
 import time
 
 
@@ -297,12 +299,12 @@ def action_releves_vider(api, data):
     api.kv_delete("releves:" + ville.lower())
     api.kv_set("villes", [v for v in api.kv_get("villes", []) if v != ville])
     return {"ok": True, "message": str(n) + " relevé(s) effacé(s) à " + ville + "."}
-'''
+''', guide_en.EXAMPLE_CODE)
 
 #: l'exemple de ``forge_help veille`` (ADR 0104) : une app qui va chercher un cours sur le web à heure fixe — valide
 #: (un test l'écrit, la fait tourner sur un faux réseau, lit son contexte, sa vue et son outil). Sa source est une
 #: API ouverte et documentée, sans clé : celle de Yahoo Finance répondait 429 depuis le portable (ADR 0144)
-WATCH_MANIFEST = """\
+WATCH_MANIFEST = either("""\
 title: Suivi d'un cours de change
 description: Le cours de l'euro (taux de la BCE), relevé chaque soir de semaine ; un grand écart me fait signe.
 schedule: "cron:0 17 * * 1-5"
@@ -319,9 +321,9 @@ tools:
 views:
   - key: cours
     label: Cours
-"""
+""", guide_en.WATCH_MANIFEST)
 
-WATCH_CODE = '''\
+WATCH_CODE = either('''\
 import json
 import time
 
@@ -378,22 +380,24 @@ def view_cours(api, params):
          "series": [{"label": "cours", "points": [[r["at"], r["taux"]] for r in releves]}],
          "empty": "pas encore de releve"},
     ]}
-'''
+''', guide_en.WATCH_CODE)
 
 WATCH = phrase("forge.guide.veille", manifest=WATCH_MANIFEST, code=WATCH_CODE)
 
-EXAMPLE = f"""\
+EXAMPLE_HEAD = either("""\
 Un exemple complet et valide : une vue avec des paramètres, une table paginée, une courbe, des liens vers
 la même vue, et deux actions à champs (dont une dangereuse, confirmée).
-
-manifest.yaml :
+""", guide_en.EXAMPLE_HEAD)
+EXAMPLE = f"""\
+{EXAMPLE_HEAD}
+manifest.yaml{COLON.rstrip()}
 {EXAMPLE_MANIFEST}
-main.py :
+main.py{COLON.rstrip()}
 {EXAMPLE_CODE}"""
 
 # ── Ses écrans, pour les personnes (ADR 0322) ─────────────────────────────
 
-SCREENS_MANIFEST = """\
+SCREENS_MANIFEST = either("""\
 title: Liste partagée
 description: Une liste de courses, cochée à plusieurs.
 interface:
@@ -421,9 +425,9 @@ interface:
       parent: liste
       params:
         - {key: id, label: Article, kind: int}
-"""
+""", guide_en.SCREENS_MANIFEST)
 
-SCREENS_CODE = '''\
+SCREENS_CODE = either('''\
 import time
 
 
@@ -484,14 +488,14 @@ def action_liste_vider(api, data):
     articles = _articles(api)
     api.kv_set("articles", [a for a in articles if not a["pris"]])
     return {"ok": True, "message": "Les articles pris sont retirés.", "go": {"screen": "liste"}}
-'''
+''', guide_en.SCREENS_CODE)
 
 INTERFACE = phrase("forge.guide.interface", manifest=SCREENS_MANIFEST, code=SCREENS_CODE)  # sa voix
 COMPONENTS = phrase("forge.guide.composants", **described())  # les morceaux : les tables du kit
 
 # ── Le coffre : un mot de passe sans le voir (ADR 0329) ───────────────────
 
-VAULT_CODE = '''\
+VAULT_CODE = either('''\
 def tick(api):
     try:
         r = api.http("https://espace-client.edf.fr/api/connexion", method="POST",
@@ -505,7 +509,7 @@ def tick(api):
     releve = api.http("https://espace-client.edf.fr/api/releves",
                       headers={"Cookie": r["headers"].get("set-cookie", "")})
     return releve["status"]
-'''
+''', guide_en.VAULT_CODE)
 
 VAULT = phrase("forge.guide.coffre", example=VAULT_CODE)  # sa voix ; l'exemple, du code
 
@@ -518,5 +522,5 @@ def topic(name: str) -> str:
     """Le texte d'un sujet ; un sujet inconnu rend la liste des sujets."""
     text = _TEXTS.get(name)
     if text is None:
-        return "Sujets : " + ", ".join(TOPICS) + "."
+        return either("Sujets", "Topics") + COLON + ", ".join(TOPICS) + "."
     return text

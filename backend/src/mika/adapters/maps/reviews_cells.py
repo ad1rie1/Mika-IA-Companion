@@ -76,6 +76,8 @@ from mika.adapters.maps.reviews import (
 )
 from mika.adapters.maps.tourism import NO_INDEX, utc_now
 from mika.adapters.maps.warm import WarmTask
+from mika.kernel.language import either
+from mika.kernel.translate import localized, spoken
 from mika.ports.maps import MapsNotFound, ReviewFacts, ReviewsCoverage
 
 log = logging.getLogger("mika.maps.reviews")
@@ -94,8 +96,8 @@ NOTE_KEEP = timedelta(hours=1)
 COVERAGE_CELLS_MAX = 25
 #: le cercle d'une case la couvre à ses coins, avec cette marge
 CIRCLE_MARGIN = 1.01
-NO_KEY_NOTE = "Les avis ne sont pas réglés (aucune clé Google)."
-GONE = "Cette photo n'est plus chez Google."
+NO_KEY_NOTE = spoken("Les avis ne sont pas réglés (aucune clé Google).")
+GONE = spoken("Cette photo n'est plus chez Google.")
 _DB_ERRORS = (sqlite3.Error, OSError)
 
 
@@ -105,13 +107,13 @@ def day_fr(iso: str) -> str:
     if at is None:
         return iso
     local = at.astimezone(PARIS)
-    return f"le {'1er' if local.day == 1 else local.day} {MONTHS_FR[local.month - 1]}"
+    return either(f"le {'1er' if local.day == 1 else local.day} {MONTHS_FR[local.month - 1]}", f"{local.day} {local:%B}")
 
 
 def not_found(fetched: str) -> ReviewFacts:
     """Ce qu'on dit d'un lieu que Google n'a pas, tout près de lui, sous son nom."""
-    return ReviewFacts(id="", cached=fetched, note=f"Rien trouvé sur Google sous ce nom à moins de {TWIN_M} m "
-                                                   f"(cherché {day_fr(fetched)}).")
+    return ReviewFacts(id="", cached=fetched, note=localized(
+        f"Rien trouvé sur Google sous ce nom à moins de {TWIN_M} m (cherché {day_fr(fetched)})."))
 
 
 def circle(cell: Cell, path: str = "") -> tuple[float, float, float]:
@@ -271,8 +273,8 @@ class ReviewsCells:
             if refresh:
                 raise PlacesUnavailable("Le cache des avis ne s'écrit pas.", "base") from None
             row = await self.reviews.spot_for(keys)
-            return await self.reviews.facts(row["id"], note="Le cache des avis ne s'écrit pas : on montre ce qu'on "
-                                                            "avait.") if row is not None else None
+            return await self.reviews.facts(row["id"], note=localized(
+                "Le cache des avis ne s'écrit pas : on montre ce qu'on avait.")) if row is not None else None
 
     async def _facts(self, sort: str, lat: float, lon: float, keys: list[str], *,
                      refresh: bool) -> ReviewFacts | None:
@@ -290,7 +292,7 @@ class ReviewsCells:
             except (QuotaExceeded, PlacesUnavailable) as exc:
                 if refresh:
                     raise
-                return ReviewFacts(id="", note=f"{exc} Ce lieu n'a pas pu se chercher sur Google.")
+                return ReviewFacts(id="", note=localized(f"{exc} Ce lieu n'a pas pu se chercher sur Google."))
             row = await self.reviews.spot_for(keys)
             if row is None:
                 return not_found(stamp(now))
@@ -301,7 +303,7 @@ class ReviewsCells:
             except (QuotaExceeded, PlacesUnavailable) as exc:
                 if refresh:
                     raise
-                notes.append(f"{exc} On montre ce qu'on avait.")
+                notes.append(localized(f"{exc} On montre ce qu'on avait."))
         await asyncio.to_thread(self._look, row["id"])
         return await self.reviews.facts(row["id"], note=" ".join(notes))
 
@@ -440,15 +442,15 @@ class ReviewsCells:
                 read += 1
                 self.preloaded += 1
             except QuotaExceeded as exc:
-                self._stop(f"Le préchargement des avis s'est arrêté : {exc}")
+                self._stop(localized(f"Le préchargement des avis s'est arrêté : {exc}"))
                 break
             except PlacesUnavailable as exc:
                 if exc.kind in (AUTH, FORBIDDEN):
-                    self._stop(f"Le préchargement des avis s'est arrêté : {exc}")
+                    self._stop(localized(f"Le préchargement des avis s'est arrêté : {exc}"))
                     break
-                self.note, self.note_at = str(exc), self.clock()
+                self.note, self.note_at = localized(str(exc)), self.clock()
             except _DB_ERRORS:
-                self.note, self.note_at = "Le cache des avis ne s'écrit pas.", self.clock()
+                self.note, self.note_at = localized("Le cache des avis ne s'écrit pas."), self.clock()
         return read
 
     def _stop(self, said: str) -> None:
@@ -539,8 +541,8 @@ class ReviewsCells:
         else:
             cells = [cell_of(near[0], near[1], size)] if near is not None else []
         if not self.client.ready():
-            return ReviewsCoverage(info.ready, note=NO_KEY_NOTE + (" Les notes sont celles qu'on avait."
-                                                                   if info.ready else ""))
+            return ReviewsCoverage(info.ready, note=" ".join(
+                (NO_KEY_NOTE, *([localized("Les notes sont celles qu'on avait.")] if info.ready else []))))
         if not cells:
             return ReviewsCoverage(info.ready)
         states = self.reviews.cell_states([c.key for c in cells])
@@ -549,6 +551,6 @@ class ReviewsCells:
         note = ""
         if len(loaded) < len(cells):
             recent = self.note_at is not None and self.clock() - self.note_at < NOTE_KEEP
-            note = self.note if recent and self.note else \
-                "Les notes de cet endroit ne sont pas encore toutes lues : elles le seront au préchargement ou ce soir."
+            note = self.note if recent and self.note else localized(
+                "Les notes de cet endroit ne sont pas encore toutes lues : elles le seront au préchargement ou ce soir.")
         return ReviewsCoverage(info.ready, len(cells), len(loaded), min(fetched) if fetched else "", note)

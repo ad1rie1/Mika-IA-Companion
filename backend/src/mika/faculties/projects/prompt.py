@@ -95,8 +95,10 @@ from mika.faculties.projects.work import unplanned_stall, untold
 from mika.kernel.clock import DAY, HOUR, MINUTE
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
+from mika.kernel.language import SEMICOLON, quoted
 from mika.kernel.prompt import SectionBody
 from mika.kernel.text import clipped
+from mika.kernel.translate import localized
 from mika.ports.errors import describe_error
 from mika.ports.workshop import UNREADABLE, view_entry, view_place
 from mika.vocab.days import ago_words
@@ -267,11 +269,11 @@ async def _tree(s: ProjectsState, frame: Frame, ports: Mapping[str, Any]) -> dic
                              "ahead": placed.ahead, "stowed": placed.stowed, "stowed_on": placed.stowed_on,
                              "why": placed.why}
         except (OSError, ValueError) as exc:
-            out["branch"] = {"name": "", "why": str(exc)[:200]}
+            out["branch"] = {"name": "", "why": localized(str(exc))[:200]}
     try:
         out["tree"] = await atelier.tree(pid)
     except (OSError, ValueError) as exc:
-        out["tree_error"] = str(exc)[:200]
+        out["tree_error"] = localized(str(exc))[:200]
     try:
         out["pending"] = await atelier.pending(pid)
     except (OSError, ValueError):
@@ -449,7 +451,7 @@ def _talked(s: ProjectsState, person: str | None) -> list[Project]:
 
 def _who(frame: Frame, key: str | None) -> str:
     name = identity_c.person_name(frame, key or "")
-    return f"« {name} »" if name else phrase("expression.person.someone")
+    return quoted(name) if name else phrase("expression.person.someone")
 
 
 def _objective_line(o: Objective, texts: Mapping[str, str], pm: Any, now: int) -> str:
@@ -531,7 +533,7 @@ def app_lines(p: Project, frame: Frame, problems: Mapping[str, list[str]] | None
         if a.services:
             line += phrase("projects.run.app.services", services=", ".join(a.services))
         if seen := (problems or {}).get(a.name):
-            line += phrase("projects.run.app.problems", problems=" ; ".join(x[:200] for x in seen[-2:]))
+            line += phrase("projects.run.app.problems", problems=SEMICOLON.join(x[:200] for x in seen[-2:]))
         out.append("- " + line)
     return [*out, phrase("projects.run.apps_tell"),
             phrase("projects.run.apps_clock", zone=str(frame.env.tz_of(frame.root)))]
@@ -1187,7 +1189,7 @@ def _apps_where(p: Project, frame: Frame) -> str:
     if aud is not None and aud.owner:
         return phrase("projects.share.apps", apps=", ".join(
             phrase("projects.share.app_link", title=a.title, app=quote(a.name, safe="")) for a in shown))
-    return phrase("projects.share.apps_closed", apps=", ".join(f"« {a.title} »" for a in shown))
+    return phrase("projects.share.apps_closed", apps=", ".join(quoted(a.title) for a in shown))
 
 
 def _stall_body(p: Project, frame: Frame, enrich: Mapping[str, Any]) -> SectionBody:
@@ -1205,7 +1207,7 @@ def _stall_body(p: Project, frame: Frame, enrich: Mapping[str, Any]) -> SectionB
                            title=phrase("projects.share.stalled_title"), provenance=(f"project:{p.id}",))
     body = phrase("projects.share.stalled", title=title, n=p.failures)
     if p.last_failure:
-        body += "\n" + phrase("projects.share.stalled_cause", cause=describe_error(p.last_failure))
+        body += "\n" + phrase("projects.share.stalled_cause", cause=localized(describe_error(p.last_failure)))
     level = written(p) if any(a != person for a in p.about) else 0
     return SectionBody(body, level=level, title=phrase("projects.share.stalled_title"),
                        provenance=(f"project:{p.id}",))

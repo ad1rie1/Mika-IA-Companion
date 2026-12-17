@@ -20,6 +20,7 @@ from mika.faculties.others.initiative import capitalized
 from mika.kernel.clock import MINUTE
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
+from mika.kernel.language import quoted
 from mika.kernel.prompt import SectionBody
 from mika.vocab.episodes import CONVERSATIONAL, Kind
 from mika.vocab.people import is_identifiable
@@ -69,7 +70,7 @@ def _heard_of(s: OthersState, frame: Frame, enrich: Any) -> SectionBody | None:
     if hearsay_open(s, heard_of(frame.get, person), params(frame.env.params_of("others", frame.root))) is None:
         return None
     name = frame.get(identity_c.IDENTITY(person)).name
-    return SectionBody(phrase("others.heard.line", who=f"« {name} »" if name else phrase("others.state.someone")))
+    return SectionBody(phrase("others.heard.line", who=quoted(name) if name else phrase("others.state.someone")))
 
 
 @OTHERS.section("their_state", zone=Zone.VOLATILE, episodes=CONVERSATIONAL, trim_rank=40,
@@ -87,7 +88,7 @@ def _their_state(s: OthersState, frame: Frame, enrich: Any) -> SectionBody | Non
     lines: list[str] = []
     if aud is not None and aud.private_ok and r.confidence >= 1.0:
         name = frame.get(identity_c.IDENTITY(person)).name
-        who = f"« {name} »" if name else phrase("others.state.someone")
+        who = quoted(name) if name else phrase("others.state.someone")
         if r.usual_valence >= p.notable_deviation:
             lines.append(phrase("others.state.usual_light", who=who))
         elif r.usual_valence <= -p.notable_deviation:
@@ -102,7 +103,7 @@ def _their_state(s: OthersState, frame: Frame, enrich: Any) -> SectionBody | Non
         # sonde réelle du 2026-10-03 : à « ouais », « bof », « je sais pas », « laisse tomber », de longs messages
         # pleins de questions et d'idées pour se changer les idées
         name = frame.get(identity_c.IDENTITY(person)).name
-        lines.append(phrase("others.state.curt", who=f"« {name} »" if name else phrase("others.state.someone")))
+        lines.append(phrase("others.state.curt", who=quoted(name) if name else phrase("others.state.someone")))
     if not lines:
         return None
     lines.append(phrase("others.state.hint"))

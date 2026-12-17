@@ -15,6 +15,7 @@ from mika.contracts.affect import MoodReading, StanceReading
 from mika.faculties.affect.params import AffectParams
 from mika.faculties.affect.physics import HOSTILE
 from mika.kernel.clock import HOUR, MINUTE
+from mika.kernel.language import quoted
 from mika.vocab import affect as A
 from mika.vocab import causes
 from mika.vocab.affect import FR, Emotion, intensity_word, partitive
@@ -101,7 +102,7 @@ def mood(m: MoodReading, p: AffectParams, current: str = "") -> str:
 
 
 def _who(name: str) -> str:
-    return f"« {name} »" if name else phrase("expression.person.unnamed")
+    return quoted(name) if name else phrase("expression.person.unnamed")
 
 
 def _tenderness(regard: float) -> str:

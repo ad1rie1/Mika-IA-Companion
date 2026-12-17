@@ -35,6 +35,7 @@ from mika.faculties.memory.params import MemoryParams
 from mika.faculties.memory.salience import Item, facets_sign, sharpness, valence_sign
 from mika.kernel.clock import DAY
 from mika.kernel.frame import Audience, Frame
+from mika.kernel.language import SEMICOLON
 from mika.vocab import affect as A
 from mika.vocab.circadian import DAYS_FR, day_month_fr
 from mika.vocab.knowledge import nature_label
@@ -131,7 +132,7 @@ def feelings(felt: Sequence[tuple[str, float]], empathy: Sequence[tuple[str, flo
         if empathy[1:]:
             mine += phrase("memory.recall.felt.yours_more", what=facet_words(empathy[1:], lead=False))
         parts.append(mine)
-    return phrase("memory.recall.felt.both", what=" ; ".join(parts)) if parts else ""
+    return phrase("memory.recall.felt.both", what=SEMICOLON.join(parts)) if parts else ""
 
 
 def faded(item: Item, now: int, p: MemoryParams, bond: float = 0.0) -> str:

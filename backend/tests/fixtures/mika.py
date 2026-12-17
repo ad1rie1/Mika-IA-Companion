@@ -20,6 +20,7 @@ from mika.faculties.self import load
 from mika.kernel.clock import instant
 from mika.kernel.events import Content, Origin
 from mika.kernel.ids import SeededIdGen
+from mika.kernel.language import spoken_file
 from mika.kernel.operate import Preview
 from mika.ports.delivery import Delivery
 from mika.ports.llm import LLMRequest, LLMResponse
@@ -32,7 +33,7 @@ from mika.vocab.temperament import Temperament
 from tests.fixtures import backend
 
 PARIS = ZoneInfo("Europe/Paris")
-PERSONA_PATH = Path(__file__).resolve().parents[2] / "persona" / "mika.yaml"
+PERSONA_PATH = spoken_file(Path(__file__).resolve().parents[2] / "persona" / "mika.yaml")
 #: sa persona telle qu'elle est livrée — son tempérament est un profil choisi pour elle (« Réfléchie », ADR 0100)
 SHIPPED = load(PERSONA_PATH)
 #: la même au tempérament du milieu : les tests de mécanique mesurent « comme la plupart des gens », pas le caractère

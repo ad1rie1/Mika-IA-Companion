@@ -23,8 +23,10 @@ from typing import Any
 
 from mika.contracts import runtime as rt
 from mika.kernel.events import Content
+from mika.kernel.language import COLON, either
 from mika.kernel.operate import Preview
 from mika.kernel.state import FrozenDict
+from mika.kernel.translate import localized
 from mika.plugins.forge import BUNDLE, FORGE, App, ForgeState, written_draft
 from mika.ports.forge import ForgeRefused
 
@@ -37,7 +39,7 @@ def install_draft(app: str, print_: str, current: App | None, why: str, *, decid
     """La proposition d'installer une version mise de côté : l'accord d'un opérateur, qui voit ce qui change — et,
     quand on sait à qui la montrer, une carte dans le chat de sa propriétaire (``decider``, ADR 0104)."""
     title = current.title if current is not None else app
-    summary = f"Installer une nouvelle version de l'app « {title} » ({app}) — {why}."
+    summary = localized(f"Installer une nouvelle version de l'app « {title} » ({app}) — {why}.")
     args: dict[str, Any] = {"app": app, "version": print_, "from": current.fingerprint if current else ""}
     if decider:
         args[rt.DECIDER] = decider
@@ -58,26 +60,27 @@ def install_preview(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Previe
         return None
     staged = port.staged(app, print_)
     if staged is None:
-        return Preview("(cette version mise de côté n'existe plus)", "", blocked="la version proposée a disparu")
+        return Preview(localized("(cette version mise de côté n'existe plus)"), "", blocked="la version proposée a disparu")
     try:
         current = port.source(app) or ("", "")
     except ForgeRefused:
         current = ("", "")
     info = port.info(app)
     if str(args.get("from") or "") != (info.fingerprint if info is not None else ""):
-        return Preview("(l'app a changé depuis cette proposition)", "",
+        return Preview(localized("(l'app a changé depuis cette proposition)"), "",
                        blocked="l'app a changé depuis : cette proposition ne vaut plus")
     # son réseau est libre (ADR 0105) : ce qui compte, c'est le code — tout Internet lui est ouvert
-    head = [f"App : {app}"]
-    head.append("Si tu approuves, tu lui fais confiance : cette version lit ses réglages secrets, et les suivantes "
-                "s'installeront sans te redemander (« Ne plus lui faire confiance », sur sa fiche, l'arrête).")
+    head = [f"App{COLON}{app}"]
+    head.append(localized("Si tu approuves, tu lui fais confiance : cette version lit ses réglages secrets, et les suivantes "
+                          "s'installeront sans te redemander (« Ne plus lui faire confiance », sur sa fiche, l'arrête)."))
+    sides = localized("en place"), localized("proposé")
     manifest_diff = "".join(f"{line}\n" for line in difflib.unified_diff(
-        _lines(current[0]), _lines(staged.manifest), "manifest.yaml (en place)", "manifest.yaml (proposé)",
+        _lines(current[0]), _lines(staged.manifest), *(f"manifest.yaml ({x})" for x in sides),
         lineterm=""))
     code_diff = "".join(f"{line}\n" for line in difflib.unified_diff(
-        _lines(current[1]), _lines(staged.code), "main.py (en place)", "main.py (proposé)", lineterm=""))
-    text = "\n".join(head) + "\n\n" + (manifest_diff or "(manifeste inchangé)\n") + "\n" + \
-        (code_diff or "(code inchangé)\n")
+        _lines(current[1]), _lines(staged.code), *(f"main.py ({x})" for x in sides), lineterm=""))
+    text = "\n".join(head) + "\n\n" + (manifest_diff or localized("(manifeste inchangé)") + "\n") + "\n" + \
+        (code_diff or localized("(code inchangé)") + "\n")
     return Preview(text[:200_000], hashlib.sha256(f"{print_}:{args.get('from')}".encode()).hexdigest()[:24])
 
 
@@ -94,8 +97,8 @@ async def install(args: Mapping[str, Any], context: str, ports: Mapping[str, Any
     try:
         version = await port.install(app, print_)
     except ForgeRefused as exc:
-        return False, f"refusé : {exc}"
-    return True, f"version {version} installée"
+        return False, either("refusé : ", "refused: ") + str(exc)
+    return True, localized(f"version {version} installée")
 
 
 @FORGE.reducer(rt.EFFECT_PROPOSED)

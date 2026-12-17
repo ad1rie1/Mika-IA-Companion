@@ -60,6 +60,7 @@ from mika.kernel.events import Content
 from mika.kernel.faculty import ToolResult, proving_tools
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard, Superseded
+from mika.kernel.translate import localized
 from mika.vocab.episodes import WAKE_KINDS, Kind, goal_of
 from mika.vocab.phrasebook import family, phrase
 from mika.vocab.privacy import Sensitivity
@@ -466,9 +467,9 @@ async def goal_plan_exploration(args: PlanExplorationArgs, ctx: Any) -> Any:
 
 CANCEL, MOVE = "cancel", "move"
 #: la raison de sa clôture quand la personne le décommande : « annulé », sans rien ressentir ni rien raconter
-NO_LONGER_NEEDED = "la personne n'en a plus besoin"
+NO_LONGER_NEEDED = localized("la personne n'en a plus besoin")
 #: les mots du rappel lui-même (des radicaux) : ils ne disent pas duquel il s'agit
-_REMINDER_STEMS = frozenset({"rappel", "penser", "oublie", "noubli"})
+_REMINDER_STEMS = frozenset({"rappel", "penser", "oublie", "noubli", "remind", "rememb", "forget", "think"})
 
 
 class RemindChangeArgs(BaseModel):

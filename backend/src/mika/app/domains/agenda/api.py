@@ -51,6 +51,7 @@ from mika.app.me.common import millis, settings_of
 from mika.contracts import runtime as rt
 from mika.contracts.agenda import RIGHTS_SORT, WRITE_WORDS, AgendaRule
 from mika.kernel.clock import local
+from mika.kernel.words import words
 from mika.plugins.agenda import CREATE, RESPOND, WAITING, AgendaState, params_of
 from mika.plugins.agenda.actions import KEEP, handles_of, level_of
 from mika.plugins.agenda.rights import table_of
@@ -102,7 +103,7 @@ TOO_LOW = {"lire": "Cet agenda t'est partagé en lecture : tu le lis, sans y éc
 
 
 def _her_json(call: Call) -> dict[str, Any]:
-    return {"key": HER, "account": "", "name": title_of(call.kernel), "kind": HER, "kind_label": "", "level": "lire",
+    return {"key": HER, "account": "", "name": words(title_of(call.kernel)), "kind": HER, "kind_label": "", "level": "lire",
             "owner_name": "", "group": HER, "color": "rose", "provider_color": "", "primary": False, "hidden": False,
             "enabled": True, "reminder": "non", "reminder_set": "", "writable": False, "read_only": True,
             "can": {"write": False, "respond": False, "settings": False, "share": False, "rights": False,
@@ -221,7 +222,7 @@ def event_json(call: Call, o: Occurrence, level: str, writable: bool,
 def her_json(call: Call, d: Any) -> dict[str, Any]:
     """Une date de l'agenda de Mika : sa mémoire, en lecture seule — d'où ça vient, et la conversation."""
     return {"ref": d.ref, "calendar": HER, "kind": d.kind, "title": d.title, "start": millis(d.start),
-            "end": millis(d.end), "all_day": d.all_day, "day": d.day, "source": d.source,
+            "end": millis(d.end), "all_day": d.all_day, "day": d.day, "source": words(d.source),
             "conversation": d.conversation, "said_at": millis(d.said_at)}
 
 
@@ -353,7 +354,7 @@ async def _proposals(call: Call, held: Mapping[str, tuple[Calendar, str]]) -> li
         shown = await decisions.preview(call.kernel.mind, call.kernel.ports, "agenda.write",
                                         _json(args)) if decides else None
         out.append({
-            "id": w.proposal, "op": w.op, "calendar": w.calendar, "summary": summary,
+            "id": w.proposal, "op": w.op, "calendar": w.calendar, "summary": words(summary),
             "at": millis(w.at), "starts": millis(w.starts), "decides": decides,
             "conversation": str(args.get("ref") or ""), "invitation": w.invitation,
             "target": {"event": row.id if row is not None else 0, "uid": w.uid, "occurrence": w.occurrence}
@@ -369,7 +370,7 @@ async def _proposals(call: Call, held: Mapping[str, tuple[Calendar, str]]) -> li
             "comment": "" if veiled else str(args.get("comment") or ""),
             "why": str(args.get("why") or "") if decides else "",
             "remind": args.get("remind"),
-            "preview": {"text": shown.text, "digest": shown.digest, "blocked": shown.blocked}
+            "preview": {"text": words(shown.text), "digest": shown.digest, "blocked": words(shown.blocked)}
             if shown is not None else None,
         })
     return out

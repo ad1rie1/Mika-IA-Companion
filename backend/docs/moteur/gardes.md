@@ -13,6 +13,8 @@ d'import et de style (`lint-imports`, `ruff`) : la carte, `ARCHITECTURE.md` (« 
 | `test_params_documented` | Tout paramètre a un `Knob` borné ; les extrêmes du tempérament donnent des valeurs valides. |
 | `test_forgetting`, `test_people_texts` | Tout texte gardé déclare ses sujets ; les champs de personne en clair sont comptés. |
 | `test_phrasebook`, `test_no_new_prose` | Les clés et les trous de `persona/voix.yaml` concordent ; pas de prose française neuve dans les facultés et les plugins ; leur console est déclarée dans leurs fichiers `inspect` ou `actions.py`. |
+| `test_voices_agree` | Les voix et les personas de chaque langue ont les mêmes clés, les mêmes trous et les marques de leur langue (ADR 0381). |
+| `test_server_phrases` | Une phrase du code qu'un client montre ou que le modèle lit a sa traduction dans `src/mika/lang/` ; aucune traduction sans phrase ; un outil ne répond pas en français brut. Une constante française que l'API par personne lit compte aussi. `phrases.py` dit comment elles se relèvent. |
 | `test_memory_has_one_door` | La mémoire ne se lit que par les vues de `contracts/memory.py` ; hors d'elle, personne ne nomme ses tables. |
 | `test_memory_reduces_in_one_place` | La mémoire réduit ses événements dans `faculties/memory/faculty.py` seul (ADR 0315). |
 | `test_project_events_stay_with_their_subject` | Un sous-sujet des projets garde ses événements, ses réducteurs et sa projection dans son module (ADR 0313). |

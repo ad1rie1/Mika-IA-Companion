@@ -32,6 +32,7 @@ from mika.faculties.memory.conversation import Line
 from mika.faculties.memory.extraction import IMPORTANCE, Extraction, XEvenement, sensitivity
 from mika.faculties.memory.salience import SIGN
 from mika.faculties.memory.speakers import People
+from mika.kernel.language import english
 from mika.vocab.affect import facets, facets_valence
 from mika.vocab.circadian import DAYS_FR, MONTHS_FR
 from mika.vocab.people import fold
@@ -58,7 +59,16 @@ SECRET_MARKERS = ("dis le a personne", "dis a personne", "le dis a personne", "l
                   "repete a personne", "entre nous", "garde le pour toi", "garde ca pour toi", "c est un secret",
                   "c est secret", "motus", "ne lui dis pas", "lui dis pas", "ne lui dis surtout pas",
                   "lui dis surtout pas", "dis lui pas", "le lui dis pas", "ne lui en parle pas", "lui en parle pas",
-                  "lui repete pas", "le dis a personne", "n en parle a personne", "en parle a personne")
+                  "lui repete pas", "le dis a personne", "n en parle a personne", "en parle a personne",
+                  # en anglais (ADR 0381) : « don't » se replie en « don t »
+                  "tell anyone", "tell anybody", "tell no one", "tell nobody", "tell a soul", "not to tell",
+                  "repeat this", "repeat that", "repeat it to", "between us", "between you and me", "keep it to yourself",
+                  "keep this to yourself", "keep that to yourself", "keep it quiet", "keep this quiet",
+                  "keep it between", "keep this between", "keep it secret", "keep this secret", "keep it a secret",
+                  "it s a secret", "this is a secret", "that s a secret", "our secret", "my secret", "mum s the word",
+                  "don t tell him", "don t tell her", "don t tell them", "do not tell him", "do not tell her",
+                  "do not tell them", "never tell him", "never tell her", "never tell them", "don t mention it to",
+                  "don t mention this", "don t say a word", "don t say anything", "off the record", "don t let on")
 
 
 def _flat(text: str) -> str:
@@ -74,10 +84,14 @@ def says_secret(texts: Sequence[str]) -> bool:
 #: personne », « tu es la seule à savoir » — le jugement du modèle y tient
 PRIVATE_CUES = ("dit a personne", "personne ne le sait", "personne le sait", "personne n est au courant",
                 "seule a savoir", "seul a savoir", "seule au courant", "seul au courant", "pas encore officiel",
-                "pas officiel", "pas encore annonce", "pas encore dit")
+                "pas officiel", "pas encore annonce", "pas encore dit",
+                "haven t told anyone", "haven t told anybody", "not told anyone", "told no one", "told nobody",
+                "nobody knows", "no one knows", "nobody else knows", "no one else knows", "the only one who knows",
+                "the only person who knows", "you re the first to know", "not official", "isn t official",
+                "not announced", "haven t announced")
 #: ce qui accompagne une demande de silence sans rien raconter (replié) : « stp », « hein », « surtout »
 _INSISTENCE = frozenset("stp svp please steuplait surtout hein promis promets jure vraiment okay ok compris "
-                        "merci".split())
+                        "merci promise promised swear really though understood thanks mind".split())
 
 
 def hints_private(text: str) -> bool:
@@ -150,7 +164,9 @@ def scoped_secrets(ex: Extraction, lines: Sequence[Line]) -> list[str]:
 #: ce qui commence comme une chose à faire (replié, sans accents) : « prendre rendez-vous chez le dentiste »,
 #: « lui rappeler de… », « appeler sa mère » — pas ce qui lui arrive (« prendre l'avion pour Tokyo » en est un)
 _TASK = re.compile(r"^\s*(?:lui\s+|me\s+|se\s+)?(?:rappeler|prendre\s+(?:un\s+)?(?:rdv|rendez)|appeler|reserver|"
-                   r"acheter|payer|envoyer|commander|repondre|remplir|renvoyer|penser a|ne pas oublier)\b")
+                   r"acheter|payer|envoyer|commander|repondre|remplir|renvoyer|penser a|ne pas oublier)\b|"
+                   r"^\s*(?:to\s+)?(?:remind (?:him|her|them|me)|call|phone|ring|book|buy|pay|send|order|reply to|"
+                   r"answer|fill (?:in|out)|return|remember to|don'?t forget|not to forget|make an? appointment)\b")
 
 
 def task_words(text: str) -> bool:
@@ -162,7 +178,9 @@ def task_words(text: str) -> bool:
 #: relecture a écrit, jamais dans le message de la personne. Le filet qui garde de souhaiter « l'anniversaire de la
 #: mort de son père »
 _DEATH = re.compile(r"\b(?:mort|morte|deces|decede\w*|deuil|disparition|obseques|enterrement(?! de vie)|"
-                    r"commemoration|hommage)\b")
+                    r"commemoration|hommage|"
+                    r"death|died|dead|passed away|passing of|funeral|burial|cremation|bereave\w*|mourning|grief|"
+                    r"memorial|late (?:father|mother|husband|wife|brother|sister|son|daughter|grand\w+))\b")
 
 
 def _felt_valence(ev: XEvenement) -> float:
@@ -209,7 +227,9 @@ def yearly(ev: XEvenement) -> bool:
 #: secret de la semaine disait aussi « octobre 2026 »)
 _DATING = frozenset(stems(" ".join((*DAYS_FR, *MONTHS_FR, "semaine", "dernier", "derniere", "prochain", "prochaine",
                                     "matin", "matinee", "soir", "soiree", "journee", "lundi", "aujourd'hui", "hier",
-                                    "demain", "weekend", "week-end"))))
+                                    "demain", "weekend", "week-end",
+                                    *(("last", "next", "morning", "afternoon", "evening", "night", "tonight", "today",
+                                       "yesterday", "tomorrow", "monday", "weekday") if english() else ())))))
 
 
 def _subject(text: str, names: set[str]) -> set[str]:
@@ -249,7 +269,7 @@ def copied(text: str, line: str) -> bool:
 #: un souvenir à la première personne qui reprend au moins cette part des mots d'une autre parle à sa place
 VOICE_SHARE = 0.6
 #: ce par quoi commence un texte à la première personne (replié)
-_FIRST_PERSON = frozenset({"je", "j", "moi", "mon", "ma", "mes"})
+_FIRST_PERSON = frozenset({"je", "j", "moi", "mon", "ma", "mes"} | ({"i", "my", "me", "we", "our"} if english() else set()))
 
 
 def voice_of(text: str, lines: Sequence[Line]) -> Line | None:
@@ -290,14 +310,15 @@ def copy_of(text: str, lines: Sequence[Line]) -> Line | None:
 
 def quoted(name: str, text: str) -> str:
     """Ce que quelqu'un lui a dit, mot pour mot, en disant qui parle."""
-    words_ = " ".join(text.split()).strip().strip("«»\"' ")
+    words_ = " ".join(text.split()).strip().strip("«»“”\"' ")
     return phrase("memory.extraction.quoted", name=name or phrase("memory.extraction.someone"), words=words_)
 
 
 #: un mot qui salue, remercie ou prend congé, suivi d'un nom : celui par lequel on s'adresse à elle (« salut
 #: Mikachu », « bonne soirée Mikachu », « merci Mikachu ! »)
 _VOCATIVE = re.compile(r"(?<![\w'])(?:salut|coucou|hey|hello|bonjour|bonsoir|yo|re|merci|bisous|bises|bye|ciao|"
-                       r"[àa] plus|[àa] demain|bonne (?:nuit|soir[ée]e|journ[ée]e|aprem))[\s,]+([^\W\d_][\w-]{2,30})"
+                       r"[àa] plus|[àa] demain|bonne (?:nuit|soir[ée]e|journ[ée]e|aprem)|hi|hiya|thanks|thank you|cheers|goodbye|"
+                       r"see you|good (?:night|morning|afternoon|evening))[\s,]+([^\W\d_][\w-]{2,30})"
                        r"(?![\w'])", re.IGNORECASE)
 
 

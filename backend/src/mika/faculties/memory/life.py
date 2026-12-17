@@ -60,13 +60,15 @@ from mika.kernel.clock import DAY, HOUR
 from mika.kernel.events import Draft
 from mika.kernel.faculty import CatchUp
 from mika.kernel.frame import Frame
+from mika.kernel.language import english
 from mika.vocab.affect import facets_valence
 from mika.vocab.people import is_identifiable
 from mika.vocab.words import fold, stems
 
 #: des vœux (replié, sans accents) : « joyeux anniv ! », « bon anniversaire », « félicitations », « tous mes vœux »
 _WISHES = re.compile(r"\b(?:joyeux|joyeuse|bon|bonne|happy)\s+(?:anniv\w*|fete|birthday|mariage|noel)\b|"
-                     r"\bfelicit\w*|\b(?:tous\s+)?mes\s+(?:meilleurs\s+)?voeux\b|\bjoyeux\s+\d+\s+ans\b")
+                     r"\bfelicit\w*|\bcongrat\w*|\bhappy\s+(?:\w+\s+)?(?:bday|anniversary|christmas|new year|wedding)\b|"
+                     r"\b(?:all the best|best wishes|many happy returns)\b|\b(?:tous\s+)?mes\s+(?:meilleurs\s+)?voeux\b|\bjoyeux\s+\d+\s+ans\b")
 #: un moment dont elles viennent de reparler (``moment_followed`` : en mots, pas seulement montré) reste sous ses
 #: yeux le temps de la conversation — sans la consigne de demander, c'est fait
 FOLLOWED_KEEP_US = 2 * HOUR
@@ -74,7 +76,10 @@ FOLLOWED_KEEP_US = 2 * HOUR
 #: avoir le même jour ou le même verbe
 _TASK_STEMS = frozenset({"rappel", "penser", "oublie", "noubli", "prendr", "lundi", "mardi", "mercre", "jeudi",
                          "vendre", "samedi", "dimanc", "demain", "matin", "soir", "soiree", "heure", "heures",
-                         "aprem", "midi", "rendez"})
+                         "aprem", "midi", "rendez"}
+                        | (set(stems("remind reminder remember forget think take make call book monday tuesday "
+                                     "wednesday thursday friday saturday sunday tomorrow tonight today morning "
+                                     "afternoon evening hour hours oclock appointment")) if english() else set()))
 
 
 def takes_up(moment: str, said: str, names: Iterable[str] = ()) -> bool:

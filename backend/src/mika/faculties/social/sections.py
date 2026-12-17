@@ -42,6 +42,7 @@ from mika.faculties.social.faculty import SOCIAL, THEIR_DAY, Profile, SocialStat
 from mika.faculties.social.profile import lines_of, register
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
+from mika.kernel.language import also, english, quoted
 from mika.kernel.prompt import Fragment, SectionBody, readable
 from mika.vocab.episodes import CONVERSATIONAL, Kind, Tag
 from mika.vocab.knowledge import knowns
@@ -76,7 +77,7 @@ def _about(s: SocialState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBo
     person = frame.get(identity_c.PERSON(ep.target))
     reading = frame.get(c.CONTACT(person))
     name = frame.get(identity_c.IDENTITY(person)).name or frame.get(identity_c.IDENTITY(ep.target)).name
-    who = f"« {name} »" if name else phrase("social.about.someone")
+    who = quoted(name) if name else phrase("social.about.someone")
     lines: list[str] = []  # ce qu'elle est pour toi : « CE QUI VOUS LIE » (``register``), une seule fois
     profile = s.profiles.get(person)
     if profile is not None:
@@ -124,7 +125,7 @@ def _their_day(s: SocialState, frame: Frame, enrich: Mapping[str, Any]) -> str |
     if frame.get(c.CLOSENESS(person)) not in (c.FRIEND, c.CLOSE) or frame.get(memory_c.HARD_TIMES(person)):
         return None
     name = frame.get(identity_c.IDENTITY(person)).name or frame.get(identity_c.IDENTITY(ep.target)).name
-    who = f"« {name} »" if name else phrase("social.about.someone")
+    who = quoted(name) if name else phrase("social.about.someone")
     if local.hour >= EVENING_H:
         return phrase("social.their_day.done", who=who)
     return phrase("social.their_day.going", who=who)
@@ -133,11 +134,13 @@ def _their_day(s: SocialState, frame: Frame, enrich: Mapping[str, Any]) -> str |
 #: ses notes sont à la première personne (« Sam m'appelle « Mikachu » ») ; l'état qu'on lui montre lui parle à la
 #: deuxième — mêler les deux faisait répondre un modèle à la place de Sam (« merci Mikachu ! », sonde du 2026-10-03)
 _TO_YOU = ((re.compile(r"\bm'(?=appell|surnomm)"), "t'"), (re.compile(r"\bme (?=surnomm|dit|traite)"), "te "),
-           (re.compile(r"\bmoi\b"), "toi"), (re.compile(r"\bnotre\b"), "votre"), (re.compile(r"\bnos\b"), "vos"))
+           (re.compile(r"\bmoi\b"), "toi"), (re.compile(r"\bnotre\b"), "votre"), (re.compile(r"\bnos\b"), "vos"),
+           *(((re.compile(r"\bme\b"), "you"), (re.compile(r"\bour\b"), "your"), (re.compile(r"\bus\b"), "you two"))
+             if english() else ()))
 
 
 #: ce qui reste à la première personne dans une note que ``_TO_YOU`` ne sait pas dire à elle (« je l'ai faite »)
-_STILL_MINE = re.compile(r"\b(?:je|me|mon|ma|mes)\b|\b[jm]['’](?=\w)", re.IGNORECASE)
+_STILL_MINE = re.compile(r"\b(?:je|me|mon|ma|mes" + also("i|my|mine|myself|we|ours") + r")\b|\b[jm]['’](?=\w)", re.IGNORECASE)
 
 
 def to_you(text: str) -> str:

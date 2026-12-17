@@ -33,6 +33,7 @@ from mika.contracts import runtime as rt
 from mika.contracts import self_ as self_c
 from mika.contracts.bastion import CAPABILITIES, GRANT_CHOICE, OP_PROCEDURE, OP_TYPE, OWNER, RUN, decider_key
 from mika.kernel.events import Origin
+from mika.kernel.translate import spoken
 from mika.plugins.bastion import params_of
 from mika.plugins.bastion.cards import REFUSAL_KEYS
 from mika.plugins.bastion.schedule import proposal_of, run_payload
@@ -156,14 +157,18 @@ async def validate(call: Call) -> dict[str, Any]:
     got = await _decide(call, "valider", seen=call.arg("seen", limit=100))
     if not call.flag("lancer") or not got.get("ok"):
         return got
-    launched = await launch(call)
-    return {**launched, "message": launched["message"].replace(" lancée :", " validée et lancée :", 1)}
+    return await _launch(call, spoken("« {name} » validée et lancée : sa session paraît dans Sessions."))
 
 
 async def launch(call: Call) -> dict[str, Any]:
     """``POST …/procedures/<p>/lancer`` : son propriétaire la lance, validée, telle qu'elle est (son geste est
     l'accord) ; elle part par Mika — qui doit être au moins « Sur ton accord » sur la machine — dans une session
     « procédure ». Rend la demande (``proposal``) : sa session paraît dans le direct (``serveurs``)."""
+    return await _launch(call, spoken("« {name} » lancée : sa session paraît dans Sessions."))
+
+
+async def _launch(call: Call, said: str) -> dict[str, Any]:
+    """Lancer une procédure ; ``said`` : ce qu'on en répond (« {name} », son nom)."""
     proc, m, _access = _procedure(call)
     me = me_key(call)
     if m.owner != me:
@@ -186,7 +191,7 @@ async def launch(call: Call) -> dict[str, Any]:
         commit = await call.kernel.mind.append([proposal_of(payload, m)], emitter=rt.OWNER,
                                                correlation=f"bastion:lancer:{proc.id}", origin=Origin.EXTERNAL)
         await audit(call.kernel, "moi.serveur_procedure", by=call.me.handle, subject_kind="machine", subject=str(m.id))
-        return {"ok": True, "message": f"« {proc.name} » lancée : sa session paraît dans Sessions.",
+        return {"ok": True, "message": said.format(name=proc.name),
                 "proposal": commit.seqs[0] if commit.seqs else 0, "deduped": bool(commit.deduped)}
 
     return await call.once(run)

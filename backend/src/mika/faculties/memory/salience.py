@@ -48,6 +48,7 @@ from mika.contracts import memory as c
 from mika.faculties.memory.params import MemoryParams
 from mika.faculties.memory.tables import Testimony, keys_of
 from mika.kernel.clock import DAY
+from mika.kernel.language import quoted
 from mika.vocab.affect import emotion_of, facets, facets_valence, valence
 from mika.vocab.knowledge import caution
 from mika.vocab.phrasebook import phrase
@@ -247,7 +248,7 @@ def unsaid_line(person: str, names: dict[str, str], *, heavy: bool, close: bool,
     known = {fold(n) for n in names.values() if n}
     asked = tuple(w for w in asked if fold(w) not in known)  # un prénom n'est pas un sujet
     if asked:
-        words = ", ".join(f"« {w} »" for w in asked)
+        words = ", ".join(quoted(w) for w in asked)
         return phrase("memory.unsaid.asked", who=who, words=words)
     return phrase("memory.unsaid.private", who=who)
 

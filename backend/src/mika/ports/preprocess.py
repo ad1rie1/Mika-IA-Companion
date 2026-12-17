@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from typing import Protocol
 
+from mika.kernel.language import COLON, either, quoted
 from mika.kernel.prompt import LINE_DASHES, UNTRUSTED_NOTE, neutral, visible
 
 #: ce qu'on lit d'une source HTML au plus (au-delà, le reste n'est pas lu)
@@ -190,7 +191,7 @@ def defang(line: str) -> str:
     (``--- … ---``) ni l'en-tête ou la fin de l'état interne : la neutralisation
     du noyau (``kernel.prompt.neutral``), au seuil d'une ligne (deux tirets à la
     suite), avec le rendu des ports (« – », « état-interne »)."""
-    return neutral(line, run=LINE_DASHES, dash="–", state="état-interne")
+    return neutral(line, run=LINE_DASHES, dash="–", state=either("état-interne", "inner-state"))
 
 
 def inert(text: str, limit: int = 400) -> str:
@@ -207,7 +208,7 @@ def cite(text: str, limit: int = 8000) -> str:
     body = (text or "")[:limit]
     lines = [defang(line).rstrip() for line in body.splitlines()]
     out = "\n".join("> " + line for line in lines if line.strip())
-    return out + ("\n> …[la suite est coupée]" if len(text or "") > limit else "")
+    return out + (either("\n> …[la suite est coupée]", "\n> …[the rest is cut]") if len(text or "") > limit else "")
 
 
 @dataclass(frozen=True, slots=True)
@@ -266,12 +267,13 @@ def render(items: Sequence[Perceived]) -> str:
     ou une transcription tient sur une ligne inerte."""
     out = []
     for p in items:
-        label = {"image": "image", "audio": "message vocal", "file": "fichier"}.get(p.kind, "fichier")
+        label = {"image": "image", "audio": either("message vocal", "voice message")}.get(p.kind, either("fichier", "file"))
         name = inert(p.name, 120)
         if p.extracted and p.text and p.kind == "file":
-            out.append(f"[{label} « {name} » — son contenu {UNTRUSTED_NOTE}]\n{cite(p.text)}")
+            out.append(f"[{label} {quoted(name)} — {either('son contenu', 'its content')} {UNTRUSTED_NOTE}]\n{cite(p.text)}")
         elif p.extracted and p.text:
-            out.append(f"[{label} « {name} » — {inert(p.text, 8000)}]")
+            out.append(f"[{label} {quoted(name)} — {inert(p.text, 8000)}]")
         else:
-            out.append(f"[{label} « {name} » : {inert(p.text, 300) or 'reçu, mais je ne peux pas le lire'}]")
+            unread = inert(p.text, 300) or either("reçu, mais je ne peux pas le lire", "received, but I can’t read it")
+            out.append(f"[{label} {quoted(name)}{COLON}{unread}]")
     return "\n".join(out)

@@ -15,6 +15,7 @@ from typing import Any, NamedTuple
 from mika.app.domains.domain import OutsidePart
 from mika.app.domains.tools import system as system_mcp
 from mika.kernel.frame import Audience
+from mika.kernel.words import words
 from mika.vocab.rights import Allowance, tool_allowance
 
 
@@ -69,8 +70,8 @@ def name(s: Seen, resource: str) -> str:
     """Le nom d'un service : un service du système par son titre (« Le web », ADR 0219), un autre par son nom."""
     kind, _, key = resource.partition(":")
     if kind == "mcp" and key in s.system:
-        return s.system[key][0]
-    return {"mcp": f"Service « {key} »"}.get(kind, resource)
+        return words(s.system[key][0])
+    return words(f"Service « {key} »") if kind == "mcp" else resource
 
 
 def about(s: Seen, resource: str) -> str:

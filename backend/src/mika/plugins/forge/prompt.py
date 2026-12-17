@@ -33,6 +33,7 @@ from mika.kernel.clock import DAY
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
 from mika.kernel.guards import floor
+from mika.kernel.language import quoted
 from mika.kernel.prompt import SectionBody
 from mika.kernel.state import FrozenDict
 from mika.plugins.forge import (
@@ -174,7 +175,7 @@ def _news(s: ForgeState, frame: Frame) -> list[Candidate]:
         address = _address(frame, person) if found else None
         if address is None:
             continue
-        apps = ", ".join(f"« {s.apps[k].title} »" for k, _ in found)
+        apps = ", ".join(quoted(s.apps[k].title) for k, _ in found)
         who = identity_c.keeper_name(frame, person, quoted=True)
         urgent = any(n.urgent for _, n in found)
         brief = phrase("forge.news.alert_brief", apps=apps, who=who) if urgent else \

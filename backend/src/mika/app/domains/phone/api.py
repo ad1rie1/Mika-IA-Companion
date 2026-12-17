@@ -19,6 +19,7 @@ from mika.adapters.web.accounts import CLIENT_MOBILE
 from mika.app.me.api import Call, Denied, MeApiBase, missing
 from mika.app.me.common import millis, snippet, texts_of
 from mika.contracts import phone as phone_c
+from mika.kernel.words import theirs
 from mika.plugins import location as location_p
 from mika.plugins import phone as phone_p
 from mika.plugins.phone import SETTLED_STATES, UNDER_WAY, Msg, Offer, PhoneState, app_name
@@ -131,7 +132,7 @@ async def thread(call: Call) -> dict[str, Any]:
 async def phones(call: Call) -> dict[str, Any]:
     """Ses téléphones : les jetons de son application, révoqués compris (jamais leur secret)."""
     tokens = [t for t in call.api.accounts.tokens(call.me.account.id) if t.client == CLIENT_MOBILE]
-    return {"items": [{"id": t.id, "label": t.label, "created_at": t.created_at * 1000,
+    return {"items": [{"id": t.id, "label": theirs(t.label), "created_at": t.created_at * 1000,
                        "last_used": (t.last_used or 0) * 1000, "revoked": t.revoked, "push": t.push}
                       for t in sorted(tokens, key=lambda t: (t.revoked, -(t.last_used or 0), -t.id))],
             "apk": call.api.apk is not None and call.api.apk.is_file()}
@@ -149,7 +150,7 @@ async def position(call: Call) -> dict[str, Any]:
         coords = {"lat": float(lat), "lon": float(lon)}
     except ValueError:
         coords = None
-    return {"known": True, "coords": coords, "label": texts.get(fix.label_ref, ""), "accuracy_m": fix.accuracy_m,
+    return {"known": True, "coords": coords, "label": theirs(texts.get(fix.label_ref, "")), "accuracy_m": fix.accuracy_m,
             "at": millis(fix.fixed_at)}
 
 

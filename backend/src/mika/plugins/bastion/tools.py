@@ -54,7 +54,9 @@ from mika.kernel.clock import US, local
 from mika.kernel.events import Content
 from mika.kernel.faculty import ToolResult
 from mika.kernel.frame import Frame
+from mika.kernel.language import COLON, numbered, quoted
 from mika.kernel.text import fold
+from mika.kernel.translate import localized
 from mika.plugins.bastion import BASTION, BUNDLE, OWNER, Request, granted, params_of
 from mika.plugins.bastion.cards import (
     NAME_SHOWN,
@@ -196,7 +198,7 @@ def _find(desk: Desk, wanted: str) -> Here | ToolResult:
         return found[0]
     if not found:
         return refused(phrase("bastion.tools.unknown_machine", name=inert(wanted, NAME_SHOWN)))
-    names = ", ".join(f"« {inert(h.machine.name, NAME_SHOWN)} » ({h.machine.key})" for h in found[:8])
+    names = ", ".join(f"{quoted(inert(h.machine.name, NAME_SHOWN))} ({h.machine.key})" for h in found[:8])
     return refused(phrase("bastion.tools.ambiguous", names=names))
 
 
@@ -208,7 +210,7 @@ def _whose(desk: Desk, h: Here) -> str:
     if h.owned:
         return phrase("bastion.words.yours")
     return phrase("bastion.words.shared", name=name_of(desk.frame, h.machine.owner),
-                  level=SHARE_WORDS.get(h.reach, h.reach).lower())
+                  level=localized(SHARE_WORDS.get(h.reach, h.reach)).lower())
 
 
 def _who(desk: Desk, who: str) -> str:
@@ -282,7 +284,7 @@ def machine_lines(desk: Desk, h: Here) -> list[str]:
 def _procedure_words(p: Any) -> str:
     state = phrase("bastion.words.validated") if p.state == VALIDATED else phrase("bastion.words.proposed")
     hour = f" — {p.daily_at // 60:02d}:{p.daily_at % 60:02d}" if p.daily_at is not None else ""
-    return f"« {inert(p.name, NAME_SHOWN)} » (n° {p.id}, {state}{hour})"
+    return f"{quoted(inert(p.name, NAME_SHOWN))} ({numbered(p.id)}, {state}{hour})"
 
 
 @BASTION.tool("server_list", description=phrase("bastion.tools.list.description"),
@@ -645,7 +647,7 @@ def failed_words(store: Any, req: Request, m: Machine) -> str:
         said = next((r.output for r in store.commands(session=req.session, limit=STEPS_MAX + 1)
                      if r.id == req.command), "")
         if said.strip():
-            why = f"{why} : {visible(bounded(for_model(said), FILE_SAID))}"
+            why = f"{why}{COLON}{visible(bounded(for_model(said), FILE_SAID))}"
     if req.why in (HOST_KEY_UNKNOWN, HOST_KEY_CHANGED):
         seen = next((k for k in store.host_keys(m.id) if k.state in (PENDING, CHANGED)), None)
         if seen is not None:
@@ -873,7 +875,7 @@ class HistoryArgs(BaseModel):
 def _session_line(desk: Desk, s: Any) -> str:
     codes = ", ".join(str(c) for c in s.exits) or "—"
     return phrase("bastion.tools.history.session", n=s.id, who=_who(desk, s.who), user=inert(s.user, USER_MAX),
-                  origin=ORIGIN_WORDS.get(s.origin, s.origin), start=_when(desk.frame, s.started),
+                  origin=localized(ORIGIN_WORDS.get(s.origin, s.origin)), start=_when(desk.frame, s.started),
                   end=_when(desk.frame, s.ended) if s.ended else phrase("bastion.words.open"), codes=codes)
 
 

@@ -14,13 +14,14 @@ from typing import Annotated, Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from mika.kernel.forms import Knob
+from mika.kernel.language import either
 from mika.ports.teams import ACCOUNT_KEY, ACCOUNT_KEY_RULE, DEFAULT_ACCOUNT, Voice
 from mika.vocab.access import PERSON, SELF, Share
 
 #: ce qui, dans la signature, devient son nom (celui de sa persona : le code ne l'écrit jamais)
 HER = "{elle}"
 #: la signature proposée (elle dit qu'une IA a écrit)
-SIGNATURE = f"— rédigé avec {HER}"
+SIGNATURE = either(f"— rédigé avec {HER}", f"— written with {HER}")
 #: ce qu'une configuration d'avant l'ADR 0186 gardait au premier niveau : la voix de son seul compte (lue par
 #: ``TeamsConfig._from_flat_voice``, elle part avec lui)
 _LEGACY_VOICE = ("display_name", "tone", "instructions", "sign", "signature")

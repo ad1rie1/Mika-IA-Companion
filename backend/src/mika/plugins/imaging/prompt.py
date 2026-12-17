@@ -22,6 +22,7 @@ from mika.kernel.arbitration import Candidate
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard, floor
+from mika.kernel.language import quoted
 from mika.kernel.prompt import SectionBody
 from mika.kernel.state import FrozenDict
 from mika.plugins.imaging.faculty import IMAGING, ImagingState, Job, of_person, params_of, subject_of
@@ -101,7 +102,7 @@ def _address(frame: Frame, j: Job) -> str:
 
 def _who(frame: Frame, j: Job) -> str:
     name = frame.get(identity_c.IDENTITY(j.person)).name if j.person else ""
-    return f"« {name} »" if name else phrase("expression.person.unnamed")
+    return quoted(name) if name else phrase("expression.person.unnamed")
 
 
 @IMAGING.propose(kinds=[Kind.INITIATIVE], reasons={c.DELIVER: (0.0, 17.0), c.COULD_NOT: (0.0, 17.0)},

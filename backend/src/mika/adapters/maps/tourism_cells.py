@@ -52,6 +52,7 @@ from mika.adapters.maps.tourism import (
     utc_now,
 )
 from mika.adapters.maps.warm import WarmTask
+from mika.kernel.translate import localized, spoken
 from mika.ports.maps import TourismCoverage
 
 #: en direct, au plus tant de pages par case et par liste (le reste suit, au prochain regard ou le soir)
@@ -65,14 +66,14 @@ LIVE_PARALLEL = 3
 #: les cases d'un rayon ou d'une zone : au plus tant (au-delà, un endroit trop grand pour les compter : rien ne s'y lit
 #: en direct, on montre ce qu'on a)
 AREA_CELLS_MAX = 64
-#: ce qu'on dit d'une zone lue en partie, et d'une zone trop grande
-PARTIAL = ("Cette zone n'est lue qu'en partie (cases lues : {loaded} sur {cells}) : la suite se lit à la prochaine "
-           "recherche, ou ce soir.")
-TOO_WIDE = "Une zone trop grande pour la lire d'un coup : on montre ce que les cases déjà lues en ont."
+#: ce qu'on dit d'une zone trop grande, d'une base sans clé, et d'une base pas encore remplie
+TOO_WIDE = spoken("Une zone trop grande pour la lire d'un coup : on montre ce que les cases déjà lues en ont.")
+NO_KEY = spoken("Les données touristiques ne sont pas réglées (aucune clé DATAtourisme).")
+NOT_YET = spoken("Les données touristiques de cet endroit ne sont pas encore lues : elles le seront ce soir.")
 #: ce qu'on a dit d'une case qui ne s'est pas lue en direct, le temps qu'on le redise
 NOTE_KEEP = timedelta(hours=1)
 KIND = {EVENTS: EVENT, PLACES: PLACE}
-PART_FR = {EVENTS: "événements", PLACES: "lieux"}
+PART_WORDS = spoken({EVENTS: "événements", PLACES: "lieux"})
 
 
 class CellBusy(Exception):
@@ -125,7 +126,7 @@ class TourismCells:
         if found is not None:
             pending, behind = found
             if behind and not background:
-                raise CellBusy(f"{cell.key} : {PART_FR[part]}")
+                raise CellBusy(f"{cell.key} : {PART_WORDS[part]}")
         else:
             pending = asyncio.ensure_future(self._load(cell, part, background=background, pages_max=pages_max))
             self._reading[key] = (pending, background)
@@ -235,19 +236,21 @@ class TourismCells:
         try:
             _count, done = await self.load(cell, part, background=False, pages_max=LIVE_PAGES[part])
         except CellBusy:
-            self._notes[cell.key] = (self.clock(), f"Les {PART_FR[part]} de cette case se lisent en ce moment (le "
-                                                   "réchauffage) : la suite paraît à la prochaine ouverture.")
+            self._notes[cell.key] = (self.clock(), localized(
+                f"Les {PART_WORDS[part]} de cette case se lisent en ce moment (le réchauffage) : la suite paraît à la "
+                "prochaine ouverture."))
             return True
         except (QuotaExceeded, TourismUnavailable) as exc:
-            self._notes[cell.key] = (self.clock(), f"{exc} On montre ce qu'on avait.")
+            self._notes[cell.key] = (self.clock(), localized(f"{exc} On montre ce qu'on avait."))
             return False
         except (sqlite3.Error, OSError):
-            self._notes[cell.key] = (self.clock(), "La base des données touristiques ne s'écrit pas : on montre ce "
-                                                   "qu'on avait.")
+            self._notes[cell.key] = (self.clock(), localized(
+                "La base des données touristiques ne s'écrit pas : on montre ce qu'on avait."))
             return False
         if not done:
-            self._notes[cell.key] = (self.clock(), f"Les {PART_FR[part]} de cette case sont nombreux : la suite se "
-                                                   "lit à la prochaine ouverture, ou ce soir.")
+            self._notes[cell.key] = (self.clock(), localized(
+                f"Les {PART_WORDS[part]} de cette case sont nombreux : la suite se lit à la prochaine ouverture, ou ce "
+                "soir."))
         return True
 
     def coverage(self, cells: Sequence[Cell] | None, parts: Sequence[str] = (EVENTS, PLACES)) -> TourismCoverage:
@@ -272,13 +275,12 @@ class TourismCells:
             elif not loaded and len(cells) == 1:
                 note = "" if info.ready else self._why_not()
             else:
-                note = PARTIAL.format(loaded=len(loaded), cells=len(cells))
+                note = localized(f"Cette zone n'est lue qu'en partie (cases lues : {len(loaded)} sur {len(cells)}) : la "
+                                 "suite se lit à la prochaine recherche, ou ce soir.")
         return TourismCoverage(info.ready, len(cells), len(loaded), min(fetched) if fetched else "", note)
 
     def _why_not(self) -> str:
-        if not self.client.ready():
-            return "Les données touristiques ne sont pas réglées (aucune clé DATAtourisme)."
-        return "Les données touristiques de cet endroit ne sont pas encore lues : elles le seront ce soir."
+        return NOT_YET if self.client.ready() else NO_KEY
 
     # ── le réchauffage (``warm.WarmSource``) ──
     def ready(self) -> bool:

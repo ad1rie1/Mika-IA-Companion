@@ -52,9 +52,11 @@ from mika.kernel.faculty import CatchUp, Faculty, ToolResult, Zone
 from mika.kernel.forms import Knob
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard, Superseded, floor
+from mika.kernel.language import COLON, either
 from mika.kernel.operate import Preview
 from mika.kernel.prompt import SectionBody
 from mika.kernel.state import FrozenDict
+from mika.kernel.translate import localized
 from mika.ports.bench import BenchBusy, bench_number, output_path
 from mika.ports.preprocess import cite, inert
 from mika.ports.workshop import OutsideWorkshop, WorkshopFull, argv_lines, describe
@@ -149,7 +151,7 @@ def _desk(ctx: Any, tool: str, acts: bool = False) -> tuple[Any, str] | ToolResu
 def _refused(exc: Exception) -> ToolResult:
     if isinstance(exc, BenchBusy):
         return _no(phrase("bench.tools.busy"))
-    return _no(phrase("bench.tools.refused", error=inert(str(exc), 300)))
+    return _no(phrase("bench.tools.refused", error=inert(localized(str(exc)), 300)))
 
 
 # ── ses outils ─────────────────────────────────────────────────────────────
@@ -237,7 +239,7 @@ def _ran(r: Any) -> str:
     d'ailleurs)."""
     if r.refused:
         return phrase("bench.tools.refused", error=inert(r.refused, 400))
-    written = [f"{label} :\n{text[-SHOWN_CHARS:]}" for label, text in (("sortie", r.stdout), ("erreurs", r.stderr))
+    written = [f"{label}{COLON.rstrip()}\n{text[-SHOWN_CHARS:]}" for label, text in ((either("sortie", "output"), r.stdout), (either("erreurs", "errors"), r.stderr))
                if text.strip()]
     head = "\n".join((r.summary(), *r.notes))
     return head + ("\n" + phrase("bench.tools.run.output") + "\n" + cite("\n".join(written), 2 * SHOWN_CHARS)

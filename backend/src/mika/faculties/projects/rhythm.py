@@ -28,6 +28,7 @@ from mika.faculties.projects.faculty import (
 )
 from mika.kernel import schedule
 from mika.kernel.clock import DAY, MINUTE, instant, local
+from mika.kernel.language import either
 from mika.vocab.circadian import DAYS_FR
 
 #: jamais de lui-même : l'échéance d'un constant sans cadence que rien n'a déclenché
@@ -226,12 +227,15 @@ SCHEDULES = (("manual", "dès que possible"), ("demand", "sur demande (seulement
              ("interval:2h", "toutes les 2 h"), ("interval:6h", "toutes les 6 h"),
              ("cron:0 9 * * *", "chaque jour à 9 h"), ("cron:0 9 * * MON-FRI", "les jours ouvrés à 9 h"),
              ("cron:0 18 * * SUN", "le dimanche à 18 h"))
-_DAY_SETS = {frozenset(range(7)): "chaque jour", frozenset(range(5)): "les jours ouvrés",
-             frozenset({5, 6}): "le week-end"}
+#: des jours et une heure mis bout à bout ne se traduisent pas après coup : ils se disent d'emblée dans la langue de
+#: l'installation (les noms des jours, ``DAYS_FR``, le sont déjà)
+_DAY_SETS = {frozenset(range(7)): either("chaque jour", "every day"),
+             frozenset(range(5)): either("les jours ouvrés", "on working days"),
+             frozenset({5, 6}): either("le week-end", "at weekends")}
 
 
 def _at(hour: int, minute: int) -> str:
-    return f"à {hour} h" + (f" {minute:02d}" if minute else "")
+    return either(f"à {hour} h" + (f" {minute:02d}" if minute else ""), f"at {hour}:{minute:02d}")
 
 
 def schedule_words(rule: str) -> str:
@@ -257,6 +261,6 @@ def schedule_words(rule: str) -> str:
         (hour,), (minute,) = tuple(parsed.hours), tuple(parsed.minutes)
         days = _DAY_SETS.get(parsed.weekdays)
         if days is None:
-            days = ", ".join(f"le {DAYS_FR[d]}" for d in sorted(parsed.weekdays))
+            days = ", ".join(either(f"le {DAYS_FR[d]}", f"on {DAYS_FR[d]}s") for d in sorted(parsed.weekdays))
         return f"{days} {_at(hour, minute)}"
     return "selon son agenda" if parsed.kind == "cron" else "dès que possible"

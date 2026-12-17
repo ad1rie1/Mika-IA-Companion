@@ -11,6 +11,9 @@ Le modèle qui lui répond lit le message ; c'est lui qui juge, jamais une liste
 - **un événement grave** qui la touche : un deuil, une maladie ou un accident, une rupture, une perte de travail,
   de la détresse.
 
+En anglais (``persona/voix.en.yaml``, ADR 0381) : ``[FACING: sad 0.6 | gesture: apology | serious: breakup]``. Les deux
+écritures se lisent partout.
+
 Le geste et l'événement sont des catégories que le modèle choisit parmi celles qu'on lui donne ; ce module les
 range (comme ``vocab.affect.emotion_named`` range un nom d'émotion), il ne lit jamais le message de la personne.
 """
@@ -25,9 +28,9 @@ from mika.vocab.tag import parse_tag, strip_prosody
 from mika.vocab.words import fold
 
 _MD = r"[*_`~]*"
-#: ``[EN_FACE: …]``, ``[EN FACE : …]``, crochets doublés, parenthèses ; non fermée en fin de ligne
+#: ``[EN_FACE: …]``, ``[EN FACE : …]``, ``[FACING: …]``, crochets doublés, parenthèses ; non fermée en fin de ligne
 TAG = re.compile(
-    _MD + r"(?:\[\[|[\[({])\s*EN[\s_\-]?FACE\s*[:=]\s*(?P<body>[^\]\)}\n]{0,240}?)\s*(?:\]\]|[\])}]|(?=\n|$))"
+    _MD + r"(?:\[\[|[\[({])\s*(?:EN[\s_\-]?FACE|FACING)\s*[:=]\s*(?P<body>[^\]\)}\n]{0,240}?)\s*(?:\]\]|[\])}]|(?=\n|$))"
     + _MD, re.IGNORECASE)
 
 # Les gestes envers elle (les mêmes valeurs que ``contracts.self_``).
@@ -40,11 +43,14 @@ GESTURES = (THANKED, COMPLIMENTED, INSULTED, APOLOGIZED, DISAPPOINTED)
 HURTING = frozenset({INSULTED, DISAPPOINTED})
 #: les mots du modèle pour un geste (repliés, début de mot) → le geste
 _GESTURE_WORDS = (
-    (("merci", "remerci", "gratitude", "reconnaissan"), THANKED),
-    (("compliment", "eloge", "flatt", "admir"), COMPLIMENTED),
-    (("excus", "pardon", "desole", "regret"), APOLOGIZED),
-    (("bless", "insult", "mechan", "mepris", "agress", "offens", "humili", "cruel", "rabaiss"), INSULTED),
-    (("decev", "decu", "decept", "oubli", "froid", "rejet", "delaiss", "neglig", "ignor"), DISAPPOINTED),
+    (("merci", "remerci", "gratitude", "reconnaissan", "thank", "grateful"), THANKED),
+    (("compliment", "eloge", "flatt", "admir", "prais"), COMPLIMENTED),
+    (("excus", "pardon", "desole", "regret", "apolog", "sorry"), APOLOGIZED),
+    (("bless", "insult", "mechan", "mepris", "agress", "offens", "humili", "cruel", "rabaiss",
+      "hurt", "attack", "demean", "contempt", "mean"), INSULTED),
+    (("decev", "decu", "decept", "oubli", "froid", "rejet", "delaiss", "neglig", "ignor",
+      "disappoint", "let down", "letting down", "cold", "reject", "forgot", "forget", "neglect", "left out"),
+     DISAPPOINTED),
 )
 
 # Les événements graves : les sortes que le modèle choisit (``ToneRead.grave_kind``).
@@ -52,15 +58,20 @@ DISTRESS, MOURNING, ILLNESS, JOB_LOSS, BREAKUP = "distress", "mourning", "illnes
 #: un événement que le modèle dit grave sans le ranger : grave quand même
 OTHER = "other"
 _GRAVE_WORDS = (
-    (("detresse", "suicid", "idees noires", "desespoir", "veut mourir", "en finir"), DISTRESS),
-    (("deuil", "deces", "mort", "decede", "perte d un proche", "enterrement"), MOURNING),
-    (("malad", "sante", "hopital", "accident", "blessure", "cancer", "operation", "urgence"), ILLNESS),
-    (("rupture", "separ", "divorc", "quitte", "largu"), BREAKUP),
-    (("travail", "emploi", "licenci", "chomage", "boulot", "job", "renvoi"), JOB_LOSS),
+    (("detresse", "suicid", "idees noires", "desespoir", "veut mourir", "en finir", "distress",
+      "despair", "dark thoughts", "wants to die", "self harm"), DISTRESS),
+    (("deuil", "deces", "mort", "decede", "perte d un proche", "enterrement", "grief",
+      "griev", "death", "died", "mourning", "bereave", "funeral", "loss of a loved", "lost a loved"), MOURNING),
+    (("malad", "sante", "hopital", "accident", "blessure", "cancer", "operation", "urgence", "illness",
+      "sick", "health", "hospital", "injur", "surgery", "diagnos"), ILLNESS),
+    (("rupture", "separ", "divorc", "quitte", "largu", "breakup", "break up", "broke up",
+      "dumped", "split up"), BREAKUP),
+    (("travail", "emploi", "licenci", "chomage", "boulot", "job", "renvoi", "work", "fired", "laid off",
+      "redundan", "unemploy"), JOB_LOSS),
 )
 #: ce qui dit « rien » (repliés)
 _NOTHING = frozenset({"", "rien", "aucun", "aucune", "non", "neant", "pas de", "rien de particulier", "calme",
-                      "neutre", "neutral", "none", "-", "—"})
+                      "neutre", "neutral", "none", "-", "—", "no", "nothing", "nothing in particular", "n a", "calm"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,18 +125,18 @@ def grave_of(value: str) -> str:
 
 
 _PART = re.compile(r"[|;]")
-_KEYED = re.compile(r"^\s*(?P<key>gestes?|grave)\s*[:=]\s*(?P<value>.*)$", re.IGNORECASE)
+_KEYED = re.compile(r"^\s*(?P<key>gestes?|gesture|grave|serious)\s*[:=]\s*(?P<value>.*)$", re.IGNORECASE)
 
 
 def body_of(body: str) -> Reading:
-    """Le contenu d'une balise ``EN_FACE`` : des facettes, puis ``geste : …`` et ``grave : …`` séparés par ``|``."""
+    """Le contenu d'une balise ``EN_FACE`` (``FACING``) : des facettes, puis ``geste : …`` et ``grave : …`` séparés par ``|``."""
     felt_parts: list[str] = []
     gesture = grave = ""
     for part in _PART.split(body):
         keyed = _KEYED.match(part)
         if keyed is None:
             felt_parts.append(part)
-        elif keyed["key"].lower().startswith("geste"):
+        elif keyed["key"].lower().startswith("gest"):
             gesture = gesture_of(keyed["value"])
         else:
             grave = grave_of(keyed["value"])

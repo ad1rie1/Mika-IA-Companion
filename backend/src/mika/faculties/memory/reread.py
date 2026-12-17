@@ -409,7 +409,7 @@ def drafts_of(rel: Relecture, frame: Frame, state: MemoryState, store: Any, p: M
                 or cues.echoes(b.texte, shown, set()):
             continue
         born += 1
-        source, nature = read_item.source, "prediction" if fold(b.genre or "").startswith("prev") else "claim"
+        source, nature = read_item.source, "prediction" if fold(b.genre or "").startswith(("prev", "pred", "forecast")) else "claim"
         heard = (read_item.asked_by,) if read_item.asked_by else ()  # lu pour quelqu'un : il l'a entendu sur le moment
         twin = twin_of(store, b.texte, c.BELIEF, (), told_by=(source,), knowledge_kind=nature,
                        holder=source if nature == "prediction" else None)

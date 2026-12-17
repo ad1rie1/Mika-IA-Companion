@@ -77,11 +77,12 @@ def _said(texts: Mapping[str, str], ref: str) -> str:
     return FORGOTTEN if got is None else " ".join(got.split())
 
 
-def about(w: todo.Waiting, texts: Mapping[str, str]) -> str:
-    """De quoi il s'agit, en une ligne."""
+def about(w: todo.Waiting, texts: Mapping[str, str], say: Callable[[str], str] = str) -> str:
+    """De quoi il s'agit, en une ligne. ``say`` : les mots du code à côté d'un texte à elle (l'API les dit dans la langue
+    de l'installation, ``localized`` ; la console, tels quels)."""
     said = _said(texts, w.ref)
     if w.kind == todo.APPROVAL:
-        what = CAPABILITY_WORDS.get(w.what, OTHER_CAPABILITY)
+        what = say(CAPABILITY_WORDS.get(w.what, OTHER_CAPABILITY))
         return f"{what} — {said}" if said else what
     if w.kind == todo.PLAN:
         return "Son plan attend une réponse : le valider le lance, demander une révision le lui fait reprendre."
@@ -92,7 +93,7 @@ def about(w: todo.Waiting, texts: Mapping[str, str]) -> str:
     if w.kind == todo.BLOCKED:
         return f"Objectif n° {w.objective} bloqué" + (f" — {said}" if said else "")
     if w.kind == todo.TICKET:
-        return f"#{w.number} {said or FORGOTTEN} — {TICKET_WORDS.get(w.what, '')}"
+        return f"#{w.number} {said or FORGOTTEN} — {say(TICKET_WORDS.get(w.what, ''))}"
     if w.kind == todo.CHECKPOINT:
         return f"Objectif n° {w.objective}, jalon n° {w.number} — {said or FORGOTTEN} : elle le dit prêt."
     if w.kind == todo.REVIEW:

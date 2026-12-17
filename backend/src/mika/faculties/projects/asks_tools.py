@@ -35,6 +35,7 @@ from mika.faculties.projects.faculty import (
 from mika.faculties.projects.tool_common import RUNS, gone_reply, running_project
 from mika.kernel.faculty import ToolResult
 from mika.kernel.frame import Frame
+from mika.kernel.language import numbered
 from mika.kernel.text import clipped
 from mika.vocab.days import ago_words
 from mika.vocab.phrasebook import family, phrase
@@ -70,7 +71,7 @@ def _no(content: str) -> ToolResult:
 def _refused(why: str, p: Project, target: int) -> str:
     """Le refus d'une demande, en une phrase (``asks.refusal``)."""
     if why == asks.UNREAD:
-        read = phrase("projects.tools.ask.read", projects=", ".join(f"n° {i}" for i in p.reads)) if p.reads else \
+        read = phrase("projects.tools.ask.read", projects=", ".join(map(numbered, p.reads))) if p.reads else \
             phrase("projects.tools.ask.none_read")
         return phrase("projects.tools.ask.refused.unread", id=target, read=read)
     if why == asks.NO_RIGHT:

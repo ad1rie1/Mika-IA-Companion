@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from mika.contracts.attention import Signal
 from mika.kernel.events import Content, Payload, event_type
 from mika.kernel.facts import FactFamily, FactKey
+from mika.kernel.language import COLON, SEMICOLON
 
 OWNER = "forge"
 APP_SIGNAL, APP_BROKEN = "app", "broken"
@@ -124,7 +125,7 @@ def failure(app: AppView) -> str:
     """Ce qui ne marche plus dans une app (vide : rien) : elle entière, sinon ses services arrêtés (ADR 0104)."""
     if app.broken:
         return app.broken
-    return " ; ".join(f"{name} : {why}" for name, why in app.broken_services)
+    return SEMICOLON.join(f"{name}{COLON}{why}" for name, why in app.broken_services)
 
 
 #: Ses apps, par nom.

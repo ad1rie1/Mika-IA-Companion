@@ -132,6 +132,7 @@ from mika.faculties.memory.tables import ITEM_COLUMNS, handle_key, item_columns
 from mika.faculties.memory.veiled import Candidate, Veiled, asks_news, choose
 from mika.kernel.clock import DAY, HOUR, MINUTE
 from mika.kernel.frame import Audience, Frame
+from mika.kernel.language import also, english
 from mika.ports.sql import alias_of
 from mika.vocab import affect as A
 from mika.vocab.days import when_fr, window_of
@@ -148,7 +149,13 @@ cool super top genial parfait nickel bisous bises bisou plus tard bientot dodo c
 hihi yes yep nope voila bref ouf merci beaucoup grave clair carrement exact exactement tranquille tkt dac fais quoi
 ahah ahh ohh hmm hum mmh ptdr xptdr sinon allez drole marrant dingue wow waouh ouah chouette comment pourquoi
 combien lequel laquelle appelle appelles appelait souvenir rappeler rappel
-""".split())
+""".split()) | (frozenset("""
+good night evening morning afternoon day hello hi hiya hey bye goodbye goodnight later soon tomorrow okay cool great
+perfect nice lovely awesome brilliant super sure fine agreed deal thanks thank cheers welcome exactly right true fair
+enough indeed totally absolutely definitely clear wow whoa damn gosh funny hilarious crazy haha hahaha hehe lol lmao
+rofl omg idk tbh btw hmm yes yeah yep yup nope nah guess suppose whatever anyway doing what why how which remember
+remind called name sleep well
+""".split()) if english() else frozenset())
 #: le poids des messages précédents dans la recherche (le dernier compte davantage)
 CONTEXT_WEIGHT = 0.9
 #: les messages précédents ne comptent que s'ils sont de la même conversation (pas d'hier)
@@ -160,11 +167,12 @@ LEXICAL_BONUS = 0.35
 #: un échange encore à l'écran (sans fil connu) ne se répète pas
 RECENT_EXCHANGE_US = 10 * MINUTE
 #: on lui parle d'elle : « tu », « ton plat préféré », « t'as »… (replié, sans accents)
-_TO_HER = re.compile(r"\b(?:tu|toi|ton|ta|tes)\b|\bt'")
+_TO_HER = re.compile(r"\b(?:tu|toi|ton|ta|tes" + also("you|your|yours|yourself") + r")\b|\bt'")
 #: au premier mot d'une conversation, ce qui la concerne, cherché parmi au plus tant d'éléments récents
 _THEIR_LIFE_POOL = 40
 #: on lui demande comment on l'appelle, son surnom, leur blague (replié) : ce qui n'appartient qu'à eux revient
-_ABOUT_US = re.compile(r"\b(?:surnoms?|petits? noms?|comment (?:est-ce qu'?|est ce qu'?)?(?:(?:je|j'|j) "
+_ABOUT_US = re.compile(r"\b(?:nick\s?names?|pet names?|what (?:do|did|should) (?:i|you|we) call|"
+                       r"our (?:joke|inside joke|running joke|thing|bit|expression)|surnoms?|petits? noms?|comment (?:est-ce qu'?|est ce qu'?)?(?:(?:je|j'|j) "
                        r"(?:te |t'|t )?|on (?:te |t'))appel\w*|comment tu (?:m'|m |me )?appel\w*|"
                        r"tu m'?\s?appel\w* comment|"
                        r"je t'?\s?appel\w* comment|not(?:re|'?) (?:blague|expression|delire|truc)|"

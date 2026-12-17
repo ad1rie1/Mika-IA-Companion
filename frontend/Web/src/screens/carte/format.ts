@@ -281,8 +281,10 @@ export function namesTown(p: Pick<Place, "category" | "kind" | "name">, q: strin
 
 /** Le zoom d'un lieu habité qu'on montre : une ville en entier, un village, un quartier ou un hameau. */
 const TOWN_ZOOM: Readonly<Record<string, number>> = { city: 12, town: 13, village: 14 };
-/** Le zoom d'une adresse, selon ce qu'elle est (`kind_fr` de la Géoplateforme) : une commune, un lieu-dit, une rue. */
-const ADDRESS_ZOOM: Readonly<Record<string, number>> = { Commune: 13, "Lieu-dit": 15, Rue: 16 };
+/** Le zoom d'une adresse, selon ce qu'elle est (`kind_fr`, dans la langue du serveur : `adapters/maps/words.py`) : une
+ *  commune, un lieu-dit, une rue. */
+const ADDRESS_ZOOM: Readonly<Record<string, number>> = { Commune: 13, Town: 13, "Lieu-dit": 15, Locality: 15, Rue: 16, Street: 16 };
+const TOWN_KINDS: ReadonlySet<string> = new Set(["Commune", "Town"]);
 /** Un lieu, un numéro : à l'échelle de sa rue. */
 const POINT_ZOOM = 16;
 const NUMBER_ZOOM = 17;
@@ -296,7 +298,7 @@ export function placeFocus(p: Pick<Place, "lat" | "lon" | "kind" | "kind_fr" | "
   if (p.category === "villes") return { lat: p.lat, lon: p.lon, zoom: TOWN_ZOOM[p.kind] ?? 15, keepCloser: false };
   if (p.category === "adresse") {
     const zoom = ADDRESS_ZOOM[p.kind_fr] ?? NUMBER_ZOOM;
-    return { lat: p.lat, lon: p.lon, zoom, keepCloser: p.kind_fr !== "Commune" };
+    return { lat: p.lat, lon: p.lon, zoom, keepCloser: !TOWN_KINDS.has(p.kind_fr) };
   }
   return { lat: p.lat, lon: p.lon, zoom: POINT_ZOOM, keepCloser: true };
 }

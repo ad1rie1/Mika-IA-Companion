@@ -27,6 +27,7 @@ from mika.faculties.transcript.thread import (
 from mika.kernel.builtin import SUBJECT_FORGOTTEN
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
+from mika.kernel.language import SEMICOLON
 from mika.kernel.prompt import ChatTurn, SectionBody
 from mika.vocab.episodes import CONVERSATIONAL, Kind
 from mika.vocab.people import clean_display_name, fold, is_internal
@@ -98,7 +99,7 @@ def used_tools(raw: str | None) -> str:
         notes.append(phrase("transcript.thread.used_tools", tools=", ".join(worked)))
     if failed:
         notes.append(phrase("transcript.thread.tools_failed", tools=", ".join(failed)))
-    return " ; ".join(notes)
+    return SEMICOLON.join(notes)
 
 
 def thread_turns(rows: Sequence[Mapping[str, Any]], tz: ZoneInfo, now: int, after_us: int,

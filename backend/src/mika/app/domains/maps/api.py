@@ -45,6 +45,8 @@ from mika.app.me.common import millis, texts_of
 from mika.contracts import trips as c
 from mika.kernel.clock import local
 from mika.kernel.events import EventType
+from mika.kernel.language import either
+from mika.kernel.words import theirs, words
 from mika.plugins import location as location_p
 from mika.plugins import trips as trips_p
 from mika.plugins.trips import Stop, Trip, TripsState, days_of, geo
@@ -109,7 +111,8 @@ SORT_LABELS = {"distance": "Les plus proches", "rating": "Les mieux notés"}
 CUISINE_MAX = 40
 RADIUS_MIN, RADIUS_MAX, RADIUS = 500, 100_000, 20_000
 #: ce qu'il faut citer avec chaque source (les clients le montrent tel quel)
-OSM_CREDIT, OSM_LICENCE = "© les contributeurs d'OpenStreetMap", "https://www.openstreetmap.org/copyright"
+OSM_CREDIT = either("© les contributeurs d'OpenStreetMap", "© OpenStreetMap contributors")
+OSM_LICENCE = "https://www.openstreetmap.org/copyright"
 TOURISM_SOURCE, TOURISM_LICENCE = "DATAtourisme", "Licence Ouverte 2.0"
 TOURISM_LICENCE_URL = "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
 SOURCE_LABELS = {"google": "Google Maps"}
@@ -323,7 +326,7 @@ def _here(call: Call) -> dict[str, Any]:
     at = geo.parse_coords(texts.get(fix.coords_ref)) if fix is not None else None
     if fix is None or at is None:
         raise Denied(409, NO_HERE, {"near": "ta position n'est pas connue"})
-    return {"lat": at[0], "lon": at[1], "label": texts.get(fix.label_ref, ""), "at": millis(fix.fixed_at)}
+    return {"lat": at[0], "lon": at[1], "label": theirs(texts.get(fix.label_ref, "")), "at": millis(fix.fixed_at)}
 
 
 def _near(call: Call) -> tuple[geo.Point | None, dict[str, Any] | None]:
@@ -447,13 +450,13 @@ def _date_fr(iso: str) -> str:
         d = date.fromisoformat(str(iso or "")[:10])
     except ValueError:
         return iso or ""
-    return f"{'1er' if d.day == 1 else d.day} {MONTHS[d.month - 1]} {d.year}"
+    return either(f"{'1er' if d.day == 1 else d.day} {MONTHS[d.month - 1]} {d.year}", f"{d.day} {d:%B} {d.year}")
 
 
 def _credit(author: str, updated: str) -> str:
     """Ce que la Licence Ouverte demande de citer : « DATAtourisme · Hello Lille, mis à jour le 5 décembre 2023 »."""
     who = f"{TOURISM_SOURCE} · {author}" if author else TOURISM_SOURCE
-    return f"{who}, mis à jour le {_date_fr(updated)}" if updated else who
+    return f"{who}, {either('mis à jour le', 'updated on')} {_date_fr(updated)}" if updated else who
 
 
 def _osm(o: OsmFacts | None) -> dict[str, Any] | None:
@@ -757,7 +760,7 @@ async def map_info(call: Call) -> dict[str, Any]:
     — toutes servies par ce serveur, jamais une adresse du dehors."""
     tiles = call.api.tiles
     if tiles is None:
-        return {"ready": False, "reason": NOT_PLUGGED}
+        return {"ready": False, "reason": words(NOT_PLUGGED)}
     got = await tiles.info()
     reason = got.reason
     if reason and tiles.config().source != NO_MAP:  # rien de réglé n'est pas une panne : tout le monde le lit tel quel
@@ -767,7 +770,7 @@ async def map_info(call: Call) -> dict[str, Any]:
     # fichier, des images au lieu de vecteurs), ce qu'il gardait de l'autre
     query = f"?v={got.version}" if got.version else ""
     sprites = f"{base}/sprites/{VERSION_MARK}{got.version}/v4" if got.version else f"{base}/sprites/v4"
-    return {"ready": got.ready, "reason": reason, "kind": got.kind, "minzoom": got.minzoom,
+    return {"ready": got.ready, "reason": words(reason), "kind": got.kind, "minzoom": got.minzoom,
             "maxzoom": got.maxzoom, "bounds": list(got.bounds) if got.bounds is not None else None,
             "attribution": got.attribution, "tiles": f"{base}/tiles/{{z}}/{{x}}/{{y}}{query}",
             "glyphs": f"{base}/fonts/{{fontstack}}/{{range}}.pbf{query}" if got.fonts else None,

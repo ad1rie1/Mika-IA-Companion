@@ -50,6 +50,7 @@ from mika.kernel.events import Content, Payload, event_type
 from mika.kernel.facts import FactFamily
 from mika.kernel.forms import Knob
 from mika.kernel.prompt import unseen_spans
+from mika.kernel.translate import localized
 from mika.ports.bastion import (
     ALONE,
     ASK,
@@ -1200,7 +1201,7 @@ def difference(old: str, new: str, path: str, *, limit: int = DIFF_MAX) -> str:
     text = "".join(line if line.endswith("\n") else line + "\n" for line in lines)
     if len(text) <= limit:
         return text
-    return text[:limit] + f"\n… (différence coupée : {len(text) - limit} caractères de plus)\n"
+    return text[:limit] + "\n… " + localized(f"(différence coupée : {len(text) - limit} caractères de plus)") + "\n"
 
 
 # ── ce que Mika fait sur une machine (lot B, ADR 0333) ──────────────────────

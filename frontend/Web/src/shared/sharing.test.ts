@@ -15,7 +15,7 @@ describe("les partages", () => {
     expect(shareWords("utiliser")).toBe("Utiliser");
     expect(shareWords("modifier")).toBe("Modifier");
     expect(whatLabel("coffre", "Netflix")).toBe("Entrée du coffre « Netflix »");
-    expect(whatLabel("coffre", "catégorie « Famille »")).toBe("Coffre : catégorie « Famille »");
+    expect(whatLabel("coffre", "catégorie « Famille »", "categorie:3")).toBe("Coffre : catégorie « Famille »");
     expect(whatLabel("mail", "Atelier")).toBe("Boîte « Atelier »");
     expect(sharePhrase("coffre", "Netflix", "Julien Roux", "modifier")).toBe(
       "Julien verra « Netflix » dans son Coffre (Partagées avec moi), pour s'en servir : révéler, copier, le code 2FA, et la changer. Mika s'en sert pour elle ou lui à ton réglage.");

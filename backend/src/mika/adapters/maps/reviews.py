@@ -41,6 +41,7 @@ from typing import Any
 
 from mika.adapters.maps.config import REVIEWS_FILE
 from mika.adapters.maps.google_places import (
+    BY_GOOGLE,
     CLOSED_PERMANENTLY,
     CLOSED_TEMPORARILY,
     Spot,
@@ -49,6 +50,9 @@ from mika.adapters.maps.google_places import (
 )
 from mika.adapters.maps.photos import photo_ref
 from mika.adapters.maps.tourism import busy, index_twin, lone_places, lone_twin, open_places
+from mika.adapters.maps.words import worded
+from mika.kernel.language import SEMICOLON
+from mika.kernel.translate import localized
 from mika.ports.maps import Photo, Review, ReviewFacts
 
 #: le schéma 2 : Google (le 1 était celui de la source d'avant : un fichier d'une autre version s'efface, il se relit)
@@ -498,21 +502,21 @@ class Reviews:
             photos = tuple(Photo(ref=p["ref"], source=SOURCE, credit=p["author"], credit_url=p["author_url"],
                                  width=p["width"], height=p["height"])
                            for p in conn.execute("SELECT * FROM photo WHERE spot = ? ORDER BY rank", (spot,)))
-            said = [note] if note else []
+            notes = [note] if note else []
             if more.get("status") == CLOSED_PERMANENTLY:
-                said.append("Google le dit fermé définitivement.")
+                notes.append(localized("Google le dit fermé définitivement."))
             elif more.get("status") == CLOSED_TEMPORARILY:
-                said.append("Google le dit fermé pour un temps.")
+                notes.append(localized("Google le dit fermé pour un temps."))
             facts = list(attribute_facts([a for a in detail.get("attributes") or () if isinstance(a, list)
                                           and len(a) == 2]))
             hours = [h for h in more.get("hours") or () if isinstance(h, str)]
             if hours:
-                facts.insert(0, ("Horaires", " ; ".join(hours) + " (selon Google)"))
+                facts.insert(0, (worded("Horaires"), f"{SEMICOLON.join(hours)} {BY_GOOGLE}"))
             dates = [d for d in (row["fetched"], row["detailed"]) if d]
             return ReviewFacts(
                 id=row["id"], rating=row["rating"], count=row["count"], price=row["price"],
                 reviews=_reviews_of(detail.get("reviews")), photos=photos, url=row["url"], cached=min(dates),
-                note=" ".join(said), source=SOURCE, summary=str(detail.get("summary") or ""),
+                note=" ".join(notes), source=SOURCE, summary=str(detail.get("summary") or ""),
                 price_range=row["price_range"], facts=tuple(facts))
 
         return await self.read(read, None)

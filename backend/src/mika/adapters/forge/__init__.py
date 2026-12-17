@@ -101,6 +101,8 @@ from mika.adapters.forge.vault import (
     scrubbed,
     what_of,
 )
+from mika.kernel.language import COLON, SEMICOLON, either
+from mika.kernel.translate import localized
 from mika.ports.forge import (
     AppInfo,
     AppService,
@@ -454,7 +456,7 @@ class ForgeHost:
         if not code_problems:
             problems += coherence(data, functions)
         if problems:
-            raise ForgeRefused(" ; ".join(problems))
+            raise ForgeRefused(SEMICOLON.join(problems))
 
     def _stage_dir(self, app: str, fingerprint: str) -> Path:
         if not re.fullmatch(r"[0-9a-f]{16}", fingerprint or ""):
@@ -825,8 +827,9 @@ class ForgeHost:
 
         def done(ok: bool, value: Any = None, error: str = "", killed: bool = False, busy: bool = False) -> CallResult:
             if call.failed:  # une ligne par appel, pas une par requête : le journal ne se noie pas (ADR 0161)
-                self._log(app, f"{method} : {len(call.failed)} requête(s) sur {call.requests} sans réponse — "
-                               f"{call.failed[-1]}")
+                self._log(app, f"{method}{COLON}" + either(
+                    f"{len(call.failed)} requête(s) sur {call.requests} sans réponse",
+                    f"{len(call.failed)} of {call.requests} requests got no reply") + f" — {call.failed[-1]}")
             # une fois l'appel fini, une fois par appel : ses écrans ont pu changer — sauf ce qu'écrit un écran (créer
             # ses tables) : annoncé, il relirait l'écran ouvert, qui réécrirait, sans fin (ADR 0322)
             if call.wrote:
@@ -834,7 +837,7 @@ class ForgeHost:
                 if not method.startswith("screen_"):
                     self._wrote(app)
             hide = call.masks  # rien de ce qui revient ne porte une valeur du coffre (ADR 0329)
-            return CallResult(ok, scrubbed(value, hide), masked(error, hide)[:1000], killed,
+            return CallResult(ok, scrubbed(value, hide), masked(localized(error), hide)[:1000], killed,
                               int((time.monotonic() - started) * 1000), tuple(scrubbed(call.logs[-50:], hide)),
                               tuple(call.signals), tuple(call.emits), busy=busy, requests=call.requests,
                               failed=tuple(scrubbed(call.failed[-20:], hide)))
@@ -911,8 +914,9 @@ class ForgeHost:
             msg = self._read(w, deadline)
             if msg is None or isinstance(msg, str):
                 self._stop(app)
-                reason = msg or f"délai de {timeout_s:g} s dépassé : tuée"
-                self._log(app, f"{method} : {reason}")
+                reason = msg or either(f"délai de {timeout_s:g} s dépassé : tuée",
+                                       f"timed out after {timeout_s:g} s: killed")
+                self._log(app, f"{method}{COLON}{reason}")
                 return done(False, error=reason, killed=True)
             if "host" in msg:
                 reply = self._serve(app, info, str(msg.get("host")), msg.get("params") or {}, call)
@@ -921,14 +925,16 @@ class ForgeHost:
                     return done(False, error="le processus de l'app ne répond plus", killed=True)
                 continue
             if "error" in msg:
-                self._log(app, f"{method} : {msg['error']}")
+                self._log(app, f"{method}{COLON}{msg['error']}")
                 return done(False, error=str(msg["error"]))
             value = msg.get("result")
             size = len(json.dumps(value, ensure_ascii=False, default=str))
             if size > max_result:
-                self._log(app, f"{method} : résultat trop gros ({size // 1000} Ko)")
-                return done(False, error=f"résultat trop gros ({size // 1000} Ko ; au plus "
-                                         f"{max_result // 1000} Ko)")
+                self._log(app, f"{method}{COLON}" + either(f"résultat trop gros ({size // 1000} Ko)",
+                                                           f"result too big ({size // 1000} kB)"))
+                return done(False, error=either(
+                    f"résultat trop gros ({size // 1000} Ko ; au plus {max_result // 1000} Ko)",
+                    f"result too big ({size // 1000} kB; at most {max_result // 1000} kB)"))
             return done(True, value)
 
     # ── les services de l'hôte ──
@@ -948,9 +954,9 @@ class ForgeHost:
         try:
             return {"result": self._service(app, name, p, call)}
         except (ValueError, RuntimeError, OSError, httpx.HTTPError) as exc:
-            return {"error": str(exc)[:300]}
+            return {"error": localized(str(exc))[:300]}
         except SQLAlchemyError as exc:
-            return {"error": _said(exc)}
+            return {"error": localized(_said(exc))}
 
     def _service(self, app: str, name: str, p: Mapping[str, Any], call: _Call) -> Any:
         if name == "log":
@@ -1227,7 +1233,8 @@ class ForgeHost:
         if status >= 400:
             self._failed(app, call, f"{method.upper()} {shown_url(url)} → {status}")
         if got.get("truncated"):
-            line = f"{method.upper()} {shown_url(url)} : réponse coupée à {HTTP_MAX // 1_000_000} Mo"
+            line = f"{method.upper()} {shown_url(url)}{COLON}" + either(
+                f"réponse coupée à {HTTP_MAX // 1_000_000} Mo", f"response cut at {HTTP_MAX // 1_000_000} MB")
             call.logs.append(line)
             self._log(app, line)
         out: dict[str, Any] = {"status": status, "ok": 200 <= status < 300, "url": str(got.get("url") or url),

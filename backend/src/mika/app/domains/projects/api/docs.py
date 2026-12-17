@@ -44,6 +44,8 @@ from mika.app.me.common import millis
 from mika.faculties.projects import access, docs, todo
 from mika.faculties.projects import inspect_docs as words
 from mika.faculties.projects.faculty import DOC_IMAGES_MAX, DOC_PAGES_MAX, DOC_VERSIONS_KEPT, written
+from mika.kernel.language import either, quoted
+from mika.kernel.translate import localized
 from mika.vocab.access import STEER_EDIT
 from mika.vocab.episodes import Kind
 
@@ -133,10 +135,10 @@ def stale(sc: Scene, r: Reach, store: Any, path: str, base: int) -> None:
     if x is None or not base or base == x.version:
         return
     by = _by(sc, r, x)
-    who = "par elle" if by["author_kind"] == BY_HER else "par toi" if by["author_kind"] == BY_YOU else \
-        f"par {by['author']}"
+    who = localized("par elle") if by["author_kind"] == BY_HER else localized("par toi") if by["author_kind"] == BY_YOU \
+        else either("par", "by") + " " + localized(str(by["author"]))
     if by["tool"]:
-        who += f", par MCP (« {by['tool']} »)"
+        who += either(", par MCP", ", over MCP") + f" ({quoted(by['tool'])})"
     raise Denied(409, words.MOVED_ON.format(version=x.version, who=who))
 
 
@@ -323,7 +325,7 @@ async def restore(call: Call) -> dict[str, Any]:
     if text is None:
         raise Denied(409, FORGOTTEN)
     return await _write(call, r, path, base, fixed={"restored": number}, text=text,
-                        word=f"Retour à la version {number}")
+                        word=localized(f"Retour à la version {number}"))
 
 
 async def move(call: Call) -> dict[str, Any]:

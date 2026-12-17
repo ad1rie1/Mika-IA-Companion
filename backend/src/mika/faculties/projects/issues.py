@@ -54,7 +54,7 @@ from mika.contracts import runtime as rt
 from mika.contracts import self_ as self_c
 from mika.faculties.projects import tracker
 from mika.faculties.projects.atelier import SEEN_KEY
-from mika.faculties.projects.capability_common import effect_project, pin_of, project_refusal
+from mika.faculties.projects.capability_common import effect_project, pin_of, project_refusal, refused
 from mika.faculties.projects.faculty import (
     INHERITED,
     ISSUE_CAPABILITY,
@@ -89,6 +89,7 @@ from mika.kernel.clock import MINUTE
 from mika.kernel.events import Content, Draft, Payload
 from mika.kernel.faculty import CatchUp, ToolResult
 from mika.kernel.frame import Frame
+from mika.kernel.language import COLON, SEMICOLON
 from mika.kernel.operate import Preview
 from mika.ports.workshop import ISSUE_CLOSED, ISSUE_OPEN, ISSUE_STATES, Issue, Issues
 from mika.vocab.episodes import PROJECT_KINDS, project_target
@@ -388,7 +389,7 @@ def _said(author: str, text: str, limit: int) -> str:
     """Ce qu'un inconnu a écrit chez l'hôte, précédé du nom de son compte là-bas — dans le même contenu : l'oubli
     efface l'un avec l'autre. Borné ici aussi : ce qu'un port rend ne se croit pas sur parole."""
     name, words = " ".join(author.split())[:80], text.strip()[:limit]
-    return f"{name} : {words}" if name else words
+    return f"{name}{COLON}{words}" if name else words
 
 
 def imported(p: Project, issue: Issue) -> Draft[Any]:
@@ -573,7 +574,7 @@ async def preview(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Preview 
     if isinstance(made, str):
         return Preview(PREVIEW["cannot"].format(why=made), pin_of(why=made), made)
     url = str(args.get("url") or "")
-    blocked = project_refusal(ports, pid).removeprefix("refusé : ") or ("" if writes_issues(ports, url) else CANNOT["no_host"])
+    blocked = project_refusal(ports, pid) or ("" if writes_issues(ports, url) else CANNOT["no_host"])
     said = {"number": made.ticket, "issue": made.issue, "url": url, "how": HOW.get(made.closed, made.closed)}
     rows = [PREVIEW[made.what].format(**said)]
     if made.title:
@@ -581,7 +582,7 @@ async def preview(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Preview 
     if made.body:
         rows += ["", PREVIEW["body"], made.body]
     if made.why:
-        rows += ["", PREVIEW["why"].format(why=" ; ".join(WHY[x] for x in made.why))]
+        rows += ["", PREVIEW["why"].format(why=SEMICOLON.join(WHY[x] for x in made.why))]
     return Preview("\n".join(rows), made.digest, blocked)
 
 
@@ -591,18 +592,18 @@ async def _leave(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]
     host = ports.get("repo_host")
     pid = effect_project(args, context)
     if pid is None:
-        return False, f"refusé : {CANNOT['missing']}"
+        return False, refused(CANNOT["missing"])
     if why := project_refusal(ports, pid):
-        return False, why
+        return False, refused(why)
     made = await compose(args, ports)
     if isinstance(made, str):
-        return False, f"refusé : {made}"
+        return False, refused(made)
     seen = str(args.get(SEEN_KEY) or "")
     if seen and seen != made.digest:
-        return False, f"refusé : {CANNOT['changed']}"
+        return False, refused(CANNOT["changed"])
     url = str(args.get("url") or "")
     if host is None or not writes_issues(ports, url):
-        return False, f"refusé : {CANNOT['no_host']}"
+        return False, refused(CANNOT["no_host"])
     if made.what == MOVE_PUBLISH:
         got = await host.open_issue(url, title=made.title, body=made.body, mark=made.mark)
         number, link = got.number, got.url
@@ -613,7 +614,7 @@ async def _leave(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]
         got = await host.set_issue(url, made.issue, closed=made.what == MOVE_CLOSE, dropped=made.closed == c.DROPPED)
         number, link = got.number, ""
     if got.error or not number:
-        return False, "refusé : " + CANNOT["unsent"].format(why=got.error or CANNOT["unsaid"])
+        return False, refused(CANNOT["unsent"].format(why=got.error or CANNOT["unsaid"]))
     return True, DONE[made.what].format(number=number, url=link)
 
 

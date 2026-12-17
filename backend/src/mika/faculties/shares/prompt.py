@@ -20,6 +20,7 @@ from mika.faculties.shares.faculty import PORT, SHARES, SharesState, params_of, 
 from mika.kernel.clock import DAY, HOUR
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
+from mika.kernel.language import quoted
 from mika.kernel.prompt import SectionBody
 from mika.vocab.days import when_fr
 from mika.vocab.episodes import CONVERSATIONAL
@@ -73,7 +74,7 @@ def _sent_section(s: SharesState, frame: Frame, enrich: Mapping[str, Any]) -> Se
     shown = [v for v in reversed(got["files"]) if names.get(v.name_ref)]
     if not shown:
         return None
-    lines = [f"- « {names[v.name_ref]} », {when_fr(v.at, frame.now, tz)}" for v in shown]
+    lines = [f"- {quoted(names[v.name_ref])}, {when_fr(v.at, frame.now, tz)}" for v in shown]
     fresh = got.get("fresh")
     fresh_name = names.get(fresh.name_ref) if fresh is not None else None
     written = bool(fresh_name) or any(v.origin == c.WRITTEN for v in shown)

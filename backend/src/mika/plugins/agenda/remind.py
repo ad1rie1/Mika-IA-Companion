@@ -29,6 +29,7 @@ from mika.kernel.clock import MINUTE, local
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard, floor
+from mika.kernel.language import quoted
 from mika.kernel.prompt import SectionBody
 from mika.kernel.state import FrozenDict
 from mika.plugins.agenda import AGENDA, AgendaState, Reminded, params_of
@@ -92,7 +93,7 @@ def _remind(s: AgendaState, frame: Frame) -> list[Candidate]:
         if here(p, rights, r.calendar, audience_at(frame, address), Kind.INITIATIVE, close) is None:
             continue  # la ligne « d'elle-même » de son tableau ne le laisse pas lire là
         name = identity_c.person_name(frame, r.person) or identity_c.person_name(frame, address)
-        who = f"« {name} »" if name else phrase("expression.person.unnamed")
+        who = quoted(name) if name else phrase("expression.person.unnamed")
         out.append(Candidate(
             Kind.INITIATIVE, address, agenda_c.REMIND, p.remind_evidence, resources=frozenset({floor(address)}),
             guards=(_still(r.key),),

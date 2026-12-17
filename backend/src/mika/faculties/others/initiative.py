@@ -40,6 +40,7 @@ from mika.kernel.arbitration import Candidate, Modulation, RowView
 from mika.kernel.clock import DAY, HOUR, instant, within_daily_window
 from mika.kernel.frame import Frame
 from mika.kernel.guards import floor
+from mika.kernel.language import quoted
 from mika.kernel.state import FrozenDict
 from mika.vocab.episodes import Kind
 from mika.vocab.people import is_identifiable
@@ -79,7 +80,7 @@ def _who(frame: Frame, person: str, address: str) -> str:
     """Comment le brief la nomme : son nom entre guillemets (celui de la personne, sinon celui de l'adresse où elle
     lui écrit), sinon le repli de sa voix (``others.initiative.someone``)."""
     name = frame.get(identity_c.IDENTITY(person)).name or frame.get(identity_c.IDENTITY(address)).name
-    return f"« {name} »" if name else phrase("others.initiative.someone")
+    return quoted(name) if name else phrase("others.initiative.someone")
 
 
 def capitalized(text: str) -> str:

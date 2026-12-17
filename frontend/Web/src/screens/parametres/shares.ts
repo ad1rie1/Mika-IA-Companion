@@ -71,7 +71,7 @@ function givenTable(given: readonly GivenShare[]): string {
   return `<table class="tbl"><thead><tr><th>${tr`Quoi`}</th><th>${tr`Avec`}</th><th>${tr`Ce que la personne peut`}</th><th></th></tr></thead><tbody>${given
     .map((s, i) => {
       const sub = subOf(s.kind, s.key);
-      return `<tr><td><div class="row">${ico(KIND_ICONS[s.kind], "sm")}<div><b>${h(whatLabel(s.kind, s.title))}</b>${sub ? `<div class="tiny muted">${h(sub)}</div>` : ""}</div></div></td>
+      return `<tr><td><div class="row">${ico(KIND_ICONS[s.kind], "sm")}<div><b>${h(whatLabel(s.kind, s.title, s.key))}</b>${sub ? `<div class="tiny muted">${h(sub)}</div>` : ""}</div></div></td>
         <td><div class="row">${personAvatar(s.name, "sm")}${h(s.name)}</div></td><td><span class="tag accent">${h(s.level_label || shareWords(s.level))}</span></td>
         <td class="actions">${s.kind === "coffre" || s.kind === "serveurs" ? `<a class="btn xs ghost" href="${h(s.kind === "coffre" ? vaultOpenOf(s.key, true) : machineOpenOf(s.key, true))}">${tr`Ouvrir`}</a> ` : ""}<button class="btn xs" type="button" data-act="share-edit" data-i="${i}">${tr`Modifier`}</button> <button class="btn xs ghost danger" type="button" data-act="share-remove" data-i="${i}">${tr`Retirer`}</button></td></tr>`;
     })
@@ -82,7 +82,7 @@ function receivedTable(): string {
   const received = store.shares.value?.received ?? [];
   if (!received.length) return `<p class="small muted share-none">${tr`Personne ne te partage rien pour l'instant.`}</p>`;
   return `<table class="tbl"><thead><tr><th>${tr`Quoi`}</th><th>${tr`De`}</th><th>${tr`Ce que tu peux`}</th><th></th></tr></thead><tbody>${received
-    .map((s) => `<tr><td><div class="row">${ico(KIND_ICONS[s.kind], "sm")}<b>${h(whatLabel(s.kind, s.title))}</b></div></td>
+    .map((s) => `<tr><td><div class="row">${ico(KIND_ICONS[s.kind], "sm")}<b>${h(whatLabel(s.kind, s.title, s.key))}</b></div></td>
       <td><div class="row">${personAvatar(s.owner_name, "sm")}${h(s.owner_name)}</div></td><td><span class="tag">${h(s.level_label || shareWords(s.level))}</span></td>
       <td class="actions"><a class="btn xs" href="${openOf(s.kind, s.key)}">${tr`Ouvrir`}</a></td></tr>`)
     .join("")}</tbody></table>`;

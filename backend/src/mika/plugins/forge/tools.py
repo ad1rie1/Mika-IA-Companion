@@ -33,8 +33,10 @@ from pydantic import BaseModel, Field
 from mika.contracts import identity as identity_c
 from mika.contracts import projects as projects_c
 from mika.kernel.faculty import ToolResult
+from mika.kernel.figures import size_text
 from mika.kernel.frame import Frame
-from mika.kernel.inspect import size_fr
+from mika.kernel.language import COLON
+from mika.kernel.translate import localized
 from mika.plugins.forge import (
     BUNDLE,
     FORGE,
@@ -268,7 +270,7 @@ def settings_lines(ctx: Any, name: str, info: AppInfo | None) -> list[str]:
             state = phrase("forge.tools.read.overridden", value=str(given)[:80])
         else:
             state = phrase("forge.tools.read.default", value=str(f.default)[:80])
-        out.append(f"- {f.path} : {state}")
+        out.append(f"- {f.path}{COLON}{state}")
     return out
 
 
@@ -575,7 +577,7 @@ async def forge_test(args: TestArgs, ctx: Any) -> Any:
         payload, errors = check_args(action.specs, dict(args.args), defaults=False, strict=False)
         if errors:
             return ToolResult(ok=False, content=phrase("forge.tools.test.bad_data", errors="; ".join(
-                f"{k} : {v}" for k, v in errors.items())))
+                f"{k}{COLON}{localized(v)}" for k, v in errors.items())))
     elif args.method == "on_event":
         payload = {"type": "rss.noticed", "at": frame.now // 1_000_000, "source": "rss", "kind": "", "summary": "",
                    **args.args}
@@ -722,7 +724,7 @@ def schema_text(got: Mapping[str, Any]) -> str:
 
 
 def _size(n: Any) -> str:
-    return size_fr(int(n or 0))
+    return size_text(int(n or 0))
 
 
 def rows_text(rows: list[dict[str, Any]]) -> str:

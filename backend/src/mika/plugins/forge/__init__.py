@@ -52,7 +52,9 @@ from mika.kernel.events import Content, Origin, Payload
 from mika.kernel.faculty import CatchUp, Faculty
 from mika.kernel.forms import Knob
 from mika.kernel.frame import Frame
+from mika.kernel.language import COLON
 from mika.kernel.state import FrozenDict
+from mika.kernel.translate import localized
 from mika.ports.forge import AppInfo, SignalRules, ui_load
 from mika.ports.forge_args import said_args
 from mika.vocab.access import CLOSED_TOOLS, ToolRule
@@ -806,7 +808,7 @@ def caretaker(frame: Frame) -> str:
 
 def bad_args(tool: Any, errors: Mapping[str, str]) -> str:
     """Pourquoi des arguments sont refusés, argument par argument, et ce que l'outil accepte."""
-    said = "; ".join(f"{k} : {v}" for k, v in sorted(errors.items()))
+    said = "; ".join(f"{k}{COLON}{localized(v)}" for k, v in sorted(errors.items()))
     return phrase("forge.tools.call.bad_args", errors=said,
                   accepted=said_args(tool.args) or phrase("forge.tools.call.no_args"))
 

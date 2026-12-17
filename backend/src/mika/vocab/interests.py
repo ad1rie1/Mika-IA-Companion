@@ -12,7 +12,8 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from mika.vocab.words import fold, stems
+from mika.kernel.language import english
+from mika.vocab.words import STOPWORDS, fold, stems
 
 PERSONA, LIVED = "persona", "lived"
 VIVID, PRESENT, ASLEEP = "vivid", "present", "asleep"
@@ -54,7 +55,7 @@ def subject_of(interest: str) -> str:
 def topic_words(texts: Iterable[str]) -> frozenset[str]:
     """Les mots qui disent de quoi il s'agit (sans les mots vides), repliés."""
     found = {w for text in texts for w in _WORD.findall(fold(text))}
-    return frozenset(w for w in found if w not in STOP)
+    return frozenset(w for w in found if w not in STOP and not (english() and w in STOPWORDS))
 
 
 def matches(title: str, summary: str, words: Iterable[str]) -> frozenset[str]:

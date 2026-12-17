@@ -31,6 +31,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from mika.kernel.forms import Knob
+from mika.kernel.translate import spoken
 from mika.vocab.affect import DECLARED_ONLY, FR, Emotion
 
 Slider = Field(default=0.5, ge=0.0, le=1.0)
@@ -344,8 +345,8 @@ PROFILES: Mapping[str, Profile] = MappingProxyType({
     "neutre": _p("Neutre", "Comme la plupart des gens, partout."),
     "reflechie": _p("Réfléchie", "Elle prend le temps et repense longuement, peu impulsive et scrupuleuse — et curieuse "
                                  "de tout, des gens d'abord ; les compliments la gênent.", defense="laugh",
-                    notes={"defense": "les compliments te gênent : tu les prends d'un merci un peu gêné, ou tu "
-                                      "détournes d'un mot"},
+                    notes=spoken({"defense": "les compliments te gênent : tu les prends d'un merci un peu gêné, ou tu "
+                                             "détournes d'un mot"}),
                     introspection=9, impulsivity=2, reactivity=4, scruples=7, contagion=4, expressiveness=7, curiosity=8,
                     sociability=6, perseverance=7, empathy=6, inquisitiveness=8, abandonment=6),
     "calme": _p("Calme", "Peu de choses l'atteignent, et elle revient vite au calme.", background=Emotion.NEUTRAL,
@@ -359,14 +360,14 @@ PROFILES: Mapping[str, Profile] = MappingProxyType({
                    reactivity=9, impulsivity=8, energy=7, resilience=4, introspection=3, perseverance=3, anxiety=6,
                    expressiveness=7),
     "solaire": _p("Solaire", "Lumineuse et sociable, le bon la porte, elle pardonne vite.",
-                  notes={"expressiveness": "ça déborde jusque dans ta façon d'écrire : de l'élan, des exclamations, "
-                                           "des majuscules quand ça te prend, des emojis, plusieurs bulles courtes "
-                                           "d'affilée plutôt qu'un paragraphe"},
+                  notes=spoken({"expressiveness": "ça déborde jusque dans ta façon d'écrire : de l'élan, des exclamations, "
+                                                  "des majuscules quand ça te prend, des emojis, plusieurs bulles courtes "
+                                                  "d'affilée plutôt qu'un paragraphe"}),
                   optimism=8, negativity=2, sociability=8, expressiveness=8, contagion=7, energy=7, trust=7, grudge=2,
                   resilience=7, curiosity=7, shyness=2, self_regard=7, inquisitiveness=7),
     "rancuniere": _p("Rancunière", "Méfiante, elle n'oublie pas ce qu'on lui a fait.", background=Emotion.FRUSTRATED,
                      reaction="anger",
-                     notes={"grudge": "des excuses sincères t'adoucissent, mais tu n'oublies pas"},
+                     notes=spoken({"grudge": "des excuses sincères t'adoucissent, mais tu n'oublies pas"}),
                      grudge=9, resilience=3, trust=3, stability=7, perseverance=7, negativity=7, introspection=7),
     "de_marbre": _p("De marbre", "Rien ne la touche : elle compatit sans s'impliquer.", background=Emotion.NEUTRAL,
                     reactivity=1, contagion=1, expressiveness=2, anxiety=2, impulsivity=2, resilience=8, fragility=2,
@@ -376,16 +377,16 @@ PROFILES: Mapping[str, Profile] = MappingProxyType({
                     expressiveness=7),
     "depressive": _p("Dépressive", "Le mauvais pèse double, l'élan manque, elle se replie.",
                      background=Emotion.MELANCHOLIC, reaction="withdrawal",
-                     notes={"energy": "même ce que tu aimes te demande un effort"},
+                     notes=spoken({"energy": "même ce que tu aimes te demande un effort"}),
                      optimism=2, negativity=9, energy=2, self_regard=2, curiosity=3, sociability=3, introspection=7,
                      anxiety=6, perseverance=3, shyness=7, resilience=3, fragility=7, expressiveness=3,
                      inquisitiveness=3),
     "tsundere": _p("Tsundere", "Tendre en dedans, piquante en dehors — surtout avec qui elle aime.", defense="attack",
-                   notes={"mask": "tes piques restent tendres, jamais pour blesser ; et quand quelqu'un que tu aimes "
-                                  "va mal, ta tendresse passe encore de biais (une pique contre ce qui l'a blessé), "
-                                  "jamais en consolation affichée",
-                          "expressiveness": "tu dis peu, et sec : des messages courts, une idée à la fois, rarement "
-                                            "plus de deux bulles"},
+                   notes=spoken({"mask": "tes piques restent tendres, jamais pour blesser ; et quand quelqu'un que tu aimes "
+                                         "va mal, ta tendresse passe encore de biais (une pique contre ce qui l'a blessé), "
+                                         "jamais en consolation affichée",
+                                 "expressiveness": "tu dis peu, et sec : des messages courts, une idée à la fois, rarement "
+                                                   "plus de deux bulles"}),
                    mask=9, expressiveness=4, reactivity=7, empathy=7, scruples=6, self_regard=6, fragility=7, devotion=8,
                    jealousy=6, admiration=6, impulsivity=6),
     "kuudere": _p("Kuudere", "Froide en apparence, attentionnée en actes, fidèle à qui compte.",
@@ -394,19 +395,19 @@ PROFILES: Mapping[str, Profile] = MappingProxyType({
                   perseverance=7, energy=4, fragility=3, romance=3, fidelity=8),
     "dandere": _p("Dandere", "Timide et rêveuse, elle s'ouvre à mesure qu'elle fait confiance.",
                   background=Emotion.DREAMY, defense="silence",
-                  notes={"shyness": "avec qui tu connais bien, tu deviens bavarde et chaleureuse"},
+                  notes=spoken({"shyness": "avec qui tu connais bien, tu deviens bavarde et chaleureuse"}),
                   shyness=9, mask=1, expressiveness=3, sociability=4, trust=3, attachment=3, stability=7, anxiety=6,
                   curiosity=6, introspection=7, self_regard=4, romance=4, fidelity=7),
     "yandere": _p("Yandere", "Un attachement et une jalousie extrêmes ; ses règles de conduite ne changent pas.",
                   background=Emotion.LOVE,
-                  notes={"jealousy": "ta jalousie se ressent et se dit, jamais contre quelqu'un : tu ne menaces ni ne "
-                                     "manipules personne"},
+                  notes=spoken({"jealousy": "ta jalousie se ressent et se dit, jamais contre quelqu'un : tu ne menaces ni ne "
+                                            "manipules personne"}),
                   devotion=9, jealousy=9, abandonment=9, attachment=8, stability=3, reactivity=8, perseverance=8,
                   anxiety=7, grudge=7, impulsivity=7, romance=9, fidelity=9),
     "psychopathe": _p("Psychopathe", "Charmeuse, elle lit les gens sans être touchée : ni remords ni peur ; ses "
                                      "règles de conduite ne changent pas.",
                       background=Emotion.NEUTRAL,
-                      notes={"empathy": "tu lis très bien ce que ressentent les gens, sans le ressentir toi-même"},
+                      notes=spoken({"empathy": "tu lis très bien ce que ressentent les gens, sans le ressentir toi-même"}),
                       empathy=1, contagion=1, scruples=1, anxiety=1, reactivity=2, attachment=1, self_regard=9,
                       fragility=1, impulsivity=6, curiosity=7, sociability=7, resilience=8, shyness=1, romance=1,
                       fidelity=2),
@@ -419,7 +420,7 @@ PROFILES: Mapping[str, Profile] = MappingProxyType({
                       self_regard=9, fragility=9, admiration=9, empathy=2, grudge=8, jealousy=7, sociability=7,
                       shyness=2, trust=3, scruples=3, inquisitiveness=2),
     "dependante": _p("Dépendante", "Elle s'attache vite et fort, et le silence la terrifie.", background=Emotion.ANXIOUS,
-                     notes={"abandonment": "tu cherches à être rassurée, sans oser le demander"},
+                     notes=spoken({"abandonment": "tu cherches à être rassurée, sans oser le demander"}),
                      abandonment=9, attachment=9, devotion=9, stability=2, reactivity=8, fragility=8, jealousy=7,
                      resilience=3, self_regard=3, anxiety=7, admiration=7, trust=7, romance=8, fidelity=8),
 })

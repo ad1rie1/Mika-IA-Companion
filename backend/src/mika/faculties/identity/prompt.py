@@ -19,6 +19,7 @@ from mika.faculties.identity.faculty import IDENTITY, IdentityState, view_of
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import CLOSED as CLOSED_AUDIENCE
 from mika.kernel.frame import Audience, Frame
+from mika.kernel.language import quoted
 from mika.kernel.prompt import SectionBody
 from mika.vocab import privacy
 from mika.vocab.days import part_of_day
@@ -44,7 +45,7 @@ def describe(view: c.IdentityView, *, public: bool, names: Mapping[str, str] | N
     """Des phrases, jamais un pourcentage (sinon le modèle finit par réciter
     des scores à la personne) ; son prénom plutôt que « elle ou lui » ; et
     jamais le mécanisme (« elle s'est connectée avec son compte »)."""
-    who = f"« {view.name} »" if view.name else ""
+    who = quoted(view.name) if view.name else ""
     where = family("identity.channel").get(view.channel, "")
     lines: list[str] = []
     if view.authenticated:
@@ -61,7 +62,7 @@ def describe(view: c.IdentityView, *, public: bool, names: Mapping[str, str] | N
     else:
         lines.append(phrase("identity.who.unknown"))
     if view.claim:
-        claimed = f"« {view.claim} »"
+        claimed = quoted(view.claim)
         if view.claim_target is None:
             lines.append(phrase("identity.claim.ambiguous", claimed=claimed))
         elif view.claim_target == view.handle:
@@ -110,7 +111,7 @@ def last_talk(frame: Frame, person: str, kind: str, name: str = "") -> list[str]
     ce qu'elle a lu, si elle a vu cette initiative — un constat, jamais un
     reproche ; sinon, rien de plus qu'avant."""
     reading = frame.get(social_c.CONTACT(person))
-    who = f"« {name} »" if name else phrase("identity.last.someone")
+    who = quoted(name) if name else phrase("identity.last.someone")
     if kind == Kind.REPLY:
         out = []
         if reading.previous:

@@ -60,6 +60,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.pool import NullPool
 
 from mika.adapters.database import MARIADB_CHARSET, MARIADB_COLLATION, Target, ensure_database, sqlite_engine
+from mika.kernel.language import either
 from mika.ports.sql import TABLE_OPTIONS, Id, Key, LongText, ViewsBase, table_args, upsert
 
 __all__ = ["BaseLimits", "ForgeBases", "ForgeLogRow", "SqlRefused", "qualified"]
@@ -253,7 +254,7 @@ def _params(params: Any) -> dict[str, Any]:
 
 
 def _mb(n: int) -> str:
-    return f"{n / 1_000_000:.1f} Mo".replace(".", ",")
+    return either(f"{n / 1_000_000:.1f} Mo".replace(".", ","), f"{n / 1_000_000:.1f} MB")
 
 
 def _engine_error(exc: Exception) -> SqlRefused:

@@ -34,6 +34,7 @@ from typing import Any
 from mika.adapters.ssh.routes import JumpRoute
 from mika.adapters.vault.sshkeys import check_cost
 from mika.contracts.bastion import StreamMask
+from mika.kernel.language import either
 from mika.ports.ssh import (
     CONNECT_S,
     FILE_MAX,
@@ -113,7 +114,7 @@ class _Bounded:
         if not self.truncated:
             return self._head + self._tail
         cut = self.total - len(self._head) - len(self._tail)
-        return f"{self._head}\n… ({cut} caractères coupés) …\n{self._tail}"
+        return f"{self._head}\n… ({cut} {either('caractères coupés', 'characters cut')}) …\n{self._tail}"
 
 
 class AsyncSshShell:

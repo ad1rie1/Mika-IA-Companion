@@ -462,10 +462,13 @@ export function rightsSummary(t: AgendaRights, me: string, shares: readonly { na
   return tr`Avec toi, elle ${parts.join(", ")}${remind}${others}`;
 }
 
+/** « Mon agenda », tel que le serveur le nomme dans chaque langue (`ports/agenda.py`) : il garde le nom de sa naissance. */
+const DEFAULT_NAMES: ReadonlySet<string> = new Set(["Mon agenda", "My calendar"]);
+
 /** Le nom qu'on montre d'un agenda : « Mon agenda » d'une autre personne, qu'elle te partage, devient « Agenda de Léa »
  *  (le sien et le tien porteraient le même nom). */
 export function shownName(cal: AgendaCalendar): string {
-  if (cal.group === "shared" && cal.kind === "systeme" && cal.primary && cal.name === "Mon agenda" && cal.owner_name) {
+  if (cal.group === "shared" && cal.kind === "systeme" && cal.primary && DEFAULT_NAMES.has(cal.name) && cal.owner_name) {
     return tr`Agenda ${ofName(cal.owner_name.split(/\s+/)[0] || cal.owner_name)}`;
   }
   return cal.name;

@@ -62,6 +62,7 @@ from mika.adapters.vault.models import (
 )
 from mika.adapters.vault.strength import strength
 from mika.kernel.text import fold
+from mika.kernel.translate import localized
 from mika.ports import changes
 from mika.ports.sql import fit, json_values
 from mika.ports.vault import (
@@ -581,7 +582,7 @@ class VaultStore:
         made = sshkeys.generate(comment, kind=kind, passphrase=passphrase)  # hors du verrou : une RSA prend son temps
         return self._ssh_entry(owner, name, act, lambda code: made if comment else sshkeys.commented(made, code),
                                key=key, category=category, login=login, level=level, passphrase=passphrase,
-                               action=CREATED, detail=f"clé SSH {made.algorithm} générée"[:DETAIL_MAX])
+                               action=CREATED, detail=localized(f"clé SSH {made.algorithm} générée")[:DETAIL_MAX])
 
     def import_ssh_key(self, owner: str, name: str, private_key: str, act: Act, *, passphrase: str = "",
                        key: str = "", category: int | None = None, login: str = "", comment: str = "",
@@ -589,7 +590,7 @@ class VaultStore:
         found = sshkeys.load(private_key, passphrase, comment)  # lue une fois, avant : une clé illisible n'écrit rien
         return self._ssh_entry(owner, name, act, lambda code: found if comment else sshkeys.commented(found, code),
                                key=key, category=category, login=login, level=level, passphrase=passphrase,
-                               action=IMPORTED, detail=f"clé SSH {found.algorithm}"[:DETAIL_MAX])
+                               action=IMPORTED, detail=localized(f"clé SSH {found.algorithm}")[:DETAIL_MAX])
 
     def _push_version(self, s: Session, row: EntryRow, now: int) -> None:
         """La valeur en cours va aux versions (son scellé tel quel) ; au-delà de ``VERSIONS_MAX``, les plus vieilles
@@ -720,7 +721,7 @@ class VaultStore:
             s.flush()
             for f in s.scalars(select(F).where(F.entry == src.id).order_by(F.position, F.id)):  # scellé à scellé
                 s.add(F(entry=row.id, position=f.position, name=f.name, sealed=f.sealed, value=f.value))
-            self._note(s, row, act, CREATED, detail=f"copie de « {src.name} »"[:DETAIL_MAX])
+            self._note(s, row, act, CREATED, detail=localized(f"copie de « {src.name} »")[:DETAIL_MAX])
             self._changed(src.owner, (row.id,))
             s.flush()
             return self._entries(s, [row])[0]

@@ -27,6 +27,8 @@ from email.message import EmailMessage
 from email.parser import BytesParser
 
 from mika.contracts.self_ import DEFAULT_NAME
+from mika.kernel.language import COLON
+from mika.kernel.translate import localized
 from mika.ports.drafts import to_fill
 from mika.ports.mail import AccountInfo, Draft, File, Mail, Preview, addresses, recipients_problem
 from mika.vocab.phrasebook import phrase
@@ -94,7 +96,7 @@ def blocked(draft: Draft, account: AccountInfo | None, text: str = "") -> str:
     for label, field in (("destinataires", draft.to), ("copie", draft.cc)):
         problem = recipients_problem(field)
         if problem:  # une entrée sans adresse ne part jamais écartée en silence (ADR 0339)
-            return f"{label} : {problem}"
+            return f"{localized(label)}{COLON}{localized(problem)}"
     if to_fill(draft.body, draft.subject):
         return "il reste des passages à compléter ([À COMPLÉTER …])"
     if text and to_fill(text):

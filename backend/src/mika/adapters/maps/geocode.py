@@ -14,6 +14,7 @@ import httpx
 from mika.adapters.maps.config import GEOPLATEFORME, PlacesConfig
 from mika.adapters.maps.pace import Pace, client
 from mika.adapters.maps.tiles import read_capped
+from mika.adapters.maps.words import worded
 from mika.ports.maps import MapsUnavailable, PlaceHit
 
 TIMEOUT_S = 10.0
@@ -123,7 +124,7 @@ def _hits(body: object) -> list[PlaceHit]:
         if not label:
             continue
         kind = _said(props.get("type"), 40)
-        out.append(PlaceHit(id=f"a:{len(out)}", name=label, kind=ADDRESS, kind_fr=TYPES_FR.get(kind, "Adresse"),
+        out.append(PlaceHit(id=f"a:{len(out)}", name=label, kind=ADDRESS, kind_fr=worded(TYPES_FR.get(kind, "Adresse")),
                             category=CATEGORY, lat=round(float(lat), 6), lon=round(float(lon), 6),
                             town=_said(props.get("city"), 120)))
     return out

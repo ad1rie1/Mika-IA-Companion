@@ -27,6 +27,9 @@ from mika.adapters.web.gate import SlidingWindow
 from mika.adapters.web.session import account_of, csrf_header_ok, native_token
 from mika.contracts import identity as identity_c
 from mika.kernel.forms import RENDERED, errors_fr
+from mika.kernel.language import COLON, SEMICOLON
+from mika.kernel.language import either as in_language
+from mika.kernel.translate import localized
 from mika.runtime.bootstrap import Kernel
 from mika.runtime.operations import FIXED_FIELD, SPACE, Outcome, perform, sent
 
@@ -100,7 +103,7 @@ def either(choices: Iterable[str]) -> str:
     """Ce qu'un refus propose, dans l'ordre où ses parts le disent : « a, b ou c » (un seul : lui-même). Un message
     qui énumère les sortes ou les canaux les tire ainsi de leur liste, sans en nommer aucun."""
     said = list(choices)
-    return " ou ".join(filter(None, (", ".join(said[:-1]), *said[-1:])))
+    return in_language(" ou ", " or ").join(filter(None, (", ".join(said[:-1]), *said[-1:])))
 
 
 def refused(exc: Exception) -> Denied:
@@ -110,7 +113,8 @@ def refused(exc: Exception) -> Denied:
     message de pydantic, l'adresse de sa documentation. Sinon, la première ligne de l'erreur, sans champs."""
     if isinstance(exc, ValidationError):
         fields = errors_fr(exc)
-        said = " ; ".join(f"{path} : {message}" if path else message for path, message in fields.items())
+        said = SEMICOLON.join(f"{path}{COLON}{localized(message)}" if path else localized(message)
+                              for path, message in fields.items())
         return Denied(400, said[:300] or "Réglage refusé.", fields)
     said = (str(exc).splitlines() or [""])[0]
     return Denied(400, said[:300] or "Réglage refusé.")
@@ -351,8 +355,12 @@ class MeApiBase:
 
     def __init__(self, kernel: Kernel, accounts: Accounts, *, origins: Iterable[str] = (),
                  apk: Path | None = None, extension: Path | None = None, settings: Any = None,
-                 reconfigure: Callable[[], Awaitable[list[str]]] | None = None, tiles: Any = None) -> None:
+                 reconfigure: Callable[[], Awaitable[list[str]]] | None = None, tiles: Any = None,
+                 render: Callable[[Any], Any] | None = None) -> None:
         self.kernel = kernel
+        #: les mots du serveur dans la langue des interfaces (ADR 0381) ; ``None`` : tels quels. Un refus passe par
+        #: ``SpokenErrors``, d'où qu'il vienne
+        self.render = render
         self.accounts = accounts
         #: les réglages du serveur (ses boîtes, ses comptes Teams), et de quoi rejournaliser ce qui en dérive
         self.settings = settings
@@ -390,6 +398,10 @@ class MeApiBase:
         """Un jeton porteur qui peut écrire : celui d'un téléphone (client ``mobile``, ADR 0235), valide."""
         found = self.accounts.token(token)
         return found is not None and self.accounts.token_client(found[1]) == CLIENT_MOBILE
+
+    def spoken(self, got: Any) -> Any:
+        """Une réponse ou une trame, telle qu'elle sort : les mots du serveur dans la langue des interfaces."""
+        return self.render(got) if self.render is not None else got
 
     def route(self, path: str, handler: Handler, *, write: bool = False,
               raw: bool = False, upload: bool = False, body_max: int = BODY_MAX_BYTES) -> Route:
@@ -440,6 +452,6 @@ class MeApiBase:
                 return JSONResponse(body, status_code=exc.status, headers=NO_STORE)
             if raw:
                 return got
-            return JSONResponse(got, headers=NO_STORE)
+            return JSONResponse(self.spoken(got), headers=NO_STORE)
 
         return Route(f"{PREFIX}{path}", endpoint, methods=["POST"] if write else ["GET"])

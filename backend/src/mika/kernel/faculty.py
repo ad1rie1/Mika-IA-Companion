@@ -251,13 +251,18 @@ SCHEMAS_KEPT = 1024
 
 @lru_cache(maxsize=SCHEMAS_KEPT)
 def _schema_text(model: type[BaseModel]) -> str:
-    return json.dumps(model.model_json_schema(), ensure_ascii=False)
+    schema = model.model_json_schema()
+    for described in (schema, *schema.get("$defs", {}).values()):
+        described.pop("description", None)  # la docstring de la classe : une note de développeur, pas sa voix
+    return json.dumps(schema, ensure_ascii=False)
 
 
 def schema_of(model: type[BaseModel]) -> dict[str, Any]:
-    """Le schéma JSON des arguments ``model``, tel que ``model_json_schema`` le rend. Pydantic le recalcule à chaque
-    appel (3,5 ms pour celui de la relecture), et chaque épisode déclare ses outils : il se calcule une fois par
-    classe, qui ne change pas. Rendu en copie neuve, que l'appelant peut modifier sans toucher au suivant."""
+    """Le schéma JSON des arguments ``model``, tel que ``model_json_schema`` le rend, sans les docstrings de ses
+    classes : ce qu'elle doit en savoir est dans la description de l'outil et de ses champs (la voix, ADR 0071).
+    Pydantic le recalcule à chaque appel (3,5 ms pour celui de la relecture), et chaque épisode déclare ses outils : il
+    se calcule une fois par classe, qui ne change pas. Rendu en copie neuve, que l'appelant peut modifier sans toucher
+    au suivant."""
     return json.loads(_schema_text(model))
 
 

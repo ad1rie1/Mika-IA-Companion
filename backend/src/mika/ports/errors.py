@@ -14,9 +14,10 @@ from collections.abc import Mapping
 from types import MappingProxyType
 
 from mika.kernel import inspect as kernel_inspect
+from mika.kernel.translate import spoken
 
 #: le sens des erreurs des adaptateurs et des ports, par nom de classe
-OUTSIDE: Mapping[str, str] = MappingProxyType({
+OUTSIDE: Mapping[str, str] = MappingProxyType(spoken({
     "UnconfiguredRole": "aucun modèle configuré",  # adapters/llm/gateway.py
     "MissingPersona": "persona manquante",  # ports/llm.py
     "OutOfCredit": "crédit épuisé",  # ports/llm.py
@@ -28,7 +29,7 @@ OUTSIDE: Mapping[str, str] = MappingProxyType({
     "CodexQuotaReached": "limite de l'abonnement ChatGPT atteinte",  # adapters/llm/codex.py
     "ImapError": "erreur du serveur de courrier",  # adapters/mail/imap.py
     "AgendaError": "erreur d'un agenda",  # ports/agenda.py
-})
+}))
 
 
 def describe_error(error: BaseException | str) -> str:

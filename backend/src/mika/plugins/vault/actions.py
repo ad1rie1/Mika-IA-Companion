@@ -23,6 +23,7 @@ from mika.contracts.vault import PASS
 from mika.kernel.forms import Knob
 from mika.kernel.frame import Frame
 from mika.kernel.operate import Decision, Done, Refused
+from mika.kernel.translate import localized
 from mika.plugins.vault import VAULT, Request, VaultState
 from mika.plugins.vault.rights import has_account
 from mika.ports.vault import SHARES, USE, VIA_CHAT, Act, VaultError
@@ -67,7 +68,7 @@ def _accept(s: VaultState, frame: Frame, args: DecideArgs, ctx: Any) -> Done:
               description="Rien ne part ; elle le saura.")
 def _refuse(s: VaultState, frame: Frame, args: DecideArgs, ctx: Any) -> Done:
     req = waiting_for(s, frame, ctx.by, args.proposal)
-    return Done(decide=(Decision(req.proposal, False, note="refusé"),), message="Refusé : rien n'est parti.")
+    return Done(decide=(Decision(req.proposal, False, note=localized("refusé")),), message="Refusé : rien n'est parti.")
 
 
 @VAULT.action("partager_durablement", title="Partager durablement ce qu'elle veut faire passer", args=ShareArgs,

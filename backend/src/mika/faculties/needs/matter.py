@@ -33,6 +33,7 @@ from mika.kernel.arbitration import Anyone, Candidate, Modulation, RowView
 from mika.kernel.clock import local
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
+from mika.kernel.language import COLON, quoted
 from mika.kernel.prompt import SectionBody, cited
 from mika.vocab import circadian
 from mika.vocab.days import since_fr, when_fr
@@ -310,9 +311,9 @@ def _matter_section(s: NeedsState, frame: Frame, enrich: Mapping[str, Any]) -> S
         if not admits(m.lineage, person, aud, resolve=resolve, presumed=presumed).ok:
             return None  # ses sources ne le permettent pas devant elle (un rêve fait du secret d'un autre)
     known = frame.get(identity_c.IDENTITY(person)).name
-    name = f"« {known} »" if known else phrase("expression.person.unnamed")
+    name = quoted(known) if known else phrase("expression.person.unnamed")
     body = " ".join(text.split())
-    lines = [f"{_lead(m, frame, name)} :", cited(body, 400) if m.external else body]
+    lines = [f"{_lead(m, frame, name)}{COLON.rstrip()}", cited(body, 400) if m.external else body]
     # une matière ne concerne que la personne en face, ou personne (anodin) : rien d'autrui à dire ici ; sa
     # provenance voyage dans l'énoncé (dite, elle ne resert pas) — un rêve dit ne revient pas non plus sous « CE QUE
     # TU AS RÊVÉ CETTE NUIT »

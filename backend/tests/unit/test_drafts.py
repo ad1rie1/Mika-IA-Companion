@@ -27,6 +27,7 @@ def test_every_spelling_of_the_mark_is_seen(text):
     ("À COMPLÉTER sans crochet",),
     ("Rien à compléter ici.", ""),
     ("[à compléterons]",),
+    ("[complété le 3 mars]", "[check-in : 14 h]"),
     (),
 ])
 def test_what_is_not_the_mark_is_left_alone(texts):

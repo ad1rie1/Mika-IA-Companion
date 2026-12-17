@@ -100,6 +100,7 @@ from mika.kernel.forms import UPLOAD_MAX, FormField, Knob, Upload, describe
 from mika.kernel.frame import Frame
 from mika.kernel.inspect import Ref
 from mika.kernel.operate import ActionContext, Decision, Done, Refused
+from mika.kernel.translate import localized
 from mika.ports.workshop import BASE_BRANCH, OutsideWorkshop, WorkshopFull, check_branch, check_remote
 from mika.vocab.episodes import project_of
 from mika.vocab.phrasebook import family
@@ -191,7 +192,7 @@ def service_knob(bundle: str) -> str:
 
 def service_words(bundle: str) -> str:
     """Un service branché, en mots (« le service « meteo » »)."""
-    return f"le service « {mcp_c.service_of(bundle)} »"
+    return localized(f"le service « {mcp_c.service_of(bundle)} »")
 
 
 def services_here(frame: Frame) -> dict[str, str]:
@@ -644,7 +645,7 @@ def _tools_fields(s: ProjectsState, frame: Frame, key: str, fixed: Mapping[str, 
     services = _services_of(project_at(s, key), frame)
     last = max((f.order for f in base), default=0)
     extra = tuple(
-        replace(base[0], path=service_knob(b), label=_capital(service_words(b)) + ("" if what else " (débranché)"),
+        replace(base[0], path=service_knob(b), label=_capital(service_words(b)) + ("" if what else localized(" (débranché)")),
                 help=what[:200], default=False, order=last + 1 + n)
         for n, (b, what) in enumerate(services.items()))
     return (*base, *extra)
@@ -1006,7 +1007,7 @@ def _resumable(s: ProjectsState, frame: Frame, key: str) -> bool:
                                                   "exécution en cours s'arrête.")
 def _pause(s: ProjectsState, frame: Frame, args: NoArgs, ctx: ActionContext) -> Done:
     p = target_project(s, ctx)
-    return Done(drafts=(PAUSED.draft(project=p.id, reason="mis en pause par un opérateur", by=ctx.by, owner=p.owner,
+    return Done(drafts=(PAUSED.draft(project=p.id, reason=localized("mis en pause par un opérateur"), by=ctx.by, owner=p.owner,
                                      about=p.about),), message="Projet en pause.", guard=unchanged(p.id, (c.ACTIVE,)))
 
 
@@ -1104,7 +1105,7 @@ def _restorable(s: ProjectsState, frame: Frame, key: str) -> bool:
                  description="Il ne travaille plus. Rien n'est effacé : on peut le restaurer.")
 def _archive(s: ProjectsState, frame: Frame, args: NoArgs, ctx: ActionContext) -> Done:
     p = target_project(s, ctx)
-    return Done(drafts=(ARCHIVED.draft(project=p.id, reason="archivé par un opérateur", by=ctx.by, owner=p.owner,
+    return Done(drafts=(ARCHIVED.draft(project=p.id, reason=localized("archivé par un opérateur"), by=ctx.by, owner=p.owner,
                                        about=p.about),), message="Projet archivé.", guard=unchanged(p.id, LIVE))
 
 
@@ -1117,7 +1118,7 @@ def _restore(s: ProjectsState, frame: Frame, args: NoArgs, ctx: ActionContext) -
 
 
 #: la note des propositions qu'un projet supprimé laisse en attente : elles sont refusées
-DELETED_NOTE = "refusé : le projet a été supprimé"
+DELETED_NOTE = localized("refusé : le projet a été supprimé")
 #: pourquoi un projet ne se supprime pas maintenant (ADR 0341)
 NOT_ARCHIVED = "Seul un projet archivé se supprime : archive-le d'abord."
 BUSY = "Il travaille encore : attends que ce qu'il fait s'achève, puis supprime-le."
@@ -1149,7 +1150,7 @@ def _delete(s: ProjectsState, frame: Frame, args: NoArgs, ctx: ActionContext) ->
     # ses propositions encore en attente ne partiront plus : refusées, si personne ne l'a fait entre-temps
     pending = tuple(Decision(k, False, note=DELETED_NOTE, if_pending=True) for k in sorted(s.awaiting)
                     if s.proposals.get(k, (0, ""))[0] == p.id)
-    return Done(drafts=(DELETED.draft(project=p.id, reason="supprimé", by=ctx.by, owner=p.owner, about=p.about),),
+    return Done(drafts=(DELETED.draft(project=p.id, reason=localized("supprimé"), by=ctx.by, owner=p.owner, about=p.about),),
                 message="Projet supprimé : son atelier, sa documentation et ses textes sont effacés.",
                 guard=unchanged(p.id, (c.ARCHIVED,)), decide=pending, erase=deletion.erasure(ctx.store, p.id),
                 # sa fiche n'existe plus : on revient à ses projets archivés

@@ -5,7 +5,7 @@
  * ou d'un service ouvrent. Seul le propriétaire partage, et seulement avec une personne qui a un compte
  * (`app/me/sharing.py`) ; les codes sont ceux du moteur (`vocab/access.py`).
  */
-import { quoted, tr } from "../lang/tr";
+import { quoted, tr, trc } from "../lang/tr";
 import { ApiError } from "../api/moi";
 import { setShare, type ShareKind, type ShareLevel } from "../api/shares";
 import { h } from "../shell/dom";
@@ -32,7 +32,7 @@ export const VAULT_SHARE_LEVELS: readonly [ShareLevel, string][] = [
 
 /** Les niveaux d'une machine du bastion (ADR 0331) : s'y connecter sans voir aucun secret, et en plus la régler. */
 export const MACHINE_SHARE_LEVELS: readonly [ShareLevel, string][] = [
-  ["connecter", tr("Se connecter")],
+  ["connecter", trc("machine", "Se connecter")],
   ["administrer", tr("Administrer")],
 ];
 
@@ -140,9 +140,9 @@ export function shareables(): Shareable[] {
   return out;
 }
 
-export function whatLabel(kind: ShareKind, title: string): string {
-  // une catégorie du coffre : son titre la nomme déjà (« catégorie « Famille » »)
-  if (kind === "coffre" && title.startsWith("catégorie")) return tr`Coffre : ${title}`;
+export function whatLabel(kind: ShareKind, title: string, key = ""): string {
+  // une catégorie du coffre (`categorie:<id>`) : son titre la nomme déjà (« catégorie « Famille » »)
+  if (kind === "coffre" && key.startsWith("categorie:")) return tr`Coffre : ${title}`;
   return `${KIND_WORDS[kind] ?? tr("Partage")} ${quoted(title)}`;
 }
 
@@ -207,7 +207,7 @@ export async function openShareModal(host: Host, preset: SharePreset = {}): Prom
     size: "narrow",
     body: `<div class="stack">
       <label class="field"><span>${tr`Quoi`}</span><select data-quoi${editing ? " disabled" : ""}>${options
-        .map((t) => `<option value="${t.kind}:${h(t.key)}"${t === chosen ? " selected" : ""}>${h(whatLabel(t.kind, t.title))}</option>`)
+        .map((t) => `<option value="${t.kind}:${h(t.key)}"${t === chosen ? " selected" : ""}>${h(whatLabel(t.kind, t.title, t.key))}</option>`)
         .join("")}</select></label>
       <label class="field"><span>${tr`Avec qui`}</span><select data-qui${editing ? " disabled" : ""}>${(editing ? whom : sharePeople(chosen, whom))
         .map((p) => `<option value="${h(p.person)}"${editing && p.person === fixed.person ? " selected" : ""}>${h(p.name)}</option>`)

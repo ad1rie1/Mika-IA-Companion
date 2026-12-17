@@ -49,6 +49,7 @@ from mika.kernel.arbitration import Candidate, Modulation, RowView
 from mika.kernel.clock import DAY, HOUR, MINUTE, within_daily_window
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard, floor
+from mika.kernel.language import quoted
 from mika.kernel.state import FrozenDict
 from mika.vocab import affect as A
 from mika.vocab.episodes import Kind
@@ -121,7 +122,7 @@ def _arrivals(s: SocialState, frame: Frame) -> list[Candidate]:
         name = frame.get(identity_c.IDENTITY(handle)).name
         # « vient d'arriver » se lisait comme un voyage (sonde réelle du 2026-10-03 : « t'es bien arrivé, j'espère que
         # t'as pas galéré pour venir jusqu'ici ») : on se connecte, on n'arrive de nulle part
-        who = f"« {name} »" if name else phrase("social.initiative.greet.someone")
+        who = quoted(name) if name else phrase("social.initiative.greet.someone")
         brief = phrase("social.initiative.greet.brief", who=who)  # un fait : saluer ou non, c'est à elle (ADR 0154)
         # timide, elle salue moins qui elle connaît peu (ADR 0100) ; une amie, une proche : toujours
         evidence = p.stranger_greeting if frame.get(c.CLOSENESS(person)) in _LITTLE_KNOWN else GREETING_EVIDENCE
@@ -164,7 +165,7 @@ def _reach_out(s: SocialState, frame: Frame) -> list[Candidate]:
         if address is None:
             continue
         name = frame.get(identity_c.IDENTITY(person)).name or frame.get(identity_c.IDENTITY(address)).name
-        who = f"« {name} »" if name else phrase("social.initiative.this_person")
+        who = quoted(name) if name else phrase("social.initiative.this_person")
         if reading.silence_ratio >= p.recontact_factor / frame.get(c.WEIGHT(person)):  # sa propriétaire, plus tôt
             silent = reading.silence_ratio * reading.rhythm_days
             habit = (phrase("social.initiative.recontact.habit", habit=_habit_words(reading.rhythm_days))
@@ -189,7 +190,7 @@ def _reach_out(s: SocialState, frame: Frame) -> list[Candidate]:
     if comfort:
         _score, person, address, share = max(comfort)
         name = frame.get(identity_c.IDENTITY(person)).name or frame.get(identity_c.IDENTITY(address)).name
-        who = f"« {name} »" if name else phrase("social.initiative.comfort.someone")
+        who = quoted(name) if name else phrase("social.initiative.comfort.someone")
         brief = phrase("social.initiative.comfort.brief", mood=A.FR[mood.felt], who=who)
         out.append(Candidate(Kind.INITIATIVE, address, c.COMFORT, round(p.comfort_evidence * share, 3),
                              resources=frozenset({floor(address)}),
@@ -255,7 +256,7 @@ def _rekindle(s: SocialState, frame: Frame) -> list[Candidate]:
         if address is None:
             continue
         name = frame.get(identity_c.IDENTITY(person)).name or frame.get(identity_c.IDENTITY(address)).name
-        who = f"« {name} »" if name else phrase("social.initiative.this_person")
+        who = quoted(name) if name else phrase("social.initiative.this_person")
         reading = frame.get(c.CONTACT(person))
         moment = announced(frame, person, reading.last_in)
         why = (phrase("social.initiative.rekindle.announced", who=who) if moment is not None else

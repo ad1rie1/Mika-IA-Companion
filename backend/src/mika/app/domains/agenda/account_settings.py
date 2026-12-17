@@ -42,6 +42,7 @@ from mika.app.domains.agenda.settings import AgendaSettings
 from mika.app.me.api import NO_STORE, OWN_MAX, Call, Denied, MeApiBase, done, form, missing, refused
 from mika.app.me.common import millis, own_room, settings_of
 from mika.app.me.hosts import public_only
+from mika.kernel.translate import localized
 from mika.plugins.agenda import params_of
 from mika.plugins.agenda.actions import account_level
 from mika.ports.agenda import (
@@ -393,7 +394,7 @@ def _return_route(api: MeApiBase) -> Route:
 
     async def endpoint(request: Request) -> Response:
         if account_of(request, api.accounts) is None:
-            return _page("Encore une étape", PASTE_HERE, str(request.url))
+            return _page(localized("Encore une étape"), localized(PASTE_HERE), str(request.url))
         return await inner.endpoint(request)
 
     return Route(inner.path, endpoint, methods=["GET"])
@@ -409,10 +410,11 @@ async def google_return(call: Call) -> HTMLResponse:
     try:
         key = await signin.finish("?" + call.request.url.query, who=call.me.handle)
     except AgendaError as exc:
-        return _page("Google Agenda n'est pas connecté", str(exc)[:300])
+        return _page(localized("Google Agenda n'est pas connecté"), localized(str(exc))[:300])
     await _connected(call, key, GOOGLE)
     await audit(call.kernel, "moi.agenda_connexion", by=call.me.handle, subject_kind="compte_agenda", subject=key)
-    return _page("Google Agenda est connecté", "Tu peux fermer cette page : l'agenda se synchronise.")
+    return _page(localized("Google Agenda est connecté"),
+                 localized("Tu peux fermer cette page : l'agenda se synchronise."))
 
 
 async def microsoft_start(call: Call) -> dict[str, Any]:

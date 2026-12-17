@@ -38,6 +38,8 @@ from mika.contracts import trips as c
 from mika.kernel.events import Content
 from mika.kernel.faculty import ToolResult
 from mika.kernel.guards import Superseded
+from mika.kernel.language import COLON, SEMICOLON, either
+from mika.kernel.translate import localized
 from mika.plugins.trips import BUNDLE, TRIPS, Stop, Trip, days_of, geo, looks_of, trip_of, trips_of, unchanged
 from mika.ports.maps import (
     AVOIDS,
@@ -137,7 +139,7 @@ class _Call:
     def failed(self, exc: Exception) -> ToolResult:
         """Un échec du service, dit en mots — avec ce qu'elle a déjà regardé : « ici » lu, sa bulle 📍 reste, même
         quand le trajet n'a pas abouti (la position est partie vers le serveur d'itinéraires)."""
-        return ToolResult(ok=False, content=phrase("trips.tools.failed", error=inert(str(exc), 300)),
+        return ToolResult(ok=False, content=phrase("trips.tools.failed", error=inert(localized(str(exc)), 300)),
                           attach=tuple(self.attach))
 
 
@@ -156,7 +158,7 @@ def _refused(text: str) -> ToolResult:
 
 
 def _failed(exc: Exception) -> ToolResult:
-    return _refused(phrase("trips.tools.failed", error=inert(str(exc), 300)))
+    return _refused(phrase("trips.tools.failed", error=inert(localized(str(exc)), 300)))
 
 
 def _texts(ctx: Any, refs: list[str]) -> dict[str, str]:
@@ -272,7 +274,7 @@ async def _point(call: _Call, text: str) -> Point:
     try:
         hits = await port.search(raw[:200], limit=1)
     except MapsUnavailable as exc:
-        raise _Miss(phrase("trips.tools.failed", error=inert(str(exc), 300))) from None
+        raise _Miss(phrase("trips.tools.failed", error=inert(localized(str(exc)), 300))) from None
     if not hits:
         raise _Miss(phrase("trips.tools.unknown_place", place=inert(raw, 80)))
     return _from_hit(hits[0])
@@ -326,13 +328,18 @@ def _line(item: dict[str, Any], hit: PlaceHit | None = None) -> str:
     return " · ".join([line, *known])
 
 
+def _mark(rating: float) -> str:
+    """« 4,6 », « 4 » ; “4.6”."""
+    return f"{round(rating, 1):g}".replace(".", either(",", "."))
+
+
 def _rating(rating: float | None, count: int | None) -> str:
     """« note Google 4,6/5 (1 203 avis) » ; sans note : vide."""
     if rating is None:
         return ""
-    shown = f"{rating:.1f}".rstrip("0").rstrip(".").replace(".", ",")
+    shown = _mark(rating)
     if count:
-        return phrase("trips.tools.places.rated", rating=shown, count=f"{count:,}".replace(",", " "))
+        return phrase("trips.tools.places.rated", rating=shown, count=f"{count:,}".replace(",", either(" ", ",")))
     return phrase("trips.tools.places.rated_bare", rating=shown)
 
 
@@ -511,7 +518,7 @@ async def _nearest(call: _Call, at: Point) -> str:
     try:
         hits = await port.search("", near=at.at, bbox=geo.box(at.at, HERE_PLACE_M), limit=5)
     except MapsUnavailable as exc:
-        raise _Miss(phrase("trips.tools.failed", error=inert(str(exc), 300))) from None
+        raise _Miss(phrase("trips.tools.failed", error=inert(localized(str(exc)), 300))) from None
     hits = [h for h in hits if h.category != TOWNS and (h.distance_m is None or h.distance_m <= HERE_PLACE_M)]
     if not hits:
         raise _Miss(phrase("trips.tools.fiche.nothing_here"))
@@ -543,7 +550,7 @@ async def _fiche_id(call: _Call, raw: str) -> str:
 
 def _pairs(pairs: Any, most: int = 10) -> str:
     """« Cuisine : italienne ; Terrasse : oui » : des paires venues d'ailleurs, inertes, bornées."""
-    return " ; ".join(f"{inert(a, 40)} : {inert(b, FACT_SHOWN)}" for a, b in list(pairs)[:most])
+    return SEMICOLON.join(f"{inert(a, 40)}{COLON}{inert(b, FACT_SHOWN)}" for a, b in list(pairs)[:most])
 
 
 def _review_lines(f: ReviewFacts) -> list[str]:
@@ -553,7 +560,7 @@ def _review_lines(f: ReviewFacts) -> list[str]:
         text = inert(r.text, REVIEW_SHOWN)
         if not text:
             continue
-        rating = f"{r.rating:g}".replace(".", ",")
+        rating = _mark(r.rating)
         out.append(phrase("trips.tools.fiche.review", rating=rating, when=inert(r.relative, 40) or "—",
                           author=inert(r.author, AUTHOR_SHOWN) or "—", text=text))
     return out
@@ -598,7 +605,7 @@ def _fiche_lines(d: PlaceDetail) -> list[str]:
         if reviews:
             lines += [phrase("trips.tools.fiche.reviews"), *reviews]
         if f.note:
-            lines.append(phrase("trips.tools.fiche.google_note", note=inert(f.note, 300)))
+            lines.append(phrase("trips.tools.fiche.google_note", note=inert(localized(f.note), 300)))
     if d.events:
         lines += [phrase("trips.tools.fiche.events"), *(_event_line(e) for e in d.events[:EVENTS_SHOWN])]
     return lines
@@ -626,7 +633,7 @@ def _event_fiche_lines(d: EventDetail) -> list[str]:
     if d.prices:
         lines.append(phrase("trips.tools.fiche.prices", prices=inert(d.prices, 200)))
     if d.dates:
-        lines.append(phrase("trips.tools.fiche.dates", dates=" ; ".join(inert(x.text, 80) for x in
+        lines.append(phrase("trips.tools.fiche.dates", dates=SEMICOLON.join(inert(x.text, 80) for x in
                                                                        d.dates[:DATES_SHOWN])))
         more = len(d.dates) - DATES_SHOWN + d.more_dates
         if more > 0:
@@ -786,7 +793,7 @@ async def events_search(args: EventsArgs, ctx: Any) -> Any:
     if not hits:
         said = [phrase("trips.tools.events.nothing")]
         if cover.note:
-            said.append(phrase("trips.tools.events.partial", note=inert(cover.note, 300)))
+            said.append(phrase("trips.tools.events.partial", note=inert(localized(cover.note), 300)))
         return call.done("\n".join(said))
     hits = hits[:c.FOUND_MAX]
     where = phrase("trips.look.here") if near.here else phrase("trips.look.near", place=near.name)
@@ -801,7 +808,7 @@ async def events_search(args: EventsArgs, ctx: Any) -> Any:
         return _refused(phrase("trips.tools.moved"))
     lines = [phrase("trips.tools.data"), *(_event_found(e) for e in hits)]
     if cover.note:
-        lines.append(phrase("trips.tools.events.partial", note=inert(cover.note, 300)))
+        lines.append(phrase("trips.tools.events.partial", note=inert(localized(cover.note), 300)))
     return call.done("\n".join([*lines, phrase("trips.tools.events.then")]))
 
 
@@ -842,7 +849,7 @@ def _roads(route: RouteResult) -> str:
     """Les grandes routes d'un trajet : ses consignes les plus longues, dans l'ordre où on les suit."""
     steps = [(i, s) for i, s in enumerate(x for leg in route.legs for x in leg.steps) if s.text.strip()]
     longest = sorted(sorted(steps, key=lambda p: -p[1].distance_m)[:ROADS], key=lambda p: p[0])
-    return " ; ".join(f"{inert(s.text, STEP_SHOWN)} ({geo.km_text(s.distance_m)})" for _, s in longest)
+    return SEMICOLON.join(f"{inert(s.text, STEP_SHOWN)} ({geo.km_text(s.distance_m)})" for _, s in longest)
 
 
 def _uses(route: RouteResult) -> str:
@@ -958,7 +965,7 @@ async def _legs(call: _Call, trip: Trip, texts: dict[str, str]) -> tuple[dict[st
         route = await geo.chain(port, [p.at for p in points if p is not None], mode=trip.mode,
                                 avoid=frozenset(trip.avoid))
     except MapsUnavailable as exc:
-        return {}, phrase("trips.tools.failed", error=inert(str(exc), 300))
+        return {}, phrase("trips.tools.failed", error=inert(localized(str(exc)), 300))
     return {trip.stops[i + 1].id: leg for i, leg in enumerate(route.legs[:len(trip.stops) - 1])}, ""
 
 
@@ -1151,7 +1158,7 @@ async def trip_edit(args: EditArgs, ctx: Any) -> Any:
     except Superseded:
         return _refused(phrase("trips.tools.moved"))
     call.note(c.note_ref(c.NOTE_TRIP, trip.id))
-    return call.done(phrase("trips.tools.edit.done", id=trip.id, what=" ; ".join(said),
+    return call.done(phrase("trips.tools.edit.done", id=trip.id, what=SEMICOLON.join(said),
                             title=inert(title or texts.get(trip.title_ref, ""), 120) or "—"))
 
 
@@ -1259,7 +1266,7 @@ async def map_show(args: ShowArgs, ctx: Any) -> Any:
                 line = {"distance_m": route.distance_m, "duration_s": route.duration_s,
                         "shape": await geo.summary(route)}
             except MapsUnavailable as exc:
-                said = phrase("trips.tools.failed", error=inert(str(exc), 300))
+                said = phrase("trips.tools.failed", error=inert(localized(str(exc)), 300))
         else:
             said = phrase("trips.tools.show.no_line")
     draft = c.SHOWN.draft(person=call.person, handle=call.target, title=kept(title),

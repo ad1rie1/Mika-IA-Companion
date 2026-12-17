@@ -22,7 +22,9 @@ from mika.contracts import mcp as c
 from mika.contracts import runtime as rt
 from mika.kernel.events import Content
 from mika.kernel.guards import Superseded
+from mika.kernel.language import either
 from mika.kernel.operate import Preview
+from mika.kernel.translate import localized
 from mika.plugins.mcp import ANSWER_KEPT, MCP, WAITING, McpState, call_digest
 from mika.ports.mcp import KEEPS
 from mika.vocab.access import KEEP_LEVELS
@@ -35,7 +37,8 @@ def preview(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Preview:
     server, remote = str(args.get("server") or ""), str(args.get("remote") or "")
     shown = json.dumps(args.get("args") or {}, ensure_ascii=False, indent=1, sort_keys=True)
     keep = next((said.split(" — ")[0] for k, said in KEEPS if k == args.get("keep")), "")
-    text = f"Service : {server}\nOutil : {remote}\nCe qu'elle en gardera : {keep or '—'}\nCe qui partira :\n{shown}"
+    text = "\n".join((either("Service : ", "Service: ") + server, either("Outil : ", "Tool: ") + remote,
+                      localized(f"Ce qu'elle en gardera : {localized(keep) or '—'}"), localized("Ce qui partira :"), shown))
     digest = call_digest(args)
     port, frame_of = ports.get("mcp"), ports.get("frame")
     blocked = ""
@@ -50,7 +53,7 @@ def preview(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Preview:
     expires = int(args.get(rt.EXPIRES) or 0)
     if not blocked and expires and frame_of is not None and frame_of().now > expires:
         blocked = "la demande a expiré"
-    return Preview(text, digest, blocked)
+    return Preview(text, digest, localized(blocked))
 
 
 @MCP.capability("call", description="Appeler un outil d'un service extérieur (après accord).", preview=preview)

@@ -32,6 +32,7 @@ from mika.adapters.web.gate import SlidingWindow
 from mika.app.domains.forge.reach import BROKEN, DISABLED, HELD, RUNNING, AppLine, lines, opened_app, user_of
 from mika.app.me.api import PREFIX, Call, Denied, MeApiBase, done, form, missing, spend
 from mika.app.me.common import texts_of
+from mika.kernel.words import theirs
 from mika.plugins.forge import trusted
 from mika.plugins.forge.screens import WHO_NAME, Went, render, screen_params
 from mika.ports.forge import AppScreenSpec, ForgeRefused
@@ -85,7 +86,7 @@ def _item(call: Call, x: AppLine, titles: Mapping[str, str]) -> dict[str, Any]:
     assert iface is not None and iface.first is not None
     return {"name": x.name, "title": x.info.title, "description": x.info.description, "icon": iface.icon,
             "color": iface.color, "nav": iface.nav, "first": iface.first.key,
-            "screens": [s.json() for s in iface.screens], "mine": x.mine, "owner": x.owner,
+            "screens": theirs([s.json() for s in iface.screens]), "mine": x.mine, "owner": x.owner,
             "project": {"id": x.project[0], "title": titles.get(x.project[1], "")} if x.project else None,
             "can": {"act": x.reach.act}, "state": x.state, "why": _why(call, x), "version": x.info.version}
 
@@ -150,8 +151,8 @@ async def _screen(call: Call, x: AppLine, spec: AppScreenSpec, raw: Mapping[str,
     if not got.ok:
         raise Denied(502, got.error if call.me.operator else SCREEN_FAILED)
     acts = {a.key: a.json() for a in spec.actions} if x.reach.act else {}
-    return {"app": x.name, "screen": spec.key, "page": _with_images(call, x.name, got.page, got.images),
-            "params": _params(spec, values), "actions": acts, "notes": notes, "can": {"act": x.reach.act}}
+    return {"app": x.name, "screen": spec.key, "page": theirs(_with_images(call, x.name, got.page, got.images)),
+            "params": theirs(_params(spec, values)), "actions": theirs(acts), "notes": notes, "can": {"act": x.reach.act}}
 
 
 def _running(call: Call, x: AppLine) -> None:
@@ -228,7 +229,8 @@ async def act(call: Call) -> dict[str, Any]:
     done(outcome)  # un refus : 400 (ses champs) ou 409
     failed = outcome.tone == "danger"
     went = next((s for s in outcome.show if isinstance(s, Went)), None)
-    out: dict[str, Any] = {"ok": True, "message": GESTURE_FAILED if failed and not call.me.operator else outcome.message,
+    said = outcome.message if outcome.deduped else theirs(outcome.message)  # renvoyé deux fois : le serveur le dit, pas l'app
+    out: dict[str, Any] = {"ok": True, "message": GESTURE_FAILED if failed and not call.me.operator else said,
                            "tone": outcome.tone, "deduped": outcome.deduped,
                            "go": went.json() if went is not None else None, "screen": None}
     if went is None:  # relu tout de suite : un geste ne coûte qu'un aller-retour

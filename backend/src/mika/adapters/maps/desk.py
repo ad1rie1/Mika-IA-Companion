@@ -70,6 +70,7 @@ from mika.adapters.maps.tourism import Tourism, match_stamp, merge_places, paris
 from mika.adapters.maps.tourism_cells import TourismCells
 from mika.adapters.maps.tourism_sync import KIND_FR, TourismSync
 from mika.adapters.maps.warm import Warmer
+from mika.kernel.translate import localized
 from mika.ports.maps import (
     EVENTS_LIMIT_MAX,
     EVENTS_SPAN_MAX_DAYS,
@@ -150,9 +151,12 @@ def _price_fr(price: float) -> str:
 def _fresh_fr(age: timedelta) -> str:
     """« Relue il y a 4 min : elle est à jour. » — ce que dit « Actualiser » d'une fiche relue tout à l'heure."""
     minutes = int(age.total_seconds() // 60)
-    when = "à l'instant" if minutes < 1 else f"il y a {minutes} min"
-    return f"Relue {when} : elle est à jour (une fiche se relit au plus une fois toutes les " \
-           f"{int(REFRESH_AFTER.total_seconds() // 60)} minutes)."
+    every = int(REFRESH_AFTER.total_seconds() // 60)
+    if minutes < 1:
+        return localized(f"Relue à l'instant : elle est à jour (une fiche se relit au plus une fois toutes les {every} "
+                         "minutes).")
+    return localized(f"Relue il y a {minutes} min : elle est à jour (une fiche se relit au plus une fois toutes les "
+                     f"{every} minutes).")
 
 
 def _at_fr(iso: str) -> str:
@@ -224,7 +228,7 @@ class MapsDesk:
                                  transport=transport, today=lambda: paris_today(self.clock()))
         #: « Actualiser », pour tout ce serveur (``REFRESHES_PER_DAY``), dans la base des compteurs
         self.refreshes = Limiter("actualiser", self.quotas, lambda: Limits(per_day=REFRESHES_PER_DAY),
-                                 label="ce serveur (« Actualiser »)", unit="fiches", now=quota_now, sleep=quota_sleep)
+                                 label=localized("ce serveur (« Actualiser »)"), unit="fiches", now=quota_now, sleep=quota_sleep)
 
     async def _town(self, name: str) -> tuple[float, float] | None:
         """Un point fixe du réchauffage nommé (« Lille ») : la ville de l'index des lieux."""

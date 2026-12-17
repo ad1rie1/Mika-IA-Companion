@@ -63,6 +63,7 @@ from mika.adapters.teams.models import (
     fit,
 )
 from mika.contracts import teams as teams_c
+from mika.kernel.translate import localized
 from mika.ports import changes
 from mika.ports.drafts import to_fill
 from mika.ports.gate import ACCEPTED, CONFLICT, MISSING
@@ -701,7 +702,7 @@ class TeamsStore:
                 self._write(s, replace(d, state=GONE, sent_at=now, sent_text=text, edited=edited))
                 out.append(Settled(d.id, GONE, edited=edited))
             elif d.mode == OUTBOX_PLACE:
-                reason = "tu as écrit autre chose" if d.state == PLACED else "tu as répondu toi-même"
+                reason = localized("tu as écrit autre chose" if d.state == PLACED else "tu as répondu toi-même")
                 self._write(s, replace(d, state=UNUSED, reason=reason))
                 out.append(Settled(d.id, UNUSED, reason=reason))
         return out
@@ -1179,7 +1180,7 @@ class TeamsStore:
                     continue
                 late = d.state == SENDING
                 self._write(s, replace(d, state=FAILED if late else UNUSED, updated=now,
-                                       reason="envoi sans nouvelles de l'extension" if late else "pas parti à temps"))
+                                       reason=localized("envoi sans nouvelles de l'extension" if late else "pas parti à temps")))
                 self._changed(changes.OUTBOX, d.account, [d.conversation])
                 settled += 1
         return settled
@@ -1260,21 +1261,21 @@ class TeamsStore:
                     return ACCEPTED, None
                 if d.state not in OPEN_STATES:
                     return CONFLICT, None
-                why = reason.strip()[:300] or "l'extension n'a pas pu le faire"
+                why = reason.strip()[:300] or localized("l'extension n'a pas pu le faire")
                 done = Settled(d.id, FAILED, reason=why)
                 self._write(s, replace(d, state=FAILED, reason=why))
             elif result == "expired":
                 if d.state not in OPEN_STATES:
                     return ACCEPTED, None
                 if d.state == SENDING:
-                    done = Settled(d.id, FAILED, reason="incertain : l'envoi a commencé sans qu'on sache s'il est parti "
-                                                         "(à vérifier dans Teams)")
+                    done = Settled(d.id, FAILED, reason=localized(
+                        "incertain : l'envoi a commencé sans qu'on sache s'il est parti (à vérifier dans Teams)"))
                     self._write(s, replace(d, state=FAILED, reason=done.reason))
                 elif d.mode == OUTBOX_SEND:
-                    done = Settled(d.id, FAILED, reason="jamais envoyé : l'extension ne l'a pas relevé à temps")
+                    done = Settled(d.id, FAILED, reason=localized("jamais envoyé : l'extension ne l'a pas relevé à temps"))
                     self._write(s, replace(d, state=FAILED, reason=done.reason))
                 else:
-                    done = Settled(d.id, UNUSED, reason="personne ne l'a envoyé à temps")
+                    done = Settled(d.id, UNUSED, reason=localized("personne ne l'a envoyé à temps"))
                     self._write(s, replace(d, state=UNUSED, reason=done.reason))
             else:
                 return CONFLICT, None

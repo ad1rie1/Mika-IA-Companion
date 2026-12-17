@@ -310,7 +310,7 @@ export function rulesMarkup(rules: Rules, kind: "mail" | "teams"): string {
   const line = (n: string, who: string, prepare: boolean, reply: string, words: string, def = false) =>
     `<tr${def ? ' class="def"' : ""}><td class="muted">${h(n)}</td><td>${def ? `<b>${tr`Par défaut`}</b>` : h(who)}</td>
       <td>${prepare ? tr("oui") : tr("non")}</td><td><span class="tag ${REPLY_TAGS[reply] ?? ""}">${h(words)}</span></td></tr>`;
-  const rows = rules.lines.map((l, i) => line(String(i + 1), [l.who || tr("tout le monde"), l.when && l.when !== "toujours" ? l.when : ""].filter(Boolean).join(" · "), l.prepare, l.reply, l.reply_words)).join("");
+  const rows = rules.lines.map((l, i) => line(String(i + 1), [l.who || tr("tout le monde"), l.when && l.when !== tr("toujours") ? l.when : ""].filter(Boolean).join(" · "), l.prepare, l.reply, l.reply_words)).join("");
   const mail = kind === "mail";
   const where = mail ? tr("Mail") : tr("Teams");
   const which = mail ? tr("cette boîte") : tr("ce compte");

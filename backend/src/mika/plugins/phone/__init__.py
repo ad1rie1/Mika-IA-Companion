@@ -34,6 +34,7 @@ from mika.kernel.events import Content
 from mika.kernel.faculty import Faculty, ToolResult, Zone
 from mika.kernel.forms import Knob
 from mika.kernel.frame import Frame
+from mika.kernel.language import COLON
 from mika.kernel.operate import Preview
 from mika.kernel.prompt import SectionBody
 from mika.kernel.state import FrozenDict
@@ -361,7 +362,7 @@ async def phone_draft(args: DraftArgs, ctx: Any) -> Any:
     texts = _texts(ctx, [x for x in s.messages.values() if x.thread == m.thread and x.person == person])
     to_key, to_name = recipient_of(s, texts, m.thread, person)
     # récrite par l'autrice du téléphone, s'il y en a une (ADR 0124) : ce à quoi elle répond, cité
-    said = f"{inert(texts.get(m.name_ref) or '', 60)} :\n{cite(texts.get(m.text_ref) or '', 2000)}"
+    said = f"{inert(texts.get(m.name_ref) or '', 60)}{COLON.rstrip()}\n{cite(texts.get(m.text_ref) or '', 2000)}"
     body = (await flows.written(ctx, flows.PHONE, args.body.strip(), said)).strip()
     commit = await ctx.emit(c.DRAFTED.draft(handle=m.handle, person=person, thread=m.thread, source=m.source,
                                             reply_to=m.seq, to=to_key, body=Content.of(body, level=LEVEL)))

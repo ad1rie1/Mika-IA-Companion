@@ -48,6 +48,7 @@ from mika.kernel.clock import DAY, instant
 from mika.kernel.faculty import CatchUp
 from mika.kernel.frame import Frame
 from mika.kernel.guards import floor
+from mika.kernel.language import quoted
 from mika.kernel.state import FrozenDict
 from mika.vocab.episodes import Kind
 from mika.vocab.phrasebook import phrase
@@ -130,7 +131,7 @@ def _keep(s: MemoryState, frame: Frame) -> list[Candidate]:
         ramp = min(1.0, max(0.0, (now - start) / (full - start)))
         evidence = KEEP_EVIDENCE_START + (p.keep_evidence - KEEP_EVIDENCE_START) * ramp
         name = frame.get(identity_c.IDENTITY(to)).name or frame.get(identity_c.IDENTITY(address)).name
-        who = f"« {name} »" if name else phrase("memory.keep.someone")
+        who = quoted(name) if name else phrase("memory.keep.someone")
         when = phrase("memory.keep.today") if pr.all_day else phrase("memory.keep.now")
         brief = phrase("memory.keep.brief", who=who, when=when, id=pr.id)
         out.append(Candidate(Kind.INITIATIVE, address, c.KEEP_PROMISE, round(evidence, 3),

@@ -59,6 +59,7 @@ from mika.adapters.bastion.models import (
 )
 from mika.adapters.changes import Changes, Listener
 from mika.adapters.database import Target, as_target
+from mika.kernel.language import either
 from mika.ports import changes
 from mika.ports.bastion import (
     CHANGED,
@@ -158,7 +159,8 @@ def _bounded(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
     half = limit // 2
-    return f"{text[:half]}\n… ({len(text) - limit} caractères coupés) …\n{text[-(limit - half):]}"
+    cut = f"({len(text) - limit} {either('caractères coupés', 'characters cut')})"
+    return f"{text[:half]}\n… {cut} …\n{text[-(limit - half):]}"
 
 
 def _level(level: str) -> str:

@@ -308,16 +308,21 @@ def plan_parts(text: str) -> tuple[str, str]:
     return head.strip(), rest.strip()
 
 
+#: le titre des jalons d'un plan déjà gardé, écrit dans l'une ou l'autre langue (ADR 0381)
+_STEPS_HEADS = ("Jalons :", "Milestones:")
+
+
 def plan_steps(text: str) -> tuple[str, ...]:
     """Les jalons d'un plan relu, dans leur ordre (ADR 0273) : les lignes numérotées que ``plan_text`` a écrites
     sous son titre des jalons — ce qui devient les jalons de l'objectif quand le plan est validé. Un plan sans
     jalons, ou qui ne se lit plus : aucun."""
     rows = plan_parts(text)[1].split("\n")
-    head = phrase("projects.tickets.plan.steps")
-    if head not in rows:
+    heads = {phrase("projects.tickets.plan.steps"), *_STEPS_HEADS}
+    at = next((i for i, row in enumerate(rows) if row in heads), None)
+    if at is None:
         return ()
     out: list[str] = []
-    for row in rows[rows.index(head) + 1:]:
+    for row in rows[at + 1:]:
         found = _STEP.match(row)
         if found is None:
             break

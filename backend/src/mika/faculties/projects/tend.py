@@ -77,6 +77,7 @@ from mika.kernel.events import Content
 from mika.kernel.faculty import CatchUp
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard
+from mika.kernel.translate import localized
 from mika.ports.errors import describe_error
 from mika.vocab.phrasebook import phrase
 
@@ -164,14 +165,18 @@ def replied(s: ProjectsState, frame: Frame) -> list[tuple[Project, Objective]]:
     return out
 
 
+#: pourquoi un projet se clôt de lui-même
+FINISHED = "clos par elle : plus rien d'ouvert depuis quelques jours"
+
+
 def pause_reason(p: Project, pm: Any) -> str:
     """Pourquoi un projet en panne se met en pause : combien d'échecs, et la cause du dernier telle qu'elle a été
     (un prompt trop long n'est ni un modèle muet ni un délai passé : ADR 0142) — ou ses séances de cadrage sans
     plan (ADR 0161)."""
     if unframed(p, pm) and p.failures < pm.failures_before_pause:
-        return f"cadrage sans plan : {p.frame_silent} séances de suite n'ont pas écrit de plan"
+        return localized(f"cadrage sans plan : {p.frame_silent} séances de suite n'ont pas écrit de plan")
     cause = describe_error(p.last_failure)
-    return f"en panne : {p.failures} exécutions de suite ont échoué (la dernière : {cause})"
+    return localized(f"en panne : {p.failures} exécutions de suite ont échoué (la dernière : {cause})")
 
 
 @PROJECTS.process("projects.tend", wake_on=[*c.ALL, rt.EPISODE_STARTED, rt.EPISODE_ENDED, rt.PERCEPTION_RECEIVED],
@@ -215,8 +220,7 @@ class Tend:
         done_now = finished(s, frame)
         for p in done_now:  # elle le clôt elle-même : il a fait son temps (ou elle y renonce, rien n'a abouti)
             ending = "done" if any(o.status == c.DONE for o in p.objectives) else "dropped"
-            drafts.append(ARCHIVED.draft(project=p.id, reason="clos par elle : plus rien d'ouvert depuis quelques "
-                                                              "jours", by="self", ending=ending, owner=p.owner,
+            drafts.append(ARCHIVED.draft(project=p.id, reason=localized(FINISHED), by="self", ending=ending, owner=p.owner,
                                          about=p.about, dedupe_key=f"fini:{p.id}:{max(o.closed_at for o in p.objectives)}"))
         if not drafts:
             return

@@ -13,6 +13,7 @@ from mika.kernel.codec import canonical_json
 from mika.kernel.events import Content, Draft, Payload, VoiceProvenance, event_type
 from mika.kernel.facts import FactFamily, FactKey
 from mika.kernel.guards import Guard
+from mika.kernel.language import either
 from mika.vocab.access import CARD, can_approve
 from mika.vocab.episodes import is_work_target
 from mika.vocab.phrasebook import phrase
@@ -228,7 +229,7 @@ class EffectResolved(Payload):
         """La note relue au journal : son texte, « (oublié) » une fois oubliée, en clair pour un journal ancien."""
         if self.note is None:
             return self.legacy_note
-        return self.note.text if self.note.text is not None else "(oublié)"
+        return self.note.text if self.note.text is not None else either("(oublié)", "(forgotten)")
 
 
 def _resolved_v1(raw: dict[str, Any]) -> dict[str, Any]:

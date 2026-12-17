@@ -21,6 +21,7 @@ from mika.faculties.projects.faculty import (
     review_holds,
 )
 from mika.kernel.inspect import Prose
+from mika.kernel.translate import spoken
 
 #: le réglage, sur la fiche du projet
 REREAD_LABEL = "Relecture indépendante"
@@ -50,13 +51,15 @@ WORDS = {
     "first": "L'avis d'avant :",
 }
 #: dans l'aperçu d'une proposition : ce que la relecture a dit du commit qui part
-PREVIEW = {
+PREVIEW = spoken({
     "good": "Relecture indépendante : bon, au commit {sha}{by}.",
     "none": "Relecture indépendante : aucun verdict favorable pour le commit {sha}.",
     "off": "Relecture indépendante : ce projet n'en demande pas.",
-}
+    "by": " par « {by} »",
+})
 #: pourquoi une pull request ne part pas sans elle
-UNREVIEWED = "aucune relecture indépendante n'a dit bon pour ce commit (réglage du projet : relecture avant de sortir)"
+UNREVIEWED = spoken(
+    "aucune relecture indépendante n'a dit bon pour ce commit (réglage du projet : relecture avant de sortir)")
 
 
 def _by(o: Objective) -> str:
@@ -78,7 +81,7 @@ def review_line(p: Project, o: Objective | None, sha: str) -> str:
         return PREVIEW["off"]
     good = o if o is not None and review_holds(o, sha) else judged(p, sha) if o is None else None
     if good is not None:
-        return PREVIEW["good"].format(sha=sha[:12], by=_by(good))
+        return PREVIEW["good"].format(sha=sha[:12], by=PREVIEW["by"].format(by=good.review_by) if good.review_by else "")
     return PREVIEW["none"].format(sha=sha[:12])
 
 

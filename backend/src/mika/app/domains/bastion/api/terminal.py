@@ -74,6 +74,7 @@ from mika.app.domains.bastion.api.screen import (
     right_side_free,
     same_shell,
 )
+from mika.app.domains.bastion.api.shapes import ending
 from mika.app.domains.bastion.hands import VIA, Refusal
 from mika.app.domains.bastion.reach import access_of, local_ok, name_of, person_accounts
 from mika.app.domains.vault.reach import INSECURE, INSECURE_SAID, can_use, secure_transport
@@ -388,6 +389,7 @@ class Terminal:
 
     def __init__(self, websocket: WebSocket, api: MeApiBase, account: Any, token_id: int) -> None:
         self.ws = websocket
+        self.api = api
         self.kernel = api.kernel
         self.account_id = account.id
         self.token_id = token_id
@@ -441,7 +443,7 @@ class Terminal:
     async def send(self, frame: dict[str, Any]) -> None:
         async with self._send_lock:
             with contextlib.suppress(WebSocketDisconnect, RuntimeError, OSError):
-                await self.ws.send_text(json.dumps(frame, ensure_ascii=False))
+                await self.ws.send_text(json.dumps(self.api.spoken(frame), ensure_ascii=False))
 
     def _spawn(self, coro: Awaitable[Any]) -> None:
         task = asyncio.ensure_future(coro)
@@ -1194,7 +1196,7 @@ class Terminal:
                     await task
             if self.session:
                 by = closed.by if closed.by and closed.by != self.me else ""
-                await self.send({"type": "closed", "session": self.session, "reason": closed.reason,
+                await self.send({"type": "closed", "session": self.session, "reason": ending(closed.reason),
                                  "by": {"key": by, "name": name_of(self.call, by)} if by else None,
                                  "exit_status": status})
             with contextlib.suppress(RuntimeError, OSError):
@@ -1235,15 +1237,16 @@ def route(api: MeApiBase) -> WebSocketRoute:
             return
         if not secure_transport(websocket):
             if "websocket.http.response" in websocket.scope.get("extensions", {}):
-                await websocket.send_denial_response(JSONResponse({"error": INSECURE_SAID, "code": INSECURE}, 403))
+                await websocket.send_denial_response(JSONResponse(
+                    api.spoken({"error": INSECURE_SAID, "code": INSECURE}), 403))
             else:  # un serveur sans réponse de refus : la connexion se ferme sur le même code
                 await websocket.accept()
                 await websocket.close(code=4403, reason=INSECURE)
             return
         await websocket.accept()
         if api.kernel.ports.get("bastion") is None or api.kernel.ports.get("bastion_hands") is None:
-            await websocket.send_text(json.dumps({"type": "error", "code": "absent",
-                                                  "message": "Les serveurs ne sont pas branchés sur ce serveur."}))
+            await websocket.send_text(json.dumps(api.spoken({
+                "type": "error", "code": "absent", "message": "Les serveurs ne sont pas branchés sur ce serveur."})))
             await websocket.close(1000)
             return
         await Terminal(websocket, api, *found).run()

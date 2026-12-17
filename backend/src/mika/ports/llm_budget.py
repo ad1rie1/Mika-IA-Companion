@@ -15,10 +15,12 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import TypeVar
 
+from mika.kernel.language import either
 from mika.kernel.prompt import Budget, PromptBudgetError
 from mika.ports.llm import LLMRequest
 
-TOOL_CUT = "\n[résultat abrégé pour le contexte ; préciser la recherche pour la suite]"
+TOOL_CUT = either("\n[résultat abrégé pour le contexte ; préciser la recherche pour la suite]",
+                  "\n[result shortened for the context; narrow the search for the rest]")
 #: ce qu'il reste d'un ancien résultat d'outil quand le fil ne tient plus (caractères, avant ``TOOL_CUT``) : son début,
 #: le même à chaque appel suivant de la boucle (ADR 0267)
 TOOL_STUB = 400

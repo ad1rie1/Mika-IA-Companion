@@ -31,6 +31,8 @@ from mika.faculties.projects.faculty import (
 )
 from mika.kernel.events import Content
 from mika.kernel.frame import Frame
+from mika.kernel.language import quoted
+from mika.kernel.translate import localized
 from mika.ports.workshop import BASE_BRANCH
 from mika.vocab.episodes import project_of, project_target
 
@@ -43,8 +45,8 @@ async def pinned(port: Any, project: int) -> tuple[str, str]:
 
 
 def push_summary(p: Project, sha: str, title: str, why: str, branch: str = "") -> str:
-    return (f"Pousser le commit {sha[:12]} (« {title[:120]} ») vers {p.remote}, branche {branch or p.branch} — "
-            f"{why}")[:600]
+    return localized(f"Pousser le commit {sha[:12]} ({quoted(title[:120])}) vers {p.remote}, branche {branch or p.branch} — "
+                f"{why}")[:600]
 
 
 async def push_branch(port: Any, p: Project, branch: str = "") -> str:

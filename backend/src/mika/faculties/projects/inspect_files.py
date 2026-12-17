@@ -42,7 +42,7 @@ DOWNLOAD_MAX = 20 * 1024 * 1024
 #: une image de sa documentation (ADR 0289), par son nom : la fiche de la console la montre (ADR 0297)
 DOC_IMAGE = "documentation:images/"
 
-_TREE_LINE = re.compile(r"^(?P<path>.+) \((?P<size>\d+) o\)$")
+_TREE_LINE = re.compile(r"^(?P<path>.+) \((?P<size>\d+) (?:o|bytes)\)$")
 
 
 def _download_link(project: int, path: str) -> Ref:

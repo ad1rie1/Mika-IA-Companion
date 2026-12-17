@@ -33,11 +33,19 @@ from mika.vocab.temperament import Temperament
 # ── le schéma des arguments d'un outil ─────────────────────────────────────
 
 
+def _without_docstrings(schema: dict[str, Any]) -> dict[str, Any]:
+    """Le schéma sans la docstring de la classe ni celles des classes qu'elle cite : le modèle ne les lit pas."""
+    kept = {k: v for k, v in schema.items() if k != "description"}
+    if "$defs" in kept:
+        kept["$defs"] = {name: {k: v for k, v in d.items() if k != "description"} for name, d in kept["$defs"].items()}
+    return kept
+
+
 def test_a_tool_schema_is_the_one_pydantic_computes_for_its_class():
     models = {t.args for f in faculties() for t in f.tools} | {Extraction, Relecture, Reflet, XProfile}
     assert len(models) > 20
     for model in models:
-        assert schema_of(model) == model.model_json_schema(), model.__qualname__
+        assert schema_of(model) == _without_docstrings(model.model_json_schema()), model.__qualname__
 
 
 def test_two_classes_never_share_a_schema_even_under_the_same_name():

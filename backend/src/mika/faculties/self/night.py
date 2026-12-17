@@ -77,6 +77,7 @@ from mika.kernel.codec import h64
 from mika.kernel.events import Content, VoiceProvenance
 from mika.kernel.faculty import CatchUp, Zone
 from mika.kernel.frame import Audience, Frame
+from mika.kernel.language import SEMICOLON, quoted
 from mika.kernel.prompt import SectionBody, readable
 from mika.ports.llm import LLMRequest, Message
 from mika.vocab import affect as A
@@ -409,7 +410,7 @@ def notes_of(frame: Frame, store: Any, state: SelfState,
 
     def who(p: str) -> str:
         name = names.get(p)
-        return f"« {name} »" if name else phrase("expression.person.someone")
+        return quoted(name) if name else phrase("expression.person.someone")
 
     lines = [phrase("self.night.notes.day", day=circadian.day_fr(day))]
     if told:
@@ -417,7 +418,7 @@ def notes_of(frame: Frame, store: Any, state: SelfState,
         for p in order[:4]:
             times = [t for t, _ in told[p]] + [t for t, _ in said.get(p, ())]
             lines.append(phrase("self.night.notes.told", who=who(p), moments=_moments(frame, times),
-                                quotes=" / ".join(f"« {t} »" for _, t in told[p][-3:])))
+                                quotes=" / ".join(quoted(t) for _, t in told[p][-3:])))
             if said.get(p):
                 feeling = _tone_of(said[p])
                 lines.append(phrase("self.night.notes.replied_as", feeling=feeling) if feeling else
@@ -438,8 +439,8 @@ def notes_of(frame: Frame, store: Any, state: SelfState,
         memory_c.select_known().where(v.c.kind == memory_c.PROMISE, v.c.born_at >= start, v.c.born_at < end)
         .order_by(v.c.id).limit(4)), memory_c.KNOWN_COLUMNS)
     if promised:
-        lines.append(phrase("self.night.notes.promised", promises=" ; ".join(
-            f"« {_quote(k.text, 120)} »"
+        lines.append(phrase("self.night.notes.promised", promises=SEMICOLON.join(
+            quoted(_quote(k.text, 120))
             + (" " + phrase("self.night.notes.promised_to", who=who(k.recipient)) if k.recipient else "")
             for k in promised)))
         people |= {k.recipient for k in promised if k.recipient}
@@ -598,13 +599,13 @@ def _deeds(frame: Frame, store: Any, state: SelfState, start: int, end: int, *, 
             continue
         verb = verbs.get(x.what) if x.what in (OPENED, DONE, BLOCKED, ABANDONED, REMINDED, REFLECTED) else None
         if verb:
-            parts.append(f"{verb} « {_quote(title, 100)} »")
+            parts.append(f"{verb} {quoted(_quote(title, 100))}")
     # le même acte sous le même titre (trois explorations de ses flux menées à bout) : une fois, avec le compte —
     # sinon la liste répétait six fois la même phrase (2026-10-22, ADR 0127)
     counts = Counter(parts)
     parts = [part if counts[part] == 1 else phrase("self.night.deeds.times", deed=part, n=counts[part])
              for part in dict.fromkeys(parts)]
-    lines = [phrase("self.night.deeds.header", deeds=" ; ".join(parts[:6]))] if parts else []
+    lines = [phrase("self.night.deeds.header", deeds=SEMICOLON.join(parts[:6]))] if parts else []
     named = [t for t in mused if t]
     if named and len(mused) > 1:
         lines.append(phrase("self.night.deeds.mused_often", title=_quote(named[0], 100)))
@@ -644,7 +645,7 @@ def _mood_line(frame: Frame, felt: list[tuple[int, str]]) -> str:
         return phrase("self.night.notes.mood_once", feeling=word(by_moment[order[0]].most_common(1)[0][0]))
     parts = [phrase("self.night.notes.mood_turn", moment=m, feeling=word(by_moment[m].most_common(1)[0][0]))
              for m in order]
-    return phrase("self.night.notes.mood_turns", turns=" ; ".join(parts))
+    return phrase("self.night.notes.mood_turns", turns=SEMICOLON.join(parts))
 
 
 # ── Les rêves ─────────────────────────────────────────────────────────────
@@ -652,8 +653,9 @@ def _mood_line(frame: Frame, felt: list[tuple[int, str]]) -> str:
 #: ce que chaque sorte de rêve lui laisse au réveil
 FEELING_OF = {c.NIGHTMARE: A.Emotion.SCARED, c.PLEASANT: A.Emotion.DREAMY, c.MELANCHOLIC: A.Emotion.MELANCHOLIC,
               c.ASSOCIATIVE: A.Emotion.CONFUSED, c.MUNDANE: A.Emotion.DREAMY}
-#: la sorte du rêve, que le modèle écrit en dernière ligne (« [RÊVE: melancholic] ») : le format, lu par le code
-_KIND = re.compile(r"\[\s*r[eê]ve\s*:\s*([^\]]*)\]", re.IGNORECASE)
+#: la sorte du rêve, que le modèle écrit en dernière ligne (« [RÊVE: melancholic] », « [DREAM: …] » en
+#: anglais) : le format, lu par le code
+_KIND = re.compile(r"\[\s*(?:r[eê]ve|dream)\s*:\s*([^\]]*)\]", re.IGNORECASE)
 
 
 def dream_of(text: str) -> tuple[str, str, str]:

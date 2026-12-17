@@ -50,6 +50,7 @@ from mika.faculties.memory.recall import about_us, between_us, bond_of, born_wit
 from mika.faculties.memory.salience import Item, tag
 from mika.kernel.faculty import ToolResult
 from mika.kernel.frame import Audience, Frame
+from mika.kernel.language import COLON
 from mika.ports.sql import alias_of
 from mika.vocab.affect import facets
 from mika.vocab.days import window_of
@@ -135,7 +136,7 @@ async def memory_search(args: SearchArgs, ctx: Any) -> str | ToolResult:
         return phrase("memory.tools.search.nothing")
     names = names_of(frame, {o for it, v in found for o in (*v.others, *it.about, it.holder) if o})
     bonds: dict[str, float] = {}
-    return "\n".join(f"- {c.age_words(it.born_at, frame.now)} : {it.text}{tag(v, names, own=it.origin in c.OWN)}"
+    return "\n".join(f"- {c.age_words(it.born_at, frame.now)}{COLON}{it.text}{tag(v, names, own=it.origin in c.OWN)}"
                      f"{doubted(frame, it, memo, person, v)}"
                      + (f" ({knowledge_label(it, names)})" if it.kind == c.BELIEF else "")
                      + feelings(felt_here(frame, it, person, aud, memo, store), it.empathy,

@@ -24,13 +24,16 @@ from mika.vocab.words import fold
 
 #: ce qu'écrit la relecture dans « probabilite », rabattu sur une vraisemblance (clés : ``fold``)
 _SAID = {
-    0.98: ("certain", "certaine", "sur", "sure", "garanti", "assure", "officiel", "100%", "certainly"),
-    0.9: ("prevu", "prevue", "confirme", "confirmee", "planifie", "planned", "confirmed"),
-    0.7: ("probable", "probablement", "sans doute", "surement", "likely", "probably"),
+    0.98: ("certain", "certaine", "sur", "sure", "garanti", "assure", "officiel", "100%", "certainly",
+           "definite", "definitely", "guaranteed", "official", "sure thing", "almost certain"),
+    0.9: ("prevu", "prevue", "confirme", "confirmee", "planifie", "planned", "confirmed", "scheduled",
+          "very likely", "highly likely"),
+    0.7: ("probable", "probablement", "sans doute", "surement", "likely", "probably", "expected"),
     0.5: ("possible", "peut-etre", "peut etre", "pas sur", "pas sure", "incertain", "incertaine", "50/50",
-          "maybe", "uncertain"),
-    0.25: ("peu probable", "improbable", "douteux", "unlikely", "ca m'etonnerait"),
-    0.1: ("tres improbable", "presque impossible", "very unlikely"),
+          "maybe", "uncertain", "unsure", "not sure", "perhaps", "could happen"),
+    0.25: ("peu probable", "improbable", "douteux", "unlikely", "ca m'etonnerait", "doubtful", "not likely",
+           "improbable"),
+    0.1: ("tres improbable", "presque impossible", "very unlikely", "highly unlikely", "almost impossible"),
 }
 _WORDS = {w: x for x, ws in _SAID.items() for w in ws}
 

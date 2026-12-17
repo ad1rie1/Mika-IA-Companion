@@ -161,7 +161,7 @@ export function refusalText(message: string, fields: Readonly<Record<string, str
   const said = names.map((k) => labelled(FIELD_LABEL[k] ?? k, fields[k])).join(" · ");
   if (!said) return message;
   // le message d'une borne (`Call.arg`) nomme le champ par son code : ses mots par champ suffisent
-  if (names.some((k) => message.includes(`« ${k} »`))) return said;
+  if (names.some((k) => message.includes(`« ${k} »`) || message.includes(`“${k}”`))) return said;
   return `${message} (${said})`;
 }
 
@@ -228,7 +228,9 @@ export function openAsk(opts: {
 
 // ── Ce qu'elle a laissé à compléter ──────────────────────────────────
 
-const TO_FILL = /\[\s*(?:a\s*)?(?:completer|remplir|preciser)\b/;
+/** Les graphies de `ports/drafts.py`, françaises et anglaises, quelle que soit la langue de l'installation (ADR 0381). */
+const TO_FILL =
+  /\[\s*(?:(?:a\s*)?(?:completer|remplir|preciser)|to\s+be\s+\w+|to\s+(?:complete|fill|specify|confirm|check|add)|(?:please\s+)?(?:fill\s+in|specify)|please\s+complete|complete\s+(?:this|the|your|here|with)|insert|tbd|tbc|todo|your\s+name)\b/;
 
 function fold(text: string): string {
   return String(text || "")

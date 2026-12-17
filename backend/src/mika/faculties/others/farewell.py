@@ -16,7 +16,15 @@ _CLOSING = re.compile(
     r"a\s+(?:demain|plus(?:\s+tard)?|\+|tout\s+a\s+l'heure|bientot|la\s+prochaine|ce\s+soir|lundi|mardi|mercredi|"
     r"jeudi|vendredi|samedi|dimanche)|au\s+revoir|bisous?|bises|ciao|tchao|bye|dodo|je\s+(?:file|me\s+sauve|te\s+laisse|"
     r"me\s+deco|decroche|vais\s+(?:dormir|me\s+coucher|y\s+aller|bosser|travailler))|j'y\s+vais|"
-    r"on\s+se\s+(?:parle|dit|voit)\s+(?:demain|plus\s+tard|ce\s+soir))\b|\ba\+(?!\w)")
+    r"on\s+se\s+(?:parle|dit|voit)\s+(?:demain|plus\s+tard|ce\s+soir)|"
+    # en anglais (ADR 0381)
+    r"good\s?(?:night|bye)|g'?night|nighty|sleep\s+(?:well|tight)|sweet\s+dreams|"
+    r"have\s+a\s+(?:good|great|nice|lovely)\s+(?:night|evening|day|weekend|one)|"
+    r"(?:see|talk\s+to|catch|speak\s+to)\s+(?:you|ya|u)(?=\s*(?:later|soon|tomorrow|tonight|around|[.!,]|$))|cya|ttyl|"
+    r"talk\s+(?:later|soon|tomorrow)|"
+    r"(?:gotta|got\s+to|have\s+to|need\s+to)\s+(?:go|run|sleep|dash|head\s+(?:off|out))(?=\s*(?:now|[.!,]|$|to\s+(?:bed|sleep)))|"
+    r"(?:i'm|i\s+am|im)\s+(?:off(?:\s+to)?|heading\s+(?:off|out|to\s+bed)|going\s+to\s+(?:bed|sleep))|"
+    r"off\s+to\s+(?:bed|work|sleep)|until\s+(?:tomorrow|next\s+time)|take\s+care)\b|\ba\+(?!\w)")
 #: au-delà, un message raconte autre chose qu'un au revoir
 _CLOSING_MAX_WORDS = 15
 

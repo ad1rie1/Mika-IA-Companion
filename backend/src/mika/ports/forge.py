@@ -29,11 +29,26 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from mika.kernel.forms import FormField
+from mika.kernel.translate import localized
 from mika.ports.forge_args import ArgSpec, arg_specs, number_or_none
 
 
 class ForgeRefused(ValueError):
-    """Une écriture refusée (manifeste invalide, code qui ne passe pas la relecture)."""
+    """Une écriture refusée (manifeste invalide, code qui ne passe pas la relecture), dite dans la langue de
+    l'installation."""
+
+    def __init__(self, why: str) -> None:
+        super().__init__(localized(why))
+
+
+def timed_out(error: str) -> bool:
+    """L'échec d'un appel dit-il que l'app n'a pas fini à temps ? (``CallResult.error``, écrit par l'hôte)"""
+    return "délai" in error or "timed out" in error
+
+
+def too_big(error: str) -> bool:
+    """L'échec d'un appel dit-il que ce qu'elle rend est trop gros ?"""
+    return "trop gros" in error or "too big" in error
 
 
 @dataclass(frozen=True, slots=True)

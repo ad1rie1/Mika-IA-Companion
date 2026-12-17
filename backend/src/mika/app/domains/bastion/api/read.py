@@ -56,6 +56,7 @@ from mika.contracts.bastion import (
     forms_of,
     masked,
 )
+from mika.kernel.words import words
 from mika.ports.bastion import (
     CHANGED,
     LEVELS,
@@ -136,9 +137,9 @@ async def accord_json(call: Call, req: Any, names: dict[int, str]) -> dict[str, 
             "label": CAPABILITY_WORDS.get(req.capability, req.capability), "op": req.op,
             "machine": {"id": req.machine, "name": names.get(req.machine, "")},
             "owner": who_json(call, req.owner), "for": who_json(call, req.person) if req.person else None,
-            "text": (shown.text if shown is not None else "")[:ACCORD_TEXT_MAX],
+            "text": words((shown.text if shown is not None else "")[:ACCORD_TEXT_MAX]),
             "digest": shown.digest if shown is not None else "",
-            "blocked": shown.blocked if shown is not None else "",
+            "blocked": words(shown.blocked if shown is not None else ""),
             "via_session": rt.arg_int(args, "via_session"), "at": millis(req.at),
             "expires": millis(req.expires), "mine": mine, "choices": choices if mine else [],
             **(_typed_json(call, req, args) if req.op == OP_TYPE else {})}

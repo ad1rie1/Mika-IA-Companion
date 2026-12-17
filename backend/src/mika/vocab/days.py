@@ -15,6 +15,32 @@ from mika.kernel.clock import HOUR, MINUTE, instant, local
 from mika.kernel.text import fold
 from mika.vocab.phrasebook import phrase
 
+#: ce qu'un moment se dit en anglais, ramené aux mots que ``window_of`` lit (replié) : « last week » → « semaine
+#: derniere », « two months ago » → « il y a two mois ». Lu quelle que soit la langue de l'installation (ADR 0381) : un
+#: texte français ne porte pas ces tournures
+_EN_DAYS = dict(zip("monday tuesday wednesday thursday friday saturday sunday".split(),
+                    "lundi mardi mercredi jeudi vendredi samedi dimanche".split(), strict=True))
+_EN_MONTHS = dict(zip("january february march april may june july august september october november december".split(),
+                      "janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre".split(),
+                      strict=True))
+_EN_SPANS = {"day": "jour", "week": "semaine", "weekend": "week-end", "month": "mois", "year": "an"}
+_EN_PARTS = {"morning": "matin", "lunchtime": "midi", "noon": "midi", "afternoon": "apres-midi", "evening": "soir",
+             "night": "nuit"}
+_EN_PART, _EN_DAY, _EN_MONTH = "|".join(_EN_PARTS), "|".join(_EN_DAYS), "|".join(_EN_MONTHS)
+_ENGLISH = tuple((re.compile(pattern), said) for pattern, said in (
+    (r"\b(?:the )?day before yesterday\b", lambda m: "avant-hier"),
+    (r"\blast night\b", lambda m: "hier soir"),
+    (r"\byesterday\b", lambda m: "hier"),
+    (rf"\bthis ({_EN_PART})\b", lambda m: f"ce {_EN_PARTS[m[1]]}"),
+    (rf"\b(?:(?:last|on|past) )?({_EN_DAY})\b", lambda m: _EN_DAYS[m[1]]),
+    (rf"\b({'|'.join(_EN_DAYS.values())}|hier|avant-hier) ({_EN_PART})\b", lambda m: f"{m[1]} {_EN_PARTS[m[2]]}"),
+    (r"\b(?:last|past) (week|weekend|month|year)\b", lambda m: f"{_EN_SPANS[m[1]]} dernier"),
+    (rf"\blast ({_EN_MONTH})\b", lambda m: f"{_EN_MONTHS[m[1]]} dernier"),
+    (rf"\b({_EN_MONTH}) (\d{{4}})\b", lambda m: f"{_EN_MONTHS[m[1]]} {m[2]}"),
+    (rf"(?:\b(?:in|of) |^)({_EN_MONTH})\b", lambda m: _EN_MONTHS[m[1]]),
+    (r"\b(\w+) (day|week|month|year)s? ago\b", lambda m: f"il y a {m[1]} {_EN_SPANS[m[2]]}"),
+))
+
 
 def part_of_day(hour: int) -> str:
     """La clé de voix du moment de la journée (heure locale) : ``morning``, ``noon``, ``afternoon``, ``evening`` ou
@@ -108,7 +134,9 @@ _WHEN = re.compile(r"\b(avant-hier|hier|ce|cet|cette|" + "|".join(_WEEKDAYS) + r
 _MONTHS = ("janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre",
            "novembre", "decembre")
 _NUMBERS = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7, "huit": 8,
-            "neuf": 9, "dix": 10, "quinze": 15}
+            "neuf": 9, "dix": 10, "quinze": 15,
+            "a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "seven": 7, "eight": 8, "nine": 9,
+            "ten": 10, "fifteen": 15}
 _LAST = r"\s+(?:dernier|derniere|passe|passee)\b"
 _SPAN = r"(semaine|week-end|week end|weekend|mois|an|annee)"
 _MONTH = "(" + "|".join(_MONTHS) + ")"
@@ -173,10 +201,12 @@ def _period(text: str, now: int, tz: Any, *, named: bool) -> tuple[int, int] | N
 def window_of(text: str, now: int, tz: Any, *, named: bool = False) -> tuple[int, int] | None:
     """Le moment passé qu'une phrase désigne, en instants [début, fin) : « lundi matin » (le dernier lundi passé),
     « hier soir », « avant-hier », « ce matin » ; ou une période (ADR 0371) : « la semaine dernière », « le mois
-    dernier », « octobre dernier », « il y a deux mois ». ``None`` si elle n'en désigne aucun. Sert à se souvenir
+    dernier », « octobre dernier », « il y a deux mois » — ou en anglais (« last week », « two months ago »). ``None`` si elle n'en désigne aucun. Sert à se souvenir
     par le temps — « tu te souviens de ce que je t'ai dit lundi matin ? » ne contient aucun mot du souvenir.
     ``named`` : on lui demande une période (« octobre », « 2025 ») — un mois ou une année nommés seuls comptent."""
     folded = fold(text)
+    for pattern, said in _ENGLISH:
+        folded = pattern.sub(said, folded)
     m = next((m for m in _WHEN.finditer(folded)
               if m.group(1) not in ("ce", "cet", "cette") or m.group(2)), None)  # « ce que », « ce truc » : non
     if m is None:

@@ -63,7 +63,13 @@ from pydantic import BaseModel, Field, field_validator
 from mika.contracts import identity as identity_c
 from mika.contracts import runtime as rt
 from mika.faculties.projects import links
-from mika.faculties.projects.capability_common import effect_project, hosted_remote, pin_of, project_refusal
+from mika.faculties.projects.capability_common import (
+    effect_project,
+    hosted_remote,
+    pin_of,
+    project_refusal,
+    refused,
+)
 from mika.faculties.projects.faculty import (
     ACCESS_SET,
     ARCHIVED,
@@ -101,8 +107,10 @@ from mika.faculties.projects.tools import CONFLICTS_SHOWN, TAKE_BASE
 from mika.kernel.clock import MINUTE
 from mika.kernel.events import Content
 from mika.kernel.faculty import CatchUp, ToolResult
-from mika.kernel.inspect import plural
+from mika.kernel.figures import counted
+from mika.kernel.language import quoted
 from mika.kernel.operate import Preview
+from mika.kernel.translate import localized, spoken
 from mika.ports.workshop import (
     UNREADABLE,
     VIEWS_DIR,
@@ -406,8 +414,8 @@ def searched(found: Found) -> Any:
     if not found.matches:
         return phrase("projects.workshop.search_none") if found.complete \
             else phrase("projects.workshop.search_stopped")
-    out = [phrase("projects.workshop.search_found", lines=plural(found.matches, "ligne", "lignes"),
-                  files=plural(found.files, "fichier", "fichiers")), *found.lines]
+    out = [phrase("projects.workshop.search_found", lines=counted(found.matches, ("ligne", "lignes"), ("line", "lines")),
+                  files=counted(found.files, *FILES)), *found.lines]
     if found.shown < found.matches:
         out.append(phrase("projects.workshop.search_more", shown=found.shown, count=found.matches))
     if not found.complete:
@@ -560,12 +568,15 @@ async def ws_diff(args: ListArgs, ctx: Any) -> Any:
         + ("\n\n" + phrase("projects.workshop.history") + "\n" + history if history else "")
 
 
+#: ce qui précède une commande montrée entière (``argv_lines``)
+WHOLE = spoken("La commande, entière, un argument par ligne :")
+
+
 def network_summary(p: Project, argv: list[str] | tuple[str, ...], why: str) -> str:
     """Ce qu'on montre de sa demande : la commande entière, un argument par ligne, puis **ses mots** — jamais une
     description qu'on pourrait confondre avec la commande."""
-    return (f"Commande avec le réseau (Internet seulement), dans l'atelier du projet n° {p.id}.\n"
-            f"La commande, entière, un argument par ligne :\n{argv_lines(argv)}\n"
-            f"Ses mots, pour expliquer : « {why.strip()} »")
+    first = localized(f"Commande avec le réseau (Internet seulement), dans l'atelier du projet n° {p.id}.")
+    return f"{first}\n{WHOLE}\n{argv_lines(argv)}\n{localized('Ses mots, pour expliquer :')} {quoted(why.strip())}"
 
 
 def _already(frame: Any, p: Project, argv: list[str]) -> bool:
@@ -664,7 +675,7 @@ async def _unsaved(ctx: Any, p: Project, *, strand: bool) -> str:
     if not left:
         return ""
     sha, title = await pinned(port, p.id)
-    files = plural(len(left), "fichier changé", "fichiers changés")
+    files = counted(len(left), ("fichier changé", "fichiers changés"), ("changed file", "changed files"))
     if strand:
         return " " + phrase("projects.strand.push_without", sha=sha[:12], title=title[:120], files=files)
     return " " + phrase("projects.workshop.push_without", sha=sha[:12], title=title[:120], files=files)
@@ -717,12 +728,14 @@ async def ws_commit(args: CommitArgs, ctx: Any) -> Any:
             else phrase("projects.strand.commit_nothing")
     left_over = len(await port.pending(p.id)) if named else 0
     return phrase("projects.strand.committed", sha=sha[:12], branch=await port.branch(p.id) or "?") + \
-        (" " + phrase("projects.strand.commit_left", count=plural(left_over, "fichier", "fichiers"))
+        (" " + phrase("projects.strand.commit_left", count=counted(left_over, *FILES))
          if left_over else "")
 
 
+#: des fichiers, comptés (``counted``)
+FILES = (("fichier", "fichiers"), ("file", "files"))
 #: pourquoi une demande qui occuperait l'atelier ne s'approuve pas maintenant
-BUSY = "une exécution travaille dans l'atelier : décide quand elle aura fini"
+BUSY = spoken("une exécution travaille dans l'atelier : décide quand elle aura fini")
 
 
 def _busy(ports: Mapping[str, Any], pid: int, by: str = "") -> bool:
@@ -754,12 +767,12 @@ async def networked_preview(args: Mapping[str, Any], ports: Mapping[str, Any]) -
     argv = [str(a) for a in args.get("argv") or []]
     head, dirty = await _workshop_state(port, pid)
     shown = ", ".join(dirty[:20]) + (" …" if len(dirty) > 20 else "")
-    text = (f"La commande, entière, un argument par ligne :\n{argv_lines(argv)}\n\n"
-            f"Elle tournerait dans l'atelier du projet n° {pid}, avec Internet seulement (ni la machine, ni le "
-            f"réseau local), au commit {head[:12] or '(aucun)'}"
-            + (f", avec {plural(len(dirty), 'fichier non enregistré', 'fichiers non enregistrés')} : {shown}"
-               if dirty else "") + ".")
-    blocked = project_refusal(ports, pid).removeprefix("refusé : ")
+    where = localized(f"Elle tournerait dans l'atelier du projet n° {pid}, avec Internet seulement (ni la machine, ni le "
+                 f"réseau local), au commit {head[:12] or localized('(aucun)')}.")
+    if dirty:
+        where += " " + localized(f"L'atelier a {len(dirty)} fichier(s) non enregistré(s) : {shown}.")
+    text = f"{WHOLE}\n{argv_lines(argv)}\n\n{where}"
+    blocked = project_refusal(ports, pid)
     if not blocked and _busy(ports, pid, str(args.get("episode") or "")):
         blocked = BUSY
     return Preview(text, _digest(argv, head, dirty), blocked)
@@ -772,15 +785,15 @@ async def networked(args: Mapping[str, Any], context: str, ports: Mapping[str, A
     port = ports.get("workshop")
     pid = effect_project(args, context)
     if port is None or pid is None:
-        return False, "atelier introuvable"
+        return False, localized("atelier introuvable")
     if why := project_refusal(ports, pid):
-        return False, why
+        return False, refused(why)
     if _busy(ports, pid, str(args.get("episode") or "")):
-        return False, "refusé : une exécution travaille dans l'atelier"
+        return False, refused(localized("une exécution travaille dans l'atelier"))
     argv = [str(a) for a in args.get("argv") or []]
     seen = str(args.get(SEEN_KEY) or "")
     if seen and seen != _digest(argv, *await _workshop_state(port, pid)):
-        return False, "refusé : l'atelier a changé depuis l'accord (rien n'est lancé ; qu'elle le redemande)"
+        return False, refused(localized("l'atelier a changé depuis l'accord (rien n'est lancé ; qu'elle le redemande)"))
     result = await port.run(pid, argv, network=True)
     return result.ok, describe(result, 3000)
 
@@ -788,7 +801,7 @@ async def networked(args: Mapping[str, Any], context: str, ports: Mapping[str, A
 #: les enregistrements de l'atelier relus pour dire ce qui partira (ou arrivera), et ceux qu'un aperçu montre, au plus
 REMOTE_WINDOW, REMOTE_SHOWN = 200, 20
 #: ce que l'aperçu d'un envoi ou d'une récupération dit (la console de l'opératrice, pas elle)
-REMOTE = {
+REMOTE = spoken({
     "push": "Pousser le commit {sha}{title} vers {url}, branche {branch}.",
     "pull": "Récupérer dans l'atelier {url}, branche {branch}, en ligne droite.",
     "unread": "Le dépôt distant ne se lit pas d'ici : on ne sait pas ce qu'il a déjà.",
@@ -804,7 +817,7 @@ REMOTE = {
     "pulled": "L'atelier a déjà le bout de la branche distante : rien de nouveau n'arrivera.",
     "none": "(aucun dépôt distant)",
     "no_remote": "aucun dépôt distant n'est réglé",
-}
+})
 
 
 def _place(sha: str, commits: Sequence[Commit]) -> int | None:
@@ -818,13 +831,13 @@ def commits_listed(said: str, commits: Sequence[Commit]) -> str:
     """Ce qu'un aperçu dit, puis des enregistrements, un par ligne (« 1a2b3c4 son titre »), les premiers seulement."""
     lines = [f"- {k.sha[:7]} {k.title}" for k in commits[:REMOTE_SHOWN]]
     if len(commits) > REMOTE_SHOWN:
-        lines.append(f"- … et {len(commits) - REMOTE_SHOWN} de plus")
+        lines.append("- " + localized(f"… et {len(commits) - REMOTE_SHOWN} de plus"))
     return "\n".join([said, *lines])
 
 
 def _remote_blocked(ports: Mapping[str, Any], pid: int, url: str) -> str:
     """Pourquoi un envoi ou une récupération ne peut pas partir (vide : il peut)."""
-    return project_refusal(ports, pid).removeprefix("refusé : ") or ("" if url else REMOTE["no_remote"])
+    return project_refusal(ports, pid) or ("" if url else REMOTE["no_remote"])
 
 
 def base_kept(ports: Mapping[str, Any], pid: int, branch: str) -> str:
@@ -862,7 +875,7 @@ async def push_preview(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Pre
     else:
         said = commits_listed(f"{REMOTE['diverged'].format(head=hosted.head[:7])}\n{REMOTE['last']}", upto)
     head = REMOTE["push"].format(sha=(sha or (upto[0].sha if upto else ""))[:12],
-                                 title=f" (« {upto[0].title} »)" if upto else "", url=url or REMOTE["none"],
+                                 title=f" ({quoted(upto[0].title)})" if upto else "", url=url or REMOTE["none"],
                                  branch=branch)
     # ce qu'une relecture indépendante a dit de ce commit-là (ADR 0276), quand le projet en demande une — pour une
     # branche de travail aussi (ADR 0277) : un envoi que l'opérateur demande part sans verdict, et l'aperçu le dit
@@ -903,12 +916,12 @@ async def push(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]) 
     port = ports.get("workshop")
     pid = effect_project(args, context)
     if port is None or pid is None:
-        return False, "atelier introuvable"
+        return False, localized("atelier introuvable")
     if why := project_refusal(ports, pid):
-        return False, why
+        return False, refused(why)
     branch = str(args.get("branch") or "main")
     if kept := base_kept(ports, pid, branch):
-        return False, f"refusé : {kept}"
+        return False, refused(kept)
     result = await port.push(pid, str(args.get("url") or ""), branch, str(args.get("sha") or ""))
     return result.ok, describe(result, 3000)
 
@@ -920,11 +933,11 @@ async def pull(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]) 
     port = ports.get("workshop")
     pid = effect_project(args, context)
     if port is None or pid is None:
-        return False, "atelier introuvable"
+        return False, localized("atelier introuvable")
     if why := project_refusal(ports, pid):
-        return False, why
+        return False, refused(why)
     if _busy(ports, pid):
-        return False, "refusé : une exécution travaille dans l'atelier — récupère quand elle a fini"
+        return False, refused(localized("une exécution travaille dans l'atelier — récupère quand elle a fini"))
     result = await port.pull(pid, str(args.get("url") or ""), str(args.get("branch") or "main"))
     return result.ok, describe(result, 3000)
 
@@ -939,12 +952,12 @@ async def remote_proposal(p: Any, what: str, request: int, port: Any) -> Any:
         # un projet qui passe par des pull requests pousse la branche de travail où l'atelier se trouve ; sur sa base,
         # l'envoi garde la base pour cible et la capacité le refuse en le disant (ADR 0274)
         args["branch"] = await push_branch(port, p) or p.branch
-        summary = push_summary(p, sha, title, "demandé depuis la console", args["branch"]) if sha else \
-            f"Pousser vers {p.remote} — demandé depuis la console (l'atelier n'a encore rien enregistré)"
+        summary = push_summary(p, sha, title, localized("demandé depuis la console"), args["branch"]) if sha else \
+            localized(f"Pousser vers {p.remote} — demandé depuis la console (l'atelier n'a encore rien enregistré)")
     elif what == BASE_REQUEST:  # sa pull request vient d'être fusionnée : la base se récupère (ADR 0274)
         summary = BASE_PULL.format(url=p.remote, branch=p.branch)
     else:
-        summary = f"Récupérer dans l'atelier {p.remote} (branche {p.branch}) — demandé depuis la console"
+        summary = localized(f"Récupérer dans l'atelier {p.remote} (branche {p.branch}) — demandé depuis la console")
     capability = PUSH_CAPABILITY if what == "push" else PULL_CAPABILITY
     return rt.EFFECT_PROPOSED.draft(
         capability=capability, owner=PROJECTS.name, context=project_target(p.id), approval=False,
@@ -958,7 +971,7 @@ def network_proposal(p: Project, request: int, argv: tuple[str, ...], why: str) 
     return rt.EFFECT_PROPOSED.draft(
         capability=NETWORKED_CAPABILITY, owner=PROJECTS.name, context=project_target(p.id), approval=p.approval,
         args_json=json.dumps({"project": p.id, "argv": list(argv), "request": request}),
-        summary=Content.of(network_summary(p, argv, why or "(sans raison donnée)"), level=written(p)),
+        summary=Content.of(network_summary(p, argv, why or localized("(sans raison donnée)")), level=written(p)),
         about=subjects_of(p), dedupe_key=f"reseau:{p.id}:{request}")
 
 

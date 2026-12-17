@@ -15,6 +15,8 @@ from collections.abc import Mapping
 from typing import Any
 
 from mika.contracts import projects as c
+from mika.kernel.language import either
+from mika.kernel.translate import localized
 from mika.ports.workshop import Hosted
 from mika.vocab.episodes import project_of
 
@@ -26,14 +28,19 @@ def effect_project(args: Mapping[str, Any], context: str) -> int | None:
 
 def project_refusal(ports: Mapping[str, Any], pid: int) -> str:
     """Pourquoi un effet ne s'exécute plus pour ce projet (vide : il peut) : archivé, il ne sort plus rien,
-    même approuvé avant."""
+    même approuvé avant. Sans « refusé : » devant (``refused``)."""
     frame = ports["frame"]() if "frame" in ports else None
     p = frame.state("projects").projects.get(pid) if frame is not None else None
     if frame is not None and p is None:
-        return "refusé : ce projet n'existe plus"
+        return localized("ce projet n'existe plus")
     if p is not None and p.status == c.ARCHIVED:
-        return "refusé : ce projet est archivé"
+        return localized("ce projet est archivé")
     return ""
+
+
+def refused(why: str) -> str:
+    """Ce qu'une capacité rend quand elle refuse, tel que ``ports.workshop.run_status`` le relit."""
+    return either(f"refusé : {why}", f"refused: {why}")
 
 
 def pin_of(**what: Any) -> str:

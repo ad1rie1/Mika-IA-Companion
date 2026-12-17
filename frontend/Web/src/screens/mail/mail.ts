@@ -1168,7 +1168,7 @@ export class MailScreen {
       this.asked.set(m.ref, now);
       // elle s'y met tout de suite (ADR 0306) : sa ligne paraît sans attendre que le direct dise son étape (ADR 0308)
       m.work ??= { step: "waiting", label: "", since: now, started: now };
-      toast(got.message && got.message !== "Elle y travaille déjà." ? tr("Demandé : elle s'y met tout de suite ; sa réponse arrivera ici.") : got.message, { mika: true });
+      toast(got.message && !got.already ? tr("Demandé : elle s'y met tout de suite ; sa réponse arrivera ici.") : got.message, { mika: true });
       this.paintReader();
     } catch (err) {
       toast(errorText(err), { ico: "alert" });

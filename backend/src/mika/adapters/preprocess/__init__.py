@@ -30,6 +30,7 @@ from typing import Any
 
 import httpx
 
+from mika.kernel.language import configured
 from mika.ports.llm import Image, LLMRequest, Message
 from mika.ports.preprocess import Perceived, Studied, Upload, html_text, tidy
 from mika.vocab.phrasebook import phrase
@@ -263,7 +264,7 @@ def whisper(config: Callable[[], Mapping[str, str]]) -> Transcriber:
         async with httpx.AsyncClient(timeout=60.0) as http:
             resp = await http.post(f"{cfg['base_url'].rstrip('/')}/audio/transcriptions",
                                    headers={"Authorization": f"Bearer {cfg['api_key']}"},
-                                   data={"model": cfg.get("model") or "whisper-1", "language": "fr"},
+                                   data={"model": cfg.get("model") or "whisper-1", "language": configured()},
                                    files={"file": (name, data, mime)})
             resp.raise_for_status()
             return str(resp.json().get("text") or "")

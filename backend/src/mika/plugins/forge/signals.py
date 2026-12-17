@@ -26,6 +26,7 @@ from mika.kernel.arbitration import Candidate
 from mika.kernel.clock import DAY
 from mika.kernel.events import Content
 from mika.kernel.faculty import ToolResult, Zone
+from mika.kernel.figures import figure
 from mika.kernel.frame import Frame
 from mika.kernel.prompt import SectionBody
 from mika.kernel.state import FrozenDict
@@ -143,7 +144,7 @@ def _signals_section(s: ForgeState, frame: Frame, enrich: Mapping[str, Any]) -> 
         return None
     texts = (enrich.get("signals") or {}).get("texts") or {}
     lines = [phrase("forge.triage.line", n=i, ago=ago_words(frame.now - q.at),
-                    pertinence=f"{q.pertinence:.1f}".replace(".", ","), text=texts.get(q.summary_ref, "…"))
+                    pertinence=figure(q.pertinence), text=texts.get(q.summary_ref, "…"))
              for i, q in enumerate(batch, start=1)]
     rest = len(app.queue) - len(batch)
     if rest > 0:

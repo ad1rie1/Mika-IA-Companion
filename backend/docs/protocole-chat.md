@@ -19,15 +19,15 @@ derrière : `docs/moteur/chat.md` ; les écrans de tous les jours passent par l'
 
 ## 1. S'authentifier
 
-Il n'y a pas de conversation anonyme : `serve` exige un compte. Les erreurs sont `{"error": "…"}` en français ; un
-corps JSON de ces routes fait 64 Kio au plus (413 au-delà).
+Il n'y a pas de conversation anonyme : `serve` exige un compte. Les erreurs sont `{"error": "…"}`, dans la
+langue de l'installation ; un corps JSON de ces routes fait 64 Kio au plus (413 au-delà).
 
 **Un navigateur** a une session :
 
 1. `GET /auth/whoami` plante le cookie lisible `csrftoken` et dit `{authenticated, auth_required, needs_bootstrap,
    bootstrap_code_required, language}`, plus `username`, `display_name`, `person_id`, `operator` une fois connecté.
-   `language` (`fr`, `en`) : la langue que l'installation a choisie pour les écrans (`MIKA_LANGUAGE`, ADR 0380) ; les
-   textes du serveur restent en français.
+   `language` (`fr`, `en`) : la langue de l'installation (`MIKA_LANGUAGE`, ADR 0380), celle des écrans et de tout ce que
+   le serveur écrit (ADR 0381).
 2. `POST /auth/login {username, password}`, avec l'en-tête `X-CSRFToken` (la valeur du cookie) : le cookie de
    session `sessionid` (`HttpOnly`). 401 : identifiants invalides ; 429 avec `Retry-After` : trop d'échecs, par nom et
    par adresse (comptés avec ceux de `POST /auth/token`).

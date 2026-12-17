@@ -28,6 +28,7 @@ from mika.app.domains.teams import account_settings
 from mika.app.domains.teams.extension import download, version_of
 from mika.app.me.api import PREFIX, Call, Denied, MeApiBase, done, form, missing
 from mika.app.me.common import allows, held_by, millis, only_owner, opened, snippet, work_of
+from mika.kernel.words import words
 from mika.plugins import teams as teams_p
 from mika.plugins.teams import (
     UNDER_WAY,
@@ -190,7 +191,7 @@ def _reply_json(call: Call, seen: DraftSeen, notes: dict[str, str]) -> dict[str,
             "title": port.title(seen.account, seen.conversation) if port is not None else "",
             "body": kept.body if kept is not None else "", "sent_text": kept.sent_text if kept is not None else "",
             "to_fill": bool(kept and to_fill(kept.body)),
-            "preview": {"text": preview.text, "digest": preview.digest, "blocked": preview.blocked}
+            "preview": {"text": preview.text, "digest": preview.digest, "blocked": words(preview.blocked)}
             if preview is not None else None}
 
 
@@ -402,7 +403,7 @@ async def prefill(call: Call) -> dict[str, Any]:
     if pending is not None:
         return {"ok": True, "message": "Une réponse est déjà en chemin.", "draft": pending.draft, "asked": False}
     if asked_still(s, m.ref, p):
-        return {"ok": True, "message": "Elle y travaille déjà.", "draft": "", "asked": True}
+        return {"ok": True, "message": "Elle y travaille déjà.", "draft": "", "asked": True, "already": True}
     got = await call.act("teams.rediger", form(fixed={"message": m.ref}, instruction=call.arg("instruction", limit=4000)),
                          subject=conversation_key(m.account, m.conversation))
     return done(got, draft="", asked=True)

@@ -18,9 +18,20 @@ from dataclasses import dataclass
 from typing import Any
 
 from mika.kernel.forms import FormField
+from mika.kernel.language import COLON
+from mika.kernel.translate import localized
 from mika.plugins.forge import kit
 from mika.plugins.forge.views import view_params
-from mika.ports.forge import FIELD_KINDS, AppInfo, AppScreenAction, AppScreenSpec, CallResult, form_field
+from mika.ports.forge import (
+    FIELD_KINDS,
+    AppInfo,
+    AppScreenAction,
+    AppScreenSpec,
+    CallResult,
+    form_field,
+    timed_out,
+    too_big,
+)
 from mika.vocab.phrasebook import phrase
 
 SCREEN_TIMEOUT_S = 3.0
@@ -50,9 +61,9 @@ def screen_params(spec: AppScreenSpec, raw: Mapping[str, str]) -> tuple[dict[str
 
 def failure(label: str, r: CallResult, timeout_s: float = SCREEN_TIMEOUT_S) -> str:
     """Pourquoi un écran ne se montre pas (rien n'est compté contre l'app ; ``forge.screens`` dans sa voix)."""
-    if r.killed and "délai" in r.error:
+    if r.killed and timed_out(r.error):
         return phrase("forge.screens.slow", label=label, s=f"{timeout_s:g}")
-    if "trop gros" in r.error:
+    if too_big(r.error):
         return phrase("forge.screens.big", label=label, error=r.error)
     if r.busy:
         return phrase("forge.screens.busy", label=label)
@@ -71,11 +82,11 @@ async def render(port: Any, app: str, info: AppInfo, screen: AppScreenSpec, valu
     if not r.ok:
         said = failure(screen.label, r)
         if not r.busy and callable(note):  # une app occupée n'a rien raté : l'écran se relira
-            note(app, f"{screen.function} : {said[:300]}")
+            note(app, f"{screen.function}{COLON}{said[:300]}")
         return kit.Screen(None, said)
     got = kit.decode(r.value, info.interface, screen, can_act=can_act)
     if not got.ok and callable(note):
-        note(app, f"{screen.function} : écran invalide — {got.error[:300]}")
+        note(app, f"{screen.function}{COLON}{localized('écran invalide')} — {got.error[:300]}")
     return got
 
 

@@ -25,6 +25,7 @@ from typing import Any
 
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
+from mika.kernel.language import either
 from mika.kernel.prompt import SectionBody
 from mika.plugins.teams import (
     EXPIRED,
@@ -172,7 +173,7 @@ def _messages(s: TeamsState, frame: Frame, enrich: Mapping[str, Any]) -> Section
     if not lines:
         return None
     # à qui sont ces messages : la personne de chaque compte qu'ils viennent
-    who = " et ".join(dict.fromkeys(writer_of(frame, m.account) for _, m in _recent(s, frame, accounts)))
+    who = either(" et ", " and ").join(dict.fromkeys(writer_of(frame, m.account) for _, m in _recent(s, frame, accounts)))
     return SectionBody("\n".join(lines), level=LEVEL, witness=True,
                        title=phrase("teams.messages.title_of", who=who))
 

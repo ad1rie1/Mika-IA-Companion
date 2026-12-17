@@ -75,6 +75,8 @@ from mika.faculties.projects.inspect_words import AUTHOR_FR
 from mika.faculties.projects.rhythm import schedule_words
 from mika.kernel.clock import HOUR
 from mika.kernel.forms import describe
+from mika.kernel.translate import localized
+from mika.kernel.words import words
 from mika.runtime.operations import dynamic_fields, initial_values
 
 # ── Les refus, en mots ────────────────────────────────────────────────────
@@ -141,10 +143,10 @@ def _summary(p: Project, name: str, fields: list[dict[str, Any]]) -> str:
     if name == "general":
         return chosen("mode")
     if name == "rythme":
-        return f"{schedule_words(p.schedule)} · {window_words(p)}"
+        return f"{localized(schedule_words(p.schedule))} · {localized(window_words(p))}"
     if name == "accords":
-        out = "ce qui sort attend ton accord" if p.approval else "ce qui sort part sans accord"
-        return f"{out} · relecture : {chosen('reread')}"
+        out = localized("ce qui sort attend ton accord" if p.approval else "ce qui sort part sans accord")
+        return f"{out} · {localized(f'relecture : {chosen("reread")}')}"
     if name == "depot":
         return "par pull request" if p.remote and p.flow == c.FLOW_PR else "direct" if p.remote else \
             "pas de dépôt distant"
@@ -174,7 +176,7 @@ def _sections(call: Call, sc: Scene, r: Reach) -> list[dict[str, Any]]:
         if name == "depot" and not r.own:  # l'adresse du dépôt distant ne se dit qu'à qui le projet est
             fields = [f for f in fields if f["name"] != "remote"]
         can = any(f["can"] for f in fields)
-        out.append({"name": name, "title": title, "summary": _summary(p, name, fields), "can": can,
+        out.append({"name": name, "title": words(title), "summary": words(_summary(p, name, fields)), "can": can,
                     "why": "" if can else no_frame or KEEPER_ONLY, "fields": fields})
     return out
 
@@ -521,7 +523,7 @@ def _decision_json(sc: Scene, r: Reach, d: Decision, texts: Mapping[str, str], *
     can = not why
     out = {"number": d.id, "title": texts.get(refs["title"], ""), "choice": texts.get(refs["choice"], "")[:TEXT_SHOWN],
            "status": d.status, "status_label": DECISION_WORDS.get(d.status, d.status),
-           "author_kind": "self" if d.author == "self" else "person", "author": AUTHOR_FR.get(d.author, d.author),
+           "author_kind": "self" if d.author == "self" else "person", "author": words(AUTHOR_FR.get(d.author, d.author)),
            "at": millis(d.at), "replaces": d.replaces, "replaced_by": d.replaced_by, "objective": d.objective,
            "can": {"modify": can and d.status != c.SUPERSEDED, "replace": can and d.status == c.IN_FORCE,
                    "withdraw": can and d.status == c.IN_FORCE, "restore": can and d.status == c.WITHDRAWN,

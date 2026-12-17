@@ -25,7 +25,9 @@ from typing import Any
 
 from mika.kernel.clock import US
 from mika.kernel.events import Content
+from mika.kernel.language import COLON
 from mika.kernel.text import fold
+from mika.kernel.translate import localized, spoken
 
 #: l'adresse du compte qui regarde la console, le temps d'une requête (la console la pose) ; vide : personne de
 #: connu (une vue lue sans requête, par le serveur MCP). Une vue qui montre ce qui n'est qu'à son propriétaire (un
@@ -780,7 +782,7 @@ def content_text(content: Content | None) -> str:
 
 #: ce que veut dire une erreur de Python ou du noyau, pour un opérateur (jamais un ``repr`` Python) ;
 #: celles du monde extérieur arrivent par ``meanings`` (``ports.errors``)
-_ERRORS_FR: Mapping[str, str] = {
+_ERRORS_FR: Mapping[str, str] = spoken({
     "TimeoutError": "délai dépassé", "CancelledError": "interrompu", "PermissionError": "permission refusée",
     "FileNotFoundError": "fichier introuvable", "IsADirectoryError": "c'est un dossier, pas un fichier",
     "NotADirectoryError": "ce n'est pas un dossier", "FileExistsError": "le fichier existe déjà",
@@ -792,7 +794,7 @@ _ERRORS_FR: Mapping[str, str] = {
     "TypeError": "erreur interne (type inattendu)", "AttributeError": "erreur interne (attribut manquant)",
     "AssertionError": "erreur interne (vérification)", "NotImplementedError": "pas encore possible",
     "RuntimeError": "erreur",
-}
+})
 _PY_NAME = re.compile(r"^([A-Z][A-Za-z0-9_]*): ?(.*)$", re.S)
 #: un ``repr`` d'exception gardé en texte (« TimeoutError() », « KeyError('x') »)
 _PY_REPR = re.compile(r"^([A-Z][A-Za-z0-9_]*)\((.*)\)$", re.S)
@@ -821,8 +823,8 @@ def describe_error(error: BaseException | str, meanings: Mapping[str, str] | Non
     message = message.strip().strip("'\"").strip()
     meaning = known.get(name)
     if meaning is None:
-        return message or f"erreur inattendue ({name})"
-    return f"{meaning} : {message}" if message and message.casefold() != meaning.casefold() else meaning
+        return message or localized(f"erreur inattendue ({name})")
+    return f"{meaning}{COLON}{message}" if message and message.casefold() != meaning.casefold() else meaning
 
 
 def rows(items: Sequence[Sequence[Cell]]) -> tuple[tuple[Cell, ...], ...]:

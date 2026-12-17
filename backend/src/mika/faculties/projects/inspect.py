@@ -173,7 +173,9 @@ from mika.kernel.inspect import (
     paginate,
     plural,
 )
+from mika.kernel.language import either
 from mika.kernel.text import fold
+from mika.kernel.translate import localized
 from mika.ports.workshop import PULL_OPEN, argv_lines
 from mika.vocab.episodes import Kind, outcome_words, project_target
 
@@ -755,19 +757,19 @@ PULL_TITLE, PULL_LINK_TITLE = "Sa branche et sa pull request", "Sa pull request 
 
 def pull_words(o: Any) -> str:
     """La branche d'un objectif et où en est sa pull request, en une ligne."""
-    said = [f"branche {o.branch}"] if o.branch else []
+    said = [localized(f"branche {o.branch}")] if o.branch else []
     if o.pull_proposal:
-        said.append("pull request proposée, elle attend ton accord")
+        said.append(localized("pull request proposée, elle attend ton accord"))
     elif o.pull_state:
-        state = "ouverte, des changements sont demandés" if o.pull_state == PULL_OPEN and o.pull_changes \
-            else PULL_FR.get(o.pull_state, o.pull_state)
-        said.append(f"pull request{f' n° {o.pull}' if o.pull else ''} {state}")
+        state = localized("ouverte, des changements sont demandés" if o.pull_state == PULL_OPEN and o.pull_changes
+                          else PULL_FR.get(o.pull_state, o.pull_state))
+        said.append(f"pull request{either(f' n° {o.pull}', f' no. {o.pull}') if o.pull else ''} {state}")
         if o.pull_state == PULL_OPEN and o.pull_conflicts:
-            said.append("en conflit avec la base : elle ne peut pas être fusionnée telle quelle")
+            said.append(localized("en conflit avec la base : elle ne peut pas être fusionnée telle quelle"))
         if o.pull_state == PULL_OPEN and o.checks in CHECKS_FR:
-            said.append(CHECKS_FR[o.checks])
+            said.append(localized(CHECKS_FR[o.checks]))
     elif o.branch and o.unsent:
-        said.append("pas encore de pull request (elle se propose quand l'objectif est fait)")
+        said.append(localized("pas encore de pull request (elle se propose quand l'objectif est fait)"))
     return " · ".join(said)
 
 

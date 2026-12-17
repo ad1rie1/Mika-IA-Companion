@@ -53,6 +53,7 @@ from dataclasses import dataclass, field
 from typing import Literal, Protocol
 from urllib.parse import urlsplit
 
+from mika.kernel.language import either
 from mika.kernel.text import unaccented
 from mika.vocab.access import ALONE, PERSON, SELF
 
@@ -176,14 +177,17 @@ WORDS_MIN, WORDS_MAX = 3, 12
 #: clé SSH générée ou importée, un compte de machine) — Mika « sur ton accord », les entrées ``root`` invisibles. Le
 #: rôle la retrouve même renommée ; supprimée, elle renaît au besoin suivant
 SERVERS_ROLE = "serveurs"
-SERVERS_CATEGORY = ("Serveurs", "server", "ardoise", ASK)
+SERVERS_CATEGORY = (either("Serveurs", "Servers"), "server", "ardoise", ASK)
 #: l'identifiant dont une entrée de « Serveurs » naît invisible à Mika (sauf niveau donné)
 ROOT_LOGIN = "root"
 
-#: les catégories de départ d'un coffre : nom, icône, couleur, niveau de Mika (les papiers et la banque, invisibles)
-STARTERS = (("Personnel", "user", "indigo", KNOWS), ("Travail", "teams", "bleu", KNOWS),
-            ("Banque et papiers", "shield", "vert", INVISIBLE), ("Achats", "tag", "ambre", KNOWS),
-            ("Réseaux sociaux", "at", "violet", KNOWS), ("Développement", "code", "sarcelle", KNOWS))
+#: les catégories de départ d'un coffre : nom, icône, couleur, niveau de Mika (les papiers et la banque, invisibles).
+#: Une fois créées, leur nom est à la personne : il naît dans la langue de l'installation, et n'en change plus
+STARTERS = ((either("Personnel", "Personal"), "user", "indigo", KNOWS), (either("Travail", "Work"), "teams", "bleu", KNOWS),
+            (either("Banque et papiers", "Bank and papers"), "shield", "vert", INVISIBLE),
+            (either("Achats", "Shopping"), "tag", "ambre", KNOWS),
+            (either("Réseaux sociaux", "Social media"), "at", "violet", KNOWS),
+            (either("Développement", "Development"), "code", "sarcelle", KNOWS))
 
 
 class VaultError(ValueError):

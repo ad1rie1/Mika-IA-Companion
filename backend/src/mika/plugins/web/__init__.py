@@ -25,13 +25,14 @@ from mika.contracts import web as c
 from mika.kernel.clock import HOUR, MINUTE, US
 from mika.kernel.faculty import Faculty
 from mika.kernel.forms import Knob
+from mika.kernel.language import either
 from mika.plugins.web import server
 from mika.vocab.phrasebook import phrase
 
 #: le nom du serveur chez le client MCP : il entre dans le nom de ses outils (``mcp_web_…``) et de son lot
 SERVER = "web"
 REGIONS = (("fr-fr", "France"), ("be-fr", "Belgique"), ("ch-fr", "Suisse"), ("ca-fr", "Canada (français)"),
-           ("wt-wt", "le monde entier"))
+           ("uk-en", "Royaume-Uni"), ("us-en", "États-Unis"), ("wt-wt", "le monde entier"))
 SAFESEARCH = (("modere", "modéré"), ("strict", "strict"), ("non", "aucun"))
 
 
@@ -67,9 +68,9 @@ class WebParams(BaseModel):
         label="Pages lues par minute au plus", group="Lire des pages", lo=1, hi=120,
         help="Toutes pages confondues (une suite lue dans le cache ne compte pas). Au-delà, elle attend (10 s au "
              "plus), puis dit dans combien de temps réessayer.")] = 30
-    region: Annotated[Literal["fr-fr", "be-fr", "ch-fr", "ca-fr", "wt-wt"], Knob(
+    region: Annotated[Literal["fr-fr", "be-fr", "ch-fr", "ca-fr", "uk-en", "us-en", "wt-wt"], Knob(
         label="Région des résultats", group="Chercher", choices=REGIONS,
-        help="Elle peut en demander une autre pour une recherche.")] = "fr-fr"
+        help="Elle peut en demander une autre pour une recherche.")] = either("fr-fr", "wt-wt")
     safesearch: Annotated[Literal["modere", "strict", "non"], Knob(
         label="Filtrage des résultats", group="Chercher", choices=SAFESEARCH,
         help="Le filtre de DuckDuckGo pour les contenus adultes (son « safe search »).")] = "modere"

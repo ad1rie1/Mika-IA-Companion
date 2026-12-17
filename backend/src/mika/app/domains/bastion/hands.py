@@ -56,6 +56,7 @@ from mika.contracts.bastion import (
     substitute_command,
 )
 from mika.kernel.clock import Clock
+from mika.kernel.translate import localized
 from mika.plugins.bastion import params_of
 from mika.plugins.bastion.rights import accounts_for, facing
 from mika.plugins.vault.rights import at_work, level_here, reach
@@ -633,13 +634,13 @@ class Hands:
                             before = written.old.decode("utf-8", errors="replace") if written.old is not None else ""
                         out = masked(difference(before, text, order.path), forms)
                         if written.kept:
-                            out = f"ancien gardé : {written.kept}\n{out}"
+                            out = localized(f"ancien gardé : {written.kept}") + f"\n{out}"
             code = 0 if ok else 1
         except TimeoutError:
-            out, code, ok = masked(f"« {order.path[:200]} » : rien en {int(order.timeout_s)} s, abandonné", forms), 1, \
-                False
+            out, code, ok = masked(localized(
+                f"« {order.path[:200]} » : rien en {int(order.timeout_s)} s, abandonné"), forms), 1, False
         except RemoteFileError as exc:
-            out, code, ok = masked(str(exc), forms), 1, False
+            out, code, ok = masked(localized(str(exc)), forms), 1, False
         finally:
             if files is not None:
                 await files.close()

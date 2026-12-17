@@ -212,6 +212,8 @@ export interface PrefillReply extends Done {
   /** Une réponse déjà en chemin dans cette conversation. */
   draft: string;
   asked: boolean;
+  /** Elle y travaillait déjà : `message` le dit. */
+  already?: boolean;
 }
 
 const T = `${MOI}/teams`;

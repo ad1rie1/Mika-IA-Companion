@@ -35,6 +35,7 @@ from mika.faculties.goals.work import worry_of
 from mika.kernel.clock import DAY, HOUR, MINUTE, local
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
+from mika.kernel.language import quoted
 from mika.kernel.prompt import SectionBody, cited
 from mika.kernel.text import clipped
 from mika.vocab.days import when_fr
@@ -97,7 +98,7 @@ async def _texts(s: GoalsState, frame: Frame, ports: Mapping[str, Any]) -> dict[
 
 def _who(frame: Frame, key: str | None) -> str:
     name = identity_c.person_name(frame, key or "")
-    return f"« {name} »" if name else phrase("expression.person.someone")
+    return quoted(name) if name else phrase("expression.person.someone")
 
 
 def _progress(g: Goal) -> str:
@@ -165,25 +166,25 @@ def _what(g: Goal, frame: Frame, texts: Mapping[str, str],
     person = g.owner or (g.about[0] if g.about else None)
     name = identity_c.person_name(frame, person or "")
     when = f" {when_words(g.origin_at, frame.now, frame)}" if g.origin_at else ""
-    quoted = phrase("goals.step.quoted") if _origin(g, texts) else ""
+    below = phrase("goals.step.quoted") if _origin(g, texts) else ""
     if g.kind != c.EXPLORATION:
         return lines
     if musing(g) and g.origin == c.FROM_TALK:
-        who = f"« {name} »" if name else phrase("goals.step.someone")
-        lines.append(phrase("goals.step.talk_musing", who=who, when=when, quoted=quoted))
+        who = quoted(name) if name else phrase("goals.step.someone")
+        lines.append(phrase("goals.step.talk_musing", who=who, when=when, quoted=below))
         lines.append(phrase("goals.step.daydream_rule"))
     elif musing(g):
         lines.append(phrase("goals.step.interest_musing"))
         lines.append(phrase("goals.step.daydream_rule"))
     elif by_reflecting(g) and name:
-        lines.append(phrase("goals.step.confided", name=name, when=when, quoted=quoted))
+        lines.append(phrase("goals.step.confided", name=name, when=when, quoted=below))
         closeness = family("goals.step.closeness").get(frame.get(social_c.CLOSENESS(person)))
         if closeness:
             lines.append(phrase("goals.step.closeness_line", name=name, closeness=closeness))
         lines.append(phrase("goals.step.reflect_on", name=name))
         lines.append(phrase("goals.step.reflection_rule"))
     elif by_reflecting(g):
-        lines.append(phrase("goals.step.came", when=when, quoted=quoted))
+        lines.append(phrase("goals.step.came", when=when, quoted=below))
         lines.append(phrase("goals.step.reflection_rule"))
     elif g.origin == c.FROM_SIGNAL:
         lines.append(phrase("goals.step.noticed", when=when))
@@ -191,8 +192,8 @@ def _what(g: Goal, frame: Frame, texts: Mapping[str, str],
         app = g.source.removeprefix("app:").rsplit("@", 1)[0]
         lines.append(phrase("goals.step.repair", app=app))
     elif g.origin == c.FROM_PROMISE:
-        who = f"« {name} »" if name else phrase("goals.step.someone")
-        lines.append(phrase("goals.step.promised", who=who, when=when, quoted=quoted))
+        who = quoted(name) if name else phrase("goals.step.someone")
+        lines.append(phrase("goals.step.promised", who=who, when=when, quoted=below))
     elif g.origin == c.FROM_INTEREST:
         lines.append(phrase("goals.step.interest"))
     last = _last_time(before, frame, texts)
@@ -332,7 +333,7 @@ def life_of(store: Any, frame: Frame, person: str) -> list[tuple[str, int]]:
 
 def _names(frame: Frame, people: list[str]) -> str:
     someone = phrase("expression.person.someone")
-    return ", ".join(f"« {n} »" if (n := identity_c.person_name(frame, p)) else someone for p in people)
+    return ", ".join(quoted(n) if (n := identity_c.person_name(frame, p)) else someone for p in people)
 
 
 @GOALS.enricher("goals_context", episodes=[Kind.STEP], deadline_ms=1500,

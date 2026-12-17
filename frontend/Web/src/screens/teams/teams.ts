@@ -850,7 +850,7 @@ export class TeamsScreen {
       // elle s'y met tout de suite (ADR 0306) : sa ligne paraît sans attendre que le direct dise son étape (ADR 0308)
       t.asked = true;
       t.work ??= { step: "waiting", label: "", since: now, started: now };
-      toast(got.message === "Elle y travaille déjà." ? got.message : tr("Demandé : elle s'y met tout de suite ; sa réponse arrivera ici."), { mika: true });
+      toast(got.already ? got.message : tr("Demandé : elle s'y met tout de suite ; sa réponse arrivera ici."), { mika: true });
       this.paintDock();
     } catch (err) {
       toast(errorText(err), { ico: "alert" });
@@ -1107,7 +1107,7 @@ export class TeamsScreen {
     }
     const accounts = got.groups.find((g) => g.key === "accounts")?.resources.filter((r) => r.kind === "teams") ?? [];
     const line = (l: RuleLine, label?: string) =>
-      ({ html: `<div class="rule-line"><b>${h(label ?? l.who)}${l.when && l.when !== "toujours" ? ` · ${h(l.when)}` : ""}</b><span>${tr`préparer d'elle-même : ${l.prepare ? tr("oui") : tr("non")}`}</span><span>${tr`part : ${h(l.reply_words)}`}</span></div>` }) as MenuItem;
+      ({ html: `<div class="rule-line"><b>${h(label ?? l.who)}${l.when && l.when !== tr("toujours") ? ` · ${h(l.when)}` : ""}</b><span>${tr`préparer d'elle-même : ${l.prepare ? tr("oui") : tr("non")}`}</span><span>${tr`part : ${h(l.reply_words)}`}</span></div>` }) as MenuItem;
     const items: MenuItem[] = [{ header: tr("Comment part ce qu'elle prépare") }];
     for (const a of accounts) {
       if (accounts.length > 1) items.push({ header: a.title });

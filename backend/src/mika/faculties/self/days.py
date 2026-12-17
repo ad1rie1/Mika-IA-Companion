@@ -13,6 +13,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from mika.kernel.clock import HOUR, instant, local
+from mika.kernel.language import either, english
 from mika.vocab import circadian
 
 #: un endormissement jusqu'à tant d'heures après le début de la journée appartient encore à la veille
@@ -50,11 +51,11 @@ def instant_fr(t: int, now: int, tz: Any) -> str:
     then = local(t, tz)
     days = (local(now, tz).date() - then.date()).days
     if days <= 0:
-        day = "aujourd'hui"
+        day = either("aujourd'hui", "today")
     elif days == 1:
-        day = "hier"
+        day = either("hier", "yesterday")
     elif days < 7:
         day = circadian.DAYS_FR[then.weekday()]
     else:
         day = circadian.day_fr(then.date())
-    return f"{day} {then.hour}h{then.minute:02d}"
+    return f"{day} {then:%H:%M}" if english() else f"{day} {then.hour}h{then.minute:02d}"

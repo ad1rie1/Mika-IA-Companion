@@ -59,6 +59,7 @@ from mika.kernel.episode import Outcome
 from mika.kernel.events import Content, Payload
 from mika.kernel.faculty import Faculty, ToolResult, ToolSpec
 from mika.kernel.frame import Frame
+from mika.kernel.language import quoted
 from mika.kernel.state import FrozenDict
 from mika.plugins.mcp.files import read_files
 from mika.ports.preprocess import cite, inert, visible
@@ -319,7 +320,7 @@ def bundle_line(tool: Any) -> str:
 
 
 def label(server: str) -> str:
-    return f"« {inert(server, 40)} »"
+    return quoted(inert(server, 40))
 
 
 def call_digest(args: Mapping[str, Any]) -> str:

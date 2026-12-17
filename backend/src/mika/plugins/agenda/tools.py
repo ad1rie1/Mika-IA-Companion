@@ -60,6 +60,7 @@ from mika.kernel.events import Content
 from mika.kernel.faculty import ToolResult
 from mika.kernel.frame import Frame
 from mika.kernel.operate import Preview
+from mika.kernel.translate import localized
 from mika.plugins.agenda import (
     AGENDA,
     BUNDLE,
@@ -373,7 +374,7 @@ def _can(desk: _Desk, calendar: str) -> str:
         said.append(phrase("agenda.can.write_card"))
     if cal.writable and h.respond != CLOSED:
         said.append(phrase("agenda.can.respond"))
-    said.append(phrase("agenda.can.keep", keep=KEEP_WORDS.get(h.keep, h.keep)))
+    said.append(phrase("agenda.can.keep", keep=localized(KEEP_WORDS.get(h.keep, h.keep))))
     return ", ".join(said)
 
 
@@ -387,7 +388,7 @@ def _calendar_line(desk: _Desk, calendar: str) -> str:
     cal = desk.calendars[calendar]
     account, _ = split_calendar_key(calendar)
     conn = desk.providers.connection(account)
-    kind = KIND_WORDS.get(conn.kind if conn is not None else "", "")
+    kind = localized(KIND_WORDS.get(conn.kind if conn is not None else "", ""))
     line = phrase("agenda.tools.list.line", key=calendar, name=inert(cal.name or calendar, NAME_SHOWN), kind=kind,
                   whose=_whose(desk, calendar), can=_can(desk, calendar))
     if cal.about.strip():
@@ -479,7 +480,7 @@ def event_line(desk: _Desk, o: Occurrence) -> str:
     if e.added is not None and e.added.by == BY_HER:
         parts.append(phrase("agenda.words.by_her"))
     if o.event.remind:
-        parts.append(phrase("agenda.words.remind", delay=REMINDER_WORDS.get(o.event.remind, o.event.remind)))
+        parts.append(phrase("agenda.words.remind", delay=localized(REMINDER_WORDS.get(o.event.remind, o.event.remind))))
     return "- " + " · ".join(parts)
 
 
@@ -574,7 +575,7 @@ def read_lines(desk: _Desk, event: Event, occurrence: str) -> list[str]:
     flags += [phrase("agenda.words.free")] if not e.busy else []
     flags += [phrase("agenda.words.by_her")] if e.added is not None and e.added.by == BY_HER else []
     if event.remind:
-        flags.append(phrase("agenda.words.remind", delay=REMINDER_WORDS.get(event.remind, event.remind)))
+        flags.append(phrase("agenda.words.remind", delay=localized(REMINDER_WORDS.get(event.remind, event.remind))))
     if flags:
         lines.append(" · ".join(flags))
     if e.description.strip():
@@ -1132,7 +1133,7 @@ def _invited_line(raw: Any) -> str:
 def _remind_line(value: Any) -> str:
     if not value:
         return phrase("agenda.preview.remind_agenda")
-    return phrase("agenda.preview.remind", delay=REMINDER_WORDS.get(str(value), str(value)))
+    return phrase("agenda.preview.remind", delay=localized(REMINDER_WORDS.get(str(value), str(value))))
 
 
 def _change_lines(change: Mapping[str, Any], tz: ZoneInfo) -> list[str]:
@@ -1167,7 +1168,7 @@ async def preview(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Preview:
     row = _row(store, args) if op != CREATE else None
     occurrence = str(args.get("occurrence") or "")
     name = inert(cal.name or calendar, NAME_SHOWN) if cal is not None else inert(calendar, NAME_SHOWN)
-    keep = KEEP_WORDS.get(str(args.get("keep") or ""), "—")
+    keep = localized(KEEP_WORDS.get(str(args.get("keep") or ""), "—"))
     lines: list[str] = []
     if op == CREATE:
         draft = args.get("draft") or {}
@@ -1285,9 +1286,9 @@ async def write(args: Mapping[str, Any], context: str, ports: Mapping[str, Any])
             return False, phrase("agenda.preview.unavailable")
     except AgendaError as exc:
         await _reread(store, provider, conn, calendar, p, frame.now)  # un conflit, un événement disparu : relu
-        return False, (str(exc) or phrase("agenda.write.refused"))[:300]
+        return False, (localized(str(exc)) or phrase("agenda.write.refused"))[:300]
     except Exception as exc:  # noqa: BLE001 — un fournisseur en panne, quelle qu'elle soit, se dit en mots
-        return False, describe_error(exc)[:300]
+        return False, localized(describe_error(exc))[:300]
     await _reread(store, provider, conn, calendar, p, frame.now, kept)
     uid = kept[0].uid if kept else (row.uid if row is not None else "")
     if "remind" in args and op in (CREATE, EDIT):  # « Mika te le rappelle » : dans la base seulement

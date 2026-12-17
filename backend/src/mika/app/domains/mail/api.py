@@ -28,6 +28,7 @@ from mika.app.me.api import Call, Denied, MeApiBase, done, form, missing
 from mika.app.me.common import allows, held_by, millis, only_owner, opened, snippet, work_of
 from mika.contracts import email as email_c
 from mika.inspector.framed import FRAME_CSP, FRAME_CSP_REMOTE, framed_html
+from mika.kernel.words import words
 from mika.plugins import email as email_p
 from mika.plugins.email import WAITING, EmailState, Seen, exhausted, name_of
 from mika.plugins.email.inspect.common import important, mail_key
@@ -402,7 +403,7 @@ async def drafts(call: Call) -> dict[str, Any]:
             "body": kept.body if kept else "", "quote": kept.quote if kept else False,
             "edited": bool(kept and kept.edited_by),
             "preview": {"sender": _shown(preview.sender), "to": preview.to, "cc": preview.cc, "subject": preview.subject,
-                        "text": preview.text, "digest": preview.digest, "blocked": preview.blocked}
+                        "text": preview.text, "digest": preview.digest, "blocked": words(preview.blocked)}
             if preview is not None else None,
             "to_fill": bool(kept and to_fill(kept.subject, kept.body)),
         })
@@ -580,7 +581,7 @@ async def prefill(call: Call) -> dict[str, Any]:
     if waiting is not None:
         return {"ok": True, "message": "Elle a déjà préparé une réponse.", "draft": waiting.draft, "asked": False}
     if m.ref in s.asked and not exhausted(s, m.ref, p):
-        return {"ok": True, "message": "Elle y travaille déjà.", "draft": "", "asked": True}
+        return {"ok": True, "message": "Elle y travaille déjà.", "draft": "", "asked": True, "already": True}
     if not _box(call, m.account, SHARE_PREPARE).can_send:
         raise Denied(409, "Cette boîte ne peut pas envoyer : sa connexion n'est pas prête (Paramètres › Comptes mail).")
     got = await call.act("email.rediger", form(instruction=call.arg("instruction", limit=4000)),

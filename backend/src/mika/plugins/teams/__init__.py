@@ -55,6 +55,7 @@ from mika.kernel.faculty import Faculty
 from mika.kernel.forms import Knob
 from mika.kernel.frame import Frame
 from mika.kernel.state import FrozenDict
+from mika.kernel.translate import localized
 from mika.plugins.teams.sending import teams_rule
 from mika.ports.teams import DEFAULT_ACCOUNT, conversation_key, person_key
 from mika.vocab.access import PERSON, SELF, SHARE_PREPARE, SHARE_READ, SHARE_USE
@@ -79,7 +80,7 @@ FROM_PORT = {"pose": PLACED, "parti": GONE, "inutilise": UNUSED, "echec": FAILED
 #: d'avant l'ADR 0211
 EXPIRERS = frozenset({rt.EXPIRER, "teams.delai"})
 #: la note d'une réponse refusée parce que la personne du compte a répondu elle-même dans la conversation (ADR 0199)
-ANSWERED = "Répondu autrement, dans la discussion même : cette réponse n'a plus lieu d'être."
+ANSWERED = localized("Répondu autrement, dans la discussion même : cette réponse n'a plus lieu d'être.")
 
 
 class TeamsParams(BaseModel):

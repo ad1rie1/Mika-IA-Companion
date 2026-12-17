@@ -8,7 +8,8 @@ part : l'autrice ne voit pas les résultats des outils qui l'ont fondé.
 Elle écrit comme on parle — « trois idées », « à seize heures », « le 28 octobre »,
 « quatre-vingts pour cent » : du côté récrit seulement, les nombres en lettres,
 les ordinaux, les mois, midi et minuit, « pour cent » et « degrés » sont ramenés
-en chiffres avant la comparaison (``in_digits``). Un premier jet qui disait
+en chiffres avant la comparaison (``in_digits``) ; de même en anglais (« three », « twenty-one », « October », « noon »,
+« percent »), quelle que soit la langue de l'installation. Un premier jet qui disait
 « trois » n'impose rien : ses faits restent ses chiffres et ses liens.
 
 Un jeton de voix n'est pas un fait : la durée de « [PAUSE:400] » n'est pas un nombre
@@ -32,14 +33,18 @@ _URL_TAIL = ".,;:!?)»\"'"
 _MARK = "·"
 _WORD = re.compile(r"[^\W\d_]+")
 _JOIN = re.compile(r"[\s\-]+")
-_PERCENT = re.compile(r"\bpour[\s\-]?cents?\b|\bpourcents?\b", re.IGNORECASE)
-_DEGREES = re.compile(r"\bdegr[ée]s?\b", re.IGNORECASE)
+_PERCENT = re.compile(r"\bpour[\s\-]?cents?\b|\bpourcents?\b|\bper[\s\-]?cent\b", re.IGNORECASE)
+_DEGREES = re.compile(r"\bdegr[ée]e?s?\b", re.IGNORECASE)
 _UNIT_GLUE = re.compile(rf"{_MARK}(\d+){_MARK}[   ]*([%°])")
 
 _UNITS = {
     "zéro": 0, "zero": 0, "un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7,
     "huit": 8, "neuf": 9, "dix": 10, "onze": 11, "douze": 12, "treize": 13, "quatorze": 14, "quinze": 15, "seize": 16,
     "vingt": 20, "vingts": 20, "trente": 30, "quarante": 40, "cinquante": 50, "soixante": 60,
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11,
+    "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
+    "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80,
+    "ninety": 90,
 }
 _ORDINALS = {
     "premier": 1, "première": 1, "premiere": 1, "unième": 1, "second": 2, "seconde": 2, "deuxième": 2,
@@ -47,12 +52,18 @@ _ORDINALS = {
     "dixième": 10, "onzième": 11, "douzième": 12, "treizième": 13, "quatorzième": 14, "quinzième": 15,
     "seizième": 16, "vingtième": 20, "trentième": 30, "quarantième": 40, "cinquantième": 50, "soixantième": 60,
     "centième": 100, "millième": 1000,
+    "first": 1, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10,
+    "eleventh": 11, "twelfth": 12, "thirteenth": 13, "fourteenth": 14, "fifteenth": 15, "sixteenth": 16,
+    "seventeenth": 17, "eighteenth": 18, "nineteenth": 19, "twentieth": 20, "thirtieth": 30,
 }
 _SCALES = {"cent": 100, "cents": 100, "mille": 1000, "million": 1_000_000, "millions": 1_000_000,
-           "milliard": 1_000_000_000, "milliards": 1_000_000_000}
+           "milliard": 1_000_000_000, "milliards": 1_000_000_000,
+           "hundred": 100, "hundreds": 100, "thousand": 1000, "thousands": 1000, "billion": 1_000_000_000}
 _MONTHS = {"janvier": 1, "février": 2, "fevrier": 2, "mars": 3, "avril": 4, "mai": 5, "juin": 6, "juillet": 7,
-           "août": 8, "aout": 8, "septembre": 9, "octobre": 10, "novembre": 11, "décembre": 12, "decembre": 12}
-_HOURS = {"midi": 12, "minuit": 0}
+           "août": 8, "aout": 8, "septembre": 9, "octobre": 10, "novembre": 11, "décembre": 12, "decembre": 12,
+           "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6, "july": 7, "august": 8,
+           "september": 9, "october": 10, "november": 11, "december": 12}
+_HOURS = {"midi": 12, "minuit": 0, "noon": 12, "midday": 12, "midnight": 0}
 
 
 def facts_of(text: str, *, spelled: bool = False) -> frozenset[str]:
@@ -109,7 +120,7 @@ def _spelled(text: str) -> str:
             s, e, w = tokens[j]
             if not _JOIN.fullmatch(text[stop:s]):
                 break
-            if w == "et":
+            if w in ("et", "and"):
                 after = tokens[j + 1] if j + 1 < len(tokens) else None
                 if after is None or not _is_number_word(after[2]) or not _JOIN.fullmatch(text[e:after[0]]):
                     break

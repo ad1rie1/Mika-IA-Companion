@@ -25,6 +25,7 @@ from mika.kernel.events import Draft
 from mika.kernel.faculty import CAPABILITY_LANE, Faculty
 from mika.kernel.forms import Knob
 from mika.kernel.state import FrozenDict
+from mika.kernel.translate import localized
 from mika.ports.delivery import REPLY_ABSTAINED, REPLY_FAILED, Delivery, EmotionView
 from mika.runtime.boundary import Failed, acall
 from mika.runtime.effects import STOPPED
@@ -229,16 +230,17 @@ async def _execute(proposal: int, capability: str, args_json: str, context: str,
     lookup = ports.get("capabilities")
     spec = lookup(capability) if lookup is not None else None
     if spec is None:
-        return [rt.EFFECT_EXECUTED.draft(proposal=proposal, ok=False, result=f"capacité inconnue : {capability}")]
+        return [rt.EFFECT_EXECUTED.draft(proposal=proposal, ok=False, result=localized(f"capacité inconnue : {capability}"))]
     try:
         args = json.loads(args_json or "{}")
     except ValueError:
-        return [rt.EFFECT_EXECUTED.draft(proposal=proposal, ok=False, result="arguments illisibles")]
+        return [rt.EFFECT_EXECUTED.draft(proposal=proposal, ok=False, result=localized("arguments illisibles"))]
     out = await acall(spec.fn, args if isinstance(args, dict) else {}, context, ports, label=f"capacité {capability}")
     if isinstance(out, Failed):
-        return [rt.EFFECT_EXECUTED.draft(proposal=proposal, ok=False, result=f"échec : {out.error!r}"[:RESULT_MAX])]
+        return [rt.EFFECT_EXECUTED.draft(proposal=proposal, ok=False, result=localized(f"échec : {out.error!r}")[:RESULT_MAX])]
     ok, result = out
-    return [rt.EFFECT_EXECUTED.draft(proposal=proposal, ok=bool(ok), result=str(result)[:RESULT_MAX])]
+    # ce qu'elle lira de son geste : un refus ou un mot écrits dans le code, dans la langue de l'installation
+    return [rt.EFFECT_EXECUTED.draft(proposal=proposal, ok=bool(ok), result=localized(str(result))[:RESULT_MAX])]
 
 
 def _what_runs(ev: Any) -> tuple[int, str] | None:
@@ -254,10 +256,10 @@ def _cut(why: str) -> str:
     """Ce qu'on dit d'une capacité dont on ne sait pas si elle a eu lieu, selon ce qui l'a coupée : un arrêt
     brutal (au démarrage), ou son échéance — jamais « un arrêt » quand il n'y en a pas eu."""
     if not why or why == STOPPED:
-        return INTERRUPTED
+        return localized(INTERRUPTED)
     head = why if why.startswith("délai dépassé") else f"interrompue ({why})"
-    return (f"{head} — on ne sait pas si elle a eu lieu : pas relancée automatiquement (elle n'est pas rejouable "
-            "sans risque), à relancer si besoin")[:RESULT_MAX]
+    return localized(f"{head} — on ne sait pas si elle a eu lieu : pas relancée automatiquement (elle n'est pas rejouable "
+                "sans risque), à relancer si besoin")[:RESULT_MAX]
 
 
 def _interrupted(ev: Any, ports: Mapping[str, Any], why: str = "") -> list[Draft[Any]] | None:

@@ -136,6 +136,9 @@ from mika.faculties.projects.inspect_tracker import (
 from mika.faculties.projects.inspect_words import CHECKS_FR, OBJ_FR, PULL_FR, STATUS_FR
 from mika.faculties.projects.triggers import trigger_words
 from mika.kernel.clock import HOUR
+from mika.kernel.language import either
+from mika.kernel.translate import localized
+from mika.kernel.words import words
 from mika.ports.workshop import PULL_OPEN
 from mika.runtime import decisions
 from mika.runtime.operations import audit
@@ -321,20 +324,20 @@ def _gesture(a: Awaited) -> dict[str, Any]:
 def _awaited_json(sc: Scene, a: Awaited, texts: Mapping[str, str]) -> dict[str, Any]:
     w, p = a.entry, a.reach.p
     if a.veil:  # ni son titre ni sa clé : seulement qu'il attend
-        about = f"#{w.number} — {inspect_todo.TICKET_WORDS.get(w.what, '')}" if w.kind == todo.TICKET else \
+        about = f"#{w.number} — {localized(inspect_todo.TICKET_WORDS.get(w.what, ''))}" if w.kind == todo.TICKET else \
             f"Un élément de la liste « {w.what} »"
     else:
-        about = inspect_todo.about(w, texts)
+        about = inspect_todo.about(w, texts, localized)
     item = _item_of(p, w)
     outside = item is not None and c.from_outside(item.author)
     return {"project": p.id, "project_title": texts.get(p.title_ref, ""), "kind": w.kind,
             "kind_label": inspect_todo.KIND_WORDS.get(w.kind, w.kind), "what": w.what,
-            "about": snippet(about, 400), "since": millis(w.since), "mine": a.mine, "can": a.can, "why": a.why,
+            "about": words(snippet(about, 400)), "since": millis(w.since), "mine": a.mine, "can": a.can, "why": a.why,
             "waits_for": _waits_for(sc, p, w), "objective": w.objective, "number": w.number,
             "key": "" if a.veil else w.key, "veiled": a.veil, "outside": outside, "gesture": _gesture(a),
             # un projet arrêté par ses pannes : pourquoi, en mots — combien d'affilée et la cause de la dernière, ou
             # son cadrage resté sans plan (``tend.pause_reason``) ; ses exécutions disent chacune la sienne
-            "reason": p.pause_reason if w.kind == todo.STALLED else ""}
+            "reason": words(p.pause_reason) if w.kind == todo.STALLED else ""}
 
 
 def _waits_for(sc: Scene, p: Project, w: todo.Waiting) -> str:
@@ -343,7 +346,7 @@ def _waits_for(sc: Scene, p: Project, w: todo.Waiting) -> str:
     if w.kind not in todo.KEEPER_ONLY:
         return person_name(sc, w.person)
     names = [n for n in dict.fromkeys(person_name(sc, o) for o in sc.frame.get(identity_c.OWNERS) or ()) if n][:3]
-    return " ou ".join(names) or KEEPER_WORDS
+    return either(" ou ", " or ").join(names) or localized(KEEPER_WORDS)
 
 
 def _awaited_refs(found: Iterable[Awaited]) -> list[str]:
@@ -554,7 +557,7 @@ def _lists_json(r: Reach, texts: Mapping[str, str]) -> list[dict[str, Any]]:
         counts = {status: n for name, status, n in p.board.counts if name == lst.name and n}
         tickets_list = lst.name == c.TICKETS
         can = not why and not tickets_list
-        out.append({"name": lst.name, "title": tracker.list_title(lst, texts), "tickets": tickets_list,
+        out.append({"name": lst.name, "title": words(tracker.list_title(lst, texts)), "tickets": tickets_list,
                     "journey": _steps_counted(p) if tickets_list else [],
                     "actors": [] if tickets_list else _coded(dict(ACTOR_CHOICES), (c.ACTOR_SELF, c.ACTOR_OWNER)),
                     "can": {"add": can, "assign": can, "why": "" if tickets_list else why},
@@ -746,7 +749,7 @@ def _instructions(sc: Scene, r: Reach) -> list[dict[str, Any]]:
     heard = {e.seq: int(e.data.instruction.level or 0) <= r.reader.level for e in waiting}
     texts = texts_of(sc.call, [e.data.instruction.ref or "" for e in waiting if heard[e.seq]])
     return [{"seq": e.seq, "at": millis(e.at), "veiled": not heard[e.seq],
-             "text": texts.get(e.data.instruction.ref or "", "")[:TEXT_SHOWN] if heard[e.seq] else TEXT_VEILED,
+             "text": texts.get(e.data.instruction.ref or "", "")[:TEXT_SHOWN] if heard[e.seq] else localized(TEXT_VEILED),
              **author_fields(sc, {}, c.BY_PERSON, e.data.by, written(p))} for e in waiting]
 
 
@@ -824,8 +827,8 @@ async def fiche(call: Call) -> dict[str, Any]:
         # ADR 0293 : son prochain passage, son rythme en une phrase, ses consignes en attente, et de quoi remplir
         # les formulaires d'un objectif et d'un jalon
         "next": _next_json(sc, r, texts),
-        "rhythm": {"schedule": rhythm.schedule_words(p.schedule), "window": window_words(p),
-                   "summary": f"{rhythm.schedule_words(p.schedule)} · {window_words(p)}"},
+        "rhythm": {"schedule": words(rhythm.schedule_words(p.schedule)), "window": words(window_words(p)),
+                   "summary": words(f"{localized(rhythm.schedule_words(p.schedule))} · {localized(window_words(p))}")},
         "instructions": _instructions(sc, r), "forms": _forms_json(sc, r, mine, texts),
         "plan": {"state": p.plan_state, "state_label": PLAN_WORDS.get(p.plan_state, p.plan_state),
                  "text": texts.get(p.plan_ref, "")[:TEXT_SHOWN], "questions": texts.get(p.questions_ref, "")[:TEXT_SHOWN],
@@ -1274,7 +1277,7 @@ def _concerns(sc: Scene, r: Reach, v: Any, pending: Any) -> dict[str, Any]:
                          "ticket": _ticket_brief(r, item, texts) if item is not None else None,
                          "issue": item.issue if item is not None else 0,
                          "pull": o.pull if o is not None else 0},
-            "where": where, "where_url": url, "why": why,
+            "where": words(where), "where_url": url, "why": why,
             "asked_by_kind": asked["author_kind"], "asked_by": asked["author"]}
 
 
@@ -1298,9 +1301,10 @@ async def approvals(call: Call) -> dict[str, Any]:
         items.append({"id": v.proposal, "project": r.p.id, "project_title": texts.get(r.p.title_ref, ""),
                       "capability": v.capability,
                       "label": inspect_todo.CAPABILITY_WORDS.get(v.capability, inspect_todo.OTHER_CAPABILITY),
-                      "summary": summary[:400], "text": (shown.text if shown is not None else summary)[:TEXT_SHOWN],
+                      "summary": words(summary[:400]),
+                      "text": words((shown.text if shown is not None else summary)[:TEXT_SHOWN]),
                       "digest": shown.digest if shown is not None else "",
-                      "blocked": shown.blocked if shown is not None else "", "at": millis(v.at),
+                      "blocked": words(shown.blocked if shown is not None else ""), "at": millis(v.at),
                       **_concerns(sc, r, v, pending)})
     return {"items": items}
 

@@ -44,11 +44,13 @@ from mika.contracts import runtime as rt
 from mika.kernel.clock import instant
 from mika.kernel.events import Content
 from mika.kernel.faculty import ToolResult
+from mika.kernel.figures import size_text
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard, Superseded
-from mika.kernel.inspect import size_fr
+from mika.kernel.language import COLON, either, quoted
 from mika.kernel.operate import Preview
 from mika.kernel.text import pages
+from mika.kernel.translate import localized
 from mika.plugins.email import (
     BUNDLE,
     EMAIL,
@@ -415,7 +417,7 @@ async def email_fetch(args: FetchArgs, ctx: Any) -> Any:
             try:
                 n = await port.sync_folder(info.key, name, FETCH_MAX)
             except (OSError, RuntimeError, ValueError) as exc:  # une erreur IMAP est une OSError ou une ImapError
-                said.append(phrase("email.tools.fetch.refused", where=where, why=inert(str(exc), 200) or
+                said.append(phrase("email.tools.fetch.refused", where=where, why=inert(localized(str(exc)), 200) or
                                    type(exc).__name__))
                 continue
             reached = True
@@ -505,7 +507,7 @@ async def email_search(args: SearchArgs, ctx: Any) -> Any:
                 found = await port.search_server(replace(query, account=info.key), want)
             except (OSError, RuntimeError, ValueError) as exc:  # une erreur IMAP est une OSError ou une ImapError
                 failed.append(phrase("email.tools.search.server_failed", account=info.key,
-                                     why=inert(str(exc), 200) or type(exc).__name__))
+                                     why=inert(localized(str(exc)), 200) or type(exc).__name__))
                 continue
             asked.add(info.key)
             left += found.left
@@ -643,7 +645,7 @@ async def email_to_bench(args: ToBenchArgs, ctx: Any) -> Any:
         return ToolResult(ok=False, content=phrase("email.tools.bench.which", files=", ".join(
             f"{i}. {inert(n, 80)}" for i, n in enumerate(names[:20], 1))))
     if m.attachments[index].size > MAX_PLACED_BYTES:
-        return ToolResult(ok=False, content=phrase("email.tools.bench.too_big", most=size_fr(MAX_PLACED_BYTES)))
+        return ToolResult(ok=False, content=phrase("email.tools.bench.too_big", most=size_text(MAX_PLACED_BYTES)))
     try:
         got = await port.file(m.ref, str(index))
     except FileNotFoundError:
@@ -651,15 +653,15 @@ async def email_to_bench(args: ToBenchArgs, ctx: Any) -> Any:
     except (OSError, RuntimeError, ValueError):
         return ToolResult(ok=False, content=phrase("email.tools.bench.unreachable"))
     if len(got.data) > MAX_PLACED_BYTES:
-        return ToolResult(ok=False, content=phrase("email.tools.bench.too_big", most=size_fr(MAX_PLACED_BYTES)))
+        return ToolResult(ok=False, content=phrase("email.tools.bench.too_big", most=size_text(MAX_PLACED_BYTES)))
     bench.touch(person, ctx.frame.now)
     try:
         # qui l'a envoyée : l'oublier vide l'établi où elle a été posée (ADR 0335)
         rel = await bench.put(person, got.name or names[index], got.data,
                               subjects=tuple(h for h in (c.address_handle(m.address),) if h))
     except (OSError, ValueError) as exc:  # hors de l'établi, établi plein (``WorkshopFull`` est une ValueError)
-        return ToolResult(ok=False, content=phrase("email.tools.bench.refused", error=inert(str(exc), 300)))
-    placed = phrase("email.tools.bench.placed", path=inert(rel, 300), size=size_fr(len(got.data)))
+        return ToolResult(ok=False, content=phrase("email.tools.bench.refused", error=inert(localized(str(exc)), 300)))
+    placed = phrase("email.tools.bench.placed", path=inert(rel, 300), size=size_text(len(got.data)))
     note = bench_c.executable_note(got.name or names[index], got.data)
     return placed + ("\n" + note if note else "")
 
@@ -787,9 +789,10 @@ async def email_draft(args: DraftArgs, ctx: Any) -> Any:
     # ce qu'elle prépare pour qui n'a qu'un partage « lire et préparer » attend toujours l'accord du propriétaire
     needs_approval = mail_send(rule) != "seule" or bool(shown.blocked) or owner_must_approve(ctx.frame, info.key)
     about = tuple(dict.fromkeys((*_asker(ctx), *(c.address_handle(a) for _, a in addresses(to)[:3]))))
-    what = f"Répondre à {inert(to, 200)}" if replying or followed is not None else \
-        f"Transférer à {inert(to, 200)}" if args.forward else f"Écrire à {inert(to, 200)}"
-    summary = f"{what} (boîte « {inert(info.name, 60)} », {voice_word(info.voice)}) : « {inert(subject, 200)} »"
+    what = localized(f"Répondre à {inert(to, 200)}" if replying or followed is not None else
+                     f"Transférer à {inert(to, 200)}" if args.forward else f"Écrire à {inert(to, 200)}")
+    box = localized(f"boîte « {inert(info.name, 60)} »")
+    summary = f"{what} ({box}, {localized(voice_word(info.voice))}){COLON}{quoted(inert(subject, 200))}"
     # un transfert est un mail neuf : il ne répond pas au mail qu'il cite
     payload = {"draft": draft.id, "account": info.key, "mail": ref if replying else "", "_apercu": shown.digest}
     if needs_approval and (handle := approver_of(ctx.frame, info.key)):
@@ -865,7 +868,7 @@ def _folders_line(account: str, folders: list[Any]) -> str:
 def _refusal(why: Exception | str) -> str:
     """Ce que le serveur a répondu, dit comme une donnée (une réponse IMAP peut porter ce qu'elle veut)."""
     text = why if isinstance(why, str) else str(why) or type(why).__name__
-    return phrase("email.tools.tidy.refused", why=inert(text, 200))
+    return phrase("email.tools.tidy.refused", why=inert(localized(text), 200))
 
 
 async def _gesture(port: Any, ref: str, action: str) -> None:
@@ -918,7 +921,7 @@ async def email_tidy(args: TidyArgs, ctx: Any) -> Any:
                     name = await port.create_folder(m.account, wanted)
                 except (OSError, RuntimeError, ValueError) as exc:  # une erreur IMAP est une OSError ou une ImapError
                     made.append(phrase("email.tools.tidy.not_created", folder=inert(wanted, 80), account=m.account,
-                                       why=inert(str(exc), 200) or type(exc).__name__))
+                                       why=inert(localized(str(exc)), 200) or type(exc).__name__))
                 else:
                     existed = any(f.name == name for f in boxes[m.account])
                     boxes[m.account] = port.folders(m.account)
@@ -1015,17 +1018,19 @@ def preview(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Preview | None
         return None
     draft_id = str(args.get("draft") or "")
     if not draft_id:
-        return Preview("(proposition sans brouillon)", "", blocked="proposition sans brouillon")
+        return Preview(localized("(proposition sans brouillon)"), "", blocked=localized("proposition sans brouillon"))
     shown = port.preview(draft_id)
     draft = port.draft(draft_id)
     if shown is None or draft is None:
-        return Preview("(ce brouillon n'existe plus)", "", blocked="ce brouillon n'existe plus")
+        return Preview(localized("(ce brouillon n'existe plus)"), "", blocked=localized("ce brouillon n'existe plus"))
     if draft.state != "brouillon":
-        return Preview("(ce brouillon n'est plus à envoyer)", shown.digest, blocked="il est déjà parti ou abandonné")
-    head = [f"De : {shown.sender}", f"À : {shown.to}"] + ([f"Cc : {shown.cc}"] if shown.cc else [])
-    head.append(f"Objet : {shown.subject}")
+        return Preview(localized("(ce brouillon n'est plus à envoyer)"), shown.digest,
+                       blocked=localized("il est déjà parti ou abandonné"))
+    head = [either("De : ", "From: ") + shown.sender, either("À : ", "To: ") + shown.to]
+    head += [either("Cc : ", "Cc: ") + shown.cc] if shown.cc else []
+    head.append(either("Objet : ", "Subject: ") + shown.subject)
     if draft.edited_by:
-        head.append(f"(retouché par {draft.edited_by})")
+        head.append(localized(f"(retouché par {draft.edited_by})"))
     return Preview("\n".join(head) + "\n\n" + shown.text, shown.digest, shown.blocked)
 
 
@@ -1040,7 +1045,7 @@ async def send(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]) 
     try:
         sent = await port.send_draft(draft_id, digest=str(args.get("_apercu") or ""))
     except (OSError, RuntimeError, ValueError) as exc:  # une erreur SMTP est une OSError
-        return False, str(exc)[:300] or type(exc).__name__
+        return False, localized(str(exc))[:300] or type(exc).__name__
     gone = port.sent_mail(sent)
     refused = ", ".join(gone.refused) if gone is not None else ""
     return True, f"envoyé ({sent})" + (phrase("email.refused_recipients", who=whole(refused, 300)) if refused else "")

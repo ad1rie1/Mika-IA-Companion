@@ -7,6 +7,8 @@ fiche (« Publier », « Publier cette note », le réglage).
 
 from __future__ import annotations
 
+from mika.kernel.translate import spoken
+
 #: les trois capacités, telles que « À valider » les nomme
 DESCRIPTION = {
     "publish": "Publier un ticket d'un projet en issue chez l'hôte de son dépôt distant : son titre et son texte, "
@@ -17,14 +19,14 @@ DESCRIPTION = {
             "d'autre de son fil.",
 }
 #: le résumé d'une proposition : des numéros et le dépôt — rien de plus
-SUMMARY = {
+SUMMARY = spoken({
     "publish": "Publier en issue le ticket n° {ticket} du projet n° {project}, sur {url}",
     "close": "Fermer chez l'hôte l'issue du ticket n° {ticket} du projet n° {project} ({url})",
     "reopen": "Rouvrir chez l'hôte l'issue du ticket n° {ticket} du projet n° {project} ({url})",
     "note": "Publier une note du ticket n° {ticket} du projet n° {project} en commentaire de son issue, sur {url}",
-}
+})
 #: ce que l'aperçu d'un départ dit
-PREVIEW = {
+PREVIEW = spoken({
     "publish": "Publier le ticket n° {number} en issue sur {url}. Elle part du compte du jeton ; rien d'autre de "
                "son fil ne part avec elle.",
     "title": "Son titre : {title}",
@@ -35,20 +37,20 @@ PREVIEW = {
             "compte du jeton ; le reste de son fil ne part pas.",
     "why": "Ton accord est demandé quel que soit le réglage du projet : {why}.",
     "cannot": "Ce départ vers les issues est impossible tel quel : {why}.",
-}
+})
 #: comment un ticket a été fermé (l'aperçu d'une fermeture)
-HOW = {"done": "traité", "dropped": "écarté"}
+HOW = spoken({"done": "traité", "dropped": "écarté"})
 #: pourquoi un texte ne part jamais sans accord (``issues.reasons``)
-WHY = {
+WHY = spoken({
     "level": "ce ticket est d'un niveau plus confidentiel que ce qu'écrit le projet",
     "project": "ce ticket a été ouvert par un autre projet",
     "inherited": "ce projet porte des sujets hérités de ce qu'il lit : ce texte peut parler de leurs personnes",
     "hers": "c'est elle qui a choisi de publier cette note",
     "own": "c'est elle qui a ouvert ce ticket",
     "named": "son titre ou son texte nomme une personne du projet",
-}
+})
 #: pourquoi un départ ne part pas (ce que la capacité rend, ou ce qui bloque son aperçu)
-CANNOT = {
+CANNOT = spoken({
     "missing": "projet ou ticket introuvable",
     "moved": "le dépôt distant du projet ou son réglage des issues a changé depuis la proposition",
     "published": "ce ticket a déjà son issue : il ne se publie qu'une fois",
@@ -65,14 +67,14 @@ CANNOT = {
     "no_host": "aucun hôte ne sait écrire dans les issues de ce dépôt",
     "unsent": "l'hôte n'a rien écrit — {why}",
     "unsaid": "il ne dit pas pourquoi",
-}
+})
 #: ce qu'une capacité rend quand elle a abouti : des numéros et un lien composé par l'adaptateur, aucun texte
-DONE = {
+DONE = spoken({
     "publish": "issue n° {number} ouverte : {url}",
     "close": "issue n° {number} fermée",
     "reopen": "issue n° {number} rouverte",
     "note": "note publiée sur l'issue n° {number}",
-}
+})
 #: sur la fiche d'un ticket : son issue, et ce que disent les gestes
 ISSUE_FR = {"open": "ouverte", "closed": "fermée"}
 PUBLISH_HELP = {

@@ -62,7 +62,13 @@ from mika.contracts import projects as c
 from mika.contracts import runtime as rt
 from mika.faculties.projects import merge, milestones, tracker
 from mika.faculties.projects.atelier import SEEN_KEY, commits_listed
-from mika.faculties.projects.capability_common import effect_project, hosted_remote, pin_of, project_refusal
+from mika.faculties.projects.capability_common import (
+    effect_project,
+    hosted_remote,
+    pin_of,
+    project_refusal,
+    refused,
+)
 from mika.faculties.projects.faculty import (
     BASE_REQUEST,
     INHERITED,
@@ -103,9 +109,11 @@ from mika.kernel.clock import HOUR, MINUTE
 from mika.kernel.events import Content, Draft, Payload
 from mika.kernel.faculty import CatchUp, ToolResult, Zone
 from mika.kernel.frame import Frame
+from mika.kernel.language import COLON, quoted
 from mika.kernel.operate import Preview
 from mika.kernel.prompt import SectionBody
 from mika.kernel.text import clipped
+from mika.kernel.translate import localized
 from mika.ports.workshop import (
     BASE_BRANCH,
     CHECKS_FAILED,
@@ -370,7 +378,7 @@ async def pull_request_preview(args: Mapping[str, Any], ports: Mapping[str, Any]
     if isinstance(made, str):
         return Preview(PREVIEW["cannot"].format(why=made), pin_of(why=made), made)
     url, base, head = str(args.get("url") or ""), str(args.get("base") or ""), str(args.get("head") or "")
-    blocked = project_refusal(ports, pid).removeprefix("refusé : ")
+    blocked = project_refusal(ports, pid)
     if not blocked and not writes_pulls(ports, url):
         blocked = CANNOT["no_host"]
     hosted = await hosted_remote(ports, url, base) if not blocked else None
@@ -396,25 +404,25 @@ async def pull_request(args: Mapping[str, Any], context: str, ports: Mapping[str
     port, host = ports.get("workshop"), ports.get("repo_host")
     pid = effect_project(args, context)
     if port is None or pid is None:
-        return False, "atelier introuvable"
+        return False, localized("atelier introuvable")
     if why := project_refusal(ports, pid):
-        return False, why
+        return False, refused(why)
     made = await compose(args, ports)
     if isinstance(made, str):
-        return False, f"refusé : {made}"
+        return False, refused(made)
     seen = str(args.get(SEEN_KEY) or "")
     if seen and seen != made.digest:
-        return False, f"refusé : {CANNOT['changed']}"
+        return False, refused(CANNOT["changed"])
     url, base, head = str(args.get("url") or ""), str(args.get("base") or ""), str(args.get("head") or "")
     if host is None or not writes_pulls(ports, url):
-        return False, f"refusé : {CANNOT['no_host']}"
+        return False, refused(CANNOT["no_host"])
     # la branche de travail part d'abord — elle seule : ``compose`` a refusé la base
     pushed = await port.push(pid, url, head, made.span.head)
     if not pushed.ok:
         return False, describe(pushed, 3000)
     opened = await host.open_pull(url, head=head, base=base, title=made.title, body=made.body)
     if opened.error or opened.state != PULL_OPEN:
-        return False, "refusé : " + CANNOT["unopened"].format(why=opened.error or CANNOT["unsaid"])
+        return False, refused(CANNOT["unopened"].format(why=opened.error or CANNOT["unsaid"]))
     return True, OPENED.format(number=opened.number, url=opened.url)
 
 
@@ -611,7 +619,7 @@ def seen_fact(p: Project, o: Objective, seen: Pull) -> Draft[Any] | None:
     who = seen.said_by.strip()[:80]
     if who and not seen.said_role:
         who = phrase("projects.pull.run.no_role", name=who)
-    said = f"{who} : {seen.said.strip()}" if who else seen.said.strip()
+    said = f"{who}{COLON}{seen.said.strip()}" if who else seen.said.strip()
     return PULL_SEEN.draft(
         project=p.id, objective=o.id, number=seen.number, branch=o.branch, state=seen.state, changes=changes,
         review_at=seen.review_at if changes else 0,
@@ -800,14 +808,14 @@ def run_lines(o: Objective | None, placed: Mapping[str, Any], said: str, failure
         return lines
     lines.append(state_words(o) or phrase("projects.pull.run.none"))
     if said.strip() and (o.pull_state == PULL_CLOSED or o.pull_changes):
-        lines.append(f"{phrase('projects.pull.run.said')}\n« {clipped(said, SAID_SHOWN)} »")
+        lines.append(f"{phrase('projects.pull.run.said')}\n{quoted(clipped(said, SAID_SHOWN))}")
     if o.pull_state == PULL_OPEN and o.pull_conflicts:
         # l'hôte la dit impossible à fusionner : sa branche est en conflit avec la base — et la sortie existe
         lines.append(phrase("projects.pull.run.conflicts", tool=TAKE_BASE))
     if judged := checks_words(o):
         lines.append(judged)
         if failure.strip() and o.checks == CHECKS_FAILED:
-            lines.append(f"{phrase('projects.pull.run.checks_said')}\n« {failure.strip()[-CHECKS_SAID_MAX:]} »")
+            lines.append(f"{phrase('projects.pull.run.checks_said')}\n{quoted(failure.strip()[-CHECKS_SAID_MAX:])}")
     return lines
 
 

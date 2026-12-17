@@ -15,7 +15,10 @@ une règle de vie en éditant ce fichier, sans toucher au code.
   pour ce que le code choisit à l'exécution (une émotion, une raison, un ton).
 
 Le fichier se lit une fois, au premier besoin. Il est cherché à côté de la persona (``backend/persona/
-voix.yaml``), ou là où pointe ``MIKA_VOIX`` (un jumeau peut avoir sa propre voix). Un fichier illisible, une clé
+voix.yaml``), ou là où pointe ``MIKA_VOIX`` (un jumeau peut avoir sa propre voix). En anglais (``MIKA_LANGUAGE=en``,
+ADR 0381), c'est ``voix.en.yaml`` : les mêmes clés ; une phrase peut y laisser tomber un trou qui ne servait qu'à un
+accord du français, et un nombre y choisit son mot — ``{n#day|days}`` (singulier, pluriel), ``{x?dit|sinon}`` (selon
+qu'une valeur est là). Un fichier illisible, une clé
 absente, une feuille qui n'est ni un texte ni une liste de textes : refusés avec le fichier, la clé et la cause, en
 français. Changer le fichier demande un redémarrage (rien ne se recharge à chaud : ce qu'elle a dit sous une voix
 reste dit sous elle).
@@ -32,12 +35,18 @@ from types import MappingProxyType
 
 import yaml
 
+from mika.kernel.language import english, spoken_file
+from mika.kernel.translate import localized
+
 #: où il est cherché par défaut : à côté de la persona (``src/mika/vocab/phrasebook.py`` → ``backend/persona``)
 DEFAULT_FILE = Path(__file__).resolve().parents[3] / "persona" / "voix.yaml"
 #: une autre voix (un autre fichier) : ``MIKA_VOIX=/chemin/voix.yaml``
 ENV = "MIKA_VOIX"
 #: un trou dans une phrase : ``{name}``, ``{tone}`` (minuscules, chiffres, soulignés)
-HOLE = re.compile(r"\{([a-z_][a-z0-9_]*)\}")
+#: ``{n#day|days}`` (un mot selon le nombre) et ``{x?dit|sinon}`` (selon qu'une valeur est là)
+HOLE = re.compile(r"\{([a-z_][a-z0-9_]*)(?:([#?])([^|{}]*)\|([^{}]*))?\}")
+#: un nombre qui se dit au singulier
+ONE = frozenset({"1", "un", "une", "one"})
 _KEY = re.compile(r"^[a-z0-9_]+$")
 
 Leaf = str | tuple[str, ...]
@@ -49,7 +58,7 @@ class VoiceError(RuntimeError):
 
 def voice_file() -> Path:
     env = os.environ.get(ENV, "").strip()
-    return Path(env).expanduser() if env else DEFAULT_FILE
+    return Path(env).expanduser() if env else spoken_file(DEFAULT_FILE)
 
 
 def _flatten(node: object, prefix: str, out: dict[str, Leaf], source: Path) -> None:
@@ -71,7 +80,7 @@ def _flatten(node: object, prefix: str, out: dict[str, Leaf], source: Path) -> N
         _flatten(value, f"{prefix}.{key}" if prefix else key, out, source)
 
 
-def _read(path: Path) -> dict[str, Leaf]:
+def read_file(path: Path) -> dict[str, Leaf]:
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
@@ -88,7 +97,7 @@ def _read(path: Path) -> dict[str, Leaf]:
 
 @lru_cache(maxsize=4)
 def _catalog(path: Path) -> Mapping[str, Leaf]:
-    return MappingProxyType(_read(path))
+    return MappingProxyType(read_file(path))
 
 
 def catalog() -> Mapping[str, Leaf]:
@@ -111,20 +120,34 @@ def _leaf(key: str) -> Leaf:
 
 def holes(text: str) -> frozenset[str]:
     """Les trous d'une phrase."""
-    return frozenset(HOLE.findall(text))
+    return frozenset(m.group(1) for m in HOLE.finditer(text))
 
 
 def fill(key: str, text: str, fields: Mapping[str, object]) -> str:
-    """Remplir les trous de ``text`` : exactement ceux qu'il a, ni plus ni moins."""
+    """Remplir les trous de ``text`` : exactement ceux qu'il a, ni plus ni moins. Une autre langue que celle du code
+    peut en laisser tomber (un accord qu'elle n'a pas), jamais en inventer."""
     wanted = holes(text)
     given = frozenset(fields)
-    if wanted != given:
+    if wanted - given or (given != wanted and not english()):
         missing = ", ".join(sorted(wanted - given)) or "—"
         extra = ", ".join(sorted(given - wanted)) or "—"
         raise VoiceError(f"{voice_file()} : la phrase « {key} » a les trous {sorted(wanted)} ; le code donne "
                          f"{sorted(given)} (manquants : {missing} ; en trop : {extra})")
     # en une passe : une valeur qui contient elle-même « {trou} » (un objet de mail, du code) reste telle quelle
-    return HOLE.sub(lambda m: str(fields[m.group(1)]), text)
+    return HOLE.sub(lambda m: _said(m, _value(fields[m.group(1)])), text)
+
+
+def _value(value: object) -> str:
+    """Une valeur en texte ; une erreur (``phrase("…", error=exc)``) porte une phrase du code, dans la langue voulue."""
+    return localized(str(value)) if isinstance(value, BaseException) else str(value)
+
+
+def _said(hole: re.Match[str], value: str) -> str:
+    """Ce qu'un trou devient : sa valeur, ou le mot qu'elle choisit."""
+    choice = hole.group(2)
+    if choice is None:
+        return value
+    return hole.group(3) if (value.strip() in ONE if choice == "#" else value) else hole.group(4)
 
 
 def phrase(key: str, /, **fields: object) -> str:

@@ -47,13 +47,16 @@ from mika.adapters.maps.config import ReviewsConfig, reviews_key
 from mika.adapters.maps.pace import client
 from mika.adapters.maps.quota import Limiter, Limits, QuotaExceeded, note_sent
 from mika.adapters.maps.tiles import read_capped
+from mika.adapters.maps.words import worded
+from mika.kernel.language import configured, either
+from mika.kernel.translate import localized
 from mika.ports.maps import MapsUnavailable, Review
 from mika.ports.preprocess import visible
 
 log = logging.getLogger("mika.maps.google")
 
 API_URL = "https://places.googleapis.com/v1"
-LANGUAGE = "fr"
+LANGUAGE = configured()
 #: Google remet ses quotas offerts à zéro le premier du mois, à minuit, heure du Pacifique
 GOOGLE_MONTH = ZoneInfo("America/Los_Angeles")
 
@@ -170,8 +173,8 @@ class Sku:
         return max(0, used - self.free) * self.price / 1000
 
 
-NEARBY = Sku("google-recherches", "Nearby Search Enterprise", "recherches à proximité", "recherches", 1000, 35.0)
-DETAILS = Sku("google-fiches", "Place Details Enterprise + Atmosphere", "fiches avec avis", "fiches", 1000, 25.0)
+NEARBY = Sku("google-recherches", "Nearby Search Enterprise", localized("recherches à proximité"), "recherches", 1000, 35.0)
+DETAILS = Sku("google-fiches", "Place Details Enterprise + Atmosphere", localized("fiches avec avis"), "fiches", 1000, 25.0)
 PHOTO = Sku("google-photos", "Place Details Photos", "photos", "photos", 1000, 7.0)
 SKUS = (NEARBY, DETAILS, PHOTO)
 #: quand on a vérifié les prix et les quotas offerts sur la grille de Google
@@ -394,6 +397,8 @@ PRICE = {"PRICE_LEVEL_INEXPENSIVE": "€", "PRICE_LEVEL_MODERATE": "€€", "PR
 OPERATIONAL, CLOSED_TEMPORARILY, CLOSED_PERMANENTLY = "OPERATIONAL", "CLOSED_TEMPORARILY", "CLOSED_PERMANENTLY"
 NAME_MAX, TEXT_MAX, AUTHOR_MAX, SUMMARY_MAX = 200, 4000, 80, 400
 REVIEWS_MAX, PHOTOS_MAX = 5, 10
+#: d'où vient ce qu'on en dit
+BY_GOOGLE = either("(selon Google)", "(according to Google)")
 #: ce que dit la fiche (Atmosphere), sous le libellé de la fiche d'OpenStreetMap, et ses mots pour oui et non
 ATTRIBUTE_FR = {"outdoorSeating": ("Terrasse", "oui", "non"), "servesVegetarianFood": ("Végétarien", "oui", "non"),
                 "takeout": ("À emporter", "oui", "non"), "delivery": ("Livraison", "oui", "non"),
@@ -500,7 +505,7 @@ def price_range(value: object) -> str:
         return ""
     if high is not None and high > low:
         return f"{low}–{high} {sign}"
-    return f"{low} {sign} et plus" if high is None else f"{low} {sign}"
+    return f"{low} {sign} {either('et plus', 'and up')}" if high is None else f"{low} {sign}"
 
 
 def read_photos(value: object) -> tuple[SpotPhoto, ...]:
@@ -585,7 +590,7 @@ def attribute_facts(attributes: Sequence[Sequence[object]]) -> tuple[tuple[str, 
     citée : (« Terrasse », « oui (selon Google) »)."""
     out = []
     for field, value in attributes:
-        said = ATTRIBUTE_FR.get(str(field))
-        if said is not None and isinstance(value, bool):
-            out.append((said[0], f"{said[1] if value else said[2]} (selon Google)"))
+        known = ATTRIBUTE_FR.get(str(field))
+        if known is not None and isinstance(value, bool):
+            out.append((worded(known[0]), f"{worded(known[1] if value else known[2])} {BY_GOOGLE}"))
     return tuple(out)

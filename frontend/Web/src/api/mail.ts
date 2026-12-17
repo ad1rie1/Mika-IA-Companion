@@ -250,6 +250,8 @@ export interface PrefillReply extends Done {
   draft: string;
   /** Elle s'y met tout de suite (ADR 0306). */
   asked: boolean;
+  /** Elle y travaillait déjà : `message` le dit. */
+  already?: boolean;
 }
 
 export interface Outgoing {

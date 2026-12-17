@@ -58,6 +58,7 @@ from mika.kernel.inspect import (
     plural,
 )
 from mika.kernel.operate import Done, Refused
+from mika.kernel.translate import localized
 from mika.plugins.contacts import CONTACTS, ContactsState, params
 from mika.ports.contacts import (
     APART,
@@ -215,9 +216,9 @@ def accounts_of(ctx: Any) -> dict[tuple[str, str], str]:
 def account_name(ctx: Any, source: str, account: str, frame: Frame | None = None) -> str:
     """Un compte, nommé comme ses réglages le nomment (« Teams · Équipe », « Courrier · Atelier ») ; le téléphone de
     quelqu'un (« Téléphone · adrien »), ce que quelqu'un lui a raconté (« Racontée · adrien », « Racontée · elle-même »)."""
-    word = SOURCE_WORDS.get(source, source)
+    word = localized(SOURCE_WORDS.get(source, source))
     if source in (PHONE_SOURCE, TOLD):
-        who = "elle-même" if account == SELF else name_of(frame, account) if frame is not None else account
+        who = localized("elle-même") if account == SELF else name_of(frame, account) if frame is not None else account
         return f"{word} · {who}"
     port = ctx.ports.get("teams" if source == TEAMS else "mail" if source == MAIL else "")
     found = port.account(account) if port is not None else None

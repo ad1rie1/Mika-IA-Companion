@@ -60,6 +60,8 @@ from dataclasses import dataclass, field
 from typing import Protocol
 from urllib.parse import urlsplit
 
+from mika.kernel.language import either
+from mika.kernel.translate import localized
 from mika.vocab.textedit import Edit
 
 
@@ -107,9 +109,9 @@ class RunResult:
 
     def summary(self) -> str:
         if self.refused:
-            return f"refusé : {self.refused}"
+            return either("refusé : ", "refused: ") + localized(self.refused)
         if self.timed_out:
-            return f"{' '.join(self.argv)} — délai dépassé ({self.duration_ms} ms)"
+            return f"{' '.join(self.argv)} — {either('délai dépassé', 'timed out')} ({self.duration_ms} ms)"
         return f"{' '.join(self.argv)} — code {self.returncode} ({self.duration_ms} ms)"
 
 
@@ -130,8 +132,10 @@ class Found:
 
 
 #: ce qu'on dit d'une sortie coupée : comment la lire en entier
-CUT_HINT = ("(Sortie coupée. Pour la lire en entier, écris-la dans un fichier de l'atelier — "
-            "[\"sh\", \"-c\", \"ta commande > sortie.txt 2>&1\"] — puis lis ce fichier.)")
+CUT_HINT = either("(Sortie coupée. Pour la lire en entier, écris-la dans un fichier de l'atelier — "
+                  "[\"sh\", \"-c\", \"ta commande > sortie.txt 2>&1\"] — puis lis ce fichier.)",
+                  "(Output cut. To read all of it, write it to a file in the workshop — "
+                  "[\"sh\", \"-c\", \"your command > output.txt 2>&1\"] — then read that file.)")
 
 
 def kept(text: str, limit: int) -> tuple[str, bool]:
@@ -142,21 +146,22 @@ def kept(text: str, limit: int) -> tuple[str, bool]:
         return text, False
     head = limit // 3
     tail = limit - head
-    return f"{text[:head]}\n[… {len(text) - limit} caractères coupés ici …]\n{text[-tail:]}", True
+    cut = len(text) - limit
+    return f"{text[:head]}\n[… {cut} {either('caractères coupés ici', 'characters cut here')} …]\n{text[-tail:]}", True
 
 
 def describe(r: RunResult, limit: int = 6000) -> str:
     """Ce qu'une commande a donné, racontable au modèle ; une sortie coupée (ici, ou déjà par l'atelier) le dit, et
     dit comment la lire en entier."""
     if r.refused:
-        return f"Refusé : {r.refused}"
+        return either("Refusé : ", "Refused: ") + localized(r.refused)
     parts = [r.summary(), *r.notes]
     cut = r.truncated
-    for label, text in (("sortie", r.stdout), ("erreurs", r.stderr)):
+    for label, text in ((either("sortie", "output"), r.stdout), (either("erreurs", "errors"), r.stderr)):
         if text.strip():
             shown, clipped = kept(text, limit)
             cut |= clipped
-            parts.append(f"{label} :\n{shown}")
+            parts.append(f"{label}{either(' ', '')}:\n{shown}")
     if cut:
         parts.append(CUT_HINT)
     return "\n".join(parts)
@@ -167,7 +172,7 @@ EXITED, TIMED_OUT, REFUSED = "code", "timeout", "refused"
 #: ce que l'atelier dit d'une commande finie (``RunResult.summary``) : « … — code 0 (12 ms) »
 _CODE = re.compile(r"— code (-?\d+) \(\d+ ms\)")
 #: là où commence ce que la commande a écrit (``describe``)
-_WRITTEN = re.compile(r"\n(?:sortie|erreurs) :\n")
+_WRITTEN = re.compile(r"\n(?:(?:sortie|erreurs) |output|errors):\n")
 
 
 def run_status(text: str) -> tuple[str, int | None]:
@@ -176,15 +181,15 @@ def run_status(text: str) -> tuple[str, int | None]:
     pour « délai dépassé », sinon ``(REFUSED, None)`` pour un texte qui commence par « refusé » ou « Refusé » (le
     refus de ``summary``, de ``describe``, et ceux qu'une capacité écrit elle-même) ; ``("", None)`` pour un autre
     texte. Seule compte la tête, avant ce que la commande a écrit (« sortie : », « erreurs : ») : une sortie ne
-    contrefait pas le code. Une commande peut tenir sur plusieurs lignes. Les textes déjà gardés au journal se
+    contrefait pas le code. Les deux langues se relisent (le journal a pu être écrit dans l'autre). Une commande peut tenir sur plusieurs lignes. Les textes déjà gardés au journal se
     relisent ainsi : changer ce que ``summary`` écrit, c'est changer ce qu'on lit ici."""
     head = _WRITTEN.split(text, maxsplit=1)[0]
     codes = _CODE.findall(head)
     if codes:
         return EXITED, int(codes[-1])
-    if "délai dépassé" in head:
+    if "délai dépassé" in head or "— timed out" in head:
         return TIMED_OUT, None
-    if head.startswith(("Refusé", "refusé")):
+    if head.startswith(("Refusé", "refusé", "Refused", "refused")):
         return REFUSED, None
     return "", None
 
@@ -197,7 +202,7 @@ def argv_lines(argv: Sequence[str]) -> str:
     for i, a in enumerate(str(x) for x in argv):
         plain = a and a.isprintable() and not any(ch.isspace() for ch in a)
         out.append(f"{i:>2}. {a if plain else repr(a)}")
-    return "\n".join(out) or "(commande vide)"
+    return "\n".join(out) or either("(commande vide)", "(empty command)")
 
 
 @dataclass(frozen=True, slots=True)

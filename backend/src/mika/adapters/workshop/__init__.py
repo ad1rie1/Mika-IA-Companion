@@ -110,8 +110,10 @@ from urllib.parse import urlsplit
 
 from mika.adapters import cage
 from mika.contracts.self_ import DEFAULT_NAME
-from mika.kernel.inspect import size_fr
+from mika.kernel.figures import size_text
+from mika.kernel.language import either
 from mika.kernel.text import fold
+from mika.kernel.translate import localized
 from mika.ports.workshop import (
     BASE_BRANCH,
     BRANCH_NAME,
@@ -212,7 +214,8 @@ _CONFLICT_MARK = re.compile(rb"^(?:<<<<<<<|>>>>>>>) ", re.MULTILINE)
 _MARKS_READ = 4 << 20
 #: l'arbre vide de git (le diff « depuis le début du dépôt »), et ce qui dit qu'un diff trop long a été coupé
 _EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-_PATCH_CUT = "\n[… le diff est plus long : la suite se lit fichier par fichier …]"
+_PATCH_CUT = either("\n[… le diff est plus long : la suite se lit fichier par fichier …]",
+                    "\n[… the diff is longer: read the rest file by file …]")
 #: ce que git dit d'un enregistrement (``--shortstat``)
 _STAT = re.compile(r"(\d+) files? changed(?:, (\d+) insertions?\(\+\))?(?:, (\d+) deletions?\(-\))?")
 REMOTE_TIMEOUT_S = 180.0
@@ -278,7 +281,9 @@ def _clip(text: str, limit: int) -> tuple[str, bool]:
     if len(text) <= limit:
         return text, False
     half = limit // 2
-    return text[:half] + f"\n\n[… {len(text) - limit} caractères coupés …]\n\n" + text[-half:], True
+    gone = len(text) - limit
+    cut = either(f"[… {gone} caractères coupés …]", f"[… {gone} characters cut …]")
+    return f"{text[:half]}\n\n{cut}\n\n{text[-half:]}", True
 
 
 def _opened_up(top: Path) -> None:
@@ -326,7 +331,8 @@ def _killpg(proc: subprocess.Popen[bytes]) -> None:
 
 def _entry(rel: str, st: os.stat_result) -> str:
     """Une ligne de l'arbre : un lien (même cassé) se dit lien, sans être suivi."""
-    return f"{rel} (lien)" if stat.S_ISLNK(st.st_mode) else f"{rel} ({st.st_size} o)"
+    return f"{rel} ({either('lien', 'link')})" if stat.S_ISLNK(st.st_mode) else \
+        f"{rel} ({st.st_size} {either('o', 'bytes')})"
 
 
 class _Job:
@@ -461,7 +467,7 @@ class BwrapWorkshop:
         size = self._sizes.get(project, 0)
         if size <= self.limits.workshop_bytes:
             return ""
-        return (f"{self.place} pèse {size_fr(size)} (au plus {size_fr(self.limits.workshop_bytes)}) : fais de la place "
+        return localized(f"{self.place} pèse {size_text(size)} (au plus {size_text(self.limits.workshop_bytes)}) : fais de la place "
                 "(rm …) avant d'écrire ou de lancer autre chose")
 
     def _grew(self, project: int, n: int) -> None:
@@ -531,8 +537,8 @@ class BwrapWorkshop:
         shown = view_entry if prefix else str
         out = [shown(_entry(prefix + rel, st)) for _, rel, st in rows[: self.max_tree]]
         if len(rows) > self.max_tree:
-            out.append(f"[… liste coupée à {self.max_tree} entrées sur {len(rows)} : liste un dossier pour voir le "
-                       "reste …]")
+            out.append(localized(f"[… liste coupée à {self.max_tree} entrées sur {len(rows)} : liste un dossier pour "
+                                 "voir le reste …]"))
         return out
 
     def _walk(self, base: Path, start: Path) -> list[tuple[int, str, os.stat_result]]:
@@ -575,7 +581,7 @@ class BwrapWorkshop:
         with target.open("rb") as f:
             raw = f.read(self.max_file + 1)
         text = raw[: self.max_file].decode("utf-8", errors="replace")
-        return text + ("\n\n[… fichier tronqué …]" if len(raw) > self.max_file else "")
+        return text + (either("\n\n[… fichier tronqué …]", "\n\n[… file cut short …]") if len(raw) > self.max_file else "")
 
     async def write(self, project: int, path: str, content: str) -> str:
         target = self.path(project, path, write=True)
@@ -865,9 +871,9 @@ class BwrapWorkshop:
             cut |= clipped or len(buf) > cap
         notes: tuple[str, ...] = ()
         if overflow:
-            notes = (f"Programme arrêté : sa sortie dépassait {size_fr(self.limits.output_bytes)}.",)
+            notes = (localized(f"Programme arrêté : sa sortie dépassait {size_text(self.limits.output_bytes)}."),)
         elif job.cancelled:
-            notes = ("Programme arrêté : l'exécution qui l'avait lancé a été interrompue.",)
+            notes = (localized("Programme arrêté : l'exécution qui l'avait lancé a été interrompue."),)
         return RunResult(argv, proc.returncode, texts[0], texts[1], duration, timed_out, cut, notes=notes)
 
     def _collect(self, proc: subprocess.Popen[bytes], limit: float, job: _Job, keep: int
@@ -976,10 +982,10 @@ class BwrapWorkshop:
         new = [n for n in new if not rel or n == rel or n.startswith(rel.rstrip("/") + "/")]
         text = r.stdout if r.ok else ""
         if r.ok and r.truncated:
-            text += f"\n[… le diff est plus long : relis-le dossier par dossier ou fichier par fichier ({self.tools}diff " \
-                    "avec path) …]"
+            text += "\n" + localized("[… le diff est plus long : relis-le dossier par dossier ou fichier par fichier "
+                                     f"({self.tools}diff avec path) …]")
         if new:
-            text += ("\n" if text else "") + "Fichiers nouveaux, pas encore enregistrés :\n" + \
+            text += ("\n" if text else "") + localized("Fichiers nouveaux, pas encore enregistrés :") + "\n" + \
                 "\n".join(f"+ {n}" for n in new[:200])
         return text
 
@@ -1239,7 +1245,7 @@ class BwrapWorkshop:
         if not r.ok:
             return ""
         text = r.stdout
-        return text if len(text) <= SHOW_MAX_CHARS else text[:SHOW_MAX_CHARS] + "\n[… coupé …]"
+        return text if len(text) <= SHOW_MAX_CHARS else text[:SHOW_MAX_CHARS] + either("\n[… coupé …]", "\n[… cut …]")
 
     # ── le dépôt lu à une référence (ADR 0288) ──
     @staticmethod
@@ -1528,9 +1534,9 @@ class BwrapWorkshop:
         distant avec une configuration qu'on n'a pas posée."""
         r = await self._git(project, "config", "--local", "--name-only", "--list")
         if not r.ok:
-            return "configuration locale illisible"
+            return localized("configuration locale illisible")
         odd = sorted({k for k in r.stdout.split() if k and k.lower() not in _LOCAL_KEYS})
-        return f"configuration locale inattendue : {', '.join(odd[:5])}" if odd else ""
+        return localized(f"configuration locale inattendue : {', '.join(odd[:5])}") if odd else ""
 
     async def push(self, project: int, url: str, branch: str, sha: str = "") -> RunResult:
         try:
@@ -1626,7 +1632,7 @@ class BwrapWorkshop:
         if not got:
             return RunResult(argv, None, refused="ce qui a été récupéré ne se lit pas")
         if base == got:
-            return RunResult(argv, 0, stdout=f"« {BASE_BRANCH} » est déjà à jour.\n")
+            return RunResult(argv, 0, stdout=localized(f"« {BASE_BRANCH} » est déjà à jour.") + "\n")
         if base and not (await self._git(project, "merge-base", "--is-ancestor", base, got)).ok:
             # une base qui n'a encore rien à elle (l'amorce seule) prend l'histoire du dépôt distant, comme un
             # atelier vierge resté sur sa base (ADR 0277) : la première exécution a pu partir avant toute
@@ -1636,10 +1642,12 @@ class BwrapWorkshop:
                  "ligne droite)")
             self._exclude(self.folder(project))
             return RunResult(argv, None, refused=why) if why else \
-                RunResult(argv, 0, stdout=f"« {BASE_BRANCH} » prend l'histoire du dépôt distant ({got[:12]}).\n")
+                RunResult(argv, 0, stdout=localized(
+                    f"« {BASE_BRANCH} » prend l'histoire du dépôt distant ({got[:12]}).") + "\n")
         r = await self._git(project, "update-ref", f"refs/heads/{BASE_BRANCH}", got, *([base] if base else []))
         self._exclude(self.folder(project))
-        return replace(r, argv=argv, stdout=f"« {BASE_BRANCH} » avance jusqu'à {got[:12]}.\n" if r.ok else r.stdout)
+        moved = localized(f"« {BASE_BRANCH} » avance jusqu'à {got[:12]}.") + "\n"
+        return replace(r, argv=argv, stdout=moved if r.ok else r.stdout)
 
     async def _bare_base(self, project: int, base: str) -> bool:
         """La base n'a-t-elle encore rien à elle : un seul commit, celui de l'amorce ?"""
@@ -1654,7 +1662,7 @@ class BwrapWorkshop:
         avance sans écraser un fichier non enregistré. Aucune fusion : chaque enregistrement garde un seul parent."""
         listed = await self._git(project, "for-each-ref", "--format=%(refname:short)", "refs/heads/", clip=False)
         if not listed.ok:
-            return "les branches de l'atelier ne se lisent pas : rien n'est récupéré"
+            return localized("les branches de l'atelier ne se lisent pas : rien n'est récupéré")
         moves: list[tuple[str, str, str]] = []
         for name in listed.stdout.split():
             tip = await self._ref(project, f"refs/heads/{name}") if name != BASE_BRANCH and BRANCH_NAME.match(name) else ""
@@ -1662,7 +1670,7 @@ class BwrapWorkshop:
                 continue
             chain = await self._git(project, "rev-list", "--reverse", "--first-parent", f"{old}..{tip}", clip=False)
             if not chain.ok:
-                return f"le travail de « {name} » ne se lit pas : rien n'est récupéré"
+                return localized(f"le travail de « {name} » ne se lit pas : rien n'est récupéré")
             at = new
             for commit in chain.stdout.split():
                 merged = await self._git(project, "merge-tree", "--write-tree", f"--merge-base={commit}^", at, commit)
@@ -1671,7 +1679,7 @@ class BwrapWorkshop:
                 made = await self._git(project, "commit-tree", tree, "-p", at, "-m", said.stdout.strip() or "travail") \
                     if merged.ok and _FULL_SHA.match(tree) else None
                 if made is None or not made.ok or not _FULL_SHA.match(made.stdout.strip()):
-                    return (f"le travail déjà enregistré sur « {name} » ne se rejoue pas sur l'histoire du dépôt "
+                    return localized(f"le travail déjà enregistré sur « {name} » ne se rejoue pas sur l'histoire du dépôt "
                             "distant (les mêmes fichiers des deux côtés) : rien n'est récupéré")
                 at = made.stdout.strip()
             moves.append((name, tip, at))
@@ -1681,13 +1689,13 @@ class BwrapWorkshop:
             # la seule étape qui peut se refuser (un fichier non enregistré que le distant porte aussi) : d'abord
             kept = await self._git(project, "reset", "-q", "--keep", here[2])
             if not kept.ok:
-                return (f"un fichier non enregistré de « {current} » existe aussi dans le dépôt distant : rien "
+                return localized(f"un fichier non enregistré de « {current} » existe aussi dans le dépôt distant : rien "
                         "n'est récupéré")
         for name, tip, at in moves:
             if name != current:
                 await self._git(project, "update-ref", f"refs/heads/{name}", at, tip)
         moved = await self._git(project, "update-ref", f"refs/heads/{BASE_BRANCH}", new, old)
-        return "" if moved.ok else f"« {BASE_BRANCH} » n'a pas pu prendre l'histoire du dépôt distant"
+        return "" if moved.ok else localized(f"« {BASE_BRANCH} » n'a pas pu prendre l'histoire du dépôt distant")
 
     # ── les vues des ateliers lus (ADR 0260) ──
     def _views_of(self, reader: int) -> Path:
@@ -1851,8 +1859,9 @@ class BwrapWorkshop:
                 continue
             at = self._mount_point(root, target)
             if at is None:
-                notes.append(f"La vue {view_place(target)}/ n'est pas montée pour ce programme : « {VIEWS_DIR} » ou "
-                             f"« {view_place(target)} » n'est pas un dossier de cet atelier.")
+                notes.append(localized(
+                    f"La vue {view_place(target)}/ n'est pas montée pour ce programme : « {VIEWS_DIR} » ou "
+                    f"« {view_place(target)} » n'est pas un dossier de cet atelier."))
                 continue
             mounted.append((self._view_home(reader, target) / view.sha, at))
         return mounted, tuple(notes)

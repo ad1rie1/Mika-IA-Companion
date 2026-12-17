@@ -384,7 +384,7 @@ class PersonaSimLLM:
             return self._call(req, ("report_step", {"verdict": "blocked",
                                                    "summary": "Je n'y arrive pas : il me manque quelque chose."}))
         offered = {t.name for t in req.tools}
-        if title.startswith(("En savoir plus", "Fouiller")) and "rss_read" in offered:
+        if title.startswith(("En savoir plus", "Fouiller", "Find out more", "Dig around")) and "rss_read" in offered:
             # ce qui l'a fait naître (un titre d'article) est cité à part, jamais dans le but
             return self._read_up(req, f"{title} {_section(req, ORIGIN_SECTION)}", results)
         if done == 0:

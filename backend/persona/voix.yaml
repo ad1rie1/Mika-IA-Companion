@@ -33,6 +33,9 @@
 #   Une phrase peut servir à plusieurs endroits (« quelqu'un », « cette personne », les durées) : elle n'est écrite
 #   qu'une fois, là où son commentaire dit tous ses usages.
 #
+# Son anglais (MIKA_LANGUAGE=en) est dans persona/voix.en.yaml, sous les mêmes clés : une phrase ajoutée, retirée ou
+# changée ici l'est aussi là-bas (ADR 0381).
+#
 # Ce qui n'y est PAS : la console de l'opératrice (fiches, actions, aides des réglages), la ligne de commande, les
 # journaux techniques — rien de tout cela n'est lu par le modèle ni dit par elle. Y vivent pourtant des phrases
 # écrites pour une personne, comme l'aperçu de ce qu'elle propose (sur une carte d'accord, dans la console) ou le

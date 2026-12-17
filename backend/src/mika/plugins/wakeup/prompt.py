@@ -30,6 +30,7 @@ from mika.kernel.builtin import LEASE
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard, floor
+from mika.kernel.language import quoted
 from mika.kernel.prompt import SectionBody
 from mika.kernel.state import FrozenDict
 from mika.plugins.wakeup import (
@@ -133,9 +134,9 @@ def reader(frame: Frame, call: Call) -> str:
         return ""
     if call.notify == c.OWNERS:
         names = [n for n in (frame.get(identity_c.IDENTITY(o)).name for o in frame.get(identity_c.OWNERS)) if n]
-        return f"« {inert(names[0], 60)} »" if len(names) == 1 else phrase("wakeup.reader.owners")
+        return quoted(inert(names[0], 60)) if len(names) == 1 else phrase("wakeup.reader.owners")
     name = frame.get(identity_c.IDENTITY(call.notify)).name
-    return f"« {inert(name, 60)} »" if name else phrase("wakeup.reader.someone")
+    return quoted(inert(name, 60)) if name else phrase("wakeup.reader.someone")
 
 
 def _cut(text: str, limit: int) -> str:

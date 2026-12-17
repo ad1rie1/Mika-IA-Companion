@@ -91,6 +91,7 @@ from mika.kernel.events import Content
 from mika.kernel.faculty import CatchUp
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard
+from mika.kernel.language import english
 from mika.ports.sql import alias_of
 from mika.vocab import affect as A
 from mika.vocab.interests import EXPLORE_WEIGHT, LIVED, InterestView, subject_of
@@ -123,7 +124,10 @@ TALK_MIN_WORDS = 6
 RECOMMENDS = re.compile(
     r"\b(?:tu devrais|il faut que tu|faut que tu|faut absolument que tu)\s+(?:absolument\s+)?(?:écouter|regarder|"
     r"lire|essayer|tester|jouer|voir|découvrir|écoutes|regardes|lises|essaies|testes|joues|voies|découvres)\b|"
-    r"\bje te (?:conseille|recommande)\b", re.IGNORECASE)
+    r"\bje te (?:conseille|recommande)\b|"
+    r"\b(?:you should|you(?:['’]ve| have)? (?:really )?(?:got to|gotta|have to|must)|you need to)\s+(?:really\s+|definitely\s+)?"
+    r"(?:listen|watch|read|try|play|see|check|discover)\b|\bi(?:['’]d)? (?:really |highly )?recommend\b",
+    re.IGNORECASE)
 _TALK_WORD = re.compile(r"[\wÀ-ÿ']+")
 #: ce qu'une exploration peut garder de sa source : la lecture (ses flux, la caméra), et la Forge pour réparer
 #: une app (son écriture a son propre sas : une app qui a des secrets ou une promotion ne change qu'avec l'accord
@@ -540,7 +544,9 @@ _VOWELS = "aeiouàâäéèêëîïôöùûüœæ"
 
 def of_words(words: str) -> str:
     """« de » devant un sujet, à la française : « du gaming », « de la cuisine », « des jeux rétro », « de l'art »,
-    « d'Outer Wilds », « de Zelda »."""
+    « d'Outer Wilds », « de Zelda » — en anglais, le sujet seul (la phrase qui le reçoit dit le reste)."""
+    if english():
+        return words
     head, _, rest = words.partition(" ")
     low = head.lower()
     if low == "le" and rest:
@@ -558,7 +564,7 @@ def lowered(words: str) -> str:
     """« Les jeux rétro » au milieu d'une phrase : « les jeux rétro » (un nom propre garde sa majuscule)."""
     if len(words) > 1 and words[0].isupper() and words[1:2].islower():
         first = words.split(" ", 1)[0]
-        if first.lower() in ("le", "la", "les", "l'", "un", "une", "des", "du", "de"):
+        if first.lower() in ("le", "la", "les", "l'", "un", "une", "des", "du", "de", "the", "a", "an", "some"):
             return words[0].lower() + words[1:]
     return words
 

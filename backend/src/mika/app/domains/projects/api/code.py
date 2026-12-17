@@ -93,6 +93,7 @@ from mika.faculties.projects.issues import issue_ticket as _issue_ticket
 from mika.faculties.projects.pulls import READY, pull_order
 from mika.faculties.projects.pulls import pull_stage as _pull_state
 from mika.faculties.projects.pulls import pulled as _pulled
+from mika.kernel.words import words
 from mika.ports.workshop import (
     BASE_BRANCH,
     CHECKS_FAILED,
@@ -239,7 +240,7 @@ def _merge_json(sc: Scene, r: Reach, o: Objective) -> dict[str, Any]:
     refused = REFUSED_WORDS.get(o.merge_refused, "") if o.merge_refused else ""
     asked = o.pull_state == PULL_OPEN and merge.merging(o)
     return {"can": not why, "why": why, "asked": asked, "asked_at": millis(o.merge_asked_at),
-            "asked_by": by if o.merge_asked_at or o.merge_answered_at else "", "refused": refused,
+            "asked_by": by if o.merge_asked_at or o.merge_answered_at else "", "refused": words(refused),
             "refused_at": millis(o.merge_answered_at) if refused else 0}
 
 

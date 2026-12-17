@@ -36,6 +36,7 @@ MARKING = 0.9
 #: ce qu'il raconte — sa réponse qui les reprend n'a pas pour autant raconté l'histoire (ADR 0092)
 FRAMING = frozenset("""
 quelqu un que je connais une personne connaissance proche amie ami entourage aime bien vient venir viens
+someone somebody know person friend close acquaintance around fond just recently
 """.split())
 
 
@@ -91,11 +92,18 @@ VEILED_MAX = 240
 
 #: un moment qui situerait le récit sans nom : une année, un mois (« le 10 octobre », « en janvier »), un jour de la
 #: semaine — une durée (« six semaines »), non
-_WHEN = re.compile(r"\b(?:19|20)\d{2}\b|\b(?:" + "|".join(wfold(m) for m in (*MONTHS_FR, *DAYS_FR)) + r")\b")
+#: … « may » et « march » n'en sont pas (« he may come ») : en anglais, un mois ne compte que daté ou après « in »
+_AMBIGUOUS = frozenset({"may", "march"})
+_WHEN = re.compile(r"\b(?:19|20)\d{2}\b|\b(?:"
+                   + "|".join(m for m in map(wfold, (*MONTHS_FR, *DAYS_FR)) if m not in _AMBIGUOUS) + r")\b"
+                   r"|\b(?:in|last|next|since|early|late|mid|\d{1,2}(?:st|nd|rd|th)?(?: of)?) (?:may|march)\b"
+                   r"|\b(?:may|march) \d{1,2}\b")
 #: un mot (lettres, apostrophes et traits d'union compris : « l'Italie », « Saint-Malo »)
 _TOKEN = re.compile(r"[^\W\d_][\w'’-]*")
 #: ce qui précède un début de phrase : la majuscule y est la règle, pas un nom
 _OPENS = re.compile(r"(?:^|[.!?…:;«\"“(]\s*)$")
+#: « I », « I’m », « I’ve » : la majuscule d'un pronom anglais ne dit pas un nom
+_PRONOUN = re.compile(r"I(?:['’](?:m|d|ll|ve))?")
 
 
 def capitalized(text: str) -> tuple[set[str], set[str]]:
@@ -105,7 +113,7 @@ def capitalized(text: str) -> tuple[set[str], set[str]]:
     opening: set[str] = set()
     for m in _TOKEN.finditer(text or ""):
         word = m.group(0)
-        if any(ch.isupper() for ch in word):
+        if any(ch.isupper() for ch in word) and not _PRONOUN.fullmatch(word):
             (opening if _OPENS.search(text[:m.start()]) else inside).add(wfold(word))
     return inside, opening
 

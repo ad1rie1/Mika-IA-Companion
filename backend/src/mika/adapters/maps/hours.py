@@ -1,7 +1,7 @@
 """Les horaires d'OpenStreetMap (la clé ``opening_hours``, ADR 0244) : un analyseur pur du sous-ensemble courant, qui
 dit à un instant donné, à l'heure de Paris, si le lieu est ouvert, fermé, ou si on ne sait pas — en une phrase
 (« Ouvert · ferme à 22:30 », « Ouvre à 19:00 », « Fermé · ouvre demain 08:00 ») — et la semaine en français
-(« mar.–sam. 12:00–14:00, 19:00–22:30 · lun. fermé »).
+(« mar.–sam. 12:00–14:00, 19:00–22:30 · lun. fermé ») ; ou en anglais (ADR 0381 : « Open · closes at 22:30 »).
 
 **Ce qu'il comprend** : des règles séparées par ``;`` (la dernière qui vaut pour un jour le décide ; une règle
 ajoutée après une virgule, ``Mo-Fr 08:00-12:00, Sa 09:00-12:00``, s'y ajoute), chacune faite de dates (``Jun-Sep``,
@@ -21,6 +21,8 @@ from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
 from zoneinfo import ZoneInfo
 
+from mika.kernel.language import either
+
 PARIS = ZoneInfo("Europe/Paris")
 OPEN, CLOSED, UNKNOWN = "open", "closed", "unknown"
 #: un texte plus long ne se lit pas (la clé d'OpenStreetMap est bornée à 255 caractères)
@@ -28,8 +30,11 @@ RAW_MAX = 255
 DAY = 1440
 WEEKDAYS = ("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-DAYS_FR = ("lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim.")
-DAY_NAMES_FR = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+DAYS_FR = tuple(either("lun. mar. mer. jeu. ven. sam. dim.", "Mon Tue Wed Thu Fri Sat Sun").split())
+DAY_NAMES_FR = tuple(either("lundi mardi mercredi jeudi vendredi samedi dimanche",
+                            "Monday Tuesday Wednesday Thursday Friday Saturday Sunday").split())
+EVERY_DAY = either("tous les jours", "every day")
+ALL_DAY = either("24 h/24", "24 hours")
 #: au plus tant de jours devant : au-delà, « fermé » sans dire quand il rouvre
 HORIZON_DAYS = 8
 
@@ -313,11 +318,11 @@ def _when(minutes: int, today: date, *, closing: bool) -> str:
     après minuit se dit « à 02:00 » (la soirée d'aujourd'hui)."""
     k = minutes // DAY
     if closing and minutes % DAY == 0 and k <= 1:
-        return "à minuit"
+        return either("à minuit", "at midnight")
     if k == 0 or (closing and k == 1 and minutes % DAY <= 6 * 60):
-        return f"à {_hhmm(minutes)}"
+        return f"{either('à', 'at')} {_hhmm(minutes)}"
     if k == 1:
-        return f"demain {_hhmm(minutes)}"
+        return f"{either('demain', 'tomorrow')} {_hhmm(minutes)}"
     return f"{DAY_NAMES_FR[(today + timedelta(days=k)).weekday()]} {_hhmm(minutes)}"
 
 
@@ -334,20 +339,20 @@ def state_at(raw: str, at: datetime) -> tuple[str, str]:
     for a, b in timeline:
         if a <= now < b:
             if b >= HORIZON_DAYS * DAY:
-                return OPEN, "Ouvert 24 h/24"
-            return OPEN, f"Ouvert · ferme {_when(b, today, closing=True)}"
+                return OPEN, f"{either('Ouvert', 'Open')} {ALL_DAY}"
+            return OPEN, f"{either('Ouvert · ferme', 'Open · closes')} {_when(b, today, closing=True)}"
     upcoming = [a for a, _b in timeline if a > now]
     if not upcoming:
-        return CLOSED, "Fermé"
+        return CLOSED, either("Fermé", "Closed")
     first = upcoming[0]
     if first // DAY == 0:
-        return CLOSED, f"Ouvre à {_hhmm(first)}"
-    return CLOSED, f"Fermé · ouvre {_when(first, today, closing=False)}"
+        return CLOSED, f"{either('Ouvre à', 'Opens at')} {_hhmm(first)}"
+    return CLOSED, f"{either('Fermé · ouvre', 'Closed · opens')} {_when(first, today, closing=False)}"
 
 
 def _spans_fr(spans: tuple[tuple[int, int], ...]) -> str:
     if spans == ((0, DAY),):
-        return "24 h/24"
+        return ALL_DAY
     return ", ".join(f"{_hhmm(a)}–{'24:00' if b == DAY else _hhmm(b)}" for a, b in spans)
 
 
@@ -368,6 +373,7 @@ def week_fr(raw: str, at: datetime) -> str:
     schedule = parse(raw) if raw else None
     if schedule is None:
         return " ".join(str(raw or "").split())[:RAW_MAX]
+    shut, holidays = either("fermé", "closed"), either("jours fériés", "public holidays")
     monday = _local(at).date()
     monday -= timedelta(days=monday.weekday())
     week = [schedule.spans(monday + timedelta(days=k), holiday=False) for k in range(7)]
@@ -377,20 +383,19 @@ def week_fr(raw: str, at: datetime) -> str:
     opened = [(spans, days) for spans, days in groups.items() if spans]
     closed = groups.get((), [])
     if not opened:
-        parts = ["fermé cette semaine"]
+        parts = [either("fermé cette semaine", "closed this week")]
     elif len(opened) == 1 and not closed:
-        parts = [f"tous les jours {_spans_fr(opened[0][0])}"]
+        parts = [f"{EVERY_DAY} {_spans_fr(opened[0][0])}"]
     else:
         parts = [f"{_days_fr(days)} {_spans_fr(spans)}" for spans, days in opened]
         if closed:
-            parts.append(f"{_days_fr(closed)} fermé")
+            parts.append(f"{_days_fr(closed)} {shut}")
     if any(rule.both for rule in schedule.rules):
         # « PH Mo-Sa …; PH Su … » : chaque règle des fériés, dans l'ordre
         for rule in schedule.rules:
             if rule.holiday and not rule.periods:
-                what = "fermé" if rule.off else _spans_fr(rule.spans)
-                parts.append(f"jours fériés {_days_fr(sorted(rule.days))} {what}" if rule.both else
-                             f"jours fériés {what}")
+                what = shut if rule.off else _spans_fr(rule.spans)
+                parts.append(f"{holidays} {_days_fr(sorted(rule.days))} {what}" if rule.both else f"{holidays} {what}")
     elif schedule.mentions_holidays:
         spans: list[tuple[int, int]] | None = None
         for rule in schedule.rules:
@@ -402,5 +407,5 @@ def week_fr(raw: str, at: datetime) -> str:
                 else:
                     spans = list(rule.spans)
         if spans is not None:
-            parts.append(f"jours fériés {_spans_fr(tuple(sorted(spans)))}" if spans else "jours fériés fermé")
+            parts.append(f"{holidays} {_spans_fr(tuple(sorted(spans))) if spans else shut}")
     return " · ".join(parts)

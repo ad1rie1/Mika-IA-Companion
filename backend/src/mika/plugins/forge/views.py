@@ -38,9 +38,11 @@ from mika.kernel.inspect import (
     is_page_param,
     read_params,
 )
+from mika.kernel.language import COLON
 from mika.kernel.text import fold
-from mika.plugins.forge.envelope import decode
-from mika.ports.forge import AppInfo, AppViewSpec, CallResult
+from mika.kernel.translate import localized
+from mika.plugins.forge.envelope import INVALID, decode
+from mika.ports.forge import AppInfo, AppViewSpec, CallResult, timed_out, too_big
 
 VIEW_TIMEOUT_S = 3.0
 VIEW_MAX_BYTES = 256_000
@@ -49,7 +51,6 @@ ACTION_TIMEOUT_S = 5.0
 MAX_PAGE = 100_000
 #: l'action de la console qui exécute une action d'app
 ACT = "forge.agir"
-INVALID = "Vue invalide"
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,9 +107,9 @@ def qualify(blocks: Sequence[Any], app: str, spec: AppViewSpec) -> list[Any]:
         if isinstance(b, ActionSlot):
             action = spec.action(b.action)
             if action is None:
-                declared = ", ".join(a.key for a in spec.actions) or "aucune"
-                raise _Bad(f"le formulaire « {b.action} » désigne une action que la vue « {spec.key} » ne déclare "
-                           f"pas (déclarées : {declared})")
+                declared = ", ".join(a.key for a in spec.actions) or localized("aucune")
+                raise _Bad(localized(f"le formulaire « {b.action} » désigne une action que la vue « {spec.key} » ne "
+                                     f"déclare pas (déclarées : {declared})"))
             fields = {f.path for f in action.fields}
             given = tuple(sorted((k, v) for k, v in b.initial if k in fields))
             label = ("⚠ " if action.danger else "") + action.label
@@ -137,13 +138,13 @@ def _looks_like_envelope(value: Any) -> bool:
 
 def failure_note(label: str, r: CallResult, timeout_s: float = VIEW_TIMEOUT_S) -> Note:
     """Pourquoi une vue ne se montre pas (rien n'est compté contre l'app)."""
-    if r.killed and "délai" in r.error:
-        return Note(f"La vue « {label} » a mis plus de {timeout_s:g} s : arrêtée. Rien n'est compté contre l'app.",
+    if r.killed and timed_out(r.error):
+        return Note(localized(f"La vue « {label} » a mis plus de {timeout_s:g} s : arrêtée. Rien n'est compté contre l'app."),
                     tone="warn", title="Vue trop lente")
-    if "trop gros" in r.error:
-        return Note(f"La vue « {label} » rend trop de données ({r.error}). Rien n'est compté contre l'app.",
+    if too_big(r.error):
+        return Note(localized(f"La vue « {label} » rend trop de données ({r.error}). Rien n'est compté contre l'app."),
                     tone="warn", title="Vue trop grosse")
-    return Note(f"La vue « {label} » n'a pas pu se rendre : {r.error[:600]}", tone="danger", title="Vue en panne")
+    return Note(localized(f"La vue « {label} » n'a pas pu se rendre : {r.error[:600]}"), tone="danger", title="Vue en panne")
 
 
 def decode_view(value: Any, app: str, info: AppInfo, spec: AppViewSpec) -> list[Block]:
@@ -151,8 +152,8 @@ def decode_view(value: Any, app: str, info: AppInfo, spec: AppViewSpec) -> list[
     if spec.function == "view" and not _looks_like_envelope(value):  # une ancienne vue : une donnée brute
         text = json.dumps(value, ensure_ascii=False, indent=2, default=str)
         cut = len(text) > 20_000
-        return [Note("Cette ancienne vue rend une donnée brute, pas une enveloppe {\"version\": 2, \"blocks\": […]} "
-                     "(forge_help blocs).", tone="muted"),
+        return [Note(localized("Cette ancienne vue rend une donnée brute, pas une enveloppe {\"version\": 2, "
+                               "\"blocks\": […]} (forge_help blocs)."), tone="muted"),
                 Code(text[:20_000] + ("\n…" if cut else ""), title="Ce que rend view(api)")]
     blocks = decode(value, links=links(app, info))
     if is_invalid(blocks):
@@ -175,7 +176,8 @@ async def render(port: Any, app: str, info: AppInfo, spec: AppViewSpec, values: 
     if is_invalid(blocks):  # rendue mais invalide : son journal le garde, elle le relira (ADR 0161)
         note = getattr(port, "note", None)
         if callable(note):
-            note(app, f"{spec.function} : enveloppe invalide dans la console — {getattr(blocks[0], 'text', '')[:300]}")
+            note(app, f"{spec.function}{COLON}{localized('enveloppe invalide dans la console')} — "
+                      f"{getattr(blocks[0], 'text', '')[:300]}")
     return blocks
 
 
@@ -185,7 +187,7 @@ def without_forms(blocks: Sequence[Any]) -> list[Any]:
     def one(b: Any) -> Any:
         if isinstance(b, ActionSlot):
             label = dict(b.initial).get("_bouton", b.action)
-            return Note(f"Formulaire « {label} » (utilisable depuis l'onglet Vues).", tone="muted")
+            return Note(localized(f"Formulaire « {label} » (utilisable depuis l'onglet Vues)."), tone="muted")
         if isinstance(b, Workspace):
             return replace(b, sidebar=tuple(one(x) for x in b.sidebar), items=tuple(one(x) for x in b.items))
         if isinstance(b, Grid | Section | Disclosure | Toolbar):

@@ -15,6 +15,7 @@ from mika.faculties.projects.faculty import PROJECTS, ProjectsState
 from mika.faculties.projects.strands import entering, in_strand, pro_strand, strand_key, works_on
 from mika.faculties.projects.tool_common import contents_of, pointed
 from mika.kernel.faculty import ToolResult
+from mika.kernel.language import numbered, quoted
 from mika.vocab.episodes import Kind
 from mika.vocab.phrasebook import phrase
 
@@ -47,7 +48,7 @@ async def project_enter(args: EnterArgs, ctx: Any) -> Any:
     pid = pointed(said, rows)
     titles = dict(rows)
     if pid is None or pid not in titles:
-        shown = "\n".join(f"- n° {i} « {t} »" for i, t in rows[:SHOWN]) or phrase("projects.strand.none_listed")
+        shown = "\n".join(f"- {numbered(i)} {quoted(t)}" for i, t in rows[:SHOWN]) or phrase("projects.strand.none_listed")
         return ToolResult(ok=False, content=phrase("projects.strand.unknown", said=said[:80], projects=shown))
     await ctx.emit(entering(frame, pid))
     return phrase("projects.strand.entered", id=pid, title=titles[pid])

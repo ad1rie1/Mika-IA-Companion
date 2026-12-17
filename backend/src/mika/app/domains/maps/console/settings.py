@@ -159,7 +159,7 @@ def sections(live: Any) -> tuple[SettingsSection, ...]:
                         description="Vérifie ton contrat avant d’activer les avis. Sous les conditions EEE de Google, "
                                     "laisse la clé vide et vérifie aussi la variable MIKA_GOOGLE_PLACES_API_KEY.",
                         pages=(SettingsPage("avis", "Avis (Google)", description=(
-                            "Mika associe les avis et les photos aux lieux de la carte OpenStreetMap et les conserve "
+                            "Elle associe les avis et les photos aux lieux de la carte OpenStreetMap et les conserve "
                             "sur ce serveur. Les conditions EEE de Google restreignent ces deux usages (ADR 0256). "
                             "Retirer la clé ne supprime pas les données déjà présentes. "
                             "Pour une installation autorisée, restreins la clé à « Places API (New) » dans Google "

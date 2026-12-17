@@ -36,6 +36,7 @@ from mika.app.domains import DOMAINS, SharingPart, part
 from mika.app.me.api import Call, Denied, MeApiBase, either, missing, person_of, refused
 from mika.app.me.common import settings_of
 from mika.contracts import identity as identity_c
+from mika.kernel.words import words
 from mika.runtime.operations import audit
 from mika.vocab.access import PERSON, SHARES
 from mika.vocab.ownership import holds
@@ -228,9 +229,9 @@ async def list_shares(call: Call) -> dict[str, Any]:
         return {"level_label": dict(allowed).get(s.level, s.level),
                 "levels": [{"code": code, "label": label} for code, label in allowed]}
 
-    return {"given": [{"kind": s.kind, "key": s.key, "title": s.title, "person": s.person,
+    return {"given": [{"kind": s.kind, "key": s.key, "title": words(s.title), "person": s.person,
                        "name": _name(call, s.person), "level": s.level, **levels(s)} for s in given],
-            "received": [{"kind": s.kind, "key": s.key, "title": s.title, "level": s.level, **levels(s),
+            "received": [{"kind": s.kind, "key": s.key, "title": words(s.title), "level": s.level, **levels(s),
                           "owner_name": sharer(call.frame, s, lambda p: _name(call, p))} for s in received]}
 
 

@@ -52,8 +52,8 @@ le navigateur retrouve les cookies de session et de protection CSRF.
 ### Changer de langue
 
 `MIKA_LANGUAGE=en` dans le `.env` du moteur (`backend/.env`), puis relance le moteur : l'interface passe en anglais
-au rechargement suivant, sans reconstruire le client. `fr` ou rien, en français. Les textes que le serveur écrit
-restent en français (ADR 0380).
+au rechargement suivant, sans reconstruire le client. `fr` ou rien, en français (ADR 0380). Les textes que le serveur
+écrit, et Mika elle-même, suivent la même variable (ADR 0381).
 
 Pour une capture, `?vrm=0` coupe la VRM (portrait seul) et `?theme=dark` ou `?theme=light` force le thème
 sans le retenir.

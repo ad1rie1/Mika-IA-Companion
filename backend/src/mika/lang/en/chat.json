@@ -1,0 +1,11 @@
+{
+  "aucun modèle ne sert encore à répondre : déclare un fournisseur dans la console": "no model is set up to reply yet: declare a provider in the console",
+  "erreur : {0}": "error: {0}",
+  "erreur inconnue": "unknown error",
+  "fichier trop gros : {0} octets (au plus {1})": "file too big: {0} bytes (at most {1})",
+  "identifiant de fichier invalide : {0}": "invalid file identifier: {0}",
+  "la question a attendu trop longtemps (une reprise après un arrêt)": "the question waited too long (a restart after a shutdown)",
+  "le fournisseur du modèle ne répond pas (connexion impossible)": "the model provider isn’t answering (connection impossible)",
+  "le modèle a mis trop longtemps à répondre (délai dépassé)": "the model took too long to reply (timed out)",
+  "trop tard pour répondre": "too late to reply"
+}

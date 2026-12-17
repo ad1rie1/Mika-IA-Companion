@@ -37,6 +37,7 @@ from mika.contracts.vault import LINK, PASS, PINNED, ROTATE, STORE, USE
 from mika.kernel.events import Content
 from mika.kernel.guards import Superseded
 from mika.kernel.operate import Preview
+from mika.kernel.translate import localized
 from mika.plugins.vault import OWNER, VAULT, VaultState, params_of
 from mika.plugins.vault.rights import has_account, reach
 from mika.ports.preprocess import inert
@@ -149,7 +150,7 @@ async def pass_entry(args: Mapping[str, Any], context: str, ports: Mapping[str, 
         card = store.give_card(entry.id, person, frame.now + params_of(frame).card_us, Act(entry.owner, VIA_CHAT),
                                code=bool(args.get("code")))
     except VaultError as exc:
-        return False, str(exc)[:300]
+        return False, localized(str(exc))[:300]
     return True, f"card={card.id} expires={card.expires}"
 
 
@@ -185,7 +186,7 @@ async def store_entry(args: Mapping[str, Any], context: str, ports: Mapping[str,
             login=str(args.get("login") or ""), generate=recipe, sites=tuple(args.get("sites") or ()),
             level=None if category else KNOWS), Act(SELF, VIA_CHAT))
     except (VaultError, TypeError, ValueError) as exc:
-        return False, str(exc)[:300]
+        return False, localized(str(exc))[:300]
     return True, f"entry={entry.id}"
 
 
@@ -221,7 +222,7 @@ async def rotate_entry(args: Mapping[str, Any], context: str, ports: Mapping[str
     try:
         store.edit(entry.id, EntryChange(generate=recipe_of(args)), Act(SELF, VIA_CHAT))
     except (VaultError, TypeError, ValueError) as exc:
-        return False, str(exc)[:300]
+        return False, localized(str(exc))[:300]
     return True, f"entry={entry.id}"
 
 
@@ -238,7 +239,7 @@ def preview_link(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Preview:
         category = store.category(entry.category) if entry.category else None
         level = effective_level(entry.level, category.level if category is not None else None)
         lines.append(phrase("vault.cards.link.level", name=inert(entry.name, NAME_SHOWN),
-                            level=LEVEL_WORDS.get(level, level)))
+                            level=localized(LEVEL_WORDS.get(level, level))))
         lines.append(phrase("vault.cards.link.sites", sites=inert(", ".join(entry.sites), 400) or "—"))
     lines.append(phrase("vault.cards.link.means"))
     blocked = phrase("vault.cards.gone") if entry is None else phrase("vault.cards.expired") \
@@ -257,7 +258,7 @@ async def link_app(args: Mapping[str, Any], context: str, ports: Mapping[str, An
     try:
         link = store.link(entry.id, LINK_APP, app, Act(entry.owner, via_of(LINK, args)))
     except VaultError as exc:
-        return False, str(exc)[:300]
+        return False, localized(str(exc))[:300]
     return True, f"link={link.id}"
 
 
@@ -292,7 +293,7 @@ async def use_once(args: Mapping[str, Any], context: str, ports: Mapping[str, An
     try:
         store.note(entry.id, Act(SELF, via_of(USE, args)), ASKED, host=str(args.get("host") or ""), outcome=OK)
     except VaultError as exc:
-        return False, str(exc)[:300]
+        return False, localized(str(exc))[:300]
     return True, "ok"
 
 

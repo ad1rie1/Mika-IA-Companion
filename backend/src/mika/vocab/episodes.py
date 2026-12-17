@@ -65,12 +65,13 @@ OUTCOME_WORDS: dict[str, tuple[str, str]] = {
 }
 #: les sortes d'épisodes qui, menées à bien, ont parlé (les autres ont travaillé)
 SPEAKING_KINDS = frozenset({Kind.REPLY, Kind.INITIATIVE, Kind.MURMUR})
+SPOKE = ("a parlé", "ok")
 
 
 def outcome_words(value: str | None, kind: str | None = None) -> tuple[str, str]:
     """L'issue d'un épisode, (libellé, ton) ; ``kind`` donné, une parole menée à bien se dit « a parlé »."""
     if value == Outcome.DONE and kind in SPEAKING_KINDS:
-        return "a parlé", "ok"
+        return SPOKE
     return OUTCOME_WORDS.get(str(value or ""), (str(value or "—"), ""))
 
 

@@ -14,6 +14,7 @@ from typing import Any
 
 from mika.app.domains.domain import AccountsPart
 from mika.app.domains.mail import api as mail_me
+from mika.kernel.translate import localized
 from mika.ports.mail import AccountInfo
 from mika.vocab.access import MAIL
 
@@ -29,6 +30,7 @@ def configured(settings: Any) -> dict[str, Any]:
 
 
 ACCOUNTS = AccountsPart(MAIL, kind="mail", family="email", held=mail_me.boxes, owned=mail_me.owned, shown=shown,
-                        configured=configured, audit="moi.boite", subject_kind="compte", yours="ta boîte",
+                        configured=configured, audit="moi.boite", subject_kind="compte", yours=localized("ta boîte"),
                         tab="boites", label="Courrier", noun="boîte", badges=("état", "elle y écrit"),
-                        no_drafts="le courrier n'a pas de brouillon que tu envoies toi-même — choisis ton accord.")
+                        no_drafts=localized("le courrier n'a pas de brouillon que tu envoies toi-même — choisis ton "
+                                            "accord."))

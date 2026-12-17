@@ -60,6 +60,7 @@ from mika.faculties.projects.inspect_milestones import CHECK_WORDS
 from mika.faculties.projects.inspect_milestones import STATE_FR as MILESTONE_FR
 from mika.faculties.projects.inspect_words import OBJ_FR, VERDICT_FR
 from mika.kernel.clock import DAY
+from mika.kernel.translate import localized
 from mika.ports.errors import describe_error
 from mika.vocab.episodes import outcome_words, project_target
 
@@ -144,7 +145,7 @@ def heard(r: Reach, content: Any) -> str:
 
 def _said(texts: Mapping[str, str], ref: str) -> str:
     """Le texte d'une référence rendue par ``heard`` : ses mots, ou ce qui dit qu'il ne s'entend pas d'ici."""
-    return TEXT_VEILED if ref == _VEILED_REF else texts.get(ref, "") if ref else ""
+    return localized(TEXT_VEILED) if ref == _VEILED_REF else texts.get(ref, "") if ref else ""
 
 
 def _entries(look: _Reader, e: Any) -> list[dict[str, Any]]:

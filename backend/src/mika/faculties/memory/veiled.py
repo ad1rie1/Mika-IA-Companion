@@ -44,11 +44,13 @@ from mika.vocab.words import fold, stems
 
 #: « quoi de neuf ? » : on lui demande des nouvelles (replié, sans accents)
 _NEWS = re.compile(r"\b(?:quoi de neuf|quoi de beau|des nouvelles|tu racontes quoi|ca dit quoi|raconte[- ]moi|"
-                   r"quelles nouvelles|du nouveau)\b")
+                   r"quelles nouvelles|du nouveau|"
+                   r"what'?s (?:new|up|going on|happening)|any news|anything new|how(?:'s| is| are) (?:things|life)|"
+                   r"tell me (?:something|what's new|about your day)|what have you been up to|been up to)\b")
 
 
 def asks_news(text: str) -> bool:
-    return bool(_NEWS.search(fold(text or "")))
+    return bool(_NEWS.search(fold(text or "").replace("’", "'")))
 
 
 #: deux récits qui partagent au moins cette part de leurs mots disent la même histoire (un souvenir et une croyance

@@ -46,7 +46,9 @@ from mika.kernel.inspect import (
     agree,
     paginate,
 )
+from mika.kernel.language import SEMICOLON
 from mika.kernel.operate import Decision, Done, Refused
+from mika.kernel.translate import localized
 from mika.plugins.email import (
     APPROVED,
     EMAIL,
@@ -355,7 +357,7 @@ def _retouch(s: EmailState, frame: Frame, args: RetouchArgs, ctx: Any) -> Done:
     bad = {name: problem for name, problem in (("to", recipients_problem(args.to)), ("cc", recipients_problem(args.cc)))
            if problem}
     if bad:  # une entrée sans adresse n'est jamais écartée en silence (ADR 0339)
-        raise Refused("Adresse invalide : " + " ; ".join(bad.values()), bad)
+        raise Refused(localized(f"Adresse invalide : {SEMICOLON.join(localized(x) for x in bad.values())}"), bad)
     # sa version est gardée à la première retouche, jamais réécrite : elle apprendra ce qui a changé
     port.save_draft(replace(got, to=args.to, cc=args.cc, subject=args.subject, body=args.body,
                             quote=args.quote and bool(got.reply_to), edited_by=ctx.by,

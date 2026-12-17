@@ -66,6 +66,7 @@ def test_un_jeton_contre_un_mot_de_passe(ctx) -> None:
     body = r.json()
     assert body["token"].startswith("mw_")
     assert body["client"] == "mobile" and body["person_id"] == f"user_{account}" and body["authenticated"]
+    assert body["language"] == "fr"  # l'app parle la langue de l'installation (ADR 0381)
     assert r.headers["cache-control"] == "no-store"
     assert "set-cookie" not in r.headers  # un client natif n'a pas de cookies : rien n'est planté
     [token] = ctx.call(ctx.live.accounts.tokens, account)

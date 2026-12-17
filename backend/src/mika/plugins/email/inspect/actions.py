@@ -22,7 +22,9 @@ from mika.kernel.events import Content
 from mika.kernel.forms import Knob
 from mika.kernel.frame import Frame
 from mika.kernel.inspect import Ref, plural
+from mika.kernel.language import COLON, SEMICOLON
 from mika.kernel.operate import Decision, Done, Refused
+from mika.kernel.translate import localized
 from mika.plugins.email import BUNDLE, EMAIL, POLL_ASKED, READ, WAITING, EmailState, keeper_name
 from mika.plugins.email.inspect.common import (
     SECTION,
@@ -53,6 +55,8 @@ from mika.vocab.people import is_identifiable
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
 
+#: les champs d'un envoi, tels que son formulaire les nomme
+FIELD_WORDS = {"to": "À", "cc": "Copie", "bcc": "Copie cachée"}
 NOT_READY = "Aucune boîte ne peut envoyer : elle n'est pas configurée (Courrier › Paramètres)."
 #: une sorte de fichier qu'un envoi annonce telle quelle : rien de ce qu'un en-tête interpréterait
 _MIME = re.compile(r"[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*")
@@ -143,8 +147,8 @@ def _check(to: str, cc: str, bcc: str) -> None:
         if problem:
             bad[name] = problem
     if bad:
-        said = {"to": "À", "cc": "Copie", "bcc": "Copie cachée"}
-        raise Refused("Adresse invalide : " + " ; ".join(f"{said[k]} : {v}" for k, v in bad.items()), bad)
+        said = SEMICOLON.join(f"{localized(FIELD_WORDS[k])}{COLON}{localized(v)}" for k, v in bad.items())
+        raise Refused(localized(f"Adresse invalide : {said}"), bad)
 
 
 def _megabytes(size: int) -> str:
@@ -382,12 +386,12 @@ async def _tidy(s: EmailState, frame: Frame, args: TidyArgs, ctx: Any) -> Done:
             refused += 1
             continue
         drafts_.extend(got)
-    label = dict(GESTURES)[args.geste].lower()
+    label = dict(GESTURES)[args.geste]
     note = f" ; {plural(refused, 'refusé', 'refusés')} par le serveur" if refused else ""
     if refused == len(found):
-        raise Refused(f"Le serveur a refusé : {label}, pour {plural(refused, 'mail', 'mails')}.")
+        raise Refused(f"Le serveur a refusé « {label} » pour {plural(refused, 'mail', 'mails')}.")
     return Done(drafts=tuple(drafts_),
-                message=f"{label.capitalize()} : {plural(len(found) - refused, 'mail', 'mails')}{note}.")
+                message=f"{label} : {plural(len(found) - refused, 'mail', 'mails')}{note}.")
 
 
 async def _tidy_away(s: EmailState, port: Any, found: list[Any], args: TidyArgs, by: str) -> Done:
@@ -405,14 +409,15 @@ async def _tidy_away(s: EmailState, port: Any, found: list[Any], args: TidyArgs,
     drafts = tuple(d for m in found if m.ref in done for d in read_draft(s, m.ref, by, how))
     refused = len(found) - len(done)
     if role:
-        label = dict(GESTURES)[args.geste].lower()
+        label = dict(GESTURES)[args.geste]
         if refused == len(found):
-            raise Refused(f"Le serveur a refusé : {label}, pour {plural(refused, 'mail', 'mails')}.")
+            raise Refused(f"Le serveur a refusé « {label} » pour {plural(refused, 'mail', 'mails')}.")
         note = f" ; {plural(refused, 'refusé', 'refusés')} par le serveur" if refused else ""
-        return Done(drafts=drafts, message=f"{label.capitalize()} : {plural(len(done), 'mail', 'mails')}{note}.")
+        return Done(drafts=drafts, message=f"{label} : {plural(len(done), 'mail', 'mails')}{note}.")
     named = next((f.label or f.name for f in port.folders(found[0].account) if f.name == folder), folder)
     if refused == len(found):
         why = next(iter(moved.refused.values()), "")
-        raise Refused(f"Le serveur a refusé de les déplacer dans « {named} »{f' : {why}' if why else ''}."[:300])
+        raise Refused((f"Le serveur a refusé de les déplacer dans « {named} » : {why}." if why else
+                       f"Le serveur a refusé de les déplacer dans « {named} ».")[:300])
     note = f" ; {plural(refused, 'refusé', 'refusés')} par le serveur" if refused else ""
     return Done(drafts=drafts, message=f"{plural(len(done), 'mail déplacé', 'mails déplacés')} dans « {named} »{note}.")

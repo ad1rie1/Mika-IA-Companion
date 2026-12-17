@@ -29,6 +29,7 @@ from mika.faculties.projects.inspect_words import (
     WRITE_KINDS,
     WRITE_WORDS,
 )
+from mika.kernel.words import words
 from mika.ports.workshop import CHECKS_FAILED, CHECKS_PASSED
 
 # ── Les sortes du fil ─────────────────────────────────────────────────────
@@ -57,13 +58,15 @@ READS = {RUN: RUNS, COMMIT: RUNS, PULL: PULLS, TICKET: TICKETS, GESTURE: (*PULLS
 STATE_WORDS = {"paused": "Projet mis en pause", "resumed": "Projet repris", "archived": "Projet archivé",
                "restored": "Projet restauré", "reframed": "Réglages du projet modifiés",
                "links_set": "Ce qu'il lit a changé", "decision_revised": "Décision n° {n} modifiée",
-               "nudged": "« Vas-y maintenant »", "amended": "Consigne donnée", "deposited": "Fichier déposé"}
+               "nudged": "« Vas-y maintenant »", "nudged_on": "« Vas-y maintenant » sur l'objectif n° {n}", "amended": "Consigne donnée", "deposited": "Fichier déposé"}
 OBJECTIVE_WORDS = {c.OPEN: "rouvert", c.DONE: "dit terminé", c.BLOCKED: "dit bloqué", c.DROPPED: "retiré"}
 DECISION_MOVES = {c.IN_FORCE: "remise en vigueur", c.WITHDRAWN: "retirée", c.SUPERSEDED: "remplacée"}
 TICKET_MOVES = (("accepted", "accepté"), ("validated", "son plan validé"), ("refused", "son plan refusé"),
                 ("taken", "pris"), ("dismissal", "elle propose de l'écarter"))
 CLOSED_WORDS = {c.DONE: "fermé comme traité", c.DROPPED: "écarté", "": "rouvert"}
 NOTE_WORDS = {c.NOTE_QUESTION: "sa question", c.NOTE_PLAN: "son plan"}
+#: le titre d'un ticket dans sa ligne : coupé avant elle, pour que ses mots restent entiers
+TITLE_SHOWN = 200
 #: les gestes qui portent sur une décision : leur numéro se lit dans leur fait (la console y mène)
 DECISION_FACTS = ("decided", "decision_changed", "decision_revised")
 
@@ -93,7 +96,7 @@ def name_of(e: Any) -> str:
 
 def entry(e: Any, kind: str, what: str, title: str, who: Mapping[str, Any], **more: Any) -> dict[str, Any]:
     out = {"seq": e.seq, "at": e.at, "kind": kind, "kind_label": KIND_WORDS[kind], "what": what,
-           "title": title, "text_ref": "", "sub": "", "objective": 0, "ticket": 0, "pull": 0, "sha": "",
+           "title": words(title), "text_ref": "", "sub": "", "objective": 0, "ticket": 0, "pull": 0, "sha": "",
            "verdict": "", "verdict_label": "", "run": "", "outside": False, **who}
     out.update(more)
     return out
@@ -173,12 +176,12 @@ def entries(look: Look, e: Any) -> list[dict[str, Any]]:
     if name == "plan_answered":
         said = "Plan du projet validé" if d.verdict == "approve" else "Révision du plan demandée"
         return [entry(e, GESTURE, name, said, who)]
-    title = STATE_WORDS.get(name, "")
+    said = "nudged_on" if name == "nudged" and objective else name
+    title = STATE_WORDS.get(said, "")
     if not title:
         return []
-    if name == "nudged" and objective:
-        title += f" sur l'objectif n° {objective}"
-    return [entry(e, GESTURE, name, title.format(n=getattr(d, "decision", "")), who, objective=objective,
+    return [entry(e, GESTURE, name, title.format(n=objective if said == "nudged_on" else getattr(d, "decision", "")), who,
+                  objective=objective,
                   text_ref=look.heard(d.instruction) if name == "amended" else "")]
 
 
@@ -197,7 +200,7 @@ def ticket_entries(look: Look, e: Any, name: str) -> list[dict[str, Any]]:
     outside = c.from_outside(d.author)
     kind = GESTURE if d.author in PEOPLE and d.by else TICKET
     handle = f"#{item.number}"
-    named = handle if veiled else f"{handle} {found.title}"
+    named = handle if veiled else f"{handle} {clip(found.title, TITLE_SHOWN)}"
     if name == "item_added":
         title, what = f"Ticket {named} ouvert", "ticket_opened"
     elif name == "item_noted":

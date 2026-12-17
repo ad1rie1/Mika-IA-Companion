@@ -44,6 +44,7 @@ from mika.kernel.codec import digest
 from mika.kernel.events import Content, Payload, VoiceProvenance, event_type
 from mika.kernel.facts import FactFamily, FactKey
 from mika.kernel.forms import Knob
+from mika.kernel.language import either
 from mika.vocab import reading
 from mika.vocab.lineage import Lineage, subjects
 from mika.vocab.temperament import Temperament
@@ -95,7 +96,7 @@ class PersonaDoc(BaseModel):
              "autrice qui écrit la suite du fil à partir de son premier jet) : il donne la façon d'écrire, jamais "
              "les sujets. Vide : l'autrice écrit sans référence.")] = ""
     language: Annotated[str, Knob(label="Langue", help="Celle dans laquelle elle parle et écrit.",
-                                  group="Identité", advanced=False, order=30)] = "français"
+                                  group="Identité", advanced=False, order=30)] = either("français", "English")
     facts: Annotated[tuple[str, ...], _lines(
         "Ce qui est vrai d'elle", "Ce que rien d'autre ne dit et qu'elle ne doit ni esquiver ni inventer : son "
         "corps, son âge, comment elle parle d'elle (le tutoiement, le féminin), ce qu'elle ne fait pas. À la "

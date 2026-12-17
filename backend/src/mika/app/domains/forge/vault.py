@@ -42,6 +42,8 @@ from mika.faculties.projects import links
 from mika.kernel.clock import DAY, HOUR
 from mika.kernel.events import Origin
 from mika.kernel.frame import Audience
+from mika.kernel.language import either
+from mika.kernel.translate import localized
 from mika.plugins.vault import Request, VaultState
 from mika.plugins.vault.rights import at_work, level_here, reach
 from mika.ports.vault import (
@@ -216,7 +218,7 @@ class AppVaultGate:
         who = person_key(person)
         if who and not reach(self._store, entry, who):  # l'app ouverte à quelqu'un qui n'a pas l'entrée : rien
             if host:
-                self._refuse(entry, app, host, NOT_FOUND.format(key=key), detail="pour une personne qui ne l'a pas")
+                self._refuse(entry, app, host, NOT_FOUND.format(key=key), detail=localized("pour une personne qui ne l'a pas"))
             return NOT_FOUND.format(key=key)
         if who:  # à qui l'a : son niveau devant elle, comme un écran du web
             got = level_here(rights_of(frame.env), entry, category, _facing(frame, person), Kind.REPLY, close=close)
@@ -225,7 +227,7 @@ class AppVaultGate:
             level = at_work(rights_of(frame.env), entry, category, close=close)
         if level == INVISIBLE:
             if host:  # une requête arrêtée : son propriétaire le voit ; l'app, elle, ne l'apprend pas
-                self._refuse(entry, app, host, NOT_FOUND.format(key=key), detail="invisible pour elle")
+                self._refuse(entry, app, host, NOT_FOUND.format(key=key), detail=localized("invisible pour elle"))
             return NOT_FOUND.format(key=key)
         return entry, level
 
@@ -239,7 +241,7 @@ class AppVaultGate:
                 self._noted = {k: v for k, v in self._noted.items() if now - v < NOTED_US}
             try:
                 self._store.note(entry.id, Act(SELF, APP_PREFIX + app), SENT, host=host, outcome=REFUSED,
-                                 detail=detail or why.removeprefix("coffre : "))
+                                 detail=detail or localized(why).removeprefix(either("coffre : ", "vault: ")))
             except VaultError:
                 pass  # l'entrée est partie entre-temps : il n'y a plus d'historique où l'écrire
         return Released(refused=why)

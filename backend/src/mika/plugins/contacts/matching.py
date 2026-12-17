@@ -42,6 +42,7 @@ from mika.contracts import teams as teams_c
 from mika.kernel.clock import DAY, HOUR, MINUTE
 from mika.kernel.faculty import CatchUp
 from mika.kernel.frame import Frame
+from mika.kernel.language import SEMICOLON, quoted
 from mika.plugins.contacts import CONTACTS, ContactsState, params
 from mika.plugins.contacts.inspect import account_name, app_word, name_of
 from mika.plugins.contacts.portrait import teams_place
@@ -230,7 +231,7 @@ def card(ctx: Any, frame: Frame, n: int, sheet: ContactSheet, her: str) -> str:
     lines = [phrase("contacts.match.card", n=n, name=inert(sheet.name, 80))]
     others = [x for x in sheet.names if x != sheet.name][:NAMES_SHOWN]
     if others:
-        lines.append(phrase("contacts.match.names", names=", ".join(f"« {inert(x, 80)} »" for x in others)))
+        lines.append(phrase("contacts.match.names", names=", ".join(quoted(inert(x, 80)) for x in others)))
     if sheet.org is not None:
         lines.append(phrase("contacts.match.org", org=inert(sheet.org.name, 80)))
     if sheet.title or sheet.department:
@@ -275,18 +276,18 @@ def card(ctx: Any, frame: Frame, n: int, sheet: ContactSheet, her: str) -> str:
     if authors and teams is not None:
         found = teams.written_in(authors, CONVERSATIONS)
         if found:
-            lines.append(phrase("contacts.match.wrote", places=" ; ".join(teams_place(c.kind, c.title)
+            lines.append(phrase("contacts.match.wrote", places=SEMICOLON.join(teams_place(c.kind, c.title)
                                                                          for c, _n, _at in found)))
     addresses = [i.value for i in sheet.identifiers if i.kind == EMAIL and not i.generic]
     mail = ctx.ports.get("mail")
     if addresses and mail is not None:
         subjects = [m.subject for a in addresses[:2] for m in mail.letters_from(a, limit=SUBJECTS) if m.subject]
         if subjects:
-            lines.append(phrase("contacts.match.mails", subjects=" ; ".join(
-                f"« {inert(x, 100)} »" for x in list(dict.fromkeys(subjects))[:SUBJECTS])))
+            lines.append(phrase("contacts.match.mails", subjects=SEMICOLON.join(
+                quoted(inert(x, 100)) for x in list(dict.fromkeys(subjects))[:SUBJECTS])))
     if groups:
-        lines.append(phrase("contacts.match.groups", titles=" ; ".join(
-            f"« {inert(x, 80)} »" for x in list(dict.fromkeys(groups))[:GROUPS])))
+        lines.append(phrase("contacts.match.groups", titles=SEMICOLON.join(
+            quoted(inert(x, 80)) for x in list(dict.fromkeys(groups))[:GROUPS])))
     if sheet.person:
         lines.append(phrase("contacts.match.linked", who=inert(name_of(frame, sheet.person), 80), name=her))
     if own:

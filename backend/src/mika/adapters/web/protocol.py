@@ -30,6 +30,9 @@ from mika.contracts.entry import Efforts, HistoryRow, MessageNote, SharedMeta, S
 from mika.contracts.transcript import STRAND_MAX
 from mika.kernel.clock import HOUR, US
 from mika.kernel.frame import Frame
+from mika.kernel.language import either
+from mika.kernel.translate import localized, spoken
+from mika.kernel.words import words
 from mika.ports.delivery import DONE, NOTE, TOO_LATE, Activity, Delivery
 from mika.ports.llm import EFFORTS
 from mika.vocab import privacy, voice
@@ -64,7 +67,7 @@ COMPOSING_MAX_S = presence_c.COMPOSING_MAX_US / US
 MAX_FRAME_BYTES = MAX_ATTACHMENTS * MAX_FILE_BYTES * 4 // 3 + 1024 * 1024
 #: ses outils montrés en direct (trame ``tool``, ADR 0116) : arguments et résultat bornés à tant de caractères
 TOOL_TEXT_MAX = 2000
-TOOL_TEXT_CUT = "…[coupé]"
+TOOL_TEXT_CUT = either("…[coupé]", "…[cut]")
 #: la raison de voix d'une réponse en mode pro : une réponse de travail se lit, elle ne se dit pas
 PRO_VOICE_REASON = "pro"
 FILENAME_MAX = 80
@@ -555,7 +558,7 @@ def inner_state(frame: Frame, handle: str | None, panel: dict[str, Any] | None =
         out["identity"] = {
             "known_as": view.name,
             "certainty": round(view.certainty, 2),
-            "level": privacy.describe_fr(view.certainty, view.trust, view.name),
+            "level": words(privacy.describe_fr(view.certainty, view.trust, view.name)),
             "trust": view.trust.value,
             "pending_claims": [],
         }
@@ -583,12 +586,12 @@ ERROR = "error"  # autre chose
 UNCONFIGURED = "UnconfiguredRole"
 #: où une opératrice répare un modèle absent ou injoignable (la console, pas la ligne de commande)
 PROVIDERS_HREF = "/admin/reglages/fournisseurs"  # la console (ADR 0237) : un adaptateur ne voit pas sa constante
-_OPERATOR_DETAIL = {
+_OPERATOR_DETAIL = spoken({
     NO_MODEL: "aucun modèle ne sert encore à répondre : déclare un fournisseur dans la console",
     UNREACHABLE: "le fournisseur du modèle ne répond pas (connexion impossible)",
     TIMEOUT: "le modèle a mis trop longtemps à répondre (délai dépassé)",
     TOO_LATE_REASON: "la question a attendu trop longtemps (une reprise après un arrêt)",
-}
+})
 _OPERATOR_HREF = {NO_MODEL: PROVIDERS_HREF, UNREACHABLE: PROVIDERS_HREF}
 #: au-delà, le détail technique d'une erreur inconnue est coupé (une opératrice le lit en entier dans la console)
 DETAIL_MAX = 200
@@ -616,7 +619,7 @@ def operator_detail(reason: str, detail: str) -> str:
     if known:
         return known
     text = " ".join((detail or "").split())
-    return f"erreur : {text[:DETAIL_MAX]}" if text else "erreur inconnue"
+    return localized(f"erreur : {text[:DETAIL_MAX]}" if text else "erreur inconnue")
 
 
 def no_reply_ack(client_msg_id: str, reason: str, detail: str = "", *, operator: bool = False) -> dict[str, Any]:

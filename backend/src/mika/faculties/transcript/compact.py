@@ -23,6 +23,7 @@ from mika.kernel.clock import DAY
 from mika.kernel.events import Content
 from mika.kernel.faculty import CatchUp
 from mika.kernel.frame import Frame
+from mika.kernel.language import COLON
 from mika.ports.llm import LLMRequest, Message
 from mika.ports.llm_budget import fit_by_halving, halved
 from mika.ports.sql import json_values
@@ -68,7 +69,7 @@ def _compact_lines(frame: Frame, person: str, rows: Sequence[Mapping[str, Any]],
         who = (phrase("transcript.compact.her_initiative", her=her) if r.get("kind") == Kind.INITIATIVE else her) \
             if r["role"] == "assistant" else (clean_display_name(frame.get(identity_c.IDENTITY(r["person"])).name) or name)
         text = phrase("transcript.compact.withheld") if int(r["id"]) in withheld else r["text"]
-        lines.append(f"{f'[{mark}] ' if mark else ''}{who} : {text}")
+        lines.append(f"{f'[{mark}] ' if mark else ''}{who}{COLON}{text}")
     return "\n".join(lines)
 
 

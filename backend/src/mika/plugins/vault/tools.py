@@ -37,7 +37,9 @@ from mika.contracts.vault import NOTE_CODE, NOTE_PASS, PASS, ROTATE, STORE, deci
 from mika.kernel.events import Content
 from mika.kernel.faculty import ToolResult
 from mika.kernel.frame import Frame
+from mika.kernel.language import quoted
 from mika.kernel.text import fold
+from mika.kernel.translate import localized
 from mika.plugins.vault import BUNDLE, OWNER, VAULT, params_of
 from mika.plugins.vault.cards import NAME_SHOWN, name_of, preview_pass, preview_rotate, preview_store
 from mika.plugins.vault.rights import Here, has_account, here, offered, person_in_front, reach
@@ -155,7 +157,7 @@ def _find(desk: _Desk, wanted: str) -> Here | ToolResult:
         return found[0]
     if not found:
         return _refused(phrase("vault.tools.unknown_entry", name=inert(wanted, NAME_SHOWN)))
-    names = ", ".join(f"« {inert(h.entry.name, NAME_SHOWN)} » ({h.entry.key})" for h in found[:8])
+    names = ", ".join(f"{quoted(inert(h.entry.name, NAME_SHOWN))} ({h.entry.key})" for h in found[:8])
     return _refused(phrase("vault.tools.ambiguous", names=names))
 
 
@@ -163,7 +165,7 @@ def _whose(desk: _Desk, h: Here) -> str:
     if h.owned:
         return phrase("vault.words.yours")
     return phrase("vault.words.shared", name=name_of(desk.frame, h.entry.owner),
-                  level=SHARE_WORDS.get(h.reach, h.reach).lower())
+                  level=localized(SHARE_WORDS.get(h.reach, h.reach)).lower())
 
 
 def _name(entry: Entry) -> str:
@@ -188,7 +190,7 @@ class SearchArgs(BaseModel):
 def entry_lines(desk: _Desk, h: Here) -> list[str]:
     """Une entrée telle qu'elle la lit : ce qu'elle a le droit d'en connaître, jamais une valeur."""
     e, cat = h.entry, h.category
-    lines = [phrase("vault.tools.search.line", name=_name(e), key=e.key, kind=KIND_WORDS.get(e.kind, e.kind),
+    lines = [phrase("vault.tools.search.line", name=_name(e), key=e.key, kind=localized(KIND_WORDS.get(e.kind, e.kind)),
                     whose=_whose(desk, h),
                     category=inert(cat.name, NAME_SHOWN) if cat is not None else phrase("vault.words.no_category"),
                     level=phrase(f"vault.words.level.{h.level}"))]
@@ -356,7 +358,7 @@ def _category_named(store: Any, owner: str, wanted: str) -> Category | None | To
     found = [c for c in mine if fold(c.name) == fold(wanted)]
     if len(found) == 1:
         return found[0]
-    names = ", ".join(f"« {inert(c.name, NAME_SHOWN)} »" for c in mine) or "—"
+    names = ", ".join(quoted(inert(c.name, NAME_SHOWN)) for c in mine) or "—"
     return _refused(phrase("vault.tools.store.unknown_category", name=inert(wanted, NAME_SHOWN), names=names))
 
 
@@ -377,7 +379,7 @@ async def vault_store(args: StoreArgs, ctx: Any) -> Any:
     try:
         sites = list(sites_of(args.sites))
     except VaultError as exc:
-        return _refused(phrase("vault.tools.store.bad_site", why=inert(str(exc), 200)))
+        return _refused(phrase("vault.tools.store.bad_site", why=inert(localized(str(exc)), 200)))
     category = _category_named(desk.store, desk.person, args.category)
     if isinstance(category, ToolResult):
         return category

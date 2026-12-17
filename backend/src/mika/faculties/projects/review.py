@@ -85,8 +85,10 @@ from mika.kernel.clock import MINUTE
 from mika.kernel.events import Content, Draft, Payload
 from mika.kernel.faculty import CatchUp, ToolResult, Zone
 from mika.kernel.frame import Frame
+from mika.kernel.language import COLON, quoted
 from mika.kernel.prompt import SectionBody
 from mika.kernel.text import clipped
+from mika.kernel.translate import localized
 from mika.ports.workshop import UNREADABLE, OutsideWorkshop, describe
 from mika.vocab.episodes import REVIEW, Kind, Role, project_of
 from mika.vocab.phrasebook import family, phrase
@@ -285,7 +287,7 @@ async def material(p: Project, o: Objective, sha: str, port: Any, limit: int = P
             since = o.since
         return await read(p.id, since, sha, limit), ""
     except (OSError, ValueError) as exc:
-        return None, str(exc)[:200]
+        return None, localized(str(exc))[:200]
 
 
 @PROJECTS.enricher("projects_review", episodes=EPISODES, deadline_ms=8000)
@@ -306,7 +308,7 @@ async def _material(s: ProjectsState, frame: Frame, ports: Mapping[str, Any]) ->
 
 def _who(frame: Frame, key: str | None) -> str:
     name = identity_c.person_name(frame, key) if key else ""
-    return f"« {name} »" if name else phrase("expression.person.someone")
+    return quoted(name) if name else phrase("expression.person.someone")
 
 
 @PROJECTS.section("review", zone=Zone.VOLATILE, episodes=EPISODES, trim_rank=95, floor_chars=1200,
@@ -386,7 +388,7 @@ def run_lines(o: Objective, said: str) -> list[str]:
     if not o.reviewed or o.review_ok or not said.strip():
         return []
     return [phrase("projects.review.run.refused", sha=o.reviewed[:12], n=len(o.review_refused)),
-            f"« {clipped(said, SAID_SHOWN)} »"]
+            quoted(clipped(said, SAID_SHOWN))]
 
 
 @PROJECTS.section("project_review", zone=Zone.VOLATILE, episodes=RUNS, trim_rank=82, untrusted=True,
@@ -519,7 +521,7 @@ class VerdictArgs(BaseModel):
 
 def findings_text(found: list[Finding]) -> str:
     """Ses constats tels qu'ils se gardent et se citent : un par ligne, où puis quoi."""
-    return "\n".join(f"- {' '.join(f.where.split())} : {' '.join(f.what.split())}" for f in found)
+    return "\n".join(f"- {' '.join(f.where.split())}{COLON}{' '.join(f.what.split())}" for f in found)
 
 
 def _served(ctx: Any) -> str:

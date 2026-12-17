@@ -241,13 +241,15 @@ export function googleBlock(r: ReviewsPart, v: Pick<PlaceFicheView, "refreshing"
 export function osmBlock(f: PlaceFiche, now: number): string {
   const o = f.osm;
   if (!o) return "";
+  // le libellé d'un fait est dans la langue du serveur (`adapters/maps/words.py`)
   const labels = new Set(o.facts.map((x) => x.label.toLowerCase()));
+  const has = (...names: string[]): boolean => names.some((n) => labels.has(n));
   const rows: Fact[] = [
-    ...(o.address.trim() && !labels.has("adresse") ? [{ label: tr("Adresse"), value: o.address }] : []),
+    ...(o.address.trim() && !has("adresse", "address") ? [{ label: tr("Adresse"), value: o.address }] : []),
     ...o.facts,
-    ...(o.phone.trim() && !labels.has("téléphone") ? [{ label: tr("Téléphone"), value: o.phone }] : []),
-    ...(safeHref(o.website) && !labels.has("site") ? [{ label: tr("Site"), value: safeHref(o.website) }] : []),
-    ...(o.email.trim() && !labels.has("courriel") ? [{ label: tr("Courriel"), value: o.email }] : []),
+    ...(o.phone.trim() && !has("téléphone", "phone") ? [{ label: tr("Téléphone"), value: o.phone }] : []),
+    ...(safeHref(o.website) && !has("site", "website") ? [{ label: tr("Site"), value: safeHref(o.website) }] : []),
+    ...(o.email.trim() && !has("courriel", "email") ? [{ label: tr("Courriel"), value: o.email }] : []),
   ];
   const body = factRows(rows);
   if (!body) return "";

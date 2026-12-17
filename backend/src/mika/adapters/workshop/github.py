@@ -56,6 +56,7 @@ from urllib.parse import quote
 import httpx
 
 from mika.adapters.workshop import DEFAULT_HOSTS
+from mika.kernel.translate import localized, spoken
 from mika.ports.workshop import (
     BRANCH_NAME,
     CHECK_RUNS_MAX,
@@ -120,24 +121,24 @@ _DECISIVE = ("CHANGES_REQUESTED", "APPROVED", "DISMISSED")
 _LAST_PAGE = re.compile(r'[?&]page=(\d+)[^>]*>\s*;\s*rel="last"')
 #: un titre et un texte de pull request, au plus (caractères)
 TITLE_MAX, BODY_MAX = 200, 20_000
-NO_TOKEN = ("aucun jeton autorisé pour github.com : une pull request ne s'ouvre pas sans lui (Connexions › Dépôts "
+NO_TOKEN = spoken("aucun jeton autorisé pour github.com : une pull request ne s'ouvre pas sans lui (Connexions › Dépôts "
             "Git)")
 #: le repère de ce qui part d'ici (ADR 0275) : un commentaire HTML à la fin du texte, invisible à la lecture
 _MARK_NAME = re.compile(rf"[a-z0-9][a-z0-9-]{{0,{MARK_MAX - 1}}}")
 _MARK = re.compile(rf"\s*<!--\s*ref:({_MARK_NAME.pattern})\s*-->")
-NO_ISSUE_TOKEN = ("aucun jeton autorisé pour github.com : rien ne s'écrit dans ses issues sans lui (Connexions › "
+NO_ISSUE_TOKEN = spoken("aucun jeton autorisé pour github.com : rien ne s'écrit dans ses issues sans lui (Connexions › "
                   "Dépôts Git)")
-NOT_HERE = "ce dépôt n'est pas sur GitHub : pas d'issues à y lire ni à y écrire"
+NOT_HERE = spoken("ce dépôt n'est pas sur GitHub : pas d'issues à y lire ni à y écrire")
 #: pourquoi une fusion n'a pas eu lieu (ADR 0288), en mots composés ici — jamais ceux de la réponse
-NO_MERGE_TOKEN = ("aucun jeton autorisé pour github.com : une pull request ne se fusionne pas sans lui (Connexions "
+NO_MERGE_TOKEN = spoken("aucun jeton autorisé pour github.com : une pull request ne se fusionne pas sans lui (Connexions "
                   "› Dépôts Git)")
-MERGE_SAID = {
+MERGE_SAID = spoken({
     MERGE_MOVED: "sa branche a bougé chez GitHub depuis le commit que tu as lu : relis-la, puis recommence",
     MERGE_BLOCKED: "GitHub la dit impossible à fusionner : un conflit avec la base, une règle de la branche, ou "
                    "elle n'est plus ouverte",
     MERGE_UNREACHED: "GitHub n'a pas été joint : rien n'est parti",
     MERGE_UNKNOWN: "GitHub n'a pas répondu à temps : on ne sait pas si elle a été fusionnée",
-}
+})
 #: ce qu'une vérification achevée dit quand elle a échoué (les « check runs »), et un statut en échec
 _RUN_FAILED = ("failure", "timed_out", "startup_failure", "action_required")
 _STATUS_FAILED = ("failure", "error")
@@ -214,20 +215,20 @@ class Refused(Exception):
 
 def _refusal(status: int, headers: httpx.Headers) -> str:
     if status == 401:
-        return "GitHub refuse le jeton : vérifie-le dans Connexions › Dépôts Git"
+        return localized("GitHub refuse le jeton : vérifie-le dans Connexions › Dépôts Git")
     if status in (403, 429) and headers.get("x-ratelimit-remaining") == "0":
-        return ("GitHub limite les lectures pour l'instant (sans jeton : soixante par heure) : réessaie plus tard, ou "
+        return localized("GitHub limite les lectures pour l'instant (sans jeton : soixante par heure) : réessaie plus tard, ou "
                 "règle un jeton")
     if status == 403:
-        return "GitHub refuse : le jeton n'a pas ce droit sur ce dépôt"
+        return localized("GitHub refuse : le jeton n'a pas ce droit sur ce dépôt")
     if status == 422:
-        return ("GitHub refuse la pull request : la branche n'a rien de plus que sa base, ou l'une des deux n'existe "
+        return localized("GitHub refuse la pull request : la branche n'a rien de plus que sa base, ou l'une des deux n'existe "
                 "pas chez lui")
     if status == 404:
-        return "dépôt introuvable sur GitHub (ou privé, et le jeton n'y a pas accès)"
+        return localized("dépôt introuvable sur GitHub (ou privé, et le jeton n'y a pas accès)")
     if 300 <= status < 400:
-        return "GitHub renvoie ailleurs (dépôt renommé ou déplacé ?) : corrige l'adresse du dépôt distant"
-    return f"GitHub a répondu {status}"
+        return localized("GitHub renvoie ailleurs (dépôt renommé ou déplacé ?) : corrige l'adresse du dépôt distant")
+    return localized(f"GitHub a répondu {status}")
 
 
 class GitHubRepos:
@@ -284,7 +285,7 @@ class GitHubRepos:
             async for chunk in resp.aiter_bytes():
                 body += chunk
                 if len(body) > MAX_BYTES:
-                    raise Refused(200, "GitHub a répondu trop long : lecture abandonnée")
+                    raise Refused(200, localized("GitHub a répondu trop long : lecture abandonnée"))
             headers = resp.headers
         return json.loads(bytes(body)), headers
 
@@ -315,8 +316,8 @@ class GitHubRepos:
     async def read(self, url: str, branch: str, *, fresh: bool = False, since: int = 0) -> Hosted:
         repo = repo_of(url)
         if repo is None:
-            return Hosted(name="", url="", branch=branch, error="ce dépôt n'est pas sur GitHub : ni issues ni pull "
-                                                                "requests à lire ici")
+            return Hosted(name="", url="", branch=branch, error=localized("ce dépôt n'est pas sur GitHub : ni issues ni pull "
+                                                                "requests à lire ici"))
         key = (f"{repo[0]}/{repo[1]}".lower(), branch)
         kept = self._read.get(key)
         if kept is not None:
@@ -343,7 +344,7 @@ class GitHubRepos:
                                                     "per_page": SHOWN}),
                 return_exceptions=True), TIMEOUT_S + 2)
         except TimeoutError:
-            return replace(shell, error="GitHub ne répond pas à temps")
+            return replace(shell, error=localized("GitHub ne répond pas à temps"))
         finally:
             await self._close(client)
         meta, commits, issues, pulls = got
@@ -354,13 +355,13 @@ class GitHubRepos:
             if isinstance(part, Refused):
                 return replace(shell, error=part.said)
             if isinstance(part, httpx.HTTPError):
-                return replace(shell, error=f"GitHub ne répond pas ({type(part).__name__})")
+                return replace(shell, error=localized(f"GitHub ne répond pas ({type(part).__name__})"))
             if isinstance(part, BaseException):
-                return replace(shell, error="GitHub a répondu quelque chose d'illisible")
+                return replace(shell, error=localized("GitHub a répondu quelque chose d'illisible"))
         try:
             return self._shaped(shell, meta, commits, issues, pulls)
         except (AttributeError, KeyError, TypeError, ValueError):
-            return replace(shell, error="GitHub a répondu quelque chose d'illisible")
+            return replace(shell, error=localized("GitHub a répondu quelque chose d'illisible"))
 
     def _shaped(self, shell: Hosted, meta: Any, commits: Any, issues: Any, pulls: Any) -> Hosted:
         page = shell.url
@@ -518,27 +519,27 @@ class GitHubRepos:
     async def pull(self, url: str, head: str) -> Pull:
         repo = repo_of(url)
         if repo is None or not BRANCH_NAME.match(head or ""):
-            return Pull(head=head, error="ce dépôt n'est pas sur GitHub, ou la branche ne se nomme pas ainsi")
+            return Pull(head=head, error=localized("ce dépôt n'est pas sur GitHub, ou la branche ne se nomme pas ainsi"))
         client = self._open()
         try:
             return await asyncio.wait_for(self._find(client, *repo, head), TIMEOUT_S * 2)
         except Refused as exc:
             return Pull(head=head, error=exc.said)
         except TimeoutError:
-            return Pull(head=head, error="GitHub ne répond pas à temps")
+            return Pull(head=head, error=localized("GitHub ne répond pas à temps"))
         except httpx.HTTPError as exc:
-            return Pull(head=head, error=f"GitHub ne répond pas ({type(exc).__name__})")
+            return Pull(head=head, error=localized(f"GitHub ne répond pas ({type(exc).__name__})"))
         except (AttributeError, KeyError, TypeError, ValueError):
-            return Pull(head=head, error="GitHub a répondu quelque chose d'illisible")
+            return Pull(head=head, error=localized("GitHub a répondu quelque chose d'illisible"))
         finally:
             await self._close(client)
 
     async def open_pull(self, url: str, *, head: str, base: str, title: str, body: str) -> Pull:
         repo = repo_of(url)
         if repo is None:
-            return Pull(head=head, error="ce dépôt n'est pas sur GitHub : pas de pull request à y ouvrir")
+            return Pull(head=head, error=localized("ce dépôt n'est pas sur GitHub : pas de pull request à y ouvrir"))
         if not BRANCH_NAME.match(head or "") or not BRANCH_NAME.match(base or "") or head == base:
-            return Pull(head=head, error="une pull request part d'une branche de travail vers une autre branche")
+            return Pull(head=head, error=localized("une pull request part d'une branche de travail vers une autre branche"))
         if "Authorization" not in self._headers():  # sans jeton pour cet hôte, rien n'est envoyé
             return Pull(head=head, error=NO_TOKEN)
         found = await self.pull(url, head)
@@ -555,11 +556,11 @@ class GitHubRepos:
         except Refused as exc:
             return Pull(head=head, error=exc.said)
         except TimeoutError:
-            return Pull(head=head, error="GitHub ne répond pas à temps")
+            return Pull(head=head, error=localized("GitHub ne répond pas à temps"))
         except httpx.HTTPError as exc:
-            return Pull(head=head, error=f"GitHub ne répond pas ({type(exc).__name__})")
+            return Pull(head=head, error=localized(f"GitHub ne répond pas ({type(exc).__name__})"))
         except (AttributeError, KeyError, TypeError, ValueError):
-            return Pull(head=head, error="GitHub a répondu quelque chose d'illisible")
+            return Pull(head=head, error=localized("GitHub a répondu quelque chose d'illisible"))
         finally:
             await self._close(client)
 
@@ -650,7 +651,7 @@ class GitHubRepos:
         if isinstance(repo, str):
             return Issue(error=repo)
         if not _MARK_NAME.fullmatch(mark or "") or not title.strip():
-            return Issue(error="une issue s'ouvre avec un titre et un repère")
+            return Issue(error=localized("une issue s'ouvre avec un titre et un repère"))
         owner, name = repo
 
         async def work(client: httpx.AsyncClient) -> Issue:
@@ -669,7 +670,7 @@ class GitHubRepos:
         if isinstance(repo, str):
             return Issue(error=repo)
         if number <= 0:
-            return Issue(error="cette issue n'a pas de numéro")
+            return Issue(error=localized("cette issue n'a pas de numéro"))
         owner, name = repo
         sent = {"state": "closed", "state_reason": "not_planned" if dropped else "completed"} if closed else \
             {"state": "open"}
@@ -685,7 +686,7 @@ class GitHubRepos:
         if isinstance(repo, str):
             return Remark(error=repo)
         if number <= 0 or not _MARK_NAME.fullmatch(mark or "") or not body.strip():
-            return Remark(error="un commentaire se publie sur une issue, avec un texte et un repère")
+            return Remark(error=localized("un commentaire se publie sur une issue, avec un texte et un repère"))
         owner, name = repo
 
         async def work(client: httpx.AsyncClient) -> Remark:
@@ -715,7 +716,7 @@ class GitHubRepos:
     async def checks(self, url: str, sha: str) -> Checks:
         repo = repo_of(url)
         if repo is None or not _SHA.match(sha or ""):
-            return Checks(sha=sha, error="ce dépôt n'est pas sur GitHub, ou ce commit ne se nomme pas ainsi")
+            return Checks(sha=sha, error=localized("ce dépôt n'est pas sur GitHub, ou ce commit ne se nomme pas ainsi"))
 
         async def work(client: httpx.AsyncClient) -> Checks:
             runs, statuses = await self._runs(client, f"/repos/{repo[0]}/{repo[1]}", sha)
@@ -749,23 +750,23 @@ class GitHubRepos:
                 raise Refused(resp.status_code, _refusal(resp.status_code, resp.headers))
             where = httpx.URL(resp.headers.get("location", ""))
         if where.scheme != "https" or not where.host:
-            raise Refused(302, "GitHub renvoie le journal vers une adresse qui ne se lit pas")
+            raise Refused(302, localized("GitHub renvoie le journal vers une adresse qui ne se lit pas"))
         plain = {"User-Agent": "mika-console", "Range": f"bytes=-{LOG_BYTES}"}  # ni jeton, ni rien qui le porte
         async with client.stream("GET", where, headers=plain) as resp:
             if resp.status_code not in (200, 206):
-                raise Refused(resp.status_code, f"le journal ne se lit pas ({resp.status_code})")
+                raise Refused(resp.status_code, localized(f"le journal ne se lit pas ({resp.status_code})"))
             kept, read = bytearray(), 0
             async for chunk in resp.aiter_bytes():
                 read += len(chunk)
                 if read > LOG_READ_MAX:
-                    raise Refused(200, "le journal est trop long : sa fin ne se lit pas")
+                    raise Refused(200, localized("le journal est trop long : sa fin ne se lit pas"))
                 kept = (kept + chunk)[-LOG_BYTES:]
         return bytes(kept).decode("utf-8", "replace")
 
     async def check_log(self, url: str, sha: str, *, name: str = "", before: int = 0) -> CheckLog:
         repo = repo_of(url)
         if repo is None or not _SHA.match(sha or ""):
-            return CheckLog(sha=sha, error="ce dépôt n'est pas sur GitHub, ou ce commit ne se nomme pas ainsi")
+            return CheckLog(sha=sha, error=localized("ce dépôt n'est pas sur GitHub, ou ce commit ne se nomme pas ainsi"))
         base = f"/repos/{repo[0]}/{repo[1]}"
 
         async def work(client: httpx.AsyncClient) -> CheckLog:
@@ -775,8 +776,8 @@ class GitHubRepos:
             wanted = _line(name, 80)
             bad = next((r for r in failing if not wanted or _line(r.get("name"), 80) == wanted), None)
             if bad is None:
-                why = f"aucune vérification en échec ne s'appelle « {wanted} »" if wanted and failing else \
-                    "aucune vérification en échec dont le journal se lise ici"
+                why = localized(f"aucune vérification en échec ne s'appelle « {wanted} »" if wanted and failing else
+                                "aucune vérification en échec dont le journal se lise ici")
                 return CheckLog(sha=sha, error=why, failed=names)
             shown = _line(bad.get("name"), 80)
             try:
@@ -789,7 +790,7 @@ class GitHubRepos:
             tail = _tail(text, before=before)
             above = max(0, len(_readable(text)) - before - len(tail) - 1)  # sans le saut de ligne qui les sépare
             return CheckLog(sha=sha, name=shown, tail=tail, failed=names, above=above,
-                            error="" if tail else "son journal ne se lit pas (expiré, ou elle n'en a pas)")
+                            error="" if tail else localized("son journal ne se lit pas (expiré, ou elle n'en a pas)"))
 
         return await self._try(work, lambda why: CheckLog(sha=sha, error=why))
 
@@ -821,7 +822,7 @@ class GitHubRepos:
         repo = repo_of(url)
         if repo is None or number <= 0 or not _SHA.fullmatch(sha or "") or len(sha) != 40:
             return Merged(number=number, why=MERGE_UNREACHED,
-                          error="ce dépôt n'est pas sur GitHub, ou cette pull request ne se nomme pas ainsi")
+                          error=localized("ce dépôt n'est pas sur GitHub, ou cette pull request ne se nomme pas ainsi"))
         if "Authorization" not in self._headers():  # sans jeton pour cet hôte, rien n'est envoyé
             return Merged(number=number, why=MERGE_DENIED, error=NO_MERGE_TOKEN)
         owner, name = repo
@@ -853,7 +854,7 @@ class GitHubRepos:
         sent = {k: v for k, v in (("title", (title or "").strip()[:TITLE_MAX] if title is not None else None),
                                   ("body", body[:BODY_MAX] if body is not None else None)) if v}
         if repo is None or number <= 0 or not sent:
-            return Pull(number=number, error="ce dépôt n'est pas sur GitHub, ou rien n'est à changer")
+            return Pull(number=number, error=localized("ce dépôt n'est pas sur GitHub, ou rien n'est à changer"))
         if "Authorization" not in self._headers():
             return Pull(number=number, error=NO_TOKEN)
         owner, name = repo
@@ -865,11 +866,11 @@ class GitHubRepos:
         except Refused as exc:
             return Pull(number=number, error=exc.said)
         except TimeoutError:
-            return Pull(number=number, error="GitHub ne répond pas à temps")
+            return Pull(number=number, error=localized("GitHub ne répond pas à temps"))
         except httpx.HTTPError as exc:
-            return Pull(number=number, error=f"GitHub ne répond pas ({type(exc).__name__})")
+            return Pull(number=number, error=localized(f"GitHub ne répond pas ({type(exc).__name__})"))
         except (AttributeError, KeyError, TypeError, ValueError):
-            return Pull(number=number, error="GitHub a répondu quelque chose d'illisible")
+            return Pull(number=number, error=localized("GitHub a répondu quelque chose d'illisible"))
         finally:
             await self._close(client)
 

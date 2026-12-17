@@ -23,6 +23,7 @@ import httpx
 from mika.adapters.maps.config import FOSSGIS, FOSSGIS_PER_SECOND, NO_ROUTING, VALHALLA, RoutingConfig
 from mika.adapters.maps.pace import Pace, client
 from mika.adapters.maps.tiles import USER_AGENT, read_capped
+from mika.kernel.language import either
 from mika.ports.maps import (
     AVOIDS,
     MODES,
@@ -82,7 +83,7 @@ def _body(points: Sequence[tuple[float, float]], mode: str, avoid: frozenset[str
         options["use_ferry"] = 0
     body: dict[str, Any] = {"locations": [{"lat": lat, "lon": lon, "type": "break"} for lat, lon in points],
                             "costing": costing,
-                            "directions_options": {"units": "kilometers", "language": "fr-FR"}}
+                            "directions_options": {"units": "kilometers", "language": either("fr-FR", "en-GB")}}
     if options:
         body["costing_options"] = {costing: options}
     return body

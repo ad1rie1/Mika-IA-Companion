@@ -52,7 +52,7 @@ ssh = ["asyncssh>=2.14", "bcrypt>=4"]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "hypothesis>=6.100", "import-linter>=2.0", "ruff>=0.6", "time-machine>=2.14", "jsonschema>=4.20", "osmium>=4.3", "pykeepass>=4", "asyncssh>=2.14", "bcrypt>=4"]
 
 [project.scripts]
-mika = "mika.app.cli:main"
+mika = "mika.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -61,6 +61,8 @@ where = ["src"]
 "mika.inspector" = ["templates/**/*.html", "static/**/*"]
 # les gabarits et les fichiers statiques de la console d'un domaine vivent dans son dossier (ADR 0310)
 "mika.app" = ["migrations/*/script.py.mako", "domains/*/console/templates/**/*.html", "domains/*/console/static/**/*"]
+# les textes du code dans l'autre langue de l'installation (ADR 0381)
+"mika" = ["lang/*/*.json"]
 # les listes du coffre (les mots des phrases de passe, des mots de passe courants, des domaines qui proposent un code
 # 2FA), en fichiers de données à côté de l'adaptateur (ADR 0329)
 "mika.adapters" = ["vault/data/*.txt"]

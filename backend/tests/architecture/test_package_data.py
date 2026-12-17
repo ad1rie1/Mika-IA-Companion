@@ -9,7 +9,10 @@ ne dit que ceci : ce que la déclaration annonce pour la console, elle le couvre
 Les gabarits et les fichiers statiques d'un domaine vivent dans son dossier de console
 (``app/domains/<nom>/console/templates/``, ``…/static/``, ADR 0310), sous les noms et aux adresses qu'ils auraient
 dans l'inspecteur : ils sont déclarés de même (``mika.app``), et **un même nom n'existe que dans un dossier** — la
-console les cherche dans l'ordre, le premier trouvé gagnerait sans bruit."""
+console les cherche dans l'ordre, le premier trouvé gagnerait sans bruit.
+
+Les catalogues de ``mika/lang/`` sont déclarés aussi (ADR 0381) : absents, une installation anglaise resterait en
+français sans une erreur."""
 
 from __future__ import annotations
 
@@ -17,11 +20,13 @@ import glob
 import tomllib
 from pathlib import Path
 
+import mika
 from mika import app, inspector
 
 ROOT = Path(__file__).resolve().parents[2]
 INSPECTOR = Path(inspector.__file__).resolve().parent
 APP = Path(app.__file__).resolve().parent
+MIKA = Path(mika.__file__).resolve().parent
 #: les dossiers de console des domaines
 CONSOLES = sorted(p for p in (APP / "domains").glob("*/console") if p.is_dir())
 
@@ -51,6 +56,13 @@ def test_every_console_file_of_a_domain_is_declared():
     assert files, "aucun gabarit de domaine : le chemin des dossiers de console a changé"
     missing = sorted(str(p.relative_to(APP)) for p in files - _declared("mika.app", APP))
     assert not missing, f"des fichiers de console d'un domaine hors de [tool.setuptools.package-data] : {missing[:5]}"
+
+
+def test_every_catalogue_of_phrases_is_declared():
+    files = {p.resolve() for p in (MIKA / "lang").rglob("*.json")}
+    assert files, "aucun catalogue : le chemin de ``mika/lang`` a changé"
+    missing = sorted(str(p.relative_to(MIKA)) for p in files - _declared("mika", MIKA))
+    assert not missing, f"des catalogues hors de [tool.setuptools.package-data] : {missing[:5]}"
 
 
 def test_no_console_file_exists_twice():

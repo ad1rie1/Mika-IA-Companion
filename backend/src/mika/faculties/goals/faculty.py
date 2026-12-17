@@ -40,7 +40,9 @@ from mika.kernel.clock import DAY, HOUR, MINUTE
 from mika.kernel.events import Content, Payload
 from mika.kernel.faculty import Faculty
 from mika.kernel.forms import Knob
+from mika.kernel.language import COLON, quoted
 from mika.kernel.state import FrozenDict
+from mika.kernel.translate import localized
 from mika.vocab import causes
 from mika.vocab.affect import Appraisal, Emotion
 from mika.vocab.episodes import Kind, goal_of
@@ -989,7 +991,7 @@ def _proposed(s: GoalsState, e, cx) -> GoalsState:
     if e.data.owner != c.OWNER or gid is None or gid not in s.goals:
         return s
     g = s.goals[gid]
-    line = f"#{e.seq} proposé ({e.data.capability})" + (" — en attente d'accord" if e.data.approval else "")
+    line = f"#{e.seq} " + localized(f"proposé ({e.data.capability})" + (" — en attente d'accord" if e.data.approval else ""))
     return replace(_set(s, replace(g, effects=(*g.effects, line)[-NOTES_KEPT:])),
                    proposals=s.proposals.set(e.seq, gid))
 
@@ -1001,8 +1003,8 @@ def _resolved(s: GoalsState, e, cx) -> GoalsState:
         return s
     g = s.goals[gid]
     # la note de qui refuse est gardée à part (l'oubli l'atteint) : seule celle d'un journal ancien est en clair
-    note = f" : « {e.data.legacy_note[:200]} »" if e.data.legacy_note else ""
-    line = f"#{e.data.proposal} refusé{note}"
+    note = f"{COLON}{quoted(e.data.legacy_note[:200])}" if e.data.legacy_note else ""
+    line = f"#{e.data.proposal} {localized('refusé')}{note}"
     return _set(s, replace(g, effects=(*g.effects, line)[-NOTES_KEPT:]))
 
 
@@ -1012,7 +1014,7 @@ def _executed(s: GoalsState, e, cx) -> GoalsState:
     if gid is None or gid not in s.goals:
         return s
     g = s.goals[gid]
-    line = f"#{e.data.proposal} {'fait' if e.data.ok else 'échoué'} : {e.data.result[:300]}"
+    line = f"#{e.data.proposal} {localized('fait' if e.data.ok else 'échoué')}{COLON}{e.data.result[:300]}"
     return _set(s, replace(g, effects=(*g.effects, line)[-NOTES_KEPT:]))
 
 

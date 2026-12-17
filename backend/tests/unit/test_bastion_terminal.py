@@ -17,6 +17,8 @@ from mika.app.domains.bastion.api.terminal import (
     Terminal,
     Terminals,
 )
+from mika.plugins.bastion.inspect import CLOSED_BY_OPERATOR
+from mika.ports.bastion import ENDINGS
 from mika.ports.changes import SERVERS, Change
 
 
@@ -149,3 +151,10 @@ def test_what_the_client_sends_waits_in_a_bounded_queue():
     assert queues and all(any(k.arg == "maxsize" and isinstance(k.value, ast.Name) and k.value.id == "INCOMING_MAX"
                               for k in q.keywords) for q in queues)
     assert 0 < INCOMING_MAX <= 256
+
+
+def test_every_reason_the_code_gives_for_a_closed_session_is_known():
+    """La raison d'une fermeture se garde en français et ne se traduit qu'à la lecture, si le code la connaît (ADR
+    0381) : une raison neuve absente d'`ENDINGS` passerait pour les mots d'une personne, et resterait en français."""
+    given = {v for k, v in vars(terminal_mod).items() if k.startswith("CLOSED_") and isinstance(v, str)}
+    assert given and given | {CLOSED_BY_OPERATOR} <= ENDINGS

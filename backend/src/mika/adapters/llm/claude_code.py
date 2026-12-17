@@ -108,6 +108,7 @@ from mika.adapters.llm.cli_session import (
 )
 from mika.adapters.mcp.protocol import Outcome, Tool
 from mika.adapters.mcp.relay import Pending, Relay, RelaySession
+from mika.kernel.language import COLON
 from mika.ports.llm import Held, LLMRequest, LLMResponse, ToolCall, Usage, checked_effort
 
 log = logging.getLogger("mika.llm.claude_code")
@@ -796,7 +797,7 @@ def _add(texts: list[str], text: str, resumed: bool, words: frozenset[str]) -> N
 #: le plus court bout de texte qu'une reprise répète sans que ce soit un hasard
 OVERLAP_MIN = 8
 #: ce qui ouvre une ligne de dialogue (« Mika : », « L'autre : »)
-_SPEAKER = re.compile(r"[A-ZÀ-Ý][^\n:]{0,30} : ")
+_SPEAKER = re.compile(rf"[A-ZÀ-Ý][^\n:]{{0,30}}{COLON}")
 _LETTERS = re.compile(r"[^\W\d_]+")
 _LETTERS_END = re.compile(r"[^\W\d_]+$")
 #: ce qui s'accroche au mot d'avant, sans espace

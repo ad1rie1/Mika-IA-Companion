@@ -74,12 +74,16 @@ from mika.kernel.inspect import (
     is_page_param,
     tone,
 )
+from mika.kernel.language import COLON, either, quoted
+from mika.kernel.translate import localized
 from mika.plugins.forge.safe import FORBIDDEN, URL_MAX, kind_of, shown, url_problem
 from mika.vocab.affect import Emotion, outward
 
 VERSION = 2
 #: les pastilles d'émotion admises dans une vue (les 30 noms canoniques)
 EMOTIONS = frozenset(e.value for e in Emotion)
+#: le titre de la note qui remplace une vue qui ne se lit pas
+INVALID = either("Vue invalide", "Invalid view")
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,7 +116,8 @@ class Invalid(ValueError):
     """Une violation du contrat, au chemin JSON ``path`` (``""`` : la racine)."""
 
     def __init__(self, path: str, message: str) -> None:
-        super().__init__(f"{path or 'enveloppe'} : {message}")
+        message = localized(message)
+        super().__init__(f"{path or localized('enveloppe')}{COLON}{message}")
         self.path = path
         self.message = message
 
@@ -204,7 +209,7 @@ def _is_list(value: Any) -> bool:
 
 
 def _at(path: str, key: str) -> str:
-    step = f".{key}" if _IDENT.fullmatch(key) else f"[« {_show(key)} »]"
+    step = f".{key}" if _IDENT.fullmatch(key) else f"[{quoted(_show(key))}]"
     return f"{path}{step}" if path else step.removeprefix(".")
 
 
@@ -228,8 +233,8 @@ def decode(payload: Any, *, links: LinkPolicy | None = None, limits: Limits = Li
     # une entrée pathologique (récursion, objet qui refuse une opération,
     # nombre démesuré) finit comme toute autre violation, jamais en exception
     except (RecursionError, TypeError, OverflowError) as exc:
-        text = f"{decoder.where or 'enveloppe'} : contenu illisible ({type(exc).__name__})"
-    return [Note(text, tone="danger", title="Vue invalide")]
+        text = f"{decoder.where or localized('enveloppe')}{COLON}{localized('contenu illisible')} ({type(exc).__name__})"
+    return [Note(text, tone="danger", title=INVALID)]
 
 
 class _Decoder:

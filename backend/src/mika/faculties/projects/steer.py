@@ -72,6 +72,7 @@ from mika.kernel.events import Content
 from mika.kernel.faculty import ToolResult
 from mika.kernel.frame import Frame
 from mika.kernel.operate import Preview
+from mika.kernel.translate import localized
 from mika.vocab.episodes import Kind, project_target
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import hearable
@@ -86,7 +87,7 @@ PLAN_VERDICTS = (APPROVE, REVISE)
 #: un projet qu'on pilote encore (archivé, il ne fait plus rien)
 STEERABLE = (c.ACTIVE, c.PAUSED)
 #: la raison d'une pause demandée en conversation (qui l'a demandée : ``by``, que la console nomme)
-PAUSED_IN_TALK = "mis en pause en conversation"
+PAUSED_IN_TALK = localized("mis en pause en conversation")
 
 
 class SteerArgs(BaseModel):

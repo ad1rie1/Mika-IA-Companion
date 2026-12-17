@@ -50,6 +50,7 @@ from mika.kernel.codec import h64
 from mika.kernel.events import Content, Draft
 from mika.kernel.faculty import CatchUp
 from mika.kernel.frame import Frame
+from mika.kernel.language import quoted
 from mika.kernel.text import clipped
 from mika.vocab.affect import Emotion
 from mika.vocab.days import since_fr
@@ -130,7 +131,7 @@ def _also(lines: list[tuple[int, str]]) -> str:
     """Ses autres messages de l'échange, les plus nourris (dans l'ordre où ils sont venus) : la matière autour."""
     fuller = sorted(sorted(lines, key=lambda x: (-len(x[1].split()), x[0]))[:ALSO_SHOWN])
     fuller = [x for x in fuller if len(x[1].split()) > ALSO_WORDS]
-    return phrase("attention.thought.also", quotes=", ".join(f"« {clipped(t, 120)} »" for _i, t in fuller)) if fuller \
+    return phrase("attention.thought.also", quotes=", ".join(quoted(clipped(t, 120)) for _i, t in fuller)) if fuller \
         else ""
 
 
@@ -459,7 +460,7 @@ class Watch:
             # « laisse tomber » », d'où une réflexion qui cherchait ce qu'il fallait laisser tomber — il répondait à
             # peine, sans envie de parler)
             text = phrase("attention.thought.curt", who=who,
-                          quotes=", ".join(f"« {clipped(t, 90)} »" for _i, t in theirs[-6:]))
+                          quotes=", ".join(quoted(clipped(t, 90)) for _i, t in theirs[-6:]))
         elif q.origin == c.CONCERN:
             text = (phrase("attention.thought.concern", who=who, said=clipped(said, EXCERPT)) if said else
                     phrase("attention.thought.concern_hidden", who=who)) + _also(lines)
@@ -634,9 +635,10 @@ def _subject(text: str) -> str:
     """Le sujet d'une pensée née d'un message : ses mots à elle, entre guillemets
     — pas le gabarit autour (« … n'avait pas l'air comme d'habitude »), qu'un
     « comme d'habitude » recouperait sans rien dire du sujet."""
-    if "«" not in text or "»" not in text:
-        return ""
-    return text.split("«", 1)[1].rsplit("»", 1)[0]
+    for opening, closing in (("«", "»"), ("“", "”")):
+        if opening in text and closing in text:
+            return text.split(opening, 1)[1].rsplit(closing, 1)[0]
+    return ""
 
 
 # ── La nuit ───────────────────────────────────────────────────────────────

@@ -33,6 +33,8 @@ from mika.inspector.names import Names
 from mika.inspector.pages.accounts import RIGHTS
 from mika.inspector.pages.tools import condition
 from mika.kernel.frame import Audience
+from mika.kernel.translate import localized
+from mika.kernel.words import words
 from mika.runtime.boundary import Failed, call
 from mika.runtime.inspection import Inspection
 from mika.runtime.tool_offer import FITS, NEEDS, WHEN, Judged, allowed, gate_of, judge
@@ -120,6 +122,12 @@ def situations(me: Me) -> list[tuple[str, str, Audience, str]]:
     return out
 
 
+def line_words(line: str) -> str:
+    """La ligne qui a décidé (« ligne 2 — plafond : … »), telle que le moteur l'écrit pour la console : chaque morceau
+    dans la langue de l'installation."""
+    return " — ".join(localized(x) for x in line.split(" — "))
+
+
 def _cell(got: Judged | None, spec: Any, said: str = "", line: str = "") -> dict[str, Any] | None:
     """Une case : ce qu'elle fait de l'outil (``seule``, ``carte`` — elle te demande —, ``toi`` — ton accord —,
     ``non``), ce qu'elle en garde et pourquoi ; ``None`` : il ne sert pas à ce moment. Décidée par ses lignes, son
@@ -134,18 +142,18 @@ def _cell(got: Judged | None, spec: Any, said: str = "", line: str = "") -> dict
     if spec.fits is not None:  # gardé par sa condition, pas par des lignes : offert, il sert tel qu'il l'a dit
         return {"level": ALONE if got.offered else NO, "keep": "public" if got.offered else "rien",
                 "why": condition(spec), "line": "", "reason": "", "owned": False}
-    return {"level": got.level, "keep": got.keep if got.level != NO else "rien", "why": said, "line": line,
+    return {"level": got.level, "keep": got.keep if got.level != NO else "rien", "why": said, "line": line_words(line),
             "reason": "", "owned": False}
 
 
 def _grant_cell(g: Any, said: Callable[[str], str], line: str) -> dict[str, Any]:
     """Une case lue de la ligne d'une ressource d'ailleurs (un service, une app) : ses mots rendus à leur code ;
     ``said`` : son pourquoi, d'après ce qu'elle fait de l'outil."""
-    words = dict(g.what)
-    level = next((POLICY_CODES.get(v, NO) for k, v in words.items() if k in ("lit", "agit")), NO)
-    keep = KEEP_CODES.get(str(words.get("garde", "")), "rien")
-    return {"level": level, "keep": keep if level != NO else "rien", "why": said(level), "line": line, "reason": "",
-            "owned": False}
+    given = dict(g.what)
+    level = next((POLICY_CODES.get(v, NO) for k, v in given.items() if k in ("lit", "agit")), NO)
+    keep = KEEP_CODES.get(str(given.get("garde", "")), "rien")
+    return {"level": level, "keep": keep if level != NO else "rien", "why": said(level), "line": line_words(line),
+            "reason": "", "owned": False}
 
 
 def said_to(got: Allowance | None, acts: bool, audience: Audience, kind: str, close: Callable[[str], bool] | None,
@@ -157,18 +165,20 @@ def said_to(got: Allowance | None, acts: bool, audience: Audience, kind: str, cl
     if got is None:
         return ""
     line, where = got.resource.line, situation(audience, kind)
+    # chaque morceau dans la langue de l'installation : la phrase entière se compose trop pour se traduire à la sortie
     if got.resource.by_default:
         opened = getattr(line, "act" if acts else "read", NO) != NO
-        said = "par défaut : " + (("elle seule" if where == AT_WORK else sources[EVERYONE]) if opened else "personne")
+        whom = ("elle seule" if where == AT_WORK else sources[EVERYONE]) if opened else "personne"
+        said = localized(f"par défaut : {whom}")
     elif where == AT_WORK:
-        said = "elle seule, quand elle travaille"
+        said = localized("elle seule, quand elle travaille")
     else:
-        said = f"{_who_for(tuple(getattr(line, 'who', ())), where, audience, close, sources)}, " \
-               f"{when_words(getattr(line, 'when', ()))}"
+        whom = _who_for(tuple(getattr(line, "who", ())), where, audience, close, sources)
+        said = f"{localized(whom)}, {localized(when_words(getattr(line, 'when', ())))}"
     if got.narrowed:
-        said += f" — {NARROWED}"
+        said += f" — {localized(NARROWED)}"
     if got.capped and got.ceiling.why:
-        said += f" — {got.ceiling.why}"
+        said += f" — {localized(got.ceiling.why)}"
     return said
 
 
@@ -187,7 +197,7 @@ def _who_for(who: tuple[str, ...], where: str | None, audience: Audience, close:
 def rule_json(line: Any, name: Callable[[str], str], her: str, sources: Mapping[str, str]) -> dict[str, Any]:
     """Une ligne de la règle d'un de tes comptes, en mots : qui, quand, préparer d'elle-même, comment ça part — ici
     (``_rules``) comme dans les réglages du compte (``settings.rules_json``)."""
-    return {"who": who_words(line.who, name, her, sources) if line.who else "", "when": when_words(line.when),
+    return {"who": words(who_words(line.who, name, her, sources)) if line.who else "", "when": words(when_words(line.when)),
             "prepare": bool(line.prepare), "reply": line.reply, "reply_words": REPLY_WORDS.get(line.reply, line.reply)}
 
 
@@ -228,7 +238,7 @@ async def matrix(call_: Call) -> dict[str, Any]:
             continue
         cells = {f"{c}/{m}": own(spec, aud, kind) for c, m, aud, kind in places}
         families.setdefault(spec.bundle, []).append(
-            {"name": spec.name, "label": spec.label, "description": spec.description, "acts": spec.acts,
+            {"name": spec.name, "label": spec.label, "description": words(spec.description), "acts": spec.acts,
              "cells": cells})
 
     # ce qui vient d'ailleurs : la ligne de son service ou de son app, telle que sa faculté la déclare — chaque sorte,
@@ -250,7 +260,7 @@ async def matrix(call_: Call) -> dict[str, Any]:
                     continue
                 entry = outside[sort].setdefault(resource, {})
                 spec = tools[tool]
-                row = entry.setdefault(tool, {"name": tool, "label": spec.label, "description": spec.description,
+                row = entry.setdefault(tool, {"name": tool, "label": spec.label, "description": words(spec.description),
                                               "acts": spec.acts, "cells": {}})
                 judged = judge(tools, spec, aud, kind, rights, close, frame, kernel.ports)
                 if judged is None or not judged.offered:
@@ -265,7 +275,7 @@ async def matrix(call_: Call) -> dict[str, Any]:
                     # projet n° 3) ») ; sinon, ses accès en mots
                     if mirror is not None and (mirror.why == g.why or g.why.startswith(f"{mirror.why} (")):
                         return said_to(mirror, acts, aud, kind, close, sources)
-                    return f"{why} " + ("ne te l'ouvrent pas" if level == NO else "te l'ouvrent")
+                    return localized(f"{why} ne te l'ouvrent pas" if level == NO else f"{why} te l'ouvrent")
 
                 row["cells"][f"{c}/{m}"] = _grant_cell(g, said, g.why if me.operator else "")
 
@@ -275,22 +285,23 @@ async def matrix(call_: Call) -> dict[str, Any]:
     # la page de la console où se lit le tableau d'une ressource : seulement pour une opératrice
     href = (lambda key: f"{RIGHTS}?{urlencode({'detail': key})}") if me.operator else (lambda _key: "")
     groups = [
-        {"key": "families", "title": "Ses propres outils", "resources": [
-            {"key": f"famille:{b}", "title": names.bundle(b), "description": registry.bundles.get(b, ""),
+        {"key": "families", "title": words("Ses propres outils"), "resources": [
+            {"key": f"famille:{b}", "title": words(names.bundle(b)),
+             "description": words(registry.bundles.get(b, "")),
              "href": href(f"famille:{b}"), "tools": rows}
             for b, rows in sorted(families.items(), key=lambda kv: names.bundle(kv[0]).casefold())
             if not b.startswith(tuple(found.bundle for found in sorts.values()))]},
         # les comptes de chaque canal, dans l'ordre des canaux (``app/me/accounts.py``)
-        {"key": "accounts", "title": "Tes comptes", "resources": [
+        {"key": "accounts", "title": words("Tes comptes"), "resources": [
             {"key": f"{channel.canal}:{key}", "kind": channel.kind, **channel.shown(a),
              "family": f"famille:{channel.family}", "rules": _rules(canals, f"{channel.canal}:{key}", name, her, sources)}
             # les siens seulement : la règle d'une boîte ou d'un compte qu'on lui partage est l'affaire de son
             # propriétaire
             for channel in channels.parts().values() for key, (a, level) in channel.held(call_).items()
             if level == OWNED]},
-        *({"key": sort, "title": found.title, "resources": [
+        *({"key": sort, "title": words(found.title), "resources": [
             {"key": resource, "title": found.name(seen[sort], resource),
-             "description": found.about(seen[sort], resource), "href": href(resource),
+             "description": words(found.about(seen[sort], resource)), "href": href(resource),
              "tools": list(rows.values())}
             for resource, rows in sorted(outside[sort].items()) if _opens(rows.values())]}
           for sort, found in sorts.items()),

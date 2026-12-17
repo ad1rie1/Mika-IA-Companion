@@ -53,6 +53,7 @@ from mika.kernel.events import Content, Payload, event_type
 from mika.kernel.facts import FactFamily, FactKey
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard
+from mika.kernel.language import quoted
 from mika.vocab import access, privacy
 from mika.vocab.people import PHONE_PREFIX, clean_display_name
 from mika.vocab.phrasebook import phrase
@@ -311,7 +312,7 @@ def keeper() -> str:
 
 
 def _quoted(name: str) -> str:
-    return f"« {name} »"
+    return quoted(name)
 
 
 def keeper_name(frame: Frame, handle: str, *, quoted: bool = False) -> str:

@@ -35,6 +35,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from mika.faculties.identity.detection import NOT_NAMES
+from mika.kernel.language import english
 from mika.vocab.words import CHATTER, STOPWORDS, WORD, fold, stems
 
 #: Sans détail rare : trois radicaux recoupés au moins…
@@ -52,7 +53,8 @@ MAX_MESSAGE_STEMS = 30
 CORPUS_MAX = 2000
 
 #: Ce que tout le monde dit de sa journée, de son humeur, des siens : ça ne
-#: désigne personne (replié, sans accents ; réduit en radicaux plus bas).
+#: désigne personne (replié, sans accents ; réduit en radicaux plus bas). En anglais (ADR 0381), les mots anglais s'y
+#: ajoutent : sans eux, « work », « tired », « my sister » recouperaient n'importe qui.
 COMMON_WORDS = frozenset("""
 travail travaille travailler travaux boulot boulots taf taff job bureau collegue collegues chef patron patronne
 reunion reunions client clients projet projets journee journees soiree soirees matin matinee midi soir soirs nuit
@@ -71,11 +73,29 @@ genial geniale cool tellement bref enfin voila ouais merci bonjour bonsoir bisou
 confier confiee secret secrets personne gens monde vie chose choses passe passee apres avant pendant toute tous
 encore quand meme vraiment plutot assez deux trois quatre cinq six sept huit neuf premier premiere derniere dire
 parle parler parlais demande demander mois mieux galere marre vide nul nulle horrible difficile dur dure
-""".split())
+""".split()) | (frozenset("""
+work works worked working workplace job jobs office colleague colleagues coworker coworkers boss manager meeting
+meetings client clients customer customers project projects day days evening evenings morning mornings noon night
+nights week weeks weekend weekends hour hours minute minutes moment moments time times year years month months today
+tired exhausted knackered stress stressed stressful anxious anxiety worried worry sad sadness happy happiness glad
+angry anger upset scared fear cried cry crying tears laugh laughed laughing slept sleep sleeping asleep awake woke
+wake waking bed lunch dinner breakfast meal food eat eating ate drink coffee house home flat apartment place family
+mother father mum mom dad parents parent brother sister brothers sisters child children kid kids son sons daughter
+daughters husband wife boyfriend girlfriend partner friend friends mate mates money pay paid salary shopping bought
+buy sick ill illness head stomach doctor hospital since again often sometimes big small little large great new old
+phone mobile message messages text texts wrote write writing written told tell telling story memory memories love
+loved loving hate hated need needed think thought better worse super awesome amazing brilliant lovely nice cool
+honestly anyway finally sorry hello goodnight cat cats dog dogs confided secret secrets person people world life
+thing things happened happening after before during while whole still really quite first last two three four five six
+seven eight nine ten said asked asking fed empty awful terrible horrible difficult hard tough easy feel feeling felt
+living lives live lived moving moved started start starting finished finish
+""".split()) if english() else frozenset())
 COMMON = frozenset(w[:6] for w in COMMON_WORDS if len(w) >= 4)
 
-_MONTHS = frozenset("janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre".split())
-_WEEKDAYS = frozenset("lundi mardi mercredi jeudi vendredi samedi dimanche".split())
+_MONTHS = frozenset("janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre "
+                    "january february april june july august september october november december".split())
+_WEEKDAYS = frozenset("lundi mardi mercredi jeudi vendredi samedi dimanche "
+                      "monday tuesday wednesday thursday friday saturday sunday".split())
 _TOKEN = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'’-]*|\d+")
 _DATE = re.compile(r"\b\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?\b")
 

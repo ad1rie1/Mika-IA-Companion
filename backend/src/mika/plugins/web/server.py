@@ -26,6 +26,9 @@ en-têtes) : c'est ce que la version HTML laisse passer.
 Seulement la bibliothèque standard (Python ≥ 3.10) : ``/usr/bin/python3`` suffit dans la cage. Rien n'est écrit
 sur le disque ; la sortie d'erreur (gardée par Mika pour l'opérateur) ne dit jamais ce qui a été cherché ou lu.
 
+Ce qu'il dit à Mika a ses deux langues ici même (``say`` : il ne peut lire ni sa voix ni le catalogue, ADR 0381), selon
+``MIKA_LANGUAGE``, que le plugin lui passe.
+
 Ses réglages viennent de l'environnement, posé par le plugin d'après ses paramètres (``Settings.from_env``).
 Essai à la main : ``python3 server.py --chercher "actualités"`` ; ``python3 server.py --lire https://…``.
 """
@@ -53,7 +56,21 @@ from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 
-NAME, VERSION = "mika-web", "1.2.0"
+NAME, VERSION = "mika-web", "1.3.0"
+#: la variable qui dit la langue de l'installation (``kernel.language``) : celle de ce processus, ou celle que le plugin
+#: pose dans l'environnement de la cage
+LANGUAGE_ENV = "MIKA_LANGUAGE"
+
+
+def english() -> bool:
+    return os.environ.get(LANGUAGE_ENV, "").strip().lower().startswith("en")
+
+
+def say(french: str, in_english: str) -> str:
+    """Ce que Mika lira, dans la langue de l'installation."""
+    return in_english if english() else french
+
+
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 SEARCH_URL = "https://html.duckduckgo.com/html/"
@@ -62,7 +79,7 @@ BROWSER = {
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 "
                   "Safari/537.36",
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.5",
-    "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.6",
+    "Accept-Language": say("fr-FR,fr;q=0.9,en;q=0.6", "en-GB,en;q=0.9"),
     "Upgrade-Insecure-Requests": "1",
     "Sec-Fetch-Dest": "document",
     "Sec-Fetch-Mode": "navigate",
@@ -117,7 +134,7 @@ class Settings:
     cache_s: float = 15 * 60
     #: on attend son tour sans rien dire jusque-là ; au-delà, on le dit (le client attend l'outil 45 s)
     max_wait_s: float = 10.0
-    region: str = "fr-fr"
+    region: str = field(default_factory=lambda: say("fr-fr", "wt-wt"))
     safesearch: str = "modere"
 
     @classmethod
@@ -150,7 +167,8 @@ class Settings:
                 ENV + "LECTURES_PAR_MINUTE": str(self.reads_per_minute),
                 ENV + "PAGES_EN_PARALLELE": str(self.parallel_pages), ENV + "PAUSE_S": f"{self.pause_s:g}",
                 ENV + "CACHE_S": f"{self.cache_s:g}", ENV + "ATTENTE_MAX_S": f"{self.max_wait_s:g}",
-                ENV + "REGION": self.region, ENV + "SAFESEARCH": self.safesearch}
+                ENV + "REGION": self.region, ENV + "SAFESEARCH": self.safesearch,
+                **({LANGUAGE_ENV: "en"} if english() else {})}
 
 
 _READ_ONLY = {"readOnlyHint": True, "openWorldHint": True}
@@ -162,21 +180,30 @@ def tools(settings: Settings) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = [
         {
             "name": "search",
-            "title": "Chercher sur le web",
-            "description": ("Chercher sur le web (DuckDuckGo) : les résultats, chacun avec son titre, son adresse et "
-                            "un extrait. Pour en savoir plus, lire ensuite une page avec « read »."),
+            "title": say("Chercher sur le web", "Search the web"),
+            "description": say("Chercher sur le web (DuckDuckGo) : les résultats, chacun avec son titre, son adresse et "
+                               "un extrait. Pour en savoir plus, lire ensuite une page avec « read ».",
+                               "Search the web (DuckDuckGo): the results, each with its title, its address and an "
+                               "excerpt. To find out more, then read a page with “read”."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "query": {"type": "string", "minLength": 1, "maxLength": 300,
-                              "description": "ce qu'il faut chercher, en quelques mots"},
+                              "description": say("ce qu'il faut chercher, en quelques mots",
+                                                 "what to search for, in a few words")},
                     "max_results": {"type": "integer", "minimum": 1, "maximum": MAX_RESULTS,
-                                    "description": "combien de résultats (5 par défaut)"},
+                                    "description": say("combien de résultats (5 par défaut)",
+                                                       "how many results (5 by default)")},
                     "period": {"type": "string", "enum": list(PERIODS),
-                               "description": "seulement ce qui date de moins d'un jour, d'une semaine, d'un mois, "
-                                              "d'un an (rien : sans limite)"},
-                    "region": {"type": "string", "description": "la région des résultats : fr-fr par défaut, "
-                                                                "wt-wt pour le monde entier"},
+                               "description": say("seulement ce qui date de moins d'un jour, d'une semaine, d'un mois, "
+                                                  "d'un an (rien : sans limite)",
+                                                  "only what is less than a day (“jour”), a week (“semaine”), a month "
+                                                  "(“mois”) or a year (“annee”) old (left out: no limit)")},
+                    "region": {"type": "string",
+                               "description": say(f"la région des résultats : {settings.region} par défaut, wt-wt pour "
+                                                  "le monde entier",
+                                                  f"the region of the results: {settings.region} by default; uk-en, "
+                                                  "us-en, fr-fr…; wt-wt for the whole world")},
                 },
                 "required": ["query"],
                 "additionalProperties": False,
@@ -185,25 +212,34 @@ def tools(settings: Settings) -> list[dict[str, Any]]:
         },
         {
             "name": "read",
-            "title": "Lire une page web",
-            "description": ("Lire le texte d'une page web ou d'un PDF (une adresse http ou https, par exemple un "
-                            "résultat de « search »). Une longue page se lit par morceaux : la réponse dit où "
-                            "reprendre (start) ; find va droit au passage cherché, links garde l'adresse des liens "
-                            "pour les suivre."),
+            "title": say("Lire une page web", "Read a web page"),
+            "description": say("Lire le texte d'une page web ou d'un PDF (une adresse http ou https, par exemple un "
+                               "résultat de « search »). Une longue page se lit par morceaux : la réponse dit où "
+                               "reprendre (start) ; find va droit au passage cherché, links garde l'adresse des liens "
+                               "pour les suivre.",
+                               "Read the text of a web page or a PDF (an http or https address, for example a result "
+                               "of “search”). A long page is read in pieces: the answer says where to pick up again "
+                               "(start); find goes straight to the passage you are looking for, links keeps the "
+                               "address of the links so that you can follow them."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "url": {"type": "string", "minLength": 8, "maxLength": 2000,
-                            "description": "l'adresse de la page"},
+                            "description": say("l'adresse de la page", "the address of the page")},
                     "start": {"type": "integer", "minimum": 0,
-                              "description": "où reprendre la lecture (0 : au début)"},
+                              "description": say("où reprendre la lecture (0 : au début)",
+                                                 "where to pick up reading again (0: at the beginning)")},
                     "max_chars": {"type": "integer", "minimum": 500, "maximum": READ_MAX_CHARS,
-                                  "description": f"combien de caractères lire ({READ_DEFAULT_CHARS} par défaut)"},
+                                  "description": say(f"combien de caractères lire ({READ_DEFAULT_CHARS} par défaut)",
+                                                     f"how many characters to read ({READ_DEFAULT_CHARS} by default)")},
                     "find": {"type": "string", "maxLength": FIND_MAX,
-                             "description": "aller au passage où paraît ce texte (à partir de start)"},
+                             "description": say("aller au passage où paraît ce texte (à partir de start)",
+                                                "go to the passage where this text appears (from start)")},
                     "links": {"type": "boolean",
-                              "description": "true : garder l'adresse de chaque lien, « texte (adresse) », pour "
-                                             "les suivre"},
+                              "description": say("true : garder l'adresse de chaque lien, « texte (adresse) », pour "
+                                                 "les suivre",
+                                                 "true: keep the address of each link, “text (address)”, so that you "
+                                                 "can follow them")},
                 },
                 "required": ["url"],
                 "additionalProperties": False,
@@ -214,18 +250,23 @@ def tools(settings: Settings) -> list[dict[str, Any]]:
     if settings.parallel_pages > 1:
         out.append({
             "name": "read_pages",
-            "title": "Lire plusieurs pages",
-            "description": (f"Lire jusqu'à {settings.parallel_pages} pages web en même temps (par exemple les "
-                            "meilleurs résultats d'une recherche) : le début de chacune. Pour la suite d'une page, "
-                            "« read »."),
+            "title": say("Lire plusieurs pages", "Read several pages"),
+            "description": say(f"Lire jusqu'à {settings.parallel_pages} pages web en même temps (par exemple les "
+                               "meilleurs résultats d'une recherche) : le début de chacune. Pour la suite d'une page, "
+                               "« read ».",
+                               f"Read up to {settings.parallel_pages} web pages at once (for example the best results "
+                               "of a search): the beginning of each. For the rest of a page, “read”."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "urls": {"type": "array", "items": {"type": "string"},
-                             "description": f"les adresses, {settings.parallel_pages} au plus"},
+                             "description": say(f"les adresses, {settings.parallel_pages} au plus",
+                                                f"the addresses, {settings.parallel_pages} at most")},
                     "max_chars": {"type": "integer", "minimum": 300, "maximum": PAGES_MAX_CHARS,
-                                  "description": f"combien de caractères de chaque page ({PAGES_DEFAULT_CHARS} par "
-                                                 "défaut)"},
+                                  "description": say(f"combien de caractères de chaque page ({PAGES_DEFAULT_CHARS} par "
+                                                     "défaut)",
+                                                     "how many characters of each page "
+                                                     f"({PAGES_DEFAULT_CHARS} by default)")},
                 },
                 "required": ["urls"],
                 "additionalProperties": False,
@@ -236,7 +277,7 @@ def tools(settings: Settings) -> list[dict[str, Any]]:
 
 
 class ToolError(Exception):
-    """Un échec à dire à Mika (``isError``) : le texte est pour elle, en français."""
+    """Un échec à dire à Mika (``isError``) : le texte est pour elle (``say``)."""
 
 
 # ── Le réseau ────────────────────────────────────────────────────────────────────────────────────────
@@ -277,7 +318,8 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
         if urlsplit(newurl).scheme.lower() not in ("http", "https"):
-            raise ToolError("la page redirige vers une adresse qui n'est pas du web")
+            raise ToolError(say("la page redirige vers une adresse qui n'est pas du web",
+                                "the page redirects to an address that is not on the web"))
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -330,7 +372,8 @@ class Throttle:
                 ready = max(ready, self._times[0] + 60.0)
             wait = max(0.0, ready - t)
             if wait > self.max_wait:
-                raise ToolError(f"trop de {what} d'affilée : réessaie dans {int(wait) + 1} s")
+                raise ToolError(say(f"trop de {what} d'affilée : réessaie dans {int(wait) + 1} s",
+                                    f"too many {what} in a row: try again in {int(wait) + 1} s"))
             self._times.append(t + wait)
         if wait > 0:
             self.sleep(wait)
@@ -597,19 +640,26 @@ def check_url(url: str) -> str:
     url = url.strip()
     parts = urlsplit(url)
     if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
-        raise ToolError("donne une adresse web complète (http:// ou https://)")
+        raise ToolError(say("donne une adresse web complète (http:// ou https://)",
+                            "give a complete web address (http:// or https://)"))
     if parts.username or parts.password:
-        raise ToolError("une adresse avec un identifiant ou un mot de passe ne se lit pas ici")
+        raise ToolError(say("une adresse avec un identifiant ou un mot de passe ne se lit pas ici",
+                            "an address with a username or a password can’t be read here"))
     host = parts.hostname.lower()
     if host == "localhost" or host.endswith((".local", ".lan", ".home.arpa", ".internal", ".localdomain")):
-        raise ToolError("cette adresse est sur cette machine ou le réseau local : je ne la lis pas")
+        raise _here()
     try:
         ip = ipaddress.ip_address(host)
     except ValueError:
         return url
     if not ip.is_global:
-        raise ToolError("cette adresse est sur cette machine ou le réseau local : je ne la lis pas")
+        raise _here()
     return url
+
+
+def _here() -> ToolError:
+    return ToolError(say("cette adresse est sur cette machine ou le réseau local : je ne la lis pas",
+                         "this address is on this machine or the local network: I don’t read it"))
 
 
 # ── Les outils ───────────────────────────────────────────────────────────────────────────────────────
@@ -631,7 +681,8 @@ class Pdf:
     find: str = ""
 
     def said(self) -> str:
-        return f"Adresse : {self.url}\nUn PDF ({len(self.data)} octets)"
+        return say(f"Adresse : {self.url}\nUn PDF ({len(self.data)} octets)",
+                   f"Address: {self.url}\nA PDF ({len(self.data)} bytes)")
 
     def content(self) -> list[dict[str, Any]]:
         """Le contenu MCP : une ligne de texte, puis le PDF lui-même (une ressource, ses octets en base64) ; la
@@ -664,20 +715,22 @@ class Web:
     def search(self, query: str, max_results: int = 5, period: str | None = None, region: str | None = None) -> str:
         query = squash(query)
         if not query:
-            raise ToolError("dis ce qu'il faut chercher")
+            raise ToolError(say("dis ce qu'il faut chercher", "say what to search for"))
         limit = min(MAX_RESULTS, max(1, int(max_results)))
         df = PERIODS.get(period or "", "")
         if period and not df:
-            raise ToolError(f"période inconnue : {', '.join(PERIODS)}")
+            raise ToolError(say("période inconnue : ", "unknown period; one of: ") + ", ".join(PERIODS))
         kl = _region(region) if region else self.region
         key = (query.lower(), limit, df, kl)
         cached = self.cache.get(key)
         if cached is not None:
             return cached
         if self.now() < self.paused_until:
-            raise ToolError("DuckDuckGo m'a pris pour un robot : je ne cherche plus avant "
-                            f"{self._paused_at} (une pause, pour ne pas insister)")
-        self.searches.take("recherches")
+            raise ToolError(say("DuckDuckGo m'a pris pour un robot : je ne cherche plus avant "
+                                f"{self._paused_at} (une pause, pour ne pas insister)",
+                                "DuckDuckGo took me for a robot: I won’t search again before "
+                                f"{self._paused_at} (a break, so as not to insist)"))
+        self.searches.take(say("recherches", "searches"))
         form = {"q": query, "kl": kl, "kp": self.safesearch, **({"df": df} if df else {})}
         try:
             got = self.fetch(f"{SEARCH_URL}?{urlencode(form)}")
@@ -685,18 +738,22 @@ class Web:
             raise
         except (OSError, ValueError) as exc:
             log(f"recherche : réseau ({type(exc).__name__})")
-            raise ToolError("je n'arrive pas à joindre DuckDuckGo (pas de réseau ?)") from None
+            raise ToolError(say("je n'arrive pas à joindre DuckDuckGo (pas de réseau ?)",
+                                "I can’t reach DuckDuckGo (no network?)")) from None
         results, challenge = parse_results(decode(got.body, got.charset), limit)
         if challenge or got.status == 202:
             pause = self.settings.pause_s
             self.paused_until = self.now() + pause
             self._paused_at = _later(self.clock(), pause)
             log("recherche : défi anti-robot, pause")
-            raise ToolError("DuckDuckGo demande de prouver qu'on est humain (trop de recherches) : je ne cherche "
-                            f"plus avant {self._paused_at}")
+            raise ToolError(say("DuckDuckGo demande de prouver qu'on est humain (trop de recherches) : je ne cherche "
+                                f"plus avant {self._paused_at}",
+                                "DuckDuckGo asks for proof of being human (too many searches): I won’t search again "
+                                f"before {self._paused_at}"))
         if got.status >= 400:
             log(f"recherche : statut {got.status}")
-            raise ToolError(f"DuckDuckGo a répondu par une erreur ({got.status})")
+            raise ToolError(say(f"DuckDuckGo a répondu par une erreur ({got.status})",
+                                f"DuckDuckGo answered with an error ({got.status})"))
         text = format_results(query, results)
         self.cache.put(key, text)
         return text
@@ -717,8 +774,11 @@ class Web:
         if wanted:
             at = text.lower().find(wanted.lower(), start)
             if at < 0:
-                raise ToolError(f"« {wanted} » n'est pas dans la page" + (f" après le caractère {start}" if start
-                                                                         else "") + f" ({len(text)} caractères)")
+                raise ToolError(say(
+                    f"« {wanted} » n'est pas dans la page" + (f" après le caractère {start}" if start else "")
+                    + f" ({len(text)} caractères)",
+                    f"“{wanted}” is not in the page" + (f" after character {start}" if start else "")
+                    + f" ({len(text)} characters)"))
             start = max(start, at - FIND_BEFORE)
         return format_page(title, final, text, start, size)
 
@@ -727,30 +787,33 @@ class Web:
         autres sont lues ; si aucune ne l'est, c'est un échec."""
         most = self.settings.parallel_pages
         if most <= 1:
-            raise ToolError("lire plusieurs pages à la fois n'est pas permis ici : une à la fois, avec « read »")
+            raise ToolError(say("lire plusieurs pages à la fois n'est pas permis ici : une à la fois, avec « read »",
+                                "reading several pages at once isn’t allowed here: one at a time, with “read”"))
         if not isinstance(urls, list) or not all(isinstance(u, str) for u in urls):
-            raise ToolError("« urls » : une liste d'adresses")
+            raise ToolError(say("« urls » : une liste d'adresses", "“urls”: a list of addresses"))
         unique = list(dict.fromkeys(u.strip() for u in urls if u.strip()))
         if not unique:
-            raise ToolError("donne au moins une adresse")
+            raise ToolError(say("donne au moins une adresse", "give at least one address"))
         if len(unique) > most:
-            raise ToolError(f"{most} pages au plus à la fois")
+            raise ToolError(say(f"{most} pages au plus à la fois", f"{most} pages at most at once"))
         size = min(PAGES_MAX_CHARS, max(300, int(max_chars)))
 
         def one(url: str) -> tuple[bool, str]:
             try:
                 page = self._load(url)
                 if isinstance(page, Pdf):
-                    return True, page.said() + " : lis-le avec « read », il se lit à part"
+                    return True, page.said() + say(" : lis-le avec « read », il se lit à part",
+                                                   ": read it with “read”, it is read separately")
                 return True, format_page(*page, 0, size)
             except ToolError as exc:
-                return False, f"Adresse : {url}\nImpossible de la lire : {exc}"
+                return False, say(f"Adresse : {url}\nImpossible de la lire : {exc}",
+                                  f"Address: {url}\nCan’t be read: {exc}")
 
         with ThreadPoolExecutor(max_workers=len(unique)) as pool:
             pages = list(pool.map(one, unique))
         text = "\n\n———\n\n".join(page for _ok, page in pages)
         if not any(ok for ok, _page in pages):
-            raise ToolError("aucune de ces pages n'a pu être lue :\n\n" + text)
+            raise ToolError(say("aucune de ces pages n'a pu être lue :\n\n", "none of these pages could be read:\n\n") + text)
         return text
 
     def _load(self, url: str, *, links: bool = False) -> tuple[str, str, str] | Pdf:
@@ -762,17 +825,18 @@ class Web:
             return pdf
         page = self.cache.get(key)
         if page is None:
-            self.reads.take("lectures")
+            self.reads.take(say("lectures", "page reads"))
             try:
                 got = self.fetch(url)
             except ToolError:
                 raise
             except (OSError, ValueError) as exc:
                 log(f"lecture : réseau ({type(exc).__name__})")
-                raise ToolError("je n'arrive pas à joindre cette page (adresse introuvable ou pas de réseau)") \
-                    from None
+                raise ToolError(say("je n'arrive pas à joindre cette page (adresse introuvable ou pas de réseau)",
+                                    "I can’t reach this page (address not found, or no network)")) from None
             if got.status >= 400:
-                raise ToolError(f"la page a répondu par une erreur ({got.status})")
+                raise ToolError(say(f"la page a répondu par une erreur ({got.status})",
+                                    f"the page answered with an error ({got.status})"))
             if is_pdf(got.content_type, got.body):
                 pdf = _pdf(got)
                 self.pdfs.put(url, pdf)
@@ -787,7 +851,8 @@ class Web:
 def _region(value: str) -> str:
     value = value.strip().lower()
     if not REGION.fullmatch(value):
-        raise ToolError("région : deux lettres, un tiret, deux lettres (fr-fr, be-fr, wt-wt…)")
+        raise ToolError(say("région : deux lettres, un tiret, deux lettres (fr-fr, be-fr, wt-wt…)",
+                            "region: two letters, a hyphen, two letters (uk-en, us-en, wt-wt…)"))
     return value
 
 
@@ -795,17 +860,18 @@ def _later(hhmm: str, seconds: float) -> str:
     try:
         h, m = (int(x) for x in hhmm.split(":"))
     except ValueError:
-        return "un moment"
+        return say("un moment", "a while")
     total = (h * 60 + m + int(seconds // 60)) % (24 * 60)
-    return f"{total // 60}h{total % 60:02d}"
+    return say(f"{total // 60}h{total % 60:02d}", f"{total // 60:02d}:{total % 60:02d}")
 
 
 def _pdf(got: Fetched) -> Pdf:
     """Un PDF lu en entier, qui en est bien un ; trop gros, il est refusé (coupé, il ne se lirait pas)."""
     if not got.complete:
-        raise ToolError("ce PDF est trop gros pour que je le lise")
+        raise ToolError(say("ce PDF est trop gros pour que je le lise", "this PDF is too big for me to read"))
     if PDF_MAGIC not in got.body[:1024]:
-        raise ToolError("ce n'est pas un PDF lisible (sa signature manque)")
+        raise ToolError(say("ce n'est pas un PDF lisible (sa signature manque)",
+                            "this is not a readable PDF (its signature is missing)"))
     return Pdf(got.url, got.body)
 
 
@@ -818,16 +884,17 @@ def _page(got: Fetched, links: bool = False) -> str:
     elif kind.startswith("text/") or kind in ("application/json", "application/xml"):
         title, text = "", decode(got.body, got.charset).strip()
     else:
-        raise ToolError(f"ce n'est pas une page lisible ({kind})")
+        raise ToolError(say(f"ce n'est pas une page lisible ({kind})", f"this is not a readable page ({kind})"))
     if not text:
-        raise ToolError("la page ne contient pas de texte lisible (peut-être faite en JavaScript)")
+        raise ToolError(say("la page ne contient pas de texte lisible (peut-être faite en JavaScript)",
+                            "the page has no readable text (perhaps built in JavaScript)"))
     return f"{squash(title)}\n{got.url}\n{text}"
 
 
 def format_results(query: str, results: list[dict[str, str]]) -> str:
     if not results:
-        return f"Aucun résultat pour « {query} »."
-    lines = [f"Résultats DuckDuckGo pour « {query} » :"]
+        return say(f"Aucun résultat pour « {query} ».", f"No results for “{query}”.")
+    lines = [say(f"Résultats DuckDuckGo pour « {query} » :", f"DuckDuckGo results for “{query}”:")]
     for i, r in enumerate(results, 1):
         lines.append(f"{i}. {r['title']}\n   {r['url']}" + (f"\n   {r['snippet']}" if r["snippet"] else ""))
     return "\n".join(lines)
@@ -835,18 +902,20 @@ def format_results(query: str, results: list[dict[str, str]]) -> str:
 
 def format_page(title: str, url: str, text: str, start: int, size: int) -> str:
     if start >= len(text):
-        return f"La page s'arrête avant ({len(text)} caractères en tout)."
+        return say(f"La page s'arrête avant ({len(text)} caractères en tout).",
+                   f"The page ends before that ({len(text)} characters in all).")
     chunk = text[start:start + size]
     end = start + len(chunk)
     if end < len(text):  # couper à la fin d'une phrase ou d'une ligne, si possible
         cut = max(chunk.rfind("\n"), chunk.rfind(". "))
         if cut > size // 2:
             chunk, end = chunk[:cut + 1], start + cut + 1
-    head = [f"Titre : {title}" if title else "Titre : (aucun)", f"Adresse : {url}"]
+    head = [say("Titre : ", "Title: ") + (title or say("(aucun)", "(none)")), say("Adresse : ", "Address: ") + url]
     if start:
-        head.append(f"(à partir du caractère {start})")
-    tail = (f"\n\n[suite : start={end}, encore {len(text) - end} caractères]" if end < len(text)
-            else "\n\n[fin de la page]")
+        head.append(say(f"(à partir du caractère {start})", f"(from character {start})"))
+    left = len(text) - end
+    tail = "\n\n" + (say(f"[suite : start={end}, encore {left} caractères]", f"[more: start={end}, {left} characters left]")
+                     if end < len(text) else say("[fin de la page]", "[end of the page]"))
     return "\n".join(head) + "\n\n" + chunk.strip() + tail
 
 
@@ -905,14 +974,15 @@ class Server:
             return _result(mid, {"content": [{"type": "text", "text": str(exc)}], "isError": True})
         except Exception as exc:  # noqa: BLE001 — un défaut à nous ne fait pas tomber le serveur
             log(f"{name} : défaut ({type(exc).__name__})")
-            return _result(mid, {"content": [{"type": "text", "text": "un défaut du serveur de recherche"}],
+            return _result(mid, {"content": [{"type": "text", "text": say(
+                "un défaut du serveur de recherche", "a fault in the search server")}],
                                  "isError": True})
 
 
 def _text(args: dict[str, Any], key: str) -> str:
     value = args.get(key)
     if not isinstance(value, str):
-        raise ToolError(f"« {key} » : un texte")
+        raise ToolError(say(f"« {key} » : un texte", f"“{key}”: a string"))
     return value
 
 
@@ -921,7 +991,7 @@ def _int(args: dict[str, Any], key: str, default: int) -> int:
     if value is None:
         return default
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ToolError(f"« {key} » : un nombre")
+        raise ToolError(say(f"« {key} » : un nombre", f"“{key}”: a number"))
     return int(value)
 
 

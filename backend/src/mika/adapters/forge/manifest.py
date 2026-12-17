@@ -55,6 +55,8 @@ import yaml
 
 from mika.kernel import schedule
 from mika.kernel.inspect import is_page_param
+from mika.kernel.language import COLON, quoted
+from mika.kernel.translate import localized
 from mika.ports import forge_kit as kit
 
 TOOL = re.compile(r"^[a-z][a-z0-9_]{1,30}$")
@@ -116,10 +118,13 @@ _SCREEN_KEYS = frozenset({"key", "label", "icon", "description", "parent", "grou
 
 
 class _Problems(list[str]):
-    """Les problèmes, chacun préfixé du chemin du champ fautif."""
+    """Les problèmes, chacun préfixé du chemin du champ fautif, dans la langue de l'installation."""
 
     def at(self, path: str, message: str) -> None:
-        self.append(f"{path} : {message}")
+        super().append(f"{path}{COLON}{localized(message)}")
+
+    def append(self, message: str) -> None:
+        super().append(localized(message))
 
 
 def _is_int(v: Any) -> bool:
@@ -164,7 +169,7 @@ def _icon(p: _Problems, path: str, raw: Any) -> str:
 
 
 def _where(path: str, key: Any) -> str:
-    return f"{path} (« {str(key)[:40]} »)" if key else path
+    return f"{path} ({quoted(str(key)[:40])})" if key else path
 
 
 def _unknown(p: _Problems, path: str, d: Mapping[Any, Any], allowed: frozenset[str]) -> bool:
@@ -744,13 +749,13 @@ def read_manifest(text: str) -> tuple[dict[str, Any], list[str]]:
     """(manifeste normalisé, problèmes en français)."""
     problems = _Problems()
     if len(text.encode()) > MAX_MANIFEST:
-        return {}, [f"le manifeste dépasse {MAX_MANIFEST // 1000} Ko"]
+        return {}, [localized(f"le manifeste dépasse {MAX_MANIFEST // 1000} Ko")]
     try:
         data = yaml.safe_load(text) or {}
     except yaml.YAMLError as exc:
-        return {}, [f"manifeste illisible : {exc}"[:300]]
+        return {}, [localized(f"manifeste illisible : {exc}")[:300]]
     if not isinstance(data, dict):
-        return {}, ["le manifeste doit être un dictionnaire (title, description, schedule…)"]
+        return {}, [localized("le manifeste doit être un dictionnaire (title, description, schedule…)")]
     out: dict[str, Any] = {"title": str(data.get("title") or "")[:80], "description": str(data.get("description") or "")[:500],
                            "context": bool(data.get("context", False))}
     if not out["title"]:

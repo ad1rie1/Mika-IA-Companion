@@ -29,6 +29,7 @@ from mika.app.me.common import own_room
 from mika.app.me.hosts import public_only, url_host
 from mika.contracts import identity as identity_c
 from mika.contracts import self_ as self_c
+from mika.kernel.words import words
 from mika.runtime.operations import audit
 from mika.vocab.access import (
     KEEP_WORDS,
@@ -117,7 +118,7 @@ def _line_json(a: Any, call: Call) -> dict[str, Any]:
         return getattr(view, "name", "") or (call.me.name if key == call.me.person else key)
 
     sources = SOURCE_WORDS if call.me.owner else SOURCE_WORDS_OTHER
-    return {"who": who_words(a.who, name, sources=sources) if a.who else "", "when": when_words(a.when),
+    return {"who": words(who_words(a.who, name, sources=sources)) if a.who else "", "when": words(when_words(a.when)),
             "mine": tuple(a.who) == (PERSON + call.me.person,),
             "read": a.read,
             "act": a.act, "keep": a.keep, "read_words": POLICY_WORDS.get(a.read, a.read),

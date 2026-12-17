@@ -37,6 +37,7 @@ from mika.contracts import memory as memory_c
 from mika.contracts import social as social_c
 from mika.kernel.faculty import ToolResult
 from mika.kernel.frame import Frame
+from mika.kernel.language import SEMICOLON
 from mika.plugins.contacts import BUNDLE, CONTACTS
 from mika.plugins.contacts.inspect import accounts_of
 from mika.plugins.contacts.portrait import mail_place, phone_place, teams_place
@@ -161,7 +162,7 @@ def sheet_lines(ctx: Any, sheet: ContactSheet, visible: frozenset[tuple[str, str
         details += phrase("contacts.tools.lookup.domain", domain=inert(domain, 120))
     others = [inert(n, 80) for n in sheet.names if n.strip() and n != sheet.name][:NAMES_SHOWN]
     if others:
-        details += phrase("contacts.tools.lookup.also_named", names=" ; ".join(others))
+        details += phrase("contacts.tools.lookup.also_named", names=SEMICOLON.join(others))
     seen = list(dict.fromkeys(words[SOURCE_KEYS[x.source]] for x in sightings if x.source in SOURCE_KEYS))
     if seen:
         details += phrase("contacts.tools.lookup.seen", where=", ".join(seen))
@@ -172,7 +173,7 @@ def sheet_lines(ctx: Any, sheet: ContactSheet, visible: frozenset[tuple[str, str
     out = [phrase("contacts.tools.lookup.line", name=inert(sheet.name, 120), what=what, details=details)]
     ways = ways_of(sheet)
     if ways:
-        out.append(phrase("contacts.tools.lookup.ways", ways=" ; ".join(ways)))
+        out.append(phrase("contacts.tools.lookup.ways", ways=SEMICOLON.join(ways)))
     if sheet.kind == ORG:
         if sheet.members:
             names = ", ".join(inert(m.name, 80) for m in sheet.members[:MEMBERS_SHOWN])
@@ -342,7 +343,7 @@ def teams_lines(ctx: Any, sheet: ContactSheet, visible: frozenset[tuple[str, str
         places.append(phrase("contacts.tools.lookup.place", place=teams_place(conv.kind, conv.title),
                              count=messages(count), when=day(ctx.frame, at),
                              ref=reference(last.ref if last is not None else "")))
-    return [phrase("contacts.tools.lookup.on_teams", places=" ; ".join(places))]
+    return [phrase("contacts.tools.lookup.on_teams", places=SEMICOLON.join(places))]
 
 
 def mail_lines(ctx: Any, sheet: ContactSheet, visible: frozenset[tuple[str, str]]) -> list[str]:
@@ -358,7 +359,7 @@ def mail_lines(ctx: Any, sheet: ContactSheet, visible: frozenset[tuple[str, str]
         return []
     mails = [phrase("contacts.tools.lookup.mail", place=mail_place(m.subject or ""), when=day(ctx.frame, m.date),
                     ref=reference(m.ref)) for m in got]
-    return [phrase("contacts.tools.lookup.on_mail", mails=" ; ".join(mails))]
+    return [phrase("contacts.tools.lookup.on_mail", mails=SEMICOLON.join(mails))]
 
 
 def phone_lines(frame: Frame, sheet: ContactSheet) -> list[str]:
@@ -378,7 +379,7 @@ def phone_lines(frame: Frame, sheet: ContactSheet) -> list[str]:
     if not places:
         return []
     shown = [p for _at, p in sorted(places, key=lambda kv: -kv[0])][:PLACES_SHOWN]
-    return [phrase("contacts.tools.lookup.on_phone", places=" ; ".join(dict.fromkeys(shown)))]
+    return [phrase("contacts.tools.lookup.on_phone", places=SEMICOLON.join(dict.fromkeys(shown)))]
 
 
 def day(frame: Frame, at: int) -> str:

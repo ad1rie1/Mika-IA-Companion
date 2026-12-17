@@ -46,6 +46,7 @@ from mika.kernel.faculty import CatchUp, Faculty, Zone
 from mika.kernel.forms import Knob
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard
+from mika.kernel.language import english
 from mika.ports.delivery import Delivery, EmotionView
 from mika.vocab import circadian
 from mika.vocab.episodes import CONVERSATIONAL, Kind
@@ -236,17 +237,29 @@ def in_her_night(s: BodyState, now: int, p: BodyParams, tz: Any) -> bool:
 
 #: Des mots qui disent l'urgence (repliés, sans accents ni ponctuation).
 _URGENT = ("urgent", "urgence", "au secours", "a l aide", "aide moi", "aidez moi", "sos", "help",
-           "c est grave", "reveille toi", "besoin de toi", "hopital", "accident", "reponds moi", "repond moi")
-_NEGATIONS = frozenset({"pas", "rien", "aucune", "aucun", "jamais", "sans"})
+           "c est grave", "reveille toi", "besoin de toi", "hopital", "accident", "reponds moi", "repond moi",
+           # en anglais (ADR 0381) ; « help » est plus haut, « can you help me with… » se dément (``_played_down``)
+           "emergency", "urgently", "wake up", "need you", "hospital", "answer me", "please answer", "reply to me",
+           "it s serious", "in danger", "can t breathe", "kill myself", "call an ambulance")
+_NEGATIONS = frozenset({"pas", "rien", "aucune", "aucun", "jamais", "sans", "not", "no", "nothing", "never", "without",
+                        "isn", "isnt", "wasn", "hardly", "non"})
 #: Combien de mots avant l'indice peuvent le nier : « rien de super urgent », « pas du tout urgent ».
 _NEGATION_REACH = 3
 #: Ce qui ferme une proposition : une négation ne la traverse pas (« j'ai pas dormi, c'est urgent »).
 _CLAUSE = re.compile(r"[.,;:!?\n]+")
 _PUNCT = re.compile(r"[^a-z0-9]+")
 #: Une réponse demandée…
-_ANSWER = frozenset({"reponds moi", "repond moi"})
+_ANSWER = frozenset({"reponds moi", "repond moi", "answer me", "please answer", "reply to me"})
 #: … mais remise à plus tard dans la même proposition : « réponds-moi quand tu te réveilles », « … demain ».
-_DEFERRALS = ("quand tu", "quand t", "des que tu", "des que t", "a ton reveil", "au reveil", "demain", "plus tard")
+_DEFERRALS = ("quand tu", "quand t", "des que tu", "des que t", "a ton reveil", "au reveil", "demain", "plus tard",
+              "when you", "once you", "as soon as you", "tomorrow", "later", "whenever", "in the morning")
+#: « help » et « need you » n'appellent au secours qu'en fermant leur proposition (« help! », « I need you ») ou devant
+#: ceci (« help me please », « I need you now ») : « can you help me with… », « I need you to check… » demandent un service
+_CALLS = frozenset({"help", "need you"})
+_CALLS_THEN = frozenset({"", "me", "please", "pls", "me please", "now", "right now", "here", "me now", "stp", "moi",
+                         "moi stp", "svp"})
+#: « wake up » dans « when you wake up », « before I wake up » n'est pas un appel
+_WAKE, _WAKING = "wake up", frozenset({"when", "once", "after", "before", "until", "till", "you", "i", "to", "didn"})
 #: « c'est grave » ne dit la gravité qu'en fermant sa proposition (« c'est grave ! ») ou devant ce qui la
 #: déplie ou en ouvre une autre (« c'est grave ce qui m'arrive », « c'est grave j'ai mal ») : suivi d'un
 #: adjectif ou d'un adverbe, « grave » veut dire « très » (« c'est grave bien », « c'est grave drôle »).
@@ -263,7 +276,8 @@ def urgent(text: str) -> bool:
         for cue in _URGENT:
             for m in re.finditer(rf" {re.escape(cue)} ", low):
                 before = low[: m.start()].split()[-_NEGATION_REACH:]
-                if not _NEGATIONS & set(before) and not _played_down(cue, low[m.end() - 1:]):
+                if not _NEGATIONS & set(before) and not _played_down(cue, low[m.end() - 1:]) \
+                        and not (cue == _WAKE and _WAKING & set(before)):
                     return True
     return False
 
@@ -274,6 +288,8 @@ def _played_down(cue: str, after: str) -> bool:
     l'intensif familier."""
     if cue in _ANSWER:
         return any(f" {d} " in after for d in _DEFERRALS)
+    if cue in _CALLS:
+        return english() and after.strip() not in _CALLS_THEN
     if cue == _GRAVE:
         return bool(after.strip()) and not after.startswith(tuple(f" {w} " for w in _GRAVE_THEN))
     return False

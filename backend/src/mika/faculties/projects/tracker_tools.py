@@ -96,8 +96,9 @@ from mika.faculties.projects.tracker import (
 )
 from mika.kernel.events import Draft
 from mika.kernel.faculty import ToolResult
+from mika.kernel.figures import counted
 from mika.kernel.frame import Frame
-from mika.kernel.inspect import plural
+from mika.kernel.language import quoted
 from mika.kernel.text import clipped
 from mika.vocab.episodes import Kind
 from mika.vocab.phrasebook import phrase
@@ -204,7 +205,7 @@ async def items_add(args: AddArgs, ctx: Any) -> Any:
         phrase("projects.tools.items.add.none", name=name)
     if dups:
         said += "\n" + phrase("projects.tools.items.add.duplicates", count=len(dups),
-                              titles="\n".join(f"- « {t} »" for t in dups))
+                              titles="\n".join(f"- {quoted(t)}" for t in dups))
     return said if done else _no(said)
 
 
@@ -521,7 +522,7 @@ async def _many(ops: list[ItemOp], ctx: Any, pid: int, person: str, title: str) 
         lines.append(phrase("projects.tools.board.write.batch.done", n=n,
                             said=got.content if isinstance(got, ToolResult) else str(got)))
     head = phrase("projects.tools.board.write.batch.head", title=title, count=len(ops),
-                  done=plural(done, "opération faite", "opérations faites"))
+                  done=counted(done, ("opération faite", "opérations faites"), ("operation done", "operations done")))
     said = "\n".join((head, *lines))
     return said if done else _no(said)
 

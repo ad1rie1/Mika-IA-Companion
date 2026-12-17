@@ -46,7 +46,9 @@ from mika.adapters.web.doors import door_routes
 from mika.adapters.web.gate import SlidingWindow, matches, token_digest
 from mika.adapters.web.hub import WS_UNAUTHORIZED, Hub
 from mika.adapters.web.session import SESSION_COOKIE, account_of, bearer, csrf_header_ok, native_token
+from mika.adapters.web.spoken import SpokenErrors
 from mika.contracts.entry import MindPort
+from mika.kernel.language import FRENCH
 from mika.ports import phone as phone_p
 from mika.ports import teams as teams_p
 from mika.ports import wakeup as wakeup_p
@@ -59,8 +61,6 @@ log = logging.getLogger("mika.web")
 
 #: les origines du frontend en développement (Vite) ; ``--origin`` les remplace
 DEV_ORIGINS = ("http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:4173", "http://127.0.0.1:4173")
-#: la langue des interfaces quand la machine n'en dit rien (ADR 0380)
-DEFAULT_LANGUAGE = "fr"
 #: les fichiers qu'elle envoie : au plus tant de téléchargements par compte et par minute
 FILES_RATE = (60, 60.0)
 #: les sortes qu'un téléchargement peut annoncer telles quelles ; toute autre (du HTML, du SVG, un script…) part
@@ -97,7 +97,9 @@ class WebConfig:
     #: (audit du 2026-10-26) ; vide : pas de code (tests, un montage sans ``serve``)
     bootstrap_code: str = ""
     #: la langue des interfaces, dite par ``/auth/whoami`` (ADR 0380)
-    language: str = DEFAULT_LANGUAGE
+    language: str = FRENCH
+    #: les mots du serveur dans cette langue, à la sortie (ADR 0381 : ``kernel/translate.py``) ; ``None`` : tels quels
+    render: Callable[[Any], Any] | None = None
     extra: dict[str, Any] = field(default_factory=dict)
 
 
@@ -241,7 +243,8 @@ def create_app(port: MindPort, accounts: Accounts, hub: Hub, cfg: WebConfig | No
             channel = privacy.MOBILE if accounts.token_client(token_id) == CLIENT_MOBILE else privacy.WEB
             away = (websocket.headers.get(protocol.PRESENCE_HEADER) or "").strip().lower() == "away"
             await ChatSession(websocket, port, hub, native, preprocess, accounts=accounts,
-                              session_key=f"{TOKEN_KEY}{token_id}", channel=channel, here=not away).run()
+                              session_key=f"{TOKEN_KEY}{token_id}", channel=channel, here=not away,
+                              render=cfg.render).run()
             return
         if not origin or origin not in cfg.origins:
             await websocket.close(code=1008)
@@ -253,7 +256,7 @@ def create_app(port: MindPort, accounts: Accounts, hub: Hub, cfg: WebConfig | No
             await websocket.close(code=WS_UNAUTHORIZED)
             return
         session = ChatSession(websocket, port, hub, account, preprocess, accounts=accounts,
-                              session_key=key if account is not None else None)
+                              session_key=key if account is not None else None, render=cfg.render)
         await session.run()
 
     async def camera_ws(websocket: WebSocket) -> None:
@@ -298,5 +301,7 @@ def create_app(port: MindPort, accounts: Accounts, hub: Hub, cfg: WebConfig | No
                   Middleware(CORSMiddleware, allow_origins=list(cfg.origins), allow_credentials=True,
                              allow_methods=["GET", "POST"], allow_headers=["content-type", "x-csrftoken",
                                                                            "authorization", "idempotency-key"])]
+    if cfg.render is not None:
+        middleware.append(Middleware(SpokenErrors, render=cfg.render))
     return Starlette(routes=routes, middleware=middleware, lifespan=lifespan,
                      exception_handlers={PayloadTooLarge: too_large})

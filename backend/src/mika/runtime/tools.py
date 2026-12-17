@@ -62,11 +62,13 @@ from mika.kernel.codec import h64
 from mika.kernel.episode import OUTSIDE_CHARS
 from mika.kernel.events import Draft, Origin
 from mika.kernel.faculty import ToolResult, ToolSpec, schema_of
+from mika.kernel.figures import counted
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard, combine
-from mika.kernel.inspect import plural
+from mika.kernel.language import either
 from mika.kernel.prompt import TRIM_MARK, cited, neutral
 from mika.kernel.schema import problems as schema_problems
+from mika.kernel.translate import localized
 from mika.ports.delivery import NOTE, TOOL_END, TOOL_START
 from mika.ports.llm import (
     RAW_ARGS_KEY,
@@ -89,7 +91,7 @@ if TYPE_CHECKING:
 TOOL_CALL_CAP_CEILING = 16_384
 #: au-delà, les arguments et le résultat d'un appel sont coupés dans sa trace
 RECORD_MAX_CHARS = 4096
-RECORD_TRUNCATED = "…[coupé]"
+RECORD_TRUNCATED = either("…[coupé]", "…[cut]")
 #: ce qu'une attente dans la boucle (``ToolContext.until``) laisse devant l'échéance de l'épisode : de quoi écrire
 #: la suite une fois la décision venue
 UNTIL_MARGIN_S = 90.0
@@ -419,7 +421,7 @@ def checked_args(spec: ToolSpec, raw: Mapping[str, Any]) -> tuple[Any, str]:
         return None, phrase("runtime.tools.refused.invalid", errors=exc.errors(include_url=False))
     wrong = schema_problems(spec.schema, given) if spec.schema is not None else []
     if wrong:
-        return None, phrase("runtime.tools.refused.wrong", problems=" ; ".join(wrong))
+        return None, phrase("runtime.tools.refused.wrong", problems=either(" ; ", "; ").join(map(localized, wrong)))
     return args, ""
 
 
@@ -526,7 +528,7 @@ async def _loop(
                     limit = max(limit, outside_calls)  # un mode qui éprouve un service le relève, jamais ne l'abaisse
                 if limit is not None and counts.get(call.name, 0) >= limit:
                     refusal = phrase("runtime.tools.refused.capped", name=call.name,
-                                     limit=plural(limit, "appel", "appels"))
+                                     limit=counted(limit, ("appel", "appels"), ("call", "calls")))
             args = None
             if spec is not None and not refusal:
                 args, refusal = checked_args(spec, call.args)
@@ -639,7 +641,7 @@ async def _execute(item: _Call, *, now: Callable[[], int], watch: Watch | None, 
         tr = out if isinstance(out, ToolResult) else ToolResult(content=_as_text(out))
         # ce qu'un service extérieur rend entre dans le fil cité : une donnée, qui ne peut ni fermer l'état interne ni
         # imiter un titre de section (``--- FIN ETAT INTERNE ---`` dans une page ou un mail), bornée
-        content = cited(tr.content, outside_max) if spec.outside else tr.content
+        content = cited(tr.content, outside_max) if spec.outside else tr.content if tr.ok else localized(tr.content)
         # ce dont rien ne se garde ne se garde pas non plus en trace : ni ce qu'on a demandé, ni ce qu'il a rendu ; ce
         # que le modèle n'a vu qu'en partie se dit
         item.tr = tr

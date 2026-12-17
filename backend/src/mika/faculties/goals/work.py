@@ -49,6 +49,7 @@ from mika.kernel.arbitration import Candidate, Modulation, RowView
 from mika.kernel.clock import HOUR
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard, floor
+from mika.kernel.language import quoted
 from mika.kernel.state import FrozenDict
 from mika.vocab.episodes import Kind, goal_of, goal_target, workshop
 from mika.vocab.phrasebook import phrase
@@ -170,7 +171,7 @@ def _remind(s: GoalsState, frame: Frame) -> list[Candidate]:
         if not address:
             continue
         who = identity_c.person_name(frame, g.owner or "") or identity_c.person_name(frame, address)
-        brief = phrase("goals.brief.remind", who=f"« {who} »" if who else phrase("expression.person.unnamed"))
+        brief = phrase("goals.brief.remind", who=quoted(who) if who else phrase("expression.person.unnamed"))
         out.append(Candidate(
             Kind.INITIATIVE, address, c.REMIND, URGENT_EVIDENCE if g.urgent else p.remind_evidence,
             resources=frozenset({floor(address)}), guards=(_still(g.id, (c.ACTIVE,)),),
@@ -216,7 +217,7 @@ def share_brief(g: Goal, person: str, address: str, frame: Frame) -> str:
     et ne dit rien du contenu (le murmure qui la précède s'entend)."""
     if worry_of(g, person):
         name = identity_c.person_name(frame, person) or identity_c.person_name(frame, address)
-        return phrase("goals.brief.worry", who=f"« {name} »" if name else phrase("expression.person.unnamed"))
+        return phrase("goals.brief.worry", who=quoted(name) if name else phrase("expression.person.unnamed"))
     return phrase("goals.brief.share")
 
 

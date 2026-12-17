@@ -23,6 +23,7 @@ from typing import Any
 from mika.kernel.episode import EpisodePolicy
 from mika.kernel.faculty import ToolSpec, schema_of
 from mika.kernel.frame import Audience
+from mika.kernel.language import COLON
 from mika.ports.llm import ToolDecl
 from mika.runtime import boundary
 from mika.runtime.boundary import Failed
@@ -232,7 +233,7 @@ def catalogue(specs: Sequence[ToolSpec], core: frozenset[str] | None, described:
             away.setdefault(s.bundle, []).append(s.name)
     if not away:
         return ""
-    lines = [f"- {b} : {described.get(b) or ', '.join(sorted(names))}" for b, names in sorted(away.items())]
+    lines = [f"- {b}{COLON}{described.get(b) or ', '.join(sorted(names))}" for b, names in sorted(away.items())]
     return "\n".join([phrase("runtime.tools.catalogue_header"), phrase("runtime.tools.catalogue_intro"), *lines])
 
 

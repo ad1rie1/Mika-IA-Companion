@@ -35,9 +35,10 @@ from mika.faculties.shares.faculty import MIB, PORT, SHARES, params_of, reread
 from mika.kernel.codec import digest
 from mika.kernel.events import Content
 from mika.kernel.faculty import ToolResult
+from mika.kernel.figures import figure
 from mika.kernel.frame import Audience, Frame
 from mika.kernel.guards import Superseded
-from mika.kernel.inspect import num_fr
+from mika.kernel.language import quoted
 from mika.ports.workshop import OutsideWorkshop, hidden_path
 from mika.vocab.access import ACCOUNT, AT_OWNER, situation
 from mika.vocab.days import when_fr
@@ -140,8 +141,8 @@ def size_words(n: int) -> str:
     if n < 1024:
         return phrase("shares.tools.size.bytes", n=n)
     if n < MIB:
-        return phrase("shares.tools.size.kilo", n=num_fr(n / 1024, 1))
-    return phrase("shares.tools.size.mega", n=num_fr(n / MIB, 1))
+        return phrase("shares.tools.size.kilo", n=figure(n / 1024))
+    return phrase("shares.tools.size.mega", n=figure(n / MIB))
 
 
 # ── Ce qui est permis ─────────────────────────────────────────────────────
@@ -416,7 +417,7 @@ async def reread_sent_file(args: RereadArgs, ctx: Any) -> Any:
     found = [n for n in latest if _named(args.name, n)] or [n for n in latest if _near(args.name, n)]
     if len(found) > 1:
         return ToolResult(ok=False, content=phrase("shares.tools.reread.several",
-                                                   names=", ".join(f"« {n} »" for n in found[:8])))
+                                                   names=", ".join(quoted(n) for n in found[:8])))
     v = latest[found[0]] if found else None
     text = await reread(ctx.ports.get(PORT), v.file, REREAD_MAX_CHARS) if v is not None else None
     if v is None or text is None:

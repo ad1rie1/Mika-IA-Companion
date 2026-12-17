@@ -118,7 +118,7 @@ navigateur : la file attend, puis ce qui n'est pas parti à temps ne part plus (
   (`answered`, ADR 0199), et une réponse demandée avant ne se prépare plus.
 - **`prefill`** : `message`, `instruction?` (ADR 0306). Elle s'y met tout de suite, même endormie, et prépare une
   réponse à ce message, selon le mode du compte → `{"asked": true, "draft": ""}` ; une réponse en chemin :
-  `{"draft": "<id>"}` ; déjà demandée : `asked`. Teams coupé ou ce compte décoché : 409. Demande `preparer`.
+  `{"draft": "<id>"}` ; déjà demandée : `asked` et `already`. Teams coupé ou ce compte décoché : 409. Demande `preparer`.
 - **`reply/send`** : `id`, `seen` (le `digest` de son aperçu) : l'envoyer telle qu'elle a été lue. Une réponse à
   laquelle on a répondu autrement, ou bloquée par un `[À COMPLÉTER` : 409.
 - **`reply/edit`** : `id`, `body`. Ta version remplace la sienne ; elle accepte un texte à compléter (la réponse reste

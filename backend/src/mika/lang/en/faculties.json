@@ -1,0 +1,16 @@
+{
+  "annulé par un opérateur": "cancelled by an operator",
+  "ce fil": "this thread",
+  "Ce message n'est pas une de ses réponses, ou il a été oublié.": "This message is not one of her replies, or it has been forgotten.",
+  "Effort en auto pour {0}.": "Effort set to auto for {0:words}.",
+  "Effort forcé pour {0}.": "Effort forced for {0:words}.",
+  "L'effort d'une conversation se règle par celle à qui elle est.": "A conversation’s effort is set by the person it belongs to.",
+  "la personne n'en a plus besoin": "the person no longer needs it",
+  "Le fil est archivé.": "The thread is archived.",
+  "Le fil est réglé.": "The thread is set.",
+  "proposé ({0})": "proposed ({0})",
+  "proposé ({0}) — en attente d'accord": "proposed ({0}) — waiting for approval",
+  "toute la conversation": "the whole conversation",
+  "Un fil de travail se règle par celle à qui il est.": "A work thread is set by the person it belongs to.",
+  "échoué": "failed"
+}

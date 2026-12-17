@@ -38,13 +38,18 @@ TOOL_NAME = "record_memories"
 #: dans ce plafond (sonde réelle du 2026-10-10 : 2 500 ne suffisaient plus pour quatre messages)
 MAX_OUTPUT_TOKENS = 6000
 #: Comment le modèle la désigne quand c'est elle (repliés) ; son nom s'y ajoute, celui de sa persona (``self_names``).
-SELF_NAMES = frozenset({"moi", "je", "elle-meme", "elle meme"})
+#: Les mots anglais valent partout (ADR 0381) : un modèle qui lit l'anglais répond parfois en anglais.
+SELF_NAMES = frozenset({"moi", "je", "elle-meme", "elle meme", "me", "i", "myself", "herself"})
 IMPORTANCE = {1: 0.2, 2: 0.45, 3: 0.7, 4: 0.95}
 SENSITIVITY = {"anodin": Sensitivity.ANODYNE, "anodine": Sensitivity.ANODYNE, "anodyne": Sensitivity.ANODYNE,
                "personnel": Sensitivity.PERSONAL, "personnelle": Sensitivity.PERSONAL, "personal": Sensitivity.PERSONAL,
                "confidence": Sensitivity.CONFIDENCE, "confidentiel": Sensitivity.CONFIDENCE,
-               "confidential": Sensitivity.CONFIDENCE, "intime": Sensitivity.CONFIDENCE}
-ORIGIN = {"dit": c.TOLD, "observe": c.OBSERVED, "observé": c.OBSERVED, "deduit": c.INFERRED, "déduit": c.INFERRED}
+               "confidential": Sensitivity.CONFIDENCE, "intime": Sensitivity.CONFIDENCE,
+               "harmless": Sensitivity.ANODYNE, "ordinary": Sensitivity.ANODYNE, "trivial": Sensitivity.ANODYNE,
+               "private": Sensitivity.CONFIDENCE, "intimate": Sensitivity.CONFIDENCE}
+ORIGIN = {"dit": c.TOLD, "observe": c.OBSERVED, "observé": c.OBSERVED, "deduit": c.INFERRED, "déduit": c.INFERRED,
+          "told": c.TOLD, "said": c.TOLD, "stated": c.TOLD, "observed": c.OBSERVED, "seen": c.OBSERVED,
+          "inferred": c.INFERRED, "deduced": c.INFERRED, "guessed": c.INFERRED}
 #: la confiance qu'une croyance peut avoir à sa naissance, selon d'où elle vient (ADR 0075) : ce qu'elle a vu plus que
 #: ce qu'on lui a dit, ce qu'on lui a dit plus que ce qu'elle en déduit. Le modèle qui l'extrait ne la rend pas plus
 #: sûre ; redire n'y ajoute rien — seule une autre personne qui le lui dit aussi (``corroborated``) la fait monter.
@@ -111,7 +116,12 @@ GENRES: dict[str, tuple[str, str]] = {
     "avis": ("avis", "opinion"), "opinion": ("avis", "opinion"),
     "fait": ("fait", "claim"), "biographie": ("fait", "claim"), "vie": ("fait", "claim"),
     "hypothese": ("hypothese", "hypothesis"),
+    "taste": ("gout", "preference"), "tastes": ("gout", "preference"), "view": ("avis", "opinion"),
+    "fact": ("fait", "claim"), "facts": ("fait", "claim"), "biography": ("fait", "claim"), "life": ("fait", "claim"),
+    "hypothesis": ("hypothese", "hypothesis"), "guess": ("hypothese", "hypothesis"),
 }
+#: ce par quoi une promesse se dit tenue (« tenue », « kept ») ; tout le reste : laissée
+KEPT = ("tenu", "kept", "honor", "honour", "fulfil", "done", "yes")
 DURABLE_SELF = frozenset({"gout", "avis", "fait"})
 
 
@@ -310,10 +320,14 @@ class XConstat(Lenient):
 
 
 #: ce que la relecture écrit dans « issue », rabattu sur une issue (clés : ``fold``) ; l'ordre compte (« pas eu
-#: lieu » avant « eu lieu »)
-_ISSUES = (("annul", "cancelled"), ("pas eu lieu", "cancelled"), ("n'a pas eu lieu", "cancelled"),
+#: lieu » avant « eu lieu », « not happened » avant « happened »)
+_ISSUES = (("not happen", "cancelled"), ("n't happen", "cancelled"), ("never happened", "cancelled"),
+           ("not take place", "cancelled"), ("not taken place", "cancelled"), ("n't take place", "cancelled"),
+           ("called off", "cancelled"), ("postpon", "moved"), ("reschedul", "moved"), ("delayed", "moved"),
+           ("put off", "moved"), ("took place", "happened"), ("taken place", "happened"), ("went ", "happened"),
+           ("annul", "cancelled"), ("pas eu lieu", "cancelled"), ("n'a pas eu lieu", "cancelled"),
            ("report", "moved"), ("deplac", "moved"), ("decal", "moved"), ("moved", "moved"),
-           ("cancel", "cancelled"), ("eu lieu", "happened"), ("fait", "happened"), ("passe", "happened"),
+           ("cancel", "cancelled"), ("canceled", "cancelled"), ("eu lieu", "happened"), ("fait", "happened"), ("passe", "happened"),
            ("happened", "happened"))
 
 

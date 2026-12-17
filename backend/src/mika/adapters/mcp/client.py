@@ -22,6 +22,7 @@ from typing import Any, Protocol
 from mika.adapters.mcp.config import MAX_DESCRIPTION, MAX_SCHEMA, fingerprint
 from mika.adapters.mcp.protocol import PROTOCOL_VERSIONS
 from mika.kernel.codec import canonical_json
+from mika.kernel.language import either
 from mika.ports.mcp import LiveTool, ToolFile
 from mika.ports.preprocess import inert
 from mika.ports.shares import MAX_SHARE_BYTES
@@ -222,7 +223,7 @@ def outcome(result: Mapping[str, Any], *, files: bool = False) -> CallOutcome:
             parts.append(str(structured))
     text = "\n".join(parts)
     if len(text) > MAX_RESULT:
-        text = text[:MAX_RESULT] + "…[coupé]"
+        text = text[:MAX_RESULT] + either("…[coupé]", "…[cut]")
     return CallOutcome(text=text, is_error=bool(result.get("isError")), files=tuple(found))
 
 

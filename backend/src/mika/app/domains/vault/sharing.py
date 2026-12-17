@@ -19,6 +19,7 @@ from mika.app.domains.vault.reach import act, me_key, owned_category, owned_entr
 from mika.app.me.api import Call, Denied, missing
 from mika.app.me.sharing import Shared
 from mika.contracts.vault import category_resource, entry_resource, resource_of
+from mika.kernel.translate import localized
 from mika.ports.vault import SHARES, VaultError
 from mika.vocab.access import PERSON
 
@@ -39,7 +40,8 @@ def stored(port: Callable[[str], Any]) -> list[Shared]:
             key, title = entry_resource(s.entry), e.name if e is not None else str(s.entry)
         else:
             c = store.category(s.category)
-            key, title = category_resource(s.category), f"catégorie « {c.name} »" if c is not None else str(s.category)
+            key, title = category_resource(s.category), localized(f"catégorie « {c.name} »") if c is not None \
+                else str(s.category)
         out.append(Shared(KIND, key, title, PERSON + s.owner, s.person, s.level))
     return out
 

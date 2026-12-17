@@ -33,6 +33,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from mika.kernel.inspect import is_page_param
+from mika.kernel.language import COLON, SEMICOLON, quoted
+from mika.kernel.translate import localized
 from mika.plugins.forge.safe import FORBIDDEN, kind_of, shown, url_problem
 from mika.ports import forge_kit as kit
 from mika.ports.forge import AppInterface, AppScreenSpec
@@ -67,13 +69,14 @@ class Invalid(ValueError):
     """Une violation du contrat, au chemin JSON ``path`` (``""`` : la racine)."""
 
     def __init__(self, path: str, message: str) -> None:
-        super().__init__(f"{path or 'écran'} : {message}")
+        message = localized(message)
+        super().__init__(f"{path or localized('écran')}{COLON}{message}")
         self.path = path
         self.message = message
 
 
 def _at(path: str, key: str) -> str:
-    step = f".{key}" if _IDENT.fullmatch(key) else f"[« {shown(key)} »]"
+    step = f".{key}" if _IDENT.fullmatch(key) else f"[{quoted(shown(key))}]"
     return f"{path}{step}" if path else step.removeprefix(".")
 
 
@@ -460,8 +463,9 @@ class Screen:
 
     def summary(self) -> str:
         """Ce que contient un écran valide, en une ligne (``forge_test``)."""
-        parts = ", ".join(f"{n} {k}" for k, n in self.counts) or "aucun bloc"
-        return f"écran valide : {parts}" + (f" ; actions : {', '.join(self.actions)}" if self.actions else "")
+        parts = ", ".join(f"{n} {k}" for k, n in self.counts) or localized("aucun bloc")
+        acts = f"{SEMICOLON}actions{COLON}{', '.join(self.actions)}" if self.actions else ""
+        return localized(f"écran valide : {parts}") + acts
 
 
 def decode(payload: Any, iface: AppInterface, screen: AppScreenSpec, *, can_act: bool = True,
@@ -475,7 +479,8 @@ def decode(payload: Any, iface: AppInterface, screen: AppScreenSpec, *, can_act:
         return Screen(None, str(exc))
     # une entrée pathologique (récursion, nombre démesuré) finit comme toute autre violation
     except (RecursionError, TypeError, OverflowError, ValueError) as exc:
-        return Screen(None, f"{d.where or 'écran'} : contenu illisible ({type(exc).__name__})")
+        return Screen(None, f"{d.where or localized('écran')}{COLON}{localized('contenu illisible')} "
+                            f"({type(exc).__name__})")
     assert page is not None
     return Screen(page, "", tuple(d.images), tuple(sorted(d.counts.items())), tuple(sorted(d.used)))
 
@@ -765,8 +770,8 @@ class _Decoder:
 
 def _fields(shape: Shape) -> str:
     tinted = all(k in shape.optional for k in TINT)
-    said = [f"{k}* ({v.said})" for k, v in shape.required.items()]
-    said += [f"{k} ({v.said})" for k, v in shape.optional.items() if not (tinted and k in TINT)]
+    said = [f"{k}* ({localized(v.said)})" for k, v in shape.required.items()]
+    said += [f"{k} ({localized(v.said)})" for k, v in shape.optional.items() if not (tinted and k in TINT)]
     if tinted:
         said.append("color, tone")
     return ", ".join(said)
@@ -776,9 +781,9 @@ def described() -> dict[str, str]:
     """Les blocs, les cellules et les formes du kit, champ par champ, tels que le décodeur les lit, et ses jeux fermés :
     les morceaux que ``forge_help composants`` pose dans son texte (``forge.guide.composants``, dans sa voix)."""
     def lines(shapes: Any, said: bool = True) -> str:
-        return "\n".join(f"- {name}{' — ' + shape.said if said and shape.said else ''} : {_fields(shape)}"
+        return "\n".join(f"- {name}{' — ' + localized(shape.said) if said and shape.said else ''}{COLON}{_fields(shape)}"
                          for name, shape in shapes)
 
     return {"page": _fields(PAGE), "blocks": lines(BLOCK_SHAPES.items()), "cells": lines(CELL_SHAPES.items(), False),
-            "shapes": lines((shape.name, shape) for shape in SHAPES), "icons": ", ".join(sorted(kit.ICONS)),
+            "shapes": lines((localized(shape.name), shape) for shape in SHAPES), "icons": ", ".join(sorted(kit.ICONS)),
             "colors": ", ".join(kit.COLORS), "tones": ", ".join(kit.TONES)}

@@ -46,6 +46,7 @@ from mika.faculties.social.sections import profile_parts, refs_of
 from mika.kernel import forms
 from mika.kernel.events import Origin
 from mika.kernel.frame import Audience, Frame
+from mika.kernel.words import words
 from mika.ports.shares import MAX_SHARE_BYTES, valid_id
 from mika.runtime import decisions, health, operations
 from mika.runtime.bootstrap import Kernel, ReadOnlyStore
@@ -380,8 +381,7 @@ class KernelPort(*MIXED):
             text = self._store.content([ref]).get(ref)
             if text:
                 # le journal d'une journée passée (il s'écrit la nuit) : son titre le dit, le panneau ne l'invente pas
-                out["today_journal"] = {"date": yesterday.day, "title": journal_title(yesterday.day,
-                                                                                      lived_date(frame)),
+                out["today_journal"] = {"date": yesterday.day, "title": words(journal_title(yesterday.day, lived_date(frame))),
                                         "narrative": text, "dominant_emotion": outward(yesterday.dominant),
                                         "persons_interacted": []}
         if dream is not None and night.dream_hearable(dream, person, audience, frame):
@@ -438,10 +438,10 @@ class KernelPort(*MIXED):
             summary = self.kernel.mind.store.content([view.summary_ref]).get(view.summary_ref, "") \
                 if view.summary_ref else ""
             expires = rt.arg_int(args, rt.EXPIRES)
-            cards.append({"id": view.proposal, "title": summary[:400] or "Une demande d'accord",
-                          "text": shown.text[:4000] if shown is not None else summary[:400],
+            cards.append({"id": view.proposal, "title": words(summary[:400] or "Une demande d'accord"),
+                          "text": words(shown.text[:4000] if shown is not None else summary[:400]),
                           "digest": shown.digest if shown is not None else "",
-                          "blocked": shown.blocked if shown is not None else "",
+                          "blocked": words(shown.blocked if shown is not None else ""),
                           "expires_at": expires // 1000 if expires else None,
                           # ce qu'elle veut faire, et le brouillon qu'elle a écrit : un client qui relit ses
                           # brouillons là où ils partiront y mène plutôt que de les décider ici (ADR 0191)
@@ -530,7 +530,7 @@ class KernelPort(*MIXED):
             if view.claim else []
         out: dict[str, Any] = {"identity": {
             "known_as": view.name, "certainty": round(view.claim_certainty if view.claim else view.certainty, 2),
-            "level": " ".join(describe(view, public=False)), "trust": view.trust.value, "pending_claims": claims,
+            "level": words(" ".join(describe(view, public=False))), "trust": view.trust.value, "pending_claims": claims,
         }}
         disclosure = frame.get(identity_c.DISCLOSURE((handle, view.channel or "web", False)))
         out.update(self._inner_life(frame, handle, disclosure))

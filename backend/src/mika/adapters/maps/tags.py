@@ -11,6 +11,8 @@ import unicodedata
 from collections.abc import Mapping
 from urllib.parse import urlsplit
 
+from mika.adapters.maps.words import CUISINE, named, worded
+from mika.kernel.language import english
 from mika.ports.maps import FEATURES
 
 #: les clés gardées pour la fiche (dans l'index, en JSON) ; le nom, la sorte, la position ont leurs colonnes
@@ -127,7 +129,7 @@ def cuisine_of(tags: Mapping[str, str]) -> str:
 
 
 def cuisine_label(value: str) -> str:
-    return CUISINE_FR.get(value, value.replace("_", " "))
+    return named(value, CUISINE_FR, CUISINE)
 
 
 def cuisine_fr(stored: str) -> str:
@@ -206,6 +208,8 @@ def _stars(value: str) -> str:
     count = text[:-1] if superior else text
     if not count.isdigit() or not 1 <= int(count) <= 7:
         return ""
+    if english():
+        return f"{count} star{'s' if int(count) > 1 else ''}{' superior' if superior else ''}"
     return f"{count} étoile{'s' if int(count) > 1 else ''}{' supérieur' if superior else ''}"
 
 
@@ -215,23 +219,25 @@ def facts(tags: Mapping[str, str], hours_text: str = "") -> tuple[tuple[str, str
 
     def say(label: str, value: str) -> None:
         if value:
-            out.append((label, value))
+            out.append((worded(label), value))
 
-    cuisine = cuisine_of(tags)
-    say("Cuisine", cuisine_fr(cuisine).lower() if cuisine else "")
+    def one_of(label: str, words: Mapping[str, str], key: str) -> None:
+        say(label, worded(words.get(str(tags.get(key, "")).lower(), "")))
+
+    say("Cuisine", ", ".join(cuisine_label(v) for v in cuisine_of(tags).split(";") if v))
     say("Horaires", hours_text)
     say("Adresse", address(tags))
     say("Téléphone", phone(tags))
     say("Site", website(tags))
     say("Courriel", email(tags))
-    say("Terrasse", YES_NO.get(str(tags.get("outdoor_seating", "")).lower(), ""))
-    say("Végétarien", DIET.get(str(tags.get("diet:vegetarian", "")).lower(), ""))
-    say("Vegan", DIET.get(str(tags.get("diet:vegan", "")).lower(), ""))
-    say("Fauteuil roulant", WHEELCHAIR.get(str(tags.get("wheelchair", "")).lower(), ""))
-    say("À emporter", YES_NO.get(str(tags.get("takeaway", "")).lower(), ""))
-    say("Livraison", YES_NO.get(str(tags.get("delivery", "")).lower(), ""))
-    say("Réservation", RESERVATION.get(str(tags.get("reservation", "")).lower(), ""))
-    say("Internet", INTERNET.get(str(tags.get("internet_access", "")).lower(), ""))
+    one_of("Terrasse", YES_NO, "outdoor_seating")
+    one_of("Végétarien", DIET, "diet:vegetarian")
+    one_of("Vegan", DIET, "diet:vegan")
+    one_of("Fauteuil roulant", WHEELCHAIR, "wheelchair")
+    one_of("À emporter", YES_NO, "takeaway")
+    one_of("Livraison", YES_NO, "delivery")
+    one_of("Réservation", RESERVATION, "reservation")
+    one_of("Internet", INTERNET, "internet_access")
     say("Classement", _stars(str(tags.get("stars", ""))))
     ele = clean(tags.get("ele", ""), 12).replace(",", ".").removesuffix(" m").removesuffix("m").strip()
     try:

@@ -52,6 +52,7 @@ from mika.faculties.projects.faculty import (
 from mika.faculties.projects.inspect_merge import BLOCK_WORDS
 from mika.faculties.projects.inspect_milestones import HELD_WORDS
 from mika.kernel.frame import Audience
+from mika.kernel.words import words
 from mika.vocab.access import CHANGES, STEER_EDIT, STEER_NO, STEER_RANK, tighten
 from mika.vocab.episodes import Kind
 from mika.vocab.privacy import ChannelTrust, hearable
@@ -311,13 +312,14 @@ def author_fields(sc: Scene, titles: Mapping[int, str], author: str, by: str, le
     if author == c.BY_SELF:
         return {"author_kind": BY_HER, "author": self_c.name_of(sc.frame.get(self_c.PERSONA))}
     if author == c.BY_HOST:
-        return {"author_kind": BY_HOST, "author": HOST_WORDS}
+        return {"author_kind": BY_HOST, "author": words(HOST_WORDS)}
     if project := c.asking_project(author):
         title = "" if veiled else titles.get(project, "")
-        return {"author_kind": BY_PROJECT, "author": NAMED_PROJECT_WORDS.format(title=title) if title else PROJECT_WORDS}
+        return {"author_kind": BY_PROJECT, "author": words(
+            NAMED_PROJECT_WORDS.format(title=title) if title else PROJECT_WORDS)}
     person = person_of(sc.frame, by) if by else ""
     if person and person == sc.person:
-        return {"author_kind": BY_YOU, "author": YOU_WORDS}
+        return {"author_kind": BY_YOU, "author": words(YOU_WORDS)}
     known = bool(person) and not veiled and nameable(sc, person, level)
     name = (identity_c.person_name(sc.frame, by) or person_name(sc, person)) if known else ""
-    return {"author_kind": BY_OTHER, "author": name or OTHER_WORDS}
+    return {"author_kind": BY_OTHER, "author": name or words(OTHER_WORDS)}

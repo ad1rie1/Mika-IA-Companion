@@ -44,10 +44,7 @@ CEILING = {
     # récupération (``REMOTE`` : où, quel commit, ce qui partira ou arrivera), lu par l'opératrice dans « À valider »
     # avant son accord, pas par elle (audit du 2026-11-05, C1-07) ; −1 le 2026-11-26 : le refus d'un effet pour un
     # projet archivé part avec ``_gone`` (``project_refusal``) dans ``capability_common.py`` (audit d'organisation, C1)
-    "faculties/projects/atelier.py": 21,
-    # le refus d'un effet pour un projet archivé, lu dans « À valider » (console) ; venu d'``atelier.py`` le
-    # 2026-11-26 avec ``_gone`` (audit d'organisation, C1)
-    "faculties/projects/capability_common.py": 1,
+    "faculties/projects/atelier.py": 20,
     # règle de project_steer (console) ; +1 le 2026-10-25 : la description de la capacité projects.steer, piloter sur
     # ton accord (console, ADR 0133) — venues de tools.py avec le pilotage (audit du 2026-11-05, K5-03)
     # la règle de project_milestone (console : la page « Droits » la lit sur l'outil, comme celle de project_steer),
@@ -73,7 +70,7 @@ CEILING = {
     # la voix, forge.guide.veille) ; +2 le 2026-11-28 : le manifeste et le code de l'exemple d'écrans (ADR 0322),
     # de même (son texte est dans la voix, forge.guide.interface) ; +1 le 2026-12-01 : le code de l'exemple du coffre
     # (ADR 0329), de même (son texte est dans la voix, forge.guide.coffre)
-    "plugins/forge/guide.py": 14,
+    "plugins/forge/guide.py": 13,
     # les erreurs de validation d'un écran forgé, chemin JSON compris (forge_test, le journal de l'app, le détail
     # d'un 502 pour une opératrice), comme celles d'``envelope.py`` : pas sa voix ; et ce que chaque forme du kit dit
     # d'elle-même, dans la table que le décodeur lit et que forge_help composants recopie (une seule source : un
@@ -86,17 +83,17 @@ CEILING = {
     # la règle de draw, ce que le gestionnaire revérifie (console, « vérifié à l'exécution » ; ADR 0148)
     "plugins/imaging/tools.py": 1,
     "plugins/mcp/__init__.py": 1,  # aperçu d'une capacité (console)
-    "plugins/mcp/calls.py": 4,  # capacité et résumé (console)
+    "plugins/mcp/calls.py": 3,  # capacité et résumé (console)
     # ce que ses outils Teams rendent au modèle (refus, résultats) et l'aperçu d'un envoi (console) — à migrer ; les
     # descriptions des trois outils et de leurs arguments sont dans la voix depuis le 2026-11-13 (audit du
     # 2026-11-05, LR2) ; −2 le 2026-11-15 : le sort « brouillon » de teams_draft lit teams.task.fate.brouillon
     # (un f-string compte deux fois : lui et son morceau de texte ; K8-05)
-    "plugins/teams/tools.py": 19,
+    "plugins/teams/tools.py": 18,
     "plugins/wakeup/prompt.py": 6,  # « pourquoi pas maintenant » (console)
     # serveur autonome dans sa cage : il ne peut pas lire la voix. Relevé de 30 à 34 le 2026-12-07 : les options
     # find et links de « read » se décrivent dans son schéma, et find dit quand le texte n'est pas dans la page ;
     # puis à 36 (ADR 0347) : un PDF trop gros ou sans signature se refuse, et read_pages renvoie un PDF à « read »
-    "plugins/web/server.py": 36,
+    "plugins/web/server.py": 35,
 }
 
 

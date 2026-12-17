@@ -46,7 +46,7 @@ from mika.adapters.web.accounts import Accounts
 from mika.adapters.web.app import DEV_ORIGINS, WebConfig, create_app
 from mika.adapters.web.hub import Hub
 from mika.adapters.web.push import MobilePush
-from mika.app import backup, composition, datadir, embeddings, language, schema, settings_sections
+from mika.app import backup, composition, datadir, embeddings, schema, settings_sections
 from mika.app import persona as persona_file
 from mika.app.console import FACULTY_LABELS, LABELS, NAVIGATION, PARAM_FAMILIES
 from mika.app.console_menu import menu_for
@@ -75,7 +75,9 @@ from mika.inspector.mcp import PREFIX as CONSOLE_MCP_PREFIX
 from mika.inspector.mcp import console_app
 from mika.inspector.ui import PREFIX as CONSOLE_PREFIX
 from mika.inspector.ui import InspectorDeps
+from mika.kernel import language
 from mika.kernel.events import Origin
+from mika.kernel.translate import translator
 from mika.ports.changes import ME, PHONE_PHONES
 from mika.runtime.bootstrap import Kernel
 from mika.vocab import privacy
@@ -394,7 +396,7 @@ def build(data: Path, *, persona: Path = PERSONA, web: WebConfig | None = None,
                                                             settings.console_mcp_served, settings.console_mcp_network))
     # ce que le client web montre à qui est connecté, et seulement à elle (ADR 0187) ; sa borne des trajets vaut aussi pour
     # le GPX d'un voyage qu'un opérateur tire de la console, sur son compte (ADR 0204)
-    moi = MeApi(kernel, live.accounts, origins=web.origins,
+    moi = MeApi(kernel, live.accounts, origins=web.origins, render=web.render,
                 settings=live.settings, reconfigure=live.reconfigure, **wiring.me)
     # le direct (ADR 0308) : le journal, les bases tenues à côté (chacune prévient de ses écritures validées), l'étape
     # de son travail ; à chaque personne connectée, ce qu'elle voit — et la boîte d'envoi réveille l'extension
@@ -483,11 +485,13 @@ def web_config(*, origins: Sequence[str] = (), cookie_secure: bool = False, behi
     """La configuration web d'un déploiement : les origines du frontend (par défaut celles du
     développement), des cookies ``Secure`` derrière TLS, l'adresse du client lue chez le mandataire, et le code de
     premier démarrage que le premier compte créé depuis une autre machine doit donner ; la langue des interfaces vient de
-    l'environnement (``app/language.py``)."""
+    l'environnement (``vocab/language.py``)."""
     clean = tuple(dict.fromkeys(o.strip().rstrip("/") for o in origins if o.strip()))
+    spoken = language.configured()
+    words = translator(spoken)
     return WebConfig(origins=clean or DEV_ORIGINS, cookie_secure=cookie_secure or behind_proxy,
                      behind_proxy=behind_proxy, bootstrap_code=bootstrap_code,
-                     language=language.configured())
+                     language=spoken, render=None if words.silent else words.render)
 
 
 def serve(*, host: str = "127.0.0.1", port: int = 8001, data: Path = Path("data/v2"),

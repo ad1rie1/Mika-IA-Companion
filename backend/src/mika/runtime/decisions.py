@@ -16,13 +16,14 @@ from __future__ import annotations
 import inspect as pyinspect
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from mika.contracts import runtime as rt
 from mika.kernel.events import Content, Draft, Origin
 from mika.kernel.guards import Guard, Superseded
 from mika.kernel.operate import Preview
+from mika.kernel.translate import localized
 from mika.runtime.boundary import Failed, acall, call
 from mika.vocab.privacy import Sensitivity
 
@@ -54,7 +55,8 @@ async def preview(mind: Mind, ports: Mapping[str, Any], capability: str, args_js
     if not isinstance(got, Failed) and pyinspect.isawaitable(got):
         pending = got
         got = await acall(lambda: pending, label=f"aperçu {capability}")
-    return got if isinstance(got, Preview) else None
+    # ce qui bloque, écrit dans le code : dans la langue de l'installation
+    return replace(got, blocked=localized(got.blocked)) if isinstance(got, Preview) else None
 
 
 async def prepare(mind: Mind, ports: Mapping[str, Any], proposal: int, approved: bool, *, by: str,

@@ -47,6 +47,7 @@ from mika.kernel.clock import local_date_of_night
 from mika.kernel.events import Content
 from mika.kernel.faculty import CatchUp, schema_of
 from mika.kernel.frame import Frame
+from mika.kernel.language import COLON, also
 from mika.ports.llm import LLMRequest, LLMResponse, Message, ToolDecl
 from mika.vocab.circadian import day_fr
 from mika.vocab.knowledge import knowns
@@ -165,31 +166,45 @@ def lines_of(text: str | None) -> tuple[str, ...]:
 SITUATION = {
     "couple": re.compile(r"\b(?:celibataire|en couple|mariee?s?|divorcee?s?|separee?s?|veuf|veuve|fiancee?s?|"
                          r"copain|copine|petite? amie?|compagnon|compagne|conjointe?|mari|epoux|epouse|sa femme|"
-                         r"son homme|rupture|relation amoureuse)\b"),
-    "enfants": re.compile(r"\b(?:enfants?|fils|bebes?|enceinte|grossesse)\b"),
+                         r"son homme|rupture|relation amoureuse"
+                         + also(r"single|married|divorced|separated|widow(?:er|ed)?|engaged|fiancee?|boyfriend|"
+                                r"girlfriend|partner|husband|wife|spouse|break-?up|in a relationship|dating") + r")\b"),
+    "enfants": re.compile(r"\b(?:enfants?|fils|bebes?|enceinte|grossesse"
+                          + also(r"child|children|kids?|sons?|daughters?|bab(?:y|ies)|pregnan\w*") + r")\b"),
     "famille": re.compile(r"\b(?:parents?|pere|mere|papa|maman|freres?|soeurs?|grands?-?parents?|"
-                          r"grand-?(?:pere|mere))\b"),
+                          r"grand-?(?:pere|mere)"
+                          + also(r"father|mother|dad|mum|mom|brothers?|sisters?|grand(?:father|mother|ma|pa|dad)")
+                          + r")\b"),
     "travail": re.compile(r"\b(?:metier|emploi|chomage|etudiante?s?|etudes|retraitee?|salariee?|profession\w*|"
-                          r"travail\w*|boulot|bosse\w*|job|taf|collegues?|patron|bureau)\b"),
+                          r"travail\w*|boulot|bosse\w*|job|taf|collegues?|patron|bureau"
+                          + also(r"work\w*|employed|unemployed|student|stud(?:y|ies|ying)|retired|employee|career|"
+                                 r"colleagues?|coworkers?|boss|office") + r")\b"),
     "logement": re.compile(r"\b(?:vit (?:seule?|avec|en|a|chez)|habite\w*|appartement|appart|maison|colocation|"
-                           r"coloc|demenag\w*|loge\w*)\b"),
+                           r"coloc|demenag\w*|loge\w*"
+                           + also(r"(?:live|living|lives) (?:alone|with|in|at)|apartment|flat|house|flatshare|"
+                                  r"(?:room|flat|house)mates?|mov(?:e|ed|es|ing) (?:in|out|house|to)|rent(?:s|ing)?") + r")\b"),
 }
 #: un âge, qui doit être celui que ses notes disent (« 30 ans » ; pas « la trentaine » qu'elles ne disent pas)
 _AGE = re.compile(r"\b(?:\d{1,3} ans|trentaine|quarantaine|vingtaine|cinquantaine|soixantaine|trentenaire|"
-                  r"quarantenaire|cinquantenaire|jeune adulte)\b")
+                  r"quarantenaire|cinquantenaire|jeune adulte"
+                  + also(r"\d{1,3} years old|\d{1,3}-year-old|aged \d{1,3}|twenties|thirties|forties|fifties|sixties|"
+                         r"young adult|middle-aged") + r")\b")
 #: un intérêt qui n'est pas un goût : un tracas, un rendez-vous, un moment de sa vie (replié)
 _WORRY = re.compile(r"\b(?:sante|dentaire|dentiste|medec\w*|medic\w*|docteur|veto|veterinaire|rendez|rdv|maladie|"
                     r"malade|hopital|operation|soins?|traitement|anniversaire|deuil|perte|examen|entretien|"
-                    r"inquietude|soucis?|problemes?|stress|age)\b")
+                    r"inquietude|soucis?|problemes?|stress|age"
+                    + also(r"health|dental|dentist|doctor|medic\w*|vet|appointment|illness|ill|sick|hospital|surgery|"
+                           r"treatment|birthday|anniversary|grief|loss|exam|interview|worr\w*|problems?") + r")\b")
 #: tu, toi, ton… hors d'une citation : une réplique recopiée, pas une note sur la personne
-_SECOND_PERSON = re.compile(r"\b(?:tu|toi|ton|ta|tes)\b|\bt'")
-_QUOTE = re.compile(r"«[^»]*»|\"[^\"]*\"")
+_SECOND_PERSON = re.compile(r"\b(?:tu|toi|ton|ta|tes" + also(r"you|your|yours|yourself") + r")\b|\bt'")
+_QUOTE = re.compile(r"«[^»]*»|“[^”]*”|\"[^\"]*\"")
 _SENTENCE = re.compile(r"(?<=[.!?…])\s+")
 _CLAUSE = re.compile(r",\s+|;\s+|\s+[—–-]\s+")
 #: une négation (repliée) : « il n'est pas marié » ne fonde pas « il est marié »
-_NEGATION = re.compile(r"\b(?:ne|pas|plus|jamais|aucune?|sans|ni)\b|\bn'")
+_NEGATION = re.compile(r"\b(?:ne|pas|plus|jamais|aucune?|sans|ni" + also("not|no|never|without|nor|neither") + r")\b|\bn'"
+                       + also(r"n't\b"))
 #: les mots qui ouvrent une note comme la consigne le demande (« C'est quelqu'un qui… ») : pas des mots de sa situation
-_FRAMING = stems("quelqu'un quelqu'une")
+_FRAMING = stems("quelqu'un quelqu'une someone somebody")
 
 
 def _folded(text: str) -> str:
@@ -429,7 +444,7 @@ class Revise:
         her = self_c.name_of(frame.get(self_c.PERSONA))
         lines.append(phrase("social.profile.material", her=her, name=name, that_name=elided(name, "que")))
         # chaque note avec son numéro et son jour : ce qui revient se cite (ADR 0377)
-        lines += [f"- [{n}] {day_fr(days[n - 1])} : {text}" if days else f"- {text}"
+        lines += [f"- [{n}] {day_fr(days[n - 1])}{COLON}{text}" if days else f"- {text}"
                   for n, (_i, text, _imp) in enumerate(items, 1)]
         return "\n".join(lines)
 

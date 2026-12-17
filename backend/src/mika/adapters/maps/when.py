@@ -3,7 +3,8 @@ jour, ou une période et ses jours de la semaine, avec ses heures —, ce qui en
 français, à l'heure de Paris : « ven. 20 nov. · 19:00–20:30 » (une date), « du mer. au dim. · 11:00–19:00 » (des dates
 qui se suivent dans les six jours qui viennent, aux mêmes heures ; plus loin, avec leurs dates : « sam. 5 et dim. 6 déc.
 · 10:00–19:00 »), « le dim. · 08:00–12:00 · jusqu'au 31 déc. » (une période),
-« jusqu'au 10 janv. ». Des fonctions pures : l'instant est donné."""
+« jusqu'au 10 janv. ». En anglais (ADR 0381) : « Fri 20 Nov · 19:00–20:30 », « Wed to Sun · 11:00–19:00 ». Des fonctions
+pures : l'instant est donné."""
 
 from __future__ import annotations
 
@@ -12,10 +13,12 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
-from mika.adapters.maps.hours import DAYS_FR, PARIS
+from mika.adapters.maps.hours import DAYS_FR, EVERY_DAY, PARIS
+from mika.kernel.language import either, english
 from mika.ports.maps import EventDate
 
-MONTHS_SHORT = ("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
+MONTHS_SHORT = tuple(either("janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.",
+                            "Jan Feb Mar Apr May Jun Jul Aug Sept Oct Nov Dec").split())
 #: les jours de la semaine chez DATAtourisme (``appliesOnDay[].key``), du lundi au dimanche : leur bit
 WEEKDAY_KEYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 ALL_DAYS = 0x7F
@@ -145,6 +148,15 @@ def upcoming(occurrences: Iterable[Occurrence], now: datetime, start: date | Non
 
 # ── dire ──
 
+def _nth(d: date) -> str:
+    return "1er" if d.day == 1 and not english() else str(d.day)
+
+
+def _span(first: str, last: str) -> str:
+    """« du jeu. 24 au sam. 26 déc. », « Thu 24 to Sat 26 Dec »."""
+    return either(f"du {first} au {last}", f"{first} to {last}")
+
+
 def day_fr(d: date, today: date) -> str:
     """« ven. 20 nov. », « mar. 1er déc. », et l'année pour une date lointaine (« sam. 9 oct. 2027 »)."""
     return f"{DAYS_FR[d.weekday()]} {date_fr(d, today)}"
@@ -152,7 +164,7 @@ def day_fr(d: date, today: date) -> str:
 
 def date_fr(d: date, today: date) -> str:
     """« 20 nov. », « 1er déc. », « 9 oct. 2027 »."""
-    text = f"{'1er' if d.day == 1 else d.day} {MONTHS_SHORT[d.month - 1]}"
+    text = f"{_nth(d)} {MONTHS_SHORT[d.month - 1]}"
     if d.year < today.year or (d - today).days > YEAR_AFTER_DAYS:
         text += f" {d.year}"
     return text
@@ -161,13 +173,13 @@ def date_fr(d: date, today: date) -> str:
 def hours_fr(opens: str, closes: str) -> str:
     """« 19:00–20:30 », « 19:00–minuit », « à partir de 19:00 », « jusqu'à 18:00 » ; rien sans heure."""
     def said(hm: str) -> str:
-        return "minuit" if hm in ("00:00", "24:00") else hm
+        return either("minuit", "midnight") if hm in ("00:00", "24:00") else hm
 
     if opens and closes and closes != opens:
         return f"{opens}–{said(closes)}"
     if opens:
-        return f"à partir de {opens}" if not closes else opens
-    return f"jusqu'à {said(closes)}" if closes else ""
+        return f"{either('à partir de', 'from')} {opens}" if not closes else opens
+    return f"{either("jusqu'à", 'until')} {said(closes)}" if closes else ""
 
 
 def _run(days: Sequence[int]) -> str:
@@ -175,7 +187,7 @@ def _run(days: Sequence[int]) -> str:
     « sam., dim. », « jeu., sam., lun. »."""
     follows = all((b - a) % 7 == 1 for a, b in zip(days, days[1:], strict=False))
     if len(days) >= 3 and follows:
-        return f"du {DAYS_FR[days[0]]} au {DAYS_FR[days[-1]]}"
+        return _span(DAYS_FR[days[0]], DAYS_FR[days[-1]])
     return ", ".join(DAYS_FR[d] for d in days)
 
 
@@ -183,15 +195,15 @@ def _dated(days: Sequence[date], today: date) -> str:
     """Des jours avec leurs dates, le mois dit après le dernier de chaque mois : « sam. 5 et dim. 6 déc. », « du jeu. 24
     au sam. 26 déc. » (trois et plus qui se suivent), « jeu. 3, sam. 5 et lun. 7 déc. »."""
     def bare(d: date) -> str:
-        return f"{DAYS_FR[d.weekday()]} {'1er' if d.day == 1 else d.day}"
+        return f"{DAYS_FR[d.weekday()]} {_nth(d)}"
 
     if len(days) >= 3 and all((b - a).days == 1 for a, b in zip(days, days[1:], strict=False)):
         head = bare(days[0]) if (days[0].year, days[0].month) == (days[-1].year, days[-1].month) else \
             day_fr(days[0], today)
-        return f"du {head} au {day_fr(days[-1], today)}"
+        return _span(head, day_fr(days[-1], today))
     said = [day_fr(d, today) if k + 1 == len(days) or (days[k + 1].year, days[k + 1].month) != (d.year, d.month)
             else bare(d) for k, d in enumerate(days)]
-    return said[0] if len(said) == 1 else f"{', '.join(said[:-1])} et {said[-1]}"
+    return said[0] if len(said) == 1 else f"{', '.join(said[:-1])} {either('et', 'and')} {said[-1]}"
 
 
 def mask_days(mask: int) -> list[int]:
@@ -209,7 +221,7 @@ def mask_fr(mask: int) -> str:
     if not mask or mask == ALL_DAYS:
         return ""
     days = mask_days(mask)
-    return f"le {DAYS_FR[days[0]]}" if len(days) == 1 else _run(days)
+    return either("le ", "") + DAYS_FR[days[0]] if len(days) == 1 else _run(days)
 
 
 def period_fr(o: Occurrence, today: date, *, start: date | None = None) -> str:
@@ -218,9 +230,9 @@ def period_fr(o: Occurrence, today: date, *, start: date | None = None) -> str:
     begin = max(today, start or today)
     week = [mask_fr(o.days), hours_fr(o.opens, o.closes)]
     if o.first <= begin:
-        parts = [*week, f"jusqu'au {date_fr(o.last, today)}"]
+        parts = [*week, f"{either("jusqu'au", 'until')} {date_fr(o.last, today)}"]
     else:
-        parts = [f"du {date_fr(o.first, today)} au {date_fr(o.last, today)}", *week]
+        parts = [_span(date_fr(o.first, today), date_fr(o.last, today)), *week]
     return " · ".join(p for p in parts if p)
 
 
@@ -245,7 +257,7 @@ def when_text(occurrences: Iterable[Occurrence], now: datetime, start: date | No
             dates = dates[:run]
         if (dates[-1] - today).days < WEEK:  # dans les six jours qui viennent : leurs jours suffisent
             days = [d.weekday() for d in dates]
-            said = "tous les jours" if len(days) == 7 else _run(days)
+            said = EVERY_DAY if len(days) == 7 else _run(days)
         else:  # plus loin : avec leurs dates (« sam. 5 et dim. 6 déc. »), jamais un « sam., dim. » pris pour ce week-end
             said = _dated(dates, today)
         return " · ".join(p for p in (said, hours_fr(head.opens, head.closes)) if p)

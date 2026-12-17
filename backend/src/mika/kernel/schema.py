@@ -11,6 +11,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from mika.kernel.language import COLON, either, quoted
+
 _TYPES: Mapping[str, tuple[type, ...]] = {
     "string": (str,), "integer": (int,), "number": (int, float), "boolean": (bool,), "array": (list, tuple),
     "object": (dict, Mapping), "null": (type(None),),
@@ -21,7 +23,7 @@ MAX_DEPTH = 4
 
 def problems(schema: Mapping[str, Any], value: Any) -> list[str]:
     out: list[str] = []
-    _check(schema, value, "les arguments", out, 0)
+    _check(schema, value, either("les arguments", "the arguments"), out, 0)
     return out[:10]
 
 
@@ -30,23 +32,25 @@ def _check(schema: Any, value: Any, where: str, out: list[str], depth: int) -> N
         return
     expected = schema.get("type")
     if expected is not None and not _is(value, expected):
-        out.append(f"{where} : attendu {_words(expected)}")
+        out.append(f"{where}{COLON}{either('attendu', 'expected')} {_words(expected)}")
         return
     if isinstance(schema.get("enum"), Sequence) and not isinstance(schema["enum"], str) \
             and value not in list(schema["enum"]):
-        out.append(f"{where} : une valeur parmi {', '.join(repr(v) for v in list(schema['enum'])[:8])}")
+        known = ", ".join(repr(v) for v in list(schema["enum"])[:8])
+        out.append(f"{where}{COLON}{either('une valeur parmi', 'one of')} {known}")
     if isinstance(value, Mapping):
         props = schema.get("properties") if isinstance(schema.get("properties"), Mapping) else {}
         for name in schema.get("required") or ():
             if isinstance(name, str) and name not in value:
-                out.append(f"« {name} » manque")
+                out.append(f"{quoted(name)} {either('manque', 'is missing')}")
         if schema.get("additionalProperties") is False:
             for name in value:
                 if name not in props:
-                    out.append(f"« {name} » n'est pas un argument de cet outil")
+                    out.append(either(f"« {name} » n'est pas un argument de cet outil",
+                                      f"“{name}” is not an argument of this tool"))
         for name, sub in props.items():
             if name in value:
-                _check(sub, value[name], f"« {name} »", out, depth + 1)
+                _check(sub, value[name], quoted(name), out, depth + 1)
     elif isinstance(value, (list, tuple)) and isinstance(schema.get("items"), Mapping):
         for i, item in enumerate(value[:50]):
             _check(schema["items"], item, f"{where}[{i}]", out, depth + 1)
@@ -68,7 +72,9 @@ def _is(value: Any, expected: Any) -> bool:
 
 
 def _words(expected: Any) -> str:
-    names = {"string": "un texte", "integer": "un entier", "number": "un nombre", "boolean": "vrai ou faux",
-             "array": "une liste", "object": "un objet", "null": "rien"}
+    names = {"string": either("un texte", "a text"), "integer": either("un entier", "an integer"),
+             "number": either("un nombre", "a number"), "boolean": either("vrai ou faux", "true or false"),
+             "array": either("une liste", "a list"), "object": either("un objet", "an object"),
+             "null": either("rien", "nothing")}
     kinds = expected if isinstance(expected, list) else [expected]
-    return " ou ".join(names.get(str(k), str(k)) for k in kinds)
+    return either(" ou ", " or ").join(names.get(str(k), str(k)) for k in kinds)

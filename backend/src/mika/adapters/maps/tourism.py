@@ -58,6 +58,8 @@ from mika.adapters.maps.photos import PhotoOrigin, photo_ref
 from mika.adapters.maps.places import match_query
 from mika.adapters.maps.tags import read_kept
 from mika.adapters.maps.when import Occurrence, dates_fr, session, upcoming, when_text
+from mika.adapters.maps.words import worded
+from mika.kernel.language import english
 from mika.ports.maps import (
     DATES_SHOWN,
     THEMES,
@@ -1014,17 +1016,28 @@ def _photos(conn: sqlite3.Connection, ids: Sequence[int], today: date) -> dict[i
     return out
 
 
+#: les tarifs qu'on a écrits nous-mêmes (``datatourisme._prices``)
+_FROM_TO = re.compile(r"de ([\d,]+ €) à ([\d,]+ €)")
+
+
+def _prices(stored: str) -> str:
+    """Les tarifs d'une fiche : les mots de l'office de tourisme tels quels ; ceux qu'on a faits, « de 6 € à 12 € », dans
+    la langue de l'installation."""
+    ours = _FROM_TO.fullmatch(stored) if english() else None
+    return f"{ours[1]} to {ours[2]}" if ours is not None else worded(stored)
+
+
 def _facts(conn: sqlite3.Connection, row: sqlite3.Row, today: date) -> TourismFacts:
     day = today.isoformat()
     labels = tuple(label for label, ends in _json_pairs(row["labels"]) if not ends or ends >= day)
-    contacts = tuple((a, b) for a, b in _json_pairs(row["contacts"]))
+    contacts = tuple((worded(a), b) for a, b in _json_pairs(row["contacts"]))
     return TourismFacts(id=f"t:{row['uuid']}", description=row["description"] or row["summary"], labels=labels,
-                        prices=row["prices"], contacts=contacts, author=row["author"], updated=row["updated"],
+                        prices=_prices(row["prices"]), contacts=contacts, author=row["author"], updated=row["updated"],
                         url=row["uri"], photos=tuple(_photos(conn, [row["id"]], today).get(row["id"], [])))
 
 
 def _place_hit(row: sqlite3.Row, distance_m: float | None = None) -> PlaceHit:
-    return PlaceHit(id=f"t:{row['uuid']}", name=row["name"], kind=row["sort"], kind_fr=row["sort_fr"],
+    return PlaceHit(id=f"t:{row['uuid']}", name=row["name"], kind=row["sort"], kind_fr=worded(row["sort_fr"]),
                     category=row["category"], lat=row["lat"], lon=row["lon"], town=row["town"],
                     distance_m=None if distance_m is None else round(distance_m))
 
@@ -1164,7 +1177,7 @@ def _hit(group: _Group, now: datetime, *, start: date | None = None, end: date |
     return EventHit(id=f"e:{group.id_row['uuid']}", name=row["name"], start=begins, end=ends,
                     when_text=when_text(group.occurrences, now, start, end), place=_where(row), lat=row["lat"],
                     lon=row["lon"], distance_m=None if distance is None else round(distance),
-                    themes=_themes(group.themes), free=_free(group), price=row["prices"],
+                    themes=_themes(group.themes), free=_free(group), price=_prices(row["prices"]),
                     **_photo_cited(group.photos[0] if group.photos else None))
 
 
@@ -1223,10 +1236,10 @@ def _event(conn: sqlite3.Connection, uuid: str, now: datetime) -> EventDetail | 
     assert hit is not None
     dates, more = dates_fr(group.occurrences, now, DATES_SHOWN)
     main = group.row
-    contacts = tuple(dict.fromkeys((a, b) for m in (main, *group.members) for a, b in _json_pairs(m["contacts"])))
+    contacts = tuple(dict.fromkeys((worded(a), b) for m in (main, *group.members) for a, b in _json_pairs(m["contacts"])))
     address = ", ".join(p for p in (main["street"], " ".join(p for p in (main["postcode"], main["town"]) if p)) if p)
     return EventDetail(hit=hit, description=main["description"] or main["summary"], dates=tuple(dates),
-                       more_dates=more, prices=main["prices"], contacts=contacts[:8], address=address,
+                       more_dates=more, prices=_prices(main["prices"]), contacts=contacts[:8], address=address,
                        town=main["town"], venue=main["venue"] or "", venue_place=main["venue_place"],
                        author=main["author"], updated=main["updated"], url=main["uri"], photos=group.photos,
                        merged=len(group.members))

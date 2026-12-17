@@ -17,10 +17,12 @@ from mika.app.domains.bastion.settings import BastionSettings
 from mika.app.me.api import Call
 from mika.app.me.common import millis
 from mika.contracts.bastion import StartList
+from mika.kernel.words import words
 from mika.plugins.bastion.actions import account_of, procedure_seen
 from mika.ports.bastion import (
     CHANGED,
     CONFIRMED,
+    ENDINGS,
     FORGOTTEN,
     HER,
     HOST_KEY_WORDS,
@@ -55,6 +57,11 @@ def who_json(call: Call, who: str) -> dict[str, Any]:
     if who == FORGOTTEN or not who:
         return {"kind": "oubliee" if who else "", "key": "", "name": "", "me": False}
     return {"kind": "personne", "key": who, "name": name_of(call, who), "me": who == me_key(call)}
+
+
+def ending(reason: str) -> str:
+    """Pourquoi une session s'est fermée : une fin écrite par le serveur se traduit, le mot d'une personne jamais."""
+    return words(reason) if reason in ENDINGS else reason
 
 
 def can_json(machine: Machine, access: str) -> dict[str, bool]:
@@ -182,7 +189,7 @@ def session_json(call: Call, s: Session, names: dict[int, str], *, held: Any = N
             "started": millis(s.started), "ended": millis(s.ended), "open": not s.ended,
             "held": held is not None, "mika_cut": bool(held is not None and held.cut),
             "exits": list(s.exits), "screen": bool(s.recording), "commands": commands,
-            "closed_by": who_json(call, s.closed_by) if s.closed_by else None, "reason": s.reason}
+            "closed_by": who_json(call, s.closed_by) if s.closed_by else None, "reason": ending(s.reason)}
 
 
 def command_json(call: Call, c: Command, *, full: bool = False) -> dict[str, Any]:

@@ -19,6 +19,7 @@ from mika.faculties.expression.faculty import EXPRESSION, ExpressionState, param
 from mika.kernel.clock import HOUR, MINUTE
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
+from mika.kernel.language import SEMICOLON, also, either
 from mika.vocab.episodes import CONVERSATIONAL, Kind
 from mika.vocab.phrasebook import phrase
 from mika.vocab.tag import SILENCE_TOKEN, strip_prosody
@@ -28,7 +29,7 @@ from mika.vocab.words import STOPWORDS, fold
 HABIT_WINDOW = 6
 _TOKEN = re.compile(r"\w+(?:'\w+)?")
 GREETINGS = frozenset({"salut", "coucou", "hey", "bonjour", "bonsoir", "yo", "hello", "re", "hi", "yoo",
-                       "heey", "heyy", "coucouu"})
+                       "heey", "heyy", "coucouu", "hiya", "heya", "morning", "evening"})
 #: un émoji : un pictogramme (émoticônes, symboles, drapeaux) et ce qui le prolonge (variante, teinte, liaison)
 _EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B50\u2B55]"
                     "(?:[\uFE0F\U0001F3FB-\U0001F3FF]|\u200D[\U0001F000-\U0001FAFF\u2600-\u27BF])*")
@@ -152,7 +153,7 @@ def repeats(said: Sequence[tuple[int, str]], now: int, opened: Sequence[str] = (
 
 
 #: une phrase qui parle d'elle (« je », « j'ai », « moi », « mon »…)
-_SELF = re.compile(r"\b(?:je|j['’]|moi|mon|ma|mes)\b", re.IGNORECASE)
+_SELF = re.compile(r"\b(?:je|j['’]|moi|mon|ma|mes" + also("i|i['’]m|i['’]ve|my|mine|myself") + r")\b", re.IGNORECASE)
 _SENTENCES = re.compile(r"(?<=[.!?…])\s+")
 #: au plus tant de ce qu'elle a dit d'elle, cité
 SAID_OF_HERSELF_MAX = 200
@@ -181,7 +182,7 @@ def said_of_herself(said: Sequence[tuple[int, str]], now: int) -> str | None:
             quote = " ".join(mine[:2])
             quotes.append(quote if len(quote) <= SAID_OF_HERSELF_MAX
                           else quote[:SAID_OF_HERSELF_MAX - 1].rstrip() + "…")
-    return " » ; « ".join(quotes) or None
+    return either(" » ; « ", "”; “").join(quotes) or None
 
 
 @EXPRESSION.enricher("own_words", episodes=CONVERSATIONAL, deadline_ms=300, reads=[identity_c.THREAD])
@@ -312,7 +313,7 @@ def _habits(s: ExpressionState, frame: Frame, enrich: Mapping[str, Any]) -> str 
     # « je vais varier mon langage, promis ! ») — des faits, jamais un ordre (ADR 0154)
     out = []
     if found:
-        out.append(phrase("expression.habits.reread", found=" ; ".join(found)))
+        out.append(phrase("expression.habits.reread", found=SEMICOLON.join(found)))
     if asked:
         out.append(phrase("expression.habits.asked", question=asked))
     return " ".join(out)

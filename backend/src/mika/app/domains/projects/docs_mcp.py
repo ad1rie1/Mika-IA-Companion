@@ -42,6 +42,8 @@ from mika.app.domains.projects.api.reach import Reach, Scene, audience_at, reach
 from mika.app.me.api import Denied, Upload, form, me_of
 from mika.faculties.projects import docs, links
 from mika.faculties.projects import inspect_docs as words
+from mika.kernel.language import configured
+from mika.kernel.translate import localized, translator
 from mika.runtime.bootstrap import Kernel
 from mika.runtime.operations import SPACE, perform
 
@@ -62,46 +64,56 @@ TOO_MANY_WRITES = (f"Ce projet a déjà reçu {WRITES_PER_DAY} écritures par MC
 CHANNEL = "mobile"
 UNKNOWN = "Projet introuvable, ou sa documentation ne t'est pas ouverte."
 READS_ONLY = "Ce jeton ne fait que lire : écrire demande le jeton d'un outil (client « tool »)."
-_PROJECT = {"type": "integer", "description": "le numéro du projet (doc_lister, sans projet, les donne)"}
-_PATH = {"type": "string", "description": "le chemin de la page, relatif à l'espace, en « .md » (« accueil.md », "
-                                          "« guide/installation.md »)"}
+_PROJECT = {"type": "integer",
+            "description": localized("le numéro du projet (doc_lister, sans projet, les donne)")}
+_PATH = {"type": "string",
+         "description": localized("le chemin de la page, relatif à l'espace, en « .md » (« accueil.md », "
+                                  "« guide/installation.md »)")}
 
 TOOLS = (
-    Tool("doc_lister", "Sans projet : les projets dont la documentation t'est ouverte (leur numéro, leur titre, si tu "
-         "peux l'écrire). Avec un projet : les pages de sa documentation (chemin, titre, version, dernière "
-         "modification) et ses images. La documentation d'un projet est un espace à part de son dépôt.",
+    Tool("doc_lister",
+         localized("Sans projet : les projets dont la documentation t'est ouverte (leur numéro, leur titre, si tu peux "
+                   "l'écrire). Avec un projet : les pages de sa documentation (chemin, titre, version, dernière "
+                   "modification) et ses images. La documentation d'un projet est un espace à part de son dépôt."),
          {"type": "object", "properties": {"projet": _PROJECT}}, read_only=True),
-    Tool("doc_lire", "Lire une page de la documentation d'un projet : son Markdown, sa version (à redonner dans "
-         "« base » pour l'écrire), qui l'a modifiée en dernier. Avec « version », une version gardée.",
-         {"type": "object", "properties": {"projet": _PROJECT, "chemin": _PATH,
-                                           "version": {"type": "integer", "description": "une version gardée"}},
+    Tool("doc_lire",
+         localized("Lire une page de la documentation d'un projet : son Markdown, sa version (à redonner dans « base » "
+                   "pour l'écrire), qui l'a modifiée en dernier. Avec « version », une version gardée."),
+         {"type": "object",
+          "properties": {"projet": _PROJECT, "chemin": _PATH,
+                         "version": {"type": "integer", "description": localized("une version gardée")}},
           "required": ["projet", "chemin"]}, read_only=True),
-    Tool("doc_chercher", "Chercher des mots dans la documentation d'un projet (chemins et textes) : les pages "
-         "trouvées, avec le passage.",
+    Tool("doc_chercher",
+         localized("Chercher des mots dans la documentation d'un projet (chemins et textes) : les pages trouvées, avec "
+                   "le passage."),
          {"type": "object", "properties": {"projet": _PROJECT, "mots": {"type": "string"}},
           "required": ["projet", "mots"]}, read_only=True),
-    Tool("doc_ecrire", "Écrire une page de la documentation d'un projet : son texte entier, en Markdown, et un mot "
-         "sur ce qui a changé. Une version de plus est gardée (ce n'est pas un commit). « base » : la version lue "
-         "(0 pour une page nouvelle) — si la page a changé depuis, rien n'est écrasé : relis-la.",
-         {"type": "object", "properties": {"projet": _PROJECT, "chemin": _PATH, "texte": {"type": "string"},
-                                           "mot": {"type": "string", "description": "ce qui a changé, en un mot"},
-                                           "base": {"type": "integer"}},
+    Tool("doc_ecrire",
+         localized("Écrire une page de la documentation d'un projet : son texte entier, en Markdown, et un mot sur ce "
+                   "qui a changé. Une version de plus est gardée (ce n'est pas un commit). « base » : la version lue "
+                   "(0 pour une page nouvelle) — si la page a changé depuis, rien n'est écrasé : relis-la."),
+         {"type": "object",
+          "properties": {"projet": _PROJECT, "chemin": _PATH, "texte": {"type": "string"},
+                         "mot": {"type": "string", "description": localized("ce qui a changé, en un mot")},
+                         "base": {"type": "integer"}},
           "required": ["projet", "chemin", "texte", "base"]}),
-    Tool("doc_image", "Téléverser une image (PNG, JPEG, GIF, WebP) dans la documentation d'un projet : une page la "
-         "cite ensuite par « images/<nom> ».",
-         {"type": "object", "properties": {"projet": _PROJECT, "nom": {"type": "string"},
-                                           "base64": {"type": "string", "description": "ses octets, en base64"}},
+    Tool("doc_image",
+         localized("Téléverser une image (PNG, JPEG, GIF, WebP) dans la documentation d'un projet : une page la cite "
+                   "ensuite par « images/<nom> »."),
+         {"type": "object",
+          "properties": {"projet": _PROJECT, "nom": {"type": "string"},
+                         "base64": {"type": "string", "description": localized("ses octets, en base64")}},
           "required": ["projet", "nom", "base64"]}),
 )
 WRITING = frozenset({"doc_ecrire", "doc_image"})
 
 
 def _json(data: Any) -> Outcome:
-    return Outcome(json.dumps(data, ensure_ascii=False, indent=1))
+    return Outcome(json.dumps(translator(configured()).render(data), ensure_ascii=False, indent=1))
 
 
 def _no(message: str) -> Outcome:
-    return Outcome(message, is_error=True)
+    return Outcome(localized(message), is_error=True)
 
 
 class PersonHost:
@@ -199,7 +211,7 @@ class PersonHost:
                 return _no(got.message)
             name = pages.added_image(self.kernel, r.p.id, got.seqs)
             # une image que l'état n'a pas gardée n'est pas « ajoutée » ; son nom vient de ce qui a été écrit
-            return Outcome(words.IMAGE_ADDED.format(name=name)) if name else _no(words.IMAGE_LOST)
+            return Outcome(localized(words.IMAGE_ADDED.format(name=name))) if name else _no(words.IMAGE_LOST)
         path = pages.path_of(str(args.get("chemin") or ""))
         if name == "doc_lire":
             number = args.get("version")
@@ -218,7 +230,7 @@ class PersonHost:
                             by=self.account.handle, subject=str(r.p.id), via=SPACE)
         if got.ok and not got.deduped and not docs.landed(store, r.p.id, path, got.seqs):
             return _no(words.OVERTAKEN)  # écrite au même instant par quelqu'un d'autre : rien n'est écrasé
-        return Outcome(got.message, is_error=not got.ok)
+        return Outcome(localized(got.message), is_error=not got.ok)
 
 
 class DocsPoint:

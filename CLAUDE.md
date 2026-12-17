@@ -170,6 +170,9 @@ Ce qui fait échouer un changement :
   - les facultés se lisent par des faits déclarés ;
   - tout texte gardé est un `Content` qui déclare ses `subjects=` (l'oubli doit l'atteindre) ;
   - ses phrases sont dans `persona/voix.yaml`, jamais en dur, et son nom vient de sa persona ;
+  - l'installation parle français ou anglais (`MIKA_LANGUAGE`, ADR 0380 et 0381) : une phrase neuve de `voix.yaml` va
+    aussi dans `voix.en.yaml`, et une phrase du code qu'un client montre ou que le modèle lit a sa traduction dans
+    `backend/src/mika/lang/en/` (`backend/docs/moteur/voix.md`) ;
   - ce qui sort de la machine est une capacité, après le commit ;
   - le cadre d'`app` ne nomme aucun domaine : ce qu'`app` sait du courrier, de Teams, de l'agenda… vit dans
     `app/domains/<nom>/`, et sa fiche (`Domain`) dit ce qu'il apporte (ADR 0310) ;

@@ -49,6 +49,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from dateutil.relativedelta import relativedelta
 from dateutil.rrule import rrule, rrulestr
 
+from mika.kernel.language import either
 from mika.vocab.access import PERSON
 
 log = logging.getLogger("mika.agenda")
@@ -68,7 +69,7 @@ SYSTEM_PREFIX = "moi:"
 #: la clé courte de « Mon agenda », l'agenda que chaque compte du système a d'office
 DEFAULT_CALENDAR = "mon-agenda"
 #: son nom, tant que la personne ne l'a pas renommé
-DEFAULT_CALENDAR_NAME = "Mon agenda"
+DEFAULT_CALENDAR_NAME = either("Mon agenda", "My calendar")
 
 
 def system_account(person: str) -> str:

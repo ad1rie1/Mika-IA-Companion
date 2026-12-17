@@ -18,6 +18,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
+from mika.kernel.language import COLON
 from mika.ports.preprocess import inert
 from mika.vocab import affect as A
 from mika.vocab.circadian import day_fr
@@ -158,7 +159,7 @@ def render(conv: Conversation, *, now: datetime, beliefs: Sequence[tuple[int, st
                 else phrase("memory.extraction.render.unkept") if ln.unkept else ln.text)
         felt = [(e, x) for e, x in ln.felt if e != A.Emotion.NEUTRAL.value] if not ln.veiled and not ln.unkept else []
         felt_said = phrase("memory.extraction.render.felt", what=facet_words(felt)) if felt else ""
-        out.append(f"[#{ln.seq}] {moment:%H:%M} {ln.speaker}{aside} : {text}{lie}{felt_said}"
+        out.append(f"[#{ln.seq}] {moment:%H:%M} {ln.speaker}{aside}{COLON}{text}{lie}{felt_said}"
                    f"{'' if ln.unkept else pieces_words(ln.pieces)}")
     return "\n".join(out)
 

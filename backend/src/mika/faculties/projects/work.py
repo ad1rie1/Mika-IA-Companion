@@ -78,6 +78,7 @@ from mika.kernel.arbitration import Candidate, Modulation, RowView
 from mika.kernel.clock import DAY, HOUR
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard, floor
+from mika.kernel.language import quoted
 from mika.kernel.state import FrozenDict
 from mika.vocab.episodes import REVIEW, Kind, project_of, project_target
 from mika.vocab.phrasebook import phrase
@@ -369,7 +370,7 @@ def _reader(p: Project, frame: Frame) -> tuple[str, str] | None:
 
 def _who_words(frame: Frame, person: str, address: str) -> str:
     name = identity_c.person_name(frame, person) or identity_c.person_name(frame, address)
-    return f"« {name} »" if name else phrase("expression.person.unnamed")
+    return quoted(name) if name else phrase("expression.person.unnamed")
 
 
 @PROJECTS.propose(kinds=[Kind.INITIATIVE], reasons={c.SHARE: (0.0, 10.0)},

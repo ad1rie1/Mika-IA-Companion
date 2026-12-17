@@ -59,6 +59,7 @@ from mika.kernel.forms import Knob
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard
 from mika.kernel.operate import ActionContext, Done, Refused
+from mika.kernel.translate import localized
 
 #: ce que la fiche montre d'un texte oublié (jamais un texte à réécrire)
 FORGOTTEN = "(oublié)"
@@ -69,7 +70,7 @@ DUE_HORIZON = 3 * 366 * DAY
 DEFAULT_HOUR = 18
 _ISO = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})(?:(?:\s+|t)(?:à\s*)?(\d{1,2})\s*[:h]\s*(\d{2})?)?$")
 _FR = re.compile(r"^(\d{1,2})/(\d{1,2})(?:/(\d{2}|\d{4}))?(?:\s+(?:à\s*)?(\d{1,2})\s*[:h]\s*(\d{2})?)?$")
-CANCELLED_REASON = "annulé par un opérateur"
+CANCELLED_REASON = localized("annulé par un opérateur")
 
 
 def parse_due(text: str, tz: ZoneInfo, now: int) -> int:

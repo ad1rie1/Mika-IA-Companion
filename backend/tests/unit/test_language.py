@@ -10,8 +10,8 @@ from starlette.testclient import TestClient
 from mika.adapters.llm.config import LiveGateway
 from mika.adapters.vectors import HashEmbedder
 from mika.adapters.web.app import WebConfig
-from mika.app import language
 from mika.app.server import build, web_config
+from mika.kernel import language
 
 
 @pytest.mark.parametrize(("asked", "spoken"), [("", "fr"), ("fr", "fr"), ("en", "en"), (" EN ", "en"), ("en-GB", "en"),

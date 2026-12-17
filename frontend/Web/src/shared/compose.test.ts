@@ -19,6 +19,7 @@ describe("« [À COMPLÉTER »", () => {
     expect(toFill("［À PRÉCISER］")).toBe(true); // crochets pleine chasse
     expect(toFill("À COMPLÉTER sans crochet")).toBe(false);
     expect(toFill("Rien à compléter ici.", "")).toBe(false);
+    expect(toFill("[complété le 3 mars]", "[check-in : 14 h]")).toBe(false);
   });
   it("se marque en rouge dans un texte déjà échappé, le reste intact", () => {
     expect(markToFill("le [À COMPLÉTER : date] et [note] &amp; fin")).toBe('le <mark class="completer">[À COMPLÉTER : date]</mark> et [note] &amp; fin');

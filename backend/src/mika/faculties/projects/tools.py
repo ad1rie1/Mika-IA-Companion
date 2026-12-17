@@ -123,6 +123,7 @@ from mika.kernel.events import Content, Draft
 from mika.kernel.faculty import ToolResult, proving_tools
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard, Superseded
+from mika.kernel.translate import spoken
 from mika.vocab.episodes import Kind, goal_of, goal_target
 from mika.vocab.phrasebook import family, phrase
 from mika.vocab.privacy import Sensitivity
@@ -835,7 +836,7 @@ class CloseArgs(BaseModel):
     why: str = Field(min_length=1, max_length=600, description=phrase("projects.tools.close.why"))
 
 
-ENDING_REASON = {"done": "clos par elle : il a fait son temps", "dropped": "clos par elle : elle y renonce"}
+ENDING_REASON = spoken({"done": "clos par elle : il a fait son temps", "dropped": "clos par elle : elle y renonce"})
 
 
 @PROJECTS.tool("project_close", acts=True, description=phrase("projects.tools.close.description"),

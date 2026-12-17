@@ -125,9 +125,9 @@ def _world(store: VaultStore, clock: Clock, now: int, adrien: str, bea: str) -> 
 
     me, web, phone = Act(adrien, VIA_WEB), Act(adrien, VIA_ANDROID), Act(bea, VIA_ANDROID)
     when(at(400))
-    cats = {c.name: c for c in store.seed_categories(adrien)}
+    cats = {c.icon: c for c in store.seed_categories(adrien)}  # par leur icône : leur nom suit la langue
     cats["Famille"] = store.add_category(adrien, "Famille", icon="home", color="orange", level=KNOWS)
-    store.edit_category(cats["Développement"].id, level=ASK)
+    store.edit_category(cats["code"].id, level=ASK)
 
     def entry(owner: str, name: str, cat: Any, *, kind: str = "login", key: str = "", sites: tuple[str, ...] = (),
               login: str = "", secret: str = "", level: str | None = None, totp: str = "", notes: str = "",
@@ -138,16 +138,16 @@ def _world(store: VaultStore, clock: Clock, now: int, adrien: str, bea: str) -> 
                                               notes=notes, fields=fields),
                             act or Act(owner, VIA_IMPORT if created > 200 else VIA_WEB))
 
-    edf = entry(adrien, "EDF", cats["Personnel"], key="edf", sites=("edf.fr", "*.edf.fr"), login="adrien.moreau",
+    edf = entry(adrien, "EDF", cats["user"], key="edf", sites=("edf.fr", "*.edf.fr"), login="adrien.moreau",
                 secret="Fond-Tasse-Orage-42-Lune", level=ALONE, notes="contrat n° fictif",
                 fields=(ExtraDraft("N° de client", "0000000000", False), ExtraDraft("Code confidentiel", "0000", True)),
                 created=600)
     for days in (60, 21):
         when(at(days, 19, 5))
         store.edit(edf.id, EntryChange(secret=f"Fond-Tasse-Orage-{days}-Lune-Verte"), web)
-    free = entry(adrien, "Freebox · espace abonné", cats["Personnel"], key="free",
+    free = entry(adrien, "Freebox · espace abonné", cats["user"], key="free",
                  sites=("subscribe.free.fr", "mafreebox.freebox.fr"), login="fbx", secret="azerty123", created=500)
-    entry(adrien, "Doctolib", cats["Personnel"], key="doctolib", sites=("doctolib.fr",), login="adrien",
+    entry(adrien, "Doctolib", cats["user"], key="doctolib", sites=("doctolib.fr",), login="adrien",
           secret="Pomme-Cerise-Ancre-88-Vent", created=120)
     wifi = entry(adrien, "Wi-Fi maison", cats["Famille"], key="wifi", login="Maison-5G", secret="Brume-Pin-Rivage-7",
                  created=300)
@@ -155,36 +155,36 @@ def _world(store: VaultStore, clock: Clock, now: int, adrien: str, bea: str) -> 
                     secret="Ocre-Toile-Sable-31-Nuit", created=200)
     entry(adrien, "Code du portail", cats["Famille"], kind=NOTE, key="portail", secret="le code fictif du portail",
           created=250)
-    github = entry(adrien, "GitHub", cats["Développement"], key="github", sites=("github.com",), login="adrien-dev",
+    github = entry(adrien, "GitHub", cats["code"], key="github", sites=("github.com",), login="adrien-dev",
                    secret="Givre-Lampe-Orme-64-Quai", level=KNOWS, totp="JBSWY3DPEHPK3PXP", created=180)
-    ovh = entry(adrien, "OVH · clé d'API", cats["Développement"], kind=KEY, key="ovh",
+    ovh = entry(adrien, "OVH · clé d'API", cats["code"], kind=KEY, key="ovh",
                 sites=("api.ovh.com", "eu.api.ovh.com"), secret="ovh-fictive-0000000000", created=90)
-    meteo = entry(adrien, "OpenWeather · clé d'API", cats["Développement"], kind=KEY, key="openweather",
+    meteo = entry(adrien, "OpenWeather · clé d'API", cats["code"], kind=KEY, key="openweather",
                   sites=("api.openweathermap.org",), secret="ow-fictive-1111111111", level=ALONE, created=180)
-    strava = entry(adrien, "Strava · clé d'API", cats["Développement"], kind=KEY, key="strava",
+    strava = entry(adrien, "Strava · clé d'API", cats["code"], kind=KEY, key="strava",
                    sites=("www.strava.com",), secret="st-fictive-2222222222", level=ALONE, created=34)
-    factures = entry(adrien, "Factures · jeton du service", cats["Travail"], kind=KEY, key="factures",
+    factures = entry(adrien, "Factures · jeton du service", cats["teams"], kind=KEY, key="factures",
                      sites=("factures.lan",), secret="fa-fictive-3333333333", created=180)
-    entry(adrien, "Crédit Agricole", cats["Banque et papiers"], key="credit-agricole", sites=("credit-agricole.fr",),
+    entry(adrien, "Crédit Agricole", cats["shield"], key="credit-agricole", sites=("credit-agricole.fr",),
           login="0000", secret="Saule-Navire-Blé-19-Cuivre", created=450)
-    amazon = entry(adrien, "Amazon", cats["Achats"], key="amazon", sites=("amazon.fr",), login="adrien",
+    amazon = entry(adrien, "Amazon", cats["tag"], key="amazon", sites=("amazon.fr",), login="adrien",
                    secret="soleil2019", created=700)
-    entry(adrien, "Leboncoin", cats["Achats"], key="leboncoin", sites=("leboncoin.fr",), login="adrien",
+    entry(adrien, "Leboncoin", cats["tag"], key="leboncoin", sites=("leboncoin.fr",), login="adrien",
           secret="soleil2019", created=650)
-    entry(adrien, "Instagram", cats["Réseaux sociaux"], key="instagram", sites=("instagram.com",), login="adrien",
+    entry(adrien, "Instagram", cats["at"], key="instagram", sites=("instagram.com",), login="adrien",
           secret="Plume-Récif-Tilleul-5-Ambre", created=800)
 
     # ── Béa (le rôle de Léa) ──
     when(at(380))
-    bcats = {c.name: c for c in store.seed_categories(bea)}
+    bcats = {c.icon: c for c in store.seed_categories(bea)}
     bcats["Loisirs"] = store.add_category(bea, "Loisirs", icon="star", color="orange", level=ASK)
     piscine = entry(bea, "Piscines de Lille", bcats["Loisirs"], key="piscine", sites=("reservation.lille.fr",),
                     login="bea", secret="Vague-Ligne-Corail-12-Bleu", created=70, act=Act(bea, VIA_WEB))
     disney = entry(bea, "Disney+", bcats["Loisirs"], key="disney", sites=("disneyplus.com",), login="famille",
                    secret="Étoile-Rideau-Phare-9", created=170, act=Act(bea, VIA_WEB))
-    entry(bea, "Ameli", bcats["Banque et papiers"], key="ameli", sites=("ameli.fr",), login="0000",
+    entry(bea, "Ameli", bcats["shield"], key="ameli", sites=("ameli.fr",), login="0000",
           secret="Cèdre-Lune-Fanal-3-Rose", created=400, act=Act(bea, VIA_WEB))
-    entry(bea, "Vinted", bcats["Achats"], key="vinted", sites=("vinted.fr",), login="bea", secret="bea1234",
+    entry(bea, "Vinted", bcats["tag"], key="vinted", sites=("vinted.fr",), login="bea", secret="bea1234",
           created=500, act=Act(bea, VIA_WEB))
 
     # ── les partages et la carte ──
@@ -248,7 +248,7 @@ def _world(store: VaultStore, clock: Clock, now: int, adrien: str, bea: str) -> 
         ("edf", edf), ("wifi", wifi), ("netflix", netflix), ("github", github), ("ovh", ovh), ("openweather", meteo),
         ("factures", factures), ("free", free), ("piscine", piscine), ("disney", disney), ("amazon", amazon))}
     return {**keys, "_edf_id": edf.id, "_amazon_id": amazon.id, "_piscine_id": piscine.id,
-            "_dev_category_id": cats["Développement"].id}
+            "_dev_category_id": cats["code"].id}
 
 
 async def _requests(live: Any, now: int, adrien: str, bea: str, keys: Mapping[str, Any]) -> None:

@@ -16,6 +16,7 @@ from mika.faculties.projects import rhythm as projects_rhythm
 from mika.faculties.projects import work as projects_work
 from mika.faculties.projects.faculty import NETWORKED_CAPABILITY
 from mika.kernel.clock import local
+from mika.kernel.words import theirs, words
 from mika.ports.workshop import argv_lines
 from mika.vocab.episodes import project_of
 
@@ -77,12 +78,12 @@ class ProjectsPort:
             title = self._store.content([p.title_ref]).get(p.title_ref, "") if p is not None else ""
             spec = capabilities.get(e.capability)
             actions.append({"id": e.proposal, "project_id": pid or 0, "project_title": title or e.owner,
-                            "proposal": _proposal_text(texts.get(e.summary_ref, ""), e.capability,
-                                                       effects.get(e.proposal)),
+                            "proposal": words(_proposal_text(texts.get(e.summary_ref, ""), e.capability,
+                                                       effects.get(e.proposal))),
                             "payload_kind": e.capability, "created_at": local(e.at, tz).isoformat(),
                             # ce que le panneau en montre : à qui c'est (un projet, « Courrier », « Forge »), et ce
                             # que ça fera, en mots — jamais ``email`` ni ``email.send``
-                            "owner_label": title or _owner_words(e.owner),
+                            "owner_label": theirs(title) or _owner_words(e.owner),
                             "kind_label": spec.description if spec is not None else ""})
         return {"projects": projects, "pending_project_actions": actions}
 
