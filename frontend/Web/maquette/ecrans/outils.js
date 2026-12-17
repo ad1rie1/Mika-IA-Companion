@@ -50,7 +50,7 @@
         O('email_read', 'Ouvrir un mail', 'lit', R('SS', 'NN', 'SS', 'NN', 'NN', 'S')), O('email_contacts', 'Retrouver un correspondant', 'lit', R('SS', 'NN', 'SS', 'NN', 'NN', 'S')),
         O('email_tidy', 'Ranger la boîte', 'agit', R('SA', 'NN', 'SA', 'NN', 'NN', 'S')), O('email_draft', 'Préparer un mail', 'agit', R('SS', 'NN', 'SS', 'NN', 'NN', 'S'))],
       envoi: [['@lumen-conseil.fr', 'oui', 'ton accord'], ['m.delmas@lumen-conseil.fr', 'non', 'ton accord']], defaut: ['non', 'ton accord'] },
-    { id: 'boite-perso', groupe: 'Tes comptes', nom: 'Courrier · Perso', ico: 'mail', sous: 'adrien.moreau@outlook.fr · à toi',
+    { id: 'boite-perso', groupe: 'Tes comptes', nom: 'Courrier · Perso', ico: 'mail', sous: 'compte@outlook.example · à toi',
       regles: ['Ligne 1 : toi · web, app Android · quand elle répond — lit : seule · agit : ton accord', 'Par défaut : rien', 'Plafond : en salon, rien de tes boîtes'],
       outils: [O('email_list', 'Lister les mails', 'lit', R('SN', 'NN', 'SN', 'NN', 'NN', 'N')), O('email_search', 'Chercher dans les mails', 'lit', R('SN', 'NN', 'SN', 'NN', 'NN', 'N')),
         O('email_read', 'Ouvrir un mail', 'lit', R('SN', 'NN', 'SN', 'NN', 'NN', 'N')), O('email_contacts', 'Retrouver un correspondant', 'lit', R('SN', 'NN', 'SN', 'NN', 'NN', 'N')),

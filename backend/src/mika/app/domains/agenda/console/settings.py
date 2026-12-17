@@ -27,7 +27,7 @@ class AgendaApps(BaseModel):
 
     google_client_id: Annotated[str, Knob(
         label="Identifiant client", group="Application Google", advanced=False, order=10,
-        help="Celui d'un client « Application de bureau » de ton projet Google Cloud (…apps.googleusercontent.com). "
+        help="Celui du client OAuth de ton projet Google Cloud, de bureau ou Web (…apps.googleusercontent.com). "
              "Vide : Google ne se branche pas sur ce serveur.")] = ""
     google_secret: Annotated[str, Knob(
         label="Secret client", group="Application Google", secret=True, advanced=False, order=20,
@@ -35,8 +35,8 @@ class AgendaApps(BaseModel):
              "Google.")] = ""
     google_web: Annotated[bool, Knob(
         label="Un client « Application Web » (retour direct)", group="Application Google", order=30,
-        help="Avec une adresse HTTPS déclarée chez Google, le retour du consentement revient ici seul ; sinon on colle "
-             "l'adresse où Google renvoie (http://127.0.0.1/…?code=…).")] = False
+        help="Pour un client Web, déclare chez Google l’URL HTTPS du chat suivie de /api/moi/agenda/google/retour. "
+             "Pour un client de bureau, laisse cette case décochée.")] = False
     microsoft_app: Annotated[str, Knob(
         label="Application Microsoft (client ID)", group="Application Microsoft", advanced=False, order=40,
         help="Vide : celle livrée d'origine. La même que celle des boîtes (Courrier › Paramètres › Compte Microsoft) : "

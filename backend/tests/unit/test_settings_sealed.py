@@ -20,11 +20,11 @@ def _part(key: bytes | None = None) -> SettingsPart:
 
 def test_the_secret_fields_of_a_card_are_sealed_under_their_name_and_nothing_else_moves():
     part = _part()
-    card = {"address": "adrien@example.test", "password": "mdp-imap", "smtp_password": "", "port": 993}
+    card = {"address": "compte@example.test", "password": "mdp-imap", "smtp_password": "", "port": 993}
     sealed = part._sealed(card, ("password", "smtp_password"))
-    assert card == {"address": "adrien@example.test", "password": "mdp-imap", "smtp_password": "", "port": 993}
+    assert card == {"address": "compte@example.test", "password": "mdp-imap", "smtp_password": "", "port": 993}
     assert set(sealed) == {"address", "port", "password_sealed", "smtp_password_sealed"}
-    assert sealed["address"] == "adrien@example.test" and sealed["port"] == 993
+    assert sealed["address"] == "compte@example.test" and sealed["port"] == 993
     assert sealed["password_sealed"] and "mdp-imap" not in sealed["password_sealed"]
     assert sealed["smtp_password_sealed"] == ""  # vide reste vide
     assert part.box.open(sealed["password_sealed"]) == "mdp-imap"

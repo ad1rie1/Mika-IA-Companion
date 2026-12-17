@@ -267,7 +267,7 @@ def test_the_composition_gives_the_tables_what_they_show(world, monkeypatch):  #
     client, live, _ = world
     bootstrap(client)
     client.portal.call(live.settings.of(MailSettings).save_email, MailConfig(accounts={
-        "perso": MailAccount(label="Personnel", address="adrien@example.test")}))
+        "perso": MailAccount(label="Personnel", address="compte@example.test")}))
     client.portal.call(live.settings.of(TeamsSettings).save_teams, TeamsConfig(accounts={"bureau": TeamsAccount(label="Au bureau")}))
     page = html_of(client.get(CANALS))
     assert "Courrier · Personnel" in page and "Teams · Au bureau" in page and "Chat web · en salon" in page

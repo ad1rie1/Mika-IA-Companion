@@ -23,7 +23,7 @@ def _fill(data, now_us: int) -> None:
     schema.migrate_data(data, bases)
     store = TeamsStore(lambda: TeamsConfig(), bases["teams"], now=lambda: now_us)
     try:
-        lot = {"self": {"id": "8:orgid:3e51ce13-6eb8-463b-a75a-a40b2ab67602", "name": "Adrien"},
+        lot = {"self": {"id": "8:orgid:abcde001-0000-4000-8000-000000000001", "name": "Adrien"},
                "conversations": [{"id": CONV, "title": "Projet", "kind": "group"}],
                "messages": [{"id": "1763000000001", "conv": CONV, "author": "Gilles", "author_id": "8:orgid:g",
                              "time": now_us // 1000, "text": "bonjour"}]}

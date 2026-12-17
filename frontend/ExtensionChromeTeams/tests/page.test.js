@@ -184,7 +184,7 @@ test("le curseur n'avance jamais en arrière, et ne prend la marque que si les f
 
 // ── Les photos de profil (ADR 0300) ─────────────────────────────────────────
 
-const SELF_UUID = "3e51ce13-6eb8-463b-a75a-a40b2ab67602";
+const SELF_UUID = "abcde001-0000-4000-8000-000000000001";
 const AVATAR = `https://teams.cloud.microsoft/api/mt/part/emea-02/beta/users/${SELF_UUID}/profilepicturev2/8:orgid:7c2e41d0-5b8a-4f0e-9d21-3a6e0c1f91ab?displayname=Gilles&size=HR64x64&avatarETag=abc`;
 
 test("la base des avatars se lit sur un avatar de la page : sur son origine, et pour soi seulement", () => {

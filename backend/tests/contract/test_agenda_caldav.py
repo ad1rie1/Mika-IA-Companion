@@ -100,7 +100,7 @@ DTEND:20261202T140000Z
 SUMMARY:Revue du devis
 ORGANIZER;CN=Sophie:mailto:sophie@example.com
 ATTENDEE;CN=Sophie;PARTSTAT=ACCEPTED:mailto:sophie@example.com
-ATTENDEE;CN=Adrien;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:adrien@example.org
+ATTENDEE;CN=Adrien;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:compte@example.org
 END:VEVENT
 END:VCALENDAR
 """
@@ -128,8 +128,8 @@ class World:
         self.provider = CalDavProvider(Web(transport=server.transport(), **web), now=lambda: self.clock[0],
                                        new_id=lambda: next(self.ids))
         self.account = Connection("pro", "caldav", url=url, username="adrien", secret="secret",
-                                  address="adrien@example.org", label="Adrien")
-        self.store.keep_account("pro", "caldav", address="adrien@example.org")
+                                  address="compte@example.org", label="Adrien")
+        self.store.keep_account("pro", "caldav", address="compte@example.org")
 
     def sync(self, minutes: int = 0):
         self.clock[0] = NOW + minutes * MINUTE
@@ -331,7 +331,7 @@ def test_an_invitation_is_answered_and_not_edited_and_deleting_it_declines_it(wo
     out = world.run(world.provider.respond(world.account, world.cal(), invite, "", YES, comment="J'y serai"))
     assert out.response == YES
     text = world.server.text("perso", "invite.ics")
-    assert "PARTSTAT=ACCEPTED" in text.split("mailto:adrien@example.org")[0].rsplit("ATTENDEE", 1)[1]
+    assert "PARTSTAT=ACCEPTED" in text.split("mailto:compte@example.org")[0].rsplit("ATTENDEE", 1)[1]
     assert "COMMENT:J'y serai" in text and "RSVP=TRUE" not in text
     world.run(world.provider.delete(world.account, world.cal(), out, "", ALL))
     assert "invite.ics" in world.server.collections["perso"].items  # gardée, refusée

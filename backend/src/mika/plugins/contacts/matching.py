@@ -8,8 +8,8 @@
   personnes différentes, ni un nom raconté face à quelqu'un qui lui parle), ou les sait deux et ne te les propose
   plus. Ce dont il n'est pas sûr t'attend dans À valider › Rapprochements, avec son avis en ses mots.
 - **Qui il juge** (``ContactsPort.likenesses``) : les paires des suggestions (le même nom, une initiale, un prénom
-  seul) et celles qui ont un mot rare de leurs noms en commun, quelle que soit sa forme — « Kévin Massol » et « Kévin
-  MASSOL-EXT », « Moussaab KHALID » et « khalid moussaab » : rien n'est retiré des noms, c'est la rareté d'un mot
+  seul) et celles qui ont un mot rare de leurs noms en commun, quelle que soit sa forme — « Kévin Derval » et « Kévin
+  DERVAL-EXT », « Thomas PERRIN » et « perrin thomas » : rien n'est retiré des noms, c'est la rareté d'un mot
   dans l'annuaire qui dit s'il compte. Une paire n'est jugée qu'une fois sur ce qu'elle est (``bases``,
   ``pair_basis``) : une fiche qui change (un nouvel identifiant, un nouveau nom, une organisation) se rejuge.
 - **Comment** : par groupes — une fiche et celles qui lui ressemblent (``GROUP_MAX`` au plus), la plus récente

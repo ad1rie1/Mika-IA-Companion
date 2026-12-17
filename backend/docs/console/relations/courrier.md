@@ -38,6 +38,9 @@ Tous les onglets partagent le même espace.
 
 ## Paramètres (la roue, ADR 0173, 0206)
 
+L'onglet **Compte Microsoft** explique comment remplacer l'application commune au courrier et aux agendas.
+Le [guide Microsoft Entra](../../../deploy/docs/microsoft.md) détaille les droits délégués et les comptes professionnels.
+
 - Ses boîtes en cartes (à qui — un prénom, jamais une clé), une boîte sur sa page (la connexion, lire, envoyer, sa
   voix ; une adresse courante propose ses serveurs, ADR 0174), l'application Microsoft de l'instance (ADR 0238), les
   paramètres généraux. Ce qu'elle prépare d'elle-même se règle dans Réglages › Canaux.

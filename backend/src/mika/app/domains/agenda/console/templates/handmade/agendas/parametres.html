@@ -47,12 +47,14 @@
         </div>
         <details class="agc-fold"><summary>La créer, pas à pas</summary>
           <ol class="agc-steps">
-            <li><b>Un projet</b> : dans la console Google Cloud (console.cloud.google.com), créer un projet (« Mika », par exemple), avec le compte Google de l'opérateur.</li>
-            <li><b>L'API</b> : API et services › Bibliothèque › « Google Calendar API » › Activer.</li>
-            <li><b>L'écran de consentement</b> (Google Auth Platform) : type « Externe » ; le nom de l'application, ton adresse ; dans « Accès aux données », le champ <code>…/auth/calendar</code>. Puis, dans « Audience », <b>Publier l'application</b> : en « Test », Google coupe l'accès au bout de 7 jours et seuls les comptes listés entrent. Publiée sans validation, Google prévient « application non validée » : on continue par « Paramètres avancés » (jusqu'à 100 comptes).</li>
-            <li><b>Le client</b> : Clients › Créer un client › Type « <b>Application de bureau</b> » ; copier son identifiant et son secret ici, puis Enregistrer.</li>
-            <li><b>Brancher</b> : chacun ajoute son Google depuis son espace (Paramètres › Agendas › Google). Après le consentement, Google renvoie vers <code>http://127.0.0.1/…?code=…</code> : on colle cette adresse. Avec un client « Application Web » et une adresse HTTPS, le retour est direct.</li>
+            <li>Ouvre <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer">Google Cloud</a>, choisis ton projet et active <b>Google Calendar API</b> dans API et services › Bibliothèque.</li>
+            <li>Dans Google Auth Platform, indique le nom de l’application et le contact. Choisis l’audience. En test externe, ajoute chaque compte testeur. L’accès à l’agenda expire après sept jours.</li>
+            <li>Dans Accès aux données, ajoute <code>https://www.googleapis.com/auth/calendar</code>.</li>
+            <li>Dans Clients, crée une <b>Application de bureau</b> pour un essai local. Pour un site HTTPS, crée une <b>Application Web</b> et ajoute <code>/api/moi/agenda/google/retour</code> à l’origine du site du chat pour obtenir l’URI de redirection.</li>
+            <li>Copie ici l’identifiant et le secret. Coche « Application Web » seulement pour ce type de client, puis enregistre.</li>
+            <li>Dans ton espace, ouvre Paramètres › Agendas et connecte Google Agenda. Avec le client de bureau, copie l’adresse complète de la page locale qui ne s’ouvre pas et colle-la dans Mika.</li>
           </ol>
+          <p>Pour un service public, vérifie les exigences de validation de Google. Mika utilise un seul client par serveur. Google demande <a href="https://support.google.com/cloud/answer/15549257" target="_blank" rel="noopener noreferrer">de séparer les clients des usages humains et des agents IA</a> si tu combines les deux.</p>
         </details>
         <div class="form-actions-inline"><button class="btn">Enregistrer</button></div>
       </div>
@@ -67,8 +69,11 @@
       <div class="now-card mailset-row-fields">
         <div class="mailset-params-list">
           <div class="mailset-param">{{ by_path("microsoft_app") }}</div>
-          <div class="mailset-param"><div class="field"><span class="label">Un compte Microsoft 365</span><p class="agc-status">dépend de son organisation</p><span class="help">Une organisation peut refuser l'application : le compte passe alors par DavMail, en CalDAV.</span></div></div>
+          <div class="mailset-param"><div class="field"><span class="label">Un compte Microsoft 365</span><p class="agc-status">L’organisation peut demander un consentement administrateur.</p><span class="help">Pour un agenda professionnel, précise l’annuaire du compte via l’API avant la connexion.</span></div></div>
         </div>
+        <details class="agc-fold"><summary>Inscrire une application dans Microsoft Entra</summary>
+          <p>Pour un compte personnel, le client fourni suffit. Pour utiliser ton application, suis les étapes dans <a href="{{ PREFIX }}/courrier/parametres#microsoft">Compte Microsoft</a>. Les agendas utilisent les autorisations déléguées <code>Calendars.ReadWrite</code> et <code>offline_access</code>.</p>
+        </details>
         <div class="form-actions-inline"><button class="btn">Enregistrer</button></div>
       </div>
     </section>

@@ -50,25 +50,25 @@ describe("les adresses", () => {
 
 describe("répondre", () => {
   const mail = {
-    from: { name: "Claire Dubois", address: "claire@lumen.fr" },
-    to: [{ name: "Adrien", address: "adrien@lumen.fr" }, { name: "Sophie", address: "sophie@lumen.fr" }],
-    cc: [{ name: "Karim", address: "karim@lumen.fr" }, { name: "Claire Dubois", address: "claire@lumen.fr" }],
+    from: { name: "Claire Dubois", address: "claire@lumen.test" },
+    to: [{ name: "Adrien", address: "compte@lumen.test" }, { name: "Sophie", address: "sophie@lumen.test" }],
+    cc: [{ name: "Karim", address: "karim@lumen.test" }, { name: "Claire Dubois", address: "claire@lumen.test" }],
     reply_to: "",
     sent: false,
   };
   it("à l'expéditeur ; à tous, les autres en copie, sans la boîte ni doublon", () => {
-    expect(replyTargets(mail, "adrien@lumen.fr", false)).toEqual({ to: [mail.from], cc: [] });
-    expect(replyTargets(mail, "adrien@lumen.fr", true)).toEqual({
+    expect(replyTargets(mail, "compte@lumen.test", false)).toEqual({ to: [mail.from], cc: [] });
+    expect(replyTargets(mail, "compte@lumen.test", true)).toEqual({
       to: [mail.from],
-      cc: [{ name: "Sophie", address: "sophie@lumen.fr" }, { name: "Karim", address: "karim@lumen.fr" }],
+      cc: [{ name: "Sophie", address: "sophie@lumen.test" }, { name: "Karim", address: "karim@lumen.test" }],
     });
   });
   it("à son adresse de réponse quand elle en donne une", () => {
-    expect(replyTargets({ ...mail, reply_to: "Équipe <equipe@lumen.fr>" }, "adrien@lumen.fr", false).to).toEqual([{ name: "Équipe", address: "equipe@lumen.fr" }]);
+    expect(replyTargets({ ...mail, reply_to: "Équipe <equipe@lumen.test>" }, "compte@lumen.test", false).to).toEqual([{ name: "Équipe", address: "equipe@lumen.test" }]);
   });
   it("un mail parti de ta boîte : à ses destinataires", () => {
-    const sent = { ...mail, from: { name: "Adrien", address: "adrien@lumen.fr" }, sent: true, cc: [] };
-    expect(replyTargets(sent, "adrien@lumen.fr", false).to).toEqual([{ name: "Sophie", address: "sophie@lumen.fr" }]);
+    const sent = { ...mail, from: { name: "Adrien", address: "compte@lumen.test" }, sent: true, cc: [] };
+    expect(replyTargets(sent, "compte@lumen.test", false).to).toEqual([{ name: "Sophie", address: "sophie@lumen.test" }]);
   });
   it("« Re: » et « Tr : » une seule fois", () => {
     expect(replySubject("Présentation")).toBe("Re: Présentation");

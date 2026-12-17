@@ -71,7 +71,7 @@ VAULT = Domain(
         },
         "capabilities": {
             "vault.pass": "Faire passer", "vault.store": "Ranger au coffre",
-            "vault.rotate": "Renouveler un mot de passe", "vault.link": "Accepter une app",
+            "vault.rotate": "Nouveau mot de passe", "vault.link": "Accepter une app",
             "vault.use": "Un usage du coffre",
         },
         "owners": {

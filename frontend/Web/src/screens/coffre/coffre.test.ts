@@ -51,7 +51,7 @@ const SECRET = "Kq7!vR2m#Lx9wT";
 function entry(extra: Partial<VaultEntry> = {}): VaultEntry {
   return {
     id: 1, key: "edf", kind: "login", kind_label: "Identifiant", name: "EDF", category: 1, category_name: "Personnel",
-    category_icon: "user", category_color: "indigo", login: "adrien.moreau@outlook.fr", sites: ["edf.fr", "*.edf.fr"],
+    category_icon: "user", category_color: "indigo", login: "compte@outlook.example", sites: ["edf.fr", "*.edf.fr"],
     has_totp: false, has_secret: true, has_notes: true, favorite: true, level: "seule", level_label: "S'en sert seule",
     level_own: "seule", strength: "forte", created: NOW - 600 * 86_400_000, updated: NOW - 21 * 86_400_000,
     changed: NOW - 21 * 86_400_000, revision: 4, versions: 3, health: [], twin: null, mine: true, access: "proprietaire",
@@ -393,7 +393,7 @@ describe("l'icône d'une entrée et le glisser-déposer (ADR 0330)", () => {
 
 describe("créer, modifier", () => {
   const state = (extra: Partial<FormState> = {}): FormState => ({
-    kind: "login", name: "EDF", key: "edf", category: 1, login: "adrien.moreau@outlook.fr", secret: "", sites: "edf.fr, *.edf.fr",
+    kind: "login", name: "EDF", key: "edf", category: 1, login: "compte@outlook.example", secret: "", sites: "edf.fr, *.edf.fr",
     notes: "", dropNotes: false, totp: "", dropTotp: false,
     fields: [{ id: 5, name: "N° de client", sealed: false, value: "6012 345 678" }, { id: 6, name: "Code confidentiel", sealed: true }], level: "seule", icon: "", ...extra,
   });
@@ -425,7 +425,7 @@ describe("créer, modifier", () => {
 
   it("une entrée neuve : sa sorte, ses sites lus, son niveau (« comme la catégorie » : rien)", () => {
     expect(parseSites("edf.fr, *.edf.fr  edf.fr")).toEqual(["edf.fr", "*.edf.fr"]);
-    expect(entryDraft(state({ secret: "s3cret", level: "cat", fields: [] }))).toEqual({ kind: "login", name: "EDF", key: "edf", category: 1, login: "adrien.moreau@outlook.fr", secret: "s3cret", sites: ["edf.fr", "*.edf.fr"] });
+    expect(entryDraft(state({ secret: "s3cret", level: "cat", fields: [] }))).toEqual({ kind: "login", name: "EDF", key: "edf", category: 1, login: "compte@outlook.example", secret: "s3cret", sites: ["edf.fr", "*.edf.fr"] });
     expect(entryDraft(state({ kind: "note", secret: "texte", login: "x", sites: "a.fr", fields: [] })).sites).toBeUndefined();
   });
 });

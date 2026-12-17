@@ -19,9 +19,9 @@ from mika.ports.teams import QUOTE_PREVIEW_MAX, Draft, Quote, message_ref
 from mika.vocab.phrasebook import phrase
 
 NOW = 1_795_384_000_000_000  # µs
-ME = "8:orgid:3e51ce13-6eb8-463b-a75a-a40b2ab67602"
-GILLES = "8:orgid:de50c847-308e-4100-a076-6163609ba794"
-DM = "19:3e51ce13-6eb8-463b-a75a-a40b2ab67602_de50c847-308e-4100-a076-6163609ba794@unq.gbl.spaces"
+ME = "8:orgid:abcde001-0000-4000-8000-000000000001"
+GILLES = "8:orgid:abcde002-0000-4000-8000-000000000002"
+DM = "19:abcde001-0000-4000-8000-000000000001_abcde002-0000-4000-8000-000000000002@unq.gbl.spaces"
 GROUP = "19:9f3c0b6e1d2a4c5b8e7f6a5b4c3d2e1f@thread.v2"
 
 

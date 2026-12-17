@@ -24,7 +24,7 @@
   /* L'historique : [quand, qui ('moi', 'mika', une personne, 'mcp:<service>'), sorte ('usage', 'personne', 'changement'),
      ce qui s'est passé, par où ou vers quoi, issue ('ok', 'refuse', 'attente', '')]. Le plus récent d'abord. */
   const E = [
-    { id: 'edf', ico: 'bolt', cle: 'edf', sorte: 'login', nom: 'EDF', cat: 'perso', login: 'adrien.moreau@outlook.fr', mdp: 'Kq7!vR2m#Lx9wT', force: 'forte',
+    { id: 'edf', ico: 'bolt', cle: 'edf', sorte: 'login', nom: 'EDF', cat: 'perso', login: 'compte@outlook.example', mdp: 'Kq7!vR2m#Lx9wT', force: 'forte',
       change: 'il y a 3 semaines', sites: ['edf.fr', '*.edf.fr'], fav: true, mika: 'seule',
       champs: [['N° de client', '6012 345 678', false], ['Code confidentiel', '4471', true]],
       notes: 'Contrat Tempo depuis mars. Le relevé du compteur se fait le 2 de chaque mois.',
@@ -44,7 +44,7 @@
     { id: 'free', cle: 'free', sorte: 'login', nom: 'Freebox · espace abonné', cat: 'perso', login: 'fbx87412093', mdp: 'mardi-houle-Cobalt-38', force: 'forte',
       change: 'il y a 8 mois', sites: ['subscribe.free.fr', 'mafreebox.freebox.fr'], cree: '2 févr. 2025', modifie: '4 avr. 2026', versions: 1,
       histo: [['15 nov. 10:02', 'moi', 'personne', 'Copié', 'web', ''], ['4 avr. 2026', 'moi', 'changement', 'Mot de passe changé', 'web', '']] },
-    { id: 'doctolib', ico: 'heart-pulse', cle: 'doctolib', sorte: 'login', nom: 'Doctolib', cat: 'perso', login: 'adrien.moreau@outlook.fr', mdp: 'Lw4$hP0n!eZ2', force: 'forte',
+    { id: 'doctolib', ico: 'heart-pulse', cle: 'doctolib', sorte: 'login', nom: 'Doctolib', cat: 'perso', login: 'compte@outlook.example', mdp: 'Lw4$hP0n!eZ2', force: 'forte',
       change: 'il y a 5 mois', sites: ['doctolib.fr'], cree: '9 janv. 2026', modifie: '2 juil. 2026', versions: 1,
       histo: [['2 juil. 2026', 'moi', 'changement', 'Mot de passe changé', 'Android', '']] },
 
@@ -87,17 +87,17 @@
     { id: 'ameli', ico: 'pill', cle: 'ameli', sorte: 'login', nom: 'ameli.fr', cat: 'banque', login: '1 88 07 59 350 042', mdp: 'Hm9!cX4r$Lp2', force: 'forte',
       change: 'il y a 9 mois', sites: ['ameli.fr'], cree: '14 mars 2025', modifie: '3 mars 2026', versions: 1, histo: [] },
 
-    { id: 'amazon', ico: 'cart', cle: 'amazon', sorte: 'login', nom: 'Amazon', cat: 'achats', login: 'adrien.moreau@outlook.fr', mdp: 'Moreau.Lille59', force: 'moyenne',
+    { id: 'amazon', ico: 'cart', cle: 'amazon', sorte: 'login', nom: 'Amazon', cat: 'achats', login: 'compte@outlook.example', mdp: 'Moreau.Lille59', force: 'moyenne',
       change: 'il y a 1 an', sites: ['amazon.fr'], sante: ['reutilise', '2fa'], cree: '14 mars 2025', modifie: '14 mars 2025', versions: 0,
       histo: [['19 nov. 20:44', 'moi', 'personne', 'Copié', 'web', '']] },
-    { id: 'fnac', cle: 'fnac', sorte: 'login', nom: 'Fnac', cat: 'achats', login: 'adrien.moreau@outlook.fr', mdp: 'Moreau.Lille59', force: 'moyenne',
+    { id: 'fnac', cle: 'fnac', sorte: 'login', nom: 'Fnac', cat: 'achats', login: 'compte@outlook.example', mdp: 'Moreau.Lille59', force: 'moyenne',
       change: 'il y a 1 an', sites: ['fnac.com'], sante: ['reutilise'], cree: '14 mars 2025', modifie: '14 mars 2025', versions: 0, histo: [] },
     { id: 'leboncoin', cle: 'leboncoin', sorte: 'login', nom: 'leboncoin', cat: 'achats', login: 'adrien.m', mdp: 'soleil2019', force: 'faible',
       change: 'il y a 3 ans', sites: ['leboncoin.fr'], sante: ['faible', 'ancien'], cree: '14 mars 2025', modifie: '14 mars 2025', versions: 0, histo: [] },
 
     { id: 'instagram', cle: 'instagram', sorte: 'login', nom: 'Instagram', cat: 'social', login: 'adrien.mrx', mdp: 'Ig3@wQ7z!Kd5', force: 'forte',
       change: 'il y a 4 mois', sites: ['instagram.com'], totp: true, cree: '14 mars 2025', modifie: '1 août 2026', versions: 1, histo: [] },
-    { id: 'linkedin', cle: 'linkedin', sorte: 'login', nom: 'LinkedIn', cat: 'social', login: 'adrien.moreau@outlook.fr', mdp: 'Lk2!pV9e#Rt0', force: 'forte',
+    { id: 'linkedin', cle: 'linkedin', sorte: 'login', nom: 'LinkedIn', cat: 'social', login: 'compte@outlook.example', mdp: 'Lk2!pV9e#Rt0', force: 'forte',
       change: 'il y a 3 ans', sites: ['linkedin.com'], sante: ['ancien'], cree: '14 mars 2025', modifie: '14 mars 2025', versions: 0, histo: [] },
 
     { id: 'github', ico: 'code', cle: 'github', sorte: 'login', nom: 'GitHub', cat: 'dev', login: 'qwartz', mdp: 'Gh7$yT2k!Nm8vB', force: 'forte',

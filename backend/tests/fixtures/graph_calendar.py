@@ -90,7 +90,7 @@ def rule_of(recurrence: dict[str, Any] | None) -> str:
 
 
 class FakeGraph:
-    def __init__(self, *, owner: str = "adrien.moreau@outlook.fr", pending: int = 1) -> None:
+    def __init__(self, *, owner: str = "compte@outlook.example", pending: int = 1) -> None:
         self.owner = owner
         self.calendars: dict[str, dict[str, Any]] = {
             CAL: {"id": CAL, "name": "Calendrier", "color": "auto", "hexColor": "#8764b8", "canEdit": True,

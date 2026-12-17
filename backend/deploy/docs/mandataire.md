@@ -1,6 +1,12 @@
 # Derrière un mandataire TLS
 
-Trois options de `serve` :
+**Pour le chat sur Internet**, utilise [le site web en fin de page](#servir-le-client-web-de-tous-les-jours).
+Les deux exemples intermédiaires relaient aussi la console. Réserve-les à une adresse privée protégée par
+un VPN ou une règle de pare-feu. Crée le premier compte avant d’ouvrir un accès distant.
+
+## Configurer le moteur
+
+Le moteur reste sur la boucle locale. Ces trois options de `serve` règlent l’accès via le mandataire.
 
 - `--origin https://mika.example` (répétable) : l'origine du frontend servi en
   HTTPS. Elle **remplace** les origines de développement (`localhost:3000`…) :
@@ -16,7 +22,7 @@ Trois options de `serve` :
 
 **Le coffre** (ADR 0329) ne rend ni ne reçoit une valeur en http hors de la boucle locale et du réseau local (403
 `insecure_transport`, `docs/protocole-moi/coffre.md`). Derrière `--behind-proxy`, il croit le schéma que le mandataire
-transmet (`X-Forwarded-Proto`, que Caddy pose de lui-même ; nginx : la ligne ci-dessous) : un mandataire qui ne le
+transmet (`X-Forwarded-Proto`, que Caddy pose de lui-même ; Avec nginx, adapte les emplacements du site HTTPS privé. la ligne ci-dessous) : un mandataire qui ne le
 transmet pas fait refuser le coffre aux clients venus d'Internet, même en https.
 
 Pose-les par une surcharge, qu'une nouvelle copie de `mika.service` n'écrasera
@@ -46,7 +52,9 @@ fournisseur, borné à 300 s
 (`adapters/llm/gateway.py::DEFAULT_DEADLINES["background"]`). Une de ces bornes
 qui change fait changer ces réglages.
 
-Caddy transmet l'adresse de lui-même :
+## Relayer le moteur et la console sur un réseau privé
+
+Caddy transmet lui-même l’adresse du client.
 
 ```
 mika.example {
@@ -59,7 +67,7 @@ mika.example {
 }
 ```
 
-nginx :
+Avec nginx, adapte les emplacements du site HTTPS privé.
 
 ```nginx
 location /mcp/console/ {                              # la console MCP, si on l'ouvre au réseau
@@ -89,59 +97,69 @@ tels quels (ne les retire pas). Les fichiers qu'elle télécharge (`/files/…`)
 passent par le même mandataire. Fermée, elle ne garde rien d'ouvert : ses
 messages lui arrivent par Firebase (ADR 0077, plus bas).
 
-Les journaux ne portent aucun secret : un jeton passé en paramètre d'URL et un
-`Bearer` sont masqués ; `httpx` ne parle qu'en avertissement.
+Les journaux du mandataire sont indépendants de ceux de Mika. Évite de journaliser les paramètres
+des URL, en particulier le code et l’état du retour OAuth de Google. Ne partage jamais une URL complète
+de connexion dans un ticket.
 
 ## Servir le client web de tous les jours
 
-`frontend/Web` (ADR 0187, son `README.md`) se construit en fichiers statiques, que le
-mandataire sert à côté du serveur, sur la même adresse. Construit avec
-`VITE_BACKEND_ORIGIN` vide, il parle à l'adresse de sa page. Il faut Node.js et
-npm (`sudo dnf install nodejs npm`, ou `apt`) ; le dépôt est à root, comme à
-l'installation :
+L’exemple ci-dessous réserve un nom de domaine au chat. Remplace `mika.example.org` par ton domaine.
+Utilise la même origine HTTPS dans `--origin` et dans le navigateur. Active aussi `--behind-proxy`.
+Pour [Google Agenda](google.md), déclare chez Google l’URI
+`https://mika.example.org/api/moi/agenda/google/retour`, port inclus si tu en utilises un autre que 443.
+
+### Construire le site
+
+Installe Node.js et npm sur la machine de construction. Depuis la copie de déploiement, lance les commandes
+suivantes avec un compte qui peut écrire dans le dossier du client.
 
 ```bash
 cd /opt/mika/frontend/Web
-sudo npm ci
-sudo env VITE_BACKEND_ORIGIN= npm run build         # → frontend/Web/dist/ ; à refaire à chaque mise à jour (plus bas)
+npm ci
+VITE_BACKEND_ORIGIN= VITE_MIKA_VRM_URL=/ext/models/mika-libre.vrm npm run build
 ```
 
-`sudo env` pose la variable vide après `sudo`, qui vide l'environnement : posée
-devant `sudo`, elle se perdrait, et le client parlerait à `localhost:8001`.
+La valeur vide de `VITE_BACKEND_ORIGIN` fait utiliser l’adresse de la page. Si tu reprends la copie appartenant
+à root du [guide d’installation](../README.md), utilise un dossier de construction accessible à ton compte
+puis installe le contenu de `dist/` dans le dossier indiqué à Caddy. Reconstruis le site à chaque mise à jour.
 
-`vite build` n'embarque ni ses polices, ni ses portraits, ni sa VRM, ni ses mouvements :
-le mandataire sert ces chemins à côté de `dist/`, depuis le dépôt (`frontend/Web/README.md`,
-« Ce qui est lu ailleurs ») — `/ext/fonts/`, `/ext/avatar/`, `/ext/models/`, `/ext/motions/`
-et `/ext/animations/` (les mouvements de l'atelier et leur manifeste, versionnés). Les
-portraits et la VRM sont sous licence, hors du dépôt : copie-les dans
-`frontend/Android/app/src/main/assets/avatar/` et `frontend/Assets/models/`
-(sans eux, ses ronds restent à leur couleur et son portrait remplace sa VRM). Le
-reste va au serveur. Avec Caddy, un site à lui (ici un second port de la même
-machine ; un autre nom marche aussi) :
+### Limiter les fichiers servis
 
+Le navigateur télécharge directement les fichiers sous `/ext/`. Utilise un dossier public distinct du dépôt.
+Depuis la racine du dépôt, ces commandes préparent les fichiers nécessaires dans un dossier initialement vide.
+Garde les portraits privés, le modèle acheté `default.vrm` et les sources FBX hors de ce dossier.
+L’absence des portraits n’empêche pas l’affichage du modèle libre.
+
+```bash
+cd /opt/mika
+public=/var/www/mika/ext
+sudo install -d -m 755 "$public/fonts" "$public/models" "$public/animations" "$public/motions"
+sudo install -m 644 backend/src/mika/inspector/static/fonts/*.woff2 backend/src/mika/inspector/static/fonts/OFL.txt "$public/fonts/"
+sudo install -m 644 frontend/Assets/models/mika-libre.vrm "$public/models/"
+sudo install -m 644 frontend/Assets/animations/manifest.json "$public/animations/"
+sudo install -m 644 frontend/Assets/atelier/motions/*.json.gz "$public/motions/"
 ```
-mika.example:8443 {
-    handle_path /ext/fonts/* {
-        root * /opt/mika/backend/src/mika/inspector/static/fonts
+
+Les mouvements sont facultatifs. Si tu ne disposes pas des droits nécessaires pour les diffuser, omets la
+dernière commande et laisse le dossier des mouvements vide. Le modèle garde ses expressions et une pose
+d’attente. Lors des mises à jour, vérifie aussi les anciens fichiers du dossier public.
+
+### Configurer Caddy
+
+Utilise ce bloc pour le domaine du chat. Les routes de la console, de l’inspecteur et du relais MCP restent
+sur le réseau privé. Les liens qui ouvrent la console demandent donc une connexion à son adresse privée.
+
+```caddyfile
+mika.example.org {
+    @private path /admin /admin/* /inspecteur /inspecteur/* /mcp /mcp/*
+    handle @private {
+        respond 404
+    }
+    handle_path /ext/* {
+        root * /var/www/mika/ext
         file_server
     }
-    handle_path /ext/avatar/* {
-        root * /opt/mika/frontend/Android/app/src/main/assets/avatar
-        file_server
-    }
-    handle_path /ext/models/* {
-        root * /opt/mika/frontend/Assets/models
-        file_server
-    }
-    handle_path /ext/motions/* {
-        root * /opt/mika/frontend/Assets/atelier/motions
-        file_server
-    }
-    handle_path /ext/animations/* {
-        root * /opt/mika/frontend/Assets/animations
-        file_server
-    }
-    @server path /api/* /auth/* /ws /ws/* /files/* /admin /admin/* /inspecteur /inspecteur/* /health
+    @server path /api/* /auth/* /ws /ws/* /files/*
     handle @server {
         reverse_proxy 127.0.0.1:8001
     }
@@ -152,7 +170,16 @@ mika.example:8443 {
 }
 ```
 
-Seuls les chemins de `@server` vont au serveur : `/mcp/` n'y passe pas, et
-`/admin/` y est relayé pour une opératrice, que le client mène à la console
-(« Pourquoi a-t-elle dit ça ? »). Son adresse s'ajoute aux origines admises :
-`--origin https://mika.example:8443`, à côté des autres (l'option se répète).
+Pour valider la configuration avant de la charger, lance
+`caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile`. Une fois le site ouvert, vérifie les
+résultats suivants sur le domaine du chat.
+
+| Vérification | Résultat attendu |
+|---|---|
+| Ouvrir le site, se connecter et envoyer un message | La conversation se met à jour sans recharger la page |
+| Charger `/ext/models/mika-libre.vrm` et `/ext/animations/manifest.json` | HTTP 200 pour les deux fichiers |
+| Demander `/ext/models/default.vrm`, `/ext/animations/idle/idle_sad.fbx`, `/admin/` et `/mcp/` | HTTP 404 pour chacun |
+| Connecter un agenda Google avec un client Web | Le retour se fait sur ce domaine et la première synchronisation démarre |
+
+Voir la documentation Caddy sur les [blocs de routage](https://caddyserver.com/docs/caddyfile/directives/handle)
+et le [service des fichiers statiques](https://caddyserver.com/docs/caddyfile/directives/file_server).

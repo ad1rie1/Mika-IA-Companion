@@ -111,7 +111,7 @@ class World:
         self.params = ContactsParams()
         self.teams = TeamsStore(lambda: TeamsConfig(accounts={"equipe": TeamsAccount(owner="personne:" + ADRIEN)}),
                                 tmp / "teams.db", now=lambda: self.now)
-        self.mail = ImapSmtpMail(lambda: MailConfig(accounts={"pro": MailAccount(address="adrien@nordis.fr")}),
+        self.mail = ImapSmtpMail(lambda: MailConfig(accounts={"pro": MailAccount(address="compte@nordis.test")}),
                                  tmp / "mail.db")
         self.mail._cache.save_folder("pro", "Envoyés", role="sent")
         self.contacts = ContactsStore(backend.target(tmp, "contacts"), now=lambda: self.now)
@@ -136,12 +136,12 @@ class World:
 
     def mail_in(self, sender_: str, address: str, subject: str, at: int, body: str) -> None:
         self.uid += 1
-        self.mail._cache.store(Mail(f"<m{self.uid}@x>", sender_, address, subject, at, body, to="adrien@nordis.fr",
+        self.mail._cache.store(Mail(f"<m{self.uid}@x>", sender_, address, subject, at, body, to="compte@nordis.test",
                                     account="pro", folder="INBOX"), self.uid)
 
     def mail_out(self, to: str, at: int) -> None:
         self.uid += 1
-        self.mail._cache.store(Mail(f"<m{self.uid}@x>", "Adrien <adrien@nordis.fr>", "adrien@nordis.fr", "Re",
+        self.mail._cache.store(Mail(f"<m{self.uid}@x>", "Adrien <compte@nordis.test>", "compte@nordis.test", "Re",
                                     at, "ok", to=to, account="pro", folder="Envoyés"), self.uid)
 
     def phone(self, *seqs: int) -> None:
@@ -194,8 +194,8 @@ def seed(world: World) -> None:
         world.mail_in("Bob Martin <bob@gmail.com>", "bob@gmail.com", f"Le devis {i}", NOW - (i + 2) * HOUR,
                       f"Voici le devis numéro {i}.")
         world.mail_in("Carla <carla@gmail.com>", "carla@gmail.com", "Promo", NOW - (i + 2) * HOUR, "Achetez")
-        world.mail_in("Nordis <noreply@nordis.fr>", "noreply@nordis.fr", "Info", NOW - (i + 2) * HOUR, "Lettre")
-    world.mail_out("Bob <bob@gmail.com>, noreply@nordis.fr", NOW - HOUR)
+        world.mail_in("Nordis <noreply@nordis.test>", "noreply@nordis.test", "Info", NOW - (i + 2) * HOUR, "Lettre")
+    world.mail_out("Bob <bob@gmail.com>, noreply@nordis.test", NOW - HOUR)
     j = world.journal
     maman = sender(ADRIEN, "whatsapp", "k-maman", "Maman")
     seqs = [j.received(ADRIEN, "whatsapp", "k-maman", "Maman", at=NOW - (i + 2) * HOUR) for i in range(3)]
@@ -364,14 +364,14 @@ def test_the_sources_say_who_exchanges_the_same_way_real_and_simulated(world):
     seed(world)
     got = world.mail.exchanged(NOW - 30 * 24 * HOUR)
     assert [(x.account, x.address, x.received, x.sent) for x in got] == [
-        ("pro", "bob@gmail.com", 3, 1), ("pro", "noreply@nordis.fr", 3, 1)]
+        ("pro", "bob@gmail.com", 3, 1), ("pro", "noreply@nordis.test", 3, 1)]
     assert world.mail.exchanged(NOW - 30 * 24 * HOUR, accounts=["autre"]) == []
     assert [m.subject for m in world.mail.letters_from("Bob@gmail.com", since=NOW - 3 * HOUR)] == ["Le devis 0",
                                                                                                     "Le devis 1"]
-    fake = FakeMail(boxes=[AccountInfo(key="pro", label="Pro", address="adrien@nordis.fr", ready=True)])
+    fake = FakeMail(boxes=[AccountInfo(key="pro", label="Pro", address="compte@nordis.test", ready=True)])
     fake.inbox.extend(world.mail.cached(100))
     assert [(x.address, x.received, x.sent) for x in fake.exchanged(NOW - 30 * 24 * HOUR)] == [
-        ("bob@gmail.com", 3, 1), ("noreply@nordis.fr", 3, 1)]
+        ("bob@gmail.com", 3, 1), ("noreply@nordis.test", 3, 1)]
     assert [m.subject for m in fake.letters_from("bob@gmail.com", since=NOW - 3 * HOUR)] == ["Le devis 0",
                                                                                              "Le devis 1"]
     teams = world.teams.exchanged((MS - 30 * DAY_MS) * 1000)

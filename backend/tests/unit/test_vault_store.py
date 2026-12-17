@@ -108,7 +108,7 @@ def store(tmp_path, clock, box):
 
 
 def edf(store, *, category: int = 0, **more) -> int:
-    draft = EntryDraft(name="EDF", key="edf", category=category, login="adrien@exemple.fr", secret=PASSWORD,
+    draft = EntryDraft(name="EDF", key="edf", category=category, login="compte@example.org", secret=PASSWORD,
                        sites=("edf.fr", "*.edf.fr"), notes=NOTES, totp=f"otpauth://totp/EDF:adrien?secret={SEED}",
                        fields=(ExtraDraft("N° de client", "6012345678"), ExtraDraft("Code confidentiel", PIN, True)),
                        **more)
@@ -135,7 +135,7 @@ def test_the_base_reaches_its_revision_and_the_backup_keeps_it(tmp_path):
 
 def test_what_an_entry_says_carries_no_sealed_value(store):
     entry = store.entry(edf(store))
-    assert entry.key == "edf" and entry.login == "adrien@exemple.fr" and entry.sites == ("edf.fr", "*.edf.fr")
+    assert entry.key == "edf" and entry.login == "compte@example.org" and entry.sites == ("edf.fr", "*.edf.fr")
     assert entry.has_secret and entry.has_notes and entry.has_totp
     assert [(f.name, f.sealed, f.value) for f in entry.fields] == [("N° de client", False, "6012345678"),
                                                                    ("Code confidentiel", True, "")]
@@ -212,7 +212,7 @@ def test_no_sealed_value_is_readable_in_the_file(tmp_path, clock, box):
     assert len(store.versions(entry_id)) == 2
     store.close()
     raw = b"".join(p.read_bytes() for p in tmp_path.glob("vault.db*"))
-    assert b"adrien@exemple.fr" in raw  # l'identifiant est en clair : on lit bien le bon fichier
+    assert b"compte@example.org" in raw  # l'identifiant est en clair : on lit bien le bon fichier
     seed_bytes = base64.b32decode(SEED)
     for secret in (PASSWORD, PASSWORD + "-2", OLD, NOTES, SEED, PIN, "note-temoin", "ovh-ak-cle-temoin"):
         assert secret.encode() not in raw, secret
@@ -488,7 +488,7 @@ def test_entries_are_found_by_their_words(store):
     edf(store)
     store.create(ADRIEN, EntryDraft(name="Crédit Agricole", sites=("credit-agricole.fr",)), ME)
     assert [e.name for e in store.entries(ADRIEN, text="credit")] == ["Crédit Agricole"]
-    assert [e.name for e in store.entries(ADRIEN, text="ADRIEN@")] == ["EDF"]
+    assert [e.name for e in store.entries(ADRIEN, text="COMPTE@")] == ["EDF"]
     assert [e.name for e in store.entries(ADRIEN)] == ["Crédit Agricole", "EDF"]
     assert [e.name for e in store.entries(ADRIEN, category=0)] == ["Crédit Agricole", "EDF"]
 

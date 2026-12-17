@@ -41,6 +41,10 @@ PRIORITY_TONE = {c.LOW: "muted", c.NORMAL: "", c.HIGH: "warn", c.URGENT: "danger
 AUTHOR_FR = {"operator": "toi", "owner": "qui le lui a confié", "self": "elle"}
 
 PULL_FR = {PULL_OPEN: "ouverte, en attente de fusion", PULL_MERGED: "fusionnée", PULL_CLOSED: "fermée sans fusion"}
+MERGE_ASKED_FR = "Fusion de la pull request n° {n} demandée"
+MERGE_RESULT_FR = {True: "fusionnée par l'hôte", False: "l'hôte ne l'a pas fusionnée"}
+WRITE_KINDS = {merge.EDIT: "Titre et texte de la pull request n° {n}",
+               merge.COMMENT: "Commentaire sur la pull request n° {n}"}
 #: les vérifications du commit d'une pull request ouverte (ADR 0275) ; un dépôt sans CI n'en dit rien
 CHECKS_FR = {CHECKS_PENDING: "ses vérifications tournent encore", CHECKS_PASSED: "ses vérifications sont passées",
              CHECKS_FAILED: "ses vérifications ont échoué (l'objectif est rouvert)"}

@@ -321,6 +321,26 @@ def _bases(doc: Path) -> tuple[Path, ...]:
     return (doc.parent, *BASES)
 
 
+def test_setup_guides_match_the_connectors():
+    """Les valeurs à saisir chez les fournisseurs doivent rester celles que les clients utilisent."""
+    from mika.adapters.agenda.oauth import GOOGLE_SCOPE, MICROSOFT_SCOPES, RETURN_PATH
+    from mika.adapters.mail.oauth import SCOPES
+    from mika.app.settings import PUSH_KEY_FILE
+
+    guides = ROOT / "deploy" / "docs"
+    google = _text(guides / "google.md")
+    assert f"`{GOOGLE_SCOPE}`" in google and f"https://mika.example.org{RETURN_PATH}`" in google
+    microsoft = _text(guides / "microsoft.md")
+    for scope in {*SCOPES.split(), *MICROSOFT_SCOPES.split()}:
+        assert f"`{scope}`" in microsoft
+    phone = _text(guides / "telephone.md")
+    assert PUSH_KEY_FILE in phone and "/auth/push" in phone
+    gradle = _text(REPO / "frontend/Android/app/build.gradle.kts")
+    package = re.search(r'applicationId = "([^"]+)"', gradle)[1]
+    suffix = re.search(r'applicationIdSuffix = "([^"]+)"', gradle)[1]
+    assert f"`{package}`" in phone and f"`{package}{suffix}`" in phone
+
+
 def test_every_cited_path_exists():
     missing = []
     for doc in DOCS:

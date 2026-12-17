@@ -421,7 +421,9 @@ def test_phone_notifications_take_a_firebase_key_sealed_and_never_shown(world): 
     client, live, _ = world
     bootstrap(client)
     url = f"{BASE}/notifications"
-    assert "aucune (colle-la ici, ou pose firebase-service-account.json" in html_of(client.get(url))
+    instructions = html_of(client.get(url))
+    assert "aucune (colle-la ici, ou pose firebase-service-account.json" in instructions
+    assert "google-services.json" in instructions and "fr.qwartz.mika.debug" in instructions
     pem = rsa.generate_private_key(public_exponent=65537, key_size=2048).private_bytes(
         serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
     key = json.dumps({"type": "service_account", "project_id": "mika-notif", "client_email": "m@mika-notif.iam",

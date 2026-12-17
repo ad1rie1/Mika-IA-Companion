@@ -71,11 +71,11 @@ test("un nom de connexion d'invité n'est pas une adresse (relecture de l'ADR 02
 });
 
 test("ses propres messages restent les siens, quelle que soit la forme de l'identifiant de l'auteur", () => {
-  const self = "3e51ce13-6eb8-463b-a75a-a40b2ab67602";
+  const self = "abcde001-0000-4000-8000-000000000001";
   for (const authorId of ["8:orgid:" + self, "orgid:" + self.toUpperCase(),
     "https://emea.ng.msg.teams.microsoft.com/v1/users/ME/contacts/8:orgid:" + self]) {
     assert.equal(S.isOwn({ authorId }, self), true, authorId);
   }
-  assert.equal(S.isOwn({ authorId: "8:orgid:de50c847-308e-4100-a076-6163609ba794" }, self), false);
+  assert.equal(S.isOwn({ authorId: "8:orgid:abcde002-0000-4000-8000-000000000002" }, self), false);
   assert.equal(S.isOwn({ authorId: "" }, self), false);
 });

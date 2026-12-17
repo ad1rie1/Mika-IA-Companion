@@ -34,7 +34,7 @@ def test_a_shared_box_shows_in_her_mika_and_opens_only_her_level(world):  # noqa
     # les boîtes du courrier simulé, rangées aussi dans les réglages (le vrai port les y lit) : leurs partages s'y
     # écrivent
     client.portal.call(live.settings.of(MailSettings).save_email, MailConfig(accounts={
-        "perso": MailAccount(label="Personnel", address="adrien@example.test"),
+        "perso": MailAccount(label="Personnel", address="compte@example.test"),
         "pro": MailAccount(label="Atelier", address="atelier@example.test")}))
     lea = second_person(client, live)
     people = client.get(API + "/people").json()["items"]

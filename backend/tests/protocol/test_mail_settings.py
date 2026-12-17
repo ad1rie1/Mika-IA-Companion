@@ -241,6 +241,7 @@ def test_the_microsoft_application_of_the_instance_is_set_beside_the_boxes(world
     page = drawn(client, PAGE)
     assert 'data-mailset-tab="microsoft"' in page and 'id="microsoft"' in page and ">Compte Microsoft</h3>" in page
     assert f'action="{SAVE}#microsoft"' in page and 'name="microsoft_app"' in page
+    assert "IMAP.AccessAsUser.All" in page and "SMTP.Send" in page and "offline_access" in page
     app = "11111111-2222-4333-8444-555555555555"
     field = {"_section": "courrier", "_champs": ["microsoft_app"]}
     refused = post(client, SAVE, {**field, "microsoft_app": "pas-un-guid"})

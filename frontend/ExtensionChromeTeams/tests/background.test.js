@@ -9,7 +9,7 @@ const vm = require("node:vm");
 
 const ROOT = path.join(__dirname, "..");
 const KEY = "mtk_cle_de_test_1234";
-const SELF = "3e51ce13-6eb8-463b-a75a-a40b2ab67602";
+const SELF = "abcde001-0000-4000-8000-000000000001";
 const CONV = "19:projet@thread.v2";
 const TAB = { tab: { id: 7 }, url: "https://teams.cloud.microsoft/" };
 const PAGE = { url: "chrome-extension://xyz/options.html" };

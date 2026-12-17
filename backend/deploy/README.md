@@ -21,6 +21,12 @@ sudo .venv/bin/pip install -e ".[llm,memory,documents,cartes,keepass,ssh]"   # d
 sudo dnf install bubblewrap passt iproute git   # ou apt install bubblewrap passt iproute2 git
 ```
 
+Pour [l'atelier 3D de la console](../../frontend/Web/docs/apparence.md), prépare les fichiers sur la machine de
+construction depuis `frontend/Web/` avec `npm ci` puis `npm run atelier`. La construction complète du client web
+le fait aussi. Si le serveur utilise un autre répertoire, copie le dossier produit
+`backend/src/mika/inspector/static/dist/appearance/` au même emplacement sur le serveur, y compris les textures
+et les mouvements. Refais cette étape à chaque mise à jour de l'éditeur. Le moteur Python peut ensuite le servir seul.
+
 Ce qui exécute du code (la Forge, les ateliers de ses projets, les serveurs MCP
 lancés ici) tourne sous bubblewrap ; leur réseau, quand il est permis (la
 recherche web, une commande approuvée d'un atelier), passe par `pasta` (paquet
@@ -116,6 +122,14 @@ fonction.
 l'utilisateur `mika`, puis `mika claude-code login` (le login de la CLI, jamais
 un jeton) et `mika claude-code check` (un appel d'essai).
 
+**ChatGPT par Codex comme fournisseur** (ADR 0378) : la CLI installée dans le
+système (`sudo npm install -g @openai/codex` : la cage où elle tourne ne voit
+que les dossiers système), puis `mika codex login --device-auth` (le login du
+compte ChatGPT par un code d'appareil, jamais une clé d'API ; le compte doit
+peut-être l'autoriser dans ses réglages de sécurité) et `mika codex check` (un
+appel d'essai). Le login est gardé dans `/var/lib/mika/.config/mika/codex`, que
+la sauvegarde ne prend pas : après une restauration, refais `mika codex login`.
+
 ## Premier démarrage
 
 1. Ouvre la console (`http://localhost:8001/`) ou le frontend : le premier compte créé est opérateur (ou
@@ -147,21 +161,27 @@ un jeton) et `mika claude-code check` (un appel d'essai).
    --user … --password … --smtp-host … --voix proprietaire --nom "Ton Nom"` (`mika mail show`,
    `mika mail remove --compte perso`). Rien de ce qu'elle rédige ne part sans ton accord (À valider › Courriers à
    envoyer).
-   Une boîte **Hotmail ou Outlook.com** refuse les mots de passe : elle entre par ton compte Microsoft (ADR 0166).
-   Mika livre l'application Microsoft par laquelle elle entre (ADR 0238) : rien à inscrire. Pour la remplacer par
-   celle de ton instance (inscrite dans Microsoft Entra : comptes Microsoft personnels acceptés, aucune URI de
-   redirection, « Autoriser les flux de clients publics »), donne son identifiant (client ID) dans la console,
-   Courrier › Paramètres › Compte Microsoft, ou par `mika mail application <client ID>` (`mika mail application`
-   la montre, `--defaut` revient à celle livrée). Ajouter une boîte ne demande que son adresse et son nom (le client web,
-   l'application Android) ; dans la console : Connexion « par un compte Microsoft », serveur IMAP
-   `outlook.office365.com` (993, SSL), SMTP `smtp-mail.outlook.com` (587, STARTTLS), utilisateur = l'adresse,
-   l'application laissée vide. Enfin, sur la fiche de la boîte, « Se connecter à Microsoft » : un code à
-   entrer sur la page de Microsoft qu'elle indique. En ligne de commande : `mika mail set --compte hotmail --auth
-   microsoft --imap-host outlook.office365.com --smtp-host smtp-mail.outlook.com …`, puis la connexion depuis la
-   console. Une boîte peut encore déclarer sa propre application (`--client-id`), qui passe devant.
+   Pour Outlook.com, Hotmail et Microsoft 365, suis le [guide Microsoft](docs/microsoft.md).
+   La connexion se fait par code d'appareil. Une boîte peut préciser son propre client avec `--client-id`.
 
 Les pièces jointes qu'on lui envoie prennent au plus 2 Gio par personne par défaut (Réglages › Paramètres avancés,
 page des pièces reçues, « Place par personne »).
+
+## Configurer les services externes
+
+Ces trois intégrations sont indépendantes. Configure uniquement celles dont tu as besoin.
+Chaque personne autorise ensuite son propre compte depuis le client web ou Android.
+
+| Guide | À préparer une fois par serveur | Comment vérifier |
+|---|---|---|
+| [Push Android avec Firebase](docs/telephone.md) | Déclarer les paquets Android, activer FCM et installer la clé du compte de service côté serveur | Programmer un rappel et vérifier la réception sur le téléphone verrouillé |
+| [Google Agenda avec Google Cloud](docs/google.md) | Activer Calendar API, configurer le consentement et créer un client de bureau ou Web | Connecter un compte test et retrouver un événement connu |
+| [Outlook et Microsoft 365 avec Entra](docs/microsoft.md) | Utiliser le client personnel fourni ou enregistrer une application publique pour le courrier et les agendas | Tester la connexion de la boîte et synchroniser le calendrier séparément |
+
+L'[aide au choix des agendas](docs/agendas.md) détaille les autres possibilités, dont CalDAV et iCal.
+Pour un client Google Web, commence par [configurer l'adresse HTTPS](docs/mandataire.md).
+Garde le JSON de la clé privée Firebase et le secret OAuth Google hors du dépôt et du site.
+Le dépôt Android ne doit recevoir que le fichier local `google-services.json` destiné à la construction.
 
 ## Le reste, sujet par sujet
 
@@ -169,20 +189,18 @@ Chaque sujet a sa fiche dans `deploy/docs/` : n'ouvrir que celle dont on a besoi
 
 | Sujet | Ce qu'on y trouve | Fiche |
 |---|---|---|
-| Ses bases sur MariaDB (ADR 0101) | Ranger ses bases dans un serveur MariaDB, sur la même machine | `deploy/docs/mariadb.md` |
-| Le modèle de plongements (ADR 0109) | Choisir le modèle qui fait remonter ses souvenirs | `deploy/docs/plongements.md` |
-| Derrière un mandataire TLS | Les options de `serve` pour une adresse en HTTPS, la configuration du mandataire | `deploy/docs/mandataire.md` |
-| Servir le client web de tous les jours | Construire `frontend/Web` en fichiers statiques, servis à côté du serveur | `deploy/docs/mandataire.md` |
-| Notifications du téléphone (Firebase) | Notifier l'application fermée par Firebase, chiffré pour son seul téléphone | `deploy/docs/telephone.md` |
-| L'application du téléphone (ADR 0190) | Déposer l'APK que le client web propose au téléchargement | `deploy/docs/telephone.md` |
-| La carte de sa position (ADR 0193) | Extraire le fond de carte servi depuis la machine, ses polices et ses icônes | `deploy/docs/cartes.md` |
-| Les lieux, les adresses et les itinéraires de l'écran Carte (ADR 0194, 0244) | L'index des lieux tiré d'OpenStreetMap, les adresses, les itinéraires | `deploy/docs/cartes.md` |
-| Un Valhalla à toi, sur le portable | Construire et servir son propre service d'itinéraires | `deploy/docs/cartes.md` |
-| Les données touristiques et les événements (DATAtourisme, ADR 0245) | La clé de DATAtourisme, son cache par cases | `deploy/docs/cartes-tourisme-avis.md` |
-| Les avis (Google Places, ADR 0256) | La clé de l'API Places de Google, son cache par cases | `deploy/docs/cartes-tourisme-avis.md` |
-| Les agendas Google et Outlook (ADR 0309) | L'application Google du serveur ; Outlook entre par celle que Mika livre | `deploy/docs/agendas.md` |
-| Surveiller | `GET /health` et ce qu'il dit | `deploy/docs/exploitation.md` |
-| Sauvegarder | L'archive de chaque nuit, la faire à la main | `deploy/docs/exploitation.md` |
-| Restaurer | Rejouer une archive | `deploy/docs/exploitation.md` |
-| Mettre à jour | Sauvegarder, tirer le code, relancer | `deploy/docs/exploitation.md` |
-| Oublier quelqu'un | `mika forget`, serveur arrêté | `deploy/docs/exploitation.md` |
+| Ses bases sur MariaDB (ADR 0101) | Ranger ses bases dans un serveur MariaDB, sur la même machine | [mariadb.md](docs/mariadb.md) |
+| Le modèle de plongements (ADR 0109) | Choisir le modèle qui fait remonter ses souvenirs | [plongements.md](docs/plongements.md) |
+| Derrière un mandataire TLS | Les options de `serve` pour une adresse en HTTPS, la configuration du mandataire | [mandataire.md](docs/mandataire.md) |
+| Servir le client web de tous les jours | Construire `frontend/Web` en fichiers statiques, servis à côté du serveur | [mandataire.md](docs/mandataire.md) |
+| L'application du téléphone (ADR 0190) | Déposer l'APK que le client web propose au téléchargement | [telephone.md](docs/telephone.md) |
+| La carte de sa position (ADR 0193) | Extraire le fond de carte servi depuis la machine, ses polices et ses icônes | [cartes.md](docs/cartes.md) |
+| Les lieux, les adresses et les itinéraires de l'écran Carte (ADR 0194, 0244) | L'index des lieux tiré d'OpenStreetMap, les adresses, les itinéraires | [cartes.md](docs/cartes.md) |
+| Un Valhalla à toi, sur le portable | Construire et servir son propre service d'itinéraires | [cartes.md](docs/cartes.md) |
+| Les données touristiques et les événements (DATAtourisme, ADR 0245) | La clé de DATAtourisme, son cache par cases | [cartes-tourisme-avis.md](docs/cartes-tourisme-avis.md) |
+| Les avis (Google Places, ADR 0256) | La clé de l'API Places de Google, son cache par cases | [cartes-tourisme-avis.md](docs/cartes-tourisme-avis.md) |
+| Surveiller | `GET /health` et ce qu'il dit | [exploitation.md](docs/exploitation.md) |
+| Sauvegarder | L'archive de chaque nuit, la faire à la main | [exploitation.md](docs/exploitation.md) |
+| Restaurer | Rejouer une archive | [exploitation.md](docs/exploitation.md) |
+| Mettre à jour | Sauvegarder, tirer le code, relancer | [exploitation.md](docs/exploitation.md) |
+| Oublier quelqu'un | `mika forget`, serveur arrêté | [exploitation.md](docs/exploitation.md) |

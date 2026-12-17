@@ -69,7 +69,7 @@ CONTENT_FIELDS: dict[str, str] = {
     "instruction": "la consigne", "instructions": "les consignes", "description": "la description",
     "details": "les précisions", "detail": "le détail", "result": "le résultat", "label": "le libellé",
     "reason": "la raison", "why": "pourquoi", "excerpt": "l'extrait", "done_when": "fini quand",
-    "link": "la référence", "brief": "la consigne de qui a validé son plan",
+    "link": "la référence", "source": "l’adresse d’origine", "brief": "la consigne de qui a validé son plan",
     "word": "le mot sur ce qui a changé", "tool": "le nom du jeton de l'outil",
     "routine": "ce que chaque passage doit faire", "command": "la commande qui le vérifie",
     "how": "comment c'est rempli", "proof": "la preuve", "said": "ce que l'hôte en dit",

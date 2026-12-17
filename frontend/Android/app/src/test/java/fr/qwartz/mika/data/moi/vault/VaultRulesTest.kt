@@ -52,7 +52,7 @@ class VaultRulesTest {
     }
 
     @Test fun `la ligne sous le nom - l'identifiant, une clé et son site, une note, de qui elle vient, une carte du code`() {
-        assertEquals("adrien@outlook.fr", VaultWords.subtitle(VaultEntry(kind = "login", login = "adrien@outlook.fr")))
+        assertEquals("compte@outlook.example", VaultWords.subtitle(VaultEntry(kind = "login", login = "compte@outlook.example")))
         assertEquals("Clé d'API · eu.api.ovh.com", VaultWords.subtitle(VaultEntry(kind = "cle", sites = listOf("eu.api.ovh.com"))))
         assertEquals("Note sécurisée", VaultWords.subtitle(VaultEntry(kind = "note")))
         assertEquals("lea@x.fr · de Léa", VaultWords.subtitle(VaultEntry(kind = "login", login = "lea@x.fr", mine = false, ownerName = "Léa Moreau")))

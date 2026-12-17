@@ -37,10 +37,10 @@ def test_the_rfc_6238_vectors(at, sha1, sha256, sha512):
 
 
 def test_an_otpauth_address_is_read_and_written_back_whole():
-    spec = totp.parse("otpauth://totp/Mon%20Service:adrien%40exemple.fr?secret=JBSWY3DPEHPK3PXP&issuer=Mon%20Service"
+    spec = totp.parse("otpauth://totp/Mon%20Service:compte%40example.org?secret=JBSWY3DPEHPK3PXP&issuer=Mon%20Service"
                       "&algorithm=sha256&digits=8&period=60")
     assert (spec.algorithm, spec.digits, spec.period, spec.issuer, spec.account) == \
-        ("SHA256", 8, 60, "Mon Service", "adrien@exemple.fr")
+        ("SHA256", 8, 60, "Mon Service", "compte@example.org")
     again = totp.parse(totp.uri(spec))
     assert again == spec
     assert "JBSWY3DPEHPK3PXP" not in repr(spec)

@@ -399,7 +399,7 @@
     ligneA.insertAdjacentHTML('afterend', `<div class="line-field" data-cx-ccrow${demo ? '' : ' hidden'}><span>Cc</span>${champ('cc', [])}</div><div class="line-field" data-cx-ccrow${demo ? '' : ' hidden'}><span>Cci</span>${champ('cci', [])}</div>`);
     if (demo) {
       const de = scr.querySelector('.line-field button span');
-      if (de) de.textContent = 'Perso · adrien.moreau@outlook.fr';
+      if (de) de.textContent = 'Perso · compte@outlook.example';
       const objet = [...scr.querySelectorAll('.line-field')].find((l) => (l.firstElementChild || {}).textContent === 'Objet');
       if (objet) objet.querySelector('input').value = 'Covoiturage pour samedi';
       const input = scr.querySelector('[data-cx-ac="a"]');

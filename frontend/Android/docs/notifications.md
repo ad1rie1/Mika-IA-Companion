@@ -9,7 +9,7 @@ seul, et une notification de conversation les montre. Ouverte, elle tient la soc
 | Quand notifier | `app/src/main/java/fr/qwartz/mika/service/NotificationPolicy.kt` (pur) ; l'affichage : `MessageNotifier` ; les gestes : `NotificationActionReceiver`, `ReplySender`, `MikaConnectionService` |
 | Firebase | `app/src/main/java/fr/qwartz/mika/push/` (`FirebasePush`, `MikaMessagingService`) ; `app/src/main/java/fr/qwartz/mika/data/push/` (`PushPayload`, `PushRegistrar`) |
 | Protocole | `backend/docs/protocole-chat/notifier.md` (§ 5) ; `POST /auth/push` et la présence : `backend/docs/protocole-chat.md` § 1 et 2 |
-| Mise en service | `backend/deploy/README.md`, « Notifications du téléphone » |
+| Mise en service | [Configurer Firebase, installer l'APK et tester les notifications](../../../backend/deploy/docs/telephone.md) |
 | Décisions | 0062, 0077 |
 
 ## Les règles à ne pas casser

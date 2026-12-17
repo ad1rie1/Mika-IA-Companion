@@ -63,7 +63,7 @@ const settle = () => new Promise((done) => setImmediate(done));
 
 test("seul dans son monde, le relais passe au service ce que la page a capté", async () => {
   const r = relay();
-  r.fromPage({ kind: "captured", self: "3e51ce13-6eb8-463b-a75a-a40b2ab67602",
+  r.fromPage({ kind: "captured", self: "abcde001-0000-4000-8000-000000000001",
     messages: [{ id: "1700000000001", conv: "19:a@thread.v2", author: "Alice", authorId: "8:orgid:x", time: 1700000000001,
       type: "Text", text: "bonjour", source: "idb", mentions: [] }],
     conversations: [{ id: "19:a@thread.v2", title: "Projet", threadType: "chat" }] });
@@ -116,7 +116,7 @@ test("la page demande ses curseurs : le service répond, le relais rend sa répo
 
 test("un paquet d'historique passe vérifié ; un refus du service revient à la page avec sa raison", async () => {
   const r = relay({ historyChunk: { ok: false, error: "clé refusée par Mika" } });
-  r.fromPage({ kind: "ask", nonce: "n2", what: "historyChunk", payload: { self: "3e51ce13-6eb8-463b-a75a-a40b2ab67602",
+  r.fromPage({ kind: "ask", nonce: "n2", what: "historyChunk", payload: { self: "abcde001-0000-4000-8000-000000000001",
     messages: [{ id: "1600000000000", conv: "19:a@thread.v2", time: 1600000000000, text: "vieux", source: "idb" },
       { id: "", conv: "19:a@thread.v2", time: 1, text: "sans identifiant" }],
     conversations: [{ id: "19:a@thread.v2", title: "Projet", threadType: "chat" }], extra: "ignoré" } });

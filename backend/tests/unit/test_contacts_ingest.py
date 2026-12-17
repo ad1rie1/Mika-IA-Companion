@@ -51,7 +51,7 @@ class World:
     def __init__(self, tmp, *, teams_accounts=None, boxes=None, owners=("user_1",)) -> None:
         self.teams_cfg = TeamsConfig(accounts=teams_accounts or {
             "adrien": TeamsAccount(owner="personne:user_1"), "sien": TeamsAccount(owner="elle")})
-        self.mail_cfg = MailConfig(accounts=boxes or {"pro": MailAccount(address="adrien@nordis.fr")})
+        self.mail_cfg = MailConfig(accounts=boxes or {"pro": MailAccount(address="compte@nordis.test")})
         self.teams = TeamsStore(lambda: self.teams_cfg, tmp / "teams.db", now=lambda: NOW)
         self.mail = ImapSmtpMail(lambda: self.mail_cfg, tmp / "mail.db")
         self.contacts = ContactsStore(backend.target(tmp, "contacts"), now=lambda: NOW)
@@ -69,7 +69,7 @@ class World:
                                                    messages=messages), now)
 
     def receive(self, mid: str, sender: str, address: str, uid: int, at: int = NOW) -> None:
-        self.mail._cache.store(Mail(mid, sender, address, "objet", at, "texte", to="adrien@nordis.fr",
+        self.mail._cache.store(Mail(mid, sender, address, "objet", at, "texte", to="compte@nordis.test",
                                     account="pro", folder="INBOX"), uid)
 
     def close(self) -> None:
@@ -99,14 +99,14 @@ def test_what_she_reads_becomes_the_directory_and_a_second_pass_counts_nothing_t
                InboxMessage("2", GROUP, "Adrien", "8:orgid:adrien", MS + 1, "salut", own=True),
                InboxMessage("3", GROUP, "Gilles Rousseau", "8:orgid:gilles", MS + 2, "ça va ?"))
     world.push("sien", "8:orgid:mika", InboxMessage("4", GROUP, "Léa Martin", "8:orgid:lea", MS + 3, "coucou"))
-    world.receive("<a@x>", "Gilles Rousseau <gilles@nordis.fr>", "gilles@nordis.fr", 1)
-    world.receive("<b@x>", "Nordis <noreply@nordis.fr>", "noreply@nordis.fr", 2)
+    world.receive("<a@x>", "Gilles Rousseau <gilles@nordis.test>", "gilles@nordis.test", 1)
+    world.receive("<b@x>", "Nordis <noreply@nordis.test>", "noreply@nordis.test", 2)
     process = Ingest()
     run(process, world)
     people = by_name(world, kind=PERSON_KIND)
     # son compte Teams et sa boîte, reliés à elle, ne font qu'une fiche (ADR 0345)
     assert set(people) == {"Gilles Rousseau", "Léa Martin", "Adrien"}
-    assert world.contacts.contact_of(EMAIL, "adrien@nordis.fr") == world.contacts.contact_of(TEAMS_ID, "8:orgid:adrien")
+    assert world.contacts.contact_of(EMAIL, "compte@nordis.test") == world.contacts.contact_of(TEAMS_ID, "8:orgid:adrien")
     gilles_teams = world.contacts.contact_of(TEAMS_ID, "8:orgid:gilles")
     assert world.contacts.sheet(gilles_teams).identifiers[0].sightings[0].count == 2  # ses deux messages, pas le tien
     # la personne d'un compte à elle n'est pas rangée (ce serait elle) ; ce que son compte lit, si
@@ -114,8 +114,8 @@ def test_what_she_reads_becomes_the_directory_and_a_second_pass_counts_nothing_t
     assert world.contacts.contact_of(TEAMS_ID, "8:orgid:lea") is not None
     # une organisation par domaine, son adresse générique rangée chez elle
     (org,) = world.contacts.page(kind=ORG).items
-    assert org.name == "nordis.fr"
-    assert {i.value for i in world.contacts.sheet(org.id).identifiers} == {"nordis.fr", "noreply@nordis.fr"}
+    assert org.name == "nordis.test"
+    assert {i.value for i in world.contacts.sheet(org.id).identifiers} == {"nordis.test", "noreply@nordis.test"}
     # un même nom ne réunit pas : il se propose
     assert [(s.a.name, s.b.name) for s in world.contacts.suggestions()] == [("Gilles Rousseau", "Gilles Rousseau")]
     before = {line.id: line.seen for line in world.contacts.page(size=100).items}
@@ -133,7 +133,7 @@ def test_an_account_designates_its_person_linked_when_she_is_the_only_one(world)
     assert teams_self.person == "user_1"  # « personne:user_1 »
     (sight,) = next(i for i in teams_self.identifiers if i.kind == TEAMS_ID).sightings
     assert (sight.source, sight.account, sight.own, sight.count) == (TEAMS, "adrien", True, 0)
-    box_self = world.contacts.sheet(world.contacts.contact_of(EMAIL, "adrien@nordis.fr"))
+    box_self = world.contacts.sheet(world.contacts.contact_of(EMAIL, "compte@nordis.test"))
     assert box_self.person == "user_1"  # « à toi », et tu es la seule propriétaire
     assert box_self.id == teams_self.id  # la même personne : une seule fiche (ADR 0345)
     assert next(i for i in box_self.identifiers if i.kind == EMAIL).sightings[0].source == MAIL
@@ -148,7 +148,7 @@ def test_nobody_is_linked_when_the_owner_is_not_a_single_person_and_no_link_is_u
         box = world.contacts
         run(Ingest(), world)
         assert box.sheet(box.contact_of(TEAMS_ID, "8:orgid:commun")).person == ""  # à toi, mais vous êtes deux
-        assert box.sheet(box.contact_of(EMAIL, "adrien@nordis.fr")).person == ""
+        assert box.sheet(box.contact_of(EMAIL, "compte@nordis.test")).person == ""
         assert box.sheet(box.contact_of(TEAMS_ID, "8:orgid:bea")).person == "user_3"
         box.link(box.contact_of(TEAMS_ID, "8:orgid:bea"), "user_9")  # une opératrice l'a relié autrement
         world.teams_cfg = TeamsConfig(accounts={"bea": TeamsAccount(owner="personne:user_4")})
@@ -217,23 +217,23 @@ def test_she_is_never_a_contact_of_anyone_and_what_was_kept_of_her_leaves(tmp_pa
     compte Teams (à elle). Avant, son adresse et son identifiant Teams devenaient des personnes « connues de loin »
     d'Adrien (seuls ses profils étaient écartés), portraiturées et redites par ``contacts_lookup``. Ce qui en avait été
     rangé part au passage suivant."""
-    world = World(tmp_path, boxes={"pro": MailAccount(address="adrien@nordis.fr"),
-                                   "siens": MailAccount(address="mika@nordis.fr", owner="elle")})
+    world = World(tmp_path, boxes={"pro": MailAccount(address="compte@nordis.test"),
+                                   "siens": MailAccount(address="mika@nordis.test", owner="elle")})
     try:
         # ce qu'un passage d'avant avait rangé d'elle
         world.contacts.observe_now([
-            Observation(EMAIL, "mika@nordis.fr", MAIL, "pro", "Mika", 2, NOW, NOW),
+            Observation(EMAIL, "mika@nordis.test", MAIL, "pro", "Mika", 2, NOW, NOW),
             Observation(TEAMS_ID, "8:orgid:mika", TEAMS, "adrien", "Mika", 1, NOW, NOW)])
         world.push("sien", "8:orgid:mika")
         world.push("adrien", "8:orgid:adrien", InboxMessage("1", GROUP, "Mika", "8:orgid:mika", MS, "c'est fait"),
                    InboxMessage("2", GROUP, "Gilles", "8:orgid:gilles", MS + 1, "merci"))
-        world.receive("<m@x>", "Mika <mika@nordis.fr>", "mika@nordis.fr", 1)
-        world.receive("<g@x>", "Gilles <gilles@nordis.fr>", "gilles@nordis.fr", 2)
+        world.receive("<m@x>", "Mika <mika@nordis.test>", "mika@nordis.test", 1)
+        world.receive("<g@x>", "Gilles <gilles@nordis.test>", "gilles@nordis.test", 2)
         run(Ingest(), world)
-        assert world.contacts.contact_of(EMAIL, "mika@nordis.fr") is None
+        assert world.contacts.contact_of(EMAIL, "mika@nordis.test") is None
         assert world.contacts.contact_of(TEAMS_ID, "8:orgid:mika") is None
         assert world.contacts.contact_of(TEAMS_ID, "8:orgid:gilles") is not None
-        assert world.contacts.contact_of(EMAIL, "gilles@nordis.fr") is not None
+        assert world.contacts.contact_of(EMAIL, "gilles@nordis.test") is not None
         assert "Mika" not in by_name(world)
     finally:
         world.close()

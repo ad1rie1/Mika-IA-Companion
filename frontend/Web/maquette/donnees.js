@@ -15,7 +15,7 @@ window.MIKA_DONNEES = {
   // Les personnes. c = teinte d'avatar (0 à 7). Les moyens de communication servent aux contacts et à l'autocomplétion.
   personnes: {
     adrien:  { nom: 'Adrien Moreau', court: 'Adrien', c: 0, lien: 'toi',
-      moyens: [['mail', 'adrien.moreau@outlook.fr'], ['mail', 'a.moreau@lumen-conseil.fr'], ['teams', 'Adrien Moreau'], ['tel', '+33 6 12 48 90 17']] },
+      moyens: [['mail', 'compte@outlook.example'], ['mail', 'a.moreau@lumen-conseil.fr'], ['teams', 'Adrien Moreau'], ['tel', '+33 6 12 48 90 17']] },
     claire:  { nom: 'Claire Dubois', court: 'Claire', c: 1, lien: 'collègue', titre: 'Cheffe de projet, Lumen Conseil',
       moyens: [['mail', 'c.dubois@lumen-conseil.fr'], ['teams', 'Claire Dubois']] },
     marc:    { nom: 'Marc Delmas', court: 'Marc', c: 4, lien: 'son chef', titre: 'Directeur des opérations, Lumen Conseil',
@@ -45,7 +45,7 @@ window.MIKA_DONNEES = {
   filRouge: {
     boites: [
       { id: 'pro', nom: 'Pro', adresse: 'a.moreau@lumen-conseil.fr', sorte: 'IMAP vers DavMail (Exchange)', couleur: 0 },
-      { id: 'perso', nom: 'Perso', adresse: 'adrien.moreau@outlook.fr', sorte: 'Microsoft · OAuth2 (code d\'appareil)', couleur: 7 },
+      { id: 'perso', nom: 'Perso', adresse: 'compte@outlook.example', sorte: 'Microsoft · OAuth2 (code d\'appareil)', couleur: 7 },
       { id: 'asso', nom: 'Rando Cassel', adresse: 'rando.cassel@gmail.com', sorte: 'IMAP/SMTP · mot de passe d\'application', couleur: 3, partageeAvec: [['julien', 'lecture']] },
     ],
     partageesAvecMoi: [{ id: 'lea-gmail', de: 'lea', nom: 'Boîte de Léa', adresse: 'lea.moreau@gmail.com', niveau: 'lecture' }],

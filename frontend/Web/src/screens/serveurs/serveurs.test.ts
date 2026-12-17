@@ -325,7 +325,7 @@ describe("l'entrée du coffre d'un compte", () => {
   const ALL = [
     entry({ id: 1 }),
     entry({ id: 2, name: "NAS · pi", kind: "ssh", login: "pi", category: 3, sites: ["192.168.1.20"] }),
-    entry({ id: 3, name: "Webmail", login: "adrien@exemple.net", category: 0, category_name: "", sites: ["https://www.exemple.net/login"] }),
+    entry({ id: 3, name: "Webmail", login: "compte@example.net", category: 0, category_name: "", sites: ["https://www.exemple.net/login"] }),
     entry({ id: 4, name: "Clé Hetzner", kind: "cle", login: "", mine: false, category: 0, owner_name: "Léa Martin" }),
   ];
 

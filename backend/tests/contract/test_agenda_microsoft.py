@@ -62,7 +62,7 @@ PARIS = ZoneInfo("Europe/Paris")
 NOW = us_of(datetime(2026, 11, 23, 15, tzinfo=PARIS))
 MINUTE = 60 * US_PER_S
 ME = "personne:user_1"
-OWNER = "adrien.moreau@outlook.fr"
+OWNER = "compte@outlook.example"
 CLIENT = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
 
 

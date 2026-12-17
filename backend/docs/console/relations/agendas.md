@@ -41,5 +41,9 @@ Tous les agendas du système, par personne, ce qu'elle en fait, et sa mémoire m
 
 ## Paramètres (la roue, ADR 0206)
 
+Les aides des deux onglets reprennent les étapes d'inscription.
+Les procédures complètes couvrent [Google Cloud](../../../deploy/docs/google.md)
+et [Microsoft Entra](../../../deploy/docs/microsoft.md).
+
 - L'application Google du serveur, l'application Microsoft (celle du courrier, ADR 0238), la synchronisation, les
   rappels qu'elle propose d'office, les invitations, les accords.

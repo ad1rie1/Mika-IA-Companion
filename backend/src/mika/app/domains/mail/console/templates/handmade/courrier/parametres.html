@@ -146,11 +146,21 @@
     <section class="mailset-row" id="microsoft" data-pane aria-labelledby="mailset-ms">
       <div class="mailset-row-about">
         <h3 id="mailset-ms">Compte Microsoft</h3>
-        <p>Hotmail, Outlook.com et Live refusent les mots de passe : une boîte y entre par ton compte Microsoft, au nom d'une application inscrite chez Microsoft. Une application est livrée d'origine : ajouter une boîte ne demande que son adresse. Tu peux la remplacer ici par une application à toi, pour toutes les boîtes de cette instance.</p>
+        <p>Pour Outlook.com, Hotmail et Live, tu peux garder l’application fournie. Si tu la remplaces, le changement s’applique au courrier et aux agendas qui utilisent le réglage commun. Il faudra les reconnecter.</p>
       </div>
       {% for e in s.form.general %}<div class="flash danger">{{ e }}</div>{% endfor %}
       <div class="now-card mailset-row-fields">
         <div class="mailset-fields">{% for g in s.form.groups + s.form.advanced %}{% for f in g.fields %}{{ field(f) }}{% endfor %}{% endfor %}</div>
+        <details>
+          <summary>Inscrire une application dans Microsoft Entra</summary>
+          <ol>
+            <li>Dans <a href="https://entra.microsoft.com/" target="_blank" rel="noopener noreferrer">Microsoft Entra</a>, ouvre Entra ID › Inscriptions d’applications › Nouvelle inscription.</li>
+            <li>Choisis les comptes pris en charge, laisse l’URI de redirection vide et clique sur Inscrire.</li>
+            <li>Dans Authentification, active <b>Autoriser les flux de clients publics</b>. Le code d’appareil fonctionne sans secret client.</li>
+            <li>Pour le courrier, vérifie les droits délégués <code>IMAP.AccessAsUser.All</code> et <code>SMTP.Send</code>. Pour les agendas, vérifie <code>Calendars.ReadWrite</code>. Les deux connexions demandent <code>offline_access</code>.</li>
+            <li>Copie l’<b>ID d’application (client)</b> de la vue d’ensemble dans le champ ci-dessus et enregistre. Chaque personne autorise ensuite sa boîte et ses agendas séparément.</li>
+          </ol>
+        </details>
       </div>
       <div class="form-actions mailset-actions"><button class="btn">Enregistrer</button></div>
     </section>

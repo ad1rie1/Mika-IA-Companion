@@ -742,7 +742,7 @@ def test_an_invitation_offers_an_answer_only_where_it_can_reach_its_organizer(wo
 def test_the_key_of_a_branched_account_never_comes_from_its_address(world):  # noqa: F811
     client, live, _ = world
     bootstrap(client)
-    bare = post(client, "/agenda/account/save", {"kind": "google", "values": {"address": "adrien.martin@gmail.com"}})
+    bare = post(client, "/agenda/account/save", {"kind": "google", "values": {"address": "test.martin@google.example"}})
     assert bare.status_code == 200, bare.text
     key = bare.json()["account"]
     assert not {"adrien", "martin", "gmail"} & set(re.split(r"[-_]", key)), key  # ses réglages sont journalisés

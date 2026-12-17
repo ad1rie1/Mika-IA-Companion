@@ -3,7 +3,7 @@
 // `autoSendMessage`, ses variables, sa file d'attente hors ligne. Partagée par `worker-send.test.js` et
 // `capture.test.js` (ce fichier n'est pas un test : `npm test` ne lance que `*.test.js`).
 
-const ALBERT = "19:3e51ce13-6eb8-463b-a75a-a40b2ab67602_7c2e41d0-5b8a-4f0e-9d21-3a6e0c1f91ab@unq.gbl.spaces";
+const ALBERT = "19:abcde001-0000-4000-8000-000000000001_7c2e41d0-5b8a-4f0e-9d21-3a6e0c1f91ab@unq.gbl.spaces";
 const GROUP = "19:9f3c0b6e1d2a4c5b8e7f6a5b4c3d2e1f@thread.v2";
 const CHANNEL = "19:Bd3f0c2a1b4e4d6f8a9c0b1d2e3f4a5b@thread.tacv2";
 const MEETING = "19:meeting_NjQ5ZTFkNzMtYjYxZC00@thread.v2";
@@ -105,11 +105,11 @@ function realSend({ conv = ALBERT, text = TEXT, request = 905 } = {}) {
     operationName: "autoSendMessage",
     type: "graphql",
     cdlOperationCustomContext: {
-      authenticationUser: { cloud: "prod", profile: { objectId: "3e51ce13-6eb8-463b-a75a-a40b2ab67602",
+      authenticationUser: { cloud: "prod", profile: { objectId: "abcde001-0000-4000-8000-000000000001",
         tenantId: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", puid: "10032000ABCDEF12" },
-      id: "3e51ce13-6eb8-463b-a75a-a40b2ab67602", isAuthenticated: true, role: "Member", type: "Aad",
-      subType: "Default", loginUserName: "adrien.exemple@exemple.test",
-      homeAccountId: "3e51ce13-6eb8-463b-a75a-a40b2ab67602", homeTenantId: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      id: "abcde001-0000-4000-8000-000000000001", isAuthenticated: true, role: "Member", type: "Aad",
+      subType: "Default", loginUserName: "compte@exemple.test",
+      homeAccountId: "abcde001-0000-4000-8000-000000000001", homeTenantId: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
       homeAccountCloud: "prod" },
     },
   };

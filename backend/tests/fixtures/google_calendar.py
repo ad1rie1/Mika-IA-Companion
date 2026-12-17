@@ -64,7 +64,7 @@ def when(us: int, all_day: bool, zone: str) -> dict[str, Any]:
 
 
 class FakeGoogle:
-    def __init__(self, *, owner: str = "adrien.moreau@gmail.com", page: int = 2500) -> None:
+    def __init__(self, *, owner: str = "compte@google.example", page: int = 2500) -> None:
         self.owner = owner
         self.page = page
         self.client_id, self.secret = CLIENT_ID, SECRET

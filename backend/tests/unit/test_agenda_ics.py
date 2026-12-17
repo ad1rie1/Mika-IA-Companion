@@ -50,7 +50,7 @@ FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "agenda"
 PARIS = ZoneInfo("Europe/Paris")
 HOUR = 3600 * US_PER_S
 NOW = us_of(datetime(2026, 11, 23, 15, tzinfo=PARIS))
-ME = "adrien.martin@example.fr"
+ME = "compte.martin@mails.test"
 
 
 def paris(y: int, m: int, d: int, h: int = 0, mi: int = 0) -> int:
@@ -186,16 +186,16 @@ def test_a_drafted_event_writes_and_reads_back_what_the_screens_show():
                        rule="FREQ=WEEKLY;COUNT=4", participants=(Participant("lea@example.org", "Léa"),
                                                                  Participant("karim@example.org", optional=True)),
                        busy=False, private=True, reminders=(Alert(30), Alert(10, EMAIL)))
-    vevent = ics.draft_vevent(draft, uid="u1@mika", now=NOW, organizer=Participant("adrien@example.org", "Adrien"))
+    vevent = ics.draft_vevent(draft, uid="u1@mika", now=NOW, organizer=Participant("compte@example.org", "Adrien"))
     data = ics.to_bytes(ics.new_resource([vevent]))
     assert b"BEGIN:VTIMEZONE" in data and b"TZID=Europe/Paris" in data
-    back = ics.read(data, calendar="c~a", mine={"adrien@example.org"}).events[0]
+    back = ics.read(data, calendar="c~a", mine={"compte@example.org"}).events[0]
     assert (back.title, back.location, back.description, back.conference) == (
         draft.title, "Salle 2", "Ordre du jour :\n- budget", "https://meet.jit.si/x")
     assert (back.span.start, back.span.end, back.span.zone) == (draft.span.start, draft.span.end, "Europe/Paris")
     assert back.recurrence.rule == "FREQ=WEEKLY;COUNT=4" and not back.busy and back.private
     assert b"ACTION:EMAIL" in data and b"ACTION:DISPLAY" in data
-    assert back.reminders == (Alert(10, EMAIL), Alert(30)) and back.organizer.me and back.organizer.address == "adrien@example.org"
+    assert back.reminders == (Alert(10, EMAIL), Alert(30)) and back.organizer.me and back.organizer.address == "compte@example.org"
     assert [(p.address, p.response, p.optional) for p in back.participants] == [
         ("lea@example.org", NEEDS, False), ("karim@example.org", NEEDS, True)]
     day = ics.draft_vevent(EventDraft("Congés", Span(day_at("2026-12-24"), day_at("2026-12-27"), all_day=True)),

@@ -524,7 +524,7 @@ REASON_MAX = 300
 class Likeness:
     """Deux personnes de l'annuaire qui pourraient être la même, à soumettre au juge : une règle de nom (``same_name``,
     ``initial``, ``first_name`` : celles des suggestions) ou ``words`` (des mots rares de leurs noms en commun, quelle
-    que soit leur forme — « Kévin Massol » et « Kévin MASSOL-EXT ») ; ``strength`` les range, la plus forte d'abord."""
+    que soit leur forme — « Kévin Derval » et « Kévin DERVAL-EXT ») ; ``strength`` les range, la plus forte d'abord."""
 
     a: int
     b: int

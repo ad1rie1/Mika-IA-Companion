@@ -165,19 +165,19 @@
         <label class="tf ag-tf"><span>L'adresse de la page</span><input class="mono" data-agcolle placeholder="http://127.0.0.1/?state=…&amp;code=…"></label>
         <div class="btns" style="margin-top:10px"><button class="btn tonal sm" type="button" data-agcoller>${ico('copy')}Coller</button><span class="grow"></span><button class="btn filled sm" type="button" data-agvalider>Valider</button></div>
         <p class="note" style="padding:8px 0 0">Si ce serveur a une adresse en https, Google y revient tout seul et cette étape disparaît.</p>`;
-      const trois = `<p>Compte adrien.moreau@gmail.com · 4 agendas trouvés.</p>${trouves([['Perso', 'vert', 'déjà branché', true], ['Famille', 'orange', 'déjà branché', true], ['Anniversaires', 'ambre', '', true], ['Jours fériés en France (Google)', 'ardoise', 'tu en as déjà un abonnement', false]])}${finir()}`;
+      const trois = `<p>Compte compte@gmail.example · 4 agendas trouvés.</p>${trouves([['Perso', 'vert', 'déjà branché', true], ['Famille', 'orange', 'déjà branché', true], ['Anniversaires', 'ambre', '', true], ['Jours fériés en France (Google)', 'ardoise', 'tu en as déjà un abonnement', false]])}${finir()}`;
       return etapes(n, [['Se connecter à Google', un], ['Colle l\'adresse de la page qui n\'a pas pu s\'ouvrir', deux], ['Choisis tes agendas', trois]]);
     }
     if (sorte === 'microsoft') {
       const n = etape === 'code' ? 2 : etape === 'choisir' ? 3 : 1;
       return etapes(n, [
         ['Ton compte Microsoft', `<p>Outlook.com, Hotmail, Live, ou un compte Microsoft 365. Un compte pro dépend de l'accord de son organisation : si elle le refuse, passe par <button class="ag-lien" type="button" data-go="#parametres/agendas/brancher/caldav">CalDAV avec DavMail</button>.</p>
-          ${champ('Adresse', 'adrien.moreau@outlook.fr', 'type="email"')}<button class="btn filled block" type="button" data-go="#parametres/agendas/brancher/microsoft/code" style="margin-top:12px">${ico('key')}Obtenir un code</button>`],
+          ${champ('Adresse', 'compte@outlook.example', 'type="email"')}<button class="btn filled block" type="button" data-go="#parametres/agendas/brancher/microsoft/code" style="margin-top:12px">${ico('key')}Obtenir un code</button>`],
         ['Entre le code chez Microsoft', `<div class="ag-code"><small>Ton code</small><b>H4QX-7KMT</b><span>valable jusqu'à 14:35</span></div>
           <div class="btns"><button class="btn tonal" type="button" data-snack="Code copié : H4QX-7KMT">${ico('copy')}Copier le code</button><button class="btn filled" type="button" data-snack="Chrome s'ouvre sur microsoft.com/devicelogin">${ico('external')}Ouvrir Microsoft</button></div>
           <ol class="ag-how"><li>« Ouvrir Microsoft » ouvre <b>microsoft.com/devicelogin</b> dans le navigateur.</li><li>Colle le code (il est copié), puis accepte.</li><li>Reviens ici : Mika se connecte dès que c'est fait, rien à coller.</li></ol>
           <p class="ag-attente"><i class="ag-spin"></i>En attente de Microsoft…</p>`],
-        ['Choisis tes agendas', `<p>Compte adrien.moreau@outlook.fr · 3 agendas trouvés.</p>${trouves([['Calendrier', 'violet', 'déjà branché', true], ['Anniversaires', 'ambre', '', false], ['Jours fériés en France', 'ardoise', 'tu en as déjà un abonnement', false]])}${finir()}`]]);
+        ['Choisis tes agendas', `<p>Compte compte@outlook.example · 3 agendas trouvés.</p>${trouves([['Calendrier', 'violet', 'déjà branché', true], ['Anniversaires', 'ambre', '', false], ['Jours fériés en France', 'ardoise', 'tu en as déjà un abonnement', false]])}${finir()}`]]);
     }
     if (sorte === 'caldav') {
       const [nom, aide, exemple, ident] = AIDES[service];

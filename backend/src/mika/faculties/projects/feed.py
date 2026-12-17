@@ -18,9 +18,17 @@ from collections.abc import Callable, Mapping
 from typing import Any, Protocol
 
 from mika.contracts import projects as c
-from mika.faculties.projects import decisions, merge, milestones, pulls, tracker
+from mika.faculties.projects import decisions, milestones, pulls, tracker
 from mika.faculties.projects import faculty as f
-from mika.faculties.projects.inspect_words import CHECKS_FR, PULL_FR, VERDICT_FR, WRITE_WORDS
+from mika.faculties.projects.inspect_words import (
+    CHECKS_FR,
+    MERGE_ASKED_FR,
+    MERGE_RESULT_FR,
+    PULL_FR,
+    VERDICT_FR,
+    WRITE_KINDS,
+    WRITE_WORDS,
+)
 from mika.ports.workshop import CHECKS_FAILED, CHECKS_PASSED
 
 # ── Les sortes du fil ─────────────────────────────────────────────────────
@@ -56,8 +64,6 @@ TICKET_MOVES = (("accepted", "accepté"), ("validated", "son plan validé"), ("r
                 ("taken", "pris"), ("dismissal", "elle propose de l'écarter"))
 CLOSED_WORDS = {c.DONE: "fermé comme traité", c.DROPPED: "écarté", "": "rouvert"}
 NOTE_WORDS = {c.NOTE_QUESTION: "sa question", c.NOTE_PLAN: "son plan"}
-WRITE_KINDS = {merge.EDIT: "Titre et texte de la pull request n° {n}", merge.COMMENT: "Commentaire sur la "
-               "pull request n° {n}"}
 #: les gestes qui portent sur une décision : leur numéro se lit dans leur fait (la console y mène)
 DECISION_FACTS = ("decided", "decision_changed", "decision_revised")
 
@@ -124,10 +130,10 @@ def entries(look: Look, e: Any) -> list[dict[str, Any]]:
                       objective=d.objective, sha=d.sha[:40], verdict=d.state,
                       verdict_label=CHECKS_FR.get(d.state, d.state), outside=True)]
     if name == "merge_asked":
-        return [entry(e, GESTURE, "merge", f"Fusion de la pull request n° {d.number} demandée",
+        return [entry(e, GESTURE, "merge", MERGE_ASKED_FR.format(n=d.number),
                       look.who("operator", d.by), objective=d.objective, pull=d.number, sha=d.sha[:40])]
     if name == "merge_answered":
-        said = "fusionnée par l'hôte" if d.merged else "l'hôte ne l'a pas fusionnée"
+        said = MERGE_RESULT_FR[d.merged]
         return [entry(e, PULL, "merged" if d.merged else "merge_refused", f"Pull request n° {d.number} : {said}",
                       her, objective=d.objective, pull=d.number, outside=True)]
     if name == "pull_write_asked":

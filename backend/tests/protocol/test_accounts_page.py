@@ -39,7 +39,7 @@ def boxes(client, live, *, perso: dict[str, str] | None = None, pro_owner: str =
     """Les deux boîtes du courrier simulé (« Personnel », « Atelier »), rangées dans les réglages avec leurs partages :
     la fiche les y lit, comme Paramètres › Partages et Réglages › Droits › Partages (ADR 0210)."""
     client.portal.call(live.settings.of(MailSettings).save_email, MailConfig(accounts={
-        "perso": MailAccount(label="Personnel", address="adrien@example.test", shares=perso or {}),
+        "perso": MailAccount(label="Personnel", address="compte@example.test", shares=perso or {}),
         "pro": MailAccount(label="Atelier", address="atelier@example.test", owner=pro_owner, shares=pro or {})}))
 
 

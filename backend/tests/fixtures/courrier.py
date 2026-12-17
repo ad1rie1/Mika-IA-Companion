@@ -6,7 +6,7 @@ from mika.inspector.framed import FRAME_CSP
 from mika.ports.mail import AccountInfo, Attachment, Mail, Sent
 from mika.sim.outside import FakeMail
 
-PERSO = AccountInfo("perso", "Personnel", "adrien@example.test", ready=True, can_send=True)
+PERSO = AccountInfo("perso", "Personnel", "compte@example.test", ready=True, can_send=True)
 PRO = AccountInfo("pro", "Atelier", "atelier@example.test", ready=True, can_send=True)
 NOW = 1_790_790_000_000_000
 

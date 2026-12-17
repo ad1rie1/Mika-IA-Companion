@@ -51,7 +51,7 @@ Journaux »).
 
 - **Journal d'événements** (`chronologie`) : jour par jour, une ligne par événement ; un geste audité
   (`runtime.operated`) dit lequel et qui l'a fait ; les familles en puces qui filtrent (`?type=<préfixe>.`) ; paginé
-  dans les deux sens.
+  dans les deux sens. Pour un PDF récupéré sur le Web (`mcp.fetched`), la fiche nomme son adresse d’origine.
 - **Gestes audités** (`operations`) : ce que les opérateurs ont fait dans la console, et chacun depuis son espace —
   qui, le geste sous son titre, d'où (`runtime/operations.py::origin`), sur quoi, l'issue ; « depuis » en bouton à
   choix (`?depuis=`).

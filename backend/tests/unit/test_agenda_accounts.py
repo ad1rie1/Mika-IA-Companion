@@ -23,7 +23,7 @@ from mika.app.domains.agenda.settings import AGENDA_KEY, AgendaSettings
 from mika.app.settings import SecretBox, Settings
 from mika.plugins.agenda import AgendaParams, hers, owner, reminder
 
-SECRET_ICS = "https://calendar.google.com/calendar/ical/adrien%40gmail.com/private-abc123/basic.ics"
+SECRET_ICS = "https://calendar.google.com/calendar/ical/agenda%40example.org/private-abc123/basic.ics"
 PASSWORD = "mot-de-passe-d-application-42"
 
 

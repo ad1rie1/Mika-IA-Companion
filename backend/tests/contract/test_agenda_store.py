@@ -72,8 +72,8 @@ def clock() -> Clock:
 @pytest.fixture
 def store(tmp_path, clock):
     found = AgendaStore(backend.target(tmp_path, "agenda"), now=clock.now)
-    found.keep_account(GOOGLE, "google", owner="", address="adrien@gmail.com")
-    found.keep_calendars(GOOGLE, [Calendar(PERSO, GOOGLE, "adrien@gmail.com", "Perso", primary=True),
+    found.keep_account(GOOGLE, "google", owner="", address="agenda@example.org")
+    found.keep_calendars(GOOGLE, [Calendar(PERSO, GOOGLE, "agenda@example.org", "Perso", primary=True),
                                   Calendar(TRAVAIL, GOOGLE, "travail", "Travail")])
     found.keep_account(MINE, "systeme", owner="personne:user_1")
     found.add_calendar(Calendar(MON, MINE, "mon-agenda", "Mon agenda", primary=True))
@@ -103,14 +103,14 @@ def test_the_base_reaches_its_revision_and_the_backup_keeps_it(tmp_path):
 
 def test_accounts_their_sync_and_what_health_reads(store, clock):
     assert [a.key for a in store.accounts()] == [GOOGLE, MINE]
-    assert store.account(GOOGLE).address == "adrien@gmail.com"
+    assert store.account(GOOGLE).address == "agenda@example.org"
     clock.t += 1
     failed = store.synced(GOOGLE, error="erreur d'un agenda : Google demande de te reconnecter")
     assert (failed.failures, failed.tried_at, failed.synced_at) == (1, NOW + 1, 0)
     assert store.synced(GOOGLE, error="encore").failures == 2 and store.failing() == [GOOGLE]
-    store.keep_account(GOOGLE, "google", address="adrien@gmail.com", enabled=False)
+    store.keep_account(GOOGLE, "google", address="agenda@example.org", enabled=False)
     assert store.failing() == []  # décoché, il ne se compte pas
-    store.keep_account(GOOGLE, "google", address="adrien@gmail.com")
+    store.keep_account(GOOGLE, "google", address="agenda@example.org")
     ok = store.synced(GOOGLE)
     assert (ok.failures, ok.error, ok.synced_at) == (0, "", NOW + 1) and store.failing() == []
     with pytest.raises(AgendaError):
@@ -119,7 +119,7 @@ def test_accounts_their_sync_and_what_health_reads(store, clock):
 
 def test_calendars_gone_from_the_provider_leave_with_their_events(store):
     store.save([event("a", NOW, calendar=TRAVAIL), event("b", NOW)])
-    kept = store.keep_calendars(GOOGLE, [Calendar(PERSO, GOOGLE, "adrien@gmail.com", "Perso (renommé)",
+    kept = store.keep_calendars(GOOGLE, [Calendar(PERSO, GOOGLE, "agenda@example.org", "Perso (renommé)",
                                                   primary=True)])
     assert [(c.key, c.name) for c in kept] == [(PERSO, "Perso (renommé)")]
     assert store.calendar(TRAVAIL) is None and store.find(TRAVAIL, "a") is None
@@ -131,7 +131,7 @@ def test_calendars_gone_from_the_provider_leave_with_their_events(store):
 def test_what_a_calendar_is_for_stays_here_through_a_sync(store):
     """ADR 0328 : écrit pour Mika, il ne vient jamais du fournisseur, et une synchronisation ne le touche pas."""
     assert store.describe(PERSO, "  Ma vie à moi.  ")
-    store.keep_calendars(GOOGLE, [Calendar(PERSO, GOOGLE, "adrien@gmail.com", "Perso", primary=True,
+    store.keep_calendars(GOOGLE, [Calendar(PERSO, GOOGLE, "agenda@example.org", "Perso", primary=True,
                                            about="ce qu'en dirait le fournisseur"),
                                   Calendar(TRAVAIL, GOOGLE, "travail", "Travail")])
     assert store.calendar(PERSO).about == "Ma vie à moi." and store.calendar(TRAVAIL).about == ""
@@ -227,7 +227,7 @@ def test_invitations_are_what_waits_for_the_account(store):
 def test_forgetting_an_address_keeps_the_slot_not_her_words(store, clock):
     claire = Participant("claire@lumen.fr", "Claire")
     org = event("hebdo", NOW + DAY_US, title="Point hebdo avec Claire", description="ordre du jour de Claire",
-                organizer=claire, participants=(claire, Participant("adrien@gmail.com", "Adrien", me=True)),
+                organizer=claire, participants=(claire, Participant("agenda@example.org", "Adrien", me=True)),
                 created=NOW - DAY_US)
     other = event("atelier", NOW + 2 * DAY_US, title="Atelier", organizer=Participant("marc@lumen.fr", "Marc"),
                   participants=(Participant("marc@lumen.fr"), claire), created=NOW - DAY_US)
@@ -237,7 +237,7 @@ def test_forgetting_an_address_keeps_the_slot_not_her_words(store, clock):
     kept = store.find(PERSO, "hebdo")
     assert (kept.title, kept.description, kept.organizer, kept.forgotten) == ("", "", None, True)
     assert kept.span == org.span and kept.busy  # le créneau reste : on n'y est pas libre
-    assert [p.address for p in kept.participants] == ["adrien@gmail.com"]
+    assert [p.address for p in kept.participants] == ["agenda@example.org"]
     assert [p.address for p in store.find(PERSO, "atelier").participants] == ["marc@lumen.fr"]
     # une synchronisation ne la ramène pas dans ce qui a été créé avant l'oubli
     store.apply(PERSO, SyncBatch(events=(org, other)))
@@ -252,9 +252,9 @@ def test_forgetting_an_address_keeps_the_slot_not_her_words(store, clock):
 
 
 def test_an_oblivion_never_empties_an_account_of_the_one_forgotten(store):
-    mine = event("moi", NOW + DAY_US, title="Mon rendez-vous", organizer=Participant("adrien@gmail.com", "Adrien"))
+    mine = event("moi", NOW + DAY_US, title="Mon rendez-vous", organizer=Participant("agenda@example.org", "Adrien"))
     store.save([mine])
-    asyncio.run(store.forget("mail:adrien@gmail.com"))
+    asyncio.run(store.forget("mail:agenda@example.org"))
     assert store.find(PERSO, "moi").title == "Mon rendez-vous"  # le compte de cette adresse est à lui
 
 

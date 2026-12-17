@@ -57,6 +57,16 @@ def _people(client, live) -> tuple[str, str]:
     return adrien, lea_cal
 
 
+def test_agenda_setup_shows_the_google_redirect_and_microsoft_permissions(world):  # noqa: F811
+    from mika.adapters.agenda.oauth import GOOGLE_SCOPE, RETURN_PATH
+
+    client, _, _ = world
+    bootstrap(client)
+    page = drawn(client, "/admin/agendas/parametres")
+    assert GOOGLE_SCOPE in page and RETURN_PATH in page and 'name="google_web"' in page
+    assert "Calendars.ReadWrite" in page and 'href="/admin/courrier/parametres#microsoft"' in page
+
+
 def test_the_week_of_everyone_keeps_a_private_event_private(world):  # noqa: F811
     client, live, _ = world
     adrien, lea_cal = _people(client, live)
@@ -130,7 +140,7 @@ def test_a_plugged_account_never_read_is_the_one_banner_and_its_line_says_so(wor
     cfg = _agenda(client, live)
     client.portal.call(settings.of(AgendaSettings).save_agenda, AgendaConfig(accounts={
         **cfg.accounts, "outlook": AgendaAccount(kind="microsoft", label="Outlook.com",
-                                                 address="adrien@outlook.fr")}))
+                                                 address="compte@outlook.example")}))
     client.portal.call(live.reconfigure)
     accounts = drawn(client, "/admin/agendas/comptes")
     assert "Outlook.com" in accounts and "à reconnecter" in accounts and "jamais été relu" in accounts

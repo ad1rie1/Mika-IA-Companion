@@ -279,8 +279,8 @@ def test_a_long_running_series_gives_the_same_occurrences(rule, start):
 
 def test_keys_of_calendars_occurrences_and_accounts():
     assert local_key("primary") == "primary"
-    secret = local_key("adrien.moreau@gmail.com")
-    assert secret.startswith("h") and "@" not in secret and secret == local_key("adrien.moreau@gmail.com")
+    secret = local_key("compte@google.example")
+    assert secret.startswith("h") and "@" not in secret and secret == local_key("compte@google.example")
     key = calendar_key("moi:user_1", "mon-agenda")
     assert split_calendar_key(key) == ("moi:user_1", "mon-agenda") and split_calendar_key("rien") == ("", "")
     assert key_instant(occurrence_key(paris(2026, 11, 2, 9), False)) == paris(2026, 11, 2, 9)

@@ -70,10 +70,10 @@ from tests.fixtures import backend
 NOW = 1_790_000_000_000_000
 DAY = 86_400_000_000
 ADRIEN = "user_1"
-KEVIN = "8:orgid:5de5780c-0012-4111-a4a0-658addef044b"
-ROMAIN = "8:orgid:63be7eb2-bf06-4b41-8de7-2070747d4dad"
-VISITOR = "8:teamsvisitor:8d5727cf5a004b6cbdae2c6915030b6e"
-MEETING = "19:meeting_auchan@thread.v2"
+KEVIN = "8:orgid:abcde003-0000-4000-8000-000000000003"
+ROMAIN = "8:orgid:abcde004-0000-4000-8000-000000000004"
+VISITOR = "8:teamsvisitor:abcde005000040008000000000000005"
+MEETING = "19:meeting_oriel@thread.v2"
 
 
 class Frame:
@@ -171,11 +171,11 @@ def person(cards_: list[int], sure: bool, why: str = "") -> dict:
 
 
 def test_a_teams_identifier_is_the_same_whatever_form_it_arrives_in(world):
-    assert normalized(TEAMS_ID, "Worker/8:orgid:5DE5780C-0012-4111-A4A0-658ADDEF044B ") == KEVIN
-    assert normalized(TEAMS_ID, "https://x/v1/users/ME/contacts/8:orgid:5de5780c-0012-4111-a4a0-658addef044b") == KEVIN
+    assert normalized(TEAMS_ID, "Worker/8:orgid:ABCDE003-0000-4000-8000-000000000003 ") == KEVIN
+    assert normalized(TEAMS_ID, "https://x/v1/users/ME/contacts/8:orgid:abcde003-0000-4000-8000-000000000003") == KEVIN
     assert normalized(TEAMS_ID, VISITOR.upper()) == VISITOR  # un invité n'a pas d'autre forme
-    first = world.teams_seen(KEVIN, "Kévin MASSOL-EXT", count=310)
-    again = world.teams_seen("worker/" + KEVIN, "Kévin MASSOL-EXT", count=3)
+    first = world.teams_seen(KEVIN, "Kévin DERVAL-EXT", count=310)
+    again = world.teams_seen("worker/" + KEVIN, "Kévin DERVAL-EXT", count=3)
     assert again == first and world.contacts.contact_of(TEAMS_ID, "worker/" + KEVIN) == first
     sheet = world.contacts.sheet(first)
     assert [(i.kind, i.value) for i in sheet.identifiers] == [(TEAMS_ID, KEVIN)]
@@ -185,8 +185,8 @@ def test_a_teams_identifier_is_the_same_whatever_form_it_arrives_in(world):
 
 def test_the_teams_cache_files_an_author_under_one_key(world):
     world.teams.store_batch("equipe", InboxBatch("8:orgid:adrien", "Adrien", (InboxConversation(MEETING, "", "dm"),), (
-        InboxMessage("m1", MEETING, "Kévin MASSOL-EXT", KEVIN, NOW // 1000 - 5000, "Bonjour"),
-        InboxMessage("m2", MEETING, "Kévin MASSOL-EXT", "worker/" + KEVIN.upper(), NOW // 1000 - 4000, "Ça va ?"),
+        InboxMessage("m1", MEETING, "Kévin DERVAL-EXT", KEVIN, NOW // 1000 - 5000, "Bonjour"),
+        InboxMessage("m2", MEETING, "Kévin DERVAL-EXT", "worker/" + KEVIN.upper(), NOW // 1000 - 4000, "Ça va ?"),
     )), NOW)
     assert len(world.teams.authored(["worker/" + KEVIN])) == 2 and len(world.teams.authored([KEVIN])) == 2
     assert len([p for p in world.teams.people_since((0, 0), 100).people]) == 1
@@ -197,16 +197,15 @@ def test_the_teams_cache_files_an_author_under_one_key(world):
 
 
 def test_a_rare_word_brings_two_cards_to_the_judge_whatever_its_form(world):
-    told = world.told("name:p:kevin massol", "Kévin Massol")
-    teams = world.teams_seen(KEVIN, "Kévin MASSOL-EXT")
-    becuwe = world.teams_seen("8:orgid:becuwe", "Kévin BECUWE")
-    for i, surname in enumerate(("AUCLERT", "CHAN", "TURKI", "YAHIA", "PICARD", "DHOUIBI", "GAOUAR", "MISSIE",
-                                 "OLSCHANEZKY", "BORILLA", "CORRIERE")):
-        world.teams_seen(f"8:orgid:ext{i}", f"Paul {surname}-EXT")
+    told = world.told("name:p:kevin derval", "Kévin Derval")
+    teams = world.teams_seen(KEVIN, "Kévin DERVAL-EXT")
+    laurier = world.teams_seen("8:orgid:laurier", "Kévin LAURIER")
+    for i in range(11):
+        world.teams_seen(f"8:orgid:ext{i}", f"Paul NOM{i}-EXT")
     found = {(x.a, x.b): x for x in world.contacts.likenesses()}
     assert found[(min(told, teams), max(told, teams))].rule == "words"
     # le même prénom seul ne rapproche pas ; « ext », que tous les prestataires portent, non plus
-    assert (min(teams, becuwe), max(teams, becuwe)) not in found and (told, becuwe) not in found
+    assert (min(teams, laurier), max(teams, laurier)) not in found and (told, laurier) not in found
     assert not any(x.rule == "words" and "EXT" in world.contacts.sheet(x.a).name
                    and "EXT" in world.contacts.sheet(x.b).name for x in found.values())
     # sans avis du juge, un mot rare seul ne t'est pas proposé (seul le nom l'est)
@@ -230,33 +229,33 @@ def test_the_judge_never_sees_what_you_separated_nor_two_people_who_talk_to_her(
 
 
 def romain(world) -> tuple[int, int]:
-    """Romain chez Auchan (son compte et son adresse), et un invité de réunion qui a tapé ce nom."""
-    org = world.teams_seen(ROMAIN, "Romain CATANZARITI", count=20, email="rcatanzariti@auchan.fr")
-    guest = world.teams_seen(VISITOR, "Romain Catanzariti", count=1)
+    """Romain chez Oriel (son compte et son adresse), et un invité de réunion qui a tapé ce nom."""
+    org = world.teams_seen(ROMAIN, "Romain LORME", count=20, email="romain.lorme@oriel.test")
+    guest = world.teams_seen(VISITOR, "Romain Lorme", count=1)
     world.teams.store_batch("equipe", InboxBatch("8:orgid:adrien", "Adrien", (
-        InboxConversation(MEETING, "Point ESL Auchan", "meeting"),), (
-        InboxMessage("v1", MEETING, "Romain Catanzariti", VISITOR, NOW // 1000 - 3000, "Je vous entends ?"),)), NOW)
+        InboxConversation(MEETING, "Point projet Oriel", "meeting"),), (
+        InboxMessage("v1", MEETING, "Romain Lorme", VISITOR, NOW // 1000 - 3000, "Je vous entends ?"),)), NOW)
     return org, guest
 
 
 def test_what_the_judge_is_sure_of_is_united_at_once_and_kept(world):
     org, guest = romain(world)
-    assert world.pairs() == {frozenset(("Romain CATANZARITI", "Romain Catanzariti"))}
+    assert world.pairs() == {frozenset(("Romain LORME", "Romain Lorme"))}
     world.model.answer = lambda r: json.dumps({"personnes": [person(sorted(n for ns in cards(r).values() for n in ns),
-                                                                     True, "Même nom, invité d'une réunion Auchan.")],
+                                                                     True, "Même nom, invité d'une réunion Oriel.")],
                                                "differentes": []})
     world.run()
     (request,) = world.model.asked
     assert request.role == ROLE and request.output_schema == MATCH_SCHEMA and "Mika" in request.system_stable
     text = request.messages[0].content
     assert "un invité anonyme d'une réunion" in text and "un compte de son organisation" in text
-    assert "rcatanzariti@auchan.fr" in text and "auchan.fr" in text and "« Point ESL Auchan »" in text
+    assert "romain.lorme@oriel.test" in text and "oriel.test" in text and "« Point projet Oriel »" in text
     assert VISITOR not in text and ROMAIN not in text  # un identifiant Teams ne dit rien au juge
     left = {world.contacts.contact_of(TEAMS_ID, ROMAIN), world.contacts.contact_of(TEAMS_ID, VISITOR)}
     assert len(left) == 1 and left <= {org, guest}
     (joined,) = world.contacts.joined()
-    assert joined.reason == "Même nom, invité d'une réunion Auchan." and joined.call_id == request.call_id
-    assert {joined.kept, joined.gone} == {"Romain CATANZARITI", "Romain Catanzariti"}
+    assert joined.reason == "Même nom, invité d'une réunion Oriel." and joined.call_id == request.call_id
+    assert {joined.kept, joined.gone} == {"Romain LORME", "Romain Lorme"}
     assert world.pairs() == set() and len(world.contacts.judge_calls()) == 1
     world.now += 2 * EVERY
     world.run()
@@ -267,8 +266,8 @@ def test_what_the_judge_is_sure_of_is_united_at_once_and_kept(world):
 
 
 def test_what_the_judge_doubts_waits_for_you_with_its_words(world):
-    told = world.told("name:p:kevin massol", "Kévin Massol")
-    teams = world.teams_seen(KEVIN, "Kévin MASSOL-EXT")
+    told = world.told("name:p:kevin derval", "Kévin Derval")
+    teams = world.teams_seen(KEVIN, "Kévin DERVAL-EXT")
     world.model.answer = lambda r: json.dumps({"personnes": [person([1, 2], False, "Le même nom de famille ; rien "
                                                                                    "d'autre ne le recoupe.")],
                                                "differentes": []})
@@ -278,12 +277,12 @@ def test_what_the_judge_doubts_waits_for_you_with_its_words(world):
     assert x.why == "Le même nom de famille ; rien d'autre ne le recoupe."
     assert world.contacts.joined() == []
     # sa fiche change (une adresse de plus) : l'avis ne vaut plus, la paire se rejuge au passage suivant
-    world.contacts.observe_now([Observation(EMAIL, "kevin.massol-ext@mousquetaires.com", TEAMS, "equipe",
-                                            "Kévin MASSOL-EXT", 0, NOW, NOW, joins=(TEAMS_ID, KEVIN), proof=True)])
+    world.contacts.observe_now([Observation(EMAIL, "kevin.derval@atelier.test", TEAMS, "equipe",
+                                            "Kévin DERVAL-EXT", 0, NOW, NOW, joins=(TEAMS_ID, KEVIN), proof=True)])
     assert world.contacts.suggestions() == []
     world.now += 2 * EVERY
     world.run()
-    assert len(world.model.asked) == 2 and "kevin.massol-ext@mousquetaires.com" in world.model.asked[1].messages[0].content
+    assert len(world.model.asked) == 2 and "kevin.derval@atelier.test" in world.model.asked[1].messages[0].content
 
 
 def test_two_people_the_judge_knows_apart_are_no_longer_proposed_but_a_proof_still_unites_them(world):
@@ -399,8 +398,8 @@ def test_the_console_view_says_what_waits_what_was_united_and_what_is_apart(worl
 
     def answer(r):
         names = cards(r)
-        if "Romain CATANZARITI" in names:
-            return json.dumps({"personnes": [person([1, 2], True, "Le même, invité d'Auchan.")], "differentes": []})
+        if "Romain LORME" in names:
+            return json.dumps({"personnes": [person([1, 2], True, "Le même, invité d'Oriel.")], "differentes": []})
         if "Pascal Martin" in names:
             return json.dumps({"personnes": [person([1], True), person([2], True)],
                                "differentes": [{"fiches": [1, 2], "raison": "Deux entreprises."}]})
@@ -413,7 +412,7 @@ def test_the_console_view_says_what_waits_what_was_united_and_what_is_apart(worl
     assert "à valider : 1" in text and "réunies d'office : 1" in text and "dites deux personnes : 1" in text
     assert "appels du juge en 24 h : 3 / 40" in text
     assert "la même personne, sans en être sûr" in text and "Rien ne le recoupe." in text
-    assert "Le même, invité d'Auchan." in text and "Deux entreprises." in text
+    assert "Le même, invité d'Oriel." in text and "Deux entreprises." in text
 
 
 
@@ -445,11 +444,11 @@ def test_a_told_name_never_reaches_someone_who_talks_to_her_through_another_card
 
 
 def test_forgetting_someone_takes_the_judges_words_that_name_them(world):
-    kevin = world.told("name:p:kevin massol", "Kévin Massol")
+    kevin = world.told("name:p:kevin derval", "Kévin Derval")
     a, b = world.teams_seen("8:orgid:p1", "Pascal Martin"), world.mail_seen("pascal@beta.fr", "Pascal Martin")
     bases = world.contacts.bases([a, b])
     world.contacts.judged(JudgeCall(NOW, "c1", 3), [
-        Judgement(a, b, SAME, False, "Comme Kévin Massol, le même nom.", pair_basis(bases[a], bases[b]), NOW, "c1")])
+        Judgement(a, b, SAME, False, "Comme Kévin Derval, le même nom.", pair_basis(bases[a], bases[b]), NOW, "c1")])
     asyncio.run(world.contacts.forget(f"contact:{kevin}"))
     assert world.contacts.judgements() == []
 
@@ -469,7 +468,7 @@ def test_a_card_that_changed_during_the_call_is_not_united(world):
     org, guest = romain(world)
 
     def answer(r):  # pendant l'appel, une preuve change la fiche de l'invité
-        world.contacts.observe_now([Observation(PHONE, "06 11 22 33 44", TEAMS, "equipe", "Romain Catanzariti", 0, NOW,
+        world.contacts.observe_now([Observation(PHONE, "06 11 22 33 44", TEAMS, "equipe", "Romain Lorme", 0, NOW,
                                                 NOW, joins=(TEAMS_ID, VISITOR))])
         return json.dumps({"personnes": [person([1, 2], True, "Le même.")], "differentes": []})
 

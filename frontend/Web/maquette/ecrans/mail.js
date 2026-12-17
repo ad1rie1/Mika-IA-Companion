@@ -10,7 +10,7 @@
     ['junk', 'Indésirables', 'alert'], ['trash', 'Corbeille', 'trash']];
   const AUTRES = { pro: [['clients', 'Clients', 'folder']], asso: [['autres', 'Autres', 'folder']] };
 
-  const moi = (b) => ({ nom: 'Adrien Moreau', adr: B[b] ? B[b].adresse : 'adrien.moreau@outlook.fr' });
+  const moi = (b) => ({ nom: 'Adrien Moreau', adr: B[b] ? B[b].adresse : 'compte@outlook.example' });
   const P = (cle, adr) => ({ nom: M.who(cle).nom, adr, cle });
   const MAILS = [
     { id: 'm-claire', boite: 'pro', dossier: 'inbox', de: P('claire', 'c.dubois@lumen-conseil.fr'), objet: 'Re: Présentation de jeudi', t: '13:40', quand: 'aujourd\'hui 13:40',

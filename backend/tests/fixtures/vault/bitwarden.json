@@ -11,7 +11,7 @@
                 {"name": "Code confidentiel", "value": "4471", "type": 1}],
      "login": {"uris": [{"match": null, "uri": "https://espace-client.edf.fr/login"},
                         {"match": null, "uri": "androidapp://fr.edf.app"}],
-               "username": "adrien@exemple.fr", "password": "Kq7!vR2m#Lx9wT",
+               "username": "compte@example.org", "password": "Kq7!vR2m#Lx9wT",
                "totp": "otpauth://totp/EDF:adrien?secret=JBSWY3DPEHPK3PXP&issuer=EDF"}},
     {"id": "2", "folderId": "f-banque", "type": 1, "name": "Banque", "notes": null, "favorite": false,
      "login": {"uris": [{"uri": "credit-agricole.fr"}], "username": "81204977", "password": "730519", "totp": null}},

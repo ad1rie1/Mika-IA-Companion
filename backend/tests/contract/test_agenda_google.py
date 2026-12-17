@@ -61,7 +61,7 @@ PARIS = ZoneInfo("Europe/Paris")
 NOW = us_of(datetime(2026, 11, 23, 15, tzinfo=PARIS))
 MINUTE = 60 * US_PER_S
 ME = "personne:user_1"
-OWNER = "adrien.moreau@gmail.com"
+OWNER = "compte@google.example"
 
 
 def paris(y: int, m: int, d: int, h: int = 0, mi: int = 0) -> int:

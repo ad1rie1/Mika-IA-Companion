@@ -45,7 +45,7 @@ needs_bwrap = pytest.mark.skipif(shutil.which("bwrap") is None, reason="bubblewr
 #: une valeur repérable, et qui change sous chaque encodage (espace, &, =, /, +, #, é)
 MARK = "REPERE7C1D"
 SECRET = f"Kq7!v R2&m=/#{MARK}+é"
-LOGIN = "adrien@exemple.fr"
+LOGIN = "compte@example.org"
 CODE = "492039"
 SITES = ("edf.fr", "*.edf.fr")
 BLOB = base64.b64encode(f"{LOGIN}:{SECRET}".encode()).decode()

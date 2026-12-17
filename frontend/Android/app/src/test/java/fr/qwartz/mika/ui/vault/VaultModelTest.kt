@@ -64,7 +64,7 @@ class VaultModelTest {
     private val noLock: Gate = { UnlockResult.NoLock }
 
     private val edf = VaultEntry(
-        id = 4, name = "EDF", kind = "login", login = "adrien@outlook.fr", category = 1, hasSecret = true, hasTotp = true,
+        id = 4, name = "EDF", kind = "login", login = "compte@outlook.example", category = 1, hasSecret = true, hasTotp = true,
         level = "seule", can = VaultCan(reveal = true, code = true, edit = true, favorite = true, level = true, history = true, share = true),
     )
 
@@ -165,9 +165,9 @@ class VaultModelTest {
         assertEquals("s3cr3t!" to 30, clip.copies.single())
         assertNull("copier ne montre rien", vm.shownValue(OpenPart.SECRET))
         api.calls.clear()
-        vm.copyPlain("adrien@outlook.fr")
+        vm.copyPlain("compte@outlook.example")
         assertTrue(api.calls.isEmpty())
-        assertEquals("adrien@outlook.fr", clip.copies.last().first)
+        assertEquals("compte@outlook.example", clip.copies.last().first)
     }
 
     @Test fun `le code 2FA se montre jusqu'à la fin de sa période`() = runTest {
@@ -398,7 +398,7 @@ class VaultModelTest {
         api.entries[7] = VaultEntry(id = 7, name = "Disney+", hasSecret = true, can = VaultCan(reveal = true))
         val vm = opened()
         // un mot resté sans écran pour le lire (l'identifiant copié, puis l'écran quitté)
-        vm.copyPlain("adrien@outlook.fr")
+        vm.copyPlain("compte@outlook.example")
         // supprimer EDF : la réponse arrive après qu'on a ouvert Disney+
         val late = CompletableDeferred<Unit>()
         api.held = late
@@ -598,9 +598,9 @@ class VaultModelTest {
         api.summary = api.summary.copy(hideAfterS = 45)
         api.cards["e4"] = edf
         val chat = main.model { VaultChatModel(deps()) }
-        chat.copyLogin("adrien@outlook.fr")
+        chat.copyLogin("compte@outlook.example")
         advanceUntilIdle()
-        assertEquals("adrien@outlook.fr" to 45, clip.copies.last())
+        assertEquals("compte@outlook.example" to 45, clip.copies.last())
         assertEquals(VaultSaid.LoginCopied(45), chat.said)
         chat.showCode("e4", ok, copy = true)
         advanceUntilIdle()

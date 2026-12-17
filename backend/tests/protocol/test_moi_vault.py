@@ -50,7 +50,7 @@ def vault(world, tmp_path):  # noqa: F811
 
 
 def create(client, **more) -> dict:
-    body = {"kind": "login", "name": "EDF", "key": "edf", "login": "adrien@exemple.fr", "secret": SECRET,
+    body = {"kind": "login", "name": "EDF", "key": "edf", "login": "compte@example.org", "secret": SECRET,
             "sites": ["edf.fr", "*.edf.fr"], "notes": NOTES, "totp": f"otpauth://totp/EDF:adrien?secret={SEED}",
             "fields": [{"name": "N° de client", "value": "6012345678"}, {"name": "Code", "value": PIN, "sealed": True}],
             **more}
@@ -93,7 +93,7 @@ def test_lists_and_fiches_carry_no_sealed_value(vault):
         assert r.status_code == 200, (page, r.text)
         assert MARK not in r.text and SEED not in r.text, page
     fiche = client.get(VAULT + f"/entrees/{e['id']}").json()
-    assert fiche["has_secret"] and fiche["has_notes"] and fiche["has_totp"] and fiche["login"] == "adrien@exemple.fr"
+    assert fiche["has_secret"] and fiche["has_notes"] and fiche["has_totp"] and fiche["login"] == "compte@example.org"
     assert [(f["name"], f["sealed"], f["value"]) for f in fiche["fields"]] == [("N° de client", False, "6012345678"),
                                                                              ("Code", True, "")]
     assert fiche["mine"] and fiche["access"] == "proprietaire" and fiche["can"]["share"]
@@ -267,7 +267,7 @@ def test_a_card_opens_for_its_holder_only_and_no_longer_once_ended(vault):
     assert given["ref"] == ref and given["person"] == lea
     login(client, "lea")
     card = client.get(VAULT + f"/cartes/{ref}").json()
-    assert card["name"] == "EDF" and card["login"] == "adrien@exemple.fr" and card["access"] == "carte"
+    assert card["name"] == "EDF" and card["login"] == "compte@example.org" and card["access"] == "carte"
     assert MARK not in client.get(VAULT + f"/cartes/{ref}").text
     assert post(client, f"/coffre/cartes/{ref}/reveler", {}).json()["value"] == SECRET
     assert post(client, f"/coffre/cartes/{ref}/reveler", {"part": "version", "version": 1}).status_code == 403
@@ -312,7 +312,7 @@ def upload(client, path: str, data: bytes, **fields: str):
 
 def test_an_import_shows_its_preview_then_applies_its_plan(vault, monkeypatch):
     client, _live, store = vault
-    create(client, name="Amazon", key="amazon", sites=["www.amazon.fr"], login="adrien@exemple.fr", totp="")
+    create(client, name="Amazon", key="amazon", sites=["www.amazon.fr"], login="compte@example.org", totp="")
     data = (FIXTURES / "chrome.csv").read_bytes()
     seen = upload(client, "/coffre/import/apercu", data).json()
     assert seen["source"] == "chrome" and seen["total"] == 2 and [d["name"] for d in seen["duplicates"]] == ["Amazon"]

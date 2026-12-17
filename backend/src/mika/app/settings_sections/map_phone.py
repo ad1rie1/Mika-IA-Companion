@@ -24,9 +24,10 @@ class PushSettings(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     service_account: Annotated[str, Knob(
-        label="Clé du compte de service", help="Le fichier JSON téléchargé dans la console Firebase (Paramètres du "
-        "projet › Comptes de service › Générer une nouvelle clé privée), collé tel quel. Chiffrée, jamais réaffichée. "
-        "Vide : inchangée ; « effacer » coupe les notifications.", secret=True, advanced=False, order=10)] = ""
+        label="Clé du compte de service", help="Colle le JSON privé du compte de service de ton projet Firebase, "
+        "autorisé à envoyer des messages FCM. Le fichier google-services.json est réservé à Android. "
+        "La clé est chiffrée et ne sera plus affichée. Un champ vide la conserve. Si tu l’effaces, la clé du "
+        "dossier de données reprend le relais si elle existe.", secret=True, advanced=False, order=10)] = ""
 
     @field_validator("service_account")
     @classmethod
@@ -71,11 +72,10 @@ def sections(live: Live) -> tuple[SettingsSection, ...]:
                         description="Ce qu'elle écrit à quelqu'un dont l'application est fermée part par Firebase, "
                                     "chiffré pour son seul téléphone.", facts=push_facts,
                         pages=(SettingsPage("notifications", "Notifications du téléphone", description=(
-                            "L'application Android ne garde aucune connexion ouverte quand elle est fermée : ce "
-                            "qu'elle écrit à la personne lui arrive en notification par Firebase Cloud Messaging, "
-                            "chiffré avec une clé que seul son téléphone connaît (Google ne transporte qu'un "
-                            "chiffré). Il faut un projet Firebase où l'application est déclarée, et la clé d'un "
-                            "compte de service de ce projet : collée ici, ou posée dans le dossier de données sous "
-                            "le nom firebase-service-account.json (droits 600) — collée ici, elle prime. Sans elle, "
-                            "l'application ne reçoit que ce qu'elle trouve en s'ouvrant.")),)),
+                            "Déclare le paquet fr.qwartz.mika ou fr.qwartz.mika.debug dans Firebase. Place "
+                            "google-services.json dans le dossier app du projet Android et reconstruis l’application. "
+                            "Active Firebase Cloud Messaging API dans le même projet. Sur le serveur, colle la clé "
+                            "du compte de service ici ou pose firebase-service-account.json dans le dossier de données "
+                            "(droits 600). La clé collée ici est prioritaire. Ouvre l’application, connecte-toi et "
+                            "autorise les notifications. Vérifie le projet et le nombre de téléphones ci-dessous.")),)),
     )

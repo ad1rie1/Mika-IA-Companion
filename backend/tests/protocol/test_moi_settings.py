@@ -232,7 +232,7 @@ def test_the_sending_server_never_gets_the_reading_password(world):  # noqa: F81
 def test_a_microsoft_box_only_reaches_microsoft(world):  # noqa: F811
     client, live, _ = world
     bootstrap(client)
-    ms = {"label": "Hotmail", "address": "adrien@hotmail.example", "auth": "microsoft", "user": "adrien@hotmail.example",
+    ms = {"label": "Hotmail", "address": "compte@hotmail.example", "auth": "microsoft", "user": "compte@hotmail.example",
           "imap_host": "outlook.office365.com", "smtp_host": "smtp-mail.outlook.com",
           "oauth_client_id": "12345678-1234-1234-1234-123456789abc"}
     made = post(client, "/mail/box/save", {"values": ms})

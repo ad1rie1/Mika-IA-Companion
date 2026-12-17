@@ -54,7 +54,7 @@ class Seen:
 class FakeCalDav:
     def __init__(self, *, host: str = "caldav.example.org", user: str = "adrien", password: str = "secret",
                  schedules: bool = True, sync: bool = True, ctag: bool = True,
-                 addresses: tuple[str, ...] = ("mailto:adrien@example.org",), home_host: str = "",
+                 addresses: tuple[str, ...] = ("mailto:compte@example.org",), home_host: str = "",
                  default: str = "perso", etags: bool = True) -> None:
         self.etags = etags
         self.host = host

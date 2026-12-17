@@ -52,6 +52,7 @@ TOOLS = Domain(
         "processes": {"mcp.watch": "Rejoindre les serveurs d'outils extérieurs",
                       "mcp.expire": "Refuser les accords restés sans réponse"},
         "events": {"mcp.consulted": "Une page consultée en travaillant",
+                   "mcp.fetched": "Un PDF récupéré sur le Web",
                    "mcp.status": "L'état de ses serveurs extérieurs",
                    "mcp.answered": "Ce qu'un service extérieur a rendu"},
         "effects": {

@@ -7,7 +7,7 @@ const X = require("../lib/extract.js");
 const T = require("../lib/text.js");
 const S = require("../lib/signals.js");
 
-const SELF = "3e51ce13-6eb8-463b-a75a-a40b2ab67602";
+const SELF = "abcde001-0000-4000-8000-000000000001";
 const ME = "8:orgid:" + SELF;
 const GILLES = "8:orgid:7c2e41d0-5b8a-4f0e-9d21-3a6e0c1f91ab";
 const SOPHIE = "8:orgid:11111111-2222-3333-4444-555555555555";

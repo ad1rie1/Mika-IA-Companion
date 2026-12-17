@@ -103,7 +103,7 @@ def rule_pairs(rows: Sequence[Any], informal: set[int]) -> dict[tuple[int, int],
 
 
 #: les mots d'un nom comparés par le juge : ses lettres et ses chiffres, repliés — un trait d'union, une parenthèse,
-#: un crochet séparent (« MASSOL-EXT » : ``massol``, ``ext``)
+#: un crochet séparent (« DERVAL-EXT » : ``derval``, ``ext``)
 _TOKENS = re.compile(r"[a-z0-9]+")
 
 

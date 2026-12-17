@@ -132,7 +132,7 @@ def test_bitwarden_reads_logins_and_notes_and_leaves_cards():
     batch = imports.read(_file("bitwarden.json"))
     assert batch.source == BITWARDEN and batch.skipped == 2
     edf, bank, note = batch.entries
-    assert (edf.group, edf.name, edf.login, edf.secret, edf.favorite) == ("Perso/Maison", "EDF", "adrien@exemple.fr",
+    assert (edf.group, edf.name, edf.login, edf.secret, edf.favorite) == ("Perso/Maison", "EDF", "compte@example.org",
                                                                          "Kq7!vR2m#Lx9wT", True)
     assert edf.sites == ("espace-client.edf.fr",)  # l'application Android n'est pas un site
     assert edf.totp.startswith("otpauth://") and edf.notes == "Contrat Tempo" and edf.changed > 0
@@ -149,7 +149,7 @@ def test_each_csv_is_known_by_its_header():
     chrome = imports.read(_file("chrome.csv"))
     assert chrome.source == CHROME and chrome.skipped == 1
     assert [(e.name, e.login, e.sites) for e in chrome.entries] == [
-        ("github.com", "qwartz", ("github.com",)), ("www.amazon.fr", "adrien@exemple.fr", ("www.amazon.fr",))]
+        ("github.com", "qwartz", ("github.com",)), ("www.amazon.fr", "compte@example.org", ("www.amazon.fr",))]
     assert chrome.entries[1].notes == "ancien compte"
 
     firefox = imports.read(_file("firefox.csv"))
@@ -198,7 +198,7 @@ def test_an_unknown_file_is_refused_in_words():
 
 
 def test_the_preview_says_groups_duplicates_and_codes(store):
-    store.create(ADRIEN, EntryDraft(name="EDF déjà là", login="Adrien@Exemple.fr", sites=("espace-client.edf.fr",)),
+    store.create(ADRIEN, EntryDraft(name="EDF déjà là", login="Compte@Example.org", sites=("espace-client.edf.fr",)),
                  ME)
     store.create(ADRIEN, EntryDraft(name="Code du portail", kind=NOTE, secret="autre"), ME)
     batch = imports.read(_file("bitwarden.json"))
@@ -211,7 +211,7 @@ def test_the_preview_says_groups_duplicates_and_codes(store):
 
 def test_the_import_follows_its_plan(store):
     perso = store.add_category(ADRIEN, "Personnel", level=KNOWS)
-    twin = store.create(ADRIEN, EntryDraft(name="EDF déjà là", login="adrien@exemple.fr", sites=("edf.fr",
+    twin = store.create(ADRIEN, EntryDraft(name="EDF déjà là", login="compte@example.org", sites=("edf.fr",
                                                                                                 "espace-client.edf.fr")),
                         ME).id
     batch = imports.read(_file("bitwarden.json"))

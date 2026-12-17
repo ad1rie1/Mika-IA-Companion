@@ -102,7 +102,7 @@ class VaultApiTest {
         ok(
             """{"id": 4, "key": "edf", "kind": "login", "kind_label": "Identifiant", "name": "EDF", "category": 1,
                "category_name": "Personnel", "category_icon": "user", "category_color": "indigo",
-               "login": "adrien@outlook.fr", "sites": ["edf.fr", "*.edf.fr"], "has_totp": false, "has_secret": true,
+               "login": "compte@outlook.example", "sites": ["edf.fr", "*.edf.fr"], "has_totp": false, "has_secret": true,
                "has_notes": true, "favorite": true, "level": "seule", "level_label": "S'en sert seule", "level_own": "seule",
                "strength": "forte", "created": 1, "updated": 2, "changed": 3, "revision": 4, "versions": 3,
                "health": ["reutilise"], "twin": null, "mine": true, "access": "proprietaire", "shared": false,
