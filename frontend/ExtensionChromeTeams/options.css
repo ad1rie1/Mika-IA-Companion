@@ -29,6 +29,13 @@
 
 * { box-sizing: border-box; }
 
+/* chaque texte de la page y est dans les deux langues : on ne montre que la sienne */
+:root[lang="fr"] [lang="en"],
+:root[lang="en"] [lang="fr"] { display: none; }
+
+/* le `display` d'une carte l'emporterait sur l'attribut : le cadre « Recharger » resterait là, vide */
+[hidden] { display: none !important; }
+
 body {
   margin: 0;
   background: var(--bg);
@@ -91,7 +98,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .pill.warn { color: var(--warn); border-color: currentColor; }
 .pill.bad { color: var(--bad); border-color: currentColor; }
 
-dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
+dl { display: grid; grid-template-columns: fit-content(50%) 1fr; gap: 4px 12px; margin: 0; }
 dt { color: var(--muted); }
 dd { margin: 0; overflow-wrap: anywhere; }
 

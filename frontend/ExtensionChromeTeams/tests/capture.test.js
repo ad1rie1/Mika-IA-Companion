@@ -88,7 +88,7 @@ function page({ service } = {}) {
     const nonce = "d" + n;
     return waitFor(() => posted.find((d) => d.kind === "report" && d.nonce === nonce)).then((d) => d.report);
   }
-  return { ctx, posted, workers, send, diagnose, worker: (url) => new ctx.Worker(url || "precompiled-web-worker.js"),
+  return { ctx, posted, workers, toPage, send, diagnose, worker: (url) => new ctx.Worker(url || "precompiled-web-worker.js"),
     asks: (what) => posted.filter((d) => d.kind === "ask" && d.what === what) };
 }
 
@@ -285,4 +285,14 @@ test("le worker de la télémétrie n'est ni écouté ni pris pour celui des com
   assert.equal(p.asks("sendTemplate").length, 0);
   assert.equal(tele.listeners.length, 0);
   assert.equal((await p.diagnose()).compose.workerSeen, false);
+});
+
+test("la page dit ses refus dans la langue que le relais lui a dite (ADR 0381)", async () => {
+  const p = page();
+  const item = { conversation: "19:projet@thread.tacv2", text: "salut" };
+  assert.equal((await p.send({ id: "t0123456789b1", ...item })).reason, "conversation pas ouverte dans Teams");
+  p.toPage({ kind: "language", language: "en" });
+  assert.equal((await p.send({ id: "t0123456789b2", ...item })).reason, "conversation not open in Teams");
+  p.toPage({ kind: "language", language: "xx" }); // rien de connu : elle garde la sienne
+  assert.equal((await p.send({ id: "t0123456789b3", ...item })).reason, "conversation not open in Teams");
 });

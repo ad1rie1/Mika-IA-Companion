@@ -21,22 +21,48 @@
  */
 (function (root, factory) {
   const node = typeof module === "object" && module && module.exports && typeof require === "function";
-  const api = factory(node ? require("./text.js") : root.MikaTeamsText);
+  const api = factory(node ? require("./text.js") : root.MikaTeamsText,
+    node ? require("./language.js") : root.MikaTeamsLanguage);
   if (node) module.exports = api;
   else root.MikaTeamsOutbox = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function (T) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (T, L) {
   "use strict";
 
+  const either = L.either;
+
+  // dites au serveur, qui les montre et les fait lire à Mika : dans sa langue, lue au moment de les dire
   const REASONS = {
-    expiredSend: "jamais envoyé : Teams pas ouvert ou envoi impossible",
-    excluded: "conversation exclue dans l'extension Teams",
-    sendInterrupted: "envoi interrompu : peut-être parti, à vérifier dans Teams",
-    placeInterrupted: "placement interrompu : peut-être dans la zone de saisie, à vérifier dans Teams",
-    uncertain: "envoi incertain : Teams n'a pas répondu à temps, à vérifier dans Teams",
-    sendFailed: "Teams n'a pas pris le message",
-    noTab: "onglet Teams sans le script (rechargez-le)",
-    tabGone: "l'onglet Teams s'est fermé ou figé pendant l'envoi",
-    unreadable: "réponse illisible de l'onglet Teams",
+    get expiredSend() {
+      return either("jamais envoyé : Teams pas ouvert ou envoi impossible",
+        "never sent: Teams not open, or sending not possible");
+    },
+    get excluded() {
+      return either("conversation exclue dans l'extension Teams", "conversation excluded in the Teams extension");
+    },
+    get sendInterrupted() {
+      return either("envoi interrompu : peut-être parti, à vérifier dans Teams",
+        "sending interrupted: it may have gone out, check in Teams");
+    },
+    get placeInterrupted() {
+      return either("placement interrompu : peut-être dans la zone de saisie, à vérifier dans Teams",
+        "placing interrupted: it may be in the compose box, check in Teams");
+    },
+    get uncertain() {
+      return either("envoi incertain : Teams n'a pas répondu à temps, à vérifier dans Teams",
+        "sending uncertain: Teams didn’t answer in time, check in Teams");
+    },
+    get sendFailed() {
+      return either("Teams n'a pas pris le message", "Teams didn’t take the message");
+    },
+    get noTab() {
+      return either("onglet Teams sans le script (rechargez-le)", "Teams tab without the script (reload it)");
+    },
+    get tabGone() {
+      return either("l'onglet Teams s'est fermé ou figé pendant l'envoi", "the Teams tab closed or froze during sending");
+    },
+    get unreadable() {
+      return either("réponse illisible de l'onglet Teams", "unreadable answer from the Teams tab");
+    },
   };
 
   const MODES = ["draft", "send"];
@@ -72,8 +98,11 @@
   }
 
   /** Le chemin d'un envoi, tel que le journal le dit (la page rend `service` ou `zone de saisie`). */
-  const VIA = { "worker": "par le worker de Teams", "service": "par le service de chat",
-    "zone de saisie": "par la zone de saisie" };
+  function viaWords(via) {
+    return via === "worker" ? either("par le worker de Teams", "through the Teams worker")
+      : via === "service" ? either("par le service de chat", "through the chat service")
+        : via === "zone de saisie" ? either("par la zone de saisie", "through the compose box") : "";
+  }
 
   function note(box, e, result, reason, text, now) {
     box.log.unshift({ at: now, id: e.id, mode: e.mode, title: e.title || "", result: result, reason: reason || "",
@@ -345,7 +374,7 @@
     if (status === 200) {
       if (e) {
         const ack = e.ack || { result: result };
-        note(box, e, result, ack.reason || VIA[ack.via] || "", ack.text || e.text, now);
+        note(box, e, result, ack.reason || viaWords(ack.via), ack.text || e.text, now);
         e.ack = null;
         e.acked = result;
         e.refusals = 0;
@@ -365,8 +394,9 @@
       if (!e) return "refused";
       e.refusals = (e.refusals || 0) + 1;
       if (e.refusals >= ACK_REFUSALS_MAX) {
-        note(box, e, "dropped", "issue « " + result + " » refusée " + e.refusals + " fois par Mika (" + status
-          + ") : abandonnée", e.text, now);
+        note(box, e, "dropped", either("issue « " + result + " » refusée " + e.refusals + " fois par Mika (" + status
+          + ") : abandonnée", "outcome “" + result + "” refused " + e.refusals + " times by Mika (" + status
+          + "): given up"), e.text, now);
         box.stats.dropped = (box.stats.dropped || 0) + 1;
         delete box.items[id];
         return "dropped";

@@ -17,6 +17,7 @@ import contextlib
 import json
 import re
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from starlette.requests import Request
@@ -157,9 +158,10 @@ def door_routes(cfg: WebConfig, accounts: Accounts, *, wakeup: wakeup_p.WakeGate
 
     async def teams_call(request: Request, kind: str) -> Response:
         """L'extension Teams (ADR 0069) : ``POST /api/teams/inbox`` (un lot de messages), ``GET /api/teams/outbox``
-        (ce qui doit repartir), ``POST /api/teams/outbox/<id>`` (un accusé), ``POST /api/teams/image`` (une image
-        d'un message, ADR 0258 : son message pas encore arrivé, 404), ``POST /api/teams/photo`` (la photo de profil
-        d'une personne, ADR 0300 : une personne que ce compte ne connaît pas, 404). Sa clé en ``Authorization: Bearer`` ;
+        (ce qui doit repartir, et la langue de l'installation, que l'extension prend : ADR 0381),
+        ``POST /api/teams/outbox/<id>`` (un accusé), ``POST /api/teams/image`` (une image d'un message, ADR 0258 :
+        son message pas encore arrivé, 404), ``POST /api/teams/photo`` (la photo de profil d'une personne, ADR 0300 :
+        une personne que ce compte ne connaît pas, 404). Sa clé en ``Authorization: Bearer`` ;
         une origine d'extension, ou aucune (une page web, jamais). Clé absente ou fausse : le même 401 (et trop
         d'échecs d'une même adresse : 429) ; Teams désactivé : 403 ; requête illisible : 400 ; trop de requêtes :
         429 ; élément inconnu : 404 ; accusé impossible : 409. Rien n'est rangé avant que la porte l'ait admis."""
@@ -186,6 +188,7 @@ def door_routes(cfg: WebConfig, accounts: Accounts, *, wakeup: wakeup_p.WakeGate
             got = await teams.inbox(key, data)
         elif kind == "outbox":
             got = await teams.outbox(key)
+            got = replace(got, data={**got.data, "language": cfg.language})
         elif kind == "image":
             got = await teams.image(key, data)
         elif kind == "photo":
@@ -244,8 +247,9 @@ def door_routes(cfg: WebConfig, accounts: Accounts, *, wakeup: wakeup_p.WakeGate
     async def teams_live(ws: WebSocket) -> None:
         """La boîte d'envoi de Teams en direct (ADR 0251) : l'extension se présente par ``{"type": "hello", "key":
         "mtk_…"}`` dans les ``LIVE_HELLO_S`` secondes ; admise comme un relevé (la clé, l'état, la minute), elle reçoit
-        ``{"type": "outbox", "items": […]}`` tout de suite, puis à chaque changement de la boîte (relue dès qu'elle
-        change, ADR 0308 — ``live_wait`` —, et au plus tard au bout de ``LIVE_EVERY_S``, la clé revérifiée), et
+        ``{"type": "outbox", "items": […], "language": "fr"}`` tout de suite, puis à chaque changement de la boîte
+        (relue dès qu'elle change, ADR 0308 — ``live_wait`` —, et au plus tard au bout de ``LIVE_EVERY_S``, la clé
+        revérifiée), et
         ``{"type": "ping"}`` quand rien ne change pendant ``LIVE_PING_S``. Ce qu'elle envoie ensuite est lu et ignoré
         (ses signes de vie). Les accusés restent en HTTP.
 
@@ -323,7 +327,7 @@ def door_routes(cfg: WebConfig, accounts: Accounts, *, wakeup: wakeup_p.WakeGate
         try:
             items = got.data.get("items", [])
             version = int(got.data.get("version", 0))
-            await ws.send_json({"type": "outbox", "items": items})
+            await ws.send_json({"type": "outbox", "items": items, "language": cfg.language})
             last, quiet_since = json.dumps(items, sort_keys=True), loop.time()
             read_at = loop.time()
             while not listening.done():
@@ -346,7 +350,7 @@ def door_routes(cfg: WebConfig, accounts: Accounts, *, wakeup: wakeup_p.WakeGate
                     items = now.data.get("items", [])
                     seen = json.dumps(items, sort_keys=True)
                     if seen != last:
-                        await ws.send_json({"type": "outbox", "items": items})
+                        await ws.send_json({"type": "outbox", "items": items, "language": cfg.language})
                         last, quiet_since = seen, loop.time()
                 if loop.time() - quiet_since >= LIVE_PING_S:
                     await ws.send_json({"type": "ping"})

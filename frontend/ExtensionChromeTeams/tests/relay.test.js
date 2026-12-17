@@ -24,7 +24,7 @@ test("aucun fichier n'est chargé à la fois dans la page et dans le monde isol�
  * Le relais chargé seul, comme dans Chrome : sans `MikaTeamsText`. Rend ce qu'il passe au service (`sent`), ce qu'il
  * dit à la page (`toPage`) ; `answer` : ce que le service répond à une demande (par sa sorte).
  */
-function relay(answer) {
+function relay(answer, { storage, navigator } = {}) {
   const listeners = [];
   const sent = [];
   const toPage = [];
@@ -40,7 +40,7 @@ function relay(answer) {
         return Promise.resolve(answer && answer[payload.kind] !== undefined ? answer[payload.kind] : { ok: true });
       },
       onMessage: { addListener: (fn) => fromService.push(fn) },
-    } },
+    }, storage }, navigator,
   };
   vm.createContext(ctx);
   // comme Chrome : un fichier déjà injecté dans la page (monde MAIN) ne l'est pas une seconde fois ici
@@ -110,7 +110,7 @@ test("la page demande ses curseurs : le service répond, le relais rend sa répo
   await settle();
   assert.deepEqual(r.sent.at(-1), { kind: "cursors" });
   const answer = r.toPage.find((d) => d.kind === "answer");
-  assert.deepEqual(answer, { __mika: "mika-teams", dir: "in", kind: "answer", nonce: "n1", ok: true,
+  assert.deepEqual(answer, { __mika: "mika-teams", dir: "in", kind: "answer", language: "fr", nonce: "n1", ok: true,
     data: { "19:a@thread.v2": { w: 42, m: "x" } } });
 });
 
@@ -297,4 +297,26 @@ test("la citation d'un message capté passe vérifiée (ADR 0305) ; illisible, e
   assert.deepEqual(sent.messages[0].quote, quote);
   assert.equal("quote" in sent.messages[1], false);
   assert.equal(sent.messages[1].text, "Non.");
+});
+
+test("la langue que Mika a dite : lue chez l'extension, suivie quand elle change, dite à la page à chaque message (ADR 0381)", async () => {
+  const changed = [];
+  const storage = { local: { get: async () => ({ language: "en" }) }, onChanged: { addListener: (fn) => changed.push(fn) } };
+  const r = relay(undefined, { storage });
+  await settle();
+  assert.equal(r.toPage.at(-1).language, "en");
+  assert.equal(r.fromService({ kind: "send", item: {} }).reason, "unreadable request");
+  changed.forEach((fn) => fn({ runtime: { newValue: {} } })); // un autre réglage : rien
+  changed.forEach((fn) => fn({ language: { newValue: "fr" } }));
+  assert.equal(r.toPage.at(-1).language, "fr");
+  assert.equal(r.fromService({ kind: "send", item: {} }).reason, "demande illisible");
+});
+
+test("avant que Mika ne l'ait dite, le relais et la page devinent la même langue, celle du navigateur", () => {
+  const L = require("../lib/language.js");
+  for (const code of ["fr", "fr-FR", "en-GB", "de", "", undefined]) {
+    const r = relay(undefined, { navigator: { language: code } });
+    r.fromService({ kind: "resendTitles" });
+    assert.equal(r.toPage.at(-1).language, L.guessed(code), String(code));
+  }
 });

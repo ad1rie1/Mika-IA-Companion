@@ -33,6 +33,22 @@
   }
 
   const T = { cut: cut };
+
+  // Pour la même raison, sa langue à lui (`MikaTeamsLanguage` n'existe pas ici non plus) : celle que le service a
+  // apprise de Mika et gardée, celle du navigateur avant cela. La page l'apprend de lui, avec chaque message.
+  let language = typeof navigator !== "undefined" && navigator.language && !/^fr\b/i.test(navigator.language)
+    ? "en" : "fr";
+
+  function either(french, english) {
+    return language === "en" ? english : french;
+  }
+
+  function learnLanguage(code) {
+    if (code !== "fr" && code !== "en") return;
+    language = code;
+    toPage("language");
+  }
+
   const TAG = "mika-teams";
   const MAX_ITEMS = 300;
   const MAX_CURSORS = 5000;
@@ -290,7 +306,7 @@
   const relayed = { batches: 0, messages: 0, accepted: 0, lost: 0, lastError: "", lastErrorAt: 0 };
 
   function noteError(e) {
-    relayed.lastError = T.cut(String(e && e.message ? e.message : e || "sans réponse"), 200);
+    relayed.lastError = T.cut(String(e && e.message ? e.message : e || either("sans réponse", "no answer")), 200);
     relayed.lastErrorAt = Date.now();
   }
 
@@ -308,7 +324,8 @@
   }
 
   function toPage(kind, payload) {
-    window.postMessage(Object.assign({ __mika: TAG, dir: "in", kind: kind }, payload || {}), location.origin);
+    window.postMessage(Object.assign({ __mika: TAG, dir: "in", kind: kind, language: language }, payload || {}),
+      location.origin);
   }
 
   window.addEventListener("message", function (event) {
@@ -394,9 +411,14 @@
       const result = sendResult(data.result);
       // une page qui n'a jamais dit « commencé » n'a rien envoyé, quoi qu'elle rende
       entry.reply(entry.started || result.result === "retry" ? result
-        : { result: "retry", reason: result.reason || "la page Teams n'a pas commencé l'envoi" });
+        : { result: "retry", reason: result.reason || either("la page Teams n'a pas commencé l'envoi",
+          "the Teams page didn’t start sending") });
     }
   });
+
+  function silentPage() {
+    return either("la page Teams ne répond pas (rechargez-la)", "the Teams page isn’t answering (reload it)");
+  }
 
   function ask(kind, reply) {
     const n = nonce();
@@ -404,7 +426,7 @@
     toPage(kind, { nonce: n });
     setTimeout(function () {
       if (waiting.has(n)) {
-        waiting.get(n)({ ok: false, error: "la page Teams ne répond pas (rechargez-la)" });
+        waiting.get(n)({ ok: false, error: silentPage() });
         waiting.delete(n);
       }
     }, ASK_TIMEOUT_MS[kind]);
@@ -419,14 +441,14 @@
     setTimeout(function () {
       if (sending.get(n) === entry && !entry.started) {
         sending.delete(n);
-        reply({ result: "retry", reason: "la page Teams ne répond pas (rechargez-la)" });
+        reply({ result: "retry", reason: silentPage() });
       }
     }, SEND_START_MS);
     // elle l'a prise mais ne dit rien : peut-être parti, on ne réessaie pas
     setTimeout(function () {
       if (sending.get(n) === entry) {
         sending.delete(n);
-        reply({ result: "uncertain", reason: "Teams n'a pas répondu à temps" });
+        reply({ result: "uncertain", reason: either("Teams n'a pas répondu à temps", "Teams didn’t answer in time") });
       }
     }, SEND_TIMEOUT_MS);
   }
@@ -461,7 +483,7 @@
     if (msg.kind === "send") {
       const item = draft(msg.item);
       if (!item) {
-        reply({ result: "retry", reason: "demande illisible" });
+        reply({ result: "retry", reason: either("demande illisible", "unreadable request") });
         return false;
       }
       item.selfName = str(msg.item.selfName, 120);
@@ -470,6 +492,14 @@
     }
     return false;
   });
+
+  try {
+    chrome.storage.onChanged.addListener(function (changes) {
+      if (changes.language) learnLanguage(changes.language.newValue);
+    });
+    chrome.storage.local.get(["language"]).then(function (got) { learnLanguage(got.language); })
+      .catch(function () { /* celle du navigateur */ });
+  } catch (_) { /* l'extension a été rechargée : l'onglet est à recharger aussi */ }
 
   // une page qui s'ouvre demande tout de suite les brouillons qui l'attendent
   send({ kind: "pendingDrafts" }).then(function (answer) {

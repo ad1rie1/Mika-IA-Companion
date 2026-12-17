@@ -544,3 +544,54 @@ test("un envoi qui cite un message (ADR 0305) porte sa citation jusqu'à l'ongle
   assert.ok(sent, "l'envoi a atteint l'onglet");
   assert.deepEqual(sent.item.quote, quote);
 });
+
+// ── ADR 0381 : la langue de Mika ────────────────────────────────────────────
+
+test("Mika dit sa langue avec sa boîte d'envoi : le service la retient, et la parle aussitôt", async () => {
+  const s = service({ reply: (method, url) => (method === "GET" && url.endsWith("/api/teams/outbox")
+    ? { status: 200, data: { ok: true, items: [], language: "en" } } : null) });
+  assert.deepEqual(await s.send({ kind: "test" }, PAGE), { ok: true, text: "Mika answers and accepts the key." });
+  assert.equal(s.store.language, "en");
+  assert.equal((await s.send({ kind: "save", settings: { key: "rien" } }, PAGE)).error,
+    "a Teams key starts with mtk_ (in Mika’s web chat: Settings › Teams)");
+  // en direct, la même ; un serveur d'avant ne dit rien, et rien ne change
+  await s.settle();
+  const ws = s.sockets[0];
+  ws.onopen();
+  ws.onmessage({ data: JSON.stringify({ type: "outbox", items: [] }) });
+  await s.settle();
+  assert.equal(s.store.language, "en");
+  ws.onmessage({ data: JSON.stringify({ type: "outbox", items: [], language: "fr" }) });
+  await s.settle();
+  assert.equal(s.store.language, "fr");
+  assert.match((await s.send({ kind: "save", settings: { key: "rien" } }, PAGE)).error, /^une clé Teams commence/);
+});
+
+test("une raison d'échec part chez Mika dans sa langue", async () => {
+  const item = { id: "t0123456789ad", conversation: CONV, title: "Projet", kind: "group", mode: "send", status: "queued",
+    text: "test", created_at: 1, expires_at: 0 };
+  const s = service({ settings: { exclude: "Projet" }, reply: (method, url) =>
+    (method === "GET" ? { status: 200, data: { items: [item], language: "en" } }
+      : url.includes("/api/teams/outbox/") ? { status: 200, data: {} } : null) });
+  await s.send({ kind: "flush" }, PAGE);
+  const ack = await until(() => s.fetched.find((f) => f.method === "POST" && f.url.endsWith("/outbox/" + item.id)));
+  assert.deepEqual(ack.body, { result: "failed", reason: "conversation excluded in the Teams extension" });
+});
+
+test("une pièce jointe se dit dans la langue de Mika, et changer de langue ne fait pas repartir son message", async () => {
+  const s = service({ reply: (method) => (method === "GET" ? { status: 200, data: { items: [], language: "en" } } : null) });
+  await s.send({ kind: "test" }, PAGE);
+  const at = Date.now() + 1000;
+  const file = { ...message("1800000000901", at, "[pièce jointe : rapport final.pdf]"), type: "RichText/Media_GenericFile" };
+  // tapé à la main : le texte de quelqu'un, jamais traduit
+  const typed = message("1800000000902", at + 1, "[pièce jointe : rapport final.pdf]");
+  await s.send({ kind: "captured", self: SELF, conversations: [{ id: CONV, title: "Projet", threadType: "chat" }],
+    messages: [file, typed] }, TAB);
+  const [post] = await inboxPosts(s, 1);
+  assert.deepEqual(post.body.messages.map((m) => m.text), ["[attachment: rapport final.pdf]", typed.text]);
+  s.sockets[0].onmessage({ data: JSON.stringify({ type: "outbox", items: [], language: "fr" }) });
+  await s.settle();
+  await s.send({ kind: "captured", self: SELF, conversations: [], messages: [file, typed] }, TAB);
+  await new Promise((r) => setTimeout(r, 700));
+  assert.equal((await inboxPosts(s, 1)).length, 1, "rien n'est reparti");
+});

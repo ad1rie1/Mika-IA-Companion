@@ -1,24 +1,58 @@
 /* La page de réglages (aussi la fenêtre du bouton de l'extension). Tout passe par le service d'arrière-plan ;
    les textes captés ou écrits par Mika ne sont jamais insérés comme HTML. La clé n'est jamais relue. */
-/* global MikaTeamsSignals */
+/* global MikaTeamsLanguage, MikaTeamsSignals */
 "use strict";
 
+const L = MikaTeamsLanguage;
+const either = L.either;
 const $ = (id) => document.getElementById(id);
-const REASONS = {
-  "ancien": "trop anciens (plus de 24 h)",
-  "avant l'activation": "antérieurs à l'activation",
-  "exclue": "conversations exclues",
-  "en pause": "écrits pendant une pause",
-  "système": "notifications de Teams",
-  "sans conversation": "sans conversation connue",
-  "identifiant illisible": "à l'identifiant illisible",
-  "file pleine": "file pleine",
-  "refusé par Mika": "refusés par Mika",
-  "trop gros": "trop gros pour Mika",
-  "erreur de Mika": "écartés après des erreurs répétées de Mika",
-};
-const RESULTS = { placed: "brouillon placé", sent: "envoyé", failed: "échec", uncertain: "issue incertaine",
-  dropped: "issue non transmise" };
+
+/** La page dans cette langue : ses textes fixes sont déjà là dans les deux (`options.css` montre les siens). */
+function speak(code) {
+  L.set(code);
+  document.documentElement.lang = L.get();
+  $("exclude").placeholder = either("RH\nMédecin\nDr Martin", "HR\nDoctor\nDr Martin");
+  $("rearm").title = either("Oublie ce qui attend et ne lui envoie que ce qui arrivera désormais",
+    "Forgets what is waiting and only sends her what comes in from now on");
+}
+
+// celle du navigateur d'abord, puis celle que Mika a dite, si elle l'a dite (ADR 0381)
+speak(L.get());
+chrome.storage.local.get(["language"]).then((got) => { if (got.language) speak(got.language); })
+  .catch(() => { /* celle du navigateur */ });
+chrome.storage.onChanged.addListener((changes) => {
+  if (changes.language && changes.language.newValue) speak(changes.language.newValue);
+});
+
+/** Pourquoi des messages ont été écartés : les codes du service (`lib/signals.js`, `background.js`), en mots. */
+function droppedWords(reason) {
+  switch (reason) {
+    case "ancien": return either("trop anciens (plus de 24 h)", "too old (over 24 h)");
+    case "avant l'activation": return either("antérieurs à l'activation", "from before activation");
+    case "exclue": return either("conversations exclues", "from excluded conversations");
+    case "en pause": return either("écrits pendant une pause", "written during a pause");
+    case "système": return either("notifications de Teams", "Teams notifications");
+    case "sans conversation": return either("sans conversation connue", "with no known conversation");
+    case "identifiant illisible": return either("à l'identifiant illisible", "with an unreadable identifier");
+    case "file pleine": return either("file pleine", "queue full");
+    case "refusé par Mika": return either("refusés par Mika", "refused by Mika");
+    case "trop gros": return either("trop gros pour Mika", "too large for Mika");
+    case "erreur de Mika":
+      return either("écartés après des erreurs répétées de Mika", "left out after repeated errors from Mika");
+    default: return reason;
+  }
+}
+
+function resultWords(result) {
+  switch (result) {
+    case "placed": return either("brouillon placé", "draft placed");
+    case "sent": return either("envoyé", "sent");
+    case "failed": return either("échec", "failed");
+    case "uncertain": return either("issue incertaine", "outcome uncertain");
+    case "dropped": return either("issue non transmise", "outcome not passed on");
+    default: return result;
+  }
+}
 
 let loaded = false;
 /** L'adresse que le service a enregistrée (son origine), pour savoir si le champ en dit une autre. */
@@ -29,15 +63,15 @@ function ask(kind, extra) {
 }
 
 function when(ms) {
-  if (!ms) return "jamais";
+  if (!ms) return either("jamais", "never");
   const d = new Date(ms);
   const sameDay = new Date().toDateString() === d.toDateString();
-  return sameDay ? d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+  return sameDay ? d.toLocaleTimeString(L.locale(), { hour: "2-digit", minute: "2-digit" })
+    : d.toLocaleString(L.locale(), { dateStyle: "short", timeStyle: "short" });
 }
 
 function yes(v) {
-  return v ? "oui" : "non";
+  return v ? either("oui", "yes") : either("non", "no");
 }
 
 /** Le modèle d'envoi par le worker de Teams (ADR 0301) : capté quand, pour quelles conversations. */
@@ -45,41 +79,52 @@ function sendTemplateText(at) {
   const t = at || {};
   const latest = Math.max(Number(t.bilateral) || 0, Number(t.group) || 0);
   if (!latest) {
-    return "pas encore : envoie une fois un message à la main dans Teams (le modèle d'envoi se capte alors)";
+    return either("pas encore : envoie une fois un message à la main dans Teams (le modèle d'envoi se capte alors)",
+      "not yet: send one message by hand in Teams (the send template is captured then)");
   }
-  const kinds = [t.bilateral ? "tête-à-tête" : "", t.group ? "groupes" : ""].filter(Boolean).join(" et ");
-  return "possible pour les tête-à-tête et les groupes (modèle capté le " + when(latest) + " sur des " + kinds
-    + ") ; canaux et réunions par la zone de saisie";
+  const kinds = [t.bilateral ? either("tête-à-tête", "one-to-ones") : "", t.group ? either("groupes", "groups") : ""]
+    .filter(Boolean).join(either(" et ", " and "));
+  return either("possible pour les tête-à-tête et les groupes (modèle capté le " + when(latest) + " sur des " + kinds
+    + ") ; canaux et réunions par la zone de saisie", "possible for one-to-ones and groups (template captured "
+    + when(latest) + " from " + kinds + "); channels and meetings through the compose box");
 }
 
 function fillStats(status) {
   const st = status.stats;
   const out = status.outbox.stats;
   const dropped = Object.entries(st.dropped || {}).filter(([, n]) => n > 0)
-    .map(([reason, n]) => n + " " + (REASONS[reason] || reason)).join(", ");
+    .map(([reason, n]) => n + " " + droppedWords(reason)).join(", ");
+  const pictures = (p) => (p ? p.sent + either(" (écartées : ", " (left out: ") + p.skipped
+    + either(", échecs : ", ", failed: ") + p.failed + ")" : "0");
   const rows = [
-    ["En attente d'envoi", String(status.queue) + (status.held ? " (dont " + status.held
-      + " retenu(s) le temps d'apprendre le nom de leur conversation)" : "")],
-    ["Transmis à Mika", st.delivered + " message(s), dont " + (st.own || 0) + " de toi, en " + (st.posts || 0) + " envoi(s)"],
-    ["Dernier envoi", when(status.lastOkAt)],
-    ["Dernière relève", when(status.lastPollAt)],
-    ["Écrit par Mika", out.placed + " brouillon(s) placé(s), " + out.sent + " message(s) envoyé(s), "
-      + out.failed + " échec(s)" + (out.uncertain ? ", " + out.uncertain + " issue(s) incertaine(s)" : "")],
-    ["Captés", st.received + " (en direct : " + (st.bySource.worker || 0) + ", réseau : " + (st.bySource.network || 0)
-      + ", base locale : " + (st.bySource.idb || 0) + ")"],
-    ["Connexion en direct", liveText(status.live)],
-    ["Envoi sans ouvrir la conversation", sendTemplateText(status.sendTemplates)],
-    ["Images envoyées à Mika", st.images ? st.images.sent + " (écartées : " + st.images.skipped + ", échecs : "
-      + st.images.failed + ")" : "0"],
-    ["Photos de profil envoyées à Mika", st.photos ? st.photos.sent + " (écartées : " + st.photos.skipped
-      + ", échecs : " + st.photos.failed + ")" : "0"],
-    ["Écartés", dropped || "aucun"],
-    ["Conversations connues", String(status.conversations)],
-    ["Ton identité Teams", status.selfFound ? (status.selfNameFound ? "connue, avec ton nom" : "connue, nom pas encore vu")
-      : "pas encore trouvée"],
-    ["Actif depuis", when(status.armedAt)],
+    [either("En attente d'envoi", "Waiting to be sent"), String(status.queue) + (status.held
+      ? either(" (dont " + status.held + " retenu(s) le temps d'apprendre le nom de leur conversation)",
+        " (" + status.held + " held until the name of their conversation is known)") : "")],
+    [either("Transmis à Mika", "Passed on to Mika"), either(st.delivered + " message(s), dont " + (st.own || 0)
+      + " de toi, en " + (st.posts || 0) + " envoi(s)", st.delivered + " message(s), " + (st.own || 0)
+      + " of them yours, in " + (st.posts || 0) + " batch(es)")],
+    [either("Dernier envoi", "Last sent"), when(status.lastOkAt)],
+    [either("Dernière relève", "Last check"), when(status.lastPollAt)],
+    [either("Écrit par Mika", "Written by Mika"), either(out.placed + " brouillon(s) placé(s), " + out.sent
+      + " message(s) envoyé(s), " + out.failed + " échec(s)" + (out.uncertain ? ", " + out.uncertain
+        + " issue(s) incertaine(s)" : ""), out.placed + " draft(s) placed, " + out.sent + " message(s) sent, "
+      + out.failed + " failed" + (out.uncertain ? ", " + out.uncertain + " uncertain" : ""))],
+    [either("Captés", "Captured"), st.received + either(" (en direct : ", " (live: ") + (st.bySource.worker || 0)
+      + either(", réseau : ", ", network: ") + (st.bySource.network || 0) + either(", base locale : ", ", local database: ")
+      + (st.bySource.idb || 0) + ")"],
+    [either("Connexion en direct", "Live connection"), liveText(status.live)],
+    [either("Envoi sans ouvrir la conversation", "Sending without opening the conversation"),
+      sendTemplateText(status.sendTemplates)],
+    [either("Images envoyées à Mika", "Images sent to Mika"), pictures(st.images)],
+    [either("Photos de profil envoyées à Mika", "Profile photos sent to Mika"), pictures(st.photos)],
+    [either("Écartés", "Left out"), dropped || either("aucun", "none")],
+    [either("Conversations connues", "Known conversations"), String(status.conversations)],
+    [either("Ton identité Teams", "Your Teams identity"), !status.selfFound ? either("pas encore trouvée", "not found yet")
+      : status.selfNameFound ? either("connue, avec ton nom", "known, with your name")
+        : either("connue, nom pas encore vu", "known, name not seen yet")],
+    [either("Actif depuis", "Active since"), when(status.armedAt)],
   ];
-  if (status.retryAt > Date.now()) rows.splice(1, 0, ["Prochain essai", when(status.retryAt)]);
+  if (status.retryAt > Date.now()) rows.splice(1, 0, [either("Prochain essai", "Next try"), when(status.retryAt)]);
   const dl = $("stats");
   dl.replaceChildren();
   for (const [k, v] of rows) {
@@ -91,20 +136,24 @@ function fillStats(status) {
   }
 }
 
+function aConversation() {
+  return either("une conversation", "a conversation");
+}
+
 function fillWaiting(list) {
   const ul = $("waiting");
   ul.replaceChildren();
   for (const item of list) {
     const li = document.createElement("li");
     const text = document.createElement("span");
-    const what = item.mode === "send" ? "À envoyer dans " : "Brouillon pour ";
-    let line = what + (item.title || "une conversation");
-    if (item.expires_at) line += " — jusqu'à " + when(item.expires_at);
+    const what = item.mode === "send" ? either("À envoyer dans ", "To send in ") : either("Brouillon pour ", "Draft for ");
+    let line = what + (item.title || aConversation());
+    if (item.expires_at) line += either(" — jusqu'à ", " — until ") + when(item.expires_at);
     if (item.lastReason) line += " (" + item.lastReason + ")";
     text.textContent = line;
     const open = document.createElement("button");
     open.className = "small";
-    open.textContent = "Ouvrir dans Teams";
+    open.textContent = either("Ouvrir dans Teams", "Open in Teams");
     open.addEventListener("click", () => ask("openDraft", { id: item.id }));
     li.append(text, open);
     ul.append(li);
@@ -120,8 +169,8 @@ function fillLog(entries) {
     const time = document.createElement("time");
     time.textContent = when(entry.at);
     const head = document.createElement("strong");
-    head.textContent = (RESULTS[entry.result] || entry.result) + (entry.reason ? " : " + entry.reason : "")
-      + " — " + (entry.title || "une conversation");
+    head.textContent = resultWords(entry.result) + (entry.reason ? either(" : ", ": ") + entry.reason : "")
+      + " — " + (entry.title || aConversation());
     li.append(time, head);
     if (entry.text) li.append(document.createElement("br"), document.createTextNode(entry.text));
     log.append(li);
@@ -132,9 +181,11 @@ function fillLog(entries) {
 function liveText(lv) {
   if (!lv) return "—";
   if (lv.connected) {
-    return "ouverte depuis " + when(lv.since) + (lv.lastPushAt ? ", dernière poussée " + when(lv.lastPushAt) : "");
+    return either("ouverte depuis ", "open since ") + when(lv.since)
+      + (lv.lastPushAt ? either(", dernière poussée ", ", last push ") + when(lv.lastPushAt) : "");
   }
-  return "fermée" + (lv.lastError ? " (" + lv.lastError + ")" : " — elle s'ouvre quand un onglet Teams l'est");
+  return either("fermée", "closed") + (lv.lastError ? " (" + lv.lastError + ")"
+    : either(" — elle s'ouvre quand un onglet Teams l'est", " — it opens when a Teams tab is open"));
 }
 
 /** Un chargement sans nouvelles depuis 3 min : l'onglet a été fermé ou rechargé en route (le service le tient
@@ -145,15 +196,21 @@ function stale(h) {
 
 function historyText(h) {
   if (!h) return "";
-  const counts = h.sent + " envoyé(s) : " + h.accepted + " nouveau(x), " + h.known + " déjà connu(s), " + h.twins
-    + " doublon(s) écarté(s)" + (h.dropped ? ", " + h.dropped + " laissé(s) de côté" : "");
+  const counts = either(h.sent + " envoyé(s) : " + h.accepted + " nouveau(x), " + h.known + " déjà connu(s), " + h.twins
+    + " doublon(s) écarté(s)" + (h.dropped ? ", " + h.dropped + " laissé(s) de côté" : ""),
+  h.sent + " sent: " + h.accepted + " new, " + h.known + " already known, " + h.twins + " duplicate(s) left out"
+    + (h.dropped ? ", " + h.dropped + " set aside" : ""));
   if (h.state === "running" && stale(h)) {
-    return "Interrompu (plus de nouvelles depuis " + when(h.lastAt || h.startedAt) + ") — " + counts
-      + ". Relance-le : ce qui est déjà chez Mika n'est pas rangé deux fois.";
+    const since = when(h.lastAt || h.startedAt);
+    return either("Interrompu (plus de nouvelles depuis " + since + ") — " + counts
+      + ". Relance-le : ce qui est déjà chez Mika n'est pas rangé deux fois.", "Interrupted (no news since " + since
+      + ") — " + counts + ". Start it again: what Mika already has isn’t filed twice.");
   }
-  if (h.state === "running") return "En cours : " + h.done + " / " + (h.total || "?") + " conversation(s) — " + counts;
-  if (h.state === "done") return "Fini " + when(h.finishedAt) + " — " + counts;
-  return "Arrêté" + (h.error ? " : " + h.error : "") + " — " + counts;
+  if (h.state === "running") {
+    return either("En cours : ", "Running: ") + h.done + " / " + (h.total || "?") + " conversation(s) — " + counts;
+  }
+  if (h.state === "done") return either("Fini ", "Finished ") + when(h.finishedAt) + " — " + counts;
+  return either("Arrêté", "Stopped") + (h.error ? either(" : ", ": ") + h.error : "") + " — " + counts;
 }
 
 function fill(status) {
@@ -165,15 +222,16 @@ function fill(status) {
     loaded = true;
   }
   $("paused").checked = s.paused;
-  $("key").placeholder = status.keySet ? "définie — laisser vide pour la garder" : "aucune";
+  $("key").placeholder = status.keySet
+    ? either("définie — laisser vide pour la garder", "set — leave empty to keep it") : either("aucune", "none");
 
   const pill = $("pill");
-  let label = "actif";
+  let label = either("actif", "active");
   let tone = "ok";
-  if (s.paused) { label = "en pause"; tone = "warn"; }
-  else if (!status.keySet) { label = "clé manquante"; tone = "warn"; }
-  else if (status.authFailed) { label = "clé refusée"; tone = "bad"; }
-  else if (status.lastError) { label = "en difficulté"; tone = "bad"; }
+  if (s.paused) { label = either("en pause", "paused"); tone = "warn"; }
+  else if (!status.keySet) { label = either("clé manquante", "key missing"); tone = "warn"; }
+  else if (status.authFailed) { label = either("clé refusée", "key refused"); tone = "bad"; }
+  else if (status.lastError) { label = either("en difficulté", "in trouble"); tone = "bad"; }
   pill.textContent = label;
   pill.className = "pill " + tone;
 
@@ -194,7 +252,7 @@ function fill(status) {
 
 /** Ce que le service attend de la page pour recharger les onglets Teams après lui (`background.js`). */
 const RELOAD_TABS_KEY = "reloadTeamsTabs";
-/** La réponse d'un service plus ancien que cette page : il ne connaît pas la demande. */
+/** La réponse d'un service plus ancien que cette page : il ne connaît pas la demande (un code, jamais montré). */
 const OUTDATED = "demande inconnue";
 
 /**
@@ -209,20 +267,23 @@ async function checkVersion() {
     onDisk = String((await r.json()).version || loaded);
   } catch (_) { /* rien à comparer */ }
   if (onDisk !== loaded) {
-    showStale("La version " + onDisk + " de l'extension est sur le disque, mais Chrome fait encore tourner la "
-      + loaded + " : certains boutons ne marcheront pas.");
+    showStale(either("La version " + onDisk + " de l'extension est sur le disque, mais Chrome fait encore tourner la "
+      + loaded + " : certains boutons ne marcheront pas.", "Version " + onDisk + " of the extension is on disk, but Chrome "
+      + "is still running " + loaded + ": some buttons won’t work."));
   }
 }
 
 function showStale(why) {
-  $("staleText").textContent = why + " Recharge-la : l'onglet Teams sera rechargé avec elle.";
+  $("staleText").textContent = why + either(" Recharge-la : l'onglet Teams sera rechargé avec elle.",
+    " Reload it: the Teams tab will be reloaded with it.");
   $("stale").hidden = false;
 }
 
 /** Le service n'a pas reconnu la demande : il est plus ancien que cette page. */
 function outdated(result) {
   if (!result || result.error !== OUTDATED) return false;
-  showStale("Le service de l'extension est plus ancien que cette page.");
+  showStale(either("Le service de l'extension est plus ancien que cette page.",
+    "The extension’s service is older than this page."));
   return true;
 }
 
@@ -230,7 +291,7 @@ async function refresh() {
   try {
     fill(await ask("status"));
   } catch (e) {
-    $("pill").textContent = "service arrêté";
+    $("pill").textContent = either("service arrêté", "service stopped");
   }
 }
 
@@ -255,7 +316,7 @@ async function save() {
   // en http seulement sur cette machine ; ailleurs, https (la même règle que le service d'arrière-plan)
   const address = MikaTeamsSignals.serverAddress(base);
   if (address.error) {
-    say("Adresse refusée : " + address.error + ".", false);
+    say(either("Adresse refusée : ", "Address refused: ") + address.error + ".", false);
     return false;
   }
   // Le réglage part au service d'abord, sans attendre : la fenêtre du bouton se ferme parfois quand Chrome affiche sa
@@ -276,18 +337,22 @@ async function save() {
   try {
     result = await saving;
   } catch (e) {
-    result = { error: "le service de l'extension ne répond pas — la recharger dans chrome://extensions" };
+    result = { error: either("le service de l'extension ne répond pas — la recharger dans chrome://extensions",
+      "the extension’s service isn’t answering — reload it in chrome://extensions") };
   }
   if (!(result && result.settings)) {
-    say("Refusé : " + ((result && result.error) || "réglage illisible"), false);
+    say(either("Refusé : ", "Refused: ") + ((result && result.error) || either("réglage illisible", "unreadable setting")),
+      false);
     return false;
   }
   $("key").value = "";
   loaded = false;
   fill(result);
-  if (granted) say("Enregistré.", true);
-  else say("Enregistré, mais Chrome n'a pas donné l'accès à " + address.origin + why
-    + " : sans lui, l'extension ne peut pas joindre Mika. « Enregistrer » à nouveau, puis « Autoriser ».", false);
+  if (granted) say(either("Enregistré.", "Saved."), true);
+  else say(either("Enregistré, mais Chrome n'a pas donné l'accès à " + address.origin + why
+    + " : sans lui, l'extension ne peut pas joindre Mika. « Enregistrer » à nouveau, puis « Autoriser ».",
+  "Saved, but Chrome hasn’t given access to " + address.origin + why
+    + ": without it, the extension can’t reach Mika. “Save” again, then “Allow”."), false);
   return true;
 }
 
@@ -309,7 +374,8 @@ $("test").addEventListener("click", async () => {
   try {
     result = await ask("test");
   } catch (e) {
-    result = { ok: false, text: "Le service de l'extension ne répond pas : la recharger dans chrome://extensions." };
+    result = { ok: false, text: either("Le service de l'extension ne répond pas : la recharger dans chrome://extensions.",
+      "The extension’s service isn’t answering: reload it in chrome://extensions.") };
   }
   say(result.text, result.ok);
 });
@@ -321,8 +387,11 @@ $("history").addEventListener("click", async () => {
     result = await ask("history");
   } catch (_) { /* le service dort ou a été rechargé */ }
   if (!result || !result.ok) {
-    out.textContent = outdated(result) ? "Le service de l'extension n'a pas encore cette fonction : recharge-la (en haut)."
-      : (result && result.error) || "Le service de l'extension ne répond pas.";
+    out.textContent = outdated(result) ? either(
+      "Le service de l'extension n'a pas encore cette fonction : recharge-la (en haut).",
+      "The extension’s service doesn’t have this feature yet: reload it (at the top).")
+      : (result && result.error)
+        || either("Le service de l'extension ne répond pas.", "The extension’s service isn’t answering.");
     out.className = "note bad-text";
     return;
   }
@@ -352,9 +421,15 @@ $("clearLog").addEventListener("click", async () => {
 function workerSendText(c) {
   const at = c.workerTemplates || {};
   const latest = Math.max(Number(at.bilateral) || 0, Number(at.group) || 0);
-  if (c.workerSendPossible) return "oui (modèle capté le " + when(latest) + ")";
-  if (!latest) return "non (aucun modèle : envoie une fois un message à la main dans Teams)";
-  return "non (modèle capté le " + when(latest) + ", mais le worker de Teams n'a encore rien reçu dans cet onglet)";
+  if (c.workerSendPossible) {
+    return either("oui (modèle capté le ", "yes (template captured ") + when(latest) + ")";
+  }
+  if (!latest) {
+    return either("non (aucun modèle : envoie une fois un message à la main dans Teams)",
+      "no (no template: send one message by hand in Teams)");
+  }
+  return either("non (modèle capté le " + when(latest) + ", mais le worker de Teams n'a encore rien reçu dans cet onglet)",
+    "no (template captured " + when(latest) + ", but the Teams worker hasn’t received anything in this tab yet)");
 }
 
 $("diagnose").addEventListener("click", async () => {
@@ -363,69 +438,97 @@ $("diagnose").addEventListener("click", async () => {
   out.textContent = "…";
   const result = await ask("diagnose");
   if (!result || !result.ok) {
-    out.textContent = (result && result.error) || "Pas de réponse.";
+    out.textContent = (!outdated(result) && result && result.error) || either("Pas de réponse.", "No answer.");
     return;
   }
   const r = result.report;
   const c = r.compose || {};
+  const w = r.worker;
+  const n = r.network;
   const lines = [
-    "Onglet : " + (result.tab || r.url),
-    "Ouvert depuis : " + when(r.startedAt),
-    "Identité trouvée (pour reconnaître tes messages) : " + yes(r.selfFound),
+    either("Onglet : ", "Tab: ") + (result.tab || r.url),
+    either("Ouvert depuis : ", "Open since: ") + when(r.startedAt),
+    either("Identité trouvée (pour reconnaître tes messages) : ", "Identity found (to recognise your messages): ")
+      + yes(r.selfFound),
     "",
-    "Réseau : " + r.network.responses + " réponse(s) lue(s), " + r.network.frames + " trame(s), "
-      + r.network.messages + " message(s), " + r.network.errors + " erreur(s)",
-    "Worker de Teams : " + (r.worker ? (r.worker.hooked ? "écouté" : "pas vu (onglet ouvert avant l'extension ?)")
-      + ", " + r.worker.received + " réponse(s), " + r.worker.kept + " avec des messages, " + r.worker.messages
-      + " message(s), " + r.worker.errors + " erreur(s)" : "—"),
-    "Commandes de la page au worker : " + (r.worker ? (r.worker.commands || 0) + " vue(s), " + (r.worker.templates || 0)
-      + " envoi(s) de la page lu(s) comme modèle" + (r.worker.templateRefused ? ", " + r.worker.templateRefused
-        + " écarté(s)" + (r.worker.templateIssue ? " (le dernier : " + r.worker.templateIssue + ")" : "") : "") : "—"),
+    either("Réseau : " + n.responses + " réponse(s) lue(s), " + n.frames + " trame(s), " + n.messages + " message(s), "
+      + n.errors + " erreur(s)", "Network: " + n.responses + " response(s) read, " + n.frames + " frame(s), " + n.messages
+      + " message(s), " + n.errors + " error(s)"),
+    either("Worker de Teams : ", "Teams worker: ") + (w ? (w.hooked ? either("écouté", "listened to")
+      : either("pas vu (onglet ouvert avant l'extension ?)", "not seen (tab opened before the extension?)"))
+      + either(", " + w.received + " réponse(s), " + w.kept + " avec des messages, " + w.messages + " message(s), "
+        + w.errors + " erreur(s)", ", " + w.received + " response(s), " + w.kept + " with messages, " + w.messages
+        + " message(s), " + w.errors + " error(s)") : "—"),
+    either("Commandes de la page au worker : ", "Commands from the page to the worker: ") + (w
+      ? either((w.commands || 0) + " vue(s), " + (w.templates || 0) + " envoi(s) de la page lu(s) comme modèle",
+        (w.commands || 0) + " seen, " + (w.templates || 0) + " send(s) from the page read as a template")
+        + (w.templateRefused ? ", " + w.templateRefused + either(" écarté(s)", " left out")
+          + (w.templateIssue ? either(" (le dernier : ", " (the last one: ") + w.templateIssue + ")" : "") : "") : "—"),
     // la forme de la dernière commande écartée (chemins et types, jamais une valeur) : à joindre à un signalement
-    ...(r.worker && r.worker.templateShape ? ["Forme de la commande écartée : " + r.worker.templateShape] : []),
-    "Base locale : " + (r.idb.available ? r.idb.syncs + " synchro(s), la dernière en " + r.idb.lastSyncMs + " ms, "
-      + r.idb.conversations + " conversation(s) suivie(s), " + r.idb.read + " relue(s) ciblées, " + r.idb.messages
-      + " message(s), " + r.idb.errors + " erreur(s)" : "indisponible dans ce navigateur"),
+    ...(w && w.templateShape ? [either("Forme de la commande écartée : ", "Shape of the command left out: ")
+      + w.templateShape] : []),
+    either("Base locale : ", "Local database: ") + (r.idb.available ? either(r.idb.syncs + " synchro(s), la dernière en "
+      + r.idb.lastSyncMs + " ms, " + r.idb.conversations + " conversation(s) suivie(s), " + r.idb.read
+      + " relue(s) ciblées, " + r.idb.messages + " message(s), " + r.idb.errors + " erreur(s)", r.idb.syncs
+      + " sync(s), the last in " + r.idb.lastSyncMs + " ms, " + r.idb.conversations + " conversation(s) followed, "
+      + r.idb.read + " targeted reread(s), " + r.idb.messages + " message(s), " + r.idb.errors + " error(s)")
+      : either("indisponible dans ce navigateur", "not available in this browser")),
   ];
   if (r.images) {
-    lines.push("Images : " + r.images.downloaded + " téléchargée(s), " + r.images.sent + " envoyée(s), "
-      + r.images.skipped + " écartée(s), " + r.images.failed + " échec(s)");
+    const p = r.images;
+    lines.push(either("Images : " + p.downloaded + " téléchargée(s), " + p.sent + " envoyée(s), " + p.skipped
+      + " écartée(s), " + p.failed + " échec(s)", "Images: " + p.downloaded + " downloaded, " + p.sent + " sent, "
+      + p.skipped + " left out, " + p.failed + " failed"));
   }
   if (r.photos) {
-    lines.push("Photos de profil : " + r.photos.asked + " demandée(s), " + r.photos.downloaded + " téléchargée(s), "
-      + r.photos.sent + " envoyée(s), " + r.photos.skipped + " écartée(s), " + r.photos.failed + " échec(s)"
-      + (r.photos.noAvatarSeen ? " — aucun avatar encore affiché dans l'onglet (" + r.photos.noAvatarSeen + " fois)" : ""));
+    const p = r.photos;
+    lines.push(either("Photos de profil : " + p.asked + " demandée(s), " + p.downloaded + " téléchargée(s), " + p.sent
+      + " envoyée(s), " + p.skipped + " écartée(s), " + p.failed + " échec(s)", "Profile photos: " + p.asked
+      + " asked for, " + p.downloaded + " downloaded, " + p.sent + " sent, " + p.skipped + " left out, " + p.failed
+      + " failed") + (p.noAvatarSeen ? either(" — aucun avatar encore affiché dans l'onglet (" + p.noAvatarSeen
+        + " fois)", " — no avatar shown in the tab yet (" + p.noAvatarSeen + " times)") : ""));
   }
   if (r.history && (r.history.running || r.history.total)) {
-    lines.push("Historique dans cet onglet : " + (r.history.running ? "en cours, " : "") + r.history.done + " / "
-      + r.history.total + " conversation(s), " + r.history.messages + " message(s)"
-      + (r.history.error ? " — " + r.history.error : ""));
+    const h = r.history;
+    lines.push(either("Historique dans cet onglet : ", "History in this tab: ")
+      + (h.running ? either("en cours, ", "running, ") : "") + h.done + " / " + h.total + " conversation(s), " + h.messages
+      + " message(s)" + (h.error ? " — " + h.error : ""));
   }
-  lines.push("", "Conversations dont le nom est connu : " + r.conversationTitles,
-    "Profils de personnes lus dans Teams : " + (r.profiles || 0) + " (joints aux messages de ces personnes)",
-    "Messages passés à l'extension : " + r.sent);
+  lines.push("", either("Conversations dont le nom est connu : ", "Conversations with a known name: ")
+    + r.conversationTitles,
+  either("Profils de personnes lus dans Teams : " + (r.profiles || 0) + " (joints aux messages de ces personnes)",
+    "Profiles of people read in Teams: " + (r.profiles || 0) + " (attached to these people’s messages)"),
+  either("Messages passés à l'extension : ", "Messages passed to the extension: ") + r.sent);
   const rl = result.relayed;
   if (rl) {
     // ce qui sépare « passés à l'extension » de « Captés » : le trajet de l'onglet au service d'arrière-plan
-    lines.push("Transmis au service : " + rl.messages + " message(s) en " + rl.batches + " lot(s), " + rl.accepted
-      + " accepté(s), " + rl.lost + " perdu(s)"
-      + (rl.lastError ? " — dernière erreur (" + when(rl.lastErrorAt) + ") : " + rl.lastError
-        + (/invalidated|invalidé/i.test(rl.lastError) ? " → recharge l'onglet Teams" : "") : ""));
+    lines.push(either("Transmis au service : " + rl.messages + " message(s) en " + rl.batches + " lot(s), " + rl.accepted
+      + " accepté(s), " + rl.lost + " perdu(s)", "Passed on to the service: " + rl.messages + " message(s) in "
+      + rl.batches + " batch(es), " + rl.accepted + " accepted, " + rl.lost + " lost")
+      + (rl.lastError ? either(" — dernière erreur (", " — last error (") + when(rl.lastErrorAt) + either(") : ", "): ")
+        + rl.lastError + (/invalidated|invalidé/i.test(rl.lastError)
+          ? either(" → recharge l'onglet Teams", " → reload the Teams tab") : "") : ""));
   }
   lines.push("",
-    "Zone de saisie trouvée : " + yes(c.editorFound),
-    "Conversation active connue : " + yes(c.activeConversationKnown),
-    "Envoi par le worker de Teams possible : " + workerSendText(c),
-    "Envoi par le service de chat possible : " + yes(c.chatSendPossible),
-    "Brouillons en attente dans cet onglet : " + (c.drafts || 0),
-    "Depuis l'ouverture : " + (c.placed || 0) + " brouillon(s) placé(s), " + (c.sentByWorker || 0)
+    either("Zone de saisie trouvée : ", "Compose box found: ") + yes(c.editorFound),
+    either("Conversation active connue : ", "Active conversation known: ") + yes(c.activeConversationKnown),
+    either("Envoi par le worker de Teams possible : ", "Sending through the Teams worker possible: ") + workerSendText(c),
+    either("Envoi par le service de chat possible : ", "Sending through the chat service possible: ")
+      + yes(c.chatSendPossible),
+    either("Brouillons en attente dans cet onglet : ", "Drafts waiting in this tab: ") + (c.drafts || 0),
+    either("Depuis l'ouverture : " + (c.placed || 0) + " brouillon(s) placé(s), " + (c.sentByWorker || 0)
       + " envoi(s) par le worker de Teams, " + (c.sentByService || 0) + " par le service de chat, "
       + (c.sentByComposeBox || 0) + " par la zone de saisie, " + (c.uncertain || 0) + " incertain(s), "
-      + (c.errors || 0) + " erreur(s)");
+      + (c.errors || 0) + " erreur(s)", "Since it was opened: " + (c.placed || 0) + " draft(s) placed, "
+      + (c.sentByWorker || 0) + " sent through the Teams worker, " + (c.sentByService || 0) + " through the chat service, "
+      + (c.sentByComposeBox || 0) + " through the compose box, " + (c.uncertain || 0) + " uncertain, " + (c.errors || 0)
+      + " error(s)"));
   if (c.workerRefused || c.workerSilent || c.workerLate) {
-    lines.push("Worker de Teams : " + (c.workerRefused || 0) + " envoi(s) refusé(s) (passés à la voie suivante), "
+    lines.push(either("Worker de Teams : " + (c.workerRefused || 0) + " envoi(s) refusé(s) (passés à la voie suivante), "
       + (c.workerSilent || 0) + " sans réponse à temps (issue incertaine), " + (c.workerLate || 0)
-      + " réponse(s) arrivée(s) trop tard");
+      + " réponse(s) arrivée(s) trop tard", "Teams worker: " + (c.workerRefused || 0)
+      + " send(s) refused (passed to the next route), " + (c.workerSilent || 0)
+      + " with no answer in time (outcome uncertain), " + (c.workerLate || 0) + " answer(s) that came too late"));
   }
   out.textContent = lines.join("\n");
 });

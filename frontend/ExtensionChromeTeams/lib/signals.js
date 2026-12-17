@@ -13,11 +13,14 @@
  */
 (function (root, factory) {
   const node = typeof module === "object" && module && module.exports && typeof require === "function";
-  const api = factory(node ? require("./text.js") : root.MikaTeamsText);
+  const api = factory(node ? require("./text.js") : root.MikaTeamsText,
+    node ? require("./language.js") : root.MikaTeamsLanguage);
   if (node) module.exports = api;
   else root.MikaTeamsSignals = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function (T) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (T, L) {
   "use strict";
+
+  const either = L.either;
 
   const LIMITS = {
     windowMs: 24 * 3600 * 1000, // au-delà, un message trouvé n'est plus « nouveau »
@@ -443,12 +446,15 @@
     try {
       url = new URL(String(raw || "").trim());
     } catch (_) {
-      return { error: "adresse illisible" };
+      return { error: either("adresse illisible", "unreadable address") };
     }
-    if (url.protocol !== "http:" && url.protocol !== "https:") return { error: "une adresse http:// ou https://" };
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      return { error: either("une adresse http:// ou https://", "it must be an http:// or https:// address") };
+    }
     const local = LOOPBACK.indexOf(url.hostname.toLowerCase()) >= 0;
     if (url.protocol === "http:" && !local) {
-      return { error: "hors de cette machine (127.0.0.1, localhost, [::1]), seulement une adresse https://" };
+      return { error: either("hors de cette machine (127.0.0.1, localhost, [::1]), seulement une adresse https://",
+        "anywhere but this machine (127.0.0.1, localhost, [::1]), only an https:// address") };
     }
     return { origin: url.origin, local: local };
   }

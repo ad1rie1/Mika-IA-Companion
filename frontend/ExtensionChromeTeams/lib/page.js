@@ -9,11 +9,14 @@
  */
 (function (root, factory) {
   const node = typeof module === "object" && module && module.exports && typeof require === "function";
-  const api = factory(node ? require("./text.js") : root.MikaTeamsText);
+  const api = factory(node ? require("./text.js") : root.MikaTeamsText,
+    node ? require("./language.js") : root.MikaTeamsLanguage);
   if (node) module.exports = api;
   else root.MikaTeamsPage = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function (T) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (T, L) {
   "use strict";
+
+  const either = L.either;
 
   const AUTH_HEADERS = ["authentication", "authorization", "x-skypetoken"];
   const CHAT_PATH = /\/v1\/users\/ME\/conversations/i;
@@ -536,38 +539,43 @@
    */
   function workerSendTemplate(command) {
     const refuse = function (reason) { return { template: null, reason: reason }; };
+    const quoted = function (keys) { return either(" (« " + keys + " »)", " (“" + keys + "”)"); };
+    const joined = function (k) {
+      return refuse(either("données jointes au message", "data attached to the message") + quoted(T.cut(k, 40)));
+    };
     if (!isObject(command) || command.operationName !== SEND_OPERATION || command.type !== "graphql") {
-      return refuse("pas une commande d'envoi");
+      return refuse(either("pas une commande d'envoi", "not a send command"));
     }
     const payload = command.payload;
     const v = isObject(payload) ? payload.variables : null;
     const m = isObject(v) ? v.message : null;
     if (!isObject(payload) || typeof payload.graphqlQuery !== "string"
       || payload.graphqlQuery.indexOf(SEND_OPERATION) < 0 || !isObject(v) || !isObject(m)) {
-      return refuse("forme de commande inattendue");
+      return refuse(either("forme de commande inattendue", "unexpected command shape"));
     }
-    if (v.action !== "Create") return refuse("pas la création d'un message");
+    if (v.action !== "Create") return refuse(either("pas la création d'un message", "not the creation of a message"));
     const conv = typeof v.convId === "string" ? v.convId : "";
-    if (!workerSendable(conv)) return refuse("ni un tête-à-tête ni un groupe");
+    if (!workerSendable(conv)) return refuse(either("ni un tête-à-tête ni un groupe", "neither a one-to-one nor a group"));
     if (typeof v.originalConvId === "string" && v.originalConvId && v.originalConvId !== conv) {
-      return refuse("conversation d'origine différente");
+      return refuse(either("conversation d'origine différente", "different original conversation"));
     }
     // toutes les clés en cause d'un coup : une seule de trop ne fait plus un aller-retour par clé
     const special = specialKeys(v, ["message", "offlineActionOptions"]).concat(specialKeys(m, ["computed"]),
       specialKeys(m.computed, ["mentions"]), specialKeys(v.offlineActionOptions, ["pendingUploadIds"]));
     if (special.length) {
-      return refuse("citation, transfert, pièce jointe ou retouche (« " + T.cut(special.join(", "), 160) + " »)");
+      return refuse(either("citation, transfert, pièce jointe ou retouche", "quote, forward, attachment or edit")
+        + quoted(T.cut(special.join(", "), 160)));
     }
     const off = v.offlineActionOptions;
     if (isObject(off) && Array.isArray(off.pendingUploadIds) && off.pendingUploadIds.length) {
-      return refuse("pièce jointe en cours d'envoi");
+      return refuse(either("pièce jointe en cours d'envoi", "attachment being uploaded"));
     }
     for (const k of Object.keys(m)) {
       const x = m[k];
       if (k === "computed") continue;
-      if (Array.isArray(x) && x.length) return refuse("données jointes au message (« " + T.cut(k, 40) + " »)");
+      if (Array.isArray(x) && x.length) return joined(k);
       if (typeof x === "string" && /^\s*[[{]/.test(x) && x.trim().length > 2 && k !== "content") {
-        return refuse("données jointes au message (« " + T.cut(k, 40) + " »)");
+        return joined(k);
       }
     }
     const content = typeof m.content === "string" ? m.content : "";
@@ -596,7 +604,7 @@
     } catch (_) {
       c = null;
     }
-    if (!isObject(c)) return refuse("commande illisible ou trop profonde");
+    if (!isObject(c)) return refuse(either("commande illisible ou trop profonde", "unreadable or too deeply nested command"));
     delete c.requestId;
     delete c.rendererId;
     delete c.windowId;
@@ -618,7 +626,7 @@
       if (typeof co.queueId === "string" && co.queueId.indexOf(SLOT.conversation) >= 0) {
         const at = co.queueId.lastIndexOf("_" + SLOT.conversation);
         if (at < 0 || at + SLOT.conversation.length + 1 !== co.queueId.length) {
-          return refuse("file d'attente inattendue");
+          return refuse(either("file d'attente inattendue", "unexpected queue"));
         }
         co.queueId = co.queueId.slice(0, at) + "_" + SLOT.conversation;
       }
@@ -626,10 +634,11 @@
     }
     const json = JSON.stringify(c);
     // le dernier regard : plus rien de ce message, ni de cette conversation ou d'une autre
-    if (json.length > TEMPLATE_MAX_CHARS) return refuse("modèle trop gros");
+    if (json.length > TEMPLATE_MAX_CHARS) return refuse(either("modèle trop gros", "template too large"));
     if (json.indexOf(conv) >= 0 || CHAT_ID_IN.test(json) || (client.length >= 10 && json.indexOf(client) >= 0)
       || (correlation.length >= 8 && json.indexOf(correlation) >= 0) || (text.length >= 8 && json.indexOf(text) >= 0)) {
-      return refuse("le modèle garderait une trace du message");
+      return refuse(either("le modèle garderait une trace du message",
+        "the template would keep a trace of the message"));
     }
     const shape = learnShape(content);
     return { template: { command: c, open: shape.open, close: shape.close, breaks: shape.breaks },

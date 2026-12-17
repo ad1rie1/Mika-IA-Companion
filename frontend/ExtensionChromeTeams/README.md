@@ -79,6 +79,20 @@ ne sert pas à la connecter.
 Dans ses réglages encore : la **pause** (rien ne part, rien ne s'écrit), les **conversations exclues**, « Repartir de
 maintenant », « Charger tout l'historique » et le « Diagnostic de l'onglet Teams ».
 
+## Sa langue
+
+Elle parle la langue de Mika, français ou anglais (`MIKA_LANGUAGE` sur le serveur, ADR 0381), pas celle du navigateur.
+Mika la dit avec sa boîte d'envoi (`language`) ; l'extension la retient et change aussitôt. Avant la première réponse,
+ou avec un serveur qui ne la dit pas encore, la langue du navigateur en tient lieu. La description que Chrome montre
+dans `chrome://extensions` suit toujours le navigateur.
+
+- **Un texte neuf s'écrit dans les deux langues** : `either("…", "…")` de `lib/language.js` dans le JavaScript, appelé
+  au moment de dire (jamais dans une constante lue au chargement) ; deux éléments `lang="fr"` et `lang="en"` côte à
+  côte dans `options.html` ; `_locales/` pour ce que Chrome montre lui-même.
+- **`content/relay.js` a sa propre copie** d'`either` : Chrome n'injecte qu'une fois un même fichier dans un cadre.
+- Les codes échangés entre ses scripts (« demande inconnue », les raisons d'écart) et les journaux techniques restent en
+  français.
+
 ## Ce qui part où
 
 - Le texte des messages va de l'onglet Teams au serveur de Mika (local par défaut). De là, quand elle les lit, il part
@@ -88,7 +102,7 @@ maintenant », « Charger tout l'historique » et le « Diagnostic de l'onglet T
   identifiants déjà vus et leur dernière version (24 heures), les profils des personnes et l'empreinte de ceux déjà
   partis, l'empreinte des photos parties et à demander (jamais leurs octets), ce que Mika veut écrire et les dernières
   issues (« Effacer » les retire), et le modèle d'envoi par le worker de Teams (une commande sans texte, sans
-  conversation, sans identifiant : ADR 0301). Ce modèle ne quitte jamais le navigateur.
+  conversation, sans identifiant : ADR 0301). Ce modèle ne quitte jamais le navigateur. La langue de Mika aussi.
 - L'authentification du service de chat de Teams ne quitte jamais l'onglet.
 - Une conversation exclue ne quitte jamais le navigateur, ni ses messages, ni son nom.
 
@@ -101,8 +115,8 @@ partent en ton nom. Vérifie ce que la charte informatique en dit.
 Tant qu'un onglet Teams est ouvert, l'extension tient une WebSocket sur `/api/teams/live` (ADR 0251). Elle s'y
 présente par un premier message de type `hello`, sa clé dans le champ `key` ; Mika lui pousse alors ces deux trames :
 
-- `{"type": "outbox", "items": […]}` — sa boîte d'envoi, aussitôt puis à chaque changement ; les éléments tels que
-  les rend `GET /api/teams/outbox` ;
+- `{"type": "outbox", "items": […], "language": "fr"}` — sa boîte d'envoi, aussitôt puis à chaque changement ; les
+  éléments tels que les rend `GET /api/teams/outbox`, et la langue de Mika (`fr` ou `en`) ;
 - `{"type": "ping"}` — un signe de vie, quand rien ne change.
 
 Les codes de fermeture, le relevé qui sert de filet et les issues rendues en HTTP : `docs/ecrire.md`.

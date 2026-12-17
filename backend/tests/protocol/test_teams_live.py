@@ -54,10 +54,11 @@ def test_the_outbox_comes_at_once_then_at_each_change_with_signs_of_life(world):
     assert client.post("/api/teams/inbox", json=batch(), headers=headers(key)).status_code == 202
     with client.websocket_connect(LIVE, headers={"Origin": EXTENSION}) as ws:
         ws.send_json({"type": "hello", "key": key})
-        assert ws.receive_json() == {"type": "outbox", "items": []}
+        assert ws.receive_json() == {"type": "outbox", "items": [], "language": "fr"}
         draft = queue(client, live, "Oui, 14 h me va.")
         pushed = ws.receive_json()
         assert pushed["type"] == "outbox" and [i["id"] for i in pushed["items"]] == [draft]
+        assert pushed["language"] == "fr"  # l'extension parle la langue de l'installation (ADR 0381)
         assert pushed["items"][0]["text"] == "Oui, 14 h me va." and pushed["items"][0]["status"] == "queued"
         # rien ne change : un signe de vie, pas la boîte redite
         assert ws.receive_json() == {"type": "ping"}
@@ -79,7 +80,7 @@ def test_the_outbox_leaves_as_soon_as_it_changes_without_being_reread(world, mon
     assert client.post("/api/teams/inbox", json=batch(), headers=headers(key)).status_code == 202
     with client.websocket_connect(LIVE, headers={"Origin": EXTENSION}) as ws:
         ws.send_json({"type": "hello", "key": key})
-        assert ws.receive_json() == {"type": "outbox", "items": []}
+        assert ws.receive_json() == {"type": "outbox", "items": [], "language": "fr"}
         started = time.monotonic()
         draft = queue(client, live, "Oui, 14 h me va.")
         pushed = ws.receive_json()  # pas un signe de vie (5 s) : la boîte, aussitôt

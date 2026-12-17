@@ -45,6 +45,7 @@ d'envoi, le brouillon placé ou le message envoyé, l'issue rendue. Comment la p
   même clé), 4429 (trop d'échecs, ou trop de connexions pas encore présentées, de cette adresse). Après 4401, 4403,
   4404 ou 4409, l'extension n'y revient qu'une minute plus tard.
 - Le relevé (`GET /api/teams/outbox`) continue à intervalle régulier et juste après chaque envoi.
+- La trame et le relevé disent aussi la langue de Mika (`language`) : l'extension prend la sienne là (`README.md`).
 
 ## Un élément de la boîte
 
@@ -77,7 +78,7 @@ un 401 ou 403 du service de chat. Une conversation pas ouverte, quand il ne rest
 ## Les issues : `POST /api/teams/outbox/<id>`
 
 `{result, reason?, message_id?, text?}` : `sending` (la réclamation), `placed` (un brouillon posé), `sent` (avec
-l'identifiant du message et son texte), `failed` (avec sa raison).
+l'identifiant du message et son texte), `failed` (avec sa raison, écrite dans la langue de Mika : elle la lira).
 
 | Ce qui s'est passé | L'issue |
 |---|---|

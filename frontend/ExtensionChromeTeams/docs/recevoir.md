@@ -50,7 +50,9 @@ kind}` (`kind` : `dm`, `group`, `channel`, `meeting`, `other`) ; `history: true`
 - Un message modifié repart sous le même identifiant ; supprimé, il part comme une suppression et plus aucun de ses
   textes ne repart. Les doublons se jugent par version (`docs/capter.md`).
 - Le texte est celui du HTML de Teams : une réponse citée sur une ligne (« … »), un tableau en lignes aux cellules
-  séparées par « | », un emoji en caractère, une image en « [image] », une pièce jointe en « [pièce jointe : nom] ».
+  séparées par « | », un emoji en caractère, une image en « [image] », une pièce jointe en « [pièce jointe : nom] »
+  (« [attachment: name] » si Mika parle anglais : traduit au départ, car la version d'un message se calcule sur le
+  texte français, et changer de langue ne doit pas le renvoyer).
 - Les lots sont bornés (messages, conversations, octets en UTF-8) ; un 413 les fait recouper. Un identifiant d'une
   forme que le serveur refuse est écarté avant de partir ; un message illisible pour lui est écarté seul.
 - Mika injoignable : nouvel essai de plus en plus espacé (`Retry-After` suivi). Un même lot refusé plusieurs fois de

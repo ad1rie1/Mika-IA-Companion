@@ -15,9 +15,11 @@
  * réseau et les allers-retours avec les onglets se font hors du verrou ; ce qu'ils changent est réécrit dessous,
  * entrée par entrée.
  */
-/* global importScripts, MikaTeamsText, MikaTeamsExtract, MikaTeamsSignals, MikaTeamsOutbox */
-importScripts("lib/text.js", "lib/extract.js", "lib/signals.js", "lib/outbox.js");
+/* global importScripts, MikaTeamsLanguage, MikaTeamsText, MikaTeamsExtract, MikaTeamsSignals, MikaTeamsOutbox */
+importScripts("lib/language.js", "lib/text.js", "lib/extract.js", "lib/signals.js", "lib/outbox.js");
 
+const L = MikaTeamsLanguage;
+const either = L.either;
 const T = MikaTeamsText;
 const X = MikaTeamsExtract;
 const S = MikaTeamsSignals;
@@ -37,9 +39,6 @@ const LIVE_PATH = "/api/teams/live";
 const LIVE_RETRY_MIN_MS = 2000;
 const LIVE_RETRY_MAX_MS = 60000;
 const LIVE_KEEPALIVE_MS = 20000;
-const LIVE_CLOSE = { 4400: "demande illisible", 4401: "clé refusée", 4403: "refusée (Teams ou ce compte coupés)",
-  4404: "pas de Teams chez Mika", 4408: "présentée trop tard", 4409: "remplacée par une connexion plus récente",
-  4429: "trop de connexions ou d'échecs" };
 // l'historique : un paquet refusé pour l'instant (429, 5xx, coupure) est retenté quelques fois, dans le temps du
 // paquet (sous ce que la page attend : 180 s) ; un chargement sans nouvelles depuis 3 min est tenu pour interrompu
 const HISTORY_RETRIES = 4;
@@ -103,8 +102,25 @@ function migrate(old) {
   return { armedAt: old.armedAt || 0, seen: old.seen || {}, titles: old.titles || {}, self: old.self || "" };
 }
 
+/** La langue que Mika a dite (« » : pas encore). */
+let keptLanguage = "";
+
+/** Mika dit sa langue avec sa boîte d'envoi (ADR 0381) : retenue, la fenêtre et les onglets la lisent là. */
+function learnLanguage(said) {
+  if (typeof said !== "string" || !said) return; // un serveur d'avant ne la dit pas
+  const code = L.known(said);
+  if (code === keptLanguage) return;
+  keptLanguage = code;
+  L.set(code);
+  chrome.storage.local.set({ language: code }).catch(function () { /* redite au prochain relevé */ });
+}
+
 async function load() {
-  const got = await chrome.storage.local.get(["settings", "runtime"]);
+  const got = await chrome.storage.local.get(["settings", "runtime", "language"]);
+  if (!keptLanguage && got.language) {
+    keptLanguage = L.known(got.language);
+    L.set(keptLanguage);
+  }
   const stored = got.settings || {};
   const settings = {};
   for (const k of Object.keys(DEFAULT_SETTINGS)) settings[k] = stored[k] !== undefined ? stored[k] : DEFAULT_SETTINGS[k];
@@ -234,6 +250,16 @@ function excludedEntry(state, entry) {
 
 // ── Ce qui arrive des onglets ────────────────────────────────────────────────
 
+/**
+ * Le texte d'un message, tel qu'il part chez Mika. La page marque toujours une pièce jointe en français : la marque
+ * entre dans la clé de version du message (`T.versionKey`), qui ne doit pas changer avec la langue — le même message
+ * repartirait. Elle se dit donc dans la langue de Mika ici, au moment de partir.
+ */
+function textOf(m) {
+  const mark = /^richtext\/media/i.test(m.type || "") ? /^\[pièce jointe(?: : ([\s\S]*))?\]$/.exec(m.text || "") : null;
+  return mark ? either(m.text, mark[1] ? "[attachment: " + mark[1] + "]" : "[attachment]") : m.text;
+}
+
 function ingest(state, batch) {
   const rt = state.runtime;
   const settings = state.settings;
@@ -272,7 +298,7 @@ function ingest(state, batch) {
     }
     // une version plus récente (modifiée, supprimée) remplace celle qui attend encore
     rt.queue = rt.queue.filter(function (q) { return q.id !== m.id; });
-    const entry = { id: m.id, conv: m.conv, author: m.author, authorId: m.authorId, time: m.time, text: m.text,
+    const entry = { id: m.id, conv: m.conv, author: m.author, authorId: m.authorId, time: m.time, text: textOf(m),
       mentions: (m.mentions || []).slice(0, 20), at: now };
     if (m.images > 0) entry.images = Math.min(8, Number(m.images) || 0);
     // ses réactions (ADR 0300), quand la page les a lues ; sa version
@@ -315,8 +341,9 @@ async function request(settings, method, path, body) {
   const address = S.serverAddress(settings.base);
   if (address.origin && !address.local && !(await allowed(address.origin))) {
     // sans elle, le fetch tombe en « Failed to fetch », qui ne dit rien de la cause
-    return { status: 0, data: {}, error: "Chrome n'a pas donné à l'extension l'accès à " + address.origin
-      + " : « Enregistrer » à nouveau dans sa fenêtre, puis « Autoriser »" };
+    return { status: 0, data: {}, error: either("Chrome n'a pas donné à l'extension l'accès à " + address.origin
+      + " : « Enregistrer » à nouveau dans sa fenêtre, puis « Autoriser »", "Chrome hasn’t given the extension access to "
+      + address.origin + ": “Save” again in its window, then “Allow”") };
   }
   const controller = new AbortController();
   const timer = setTimeout(function () { controller.abort(); }, REQUEST_TIMEOUT_MS);
@@ -335,39 +362,62 @@ async function request(settings, method, path, body) {
     try {
       data = (await response.json()) || {};
     } catch (_) { /* corps vide ou illisible */ }
+    learnLanguage(data.language);
     return { status: response.status, data: data, error: String(data.error || ""),
       retryAfter: S.retryAfterSeconds(response.headers.get("retry-after"), Date.now()) };
   } catch (e) {
-    return { status: 0, data: {}, error: e && e.name === "AbortError" ? "pas de réponse en 15 s"
-      : "Mika injoignable (" + (e && e.message ? e.message : "réseau") + ")" };
+    const why = e && e.message ? e.message : either("réseau", "network");
+    return { status: 0, data: {}, error: e && e.name === "AbortError" ? either("pas de réponse en 15 s", "no answer in 15 s")
+      : either("Mika injoignable", "Mika can’t be reached") + " (" + why + ")" };
   } finally {
     clearTimeout(timer);
   }
+}
+
+function refusedKey() {
+  return either("Clé refusée. Colle la clé Teams de ton compte (dans le chat Web de Mika : Paramètres › Teams).",
+    "Key refused. Paste your account’s Teams key (in Mika’s web chat: Settings › Teams).");
+}
+
+function noKey() {
+  return either("pas de clé Teams valable", "no valid Teams key");
+}
+
+function answered(result) {
+  return either("Mika a répondu ", "Mika answered ") + result.status;
 }
 
 /** Un échec qui arrête tout pour l'instant : clé refusée, ralentir, ou attendre de plus en plus longtemps. */
 function trouble(rt, result, now) {
   if (result.status === 401) {
     rt.authFailed = true;
-    fail(rt, "Clé refusée. Collez la clé Teams de Mika (Console › Configuration › Teams).");
+    fail(rt, refusedKey());
     return;
   }
   if (result.status === 429) {
     rt.retryAt = now + result.retryAfter * 1000;
-    fail(rt, "Mika demande de ralentir : reprise dans " + result.retryAfter + " s.");
+    fail(rt, either("Mika demande de ralentir : reprise dans ", "Mika asks to slow down: resuming in ") + result.retryAfter + " s.");
     return;
   }
   rt.failures++;
   const wait = S.backoffSeconds(rt.failures);
   rt.retryAt = now + wait * 1000;
-  fail(rt, troubleText(result) + " — nouvel essai dans " + wait + " s.");
+  fail(rt, troubleText(result) + either(" — nouvel essai dans ", " — trying again in ") + wait + " s.");
 }
 
 function troubleText(result) {
   // 403 : Teams désactivé chez Mika, ou l'origine refusée — ce n'est pas la clé
-  return result.status === 404 ? "Pas de plugin Teams à cette adresse (mettre à jour Mika)"
-    : result.status === 403 ? "Mika refuse : " + (result.error || "Teams est désactivé chez elle")
-      : result.error || "Mika a répondu " + result.status;
+  return result.status === 404 ? noPlugin()
+    : result.status === 403 ? either("Mika refuse : ", "Mika refuses: ") + (result.error || teamsOff())
+      : result.error || answered(result);
+}
+
+function noPlugin() {
+  return either("Pas de plugin Teams à cette adresse (mettre à jour Mika)", "No Teams plugin at this address (update Mika)");
+}
+
+function teamsOff() {
+  return either("Teams est désactivé chez elle", "Teams is turned off on her side");
 }
 
 /** Mika a répondu comme prévu : l'attente et l'erreur affichée s'effacent. */
@@ -515,10 +565,10 @@ async function askPhotos() {
 
 /** Une photo que l'onglet a téléchargée : seulement si elle a été demandée, à cette empreinte, et hors pause. */
 async function photoUpload(msg) {
-  if (!msg.person || !msg.etag || !msg.type || !msg.data) return { ok: false, error: "photo illisible" };
+  if (!msg.person || !msg.etag || !msg.type || !msg.data) return { ok: false, error: either("photo illisible", "unreadable photo") };
   const state = await load();
   const s = state.settings;
-  if (!s.key || state.runtime.authFailed) return { ok: false, error: "pas de clé Teams valable" };
+  if (!s.key || state.runtime.authFailed) return { ok: false, error: noKey() };
   const wanted = (state.runtime.photosWanted || {})[msg.person];
   if (s.paused || !wanted || wanted.etag !== msg.etag) {
     await mutate(function (st) { st.runtime.stats.photos.skipped++; });
@@ -535,7 +585,7 @@ async function photoUpload(msg) {
     const same = Boolean(w) && w.etag === msg.etag;
     if (result.status === 401) {
       rt.authFailed = true;
-      fail(rt, "Clé refusée. Collez la clé Teams de Mika (Console › Configuration › Teams).");
+      fail(rt, refusedKey());
     } else if (!retry) {
       markPhotoSent(rt, msg.person, msg.etag);
       if (same) delete rt.photosWanted[msg.person];
@@ -547,7 +597,7 @@ async function photoUpload(msg) {
     rt.stats.photos[result.status === 202 ? "sent" : "failed"]++;
   });
   return result.status === 202 ? { ok: true }
-    : { ok: false, retry: retry, error: result.error || "Mika a répondu " + result.status };
+    : { ok: false, retry: retry, error: result.error || answered(result) };
 }
 
 /** Les messages de la file retenus le temps d'apprendre le nom de leur conversation. */
@@ -610,13 +660,13 @@ function afterInbox(state, batch, result) {
       return true;
     }
     drop("trop gros");
-    fail(rt, "Un message trop gros pour Mika a été écarté.");
+    fail(rt, either("Un message trop gros pour Mika a été écarté.", "A message too large for Mika was left out."));
     return true;
   }
   if (result.status === 400) {
     // le corps entier est illisible pour le serveur : le redire n'y changerait rien
     drop("refusé par Mika");
-    fail(rt, "Un lot refusé par Mika : " + (result.error || "400"));
+    fail(rt, either("Un lot refusé par Mika : ", "A batch refused by Mika: ") + (result.error || "400"));
     return true;
   }
   if (result.status >= 500) {
@@ -626,8 +676,9 @@ function afterInbox(state, batch, result) {
       drop("erreur de Mika");
       console.warn("[Mika · Teams] lot écarté après " + rt.inboxStrike.count + " erreurs " + result.status
         + " de suite (" + batch.ids.length + " message(s))");
-      fail(rt, "Un lot que Mika refusait sans fin (erreur " + result.status + ", " + rt.inboxStrike.count
-        + " fois de suite) a été écarté.");
+      fail(rt, either("Un lot que Mika refusait sans fin (erreur " + result.status + ", " + rt.inboxStrike.count
+        + " fois de suite) a été écarté.", "A batch that Mika kept refusing (error " + result.status + ", "
+        + rt.inboxStrike.count + " times in a row) was left out."));
       rt.inboxStrike = null;
       return true;
     }
@@ -716,12 +767,18 @@ async function resendTitles() {
 }
 
 function notify(entry) {
-  const where = entry.kind === "channel" ? "C'est dans un canal : ouvre-le dans Teams, la réponse se placera dans la zone de saisie."
-    : entry.kind === "meeting" ? "C'est dans la conversation d'une réunion : ouvre-la dans Teams, la réponse s'y placera."
-      : "Clique pour ouvrir la conversation : la réponse se placera dans la zone de saisie, à toi de l'envoyer.";
+  const where = entry.kind === "channel"
+    ? either("C'est dans un canal : ouvre-le dans Teams, la réponse se placera dans la zone de saisie.",
+      "It’s in a channel: open it in Teams, and the reply will go into the compose box.")
+    : entry.kind === "meeting"
+      ? either("C'est dans la conversation d'une réunion : ouvre-la dans Teams, la réponse s'y placera.",
+        "It’s in a meeting’s conversation: open it in Teams, and the reply will go there.")
+      : either("Clique pour ouvrir la conversation : la réponse se placera dans la zone de saisie, à toi de l'envoyer.",
+        "Click to open the conversation: the reply will go into the compose box, for you to send.");
   chrome.notifications.create(NOTE_PREFIX + entry.id, {
     type: "basic", iconUrl: ICON, title: "Mika · Teams", priority: 1,
-    message: "Mika a préparé une réponse pour " + (S.clean(entry.title, 60) || "une conversation"),
+    message: either("Mika a préparé une réponse pour ", "Mika has drafted a reply for ")
+      + (S.clean(entry.title, 60) || either("une conversation", "a conversation")),
     contextMessage: where,
   }, function () { void chrome.runtime.lastError; });
 }
@@ -778,13 +835,16 @@ async function ackLoop() {
         return true;
       }
       if (verdict === "refused") {
-        fail(rt, "Mika refuse une issue (" + (result.error || result.status) + ") : elle sera redite plus tard.");
+        const why = result.error || result.status;
+        fail(rt, either("Mika refuse une issue (" + why + ") : elle sera redite plus tard.",
+          "Mika refuses an outcome (" + why + "): it will be sent again later."));
         return true;
       }
       if (verdict === "dropped") {
         console.warn("[Mika · Teams] issue " + job.ack.id + " (" + job.ack.body.result + ") abandonnée après "
           + O.ACK_REFUSALS_MAX + " refus (" + result.status + ")");
-        fail(rt, "Une issue refusée " + O.ACK_REFUSALS_MAX + " fois par Mika a été abandonnée (voir le journal).");
+        fail(rt, either("Une issue refusée " + O.ACK_REFUSALS_MAX + " fois par Mika a été abandonnée (voir le journal).",
+          "An outcome refused " + O.ACK_REFUSALS_MAX + " times by Mika was given up (see the log)."));
         return true;
       }
       if (verdict === "auth") {
@@ -793,13 +853,14 @@ async function ackLoop() {
       }
       if (verdict === "slow") {
         rt.ackRetryAt = now + result.retryAfter * 1000;
-        fail(rt, "Mika demande de ralentir : issues redites dans " + result.retryAfter + " s.");
+        fail(rt, either("Mika demande de ralentir : issues redites dans ",
+          "Mika asks to slow down: outcomes sent again in ") + result.retryAfter + " s.");
         return false;
       }
       rt.ackFailures = (rt.ackFailures || 0) + 1;
       const wait = S.backoffSeconds(rt.ackFailures);
       rt.ackRetryAt = now + wait * 1000;
-      fail(rt, troubleText(result) + " — issues redites dans " + wait + " s.");
+      fail(rt, troubleText(result) + either(" — issues redites dans ", " — outcomes sent again in ") + wait + " s.");
       return false;
     });
     if (!go) return;
@@ -809,7 +870,7 @@ async function ackLoop() {
 function withTimeout(promise, ms) {
   let timer = 0;
   return Promise.race([promise, new Promise(function (_, reject) {
-    timer = setTimeout(function () { reject(new Error("pas de réponse de l'onglet")); }, ms);
+    timer = setTimeout(function () { reject(new Error(either("pas de réponse de l'onglet", "no answer from the tab"))); }, ms);
   })]).finally(function () { clearTimeout(timer); });
 }
 
@@ -819,14 +880,14 @@ function withTimeout(promise, ms) {
  * tournée — même douteuse : on ne tente jamais un second onglet après un envoi peut-être parti.
  */
 async function sendThroughTabs(item) {
-  let last = "aucun onglet Teams ouvert";
+  let last = either("aucun onglet Teams ouvert", "no Teams tab open");
   for (const tab of await teamsTabs()) {
     let answer = null;
     let error = null;
     try {
       answer = await withTimeout(chrome.tabs.sendMessage(tab.id, { kind: "send", item: item }), TAB_SEND_TIMEOUT_MS);
     } catch (e) {
-      error = e || new Error("erreur");
+      error = e || new Error("error");
     }
     const outcome = O.tabOutcome(answer, error);
     if (outcome.result === "retry") {
@@ -1003,6 +1064,21 @@ function schedulePoll(ms) {
 const live = { ws: null, base: "", key: "", connected: false, since: 0, lastPushAt: 0, lastError: "",
   retryMs: LIVE_RETRY_MIN_MS, retryTimer: 0, keepalive: 0 };
 
+/** Pourquoi la connexion s'est fermée, par son code. */
+function closeWords(code) {
+  switch (code) {
+    case 4400: return either("demande illisible", "unreadable request");
+    case 4401: return either("clé refusée", "key refused");
+    case 4403: return either("refusée (Teams ou ce compte coupés)", "refused (Teams or this account turned off)");
+    case 4404: return either("pas de Teams chez Mika", "no Teams on Mika’s side");
+    case 4408: return either("présentée trop tard", "introduced itself too late");
+    case 4409: return either("remplacée par une connexion plus récente", "replaced by a newer connection");
+    case 4429: return either("trop de connexions ou d'échecs", "too many connections or failures");
+    case 1006: return either("coupée", "cut off");
+    default: return either("fermée (", "closed (") + code + ")";
+  }
+}
+
 function liveUrl(base) {
   const url = new URL(LIVE_PATH, base);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
@@ -1035,7 +1111,7 @@ async function liveEnsure() {
   }
   const address = S.serverAddress(s.base);
   if (address.error || (!address.local && !(await allowed(address.origin)))) {
-    liveStop("Chrome n'a pas donné l'accès à " + (address.origin || s.base));
+    liveStop(either("Chrome n'a pas donné l'accès à ", "Chrome hasn’t given access to ") + (address.origin || s.base));
     return;
   }
   if (live.ws && live.base === s.base && live.key === s.key) return;
@@ -1063,7 +1139,7 @@ function liveOpen(base, key) {
   try {
     ws = new WebSocket(liveUrl(base));
   } catch (_) {
-    live.lastError = "adresse illisible";
+    live.lastError = either("adresse illisible", "unreadable address");
     return;
   }
   live.ws = ws;
@@ -1092,6 +1168,7 @@ function liveOpen(base, key) {
       return;
     }
     if (data && data.type === "outbox" && Array.isArray(data.items)) {
+      learnLanguage(data.language);
       live.lastPushAt = Date.now();
       live.retryMs = LIVE_RETRY_MIN_MS;
       poll(data.items).catch(function () { /* noté dans l'état */ });
@@ -1103,7 +1180,7 @@ function liveOpen(base, key) {
     live.connected = false;
     if (live.keepalive) clearInterval(live.keepalive);
     live.keepalive = 0;
-    live.lastError = LIVE_CLOSE[event.code] || (event.code === 1006 ? "coupée" : "fermée (" + event.code + ")");
+    live.lastError = closeWords(event.code);
     // refusée (clé, Teams coupé) : le relevé le dira aussi ; on ne réessaie que bien plus tard
     // remplacée (4409) : une autre connexion de cette clé a pris la place ; revenir vite les ferait se chasser
     const refused = event.code === 4401 || event.code === 4403 || event.code === 4404 || event.code === 4409;
@@ -1127,16 +1204,25 @@ function sleep(ms) {
   return new Promise(function (resolve) { setTimeout(resolve, ms); });
 }
 
+function noScript() {
+  return either("L'onglet Teams n'a pas encore le script : recharge-le.",
+    "The Teams tab doesn’t have the script yet: reload it.");
+}
+
 async function startHistory() {
   const state = await load();
-  if (!state.settings.key) return { ok: false, error: "Enregistre d'abord ta clé Teams." };
-  if (state.settings.paused) return { ok: false, error: "L'extension est en pause." };
+  if (!state.settings.key) return { ok: false, error: either("Enregistre d'abord ta clé Teams.", "Save your Teams key first.") };
+  if (state.settings.paused) return { ok: false, error: either("L'extension est en pause.", "The extension is paused.") };
   const h = state.runtime.history;
   if (h && h.state === "running" && Date.now() - (h.lastAt || h.startedAt) < HISTORY_STALE_MS) {
-    return { ok: false, error: "L'historique est déjà en cours de chargement." };
+    return { ok: false, error: either("L'historique est déjà en cours de chargement.",
+      "The history is already loading.") };
   }
   const tabs = await teamsTabs();
-  if (!tabs.length) return { ok: false, error: "Ouvre Teams dans un onglet : c'est lui qui lit l'historique." };
+  if (!tabs.length) {
+    return { ok: false, error: either("Ouvre Teams dans un onglet : c'est lui qui lit l'historique.",
+      "Open Teams in a tab: that is what reads the history.") };
+  }
   // l'état d'abord : l'onglet envoie son premier paquet aussitôt ; un chargement d'avant, encore en route, ne compte
   // plus (ses paquets portent un autre identifiant)
   const run = "h" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -1155,9 +1241,10 @@ async function startHistory() {
   }
   await mutate(function (s) {
     s.runtime.history.state = "error";
-    s.runtime.history.error = "l'onglet Teams n'a pas encore le script : recharge-le";
+    s.runtime.history.error = either("l'onglet Teams n'a pas encore le script : recharge-le",
+      "the Teams tab doesn’t have the script yet: reload it");
   });
-  return { ok: false, error: "L'onglet Teams n'a pas encore le script : recharge-le." };
+  return { ok: false, error: noScript() };
 }
 
 /** Un paquet d'un chargement qui n'est plus le chargement en cours : ignoré, il ne compte nulle part. */
@@ -1193,8 +1280,9 @@ async function historyPost(settings, entries, opts, deadline, totals) {
       continue;
     }
     if (result.status !== 202) {
-      return { ok: false, status: result.status, error: result.status === 401 ? "clé refusée par Mika"
-        : result.status === 0 ? result.error : "Mika a répondu " + result.status + (result.error ? " : " + result.error : "") };
+      return { ok: false, status: result.status, error: result.status === 401
+        ? either("clé refusée par Mika", "key refused by Mika") : result.status === 0 ? result.error
+          : answered(result) + (result.error ? either(" : ", ": ") + result.error : "") };
     }
     const d = result.data || {};
     // les profils vraiment partis (un profil qui ne tenait pas dans ce paquet attend : il n'est pas marqué)
@@ -1213,14 +1301,15 @@ async function historyChunk(msg) {
   const prepared = await mutate(function (s) {
     const rt = s.runtime;
     const now = Date.now();
-    if (staleRun(rt, msg.run)) return { refused: "un autre chargement a pris la place" };
+    if (staleRun(rt, msg.run)) return { refused: either("un autre chargement a pris la place",
+      "another loading took its place") };
     const h = rt.history;
     h.lastAt = now;
-    if (!s.settings.key || rt.authFailed) return { refused: "pas de clé Teams valable" };
+    if (!s.settings.key || rt.authFailed) return { refused: noKey() };
     if (s.settings.paused) {
       // une pause prise pendant le chargement l'arrête : rien de ce qui reste ne part
       h.state = "error";
-      h.error = "arrêté : l'extension a été mise en pause";
+      h.error = either("arrêté : l'extension a été mise en pause", "stopped: the extension was paused");
       return { refused: h.error };
     }
     if (S.isSelfId(msg.self)) rt.self = String(msg.self).toLowerCase();
@@ -1245,7 +1334,7 @@ async function historyChunk(msg) {
         h.dropped++;
         continue;
       }
-      const entry = { id: m.id, conv: m.conv, author: m.author, authorId: m.authorId, time: m.time, text: m.text,
+      const entry = { id: m.id, conv: m.conv, author: m.author, authorId: m.authorId, time: m.time, text: textOf(m),
         mentions: (m.mentions || []).slice(0, 20), deleted: m.deleted === true,
         images: Math.min(8, Number(m.images) || 0) };
       // ses réactions (ADR 0300), quand la page les a lues
@@ -1293,7 +1382,7 @@ async function historyChunk(msg) {
     if (!result.ok) h.error = result.error;
     if (result.status === 401) {
       s.runtime.authFailed = true;
-      fail(s.runtime, "Clé refusée. Collez la clé Teams de Mika (Console › Configuration › Teams).");
+      fail(s.runtime, refusedKey());
     }
   });
   if (result.ok) askPhotos().catch(function () { /* l'onglet les aura au prochain tour */ });
@@ -1315,11 +1404,11 @@ function noteImage(outcome) {
 }
 
 async function imageUpload(msg) {
-  if (!msg.conv || !msg.id || !msg.image || !msg.type || !msg.data) return { ok: false, error: "image illisible" };
+  if (!msg.conv || !msg.id || !msg.image || !msg.type || !msg.data) return { ok: false, error: either("image illisible", "unreadable image") };
   const state = await load();
   const rt = state.runtime;
   const s = state.settings;
-  if (!s.key || rt.authFailed) return { ok: false, error: "pas de clé Teams valable" };
+  if (!s.key || rt.authFailed) return { ok: false, error: noKey() };
   const exclude = S.exclusions(s.exclude);
   const c = describe(rt, msg.conv);
   const reason = s.paused ? "en pause" : S.admit(
@@ -1341,12 +1430,12 @@ async function imageUpload(msg) {
   if (result.status === 401) {
     await mutate(function (st) {
       st.runtime.authFailed = true;
-      fail(st.runtime, "Clé refusée. Collez la clé Teams de Mika (Console › Configuration › Teams).");
+      fail(st.runtime, refusedKey());
     });
   }
   const retry = result.status === 404 || result.status === 429 || result.status === 0 || result.status >= 500;
   if (!retry) await noteImage("failed");
-  return { ok: false, retry: retry, error: result.error || "Mika a répondu " + result.status };
+  return { ok: false, retry: retry, error: result.error || answered(result) };
 }
 
 /** Montre la conversation d'un brouillon : l'onglet Teams, ouvert sur elle quand c'est possible. */
@@ -1382,7 +1471,10 @@ function cleanSettings(input, previous) {
   }
   if (typeof input.key === "string" && input.key.trim()) {
     const key = input.key.trim();
-    if (!/^mtk_\S{4,300}$/.test(key)) throw new Error("une clé Teams commence par mtk_ (Console › Configuration › Teams)");
+    if (!/^mtk_\S{4,300}$/.test(key)) {
+      throw new Error(either("une clé Teams commence par mtk_ (dans le chat Web de Mika : Paramètres › Teams)",
+        "a Teams key starts with mtk_ (in Mika’s web chat: Settings › Teams)"));
+    }
     s.key = key;
   }
   if (input.clearKey) s.key = "";
@@ -1422,7 +1514,7 @@ async function keepSendTemplate(msg) {
   const t = msg.template;
   if (!t || typeof t !== "object" || !t.command || typeof t.command !== "object"
     || t.command.operationName !== "autoSendMessage") {
-    return { ok: false, error: "modèle d'envoi illisible" };
+    return { ok: false, error: either("modèle d'envoi illisible", "unreadable send template") };
   }
   let size = 0;
   try {
@@ -1430,7 +1522,9 @@ async function keepSendTemplate(msg) {
   } catch (_) {
     size = Infinity;
   }
-  if (size > SEND_TEMPLATE_MAX_CHARS) return { ok: false, error: "modèle d'envoi trop gros" };
+  if (size > SEND_TEMPLATE_MAX_CHARS) {
+    return { ok: false, error: either("modèle d'envoi trop gros", "send template too large") };
+  }
   const kind = msg.bilateral === true ? "bilateral" : "group";
   await mutate(function (state) {
     const rt = state.runtime;
@@ -1442,31 +1536,36 @@ async function keepSendTemplate(msg) {
 
 async function testConnection() {
   const state = await load();
-  if (!state.settings.key) return { ok: false, text: "Aucune clé Teams enregistrée." };
+  if (!state.settings.key) return { ok: false, text: either("Aucune clé Teams enregistrée.", "No Teams key saved.") };
   const result = await request(state.settings, "GET", "/api/teams/outbox");
-  if (result.status === 200) return { ok: true, text: "Mika répond et accepte la clé." };
-  if (result.status === 401) return { ok: false, text: "Mika répond, mais la clé est refusée." };
+  if (result.status === 200) {
+    return { ok: true, text: either("Mika répond et accepte la clé.", "Mika answers and accepts the key.") };
+  }
+  if (result.status === 401) {
+    return { ok: false, text: either("Mika répond, mais la clé est refusée.", "Mika answers, but the key is refused.") };
+  }
   if (result.status === 403) {
-    return { ok: false, text: "Mika répond, mais refuse : " + (result.error || "Teams est désactivé chez elle") };
+    return { ok: false, text: either("Mika répond, mais refuse : ", "Mika answers, but refuses: ")
+      + (result.error || teamsOff()) };
   }
   if (result.status === 404) {
-    return { ok: false, text: "Pas de plugin Teams à cette adresse (mettre à jour Mika)."
-      + (result.error ? " — " + result.error : "") };
+    return { ok: false, text: noPlugin() + "." + (result.error ? " — " + result.error : "") };
   }
   if (result.status === 0) return { ok: false, text: result.error };
-  return { ok: false, text: "Réponse inattendue : " + result.status + (result.error ? " — " + result.error : "") };
+  return { ok: false, text: either("Réponse inattendue : ", "Unexpected answer: ") + result.status
+    + (result.error ? " — " + result.error : "") };
 }
 
 async function diagnose() {
   const tabs = await teamsTabs();
-  if (!tabs.length) return { ok: false, error: "Aucun onglet Teams ouvert." };
+  if (!tabs.length) return { ok: false, error: either("Aucun onglet Teams ouvert.", "No Teams tab open.") };
   for (const tab of tabs) {
     try {
       const answer = await chrome.tabs.sendMessage(tab.id, { kind: "diagnose" });
       if (answer) return Object.assign({ tab: tab.title || "" }, answer);
     } catch (_) { /* onglet ouvert avant l'installation : pas de script */ }
   }
-  return { ok: false, error: "L'onglet Teams n'a pas encore le script : rechargez-le." };
+  return { ok: false, error: noScript() };
 }
 
 /** Les demandes que peut faire un onglet Teams ; le reste ne vient que des pages de l'extension elle-même. */
@@ -1596,7 +1695,7 @@ async function handle(msg) {
       await openDraft(String(msg.id || ""));
       return { ok: true };
     default:
-      return { ok: false, error: "demande inconnue" };
+      return { ok: false, error: "demande inconnue" }; // un code : la page de réglages le compare, et le dit
   }
 }
 

@@ -34,7 +34,9 @@
   const X = window.MikaTeamsExtract;
   const P = window.MikaTeamsPage;
   const T = window.MikaTeamsText;
-  if (!X || !P || !T) return;
+  const L = window.MikaTeamsLanguage;
+  if (!X || !P || !T || !L) return;
+  const either = L.either;
 
   const TAG = "mika-teams";
   const URL_OF_INTEREST = /chatsvc|\/conversations|\/messages|msg\.teams|trouter|ic3|\/threads|\/chats?\b/i;
@@ -1202,7 +1204,8 @@
     try {
       await loadProfiles();
       data = await openTeamsData();
-      if (!data) throw new Error("pas de base de Teams lisible dans cet onglet");
+      if (!data) throw new Error(either("pas de base de Teams lisible dans cet onglet",
+        "no readable Teams database in this tab"));
       const records = new Map();
       for (const r of data.records) if (r && typeof r.id === "string") records.set(r.id, r);
       const ids = new Set(records.keys());
@@ -1243,7 +1246,8 @@
             conversations: i === 0 ? conversations.slice(0, 50) : [], self: selfId(), profiles: profilesFor(part) },
           HISTORY_ASK_MS);
           if (!answer || !answer.ok) {
-            throw new Error((answer && answer.data && answer.data.error) || "le service de l'extension ne répond pas");
+            throw new Error((answer && answer.data && answer.data.error)
+              || either("le service de l'extension ne répond pas", "the extension’s service isn’t answering"));
           }
           h.messages += part.length;
           // ses images, juste après lui (le message est chez Mika) : une à une, attendues
@@ -1471,16 +1475,17 @@
       if (!answer || !answer.ok) return; // déjà placé ailleurs, ou plus à placer : le service renverra la liste
       tries.set(draft.id, (tries.get(draft.id) || 0) + 1);
       let ok = false;
-      let reason = "la conversation ou la zone de saisie a changé";
+      let reason = either("la conversation ou la zone de saisie a changé",
+        "the conversation or the compose box has changed");
       try {
         const editor = ready(draft);
         if (editor) {
           ok = insertText(editor, draft.text);
-          reason = ok ? "" : "l'éditeur de Teams a refusé le texte";
+          reason = ok ? "" : refusedText();
         }
       } catch (_) {
         stats.compose.errors++;
-        reason = "erreur pendant l'insertion";
+        reason = either("erreur pendant l'insertion", "error while inserting");
       }
       if (ok) stats.compose.placed++;
       post("placed", { id: draft.id, ok: ok, reason: reason });
@@ -1503,6 +1508,10 @@
     return { result: "uncertain", reason: reason };
   }
 
+  function refusedText() {
+    return either("l'éditeur de Teams a refusé le texte", "the Teams editor refused the text");
+  }
+
   async function sendViaChatService(item) {
     const auth = chatAuth;
     const url = auth.base + "/v1/users/ME/conversations/" + encodeURIComponent(item.conversation) + "/messages";
@@ -1519,19 +1528,24 @@
         response = await nativeFetch.call(window, url, { method: "POST", headers: headers, body: JSON.stringify(body),
           signal: controller ? controller.signal : undefined });
       } catch (_) {
-        return uncertain("le service de chat n'a pas répondu (coupure ou plus de 20 s)");
+        return uncertain(either("le service de chat n'a pas répondu (coupure ou plus de 20 s)",
+          "the chat service didn’t answer (cut off, or over 20 s)"));
       }
       const verdict = P.chatSendOutcome(response.status);
       if (verdict === "auth") {
         // refusé avant d'être pris : rien n'est parti, la zone de saisie peut prendre le relais
         if (chatAuth === auth) chatAuth = null; // périmée : la prochaine requête du client en montrera une neuve
         startedSends.delete(item.id);
-        return { result: "retry", reason: "le service de chat refuse l'authentification vue", authLost: true };
+        return { result: "retry", authLost: true, reason: either("le service de chat refuse l'authentification vue",
+          "the chat service refuses the authentication seen") };
       }
       if (verdict === "failed") {
-        return { result: "failed", reason: "le service de chat a refusé le message (" + response.status + ")" };
+        return { result: "failed", reason: either("le service de chat a refusé le message",
+          "the chat service refused the message") + " (" + response.status + ")" };
       }
-      if (verdict === "uncertain") return uncertain("le service de chat a répondu " + response.status);
+      if (verdict === "uncertain") {
+        return uncertain(either("le service de chat a répondu ", "the chat service answered ") + response.status);
+      }
       let json = null;
       try {
         json = await response.json();
@@ -1566,7 +1580,10 @@
     const command = P.workerSendCommand(template, { conversation: item.conversation, text: item.text, quote: item.quote,
       clientMessageId: P.clientMessageIdFor(item.id), correlationId: newCorrelationId(), now: Date.now(),
       requestNumber: requestNumber, rendererId: live.known.rendererId, windowId: live.known.windowId });
-    if (!command) return { refused: true, reason: "le modèle d'envoi de Teams ne s'applique pas à ce message" };
+    if (!command) {
+      return { refused: true, reason: either("le modèle d'envoi de Teams ne s'applique pas à ce message",
+        "the Teams send template doesn’t fit this message") };
+    }
     ownRequest = requestNumber;
     const id = P.workerRequestId(requestNumber);
     startedSends.add(item.id);
@@ -1575,20 +1592,24 @@
       nativeWorkerPost.call(live.worker, command);
     } catch (_) {
       startedSends.delete(item.id); // rien n'a quitté la page
-      return { refused: true, reason: "le worker de Teams n'a pas pris la commande" };
+      return { refused: true, reason: either("le worker de Teams n'a pas pris la commande",
+        "the Teams worker didn’t take the command") };
     }
     const outcome = await workerReply(id);
     if (!outcome) {
       stats.compose.workerSilent++;
-      return uncertain("le worker de Teams n'a pas répondu (10 s) : peut-être parti, à vérifier dans Teams");
+      return uncertain(either("le worker de Teams n'a pas répondu (10 s) : peut-être parti, à vérifier dans Teams",
+        "the Teams worker didn’t answer (10 s): it may have gone out, check in Teams"));
     }
     if (outcome.result === "sent") {
       stats.compose.sentByWorker++;
       return { result: "sent", via: "worker", message_id: outcome.messageId || "" };
     }
     if (outcome.result === "uncertain") {
-      return uncertain("le worker de Teams a répondu avec une erreur"
-        + (outcome.reason ? " (" + outcome.reason + ")" : "") + " : peut-être parti, à vérifier dans Teams");
+      const why = outcome.reason ? " (" + outcome.reason + ")" : "";
+      return uncertain(either("le worker de Teams a répondu avec une erreur" + why
+        + " : peut-être parti, à vérifier dans Teams",
+        "the Teams worker answered with an error" + why + ": it may have gone out, check in Teams"));
     }
     // un refus explicite : rien n'est parti ; cet élément prend la voie suivante, ici et aux essais suivants
     stats.compose.workerRefused++;
@@ -1596,22 +1617,26 @@
     if (workerRefused.size >= WORKER_REFUSED_MAX) workerRefused.clear();
     workerRefused.add(item.id);
     return { refused: true,
-      reason: "le worker de Teams a refusé l'envoi" + (outcome.reason ? " (" + outcome.reason + ")" : "") };
+      reason: either("le worker de Teams a refusé l'envoi", "the Teams worker refused to send")
+        + (outcome.reason ? " (" + outcome.reason + ")" : "") };
   }
 
   async function sendViaComposeBox(item) {
     if (!P.sameConversation(activeConversation(), item.conversation)) {
-      return { result: "retry", reason: "conversation pas ouverte dans Teams" };
+      return { result: "retry", reason: either("conversation pas ouverte dans Teams", "conversation not open in Teams") };
     }
     const editor = findEditor();
-    if (!editor) return { result: "retry", reason: "zone de saisie introuvable" };
-    if (!isEmpty(editor)) return { result: "retry", reason: "zone de saisie occupée" };
-    if (typingElsewhere(editor)) return { result: "retry", reason: "saisie en cours ailleurs dans Teams" };
+    if (!editor) return { result: "retry", reason: either("zone de saisie introuvable", "compose box not found") };
+    if (!isEmpty(editor)) return { result: "retry", reason: either("zone de saisie occupée", "compose box in use") };
+    if (typingElsewhere(editor)) {
+      return { result: "retry", reason: either("saisie en cours ailleurs dans Teams",
+        "typing in progress elsewhere in Teams") };
+    }
     startedSends.add(item.id);
     if (!insertText(editor, item.text)) {
       // la zone est restée vide : rien n'est parti
       startedSends.delete(item.id);
-      return { result: "retry", reason: "l'éditeur de Teams a refusé le texte" };
+      return { result: "retry", reason: refusedText() };
     }
     clickSend(editor);
     for (let waited = 0; waited < SENT_WAIT_MS; waited += SENT_CHECK_MS) {
@@ -1621,12 +1646,13 @@
         return { result: "sent", via: "zone de saisie" };
       }
     }
-    return uncertain("texte dans la zone de saisie, mais Teams ne l'a pas envoyé à temps : à vérifier dans Teams");
+    return uncertain(either("texte dans la zone de saisie, mais Teams ne l'a pas envoyé à temps : à vérifier dans Teams",
+      "text in the compose box, but Teams didn’t send it in time: check in Teams"));
   }
 
   async function sendItem(item) {
     if (startedSends.has(item.id) || sendingNow.has(item.id)) {
-      return uncertain("envoi déjà commencé dans cet onglet");
+      return uncertain(either("envoi déjà commencé dans cet onglet", "sending already started in this tab"));
     }
     sendingNow.add(item.id);
     try {
@@ -1651,12 +1677,13 @@
       }
       const viaBox = await sendViaComposeBox(item);
       return refusedBy && viaBox.result !== "sent"
-        ? Object.assign({}, viaBox, { reason: refusedBy + " ; " + viaBox.reason }) : viaBox;
+        ? Object.assign({}, viaBox, { reason: refusedBy + either(" ; ", "; ") + viaBox.reason }) : viaBox;
     } catch (_) {
       stats.compose.errors++;
       // une erreur après le début de l'envoi laisse l'issue douteuse
-      return startedSends.has(item.id) ? uncertain("erreur dans la page Teams pendant l'envoi")
-        : { result: "retry", reason: "erreur dans la page Teams" };
+      return startedSends.has(item.id)
+        ? uncertain(either("erreur dans la page Teams pendant l'envoi", "error in the Teams page during sending"))
+        : { result: "retry", reason: either("erreur dans la page Teams", "error in the Teams page") };
     } finally {
       sendingNow.delete(item.id);
     }
@@ -1667,6 +1694,8 @@
   window.addEventListener("message", function (event) {
     const data = event.data;
     if (event.source !== window || !data || data.__mika !== TAG || data.dir !== "in") return;
+    // la langue de Mika : le relais, qui la lit chez l'extension, la dit avec chaque message (ADR 0381)
+    if (data.language === "fr" || data.language === "en") L.set(data.language);
     if (data.kind === "diagnose") {
       // les modèles d'envoi du service d'abord (une fois par page, 3 s au plus : le relais en attend 8)
       loadSendTemplates().catch(function () { /* sans eux */ }).then(function () {
@@ -1713,7 +1742,8 @@
       && typeof data.item.id === "string") {
       // arrivée après que le relais a cessé de l'attendre : il a déjà dit « rien n'est parti », on ne commence pas
       if (!(Date.now() <= Number(data.deadline))) {
-        post("sendResult", { nonce: data.nonce, result: { result: "retry", reason: "demande arrivée trop tard" } });
+        post("sendResult", { nonce: data.nonce, result: { result: "retry",
+          reason: either("demande arrivée trop tard", "request arrived too late") } });
         return;
       }
       post("sendStarted", { nonce: data.nonce });

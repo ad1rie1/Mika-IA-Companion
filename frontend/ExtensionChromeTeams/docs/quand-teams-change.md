@@ -60,4 +60,5 @@ dépendance).
 | `tests/relay.test.js` | le relais seul, comme Chrome le charge : sources, curseurs, demandes au service, historique, modèle vérifié |
 | `tests/background.test.js` | le service tel quel, avec de fausses API de Chrome, `fetch` et `WebSocket` : curseurs, historique, refus de Mika, boîte en direct, pause, photos, modèle gardé |
 | `tests/worker-send.test.js` | l'envoi par le worker, sans la page : le modèle et ses refus, la commande refaite, le numéro de requête, la réponse |
+| `tests/language.test.js` | les deux langues : celle que Mika dit, aucun texte français sans son anglais, la fenêtre entière rendue en anglais |
 | `tests/capture.test.js` | le script de la page tel quel, avec un faux `Worker` : la commande de la page intacte, l'envoi par le worker, le silence jamais renvoyé, le refus qui passe la main |
