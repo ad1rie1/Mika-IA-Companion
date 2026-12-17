@@ -9,8 +9,8 @@
 # graphique — l'importeur glTF du module VRM veut une fenêtre :
 #   import atelier_lib as al; al.import_mika(); al.rehearsal(True); bpy.ops.wm.save_as_mainfile(filepath=..., copy=True)
 #
-# Les clips : toutes les attentes, paroles et gestes du client web (Mixamo), l'attente et les deux marches de la
-# capture CMU, les gestes générés par Kimodo (animations/kimodo/, ADR 0353). Pour chacun :
+# Les clips : les prises CMU, les gestes de Kimodo (animations/kimodo/, ADR 0353) et les FBX locaux ajoutés à
+# l'atelier. Les partitions de Mika (animations/choreography.py) ont leur propre générateur. Pour chaque capture :
 #   1. transfert sur son squelette (atelier_lib.retarget, ou from_soma pour Kimodo : changement d'orientation de chaque
 #      os par rapport à la pose T, hanches à l'échelle de ses jambes) ;
 #   2. sauts lissés : un os qui tourne de plus de 25° (doigts) ou 30° d'une image à la suivante ;
@@ -42,6 +42,8 @@ import atelier_lib as al  # noqa: E402
 
 MOCAP = al.REPO / "frontend/Assets/mocap"
 WEB = al.REPO / "frontend/Assets/animations"
+sys.path.insert(0, str(WEB))
+import choreography  # noqa: E402
 
 # Ce qui s'écarte du traitement par défaut, clip par clip.
 OVERRIDES = {
@@ -50,8 +52,6 @@ OVERRIDES = {
     # cou et tête ramenés droits sur le buste en moyenne (recenter_head), leurs mouvements gardés.
     "walking_slow": dict(straighten={"spine": 3.5, "chest": 3.5}, head="recenter", note="CMU 142_13"),
     "waiting": dict(head="recenter", note="CMU 113_21"),
-    # La surprise se fait en se baissant d'un coup : les genoux pliés sont le geste.
-    "gesture_surprised": dict(taller=False),
     # S'asseoir et se lever (143_18) : l'acteur plonge la tête presque à hauteur de bureau (buste +21°, cou +42° en
     # moyenne au-delà de son repos à elle) ; on n'en garde que la moitié, et cou et tête sont ramenés sur le buste.
     "sit_down": dict(lean_keep=0.5, head="recenter", note="CMU 143_18"),
@@ -108,9 +108,14 @@ def catalog():
     manifest = json.loads((WEB / "manifest.json").read_text())["clips"]
     for category, loop in (("idle", True), ("talk", True), ("gesture", False)):
         for p in sorted((WEB / category).glob("*.fbx")):
+            # Les anciens FBX peuvent rester sur le poste sans écraser les gestes composés pour le chat.
+            if p.stem in choreography.END:
+                continue
             clips[p.stem] = dict(src=p, kind="stand", loop=manifest.get(p.stem, {}).get("loop", loop), note="Mixamo")
     # Les gestes générés par Kimodo (ADR 0353) : un fichier par clip, déjà exprimé comme l'atelier le manipule.
     for p in sorted((WEB / "kimodo").glob("*.npz")):
+        if p.stem in choreography.END:
+            continue
         clips[p.stem] = dict(src=p, kind="stand", loop=manifest.get(p.stem, {}).get("loop", False), note="Kimodo")
     for name, extra in OVERRIDES.items():
         if name in clips:
@@ -297,6 +302,10 @@ def main():
     parser.add_argument("--no-previews", action="store_true")
     args = parser.parse_args(argv)
     only = [n for n in args.only.split(",") if n]
+    original = [n for n in (only or choreography.END) if n in choreography.END]
+    if only and args.no_previews and len(only) == len(original):
+        choreography.generate(original)
+        return
     rig = al.Rig(al.mika_armature())
     soles = al.Soles(rig)
     clearance = al.Clearance(rig)
@@ -305,6 +314,15 @@ def main():
         if only and name not in only:
             continue
         build(name, spec, rig, soles, clearance, not args.no_previews)
+    if original:
+        choreography.generate(original)
+        if not args.no_previews:
+            from portraits import load_motion
+
+            for name in original:
+                motion = load_motion(rig, name)
+                motion.to_action()
+                al.render_sheet(motion, name)
 
 
 if __name__ == "__main__":

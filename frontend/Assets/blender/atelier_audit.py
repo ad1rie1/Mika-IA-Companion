@@ -1,7 +1,7 @@
-# Audit des mouvements de Mika : chaque clip source (attentes, paroles et gestes Mixamo du client web, prises CMU),
-# transféré sur son squelette, est mesuré — pieds (glissement, enfoncement, appui qui monte), raccord de boucle,
+# Audit des mouvements de Mika, composés pour le chat ou transférés depuis une prise FBX.
+# On mesure les pieds (glissement, enfoncement, appui qui monte), le raccord de boucle,
 # sauts d'un os d'une image à l'autre, posture (buste, cou), genoux en hyperextension, avant-bras et mains dans le
-# corps (sur son maillage). « --clean » mesure aussi le mouvement après le traitement de l'atelier.
+# corps (sur son maillage). Pour un FBX, « --clean » mesure aussi le mouvement exporté par l'atelier.
 #
 #   blender -b frontend/Assets/atelier/mika_rig.blend --python frontend/Assets/blender/atelier_audit.py -- \
 #       [--only idle_happy,talk_main] [--clean] [--no-mesh] [--json chemin]
@@ -14,25 +14,8 @@ import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import atelier_lib as al  # noqa: E402
-
-WEB = al.REPO / "frontend/Assets/animations"
-MOCAP = al.REPO / "frontend/Assets/mocap"
-
-
-def sources():
-    """Les clips qu'Unity joue : nom → (fichier, boucle, voyage)."""
-    out = {}
-    loops_web = {"idle": True, "talk": True, "gesture": False}
-    manifest = json.loads((WEB / "manifest.json").read_text())["clips"]
-    for cat, loop in loops_web.items():
-        for p in sorted((WEB / cat).glob("*.fbx")):
-            out[p.stem] = (p, manifest.get(p.stem, {}).get("loop", loop), False)
-    clips = json.loads((MOCAP / "clips.json").read_text())["clips"]
-    for c in clips:
-        name = c["name"]
-        if name in ("walking", "walking_slow", "sit_down", "stand_up", "sitting_idle", "waiting"):
-            out[name] = (MOCAP / f"{name}.fbx", bool(c.get("loop")), name in ("walking", "walking_slow", "sit_down", "stand_up"))
-    return out
+from atelier_mika import catalog, choreography  # noqa: E402
+from portraits import load_motion  # noqa: E402
 
 
 def measure(motion, soles, clearance):
@@ -63,15 +46,25 @@ def main():
     rest = al.Motion(rig, "repos", [{"hips": rig.rest_pos["hips"].copy(), "d": {h: al.Quaternion() for h in rig.hmap}}])
     report["_repos"] = al.posture(rest)
     print(f"[audit] pose de repos : {report['_repos']}", flush=True)
-    for name, (path, loop, travel) in sources().items():
+    # Même sélection que la génération. Les anciens FBX du poste ne doivent jamais masquer
+    # les 21 mouvements livrés, y compris quand on demande un geste précis avec --only.
+    captures = {name: spec for name, spec in catalog().items() if spec["src"].suffix == ".fbx"}
+    for name in [*choreography.END, *captures]:
         if only and name not in only:
             continue
-        src = al.import_fbx(path)
-        motion = al.retarget(src, rig, name, loop=loop, travel=travel)
-        bpy.data.objects.remove(src, do_unlink=True)
-        al.ground(motion, soles)
-        report[name] = {"brut": measure(motion, soles, clearance)}
-        print(f"[audit] {name} brut : {json.dumps(report[name]['brut'], ensure_ascii=False)}", flush=True)
+        report[name] = {}
+        spec = captures.get(name)
+        if spec:
+            src = al.import_fbx(spec["src"])
+            motion = al.retarget(src, rig, name, loop=spec["loop"], travel=spec.get("travel", False))
+            bpy.data.objects.remove(src, do_unlink=True)
+            al.ground(motion, soles)
+            report[name]["brut"] = measure(motion, soles, clearance)
+        if not spec or args.clean:
+            motion = load_motion(rig, name)
+            report[name]["export"] = measure(motion, soles, clearance)
+        for stage, metrics in report[name].items():
+            print(f"[audit] {name} {stage} : {json.dumps(metrics, ensure_ascii=False)}", flush=True)
     if args.json:
         Path(args.json).write_text(json.dumps(report, ensure_ascii=False, indent=1))
 

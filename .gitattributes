@@ -1,0 +1,8 @@
+# Les exports iCalendar de test conservent les fins de ligne CRLF du fournisseur.
+backend/tests/fixtures/agenda/*.ics -text whitespace=cr-at-eol
+
+# Garder les sources locales et sauvegardes hors des archives, même en cas d'ajout forcé.
+frontend/Assets/animations/**/*.[fF][bB][xX] export-ignore
+*.blend[0-9]* export-ignore
+.claude/settings.local.json export-ignore
+.vscode/launch.json export-ignore

@@ -14,5 +14,19 @@ __pycache__/
 data/
 .pytest_cache/
 .env.local
+.env.*.local
+# Réglages du poste, copies de travail et sauvegardes automatiques de Blender.
+/.claude/settings.local.json
+/.claude/worktrees/
+/.vscode/launch.json
+*.blend[0-9]*
+# Identifiants téléchargés pour le push Android et les clients OAuth Google.
+google-services.json
+firebase-service-account.json
+*-firebase-adminsdk-*.json
+client_secret_*.json
+secret.key
+# Les FBX bruts de l'atelier ne sont pas redistribuables avec le code.
+frontend/Assets/animations/**/*.[fF][bB][xX]
 # Captures et maquettes de travail (aperçus de la console) — jamais versionnées
 /output/

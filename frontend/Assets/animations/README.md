@@ -1,16 +1,45 @@
 # Animations
 
-Les clips que jouait le client web 3D, retiré par l'ADR 0319. Ils restent ici comme sources de l'atelier
-d'animation : `../blender/atelier_mika.py` et `../blender/atelier_audit.py` lisent `manifest.json` et les FBX de
-chaque catégorie. `atelier/` est un lien vers `../atelier/motions/`, les mouvements faits sur le squelette de Mika
-(`<nom>.json.gz`, les os seuls, versionnés), dont `../blender/portraits.py` fige une image par émotion.
+Le chat web, le téléphone et l'importeur du jeu utilisent les mouvements préparés de
+`../atelier/motions/`. Le lien `atelier/` pointe vers ce répertoire. Le fichier `manifest.json`
+décrit le choix des mouvements. Le jeu en sélectionne une partie lors de sa propre construction.
 
-## Mixamo — pack de départ (l'ancienne source)
+## Refaire les mouvements de Mika
 
-Les FBX de `idle/`, `talk/` et `gesture/` viennent de Mixamo (compte Adobe), téléchargés à la main. Pour en
-refaire un, garder les mêmes réglages et le même nom de fichier.
+Les cinq attentes, les quatre variations de parole et douze gestes de [l'éditeur 3D](../../Web/docs/apparence.md)
+sont composés dans `choreography.py`. Seuls le nom des os et leur pose de repos sont lus dans
+`../atelier/motions/walking.json.gz`. Le script calcule les rotations et les positions de chaque image à 30 Hz.
+Il garde les durées, les noms et la dernière pose commune des boucles. Il ne lit aucun FBX ni aucune image Mixamo.
 
-## Réglages d'export Mixamo (IDENTIQUES pour tous les clips)
+Depuis la racine du dépôt avec Python et NumPy, utilise les commandes suivantes selon le besoin.
+
+```bash
+python3 frontend/Assets/animations/choreography.py --check
+python3 -m unittest discover -s frontend/Assets/animations
+python3 frontend/Assets/animations/choreography.py --only gesture_wave talk_main
+python3 frontend/Assets/animations/choreography.py
+```
+
+La première commande compare sans écrire. La troisième recalcule les deux gestes cités, la dernière les 21.
+Après modification, reconstruis l'atelier dans `frontend/Web/` avec `npm run atelier` et actualise les mouvements
+servis au chat. Une application Android déjà installée et un jeu déjà construit gardent leurs propres copies.
+L'atelier et l'audit Blender réservent ces 21 noms au générateur, même si les anciens fichiers sont
+encore sur le poste. L'audit mesure directement les mouvements livrés dans `atelier/motions/` (clé `export`).
+Pour les prises CMU, il mesure la source (clé `brut`) et ajoute l'export avec `--clean`.
+
+## Anciennes prises Mixamo, facultatives et locales
+
+Les clients web et Android, l'éditeur et les outils de vérification fonctionnent sans les FBX Mixamo.
+Leur retrait du suivi Git laisse les anciens commits inchangés. Pour partager une archive, pars de la
+révision qui contient les mouvements originaux et exclut les prises brutes. Évite de compresser directement
+le dossier de travail, qui peut encore contenir tes fichiers personnels.
+
+Le tableau ci-dessous sert à retrouver une ancienne prise pour la comparer manuellement dans Blender.
+Tu peux la télécharger depuis ton compte Adobe. Conserve les sources brutes à part, par exemple dans
+`output/mixamo-originals/` à la racine du projet, un dossier ignoré par Git. Les
+[conditions d'Adobe](https://www.adobe.com/legal/terms.html) s'appliquent à ces copies.
+
+### Réglages d'export Mixamo
 
 | Réglage | Valeur |
 |---|---|
@@ -20,14 +49,9 @@ refaire un, garder les mêmes réglages et le même nom de fichier.
 | Keyframe Reduction | **none** |
 | In Place | coché **uniquement** pour les clips de locomotion (v2) |
 
-Après téléchargement, **renomme le fichier** exactement comme dans la
-colonne « Fichier » et dépose-le dans le bon sous-dossier.
+### Les 21 anciennes prises
 
-## Le pack (~19 clips)
-
-Recherche le nom de la colonne « Recherche Mixamo » ; si Mixamo propose
-plusieurs variantes, prends celle qui te plaît — le manifest ne dépend
-que du nom de fichier.
+La colonne « Fichier » indique le chemin local historique de chaque prise.
 
 | # | Recherche Mixamo | Fichier | Usage |
 |---|---|---|---|
@@ -101,19 +125,6 @@ Trois limites à connaître avant d'en générer d'autres :
   cherche un geste sans contact.
 - **Le cadre du chat est étroit** : il s'arrête aux épaules. Des bras ouverts en grand (« et voilà ») en sortent, on
   n'en voit que les manches. Un geste se juge donc aussi dans le vrai client, pas seulement sur la vidéo de revue.
-
-### Réservé v2 (locomotion — ne pas télécharger maintenant)
-
-Walking, Left Turn, Right Turn (**In Place** coché), Sleeping Idle
-(couchée — quand elle pourra rejoindre le lit). Dossier `locomotion/`.
-
-## Astuce : animations ajustées à Perula
-
-Par défaut Mixamo anime son mannequin standard et le retarget adapte les
-rotations — ça marche bien. Pour des clips encore mieux ajustés à ses
-proportions (moins de clipping poitrine/jupe), uploade une fois
-`PerulaVRM_v1.0.6.2.zip → PerulaVRM v1.0.6.2/FBX/Perula.fbx` comme
-personnage sur Mixamo, puis télécharge les clips depuis ce personnage.
 
 ## manifest.json — champs utiles
 

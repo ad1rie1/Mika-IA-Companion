@@ -287,7 +287,8 @@ def load_motion(rig, name):
     for row in data["frames"]:
         d = {h: Quaternion(row[3 + 4 * k: 7 + 4 * k]) @ rig.rest[h].inverted() for k, h in enumerate(data["bones"])}
         frames.append({"hips": Vector(row[:3]), "d": d})
-    return al.Motion(rig, name, frames, loop=data.get("loop", False))
+    return al.Motion(rig, name, frames, loop=data.get("loop", False),
+                     travel=data.get("travel", False), fps=data.get("fps", 30))
 
 
 def pose_frame(motion, i):
