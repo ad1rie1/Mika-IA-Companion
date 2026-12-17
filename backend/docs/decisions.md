@@ -297,6 +297,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0267 — La couche des modèles suit l'API d'aujourd'hui
 - 0285 — L'effort se demande par appel : le rôle d'abord, la fiche à défaut
 - 0325 — Un crédit épuisé retient le fond, et la santé lit tous les rôles
+- 0378 — ChatGPT comme moteur, par Codex (son login, ses outils par stdio, dans la cage)
 
 ## Sa voix, sa persona, la genèse
 

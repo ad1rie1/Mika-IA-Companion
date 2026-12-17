@@ -112,6 +112,8 @@ En cas de désaccord entre une doc et le code, le code fait foi : corriger la do
 
 - **Claude Code comme moteur.** On lance la CLI `claude -p` avec son propre login. `setup-token` et
   `CLAUDE_CODE_OAUTH_TOKEN` sont interdits : le sous-processus ne reçoit jamais ce jeton.
+- **ChatGPT par Codex** (ADR 0378). `codex app-server` avec le login ChatGPT, dans sa cage. Ni `OPENAI_API_KEY`, ni
+  `CODEX_API_KEY`, ni `CODEX_ACCESS_TOKEN` : Mika ne lit jamais le fichier de login de Codex.
 - **Pas de repli entre fournisseurs LLM.** Un appel en échec est journalisé et propagé, sans basculer ailleurs
   (ADR 0073).
 - **Dimensionnement.** Prompts et contexte se conçoivent pour l'API Claude hébergée. Ollama en local est la roue de

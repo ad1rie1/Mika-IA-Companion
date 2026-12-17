@@ -29,7 +29,7 @@ from starlette.routing import Mount, Route
 
 from mika.adapters.addresses import serving_on
 from mika.adapters.llm.calls import CallLog
-from mika.adapters.llm.claude_code import runtime_dir
+from mika.adapters.llm.cli_session import runtime_dir
 from mika.adapters.llm.config import BackendSpec, LiveGateway, ModelLimits, build_gateway
 from mika.adapters.llm.gateway import LLMTrace
 from mika.adapters.llm.models import model_limits
@@ -192,7 +192,8 @@ class Live:
             # données — donc hors des sauvegardes — et en mémoire (XDG_RUNTIME_DIR)
             self.gateway.set(build_gateway(cfg, self.kernel.deps.clock, on_trace=self.trace, relay=self.relay,
                                            relay_base=lambda: self.relay_base,
-                                           work_dir=runtime_dir(self.data) if self.data else None))
+                                           work_dir=runtime_dir(self.data) if self.data else None,
+                                           scope=self.data))
         else:
             self.gateway.set(None)
         return problems

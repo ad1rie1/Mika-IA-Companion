@@ -24,6 +24,8 @@ OUTSIDE: Mapping[str, str] = MappingProxyType({
     "StoreSealed": "magasin fermé",  # adapters/store_sql/store.py
     "ListingFailed": "liste indisponible",  # adapters/listing.py
     "ClaudeCodeError": "erreur de Claude Code",  # adapters/llm/claude_code.py
+    "CodexError": "erreur de Codex",  # adapters/llm/codex.py
+    "CodexQuotaReached": "limite de l'abonnement ChatGPT atteinte",  # adapters/llm/codex.py
     "ImapError": "erreur du serveur de courrier",  # adapters/mail/imap.py
     "AgendaError": "erreur d'un agenda",  # ports/agenda.py
 })

@@ -68,6 +68,7 @@ IMPLEMENTATIONS: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {
     ("ports/llm.py", "LLMBackend"): (
         ("adapters/llm/claude.py", "ClaudeBackend"),
         ("adapters/llm/claude_code.py", "ClaudeCodeBackend"),
+        ("adapters/llm/codex.py", "CodexBackend"),
         ("adapters/llm/ollama.py", "OllamaBackend"),
         ("adapters/llm/openai_compat.py", "OpenAICompatBackend"),
         ("sim/llm/scripted.py", "ScriptedLLM"),

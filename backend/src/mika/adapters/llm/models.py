@@ -19,6 +19,7 @@ from urllib.parse import quote
 import httpx
 
 from mika.adapters.listing import LIMIT, ListingFailed, fetch_json, http_client
+from mika.adapters.llm.codex import CodexBackend, CodexError
 from mika.adapters.llm.config import BackendSpec, LLMConfig, ModelLimits, tokens_fr
 
 #: ce que ``claude --model`` comprend sans rien demander ; vide : le modèle par défaut de la CLI
@@ -96,6 +97,13 @@ async def list_models(spec: BackendSpec, *,
     if spec.kind == "claude_code":
         # la CLI choisit : ses alias suffisent, sans réseau
         return [(name, ModelLimits()) for name in CLAUDE_CODE_MODELS]
+    if spec.kind == "codex":
+        # ceux que son compte propose, demandés à Codex lui-même (dans sa cage, ADR 0378)
+        try:
+            names = await CodexBackend(codex_bin=spec.codex_bin, codex_home=spec.codex_home).models()
+        except CodexError as exc:
+            raise ListingFailed(f"Codex ne donne pas ses modèles : {exc}") from None
+        return [(name, ModelLimits()) for name in names]
     if spec.kind in ("claude",) and not spec.api_key:
         raise ListingFailed("Il faut une clé d'API pour lister les modèles.")
     url, headers, shape = _endpoint(spec)
@@ -105,8 +113,9 @@ async def list_models(spec: BackendSpec, *,
 
 async def model_limits(spec: BackendSpec, *, client: httpx.AsyncClient | None = None) -> ModelLimits:
     """Ce que le fournisseur dit du modèle choisi (0 : il ne le dit pas) ; lève ``ListingFailed``. Claude Code
-    n'est pas interrogé : la CLI choisit son modèle derrière un alias."""
-    if spec.kind == "claude_code" or not spec.model:
+    n'est pas interrogé : la CLI choisit son modèle derrière un alias ; Codex non plus : sa liste ne dit pas la
+    fenêtre."""
+    if spec.kind in ("claude_code", "codex") or not spec.model:
         return ModelLimits()
     if spec.kind == "claude" and not spec.api_key:
         raise ListingFailed("Il faut une clé d'API pour lire le modèle.")

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 from pydantic import ValidationError
 
 from mika.adapters.listing import ListingFailed
+from mika.adapters.llm.codex import default_home
 from mika.adapters.llm.config import (
     KIND_LABELS,
     REPLY,
@@ -153,6 +154,8 @@ def sections(live: Live) -> tuple[SettingsSection, ...]:
         if spec.kind == "claude_code":
             tags.append(("clé d'API définie", "ok") if spec.auth == "cle_api" and spec.api_key else
                         ("clé d'API manquante", "warn") if spec.auth == "cle_api" else ("son login (abonnement)", ""))
+        elif spec.kind == "codex":
+            tags.append(("son login ChatGPT (abonnement)", ""))
         elif spec.kind != "ollama":
             tags.append(("clé d'API définie", "ok") if spec.api_key else ("clé d'API manquante", "warn"))
         if not serves:
@@ -175,6 +178,8 @@ def sections(live: Live) -> tuple[SettingsSection, ...]:
         where = spec.base_url or spec.host
         if where:
             facts.append(("Adresse", where))
+        if spec.kind == "codex":
+            facts.append(("Dossier de Codex", spec.codex_home or str(default_home())))
         calls = live.calls
         now = live.kernel.mind.clock.now()
         day = calls.profile(key, now - DAY) if calls else None

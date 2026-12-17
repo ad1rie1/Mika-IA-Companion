@@ -1,4 +1,5 @@
-"""Les fournisseurs de modèles : le texte (``llm``) et la CLI Claude Code (``claude-code``) ; entre les deux, la
+"""Les fournisseurs de modèles : le texte (``llm``), la CLI Claude Code (``claude-code``) et Codex (``codex``,
+ChatGPT par sa CLI, ADR 0378) ; entre le texte et les CLI, la
 commande des domaines qui sont des passerelles de fournisseurs, comme les modèles (``BESIDE_MODELS`` : les images,
 ``mika images``, la commande de leur domaine, ADR 0317)."""
 
@@ -15,7 +16,10 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from mika.adapters.llm.claude import AUTHS
-from mika.adapters.llm.claude_code import FORBIDDEN, ClaudeCodeBackend, ClaudeCodeError, runtime_dir
+from mika.adapters.llm.claude_code import FORBIDDEN, ClaudeCodeBackend, ClaudeCodeError
+from mika.adapters.llm.cli_session import runtime_dir
+from mika.adapters.llm.codex import FORBIDDEN as CODEX_FORBIDDEN
+from mika.adapters.llm.codex import CodexBackend, CodexError
 from mika.adapters.llm.config import REPLY, ROLE_LABELS, ROLES, BackendSpec, LLMConfig
 from mika.adapters.mcp.relay import Relay
 from mika.app.cli.common import with_settings
@@ -73,6 +77,8 @@ async def llm_command(data: Path, args: argparse.Namespace) -> dict[str, object]
                 quota_ceiling=previous.quota_ceiling if previous else 0.8,
                 auth=kept(args.auth, "auth", "abonnement"), claude_bin=kept(args.claude_bin, "claude_bin", ""),
                 config_dir=kept(args.config_dir, "config_dir", ""),
+                codex_bin=kept(getattr(args, "codex_bin", None), "codex_bin", ""),
+                codex_home=kept(getattr(args, "codex_home", None), "codex_home", ""),
                 effort=kept(getattr(args, "effort", None), "effort", ""),
                 workspace=kept(getattr(args, "workspace", None), "workspace", ""),
                 # ce que la console a lu du modèle (ADR 0136) ; un autre modèle l'oublie de lui-même
@@ -178,6 +184,69 @@ def claude_code_login(data: Path, name: str | None) -> int:
     return subprocess.run([binary], env=env, check=False).returncode
 
 
+async def _codex_spec(data: Path, name: str | None) -> BackendSpec:
+    """Le fournisseur Codex déclaré (le premier, ou celui nommé) ; à défaut, Codex dans son dossier par défaut."""
+    async def run(settings: Settings, store) -> BackendSpec:  # type: ignore[no-untyped-def]
+        backends = settings.llm().backends
+        if name:
+            if name not in backends or backends[name].kind != "codex":
+                raise SystemExit(f"aucun fournisseur Codex nommé « {name} »")
+            return backends[name]
+        return next((b for b in backends.values() if b.kind == "codex"), BackendSpec(kind="codex", model=""))
+
+    return await with_settings(data, run)
+
+
+async def codex_check(data: Path, name: str | None) -> dict[str, object]:
+    """Codex dans sa cage : sa version, sa connexion (le type de compte et l'offre, jamais l'adresse), puis un appel
+    sans outil — quel modèle, quel usage de l'abonnement ?"""
+    spec = await _codex_spec(data, name)
+    backend = CodexBackend(spec.model, codex_bin=spec.codex_bin, codex_home=spec.codex_home,
+                           work_dir=runtime_dir(data, "codex"), effort=spec.effort)
+    where = {"commande": backend.binary(), "dossier": str(backend.home)}
+    try:
+        about = await backend.about()
+    except CodexError as exc:
+        return {"ok": False, "erreur": str(exc), **where}
+    if about["connexion"] != "chatgpt":
+        return {"ok": False, "erreur": "Codex n'est pas connecté à un compte ChatGPT dans son dossier : lance "
+                "« mika codex login »", "version": about["version"], "connexion": about["connexion"], **where}
+    req = LLMRequest(role="check", call_id="verification#0", system_stable="Réponds exactement : ok",
+                     messages=(Message("user", "ping"),), priority=0)
+    t0 = time.monotonic()
+    try:
+        resp = await backend.complete(req)
+    except CodexError as exc:
+        return {"ok": False, "erreur": str(exc), "version": about["version"], **where}
+    finally:
+        await backend.aclose()
+    return {"ok": True, "réponse": resp.text, "modèle": resp.model, "version": about["version"],
+            "offre": about["offre"], "secondes": round(time.monotonic() - t0, 1),
+            "abonnement": backend.status()["quota"], **where}
+
+
+def codex_login(data: Path, name: str | None, *, device: bool) -> int:
+    """Lance la connexion de Codex dans son dossier à lui (créé, privé) : l'utilisateur s'y connecte avec son compte
+    ChatGPT ; Mika ne voit rien passer."""
+    spec = asyncio.run(_codex_spec(data, name))
+    backend = CodexBackend(codex_bin=spec.codex_bin, codex_home=spec.codex_home, caged=False)
+    backend.home.mkdir(parents=True, exist_ok=True, mode=0o700)
+    backend.home.chmod(0o700)
+    env = {k: v for k, v in os.environ.items() if k not in CODEX_FORBIDDEN}
+    env["CODEX_HOME"] = str(backend.home)
+    print(f"Connexion de Codex dans {backend.home}, avec ton compte ChatGPT.")
+    return subprocess.run([backend.binary(), "login", *(["--device-auth"] if device else [])], env=env,
+                          check=False).returncode
+
+
+def _run_codex(args: argparse.Namespace) -> int:
+    if args.cx_cmd == "login":
+        return codex_login(args.data, args.name, device=args.device_auth)
+    out = asyncio.run(codex_check(args.data, args.name))
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0 if out["ok"] else 1
+
+
 def _run_llm(args: argparse.Namespace) -> int:
     out = asyncio.run(llm_command(args.data, args))
     print(json.dumps(out, ensure_ascii=False, indent=2))
@@ -198,7 +267,8 @@ def add_models(sub) -> None:  # type: ignore[no-untyped-def]
     lsub.add_parser("show")
     lb = lsub.add_parser("backend", help="déclarer ou modifier un fournisseur")
     lb.add_argument("name")
-    lb.add_argument("--kind", required=True, choices=["claude", "claude_code", "openai", "ollama", "ollama_cloud"])
+    lb.add_argument("--kind", required=True, choices=["claude", "claude_code", "codex", "openai", "ollama",
+                                                      "ollama_cloud"])
     lb.add_argument("--model", required=True)
     lb.add_argument("--api-key", default=None, help="laissé vide : la clé actuelle est gardée")
     lb.add_argument("--workspace", default=None,
@@ -213,8 +283,12 @@ def add_models(sub) -> None:  # type: ignore[no-untyped-def]
                     help="claude_code : le login de la CLI (défaut) ou une clé d'API")
     lb.add_argument("--claude-bin", default=None, help="claude_code : la commande claude (vide : PATH)")
     lb.add_argument("--config-dir", default=None, help="claude_code : un dossier de CLI à part (vide : l'habituel)")
+    lb.add_argument("--codex-bin", default=None, help="codex : la commande codex (vide : PATH)")
+    lb.add_argument("--codex-home", default=None,
+                    help="codex : son dossier, où il garde son login (vide : ~/.config/mika/codex)")
     lb.add_argument("--effort", default=None, choices=list(EFFORTS),
-                    help="claude_code : l'effort de réflexion (vide : le défaut de la CLI ; omis : la valeur actuelle)")
+                    help="claude_code, claude, codex : l'effort de réflexion (vide : le défaut de la CLI ; omis : la "
+                         "valeur actuelle)")
     # juste après ``llm`` : la commande des domaines qui sont des passerelles de fournisseurs (``BESIDE_MODELS``,
     # ADR 0317) — ``mika images``
     for domain in beside_models():
@@ -225,6 +299,15 @@ def add_models(sub) -> None:  # type: ignore[no-untyped-def]
                        ("login", "se connecter dans le dossier dédié du fournisseur (s'il en a un)")):
         c = ccsub.add_parser(name, help=text)
         c.add_argument("--name", default=None, help="le fournisseur (défaut : le premier de type claude_code)")
+    cx = sub.add_parser("codex", help="ChatGPT par la CLI Codex, comme moteur (son login, dans sa cage)")
+    cxsub = cx.add_subparsers(dest="cx_cmd", required=True)
+    for name, text in (("check", "Codex dans sa cage : version, connexion, puis un appel d'essai"),
+                       ("login", "se connecter avec son compte ChatGPT, dans le dossier de Codex à part")):
+        c = cxsub.add_parser(name, help=text)
+        c.add_argument("--name", default=None, help="le fournisseur (défaut : le premier de type codex)")
+        if name == "login":
+            c.add_argument("--device-auth", action="store_true",
+                           help="par un code à saisir sur un autre appareil (un serveur sans navigateur)")
     lr = lsub.add_parser("route", help="associer des rôles à un fournisseur (seul « reply » est nécessaire : le "
                                        "premier fournisseur déclaré le sert d'office, les autres rôles y "
                                        "retombent)",
@@ -246,3 +329,4 @@ def add_models(sub) -> None:  # type: ignore[no-untyped-def]
     lc.add_argument("--name", default=None, help="fournisseur ; par défaut celui du rôle reply")
     lm.set_defaults(run=_run_llm)
     cc.set_defaults(run=_run_claude_code)
+    cx.set_defaults(run=_run_codex)

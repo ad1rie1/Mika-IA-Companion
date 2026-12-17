@@ -109,8 +109,8 @@ def _family(table: Mapping[str, object], model: str) -> str | None:
     return max(matches, key=len) if matches else None
 
 
-#: payés autrement qu'au jeton (Claude Code sur l'abonnement de l'utilisateur)
-FREE_PROVIDERS = frozenset({"claude_code"})
+#: payés autrement qu'au jeton (Claude Code sur l'abonnement de l'utilisateur, ChatGPT par Codex)
+FREE_PROVIDERS = frozenset({"claude_code", "codex"})
 
 
 def price_usd(model: str, usage: Usage, *, provider: str = "", cache_ttl: str = "5m") -> float:

@@ -79,7 +79,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import hashlib
 import json
 import logging
 import os
@@ -94,12 +93,22 @@ from pathlib import Path
 from typing import Any
 
 from mika.adapters.llm.claude import AUTHS
-from mika.adapters.llm.openai_compat import volatile_system
+from mika.adapters.llm.cli_session import (
+    QuotaReading,
+    answer,
+    closing_word,
+    fold,
+    foreign_owner,
+    live_readings,
+    load_readings,
+    quota_hold,
+    results_of,
+    runtime_dir,
+    save_readings,
+)
 from mika.adapters.mcp.protocol import Outcome, Tool
 from mika.adapters.mcp.relay import Pending, Relay, RelaySession
-from mika.kernel.prompt import CONTEXT_FOOTER, CONTEXT_HEADER
-from mika.ports.llm import Held, LLMRequest, LLMResponse, Message, ToolCall, Usage, checked_effort
-from mika.vocab.phrasebook import phrase
+from mika.ports.llm import Held, LLMRequest, LLMResponse, ToolCall, Usage, checked_effort
 
 log = logging.getLogger("mika.llm.claude_code")
 
@@ -158,33 +167,6 @@ STALE_CALL_S = 3600.0
 CALL_PREFIX = "appel-"
 
 
-def runtime_dir(scope: str | os.PathLike[str] = "") -> Path:
-    """Où rangent les dossiers d'appel : sous ``XDG_RUNTIME_DIR`` (en mémoire, propre à
-    l'utilisateur, hors de tout dossier sauvegardé), à défaut le dossier temporaire
-    suffixé de l'uid ; un sous-dossier par ``scope`` (le dossier de données), pour que
-    deux Mika ne purgent pas les appels l'une de l'autre."""
-    base = os.environ.get("XDG_RUNTIME_DIR") or ""
-    root = Path(base) / "mika" if base and Path(base).is_dir() else \
-        Path(tempfile.gettempdir()) / f"mika-{os.getuid()}"
-    tag = hashlib.sha256(str(Path(scope).resolve()).encode()).hexdigest()[:12] if str(scope) else "defaut"
-    return root / "claude-code" / tag
-
-
-def foreign_owner(path: Path) -> Path | None:
-    """Le premier dossier du chemin (lui ou un parent existant) qui n'est ni à nous ni à root :
-    un ``/tmp/mika-<uid>`` créé d'avance par un autre compte recevrait sinon nos prompts privés
-    et nos jetons de session (il peut renommer ce qu'on crée chez lui). ``None`` : sûr."""
-    uid = os.getuid()
-    for p in (path, *path.parents):
-        try:
-            owner = os.lstat(p).st_uid
-        except OSError:
-            continue  # pas encore créé : on le créera, à nous
-        if owner not in (uid, 0):
-            return p
-    return None
-
-
 def _pid_alive(pid: int) -> bool:
     try:
         os.kill(pid, 0)
@@ -228,13 +210,6 @@ class ClaudeCodeError(RuntimeError):
 
 class QuotaHeld(ClaudeCodeError, Held):
     """Appel de fond refusé : l'abonnement est trop entamé (un ``Held`` : rien n'a été tenté, ADR 0127)."""
-
-
-@dataclass(frozen=True, slots=True)
-class QuotaReading:
-    window: str
-    utilization: float
-    resets_at: int = 0
 
 
 @dataclass(slots=True)
@@ -387,27 +362,11 @@ class ClaudeCodeBackend:
 
     @staticmethod
     def user_message(req: LLMRequest) -> dict[str, Any]:
-        """Le fil en un message : l'historique, puis le dernier tour tel quel
-        (il porte déjà l'état interne). Un bloc volatile que la requête porte
-        encore dans son système (``system_volatile``, pas déjà encadré dans ce
-        dernier tour) y descend, encadré comme le pipeline l'encadre : ce qui
-        vient d'ailleurs ne parle jamais avec l'autorité du système."""
-        turns = [m for m in req.messages if m.role in ("user", "assistant") and m.content.strip()]
-        last = turns[-1] if turns and turns[-1].role == "user" else None
-        history = turns[:-1] if last is not None else turns
-        lines = [phrase("llm.thread.mine", text=m.content.strip()) if m.role == "assistant" else m.content.strip()
-                 for m in history]
-        text = last.content if last is not None else ""
-        volatile = volatile_system(req)
-        if volatile:
-            text = f"{CONTEXT_HEADER}\n{volatile}\n{CONTEXT_FOOTER}" + (f"\n\n{text}" if text.strip() else "")
-        if lines:
-            text = phrase("llm.thread.header") + "\n" + "\n".join(lines) + "\n" + phrase("llm.thread.footer") \
-                + "\n\n" + text
+        """Le fil en un message (``cli_session.fold``), ses images d'abord."""
+        text, images = fold(req)
         content: list[dict[str, Any]] = [
-            {"type": "image", "source": {"type": "base64", "media_type": i.mime, "data": i.data}}
-            for i in (last.images if last is not None else ())]
-        content.append({"type": "text", "text": text or phrase("llm.thread.silence")})
+            {"type": "image", "source": {"type": "base64", "media_type": i.mime, "data": i.data}} for i in images]
+        content.append({"type": "text", "text": text})
         return {"type": "user", "message": {"role": "user", "content": content}}
 
     def mcp_config(self, session: RelaySession, base: str) -> dict[str, Any]:
@@ -446,7 +405,7 @@ class ClaudeCodeBackend:
         return run is not None and self._answers(run, req)
 
     def _answers(self, run: _Run, req: LLMRequest) -> bool:
-        results = _results_of(req.messages)
+        results = results_of(req.messages)
         return bool(run.handed) and bool(results) and {m.tool_call_id for m in results} >= run.handed
 
     def _feed(self, run: _Run, req: LLMRequest) -> None:
@@ -454,8 +413,8 @@ class ClaudeCodeBackend:
             run.reaper.cancel()
             run.reaper = None
         assert run.session is not None
-        mine = [m for m in _results_of(req.messages) if m.tool_call_id in run.handed]
-        closing = _closing_word(req.messages)
+        mine = [m for m in results_of(req.messages) if m.tool_call_id in run.handed]
+        closing = closing_word(req.messages)
         for i, m in enumerate(mine):
             # le dernier mot du runtime (clore la boucle) arrive avec le dernier résultat : la CLI ne
             # reçoit plus rien d'autre de nous, c'est la seule voie pour qu'elle le lise
@@ -742,48 +701,27 @@ class ClaudeCodeBackend:
         (``_live_quota``)."""
         if self.auth != "abonnement" or foreign_owner(self.work_dir) is not None:
             return {}
-        try:
-            rows = json.loads(self._quota_path().read_text())
-        except (OSError, ValueError):
-            return {}
-        out: dict[str, QuotaReading] = {}
-        for r in rows if isinstance(rows, list) else ():
-            if isinstance(r, Mapping) and isinstance(r.get("window"), str) \
-                    and isinstance(r.get("utilization"), (int, float)) and isinstance(r.get("resets_at"), int):
-                out[r["window"]] = QuotaReading(r["window"], float(r["utilization"]), r["resets_at"])
-        return out
+        return load_readings(self._quota_path())
 
     def _save_quota(self) -> None:
         """Le relevé, gardé pour le prochain démarrage (privé, écrit d'un bloc) ; un échec d'écriture ne coûte que
         ce souvenir-là."""
-        rows = [{"window": q.window, "utilization": q.utilization, "resets_at": q.resets_at}
-                for q in self.quota.values()]
         try:
             self._prepare_work_dir()
-            tmp = self._quota_path().with_suffix(".tmp")
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w") as f:
-                json.dump(rows, f)
-            os.replace(tmp, self._quota_path())
+            save_readings(self._quota_path(), self.quota)
         except (OSError, ClaudeCodeError) as exc:
             log.warning("Claude Code : relevé du quota non gardé (%s)", type(exc).__name__)
 
     def _live_quota(self, now: float | None = None) -> list[QuotaReading]:
         """Les lectures encore valables : une fenêtre réinitialisée (``resetsAt`` passé) ne compte plus."""
-        now = time.time() if now is None else now
-        for key in [k for k, q in self.quota.items() if q.resets_at and q.resets_at <= now]:
-            del self.quota[key]
-        return list(self.quota.values())
+        return live_readings(self.quota, now)
 
     def holds(self, priority: int) -> str:
         """Un appel à cette priorité serait-il refusé d'avance (``QuotaHeld``) ? La raison en mots, « » : il
         passerait. La conversation (priorité 0) passe toujours."""
-        if self.auth != "abonnement" or self.quota_ceiling <= 0 or priority == 0:
+        if self.auth != "abonnement":
             return ""
-        worst = max(self._live_quota(), key=lambda q: q.utilization, default=None)
-        if worst is None or worst.utilization < self.quota_ceiling:
-            return ""
-        return f"abonnement entamé à {worst.utilization:.0%} ({worst.window})"
+        return quota_hold(self.quota, self.quota_ceiling, priority)
 
     def _hold_for_quota(self, req: LLMRequest) -> None:
         reason = self.holds(req.priority)
@@ -846,13 +784,6 @@ def _tool(t: Any) -> Tool:
     return Tool(t.name, t.description, t.schema, read_only=True)
 
 
-#: ce qui clôt une phrase : un texte qui s'arrête là, avant une recherche d'outil, est un préambule fini
-_SENTENCE_END = ".!?…»\")"
-#: un préambule fini qu'on écarte avant un outil (« je vérifie. », « Je regarde. ») est court ; au-delà, c'est le
-#: début de la réponse (ADR 0157)
-PREAMBLE_MAX = 60
-
-
 def _add(texts: list[str], text: str, resumed: bool, words: frozenset[str]) -> None:
     """Un bloc de texte lu en route : après un appel d'outil, il ouvre un nouveau passage ; sinon il continue le
     passage en cours (``_continued``)."""
@@ -911,28 +842,6 @@ def _glue(before: str, more: str, words: frozenset[str]) -> str:
     return " "
 
 
-def answer(texts: Sequence[str], result: str) -> str:
-    """La réponse d'un tour, depuis ses passages (``_add``). ``result`` ne porte que le dernier message de la CLI,
-    sans ce qu'elle a gardé d'un flux cassé : le dernier passage est rendu entier. Quand le modèle s'est interrompu au milieu d'une phrase pour
-    chercher un outil (``ToolSearch``, que la CLI exécute elle-même) et l'a reprise ensuite, le début de la réponse
-    se perdait (sonde réelle du 2026-10-09 : « pas, et je ne connais pas ton équipe… ») : ce qui précède est rendu
-    quand il s'arrête en pleine phrase, ou quand c'est un vrai début fini (en paragraphe à part) ; un préambule
-    court et fini (« je vérifie. », ``PREAMBLE_MAX``) reste écarté, comme sur l'API."""
-    end, last = result.strip(), (texts[-1].strip() if texts else "")
-    if not end or not last.endswith(end):
-        return result
-    tail = result if last == end else last
-    before = "".join(texts[:-1])
-    if not before.strip():
-        return tail
-    if before.rstrip()[-1] in _SENTENCE_END:
-        if len(before.strip()) <= PREAMBLE_MAX:
-            return tail
-        return before.rstrip() + "\n\n" + last
-    glue = "" if before[-1].isspace() else " "
-    return before + glue + last
-
-
 def _relayed(name: str) -> str:
     """Le nom qu'un outil du relais porte au relais (``mcp__mika__x`` → ``x``) ; vide pour un autre outil
     (``ToolSearch``, que la CLI exécute elle-même)."""
@@ -962,27 +871,6 @@ def _matched(announced: Sequence[tuple[str, str, Any]], settled: set[str], batch
     placed = _place(announced, settled, batch)
     return len(placed) == len(batch) and all(tid in settled or i in placed.values()
                                              for i, (tid, _, _) in enumerate(announced))
-
-
-def _trailing_results(messages: Sequence[Message]) -> list[Message]:
-    out: list[Message] = []
-    for m in reversed(messages):
-        if m.role != "tool":
-            break
-        out.append(m)
-    return out[::-1]
-
-
-def _closing_word(messages: Sequence[Message]) -> str:
-    """Le dernier mot du runtime après les résultats d'outils (« réponds maintenant ») : vide sinon."""
-    if len(messages) >= 2 and messages[-1].role == "user" and messages[-2].role == "tool":
-        return str(messages[-1].content or "")
-    return ""
-
-
-def _results_of(messages: Sequence[Message]) -> list[Message]:
-    """Les résultats d'outils qui terminent la requête — suivis, au plus, d'un dernier mot du runtime."""
-    return _trailing_results(messages[:-1] if _closing_word(messages) else messages)
 
 
 #: ce qu'un serveur MCP peut encore devenir (la CLI peut annoncer l'état avant la fin de la poignée de main)

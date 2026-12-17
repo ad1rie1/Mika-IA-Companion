@@ -312,7 +312,8 @@ def test_real_llm_config():
     backends = {i.path: i for i in f["backends"].item}
     assert f["backends"].kind == "records"
     assert backends["kind"].kind == "select" and backends["kind"].required
-    assert {v for v, _ in backends["kind"].choices} == {"claude", "claude_code", "openai", "ollama", "ollama_cloud"}
+    assert {v for v, _ in backends["kind"].choices} == {"claude", "claude_code", "codex", "openai", "ollama",
+                                                        "ollama_cloud"}
     assert backends["api_key"].kind == "secret"
     assert (backends["slots"].lo, backends["slots"].hi) == (0, 32)
     # bornée et documentée pour la console : modifiable, vide = celle du fournisseur

@@ -35,23 +35,24 @@ from mika.vocab.episodes import FALLBACKS, TRIAL_ROLE, VOICE_ROLES, Role
 REPLY = str(Role.REPLY)
 #: les rôles qui existent (une route vers un autre nom ne servirait jamais rien)
 ROLES = tuple(str(r) for r in Role)
-#: les types de fournisseur dont le modèle réfléchit (l'API Claude sur une famille 5.x, la CLI) : leur sortie réserve
+#: les types de fournisseur dont le modèle réfléchit (l'API Claude sur une famille 5.x, les CLI) : leur sortie réserve
 #: jusqu'à ``THINKING_OUTPUT_TOKENS``, au plus la moitié du contexte déclaré — sans contexte dit, le leur est
 #: ``THINKING_CONTEXT_TOKENS`` plutôt que le défaut commun, qui leur laisserait la moitié de leur prompt
-THINKING_KINDS = frozenset({"claude", "claude_code"})
+THINKING_KINDS = frozenset({"claude", "claude_code", "codex"})
 THINKING_CONTEXT_TOKENS = 40_000
 #: le plus petit contexte qu'un fournisseur peut déclarer (une fenêtre lue plus petite n'est pas gardée)
 MIN_CONTEXT_TOKENS = 2_000
 
 log = logging.getLogger("mika.llm.config")
 
-Kind = Literal["claude", "claude_code", "openai", "ollama", "ollama_cloud"]
+Kind = Literal["claude", "claude_code", "codex", "openai", "ollama", "ollama_cloud"]
 
 
 _KINDS = (("claude", "Claude (Anthropic)"), ("claude_code", "Claude Code (la CLI, son login)"),
-          ("openai", "Compatible OpenAI"), ("ollama", "Ollama (local)"), ("ollama_cloud", "Ollama Cloud"))
+          ("codex", "ChatGPT par Codex (la CLI, son login)"), ("openai", "Compatible OpenAI"), ("ollama", "Ollama (local)"), ("ollama_cloud", "Ollama Cloud"))
 #: le nom d'un type de fournisseur, pour un opérateur (« Ollama Cloud »)
-KIND_LABELS = {"claude": "Claude, par l'API", "claude_code": "Claude Code (la CLI)", "openai": "Compatible OpenAI",
+KIND_LABELS = {"claude": "Claude, par l'API", "claude_code": "Claude Code (la CLI)",
+               "codex": "ChatGPT par Codex (la CLI)", "openai": "Compatible OpenAI",
                "ollama": "Ollama, sur cette machine", "ollama_cloud": "Ollama Cloud"}
 
 
@@ -80,9 +81,9 @@ class BackendSpec(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    kind: Annotated[Kind, Knob(label="Type", help="Le service qui fait tourner le modèle. Claude Code passe par la "
-                                             "CLI et son propre login (jamais un jeton) ; Ollama tourne sur ta "
-                                             "machine.", group="Le fournisseur", choices=_KINDS, advanced=False,
+    kind: Annotated[Kind, Knob(label="Type", help="Le service qui fait tourner le modèle. Claude Code et Codex "
+                                             "(ChatGPT) passent par leur CLI et son propre login (jamais un "
+                                             "jeton) ; Ollama tourne sur ta machine.", group="Le fournisseur", choices=_KINDS, advanced=False,
                                order=10)]
     model: Annotated[str, Knob(label="Modèle", help="Choisi dans la liste que propose le fournisseur (elle se "
                                               "charge d'elle-même une fois le fournisseur enregistré).",
@@ -159,18 +160,27 @@ class BackendSpec(BaseModel):
                                                                     "Rempli : un dossier à part, où tu te "
                                                                     "connectes avec « mika claude-code login ».",
                                     group="Options avancées", order=110, only=(("kind", ("claude_code",)),))] = ""
+    codex_bin: Annotated[str, Knob(label="Commande codex", help="Vide : « codex » dans le PATH. Installée dans le "
+                                                                "système (npm install -g @openai/codex) : la cage "
+                                                                "ne montre que lui.", group="Options avancées",
+                                   order=100, only=(("kind", ("codex",)),))] = ""
+    codex_home: Annotated[str, Knob(label="Dossier de Codex", help="Où Codex garde son login, à part du tien (jamais "
+                                    "~/.codex : ses plugins et ses serveurs MCP iraient au modèle). Vide : "
+                                    "~/.config/mika/codex. On s'y connecte avec « mika codex login ».",
+                                    group="Options avancées", order=110, only=(("kind", ("codex",)),))] = ""
     effort: Annotated[str, Knob(label="Effort de réflexion", help="Combien le modèle réfléchit avant de répondre "
                                 "(--effort de la CLI ; par l'API, la réflexion adaptative à cet effort). Vide : le "
                                 "défaut de la CLI ou du modèle — par l'API, Opus 5.5 et Haiku 5.5 réfléchissent "
                                 "d'emblée à l'effort moyen, Sonnet 5.5 à l'effort élevé ; les familles d'avant, pas "
                                 "du tout. Un rôle peut demander le sien (Qui sert quoi) : il l'emporte sur celui-ci.",
                                 choices=tuple(EFFORT_LABELS.items()),
-                                group="Options avancées", order=115, only=(("kind", ("claude_code", "claude")),))] = ""
+                                group="Options avancées", order=115,
+                                only=(("kind", ("claude_code", "claude", "codex")),))] = ""
     quota_ceiling: Annotated[float, Knob(label="Réserve d'abonnement", help="Au-delà de cet usage de "
                                          "l'abonnement, ses appels de fond sont suspendus (la conversation "
                                          "n'est jamais retenue). 0,8 = 80 % ; 0 : pas de réserve.", lo=0.0,
                                          hi=1.0, step=0.05, group="Options avancées", order=120,
-                                         only=(("kind", ("claude_code",)),))] = \
+                                         only=(("kind", ("claude_code", "codex")),))] = \
         Field(default=0.8, ge=0.0, le=1.0)
 
     @model_validator(mode="before")
@@ -397,7 +407,7 @@ def _his(outcome: str) -> bool:
 
 
 def build_backend(name: str, spec: BackendSpec, *, relay: Any = None, relay_base: Any = None,
-                  work_dir: Any = None) -> LLMBackend:
+                  work_dir: Any = None, scope: Any = None) -> LLMBackend:
     # imports ici : chaque fournisseur tire son SDK, qui peut manquer (extra « llm »)
     if spec.kind == "claude_code":
         from mika.adapters.llm.claude_code import ClaudeCodeBackend  # noqa: PLC0415
@@ -410,6 +420,15 @@ def build_backend(name: str, spec: BackendSpec, *, relay: Any = None, relay_base
                                  auth=spec.auth, api_key=spec.api_key, claude_bin=spec.claude_bin,
                                  config_dir=spec.config_dir, work_dir=work_dir, quota_ceiling=spec.quota_ceiling,
                                  effort=spec.effort)
+    if spec.kind == "codex":
+        from mika.adapters.llm.cli_session import runtime_dir  # noqa: PLC0415
+        from mika.adapters.llm.codex import CodexBackend  # noqa: PLC0415
+
+        # son dossier d'appels à lui, à côté de celui de Claude Code : même portée (le dossier de données), autre
+        # fournisseur — leurs relevés de quota ne se mêlent pas
+        return CodexBackend(spec.model, name=name, codex_bin=spec.codex_bin, codex_home=spec.codex_home,
+                            work_dir=runtime_dir(scope, "codex") if scope is not None else None,
+                            quota_ceiling=spec.quota_ceiling, effort=spec.effort)
     if spec.kind == "claude":
         from mika.adapters.llm.claude import ClaudeBackend  # noqa: PLC0415
 
@@ -435,7 +454,7 @@ def build_backend(name: str, spec: BackendSpec, *, relay: Any = None, relay_base
 
 
 def price_kind(spec: BackendSpec) -> str:
-    """Le tarif d'un fournisseur : Claude Code sur l'abonnement ne se paie pas au jeton."""
+    """Le tarif d'un fournisseur : Claude Code sur l'abonnement et Codex (ChatGPT) ne se paient pas au jeton."""
     if spec.kind == "claude_code":
         return "claude_code" if spec.auth == "abonnement" else "claude"
     return spec.kind
@@ -443,10 +462,10 @@ def price_kind(spec: BackendSpec) -> str:
 
 def build_gateway(cfg: LLMConfig, clock: Clock, *, on_trace: Callable[[LLMTrace], None] | None = None,
                   make: Callable[[str, BackendSpec], LLMBackend] | None = None, relay: Any = None,
-                  relay_base: Any = None, work_dir: Any = None) -> Gateway:
+                  relay_base: Any = None, work_dir: Any = None, scope: Any = None) -> Gateway:
     if make is None:
         def make(name: str, spec: BackendSpec) -> LLMBackend:
-            return build_backend(name, spec, relay=relay, relay_base=relay_base, work_dir=work_dir)
+            return build_backend(name, spec, relay=relay, relay_base=relay_base, work_dir=work_dir, scope=scope)
     backends = {name: make(name, spec) for name, spec in sorted(cfg.backends.items())}
     for name, spec in sorted(cfg.backends.items()):
         if spec.kind in THINKING_KINDS and spec.context_tokens // 2 < THINKING_OUTPUT_TOKENS:
