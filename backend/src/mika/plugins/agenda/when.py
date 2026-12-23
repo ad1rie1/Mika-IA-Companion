@@ -168,8 +168,8 @@ def span_of(start: str, end: str, minutes: int | None, all_day: bool, tz: ZoneIn
     if all_day or (isinstance(begin, date) and not isinstance(begin, datetime)):
         first = begin.date() if isinstance(begin, datetime) else begin
         last = (finish.date() if isinstance(finish, datetime) else finish) if finish is not None else first
-        if current is not None and current.all_day and finish is None and not start.strip():
-            last = date.fromisoformat(current.last_day)
+        if current is not None and current.all_day and finish is None:  # déplacé ou non, il garde ses jours
+            last = first + (date.fromisoformat(current.last_day) - date.fromisoformat(current.first_day))
         if last < first or (last - first).days >= WHOLE_DAYS:
             return bad_time()
         return whole_days(first.isoformat(), last.isoformat())

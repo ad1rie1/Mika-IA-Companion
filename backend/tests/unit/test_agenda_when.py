@@ -17,7 +17,7 @@ from mika.kernel.clock import HOUR, MINUTE, instant, local
 from mika.kernel.operate import Refused
 from mika.plugins.agenda import actions
 from mika.plugins.agenda.when import TIMED_DAYS, WHOLE_DAYS, midnight, repeat_rule, span_of
-from mika.ports.agenda import Span
+from mika.ports.agenda import Span, whole_days
 
 PARIS = ZoneInfo("Europe/Paris")
 #: à Paris en 2026 : le 29 mars, 2 h devient 3 h ; le 25 octobre, 3 h redevient 2 h
@@ -154,3 +154,12 @@ def test_the_bound_of_a_day_is_local_midnight_whatever_the_day():
 ])
 def test_a_repetition_said_in_words_becomes_the_rule_the_screen_accepts(asked, base, rule):
     assert repeat_rule(asked.pop("repeat", ""), base=base, **asked) == rule
+
+
+def test_whole_days_moved_without_an_end_keep_their_length():
+    """« Décale mes vacances au 10 » : sans fin ni durée, l'outil promet la même durée (``voix.yaml``)."""
+    trip = whole_days("2026-06-01", "2026-06-05")
+    assert span_of("2026-06-10", "", None, False, PARIS, current=trip) == whole_days("2026-06-10", "2026-06-14")
+    assert span_of("", "", None, True, PARIS, current=trip) == trip
+    assert span_of("2026-06-10", "2026-06-11", None, False, PARIS, current=trip) == whole_days("2026-06-10",
+                                                                                              "2026-06-11")
