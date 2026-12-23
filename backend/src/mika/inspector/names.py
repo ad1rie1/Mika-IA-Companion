@@ -126,6 +126,7 @@ GESTURES: dict[str, str] = {
     "console.sorties.relancer": "Effet relancé", "console.sorties.vu": "Effet marqué comme vu",
     "console.systeme.reconstruire": "Tranche reconstruite", "console.systeme.reessayer": "Processus relancé",
     "console.rejouer": "Rejoué avec un autre modèle",
+    "cli.secrets.lever": "Secrets levés",
     "moi.nom": "Nom changé", "moi.mot_de_passe": "Mot de passe changé",
     "moi.boite": "Boîte branchée ou réglée", "moi.boite_retiree": "Boîte retirée",
     "moi.compte_teams": "Compte Teams branché ou réglé", "moi.compte_teams_retire": "Compte Teams retiré",
