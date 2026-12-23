@@ -4,13 +4,17 @@ vraie base du bastion, et la machine SSH des tests jointe à travers lui. Sans `
 from __future__ import annotations
 
 import asyncio
+import io
 import os
+import shutil
+import zipfile
 
 import pytest
 
 from mika.adapters.bastion.store import BastionStore
 from mika.adapters.ssh.client import AsyncSshClient
 from mika.adapters.web.gate import new_key, token_digest
+from mika.app.domains.bastion import relay_kit
 from mika.app.domains.bastion.relays import Relays
 from mika.ports.bastion import RELAY_AWAY
 from mika.ports.relays import KEY_PREFIX, PING, SCAN, MeasureDraft, RelayAway
@@ -123,3 +127,28 @@ async def test_the_same_key_elsewhere_takes_the_place(tmp_path, store, binary):
             ping = await relays.measure(MeasureDraft(relay, PING, LEA, ("127.0.0.1",), count=1))
             assert second.returncode is None
     assert code == 3 and ping.seen and not ping.refused
+
+
+async def test_the_kit_connects_by_itself(tmp_path, store, binary):
+    """Le zip de la console ou de la commande, décompressé puis lancé sans rien taper : il lit sa configuration à côté."""
+    dist, home = tmp_path / "dist", tmp_path / "home"
+    dist.mkdir()
+    shutil.copy(binary, dist / relay_kit.SYSTEMS["linux"].built)
+    relay, key = declared(store)
+    relays = Relays(store, SimClock(AFTERNOON))
+    async with served(relays) as url:
+        data = relay_kit.packed(store.relay(relay), key, system="linux", server=url, owner="Léa", her="Nour", dist=dist)
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            z.extractall(tmp_path)
+        program = tmp_path / relay_kit.FOLDER / "mika-relaie"
+        program.chmod(0o755)  # ``extractall`` perd les droits ; ``unzip`` les rend
+        proc = await asyncio.create_subprocess_exec(
+            str(program), stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT, env={"HOME": str(home), "LANG": "fr_FR.UTF-8"})
+        try:
+            await until(lambda: relays.since(relay))
+        finally:
+            proc.terminate()
+            said = (await proc.communicate())[0].decode()
+    assert "Relais « Chez mes parents », pour Léa." in said and key not in said
+    assert not home.exists()  # sa clé reste dans son dossier : rien n'est recopié dans le compte

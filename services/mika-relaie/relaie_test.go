@@ -11,6 +11,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -220,5 +222,34 @@ func TestExpandSkipsTheEdgesAndStaysBounded(t *testing.T) {
 	}
 	if got := expand(t.Context(), []string{"10.0.0.0/8"}); len(got) != addressesMax {
 		t.Errorf("%d", len(got))
+	}
+}
+
+func TestTheConfigBesideTheProgramComesFirst(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	away, err := configPath()
+	if err != nil || filepath.Base(away) != "config.json" {
+		t.Fatalf("sans rien à côté : %q, %v", away, err)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exe, err = filepath.EvalSymlinks(exe); err != nil {
+		t.Fatal(err)
+	}
+	near := filepath.Join(filepath.Dir(exe), besideName)
+	if err := os.WriteFile(near, []byte(`{"serveur": "https://mika.exemple.fr", "cle": "mkr_a", "relais": "La maison", "pour": "Léa"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Remove(near) })
+	got, err := configPath()
+	if err != nil || got != near {
+		t.Fatalf("elle est à côté : %q, %v", got, err)
+	}
+	c, asked := settle(nil, got)
+	if asked || c != (config{"https://mika.exemple.fr", "mkr_a", "La maison", "Léa"}) {
+		t.Fatalf("lue sans rien demander : %+v, %v", c, asked)
 	}
 }

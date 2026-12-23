@@ -37,7 +37,7 @@ Toutes les sous-commandes de `mika` : un module par famille dans `app/cli/`, et 
 | `sensors token`, `teams key\|revoke\|purge\|status`, `wakeup list\|key\|revoke` | Les capteurs ; Teams, une clé par compte (`--compte`, ADR 0186), `purge` efface serveur arrêté ce que l'extension du compte a apporté ; les réveils par API. |
 | `agenda google [<identifiant>] [--secret …] [--web] [--defaut]` | L'application Google du serveur, par laquelle se branchent les comptes Google Agenda (ADR 0309). [Guide Google Cloud](../../deploy/docs/google.md). |
 | `coffre lister\|importer\|purger` | Le coffre de mots de passe (ADR 0329), sans jamais une valeur : les coffres et leurs entrées (ni valeur ni identifiant, `--personne`), un export KeePass, Bitwarden ou CSV dans le coffre d'une personne (le mot de passe d'un `.kdbx` se tape), l'historique au-delà de sa durée et les cartes échues. `importer` et `purger` : serveur arrêté. |
-| `relais lister\|creer\|cle\|retirer\|attacher\|detacher` | Les relais de chacun (ADR 0392), serveur arrêté : en déclarer un (sa clé n'est montrée qu'une fois), le mettre sur une machine. Serveur en marche : l'API par personne. |
+| `relais lister\|creer\|cle\|retirer\|attacher\|detacher` | Les relais de chacun (ADR 0392), serveur arrêté : en déclarer un, changer sa clé, le mettre sur une machine. `--zip FICHIER --serveur https://… --systeme windows` écrit un zip prêt à lancer ; sinon la clé s'affiche, une fois. |
 | `console apercu --out DIR` | L'aperçu de la console. |
 | `carte extraire\|polices\|lieux\|tourisme` | La carte (ADR 0193) : l'extrait d'une zone, ses polices et ses icônes, l'index des lieux (ADR 0194, 0244), les données touristiques (ADR 0245). Serveur en marche sans risque. Pas à pas : `deploy/README.md`. |
 

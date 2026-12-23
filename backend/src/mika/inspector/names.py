@@ -148,8 +148,6 @@ GESTURES: dict[str, str] = {
     "moi.serveur_cle_hote": "Clé d'hôte d'un serveur confirmée ou oubliée",
     "moi.serveur_sensibles": "Commandes sensibles d'un serveur réglées",
     "moi.serveur_partage": "Partage d'un serveur modifié", "moi.serveur_session": "Session d'un serveur fermée",
-    "moi.serveur_relais": "Relais déclaré, modifié ou retiré", "moi.serveur_relais_niveau": "Niveau d'un relais réglé",
-    "moi.serveur_relais_cle": "Clé d'un relais changée", "moi.serveur_relais_mesure": "Ping ou scan par un relais",
 }
 #: les familles de gestes que la console et la ligne de commande nomment par une partie de leur clé
 #: (« console.reglages.<section> », « console.parametres.<faculté> ») ; l'oubli à part (« …oublier.<sorte> »)

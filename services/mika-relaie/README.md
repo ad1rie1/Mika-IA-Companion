@@ -12,23 +12,22 @@ l'écran. Il atteint tout ce que sa machine atteint : ne le lance que là où tu
 
 ## S'en servir
 
-1. **Déclare un relais.** Serveur arrêté, depuis `backend/` :
+1. **Déclare un relais** et prends son zip. Serveur arrêté, depuis `backend/` :
 
    ```bash
-   .venv/bin/python -m mika --data data/v2 relais creer <ton compte> "La maison"
+   .venv/bin/python -m mika --data data/v2 relais creer <le compte> "La maison" \
+     --zip maison.zip --serveur https://mika.exemple.fr --systeme windows
    ```
 
-   Sa clé (`mkr_…`) ne s'affiche qu'une fois. Serveur en marche, c'est `POST /api/moi/serveurs/relais/creer`
-   (`backend/docs/protocole-moi/serveurs/relais.md`).
+   Il contient le programme, `mika-relaie.json` (l'adresse, la clé, à qui il est) et un mode d'emploi. `--systeme` :
+   `windows`, `linux`, `linux-arm64`, `linux-arm`, `mac`, `mac-intel`. `relais cle <numéro> --zip …` en refait un, avec
+   une clé neuve : l'ancien ne vaut plus.
 
-2. **Lance le programme** sur la machine de l'autre réseau :
+2. **Décompresse tout le dossier** sur la machine de l'autre réseau, puis lance le programme (un double-clic sous
+   Windows). Il lit `mika-relaie.json` à côté de lui et se branche, sans rien demander.
 
-   ```bash
-   ./mika-relaie https://mika.exemple.fr mkr_…
-   ```
-
-   Admis, il garde l'adresse et la clé : les fois suivantes, `./mika-relaie` suffit. Sans argument la première fois
-   (un double-clic sous Windows), il les demande.
+   Sans zip : `./mika-relaie https://mika.exemple.fr mkr_…`. Admis, il garde l'adresse et la clé ; ensuite
+   `./mika-relaie` suffit.
 
 3. **Mets-le sur une machine** déjà déclarée dans Serveurs :
 
@@ -42,7 +41,7 @@ connecte aux machines selon le niveau de chacune.
 | | |
 |---|---|
 | `mika-relaie oublier` | efface l'adresse et la clé gardées |
-| `-config FICHIER` | où les garder (sinon : le dossier de configuration du compte, lisible de lui seul) |
+| `-config FICHIER` | où les garder (sinon : `mika-relaie.json` à côté du programme s'il y est, ou le dossier de configuration du compte) |
 | `-silence` | n'écrire que les branchements et les erreurs |
 | `-version` | la version |
 | `MIKA_RELAIE_SERVEUR`, `MIKA_RELAIE_CLE` | l'adresse et la clé par l'environnement ; rien n'est alors gardé |
@@ -53,8 +52,8 @@ Le http n'est accepté que sur la machine même ou le réseau local.
 
 ## Le garder allumé (Linux)
 
-Une unité systemd de ton compte, `~/.config/systemd/user/mika-relaie.service`, une fois le programme lancé à la main
-(la clé est alors gardée) :
+Une unité systemd de ton compte, `~/.config/systemd/user/mika-relaie.service`, le dossier du zip posé dans
+`~/.local/share/mika-relaie` :
 
 ```ini
 [Unit]
@@ -62,7 +61,7 @@ Description=Mika relaie
 After=network-online.target
 
 [Service]
-ExecStart=%h/.local/bin/mika-relaie -silence
+ExecStart=%h/.local/share/mika-relaie/mika-relaie -silence
 Restart=on-failure
 RestartPreventExitStatus=1 2 3
 
@@ -77,7 +76,8 @@ loginctl enable-linger   # qu'il tourne sans session ouverte
 
 ## Le construire
 
-Il faut Go 1.26 ou plus récent.
+Il faut Go 1.26 ou plus récent. Le serveur prend dans `dist/` les programmes qu'il met en zip : construis-les dans le
+dépôt où il tourne, ou copies-y `dist/`.
 
 ```bash
 ./construire.sh                     # dist/ : Linux (amd64, arm64, arm), Windows, macOS, et leurs empreintes

@@ -1,7 +1,7 @@
-"""``mika relais`` (ADR 0392, 0310) : les relais de chacun, hors ligne — les lister, en déclarer un (sa clé de
-branchement montrée une fois), changer cette clé, le retirer, le mettre sur une machine ou l'en retirer. Serveur
-arrêté : la personne derrière un compte se lit dans le journal, une seule écriture à la fois. Serveur en marche, les
-mêmes gestes passent par l'API par personne (``api/relays.py``).
+"""``mika relais`` (ADR 0392, 0310) : les relais de chacun, hors ligne — les lister, en déclarer un, changer sa clé, le
+retirer, le mettre sur une machine ou l'en retirer. Serveur arrêté : la personne derrière un compte se lit dans le
+journal, une seule écriture à la fois. Sa clé de branchement se montre une fois, ou part dans un zip prêt à lancer
+(``--zip``, ``relay_kit.py``), et ne s'affiche alors pas.
 """
 
 from __future__ import annotations
@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,7 +20,10 @@ from mika.adapters.web.accounts import Accounts
 from mika.adapters.web.gate import new_key, token_digest
 from mika.app import schema
 from mika.app.cli.common import CLI_BY, close_offline, offline_kernel
+from mika.app.domains.bastion import relay_kit
 from mika.app.me.api import person_of
+from mika.contracts.self_ import name_of as her_name
+from mika.plugins.bastion.inspect import name_of
 from mika.ports.bastion import ASK, LEVELS, BastionError, MachineChange, person_key
 from mika.ports.relays import KEY_PREFIX, Relay, relay_route, relays_of
 from mika.runtime.operations import audit
@@ -64,19 +68,42 @@ async def _list(desk: Desk, args: argparse.Namespace) -> dict[str, Any]:
     return {"ok": True, "relais": [_line(r, desk) for r in desk.store.relays(owner=owner)]}
 
 
+def _checked(args: argparse.Namespace) -> None:
+    """Avant tout geste : un zip demandé pourra se faire (le programme est construit, l'adresse est bonne)."""
+    if args.zip:
+        relay_kit.ready(args.systeme, args.serveur or "")
+        if args.zip.exists():
+            raise BastionError(f"{args.zip} existe déjà")
+
+
+def _handed(desk: Desk, relay: Relay, plug: str, args: argparse.Namespace) -> dict[str, Any]:
+    """La clé, une fois : dans le zip demandé (lisible de ce compte seul), ou à l'écran."""
+    said = {"ok": True, "relais": _line(relay, desk)}
+    if not args.zip:
+        return {**said, "clé de branchement": plug, "usage": USAGE}
+    root = desk.kernel.mind.root
+    data = relay_kit.packed(relay, plug, system=args.systeme, server=args.serveur,
+                            owner=name_of(desk.kernel.mind.frame(), relay.owner), her=her_name(root.slices["self"].persona))
+    with open(os.open(args.zip, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as out:
+        out.write(data)
+    return {**said, "zip": str(args.zip)}
+
+
 async def _create(desk: Desk, args: argparse.Namespace) -> dict[str, Any]:
+    _checked(args)
     plug = new_key(KEY_PREFIX)
     relay = desk.store.add_relay(desk.owner(args.compte), args.nom, token_digest(plug), key=args.cle or "",
                                  purpose=args.sert or "", level=args.niveau)
     await desk.said("relais.creer", relay.id)
-    return {"ok": True, "relais": _line(relay, desk), "clé de branchement": plug, "usage": USAGE}
+    return _handed(desk, relay, plug, args)
 
 
 async def _rekey(desk: Desk, args: argparse.Namespace) -> dict[str, Any]:
+    _checked(args)
     plug = new_key(KEY_PREFIX)
     relay = desk.store.rekey_relay(desk.relay(args.relais).id, token_digest(plug))
     await desk.said("relais.cle", relay.id)
-    return {"ok": True, "relais": _line(relay, desk), "clé de branchement": plug, "usage": USAGE}
+    return _handed(desk, relay, plug, args)
 
 
 async def _drop(desk: Desk, args: argparse.Namespace) -> dict[str, Any]:
@@ -138,7 +165,13 @@ def add(sub) -> None:  # type: ignore[no-untyped-def]
     rlsub = rl.add_subparsers(dest="relais_cmd", required=True)
     ls = rlsub.add_parser("lister", help="les relais déclarés, à qui, et les machines qui passent par eux")
     ls.add_argument("--compte", help="ceux d'un compte seulement")
-    new = rlsub.add_parser("creer", help="déclarer un relais ; sa clé de branchement n'est montrée qu'une fois")
+    handed = argparse.ArgumentParser(add_help=False)
+    handed.add_argument("--zip", type=Path, help="écrire ce zip, prêt à lancer (le programme, la clé, à qui il est), "
+                                                 "plutôt que montrer la clé")
+    handed.add_argument("--systeme", choices=list(relay_kit.SYSTEMS), default=relay_kit.WINDOWS,
+                        help="le système de la machine où il tournera (défaut : windows)")
+    handed.add_argument("--serveur", help="avec --zip : l'adresse par où elle joindra ce serveur (https://…)")
+    new = rlsub.add_parser("creer", parents=[handed], help="déclarer un relais ; sa clé de branchement n'est montrée qu'une fois")
     new.add_argument("compte", help="le nom de connexion de la personne à qui il est")
     new.add_argument("nom", help="« La maison », « Le bureau »")
     new.add_argument("--cle", help="sa clé pour le code (tirée du nom sinon)")
@@ -147,7 +180,7 @@ def add(sub) -> None:  # type: ignore[no-untyped-def]
                      help="ce qu'elle peut y mesurer (défaut : sur accord)")
     for name, said in (("cle", "une autre clé de branchement : l'ancienne ne vaut plus"),
                        ("retirer", "le retirer, avec ses mesures ; ses machines perdent sa route")):
-        one = rlsub.add_parser(name, help=said)
+        one = rlsub.add_parser(name, parents=[handed] if name == "cle" else [], help=said)
         one.add_argument("relais", type=int, help="son numéro (« lister »)")
     for name, said in (("attacher", "joindre une machine par ce relais d'abord"),
                        ("detacher", "ne plus la joindre par ce relais")):

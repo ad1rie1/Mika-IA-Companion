@@ -6,11 +6,16 @@
 - **ce qui se demande** : des adresses, des noms, un réseau s'il est privé, bornés ;
 - **par où passer** : les routes dans leur ordre, un relais débranché cède la place ;
 - **la commande**, serveur arrêté : déclarer, changer la clé, attacher à une machine, détacher, retirer.
+- **le zip** : le programme, sa configuration et un mode d'emploi, rien d'autre ; refusé avant tout geste si le
+  programme n'est pas construit ou si l'adresse laisserait passer la clé en clair.
 """
 
 from __future__ import annotations
 
 import argparse
+import io
+import json
+import zipfile
 
 import pytest
 
@@ -18,6 +23,7 @@ from mika.adapters.bastion.store import BastionStore
 from mika.adapters.web.gate import token_digest
 from mika.app import cli, schema
 from mika.app.cli.accounts import account_command
+from mika.app.domains.bastion import relay_kit
 from mika.app.domains.bastion.cli import relays_command
 from mika.ports.bastion import (
     ALONE,
@@ -226,5 +232,87 @@ async def test_the_command_declares_attaches_and_removes(tmp_path, monkeypatch):
         assert base.relay_by_digest(token_digest(key)) is None and base.relay_by_digest(token_digest(fresh))
         assert (await run("retirer", str(number)))["ok"] and base.machine(m.id).routes == ("serveur",)
         assert not (await run("retirer", str(number)))["ok"]
+    finally:
+        base.close()
+
+
+# ── le zip ──
+
+
+@pytest.fixture
+def built(tmp_path, monkeypatch):
+    """Les programmes construits pour Windows et un PC Linux, pas pour un Mac."""
+    folder = tmp_path / "dist"
+    folder.mkdir()
+    for system in ("windows", "linux"):
+        (folder / relay_kit.SYSTEMS[system].built).write_bytes(f"programme {system}".encode())
+    monkeypatch.setattr(relay_kit, "DIST", folder)
+    return folder
+
+
+def test_a_kit_holds_the_program_its_key_and_whose_it_is(store, built):  # noqa: F811
+    mine = store.relay(relay(store))
+
+    def opened(system: str) -> zipfile.ZipFile:
+        return zipfile.ZipFile(io.BytesIO(relay_kit.packed(mine, "mkr_a", system=system, her="Nour", owner="Léa Martin",
+                                                           server="https://mika.exemple.fr/chat")))
+
+    z = opened("windows")
+    assert z.namelist() == [f"mika-relaie/{x}" for x in ("mika-relaie.exe", "mika-relaie.json", "LISEZ-MOI.txt")]
+    assert z.read("mika-relaie/mika-relaie.exe") == b"programme windows"
+    assert json.loads(z.read("mika-relaie/mika-relaie.json")) == {
+        "serveur": "https://mika.exemple.fr", "cle": "mkr_a", "relais": "La maison", "pour": "Léa Martin"}
+    said = z.read("mika-relaie/LISEZ-MOI.txt").decode("utf-8-sig")
+    assert "La maison — Léa Martin\r\n" in said and "Nour" in said and "mkr_a" not in said
+    modes = {i.filename.split("/")[1]: i.external_attr >> 16 & 0o777 for i in opened("linux").infolist()}
+    assert modes == {"mika-relaie": 0o755, "mika-relaie.json": 0o600, "LISEZ-MOI.txt": 0o644}
+    assert relay_kit.filename(mine, "windows") == "mika-relaie-la-maison-windows.zip"
+
+
+def test_a_kit_that_would_not_work_is_refused(built):
+    assert relay_kit.available() == ("windows", "linux")
+    assert relay_kit.ready("windows", "mika.exemple.fr:8443") == "https://mika.exemple.fr:8443"
+    assert relay_kit.ready("linux", "http://192.168.1.4:8001") == "http://192.168.1.4:8001"
+    assert relay_kit.ready("linux", "http://[::1]:8001/") == "http://[::1]:8001"
+    for bad in ("", "https://", "ftp://mika.exemple.fr", "https://moi:secret@mika.exemple.fr", "https://a b", "https://a:x"):
+        with pytest.raises(BastionError, match="se lit"):
+            relay_kit.ready("windows", bad)
+    with pytest.raises(BastionError, match="en clair"):
+        relay_kit.ready("windows", "http://mika.exemple.fr")
+    with pytest.raises(BastionError, match="pas construit"):
+        relay_kit.ready("mac", "https://mika.exemple.fr")
+    with pytest.raises(BastionError, match="inconnu"):
+        relay_kit.ready("amiga", "https://mika.exemple.fr")
+
+
+async def test_the_command_writes_a_kit_instead_of_showing_the_key(tmp_path, monkeypatch, built):
+    kernel = build(tmp_path, lambda _req: "")[0]
+    await kernel.mind.boot()
+    await kernel.mind.close()
+    await account_command(tmp_path, argparse.Namespace(username="adrien", password="un-mot-de-passe-long", operator=True,
+                                                       full_name=""))
+
+    async def run(*argv: str) -> dict:
+        return await relays_command(tmp_path, _parsed(monkeypatch, tmp_path, *argv))
+
+    out, again = tmp_path / "maison.zip", tmp_path / "neuve.zip"
+    there = ("--serveur", "https://mika.exemple.fr")
+    # refusé avant tout geste : aucun relais n'est déclaré
+    assert not (await run("creer", "adrien", "La maison", "--zip", str(out)))["ok"]
+    assert not (await run("creer", "adrien", "La maison", "--zip", str(out), "--systeme", "mac", *there))["ok"]
+    assert (await run("lister"))["relais"] == [] and not out.exists()
+
+    made = await run("creer", "adrien", "La maison", "--zip", str(out), *there)
+    key = json.loads(zipfile.ZipFile(out).read("mika-relaie/mika-relaie.json"))["cle"]
+    assert made["zip"] == str(out) and key.startswith("mkr_") and key not in str(made)
+    assert out.stat().st_mode & 0o777 == 0o600
+    number = str(made["relais"]["numéro"])
+    assert not (await run("cle", number, "--zip", str(out), *there))["ok"]  # il existe déjà : la clé ne change pas
+    base = BastionStore(schema.targets(tmp_path)["bastion"])
+    try:
+        assert base.relay_by_digest(token_digest(key))
+        assert (await run("cle", number, "--zip", str(again), *there))["ok"]
+        fresh = json.loads(zipfile.ZipFile(again).read("mika-relaie/mika-relaie.json"))["cle"]
+        assert base.relay_by_digest(token_digest(key)) is None and base.relay_by_digest(token_digest(fresh))
     finally:
         base.close()

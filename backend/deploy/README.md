@@ -41,6 +41,10 @@ accessible en écriture. `npm run build` produit le chat et l’éditeur. Pour l
 `npm run atelier` suffit après `npm ci --include=dev`. Déploie aussi les fichiers de l’éditeur sur le serveur
 dans `/opt/mika/backend/src/mika/inspector/static/dist/appearance/`.
 
+Pour les zips de [« Mika relaie »](../../services/mika-relaie/README.md) (un relais posé sur un autre réseau), construis
+les programmes par `services/mika-relaie/construire.sh` (Go 1.26), sur le serveur ou ailleurs, et pose-les dans
+`/opt/mika/services/mika-relaie/dist/`.
+
 Codex, la Forge, les ateliers des projets et les serveurs MCP lancés ici
 tournent sous bubblewrap. Leur réseau, quand il est permis (la
 recherche web, une commande approuvée d'un atelier), passe par `pasta` (paquet

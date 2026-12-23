@@ -35,9 +35,34 @@ const (
 type config struct {
 	Server string `json:"serveur"`
 	Key    string `json:"cle"`
+	Name   string `json:"relais,omitempty"` // le nom du relais, et à qui il est : dits au lancement
+	Owner  string `json:"pour,omitempty"`
 }
 
+// besideName : la configuration que le zip du serveur pose à côté du programme.
+const besideName = "mika-relaie.json"
+
+// beside rend la configuration posée à côté du programme ; vide s'il n'y en a pas.
+func beside() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if real, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = real
+	}
+	path := filepath.Join(filepath.Dir(exe), besideName)
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	return path
+}
+
+// configPath : la configuration posée à côté du programme, sinon celle du compte.
 func configPath() (string, error) {
+	if path := beside(); path != "" {
+		return path, nil
+	}
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
@@ -95,6 +120,11 @@ func settle(args []string, path string) (c config, asked bool) {
 		c.Key = args[1]
 	}
 	in := bufio.NewReader(os.Stdin)
+	if c.Server == "" && c.Key == "" {
+		fmt.Printf(say("Rien n'est réglé ici. Si ce programme vient d'un zip, décompresse tout le dossier d'abord : %s doit "+
+			"rester à côté de lui.\n", "Nothing is set up here. If this program comes from a zip, extract the whole folder "+
+			"first: %s must stay next to it.\n"), besideName)
+	}
 	if c.Server == "" {
 		c.Server, asked = ask(in, say("Adresse de Mika (https://…) : ", "Mika's address (https://…): ")), true
 	}
@@ -124,7 +154,7 @@ Options:
 func main() {
 	path, err := configPath()
 	if err != nil {
-		path = "mika-relaie.json"
+		path = besideName
 	}
 	file := flag.String("config", path, say("le fichier où sont gardées l'adresse et la clé",
 		"the file that keeps the address and the key"))
@@ -152,9 +182,12 @@ func main() {
 	if !strings.HasPrefix(c.Key, "mkr_") {
 		fail(exitConfig, say("La clé d'un relais commence par « mkr_ ».", "A relay key starts with “mkr_”."))
 	}
+	if c.Name != "" {
+		note(fmt.Sprintf(say("Relais « %s », pour %s.", "Relay “%s”, for %s."), c.Name, c.Owner))
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	os.Exit(serve(ctx, target, c, *quiet, func() {
+	leave(serve(ctx, target, c, *quiet, func() {
 		if asked {
 			asked = false
 			if err := writeConfig(*file, c); err != nil {
@@ -200,5 +233,14 @@ func note(text string) {
 
 func fail(code int, text string) {
 	fmt.Fprintln(os.Stderr, text)
+	leave(code)
+}
+
+// leave finit. Une fenêtre ouverte par un double-clic se fermerait avec le programme, et ce qu'il vient de dire avec
+// elle : sur un arrêt qu'il n'a pas choisi, il attend une touche.
+func leave(code int) {
+	if code != 0 && ownWindow() {
+		ask(bufio.NewReader(os.Stdin), say("Appuie sur Entrée pour fermer. ", "Press Enter to close. "))
+	}
 	os.Exit(code)
 }
