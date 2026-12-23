@@ -271,3 +271,23 @@ def test_the_operator_reads_the_list_then_lifts_from_the_command_line(tmp_path, 
     assert cli.main(["--data", str(tmp_path), "secrets"]) == 0
     assert json.loads(capsys.readouterr().out)["secrets"] == []
     assert _journal(tmp_path, rt.OPERATED.name)  # audité, comme dans la console
+
+
+def test_lifting_everything_leaves_what_resembles_a_secret_she_was_asked_to_keep(tmp_path, capsys):
+    """Dans un journal d'avant, rien ne disait qu'une note était fermée parce qu'elle laisse deviner un vrai secret :
+    la liste le signale, « tout lever » la laisse, son numéro la lève."""
+    async def scene(kernel) -> None:
+        await connect(kernel, ALICE, "Alice")
+        await kernel.mind.append(
+            [told("Alice part vivre à Nantes avec son frère", **mc.sealed(mc.ASKED)),
+             told("Alice cherche un appartement à Nantes pour vivre au calme", secret=True),
+             told("Alice a changé la mémoire de son serveur", secret=True)],
+            emitter=mc.OWNER, correlation="essai", origin=Origin.EXTERNAL)
+
+    _live(tmp_path, scene)
+    near, plain = asyncio.run(cli_memory.listed(tmp_path))["secrets"]
+    assert (near["ressemble_à_un_secret_demandé"], plain["ressemble_à_un_secret_demandé"]) == (True, False)
+    assert cli.main(["--data", str(tmp_path), "secrets", "--tous"]) == 0
+    assert json.loads(capsys.readouterr().out) == {"ok": True, "levés": [plain["numéro"]], "laissés": [near["numéro"]]}
+    assert cli.main(["--data", str(tmp_path), "secrets", "--lever", str(near["numéro"])]) == 0
+    assert asyncio.run(cli_memory.listed(tmp_path))["secrets"] == []

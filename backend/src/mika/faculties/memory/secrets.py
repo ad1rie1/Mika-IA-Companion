@@ -110,3 +110,18 @@ def unasked(store: Any) -> list[Item]:
         .order_by(t.c.id))
     found = [Item.of(dict(zip(ITEM_COLUMNS, row, strict=True))) for row in rows]
     return [item for item in found if not origin_of(store, item.sources)]
+
+
+def resembling(store: Any, found: Sequence[Item]) -> set[int]:
+    """Parmi ces secrets que personne n'a demandés, ceux qui laissent peut-être deviner un secret **demandé** : le journal
+    d'avant ne disait pas qu'un élément n'était fermé que pour ça. L'opératrice les juge un par un, jamais en bloc. Dans
+    le doute, oui : les prénoms comptent ici comme les autres mots."""
+    asked: dict[tuple[str, ...], list[str]] = {}
+    out: set[int] = set()
+    for item in found:
+        persons = tuple(sorted({*item.about, *item.told_by}))
+        if persons not in asked:
+            asked[persons] = kept_secrets(store, persons)
+        if cues.echoes(item.text, asked[persons], set()):
+            out.add(item.id)
+    return out
