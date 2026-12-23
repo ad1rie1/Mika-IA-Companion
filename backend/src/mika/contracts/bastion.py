@@ -1208,20 +1208,21 @@ def difference(old: str, new: str, path: str, *, limit: int = DIFF_MAX) -> str:
 
 #: une commande (sur un accord, ou seule) ; la même quand elle touche une commande sensible — sa carte n'offre
 #: qu'Accorder ou Refuser ; proposer une procédure (écrite dans la base après le commit, sans accord : c'est une
-#: proposition, que le propriétaire valide)
-RUN, SENSITIVE, PROPOSE = f"{OWNER}.run", f"{OWNER}.sensitive", f"{OWNER}.propose"
-CAPABILITIES = (RUN, SENSITIVE, PROPOSE)
-#: celles qu'une carte d'accord décide : seul le propriétaire de la machine (ADR 0331)
-CARDS = (RUN, SENSITIVE)
+#: proposition, que le propriétaire valide) ; un ping ou un scan par un relais (ADR 0392)
+RUN, SENSITIVE, PROPOSE, MEASURE = f"{OWNER}.run", f"{OWNER}.sensitive", f"{OWNER}.propose", f"{OWNER}.measure"
+CAPABILITIES = (RUN, SENSITIVE, PROPOSE, MEASURE)
+#: celles qu'une carte d'accord décide : seul le propriétaire de la machine (ADR 0331), ou du relais
+CARDS = (RUN, SENSITIVE, MEASURE)
 #: ce qu'elle y fait : une commande, lire un fichier, l'écrire, lancer une procédure ; taper une commande dans le
 #: shell d'une personne, à son invite (ADR 0343 : ``bastion.run`` ou ``bastion.sensitive``, sur sa session tenue)
 OP_RUN, OP_READ, OP_WRITE, OP_PROCEDURE, OP_TYPE = "commande", "lire", "ecrire", "procedure", "taper"
 OPS = (OP_RUN, OP_READ, OP_WRITE, OP_PROCEDURE, OP_TYPE)
 #: ce qui fait l'empreinte qu'on accepte, par capacité (avec qui décide : ``rt.call_digest``)
 _ACT_PINNED = ("machine", "op", "account", "command", "stdin", "path", "content", "procedure", "steps",
-               "via_session", "jump", "refs", "background", "timeout_s", "offset", "limit", "edits")
+               "via_session", "jump", "relay", "refs", "background", "timeout_s", "offset", "limit", "edits")
 PINNED = {RUN: _ACT_PINNED, SENSITIVE: _ACT_PINNED, PROPOSE: ("machine", "procedure", "name", "steps", "account",
-                                                                "daily_at", "why")}
+                                                                "daily_at", "why"),
+          MEASURE: ("relay", "op", "hosts", "ports", "count")}
 #: l'autre décision d'une carte normale (la trame ``approval``) : « Accorder 30 min » — toute la machine, une
 #: demi-heure, jamais une commande sensible
 GRANT_CHOICE = GRANT_THIRTY
@@ -1275,7 +1276,8 @@ class Acted(Payload):
     """Ce qu'elle a fait sur une machine (une de ses capacités, exécutée) : la demande, la machine, son
     propriétaire, pour qui (``person`` : sa clé ; vide, elle seule), la session (sa référence dans la base du
     bastion), réussi ou non ; ``summary`` : un résumé borné (la machine, ce qu'elle a lancé tel qu'elle l'a écrit,
-    masqué, et son code) — jamais une valeur, jamais la sortie (ADR 0311, 0332)."""
+    masqué, et son code) — jamais une valeur, jamais la sortie (ADR 0311, 0332). Une mesure par un relais (ADR 0392) :
+    ``machine`` vaut 0."""
 
     proposal: int
     machine: int

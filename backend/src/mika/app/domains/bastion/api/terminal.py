@@ -97,6 +97,7 @@ from mika.ports.bastion import (
     NO_ACCOUNT,
     NO_LOGIN,
     NO_SSH,
+    RELAY_AWAY,
     ROUTE_REFUSED,
     SPOTTED,
     TERMINAL,
@@ -114,7 +115,8 @@ from mika.ports.bastion import (
     person_key,
 )
 from mika.ports.changes import SERVERS
-from mika.ports.ssh import ROUTE_SERVER, TERM, AuthFailed, RouteRefused, SshError, SshMissing, Unreachable
+from mika.ports.relays import RelayAway, direct_route, relay_of, way_to
+from mika.ports.ssh import TERM, AuthFailed, RouteRefused, SshError, SshMissing, Unreachable
 from mika.ports.vault import KEY, KIND_WORDS, LOGIN, SENT, Act, VaultError
 from mika.runtime import decisions
 from mika.vocab.ownership import OWNED
@@ -172,6 +174,7 @@ REFUSED_SAID = {
     HOST_KEY_CHANGED: "La clé d'hôte de cette machine a changé : la connexion est refusée tant que son propriétaire "
                       "ne l'a pas confirmée.",
     UNREACHABLE: "La machine ne répond pas.",
+    RELAY_AWAY: "Le relais par où passe cette machine n'est pas branché : relance-le là où il est installé.",
     AUTH_FAILED: "La machine a refusé le compte.",
     NO_LOGIN: "L'entrée du coffre de ce compte n'a pas d'identifiant utilisable (vide, ou déjà celui d'un autre "
               "compte de la machine) : corrige-le dans le coffre.",
@@ -232,7 +235,7 @@ def refusal_of(exc: BaseException) -> str:
         return ROUTE_REFUSED
     if isinstance(exc, AuthFailed):
         return AUTH_FAILED
-    return UNREACHABLE
+    return RELAY_AWAY if isinstance(exc, RelayAway) else UNREACHABLE
 
 
 # ── le registre des terminaux ouverts ───────────────────────────────────────
@@ -412,6 +415,8 @@ class Terminal:
         #: quelle machine (celle du rebond, s'il y en a un)
         self.ssh_account = self.jump_account = 0
         self._local, self._local_machine = "", 0
+        #: le relais par où passe sa première connexion (0 : la route serveur)
+        self._relay = 0
         self.machine: Machine | None = None
         self.cols, self.rows = 80, 24
         self.mask = StreamMask()
@@ -518,18 +523,24 @@ class Terminal:
             (accounts[0] if len(accounts) == 1 else None)
         if account is None:
             raise Refusal(NO_ACCOUNT)
-        route = str(frame.get("route") or "") or (ROUTE_SERVER if ROUTE_SERVER in machine.routes else machine.routes[0])
+        direct = self._direct(machine)
+        route = str(frame.get("route") or "") or (machine.routes[0] if direct is None else direct_route(direct))
         if route not in machine.routes:
             raise Refusal(ROUTE_REFUSED)
-        if route == ROUTE_SERVER:
+        if not jump_of(route):
             return machine, account, route, None, None
         jump = self.store.machine(jump_of(route))
-        if jump is None or ROUTE_SERVER not in jump.routes or not access_of(self.store, jump, self.me):
+        if jump is None or self._direct(jump) is None or not access_of(self.store, jump, self.me):
             raise Refusal(ROUTE_REFUSED)
         mine = person_accounts(self.store, jump, self.me)
         if not mine:
             raise Refusal(ROUTE_REFUSED)
         return machine, account, route, jump, mine[0]
+
+    def _direct(self, machine: Machine) -> int | None:
+        """Par où joindre cette machine sans rebond (``ports/relays.py::way_to``)."""
+        relays = self.hands.relays
+        return way_to(machine.routes, relays.since if relays is not None else lambda _n: 0)
 
     async def _reach(self, machine: Machine, account: Any, route: Any) -> Any:
         try:
@@ -546,10 +557,12 @@ class Terminal:
         frame = self.kernel.mind.frame()
         first = jump if jump is not None else machine
         self._local, self._local_machine = local_ok(frame, first, self.me), first.id
+        self._relay = relay_of(route) if jump is None else self._direct(jump) or 0
+        way = self.hands.way(first, self._relay, self._local)
         if jump is not None:
-            outer = await self._reach(jump, jump_account, self.hands.route(self._local))
+            outer = await self._reach(jump, jump_account, way)
             return await self._reach(machine, account, outer.through(route))
-        return await self._reach(machine, account, self.hands.route(self._local))
+        return await self._reach(machine, account, way)
 
     async def _close_conns(self) -> None:
         conns, self.conns = self.conns, []
@@ -1100,6 +1113,8 @@ class Terminal:
                     or (self.jump_id and (jump is None or not self._usable(jump, self.jump_account))):
                 return CLOSED_ACCESS
             first = jump if jump is not None else machine
+            if self._relay:  # jointe depuis le réseau d'un relais : le réseau local d'ici ne la regarde pas
+                return ""
             now = local_ok(self.kernel.mind.frame(), first, self.me)
             if _REACH_RANK.get(now, 0) < _REACH_RANK.get(self._local, 0):
                 if not await self._still_reached(first, now):

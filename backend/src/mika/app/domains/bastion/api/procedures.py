@@ -185,7 +185,7 @@ async def _launch(call: Call, said: str) -> dict[str, Any]:
         stamp = call.nonce() or f"{call.kernel.mind.clock.now()}"
         payload = run_payload(store_of(call), call.port("bastion_hands"), frame, m, proc,
                               request=f"lance:{proc.id}:{stamp}", timeout_s=params_of(frame).background_s,
-                              launched_by=me)
+                              launched_by=me, relays=call.port("bastion_relays"))
         if payload is None:
             raise Denied(409, f"Une de ses commandes cite une entrée du coffre que {her} ne peut pas prendre ici.")
         commit = await call.kernel.mind.append([proposal_of(payload, m)], emitter=rt.OWNER,

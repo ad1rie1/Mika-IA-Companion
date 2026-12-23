@@ -32,6 +32,7 @@ from mika.plugins.bastion.cards import title_of
 from mika.plugins.bastion.rights import at_work
 from mika.ports.bastion import ASK, LEVEL_RANK, PROCEDURE, VALIDATED
 from mika.ports.preprocess import inert
+from mika.ports.relays import way_to
 from mika.vocab.privacy import Sensitivity
 from mika.vocab.rights import closeness_of, rights_of
 
@@ -65,10 +66,11 @@ def judged(hands: Any, frame: Any, machine: Any, steps: Any) -> list[list[Any]] 
 
 
 def run_payload(store: Any, hands: Any, frame: Any, machine: Any, proc: Any, *, request: str, timeout_s: int,
-                launched_by: str = "") -> dict[str, Any] | None:
+                launched_by: str = "", relays: Any = None) -> dict[str, Any] | None:
     """Ce que fait partir une procédure validée, au nom du propriétaire de sa machine : à son heure (``launched_by``
     vide : ``daily``), ou lancée par lui (``launched_by`` : sa clé) — ses commandes, son compte, ses références au coffre
-    jugées, les règles sensibles qu'elles touchent (sa validation vaut accord). ``None`` : une référence au coffre
+    jugées, les règles sensibles qu'elles touchent (sa validation vaut accord), et le relais par où la machine se joint (``relays`` : les relais branchés, ADR 0392).
+    ``None`` : une référence au coffre
     qu'elle ne peut plus prendre."""
     refs = judged(hands, frame, machine, proc.steps)
     if refs is None:
@@ -82,7 +84,8 @@ def run_payload(store: Any, hands: Any, frame: Any, machine: Any, proc: Any, *, 
     payload: dict[str, Any] = {
         "machine": machine.id, "owner": machine.owner, "person": machine.owner, "target": "",
         "op": OP_PROCEDURE, "account": account, "procedure": proc.id, "name": proc.name,
-        "steps": list(proc.steps), "via_session": 0, "jump": 0, "refs": refs, "sensitive": list(hits),
+        "steps": list(proc.steps), "via_session": 0, "jump": 0,
+        "relay": way_to(machine.routes, relays.since if relays is not None else lambda _n: 0) or 0, "refs": refs, "sensitive": list(hits),
         "granted": False, "background": False, "timeout_s": timeout_s, "origin": PROCEDURE,
         "daily": not launched_by, "validated_by": proc.validated_by, "request": request}
     if launched_by:
@@ -140,7 +143,8 @@ class Procedures:
                                                          daily_at=d.daily_at, digest=d.digest, by=d.by))
                 continue
             payload = run_payload(store, ctx.ports.get("bastion_hands"), frame, machine, proc,
-                                  request=f"heure:{proc.id}:{due}", timeout_s=params_of(frame).background_s)
+                                  request=f"heure:{proc.id}:{due}", timeout_s=params_of(frame).background_s,
+                                  relays=ctx.ports.get("bastion_relays"))
             if payload is None:  # une référence au coffre qu'elle ne peut plus prendre : pas aujourd'hui
                 log.info("bastion : la procédure %s n'est pas partie (une référence au coffre refusée)", proc.id)
                 await ctx.emit(bastion_c.SCHEDULED.draft(procedure=d.procedure, machine=d.machine, owner=d.owner,

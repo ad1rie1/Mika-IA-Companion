@@ -48,6 +48,7 @@ from mika.contracts.bastion import (
     CAPABILITIES,
     GRANT_CHOICE,
     LOCAL_MODES,
+    MEASURE,
     OP_TYPE,
     OWNER,
     RUN,
@@ -77,7 +78,7 @@ PAGE_MAX = 200
 SCREEN_EVENTS_MAX, SCREEN_CHARS_MAX = 5000, 1_000_000
 #: ce que dit un accord, au plus (caractères)
 ACCORD_TEXT_MAX = 4000
-CAPABILITY_WORDS = {RUN: "Agir sur un serveur", SENSITIVE: "Commande sensible"}
+CAPABILITY_WORDS = {RUN: "Agir sur un serveur", SENSITIVE: "Commande sensible", MEASURE: "Mesure par un relais"}
 
 
 def names_of(store: Any, ids: Iterable[int]) -> dict[int, str]:
@@ -136,6 +137,7 @@ async def accord_json(call: Call, req: Any, names: dict[int, str]) -> dict[str, 
     return {"id": req.proposal, "capability": req.capability,
             "label": CAPABILITY_WORDS.get(req.capability, req.capability), "op": req.op,
             "machine": {"id": req.machine, "name": names.get(req.machine, "")},
+            "relay": _relay_said(call, req.relay),
             "owner": who_json(call, req.owner), "for": who_json(call, req.person) if req.person else None,
             "text": words((shown.text if shown is not None else "")[:ACCORD_TEXT_MAX]),
             "digest": shown.digest if shown is not None else "",
@@ -143,6 +145,12 @@ async def accord_json(call: Call, req: Any, names: dict[int, str]) -> dict[str, 
             "via_session": rt.arg_int(args, "via_session"), "at": millis(req.at),
             "expires": millis(req.expires), "mine": mine, "choices": choices if mine else [],
             **(_typed_json(call, req, args) if req.op == OP_TYPE else {})}
+
+
+def _relay_said(call: Call, relay: int) -> dict[str, Any] | None:
+    """Le relais d'une mesure qu'elle demande (ADR 0392 : elle n'a pas de machine)."""
+    found = store_of(call).relay(relay) if relay else None
+    return {"id": relay, "name": found.name if found is not None else ""} if relay else None
 
 
 def _typed_json(call: Call, req: Any, args: dict[str, Any]) -> dict[str, Any]:
@@ -202,6 +210,7 @@ async def summary(call: Call) -> dict[str, Any]:
             todo += [{"kind": "procedure", "machine": m.id, "machine_name": m.name, "id": p.id, "name": p.name,
                       "at": millis(p.updated)} for p in store.procedures(m.id) if p.state == PROPOSED]
     todo += [{"kind": "accord", "machine": r.machine, "machine_name": names.get(r.machine, ""), "id": r.proposal,
+              "relay": _relay_said(call, r.relay),
               "mine": decider_key(rt.proposal_args(r.args_json)) == me, "at": millis(r.at)} for r in waiting]
     mine_open = held.held(who=me) if held is not None else []
     return {"machines": machines, "todo": sorted(todo, key=lambda x: -x["at"]),
@@ -254,7 +263,8 @@ async def machine(call: Call) -> dict[str, Any]:
         "open_sessions": [{"session": h.session, "who": who_json(call, h.who), "user": h.user,
                            "since": millis(h.since), "mika_cut": h.cut} for h in opened],
         "jumps": [{"id": o.id, "name": o.name} for o, a in mine_and_shared(store, me) if o.id != m.id]
-        if access == OWNED else []})  # ses routes sont à son propriétaire (ADR 0331)
+        if access == OWNED else [],  # ses routes sont à son propriétaire (ADR 0331)
+        "relays": [{"id": x.id, "name": x.name} for x in store.relays(owner=me)] if access == OWNED else []})
     return out
 
 

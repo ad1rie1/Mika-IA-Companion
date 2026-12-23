@@ -41,6 +41,7 @@ from mika.ports.bastion import (
     jump_of,
     system_of,
 )
+from mika.ports.relays import relay_of
 from mika.ports.ssh import ROUTE_WORDS, route_of
 from mika.vocab.ownership import OWNED
 
@@ -74,8 +75,16 @@ def can_json(machine: Machine, access: str) -> dict[str, bool]:
 
 
 def route_json(call: Call, route: str, names: dict[int, str]) -> dict[str, Any]:
+    """Une route : sa sorte, ce qu'on en dit, et par quoi elle passe (``via`` : la machine de rebond, ou le relais et
+    s'il est branché, ADR 0392)."""
     found = route_of(route)
     kind = found[0] if found else route
+    if number := relay_of(route):
+        relay, registry = store_of(call).relay(number), call.port("bastion_relays")
+        name = relay.name if relay is not None else ""
+        return {"route": route, "kind": kind, "label": f"par le relais « {name} »" if name else ROUTE_WORDS[kind],
+                "via": {"id": number, "name": name,
+                        "connected": bool(registry is not None and registry.since(number))}}
     jump = jump_of(route)
     return {"route": route, "kind": kind, "label": ROUTE_WORDS.get(kind, kind),
             "via": {"id": jump, "name": names.get(jump, "")} if jump else None}

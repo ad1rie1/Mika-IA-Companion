@@ -16,10 +16,14 @@ s'y rangent masquées.
 - ``commands`` : une commande d'une session — écrite par elle ou repérée, son code de sortie, sa durée, sa sortie
   masquée, les règles qui l'ont dite sensible, qui l'a accordée et comment (une carte, une procédure, 30 min) ;
 - ``procedures`` : une procédure d'une machine — son nom, ses commandes (une liste JSON), son compte, son état, qui
-  l'a proposée et validée, son heure fixe.
+  l'a proposée et validée, son heure fixe ;
+- ``relays`` : un relais (ADR 0392) — à qui, sa clé pour le code, son nom, à quoi il sert, le niveau de Mika,
+  l'empreinte de sa clé de branchement (jamais la clé), et ce qu'il a dit de lui à son dernier branchement ;
+- ``measures`` : un ping ou un scan par un relais — qui, pour qui, par quel accord, ses cibles, ses ports et ce qui a
+  répondu (des listes JSON).
 
 **Un numéro ne sert qu'une fois** (``numbered``) : une carte d'accord, une session reprise en rebond, l'écran d'une
-session citent une machine, un compte, une session ou une procédure par son numéro.
+session citent une machine, un compte, une session, une procédure ou un relais par son numéro.
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ from sqlalchemy import Index, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from mika.ports.bastion import HOST_MAX, KEY_MAX, USER_MAX
+from mika.ports.relays import HOSTNAME_MAX, SYSTEM_MAX, VERSION_MAX
 from mika.ports.sql import HANDLE_MAX, TABLE_OPTIONS, TYPES, Id, Key, LongText, database, table_args
 
 #: la base du bastion (ADR 0331) : déclarée ici, par le paquet qui la possède (ADR 0310)
@@ -54,6 +59,8 @@ ALGORITHM, FINGERPRINT = 60, 120
 RECORDING = 200
 #: la bannière SSH d'une machine (255 octets au plus, RFC 4253), l'adresse jointe (IPv6 et sa zone comprises)
 BANNER, ADDRESS = 255, 64
+#: l'empreinte d'une clé de branchement (un sha256 en hexadécimal)
+DIGEST = 64
 
 
 def numbered(*items: object) -> tuple[object, ...]:
@@ -228,6 +235,59 @@ class ProcedureRow(BastionBase):
     updated: Mapped[int] = mapped_column(default=0)
 
 
-__all__ = ["ADDRESS", "ALGORITHM", "BANNER", "BASTION", "FINGERPRINT", "PERSON", "RECORDING", "ROUTE", "WORD",
-           "AccountRow", "BastionBase", "CommandRow", "HostKeyRow", "MachineRow", "ProcedureRow", "SensitiveRow",
-           "SessionRow", "ShareRow"]
+class RelayRow(BastionBase):
+    __tablename__ = "relays"
+    __table_args__ = numbered(
+        UniqueConstraint("owner", "key", name="uq_relays_owner_key"),
+        UniqueConstraint("digest", name="uq_relays_digest"),
+    )
+
+    id: Mapped[int] = mapped_column(Id, primary_key=True)
+    owner: Mapped[str] = mapped_column(Key(PERSON))
+    key: Mapped[str] = mapped_column(Key(KEY_MAX))
+    name: Mapped[str] = mapped_column(LongText, default="")
+    purpose: Mapped[str] = mapped_column(LongText, default="")
+    level: Mapped[str] = mapped_column(Key(WORD), default="")
+    #: l'empreinte de sa clé de branchement : la clé elle-même ne se garde nulle part ici
+    digest: Mapped[str] = mapped_column(Key(DIGEST))
+    created: Mapped[int] = mapped_column(default=0)
+    updated: Mapped[int] = mapped_column(default=0)
+    #: son dernier branchement (0 : jamais), et ce qu'il y a dit de lui
+    seen: Mapped[int] = mapped_column(default=0)
+    hostname: Mapped[str] = mapped_column(Key(HOSTNAME_MAX), default="")
+    system: Mapped[str] = mapped_column(Key(SYSTEM_MAX), default="")
+    version: Mapped[str] = mapped_column(Key(VERSION_MAX), default="")
+    #: une liste JSON
+    networks: Mapped[str] = mapped_column(LongText, default="")
+    address: Mapped[str] = mapped_column(Key(ADDRESS), default="")
+
+
+class MeasureRow(BastionBase):
+    __tablename__ = "measures"
+    __table_args__ = numbered(
+        Index("ix_measures_relay_started", "relay", "started"),
+        Index("ix_measures_started", "started"),
+    )
+
+    id: Mapped[int] = mapped_column(Id, primary_key=True)
+    relay: Mapped[int]
+    kind: Mapped[str] = mapped_column(Key(WORD))
+    who: Mapped[str] = mapped_column(Key(PERSON))
+    #: une mesure de Mika : pour qui (sa clé)
+    person: Mapped[str] = mapped_column(Key(PERSON), default="")
+    granted_by: Mapped[str] = mapped_column(Key(PERSON), default="")
+    grant: Mapped[str] = mapped_column(Key(WORD), default="")
+    #: des listes JSON
+    targets: Mapped[str] = mapped_column(LongText, default="")
+    ports: Mapped[str] = mapped_column(LongText, default="")
+    hosts: Mapped[str] = mapped_column(LongText, default="")
+    tried: Mapped[int] = mapped_column(default=0)
+    started: Mapped[int] = mapped_column(default=0)
+    #: 0 : encore en cours
+    ended: Mapped[int] = mapped_column(default=0)
+    refused: Mapped[str] = mapped_column(Key(WORD), default="")
+
+
+__all__ = ["ADDRESS", "ALGORITHM", "BANNER", "BASTION", "DIGEST", "FINGERPRINT", "PERSON", "RECORDING", "ROUTE", "WORD",
+           "AccountRow", "BastionBase", "CommandRow", "HostKeyRow", "MachineRow", "MeasureRow", "ProcedureRow",
+           "RelayRow", "SensitiveRow", "SessionRow", "ShareRow"]

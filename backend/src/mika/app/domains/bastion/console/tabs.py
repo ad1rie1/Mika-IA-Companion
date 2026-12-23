@@ -140,7 +140,7 @@ def origin_of(r: Read, s: Session) -> tuple[str, str]:
     return said, ""
 
 
-def session_row(r: Read, s: Session, names: Mapping[int, str]) -> dict[str, Any]:
+def session_row(r: Read, s: Session, names: Mapping[Any, str]) -> dict[str, Any]:
     """Une session, pour une ligne : son début, qui, la machine, le compte, d'où, la route, sa durée, ce qui s'y est
     fait, son issue."""
     m = r.store.machine(s.machine)
@@ -182,7 +182,7 @@ def machines(got: Got) -> Any:
     owners = sorted({m.owner for m in every}, key=lambda p: (p != r.me, r.name(p).casefold()))
     mine = sum(1 for x in waiting if x.owner == r.me)
     others = sorted({r.short(x.owner) for x in waiting if x.owner != r.me})
-    names = {m.id: m.name for m in every}
+    names = r.names()
     tiles = [
         {"label": "Machines", "value": str(len(every)),
          "sub": ", ".join(f"{sum(1 for m in every if m.owner == o)} à {r.whose(o)}" for o in owners) or "aucune encore",
@@ -210,7 +210,7 @@ def machines(got: Got) -> Any:
                     review=view == REVIEW, shared=view == SHARED, her=r.her), [], ""
 
 
-def _machine_row(r: Read, m: Machine, names: Mapping[int, str]) -> dict[str, Any]:
+def _machine_row(r: Read, m: Machine, names: Mapping[Any, str]) -> dict[str, Any]:
     shares = r.store.shares(machine=m.id)
     opened = r.store.sessions(machine=m.id, opened=True, limit=20)
     last = r.store.sessions(machine=m.id, limit=1)
@@ -328,7 +328,7 @@ def sessions(got: Got) -> Any:
     origin = str(q.get("origine", "") or "")
     machine = int(str(q.get("machine", "") or "0")) if str(q.get("machine", "") or "").isdigit() else 0
     every = r.store.machines()
-    names = {m.id: m.name for m in every}
+    names = r.names()
     found = sessions_wanted(r.store, r.frame, who=picked, machine=machine, origin=origin, period=period)
     offset, pager = pages(q, len(found))
     rows = [session_row(r, s, names) for s in found[offset:offset + PAGE]]

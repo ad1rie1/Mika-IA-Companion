@@ -127,6 +127,9 @@ GESTURES: dict[str, str] = {
     "console.systeme.reconstruire": "Tranche reconstruite", "console.systeme.reessayer": "Processus relancé",
     "console.rejouer": "Rejoué avec un autre modèle",
     "cli.secrets.lever": "Secrets levés",
+    "cli.relais.creer": "Relais déclaré", "cli.relais.cle": "Clé d'un relais changée",
+    "cli.relais.retirer": "Relais retiré", "cli.relais.attacher": "Machine jointe par un relais",
+    "cli.relais.detacher": "Machine plus jointe par un relais",
     "moi.nom": "Nom changé", "moi.mot_de_passe": "Mot de passe changé",
     "moi.boite": "Boîte branchée ou réglée", "moi.boite_retiree": "Boîte retirée",
     "moi.compte_teams": "Compte Teams branché ou réglé", "moi.compte_teams_retire": "Compte Teams retiré",
@@ -145,6 +148,8 @@ GESTURES: dict[str, str] = {
     "moi.serveur_cle_hote": "Clé d'hôte d'un serveur confirmée ou oubliée",
     "moi.serveur_sensibles": "Commandes sensibles d'un serveur réglées",
     "moi.serveur_partage": "Partage d'un serveur modifié", "moi.serveur_session": "Session d'un serveur fermée",
+    "moi.serveur_relais": "Relais déclaré, modifié ou retiré", "moi.serveur_relais_niveau": "Niveau d'un relais réglé",
+    "moi.serveur_relais_cle": "Clé d'un relais changée", "moi.serveur_relais_mesure": "Ping ou scan par un relais",
 }
 #: les familles de gestes que la console et la ligne de commande nomment par une partie de leur clé
 #: (« console.reglages.<section> », « console.parametres.<faculté> ») ; l'oubli à part (« …oublier.<sorte> »)

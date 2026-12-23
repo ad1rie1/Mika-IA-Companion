@@ -35,7 +35,9 @@ from mika.contracts import identity as identity_c
 from mika.contracts import runtime as rt
 from mika.contracts.bastion import (
     CAPABILITIES,
+    CARDS,
     GRANT_CHOICE,
+    MEASURE,
     OP_PROCEDURE,
     OP_READ,
     OP_RUN,
@@ -51,6 +53,7 @@ from mika.kernel.events import Content
 from mika.kernel.guards import Superseded
 from mika.kernel.operate import Preview
 from mika.plugins.bastion import BASTION, OWNER, BastionState, Request, granted
+from mika.plugins.bastion.measures import measure_summary
 from mika.plugins.bastion.presence import typing_recheck, typing_refused
 from mika.plugins.bastion.rights import accounts_for, level_now
 from mika.ports.bastion import (
@@ -212,6 +215,9 @@ def what_lines(store: Any, machine: Machine | None, args: Mapping[str, Any]) -> 
         lines.append(phrase("bastion.cards.on_session", session=via))
     elif jump is not None:
         lines.append(phrase("bastion.cards.through", machine=inert(jump.name, NAME_SHOWN)))
+    relay = store.relay(rt.arg_int(args, "relay")) if store is not None and args.get("relay") else None
+    if relay is not None:
+        lines.append(phrase("bastion.cards.by_relay", relay=inert(relay.name, NAME_SHOWN)))
     refs = _refs(args)
     if refs:
         lines.append(phrase("bastion.cards.refs", keys=", ".join(key for key, _ in refs)))
@@ -309,6 +315,7 @@ def order_of(args: Mapping[str, Any], approved: bool, by: str, timeout_s: float,
                  stdin=str(args.get("stdin") or ""), path=str(args.get("path") or ""),
                  content=str(args.get("content") or ""), procedure=rt.arg_int(args, "procedure"),
                  steps=_steps(args), via_session=rt.arg_int(args, "via_session"), jump=rt.arg_int(args, "jump"),
+                 relay=rt.arg_int(args, "relay"),
                  refs=_refs(args), sensitive=tuple(str(x) for x in (args.get("sensitive") or ())),
                  granted_by=by, grant=grant, approved=approved, timeout_s=timeout_s,
                  background=bool(args.get("background")), proposal=proposal, recheck=recheck,
@@ -481,8 +488,16 @@ async def _done(ev: Any, ports: Mapping[str, Any]) -> list[Any] | None:
         return None
     s: BastionState = frame.state(OWNER)
     req = s.requests.get(ev.data.proposal)
-    if req is None or req.capability not in (RUN, SENSITIVE):
+    if req is None or req.capability not in CARDS:
         return None
+    if req.capability == MEASURE:  # un ping, un scan (ADR 0392) : ce qui a répondu est dans la base, pas ici
+        code, _, _ = str(ev.data.result or "").partition(" ")
+        summary = measure_summary(store, req, bastion_c.result_of(ev.data.result or "").get("mesure", 0),
+                                  bool(ev.data.ok), "" if ev.data.ok else code)
+        return [bastion_c.ACTED.draft(proposal=req.proposal, machine=0, owner=req.owner, person=req.person,
+                                      ok=bool(ev.data.ok),
+                                      summary=Content.of(summary[:500], level=int(Sensitivity.PERSONAL)),
+                                      dedupe_key=f"bastion-fait:{req.proposal}")]
     args = rt.proposal_args(req.args_json)
     machine = store.machine(req.machine)
     name = inert(machine.name, NAME_SHOWN) if machine is not None else "—"

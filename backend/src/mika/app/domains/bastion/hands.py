@@ -12,7 +12,8 @@ après le commit d'un acte que son plugin a jugé (``plugins/bastion/cards.py``)
   seule » pour une procédure à son heure. Une référence « Sur ton accord » ne part que sur un accord de son
   propriétaire, qui est celui de la machine (une carte, une procédure validée ; jamais « 30 min »).
 - **Par où** : la route serveur (le réseau local s'il est permis : une machine ouverte par un opérateur, ou dont le
-  propriétaire est opérateur) ; un rebond par une machine qu'elle tient elle-même ; ou la session ouverte d'une
+  propriétaire est opérateur), ou celle d'un relais du propriétaire (ADR 0392 : l'adresse est jointe depuis son
+  réseau, la règle du réseau local de ce serveur-ci ne la regarde pas) ; un rebond par une machine qu'elle tient elle-même ; ou la session ouverte d'une
   personne, empruntée au registre (``sessions.py``) — son propre canal sur la même machine, ou un rebond plus loin.
   Une clé d'hôte inconnue ou changée : refusé, l'empreinte vue rangée « à confirmer » (une personne la confirme).
 - **Ce qui reste** : sa session dans la base (elle, pour qui, d'où, par où), ses commandes masquées, et l'écran de la
@@ -78,6 +79,7 @@ from mika.ports.bastion import (
     OUTPUT_KEEP,
     PROCEDURE,
     REFERENCE_REFUSED,
+    RELAY_AWAY,
     ROUTE_REFUSED,
     UNREACHABLE,
     Account,
@@ -95,10 +97,10 @@ from mika.ports.bastion import (
     jump_of,
     person_key,
 )
+from mika.ports.relays import RelayAway, RelaysPort, direct_route
 from mika.ports.ssh import (
     FILE_MAX,
     ROUTE_JUMP,
-    ROUTE_SERVER,
     AuthFailed,
     HostKeyChanged,
     HostKeyUnknown,
@@ -151,11 +153,11 @@ def server_route(local_ok: bool | str) -> Route:
 class Hands:
     """``ports.bastion.BastionHands`` (le module le dit). ``clock`` : l'horloge du serveur (l'en-tête d'un
     enregistrement, la durée d'une lecture) ; ``client`` et ``route`` : le client SSH et la route serveur (les tests
-    en donnent d'autres) ; ``her`` : son nom, celui de sa persona, lu à l'appel (le repère « <nom> (rebond) »)."""
+    en donnent d'autres) ; ``relays`` : les relais branchés (``None`` : aucun) ; ``her`` : son nom, celui de sa persona, lu à l'appel (le repère « <nom> (rebond) »)."""
 
     def __init__(self, store: BastionPort, vault: VaultPort, sessions: OpenSessions, clock: Clock, *,
                  client: SshClient | None = None, route: Callable[[bool | str], Route] = server_route,
-                 her: Callable[[], str] | None = None) -> None:
+                 her: Callable[[], str] | None = None, relays: RelaysPort | None = None) -> None:
         self.store = store
         self.her = her or (lambda: "")
         self.vault = vault
@@ -163,6 +165,7 @@ class Hands:
         self.clock = clock
         self.client: SshClient = client if client is not None else AsyncSshClient()
         self.route = route
+        self.relays = relays
         self._tasks: set[asyncio.Task[Any]] = set()
 
     # ── ses références au coffre ──
@@ -323,6 +326,17 @@ class Hands:
         machine ouverte par un opérateur, ou son propriétaire opérateur."""
         return local_reach(params_of(frame).local, opened=machine.local_open, operator=operator(frame, machine.owner))
 
+    def way(self, machine: Machine, relay: int, local_ok: bool | str) -> Route:
+        """La route sans rebond vers cette machine : la route serveur (``relay`` 0), ou ce relais — une des siennes,
+        sinon ``Refusal``."""
+        if direct_route(relay) not in machine.routes:
+            raise Refusal(ROUTE_REFUSED)
+        if not relay:
+            return self.route(local_ok)
+        if self.relays is None:
+            raise Refusal(RELAY_AWAY)
+        return self.relays.route(relay)
+
     async def connect(self, machine: Machine, account: Account, route: Route, act: Act | None = None) -> SshConnection:
         """Une connexion à la machine par ce compte et cette route ; une clé d'hôte inconnue ou changée est rangée « à
         confirmer » et refusée (``Refusal`` : son code, l'empreinte vue). Ouverte, ce qu'elle a dit d'elle-même (sa
@@ -389,6 +403,8 @@ class Hands:
             return Outcome(False, refused=NO_SSH)
         except RouteRefused:
             return Outcome(False, refused=ROUTE_REFUSED)
+        except RelayAway:
+            return Outcome(False, refused=RELAY_AWAY)
         except Unreachable:
             return Outcome(False, refused=UNREACHABLE)
         except AuthFailed:
@@ -449,13 +465,13 @@ class Hands:
         if order.jump:
             jump = self.store.machine(order.jump)
             through = route_name(ROUTE_JUMP, order.jump)
-            if jump is None or through not in machine.routes or ROUTE_SERVER not in jump.routes:
+            if jump is None or through not in machine.routes:
                 raise Refusal(ROUTE_REFUSED)
             mine = accounts_for(self.store, jump, person_key(order.person or machine.owner))
             if not mine:
                 raise Refusal(NO_ACCOUNT)
             hide += self._hidden(jump)
-            outer = await self._connect(jump, mine[0], self.route(self._local_ok(frame, jump)))
+            outer = await self._connect(jump, mine[0], self.way(jump, order.relay, self._local_ok(frame, jump)))
             try:
                 inner = await self._connect(machine, account, outer.through(through))
                 try:
@@ -464,11 +480,10 @@ class Hands:
                     await inner.close()
             finally:
                 await outer.close()
-        if ROUTE_SERVER not in machine.routes:
-            raise Refusal(ROUTE_REFUSED)
-        conn = await self._connect(machine, account, self.route(self._local_ok(frame, machine)))
+        way = self.way(machine, order.relay, self._local_ok(frame, machine))
+        conn = await self._connect(machine, account, way)
         try:
-            return await on(conn, ROUTE_SERVER)
+            return await on(conn, way.name)
         finally:
             await conn.close()
 

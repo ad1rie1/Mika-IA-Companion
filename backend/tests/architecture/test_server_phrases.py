@@ -27,7 +27,7 @@ FORMS = ("projects.projet_confier", "projects.modifier", "projects.tickets_regle
          "projects.outils")
 #: un code, une liste de codes (« band|cover|plain ») ou une commande du shell : ni le modèle ni un client n'y lit une
 #: phrase
-_CODE = re.compile(r"[a-z0-9_.|:]+|(?:rm|dd|iptables|nft|git) .+|DROP DATABASE|(?:views|interface) \{0\}\.\{1\}|[a-z]+=\S+(?: [a-z]+=\S+)*|[KMGT]?B|HTTP \{0\}|(?:machine|entree)-\{0\}|\{0\} \(code \{1\}\)|view_\{0\}|services\[\{0\}\]|liens/\{0\}(?:/\{1\})?")
+_CODE = re.compile(r"[a-z0-9_.|:]+|(?:rm|dd|iptables|nft|git) .+|DROP DATABASE|(?:views|interface) \{0\}\.\{1\}|[a-z]+=\S+(?: [a-z]+=\S+)*|[KMGT]?B|HTTP \{0\}|(?:machine|entree)-\{0\}|\{0\} \(code \{1\}\)|\{0\} mesure=\{1\}|view_\{0\}|services\[\{0\}\]|liens/\{0\}(?:/\{1\})?")
 #: ce que seul un développeur, un journal technique ou la console lit, et les états qu'une clé de l'API rend en code
 INTERNAL = re.compile(
     r".* : chaque .* a sa part, dite une fois, .*|move_many : .*|upsert : .*|insert_ignore : .*|"

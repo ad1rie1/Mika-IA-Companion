@@ -40,7 +40,7 @@ from pathlib import Path
 from typing import Any, Literal, Protocol, TypeVar
 
 from mika.kernel.text import unaccented
-from mika.ports.ssh import ROUTE_JUMP, ROUTE_SERVER, route_of
+from mika.ports.ssh import ROUTE_JUMP, ROUTE_RELAY, ROUTE_SERVER, route_of
 from mika.vocab.access import ALONE, PERSON, SELF
 
 T = TypeVar("T")
@@ -452,8 +452,8 @@ def machine_host(text: str) -> str:
 
 
 def machine_routes(routes: Sequence[str], *, itself: int = 0) -> tuple[str, ...]:
-    """Les routes permises d'une machine telles qu'on les range : ``serveur`` ou ``rebond:<numéro>`` (une autre
-    machine que ``itself``), sans doublon, au moins une. Le relais n'existe pas encore : refusé."""
+    """Les routes permises d'une machine telles qu'on les range : ``serveur``, ``rebond:<numéro>`` (une autre machine
+    que ``itself``) ou ``relais:<numéro>`` (ADR 0392), sans doublon, au moins une."""
     out: list[str] = []
     for text in routes:
         found = route_of((text or "").strip())
@@ -462,8 +462,8 @@ def machine_routes(routes: Sequence[str], *, itself: int = 0) -> tuple[str, ...]
         kind, via = found
         if kind == ROUTE_JUMP and (not via.isdigit() or int(via) <= 0 or int(via) == itself):
             raise BastionError("un rebond passe par une autre machine, par son numéro")
-        if kind not in (ROUTE_SERVER, ROUTE_JUMP):
-            raise BastionError("aucun relais n'existe encore : la machine passe par le serveur ou par un rebond")
+        if kind == ROUTE_RELAY and (not via.isdigit() or int(via) <= 0):
+            raise BastionError("une route par un relais le dit par son numéro")
         if text.strip() not in out:
             out.append(text.strip())
     if not out:
@@ -723,8 +723,12 @@ NO_LOGIN = "identifiant"
 #: ligne n'est pas revenue telle quelle à l'écran (effacée) ; la personne l'a retiré avant qu'elle le tape ; il lui
 #: faut une carte (« Tout accepter » éteint, ou une règle sensible touchée, pendant qu'elle attendait)
 BUSY, CANCELLED, NEEDS_CARD = "invite_occupee", "retiree", "carte_requise"
+#: le relais par où l'acte passait (ADR 0392) n'est pas branché ; une mesure n'a pas pu finir : le relais en fait déjà
+#: trop, ou le délai l'a arrêtée (ce qui avait répondu reste)
+RELAY_AWAY, RELAY_BUSY, TOO_LONG = "relais_absent", "relais_occupe", "delai"
 REFUSALS = (GONE, NO_ACCOUNT, HOST_KEY_UNKNOWN, HOST_KEY_CHANGED, ROUTE_REFUSED, UNREACHABLE, AUTH_FAILED,
-            REFERENCE_REFUSED, NO_SSH, FILE_FAILED, CUT, FAILED, NOT_ALLOWED, NO_LOGIN, BUSY, CANCELLED, NEEDS_CARD)
+            REFERENCE_REFUSED, NO_SSH, FILE_FAILED, CUT, FAILED, NOT_ALLOWED, NO_LOGIN, BUSY, CANCELLED, NEEDS_CARD,
+            RELAY_AWAY, RELAY_BUSY, TOO_LONG)
 
 
 class SessionCut(BastionError):
@@ -752,7 +756,8 @@ class Order:
     (``GRANTS``) ; ``approved`` : un accord exprès (une carte, une procédure validée ; jamais « 30 min ») — une
     référence « Sur ton accord » ne part qu'ainsi, et une commande sensible non plus. ``via_session`` : la session ouverte
     d'une personne où elle rebondit, ou dont elle tape dans le shell (``OP_TYPE``) ; ``jump`` : la machine par où elle
-    rebondit d'elle-même (0 : la route serveur) ; ``proposal`` : la demande qui l'a fait partir (0 : aucune) ;
+    rebondit d'elle-même (0 : aucune) ; ``relay`` : le relais par où passe sa première connexion (ADR 0392 ; 0 : la route
+    serveur) ; ``proposal`` : la demande qui l'a fait partir (0 : aucune) ;
     ``recheck`` : ce qui se relit juste avant d'écrire dans le shell d'une personne (``OP_TYPE`` : vide, elle tape ;
     sinon le code du refus). Un fichier lu (``OP_READ``) l'est par lignes : de ``offset``, ``limit`` lignes (0 :
     ``vocab.textedit.READ_LINES``), en lignes entières dans ``room`` caractères (0 : ce que garde une sortie,
@@ -772,6 +777,7 @@ class Order:
     steps: tuple[str, ...] = ()
     via_session: int = 0
     jump: int = 0
+    relay: int = 0
     refs: tuple[tuple[str, int], ...] = ()
     sensitive: tuple[str, ...] = ()
     granted_by: str = ""

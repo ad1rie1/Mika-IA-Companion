@@ -14,13 +14,13 @@ console (Outils › Serveurs) : `docs/console/outils/serveurs.md`.
 | Le coffre | la sorte « Clé SSH » et la catégorie « Serveurs » : `docs/moteur/plugins/vault.md` |
 | Fiche du domaine | `app/domains/bastion/` : la base, le dossier `bastion/`, le besoin du coffre ; ses mains (`hands.py`), le registre des sessions ouvertes (`sessions.py`), ses réglages (`options.py`, `settings.py`), l'entretien ; l'API et le terminal (`api/`, sur `reach.py`), ses parts du direct (`live.py`) et des partages (`sharing.py`), sa console (`console/`) |
 | Extra | `ssh` (asyncssh, bcrypt) ; sans lui, se connecter lève `SshMissing` |
-| Décisions | 0228, 0308, 0311, 0316, 0329, 0331, 0332, 0333, 0334 |
+| Décisions | 0228, 0308, 0311, 0316, 0329, 0331, 0332, 0333, 0334, 0392 |
 
 ## Les règles à ne pas casser
 
 - **Une route ne porte que des octets** (ADR 0331). Le protocole se joue toujours ici ; une route a la forme
-  d'asyncio (`create_connection`). « Mika relaie » sera une troisième route sur la même interface : son nom
-  (`relais:<id>`) est déjà au port, une machine ne peut pas encore la prendre.
+  d'asyncio (`create_connection`). « Mika relaie » en est la troisième (`relais:<n>`, ADR 0392), depuis un autre
+  réseau : `docs/moteur/relais.md`.
 - **La route `serveur` suit l'ADR 0228** pour une adresse publique : le nom résolu une fois, toutes ses adresses
   jugées. Le réseau local ne passe que si l'appelant le permet (`local_ok`, tiré du réglage du serveur par
   `local_reach`) : tout, le serveur compris, pour un opérateur ou une machine qu'un opérateur a ouverte ; les adresses
@@ -61,7 +61,8 @@ console (Outils › Serveurs) : `docs/console/outils/serveurs.md`.
 
 Les machines (routes permises, niveau de Mika, ouverture du réseau local), leurs comptes, leurs clés d'hôte, leurs
 partages (Se connecter, Administrer), leurs commandes sensibles ajoutées ou retirées, les sessions et leurs commandes
-(masquées, bornées ; une commande de Mika dit comment elle a été accordée : carte, procédure, 30 min), les procédures (proposées, validées par une personne ; une commande changée se revalide). Les
+(masquées, bornées ; une commande de Mika dit comment elle a été accordée : carte, procédure, 30 min), les procédures (proposées, validées par une personne ; une commande changée se revalide), les relais et leurs
+mesures (gardées comme une session). Les
 écrans vont sous le dossier `bastion/` (`AAAA/MM/<session>.cast.gz`, asciicast v2 compressé, relisible en cours).
 `footprint` dit la place qu'elles prennent (les sessions, les écrans et leur poids), pour une personne ou pour tout
 le serveur. `purge` retire les sessions et les écrans passé la garde que l'opérateur a réglée (par défaut un an après leur fin,
@@ -74,7 +75,7 @@ une ligne ne la nomme plus, et part si elle ne nommait qu'elle.
 
 Les mains (`app/domains/bastion/hands.py`, `BastionHands`) sont le seul endroit où un secret s'ouvre pour une
 machine : après le commit d'un acte que le plugin a jugé, elles relisent la machine, le compte et chaque référence à
-son niveau, ouvrent le secret au dernier moment, choisissent la route (serveur, rebond, ou la session d'une personne),
+son niveau, ouvrent le secret au dernier moment, choisissent la route (serveur, relais, rebond, ou la session d'une personne),
 rangent la session et ses commandes masquées (la session se ferme même si son écran ne s'ouvre pas), et rendent un
 `Outcome` sans jamais lever. Le client ne lit ni n'écrit qu'un fichier ordinaire, dans le délai de l'acte, et garde
 le mode et le propriétaire d'un fichier réécrit ; une commande interrompue (« Couper Mika », délai) reçoit TERM puis

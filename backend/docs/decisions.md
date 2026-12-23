@@ -118,7 +118,7 @@ ligne, et vérifie la numérotation et les renvois.
 - 0355 — L'annuaire suit l'identité : une liaison réunit les fiches, une fiche qui réunit deux personnes connues les relie
 - 0356 — Dans les clients, la fiche d'un contact dit ce que sa mémoire en garde : seulement ce que tu lui as confié ou montré
 - 0357 — Un lien entre deux personnes se dit par la croyance qui le porte, et lui revient dès qu'on nomme l'une d'elles
-- 0358 — L'entourage se montre par la croyance qui dit le lien : une entrée par phrase, dans la console et sur la fiche d'un contact
+- 0358 — L'entourage se montre par la croyance qui dit le lien : une entrée par phrase
 - 0359 — La fiche d'une personne qu'elle connaît est celle de l'annuaire : sa mémoire, son entourage, ses clés
 - 0316 — Les droits d'une ressource sont à son propriétaire
 - 0326 — En groupe, elle esquive comme entre amis
@@ -287,7 +287,8 @@ ligne, et vérifie la numérotation et les renvois.
 - 0333 — Le bastion : ce que Mika peut faire sur une machine
 - 0334 — Le bastion : ce qui s'inscrit, qui relit, la console
 - 0342 — Le bastion : un compte est une entrée du coffre, son identifiant compris
-- 0343 — Le chat du terminal : le fil de la machine, elle lit ton écran et tape dans ton shell
+- 0343 — Le chat du terminal : elle lit ton écran et tape dans ton shell
+- 0392 — « Mika relaie » : une route et des mesures depuis un autre réseau
 
 ## Les fournisseurs de modèles
 
@@ -363,7 +364,7 @@ ligne, et vérifie la numérotation et les renvois.
 - 0290 — Gérer un projet depuis l'espace d'une personne : ce que l'écran montre s'y modifie
 - 0291 — L'écran Projets refait d'après la maquette validée : trois zones, tout se gère dans l'écran
 - 0292 — Ce que la relecture adverse des projets a fixé : le cadre réservé, la fusion et la CI, le point MCP, les pas, les fichiers cachés
-- 0293 — Ce que l'écran Projets attendait encore : le parcours en six étapes, le mot d'un lien, ce que chaque vue lit sans rien recalculer
+- 0293 — Ce que l'écran Projets attendait encore : le parcours en six étapes, le mot d'un lien, ce que chaque vue lit
 - 0294 — L'écran Projets d'accord avec ce que l'API sert ; un fichier Markdown du dépôt se lit rendu
 - 0296 — L'écran Projets de l'app Android
 - 0308 — Les écrans en direct : ce qui change leur est poussé, le courrier arrive dès qu'il est là

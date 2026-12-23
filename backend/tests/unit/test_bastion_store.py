@@ -2,7 +2,7 @@
 
 - **la base** passe à sa révision et la sauvegarde la garde, avec le dossier de ses écrans ;
 - **les machines** : une clé pour le code unique chez son propriétaire, un hôte lisible, des routes qui existent (un
-  rebond par une machine à soi ou partagée ; pas de relais) ; retirée, elle emporte tout ce qu'elle porte et sa route
+  rebond par une machine à soi ou partagée ; un relais sans son numéro, non) ; retirée, elle emporte tout ce qu'elle porte et sa route
   de rebond quitte les autres ;
 - **les comptes** (une entrée du coffre, jamais un secret), **les clés d'hôte** (à confirmer, confirmée, changée,
   remplacée — confirmée par une personne, jamais par elle), **les partages**, **les commandes sensibles** ;

@@ -11,6 +11,7 @@ est parti, qu'un contact ou un rendez-vous a changé. Les écrans de tous les jo
 - **toute méthode publique qui écrit** (par la porte, ou par une méthode de la classe qui écrit) **dit ce qui change**
   (``self._changed(…)``, elle-même ou par une méthode de la classe qui le dit) — sauf la tenue de la base que rien ne
   montre à une personne, excusée dans ``QUIET`` avec sa raison ; une excuse qui ne sert plus fait échouer la garde ;
+  une base écrite en plusieurs parts (``BastionStore(RelayPart)``) se lit entière (``whole``) ;
 - les sujets du code (``ports/changes.py``) sont ceux du contrat (``docs/protocole-moi.md``, § 2 bis), et leurs clés ;
 - ``STORES`` est une liste fermée : **toute classe d'``adapters/`` qui dit ses changements** — elle tient un
   ``Changes`` (``adapters/changes.py``) ou se fait écouter par ``on_change`` — y est, ou dans ``WRITERS``, ou est
@@ -123,6 +124,19 @@ def _methods(tree: ast.Module, cls: str) -> dict[str, ast.FunctionDef | ast.Asyn
     return {f.name: f for f in klass.body if isinstance(f, ast.FunctionDef | ast.AsyncFunctionDef)}
 
 
+def whole(path: str, cls: str) -> str:
+    """Le source d'une base, avec les méthodes des parts dont elle hérite (chacune dans son module)."""
+    tree = ast.parse((SRC / path).read_text(encoding="utf-8"))
+    klass = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == cls)
+    came = {a.asname or a.name: n.module for n in tree.body if isinstance(n, ast.ImportFrom) for a in n.names}
+    for base in klass.bases:
+        module = came.get(base.id, "") if isinstance(base, ast.Name) else ""
+        if isinstance(base, ast.Name) and module and module.startswith("mika."):
+            part = SRC / (module.removeprefix("mika.").replace(".", "/") + ".py")
+            klass.body += _methods(ast.parse(part.read_text(encoding="utf-8")), base.id).values()
+    return ast.unparse(tree)
+
+
 def _closure(methods: dict[str, ast.AST], seed: dict[str, bool]) -> dict[str, bool]:
     """Ce qui vaut pour une méthode vaut pour celles qui l'appellent (``self.<méthode>(…)``), jusqu'au point fixe."""
     calls = {name: {n.func.attr for n in ast.walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
@@ -189,7 +203,7 @@ def unsaid(source: str, cls: str, say: str, quiet: frozenset[str] = frozenset())
 
 def test_every_write_of_the_bases_kept_beside_the_journal_says_what_it_changes():
     found = [o for path, cls, door in STORES
-             for o in offences((SRC / path).read_text(encoding="utf-8"), cls, door, _quiet(cls))]
+             for o in offences(whole(path, cls), cls, door, _quiet(cls))]
     assert not found, found
 
 
@@ -277,13 +291,15 @@ def test_the_guard_of_the_writers_fails_when_a_write_no_longer_says_so():
 def test_the_guard_reads_the_real_writers():
     """La garde voit bien des écritures, et celles qu'on attend : elle ne passe pas pour n'avoir rien lu."""
     for path, cls, door in STORES:
-        methods = _methods(ast.parse((SRC / path).read_text(encoding="utf-8")), cls)
+        methods = _methods(ast.parse(whole(path, cls)), cls)
         writes = _closure(methods, {n: n != door and any(_opens(x, door) for x in ast.walk(f))
                                     for n, f in methods.items()})
         public = {n for n, w in writes.items() if w and not n.startswith("_")}
         assert len(public) >= 5, (cls, sorted(public))
     mail = _methods(ast.parse((SRC / "adapters/mail/cache.py").read_text(encoding="utf-8")), "MailCache")
     assert {"store", "set_flags", "save_draft", "mark_draft", "recount", "forget"} <= set(mail)
+    bastion = _methods(ast.parse(whole("adapters/bastion/store.py", "BastionStore")), "BastionStore")
+    assert {"add_machine", "add_relay", "close_measure"} <= set(bastion)  # ses parts comprises
 
 
 TOY = '''

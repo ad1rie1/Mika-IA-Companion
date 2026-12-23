@@ -3,12 +3,14 @@ machines de chacun, leurs sessions et leurs commandes, leurs procédures ; les �
 des sessions ouvertes des personnes (``bastion_sessions`` : en mémoire, ``sessions.py`` — le terminal y inscrit les
 siennes), ses mains (``bastion_hands`` : ``hands.py``, sur le coffre, câblé avant lui), le registre des terminaux
 ouverts (``bastion_terminals`` : ``api/terminal.py`` — ce que le propriétaire, un compte révoqué, un accès tombé ou
-l'arrêt du serveur ferment), et son entretien (``Upkeep`` : les sessions et les commandes gardées un an, les écrans 90 jours — ou ce
+l'arrêt du serveur ferment), les relais branchés (``bastion_relays`` : ``relays.py``, et leur porte
+``/api/relais``, ``relay_door.py`` — ADR 0392), et son entretien (``Upkeep`` : les sessions et les commandes gardées un an, les écrans 90 jours — ou ce
 que l'opérateur a réglé, ``options.py::BastionOptions`` —, au démarrage puis toutes les six heures). Le direct écoute
 sa base (``w.watched``).
 
 Au démarrage, une session restée ouverte dans la base (le serveur s'est arrêté sans la fermer) se ferme : rien ne la
-tient plus. À l'arrêt, les terminaux ouverts se ferment avant ses mains.
+tient plus, ni une mesure restée en cours. À l'arrêt, les terminaux ouverts se ferment avant ses mains, et les relais
+en dernier.
 
 Ses réglages donnent au plugin la liste de départ des commandes sensibles et le réseau local (``inputs``) ; ses
 tableaux de droits passent par la porte (``settings.py``). L'oubli d'une personne passe par sa base (le port
@@ -26,6 +28,8 @@ from typing import Any
 from mika.adapters.bastion.store import BastionStore
 from mika.app.domains.bastion.api.terminal import CLOSED_BY_SERVER, Terminals
 from mika.app.domains.bastion.hands import Hands
+from mika.app.domains.bastion.relay_door import door
+from mika.app.domains.bastion.relays import Relays
 from mika.app.domains.bastion.sessions import MemorySessions
 from mika.app.domains.bastion.settings import BastionSettings
 from mika.app.wiring import Wiring
@@ -37,6 +41,8 @@ log = logging.getLogger("mika.bastion")
 NAME = "bastion"
 #: ses mains, le registre des sessions ouvertes, celui des terminaux : des ports du noyau (``ports/bastion.py``)
 HANDS, SESSIONS, TERMINALS = "bastion_hands", "bastion_sessions", "bastion_terminals"
+#: les relais branchés (``ports/relays.py::RelaysPort``, ADR 0392)
+RELAYS = "bastion_relays"
 #: l'oubli dans ses tableaux de droits : un port que le noyau appelle après sa base (l'ordre des noms)
 TABLES = "bastion_tableaux"
 #: les sessions restées ouvertes qu'on ferme au démarrage, au plus
@@ -50,8 +56,9 @@ class Upkeep:
     l'arrêt de ce que ses mains font encore en arrière-plan. Une panne se journalise et n'arrête rien."""
 
     def __init__(self, store: BastionPort, hands: Hands, terminals: Terminals,
-                 settings: BastionSettings | None = None) -> None:
+                 settings: BastionSettings | None = None, relays: Relays | None = None) -> None:
         self.store = store
+        self.relays = relays
         self.settings = settings
         self.hands = hands
         self.terminals = terminals
@@ -66,6 +73,8 @@ class Upkeep:
                 n += 1
             except BastionError as exc:
                 log.warning("bastion : la session %s ne s'est pas fermée : %s", session.id, exc)
+        if self.relays is not None:
+            self.relays.close_stale()
         return n
 
     async def _run(self) -> None:
@@ -98,6 +107,8 @@ class Upkeep:
                 await task
         await self.terminals.stop()
         await self.hands.stop()
+        if self.relays is not None:
+            await self.relays.stop()
 
 
 class TablesForgetting:
@@ -132,13 +143,15 @@ def wire(w: Wiring) -> None:
     store = w.ports[NAME] = BastionStore(w.bases[NAME], recordings=w.data / "bastion", now=w.clock.now)
     w.watched.append(store)  # le direct écoute ses écritures (ADR 0308)
     sessions = w.ports[SESSIONS] = MemorySessions()
-    hands = w.ports[HANDS] = Hands(store, w.ports["vault"], sessions, w.clock, her=w.her)
+    relays = w.ports[RELAYS] = Relays(store, w.clock)
+    relays.watch(store)  # une clé retirée ou changée ferme le fil de son relais
+    hands = w.ports[HANDS] = Hands(store, w.ports["vault"], sessions, w.clock, her=w.her, relays=relays)
     follow = getattr(w.ports["vault"], "on_change", None)
     if follow is not None:  # un compte reprend l'identifiant de son entrée dès que le coffre l'écrit (ADR 0342)
         follow(lambda change: _vault_written(hands, change))
     terminals = w.ports[TERMINALS] = Terminals()
     terminals.watch(store)  # une écriture sur une machine revérifie ses terminaux ouverts (un partage retiré…)
-    w.parts[NAME] = Upkeep(store, hands, terminals, w.settings.of(BastionSettings))
+    w.parts[NAME] = Upkeep(store, hands, terminals, w.settings.of(BastionSettings), relays)
     w.ports[TABLES] = TablesForgetting(store, w.settings.of(BastionSettings))
 
 
@@ -150,8 +163,9 @@ def inputs(settings: Any) -> dict[str, dict[str, Any]]:
 
 
 def bind(w: Wiring) -> None:
-    """Une fois le serveur vivant : un compte déconnecté de partout, un jeton de téléphone révoqué ferment leurs
-    terminaux."""
+    """Une fois le serveur vivant : la porte des relais ; un compte déconnecté de partout, un jeton de téléphone
+    révoqué ferment leurs terminaux."""
+    w.routes.append(door(w.ports[RELAYS]))
     accounts = w.live.accounts if w.live is not None else None
     if accounts is not None:
         accounts.on_revoke.append(w.ports[TERMINALS].revoked)

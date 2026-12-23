@@ -1,6 +1,6 @@
 """La base du bastion (``bastion``, déclarée dans ``models`` : SQLite pour les tests, MariaDB en service — ADR 0101,
 0331–0334) : les machines de chacun, leurs comptes, leurs clés d'hôte, leurs partages, leurs commandes sensibles,
-leurs sessions et leurs commandes, leurs procédures.
+leurs sessions et leurs commandes, leurs procédures ; et leurs relais (``relays.py``, sa seconde part, ADR 0392).
 
 - **Aucun secret** : un compte renvoie à une entrée du coffre par son numéro ; une commande et sa sortie arrivent
   masquées par l'appelant (``contracts/bastion.py``). La base ne relit pas un secret, ni n'en garde un.
@@ -12,7 +12,7 @@ leurs sessions et leurs commandes, leurs procédures.
 - **Les écrans** : une session enregistrée reçoit un chemin sous le dossier ``bastion/`` (``recordings``) — l'année,
   le mois, son numéro (``2026/12/42.cast.gz``) ; l'enregistreur (``adapters/ssh/recorder.py``) y écrit.
 - **Garder** (``purge``, la durée vient de l'appelant) : une session et ses commandes partent un an après sa fin (son
-  début si elle n'a jamais été fermée), son écran après 90 jours. La place prise (``footprint``) : les écrans comptés
+  début si elle n'a jamais été fermée), la mesure d'un relais aussi, l'écran d'une session après 90 jours. La place prise (``footprint``) : les écrans comptés
   sur le disque, les sessions et les commandes à peu près (leur texte). **Oublier une personne** (``forget``) : ses machines
   partent avec tout ce qu'elles portent ; sur les machines des autres, ses sessions, ses commandes et ses gestes
   restent sous ``FORGOTTEN``.
@@ -42,6 +42,16 @@ from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.orm import Session as SqlSession
 from sqlalchemy.orm import sessionmaker
 
+from mika.adapters.bastion.checks import (
+    CONTROL,
+    actor_key,
+    counted,
+    free_key,
+    kept_text,
+    known_level,
+    owner_key,
+    printable,
+)
 from mika.adapters.bastion.models import (
     ADDRESS,
     BANNER,
@@ -52,11 +62,13 @@ from mika.adapters.bastion.models import (
     CommandRow,
     HostKeyRow,
     MachineRow,
+    MeasureRow,
     ProcedureRow,
     SensitiveRow,
     SessionRow,
     ShareRow,
 )
+from mika.adapters.bastion.relays import RelayPart
 from mika.adapters.changes import Changes, Listener
 from mika.adapters.database import Target, as_target
 from mika.kernel.language import either
@@ -69,7 +81,6 @@ from mika.ports.bastion import (
     GRANTS,
     HER,
     INVISIBLE,
-    LEVEL_RANK,
     NAME_MAX,
     NOTE_MAX,
     ORIGIN_WORDS,
@@ -110,11 +121,10 @@ from mika.ports.bastion import (
     machine_host,
     machine_routes,
     person_key,
-    slug_of,
-    valid_key,
 )
+from mika.ports.relays import relay_of
 from mika.ports.sql import fit, json_values
-from mika.ports.ssh import ROUTE_SERVER, route_of
+from mika.ports.ssh import ROUTE_JUMP, ROUTE_SERVER, route_of
 from mika.vocab.access import SELF
 
 M, A, HK, SH, SE, SS, CM, PR = (MachineRow, AccountRow, HostKeyRow, ShareRow, SensitiveRow, SessionRow, CommandRow,
@@ -128,30 +138,10 @@ _FINGERPRINT = re.compile(r"[A-Za-z0-9]+:[A-Za-z0-9+/=:._-]{8,110}")
 _ALGORITHM = re.compile(r"[A-Za-z0-9@._+-]{1,60}")
 #: un identifiant sur une machine : ni blanc, ni caractère de contrôle (``DOMAINE\\nom`` et ``nom@domaine`` passent)
 _USER = re.compile(r"[^\s\x00-\x1f\x7f-\x9f]{1,64}")
-#: un caractère de contrôle (C0, DEL, C1) ; dans un texte de plusieurs lignes, le saut de ligne et la tabulation passent
-_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
-_CONTROL_IN_LINES = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
 
 def _now_us() -> int:
     return time.time_ns() // 1000
-
-
-def _count(result: Any) -> int:
-    return int(getattr(result, "rowcount", 0) or 0)
-
-
-def _text(value: str | None, limit: int, what: str, *, required: bool = False, lines: bool = False) -> str:
-    """Un texte rangé : borné, sans caractère de contrôle (une séquence d'échappement dans un nom réécrirait le
-    terminal d'un autre) ; ``lines`` : les sauts de ligne et les tabulations y restent permis."""
-    value = (value or "").strip()
-    if required and not value:
-        raise BastionError(f"{what} vide")
-    if len(value) > limit:
-        raise BastionError(f"{what} trop long ({len(value)} caractères, au plus {limit})")
-    if (_CONTROL_IN_LINES if lines else _CONTROL).search(value):
-        raise BastionError(f"{what} : un caractère de contrôle n'y a pas sa place")
-    return value
 
 
 def _bounded(text: str, limit: int) -> str:
@@ -161,12 +151,6 @@ def _bounded(text: str, limit: int) -> str:
     half = limit // 2
     cut = f"({len(text) - limit} {either('caractères coupés', 'characters cut')})"
     return f"{text[:half]}\n… {cut} …\n{text[-(limit - half):]}"
-
-
-def _level(level: str) -> str:
-    if level not in LEVEL_RANK:
-        raise BastionError(f"niveau inconnu : « {str(level)[:20]} »")
-    return level
 
 
 def _port(port: int) -> int:
@@ -183,7 +167,7 @@ def _tags(tags: Iterable[str]) -> list[str]:
             continue
         if len(tag) > TAG_MAX:
             raise BastionError(f"étiquette trop longue (au plus {TAG_MAX} caractères)")
-        if _CONTROL.search(tag):
+        if CONTROL.search(tag):
             raise BastionError("étiquette : un caractère de contrôle n'y a pas sa place")
         if tag not in out:
             out.append(tag)
@@ -199,14 +183,6 @@ def _user(user: str) -> str:
     return user
 
 
-def _who(who: str) -> str:
-    """Qui agit, tel qu'on le range : elle (``HER``), une personne (sa clé), une personne oubliée."""
-    key = person_key(who or "")
-    if not key or len(key) > PERSON:
-        raise BastionError("qui agit : illisible")
-    return key
-
-
 def _daily(at: int | None) -> int | None:
     if at is None:
         return None
@@ -215,8 +191,8 @@ def _daily(at: int | None) -> int | None:
     return at
 
 
-class BastionStore:
-    """Le port ``bastion`` (``ports/bastion.py::BastionPort``). ``recordings`` : le dossier ``bastion/`` des données,
+class BastionStore(RelayPart):
+    """Le port ``bastion`` (``ports/bastion.py::BastionPort``), et ses relais (``relays.py``). ``recordings`` : le dossier ``bastion/`` des données,
     où vont les écrans (``None`` : aucun dossier, les chemins ne se résolvent pas)."""
 
     def __init__(self, path: Path | Target, *, recordings: Path | None = None,
@@ -269,13 +245,6 @@ class BastionStore:
             raise BastionError("machine inconnue")
         return row
 
-    @staticmethod
-    def _owner(owner: str) -> str:
-        key = person_key(owner or "")
-        if not key or key in (SELF, FORGOTTEN) or len(key) > PERSON:
-            raise BastionError("propriétaire illisible")
-        return key
-
     def owners(self) -> list[str]:
         with self._reading() as s:
             return sorted(set(s.scalars(select(M.owner).distinct())))
@@ -301,25 +270,15 @@ class BastionStore:
     # ── ses machines ──
     @staticmethod
     def _free_key(s: SqlSession, owner: str, wanted: str, name: str, but: int = 0) -> str:
-        taken = set(s.scalars(select(M.key).where(M.owner == owner, M.id != but)))
-        if wanted.strip():
-            key = wanted.strip().lower()
-            if not valid_key(key):
-                raise BastionError("clé pour le code : des minuscules, des chiffres, - et _, 60 caractères au plus")
-            if key in taken:
-                raise BastionError(f"la clé « {key} » sert déjà chez ce propriétaire")
-            return key
-        base = slug_of(name) or "machine"
-        key, n = base, 2
-        while key in taken:
-            suffix = f"-{n}"
-            key, n = base[:60 - len(suffix)] + suffix, n + 1
-        return key
+        return free_key(set(s.scalars(select(M.key).where(M.owner == owner, M.id != but))), wanted, name, "machine")
 
     def _routes(self, s: SqlSession, owner: str, routes: Sequence[str], itself: int = 0) -> list[str]:
-        """Ses routes : un rebond passe par une machine de son propriétaire, ou qui lui est partagée."""
+        """Ses routes : un rebond passe par une machine de son propriétaire, ou qui lui est partagée ; un relais est à
+        son propriétaire."""
         out = list(machine_routes(routes, itself=itself))
         for route in out:
+            if relay_of(route):
+                self._own_relay(s, relay_of(route), owner)
             jump = jump_of(route)
             if not jump:
                 continue
@@ -331,11 +290,11 @@ class BastionStore:
         return out
 
     def add_machine(self, owner: str, draft: MachineDraft) -> Machine:
-        owner = self._owner(owner)
-        name = _text(draft.name, NAME_MAX, "nom", required=True)
+        owner = owner_key(owner)
+        name = kept_text(draft.name, NAME_MAX, "nom", required=True)
         host, port = machine_host(draft.host), _port(draft.port)
-        purpose = _text(draft.purpose, PURPOSE_MAX, "à quoi elle sert", lines=True)
-        tags, level = _tags(draft.tags), _level(draft.level)
+        purpose = kept_text(draft.purpose, PURPOSE_MAX, "à quoi elle sert", lines=True)
+        tags, level = _tags(draft.tags), known_level(draft.level)
         with self._writing() as s:
             now = self._now()
             row = M(owner=owner, key=self._free_key(s, owner, draft.key, name), name=name, host=host, port=port,
@@ -350,7 +309,7 @@ class BastionStore:
         with self._writing() as s:
             row = self._machine_row(s, machine_id)
             if change.name is not None:
-                row.name = _text(change.name, NAME_MAX, "nom", required=True)
+                row.name = kept_text(change.name, NAME_MAX, "nom", required=True)
             if change.key is not None:
                 row.key = self._free_key(s, row.owner, change.key, row.name, but=row.id)
             where = (row.host, int(row.port))
@@ -363,13 +322,13 @@ class BastionStore:
                 self._unconfirm(s, row.id)
                 row.local_open, row.local_by, row.local_at = False, "", 0
             if change.purpose is not None:
-                row.purpose = _text(change.purpose, PURPOSE_MAX, "à quoi elle sert", lines=True)
+                row.purpose = kept_text(change.purpose, PURPOSE_MAX, "à quoi elle sert", lines=True)
             if change.tags is not None:
                 row.tags = json.dumps(_tags(change.tags), ensure_ascii=False)
             if change.routes is not None:
                 row.routes = json.dumps(self._routes(s, row.owner, change.routes, itself=row.id))
             if change.level is not None:
-                row.level = _level(change.level)
+                row.level = known_level(change.level)
             row.updated = self._now()
             s.flush()
             self._changed((row.id,), (row.owner,))
@@ -384,12 +343,9 @@ class BastionStore:
             sessions = list(s.scalars(select(SS).where(SS.machine == machine_id)))
             files.extend(p for p in (self._file(r.recording) for r in sessions) if p is not None)
             for table in (A, HK, SH, SE, PR, CM, SS):
-                n += _count(s.execute(delete(table).where(table.machine == machine_id)))
-            n += _count(s.execute(delete(M).where(M.id == machine_id)))
-            jump = f"rebond:{machine_id}"
-            for other in s.scalars(select(M).where(M.routes.contains(jump, autoescape=True))):
-                routes = [r for r in json_values(other.routes) if r != jump]
-                other.routes = json.dumps(routes or [ROUTE_SERVER])
+                n += counted(s.execute(delete(table).where(table.machine == machine_id)))
+            n += counted(s.execute(delete(M).where(M.id == machine_id)))
+            self._unroute(s, f"{ROUTE_JUMP}:{machine_id}")
         return n
 
     @staticmethod
@@ -408,7 +364,7 @@ class BastionStore:
         with self._writing() as s:
             row = self._machine_row(s, machine_id)
             row.local_open = bool(opened)
-            row.local_by = _who(operator) if opened else ""
+            row.local_by = actor_key(operator) if opened else ""
             row.local_at = self._now() if opened else 0
             row.updated = self._now()
             s.flush()
@@ -437,7 +393,7 @@ class BastionStore:
             machine = self._machine_row(s, machine_id)
             self._taken_user(s, machine.id, user)
             row = A(machine=machine.id, user=user, entry=max(0, int(entry)), people_only=bool(people_only),
-                    note=_text(note, NOTE_MAX, "note", lines=True), created=self._now())
+                    note=kept_text(note, NOTE_MAX, "note", lines=True), created=self._now())
             s.add(row)
             s.flush()
             self._changed((machine.id,))
@@ -459,7 +415,7 @@ class BastionStore:
             if people_only is not None:
                 row.people_only = bool(people_only)
             if note is not None:
-                row.note = _text(note, NOTE_MAX, "note", lines=True)
+                row.note = kept_text(note, NOTE_MAX, "note", lines=True)
             if (row.user, int(row.entry or 0)) != was:  # ce que ses procédures validées ont lu a changé
                 self._unvalidate(s, row.id)
             s.flush()
@@ -478,8 +434,8 @@ class BastionStore:
             if row is not None:  # un partage borné à ce compte part avec lui : sa personne perd la machine
                 self._unvalidate(s, row.id)
                 self._changed((row.machine,), s.scalars(select(SH.person).where(SH.account == row.id)))
-            n = _count(s.execute(delete(SH).where(SH.account == int(account_id), SH.account != 0)))
-            return n + _count(s.execute(delete(A).where(A.id == int(account_id))))
+            n = counted(s.execute(delete(SH).where(SH.account == int(account_id), SH.account != 0)))
+            return n + counted(s.execute(delete(A).where(A.id == int(account_id))))
 
     def accounts_using(self, entry: int) -> list[Account]:
         if not int(entry):
@@ -517,7 +473,7 @@ class BastionStore:
                     row.state = CHANGED if confirmed is not None else PENDING
             told = False
             if row.state == CONFIRMED:  # ce qu'elle a dit d'elle-même, sa clé confirmée : le dernier compte
-                said = (_printable(banner, BANNER) or machine.banner, _printable(address, ADDRESS) or machine.address)
+                said = (printable(banner, BANNER) or machine.banner, printable(address, ADDRESS) or machine.address)
                 told = said != (machine.banner, machine.address)
                 machine.banner, machine.address = said
             s.flush()
@@ -532,7 +488,7 @@ class BastionStore:
             key.state, key.decided_by, key.decided_at = PENDING, "", 0
 
     def confirm_host_key(self, machine_id: int, fingerprint: str, by: str) -> HostKey:
-        by = _who(by)
+        by = actor_key(by)
         if by == HER:
             raise BastionError("une clé d'hôte se confirme par une personne, jamais par elle")
         with self._writing() as s:
@@ -551,7 +507,7 @@ class BastionStore:
             return _host_key(row)
 
     def reset_host_key(self, machine_id: int, by: str) -> bool:
-        by = _who(by)
+        by = actor_key(by)
         with self._writing() as s:
             row = s.scalar(select(HK).where(HK.machine == int(machine_id), HK.state == CONFIRMED))
             if row is None:
@@ -571,7 +527,7 @@ class BastionStore:
             return [_share(r) for r in s.scalars(q.order_by(SH.id))]
 
     def share(self, machine_id: int, person: str, level: str, actor: str, *, account: int = 0) -> MachineShare:
-        person, actor = self._owner(person), _who(actor)
+        person, actor = owner_key(person), actor_key(actor)
         if not SHARE_RANK.get(level):
             raise BastionError(f"niveau de partage inconnu : « {str(level)[:20]} »")
         with self._writing() as s:
@@ -596,7 +552,7 @@ class BastionStore:
             row = s.get(SH, int(share_id))
             if row is not None:
                 self._changed((row.machine,), (row.owner, row.person))
-            return _count(s.execute(delete(SH).where(SH.id == int(share_id)))) > 0
+            return counted(s.execute(delete(SH).where(SH.id == int(share_id)))) > 0
 
     def shared_level(self, machine_id: int, person: str) -> str:
         with self._reading() as s:
@@ -613,7 +569,7 @@ class BastionStore:
         pattern = " ".join((pattern or "").split())
         if not pattern or len(pattern) > PATTERN_MAX:
             raise BastionError(f"une commande ou un chemin, sur une ligne, {PATTERN_MAX} caractères au plus")
-        actor, why = _who(actor), _text(why, REASON_MAX, "raison")
+        actor, why = actor_key(actor), kept_text(why, REASON_MAX, "raison")
         with self._writing() as s:
             machine = self._machine_row(s, machine_id)
             row = s.scalar(select(SE).where(SE.machine == machine.id, SE.pattern == pattern,
@@ -633,7 +589,7 @@ class BastionStore:
             row = s.get(SE, int(rule_id))
             if row is not None:
                 self._changed((row.machine,))
-            return _count(s.execute(delete(SE).where(SE.id == int(rule_id)))) > 0
+            return counted(s.execute(delete(SE).where(SE.id == int(rule_id)))) > 0
 
     # ── les sessions ──
     def _file(self, recording: str) -> Path | None:
@@ -642,7 +598,7 @@ class BastionStore:
         return self._recordings / recording
 
     def open_session(self, draft: SessionDraft) -> Session:
-        who = _who(draft.who)
+        who = actor_key(draft.who)
         if draft.origin not in ORIGIN_WORDS:
             raise BastionError(f"origine inconnue : « {str(draft.origin)[:20]} »")
         if route_of(draft.route or "") is None:
@@ -658,7 +614,7 @@ class BastionStore:
                 account.used = now
             if draft.via_session and s.get(SS, int(draft.via_session)) is None:
                 raise BastionError("la session de rebond est inconnue")
-            row = SS(machine=machine.id, who=who, person=_who(draft.person) if draft.person else "",
+            row = SS(machine=machine.id, who=who, person=actor_key(draft.person) if draft.person else "",
                      account=int(draft.account), user=user, route=draft.route, origin=draft.origin,
                      via_session=int(draft.via_session), started=now)
             s.add(row)
@@ -681,9 +637,9 @@ class BastionStore:
             if exits:
                 row.exits = json.dumps([*json_values(row.exits), *(int(e) for e in exits)][-EXITS_MAX:])
             if closed_by:
-                row.closed_by = _who(closed_by)
+                row.closed_by = actor_key(closed_by)
             if reason:
-                row.reason = _text(reason, REASON_MAX, "raison")
+                row.reason = kept_text(reason, REASON_MAX, "raison")
             s.flush()
             self._changed((row.machine,), (row.who, row.person))
             return _session(row)
@@ -721,7 +677,7 @@ class BastionStore:
         text = (draft.text or "").strip()
         if not text:
             raise BastionError("commande vide")
-        who = _who(draft.who)
+        who = actor_key(draft.who)
         with self._writing() as s:
             session = s.get(SS, int(draft.session))
             if session is None:
@@ -730,7 +686,7 @@ class BastionStore:
                      text=_bounded(text, COMMAND_MAX), source=draft.source, exit_status=draft.exit_status,
                      duration_us=max(0, int(draft.duration_us)), output=_bounded(draft.output or "", OUTPUT_KEEP),
                      sensitive=json.dumps(list(dict.fromkeys(draft.sensitive)), ensure_ascii=False),
-                     granted_by=_who(draft.granted_by) if draft.granted_by else "",
+                     granted_by=actor_key(draft.granted_by) if draft.granted_by else "",
                      grant=draft.grant if draft.grant in GRANTS else "")
             s.add(row)
             s.flush()
@@ -800,9 +756,9 @@ class BastionStore:
             return _procedure(row) if row is not None else None
 
     def add_procedure(self, machine_id: int, draft: ProcedureDraft, by: str) -> Procedure:
-        by = _who(by)
-        name, steps = _text(draft.name, NAME_MAX, "nom", required=True), self._steps(draft.steps)
-        why, daily = _text(draft.why, REASON_MAX, "raison", lines=True), _daily(draft.daily_at)
+        by = actor_key(by)
+        name, steps = kept_text(draft.name, NAME_MAX, "nom", required=True), self._steps(draft.steps)
+        why, daily = kept_text(draft.why, REASON_MAX, "raison", lines=True), _daily(draft.daily_at)
         with self._writing() as s:
             machine = self._machine_row(s, machine_id)
             now = self._now()
@@ -815,14 +771,14 @@ class BastionStore:
             return _procedure(row)
 
     def edit_procedure(self, procedure_id: int, change: ProcedureChange, by: str) -> Procedure:
-        by = _who(by)
+        by = actor_key(by)
         with self._writing() as s:
             row = s.get(PR, int(procedure_id))
             if row is None:
                 raise BastionError("procédure inconnue")
             again = False
             if change.name is not None:
-                row.name = _text(change.name, NAME_MAX, "nom", required=True)
+                row.name = kept_text(change.name, NAME_MAX, "nom", required=True)
             if change.steps is not None:
                 steps = json.dumps(self._steps(change.steps), ensure_ascii=False)
                 again, row.steps = steps != row.steps, steps
@@ -831,7 +787,7 @@ class BastionStore:
             if change.daily_at is not None:
                 row.daily_at = None if change.daily_at == -1 else _daily(change.daily_at)
             if change.why is not None:
-                row.why = _text(change.why, REASON_MAX, "raison", lines=True)
+                row.why = kept_text(change.why, REASON_MAX, "raison", lines=True)
             if again:  # ce qui tourne a changé : à valider de nouveau, et elle l'a proposé si c'est elle
                 row.state, row.validated_by, row.validated_at, row.proposed_by = PROPOSED, "", 0, by
             row.updated = self._now()
@@ -842,7 +798,7 @@ class BastionStore:
     def validate_procedure(self, procedure_id: int, by: str, *, account: int | None = None) -> Procedure:
         """``account`` : le compte lu au moment de valider, qu'elle garde dès lors (« le premier dont elle peut se
         servir » ne change plus sous elle)."""
-        by = _who(by)
+        by = actor_key(by)
         if by == HER:
             raise BastionError("une procédure se valide par une personne, jamais par elle")
         with self._writing() as s:
@@ -857,7 +813,7 @@ class BastionStore:
             return _procedure(row)
 
     def withdraw_procedure(self, procedure_id: int, by: str) -> Procedure:
-        _who(by)
+        actor_key(by)
         with self._writing() as s:
             row = s.get(PR, int(procedure_id))
             if row is None:
@@ -873,7 +829,7 @@ class BastionStore:
             row = s.get(PR, int(procedure_id))
             if row is not None:
                 self._changed((row.machine,))
-            return _count(s.execute(delete(PR).where(PR.id == int(procedure_id)))) > 0
+            return counted(s.execute(delete(PR).where(PR.id == int(procedure_id)))) > 0
 
     # ── garder ──
     def purge(self, *, sessions_keep_us: int = SESSIONS_KEEP_US, screens_keep_us: int = SCREENS_KEEP_US,
@@ -891,21 +847,22 @@ class BastionStore:
             commands = sessions = 0
             for i in range(0, len(ids), 500):
                 chunk = ids[i:i + 500]
-                commands += _count(s.execute(delete(CM).where(CM.session.in_(chunk))))
-                sessions += _count(s.execute(delete(SS).where(SS.id.in_(chunk))))
+                commands += counted(s.execute(delete(CM).where(CM.session.in_(chunk))))
+                sessions += counted(s.execute(delete(SS).where(SS.id.in_(chunk))))
             screens = list(s.scalars(select(SS).where(SS.recording != "", older(at - int(screens_keep_us)))))
             for row in screens:
                 path = self._file(row.recording)
                 if path is not None:
                     files.append(path)
                 row.recording = ""
+            self._purge_measures(s, at - int(sessions_keep_us))
         self._unlink(files)
         return Purged(sessions, commands, len(screens) + sum(1 for r in old if r.recording))
 
     def footprint(self, *, owner: str | None = None) -> Footprint:
         sessions = select(SS.id)
         if owner is not None:
-            sessions = sessions.where(SS.machine.in_(select(M.id).where(M.owner == self._owner(owner))))
+            sessions = sessions.where(SS.machine.in_(select(M.id).where(M.owner == owner_key(owner))))
         with self._reading() as s:
             n_sessions = int(s.scalar(select(func.count()).select_from(sessions.subquery())) or 0)
             n_commands, command_bytes = s.execute(
@@ -926,12 +883,13 @@ class BastionStore:
 
     # ── une personne ──
     def drop_person(self, person: str) -> int:
-        person = self._owner(person)
+        person = owner_key(person)
         files: list[Path] = []
         with self._writing() as s:
             n = self._drop_machines(s, list(s.scalars(select(M.id).where(M.owner == person))), files)
+            n += self._drop_relays(s, person)
             self._changed(s.scalars(select(SH.machine).where(SH.person == person)), (person,))
-            n += _count(s.execute(delete(SH).where(SH.person == person)))
+            n += counted(s.execute(delete(SH).where(SH.person == person)))
         self._unlink(files)
         return n
 
@@ -944,23 +902,21 @@ class BastionStore:
         if not key or key in (SELF, FORGOTTEN) or len(key) > PERSON:
             return 0
         gone = {SS: ("who", "closed_by", "person"), CM: ("who", "granted_by"), SH: ("actor",), HK: ("decided_by",),
-                SE: ("actor",), PR: ("proposed_by", "validated_by"), M: ("local_by",)}
+                SE: ("actor",), PR: ("proposed_by", "validated_by"), M: ("local_by",),
+                MeasureRow: ("who", "person", "granted_by")}
         files: list[Path] = []
         with self._writing() as s:  # une seule écriture : une panne ne laisse pas un oubli à moitié fait
             n = self._drop_machines(s, list(s.scalars(select(M.id).where(M.owner == key))), files)
+            n += self._drop_relays(s, key)
             self._changed(s.scalars(select(SH.machine).where(SH.person == key)), (key,))
-            n += _count(s.execute(delete(SH).where(SH.person == key)))
+            n += counted(s.execute(delete(SH).where(SH.person == key)))
             self._changed(())  # ses gestes chez les autres se disent désormais « une personne oubliée »
             for table, columns in gone.items():
                 for column in columns:
                     field = getattr(table, column)
-                    n += _count(s.execute(update(table).where(field == key).values({column: FORGOTTEN})))
+                    n += counted(s.execute(update(table).where(field == key).values({column: FORGOTTEN})))
         self._unlink(files)
         return n
-
-
-def _printable(text: str, limit: int) -> str:
-    return "".join(ch for ch in text.strip() if ch.isprintable())[:limit]
 
 
 def _machine(r: MachineRow) -> Machine:

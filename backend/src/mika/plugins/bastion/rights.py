@@ -24,6 +24,7 @@ from mika.contracts import identity as identity_c
 from mika.contracts.bastion import RIGHTS_SORT, BastionRule, machine_resource
 from mika.kernel.frame import Audience
 from mika.ports.bastion import ALONE, ASK, INVISIBLE, KNOWS, LEVEL_RANK, Account, Machine
+from mika.ports.relays import Relay
 from mika.vocab.access import (
     ACCOUNT,
     AT_OWNER,
@@ -220,6 +221,25 @@ def here(store: Any, rights: Rights, machine: Machine, audience: Any, kind: str,
     return Here(machine, got, allowed)
 
 
+def relay_here(rights: Rights, relay: Relay, audience: Any, kind: str, *,
+               close: Callable[[str], bool] | None = None) -> BastionAllowance | None:
+    """Ce qu'elle peut mesurer par ce relais devant qui est en face (ADR 0392) : à son propriétaire seul, reconnu, en
+    tête-à-tête ; son niveau, serré comme celui d'une machine par le canal et le plafond. ``None`` : il n'existe pas
+    ici."""
+    if situation(audience, kind) == ROOM or person_in_front(audience, kind) != relay.owner:
+        return None
+    level = relay.level if relay.level in LEVEL_RANK else INVISIBLE
+    allowed = bastion_allowance((), BastionRule(level=level), audience, kind, rights, close=close)
+    return allowed if allowed is not None and allowed.knows else None
+
+
+def relay_now(rights: Rights, relay: Relay, person: str, frame: Any, *,
+              close: Callable[[str], bool] | None = None) -> str:
+    """Son niveau sur un relais au moment d'agir pour cette personne."""
+    got = relay_here(rights, relay, facing(frame, person), Kind.REPLY, close=close)
+    return got.level if got is not None else INVISIBLE
+
+
 def accounts_for(store: Any, machine: Machine, person: str) -> list[Account]:
     """Les comptes dont elle peut se servir sur cette machine pour cette personne : jamais un compte « réservé aux
     personnes » ; à qui a un partage limité à un compte, ce compte seul."""
@@ -239,4 +259,4 @@ def offered(audience: Any, kind: str, frame: Any) -> bool:
 
 __all__ = ["COLUMNS", "OWNED", "WORKING", "BastionAllowance", "Here", "accounts_for", "as_seen", "at_work",
            "bastion_allowance", "capped", "facing", "here", "level_here", "level_now", "level_of", "offered",
-           "person_in_front", "reach", "table_of"]
+           "person_in_front", "reach", "relay_here", "relay_now", "table_of"]

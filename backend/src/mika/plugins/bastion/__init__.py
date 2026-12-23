@@ -11,7 +11,8 @@ secret.
   tête-à-tête ; puis son niveau (celui de la machine, la ligne par défaut du tableau ``serveurs``), sous les lignes
   fines du tableau réglé, serré par le canal et le plafond — rien dans un salon, rien devant une inconnue.
 - **Ses outils** (``tools``, la famille ``bastion``) : la liste des machines et des sessions où rebondir, une
-  commande, lire et écrire un fichier, l'historique d'une machine, proposer une procédure, en lancer une.
+  commande, lire et écrire un fichier, l'historique d'une machine, proposer une procédure, en lancer une ; pinger et
+  scanner par un relais (``relays``, ADR 0392).
 - **Ses cartes** (``cards``) : un acte part après le commit (une capacité) ; sur accord s'il le faut — une carte chez
   le propriétaire de la machine, et lui seul (Administrer ne décide pas). Une carte normale offre « Accorder 30 min »
   (toute la machine, une demi-heure : ``actions``) ; une commande sensible a sa capacité à elle, dont la carte
@@ -112,6 +113,9 @@ class Request:
     session: int = 0
     command: int = 0
     exit_status: int | None = None
+    #: un ping ou un scan (ADR 0392) : par quel relais (``machine`` vaut 0), et la mesure faite
+    relay: int = 0
+    measure: int = 0
     #: raté : pourquoi (un code de ``ports/bastion.py::REFUSALS``, jamais une sortie)
     why: str = ""
     summary_ref: str = ""
@@ -227,7 +231,7 @@ def _proposed(s: BastionState, e: Any, cx: Any) -> BastionState:
                   approval=d.approval, expires=rt.arg_int(args, rt.EXPIRES),
                   status=rt.WAITING if d.approval else rt.APPROVED, procedure=rt.arg_int(args, "procedure"),
                   daily=bool(args.get("daily")), background=bool(args.get("background")), args_json=d.args_json,
-                  context=d.context)
+                  context=d.context, relay=rt.arg_int(args, "relay") if d.capability == bastion_c.MEASURE else 0)
     schedule = s.schedule
     daily = schedule.get(req.procedure) if req.daily else None
     if daily is not None:  # une procédure partie à son heure : la prochaine est demain
@@ -259,7 +263,7 @@ def _executed(s: BastionState, e: Any, cx: Any) -> BastionState:
     return replace(s, requests=s.requests.set(d.proposal, replace(
         req, status=rt.ANSWERED if d.ok else rt.FAILED, done_at=e.at, session=got.get("session", 0),
         command=got.get("commande", 0), exit_status=got.get("code"), why=why,
-        procedure=got.get("procedure", req.procedure), background=req.background or bool(got.get("fond")))))
+        measure=got.get("mesure", 0), procedure=got.get("procedure", req.procedure), background=req.background or bool(got.get("fond")))))
 
 
 @BASTION.reducer(bastion_c.ACTED)
@@ -349,6 +353,7 @@ from mika.plugins.bastion import cards as cards  # noqa: E402 — s'enregistrent
 from mika.plugins.bastion import inspect as inspect  # noqa: E402 — ses vues de la console
 from mika.plugins.bastion import presence as presence  # noqa: E402
 from mika.plugins.bastion import prompt as prompt  # noqa: E402 — s'enregistrent sur BASTION
+from mika.plugins.bastion import relays as relays  # noqa: E402 — s'enregistrent sur BASTION
 from mika.plugins.bastion import rights as rights  # noqa: E402
 from mika.plugins.bastion import schedule as schedule  # noqa: E402 — s'enregistre sur BASTION
 from mika.plugins.bastion import terminal_tools as terminal_tools  # noqa: E402 — s'enregistrent sur BASTION

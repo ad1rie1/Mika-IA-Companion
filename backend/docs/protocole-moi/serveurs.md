@@ -4,6 +4,7 @@ Tes machines et celles qu'on te partage (ADR 0331–0334) : leurs comptes, leur 
 procédures, les sessions et leurs écrans, les demandes d'accord de Mika ; le terminal web. Le code fait foi dans
 `app/domains/bastion/api/` (`read.py`, `write.py`, `procedures.py`, `terminal.py`, `strand.py`) et `app/domains/bastion/reach.py`
 (ce que tu as d'une machine, ce que tu peux en faire). Le terminal, ses trames : `docs/protocole-moi/serveurs/terminal.md`.
+Tes relais (`…/serveurs/relais`, ADR 0392) : `docs/protocole-moi/serveurs/relais.md`.
 Ce que Mika y fait (ses outils, ses cartes, ses procédures) : `docs/moteur/plugins/bastion.md` ; ses mains, le
 registre des sessions : `docs/moteur/bastion.md`. Les clés SSH sont des entrées du coffre (§ 16, `cles-ssh/…`).
 
@@ -61,7 +62,7 @@ registre des sessions : `docs/moteur/bastion.md`. Les clés SSH sont des entrée
 ## Lire
 
 - **`GET serveurs`** → `machines` (une par machine : `id`, `key`, `name`, `host`, `port`, `purpose`, `tags`, `routes` —
-  `{route, kind, label, via}`, `via` : la machine du rebond —, `level` et `level_label` — ce que Mika peut y faire —,
+  `{route, kind, label, via}`, `via` : la machine du rebond, ou le relais et s'il est branché (`connected`) —, `level` et `level_label` — ce que Mika peut y faire —,
   `owner`, `mine`, `access` et `access_label`, `can`, `local` — `{open, by, at}` —, `host_key` — la clé qui compte : à
   confirmer d'abord —, `accounts` (leur nombre), `open_sessions`, `open_by` et `opened` (`session`, `who`, `user`,
   `since`, `mika_cut`), `last_session` (la dernière fermée), `procedures`, `to_validate`, `procedure_items` (`id`,
@@ -81,7 +82,7 @@ registre des sessions : `docs/moteur/bastion.md`. Les clés SSH sont des entrée
   qui l'administre : `id`, `algorithm`, `fingerprint`, `state` — `a_confirmer`, `confirmee`, `changee`, `remplacee` —,
   `seen`, `last_seen`, `decided_by`, `decided_at`), `sensitive` (`defaults` : la liste par défaut, `removed` si la
   machine en retire une et la `rule` qui le dit ; `added`), `procedures`, `shares` (nommés, au propriétaire), `open_sessions`,
-  `jumps` (au propriétaire, qui seul règle ses routes : les machines par où elle peut rebondir).
+  `jumps` et `relays` (au propriétaire, qui seul règle ses routes : les machines par où elle peut rebondir, ses relais).
 - **Une procédure** : `id`, `name`, `steps`, `state` (`proposee`, `validee`), `account`, `runs_as` (le compte sur
   lequel elle partirait : le sien, sinon le premier dont Mika peut se servir), `seen` (l'empreinte de ses commandes et
   de ce compte, à renvoyer pour la valider), `proposed_by`, `validated_by`, `validated_at`, `daily_at` (minutes après
@@ -116,7 +117,7 @@ registre des sessions : `docs/moteur/bastion.md`. Les clés SSH sont des entrée
 ## Écrire
 
 - **`machines/creer`** : `name`, `host` ; `port` (22), `key` (vide : tirée du nom), `purpose`, `tags`, `routes`
-  (`serveur`, `rebond:<n>`), `level` (`invisible` par défaut, `connait`, `accord`, `seule`) → `{"ok", "message",
+  (`serveur`, `rebond:<n>`, `relais:<n>`), `level` (`invisible` par défaut, `connait`, `accord`, `seule`) → `{"ok", "message",
   "machine"}`. **`…/modifier`** : ces champs, sauf `level` (400 : **`…/niveau`**, au propriétaire) ; `host`, `port`
   et `routes` changés par un partage : 403 → la fiche.
   **`…/supprimer`** : ses comptes, partages, sessions, écrans et procédures partent ; ses terminaux se ferment.

@@ -36,7 +36,7 @@ SQLAlchemy et Alembic, sur SQLite (les tests, le simulateur, le jumeau) comme su
   (`ports/vault.py::Sealer`) et scelle avant d'écrire ; une archive garde la base telle quelle, scellée, et la clé
   suit les règles de celle des réglages.
 - `bastion`, les serveurs de chacun (ADR 0331–0334) : aucun secret — un compte cite une entrée du coffre, une commande
-  s'y range masquée ; ses écrans vont sous `bastion/`. Sa garde et son oubli : `docs/moteur/bastion.md`.
+  s'y range masquée, un relais par la seule empreinte de sa clé (ADR 0392) ; ses écrans vont sous `bastion/`. Sa garde et son oubli : `docs/moteur/bastion.md`.
 - Une table stable est une entité du paquet qui la possède (`MindBase`, `ViewsBase`, ou `database("mail")` dans
   `adapters/mail/models.py`). Une clé est une `Key(n)`, bornée.
 - Un événement qu'une projection différée n'a pas su appliquer va en quarantaine (`projector_quarantine`), avec la

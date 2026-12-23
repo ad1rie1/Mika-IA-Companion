@@ -26,6 +26,7 @@ from cryptography.fernet import Fernet
 from mika.adapters.bastion.store import BastionStore
 from mika.adapters.vault import VaultStore
 from mika.app.domains.bastion.hands import Hands
+from mika.app.domains.bastion.relays import Relays
 from mika.app.domains.bastion.sessions import MemorySessions
 from mika.app.mindport import KernelPort
 from mika.app.settings import SecretBox
@@ -209,6 +210,7 @@ class World:
     ssh: Any
     sessions: MemorySessions
     hands: Hands
+    relays: Relays
     deliveries: Any = None
     machines: dict[str, int] = field(default_factory=dict)
     entries: dict[str, int] = field(default_factory=dict)
@@ -255,13 +257,15 @@ def make(tmp_path: Path, clock: SimClock, client: Any, route: Callable[[bool], A
     vault = VaultStore(backend.target(tmp_path, "vault"), SecretBox(Fernet.generate_key()), now=clock.now)
     store = BastionStore(backend.target(tmp_path, "bastion"), recordings=tmp_path / "bastion", now=clock.now)
     sessions = MemorySessions()
-    hands = Hands(store, vault, sessions, clock, client=client, route=route, her=lambda: "Mika")
+    relays = Relays(store, clock)
+    hands = Hands(store, vault, sessions, clock, client=client, route=route, her=lambda: "Mika", relays=relays)
     script = Script()
     kernel, clock, llm, deliveries = build(
         tmp_path, script, clock=clock, arbitration=arbitration or ArbitrationPolicy(),
         access_tables=lambda: rights or Rights(),
-        ports={"vault": vault, "bastion": store, "bastion_hands": hands, "bastion_sessions": sessions})
-    return World(kernel, llm, script, store, vault, client, sessions, hands, deliveries)
+        ports={"vault": vault, "bastion": store, "bastion_hands": hands, "bastion_sessions": sessions,
+               "bastion_relays": relays})
+    return World(kernel, llm, script, store, vault, client, sessions, hands, relays, deliveries)
 
 
 @contextlib.asynccontextmanager
@@ -278,6 +282,7 @@ async def started(w: World, *, seeded: bool = True) -> AsyncIterator[World]:
             yield w
         finally:
             await w.hands.stop()
+            await w.relays.stop()
             await w.kernel.stop()
     finally:
         w.store.close()

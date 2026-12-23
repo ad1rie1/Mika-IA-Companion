@@ -3,10 +3,10 @@
 - **Une route** (``Route``) ne porte que des octets : « un flux vers tel hôte et tel port ». Le protocole SSH (le
   chiffrement, l'authentification, les canaux) se joue toujours dans le serveur de Mika, quelle que soit la route.
   Elle a la forme d'asyncio (``create_connection(fabrique, hôte, port)`` rend le transport et le protocole), celle que
-  le client prend pour ouvrir sa connexion. La v1 en a deux : ``serveur`` (le TCP direct, sous la règle des adresses :
-  ``adapters/ssh/routes.py``) et ``rebond:<machine>`` (un canal ``direct-tcpip`` d'une connexion déjà ouverte, comme
-  ``ssh -J`` : ``SshConnection.through``). « Mika relaie » (``relais:<id>``) s'y branchera plus tard, sans rien
-  changer d'autre : le nom de sa sorte est déjà là (``ROUTE_KINDS``), rien n'en est construit.
+  le client prend pour ouvrir sa connexion. Il y en a trois : ``serveur`` (le TCP direct, sous la règle des adresses :
+  ``adapters/ssh/routes.py``), ``rebond:<machine>`` (un canal ``direct-tcpip`` d'une connexion déjà ouverte, comme
+  ``ssh -J`` : ``SshConnection.through``) et ``relais:<relais>`` (« Mika relaie », posé sur un autre réseau :
+  ``adapters/ssh/relay.py``, ADR 0392).
 - **Le client** (``SshClient``) se connecte par une route avec un compte (``Login`` : un mot de passe ou une clé, que
   l'appelant ouvre au moment de s'en servir et qui ne s'écrit nulle part, ADR 0311). Il vérifie la clé d'hôte contre
   l'empreinte attendue : inconnue (aucune attendue) ou changée, il refuse en rendant l'empreinte vue
@@ -30,7 +30,7 @@ from typing import Any, Literal, Protocol
 # ── les routes ──────────────────────────────────────────────────────────────
 
 #: d'où part le flux d'octets : du serveur de Mika (TCP direct) ; par une connexion déjà ouverte vers une machine de
-#: rebond ; plus tard, par « Mika relaie », installé ailleurs (ADR 0331 — rien n'en est construit)
+#: rebond ; par « Mika relaie », posé sur un autre réseau (ADR 0392)
 ROUTE_SERVER, ROUTE_JUMP, ROUTE_RELAY = "serveur", "rebond", "relais"
 ROUTE_KINDS = (ROUTE_SERVER, ROUTE_JUMP, ROUTE_RELAY)
 RouteKind = Literal["serveur", "rebond", "relais"]

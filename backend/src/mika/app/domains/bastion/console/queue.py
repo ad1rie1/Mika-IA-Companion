@@ -1,6 +1,7 @@
 """Sa part de la file « À valider » (ADR 0177, 0310, 0334) : ce que le bastion dit d'une demande — une commande sur une
 machine « Sur accord » (``bastion.run``), une commande sensible (``bastion.sensitive``), une procédure proposée
-(``bastion.propose``, dans l'historique : elle n'a pas de carte).
+(``bastion.propose``, dans l'historique : elle n'a pas de carte), un ping ou un scan par un relais (``bastion.measure``,
+ADR 0392 : son propriétaire seul en décide ; un relais n'a pas de fiche, sa source mène à ses serveurs).
 
 - **Qui décide** (``deciders``) : une carte du bastion ne se décide que par le propriétaire de la machine (ADR 0331) ;
   ce qu'elle tape dans le shell d'une personne, par cette personne (``decider_key``, ADR 0343).
@@ -22,7 +23,7 @@ from typing import Any
 from mika.app.domains.domain import QueuePart
 from mika.app.handmade.approval_sources import Concern, arg
 from mika.contracts import identity as identity_c
-from mika.contracts.bastion import OP_TYPE, PROPOSE, RUN, SENSITIVE, decider_key
+from mika.contracts.bastion import MEASURE, OP_TYPE, PROPOSE, RUN, SENSITIVE, decider_key
 from mika.inspector.pages.subjects import subject_url
 from mika.inspector.ui import UI
 from mika.plugins.bastion.inspect import KIND, SESSION_KIND, machine_key, name_of, store_of, viewer
@@ -95,8 +96,19 @@ def concern(ui: UI, rest: str) -> Concern | None:
     return Concern("machine", f"{whose} · {m.key}", m.name, subject_url(KIND, machine_key(m)))
 
 
-QUEUE = QueuePart(sources={RUN: sources, SENSITIVE: sources, PROPOSE: sources},
-                  deciders={RUN: decider, SENSITIVE: decider}, choices={RUN: choices},
-                  contexts={"bastion": concern})
+def relay_concern(ui: UI, rest: str) -> Concern | None:
+    """Ce que concerne une mesure (son contexte : ``bastion-relais:<relais>``) : à qui est le relais, sa clé."""
+    store = store_of(ui.kernel.ports)
+    relay = store.relay(int(rest)) if store is not None and rest.isdigit() and len(rest) <= 18 else None
+    if relay is None:
+        return None
+    frame = ui.kernel.mind.frame()
+    whose = "toi" if relay.owner == viewer(frame) else _short(frame, relay.owner)
+    return Concern("relais", f"{whose} · {relay.key}", relay.name)
 
-__all__ = ["QUEUE", "choices", "concern", "decider", "sources"]
+
+QUEUE = QueuePart(sources={RUN: sources, SENSITIVE: sources, PROPOSE: sources, MEASURE: sources},
+                  deciders={RUN: decider, SENSITIVE: decider, MEASURE: decider}, choices={RUN: choices},
+                  contexts={"bastion": concern, "bastion-relais": relay_concern})
+
+__all__ = ["QUEUE", "choices", "concern", "decider", "relay_concern", "sources"]

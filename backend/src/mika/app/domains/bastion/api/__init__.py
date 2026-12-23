@@ -3,7 +3,7 @@ lui partage, rien d'un autre. Lire (``read.py`` : la liste et « À voir », une
 écran, la recherche dans les commandes, les accords, les réglages communs), écrire (``write.py`` : une machine, ses
 comptes, sa clé d'hôte, ses commandes sensibles, ses partages ; fermer une session), les procédures et les accords
 (``procedures.py``), le terminal (``terminal.py`` : un WebSocket ; ce qu'il comprend de son écran : ``screen.py``), le
-fil d'une machine (``strand.py``, ADR 0343). Ce qu'une personne a des serveurs, et ce qu'elle peut en faire :
+fil d'une machine (``strand.py``, ADR 0343), ses relais (``relays.py``, ADR 0392). Ce qu'une personne a des serveurs, et ce qu'elle peut en faire :
 ``reach.py``.
 
 Aucune réponse ni aucune trame ne porte un secret : un compte nomme son entrée du coffre, une commande et un écran
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from starlette.routing import BaseRoute
 
-from mika.app.domains.bastion.api import procedures, read, strand, terminal, write
+from mika.app.domains.bastion.api import procedures, read, relays, strand, terminal, write
 from mika.app.me.api import MeApiBase
 
 PATH = "/serveurs"
@@ -23,6 +23,8 @@ MACHINE = PATH + "/machines/{machine:int}"
 ACCOUNT = MACHINE + "/comptes/{account:int}"
 PROCEDURE = PATH + "/procedures/{procedure:int}"
 SESSION = PATH + "/sessions/{session:int}"
+RELAYS = PATH + "/relais"
+RELAY = RELAYS + "/{relay:int}"
 
 
 def routes(api: MeApiBase) -> list[BaseRoute]:
@@ -55,6 +57,12 @@ def routes(api: MeApiBase) -> list[BaseRoute]:
         r(PATH + "/accords/{accord:int}/decider", procedures.decide, write=True),
         r(SESSION, read.session), r(SESSION + "/ecran", read.screen),
         r(SESSION + "/fermer", write.close_session, write=True),
+        r(RELAYS, relays.listing), r(RELAYS + "/creer", relays.create, write=True),
+        r(RELAY, relays.one), r(RELAY + "/modifier", relays.edit, write=True),
+        r(RELAY + "/niveau", relays.level, write=True), r(RELAY + "/cle", relays.rekey, write=True),
+        r(RELAY + "/supprimer", relays.delete, write=True),
+        r(RELAY + "/ping", relays.ping, write=True), r(RELAY + "/scan", relays.scan, write=True),
+        r(RELAY + "/mesures", relays.measures), r(RELAY + "/mesures/{measure:int}", relays.measure),
         terminal.route(api),
     ]
 

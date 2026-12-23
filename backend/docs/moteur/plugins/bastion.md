@@ -7,18 +7,18 @@ faut, sans jamais voir un secret. Le socle (la base, le client SSH, le masque, l
 
 | | |
 |---|---|
-| Plugin | `plugins/bastion/` (`rights.py` : ses droits ; `tools.py`, `terminal_tools.py` : ses outils ; `presence.py` : le fil d'une machine ; `cards.py` : ses capacités, leurs cartes, qui a accordé ; `actions.py` : ce que décide le propriétaire, lier un fil ; `schedule.py` : les procédures à leur heure ; `prompt.py` : ses sections ; `inspect.py` : ses vues, les gestes de l'opérateur) |
-| Contrat | `contracts/bastion.py` (`BastionRule`, `RIGHTS_SORT`, les capacités `bastion.run`, `bastion.sensitive`, `bastion.propose`, `GRANT_CHOICE`, `OP_TYPE`, `decider_key`, les événements `bastion.acted`, `bastion.granted`, `bastion.scheduled`, `bastion.strand_bound`, `DONE_REASON`) |
+| Plugin | `plugins/bastion/` (`rights.py` : droits ; `tools.py`, `terminal_tools.py` : ses outils ; `presence.py` : son fil ; `cards.py` : ses capacités, leurs cartes, qui a accordé ; `relays.py`, `measures.py` : un relais ; `actions.py` : ce que décide le propriétaire, lier un fil ; `schedule.py` : les procédures à leur heure ; `prompt.py` : ses sections ; `inspect.py` : ses vues, l'opérateur) |
+| Contrat | `contracts/bastion.py` (`BastionRule`, `RIGHTS_SORT`, les capacités `bastion.run`, `bastion.sensitive`, `bastion.propose`, `bastion.measure`, `GRANT_CHOICE`, `OP_TYPE`, `decider_key`, les événements `bastion.acted`, `bastion.granted`, `bastion.scheduled`, `bastion.strand_bound`, `DONE_REASON`) |
 | Ports | `ports/bastion.py` (`BastionPort`, `BastionHands`, `Order`, `Outcome`, `OpenSessions`, `Screen`, `Typed`) |
 | Domaine | `app/domains/bastion/` (`hands.py` : ses mains ; `sessions.py` : le registre des sessions ouvertes ; `port.py` : qui décide, « Accorder 30 min » ; `options.py` : ses réglages d'exploitation ; `settings.py` : les tableaux de la sorte `serveurs` ; `wiring.py` : câblage, entretien, ce que le plugin reçoit des réglages ; `console/` : Outils › Serveurs, `docs/console/outils/serveurs.md`) |
-| Décisions | 0165, 0311, 0316, 0331, 0332, 0333, 0334, 0342, 0343, 0344 |
+| Décisions | 0165, 0311, 0316, 0331, 0332, 0333, 0334, 0342, 0343, 0344, 0392 |
 
 Ses outils (le paquet `bastion`, en tête-à-tête) : `server_list` (ses machines, les sessions ouvertes de la personne
 où elle peut rebondir), `server_run` (une commande ; deux minutes par défaut, `background` pour une longue, relue
 ensuite dans l'historique), `server_read`, `server_write` et `server_edit` (SFTP), `server_procedure` (lancer une
 procédure validée), `server_propose` (proposer ou changer une procédure), `server_history` (l'historique d'une
 machine, cité par numéros). Dans le fil d'une machine (ADR 0343) : `terminal_read` (l'écran de la personne) et
-`terminal_type` (taper dans son shell).
+`terminal_type` (taper dans son shell). Par un relais de la personne (ADR 0392) : `relay_ping` et `relay_scan`.
 Les fichiers ont la forme commune (ADR 0344), et c'est l'exécutant, qui a le fichier entier, qui la fait :
 `server_read` découpe la plage demandée en lignes entières dans la place d'une sortie, en-tête compris (la session
 garde ce qu'elle a lu, jamais coupé au milieu) ; `server_edit` est une écriture qui porte ses retouches au lieu d'un
@@ -90,6 +90,11 @@ l'ancien gardé à côté. Un fragment cherché ne porte jamais une référence 
   tourne peut-être. Ni `⟦masqué⟧`, ni référence au coffre (« passe par `server_run` »), ni secret en clair (ce que le
   masque de la machine cacherait : il resterait dans l'historique du shell), ni caractère de contrôle ou de format. L'écran, l'invite du shell de la session et l'invite libre : `app/domains/bastion/api/screen.py` ; le
   dactylo (l'écho vérifié avant l'Entrée) : `app/domains/bastion/api/terminal.py`.
+- **Un relais** (ADR 0392, `relays.py`) ne sert qu'à son propriétaire, en tête-à-tête, au niveau rangé sur lui : une
+  carte par mesure à « Sur ton accord », sans « 30 min ». Une mesure n'a pas de machine (`Request.machine` vaut 0) ; ce
+  qu'elle a trouvé est dans la base (`Request.measure`), le journal n'en garde qu'un résumé. Se connecter à travers un
+  relais suit le niveau de la machine visée ; la carte dit alors par lequel on passe (`relay`, compté dans
+  l'empreinte).
 - **Les procédures** : elle propose (`server_propose`), seul le propriétaire valide, donne une heure, retire
   (`bastion.valider_procedure`, `bastion.heure_procedure`, `bastion.retirer_procedure`). Validée, elle part à la
   demande (sur une carte au niveau « Sur ton accord »), quand son propriétaire la lance depuis Serveurs (son geste est

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -66,7 +67,7 @@ from mika.plugins.bastion.cards import (
     preview_propose,
     title_of,
 )
-from mika.plugins.bastion.rights import Here, accounts_for, here, offered, person_in_front
+from mika.plugins.bastion.rights import Here, accounts_for, here, offered, person_in_front, relay_here
 from mika.ports.bastion import (
     ALONE,
     ASK,
@@ -94,7 +95,7 @@ from mika.ports.bastion import (
 )
 from mika.ports.llm_budget import TOOL_CUT
 from mika.ports.preprocess import inert, visible
-from mika.ports.ssh import ROUTE_SERVER
+from mika.ports.relays import relays_of, way_to
 from mika.vocab.access import KEEP_FLOORS
 from mika.vocab.episodes import PRO as PRO_MODE
 from mika.vocab.episodes import Kind, is_work_target
@@ -141,6 +142,7 @@ class Desk:
     store: Any
     hands: Any
     sessions: Any
+    relays: Any
     person: str
     target: str
     kind: str
@@ -183,8 +185,14 @@ def desk_of(ctx: Any) -> Desk | ToolResult:
     person = person_in_front(audience, kind)
     if not target or is_work_target(target) or audience is None or target not in audience.persons or not person:
         return refused(phrase("bastion.tools.not_here"))
-    return Desk(ctx, store, ctx.ports.get("bastion_hands"), ctx.ports.get("bastion_sessions"), person, target, kind,
-                 rights_of(frame.env), closeness_of(frame.env, frame))
+    return Desk(ctx, store, ctx.ports.get("bastion_hands"), ctx.ports.get("bastion_sessions"),
+                ctx.ports.get("bastion_relays"), person, target, kind,
+                rights_of(frame.env), closeness_of(frame.env, frame))
+
+
+def since_of(desk: Desk) -> Callable[[int], int]:
+    """Depuis quand un relais est branché (0 : il ne l'est pas, ou aucun registre)."""
+    return desk.relays.since if desk.relays is not None else lambda _n: 0
 
 
 def _find(desk: Desk, wanted: str) -> Here | ToolResult:
@@ -251,6 +259,25 @@ def _held_here(desk: Desk) -> list[Any]:
 # ── voir ──────────────────────────────────────────────────────────────────
 
 
+def relay_lines(desk: Desk, needle: str) -> list[str]:
+    """Ses relais (ADR 0392) : ceux de la personne en face qu'elle connaît, branchés ou pas, et ce qu'elle y peut."""
+    since = since_of(desk)
+    out: list[str] = []
+    for r in desk.store.relays(owner=desk.person):
+        got = relay_here(desk.rights, r, desk.frame.audience, desk.kind, close=desk.close)
+        if got is None or (needle and needle not in fold(" ".join((r.name, r.key, r.purpose)))):
+            continue
+        state = phrase("bastion.relays.list.here", since=_when(desk.frame, since(r.id))) if since(r.id) \
+            else phrase("bastion.relays.list.away", seen=_when(desk.frame, r.seen))
+        out.append(phrase("bastion.relays.list.line", name=inert(r.name, NAME_SHOWN), key=r.key, state=state,
+                          level=phrase(f"bastion.relays.level.{got.level}")))
+        if r.purpose:
+            out.append(phrase("bastion.tools.list.purpose", purpose=inert(r.purpose, 400)))
+        if r.networks:
+            out.append(phrase("bastion.relays.list.networks", networks=inert(", ".join(r.networks), 300)))
+    return [phrase("bastion.relays.list.head"), *out] if out else []
+
+
 class ListArgs(BaseModel):
     text: str = Field(default="", max_length=100, description=phrase("bastion.tools.args.text"))
 
@@ -274,6 +301,11 @@ def machine_lines(desk: Desk, h: Here) -> list[str]:
         through = list(dict.fromkeys(through))
         if through:
             lines.append(phrase("bastion.tools.list.through", machines=", ".join(through)))
+        by = [desk.store.relay(n) for n in relays_of(m.routes)]
+        if any(by):
+            lines.append(phrase("bastion.tools.list.by_relay", relays=", ".join(
+                inert(r.name, NAME_SHOWN) if r.owner == desk.person else phrase("bastion.tools.list.unnamed_relay")
+                for r in by if r is not None)))
     procs = desk.store.procedures(m.id)
     if procs:
         lines.append(phrase("bastion.tools.list.procedures", procedures="; ".join(
@@ -303,6 +335,7 @@ async def server_list(args: ListArgs, ctx: Any) -> Any:
         lines += machine_lines(desk, h)
     if len(seen) > SHOWN_MAX:
         lines.append(phrase("bastion.tools.list.more", n=len(seen) - SHOWN_MAX))
+    lines += relay_lines(desk, needle)
     held = _held_here(desk)
     if held:
         lines.append(phrase("bastion.tools.list.sessions"))
@@ -359,10 +392,10 @@ def _pick_account(desk: Desk, machine: Machine, wanted: str) -> Account | ToolRe
     return refused(phrase("bastion.tools.act.which_account", users=inert(", ".join(a.user for a in mine), 300)))
 
 
-def _route(desk: Desk, h: Here, act: Act) -> tuple[int, int, Account] | ToolResult:
-    """Par où elle passe et avec quel compte : (session de rebond, machine de rebond, compte). Sur la session ouverte
+def _route(desk: Desk, h: Here, act: Act) -> tuple[int, int, int, Account] | ToolResult:
+    """Par où elle passe et avec quel compte : (session de rebond, machine de rebond, relais, compte). Sur la session ouverte
     de la personne : la même machine (son compte à elle) ou une machine « rebond par » celle-ci ; d'elle-même, la
-    route serveur, ou un rebond par une machine qu'elle tient elle-même."""
+    route serveur ou un relais branché (ADR 0392), ou un rebond par une machine qu'elle tient elle-même."""
     m = h.machine
     if act.session:
         held = desk.sessions.get(act.session) if desk.sessions is not None else None
@@ -376,27 +409,32 @@ def _route(desk: Desk, h: Here, act: Act) -> tuple[int, int, Account] | ToolResu
             account = desk.store.account(held.account)
             if account is None or account.people_only:
                 return refused(phrase("bastion.tools.act.people_only"))
-            return act.session, 0, account
+            return act.session, 0, 0, account
         if f"rebond:{held.machine}" not in m.routes:
             return refused(phrase("bastion.tools.act.not_through", machine=machine_name(m), via=machine_name(base)))
         tenure = desk.store.account(held.account)  # plus loin aussi, le compte de la session la porte
         if tenure is None or tenure.people_only:
             return refused(phrase("bastion.tools.act.people_only"))
         picked = _pick_account(desk, m, act.account)
-        return picked if isinstance(picked, ToolResult) else (act.session, 0, picked)
+        return picked if isinstance(picked, ToolResult) else (act.session, 0, 0, picked)
     picked = _pick_account(desk, m, act.account)
     if isinstance(picked, ToolResult):
         return picked
-    if ROUTE_SERVER in m.routes:
-        return 0, 0, picked
+    since = since_of(desk)
+    direct = way_to(m.routes, since)
+    if direct is not None and (not direct or since(direct)):
+        return 0, 0, direct, picked
     for route in m.routes:
         jump = desk.store.machine(jump_of(route)) if jump_of(route) else None
         judged = desk.judged(jump) if jump is not None else None
         # y passer est un acte sur elle : seule, ou « Sur ton accord » quand c'est le propriétaire de la machine visée
         # qui accorde (sa carte vaut pour les deux) — jamais sur l'accord d'un autre
         usable = judged is not None and (judged.level == ALONE or (judged.level == ASK and jump.owner == m.owner))
-        if usable and ROUTE_SERVER in jump.routes and accounts_for(desk.store, jump, desk.person):
-            return 0, jump.id, picked
+        first = way_to(jump.routes, since) if usable else None
+        if first is not None and (not first or since(first)) and accounts_for(desk.store, jump, desk.person):
+            return 0, jump.id, first, picked
+    if direct:  # son relais existe, il n'est pas branché : le dire, plutôt que « aucune route »
+        return refused(phrase("bastion.tools.act.relay_away", machine=machine_name(m)))
     return refused(phrase("bastion.tools.act.no_route", machine=machine_name(m)))
 
 
@@ -490,7 +528,7 @@ async def _propose_act(desk: Desk, h: Here, act: Act) -> ToolResult:
     route = _route(desk, h, act)
     if isinstance(route, ToolResult):
         return route
-    via, jump, account = route
+    via, jump, relay, account = route
     stop = unsendable(act)
     if stop is not None:
         return stop
@@ -524,7 +562,7 @@ async def _propose_act(desk: Desk, h: Here, act: Act) -> ToolResult:
         "machine": m.id, "owner": m.owner, "person": desk.person, "target": desk.target, "op": act.op,
         "account": account.id, "user": account.user, "command": act.command, "stdin": act.stdin, "path": act.path,
         "content": act.content, "procedure": act.procedure, "name": act.name, "steps": list(act.steps),
-        "via_session": via, "jump": jump, "refs": pairs, "sensitive": list(hits), "granted": by_grant,
+        "via_session": via, "jump": jump, "relay": relay, "refs": pairs, "sensitive": list(hits), "granted": by_grant,
         "background": act.background, "timeout_s": int(timeout),
         **({"offset": act.offset, "limit": act.limit, "room": p.shown_chars} if act.op == OP_READ else {}),
         **({"edits": [list(e) for e in act.edits]} if act.edits else {}),

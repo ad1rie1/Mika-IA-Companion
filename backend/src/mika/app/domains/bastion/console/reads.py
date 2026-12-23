@@ -30,6 +30,7 @@ from mika.plugins.bastion.inspect import (
     SESSION_KIND,
     machine_key,
     name_of,
+    names_in,
     route_said,
     short_name,
     state_of,
@@ -116,8 +117,9 @@ class Read:
     def machine_href(self, m: Machine, tab: str = "") -> str:
         return subject_url(KIND, machine_key(m), tab)
 
-    def names(self) -> dict[int, str]:
-        return {m.id: m.name for m in self.store.machines()} if self.store is not None else {}
+    def names(self) -> dict[Any, str]:
+        """Le nom de chaque machine (par son numéro) et de chaque relais (par sa route)."""
+        return names_in(self.store)
 
     def level(self, m: Machine) -> dict[str, Any]:
         """Ce que Mika peut faire d'une machine : son niveau, et si son tableau a des lignes au-dessus."""
@@ -139,7 +141,7 @@ class Read:
     def session_href(self, s: Session) -> str:
         return subject_url(SESSION_KIND, str(s.id))
 
-    def route(self, route: str, names: dict[int, str] | None = None) -> str:
+    def route(self, route: str, names: dict[Any, str] | None = None) -> str:
         return route_said(route, names if names is not None else self.names())
 
     def account(self, s: Session) -> str:

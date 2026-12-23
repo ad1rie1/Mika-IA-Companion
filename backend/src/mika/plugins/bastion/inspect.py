@@ -81,6 +81,7 @@ from mika.ports.bastion import (
     jump_of,
     person_key,
 )
+from mika.ports.relays import relay_of, relay_route
 from mika.ports.ssh import ROUTE_WORDS, route_of
 from mika.vocab.access import PERSON, canal_words, who_words
 from mika.vocab.access import when_words as when_said
@@ -194,13 +195,15 @@ def held_of(ports: Mapping[str, Any]) -> Any:
     return ports.get("bastion_sessions")
 
 
-def route_said(route: str, names: Mapping[int, str]) -> str:
-    """Une route, en mots : « par le serveur », « rebond par vps »."""
+def route_said(route: str, names: Mapping[Any, str]) -> str:
+    """Une route, en mots : « par le serveur », « rebond par vps », « relais La maison » (``names_in``)."""
     found = route_of(route)
     kind = found[0] if found else route
     jump = jump_of(route)
     if jump:
         return f"rebond par {names.get(jump, '?')}"
+    if relay_of(route) and route in names:
+        return f"relais {names[route]}"
     return ROUTE_WORDS.get(kind, kind or "—")
 
 
@@ -277,8 +280,10 @@ def level_tag(level: str) -> Badge:
     return Badge(LEVEL_SAID.get(level, level), LEVEL_TONE.get(level, ""))
 
 
-def _names(store: Any) -> dict[int, str]:
-    return {m.id: m.name for m in every_machine(store)}
+def names_in(store: Any) -> dict[Any, str]:
+    """Le nom de chaque machine, par son numéro, et de chaque relais, par sa route (``relais:<n>``, ADR 0392)."""
+    return {m.id: m.name for m in every_machine(store)} | (
+        {relay_route(r.id): r.name for r in store.relays()} if store is not None else {})
 
 
 def _session_row(frame: Frame, s: Session, names: Mapping[int, str]) -> Row:
@@ -305,11 +310,11 @@ def _machines(s: BastionState, frame: Frame, ctx: InspectContext) -> list[Block]
         return missing
     store = store_of(ctx.ports)
     who = person_key(str(ctx.params.get(WHOSE, "") or ""))
-    rows = []
+    rows, names = [], names_in(store)
     for m in machines_wanted(store, s, who, str(ctx.params.get(VIEW, "") or ALL)):
         opened = len(store.sessions(machine=m.id, opened=True, limit=100))
         rows.append(Row((Text(m.name), Text(name_of(frame, m.owner)), Text(f"{m.host}:{m.port}"),
-                         Text(", ".join(route_said(r, {}) for r in m.routes)), level_tag(m.level), str(opened),
+                         Text(", ".join(route_said(r, names) for r in m.routes)), level_tag(m.level), str(opened),
                          When(last_activity(store, m)) if last_activity(store, m) else "—"),
                         href=Ref.subject(KIND, machine_key(m), m.name)))
     return [Table((Column("machine", role="title"), Column("à qui"), Column("adresse"), Column("route"),
@@ -324,7 +329,7 @@ def _now(s: BastionState, frame: Frame, ctx: InspectContext) -> list[Block]:
     if (missing := _no_port(ctx)) is not None:
         return missing
     store = store_of(ctx.ports)
-    names = _names(store)
+    names = names_in(store)
     opened = store.sessions(opened=True, limit=READ_MAX)
     return [Table(SESSION_COLUMNS, tuple(_session_row(frame, x, names) for x in opened),
                   title=f"Sessions ouvertes ({len(opened)})", empty="aucune session ouverte")]
@@ -340,7 +345,7 @@ def _sessions(s: BastionState, frame: Frame, ctx: InspectContext) -> list[Block]
     if (missing := _no_port(ctx)) is not None:
         return missing
     store = store_of(ctx.ports)
-    names = _names(store)
+    names = names_in(store)
     m = machine_of(store, str(ctx.params.get(MACHINE_PARAM, "") or ""))
     who = str(ctx.params.get(WHOSE, "") or "")
     found = sessions_wanted(store, frame, who=HER if who == "mika" else person_key(who) if who else "",
@@ -370,7 +375,7 @@ def _commands(s: BastionState, frame: Frame, ctx: InspectContext) -> list[Block]
     if (missing := _no_port(ctx)) is not None:
         return missing
     store = store_of(ctx.ports)
-    names = _names(store)
+    names = names_in(store)
     who = str(ctx.params.get(WHOSE, "") or "")
     found = commands_wanted(store, text=str(ctx.params.get(TEXT, "") or "")[:200],
                             who=HER if who == "mika" else person_key(who) if who else "",
@@ -426,7 +431,7 @@ def _head(s: BastionState, frame: Frame, ctx: InspectContext, key: str) -> Head 
         badges.append(Badge(plural(opened, "session ouverte", "sessions ouvertes"), "ok"))
     facts: list[tuple[str, Any]] = [("à", whose(frame, m.owner)), ("clé pour le code", m.key),
                                     ("adresse", f"{m.host}:{m.port}"),
-                                    ("route", ", ".join(route_said(r, _names(store)) for r in m.routes))]
+                                    ("route", ", ".join(route_said(r, names_in(store)) for r in m.routes))]
     return Head(key=machine_key(m), title=m.name, subtitle=m.purpose, badges=tuple(badges), facts=tuple(facts),
                 back=Ref.view(BASTION.name, "machines", "Machines"))
 
@@ -458,7 +463,7 @@ def _machine_sessions(s: BastionState, frame: Frame, ctx: InspectContext) -> lis
         return got
     store, m = got
     found = store.sessions(machine=m.id, limit=READ_MAX)
-    names = _names(store)
+    names = names_in(store)
     return [Table(SESSION_COLUMNS, tuple(_session_row(frame, x, names) for x in found[:200]),
                   title=f"Sessions ({len(found)})", empty="aucune session")]
 
@@ -533,7 +538,7 @@ def _session_head(s: BastionState, frame: Frame, ctx: InspectContext, key: str) 
     m = store.machine(x.machine)
     name = m.name if m is not None else "?"
     badges = (Badge("ouverte", "ok") if not x.ended else Badge(x.reason or "terminée", ""),)
-    facts: list[tuple[str, Any]] = [("machine", name), ("compte", x.user), ("route", route_said(x.route, _names(store))),
+    facts: list[tuple[str, Any]] = [("machine", name), ("compte", x.user), ("route", route_said(x.route, names_in(store))),
                                     ("d'où", origin_said(x))]
     return Head(key=str(x.id), title=f"{name_of(frame, x.who)} sur {name}", badges=badges, facts=tuple(facts),
                 back=Ref.view(BASTION.name, "sessions", "Sessions"))
@@ -550,7 +555,7 @@ def _session_commands(s: BastionState, frame: Frame, ctx: InspectContext) -> lis
     if x is None:
         return [Note(SESSION_GONE, tone="warn")]
     found = list(reversed(store.commands(session=x.id, limit=READ_MAX)))
-    names = _names(store)
+    names = names_in(store)
     return [Table(COMMAND_COLUMNS, tuple(command_row(frame, c, names) for c in found), title="Commandes",
                   empty="aucune commande repérée")]
 
@@ -906,5 +911,6 @@ __all__ = ["ALL", "COMMAND_VIEWS", "MACHINE_PARAM", "ORIGIN", "PERIOD", "TEXT", 
            "LEVEL_SAID", "MACHINE_VIEWS", "PAGE", "PERIODS", "PERIOD_US", "PREFIX", "READ_MAX", "REVIEW", "SECTION",
            "SENSITIVE_VIEW", "SESSION_KIND", "SHARED", "Watch", "command_row", "commands_wanted", "current_key",
            "every_machine", "last_activity", "machine_key", "machine_of", "machines_wanted", "name_of",
+           "names_in",
            "origin_said", "resource_key", "route_said", "session_of", "sessions_wanted", "short_name", "state_of",
            "store_of", "viewer", "waiting_requests", "watch_of", "whose"]
