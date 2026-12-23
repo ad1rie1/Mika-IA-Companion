@@ -114,7 +114,6 @@ function view(_item: string | null, host: Host): string {
     ${block(tr("Clés SSH"), keysMarkup(s), "cles", active, aside)}
     ${block(tr("Commandes sensibles"), sensitiveMarkup(s), "sensibles", active)}
     ${block(tr("Ce que le bastion garde"), keepMarkup(s), "garde", active)}
-    <p class="small muted sv-p">${tr`Plus tard : les relais (« Mika relaie »), une app installée sur un poste pour ouvrir un réseau au serveur.`}</p>
   </div>`;
 }
 

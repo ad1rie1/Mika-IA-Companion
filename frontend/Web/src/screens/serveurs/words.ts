@@ -157,6 +157,12 @@ export function routeWords(route: RouteInfo | null | undefined): string {
   return route.label || tr("par le serveur");
 }
 
+/** Par où passe un terminal ouvert (la trame `ready`) : le rebond, sinon le relais (ADR 0392), sinon le serveur. */
+export function terminalWay(ready: { via: { name: string } | null; relay?: { name: string } | null } | null | undefined): string {
+  if (ready?.via) return tr`par rebond via ${ready.via.name}`;
+  return ready?.relay ? tr`par le relais « ${ready.relay.name} »` : tr("par le serveur");
+}
+
 /** La route d'une machine (sa première), comme l'en-tête de sa fiche la dit. */
 export function machineRoute(m: Pick<Machine, "routes">): string {
   const r = m.routes[0];
@@ -165,11 +171,30 @@ export function machineRoute(m: Pick<Machine, "routes">): string {
   return r.label || tr("par le serveur");
 }
 
+/** La route par un relais, comme l'API la nomme (ADR 0392). */
+export function relayRoute(id: number): string {
+  return `relais:${id}`;
+}
+
+/** Le relais d'une machine (sa première route qui en est un) ; `undefined` : aucun. */
+export function relayOf(m: Pick<Machine, "routes"> | undefined): RouteInfo | undefined {
+  return m?.routes.find((r) => r.kind === "relais");
+}
+
 /** Les routes à enregistrer : celles de la machine qui restent, dans leur ordre (la première sert d'abord), puis les
- *  neuves. Une route que le formulaire ne montre pas (un relais, ADR 0392) reste : l'enregistrer ne la retire jamais. */
-export function routesToSave(m: Pick<Machine, "routes"> | undefined, chosen: string[]): string[] {
-  const had = (m?.routes ?? []).filter((r) => (r.kind !== "serveur" && r.kind !== "rebond") || chosen.includes(r.route)).map((r) => r.route);
-  return [...had, ...chosen.filter((r) => !had.includes(r))];
+ *  neuves. Un relais neuf (ADR 0392) passe devant le serveur : débranché, il lui cède la place, l'inverse n'arrive
+ *  jamais. Une route que l'écran ne montre pas reste, l'enregistrer ne la retire jamais : un relais quand `relayShown`
+ *  est faux (ses relais ne se sont pas lus), tout autre relais que le premier. */
+export function routesToSave(m: Pick<Machine, "routes"> | undefined, chosen: string[], relayShown = false): string[] {
+  const shown = relayShown ? relayOf(m)?.route : undefined;
+  const settable = (r: RouteInfo) => r.kind === "serveur" || r.kind === "rebond" || r.route === shown;
+  const had = (m?.routes ?? []).filter((r) => !settable(r) || chosen.includes(r.route)).map((r) => r.route);
+  const fresh = chosen.filter((r) => !had.includes(r));
+  const relays = fresh.filter((r) => r.startsWith("relais:"));
+  const out = [...had, ...fresh.filter((r) => !relays.includes(r))];
+  const server = out.indexOf("serveur");
+  out.splice(server < 0 ? out.length : server, 0, ...relays);
+  return out;
 }
 
 /** Un poids, en base 1024 : « 812 o », « 1,3 Ko », « 41 Mo », « 1,4 Go ». */

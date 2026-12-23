@@ -41,8 +41,9 @@ Un WebSocket, `/api/moi/serveurs/terminal` : une session SSH par connexion, un o
   rien ne va plus loin d'ici là (5 min). Pour un partage, `error` `cle_inconnue` ou `cle_changee` : « à confirmer
   par » lui.
 - **`ready`** : la session est ouverte — `session`, `machine`, `account` (`id`, `user`), `route`, `via` (la machine du
-  rebond), `cols`, `rows`, `host_key`, `mika` (`level`, `level_label`, `cut`, `trust`), `strand` (le fil de travail
-  lié à cette machine pour toi, `""` s'il n'y en a pas : `POST …/machines/<id>/fil`).
+  rebond), `relay` (`id`, `name` : le relais par où elle passe, sinon `null`), `cols`, `rows`, `host_key`, `mika`
+  (`level`, `level_label`, `cut`, `trust`), `strand` (le fil de travail lié à cette machine pour toi, `""` s'il n'y en
+  a pas : `POST …/machines/<id>/fil`).
 - **`output`** : `data`, ce que la machine affiche, masqué (les secrets de ses comptes, les valeurs injectées).
 - **`entries`** : `items` (`id`, `name`, `kind`, `kind_label`, `login`, `mine`, `owner`) — les tiennes et celles qu'on
   te partage pour t'en servir, un identifiant ou une clé d'API ; jamais une valeur.

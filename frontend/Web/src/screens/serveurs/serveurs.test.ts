@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { Machine, MachineDetail, ServersSummary, Session, Who } from "../../api/servers";
+import type { Machine, MachineDetail, Relay, ServersSummary, Session, Who } from "../../api/servers";
 import { decisionFrame, resultMessageFor, withApprovals, withConnection, EMPTY_APPROVALS } from "../../ui/approvals";
 import type { VaultEntry } from "../../api/vault";
 import { bastionApprovalCard, isBastionCapability } from "./chat";
 import { entryField, fitsMachine, hasLogin, pickCategories, pickEntries, siteHost } from "./pick";
 import { footprintWords, insecureKeys, keepWords, keysAside, sensitiveMarkup } from "./settings";
-import { accessMarkup, filterMachines, highlight, machinesMarkup, overviewMarkup, procedureDetail, sessionsListMarkup, todoMarkup, whoChoices } from "./view";
+import { accessMarkup, filterMachines, highlight, machinesMarkup, overviewMarkup, procedureDetail, relayWords, sessionsListMarkup, todoMarkup, whoChoices } from "./view";
 import {
   accordCommand,
   authorizedKeysLine,
@@ -14,6 +14,7 @@ import {
   machineHash,
   machineRoute,
   marksOf,
+  originWords,
   readDaily,
   readRoute,
   routesToSave,
@@ -23,6 +24,7 @@ import {
   stepsOf,
   sysLine,
   terminalHash,
+  terminalWay,
 } from "./words";
 
 const ME: Who = { kind: "personne", key: "adrien", name: "Adrien Moreau", me: true };
@@ -159,9 +161,60 @@ describe("les routes d'une machine", () => {
     expect(routesToSave(undefined, ["serveur"])).toEqual(["serveur"]);
   });
 
+  it("un relais choisi passe devant le serveur ; un autre prend sa place, décoché il part", () => {
+    expect(routesToSave({ routes: [server] }, ["serveur", "relais:3"], true)).toEqual(["relais:3", "serveur"]);
+    expect(routesToSave({ routes: [jump, server] }, ["rebond:2", "serveur", "relais:3"], true)).toEqual(["rebond:2", "relais:3", "serveur"]);
+    expect(routesToSave({ routes: [relay, server] }, ["serveur", "relais:5"], true)).toEqual(["relais:5", "serveur"]);
+    expect(routesToSave({ routes: [relay, server] }, ["serveur"], true)).toEqual(["serveur"]);
+    expect(routesToSave({ routes: [server, relay] }, ["serveur", "relais:3"], true)).toEqual(["serveur", "relais:3"]);
+    expect(routesToSave(undefined, ["relais:3"], true)).toEqual(["relais:3"]);
+    const second = { ...relay, route: "relais:7", via: { id: 7, name: "VPS" } };
+    expect(routesToSave({ routes: [relay, second] }, ["relais:5"], true)).toEqual(["relais:7", "relais:5"]);
+  });
+
+  it("un terminal dit par où il passe", () => {
+    expect(terminalWay(null)).toBe("par le serveur");
+    expect(terminalWay({ via: null, relay: { name: "La maison" } })).toBe("par le relais « La maison »");
+    expect(terminalWay({ via: { name: "NAS" }, relay: null })).toBe("par rebond via NAS");
+  });
+
   it("sa fiche nomme le relais par où elle passe", () => {
     expect(machineRoute({ routes: [relay, server] })).toBe("par le relais « La maison »");
     expect(machineRoute({ routes: [] })).toBe("par le serveur");
+  });
+});
+
+describe("la route par un relais (ADR 0392)", () => {
+  const now = Date.now();
+  const bureau: Relay = { id: 3, key: "bureau", name: "Le <bureau>", purpose: "", connected: true, since: now, seen: now, networks: ["10.4.0.0/22"], machines: [] };
+  const vps: Relay = { ...bureau, id: 5, key: "vps", name: "VPS", connected: false, since: 0, networks: [] };
+  const through = { route: "relais:5", kind: "relais", label: "par le relais « VPS »", via: { id: 5, name: "VPS" } };
+
+  it("sans relais, la ligne n'apparaît pas ; avec, on choisit lequel des siens", () => {
+    expect(accessMarkup(detail(), now, [])).not.toContain("sv-relais");
+    const html = accessMarkup(detail(), now, [bureau, vps]);
+    expect(html).toMatch(/id="sv-r-relais" data-sv-route="relais:3"/);
+    expect(html).toContain('<option value="3" selected>Le &lt;bureau&gt;</option><option value="5">VPS (débranché)</option>');
+    expect(html).toContain("branché, sur 10.4.0.0/22");
+  });
+
+  it("le sien est coché et choisi ; débranché, elle dit depuis quand", () => {
+    const html = accessMarkup(detail({ routes: [through] }), now, [bureau, vps]);
+    expect(html).toMatch(/id="sv-r-relais" checked data-sv-route="relais:5"/);
+    expect(html).toMatch(/débranché, vu aujourd'hui \d\d:\d\d|débranché, vu aujourd&#39;hui \d\d:\d\d/);
+    expect(relayWords({ ...vps, seen: 0 }, now)).toMatch(/^jamais branché/);
+  });
+
+  it("qui l'a en partage lit par où elle passe, sans rien choisir ; de même tant que ses relais ne sont pas lus", () => {
+    const can = { ...CAN_ALL, address: false };
+    for (const html of [accessMarkup(detail({ mine: false, owner: LEA, can, routes: [through] }), now, [bureau]), accessMarkup(detail({ routes: [through] }), now, null)]) {
+      expect(html).toContain("Par le relais « VPS »");
+      expect(html).not.toContain("data-sv-relay");
+    }
+  });
+
+  it("la liste porte son nom", () => {
+    expect(machinesMarkup(summary([machine({ routes: [through] })]), [], "toutes", "", now)).toContain("relais : VPS");
   });
 });
 

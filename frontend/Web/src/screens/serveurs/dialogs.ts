@@ -24,6 +24,7 @@ import {
   type Machine,
   type MachineDetail,
   type Procedure,
+  type Relay,
   type ServerAccount,
   type ServerLevel,
   type ServerShareLevel,
@@ -36,8 +37,9 @@ import { closeModal, openModal, toast } from "../../shell/float";
 import { ico } from "../../shell/icons";
 import { copyText, failureText, newNonce, personAvatar } from "../../shared/kit";
 import { sshTypeWords } from "../coffre/view";
+import { relayOptions } from "./view";
 import { bindEntryPicker, entryField, hasLogin, refreshEntryFields } from "./pick";
-import { authorizedKeysLine, dailyWords, LEVELS, levelOf, readDaily, routesToSave, stepsOf, tagsOf } from "./words";
+import { authorizedKeysLine, dailyWords, LEVELS, levelOf, readDaily, relayOf, relayRoute, routesToSave, stepsOf, tagsOf } from "./words";
 
 // ── Les petites pièces ───────────────────────────────────────────────
 
@@ -127,6 +129,8 @@ export interface MachineFormOptions {
   machine?: MachineDetail;
   /** Tes machines, pour le rebond. */
   owned: readonly Machine[];
+  /** Tes relais (ADR 0392), à choisir comme route ; vide : la ligne n'apparaît pas. */
+  relays: readonly Relay[];
   operator: boolean;
   /** Le réglage du réseau local (Paramètres › Serveurs, réglé dans la console). */
   localMode: string;
@@ -146,15 +150,18 @@ interface MachineDraft {
   server: boolean;
   jump: boolean;
   jumpTo: number;
+  relay: boolean;
+  relayTo: number;
   level: ServerLevel;
 }
 
 function draftOf(m: MachineDetail | undefined): MachineDraft {
   const jump = m?.routes.find((r) => r.kind === "rebond");
+  const relay = relayOf(m);
   return {
     name: m?.name ?? "", key: m?.key ?? "", host: m?.host ?? "", port: String(m?.port ?? 22), purpose: m?.purpose ?? "", tags: [...(m?.tags ?? [])],
     accounts: m ? m.accounts.map((a) => ({ id: a.id, user: a.user, entry: a.entry.id, people_only: a.people_only, note: a.note })) : [{ id: 0, user: "", entry: 0, people_only: false, note: "" }],
-    server: m ? m.routes.some((r) => r.kind === "serveur") : true, jump: !!jump, jumpTo: jump?.via?.id ?? 0, level: m?.level ?? "connait",
+    server: m ? m.routes.some((r) => r.kind === "serveur") : true, jump: !!jump, jumpTo: jump?.via?.id ?? 0, relay: !!relay, relayTo: relay?.via?.id ?? 0, level: m?.level ?? "connait",
   };
 }
 
@@ -163,6 +170,8 @@ export function openMachineForm(opts: MachineFormOptions, keep?: { draft: Machin
   const d = keep?.draft ?? draftOf(m);
   let entries: VaultEntry[] | null = keep?.entries ?? null;
   const jumps = m ? m.jumps : opts.owned.filter((x) => x.mine).map((x) => ({ id: x.id, name: x.name }));
+  // le relais qu'elle a, absent de la liste (elle vient d'ailleurs) : on ne le montre pas, il reste (`routesToSave`)
+  const relays = opts.relays.length && (!relayOf(m) || opts.relays.some((r) => r.id === relayOf(m)?.via?.id)) ? opts.relays : [];
   // Son adresse, son port, ses routes et « réservé aux personnes » d'un compte existant : à son propriétaire seul
   // (ADR 0331 : ses secrets ne partent que vers l'hôte qu'il a confirmé).
   const fixed = m && !m.can.address ? " disabled" : "";
@@ -190,7 +199,8 @@ export function openMachineForm(opts: MachineFormOptions, keep?: { draft: Machin
           <div class="row"><button class="btn xs" type="button" data-f-account>${ico("plus", "xs")}${tr`Un compte`}</button><button class="btn xs" type="button" data-f-generate>${ico("key", "xs")}${tr`Générer une clé SSH`}</button></div></div></div>
         <div class="field"><span>${tr`Routes permises`}</span>
           <label class="row small"><input type="checkbox" data-f="server"${d.server ? " checked" : ""}${fixed}> ${tr`Par le serveur de Mika`}</label>
-          ${jumps.length ? `<label class="row small"><input type="checkbox" data-f="jump"${d.jump ? " checked" : ""}${fixed}> ${tr`Rebond par`} <select class="sm-select" data-f="jumpTo"${fixed}>${jumps.filter((x) => x.id !== m?.id).map((x) => `<option value="${x.id}"${x.id === d.jumpTo ? " selected" : ""}>${h(x.name)}</option>`).join("")}</select></label>` : ""}</div>
+          ${jumps.length ? `<label class="row small"><input type="checkbox" data-f="jump"${d.jump ? " checked" : ""}${fixed}> ${tr`Rebond par`} <select class="sm-select" data-f="jumpTo"${fixed}>${jumps.filter((x) => x.id !== m?.id).map((x) => `<option value="${x.id}"${x.id === d.jumpTo ? " selected" : ""}>${h(x.name)}</option>`).join("")}</select></label>` : ""}
+          ${relays.length ? `<label class="row small"><input type="checkbox" data-f="relay"${d.relay ? " checked" : ""}${fixed}> ${tr`Par le relais`} <select class="sm-select" data-f="relayTo"${fixed}>${relayOptions(relays, d.relayTo)}</select></label>` : ""}</div>
         ${!m || m.can.level ? `<div class="cf-form-mika"><b class="small">${ico("sparkle", "xs")}${tr`Ce que Mika peut y faire`}</b>
           <div class="seg mika" data-seg="sv-f-mika" role="group">${LEVELS.map((l) => `<button type="button" data-v="${l.code}" aria-pressed="${l.code === d.level}">${ico(l.icon, "xs")}${h(l.label)}</button>`).join("")}</div>
           <p class="small" data-sv-f-explain>${h(levelSays(d.level))}</p></div>` : ""}
@@ -207,6 +217,7 @@ export function openMachineForm(opts: MachineFormOptions, keep?: { draft: Machin
       name: q('[data-f="name"]')!.value, key: q('[data-f="key"]')!.value, host: q('[data-f="host"]')!.value, port: q('[data-f="port"]')!.value,
       purpose: q<HTMLTextAreaElement>('[data-f="purpose"]')!.value,
       server: q('[data-f="server"]')!.checked, jump: !!q('[data-f="jump"]')?.checked, jumpTo: Number(q<HTMLSelectElement>('[data-f="jumpTo"]')?.value ?? 0),
+      relay: !!q('[data-f="relay"]')?.checked, relayTo: Number(q<HTMLSelectElement>('[data-f="relayTo"]')?.value ?? 0),
     };
   };
   const readAccounts = () => {
@@ -276,6 +287,10 @@ export function openMachineForm(opts: MachineFormOptions, keep?: { draft: Machin
   el.addEventListener("input", (e) => {
     if ((e.target as HTMLElement).matches('[data-f="host"]')) paintLocal();
   });
+  // choisir un relais, c'est vouloir passer par lui
+  q<HTMLSelectElement>('[data-f="relayTo"]')?.addEventListener("change", () => {
+    q('[data-f="relay"]')!.checked = true;
+  });
   el.addEventListener("mika:seg", (ev) => {
     const det = (ev as CustomEvent<{ name: string; value: string }>).detail;
     if (det.name !== "sv-f-mika") return;
@@ -321,7 +336,7 @@ export function openMachineForm(opts: MachineFormOptions, keep?: { draft: Machin
     if (!x.name.trim()) return showError(el, tr("Donne-lui un nom."));
     if (!x.host.trim()) return showError(el, tr("Son adresse manque."));
     if (!Number.isInteger(port) || port < 1 || port > 65535) return showError(el, tr("Le port est un nombre de 1 à 65535."));
-    const routes = routesToSave(m, [...(x.server ? ["serveur"] : []), ...(x.jump && x.jumpTo ? [`rebond:${x.jumpTo}`] : [])]);
+    const routes = routesToSave(m, [...(x.server ? ["serveur"] : []), ...(x.jump && x.jumpTo ? [`rebond:${x.jumpTo}`] : []), ...(x.relay && x.relayTo ? [relayRoute(x.relayTo)] : [])], relays.length > 0);
     if (!routes.length) return showError(el, tr("Choisis au moins une route."));
     const rows = x.accounts.filter((a) => a.entry);
     const missing = rows.map((a) => loginMissing(entries, a.entry)).find(Boolean);

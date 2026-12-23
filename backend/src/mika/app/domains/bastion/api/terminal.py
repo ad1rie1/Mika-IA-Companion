@@ -643,9 +643,15 @@ class Terminal:
                 "machine": {"id": machine.id, "name": machine.name, "host": machine.host, "port": machine.port},
                 "account": {"id": account.id, "user": account.user}, "route": route,
                 "via": {"id": jump.id, "name": jump.name} if jump is not None else None,
+                "relay": self._relay_said(relay_of(route)),
                 "cols": self.cols, "rows": self.rows,
                 "host_key": {"algorithm": seen.algorithm, "fingerprint": seen.fingerprint}, "mika": self._mika(),
                 "strand": self._strand(machine)}
+
+    def _relay_said(self, number: int) -> dict[str, Any] | None:
+        """Le relais par où passe la session (ADR 0392) ; ``None`` : une autre route."""
+        relay = self.store.relay(number) if number else None
+        return {"id": relay.id, "name": relay.name} if relay is not None else None
 
     def _strand(self, machine: Machine) -> str:
         """Le fil de travail lié à cette machine pour cette personne (vide : aucun, ou elle y est Invisible)."""

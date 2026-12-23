@@ -15,6 +15,7 @@ import type {
   OpenedSession,
   Procedure,
   ProcedureRun,
+  Relay,
   ServersSummary,
   Session,
   ServerAccount,
@@ -40,6 +41,8 @@ import {
   machineHash,
   machineRoute,
   originWords,
+  relayOf,
+  relayRoute,
   routeWords,
   runTag,
   searchWords,
@@ -143,7 +146,8 @@ function addressWords(m: Pick<Machine, "host" | "address" | "port">): string {
 
 function tagsMarkup(m: Machine | MachineDetail): string {
   const jump = m.routes.find((r) => r.kind === "rebond");
-  return `${m.tags.map((t) => `<span class="tag">${ico("tag", "xs")}${h(t)}</span>`).join("")}${jump ? `<span class="tag">${ico("link", "xs")}${tr`rebond par ${h(jump.via?.name || "")}`}</span>` : ""}`;
+  const relay = relayOf(m)?.via?.name;
+  return `${m.tags.map((t) => `<span class="tag">${ico("tag", "xs")}${h(t)}</span>`).join("")}${jump ? `<span class="tag">${ico("link", "xs")}${tr`rebond par ${h(jump.via?.name || "")}`}</span>` : ""}${relay ? `<span class="tag">${ico("sv-relais", "xs")}${tr`relais : ${h(relay)}`}</span>` : ""}`;
 }
 
 function machineRow(m: Machine, summary: ServersSummary, now: number): string {
@@ -556,7 +560,30 @@ function accountRow(m: MachineDetail, a: ServerAccount, now: number): string {
       <span class="small muted sv-cpt-note">${a.note ? `${h(a.note)} · ` : ""}${tr`dernier usage : ${a.used ? h(whenWords(a.used, now)) : tr("jamais")}${actions}`}</span></div>`;
 }
 
-export function accessMarkup(m: MachineDetail, now: number): string {
+/** Où en est un relais : branché, sur quels réseaux ; sinon depuis quand on ne l'a pas vu. */
+export function relayWords(r: Pick<Relay, "connected" | "seen" | "networks">, now: number): string {
+  if (r.connected) return r.networks.length ? tr`branché, sur ${r.networks.slice(0, 3).join(", ")}` : tr("branché");
+  return r.seen ? tr`débranché, vu ${dayAndClock(r.seen, now)} : rien ne passe par lui tant qu'il n'est pas revenu` : tr("jamais branché : rien ne passe par lui d'ici là");
+}
+
+/** Les relais à choisir (la fiche et le formulaire d'une machine). */
+export function relayOptions(relays: readonly Relay[], chosen: number): string {
+  return relays.map((r) => `<option value="${r.id}"${r.id === chosen ? " selected" : ""}>${h(r.connected ? r.name : tr`${r.name} (débranché)`)}</option>`).join("");
+}
+
+/** La route par un relais (ADR 0392) : son propriétaire choisit lequel des siens ; les autres le lisent, comme lui tant
+ *  que ses relais ne sont pas lus. Rien sans relais. */
+function relayRouteMarkup(m: MachineDetail, relays: Relay[] | null, now: number): string {
+  const on = relayOf(m);
+  const mine = m.mine && m.can.address ? relays ?? [] : [];
+  const picked = on ? mine.find((r) => r.id === on.via?.id) : mine[0];
+  if (picked) {
+    return `<div class="sv-route"><input type="checkbox" id="sv-r-relais"${on ? " checked" : ""} data-sv-route="${relayRoute(picked.id)}"><span>${ico("sv-relais", "sm")}<span class="sv-route-l"><label for="sv-r-relais"><b>${tr`Par un relais`}</b></label><select class="sm-select" data-sv-relay aria-label="${tr`Le relais`}">${relayOptions(mine, picked.id)}</select></span><small data-sv-relay-says>${h(relayWords(picked, now))}</small></span></div>`;
+  }
+  return on ? `<label class="sv-route"><input type="checkbox" checked disabled><span>${ico("sv-relais", "sm")}<b>${tr`Par le relais « ${h(on.via?.name || "")} »`}</b></span></label>` : "";
+}
+
+export function accessMarkup(m: MachineDetail, now: number, relays: Relay[] | null = null): string {
   const owner = m.mine;
   const ownerShort = ownerName(m);
   const level = levelOf(m.level);
@@ -568,7 +595,8 @@ export function accessMarkup(m: MachineDetail, now: number): string {
   const local = m.local.open ? tr` · ${h(m.host)} est une adresse locale : ouverte${m.local.by ? tr` par ${h(whoInline(m.local.by))}` : ""}` : "";
   const routes = `<section class="sv-acc-sec"><h3 class="sv-h3">${tr`Routes`}</h3>
       <div class="sv-routes">${jumps.map((r) => `<label class="sv-route"><input type="checkbox" checked data-sv-route="${h(r.route)}"${m.can.address ? "" : " disabled"}><span>${ico("link", "sm")}<b>${tr`Rebond par ${h(r.via?.name || "")}`}</b><small>${tr`à travers la connexion à « ${h(r.via?.name || "")} » : comme <code>ssh -J</code>`}</small></span></label>`).join("")}
-        <label class="sv-route"><input type="checkbox"${server ? " checked" : ""} data-sv-route="serveur"${m.can.address ? "" : " disabled"}><span>${ico("server", "sm")}<b>${tr`Par le serveur`}</b><small>${tr`une connexion directe depuis le serveur de Mika${local}`}</small></span></label></div>
+        <label class="sv-route"><input type="checkbox"${server ? " checked" : ""} data-sv-route="serveur"${m.can.address ? "" : " disabled"}><span>${ico("server", "sm")}<b>${tr`Par le serveur`}</b><small>${tr`une connexion directe depuis le serveur de Mika${local}`}</small></span></label>
+        ${relayRouteMarkup(m, relays, now)}</div>
       <p class="small muted">${tr`D'elle-même, Mika ne part que par ces routes, ou par une session que tu as ouverte, tant qu'elle reste ouverte.${owner ? "" : tr` Ses routes, son adresse et sa clé d'hôte, seul ${h(ownerShort)} les change.`}`}</p></section>`;
   const k = m.host_key;
   const hostKey = `<section class="sv-acc-sec"><h3 class="sv-h3">${tr`Clé d'hôte`}</h3>

@@ -13,7 +13,7 @@ onglets : Machines (la liste, « À voir », la fiche d'une machine), Sessions (
 | Le moteur | `backend/docs/moteur/bastion.md`, `backend/docs/moteur/plugins/bastion.md` |
 | Maquette | `maquette/ecrans/serveurs.js`, `serveurs-terminal.js`, `serveurs-terminal-chat.js`, `serveurs-ailleurs.js`, `serveurs.css` |
 | Styles | `src/styles/ecrans/serveurs.css` ; le chat du terminal, `serveurs-chat.css` |
-| Décisions | 0308, 0331, 0332, 0333, 0334, 0343 |
+| Décisions | 0308, 0331, 0332, 0333, 0334, 0343, 0392 |
 
 ## Les règles à ne pas casser
 
@@ -57,7 +57,8 @@ onglets : Machines (la liste, « À voir », la fiche d'une machine), Sessions (
   tiennes, à qui tu la partages),
   filtrée et cherchée ici ; « À voir » : un accord qui attend (vers le terminal s'il passe par ta session, sinon le
   chat), une procédure proposée, une clé d'hôte à confirmer. Déclarer une machine : ses comptes (une entrée du coffre,
-  « réservé aux personnes »), ses routes (par le serveur, rebond par une de tes machines), le niveau de Mika ; une
+  « réservé aux personnes »), ses routes (par le serveur, rebond par une de tes machines, par un de tes relais), le
+  niveau de Mika ; une
   adresse locale prévient selon le réglage de l'opérateur (`local`).
 - **La fiche** : Aperçu (ce qu'elle propose, la clé d'hôte, les sessions ouvertes, « Ce qui s'y passe » commande par
   commande), Sessions (la liste par jour, le filtre « qui », la recherche dans les commandes gardées), Procédures (les
@@ -67,6 +68,9 @@ onglets : Machines (la liste, « À voir », la fiche d'une machine), Sessions (
 - **À son propriétaire seul** (ADR 0331, `can.address`, `can.host_key`, `can.people_only`) : son adresse, son port, ses
   routes, sa clé d'hôte et « réservé aux personnes » d'un compte. Qui l'administre les voit fermés, et la clé « à
   confirmer par » le propriétaire.
+- **Par un relais** (« Mika relaie », ADR 0392) : on choisit lequel des siens, rien d'autre — un opérateur les crée et les
+  règle dans la console. Sans relais, la ligne n'apparaît pas. Un relais neuf passe devant le serveur dans l'ordre des
+  routes (`words.ts::routesToSave`) : débranché, il lui cède la place. Une route que l'écran ne montre pas reste.
 - **Le terminal** : un onglet par session, chacun son WebSocket et son xterm, gardés quand on change d'écran ; la clé
   d'hôte à confirmer ou changée (par son propriétaire) ; Injecter ; le panneau « Mika » (ses rebonds, ses demandes,
   « Couper Mika ») ; les lignes du serveur sans caractère de contrôle (`sysLine`) ; le

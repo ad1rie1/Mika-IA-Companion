@@ -25,6 +25,7 @@ import {
   fetchAccords,
   fetchMachine,
   fetchProcedure,
+  fetchRelays,
   fetchServers,
   fetchSessions,
   forgetHostKey,
@@ -41,6 +42,7 @@ import {
   type CommandsPage,
   type MachineDetail,
   type ProcedureReply,
+  type Relay,
   type ServerLevel,
   type ServerShareLevel,
   type ServersSummary,
@@ -77,7 +79,7 @@ import {
   type MachineFilter,
   type WhoFilter,
 } from "./view";
-import { ID, levelOf, machineHash, readRoute, routesToSave, sessionHash, terminalHash, type ServersRoute } from "./words";
+import { ID, levelOf, machineHash, readRoute, relayRoute, routesToSave, sessionHash, terminalHash, type ServersRoute } from "./words";
 
 /** Une page de sessions ; « Plus anciennes » en ajoute une. */
 const SESSIONS_PAGE = 100;
@@ -90,6 +92,8 @@ class ServeursScreen {
   private route: ServersRoute = readRoute(null, null);
   private readonly summary = new Cached<ServersSummary>(() => fetchServers(), 15_000);
   private readonly accords = new Cached<{ items: Accord[] }>(() => fetchAccords(), 15_000);
+  /** Ses relais (ADR 0392), à choisir comme route d'une de ses machines. */
+  private readonly relays = new Cached<{ items: Relay[] }>(() => fetchRelays(), 15_000);
   private readonly machines = new CachedMap<MachineDetail>((id) => fetchMachine(Number(id)), 15_000);
   private readonly procedures = new CachedMap<ProcedureReply>((id) => fetchProcedure(Number(id)), 15_000);
   private readonly activity = new CachedMap<CommandsPage>((id) => searchCommands("", { machine: Number(id), limit: ACTIVITY }), 15_000);
@@ -184,6 +188,7 @@ class ServeursScreen {
   private changed(changed: Changed): void {
     this.summary.invalidate();
     this.accords.invalidate();
+    this.relays.invalidate();
     if (changed === null) {
       this.machines.invalidate();
       this.activity.invalidate();
@@ -216,6 +221,7 @@ class ServeursScreen {
       out.push(this.machines.get(String(r.machine)));
       if (r.tab === "apercu") out.push(this.activity.get(String(r.machine)));
       if (r.tab === "sessions") out.push(this.sessionLists.get(`${r.machine}|${this.sessionsLimit}`));
+      if (r.tab === "acces") out.push(this.relays);
     }
     if (r.view === "sessions" && r.session === null) out.push(this.sessionLists.get(`0|${this.sessionsLimit}`));
     return out;
@@ -372,7 +378,7 @@ class ServeursScreen {
       const p = shownProcedure(m, r.procedure);
       const runs = p ? this.procedures.get(String(p.id)).value?.runs ?? null : null;
       inner = proceduresMarkup(m, r.procedure, runs, now);
-    } else if (r.tab === "acces") inner = accessMarkup(m, now);
+    } else if (r.tab === "acces") inner = accessMarkup(m, now, this.relays.value?.items ?? null);
     else inner = overviewMarkup(m, this.activity.get(String(id)).value?.items ?? null, now);
     return `<div class="split sv-split">${sideMarkup(s, id)}<section class="pane sv-fiche">${ficheHead(m, r.tab, mineOpen, count)}<div class="pane-scroll" data-sv-fiche>${inner}</div></section></div>`;
   }
@@ -426,8 +432,8 @@ class ServeursScreen {
       if (row && e.key === "Enter" && e.target === row) this.shell.go(row.dataset.svHref ?? "");
     });
     on(section, "[data-sv-connect]", "click", (_e, b) => void this.terminals.connect(Number(b.dataset.svConnect)));
-    on(section, "[data-sv-declare]", "click", () => this.machineForm(null));
-    on(section, "[data-sv-edit]", "click", () => this.machineForm(this.machine()));
+    on(section, "[data-sv-declare]", "click", () => void this.machineForm(null));
+    on(section, "[data-sv-edit]", "click", () => void this.machineForm(this.machine()));
     on(section, "[data-sv-generate]", "click", () => openGenerateKey({ secure: this.summary.value?.secure, done: () => store.serversSettings.invalidate() }));
     on(section, "[data-sv-more]", "click", (_e, b) => this.moreMenu(b));
     on(section, "[data-sv-close-session]", "click", (_e, b) => void this.closeOther(Number(b.dataset.svCloseSession), b.dataset.svWho ?? ""));
@@ -470,6 +476,14 @@ class ServeursScreen {
     });
     on(section, "[data-sv-account-drop]", "click", (_e, b) => void this.dropAccount(Number(b.dataset.svAccountDrop), b.dataset.svUser ?? ""));
     on(section, "[data-sv-route]", "change", () => void this.saveRoutes(section));
+    // choisir un relais, c'est vouloir passer par lui
+    on(section, "[data-sv-relay]", "change", (_e, select) => {
+      const box = select.closest(".sv-route")?.querySelector<HTMLInputElement>("[data-sv-route]");
+      if (!box) return;
+      box.dataset.svRoute = relayRoute(Number((select as HTMLSelectElement).value));
+      box.checked = true;
+      void this.saveRoutes(section);
+    });
     on(section, "[data-sv-copy]", "click", (_e, b) => void copyText(b.dataset.svCopy ?? "").then((ok) => toast(ok ? tr`Copié : ${b.dataset.svCopyWhat ?? ""}` : tr("Le navigateur n'a pas permis de copier."), { ico: ok ? "copy" : "alert" })));
     on(section, "[data-sv-forget-key]", "click", () => void this.forgetKey());
     on(section, "[data-sv-sens-add]", "click", () => {
@@ -529,13 +543,16 @@ class ServeursScreen {
     }
   }
 
-  private machineForm(m: MachineDetail | null): void {
+  private async machineForm(m: MachineDetail | null): Promise<void> {
+    // ses relais d'abord : le formulaire les offre comme route (illisibles, il s'ouvre sans eux et garde le sien)
+    const relays = (await this.relays.load())?.items ?? [];
     const s = this.summary.value;
     openMachineForm({
       machine: m ?? undefined,
       owned: (s?.machines ?? []).filter((x) => x.mine && x.id !== m?.id),
       operator: !!store.me.value?.operator,
       localMode: store.serversSettings.value?.local?.mode ?? "operateurs",
+      relays,
       secure: s?.secure,
       done: (id) => {
         this.wrote();
@@ -657,7 +674,7 @@ class ServeursScreen {
   private async saveRoutes(section: HTMLElement): Promise<void> {
     const m = this.machine();
     if (!m) return;
-    const routes = routesToSave(m, [...section.querySelectorAll<HTMLInputElement>("[data-sv-route]")].filter((x) => x.checked).map((x) => x.dataset.svRoute ?? ""));
+    const routes = routesToSave(m, [...section.querySelectorAll<HTMLInputElement>("[data-sv-route]")].filter((x) => x.checked).map((x) => x.dataset.svRoute ?? ""), !!$("[data-sv-relay]", section));
     if (!routes.length) {
       toast(tr("Il lui faut au moins une route."), { ico: "alert" });
       this.repaint();

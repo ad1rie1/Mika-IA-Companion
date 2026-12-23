@@ -481,7 +481,7 @@
       ...S.SESSIONS.filter((s) => s.ev && !s.live).map((s) => ({ groupe: 'Sessions', titre: `${machine(s.m).cle} · ${s.resume}`, sous: `${quiNom(s.qui)} · ${s.jour} ${s.debut}`, ico: 'history', route: '#serveurs/sessions/' + s.id })),
     ],
     notes: () => [
-      { groupe: 'Serveurs (proposé le 2026-12-02)', statut: 'manque', titre: 'Une machine peut passer par un relais', texte: 'proposé le 2026-12-23 : on choisit seulement lequel de ses relais ; un opérateur les crée et les règle dans la console', src: 'backend/docs/decisions/0392.md' },
+      { groupe: 'Serveurs (proposé le 2026-12-02)', statut: 'manque', titre: 'Une machine peut passer par un relais', texte: 'validé le 2026-12-23 : on choisit seulement lequel de ses relais ; un opérateur les crée et les règle dans la console', src: 'backend/docs/decisions/0392.md' },
       { groupe: 'Serveurs (proposé le 2026-12-02)', statut: 'decide', titre: 'Le serveur de Mika parle SSH', texte: 'la v1 passe seulement par lui : routes « serveur » et « rebond » ; « Mika relaie » (la sortie par le poste) viendra plus tard, à la place de « par le serveur » dans l\'en-tête du terminal', src: 'output/bastion/CONCEPTION.md' },
       { statut: 'decide', titre: 'Les secrets dans le coffre', texte: 'une sorte « Clé SSH » ; le bastion s\'authentifie, l\'injection tape la valeur côté serveur, le masque la retire de ce qui revient au modèle' },
       { statut: 'decide', titre: 'Quatre niveaux par machine', texte: 'Invisible · La connaît · Sur ton accord · Seule ; comptes « réservés aux personnes » ; commandes sensibles toujours sur accord ; « Accorder 30 min »' },

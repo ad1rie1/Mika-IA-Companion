@@ -44,7 +44,7 @@ import { commandAbove, passwordPrompt, quoteOf, readAtOf, readyStrand, typingOf,
 import type { MachineThread, StrandPanel, ThreadChange } from "./strandPanel";
 import * as chatView from "./strandView";
 import type { Screen } from "./xterm";
-import { accordCommand, accordVerb, connects, durationWords, hhmm, levelOf, machineHash, sysLine, terminalHash } from "./words";
+import { accordCommand, accordVerb, connects, durationWords, hhmm, levelOf, machineHash, sysLine, terminalHash, terminalWay } from "./words";
 
 type HostKeyFrame = Extract<TerminalIn, { type: "host_key" }>;
 type ReadyFrame = Extract<TerminalIn, { type: "ready" }>;
@@ -246,7 +246,7 @@ class Tab {
         this.account = f.account.id;
         this.user = f.account.user;
         this.peopleOnly = this.peopleAccounts.has(f.account.id);
-        term?.write(sysLine(tr`Connecté ${f.via ? tr`par rebond via ${f.via.name}` : tr("par le serveur")} · clé d'hôte vérifiée · compte ${f.account.user}`));
+        term?.write(sysLine(tr`Connecté ${terminalWay(f)} · clé d'hôte vérifiée · compte ${f.account.user}`));
         this.send({ type: "entries" });
         this.fit();
         this.owner.opened(this, readyStrand(f));
@@ -965,11 +965,11 @@ export class Terminals {
 
   private headMarkup(t: Tab): string {
     const via = t.ready?.via;
-    const route = via ? tr`par rebond via ${via.name}` : tr("par le serveur");
+    const relay = via ? null : t.ready?.relay;
     return `<div class="sv-thead">
       <a class="sv-th-machine" href="${machineHash(t.machine)}" title="${tr`La fiche de la machine`}">${ico("server", "sm")}<b class="ellipsis">${h(t.name)}</b><code>${h(t.key)}</code></a>
       <button class="sv-th-chip" type="button" data-sv-term-account="${t.id}" title="${tr`Le compte de cette session`}">${ico("user", "xs")}<span>${h(t.user || "compte")}</span>${ico("chev-down", "xs")}</button>
-      <span class="sv-th-chip route" title="${tr`La route de cette session.`}">${ico(via ? "link" : "server", "xs")}<span>${h(route)}</span></span>
+      <span class="sv-th-chip route" title="${tr`La route de cette session.`}">${ico(via ? "link" : relay ? "sv-relais" : "server", "xs")}<span>${h(terminalWay(t.ready))}</span></span>
       <span class="grow"></span>
       <button class="btn sm" type="button" data-sv-inject="${t.id}"${t.phase === "ouverte" ? "" : " disabled"} title="${tr`Le serveur tape une entrée de ton coffre dans la session ; ton navigateur ne la reçoit jamais`}">${ico("key", "sm")}<span class="lbl">${tr`Injecter`}</span>${ico("chev-down", "xs")}</button>
       ${this.presenceMarkup(t)}

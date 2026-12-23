@@ -100,7 +100,7 @@ deux commandes accordées et sa réponse de 13:07, son rebond, la carte d'une co
 `?generer=1|2`, `?cherche=apt upgrade` ; au terminal `?panneau=0`, `?coupee=1`, `?accord=accorde|trente|refuse` (vaut
 aussi pour le chat), `?injecter=1`, `?plein=1`, `?confirmee=1` ; dans Paramètres `?sous=sensibles|garde`.
 
-**Proposé le 2026-12-23, pas encore validé** (ADR 0392) : dans **Serveurs**, une machine peut passer **par un relais**
+**Validé le 2026-12-23** (ADR 0392) : dans **Serveurs**, une machine peut passer **par un relais**
 (sa fiche, Accès › Routes, et son formulaire) : on choisit lequel des siens, rien d'autre. Un opérateur les crée et les
 règle dans la console. Sans relais, la ligne n'apparaît pas. État figé : `?relais=1` (une machine jointe par « Le bureau »).
 

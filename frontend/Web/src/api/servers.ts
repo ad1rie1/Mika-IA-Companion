@@ -41,6 +41,21 @@ export interface RouteInfo {
   via: { id: number; name: string } | null;
 }
 
+/** Un de tes relais (« Mika relaie », ADR 0392) : on ne fait que le choisir ; il se règle dans la console. */
+export interface Relay {
+  id: number;
+  key: string;
+  name: string;
+  purpose: string;
+  connected: boolean;
+  since: number;
+  /** Son dernier branchement ; 0 : jamais. */
+  seen: number;
+  /** Les réseaux où il se trouve, d'après lui. */
+  networks: string[];
+  machines: Array<{ id: number; name: string }>;
+}
+
 export interface HostKey {
   id: number;
   algorithm: string;
@@ -436,6 +451,10 @@ export function fetchAccords(session = 0): Promise<{ items: Accord[] }> {
   return getJson<{ items: Accord[] }>(`${S}/accords` + query({ session: session || undefined }));
 }
 
+export function fetchRelays(): Promise<{ items: Relay[] }> {
+  return getJson(`${S}/relais`);
+}
+
 export function fetchServersSettings(): Promise<ServersSettings> {
   return getJson<ServersSettings>(`${S}/reglages`);
 }
@@ -651,7 +670,7 @@ export type TypingWhy = "busy" | "typing" | "alt" | "";
 export type TerminalIn =
   | { type: "host_key"; machine: number; state: HostKeyState; state_label: string; algorithm: string; fingerprint: string; expected: string; can_confirm: boolean; owner: { key: string; name: string } }
   /** `strand` (ADR 0343) : le fil lié à cette machine pour toi (`""` : aucun) ; absent d'un serveur qui ne le connaît pas. */
-  | { type: "ready"; session: number; machine: number; account: { id: number; user: string }; route: string; via: { id: number; name: string } | null; cols: number; rows: number; host_key: HostKey | null; mika: TerminalMika; strand?: string }
+  | { type: "ready"; session: number; machine: number; account: { id: number; user: string }; route: string; via: { id: number; name: string } | null; relay?: { id: number; name: string } | null; cols: number; rows: number; host_key: HostKey | null; mika: TerminalMika; strand?: string }
   | { type: "output"; data: string }
   | { type: "entries"; items: InjectEntry[] }
   | { type: "injected"; entry: number; name: string }

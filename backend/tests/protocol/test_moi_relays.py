@@ -232,7 +232,7 @@ def test_a_terminal_opens_through_a_relay_whatever_the_local_network_allows(ssh)
     with terminal(client) as t:
         t.send(type="open", machine=found["id"], account=a)
         ready = t.until("ready")
-        assert ready["route"] == route
+        assert ready["route"] == route and ready["via"] is None and ready["relay"] == {"id": mine, "name": "La maison"}
         t.shows("$ ")
         t.send(type="input", data="echo bonjour\r")
         t.shows("bonjour")

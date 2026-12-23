@@ -267,11 +267,14 @@
 .sv-routes { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius); }
 .sv-route { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); cursor: pointer; }
 .sv-route:last-child { border-bottom: 0; }
-.sv-route input { margin-top: 3px; }
+.sv-route input { flex: none; margin-top: 3px; }
 .sv-route > span { display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 6px; }
 .sv-route > span > .ico { color: var(--muted); margin-top: 2px; }
 .sv-route b { font-weight: 600; }
 .sv-route small { grid-column: 2; color: var(--muted); font-size: 12px; }
+/* la route par un relais (ADR 0392) : le choix du relais à côté de son nom */
+.sv-route-l { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.sv-route-l label { cursor: pointer; }
 
 /* ── Le terminal ── */
 .sv-term { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--sv-t-bg); color: var(--sv-t-text); }
