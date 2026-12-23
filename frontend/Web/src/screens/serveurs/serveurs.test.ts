@@ -12,9 +12,11 @@ import {
   bytesWords,
   dailyWords,
   machineHash,
+  machineRoute,
   marksOf,
   readDaily,
   readRoute,
+  routesToSave,
   sessionAtHash,
   sessionHash,
   skipSilence,
@@ -137,6 +139,29 @@ describe("le lecteur", () => {
     const events: Array<[number, string, string]> = [[1, "o", "a"], [30, "o", "b"]];
     expect(skipSilence(events, 1)).toBe(28.5);
     expect(skipSilence([[1, "o", "a"], [2, "o", "b"]], 1)).toBe(1);
+  });
+});
+
+describe("les routes d'une machine", () => {
+  const server = { route: "serveur", kind: "serveur", label: "par le serveur", via: null };
+  const relay = { route: "relais:3", kind: "relais", label: "par le relais « La maison »", via: { id: 3, name: "La maison" } };
+  const jump = { route: "rebond:2", kind: "rebond", label: "rebond", via: { id: 2, name: "NAS" } };
+
+  it("un relais que le formulaire ne montre pas reste, à sa place ; décocher le serveur n'enlève que lui", () => {
+    expect(routesToSave({ routes: [relay, server] }, ["serveur"])).toEqual(["relais:3", "serveur"]);
+    expect(routesToSave({ routes: [server, relay] }, ["serveur"])).toEqual(["serveur", "relais:3"]);
+    expect(routesToSave({ routes: [relay, server] }, [])).toEqual(["relais:3"]);
+  });
+
+  it("l'ordre ne bouge pas quand rien ne change ; une route neuve vient après ; une machine neuve prend ce qu'on coche", () => {
+    expect(routesToSave({ routes: [jump, server] }, ["serveur", "rebond:2"])).toEqual(["rebond:2", "serveur"]);
+    expect(routesToSave({ routes: [server] }, ["serveur", "rebond:2"])).toEqual(["serveur", "rebond:2"]);
+    expect(routesToSave(undefined, ["serveur"])).toEqual(["serveur"]);
+  });
+
+  it("sa fiche nomme le relais par où elle passe", () => {
+    expect(machineRoute({ routes: [relay, server] })).toBe("par le relais « La maison »");
+    expect(machineRoute({ routes: [] })).toBe("par le serveur");
   });
 });
 

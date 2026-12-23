@@ -34,7 +34,7 @@ export interface CodeLabel<T extends string = string> {
 }
 
 export interface RouteInfo {
-  /** `serveur`, `rebond:<machine>`. */
+  /** `serveur`, `rebond:<machine>`, `relais:<relais>` (ADR 0392). */
   route: string;
   kind: "serveur" | "rebond" | "relais" | string;
   label: string;

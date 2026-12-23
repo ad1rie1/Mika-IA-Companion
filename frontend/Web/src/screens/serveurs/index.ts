@@ -77,7 +77,7 @@ import {
   type MachineFilter,
   type WhoFilter,
 } from "./view";
-import { ID, levelOf, machineHash, readRoute, sessionHash, terminalHash, type ServersRoute } from "./words";
+import { ID, levelOf, machineHash, readRoute, routesToSave, sessionHash, terminalHash, type ServersRoute } from "./words";
 
 /** Une page de sessions ; « Plus anciennes » en ajoute une. */
 const SESSIONS_PAGE = 100;
@@ -657,7 +657,7 @@ class ServeursScreen {
   private async saveRoutes(section: HTMLElement): Promise<void> {
     const m = this.machine();
     if (!m) return;
-    const routes = [...section.querySelectorAll<HTMLInputElement>("[data-sv-route]")].filter((x) => x.checked).map((x) => x.dataset.svRoute ?? "");
+    const routes = routesToSave(m, [...section.querySelectorAll<HTMLInputElement>("[data-sv-route]")].filter((x) => x.checked).map((x) => x.dataset.svRoute ?? ""));
     if (!routes.length) {
       toast(tr("Il lui faut au moins une route."), { ico: "alert" });
       this.repaint();

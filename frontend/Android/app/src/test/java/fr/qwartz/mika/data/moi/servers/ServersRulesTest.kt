@@ -166,6 +166,16 @@ class ServersRulesTest {
         assertEquals(ServerLevels.ASK, ServersForms.levelChange(vps, changed))
     }
 
+    @Test fun `un relais que le formulaire ne montre pas reste, à sa place`() {
+        val relay = RouteInfo(route = "relais:3", kind = "relais", label = "par le relais « La maison »", via = IdName(3, "La maison"))
+        val behind = vps.copy(routes = listOf(relay) + vps.routes)
+        val d = ServersForms.draftOf(behind)
+        assertNull("rien n'a changé : rien ne part", ServersForms.changeBody(behind, d))
+        assertEquals(listOf("relais:3", "serveur", "rebond:5"), ServersForms.routesOf(d.copy(jump = true, jumpTo = 5)))
+        assertEquals("décocher le serveur n'enlève que lui", listOf("relais:3"), ServersForms.routesOf(d.copy(server = false)))
+        assertEquals("par le relais « La maison »", ServersWords.machineRoute(behind.routes))
+    }
+
     @Test fun `l'adresse, le port, les routes et le niveau restent à son propriétaire`() {
         val admin = vps.copy(can = MachineCan(edit = true, accounts = true))
         val d = ServersForms.draftOf(admin).copy(name = "vps 2", host = "ailleurs.net", port = "2222", server = false, jump = true, jumpTo = 5, level = ServerLevels.ALONE)

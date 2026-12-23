@@ -37,7 +37,7 @@ import { ico } from "../../shell/icons";
 import { copyText, failureText, newNonce, personAvatar } from "../../shared/kit";
 import { sshTypeWords } from "../coffre/view";
 import { bindEntryPicker, entryField, hasLogin, refreshEntryFields } from "./pick";
-import { authorizedKeysLine, dailyWords, LEVELS, levelOf, readDaily, stepsOf, tagsOf } from "./words";
+import { authorizedKeysLine, dailyWords, LEVELS, levelOf, readDaily, routesToSave, stepsOf, tagsOf } from "./words";
 
 // ── Les petites pièces ───────────────────────────────────────────────
 
@@ -321,7 +321,7 @@ export function openMachineForm(opts: MachineFormOptions, keep?: { draft: Machin
     if (!x.name.trim()) return showError(el, tr("Donne-lui un nom."));
     if (!x.host.trim()) return showError(el, tr("Son adresse manque."));
     if (!Number.isInteger(port) || port < 1 || port > 65535) return showError(el, tr("Le port est un nombre de 1 à 65535."));
-    const routes = [...(x.server ? ["serveur"] : []), ...(x.jump && x.jumpTo ? [`rebond:${x.jumpTo}`] : [])];
+    const routes = routesToSave(m, [...(x.server ? ["serveur"] : []), ...(x.jump && x.jumpTo ? [`rebond:${x.jumpTo}`] : [])]);
     if (!routes.length) return showError(el, tr("Choisis au moins une route."));
     const rows = x.accounts.filter((a) => a.entry);
     const missing = rows.map((a) => loginMissing(entries, a.entry)).find(Boolean);

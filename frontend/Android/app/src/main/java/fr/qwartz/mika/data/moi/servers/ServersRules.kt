@@ -80,13 +80,13 @@ object ServersWords {
     fun routeWords(route: RouteInfo?): String {
         if (route == null) return either("par le serveur", "through the server")
         if (route.kind == "rebond") return either("rebond via ${clean(route.via?.name.orEmpty()).ifBlank { "une autre machine" }}", "jump through ${clean(route.via?.name.orEmpty()).ifBlank { "another machine" }}")
-        return either("par le serveur", "through the server")
+        return clean(route.label).ifBlank { either("par le serveur", "through the server") }
     }
 
     /** La route d'une machine (sa première), comme l'en-tête de sa fiche la dit. */
     fun machineRoute(routes: List<RouteInfo>): String {
         val r = routes.firstOrNull() ?: return either("par le serveur", "through the server")
-        return if (r.kind == "rebond") either("rebond par ${clean(r.via?.name.orEmpty()).ifBlank { "une autre machine" }}", "jump through ${clean(r.via?.name.orEmpty()).ifBlank { "another machine" }}") else either("par le serveur", "through the server")
+        return if (r.kind == "rebond") either("rebond par ${clean(r.via?.name.orEmpty()).ifBlank { "une autre machine" }}", "jump through ${clean(r.via?.name.orEmpty()).ifBlank { "another machine" }}") else clean(r.label).ifBlank { either("par le serveur", "through the server") }
     }
 
     /** Où elle est jointe : « vps.exemple.net (203.0.113.10):22 ». */

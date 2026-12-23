@@ -161,7 +161,15 @@ export function routeWords(route: RouteInfo | null | undefined): string {
 export function machineRoute(m: Pick<Machine, "routes">): string {
   const r = m.routes[0];
   if (!r) return tr("par le serveur");
-  return r.kind === "rebond" ? tr`rebond par ${r.via?.name || tr("une autre machine")}` : tr("par le serveur");
+  if (r.kind === "rebond") return tr`rebond par ${r.via?.name || tr("une autre machine")}`;
+  return r.label || tr("par le serveur");
+}
+
+/** Les routes à enregistrer : celles de la machine qui restent, dans leur ordre (la première sert d'abord), puis les
+ *  neuves. Une route que le formulaire ne montre pas (un relais, ADR 0392) reste : l'enregistrer ne la retire jamais. */
+export function routesToSave(m: Pick<Machine, "routes"> | undefined, chosen: string[]): string[] {
+  const had = (m?.routes ?? []).filter((r) => (r.kind !== "serveur" && r.kind !== "rebond") || chosen.includes(r.route)).map((r) => r.route);
+  return [...had, ...chosen.filter((r) => !had.includes(r))];
 }
 
 /** Un poids, en base 1024 : « 812 o », « 1,3 Ko », « 41 Mo », « 1,4 Go ». */

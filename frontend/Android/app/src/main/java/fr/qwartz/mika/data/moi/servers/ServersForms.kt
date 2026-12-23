@@ -47,6 +47,8 @@ data class MachineDraft(
     val jump: Boolean = false,
     val jumpTo: Int = 0,
     val level: String = ServerLevels.KNOWS,
+    /** Les routes qu'elle avait, celles que le formulaire ne montre pas comprises. */
+    val had: List<RouteInfo> = emptyList(),
 )
 
 /** Ce qui manque ou ne va pas : le champ qu'il touche, la phrase. */
@@ -100,6 +102,7 @@ object ServersForms {
             jump = jump != null,
             jumpTo = jump?.via?.id ?: 0,
             level = m.level,
+            had = m.routes,
         )
     }
 
@@ -107,9 +110,17 @@ object ServersForms {
     fun jumpsOf(m: MachineDetail?, owned: List<Machine>): List<IdName> =
         (m?.jumps ?: owned.filter { it.mine }.map { IdName(it.id, it.name) }).filter { it.id != (m?.id ?: 0) }
 
-    fun routesOf(d: MachineDraft): List<String> = buildList {
-        if (d.server) add(ROUTE_SERVER)
-        if (d.jump && d.jumpTo > 0) add(jumpRoute(d.jumpTo))
+    /**
+     * Les routes à enregistrer : celles de la machine qui restent, dans leur ordre (la première sert d'abord), puis les
+     * neuves. Une route que le formulaire ne montre pas (un relais, ADR 0392) reste : l'enregistrer ne la retire jamais.
+     */
+    fun routesOf(d: MachineDraft): List<String> {
+        val chosen = buildList {
+            if (d.server) add(ROUTE_SERVER)
+            if (d.jump && d.jumpTo > 0) add(jumpRoute(d.jumpTo))
+        }
+        val had = d.had.filter { (it.kind != ROUTE_SERVER && it.kind != ROUTE_JUMP) || it.route in chosen }.map { it.route }
+        return had + chosen.filter { it !in had }
     }
 
     /** Le port tapé ; vide : 22 ; `null` : pas un port. */
