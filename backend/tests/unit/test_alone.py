@@ -127,10 +127,9 @@ def test_otherwise_one_that_counts_and_never_one_just_back_nor_too_fresh():
     assert no_feeling.data.emotion == Emotion.THINKING.value
 
 
-async def test_the_night_does_not_write_a_memory_that_came_back_a_second_time():
-    """Un souvenir revenu est déjà un souvenir : la nuit l'apaise comme une autre pensée, sans en écrire une copie
-    — « Après y avoir repensé cette nuit : Un souvenir me revient : Après y avoir repensé cette nuit : … », six
-    fois dans sa mémoire (audit du 2026-12-08). Contrôle : une inquiétude aussi vive, elle, se garde."""
+async def test_a_memory_that_came_back_on_its_own_is_not_strengthened_by_the_night():
+    """Un souvenir revenu de lui-même s'apaise la nuit comme une autre pensée, sans se renforcer : il reviendrait de
+    plus en plus (ADR 0364, 0388). Contrôle : une inquiétude aussi vive, elle, renforce le sien."""
 
     def thought(item, origin):
         return Thought(id=item, text_ref=f"{item}.text", emotion="sad", intensity=0.9, touched_at=NOW - 10 * HOUR,

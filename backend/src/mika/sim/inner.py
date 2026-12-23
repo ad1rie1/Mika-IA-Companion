@@ -22,7 +22,6 @@ from mika.contracts import attention as attention_c
 from mika.contracts import body as body_c
 from mika.contracts import goals as goals_c
 from mika.contracts import runtime as rt
-from mika.faculties.memory.faculty import REFLECTION_MARK
 from mika.kernel.clock import DAY, HOUR, MINUTE, US
 from mika.sim import expect
 from mika.sim.lane import PARIS, Plan, Result, at_paris, persona_llm
@@ -296,9 +295,7 @@ async def s08(driver: Driver, rng: RngTree, res: Result) -> None:
             dreams[e.data.night] = dreams.get(e.data.night, 0) + 1
     digested = [e for e in events if e.type.name == "attention.digested"]
     friday = [i for e in digested if e.data.night == "2026-10-02" for i in e.data.items]
-    # reconnu à sa marque, pas à sa phrase : la phrase est sa voix, elle change (ADR 0364)
-    reflective = [e for e in events if e.type.name == "memory.remembered"
-                  and (e.data.call_id or "").startswith(f"{REFLECTION_MARK}:")]
+    rethought = [e for e in events if e.type.name == "memory.reinforced" and e.data.thoughts]
     asleep_speaking = [e for e in _initiatives(events) if asleep_at(spans, e.at)]
     morning = [r for r in llm.calls if r.role == "reply" and r.meta.get("target") == "user_2"
                and "bien dormi" in r.messages[-1].content]
@@ -322,8 +319,8 @@ async def s08(driver: Driver, rng: RngTree, res: Result) -> None:
                          f"{len(asleep_speaking)}"),
         expect.invariant("la soirée triste se digère", bool(friday) and all(i.after < i.before for i in friday),
                          "une nuit allège ce qui pesait", f"{[(i.before, i.after, i.emotion) for i in friday]}"),
-        expect.control("et laisse un souvenir de réflexion", bool(reflective),
-                       "ce qui pesait encore la nuit devient « après y avoir repensé »", f"{len(reflective)}"),
+        expect.control("et renforce le souvenir d'où elle vient", bool(rethought),
+                       "ce qui pesait encore la nuit renforce son souvenir", f"{len(rethought)}"),
         expect.invariant("le lendemain, son fil d'hier est là", "TON FIL D'HIER" in shown,
                          "elle sait ce qu'elle a vécu la veille", shown[:120]),
     ]

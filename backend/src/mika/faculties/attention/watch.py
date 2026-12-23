@@ -706,7 +706,7 @@ class Digest:
             items.append(c.DigestedThought(
                 thought=t.id, before=t.intensity, after=round(t.intensity * p.digest_factor, 4),
                 emotion=DRIFT.get(t.emotion, t.emotion),
-                # un souvenir qui lui est revenu est déjà un souvenir : la nuit n'en écrit pas une copie (ADR 0364)
+                # un souvenir revenu de lui-même ne s'en renforce pas : il reviendrait de plus en plus (ADR 0364, 0388)
                 reflective=t.intensity >= p.reflective_from and t.origin != c.REMINISCENCE,
                 text_ref=t.text_ref, about=t.about, sensitivity=t.sensitivity))
         await ctx.emit(c.DIGESTED.draft(night=night, items=tuple(items), dedupe_key=f"digestion:{night}"))

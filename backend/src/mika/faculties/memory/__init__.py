@@ -9,7 +9,7 @@ Ses modules à contributions, importés ici pour qu'elles s'inscrivent :
   (``veiled``, ADR 0091) ;
 - la vie des autres (``life``), ses promesses (``promises``), et l'archive des situations et des dates durables
   (``life_archive``) ;
-- la nuit : réfléchir, trier, joindre (``night``), et relire ce qu'elle a lu (``reread``, ADR 0085) ;
+- la nuit : repenser, trier, joindre (``night``), et relire ce qu'elle a lu (``reread``, ADR 0085) ;
 - ses mensonges (``lies``, ADR 0076) et les sujets délicats (``delicate``, ADR 0099) ;
 - ses projections (``projections``), ses outils (``tools``), ses vues de la console (``inspect``) et ce que
   l'opératrice y corrige (``actions``, ADR 0230).

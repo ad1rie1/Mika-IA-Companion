@@ -30,7 +30,6 @@ from mika.contracts.transcript import thread_table
 from mika.faculties.memory import consolidation as cons
 from mika.faculties.memory.conversation import Conversation, Line, Speaker, render
 from mika.faculties.memory.kept import floored
-from mika.faculties.memory.night import _disclosure
 from mika.faculties.memory.projections import Chunks
 from mika.faculties.transcript import Thread
 from mika.kernel.events import Content
@@ -508,25 +507,3 @@ def test_what_a_confidential_service_fed_becomes_a_secret_at_least_that_sensitiv
     assert (reinforced.sensitivity, reinforced.secret) == (CONFIDENCE, True)
     assert consolidated == drafts[-1].data
     assert floored(drafts, _conversation()) == drafts  # aucun plancher : rien ne change
-
-
-def test_at_night_what_she_wrote_from_a_service_stays_a_confidence_of_the_person_she_read_for():
-    utterance = NS(seq=30, type=rt.UTTERANCE.name, data=json.dumps(
-        {"target": "user_2", "floor": CONFIDENCE, "unkept": False, "reply_to": 29, "provenance": []}))
-    unkept = NS(seq=31, type=rt.UTTERANCE.name, data=json.dumps(
-        {"target": "user_2", "floor": 0, "unkept": True, "reply_to": 29, "provenance": []}))
-    plain = NS(seq=32, type=rt.UTTERANCE.name, data=json.dumps({"target": "user_2", "reply_to": 29}))
-
-    class Store:
-        def query_mind(self, sql, args=()):
-            return []
-
-        def get_events(self, seqs):
-            return [e for e in (utterance, unkept, plain) if e.seq in seqs]
-
-    for seq in (30, 31):
-        rules, _unknown = _disclosure(FRAME, Store(), seq)
-        assert memory_c.Disclosure(about=("user_2",), told_by=("user_2",), heard_by=("user_2",),
-                                   sensitivity=CONFIDENCE, secret=True) in rules, seq
-    rules, _unknown = _disclosure(FRAME, Store(), 32)
-    assert rules == ()

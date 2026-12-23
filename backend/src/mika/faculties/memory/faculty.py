@@ -63,20 +63,6 @@ def promise_of(subject: str | None) -> int | None:
 
 
 @dataclass(frozen=True, slots=True)
-class Reflection:
-    """Une pensée restée forte, digérée cette nuit : un souvenir à écrire."""
-
-    thought: int
-    text_ref: str
-    about: tuple[str, ...]
-    sensitivity: int
-    emotion: str
-    #: ce qu'il en restait à la digestion (``DigestedThought.before``) : le souvenir pèse ce qu'elle pesait
-    #: (ADR 0366) ; 0 dans un état d'avant
-    strength: float = 0.0
-
-
-@dataclass(frozen=True, slots=True)
 class Keeping:
     """Ce qu'elle a fait pour tenir une promesse : les essais qui n'ont rien dit, et quand réessayer."""
 
@@ -119,7 +105,8 @@ class MemoryState:
     #: ce qu'un tiers lui a appris de dur (ADR 0362) : élément → (quand, ses sujets moins ses conteurs, ses conteurs),
     #: les plus récents ; résolu à la lecture (``HEARD_OF``)
     hearsay: FrozenDict[int, tuple[int, tuple[str, ...], tuple[str, ...]]] = field(default_factory=FrozenDict)
-    reflections: tuple[Reflection, ...] = ()
+    #: les pensées restées fortes à la dernière digestion, dont le souvenir n'est pas encore renforcé (ADR 0388)
+    reflections: tuple[int, ...] = ()
     #: ses mensonges pas encore retenus (le ``seq`` de l'énoncé) : chacun devient un souvenir (``memory.lies``)
     lies: tuple[int, ...] = ()
     sorted_night: str = ""
@@ -157,10 +144,9 @@ class MemoryState:
 #: compte à moitié dans ses attentes (``OUTCOME_VALUE``), comme dans la surprise.
 #: v18 : les messages reçus ailleurs qui attendent d'être relus (``relayed``, ADR 0120).
 #: v20 : ce qu'un tiers lui a appris de dur sur quelqu'un (``hearsay``, ADR 0362).
-#: v21 : quand un moment a été noté (``LifeEvent.noted_at``, ADR 0364) ; ce qu'il restait d'une pensée digérée
-#: (``Reflection.strength``, ADR 0366).
+#: v21 : quand un moment a été noté (``LifeEvent.noted_at``, ADR 0364).
 #: ``night_merge_similarity``, ``night_max_merges`` : la nuit ne fond plus un souvenir dans un autre (ADR 0386)
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=22,
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=23,
                  retired_params=("night_merge_similarity", "night_max_merges"))
 MEMORY.declare(*c.ALL)
 
@@ -206,10 +192,6 @@ def _hard(s: MemoryState, person: str, at: int) -> MemoryState:
 
 #: au plus tant de mensonges en attente d'être retenus ; la marque de leur souvenir (``call_id`` : ``mensonge:<seq>``)
 LIES_KEPT, LIE_MARK = 20, "mensonge"
-#: la marque du souvenir qu'une réflexion devient la nuit (``call_id`` : ``réflexion:<pensée>``), posée par
-#: ``night.Reflect`` et relue ici : à son retour, la réflexion n'est plus à écrire. La valeur ne change pas, les
-#: souvenirs déjà au journal la portent
-REFLECTION_MARK = "réflexion"
 
 
 @MEMORY.reducer(rt.UTTERANCE, reads=[identity_c.PERSON])
@@ -463,14 +445,13 @@ def _unsealed(s: MemoryState, e, cx) -> MemoryState:
 
 @MEMORY.reducer(SUBJECT_FORGOTTEN)
 def _forget_life(s: MemoryState, e, cx) -> MemoryState:
-    """Oublier quelqu'un : ses moments, ses réflexions, ce qu'elle a appris de ses annonces — et ce qu'elle lui
+    """Oublier quelqu'un : ses moments, ce qu'elle a appris de ses annonces — et ce qu'elle lui
     devait (une promesse dont le texte s'efface ne se tient plus d'elle-même), ce qui l'a touché de grave, et ce
     qu'elle a appris de dur par lui ou sur lui (ADR 0362)."""
     person = e.data.subject
     gone = {i for i, pr in s.promises.items() if pr.to == person}
     return replace(s, events=FrozenDict((i, item) for i, item in s.events.items()
                                         if person not in (*item.about, *item.told_by)),
-                   reflections=tuple(r for r in s.reflections if person not in r.about),
                    track=s.track.delete(person) if person in s.track else s.track,
                    promises=FrozenDict((i, pr) for i, pr in s.promises.items() if i not in gone),
                    tries=FrozenDict((i, t) for i, t in s.tries.items() if i not in gone),
@@ -499,9 +480,8 @@ def _retained(s: MemoryState, e, cx) -> MemoryState:
     vit la personne (ADR 0361). Ce qu'un tiers lui apprend de dur, même sans être marquant, est gardé à part
     (``hearsay``) : une envie de prendre de ses nouvelles, chez ``others``."""
     d = e.data
-    reflections = tuple(r for r in s.reflections if d.call_id != f"{REFLECTION_MARK}:{r.thought}")
     lies = tuple(seq for seq in s.lies if d.call_id != f"{LIE_MARK}:{seq}")
-    s = replace(s, items=s.items + 1, reflections=reflections, lies=lies)
+    s = replace(s, items=s.items + 1, lies=lies)
     p = params(cx.params)
     subjects = c.hearsay_subjects(d, at=e.at, importance=p.hearsay_importance, below=p.hearsay_below,
                                   recent_us=round(p.hearsay_days * DAY))
@@ -549,10 +529,17 @@ def _index_changed(s: MemoryState, e, cx) -> MemoryState:
 
 @MEMORY.reducer(attention_c.DIGESTED)
 def _digested(s: MemoryState, e, cx) -> MemoryState:
-    """Ce qui est resté fort toute la journée, repensé la nuit, devient un souvenir."""
-    new = tuple(Reflection(i.thought, i.text_ref, tuple(i.about), i.sensitivity, i.emotion, i.before)
-                for i in e.data.items if i.reflective and i.text_ref)
-    return replace(s, reflections=(*s.reflections, *new)[-20:]) if new else s
+    """Ce qui est resté fort toute la journée, repensé la nuit, renforce le souvenir d'où ça vient (ADR 0388). Celles de
+    la nuit d'avant qui n'ont mené à aucun souvenir s'en vont."""
+    return replace(s, reflections=tuple(i.thought for i in e.data.items if i.reflective))
+
+
+@MEMORY.reducer(c.REINFORCED)
+def _rethought(s: MemoryState, e, cx) -> MemoryState:
+    """Ces pensées-là ont renforcé leur souvenir."""
+    if not e.data.thoughts:
+        return s
+    return replace(s, reflections=tuple(t for t in s.reflections if t not in e.data.thoughts))
 
 
 @MEMORY.reducer(c.NIGHT_SORTED)

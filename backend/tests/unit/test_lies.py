@@ -137,26 +137,6 @@ def test_a_lie_comes_back_before_the_person_only_and_is_never_guessed_elsewhere(
     assert "ai menti" not in to_carol and "Bob t'a confié" not in to_carol
 
 
-def test_a_lie_thought_mulled_over_at_night_stays_a_secret():
-    """« Après y avoir repensé cette nuit : J'ai menti à Bob » reste à Bob, comme la pensée."""
-    import json
-
-    from mika.faculties.memory.night import _disclosure
-
-    thought = SimpleNamespace(seq=40, type=attention_c.THOUGHT_BORN.name, data=json.dumps(
-        {"origin": attention_c.LIE, "about": ["user_3"], "sensitivity": 2, "source": 39, "sources": []}))
-
-    class Store:
-        def query_mind(self, sql, args=()):
-            return []
-
-        def get_events(self, seqs):
-            return [thought] if list(seqs) == [40] else []
-
-    rules, _internal = _disclosure(FRAME, Store(), 40)
-    assert any(r.secret and r.about == ("user_3",) for r in rules)
-
-
 # ── la relecture ──────────────────────────────────────────────────────────
 
 

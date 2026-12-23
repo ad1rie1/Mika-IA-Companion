@@ -2062,8 +2062,6 @@ memory:
     someone: this person
     today: today
     now: now
-  night:
-    reflection: "After thinking it over again that night: {text}"
   lie:
     souvenir: "I lied to {who} by telling them: “{said}”."
     asked: "{who} asked me: “{asked}” — I lied to them by answering: “{said}”."

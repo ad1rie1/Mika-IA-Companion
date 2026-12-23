@@ -514,7 +514,7 @@ def _consolidation_state(s: MemoryState, frame: Frame) -> Fields:
                                "reprises isolées avec délai croissant"),
         ("éléments retenus", s.items),
         ("promesses en cours", len(s.promises)),
-        ("réflexions de la nuit à écrire", len(s.reflections)),
+        ("pensées de la nuit sans souvenir à renforcer", len(s.reflections)),
         ("dernière nuit triée", s.sorted_night or "—"),
         ("dernière nuit relue", s.reread_night or "—"),
         ("sa dernière lecture", Ref("event", str(s.readings_upto), f"n° {s.readings_upto}") if s.readings_upto

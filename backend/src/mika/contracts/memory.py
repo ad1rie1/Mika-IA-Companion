@@ -337,6 +337,9 @@ class Reinforced(Payload):
     remplace une croyance contredite par celle qu'on renforce."""
 
     item: int
+    #: les pensées restées fortes une nuit qui viennent de ce souvenir (ADR 0388) : y avoir repensé le renforce ; vide,
+    #: c'est qu'on le lui a redit
+    thoughts: tuple[int, ...] = ()
     corroborated: bool = False
     source: str | None = None
     sources: tuple[int, ...] = ()

@@ -204,7 +204,7 @@ class DigestedThought(Payload):
     before: float
     after: float
     emotion: str  # la couleur après la nuit (la frustration devient du soulagement…)
-    reflective: bool  # assez forte pour laisser un souvenir « après y avoir repensé »
+    reflective: bool  # assez forte pour renforcer le souvenir d'où elle vient (ADR 0388)
     text_ref: str = ""
     about: tuple[str, ...] = ()
     sensitivity: int = 2

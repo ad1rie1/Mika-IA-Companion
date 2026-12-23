@@ -341,9 +341,10 @@ class AttentionParams(BaseModel):
         label="Ce qu'il en reste au matin", group="La nuit", lo=0.0, hi=1.0, step=0.01,
         help="L'intensité d'une pensée digérée est multipliée par ce facteur (1 : la nuit n'allège rien).")] = 1 / 3
     reflective_from: Annotated[float, Knob(
-        label="Souvenir réfléchi dès", group="La nuit", lo=0.0, hi=1.0, step=0.05,
-        help="Une pensée encore au moins aussi forte à la digestion devient un souvenir réfléchi (« après y avoir "
-             "repensé cette nuit-là… »). Sauf un souvenir qui lui était revenu : il en est déjà un.")] = 0.25
+        label="Souvenir renforcé dès", group="La nuit", lo=0.0, hi=1.0, step=0.05,
+        help="Une pensée encore au moins aussi forte à la digestion renforce le souvenir d'où elle vient : il compte "
+             "un peu plus et s'efface moins vite. Sauf un souvenir qui lui était revenu de lui-même : il reviendrait "
+             "de plus en plus.")] = 0.25
     # ce que signalent les sources extérieures : l'habituation (la même source,
     # la même sorte, à répétition, se remarque de moins en moins) et le dosage
     # (une source ne fait pas plus qu'une petite émotion en dix minutes)
@@ -918,8 +919,7 @@ def _uttered(s: AttentionState, e, cx) -> AttentionState:
 def _marked(s: AttentionState, e, cx) -> AttentionState:
     """Un échange qui marque (ADR 0384) : la relecture de la conversation en garde un souvenir important, et qui lui
     fait quelque chose — il lui reste en tête. Un seul juge, qui a lu tout l'échange : sa balise d'émotion, réponse
-    par réponse, ne disait presque jamais rien. Un souvenir lu ailleurs, repensé la nuit ou né d'un mensonge n'en
-    est pas un."""
+    par réponse, ne disait presque jamais rien. Un souvenir lu ailleurs ou né d'un mensonge n'en est pas un."""
     d = e.data
     p = params(cx.params)
     if not d.lived or d.lie or not d.sources or not d.emotion or d.importance < p.exchange_from:

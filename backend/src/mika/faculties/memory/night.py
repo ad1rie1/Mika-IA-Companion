@@ -1,9 +1,8 @@
 """La nuit de la mémoire.
 
-- **Réfléchir** : une pensée restée forte, digérée pendant la nuit, devient un
-  souvenir (« Après y avoir repensé cette nuit-là : … ») — une fois. Ce qu'on lui
-  a demandé de taire, ou ce qui laisse deviner un secret qu'elle garde déjà,
-  reste un secret : la nuit ne le blanchit pas.
+- **Repenser** : une pensée restée forte, digérée pendant la nuit, renforce le
+  souvenir d'où elle vient (``memory.reinforced``, ADR 0388) — une fois par
+  pensée. Elle n'en écrit pas de copie ; sans souvenir d'origine, rien.
 - **Trier** : après trois heures de sommeil, une fois par nuit, sans modèle
   (``memory.night_sorted`` ; la relecture de ses lectures l'attend). Un souvenir
   ne se fond plus dans un autre (ADR 0386) : redit, il l'est en d'autres mots,
@@ -28,167 +27,83 @@ from sqlalchemy import func, select
 
 from mika.contracts import attention as attention_c
 from mika.contracts import body as body_c
-from mika.contracts import identity as identity_c
 from mika.contracts import memory as c
-from mika.contracts import runtime as rt
-from mika.contracts import self_ as self_c
-from mika.faculties.memory import cues
-from mika.faculties.memory.faculty import MEMORY, REFLECTION_MARK, MemoryState, Reflection
+from mika.faculties.memory.faculty import MEMORY, MemoryState
 from mika.faculties.memory.params import params
-from mika.faculties.memory.salience import Item
-from mika.faculties.memory.secrets import kept_secrets
-from mika.faculties.memory.tables import ITEM_COLUMNS, items, keys_json, keys_of
+from mika.faculties.memory.tables import items, keys_json, keys_of
 from mika.kernel.clock import local_date_of_night
-from mika.kernel.events import Content
 from mika.kernel.faculty import CatchUp
 from mika.kernel.frame import Frame
-from mika.vocab.phrasebook import phrase
-from mika.vocab.privacy import Sensitivity
-from mika.vocab.words import same_words, stems
+from mika.vocab.words import same_words
 
-#: ce que pèse au moins, et au plus, le souvenir d'une pensée repensée la nuit
-REFLECTION_WEIGHTS = (0.15, 0.8)
-#: ce qu'il pèse quand la digestion ne dit pas ce qu'il restait de la pensée (un état d'avant)
-REFLECTION_DEFAULT = 0.5
+#: au plus tant d'éléments remontés pour retrouver le souvenir d'une pensée, et tant de souvenirs relus pour trouver
+#: celui qui cite les mêmes messages
+TRACED, CITING_TRIED = 64, 256
 
 
-def reflection_weight(strength: float) -> float:
-    """L'importance du souvenir d'une pensée repensée la nuit : ce qu'il restait d'elle (ADR 0366). Elle valait
-    0,5 pour toutes : un mail resté à peine en tête pesait plus que ses vrais échanges, et ses souvenirs les plus
-    importants étaient des mails."""
-    if strength <= 0:
-        return REFLECTION_DEFAULT
-    low, high = REFLECTION_WEIGHTS
-    return round(min(high, max(low, strength)), 2)
-
-
-@MEMORY.process("memory.reflect", wake_on=[attention_c.DIGESTED, c.REMEMBERED],
+@MEMORY.process("memory.reflect", wake_on=[attention_c.DIGESTED, c.REINFORCED],
                 catch_up=CatchUp.ONCE, max_quantum_s=3600)
 class Reflect:
+    """Ce qui pesait encore cette nuit renforce le souvenir d'où ça vient (ADR 0388)."""
+
     def __init__(self) -> None:
-        self.skipped: set[int] = set()
+        #: les pensées déjà suivies jusqu'à leur souvenir, ou à rien
+        self.traced: set[int] = set()
 
     def next_due(self, state: MemoryState, frame: Frame, last_run: int | None) -> int | None:
-        return frame.now if any(r.thought not in self.skipped for r in state.reflections) else None
+        return frame.now if any(t not in self.traced for t in state.reflections) else None
 
     async def run(self, ctx: Any) -> None:
-        state: MemoryState = ctx.state
-        frame: Frame = ctx.frame
         store = ctx.ports.get("store")
         if store is None:
             return
-        pending = [r for r in state.reflections if r.thought not in self.skipped]
-        texts = store.content([r.text_ref for r in pending])
-        drafts = []
-        for r in pending:
-            text = texts.get(r.text_ref)
-            if not text:
-                self.skipped.add(r.thought)  # effacée (oubli) : rien à repenser
-                continue
-            mark = f"{REFLECTION_MARK}:{r.thought}"
-            constraints, internal = _disclosure(frame, store, r.thought)
-            secret = self._secret(frame, store, r, text) or any(rule.secret for rule in constraints)
-            # L'auteur est Mika ; les restrictions des sources restent des restrictions, pas des auteurs.
-            subjects = tuple(sorted({*r.about, *(who for rule in constraints
-                                                for who in (*rule.about, *rule.told_by))}))
-            drafts.append(c.REMEMBERED.draft(
-                text=Content.of(phrase("memory.night.reflection", text=text), level=r.sensitivity), about=subjects,
-                sensitivity=r.sensitivity, importance=reflection_weight(r.strength), emotion=r.emotion,
-                call_id=mark, dedupe_key=mark,
-                sources=(r.thought,), told_by=(), heard_by=(), secret=secret,
-                constraints=constraints, internal_only=internal or (secret and not any(rule.secret for rule in constraints))))
-        if drafts:
-            await ctx.emit(*drafts)
-
-    @staticmethod
-    def _secret(frame: Frame, store: Any, r: Reflection, text: str) -> bool:
-        """Comme à la consolidation : la pensée cite qu'on lui a demandé de le taire, ou laisse deviner un secret
-        qu'elle garde déjà sur ces personnes (une confidence du soir cite le message même que la consolidation a
-        rangé en secret — repensée la nuit, elle ne doit pas devenir un souvenir dicible aux amies)."""
-        if cues.says_secret([text]):
-            return True
-        names = {st for person in r.about for st in stems(frame.get(identity_c.IDENTITY(person)).name or "")}
-        names |= stems(self_c.name_of(frame.get(self_c.PERSONA)))
-        return cues.echoes(text, kept_secrets(store, r.about), names)
+        pending = [t for t in ctx.state.reflections if t not in self.traced]
+        back: dict[int, list[int]] = {}
+        for thought in pending:
+            if (memory := origin_memory(store, thought)) is not None:
+                back.setdefault(memory, []).append(thought)
+        if back:
+            await ctx.emit(*(c.REINFORCED.draft(item=memory, thoughts=tuple(thoughts),
+                                                dedupe_key=f"repensé:{memory}:{max(thoughts)}")
+                             for memory, thoughts in back.items()))
+        self.traced.update(pending)
 
 
-def _disclosure(frame: Frame, store: Any, thought: int) -> tuple[tuple[c.Disclosure, ...], bool]:
-    """Remonte les preuves, jamais le contenu voisin ; une origine inconnue reste intérieure."""
-    resolve, _ = identity_c.resolvers(frame.get)
-    pending, seen, rules = [thought], set(), []
-    unknown = False
-    while pending and len(seen) < 64:
-        source = pending.pop()
-        if source in seen:
-            continue
-        seen.add(source)
-        t = items()
-        rows = store.query_mind(select(*(t.c[k] for k in ITEM_COLUMNS)).where(t.c.id == source))
-        if rows:
-            item = Item.of(dict(zip(ITEM_COLUMNS, rows[0], strict=True)))
-            if item.constraints:
-                rules.extend(rule.model_copy(update={"sensitivity": max(rule.sensitivity, item.sensitivity)})
-                             for rule in item.constraints)
-            else:
-                rules.append(c.Disclosure(about=item.about, told_by=item.told_by, heard_by=item.heard_by,
-                                          sensitivity=item.sensitivity, secret=item.secret))
-            unknown |= item.internal_only
-            continue
-        events = store.get_events([source])
-        if not events:
-            unknown = True
-            continue
-        event = events[0]
-        data = json.loads(event.data)
-        if event.type == attention_c.THOUGHT_BORN.name:
-            if data.get("origin") == attention_c.LIE:
-                # « J'ai menti à Bob », repensé la nuit, reste à Bob : ailleurs il laisserait deviner ce qu'il couvrait
-                about = tuple(data.get("about") or ())
-                rules.append(c.Disclosure(about=about, heard_by=about, sensitivity=int(data.get("sensitivity") or 2),
-                                          secret=True))
-            refs = list(data.get("sources") or ())
-            if data.get("source") is not None:
-                refs.append(data["source"])
-            if not refs and data.get("origin") not in (attention_c.MISSING, attention_c.ALONE):
-                unknown = True
-            pending.extend(refs)
-        elif event.type == rt.PERCEPTION_RECEIVED.name:
-            handle = data["handle"]
-            person = resolve(handle)
-            ref = (data.get("text") or {}).get("ref")
-            text = store.content([ref]).get(ref) if ref else None
-            if text is None:
-                unknown = True
-                continue
-            rules.append(c.Disclosure(about=(person,), told_by=(person,), heard_by=(person,),
-                                      sensitivity=int(Sensitivity.ANODYNE if data.get("public") else Sensitivity.PERSONAL),
-                                      secret=cues.says_secret([text])))
-        elif event.type == rt.UTTERANCE.name:
-            floor = int(data.get("floor") or 0)
-            if data.get("unkept") or floor:
-                # ce qu'elle a lu pour l'écrire (ADR 0128) : une confidence de la personne pour qui elle l'a lu
-                target = str(data.get("target") or "")
-                person = str(resolve(target)) if target else ""
-                who = (person,) if person else ()
-                strong = bool(data.get("unkept")) or floor >= int(Sensitivity.CONFIDENCE)
-                rules.append(c.Disclosure(about=who, told_by=who, heard_by=who,
-                                          sensitivity=max(floor, int(Sensitivity.CONFIDENCE) if strong else 0),
-                                          secret=strong))
-            refs = [n for n in map(c.cited_item, data.get("provenance", ())) if n is not None]
-            refs += list(data.get("answers") or ())
-            if data.get("reply_to"):
-                refs.append(data["reply_to"])
-            pending.extend(refs)
-            unknown |= not bool(refs)
-        elif data.get("read_for"):
-            # un signal lu pour quelqu'un (``attention.Signal.read_for``) : cette personne le sait déjà, elle en est
-            # témoin (ADR 0374) — tout autre signal reste d'origine inconnue
-            rules.append(c.Disclosure(about=tuple(resolve(a) for a in data.get("about") or ()),
-                                      heard_by=tuple(data["read_for"]),
-                                      sensitivity=int(data.get("sensitivity") or Sensitivity.PERSONAL)))
-        else:
-            unknown = True
-    return tuple(dict.fromkeys(rules)), unknown or bool(pending)
+def origin_memory(store: Any, thought: int) -> int | None:
+    """Le souvenir d'où vient une pensée : celui qu'elle cite, de proche en proche ; sinon celui qui a retenu les mêmes
+    messages. Une croyance n'en est pas un — y repenser ne la rend pas plus vraie. ``None`` : elle ne vient d'aucun (une
+    soirée seule, un titre de sa veille, un échange dont la relecture n'a rien gardé)."""
+    frontier, seen, said = {thought}, set[int](), dict[int, int]()
+    while frontier and len(seen) < TRACED:
+        seen |= frontier
+        found = _strongest(store, items().c.id.in_(sorted(frontier)))
+        if found is not None:
+            return found
+        refs: set[int] = set()
+        for event in store.get_events(sorted(frontier)):
+            data = json.loads(event.data)
+            cited = {i for i in (data.get("source"), *(data.get("sources") or ())) if type(i) is int}
+            refs |= cited
+            if not cited and event.seq != thought:
+                said[event.seq] = event.at  # le bout du fil : un message, une de ses répliques
+                said |= {i: event.at for i in (data.get("reply_to"),) if type(i) is int}
+        frontier = refs - seen
+    if not said:
+        return None
+    t = items()
+    rows = store.query_mind(select(t.c.id, t.c.sources).where(
+        t.c.kind == c.EPISODE_MEMORY, t.c.status == c.ACTIVE_STATUS, t.c.born_at >= min(said.values()))
+        .order_by(t.c.born_at, t.c.id).limit(CITING_TRIED))
+    citing = [int(i) for i, sources in rows if {int(k) for k in json.loads(sources or "[]")} & said.keys()]
+    return _strongest(store, t.c.id.in_(citing)) if citing else None
+
+
+def _strongest(store: Any, which: Any) -> int | None:
+    """Le plus important de ces souvenirs encore à elle (à égalité, le dernier)."""
+    t = items()
+    rows = store.query_mind(select(t.c.id).where(t.c.kind == c.EPISODE_MEMORY, t.c.status == c.ACTIVE_STATUS, which)
+                            .order_by(t.c.importance.desc(), t.c.id.desc()).limit(1))
+    return int(rows[0][0]) if rows else None
 
 
 @MEMORY.process("memory.night", wake_on=[*body_c.ALL], lane="night", catch_up=CatchUp.ONCE, max_quantum_s=3600)

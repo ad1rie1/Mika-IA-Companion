@@ -7,7 +7,7 @@ Les signaux remarqués (habituation, dosage), ses pensées, ce qu'elle attend de
 | Faculté | `faculties/attention/` |
 | Contrat | `contracts/attention.py` |
 | Outil | `attention_thoughts` |
-| Décisions | 0043, 0046, 0053, 0058, 0076, 0086, 0098, 0100, 0150, 0154, 0364, 0365, 0366, 0374, 0384 |
+| Décisions | 0043, 0046, 0053, 0058, 0076, 0086, 0098, 0100, 0150, 0154, 0364, 0365, 0366, 0374, 0384, 0388 |
 
 ## Les règles à ne pas casser
 
@@ -26,7 +26,7 @@ Les signaux remarqués (habituation, dosage), ses pensées, ce qu'elle attend de
   personne.
 - **Un souvenir qui revient seul n'est jamais à lui seul une raison d'écrire** (origine `reminiscence`). Il vient
   d'abord de ce qu'elle a vécu avec quelqu'un, jamais d'une veille ni d'un message lu au téléphone (ADR 0384). Il dit
-  son âge, et la nuit ne le recopie pas en souvenir (ADR 0364).
+  son âge, et la nuit ne le renforce pas (ADR 0364, 0388).
 - **« J'ai menti à X » est une gêne devant X seulement**, sans relance.
 
 ## Ses pensées et ses attentes

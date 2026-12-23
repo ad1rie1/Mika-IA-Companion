@@ -2804,14 +2804,6 @@ memory:
     # Une promesse à une heure dite.
     now: maintenant
 
-  # La nuit de la mémoire (memory/night.py).
-  night:
-    # Une pensée restée forte, digérée pendant la nuit, devient un souvenir (gardé dans sa mémoire). {text} : la
-    # pensée. « cette nuit-là », pas « cette nuit » : relu dans un mois, il ne parle plus d'aujourd'hui — son âge,
-    # c'est le rappel qui le dit. Jamais la date en mots dans le texte : « lundi » ou « septembre » le feraient
-    # remonter chaque fois qu'on prononce un jour ou un mois (ADR 0364).
-    reflection: "Après y avoir repensé cette nuit-là : {text}"
-
   # Ce qu'elle a affirmé de faux (sa marque [MENSONGE], memory/lies.py) : un souvenir étiqueté mensonge, qu'elle ne
   # revoit que devant la personne à qui elle a menti — pour ne pas se contredire, ou pour avouer.
   lie:
