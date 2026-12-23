@@ -44,7 +44,6 @@ from mika.app.handmade.person.knowledge import name_of, query
 from mika.app.handmade.subjects.parts import safely
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
-from mika.contracts import transcript as transcript_c
 from mika.faculties.identity.faculty import aliases_of, declared_owners, held_apart, is_stranger, joined_under
 from mika.faculties.identity.faculty import people as everyone_of
 from mika.inspector.ui import PREFIX, Forms, env
@@ -146,7 +145,7 @@ def talkers(look: Look, q: str = "") -> list[str]:
             continue
         if wanted and wanted not in fold(look.name(person)):
             continue
-        last = max((frame.get(transcript_c.LAST_FROM(h)) for h in handles), default=0)
+        last = identity_c.last_from(frame, handles)
         out.append((not frame.get(identity_c.IS_OWNER(person)), -last, look.name(person).casefold(), person))
     return [p for *_rank, p in sorted(out)]
 

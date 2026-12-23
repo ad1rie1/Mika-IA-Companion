@@ -18,7 +18,7 @@ from mika.app.handmade import Look
 from mika.app.handmade.subjects.parts import safely
 from mika.app.handmade.tabs import Line, blank, instant, raw_lines, text, view_of
 from mika.app.handmade.tabs.identities import name_entry
-from mika.contracts import transcript as transcript_c
+from mika.contracts import identity as identity_c
 from mika.faculties.identity.inspect import handles_of
 from mika.inspector.ui import UI, QueueItem, QueueTab, env
 from mika.kernel.clock import DAY
@@ -57,7 +57,7 @@ def _talker_side(look: Look, acc: Any, person: str) -> dict[str, Any]:
     """Quelqu'un qui lui parle, comme l'annuaire le dit."""
     s = look.frame.state("identity")
     handles = tuple(handles_of(s, person))
-    last = max((look.frame.get(transcript_c.LAST_FROM(h)) for h in handles), default=0)
+    last = identity_c.last_from(look.frame, handles)
     return person_entry(look, acc, Talker(person, handles, last), {}, {})
 
 

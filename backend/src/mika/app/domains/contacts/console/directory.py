@@ -27,7 +27,6 @@ from urllib.parse import urlencode
 
 from mika.app.handmade import Look, person_card, presences
 from mika.contracts import identity as identity_c
-from mika.contracts import transcript as transcript_c
 from mika.faculties.identity.faculty import people as everyone_of
 from mika.faculties.identity.faculty import principal
 from mika.faculties.identity.inspect import handles_of
@@ -291,7 +290,7 @@ def talkers(look: Look, q: str, links: Mapping[str, tuple[int, ...]], matched: C
         if wanted and wanted not in fold(look.name(person)) and wanted not in fold(person) \
                 and not any(wanted in fold(h) for h in handles) and person not in matched:
             continue
-        last = max((frame.get(transcript_c.LAST_FROM(h)) for h in handles), default=0)
+        last = identity_c.last_from(frame, handles)
         out.append(Talker(person, tuple(handles), last, links.get(person, ())))
     out.sort(key=lambda t: (-t.last, look.name(t.person).casefold()))
     return out

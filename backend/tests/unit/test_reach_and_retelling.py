@@ -385,8 +385,7 @@ def test_the_initiative_guard_is_written_in_one_place():
 
 
 def test_her_last_message_is_looked_up_in_one_place():
-    """« Depuis quand elle ne lui a rien écrit » vit dans ``contracts/identity.py::last_heard``. Seules deux vues de
-    la console lisent le plus récent sur une liste d'adresses qu'on leur donne (``everyone_of``), pas une personne."""
+    """« Quand cette personne a écrit pour la dernière fois » vit dans ``contracts/identity.py`` : ``last_heard`` pour
+    une personne, ``last_from`` pour les adresses que la console a déjà en main (``everyone_of``)."""
     found = _found(_copies_of_last_heard)
-    assert {f.split(":")[0] for f in found} == {"contracts/identity.py", "faculties/identity/inspect.py",
-                                                "app/handmade/tabs/people.py"}, sorted(found)
+    assert {f.split(":")[0] for f in found} == {"contracts/identity.py"}, sorted(found)

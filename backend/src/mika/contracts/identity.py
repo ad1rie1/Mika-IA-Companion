@@ -415,11 +415,16 @@ def reach_now(frame: Frame, person: str, *, handles: Sequence[str] | None = None
     return reachable[0] if reachable else None
 
 
+def last_from(frame: Frame, handles: Iterable[str]) -> int:
+    """Le plus récent des messages reçus de ces adresses (``transcript.LAST_FROM``) ; 0 si aucun."""
+    return max((frame.get(transcript_c.LAST_FROM(h)) for h in handles), default=0)
+
+
 def last_heard(frame: Frame, person: str) -> int:
     """Quand cette personne lui a écrit pour la dernière fois : le plus récent des ``transcript.LAST_FROM`` sur ses
     adresses (``HANDLES``, à défaut sa clé) ; 0 si jamais. Qui l'appelle déclare ``HANDLES`` et
     ``transcript.LAST_FROM`` dans ses ``reads=``."""
-    return max((frame.get(transcript_c.LAST_FROM(h)) for h in _handles(frame, person)), default=0)
+    return last_from(frame, _handles(frame, person))
 
 
 def heard_since_guard(frame: Frame, person: str) -> Guard:

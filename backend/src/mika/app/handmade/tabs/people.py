@@ -43,8 +43,8 @@ from starlette.routing import Route
 from mika.app.handmade import Look, excerpt, loved, person_card, presences, read_parts, span
 from mika.app.handmade.subjects.handle import CHANNELS
 from mika.app.handmade.tabs import Got, Line, Tab, text, tiles
+from mika.contracts import identity as identity_c
 from mika.contracts import social as social_c
-from mika.contracts import transcript as transcript_c
 from mika.faculties.identity.faculty import people as everyone_of
 from mika.faculties.identity.inspect import handle_label
 from mika.faculties.social.inspect import (
@@ -113,7 +113,7 @@ def directory(look: Look, query: Mapping[str, str]) -> dict[str, Any]:
         if q and q not in fold(name) and q not in fold(person) and not any(q in fold(h) for h in handles):
             continue
         closeness = frame.get(social_c.CLOSENESS(person)) if is_identifiable(person) else ""
-        last = max((frame.get(transcript_c.LAST_FROM(h)) for h in handles), default=0)
+        last = identity_c.last_from(frame, handles)
         matched.append({"person": person, "handles": handles, "closeness": closeness, "last": last})
     levels = Counter(m["closeness"] for m in matched)
     shown = [m for m in matched if not level or m["closeness"] == level]

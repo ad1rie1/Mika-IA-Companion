@@ -195,10 +195,6 @@ def disclosures(frame: Frame, handle: str, h: Handle) -> tuple[Disclosure, Discl
             frame.get(c.DISCLOSURE((handle, h.channel, True))))
 
 
-def _last_from(frame: Frame, handles: Sequence[str]) -> int:
-    return max((frame.get(transcript_c.LAST_FROM(k)) for k in handles), default=0)
-
-
 def known_exists(store: Any, key: str) -> bool:
     """Une personne qu'elle connaît seulement (un nom dont on lui a parlé, un expéditeur d'un téléphone) existe tant
     que son journal garde quelque chose sous sa clé (ADR 0351) : ce qu'on lui a dit d'elle, ce qu'elle a écrit sur
@@ -462,7 +458,7 @@ def _person_head(s: IdentityState, frame: Frame, ctx: InspectContext, key: str) 
     if not is_identifiable(person):
         badges.append(Badge("jetable", "muted"))
     facts += [("proximité", relation), ("vue pour la première fois", _when(ctx, first, "—")),
-              ("dernier message reçu", _when(ctx, _last_from(frame, handles)))]
+              ("dernier message reçu", _when(ctx, c.last_from(frame, handles)))]
     # ses adresses, et les noms qui ne désignent qu'elle : oublier la personne les oublie tous — et ce que l'annuaire
     # lit d'elle par ses fiches reliées (ses identifiants Teams, ses adresses, ses noms racontés : ADR 0298)
     aliases = tuple(dict.fromkeys((*handles, *name_aliases(s, person), *presumed_mentions(s, ctx.store, person),
@@ -550,7 +546,7 @@ def _search_people(s: IdentityState, frame: Frame, ctx: InspectContext, text: st
         name = known_as(s, person)
         if q and q not in fold(name) and q not in fold(person) and not any(q in fold(k) for k in handles):
             continue
-        found.append((_last_from(frame, handles), person, Found(person, name, _where(s, handles))))
+        found.append((c.last_from(frame, handles), person, Found(person, name, _where(s, handles))))
     found.sort(key=lambda x: (-x[0], x[1]))
     offset = max(0, ctx.int_param("_offset", 0))
     return [f for _last, _key, f in found[offset:offset + limit]]
@@ -1171,7 +1167,7 @@ TRUSTS = Param("confiance", "confiance du canal", kind="select", default=ALL_TRU
                               "avec elle.")
 def _people(s: IdentityState, frame: Frame, ctx: InspectContext) -> list[Block]:
     everyone = people(s, frame)
-    listed = sorted(((_last_from(frame, handles), person, handles) for person, handles in everyone.items()),
+    listed = sorted(((c.last_from(frame, handles), person, handles) for person, handles in everyone.items()),
                     key=lambda x: (-x[0], x[1]))
     page, pager = paginate(listed, ctx.pager(size=PAGE))
     rows = []
