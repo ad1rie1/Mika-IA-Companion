@@ -50,6 +50,8 @@ class Dream:
     lineage: Lineage | None = None
     #: une de ses sources est devenue secrète depuis : il ne se raconte plus (ADR 0082)
     masked: bool = False
+    #: les moments dont il est fait (``Dreamt.moments``) : elle ne les rêve pas deux fois de suite (ADR 0390)
+    moments: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

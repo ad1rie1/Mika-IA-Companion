@@ -96,6 +96,7 @@ object MindLabels {
         "pleasant" to either("rêve doux", "sweet dream"),
         "mundane" to either("rêve banal", "ordinary dream"),
         "melancholic" to either("rêve mélancolique", "melancholic dream"),
+        "mixed" to either("rêve mêlé", "dream of mixed feelings"),
     )
 
     fun dreamType(type: String?): String = DREAM_TYPES[type.orEmpty()] ?: type.orEmpty()

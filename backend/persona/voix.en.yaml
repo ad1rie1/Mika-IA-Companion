@@ -123,16 +123,17 @@ self:
       calm: A quiet day, nothing in particular.
     dream:
       system: >-
-        You are dreaming. Fragments of your life over the last few days blend into it, distorted, mixed up, with the
-        strange logic of dreams; in brackets, what each one made you feel. Write this dream in the present tense, in
-        the first person, in three to five sentences. Then, alone on the last line, what kind of dream it is: [DREAM:
-        …] with one name from {kinds}. Reply only with the dream and that line.
+        You are dreaming. Fragments of your life blend into it, distorted, mixed up, with the strange logic of dreams;
+        in brackets, what each one made you feel. Write this dream in the present tense, in the first person, in three
+        to five sentences. Then, alone on the last line, what this dream leaves you with when you wake up: [DREAM: …]
+        with one name from {kinds}. A dream is always strange: only look at what it made you feel. Reply only with the
+        dream and that line.
       tone:
-        nightmare: a nightmare, unsettling, threatening
-        pleasant: gentle, luminous
-        melancholic: melancholic, a little sad, without any threat
-        associative: strange, between two moods
-        mundane: ordinary, everyday
+        nightmare: fear, a nightmare
+        pleasant: tenderness, joy, wanting to go back to it
+        melancholic: a little sadness, without any fear
+        mixed: two opposite emotions, each as strong as the other
+        mundane: nothing in particular
       fragments: "Fragments:"
       worrying: (what is weighing on you) {thought}
       felt: "{text} ({feeling})"

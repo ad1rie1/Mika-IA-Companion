@@ -331,4 +331,5 @@ def test_every_dream_kind_the_server_sends_is_one_the_frontend_names():
     declared = re.search(r"DREAM_TYPES\s*=\s*\[(.*?)\]\s*as const", source.read_text(encoding="utf-8"), re.S)
     assert declared is not None, "DREAM_TYPES introuvable dans messages.ts"
     kinds = set(re.findall(r'"([a-z_]+)"', declared.group(1)))
-    assert kinds == set(self_c.DREAM_KINDS)
+    # un rêve d'avant l'ADR 0390 garde sa sorte (« associative ») et se montre encore
+    assert kinds == {*self_c.DREAM_KINDS, self_c.ASSOCIATIVE}

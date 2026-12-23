@@ -38,6 +38,7 @@ const DREAMS: Record<string, string> = {
   pleasant: tr("Un rêve doux"),
   mundane: tr("Un rêve banal"),
   melancholic: tr("Un rêve mélancolique"),
+  mixed: tr("Un rêve mêlé"),
 };
 
 export function dreamLabel(kind: string): string {

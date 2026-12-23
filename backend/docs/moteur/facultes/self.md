@@ -50,5 +50,6 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
 - Son journal a une version « à raconter », la seule montrée à qui n'en est pas le seul concerné ni ne sait déjà
   tout ce qu'il reprend (ADR 0372, `vocab.lineage.known_to` ; ce qu'elle a lu pour lui en est, ADR 0374) ;
   `self_journal` la
-  relit, jamais devant une inconnue ni dans un salon. Le modèle dit lui-même la sorte de ses rêves (`[RÊVE: …]`) ;
-  la couleur se pose au réveil (`self.woke_with`).
+  relit, jamais devant une inconnue ni dans un salon. Le modèle dit lui-même ce que chaque
+  rêve lui laisse (`[RÊVE: …]`) ; la couleur se pose au réveil (`self.woke_with`). Un moment déjà rêvé ne revient pas
+  de sitôt (ADR 0390).

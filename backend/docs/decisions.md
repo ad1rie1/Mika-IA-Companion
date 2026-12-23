@@ -130,6 +130,7 @@ ligne, et vérifie la numérotation et les renvois.
 - 0017 — Évaluations déclarées, pensées, attentes, estime
 - 0018 — Prendre la parole : l'envie, la retenue, le murmure
 - 0019 — La nuit : journal, rêves, digestion, tri
+- 0390 — Un rêve dit ce qu'il lui laisse, et le même moment ne revient pas deux fois
 - 0028 — L'autre : deviner, s'étonner, apprendre de ce qui arrive, tenir parole
 - 0032 — L'affect sur trois échelles : le moment, la journée, la relation
 - 0033 — Ne pas harceler ; avoir de quoi parler ; une voix intérieure discrète

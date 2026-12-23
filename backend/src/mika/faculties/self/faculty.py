@@ -102,7 +102,8 @@ class SelfState:
 #: garderait « … [EMOTION:happy:0.7] » dans sa persona
 #: v15 : une curiosité ordinaire menée au bout n'est pas un exploit : ni estime, ni « elle mène ses buts au bout »
 #: (ADR 0366)
-SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=15,
+#: v16 : un rêve garde les moments dont il est fait (ADR 0390)
+SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=16,
                retired_params=("achieved_knock",))
 SELF.declare(c.PERSONA_REVISED, c.NARRATED, c.JOURNALED, c.DREAMT, c.WOKE_WITH, c.TOUCHED, c.INTEREST_BORN,
              c.REFLECTED, c.CHARACTER_WRITTEN)

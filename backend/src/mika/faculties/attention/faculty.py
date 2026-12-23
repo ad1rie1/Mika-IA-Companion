@@ -1429,7 +1429,7 @@ def _felt_ignored(s: AttentionState, person: str, source: int, at: int, p: Atten
 
 def readings(s: AttentionState, now: int, p: AttentionParams) -> tuple[c.ThoughtReading, ...]:
     out = [c.ThoughtReading(t.id, t.text_ref, t.emotion, round(current(t, now, p), 4), t.origin, t.about,
-                            t.sensitivity, t.born_at, t.bundle, t.lineage, t.foreign, t.errand)
+                            t.sensitivity, t.born_at, t.bundle, t.lineage, t.foreign, t.errand, t.source)
            for t in s.thoughts.values() if current(t, now, p) >= p.fade_below]
     return tuple(sorted(out, key=lambda r: (-r.intensity, r.id)))
 

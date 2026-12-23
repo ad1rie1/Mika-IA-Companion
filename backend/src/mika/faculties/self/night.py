@@ -19,10 +19,12 @@ en reste.
   vague mais vrai (ADR 0053).
 - **Les rêves** : en sommeil paradoxal, au plus deux par nuit, espacés, à
   partir de fragments des derniers jours — des souvenirs nés ou revécus
-  (renforcés, repris en parlant) depuis trois jours : une vie routinière rêve
-  encore (ADR 0058) — et d'une pensée qui insiste, chacun avec ce qu'il lui a
-  fait ressentir ; c'est le modèle qui dit, en écrivant le rêve, de quelle
-  sorte il est (cauchemar, doux, mélancolique…, ADR 0153). Tirés au sort par
+  (renforcés, repris en parlant) depuis trois jours — et d'une pensée qui
+  insiste, chacun avec ce qu'il lui a fait ressentir. Un moment déjà rêvé ces
+  dernières nuits n'y revient pas ; quand rien n'est neuf, un souvenir plus
+  ancien : une vie routinière rêve encore (ADR 0058, 0390). C'est le modèle qui
+  dit, en écrivant le rêve, ce qu'il lui laisse au réveil (peur, douceur,
+  mélancolie…, ADR 0153), jamais s'il est étrange. Tirés au sort par
   cycle du corps (``body.rem``), d'un hasard dérivé de la nuit : le rejeu
   retombe sur les mêmes.
 - **Le réveil** (``self.woke_with``) : elle se souvient — une ou deux fois par
@@ -85,7 +87,7 @@ from mika.vocab import causes, circadian, privacy
 from mika.vocab.access import ROOM, STRANGER, situation
 from mika.vocab.affect import Appraisal
 from mika.vocab.episodes import CONVERSATIONAL, Kind, Tag
-from mika.vocab.knowledge import knowns
+from mika.vocab.knowledge import Known, knowns
 from mika.vocab.lineage import Lineage, admits, known_to, merged, of_message, requirement
 from mika.vocab.people import clean_tokens, named_label, phone_label
 from mika.vocab.phrasebook import family, phrase, phrases
@@ -100,6 +102,16 @@ DREAM_LINGERS = 7 * HOUR
 YESTERDAY_DAYS = 2
 #: les rêves puisent dans ce qu'elle a vécu ou revécu depuis tant de temps
 DREAM_LOOKBACK = 3 * DAY
+#: parmi eux, elle rêve des plus importants, au plus tant
+DREAM_POOL = 8
+#: rien de neuf : un souvenir plus ancien, parmi tant des plus importants
+DREAM_OLDER_POOL = 30
+#: les souvenirs lus pour les trouver, au plus (ceux d'un moment déjà rêvé s'écartent ensuite)
+DREAM_READ = 80
+#: autant de souvenirs mêlés dans un rêve, au plus
+DREAM_FRAGMENTS = 3
+#: un moment rêvé ne revient pas dans un rêve avant tant de temps (parmi les ``KEEP_DREAMS`` qu'elle garde)
+DREAM_AGAIN = 14 * DAY
 
 
 # ── Réducteurs ────────────────────────────────────────────────────────────
@@ -121,7 +133,7 @@ def _journaled(s: SelfState, e, cx) -> SelfState:
 def _dreamt(s: SelfState, e, cx) -> SelfState:
     d = e.data
     dream = Dream(e.seq, d.night, d.text.ref or "", d.kind, d.vividness, d.emotion, tuple(d.about), d.sensitivity,
-                  e.at, lineage=d.lineage)
+                  e.at, lineage=d.lineage, moments=d.moments or d.sources)
     return replace(s, dreams=(*s.dreams, dream)[-KEEP_DREAMS:])
 
 
@@ -652,7 +664,7 @@ def _mood_line(frame: Frame, felt: list[tuple[int, str]]) -> str:
 
 #: ce que chaque sorte de rêve lui laisse au réveil
 FEELING_OF = {c.NIGHTMARE: A.Emotion.SCARED, c.PLEASANT: A.Emotion.DREAMY, c.MELANCHOLIC: A.Emotion.MELANCHOLIC,
-              c.ASSOCIATIVE: A.Emotion.CONFUSED, c.MUNDANE: A.Emotion.DREAMY}
+              c.MIXED: A.Emotion.CONFUSED, c.MUNDANE: A.Emotion.DREAMY}
 #: la sorte du rêve, que le modèle écrit en dernière ligne (« [RÊVE: melancholic] », « [DREAM: …] » en
 #: anglais) : le format, lu par le code
 _KIND = re.compile(r"\[\s*(?:r[eê]ve|dream)\s*:\s*([^\]]*)\]", re.IGNORECASE)
@@ -751,15 +763,13 @@ class Dreaming:
         rng = random.Random(h64("rêve", night, cycle))
         if rng.random() >= p.dream_chance:
             return
-        # ce qu'elle a vécu ces derniers jours — né, ou revécu (renforcé, repris en parlant) : une vie routinière
-        # rêve encore de ce qui revient (ADR 0058) ; ``touched_at`` vaut au moins ``born_at``
-        v = memory_c.KNOWLEDGE
-        rows = knowns(store.query_mind(
-            memory_c.select_known().where(v.c.kind == memory_c.EPISODE_MEMORY, v.c.status == memory_c.ACTIVE_STATUS,
-                                          v.c.touched_at >= frame.now - DREAM_LOOKBACK)
-            .order_by(v.c.importance.desc(), v.c.id.desc()).limit(8)), memory_c.KNOWN_COLUMNS)
-        picked = rng.sample(rows, k=min(3, len(rows))) if rows else []
-        thoughts = [t for t in frame.get(attention_c.THOUGHTS) if t.intensity >= 0.3][:1]
+        dreamt = {m for d in ctx.state.dreams if frame.now - d.at < DREAM_AGAIN for m in d.moments}
+        picked = _fresh_memories(store, frame.now, rng, dreamt)
+        moments = {m for k in picked for m in _memory_moments(k)}
+        # une pensée née d'un souvenir déjà choisi dirait deux fois la même chose
+        thoughts = [t for t in frame.get(attention_c.THOUGHTS)
+                    if t.intensity >= 0.3 and not _thought_moments(t) & (dreamt | moments)][:1]
+        moments |= {m for t in thoughts for m in _thought_moments(t)}
         texts = store.content([t.text_ref for t in thoughts if t.text_ref])
         if not picked and not texts:
             return  # rien à rêver
@@ -790,10 +800,40 @@ class Dreaming:
         await ctx.emit(c.DREAMT.draft(
             night=night, text=Content.of(text[:2000], level=sensitivity), kind=kind, vividness=vividness,
             emotion=emotion, about=tuple(sorted(about)), sensitivity=sensitivity,
-            sources=tuple(k.id for k in picked), lineage=lineage,
+            sources=tuple(k.id for k in picked), moments=tuple(sorted(moments)), lineage=lineage,
             voice=VoiceProvenance(call_id=request.call_id, persona_hash=persona.hash, role="dream",
                                   model=response.model),
             dedupe_key=f"rêve:{night}:{cycle}"))
+
+
+def _memory_moments(k: Known) -> set[int]:
+    """Le moment qu'un souvenir raconte : lui, et les messages d'où il vient (deux souvenirs du même échange n'en
+    font qu'un)."""
+    return {k.id, *k.sources}
+
+
+def _thought_moments(t: attention_c.ThoughtReading) -> set[int]:
+    """Le moment d'où vient une pensée : elle, et ce qu'elle cite — un message, un souvenir."""
+    cited = set(t.lineage.sources) if t.lineage is not None else set()
+    return {t.id, *cited, *([t.source] if t.source is not None else [])}
+
+
+def _fresh_memories(store: Any, now: int, rng: random.Random, dreamt: set[int]) -> list[Known]:
+    """De quoi rêver sans se répéter (ADR 0390) : au plus trois moments de ces derniers jours — nés, ou revécus
+    (``touched_at`` vaut au moins ``born_at``) — qu'elle n'a pas déjà rêvés ; aucun, et c'est un souvenir plus ancien."""
+    v = memory_c.KNOWLEDGE
+    lived = memory_c.select_known().where(v.c.kind == memory_c.EPISODE_MEMORY, v.c.status == memory_c.ACTIVE_STATUS,
+                                          v.c.id.not_in(sorted(dreamt))).order_by(v.c.importance.desc(), v.c.id.desc())
+    recent = lived.where(v.c.touched_at >= now - DREAM_LOOKBACK)
+    for query, pool, taken in ((recent, DREAM_POOL, DREAM_FRAGMENTS), (lived, DREAM_OLDER_POOL, 1)):
+        seen, fresh = set(dreamt), list[Known]()
+        for k in knowns(store.query_mind(query.limit(DREAM_READ)), memory_c.KNOWN_COLUMNS):
+            if not _memory_moments(k) & seen and len(fresh) < pool:
+                fresh.append(k)
+                seen |= _memory_moments(k)
+        if fresh:
+            return rng.sample(fresh, k=min(taken, len(fresh)))
+    return []
 
 
 def _fragment(text: str, felt: str) -> str:

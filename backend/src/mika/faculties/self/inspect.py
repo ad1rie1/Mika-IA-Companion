@@ -95,10 +95,10 @@ TEMPERAMENT_FR = {
     "perseverance": ("persévérance", "le budget de séances, la demi-vie de l'envie, les échecs avant blocage"),
     "chronotype": ("chronotype", "le décalage du rythme circadien (0 = lève-tôt, 1 = oiseau de nuit)"),
 }
-DREAM_FR = {c.NIGHTMARE: "cauchemar", c.PLEASANT: "doux", c.MELANCHOLIC: "mélancolique", c.ASSOCIATIVE: "étrange",
-            c.MUNDANE: "banal"}
-DREAM_TONE = {c.NIGHTMARE: "danger", c.PLEASANT: "ok", c.MELANCHOLIC: "warn", c.ASSOCIATIVE: "info",
-              c.MUNDANE: "muted"}
+DREAM_FR = {c.NIGHTMARE: "cauchemar", c.PLEASANT: "doux", c.MELANCHOLIC: "mélancolique", c.MIXED: "mêlé",
+            c.MUNDANE: "banal", c.ASSOCIATIVE: "étrange"}
+DREAM_TONE = {c.NIGHTMARE: "danger", c.PLEASANT: "ok", c.MELANCHOLIC: "warn", c.MIXED: "info",
+              c.MUNDANE: "muted", c.ASSOCIATIVE: "info"}
 #: la sorte d'une entrée de ses nuits et « souvenu au réveil » d'un rêve : la clé de leur étiquette (``journal``,
 #: ``dream`` ; ``yes``, ``no``), que lit l'onglet dessiné (``app/handmade/tabs/thoughts.py``), jamais ses mots
 JOURNAL_KIND = "journal"

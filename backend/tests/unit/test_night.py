@@ -424,6 +424,9 @@ def test_the_dream_says_its_own_kind():
     assert dream_of("Une plage, la nuit. [reve:Melancholic]")[1:] == (self_c.MELANCHOLIC, "melancholic")
     assert dream_of("Je vole.") == ("Je vole.", self_c.MUNDANE, "dreamy")
     assert dream_of("Je vole.\n[RÊVE: épique]")[:2] == ("Je vole.", self_c.MUNDANE)
+    # l'étrangeté est la forme de tout rêve, jamais ce qu'il laisse (ADR 0390)
+    assert self_c.ASSOCIATIVE not in self_c.DREAM_KINDS
+    assert dream_of("Je vole.\n[RÊVE: mixed]")[1:] == (self_c.MIXED, "confused")
     # une balise que sa voix ajoute par habitude part avec la sienne : le rêve se garde et se raconte sans
     assert dream_of("Je cours.\n[RÊVE: nightmare]\n[EMOTION: scared 0.6]")[:2] == ("Je cours.", self_c.NIGHTMARE)
 
@@ -450,6 +453,82 @@ def test_the_dreamer_sees_what_each_fragment_made_her_feel_and_names_the_kind(tm
     assert dreams and {d.data.kind for d in dreams} == {self_c.MELANCHOLIC}
     assert {d.data.emotion for d in dreams} == {"melancholic"}
     assert texts and all("RÊVE" not in t and "Pixel" in t for t in texts.values())
+
+
+def dream_prompts(llm) -> list[str]:
+    return [c.messages[-1].content for c in llm.calls if c.role == "dream"]
+
+
+def test_she_does_not_dream_the_same_moment_twice(tmp_path):
+    """ADR 0390 : sur sa vraie vie, le même samedi revenait dans cinq rêves sur sept — ses souvenirs les plus
+    importants des derniers jours, sans regarder ce qu'elle avait déjà rêvé. Deux souvenirs du même échange sont le
+    même moment."""
+
+    async def scenario(kernel):
+        await kernel.set_params("self", SelfParams(dream_chance=1.0))
+        lived = [souvenir(f"CANARI-{i} une chose vécue", importance=0.9 - i / 20) for i in range(8)]
+        await genesis(kernel, *lived)
+        first = events(kernel, memory_c.REMEMBERED.name)[0].seq
+        await genesis(kernel, memory_c.REMEMBERED.draft(
+            text=Content.of("CANARI-ENCORE la première chose, redite", level=1), importance=0.95, emotion="happy",
+            sources=(first,)))
+        await until(kernel, at_paris(2026, 9, 30, 9, 0))
+        return events(kernel, self_c.DREAMT.name)
+
+    dreams, llm = build_run(tmp_path, scenario)
+    asked = dream_prompts(llm)
+    assert len(dreams) == len(asked) >= 3, "deux nuits, deux rêves par nuit au plus : trois rêves épuisent huit moments"
+    shown = [name for text in asked for name in ("CANARI-ENCORE", *(f"CANARI-{i}" for i in range(8))) if name in text]
+    assert len(shown) == len(set(shown)) == 8, f"un moment rêvé deux fois, ou jamais : {shown}"
+    assert ("CANARI-ENCORE" in shown) != ("CANARI-0" in shown), "le même moment, raconté par deux souvenirs"
+    moments = [m for d in dreams for m in d.data.moments]
+    assert len(moments) == len(set(moments)) and all(set(d.data.sources) <= set(d.data.moments) for d in dreams)
+
+
+def test_with_nothing_new_she_dreams_of_something_older(tmp_path):
+    """Rien de neuf ces derniers jours : un souvenir plus ancien, un seul, plutôt qu'une nuit sans rêve ou le même
+    rêve encore (ADR 0058, 0390)."""
+
+    async def scenario(kernel):
+        await genesis(kernel, *(souvenir(f"CANARI-VIEUX-{i} une chose d'alors") for i in range(3)))
+        await until(kernel, at_paris(2026, 10, 3, 17, 0))  # cinq jours calmes
+        await kernel.set_params("self", SelfParams(dream_chance=1.0))
+        await genesis(kernel, souvenir("CANARI-NEUF une chose d'aujourd'hui", importance=0.3))
+        await until(kernel, at_paris(2026, 10, 4, 9, 0))
+        return events(kernel, self_c.DREAMT.name)
+
+    async def still(kernel):
+        await kernel.set_params("self", SelfParams(dream_chance=0.0))
+        return await scenario(kernel)
+
+    dreams, llm = build_run(tmp_path, still)
+    asked = dream_prompts(llm)
+    assert len(dreams) == len(asked) == 2
+    assert "CANARI-NEUF" in asked[0] and "CANARI-VIEUX" not in asked[0], "le neuf d'abord, même moins important"
+    assert "CANARI-NEUF" not in asked[1] and asked[1].count("CANARI-VIEUX") == 1
+
+
+@pytest.mark.parametrize("same", [True, False])
+def test_a_thought_born_of_the_memory_she_dreams_does_not_say_it_twice(tmp_path, same):
+    """Ce qui la travaille vient souvent du souvenir le plus fort du jour (ADR 0384) : le rêve ne les mêle pas tous les
+    deux. Contrôle : une pensée venue d'ailleurs y est."""
+
+    async def scenario(kernel):
+        await kernel.set_params("self", SelfParams(dream_chance=1.0))
+        await until(kernel, at_paris(2026, 9, 28, 22, 0))
+        await genesis(kernel, souvenir("CANARI-SOUVENIR une chose vécue"))
+        memory = events(kernel, memory_c.REMEMBERED.name)[0].seq
+        await kernel.mind.append([attention_c.THOUGHT_BORN.draft(
+            text=Content.of("CANARI-PENSEE la même chose, repensée", level=1), emotion="sad", intensity=1.0,
+            origin=attention_c.EXCHANGE, sensitivity=1, source=memory if same else None)],
+            emitter="attention", correlation="genese", origin=Origin.GENESIS)
+        await until(kernel, at_paris(2026, 9, 29, 9, 0))
+        return events(kernel, self_c.DREAMT.name)
+
+    dreams, llm = build_run(tmp_path, scenario)
+    asked = dream_prompts(llm)
+    assert dreams and "CANARI-SOUVENIR" in asked[0]
+    assert ("CANARI-PENSEE" in asked[0]) is not same
 
 
 def test_a_dream_comes_in_the_first_minute_of_her_rem_sleep(tmp_path):
@@ -484,7 +563,8 @@ def test_her_dreams_count_the_cycles_of_her_body_as_it_is_set(tmp_path):
     async def scenario(kernel):
         await kernel.set_params("body", hourly)
         await kernel.set_params("self", SelfParams(dream_chance=1.0))
-        await genesis(kernel, souvenir("Alice m'a appris à pétrir le pain", about=("user_1",)))
+        # assez de souvenirs pour deux rêves : elle ne rêve pas deux fois du même (ADR 0390)
+        await genesis(kernel, *(souvenir(f"Alice m'a appris la recette n° {i}", about=("user_1",)) for i in range(4)))
         await until(kernel, at_paris(2026, 9, 29, 3, 0))
         sleep = kernel.mind.frame().state("body").sleep
         await until(kernel, at_paris(2026, 9, 29, 9, 0))

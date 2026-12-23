@@ -261,12 +261,15 @@ class Dreamt(Payload):
     night: str  # la journée vécue avant cette nuit
     text: Content
     voice: VoiceProvenance
-    kind: str  # NIGHTMARE | PLEASANT | MELANCHOLIC | ASSOCIATIVE | MUNDANE
+    kind: str  # l'une des DREAM_KINDS
     vividness: float
     emotion: str = ""
     about: tuple[str, ...] = ()
     sensitivity: int = 1
     sources: tuple[int, ...] = ()
+    #: les moments dont il est fait : ses souvenirs, sa pensée, et les messages d'où ils viennent — elle ne les rêve
+    #: pas deux fois de suite (ADR 0390) ; vide : un rêve d'avant, dont on ne sait que les souvenirs
+    moments: tuple[int, ...] = ()
     #: devant qui ses sources (les souvenirs et les pensées rêvés) permettent de le raconter ; ``None`` : un rêve
     #: d'avant, la règle de ses personnes
     lineage: Lineage | None = None
@@ -332,10 +335,15 @@ class Reflected(Payload):
     model: str = ""
 
 
-NIGHTMARE, PLEASANT, ASSOCIATIVE, MUNDANE = "nightmare", "pleasant", "associative", "mundane"
+NIGHTMARE, PLEASANT, MUNDANE = "nightmare", "pleasant", "mundane"
 #: Un rêve triste, sans peur : ce qui pèse sans menacer.
 MELANCHOLIC = "melancholic"
-DREAM_KINDS = (NIGHTMARE, PLEASANT, MELANCHOLIC, ASSOCIATIVE, MUNDANE)
+#: Deux humeurs contraires à la fois.
+MIXED = "mixed"
+#: La sorte d'un rêve : ce qu'il lui laisse au réveil, jamais sa forme — tous sont étranges (ADR 0390).
+DREAM_KINDS = (NIGHTMARE, PLEASANT, MELANCHOLIC, MIXED, MUNDANE)
+#: Un rêve d'avant l'ADR 0390, « étrange » : la console le dit encore, plus aucun ne l'est.
+ASSOCIATIVE = "associative"
 #: ce qu'une personne fait envers elle, tel que le modèle qui lui répond le lit (``vocab.reading``, ADR 0093) ;
 #: des excuses comptent une fois par jour et par personne, quand il y a de quoi pardonner
 THANKED, COMPLIMENTED, INSULTED, APOLOGIZED = reading.THANKED, reading.COMPLIMENTED, reading.INSULTED, \

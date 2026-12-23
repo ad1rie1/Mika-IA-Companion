@@ -263,6 +263,8 @@ class ThoughtReading:
     foreign: bool = False
     #: née de ce qu'elle lisait pour quelqu'un (``ThoughtBorn.errand``)
     errand: bool = False
+    #: l'événement d'où elle vient : un message, un souvenir, une promesse (``ThoughtBorn.source``)
+    source: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

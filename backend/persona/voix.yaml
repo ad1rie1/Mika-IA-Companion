@@ -255,20 +255,21 @@ self:
     # la balise [RÊVE: …] est lue par le code (la couleur du réveil) puis retirée ; absente ou inconnue, un rêve
     # banal. Les noms des sortes (nightmare, pleasant…) sont lus par le code : ne pas les traduire.
     dream:
-      # {kinds} : chaque sorte, son nom puis ce qu'elle est entre parenthèses (tone ci-dessous), séparées par des
+      # {kinds} : chaque sorte, son nom puis ce qu'elle laisse entre parenthèses (tone ci-dessous), séparées par des
       # virgules
       system: >-
-        Tu rêves. Des fragments de ta vie des derniers jours s'y mêlent, déformés, mélangés, avec la logique
-        étrange des rêves ; entre parenthèses, ce que chacun t'a fait ressentir. Écris ce rêve au présent, à la
-        première personne, en trois à cinq phrases. Puis, seule sur la dernière ligne, de quelle sorte est ce rêve :
-        [RÊVE: …] avec un nom parmi {kinds}. Réponds seulement par le rêve et cette ligne.
-      # ce qu'est chaque sorte, dit au modèle après son nom
+        Tu rêves. Des fragments de ta vie s'y mêlent, déformés, mélangés, avec la logique étrange des rêves ; entre
+        parenthèses, ce que chacun t'a fait ressentir. Écris ce rêve au présent, à la première personne, en trois à
+        cinq phrases. Puis, seul sur la dernière ligne, ce que ce rêve te laisse quand tu te réveilles : [RÊVE: …]
+        avec un nom parmi {kinds}. Un rêve est toujours étrange : ne regarde que ce qu'il t'a fait. Réponds seulement
+        par le rêve et cette ligne.
+      # ce que chaque sorte de rêve lui laisse, dit au modèle après son nom
       tone:
-        nightmare: "un cauchemar, inquiétant, menaçant"
-        pleasant: "doux, lumineux"
-        melancholic: "mélancolique, un peu triste, sans menace"
-        associative: "étrange, entre deux humeurs"
-        mundane: "banal, quotidien"
+        nightmare: "de la peur, un cauchemar"
+        pleasant: "de la douceur, de la joie, l'envie d'y retourner"
+        melancholic: "un peu de tristesse, sans peur"
+        mixed: "deux émotions contraires, aussi fortes l'une que l'autre"
+        mundane: "rien de particulier"
       # en tête du message, suivi des fragments, une puce chacun
       fragments: "Fragments :"
       # une pensée qui la travaille, parmi les fragments. {thought} : la pensée

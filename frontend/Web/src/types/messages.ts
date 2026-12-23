@@ -74,8 +74,8 @@ export interface PendingProjectAction {
 }
 
 /**
- * Les sortes de rêve que le serveur envoie (`contracts/self_.py::DREAM_KINDS`,
- * via `app/mindport.py`) ; un test côté serveur confronte cette liste
+ * Les sortes de rêve que le serveur envoie (`contracts/self_.py::DREAM_KINDS`, et
+ * `ASSOCIATIVE` d'un rêve d'avant, via `app/mindport.py`) ; un test côté serveur confronte cette liste
  * à la sienne.
  */
 export const DREAM_TYPES = [
@@ -84,6 +84,7 @@ export const DREAM_TYPES = [
   "pleasant",
   "mundane",
   "melancholic",
+  "mixed",
 ] as const;
 export type DreamType = (typeof DREAM_TYPES)[number];
 

@@ -234,11 +234,12 @@ def test_what_only_concerns_her_friends_does_not_pay_for_every_stranger(tmp_path
 def test_a_routine_life_still_dreams_of_what_comes_back(tmp_path):
     """Deux souvenirs vieux d'une semaine ; l'un est revenu hier (renforcé). Cette nuit, elle rêve de celui qui
     est revenu — avant, seuls les souvenirs nés depuis trois jours nourrissaient les rêves : une vie routinière,
-    qui revit les mêmes choses, ne rêvait plus (C11). Celui qui n'est pas revenu reste hors du rêve."""
+    qui revit les mêmes choses, ne rêvait plus (C11). Celui qui n'est pas revenu ne vient qu'après, quand elle n'a
+    plus rien d'autre à rêver (ADR 0390)."""
     start = at_paris(2026, 9, 28, 17, 0)
 
     async def scenario(kernel, llm):
-        await kernel.set_params("self", SelfParams(dream_chance=1.0))
+        await kernel.set_params("self", SelfParams(dream_chance=0.0))  # une semaine sans rêve : rien n'est déjà rêvé
         old = await genesis(kernel, memory_c.REMEMBERED.draft(
             text=Content.of("J'ai regardé les étoiles avec Alice", level=1), about=(), sensitivity=1,
             importance=0.6, emotion="happy"))
@@ -247,6 +248,7 @@ def test_a_routine_life_still_dreams_of_what_comes_back(tmp_path):
             emotion="happy"))
         await asyncio.sleep((at_paris(2026, 10, 4, 18, 0) - start) / US)
         await genesis(kernel, memory_c.REINFORCED.draft(item=old.seqs[-1]))
+        await kernel.set_params("self", SelfParams(dream_chance=1.0))
         since = kernel.mind.clock.now()
         await asyncio.sleep((at_paris(2026, 10, 5, 9, 0) - since) / US)
         dreams = [e for e in events(kernel, self_c.DREAMT.name) if e.at > since]
@@ -254,8 +256,8 @@ def test_a_routine_life_still_dreams_of_what_comes_back(tmp_path):
 
     old, other, dreams = run(tmp_path, scenario, start=start)
     assert dreams, "elle a rêvé de ce qui est revenu"
-    sources = {s for d in dreams for s in d.data.sources}
-    assert old in sources and other not in sources
+    assert dreams[0].data.sources == (old,), "celui qui est revenu, et lui seul"
+    assert [d.data.sources for d in dreams[1:]] == [(other,)], "puis l'autre, faute de mieux : jamais deux fois le même"
 
 
 # ── La solitude, une seule fois ───────────────────────────────────────────
