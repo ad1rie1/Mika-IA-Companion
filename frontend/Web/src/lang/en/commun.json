@@ -23,6 +23,7 @@
   "{0} n'a plus de compte actif : ce partage ne se change plus. Tu peux le retirer.": "{0} no longer has an active account: this share can't be changed. You can remove it.",
   "{0} ne sont pas des adresses.": "{0} aren't addresses.",
   "{0} ni {1}": "{0} or {1}",
+  "{0} o": "{0} B",
   "{0} verra « {1} » {2}, {3}.": "{0} will see “{1}” {2}, {3}.",
   "{0} verra « {1} » dans ses Serveurs, pour s'y connecter sans jamais voir un secret{2}. Ses sessions s'enregistrent.": "{0} will see “{1}” in their Servers and can connect without ever seeing a secret{2}. Their sessions are recorded.",
   "{0} verra « {1} » dans son Coffre (Partagées avec moi), pour s'en servir : révéler, copier, le code 2FA{2}. Mika s'en sert pour elle ou lui à ton réglage.": "{0} will see “{1}” in their Vault (Shared with me) and can use it: reveal, copy, the 2FA code{2}. Mika uses it for them as you've set.",

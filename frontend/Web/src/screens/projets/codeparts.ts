@@ -164,7 +164,7 @@ export function languageOf(path: string): string {
 /** Un poids en octets, en mots : « 812 o », « 1,3 Ko », « 2,4 Mo ». */
 export function sizeWords(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "";
-  if (bytes < 1024) return `${bytes} o`;
+  if (bytes < 1024) return tr`${bytes} o`;
   const comma = (n: number): string => decimal((Math.round(n * 10) / 10).toString());
   return bytes < 1_048_576 ? tr`${comma(bytes / 1024)} Ko` : tr`${comma(bytes / 1_048_576)} Mo`;
 }

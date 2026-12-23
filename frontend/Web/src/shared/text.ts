@@ -20,7 +20,7 @@ export function thousands(n: number): string {
 /** « 212 Ko », « 1,8 Mo ». */
 export function sizeLabel(bytes: number | undefined): string {
   if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes < 0) return "";
-  if (bytes < 1024) return `${bytes} o`;
+  if (bytes < 1024) return tr`${bytes} o`;
   if (bytes < 1024 * 1024) return tr`${Math.round(bytes / 1024)} Ko`;
   return tr`${(bytes / (1024 * 1024)).toLocaleString(locale(), { maximumFractionDigits: 1 })} Mo`;
 }

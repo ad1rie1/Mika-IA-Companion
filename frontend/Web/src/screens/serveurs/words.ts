@@ -167,7 +167,7 @@ export function machineRoute(m: Pick<Machine, "routes">): string {
 /** Un poids, en base 1024 : « 812 o », « 1,3 Ko », « 41 Mo », « 1,4 Go ». */
 export function bytesWords(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "";
-  const units = ["o", tr("Ko"), tr("Mo"), tr("Go")];
+  const units = [tr("o"), tr("Ko"), tr("Mo"), tr("Go")];
   let value = bytes;
   let unit = 0;
   while (value >= 1024 && unit < units.length - 1) {
