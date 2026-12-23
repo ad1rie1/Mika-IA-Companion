@@ -55,6 +55,29 @@ def test_a_moment_said_in_words_is_found_in_time(text, expected):
                    min(at_paris(2026, 10, day, 0, 0) + hi * 3_600_000_000, now))
 
 
+@pytest.mark.parametrize(("hour", "text", "expected"), [
+    (9, "tu te souviens de ce que je t'ai dit cette nuit ?", (10, 21, 29)),  # le matin : la nuit qui vient de finir
+    (15, "cette nuit", (10, 21, 29)),
+    (2, "cette nuit", (10, 21, 26)),  # en pleine nuit : celle-ci, jusqu'à maintenant
+    (23, "cette nuit", (11, 21, 23)),
+    (1, "ce soir on a parlé de quoi ?", (10, 17, 24)),  # une heure du matin : la soirée qu'on vient de passer
+    (18, "ce soir", (11, 17, 18)),
+    (9, "on se voit ce soir ?", None),  # pas encore commencé : rien à se rappeler
+    (9, "ce soir je te raconte ce qu'on a fait hier", (10, 0, 24)),
+    (9, "ce soir on reparle de la semaine dernière", (-2, 0, 7 * 24)),  # du 28 septembre au 5 octobre
+])
+def test_this_evening_and_tonight_are_only_what_has_begun(hour, text, expected):
+    """Jamais une fenêtre à l'envers : « cette nuit », demandé le matin, est la nuit d'avant."""
+    now = at_paris(2026, 10, 11, hour, 0)  # le dimanche 11 octobre
+    got = window_of(text, now, PARIS)
+    if expected is None:
+        assert got is None
+        return
+    day, lo, hi = expected
+    midnight = at_paris(2026, 10, 11, 0, 0) + (day - 11) * DAY
+    assert got == (midnight + lo * HOUR, midnight + hi * HOUR)
+
+
 @pytest.mark.parametrize(("us", "expected"), [
     (0, "1 min"), (-HOUR, "1 min"), (MINUTE // 2, "1 min"), (12 * MINUTE, "12 min"), (119 * MINUTE, "119 min"),
     (2 * HOUR, "2 h"), (3 * HOUR + 59 * MINUTE, "3 h"), (47 * HOUR, "47 h"), (2 * DAY, "2 jours"), (9 * DAY, "9 jours"),

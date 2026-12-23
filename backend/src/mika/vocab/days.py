@@ -127,6 +127,7 @@ _WEEKDAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "diman
 #: les moments d'une journée, en heures locales [début, fin)
 _PARTS = {"matin": (5, 12), "midi": (11, 14), "apres-midi": (12, 18), "aprem": (12, 18), "soir": (17, 24),
           "nuit": (21, 29)}
+_THIS = ("ce", "cet", "cette")
 _WHEN = re.compile(r"\b(avant-hier|hier|ce|cet|cette|" + "|".join(_WEEKDAYS) + r")\b"
                    r"(?:\s+(?:dernier|derniere))?(?:\s+(matin|midi|apres-midi|aprem|soir|nuit))?")
 
@@ -198,6 +199,27 @@ def _period(text: str, now: int, tz: Any, *, named: bool) -> tuple[int, int] | N
     return _month(int(m.group(2)) if m.group(2) else today.year - (month > today.month), month, now, tz)
 
 
+def _moment(word: str, part: str | None, now: int, tz: Any) -> tuple[int, int] | None:
+    """Ce jour-là (``hier``, ``lundi``, ``ce``…), à ce moment de la journée, sans dépasser maintenant. ``None`` : il
+    n'a pas commencé (« on se voit ce soir ? », dit le matin). Avant cinq heures, la journée d'hier dure encore :
+    « ce soir », dit à une heure, est celui qu'on vient de passer ; « cette nuit » est la dernière commencée."""
+    here = local(now, tz)
+    today = here.date()
+    if word in _THIS:
+        day = today - timedelta(days=here.hour < _PARTS["matin"][0] or (part == "nuit" and here.hour < _PARTS["nuit"][0]))
+    elif word == "hier":
+        day = today - timedelta(days=1)
+    elif word == "avant-hier":
+        day = today - timedelta(days=2)
+    else:
+        back = (today.weekday() - _WEEKDAYS.index(word)) % 7 or 7  # le dernier passé, jamais aujourd'hui
+        day = today - timedelta(days=back)
+    lo, hi = _PARTS.get(part, (0, 24)) if part else (0, 24)
+    start = instant(datetime.combine(day, time(0), tzinfo=tz) + timedelta(hours=lo))
+    end = instant(datetime.combine(day, time(0), tzinfo=tz) + timedelta(hours=hi))
+    return (start, min(end, now)) if start < now else None
+
+
 def window_of(text: str, now: int, tz: Any, *, named: bool = False) -> tuple[int, int] | None:
     """Le moment passé qu'une phrase désigne, en instants [début, fin) : « lundi matin » (le dernier lundi passé),
     « hier soir », « avant-hier », « ce matin » ; ou une période (ADR 0371) : « la semaine dernière », « le mois
@@ -207,22 +229,10 @@ def window_of(text: str, now: int, tz: Any, *, named: bool = False) -> tuple[int
     folded = fold(text)
     for pattern, said in _ENGLISH:
         folded = pattern.sub(said, folded)
-    m = next((m for m in _WHEN.finditer(folded)
-              if m.group(1) not in ("ce", "cet", "cette") or m.group(2)), None)  # « ce que », « ce truc » : non
-    if m is None:
-        return _period(folded, now, tz, named=named)
-    word, part = m.group(1), m.group(2)
-    today = local(now, tz).date()
-    if word in ("ce", "cet", "cette"):
-        day = today
-    elif word == "hier":
-        day = today - timedelta(days=1)
-    elif word == "avant-hier":
-        day = today - timedelta(days=2)
-    else:
-        back = (today.weekday() - _WEEKDAYS.index(word)) % 7 or 7  # le dernier passé, jamais aujourd'hui
-        day = today - timedelta(days=back)
-    lo, hi = _PARTS.get(part, (0, 24)) if part else (0, 24)
-    start = datetime.combine(day, time(0), tzinfo=tz) + timedelta(hours=lo)
-    end = datetime.combine(day, time(0), tzinfo=tz) + timedelta(hours=hi)
-    return instant(start), min(instant(end), now)
+    for m in _WHEN.finditer(folded):
+        if m.group(1) in _THIS and not m.group(2):  # « ce que », « ce truc » : non
+            continue
+        found = _moment(m.group(1), m.group(2), now, tz)
+        if found is not None:
+            return found
+    return _period(folded, now, tz, named=named)
