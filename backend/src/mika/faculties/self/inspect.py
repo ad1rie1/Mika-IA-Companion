@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date
+from typing import Any
 
 from sqlalchemy import select
 
@@ -224,11 +225,27 @@ def _narrative(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
         ("dont", f"{souvenirs} ({worth} un changement), {defining}, {changed}, {lived} à travers quelqu'un ; "
                  "ce qu'elle sait d'elle et ce qui la passionne comptent double"),
         ("en ce moment", "réécriture attendue : une de ses sources a changé" if s.narrative_stale else "à jour"),
+        *_inner_facts(s, frame),
     ), title="Son récit d'elle-même")
-    if not s.narrative_ref:
+    refs = [r for r in (s.narrative_ref, s.inner.text_ref) if r]
+    if not refs:
         return [facts, Note("Elle ne s'est pas encore racontée.", tone="muted")]
-    text = ctx.store.content([s.narrative_ref]).get(s.narrative_ref)
-    return [facts, Prose(text if text else FORGOTTEN, title="« Je suis quelqu'un qui… »")]
+    texts = ctx.store.content(refs)
+    titles = {s.narrative_ref: "« Je suis quelqu'un qui… »", s.inner.text_ref: "Son récit intime"}
+    return [facts, *(Prose(texts.get(r) or FORGOTTEN, title=titles[r]) for r in refs)]
+
+
+def _inner_facts(s: SelfState, frame: Frame) -> tuple[tuple[str, Any], ...]:
+    """Son récit intime (ADR 0391) : quand, devant qui il lui revient, où il en est."""
+    if not s.inner.text_ref:
+        return (("son récit intime", "jamais écrit : elle n'a encore rien vécu qui ne puisse se dire à tous"),)
+    keeper = frame.get(identity_c.IDENTITY(s.inner.keeper)).name if s.inner.keeper else ""
+    state = "il se tait : une de ses sources est devenue secrète" if s.inner.masked else \
+        "réécriture attendue : une de ses sources a changé" if s.inner.stale else "à jour"
+    return (("son récit intime, écrit", When(s.inner.at)),
+            ("il lui revient", f"en privé, devant {keeper or 'sa propriétaire'}, qui sait déjà ce qu'il reprend ; "
+                               "devant les autres, celui de tous"),
+            ("où il en est", state))
 
 
 #: Sa nature, telle que la console la dit (les choix du champ de la persona).

@@ -32,6 +32,29 @@ class Journal:
 
 
 @dataclass(frozen=True, slots=True)
+class Inner:
+    """Son récit intime (ADR 0391), et où en était ce qui la fait changer quand elle l'a écrit."""
+
+    text_ref: str = ""
+    at: int = 0
+    keeper: str = ""
+    #: les personnes de ses sources, et celles à travers qui elle a vécu ce qu'il reprend
+    about: tuple[str, ...] = ()
+    lineage: Lineage | None = None
+    sources: tuple[int, ...] = ()
+    #: une de ses sources a changé : il se réécrit ; elle est devenue secrète : il se tait d'ici là (ADR 0082)
+    stale: bool = False
+    masked: bool = False
+    souvenirs: int = 0
+    self_beliefs: int = 0
+    changes: int = 0
+    revised: int = 0
+    lived: int = 0
+    knows: tuple[str, ...] = ()
+    interests: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class Dream:
     id: int
     night: str

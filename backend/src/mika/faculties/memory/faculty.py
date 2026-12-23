@@ -30,6 +30,7 @@ from mika.contracts import memory as c
 from mika.contracts import others as others_c
 from mika.contracts import rss as rss_c
 from mika.contracts import runtime as rt
+from mika.contracts import self_ as self_c
 from mika.contracts import social as social_c
 from mika.faculties.memory.params import MemoryParams, params
 from mika.kernel.builtin import SUBJECT_FORGOTTEN
@@ -53,6 +54,8 @@ PROMISE_SUBJECT = "promise:"
 HARD_KEPT = 64
 #: au plus tant de choses apprises d'un tiers gardées à la fois (``hearsay``, ADR 0362)
 HEARSAY_KEPT = 64
+#: au plus tant de retours sur elle-même en attente d'être notés (ADR 0391)
+RECONSIDERED_KEPT = 8
 
 
 def promise_of(subject: str | None) -> int | None:
@@ -68,6 +71,20 @@ class Keeping:
 
     attempts: int = 0
     retry_at: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class Reconsideration:
+    """Ce qu'elle pensait d'elle (``item``), revu à la lumière de ce qu'elle a vécu (``self_c.Reconsidered``)."""
+
+    seq: int
+    item: int
+    text_ref: str
+    because: tuple[int, ...] = ()
+    refines: bool = False
+    sensitivity: int = 0
+    secret: bool = False
+    told_by: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,6 +124,8 @@ class MemoryState:
     hearsay: FrozenDict[int, tuple[int, tuple[str, ...], tuple[str, ...]]] = field(default_factory=FrozenDict)
     #: les pensées restées fortes à la dernière digestion, dont le souvenir n'est pas encore renforcé (ADR 0388)
     reflections: tuple[int, ...] = ()
+    #: ce qu'elle a revu d'elle-même et que sa mémoire n'a pas encore noté (``self.reconsidered``, ADR 0391)
+    reconsidered: tuple[Reconsideration, ...] = ()
     #: ses mensonges pas encore retenus (le ``seq`` de l'énoncé) : chacun devient un souvenir (``memory.lies``)
     lies: tuple[int, ...] = ()
     sorted_night: str = ""
@@ -145,8 +164,9 @@ class MemoryState:
 #: v18 : les messages reçus ailleurs qui attendent d'être relus (``relayed``, ADR 0120).
 #: v20 : ce qu'un tiers lui a appris de dur sur quelqu'un (``hearsay``, ADR 0362).
 #: v21 : quand un moment a été noté (``LifeEvent.noted_at``, ADR 0364).
+#: v24 : ce qu'elle a revu d'elle-même, à noter (``reconsidered``, ADR 0391).
 #: ``night_merge_similarity``, ``night_max_merges`` : la nuit ne fond plus un souvenir dans un autre (ADR 0386)
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=23,
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=24,
                  retired_params=("night_merge_similarity", "night_max_merges"))
 MEMORY.declare(*c.ALL)
 
@@ -540,6 +560,23 @@ def _rethought(s: MemoryState, e, cx) -> MemoryState:
     if not e.data.thoughts:
         return s
     return replace(s, reflections=tuple(t for t in s.reflections if t not in e.data.thoughts))
+
+
+@MEMORY.reducer(self_c.RECONSIDERED)
+def _reconsidered(s: MemoryState, e, cx) -> MemoryState:
+    """Elle est revenue sur ce qu'elle pensait d'elle : sa mémoire doit le noter (``memory.reconsider``)."""
+    d = e.data
+    if not d.text.ref:
+        return s
+    new = Reconsideration(e.seq, d.item, d.text.ref, d.because, d.refines, d.sensitivity, d.secret, d.told_by)
+    return replace(s, reconsidered=(*s.reconsidered, new)[-RECONSIDERED_KEPT:])
+
+
+@MEMORY.reducer(c.BELIEVED)
+def _reconsideration_noted(s: MemoryState, e, cx) -> MemoryState:
+    if e.data.reconsiders is None:
+        return s
+    return replace(s, reconsidered=tuple(r for r in s.reconsidered if r.seq != e.data.reconsiders))
 
 
 @MEMORY.reducer(c.NIGHT_SORTED)

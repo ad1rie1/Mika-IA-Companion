@@ -20,7 +20,7 @@ from mika.contracts import memory as memory_c
 from mika.contracts import projects as projects_c
 from mika.contracts import self_ as c
 from mika.faculties.self.faculty import SELF, SelfState
-from mika.faculties.self.lines import KNOWN_LINES, passion_lines
+from mika.faculties.self.lines import KNOWN_LINES, change_lineage, passion_lines
 from mika.faculties.self.params import SelfParams, params
 from mika.faculties.self.records import Mark
 from mika.kernel.clock import DAY
@@ -28,7 +28,7 @@ from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
 from mika.kernel.prompt import SectionBody
 from mika.vocab.episodes import CONVERSATIONAL
-from mika.vocab.lineage import Lineage, admits, requirement
+from mika.vocab.lineage import admits
 from mika.vocab.phrasebook import phrase
 
 #: ses marques gardées : au plus tant, et pas plus vieilles que tant de jours
@@ -169,9 +169,8 @@ async def _changes(s: SelfState, frame: Frame, ports: Mapping[str, Any]) -> list
                             .where(v.c.changed_at >= frame.now - p.change_shown_us)
                             .order_by(v.c.changed_at.desc(), v.c.item.desc(), v.c.was.desc()).limit(8))
     out: list[Change] = []
-    for was, was_text, item, text, _kind, sensitivity, secret, at in rows:
-        lineage = Lineage(requirements=(requirement(was, (), int(sensitivity), secret=bool(secret)),
-                                        requirement(item, (), int(sensitivity), secret=bool(secret))))
+    for was, was_text, item, text, _kind, sensitivity, secret, at, was_told_by, told_by in rows:
+        lineage = change_lineage(was, item, sensitivity, secret, was_told_by, told_by)
         if was_text and text and admits(lineage, person, aud, resolve=resolve, presumed=presumed).ok:
             out.append(Change(int(was), str(was_text), int(item), str(text), int(at), int(sensitivity)))
     return out[:CHANGES_SHOWN]

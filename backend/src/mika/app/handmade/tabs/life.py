@@ -407,13 +407,13 @@ def soi(got: Got) -> Markup | None:
     look = Look.of(got.ui, DAY)
     s = tiles(stats)
     story = got.fields("Son récit")
-    prose = next((b for b in got.walk() if b.get("t") == "prose"), None)
+    proses = [b for b in got.walk() if b.get("t") == "prose"]
     knocks = anchored(got.table("Les derniers coups"), "soi-estime")
     return got.draw("handmade/vie/soi.html", band=stats["items"],
                     doubt=next((n["text"] for n in got.notes() if n.get("tone") == "warn"), ""),
                     scale=_scale(s, look), chart=got.chart("L'estime"), t_knocks=knocks,
                     knocks=[_knock(x) for x in got.lines("Les derniers coups")], rules=rules.get("pairs", []),
-                    story=(story or {}).get("pairs", []), prose=prose,
+                    story=(story or {}).get("pairs", []), proses=proses,
                     untold=next((n["text"] for n in got.notes() if n.get("tone") == "muted"), ""),
                     persona=_persona(persona),
                     character=(got.fields("Quand on la blesse") or {}).get("pairs", []),

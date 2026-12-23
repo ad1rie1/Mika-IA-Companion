@@ -466,7 +466,7 @@ def drafts_of(rel: Relecture, frame: Frame, state: MemoryState, store: Any, p: M
             importance=c.DEFINING_IMPORTANCE, confidence=x.born_confidence(0.9, c.OBSERVED, "opinion"), origin=c.OBSERVED,
             sources=tuple(by_n[n].seq for n in a.lectures if n in by_n)
             or tuple(read_item.seq for read_item in read_items),
-            call_id=call_id, about_self=True, durable=True,
+            call_id=call_id, about_self=True, durable=True, from_reading=True,
             knowledge_kind="opinion", replaces=target))
     joined: list[tuple[int, int]] = []
     supersedes: list[tuple[int, int]] = []

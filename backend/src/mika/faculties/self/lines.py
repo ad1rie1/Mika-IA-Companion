@@ -5,9 +5,12 @@ disent pareil, et l'ordre de leurs sections ne dépend pas de qui importe ce mod
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from typing import Any
 
 from mika.contracts import self_ as c
 from mika.vocab.interests import ASLEEP, PERSONA, VIVID, InterestView, subject_of
+from mika.vocab.knowledge import keys
+from mika.vocab.lineage import Lineage, requirement
 from mika.vocab.phrasebook import phrase
 
 #: ce qu'elle sait d'elle, dit en mots (des tendances, jamais une obligation ni un nombre)
@@ -34,3 +37,11 @@ def passion_lines(views: Sequence[InterestView], labels: Mapping[str, str]) -> l
         :PASSIONS_SHOWN]
     lines = [phrase("self.knows.passion", subjects=", ".join(vivid))] if vivid else []
     return lines + ([phrase("self.knows.asleep", subjects=", ".join(asleep))] if asleep else [])
+
+
+def change_lineage(was: int, item: int, sensitivity: int, secret: Any, was_told_by: Any, told_by: Any) -> Lineage:
+    """Ce qu'exige un changement d'avis sur elle pour se dire, l'avant comme le maintenant — chacun, de qui sait déjà
+    ce qui l'a fait naître (ADR 0391)."""
+    return Lineage(sources=(int(was), int(item)), requirements=(
+        requirement(int(was), (), int(sensitivity), secret=bool(secret), told_by=keys(was_told_by)),
+        requirement(int(item), (), int(sensitivity), secret=bool(secret), told_by=keys(told_by))))

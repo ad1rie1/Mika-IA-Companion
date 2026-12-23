@@ -4,11 +4,12 @@ qu'elle sait d'elle maintenant (ADR 0090) : ses goûts et ses avis qui la défin
 la passionne, ses tendances (tenir parole, mener au bout, voir venir), et ce qu'elle a vécu à travers les autres —
 en bref, sans dire qui, seulement ce que la personne est pour elle. De ce qui ne peut pas se raconter, seulement ce
 que ça lui a fait. Il est montré à tout le monde : jamais un prénom (ADR 0053, 0078). Il suit ses sources : l'une
-devenue secrète, il se tait ; remplacée, contestée, ou une personne oubliée, il se réécrit (ADR 0082)."""
+devenue secrète, il se tait ; remplacée, contestée, ou une personne oubliée, il se réécrit (ADR 0082). Devant qui sait
+déjà ce qu'elle a vécu avec lui, son récit intime (``inner``, ADR 0391) prend sa place dans son prompt."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -18,8 +19,9 @@ from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import self_ as c
 from mika.contracts import social as social_c
+from mika.faculties.self.company import already_knows, listener
 from mika.faculties.self.faculty import SELF, SelfState
-from mika.faculties.self.lines import KNOWN_LINES, passion_lines
+from mika.faculties.self.lines import KNOWN_LINES, change_lineage, passion_lines
 from mika.faculties.self.params import SelfParams, params
 from mika.faculties.self.persona import persona_for
 from mika.kernel.builtin import SUBJECT_FORGOTTEN
@@ -32,7 +34,7 @@ from mika.ports.llm import LLMRequest, Message
 from mika.vocab import affect as A
 from mika.vocab.episodes import CONVERSATIONAL
 from mika.vocab.knowledge import Known, knowns
-from mika.vocab.lineage import Lineage, admits, requirement, without_whom
+from mika.vocab.lineage import Lineage, admits, subjects, without_whom
 from mika.vocab.people import mentions
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import PUBLIC_FLOOR, Sensitivity
@@ -51,7 +53,10 @@ def _said_of_herself(s: SelfState, e, cx) -> SelfState:
     d = e.data
     if not d.about_self:
         return s
-    return replace(s, self_beliefs=s.self_beliefs + (1 if d.durable else 0),
+    revised = getattr(d, "reconsiders", None) is not None
+    # un avis sur une nouvelle ne la change pas (ADR 0391) ; ce qu'elle a revu d'elle est un changement, pas un goût neuf
+    defines = d.durable and not getattr(d, "from_reading", False) and not revised
+    return replace(s, self_beliefs=s.self_beliefs + (1 if defines else 0), revised=s.revised + (1 if revised else 0),
                    changes=s.changes + (1 if d.replaces is not None else 0))
 
 
@@ -108,8 +113,14 @@ SALIENCE_EMOTION = 0.3
 FELT_SHOWN = 4
 #: les souvenirs relus, au plus (on garde les plus marquants)
 NARRATIVE_ROWS = 400
-#: ses notes sur elle qui la définissent, ses changements d'avis, ce qu'elle a vécu à travers les autres : au plus
-BELIEFS_SHOWN, CHANGES_SHOWN, LIVED_SHOWN = 8, 3, 4
+#: ses notes sur elle qui la définissent, ses changements d'avis, ce qu'elle a vécu à travers les autres, ses avis sur
+#: ce qu'elle a lu : au plus
+BELIEFS_SHOWN, CHANGES_SHOWN, LIVED_SHOWN, OPINIONS_SHOWN = 8, 3, 4, 3
+#: ses notes parmi lesquelles choisir
+NOTES_ROWS = 40
+#: ce qui l'a marquée pour de bon : à partir de cette importance, un souvenir plus ancien que la période relue y reste,
+#: et au plus tant (ADR 0391)
+LANDMARK_FROM, LANDMARKS = 0.8, 12
 #: ce que le récit peut dire en bref d'un moment vécu à travers quelqu'un, sans dire qui (ADR 0087)
 LIVED_CEILING = int(Sensitivity.PERSONAL)
 
@@ -135,7 +146,16 @@ def material(rows: list[Known], frame: Frame, shown: int) -> tuple[list[Known], 
             told.append(k)
         elif not admits(k.lineage, None, PUBLIC_FLOOR, resolve=resolve, presumed=presumed).ok:
             closed.append(k)
-    told = sorted(told, key=lambda k: -salience(k.importance, k.emotion))[:shown]
+    return strongest(told, shown), felt_lines(closed, frame)
+
+
+def strongest(rows: Iterable[Known], shown: int) -> list[Known]:
+    """Les plus marquants d'abord."""
+    return sorted(rows, key=lambda k: -salience(k.importance, k.emotion))[:shown]
+
+
+def felt_lines(closed: Iterable[Known], frame: Frame) -> list[str]:
+    """Ce qui l'a marquée sans pouvoir se raconter : ce que ça lui a fait, jamais qui, ni quoi."""
     groups: dict[tuple[str, bool], list[float]] = {}
     for k in closed:
         e = A.emotion_of(k.emotion)
@@ -152,7 +172,7 @@ def material(rows: list[Known], frame: Frame, shown: int) -> tuple[list[Known], 
         line = phrase("self.narrative.felt_often", feeling=A.FR[e], whom=whom) if len(values) > 1 else \
             phrase("self.narrative.felt_once", feeling=A.FR[e], whom=whom)
         felt.append(f"- {line}")
-    return told, [f for f in felt if f]
+    return felt
 
 
 @dataclass
@@ -162,6 +182,7 @@ class Material:
     told: list[Known] = field(default_factory=list)
     felt: list[str] = field(default_factory=list)
     beliefs: list[str] = field(default_factory=list)
+    opinions: list[str] = field(default_factory=list)
     changes: list[tuple[str, str]] = field(default_factory=list)
     lived: list[tuple[str, str]] = field(default_factory=list)
     knows: list[str] = field(default_factory=list)
@@ -182,68 +203,122 @@ def whom(frame: Frame, persons: tuple[str, ...]) -> tuple[int, str]:
     return 3, phrase("self.narrative.who.someone")
 
 
-def gather(frame: Frame, store: Any, s: SelfState, p: SelfParams, *, floor: Audience = PUBLIC_FLOOR) -> Material:
-    """La matière de son récit, devant ``floor`` (tout le monde) : rien qu'une audience quelconque ne pourrait
-    entendre, rien qui la nomme ni nomme quelqu'un."""
-    since = frame.now - p.narrative_lookback_us
-    v, lv = memory_c.KNOWLEDGE, memory_c.LIVED
-    rows = knowns(store.query_mind(
-        memory_c.select_known().where(v.c.kind == memory_c.EPISODE_MEMORY, v.c.status == memory_c.ACTIVE_STATUS, v.c.born_at >= since)
-        .order_by(v.c.id.desc()).limit(NARRATIVE_ROWS)), memory_c.KNOWN_COLUMNS)
-    lived_rows = store.query_mind(memory_c.select_known(lv).add_columns(lv.c.gist)
-                                  .where(lv.c.born_at >= since).order_by(lv.c.id.desc()).limit(NARRATIVE_ROWS))
-    lived_ids = {int(r[0]) for r in lived_rows}
-    told, felt = material([k for k in rows if k.id not in lived_ids], frame, p.narrative_max_souvenirs)
-    out = Material(told=told, felt=felt)
-    resolve, presumed = identity_c.resolvers(frame.get)
-    # départagés par l'élément : la même liste sur les deux moteurs
-    for k in knowns(store.query_mind(
-            memory_c.select_known().where(v.c.kind == memory_c.BELIEF, v.c.status == memory_c.ACTIVE_STATUS, v.c.about_self >= 2)
-            .order_by(v.c.touched_at.desc(), v.c.id.desc()).limit(40)), memory_c.KNOWN_COLUMNS):
-        if len(out.beliefs) < BELIEFS_SHOWN and not k.secret and k.origin != memory_c.LIED \
-                and admits(k.lineage, None, floor, resolve=resolve, presumed=presumed).ok:
-            out.beliefs.append(k.text)
-    c_ = memory_c.SELF_CHANGES
-    changed = store.query_mind(
-        select(c_.c.was, c_.c.was_text, c_.c.item, c_.c.text, c_.c.sensitivity, c_.c.secret)
-        .where(c_.c.changed_at > s.narrated_at)
-        .order_by(c_.c.changed_at.desc(), c_.c.item.desc(), c_.c.was.desc()).limit(CHANGES_SHOWN))
-    for was, was_text, item, text, sensitivity, secret in changed:
-        both = Lineage(requirements=(requirement(was, (), int(sensitivity), secret=bool(secret)),
-                                     requirement(item, (), int(sensitivity), secret=bool(secret))))
-        if was_text and text and admits(both, None, floor).ok:
-            out.changes.append((str(was_text), str(text)))
-    lived: list[tuple[int, str, str, tuple[str, ...]]] = []
-    for row in lived_rows:
-        (k,) = knowns([row[:-1]], memory_c.KNOWN_COLUMNS)
-        gist = str(row[-1] or "")
-        if gist and without_whom(k.lineage, LIVED_CEILING):
-            rank, word = whom(frame, k.about)
-            lived.append((rank, gist, word, k.about))
-    lived = sorted(lived, key=lambda r: r[0])[:LIVED_SHOWN]
-    out.lived = [(gist, word) for _rank, gist, word, _about in lived]
-    out.about = tuple(sorted({a for *_x, about in lived for a in about}))
-    out.knows = [KNOWN_LINES[k]() for k in frame.get(c.KNOWS) if k in KNOWN_LINES]
-    views = frame.get(c.INTERESTS)
-    refs = {i.key: i.label_ref for i in views if not i.line and i.label_ref}
-    texts = store.content(list(refs.values())) if refs else {}
-    out.passions = passion_lines(views, {k: texts[r] for k, r in refs.items() if texts.get(r)})
+def remembered(store: Any, now: int, p: SelfParams) -> tuple[list[Known], list[tuple[Known, str]]]:
+    """Ses souvenirs de la période relue et, d'avant elle, ceux qui l'ont marquée pour de bon ; puis, à part, ceux
+    qu'elle a vécus à travers quelqu'un, avec leur « en bref »."""
+    since = now - p.narrative_lookback_us
+
+    def rows(view: Any, *more: Any) -> list[Any]:
+        base = memory_c.select_known(view).where(view.c.kind == memory_c.EPISODE_MEMORY,
+                                                 view.c.status == memory_c.ACTIVE_STATUS).add_columns(*more)
+        # départagés par l'élément : la même liste sur les deux moteurs
+        return [*store.query_mind(base.where(view.c.born_at >= since).order_by(view.c.id.desc()).limit(NARRATIVE_ROWS)),
+                *store.query_mind(base.where(view.c.born_at < since, view.c.importance >= LANDMARK_FROM)
+                                  .order_by(view.c.importance.desc(), view.c.id.desc()).limit(LANDMARKS))]
+
+    lived = [(knowns([row[:-1]], memory_c.KNOWN_COLUMNS)[0], str(row[-1] or ""))
+             for row in rows(memory_c.LIVED, memory_c.LIVED.c.gist)]
+    through = {k.id for k, _gist in lived}
+    known = knowns(rows(memory_c.KNOWLEDGE), memory_c.KNOWN_COLUMNS)
+    return [k for k in known if k.id not in through], lived
+
+
+def notes(store: Any, sort: int) -> list[Known]:
+    """Ses notes sur elle : ce qui la définit (``DEFINES``), de ce qui pèse le plus — redit, ça pèse davantage — au plus
+    léger ; ou ses avis sur ce qu'elle a lu (``FROM_READING``), les derniers d'abord. Jamais ce qu'elle a dit en
+    mentant."""
+    v = memory_c.KNOWLEDGE
+    order = (v.c.importance.desc(), v.c.touched_at.desc()) if sort == memory_c.DEFINES else (v.c.touched_at.desc(),)
+    return [k for k in knowns(store.query_mind(
+        memory_c.select_known().where(v.c.kind == memory_c.BELIEF, v.c.status == memory_c.ACTIVE_STATUS,
+                                      v.c.about_self == sort)
+        .order_by(*order, v.c.id.desc()).limit(NOTES_ROWS)), memory_c.KNOWN_COLUMNS) if k.origin != memory_c.LIED]
+
+
+def changes_of_mind(store: Any, since: int) -> list[tuple[str, str, Lineage]]:
+    """Ce sur quoi elle a changé d'avis depuis : avant, maintenant, et ce qu'exigent l'un et l'autre pour se dire."""
+    v = memory_c.SELF_CHANGES
+    out = []
+    for was, was_text, item, text, sensitivity, secret, was_told_by, told_by in store.query_mind(
+            select(v.c.was, v.c.was_text, v.c.item, v.c.text, v.c.sensitivity, v.c.secret, v.c.was_told_by, v.c.told_by)
+            .where(v.c.changed_at > since).order_by(v.c.changed_at.desc(), v.c.item.desc(), v.c.was.desc())
+            .limit(CHANGES_SHOWN)):
+        if was_text and text:
+            out.append((str(was_text), str(text), change_lineage(was, item, sensitivity, secret, was_told_by,
+                                                                        told_by)))
     return out
 
 
-def changes_since(s: SelfState, frame: Frame, p: SelfParams) -> float:
+def lived_through(frame: Frame, lived: Iterable[tuple[Known, str]]) -> tuple[list[tuple[str, str]], tuple[str, ...]]:
+    """Ce qu'elle a vécu à travers les autres, en bref et sans dire qui ; et de qui ça vient (l'oubli l'atteint)."""
+    found = []
+    for k, gist in lived:
+        if gist and without_whom(k.lineage, LIVED_CEILING):
+            rank, word = whom(frame, k.about)
+            found.append((rank, gist, word, k.about))
+    found = sorted(found, key=lambda r: r[0])[:LIVED_SHOWN]
+    return [(gist, word) for _rank, gist, word, _about in found], \
+        tuple(sorted({a for *_x, about in found for a in about}))
+
+
+def what_she_knows(frame: Frame, store: Any) -> tuple[list[str], list[str]]:
+    """Ce qui la passionne, ce qu'elle sait d'elle : en mots."""
+    views = frame.get(c.INTERESTS)
+    refs = {i.key: i.label_ref for i in views if not i.line and i.label_ref}
+    texts = store.content(list(refs.values())) if refs else {}
+    return passion_lines(views, {k: texts[r] for k, r in refs.items() if texts.get(r)}), \
+        [KNOWN_LINES[k]() for k in frame.get(c.KNOWS) if k in KNOWN_LINES]
+
+
+def gather(frame: Frame, store: Any, s: SelfState, p: SelfParams, *, floor: Audience = PUBLIC_FLOOR) -> Material:
+    """La matière de son récit, devant ``floor`` (tout le monde) : rien qu'une audience quelconque ne pourrait
+    entendre, rien qui la nomme ni nomme quelqu'un."""
+    rows, lived = remembered(store, frame.now, p)
+    told, felt = material(rows, frame, p.narrative_max_souvenirs)
+    resolve, presumed = identity_c.resolvers(frame.get)
+
+    def sayable(lineage: Lineage) -> bool:
+        return admits(lineage, None, floor, resolve=resolve, presumed=presumed).ok
+
+    def said(sort: int, shown: int) -> list[str]:
+        return [k.text for k in notes(store, sort) if not k.secret and sayable(k.lineage)][:shown]
+
+    through, about = lived_through(frame, lived)
+    passions, knows = what_she_knows(frame, store)
+    return Material(told=told, felt=felt, beliefs=said(memory_c.DEFINES, BELIEFS_SHOWN),
+                    opinions=said(memory_c.FROM_READING, OPINIONS_SHOWN),
+                    changes=[(was, now) for was, now, lineage in changes_of_mind(store, s.narrated_at)
+                             if sayable(lineage)],
+                    lived=through, about=about, passions=passions, knows=knows)
+
+
+@dataclass(frozen=True, slots=True)
+class Since:
+    """Où en était ce qui la fait changer, à son dernier récit — celui de tous, ou l'intime."""
+
+    at: int
+    souvenirs: int
+    self_beliefs: int
+    changes: int
+    lived: int
+    knows: tuple[str, ...]
+    interests: tuple[tuple[str, str], ...]
+
+
+def changes_since(s: SelfState, frame: Frame, p: SelfParams, since: Since | None = None) -> float:
     """Ce qui a changé depuis son dernier récit (ADR 0090) : ses souvenirs (tant valent un), ce qu'elle a dit d'elle
     qui la définit, ses changements d'avis, ce qu'elle a vécu à travers les autres — et, comptant double, ce qu'elle
-    sait d'elle et ce qui la passionne."""
-    lived = ((s.souvenirs - s.narrated_souvenirs) / max(1, p.narrative_min_souvenirs)
-             + (s.self_beliefs - s.narrated_self_beliefs) + (s.changes - s.narrated_changes)
-             + (s.lived - s.narrated_lived))
-    if not s.narrated_at:
+    sait d'elle et ce qui la passionne. ``since`` : son récit intime, sinon celui de tous."""
+    o = since or Since(s.narrated_at, s.narrated_souvenirs, s.narrated_self_beliefs, s.narrated_changes,
+                       s.narrated_lived, s.narrated_knows, s.narrated_interests)
+    lived = ((s.souvenirs - o.souvenirs) / max(1, p.narrative_min_souvenirs) + (s.self_beliefs - o.self_beliefs)
+             + (s.changes - o.changes) + (s.lived - o.lived))
+    if not o.at:
         return lived  # son premier récit attend qu'elle ait vécu quelque chose : sa persona seule ne se raconte pas
     knows = set(frame.get(c.KNOWS))
     interests = {(i.key, i.level) for i in frame.get(c.INTERESTS)}
-    moved = {key for key, _level in interests ^ set(s.narrated_interests)}
-    return lived + 2 * len(knows ^ set(s.narrated_knows)) + 2 * len(moved)
+    moved = {key for key, _level in interests ^ set(o.interests)}
+    return lived + 2 * len(knows ^ set(o.knows)) + 2 * len(moved)
 
 
 def known_names(frame: Frame) -> list[str]:
@@ -255,23 +330,37 @@ def prompt_of(m: Material, previous: str | None) -> str:
     lines = [phrase("self.narrative.previous", previous=previous), ""] if previous else []
     if m.beliefs:
         lines += [phrase("self.narrative.beliefs"), *(f"- {b}" for b in m.beliefs), ""]
-    if m.changes:
-        lines += [phrase("self.narrative.changes"),
-                  *(f"- {phrase('self.narrative.change', was=was, now=now)}" for was, now in m.changes), ""]
-    if m.passions or m.knows:
-        lines += [phrase("self.narrative.knows"), *(f"- {x}" for x in (*m.passions, *m.knows)), ""]
-    if m.lived:
-        lines += [phrase("self.narrative.lived_through"),
-                  *(f"- {phrase('self.narrative.lived_one', gist=gist, whom=word)}" for gist, word in m.lived), ""]
-    if m.felt:
-        lines += [phrase("self.narrative.felt"), *m.felt, ""]
+    lines += around(changes=m.changes, passions=m.passions, knows=m.knows, lived=m.lived, felt=m.felt,
+                    opinions=m.opinions)
     lines += [phrase("self.narrative.lived")] + [f"- {k.text}" for k in m.told]
     return "\n".join(lines)
 
 
-@SELF.process("self.narrate", wake_on=[memory_c.REMEMBERED, memory_c.BELIEVED, memory_c.ATTESTED, c.INTEREST_BORN,
-                                       c.REFLECTED, memory_c.PROMISE_RESOLVED, memory_c.RESOLVED],
-              catch_up=CatchUp.ONCE, max_quantum_s=6 * 3600)
+def around(*, changes: Sequence[tuple[str, str]], passions: Sequence[str], knows: Sequence[str],
+           lived: Sequence[tuple[str, str]], felt: Sequence[str], opinions: Sequence[str]) -> list[str]:
+    """Ce que ses deux récits lisent pareil, un bloc par sorte."""
+    lines: list[str] = []
+    if changes:
+        lines += [phrase("self.narrative.changes"),
+                  *(f"- {phrase('self.narrative.change', was=was, now=now)}" for was, now in changes), ""]
+    if passions or knows:
+        lines += [phrase("self.narrative.knows"), *(f"- {x}" for x in (*passions, *knows)), ""]
+    if lived:
+        lines += [phrase("self.narrative.lived_through"),
+                  *(f"- {phrase('self.narrative.lived_one', gist=gist, whom=word)}" for gist, word in lived), ""]
+    if felt:
+        lines += [phrase("self.narrative.felt"), *felt, ""]
+    if opinions:
+        lines += [phrase("self.narrative.opinions"), *(f"- {o}" for o in opinions), ""]
+    return lines
+
+
+#: ce qui peut la faire changer assez pour qu'elle se raconte de nouveau
+STIRRING = (memory_c.REMEMBERED, memory_c.BELIEVED, memory_c.ATTESTED, c.INTEREST_BORN, c.REFLECTED,
+            memory_c.PROMISE_RESOLVED, memory_c.RESOLVED)
+
+
+@SELF.process("self.narrate", wake_on=[*STIRRING], catch_up=CatchUp.ONCE, max_quantum_s=6 * 3600)
 class Narrate:
     def __init__(self) -> None:
         self.retry_at = 0
@@ -325,12 +414,22 @@ class Narrate:
                                   model=response.model)))
 
 
-@SELF.enricher("narrative", episodes=CONVERSATIONAL, deadline_ms=300)
+def story_ref(s: SelfState, person: str | None, aud: Audience | None, frame: Frame) -> str:
+    """Lequel de ses deux récits elle a en tête devant cette personne : l'intime, en privé, à qui sait déjà tout ce
+    qu'il reprend (ADR 0391) ; sinon celui de tous. ``""`` : aucun (un de ses souvenirs est devenu secret : il se tait
+    jusqu'à sa réécriture)."""
+    inner = s.inner
+    if inner.text_ref and not inner.masked and inner.lineage is not None \
+            and already_knows(inner.lineage, subjects(inner.lineage), person, aud, frame):
+        return inner.text_ref
+    return "" if s.narrative_masked else s.narrative_ref
+
+
+@SELF.enricher("narrative", episodes=CONVERSATIONAL, deadline_ms=300, reads=[identity_c.PERSON, identity_c.PRESUMED])
 async def _narrative_text(s: SelfState, frame: Frame, ports: Mapping[str, Any]) -> str | None:
     store = ports.get("store")
-    if store is None or not s.narrative_ref or s.narrative_masked:
-        return None  # un de ses souvenirs est devenu secret : il se tait jusqu'à sa réécriture
-    return store.content([s.narrative_ref]).get(s.narrative_ref)
+    ref = story_ref(s, listener(frame), frame.audience, frame) if store is not None else ""
+    return store.content([ref]).get(ref) if ref else None
 
 
 @SELF.section("narrative", zone=Zone.STABLE, episodes=CONVERSATIONAL, trim_rank=85,

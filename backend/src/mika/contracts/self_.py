@@ -233,6 +233,54 @@ class Narrated(Payload):
     interests: tuple[tuple[str, str], ...] = ()
 
 
+class InnerNarrated(Payload):
+    """Son récit intime (ADR 0391) : qui elle devient, écrit à partir de tout ce qu'elle a vécu avec la personne qui
+    compte le plus pour elle — et, de ce qu'elle a vécu avec d'autres, seulement ce que ça lui a fait. Il ne se redit
+    qu'à qui sait déjà tout ce qu'il reprend (``lineage``)."""
+
+    text: Content
+    voice: VoiceProvenance
+    #: à qui il peut se dire : cette personne sait déjà tout ce qu'il reprend
+    keeper: str = ""
+    souvenirs: int = 0  # combien de souvenirs elle avait en l'écrivant
+    #: les personnes de ses sources et celles à travers qui elle a vécu quelque chose : l'oubli l'atteint
+    about: tuple[str, ...] = ()
+    lineage: Lineage = Field(default_factory=Lineage)
+    #: les souvenirs dont il est fait : l'un remplacé ou démenti, il se réécrit (ADR 0082)
+    sources: tuple[int, ...] = ()
+    #: ses notes sur elle qu'elle a relues en l'écrivant : sans ``self.reconsidered`` à côté, rien n'y a changé
+    reviewed: tuple[int, ...] = ()
+    knows: tuple[str, ...] = ()
+    interests: tuple[tuple[str, str], ...] = ()
+
+    @model_validator(mode="after")
+    def _inherited_subjects(self):
+        about = tuple(sorted({*self.about, *subjects(self.lineage)}))
+        if about != self.about:
+            object.__setattr__(self, "about", about)
+        return self
+
+
+class Reconsidered(Payload):
+    """Elle revient sur ce qu'elle pensait d'elle, à cause de ce qu'elle a vécu (ADR 0391). Sa mémoire en fait une
+    note qui remplace l'ancienne (``memory.believed``, ``reconsiders``)."""
+
+    item: int
+    #: ce qu'elle en pense maintenant, sans nommer personne
+    text: Content
+    voice: VoiceProvenance
+    #: les souvenirs qui l'ont fait changer
+    because: tuple[int, ...] = ()
+    #: l'ancienne note reste vraie : celle-ci la précise
+    refines: bool = False
+    sensitivity: int = 0
+    secret: bool = False
+    #: qui sait déjà ce qui l'a fait changer (personne : ça peut se dire à tous)
+    told_by: tuple[str, ...] = ()
+    #: les personnes de ces souvenirs : l'oubli l'atteint
+    about: tuple[str, ...] = ()
+
+
 class Journaled(Payload):
     day: str  # AAAA-MM-JJ : la journée vécue
     text: Content
@@ -360,6 +408,10 @@ DREAMT = event_type("self.dreamt", OWNER, Dreamt, public=True, content=("text",)
                     authored=True)
 NARRATED = event_type("self.narrated", OWNER, Narrated, public=True, content=("text",), subjects=("about",),
                       authored=True)
+INNER_NARRATED = event_type("self.inner_narrated", OWNER, InnerNarrated, public=True, content=("text",),
+                            subjects=("about",), authored=True)
+RECONSIDERED = event_type("self.reconsidered", OWNER, Reconsidered, public=True, content=("text",),
+                          subjects=("about", "told_by"), authored=True)
 WOKE_WITH = event_type("self.woke_with", OWNER, WokeWith, public=True)
 TOUCHED = event_type("self.touched", OWNER, Touched, public=True, subjects=("person",))
 INTEREST_BORN = event_type("self.interest_born", OWNER, InterestBorn, public=True, content=("label", "detail"),

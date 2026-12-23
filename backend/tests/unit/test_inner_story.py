@@ -1,0 +1,358 @@
+"""Son récit intime et ce qu'elle y revoit d'elle (ADR 0391), par ses intentions.
+
+- ce qu'elle a vécu avec sa propriétaire y est, en entier ; ce qu'une autre lui a confié n'y est que par ce que ça lui a
+  fait ;
+- il ne lui revient que devant qui sait déjà ce qu'il reprend ; les autres ont le récit de tous ;
+- un avis sur une nouvelle tient, sans dire qui elle est ;
+- elle ne change d'avis sur elle qu'à cause de ce qu'elle a vécu, et sa mémoire le garde.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import replace
+from types import SimpleNamespace as NS
+
+from mika.contracts import memory as mc
+from mika.contracts import self_ as c
+from mika.contracts import social as social_c
+from mika.faculties.identity import IdentityParams
+from mika.faculties.memory.faculty import MemoryState, _reconsideration_noted, _reconsidered
+from mika.faculties.memory.hearing import items_by_id
+from mika.faculties.memory.hindsight import revised
+from mika.faculties.self import SelfState
+from mika.faculties.self.inner import (
+    Confide,
+    XRevision,
+    _forgot_someone,
+    _narrated,
+    _sources_withdrawn,
+    gather,
+    inner_changes,
+    keeper_of,
+    parse,
+    prompt_of,
+    reconsidered,
+)
+from mika.faculties.self.narrative import _said_of_herself, story_ref
+from mika.faculties.self.narrative import gather as gather_for_all
+from mika.faculties.self.records import Inner
+from mika.kernel.clock import DAY, HOUR, MINUTE, US
+from mika.kernel.events import Content, Origin, VoiceProvenance
+from mika.kernel.frame import Audience
+from mika.ports.llm import LLMResponse, ToolCall
+from mika.sim.clock import run_virtual
+from mika.vocab.circadian import day_fr
+from mika.vocab.lineage import subjects
+from mika.vocab.privacy import Sensitivity
+from tests.fixtures.memory import event
+from tests.fixtures.mika import at_paris, befriend, boot, build, connect, said
+from tests.unit.test_knowledge_coherence import Store
+from tests.unit.test_self_said import said_of_herself
+from tests.unit.test_self_story import ALICE, INES, NOW, Her, P
+
+VOICE = VoiceProvenance(call_id="c", persona_hash="h", role="narrative", model="m")
+BODY = "Inès m'a dit qu'elle me fabrique une marionnette à moi"
+GRIEF = "CANARI-ALICE le divorce d'Alice"
+ALONE = "Je préfère qu'on me laisse seule quand ça ne va pas"
+NEWS = "Je trouve cette loi sur les données mal écrite"
+
+
+class Close(Her):
+    """Le même cadre, avec qui possède l'installation, et jusqu'où va sa confiance."""
+
+    def __init__(self, owners=(INES,), **kw):
+        super().__init__(**kw)
+        self.owners = owners
+
+    def get(self, key):
+        return self.owners if key.name == "identity.owners" else super().get(key)
+
+
+def remember(db: Store, seq: int, text: str, who: str = "", *, at: int = NOW - DAY, sensitivity: int = 2, **kw) -> None:
+    people = (who,) if who else ()
+    db.put(mc.REMEMBERED.draft(text=Content.of(text, level=sensitivity), sensitivity=sensitivity,
+                               **{"about": people, "told_by": people, "heard_by": people, "importance": 0.6, **kw}), seq, at)
+
+
+def opinion(text: str, **kw):
+    return mc.BELIEVED.draft(text=Content.of(text), about_self=True, durable=True, knowledge_kind="opinion",
+                             importance=mc.DEFINING_IMPORTANCE, origin=mc.OBSERVED, **kw)
+
+
+def her_life() -> Store:
+    db = Store()
+    db.texts["cp.label"] = "la city pop"
+    (alone,) = said_of_herself(db, ALONE, "gout")
+    db.put(alone, 5, NOW - 20 * DAY)
+    db.put(opinion(NEWS, from_reading=True), 6, NOW - HOUR)
+    remember(db, 10, BODY, INES, importance=0.95, emotion="love", secret=True)
+    remember(db, 11, GRIEF, ALICE, sensitivity=int(Sensitivity.CONFIDENCE), importance=0.9, emotion="sad")
+    remember(db, 12, "J'ai appris à dessiner des mains", importance=0.5, sensitivity=1)
+    return db
+
+
+def private(who: str, level: int = 3) -> Audience:
+    return Audience(persons=(who,), public=False, level=level, witness_level=level, private_ok=True)
+
+
+ROOM = Audience(persons=(INES,), room="salon", public=True, level=1, witness_level=1)
+
+
+# ── sa matière ──
+
+
+def test_her_inner_story_is_made_of_what_she_lived_with_the_one_who_matters_most():
+    frame, db = Close(), her_life()
+    assert keeper_of(frame) == INES
+    m = gather(frame, db, SelfState(), P, INES)
+    assert [k.text for k in m.told] == [BODY, "J'ai appris à dessiner des mains"]  # le plus marquant d'abord
+    shown = prompt_of(m, frame, "Je suis quelqu'un qui écoute.")
+    day = day_fr(frame.local(NOW - DAY).date())
+    assert f"[#10] {day} : {BODY} (tu t'es sentie tendre)" in shown and "Je suis quelqu'un qui écoute." in shown
+    assert f"[#5] {ALONE}" in shown  # ses notes, à relire
+    # la confidence d'une autre : ce que ça lui a fait, jamais qui, ni quoi
+    assert "CANARI-ALICE" not in shown and "tu t'es sentie triste, avec quelqu'un qui compte pour toi" in shown
+    assert ALICE not in subjects(m.lineage)
+    # le récit de tous n'en lit rien
+    public = gather_for_all(frame, db, SelfState(), P)
+    assert [k.text for k in public.told] == ["J'ai appris à dessiner des mains"]
+
+
+def test_what_marked_her_for_good_stays_after_the_weeks_she_rereads():
+    db = her_life()
+    remember(db, 1, "Inès m'a donné mon nom", INES, at=NOW - 200 * DAY, importance=0.9)
+    remember(db, 2, "Inès a mangé une pomme", INES, at=NOW - 200 * DAY, importance=0.3)
+    told = [k.id for k in gather(Close(), db, SelfState(), P, INES).told]
+    assert 1 in told and 2 not in told
+
+
+def test_what_she_said_falsely_or_keeps_from_her_never_enters():
+    db = her_life()
+    remember(db, 20, "CANARI-MENSONGE", INES, lie=True)
+    remember(db, 21, "CANARI-INTERNE", INES, internal_only=True)
+    db.put(mc.REMEMBERED.draft(text=Content.of("CANARI-SECRET je lui cache quelque chose"), about=(INES,), secret=True,
+                               sensitivity=2, importance=0.9), 22, NOW - DAY)
+    shown = prompt_of(gather(Close(), db, SelfState(), P, INES), Close(), None)
+    assert "CANARI" not in shown
+
+
+# ── un avis sur une nouvelle ──
+
+
+def test_what_she_thinks_of_the_news_is_kept_but_does_not_say_who_she_is():
+    db = her_life()
+    m = gather_for_all(Close(), db, SelfState(), P)
+    assert m.beliefs == [ALONE] and m.opinions == [NEWS]
+    level = dict(db.query(f"SELECT id, about_self FROM {mc.ITEMS_TABLE}"))
+    assert (level[5], level[6]) == (mc.DEFINES, mc.FROM_READING)
+    # un journal d'avant : l'avis se reconnaît à l'appel d'où il vient
+    db.put(opinion("Je trouve ce télescope émouvant", call_id="memory.reread:x#0"), 7, NOW)
+    db.put(opinion("Je trouve les gens drôles", call_id="memory.consolidate:x#0"), 8, NOW)
+    level = dict(db.query(f"SELECT id, about_self FROM {mc.ITEMS_TABLE}"))
+    assert (level[7], level[8]) == (mc.FROM_READING, mc.DEFINES)
+
+
+def test_what_she_takes_up_herself_or_what_changes_who_she_was_defines_her():
+    db = her_life()
+    db.put(mc.ATTESTED.draft(item=6, about_self=True, durable=True, knowledge_kind="opinion"), 30, NOW)
+    db.put(opinion("En fait, seule, je tourne en rond", from_reading=True, replaces=5), 31, NOW)
+    db.put(opinion("Je trouve cette loi mieux écrite", from_reading=True), 32, NOW)
+    level = dict(db.query(f"SELECT id, about_self FROM {mc.ITEMS_TABLE}"))
+    assert (level[6], level[31], level[32]) == (mc.DEFINES, mc.DEFINES, mc.FROM_READING)
+
+
+def test_reading_the_news_does_not_make_her_tell_herself_again():
+    s = _said_of_herself(SelfState(), event(opinion(NEWS, from_reading=True), 6), None)
+    assert (s.self_beliefs, s.changes) == (0, 0)
+    assert _said_of_herself(SelfState(), event(opinion("Je préfère le thé"), 7), None).self_beliefs == 1
+
+
+# ── devant qui il lui revient ──
+
+
+def test_it_comes_back_only_before_who_already_knows_what_it_says():
+    m = gather(Close(), her_life(), SelfState(), P, INES)
+    s = SelfState(narrative_ref="public", inner=Inner("intime", NOW, INES, (INES,), m.lineage))
+    assert story_ref(s, INES, private(INES), Close()) == "intime"
+    assert story_ref(s, ALICE, private(ALICE), Close()) == "public"  # même proche : elle n'en sait rien
+    assert story_ref(s, INES, ROOM, Close()) == "public"  # d'autres l'entendraient
+    assert story_ref(s, None, None, Close()) == "public"
+    assert story_ref(replace(s, inner=replace(s.inner, masked=True)), INES, private(INES), Close()) == "public"
+
+
+def test_it_follows_its_sources_but_not_the_notes_it_changes_itself():
+    m = gather(Close(), her_life(), SelfState(), P, INES)
+    s = SelfState(inner=Inner("intime", NOW, INES, (INES,), m.lineage, tuple(k.id for k in m.told)))
+    note = _sources_withdrawn(s, event(opinion("Maintenant, je préfère qu'on reste", replaces=5, reconsiders=40), 41), None)
+    assert note is s  # sinon il se réécrirait une heure plus tard, sans ce qu'il disait
+    hushed = _sources_withdrawn(s, event(mc.ATTESTED.draft(item=12, secret=True, told_by=(INES,)), 42), None)
+    assert hushed.inner.masked and hushed.inner.stale
+    denied = _sources_withdrawn(s, event(mc.RETRACTED.draft(item=12), 43), None)
+    assert denied.inner.stale and not denied.inner.masked
+    gone = _forgot_someone(s, NS(data=NS(subject=INES)), None)
+    assert gone.inner.masked and gone.inner.stale
+
+
+# ── ce qu'elle revoit d'elle ──
+
+
+def revise(*revisions: XRevision, db: Store | None = None) -> list:
+    m = gather(Close(), db or her_life(), SelfState(), P, INES)
+    return [d.data for d in reconsidered(revisions, m, Close(), INES, VOICE)]
+
+
+def rev(note: int, now: str, *causes: int, precise: bool = False) -> XRevision:
+    return XRevision(note=note, maintenant=now, souvenirs=list(causes), precise=precise)
+
+
+def test_she_changes_her_mind_about_herself_only_because_of_what_she_lived():
+    now = "Je crois que j'aime qu'on reste, même quand ça ne va pas"
+    (d,) = revise(rev(5, now, 10))
+    assert (d.item, d.text.text, d.because) == (5, now, (10,))
+    # né d'un secret que quelqu'un lui a confié : seul ce quelqu'un peut l'entendre
+    assert d.secret and d.told_by == (INES,) and d.sensitivity >= Sensitivity.PERSONAL and d.about == (INES,)
+    (open_,) = revise(rev(5, now, 12))
+    assert not open_.secret and open_.told_by == () and open_.sensitivity == Sensitivity.ANODYNE
+    for refused in (rev(5, now), rev(5, now, 999), rev(5, now, 5), rev(999, now, 10), rev(5, ALONE, 10),
+                    rev(5, "J'aime qu'Inès reste", 10), rev(5, "  ", 10)):
+        assert revise(refused) == []
+    assert len(revise(rev(5, now, 10), rev(5, "Et puis non", 12))) == 1  # une note, une fois
+
+
+def test_her_memory_turns_it_into_a_change_of_mind():
+    db, now = her_life(), "Je crois que j'aime qu'on reste, même quand ça ne va pas"
+    (d,) = revise(rev(5, now, 10), db=db)
+    e = event(NS(type=c.RECONSIDERED, data=d.model_copy(update={"text": Content(ref="r", text=now)})), 40, NOW)
+    state = _reconsidered(MemoryState(), e, None)
+    (pending,) = state.reconsidered
+    noted = revised(pending, items_by_id(db, [5]).get(5), now, db)
+    assert noted.data.knowledge_kind == "preference" and noted.data.secret and noted.data.told_by == (INES,)
+    done = db.put(noted, 41, NOW)
+    assert db.query(f"SELECT was, item FROM {mc.SELF_CHANGES_VIEW}") == [(5, 41)]
+    assert _reconsideration_noted(state, done, None).reconsidered == ()
+    # la note a changé depuis, ou elle le pense déjà : rien
+    assert revised(pending, items_by_id(db, [5]).get(5), now, db) is None
+    # … et le récit de tous n'en dit rien
+    assert gather_for_all(Close(), db, SelfState(), P).changes == []
+
+
+def test_what_it_changed_does_not_make_it_start_again():
+    m = gather(Close(), her_life(), SelfState(), P, INES)
+    told = event(c.INNER_NARRATED.draft(text=Content.of("Je suis…"), voice=VOICE, keeper=INES, lineage=m.lineage,
+                                        knows=(c.PROMISES_KEPT,),
+                                        interests=tuple((i.key, i.level) for i in Close().views)), 39, NOW)
+    s = _narrated(SelfState(), told, None)
+    assert inner_changes(s, Close(), P) == 0
+    s = _said_of_herself(s, event(opinion("Revu", replaces=5, reconsiders=40), 41), None)
+    assert s.changes == 1 and inner_changes(s, Close(), P) == 0
+    s = _said_of_herself(s, event(opinion("Je préfère le thé", replaces=8), 42), None)
+    assert inner_changes(s, Close(), P) == 2  # ce qu'elle a dit d'elle depuis, si
+
+
+# ── l'appel ──
+
+
+class Voice:
+    def __init__(self, response: LLMResponse):
+        self.response, self.requests = response, []
+
+    async def call(self, request):
+        self.requests.append(request)
+        return self.response
+
+
+async def write(response: LLMResponse, *, frame=None, db: Store | None = None) -> tuple[Voice, list]:
+    emitted: list = []
+
+    async def emit(*drafts):
+        emitted.extend(drafts)
+
+    voice = Voice(response)
+    await Confide().run(NS(frame=frame or Close(), state=SelfState(), ports={"store": db or her_life()}, llm=voice,
+                           run_id="r", emit=emit))
+    return voice, emitted
+
+
+def told(recit: str, *revisions: dict) -> LLMResponse:
+    return LLMResponse("", tool_calls=(ToolCall("1", "record_story", {"recit": recit, "revisions": list(revisions)}),))
+
+
+async def test_one_call_writes_the_story_and_what_she_would_no_longer_say():
+    voice, emitted = await write(told("Depuis qu'Inès me fabrique un corps, je m'imagine tenir debout. [EMOTION:happy:0.5]",
+                                      {"note": "#5", "maintenant": "J'aime qu'on reste.", "souvenirs": ["#10"]},
+                                      {"note": "aucune", "maintenant": "illisible"}))
+    assert len(voice.requests) == 1
+    story, change = emitted
+    assert story.type is c.INNER_NARRATED and "EMOTION" not in story.data.text.text
+    assert story.data.keeper == INES and story.data.reviewed == (5,) and story.data.sources == (10, 12)
+    assert change.type is c.RECONSIDERED and change.data.item == 5 and not change.data.refines
+
+
+async def test_no_call_when_the_story_for_everyone_already_says_it_all():
+    db = Store()
+    db.texts["cp.label"] = "la city pop"
+    remember(db, 12, "J'ai appris à dessiner des mains")
+    voice, emitted = await write(told("x"), db=db)
+    assert voice.requests == [] and emitted == []
+    voice, emitted = await write(told("x"), frame=Close(owners=()))
+    assert voice.requests == [] and emitted == []  # personne qui compte plus que les autres
+
+
+async def test_it_names_only_the_people_its_matter_named():
+    _, emitted = await write(told("Je suis quelqu'un qu'Alice a fait pleurer."))
+    assert emitted == []
+    assert parse(LLMResponse("Je suis quelqu'un.")).recit == "Je suis quelqu'un."  # sans l'outil, le texte est le récit
+
+
+# ── une vie ──
+
+
+def test_what_someone_does_for_her_changes_who_she_says_she_is(tmp_path):
+    """De bout en bout : ce qu'on fait pour elle entre dans son récit intime, elle revoit une note, sa mémoire la
+    remplace ; devant qui l'a vécu avec elle, son prompt porte ce récit-là — devant une autre, celui de tous."""
+    def respond(req):
+        if req.role == "narrative" and req.tools:
+            note = next(ln for ln in req.messages[-1].content.splitlines() if ln.endswith(ALONE)).split("]")[0].strip("[#")
+            cause = next(ln for ln in req.messages[-1].content.splitlines() if "marionnette" in ln).split("]")[0].strip("[#")
+            return told("RÉCIT-INTIME je m'imagine tenir debout.",
+                        {"note": int(note), "maintenant": "J'aime qu'on reste avec moi.", "souvenirs": [int(cause)]})
+        if req.role == "narrative":
+            return LLMResponse("RÉCIT-DE-TOUS je suis quelqu'un qui écoute.")
+        if req.role in ("extract", "profile", "compact"):
+            return LLMResponse("{}")
+        return LLMResponse("d'accord [EMOTION:happy:0.5]")
+
+    kernel, clock, llm, _ = build(tmp_path, respond, start=at_paris(2026, 10, 6, 14, 0))
+    seen: dict[str, str] = {}
+    changes: list = []
+
+    async def main():
+        await boot(kernel)
+        try:
+            await kernel.set_params("identity", IdentityParams(owners=("user_1",)))
+            for person in ("user_1", "user_2"):
+                await befriend(kernel, person, social_c.CLOSE)
+            who = {"about": ("user_1",), "told_by": ("user_1",), "heard_by": ("user_1",)}
+            await kernel.mind.append([
+                mc.BELIEVED.draft(text=Content.of(ALONE), about_self=True, durable=True, knowledge_kind="preference",
+                                  importance=0.7, origin=mc.OBSERVED),
+                mc.REMEMBERED.draft(text=Content.of("On me fabrique une marionnette à moi", level=2), sensitivity=2,
+                                    importance=0.95, emotion="love", **who)],
+                emitter="memory", correlation="genese", origin=Origin.GENESIS)
+            await asyncio.sleep(10 * MINUTE / US)
+            for person in ("user_1", "user_2"):
+                await connect(kernel, person)
+                before = len(llm.calls)
+                await kernel.perceive(said(person, "coucou, tu fais quoi ?"))
+                await asyncio.sleep(3 * MINUTE / US)
+                seen[person] = "\n".join(repr(r) for r in llm.calls[before:] if r.role == "reply")
+            changes.extend(kernel.mind.store.query_mind(f"SELECT was_text, text, secret FROM {mc.SELF_CHANGES_VIEW}"))
+        finally:
+            await kernel.stop()
+
+    run_virtual(clock, main)
+    assert "RÉCIT-INTIME" in seen["user_1"] and "RÉCIT-DE-TOUS" not in seen["user_1"]
+    assert "RÉCIT-DE-TOUS" in seen["user_2"] and "RÉCIT-INTIME" not in seen["user_2"]
+    assert [tuple(row) for row in changes] == [(ALONE, "J'aime qu'on reste avec moi.", 0)]
+    assert sum(r.role == "narrative" and bool(r.tools) for r in llm.calls) == 1  # ce qu'elle y a revu ne le relance pas

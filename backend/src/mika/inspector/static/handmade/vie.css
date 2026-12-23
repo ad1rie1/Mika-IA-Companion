@@ -127,6 +127,7 @@
 .vie-rules { margin-top: 18px; }
 .vie-story { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 440px); gap: 32px; align-items: start; }
 .vie-story-text { max-width: 74ch; margin-top: 8px; font-size: 15px; line-height: 1.65; white-space: pre-line; }
+.vie-story-text + .now-eyebrow { margin-top: 26px; }
 .vie-story aside { padding-left: 24px; border-left: 1px solid var(--border); }
 .vie-identity { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0 0 14px; font-size: 13.5px; }
 /* ses textes et ses listes coulent sur deux colonnes : un long portrait ne laisse pas de trou à côté de lui */

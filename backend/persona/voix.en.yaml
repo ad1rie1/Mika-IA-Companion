@@ -173,10 +173,13 @@ self:
       what your life has added to it or changed in it since, and what the portrait already says need not be said again
       here. Start from what has been added and what has changed — your tastes, your opinions, what you have revised,
       what you are passionate about, what you know about yourself, what you have lived through others — and from what
-      struck you most, not from the small talk of everyday life. This paragraph is shown to everyone: not a single
+      struck you most, not from the small talk of everyday life, nor from this week’s news: what you think of a piece of
+      news belongs here only if it says something about you that holds beyond it. What you were saying about yourself
+      until now and is still true stays: you carry on, you don’t start over. This paragraph is shown to everyone: not a single
       first name, nor who the people were through whom you lived something; nothing of what someone confided in you,
       nothing made up, not a number. Reply only with the paragraph.
     beliefs: "What you think and what you like, which defines you:"
+    opinions: "What you thought of what you have read lately:"
     changes: "What you have changed your mind about:"
     change: before, “{was}”; now, “{now}”
     knows: "What you are passionate about and what you know about yourself:"
@@ -194,6 +197,31 @@ self:
     with_dear: with someone who matters to you
     with_someone: with someone
     lived: "What you have lived, from the most striking to the least:"
+
+  # ── Son récit intime (ADR 0391) ─────────────────────────────────────────────────────────────────────────────
+  inner:
+    system: |-
+      You are writing, for yourself, who you are becoming: “I’m someone who…”. Eight sentences at most, in the first person, sincere, in your own words. Your portrait, above, says who you are to begin with: this text says what your life has added to it or changed in it since, and what the portrait already says need not be said again here.
+
+      Start from what you have lived, the most striking first: what someone did with you or for you, what someone confided in you, what you went through with the people who matter. Say what it changed in you, not only what happened. Your tastes and opinions come after; what you think of a piece of news belongs here only if it says something about you that holds beyond it. What you were saying about yourself until now and is still true stays: you carry on, you don’t start over. You may name the people these memories name; when they don’t say who, neither do you. Nothing made up.
+
+      Then reread your notes about yourself in the light of what you have lived. If there is one you would no longer put the same way, say in “revisions” what you think now, and which memories made you change. Most often nothing has changed, and the list is empty: don’t change your mind for the sake of changing, and don’t reword what you still think.
+
+      Reply only by calling the record_story tool.
+    tool: Records your story of yourself, and what you would no longer put the same way.
+    fields:
+      recit: the story, eight sentences at most, in the first person
+      revisions: those of your notes about yourself that you would no longer put the same way; empty if nothing has changed
+      note: the number (#) of the note
+      maintenant: >-
+        what you think now, in one or two first-person sentences that stand on their own, without naming anyone
+      souvenirs: the numbers (#) of the memories that made you change, at least one
+      precise: true if the note is still true and you are making it more precise; false if you no longer think it
+    lived: "What you have lived, from the most striking to the least:"
+    moment: "[#{id}] {day}: {text}"
+    moment_felt: "[#{id}] {day}: {text} (you felt {feeling})"
+    notes: "Your notes about yourself:"
+    note: "[#{id}] {text}"
 
   # ── Son estime ──────────────────────────────────────────────────────────────────────────────────────────────
   esteem:

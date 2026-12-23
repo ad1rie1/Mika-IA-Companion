@@ -122,6 +122,11 @@ IMPORTANT_MOMENT = 0.7
 #: lourde** : ce jour-là, chaque année, quelque chose de grave la touche (``HARD_TIMES``) — ni fête, ni « comment ça
 #: s'est passé ? ».
 HEAVY_DATE = 0.9
+#: Ce que vaut une note sur elle (la colonne ``about_self`` ; 0 : elle n'est pas sur elle). Une anecdote s'efface en
+#: quelques jours ; ce qui la définit — un goût, un avis, un fait de sa vie — tient des mois ; un avis né d'une lecture
+#: tient aussi longtemps, pour qu'elle ne se contredise pas, mais ne dit pas qui elle est tant qu'elle ne l'a pas
+#: repris elle-même en parlant (ADR 0391).
+ANECDOTE, DEFINES, FROM_READING = 1, 2, 3
 #: Ce qui la définit — ses goûts, ses avis, ce qu'elle dit d'elle et qui dure (``about_self`` 2, ADR 0087) — pèse au
 #: moins autant, qu'elle le dise d'abord, qu'elle se le forme en lisant ou qu'une anecdote redite le devienne (le 3 de
 #: l'échelle que lit la relecture, ``faculties.memory.extraction.IMPORTANCE``).
@@ -278,6 +283,11 @@ class Believed(Payload):
     #: … sauf ce qui la définit : un goût, un avis, un fait de sa vie (« les ramen, mon plat préféré ») — elle
     #: s'en souvient longtemps, et quand elle change d'avis, la nouvelle croyance remplace l'ancienne
     durable: bool = False
+    #: … et un avis qu'elle s'est formé en lisant, la nuit : il tient, sans la définir (``FROM_READING``, ADR 0391)
+    from_reading: bool = False
+    #: ce qu'elle pensait d'elle, revu à la lumière de ce qu'elle a vécu : le retour sur elle-même d'où vient cette note
+    #: (le numéro de ``self.reconsidered``, ADR 0391)
+    reconsiders: int | None = None
     #: ce qui n'appartient qu'à elle et à la personne (``about``) : comment elle l'appelle (« Sam m'appelle
     #: Mikachu »), le surnom qu'elle lui donne, leurs blagues, leurs expressions — de première main (ADR 0055)
     between_us: bool = False
@@ -1161,9 +1171,11 @@ def cited_item(provenance: str, prefix: str = PROVENANCE) -> int | None:
 
 #: Ce qu'elle pensait d'elle-même et dont elle a changé (ADR 0087) : ses notes à elle seulement, de la remplacée
 #: (``was``, ``was_text``) à celle qu'elle tient maintenant (``item``, ``text``, ``knowledge_kind``), avec l'enveloppe
-#: la plus stricte des deux (``sensitivity``, ``secret``) et quand elle a changé (``changed_at``).
+#: la plus stricte des deux (``sensitivity``, ``secret``), qui sait déjà ce qui a fait naître l'une et l'autre
+#: (``was_told_by``, ``told_by``, ADR 0391) et quand elle a changé (``changed_at``).
 SELF_CHANGES_VIEW = "memory_self_changes"
-SELF_CHANGES_COLUMNS = ("was", "was_text", "item", "text", "knowledge_kind", "sensitivity", "secret", "changed_at")
+SELF_CHANGES_COLUMNS = ("was", "was_text", "item", "text", "knowledge_kind", "sensitivity", "secret", "changed_at",
+                        "was_told_by", "told_by")
 #: Ce qu'elle a vécu à travers quelqu'un (ADR 0086) et qui se dit en bref, sans personne (ADR 0087) : les colonnes de
 #: ``KNOWLEDGE_VIEW`` et ``gist`` (« un concert de jazz »). Les mêmes droits que l'élément : on passe par le verdict.
 LIVED_VIEW = "memory_lived"

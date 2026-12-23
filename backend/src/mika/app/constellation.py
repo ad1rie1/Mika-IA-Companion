@@ -83,8 +83,8 @@ AGENTS = {Kind.REPLY: "reponse", Kind.INITIATIVE: "initiative", Kind.MURMUR: "mu
 _POINT_REFS = (memory_c.PROVENANCE, memory_c.VEILED_PROVENANCE, memory_c.CHUNK_PROVENANCE)
 _BIRTHS = (memory_c.REMEMBERED, memory_c.BELIEVED, memory_c.PROMISE_NOTICED, memory_c.EVENT_NOTED)
 _WATCHED = frozenset({rt.UTTERANCE, *_BIRTHS, memory_c.REINFORCED, memory_c.NIGHT_SORTED, memory_c.JOINED,
-                      memory_c.CONFRONTED, memory_c.REREAD, self_c.DREAMT, self_c.NARRATED, self_c.JOURNALED,
-                      SUBJECT_FORGOTTEN})
+                      memory_c.CONFRONTED, memory_c.REREAD, self_c.DREAMT, self_c.NARRATED, self_c.INNER_NARRATED,
+                      self_c.JOURNALED, SUBJECT_FORGOTTEN})
 _BIRTH_KIND = {memory_c.REMEMBERED: memory_c.EPISODE_MEMORY, memory_c.BELIEVED: memory_c.BELIEF,
                memory_c.PROMISE_NOTICED: memory_c.PROMISE, memory_c.EVENT_NOTED: memory_c.EVENT}
 
@@ -449,11 +449,12 @@ class Constellation:
                 if replaced or contested else None
         if e.type is memory_c.REREAD:
             return {"type": "relecture", "agent": "nuit", "readings": d.readings, "pairs": d.pairs}
-        if e.type in (self_c.DREAMT, self_c.NARRATED, self_c.JOURNALED):
+        if e.type in (self_c.DREAMT, self_c.NARRATED, self_c.INNER_NARRATED, self_c.JOURNALED):
             sources = d.lineage.sources if e.type is self_c.JOURNALED and d.lineage is not None else \
                 getattr(d, "sources", ())
             keys = [k for k in dict.fromkeys(sources) if k in m.at]
-            agent = {self_c.DREAMT: "reve", self_c.NARRATED: "recit", self_c.JOURNALED: "journal"}[e.type]
+            agent = {self_c.DREAMT: "reve", self_c.NARRATED: "recit", self_c.INNER_NARRATED: "recit",
+                     self_c.JOURNALED: "journal"}[e.type]
             return {"type": "parcours", "agent": agent, "keys": keys} if keys else None
         if e.type is SUBJECT_FORGOTTEN:
             return {"type": "carte"}

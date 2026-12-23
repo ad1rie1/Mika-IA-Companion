@@ -67,10 +67,10 @@
         <header class="now-card-head"><h2 id="soi-recit-title">Son récit d'elle-même</h2><p>ce qu'elle se raconte d'elle, réécrit quand assez de choses ont changé</p></header>
         <div class="vie-story">
           <div>
-            {% if prose %}
+            {% for prose in proses %}
             <p class="now-eyebrow">{{ prose.title }}</p>
             <div class="vie-story-text">{{ prose.text }}</div>
-            {% else %}{{ tab.empty(untold or "elle ne s'est pas encore racontée") }}{% endif %}
+            {% else %}{{ tab.empty(untold or "elle ne s'est pas encore racontée") }}{% endfor %}
           </div>
           <aside aria-label="Où en est son récit">{{ vie.facts(story, "vie-facts") }}</aside>
         </div>

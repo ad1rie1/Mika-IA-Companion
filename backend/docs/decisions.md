@@ -144,6 +144,7 @@ ligne, et vérifie la numérotation et les renvois.
 - 0088 — Ce qu'elle sait d'elle
 - 0089 — Ce qui la passionne
 - 0090 — Qui elle devient
+- 0391 — Son récit intime part de sa vie avec les siens, et elle y revoit ce qu'elle pensait d'elle
 - 0093 — Le modèle lit la personne ; ses émotions ont des facettes
 - 0373 — Sa seconde couleur déclarée se dit telle qu'elle l'a déclarée
 - 0375 — Ce qu'une relation a installé de sombre colore encore son matin
@@ -194,9 +195,9 @@ ligne, et vérifie la numérotation et les renvois.
 - 0275 — Les issues reflètent les tickets, le fil reste ici, et une pull request n'est prête que si ses vérifications passent
 - 0276 — La relecture indépendante : une autre exécution relit le travail avant qu'il sorte
 - 0277 — Les pull requests et la relecture, relues : une seule empreinte, la fusion qui clôt, rien ne sort sans verdict
-- 0278 — Les jalons, les relectures de l'hôte et les issues, relus : qui a un rôle rouvre, un point d'arrêt ne se défait pas, rien d'elle ne part sans accord
+- 0278 — Les jalons, les relectures de l'hôte et les issues, relus : qui a un rôle rouvre, rien d'elle ne part sans accord
 - 0279 — Le banc du travail mesure la chaîne : un seul scénario, complet
-- 0280 — Ce que le banc de la chaîne a montré : un lecteur s'éveille quand la base avance, un conflit a une issue, une app qui signale est entendue
+- 0280 — Ce que le banc de la chaîne a montré : un lecteur s'éveille quand la base avance, un conflit a une issue
 - 0289 — La documentation d'un projet : un espace à part de son dépôt, écrit dans le navigateur, par elle et par MCP
 - 0313 — Un sous-sujet des projets garde ses événements dans son module
 - 0322 — Une app de la Forge a des écrans pour les personnes : un kit de blocs que chaque client dessine
@@ -417,7 +418,7 @@ ligne, et vérifie la numérotation et les renvois.
 - 0216 — Facultés et plugins ne nomment pas les adresses de la console
 - 0217 — Les anciennes adresses de la console vivent dans une seule table
 - 0218 — Une fiche dessinée lit ce que sa vue montre ; ce qu'elle lit à côté, elle le déclare
-- 0219 — Ce que la console et Outils disent encore mal : un onglet Comptes sans boîte, des badges qui disent quoi, des titres accordés
+- 0219 — Ce que la console et Outils disent encore mal : un onglet Comptes sans boîte, des badges, des titres accordés
 - 0225 — Un texte que la console affiche ne cite pas de numéro d'ADR
 - 0230 — L'opératrice corrige sa mémoire, sans réécrire ce qu'elle a vécu
 - 0231 — La console écrit dans toute conversation Teams, et dit sous quel nom il part

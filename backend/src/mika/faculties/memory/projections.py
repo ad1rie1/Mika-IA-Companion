@@ -258,13 +258,23 @@ def create_views(sql: Sql, sfx: str) -> None:
                 select(o.c.id.label("was"), o.c.text.label("was_text"), n.c.id.label("item"), n.c.text.label("text"),
                        n.c.knowledge_kind.label("knowledge_kind"),
                        greatest(o.c.sensitivity, n.c.sensitivity).label("sensitivity"),
-                       greatest(o.c.secret, n.c.secret).label("secret"), o.c.superseded_at.label("changed_at"))
+                       greatest(o.c.secret, n.c.secret).label("secret"), o.c.superseded_at.label("changed_at"),
+                       o.c.told_by.label("was_told_by"), n.c.told_by.label("told_by"))
                 .select_from(o.join(n, n.c.id == o.c.superseded_by))
                 .where(o.c.status == c.SUPERSEDED_STATUS, o.c.about_self > 0, n.c.about_self > 0, n.c.status == c.ACTIVE_STATUS,
                        n.c.refines == 0,  # préciser un goût n'est pas en changer (ADR 0382)
                        o.c.internal_only == 0, n.c.internal_only == 0))
     create_view(sql, f"{c.LIVED_VIEW}{sfx}",
                 select(*known, t.c.gist).where(t.c.kind == c.EPISODE_MEMORY, t.c.gist != "", held))
+
+
+def _about_self(d: c.Believed) -> int:
+    """Ce que vaut une note sur elle. Dans un journal d'avant ``from_reading``, un avis né d'une lecture se reconnaît à
+    l'appel d'où il vient : la relecture de la nuit."""
+    if not d.durable:
+        return int(d.about_self)
+    read = d.from_reading or (d.knowledge_kind == "opinion" and d.call_id.startswith("memory.reread:"))
+    return c.FROM_READING if read else c.DEFINES
 
 
 def _facets_json(felt: Any) -> str:
@@ -364,8 +374,7 @@ class Items:
                         "sources": json.dumps(list(d.sources)),
                         "told_by": keys_json(d.told_by), "heard_by": keys_json(d.heard_by), "secret": int(d.secret),
                         "secret_from": reason_of(d), "informants": keys_json(informants_of(d.source, d.told_by)),
-                        # 1 : ce qu'elle raconte d'elle, qui s'efface ; 2 : ce qui la définit (un goût, un avis), qui tient
-                        "about_self": 2 if d.durable else int(d.about_self), "between_us": int(d.between_us),
+                        "about_self": _about_self(d), "between_us": int(d.between_us),
                         "knowledge_kind": d.knowledge_kind, "holder": d.holder,
                         "as_of": d.as_of if d.as_of is not None else e.at, "valid_until": d.valid_until,
                         "emotion": dominant(d.empathy), "felt": _facets_json(d.felt),
@@ -380,6 +389,10 @@ class Items:
                          secret=d.secret, secret_from=reason_of(d), between_us=d.between_us, sources=d.sources,
                          at=e.at, first_hand=d.first_hand)
                 if d.replaces is not None:
+                    if _about_self(d) == c.FROM_READING and sql.query(
+                            select(t.c.id).where(t.c.id == d.replaces, t.c.about_self == c.DEFINES)):
+                        # une lecture l'a fait changer sur ce qui la définit : la nouvelle la définit à son tour
+                        sql.execute(update(t).where(t.c.id == e.seq).values(about_self=c.DEFINES))
                     _supersede(sql, sfx, d.replaces, e.seq, e.at)
                 if d.contests is not None:
                     _contest(sql, sfx, e.seq, d.contests, e.at)
@@ -573,9 +586,10 @@ class Items:
                 sql.execute(update(t).where(t.c.id == d.item).values(
                     secret=1, secret_from=kept_reason(row["secret"], row["secret_from"], reason_of(d))))
             if d.about_self and d.durable:
-                # une anecdote redite comme ce qui la définit le devient (ADR 0087)
-                sql.execute(update(t).where(t.c.id == d.item, t.c.about_self == 1).values(
-                    about_self=2, importance=greatest(t.c.importance, c.DEFINING_IMPORTANCE),
+                # une anecdote redite comme ce qui la définit le devient (ADR 0087), comme un avis né d'une lecture
+                # qu'elle reprend en parlant (ADR 0391)
+                sql.execute(update(t).where(t.c.id == d.item, t.c.about_self.in_((c.ANECDOTE, c.FROM_READING))).values(
+                    about_self=c.DEFINES, importance=greatest(t.c.importance, c.DEFINING_IMPORTANCE),
                     knowledge_kind=func.coalesce(d.knowledge_kind, t.c.knowledge_kind)))
             sql.execute(update(t).where(t.c.id == d.item).values(
                 touched_at=at, importance=least(1.0, t.c.importance + 0.05),
@@ -889,7 +903,9 @@ class Told:
 # v22 : un souvenir ou une croyance démenti par l'opératrice (``memory.retracted``, ADR 0230) : un statut d'avant
 # v23 : une croyance qui en précise une autre (``refines``) n'est pas un changement d'avis (ADR 0382)
 # v24 : d'où vient un secret (``secret_from``), d'un élément et de chaque témoignage ; ceux qu'on lève (ADR 0385)
-MEMORY.projector(c.ITEMS_TABLE, version=24, tier=Tier.T0,
+# v25 : un avis né d'une lecture tient sans la définir (``about_self`` 3), et la vue de ses changements d'avis dit qui
+# sait déjà ce qui l'a fait changer (ADR 0391)
+MEMORY.projector(c.ITEMS_TABLE, version=25, tier=Tier.T0,
                  types=[*c.ALL, rt.UTTERANCE, SUBJECT_FORGOTTEN])(Items)
 # v3 : l'échange garde tout le tour (``Utterance.answers``), pas seulement le dernier message d'une rafale
 # v4 : index (personne, instant) et (salon, instant) ; l'oublié ne revient pas (ADR 0059)

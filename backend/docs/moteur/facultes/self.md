@@ -10,7 +10,7 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
 | Tempérament | `vocab/temperament.py` (la matrice, `PROFILES`) |
 | Persona | `persona/mika.yaml` ; ses phrases dans `persona/voix.yaml` |
 | Outil | `self_journal` |
-| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374 |
+| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374, 0390, 0391 |
 
 ## Les règles à ne pas casser
 
@@ -45,7 +45,11 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
 - Une estime qui a des causes (`self.touched`). Ce qu'elle sait d'elle (`self.knows`) : tenir parole, mener au bout,
   voir venir, dit en mots ; l'estime n'en bouge pas. Une réflexion (ADR 0096) ou une curiosité ordinaire
   (ADR 0366) menée au bout se lit dans son journal, sans toucher ni l'une ni l'autre.
-- Son récit part de ce qui a marqué et se réécrit quand elle a changé. Ses centres d'intérêt vivent
+- Son récit part de ce qui a marqué et se réécrit quand elle a changé. Il y en a deux (ADR 0391) : celui de tous
+  (`narrative.py`), où personne n'est ; l'intime (`inner.py`), fait de ce qu'elle a vécu avec sa propriétaire, qui
+  prend sa place dans son prompt devant qui sait déjà tout ce qu'il reprend (`company.py`, la même règle que son
+  journal), et que les clients ne montrent jamais. En l'écrivant, elle dit celle de ses notes sur elle qu'elle ne
+  dirait plus pareil, et pourquoi (`self.reconsidered`) ; sa mémoire la note. Ses centres d'intérêt vivent
   (`self.interests`) : d'autres naissent la nuit de ses pistes, jugés par le modèle et bornés par le code.
 - Son journal a une version « à raconter », la seule montrée à qui n'en est pas le seul concerné ni ne sait déjà
   tout ce qu'il reprend (ADR 0372, `vocab.lineage.known_to` ; ce qu'elle a lu pour lui en est, ADR 0374) ;

@@ -59,6 +59,7 @@ from mika.contracts import runtime as rt
 from mika.contracts import self_ as c
 from mika.contracts import transcript as transcript_c
 from mika.faculties.self import days as d_
+from mika.faculties.self.company import already_knows, listener, says
 from mika.faculties.self.faculty import SELF, SelfState, day_of, lived_date, night_of, starts_of
 from mika.faculties.self.params import params
 from mika.faculties.self.persona import persona_for
@@ -88,7 +89,7 @@ from mika.vocab.access import ROOM, STRANGER, situation
 from mika.vocab.affect import Appraisal
 from mika.vocab.episodes import CONVERSATIONAL, Kind, Tag
 from mika.vocab.knowledge import Known, knowns
-from mika.vocab.lineage import Lineage, admits, known_to, merged, of_message, requirement
+from mika.vocab.lineage import Lineage, merged, of_message, requirement
 from mika.vocab.people import clean_tokens, named_label, phone_label
 from mika.vocab.phrasebook import family, phrase, phrases
 from mika.vocab.privacy import Sensitivity
@@ -856,14 +857,6 @@ def dream_hearable(d: c.DreamReading, person: str | None, aud: Audience | None, 
     return hearable(d.about, d.sensitivity, person, aud) if d.lineage is None else says(d.lineage, person, aud, frame)
 
 
-def says(lineage: Lineage, person: str | None, aud: Audience | None, frame: Frame) -> bool:
-    """Ses sources permettent-elles de le dire devant cette audience ?"""
-    if aud is None:
-        return False
-    resolve, presumed = identity_c.resolvers(frame.get)
-    return admits(lineage, person, aud, resolve=resolve, presumed=presumed).ok
-
-
 # ── Ce qui en reste dans le prompt ────────────────────────────────────────
 
 
@@ -917,19 +910,15 @@ def journal_ref(reading: c.JournalReading, person: str | None, aud: Audience | N
     elif frame is None:
         intimate = False
     else:
-        # ce que la personne sait déjà ne lui apprend rien de personne : qui le lui a dit tranche, pas la liste de
-        # ceux dont il parle
-        known = alone or (person is not None and private and known_to(
-            reading.lineage, reading.about, person, resolve=identity_c.resolvers(frame.get)[0]))
-        intimate = known and says(reading.lineage, person, aud, frame)
+        # ce que la personne sait déjà ne lui apprend rien de personne
+        intimate = (alone and says(reading.lineage, person, aud, frame)) \
+            or already_knows(reading.lineage, reading.about, person, aud, frame)
     return reading.text_ref if intimate and not reading.masked else reading.shareable_ref
 
 
 def _journal_text(frame: Frame, reading: c.JournalReading, texts: Mapping[str, str]) -> str | None:
     """Le journal tel qu'elle peut l'avoir en tête devant cette audience (``journal_ref``)."""
-    ep, aud = frame.episode, frame.audience
-    person = frame.get(identity_c.PERSON(ep.target)) if ep is not None and ep.target else None
-    ref = journal_ref(reading, person, aud, frame)
+    ref = journal_ref(reading, listener(frame), frame.audience, frame)
     return texts.get(ref) if ref else None
 
 
@@ -957,9 +946,7 @@ def _dream_section(s: SelfState, frame: Frame, enrich: Mapping[str, Any]) -> Sec
     if d is None or d.recalled:
         return None
     text = (enrich.get("night") or {}).get(d.text_ref)
-    ep, aud = frame.episode, frame.audience
-    person = frame.get(identity_c.PERSON(ep.target)) if ep is not None and ep.target else None
-    if not text or not dream_hearable(d, person, aud, frame):
+    if not text or not dream_hearable(d, listener(frame), frame.audience, frame):
         return None
     word = phrase("self.night.residue.nightmare") if d.kind == c.NIGHTMARE else phrase("self.night.residue.dream")
     return SectionBody(phrase("self.night.residue.text", what=word, text=text), provenance=(f"dream:{d.id}",))
