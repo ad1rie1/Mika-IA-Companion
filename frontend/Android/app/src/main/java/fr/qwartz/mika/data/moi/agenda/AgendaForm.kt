@@ -134,7 +134,8 @@ private fun placeWords(p: Map<String, String>): String {
 /** « de novembre », « d'avril », « de mars et septembre » ; vide pour une règle qui ne dit pas ses mois. */
 private fun monthsWords(byMonth: String?): String {
     val months = listed(byMonth.orEmpty().split(',').mapNotNull { m -> m.toIntOrNull()?.let { MOIS.getOrNull(it - 1) } })
-    return if (months.isEmpty()) "" else either(if (months.first() in "ao") "d'$months" else "de $months", "of $months")
+    if (months.isEmpty()) return ""
+    return if (months.first() in "ao") either("d'$months", "of $months") else either("de $months", "of $months")
 }
 
 /** Une règle en mots : « Chaque lundi », « Chaque mois, le 3e mardi », « Chaque année, le 28 novembre », « Toutes les
