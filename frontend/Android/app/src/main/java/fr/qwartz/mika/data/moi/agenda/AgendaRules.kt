@@ -333,11 +333,14 @@ fun mikaReminderLine(value: String): String =
 fun remindChoices(cal: AgendaCalendar?): List<Pair<String, String>> =
     listOf("" to either("Comme l'agenda (${mikaReminderWords(cal?.reminder ?: "non")})", "Same as the calendar (${mikaReminderWords(cal?.reminder ?: "non")})")) + MIKA_REMINDERS
 
-/** Un rappel du fournisseur en mots : « notification 10 min avant », « e-mail 1 jour avant ». */
-fun alertWords(a: Alert): String = either("${if (a.method == Alert.EMAIL) "e-mail" else "notification"} ${durationWords(a.minutes)} avant", "${if (a.method == Alert.EMAIL) "email" else "notification"} ${durationWords(a.minutes)} before")
+/** Un rappel du fournisseur en mots : « notification 10 min avant », « e-mail 1 jour avant », « notification au début ». */
+fun alertWords(a: Alert): String {
+    val how = if (a.method == Alert.EMAIL) either("e-mail", "email") else "notification"
+    if (a.minutes == 0) return either("$how au début", "$how at the start")
+    return either("$how ${durationWords(a.minutes)} avant", "$how ${durationWords(a.minutes)} before")
+}
 
 fun durationWords(minutes: Int): String = when {
-    minutes == 0 -> either("au début,", "at the start,")
     minutes % 1440 == 0 -> either("${minutes / 1440} jour${if (minutes / 1440 > 1) "s" else ""}", "${minutes / 1440} day${if (minutes / 1440 != 1) "s" else ""}")
     minutes % 60 == 0 -> "${minutes / 60} h"
     else -> "$minutes min"

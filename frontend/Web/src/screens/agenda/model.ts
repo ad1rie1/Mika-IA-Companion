@@ -298,14 +298,13 @@ export function mikaReminderWords(value: string): string {
   return ({ non: tr("non"), 15: tr("15 min avant"), 30: tr("30 min avant"), 60: tr("1 h avant"), veille: tr("la veille au soir") } as Record<string, string>)[value] ?? value;
 }
 
-/** Un rappel du fournisseur en mots : « notification 10 min avant », « e-mail 1 jour avant ». */
+/** Un rappel du fournisseur en mots : « notification 10 min avant », « e-mail 1 jour avant », « notification au début ». */
 export function alertWords(a: Alert): string {
   const how = a.method === "email" ? tr("e-mail") : tr("notification");
-  return tr`${how} ${durationWords(a.minutes)} avant`;
+  return a.minutes === 0 ? tr`${how} au début` : tr`${how} ${durationWords(a.minutes)} avant`;
 }
 
 export function durationWords(minutes: number): string {
-  if (minutes === 0) return tr("au début,");
   if (minutes % 1440 === 0) return tr`${minutes / 1440} jour${many(minutes / 1440) ? "s" : ""}`;
   if (minutes % 60 === 0) return `${minutes / 60} h`;
   return `${minutes} min`;

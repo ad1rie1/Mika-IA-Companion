@@ -238,6 +238,7 @@ class AgendaRulesTest {
         assertEquals("e-mail 1 jour avant", alertWords(Alert(Alert.EMAIL, 1440)))
         assertEquals("notification 10 min avant", alertWords(Alert(Alert.NOTIFICATION, 10)))
         assertEquals("notification 2 h avant", alertWords(Alert(Alert.NOTIFICATION, 120)))
+        assertEquals("notification au début", alertWords(Alert(Alert.NOTIFICATION, 0)))
         assertEquals("Mika te le rappelle la veille au soir", mikaReminderLine("veille"))
         assertEquals("Mika ne te le rappelle pas", mikaReminderLine("non"))
         assertEquals("" to "Comme l'agenda (30 min avant)", remindChoices(cal()).first())

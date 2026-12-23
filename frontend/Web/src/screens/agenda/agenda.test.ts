@@ -170,6 +170,7 @@ describe("la répétition et les rappels", () => {
   it("dit un rappel du fournisseur et le met en champs", () => {
     expect(alertWords({ method: "email", minutes: 1440 })).toBe("e-mail 1 jour avant");
     expect(alertWords({ method: "notification", minutes: 10 })).toBe("notification 10 min avant");
+    expect(alertWords({ method: "notification", minutes: 0 })).toBe("notification au début");
     expect(alertUnit(120)).toEqual({ n: 2, unit: "heures" });
     expect(alertMinutes(2, "jours")).toBe(2880);
   });
