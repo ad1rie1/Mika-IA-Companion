@@ -1,7 +1,7 @@
 """Sa part de la file « À valider » (ADR 0177, 0310, 0334) : ce que le bastion dit d'une demande — une commande sur une
 machine « Sur accord » (``bastion.run``), une commande sensible (``bastion.sensitive``), une procédure proposée
 (``bastion.propose``, dans l'historique : elle n'a pas de carte), un ping ou un scan par un relais (``bastion.measure``,
-ADR 0392 : son propriétaire seul en décide ; un relais n'a pas de fiche, sa source mène à ses serveurs).
+ADR 0392 : son propriétaire seul en décide).
 
 - **Qui décide** (``deciders``) : une carte du bastion ne se décide que par le propriétaire de la machine (ADR 0331) ;
   ce qu'elle tape dans le shell d'une personne, par cette personne (``decider_key``, ADR 0343).
@@ -11,7 +11,7 @@ ADR 0392 : son propriétaire seul en décide ; un relais n'a pas de fiche, sa so
   « Accorder 30 min »
   (``bastion.accorder_30_min``), à côté d'« Approuver » et de « Refuser » — seulement à son propriétaire (l'action le
   revérifie : ``plugins/bastion/actions.py::waiting_for``).
-- **Sa source** (``sources``) : la machine (sa fiche), la session sur laquelle elle rebondit, la procédure, la personne
+- **Sa source** (``sources``) : la machine ou le relais (sa fiche), la session sur laquelle elle rebondit, la procédure, la personne
   pour qui elle agit ; **ce qu'elle concerne** (``contexts``, le contexte ``bastion:<machine>``) : « toi · vps ».
 """
 
@@ -27,6 +27,7 @@ from mika.contracts.bastion import MEASURE, OP_TYPE, PROPOSE, RUN, SENSITIVE, de
 from mika.inspector.pages.subjects import subject_url
 from mika.inspector.ui import UI
 from mika.plugins.bastion.inspect import KIND, SESSION_KIND, machine_key, name_of, store_of, viewer
+from mika.plugins.bastion.inspect_relays import RELAY_KIND, relay_at
 from mika.ports.bastion import person_key
 
 
@@ -64,6 +65,9 @@ def sources(ui: UI, args: Mapping[str, Any]) -> list[tuple[str, str]]:
     m = store.machine(int(raw)) if store is not None and raw.isdigit() and len(raw) <= 18 else None
     frame = ui.kernel.mind.frame()
     out = []
+    relay = relay_at(store, arg(args, "relay")) if m is None else None
+    if relay is not None:
+        out.append((f"Le relais « {relay.name} »", subject_url(RELAY_KIND, str(relay.id))))
     if m is not None:
         out.append((f"La machine « {m.name} »", subject_url(KIND, machine_key(m))))
     via = arg(args, "via_session")
@@ -98,13 +102,12 @@ def concern(ui: UI, rest: str) -> Concern | None:
 
 def relay_concern(ui: UI, rest: str) -> Concern | None:
     """Ce que concerne une mesure (son contexte : ``bastion-relais:<relais>``) : à qui est le relais, sa clé."""
-    store = store_of(ui.kernel.ports)
-    relay = store.relay(int(rest)) if store is not None and rest.isdigit() and len(rest) <= 18 else None
+    relay = relay_at(store_of(ui.kernel.ports), rest)
     if relay is None:
         return None
     frame = ui.kernel.mind.frame()
     whose = "toi" if relay.owner == viewer(frame) else _short(frame, relay.owner)
-    return Concern("relais", f"{whose} · {relay.key}", relay.name)
+    return Concern("relais", f"{whose} · {relay.key}", relay.name, subject_url(RELAY_KIND, str(relay.id)))
 
 
 QUEUE = QueuePart(sources={RUN: sources, SENSITIVE: sources, PROPOSE: sources, MEASURE: sources},

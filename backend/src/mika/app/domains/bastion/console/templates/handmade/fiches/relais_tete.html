@@ -1,0 +1,9 @@
+{# L'en-tête de la fiche d'un relais (app/domains/bastion/console/relays.py, ADR 0392 ; la maquette :
+   relais-parents.html) : son carré et son nom, s'il est branché, ce que Mika peut y faire ; ses faits sur une ligne. #}
+{% import "handmade/serveurs/_serveurs.html" as sv %}
+{% import "handmade/serveurs/_relais.html" as rl %}
+<div class="page-title">
+  <div class="page-title-row">{{ rl.icon(True) }}<h1>{{ x.name }}</h1><span class="badges">{{ sv.tag(state[0], state[1]) }}{{ sv.lv(level) }}</span></div>
+  {% if x.purpose %}<p>{{ x.purpose }}</p>{% endif %}
+  <div class="head-facts">{% for k, v, href, code in facts %}<span><span class="k">{{ k }}</span>{% if href %}<a href="{{ href }}">{{ v }}</a>{% elif code %}<code>{{ v }}</code>{% else %}{{ v }}{% endif %}</span>{% endfor %}</div>
+</div>

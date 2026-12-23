@@ -55,7 +55,7 @@ from mika.app.domains import DOMAINS, gathered, part
 from mika.app.handmade import access, appearance, approval_sources, rights, waiting
 from mika.app.handmade.home import HomePage
 from mika.app.handmade.now import NowPage
-from mika.app.handmade.pages import DRAWN, OVERVIEWS, PLAIN_OWNERS
+from mika.app.handmade.pages import DRAWN, OVERVIEWS, PLAIN_OWNERS, console_routes
 from mika.app.handmade.person import PersonOverview
 from mika.app.handmade.tabs.people import PeoplePage
 from mika.app.logs import configure_logging
@@ -414,7 +414,7 @@ def build(data: Path, *, persona: Path = PERSONA, web: WebConfig | None = None,
                                     *moi.routes(),
                                     *home_page.routes(), *now_page.routes(), *people_page.routes(),
                                     *person_overview.routes(console_pages.ui, outbound=moi.outbound),
-                                    *rights.routes(console_pages.ui),
+                                    *rights.routes(console_pages.ui), *console_routes(console_pages.ui),
                                     *appearance.routes(console_pages.ui, origins=web.origins),
                                     *inspector, relay, console_mcp,
                                     *wiring.routes],

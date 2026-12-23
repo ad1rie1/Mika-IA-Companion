@@ -119,7 +119,7 @@ vues.
 | › Projets | Ses projets et « À faire », Exécutions, Décisions techniques ; la fiche d'un projet onglet par onglet (objectifs, tickets, code, documentation, activité, dépendances, administration) | `docs/console/activite/projets.md` |
 | › Décisions | La table de l'arbitre, ce qui tourne, initiatives, épisodes, échéances ; un épisode, un événement, « Pourquoi a-t-elle dit ça ? », « Rejouer avec… » | `docs/console/activite/decisions.md` |
 | Outils | Ce qu'elle peut faire et les tableaux de ses familles, la fiche d'un outil, les services venus d'ailleurs et leurs lignes d'accès, prêter à un agent, les apps forgées, les coffres et la fiche d'une entrée | `docs/console/outils.md` |
-| › Serveurs | Les machines de chacun, les sessions ouvertes, les sessions et leur écran rejoué, les commandes, les clés d'hôte, les fiches d'une machine et d'une session, Paramètres | `docs/console/outils/serveurs.md` |
+| › Serveurs | Les machines de chacun, les sessions ouvertes, les sessions et leur écran rejoué, les commandes, les clés d'hôte, les relais, les fiches d'une machine, d'une session, d'un relais et d'une mesure, Paramètres | `docs/console/outils/serveurs.md` |
 | Connexions extérieures | Flux RSS, caméra, dessins, appareils, messages du téléphone, localisation ; les réveils par API ; le jeton des dépôts Git | `docs/console/connexions.md` |
 | À valider | La file et la demande ouverte, son aperçu exact ; identités à confirmer, rapprochements ; l'historique des autorisations | `docs/console/a-valider.md` |
 | Réglages | L'annuaire et sa recherche, les modèles, le personnage et le tempérament, les plugins, la carte, les paramètres avancés, comptes, droits, canaux | `docs/console/reglages.md` |

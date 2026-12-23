@@ -1,0 +1,80 @@
+/* Les relais de la console (ADR 0392 ; la maquette validée : output/maquette-relais-console/relais.css) : ce qui manque
+   au vocabulaire des pages « Serveurs » — un choix en boutons, le formulaire d'un nouveau relais et ce que contient son
+   zip, pinger ou scanner, les ports d'un appareil, les gestes sous « ⋯ ». Ce que montre un choix se règle ici (:has),
+   sans script. */
+
+/* ── Un choix en boutons ──────────────────────────────────────────────────────────────────────────────────── */
+.rl-seg { display: inline-flex; flex-wrap: wrap; gap: 2px; justify-self: start; padding: 2px; border: 1px solid var(--border-strong); border-radius: var(--radius); }
+.rl-seg label { position: relative; display: inline-flex; align-items: center; min-height: 26px; padding: 0 11px; border-radius: var(--radius-sm); color: var(--text-2);
+  font-size: 13px; font-weight: 500; cursor: pointer; }
+.rl-seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.rl-seg label:has(input:checked) { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.rl-seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ce qu'un choix montre : le niveau choisi, ce qu'on mesure, le nom du programme */
+[data-niveau], [data-sorte], [data-exe] { display: none; }
+:has(> .rl-seg [value="invisible"]:checked) > [data-niveau="invisible"],
+:has(> .rl-seg [value="connait"]:checked) > [data-niveau="connait"],
+:has(> .rl-seg [value="accord"]:checked) > [data-niveau="accord"],
+:has(> .rl-seg [value="seule"]:checked) > [data-niveau="seule"] { display: block; }
+.rl-probe:has([value="scan"]:checked) > [data-sorte="scan"],
+.rl-probe:has([value="ping"]:checked) > [data-sorte="ping"] { display: grid; }
+.rl-form:has([name="systeme"][value="windows"]:checked) [data-exe="windows"],
+.rl-form:not(:has([name="systeme"][value="windows"]:checked)) [data-exe="autre"] { display: inline; }
+/* le niveau d'une fiche : « Enregistrer » ne vient qu'à un changement */
+.rl-level { display: grid; gap: 10px; justify-items: start; }
+.rl-level:has([data-now]:checked) > .btn { display: none; }
+
+/* ── Un nouveau relais, un nouveau zip ────────────────────────────────────────────────────────────────────── */
+.rl-form { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--now-gap, 16px); align-items: start; }
+.rl-form .hm-form fieldset.hm-group + fieldset.hm-group { border-top: 0; }
+.rl-form .hm-group .wide > .help { grid-column: 1 / -1; }
+.rl-form .rl-actions { margin-top: 2px; padding-top: 14px; border-top: 1px solid var(--border); }
+.rl-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rl-lost { margin: 0; color: var(--danger); font-size: 13px; }
+.rl-zip { display: grid; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.rl-zip li { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); }
+.rl-zip li:first-child { border-top: 0; }
+.rl-zip code { overflow-wrap: anywhere; }
+.rl-zip li > span { color: var(--text-2); }
+
+/* ── Ce que la fiche dit d'abord ──────────────────────────────────────────────────────────────────────────── */
+.rl-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 14px; border: 1px solid var(--border);
+  border-left: 2px solid var(--ok); border-radius: var(--radius); }
+.rl-note.warn { border-left-color: var(--warn); }
+.rl-note.danger { border-left-color: var(--danger); }
+.rl-note p { margin: 0; max-width: 110ch; color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
+.rl-note b { color: var(--text); }
+.rl-steps { display: grid; gap: 6px; margin: 0; padding-left: 20px; color: var(--text-2); font-size: 13.5px; }
+.rl-machines { display: grid; gap: 8px; margin: 0 0 8px; padding: 0; list-style: none; }
+
+/* ── Pinger, scanner, ce qui a répondu ────────────────────────────────────────────────────────────────────── */
+.rl-probe { display: grid; gap: 12px; }
+.rl-probe > .row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px 20px; }
+.rl-ports { display: flex; flex-wrap: wrap; gap: 5px; }
+.rl-ports span { display: inline-flex; align-items: baseline; gap: 5px; min-width: 0; padding: 1px 7px; border: 1px solid var(--border); border-radius: var(--radius-xs); font-size: 12px; overflow-wrap: normal; }
+.rl-ports b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.hm-table .rl-ports small { display: inline; min-width: 0; overflow-wrap: anywhere; }
+@media (min-width: 701px) { .rl-hosts td:not(:last-child) { white-space: nowrap; } }
+.rl-under { margin: 10px 0 0; }
+
+/* ── Les gestes sous « ⋯ » ────────────────────────────────────────────────────────────────────────────────── */
+.rl-more > div { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; width: max-content; min-width: 250px; max-width: min(360px, calc(100vw - 32px)); padding: 5px;
+  border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--raised); box-shadow: var(--shadow-pop); }
+.rl-more form { margin: 0; }
+.rl-more a, .rl-more button { display: block; width: 100%; padding: 7px 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text); font: inherit;
+  text-align: left; cursor: pointer; }
+.rl-more a:hover, .rl-more button:hover { background: var(--hover); text-decoration: none; }
+.rl-more small { display: block; color: var(--muted); font-size: 11.5px; }
+.rl-more button.danger { color: var(--danger); }
+
+@media (max-width: 1000px) { .rl-form { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) {
+  .fiche-head:has(.rl-more) { flex-wrap: nowrap; align-items: flex-start; }
+  .fiche-head:has(.rl-more) > .page-title { min-width: 0; }
+}
+@media (max-width: 640px) {
+  .rl-probe > .row, .rl-zip li { grid-template-columns: minmax(0, 1fr); }
+  .rl-zip li { gap: 2px; }
+  .rl-seg label { min-height: 40px; }
+}

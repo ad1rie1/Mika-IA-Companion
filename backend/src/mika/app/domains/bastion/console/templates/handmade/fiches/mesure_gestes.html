@@ -1,0 +1,3 @@
+{# « Relancer » : la même mesure, au nom de l'opérateur (relays.py::MeasureFiche.panel). #}
+{% import "handmade/serveurs/_relais.html" as rl %}
+<form method="post" action="{{ action }}" class="inline">{{ rl.hidden(hidden) }}<button class="btn quiet">Relancer</button></form>

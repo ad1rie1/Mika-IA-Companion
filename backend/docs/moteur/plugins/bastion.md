@@ -7,7 +7,7 @@ faut, sans jamais voir un secret. Le socle (la base, le client SSH, le masque, l
 
 | | |
 |---|---|
-| Plugin | `plugins/bastion/` (`rights.py` : droits ; `tools.py`, `terminal_tools.py` : ses outils ; `presence.py` : son fil ; `cards.py` : ses capacités, leurs cartes, qui a accordé ; `relays.py`, `measures.py` : un relais ; `actions.py` : ce que décide le propriétaire, lier un fil ; `schedule.py` : les procédures à leur heure ; `prompt.py` : ses sections ; `inspect.py` : ses vues, l'opérateur) |
+| Plugin | `plugins/bastion/` (`rights.py` : droits ; `tools.py`, `terminal_tools.py` : ses outils ; `presence.py` : son fil ; `cards.py` : ses capacités, leurs cartes, qui a accordé ; `relays.py`, `measures.py` : un relais ; `actions.py` : ce que décide le propriétaire ; `schedule.py` : les procédures à leur heure ; `prompt.py` : ses sections ; `inspect*.py` : ses vues, l'opérateur) |
 | Contrat | `contracts/bastion.py` (`BastionRule`, `RIGHTS_SORT`, les capacités `bastion.run`, `bastion.sensitive`, `bastion.propose`, `bastion.measure`, `GRANT_CHOICE`, `OP_TYPE`, `decider_key`, les événements `bastion.acted`, `bastion.granted`, `bastion.scheduled`, `bastion.strand_bound`, `DONE_REASON`) |
 | Ports | `ports/bastion.py` (`BastionPort`, `BastionHands`, `Order`, `Outcome`, `OpenSessions`, `Screen`, `Typed`) |
 | Domaine | `app/domains/bastion/` (`hands.py` : ses mains ; `sessions.py` : le registre des sessions ouvertes ; `port.py` : qui décide, « Accorder 30 min » ; `options.py` : ses réglages d'exploitation ; `settings.py` : les tableaux de la sorte `serveurs` ; `wiring.py` : câblage, entretien, ce que le plugin reçoit des réglages ; `console/` : Outils › Serveurs, `docs/console/outils/serveurs.md`) |
@@ -110,7 +110,8 @@ l'ancien gardé à côté. Un fragment cherché ne porte jamais une référence 
 - **L'opérateur ne fait que retirer ou fermer** (ADR 0334, les actions de `inspect.py`, auditées par la console) :
   fermer une session ouverte ou toutes celles d'une machine, couper son rebond, retirer une validation de procédure,
   remettre une clé d'hôte à confirmer, retirer un partage, rendre une machine invisible pour elle, ouvrir ou refermer
-  le réseau local d'une machine. Il ne donne aucun accès et ne décide aucun accord à la place du propriétaire.
+  le réseau local d'une machine. Il ne donne aucun accès et ne décide aucun accord à la place du propriétaire. Les
+  relais font exception (ADR 0392, `inspect_relays.py`) : il les déclare, règle leur niveau, mesure par eux, les retire.
 
 ## Pour s'y brancher
 

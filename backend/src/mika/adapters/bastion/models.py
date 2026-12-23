@@ -260,6 +260,9 @@ class RelayRow(BastionBase):
     #: une liste JSON
     networks: Mapped[str] = mapped_column(LongText, default="")
     address: Mapped[str] = mapped_column(Key(ADDRESS), default="")
+    #: quand le zip qui porte sa clé d'aujourd'hui a été fait (0 : aucun), et pour quel système
+    packed: Mapped[int] = mapped_column(default=0)
+    packed_for: Mapped[str] = mapped_column(Key(WORD), default="")
 
 
 class MeasureRow(BastionBase):

@@ -375,7 +375,8 @@ a.now-tag:hover { color: var(--accent); text-decoration: none; }
 .person-list-help { margin-top: 12px; color: var(--muted); font-size: 12.5px; }
 .person-list-help > summary { cursor: pointer; }
 .person-list-help p { margin: 8px 0 0; max-width: 78ch; line-height: 1.5; }
-.hm-pager.single { display: none; }
+/* la pagination d'une liste qui tient en une page (sans aucun lien) ne se montre pas */
+.hm-pager.single:not(:has(a)) { display: none; }
 
 /* du code (un état brut, un prompt, un diff) et un repli dans un repli */
 .hm-code-block { display: grid; gap: 8px; min-width: 0; }

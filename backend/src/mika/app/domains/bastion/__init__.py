@@ -10,7 +10,7 @@ le registre des terminaux, son entretien) ; sa commande (``cli.py`` : ``mika rel
 son plugin (``plugins/bastion`` : ce que Mika y fait) ; son API par personne et son terminal (``api/``, sur
 ``reach.py`` : ``/api/moi/serveurs``) ; sa part des partages (``sharing.py`` : une machine, dans Paramètres ›
 Partages et Réglages › Droits › Partages) ; sa part du direct (``live.py`` : le sujet ``serveurs``) ; sa part de la console
-(``console/`` : Outils › Serveurs, la fiche d'une machine et celle d'une session, l'onglet « Serveurs » de la fiche
+(``console/`` : Outils › Serveurs, la fiche d'une machine, d'une session, d'un relais et d'une mesure, l'onglet « Serveurs » de la fiche
 d'une personne, sa part d'« À valider », sa sorte dans Réglages › Droits, sa rubrique de réglages — lot C2).
 """
 
@@ -39,13 +39,15 @@ BASTION = Domain(
     # sa part du direct (le sujet ``serveurs`` : ses machines, ce qu'elle y demande et y fait)
     live="mika.app.domains.bastion.live",
     # sa console (lot C2) : Outils › Serveurs — les machines de chacun, les sessions et leurs écrans, les commandes, les
-    # clés d'hôte ; la fiche d'une machine et celle d'une session vivent ici ; ses paramètres (ce qui est gardé, les
+    # clés d'hôte, les relais (ADR 0392 : les déclarer, prendre leur zip, y mesurer) ; la fiche d'une machine, d'une
+    # session, d'un relais et d'une mesure vivent ici ; ses paramètres (ce qui est gardé, les
     # commandes sensibles, le réseau local, les bornes de Mika, le masque) : en haut à droite
     console="mika.app.domains.bastion.console",
     destination=Destination("serveurs", "Serveurs", "Les machines de chacun, sans aucun secret : qui s'y connecte, ce "
-                            "qu'elle y fait, les sessions et leurs écrans, les commandes, les clés d'hôte.",
-                            subjects=("machine", "session"), builtin=("serveurs.parametres",), gear=("parametres",),
-                            order=("machines", "en-cours", "sessions", "commandes", "cles")),
+                            "qu'elle y fait, les sessions et leurs écrans, les commandes, les clés d'hôte, les relais "
+                            "posés sur d'autres réseaux.",
+                            subjects=("machine", "session", "relais", "mesure"), builtin=("serveurs.parametres",), gear=("parametres",),
+                            order=("machines", "en-cours", "sessions", "commandes", "cles", "relais")),
     menu=MenuLink("Serveurs", "serveurs", hint="Les machines de chacun, ce qu'elle y fait"),
     plugins={
         "bastion": ("Les machines de chacun : ce qu'elle y peut, sur l'accord de son propriétaire ou seule ; chacun "

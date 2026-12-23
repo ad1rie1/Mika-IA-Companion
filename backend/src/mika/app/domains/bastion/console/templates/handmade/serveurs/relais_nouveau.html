@@ -1,0 +1,35 @@
+{# Outils › Serveurs › Relais › Nouveau, et « Télécharger un nouveau zip » d'un relais (relay_pages.py ; la maquette :
+   nouveau.html) : à qui, son nom, à quoi il sert, la machine où le programme tournera, l'adresse du serveur, ce que
+   Mika peut y faire ; à droite, ce que contient le zip. ``relay`` : le relais dont on refait le zip (ni nom ni niveau). #}
+{% import "handmade/serveurs/_relais.html" as rl %}
+<div class="now-page" data-tab="serveurs/relais">
+<form class="rl-form" method="post" action="{{ action }}" data-zip>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="form now-card hm-form">
+    {% if error %}<div class="rl-note danger" role="alert"><p><b>{{ error }}</b></p></div>{% endif %}
+    {% if not relay %}
+    <fieldset class="group hm-group"><legend>Le relais</legend>
+      <div class="field"><label for="r-qui">À qui il est</label><select id="r-qui" name="qui" required aria-describedby="r-qui-aide">{% for p in people %}<option value="{{ p.key }}"{{ " selected" if p.key == v.qui }}>{{ p.name }}{{ " (toi)" if p.me }}</option>{% endfor %}</select><span class="help" id="r-qui-aide">Lui seul le mettra sur ses machines, et acceptera les demandes de {{ her }}.</span></div>
+      <div class="field"><label for="r-nom">Son nom</label><input id="r-nom" name="nom" value="{{ v.nom }}" required maxlength="{{ name_max }}" autocomplete="off" aria-describedby="r-nom-aide"><span class="help" id="r-nom-aide">Ce que voient la personne à qui il est, et {{ her }}.</span></div>
+      <div class="field wide"><label for="r-sert">À quoi il sert</label><input id="r-sert" name="sert" value="{{ v.sert }}" maxlength="{{ purpose_max }}" autocomplete="off" aria-describedby="r-sert-aide"><span class="help" id="r-sert-aide">{{ her }} le lit. Facultatif.</span></div>
+    </fieldset>
+    {% endif %}
+    <fieldset class="group hm-group"><legend>Le programme</legend>
+      <div class="field"><span class="label">La machine où il tournera</span>{{ rl.seg("systeme", systems, v.systeme, "La machine où il tournera") }}</div>
+      <div class="field"><label for="r-adr">L'adresse de {{ her }}</label><input id="r-adr" name="adresse" value="{{ v.adresse }}" required maxlength="{{ address_max }}" autocomplete="off" spellcheck="false" aria-describedby="r-adr-aide"><span class="help" id="r-adr-aide">Celle que cette machine peut joindre. Déjà remplie avec celle de cette page.</span></div>
+    </fieldset>
+    {% if not relay %}
+    <fieldset class="group hm-group"><legend>Ce que {{ her }} peut y faire</legend>
+      <div class="field wide">{{ rl.levels(levels) }}</div>
+    </fieldset>
+    {% endif %}
+    <div class="rl-actions"><button class="btn">{{ "Télécharger le zip" if relay else "Créer et télécharger le zip" }}</button> <a class="btn quiet" href="{{ back }}">Annuler</a></div>
+    <p class="rl-lost" role="alert" data-zip-lost hidden>Le serveur n'a pas répondu. Regarde <a href="{{ back }}">s'il l'a fait</a> avant de recommencer.</p>
+  </div>
+  <aside class="now-card" aria-label="Dans le zip">
+    <header class="now-card-head"><h2>Dans le zip</h2></header>
+    {{ rl.in_zip() }}
+    <p class="now-muted">Il se décompresse sur la machine, on lance le programme, et le relais apparaît ici. Le zip porte la clé : qui l'a peut brancher ce relais.</p>
+  </aside>
+</form>
+</div>

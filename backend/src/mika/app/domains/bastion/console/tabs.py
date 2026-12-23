@@ -12,6 +12,7 @@
 - **Commandes** : la vue (toutes, sensibles, en échec), une recherche (``?q=``) qui porte sur les commandes et jamais
   sur ce que les écrans ont affiché, « Qui » ; une ligne par commande, paginée.
 - **Clés d'hôte** : la clé de chaque machine, son état, qui l'a confirmée ; ce que fait un changement de clé.
+- **Relais** : dans ``relays.py`` (ADR 0392).
 
 Jamais un secret : un compte se dit par son identifiant et par le nom de son entrée du coffre. Les données sont celles
 de la base du bastion et du plugin (``plugins/bastion/inspect.py``), lues par ``reads.py``. Ses paramètres sont
@@ -20,7 +21,7 @@ derrière la roue (``serveurs/parametres``).
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 from urllib.parse import urlencode
 
@@ -116,11 +117,12 @@ def people(r: Read) -> list[str]:
 
 
 def chips(r: Read, picked: str, base: Mapping[str, str], counts: Mapping[str, int] | None = None,
-          her: bool = False) -> list[dict[str, Any]]:
-    """Les puces « de qui » : tout le monde, toi, chaque personne, et Mika s'il le faut."""
+          her: bool = False, whom: Sequence[str] | None = None) -> list[dict[str, Any]]:
+    """Les puces « de qui » : tout le monde, toi, chaque personne (``whom`` : celles-là seulement), et Mika s'il le
+    faut."""
     out = [{"text": "Tout le monde", "on": not picked, "href": link(base, qui=None, page=None),
             "count": sum(counts.values()) if counts is not None else None}]
-    for p in people(r):
+    for p in people(r) if whom is None else whom:
         out.append({"text": "Toi" if p == r.me else r.short(p), "on": p == picked, "href": link(base, qui=p, page=None),
                     "count": counts.get(p, 0) if counts is not None else None})
     if her:

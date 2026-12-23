@@ -3,9 +3,11 @@ les reçoit (``InspectorDeps.drawn``) et retombe sur leurs blocs si un dessin é
 déclarée par le module de sa destination dans ``tabs/`` ; ``DRAWN`` en est la réunion. Les fiches dessinées des
 objets (``subjects/``) se réunissent ici aussi (``OVERVIEWS``) : celles du cadre, puis celles que chaque domaine
 inscrit dans sa part de la console (``ConsolePart.overviews``, ADR 0310) ; et les propriétaires dont les vues gardent
-le rendu de la console (``PLAIN_OWNERS`` : ``ConsolePart.plain``)."""
+le rendu de la console (``PLAIN_OWNERS`` : ``ConsolePart.plain``), et leurs pages à part (``console_routes``)."""
 
 from __future__ import annotations
+
+from typing import Any
 
 from mika.app.domains import DOMAINS, gathered, part
 from mika.app.handmade.subjects import goal as goal_fiche
@@ -24,7 +26,7 @@ from mika.app.handmade.tabs import (
     threads,
     tools,
 )
-from mika.inspector.ui import Drawn, Overview
+from mika.inspector.ui import UI, Drawn, Overview
 
 #: la part de la console de chaque domaine qui a sa fiche (ADR 0310), dans l'ordre des fiches, et qui l'apporte
 BROUGHT = tuple((f"le domaine « {d.name} »", part(d.console, "CONSOLE")) for d in DOMAINS if d.console is not None)
@@ -70,3 +72,8 @@ DRAWN: dict[str, Drawn] = gathered("un onglet de ConsolePart.drawn", [
 #: ceux que chaque domaine dit dans sa part (``ConsolePart.plain``) — le cadre n'en dit aucun
 PLAIN_OWNERS: frozenset[str] = frozenset(gathered("un propriétaire de ConsolePart.plain", [
     (who, dict.fromkeys(console.plain)) for who, console in BROUGHT]))
+
+
+def console_routes(ui: UI) -> list[Any]:
+    """Les pages à part des domaines (``ConsolePart.routes``), servies avant celles de la console."""
+    return [route for console in PARTS if console.routes is not None for route in console.routes(ui)]

@@ -450,6 +450,10 @@ class ConsolePart:
     #: plutôt que le vocabulaire des pages dessinées : leur interface est un contrat (la Forge) — le cadre les réunit
     #: (``app/handmade/pages.py::PLAIN_OWNERS``) et les donne à l'inspecteur (``InspectorDeps.plain_owners``)
     plain: tuple[str, ...] = ()
+    #: ses pages à part, hors des destinations et des fiches (déclarer un relais, prendre son zip : une réponse qui est
+    #: un fichier) : ``routes(ui)`` rend des ``Route`` sous ``/admin``, chacune gardée (``UI.guarded``), servies avant
+    #: celles de la console (``app/handmade/pages.py::console_routes``)
+    routes: Callable[..., Sequence[Any]] | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,0 +1,10 @@
+{# Les gestes de la fiche d'un relais, sous « ⋯ » (relays.py::RelayFiche.panel) : le nommer (la page de son action), un
+   nouveau zip (sa page), le retirer (confirmé). #}
+{% import "handmade/serveurs/_relais.html" as rl %}
+<details class="action-overflow rl-more"><summary class="btn quiet icon" title="Autres gestes" aria-label="Autres gestes"><span aria-hidden="true">⋯</span></summary>
+  <div>
+    <a href="{{ edit }}">Modifier son nom, ce qu'il sert</a>
+    <a href="{{ zip }}">{{ "Télécharger un nouveau zip" if used else "Télécharger le zip" }}{% if used %}<small>avec une clé neuve : l'ancien programme se débranche</small>{% endif %}</a>
+    <form method="post" action="{{ drop }}" data-confirm="Retirer « {{ name }} » ? Le programme se débranche, ses mesures partent, et les machines qui passaient par lui perdent cette route.">{{ rl.hidden(hidden) }}<button class="danger">Retirer ce relais<small>ses machines perdent cette route, ses mesures partent</small></button></form>
+  </div>
+</details>

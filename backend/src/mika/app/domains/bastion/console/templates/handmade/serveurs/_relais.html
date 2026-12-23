@@ -1,0 +1,53 @@
+{# Ce que partagent les pages des relais (app/domains/bastion/console/relays.py et relay_pages.py, ADR 0392 ; la
+   maquette validée : output/maquette-relais-console/) : le carré d'un relais, un choix en boutons, les quatre niveaux
+   de Mika et ce qu'ils veulent dire, ce que contient le zip, les champs cachés d'un formulaire. #}
+
+{% macro icon(big=False) -%}<span class="sv-mach{{ ' big' if big }}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2.2"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 19a10 10 0 0 1 0-14M19 5a10 10 0 0 1 0 14"/></svg></span>{%- endmacro %}
+
+{% macro hidden(fields) -%}{% for k, v in fields %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{%- endmacro %}
+
+{# un choix en boutons : (clé, texte) ; ``now`` marque la valeur enregistrée, pour ne montrer « Enregistrer » qu'à un changement #}
+{% macro seg(name, items, picked, label, now=False) -%}
+<div class="rl-seg" role="radiogroup" aria-label="{{ label }}">{% for k, text in items %}<label><input type="radio" name="{{ name }}" value="{{ k }}"{% if k == picked %} checked{% if now %} data-now{% endif %}{% endif %}>{{ text }}</label>{% endfor %}</div>
+{%- endmacro %}
+
+{% macro levels(items, now=False) -%}
+{% set on = items|selectattr("on")|first %}
+<div class="rl-seg" role="radiogroup" aria-label="Son niveau">{% for l in items %}<label><input type="radio" name="niveau" value="{{ l.key }}"{% if l.on %} checked{% if now %} data-now{% endif %}{% endif %}>{{ l.text }}</label>{% endfor %}</div>
+{% for l in items %}<span class="help" data-niveau="{{ l.key }}">{{ l.means }}</span>{% endfor %}
+{%- endmacro %}
+
+{# le niveau d'un relais, à régler sur sa fiche #}
+{% macro level_card(level, her) -%}
+<section class="now-card">
+  <header class="now-card-head"><h2>Ce que {{ her }} peut y faire</h2></header>
+  <form method="post" action="{{ level.action }}" class="rl-level">{{ hidden(level.hidden) }}
+    <div class="field">{{ levels(level["items"], True) }}<span class="help">Se connecter en SSH à travers lui suit le niveau de la machine, pas celui-ci.</span></div>
+    <button class="btn small">Enregistrer</button>
+  </form>
+</section>
+{%- endmacro %}
+
+{# ``program`` : le nom du programme ; sans lui, les deux, et le choix du système dans la page dit lequel #}
+{% macro in_zip(program="") -%}
+<ul class="rl-zip">
+  <li>{% if program %}<code>{{ program }}</code>{% else %}<code><span data-exe="windows">mika-relaie.exe</span><span data-exe="autre">mika-relaie</span></code>{% endif %}<span>le programme, rien à installer</span></li>
+  <li><code>mika-relaie.json</code><span>l'adresse du serveur, la clé du relais, son nom et à qui il est</span></li>
+  <li><code>LISEZ-MOI.txt</code><span>quoi faire si le système le bloque, comment le garder allumé</span></li>
+</ul>
+{%- endmacro %}
+
+{# ce que la fiche dit du zip : parti, ou à prendre #}
+{% macro zip_note(note, zip) -%}
+{% if note.done %}<div class="rl-note" role="status"><p><b>Zip téléchargé : {{ note.done }}</b>, {{ note.when }}. Il porte la clé, qui n'est gardée nulle part ici. Perdu, prends-en un nouveau : l'ancien ne vaudra plus.</p><a class="btn quiet small" href="{{ zip }}">Télécharger un nouveau zip</a></div>
+{% else %}<div class="rl-note warn"><p><b>Aucun zip pris pour ce relais.</b> Il contient le programme et sa clé, prêts à lancer.</p><a class="btn small" href="{{ zip }}">Télécharger le zip</a></div>{% endif %}
+{%- endmacro %}
+
+{# les machines qui passent par lui #}
+{% macro machines_card(items, owner, sv) -%}
+<section class="now-card">
+  <header class="now-card-head"><h2>Machines jointes par lui</h2></header>
+  {% if items %}<ul class="rl-machines">{% for x in items %}<li><a class="sv-m" href="{{ x.m.href }}">{{ sv.icon() }}<span><b>{{ x.m.name }}</b><small><code>{{ x.m.key }}</code> · {{ x.m.host }}{% if x.opened %} · {{ x.opened }} session{{ "s" if x.opened > 1 }} ouverte{{ "s" if x.opened > 1 }}{% endif %}</small></span></a></li>{% endfor %}</ul>{% else %}<p class="now-empty">Aucune pour l'instant.</p>{% endif %}
+  <p class="now-muted">{% if owner == "toi" %}Tu les choisis dans ton espace{% else %}{{ owner }} les choisit dans son espace{% endif %} : Serveurs, une machine, Routes.</p>
+</section>
+{%- endmacro %}

@@ -6,11 +6,13 @@ son entrée du coffre, jamais par une valeur ; ni mot de passe, ni clé, ni ce q
 
 | | |
 |---|---|
-| Adresses | `/admin/serveurs/machines`, `…/en-cours`, `…/sessions`, `…/commandes`, `…/cles`, la roue `/admin/serveurs/parametres` ; la fiche d'une machine `/admin/fiche/machine/<propriétaire>~<clé>`, d'une session `/admin/fiche/session/<n>` ; l'onglet « Serveurs » d'une personne ; Réglages › Droits › Serveurs (`#d-serveurs`) et Partages (`#d-partages`) |
+| Adresses | `/admin/serveurs/machines`, `…/en-cours`, `…/sessions`, `…/commandes`, `…/cles`, `…/relais` (`…/relais/nouveau`, `…/relais/<n>/zip`), la roue `/admin/serveurs/parametres` ; l'onglet « Serveurs » d'une personne ; Réglages › Droits › Serveurs (`#d-serveurs`) et Partages (`#d-partages`) |
+| Fiches | d'une machine `/admin/fiche/machine/<propriétaire>~<clé>`, d'une session `/admin/fiche/session/<n>`, d'un relais `/admin/fiche/relais/<n>`, d'une mesure `/admin/fiche/mesure/<n>` |
 | Dessin | `app/domains/bastion/console/` : les onglets `tabs.py`, la fiche d'une machine `machine.py`, d'une session `session.py` (son écran rejoué, `app/domains/bastion/console/static/handmade/serveurs.js`), la fiche d'une personne `person.py`, À valider `queue.py`, Réglages › Droits `rights.py`, la roue `settings.py`, ce qu'ils lisent `reads.py` |
-| Vues et gestes | `plugins/bastion/inspect.py` (les mêmes lectures en MCP, `mika__vue`) |
-| Moteur | `docs/moteur/bastion.md`, `docs/moteur/plugins/bastion.md` ; l'API par personne `docs/protocole-moi/serveurs.md` |
-| Décisions | 0176, 0206, 0228, 0316, 0331, 0332, 0333, 0334 |
+| Relais | `relays.py` (l'onglet, la fiche d'un relais et d'une mesure), `relay_pages.py` (déclarer, un nouveau zip) |
+| Vues et gestes | `plugins/bastion/inspect.py`, `inspect_relays.py` pour les relais (les mêmes lectures en MCP, `mika__vue`) |
+| Moteur | `docs/moteur/bastion.md`, `docs/moteur/relais.md`, `docs/moteur/plugins/bastion.md` ; l'API par personne `docs/protocole-moi/serveurs.md` |
+| Décisions | 0176, 0206, 0228, 0316, 0331, 0332, 0333, 0334, 0392 |
 
 ## Les règles à ne pas casser
 
@@ -21,6 +23,11 @@ son entrée du coffre, jamais par une valeur ; ni mot de passe, ni clé, ni ce q
   partage, rendre une machine invisible pour elle, ouvrir ou refermer le réseau local d'une machine. Chaque geste est
   une action du plugin, confirmée, auditée à son nom. Il ne donne aucun accès, sauf le réseau local qu'il ouvre
   (ADR 0331) ; il ne confirme pas une clé d'hôte (son propriétaire seul).
+- **Un relais, c'est lui qui le gère** (ADR 0392) : il le déclare pour quelqu'un, en télécharge le zip, règle ce
+  qu'elle peut y faire, mesure, le retire. Il ne le met sur aucune machine : c'est à la personne, depuis son espace.
+- **La clé d'un relais n'est dans aucune page.** Elle ne part que dans le zip, en réponse au formulaire qui la tire.
+  Un refus ne déclare rien et rend ce qui était saisi. En http hors du réseau local, il n'y a pas de zip.
+  L'adresse du serveur que porte le zip vient du formulaire, jamais d'un lien.
 - **Seul le propriétaire décide** d'un accord sur sa machine : la file À valider montre la demande à l'opérateur, dit
   qui décide, et ne lui offre « Accorder 30 min » que sur ses propres machines. Ce qu'elle tape dans le shell d'une
   personne (ADR 0343), c'est cette personne qui en décide, pas le propriétaire, jamais pour 30 min : la file et la
@@ -28,7 +35,8 @@ son entrée du coffre, jamais par une valeur ; ni mot de passe, ni clé, ni ce q
 - **Le tableau d'une machine se règle par son propriétaire** : dans Réglages › Droits › Serveurs, « régler » sur les
   siennes, « lire » sur celles des autres. Une ligne ne dépasse jamais le niveau de la machine ; baisser la ligne par
   défaut baisse ce niveau ; rien ne le monte d'ici.
-- **Rien ne se suit en direct** : une session ouverte se relit jusqu'à sa dernière minute enregistrée.
+- **Rien ne se suit en direct** : une session ouverte se relit jusqu'à sa dernière minute enregistrée. Seules deux
+  pages se rechargent d'elles-mêmes : la fiche d'un relais qu'on attend, une mesure en cours.
 
 ## Les onglets
 
@@ -43,6 +51,9 @@ son entrée du coffre, jamais par une valeur ; ni mot de passe, ni clé, ni ce q
   les écrans ont affiché —, « Qui ».
 - **Clés d'hôte** : la clé de chaque machine, son état (confirmée, à confirmer, changée), qui l'a confirmée ; l'onglet
   compte celles à confirmer.
+- **Relais** : « Les relais de » (`?qui=`) ; une ligne par relais — à qui, branché ou non, où il est, les machines qui
+  passent par lui, son niveau, sa dernière mesure. « Nouveau relais » ouvre le formulaire : à qui, son nom, la machine
+  où il tournera, l'adresse du serveur, le niveau. Un seul geste le crée et télécharge le zip.
 
 ## Les fiches
 
@@ -55,6 +66,11 @@ son entrée du coffre, jamais par une valeur ; ni mot de passe, ni clé, ni ce q
   commande accordée pour 30 min le dit) et « Ce qu'elle en a retenu » (le résumé de ses actes, son souvenir).
   Sans écran (une session à elle, ou passé sa garde), ce qu'elle a fait et pourquoi. « Couper son rebond » (quand
   elle y est) et « Fermer la session » (sous « ⋯ ») sur une session ouverte.
+- **Un relais** : jamais branché, comment le brancher ; branché, « Mesurer » (pinger, scanner). Ses mesures, les machines
+  jointes par lui (aucune ne se choisit d'ici), son niveau, le programme. Sous « ⋯ » : modifier son nom, un nouveau zip
+  (l'ancien ne vaut plus), le retirer.
+- **Une mesure** : qui l'a demandée, sur l'accord de qui ; ce qui a répondu, et ses ports pour un scan. Une adresse déjà
+  déclarée porte la clé de sa machine, si elle passe par ce relais. « Relancer » en fait une autre.
 - **L'onglet « Serveurs » d'une personne** : ses machines, celles qu'on lui partage (« Retirer »), ce qu'elle fait
   pour elle sur 30 jours, ses dernières sessions (« Fermer la session »).
 

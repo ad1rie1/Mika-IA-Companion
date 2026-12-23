@@ -73,7 +73,8 @@ class RelayAway(Unreachable):
 class Relay:
     """Un relais déclaré : à qui, son nom, sa clé pour le code, à quoi il sert, le niveau de Mika dessus. ``seen`` : son
     dernier branchement (0 : jamais) ; ``hostname``, ``system``, ``version``, ``networks`` : ce qu'il a dit de lui ce
-    jour-là ; ``address`` : d'où il s'est branché."""
+    jour-là ; ``address`` : d'où il s'est branché ; ``packed``, ``packed_for`` : quand le zip qui porte sa clé
+    d'aujourd'hui a été fait (0 : aucun), et pour quel système."""
 
     id: int
     owner: str
@@ -89,6 +90,8 @@ class Relay:
     version: str = ""
     networks: tuple[str, ...] = ()
     address: str = ""
+    packed: int = 0
+    packed_for: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -281,14 +284,16 @@ class RelayRows(Protocol):
         ...
 
     def add_relay(self, owner: str, name: str, digest: str, *, key: str = "", purpose: str = "",
-                  level: str = ASK) -> Relay:
-        """Un relais déclaré, par l'empreinte de sa clé (``BastionError`` : un nom vide, une clé pour le code prise)."""
+                  level: str = ASK, packed_for: str = "") -> Relay:
+        """Un relais déclaré, par l'empreinte de sa clé (``BastionError`` : un nom vide, une clé pour le code prise) ;
+        ``packed_for`` : elle est partie dans un zip, pour ce système."""
         ...
 
     def edit_relay(self, relay_id: int, change: RelayChange) -> Relay: ...
 
-    def rekey_relay(self, relay_id: int, digest: str) -> Relay:
-        """Une autre clé de branchement : l'ancienne ne vaut plus."""
+    def rekey_relay(self, relay_id: int, digest: str, *, packed_for: str = "") -> Relay:
+        """Une autre clé de branchement : l'ancienne ne vaut plus ; ``packed_for`` : elle est partie dans un zip, pour
+        ce système."""
         ...
 
     def drop_relay(self, relay_id: int) -> int:

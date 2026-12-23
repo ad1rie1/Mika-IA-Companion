@@ -1,0 +1,30 @@
+{# La fiche d'un ping ou d'un scan (relays.py ; la maquette : mesure.html) : ses chiffres, ce qui a répondu. Un nom, une
+   bannière viennent de l'appareil : du texte, jamais un lien. En cours, la page se recharge quand elle a fini. #}
+{% import "handmade/serveurs/_serveurs.html" as sv %}
+{% from "_navigation.html" import pager as pages %}
+<div class="now-page" data-tab="mesure/hotes"{% if watch %} data-watch="{{ watch }}"{% endif %}>
+  {{ sv.tiles(tiles) }}
+  <section class="now-card hm-table-card table-block" aria-label="Ce qui a répondu">
+    {% if rows %}
+    <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Ce qui a répondu">
+      <table class="hm-table sv-rt rl-hosts">
+        <thead><tr><th scope="col">Adresse</th><th scope="col">Nom</th>{% if scan %}<th scope="col">Carte réseau</th>{% endif %}<th scope="col">Réponse</th>{% if scan %}<th scope="col">Ports ouverts</th>{% endif %}</tr></thead>
+        <tbody>
+        {% for h in rows %}
+          <tr class="{{ 't-warn' if h.silent }}">
+            <td data-l="Adresse"><code>{{ h.address }}</code>{% if h.machine %} <a href="{{ h.machine.href }}"><small>{{ h.machine.key }}</small></a>{% endif %}</td>
+            <td data-l="Nom">{% if h.name %}{{ h.name }}{% else %}<span class="sv-nil">sans nom</span>{% endif %}</td>
+            {% if scan %}<td data-l="Carte réseau">{% if h.mac %}<code>{{ h.mac }}</code>{% else %}<span class="sv-nil">—</span>{% endif %}</td>{% endif %}
+            <td data-l="Réponse">{{ h.reply }}</td>
+            {% if scan %}<td data-l="Ports ouverts">{% if h.ports %}<div class="rl-ports">{% for p in h.ports %}<span><b>{{ p.port }}</b>{% if p.service %} {{ p.service }}{% endif %}{% if p.banner %}<small>{{ p.banner }}</small>{% endif %}</span>{% endfor %}</div>{% else %}<span class="sv-nil">aucun port ouvert</span>{% endif %}</td>{% endif %}
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="hm-pager single">{{ pages(pager) }}</div>
+    <p class="now-muted rl-under">Ces noms{% if scan %} et ces bannières{% endif %} viennent des appareils eux-mêmes : rien ne les garantit.</p>
+    {% elif running %}<p class="now-empty" role="status">En cours, depuis « {{ relay }} ». Cette page se met à jour dès que c'est fini.</p>
+    {% else %}<p class="now-empty">Rien n'a répondu.</p>{% endif %}
+  </section>
+</div>

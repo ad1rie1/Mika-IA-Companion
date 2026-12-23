@@ -54,8 +54,8 @@ CONSOLE_ONLY = frozenset({
     "app/domains/projects/demo.py", "app/domains/projects/demo_git.py",
     "faculties/attachments/inspect.py", "faculties/goals/actions.py", "faculties/memory/actions.py",
     "faculties/memory/inspect.py", "faculties/shares/inspect.py", "faculties/social/actions.py",
-    "plugins/agenda/inspect/views.py", "plugins/bastion/inspect.py", "plugins/mcp/inspect.py",
-    "plugins/vault/inspect.py", "plugins/wakeup/inspect.py",
+    "plugins/agenda/inspect/views.py", "plugins/bastion/inspect.py", "plugins/bastion/inspect_relays.py",
+    "plugins/mcp/inspect.py", "plugins/vault/inspect.py", "plugins/wakeup/inspect.py",
 })
 #: les modules dont une ``ValueError`` se lit à l'écran : une saisie refusée, un réglage, une clé
 CHECKS = frozenset({

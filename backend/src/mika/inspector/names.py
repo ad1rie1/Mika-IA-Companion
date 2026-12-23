@@ -126,6 +126,7 @@ GESTURES: dict[str, str] = {
     "console.sorties.relancer": "Effet relancé", "console.sorties.vu": "Effet marqué comme vu",
     "console.systeme.reconstruire": "Tranche reconstruite", "console.systeme.reessayer": "Processus relancé",
     "console.rejouer": "Rejoué avec un autre modèle",
+    "console.relais.creer": "Relais déclaré", "console.relais.zip": "Nouveau zip d'un relais, clé neuve",
     "cli.secrets.lever": "Secrets levés",
     "cli.relais.creer": "Relais déclaré", "cli.relais.cle": "Clé d'un relais changée",
     "cli.relais.retirer": "Relais retiré", "cli.relais.attacher": "Machine jointe par un relais",

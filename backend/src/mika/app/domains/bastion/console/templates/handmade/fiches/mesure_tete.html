@@ -1,0 +1,6 @@
+{# L'en-tête de la fiche d'une mesure (relays.py ; la maquette : mesure.html) : ce qu'on a cherché, par quel relais, qui
+   l'a demandé et accordé. #}
+<div class="page-title">
+  <h1>{{ title }}</h1>
+  <div class="head-facts">{% for k, v, href, code in facts %}<span><span class="k">{{ k }}</span>{% if href %}<a href="{{ href }}">{{ v }}</a>{% elif code %}<code>{{ v }}</code>{% else %}{{ v }}{% endif %}</span>{% endfor %}</div>
+</div>

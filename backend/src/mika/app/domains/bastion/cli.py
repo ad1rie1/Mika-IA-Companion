@@ -93,7 +93,8 @@ async def _create(desk: Desk, args: argparse.Namespace) -> dict[str, Any]:
     _checked(args)
     plug = new_key(KEY_PREFIX)
     relay = desk.store.add_relay(desk.owner(args.compte), args.nom, token_digest(plug), key=args.cle or "",
-                                 purpose=args.sert or "", level=args.niveau)
+                                 purpose=args.sert or "", level=args.niveau,
+                                 packed_for=args.systeme if args.zip else "")
     await desk.said("relais.creer", relay.id)
     return _handed(desk, relay, plug, args)
 
@@ -101,7 +102,8 @@ async def _create(desk: Desk, args: argparse.Namespace) -> dict[str, Any]:
 async def _rekey(desk: Desk, args: argparse.Namespace) -> dict[str, Any]:
     _checked(args)
     plug = new_key(KEY_PREFIX)
-    relay = desk.store.rekey_relay(desk.relay(args.relais).id, token_digest(plug))
+    relay = desk.store.rekey_relay(desk.relay(args.relais).id, token_digest(plug),
+                                   packed_for=args.systeme if args.zip else "")
     await desk.said("relais.cle", relay.id)
     return _handed(desk, relay, plug, args)
 

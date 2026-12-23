@@ -15,7 +15,7 @@ données, telles que la console en MCP les sert aussi.
   d'une machine), couper Mika sur une session, retirer la validation d'une procédure, remettre une clé d'hôte à
   confirmer, retirer un partage, rendre une machine invisible pour elle ; ouvrir ou fermer le réseau local d'une
   machine pour son propriétaire (ADR 0331). Il ne donne aucun accès, ne confirme aucune clé, ne décide aucun accord à
-  la place du propriétaire.
+  la place du propriétaire. Les relais, eux, sont à lui de déclarer et de régler (ADR 0392) : ``inspect_relays.py``.
 """
 
 from __future__ import annotations

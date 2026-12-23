@@ -1,0 +1,36 @@
+{# Outils › Serveurs › Relais (app/domains/bastion/console/relays.py ; la maquette : relais.html) : la bande de chiffres,
+   « Les relais de », une ligne par relais — à qui, s'il est branché, où il est, les machines jointes par lui, ce que
+   Mika peut y faire, sa dernière mesure. « Nouveau relais » est dans la barre de titre. #}
+{% import "handmade/serveurs/_serveurs.html" as sv %}
+{% import "handmade/serveurs/_relais.html" as rl %}
+{% from "_navigation.html" import pager as pages %}
+<div class="now-page" data-tab="serveurs/relais">
+  {{ sv.tiles(tiles) }}
+  {% if chips %}<div class="sv-bar">{{ sv.chips(chips, "Les relais de") }}</div>{% endif %}
+  <section class="now-card hm-table-card table-block" aria-label="Relais">
+    {% if rows %}
+    <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Relais">
+      <table class="hm-table sv-rt sv-machines">
+        <thead><tr><th scope="col">Relais</th><th scope="col">À qui</th><th scope="col">État</th><th scope="col">Où il est</th><th scope="col">Machines jointes</th><th scope="col">Pour {{ her }}</th><th scope="col">Dernière mesure</th></tr></thead>
+        <tbody>
+        {% for x in rows %}
+          <tr class="{{ 't-live' if x.on else 't-warn' if x.never }}">
+            <td data-l="Relais"><a class="sv-m" href="{{ x.href }}">{{ rl.icon() }}<span><b>{{ x.name }}</b><small><code>{{ x.key }}</code>{% if x.purpose %} · {{ x.purpose }}{% endif %}</small></span></a></td>
+            <td data-l="À qui">{{ sv.who(x.owner) }}</td>
+            <td data-l="État"><span class="sv-st"><span class="sv-dot{{ ' ok live' if x.on }}" aria-hidden="true"></span>{{ x.state }}</span><small>{{ x.when }}</small></td>
+            <td data-l="Où il est">{% if x.host %}{{ x.host }}<small>{{ x.networks }}</small>{% else %}<span class="sv-nil">—</span>{% endif %}</td>
+            <td data-l="Machines">{% for m in x.machines %}<a href="{{ m.href }}"><code>{{ m.key }}</code></a>{{ ", " if not loop.last }}{% else %}<span class="sv-nil">aucune</span>{% endfor %}</td>
+            <td data-l="Pour {{ her }}">{{ sv.lv(x.level) }}</td>
+            <td data-l="Mesure">{% if x.last %}{{ x.last.when }}<small><a href="{{ x.last.href }}">{{ x.last.said }}</a></small>{% else %}<span class="sv-nil">—</span>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="hm-pager single">{{ pages(pager) }}</div>
+    {% else %}<p class="now-empty">{% if picked %}Cette personne n'a aucun relais.{% else %}Aucun relais. « Nouveau relais » en déclare un et donne le zip à poser sur l'autre réseau.{% endif %}</p>{% endif %}
+    {{ sv.help("Comprendre cette liste", [
+      "Un relais est un petit programme posé sur un autre réseau. Il s'y branche seul, et par lui on joint des machines en SSH, on pinge et on scanne.",
+      "Il est à une personne. Dans son espace, elle ne fait que le choisir comme route d'une de ses machines ; tout le reste se règle ici."]) }}
+  </section>
+</div>

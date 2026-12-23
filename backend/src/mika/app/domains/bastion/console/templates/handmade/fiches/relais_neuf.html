@@ -1,0 +1,25 @@
+{# La fiche d'un relais jamais branché (relays.py ; la maquette : relais-atelier.html) : son zip, comment le brancher, ce
+   que Mika pourra y faire. La page passe d'elle-même à la fiche complète dès qu'il se branche (data-watch). #}
+{% import "handmade/serveurs/_serveurs.html" as sv %}
+{% import "handmade/serveurs/_relais.html" as rl %}
+<div class="now-page" data-tab="relais/apercu"{% if watch %} data-watch="{{ watch }}"{% endif %}>
+  {{ rl.zip_note(note, zip) }}
+  <div class="sv-two">
+    <div class="now-stack">
+      <section class="now-card">
+        <header class="now-card-head"><h2>Pour le brancher</h2></header>
+        <ol class="rl-steps">
+          <li>Copie le zip sur la machine de l'autre réseau et décompresse tout le dossier.</li>
+          {% if windows %}<li>Double-clique sur <code>{{ program }}</code>. Si Windows le bloque : « Informations complémentaires », puis « Exécuter quand même ».</li>
+          {% else %}<li>Ouvre un terminal dans le dossier et lance <code>./{{ program }}</code>.{% if mac %} Si le Mac le bloque : <code>xattr -d com.apple.quarantine {{ program }}</code>, puis relance.{% endif %}</li>{% endif %}
+          <li>Cette page passe à « branché » dès qu'il se connecte.</li>
+        </ol>
+      </section>
+      {% if machines %}{{ rl.machines_card(machines, owner, sv) }}{% endif %}
+    </div>
+    <div class="now-stack">
+      {{ rl.level_card(level, her) }}
+      <section class="now-card"><header class="now-card-head"><h2>Dans le zip</h2></header>{{ rl.in_zip(program) }}</section>
+    </div>
+  </div>
+</div>

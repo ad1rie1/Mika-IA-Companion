@@ -1,0 +1,59 @@
+{# La fiche d'un relais déjà branché une fois (relays.py ; la maquette : relais-parents.html) : à gauche, pinger et
+   scanner depuis son réseau, puis ses mesures ; à droite, les machines jointes par lui, le niveau de Mika, son
+   programme. Débranché, il se dit, et rien ne se lance. #}
+{% import "handmade/serveurs/_serveurs.html" as sv %}
+{% import "handmade/serveurs/_relais.html" as rl %}
+{% from "_navigation.html" import pager as pages %}
+<div class="now-page" data-tab="relais/apercu"{% if watch %} data-watch="{{ watch }}"{% endif %}>
+  {% if note %}{{ rl.zip_note(note, zip) }}{% endif %}
+  <div class="sv-wide">
+    <div class="now-stack">
+      <section class="now-card">
+        <header class="now-card-head"><h2>Mesurer</h2>{% if since %}<p>Depuis {{ x.hostname or "sa machine" }}, sur son réseau.</p>{% endif %}</header>
+        {% if since %}
+        <form method="post" action="{{ probe.action }}" class="rl-probe">{{ rl.hidden(probe.hidden) }}
+          {{ rl.seg("sorte", [("scan", "Scanner"), ("ping", "Pinger")], "scan", "Que mesurer") }}
+          <div class="row" data-sorte="scan">
+            <div class="field"><label for="m-ou">Où chercher</label><input id="m-ou" name="ou" value="{{ probe.networks }}" autocomplete="off" spellcheck="false" aria-describedby="m-ou-aide"><span class="help" id="m-ou-aide">Des adresses, des noms, un réseau privé. Vide : tout son réseau.</span></div>
+            <div class="field"><label for="m-ports">Ports</label><input id="m-ports" name="ports" placeholder="les services courants" autocomplete="off" spellcheck="false" aria-describedby="m-ports-aide"><span class="help" id="m-ports-aide">22, 80, 8000-8100</span></div>
+          </div>
+          <div class="row" data-sorte="ping">
+            <div class="field"><label for="m-qui">Qui pinger</label><input id="m-qui" name="hotes" placeholder="192.168.7.20, nas.lan" autocomplete="off" spellcheck="false" aria-describedby="m-qui-aide"><span class="help" id="m-qui-aide">Des adresses ou des noms.</span></div>
+            <div class="field"><label for="m-n">Combien de fois</label><input id="m-n" name="fois" type="number" min="1" max="{{ probe.times_max }}" value="{{ probe.times }}"></div>
+          </div>
+          <div class="rl-actions"><button class="btn">Lancer</button></div>
+        </form>
+        {% else %}<p class="now-empty">{{ not_plugged }}</p>{% endif %}
+      </section>
+      <section class="now-card hm-table-card table-block">
+        <header class="now-card-head"><h2>Ses mesures</h2>{% if total %}<p>{{ total }}</p>{% endif %}</header>
+        {% if rows %}
+        <div class="hm-table-wrap" tabindex="0" role="region" aria-label="Ses mesures">
+          <table class="hm-table sv-rt">
+            <thead><tr><th scope="col">Quand</th><th scope="col">Qui</th><th scope="col">Quoi</th><th scope="col">Ce qui a répondu</th></tr></thead>
+            <tbody>
+            {% for m in rows %}
+              <tr class="{{ 't-warn' if m.tone == 'warn' }}">
+                <td data-l="Quand"><a href="{{ m.href }}"><b>{{ m.when }}</b></a></td>
+                <td data-l="Qui">{{ sv.who(m.who) }}{% if m.for %}<small>{{ m.for }}</small>{% endif %}</td>
+                <td data-l="Quoi">{{ m.kind }} de {{ m.targets }}</td>
+                <td data-l="Réponse">{{ m.said }}</td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="hm-pager single">{{ pages(pager) }}</div>
+        {% else %}<p class="now-empty">Aucun ping ni scan par lui encore.</p>{% endif %}
+      </section>
+    </div>
+    <div class="now-stack">
+      {{ rl.machines_card(machines, owner, sv) }}
+      {{ rl.level_card(level, her) }}
+      <section class="now-card">
+        <header class="now-card-head"><h2>Le programme</h2></header>
+        <dl class="sv-facts">{% for k, val, code in program %}<div><dt>{{ k }}</dt><dd>{% if code %}<code>{{ val }}</code>{% else %}{{ val }}{% endif %}</dd></div>{% endfor %}</dl>
+      </section>
+    </div>
+  </div>
+</div>

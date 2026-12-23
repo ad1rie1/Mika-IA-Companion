@@ -112,7 +112,7 @@ class RelayPart:
         return free_key(set(s.scalars(select(R.key).where(R.owner == owner, R.id != but))), wanted, name, "relais")
 
     def add_relay(self, owner: str, name: str, digest: str, *, key: str = "", purpose: str = "",
-                  level: str = ASK) -> Relay:
+                  level: str = ASK, packed_for: str = "") -> Relay:
         owner = owner_key(owner)
         name = kept_text(name, NAME_MAX, "nom", required=True)
         purpose, level = kept_text(purpose, PURPOSE_MAX, "à quoi il sert", lines=True), known_level(level)
@@ -121,7 +121,7 @@ class RelayPart:
                 raise BastionError(f"trop de relais (au plus {RELAYS_MAX})")
             now = self._now()
             row = R(owner=owner, key=self._relay_key(s, owner, key, name), name=name, purpose=purpose, level=level,
-                    digest=digest, created=now, updated=now)
+                    digest=digest, created=now, updated=now, packed=now if packed_for else 0, packed_for=packed_for)
             s.add(row)
             s.flush()
             self._changed((), (owner,))
@@ -143,10 +143,11 @@ class RelayPart:
             self._changed((), (row.owner,))
             return _relay(row)
 
-    def rekey_relay(self, relay_id: int, digest: str) -> Relay:
+    def rekey_relay(self, relay_id: int, digest: str, *, packed_for: str = "") -> Relay:
         with self._writing() as s:
             row = self._relay_row(s, relay_id)
             row.digest, row.updated = digest, self._now()
+            row.packed, row.packed_for = row.updated if packed_for else 0, packed_for
             s.flush()
             self._changed((), (row.owner,))
             return _relay(row)
@@ -283,7 +284,7 @@ def _seen(raw: Any) -> Seen:
 def _relay(r: RelayRow) -> Relay:
     return Relay(r.id, r.owner, r.key, r.name, r.purpose or "", r.level or INVISIBLE, int(r.created or 0),
                  int(r.updated or 0), int(r.seen or 0), r.hostname or "", r.system or "", r.version or "",
-                 tuple(str(n) for n in json_values(r.networks)), r.address or "")
+                 tuple(str(n) for n in json_values(r.networks)), r.address or "", int(r.packed or 0), r.packed_for or "")
 
 
 def _measure(r: MeasureRow) -> Measure:

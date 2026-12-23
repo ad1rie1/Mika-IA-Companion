@@ -351,6 +351,7 @@ def _untold(s: BastionState, cx: Any, proposal: int) -> bool:
 from mika.plugins.bastion import actions as actions  # noqa: E402 — s'enregistrent sur BASTION
 from mika.plugins.bastion import cards as cards  # noqa: E402 — s'enregistrent sur BASTION
 from mika.plugins.bastion import inspect as inspect  # noqa: E402 — ses vues de la console
+from mika.plugins.bastion import inspect_relays as inspect_relays  # noqa: E402 — ses vues des relais
 from mika.plugins.bastion import presence as presence  # noqa: E402
 from mika.plugins.bastion import prompt as prompt  # noqa: E402 — s'enregistrent sur BASTION
 from mika.plugins.bastion import relays as relays  # noqa: E402 — s'enregistrent sur BASTION

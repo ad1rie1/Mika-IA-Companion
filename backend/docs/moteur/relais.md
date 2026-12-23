@@ -10,8 +10,8 @@ machine du bastion), pinger, scanner. La décision : ADR 0392. Le lancer, le con
 | Port | `ports/relays.py` : `Relay`, `Measure`, ce qui se demande (`ping_targets`, `scan_targets`, `scan_ports`), par où joindre une machine (`way_to`) |
 | La base | `adapters/bastion/relays.py` (`RelayPart`, une part de `BastionStore`) : les relais, l'empreinte de leur clé, leurs mesures |
 | Le fil | `adapters/ssh/relay.py` : `RelayLink` (les trames), `RelayTransport` (une connexion, vue d'asyncio), `RelayRoute` |
-| Le domaine | `app/domains/bastion/relays.py` (qui est branché), `relay_door.py` (la porte `/api/relais`), `relay_kit.py` (le zip à télécharger), `cli.py` (`mika relais`) ; ce qu'une personne en voit : `docs/protocole-moi/serveurs/relais.md` |
-| Mika | `plugins/bastion/relays.py` (`relay_ping`, `relay_scan`, la capacité `bastion.measure`), `measures.py` (leurs mots) |
+| Le domaine | `app/domains/bastion/relays.py` (qui est branché), `relay_door.py` (la porte `/api/relais`), `relay_kit.py` (le zip à télécharger), `cli.py` (`mika relais`), ses pages de console (`docs/console/outils/serveurs.md`) ; ce qu'une personne en voit : `docs/protocole-moi/serveurs/relais.md` |
+| Mika | `plugins/bastion/relays.py` (`relay_ping`, `relay_scan`, la capacité `bastion.measure`), `measures.py` (leurs mots), `inspect_relays.py` (ses vues, les gestes de l'opérateur) |
 
 ## Les règles à ne pas casser
 
@@ -24,7 +24,7 @@ machine du bastion), pinger, scanner. La décision : ADR 0392. Le lancer, le con
   changée, l'écriture validée ferme le fil (`Relays.watch`).
 - **Le zip porte la clé** : il ne se fait qu'au moment où elle est tirée. Ce qui l'empêcherait (le programme pas
   construit, une adresse où la clé passerait en clair) se vérifie avant de déclarer le relais ou de changer sa clé
-  (`ready`). Les programmes viennent de `services/mika-relaie/dist/`, à construire sur le serveur ou à y copier. Le nom
+  (`ready`). Les programmes viennent du dossier `dist` de `services/mika-relaie/`, à construire sur le serveur ou à y copier. Le nom
   du fichier lu à côté du programme est écrit des deux côtés (`CONFIG`, `main.go::besideName`).
 - **Un relais, un fil** : le dernier branché garde la place. L'autre reçoit 4409 et s'arrête, sinon les deux se
   chasseraient sans fin.
