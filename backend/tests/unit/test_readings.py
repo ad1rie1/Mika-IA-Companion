@@ -27,6 +27,7 @@ from mika.kernel.events import Content
 from mika.kernel.frame import Audience
 from mika.kernel.prompt import PromptBudgetError
 from mika.plugins.mcp import ExternalArgs, _call
+from mika.ports.mcp import CallResult
 from mika.ports.vectors import VectorItem
 from mika.vocab.episodes import Kind
 from mika.vocab.privacy import Sensitivity
@@ -257,7 +258,7 @@ async def test_her_opinions_are_hers():
 
 class Port:
     async def call(self, server, remote, data):
-        return NS(ok=True, text="La comète C/2026 A1 passera au plus près de la Terre le 3 novembre.")
+        return CallResult(ok=True, text="La comète C/2026 A1 passera au plus près de la Terre le 3 novembre.")
 
 
 def _search() -> NS:
