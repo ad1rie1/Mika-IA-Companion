@@ -234,6 +234,32 @@ class AgendaRulesTest {
         assertEquals("Chaque semaine, le mardi", repeatChoices("2026-11-24")[2].second)
     }
 
+    @Test fun `où tombe une répétition que sa règle ne place pas à la date du jour`() {
+        fun words(rule: String, day: String = "2026-11-17") = ruleWords(rule, day, "2026-11-24")
+        assertEquals("Chaque mois, le 3e mardi", words("FREQ=MONTHLY;BYDAY=3TU")) // Google
+        assertEquals("Tous les 2 mois, le 3e mardi", words("FREQ=MONTHLY;INTERVAL=2;BYDAY=TU;BYSETPOS=3")) // Outlook
+        assertEquals("Chaque mois, le dernier vendredi, 5 fois", words("FREQ=MONTHLY;BYDAY=-1FR;COUNT=5", "2026-11-27"))
+        assertEquals("Chaque mois, le 1er lundi et le 3e lundi", words("FREQ=MONTHLY;BYDAY=1MO,3MO", "2026-11-02"))
+        assertEquals("Chaque mois, le dernier jour de semaine", words("FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1", "2026-11-30"))
+        assertEquals("Chaque mois, le dernier jour", words("FREQ=MONTHLY;BYMONTHDAY=-1", "2026-11-30"))
+        assertEquals("Chaque mois, le 1er et le 15", words("FREQ=MONTHLY;BYMONTHDAY=1,15", "2026-11-15"))
+        assertEquals("Chaque mois, le 17", words("FREQ=MONTHLY;BYMONTHDAY=17"))
+        assertEquals("Chaque année, le 4e jeudi de novembre", words("FREQ=YEARLY;BYMONTH=11;BYDAY=4TH", "2026-11-26"))
+        assertEquals("Chaque année, le 2e dimanche d'avril", words("FREQ=YEARLY;BYMONTH=4;BYDAY=SU;BYSETPOS=2", "2027-04-11"))
+        assertEquals("Chaque année, le 17 novembre", words("FREQ=YEARLY;BYMONTH=11;BYMONTHDAY=17"))
+    }
+
+    @Test fun `ce que les champs ne montrent pas reste, tant que l'unité et le jour restent`() {
+        for (rule in listOf("FREQ=MONTHLY;BYDAY=3TU", "FREQ=MONTHLY;INTERVAL=2;BYDAY=TU;BYSETPOS=3", "FREQ=WEEKLY;INTERVAL=2;BYDAY=SU;WKST=SU")) {
+            val custom = customOf(rule, "2026-11-17")
+            assertEquals(rule, ruleOf(RepeatChoice.CUSTOM, "2026-11-17", custom))
+            assertEquals("$rule;COUNT=4", ruleOf(RepeatChoice.CUSTOM, "2026-11-17", custom.copy(ends = "apres", count = 4)))
+        }
+        val third = customOf("FREQ=MONTHLY;BYDAY=3TU", "2026-11-17")
+        assertEquals("FREQ=MONTHLY", ruleOf(RepeatChoice.CUSTOM, "2026-11-18", third))
+        assertEquals("FREQ=YEARLY", ruleOf(RepeatChoice.CUSTOM, "2026-11-17", third.copy(unit = "ans")))
+    }
+
     @Test fun `un rappel du fournisseur en mots, Mika te le rappelle en mots`() {
         assertEquals("e-mail 1 jour avant", alertWords(Alert(Alert.EMAIL, 1440)))
         assertEquals("notification 10 min avant", alertWords(Alert(Alert.NOTIFICATION, 10)))

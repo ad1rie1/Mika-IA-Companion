@@ -167,6 +167,32 @@ describe("la répétition et les rappels", () => {
     expect(ruleWords("FREQ=WEEKLY;COUNT=5;BYDAY=MO", "2026-11-23", "2026-11-24")).toBe("Chaque lundi, 5 fois");
   });
 
+  it("dit où tombe une répétition que sa règle ne place pas à la date du jour", () => {
+    const words = (rule: string, day = "2026-11-17") => ruleWords(rule, day, "2026-11-24");
+    expect(words("FREQ=MONTHLY;BYDAY=3TU")).toBe("Chaque mois, le 3e mardi"); // Google
+    expect(words("FREQ=MONTHLY;INTERVAL=2;BYDAY=TU;BYSETPOS=3")).toBe("Tous les 2 mois, le 3e mardi"); // Outlook
+    expect(words("FREQ=MONTHLY;BYDAY=-1FR;COUNT=5", "2026-11-27")).toBe("Chaque mois, le dernier vendredi, 5 fois");
+    expect(words("FREQ=MONTHLY;BYDAY=1MO,3MO", "2026-11-02")).toBe("Chaque mois, le 1er lundi et le 3e lundi");
+    expect(words("FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1", "2026-11-30")).toBe("Chaque mois, le dernier jour de semaine");
+    expect(words("FREQ=MONTHLY;BYMONTHDAY=-1", "2026-11-30")).toBe("Chaque mois, le dernier jour");
+    expect(words("FREQ=MONTHLY;BYMONTHDAY=1,15", "2026-11-15")).toBe("Chaque mois, le 1er et le 15");
+    expect(words("FREQ=MONTHLY;BYMONTHDAY=17")).toBe("Chaque mois, le 17");
+    expect(words("FREQ=YEARLY;BYMONTH=11;BYDAY=4TH", "2026-11-26")).toBe("Chaque année, le 4e jeudi de novembre");
+    expect(words("FREQ=YEARLY;BYMONTH=4;BYDAY=SU;BYSETPOS=2", "2027-04-11")).toBe("Chaque année, le 2e dimanche d'avril");
+    expect(words("FREQ=YEARLY;BYMONTH=11;BYMONTHDAY=17")).toBe("Chaque année, le 17 novembre");
+  });
+
+  it("garde ce que les champs ne montrent pas, tant que l'unité et le jour restent", () => {
+    for (const rule of ["FREQ=MONTHLY;BYDAY=3TU", "FREQ=MONTHLY;INTERVAL=2;BYDAY=TU;BYSETPOS=3", "FREQ=WEEKLY;INTERVAL=2;BYDAY=SU;WKST=SU"]) {
+      const custom = customOf(rule, "2026-11-17");
+      expect(ruleOf("perso", "2026-11-17", custom)).toBe(rule);
+      expect(ruleOf("perso", "2026-11-17", { ...custom, ends: "apres", count: 4 })).toBe(`${rule};COUNT=4`);
+    }
+    const third = customOf("FREQ=MONTHLY;BYDAY=3TU", "2026-11-17");
+    expect(ruleOf("perso", "2026-11-18", third)).toBe("FREQ=MONTHLY");
+    expect(ruleOf("perso", "2026-11-17", { ...third, unit: "ans" })).toBe("FREQ=YEARLY");
+  });
+
   it("dit un rappel du fournisseur et le met en champs", () => {
     expect(alertWords({ method: "email", minutes: 1440 })).toBe("e-mail 1 jour avant");
     expect(alertWords({ method: "notification", minutes: 10 })).toBe("notification 10 min avant");

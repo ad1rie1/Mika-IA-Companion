@@ -30,7 +30,12 @@ data class CustomRule(
     val ends: String = "jamais",
     val until: String = "",
     val count: Int = 10,
+    val kept: KeptRule? = null,
 )
+
+/** Ce qu'une règle dit de plus, que les champs ne montrent pas (`BYDAY=3TU` : le 3e mardi du mois), lu avec cette unité,
+ *  ce jour-là : il reste tant qu'ils ne changent pas. */
+data class KeptRule(val unit: String, val day: String, val parts: String)
 
 private val BYDAY = listOf("SU", "MO", "TU", "WE", "TH", "FR", "SA")
 
@@ -49,6 +54,7 @@ fun ruleOf(choice: RepeatChoice, day: String, custom: CustomRule? = null): Strin
             val days = if (custom.days.isEmpty()) listOf(weekday(day)) else custom.days.distinct().sortedBy { (it + 6) % 7 }
             parts += "BYDAY=${days.joinToString(",") { BYDAY[it] }}"
         }
+        custom.kept?.takeIf { it.parts.isNotEmpty() && it.unit == custom.unit && (it.day == day || it.unit == "semaines") }?.let { parts += it.parts }
         if (custom.ends == "le" && isDay(custom.until)) parts += "UNTIL=${custom.until.replace("-", "")}"
         if (custom.ends == "apres" && custom.count > 0) parts += "COUNT=${minOf(9999, custom.count)}"
         parts.joinToString(";")
@@ -71,6 +77,8 @@ fun customOf(rule: String, day: String): CustomRule {
     val unit = mapOf("DAILY" to "jours", "WEEKLY" to "semaines", "MONTHLY" to "mois", "YEARLY" to "ans")[p["FREQ"]] ?: "semaines"
     val days = p["BYDAY"].orEmpty().split(',').map { BYDAY.indexOf(it.replace(Regex("^[+-]?\\d+"), "")) }.filter { it >= 0 }
     val until = p["UNTIL"]?.takeIf { Regex("^\\d{8}").containsMatchIn(it) }?.let { "${it.substring(0, 4)}-${it.substring(4, 6)}-${it.substring(6, 8)}" }.orEmpty()
+    val shown = setOf("FREQ", "INTERVAL", "COUNT", "UNTIL") + if (unit == "semaines") setOf("BYDAY") else emptySet()
+    val more = rule.split(';').filter { it.isNotEmpty() && it.substringBefore('=') !in shown }.joinToString(";")
     return CustomRule(
         interval = p["INTERVAL"]?.toIntOrNull() ?: 1,
         unit = unit,
@@ -78,20 +86,74 @@ fun customOf(rule: String, day: String): CustomRule {
         ends = if (until.isNotEmpty()) "le" else if (p["COUNT"] != null) "apres" else "jamais",
         until = until,
         count = p["COUNT"]?.toIntOrNull() ?: 10,
+        kept = KeptRule(unit, day, more),
     )
 }
 
-/** Une règle en mots : « Chaque lundi », « Chaque année, le 28 novembre », « Toutes les 2 semaines, le lundi et
- *  jeudi », « jusqu'au … », « 5 fois ». */
+/** « a », « a et b », « a, b et c ». */
+private fun listed(w: List<String>): String =
+    if (w.size < 2) w.firstOrNull().orEmpty() else either("${w.dropLast(1).joinToString(", ")} et ${w.last()}", "${w.dropLast(1).joinToString(", ")} and ${w.last()}")
+
+/** « 1er », « 3e » (en anglais, « 1st », « 3rd »). */
+private fun rank(n: Int): String {
+    val end = if (n % 100 in 11..13) "th" else mapOf(1 to "st", 2 to "nd", 3 to "rd")[n % 10] ?: "th"
+    return either(if (n == 1) "1er" else "${n}e", "$n$end")
+}
+
+/** « le 3e mardi », « le dernier vendredi » : le rang d'une règle, compté depuis la fin quand il est négatif. */
+private fun ranked(n: Int, what: String): String = when {
+    n > 0 -> either("le ${rank(n)} $what", "the ${rank(n)} $what")
+    n == -1 -> either("le dernier $what", "the last $what")
+    n == -2 -> either("l'avant-dernier $what", "the second-to-last $what")
+    else -> either("le ${rank(-n)} dernier $what", "the ${rank(-n)}-to-last $what")
+}
+
+/** Où tombe une répétition par mois ou par an que sa règle ne place pas à la date du jour : « le 3e mardi » (Google :
+ *  `BYDAY=3TU` ; Outlook : `BYDAY=TU;BYSETPOS=3`), « le dernier jour » (`BYMONTHDAY=-1`) ; vide : à cette date. */
+private fun placeWords(p: Map<String, String>): String {
+    fun numbers(text: String?) = text.orEmpty().split(',').mapNotNull { it.toIntOrNull() }.filter { it != 0 }
+    val days = p["BYDAY"].orEmpty().split(',').map { (it.dropLast(2).toIntOrNull() ?: 0) to BYDAY.indexOf(it.takeLast(2)) }.filter { it.second >= 0 }
+    val ranks = numbers(p["BYSETPOS"])
+    if (days.isNotEmpty() && ranks.isNotEmpty()) {
+        val set = days.map { it.second }.toSet()
+        val names = listed(days.map { JOURS[it.second] })
+        val what = when {
+            days.size == 1 -> names
+            set == (0..6).toSet() -> either("jour", "day")
+            set == (1..5).toSet() -> either("jour de semaine", "weekday")
+            else -> either("jour parmi $names", "day among $names")
+        }
+        return listed(ranks.map { ranked(it, what) })
+    }
+    if (days.isNotEmpty()) return listed(days.map { (n, d) -> if (n != 0) ranked(n, JOURS[d]) else either("chaque ${JOURS[d]}", "every ${JOURS[d]}") })
+    val dates = numbers(p["BYMONTHDAY"])
+    if (dates.size < 2 && dates.none { it < 0 }) return ""
+    return listed(dates.map { if (it > 0) either("le ${if (it == 1) "1er" else it}", "day $it") else ranked(it, either("jour", "day")) })
+}
+
+/** « de novembre », « d'avril », « de mars et septembre » ; vide pour une règle qui ne dit pas ses mois. */
+private fun monthsWords(byMonth: String?): String {
+    val months = listed(byMonth.orEmpty().split(',').mapNotNull { m -> m.toIntOrNull()?.let { MOIS.getOrNull(it - 1) } })
+    return if (months.isEmpty()) "" else either(if (months.first() in "ao") "d'$months" else "de $months", "of $months")
+}
+
+/** Une règle en mots : « Chaque lundi », « Chaque mois, le 3e mardi », « Chaque année, le 28 novembre », « Toutes les
+ *  2 semaines, le lundi et jeudi », « jusqu'au … », « 5 fois ». */
 fun ruleWords(rule: String, day: String, today: String): String {
     if (rule.isEmpty()) return ""
     val c = customOf(rule, day)
     val p = parts(rule)
-    fun names(days: List<Int>): String {
-        val w = days.map { JOURS[it] }
-        return if (w.size == 1) w[0] else either("${w.dropLast(1).joinToString(", ")} et ${w.last()}", "${w.dropLast(1).joinToString(", ")} and ${w.last()}")
-    }
-    var base = when (c.unit) {
+    fun names(days: List<Int>): String = listed(days.map { JOURS[it] })
+    val place = if (c.unit == "mois" || c.unit == "ans") placeWords(p) else ""
+    var base = if (place.isNotEmpty()) {
+        val every = if (c.unit == "mois") {
+            if (c.interval > 1) either("Tous les ${c.interval} mois", "Every ${c.interval} months") else either("Chaque mois", "Every month")
+        } else {
+            if (c.interval > 1) either("Tous les ${c.interval} ans", "Every ${c.interval} years") else either("Chaque année", "Every year")
+        }
+        val where = listOf(place, if (c.unit == "ans") monthsWords(p["BYMONTH"]) else "").filter { it.isNotEmpty() }.joinToString(" ")
+        either("$every, $where", "$every, on $where")
+    } else when (c.unit) {
         "jours" -> if (c.interval > 1) either("Tous les ${c.interval} jours", "Every ${c.interval} days") else either("Chaque jour", "Every day")
         "semaines" -> if (c.interval > 1) either("Toutes les ${c.interval} semaines, le ${names(c.days)}", "Every ${c.interval} weeks, on ${names(c.days)}") else either("Chaque ${names(c.days)}", "Every ${names(c.days)}")
         "mois" -> either("${if (c.interval > 1) "Tous les ${c.interval} mois" else "Chaque mois"}, le ${p["BYMONTHDAY"]?.let { if (it == "1") "1er" else it } ?: dayNumber(day)}", "${if (c.interval > 1) "Every ${c.interval} months" else "Every month"}, on day ${p["BYMONTHDAY"] ?: dayNumber(day)}")

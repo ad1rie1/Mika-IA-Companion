@@ -561,14 +561,14 @@ private fun CustomDialog(v: FormValues, onDismiss: () -> Unit, onDone: (CustomRu
                 if (ends == "le") OutlinedTextField(until, { until = it.take(10) }, singleLine = true, placeholder = { Text(either("AAAA-MM-JJ", "YYYY-MM-DD")) }, label = { Text(stringResource(R.string.agenda_form_last_day)) })
                 if (ends == "apres") OutlinedTextField(count, { count = it.filter(Char::isDigit).take(4) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), label = { Text(stringResource(R.string.agenda_form_times)) })
                 Text(
-                    ruleWords(ruleOf(RepeatChoice.CUSTOM, v.d1, CustomRule(interval.toIntOrNull() ?: 1, unit, days, ends, until, count.toIntOrNull() ?: 1)), v.d1, v.d1),
+                    ruleWords(ruleOf(RepeatChoice.CUSTOM, v.d1, CustomRule(interval.toIntOrNull() ?: 1, unit, days, ends, until, count.toIntOrNull() ?: 1, v.custom.kept)), v.d1, v.d1),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = { onDone(CustomRule(interval.toIntOrNull()?.coerceAtLeast(1) ?: 1, unit, days, ends, until, count.toIntOrNull() ?: 1)) }) {
+            TextButton(onClick = { onDone(CustomRule(interval.toIntOrNull()?.coerceAtLeast(1) ?: 1, unit, days, ends, until, count.toIntOrNull() ?: 1, v.custom.kept)) }) {
                 Text(stringResource(R.string.agenda_ok))
             }
         },

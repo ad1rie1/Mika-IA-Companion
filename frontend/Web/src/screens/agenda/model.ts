@@ -4,7 +4,7 @@
  * leur couleur, leur place dans la grille (les chevauchements en colonnes, les journées en bandes), les mots de leur
  * moment, de leur répétition, de leurs rappels ; les adresses de l'écran (`#agenda/…`).
  */
-import { many, tr } from "../../lang/tr";
+import { language, many, tr, trc } from "../../lang/tr";
 import type { AgendaCalendar, AgendaItem, AgendaRights, AgendaRule, Alert, HerDate, MikaReminder, Proposal } from "../../api/agenda";
 import { ofName } from "../../shared/names";
 import { addDays, cap, daysFrom, dayNumber, dayWords, hm, JOURS, localOf, MOIS, pad, partsOf, weekday } from "./dates";
@@ -363,6 +363,9 @@ export interface CustomRule {
   ends: "jamais" | "le" | "apres";
   until: string;
   count: number;
+  /** Ce que la règle dit de plus, que les champs ne montrent pas (`BYDAY=3TU` : le 3e mardi du mois), lu avec cette
+   *  unité, ce jour-là : il reste tant qu'ils ne changent pas. */
+  kept?: { unit: CustomRule["unit"]; day: string; parts: string };
 }
 
 /** La règle RFC 5545 d'un choix du formulaire, au jour `day` ; « Ne se répète pas » : vide. */
@@ -379,6 +382,8 @@ export function ruleOf(choice: RepeatChoice, day: string, custom?: CustomRule): 
     const days = custom.days.length ? [...new Set(custom.days)].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)) : [weekday(day)];
     parts.push(`BYDAY=${days.map((d) => BYDAY[d]).join(",")}`);
   }
+  const kept = custom.kept;
+  if (kept?.parts && kept.unit === custom.unit && (kept.day === day || custom.unit === "semaines")) parts.push(kept.parts);
   if (custom.ends === "le" && /^\d{4}-\d{2}-\d{2}$/.test(custom.until)) parts.push(`UNTIL=${custom.until.replace(/-/g, "")}`);
   if (custom.ends === "apres" && custom.count > 0) parts.push(`COUNT=${Math.min(9999, Math.round(custom.count))}`);
   return parts.join(";");
@@ -394,8 +399,10 @@ export function choiceOf(rule: string, day: string): RepeatChoice {
 /** Une règle lue dans les champs de « Personnalisée ». */
 export function customOf(rule: string, day: string): CustomRule {
   const parts = Object.fromEntries(rule.split(";").map((p) => p.split("=") as [string, string]));
-  const unit = ({ DAILY: "jours", WEEKLY: "semaines", MONTHLY: "mois", YEARLY: "ans" } as const)[parts.FREQ as "DAILY"] ?? "semaines";
+  const unit = ({ DAILY: "jours", WEEKLY: "semaines", MONTHLY: "mois", YEARLY: "ans" } as Record<string, CustomRule["unit"] | undefined>)[parts.FREQ] ?? "semaines";
   const days = (parts.BYDAY ?? "").split(",").map((d: string) => BYDAY.indexOf(d.replace(/^[+-]?\d+/, ""))).filter((d: number) => d >= 0);
+  const shown = ["FREQ", "INTERVAL", "COUNT", "UNTIL", ...(unit === "semaines" ? ["BYDAY"] : [])];
+  const more = rule.split(";").filter((p) => p && !shown.includes(p.split("=")[0])).join(";");
   const until = /^\d{8}/.test(parts.UNTIL ?? "") ? `${parts.UNTIL.slice(0, 4)}-${parts.UNTIL.slice(4, 6)}-${parts.UNTIL.slice(6, 8)}` : "";
   return {
     interval: Number(parts.INTERVAL) || 1,
@@ -404,23 +411,69 @@ export function customOf(rule: string, day: string): CustomRule {
     ends: until ? "le" : parts.COUNT ? "apres" : "jamais",
     until,
     count: Number(parts.COUNT) || 10,
+    kept: { unit, day, parts: more },
   };
 }
 
-/** Une règle en mots : « Chaque lundi », « Chaque année, le 28 novembre », « Toutes les 2 semaines, le lundi et le
- *  jeudi », « jusqu'au … », « 5 fois ». */
+/** « a », « a et b », « a, b et c ». */
+function listed(w: readonly string[]): string {
+  return w.length < 2 ? w[0] ?? "" : tr`${w.slice(0, -1).join(", ")} et ${w[w.length - 1]}`;
+}
+
+/** « 1er », « 3e » (en anglais, « 1st », « 3rd »). */
+function rank(n: number): string {
+  if (language() === "fr") return n === 1 ? "1er" : `${n}e`;
+  const teen = n % 100 > 10 && n % 100 < 14;
+  return `${n}${teen ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+}
+
+/** « le 3e mardi », « le dernier vendredi » : le rang d'une règle, compté depuis la fin quand il est négatif. */
+function ranked(n: number, what: string): string {
+  if (n > 0) return trc("répétition", "le {0} {1}", rank(n), what);
+  if (n === -1) return trc("répétition", "le dernier {0}", what);
+  return n === -2 ? trc("répétition", "l'avant-dernier {0}", what) : trc("répétition", "le {0} dernier {1}", rank(-n), what);
+}
+
+/** Où tombe une répétition par mois ou par an que sa règle ne place pas à la date du jour : « le 3e mardi » (Google :
+ *  `BYDAY=3TU` ; Outlook : `BYDAY=TU;BYSETPOS=3`), « le dernier jour » (`BYMONTHDAY=-1`) ; vide : à cette date. */
+function placeWords(parts: Readonly<Record<string, string>>): string {
+  const numbers = (text = "") => text.split(",").map(Number).filter(Boolean);
+  const days = (parts.BYDAY ?? "").split(",").map((d) => ({ n: parseInt(d, 10) || 0, day: BYDAY.indexOf(d.slice(-2)) })).filter((d) => d.day >= 0);
+  const ranks = numbers(parts.BYSETPOS);
+  if (days.length && ranks.length) {
+    const set = days.map((d) => d.day).sort().join("");
+    const names = listed(days.map((d) => JOURS[d.day]));
+    const what = days.length === 1 ? names : set === "0123456" ? tr("jour") : set === "12345" ? trc("répétition", "jour de semaine") : trc("répétition", "jour parmi {0}", names);
+    return listed(ranks.map((n) => ranked(n, what)));
+  }
+  if (days.length) return listed(days.map((d) => (d.n ? ranked(d.n, JOURS[d.day]) : trc("répétition", "chaque {0}", JOURS[d.day]))));
+  const dates = numbers(parts.BYMONTHDAY);
+  if (dates.length < 2 && !dates.some((d) => d < 0)) return "";
+  return listed(dates.map((d) => (d > 0 ? trc("répétition", "le {0}", d === 1 ? tr("1er") : String(d)) : ranked(d, tr("jour")))));
+}
+
+/** « de novembre », « d'avril », « de mars et septembre » ; vide pour une règle qui ne dit pas ses mois. */
+function monthsWords(byMonth = ""): string {
+  const months = listed(byMonth.split(",").map((m) => MOIS[Number(m) - 1]).filter(Boolean));
+  if (!months) return "";
+  return /^[ao]/i.test(months) ? trc("répétition", "d'{0}", months) : trc("répétition", "de {0}", months);
+}
+
+/** Une règle en mots : « Chaque lundi », « Chaque mois, le 3e mardi », « Chaque année, le 28 novembre », « Toutes les
+ *  2 semaines, le lundi et le jeudi », « jusqu'au … », « 5 fois ». */
 export function ruleWords(rule: string, day: string, today: string): string {
   if (!rule) return "";
   const c = customOf(rule, day);
   const parts = Object.fromEntries(rule.split(";").map((p) => p.split("=") as [string, string]));
   let base: string;
-  const names = (days: number[]) => {
-    const w = days.map((d) => JOURS[d]);
-    return w.length === 1 ? w[0] : tr`${w.slice(0, -1).join(", ")} et ${w[w.length - 1]}`;
-  };
+  const names = (days: number[]) => listed(days.map((d) => JOURS[d]));
+  const place = c.unit === "mois" || c.unit === "ans" ? placeWords(parts) : "";
   if (c.unit === "jours") base = many(c.interval) ? tr`Tous les ${c.interval} jours` : tr("Chaque jour");
   else if (c.unit === "semaines") base = many(c.interval) ? tr`Toutes les ${c.interval} semaines, le ${names(c.days)}` : tr`Chaque ${names(c.days)}`;
-  else if (c.unit === "mois") base = tr`${many(c.interval) ? tr`Tous les ${c.interval} mois` : tr("Chaque mois")}, le ${parts.BYMONTHDAY ? (parts.BYMONTHDAY === "1" ? tr("1er") : parts.BYMONTHDAY) : dayNumber(day)}`;
+  else if (place) {
+    const every = c.unit === "mois" ? (many(c.interval) ? tr`Tous les ${c.interval} mois` : tr("Chaque mois")) : many(c.interval) ? tr`Tous les ${c.interval} ans` : tr("Chaque année");
+    base = trc("répétition", "{0}, {1}", every, [place, c.unit === "ans" ? monthsWords(parts.BYMONTH) : ""].filter(Boolean).join(" "));
+  } else if (c.unit === "mois") base = tr`${many(c.interval) ? tr`Tous les ${c.interval} mois` : tr("Chaque mois")}, le ${parts.BYMONTHDAY ? (parts.BYMONTHDAY === "1" ? tr("1er") : parts.BYMONTHDAY) : dayNumber(day)}`;
   else base = tr`${many(c.interval) ? tr`Tous les ${c.interval} ans` : tr("Chaque année")}, le ${dayNumber(day)} ${MOIS[partsOf(day).m - 1]}`;
   if (c.ends === "le" && c.until) base += tr`, jusqu'au ${dayWords(c.until, today)}`;
   if (c.ends === "apres" && parts.COUNT) base += tr`, ${parts.COUNT} fois`;

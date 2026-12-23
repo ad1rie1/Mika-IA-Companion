@@ -245,6 +245,7 @@ function read(el: HTMLElement, v: FormValues): FormValues {
     ends: (f("ends")?.value ?? "jamais") as CustomRule["ends"],
     until: f("until")?.value ?? "",
     count: Number(f("count")?.value) || 1,
+    kept: v.custom.kept,
   };
   out.location = f("location")?.value ?? "";
   out.conference = f("visio")?.value === "lien" ? (f("conference")?.value ?? "").trim() : "";
