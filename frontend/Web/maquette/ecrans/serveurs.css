@@ -651,3 +651,8 @@ body.sv-plein .screen[data-screen="serveurs"] > .page-head { display: none; }
   .sv-frise { order: -1; flex: 1 0 100%; }
   .sv-pl-sil { display: none; }
 }
+
+/* La route par un relais (ADR 0392), proposé le 2026-12-23. */
+.sv-route-l { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.sv-route-l label { cursor: pointer; }
+.sv-route input { flex: none; }

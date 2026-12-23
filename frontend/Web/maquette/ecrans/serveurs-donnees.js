@@ -104,6 +104,22 @@
     },
   ];
 
+  /* Les relais d'Adrien (ADR 0392), proposé le 2026-12-23 : un opérateur les crée et les règle dans la console ; ici on
+     ne fait que les choisir comme route. `?relais=1` ajoute une machine jointe par l'un d'eux. */
+  const RELAIS = [
+    { cle: 'bureau', nom: 'Le bureau', branche: true, reseau: '10.4.0.0/22' },
+    { cle: 'vps-relais', nom: 'VPS loué', branche: false, vu: 'hier 22:40' },
+  ];
+  if (new URLSearchParams(location.search).get('relais') === '1') MACHINES.push({
+    cle: 'labo', nom: 'Serveur de test du bureau', hote: '10.4.0.12', ip: '', port: 22, os: 'Debian 13', proprio: 'adrien', mika: 'accord',
+    tags: ['bureau'], routes: [['relais', 'bureau']], declaree: '21 déc.', prive: true,
+    sert: 'Les essais avant la mise en production. Joignable seulement depuis le bureau.',
+    comptes: [{ id: 'adrien', sorte: 'ssh', secret: 'NAS · adrien', coffre: 'nas-adrien', note: '', usage: 'hier 17:10 (toi)' }],
+    hostkey: { algo: 'ED25519', fp: 'SHA256:Lp7Vd2Bs9Ec4Gy1Uj6Io3Nq8Fh5Qm0Zr2Tn7Wx9Ka4', confirmee: 'le 21 déc. par toi' },
+    partages: [], sensibles: { plus: [], moins: [] },
+    procedures: [],
+  });
+
   /* ── Les enregistrements ─────────────────────────────────────────── */
   const VPS = P('deploy', 'vps'), VPSF = P('deploy', 'vps', '/srv/forgejo');
 
@@ -326,5 +342,5 @@
     ],
   };
 
-  window.SERVEURS = { LEVELS, SENSITIVE, KEYS, MACHINES, SESSIONS, ACTIVITE, canalMika, attente, apresAccord, P };
+  window.SERVEURS = { LEVELS, SENSITIVE, KEYS, MACHINES, RELAIS, SESSIONS, ACTIVITE, canalMika, attente, apresAccord, P };
 })();

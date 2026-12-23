@@ -74,7 +74,7 @@
   }
   UI.ouvrir = ouvrir;
 
-  const routeDite = (m) => (m.routes[0][0] === 'rebond' ? `par rebond via ${m.routes[0][1]}` : 'par le serveur');
+  const routeDite = (m) => (m.routes[0][0] === 'rebond' ? `par rebond via ${m.routes[0][1]}` : m.routes[0][0] === 'relais' ? `par le relais « ${S.RELAIS.find((r) => r.cle === m.routes[0][1]).nom} »` : 'par le serveur');
 
   function onglets(actif) {
     return `<div class="sv-ttabs" role="tablist">${T.onglets.map((k) => {
@@ -101,7 +101,7 @@
     return `<div class="sv-thead">
       <a class="sv-th-machine" href="#serveurs/machines/${m.cle}" title="La fiche de la machine">${ico('server', 'sm')}<b class="ellipsis">${h(m.nom)}</b><code>${h(m.cle)}</code></a>
       <button class="sv-th-chip" type="button" data-sv-compte="${m.cle}" title="Le compte de cette session">${ico('user', 'xs')}<span>${h(compte)}</span>${ico('chev-down', 'xs')}</button>
-      <span class="sv-th-chip route" title="La route de cette session. Le choix viendra ici avec « Mika relaie ».">${ico(m.routes[0][0] === 'rebond' ? 'link' : 'server', 'xs')}<span>${h(routeDite(m))}</span></span>
+      <span class="sv-th-chip route" title="La route de cette session. Le choix viendra ici avec « Mika relaie ».">${ico({ rebond: 'link', relais: 'sv-relais' }[m.routes[0][0]] || 'server', 'xs')}<span>${h(routeDite(m))}</span></span>
       <span class="grow"></span>
       <button class="btn sm" type="button" data-sv-injecter="${m.cle}"${m.cle === 'pi' && !T.confirmee ? ' disabled' : ''} title="Le serveur tape une entrée de ton coffre dans la session ; ton navigateur ne la reçoit jamais">${ico('key', 'sm')}<span class="lbl">Injecter</span>${ico('chev-down', 'xs')}</button>
       ${presence(m)}

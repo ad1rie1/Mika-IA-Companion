@@ -22,6 +22,7 @@
   const ICONES = {
     'sv-debut': '<path d="M6 5.5v13"/><path d="M18 5.5 9.5 12l8.5 6.5Z"/>',
     'sv-ciseaux': '<circle cx="6.5" cy="7" r="2.6"/><circle cx="6.5" cy="17" r="2.6"/><path d="M8.7 8.4 20 17.5M8.7 15.6 20 6.5"/>',
+    'sv-relais': '<circle cx="12" cy="12" r="2.2"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 19a10 10 0 0 1 0-14M19 5a10 10 0 0 1 0 14"/>',
     'sv-empreinte': '<path d="M7 18.5c1.2-1.8 1.8-3.9 1.8-6.5a3.2 3.2 0 0 1 6.4 0c0 1.3-.1 2.5-.4 3.7"/><path d="M4.5 15.5c.6-1.3.9-2.4.9-3.5a6.6 6.6 0 0 1 11.5-4.4"/><path d="M12 12c0 3.4-.9 6.2-2.6 8.6M14.4 19.8c.4-.9.7-1.8.9-2.8M19 15.8c.3-1.2.5-2.5.5-3.8 0-.7-.1-1.4-.3-2"/>',
   };
   (function poser() {
@@ -85,7 +86,7 @@
     return `<div class="sv-mrow" role="link" tabindex="0" data-sv-lien="${lien(m.cle)}">
       <div class="sv-c-id">${icone(m)}<div class="sv-id-txt"><div class="row"><b class="ellipsis">${h(m.nom)}</b><code class="sv-key">${h(m.cle)}</code></div>
         <span class="sv-adr">${h(m.hote)}${m.ip ? ` (${h(m.ip)})` : ''}:${m.port} · ${h(m.os)}</span>
-        <span class="sv-tags">${m.tags.map((t) => `<span class="tag">${ico('tag', 'xs')}${h(t)}</span>`).join('')}${m.routes[0][0] === 'rebond' ? `<span class="tag">${ico('link', 'xs')}rebond par ${h(m.routes[0][1])}</span>` : ''}</span></div></div>
+        <span class="sv-tags">${m.tags.map((t) => `<span class="tag">${ico('tag', 'xs')}${h(t)}</span>`).join('')}${m.routes[0][0] === 'rebond' ? `<span class="tag">${ico('link', 'xs')}rebond par ${h(m.routes[0][1])}</span>` : ''}${relaisDe(m) ? `<span class="tag">${ico('sv-relais', 'xs')}relais : ${h(relaisDe(m).nom)}</span>` : ''}</span></div></div>
       <div class="sv-c-sert" title="${h(m.sert)}">${h(m.sert)}</div>
       <div class="sv-c-live">${enCours(m)}</div>
       <div class="sv-c-proc">${procs(m)}</div>
@@ -130,7 +131,7 @@
     const n = { sessions: sessionsDe(m.cle).length, procedures: m.procedures.length };
     return `<div class="sv-fhead"><a class="btn sm ghost mobile-back" href="#serveurs/machines">${ico('chev-left', 'sm')}Machines</a>
       ${icone(m, 'xl')}<div class="grow sv-fh-txt"><h2>${h(m.nom)}<code class="sv-key">${h(m.cle)}</code>${m.hostkey ? '' : '<span class="tag warn">Clé d\'hôte à confirmer</span>'}</h2>
-        <div class="facts"><span class="mono">${h(m.hote)}${m.ip ? ` (${h(m.ip)})` : ''}:${m.port}</span><span>${h(m.os)}</span><span>${m.routes[0][0] === 'rebond' ? `rebond par ${h(m.routes[0][1])} (${h(m.routes[0][2])})` : 'par le serveur'}</span>
+        <div class="facts"><span class="mono">${h(m.hote)}${m.ip ? ` (${h(m.ip)})` : ''}:${m.port}</span><span>${h(m.os)}</span><span>${m.routes[0][0] === 'rebond' ? `rebond par ${h(m.routes[0][1])} (${h(m.routes[0][2])})` : relaisDe(m) ? `par le relais « ${h(relaisDe(m).nom)} »` : 'par le serveur'}</span>
           <span>${aMoi(m) ? 'à toi' : `${av(m.proprio, 'xs')} de ${h(M.who(m.proprio).court)} · tu l'administres`}</span><span>Mika : ${niveau(m.mika)}</span></div></div>
       <div class="sv-fh-act">${boutonConnecter(m, 'primary')}<button class="btn sm" type="button" data-sv-modifier="${m.cle}">${ico('pen', 'sm')}<span class="lbl">Modifier</span></button>
         <button class="btn sm icon" type="button" data-sv-plus="${m.cle}" title="Plus">${ico('more', 'sm')}</button></div></div>
@@ -263,6 +264,15 @@
       <div class="sv-two-r"><a class="btn sm ghost sv-two-back" href="${lien(m.cle, 'procedures')}">${ico('chev-left', 'sm')}Ses procédures</a>${procDetail(m, p)}</div></div>`;
   }
 
+  /* La route par un relais (ADR 0392) : on choisit lequel, rien d'autre ; il se règle dans la console. */
+  const relaisDe = (m) => m.routes[0][0] === 'relais' && S.RELAIS.find((r) => r.cle === m.routes[0][1]);
+  const relaisChoix = (pris) => `<select class="sm-select" aria-label="Le relais">${S.RELAIS.map((r) => `<option value="${r.cle}"${r === pris ? ' selected' : ''}>${h(r.nom)}${r.branche ? '' : ' (débranché)'}</option>`).join('')}</select>`;
+  const relaisDit = (r) => (r.branche ? `branché, sur ${h(r.reseau)}` : `débranché, vu ${h(r.vu)} : rien ne passe par lui tant qu'il n'est pas revenu`);
+  function parRelais(m) {
+    const r = relaisDe(m) || S.RELAIS[0];
+    return `<div class="sv-route"><input type="checkbox" id="sv-r-relais"${relaisDe(m) ? ' checked' : ''}><span>${ico('sv-relais', 'sm')}<span class="sv-route-l"><label for="sv-r-relais"><b>Par un relais</b></label>${relaisChoix(r)}</span><small data-sv-relais-dit>${relaisDit(r)}</small></span></div>`;
+  }
+
   /* Accès : les comptes, les routes, la clé d'hôte, les partages, le niveau de Mika, les commandes sensibles. */
   function ongletAcces(m) {
     const moi = aMoi(m), admin = moi || m.droit === 'administrer';
@@ -277,9 +287,9 @@
         <p class="small muted">${ico('lock', 'xs')}Le secret vient du coffre${m.proprio === 'lea' ? ' de Léa' : ''} : le bastion s'authentifie, personne ne le tape${m.proprio === 'lea' ? ', et tu ne le vois jamais' : ''}.</p></section>
 
       <section class="sv-acc-sec"><h3 class="sv-h3">Routes</h3>
-        <div class="sv-routes">${m.routes[0][0] === 'rebond' ? `<label class="sv-route"><input type="checkbox" checked${admin ? '' : ' disabled'}><span>${ico('link', 'sm')}<b>Rebond par ${h(m.routes[0][1])}</b><small>à travers la connexion à « ${h(machine(m.routes[0][1]).nom)} » (${h(m.routes[0][2])}) : comme <code>ssh -J</code></small></span></label>
-          <label class="sv-route"><input type="checkbox"${admin ? '' : ' disabled'}><span>${ico('server', 'sm')}<b>Par le serveur</b><small>une connexion directe depuis le serveur de Mika : ${h(m.hote)} n'en est pas joignable</small></span></label>`
-          : `<label class="sv-route"><input type="checkbox" checked${admin ? '' : ' disabled'}><span>${ico('server', 'sm')}<b>Par le serveur</b><small>une connexion directe depuis le serveur de Mika${m.prive ? ` · ${h(m.hote)} est une adresse locale : permis parce que tu es opérateur` : ''}</small></span></label>`}</div>
+        <div class="sv-routes">${m.routes[0][0] === 'rebond' ? `<label class="sv-route"><input type="checkbox" checked${admin ? '' : ' disabled'}><span>${ico('link', 'sm')}<b>Rebond par ${h(m.routes[0][1])}</b><small>à travers la connexion à « ${h(machine(m.routes[0][1]).nom)} » (${h(m.routes[0][2])}) : comme <code>ssh -J</code></small></span></label>` : ''}
+          <label class="sv-route"><input type="checkbox"${m.routes[0][0] === 'serveur' ? ' checked' : ''}${admin ? '' : ' disabled'}><span>${ico('server', 'sm')}<b>Par le serveur</b><small>une connexion directe depuis le serveur de Mika${m.routes[0][0] !== 'serveur' ? ` : ${h(m.hote)} n'en est pas joignable` : m.prive ? ` · ${h(m.hote)} est une adresse locale : permis parce que tu es opérateur` : ''}</small></span></label>
+          ${moi && S.RELAIS.length ? parRelais(m) : ''}</div>
         <p class="small muted">D'elle-même, Mika ne part que par ces routes, ou par une session que tu as ouverte, tant qu'elle reste ouverte.</p></section>
 
       <section class="sv-acc-sec"><h3 class="sv-h3">Clé d'hôte</h3>
@@ -330,7 +340,8 @@
             <div class="row"><button class="btn xs" type="button" data-sv-f-compte>${ico('plus', 'xs')}Un compte</button><button class="btn xs" type="button" data-sv-generer>${ico('key', 'xs')}Générer une clé SSH</button></div></div></div>
           <div class="field"><span>Routes permises</span>
             <label class="row small"><input type="checkbox"${e.routes[0][0] === 'serveur' ? ' checked' : ''}> Par le serveur de Mika</label>
-            <label class="row small"><input type="checkbox"${e.routes[0][0] === 'rebond' ? ' checked' : ''}> Rebond par <select class="sm-select">${S.MACHINES.filter((x) => x.proprio === 'adrien' && x.cle !== e.cle).map((x) => `<option${e.routes[0][1] === x.cle ? ' selected' : ''}>${h(x.cle)}</option>`).join('')}</select></label></div>
+            <label class="row small"><input type="checkbox"${e.routes[0][0] === 'rebond' ? ' checked' : ''}> Rebond par <select class="sm-select">${S.MACHINES.filter((x) => x.proprio === 'adrien' && x.cle !== e.cle).map((x) => `<option${e.routes[0][1] === x.cle ? ' selected' : ''}>${h(x.cle)}</option>`).join('')}</select></label>
+            ${S.RELAIS.length ? `<label class="row small"><input type="checkbox"${relaisDe(e) ? ' checked' : ''}> Par le relais ${relaisChoix(relaisDe(e))}</label>` : ''}</div>
           <div class="cf-form-mika"><b class="small">${ico('sparkle', 'xs')}Ce que Mika peut y faire</b>
             <div class="seg mika" data-seg="sv-f-mika" role="group">${S.LEVELS.map(([k, lib, i]) => `<button type="button" data-v="${k}" aria-pressed="${k === e.mika}">${ico(i, 'xs')}${h(lib)}</button>`).join('')}</div>
             <p class="small" data-sv-f-explique>${h(LV[e.mika][3])}</p></div>
@@ -433,6 +444,10 @@
       M.on(sec, '[data-sv-lancer]', 'click', (e, b) => M.toast(`« ${b.dataset.svLancer} » lancée · son enregistrement s'ouvre dans Sessions`, { ico: 'play' }));
       M.on(sec, '[data-sv-refuser]', 'click', () => M.toast('Refusée : Mika le saura, sans insister', { ico: 'x' }));
       M.on(sec, '[data-sv-mod-proc], [data-sv-nouvelle-proc]', 'click', () => M.toast('Maquette : la commande dans un éditeur ; enregistrée, elle attend ta validation.', { ico: 'pen' }));
+      M.on(sec, '.sv-route select', 'change', (e, b) => {
+        sec.querySelector('#sv-r-relais').checked = true;
+        sec.querySelector('[data-sv-relais-dit]').textContent = relaisDit(S.RELAIS.find((r) => r.cle === b.value));
+      });
       M.on(sec, '[data-sv-oublier]', 'click', () => M.toast('Maquette : la prochaine connexion redemandera l\'empreinte.', { ico: 'sv-empreinte' }));
       M.on(sec, '[data-sv-sens-ajout]', 'click', () => M.toast('Maquette : un motif de plus, pour cette machine seulement.', { ico: 'plus' }));
       M.on(sec, '[data-sv-sens-x]', 'click', () => M.toast('Maquette : retirée pour cette machine ; elle reste dans la liste par défaut.', { ico: 'x' }));
@@ -466,6 +481,7 @@
       ...S.SESSIONS.filter((s) => s.ev && !s.live).map((s) => ({ groupe: 'Sessions', titre: `${machine(s.m).cle} · ${s.resume}`, sous: `${quiNom(s.qui)} · ${s.jour} ${s.debut}`, ico: 'history', route: '#serveurs/sessions/' + s.id })),
     ],
     notes: () => [
+      { groupe: 'Serveurs (proposé le 2026-12-02)', statut: 'manque', titre: 'Une machine peut passer par un relais', texte: 'proposé le 2026-12-23 : on choisit seulement lequel de ses relais ; un opérateur les crée et les règle dans la console', src: 'backend/docs/decisions/0392.md' },
       { groupe: 'Serveurs (proposé le 2026-12-02)', statut: 'decide', titre: 'Le serveur de Mika parle SSH', texte: 'la v1 passe seulement par lui : routes « serveur » et « rebond » ; « Mika relaie » (la sortie par le poste) viendra plus tard, à la place de « par le serveur » dans l\'en-tête du terminal', src: 'output/bastion/CONCEPTION.md' },
       { statut: 'decide', titre: 'Les secrets dans le coffre', texte: 'une sorte « Clé SSH » ; le bastion s\'authentifie, l\'injection tape la valeur côté serveur, le masque la retire de ce qui revient au modèle' },
       { statut: 'decide', titre: 'Quatre niveaux par machine', texte: 'Invisible · La connaît · Sur ton accord · Seule ; comptes « réservés aux personnes » ; commandes sensibles toujours sur accord ; « Accorder 30 min »' },

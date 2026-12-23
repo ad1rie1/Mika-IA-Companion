@@ -279,8 +279,7 @@
         <nav class="sub-seg" data-svsouspage>${tab('cles', `Clés SSH (${S.KEYS.length})`)}${tab('sensibles', 'Commandes sensibles')}${tab('garde', 'Garde')}</nav>
         ${section('Clés SSH', cles(), 'cles', `<button class="btn sm" type="button" data-svp-importer>${ico('upload', 'sm')}Importer</button><button class="btn sm primary" type="button" data-sv-generer>${ico('plus', 'sm')}Générer une clé SSH</button>`)}
         ${section('Commandes sensibles', sensibles(), 'sensibles')}
-        ${section('Ce que le bastion garde', garde(), 'garde')}
-        <p class="small muted sv-p">Plus tard : les relais (« Mika relaie »), une app installée sur un poste pour ouvrir un réseau au serveur.</p></div>`;
+        ${section('Ce que le bastion garde', garde(), 'garde')}</div>`;
     }
     function montrer(root) {
       root.querySelectorAll('[data-svsous]').forEach((x) => { x.hidden = x.dataset.svsous !== sous.actif; });
