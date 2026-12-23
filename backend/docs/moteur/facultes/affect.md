@@ -8,7 +8,7 @@ le moment, le fond de la journée, la relation (une ancre qui guérit, un attach
 |---|---|
 | Faculté | `faculties/affect/` |
 | Contrat | `contracts/affect.py` ; les causes dans `vocab/causes.py` |
-| Décisions | 0032, 0047, 0093, 0094, 0095, 0102, 0107, 0363, 0373, 0375 |
+| Décisions | 0032, 0047, 0093, 0094, 0095, 0102, 0107, 0363, 0373, 0375, 0393 |
 
 ## Les règles à ne pas casser
 
@@ -20,6 +20,9 @@ le moment, le fond de la journée, la relation (une ancre qui guérit, un attach
 - **Le réveil remet ce qui pèse encore, il ne l'empile pas** (ADR 0375) : ce qu'une relation a installé de sombre
   reprend sa place dans le fond du matin, recalculé chaque jour de l'ancre de la relation (elle guérit, des excuses
   l'allègent), jamais gardé d'un matin à l'autre. Sa trace (`rankles`) porte la personne, que le prompt ne nomme pas.
+- **Un grand événement la marque plusieurs jours** (ADR 0393) : seule la relecture en décide (un souvenir vécu,
+  marquant, dont elle dit l'émotion), jamais la balise d'une réponse. Le fond vaut au moins ce qu'il laisse
+  (`physics.fond_of`), sans s'y ajouter ; démenti, il s'efface. Sa cause (`marked`) ne nomme personne dans le prompt.
 - **« Amoureuse » ne se devine jamais d'une position** (`vocab.affect.DECLARED_ONLY`) : une humeur ou une posture ne
   la nomme que si elle vient de la déclarer elle-même. Ce que les autres lui font ressentir (une contagion, un mail,
   un appareil : `feels`, `named_feeling`) passe par `OUTWARD` et la rend tendre. Toute autre lecture d'une position

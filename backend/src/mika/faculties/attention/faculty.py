@@ -225,10 +225,11 @@ class AttentionParams(BaseModel):
         label="Une promesse non tenue", group="Promesses", lo=0.0, hi=1.0, step=0.05,
         help="L'intensité de la pensée (« j'avais promis… ») quand une promesse passe son échéance sans être "
              "tenue ; assez forte, elle pousse à le dire à la personne.")] = 0.55
-    unanswered_felt: Annotated[float, Knob(
-        label="Sans réponse : la peine ressentie", group="Révision, manque, blocage", lo=0.0, hi=1.0, step=0.05,
-        help="Ce qu'elle ressent (un peu de peine, pour elle et envers la personne) quand une initiative reste sans "
-             "réponse. Dérivé de la peur de l'abandon : au milieu, 0,15.")] = 0.15
+    silence_weight: Annotated[float, Knob(
+        label="Sans réponse : ce que ça pèse", group="Révision, manque, blocage", lo=0.0, hi=1.0, step=0.05,
+        help="Quand quelqu'un ne lui répond pas, le modèle dit ce que ça lui fait (souvent rien). Ce réglage dit "
+             "combien ça pèse sur son humeur, sur ce qu'elle ressent pour la personne, et dans sa tête. 0 : elle ne "
+             "se le demande pas. Dérivé de la peur de l'abandon : au milieu, 0,6.")] = 0.6
     envy_intensity: Annotated[float, Knob(
         label="Jalousie : quand on l'attend et qu'on écrit aux autres", group="Révision, manque, blocage", lo=0.0,
         hi=1.0, step=0.05,
@@ -255,16 +256,12 @@ class AttentionParams(BaseModel):
         label="Promesse non tenue : la gêne ressentie", group="Promesses", lo=0.0, hi=1.0, step=0.05,
         help="Ce qu'elle ressent (de la gêne, pour elle et envers la personne) quand une promesse passe son échéance "
              "sans être tenue. Dérivé des scrupules : au milieu, 0,3.")] = 0.3
-    unanswered_intensity: Annotated[float, Knob(
-        label="Une initiative restée sans réponse", group="Révision, manque, blocage", lo=0.0, hi=1.0, step=0.05,
-        help="L'intensité de la pensée (« Adrien ne m'a pas répondu ») quand une initiative reste sans réponse : un "
-             "léger pincement, qui ne pousse jamais à lui réécrire.")] = 0.25
     question_unanswered_us: Annotated[int, Knob(
         label="Une question restée sans réponse, après", group="Révision, manque, blocage", lo=30 * MINUTE,
         hi=3 * DAY,
         help="Éveillée, quand la question qu'elle a posée à quelqu'un reste sans réponse depuis cette durée alors "
-             "que la personne est restée là (connectée sans interruption), elle le ressent aussi (« … n'a pas répondu "
-             "à ma question ») — sans lui réécrire pour autant. Quelqu'un qui est parti n'ignore personne.")] = 6 * HOUR
+             "que la personne est restée là (connectée sans interruption), elle se demande aussi ce que ça lui fait "
+             "— sans lui réécrire pour autant. Quelqu'un qui est parti n'ignore personne.")] = 6 * HOUR
     late_reply_factor: Annotated[float, Knob(
         label="Une réponse tardive compte pendant", group="Attentes", lo=1.0, hi=10.0, step=0.5,
         help="Une réponse qui arrive après le délai attendu compte encore comme réponse à son initiative tant "
@@ -553,8 +550,9 @@ class Exchange:
     last_initiative_at: int = 0
     ignored: int = 0
     unanswered: bool = False
-    #: elle a déjà ressenti ce silence-là (une pensée « … ne m'a pas répondu »)
+    #: elle s'est déjà demandé ce que ce silence-là lui fait (``attention.silence_felt``), et quand
     felt: bool = False
+    felt_at: int = 0
     #: le dernier message de la personne clôt la conversation (« bonne nuit ») : y répondre n'attend rien
     closing: bool = False
     #: quand la conversation s'est close (« bonne nuit » lu, sa réponse, ou la personne partie juste après)
@@ -580,6 +578,8 @@ class Late:
 
     since: int
     until: int
+    missed: int = 0  # l'attente déçue (``attention.expectation_missed``), et quand
+    missed_at: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -648,8 +648,7 @@ def derive(t: Temperament, overrides: Any = None) -> AttentionParams:
         "dwell_every_us": round(around(t.anxiety, 30 * MINUTE, 0.5)),
         "dwell_factor": around(t.anxiety, 0.3, 1.6),
         "half_life_us": round(around(t.anxiety, 6 * HOUR, 1.6)),
-        "unanswered_felt": around(t.abandonment, 0.15, 2.0),
-        "unanswered_intensity": around(t.abandonment, 0.25, 2.0),
+        "silence_weight": around(t.abandonment, 0.6, 1.6),
         "missing_intensity": around(t.abandonment, 0.3, 1.8),
         "alone_intensity": around(t.abandonment, 0.35, 1.5),
         "reflective_from": around(t.introspection, 0.25, 1 / 1.6),
@@ -670,8 +669,10 @@ def derive(t: Temperament, overrides: Any = None) -> AttentionParams:
 # 20 : un échange marque par ce que la relecture en retient, par personne et par ton ; une pensée née de ce qu'elle
 #      lisait pour quelqu'un le dit ; une simple nouvelle n'attend pas de réponse (ADR 0384)
 ATTENTION = Faculty("attention", state=AttentionState, init=lambda p: AttentionState(), params=AttentionParams,
-                    derive=derive, state_version=20,
-                    retired_params=("marking_intensity", "marking_valence", "marking_min_intensity"))
+                    # 21 : ce que lui fait un silence, le modèle le dit (``silence_felt``, ADR 0393)
+                    derive=derive, state_version=21,
+                    retired_params=("marking_intensity", "marking_valence", "marking_min_intensity",
+                                    "unanswered_felt", "unanswered_intensity"))
 #: les manques dont on retient la dernière pensée (les plus récents)
 MISSING_KEPT = 64
 #: les souvenirs revenus retenus (un même souvenir ne revient pas tant qu'il y est)
@@ -1256,8 +1257,13 @@ def _born(s: AttentionState, e, cx) -> AttentionState:
         s = replace(s, alone_at=e.at)
     if d.origin == c.REMINISCENCE and d.source is not None:
         s = replace(s, reminisced=(*s.reminisced, (e.at, d.source))[-REMINISCED_KEPT:])
-    if d.origin == c.UNANSWERED and d.about and d.about[0] in s.exchanges:
-        s = replace(s, exchanges=s.exchanges.set(d.about[0], replace(s.exchanges[d.about[0]], felt=True)))
+    if d.origin == c.UNANSWERED and d.about:
+        # une seule par personne : ce que lui fait ce silence maintenant remplace ce qu'il lui faisait
+        older = [t.id for t in s.thoughts.values()
+                 if t.origin == c.UNANSWERED and t.id != e.seq and d.about[0] in t.about]
+        for n in older:
+            s = replace(s, thoughts=s.thoughts.delete(n))
+        s = _silence_known(s, d.about[0], e.at)
     if d.origin == c.EXCHANGE and len(d.about) == 1 and d.emotion in GLAD and not forgiven:
         # un bel échange : le lendemain, elle pourra avoir envie de lui en reparler (les anciens s'oublient) — pas
         # une dispute apaisée par des excuses, dont le soulagement n'a rien d'une bonne nouvelle
@@ -1400,28 +1406,25 @@ def _missed(s: AttentionState, e, cx) -> AttentionState:
     until = round(window * p.late_reply_factor)
     if expected is not None and privacy.is_messaging(expected.channel):
         until = max(until, p.late_reply_message_us)
-    late = Late(d.since, start + until)
+    late = Late(d.since, start + until, e.seq, e.at)
     if held:
         # rien de lu pendant tout ce temps alors que son application le disait : un téléphone délaissé, ou le
         # réglage coupé — on ne sait plus ce qu'elle lit
         ex = replace(ex, initiative_seq=0, seen_upto=0)
-    s = replace(s, ignored=s.ignored + 1, late=s.late.set(d.person, late),
-                exchanges=s.exchanges.set(d.person, replace(ex, ignored=ex.ignored + 1)))
-    return _felt_ignored(s, d.person, e.seq, e.at, p)
+    # ce que ce silence lui fait, elle se le demande ensuite (``silence``, ADR 0393) : le code ne le devine pas
+    return replace(s, ignored=s.ignored + 1, late=s.late.set(d.person, late),
+                   exchanges=s.exchanges.set(d.person, replace(ex, ignored=ex.ignored + 1)))
 
 
-def _felt_ignored(s: AttentionState, person: str, source: int, at: int, p: AttentionParams) -> AttentionState:
-    """Ignorée par quelqu'un : une pensée (« … ne m'a pas répondu »), une seule
-    par personne — une deuxième initiative sans réponse la ravive."""
-    alive = [t for t in _alive(s, at, p).values() if t.origin == c.UNANSWERED and person in t.about]
-    if alive:
-        t = min(alive, key=lambda t: t.id)
-        stronger = max(current(t, at, p), p.unanswered_intensity)
-        return replace(s, thoughts=s.thoughts.set(t.id, replace(t, intensity=stronger, touched_at=at)))
-    if any(q.origin == c.UNANSWERED and q.person == person for q in s.pending) or p.unanswered_intensity <= 0:
-        return s
-    return replace(s, pending=(*s.pending, Pending(source, c.UNANSWERED, person, Emotion.SAD.value,
-                                                   p.unanswered_intensity, at)))
+def _silence_known(s: AttentionState, person: str, at: int) -> AttentionState:
+    """Elle s'est demandé ce que lui fait ce silence : on ne le lui redemande pas, jusqu'au prochain."""
+    ex = s.exchanges.get(person)
+    return s if ex is None else replace(s, exchanges=s.exchanges.set(person, replace(ex, felt=True, felt_at=at)))
+
+
+@ATTENTION.reducer(c.SILENCE_FELT)
+def _silence_felt(s: AttentionState, e, cx) -> AttentionState:
+    return _silence_known(s, e.data.person, e.at)
 
 
 # ── Faits ─────────────────────────────────────────────────────────────────
@@ -1479,8 +1482,8 @@ RELATIONAL_ORIGINS = frozenset({c.EXCHANGE, c.CONCERN, c.MISSING, c.UNANSWERED})
 
 @ATTENTION.appraisal(c.THOUGHT_BORN)
 def _birth_felt(e, cx) -> Appraisal | None:
-    if e.data.origin in NAMES_A_FEELING:
-        return None
+    if e.data.origin in NAMES_A_FEELING or e.data.origin == c.UNANSWERED:
+        return None  # ce que lui fait un silence se ressent une fois (``silence_felt``) ; y repenser, ensuite
     p = params(cx.params)
     return Appraisal(_emotion(e.data.emotion), e.data.intensity * p.birth_appraisal_factor, reason=e.data.origin,
                      relational=e.data.origin in RELATIONAL_ORIGINS)
@@ -1597,21 +1600,29 @@ def envy(s: AttentionState, person: str, closeness: str, weight: float, p: Any) 
 
 @ATTENTION.appraisal(c.EXPECTATION_MISSED)
 def _missed_felt(e, cx) -> list[Appraisal]:
-    """Une promesse qu'elle n'a pas tenue : de la gêne, pour elle et envers la personne à qui elle l'avait faite ;
-    une réponse qui ne vient pas : un peu de peine, et envers elle aussi."""
+    """Une promesse qu'elle n'a pas tenue : de la gêne, pour elle et envers la personne à qui elle l'avait faite.
+    Une réponse qui ne vient pas ne lui fait rien d'office : le modèle le dit (``SILENCE_FELT``, ADR 0393)."""
     d = e.data
-    p = params(cx.params if cx is not None else None)
-    if d.kind == c.PROMISE:
-        felt = (Emotion.EMBARRASSED, p.broken_promise_felt, causes.BROKEN_PROMISE, False)
-    elif d.kind == c.REPLY:
-        # le silence d'un autre : ce que les autres lui font vivre suit la contagion du tempérament (ADR 0100)
-        felt = (Emotion.SAD, p.unanswered_felt, causes.UNANSWERED, True)
-    else:
+    if d.kind != c.PROMISE:
         return []
-    emotion, intensity, reason, relational = felt
-    out = [Appraisal(emotion, intensity, reason=reason, relational=relational)]
+    p = params(cx.params if cx is not None else None)
+    out = [Appraisal(Emotion.EMBARRASSED, p.broken_promise_felt, reason=causes.BROKEN_PROMISE)]
     if d.person:
-        out.append(Appraisal(emotion, intensity, toward=d.person, reason=reason, relational=relational))
+        out.append(Appraisal(Emotion.EMBARRASSED, p.broken_promise_felt, toward=d.person,
+                             reason=causes.BROKEN_PROMISE))
+    return out
+
+
+@ATTENTION.appraisal(c.SILENCE_FELT)
+def _silence_weighs(e, cx) -> list[Appraisal]:
+    """Ce que lui fait quelqu'un qui ne répond pas, tel que le modèle l'a dit : pour elle, et envers la personne. La
+    contagion de son tempérament s'applique, comme à tout ce que les autres lui font vivre (ADR 0100)."""
+    p = params(cx.params if cx is not None else None)
+    out: list[Appraisal] = []
+    for name, x in e.data.felt:
+        for toward in (None, e.data.person):
+            out.append(Appraisal(Emotion(name), round(x * p.silence_weight, 3), toward=toward,
+                                 reason=causes.UNANSWERED, relational=True))
     return out
 
 

@@ -11,7 +11,9 @@
   oscillateur libre qui revient à zéro en une vingtaine de minutes ;
 - le *fond* (``fond``) : la moyenne glissante, sur quelques heures d'éveil, de
   l'émotion du moment — une après-midi triste colore la soirée. Il ne bouge
-  pas pendant qu'elle dort ; le réveil l'allège.
+  pas pendant qu'elle dort ; le réveil l'allège. Un grand événement (``Imprint``)
+  y laisse des jours durant une part de ce qu'il lui a fait, qui s'efface
+  exponentiellement (ADR 0393).
 
 **Une posture** par personne a la même forme (jumeau + émotion du moment) ;
 son repos propre est le repos commun plus une part de l'**ancre** : ce que la
@@ -48,6 +50,8 @@ HEALED_NORM = 1e-4
 RECENT_IMPULSES = 8
 #: Ce qu'elle garde des dernières impulsions de son humeur (pour en dire la cause).
 MARKS = 8
+#: Les grands événements qui la marquent encore, au plus.
+IMPRINTS = 4
 
 #: Ce qu'elle déclare envers quelqu'un et qui l'attache à lui : de la chaleur…
 WARM = frozenset({Emotion.HAPPY, Emotion.EXCITED, Emotion.LOVE, Emotion.IN_LOVE, Emotion.PROUD, Emotion.GRATEFUL,
@@ -103,6 +107,18 @@ class Mark:
 
 
 @dataclass(frozen=True, slots=True)
+class Imprint:
+    """Un grand événement qui la marque encore (ADR 0393) : un souvenir vécu, et ce qu'il laisse à son humeur."""
+
+    at: int
+    item: int  # le souvenir
+    vector: Vec3  # ce qu'il laisse, à ``at``, mesuré depuis son repos moyen
+    emotion: str
+    people: tuple[str, ...] = ()
+    talk: str = ""  # la relecture d'où il vient : d'une même conversation, un seul la marque
+
+
+@dataclass(frozen=True, slots=True)
 class Mood:
     rest: Osc
     gap: Vec3 = A.ORIGIN
@@ -113,6 +129,7 @@ class Mood:
     asleep_at: int = 0  # quand elle s'est endormie (pour ce que le sommeil a déjà allégé)
     roused_at: int = 0  # tirée du sommeil par un message cette nuit-là (0 : sa nuit n'a pas été coupée)
     relieved: float = 0.0  # la part de l'allègement de cette nuit déjà donnée (une nuit coupée)
+    imprints: tuple[Imprint, ...] = ()  # les grands événements qui la marquent encore, dans l'ordre
 
     @property
     def at(self) -> int:
@@ -234,9 +251,42 @@ def _lowpass(osc: Oscillator, e0: Vec3, v0: Vec3, e1: Vec3, v1: Vec3, f0: Vec3, 
         for f, x0, w0, x1, w1 in zip(f0, e0, v0, e1, v1, strict=True))
 
 
+def imprint_at(i: Imprint, t: int, p: AffectParams) -> Vec3:
+    """Ce qu'un grand événement laisse encore à l'instant : il s'efface de moitié en ``lasting_half_life_us``."""
+    return A.scale(i.vector, 0.5 ** (max(0, t - i.at) / max(1, p.lasting_half_life_us)))
+
+
+def lasting(m: Mood, p: AffectParams) -> Vec3:
+    """Ce que les grands événements laissent encore à son humeur (à ``m.at``), ensemble : une joie et une peine se
+    mêlent, deux joies n'en font pas une plus grande que la plus forte."""
+    parts = [imprint_at(i, m.at, p) for i in m.imprints]
+    if not parts:
+        return A.ORIGIN
+    total = (sum(v[0] for v in parts), sum(v[1] for v in parts), sum(v[2] for v in parts))
+    return A.cap_norm(total, max(A.norm(v) for v in parts))
+
+
 def fond_of(m: Mood, p: AffectParams) -> Vec3:
-    """Le fond tel qu'il colore son humeur : borné."""
-    return A.cap_norm(m.fond, p.fond_max)
+    """Le fond tel qu'il colore son humeur : celui de la journée, borné, et au moins ce qu'un grand événement y
+    laisse (ADR 0393) — jamais les deux empilés : le jour même, la journée en est déjà pleine."""
+    fond = A.cap_norm(m.fond, p.fond_max)
+    left = lasting(m, p)
+    weight = A.norm(left)
+    if weight < 1e-9:
+        return fond
+    unit = A.scale(left, 1.0 / weight)
+    missing = weight - max(0.0, A.dot(fond, unit))
+    return A.add(fond, A.scale(unit, missing)) if missing > 0 else fond
+
+
+def imprint(m: Mood, new: Imprint, p: AffectParams) -> Mood:
+    """Un grand événement de plus. D'une même conversation, le plus fort seulement (la relecture en tire parfois
+    plusieurs souvenirs) ; ceux qui ne se sentent plus s'oublient."""
+    same = [i for i in m.imprints if new.talk and i.talk == new.talk]
+    if any(A.norm(i.vector) >= A.norm(new.vector) for i in same):
+        return m
+    kept = tuple(i for i in m.imprints if i not in same and A.norm(imprint_at(i, new.at, p)) >= p.fond_said)
+    return replace(m, imprints=(*kept, new)[-IMPRINTS:])
 
 
 def advance_mood(m: Mood | None, t: int, p: AffectParams, cw: Clockwork) -> Mood:

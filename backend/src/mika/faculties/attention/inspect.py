@@ -376,7 +376,7 @@ def _thread(s: AttentionState, frame: Frame, key: str) -> Fields | None:
         ("elle attend sa réponse (elle a écrit en dernier)", waiting),
         ("ses initiatives depuis, sans réponse", str(ex.initiatives)),
         ("dont le délai attendu est passé", str(ex.ignored)),
-        ("elle a ressenti ce silence", "oui" if ex.felt else "non"),
+        ("elle s'est demandé ce que ce silence lui fait", "oui" if ex.felt else "non"),
         ("la personne a lu sa dernière initiative", seen),
     ), title="Le fil avec cette personne", columns=2,
         hints=(("ses initiatives depuis, sans réponse", "Après une, plus d'initiative ordinaire tant que la personne "

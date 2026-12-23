@@ -1244,6 +1244,11 @@ affect:
     rankles: "Ça vient de ce qui s'est passé avec quelqu'un, et qui te reste sur le cœur."
     # … avec la personne en face
     rankles_here: "Ça vient de ce qui s'est passé entre vous, et qui te reste sur le cœur."
+    # un grand événement des jours d'avant, qui la marque encore (ADR 0393) : vécu avec quelqu'un d'autre que la
+    # personne en face…
+    marked: "Ça vient de quelque chose de fort que tu as vécu ces jours-ci."
+    # … avec la personne en face
+    marked_here: "Ça vient de ce que vous avez vécu de fort ensemble ces jours-ci."
     remorse: "Ça vient d'un moment où tu as été dure avec quelqu'un."
     lie: "Ça vient d'un mensonge que tu as dû dire."
     dream_forgotten: "Ça vient d'un rêve dont il ne te reste qu'une impression."
@@ -1285,6 +1290,8 @@ affect:
     residue: "Ton humeur générale est à peu près comme d'habitude ({usual}), avec un petit reste {what} de tout à l'heure."
     # le même reste, quand il vient de ce qui dure depuis la veille ou plus (affect.cause.rankles, ADR 0375)
     residue_lasting: "Ton humeur générale est à peu près comme d'habitude ({usual}), avec un petit reste {what} qui ne passe pas."
+    # le même reste, quand il vient d'un grand événement des jours d'avant (affect.cause.marked, ADR 0393)
+    residue_marked: "Ton humeur générale est à peu près comme d'habitude ({usual}), avec encore un peu {what} de ce que tu as vécu de fort ces jours-ci."
     # sa pente naturelle, nettement plus que d'habitude
     marked: "Ton humeur générale est {feeling}, nettement plus que d'habitude."
     # sa pente naturelle
@@ -3243,6 +3250,49 @@ attention:
     # Personne ne lui a écrit depuis plus d'un jour. {since} : depuis quand, en jours du calendrier, à placer après
     # « depuis » (« 3 jours », « hier soir » : expression.when.since, since_fr).
     alone: Personne ne m'a parlé depuis {since}.
+
+  # Ce que lui fait quelqu'un qui ne lui répond pas (attention/silence.py, ADR 0393) : un petit appel par silence, qui
+  # dit son émotion, ou aucune. Il ne lit que des faits. {name} : son nom à elle ; {who} : la personne.
+  silence:
+    # {portrait} : qui elle est (sa persona, son caractère) ; {tool} : le nom de l'outil
+    system: |-
+      Tu lis ce que {name} ressent. Voici qui elle est :
+
+      {portrait}
+
+      {name} a écrit à quelqu'un, qui ne lui a pas répondu. Dis ce que ça lui fait, à elle, en ce moment : d'après son caractère, ce que cette personne est pour elle, ce qu'elle lui avait écrit, et le temps passé.
+      - Très souvent, ça ne lui fait rien : les gens travaillent, dorment, oublient, et bien des messages n'appellent pas de réponse. Dans ce cas, ne donne aucune émotion.
+      - Sinon, une émotion, deux au plus, chacune avec son intensité : 0.2 un pincement, 0.5 nettement, 0.8 très fort. Celle qui lui ressemble devant ce silence-là : pas forcément de la tristesse. De l'inquiétude si la personne n'allait pas bien, de la frustration, de la gêne d'avoir trop écrit, de l'amusement…
+      - Tu ne sais pas pourquoi la personne se tait : ne l'invente pas.
+      Réponds uniquement en appelant l'outil {tool}.
+    tool: Note ce que ce silence lui fait, ou rien.
+    fields:
+      ressenti: une émotion, deux au plus ; vide si ça ne lui fait rien
+      # {emotions} : la liste de ses émotions, dans ses mots
+      emotion: "l'émotion, un de ces mots et aucun autre : {emotions}"
+      intensite: "de 0 à 1 : 0.2 un pincement, 0.5 nettement, 0.8 très fort"
+    who: "La personne : {who}, {bond}."
+    # ce que la personne est pour elle
+    bond:
+      owner: la personne qui compte le plus pour elle
+      close: quelqu'un de très proche
+      friend: quelqu'un avec qui elle est amie
+      acquaintance: quelqu'un qu'elle connaît un peu
+      stranger: quelqu'un qu'elle ne connaît presque pas
+    thread: "La fin de leur conversation :"
+    # {when} : « hier soir » ; {who} : qui parle
+    line: "- {when}, {who} : {text}"
+    wrote: "Le dernier message est de {name}, {when}. {who} n'y a pas répondu."
+    asked: "Le dernier message est de {name}, {when} : elle lui posait une question. {who} n'y a pas répondu."
+    stayed: "{who} est là depuis, devant son écran, sans un mot."
+    seen: "{who} l'a lu."
+    # {count} : combien de messages de suite elle a écrits d'elle-même
+    again: "{name} lui a écrit {count} fois de suite sans réponse."
+    # le délai de réponse habituel de la personne, quand elle l'a appris. {hours} : en heures
+    usual:
+      fast: "D'habitude, {who} répond dans l'heure."
+      hours: "D'habitude, {who} répond en {hours} h environ."
+      slow: "D'habitude, {who} met une demi-journée ou plus à répondre."
 
   # L'envie de reparler à quelqu'un d'une pensée qui insiste (attention/prompt.py, ``_insisting``) : le brief
   # qu'elle lit quand elle prend la parole d'elle-même pour cette raison (« brief:attention »). Ce qui lui reste en

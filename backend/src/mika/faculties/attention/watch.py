@@ -178,29 +178,6 @@ def absence_of(x: Expectation, frame: Frame) -> float | None:
     return round((back - x.last_in) / (max(0.5, x.rhythm_days) * DAY), 3)
 
 
-def here(frame: Frame) -> dict[str, int]:
-    """Les personnes connectées en ce moment (devant un écran), et depuis quand
-    sans interruption."""
-    out: dict[str, int] = {}
-    for h in frame.get(presence_c.PRESENT):
-        person, since = frame.get(identity_c.PERSON(h)) or h, frame.get(presence_c.SINCE(h))
-        if since is not None:
-            out[person] = min(since, out.get(person, since))
-    return out
-
-
-def left_hanging(state: AttentionState, p: Any, present: dict[str, int]) -> list[tuple[int, str]]:
-    """Les questions qu'elle a posées et qui attendent encore leur réponse, sans
-    qu'elle l'ait encore ressenti : (quand ça se ressentira, personne). Seulement
-    envers quelqu'un qui est resté là depuis, sans répondre : une conversation
-    que l'autre a quittée (on se reparlera demain), quelqu'un qui revient le
-    lendemain, un message lu quand on y pense, ne laissent pas de question en
-    suspens."""
-    return sorted((ex.last_out + p.question_unanswered_us, person) for person, ex in state.exchanges.items()
-                  if ex.unanswered and ex.asked and not ex.owed and not ex.felt and not ex.initiatives
-                  and present.get(person, ex.last_out + 1) <= ex.last_out)
-
-
 #: une amie ne « revient » pas le jour même où elle est passée : son heure habituelle se cherche après ce délai
 _EXPECTED_AFTER_US = 12 * HOUR
 
@@ -365,7 +342,6 @@ class Watch:
             alone = alone_due(state, p, frame)
             if alone is not None:
                 times.append(alone)
-            times += [t for t, _person in left_hanging(state, p, here(frame))[:1]]
             if (back := reminisce_due(state, frame, p, self.reminisce_at)) is not None:
                 times.append(back)
         return max(frame.now, min(times)) if times else None
@@ -402,10 +378,6 @@ class Watch:
             drafts.append(self._alone(state, frame, p))
         if awake:
             drafts += seen_elsewhere(state, frame, p)
-            pending = {q.person for q in state.pending if q.origin == c.UNANSWERED}
-            for due, person in left_hanging(state, p, here(frame)):
-                if due <= frame.now and person not in pending:
-                    drafts.append(self._hanging(state, frame, person, p))
         back = reminisce_due(state, frame, p, self.reminisce_at) if awake else None
         if back is not None and back <= frame.now:
             self.reminisce_at = frame.now
@@ -464,13 +436,6 @@ class Watch:
             # avoir menti lui pèse ; ça concerne la personne, sans rien dire de ce qu'elle cachait
             sens = int(Sensitivity.PERSONAL)
             return c.THOUGHT_BORN.draft(text=Content.of(phrase("attention.thought.lie", who=who), level=sens),
-                                        emotion=q.emotion, intensity=q.intensity, origin=q.origin,
-                                        about=(q.person,) if q.person else (), sensitivity=sens, source=q.source,
-                                        dedupe_key=mark)
-        if q.origin == c.UNANSWERED:
-            # être ignorée se ressent ; ce n'est pas une confidence, mais ça concerne la personne
-            sens = int(Sensitivity.PERSONAL)
-            return c.THOUGHT_BORN.draft(text=Content.of(phrase("attention.thought.unanswered", who=who), level=sens),
                                         emotion=q.emotion, intensity=q.intensity, origin=q.origin,
                                         about=(q.person,) if q.person else (), sensitivity=sens, source=q.source,
                                         dedupe_key=mark)
@@ -590,16 +555,6 @@ class Watch:
             return False
         return awaiting(state, person).initiatives < frame.get(agency_c.AGENCY).gives_up_after
 
-
-    def _hanging(self, state: AttentionState, frame: Frame, person: str, p: Any) -> Draft[Any]:
-        """Sa question est restée sans réponse : elle le ressent, un peu (sans
-        lui réécrire pour autant)."""
-        ex = state.exchanges[person]
-        sens = int(Sensitivity.PERSONAL)
-        return c.THOUGHT_BORN.draft(
-            text=Content.of(phrase("attention.thought.unanswered_question", who=_name(frame, person)), level=sens),
-            emotion=Emotion.SAD.value, intensity=round(p.unanswered_intensity * 0.8, 3), origin=c.UNANSWERED,
-            about=(person,), sensitivity=sens, source=None, dedupe_key=f"question:{person}:{ex.last_out}")
 
     def _alone(self, state: AttentionState, frame: Frame, p: Any) -> Draft[Any]:
         """Personne ne lui a écrit depuis plus d'un jour : une pensée de solitude,

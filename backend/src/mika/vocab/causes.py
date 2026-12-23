@@ -31,6 +31,9 @@ BOND_COOLING = "bond_cooling"  # un lien qui se refroidit
 #: ce qu'une relation a installé de sombre et qui lui pèse encore au réveil (ADR 0375) : dit selon qu'elle parle à
 #: la personne (``rankles_here``) ou non
 RANKLES = "rankles"
+#: un grand événement vécu avec quelqu'un, qui la marque encore des jours après (ADR 0393) : dit selon qu'elle parle à
+#: la personne (``marked_here``) ou non
+MARKED = "marked"
 #: ce qu'elle a déclaré en parlant : dit selon qu'elle parle à la même personne (``talk_here``, ``talk_elsewhere``)
 TALK = "talk"
 
@@ -64,7 +67,7 @@ FORGE_PREFIX = "forge:"
 #: des codes nés ailleurs (les origines d'une pensée) qui se disent par la phrase d'une autre cause
 ALIASES: Mapping[str, str] = MappingProxyType({"concern": WORRIED, "blocked": STUCK})
 #: les phrases sous ``affect.cause`` qui ne sont pas des causes : ce que devient ``TALK``, une app, l'inconnu
-NOT_CAUSES = frozenset({"talk_here", "talk_elsewhere", "rankles_here", "forge", "unknown"})
+NOT_CAUSES = frozenset({"talk_here", "talk_elsewhere", "rankles_here", "marked_here", "forge", "unknown"})
 
 
 def said_as(cause: str) -> str:

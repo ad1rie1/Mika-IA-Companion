@@ -243,6 +243,7 @@ PROCESS_LABELS: dict[str, str] = _named("processes", {
     "memory.delicate": "Garder pour confidence ce qui touche un sujet délicat",
     "attention.anticipate": "Attendre ce qui approche", "body.sleep": "S'endormir et se réveiller",
     "needs.empty": "Sentir le vide", "attention.watch": "Remarquer et attendre",
+    "attention.silence": "Se demander ce que lui fait un silence",
     "attention.digest": "Digérer ses pensées la nuit", "self.narrate": "Se raconter",
     "self.confide": "Se raconter pour elle",
     # ADR 0139
@@ -289,6 +290,7 @@ EVENT_LABELS: dict[str, str] = _named("events", {
     "memory.unsealed": "Des secrets que personne n'avait demandés, levés",
     "attention.anticipated": "Un moment qui approche, attendu avec espoir ou inquiétude",
     "attention.envied": "Jalouse : quelqu'un dont elle attend la réponse écrit aux autres",
+    "attention.silence_felt": "Ce que lui fait quelqu'un qui ne répond pas",
     "memory.reread": "Ses lectures relues la nuit",
     "memory.delicate": "Un sujet délicat : gardé pour confidence",
     "transcript.summary_reset": "Le résumé d'un salon à refaire (un secret y était repris)",

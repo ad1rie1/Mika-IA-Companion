@@ -37,6 +37,7 @@ from mika.ports.llm import LLMResponse
 from mika.runtime.effects import with_content
 from mika.sim.clock import run_virtual
 from tests.fixtures.mika import DOC, PARIS, at_paris, befriend, boot, build, connect, disconnect, said
+from tests.fixtures.silence import asks, feels
 
 
 class Script:
@@ -46,8 +47,11 @@ class Script:
     def __init__(self) -> None:
         self.reply = "ah oui ? et toi, ta soirée ? [EMOTION:curious:0.5]"
         self.initiative = "coucou, ça va ? [EMOTION:happy:0.5]"
+        self.silence = feels(sad=0.4)
 
     def __call__(self, req):
+        if asks(req):
+            return self.silence
         if req.role in ("extract", "profile", "compact"):
             return LLMResponse("{}")
         if req.role == "murmur":

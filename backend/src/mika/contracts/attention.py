@@ -29,12 +29,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import model_validator
+from pydantic import BeforeValidator, model_validator
 
 from mika.kernel.events import Content, Payload, event_type
 from mika.kernel.facts import FactFamily, FactKey
+from mika.vocab.affect import Facet, facets
 from mika.vocab.lineage import Lineage, subjects
 
 OWNER = "attention"
@@ -187,6 +188,20 @@ class Envied(Payload):
     source: str = ""
 
 
+class SilenceFelt(Payload):
+    """Ce que lui fait quelqu'un qui ne lui répond pas, tel que le modèle l'a dit (ADR 0393) : une fois par silence,
+    souvent rien (``felt`` vide). Son humeur le ressent, à la mesure de son tempérament ; assez fort, une pensée
+    (``UNANSWERED``) en naît."""
+
+    person: str
+    since: int  # son dernier message à elle, resté sans réponse
+    #: une question laissée en suspens par quelqu'un qui est resté là ; sinon, une initiative sans réponse
+    question: bool = False
+    felt: Annotated[tuple[Facet, ...], BeforeValidator(facets)] = ()
+    call_id: str = ""
+    model: str = ""
+
+
 class WroteElsewhere(Payload):
     """La forme commune de ce qu'une source voit passer : quelqu'un a écrit aux autres, sans s'adresser à elle (un
     message Teams, un mail ; ADR 0365). Qui, et quand : ni ce qui est écrit, ni à qui. Une source déclare son propre
@@ -236,6 +251,7 @@ THOUGHT_BORN = event_type("attention.thought_born", OWNER, ThoughtBorn, public=T
 DWELT = event_type("attention.dwelt", OWNER, Dwelt, public=True)
 EXPECTATION_MET = event_type("attention.expectation_met", OWNER, ExpectationMet, version=2, public=True,
                              upcasters={1: _met_v1}, subjects=("person",))
+SILENCE_FELT = event_type("attention.silence_felt", OWNER, SilenceFelt, public=True, subjects=("person",))
 EXPECTATION_MISSED = event_type("attention.expectation_missed", OWNER, ExpectationMissed, public=True,
                                 subjects=("person",))
 DIGESTED = event_type("attention.digested", OWNER, Digested, public=True)
@@ -243,7 +259,8 @@ NOTICED = event_type("attention.noticed", OWNER, Noticed, public=True)
 TOUCHED = event_type("attention.touched", OWNER, Touched, subjects=("person",))
 ANTICIPATED = event_type("attention.anticipated", OWNER, Anticipated, public=True, subjects=("about",))
 ENVIED = event_type("attention.envied", OWNER, Envied, public=True, subjects=("person",))
-ALL = (THOUGHT_BORN, DWELT, EXPECTATION_MET, EXPECTATION_MISSED, DIGESTED, NOTICED, TOUCHED, ANTICIPATED, ENVIED)
+ALL = (THOUGHT_BORN, DWELT, EXPECTATION_MET, EXPECTATION_MISSED, DIGESTED, NOTICED, TOUCHED, ANTICIPATED, ENVIED,
+       SILENCE_FELT)
 
 
 @dataclass(frozen=True, slots=True)

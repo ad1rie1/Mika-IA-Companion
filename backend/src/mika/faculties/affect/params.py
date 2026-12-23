@@ -75,6 +75,8 @@ def physics_of(t: Temperament) -> dict[str, Any]:
         "anchor_half_life_us": round(geometric(6.0, 1.5, t.resilience) * DAY),
         # le fond d'une journée : plus long chez une âme lente à revenir au calme
         "fond_tau_us": round(geometric(8.0, 3.0, t.resilience) * HOUR),
+        # ce qu'un grand événement laisse des jours durant (ADR 0393) : plus longtemps chez la même
+        "lasting_half_life_us": round(geometric(2.5, 1.0, t.resilience) * DAY),
         # l'optimisme colore le repos : un peu plus (ou moins) de plaisir quand rien ne se passe
         "rest_valence": round(lerp(-0.12, 0.12, t.optimism), 4),
         # la matrice de personnalité (ADR 0100) : chaque dérivation redonne au milieu la valeur d'avant elle
@@ -347,6 +349,19 @@ class AffectParams(BaseModel):
         label="Ce qui dure : à partir de", group="Le fond d'une journée", lo=0, hi=0.7, step=0.01,
         help="En deçà (ce que la relation a installé de sombre, pesé par ce que la personne compte), rien ne "
              "revient au réveil : une petite colère s'éteint dans la nuit. Seul ce qui dépasse pèse.")] = 0.2
+    # ce qu'un grand événement laisse des jours durant (ADR 0393)
+    lasting_from: Annotated[float, Knob(
+        label="Un grand événement : à partir de", group="Un grand événement", lo=0.5, hi=1, step=0.05,
+        help="L'importance d'un souvenir vécu (jugée par la relecture : 0,7 important, 0,95 marquant) à partir de "
+             "laquelle ce qu'il lui a fait la marque plusieurs jours.")] = 0.8
+    lasting_share: Annotated[float, Knob(
+        label="Un grand événement : ce qui en reste", group="Un grand événement", lo=0, hi=0.6, step=0.05,
+        help="La part de ce qu'elle a ressenti qui colore encore son humeur ensuite. 0 : elle redevient comme "
+             "d'habitude dans la journée.")] = 0.3
+    lasting_half_life_us: Annotated[int, Knob(
+        label="Un grand événement : moitié en", group="Un grand événement", lo=6 * HOUR, hi=14 * DAY,
+        help="En combien de temps ce reste perd la moitié de sa force. Dérivé de la résilience : au milieu, un jour "
+             "et demi environ.")] = _DEFAULTS["lasting_half_life_us"]
     # ── l'histoire d'une relation ──
     anchor_history_days: Annotated[float, Knob(
         label="Histoire qui ralentit l'ancre (jours)", group="L'histoire d'une relation", lo=1, hi=365, step=1,

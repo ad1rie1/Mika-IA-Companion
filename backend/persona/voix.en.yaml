@@ -1017,6 +1017,8 @@ affect:
     bond_cooling: It comes from a bond that is cooling.
     rankles: It comes from what happened with someone, and it still weighs on your heart.
     rankles_here: It comes from what happened between the two of you, and it still weighs on your heart.
+    marked: It comes from something powerful you lived through these past few days.
+    marked_here: It comes from something powerful the two of you lived through together these past few days.
     remorse: It comes from a moment when you were harsh with someone.
     lie: It comes from a lie you had to tell.
     dream_forgotten: It comes from a dream of which only an impression is left to you.
@@ -1045,6 +1047,9 @@ affect:
     residue: Your general mood is more or less as usual ({usual}), with a little {what} left over from earlier.
     residue_lasting: >-
       Your general mood is more or less as usual ({usual}), with a little leftover {what} that won’t go away.
+    residue_marked: >-
+      Your general mood is more or less as usual ({usual}), still with a little {what} from something powerful you
+      lived through these past few days.
     marked: Your general mood is {feeling}, clearly more than usual.
     slope: Your general mood is {intensity} {feeling}, along your natural bent.
     caused: Normally you are rather {usual}; right now, your general mood is {intensity} {feeling}.
@@ -2283,6 +2288,40 @@ attention:
     wondering: I wonder what has become of {name}.
     missing: I’d love to have news of {of_name}.
     alone: The last time anyone talked to me was {since}.
+  silence:
+    system: |-
+      You are reading what {name} feels. This is who she is:
+
+      {portrait}
+
+      {name} wrote to someone, who has not answered her. Say what it does to her, right now: going by her character, what this person is to her, what she had written to them, and how long it has been.
+      - Very often it does nothing to her: people work, sleep, forget, and plenty of messages don’t call for an answer. In that case, give no emotion.
+      - Otherwise one emotion, two at most, each with its intensity: 0.2 a twinge, 0.5 clearly, 0.8 very strong. The one that is like her in front of this particular silence: not necessarily sadness. Anxiety if the person wasn’t doing well, frustration, embarrassment at having written too much, amusement…
+      - You don’t know why the person is silent: don’t make it up.
+      Reply only by calling the {tool} tool.
+    tool: Records what this silence does to her, or nothing.
+    fields:
+      ressenti: one emotion, two at most; empty if it does nothing to her
+      emotion: "the emotion, one of these words and no other: {emotions}"
+      intensite: "from 0 to 1: 0.2 a twinge, 0.5 clearly, 0.8 very strong"
+    who: "The person: {who}, {bond}."
+    bond:
+      owner: the person who matters most to her
+      close: someone very close to her
+      friend: someone she is friends with
+      acquaintance: someone she knows a little
+      stranger: someone she hardly knows
+    thread: "The end of their conversation:"
+    line: "- {when}, {who}: {text}"
+    wrote: "The last message is from {name}, {when}. {who} has not answered it."
+    asked: "The last message is from {name}, {when}: she was asking a question. {who} has not answered it."
+    stayed: "{who} has been there since, in front of the screen, without a word."
+    seen: "{who} has read it."
+    again: "{name} has written to them {count} times in a row without an answer."
+    usual:
+      fast: "Usually, {who} answers within the hour."
+      hours: "Usually, {who} answers in about {hours} h."
+      slow: "Usually, {who} takes half a day or more to answer."
   insist:
     promise: You had promised “{name}” something and you didn’t do it in time; it is still on your mind.
     concern: >-

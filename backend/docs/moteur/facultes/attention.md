@@ -7,7 +7,7 @@ Les signaux remarqués (habituation, dosage), ses pensées, ce qu'elle attend de
 | Faculté | `faculties/attention/` |
 | Contrat | `contracts/attention.py` |
 | Outil | `attention_thoughts` |
-| Décisions | 0043, 0046, 0053, 0058, 0076, 0086, 0098, 0100, 0150, 0154, 0364, 0365, 0366, 0374, 0384, 0388 |
+| Décisions | 0043, 0046, 0053, 0058, 0076, 0086, 0098, 0100, 0150, 0154, 0364, 0365, 0366, 0374, 0384, 0388, 0393 |
 
 ## Les règles à ne pas casser
 
@@ -24,6 +24,9 @@ Les signaux remarqués (habituation, dosage), ses pensées, ce qu'elle attend de
   de personne ; devant les autres, la règle d'avant juge (ADR 0374).
 - **Une conversation close n'attend rien** (`attention.awaiting`) ; solitude et attente se mesurent au rythme de la
   personne.
+- **Ce que lui fait un silence, le modèle le dit** (`attention.silence`, ADR 0393) : le code constate et donne des
+  faits, sans dire ce qu'ils devraient lui faire ; le plus souvent, rien. Un appel par silence, éveillée ; une réponse
+  arrivée avant l'écriture l'annule (une garde le vérifie). La peur de l'abandon en règle le poids, pas l'émotion.
 - **Un souvenir qui revient seul n'est jamais à lui seul une raison d'écrire** (origine `reminiscence`). Il vient
   d'abord de ce qu'elle a vécu avec quelqu'un, jamais d'une veille ni d'un message lu au téléphone (ADR 0384). Il dit
   son âge, et la nuit ne le renforce pas (ADR 0364, 0388).

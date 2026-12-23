@@ -459,8 +459,8 @@ async def _expect(kernel, kind: str, draft) -> None:  # type: ignore[no-untyped-
 def test_abandonment_a_message_left_unanswered_weighs_more(tmp_path):
     async def scenario(kernel, voice):  # type: ignore[no-untyped-def]
         await befriend(kernel, "user_1")
-        await _expect(kernel, "missed", attention_c.EXPECTATION_MISSED.draft(
-            kind=attention_c.REPLY, person="user_1", since=AFTERNOON - HOUR))
+        await _expect(kernel, "missed", attention_c.SILENCE_FELT.draft(
+            person="user_1", since=AFTERNOON - HOUR, felt=(("sad", 0.4),)))
         m = fact(kernel, affect_c.MOOD)
         return A.distance(m.position, m.home), fact(kernel, affect_c.STANCE("user_1")).felt_intensity
 

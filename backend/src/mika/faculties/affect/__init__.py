@@ -17,6 +17,9 @@ envers qui son tempérament le permet (« Tombe amoureuse de »), moins vite qua
 fidèle, une seule à la fois) ; au-delà d'un seuil, elle est amoureuse. « Amoureuse » ne lui vient jamais d'ailleurs
 que de sa propre balise : l'amour d'un autre, un mail la rendent tendre.
 
+Un grand événement (ADR 0393) — un souvenir vécu que la relecture juge marquant — colore son humeur plusieurs jours,
+de moins en moins.
+
 Son tempérament (ADR 0100) agit sur ce qu'elle déclare : blessée (le modèle a lu des mots qui la blessent, ou une
 déception — un oubli, de la froideur, un rejet, ADR 0107), sa réaction pèse (la colère, la tristesse, la peur) ou
 elle se referme ; touchée (un compliment, un merci), son visage se défend ; sa jalousie pèse ce qu'elle pèse ; son
@@ -25,6 +28,7 @@ masque règle ce que son visage montre selon l'intimité.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -33,6 +37,7 @@ from mika.contracts import agency as agency_c
 from mika.contracts import body as body_c
 from mika.contracts import expression as expression_c
 from mika.contracts import identity as identity_c
+from mika.contracts import memory as memory_c
 from mika.contracts import needs as needs_c
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as self_c
@@ -78,7 +83,8 @@ AFFECT = Faculty("affect", state=AffectState, init=lambda p: AffectState(), para
                  # 11 : l'amour envers chacun, et depuis quand elle est amoureuse (ADR 0363)
                  # 12 : l'amour se nourrit de jours distincts ; fidèle, un second amour reste sous le seuil (ADR 0363)
                  # 13 : au réveil, ce qu'une relation a installé de sombre reprend sa place dans le fond (ADR 0375)
-                 state_version=13, retired_params=("declared_window_us",))
+                 # 14 : un grand événement laisse des jours durant une part de ce qu'il lui a fait (ADR 0393)
+                 state_version=14, retired_params=("declared_window_us",))
 #: Ni une amie ni une proche : une hostilité forte y laisse de la méfiance.
 _DISTANT = frozenset({social_c.STRANGER, social_c.ACQUAINTANCE})
 
@@ -228,6 +234,45 @@ def _feel(s: AffectState, appraisals: tuple[A.Appraisal, ...], e, cx) -> AffectS
     return s
 
 
+@AFFECT.reducer(memory_c.REMEMBERED, reads=[body_c.RHYTHM])
+def _marked_for_days(s: AffectState, e, cx) -> AffectState:
+    """Un grand événement (ADR 0393) : un souvenir de ce qu'elle a vécu avec quelqu'un, que la relecture juge
+    marquant et dont elle dit ce qu'il lui a fait. Il lui en reste une part plusieurs jours, qui suit la contagion et
+    le biais négatif de son tempérament comme tout ce que les autres lui font vivre. Sans émotion dite, rien : le code
+    n'en prête pas."""
+    d = e.data
+    p = params(cx.params)
+    felt = tuple((A.OUTWARD.get(Emotion(name), Emotion(name)).value, x) for name, x in d.empathy)
+    if not d.lived or d.lie or not felt or d.importance < p.lasting_from:
+        return s
+    cw = _clockwork(cx)
+    ref = ph.reference(p, cw)
+    share = p.lasting_share * p.relational_scale * p.valence_gain(Emotion(felt[0][0]))
+    vector = A.scale(A.sub(ph.blend(ref, felt), ref), share)
+    if A.norm(vector) < p.fond_said:
+        return s
+    people = tuple(sorted({*d.about, *d.told_by}))
+    return replace(s, mood=ph.imprint(ph.advance_mood(s.mood, e.at, p, cw),
+                                      ph.Imprint(e.at, e.seq, vector, felt[0][0], people, d.call_id), p))
+
+
+@AFFECT.reducer(*memory_c.WITHDRAWING)
+def _no_longer_true(s: AffectState, e, cx) -> AffectState:
+    """Le souvenir était faux (démenti, contesté) : il ne la marque plus. Devenu secret, ou fondu dans un autre par la
+    nuit, il la marque toujours."""
+    if s.mood is None or not s.mood.imprints:
+        return s
+    gone = {w.item for w in memory_c.withdrawals(e.type.name, e.data, e.seq)
+            if w.reason in (memory_c.SUPERSEDED, memory_c.CONTESTED)}
+    return _without_imprints(s, lambda i: i.item in gone)
+
+
+def _without_imprints(s: AffectState, drop: Callable[[ph.Imprint], bool]) -> AffectState:
+    if s.mood is None or not any(drop(i) for i in s.mood.imprints):
+        return s
+    return replace(s, mood=replace(s.mood, imprints=tuple(i for i in s.mood.imprints if not drop(i))))
+
+
 #: ni une amie ni une proche : ses excuses comptent moins (``apology_distant``)
 _FORGIVEN_FULLY = frozenset({social_c.FRIEND, social_c.CLOSE})
 
@@ -317,9 +362,28 @@ def _awake_now(s: AffectState, at: int, cx: Any) -> AffectState:
 _VALENCE_SAID = 0.02
 
 
+def _imprinted(m: ph.Mood, toward: Vec3, now: int, p: AffectParams) -> tuple[ph.Imprint | None, float]:
+    """Le grand événement qui explique le mieux ce qu'elle ressent, et la part qu'il en fait."""
+    size = A.norm(toward)
+    if size < 1e-6:
+        return None, 0.0
+    parts = [(A.dot(ph.imprint_at(i, now, p), toward) / (size * size), i.at, i) for i in m.imprints]
+    share, _at, best = max(parts, key=lambda x: x[:2], default=(0.0, 0, None))
+    return (best, share) if share > 0 else (None, 0.0)
+
+
+#: un grand événement fait au moins cette part de ce qu'elle ressent : c'est lui la cause, pas l'échange d'après
+_MOSTLY = 0.5
+
+
 def _cause(m: ph.Mood, toward: Vec3, now: int, p: AffectParams) -> tuple[str, str, int]:
     """La plus récente impulsion qui pousse dans le sens de ce qu'elle ressent (cause, personne, quand) — et du
-    même côté : un soulagement n'explique pas qu'il lui reste de la mélancolie."""
+    même côté : un soulagement n'explique pas qu'il lui reste de la mélancolie. Un grand événement des jours d'avant
+    (ADR 0393), quand il en fait le plus, ou quand rien de récent ne l'explique."""
+    event, share = _imprinted(m, toward, now, p)
+    marked = (causes.MARKED, event.people[0] if len(event.people) == 1 else "", event.at) if event is not None else None
+    if marked is not None and share >= _MOSTLY:
+        return marked
     for mark in reversed(m.marks):
         emotion = A.emotion_of(mark.emotion)
         if emotion is None or not mark.cause or now - mark.at > 2 * p.fond_tau_us:
@@ -329,7 +393,7 @@ def _cause(m: ph.Mood, toward: Vec3, now: int, p: AffectParams) -> tuple[str, st
             continue
         if A.dot(ray, toward) > 0:
             return mark.cause, mark.person, mark.at
-    return "", "", 0
+    return marked or ("", "", 0)
 
 
 def over(cause: str, at: int, needs: Any) -> bool:
@@ -361,6 +425,9 @@ def _lingering(m: ph.Mood, fond: Vec3, now: int, p: AffectParams, cw: ph.Clockwo
         cos = A.dot(fond, ray) / max(1e-9, A.norm(fond) * A.norm(ray))
         if cos > score:
             best, score, cause = emotion, cos, mark.cause
+    event, share = _imprinted(m, fond, now, p)
+    if event is not None and (share >= _MOSTLY or best is Emotion.NEUTRAL):
+        return Emotion(event.emotion), causes.MARKED  # un grand événement des jours d'avant (ADR 0393)
     if best is not Emotion.NEUTRAL:
         return best, cause
     return A.felt(A.add(ref, fond), ref, skip=A.OBJECT_BOUND)[0], ""
@@ -378,6 +445,7 @@ def unpushed(m: ph.Mood, now: int, p: AffectParams) -> frozenset[Emotion]:
     propre élan la porte (``_said``)."""
     pushed = {mark.emotion for mark in m.marks if now - mark.at <= 2 * p.fond_tau_us
               and _said(mark, A.emotion_of(mark.emotion) or Emotion.NEUTRAL)}
+    pushed |= {i.emotion for i in m.imprints if A.norm(ph.imprint_at(i, now, p)) >= p.fond_said}
     return frozenset(e for e in A.OBJECT_BOUND if e.value not in pushed)
 
 
@@ -390,6 +458,9 @@ def mood_reading(s: AffectState, now: int, p: AffectParams, cw: ph.Clockwork, ne
     felt, felt_i = A.felt(position, rest, skip=unpushed(m, now, p))
     label, intensity = A.label(position)
     cause, who, at = _cause(m, A.sub(position, rest), now, p)
+    event, share = _imprinted(m, A.sub(position, rest), now, p)
+    if event is not None and share >= _MOSTLY:
+        felt = Emotion(event.emotion)  # l'émotion qu'elle en a dite, pas sa voisine à cette heure-ci
     kept, kept_by = _lingering(m, fond, now, p, cw)
     return c.MoodReading(position, rest, felt, felt_i, A.felt(moment, rest)[1], label, intensity, fond, cause, who,
                          kept, over(cause, at, needs), fond_cause=kept_by)
@@ -685,6 +756,7 @@ from mika.faculties.affect import inspect as _inspect  # noqa: E402,F401 — con
 
 
 def _without_addresses(s: AffectState, gone: set[str]) -> AffectState:
+    s = _without_imprints(s, lambda i: bool(gone & {*i.people}))  # ni ce qu'un moment vécu avec elle lui laissait
     return replace(s, stances=s.stances.without(lambda k: k in gone))
 
 

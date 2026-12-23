@@ -293,6 +293,8 @@ class PersonaSimLLM:
             # la doublure lit ce qui presse (ADR 0384) ; le reste n'a rien de lisible : le repli juge
             return self._out(req, '{"importance": 0.8, "urgent": true, "resume": "", "reponse": false, '
                                   '"emotion": "", "intensite": 0}')
+        if req.role == "interpret":  # ce que lui fait un silence (ADR 0393) : la doublure le prend un peu mal
+            return self._call(req, ("record_silence", {"ressenti": [{"emotion": "triste", "intensite": 0.4}]}))
         if req.role == "murmur":
             return self._out(req, "Hmm… tiens, et si j'écrivais un petit mot ?")
         if req.role == "narrative":

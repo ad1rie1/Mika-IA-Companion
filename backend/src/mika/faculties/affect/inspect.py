@@ -262,6 +262,7 @@ def _mood_view(s: AffectState, frame: Frame, ctx: InspectContext) -> list[Block]
             ("ressentie (écart au repos)", "au repos" if rest else _feeling(m.felt, m.felt_intensity)),
             ("émotion du moment (ce qui déborde)", pct_fr(m.overflow)),
             ("fond de la journée", _vec(m.fond) if A.norm(m.fond) > 1e-3 else "aucun"),
+            ("ce qui la marque encore", _imprints(s, frame, p)),
             ("cause", prose.cause_line(m.cause, m.cause_person, ended=m.cause_over) or prose.unknown_cause()),
             ("lecture absolue (le visage)", _feeling(m.label, m.intensity)),
             ("position", _vec(m.position)),
@@ -269,6 +270,13 @@ def _mood_view(s: AffectState, frame: Frame, ctx: InspectContext) -> list[Block]
             ("dernière mise à jour", When(s.mood.at) if s.mood is not None else "jamais (au repos depuis toujours)"),
         )),)),
     ]
+
+
+def _imprints(s: AffectState, frame: Frame, p: AffectParams) -> str:
+    """Les grands événements qui colorent encore son humeur (ADR 0393) : l'émotion, le souvenir, ce qu'il en reste."""
+    alive = [(i, A.norm(ph.imprint_at(i, frame.now, p))) for i in (s.mood.imprints if s.mood is not None else ())]
+    return " ; ".join(f"{A.FR[A.Emotion(i.emotion)]}, {relative_fr(i.at, frame.now)} (souvenir n° {i.item}, reste "
+                      f"{num_fr(left, 2)})" for i, left in alive if left >= p.fond_said) or "aucun grand événement"
 
 
 # ── Postures ──────────────────────────────────────────────────────────────

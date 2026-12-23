@@ -44,8 +44,8 @@ class MoodReading:
     #: pourquoi elle se sent ainsi, si elle le sait : un code (``vocab.causes`` : ``talk``, ``came_back``,
     #: ``dream``…), jamais un texte libre ; ``""`` : sans trop savoir pourquoi
     cause: str = ""
-    #: la personne d'un échange qui l'a mise dans cet état (``cause == "talk"``), ou envers qui ça lui pèse encore
-    #: (``cause == "rankles"``, ADR 0375)
+    #: la personne d'un échange qui l'a mise dans cet état (``cause == "talk"``), envers qui ça lui pèse encore
+    #: (``cause == "rankles"``, ADR 0375), ou avec qui elle a vécu ce qui la marque (``cause == "marked"``, ADR 0393)
     cause_person: str = ""
     #: ce que le fond garde de sa journée (« un petit reste de tristesse ») : l'émotion
     #: récente qui l'explique le mieux, pas une lecture contre le repos de l'heure
@@ -54,7 +54,7 @@ class MoodReading:
     #: dit au passé, ce qui en reste au présent
     cause_over: bool = False
     #: d'où vient ce que le fond garde (le code de la trace qui l'explique le mieux) : ``rankles`` dit ce qui dure
-    #: depuis la veille ou plus, pas un reste « de tout à l'heure » (ADR 0375)
+    #: depuis la veille ou plus, pas un reste « de tout à l'heure » (ADR 0375) ; ``marked``, un grand événement
     fond_cause: str = ""
 
 

@@ -27,6 +27,7 @@ from mika.kernel.events import Content, Origin
 from mika.sim.clock import run_virtual
 from tests.fixtures.memory import Script, chat
 from tests.fixtures.mika import at_paris, befriend, boot, build, connect
+from tests.fixtures.silence import asks, feels
 from tests.unit.test_time_of_others import events, voice
 
 MORNING = at_paris(2026, 9, 28, 10, 0)
@@ -35,7 +36,8 @@ MORNING = at_paris(2026, 9, 28, 10, 0)
 def _after_telling(tmp_path, reasons: str, *, question: bool = False):
     """Une initiative dite pour ces raisons, puis trois heures sans un mot de sa part : (les attentes déçues, les
     pensées de silence, ce qu'elle lui a écrit d'elle-même, le fil, son estime avant et après)."""
-    kernel, clock, _, _ = build(tmp_path, Script(), start=MORNING)
+    script = Script()
+    kernel, clock, _, _ = build(tmp_path, lambda req: feels(sad=0.4) if asks(req) else script(req), start=MORNING)
 
     async def main():
         await boot(kernel)
@@ -76,7 +78,8 @@ def test_telling_someone_something_awaits_no_answer(tmp_path, reason):
 @pytest.mark.parametrize("reason,question", [(email_c.MENTION, True), (social_c.CHAT, False), (social_c.CHAT, True)])
 def test_asking_or_starting_a_talk_still_awaits_one(tmp_path, reason, question):
     missed, felt, mine, before, after = _after_telling(tmp_path, reason, question=question)
-    assert len(missed) == 1 and len(felt) == 1 and mine.initiatives == 1
+    assert len(missed) == 1 and mine.initiatives == 1
+    assert [e.data.emotion for e in felt] == ["sad"]  # ce que le modèle a dit de ce silence
     assert after < before
 
 

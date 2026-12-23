@@ -116,7 +116,7 @@ ligne, et vérifie la numérotation et les renvois.
 - 0345 — Une seule personne, une seule fiche : ce qui ne peut être qu'elle se réunit
 - 0351 — Toute personne qu'elle connaît est une identité ; l'annuaire ne fait que montrer les sources
 - 0355 — L'annuaire suit l'identité : une liaison réunit les fiches, une fiche qui réunit deux personnes connues les relie
-- 0356 — Dans les clients, la fiche d'un contact dit ce que sa mémoire en garde : seulement ce que tu lui as confié ou montré
+- 0356 — La fiche d'un contact dit ce que sa mémoire en garde : seulement ce que tu lui as confié ou montré
 - 0357 — Un lien entre deux personnes se dit par la croyance qui le porte, et lui revient dès qu'on nomme l'une d'elles
 - 0358 — L'entourage se montre par la croyance qui dit le lien : une entrée par phrase
 - 0359 — La fiche d'une personne qu'elle connaît est celle de l'annuaire : sa mémoire, son entourage, ses clés
@@ -148,6 +148,7 @@ ligne, et vérifie la numérotation et les renvois.
 - 0093 — Le modèle lit la personne ; ses émotions ont des facettes
 - 0373 — Sa seconde couleur déclarée se dit telle qu'elle l'a déclarée
 - 0375 — Ce qu'une relation a installé de sombre colore encore son matin
+- 0393 — Un grand événement la marque plusieurs jours, et un silence lui fait ce que le modèle en dit
 - 0094 — Chacun compte à sa façon : joignable, sa propriétaire, ce qu'elle ressent envers chacun
 - 0095 — Chaque cause de ce qu'elle ressent se dit
 - 0096 — Une réflexion apaise, ce n'est pas un exploit
@@ -173,7 +174,7 @@ ligne, et vérifie la numérotation et les renvois.
 - 0023 — La Forge hors processus
 - 0030 — Piloter un projet : des outils qui arrivent, une fiche qui gouverne
 - 0031 — Les projets : une boîte noire à part, séparée de ses buts
-- 0039 — Agir dans le monde : un bac à sable qui tient, un accord qui porte sur ce qui part, une preuve qui veut dire quelque chose
+- 0039 — Agir dans le monde : un bac à sable qui tient, un accord qui porte sur ce qui part, une vraie preuve
 - 0104 — Une app a un foyer : tous les chemins de son travail autour de la Forge
 - 0105 — Une Forge libre et outillée : le web au travail, des outils déclarés, un réseau libre, une confiance par app
 - 0143 — Un projet arrêté par des pannes, elle vient le dire
@@ -192,7 +193,7 @@ ligne, et vérifie la numérotation et les renvois.
 - 0272 — Le registre relu : le niveau d'un élément, le ticket proposé, l'oubli d'une demande, la borne, le plan validé
 - 0273 — Les jalons : où en est un objectif, et « fait » qui se vérifie
 - 0274 — Un projet à dépôt distant passe par des pull requests : une branche par travail, et elle ne fusionne jamais
-- 0275 — Les issues reflètent les tickets, le fil reste ici, et une pull request n'est prête que si ses vérifications passent
+- 0275 — Les issues reflètent les tickets, le fil reste ici, une pull request n'est prête que vérifiée
 - 0276 — La relecture indépendante : une autre exécution relit le travail avant qu'il sorte
 - 0277 — Les pull requests et la relecture, relues : une seule empreinte, la fusion qui clôt, rien ne sort sans verdict
 - 0278 — Les jalons, les relectures de l'hôte et les issues, relus : qui a un rôle rouvre, rien d'elle ne part sans accord
@@ -350,7 +351,7 @@ ligne, et vérifie la numérotation et les renvois.
 - 0187 — Un client de tous les jours, à chacun ce qui est à lui
 - 0200 — Mail dans frontendv2 : une pastille, un nom par vue, tes vues à toi, ranger dans un dossier
 - 0208 — Chaque outil dit à la personne ce qu'il fait : un libellé déclaré avec lui
-- 0209 — La matrice d'Outils parle à la personne : son pourquoi, ses comptes, des outils comptés, un canal sur un téléphone
+- 0209 — La matrice d'Outils parle à la personne : son pourquoi, ses comptes, des outils comptés
 - 0215 — Relire sa conversation, reprendre ses propres pièces
 - 0233 — Le Téléphone ne montre que ce que le serveur sait
 - 0235 — L'app Android, client de tous les jours
@@ -363,7 +364,7 @@ ligne, et vérifie la numérotation et les renvois.
 - 0288 — Le code d'un projet dans l'API par personne, et la fusion : le geste d'une personne
 - 0290 — Gérer un projet depuis l'espace d'une personne : ce que l'écran montre s'y modifie
 - 0291 — L'écran Projets refait d'après la maquette validée : trois zones, tout se gère dans l'écran
-- 0292 — Ce que la relecture adverse des projets a fixé : le cadre réservé, la fusion et la CI, le point MCP, les pas, les fichiers cachés
+- 0292 — Ce que la relecture adverse des projets a fixé : le cadre réservé, la fusion et la CI, le point MCP
 - 0293 — Ce que l'écran Projets attendait encore : le parcours en six étapes, le mot d'un lien, ce que chaque vue lit
 - 0294 — L'écran Projets d'accord avec ce que l'API sert ; un fichier Markdown du dépôt se lit rendu
 - 0296 — L'écran Projets de l'app Android
@@ -408,7 +409,7 @@ ligne, et vérifie la numérotation et les renvois.
 - 0181 — Conversations s'ouvre sur les personnes, et chaque conversation est sur sa fiche
 - 0182 — Mémoire › Pièces reçues dit aussi la place de chacun
 - 0183 — Le dépôt git d'un projet face à son distant, issues et pull requests comprises
-- 0197 — Les pages de réglages : des rubriques qui disent ce qu'elles contiennent, des formulaires qui n'écrasent rien
+- 0197 — Les pages de réglages : des rubriques claires, des formulaires qui n'écrasent rien
 - 0201 — À valider : un seul lecteur du contexte d'une demande, un historique par demande tranchée
 - 0202 — Le menu fait foi : un nom par page, un fil d'Ariane qui part de sa rubrique, Système en trois colonnes
 - 0203 — D'où vient un geste audité

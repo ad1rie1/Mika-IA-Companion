@@ -24,7 +24,7 @@ from mika.contracts import social as social_c
 from mika.faculties.affect import AffectState, _apologized, _feel, hostility, regard, stance_reading
 from mika.faculties.affect import physics as ph
 from mika.faculties.affect.params import DEFAULT
-from mika.faculties.attention.faculty import _missed_felt
+from mika.faculties.attention.faculty import _missed_felt, _silence_weighs
 from mika.faculties.others.faculty import OthersParams, _read_felt
 from mika.faculties.social.bonds import _bond_felt
 from mika.faculties.social.reciprocity import _one_sided_felt
@@ -66,11 +66,14 @@ def test_what_a_person_makes_her_live_touches_her_toward_them():
     cooling = _bond_felt(NS(data=NS(person="user_2", before=social_c.FRIEND, after=social_c.ACQUAINTANCE)), None)
     warming = _bond_felt(NS(data=NS(person="user_2", before=social_c.FRIEND, after=social_c.CLOSE)), None)
     assert _toward(cooling)["user_2"][0] is Emotion.MELANCHOLIC and _toward(warming)["user_2"][0] is Emotion.HAPPY
-    unanswered = _missed_felt(NS(data=attention_c.ExpectationMissed(kind=attention_c.REPLY, person="user_2",
-                                                                     since=0)), None)
+    # un silence : ce que le modèle en dit, pas une tristesse d'office (ADR 0393)
+    assert not _missed_felt(NS(data=attention_c.ExpectationMissed(kind=attention_c.REPLY, person="user_2", since=0)),
+                            None)
+    unanswered = _silence_weighs(NS(data=attention_c.SilenceFelt(person="user_2", since=0, felt=(("anxious", 0.5),))),
+                                 None)
     broken = _missed_felt(NS(data=attention_c.ExpectationMissed(kind=attention_c.PROMISE, person="user_2",
                                                                  since=0)), None)
-    assert _toward(unanswered)["user_2"][0] is Emotion.SAD
+    assert _toward(unanswered)["user_2"][0] is Emotion.ANXIOUS
     assert _toward(broken)["user_2"][0] is Emotion.EMBARRASSED
     # pour elle aussi : son humeur générale, comme avant
     assert all(any(a.toward is None for a in felt) for felt in (one_sided, cooling, unanswered, broken))

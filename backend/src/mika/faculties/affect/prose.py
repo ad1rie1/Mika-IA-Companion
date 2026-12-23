@@ -55,6 +55,8 @@ def cause_line(cause: str, person: str = "", current: str = "", ended: bool = Fa
         return phrase("affect.cause.talk_here") if person == current else phrase("affect.cause.talk_elsewhere")
     if cause == causes.RANKLES and person and person == current:
         return phrase("affect.cause.rankles_here")  # ce qui lui pèse encore, c'est avec la personne en face
+    if cause == causes.MARKED and person and person == current:
+        return phrase("affect.cause.marked_here")  # … comme ce qui l'a marquée
     key = causes.said_as(cause)
     # la phrase de la cause (``vocab.causes``) ; une cause qui n'en a pas se tait (``test_causes_are_said``)
     return "" if key in causes.NOT_CAUSES - {"forge"} else family("affect.cause").get(key, "")
@@ -79,6 +81,8 @@ def mood(m: MoodReading, p: AffectParams, current: str = "") -> str:
                 # ce qui dure depuis des jours n'est pas « de tout à l'heure » (ADR 0375)
                 if m.fond_cause == causes.RANKLES:
                     return phrase("affect.mood_line.residue_lasting", usual=FR[default], what=partitive(residue))
+                if m.fond_cause == causes.MARKED:
+                    return phrase("affect.mood_line.residue_marked", usual=FR[default], what=partitive(residue))
                 return phrase("affect.mood_line.residue", usual=FR[default], what=partitive(residue))
         return phrase("affect.mood_line.usual", usual=FR[default])
     word, adj = intensity_word(m.felt_intensity), FR[m.felt]
@@ -94,7 +98,8 @@ def mood(m: MoodReading, p: AffectParams, current: str = "") -> str:
     else:
         base = phrase("affect.mood_line.unexplained", intensity=word, feeling=adj, unknown=unknown_cause(),
                       usual=FR[default])
-    lingering = A.norm(m.fond) >= 0.6 * gap
+    # un grand événement dit déjà « ces jours-ci » (ADR 0393)
+    lingering = A.norm(m.fond) >= 0.6 * gap and m.cause != causes.MARKED
     tail = " " + phrase("affect.mood_line.lingering") if lingering else ""
     # pas de jalousie « en dessous » d'une humeur qu'aucune n'a poussée (``unpushed`` : la dominante l'a déjà dit)
     under = _under(A.blend(m.position, top_k=2, home=m.home, skip=A.OBJECT_BOUND - {m.felt}), m.felt, ratio=0.4)
