@@ -196,4 +196,5 @@ def test_the_questions_of_a_conversation_are_counted_in_words(world):  # noqa: F
         needs_reply=True, account="principal") for n in (1, 2)])
     page = drawn(client, "/admin/teams/conversations")
     conv = _between(page, 'class="teams-inbox"', "</ul>")
-    assert "2 questions" in conv and "question(s)" not in page  # accordé, comme partout (kernel.inspect.plural)
+    # celle de l'extension (« On se voit à 14 h ? ») s'y ajoute dès que son attention l'a lue, en fond
+    assert re.search(r"\b[23] questions\b", conv) and "question(s)" not in page  # accordé, comme partout (kernel.inspect.plural)

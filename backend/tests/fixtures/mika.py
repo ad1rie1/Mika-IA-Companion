@@ -24,6 +24,7 @@ from mika.kernel.language import spoken_file
 from mika.kernel.operate import Preview
 from mika.ports.delivery import Delivery
 from mika.ports.llm import LLMRequest, LLMResponse
+from mika.ports.llm_budget import LLMLimits
 from mika.runtime import decisions
 from mika.runtime.bootstrap import Kernel
 from mika.sim.clock import SimClock
@@ -76,6 +77,7 @@ def build(
     seed: int = 0,
     clock: SimClock | None = None,
     polish: bool = False,
+    window: int = 0,
     **kw: Any,
 ) -> tuple[Kernel, SimClock, ScriptedLLM, Deliveries]:
     clock = clock or SimClock(start)
@@ -85,7 +87,9 @@ def build(
     routes = {str(r): "fake" for r in Role if polish or r is not Role.POLISH}
     gateway = Gateway({"fake": llm}, routes, clock=clock,
                       voice_roles=frozenset(str(r) for r in VOICE_ROLES), slots={"fake": 1},
-                      preempt=frozenset({"fake"}))
+                      preempt=frozenset({"fake"}),
+                      # ``window`` : le contexte déclaré du fournisseur, en jetons (0 : le défaut de ``LLMLimits``)
+                      limits={"fake": LLMLimits(context_tokens=window)} if window else None)
     store = SqlStore(*backend.store_targets(tmp), threaded=False)
     deliveries = Deliveries()
     ports = {"delivery": deliveries, "vectors": SqliteVectorIndex(store, HashEmbedder()), **kw.pop("ports", {})}

@@ -41,8 +41,22 @@ MANIFEST = "title: Essai\nschedule: manual\nallowed_domains: [api.exemple.fr]\nc
 WITH_CONTEXT = MANIFEST + "context: true\n"
 
 
+_RUNNER: list[asyncio.Runner] = []
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _one_loop():
+    """Une seule boucle pour tout le fichier, comme le serveur : la cage d'une app (``bwrap --die-with-parent``) meurt
+    avec le **fil** qui l'a lancée. Une boucle par appel fermait ses fils entre deux appels, et l'app mourait parfois
+    juste après qu'on l'avait vue vivante."""
+    with asyncio.Runner() as runner:
+        _RUNNER.append(runner)
+        yield
+        _RUNNER.clear()
+
+
 def go(coro):
-    return asyncio.run(coro)
+    return _RUNNER[0].run(coro)
 
 
 def host(tmp_path, **kw):

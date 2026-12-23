@@ -87,11 +87,12 @@ class MemoryParams(BaseModel):
         help="Quand la conversation touche ce qu'une autre personne lui a confié et qui ne se dit pas ici, elle "
              "sait au moins qu'elle sait — une ligne vague, sans rien du contenu (« Alice t'a confié des choses "
              "en privé : ce n'est pas à toi d'en parler »), au plus pour autant de personnes. Jamais en public.")] = 2
+    # ADR 0361, à l'essai
     reserve_messages: Annotated[int, Knob(
         label="Réserve envers qui elle ne connaît que par on-dit (messages)", group="Rappel", lo=0, hi=50,
         help="Quelqu'un dont on lui a dit du mal lui écrit, et elle ne s'en est pas encore fait son idée : elle "
              "reste un peu sur la réserve, sans rien en dire, tant que la personne lui a envoyé au plus autant "
-             "de messages. En privé seulement. 0 : jamais de réserve (ADR 0361, à l'essai).")] = 6
+             "de messages. En privé seulement. 0 : jamais de réserve.")] = 6
     max_promises: Annotated[int, Knob(
         label="Promesses montrées", group="Promesses", lo=1, hi=20,
         help="Au plus autant de promesses en cours dans « ce que tu lui as promis », les plus proches de leur "
@@ -288,10 +289,11 @@ class MemoryParams(BaseModel):
              "profondément attristée pour la personne, ou ce qu'on lui en a raconté de marquant), les moments "
              "banals de sa vie se taisent pendant tant de jours — ni « comment s'est passé ton dentiste ? », ni "
              "« bonne chance » pour une course — et ce qui compte passe après des nouvelles d'elle. 0 : jamais.")] = 5.0
+    # ce qu'un tiers lui apprend de dur (ADR 0362)
     hearsay_importance: Annotated[float, Knob(
         label="Appris d'un tiers : important au moins", group="La vie des autres", lo=0.3, hi=1.0, step=0.05,
         help="Ce qu'un tiers lui apprend de dur sur quelqu'un qui lui parle (une rupture, un proche malade), au "
-             "moins aussi important, lui donne envie de prendre de ses nouvelles, sans dire pourquoi (ADR 0362).")] = 0.7
+             "moins aussi important, lui donne envie de prendre de ses nouvelles, sans dire pourquoi.")] = 0.7
     hearsay_below: Annotated[float, Knob(
         label="Appris d'un tiers : douloureux au moins", group="La vie des autres", lo=0.0, hi=1.0, step=0.05,
         help="Ce que la personne en ressent, jugé par la relecture, doit être au moins aussi pénible (une valence "

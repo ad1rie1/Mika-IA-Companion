@@ -182,7 +182,8 @@ def test_when_he_writes_first_it_shows_once_and_she_does_not_check_in_after(tmp_
         await until(kernel, MONDAY_EVENING)
         await told(kernel)
         await until(kernel, at_paris(2026, 9, 29, 9, 0))
-        await chat(kernel, THEO, ["salut, quoi de neuf ?", "moi ça va, la routine"], channel="external")
+        await chat(kernel, THEO, ["salut, quoi de neuf ?", "moi ça va, la routine"], channel="external",
+                   display_name="Théo")
         await until(kernel, at_paris(2026, 10, 1, 12, 0))
         return started(kernel, others_c.CHECK_IN_HEARD)
 

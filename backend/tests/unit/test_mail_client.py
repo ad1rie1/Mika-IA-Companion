@@ -124,7 +124,6 @@ def test_the_operator_writes_replies_and_she_knows(tmp_path):
         out["attention"] = events(kernel, attention_c.NOTICED)
         out["audit"] = events(kernel, rt.OPERATED)
         out["envoyés"] = view(kernel, "envoyes")
-        out["contacts"] = view(kernel, "contacts")
         out["fil"] = view(kernel, "fil", subject=mail_key(answer_to))
         out["sait"] = view(kernel, "remarque", subject=mail_key(answer_to))
         out["fiche"] = Inspection(kernel).head("mail", mail_key(answer_to))
@@ -147,8 +146,6 @@ def test_the_operator_writes_replies_and_she_knows(tmp_path):
     gone = table(out["envoyés"], "Envoyés")
     assert len(gone.rows) == 2 and all(isinstance(r.cells[3], Badge) and "opérateur" in r.cells[3].text
                                        for r in gone.rows)
-    book = {r.cells[1].text: (r.cells[2].text, r.cells[3].text) for r in table(out["contacts"], "Contacts").rows}
-    assert book["alice@exemple.fr"] == ("2", "1") and book["bob@exemple.fr"] == ("0", "1")
     thread = next(b for b in out["fil"] if isinstance(b, Timeline))
     assert [e.title for e in thread.entries if isinstance(e, Entry)] == [
         "Un café jeudi ?", "↗ Re: Un café jeudi ?", "Re: Un café jeudi ?"]

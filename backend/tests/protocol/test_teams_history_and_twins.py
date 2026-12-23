@@ -28,15 +28,22 @@ def push(client, key, *messages, history: bool = False) -> dict:
     return got.json()
 
 
+def unacked(store, monkeypatch) -> None:
+    """Son attention lit la file en fond dès qu'un message arrive, et l'accuse aussitôt : la file est parfois vide avant
+    que le test ne la lise. Sans l'accusé, ce qui est à remarquer y reste."""
+    monkeypatch.setattr(store, "ack", lambda refs: None)
+
+
 def received(client, live) -> list:
     store = live.kernel.mind.store
     return client.portal.call(lambda: [e for e in store.read() if e.type == RECEIVED.name])
 
 
-def test_history_is_stored_already_read_and_never_noticed(world):  # noqa: F811
+def test_history_is_stored_already_read_and_never_noticed(world, monkeypatch):  # noqa: F811
     client, live, _ = world
     key = new_key(client, live)
     store = live.kernel.ports["teams"]
+    unacked(store, monkeypatch)
     year = 365 * 86_400_000
     old = [message(str(1_600_000_000_000 + i), f"vieux message {i}", ago_ms=year + i * 60_000) for i in range(3)]
     mine = message("1600000999999", "ma vieille réponse", ago_ms=year, author="8:orgid:adrien", own=True)
@@ -111,10 +118,11 @@ def test_a_line_that_found_its_twin_does_not_swallow_a_second_message(world):  #
     assert len(client.portal.call(store.thread, "principal", DM, 10)) == 4
 
 
-def test_recent_history_is_stored_as_live_and_noticed(world):  # noqa: F811
+def test_recent_history_is_stored_as_live_and_noticed(world, monkeypatch):  # noqa: F811
     client, live, _ = world
     key = new_key(client, live)
     store = live.kernel.ports["teams"]
+    unacked(store, monkeypatch)
     old = message("1600000000001", "il y a deux jours", ago_ms=2 * 86_400_000)
     fresh = message("1759000000600", "il y a une heure", ago_ms=3_600_000)
     got = push(client, key, old, fresh, history=True)

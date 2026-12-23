@@ -16,6 +16,7 @@ from types import SimpleNamespace
 
 from pydantic import BaseModel
 
+from mika.adapters.llm.config import THINKING_CONTEXT_TOKENS
 from mika.adapters.workshop import BwrapWorkshop
 from mika.contracts import projects as c
 from mika.contracts import runtime as rt
@@ -96,6 +97,7 @@ def _life(tmp_path, script, *, mode: str = "pro"):
         return LLMResponse("Fait." if req.role == "pro" else "D'accord ! [EMOTION:calm:0.3]")
 
     kernel, clock, _llm, _deliveries = build(tmp_path, respond, start=at_paris(2026, 12, 6, 10, 0),
+                                             window=THINKING_CONTEXT_TOKENS,  # celle d'un fournisseur Claude
                                              ports={"workshop": BwrapWorkshop(tmp_path / "ateliers")})
     seen: dict = {"results": results}
 

@@ -136,6 +136,7 @@ GESTURES: dict[str, str] = {
     "moi.agenda_compte": "Compte d'agenda branché ou réglé", "moi.agenda_compte_retire": "Compte d'agenda retiré",
     "moi.agenda_connexion": "Compte d'agenda connecté", "moi.agenda_deconnexion": "Compte d'agenda déconnecté",
     "moi.agenda_reglage": "Agenda réglé", "moi.agenda_droits": "Tableau de droits d'un agenda réglé",
+    "moi.projet_accord": "Accord donné ou refusé sur un projet",
     "moi.serveur_accord": "Accord donné ou refusé sur un serveur",
     "moi.serveur_procedure": "Procédure lancée sur un serveur",
     "moi.serveur_procedure_ecrite": "Procédure d'un serveur écrite, modifiée ou supprimée",

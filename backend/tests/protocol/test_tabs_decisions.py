@@ -11,6 +11,7 @@ from pathlib import Path
 
 from mika.app.handmade.tabs import decisions
 from mika.contracts import runtime as rt
+from mika.inspector import render
 from mika.kernel.arbitration import Row, sigmoid
 from mika.kernel.builtin import SELECTED, RowRecord
 from mika.kernel.clock import MINUTE, US
@@ -239,13 +240,14 @@ def test_deadlines_read_the_deadline_the_scheduler_kept_and_never_draw_for_the_a
     assert f'title="{held}"' in rest[:rest.index("</ul>")]
 
 
-def test_deadlines_show_a_lane_only_when_it_says_something(world):  # noqa: F811
+def test_deadlines_show_a_lane_only_when_it_says_something(world, monkeypatch):  # noqa: F811
     """La voie d'un processus ne borne rien hors de la nuit (exclusive : un passage à la fois) : Échéances ne la
     montre que là, jamais « voie fond » ni « voie arbitre »."""
     client, live, _ = world
     kernel, _ = _life(client, live)
     sched = kernel.scheduler
-    page = drawn(client, "/admin/decisions/echeances")  # sa première page : 25 processus
+    monkeypatch.setattr(render, "AUTO_PAGE", len(sched.specs))  # tous les processus sur une page, ceux de la nuit compris
+    page = drawn(client, "/admin/decisions/echeances")
     shown = [s for s in sched.specs if _items(page, s.name)]
     night = next(s.name for s in shown if s.lane == NIGHT_LANE)
     plain = [s.name for s in shown if s.lane != NIGHT_LANE]

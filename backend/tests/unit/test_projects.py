@@ -25,6 +25,7 @@ import subprocess
 
 import pytest
 
+from mika.adapters.llm.config import THINKING_CONTEXT_TOKENS
 from mika.contracts import body as body_c
 from mika.contracts import goals as goals_c
 from mika.contracts import projects as c
@@ -78,7 +79,8 @@ def live(tmp_path, scenario, *, mode: str = "honest", start: int = MONDAY, ateli
     clock = SimClock(start)
     llm = PersonaSimLLM(clock, seed=1, abstain_rate=0.0, latency=2.0)
     llm.step_mode = mode
-    kernel, clock, _, _ = build(tmp_path, None, clock=clock, llm=llm, ports={"workshop": atelier or Atelier()})
+    kernel, clock, _, _ = build(tmp_path, None, clock=clock, llm=llm, window=THINKING_CONTEXT_TOKENS,
+                                ports={"workshop": atelier or Atelier()})
 
     async def main():
         await boot(kernel)

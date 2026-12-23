@@ -19,6 +19,7 @@ import getpass
 import html
 import json
 import logging
+import time
 from pathlib import Path
 
 import pytest
@@ -347,7 +348,12 @@ def test_the_veto_after_her_answer_says_she_is_the_one_waiting(tmp_path):
             opening(ws)
             ws.send_json({"type": "chat", "message": "coucou, tu vas bien ?", "client_msg_id": "c1"})
             assert [f for f in until(ws, "speech") if f["type"] == "speech"][-1]["text"]
-        envers = html.unescape(client.get("/admin/decisions/envers?personne=user_1").text)
+        # sa parole part avant que l'épisode ne se ferme : tant qu'il court, c'est lui que la page dit
+        for _ in range(50):
+            envers = html.unescape(client.get("/admin/decisions/envers?personne=user_1").text)
+            if "Elle attend sa réponse (elle a écrit en dernier)" in envers:
+                break
+            time.sleep(0.1)
         assert "Elle attend sa réponse (elle a écrit en dernier)" in envers
         assert "son dernier message attend" not in envers.lower()
 

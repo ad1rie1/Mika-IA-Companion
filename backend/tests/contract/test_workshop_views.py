@@ -38,6 +38,7 @@ from mika.ports.workshop import (
     view_place,
     viewed,
 )
+from mika.vocab.textedit import Edit
 
 needs_bwrap = pytest.mark.skipif(shutil.which("bwrap") is None, reason="bubblewrap absent")
 needs_pasta = pytest.mark.skipif(not all(shutil.which(x) for x in ("bwrap", "pasta", "ip")),
@@ -496,7 +497,7 @@ def test_the_view_is_no_file_of_the_reader_and_nothing_is_written_where_it_mount
         with pytest.raises(OutsideWorkshop):
             go(ws.write_bytes(READER, path, b"x"))
     with pytest.raises((OutsideWorkshop, FileNotFoundError)):
-        go(ws.edit(READER, "liens/1/a.txt", "du", "le"))
+        go(ws.edit(READER, "liens/1/a.txt", [Edit(old_string="du", new_string="le")]))
     assert go(ws.write(READER, "liens/notes.md", "à lui\n")) == "liens/notes.md"  # le reste de « liens/ » est à lui
     assert not any((ws.folder(READER) / "liens" / "1").iterdir())
 

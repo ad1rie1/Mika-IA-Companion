@@ -13,6 +13,7 @@ import pytest
 
 from mika.app.console import NAVIGATION
 from mika.contracts import runtime as rt
+from mika.contracts import self_ as self_c
 from mika.kernel.events import Content, Origin
 from mika.ports.mail import Draft as MailDraft
 from mika.runtime.inspection import Inspection
@@ -79,7 +80,8 @@ def test_every_page_and_every_faculty_view_opens(world):  # noqa: F811
         r = client.get(f"/admin/facultes/{v.owner}/{v.name}")
         assert r.status_code == 200 and "Cette vue a échoué" not in html_of(r), (v.owner, v.name)
     listed = every_page(client, "/admin/systeme/vues")
-    assert all(v.title in listed for v in views), [v.title for v in views if v.title not in listed]
+    titles = [self_c.named(v.title, live.kernel.mind.frame().get(self_c.PERSONA)) for v in views]  # son nom à sa place
+    assert self_c.NAME_SLOT not in listed and all(t in listed for t in titles), [t for t in titles if t not in listed]
     assert client.get("/admin/facultes/nobody/nothing").status_code == 404
     assert client.get("/admin/nulle-part").status_code == 404
 

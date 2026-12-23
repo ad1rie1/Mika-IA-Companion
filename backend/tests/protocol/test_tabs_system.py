@@ -20,6 +20,7 @@ from mika.app import backup
 from mika.app.console import FACULTY_LABELS, LABELS
 from mika.app.handmade.tabs.system import ENGINE_FAMILIES
 from mika.app.server import build
+from mika.contracts import self_ as self_c
 from mika.inspector.names import Names
 from mika.inspector.pages import system as system_pages
 from mika.kernel.clock import DAY, MINUTE, US
@@ -142,7 +143,7 @@ def test_contributions_count_the_processes_of_the_scheduler_the_kernel_included(
     core = _pane(page, "ct-kernel")
     assert 'aria-label="Processus"' in core and 'title="arbitre"' in core and "Décider d" in core
     assert 'title="séries"' in core
-    ui = SimpleNamespace(kernel=kernel, names=Names(kernel, LABELS))
+    ui = SimpleNamespace(kernel=kernel, names=Names(kernel, LABELS), named=str)
     blocks = asyncio.run(system_pages.contributions(ui, None))
     said = dict(next(b for b in blocks if getattr(b, "title", "") == "Noyau (kernel)").items[0].pairs)
     assert "arbitre" in said["processus"] and "séries" in said["processus"]
@@ -488,7 +489,8 @@ def test_every_view_has_its_place(world):  # noqa: F811
     page = drawn(client, "/admin/systeme/vues")
     views = live.kernel.registry.inspectors
     by_faculty = _pane(page, "views-faculty")
-    assert all(v.title in by_faculty for v in views)
+    name = live.kernel.mind.frame().get(self_c.PERSONA)
+    assert self_c.NAME_SLOT not in page and all(self_c.named(v.title, name) in by_faculty for v in views)
     assert by_faculty.count("<li>") == len(views)
     dest = _pane(page, "views-dest")
     assert '<a href="/admin/memoire">' in dest and "Souvenirs" in dest

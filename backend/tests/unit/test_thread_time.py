@@ -249,7 +249,8 @@ def test_the_budget_counts_persona_and_tools(tmp_path):
 
     reports = run_virtual(clock, main)
     last = replies_to(llm, "user_1")[-1]
-    tools = sum(len(t.name) + len(t.description) + len(canonical_json(t.schema)) for t in last.tools)
+    # un outil à la demande ne part pas avec la requête : le catalogue le nomme, sa déclaration attend d'être cherchée
+    tools = sum(len(t.name) + len(t.description) + len(canonical_json(t.schema)) for t in last.tools if not t.deferred)
     sent = len(last.system_stable) + sum(len(m.content) for m in last.messages) + tools
     assert sent <= budget.max_chars, (sent, budget.max_chars)
     assert reports[-1].trace.reserved >= len(last.persona.text) + tools
