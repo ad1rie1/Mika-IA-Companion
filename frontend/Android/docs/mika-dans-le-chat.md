@@ -14,7 +14,7 @@ fatiguée et s'endort la nuit (lumière bleue, « z », étoiles en thème sombr
 | Le modèle libre | `app/src/main/java/fr/qwartz/mika/avatar3d/PortableAvatar.kt`, `app/src/main/java/fr/qwartz/mika/data/moi/AppearanceRepository.kt` et `../Web/src/appearance/mobile.ts` |
 | Le modèle privé | `tools/vrm_mobile.py` |
 | Les studios | `app/src/debug/java/fr/qwartz/mika/studio/` |
-| Décisions | 0065, 0067, 0252, 0319, 0338, 0340, 0350, 0354, 0369, 0379 |
+| Décisions | 0065, 0067, 0252, 0319, 0338, 0340, 0350, 0354, 0369, 0379, 0389 |
 
 ## Les règles à ne pas casser
 
@@ -31,7 +31,10 @@ fatiguée et s'endort la nuit (lumière bleue, « z », étoiles en thème sombr
   ses gestes, et ce qui en fait entrer un dans la table des émotions : ADR 0353.
 - **Un seul élément d'elle à l'écran** : son visage dans la barre du haut ne paraît que si sa fenêtre est rangée ou
   absente (avatar coupé, mode pro), comme sur le web (ADR 0338).
-- **Elle ne se dessine que la vue visible**, à une cadence plafonnée, à demi-cadence rangée contre le bord (`maxFps`).
+- **Elle ne se dessine que la vue visible, et n'a toutes ses images que quand elle bouge pour de bon** (ADR 0389) :
+  `Pace` décide de sa cadence d'après ce qu'elle fait (`AvatarController.lively`), sa fenêtre et l'économiseur de batterie
+  d'Android. Entre deux images rien ne se réveille, et ce qui bouge sans fin autour d'elle (les étoiles, les « z ») va à
+  petits pas (`rememberSlowPhase`) : pas de `rememberInfiniteTransition` dans sa fenêtre.
 - **Rien de lourd sur le fil principal** : le VRM, les mouvements et le squelette se calculent à côté (`AvatarBody`) ;
   seul Filament y reste, il veut toujours le même fil. Une image de l'animation ne crée presque aucun objet (les
   mouvements et les ressorts travaillent dans des tableaux) : un objet par os et par image, c'est le ramasse-miettes

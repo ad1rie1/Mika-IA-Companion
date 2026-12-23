@@ -28,6 +28,7 @@ class AvatarController(
     private var morphs: Map<String, Float> = emptyMap()
 
     private var clock = 0f
+    private var livelyUntil = LIVELY_S
     private var lastOneshotAt: Float? = null
     private var emotion = "neutral"
     private var intensity = 0f
@@ -39,6 +40,19 @@ class AvatarController(
     private var replyPending = false
 
     fun start() = machine.start()
+
+    /**
+     * Elle bouge pour de bon : un geste, une parole, une caresse, un hochement, et l'instant qu'il faut à son corps et à
+     * ses cheveux pour s'en remettre. Sinon elle attend et respire, et moins d'images suffisent ([Pace]).
+     */
+    val lively: Boolean get() = clock < livelyUntil
+
+    /** Elle dort, ou s'endort. */
+    val asleep: Boolean get() = sleepPhase != "awake"
+
+    private fun stir() {
+        livelyUntil = clock + LIVELY_S
+    }
 
     /** Les transformations locales du squelette, calculées par la dernière [frame]. */
     fun rigLocals(): Array<AvatarRig.Local> = rig.locals
@@ -227,6 +241,7 @@ class AvatarController(
             readingLeft = 0f
             ctx.reading = false
             layers.acknowledge()
+            stir()
         }
     }
 
@@ -248,6 +263,8 @@ class AvatarController(
         rig.solve(pose)
         springs.update(dt)
         morphs = face.update(dt)
+        val moving = machine.state == BodyStateMachine.State.GESTURE || machine.state == BodyStateMachine.State.TALKING
+        if (moving || ctx.hand != null || petting > PETTED) stir()
         return pose
     }
 
@@ -270,6 +287,12 @@ class AvatarController(
 
     companion object {
         const val LAUGH_CLIP = "gesture_laugh"
+
+        /** Le temps de finir un fondu et de laisser retomber ses mèches, après un geste (s). */
+        const val LIVELY_S = 1.2f
+
+        /** En dessous, la caresse est finie : il n'en reste rien à voir. */
+        const val PETTED = 0.02f
 
         /** Au-delà, le curseur a sauté (tout affiché d'un coup) : les rires franchis ne partent pas. */
         const val MAX_CUE_STEP = 20

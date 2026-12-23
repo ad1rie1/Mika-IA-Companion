@@ -1,6 +1,7 @@
 package fr.qwartz.mika.avatar3d
 
 import android.content.Context
+import android.os.Build
 import android.view.Choreographer
 import android.view.Surface
 import android.view.TextureView
@@ -25,14 +26,15 @@ import kotlin.math.tan
 
 /**
  * Mika en 3D native : Filament rend le VRM dans une `TextureView` transparente, posée sur la lumière du fond
- * comme les portraits l'étaient. Un seul fil (le principal), une image par battement de l'écran tant que la
- * vue est visible, aucune quand elle ne l'est pas ; [onFrame] pose le squelette et le visage juste avant.
+ * comme les portraits l'étaient. Un seul fil (le principal), [maxFps] images par seconde tant que la vue est
+ * visible, aucune quand elle ne l'est pas ; [onFrame] pose le squelette et le visage juste avant.
  *
  * Elle ne dépend d'aucune vue : [attach] la pose dans une, [detach] l'en retire, le modèle restant chargé ([AvatarKeeper]).
  */
 class AvatarSurface(context: Context) : Choreographer.FrameCallback {
 
-    val engine: Engine = Engine.create()
+    // Sans la mesure : un fil de plus, réveillé à chaque image pour chronométrer la carte graphique, et que rien ne lit ici.
+    val engine: Engine = Engine.Builder().feature("engine.frame_info.disable_gpu_complete_metric", true).build()
     private val renderer: Renderer = engine.createRenderer()
     private val scene = engine.createScene()
     private val view: View = engine.createView()
@@ -62,10 +64,15 @@ class AvatarSurface(context: Context) : Choreographer.FrameCallback {
         private set
 
     /**
-     * Le plafond d'images par seconde. Un écran à 120 Hz appelle deux fois plus souvent qu'il n'est utile pour un
-     * corps qui respire : au-delà de 60, on saute un battement (la batterie d'une app qu'on garde ouverte longtemps).
+     * Le plafond d'images par seconde ([Pace]). Entre deux images, rien ne se réveille : un écran à 120 Hz appellerait
+     * sinon 120 fois par seconde pour n'en dessiner que 30, et ne pourrait pas ralentir lui-même.
      */
-    var maxFps = 60
+    var maxFps = Pace.FULL
+        set(value) {
+            if (field == value) return
+            field = value
+            tellScreen()
+        }
     private var lastRenderNanos = 0L
 
     /** Ce que l'objectif cadre : de la tête à mi-cuisse (les studios), ou sa tête et ses épaules (sa fenêtre du chat). */
@@ -130,6 +137,12 @@ class AvatarSurface(context: Context) : Choreographer.FrameCallback {
         host = textureView
         textureView.isOpaque = false
         uiHelper.attachTo(textureView)
+        tellScreen()
+    }
+
+    /** Dire à l'écran (Android 15 et plus) la cadence qu'elle demande : seule à bouger, il peut descendre jusque-là. */
+    private fun tellScreen() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) host?.requestedFrameRate = maxFps.toFloat()
     }
 
     /** Quitter la vue : plus aucune image, mais le modèle et l'animation restent prêts pour la suivante. */
@@ -258,10 +271,14 @@ class AvatarSurface(context: Context) : Choreographer.FrameCallback {
 
     override fun doFrame(frameTimeNanos: Long) {
         if (!running) return
-        choreographer.postFrameCallback(this)
         // Une petite marge sous l'intervalle : un battement à 59,9 Hz n'est pas sauté.
-        if (lastRenderNanos != 0L && frameTimeNanos - lastRenderNanos < 900_000_000L / maxFps) return
+        if (lastRenderNanos != 0L && frameTimeNanos - lastRenderNanos < 900_000_000L / maxFps) {
+            choreographer.postFrameCallback(this)
+            return
+        }
         lastRenderNanos = frameTimeNanos
+        val late = (System.nanoTime() - frameTimeNanos) / 1_000_000
+        choreographer.postFrameCallbackDelayed(this, (Pace.waitMs(maxFps) - late).coerceAtLeast(0))
         val a = asset
         if (loading && a != null) {
             resources.asyncUpdateLoad()

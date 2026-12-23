@@ -6,7 +6,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -36,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -217,10 +217,8 @@ fun AvatarStage(
 /** Le fond : une lumière ronde derrière son visage, et la nuit quand elle dort (des étoiles en thème sombre). */
 @Composable
 internal fun Aura(tint: Color, face: Offset, portraitWidth: Float, night: Float, dark: Boolean, motion: Boolean) {
-    val twinkle = if (motion && night > 0f) {
-        rememberInfiniteTransition(label = "stars").animateFloat(
-            0f, 1f, infiniteRepeatable(tween(5_000, easing = LinearEasing)), label = "twinkle",
-        )
+    val twinkle = if (motion && dark && night > 0f) {
+        rememberSlowPhase(5_000)
     } else {
         remember { mutableFloatStateOf(0.5f) }
     }
@@ -249,6 +247,21 @@ internal fun Aura(tint: Color, face: Offset, portraitWidth: Float, night: Float,
         }
     }
 }
+
+/**
+ * De 0 à 1 en [periodMs], sans fin, par petits pas : une étoile qui scintille ou un « z » qui monte n'ont pas besoin de la
+ * cadence de l'écran, et la suivre le redessinerait toute la nuit pour eux.
+ */
+@Composable
+private fun rememberSlowPhase(periodMs: Int): State<Float> = produceState(0f, periodMs) {
+    val from = withFrameNanos { it }
+    while (true) {
+        delay(SLOW_STEP_MS)
+        value = withFrameNanos { (it - from) / 1_000_000 % periodMs } / periodMs.toFloat()
+    }
+}
+
+private const val SLOW_STEP_MS = 60L
 
 private const val STAR_COUNT = 26
 
@@ -391,9 +404,7 @@ private fun DrawScope.drawScaled(
 @Composable
 internal fun SleepZ(faceX: Float, faceY: Float, dark: Boolean) {
     val measurer = rememberTextMeasurer()
-    val t by rememberInfiniteTransition(label = "z").animateFloat(
-        0f, 1f, infiniteRepeatable(tween(4_200, easing = LinearEasing)), label = "zt",
-    )
+    val t by rememberSlowPhase(4_200)
     val color = if (dark) Color(0xFFE6E8FF) else Color(0xFF3B3F78)
     Canvas(Modifier.fillMaxSize()) {
         for (i in 0 until 3) {

@@ -31,6 +31,7 @@ class TimedLoopsTest {
         // des affichages d'ici, sans rien relire
         "avatar3d/PortableAvatar.kt" to "(next - now) / 1_000_000 + 1" to
             once("le début ou la fin de la prochaine bulle déjà en mémoire, à l'horloge de la conversation"),
+        "ui/avatar/AvatarBackdrop.kt" to "SLOW_STEP_MS" to once("la nuit, les étoiles et les « z », plus lents que l'écran pour la batterie"),
         "ui/avatar/AvatarBackdrop.kt" to "BlinkSchedule.nextGapMs(random, tired)" to once("son clignement d'yeux"),
         "ui/avatar/AvatarBackdrop.kt" to "BlinkSchedule.CLOSED_MS" to Allowed(2, "son clignement d'yeux, simple ou double"),
         "ui/avatar/AvatarBackdrop.kt" to "BlinkSchedule.DOUBLE_GAP_MS" to once("son clignement d'yeux, deux fois"),

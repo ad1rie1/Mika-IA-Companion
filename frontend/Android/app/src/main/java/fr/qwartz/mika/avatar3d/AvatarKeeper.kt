@@ -32,6 +32,10 @@ class AvatarBody internal constructor(context: Context) {
     /** Le doigt de l'écran qui la montre (ADR 0354) ; `null` : personne ne la touche. */
     internal var finger: PetFinger? = null
 
+    /** On ne la voit qu'à peine ; l'économiseur de batterie est actif : ce qui, avec ses gestes, règle sa cadence ([Pace]). */
+    internal var dimmed = false
+    internal var saving = false
+
     private val scope: CoroutineScope = MainScope()
 
     init {
@@ -72,6 +76,7 @@ class AvatarBody internal constructor(context: Context) {
                 c.springs.forEachLocal(surface::applyNode)
             }
             surface.setMorphs(c.morphs())
+            surface.maxFps = Pace.fps(c.lively, c.asleep, dimmed, saving)
         }
         controller = c
     }

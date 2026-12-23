@@ -66,7 +66,7 @@ data class ReadingCue(val key: String, val seconds: Float)
  * [state]. Une nouvelle parole (même à la même émotion) peut déclencher un geste ; une humeur qui dérive ne change
  * que la posture. `wave` / `nod` : le salut de retrouvailles. `userTyping` augmente à chaque frappe de la personne.
  * `speech` : les répliques qu'elle dit (le texte de ses bulles qui s'écrit) ; `reading` : le dernier message qu'elle
- * lit ; `dimmed` : on ne la voit qu'à peine (sa fenêtre rangée contre le bord) — moins d'images par seconde.
+ * lit ; `dimmed` : on ne la voit qu'à peine (sa fenêtre rangée contre le bord) — moins d'images par seconde ([Pace]).
  * `framing` : ce que l'objectif cadre (sa tête et ses épaules dans sa fenêtre du chat). `finger` : le doigt que l'écran
  * pose sur son image pour la caresser (ADR 0354) ; elle y publie où est sa tête.
  */
@@ -124,8 +124,9 @@ fun LiveAvatar3D(
     LaunchedEffect(c, userTyping) { if (userTyping > 0) c?.noteUserTyping() }
     LaunchedEffect(c, speech) { c?.setUtterances(speech) }
     LaunchedEffect(c, reading) { reading?.let { c?.noteUserMessage(it.seconds) } }
-    LaunchedEffect(body, dimmed) { body.surface.maxFps = if (dimmed) DIMMED_FPS else 60 }
+    val saving = rememberPowerSaving()
+    LaunchedEffect(body, dimmed, saving) {
+        body.dimmed = dimmed
+        body.saving = saving
+    }
 }
-
-/** À peine visible, elle respire encore, mais à la moitié des images : la batterie d'une app qu'on garde ouverte. */
-private const val DIMMED_FPS = 30

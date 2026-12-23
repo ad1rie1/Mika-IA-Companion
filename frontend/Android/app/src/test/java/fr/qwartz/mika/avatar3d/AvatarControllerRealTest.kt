@@ -1,6 +1,7 @@
 package fr.qwartz.mika.avatar3d
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -123,5 +124,31 @@ class AvatarControllerRealTest {
         c.setUtterances(listOf(line.copy(skippedAtNanos = now)))
         c.run(1.5f, now)
         assertNotEquals(BodyStateMachine.State.TALKING, c.machine.state)
+    }
+
+    @Test fun `vive quand elle parle, puis calme quand elle attend`() {
+        assumeTrue(glb.exists() && motions.isDirectory && manifestFile.exists())
+        val c = controller()
+        var now = c.run(AvatarController.LIVELY_S + 0.5f, 1_000_000_000L)
+        assertFalse("elle attend", c.lively)
+        val line = Utterance("m1", "Oh, vraiment ? Raconte-moi !", now, 16f)
+        c.setUtterances(listOf(line))
+        now = c.run(0.5f, now)
+        assertTrue("elle parle", c.lively)
+        // son corps parle encore un instant après la voix
+        now = c.run(line.length / 16f - 0.5f + 2f + AvatarController.LIVELY_S, now)
+        assertFalse("elle a fini", c.lively)
+        // un geste, tout du long, puis le temps de s'en remettre
+        c.wave()
+        now = c.run(0.2f, now)
+        assertEquals(BodyStateMachine.State.GESTURE, c.machine.state)
+        now = c.run(12f, now) { if (c.machine.state == BodyStateMachine.State.GESTURE) assertTrue(c.lively) }
+        assertFalse("le geste est fini", c.lively)
+        // le message lu, elle hoche la tête
+        c.noteUserMessage(1f)
+        now = c.run(0.8f, now)
+        assertFalse("lire ne la fait pas bouger", c.lively)
+        c.run(0.4f, now)
+        assertTrue("elle hoche la tête", c.lively)
     }
 }

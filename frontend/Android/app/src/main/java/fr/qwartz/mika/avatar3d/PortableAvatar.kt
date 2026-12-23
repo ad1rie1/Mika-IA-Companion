@@ -143,7 +143,12 @@ internal fun PortableAvatar(
     }
     if (generation == 0 || !resumed) return
 
-    LaunchedEffect(generation, dimmed) { send(avatarMessage("rate") { put("fps", if (dimmed) 15 else 30) }) }
+    val saving = rememberPowerSaving()
+    val asleep = state.sleepPhase != "awake"
+    // Ce lecteur, plus lourd, n'a jamais toutes ses images : elle n'y est jamais « vive » ([Pace]).
+    LaunchedEffect(generation, asleep, dimmed, saving) {
+        send(avatarMessage("rate") { put("fps", Pace.fps(lively = false, asleep, dimmed, saving)) })
+    }
     LaunchedEffect(generation, state.sleepPhase, state.energy, state.replyPending) {
         send(avatarMessage("state") {
             put("sleep", state.sleepPhase)

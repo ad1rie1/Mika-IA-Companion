@@ -374,6 +374,7 @@ ligne, et vérifie la numérotation et les renvois.
 - 0353 — Les gestes qui lui manquent sont générés en local, puis passés par l'atelier
 - 0354 — Caresser sa tête : son portrait réagit sur le moment, sans le serveur
 - 0369 — Elle sait qu'on lui caresse la tête, et peut y répondre
+- 0389 — Sur le téléphone, Mika n'a toutes ses images que quand elle bouge
 - 0379 — La console et le chat partagent le modèle libre et le profil de Multiverse
 - 0380 — La langue de l'interface : une variable de l'installation, le français dans le code
 - 0381 — Une seule langue d'un bout à l'autre : sa voix, ses outils et les textes du serveur suivent `MIKA_LANGUAGE`
