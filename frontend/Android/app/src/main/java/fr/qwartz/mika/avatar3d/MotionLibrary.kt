@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.lang.ref.SoftReference
 
 /** Les mouvements de l'atelier embarqués (`avatar3d/motions/<nom>.json.gz`), lus à la demande et gardés. */
 class MotionLibrary(private val context: Context) {
@@ -44,9 +45,14 @@ class MotionLibrary(private val context: Context) {
 
     /**
      * Tous les mouvements que le manifeste cite, lus en parallèle, avec leurs jumeaux en miroir (sauf `mirror:
-     * false`). Les absents sont simplement omis : la machine à états fait avec ce qu'elle a.
+     * false`). Les absents sont simplement omis : la machine à états fait avec ce qu'elle a. Lus une fois pour toute
+     * l'app, et repris tant qu'Android n'en réclame pas la mémoire (9 Mo).
      */
-    suspend fun loadAll(manifest: ClipManifest): Map<String, MotionClip> = coroutineScope {
+    suspend fun loadAll(manifest: ClipManifest): Map<String, MotionClip> = whole.withLock {
+        kept?.get() ?: readAll(manifest).also { kept = SoftReference(it) }
+    }
+
+    private suspend fun readAll(manifest: ClipManifest): Map<String, MotionClip> = coroutineScope {
         val loaded = manifest.clips.keys.map { name -> async(Dispatchers.Default) { name to open(name) } }.awaitAll()
         buildMap {
             for ((name, clip) in loaded) {
@@ -69,5 +75,7 @@ class MotionLibrary(private val context: Context) {
 
     companion object {
         const val DIR = "avatar3d/motions"
+        private val whole = Mutex()
+        private var kept: SoftReference<Map<String, MotionClip>>? = null
     }
 }

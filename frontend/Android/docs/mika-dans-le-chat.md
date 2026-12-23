@@ -32,6 +32,13 @@ fatiguée et s'endort la nuit (lumière bleue, « z », étoiles en thème sombr
 - **Un seul élément d'elle à l'écran** : son visage dans la barre du haut ne paraît que si sa fenêtre est rangée ou
   absente (avatar coupé, mode pro), comme sur le web (ADR 0338).
 - **Elle ne se dessine que la vue visible**, à une cadence plafonnée, à demi-cadence rangée contre le bord (`maxFps`).
+- **Rien de lourd sur le fil principal** : le VRM, les mouvements et le squelette se calculent à côté (`AvatarBody`) ;
+  seul Filament y reste, il veut toujours le même fil. Une image de l'animation ne crée presque aucun objet (les
+  mouvements et les ressorts travaillent dans des tableaux) : un objet par os et par image, c'est le ramasse-miettes
+  qui tourne sans arrêt.
+- **Quitter le chat ne la jette pas aussitôt** : `AvatarKeeper` la garde deux minutes, pour un détour par un autre écran
+  ou un téléphone qu'on tourne. Elle part dès que l'app quitte l'écran ou qu'Android manque de mémoire, et un téléphone
+  modeste ne la garde pas. Un écran l'emprunte (`take`) et la rend toujours (`leave`).
 - **La 3D se dessine toujours à la grande taille de la fenêtre**, réduite à l'affichage : changer de taille ne refait
   pas la surface. Le cadrage tête et épaules (`Framing.BUST`) garde l'œil de la caméra à la hauteur de ses yeux, comme
   le cadrage en pied : son regard tombe toujours sur toi.
@@ -72,7 +79,9 @@ fatiguée et s'endort la nuit (lumière bleue, « z », étoiles en thème sombr
   modèle libre échoue, la fenêtre revient au modèle privé ou à la vignette du modèle libre.
 - Pour préparer le modèle privé VRM 0.x dans Filament, place le modèle compatible dans
   `frontend/Assets/models/default.vrm`. Depuis la racine du dépôt, lance les commandes suivantes.
-  Le script utilise NumPy et Pillow. Il retire les morphoses inutilisées pour respecter la limite de Filament.
+  Le script utilise NumPy et Pillow. Il retire les morphoses inutilisées pour respecter la limite de Filament, et les
+  textures que seul MToon lit : l'app rend les matériaux glTF, sans elles rien ne change à l'image.
+  L'APK garde le modèle sans le compresser (`noCompress`) : il se lit sur place.
 
   ```bash
   python3 -m venv "$HOME/.venvs/mika-vrm"

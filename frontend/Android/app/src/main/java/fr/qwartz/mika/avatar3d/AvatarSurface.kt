@@ -27,8 +27,10 @@ import kotlin.math.tan
  * Mika en 3D native : Filament rend le VRM dans une `TextureView` transparente, posée sur la lumière du fond
  * comme les portraits l'étaient. Un seul fil (le principal), une image par battement de l'écran tant que la
  * vue est visible, aucune quand elle ne l'est pas ; [onFrame] pose le squelette et le visage juste avant.
+ *
+ * Elle ne dépend d'aucune vue : [attach] la pose dans une, [detach] l'en retire, le modèle restant chargé ([AvatarKeeper]).
  */
-class AvatarSurface(context: Context, textureView: TextureView) : Choreographer.FrameCallback {
+class AvatarSurface(context: Context) : Choreographer.FrameCallback {
 
     val engine: Engine = Engine.create()
     private val renderer: Renderer = engine.createRenderer()
@@ -39,6 +41,7 @@ class AvatarSurface(context: Context, textureView: TextureView) : Choreographer.
     private val uiHelper = UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK)
     private val displayHelper = DisplayHelper(context)
     private var swapChain: SwapChain? = null
+    private var host: TextureView? = null
     private val materials = UbershaderProvider(engine)
     private val loader = AssetLoader(engine, materials, EntityManager.get())
     private val resources = ResourceLoader(engine)
@@ -95,13 +98,12 @@ class AvatarSurface(context: Context, textureView: TextureView) : Choreographer.
             enabled = true
             sampleCount = 4
         }
-        textureView.isOpaque = false
         uiHelper.isOpaque = false
         uiHelper.renderCallback = object : UiHelper.RendererCallback {
             override fun onNativeWindowChanged(surface: Surface) {
                 swapChain?.let { engine.destroySwapChain(it) }
                 swapChain = engine.createSwapChain(surface, uiHelper.swapChainFlags)
-                displayHelper.attach(renderer, textureView.display)
+                host?.display?.let { displayHelper.attach(renderer, it) }
             }
 
             override fun onDetachedFromSurface() {
@@ -120,7 +122,24 @@ class AvatarSurface(context: Context, textureView: TextureView) : Choreographer.
                 frame()
             }
         }
+    }
+
+    /** Dessiner dans cette vue ; celle d'avant, s'il y en a une, est quittée. */
+    fun attach(textureView: TextureView) {
+        detach()
+        host = textureView
+        textureView.isOpaque = false
         uiHelper.attachTo(textureView)
+    }
+
+    /** Quitter la vue : plus aucune image, mais le modèle et l'animation restent prêts pour la suivante. */
+    fun detach() {
+        stop()
+        val view = host ?: return
+        host = null
+        uiHelper.detach()
+        // La vue quittée meurt après coup : elle ne doit plus rien dire de sa surface, qui n'est plus la nôtre.
+        view.surfaceTextureListener = null
     }
 
     /**
@@ -139,78 +158,83 @@ class AvatarSurface(context: Context, textureView: TextureView) : Choreographer.
      */
     fun headOnScreen(eyes: Vec3): PetHead? = framing.head(eyes, width.toFloat() / height)
 
-    /** Charge le GLB (le tampon doit rester valide jusqu'à [onReady]). */
-    fun load(glb: ByteBuffer) {
-        vrm = VrmDocument.fromGlb(glb)
+    /** Le fichier du modèle, tenu jusqu'à ce que gltfio en ait fini. */
+    private var source: ByteBuffer? = null
+
+    /** Charge le GLB ; [document] est le même fichier, déjà lu (hors du fil principal). */
+    fun load(glb: ByteBuffer, document: VrmDocument) {
         loadStartedAt = System.nanoTime()
         val a = loader.createAsset(glb) ?: error("GLB illisible par gltfio")
+        source = glb
+        vrm = document
+        // gltfio nomme ses entités comme les nœuds, uniques dans ce VRM
+        entities = IntArray(document.nodes.size) { a.getFirstEntityByName(document.nodes[it].name) }
+        morphs = document.morphNames.filterValues { it.isNotEmpty() }.map { (mesh, names) ->
+            Morphs(document.nodesOfMesh(mesh).map { entities[it.index] }.filter { it != 0 }.toIntArray(), names)
+        }
         resources.asyncBeginLoad(a)
         scene.addEntities(a.entities)
         asset = a
         loading = true
     }
 
-    private val entityCache = HashMap<Int, Int>()
+    /** L'entité Filament de chaque nœud du glTF ; 0 : aucune. */
+    private var entities = IntArray(0)
     private val matrix = FloatArray(16)
 
-    /** L'entité Filament d'un nœud du glTF (gltfio les nomme comme les nœuds, uniques dans ce VRM). */
-    private fun entityOf(node: Int): Int = entityCache.getOrPut(node) {
-        val name = vrm?.nodes?.get(node)?.name ?: return 0
-        asset?.getFirstEntityByName(name) ?: 0
+    /**
+     * Pose des nœuds d'un seul tenant : sans la transaction, chaque os posé recalculerait aussitôt tout ce qu'il porte,
+     * et les 392 nœuds se referaient des dizaines de fois par image.
+     */
+    inline fun pose(block: () -> Unit) {
+        engine.transformManager.openLocalTransformTransaction()
+        try {
+            block()
+        } finally {
+            engine.transformManager.commitLocalTransformTransaction()
+        }
     }
 
     /** Pose les transformations locales calculées par [AvatarRig.solve]. */
     fun applyLocals(locals: Array<AvatarRig.Local>) {
-        val tm = engine.transformManager
-        for (l in locals) {
-            val e = entityOf(l.node)
-            if (e == 0) continue
-            val inst = tm.getInstance(e)
-            if (inst == 0) continue
-            tm.setTransform(inst, trs(l.translation, l.rotation, l.scale, matrix))
-        }
+        for (l in locals) place(l.node, l.translation, l.rotation, l.scale)
     }
 
     /** Pose la transformation locale d'un nœud quelconque (les mèches que [SpringBones] simule). */
-    fun applyNode(node: Int, translation: Vec3, rotation: Quat) {
-        val e = entityOf(node)
+    fun applyNode(node: Int, translation: Vec3, rotation: Quat) = place(node, translation, rotation, Vec3.ONE)
+
+    private fun place(node: Int, translation: Vec3, rotation: Quat, scale: Vec3) {
+        val e = entities[node]
         if (e == 0) return
         val tm = engine.transformManager
         val inst = tm.getInstance(e)
-        if (inst == 0) return
-        tm.setTransform(inst, trs(translation, rotation, Vec3.ONE, matrix))
+        if (inst != 0) tm.setTransform(inst, trs(translation, rotation, scale, matrix))
     }
 
-    /** Les poids de toutes les morphoses d'un maillage (dans l'ordre de ses `targetNames`). */
-    fun setMorphWeights(mesh: Int, weights: FloatArray) {
-        val doc = vrm ?: return
-        val rm = engine.renderableManager
-        for (node in doc.nodesOfMesh(mesh)) {
-            val e = entityOf(node.index)
-            if (e == 0) continue
-            val inst = rm.getInstance(e)
-            if (inst == 0) continue
-            rm.setMorphWeights(inst, weights, 0)
-        }
+    /** Un maillage à morphoses : ses entités, le rang de chaque morphose, les poids à poser et ceux déjà posés. */
+    private class Morphs(val entities: IntArray, names: List<String>) {
+        val index: Map<String, Int> = names.withIndex().associate { (i, n) -> n to i }
+        val values = FloatArray(names.size)
+        val sent = FloatArray(names.size) { Float.NaN }
     }
 
-    /** Par maillage à morphoses : nom → indice, et le tableau de poids qu'on lui passe. */
-    private val morphTables: List<Triple<Int, Map<String, Int>, FloatArray>> by lazy {
-        val doc = vrm ?: return@lazy emptyList()
-        doc.morphNames.filterValues { it.isNotEmpty() }.map { (mesh, names) ->
-            Triple(mesh, names.withIndex().associate { (i, n) -> n to i }, FloatArray(names.size))
-        }
-    }
+    private var morphs: List<Morphs> = emptyList()
 
     /**
      * Les poids des morphoses, par nom (le visage est découpé par matériau : une même morphose vit dans plusieurs
-     * maillages) ; une morphose absente de `weights` revient à zéro.
+     * maillages) ; une morphose absente de `weights` revient à zéro. Un maillage dont rien n'a changé n'est pas reposé.
      */
     fun setMorphs(weights: Map<String, Float>) {
-        for ((mesh, index, values) in morphTables) {
-            values.fill(0f)
-            for ((name, w) in weights) index[name]?.let { values[it] = w }
-            setMorphWeights(mesh, values)
+        val rm = engine.renderableManager
+        for (m in morphs) {
+            m.values.fill(0f)
+            for ((name, w) in weights) m.index[name]?.let { m.values[it] = w }
+            if (m.values.contentEquals(m.sent)) continue
+            m.values.copyInto(m.sent)
+            for (e in m.entities) {
+                val inst = rm.getInstance(e)
+                if (inst != 0) rm.setMorphWeights(inst, m.values, 0)
+            }
         }
     }
 
@@ -244,6 +268,7 @@ class AvatarSurface(context: Context, textureView: TextureView) : Choreographer.
             if (resources.asyncGetLoadProgress() >= 1f) {
                 loading = false
                 a.releaseSourceData()
+                source = null
                 loadMillis = (System.nanoTime() - loadStartedAt) / 1_000_000
                 onReady?.invoke()
             }
@@ -258,8 +283,7 @@ class AvatarSurface(context: Context, textureView: TextureView) : Choreographer.
     }
 
     fun destroy() {
-        stop()
-        uiHelper.detach()
+        detach()
         asset?.let {
             scene.removeEntities(it.entities)
             loader.destroyAsset(it)

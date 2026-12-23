@@ -20,14 +20,15 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Filament (le rendu natif de Mika) embarque ses bibliothèques par architecture : les téléphones
-        // (arm64) et l'émulateur (x86_64) suffisent, les deux autres doubleraient la taille pour rien.
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        // Filament et la carte embarquent leurs bibliothèques par architecture : celle des téléphones suffit.
+        // L'émulateur (x86_64) a la sienne en débogage, et en release avec `-Pemulateur`.
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            ndk { abiFilters += "x86_64" }
             resValue("string", "app_name", "Mika (dev)")
         }
         release {
@@ -37,6 +38,7 @@ android {
             resValue("string", "app_name", "Mika")
             // Signée avec la clé de débogage : installable directement, rien n'est publié.
             signingConfig = signingConfigs.getByName("debug")
+            if (providers.gradleProperty("emulateur").isPresent) ndk { abiFilters += "x86_64" }
         }
     }
 
@@ -49,6 +51,13 @@ android {
         compose = true
         buildConfig = true
         resValues = true
+    }
+
+    androidResources {
+        // Le modèle 3D reste tel quel dans l'APK : il se lit sur place, sans copie en mémoire (`readAvatarGlb`).
+        noCompress += "glb"
+        // Les textes des bibliothèques dans les deux langues de l'app (ADR 0381), pas dans quatre-vingts.
+        localeFilters += listOf("fr", "en")
     }
 
     // l'app choisit sa langue (celle du serveur, ADR 0381) : un paquet découpé par langue n'embarquerait que celle du téléphone

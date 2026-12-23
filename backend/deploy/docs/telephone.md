@@ -85,7 +85,8 @@ En cas de fuite, révoque immédiatement la clé exposée.
 ### 4. Construire, installer et inscrire le téléphone
 
 Utilise un téléphone Android 10 ou plus récent avec les services Google Play et le Play Store, ou un
-émulateur avec les API Google. L'APK prend en charge les architectures `arm64-v8a` et `x86_64`.
+émulateur avec les API Google. L'APK final est pour les téléphones (`arm64-v8a`) ; pour un émulateur `x86_64`, prends la
+version de débogage, ou ajoute `-Pemulateur` à la construction de la version finale.
 Prépare le JDK, le SDK Android (plate-forme 37), `adb`, Node.js et npm comme dans le
 [guide Android de Mika](../../../frontend/Android/README.md#construire). Active le débogage USB et accepte la
 connexion sur le téléphone. Pour les deux variantes, pars de la racine du dépôt. Gradle a besoin des

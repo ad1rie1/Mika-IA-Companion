@@ -104,6 +104,12 @@ class AvatarRig(val doc: VrmDocument) {
 
     fun node(bone: String): Int? = nodeOf[bone]
 
+    /** L'orientation monde d'un nœud que le squelette pose, ou null : [nodeWorld] sans la paire, pour les ressorts. */
+    fun nodeRotation(node: Int): Quat? = worldRot[node]
+
+    /** Sa position monde, ou null. */
+    fun nodePosition(node: Int): Vec3? = worldPos[node]
+
     /** L'orientation et la position monde d'un nœud que le squelette pose (os humanoïde ou ancêtre), ou null. */
     fun nodeWorld(node: Int): Pair<Quat, Vec3>? {
         val r = worldRot[node] ?: return null

@@ -274,7 +274,10 @@ fun AvatarWindow(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        // une couche à part pour l'ombre de la nuit seulement : de jour, elle se dessine droit à l'écran
+                        .graphicsLayer {
+                            compositingStrategy = if (night > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                        }
                         .drawWithContent {
                             drawContent()
                             if (night > 0f) drawRect(NIGHT_SHADE.copy(alpha = 0.32f * night), blendMode = BlendMode.SrcAtop)

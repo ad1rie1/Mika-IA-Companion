@@ -56,7 +56,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -108,8 +110,8 @@ class ChatViewModel(
         if (pro) active ?: NO_STRAND else null
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** Le fil vu, les messages relus d'un coup : ce que [items] et [strands] lisent. */
-    private val thread = graph.chat.observe()
+    /** Le fil vu, les messages relus d'un coup : ce que [items] et [strands] lisent, relu une fois pour les deux. */
+    private val thread = graph.chat.observe().shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     val items: StateFlow<List<ChatItem>> = combine(
         combine(
@@ -135,7 +137,7 @@ class ChatViewModel(
             zone = zone,
             work = snap.work.filter { it.strand == strand },
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private class Snapshot(
         val messages: List<StoredMessage>,
@@ -151,7 +153,7 @@ class ChatViewModel(
      */
     val strands: StateFlow<List<StrandInfo>> = combine(graph.chatEngine.strands, thread, activeStrand) { server, all, active ->
         Strands.visible(server, all, active, graph.clock.wallMs())
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Une seconde : le compte à rebours de « nouvel essai dans N s ». */
     private val tick = flow {

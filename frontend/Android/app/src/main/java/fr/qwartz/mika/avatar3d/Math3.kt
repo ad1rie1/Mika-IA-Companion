@@ -52,28 +52,41 @@ data class Quat(val x: Float, val y: Float, val z: Float, val w: Float) {
     fun dot(o: Quat) = x * o.x + y * o.y + z * o.z + w * o.w
 
     /** Interpolation sphérique, par le plus court chemin. */
-    fun slerp(o: Quat, t: Float): Quat {
-        var b = o
-        var d = dot(o)
-        if (d < 0f) {
-            b = Quat(-o.x, -o.y, -o.z, -o.w)
-            d = -d
-        }
-        if (d > 0.9995f) {
-            return Quat(x + (b.x - x) * t, y + (b.y - y) * t, z + (b.z - z) * t, w + (b.w - w) * t).normalized()
-        }
-        val theta = acos(d.coerceIn(-1f, 1f))
-        val s = sin(theta)
-        val wa = sin((1 - t) * theta) / s
-        val wb = sin(t * theta) / s
-        return Quat(x * wa + b.x * wb, y * wa + b.y * wb, z * wa + b.z * wb, w * wa + b.w * wb)
-    }
+    fun slerp(o: Quat, t: Float): Quat = slerp(x, y, z, w, o.x, o.y, o.z, o.w, t)
 
     /** Une fraction `t` de cette rotation (depuis l'identité). */
     fun scaled(t: Float): Quat = IDENTITY.slerp(this, t)
 
     companion object {
         val IDENTITY = Quat(0f, 0f, 0f, 1f)
+
+        /** [slerp] de `a` vers `b`, en nombres : un mouvement interpole chaque os à chaque image, sans objet de passage. */
+        fun slerp(
+            ax: Float, ay: Float, az: Float, aw: Float,
+            ox: Float, oy: Float, oz: Float, ow: Float,
+            t: Float,
+        ): Quat {
+            val dot = ax * ox + ay * oy + az * oz + aw * ow
+            val sign = if (dot < 0f) -1f else 1f
+            val bx = sign * ox
+            val by = sign * oy
+            val bz = sign * oz
+            val bw = sign * ow
+            val d = sign * dot
+            if (d > 0.9995f) {
+                val x = ax + (bx - ax) * t
+                val y = ay + (by - ay) * t
+                val z = az + (bz - az) * t
+                val w = aw + (bw - aw) * t
+                val n = sqrt(x * x + y * y + z * z + w * w)
+                return if (n < 1e-9f) IDENTITY else Quat(x / n, y / n, z / n, w / n)
+            }
+            val theta = acos(d.coerceIn(-1f, 1f))
+            val s = sin(theta)
+            val wa = sin((1 - t) * theta) / s
+            val wb = sin(t * theta) / s
+            return Quat(ax * wa + bx * wb, ay * wa + by * wb, az * wa + bz * wb, aw * wa + bw * wb)
+        }
 
         fun axisAngle(axis: Vec3, radians: Float): Quat {
             val a = axis.normalized()

@@ -9,8 +9,10 @@ import fr.qwartz.mika.data.chat.Sender
 import fr.qwartz.mika.data.chat.StoredMessage
 import fr.qwartz.mika.data.net.MessageNote
 import fr.qwartz.mika.data.net.ToolUse
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.builtins.ListSerializer
 
@@ -52,10 +54,14 @@ class ChatStore(private val db: MikaDatabase) : ThreadStore {
         result
     }
 
-    /** Le fil trié (`ChatSync.sortMessages`), à chaque écriture. */
+    /**
+     * Le fil trié (`ChatSync.sortMessages`), à chaque écriture. Mille messages relus, leur JSON décodé : hors du fil
+     * principal, d'où les écrans l'écoutent.
+     */
     fun observe(): Flow<List<StoredMessage>> = messages.observeAll()
         .map { rows -> ChatSync.sortMessages(rows.map { it.toModel() }.toMutableList()) }
         .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
 
     /** Les petites bulles de ses dernières paroles (ce qu'elle a cherché, montré…), la plus récente d'abord. */
     suspend fun recentNotes(messagesMax: Int): List<MessageNote> =

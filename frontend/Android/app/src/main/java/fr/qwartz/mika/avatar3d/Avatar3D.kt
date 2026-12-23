@@ -8,25 +8,33 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.channels.FileChannel
 
 /** Où l'app range le VRM préparé (`frontend/Android/tools/vrm_mobile.py`), s'il a été construit avec. */
 const val AVATAR_GLB = "avatar3d/mika.glb"
 
-/** Le GLB des assets, dans un tampon direct (ce que gltfio lit) ; `null` s'il n'y est pas. */
+/**
+ * Le GLB des assets, dans un tampon direct (ce que gltfio lit) ; `null` s'il n'y est pas. L'APK le garde tel quel
+ * (`noCompress`, `app/build.gradle.kts`) : il se lit sur place, sans passer par la mémoire de l'app.
+ */
 fun readAvatarGlb(context: Context): ByteBuffer? = try {
+    context.assets.openFd(AVATAR_GLB).use { fd ->
+        fd.createInputStream().use { it.channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.length) }
+    }
+} catch (_: IOException) {
+    copyAvatarGlb(context)
+}
+
+/** Une construction qui l'aurait compressé : recopié en mémoire. */
+private fun copyAvatarGlb(context: Context): ByteBuffer? = try {
     context.assets.open(AVATAR_GLB).use { input ->
         val bytes = input.readBytes()
         ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).also { it.flip() }
@@ -35,36 +43,18 @@ fun readAvatarGlb(context: Context): ByteBuffer? = try {
     null
 }
 
-/**
- * La vue 3D de Mika. Le modèle se charge hors du fil principal ; l'image ne tourne que quand l'écran est au premier
- * plan (une vue cachée ne coûte rien). [onSurface] reçoit la surface une fois créée, pour y brancher l'animation ;
- * [framing] : ce que l'objectif cadre.
- */
+/** La vue de [surface] : elle y dessine tant que l'écran est au premier plan (une vue cachée ne coûte rien). */
 @Composable
-fun Avatar3D(modifier: Modifier = Modifier, framing: Framing = Framing.FULL, onSurface: (AvatarSurface) -> Unit = {}) {
-    var surface by remember { mutableStateOf<AvatarSurface?>(null) }
-    val scope = rememberCoroutineScope()
+fun Avatar3D(surface: AvatarSurface, modifier: Modifier = Modifier, framing: Framing = Framing.FULL) {
     AndroidView(
-        factory = { ctx ->
-            TextureView(ctx).also { tv ->
-                val s = AvatarSurface(ctx, tv)
-                surface = s
-                onSurface(s)
-                scope.launch {
-                    val glb = withContext(Dispatchers.IO) { readAvatarGlb(ctx) } ?: return@launch
-                    s.load(glb)
-                }
-            }
-        },
+        factory = { ctx -> TextureView(ctx).also(surface::attach) },
+        onRelease = { surface.detach() },
         modifier = modifier,
     )
-    LaunchedEffect(surface, framing) { surface?.framing = framing }
+    LaunchedEffect(surface, framing) { surface.framing = framing }
     LifecycleResumeEffect(surface) {
-        surface?.start()
-        onPauseOrDispose { surface?.stop() }
-    }
-    DisposableEffect(Unit) {
-        onDispose { surface?.destroy() }
+        surface.start()
+        onPauseOrDispose { surface.stop() }
     }
 }
 
@@ -109,38 +99,18 @@ fun LiveAvatar3D(
         PortablePortrait(modifier)
         return
     }
-    val touching by rememberUpdatedState(finger)
-    val library = remember { MotionLibrary(context) }
-    var controller by remember { mutableStateOf<AvatarController?>(null) }
-    val scope = rememberCoroutineScope()
-    var surfaceRef by remember { mutableStateOf<AvatarSurface?>(null) }
-    Avatar3D(modifier, framing) { surface ->
-        surfaceRef = surface
-        surface.onReady = {
-            scope.launch {
-                val manifest = library.manifest() ?: return@launch
-                val clips = library.loadAll(manifest)
-                val c = AvatarController(AvatarRig(surface.vrm ?: return@launch), manifest, clips)
-                c.onPetted { seconds -> touching?.ended(seconds) }
-                c.start()
-                var last = 0L
-                surface.onFrame = { now ->
-                    val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceIn(0f, 0.1f)
-                    last = now
-                    c.setViewer(surface.cameraPosition())
-                    // Le doigt est mesuré depuis sa tête telle que l'image d'avant l'a posée, puis sa tête est redite.
-                    c.setHand(touching?.take())
-                    c.frame(dt, now)
-                    touching?.head = c.eyes()?.let(surface::headOnScreen)
-                    surface.applyLocals(c.rigLocals())
-                    c.springs.forEachLocal { n, t, r -> surface.applyNode(n, t, r) }
-                    surface.setMorphs(c.morphs())
-                }
-                controller = c
-            }
+    // Elle, telle qu'on l'a quittée si c'était il y a un instant : revenir au chat ne la recharge pas.
+    val body = remember { AvatarKeeper.take(context) }
+    DisposableEffect(body) { onDispose { AvatarKeeper.leave(body) } }
+    DisposableEffect(body, finger) {
+        body.finger = finger
+        onDispose {
+            finger?.head = null
+            body.finger = null
         }
     }
-    val c = controller
+    Avatar3D(body.surface, modifier, framing)
+    val c = body.controller
     LaunchedEffect(c, state.emotion, state.moodAtMs, state.intensity) {
         c?.setEmotion(state.emotion, state.intensity, state.blend, ambient = !state.reply)
     }
@@ -154,7 +124,7 @@ fun LiveAvatar3D(
     LaunchedEffect(c, userTyping) { if (userTyping > 0) c?.noteUserTyping() }
     LaunchedEffect(c, speech) { c?.setUtterances(speech) }
     LaunchedEffect(c, reading) { reading?.let { c?.noteUserMessage(it.seconds) } }
-    LaunchedEffect(surfaceRef, dimmed) { surfaceRef?.maxFps = if (dimmed) DIMMED_FPS else 60 }
+    LaunchedEffect(body, dimmed) { body.surface.maxFps = if (dimmed) DIMMED_FPS else 60 }
 }
 
 /** À peine visible, elle respire encore, mais à la moitié des images : la batterie d'une app qu'on garde ouverte. */

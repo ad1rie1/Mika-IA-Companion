@@ -7,8 +7,9 @@ web `frontend/Web/` : Projets, Apps, Mail, Teams, Agenda, Carte, Téléphone, Co
 qu'elle fait : sa ligne d'état sous son nom, son visage au bout de chaque barre du haut, l'écran « Ce qu'elle fait »,
 et Mika en 3D dans une fenêtre flottante sur la conversation. Dans la voiture, par Android Auto, sa carte et son GPS.
 
-Kotlin, Jetpack Compose, paquet `fr.qwartz.mika`, Android 10 ou plus récent (API 29). L'APK embarque les
-bibliothèques natives pour `arm64-v8a` et `x86_64`. Le serveur est `backend/`
+Kotlin, Jetpack Compose, paquet `fr.qwartz.mika`, Android 10 ou plus récent (API 29). L'APK embarque les bibliothèques
+natives des téléphones (`arm64-v8a`) ; celles de l'émulateur (`x86_64`) ne sont que dans la version de débogage, ou dans
+une version finale construite avec `-Pemulateur`. Le serveur est `backend/`
 (`python -m mika serve`). La conversation passe par `backend/docs/protocole-chat.md`, le reste par l'API par personne,
 `backend/docs/protocole-moi.md`. La maquette validée des écrans est dans `maquette/` (`maquette/LISEZMOI.md`).
 

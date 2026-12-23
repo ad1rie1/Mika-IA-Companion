@@ -12,9 +12,10 @@ regard, ressorts, matériaux MToon) :
     pupilles) et les visèmes `vrc.v_*` ; les autres disparaissent et les liens des groupes sont renumérotés ;
   - chaque morphose est rangée en accesseur *sparse* (une expression ne déplace que quelques centaines de sommets),
     positions et normales — sans perte : seuls les zéros disparaissent ;
-  - textures : toutes celles que les matériaux citent (glTF et MToon : couleur, ombre, normal map, rim, contour,
-    émission), en pleine résolution par défaut (la propriétaire veut la meilleure qualité possible) ; `--texture N`
-    les réduit à N px de côté.
+  - textures : celles que les matériaux glTF citent (couleur, émission), en pleine résolution par défaut (la
+    propriétaire veut la meilleure qualité possible) ; `--texture N` les réduit à N px de côté. Celles que seul MToon
+    cite (normal maps, masques de rim et de contour) partent : l'app rend les matériaux glTF, et ces 8 Mo ne se
+    voyaient jamais.
 
 Le modèle est sous licence de l'acheteur : la sortie n'est pas versionnée (assets de l'app, ignorés par git).
 
@@ -312,7 +313,7 @@ def convert(src, out, texture):
         if ann.get("mesh") in mesh_parts:
             ann["mesh"] = mesh_parts[ann["mesh"]][0]
 
-    # Textures : toutes celles qu'un matériau cite (glTF ou MToon) ; les autres (aucune en principe) disparaissent.
+    # Textures : celles qu'un matériau glTF cite, les seules que gltfio rend ; celles de MToon seul disparaissent.
     used_tex = []
 
     def use(index):
@@ -323,9 +324,6 @@ def convert(src, out, texture):
         for key in ("normalTexture", "emissiveTexture", "occlusionTexture"):
             use(mat.get(key, {}).get("index"))
         use(mat.get("pbrMetallicRoughness", {}).get("baseColorTexture", {}).get("index"))
-    for mp in vrm.get("materialProperties", []):
-        for v in mp.get("textureProperties", {}).values():
-            use(v)
     tex_remap = {old: new for new, old in enumerate(used_tex)}
     img_remap, images, textures = {}, [], []
     for old in used_tex:
