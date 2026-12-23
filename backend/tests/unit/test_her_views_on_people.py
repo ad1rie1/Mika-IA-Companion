@@ -43,12 +43,12 @@ from mika.faculties.memory.extraction import (
 )
 from mika.faculties.memory.faculty import MemoryState, _retained
 from mika.faculties.memory.hearing import items_by_id, verdict_of
-from mika.faculties.memory.kept import kept_secrets
 from mika.faculties.memory.night import joinable_pairs
 from mika.faculties.memory.params import MemoryParams
 from mika.faculties.memory.recall import Recall, Recalled, _held_about, _recall, _their_life, about_any
 from mika.faculties.memory.recall_sections import _body, _lines
 from mika.faculties.memory.salience import dormant
+from mika.faculties.memory.secrets import kept_secrets
 from mika.faculties.memory.shown import _views, known_beliefs
 from mika.faculties.memory.speakers import People
 from mika.faculties.memory.tables import Testimony as Said
@@ -403,7 +403,8 @@ def test_her_view_is_no_secret_she_was_asked_to_keep():
     _message(db, 10000, CAMILLE, "salon")
     _message(db, 10001, CAMILLE, "salon")
     db.put(opinion(), 1, AT)
-    db.put(told("Camille cherche un autre appartement", (CAMILLE,), (CAMILLE,), secret=True, sources=(10001,)), 2, AT)
+    db.put(told("Camille cherche un autre appartement", (CAMILLE,), (CAMILLE,), secret=True, secret_from=mc.ASKED,
+                sources=(10001,)), 2, AT)
     assert kept_secrets(db, [CAMILLE]) == ["Camille cherche un autre appartement"]
     assert secret_sources(db, "salon", 10010) == {10001}
     db.conn.close()

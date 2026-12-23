@@ -284,6 +284,7 @@ EVENT_LABELS: dict[str, str] = _named("events", {
     "memory.confronted": "Deux témoins confrontés la nuit (l'un l'emporte, ou elle doute)",
     "memory.resolved": "Comment un moment a tourné (a eu lieu, annulé, reporté, ou on ne le saura pas)",
     "memory.retracted": "Un souvenir ou une croyance démenti par l'opératrice",
+    "memory.unsealed": "Des secrets que personne n'avait demandés, levés",
     "attention.anticipated": "Un moment qui approche, attendu avec espoir ou inquiétude",
     "attention.envied": "Jalouse : quelqu'un dont elle attend la réponse écrit aux autres",
     "memory.reread": "Ses lectures relues la nuit",

@@ -92,6 +92,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0365 — Ce qu'elle voit passer ailleurs peut la rendre jalouse
 - 0377 — Ce qui revient chez quelqu'un : une tendance tient à deux notes de deux jours
 - 0382 — Ce que la relecture garde ne perd rien, ne dément rien, ne reproche rien à tort
+- 0385 — Un secret, c'est ce qu'on lui a demandé de taire ; ce qui lui ressemble n'en crée pas un autre
 
 ## Identité et divulgation
 

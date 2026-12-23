@@ -624,15 +624,22 @@ def _mentioned(s: SocialState, e, cx) -> SocialState:
 
 
 @SOCIAL.reducer(memory_c.REMEMBERED, memory_c.BELIEVED, memory_c.EVENT_NOTED, memory_c.REINFORCED,
-                memory_c.ATTESTED, memory_c.JOINED, memory_c.RETRACTED, memory_c.CONFRONTED,
+                memory_c.ATTESTED, memory_c.JOINED, memory_c.RETRACTED, memory_c.CONFRONTED, memory_c.UNSEALED,
                 reads=[identity_c.PERSON])
 def _knit(s: SocialState, e, cx) -> SocialState:
     """Liens explicitement déclarés, orientés et sourcés. Une cooccurrence ne crée aucun lien. Un témoignage de plus
     (``memory.attested``) ajoute le lien tel que ce témoin l'a dit ; une discrétion demandée rend secret ce qu'en a
     dit qui la demande (tout, quand c'est la personne concernée) ; une croyance jointe la nuit passe ses liens à la
-    gardée (ADR 0080) ; une croyance démentie, ou écartée la nuit par une plus sûre, perd les siens (ADR 0357)."""
+    gardée (ADR 0080) ; une croyance démentie, ou écartée la nuit par une plus sûre, perd les siens (ADR 0357) ; un
+    secret levé rouvre les siens (ADR 0385)."""
     d = e.data
     relations = s.relations
+    if e.type.name == memory_c.UNSEALED.name:
+        for subject, edges in relations.items():
+            if any(v.item in d.items and v.secret for v in edges.values()):
+                relations = relations.set(subject, FrozenDict(
+                    (k, replace(v, secret=False) if v.item in d.items else v) for k, v in edges.items()))
+        return s if relations is s.relations else replace(s, relations=relations)
     if e.type.name in (memory_c.RETRACTED.name, memory_c.CONFRONTED.name):
         gone = set(c.untied(e.type.name, d, e.seq))
         for subject, edges in relations.items():
@@ -646,7 +653,7 @@ def _knit(s: SocialState, e, cx) -> SocialState:
                                                         for k, v in edges.items()))
                                    for subject, edges in relations.items())
         return replace(s, relations=relation_cache(relations))
-    if e.type.name == memory_c.ATTESTED.name and d.secret:
+    if e.type.name == memory_c.ATTESTED.name and memory_c.closes(d):
         closed = set(d.told_by)
         for subject, edges in relations.items():
             if any(v.item == d.item and not v.secret and (d.everyone or set(v.told_by) & closed)
@@ -660,7 +667,7 @@ def _knit(s: SocialState, e, cx) -> SocialState:
             remaining = FrozenDict((k, v) for k, v in edges.items() if v.item != replaced)
             if len(remaining) != len(edges):
                 relations = relations.set(subject, remaining) if remaining else relations.delete(subject)
-    if e.type.name == memory_c.REINFORCED.name and d.secret:
+    if e.type.name == memory_c.REINFORCED.name and memory_c.closes(d):
         # la croyance d'où vient le lien devient un secret : un lien secret n'ouvre plus rien (``_ties``)
         for subject, edges in relations.items():
             if any(v.item == d.item and not v.secret for v in edges.values()):

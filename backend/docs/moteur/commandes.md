@@ -30,6 +30,7 @@ Toutes les sous-commandes de `mika` : un module par famille dans `app/cli/`, et 
 | `claude-code check\|login` | Le moteur Claude Code. |
 | `codex check\|login` | ChatGPT par Codex (ADR 0378) : sa version, sa connexion et un appel d'essai dans sa cage ; la connexion dans son dossier à part (`--device-auth` : par un code, sur un serveur sans navigateur). |
 | `account <nom> [--operator] [--full-name]`, `token create\|list\|revoke` (`--client screen\|mobile\|tool`) | Les comptes et les jetons. La console en crée aussi, serveur en marche. |
+| `secrets [--lever N…\|--tous]` | Les secrets que personne ne lui a demandés (ADR 0385) : la liste, serveur en marche ; les lever, serveur arrêté. |
 | `identity link\|unlink`, `social closeness <personne> <niveau\|auto>`, `forge promote\|demote <app>` | Les identités, les relations, les apps forgées. |
 | `mail`, `rss`, `stt` | Le courrier, les flux, la transcription. `mail remove` efface aussi le cache de la boîte : il tient le dossier de données et refuse serveur lancé (code 3, ADR 0339). |
 | `mcp token\|serveurs\|essai` | MCP. `mcp token` imprime la ligne `claude mcp add` pour `/mcp/console` ; le jeton n'est montré qu'une fois. |

@@ -17,7 +17,7 @@ import json
 from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, or_, select, update
 
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as c
@@ -63,6 +63,12 @@ class LifeArchive:
 
         for e in events:
             d = e.data
+            if e.type.name == c.UNSEALED.name:
+                for unsealed in d.items:
+                    for (raw,) in payload(unsealed):
+                        opened = json.dumps(asdict(replace(decode(raw), secret=False)))
+                        sql.execute(update(t).where(t.c.id == unsealed).values(payload=opened))
+                continue
             if e.type.name == c.EVENT_NOTED.name:
                 previous = payload(d.replaces) if d.replaces else []
                 old = decode(previous[0][0]) if previous else None
@@ -112,9 +118,10 @@ class LifeArchive:
 # retrouve le moment tel qu'il est noté maintenant (ADR 0079). v3 : ce que chacun en ressent (ADR 0083). v4 : une
 # période (``when_at`` : sa fin, pour que le calendrier la recharge tant qu'elle dure), le monde, le partage, la
 # vraisemblance (ADR 0084). v5 : comment il a tourné (``outcome``, ADR 0086). v6 : la table déclarée pour les deux
-# moteurs (ADR 0101) ; le jour de l'année calculé ici, en UTC. v7 : quand il a été noté (``noted_at``, ADR 0364)
-MEMORY.projector(c.LIFE_TABLE, version=7, tier=Tier.T0,
-                 types=[c.EVENT_NOTED, c.MOMENT_FOLLOWED, c.SITUATION_ENDED, c.RESOLVED])(LifeArchive)
+# moteurs (ADR 0101) ; le jour de l'année calculé ici, en UTC. v7 : quand il a été noté (``noted_at``, ADR 0364). v8 :
+# un secret levé (ADR 0385)
+MEMORY.projector(c.LIFE_TABLE, version=8, tier=Tier.T0,
+                 types=[c.EVENT_NOTED, c.MOMENT_FOLLOWED, c.SITUATION_ENDED, c.RESOLVED, c.UNSEALED])(LifeArchive)
 
 
 def for_people(store, people, limit=256):

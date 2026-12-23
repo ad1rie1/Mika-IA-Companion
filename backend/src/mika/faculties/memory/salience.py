@@ -112,6 +112,8 @@ class Item:
     #: les messages d'où il vient (leur ``seq``, celui des tours du fil : ``memory_items.sources``), dans l'ordre ;
     #: une redite les complète. Ce que le fil montre encore ne se redit pas (ADR 0263)
     sources: tuple[int, ...] = ()
+    #: d'où vient son secret (ADR 0385)
+    secret_from: str = ""
 
     @classmethod
     def of(cls, row: dict[str, Any]) -> Item:
@@ -135,6 +137,7 @@ class Item:
             until=row.get("until"), precision=str(row.get("precision") or ""), likelihood=row.get("likelihood"),
             veiled=str(row.get("veiled") or ""), felt_from=int(row.get("felt_from") or 0),
             sources=tuple(sorted(int(seq) for seq in json.loads(row.get("sources") or "[]"))),
+            secret_from=str(row.get("secret_from") or ""),
         )
 
 

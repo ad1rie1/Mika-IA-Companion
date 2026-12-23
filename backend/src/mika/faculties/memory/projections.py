@@ -123,12 +123,33 @@ def informants_of(source: str | None, told_by: Sequence[str]) -> tuple[str, ...]
     return (source,) if source else tuple(sorted(set(told_by)))
 
 
+def reason_of(d: Any) -> str:
+    """D'où vient le secret que porte un événement (ADR 0385) ; une discrétion demandée l'est, même dans un journal qui
+    ne le disait pas."""
+    if not d.secret:
+        return ""
+    return str(d.secret_from) or (c.ASKED if getattr(d, "restricts", False) else "")
+
+
+def brought(d: Any) -> int:
+    """La sensibilité que ce qui revient apporte à l'élément entier : rien, quand elle l'a lu à un service (ADR 0385) —
+    ce qu'elle savait déjà d'ailleurs garde la sienne."""
+    return 0 if d.secret and not c.closes(d) else int(d.sensitivity or 0)
+
+
+def kept_reason(secret: Any, before: str | None, now: str) -> str:
+    """Ce qui ferme un élément déjà secret (``secret``, ``before``) quand un autre secret lui vient : ce qui le fermait,
+    sauf qu'une demande de silence l'emporte."""
+    return (before or "") if secret and now != c.ASKED else now
+
+
 def _testify(sql: Sql, sfx: str, item: int, seq: int, *, told_by: Sequence[str], informants: Sequence[str],
              origin: str | None, confidence: float | None, heard_by: Sequence[str], sensitivity: int, secret: bool,
-             between_us: bool, sources: Sequence[int], at: int, speaks: bool = True, first_hand: bool = False) -> None:
+             between_us: bool, sources: Sequence[int], at: int, speaks: bool = True, first_hand: bool = False,
+             secret_from: str = "") -> None:
     values = (item, seq, keys_json(told_by), keys_json(informants), origin or c.TOLD,
               0.5 if confidence is None else float(confidence), keys_json(heard_by), int(sensitivity), int(secret),
-              int(between_us), json.dumps(sorted(set(sources))), at, int(speaks), int(first_hand))
+              int(between_us), json.dumps(sorted(set(sources))), at, int(speaks), int(first_hand), secret_from)
     upsert(sql, testimonies(sfx), dict(zip(TESTIMONY_COLUMNS, values, strict=True)), keys=["item", "seq"])
 
 
@@ -158,17 +179,31 @@ def _settle(sql: Sql, sfx: str, item: int) -> None:
     if not got:
         return
     t, tt = items(sfx), testimonies(sfx)
-    row = sql.query(select(t.c.about).where(t.c.id == item))
+    row = sql.query(select(t.c.about, t.c.secret, t.c.secret_from).where(t.c.id == item))
     concerned = set(keys_of(row[0][0])) if row else set()
-    if any(x.secret and set(x.told_by) & concerned for x in got) and not all(x.secret for x in got):
+    # ce qu'elle a lu pour quelqu'un à un service reste son témoignage à lui : il ne ferme pas les autres (ADR 0385)
+    closing = [x for x in got if x.secret and x.secret_from != c.SERVED and set(x.told_by) & concerned]
+    if closing and not all(x.secret for x in got):
         # la discrétion demandée par la personne concernée ferme tout — ce qui était déjà dit, et ce qu'un autre en
         # dira ensuite (ADR 0080) : Bob qui le redit après « garde-le pour toi » d'Alice ne l'ouvre pas
-        sql.execute(update(tt).where(tt.c.item == item).values(secret=1))
-        sql.execute(update(t).where(t.c.id == item).values(secret=1))
+        why = c.ASKED if any(x.secret_from == c.ASKED for x in closing) else closing[0].secret_from
+        sql.execute(update(tt).where(tt.c.item == item, tt.c.secret == 0).values(secret=1, secret_from=why))
+        if row:
+            sql.execute(update(t).where(t.c.id == item)
+                        .values(secret=1, secret_from=kept_reason(row[0][1], row[0][2], why)))
         got = _testimonies(sql, sfx, item)
     informants = sorted({k for x in got for k in (x.informants or x.told_by)})
     sql.execute(update(t).where(t.c.id == item)
                 .values(informants=keys_json(informants), confidence=pooled(got)))
+
+
+def _close(sql: Sql, tt: Any, why: str, *where: Any) -> None:
+    """Des témoignages deviennent secrets, et disent pourquoi : ceux qui l'étaient gardent leur raison, sauf qu'une
+    demande de silence l'emporte (``kept_reason``)."""
+    if why == c.ASKED:
+        sql.execute(update(tt).where(*where).values(secret=1, secret_from=why))
+    else:
+        sql.execute(update(tt).where(*where, tt.c.secret == 0).values(secret=1, secret_from=why))
 
 
 def forgotten(text: Any) -> bool:
@@ -254,10 +289,10 @@ _ITEM_DEFAULTS: dict[str, Any] = {
     "informants": "[]", "about_self": 0, "shown_at": 0, "between_us": 0, "knowledge_kind": "claim", "holder": None,
     "constraints": "[]", "internal_only": 0, "superseded_by": None, "superseded_at": None, "as_of": None,
     "valid_until": None, "felt": "[]", "empathy": "[]", "until": None, "precision": "", "likelihood": None, "gist": "",
-    "veiled": "", "felt_from": None, "refines": 0}
+    "veiled": "", "felt_from": None, "refines": 0, "secret_from": ""}
 #: ce qu'on relit d'un élément pour le renforcer, le fondre ou le joindre
 _ROW_COLUMNS = ("about", "told_by", "heard_by", "informants", "sensitivity", "secret", "importance", "sources", "text",
-                "constraints", "internal_only", "felt", "empathy", "emotion", "between_us", "origin")
+                "constraints", "internal_only", "felt", "empathy", "emotion", "between_us", "origin", "secret_from")
 
 
 class Items:
@@ -295,6 +330,7 @@ class Items:
             changed = set()
             if name in _CREATES:
                 changed.add(e.seq)
+            changed.update(d.items if name == c.UNSEALED.name else ())
             for attr in ("item", "replaces", "promise", "event"):
                 if (item_id := getattr(d, attr, None)) is not None:
                     changed.add(item_id)
@@ -315,7 +351,7 @@ class Items:
                         "sensitivity": d.sensitivity, "importance": d.importance,
                         "born_at": e.at, "touched_at": e.at, "status": c.ACTIVE_STATUS, "sources": json.dumps(list(d.sources)),
                         "told_by": keys_json(d.told_by), "heard_by": keys_json(d.heard_by), "secret": int(d.secret),
-                        "constraints": json.dumps([rule.model_dump() for rule in d.constraints]),
+                        "secret_from": reason_of(d), "constraints": json.dumps([rule.model_dump() for rule in d.constraints]),
                         "internal_only": int(d.internal_only), "origin": c.LIED if d.lie else None,
                         "emotion": d.emotion or dominant(d.empathy), "felt": _facets_json(d.felt),
                         "empathy": _facets_json(d.empathy), "gist": (d.gist.text or "") if d.gist else "",
@@ -327,7 +363,7 @@ class Items:
                         "status": c.ACTIVE_STATUS, "replaces": d.replaces, "refines": int(d.refines),
                         "sources": json.dumps(list(d.sources)),
                         "told_by": keys_json(d.told_by), "heard_by": keys_json(d.heard_by), "secret": int(d.secret),
-                        "informants": keys_json(informants_of(d.source, d.told_by)),
+                        "secret_from": reason_of(d), "informants": keys_json(informants_of(d.source, d.told_by)),
                         # 1 : ce qu'elle raconte d'elle, qui s'efface ; 2 : ce qui la définit (un goût, un avis), qui tient
                         "about_self": 2 if d.durable else int(d.about_self), "between_us": int(d.between_us),
                         "knowledge_kind": d.knowledge_kind, "holder": d.holder,
@@ -341,8 +377,8 @@ class Items:
                 # le premier témoignage : comment elle l'a appris la première fois (ADR 0080)
                 _testify(sql, sfx, e.seq, e.seq, told_by=d.told_by, informants=informants_of(d.source, d.told_by),
                          origin=d.origin, confidence=d.confidence, heard_by=d.heard_by, sensitivity=d.sensitivity,
-                         secret=d.secret, between_us=d.between_us, sources=d.sources, at=e.at,
-                         first_hand=d.first_hand)
+                         secret=d.secret, secret_from=reason_of(d), between_us=d.between_us, sources=d.sources,
+                         at=e.at, first_hand=d.first_hand)
                 if d.replaces is not None:
                     _supersede(sql, sfx, d.replaces, e.seq, e.at)
                 if d.contests is not None:
@@ -356,7 +392,8 @@ class Items:
                         "sensitivity": d.sensitivity, "importance": d.importance, "born_at": e.at, "touched_at": e.at,
                         "status": c.ACTIVE_STATUS, "due": d.when, "replaces": d.replaces,
                         "sources": json.dumps(list(d.sources)), "told_by": keys_json(d.told_by),
-                        "heard_by": keys_json(d.heard_by), "secret": int(d.secret), "emotion": dominant(d.empathy),
+                        "heard_by": keys_json(d.heard_by), "secret": int(d.secret), "secret_from": reason_of(d),
+                        "emotion": dominant(d.empathy),
                         "felt": _facets_json(d.felt), "empathy": _facets_json(d.empathy), "until": d.until,
                         "precision": d.precision, "likelihood": d.likelihood})
                 if d.replaces is not None:
@@ -371,6 +408,8 @@ class Items:
                 sql.execute(update(t).where(t.c.id == d.item, t.c.kind.in_((c.EPISODE_MEMORY, c.BELIEF)),
                                             t.c.status == c.ACTIVE_STATUS)
                             .values(status=c.RETRACTED_STATUS, touched_at=e.at))
+            elif name == c.UNSEALED.name:
+                self._unseal(sql, sfx, d.items)
             elif name == c.REINFORCED.name:
                 self._reinforce(sql, sfx, d, e.at)
                 self._reinforce_testimonies(sql, sfx, d, e.seq, e.at)
@@ -413,6 +452,22 @@ class Items:
             return None
         return dict(zip(_ROW_COLUMNS, got[0], strict=True))
 
+    @staticmethod
+    def _unseal(sql: Sql, sfx: str, unsealed: Sequence[int]) -> None:
+        """Des secrets que personne n'avait demandés sont levés (ADR 0385) : l'élément et ses témoignages, à leur
+        sensibilité. Ce qu'on lui a demandé de taire, ce qu'elle a lu à un service et son avis à elle restent fermés,
+        quoi qu'on ait listé."""
+        t, tt = items(sfx), testimonies(sfx)
+        opened = ("", c.GUESSED)
+        for item in unsealed:
+            found = sql.query(select(t.c.id).where(t.c.id == item, t.c.secret == 1, t.c.secret_from.in_(opened),
+                                                   c.not_own(t.c.origin)))
+            if not found:
+                continue
+            sql.execute(update(t).where(t.c.id == item).values(secret=0, secret_from=""))
+            sql.execute(update(tt).where(tt.c.item == item, tt.c.secret_from.in_(opened))
+                        .values(secret=0, secret_from=""))
+
     def _reinforce(self, sql: Sql, sfx: str, d: Any, at: int) -> None:
         """Ce qui revient dure plus longtemps ; il garde la plus haute
         sensibilité, et les personnes, confidents et témoins s'unissent."""
@@ -420,7 +475,7 @@ class Items:
         if row is None:
             return
         t = items(sfx)
-        sens = max(int(row["sensitivity"]), int(d.sensitivity)) if d.sensitivity is not None else int(row["sensitivity"])
+        sens = max(int(row["sensitivity"]), brought(d))
         informants = list(keys_of(row["informants"]))
         if d.source or d.told_by:
             informants = [*informants, *informants_of(d.source, d.told_by)]
@@ -428,7 +483,9 @@ class Items:
             # Un ancien renfort peut avoir été fondé sur une simple similarité. En rejouant le journal,
             # il ne doit pas élargir les permissions du texte conservé.
             sensitivity=sens, about=keys_json([*keys_of(row["about"]), *d.about]), told_by=row["told_by"],
-            heard_by=row["heard_by"], secret=int(bool(row["secret"]) or d.secret), informants=keys_json(informants),
+            heard_by=row["heard_by"], secret=int(bool(row["secret"]) or c.closes(d)),
+            secret_from=kept_reason(row["secret"], row["secret_from"], reason_of(d)) if c.closes(d)
+            else row["secret_from"], informants=keys_json(informants),
             sources=json.dumps(sorted({*map(int, keys_of(row["sources"])), *d.sources}))))
         if not d.restricts:
             # ce qui revient dure plus longtemps — une discrétion demandée ferme sans rien redire : ni plus
@@ -452,16 +509,18 @@ class Items:
         first = _testimonies(sql, sfx, d.item)
         if not first:
             return  # un souvenir, ou une croyance oubliée
-        if d.secret or d.sensitivity is not None:
-            tt = testimonies(sfx)
+        tt = testimonies(sfx)
+        if brought(d):
             sql.execute(update(tt).where(tt.c.item == d.item)
-                        .values(secret=greatest(tt.c.secret, int(d.secret)),
-                                sensitivity=greatest(tt.c.sensitivity, int(d.sensitivity or 0))))
+                        .values(sensitivity=greatest(tt.c.sensitivity, brought(d))))
+        if c.closes(d):
+            _close(sql, tt, reason_of(d), tt.c.item == d.item)
         if d.corroborated:
             base = first[0]
             _testify(sql, sfx, d.item, seq, told_by=base.told_by, informants=informants_of(d.source, d.told_by),
                      origin=c.TOLD, confidence=0.8, heard_by=base.heard_by, sensitivity=base.sensitivity,
-                     secret=base.secret, between_us=base.between_us, sources=d.sources, at=at, speaks=False)
+                     secret=base.secret, secret_from=base.secret_from, between_us=base.between_us, sources=d.sources,
+                     at=at, speaks=False)
         _settle(sql, sfx, d.item)
 
     def _attest(self, sql: Sql, sfx: str, d: Any, seq: int, at: int) -> None:
@@ -480,9 +539,11 @@ class Items:
             for got in _testimonies(sql, sfx, d.item):
                 if d.everyone or set(got.told_by) & set(d.told_by) or (not got.told_by and not d.told_by):
                     sql.execute(update(tt).where(tt.c.item == d.item, tt.c.seq == got.seq)
-                                .values(secret=1, sensitivity=greatest(tt.c.sensitivity, int(d.sensitivity))))
+                                .values(secret=1, secret_from=kept_reason(got.secret, got.secret_from, reason_of(d)),
+                                        sensitivity=greatest(tt.c.sensitivity, int(d.sensitivity))))
             sql.execute(update(t).where(t.c.id == d.item)
-                        .values(secret=1, sensitivity=greatest(t.c.sensitivity, int(d.sensitivity))))
+                        .values(secret=1, secret_from=kept_reason(row["secret"], row["secret_from"], reason_of(d)),
+                                sensitivity=greatest(t.c.sensitivity, int(d.sensitivity))))
         else:
             informants = keys_json(informants_of(d.source, d.told_by))
             # le plus ancien d'abord : deux témoignages identiques ne se départagent pas au hasard du moteur
@@ -504,11 +565,13 @@ class Items:
             else:
                 _testify(sql, sfx, d.item, seq, told_by=d.told_by, informants=informants_of(d.source, d.told_by),
                          origin=d.origin, confidence=d.confidence, heard_by=d.heard_by, sensitivity=d.sensitivity,
-                         secret=d.secret, between_us=d.between_us, sources=d.sources, at=at,
+                         secret=d.secret, secret_from=reason_of(d), between_us=d.between_us, sources=d.sources, at=at,
                          first_hand=d.first_hand)
-            if d.secret:
+            if c.closes(d):
                 # ce qu'une personne demande de garder pour soi vaut pour tout ce qu'elle en a dit
-                sql.execute(update(tt).where(tt.c.item == d.item, tt.c.told_by == mine).values(secret=1))
+                _close(sql, tt, reason_of(d), tt.c.item == d.item, tt.c.told_by == mine)
+                sql.execute(update(t).where(t.c.id == d.item).values(
+                    secret=1, secret_from=kept_reason(row["secret"], row["secret_from"], reason_of(d))))
             if d.about_self and d.durable:
                 # une anecdote redite comme ce qui la définit le devient (ADR 0087)
                 sql.execute(update(t).where(t.c.id == d.item, t.c.about_self == 1).values(
@@ -516,7 +579,7 @@ class Items:
                     knowledge_kind=func.coalesce(d.knowledge_kind, t.c.knowledge_kind)))
             sql.execute(update(t).where(t.c.id == d.item).values(
                 touched_at=at, importance=least(1.0, t.c.importance + 0.05),
-                sensitivity=greatest(t.c.sensitivity, int(d.sensitivity)), secret=greatest(t.c.secret, int(d.secret)),
+                sensitivity=greatest(t.c.sensitivity, brought(d)),
                 about=keys_json([*keys_of(row["about"]), *d.about]),
                 sources=json.dumps(sorted({*map(int, keys_of(row["sources"])), *d.sources})),
                 between_us=greatest(t.c.between_us, int(d.between_us))))
@@ -544,12 +607,14 @@ class Items:
             return
         if not joins(a["origin"], keys_of(a["told_by"]), b["origin"], keys_of(b["told_by"])):
             return  # son avis ne se joint qu'à son avis, des mêmes confidents (ADR 0361)
+        closed = bool(b["secret"]) and b["secret_from"] != c.SERVED  # lu à un service : son témoignage seul (0385)
         t, tt = items(sfx), testimonies(sfx)
         sql.execute(update(tt).where(tt.c.item == drop).values(item=keep, **({"speaks": 0} if mute else {})))
         sql.execute(update(t).where(t.c.id == keep).values(
             importance=max(float(a["importance"]), float(b["importance"])),
             sensitivity=max(int(a["sensitivity"]), int(b["sensitivity"])),
-            secret=int(bool(a["secret"]) or bool(b["secret"])),
+            secret=int(bool(a["secret"]) or closed),
+            secret_from=kept_reason(a["secret"], a["secret_from"], b["secret_from"]) if closed else a["secret_from"],
             about=keys_json([*keys_of(a["about"]), *keys_of(b["about"])]),
             sources=json.dumps(sorted({*map(int, keys_of(a["sources"])), *map(int, keys_of(b["sources"]))})),
             touched_at=greatest(t.c.touched_at, at),
@@ -802,7 +867,8 @@ class Told:
 # v21 : ``folded`` déplie les ligatures (ADR 0212)
 # v22 : un souvenir ou une croyance démenti par l'opératrice (``memory.retracted``, ADR 0230) : un statut d'avant
 # v23 : une croyance qui en précise une autre (``refines``) n'est pas un changement d'avis (ADR 0382)
-MEMORY.projector(c.ITEMS_TABLE, version=23, tier=Tier.T0,
+# v24 : d'où vient un secret (``secret_from``), d'un élément et de chaque témoignage ; ceux qu'on lève (ADR 0385)
+MEMORY.projector(c.ITEMS_TABLE, version=24, tier=Tier.T0,
                  types=[*c.ALL, rt.UTTERANCE, SUBJECT_FORGOTTEN])(Items)
 # v3 : l'échange garde tout le tour (``Utterance.answers``), pas seulement le dernier message d'une rafale
 # v4 : index (personne, instant) et (salon, instant) ; l'oublié ne revient pas (ADR 0059)

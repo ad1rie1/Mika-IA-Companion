@@ -158,6 +158,25 @@ DAY, MONTH, SEASON, YEAR, RANGE = "", "month", "season", "year", "range"
 PRECISIONS = (DAY, MONTH, SEASON, YEAR, RANGE)
 
 
+#: d'où vient un secret (``secret_from``, ADR 0385) : on lui a **demandé** le silence dessus ; elle l'a **lu** pour
+#: quelqu'un, à un service qui le garde en confidence (ADR 0128) ; ou, sans demande, il en laisse **deviner** un — la
+#: relecture le juge, ou il ressemble à un secret demandé. Seul un secret demandé en ferme d'autres par ressemblance.
+#: Vide : un secret d'avant, ou sa propre discrétion sur un avis (ADR 0361)
+ASKED, SERVED, GUESSED = "asked", "served", "guessed"
+SecretFrom = Literal["", "asked", "served", "guessed"]
+
+
+def closes(d: Any) -> bool:
+    """Ce qui revient avec un secret ferme-t-il tout l'élément (ADR 0385) ? Oui, sauf ce qu'elle a lu à un service :
+    son témoignage reste fermé, ce qu'elle savait déjà d'ailleurs ne le devient pas."""
+    return bool(d.secret) and d.secret_from != SERVED
+
+
+def sealed(why: SecretFrom) -> dict[str, Any]:
+    """Les deux champs d'un secret d'après ce qui le ferme (vide : il n'en est pas un)."""
+    return {"secret": bool(why), "secret_from": why}
+
+
 class Remembered(Payload):
     text: Content
     constraints: tuple[Disclosure, ...] = ()
@@ -175,8 +194,9 @@ class Remembered(Payload):
     told_by: tuple[str, ...] = ()
     #: qui était là quand ça s'est dit (la personne d'un fil privé, les présents d'un salon)
     heard_by: tuple[str, ...] = ()
-    #: « dis-le à personne » : ne ressort que devant qui l'a confié
+    #: « dis-le à personne » : ne ressort que devant qui l'a confié ; et d'où vient ce secret
     secret: bool = False
+    secret_from: SecretFrom = ""
     #: un souvenir né d'un mensonge qu'elle a dit (``LIED``) : ce qu'elle a affirmé de faux, à qui
     lie: bool = False
     #: ce que la personne concernée en ressent, et ce qu'elle-même en ressent (``emotion`` : sa facette la plus
@@ -250,6 +270,7 @@ class Believed(Payload):
     told_by: tuple[str, ...] = ()
     heard_by: tuple[str, ...] = ()
     secret: bool = False
+    secret_from: SecretFrom = ""
     #: ce qu'elle a raconté d'elle-même (sa vie de tous les jours) : une note
     #: anodine, de peu d'importance, qui s'efface en quelques jours — assez pour
     #: ne pas se contredire d'un jour à l'autre
@@ -327,6 +348,7 @@ class Reinforced(Payload):
     told_by: tuple[str, ...] = ()
     heard_by: tuple[str, ...] = ()
     secret: bool = False
+    secret_from: SecretFrom = ""
     replaces: int | None = None
     #: ce qui revient se révèle n'appartenir qu'à elles deux (un surnom) : ça le reste (ADR 0055)
     between_us: bool = False
@@ -354,6 +376,7 @@ class Attested(Payload):
     confidence: float = 0.8
     sensitivity: int = 1
     secret: bool = False
+    secret_from: SecretFrom = ""
     between_us: bool = False
     sources: tuple[int, ...] = ()
     #: les pièces jointes d'où il vient (leurs clés, ``contracts.attachments``, ADR 0106) — **en plus** de ses messages
@@ -528,6 +551,7 @@ class EventNoted(Payload):
     told_by: tuple[str, ...] = ()
     heard_by: tuple[str, ...] = ()
     secret: bool = False
+    secret_from: SecretFrom = ""
     #: un événement noté plus tôt dont la date a changé — ou, à la même date, qu'un tiers avait annoncé et que la
     #: personne a dit elle-même
     replaces: int | None = None
@@ -680,6 +704,15 @@ class Retracted(Payload):
     by: str = OPERATOR_BY
 
 
+class Unsealed(Payload):
+    """Des secrets levés par l'opératrice (ADR 0385) : personne n'avait demandé de les taire, ils ne tenaient qu'à une
+    ressemblance. Chacun garde sa sensibilité (personnel, confidence), et se redit là où elle le permet. Un secret
+    demandé, ou lu à un service qui le garde en confidence, ne se lève pas ainsi."""
+
+    items: tuple[int, ...] = ()
+    by: str = OPERATOR_BY
+
+
 class NightSorted(Payload):
     """La nuit, les souvenirs du jour presque identiques à un autre s'y fondent
     (``(gardé, fondu)``) : le gardé prend la plus haute importance et la plus
@@ -714,6 +747,7 @@ CONFRONTED = event_type("memory.confronted", OWNER, Confronted, public=True)
 REREAD = event_type("memory.reread", OWNER, Reread, public=True)
 RELAYED_READ = event_type("memory.relayed_read", OWNER, RelayedRead, public=True)
 RETRACTED = event_type("memory.retracted", OWNER, Retracted, public=True)
+UNSEALED = event_type("memory.unsealed", OWNER, Unsealed, public=True)
 
 
 class Delicate(Payload):
@@ -729,7 +763,7 @@ class Delicate(Payload):
 DELICATE = event_type("memory.delicate", OWNER, Delicate, public=True, subjects=("person",))
 ALL = (REMEMBERED, BELIEVED, REINFORCED, PROMISE_NOTICED, PROMISE_RESOLVED, EVENT_NOTED, MOMENT_FOLLOWED, SITUATION_ENDED,
        CONSOLIDATED, NIGHT_SORTED, EXTRACTION_DEFERRED, ATTESTED, JOINED, CONFRONTED, REREAD, RESOLVED, DELICATE,
-       RELAYED_READ, RETRACTED)
+       RELAYED_READ, RETRACTED, UNSEALED)
 
 
 @dataclass(frozen=True, slots=True)
@@ -914,14 +948,14 @@ def withdrawals(name: str, d: Any, seq: int) -> tuple[Withdrawal, ...]:
     out: list[Withdrawal] = []
     replaces = getattr(d, "replaces", None)
     if name == ATTESTED.name:
-        if d.secret:
+        if closes(d):
             out.append(Withdrawal(d.item, SECRET))
         if replaces is not None and replaces != d.item:
             out.append(Withdrawal(replaces, SUPERSEDED, d.item))
         if d.contests is not None:
             out.append(Withdrawal(d.contests, CONTESTED, d.item))
     elif name == REINFORCED.name:
-        if d.secret:
+        if closes(d):
             out.append(Withdrawal(d.item, SECRET))
         if replaces is not None and replaces != d.item:
             out.append(Withdrawal(replaces, SUPERSEDED, d.item))
@@ -1197,7 +1231,7 @@ LEDGER_COLUMNS = ("id", "kind", "text", "about", "sensitivity", "importance", "c
                   "due", "sources", "told_by", "heard_by", "secret", "informants", "about_self", "shown_at",
                   "between_us", "knowledge_kind", "holder", "constraints", "internal_only", "fingerprint",
                   "superseded_by", "superseded_at", "refines", "as_of", "valid_until", "felt", "empathy", "until", "precision",
-                  "likelihood", "gist", "veiled", "felt_from", "folded")
+                  "likelihood", "gist", "veiled", "felt_from", "secret_from", "folded")
 #: la borne d'une sorte d'élément et d'un statut (``souvenir``, ``superseded``…), clés indexées
 KIND_MAX = STATUS_MAX = 32
 _INTEGERS = frozenset({"id", "sensitivity", "born_at", "touched_at", "recalled_at", "recalls", "replaces", "due",

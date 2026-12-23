@@ -40,9 +40,14 @@ class Relations:
                 for item in c.untied(e.type.name, d, e.seq):
                     sql.execute(delete(t).where(t.c.item == item))
                 continue
+            if e.type.name == memory_c.UNSEALED.name:
+                for item in d.items:  # un secret que personne n'avait demandé, levé (ADR 0385) : ses liens aussi
+                    for subject, key, data in _rows(sql, t, item):
+                        _rewrite(sql, t, subject, key, {**data, "secret": False})
+                continue
             if d.replaces is not None:
                 sql.execute(delete(t).where(t.c.item == d.replaces))
-            if e.type.name == memory_c.ATTESTED.name and d.secret:
+            if e.type.name == memory_c.ATTESTED.name and memory_c.closes(d):
                 # la discrétion demandée : ce qu'en a dit qui la demande — tout, quand c'est la personne concernée
                 told = set(d.told_by)
                 for subject, key, data in _rows(sql, t, d.item):
@@ -50,7 +55,7 @@ class Relations:
                         _rewrite(sql, t, subject, key, {**data, "secret": True})
             if e.type.name == memory_c.REINFORCED.name:
                 # la croyance d'où vient le lien devient un secret : le lien aussi (il ouvre les confidences, ADR 0058)
-                if d.secret:
+                if memory_c.closes(d):
                     for subject, key, data in _rows(sql, t, d.item):
                         _rewrite(sql, t, subject, key, {**data, "secret": True})
                 continue
@@ -97,9 +102,10 @@ def _rewrite(sql: Any, t: Any, subject: str, key: str, data: dict[str, Any], **m
 # v3 : un lien suit chaque témoignage, et passe à la gardée d'une jointure (ADR 0080) ; déclarée pour les deux
 # moteurs (ADR 0101) sous les mêmes colonnes : pas de reconstruction
 # v4 : une croyance démentie ou écartée la nuit perd ses liens (ADR 0357) — rejouée, la table s'en défait
-SOCIAL.projector(c.RELATIONS_TABLE, version=4, tier=Tier.T0,
+# v5 : ce qu'elle a lu à un service ne ferme plus un lien qu'elle connaissait ; un secret levé (ADR 0385)
+SOCIAL.projector(c.RELATIONS_TABLE, version=5, tier=Tier.T0,
                  types=[memory_c.BELIEVED, memory_c.REINFORCED, memory_c.ATTESTED, memory_c.JOINED,
-                        memory_c.RETRACTED, memory_c.CONFRONTED])(Relations)
+                        memory_c.RETRACTED, memory_c.CONFRONTED, memory_c.UNSEALED])(Relations)
 
 
 @SOCIAL.interpret(rt.PERCEPTION_RECEIVED)

@@ -10,7 +10,7 @@ peut entendre.
 | Contrat | `contracts/memory.py` : ses événements, tous publics ; ses vues ; ses mots |
 | Porte commune | `vocab/knowledge.py`, `vocab/privacy.py` (`admissible`), `vocab/lineage.py` (`admits`) |
 | Outils | `memory_search` (avec `ressenti`), `memory_promise_done` |
-| Décisions | 0010, 0043–0055, 0074–0087, 0091, 0092, 0099, 0102, 0107, 0110, 0111, 0127, 0128, 0153, 0224, 0230, 0314, 0315, 0357, 0360, 0361, 0362, 0364, 0366, 0367, 0370, 0371, 0374, 0384 |
+| Décisions | 0010, 0043–0055, 0074–0087, 0091, 0092, 0099, 0102, 0107, 0110, 0111, 0127, 0128, 0153, 0224, 0230, 0314, 0315, 0357, 0360, 0361, 0362, 0364, 0366, 0367, 0370, 0371, 0374, 0384, 0385 |
 
 ## Les règles à ne pas casser
 
@@ -58,6 +58,10 @@ peut entendre.
   (`recall.told_here`) — un fait vrai ou rien, en tête à tête, jamais pour ce que la personne sait déjà.
 - **Raconter sans nommer** (ADR 0091, `veiled.py`) : à qui n'a aucun lien connu, une version sans nom écrite par la
   relecture. Jamais pour un secret ni pour la vie de sa propriétaire, et seulement en réponse.
+- **D'où vient un secret** (ADR 0385, `secret_from`, `secrets.py`) : demandé, lu à un service, ou deviné. Seul un
+  secret demandé en ferme d'autres par ressemblance (`secrets.kept_secrets`) ; ce qu'elle lit à un service ne ferme
+  que son propre témoignage (`contracts.memory.closes`). Toute écriture d'un secret dit sa raison (`c.sealed`).
+  Ceux que personne n'a demandés se lèvent par `mika secrets` (`memory.unsealed`).
 
 ## Croyances, vie des autres, ressenti (ADR 0075, 0080, 0081, 0083, 0086, 0107, 0360)
 

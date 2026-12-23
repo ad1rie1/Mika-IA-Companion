@@ -133,7 +133,7 @@ ITEM_COLUMNS = ("id", "kind", "text", "about", "sensitivity", "importance", "con
                 "emotion", "born_at", "touched_at", "recalled_at", "recalls", "status", "replaces", "recipient",
                 "due", "sources", "told_by", "heard_by", "secret", "informants", "about_self", "shown_at", "between_us",
                 "knowledge_kind", "holder", "constraints", "internal_only", "superseded_by", "as_of", "valid_until",
-                "felt", "empathy", "until", "precision", "likelihood", "gist", "veiled", "felt_from")
+                "felt", "empathy", "until", "precision", "likelihood", "gist", "veiled", "felt_from", "secret_from")
 
 
 @cache
@@ -188,6 +188,8 @@ def items(sfx: str = "") -> Table:
         _text("gist", default=""),
         _text("veiled", default=""),
         _int("felt_from", nullable=True),
+        # d'où vient son secret (``contracts.memory`` : ``ASKED``, ``SERVED``, ``GUESSED``, ADR 0385)
+        _text("secret_from", default=""),
         # le texte replié (``fold_text``), que cherche la console
         _text("folded", default=""),
         Index(f"{name}_kind", "kind", "status", "born_at"),
@@ -251,7 +253,7 @@ def forgets(sfx: str = "") -> Table:
 
 
 TESTIMONY_COLUMNS = ("item", "seq", "told_by", "informants", "origin", "confidence", "heard_by", "sensitivity",
-                     "secret", "between_us", "sources", "at", "speaks", "first_hand")
+                     "secret", "between_us", "sources", "at", "speaks", "first_hand", "secret_from")
 
 
 @cache
@@ -273,6 +275,7 @@ def testimonies(sfx: str = "") -> Table:
         _int("at"),
         _int("speaks"),
         _int("first_hand", default=0),
+        _text("secret_from", default=""),
         PrimaryKeyConstraint("item", "seq", name=f"{name}_pk"),
     )
 
@@ -293,6 +296,8 @@ class Testimony:
     speaks: bool = True
     #: de première main : la personne concernée qui parle d'elle-même, ou un témoin qui l'a vu (ADR 0081)
     first_hand: bool = False
+    #: d'où vient son secret (ADR 0385)
+    secret_from: str = ""
 
     @property
     def informant(self) -> str:
@@ -305,7 +310,8 @@ def testimony_of(row: Sequence[Any]) -> Testimony:
     r = dict(zip(TESTIMONY_COLUMNS, row, strict=True))
     return Testimony(int(r["seq"]), keys_of(r["told_by"]), keys_of(r["heard_by"]), int(r["sensitivity"]),
                      bool(r["secret"]), float(r["confidence"]), keys_of(r["informants"]), str(r["origin"]),
-                     int(r["at"]), bool(r["between_us"]), bool(r["speaks"]), bool(r["first_hand"]))
+                     int(r["at"]), bool(r["between_us"]), bool(r["speaks"]), bool(r["first_hand"]),
+                     str(r["secret_from"] or ""))
 
 
 def testimony_columns(sfx: str = "") -> list[Any]:

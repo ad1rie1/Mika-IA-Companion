@@ -37,6 +37,7 @@ from mika.faculties.memory.life_archive import for_people
 from mika.faculties.memory.params import MemoryParams
 from mika.faculties.memory.promises import kept_too_early, reminders_of
 from mika.faculties.memory.retelling import veiled_refusal
+from mika.faculties.memory.secrets import kept_secrets
 from mika.faculties.memory.shown import Forecast, Shown
 from mika.faculties.memory.speakers import People
 from mika.faculties.memory.tables import Testimony, batches, fingerprint, handle_key, keys_of
@@ -63,19 +64,14 @@ from mika.vocab.words import banal, same_words, stems
 log = logging.getLogger(__name__)
 
 
-def kept_secrets(store: Any, persons: Sequence[str]) -> list[str]:
-    """Les secrets qu'elle garde déjà sur ces personnes : ce qui les concerne, ou ce qu'elles lui ont confié. Son avis
-    sur quelqu'un n'en est pas un, d'une conversation à l'autre : sa discrétion est la sienne, pas un « garde-le pour
-    toi » qu'on lui a demandé (ADR 0361)."""
-    out: list[str] = []
-    t, ab = tb.items(), tb.about()
-    for person in persons:
-        out += [str(text) for (text,) in store.query_mind(
-            select(t.c.text).where(t.c.secret == 1, t.c.status == c.ACTIVE_STATUS, c.not_own(t.c.origin),
-                                   or_(t.c.id.in_(select(ab.c.item).where(ab.c.person == handle_key(person))),
-                                       json_has(t.c.told_by, person)))
-            .order_by(t.c.id.desc()).limit(50))]
-    return out
+def carried(store: Any, ev: c.LifeEvent, why: c.SecretFrom = "") -> dict[str, Any]:
+    """Le secret d'un moment qui en reprend un autre (reporté, redit, revenu, vécu) : celui d'avant, avec ce qui le
+    fermait — sauf qu'une demande de silence, faite maintenant, l'emporte (ADR 0385)."""
+    if not ev.secret or why == c.ASKED:
+        return c.sealed(why)
+    t = tb.items()
+    rows = store.query_mind(select(t.c.secret_from).where(t.c.id == ev.id))
+    return {"secret": True, "secret_from": str(rows[0][0] or "") if rows else ""}
 
 
 async def kept_from(ex: x.Extraction, frame: Frame, state: MemoryState, store: Any, conv: Conversation,
@@ -95,8 +91,9 @@ async def kept_from(ex: x.Extraction, frame: Frame, state: MemoryState, store: A
 #: d'où vient un élément (``KeepContext.provenance``) : ses messages cités, qui les a écrits (qui l'a confié) et les
 #: textes des autres
 Provenance = Callable[[Sequence[int]], tuple[tuple[int, ...], tuple[str, ...], list[str]]]
-#: s'il est secret (``KeepContext.secret_of``) : ce qu'en dit le modèle, les mots cités, la sensibilité, son texte
-SecretOf = Callable[[bool, list[str], int, str], bool]
+#: ce qui en fait un secret (``KeepContext.secret_of``) : ce qu'en dit le modèle, les mots cités, la sensibilité, son
+#: texte
+SecretOf = Callable[[bool, list[str], int, str], c.SecretFrom]
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,11 +117,14 @@ class KeepContext:
     tz: ZoneInfo
     #: les « secrets » posés hors de la demande de silence, gardés en confidence (ADR 0092)
     lowered: list[str]
+    #: quelqu'un a demandé le silence dans cette conversation
+    hushed: bool
     #: son nom
     her: str
     #: les radicaux de leurs noms et du sien : l'écho d'un secret ne tient pas à un prénom
     names: set[str]
-    #: ce qui laisse deviner un secret est secret aussi : les secrets de ce lot, et ceux qu'elle garde déjà
+    #: ce qui laisse deviner un secret est secret aussi : ceux qu'on lui a **demandés**, dans ce lot ou avant — jamais
+    #: ce qui n'est fermé que parce qu'il leur ressemble, ou qu'elle l'a lu à un service (ADR 0385)
     secrets: list[str]
     #: le même élément deux fois dans un lot n'en fait qu'un (``fresh``)
     seen: set[tuple[str, str]]
@@ -146,9 +146,9 @@ class KeepContext:
     def of(cls, ex: x.Extraction, frame: Frame, store: Any, conv: Conversation, people: People,
            views: Sequence[tuple[str, str]] = ()) -> KeepContext:
         """Le contexte de la relecture d'une conversation. Une demande de silence couvre ce qu'elle vise, pas toute la
-        conversation (ADR 0092) : ``ex`` en est corrigé d'abord. Puis les secrets : ceux qu'elle garde déjà sur ces
-        personnes, et le texte de chaque souvenir, croyance ou moment que le modèle dit secret ou dont les mots cités
-        demandent le silence — avant toute étape, pour qu'un élément noté plus tôt les voie aussi. Enfin ses avis
+        conversation (ADR 0092) : ``ex`` en est corrigé d'abord. Puis les secrets : ceux qu'on lui a demandés sur ces
+        personnes, et le texte de chaque souvenir, croyance ou moment sur lequel on demande le silence ici
+        (``asked_silence``) — avant toute étape, pour qu'un élément noté plus tôt les voie aussi. Enfin ses avis
         fermés (``views`` : ceux montrés à la relecture, qui et quoi ; et ceux de ce lot) et le prénom de qui ils
         jugent."""
         lowered = cues.scoped_secrets(ex, conv.lines)
@@ -158,7 +158,8 @@ class KeepContext:
         k = cls(ex=ex, frame=frame, store=store, conv=conv, people=people,
                 lines={ln.seq: ln for ln in conv.lines},
                 speaking=tuple(sorted({ln.person for ln in conv.lines if ln.person})),
-                heard=conv.persons, tz=frame.env.tz_of(frame.root), lowered=lowered, her=her,
+                heard=conv.persons, tz=frame.env.tz_of(frame.root), lowered=lowered,
+                hushed=cues.silence_scope(conv.lines) is not None, her=her,
                 names={st for sp in conv.speakers for st in stems(sp.name)} | stems(her),
                 secrets=kept_secrets(store, conv.persons), seen=set(),
                 said_names=[*(sp.name for sp in conv.speakers), her],
@@ -174,8 +175,8 @@ class KeepContext:
                 k.secrets.append(item.texte)
         closed = [(view.personne, view.texte) for view in ex.avis
                   if (key := people.one(view.personne)) is not None
-                  and (key not in k.speaking or k.asked_silence(view.secret, k.provenance(view.messages)[2],
-                                                                 int(Sensitivity.PERSONAL)))]
+                  and (key not in k.speaking or view.secret or k.asked_silence(False, k.provenance(view.messages)[2],
+                                                                               int(Sensitivity.PERSONAL)))]
         for view in ex.avis:
             k.names.update(stems(view.personne))
         k.views.extend(text for _whom, text in closed)
@@ -242,8 +243,10 @@ class KeepContext:
         return self.people.resolve(names) or self.speaking
 
     def asked_silence(self, flag: bool, cited: list[str], sens: int) -> bool:
-        """On a demandé le silence sur un élément : le modèle le dit (``flag``), ou les mots cités le demandent."""
-        if flag or cues.says_secret(cited):
+        """On a demandé le silence sur un élément : les mots cités le demandent, ou le modèle le dit (``flag``) là où
+        une demande se voit — dans la conversation (``hushed`` : sa portée est déjà réglée, ``cues.scoped_secrets``)
+        ou à demi-mot dans ces messages. Le modèle seul ferme l'élément, il n'en fait pas une demande (ADR 0385)."""
+        if cues.says_secret(cited) or (flag and (self.hushed or any(cues.hints_private(text) for text in cited))):
             return True
         # rien de cité : une confidence d'une conversation où l'on a demandé le silence
         return not cited and sens >= Sensitivity.CONFIDENCE and cues.says_secret(
@@ -254,10 +257,13 @@ class KeepContext:
         demandé le silence : c'est tout ce qui rend une promesse aussi sensible qu'une confidence (``_promised``)."""
         return cues.echoes(text, self.secrets, self.names)
 
-    def secret_of(self, flag: bool, cited: list[str], sens: int, text: str = "") -> bool:
-        """Un élément est secret quand on a demandé le silence (``asked_silence``), ou que son texte laisse deviner
-        un secret connu (``echoes_secret``)."""
-        return self.asked_silence(flag, cited, sens) or (bool(text) and self.echoes_secret(text))
+    def secret_of(self, flag: bool, cited: list[str], sens: int, text: str = "") -> c.SecretFrom:
+        """Ce qui fait d'un élément un secret (vide : il n'en est pas un) : on a demandé le silence
+        (``asked_silence``), le modèle le juge ainsi sans qu'une demande se voie, ou son texte laisse deviner un secret
+        qu'on lui a demandé (``echoes_secret``)."""
+        if self.asked_silence(flag, cited, sens):
+            return c.ASKED
+        return c.GUESSED if flag or (text and self.echoes_secret(text)) else ""
 
     def fresh(self, kind: str, text: str) -> bool:
         """Pas encore retenu dans ce lot, de cette sorte et à ces mots : la première fois le note (``seen``)."""
@@ -343,7 +349,7 @@ def _memories(k: KeepContext, known_ids: set[int], p: MemoryParams, call_id: str
         pieces = pieces_of(s.pieces, s.messages, k.lines)
         if twin is not None:
             drafts.append(c.REINFORCED.draft(item=twin, sources=sources, sensitivity=sens, about=about,
-                                             told_by=told_by, heard_by=k.heard, secret=secret, pieces=pieces))
+                                             told_by=told_by, heard_by=k.heard, **c.sealed(secret), pieces=pieces))
             continue
         # sans nom : seulement ce qui concerne quelqu'un d'autre, ni secret, ni recopié de sa bouche (ADR 0091)
         veiled = _veiled(s.sans_nom, people, s.texte) if about and not secret and not judged and text == s.texte \
@@ -355,7 +361,7 @@ def _memories(k: KeepContext, known_ids: set[int], p: MemoryParams, call_id: str
                                     floor=p.charged_importance),
             emotion=dominant(empathy), felt=felt, empathy=empathy, sources=sources, call_id=call_id,
             told_by=told_by, heard_by=k.heard, constraints=closed,
-            secret=secret, veiled=Content.of(veiled, level=sens) if veiled else None, pieces=pieces,
+            **c.sealed(secret), veiled=Content.of(veiled, level=sens) if veiled else None, pieces=pieces,
             lived=not conv.relayed))
     return drafts
 
@@ -454,7 +460,7 @@ def _beliefs(k: KeepContext, known: Mapping[int, str], p: MemoryParams, call_id:
             again = judge(testimonies_of(store, head), said) if head is not None else None
             drafts.append(c.ATTESTED.draft(
                 item=former, told_by=told_by, heard_by=k.heard, source=source, origin=origin,
-                confidence=x.born_confidence(b.confiance, origin, nature), sensitivity=sens, secret=secret,
+                confidence=x.born_confidence(b.confiance, origin, nature), sensitivity=sens, **c.sealed(secret),
                 between_us=between, sources=sources, about=about, relations=tuple(relations),
                 replaces=head if again == SUPERSEDE else None, contests=head if again == CONTEST else None,
                 first_hand=first_hand, call_id=call_id, felt=facets(b.ressenti), pieces=pieces))
@@ -465,7 +471,7 @@ def _beliefs(k: KeepContext, known: Mapping[int, str], p: MemoryParams, call_id:
             # (sonde réelle du 2026-10-02 : « Je croyais que X — apparemment ce n'est plus vrai : X »)
             drafts.append(c.ATTESTED.draft(
                 item=twin, told_by=told_by, heard_by=k.heard, source=source, origin=origin,
-                confidence=x.born_confidence(b.confiance, origin, nature), sensitivity=sens, secret=secret,
+                confidence=x.born_confidence(b.confiance, origin, nature), sensitivity=sens, **c.sealed(secret),
                 between_us=between, sources=sources, about=about, relations=tuple(relations),
                 replaces=replaces if replaces != twin else None, contests=contests if contests != twin else None,
                 refines=refines and replaces != twin, first_hand=first_hand, call_id=call_id,
@@ -479,7 +485,7 @@ def _beliefs(k: KeepContext, known: Mapping[int, str], p: MemoryParams, call_id:
             text=Content.of(b.texte, level=sens), about=about, sensitivity=sens,
             importance=importance, confidence=x.born_confidence(b.confiance, origin, nature),
             origin=origin, source=source, replaces=replaces, contests=contests, refines=refines, sources=sources,
-            call_id=call_id, told_by=told_by, heard_by=k.heard, secret=secret, between_us=between,
+            call_id=call_id, told_by=told_by, heard_by=k.heard, **c.sealed(secret), between_us=between,
             knowledge_kind=nature, holder=holder, relations=tuple(relations), first_hand=first_hand,
             as_of=min(since[0], frame.now) if since else None, valid_until=until[0] if until else None,
             felt=facets(b.ressenti), empathy=facets(b.mon_ressenti),
@@ -514,10 +520,9 @@ def _views(k: KeepContext, shown: Mapping[int, str], judged: Mapping[int, tuple[
         told_by = tuple(told) or tuple(conv.persons)
         about = (key,)
         origin = c.OWN_FORMED if key in k.speaking else c.OWN_PRELIMINARY
-        if origin == c.OWN_FORMED:
-            secret = k.secret_of(a.secret, cited, int(Sensitivity.PERSONAL), a.texte)
-        else:
-            secret = True
+        # préliminaire : sa discrétion à elle, que personne n'a demandée (``secret_from`` vide)
+        why = k.secret_of(a.secret, cited, int(Sensitivity.PERSONAL), a.texte) if origin == c.OWN_FORMED else ""
+        secret = bool(why) or origin != c.OWN_FORMED
         sens = int(Sensitivity.CONFIDENCE if secret else Sensitivity.PERSONAL)
         confidence = VIEW_CONFIDENCE[origin]
         said = Testimony(0, told_by, tuple(k.heard), sens, secret, 0.0, origin=origin)
@@ -541,13 +546,13 @@ def _views(k: KeepContext, shown: Mapping[int, str], judged: Mapping[int, tuple[
         if twin is not None:
             drafts.append(c.ATTESTED.draft(
                 item=twin, told_by=told_by, heard_by=k.heard, origin=origin, confidence=confidence,
-                sensitivity=sens, secret=secret, sources=sources, about=about, knowledge_kind="opinion",
+                sensitivity=sens, secret=secret, secret_from=why, sources=sources, about=about, knowledge_kind="opinion",
                 replaces=replaces if replaces != twin else None, call_id=call_id))
             continue
         drafts.append(c.BELIEVED.draft(
             text=Content.of(a.texte, level=sens), about=about, sensitivity=sens, importance=x.IMPORTANCE[2],
             confidence=confidence, origin=origin, replaces=replaces, sources=sources, call_id=call_id,
-            told_by=told_by, heard_by=k.heard, secret=secret, knowledge_kind="opinion",
+            told_by=told_by, heard_by=k.heard, secret=secret, secret_from=why, knowledge_kind="opinion",
             empathy=facets(a.mon_ressenti)))
     return drafts
 
@@ -567,7 +572,7 @@ def _asked_discretions(k: KeepContext, known_ids: set[int], call_id: str) -> lis
         concerned_by = set(_about_of(store, item))
         drafts.append(c.ATTESTED.draft(item=item, told_by=tuple(conv.persons), heard_by=tuple(conv.persons),
                                        restricts=True, everyone=bool(concerned_by & set(conv.persons)),
-                                       sensitivity=int(Sensitivity.CONFIDENCE), secret=True,
+                                       sensitivity=int(Sensitivity.CONFIDENCE), **c.sealed(c.ASKED),
                                        call_id=call_id))
     return drafts + _closed_memories(k.frame, store, conv, closed)
 
@@ -647,7 +652,7 @@ def _outcomes(ex: x.Extraction, frame: Frame, store: Any, conv: Conversation, pe
                 text=Content.of(lived, level=ev.sensitivity), about=ev.about, sensitivity=ev.sensitivity,
                 importance=p.lived_owner_importance if owner else p.lived_importance,
                 emotion=dominant(ev.empathy) or Emotion.HAPPY.value, sources=sources, call_id=call_id,
-                told_by=(by,), heard_by=conv.persons, secret=ev.secret, felt=ev.felt, empathy=ev.empathy,
+                told_by=(by,), heard_by=conv.persons, **carried(store, ev), felt=ev.felt, empathy=ev.empathy,
                 gist=Content.of(gist, level=ev.sensitivity) if gist else None, lived=not conv.relayed,
                 dedupe_key=f"vécu:{ev.key}:{ev.when}"))
     return drafts
@@ -737,8 +742,8 @@ def _about_self(b: x.XSouvenir | x.XCroyance, store: Any, provenance: Provenance
     et ce qu'elle pensait avant d'en changer, redit, revient — sa parole sur elle-même tranche (ADR 0087)."""
     sources, _told, cited = provenance(b.messages)
     sens = x.sensitivity(b.sensibilite, has_person=False)
-    asked = bool(b.secret) or cues.says_secret(her_lines)  # elle a demandé le silence
-    secret = bool(secret_of(asked, cited, sens, b.texte)) if secret_of is not None else asked
+    secret: c.SecretFrom = c.ASKED if cues.says_secret(her_lines) else \
+        secret_of(b.secret, cited, sens, b.texte) if secret_of is not None else c.GUESSED if b.secret else ""
     # sa vie de tous les jours est à elle, elle la raconte à qui elle veut ; une confidence ou un secret, non
     sens = max(sens, int(Sensitivity.CONFIDENCE)) if secret else (
         sens if sens >= Sensitivity.CONFIDENCE else int(Sensitivity.ANODYNE))
@@ -755,14 +760,14 @@ def _about_self(b: x.XSouvenir | x.XCroyance, store: Any, provenance: Provenance
     if (twin is not None and twin != replaces) or head is not None:
         # ce qu'elle redit d'elle-même : son propre témoignage, redit
         return [c.ATTESTED.draft(item=twin if head is None else former, sources=sources, sensitivity=sens,
-                                 secret=secret, origin=c.OBSERVED, confidence=confidence, about_self=True,
+                                 **c.sealed(secret), origin=c.OBSERVED, confidence=confidence, about_self=True,
                                  durable=durable, knowledge_kind=nature if durable else None, replaces=head,
                                  call_id=call_id)]
     return [c.BELIEVED.draft(
         text=Content.of(b.texte, level=sens), about=(), sensitivity=sens,
         importance=c.DEFINING_IMPORTANCE if durable else x.IMPORTANCE[1], confidence=confidence,
         origin=c.OBSERVED, sources=sources, replaces=replaces, call_id=call_id, about_self=True, durable=durable,
-        refines=replaces is not None and bool(getattr(b, "complete", False)), knowledge_kind=nature, secret=secret)]
+        refines=replaces is not None and bool(getattr(b, "complete", False)), knowledge_kind=nature, **c.sealed(secret))]
 
 
 def _self_twin(store: Any, text: str, *, status: str) -> int | None:
@@ -897,6 +902,7 @@ async def _events(k: KeepContext, state: MemoryState, vectors: Any, p: MemoryPar
         # le monde n'est la vie de personne : un nom qu'on y lit ne devient pas une mention
         about = () if world else k.concerned(ev.personnes)
         sens = max(x.sensitivity(ev.sensibilite, has_person=not world), int(Sensitivity.ANODYNE))
+        why = k.secret_of(ev.secret, cited, sens, ev.texte)
         nature = (lk.OFFICIAL if ev.date_officielle else
                   lk.FIRST_HAND if told_by and about and set(told_by) <= set(about) else lk.REPORTED)
         # ce qu'elle a vu de qui l'annonce : reporté, annulé trop souvent, moins sûr (ADR 0086)
@@ -917,7 +923,7 @@ async def _events(k: KeepContext, state: MemoryState, vectors: Any, p: MemoryPar
             drafts.append(c.EVENT_NOTED.draft(pieces=pieces,
                 text=Content.of(ev.texte, level=sens), when=at, about=tuple(dict.fromkeys((*about, *moved.about))),
                 all_day=all_day, sensitivity=sens, sources=sources, told_by=told_by, heard_by=heard,
-                secret=moved.secret or k.secret_of(ev.secret, cited, sens, ev.texte), replaces=moved.id,
+                **carried(store, moved, why), replaces=moved.id,
                 call_id=call_id, ongoing=False, importance=max(moved.importance, weight(ev)),
                 festive=moved.festive or cues.festive(ev), yearly=yearly,
                 felt=facets(ev.ressenti) or moved.felt,
@@ -939,7 +945,7 @@ async def _events(k: KeepContext, state: MemoryState, vectors: Any, p: MemoryPar
             drafts.append(c.EVENT_NOTED.draft(pieces=pieces,
                 text=Content.of(ev.texte, level=sens), when=at, about=tuple(dict.fromkeys((*about, *again.about))),
                 all_day=all_day, sensitivity=sens, sources=sources, told_by=told_by, heard_by=heard,
-                secret=again.secret or k.secret_of(ev.secret, cited, sens, ev.texte), recurs=again.id,
+                **carried(store, again, why), recurs=again.id,
                 call_id=call_id, ongoing=True, importance=max(again.importance, weight(ev)),
                 felt=facets(ev.ressenti) or again.felt,
                 empathy=facets(ev.mon_ressenti) or again.empathy, **extra))
@@ -973,7 +979,7 @@ async def _events(k: KeepContext, state: MemoryState, vectors: Any, p: MemoryPar
                 text=Content.of(ev.texte, level=max(sens, twin.sensitivity)), when=twin.when,
                 about=tuple(dict.fromkeys((*about, *twin.about))),
                 all_day=twin.all_day, sensitivity=max(sens, twin.sensitivity), sources=sources, told_by=told_by,
-                heard_by=heard, secret=twin.secret or k.secret_of(ev.secret, cited, sens, ev.texte),
+                heard_by=heard, **carried(store, twin, why),
                 replaces=twin.id, call_id=call_id, ongoing=twin.ongoing,
                 importance=max(twin.importance, weight(ev)),
                 festive=twin.festive or (not twin.ongoing and cues.festive(ev)),
@@ -988,7 +994,7 @@ async def _events(k: KeepContext, state: MemoryState, vectors: Any, p: MemoryPar
             drafts += _moved(twin, at, frame, told_by, sources, call_id)
         drafts.append(c.EVENT_NOTED.draft(pieces=pieces,
             text=Content.of(ev.texte, level=sens), when=at, about=about, all_day=all_day, sensitivity=sens,
-            sources=sources, told_by=told_by, heard_by=heard, secret=k.secret_of(ev.secret, cited, sens, ev.texte),
+            sources=sources, told_by=told_by, heard_by=heard, **c.sealed(why),
             replaces=twin.id if twin is not None else None, call_id=call_id, ongoing=ev.en_cours,
             importance=weight(ev), festive=not ev.en_cours and cues.festive(ev), yearly=yearly,
             felt=facets(ev.ressenti), empathy=facets(ev.mon_ressenti), **extra))
@@ -1095,7 +1101,7 @@ def _predictions(k: KeepContext, p: MemoryParams, call_id: str) -> list[Draft[An
             text=Content.of(pv.texte, level=sens), about=about, sensitivity=sens, importance=x.IMPORTANCE[2],
             confidence=x.born_confidence(0.7, c.TOLD if told_by else c.OBSERVED, "prediction"),
             origin=c.OBSERVED if mine else c.TOLD, source=None if mine else holder, sources=sources,
-            call_id=call_id, told_by=() if mine else told_by, heard_by=k.heard, secret=secret, about_self=mine,
+            call_id=call_id, told_by=() if mine else told_by, heard_by=k.heard, **c.sealed(secret), about_self=mine,
             knowledge_kind="prediction", holder=holder, felt=facets(pv.ressenti), empathy=facets(pv.mon_ressenti),
             likelihood=lk.likelihood(lk.PREDICTION, pv.probabilite, p),
             valid_until=span.end if span is not None else None, **expected))
@@ -1142,7 +1148,7 @@ def _closed_memories(frame: Frame, store: Any, conv: Conversation, items: Sequen
     found = store.query_mind(
         select(t.c.id).where(t.c.kind == c.EPISODE_MEMORY, t.c.status == c.ACTIVE_STATUS, t.c.secret == 0,
                              or_(*(json_has(t.c.sources, m) for m in theirs))).order_by(t.c.id))
-    return [c.REINFORCED.draft(item=int(i), secret=True, sensitivity=int(Sensitivity.CONFIDENCE), restricts=True)
+    return [c.REINFORCED.draft(item=int(i), **c.sealed(c.ASKED), sensitivity=int(Sensitivity.CONFIDENCE), restricts=True)
             for (i,) in found]
 
 
@@ -1168,7 +1174,8 @@ def floored(drafts: list[Draft[Any]], conv: Conversation) -> list[Draft[Any]]:
             # un renforcement sans sensibilité (``None`` : inchangée) prend celle du plancher
             update: dict[str, Any] = {"sensitivity": max(int(data.sensitivity or 0), floor)}
             if "secret" in fields and floor >= int(Sensitivity.CONFIDENCE):
-                update["secret"] = True
+                # une demande de silence, ou l'écho d'un secret demandé, reste ce qu'il est (ADR 0385)
+                update |= {} if data.secret else c.sealed(c.SERVED)
                 # la confidence de la personne pour qui elle a lu : elle le lui a confié, elle l'a entendu — sans
                 # quoi un élément sur un tiers deviendrait indicible même à elle
                 for key in ("told_by", "heard_by"):

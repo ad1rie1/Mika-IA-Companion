@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 from mika.app import datadir, envfile
-from mika.app.cli import accounts, console, journal, models, plugins, sim
+from mika.app.cli import accounts, console, journal, memory, models, plugins, sim
 
 __all__ = ["FIRST_STEPS", "main"]
 
@@ -41,7 +41,7 @@ Guides du dépôt — backend/README.md pour le démarrage local et backend/depl
 
 #: les familles de commandes, dans l'ordre où ``mika --help`` les montre
 FAMILIES = (journal.add_journal, sim.add_sim, console.add_serve, journal.add_archives, models.add_models,
-            accounts.add_accounts, plugins.add_plugins, console.add_console)
+            accounts.add_accounts, memory.add_memory, plugins.add_plugins, console.add_console)
 
 
 def main(argv: list[str] | None = None) -> int:

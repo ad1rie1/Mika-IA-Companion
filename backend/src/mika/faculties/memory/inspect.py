@@ -232,6 +232,13 @@ def _about(frame: Frame, about: tuple[str, ...], names: dict[str, str]) -> Cell:
 # ── Cellules communes ─────────────────────────────────────────────────────
 
 
+#: d'où vient un secret, en mots (``Item.secret_from``, ADR 0385)
+SECRET_FR = {c.ASKED: "on lui a demandé de ne pas le répéter",
+             c.SERVED: "elle l'a lu pour quelqu'un, à un service qui reste entre eux",
+             c.GUESSED: "personne ne l'a demandé, mais il laisse deviner un secret",
+             "": "noté secret avant qu'elle sache dire pourquoi"}
+
+
 def _n(k: KeptLine) -> Ref:
     return Ref("event", str(k.item.id), f"#{k.item.id}")
 
@@ -245,7 +252,7 @@ def _sensitivity(item: Item) -> Badge:
     if item.origin == c.LIED:  # ce qu'elle a affirmé de faux : il ne ressort que devant la personne
         return Badge("mensonge", "danger", key=c.LIED)
     if item.secret:
-        return Badge("secret", "danger", key=SECRET)  # on lui a demandé de ne pas le répéter
+        return Badge("secret", "danger", key=SECRET)
     return Badge(SENSITIVITY_FR.get(item.sensitivity, str(item.sensitivity)),
                  SENSITIVITY_TONE.get(item.sensitivity, ""), key=str(item.sensitivity))
 
@@ -283,8 +290,8 @@ def _detail(k: KeptLine, frame: Frame, names: dict[str, str]) -> tuple[Block, ..
             pairs.append(("mensonge", "ce qu'elle a affirmé de faux à cette personne (sa marque de mensonge) — il "
                                       "ne ressort que devant elle, en privé, pour ne pas se contredire ou avouer"))
         elif item.secret:
-            pairs.append(("secret", "oui : on lui a demandé de ne pas le répéter (ou ça laisse deviner un secret) — "
-                                    "il ne ressort que devant qui l'a confié"))
+            pairs.append(("secret", f"{SECRET_FR.get(item.secret_from, SECRET_FR[''])} — il ne ressort que devant qui "
+                                    "l'a confié"))
         if item.about_self:
             pairs.append(("sur elle", "ce qui la définit (un goût, un avis, un fait de sa vie) : tient des mois"
                           if item.durable_self else "ce qu'elle a raconté de sa vie : s'efface en quelques jours"))

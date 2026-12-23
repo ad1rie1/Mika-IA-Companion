@@ -452,6 +452,13 @@ def life_cache(events: FrozenDict[int, c.LifeEvent], keep: frozenset[int] = froz
     return FrozenDict(sorted(events.items(), key=lambda pair: (pair[0] in keep, pair[0]))[-LIFE_CACHE_CAP:])
 
 
+@MEMORY.reducer(c.UNSEALED)
+def _unsealed(s: MemoryState, e, cx) -> MemoryState:
+    """Des secrets que personne n'avait demandés sont levés (ADR 0385) : les moments de la tranche aussi."""
+    opened = {i: replace(ev, secret=False) for i in e.data.items if (ev := s.events.get(i)) is not None and ev.secret}
+    return replace(s, events=FrozenDict({**s.events, **opened})) if opened else s
+
+
 @MEMORY.reducer(SUBJECT_FORGOTTEN)
 def _forget_life(s: MemoryState, e, cx) -> MemoryState:
     """Oublier quelqu'un : ses moments, ses réflexions, ce qu'elle a appris de ses annonces — et ce qu'elle lui

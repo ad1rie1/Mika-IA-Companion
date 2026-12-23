@@ -170,6 +170,11 @@ def _replaced(kernel: Kernel, item: int | None, kind: str) -> int | None:
     return int(item)
 
 
+def _sealed(secret: bool) -> dict[str, Any]:
+    """Un secret d'archives : on lui avait demandé de le garder (ADR 0385)."""
+    return memory_c.sealed(memory_c.ASKED if secret else "")
+
+
 async def _append(kernel: Kernel, draft: Draft[Any], dedupe_key: str | None) -> int:
     correlation = f"{ARCHIVE}:{dedupe_key}" if dedupe_key else ARCHIVE
     commit = await kernel.mind.append([draft], emitter=EMITTER, correlation=correlation, origin=Origin.GENESIS)
@@ -189,7 +194,7 @@ async def remember(kernel: Kernel, text: str, about: Iterable[str], *, sensitivi
     level = _level(sensitivity, has_person=bool(about_ or told), secret=secret)
     draft = memory_c.REMEMBERED.draft(
         text=_text(text, level), about=about_, sensitivity=level, importance=_unit(importance, "importance"),
-        emotion=_emotion(emotion), call_id=ARCHIVE, told_by=told, heard_by=heard, secret=bool(secret),
+        emotion=_emotion(emotion), call_id=ARCHIVE, told_by=told, heard_by=heard, **_sealed(secret),
         felt=_feelings(felt), empathy=_feelings(empathy), dedupe_key=dedupe_key)
     return await _append(kernel, draft, dedupe_key)
 
@@ -234,7 +239,7 @@ async def believe(kernel: Kernel, text: str, about: Iterable[str], *, sensitivit
         text=_text(text, level), about=about_, sensitivity=level, importance=_unit(importance, "importance"),
         confidence=_unit(confidence, "confiance"), origin=origin, source=source_,
         replaces=_replaced(kernel, replaces, memory_c.BELIEF), call_id=ARCHIVE, told_by=told, heard_by=heard,
-        secret=bool(secret), about_self=mine, durable=bool(durable), between_us=bool(between_us),
+        **_sealed(secret), about_self=mine, durable=bool(durable), between_us=bool(between_us),
         contests=_replaced(kernel, contests, memory_c.BELIEF), first_hand=bool(first_hand), as_of=as_of,
         valid_until=valid_until, felt=_feelings(felt), empathy=_feelings(empathy), dedupe_key=dedupe_key)
     return await _append(kernel, draft, dedupe_key)
@@ -268,7 +273,7 @@ async def note_event(kernel: Kernel, text: str, about: Iterable[str], when: int,
     level = _level(sensitivity, has_person=True, secret=secret)
     draft = memory_c.EVENT_NOTED.draft(
         text=_text(text, level), when=int(when), about=about_, all_day=bool(all_day), sensitivity=level,
-        told_by=told, heard_by=heard, secret=bool(secret), replaces=_replaced(kernel, replaces, memory_c.EVENT),
+        told_by=told, heard_by=heard, **_sealed(secret), replaces=_replaced(kernel, replaces, memory_c.EVENT),
         call_id=ARCHIVE, ongoing=bool(ongoing), importance=_unit(importance, "importance"), festive=bool(festive),
         recurs=_replaced(kernel, recurs, memory_c.EVENT), felt=_feelings(felt), empathy=_feelings(empathy),
         until=until, precision=precision, scope=memory_c.WORLD if world else memory_c.PERSON_SCOPE,
