@@ -461,7 +461,7 @@ def _run(line: Line) -> dict[str, Any]:
 
 
 def _night(line: Line) -> dict[str, Any]:
-    return {"night": day_label(line.text("nuit")), "merges": line.text("fusions"), "pairs": line.get("fondu → gardé"),
+    return {"night": day_label(line.text("nuit")), "twins": line.text("doublons"), "pairs": line.get("réuni → gardé"),
             "when": line.get("quand"), "href": line.href, "detail": line.rest}
 
 

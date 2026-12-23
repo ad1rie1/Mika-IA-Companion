@@ -1753,6 +1753,9 @@ memory:
         it is about her, nothing in it commits her — no note about her, no promise, no “entre_vous”.
       relayed_group: This is the group “{title}”.
       beliefs: "Beliefs already known:"
+      memories: >-
+        What she has already kept from these exchanges (don’t give it again, even in other words; if what follows
+        changes something in it, keep only what is new):
       views: >-
         Her opinions of the people being talked about here (if she changes one of them, its number in “remplace”):
       promises: "Promises in progress:"

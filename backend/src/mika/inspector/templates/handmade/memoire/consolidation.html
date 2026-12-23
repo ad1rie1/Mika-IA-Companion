@@ -1,7 +1,7 @@
 {# Elle › Mémoire › Consolidation (app/handmade/tabs/memory.py, ADR 0177) : où en est la relecture, en une phrase et une
    bande de chiffres (ce qu'elle garde mène à ses onglets) ; puis en sous-onglets les passages à reprendre (leur cause,
-   leur action sur leur ligne, la réponse du modèle repliée), ses relectures, les tris de la nuit (les souvenirs
-   presque identiques fondus), ses lectures relues la nuit (combien, ce qu'elle en a retenu, et replié ce que la même
+   leur action sur leur ligne, la réponse du modèle repliée), ses relectures, les tris de la nuit (les croyances
+   notées deux fois, réunies), ses lectures relues la nuit (combien, ce qu'elle en a retenu, et replié ce que la même
    nuit a réuni ou confronté) et l'état détaillé de la consolidation. Une page plus ancienne d'une liste ouvre son
    sous-onglet. #}
 {% import "handmade/shared/tab.html" as tab with context %}
@@ -60,16 +60,16 @@
 {% elif id == "consol-nights" %}
 <section id="consol-nights" data-pane aria-labelledby="consol-nights-title">
   <div class="now-card">
-    {{ tab.head(nights.title, "consol-nights-title", none, "La nuit, les souvenirs presque identiques se fondent : le plus ancien numéro dans celui qu’elle garde.") }}
+    {{ tab.head(nights.title, "consol-nights-title", none, "La nuit, une croyance notée deux fois avec les mêmes mots n’en fait plus qu’une : la plus ancienne reste.") }}
     {% if night_items %}
     <ol class="consol-feed" role="list">
       {% for n in night_items %}
       <li>
         <span class="consol-feed-when">{{ n.night }}</span>
         <div class="consol-feed-body">
-          <p><span class="now-num">{{ n.merges }}</span> fusion{{ 's' if n.merges not in ('0', '1') }}{% if n.pairs and n.pairs.text != '—' %} <span class="now-muted">· {{ tab.cell(n.pairs) }}</span>{% endif %}</p>
+          <p><span class="now-num">{{ n.twins }}</span> doublon{{ 's' if n.twins not in ('0', '1') }} réuni{{ 's' if n.twins not in ('0', '1') }}{% if n.pairs and n.pairs.text != '—' %} <span class="now-muted">· {{ tab.cell(n.pairs) }}</span>{% endif %}</p>
           <p class="memories-meta">{% if n.when %}<span>triée {{ tab.cell(n.when) }}</span>{% endif %}{% if n.href %}<a href="{{ n.href }}">Ouvrir l’événement →</a>{% endif %}</p>
-          {% if n.detail %}<details class="person-entry-detail"><summary>Toutes les fusions</summary><div class="stack">{{ tab.inner(n.detail) }}</div></details>{% endif %}
+          {% if n.detail %}<details class="person-entry-detail"><summary>Tous les doublons</summary><div class="stack">{{ tab.inner(n.detail) }}</div></details>{% endif %}
         </div>
       </li>
       {% endfor %}

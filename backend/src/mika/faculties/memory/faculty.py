@@ -159,7 +159,9 @@ class MemoryState:
 #: v20 : ce qu'un tiers lui a appris de dur sur quelqu'un (``hearsay``, ADR 0362).
 #: v21 : quand un moment a été noté (``LifeEvent.noted_at``, ADR 0364) ; ce qu'il restait d'une pensée digérée
 #: (``Reflection.strength``, ADR 0366).
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=22)
+#: ``night_merge_similarity``, ``night_max_merges`` : la nuit ne fond plus un souvenir dans un autre (ADR 0386)
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=22,
+                 retired_params=("night_merge_similarity", "night_max_merges"))
 MEMORY.declare(*c.ALL)
 
 

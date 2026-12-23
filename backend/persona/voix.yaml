@@ -2267,6 +2267,11 @@ memory:
       relayed_group: "C'est le groupe « {title} »."
       # L'en-tête de ce qu'elle sait déjà (une ligne « [#n°] texte » par croyance).
       beliefs: "Croyances déjà connues :"
+      # L'en-tête des souvenirs qu'elle garde déjà d'une conversation lue sur un téléphone (ADR 0386 ; une ligne
+      # « [#n°] texte » chacun) : elle la relit par morceaux, et ne raconte pas deux fois la même chose.
+      memories: >-
+        Ce qu'elle a déjà retenu de ces échanges (ne le redonne pas, même dit autrement ; si la suite y change quelque
+        chose, retiens seulement ce qui est nouveau) :
       # L'en-tête de ses avis sur les personnes dont on parle ici (une ligne « [#n°] (qui) texte » chacun, ADR 0361) :
       # si elle change de l'un, la relecture écrit le nouveau avec son numéro dans « remplace ».
       views: "Ses avis sur les personnes dont on parle ici (si elle change de l'un, son numéro dans « remplace ») :"

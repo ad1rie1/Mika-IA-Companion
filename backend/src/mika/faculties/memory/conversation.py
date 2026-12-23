@@ -112,7 +112,8 @@ def calendar(first: date, today: date) -> str:
 def render(conv: Conversation, *, now: datetime, beliefs: Sequence[tuple[int, str]],
            promises: Sequence[tuple[int, str, str]], situations: Sequence[tuple[int, str, str]] = (),
            moments: Sequence[tuple[int, str, str]] = (), ended: Sequence[tuple[int, str, str]] = (),
-           passed: Sequence[tuple[int, str, str]] = (), views: Sequence[tuple[int, str, str]] = ()) -> str:
+           passed: Sequence[tuple[int, str, str]] = (), views: Sequence[tuple[int, str, str]] = (),
+           memories: Sequence[tuple[int, str]] = ()) -> str:
     """Le message d'une conversation : la date, qui parle, ce qui est déjà
     su, ses avis sur les personnes dont on parle (ADR 0361), les promesses en cours, les situations en cours, celles finies depuis
     peu (qui peuvent revenir) et les moments à venir de ses personnes, puis
@@ -130,6 +131,8 @@ def render(conv: Conversation, *, now: datetime, beliefs: Sequence[tuple[int, st
         out.append(phrase("memory.extraction.render.private", who=who))
     if beliefs:
         out += ["", phrase("memory.extraction.render.beliefs")] + [f"[#{i}] {text}" for i, text in beliefs]
+    if memories:
+        out += ["", phrase("memory.extraction.render.memories")] + [f"[#{i}] {text}" for i, text in memories]
     if views:
         out += ["", phrase("memory.extraction.render.views")] + [f"[#{i}] ({whom}) {text}" for i, whom, text in views]
     if promises:

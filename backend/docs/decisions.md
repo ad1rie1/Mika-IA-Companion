@@ -1,10 +1,9 @@
 # Les décisions de Mika
 
-Chaque décision d'architecture a son fichier, `docs/decisions/NNNN.md` : ce qui a été décidé, et pourquoi, en
-quelques lignes. Le code et la documentation les citent par leur numéro (« ADR 0050 ») : ouvrir le fichier de ce
-numéro, sans lire cette page. Cette page est leur index : le titre de chacune, par thème, pour trouver celles d'un
-sujet avant d'y toucher. Les ADR complets d'avant leur compilation (contexte, discussion, mesures, alternatives)
-restent dans l'historique git, sous `backendv2/docs/adr/`.
+Chaque décision d'architecture a son fichier, `docs/decisions/NNNN.md` : ce qui a été décidé, et pourquoi. Le code et
+la documentation les citent par leur numéro (« ADR 0050 ») : ouvrir ce fichier, sans lire cette page. Elle est leur
+index, le titre de chacune par thème, pour trouver celles d'un sujet avant d'y toucher. Les ADR complets d'avant leur
+compilation restent dans l'historique git, sous `backendv2/docs/adr/`.
 
 **Lire une décision.** Ses puces disent la décision au présent. « Révise » nomme les décisions qu'elle a changées ;
 « Révisée par », celles qui l'ont changée après elle : la plus récente fait foi. Une décision « remplacée » ne vaut
@@ -12,14 +11,12 @@ plus que par ce qu'en garde son remplaçant.
 
 **Ajouter une décision.** Un fichier au numéro suivant (un numéro ne sert jamais deux fois), sous la même forme : un
 titre `# NNNN — Titre`, cinq puces au plus, une phrase *Pourquoi*, la ligne *Révise…* s'il y a lieu ; puis sa ligne
-dans cet index, sous son thème, avec le même titre, et son numéro à la suite du « Révisée par » des décisions qu'elle
-change (une ligne « Révisée par NNNN » si elles n'en ont pas : chacune ne le dit qu'une fois). Une décision dit ce
-qui a été décidé et pourquoi ; comment c'est fait se lit dans la documentation de son sujet. En cas de désaccord avec
-le code, le code fait foi : corriger la décision, ou en ajouter une.
+dans cet index, sous son thème, avec le même titre, et son numéro dans le « Révisée par » des décisions qu'elle
+change. Comment c'est fait se lit dans la documentation de son sujet. En cas de désaccord avec le code, le code fait
+foi : corriger la décision, ou en ajouter une.
 
-**Numéros non attribués :** 0167. Ce numéro a été sauté : aucune décision ne s'y est perdue, et il ne resservira
-pas. `tests/architecture/test_docs_agree.py` lit cette ligne quand il vérifie la numérotation. Il vérifie aussi les
-renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par ») dans la décision qu'il nomme, et l'inverse.
+**Numéros non attribués :** 0167. Sauté, il ne resservira pas. `tests/architecture/test_docs_agree.py` lit cette
+ligne, et vérifie la numérotation et les renvois.
 
 ## Le noyau : journal, arbitrage, pipeline
 
@@ -93,6 +90,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0377 — Ce qui revient chez quelqu'un : une tendance tient à deux notes de deux jours
 - 0382 — Ce que la relecture garde ne perd rien, ne dément rien, ne reproche rien à tort
 - 0385 — Un secret, c'est ce qu'on lui a demandé de taire ; ce qui lui ressemble n'en crée pas un autre
+- 0386 — En relisant un téléphone, elle voit ce qu'elle en a déjà gardé ; la nuit ne fond plus deux souvenirs
 
 ## Identité et divulgation
 

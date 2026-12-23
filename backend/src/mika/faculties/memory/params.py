@@ -385,20 +385,12 @@ class MemoryParams(BaseModel):
     # la nuit
     night_after_sleep_us: Annotated[int, Knob(
         label="Tri de la nuit après", group="La nuit", lo=0, hi=10 * HOUR,
-        help="Une fois par nuit, ce temps après l'endormissement, elle fusionne les souvenirs presque identiques "
-             "de la journée. Plus long que son sommeil : pas de tri cette nuit-là.")] = 3 * HOUR
-    night_merge_similarity: Annotated[float, Knob(
-        label="Similarité pour fusionner", group="La nuit", lo=0.5, hi=1.0, step=0.01,
-        help="Deux souvenirs du jour au moins aussi proches (similarité centrée) se fusionnent pendant le tri, "
-             "s'ils ont les mêmes mots et les mêmes personnes. Trop bas : des moments distincts se "
-             "confondent.")] = 0.87
+        help="Une fois par nuit, ce temps après l'endormissement, elle réunit les croyances notées deux fois, puis "
+             "relit ce qu'elle a lu dans la journée. Plus long que son sommeil : pas de tri cette nuit-là.")] = 3 * HOUR
     night_max_joins: Annotated[int, Knob(
         label="Croyances réunies par nuit, au plus", group="La nuit", lo=0, hi=500,
         help="La nuit, la même croyance dite par deux personnes et notée deux fois (avant que chaque façon de "
              "l'apprendre ne soit un témoignage) se réunit en une seule — au plus autant par nuit.")] = 50
-    night_max_merges: Annotated[int, Knob(
-        label="Fusions par nuit au plus", group="La nuit", lo=0, hi=200,
-        help="Au plus autant de fusions par nuit (0 : aucun tri).")] = 20
     # raconter sans nommer (ADR 0091) : à qui n'a aucun lien connu avec la personne, ce qu'elle ne peut pas dire
     # nommément ici, dit sans qu'on puisse la reconnaître — jamais un secret
     veiled_max_shown: Annotated[int, Knob(

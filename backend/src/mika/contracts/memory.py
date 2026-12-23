@@ -714,9 +714,9 @@ class Unsealed(Payload):
 
 
 class NightSorted(Payload):
-    """La nuit, les souvenirs du jour presque identiques à un autre s'y fondent
-    (``(gardé, fondu)``) : le gardé prend la plus haute importance et la plus
-    haute sensibilité des deux, et les personnes de l'un et de l'autre."""
+    """La nuit, sa mémoire est triée. ``merges`` : dans un journal d'avant l'ADR 0386, les souvenirs du jour presque
+    identiques à un autre qui s'y sont fondus (``(gardé, fondu)``) — le gardé prend la plus haute importance et la
+    plus haute sensibilité des deux, et les personnes de l'un et de l'autre. Plus rien ne se fond ainsi."""
 
     night: str
     merges: tuple[tuple[int, int], ...] = ()

@@ -269,8 +269,8 @@ async def calibrate(model: str, device: str) -> dict:
     - le rappel : le score hybride (similarité centrée + bonus des mots) de l'élément visé et de tous les autres, de
       quoi placer le seuil (``recall_floor``) et l'indice fort (``strong_cue``) ;
     - les doublons : un élément et sa reformulation (à fusionner), un élément et un fait voisin de la même personne
-      (à garder), et le plus proche des autres éléments de la même personne — de quoi placer ``dedup_similarity`` et
-      ``night_merge_similarity`` (comparaisons de documents entre eux).
+      (à garder), et le plus proche des autres éléments de la même personne — de quoi placer ``dedup_similarity``
+      (comparaisons de documents entre eux).
 
     Le fond est celui de l'index (``background``), comparé à la médiane de la requête sur tout le corpus."""
     import numpy as np  # noqa: PLC0415

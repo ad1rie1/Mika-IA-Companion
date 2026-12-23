@@ -8,7 +8,8 @@ part. Ce que la conversation de relecture en fait de différent tient à ``Conve
 
 - la personne qui l'a reçue la lui montre : elle est parmi ceux qui l'ont confié (on lui redit ce qu'on lui a écrit) ;
 - ni note sur elle, ni promesse, ni ce qui n'appartiendrait qu'à elle et quelqu'un ;
-- de ce qu'elle sait déjà, seul l'anodin est montré (comme pour un salon : ``room`` est posé).
+- de ce qu'elle sait déjà, elle voit l'anodin et ce que cette conversation lui a déjà appris, souvenirs compris
+  (``shown.may_show``, ``shown.kept_memories``, ADR 0386) : elle la relit par morceaux, et ne se répète pas.
 
 Au plus quelques conversations par passage. Une panne du fournisseur est retentée plus tard, au même délai et autant
 de fois que pour ses conversations (les réglages « Délai avant de réessayer » et « Essais avant de réduire les lots »,

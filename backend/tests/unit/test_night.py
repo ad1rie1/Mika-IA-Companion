@@ -862,20 +862,20 @@ def test_a_dream_made_of_a_confidence_is_not_told_to_someone_else(tmp_path):
     assert to_bob and "RÊVÉ" not in to_bob[-1]
 
 
-def test_the_night_merges_near_duplicate_memories_of_the_day(tmp_path):
+def test_the_night_sorts_without_merging_two_memories(tmp_path):
+    """ADR 0386 : la nuit est triée (la relecture de ses lectures l'attend), et deux souvenirs restent deux."""
     async def scenario(kernel):
         await genesis(kernel, souvenir("Alice m'a appris une recette de soupe au potiron", importance=0.4))
         await until(kernel, at_paris(2026, 9, 28, 19, 0))
-        await genesis(kernel, souvenir("Alice m'a appris une recette de soupe au potiron", importance=0.8),
-                      souvenir("Bob m'a parlé de son voyage au Japon"))
+        await genesis(kernel, souvenir("Alice m'a appris une recette de soupe au potiron", importance=0.8))
         await until(kernel, at_paris(2026, 9, 29, 9, 0))
         rows = kernel.mind.store.query_mind(f"SELECT text, status, importance FROM {memory_c.ITEMS_TABLE}")
         return rows, events(kernel, memory_c.NIGHT_SORTED.name)
 
     (rows, sorted_), _ = build_run(tmp_path, scenario)
     soup = [(status, importance) for text, status, importance in rows if "potiron" in text]
-    assert sorted(soup) == [("active", 0.8), ("merged", 0.8)]
-    assert len(sorted_) == 1 and len(sorted_[0].data.merges) == 1
+    assert sorted(soup) == [("active", 0.4), ("active", 0.8)]
+    assert len(sorted_) == 1 and sorted_[0].data.merges == ()
 
 
 def test_the_night_replays_to_the_same_state(tmp_path):

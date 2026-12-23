@@ -10,7 +10,7 @@ peut entendre.
 | Contrat | `contracts/memory.py` : ses événements, tous publics ; ses vues ; ses mots |
 | Porte commune | `vocab/knowledge.py`, `vocab/privacy.py` (`admissible`), `vocab/lineage.py` (`admits`) |
 | Outils | `memory_search` (avec `ressenti`), `memory_promise_done` |
-| Décisions | 0010, 0043–0055, 0074–0087, 0091, 0092, 0099, 0102, 0107, 0110, 0111, 0127, 0128, 0153, 0224, 0230, 0314, 0315, 0357, 0360, 0361, 0362, 0364, 0366, 0367, 0370, 0371, 0374, 0384, 0385 |
+| Décisions | 0010, 0043–0055, 0074–0087, 0091, 0092, 0099, 0102, 0107, 0110, 0111, 0127, 0128, 0153, 0224, 0230, 0314, 0315, 0357, 0360, 0361, 0362, 0364, 0366, 0367, 0370, 0371, 0374, 0384, 0385, 0386 |
 
 ## Les règles à ne pas casser
 
@@ -36,6 +36,9 @@ peut entendre.
 - Ce qu'elle sait déjà lui est montré par `shown.py`, ce que le code en garde décidé par `kept.py` ; les mêmes pour ce
   qu'on lui montre d'un téléphone (`relayed.py`). Elle voit d'abord ce qui se rapproche de la conversation (ce
   qu'une correction ou une discrétion doit pouvoir désigner), puis ce qui dit un lien de ses personnes (ADR 0357).
+- **Elle relit un téléphone par morceaux, et ne se répète pas** (ADR 0386) : elle y voit ce que cette conversation
+  lui a déjà appris, souvenirs compris — au-delà de l'anodin, seulement ce que la personne qui l'a reçue et une autre
+  de cette conversation savent toutes deux (`shown.may_show`).
 - Une extraction invalide va dans une file durable, reprenable dans la console, sans bloquer le curseur ; ses deux
   sources (son fil, ce qui est relayé) y entrent par une seule mise en file (`consolidation.deferral`). Un texte un
   peu plus long que demandé n'est pas invalide : il se garde entier (`extraction.prose`, ADR 0382).
@@ -107,7 +110,8 @@ peut entendre.
 - Ses lectures (`rss.read`, `mcp.consulted` quand l'accès garde ce qu'elle lit comme un savoir) sont relues la nuit
   par lots bornés (`reread.py`). Ce qu'elle a lu pour quelqu'un porte son nom : seules les nouvelles et les faits
   publics en restent.
-- La nuit (`night.py`) réunit les doublons (`memory.joined`) et confronte deux témoins (`memory.confronted`).
+- La nuit (`night.py`) réunit les croyances notées deux fois avec les mêmes mots (`memory.joined`) ; elle ne fond pas
+  deux souvenirs (ADR 0386). La relecture de ses lectures confronte deux témoins (`memory.confronted`).
 - Une pensée restée forte, digérée la nuit, devient un souvenir : il pèse ce qu'il restait d'elle, jamais une
   importance fixe (ADR 0366). Née d'un signal lu pour quelqu'un, il garde cette personne pour témoin ; d'un
   autre signal, il reste à elle seule (ADR 0374).

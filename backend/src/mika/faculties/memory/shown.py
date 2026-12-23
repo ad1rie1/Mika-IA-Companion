@@ -7,7 +7,9 @@ lui ont dit, hors salon), et de ses personnes : les situations en cours ou finie
 moments à venir, ceux passés depuis peu dont elle ne sait pas comment ils ont tourné, et les prévisions passées
 qu'on n'a pas encore constatées (``Forecast``). Chacun vient avec son numéro, par lequel la relecture le désigne
 (une situation que la personne dit finie, un moment reporté). Ni ce qu'un autre a confié au-delà de l'anodin, ni,
-dans un salon, plus que ce que le salon peut entendre. Tout cela est facultatif : divisé par deux tant que l'appel
+dans un salon, plus que ce que le salon peut entendre ; d'une conversation lue sur un téléphone, ce que la personne
+qui l'a reçue et une autre de cette conversation savent toutes deux (``may_show``), et les souvenirs qu'elle en a déjà
+(``kept_memories``, ADR 0386). Tout cela est facultatif : divisé par deux tant que l'appel
 ne tient pas (``Shown.shrunk``, ``extract_request``) ; les messages, eux, ne le sont jamais. La même vue
 (``shown_of``) sert à ses conversations (``consolidation.py``) et à celles qu'on lui montre d'un téléphone
 (``relayed.py``, sans ses promesses : elle n'y a rien promis).
@@ -16,7 +18,7 @@ ne tient pas (``Shown.shrunk``, ``extract_request``) ; les messages, eux, ne le 
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence, Set
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -51,6 +53,11 @@ KNOWN_SHOWN = 8
 LINKS_KNOWN = 4
 #: … parmi au plus tant de croyances relues, les mieux placées de celles qui disent un lien
 LINKS_TRIED = 64
+#: les souvenirs déjà gardés d'une conversation lue sur un téléphone, montrés à sa relecture suivante, au plus
+#: (ADR 0386) : d'abord ceux qui ressemblent à ce qui s'y dit, puis les derniers
+MEMORIES_SHOWN, MEMORIES_NEAR = 8, 5
+#: … parmi au plus tant de souvenirs relus, les derniers de ses personnes
+MEMORIES_TRIED = 64
 #: ses avis sur les personnes dont on parle montrés au modèle, au plus — les derniers (ADR 0361)
 VIEWS_SHOWN = 6
 
@@ -74,17 +81,68 @@ class Shown:
     #: (préliminaire ou secret : le souvenir qui reprend son jugement suit son secret, ADR 0361)
     views: list[tuple[int, str, str]] = field(default_factory=list)
     judged: dict[int, tuple[str, bool]] = field(default_factory=dict)
+    #: les souvenirs qu'elle garde déjà d'une conversation lue sur un téléphone (ADR 0386) : pour ne pas les redire
+    memories: list[tuple[int, str]] = field(default_factory=list)
 
     @property
     def empty(self) -> bool:
         return not (self.known or self.promises or self.situations or self.moments or self.ended or self.passed
-                    or self.views)
+                    or self.views or self.memories)
 
     def shrunk(self, times: int) -> Shown:
         return replace(self, known=halved(self.known, times), promises=halved(self.promises, times),
                        situations=halved(self.situations, times), moments=halved(self.moments, times),
                        ended=halved(self.ended, times), passed=halved(self.passed, times),
-                       views=halved(self.views, times))
+                       views=halved(self.views, times), memories=halved(self.memories, times))
+
+
+def may_show(conv: Conversation, *, anodyne: bool, tellers: Set[str], heard: Set[str] = frozenset()) -> bool:
+    """Ce qu'elle sait déjà peut-il se montrer à la relecture de cette conversation, qui pourrait le recopier ?
+    L'anodin, toujours. Au-delà : dans un fil privé, ce que sa personne a confié ; dans un salon, rien. D'une
+    conversation lue sur un téléphone (ADR 0386), ce que la personne qui l'a reçue **et** une autre de cette
+    conversation savent toutes deux, l'ayant dit ou entendu — ce que cette conversation lui a appris. Jamais ce que
+    l'une lui a confié sans l'autre : recopié ici, l'autre en deviendrait témoin."""
+    if anodyne:
+        return True
+    persons = set(conv.persons)
+    if not tellers <= persons:
+        return False
+    if not conv.relayed:
+        return not conv.room
+    known_to = tellers | heard
+    return conv.relayed in known_to and bool(known_to & (persons - {conv.relayed}))
+
+
+@dataclass(frozen=True, slots=True)
+class _Here:
+    """Les personnes d'une conversation, telles que leurs clés valent maintenant (une adresse, un numéro reliés
+    depuis à quelqu'un), et ce que la relecture peut y voir de leur vie."""
+
+    conv: Conversation
+    resolve: Callable[[str], str]
+    #: la clé telle qu'elle vaut maintenant → celle de la conversation
+    persons: dict[str, str]
+
+    @classmethod
+    def of(cls, frame: Frame, conv: Conversation) -> _Here:
+        resolve, _ = identity_c.resolvers(frame.get)
+        return cls(conv, resolve, {**{resolve(k): k for k in conv.persons}, **{k: k for k in conv.persons}})
+
+    @property
+    def keys(self) -> tuple[str, ...]:
+        return tuple(sorted(self.persons))
+
+    def key(self, key: str) -> str:
+        now = self.resolve(key)
+        return self.persons.get(now, now)
+
+    def whom(self, about: Iterable[str]) -> str | None:
+        """La personne d'ici que ça concerne (la première)."""
+        return next((self.persons[k] for k in map(self.resolve, about) if k in self.persons), None)
+
+    def admits(self, ev: c.LifeEvent) -> bool:
+        return may_show(self.conv, anodyne=ev.sensitivity <= Sensitivity.ANODYNE and not ev.secret,
+                        tellers={self.key(t) for t in ev.told_by})
 
 
 async def shown_of(frame: Frame, store: Any, state: MemoryState, vectors: Any, conv: Conversation,
@@ -110,7 +168,7 @@ async def shown_of(frame: Frame, store: Any, state: MemoryState, vectors: Any, c
                  promises=_promises(frame, store, state, conv) if promises else [],
                  situations=_situations(frame, store, state, conv, labels), moments=moments, ended=ended,
                  passed=passed, upcoming=upcoming, gone=gone, past=past, foreseen=foreseen, views=views,
-                 judged=judged)
+                 judged=judged, memories=await kept_memories(store, vectors, conv))
 
 
 def prompt_of(conv: Conversation, frame: Frame, state: MemoryState, shown: Shown) -> str:
@@ -119,7 +177,7 @@ def prompt_of(conv: Conversation, frame: Frame, state: MemoryState, shown: Shown
     return render(conv, now=frame.local(), beliefs=shown.known,
                   promises=[(i, _whom(frame, state, i, labels.get(to, to)), t) for i, to, t in shown.promises],
                   situations=shown.situations, moments=shown.moments, ended=shown.ended, passed=shown.passed,
-                  views=shown.views)
+                  views=shown.views, memories=shown.memories)
 
 
 def extract_request(conv: Conversation, frame: Frame, state: MemoryState, shown: Shown, times: int, *, system: str,
@@ -140,7 +198,8 @@ async def known_beliefs(store: Any, vectors: Any, conv: Conversation, people: Pe
     personnes, ou quelqu'un qu'on y nomme — jamais ce que d'autres ont
     confié au-delà de l'anodin (le modèle pourrait le recopier ici). Pour
     un salon, seulement l'anodin : ce qu'Alice a confié en privé, recopié
-    dans ce que le salon a « entendu », ferait de chacun un témoin.
+    dans ce que le salon a « entendu », ferait de chacun un témoin. Pour une
+    conversation lue sur un téléphone, ce qu'elle en sait déjà (``may_show``).
 
     D'abord ce qui se rapproche de ce qui s'est dit (c'est ce qu'une correction ou un « garde-le pour toi » doit
     pouvoir désigner), puis ce qui dit un lien de ses personnes (``theirs`` : leurs clés) ou de quelqu'un qu'on y
@@ -162,26 +221,27 @@ async def known_beliefs(store: Any, vectors: Any, conv: Conversation, people: Pe
     t, tt = tb.items(), tb.testimonies()
     # ses avis à elle ont leur liste (``_views``) : jamais mêlés à ce qu'on lui a appris (ADR 0361)
     found = {int(r[0]): r for chunk in batches(ids) for r in store.query_mind(
-        select(t.c.id, t.c.text, t.c.about, t.c.told_by, t.c.sensitivity, t.c.secret)
+        select(t.c.id, t.c.text, t.c.about, t.c.told_by, t.c.heard_by, t.c.sensitivity, t.c.secret)
         .where(t.c.id.in_(chunk), t.c.status == c.ACTIVE_STATUS, t.c.kind == c.BELIEF, c.not_own(t.c.origin)))}
     # qui l'a dit, témoignage par témoignage (ADR 0080) : ce que les personnes d'ici en ont dit elles-mêmes se
     # montre, même quand un autre l'avait confié avant
-    tellers_of: dict[int, list[set[str]]] = {}
+    tellers_of: dict[int, list[tuple[set[str], set[str]]]] = {}
     for chunk in batches(ids):
-        for item, told, speaks in store.query_mind(select(tt.c.item, tt.c.told_by, tt.c.speaks)
-                                                   .where(tt.c.item.in_(chunk)).order_by(tt.c.item, tt.c.seq)):
+        for item, told, heard, speaks in store.query_mind(
+                select(tt.c.item, tt.c.told_by, tt.c.heard_by, tt.c.speaks).where(tt.c.item.in_(chunk))
+                .order_by(tt.c.item, tt.c.seq)):
             if speaks:
-                tellers_of.setdefault(int(item), []).append(set(keys_of(told)))
+                tellers_of.setdefault(int(item), []).append((set(keys_of(told)), set(keys_of(heard))))
 
     def shown(i: int, *, tie: bool) -> str | None:
         if i not in found:
             return None
-        _, words, about, told_by, sens, secret = found[i]
+        _, words, about, told_by, heard_by, sens, secret = found[i]
         concerns = set(keys_of(about))
         anodyne = int(sens) <= Sensitivity.ANODYNE and not secret
-        told_here = any(bool(tellers) and tellers <= persons
-                        for tellers in tellers_of.get(i, [set(keys_of(told_by))]))
-        if not (anodyne or (told_here and not conv.room)):
+        testified = tellers_of.get(i, [(set(keys_of(told_by)), set(keys_of(heard_by)))])
+        if not (anodyne or any(tellers and may_show(conv, anodyne=False, tellers=tellers, heard=heard)
+                               for tellers, heard in testified)):
             return None
         # une mention faite dans cette conversation-ci (« ma collègue Alice ») la touche aussi : sans elle, un
         # « garde-le pour toi » dit après coup ne pouvait plus viser sa croyance (ADR 0075)
@@ -197,6 +257,38 @@ async def known_beliefs(store: Any, vectors: Any, conv: Conversation, people: Pe
     close = {i for i, _ in out}
     linked = [(i, words) for i in ties if i not in close and (words := shown(i, tie=True)) is not None]
     return [*out, *linked[:LINKS_KNOWN]]
+
+
+async def kept_memories(store: Any, vectors: Any, conv: Conversation) -> list[tuple[int, str]]:
+    """Les souvenirs qu'elle a déjà d'une conversation lue sur un téléphone (ADR 0386). Elle la relit par morceaux, à
+    mesure que les messages arrivent : sans voir ce qu'elle en avait gardé, elle racontait trois fois le même colis,
+    en d'autres mots. D'abord ceux qui ressemblent à ce qui s'y dit, puis les derniers sur ses personnes — la même
+    discrétion que ses croyances (``may_show``). Rien pour ses propres conversations."""
+    others = sorted(set(conv.persons) - {conv.relayed})
+    text = _said(conv)
+    if not conv.relayed or not others or not text.strip():
+        return []
+    hits = await vectors.search(text, MEMORIES_NEAR * 2, kinds={c.EPISODE_MEMORY}, persons=others) \
+        if vectors is not None else []
+    near = [int(k) for k, _ in hits]
+    t, ab = tb.items(), tb.about()
+    fields = (t.c.id, t.c.text, t.c.told_by, t.c.heard_by, t.c.sensitivity, t.c.secret)
+    alive = (t.c.status == c.ACTIVE_STATUS, t.c.kind == c.EPISODE_MEMORY, t.c.internal_only == 0)
+    latest = store.query_mind(select(*fields).where(*alive, t.c.id.in_(
+        select(ab.c.item).where(ab.c.person.in_([handle_key(k) for k in others]))))
+        .order_by(t.c.id.desc()).limit(MEMORIES_TRIED))
+    rows = {int(r[0]): r for r in latest}
+    if missing := [i for i in near if i not in rows]:
+        rows |= {int(r[0]): r for r in store.query_mind(select(*fields).where(*alive, t.c.id.in_(missing)))}
+
+    def shown(ids: Iterable[int]) -> list[int]:
+        return [i for i in ids if i in rows and may_show(
+            conv, anodyne=int(rows[i][4]) <= Sensitivity.ANODYNE and not rows[i][5],
+            tellers=set(keys_of(rows[i][2])), heard=set(keys_of(rows[i][3])))]
+
+    close = shown(near)[:MEMORIES_NEAR]
+    last = [i for i in shown(int(r[0]) for r in latest) if i not in close]
+    return [(i, str(rows[i][1])) for i in [*close, *last][:MEMORIES_SHOWN]]
 
 
 def _said(conv: Conversation) -> str:
@@ -326,21 +418,15 @@ def _situations(frame: Frame, store: Any, state: MemoryState, conv: Conversation
     """Les situations en cours des personnes de cette conversation (numéro, qui, texte) : la relecture peut dire
     lesquelles la personne dit finies. Comme les croyances connues, jamais ce qu'un autre a confié au-delà de
     l'anodin, et dans un salon l'anodin seulement (le modèle pourrait le recopier ici)."""
-    resolve, _ = identity_c.resolvers(frame.get)
-    persons = set(conv.persons)
+    here = _Here.of(frame, conv)
     live: list[tuple[c.LifeEvent, str]] = []
-    archive = {ev.id: ev for ev in for_people(store, tuple(persons))}
+    archive = {ev.id: ev for ev in for_people(store, here.keys)}
     for ev in sorted({**state.events, **archive}.values(), key=lambda ev: ev.id):
         if not ev.ongoing or ev.ended_at or not ev.text_ref or ev.when > frame.now:
             continue
-        whom = next((k for k in (resolve(a) for a in ev.about) if k in persons), None)
-        if whom is None:
-            continue
-        tellers = {resolve(t) for t in ev.told_by}
-        anodyne = ev.sensitivity <= Sensitivity.ANODYNE and not ev.secret
-        if not (anodyne or (tellers <= persons and not conv.room)):
-            continue
-        live.append((ev, whom))
+        whom = here.whom(ev.about)
+        if whom is not None and here.admits(ev):
+            live.append((ev, whom))
     if not live:
         return []
     texts = store.content([ev.text_ref for ev, _ in live])
@@ -356,19 +442,14 @@ def _moments(frame: Frame, store: Any, state: MemoryState, conv: Conversation,
     entretien est reporté à lundi » notait un second entretien à côté du premier, et l'ancien, resté non secret,
     trahissait ce que le nouveau gardait (sonde réelle du 2026-10-09). Les mêmes règles que les situations :
     jamais ce qu'un autre a confié au-delà de l'anodin, et dans un salon l'anodin seulement."""
-    resolve, _ = identity_c.resolvers(frame.get)
-    persons = set(conv.persons)
-    archive = {ev.id: ev for ev in for_people(store, tuple(persons))}
+    here = _Here.of(frame, conv)
+    archive = {ev.id: ev for ev in for_people(store, here.keys)}
     live: dict[int, tuple[c.LifeEvent, str]] = {}
     for ev in sorted({**state.events, **archive}.values(), key=lambda ev: ev.id):
         if ev.ongoing or ev.yearly or not ev.text_ref or over(ev) < frame.now or ev.outcome:
             continue  # passé : il est parmi les moments à constater (ADR 0086)
-        whom = next((k for k in (resolve(a) for a in ev.about) if k in persons), None)
-        if whom is None:
-            continue
-        tellers = {resolve(t) for t in ev.told_by}
-        anodyne = ev.sensitivity <= Sensitivity.ANODYNE and not ev.secret
-        if anodyne or (tellers <= persons and not conv.room):
+        whom = here.whom(ev.about)
+        if whom is not None and here.admits(ev):
             live[ev.id] = (ev, whom)
     if not live:
         return [], {}
@@ -388,9 +469,8 @@ def _ended_situations(frame: Frame, store: Any, state: MemoryState, conv: Conver
     du chat de Carol, elle n'a noté qu'un souvenir, et Mika ne suivait plus rien (sonde réelle du 2026-10-09).
     Les mêmes règles que les situations en cours : jamais ce qu'un autre a confié au-delà de l'anodin, et dans
     un salon l'anodin seulement."""
-    resolve, _ = identity_c.resolvers(frame.get)
-    persons = set(conv.persons)
-    archive = {ev.id: ev for ev in for_people(store, tuple(persons))}
+    here = _Here.of(frame, conv)
+    archive = {ev.id: ev for ev in for_people(store, here.keys)}
     latest: dict[int, c.LifeEvent] = {}
     for ev in sorted({**state.events, **archive}.values(), key=lambda ev: ev.id):
         latest[ev.thread or ev.id] = ev  # d'un fil, la dernière fois seulement
@@ -398,12 +478,8 @@ def _ended_situations(frame: Frame, store: Any, state: MemoryState, conv: Conver
     for ev in latest.values():
         if not (ev.ongoing and ev.ended_at and ev.text_ref) or frame.now - ev.ended_at > p.recurrence_days * DAY:
             continue
-        whom = next((k for k in (resolve(a) for a in ev.about) if k in persons), None)
-        if whom is None:
-            continue
-        tellers = {resolve(t) for t in ev.told_by}
-        anodyne = ev.sensitivity <= Sensitivity.ANODYNE and not ev.secret
-        if anodyne or (tellers <= persons and not conv.room):
+        whom = here.whom(ev.about)
+        if whom is not None and here.admits(ev):
             live[ev.id] = (ev, whom)
     if not live:
         return [], {}
@@ -422,20 +498,15 @@ def _passed(frame: Frame, store: Any, state: MemoryState, conv: Conversation, p:
     pas comment ils ont tourné (numéro, qui, « le jour : texte ») : si la personne le dit, la relecture le constate
     (ADR 0086). Les mêmes règles que les moments à venir : jamais ce qu'un autre a confié au-delà de l'anodin, et
     dans un salon l'anodin seulement."""
-    resolve, _ = identity_c.resolvers(frame.get)
-    persons = set(conv.persons)
-    archive = {ev.id: ev for ev in for_people(store, tuple(persons))}
+    here = _Here.of(frame, conv)
+    archive = {ev.id: ev for ev in for_people(store, here.keys)}
     since = frame.now - round(p.resolve_days * DAY)
     live: dict[int, tuple[c.LifeEvent, str]] = {}
     for ev in sorted({**state.events, **archive}.values(), key=lambda ev: ev.id):
         if ev.ongoing or ev.yearly or ev.outcome or not ev.text_ref or not since <= over(ev) < frame.now:
             continue
-        whom = next((k for k in (resolve(a) for a in ev.about) if k in persons), None)
-        if whom is None:
-            continue
-        tellers = {resolve(t) for t in ev.told_by}
-        anodyne = ev.sensitivity <= Sensitivity.ANODYNE and not ev.secret
-        if anodyne or (tellers <= persons and not conv.room):
+        whom = here.whom(ev.about)
+        if whom is not None and here.admits(ev):
             live[ev.id] = (ev, whom)
     if not live:
         return [], {}
@@ -463,26 +534,24 @@ def _forecasts(frame: Frame, store: Any, conv: Conversation, p: MemoryParams,
     passée depuis moins de ``resolve_days`` et qu'on n'a pas encore constatées : montrées avec les moments passés,
     pour que la relecture dise si elles se sont réalisées (ADR 0099). Les mêmes règles de discrétion que les
     moments : dans un salon, l'anodin seulement ; jamais ce qu'un autre a confié au-delà."""
-    resolve, _ = identity_c.resolvers(frame.get)
-    persons = set(conv.persons)
+    here = _Here.of(frame, conv)
     since = frame.now - round(p.resolve_days * DAY)
     t = tb.items()
     ends = func.coalesce(t.c.until, t.c.due)
     rows = store.query_mind(
-        select(t.c.id, t.c.text, t.c.about, t.c.holder, t.c.told_by, t.c.likelihood, t.c.importance, t.c.due,
+        select(t.c.id, t.c.text, t.c.about, t.c.holder, t.c.told_by, t.c.heard_by, t.c.likelihood, t.c.importance, t.c.due,
                t.c.until, t.c.sensitivity, t.c.secret, t.c.felt, t.c.empathy)
         .where(t.c.kind == c.BELIEF, t.c.knowledge_kind == "prediction", t.c.status == c.ACTIVE_STATUS,
                t.c.due.is_not(None), ends < frame.now, ends >= since).order_by(t.c.id))
     shown: list[tuple[int, str, str]] = []
     found: dict[int, Forecast] = {}
-    for (item, text, about, holder, told_by, likely, importance, due, until, sens, secret, felt,
+    for (item, text, about, holder, told_by, heard_by, likely, importance, due, until, sens, secret, felt,
          empathy) in rows:
-        concerned = {resolve(k) for k in (*keys_of(about), *([holder] if holder else []))}
-        whom = next((k for k in sorted(concerned) if k in persons), None)
-        if whom is None or not text:
-            continue
-        tellers = {resolve(t) for t in keys_of(told_by)}
-        if not (int(sens) <= Sensitivity.ANODYNE and not secret) and (conv.room or not tellers <= persons):
+        concerned = {here.resolve(k) for k in (*keys_of(about), *([holder] if holder else []))}
+        whom = here.whom(sorted(concerned))
+        if whom is None or not text or not may_show(
+                conv, anodyne=int(sens) <= Sensitivity.ANODYNE and not secret,
+                tellers={here.key(k) for k in keys_of(told_by)}, heard={here.key(k) for k in keys_of(heard_by)}):
             continue
         found[int(item)] = Forecast(int(item), keys_of(about), holder or "", likely, float(importance or 0.5),
                                     tuple(concerned), _facets_of(empathy) or _facets_of(felt))

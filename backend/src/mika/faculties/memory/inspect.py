@@ -568,16 +568,20 @@ def _nights(ctx: InspectContext) -> Table:
     rows: list[Row] = []
     found, pager = _history(ctx, c.NIGHT_SORTED, NIGHTS_CURSOR)
     for e in found:
-        merges = e.data.merges
+        # les croyances que le tri a réunies (les mêmes mots ; ``mute`` : jugées par la relecture, qui les montre) et,
+        # dans un journal d'avant l'ADR 0386, les souvenirs fondus
+        united = [pair for j in ctx.events([c.JOINED], NIGHT_LINKS, where=("night", e.data.night)) if not j.data.mute
+                  for pair in j.data.pairs]
+        pairs = [*e.data.merges, *united]
         # au-delà de six, la cellule s'abrège : le détail de la ligne les donne toutes
-        every = (Table((Column("fondu"), Column("gardé")),
+        every = (Table((Column("réuni"), Column("gardé")),
                        tuple((Ref("event", str(drop), f"n° {drop}"), Ref("event", str(keep), f"n° {keep}"))
-                             for keep, drop in merges), title=f"Les {len(merges)} fusions de cette nuit"),) \
-            if len(merges) > 6 else ()
-        rows.append(Row((e.data.night, len(merges), ", ".join(f"n° {drop} → n° {keep}" for keep, drop in merges[:6])
-                         + (" …" if len(merges) > 6 else "") or "—", When(e.at)),
+                             for keep, drop in pairs), title=f"Les {len(pairs)} doublons de cette nuit"),) \
+            if len(pairs) > 6 else ()
+        rows.append(Row((e.data.night, len(pairs), ", ".join(f"n° {drop} → n° {keep}" for keep, drop in pairs[:6])
+                         + (" …" if len(pairs) > 6 else "") or "—", When(e.at)),
                         href=Ref("event", str(e.seq), f"n° {e.seq}"), detail=every))
-    return Table((Column("nuit", "fit"), Column("fusions", "num"), Column("fondu → gardé"), Column("quand", "fit")),
+    return Table((Column("nuit", "fit"), Column("doublons", "num"), Column("réuni → gardé"), Column("quand", "fit")),
                  tuple(rows), title="Les tris de la nuit", empty="pas encore de nuit triée", pager=pager)
 
 
@@ -622,7 +626,7 @@ def _rereads(ctx: InspectContext) -> Table:
 
 @MEMORY.inspect("consolidation", title="Consolidation", section="memoire", order=50,
                 description="La relecture : ce qui a été relu, ce qui attend, ce qui a échoué ; les nuits "
-                            "où les souvenirs presque identiques se fondent ; et ses lectures relues la nuit, avec "
+                            "où les croyances notées deux fois se réunissent ; et ses lectures relues la nuit, avec "
                             "les croyances qu'elle y réunit ou confronte.")
 def _consolidation(s: MemoryState, frame: Frame, ctx: InspectContext) -> list[Block]:
     volumes = _volumes(ctx)

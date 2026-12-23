@@ -4,11 +4,11 @@
   souvenir (« Après y avoir repensé cette nuit-là : … ») — une fois. Ce qu'on lui
   a demandé de taire, ou ce qui laisse deviner un secret qu'elle garde déjà,
   reste un secret : la nuit ne le blanchit pas.
-- **Trier** : après trois heures de sommeil, une fois par nuit, un souvenir du
-  jour presque identique à un souvenir plus ancien **des mêmes personnes,
-  confié et entendu par les mêmes**, s'y fond (sans modèle) : un seul
-  souvenir, qui garde la plus haute des deux importances et des deux
-  sensibilités (la projection).
+- **Trier** : après trois heures de sommeil, une fois par nuit, sans modèle
+  (``memory.night_sorted`` ; la relecture de ses lectures l'attend). Un souvenir
+  ne se fond plus dans un autre (ADR 0386) : redit, il l'est en d'autres mots,
+  et la seule règle sûre — les mêmes mots — n'a jamais servi en vingt-cinq
+  nuits. Ce qu'elle a déjà retenu se voit à la relecture (``shown``).
 - **Joindre** : au même passage que le tri, les croyances notées deux fois
   parce que deux personnes les ont dites (d'avant les témoignages, ADR 0080)
   — les mêmes mots, sur les mêmes personnes, de même nature (un avis ou une
@@ -22,8 +22,6 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from collections.abc import Sequence
-from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -40,7 +38,7 @@ from mika.faculties.memory.params import params
 from mika.faculties.memory.salience import Item
 from mika.faculties.memory.secrets import kept_secrets
 from mika.faculties.memory.tables import ITEM_COLUMNS, items, keys_json, keys_of
-from mika.kernel.clock import instant, local_date_of_night
+from mika.kernel.clock import local_date_of_night
 from mika.kernel.events import Content
 from mika.kernel.faculty import CatchUp
 from mika.kernel.frame import Frame
@@ -214,44 +212,12 @@ class Sort:
         if night is None:
             return
         p = params(frame.env.params_of("memory", frame.root))
-        store, vectors = ctx.ports.get("store"), ctx.ports.get("vectors")
-        merges: list[tuple[int, int]] = []
-        if store is not None and vectors is not None:
-            merges = await self._merges(store, vectors, frame, night, p)
-        drafts = [c.NIGHT_SORTED.draft(night=night, merges=tuple(merges), dedupe_key=f"tri:{night}")]
+        store = ctx.ports.get("store")
+        drafts = [c.NIGHT_SORTED.draft(night=night, dedupe_key=f"tri:{night}")]
         pairs = joinable_pairs(store, p) if store is not None else ()
         if pairs:
             drafts.append(c.JOINED.draft(night=night, pairs=pairs, dedupe_key=f"jointure:{night}"))
         await ctx.emit(*drafts)
-
-    async def _merges(self, store: Any, vectors: Any, frame: Frame, night: str, p: Any) -> list[tuple[int, int]]:
-        tz = frame.env.tz_of(frame.root)
-        day = date.fromisoformat(night)
-        start = instant(datetime.combine(day, time(5), tzinfo=tz))
-        end = instant(datetime.combine(day + timedelta(days=1), time(5), tzinfo=tz))
-        t = items()
-        rows = store.query_mind(select(t.c.id, t.c.text, t.c.about, t.c.told_by, t.c.heard_by)
-                                .where(t.c.kind == c.EPISODE_MEMORY, t.c.status == c.ACTIVE_STATUS, t.c.born_at >= start,
-                                       t.c.born_at < end).order_by(t.c.id.desc()))
-        merged: set[int] = set()
-        out: list[tuple[int, int]] = []
-        for item_id, text, *people in rows:
-            if len(out) >= p.night_max_merges or item_id in merged:
-                continue
-            for hit, sim in await vectors.search(text, 4, kinds={c.EPISODE_MEMORY}, document=True):
-                if hit == item_id or hit in merged or sim < p.night_merge_similarity or hit > item_id:
-                    continue
-                alive = store.query_mind(select(t.c.status, t.c.about, t.c.told_by, t.c.heard_by, t.c.text)
-                                         .where(t.c.id == hit))
-                # la fusion unit les personnes, confidents et témoins : « Bob m'a dit que son père est hospitalisé »
-                # fondu dans la confidence d'Alice la rendrait « ses propres mots » pour Bob, et l'oubli de Bob
-                # l'effacerait — seuls deux souvenirs des mêmes personnes, confiés et entendus par les mêmes, se fondent
-                if (alive and alive[0][0] == c.ACTIVE_STATUS and _same_people(alive[0][1:4], people)
-                        and same_words(text, alive[0][4])):
-                    out.append((hit, item_id))
-                    merged |= {hit, item_id}
-                    break
-        return out
 
 
 def joinable_pairs(store: Any, p: Any) -> tuple[tuple[int, int], ...]:
@@ -292,8 +258,3 @@ def envelope(origin: str | None, told_by: Any) -> str:
     """Ce qu'une croyance doit partager avec une autre pour s'y joindre, au-delà des mots : rien pour ce qu'on lui a
     appris ; pour son avis sur quelqu'un, son origine et ses confidents (ADR 0361)."""
     return f"{origin}:{keys_json(keys_of(told_by))}" if origin in c.OWN else ""
-
-
-def _same_people(a: Sequence[Any], b: Sequence[Any]) -> bool:
-    """Mêmes personnes concernées, mêmes confidents, mêmes témoins (``about``, ``told_by``, ``heard_by``)."""
-    return all(frozenset(keys_of(x)) == frozenset(keys_of(y)) for x, y in zip(a, b, strict=True))
