@@ -92,7 +92,8 @@ registre des sessions : `docs/moteur/bastion.md`. Les clés SSH sont des entrée
   `status_label`, `ok`, `why`, `session` — 0 si tu ne la relis pas —, `exit_status`).
 - **Les sessions** (`?ouvertes=1`, `offset`, `limit` ≤ 200 → `items`, `more`) — `GET sessions` : les tiennes, celles
   que Mika a ouvertes pour toi et toutes celles de tes machines — : `id`, `machine` (`id`, `name`, `key`), `who`, `for` (pour
-  qui Mika l'a ouverte), `account`, `user`, `route`, `origin` (`terminal`, `chat`, `pro`, `procedure`, `rebond`),
+  qui Mika l'a ouverte), `account`, `user`, `route`, `origin` (`terminal`, `chat`, `pro`, `procedure`, `rebond`,
+  `agent:<nom>` : un agent à qui ses outils sont prêtés, ADR 0394), `origin_label`,
   `via_session`, `started`, `ended`, `open`, `held` (un terminal la tient), `mika_cut`, `exits`, `screen`,
   `closed_by`, `reason`. **`sessions/<s>`** ajoute `commands` (masquées, leur sortie entière) et `can_close`.
 - **`…/ecran`** (`offset`, `limit` : des événements) → `header` (`width`, `height`, `timestamp`, `title`), `events`

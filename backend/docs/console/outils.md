@@ -60,7 +60,8 @@ Apps forgées, les Coffres et les Serveurs (leur fiche à part : `docs/console/o
   ou l'y fermer (ADR 0126), choisir ce qu'elle montre (pages, vues, fiches, « pourquoi », la file À valider avec l'avis
   du juge des rapprochements, ADR 0304). `POST /admin/outils/exposer`.
 - Ses outils prêtés : des points `/mcp/pret/<nom>` à déclarer (`?nouveau`), régler (`?pret=<nom>` : lecture seule ou
-  non, ses outils), renouveler, retirer. Replié en bas, le relais MCP du moteur Claude Code.
+  non, ses outils), renouveler, retirer. La ligne `claude mcp add-json` règle aussi le délai de l'agent : un acte sur
+  accord attend la carte (ADR 0394). Le point ne sert que cette machine : d'une autre, par un tunnel SSH. Replié en bas, le relais MCP du moteur Claude Code.
 
 ## Apps forgées (`/admin/apps`)
 

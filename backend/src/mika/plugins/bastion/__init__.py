@@ -125,13 +125,15 @@ class Request:
 @dataclass(frozen=True, slots=True)
 class Grant:
     """« Accorder 30 min » : la machine, son propriétaire, qui l'a accordée (sa clé), jusqu'à quand, et pour qui elle
-    vaut (``person`` : la personne pour qui elle agissait ; un accord donné à l'une ne vaut pas pour une autre)."""
+    vaut (``person`` : la personne pour qui elle agissait ; un accord donné à l'une ne vaut pas pour une autre ;
+    ``agent`` : l'agent dont c'était la carte, ADR 0394 — ni pour elle, ni pour un autre agent)."""
 
     machine: int
     owner: str
     by: str
     until: int
     person: str = ""
+    agent: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -208,10 +210,11 @@ def machine_key(handle: str, machine: int) -> str:
     return f"{handle}\n{int(machine)}"
 
 
-def granted(s: BastionState, machine: int, person: str, now: int) -> Grant | None:
+def granted(s: BastionState, machine: int, person: str, now: int, agent: str = "") -> Grant | None:
     """L'accord de 30 min qui vaut encore sur cette machine pour ce qu'elle y fait pour cette personne (sa clé), s'il
-    y en a un."""
-    alive = [g for g in s.grants.values() if g.machine == machine and g.person == person and g.until > now]
+    y en a un ; ``agent`` : pour ce qu'y fait cet agent, par un accord donné sur une de ses cartes (ADR 0394)."""
+    alive = [g for g in s.grants.values()
+             if g.machine == machine and g.person == person and g.agent == agent and g.until > now]
     return max(alive, key=lambda g: g.until) if alive else None
 
 
@@ -279,7 +282,8 @@ def _acted(s: BastionState, e: Any, cx: Any) -> BastionState:
 @BASTION.reducer(bastion_c.GRANTED)
 def _granted(s: BastionState, e: Any, cx: Any) -> BastionState:
     d = e.data
-    return replace(s, grants=_kept(s.grants.set(d.proposal, Grant(d.machine, d.owner, d.by, d.until, d.person)),
+    return replace(s, grants=_kept(s.grants.set(d.proposal, Grant(d.machine, d.owner, d.by, d.until, d.person,
+                                                              d.agent)),
                                    GRANTS_KEPT))
 
 

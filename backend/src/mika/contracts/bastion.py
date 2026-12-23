@@ -1290,7 +1290,8 @@ class Acted(Payload):
 
 class Granted(Payload):
     """« Accorder 30 min » : toute la machine lui est accordée jusqu'à ``until`` par son propriétaire (``by`` : sa
-    clé), pour ce qu'elle y fait pour ``person`` (sa clé : qui le lui a demandé), sauf une commande sensible."""
+    clé), pour ce qu'elle y fait pour ``person`` (sa clé : qui le lui a demandé), sauf une commande sensible.
+    ``agent`` : la carte était celle d'un agent (son point de prêt, ADR 0394) — l'accord ne vaut que pour lui."""
 
     proposal: int
     machine: int
@@ -1298,6 +1299,7 @@ class Granted(Payload):
     by: str
     until: int
     person: str = ""
+    agent: str = ""
 
 
 class Scheduled(Payload):

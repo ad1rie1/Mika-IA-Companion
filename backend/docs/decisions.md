@@ -397,6 +397,7 @@ ligne, et vérifie la numérotation et les renvois.
 - 0123 — Le bloc Outils, redessiné
 - 0125 — Une restauration ne sort pas de son dossier
 - 0126 — La console en MCP s'ouvre au réseau, si on le veut
+- 0394 — Un agent attend la carte dans son appel
 - 0169 — Un mail HTML se lit tel qu'il a été écrit, dans un cadre isolé
 - 0173 — Les réglages du courrier vivent dans le Courrier, en haut à droite
 - 0174 — Le formulaire d'une boîte ne montre que ce qui sert, et suit ce qu'on tape

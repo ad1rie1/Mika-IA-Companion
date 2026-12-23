@@ -27,7 +27,7 @@ from mika.kernel.language import quoted
 from mika.kernel.operate import Preview
 from mika.kernel.text import fold
 from mika.plugins.bastion import BASTION, BUNDLE, OWNER, Request, params_of
-from mika.plugins.bastion.cards import NAME_SHOWN, granted_by, ports_of, request_of
+from mika.plugins.bastion.cards import NAME_SHOWN, agent_lines, asker_words, granted_by, ports_of, request_of
 from mika.plugins.bastion.measures import measure_lines, ports_said, relay_name, what_said, why_words
 from mika.plugins.bastion.rights import offered, relay_here, relay_now
 from mika.plugins.bastion.tools import (
@@ -53,6 +53,7 @@ from mika.ports.bastion import (
     PRO,
     RELAY_AWAY,
     BastionError,
+    agent_origin,
 )
 from mika.ports.preprocess import inert
 from mika.ports.relays import (
@@ -70,6 +71,7 @@ from mika.ports.relays import (
     scan_targets,
 )
 from mika.vocab.episodes import PRO as PRO_MODE
+from mika.vocab.episodes import lent_point, waits_for_card
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
 from mika.vocab.rights import closeness_of, rights_of
@@ -106,6 +108,7 @@ def preview_measure(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Previe
                     what=what_said(dict(args)))]
     if args.get("op") == SCAN:
         lines.append(phrase("bastion.relays.cards.ports", ports=ports_said(dict(args))))
+    lines += agent_lines(args)
     blocked = ""
     if relay is None:
         blocked = phrase("bastion.relays.gone")
@@ -184,19 +187,21 @@ async def _propose_measure(desk: Desk, wanted: str, op: str, hosts: list[str], *
     except BastionError as exc:
         return refused(phrase("bastion.tools.blocked", why=inert(str(exc), 200)))
     approval = level != ALONE
-    pro = frame.episode is not None and frame.episode.attrs.get("mode") == PRO_MODE
+    ep = frame.episode
+    pro = ep is not None and ep.attrs.get("mode") == PRO_MODE
+    agent = lent_point(ep.id if ep is not None else None)  # un agent à qui l'outil est prêté (ADR 0394)
     payload: dict[str, Any] = {
         "relay": relay.id, "owner": relay.owner, "person": desk.person, "target": desk.target, "op": op,
         "hosts": list(targets), "ports": list(listed), "count": int(count) if op == PING else 0,
-        "origin": PRO if pro else CHAT, "request": f"{ctx.episode_id}:{ctx.call_key or ctx.call_id}"}
+        "origin": agent_origin(agent) if agent else PRO if pro else CHAT, "request": f"{ctx.episode_id}:{ctx.call_key or ctx.call_id}"}
     if approval:
         payload |= {"approval": "conversation", rt.DECIDER: desk.target, rt.EXPIRES: frame.now + params_of(frame).ask_us}
     shown = preview_measure(payload, ctx.ports)
     if shown.blocked:
         return refused(phrase("bastion.tools.blocked", why=inert(shown.blocked, 200)))
     payload["_apercu"] = shown.digest
-    title = phrase("bastion.relays.cards.title_ping", relay=name) if op == PING \
-        else phrase("bastion.relays.cards.title_scan", relay=name)
+    title = phrase("bastion.relays.cards.title_ping", relay=name, who=asker_words(agent)) if op == PING \
+        else phrase("bastion.relays.cards.title_scan", relay=name, who=asker_words(agent))
     commit = await ctx.propose(rt.EFFECT_PROPOSED.draft(
         capability=MEASURE, owner=OWNER, args_json=json.dumps(payload, ensure_ascii=False, sort_keys=True),
         summary=Content.of(title[:400], level=int(Sensitivity.PERSONAL)),
@@ -205,11 +210,14 @@ async def _propose_measure(desk: Desk, wanted: str, op: str, hosts: list[str], *
     if not approval:
         done = await ctx.until(lambda f: settled(f, proposal), WAIT_S)
         return came_back(desk, (done or ctx.mind.frame()).state(OWNER).requests.get(proposal), relay)
-    if pro:  # en mode pro, la personne regarde son travail : elle attend la carte (ADR 0165)
+    if waits_for_card(ep):  # la personne regarde le travail : elle attend la carte (ADR 0165, 0394)
         wait = (payload[rt.EXPIRES] - frame.now) / 1_000_000 + rt.EXPIRY_GRACE_S + WAIT_S
         done = await ctx.until(lambda f: settled(f, proposal), wait)
         if done is not None:
             return came_back(desk, done.state(OWNER).requests.get(proposal), relay)
+    if agent:
+        return ToolResult(content=phrase("bastion.relays.agent_asked", relay=name,
+                                         who=phrase("bastion.tools.act.agent_by_you")), proof=True)
     return ToolResult(content=phrase("bastion.relays.asked", relay=name, who=phrase("bastion.tools.act.by_you")),
                       proof=True)
 
@@ -218,7 +226,10 @@ def came_back(desk: Desk, req: Request | None, relay: Relay) -> ToolResult:
     """Ce qu'est devenue une mesure attendue dans la boucle : ce qu'elle a trouvé, ou pourquoi rien."""
     name = inert(relay.name, NAME_SHOWN)
     if req is None or req.status not in rt.FINAL:
-        return ToolResult(content=phrase("bastion.relays.still_running", relay=name), proof=True)
+        ep = desk.frame.episode
+        said = phrase("bastion.relays.agent_running", relay=name) if ep is not None and lent_point(ep.id) \
+            else phrase("bastion.relays.still_running", relay=name)
+        return ToolResult(content=said, proof=True)
     told = (f"{PROVENANCE}{req.proposal}",)
     found = desk.store.measure(req.measure) if req.measure else None
     if req.status == rt.ANSWERED and found is not None:

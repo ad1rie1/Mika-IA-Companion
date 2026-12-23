@@ -69,12 +69,18 @@ object ServersWords {
 
     // ── Les sessions ──
 
+    /** Un agent à qui ses outils sont prêtés (ADR 0394) : `agent:claude-code`. */
+    private const val AGENT = "agent:"
+
     private val ORIGIN_SHORT = mapOf(
         "terminal" to "terminal", "chat" to "chat", "pro" to either("mode pro", "pro mode"), "procedure" to either("procédure", "procedure"), "rebond" to either("rebond sur ta session", "jump through your session"),
     )
 
     /** D'où vient une session, en mots courts. */
-    fun originWords(origin: String): String = ORIGIN_SHORT[origin] ?: origin
+    fun originWords(origin: String): String = when {
+        origin.startsWith(AGENT) -> "agent " + clean(origin.removePrefix(AGENT))
+        else -> ORIGIN_SHORT[origin] ?: origin
+    }
 
     /** Par où elle passe : « par le serveur », « rebond via vps ». */
     fun routeWords(route: RouteInfo?): String {

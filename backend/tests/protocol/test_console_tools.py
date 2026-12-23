@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 from mika.contracts import runtime as rt
 from mika.inspector.mcp import TOOLS as CONSOLE_TOOLS
 from mika.inspector.pages import tools as page
+from mika.inspector.pages.tools import CLIENT_TIMEOUT_MS
 from mika.kernel.text import fold
 from mika.plugins.mcp import specs_of
 from mika.ports.mcp import CLOSED, Access, OfferedTool, ServerStatus
@@ -439,6 +440,10 @@ def test_what_she_exposes_is_set_from_the_console(world):  # noqa: F811
     ConsoleHTML(reveal.text).check()
     secret = re.search(r"mlp_[A-Za-z0-9_\-]+", reveal.text).group()
     assert hashlib.sha256(secret.encode()).hexdigest() == entry["digest"] and secret not in str(read("lent"))
+    line = re.search(r"claude mcp add-json agent '(\{.*?\})'", html_of(reveal)).group(1)
+    entry_of = json.loads(line)  # la fiche entière : sans délai, l'agent raccroche avant la carte (ADR 0394)
+    assert entry_of["url"] == "http://127.0.0.1:8001/mcp/pret/agent" and entry_of["timeout"] == CLIENT_TIMEOUT_MS
+    assert entry_of["headers"] == {"Authorization": f"Bearer {secret}"}
     assert "/mcp/pret/agent" in html_of(reveal) and 'name="outil" value="memory_search" checked' in reveal.text
     again = _expose(client, "pret_declarer", nom="agent", ecrit="non")
     assert "un point s'appelle déjà « agent »" in html_of(client.get(again.headers["location"]))

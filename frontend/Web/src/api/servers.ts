@@ -16,7 +16,8 @@ export type ServerLevel = "invisible" | "connait" | "accord" | "seule";
 export type ServerShareLevel = "connecter" | "administrer";
 export type ServerAccess = "proprietaire" | ServerShareLevel;
 export type HostKeyState = "a_confirmer" | "confirmee" | "changee" | "remplacee";
-export type SessionOrigin = "terminal" | "chat" | "pro" | "procedure" | "rebond";
+/** `agent:<point>` : un agent à qui ses outils sont prêtés (ADR 0394). */
+export type SessionOrigin = "terminal" | "chat" | "pro" | "procedure" | "rebond" | "agent" | `agent:${string}`;
 export type ProcedureState = "proposee" | "validee";
 
 /** Qui : une personne (`key`, `name`), elle, ou une personne oubliée. */

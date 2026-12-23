@@ -145,8 +145,9 @@ const ORIGIN_SHORT: Record<string, string> = {
   terminal: tr("terminal web"), chat: "chat", pro: tr("mode pro"), procedure: tr("procédure"), rebond: tr("rebond sur ta session"),
 };
 
-/** D'où vient une session, en mots courts (« terminal web », « procédure »). */
+/** D'où vient une session, en mots courts (« terminal web », « procédure », « agent claude-code »). */
 export function originWords(origin: SessionOrigin | string): string {
+  if (origin.startsWith("agent:")) return tr`agent ${origin.slice("agent:".length)}`;
   return ORIGIN_SHORT[origin] ?? origin;
 }
 

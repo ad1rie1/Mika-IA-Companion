@@ -53,6 +53,11 @@ class ServersRulesTest {
 
     // ── Combien, quand ──
 
+    @Test fun `d'où vient une session - un agent à qui ses outils sont prêtés se nomme`() {
+        assertEquals("agent claude-code", ServersWords.originWords("agent:claude-code"))
+        assertEquals("chat", ServersWords.originWords("chat"))
+    }
+
     @Test fun `les durées, les poids, les jours`() {
         assertEquals("42 s", ServersWords.durationWords(42_000))
         assertEquals("18 min", ServersWords.durationWords(18 * 60_000L))

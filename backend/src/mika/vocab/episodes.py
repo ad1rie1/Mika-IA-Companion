@@ -125,6 +125,29 @@ def pro_strand(frame: Any) -> tuple[str, str] | None:
     return ep.target, str(strand)
 
 
+#: L'appel d'un outil prêté à un agent (ADR 0122) : une séance sans modèle, nommée d'après son point de prêt
+#: (``pret:claude-code:3f2a…``) ; tout ce qu'elle demande en porte le nom (``<séance>:<outil>:1``).
+LENT_PREFIX = "pret:"
+
+
+def lent_episode(point: str, token: str) -> str:
+    return f"{LENT_PREFIX}{point}:{token}"
+
+
+def lent_point(episode: str | None) -> str:
+    """Le point de prêt d'où vient un appel — son épisode, ou la demande qu'il a faite — ; vide : pas un agent."""
+    if not episode or not episode.startswith(LENT_PREFIX):
+        return ""
+    point, _, rest = episode[len(LENT_PREFIX):].partition(":")
+    return point if rest else ""
+
+
+def waits_for_card(episode: Any) -> bool:
+    """Un outil attend-il ici la décision d'une carte avant de rendre la main ? En mode pro, la personne regarde le
+    travail (ADR 0165) ; prêté, l'agent n'a que cet appel pour recevoir ce que l'acte donne (ADR 0394)."""
+    return episode is not None and (episode.attrs.get("mode") == PRO or bool(lent_point(episode.id)))
+
+
 def is_work_target(target: str | None) -> bool:
     """Un but, un projet ou une tâche : une cible qui n'est pas quelqu'un."""
     return goal_of(target) is not None or project_of(target) is not None or task_of(target) is not None

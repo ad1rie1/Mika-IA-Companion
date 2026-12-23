@@ -9,6 +9,10 @@ servi. Chaque appel est une petite séance à lui (``pret:<nom>:…``), sans mod
 dans la boucle d'outils (``checked_args``), ses écritures portent cette corrélation. En lecture seule, rien ne
 s'écrit dans sa vie (``ReadingContext``) : un outil qui voudrait écrire est refusé.
 
+Un acte sur accord attend la carte dans l'appel (ADR 0394, ``vocab.episodes.waits_for_card``), au plus
+``ANSWER_WITHIN_S`` : au-delà, l'outil rend la main en disant où en est la demande. L'agent doit patienter autant :
+la ligne que donne la console le lui règle (``inspector/pages/tools.py::CLIENT_TIMEOUT_MS``).
+
 La porte : la boucle locale seulement, un jeton par point (seule son empreinte est gardée), au plus ``PER_MINUTE``
 appels par minute. Un point sans jeton n'existe pas (404) ; un mauvais jeton, 401 : la boucle locale n'a personne à
 qui cacher un nom (``adapters/web/gate.py``, ADR 0213).
@@ -16,6 +20,7 @@ qui cacher un nom (``adapters/web/gate.py``, ADR 0213).
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
@@ -30,8 +35,8 @@ from mika.kernel.frame import CLOSED, Audience, EpisodeRef, Frame
 from mika.runtime.bootstrap import Kernel
 from mika.runtime.boundary import Failed, acall, call
 from mika.runtime.tool_offer import declare, gate_of, lendable, offer
-from mika.runtime.tools import ReadingContext, ReadOnly, ToolContext, checked_args
-from mika.vocab.episodes import Kind
+from mika.runtime.tools import UNTIL_MARGIN_S, ReadingContext, ReadOnly, ToolContext, checked_args
+from mika.vocab.episodes import Kind, lent_episode
 from mika.vocab.phrasebook import phrase
 
 PREFIX = "/mcp/pret"
@@ -39,6 +44,9 @@ PREFIX = "/mcp/pret"
 PER_MINUTE = 60
 #: les derniers appels d'un point, gardés pour la console (en mémoire : un redémarrage les oublie)
 RECENT = 30
+#: ce qu'un appel attend au plus une décision ou une commande, en secondes : sous les cinq minutes au bout desquelles
+#: Claude Code abandonne un appel en HTTP qui ne dit rien
+ANSWER_WITHIN_S = 270.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,12 +140,13 @@ class Lending:
             return Outcome(str(ReadOnly(phrase("runtime.tools.refused.read_only"))), is_error=True)
         mind = self.kernel.mind
         handle = str(entry.get("by") or "")
-        eid = f"pret:{point}:{secrets.token_hex(6)}"
+        eid = lent_episode(point, secrets.token_hex(6))
         frame = Frame(mind.root, mind.clock.now(), mind.registry, self.audience(handle),
                       EpisodeRef(eid, Kind.REPLY, handle))
         kind = ToolContext if entry.get("writes") else ReadingContext
         ctx = kind(mind, spec, eid, eid, frame, guard=None, ports=self.kernel.runner.ports, dedupe_scope=eid,
-                   call_key=f"{name}:1")
+                   call_key=f"{name}:1",
+                   deadline_at=asyncio.get_running_loop().time() + ANSWER_WITHIN_S + UNTIL_MARGIN_S)
         out = await acall(spec.handler, args, ctx, label=f"outil prêté {name} ({point})")
         if isinstance(out, Failed):
             self._note(point, name, False)

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 
+from mika.app.domains.tools.lending import Lending
 from mika.app.mindport import KernelPort
 from mika.contracts import mcp as c
 from mika.kernel.clock import MINUTE, US
@@ -89,6 +90,29 @@ def test_in_pro_mode_a_refusal_is_known_before_she_writes(tmp_path):
     assert seen["waiting"] is True and seen["calls"] == []
     assert "refusée" in calls[1].messages[-1].content and SECRET_ANSWER not in calls[1].messages[-1].content
     assert [d.text for d in said_to_him] == ["C'est fait."] and seen["untold"] is False
+
+
+def test_lent_to_an_agent_the_call_waits_for_the_card_too(tmp_path):
+    """Un service prêté à un agent (ADR 0394) : l'agent n'a que cet appel pour lire ce que le service a rendu."""
+    port = AnsweringPort(ruled("carte", fingerprint="f1"))
+    kernel, clock, _, _ = build(tmp_path, respond, ports={"mcp": port}, arbitration=ArbitrationPolicy())
+    entry = {"by": "user_1", "tools": [NAME], "writes": True}
+    lending = Lending(kernel, lambda: {"agent": entry})
+
+    async def main():
+        await boot(kernel)
+        try:
+            await connect(kernel, "user_1", "Adrien", operator=True)
+            asking = asyncio.ensure_future(lending.call("agent", entry, NAME, {"ville": "Lyon"}))
+            await asyncio.sleep(30)
+            waiting = not asking.done() and not port.calls
+            await _accept(kernel, next(iter(pending(kernel))))
+            return waiting, await asking
+        finally:
+            await kernel.stop()
+
+    waiting, out = run_virtual(clock, main)
+    assert waiting and port.calls and not out.is_error and SECRET_ANSWER in out.text
 
 
 def test_in_the_ordinary_conversation_the_tool_hands_back_at_once(tmp_path):

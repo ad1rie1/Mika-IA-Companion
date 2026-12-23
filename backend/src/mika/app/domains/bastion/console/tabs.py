@@ -56,6 +56,7 @@ from mika.plugins.bastion.inspect import (
     waiting_requests,
 )
 from mika.ports.bastion import (
+    AGENT,
     ASK,
     CHANGED,
     CONFIRMED,
@@ -71,13 +72,14 @@ from mika.ports.bastion import (
     Command,
     Machine,
     Session,
+    agent_of,
     person_key,
 )
 
 STYLES = ("handmade/person.css", "handmade/serveurs.css")
 SHARE_SAID = dict(SHARES)
 ORIGIN_SAID = {"terminal": "terminal web", "chat": "chat", "pro": "mode pro", "procedure": "procédure",
-               ON_SESSION: "sur une session ouverte"}
+               ON_SESSION: "sur une session ouverte", AGENT: "agent à qui ses outils sont prêtés"}
 #: la clé de Mika dans l'adresse (``?qui=mika``)
 HER_WORD = "mika"
 
@@ -132,7 +134,8 @@ def chips(r: Read, picked: str, base: Mapping[str, str], counts: Mapping[str, in
 
 def origin_of(r: Read, s: Session) -> tuple[str, str]:
     """D'où vient une session, et un mot de plus : sur la session de qui, pour qui, quelle procédure."""
-    said = ORIGIN_SAID.get(s.origin, s.origin)
+    agent = agent_of(s.origin)
+    said = f"agent « {agent} »" if agent else ORIGIN_SAID.get(s.origin, s.origin)
     if s.origin == ON_SESSION and s.via_session:
         parent = r.store.session(s.via_session)
         return ("sur la session " + (f"de {r.short(parent.who)}" if parent and parent.who != r.me else "à toi")

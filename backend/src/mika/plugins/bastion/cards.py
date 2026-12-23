@@ -71,7 +71,6 @@ from mika.ports.bastion import (
     LEVEL_RANK,
     NO_ACCOUNT,
     NOT_ALLOWED,
-    ORIGIN_WORDS,
     REFUSALS,
     VALIDATED,
     BastionError,
@@ -79,9 +78,11 @@ from mika.ports.bastion import (
     Order,
     ProcedureChange,
     ProcedureDraft,
+    origin_kind,
     person_key,
 )
 from mika.ports.preprocess import inert
+from mika.vocab.episodes import lent_point
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
 from mika.vocab.rights import closeness_of, rights_of
@@ -152,19 +153,25 @@ def _expired(args: Mapping[str, Any], frame: Any) -> bool:
     return bool(expires) and frame is not None and frame.now > expires
 
 
-def title_of(op: str, machine: str, *, sensitive: bool = False) -> str:
-    """Le titre de sa carte : ce qu'elle veut faire, et où."""
+def asker_words(agent: str) -> str:
+    """Qui demande, au début du titre d'une carte : elle, ou l'agent (son point de prêt) à qui ses outils sont prêtés
+    (ADR 0394)."""
+    return phrase("bastion.cards.who_agent", agent=inert(agent, NAME_SHOWN)) if agent else phrase("bastion.cards.who_her")
+
+
+def title_of(op: str, machine: str, *, sensitive: bool = False, agent: str = "") -> str:
+    """Le titre de sa carte : ce qu'elle veut faire (ou l'agent qui se sert de ses outils), et où."""
     if op == OP_TYPE and sensitive:
         return phrase("bastion.cards.title_type_sensitive", machine=machine)
     if op == OP_TYPE:
         return phrase("bastion.cards.title_type", machine=machine)
     if op == OP_READ:
-        return phrase("bastion.cards.title_read", machine=machine)
+        return phrase("bastion.cards.title_read", machine=machine, who=asker_words(agent))
     if op == OP_WRITE:
-        return phrase("bastion.cards.title_write", machine=machine)
+        return phrase("bastion.cards.title_write", machine=machine, who=asker_words(agent))
     if op == OP_PROCEDURE:
-        return phrase("bastion.cards.title_procedure", machine=machine)
-    return phrase("bastion.cards.title_run", machine=machine)
+        return phrase("bastion.cards.title_procedure", machine=machine, who=asker_words(agent))
+    return phrase("bastion.cards.title_run", machine=machine, who=asker_words(agent))
 
 
 def what_lines(store: Any, machine: Machine | None, args: Mapping[str, Any]) -> list[str]:
@@ -264,11 +271,18 @@ def blocked_of(store: Any, machine: Machine | None, args: Mapping[str, Any], fra
     return ""
 
 
+def agent_lines(args: Mapping[str, Any]) -> list[str]:
+    """Ce qu'une carte dit de plus quand un agent la demande : lequel, et que ce que l'acte donne lui revient."""
+    agent = lent_point(str(args.get("request") or ""))
+    return [phrase("bastion.cards.by_agent", agent=inert(agent, NAME_SHOWN))] if agent else []
+
+
 def preview_act(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Preview:
     """Exactement ce qui partirait — où, avec quel compte, quoi —, ce que la carte décide, et ce qui l'empêcherait."""
     store, _hands, frame = ports_of(ports)
     machine = machine_of(store, args)
     lines = what_lines(store, machine, args)
+    lines += agent_lines(args)
     sensitive = [str(x) for x in (args.get("sensitive") or ())]
     capability = SENSITIVE if sensitive else RUN
     if sensitive:
@@ -299,7 +313,8 @@ def granted_by(s: BastionState, frame: Any, args: Mapping[str, Any], req: Reques
     if args.get("daily"):
         return DAILY_GRANT, str(args.get("validated_by") or "")
     if args.get("granted"):
-        grant = granted(s, rt.arg_int(args, "machine"), str(args.get("person") or ""), frame.now)
+        grant = granted(s, rt.arg_int(args, "machine"), str(args.get("person") or ""), frame.now,
+                        lent_point(str(args.get("request") or "")))
         return (GRANT_CHOICE, grant.by) if grant is not None else ("", "")
     return "", ""
 
@@ -310,7 +325,7 @@ def order_of(args: Mapping[str, Any], approved: bool, by: str, timeout_s: float,
     ``proposal`` : la demande ; ``recheck`` : ce qui se relit juste avant d'écrire dans un shell (``OP_TYPE``)."""
     origin = str(args.get("origin") or CHAT)
     return Order(machine=rt.arg_int(args, "machine"), op=str(args.get("op") or OP_RUN),
-                 account=rt.arg_int(args, "account"), origin=origin if origin in ORIGIN_WORDS else CHAT,
+                 account=rt.arg_int(args, "account"), origin=origin if origin_kind(origin) else CHAT,
                  person=str(args.get("person") or ""), command=str(args.get("command") or ""),
                  stdin=str(args.get("stdin") or ""), path=str(args.get("path") or ""),
                  content=str(args.get("content") or ""), procedure=rt.arg_int(args, "procedure"),
@@ -540,6 +555,6 @@ class Expire:
 
 
 __all__ = ["CAPABILITIES", "CARD_GRANT", "DAILY_GRANT", "EXPIRED_CARD", "NAME_SHOWN", "PROCEDURE_CHANGED",
-           "REFUSAL_KEYS", "Expire", "act", "blocked_of", "granted_by", "machine_of", "name_of", "order_of",
+           "REFUSAL_KEYS", "Expire", "act", "agent_lines", "asker_words", "blocked_of", "granted_by", "machine_of", "name_of", "order_of",
            "ports_of", "preview_act", "preview_propose", "propose", "request_of", "result_text", "run",
            "run_sensitive", "still_allowed", "title_of", "typed_row", "typed_text", "what_lines"]

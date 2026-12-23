@@ -27,7 +27,6 @@ from mika.ports.bastion import (
     HER,
     HOST_KEY_WORDS,
     LEVEL_WORDS,
-    ORIGIN_WORDS,
     PENDING,
     SHARES,
     Account,
@@ -39,6 +38,7 @@ from mika.ports.bastion import (
     SensitiveRule,
     Session,
     jump_of,
+    origin_words,
     system_of,
 )
 from mika.ports.relays import relay_of
@@ -194,7 +194,7 @@ def session_json(call: Call, s: Session, names: dict[int, str], *, held: Any = N
     return {"id": s.id, "machine": machine, "who": who_json(call, s.who),
             "for": who_json(call, s.person) if s.person else None, "account": s.account, "user": s.user,
             "route": route_json(call, s.route, names), "origin": s.origin,
-            "origin_label": ORIGIN_WORDS.get(s.origin, s.origin), "via_session": s.via_session,
+            "origin_label": origin_words(s.origin), "via_session": s.via_session,
             "started": millis(s.started), "ended": millis(s.ended), "open": not s.ended,
             "held": held is not None, "mika_cut": bool(held is not None and held.cut),
             "exits": list(s.exits), "screen": bool(s.recording), "commands": commands,

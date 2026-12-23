@@ -64,7 +64,7 @@ from mika.plugins.forge import (
 )
 from mika.ports.preprocess import cite, inert
 from mika.vocab.access import KEEP_FLOORS, KEEP_LEVELS, KEEP_WORDS
-from mika.vocab.episodes import CONVERSATIONAL, PRO, Kind, is_work_target
+from mika.vocab.episodes import CONVERSATIONAL, Kind, is_work_target, waits_for_card
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
 
@@ -104,8 +104,9 @@ async def ask(ctx: Any, app: App, name: str, tool: str, function: str, values: M
         summary=Content.of(phrase("forge.calls.summary", tool=inert(tool, 80), app=inert(app.title, 60),
                                   args=shown)[:400], level=int(Sensitivity.PERSONAL)),
         approval=True, context=f"forge:{name}", about=(target,) if target else ()))
-    # en mode pro, la personne regarde son travail : elle attend sa décision avant de continuer (ADR 0165)
-    if in_chat and ep is not None and ep.attrs.get("mode") == PRO:
+    # en mode pro, la personne regarde son travail : elle attend sa décision avant de continuer (ADR 0165) ; un agent
+    # à qui l'outil est prêté aussi (ADR 0394)
+    if in_chat and waits_for_card(ep):
         proposal = commit.seqs[-1]
         decided = await ctx.until(lambda frame: _settled(frame, proposal),
                                   (payload[rt.EXPIRES] - ctx.frame.now) / US + EXPIRY_GRACE_S)

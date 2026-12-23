@@ -11,7 +11,7 @@ faut, sans jamais voir un secret. Le socle (la base, le client SSH, le masque, l
 | Contrat | `contracts/bastion.py` (`BastionRule`, `RIGHTS_SORT`, les capacités `bastion.run`, `bastion.sensitive`, `bastion.propose`, `bastion.measure`, `GRANT_CHOICE`, `OP_TYPE`, `decider_key`, les événements `bastion.acted`, `bastion.granted`, `bastion.scheduled`, `bastion.strand_bound`, `DONE_REASON`) |
 | Ports | `ports/bastion.py` (`BastionPort`, `BastionHands`, `Order`, `Outcome`, `OpenSessions`, `Screen`, `Typed`) |
 | Domaine | `app/domains/bastion/` (`hands.py` : ses mains ; `sessions.py` : le registre des sessions ouvertes ; `port.py` : qui décide, « Accorder 30 min » ; `options.py` : ses réglages d'exploitation ; `settings.py` : les tableaux de la sorte `serveurs` ; `wiring.py` : câblage, entretien, ce que le plugin reçoit des réglages ; `console/` : Outils › Serveurs, `docs/console/outils/serveurs.md`) |
-| Décisions | 0165, 0311, 0316, 0331, 0332, 0333, 0334, 0342, 0343, 0344, 0392 |
+| Décisions | 0165, 0311, 0316, 0331, 0332, 0333, 0334, 0342, 0343, 0344, 0392, 0394 |
 
 Ses outils (le paquet `bastion`, en tête-à-tête) : `server_list` (ses machines, les sessions ouvertes de la personne
 où elle peut rebondir), `server_run` (une commande ; deux minutes par défaut, `background` pour une longue, relue
@@ -95,6 +95,10 @@ l'ancien gardé à côté. Un fragment cherché ne porte jamais une référence 
   qu'elle a trouvé est dans la base (`Request.measure`), le journal n'en garde qu'un résumé. Se connecter à travers un
   relais suit le niveau de la machine visée ; la carte dit alors par lequel on passe (`relay`, compté dans
   l'empreinte).
+- **Un agent à qui ses outils sont prêtés** (ADR 0394, `docs/moteur/console.md`) se reconnaît à sa demande
+  (`lent_point(Request.request)`), jamais à un champ de plus. L'appel attend la carte, qui le nomme (`asker_words`,
+  `agent_lines`) ; la session garde `agent:<point>` (`agent_origin`) ; son « 30 min » n'est qu'à lui (`Grant.agent`).
+  Ce qu'il a fait n'entre ni dans sa section, ni dans ses initiatives : elle le lit dans l'historique.
 - **Les procédures** : elle propose (`server_propose`), seul le propriétaire valide, donne une heure, retire
   (`bastion.valider_procedure`, `bastion.heure_procedure`, `bastion.retirer_procedure`). Validée, elle part à la
   demande (sur une carte au niveau « Sur ton accord »), quand son propriétaire la lance depuis Serveurs (son geste est

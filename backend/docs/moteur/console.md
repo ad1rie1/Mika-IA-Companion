@@ -79,6 +79,8 @@ disposition : `.claude/rules/console.md`.
   liste blanche de pages (`PAGES`, `SERVABLE`), la file À valider (`a_valider`). Jamais un formulaire ni une action.
 - **Ses outils prêtés** (`/mcp/pret/<nom>`, `app/domains/tools/lending.py`) : parmi ce que la porte offre à
   l'opératrice qui a déclaré le point, avec ses droits ; une séance sans modèle, arguments vérifiés comme dans la
-  boucle (`checked_args`), en boucle locale.
+  boucle (`checked_args`), en boucle locale. La séance porte le nom du point (`vocab.episodes.lent_episode`), que les
+  propriétaires relisent sur ce qu'elle demande ; un acte sur accord attend la carte dans l'appel, moins longtemps que
+  l'agent ne patiente (`ANSWER_WITHIN_S`, `CLIENT_TIMEOUT_MS`, ADR 0394).
 - **Le point MCP d'une personne** (`/mcp/moi`, `app/domains/projects/docs_mcp.py`, ADR 0292) : un jeton de compte,
   ses droits relus à chaque appel ; la documentation de ses projets. Un jeton `tool` n'ouvre que ce point.

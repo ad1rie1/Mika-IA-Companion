@@ -39,7 +39,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, Protocol, TypeVar
 
+from mika.kernel.language import quoted
 from mika.kernel.text import unaccented
+from mika.kernel.translate import localized
 from mika.ports.ssh import ROUTE_JUMP, ROUTE_RELAY, ROUTE_SERVER, route_of
 from mika.vocab.access import ALONE, PERSON, SELF
 
@@ -66,11 +68,42 @@ SHARE_RANK = {"": 0, CONNECT: 1, ADMIN: 2}
 
 # ── d'où vient une session ──────────────────────────────────────────────────
 
-#: le terminal du client web ; le chat ; le mode pro ; une procédure ; un rebond sur la session ouverte de quelqu'un
-TERMINAL, CHAT, PRO, PROCEDURE, ON_SESSION = "terminal", "chat", "pro", "procedure", "rebond"
+#: le terminal du client web ; le chat ; le mode pro ; une procédure ; un rebond sur la session ouverte de quelqu'un ;
+#: un agent à qui ses outils sont prêtés (ADR 0394), gardé avec le nom de son point : ``agent:claude-code``
+TERMINAL, CHAT, PRO, PROCEDURE, ON_SESSION, AGENT = "terminal", "chat", "pro", "procedure", "rebond", "agent"
 ORIGINS = ((TERMINAL, "Terminal web"), (CHAT, "Chat"), (PRO, "Mode pro"), (PROCEDURE, "Procédure"),
-           (ON_SESSION, "Rebond sur une session ouverte"))
+           (ON_SESSION, "Rebond sur une session ouverte"), (AGENT, "Agent à qui ses outils sont prêtés"))
 ORIGIN_WORDS = dict(ORIGINS)
+#: ce que la base garde au plus d'une origine (``adapters/bastion/models.py::WORD``) : un nom plus long y est coupé
+ORIGIN_MAX = 24
+
+
+def agent_origin(point: str) -> str:
+    """L'origine d'une session ouverte pour un agent : ``agent:<son point de prêt>``."""
+    whole = f"{AGENT}:{point}"
+    return whole if len(whole) <= ORIGIN_MAX else whole[:ORIGIN_MAX - 1] + "…"
+
+
+def agent_of(origin: str) -> str:
+    """Le point de prêt d'une origine ; vide : pas un agent."""
+    kind, _, point = origin.partition(":")
+    return point if kind == AGENT else ""
+
+
+def origin_kind(origin: str) -> str:
+    """La sorte d'une origine (``ORIGINS``), sans le nom de l'agent ; vide : inconnue."""
+    kind = AGENT if agent_of(origin) else origin
+    return kind if kind in ORIGIN_WORDS else ""
+
+
+def origin_words(origin: str) -> str:
+    """D'où vient une session, en mots : « Chat », « Agent claude-code »."""
+    point = agent_of(origin)
+    if point:
+        return f"Agent {quoted(point)}"
+    return localized(ORIGIN_WORDS.get(origin, origin))
+
+
 #: qui : une personne (sa clé), elle (``vocab.access.SELF``) ; une personne oubliée (ADR 0334)
 HER = SELF
 FORGOTTEN = "~oubliee"
@@ -986,13 +1019,13 @@ class BastionTerminals(Protocol):
         ...
 
 
-__all__ = ["ADMIN", "ALONE", "ASK", "AUTH_FAILED", "BUSY", "CANCELLED", "CHANGED", "CHAT", "COMMAND_MAX",
+__all__ = ["ADMIN", "AGENT", "ALONE", "ASK", "AUTH_FAILED", "BUSY", "CANCELLED", "CHANGED", "CHAT", "COMMAND_MAX",
            "CONFIRMED", "CONNECT", "CUT", "ENDINGS", "DAY_US", "FAILED", "FILE_FAILED", "FORGOTTEN", "GONE", "GRANTS",
            "GRANT_CARD", "GRANT_PROCEDURE", "GRANT_THIRTY", "GRANT_TRUST", "HER", "HOST_KEY_CHANGED",
            "HOST_KEY_STATES", "HOST_KEY_UNKNOWN", "HOST_KEY_WORDS", "HOST_MAX", "INVISIBLE", "KEY_MAX",
            "KEY_PATTERN", "KNOWS", "LEVELS", "LEVEL_RANK", "LEVEL_WORDS", "NAME_MAX", "NEEDS_CARD",
            "NOTE_MAX", "NOT_ALLOWED", "NO_ACCOUNT", "NO_LOGIN", "NO_SSH", "ON_SESSION", "ORIGINS",
-           "ORIGIN_WORDS", "OUTPUT_KEEP", "PATTERN_MAX", "PENDING", "PRO", "PROCEDURE", "PROCEDURE_STATES",
+           "ORIGIN_MAX", "ORIGIN_WORDS", "OUTPUT_KEEP", "PATTERN_MAX", "PENDING", "PRO", "PROCEDURE", "PROCEDURE_STATES",
            "PROPOSED", "PURPOSE_MAX", "REASON_MAX", "REFERENCE_REFUSED", "REFUSALS", "REPLACED", "ROUTES_MAX",
            "ROUTE_REFUSED", "SCREENS_KEEP_US", "SCREEN_LINES_MAX", "SESSIONS_KEEP_US", "SHARES", "SHARE_RANK",
            "SOURCES", "SPOTTED", "STEPS_MAX", "TAGS_MAX", "TAG_MAX", "TERMINAL", "TYPE_WAIT_S", "UNREACHABLE",
@@ -1000,5 +1033,5 @@ __all__ = ["ADMIN", "ALONE", "ASK", "AUTH_FAILED", "BUSY", "CANCELLED", "CHANGED
            "BastionTerminals", "Command", "CommandDraft", "Footprint", "Held", "HostKey", "Level", "Machine",
            "MachineChange", "MachineDraft", "MachineShare", "OpenSessions", "Order", "Outcome", "PanelLine",
            "Procedure", "ProcedureChange", "ProcedureDraft", "Purged", "Reference", "Screen", "SensitiveRule",
-           "Session", "SessionCut", "SessionDraft", "Typed", "jump_of", "machine_host", "machine_routes",
-           "person_key", "slug_of", "system_of", "valid_key"]
+           "Session", "SessionCut", "SessionDraft", "Typed", "agent_of", "agent_origin", "jump_of", "machine_host",
+           "machine_routes", "origin_kind", "origin_words", "person_key", "slug_of", "system_of", "valid_key"]

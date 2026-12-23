@@ -61,7 +61,7 @@ from mika.ports.bench import BenchBusy, bench_number, output_path
 from mika.ports.preprocess import cite, inert
 from mika.ports.workshop import OutsideWorkshop, WorkshopFull, argv_lines, describe
 from mika.vocab.access import CARD, PERSON
-from mika.vocab.episodes import PRO, Kind
+from mika.vocab.episodes import Kind, waits_for_card
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
 from mika.vocab.rights import here_allowed
@@ -314,10 +314,9 @@ async def bench_network(args: NetworkArgs, ctx: Any) -> Any:
         approval=True, context=context, about=(target,)))
     proposal = commit.seqs[-1]
     path = output_path(request)
-    ep = frame.episode
-    if ep is None or ep.attrs.get("mode") != PRO:  # ailleurs qu'en mode pro, l'outil rend la main (ADR 0165)
+    if not waits_for_card(frame.episode):  # ailleurs qu'en mode pro ou prêté, l'outil rend la main (ADR 0165, 0394)
         return ToolResult(content=phrase("bench.tools.network.asked", path=path))
-    # en mode pro, la personne regarde son travail : elle attend sa décision avant de continuer (ADR 0165)
+    # la personne regarde son travail : elle attend sa décision avant de continuer
     decided = await ctx.until(lambda f: _settled(f, proposal),
                               (payload[rt.EXPIRES] - frame.now) / US + EXPIRY_GRACE_S)
     if decided is None:  # l'échange touche à sa fin : acceptée et en cours, ou pas encore décidée

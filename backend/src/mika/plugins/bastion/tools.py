@@ -82,7 +82,6 @@ from mika.ports.bastion import (
     HOST_KEY_UNKNOWN,
     LEVEL_RANK,
     ON_SESSION,
-    ORIGIN_WORDS,
     PENDING,
     PRO,
     SHARES,
@@ -91,14 +90,16 @@ from mika.ports.bastion import (
     VALIDATED,
     Account,
     Machine,
+    agent_origin,
     jump_of,
+    origin_words,
 )
 from mika.ports.llm_budget import TOOL_CUT
 from mika.ports.preprocess import inert, visible
 from mika.ports.relays import relays_of, way_to
 from mika.vocab.access import KEEP_FLOORS
 from mika.vocab.episodes import PRO as PRO_MODE
-from mika.vocab.episodes import Kind, is_work_target
+from mika.vocab.episodes import Kind, is_work_target, lent_point, waits_for_card
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
 from mika.vocab.rights import closeness_of, rights_of
@@ -538,7 +539,9 @@ async def _propose_act(desk: Desk, h: Here, act: Act) -> ToolResult:
     pairs, ask_refs = refs
     hits = sensitive_of(desk, m, act)
     p = params_of(frame)
-    grant = granted(frame.state(OWNER), m.id, desk.person, frame.now)
+    ep = frame.episode
+    agent = lent_point(ep.id if ep is not None else None)  # un agent à qui l'outil est prêté (ADR 0394)
+    grant = granted(frame.state(OWNER), m.id, desk.person, frame.now, agent)
     jumped = desk.store.machine(jump) if jump else None  # un rebond « Sur ton accord » : la carte vaut pour lui aussi
     ask_jump = jumped is not None and getattr(desk.judged(jumped), "level", "") != ALONE
     if hits:
@@ -554,7 +557,6 @@ async def _propose_act(desk: Desk, h: Here, act: Act) -> ToolResult:
         decider = desk.target if m.owner == desk.person else decider_of(frame, m.owner)
         if not decider:
             return refused(phrase("bastion.tools.act.no_owner", name=name_of(frame, m.owner)))
-    ep = frame.episode
     pro = ep is not None and ep.attrs.get("mode") == PRO_MODE
     ceiling = p.background_s if act.background else p.run_s  # jamais plus que le délai réglé sur le serveur
     timeout = min(act.timeout_s, ceiling) if act.timeout_s else ceiling
@@ -566,7 +568,7 @@ async def _propose_act(desk: Desk, h: Here, act: Act) -> ToolResult:
         "background": act.background, "timeout_s": int(timeout),
         **({"offset": act.offset, "limit": act.limit, "room": p.shown_chars} if act.op == OP_READ else {}),
         **({"edits": [list(e) for e in act.edits]} if act.edits else {}),
-        "origin": ON_SESSION if via else (PRO if pro else CHAT),
+        "origin": ON_SESSION if via else agent_origin(agent) if agent else PRO if pro else CHAT,
         "request": f"{ctx.episode_id}:{ctx.call_key or ctx.call_id}"}
     if approval:
         payload |= {"approval": "conversation", rt.DECIDER: decider, rt.EXPIRES: frame.now + p.ask_us}
@@ -574,7 +576,7 @@ async def _propose_act(desk: Desk, h: Here, act: Act) -> ToolResult:
     if shown.blocked:
         return refused(phrase("bastion.tools.blocked", why=inert(shown.blocked, 200)))
     payload["_apercu"] = shown.digest
-    summary = title_of(act.op, machine_name(m))
+    summary = title_of(act.op, machine_name(m), agent=agent)
     commit = await ctx.propose(rt.EFFECT_PROPOSED.draft(
         capability=capability, owner=OWNER, args_json=json.dumps(payload, ensure_ascii=False, sort_keys=True),
         summary=Content.of(summary[:400], level=int(Sensitivity.PERSONAL)), approval=approval,
@@ -583,13 +585,16 @@ async def _propose_act(desk: Desk, h: Here, act: Act) -> ToolResult:
     if not approval:
         done = await ctx.until(lambda f: settled(f, proposal), timeout + WAIT_MARGIN_S)
         return came_back(desk, (done or ctx.mind.frame()).state(OWNER).requests.get(proposal), m, act)
-    if pro and decider == desk.target:  # en mode pro, la personne regarde son travail : elle attend (ADR 0165)
+    if decider == desk.target and waits_for_card(ep):  # la personne regarde le travail : elle attend (ADR 0165, 0394)
         wait = (payload[rt.EXPIRES] - frame.now) / US + rt.EXPIRY_GRACE_S + timeout + WAIT_MARGIN_S
         done = await ctx.until(lambda f: settled(f, proposal), wait)
         if done is not None:
             return came_back(desk, done.state(OWNER).requests.get(proposal), m, act)
     who = phrase("bastion.tools.act.by_you") if decider == desk.target \
         else phrase("bastion.tools.act.by_owner", name=name_of(frame, m.owner))
+    if agent:
+        who = phrase("bastion.tools.act.agent_by_you") if decider == desk.target else who
+        return ToolResult(content=phrase("bastion.tools.act.agent_asked", machine=machine_name(m), who=who), proof=True)
     if hits:
         return ToolResult(content=phrase("bastion.tools.act.sensitive_asked", machine=machine_name(m), who=who), proof=True)
     return ToolResult(content=phrase("bastion.tools.act.asked", machine=machine_name(m), who=who), proof=True)
@@ -631,7 +636,10 @@ def came_back(desk: Desk, req: Request | None, m: Machine, act: Act | None = Non
     """Ce qu'est devenu un acte attendu dans la boucle : ce qu'il a donné, ou pourquoi il n'a pas abouti. Son message
     suivant l'emporte comme dit (``bastion:<proposition>``). Un fichier lu (``act``) revient par lignes."""
     if req is None or req.status not in rt.FINAL:
-        return ToolResult(content=phrase("bastion.tools.act.still_running", machine=machine_name(m)), proof=True)
+        ep = desk.frame.episode
+        said = phrase("bastion.tools.act.agent_running", machine=machine_name(m)) \
+            if ep is not None and lent_point(ep.id) else phrase("bastion.tools.act.still_running", machine=machine_name(m))
+        return ToolResult(content=said, proof=True)
     told = (f"{PROVENANCE}{req.proposal}",)
     if req.status == rt.ANSWERED:
         if req.op == OP_TYPE:  # tapée dans le shell de la personne : ce que son écran a montré, finie ou pas
@@ -913,7 +921,7 @@ class HistoryArgs(BaseModel):
 def _session_line(desk: Desk, s: Any) -> str:
     codes = ", ".join(str(c) for c in s.exits) or "—"
     return phrase("bastion.tools.history.session", n=s.id, who=_who(desk, s.who), user=inert(s.user, USER_MAX),
-                  origin=localized(ORIGIN_WORDS.get(s.origin, s.origin)), start=_when(desk.frame, s.started),
+                  origin=origin_words(s.origin), start=_when(desk.frame, s.started),
                   end=_when(desk.frame, s.ended) if s.ended else phrase("bastion.words.open"), codes=codes)
 
 

@@ -124,6 +124,11 @@ describe("les mots", () => {
     expect(footprintWords({ sessions: 214, commands: 900, screens: 1, screens_bytes: 40 * 1024 * 1024, rows_bytes: 1024 * 1024 })).toBe("Aujourd'hui : 214 sessions · 1 écran · 41 Mo");
   });
 
+  it("d'où vient une session : un agent à qui ses outils sont prêtés se nomme (ADR 0394)", () => {
+    expect(originWords("agent:claude-code")).toBe("agent claude-code");
+    expect(originWords("procedure")).toBe("procédure");
+  });
+
   it("la commande d'une demande, sans ce qui l'entoure", () => {
     expect(accordCommand("systemctl restart nginx")).toContain("systemctl restart nginx");
   });

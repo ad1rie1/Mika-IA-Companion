@@ -67,7 +67,6 @@ from mika.ports.bastion import (
     INVISIBLE,
     KNOWS,
     ON_SESSION,
-    ORIGIN_WORDS,
     ORIGINS,
     PENDING,
     SHARES,
@@ -79,6 +78,8 @@ from mika.ports.bastion import (
     Procedure,
     Session,
     jump_of,
+    origin_kind,
+    origin_words,
     person_key,
 )
 from mika.ports.relays import relay_of, relay_route
@@ -208,7 +209,7 @@ def route_said(route: str, names: Mapping[Any, str]) -> str:
 
 
 def origin_said(s: Session) -> str:
-    return ORIGIN_WORDS.get(s.origin, s.origin)
+    return origin_words(s.origin)
 
 
 def current_key(keys: Sequence[HostKey]) -> HostKey | None:
@@ -259,7 +260,7 @@ def sessions_wanted(store: Any, frame: Frame, *, who: str = "", machine: int = 0
                     period: str = DEFAULT_PERIOD) -> list[Session]:
     since = frame.now - PERIOD_US.get(period, PERIOD_US[DEFAULT_PERIOD])
     found = store.sessions(machine=machine or None, who=who or None, limit=READ_MAX)
-    return [x for x in found if (not origin or x.origin == origin) and (x.started >= since or not x.ended)]
+    return [x for x in found if (not origin or origin_kind(x.origin) == origin) and (x.started >= since or not x.ended)]
 
 
 def commands_wanted(store: Any, *, text: str = "", who: str = "", machine: int = 0, view: str = ALL

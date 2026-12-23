@@ -14,6 +14,7 @@ différer. Jamais une règle ne l'offre là où le code ne l'offre pas.
 from __future__ import annotations
 
 import inspect
+import json
 import secrets as _secrets
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
@@ -89,6 +90,9 @@ MOMENTS = {Kind.REPLY: "Elle répond à…", Kind.INITIATIVE: "D'elle-même"}
 ALONE = "Elle travaille seule sur…"
 #: les adresses de ce qu'elle expose en MCP (``inspector.mcp``, ``app/domains/tools/lending.py``), et la machine qui les sert
 CONSOLE_ADDRESS, LENT_ADDRESS, LOCAL_ORIGIN = console_mcp.PREFIX, "/mcp/pret", "http://127.0.0.1:8001"
+#: ce qu'un agent doit patienter : un appel sur accord attend la carte (ADR 0394, ``lending.ANSWER_WITHIN_S``), et
+#: Claude Code abandonne une requête HTTP au bout d'une minute si sa fiche ne dit rien
+CLIENT_TIMEOUT_MS = 300_000
 #: ce que la console en MCP sert au-delà de ses pages, en mots
 SERVED_PARTS = ((console_mcp.VIEWS, "Les vues de ses facultés (ses souvenirs, ses pensées, ses liens…)"),
                 (console_mcp.SUBJECTS, "Les fiches (une personne, un but, une app…) et la recherche"),
@@ -520,6 +524,12 @@ def _command(name: str, url: str, token: str) -> str:
     return f"claude mcp add --transport http {name} {url} --header \"Authorization: Bearer {token}\""
 
 
+def _lent_command(name: str, url: str, token: str) -> str:
+    """Brancher un point de prêt : sa fiche entière, pour que l'agent patiente le temps d'une carte."""
+    entry = {"type": "http", "url": url, "headers": {"Authorization": f"Bearer {token}"}, "timeout": CLIENT_TIMEOUT_MS}
+    return f"claude mcp add-json {name} '{json.dumps(entry)}'"
+
+
 async def expose_post(ui: Any, request: Request) -> Response:
     """Prêter à un agent : le jeton de la console en MCP et ce qu'elle sert ; ses points de prêt — déclarés,
     réglés, leur jeton, retirés. Tout est audité ; un jeton neuf se montre une seule fois, à qui l'a créé."""
@@ -575,7 +585,7 @@ async def expose_post(ui: Any, request: Request) -> Response:
                 fresh = await settings.new_lent_token(name, by=account.handle, at=now)
                 query["montrer"] = ui.reveal(account.handle, {"title": f"Le jeton du point « {name} »",
                                                               "token": fresh,
-                                                              "command": _command(name, _lent_url(name), fresh)})
+                                                              "command": _lent_command(name, _lent_url(name), fresh)})
             query["pret"] = name
             ui.flash(token, "ok", f"Le point « {name} » prête {len(tools)} outil{'s' if len(tools) > 1 else ''}"
                                   + (", et peut écrire dans sa vie." if data.get("ecrit") == "oui" else ", en lecture seule."))
@@ -584,7 +594,7 @@ async def expose_post(ui: Any, request: Request) -> Response:
             fresh = await settings.new_lent_token(name, by=account.handle, at=now)
             query.update(pret=name, montrer=ui.reveal(account.handle, {
                 "title": f"Le jeton du point « {name} »", "token": fresh,
-                "command": _command(name, _lent_url(name), fresh)}))
+                "command": _lent_command(name, _lent_url(name), fresh)}))
             ui.flash(token, "ok", "Jeton neuf : l'ancien ne vaut plus.")
             audit, subject = "console.mcp.pret.jeton", name
         elif what == "pret_supprimer":

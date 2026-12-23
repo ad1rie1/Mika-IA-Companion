@@ -36,6 +36,7 @@ from mika.plugins.bastion import BASTION, BastionState, Request
 from mika.plugins.bastion.presence import visible_to
 from mika.plugins.bastion.rights import reach
 from mika.ports.bastion import VALIDATED, Account, BastionError, Procedure, ProcedureChange, person_key
+from mika.vocab.episodes import lent_point
 
 
 def person_of(frame: Frame, by: str) -> str:
@@ -73,7 +74,8 @@ def _grant(s: BastionState, frame: Frame, args: DecideArgs, ctx: Any) -> Done:
     if req.capability != RUN:
         raise Refused("Une commande sensible ne s'accorde qu'une fois, jamais pour 30 minutes.")
     draft = bastion_c.GRANTED.draft(proposal=req.proposal, machine=req.machine, owner=req.owner,
-                                    by=person_of(frame, ctx.by), until=frame.now + GRANT_US, person=req.person)
+                                    by=person_of(frame, ctx.by), until=frame.now + GRANT_US, person=req.person,
+                                    agent=lent_point(req.request))
     return Done(drafts=(draft,), guard=rt.still_pending(req.proposal),
                 decide=(Decision(req.proposal, True, seen=args.seen),),
                 message="Accordé : la commande part, et la machine lui est ouverte pendant 30 minutes.")

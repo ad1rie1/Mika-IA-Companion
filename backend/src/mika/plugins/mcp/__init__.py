@@ -68,7 +68,7 @@ from mika.vocab.access import ALONE, KEEP_FLOORS, KINDS_OF, NO
 # où elle s'en servirait, qui une ligne désigne, quand elle vaut : la règle partagée (ADR 0131, 0133)
 from mika.vocab.access import moment as moment
 from mika.vocab.access import situation as situation
-from mika.vocab.episodes import CONVERSATIONAL, PRO, WORKING, is_work_target
+from mika.vocab.episodes import CONVERSATIONAL, WORKING, is_work_target, waits_for_card
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
 from mika.vocab.rights import Rights, grants_of, rights_of, tool_allowance
@@ -386,8 +386,9 @@ async def _ask(t: Any, level: str, args: ExternalArgs, ctx: Any, keep: str) -> T
         summary=Content.of(phrase("mcp.calls.summary", tool=inert(t.remote, 80), server=inert(t.server, 40),
                                   args=shown)[:400], level=int(Sensitivity.PERSONAL)),
         approval=True, context=f"mcp:{t.server}", about=(target,) if target else ()))
-    # en mode pro, la personne regarde son travail : elle attend sa décision avant de continuer (ADR 0165)
-    if in_chat and ep is not None and ep.attrs.get("mode") == PRO:
+    # en mode pro, la personne regarde son travail : elle attend sa décision avant de continuer (ADR 0165) ; un agent
+    # à qui l'outil est prêté aussi (ADR 0394)
+    if in_chat and waits_for_card(ep):
         proposal = commit.seqs[-1]
         decided = await ctx.until(lambda frame: _settled(frame, proposal),
                                   (payload[rt.EXPIRES] - ctx.frame.now) / US + EXPIRY_GRACE_S)

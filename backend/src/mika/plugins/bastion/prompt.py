@@ -47,7 +47,7 @@ from mika.plugins.bastion.tools import FLOOR, failed_words, masker_of, outcome_l
 from mika.ports.bastion import USER_MAX
 from mika.ports.preprocess import cite, inert
 from mika.ports.relays import PING, SCAN
-from mika.vocab.episodes import CONVERSATIONAL, Kind
+from mika.vocab.episodes import CONVERSATIONAL, Kind, lent_point
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
 
@@ -73,7 +73,8 @@ def _relevant(s: BastionState, frame: Frame) -> list[Request]:
     handles = set(_handles(frame))
     if not handles:
         return []
-    out = [r for r in s.requests.values() if r.target in handles and r.capability in CARDS
+    # ce qu'un agent a demandé avec ses outils n'est pas d'elle (ADR 0394) : elle le relit dans l'historique
+    out = [r for r in s.requests.values() if r.target in handles and r.capability in CARDS and not lent_point(r.request)
            and (r.status in (rt.WAITING, rt.APPROVED)
                 or (r.status in rt.FINAL and not r.told and frame.now - r.done_at <= TOO_LATE))]
     return sorted(out, key=lambda r: r.proposal)[-SHOWN_MAX:]
@@ -217,6 +218,7 @@ def _owed(s: BastionState, frame: Frame) -> list[Candidate]:
     out = []
     for r in sorted(s.requests.values(), key=lambda r: (r.done_at, r.proposal)):
         if r.status not in (rt.ANSWERED, rt.FAILED) or r.told or not r.target or r.capability not in CARDS \
+                or lent_point(r.request) \
                 or frame.now - r.done_at > TOO_LATE:
             continue
         address = _address(frame, r)

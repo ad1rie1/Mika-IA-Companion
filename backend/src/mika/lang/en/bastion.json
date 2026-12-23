@@ -102,6 +102,8 @@
   "niveau inconnu : « {0} »": "unknown level: “{0}”",
   "Note sécurisée": "Secure note",
   "origine inconnue : « {0} »": "unknown origin: “{0}”",
+  "Agent {0}": "Agent {0}",
+  "Agent à qui ses outils sont prêtés": "Agent her tools are lent to",
   "Ouverte à tous les comptes": "Open to all accounts",
   "par le serveur": "through the server",
   "par rebond": "through a jump",

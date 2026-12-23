@@ -83,7 +83,6 @@ from mika.ports.bastion import (
     INVISIBLE,
     NAME_MAX,
     NOTE_MAX,
-    ORIGIN_WORDS,
     OUTPUT_KEEP,
     PATTERN_MAX,
     PENDING,
@@ -120,6 +119,7 @@ from mika.ports.bastion import (
     jump_of,
     machine_host,
     machine_routes,
+    origin_kind,
     person_key,
 )
 from mika.ports.relays import relay_of
@@ -599,7 +599,7 @@ class BastionStore(RelayPart):
 
     def open_session(self, draft: SessionDraft) -> Session:
         who = actor_key(draft.who)
-        if draft.origin not in ORIGIN_WORDS:
+        if not origin_kind(draft.origin):
             raise BastionError(f"origine inconnue : « {str(draft.origin)[:20]} »")
         if route_of(draft.route or "") is None:
             raise BastionError(f"route inconnue : « {str(draft.route)[:40]} »")
