@@ -15,6 +15,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 
 from mika.ports.maps import (
+    AheadHit,
     EventDate,
     EventDetail,
     EventHit,
@@ -31,6 +32,7 @@ from mika.ports.maps import (
     ReviewsCoverage,
     RouteLeg,
     RouteResult,
+    SpeedLimits,
     TourismCoverage,
     TourismFacts,
     decode_polyline6,
@@ -162,6 +164,9 @@ class FakeMaps:
     preload_queued: int = 27
     preloads: list[tuple[float, float]] = field(default_factory=list)
     reviews_cover: ReviewsCoverage = ReviewsCoverage(True, 1, 1, "2026-11-18T08:00:00Z")
+    #: ce que ``speed_limits`` rend (indice, km/h), et le détour de chaque lieu devant soi (``None`` : pas mesuré)
+    limits: tuple[tuple[int, int], ...] = ((0, 50), (1, 80))
+    detour_s: int | None = 120
     tourism_cover: TourismCoverage = TourismCoverage(True, 4, 4, "2026-11-18T03:00:00Z")
 
     def categories(self) -> tuple[tuple[str, str], ...]:
@@ -283,11 +288,11 @@ class FakeMaps:
         return self.photos[ref]
 
     async def along(self, line: Sequence[tuple[float, float]], *, corridor_m: int = 10_000, category: str = "",
-                    limit: int = 20) -> list[PlaceHit]:
+                    limit: int = 20, kinds: frozenset[str] = frozenset()) -> list[PlaceHit]:
         self.calls.append(("along", len(line), corridor_m, category, limit))
         out = []
         for p in self.places:
-            if category and p.category != category:
+            if (category and p.category != category) or (kinds and p.kind not in kinds):
                 continue
             d, at = _near_line((p.lat, p.lon), list(line))
             if d <= corridor_m:
@@ -299,8 +304,8 @@ class FakeMaps:
         return [CONCORDE][:limit] if "concorde" in text.lower() else []
 
     async def route(self, points: Sequence[tuple[float, float]], *, mode: str = "voiture",
-                    avoid: frozenset[str] = frozenset()) -> RouteResult:
-        self.calls.append(("route", tuple(points), mode, avoid))
+                    avoid: frozenset[str] = frozenset(), heading: int | None = None) -> RouteResult:
+        self.calls.append(("route", tuple(points), mode, avoid, *(() if heading is None else (heading,))))
         if self.fail:
             raise MapsUnavailable(self.fail)
         legs = []
@@ -308,11 +313,31 @@ class FakeMaps:
             d = round(meters(a, b) * 1.3)
             middle = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
             legs.append(RouteLeg(d, round(d / 20), encode_polyline6([a, middle, b]),
-                                 (Maneuver("Partir vers le sud", 200, 30),
-                                  Maneuver("Prendre la D909 vers Talloires", max(0, d - 200), round(d / 20)))))
+                                 (Maneuver("Partir vers le sud", 200, 30, kind="start"),
+                                  Maneuver("Prendre la D909 vers Talloires", max(0, d - 200), round(d / 20),
+                                           kind="right", at=1, roads=("D 909",), toward=("Talloires",),
+                                           say="Tournez à droite vers Talloires."))))
         total = sum(x.distance_m for x in legs)
         return RouteResult(total, sum(x.duration_s for x in legs), tuple(legs), has_toll="peages" not in avoid,
                            provider=self.provider)
+
+    async def speed_limits(self, points: Sequence[tuple[float, float]], *, avoid: frozenset[str] = frozenset(),
+                           heading: int | None = None, leg: int = 0, start: int = 0) -> SpeedLimits:
+        self.calls.append(("speed_limits", tuple(points), avoid, heading, leg, start))
+        if self.fail:
+            raise MapsUnavailable(self.fail)
+        if leg >= len(points) - 1 or start > 2:
+            raise ValueError("un point que ce trajet n'a pas")
+        return SpeedLimits(leg, start, 2, tuple(x for x in self.limits if x[0] >= start))
+
+    async def ahead(self, points: Sequence[tuple[float, float]], *, mode: str = "voiture",
+                    avoid: frozenset[str] = frozenset(), heading: int | None = None, after_m: int = 0,
+                    category: str = "", kinds: frozenset[str] = frozenset(), limit: int = 5) -> list[AheadHit]:
+        self.calls.append(("ahead", tuple(points), mode, avoid, heading, after_m, category, kinds, limit))
+        if self.fail:
+            raise MapsUnavailable(self.fail)
+        hits = await self.along(list(points), corridor_m=5_000, category=category, kinds=kinds, limit=50)
+        return [AheadHit(h, self.detour_s) for h in hits if (h.along_m or 0) >= after_m][:limit]
 
     async def optimize(self, points: Sequence[tuple[float, float]], *, mode: str = "voiture") -> list[int]:
         self.calls.append(("optimize", tuple(points), mode))

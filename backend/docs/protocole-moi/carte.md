@@ -11,6 +11,8 @@ fait foi dans `app/domains/maps/api.py` ; ce que le moteur fait derrière (les s
 | `GET /api/moi/carte/lieux` | des lieux de l'index, filtrés et rangés |
 | `GET /api/moi/carte/adresses` | une adresse |
 | `GET /api/moi/carte/itineraire` | un trajet entre des points |
+| `GET /api/moi/carte/itineraire/limitations` | ses limitations de vitesse, par portions |
+| `GET /api/moi/carte/itineraire/devant` | ce qu'on trouve devant soi, avec le détour |
 | `GET /api/moi/carte/regards/<seq>` | ce qu'elle a cherché ou montré pour toi |
 | `GET /api/moi/carte/lieu/<id>` | la fiche d'un lieu |
 | `POST /api/moi/carte/lieu/<id>/actualiser` | sa fiche relue tout de suite chez ses sources |
@@ -37,6 +39,7 @@ fait foi dans `app/domains/maps/api.py` ; ce que le moteur fait derrière (les s
 | Sous-fiche | Ce qu'on y trouve |
 |---|---|
 | `docs/protocole-moi/carte/lieux.md` | ce qui est branché ; chercher un lieu, une adresse, un trajet ; ses regards |
+| `docs/protocole-moi/carte/guider.md` | un trajet pour guider : ses manœuvres, ses limitations, ce qu'on trouve devant soi |
 | `docs/protocole-moi/carte/fiches.md` | la fiche d'un lieu et « Actualiser », les événements, les photos, ce qu'un client doit citer |
 | `docs/protocole-moi/carte/fond.md` | le fond de carte : ce qu'il est, ses tuiles, ses polices, ses icônes |
 | `docs/protocole-moi/carte/voyages.md` | tes voyages, leurs arrêts, leur trajet, les lieux sur la route, leur GPX |
@@ -54,7 +57,7 @@ fait foi dans `app/domains/maps/api.py` ; ce que le moteur fait derrière (les s
 - **Un paramètre hors de ses bornes est refusé** (400, `fields`), jamais ramené dedans ; un nombre qui n'est pas
   entier (`2.9`, `Infinity`) aussi.
 - **Ce qui peut faire appeler un service du dehors est borné par compte** (429, en mots) :
-  - les demandes au serveur d'itinéraires (un trajet, un ordre, les lieux le long d'un trajet calculé, les tronçons
+  - les demandes au serveur d'itinéraires (un trajet, ses limitations, ce qu'on trouve devant soi, un ordre, les lieux le long d'un trajet calculé, les tronçons
     d'un voyage, un GPX tracé) : une borne, que les GPX qu'un opérateur tire de la console usent aussi (ADR 0204) ;
   - les adresses cherchées : une borne à part, plus large ;
   - les fiches et les recherches d'événements (ensemble), les photos, les « Actualiser » : chacune la sienne

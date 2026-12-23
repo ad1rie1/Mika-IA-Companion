@@ -43,7 +43,7 @@ La couture se fait ici, et nulle part plus bas.
 | `app/preview/` | `mika console apercu` : la console en HTML sur une vie fictive, sans serveur | Il compose une Mika entière, ports simulés |
 | `app/genesis.py` | La couture du jumeau (ADR 0070) : `docs/moteur/sante-genese-simulateur.md` | Il écrit les événements de la mémoire hors de la faculté |
 | `app/persona.py`, `app/authors.py` | Sa persona lue pour un humain (ADR 0057) ; ses autrices et leurs flux (ADR 0124) | Ils lisent les réglages et la faculté `self` |
-| `app/logs.py`, `app/datadir.py`, `app/embeddings.py`, `app/paths.py`, `app/envfile.py` | Journaux aux secrets masqués ; `mika.lock` ; le modèle de plongements (ADR 0109) ; les chemins de l'installation ; le `.env` | Le serveur et la ligne de commande les partagent |
+| `app/logs.py`, `app/datadir.py`, `app/embeddings.py`, `app/paths.py`, `app/envfile.py` | Journaux aux secrets masqués, et sans les paramètres des adresses demandées (un trajet y laisserait ses points) ; `mika.lock` ; le modèle de plongements (ADR 0109) ; les chemins de l'installation ; le `.env` | Le serveur et la ligne de commande les partagent |
 
 ## Les réglages (ADR 0310, 0316)
 

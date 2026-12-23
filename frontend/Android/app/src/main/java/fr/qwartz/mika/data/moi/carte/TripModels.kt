@@ -20,12 +20,39 @@ object CarteLimits {
     const val POINTS = 20
 }
 
-/** Une consigne d'un tronçon, en français. */
+/**
+ * Une consigne d'un tronçon, dans la langue du serveur. De quoi guider en voiture (ADR 0383,
+ * `backend/docs/protocole-moi/carte/guider.md`), à son défaut quand le serveur ne le sait pas : sa sorte ([kind]), où
+ * elle se fait dans le tracé du tronçon ([at], un indice), les routes qu'elle fait prendre ([roads]), les panneaux
+ * ([toward], [branch], [exitNumber]), la combientième sortie d'un rond-point, ce qui se dit de loin ([alert]) et au
+ * moment de la faire ([say]).
+ */
 @Serializable
 data class Step(
     val text: String = "",
     @SerialName("distance_m") val distanceM: Double = 0.0,
     @SerialName("duration_s") val durationS: Double = 0.0,
+    val at: Int = 0,
+    val kind: String = "",
+    val roads: List<String> = emptyList(),
+    val toward: List<String> = emptyList(),
+    val branch: String = "",
+    @SerialName("exit_number") val exitNumber: String = "",
+    @SerialName("roundabout_exit") val roundaboutExit: Int = 0,
+    val alert: String = "",
+    val say: String = "",
+)
+
+/**
+ * Les limitations de vitesse d'une portion d'un trajet (`…/itineraire/limitations`, ADR 0383), du point [from] au point
+ * [until] du tracé du tronçon [leg] ; [limits] : `[indice, km/h]`, chacune valant jusqu'à la suivante, 0 : inconnue.
+ */
+@Serializable
+data class SpeedLimits(
+    val leg: Int = 0,
+    val from: Int = 0,
+    val until: Int = 0,
+    val limits: List<List<Int>> = emptyList(),
 )
 
 /** Un tronçon d'un itinéraire : son tracé en polyline à six décimales ([decodePolyline6]), ses consignes. */

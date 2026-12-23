@@ -50,6 +50,11 @@ class MapsBadMedia(MapsUnavailable):
     qu'on sert. L'API par personne en fait un 502."""
 
 
+class MapsRefused(MapsUnavailable):
+    """Le serveur d'itinéraires a répondu qu'il ne sait pas faire ce qu'on lui demande (aucun chemin, trop long…) :
+    le redemander n'y changerait rien."""
+
+
 #: les identifiants qu'on reçoit du dehors (un client, ses outils), avant de rien chercher (ADR 0259) : un lieu
 #: (``l<n>``, son objet d'OpenStreetMap ``n123``/``w45``/``r6``, un lieu des données touristiques ``t:<uuid>``), un
 #: événement (``e:<uuid>``), une photo relayée (``p:<hash>``)
@@ -369,13 +374,36 @@ class PlaceRefresh:
     said: str
 
 
+#: les sortes de manœuvre (``Maneuver.kind``), dans nos mots : ce qu'un client dessine, sans rien savoir du serveur
+#: d'itinéraires ; vide : une sorte qu'on ne connaît pas (sa consigne se lit quand même)
+MANEUVERS = ("start", "arrive", "arrive_right", "arrive_left", "straight", "slight_right", "right", "sharp_right",
+             "uturn_right", "uturn_left", "sharp_left", "left", "slight_left", "ramp", "ramp_right", "ramp_left",
+             "exit_right", "exit_left", "keep_straight", "keep_right", "keep_left", "merge", "merge_right",
+             "merge_left", "roundabout", "roundabout_exit", "ferry", "ferry_exit")
+
+
 @dataclass(frozen=True, slots=True)
 class Maneuver:
-    """Une consigne du trajet, en français (« Prendre l'A41 vers Annecy »), et jusqu'à la suivante."""
+    """Une consigne du trajet, en français (« Prendre l'A41 vers Annecy »), et jusqu'à la suivante.
+
+    De quoi guider (ADR 0383), vide quand on ne le sait pas : ``kind`` (``MANEUVERS``) ; ``at``, où elle se fait, un
+    indice dans les points du tracé de son tronçon ; ``roads``, les rues ou les routes qu'elle fait prendre ; ce que
+    disent les panneaux : ``toward`` (« Annecy »), ``branch`` (« A 41 »), ``exit_number`` (« 16 ») ;
+    ``roundabout_exit``, la combientième sortie d'un rond-point (0 : on ne sait pas) ; et les phrases à dire :
+    ``alert`` de loin, ``say`` au moment de la faire."""
 
     text: str
     distance_m: int
     duration_s: int
+    kind: str = ""
+    at: int = 0
+    roads: tuple[str, ...] = ()
+    toward: tuple[str, ...] = ()
+    branch: str = ""
+    exit_number: str = ""
+    roundabout_exit: int = 0
+    alert: str = ""
+    say: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -398,6 +426,28 @@ class RouteResult:
     has_ferry: bool = False
     #: qui l'a calculé, en mots (« Valhalla, serveur public de FOSSGIS »)
     provider: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class SpeedLimits:
+    """Les limitations de vitesse d'une portion d'un trajet (ADR 0383), d'après OpenStreetMap : du point ``start`` au
+    point ``end`` du tracé du tronçon ``leg`` (des indices). ``limits`` : (indice, km/h), chacune valant jusqu'à la
+    suivante ; 0 : inconnue. La portion d'après se demande à partir d'``end`` ; ``end`` au dernier point : c'est
+    fini."""
+
+    leg: int
+    start: int
+    end: int
+    limits: tuple[tuple[int, int], ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class AheadHit:
+    """Un lieu devant soi sur un trajet (ADR 0383) : ``hit`` (son ``along_m`` est depuis le départ du trajet) et
+    ``detour_s``, ce qu'y passer ajoute au trajet, en secondes ; ``None`` : on n'a pas pu le mesurer."""
+
+    hit: PlaceHit
+    detour_s: int | None = None
 
 
 class MapsPort(Protocol):
@@ -512,9 +562,9 @@ class MapsPort(Protocol):
         ...
 
     async def along(self, line: Sequence[tuple[float, float]], *, corridor_m: int = 10_000, category: str = "",
-                    limit: int = 20) -> list[PlaceHit]:
+                    limit: int = 20, kinds: frozenset[str] = frozenset()) -> list[PlaceHit]:
         """Dans l'index local : les lieux à moins de ``corridor_m`` de cette ligne (lat, lon), dans l'ordre où on les
-        croise."""
+        croise ; ``kinds`` : de ces sortes seulement (``fuel``, ``charging_station``…)."""
         ...
 
     async def addresses(self, text: str, *, limit: int = 5) -> list[PlaceHit]:
@@ -522,7 +572,25 @@ class MapsPort(Protocol):
         ...
 
     async def route(self, points: Sequence[tuple[float, float]], *, mode: str = "voiture",
-                    avoid: frozenset[str] = frozenset()) -> RouteResult: ...
+                    avoid: frozenset[str] = frozenset(), heading: int | None = None) -> RouteResult:
+        """Un trajet d'un point au suivant. ``heading`` (ADR 0383) : le cap de la voiture au départ, de 0 à 359 (0 :
+        le nord), quand on roule déjà : le trajet part alors dans ce sens, sans demi-tour."""
+        ...
+
+    async def speed_limits(self, points: Sequence[tuple[float, float]], *, avoid: frozenset[str] = frozenset(),
+                           heading: int | None = None, leg: int = 0, start: int = 0) -> SpeedLimits:
+        """Les limitations de vitesse de ce trajet en voiture (les mêmes points, le même ``avoid``, le même cap que
+        ``route`` : c'est son tracé), par portions : celle qui part du point ``start`` du tronçon ``leg``. Un tronçon
+        ou un point que le trajet n'a pas : ``ValueError``."""
+        ...
+
+    async def ahead(self, points: Sequence[tuple[float, float]], *, mode: str = "voiture",
+                    avoid: frozenset[str] = frozenset(), heading: int | None = None, after_m: int = 0,
+                    category: str = "", kinds: frozenset[str] = frozenset(), limit: int = 5) -> list[AheadHit]:
+        """Ce qu'on trouve devant soi sur ce trajet (les mêmes points que ``route``), à partir de ``after_m`` mètres
+        du départ : dans l'ordre où on le croise, chacun avec ce qu'y passer ajoute, mesuré par le serveur
+        d'itinéraires ; ce qui demande un trop long détour, ou qu'on ne peut pas rejoindre, n'y est pas."""
+        ...
 
     async def optimize(self, points: Sequence[tuple[float, float]], *, mode: str = "voiture") -> list[int]:
         """Le meilleur ordre de ces points, départ et arrivée fixes : les indices dans l'ordre où passer."""

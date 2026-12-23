@@ -239,6 +239,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0193 — La carte de sa position passe par le serveur
 - 0194 — Les lieux, les adresses et les itinéraires passent par le serveur
 - 0195 — Les voyages se préparent à deux et restent dans sa vie
+- 0383 — La carte dans la voiture : Mika y guide, par Android Auto
 - 0196 — Elle propose une carte dans la conversation
 - 0198 — Ce qui vient d'ailleurs : une seule neutralisation, la plus forte
 - 0199 — Dans Teams, ta réponse rend la sienne sans objet

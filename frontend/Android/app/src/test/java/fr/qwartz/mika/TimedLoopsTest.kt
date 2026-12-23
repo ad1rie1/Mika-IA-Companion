@@ -43,6 +43,8 @@ class TimedLoopsTest {
         "ui/login/LoginScreen.kt" to "1000" to once("l'attente après trop d'essais de connexion, en secondes"),
         "ui/servers/PlayerViewModel.kt" to "CastPlay.TICK_MS" to
             once("la lecture d'une session enregistrée (ADR 0334) : le temps du lecteur avance en mémoire, rien n'est relu"),
+        "data/guide/Simulation.kt" to "EVERY_MS" to
+            once("un trajet joué sans rouler (ADR 0383) : une position inventée par seconde, rien n'est relu"),
         // des attentes que le direct ne peut pas pousser : rien ne passe par le journal
         "ui/mail/BoxPages.kt" to "SIGNIN_EVERY_MS" to
             once("la connexion Microsoft d'une boîte : `save_mail_grant` écrit hors du journal, rien n'est poussé"),

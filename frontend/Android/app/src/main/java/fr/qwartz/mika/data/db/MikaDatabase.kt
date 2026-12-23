@@ -93,4 +93,9 @@ object Kv {
     const val PHONE_DRAFTS = "phone_drafts"
     /** Le fil de travail ouvert en mode pro (ADR 0164) : retrouvé à la réouverture ; effacé avec la session. */
     const val ACTIVE_STRAND = "active_strand"
+    /** Les derniers endroits choisis dans la voiture, et les arrêts de voyage déjà passés (JSON, ADR 0383) : ici seulement. */
+    const val CAR_RECENTS = "car_recents"
+    const val CAR_PASSED = "car_passed"
+    /** Le dernier fond de carte lu (JSON) : la voiture démarre avec, avant que le serveur réponde ou sans lui. */
+    const val CAR_FOND = "car_fond"
 }

@@ -33,6 +33,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from mika.adapters.maps.ahead import ahead
 from mika.adapters.maps.config import (
     FOSSGIS,
     KEY_ENV,
@@ -76,6 +77,7 @@ from mika.ports.maps import (
     EVENTS_SPAN_MAX_DAYS,
     SORTS,
     THEMES,
+    AheadHit,
     EventDetail,
     EventHit,
     MapsUnavailable,
@@ -84,6 +86,7 @@ from mika.ports.maps import (
     PlaceRefresh,
     ReviewsCoverage,
     RouteResult,
+    SpeedLimits,
     TourismCoverage,
 )
 
@@ -458,15 +461,25 @@ class MapsDesk:
         return self.review_cells.coverage(near, bbox)
 
     async def along(self, line: Sequence[tuple[float, float]], *, corridor_m: int = 10_000, category: str = "",
-                    limit: int = 20) -> list[PlaceHit]:
-        return await self.places.along(line, corridor_m=corridor_m, category=category, limit=limit)
+                    limit: int = 20, kinds: frozenset[str] = frozenset()) -> list[PlaceHit]:
+        return await self.places.along(line, corridor_m=corridor_m, category=category, limit=limit, kinds=kinds)
 
     async def addresses(self, text: str, *, limit: int = 5) -> list[PlaceHit]:
         return await self.geocoder.search(text, limit=limit)
 
     async def route(self, points: Sequence[tuple[float, float]], *, mode: str = "voiture",
-                    avoid: frozenset[str] = frozenset()) -> RouteResult:
-        return await self.router.route(points, mode=mode, avoid=avoid)
+                    avoid: frozenset[str] = frozenset(), heading: int | None = None) -> RouteResult:
+        return await self.router.route(points, mode=mode, avoid=avoid, heading=heading)
+
+    async def speed_limits(self, points: Sequence[tuple[float, float]], *, avoid: frozenset[str] = frozenset(),
+                           heading: int | None = None, leg: int = 0, start: int = 0) -> SpeedLimits:
+        return await self.router.speed_limits(points, avoid=avoid, heading=heading, leg=leg, start=start)
+
+    async def ahead(self, points: Sequence[tuple[float, float]], *, mode: str = "voiture",
+                    avoid: frozenset[str] = frozenset(), heading: int | None = None, after_m: int = 0,
+                    category: str = "", kinds: frozenset[str] = frozenset(), limit: int = 5) -> list[AheadHit]:
+        return await ahead(self.places, self.router, points, mode=mode, avoid=frozenset(avoid), heading=heading,
+                           after_m=after_m, category=category, kinds=frozenset(kinds), limit=limit)
 
     async def optimize(self, points: Sequence[tuple[float, float]], *, mode: str = "voiture") -> list[int]:
         return await self.router.optimize(points, mode=mode)

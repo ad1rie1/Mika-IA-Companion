@@ -76,6 +76,8 @@ data class Place(
     @SerialName("distance_m") val distanceM: Double? = null,
     /** Le long d'un trajet : où on le croise, depuis le départ. */
     @SerialName("along_m") val alongM: Double? = null,
+    /** Devant soi sur un trajet (ADR 0383) : ce qu'y passer ajoute, en secondes ; `null` : pas mesuré. */
+    @SerialName("detour_s") val detourS: Double? = null,
     // Seulement quand le serveur les sait (ADR 0244, 0256, 0259) ; sinon leur défaut :
     /** Son objet d'OpenStreetMap (`n123`, `w45`, `r6`), stable d'une reconstruction de l'index à l'autre. */
     val osm: String = "",

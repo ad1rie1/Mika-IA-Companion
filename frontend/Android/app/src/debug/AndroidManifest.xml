@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Version de débogage seulement : le studio de l'avatar (le pendant du studio de l'ancien client 3D). -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<!-- Version de débogage seulement : les studios, et la voiture sur un émulateur. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <application>
         <activity
             android:name=".studio.AvatarStudioActivity"
@@ -24,5 +25,26 @@
             android:label="Studio de conversation"
             android:theme="@style/Theme.Mika"
             android:windowSoftInputMode="adjustResize" />
+        <!-- La carte dans la voiture, sur un émulateur Android Automotive : l'hôte de Google y dessine nos gabarits comme
+             une vraie voiture (`docs/voiture.md`). -->
+        <activity
+            android:name="androidx.car.app.activity.CarAppActivity"
+            android:exported="true"
+            android:label="Mika dans la voiture"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <meta-data android:name="distractionOptimized" android:value="true" />
+        </activity>
+        <!-- Les deux bibliothèques (projetée et embarquée) nomment chacune leur lecture du matériel de la voiture : l'app
+             ne s'en sert pas, on garde celle du téléphone. Android ne le lance jamais : son constructeur est privé. -->
+        <service
+            android:name="androidx.car.app.CarAppMetadataHolderService"
+            android:exported="false"
+            tools:ignore="Instantiatable">
+            <meta-data
+                android:name="androidx.car.app.CarAppMetadataHolderService.CAR_HARDWARE_MANAGER"
+                android:value="androidx.car.app.hardware.ProjectedCarHardwareManager"
+                tools:replace="android:value" />
+        </service>
     </application>
 </manifest>

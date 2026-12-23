@@ -87,13 +87,56 @@ class CarteApi(private val api: MoiApi) {
 
     /**
      * Un itinéraire de 2 à 20 [points] ([CarteLimits.POINTS]), [mode] (`voiture`, `velo`, `pied`), ce qu'il évite
-     * ([avoid], en voiture seulement : `peages`, `autoroutes`, `ferries`). Seuls ses points partent.
+     * ([avoid], en voiture seulement : `peages`, `autoroutes`, `ferries`). Seuls ses points partent. [heading] (0 à 359,
+     * 0 : le nord) : on roule déjà dans ce sens, le trajet y part sans demi-tour (ADR 0383).
      */
-    suspend fun route(points: List<LatLon>, mode: String, avoid: List<String> = emptyList()): MoiApi.Result<Itinerary> = api.get(
-        "$PATH/itineraire",
-        linkedMapOf("points" to pointsText(points), "mode" to mode, "avoid" to avoid.joinToString(",")),
-        Itinerary.serializer(),
+    suspend fun route(
+        points: List<LatLon>,
+        mode: String,
+        avoid: List<String> = emptyList(),
+        heading: Int? = null,
+    ): MoiApi.Result<Itinerary> = api.get("$PATH/itineraire", routeParams(points, avoid, heading, mode), Itinerary.serializer())
+
+    /**
+     * Les limitations de ce trajet en voiture (les mêmes [points], [avoid] et [heading] que [route]), une portion à la
+     * fois : celle qui part du point [at] du tronçon [leg].
+     */
+    suspend fun limits(points: List<LatLon>, avoid: List<String>, heading: Int?, leg: Int, at: Int): MoiApi.Result<SpeedLimits> = api.get(
+        "$PATH/itineraire/limitations",
+        routeParams(points, avoid, heading) + mapOf("leg" to leg.toString(), "at" to at.toString()),
+        SpeedLimits.serializer(),
     )
+
+    /**
+     * Ce qu'on trouve devant soi sur ce trajet en voiture, à partir de [afterM] mètres du départ : une catégorie ([cat])
+     * ou des sortes de lieux ([kinds]), chacun avec son vrai détour ([Place.detourS]).
+     */
+    suspend fun ahead(
+        points: List<LatLon>,
+        avoid: List<String>,
+        heading: Int?,
+        afterM: Double,
+        cat: String = "",
+        kinds: List<String> = emptyList(),
+        limit: Int = AHEAD_LIMIT,
+    ): MoiApi.Result<List<Place>> = api.get(
+        "$PATH/itineraire/devant",
+        routeParams(points, avoid, heading) + mapOf(
+            "cat" to cat.ifEmpty { null },
+            "kinds" to kinds.joinToString(",").ifEmpty { null },
+            "after" to afterM.coerceAtLeast(0.0).toLong().toString(),
+            "limit" to limit.toString(),
+        ),
+        Places.serializer(),
+    ).map { it.places }
+
+    private fun routeParams(points: List<LatLon>, avoid: List<String>, heading: Int?, mode: String = MODES.first()): Map<String, String?> =
+        linkedMapOf(
+            "points" to pointsText(points),
+            "mode" to mode,
+            "avoid" to avoid.joinToString(","),
+            "heading" to heading?.let { Math.floorMod(it, 360).toString() },
+        )
 
     /** Ce qu'elle a cherché ou montré pour toi (le `ref` d'une note `look` ou `map`) ; oublié, ou pas pour toi : 404. */
     suspend fun regard(seq: String): MoiApi.Result<Regard> {
@@ -108,6 +151,8 @@ class CarteApi(private val api: MoiApi) {
         /** Combien de lieux au plus par recherche (`LIMIT_MAX` du serveur) ; par défaut. */
         const val LIMIT_MAX = 50
         const val PLACES_LIMIT = 20
+        /** Combien de lieux devant soi (ce que tient la liste d'une voiture). */
+        const val AHEAD_LIMIT = 6
     }
 }
 

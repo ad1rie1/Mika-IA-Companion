@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La carte dans la voiture (ADR 0383). Les mots de ses écrans sont dans `car/CarWords.kt` et ses pages. -->
+<resources>
+    <string name="channel_guide_name">Guidage</string>
+    <string name="channel_guide_desc">La prochaine manœuvre, le temps d\'un trajet guidé dans la voiture.</string>
+</resources>

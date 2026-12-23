@@ -11,7 +11,7 @@ servis par ce serveur. Ce qu'elle en fait en conversation : `docs/moteur/plugins
 | Domaine | `app/domains/maps/` (réglages, câblage, API, console, `warm_points.py`, `mika carte`) |
 | Protocole | `docs/protocole-moi.md` (§ 10) |
 | Exploitation | `deploy/README.md` (extraire la carte, l'index des lieux, les départements) |
-| Décisions | 0193, 0194, 0195, 0196, 0229, 0244, 0245, 0250, 0256, 0259, 0269, 0337 |
+| Décisions | 0193, 0194, 0195, 0196, 0229, 0244, 0245, 0250, 0256, 0259, 0269, 0337, 0383 |
 
 ## Les règles à ne pas casser
 
@@ -51,6 +51,16 @@ servis par ce serveur. Ce qu'elle en fait en conversation : `docs/moteur/plugins
   par note. Son nom même, ou le début du nom d'une ville ; jamais un hameau, un lieu-dit ni un quartier.
 - Les adresses de la Géoplateforme de l'IGN ; les itinéraires d'un Valhalla, public ou le tien, et le GPX d'un
   voyage. Par défaut, ni adresses ni itinéraires.
+
+## Guider (ADR 0383)
+
+- `routing.py` traduit les manœuvres de Valhalla dans les mots du port (`ports.maps.MANEUVERS`) : un client ne connaît
+  pas Valhalla. Le guidage lui-même est dans l'app Android ; ici, rien ne suit personne.
+- **Les limitations se lisent le long du tracé qu'on a rendu**, jamais par un trajet recalculé : si le serveur suit un
+  autre tracé que celui qu'on lui envoie, ses indices ne valent rien, et on n'en rend aucune.
+- **« Devant soi » (`ahead.py`) mesure le détour de chaque lieu** par une matrice, entre les deux étapes où on le croise,
+  jamais par-dessus l'une d'elles. Elle part par paquets : le serveur public refuse plus de cent paires. Le suivant ne
+  part que si les précédents ne suffisent pas.
 
 ## Les données touristiques et les événements (ADR 0245, 0259, 0269)
 

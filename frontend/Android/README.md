@@ -5,7 +5,7 @@ conversation (on lui écrit, on lui envoie des photos et des fichiers, elle rép
 messagerie, elle peut écrire la première quand l'application est fermée), puis, par le tiroir, ce que fait le client
 web `frontend/Web/` : Projets, Apps, Mail, Teams, Agenda, Carte, Téléphone, Contacts, Coffre, Serveurs, Outils et Paramètres. On voit aussi ce
 qu'elle fait : sa ligne d'état sous son nom, son visage au bout de chaque barre du haut, l'écran « Ce qu'elle fait »,
-et Mika en 3D dans une fenêtre flottante sur la conversation.
+et Mika en 3D dans une fenêtre flottante sur la conversation. Dans la voiture, par Android Auto, sa carte et son GPS.
 
 Kotlin, Jetpack Compose, paquet `fr.qwartz.mika`, Android 10 ou plus récent (API 29). L'APK embarque les
 bibliothèques natives pour `arm64-v8a` et `x86_64`. Le serveur est `backend/`
@@ -131,7 +131,8 @@ par le Keystore, qui vaut jusqu'à ce que tu te déconnectes ou qu'on le révoqu
 - **Rien n'est recalculé côté app** : un écran montre la décision du serveur (droits, niveaux, ce qui attend), et un
   bouton n'existe que si le serveur le permet.
 - **Fermée, l'app ne garde aucune connexion** (ADR 0077) : ses messages arrivent par Firebase, chiffrés pour ce
-  téléphone ; la position ne se lit qu'au premier plan, les messages du téléphone partent par une file.
+  téléphone ; la position ne se lit qu'au premier plan (l'écran de la voiture en est un, et un guidage le tient :
+  `docs/voiture.md`), les messages du téléphone partent par une file.
 - **Ce qui fait sortir des données du téléphone est coupé par défaut** (« Lui dire où je suis », « Lui montrer mes
   messages ») et revient à zéro à la déconnexion : un autre compte n'en hérite jamais.
 - **Rien ne se relit à intervalles** : ce qui change est poussé par le direct (`docs/direct.md`, `TimedLoopsTest`).
@@ -140,7 +141,7 @@ par le Keystore, qui vaut jusqu'à ce que tu te déconnectes ou qu'on le révoqu
   `either("Réessayer", "Try again")` ; `TranslationsTest` refuse l'un sans l'autre. Un pluriel s'accorde par `many(n)`, un
   nombre par `thousands` et `decimal`, une citation par `quoted`. Un mot du serveur se compare par son code, jamais par
   sa traduction.
-- **Pas de son** : ni messages vocaux, ni lecture à voix haute ; l'app ne lit ni `speak` ni `voice_profile`, et ôte du
+- **Pas de son**, sauf les consignes du GPS, lues par la voix du téléphone (ADR 0383) : ni messages vocaux, ni lecture à voix haute ; l'app ne lit ni `speak` ni `voice_profile`, et ôte du
   texte affiché les jetons de voix (`ChatSync`) ; la bouche de Mika en 3D suit le texte (`docs/mika-dans-le-chat.md`).
 - **Les couches** : `core`, `data` et `service` ne voient jamais les écrans (`LayersTest`). Le fil, la socket et la
   carte sont des portages du web : un changement de leur comportement se fait des deux côtés
@@ -156,7 +157,7 @@ Les paquets, sous `app/src/main/java/fr/qwartz/mika/` :
 
 | Paquet | Ce qu'il tient |
 |---|---|
-| `core` | le graphe de l'app (`AppGraph`), la langue (`Language`, `DateNames`), les horloges, le premier plan (`AppForeground`), le réseau, la localisation, les cibles des notifications (`DeepLinks`) |
+| `core` | le graphe de l'app (`AppGraph`), la langue (`Language`, `DateNames`), les horloges, le premier plan (`AppForeground`), le réseau, la localisation (`LocationMonitor` pour elle, `DriveLocation` pour conduire), les cibles des notifications (`DeepLinks`) |
 | `data/net` | la socket du chat (`MikaSocket`), les trames (`FrameCodec`, `Topics`), l'adresse du serveur |
 | `data/db` | Room : les messages, la file d'envoi, les petites valeurs |
 | `data/chat` | le fil (`ChatSync`, `ChatEngine`, `ChatRepository`), les fils de travail (`Strands`) |
@@ -169,8 +170,10 @@ Les paquets, sous `app/src/main/java/fr/qwartz/mika/` :
 | `data/push` | ouvrir un message Firebase scellé, dire au serveur où notifier |
 | `data/settings` | les réglages de l'app (`SettingsStore`) |
 | `data/avatar` | la scène de Mika, ses portraits, la place de sa fenêtre dans le chat |
+| `data/guide` | le mode GPS : suivre un trajet, annoncer, recalculer, sans rien d'Android |
 | `data/moi` | l'API par personne, le direct (`Live`), et un sous-paquet par domaine (`mail`, `teams`, `agenda`, `carte`, `phone`, `contacts`, `vault`, `servers`, `tools`, `settings`, `projects`, `apps`) |
 | `service` | qui veut la connexion, les notifications, la réponse depuis une notification, le lecteur des notifications du téléphone |
+| `car` | l'écran de la voiture : ses gabarits, sa carte, la voix et le service du guidage |
 | `push` | Firebase : le jeton et la réception |
 | `share` | « Partager vers Mika », le raccourci de conversation |
 | `avatar3d` | Mika en 3D avec le lecteur local du modèle libre ou Filament pour le modèle privé |
@@ -216,6 +219,7 @@ Les écrans du tiroir :
 | Teams | Tes comptes Teams et ceux qu'on te partage : les discussions, un fil, « Ses brouillons » quand une de ses réponses attend ta décision | `docs/teams.md` |
 | Agenda | Tes agendas et « L'agenda de Mika », en lecture seule ; sa pastille : tes invitations et ce qu'elle propose (ADR 0309) | `docs/agenda.md` |
 | Carte | Explorer, Événements, Itinéraire, Voyages ; le plan dessiné quand la carte ne se dessine pas ; les trois sources d'un lieu (ADR 0193 à 0196, 0259) | `docs/carte.md` |
+| Dans la voiture | Android Auto : autour de soi, un lieu, les voyages, chercher, et le mode GPS ; ce que l'hôte impose, l'essayer sans voiture (ADR 0383) | `docs/voiture.md` |
 | Téléphone | Messages et Position ; l'état de tes téléphones sous le titre, pas un sélecteur (ADR 0233) | `docs/telephone.md` |
 | Contacts | Ceux que Mika connaît pour toi et leurs organisations, le dernier vu d'abord (ADR 0298) | `docs/contacts.md` |
 | Coffre | Tes mots de passe : la liste, une entrée et ses onglets, l'empreinte avant d'ouvrir, les captures bloquées, ses cartes dans le chat, le jeton d'un service MCP (ADR 0329) | `docs/coffre.md` |

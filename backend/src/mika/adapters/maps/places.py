@@ -597,6 +597,7 @@ class _Ask:
     features: int = 0
     cuisine: str = ""
     open_now: bool = False
+    kinds: tuple[str, ...] = ()
 
     @property
     def columns(self) -> str:
@@ -608,6 +609,9 @@ class _Ask:
         if self.category:
             sql += " AND p.category = ?"
             params.append(self.category)
+        if self.kinds:
+            sql += f" AND p.kind IN ({', '.join('?' * len(self.kinds))})"
+            params += self.kinds
         if self.features:
             sql += " AND (p.features & ?) = ?"
             params += [self.features, self.features]
@@ -1053,7 +1057,7 @@ class Places:
         return await self._run(read)
 
     async def along(self, line: Sequence[tuple[float, float]], *, corridor_m: int = 10_000, category: str = "",
-                    limit: int = 20) -> list[PlaceHit]:
+                    limit: int = 20, kinds: frozenset[str] = frozenset()) -> list[PlaceHit]:
         limit = max(1, min(LIMIT_MAX, int(limit)))
         corridor = max(100.0, min(50_000.0, float(corridor_m)))
         points = [(float(a), float(b)) for a, b in line if math.isfinite(a) and math.isfinite(b)]
@@ -1062,7 +1066,7 @@ class Places:
         if not points:
             return []
         self._ready_path()
-        ask = _Ask(self.detailed(), self.now(), category)
+        ask = _Ask(self.detailed(), self.now(), category, kinds=tuple(sorted(kinds)))
         return await self._run(lambda conn: _along(conn, points, corridor, ask, limit))
 
     async def place(self, place_id: str) -> PlaceDetail | None:

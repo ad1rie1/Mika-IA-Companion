@@ -1,6 +1,8 @@
 """Les itinéraires (ADR 0194) : un serveur Valhalla — le public de FOSSGIS, relayé par ce serveur, ou le tien (sur le
 portable : ``deploy/README.md``) —, en voiture, à vélo ou à pied, péages, autoroutes ou ferries évitables, consignes
 en français, le meilleur ordre des arrêts, et le GPX d'un voyage. Vers lui ne partent que les points du trajet.
+Pour guider (ADR 0383) : la sorte de chaque manœuvre, où elle se fait, les panneaux et ce qu'il y a à dire ; les
+limitations de vitesse, par portions ; et ce qu'un arrêt en route ajoute vraiment au trajet.
 
 Le serveur de FOSSGIS demande au plus une demande par seconde, pour tout ce serveur (``FOSSGIS_PACE``, partagé par
 tout le processus), et ne garantit rien ; chaque trajet calculé est gardé un jour (``CACHE_SIZE`` trajets) : un
@@ -21,6 +23,7 @@ from xml.sax.saxutils import escape, quoteattr
 import httpx
 
 from mika.adapters.maps.config import FOSSGIS, FOSSGIS_PER_SECOND, NO_ROUTING, VALHALLA, RoutingConfig
+from mika.adapters.maps.geo import meters_between
 from mika.adapters.maps.pace import Pace, client
 from mika.adapters.maps.tiles import USER_AGENT, read_capped
 from mika.kernel.language import either
@@ -29,15 +32,17 @@ from mika.ports.maps import (
     MODES,
     ROUTE_POINTS_MAX,
     Maneuver,
+    MapsRefused,
     MapsUnavailable,
     RouteLeg,
     RouteResult,
+    SpeedLimits,
     decode_polyline6,
     encode_polyline6,
 )
 from mika.ports.preprocess import inert
 
-__all__ = ["CACHE_SIZE", "FOSSGIS_PACE", "Router", "decode_polyline6", "encode_polyline6", "gpx"]
+__all__ = ["CACHE_SIZE", "DETOURS_AT_ONCE", "FOSSGIS_PACE", "Router", "decode_polyline6", "encode_polyline6", "gpx"]
 
 TIMEOUT_S = 20.0
 CACHE_SIZE = 128
@@ -50,6 +55,24 @@ NOT_SET = "Les itinéraires ne sont pas réglés."
 BUSY = "Le serveur d'itinéraires est très demandé : réessaie dans un instant."
 #: le Valhalla public de FOSSGIS : une demande par seconde au plus, pour tout le processus
 FOSSGIS_PACE = Pace(FOSSGIS_PER_SECOND, wait_max=20.0, busy=BUSY)
+#: les manœuvres de Valhalla (``maneuvers[].type``, https://valhalla.github.io/valhalla/api/turn-by-turn/api-reference/),
+#: dans les mots du port (``ports.maps.MANEUVERS``)
+MANEUVER = {1: "start", 2: "start", 3: "start", 4: "arrive", 5: "arrive_right", 6: "arrive_left", 7: "straight",
+            8: "straight", 9: "slight_right", 10: "right", 11: "sharp_right", 12: "uturn_right", 13: "uturn_left",
+            14: "sharp_left", 15: "left", 16: "slight_left", 17: "ramp", 18: "ramp_right", 19: "ramp_left",
+            20: "exit_right", 21: "exit_left", 22: "keep_straight", 23: "keep_right", 24: "keep_left", 25: "merge",
+            26: "roundabout", 27: "roundabout_exit", 28: "ferry", 29: "ferry_exit", 37: "merge_right",
+            38: "merge_left"}
+#: ce qu'une manœuvre garde de ses routes et de ses panneaux
+ROADS_KEPT, TOWARD_KEPT, SIGN_CHARS = 3, 4, 80
+#: une portion de limitations, en mètres ; ce qu'on croit d'une limitation (km/h) : hors de là, elle est inconnue
+LIMITS_SPAN_M = 50_000.0
+LIMIT_MIN, LIMIT_MAX = 5, 130
+#: le tracé que le serveur a suivi est celui qu'on lui a envoyé, à tant de degrés près (un mètre)
+SAME_POINT_DEG = 1e-5
+#: le détour de tant d'arrêts par demande : avec le départ et l'arrivée, dix lignes et dix colonnes, les cent paires
+#: qu'admet le serveur de FOSSGIS
+DETOURS_AT_ONCE = 9
 #: un tracé encodé (polyline) : des caractères de « ? » à « ~ »
 _POLYLINE = re.compile(r"[?-~]*")
 
@@ -72,7 +95,7 @@ def _check(points: Sequence[tuple[float, float]], mode: str,
     return out
 
 
-def _body(points: Sequence[tuple[float, float]], mode: str, avoid: frozenset[str]) -> dict[str, Any]:
+def _costing(mode: str, avoid: frozenset[str]) -> dict[str, Any]:
     costing = COSTING[mode]
     options: dict[str, float] = {}
     if "peages" in avoid and mode == "voiture":
@@ -81,18 +104,53 @@ def _body(points: Sequence[tuple[float, float]], mode: str, avoid: frozenset[str
         options["use_highways"] = 0
     if "ferries" in avoid:
         options["use_ferry"] = 0
-    body: dict[str, Any] = {"locations": [{"lat": lat, "lon": lon, "type": "break"} for lat, lon in points],
-                            "costing": costing,
-                            "directions_options": {"units": "kilometers", "language": either("fr-FR", "en-GB")}}
-    if options:
-        body["costing_options"] = {costing: options}
-    return body
+    return {"costing": costing, **({"costing_options": {costing: options}} if options else {})}
+
+
+def _body(points: Sequence[tuple[float, float]], mode: str, avoid: frozenset[str],
+          heading: int | None = None) -> dict[str, Any]:
+    locations: list[dict[str, Any]] = [{"lat": lat, "lon": lon, "type": "break"} for lat, lon in points]
+    if heading is not None:  # on roule déjà : le trajet part dans ce sens
+        locations[0]["heading"] = heading
+    return {"locations": locations, **_costing(mode, avoid),
+            "directions_options": {"units": "kilometers", "language": either("fr-FR", "en-GB")}}
 
 
 def _number(value: object) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
         raise ValueError("un nombre")
     return float(value)
+
+
+def _whole(value: object) -> int:
+    """Un entier positif que le serveur donne ; autre chose : 0 (on ne sait pas)."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+
+def _said(value: object, limit: int = 300) -> str:
+    return inert(value, limit) if isinstance(value, str) else ""
+
+
+def _names(values: object, most: int) -> tuple[str, ...]:
+    """Des noms de routes, ou les éléments d'un panneau (``{"text"}``) : les premiers, rendus inertes, sans double."""
+    if not isinstance(values, list):
+        return ()
+    got = [_said(v.get("text") if isinstance(v, dict) else v, SIGN_CHARS) for v in values]
+    return tuple(dict.fromkeys(x for x in got if x))[:most]
+
+
+def _maneuver(m: dict[str, Any]) -> Maneuver:
+    sign = m.get("sign") if isinstance(m.get("sign"), dict) else {}
+    branch = _names(sign.get("exit_branch_elements"), 1)
+    number = _names(sign.get("exit_number_elements"), 1)
+    return Maneuver(text=inert(m["instruction"], 300), distance_m=round(_number(m.get("length", 0)) * 1000),
+                    duration_s=round(_number(m.get("time", 0))), kind=MANEUVER.get(_whole(m.get("type")), ""),
+                    at=_whole(m.get("begin_shape_index")), roads=_names(m.get("street_names"), ROADS_KEPT),
+                    toward=_names(sign.get("exit_toward_elements"), TOWARD_KEPT), branch=branch[0] if branch else "",
+                    exit_number=number[0] if number else "",
+                    roundabout_exit=_whole(m.get("roundabout_exit_count")),
+                    alert=_said(m.get("verbal_transition_alert_instruction")),
+                    say=_said(m.get("verbal_pre_transition_instruction")))
 
 
 def _route(data: object, provider: str) -> RouteResult:
@@ -105,12 +163,8 @@ def _route(data: object, provider: str) -> RouteResult:
         summary, shape = leg.get("summary"), leg.get("shape")
         if not isinstance(summary, dict) or not isinstance(shape, str) or not _POLYLINE.fullmatch(shape):
             raise ValueError("un tronçon illisible")
-        steps = []
-        for m in leg.get("maneuvers") or ():
-            if isinstance(m, dict) and isinstance(m.get("instruction"), str):
-                km, seconds = _number(m.get("length", 0)), _number(m.get("time", 0))
-                steps.append(Maneuver(text=inert(m["instruction"], 300), distance_m=round(km * 1000),
-                                      duration_s=round(seconds)))
+        steps = [_maneuver(m) for m in leg.get("maneuvers") or ()
+                 if isinstance(m, dict) and isinstance(m.get("instruction"), str)]
         legs.append(RouteLeg(distance_m=round(_number(summary.get("length")) * 1000),
                              duration_s=round(_number(summary.get("time"))), shape=shape, steps=tuple(steps)))
     total = trip.get("summary")
@@ -132,6 +186,50 @@ def _order(data: object, count: int) -> list[int]:
     if sorted(o for o in order if isinstance(o, int)) != list(range(count)) or len(order) != count:
         raise ValueError("un ordre qui ne reprend pas chaque point une fois")
     return [int(o) for o in order]
+
+
+def _limits(data: object, line: Sequence[tuple[float, float]], start: int) -> tuple[tuple[int, int], ...]:
+    """Les limitations d'une portion (``/trace_attributes``, ses arêtes et leurs indices), rapportées au tracé du
+    tronçon : là où elles changent. Le serveur rend le tracé qu'il a suivi : les points envoyés, et parfois un de plus
+    au bout ; s'il s'en écarte, ses indices ne se rapportent à rien : aucune."""
+    shape, edges = (data.get("shape"), data.get("edges")) if isinstance(data, dict) else (None, None)
+    if not isinstance(shape, str) or not _POLYLINE.fullmatch(shape) or not isinstance(edges, list):
+        raise ValueError("pas de limitations")
+    followed = decode_polyline6(shape)
+    if len(followed) < len(line) or any(abs(a[0] - b[0]) > SAME_POINT_DEG or abs(a[1] - b[1]) > SAME_POINT_DEG
+                                        for a, b in zip(line, followed, strict=False)):
+        return ()
+    out: list[tuple[int, int]] = []
+    for edge in edges:
+        if not isinstance(edge, dict):
+            raise ValueError("une arête illisible")
+        limit = _whole(edge.get("speed_limit"))
+        limit = limit if LIMIT_MIN <= limit <= LIMIT_MAX else 0
+        begin = _whole(edge.get("begin_shape_index"))
+        if begin < len(line) - 1 and (not out or out[-1][1] != limit):
+            out.append((start + begin, limit))
+    return tuple(out)
+
+
+def _detours(data: object, n: int) -> list[int | None]:
+    """Ce que chaque arrêt ajoute (``/sources_to_targets`` : du départ et des arrêts, vers les arrêts et l'arrivée) :
+    y aller, puis repartir, moins le trajet direct. ``None`` : on ne peut pas le rejoindre, ou pas en repartir."""
+    rows = data.get("sources_to_targets") if isinstance(data, dict) else None
+    if not isinstance(rows, list) or len(rows) != n + 1 or any(len(row) != n + 1 for row in rows):
+        raise ValueError("une matrice illisible")
+
+    def seconds(a: int, b: int) -> float | None:
+        value = rows[a][b].get("time")
+        return None if value is None else _number(value)
+
+    direct = seconds(0, n)
+    if direct is None:
+        raise ValueError("un trajet direct introuvable")
+    out: list[int | None] = []
+    for i in range(n):
+        there, back = seconds(0, i), seconds(i + 1, n)
+        out.append(None if there is None or back is None else max(0, round(there + back - direct)))
+    return out
 
 
 def _refused(data: object, mode: str) -> str:
@@ -197,14 +295,56 @@ class Router:
         return self._own[1]
 
     async def route(self, points: Sequence[tuple[float, float]], *, mode: str = "voiture",
-                    avoid: frozenset[str] = frozenset()) -> RouteResult:
+                    avoid: frozenset[str] = frozenset(), heading: int | None = None) -> RouteResult:
         """D'un point au suivant (lat, lon), départ et arrivée compris : la distance, la durée, chaque tronçon et
-        son tracé (polyline à six décimales), les consignes."""
+        son tracé (polyline à six décimales), les consignes ; ``heading`` : le cap au départ, quand on roule déjà."""
         cfg = self.config()
         avoid = frozenset(avoid)
-        body = _body(_check(points, mode, avoid), mode, avoid)
+        if heading is not None and not 0 <= heading <= 359:
+            raise ValueError("un cap : de 0 à 359")
+        body = _body(_check(points, mode, avoid), mode, avoid, heading)
         provider = self.provider()
         return await self._ask(cfg, "/route", body, mode, lambda data: _route(data, provider))
+
+    async def speed_limits(self, points: Sequence[tuple[float, float]], *, avoid: frozenset[str] = frozenset(),
+                           heading: int | None = None, leg: int = 0, start: int = 0) -> SpeedLimits:
+        """Les limitations d'une portion de ce trajet, lues le long de son propre tracé (``edge_walk``) : la portion
+        part du point ``start`` du tronçon ``leg``. Un serveur qui ne sait pas suivre ce tracé : aucune."""
+        route = await self.route(points, avoid=avoid, heading=heading)
+        if not 0 <= leg < len(route.legs):
+            raise ValueError("un tronçon que ce trajet n'a pas")
+        shape = decode_polyline6(route.legs[leg].shape)
+        if not 0 <= start < len(shape):
+            raise ValueError("un point que ce tronçon n'a pas")
+        end, walked = start, 0.0
+        while end + 1 < len(shape) and walked < LIMITS_SPAN_M:
+            walked += meters_between(*shape[end], *shape[end + 1])
+            end += 1
+        line = shape[start:end + 1]
+        if len(line) < 2:
+            return SpeedLimits(leg, start, end)
+        body = {"encoded_polyline": encode_polyline6(line), "costing": COSTING["voiture"], "shape_match": "edge_walk",
+                "filters": {"action": "include", "attributes": ["shape", "edge.speed_limit", "edge.begin_shape_index",
+                                                                "edge.end_shape_index"]}}
+        try:
+            limits = await self._ask(self.config(), "/trace_attributes", body, "voiture",
+                                     lambda data: _limits(data, line, start))
+        except MapsRefused:
+            limits = ()
+        return SpeedLimits(leg, start, end, limits)
+
+    async def detours(self, origin: tuple[float, float], stops: Sequence[tuple[float, float]],
+                      end: tuple[float, float], *, mode: str = "voiture",
+                      avoid: frozenset[str] = frozenset()) -> list[int | None]:
+        """Ce qu'ajoute chacun de ces arrêts (au plus ``DETOURS_AT_ONCE``), pris seul, au trajet d'``origin`` à
+        ``end``, en secondes ; ``None`` : on ne peut pas y passer."""
+        if not 1 <= len(stops) <= DETOURS_AT_ONCE:
+            raise ValueError(f"de 1 à {DETOURS_AT_ONCE} arrêts")
+        avoid = frozenset(avoid)
+        first, *middle, last = [{"lat": lat, "lon": lon} for lat, lon in _check([origin, *stops, end], mode, avoid)]
+        body = {"sources": [first, *middle], "targets": [*middle, last], **_costing(mode, avoid)}
+        return list(await self._ask(self.config(), "/sources_to_targets", body, mode,
+                                    lambda data: _detours(data, len(middle))))
 
     async def optimize(self, points: Sequence[tuple[float, float]], *, mode: str = "voiture") -> list[int]:
         """Le meilleur ordre de ces points, le départ et l'arrivée fixes : les indices dans l'ordre où passer."""
@@ -279,7 +419,7 @@ class Router:
         except ValueError:
             raise MapsUnavailable("Le serveur d'itinéraires a rendu une réponse illisible.") from None
         if status == 400:
-            raise MapsUnavailable(_refused(data, mode))
+            raise MapsRefused(_refused(data, mode))
         return data
 
 

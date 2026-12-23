@@ -51,8 +51,9 @@ toi (ADR 0194, 0196, 0244, 0259). Un lieu, des points, une zone, « ici » : `do
 
 - `points` : de 2 à 20 ; `mode` (`voiture` par défaut) ; `avoid` : `peages,autoroutes`.
 - → `{"distance_m", "duration_s", "legs": [{"distance_m", "duration_s", "shape", "steps": [{"text", "distance_m",
-  "duration_s"}]}], "has_toll", "has_highway", "has_ferry", "provider"}`.
-- `shape` : le tracé d'un tronçon, en polyline à six décimales ; `steps` : ses consignes, en français.
+  "duration_s", "at"…}]}], "has_toll", "has_highway", "has_ferry", "provider"}`.
+- `shape` : le tracé d'un tronçon, en polyline à six décimales ; `steps` : ses consignes, en français. Ce qu'elles
+  portent de plus pour guider, et `heading` : `docs/protocole-moi/carte/guider.md`.
 
 ## `GET /api/moi/carte/regards/<seq>`
 

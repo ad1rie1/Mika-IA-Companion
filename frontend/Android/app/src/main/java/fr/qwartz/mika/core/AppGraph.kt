@@ -29,6 +29,9 @@ import fr.qwartz.mika.data.files.DownloadStore
 import fr.qwartz.mika.data.files.ImageCompressor
 import fr.qwartz.mika.data.files.OutboxFiles
 import fr.qwartz.mika.data.files.ShareInbox
+import fr.qwartz.mika.data.guide.CarMemory
+import fr.qwartz.mika.data.guide.CarteGuideSource
+import fr.qwartz.mika.data.guide.Guide
 import fr.qwartz.mika.data.location.WhereShare
 import fr.qwartz.mika.data.mind.MindStateRepository
 import fr.qwartz.mika.data.moi.AppearanceRepository
@@ -36,6 +39,7 @@ import fr.qwartz.mika.data.moi.Live
 import fr.qwartz.mika.data.moi.agenda.AgendaApi
 import fr.qwartz.mika.data.moi.agenda.AgendaPrefs
 import fr.qwartz.mika.data.moi.agenda.StoredAgendaPrefs
+import fr.qwartz.mika.data.moi.carte.CarteApi
 import fr.qwartz.mika.data.moi.MeRepository
 import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.correctClient
@@ -173,6 +177,7 @@ class AppGraph(context: Context) {
 
         override suspend fun wipeLocalData(keepDraft: Boolean) {
             connection.shutdown()
+            guide.stop()
             chat.wipe(keepKeys = if (keepDraft) DRAFT_KEYS else emptySet(), keepStaging = keepDraft)
             for (wipe in onWipe) {
                 try {
@@ -357,6 +362,15 @@ class AppGraph(context: Context) {
      */
     val moi: MoiApi = MoiApi(http, { auth.credentials() }, { auth.checkAfterUnauthorized() })
 
+    /** La position en conduisant, écoutée tant que la voiture la montre ou que Mika guide (ADR 0383). */
+    val driveLocation = DriveLocation(this.context, scope, logger)
+
+    /** Les derniers endroits choisis dans la voiture, les arrêts déjà passés : sur ce téléphone seulement (ADR 0383). */
+    val carMemory = CarMemory(store::kvGet, store::kvPut, clock::wallMs)
+
+    /** Le guidage (ADR 0383) : au niveau de l'app, pas d'un écran — passer à la musique, dans la voiture, ne l'arrête pas. */
+    val guide = Guide(CarteGuideSource(CarteApi(moi)), { driveLocation.fixes }, scope, clock::elapsedMs, carMemory::passedBy, network.status.filter { it.available }.map { })
+
     /**
      * « Corriger » (ADR 0307) : la même API, sur un client dérivé de [http] qui attend la fin d'une correction (le
      * serveur s'y donne 50 s et ne répond qu'à la fin) ; les autres appels gardent leurs délais.
@@ -438,7 +452,7 @@ class AppGraph(context: Context) {
         connection.clearThread {
             // La file des messages du téléphone et les propositions (ADR 0120) ne sont pas la conversation : elles restent.
             chat.wipe(
-                keepKeys = DRAFT_KEYS + setOf(Kv.OWNER, Kv.MIND_STATE, Kv.LAST_SEEN_WALL, Kv.PHONE_QUEUE, Kv.PHONE_DRAFTS),
+                keepKeys = DRAFT_KEYS + CAR_KEYS + setOf(Kv.OWNER, Kv.MIND_STATE, Kv.LAST_SEEN_WALL, Kv.PHONE_QUEUE, Kv.PHONE_DRAFTS),
                 keepStaging = true,
             )
             notifier.wipe()
@@ -529,5 +543,7 @@ class AppGraph(context: Context) {
         const val TAG = "AppGraph"
         /** Ce qui attend dans la barre de saisie : gardé quand une session s'ouvre sur un autre compte. */
         val DRAFT_KEYS = setOf(Kv.DRAFT, Kv.SHARED_INBOX)
+        /** Ce que la voiture retient n'est pas la conversation non plus. */
+        val CAR_KEYS = setOf(Kv.CAR_RECENTS, Kv.CAR_PASSED, Kv.CAR_FOND)
     }
 }

@@ -16,10 +16,13 @@ object NotificationChannels {
      * « Rappels » à part : son rappel d'un rendez-vous est un message d'elle, déjà notifié par [MESSAGES]).
      */
     const val AGENDA = "agenda"
+    /** Le guidage dans la voiture (ADR 0383) : la prochaine manœuvre, le temps du trajet. */
+    const val GUIDE = "guide"
 
     /** Les identifiants des notifications : une seule conversation, une seule notification de messages. */
     const val ID_CONNECTION = 1
     const val ID_MESSAGES = 2
+    const val ID_GUIDE = 3
 
     fun create(context: Context) {
         val manager = NotificationManagerCompat.from(context)
@@ -38,6 +41,12 @@ object NotificationChannels {
                 NotificationChannelCompat.Builder(AGENDA, NotificationManagerCompat.IMPORTANCE_DEFAULT)
                     .setName(context.getString(R.string.channel_agenda_name))
                     .setDescription(context.getString(R.string.channel_agenda_desc))
+                    .build(),
+                // Basse : sur le téléphone, elle se lit sans se faire entendre ; la voiture a sa propre importance.
+                NotificationChannelCompat.Builder(GUIDE, NotificationManagerCompat.IMPORTANCE_LOW)
+                    .setName(context.getString(R.string.channel_guide_name))
+                    .setDescription(context.getString(R.string.channel_guide_desc))
+                    .setShowBadge(false)
                     .build(),
                 // Minimale : présente dans le volet, jamais dans la barre d'état ni sonore.
                 NotificationChannelCompat.Builder(CONNECTION, NotificationManagerCompat.IMPORTANCE_MIN)

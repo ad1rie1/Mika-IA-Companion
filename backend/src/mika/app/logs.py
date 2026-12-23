@@ -3,7 +3,9 @@
 Les journaux ne portent jamais un secret : un jeton passé en paramètre d'URL
 (un flux), un ``Bearer``, un ``Basic``, ses propres jetons (``mw_``, ``mtk_``,
 ``mwk_``, ``mlp_``), un ``X-Gitlab-Token``, un ``MYSQL_PWD=`` sont masqués ;
-``httpx``/``httpcore`` ne parlent qu'en avertissement.
+``httpx``/``httpcore`` ne parlent qu'en avertissement. Une requête reçue s'y lit sans
+ses paramètres : ils disent où l'on est et ce qu'on cherche (la Carte, un trajet
+suivi en voiture, ADR 0383), et un journal n'a pas à le garder.
 """
 
 from __future__ import annotations
@@ -25,6 +27,10 @@ _SECRETS = (
 )
 
 
+#: les paramètres d'une requête, tels qu'uvicorn écrit la ligne de chacune
+_QUERY = re.compile(r"\?[^\s\"]*")
+
+
 def redact(text: str) -> str:
     """Le texte d'un journal, secrets masqués."""
     for pattern, replacement in _SECRETS:
@@ -41,7 +47,7 @@ class RedactingFilter(logging.Filter):
             message = record.getMessage()
         except (TypeError, ValueError):
             return True
-        clean = redact(message)
+        clean = redact(_QUERY.sub("?…", message) if record.name.startswith("uvicorn") else message)
         if clean != message:
             record.msg, record.args = clean, None
         return True

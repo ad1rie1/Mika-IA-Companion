@@ -7,6 +7,7 @@ import fr.qwartz.mika.data.net.ServerBase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
@@ -75,6 +76,39 @@ class TripsApiTest {
         server.enqueue(MockResponse.Builder().code(503).body("""{"error":"Les itinéraires ne sont pas encore prêts sur ce serveur."}""").build())
         val refused = (carte.route(listOf(LatLon(50.0, 3.0), LatLon(49.0, 4.0)), "pied") as MoiApi.Result.Failed).error
         assertEquals("Les itinéraires ne sont pas encore prêts sur ce serveur.", refused.message)
+    }
+
+    @Test fun `de quoi guider, le cap au départ, les manœuvres, les limitations d'une portion, ce qui est devant`() = runBlocking {
+        val way = listOf(LatLon(45.899, 6.129), LatLon(45.841, 6.216))
+        ok(
+            """{"distance_m":900,"duration_s":80,"legs":[{"distance_m":900,"duration_s":80,"shape":${JsonPrimitive(encodePolyline6(way))},"steps":[
+               {"text":"Prenez la 2e sortie","distance_m":60,"duration_s":9,"at":1,"kind":"roundabout","roundabout_exit":2,
+                "roads":["D 909"],"toward":["Thônes"],"branch":"A 41","exit_number":"16","alert":"Au rond-point","say":"Prenez la 2e sortie."},
+               {"text":"Arrivée","distance_m":0,"duration_s":0}]}]}""",
+        )
+        val route = (carte.route(way, "voiture", heading = -90) as MoiApi.Result.Ok).value
+        assertEquals("270", server.takeRequest().url.queryParameter("heading"))
+        val (turn, end) = route.legs.single().steps
+        assertEquals(listOf<Any>(1, "roundabout", 2, "16"), listOf(turn.at, turn.kind, turn.roundaboutExit, turn.exitNumber))
+        assertEquals(listOf("D 909", "Thônes", "A 41"), turn.roads + turn.toward + turn.branch)
+        assertEquals("Au rond-point" to "Prenez la 2e sortie.", turn.alert to turn.say)
+        assertEquals("" to 0, end.kind to end.roundaboutExit) // un serveur d'avant n'en dit rien
+
+        ok("""{"leg":1,"from":40,"until":90,"limits":[[40,50],[61,0],[70,80]]}""")
+        val limits = (carte.limits(way, listOf("peages"), 12, leg = 1, at = 40) as MoiApi.Result.Ok).value
+        assertEquals(SpeedLimits(1, 40, 90, listOf(listOf(40, 50), listOf(61, 0), listOf(70, 80))), limits)
+        server.takeRequest().url.let {
+            assertEquals("/api/moi/carte/itineraire/limitations", it.encodedPath)
+            assertEquals(listOf("1", "40", "12", "peages"), listOf("leg", "at", "heading", "avoid").map(it::queryParameter))
+        }
+
+        ok("""{"places":[{"name":"Ionity","lat":45.8,"lon":6.2,"detour_s":232},{"name":"Aire","lat":45.7,"lon":6.3}]}""")
+        val ahead = (carte.ahead(way, emptyList(), null, afterM = 1_250.7, kinds = listOf("fuel", "charging_station")) as MoiApi.Result.Ok).value
+        assertEquals(listOf(232.0, null), ahead.map { it.detourS?.toDouble() })
+        server.takeRequest().url.let {
+            assertEquals("/api/moi/carte/itineraire/devant", it.encodedPath)
+            assertEquals(listOf("1250", "fuel,charging_station", null, null, "6"), listOf("after", "kinds", "cat", "heading", "limit").map(it::queryParameter))
+        }
     }
 
     @Test fun `un regard de Mika, ses lieux, son trajet tel qu'elle l'a gardé, oublié, 404, un seq inventé ne part pas`() = runBlocking {

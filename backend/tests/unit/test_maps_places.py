@@ -285,6 +285,8 @@ async def test_along_a_route_in_the_order_they_are_met(index):
     camping = next(h for h in got if h.name == "Camping de l'Horizon")
     assert camping.along_m > 3000  # après les 4 km d'Annecy à Sévrier, à peu près
     assert [h.name for h in await index.along(line, corridor_m=1500, category="dormir")] == ["Camping de l'Horizon"]
+    camps = await index.along(line, corridor_m=1500, kinds=frozenset({"camp_site", "fuel"}))  # de ces sortes seulement
+    assert [h.name for h in camps] == ["Camping de l'Horizon"]
     assert await index.along([], corridor_m=1500) == []
 
 

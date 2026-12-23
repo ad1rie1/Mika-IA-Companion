@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Généré par frontend/Android/tools/icones.py depuis la maquette (« i-bac ») : ne pas retoucher à la main. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:strokeColor="#FF000000" android:strokeWidth="2.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M3 18c2 1.600 4 1.600 6 0 2 1.600 4 1.600 6 0 2 1.600 4 1.600 6 0M5.500 14.500 4 11h16l-2 3.500M7.500 11V7h6l2.500 4M11 7V4" />
+</vector>

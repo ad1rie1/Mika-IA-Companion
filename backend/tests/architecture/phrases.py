@@ -36,7 +36,7 @@ SRC = Path(mika.__file__).parent
 #: ce qui dit quelque chose à une personne : le type d'un refus, d'une erreur ou d'une réponse
 SAYS = frozenset({
     "AgendaError", "BastionError", "BenchBusy", "Denied", "Done", "GateResult", "ImapError", "MapUnavailable",
-    "MapsBadMedia", "MapsNotFound", "MapsUnavailable", "McpError", "McpRemoteError", "OAuthError", "Outcome",
+    "MapsBadMedia", "MapsNotFound", "MapsRefused", "MapsUnavailable", "McpError", "McpRemoteError", "OAuthError", "Outcome",
     "PlaceRefresh", "PlacesUnavailable", "Preview", "QuotaExceeded", "Refusal", "Refused", "RemoteFileError", "SshError",
     "TourismUnavailable", "VaultError", "_Outcome", "confirm_first", "words",
 })

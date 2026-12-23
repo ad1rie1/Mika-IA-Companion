@@ -184,6 +184,11 @@ dependencies {
     // La vraie carte (ADR 0193, 0235) : MapLibre Native sur le fond, les polices et les icônes de ce serveur seul (le
     // client HTTP de l'app, `MapKit` dans `ui/map/MapBase.kt`) ; sans télémétrie, sans tuiles par défaut.
     implementation(libs.maplibre.android)
+    // La carte dans la voiture (ADR 0383) : les gabarits d'Android Auto (`car/`), projetés depuis ce téléphone.
+    implementation(libs.androidx.car.app)
+    implementation(libs.androidx.car.app.projected)
+    // Pour voir ces gabarits sur un émulateur de voiture, dans le vrai hôte de Google (`docs/voiture.md`).
+    debugImplementation(libs.androidx.car.app.automotive)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

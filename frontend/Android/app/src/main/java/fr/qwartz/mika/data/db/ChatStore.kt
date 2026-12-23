@@ -57,6 +57,10 @@ class ChatStore(private val db: MikaDatabase) : ThreadStore {
         .map { rows -> ChatSync.sortMessages(rows.map { it.toModel() }.toMutableList()) }
         .distinctUntilChanged()
 
+    /** Les petites bulles de ses dernières paroles (ce qu'elle a cherché, montré…), la plus récente d'abord. */
+    suspend fun recentNotes(messagesMax: Int): List<MessageNote> =
+        messages.noted(messagesMax).flatMap { it.toModel().notes.orEmpty().asReversed() }
+
     fun observeKv(key: String): Flow<String?> = kv.observe(key).distinctUntilChanged()
 
     /** L'identifiant de sa dernière parole gardée, à chaque écriture (0 : aucune). */

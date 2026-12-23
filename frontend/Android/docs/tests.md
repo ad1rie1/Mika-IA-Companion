@@ -7,7 +7,7 @@ fausse API. Les tests instrumentés éprouvent Room et quelques écrans Compose 
 | | |
 |---|---|
 | Les tests JVM | `app/src/test/java/fr/qwartz/mika/` (un dossier par paquet de l'app) ; leurs données : `app/src/test/resources/` (`frames/`, les trames ; `carte/`, le style du web et le contrat des fiches) |
-| Les tests instrumentés | `app/src/androidTest/java/fr/qwartz/mika/` : `ChatStoreTest` (Room en mémoire), `ChatScreenTest`, `LoginScreenTest`, `MindScreenTest` |
+| Les tests instrumentés | `app/src/androidTest/java/fr/qwartz/mika/` : `ChatStoreTest` (Room en mémoire), `ChatScreenTest`, `LoginScreenTest`, `MindScreenTest`, `CarSurfaceTest` (la carte de la voiture) |
 | Les réglages des tests | `app/build.gradle.kts` (`testOptions`) |
 
 ## Les lancer
@@ -77,6 +77,7 @@ BORNE_MEM=5G BORNE_TEMPS=40m ../../scripts/borne.sh ./gradlew --no-daemon testDe
 | Agenda | `AgendaRulesTest`, `AgendaApiTest`, `AgendaModelTest` |
 | Carte | `PolylineTest`, `SceneTest`, `MapWordsTest`, `CarteRulesTest`, `CarteStyleTest`, `CarteApiTest` (une redirection ailleurs comprise), `CarteFichesApiTest`, `FicheRulesTest`, `EventRulesTest`, `PhotoCacheTest`, `MapGeoJsonTest`, `MapFailuresTest`, `PlaceFicheModelTest` |
 | Carte : itinéraires et voyages | `TripRulesTest`, `RouteRulesTest`, `TripRequestsTest`, `TripsApiTest` ; contre `FakeTripsApi` : `TripModelTest`, `TripReadsTest`, `TripEditorRowsTest`, `ShownOrdersTest` |
+| Dans la voiture | `FollowerTest`, `HeraldTest`, `GuideTest` (sur deux vrais trajets, `app/src/test/resources/guide/`), `CarMemoryTest`, `DriveStyleTest` ; `CarWordsTest`, `CarManeuversTest` |
 | Téléphone | `PhoneRulesTest`, `PhoneMoiApiTest`, `PhoneSettingsRulesTest`, `PhoneThreadModelTest` |
 | Contacts | `ContactsRulesTest`, `ContactsApiTest`, `RecipientSuggesterTest`, `ContactsModelTest` |
 | Coffre | `VaultRulesTest` (les règles, le presse-papier, FLAG_SECURE, le refus en `http`, les gestes qui demandent l'empreinte), `VaultApiTest`, `VaultKeyboardsTest` ; contre `FakeVaultApi` : `VaultModelTest` (rien ne s'ouvre ni ne se donne sans l'empreinte, rien en `http` hors de la maison) ; `VaultChatItemsTest`, `ChatTrayTest` (« Tout accepter » sans le coffre), `ServiceModelTest` |

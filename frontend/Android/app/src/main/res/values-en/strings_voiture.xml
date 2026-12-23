@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_guide_name">Navigation</string>
+    <string name="channel_guide_desc">The next turn, while you are being guided in the car.</string>
+</resources>

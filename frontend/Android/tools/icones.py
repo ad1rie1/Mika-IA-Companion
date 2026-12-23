@@ -7,8 +7,11 @@ Une seule source : on retouche une icône dans la maquette, puis on relance
     python3 frontend/Android/tools/icones.py           # écrit les vecteurs
     python3 frontend/Android/tools/icones.py --check   # échoue si un vecteur a vieilli
 
+La voiture (ADR 0383) a les siennes, dans `maquette/auto/index.html` : les manœuvres et ce que l'app n'avait pas, d'un
+trait plus épais (`ic_v_<nom>.xml`). Un symbole que les deux maquettes portent ne donne que l'`ic_m_`.
+
 Les cercles et les rectangles deviennent des chemins ; un cercle rempli (`fill="currentColor"`) reste plein. La teinte
-vient de Compose (`Icon(tint = …)`) : la couleur écrite ici ne se voit jamais.
+vient de Compose (`Icon(tint = …)`) ou de l'hôte de la voiture : la couleur écrite ici ne se voit jamais.
 """
 
 from __future__ import annotations
@@ -22,6 +25,8 @@ ICI = Path(__file__).resolve().parent
 SOURCE = ICI.parent / "maquette" / "index.html"
 SORTIE = ICI.parent / "app" / "src" / "main" / "res" / "drawable"
 PREFIXE = "ic_m_"
+SOURCE_VOITURE = ICI.parent / "maquette" / "auto" / "index.html"
+PREFIXE_VOITURE = "ic_v_"
 
 
 class Sprite(HTMLParser):
@@ -70,7 +75,7 @@ def chemin(tag: str, a: dict[str, str]) -> str:
             f"v{n(-(h - 2 * rx))}a{n(rx)},{n(rx)} 0 0,1 {n(rx)},{n(-rx)}Z")
 
 
-def vecteur(nom: str, formes: list[tuple[str, dict[str, str]]]) -> str:
+def vecteur(nom: str, formes: list[tuple[str, dict[str, str]]], trait: str = "1.7") -> str:
     lignes = [
         '<?xml version="1.0" encoding="utf-8"?>',
         f"<!-- Généré par frontend/Android/tools/icones.py depuis la maquette (« i-{nom} ») : ne pas retoucher à la main. -->",
@@ -85,7 +90,8 @@ def vecteur(nom: str, formes: list[tuple[str, dict[str, str]]]) -> str:
         if a.get("fill") == "currentColor":
             lignes.append(f'    <path android:fillColor="#FF000000" android:pathData="{d}" />')
         else:
-            lignes.append(f'    <path android:strokeColor="#FF000000" android:strokeWidth="1.7" '
+            pale = f'android:strokeAlpha="{float(a["opacity"]):g}" ' if a.get("opacity") else ""
+            lignes.append(f'    <path android:strokeColor="#FF000000" {pale}android:strokeWidth="{trait}" '
                           f'android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="{d}" />')
     lignes.append("</vector>")
     return "\n".join(lignes) + "\n"
@@ -95,8 +101,12 @@ def main(argv: list[str]) -> int:
     check = "--check" in argv
     sprite = Sprite()
     sprite.feed(SOURCE.read_text(encoding="utf-8"))
+    voiture = Sprite()
+    voiture.feed(SOURCE_VOITURE.read_text(encoding="utf-8"))
     attendus = {f"{PREFIXE}{nom.replace('-', '_')}.xml": vecteur(nom, formes) for nom, formes in sprite.symboles.items()}
-    presents = {p.name for p in SORTIE.glob(f"{PREFIXE}*.xml")}
+    attendus |= {f"{PREFIXE_VOITURE}{nom.replace('-', '_')}.xml": vecteur(nom, formes, "2.2")
+                 for nom, formes in voiture.symboles.items() if nom not in sprite.symboles}
+    presents = {p.name for prefixe in (PREFIXE, PREFIXE_VOITURE) for p in SORTIE.glob(f"{prefixe}*.xml")}
     vieux = sorted(n for n, texte in attendus.items()
                    if not (SORTIE / n).exists() or (SORTIE / n).read_text(encoding="utf-8") != texte)
     orphelins = sorted(presents - set(attendus))

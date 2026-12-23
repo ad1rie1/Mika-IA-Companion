@@ -15,6 +15,9 @@
   celle que ton téléphone a donnée, jamais celle d'une autre ; chercher autour de toi précharge les avis de ta case
   (``preload`` : une mise en file, qui ne retient pas la réponse). Ce qui peut faire appeler un service compté est
   borné par compte (``MAP_READS``, ``PHOTO_READS``, ``REFRESHES``, ``PRELOADS``).
+- **Guider** (ADR 0383) : un trajet rend de quoi guider (la sorte et la place de chaque manœuvre, les panneaux, les
+  phrases à dire), ses limitations de vitesse par portions, et ce qu'on trouve devant soi avec son vrai détour. Le
+  téléphone suit la position lui-même : rien ici ne la reçoit en continu, rien ne va au journal.
 - **Tes voyages** : les tiens seulement — un voyage d'une autre personne n'existe pas (le même 404). Ce qu'on y fait
   passe par les actions du plugin ``trips`` (``call.act``), au nom de qui est connecté : journalisées, dédoublonnées
   (``Idempotency-Key``) comme dans la console, auditées depuis son espace (``moi.<action>``). Ce qu'elle y a ajouté
@@ -65,8 +68,10 @@ from mika.ports.maps import (
     ROUTE_POINTS_MAX,
     SORTS,
     THEMES,
+    AheadHit,
     EventDetail,
     EventHit,
+    Maneuver,
     MapsBadMedia,
     MapsNotFound,
     MapsUnavailable,
@@ -93,6 +98,10 @@ TRIPS_PATH = "/voyages"
 QUERY_MAX = 200
 LIMIT_MAX = 50
 CORRIDOR_MIN, CORRIDOR_MAX, CORRIDOR = 200, 50_000, 5_000
+#: guider (ADR 0383) : ce qu'une consigne dit de plus quand on le sait ; devant soi, combien de sortes de lieux à la
+#: fois, combien de lieux, et jusqu'où du départ (en mètres)
+STEP_EXTRAS = ("kind", "roads", "toward", "branch", "exit_number", "roundabout_exit", "alert", "say")
+KINDS_MAX, AHEAD_MAX, AFTER_MAX = 8, 10, 20_000_000
 #: qui a fait un geste, pour l'écran : elle (rose), ou toi
 HERS, YOURS = c.BY_HER, "toi"
 
@@ -138,6 +147,7 @@ NOT_READY = {
                 "Les itinéraires ne sont pas réglés : Réglages › Carte et téléphone › Itinéraires."),
 }
 _DIGITS = re.compile(r"^\d{1,18}$")
+_KIND = re.compile(r"^[a-z_]{1,40}$")
 
 
 def _maps(call: Call, need: str = "") -> Any:
@@ -215,6 +225,19 @@ def _avoid(call: Call) -> list[str]:
     return [a for a in AVOIDS if a in got]
 
 
+def _heading(call: Call) -> int | None:
+    """``heading`` : le cap de la voiture au départ (0 : le nord), quand on roule déjà ; absent : aucun."""
+    return _int(call, "heading", 0, 0, 359) if call.arg("heading", limit=10).strip() else None
+
+
+def _kinds(call: Call) -> frozenset[str]:
+    """``kinds=fuel,charging_station`` : des sortes de lieux d'OpenStreetMap."""
+    got = [k.strip() for k in call.arg("kinds", limit=KINDS_MAX * 41).split(",") if k.strip()]
+    if len(got) > KINDS_MAX or not all(_KIND.match(k) for k in got):
+        raise Denied(400, f"« kinds » : au plus {KINDS_MAX} sortes de lieux.", {"kinds": f"au plus {KINDS_MAX} sortes"})
+    return frozenset(got)
+
+
 def _category(call: Call, port: Any) -> str:
     cat = call.arg("cat", limit=40).strip()
     if cat and cat not in {k for k, _ in port.categories()}:
@@ -242,9 +265,16 @@ def _hit(hit: PlaceHit) -> dict[str, Any]:
     return {**{name: getattr(hit, name) for name in HIT_FIELDS}, **extras(hit)}
 
 
+def _step(step: Maneuver) -> dict[str, Any]:
+    """Une consigne, et de quoi guider (ADR 0383) : ce qu'on n'en sait pas n'est pas écrit."""
+    more = {name: list(value) if isinstance(value, tuple) else value
+            for name in STEP_EXTRAS if (value := getattr(step, name))}
+    return {"text": step.text, "distance_m": step.distance_m, "duration_s": step.duration_s, "at": step.at, **more}
+
+
 def _leg(leg: RouteLeg) -> dict[str, Any]:
     return {"distance_m": leg.distance_m, "duration_s": leg.duration_s, "shape": leg.shape,
-            "steps": [{"text": s.text, "distance_m": s.distance_m, "duration_s": s.duration_s} for s in leg.steps]}
+            "steps": [_step(s) for s in leg.steps]}
 
 
 def _route(route: RouteResult) -> dict[str, Any]:
@@ -672,14 +702,55 @@ async def addresses(call: Call) -> dict[str, Any]:
 
 
 async def itinerary(call: Call) -> dict[str, Any]:
+    """Un trajet entre des points ; ``heading`` : on roule déjà, dans ce sens (un recalcul en route)."""
     port = _maps(call, "routing")
-    points, mode, avoid = _points(call), _mode(call), frozenset(_avoid(call))
+    points, mode, avoid, heading = _points(call), _mode(call), frozenset(_avoid(call)), _heading(call)
     call.outbound()
     try:
-        route = await port.route(points, mode=mode, avoid=avoid)
+        route = await port.route(points, mode=mode, avoid=avoid, heading=heading)
     except MapsUnavailable as exc:
         raise _unavailable(exc) from None
     return _route(route)
+
+
+async def itinerary_limits(call: Call) -> dict[str, Any]:
+    """Les limitations de vitesse d'un trajet en voiture, une portion à la fois (ADR 0383) : celle qui part du point
+    ``at`` du tronçon ``leg`` ; la suivante se demande à partir d'``until``."""
+    port = _maps(call, "routing")
+    points, avoid, heading = _points(call), frozenset(_avoid(call)), _heading(call)
+    leg, start = _int(call, "leg", 0, 0, ROUTE_POINTS_MAX - 2), _int(call, "at", 0, 0, AFTER_MAX)
+    call.outbound()
+    try:
+        got = await port.speed_limits(points, avoid=avoid, heading=heading, leg=leg, start=start)
+    except MapsUnavailable as exc:
+        raise _unavailable(exc) from None
+    except ValueError:
+        raise Denied(400, "Ce trajet n'a pas ce point.", {"at": "un point de ce trajet"}) from None
+    return {"leg": got.leg, "from": got.start, "until": got.end, "limits": [list(x) for x in got.limits]}
+
+
+def _ahead(got: AheadHit) -> dict[str, Any]:
+    return {**_hit(got.hit), "detour_s": got.detour_s}
+
+
+async def itinerary_ahead(call: Call) -> dict[str, Any]:
+    """Ce qu'on trouve devant soi sur ce trajet, à partir de ``after`` mètres du départ (ADR 0383) : une catégorie, ou
+    des sortes de lieux, chacun avec ce qu'y passer ajoute."""
+    port = _maps(call, "routing")
+    _maps(call, "places")
+    points, mode, avoid, heading = _points(call), _mode(call), frozenset(_avoid(call)), _heading(call)
+    category, kinds = _category(call, port), _kinds(call)
+    if not category and not kinds:
+        raise Denied(400, "Que chercher devant toi : une catégorie (cat), ou des sortes de lieux (kinds).",
+                     {"cat": "une catégorie, ou « kinds »"})
+    after, limit = _int(call, "after", 0, 0, AFTER_MAX), _int(call, "limit", 5, 1, AHEAD_MAX)
+    call.outbound()
+    try:
+        hits = await port.ahead(points, mode=mode, avoid=avoid, heading=heading, after_m=after, category=category,
+                                kinds=kinds, limit=limit)
+    except MapsUnavailable as exc:
+        raise _unavailable(exc) from None
+    return {"places": [_ahead(h) for h in hits]}
 
 
 def _json(text: str | None) -> Any:
@@ -1082,7 +1153,8 @@ def routes(api: MeApiBase) -> list[Route]:
     r = api.route
     trip, stop = TRIPS_PATH + "/{trip}", TRIPS_PATH + "/{trip}/arrets/{stop}"
     return [r(MAP_PATH, info), r(MAP_PATH + "/lieux", places), r(MAP_PATH + "/adresses", addresses),
-            r(MAP_PATH + "/itineraire", itinerary), r(MAP_PATH + "/regards/{seq:int}", look),
+            r(MAP_PATH + "/itineraire", itinerary), r(MAP_PATH + "/itineraire/limitations", itinerary_limits),
+            r(MAP_PATH + "/itineraire/devant", itinerary_ahead), r(MAP_PATH + "/regards/{seq:int}", look),
             r(PLACE_PATH + "/{place}", place_read), r(PLACE_PATH + "/{place}/actualiser", place_refresh, write=True),
             r(EVENTS_PATH, events), r(EVENT_PATH + "/{event}", event_read),
             r(PHOTO_PATH + "/{ref}", photo, raw=True),

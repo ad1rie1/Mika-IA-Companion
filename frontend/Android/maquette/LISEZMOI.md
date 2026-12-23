@@ -240,3 +240,17 @@ Paramètres d'adresse : `?theme=dark|light`, `?nav=barre|tiroir`, puis la route 
 | `ecrans/agenda*.js`, `ecrans/agenda.css` | l'Agenda (proposé), posé de même ; `agenda-crochet.js` garde les vues d'origine |
 | `ecrans/coffre.js`, `coffre-ailleurs.js`, `coffre.css` | le Coffre (proposé), posé de même ; `coffre-ailleurs.js` le pose sur le chat et Paramètres › Services MCP |
 | `ecrans/serveurs.js`, `serveurs-terminal.js`, `serveurs-ailleurs.js`, `serveurs.css` | Serveurs (proposé), posé de même ; `serveurs-ailleurs.js` le pose sur le chat, le Coffre et Paramètres |
+
+**Validé le 2026-12-23** (« nikel ») : la carte dans la voiture, par Android Auto, dans `auto/index.html` (une
+page à part : un écran de voiture de 1280 × 720, pas un téléphone). On y choisit un lieu ou un arrêt, puis Mika guide
+(le mode GPS, demandé le même jour) ou passe la destination à une autre appli. Les cartes, les listes et les boutons y
+imitent les gabarits qu'Android Auto dessine : on n'en choisit que les mots, les icônes et l'ordre ; la carte, la
+vitesse, la limitation et le nom de la rue sont à nous. Les fonds (`auto/fonds/`) sont de vrais rendus du style de l'app
+sur les tuiles de France, avec de vrais trajets ; pendant la conduite, un style plus contrasté, sans commerces. Les
+restaurants et leurs notes sont inventés. L'app en a fait ses écrans ; ses écarts et pourquoi : `docs/voiture.md`.
+Routes, suivies au besoin de `/nuit` :
+
+- choisir : `#accueil`, `#autour`, `#manger`, `#fiche`, `#mika`, `#menthon`, `#voyages`, `#voyage`, `#chercher` ;
+- le mode GPS : `#libre` (sans destination), `#trajet` (le départ), `#rondpoint`, `#guidage` (un virage), `#autoroute`,
+  `#surroute`, `#recalcul`, `#arrivee` ;
+- à part : `#ailleurs` (une autre appli guide), `#coupe` (le serveur ne répond pas).

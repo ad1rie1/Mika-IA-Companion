@@ -28,6 +28,10 @@ interface MessageDao {
     @Query("SELECT client_msg_id FROM messages WHERE client_msg_id IS NOT NULL")
     suspend fun clientMsgIds(): List<String>
 
+    /** Ses dernières paroles qui portent des petites bulles, la plus récente d'abord. */
+    @Query("SELECT * FROM messages WHERE sender = 'mika' AND notes IS NOT NULL ORDER BY ts DESC, local_id DESC LIMIT :limit")
+    suspend fun noted(limit: Int): List<MessageEntity>
+
     @Insert
     suspend fun insert(row: MessageEntity): Long
 

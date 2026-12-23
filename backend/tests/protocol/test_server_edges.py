@@ -62,6 +62,17 @@ def test_the_filter_masks_records_from_any_library(caplog):
     assert TOKEN not in record.getMessage()
 
 
+def test_a_request_is_logged_without_what_it_asked():
+    """Où l'on est, où l'on va, ce qu'on cherche : dans les paramètres, donc jamais au journal du système."""
+    line = ('%s - "%s %s HTTP/%s" %d', ("127.0.0.1:5000", "GET",
+            "/api/moi/carte/itineraire?points=45.899,6.129;45.84,6.21&heading=90", "1.1", 200))
+    record = logging.LogRecord("uvicorn.access", logging.INFO, __file__, 1, *line, None)
+    assert RedactingFilter().filter(record)
+    assert record.getMessage() == '127.0.0.1:5000 - "GET /api/moi/carte/itineraire?… HTTP/1.1" 200'
+    bare = logging.LogRecord("uvicorn.access", logging.INFO, __file__, 1, '%s - "%s"', ("127.0.0.1", "GET /"), None)
+    assert RedactingFilter().filter(bare) and bare.getMessage() == '127.0.0.1 - "GET /"'
+
+
 def test_a_deployment_behind_a_proxy_declares_its_origin_and_secure_cookies():
     dev = web_config()
     assert tuple(dev.origins) == DEV_ORIGINS and not dev.cookie_secure and not dev.behind_proxy

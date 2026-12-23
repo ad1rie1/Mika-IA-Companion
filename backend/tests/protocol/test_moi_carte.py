@@ -18,7 +18,7 @@ import xml.etree.ElementTree as ET
 from mika.contracts import trips as c
 from mika.kernel.events import Content
 from mika.ports.maps import PlaceHit, decode_polyline6
-from tests.fixtures.fake_maps import BUILT_MS, HORIZON, TALLOIRES, FakeMaps
+from tests.fixtures.fake_maps import BUILT_MS, CHEVRERIE, HORIZON, TALLOIRES, FakeMaps
 from tests.protocol.test_moi_mail import API, append, journal, login, second_person
 from tests.protocol.test_web import bootstrap, csrf, world  # noqa: F401 — fixture partagée
 
@@ -134,8 +134,9 @@ def test_places_addresses_routes_and_orders_come_from_this_server(world):  # noq
                 f"points={LAC}&avoid=metro"):
         assert client.get(CARTE + "/itineraire?" + bad).status_code == 400, bad
 
-    # le meilleur ordre et les lieux le long d'un trajet se demandent sur un voyage, seulement : les routes de points
-    # quelconques, qu'aucun écran ne lisait, sont retirées et ne reviennent pas en silence
+    # le meilleur ordre et les lieux le long d'un trajet préparé se demandent sur un voyage, seulement : les routes de
+    # points quelconques, qu'aucun écran ne lisait, sont retirées et ne reviennent pas en silence (« devant soi », en
+    # route, est autre chose : ADR 0383)
     four, asked = "45.0,6.0;45.3,6.3;45.1,6.1;45.4,6.4", len(maps.calls)
     for gone in (f"/ordre?points={four}", f"/le-long?points={four}&cat=voir"):
         assert client.get(CARTE + gone).status_code == 404, gone
@@ -355,6 +356,44 @@ def test_a_day_of_more_stops_than_a_route_takes_is_not_sent_to_be_ordered(world)
     got = post(client, f"{VOYAGES}/{trip}/ordre", {"day": 1})
     assert got.status_code == 400 and "20 arrêts au plus" in got.json()["error"]
     assert len(maps.calls) == asked  # rien n'est parti
+
+
+def test_a_route_gives_what_it_takes_to_guide(world):  # noqa: F811
+    """Guider en voiture (ADR 0383) : la sorte et la place de chaque manœuvre, les limitations par portions, ce qu'on
+    trouve devant soi avec son détour. Rien n'en va au journal, et la position ne se demande nulle part."""
+    client, live, maps = plugged(world)
+    route = client.get(CARTE + f"/itineraire?points={LAC}&heading=180").json()
+    assert maps.calls[-1] == ("route", ((45.8992, 6.1294), (45.8406, 6.2128)), "voiture", frozenset(), 180)
+    start, turn = route["legs"][0]["steps"]
+    assert start == {"text": "Partir vers le sud", "distance_m": 200, "duration_s": 30, "at": 0, "kind": "start"}
+    assert (turn["kind"], turn["at"], turn["roads"], turn["toward"]) == ("right", 1, ["D 909"], ["Talloires"])
+    assert "exit_number" not in turn and "roundabout_exit" not in turn  # ce qu'on ne sait pas n'est pas écrit
+
+    limits = client.get(CARTE + f"/itineraire/limitations?points={LAC}&avoid=peages&heading=180&leg=0&at=1")
+    assert limits.json() == {"leg": 0, "from": 1, "until": 2, "limits": [[1, 80]]}
+    assert maps.calls[-1][2:] == (frozenset({"peages"}), 180, 0, 1)
+
+    ahead = client.get(CARTE + f"/itineraire/devant?points={LAC}&kinds=camp_site,fuel&after=1000&limit=3").json()
+    assert [(p["name"], p["detour_s"]) for p in ahead["places"]] == [(HORIZON.name, 120), (CHEVRERIE.name, 120)]
+    assert ahead["places"][0]["along_m"] > 1000
+    maps.detour_s = None  # le détour n'a pas pu se mesurer : on le dit
+    assert client.get(CARTE + f"/itineraire/devant?points={LAC}&cat=dormir").json()["places"][0]["detour_s"] is None
+
+    asked = len(maps.calls)
+    for bad, field in ((f"?points={LAC}&heading=360", "heading"), (f"/limitations?points={LAC}&at=-1", "at"),
+                       (f"/limitations?points={LAC}&leg=2.5", "leg"), (f"/devant?points={LAC}", "cat"),
+                       (f"/devant?points={LAC}&kinds=Fuel!", "kinds"), (f"/devant?points={LAC}&cat=plage", "cat"),
+                       (f"/devant?points={LAC}&kinds=fuel&limit=11", "limit")):
+        refused = client.get(CARTE + "/itineraire" + bad)
+        assert refused.status_code == 400 and field in refused.json()["fields"], bad
+    assert len(maps.calls) == asked
+    assert client.get(CARTE + f"/itineraire/limitations?points={LAC}&at=9").status_code == 400  # pas sur ce trajet
+    maps.fail = "Le serveur d'itinéraires ne répond pas (ConnectError)."
+    for path in ("limitations?", "devant?kinds=fuel&"):
+        assert client.get(CARTE + f"/itineraire/{path}points={LAC}").status_code == 503
+    maps.routing_on = False
+    assert client.get(CARTE + f"/itineraire/devant?points={LAC}&kinds=fuel").status_code == 503
+    assert not [e for e in live.kernel.mind.store.read() if e.type.startswith(("trips.", "location."))]
 
 
 def test_one_person_cannot_hold_the_public_route_server_for_everyone(world):  # noqa: F811

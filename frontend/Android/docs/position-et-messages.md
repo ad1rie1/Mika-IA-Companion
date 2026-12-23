@@ -17,6 +17,8 @@ et lui permet de proposer une réponse. Ce que montre l'écran Téléphone : `do
 - **Seulement application au premier plan** (ADR 0077) : la localisation s'arrête dès que l'app passe en
   arrière-plan, même si la connexion reste ouverte un moment ou s'ouvre pour une réponse depuis une notification.
   Jamais `ACCESS_BACKGROUND_LOCATION`, ni service, ni notification permanente.
+- **La voiture est à part** (ADR 0383) : sa carte lit la position par un autre chemin (`DriveLocation`), et un guidage la
+  tient par un service visible ; rien n'en part vers Mika, et ce réglage-ci n'y change rien (`docs/voiture.md`).
 - **Ses messages ne tiennent aucune connexion** : une file sur le téléphone, envoyée quand le serveur répond.
 - **On lit des applis cochées, jamais une liste d'exclusions** : ni la banque, ni les codes. Les groupes seulement
   si « Les groupes aussi » est coché.
