@@ -91,6 +91,7 @@ ligne, et vérifie la numérotation et les renvois.
 - 0382 — Ce que la relecture garde ne perd rien, ne dément rien, ne reproche rien à tort
 - 0385 — Un secret, c'est ce qu'on lui a demandé de taire ; ce qui lui ressemble n'en crée pas un autre
 - 0386 — En relisant un téléphone, elle voit ce qu'elle en a déjà gardé ; la nuit ne fond plus deux souvenirs
+- 0387 — Une croyance pèse ce qu'elle a jugé, et dure en proportion
 
 ## Identité et divulgation
 

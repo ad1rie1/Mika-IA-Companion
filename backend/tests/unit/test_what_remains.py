@@ -17,7 +17,7 @@ from mika.faculties.memory.lines import SETTLED_AFTER_US, faded, feelings, settl
 from mika.faculties.memory.params import MemoryParams
 from mika.faculties.memory.recall import Recall, Recalled
 from mika.faculties.memory.recall_sections import _body
-from mika.faculties.memory.salience import Item, remaining, salience, sharpness
+from mika.faculties.memory.salience import Item, belief_half_life, dormant, remaining, salience, sharpness
 from mika.kernel.clock import DAY
 from mika.vocab.phrasebook import family, phrase
 from mika.vocab.privacy import Verdict
@@ -87,6 +87,26 @@ def test_a_belief_nothing_confirmed_for_long_is_no_longer_sure():
     assert sharpness(belief(P.belief_half_life_days, 0.8), NOW, P) == "stale"
     # la confirmer la touche : elle redevient sûre
     assert sharpness(replace(belief(P.belief_half_life_days, 0.8), touched_at=NOW - DAY), NOW, P) == ""
+
+
+def test_a_minor_belief_fades_sooner_than_an_important_one():
+    """ADR 0387 : la durée d'une croyance suit son importance ; une notable garde celle d'avant."""
+    def left(importance: float) -> float:
+        return remaining(replace(belief(60, 0.8), importance=importance), NOW, P)
+
+    assert left(0.2) < left(0.45) < left(0.7) < left(0.95)
+    assert belief_half_life(0.45, P) == pytest.approx(P.belief_half_life_days)
+    assert belief_half_life(0.2, P) == belief_half_life(0.0, P) == P.minor_belief_half_life_days
+    assert dormant(replace(belief(90, 0.7), importance=0.2), NOW, P)  # un détail lu il y a trois mois dort
+    assert not dormant(replace(belief(90, 0.7), importance=0.45), NOW, P)
+    # un réglage à l'envers n'allonge pas l'anodin, ni ne raccourcit l'important
+    upside = P.model_copy(update={"minor_belief_half_life_days": 400.0})
+    assert belief_half_life(0.2, upside) == belief_half_life(0.95, upside) == P.belief_half_life_days
+
+
+def test_what_she_says_of_herself_does_not_follow_its_importance():
+    mine = belief(60, 0.8, about_self=True, durable_self=True)
+    assert remaining(replace(mine, importance=0.2), NOW, P) == remaining(replace(mine, importance=0.95), NOW, P)
 
 
 def test_what_already_says_how_sure_it_is_gets_nothing():

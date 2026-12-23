@@ -141,6 +141,19 @@ class Item:
         )
 
 
+#: les deux importances sur lesquelles se règle la durée d'une croyance : anodine, notable (``extraction.IMPORTANCE``)
+MINOR, NOTABLE = 0.2, 0.45
+
+
+def belief_half_life(importance: float, p: MemoryParams) -> float:
+    """En combien de jours la confiance d'une croyance que rien ne confirme diminue de moitié (ADR 0387) : ce qui
+    est anodin s'efface vite, ce qui compte dure. Une droite, de la demi-vie d'une croyance anodine à celle d'une
+    croyance notable, qui continue au-delà ; jamais moins que l'anodine."""
+    low = min(p.minor_belief_half_life_days, p.belief_half_life_days)
+    slope = (p.belief_half_life_days - low) / (NOTABLE - MINOR)
+    return low + slope * max(0.0, importance - MINOR)
+
+
 def remaining(item: Item, now: int, p: MemoryParams, bond: float = 0.0) -> float:
     """La part qu'il en reste à l'instant ``now``, de 1 (comme au premier jour) vers 0 : ce que le temps a usé depuis
     la dernière fois qu'il a été touché, sans son importance ni sa confiance de départ — sa netteté (ADR 0370)."""
@@ -149,7 +162,7 @@ def remaining(item: Item, now: int, p: MemoryParams, bond: float = 0.0) -> float
         if item.about_self:
             half = p.self_durable_half_life_days if item.durable_self else p.self_half_life_days
         else:
-            half = p.belief_half_life_days
+            half = belief_half_life(item.importance, p)
         return 0.5 ** (age / half)
     half_life = (p.base_half_life_days + p.importance_half_life_days * item.importance) * (1 + 0.25 * min(item.recalls, 4))
     half_life *= 1.0 + p.bond_memory_gain * max(0.0, min(1.0, bond))

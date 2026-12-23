@@ -318,8 +318,13 @@ class MemoryParams(BaseModel):
         help="Ce qu'un souvenir d'importance 1 gagne de demi-vie en plus de la base (proportionnellement en "
              "dessous) : ce qui a compté s'efface bien plus lentement.")] = 27.0
     belief_half_life_days: Annotated[float, Knob(
-        label="Demi-vie d'une croyance (jours)", group="Oubli", lo=7, hi=3650,
-        help="La confiance d'une croyance diminue de moitié en ce temps si rien ne la renforce.")] = 180.0
+        label="Demi-vie d'une croyance notable (jours)", group="Oubli", lo=7, hi=3650,
+        help="La confiance d'une croyance notable diminue de moitié en ce temps si rien ne la renforce. Une croyance "
+             "importante ou marquante dure plus longtemps, en proportion.")] = 180.0
+    minor_belief_half_life_days: Annotated[float, Knob(
+        label="Demi-vie d'une croyance anodine (jours)", group="Oubli", lo=2, hi=3650,
+        help="La même chose pour ce qu'elle a jugé anodin : un détail lu ou entendu en passant s'efface plus vite que "
+             "ce qui compte. Au plus la demi-vie d'une croyance notable.")] = 45.0
     self_half_life_days: Annotated[float, Knob(
         label="Demi-vie de ce qu'elle raconte d'elle (jours)", group="Oubli", lo=0.5, hi=60,
         help="Ce qu'elle improvise sur sa vie (« j'ai ressorti mon fer à souder ») est gardé comme une note "

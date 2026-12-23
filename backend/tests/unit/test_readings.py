@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from mika.contracts import memory as mc
 from mika.contracts import rss as rss_c
 from mika.contracts import runtime as rt
+from mika.faculties.memory.extraction import IMPORTANCE
 from mika.faculties.memory.faculty import MemoryState, _reread
 from mika.faculties.memory.hearing import items_by_id, verdict_of
 from mika.faculties.memory.params import MemoryParams
@@ -127,6 +128,18 @@ async def test_what_she_reads_alone_becomes_knowledge():
     (done,) = of(out, mc.REREAD)
     assert (done.night, done.upto, done.readings, done.model) == (NIGHT, 7, 1, "haiku")
     assert done.produced == 2  # ce qu'elle en a retenu : la croyance et le moment, pas ce qui a été écarté
+    db.conn.close()
+
+
+async def test_what_she_reads_weighs_what_she_judged():
+    """ADR 0387 : l'importance vient de la relecture ; absente ou illisible, la croyance est notable, jamais perdue."""
+    db = store()
+    read(db, 7, "Les comètes", "La comète Un passe. La comète Deux passe. La comète Trois passe. La comète Quatre passe.")
+    judged = {"Un": 1, "Deux": "4", "Trois": "énorme", "Quatre": None}
+    out = await night(db, LLM({"croyances": [
+        {"texte": f"La comète {name} passe", "lecture": 1, **({"importance": how} if how is not None else {})}
+        for name, how in judged.items()]}))
+    assert [b.importance for b in of(out, mc.BELIEVED)] == [IMPORTANCE[1], IMPORTANCE[4], IMPORTANCE[2], IMPORTANCE[2]]
     db.conn.close()
 
 

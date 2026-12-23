@@ -100,16 +100,16 @@ def revient(script: Script, handle: str = SAM) -> str:
 
 
 def test_who_someone_is_comes_back_when_they_are_named_even_after_a_long_sleep(tmp_path):
-    """Dix mois sans qu'on reparle d'Hugo : la croyance dort (elle ne revient plus toute seule). Qu'on le nomme, et
+    """Seize mois sans qu'on reparle d'Hugo : la croyance dort (elle ne revient plus toute seule). Qu'on le nomme, et
     elle sait encore qui il est."""
-    script = life(tmp_path, [SON], ["Hugo a fait une bêtise à l'école"], later_days=300)
+    script = life(tmp_path, [SON], ["Hugo a fait une bêtise à l'école"], later_days=500)
     assert "CANARI-LIEN" in revient(script)
 
 
 def test_a_sleeping_note_that_ties_nobody_stays_asleep(tmp_path):
     """Le témoin du test d'avant : la même note, sans lien, dort toujours — seul un lien réveille d'office."""
     plain = believed("Sam a un fils, Hugo. (CANARI-LIEN)", (SAM, HUGO))
-    script = life(tmp_path, [plain], ["Hugo a fait une bêtise à l'école"], later_days=300)
+    script = life(tmp_path, [plain], ["Hugo a fait une bêtise à l'école"], later_days=500)
     assert "CANARI-LIEN" not in script.replies(SAM)[-1]
 
 
@@ -131,16 +131,16 @@ def test_a_tie_takes_no_room_from_what_the_question_wakes(tmp_path):
 
 
 def test_a_tie_is_read_from_its_subject_too(tmp_path):
-    """On nomme Clara, le sujet du lien, dix mois plus tard : la même croyance revient."""
+    """On nomme Clara, le sujet du lien, seize mois plus tard : la même croyance revient."""
     mother = believed("C'est la mère du petit. (CANARI-MERE)", (CLARA, HUGO), ties=((CLARA, HUGO, "family"),))
-    script = life(tmp_path, [mother, *tournaments(3)], ["Clara m'a écrit ce matin"], later_days=300)
+    script = life(tmp_path, [mother, *tournaments(3)], ["Clara m'a écrit ce matin"], later_days=500)
     assert "CANARI-MERE" in revient(script)
 
 
 def test_what_who_speaks_said_of_their_own_comes_back_without_a_name(tmp_path):
-    """« Le petit est malade » ne nomme personne. Dix mois après « j'ai un fils, Hugo », elle sait encore de qui
+    """« Le petit est malade » ne nomme personne. Seize mois après « j'ai un fils, Hugo », elle sait encore de qui
     on parle : ce que la personne a dit elle-même de ses liens revient d'office."""
-    script = life(tmp_path, [SON], ["le petit est malade depuis ce matin"], later_days=300)
+    script = life(tmp_path, [SON], ["le petit est malade depuis ce matin"], later_days=500)
     assert "CANARI-LIEN" in revient(script)
 
 
@@ -360,11 +360,11 @@ def test_a_tie_confided_by_someone_else_is_kept_like_any_confidence(tmp_path):
 
 
 def test_a_sleeping_tie_that_cannot_be_said_here_stays_asleep(tmp_path):
-    """Dix mois plus tard, la confidence de Bob dort. Nommer Hugo réveille ce qui peut se dire à Sam ; ce qui ne le
+    """Seize mois plus tard, la confidence de Bob dort. Nommer Hugo réveille ce qui peut se dire à Sam ; ce qui ne le
     peut pas reste endormi, sans même la ligne vague."""
     told = believed("Bob est le parrain d'Hugo. (CANARI-CONFIE)", (BOB, HUGO), told_by=BOB,
                     ties=((BOB, HUGO, "family"),), sensitivity=3)
-    script = life(tmp_path, [told, SON], ["Hugo a fait une bêtise à l'école"], later_days=300,
+    script = life(tmp_path, [told, SON], ["Hugo a fait une bêtise à l'école"], later_days=500,
                   people=((SAM, "Sam"), (BOB, "Bob")))
     shown = script.replies(SAM)[-1]
     assert "CANARI-LIEN" in shown
@@ -390,7 +390,7 @@ def test_what_concerns_two_named_people_still_sleeps(tmp_path):
     """Ce qui les concerne tous les deux passe devant, sans être réveillé d'office : seul un lien l'est."""
     both = believed("Ils ont tenu le stand ensemble samedi. (CANARI-PAIRE)", (KARIM, LEA), importance=0.4)
     fresh = believed("Karim et Léa sont amis. (CANARI-LIEN)", (KARIM, LEA), ties=((KARIM, LEA, "friend"),))
-    script = life(tmp_path, [both, fresh], ["des nouvelles de Karim et Léa ?"], later_days=300)
+    script = life(tmp_path, [both, fresh], ["des nouvelles de Karim et Léa ?"], later_days=500)
     shown = script.replies(SAM)[-1]
     assert "CANARI-LIEN" in shown and "CANARI-PAIRE" not in shown
 

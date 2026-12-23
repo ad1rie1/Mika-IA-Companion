@@ -6,7 +6,7 @@ aucun s'il n'y a rien — avec ce qu'elle sait déjà qui y touche, ses avis, et
 témoins différents sur une même personne. Le modèle propose ; le code juge, avec les règles du socle :
 
 - ce qu'elle a lu devient une croyance dont le témoin est la source (« rss:Le Monde »), anodine, au plus comme un
-  témoin qui rapporte (``read``, 0,7) ; la même chose déjà sue en fait un témoignage de plus ; ce qui contredit ce
+  témoin qui rapporte (``read``, 0,7), de l'importance que le modèle lui donne (ADR 0387) ; la même chose déjà sue en fait un témoignage de plus ; ce qui contredit ce
   qu'elle croyait est jugé (ADR 0081) — une lecture ne remplace pas ce qu'Alice a dit d'elle-même ;
 - ce qui arrive dans le monde (``monde``) devient un moment du monde (ADR 0084), une prévision lue une prévision ;
 - ses avis à elle, sur tout — politique et science comprises —, formés ou révisés par ce qu'elle a lu (``avis``,
@@ -77,6 +77,16 @@ class XLu(Lenient):
     quand: str | None = Field(default=None, description=phrase("memory.extraction.fields.prevision_quand"))
     probabilite: str | float | None = Field(default=None, description=phrase("memory.extraction.fields.probabilite"))
     remplace: int | None = Field(default=None, description=phrase("memory.reread.fields.remplace"))
+    importance: int = Field(default=2, description=phrase("memory.reread.fields.importance"))
+
+    @field_validator("importance", mode="before")
+    @classmethod
+    def lenient_importance(cls, v: Any) -> int:
+        """Une importance illisible ne fait pas perdre la croyance : elle est notable."""
+        try:
+            return min(4, max(1, int(v)))
+        except (TypeError, ValueError, OverflowError):
+            return 2
 
 
 class XMonde(Lenient):
@@ -422,7 +432,7 @@ def drafts_of(rel: Relecture, frame: Frame, state: MemoryState, store: Any, p: M
             if nature == "prediction" and span is not None else {}
         out.append(c.BELIEVED.draft(
             text=Content.of(b.texte, level=int(Sensitivity.ANODYNE)), about=(), sensitivity=int(Sensitivity.ANODYNE),
-            importance=x.IMPORTANCE[2], confidence=confidence, origin=c.READ, source=source,
+            importance=x.IMPORTANCE[b.importance], confidence=confidence, origin=c.READ, source=source,
             replaces=target if verdict == SUPERSEDE else None, contests=target if verdict == CONTEST else None,
             sources=(read_item.seq,), call_id=call_id, told_by=(source,), heard_by=heard, knowledge_kind=nature,
             holder=source if nature == "prediction" else None,

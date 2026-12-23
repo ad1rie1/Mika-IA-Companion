@@ -1854,6 +1854,9 @@ memory:
       genre: >-
         “fait” (fact: what the reading says) or “prevision” (prediction: what it announces without it being certain)
       remplace: the number (#) of a belief already known that the reading contradicts; empty otherwise
+      importance: >-
+        how much it matters to her and to the people she knows: 1 a detail seen in passing (most of the time); 2
+        notable, she could bring it up again; 3 important, it touches something she or they follow; 4 a landmark event
       avis: her own opinion, in the first person
       avis_remplace: the number (#) of one of her opinions shown that she is changing; empty otherwise
       lectures: the numbers [n] of the readings that led her to it

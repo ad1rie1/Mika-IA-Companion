@@ -2385,6 +2385,11 @@ memory:
       genre: >-
         fait (ce que dit la lecture) ou prevision (ce qu'elle annonce sans que ce soit sûr)
       remplace: le numéro (#) d'une croyance déjà connue que la lecture contredit ; vide sinon
+      # Ce que la croyance pèse pour elle (ADR 0387) : elle décide de combien de temps elle la garde.
+      importance: >-
+        ce que ça compte pour elle et pour les gens qu'elle connaît : 1 un détail vu en passant (le plus souvent) ;
+        2 notable, elle pourrait en reparler ; 3 important, ça touche quelque chose qu'elle ou eux suivent ; 4 un
+        événement marquant
       avis: son avis à elle, à la première personne
       avis_remplace: le numéro (#) d'un de ses avis montrés dont elle change ; vide sinon
       lectures: les numéros [n] des lectures qui l'y ont amenée
