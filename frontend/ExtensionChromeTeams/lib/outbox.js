@@ -129,13 +129,14 @@
   }
 
   /**
-   * Ce qu'on garde d'un élément que le serveur ne liste plus : une issue pas encore dite, ou une réclamation
-   * accordée (le serveur retire de sa liste ce qui est réclamé, l'envoi reste à faire ici).
+   * Ce qu'on garde d'un élément que le serveur ne liste plus : une issue pas encore dite, une réclamation accordée (le
+   * serveur retire de sa liste ce qui est réclamé, l'envoi reste à faire ici), ou un envoi commencé — le service arrêté
+   * au milieu, `plan` a encore à le noter douteux.
    */
   function kept(box, id) {
     const e = box.items[id];
     const act = actOf(box, id);
-    return Boolean(e && e.ack) || act === "claiming" || act === "claimed";
+    return Boolean(e && e.ack) || act === "claiming" || act === "claimed" || act === "sending";
   }
 
   /**

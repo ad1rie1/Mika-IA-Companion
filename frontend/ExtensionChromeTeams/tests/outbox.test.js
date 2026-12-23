@@ -263,6 +263,21 @@ test("un envoi commencé puis perdu (service arrêté au milieu) : jamais refait
   assert.equal(O.beginSend(reloaded, "s1", NOW + O.STALE_MS + 2), false);
 });
 
+test("un envoi interrompu est noté, même si le serveur ne liste plus l'élément réclamé", () => {
+  const box = boxWith([item({ id: "s1", mode: "send" })]);
+  claimed(box, "s1");
+  O.beginSend(box, "s1", NOW);
+  assert.deepEqual(O.reconcile(box, [], NOW + 30000), [], "gardé : son issue n'est pas connue");
+  assert.equal(plan(box, "s1", NOW + 30000), "wait");
+  const later = NOW + O.STALE_MS + 1;
+  assert.equal(plan(box, "s1", later), "uncertain");
+  O.sendOutcome(box, "s1", { result: "uncertain", reason: O.REASONS.sendInterrupted }, later);
+  assert.equal(box.log[0].reason, O.REASONS.sendInterrupted);
+  // noté : oublié au relevé suivant, et jamais refait
+  assert.deepEqual(O.reconcile(box, [], later + 30000), ["s1"]);
+  assert.equal(O.beginClaim(box, "s1", later + 30000), false);
+});
+
 // ── Ce que rend un onglet ───────────────────────────────────────────────────
 
 test("seul « rien n'a commencé » permet de réessayer : pas de script, ou la page qui le dit", () => {
