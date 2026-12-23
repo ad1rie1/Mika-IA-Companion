@@ -323,6 +323,26 @@ class AgendaRulesTest {
         assertEquals("", initialValues(FormModes.EDIT, "x", paris, "2026-11-24", 600, emptyList(), gone).title)
     }
 
+    @Test fun `une copie part avec les rappels qu'elle montre`() {
+        val alerts = listOf(Alert(Alert.NOTIFICATION, 120))
+        val google = cal(key = "g").copy(providerReminders = ProviderReminders(5, true, listOf(Alert(Alert.NOTIFICATION, 10))))
+        val other = google.copy(key = "h", providerReminders = ProviderReminders(5, true, listOf(Alert(Alert.EMAIL, 60))))
+        fun copied(calendar: String, mine: List<Alert> = alerts, byDefault: Boolean = false): Pair<FormValues, EventFields> {
+            val o = occOfItem(item(calendar = "g").copy(reminders = mine, remindersDefault = byDefault), paris)
+            val v = initialValues(FormModes.COPY, calendar, paris, "2026-11-24", 600, listOf(google, other), o)
+            return v to fieldsOf(FormModes.COPY, v, v, true)
+        }
+        assertEquals(alerts to alerts, copied("g").let { it.first.reminders to it.second.reminders })
+        assertEquals(emptyList<Alert>(), copied("g", mine = emptyList()).second.reminders) // l'original n'en a aucun
+        assertNull(copied("g", byDefault = true).second.reminders) // il suivait son agenda : la copie aussi
+        // dans un autre agenda : ceux de cet agenda, chez lui
+        val elsewhere = copied("h")
+        assertEquals(other.providerReminders.defaults, elsewhere.first.reminders)
+        assertNull(elsewhere.second.reminders)
+        val v = copied("g").first
+        assertNull(fieldsOf(FormModes.COPY, v.copy(calendar = "h"), v, true).reminders)
+    }
+
     // ── les noms et les droits d'un agenda ──
 
     @Test fun `Mon agenda d'une autre se dit Agenda de Lea`() {

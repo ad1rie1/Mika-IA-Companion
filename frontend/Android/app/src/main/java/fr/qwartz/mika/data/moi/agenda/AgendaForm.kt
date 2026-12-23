@@ -157,6 +157,9 @@ data class FormValues(
     val reminders: List<Alert> = emptyList(),
     /** Les rappels du fournisseur ont été touchés (sinon ils ne partent pas : ceux de l'agenda chez lui, ou tels quels). */
     val remindersTouched: Boolean = false,
+    /** Ceux de l'événement qu'on copie, dans son agenda, quand il a les siens : la copie part avec (ce que l'écran
+     *  montre est ce qui s'enregistre). */
+    val remindersCopied: Boolean = false,
     /** « Mika te le rappelle » (vide : le choix de l'agenda). */
     val remind: String = "",
     val free: Boolean = false,
@@ -214,6 +217,8 @@ fun initialValues(
     val invite = item?.participants?.filter { !it.me && it.address.isNotBlank() }?.map { Guest(it.name, it.address) }
         ?: draft?.invite.orEmpty().map { Guest("", it) }
     val copy = mode == FormModes.COPY
+    // une copie dans un autre agenda prend les rappels de celui-là : ceux de l'original sont à son fournisseur
+    val sameCalendar = item != null && item.calendar == calendar
     // une copie d'un « Occupé » (le privé d'une autre) ou d'un événement oublié prend le mot qu'il montre, comme le web :
     // un titre vide serait refusé à l'enregistrement
     val title = (if (copy) item?.title?.ifBlank { null } else item?.title) ?: draft?.title ?: o?.title.orEmpty()
@@ -228,7 +233,8 @@ fun initialValues(
         visio = !item?.conference.isNullOrBlank(),
         description = item?.description ?: draft?.description.orEmpty(),
         invite = if (copy) emptyList() else invite,
-        reminders = item?.reminders ?: cal?.providerReminders?.defaults.orEmpty(),
+        reminders = if (item != null && sameCalendar) item.reminders else cal?.providerReminders?.defaults.orEmpty(),
+        remindersCopied = copy && item != null && sameCalendar && !item.remindersDefault && (cal?.providerReminders?.max ?: 0) > 0,
         remind = if (copy) "" else item?.remind ?: o?.proposal?.remind.orEmpty(),
         free = item?.let { !it.busy } ?: false,
         private = item?.private ?: false,
@@ -253,7 +259,9 @@ fun withStartMinute(v: FormValues, minute: Int): FormValues {
  *  [owner] : « Mika te le rappelle » est à son propriétaire. */
 fun fieldsOf(mode: String, v: FormValues, start: FormValues, owner: Boolean): EventFields {
     val all = allFields(v, owner)
-    if (mode != FormModes.EDIT) return all
+    if (mode != FormModes.EDIT) {
+        return if (v.remindersCopied && v.calendar == start.calendar) all.copy(reminders = v.reminders) else all
+    }
     val before = allFields(start, owner)
     val whenChanged = all.start != before.start || all.end != before.end || all.allDay != before.allDay || all.zone != before.zone
     return EventFields(

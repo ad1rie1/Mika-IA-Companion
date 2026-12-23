@@ -73,6 +73,9 @@ export interface FormValues {
   reminders: Alert[];
   /** Les rappels du fournisseur ont été touchés (sinon ils ne partent pas : ceux de l'agenda chez lui, ou tels quels). */
   remindersTouched: boolean;
+  /** Ceux de l'événement qu'on copie, dans son agenda, quand il a les siens : la copie part avec (ce que la fenêtre
+   *  montre est ce qui s'enregistre). */
+  remindersCopied: boolean;
   remind: MikaReminder;
   free: boolean;
   private: boolean;
@@ -121,6 +124,8 @@ export function initialValues(spec: FormSpec): FormValues {
   const rule = item?.rule || draft?.rule || "";
   const repeat = spec.mode === "dupliquer" ? choiceOf(rule, d1) : choiceOf(rule, d1);
   const cal = spec.calendars.find((c) => c.key === spec.calendar);
+  // une copie dans un autre agenda prend les rappels de celui-là : ceux de l'original sont à son fournisseur
+  const sameCalendar = !!item && item.calendar === spec.calendar;
   const invite = item
     ? item.participants.filter((p) => !p.me && p.address).map((p) => ({ name: p.name, address: p.address }))
     : (draft?.invite ?? []).map((address) => ({ name: "", address }));
@@ -134,8 +139,9 @@ export function initialValues(spec: FormSpec): FormValues {
     conference: item?.conference ?? "",
     description: item?.description ?? draft?.description ?? "",
     invite: spec.mode === "dupliquer" ? [] : invite,
-    reminders: item ? [...(item.reminders ?? [])] : [...(cal?.provider_reminders?.defaults ?? [])],
+    reminders: [...((sameCalendar ? item?.reminders : cal?.provider_reminders?.defaults) ?? [])],
     remindersTouched: false,
+    remindersCopied: spec.mode === "dupliquer" && sameCalendar && !item?.reminders_default && !!cal?.provider_reminders?.max,
     remind: (spec.mode === "dupliquer" ? "" : item?.remind ?? (spec.proposal?.remind as MikaReminder | null) ?? "") as MikaReminder,
     free: item ? !item.busy : false,
     private: item ? item.private : false,
@@ -279,7 +285,7 @@ export function fieldsOf(mode: FormMode, v: FormValues, start: FormValues, owner
     private: v.private,
   };
   if (owner) all.remind = v.remind;
-  if (v.remindersTouched) all.reminders = v.reminders;
+  if (v.remindersTouched || (v.remindersCopied && v.calendar === start.calendar)) all.reminders = v.reminders;
   if (mode !== "modifier") return all;
   const out: EventFields = {};
   const before = fieldsOf("nouveau", start, start, owner);

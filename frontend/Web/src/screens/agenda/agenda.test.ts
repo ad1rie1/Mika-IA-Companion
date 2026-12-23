@@ -179,7 +179,7 @@ describe("ce que le formulaire envoie", () => {
   const start: FormValues = {
     calendar: "c", title: "Coiffeur", d1: "2026-11-24", h1: "18:00", d2: "2026-11-24", h2: "18:30", allDay: false, zone: PARIS,
     repeat: "", custom: { interval: 1, unit: "semaines", days: [2], ends: "jamais", until: "", count: 10 }, location: "", conference: "",
-    description: "", invite: [], reminders: [{ method: "notification", minutes: 30 }], remindersTouched: false, remind: "", free: false, private: false,
+    description: "", invite: [], reminders: [{ method: "notification", minutes: 30 }], remindersTouched: false, remindersCopied: false, remind: "", free: false, private: false,
   };
 
   it("une création envoie tout, sans les rappels du fournisseur qu'on n'a pas touchés (ceux de l'agenda chez lui)", () => {
@@ -197,6 +197,27 @@ describe("ce que le formulaire envoie", () => {
     expect(fieldsOf("modifier", { ...start, h1: "17:00" }, start, true)).toEqual({ start: "2026-11-24T17:00", end: "2026-11-24T18:30", all_day: false, zone: PARIS });
     expect(fieldsOf("modifier", { ...start, repeat: "jour" }, start, true)).toEqual({ rule: "FREQ=DAILY" });
     expect(fieldsOf("modifier", { ...start, remindersTouched: true, reminders: [{ method: "email", minutes: 60 }] }, start, true)).toEqual({ reminders: [{ method: "email", minutes: 60 }] });
+  });
+
+  it("une copie part avec les rappels qu'elle montre : ceux de l'original dans son agenda, ceux du nouvel agenda ailleurs", () => {
+    const alerts = [{ method: "notification" as const, minutes: 120 }];
+    const google = { ...cal(), key: "g", provider_reminders: { max: 5, email: true, defaults: [{ method: "notification" as const, minutes: 10 }] } };
+    const other = { ...google, key: "h", provider_reminders: { ...google.provider_reminders, defaults: [{ method: "email" as const, minutes: 60 }] } };
+    const copied = (calendar: string, more: Partial<AgendaItem> = {}) => {
+      const item = { event: 4, occurrence: "", calendar: "g", title: "Dentiste", start: at("2026-11-24", "18:00"), end: at("2026-11-24", "18:30"), all_day: false, zone: PARIS,
+        participants: [], busy: true, reminders: alerts, reminders_default: false, ...more } as unknown as AgendaItem;
+      const v = initialValues({ mode: "dupliquer", today: "2026-11-24", zone: PARIS, writable: [google, other], calendars: [google, other], calendar, occ: occOfItem(item, PARIS), item, nowMinute: 0 });
+      return { v, sent: fieldsOf("dupliquer", v, v, true).reminders };
+    };
+    expect(copied("g")).toMatchObject({ v: { reminders: alerts }, sent: alerts });
+    expect(copied("g", { reminders: [] }).sent).toEqual([]); // l'original n'en a aucun : sa copie non plus
+    expect(copied("g", { reminders_default: true }).sent).toBeUndefined(); // il suivait son agenda : la copie aussi
+    const elsewhere = copied("h");
+    expect(elsewhere.v.reminders).toEqual(other.provider_reminders.defaults);
+    expect(elsewhere.sent).toBeUndefined();
+    // un autre agenda choisi dans la fenêtre : les rappels de l'original n'y partent pas
+    const { v } = copied("g");
+    expect(fieldsOf("dupliquer", { ...v, calendar: "h" }, v, true).reminders).toBeUndefined();
   });
 
   it("une description que la zone de texte a seulement relue (fins de ligne, saut de tête) ne repart pas", () => {
