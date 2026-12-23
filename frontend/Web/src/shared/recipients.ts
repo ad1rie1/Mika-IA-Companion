@@ -4,7 +4,7 @@
  */
 import { many, quoted, tr } from "../lang/tr";
 import { fetchContacts, MAIL_LIMITS, type Contact, type Person } from "../api/mail";
-import { $, $$, h } from "../shell/dom";
+import { $, $$, h, norm } from "../shell/dom";
 import { toast } from "../shell/float";
 import { ico } from "../shell/icons";
 import { avatar, personName, splitAddresses } from "./people";
@@ -25,9 +25,22 @@ export function suggestions(found: readonly Contact[], typed: string, sel: numbe
     .join("");
 }
 
+/**
+ * Le correspondant qu'Entrée prend, `null` : ce qui est tapé. Les propositions arrivent un instant après la frappe :
+ * tant qu'elles répondent à un texte d'avant (`asked`), elles ne valent que si le nom ou l'adresse va encore avec ce
+ * qui est tapé — « marcel@x.fr » tapé d'un trait ne part pas à Marc, proposé pour « marc ».
+ */
+export function picked(found: readonly Contact[], sel: number, asked: string, typed: string): Contact | null {
+  const c = found[sel];
+  if (!c) return null;
+  return asked === typed || norm(`${c.name} ${c.address}`).includes(norm(typed)) ? c : null;
+}
+
 interface Pending {
   input: HTMLInputElement;
   found: Contact[];
+  /** Ce qui était tapé quand `found` a été demandé. */
+  asked: string;
   sel: number;
   seq: number;
   timer: number;
@@ -127,7 +140,7 @@ export function bindRecipients(root: HTMLElement): void {
       pending = null;
       return;
     }
-    const p: Pending = pending && pending.input === input ? pending : { input, found: [], sel: 0, seq: 0, timer: 0 };
+    const p: Pending = pending && pending.input === input ? pending : { input, found: [], asked: "", sel: 0, seq: 0, timer: 0 };
     pending = p;
     window.clearTimeout(p.timer);
     const seq = ++p.seq;
@@ -145,6 +158,7 @@ export function bindRecipients(root: HTMLElement): void {
           const host = container(input);
           const chosen = new Set(host ? $$<HTMLElement>(".chip[data-addr]", host).map((c) => (c.dataset.addr ?? "").toLowerCase()) : []);
           p.found = found.filter((c) => !chosen.has(c.address.toLowerCase())).slice(0, SUGGESTED);
+          p.asked = text;
           p.sel = 0;
           show(p);
         })
@@ -169,9 +183,9 @@ export function bindRecipients(root: HTMLElement): void {
       return;
     }
     if (e.key === "Enter" || e.key === "," || e.key === ";" || e.key === "Tab") {
-      if (p && open && p.found[p.sel] && e.key !== ",") {
+      const c = p && open && e.key !== "," ? picked(p.found, p.sel, p.asked, input.value.trim()) : null;
+      if (c) {
         e.preventDefault();
-        const c = p.found[p.sel];
         addChip(input, { name: c.name, address: c.address });
         return;
       }
