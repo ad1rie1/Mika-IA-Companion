@@ -35,7 +35,7 @@ from mika.kernel.events import Content, Origin
 from mika.ports.llm import LLMResponse, ToolCall
 from mika.sim.clock import run_virtual
 from mika.vocab.phrasebook import phrase
-from tests.fixtures.memory import section
+from tests.fixtures.memory import marking, section
 from tests.fixtures.mika import at_paris, befriend, boot, build, connect, said
 
 LIFE = "CE QUI SE PASSE DANS SA VIE"
@@ -351,10 +351,12 @@ def test_a_situation_nobody_speaks_of_goes_quiet_and_comes_back_when_she_is_told
 
 @pytest.mark.parametrize("glad", [True, False])
 def test_good_news_from_a_friend_can_be_spoken_of_again_the_next_day(tmp_path, glad):
-    """Alice : « j'ai eu le poste !! » — elle s'en réjouit. Le lendemain, sans autre nouvelle d'Alice, l'envie de
-    lui en reparler (« encore bravo ! ») peut venir. Contre-exemple : un échange anodin, rien."""
+    """Alice : « j'ai eu le poste !! » — elle s'en réjouit, et la relecture en fait un moment qui compte. Le lendemain,
+    sans autre nouvelle d'Alice, l'envie de lui en reparler (« encore bravo ! ») peut venir. Contre-exemple : un
+    échange anodin, rien."""
     tag = "[EMOTION:excited:0.9]" if glad else "[EMOTION:curious:0.4]"
-    script = Script(reply=lambda m: f"Waouh, bravo !! {tag}" if "poste" in m or "salade" in m else None)
+    script = Script(reply=lambda m: f"Waouh, bravo !! {tag}" if "poste" in m or "salade" in m else None,
+                    extract=lambda text: marking(text, {"poste": ("excited", 3), "salade": ("curious", 1)}))
 
     async def scenario(kernel):
         await befriend(kernel, "ext_1", social_c.FRIEND)

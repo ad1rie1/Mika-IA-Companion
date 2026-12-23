@@ -7,28 +7,34 @@ Les signaux remarqués (habituation, dosage), ses pensées, ce qu'elle attend de
 | Faculté | `faculties/attention/` |
 | Contrat | `contracts/attention.py` |
 | Outil | `attention_thoughts` |
-| Décisions | 0043, 0046, 0053, 0058, 0076, 0086, 0098, 0100, 0150, 0154, 0364, 0365, 0366, 0374 |
+| Décisions | 0043, 0046, 0053, 0058, 0076, 0086, 0098, 0100, 0150, 0154, 0364, 0365, 0366, 0374, 0384 |
 
 ## Les règles à ne pas casser
 
 - **D'un signal venu d'ailleurs, seul le texte est cité ; ce qu'elle en ressent est à elle** (« CE QUE TU AS
   REMARQUÉ ») ; une pensée née d'elle-même va avec ses pensées (ADR 0154).
 - **Ce qu'elle lit pour quelqu'un reste une tâche** (`Signal.errand`, que la source pose) : un tel signal ne
-  devient une pensée que si la source dit qu'il lui a fait quelque chose, jamais par sa seule importance pour
-  l'autre. Une pensée née d'un signal sans émotion reste sans couleur (ADR 0366).
+  devient une pensée que si la source dit qu'il l'a touchée nettement, jamais par sa seule importance pour
+  l'autre, et cette pensée ne s'explore pas (`Thought.errand`, ADR 0384). Une pensée née d'un signal sans émotion
+  reste sans couleur (ADR 0366).
+- **Ce qui la marque dans un échange, la relecture le dit** (`memory.remembered`, un souvenir `lived`), pas la balise
+  de ses réponses (ADR 0384). Un seul juge : rien d'autre ne fait naître une pensée d'échange.
 - **Celui pour qui elle le lit le sait déjà** (`Signal.read_for`) : la pensée née d'un tel signal le garde pour
   témoin dans sa filiation — ni confident, ni sujet. Devant lui, ce qui la reprend (son journal) n'apprend rien
   de personne ; devant les autres, la règle d'avant juge (ADR 0374).
 - **Une conversation close n'attend rien** (`attention.awaiting`) ; solitude et attente se mesurent au rythme de la
   personne.
-- **Un souvenir qui revient seul n'est jamais à lui seul une raison d'écrire** (origine `reminiscence`). Il dit
+- **Un souvenir qui revient seul n'est jamais à lui seul une raison d'écrire** (origine `reminiscence`). Il vient
+  d'abord de ce qu'elle a vécu avec quelqu'un, jamais d'une veille ni d'un message lu au téléphone (ADR 0384). Il dit
   son âge, et la nuit ne le recopie pas en souvenir (ADR 0364).
 - **« J'ai menti à X » est une gêne devant X seulement**, sans relance.
 
 ## Ses pensées et ses attentes
 
-- Une pensée née d'un échange naît quand il s'est posé, de son moment le plus marquant. Des excuses sincères
+- Une pensée née d'un échange naît quand il s'est posé, de son moment le plus marquant : une par personne et par ton
+  (ce qui pèse, ce qui réjouit). Elle remplace l'inquiétude née sur le moment de la même conversation. Des excuses sincères
   (`self.touched`) allègent celle d'une dispute, qui ne pousse plus à en reparler.
+- Une initiative qui informe sans rien demander n'attend pas de réponse (`agency.announces`, ADR 0384).
 - Une amie silencieuse lui manque encore, de plus en plus rarement.
 - Le moment qui approche le plus, d'une personne qui compte ou du monde, se ressent une fois par jour : espoir ou
   inquiétude (`attention.anticipated`).

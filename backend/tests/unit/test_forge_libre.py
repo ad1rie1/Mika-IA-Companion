@@ -38,7 +38,7 @@ from mika.faculties.projects.prompt import missing_tools
 from mika.kernel.faculty import proving_tools
 from mika.plugins import mcp as mcp_plugin
 from mika.plugins import web as web_plugin
-from mika.plugins.forge import ForgeParams, guide, timeout_of
+from mika.plugins.forge import NOTED_KEPT, ForgeParams, guide, timeout_of
 from mika.plugins.forge.guide import EXAMPLE_CODE, EXAMPLE_MANIFEST
 from mika.ports.forge_args import arg_specs, args_schema, check_args
 from mika.runtime.tool_offer import admitted
@@ -675,11 +675,14 @@ def test_a_service_signals_the_temperature_twice_a_day_and_she_tells_it(tmp_path
 
 
 @needs_bwrap
-def test_reading_a_queue_is_work_done_and_what_she_keeps_is_her_own_thought(tmp_path):
+@pytest.mark.parametrize(("emotion", "intensity", "stays"), [("", 0.0, False), ("curious", 0.3, False),
+                                                            ("sad", 0.7, True)])
+def test_reading_a_queue_is_work_done_and_only_what_touches_her_stays_in_her_head(tmp_path, emotion, intensity, stays):
     """Lire la file d'une app est un travail fait par un outil, sans un mot à personne : il finit « fait », pas
-    « elle s'est tue ». Ce qu'elle garde pour elle est sa pensée à elle, pas un signal de l'app (sonde du
-    2026-10-13 : « Mon app me signale : … je l'ai signalé quand même »)."""
-    from mika.contracts import forge as forge_c
+    « elle s'est tue ». Ce qu'elle note va au carnet de l'app, qu'elle relit à la lecture suivante, et ne devient pas
+    une pensée (ADR 0384) — sauf si elle dit que ça l'a touchée, nettement. La pensée est alors à elle, dans ses mots,
+    pas un signal de l'app (sonde du 2026-10-13 : « Mon app me signale : … je l'ai signalé quand même »)."""
+    from mika.contracts import attention as attention_c
     from mika.contracts import runtime as rt
     from mika.kernel.clock import HOUR, US
     from mika.ports.llm import LLMResponse, ToolCall
@@ -689,10 +692,14 @@ def test_reading_a_queue_is_work_done_and_what_she_keeps_is_her_own_thought(tmp_
     from tests.fixtures.mika import boot, build, connect
     from tests.unit.test_forge_console import events
 
+    read: list[str] = []
+    note = "QuoiVoir parle de films, pas d'IA"
+
     def respond(req):
         if any(t.name == "forge_signals_done" for t in req.tools):
-            return LLMResponse("", tool_calls=(ToolCall("v1", "forge_signals_done",
-                                                        {"keep": "QuoiVoir parle de films, pas d'IA"}),))
+            read.append("\n".join(m.content for m in req.messages))
+            return LLMResponse("", tool_calls=(ToolCall("v1", "forge_signals_done", {
+                "keep": note, "emotion": emotion, "intensity": intensity}),))
         return LLMResponse("D'accord. [EMOTION:happy:0.3]")
 
     forge = ForgeHost(tmp_path / "forge", http_get=lambda url: "", public=lambda host: True)
@@ -706,17 +713,24 @@ def test_reading_a_queue_is_work_done_and_what_she_keeps_is_her_own_thought(tmp_
             await asyncio.sleep(26 * HOUR / US)
             mind = kernel.mind
             return {"ended": [e.data.outcome for e in events(kernel, rt.EPISODE_ENDED) if e.data.kind == Kind.TASK],
-                    "kept": [with_content(mind, e).data.summary.text for e in events(kernel, forge_c.SIGNALED)
-                             if e.data.app == "meteo"]}
+                    "thoughts": [(with_content(mind, e).data.text.text, e.data.errand)
+                                 for e in events(kernel, attention_c.THOUGHT_BORN)
+                                 if e.data.origin == attention_c.SIGNAL],
+                    "noted": len(mind.frame().state("forge").noted["meteo"])}
         finally:
             forge.shutdown()
             await kernel.stop()
 
     got = run_virtual(clock, main)
     assert got["ended"] and set(got["ended"]) == {"done"}
-    assert got["kept"] and all(k.startswith("En lisant ce que mon app « Température » a trouvé, je me suis dit")
-                               for k in got["kept"])
-
+    assert len(read) >= 2 and "Ce que tu as noté" not in read[0]
+    assert f"« {note} »" in read[1], "à la lecture suivante, son carnet"
+    assert 1 <= got["noted"] <= NOTED_KEPT
+    if stays:
+        assert got["thoughts"]
+        assert set(got["thoughts"]) == {(f"En lisant ce que mon app « Température » a trouvé : {note}", True)}
+    else:
+        assert got["thoughts"] == []
 
 
 @needs_bwrap

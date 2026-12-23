@@ -21,6 +21,7 @@ from sqlalchemy import insert
 from mika.contracts import attention as attention_c
 from mika.contracts import body as body_c
 from mika.contracts import memory as memory_c
+from mika.contracts import transcript as transcript_c
 from mika.faculties.attention.faculty import AttentionParams, AttentionState, Thought
 from mika.faculties.attention.prompt import FELT_ONLY
 from mika.faculties.attention.watch import Digest, reminisce_due, reminiscence
@@ -36,11 +37,11 @@ P = AttentionParams()
 
 
 def row(item: int, text: str, born_at: int, *, importance: float = 0.5, emotion: str = "happy",
-        about: tuple[str, ...] = (), secret: bool = False) -> tuple:
+        about: tuple[str, ...] = (), secret: bool = False, sources: tuple[int, ...] = ()) -> tuple:
     values = {"id": item, "kind": memory_c.EPISODE_MEMORY, "text": text, "about": json.dumps(list(about)),
               "sensitivity": 2 if about else 1, "importance": importance, "confidence": None, "origin": "",
               "source": None, "emotion": emotion, "born_at": born_at, "touched_at": born_at, "status": "active",
-              "recipient": None, "due": None, "sources": "[]", "told_by": json.dumps(list(about)),
+              "recipient": None, "due": None, "sources": json.dumps(list(sources)), "told_by": json.dumps(list(about)),
               "heard_by": "[]", "secret": int(secret), "about_self": 0, "between_us": 0, "knowledge_kind": "claim",
               "holder": None, "constraints": "[]", "internal_only": 0}
     return tuple(values[c] for c in memory_c.KNOWN_COLUMNS)
@@ -48,13 +49,24 @@ def row(item: int, text: str, born_at: int, *, importance: float = 0.5, emotion:
 
 class Store(SqlDB):
     """Ce qu'elle sait, dans une table qui porte le nom et les colonnes de la vue (``memory_c.KNOWLEDGE``) : la
-    requête de ``reminiscence`` s'y lit telle quelle."""
+    requête de ``reminiscence`` s'y lit telle quelle. ``talked`` : les messages du fil ; ``events`` : ce que le
+    journal dit des autres sources."""
 
-    def __init__(self, rows):
+    def __init__(self, rows, talked=(), events=()):
         super().__init__()
+        self.events = list(events)
         self.create(memory_c.KNOWLEDGE)
+        thread = transcript_c.thread_table()
+        self.create(thread)
+        if talked:
+            self.execute(insert(thread), [{"id": i, "at": NOW - 40 * DAY, "role": "user", "person": "user_1",
+                                           "text": "…"} for i in talked])
         if rows:
             self.execute(insert(memory_c.KNOWLEDGE), [dict(zip(memory_c.KNOWN_COLUMNS, r, strict=True)) for r in rows])
+
+
+    def get_events(self, seqs):
+        return [e for e in self.events if e.seq in set(seqs)]
 
 
 def frame(*, idle_since=NOW - 2 * HOUR, now=NOW):
@@ -74,6 +86,31 @@ def test_a_year_ago_today_comes_back_first():
     assert d.data.text.text.startswith("Il y a un an jour pour jour")
     assert d.data.emotion == "happy"  # son émotion d'alors, jamais devinée
     assert d.data.lineage is not None and d.data.about == ("alice",)  # sa filiation la suit
+
+
+def test_what_she_lived_with_someone_comes_back_not_what_she_only_read():
+    """ADR 0384 : d'abord ce qu'elle a vécu avec quelqu'un — une conversation, ou une pensée d'elle repensée la nuit —,
+    même moins important. Jamais la copie d'un titre de sa veille, ni un message lu dans un téléphone ; ce dont le
+    journal ne dit pas la source ne revient qu'à défaut."""
+    def born(seq, origin):
+        return NS(seq=seq, type=attention_c.THOUGHT_BORN.name, data=json.dumps({"origin": origin}))
+
+    talk = row(1, "On a ri d'un rien avec Sam.", NOW - 40 * DAY, importance=0.2, sources=(10,))
+    worry = row(2, "Après y avoir repensé, Sam allait mal.", NOW - 40 * DAY, importance=0.2, sources=(20,))
+    headline = row(3, "Après y avoir repensé : une faille critique.", NOW - 365 * DAY, importance=0.9, sources=(30,))
+    phone = row(4, "J'ai lu que Léa déménage.", NOW - 40 * DAY, importance=0.9, sources=(40,))
+    before = row(5, "Mon premier dessin.", NOW - 40 * DAY, importance=0.9)
+    events = [born(20, attention_c.CONCERN), born(30, attention_c.SIGNAL),
+              NS(seq=40, type="phone.message", data="{}")]
+
+    def back(*rows, state=None):
+        d = reminiscence(state or AttentionState(), frame(), Store(rows, talked=(10,), events=events), P)
+        return d and d.data.source
+
+    assert back(talk, headline, phone, before) == 1  # pas même à la date anniversaire du titre
+    assert back(worry, headline, phone, before) == 2
+    assert back(headline, phone, before) == 5
+    assert back(headline, phone) is None
 
 
 def test_otherwise_one_that_counts_and_never_one_just_back_nor_too_fresh():

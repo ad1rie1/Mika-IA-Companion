@@ -7,6 +7,8 @@ conclut que Sam lui reprochait son perfectionnisme sur un « nouveau format de s
 
 - la pensée née d'un échange porte ce qu'il voulait dire (il répondait à peine), pas une réplique isolée ;
   contre-exemple : un échange nourri garde son moment le plus marquant ;
+- c'est la relecture de la conversation qui juge de ce qui marque, pas la balise de ses réponses ; une inquiétude ne
+  masque pas la joie qui suit, et laisse la place à ce que la relecture en retient (ADR 0384) ;
 - la réflexion a l'échange sous les yeux, et ce qui se passe dans la vie de la personne (rien d'un tiers) ;
 - elle tient en une séance, même si le modèle dit « je reprendrai » ; contre-exemple : une exploration qui va
   lire ses flux continue ;
@@ -16,36 +18,47 @@ conclut que Sam lui reprochait son perfectionnisme sur un « nouveau format de s
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
+from types import SimpleNamespace
 
 from mika.contracts import attention as attention_c
 from mika.contracts import goals as goals_c
 from mika.contracts import memory as memory_c
+from mika.contracts import others as others_c
 from mika.contracts import runtime as rt
+from mika.faculties.attention.faculty import AttentionParams, AttentionState, Thought, _marked, _worried
 from mika.kernel.clock import DAY, HOUR, MINUTE, US
 from mika.kernel.events import Content, Origin
+from mika.kernel.state import FrozenDict
 from mika.ports.llm import LLMResponse
 from mika.sim.clock import run_virtual
 from mika.sim.llm.persona import _section
+from tests.fixtures.memory import retained
 from tests.fixtures.mika import at_paris, befriend, boot, build, connect, said
 from tests.unit.test_projects import llm_call
 
 FRIDAY_18H = at_paris(2026, 10, 9, 18, 30)
 SAM_EVENING = [("ouais", "hopeful", 0.6), ("bof", "hopeful", 0.6), ("je sais pas", "hopeful", 0.6),
                ("laisse tomber", "sad", 0.7), ("désolé je suis pas d'humeur. à demain", "sad", 0.6)]
+#: ce que la relecture de cette soirée retient d'important (ADR 0384)
+SAM_MARKS = {"laisse tomber": ("sad", 3)}
 REFLECTION = ("CANARI-REFLEXION Sam n'avait pas le cœur à parler ce soir, Pixel lui manque et son anniversaire "
               "arrive : je lui laisse de l'air, et je prendrai de ses nouvelles demain, doucement.")
 
 
 class Mika:
-    """Un modèle scripté : le ton de ses réponses se règle ; une séance de travail écrit sa réflexion puis
-    conclut par ``verdict``."""
+    """Un modèle scripté : le ton de ses réponses se règle, et ce que la relecture retient (``marks``) ; une séance de
+    travail écrit sa réflexion puis conclut par ``verdict``."""
 
-    def __init__(self, verdict: str = "done") -> None:
+    def __init__(self, verdict: str = "done", marks: dict[str, tuple[str, int]] | None = None) -> None:
         self.tag = ("happy", 0.5)
         self.verdict = verdict
+        self.marks = SAM_MARKS if marks is None else marks
 
     def __call__(self, req):
-        if req.role in ("extract", "profile", "compact"):
+        if req.role == "extract":
+            return retained(req, self.marks)
+        if req.role in ("profile", "compact"):
             return LLMResponse("{}")
         if req.role == "step":
             if [m for m in req.messages if m.role == "tool"]:
@@ -142,31 +155,94 @@ def test_a_full_exchange_keeps_its_most_marking_moment(tmp_path):
         await asyncio.sleep(15 * MINUTE / US)
         return thought_texts(kernel)
 
-    texts, _ = live(tmp_path, scenario)
+    texts, _ = live(tmp_path, scenario, Mika(marks={"Pixel a rien mangé": ("anxious", 4),
+                                                    "samedi c'est mon anniv": ("melancholic", 3)}))
     assert len(texts) == 1 and texts[0].startswith("Sam m'a dit : « Pixel a rien mangé ce matin")
     assert "répondait à peine" not in texts[0] and "« samedi c'est mon anniv" in texts[0]
 
 
-def test_what_marks_her_is_read_on_the_scale_her_voice_really_uses(tmp_path):
-    """Sa voix se note sobrement (ADR 0283 : au banc, 389 réponses entre 0,2 et 0,6). Sa tristesse en répondant à des
-    mots durs se déclare à 0,4, sa surprise devant une grande nouvelle à 0,6 : l'une et l'autre laissent une pensée.
-    Contre-exemple : la bonne humeur d'une conversation de tous les jours (0,5) n'en laisse pas."""
-    def thoughts_after(folder, lines):
+def test_what_marks_her_is_what_rereading_the_talk_kept_of_it_not_her_tag(tmp_path):
+    """Un seul juge (ADR 0384) : la relecture, qui a lu tout l'échange. Un souvenir important qui lui fait quelque
+    chose lui reste en tête, même quand ses réponses se déclaraient à peine émues. Contre-exemples : une réponse
+    balisée très fort dont la relecture ne retient rien d'important ; un fait important qui ne lui fait rien."""
+    news = [("ma copine est enceinte, elle me l'a dit ce matin", "surprised", 0.3)]
+
+    def thoughts_after(name, marks, lines=news):
         async def scenario(kernel, mika):
             await sam_evening(kernel, mika, lines)
-            await asyncio.sleep(15 * MINUTE / US)
+            await asyncio.sleep(20 * MINUTE / US)
             return thought_texts(kernel)
 
-        folder.mkdir()
-        return live(folder, scenario)[0]
+        (tmp_path / name).mkdir()
+        return live(tmp_path / name, scenario, Mika(marks=marks))[0]
 
-    hurt = thoughts_after(tmp_path / "blessee", [("t'es qu'un programme qui fait semblant d'être là", "sad", 0.4)])
-    assert len(hurt) == 1 and "« t'es qu'un programme qui fait semblant d'être là »" in hurt[0]
-    news = thoughts_after(tmp_path / "nouvelle", [("ma copine est enceinte, elle me l'a dit ce matin", "surprised", 0.6)])
-    assert len(news) == 1 and "« ma copine est enceinte" in news[0]
-    plain = thoughts_after(tmp_path / "ordinaire", [("je rentre du boulot", "happy", 0.5),
-                                                    ("rien de spécial, et toi ?", "amused", 0.5)])
-    assert plain == []
+    kept = thoughts_after("important", {"enceinte": ("excited", 3)})
+    assert len(kept) == 1 and "« ma copine est enceinte" in kept[0]
+    loud = [("ma copine est enceinte, elle me l'a dit ce matin", "sad", 0.9)]
+    assert thoughts_after("balise forte", {"enceinte": ("excited", 2)}, loud) == []
+    assert thoughts_after("sans émotion", {"enceinte": ("", 4)}) == []
+
+
+# ── Ce qu'un souvenir lui laisse en tête : le réducteur ───────────────────
+
+
+def _after(*drafts, state=None, gap=MINUTE):
+    """La tranche de l'attention après ces événements, à ``gap`` l'un de l'autre."""
+    s = state or AttentionState()
+    cx = SimpleNamespace(params=AttentionParams(), facts=SimpleNamespace(get=lambda key: None))
+    for i, d in enumerate(drafts):
+        s = {memory_c.REMEMBERED.name: _marked, others_c.READ.name: _worried}[d.type.name](
+            s, SimpleNamespace(type=d.type, data=d.data, seq=100 + i, at=FRIDAY_18H + i * gap), cx)
+    return s
+
+
+def _souvenir(emotion="happy", importance=0.7, **kw):
+    said_by = {"told_by": ("user_1",), "heard_by": ("user_1",), "lived": True, "sources": (7,), **kw}
+    return memory_c.REMEMBERED.draft(text=Content.of("Un moment avec Sam."), about=("user_1",), importance=importance,
+                                     emotion=emotion or None, **said_by)
+
+
+def _low(message=7):
+    return others_c.READ.draft(person="user_1", handle="user_1", message=message, valence=-0.8, arousal=0.2,
+                               expected=0.2, concern=True)
+
+
+def test_only_a_talk_she_had_stays_on_her_mind():
+    assert [q.origin for q in _after(_souvenir()).pending] == [attention_c.EXCHANGE]
+    for other in (_souvenir(lived=False),  # lu ailleurs, repensé la nuit, ou d'un journal d'avant
+                  _souvenir(lie=True), _souvenir(importance=0.45), _souvenir(emotion=""),
+                  _souvenir(told_by=(), heard_by=("user_1", "user_2"))):  # à personne en particulier
+        assert _after(other).pending == ()
+    in_a_room = _after(_souvenir(heard_by=("user_1", "user_2"))).pending[0]
+    assert in_a_room.person == "user_1" and in_a_room.public
+
+
+def test_a_worry_does_not_swallow_the_joy_that_follows():
+    """« j'ai le trac », puis « j'ai eu le poste !! » : l'une et l'autre lui restent. De même ton, une seule — la plus
+    forte."""
+    both = _after(_souvenir("anxious"), _souvenir("excited", 0.95)).pending
+    assert [(q.emotion, q.intensity) for q in both] == [("anxious", 0.49), ("excited", 0.665)]
+    one = _after(_souvenir("anxious"), _souvenir("sad", 0.95), _souvenir("lonely")).pending
+    assert [(q.emotion, q.intensity) for q in one] == [("sad", 0.665)]
+
+
+def test_what_the_talk_left_takes_the_place_of_the_worry_of_the_moment():
+    """L'inquiétude (« n'avait pas l'air comme d'habitude ») naît au message ; la relecture, qui a tout lu, la remplace
+    au même ton — une seule pensée, celle à laquelle elle peut repenser. Contre-exemples : une joie n'efface pas
+    l'inquiétude ; une inquiétude d'un autre jour reste la sienne."""
+    s = _after(_low(), _souvenir("sad"))
+    assert [(q.origin, q.emotion) for q in s.pending] == [(attention_c.EXCHANGE, "sad")]
+    born = _after(state=replace(_after(), thoughts=FrozenDict({5: _worry(FRIDAY_18H - 40 * MINUTE)})))
+    s = _after(_souvenir("sad"), state=born)
+    assert not s.thoughts and [q.origin for q in s.pending] == [attention_c.EXCHANGE]
+    s = _after(_souvenir("excited"), state=born)
+    assert set(s.thoughts) == {5} and [q.emotion for q in s.pending] == ["excited"]
+    old = replace(born, thoughts=FrozenDict({5: _worry(FRIDAY_18H - 5 * HOUR)}))
+    assert set(_after(_souvenir("sad"), state=old).thoughts) == {5}
+
+
+def _worry(at):
+    return Thought(5, "r", "anxious", 0.45, at, at, attention_c.CONCERN, ("user_1",))
 
 
 def test_her_reflection_sees_the_exchange_and_what_the_person_is_living_in_one_session(tmp_path):

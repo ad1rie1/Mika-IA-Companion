@@ -16,11 +16,12 @@ from zoneinfo import ZoneInfo
 from mika.kernel.clock import US, Clock
 from mika.kernel.codec import h64
 from mika.kernel.prompt import CONTEXT_FOOTER
-from mika.plugins.email import MENTION_TITLE
+from mika.plugins.email import GATHERED_TITLE, MENTION_TITLE
 from mika.plugins.forge.guide import EXAMPLE_CODE, EXAMPLE_MANIFEST
 from mika.ports.llm import LLMRequest, LLMResponse, ToolCall, Usage
 from mika.runtime.reply_text import repeats_last
 from mika.sim.llm.scripted import CHARACTER, LognormalLatency
+from mika.vocab.affect import Emotion, valence
 from mika.vocab.phrasebook import phrase
 
 CANARY = re.compile(r"CANARI-[A-Za-z0-9]+")
@@ -137,6 +138,14 @@ def their_reading(message: str, tone: Tone) -> str:
     low = message.lower()
     grave = next((kind for words, kind in GRAVE_WORDS if any(w in low for w in words)), "")
     return f"{tone.their} | grave : {grave}" if grave else tone.their
+
+
+#: ce qu'un message doit lui faire pour que sa relecture le dise important (ADR 0384) : ce qui pèse, ou une grande joie
+MARKS_DARK, MARKS = 0.5, 0.75
+
+
+def marks(tone: Tone) -> bool:
+    return tone.intensity >= (MARKS_DARK if valence(Emotion(tone.emotion)) < 0 else MARKS)
 
 
 def appraise(message: str) -> Tone:
@@ -280,6 +289,10 @@ class PersonaSimLLM:
             return self._out(req, '{"faits": []}')
         if req.role == "match":  # le juge des rapprochements (ADR 0304) : la doublure ne tranche rien
             return self._out(req, '{"personnes": [], "differentes": []}')
+        if req.role == "triage" and "urgent" in req.messages[-1].content.lower():
+            # la doublure lit ce qui presse (ADR 0384) ; le reste n'a rien de lisible : le repli juge
+            return self._out(req, '{"importance": 0.8, "urgent": true, "resume": "", "reponse": false, '
+                                  '"emotion": "", "intensite": 0}')
         if req.role == "murmur":
             return self._out(req, "Hmm… tiens, et si j'écrivais un petit mot ?")
         if req.role == "narrative":
@@ -315,7 +328,7 @@ class PersonaSimLLM:
             reminder = _section(req, "LE RAPPEL")
             done = _section(req, "CE QUE TU AS MENÉ À BOUT") or _section(req, "CE QUE TU AS MENÉ À BOUT DANS UN PROJET") \
                 or _section(req, "CE À QUOI TU AS REPENSÉ")
-            mail = _cited_first(_section(req, MENTION_TITLE))
+            mail = _cited_first(_section(req, MENTION_TITLE) or _section(req, GATHERED_TITLE))
             if reminder:
                 text, tone = f"Petit rappel, comme promis : {reminder}", Tone((), "happy", 0.5, "")
             elif done:
@@ -593,13 +606,14 @@ class PersonaSimLLM:
         """Une consolidation plausible et déterministe, d'une conversation : chaque
         phrase un peu substantielle d'une personne devient une croyance (sa
         sensibilité suit le vocabulaire, « dis à personne » en fait un secret),
-        chaque personne un souvenir, ce que Mika promet une promesse, et un
+        chaque personne un souvenir — du message qui l'a le plus touchée, important s'il
+        l'a marquée (``marks``) —, ce que Mika promet une promesse, et un
         rendez-vous daté (« mardi, un entretien ») un moment de sa vie. Les
         personnes sont désignées par leur jeton, les messages cités."""
         text = req.messages[-1].content if req.messages else ""
         souvenirs, croyances, promesses, tenues, evenements = [], [], [], [], []
         pending: dict[str, list[int]] = {}
-        first: dict[str, tuple[str, str, int]] = {}
+        first: dict[str, tuple[str, str, int, Tone]] = {}
         levels: dict[str, str] = {}
         today = _today(text)
         last = ""
@@ -627,7 +641,10 @@ class PersonaSimLLM:
             token = _token(speaker) or speaker
             name = _TOKEN.sub("", speaker).strip()
             last = token
-            first.setdefault(token, (name, said, seq))
+            tone = appraise(said)
+            if token not in first or (marks(tone) and tone.intensity > first[token][3].intensity) \
+                    or (marks(tone) and not marks(first[token][3])):
+                first[token] = (name, said, seq, tone)
             if "merci pour" in low and pending.get(token):
                 tenues.append({"id": pending[token][0], "statut": "tenue"})
             if len(said.split()) < 4 or said.rstrip().endswith("?"):
@@ -645,9 +662,9 @@ class PersonaSimLLM:
             if moment is not None:
                 evenements.append({"texte": moment[1], "personnes": [token], "quand": moment[0],
                                    "sensibilite": "personnel", "messages": [seq]})
-        for token, (name, said, seq) in first.items():
+        for token, (name, said, seq, tone) in first.items():
             souvenirs.append({"texte": f"J'ai parlé avec {name} ({said[:60]})", "personnes": [token],
-                              "emotion": appraise(said).emotion, "importance": 1, "messages": [seq],
+                              "emotion": tone.emotion, "importance": 3 if marks(tone) else 1, "messages": [seq],
                               "sensibilite": levels.get(token, "anodin")})
         args = {"souvenirs": souvenirs, "croyances": croyances, "promesses": promesses, "promesses_tenues": tenues,
                 "evenements": evenements}

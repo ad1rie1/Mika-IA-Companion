@@ -53,11 +53,12 @@ from mika.kernel.codec import digest
 from mika.kernel.events import Content, Origin, VoiceProvenance
 from mika.kernel.frame import Audience
 from mika.kernel.inspect import Table
-from mika.ports.llm import LLMResponse, ToolCall
+from mika.ports.llm import LLMResponse
 from mika.runtime.bootstrap import ReadOnlyStore
 from mika.runtime.inspection import Inspection
 from mika.sim.clock import run_virtual
 from mika.vocab import circadian
+from tests.fixtures.memory import retained
 from tests.fixtures.mika import PARIS, at_paris, befriend, boot, build, connect, said
 
 
@@ -68,10 +69,12 @@ class Script:
         self.tag = "[EMOTION:happy:0.5]"
         #: combien d'appels du journal échouent encore (une panne passagère)
         self.journal_fails = 0
+        #: ce que la relecture retient d'important (ADR 0384)
+        self.marks: dict[str, tuple[str, int]] = {}
 
     def __call__(self, req):
         if req.role == "extract":
-            return LLMResponse("", tool_calls=(ToolCall("empty", "record_memories", {}),), stop="tool_use")
+            return retained(req, self.marks)
         if req.role in ("profile", "compact"):
             return LLMResponse("{}")
         if req.role == "journal":
@@ -603,6 +606,7 @@ def test_what_the_night_leaves_is_felt_on_waking_not_at_three(tmp_path):
     matin."""
     script = Script()
     script.tag = "[EMOTION:sad:0.85]"
+    script.marks = {"disputée avec ma mère": ("sad", 4)}
     kernel, clock, llm, _ = build(tmp_path, script, start=at_paris(2026, 9, 28, 20, 0))
     samples: list[tuple[int, float]] = []
 

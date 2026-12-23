@@ -42,7 +42,8 @@ def believed(text, about, told_by, *, secret=False, sensitivity=2, kind="claim",
                              durable=durable)
 
 
-async def said_by(db, who, text, *, personnes=(), remplace=None, genre=None, premiere_main=False, point_de_vue=None):
+async def said_by(db, who, text, *, personnes=(), remplace=None, genre=None, premiere_main=False, point_de_vue=None,
+                  complete=False):
     """La relecture d'une conversation de ``who`` qui dit ``text`` (une croyance), désignant ``remplace`` parmi ce
     qu'elle sait déjà (la croyance n° 1, montrée)."""
     speaker = SPEAKERS[who]
@@ -51,7 +52,7 @@ async def said_by(db, who, text, *, personnes=(), remplace=None, genre=None, pre
     people = People.of((speaker,), directory, "Mika", scope=conv.key)
     ex = Extraction(croyances=[XCroyance(texte=text, personnes=list(personnes), messages=[10000], source="P1",
                                          remplace=remplace, genre=genre, de_premiere_main=premiere_main,
-                                         point_de_vue=point_de_vue)])
+                                         point_de_vue=point_de_vue, complete=complete)])
     known = [(i, t) for i, t in db.query(f"SELECT id, text FROM {mc.KNOWLEDGE_VIEW} WHERE kind='belief'")]
     return await kept._drafts(ex, FRAME, MemoryState(), db, conv, people, known, [], None, MemoryParams(),
                               "verite")
@@ -192,3 +193,36 @@ def test_changing_her_durable_opinion_is_felt_and_an_anecdote_is_not():
     anecdote = mc.BELIEVED.draft(text=Content.of("Finalement j'ai pas dessiné ce soir"), about_self=True,
                                  replaces=2)
     assert _revised(AttentionState(), _event(anecdote, 6), cx).pending == ()  # une anecdote : rien
+
+
+# ── En savoir plus n'est pas s'être trompée (ADR 0382) ──────────────────────
+
+
+async def test_learning_more_replaces_the_belief_without_confusion():
+    """« Alice dessine un robot », puis ce qu'elle en dit de plus : la nouvelle prend la place de l'ancienne, et rien
+    n'a été démenti. Contre-exemple : la même désignation sans « complete » est une erreur corrigée, et se ressent."""
+    cx = NS(params=AttentionParams(), facts=NS(get=lambda _r: None), now=FRAME.now)
+    for complete in (True, False):
+        db = Store()
+        db.put(believed("Alice dessine un robot", (ALICE,), (ALICE,)), 1)
+        out = await said_by(db, ALICE, "Alice dessine un robot, et elle a réglé le placement des moteurs",
+                            personnes=["Alice"], remplace=1, premiere_main=True, complete=complete)
+        d = _belief(out)
+        assert (d.replaces, d.contests, d.refines) == (1, None, complete)
+        (draft,) = [x for x in out if x.type.name == mc.BELIEVED.name]
+        felt = _revised(AttentionState(), _event(draft, 2), cx).pending
+        assert [q.origin for q in felt] == ([] if complete else [attention_c.REVISION])
+        db.conn.close()
+
+
+async def test_what_another_adds_does_not_make_her_doubt():
+    """Carol complète ce qu'Alice a dit d'elle-même : moins sûre, elle ne remplace pas — et ne contredit rien."""
+    db = Store()
+    db.put(believed("Alice dessine un robot", (ALICE,), (ALICE,)), 1)
+    out = await said_by(db, CAROL, "Alice dessine un robot dans son garage", personnes=["Alice"], remplace=1,
+                        complete=True)
+    d = _belief(out)
+    assert (d.replaces, d.contests, d.refines) == (None, None, False)
+    out = await said_by(db, CAROL, "Alice ne dessine plus de robot", personnes=["Alice"], remplace=1)
+    assert _belief(out).contests == 1  # la contredire, si
+    db.conn.close()

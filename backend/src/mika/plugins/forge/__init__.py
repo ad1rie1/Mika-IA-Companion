@@ -175,7 +175,6 @@ class Queued:
     at: int
     summary_ref: str
     pertinence: float
-    emotion: str = ""
     level: int = 0
 
 
@@ -210,6 +209,9 @@ class ForgeState:
     #: les dernières trouvailles de chaque app vraiment dites (``SAID_KEPT`` au plus) : app → ((texte, quand, niveau),
     #: …) — une trouvaille pas encore dite peut en remplacer une autre, ce qui a été dit reste su (on ne le redit pas)
     said: FrozenDict[str, tuple[tuple[str, int, int], ...]] = field(default_factory=FrozenDict)
+    #: le carnet de chaque app (``NOTED_KEPT`` notes au plus) : ce qu'elle a noté pour elle en lisant sa file, à relire à
+    #: la lecture suivante — du travail, pas une pensée (ADR 0384) : app → ((texte, quand, niveau), …)
+    noted: FrozenDict[str, tuple[tuple[str, int, int], ...]] = field(default_factory=FrozenDict)
     #: les appels d'outils d'app qui attendaient un accord (ADR 0133), par proposition (``calls.py``)
     calls: FrozenDict[int, AppCall] = field(default_factory=FrozenDict)
 
@@ -338,7 +340,8 @@ class AppAccessSet(Payload):
 #: v7 : les appels d'outils d'app qui attendent un accord (``calls``, ADR 0133).
 #: v8 : les lignes d'accès d'une app sans projet (``App.access``, ADR 0134).
 #: v9 : la version prouvée et l'épisode qui l'a relancée (``App.proven``, ``App.revived_in`` : ADR 0161).
-FORGE = Faculty("forge", state=ForgeState, init=lambda p: ForgeState(), params=ForgeParams, state_version=9,
+#: v10 : le carnet de chaque app (``noted``, ADR 0384).
+FORGE = Faculty("forge", state=ForgeState, init=lambda p: ForgeState(), params=ForgeParams, state_version=10,
                retired_params=("signal_spacing_us",))
 FORGE.bundle(BUNDLE, phrase("forge.bundle"))
 FORGE.declare(*c.ALL)
@@ -482,7 +485,7 @@ def _ticked(s: ForgeState, e, cx) -> ForgeState:
 
 @FORGE.reducer(c.SIGNALED)
 def _signaled(s: ForgeState, e, cx) -> ForgeState:
-    """Un signal de l'app est passé jusqu'à son attention (une panne, ou ce qu'elle a décidé de garder en tête)."""
+    """Un signal de l'app est passé jusqu'à son attention (une panne, ou ce qui l'a touchée en lisant sa file)."""
     app = s.apps.get(e.data.app)
     return replace(s, apps=s.apps.set(e.data.app, replace(app, signaled_at=e.at))) if app else s
 
@@ -501,17 +504,21 @@ def _queued(s: ForgeState, e, cx) -> ForgeState:
     app = s.apps.get(d.app)
     if app is None:
         return s
-    queue = (*app.queue, Queued(e.seq, e.at, d.summary.ref or "", float(d.pertinence), d.emotion,
-                                int(d.sensitivity)))
+    queue = (*app.queue, Queued(e.seq, e.at, d.summary.ref or "", float(d.pertinence), int(d.sensitivity)))
     size = rules_of(app).queue
     dropped = max(0, len(queue) - size)
     return replace(s, apps=s.apps.set(d.app, replace(app, queue=queue[dropped:], dropped=app.dropped + dropped,
                                                      signaled_at=e.at)))
 
 
+#: combien de notes garde le carnet d'une app
+NOTED_KEPT = 5
+
+
 @FORGE.reducer(c.JUDGED)
 def _judged(s: ForgeState, e, cx) -> ForgeState:
-    """Elle a lu un lot : il quitte la file ; ce qu'elle dira devient une trouvaille à dire à qui elle concerne."""
+    """Elle a lu un lot : il quitte la file ; ce qu'elle dira devient une trouvaille à dire à qui elle concerne, ce
+    qu'elle note va au carnet de l'app."""
     d = e.data
     app = s.apps.get(d.app)
     if app is None:
@@ -521,6 +528,9 @@ def _judged(s: ForgeState, e, cx) -> ForgeState:
     if d.tell is not None and d.tell.ref and d.about:
         s = replace(s, news=s.news.set(d.app, News(e.seq, e.at, tuple(d.about), int(d.sensitivity), d.tell.ref, 1.0,
                                                    urgent=bool(d.urgent))))
+    if d.keep is not None and d.keep.ref:
+        notes = (*s.noted.get(d.app, ()), (d.keep.ref, e.at, int(d.sensitivity)))
+        s = replace(s, noted=s.noted.set(d.app, notes[-NOTED_KEPT:]))
     return replace(s, sifting=s.sifting.delete(e.correlation)) if e.correlation in s.sifting else s
 
 
@@ -640,10 +650,11 @@ def next_tick(a: App, tz: Any) -> int | None:
 
 
 def signal_draft(app: str, summary: str, pertinence: float, emotion: str, kind: str = c.APP_SIGNAL, *,
-                 about: tuple[str, ...] = (), sensitivity: int = 0) -> Any:
+                 intensity: float = 0.15, about: tuple[str, ...] = (), sensitivity: int = 0,
+                 errand: bool = False) -> Any:
     return c.SIGNALED.draft(source=f"forge:{app}", kind=kind, summary=Content.of(summary[:300], level=sensitivity),
-                            pertinence=pertinence, emotion=emotion, intensity=0.15 if emotion else 0.0,
-                            about=about, sensitivity=sensitivity, bundle=BUNDLE, app=app)
+                            pertinence=pertinence, emotion=emotion, intensity=intensity if emotion else 0.0,
+                            about=about, sensitivity=sensitivity, bundle=BUNDLE, app=app, errand=errand)
 
 
 def concerns(frame: Frame, app: App | None) -> tuple[tuple[str, ...], int]:

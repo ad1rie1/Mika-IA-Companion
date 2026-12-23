@@ -1,5 +1,5 @@
 """Le courrier en direct (ADR 0308) : ce qui arrive dans une boîte est rangé tout de suite dans le courrier relevé, de
-jour comme de nuit — ce qu'elle en remarque garde son rythme à elle.
+jour comme de nuit — et elle, éveillée, le lit aussitôt (ADR 0384).
 
 - **Une connexion IMAP IDLE par boîte qui le permet** (RFC 2177), sur sa réception (sans elle, son premier dossier
   relevé), à part du verrou de la boîte : à chaque réveil — un mail arrivé ou parti, des drapeaux —, la boîte est
@@ -18,9 +18,10 @@ jour comme de nuit — ce qu'elle en remarque garde son rythme à elle.
   qui double (``RETRY_FIRST_S`` → ``RETRY_MAX_S``). Une boîte observée a une seule règle : sa panne est celle du
   direct (``ImapSmtpMail.observed``) ; sa relève et son historique n'en disent ni n'en effacent. Une connexion établie que le serveur coupe (une attente trop longue
   pour lui, un routeur) n'est pas une panne : elle se refait, de moins en moins vite si elle retombe sitôt faite.
-- **Ce qu'elle remarque ne change pas** : ranger met chaque mail neuf en attente de son tri (``offer``), et ce qui est
-  lu ailleurs reste à lui dire (``seen_elsewhere``) ; sa relève (``email.poll``, éveillée) le lui rend une fois. Rien
-  ici ne la réveille, n'écrit à son journal ni ne la fait relever.
+- **Ranger n'est pas remarquer** : ranger met chaque mail neuf en attente de son tri (``offer``), et ce qui est lu
+  ailleurs reste à lui dire (``seen_elsewhere``) ; sa relève (``email.poll``, éveillée) le lui rend une fois. Quand un
+  rangement apporte du neuf, il se dit (``ImapSmtpMail.on_arrival``) : sa relève part aussitôt, au lieu d'attendre
+  son rythme. Rien ici ne la réveille : endormie, elle lira au réveil.
 - **Les boîtes suivent leurs réglages** : une boîte ajoutée, retirée, coupée ou réglée autrement (son serveur, son
   accès, ses dossiers) voit son observateur naître, s'arrêter ou se refaire — à chaque enregistrement (``nudge``), au
   plus tard à la vérification suivante (``CHECK_EVERY_S``) ; un enregistrement retente aussi tout de suite une boîte en

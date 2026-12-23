@@ -39,6 +39,7 @@ from mika.sim.clock import run_virtual
 from mika.vocab import affect as A
 from mika.vocab import temperament as T
 from mika.vocab.phrasebook import phrase
+from tests.fixtures.memory import retained
 from tests.fixtures.mika import AFTERNOON, DOC, at_paris, befriend, boot, build, connect, said
 
 #: ce que le modèle factice écrit de son caractère, quel que soit le tempérament (ADR 0139)
@@ -56,11 +57,15 @@ class Voice:
         self.prompts: list[str] = []
         self.asked: list[tuple[str, str]] = []  # (rôle, ce qu'on lui a montré) pour les autres rôles
         self.delivered: list = []  # ce qui est parti vers les écrans (``Delivery``)
+        #: ce que la relecture garde des échanges (``tests.fixtures.memory.retained``) ; vide : elle ne garde rien
+        self.marks: dict[str, tuple[str, int]] = {}
 
     def __call__(self, req: LLMRequest) -> LLMResponse:
         if req.role == "character":
             self.asked.append((req.role, req.system_stable + "\n".join(m.content for m in req.messages)))
             return LLMResponse(CHARACTER)  # son caractère écrit (ADR 0139) : une phrase qui vaut pour tous
+        if req.role == "extract" and self.marks:
+            return retained(req, self.marks)
         if req.role != "reply":
             return LLMResponse("[SILENCE]")
         self.n += 1
@@ -368,6 +373,7 @@ def test_introspection_turns_a_lighter_thought_into_a_reflection(tmp_path):
     """Une amie confie quelque chose qui la peine : l'introspective en fait une réflexion (la laisse mûrir, puis y
     repense) ; celle qui passe vite à autre chose, non."""
     async def scenario(kernel, voice):  # type: ignore[no-untyped-def]
+        voice.marks = {"mon frère part": ("sad", 3)}
         await befriend(kernel, "user_1")
         await say(kernel, voice, "user_1", "[EMOTION:sad:0.6]", text="mon frère part vivre à l'étranger")
         await wait(3 * HOUR / US * US / US)
@@ -652,6 +658,7 @@ def test_scruples_a_sharp_reply_leaves_remorse_or_not(tmp_path):
 
 def test_anxiety_what_weighs_on_her_comes_back_more_often(tmp_path):
     async def scenario(kernel, voice):  # type: ignore[no-untyped-def]
+        voice.marks = {"perdu mon travail": ("sad", 4)}
         await befriend(kernel, "user_1")
         await say(kernel, voice, "user_1", "[EMOTION:sad:0.8]", text="j'ai perdu mon travail ce matin")
         await wait(4 * HOUR / US * US / US)

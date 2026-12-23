@@ -400,7 +400,7 @@ def _tab_noticed(s: EmailState, frame: Frame, ctx: InspectContext) -> list[Block
         ("remarqué", When(seen.at)), ("pertinence estimée", pertinence(seen)),
         # son état (lu, non lu) et la réponse attendue : l'en-tête de la fiche les dit ; « important » reste, l'en-tête
         # d'un mail lu ne le dit plus (audit du 2026-11-05, C4-04)
-        ("important", "oui" if important(seen, p) else "non"),
+        ("important", ("oui, et urgent" if seen.urgent else "oui") if important(seen, p) else "non"),
     ]
     if seen.triage in TRIAGE_SAID:
         pairs.append(("son tri", TRIAGE_SAID[seen.triage]))

@@ -57,7 +57,7 @@ Le code (main.py, bibliothèque standard seulement ; le réseau passe par api) :
 - api.kv_get(clé, défaut) / api.kv_set / api.kv_delete / api.kv_keys(préfixe) : un stockage simple, dans ta base
   (16 Ko par valeur, 1 000 clés) ;
 - api.config(clé, défaut) : un réglage (celui de l'opérateur, sinon le défaut du manifeste) ;
-- api.log(…) ou print(…) : ton journal ; api.signal(résumé, pertinence, émotion) : attirer ton attention
+- api.log(…) ou print(…) : ton journal ; api.signal(résumé, pertinence) : le mettre dans ta file, que tu liras
   (dans sa file, que tu liras) ; api.emit(type, données) ;
 - api.http_get(url) : le texte d'une page ; api.http(url, method, headers, json, form, body…) : toute requête,
   avec son statut et ses en-têtes (voir forge_help reseau) ;
@@ -289,7 +289,7 @@ def action_releves_ajouter(api, data):
     if ville not in villes:
         api.kv_set("villes", (villes + [ville])[-50:])
     if data["temperature"] <= -10:
-        api.signal("il gèle fort à " + ville, pertinence=0.4, emotion="surprised")
+        api.signal("il gèle fort à " + ville, pertinence=0.4)
     return {"ok": True, "message": "Relevé ajouté pour " + ville + "."}
 
 
@@ -348,8 +348,7 @@ def tick(api):
     jour = time.strftime("%Y-%m-%d")
     if abs(ecart) >= api.config("seuil", 1.0) and api.kv_get("signale", "") != jour:
         api.kv_set("signale", jour)
-        api.signal("EUR/" + devise + " : " + str(ecart) + " %", pertinence=0.7,
-                   emotion="surprised" if ecart > 0 else "anxious")
+        api.signal("EUR/" + devise + " : " + str(ecart) + " %", pertinence=0.7)
     return {"devise": devise, "taux": taux, "ecart": ecart}
 
 

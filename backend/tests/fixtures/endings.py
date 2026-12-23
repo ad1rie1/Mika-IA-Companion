@@ -10,7 +10,7 @@ from mika.contracts import attention as attention_c
 from mika.contracts import identity as identity_c
 from mika.contracts import runtime as rt
 from mika.kernel.clock import HOUR, US
-from tests.fixtures.mika import at_paris
+from tests.fixtures.mika import PARIS, at_paris
 
 #: ((issue, murmure sans suite à cette adresse : None, depuis le départ, ou bien avant), essai ?, pourquoi)
 ENDINGS = [
@@ -49,7 +49,7 @@ def initiative_ends(reducers: tuple[Any, Any], state: Any, params: Any, reason: 
     for i in range(times):
         at = start + i * HOUR
         mark = {None: 0, "after": at + 30 * US, "before": at - HOUR}[renounced]
-        cx = SimpleNamespace(params=params, facts=facts(mark))
+        cx = SimpleNamespace(params=params, facts=facts(mark), tz=PARIS)
         state = started(state, SimpleNamespace(correlation=f"c{i}", at=at, data=rt.EpisodeStarted(
             kind="INITIATIVE", target="user_1", reason=reason, subject=subject)), cx)
         state = ended(state, SimpleNamespace(correlation=f"c{i}", at=at + 40 * US, data=rt.EpisodeEnded(

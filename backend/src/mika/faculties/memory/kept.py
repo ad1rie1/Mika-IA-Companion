@@ -355,7 +355,8 @@ def _memories(k: KeepContext, known_ids: set[int], p: MemoryParams, call_id: str
                                     floor=p.charged_importance),
             emotion=dominant(empathy), felt=felt, empathy=empathy, sources=sources, call_id=call_id,
             told_by=told_by, heard_by=k.heard, constraints=closed,
-            secret=secret, veiled=Content.of(veiled, level=sens) if veiled else None, pieces=pieces))
+            secret=secret, veiled=Content.of(veiled, level=sens) if veiled else None, pieces=pieces,
+            lived=not conv.relayed))
     return drafts
 
 
@@ -438,7 +439,8 @@ def _beliefs(k: KeepContext, known: Mapping[int, str], p: MemoryParams, call_id:
         target = target_of(store, replaces, nature, holder, origin=origin)
         verdict = judge(testimonies_of(store, target), said) if target is not None else None
         replaces = target if verdict == SUPERSEDE else None
-        contests = target if verdict == CONTEST else None
+        contests = target if verdict == CONTEST and not b.complete else None  # compléter ne contredit pas
+        refines = replaces is not None and b.complete
         twin = twin_of(store, b.texte, c.BELIEF, about, told_by=told_by, heard_by=k.heard, knowledge_kind=nature,
                        holder=holder, origin=origin)
         if target is not None and not same_words(known.get(target, ""), b.texte):
@@ -466,7 +468,8 @@ def _beliefs(k: KeepContext, known: Mapping[int, str], p: MemoryParams, call_id:
                 confidence=x.born_confidence(b.confiance, origin, nature), sensitivity=sens, secret=secret,
                 between_us=between, sources=sources, about=about, relations=tuple(relations),
                 replaces=replaces if replaces != twin else None, contests=contests if contests != twin else None,
-                first_hand=first_hand, call_id=call_id, felt=facets(b.ressenti), pieces=pieces))
+                refines=refines and replaces != twin, first_hand=first_hand, call_id=call_id,
+                felt=facets(b.ressenti), pieces=pieces))
             continue
         since, until = x.when(b.depuis, k.tz) if b.depuis else None, x.when(b.jusqua, k.tz) if b.jusqua else None
         # sans nom : un fait sur quelqu'un d'autre, ni secret, ni ce qui n'appartient qu'à eux deux (ADR 0091)
@@ -475,7 +478,7 @@ def _beliefs(k: KeepContext, known: Mapping[int, str], p: MemoryParams, call_id:
         drafts.append(c.BELIEVED.draft(
             text=Content.of(b.texte, level=sens), about=about, sensitivity=sens,
             importance=importance, confidence=x.born_confidence(b.confiance, origin, nature),
-            origin=origin, source=source, replaces=replaces, contests=contests, sources=sources,
+            origin=origin, source=source, replaces=replaces, contests=contests, refines=refines, sources=sources,
             call_id=call_id, told_by=told_by, heard_by=k.heard, secret=secret, between_us=between,
             knowledge_kind=nature, holder=holder, relations=tuple(relations), first_hand=first_hand,
             as_of=min(since[0], frame.now) if since else None, valid_until=until[0] if until else None,
@@ -645,7 +648,7 @@ def _outcomes(ex: x.Extraction, frame: Frame, store: Any, conv: Conversation, pe
                 importance=p.lived_owner_importance if owner else p.lived_importance,
                 emotion=dominant(ev.empathy) or Emotion.HAPPY.value, sources=sources, call_id=call_id,
                 told_by=(by,), heard_by=conv.persons, secret=ev.secret, felt=ev.felt, empathy=ev.empathy,
-                gist=Content.of(gist, level=ev.sensitivity) if gist else None,
+                gist=Content.of(gist, level=ev.sensitivity) if gist else None, lived=not conv.relayed,
                 dedupe_key=f"vécu:{ev.key}:{ev.when}"))
     return drafts
 
@@ -759,7 +762,7 @@ def _about_self(b: x.XSouvenir | x.XCroyance, store: Any, provenance: Provenance
         text=Content.of(b.texte, level=sens), about=(), sensitivity=sens,
         importance=c.DEFINING_IMPORTANCE if durable else x.IMPORTANCE[1], confidence=confidence,
         origin=c.OBSERVED, sources=sources, replaces=replaces, call_id=call_id, about_self=True, durable=durable,
-        knowledge_kind=nature, secret=secret)]
+        refines=replaces is not None and bool(getattr(b, "complete", False)), knowledge_kind=nature, secret=secret)]
 
 
 def _self_twin(store: Any, text: str, *, status: str) -> int | None:
@@ -798,7 +801,7 @@ async def _promised(k: KeepContext, state: MemoryState, promises: list[tuple[int
             continue
         got = x.when(pr.echeance, k.tz)
         due, all_day = got if got is not None else (None, False)
-        if any(r.owner == to and same_task(pr.texte, r.title) and same_day(frame, due, r.due)
+        if any(r.owner == to and same_task(pr.texte, r.title, k.names) and same_day(frame, due, r.due)
                for r in reminders):
             continue  # le rappel est programmé (goal_remind) : il le portera, pas une promesse de plus
         if due is not None and all_day:
@@ -812,7 +815,8 @@ async def _promised(k: KeepContext, state: MemoryState, promises: list[tuple[int
         sens = int(Sensitivity.CONFIDENCE if k.echoes_secret(pr.texte) else Sensitivity.PERSONAL)
         drafts.append(c.PROMISE_NOTICED.draft(
             text=Content.of(pr.texte, level=sens), to=to, due=due, sensitivity=sens, sources=sources,
-            call_id=call_id, implicit_due=implicit, all_day=all_day, work=pr.travail))
+            call_id=call_id, implicit_due=implicit, all_day=all_day, work=pr.travail,
+            conditional=pr.sous_condition))
     pending_ids = {i for i, _, _ in promises}
     said_at = max((ln.at for ln in conv.lines if ln.person is None), default=frame.now)
     for done in k.ex.promesses_tenues:
@@ -882,7 +886,7 @@ async def _events(k: KeepContext, state: MemoryState, vectors: Any, p: MemoryPar
             # dit vivre seule n'en est pas un — sa propre vie, ce sont ses buts, ses projets et son journal
             continue
         if not ev.en_cours and (cues.task_words(ev.texte) or any(
-                (not seqs or not ev.messages or set(seqs) & set(ev.messages)) and same_task(ev.texte, text)
+                (not seqs or not ev.messages or set(seqs) & set(ev.messages)) and same_task(ev.texte, text, k.names)
                 and same_day(frame, at, due) for text, seqs, due in tasks)):
             continue  # une chose à faire (une promesse, un rappel), pas un moment de sa vie
         sources, told_by, cited = k.provenance(ev.messages)

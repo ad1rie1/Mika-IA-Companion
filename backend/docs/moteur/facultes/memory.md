@@ -10,7 +10,7 @@ peut entendre.
 | Contrat | `contracts/memory.py` : ses événements, tous publics ; ses vues ; ses mots |
 | Porte commune | `vocab/knowledge.py`, `vocab/privacy.py` (`admissible`), `vocab/lineage.py` (`admits`) |
 | Outils | `memory_search` (avec `ressenti`), `memory_promise_done` |
-| Décisions | 0010, 0043–0055, 0074–0087, 0091, 0092, 0099, 0102, 0107, 0110, 0111, 0127, 0128, 0153, 0224, 0230, 0314, 0315, 0357, 0360, 0361, 0362, 0364, 0366, 0367, 0370, 0371, 0374 |
+| Décisions | 0010, 0043–0055, 0074–0087, 0091, 0092, 0099, 0102, 0107, 0110, 0111, 0127, 0128, 0153, 0224, 0230, 0314, 0315, 0357, 0360, 0361, 0362, 0364, 0366, 0367, 0370, 0371, 0374, 0384 |
 
 ## Les règles à ne pas casser
 
@@ -24,17 +24,21 @@ peut entendre.
 - **Ses répliques ne deviennent pas des souvenirs** ; un souvenir à la première personne est toujours le sien.
 - **Ce qui ne peut pas se dire n'étouffe pas le rappel** de ce qui peut se dire.
 - **Qui a raison ne dépend pas de qui l'a entendu** : la personne concernée, un témoin de première main ou le même
-  témoin qui se corrige remplacent une croyance ; une source moins sûre conteste seulement.
+  témoin qui se corrige remplacent une croyance ; une source moins sûre conteste seulement. Celle qui en précise une
+  autre (`refines`) la remplace sans la démentir : ni confusion, ni doute, ni changement d'avis (ADR 0382).
 
 ## La consolidation (ADR 0111, 0153, 0224)
 
+- **Un souvenir dit s'il a été vécu** (`Remembered.lived`) : dit dans une conversation, pas lu ailleurs. L'attention
+  s'en sert : c'est la relecture qui dit ce qui lui reste d'un échange (ADR 0384).
 - La relecture (`consolidation.py`) lit sa persona compacte (`self.portrayed`) : ce qu'elle garde d'elle se juge à ce
   qui est vrai d'elle. Sa mémoire est prête avant sa première réponse.
 - Ce qu'elle sait déjà lui est montré par `shown.py`, ce que le code en garde décidé par `kept.py` ; les mêmes pour ce
   qu'on lui montre d'un téléphone (`relayed.py`). Elle voit d'abord ce qui se rapproche de la conversation (ce
   qu'une correction ou une discrétion doit pouvoir désigner), puis ce qui dit un lien de ses personnes (ADR 0357).
 - Une extraction invalide va dans une file durable, reprenable dans la console, sans bloquer le curseur ; ses deux
-  sources (son fil, ce qui est relayé) y entrent par une seule mise en file (`consolidation.deferral`).
+  sources (son fil, ce qui est relayé) y entrent par une seule mise en file (`consolidation.deferral`). Un texte un
+  peu plus long que demandé n'est pas invalide : il se garde entier (`extraction.prose`, ADR 0382).
 - Les similarités de l'index sont centrées sur le fond du modèle, pour que les seuils valent pour tout modèle ; une
   comparaison entre souvenirs passe `document=True`.
 
@@ -126,7 +130,8 @@ peut entendre.
   préliminaire vécu mal (son ressenti, jugé par la relecture) et peu de messages d'elle, elle reste un peu sur la
   réserve (`recall.reserve`, `reserve_messages`) : une ligne sans contenu, sans source, sans même dire qu'on lui a
   parlé d'elle. Son avis forgé l'éteint ; la console le dit par la même règle (`recall.wary`) (ADR 0361).
-- Une promesse datée se tient le jour dit (`promises.py`). Un mensonge pour botter en touche se garde, étiqueté,
+- Une promesse datée se tient le jour dit (`promises.py`). Sous condition, elle n'est jamais en retard et s'éteint sans
+  avoir été manquée ; un rappel programmé ne remplace que celle qui dit la même chose (ADR 0382). Un mensonge pour botter en touche se garde, étiqueté,
   devant la personne seulement (`lies.py`). L'oubli emporte promesses et temps durs.
 
 ## Où va un sous-sujet (ADR 0315)

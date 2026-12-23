@@ -9,9 +9,11 @@ from dataclasses import replace
 
 import pytest
 
+from mika.faculties.memory import reread
 from mika.faculties.memory.conversation import Speaker
-from mika.faculties.memory.extraction import Extraction, parse
+from mika.faculties.memory.extraction import LEEWAY, SHORT_LENGTH, TEXT_LENGTH, Extraction, parse
 from mika.faculties.memory.speakers import People
+from mika.kernel.faculty import schema_of
 from mika.ports.llm import LLMResponse, ToolCall
 
 
@@ -49,3 +51,27 @@ def test_invalid_item_keeps_good_evidence_and_reports_the_rejected_item():
     ]})))
     assert [r.texte for r in result.croyances] == ['Alice aime le jardinage']
     assert result.issues and 'croyances[1]' in result.issues[0]
+
+
+def _long(length: int) -> str:
+    return ("Alice m'a raconté toute son histoire avec Bob. " * (length // 40 + 1))[:length - 1] + "."
+
+
+def test_a_text_a_little_too_long_is_kept_whole():
+    """Le plus riche d'une conversation débordait de quelques dizaines de caractères, et se perdait (ADR 0382)."""
+    memory, view = _long(TEXT_LENGTH + 250), _long(SHORT_LENGTH + 30)
+    result = parse(LLMResponse(json.dumps({"souvenirs": [{"texte": memory}], "croyances": [{"texte": memory}],
+                                           "avis": [{"personne": "Alice", "texte": view}]})))
+    assert result.issues == []
+    assert (result.souvenirs[0].texte, result.croyances[0].texte, result.avis[0].texte) == (memory, memory, view)
+    # la nuit, une lecture trop longue disparaissait sans même une trace
+    night = reread.parse({"croyances": [{"texte": memory, "lecture": 1}], "avis": [{"texte": view, "lectures": [1]}]})
+    assert [b.texte for b in night.croyances] == [memory] and [v.texte for v in night.avis] == [view]
+
+
+def test_a_runaway_text_is_still_rejected_and_the_model_is_told_the_length():
+    result = parse(LLMResponse(json.dumps({"souvenirs": [{"texte": _long(LEEWAY * TEXT_LENGTH + 10)}]})))
+    assert result.souvenirs == [] and result.issues == ["souvenirs[0]: string_too_long"]
+    fields = {name: d["properties"] for name, d in schema_of(Extraction)["$defs"].items()}
+    assert fields["XSouvenir"]["texte"]["maxLength"] == fields["XCroyance"]["texte"]["maxLength"] == TEXT_LENGTH
+    assert fields["XPromesse"]["texte"]["maxLength"] == fields["XAvisPersonne"]["texte"]["maxLength"] == SHORT_LENGTH

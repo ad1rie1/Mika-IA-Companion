@@ -1,10 +1,11 @@
 """Contrat du plugin ``forge`` : les apps qu'elle écrit elle-même.
 
-Ce qu'une app veut porter à son attention est un **signal** (dosé, habitué,
-cité) ; une app cassée aussi (« mon app ne marche plus »), qui peut devenir
-une envie de la réparer. Le code et les données des apps vivent hors du
-journal (le monde) ; le journal garde ce qu'elle a fait : écrire, activer,
-et ce que ses apps lui ont signalé.
+Ce qu'une app signale attend dans sa **file**, qu'elle lit comme un travail
+(ADR 0105, 0384) ; ce qui l'y touche, et une app cassée (« mon app ne marche
+plus »), va jusqu'à son attention : un **signal** (dosé, habitué, cité), qui
+peut devenir une envie de la réparer. Le code et les données des apps vivent
+hors du journal (le monde) ; le journal garde ce qu'elle a fait : écrire,
+activer, et ce que ses apps lui ont signalé.
 """
 
 from __future__ import annotations
@@ -51,6 +52,7 @@ class SignalQueued(Payload):
     app: str
     summary: Content
     pertinence: float
+    #: ce que l'app en dit, gardé pour le journal : ce qu'il lui fait, c'est elle qui le dit en le lisant (ADR 0384)
     emotion: str = ""
     #: qui il concerne (la personne du projet où vit l'app), à son niveau
     about: tuple[str, ...] = ()
@@ -66,8 +68,8 @@ class AppRaised(Payload):
 
 
 class SignalsJudged(Payload):
-    """Ce qu'elle a fait d'un lot de la file : ce qu'elle dira à la personne (``tell``), ce qu'elle garde en tête
-    (``keep``), ou rien — les signaux lus (``seqs``) quittent la file."""
+    """Ce qu'elle a fait d'un lot de la file : ce qu'elle dira à la personne (``tell``), ce qu'elle note dans le carnet
+    de l'app (``keep``), ou rien — les signaux lus (``seqs``) quittent la file."""
 
     app: str
     seqs: tuple[int, ...]

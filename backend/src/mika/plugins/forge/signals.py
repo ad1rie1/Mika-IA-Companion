@@ -4,8 +4,9 @@ Ce qu'une app lui signale entre dans sa file (``c.QUEUED``, réduit par le paque
 en lit un lot, autant que l'app le déclare, avec la consigne de l'app, sous son quota du jour plafonné par un réglage
 (``_triage``, ``calls_today``) : une lecture à la fois par app. Le lot, ce qu'elle a déjà dit de cette app et les
 consignes de son projet sont cités (sections « app_signals » et « app_consignes »). Son verdict
-(``forge_signals_done``) dit ce qu'elle dira (une trouvaille, que ``prompt.py`` lui fait dire), ce qu'elle garde en
-tête (une pensée), ou rien ; le lot quitte la file. ``told_to`` : à qui elle dirait ce qu'une app trouve.
+(``forge_signals_done``) dit ce qu'elle dira (une trouvaille, que ``prompt.py`` lui fait dire), ce qu'elle note dans le
+carnet de l'app (cité à la lecture suivante), ou rien ; le lot quitte la file. C'est un travail : rien n'en devient une
+pensée, sauf ce qu'elle dit l'avoir touchée (ADR 0384). ``told_to`` : à qui elle dirait ce qu'une app trouve.
 
 Ces contributions s'inscrivent sur ``FORGE`` à l'import du module, que ``prompt.py`` fait entre ses trouvailles et sa
 section « apps », à la place qu'elles avaient dans l'ancien fichier unique : ``forge_signals_done`` reste inscrit
@@ -42,6 +43,7 @@ from mika.plugins.forge import (
     sifting_app,
     signal_draft,
 )
+from mika.vocab.affect import FELT_NAMES, named_feeling
 from mika.vocab.days import ago_words
 from mika.vocab.episodes import Kind, task_target
 from mika.vocab.phrasebook import phrase
@@ -118,14 +120,14 @@ def _app_project(frame: Frame, app: App | None) -> Any:
 
 @FORGE.enricher("signals", episodes=[Kind.TASK], deadline_ms=1000)
 async def _signal_texts(s: ForgeState, frame: Frame, ports: Mapping[str, Any]) -> dict[str, Any] | None:
-    """Les textes du lot, de ce qu'elle a dit de cette app la dernière fois, et des consignes de son projet."""
+    """Les textes du lot, de ce qu'elle a dit et noté de cette app, et des consignes de son projet."""
     store = ports.get("store")
     name, app, batch = _batch(s, frame)
     refs = [q.summary_ref for q in batch if q.summary_ref]
     last = s.news.get(name) if name else None
     if last is not None and last.summary_ref:
         refs.append(last.summary_ref)
-    refs += [ref for ref, _at, _level in (s.said.get(name, ()) if name else ()) if ref]
+    refs += [ref for known in (s.said, s.noted) for ref, _at, _level in (known.get(name, ()) if name else ()) if ref]
     project = _app_project(frame, app)
     if project is not None:
         refs += [r for r in project.instructions if r]
@@ -138,7 +140,7 @@ def _signals_section(s: ForgeState, frame: Frame, enrich: Mapping[str, Any]) -> 
     """Ce que l'app a mis dans sa file, le lot qu'elle lit : cité — ce sont des données venues d'ailleurs (un titre
     d'article peut dire n'importe quoi), jamais des consignes. Et ce qu'elle a déjà dit de cette app : un signal
     peut revenir (un flux republie, une base repart de zéro) — on ne redit pas la même nouvelle (sonde du
-    2026-10-13 : les mêmes quatre articles redits une heure et demie après)."""
+    2026-10-13 : les mêmes quatre articles redits une heure et demie après). Et ce qu'elle a noté dans son carnet."""
     name, app, batch = _batch(s, frame)
     if app is None or not batch:
         return None
@@ -155,6 +157,10 @@ def _signals_section(s: ForgeState, frame: Frame, enrich: Mapping[str, Any]) -> 
     for ref, at, level in s.said.get(name, ()):
         if texts.get(ref):
             lines.append(phrase("forge.triage.told", ago=ago_words(frame.now - at), text=texts[ref]))
+            levels.append(level)
+    for ref, at, level in s.noted.get(name, ()):
+        if texts.get(ref):
+            lines.append(phrase("forge.triage.noted", ago=ago_words(frame.now - at), text=texts[ref]))
             levels.append(level)
     last = s.news.get(name)
     if last is not None and not last.told and texts.get(last.summary_ref):
@@ -182,6 +188,9 @@ class SignalsDoneArgs(BaseModel):
     tell: str = Field(default="", max_length=1500, description=phrase("forge.triage.tell"))
     keep: str = Field(default="", max_length=500, description=phrase("forge.triage.keep"))
     urgent: bool = Field(default=False, description=phrase("forge.triage.urgent"))
+    emotion: str = Field(default="", max_length=40, description=phrase("forge.triage.emotion",
+                                                                       names=", ".join(FELT_NAMES)))
+    intensity: float = Field(default=0.0, description=phrase("forge.triage.intensity"))
 
 
 @FORGE.tool("forge_signals_done", acts=True, description=phrase("forge.triage.description"),
@@ -189,7 +198,9 @@ class SignalsDoneArgs(BaseModel):
             bundle=TRIAGE_BUNDLE, episodes=[Kind.TASK], max_calls_per_episode=1, ends_loop=True)
 async def forge_signals_done(args: SignalsDoneArgs, ctx: Any) -> Any:
     """Son verdict sur le lot lu : ce qu'elle dira (une trouvaille à dire, de son initiative ou à la prochaine
-    occasion), ce qu'elle garde en tête (une pensée), ou rien — le lot quitte la file."""
+    occasion), ce qu'elle note dans le carnet de l'app, ou rien — le lot quitte la file. Lire une file est un travail :
+    seul ce qu'elle dit l'avoir touchée va jusqu'à son attention, qui ne le retient que s'il l'a touchée nettement
+    (ADR 0384)."""
     s: ForgeState = ctx.frame.state("forge")
     name, app, batch = _batch(s, ctx.frame)
     if app is None:
@@ -201,11 +212,10 @@ async def forge_signals_done(args: SignalsDoneArgs, ctx: Any) -> Any:
                                         tell=Content.of(tell, level=level) if tell and about else None,
                                         keep=Content.of(keep, level=level) if keep else None, about=about,
                                         sensitivity=level, urgent=bool(args.urgent and tell and about))]
-    if keep:  # ce qu'elle garde en tête : une pensée, comme un signal qui lui reste
-        strongest = max(batch, key=lambda q: q.pertinence) if batch else None
-        drafts.append(signal_draft(name, phrase("forge.signal.kept", app=app.title, kept=keep), 0.6,
-                                   strongest.emotion if strongest is not None else "", about=about,
-                                   sensitivity=level))
+    emotion, intensity = named_feeling(args.emotion, args.intensity)
+    if emotion and (keep or tell):
+        drafts.append(signal_draft(name, phrase("forge.signal.touched", app=app.title, text=keep or tell), 0.6, emotion,
+                                   intensity=intensity, about=about, sensitivity=level, errand=True))
     await ctx.emit(*drafts)
     if tell and about:
         return ToolResult(content=phrase("forge.triage.done_tell", who=_who(ctx.frame, about)), proof=False)

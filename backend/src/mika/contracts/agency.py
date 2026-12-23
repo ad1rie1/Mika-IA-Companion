@@ -123,6 +123,13 @@ def spoke_up(reasons: Iterable[str], *, waiting: bool = False) -> bool:
     return waiting and bool(GREETS & got) and not OWED & got
 
 
+def announces(reasons: Iterable[str], *, asked: bool) -> bool:
+    """Une initiative **dite** qui ne faisait qu'informer (un mail arrivé, un projet qui attend, ce qu'une app a
+    trouvé), sans rien demander : qui la lit n'a pas à répondre — son silence n'est pas une absence de réponse, elle
+    n'a ni à s'en attrister ni à en douter d'elle (ADR 0384). Une question posée au passage, si."""
+    return bool(INFORMS & set(reasons)) and not asked
+
+
 def checking_in(reasons: Iterable[str], unanswered: int) -> bool:
     """Une initiative vers quelqu'un qui a laissé sans réponse ce qu'elle lui avait écrit d'elle-même
     (``unanswered``), sans rien qui presse (tenir parole, prévenir) : c'est une relance. Elle prend de ses nouvelles

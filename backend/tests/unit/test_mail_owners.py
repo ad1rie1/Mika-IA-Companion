@@ -27,6 +27,7 @@ from mika.ports.mail import AccountInfo, Draft, Mail, MailQuery
 from mika.sim.outside import FakeMail
 from mika.vocab.episodes import Kind, task_target
 from mika.vocab.privacy import ChannelTrust
+from tests.fixtures.mika import PARIS
 
 OWNERS = {"elle_box": "elle", "nadia_box": "personne:user_2"}
 BOXES = ("perso", "elle_box", "nadia_box")
@@ -98,11 +99,11 @@ def test_her_tools_see_only_the_boxes_of_whoever_is_there():
 
 def test_she_announces_only_mail_from_your_boxes():
     def seen(account: str) -> Seen:
-        return Seen(1, "Alice", "alice@exemple.fr", 0.95, False, 0, "", account=account)
+        return Seen(1, "Alice", "alice@exemple.fr", 0.95, False, 0, "", account=account, urgent=True)
     from mika.kernel.state import FrozenDict
     s = EmailState(mails=FrozenDict({"perso:<1>": seen("perso"), "nadia_box:<2>": seen("nadia_box"),
                                      "elle_box:<3>": seen("elle_box")}))
-    assert announceable(s, 10, EmailParams(owners=OWNERS)) == ("perso:<1>",)
+    assert announceable(s, 10, EmailParams(owners=OWNERS), PARIS) == ("perso:<1>",)
 
 
 class _Facts:

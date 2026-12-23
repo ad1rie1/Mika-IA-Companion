@@ -8,7 +8,7 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
 | Faculté | `faculties/goals/` |
 | Contrat | `contracts/goals.py` (les sortes, les autorités) |
 | Outils | `report_step` (clôt la boucle), `goal_*` |
-| Décisions | 0020, 0030, 0043, 0047, 0053, 0054, 0089, 0094, 0096, 0097, 0150, 0160, 0366 |
+| Décisions | 0020, 0030, 0043, 0047, 0053, 0054, 0089, 0094, 0096, 0097, 0150, 0160, 0366, 0384 |
 
 ## Les règles à ne pas casser
 
@@ -24,7 +24,8 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
 
 ## Ce qui la fait entreprendre (ADR 0160)
 
-- Une pensée qui la préoccupe ou l'intrigue fait entreprendre à son intensité ; une autre couleur, à une part.
+- Une pensée qui la préoccupe ou l'intrigue fait entreprendre à son intensité ; une autre couleur, à une part. Née de
+  ce qu'elle lisait pour quelqu'un (`errand`), elle n'ouvre pas d'exploration (ADR 0384).
 - Ce qu'elle explore suit la vivacité de ses intérêts. Sans flux ni web, un centre d'intérêt n'ouvre rien (le web
   compte par le fait `web.available`).
 - Ce qu'elle a pensé de ce qu'une amie lui a confié se dit en prenant de ses nouvelles, pas juste après.

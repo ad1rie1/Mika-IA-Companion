@@ -176,6 +176,8 @@ def items(sfx: str = "") -> Table:
         Column("fingerprint", Key(64), nullable=False, server_default=""),
         _int("superseded_by", nullable=True),
         _int("superseded_at", nullable=True),
+        # elle précise ou complète celle qu'elle remplace, sans la démentir (ADR 0382)
+        _int("refines", default=0),
         _int("as_of", nullable=True),
         _int("valid_until", nullable=True),
         _text("felt", default="[]"),

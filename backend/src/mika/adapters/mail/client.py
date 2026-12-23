@@ -44,7 +44,8 @@ standard, dans un fil), un cache à part pour ce qui est arrivé (sa base, ADR 0
   chaque mail neuf et le met en attente de son tri (``offer``) ; ``fetch_new``
   rend ce qui attend, et seul l'accusé (``ack``) le retire. Le courrier en
   direct (``idle``) range donc à toute heure (``range_box``) sans rien lui
-  rendre : sa relève suivante le lui donne une fois. Ce qui a été lu ailleurs
+  rendre : il dit seulement qu'il en est arrivé (``on_arrival``, ADR 0384), et
+  sa relève suivante le lui donne une fois. Ce qui a été lu ailleurs
   attend de même, gardé dans le cache (``seen_elsewhere``).
 """
 
@@ -59,7 +60,7 @@ import smtplib
 import ssl
 import time
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, tzinfo
 from email import policy
@@ -197,6 +198,8 @@ class ImapSmtpMail:
         #: seule règle, pas un marqueur qui bascule entre lui et la relève ; la relève y range encore, sans dire de
         #: panne ni en effacer une
         self.observed: frozenset[str] = frozenset()
+        #: qui prévenir quand le direct a rangé du courrier neuf (la boîte, combien ; ADR 0384) ; ``None`` : personne
+        self.on_arrival: Callable[[str, int], Awaitable[None]] | None = None
 
     def on_change(self, fn: Listener) -> None:
         """Prévenir ``fn`` de chaque écriture du courrier relevé, une fois validée (ADR 0308 : ``MailCache.on_change``)
@@ -517,23 +520,32 @@ class ImapSmtpMail:
         reste (un autre passage suit, le verrou rendu entre deux) ; une boîte retirée ou coupée n'a rien à ranger. Une
         panne se lève (``OSError``, ``ImapError``, ``OAuthError``…) : qui observe la note (``watch_failed``).
         ``session`` : une connexion à qui observe (``watch_session``), gardée d'un passage à l'autre et refermée par
-        lui ; sans elle, chaque passage ouvre la sienne."""
+        lui ; sans elle, chaque passage ouvre la sienne. Des mails neufs rangés se disent à qui l'a demandé
+        (``on_arrival``, ADR 0384) ; s'il échoue, ils attendent sa prochaine relève : le rangement, lui, est fait."""
         account = self._accounts().get(key)
         if account is None or not account.ready:
             return True
-        return bool(await self._in_thread(key, self._range_sync, key, account, session))
+        done, new = await self._in_thread(key, self._range_sync, key, account, session)
+        if new and self.on_arrival is not None:
+            try:
+                await self.on_arrival(key, new)
+            except Exception:  # l'arrivée n'a pas pu se dire : sa relève régulière la trouvera
+                log.exception("courrier en direct : l'arrivée de %d mail(s) dans %s n'a pas pu être dite", new, key)
+        return bool(done)
 
-    def _range_sync(self, key: str, account: MailAccount, given: Session | None) -> bool:
-        done = True
+    def _range_sync(self, key: str, account: MailAccount, given: Session | None) -> tuple[bool, int]:
+        """Un passage : tout est-il rangé, et combien de mails neufs attendent maintenant son tri."""
+        done, new = True, 0
         missing = self._cache.status(key).missing
         broken: list[tuple[str, str]] = []
         with contextlib.nullcontext(given) if given is not None else self._session(key, account) as s:
             for folder in _polled(account, missing):
                 got = self._folder_sync(s, key, account, folder, LIVE_BATCH, hand=True, broken=broken)
                 done = done and not (got is not None and got[1])
+                new += len(got[0]) if got is not None else 0
         self._cache.note(key, at=self._at(), polled=True,
                          error=_folders_down(broken, [f for f in missing if f in account.folders]))
-        return done
+        return done, new
 
     def watch_failed(self, key: str, exc: BaseException) -> str:
         """Une panne du direct sur cette boîte (serveur muet, accès refusé, boîte Microsoft à reconnecter), notée comme

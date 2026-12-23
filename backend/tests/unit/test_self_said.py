@@ -45,9 +45,10 @@ JAZZ, NO_JAZZ = "J'aime le jazz", "Je n'aime plus le jazz"
 
 
 def said_of_herself(db: Store, text: str, genre: str | None = None, *, remplace: int | None = None,
-                    known: tuple[int, ...] = ()) -> list:
+                    known: tuple[int, ...] = (), complete: bool = False) -> list:
     """Ce que la relecture garde d'une de ses répliques sur elle-même."""
-    return kept._about_self(XCroyance(texte=text, genre=genre, sur_elle=True, remplace=remplace), db,
+    return kept._about_self(XCroyance(texte=text, genre=genre, sur_elle=True, remplace=remplace,
+                                      complete=complete), db,
                             lambda _: ((1,), (), []), "self", set(known))
 
 

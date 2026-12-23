@@ -43,7 +43,7 @@ The code (main.py, standard library only; the network goes through api):
 - api.kv_get(key, default) / api.kv_set / api.kv_delete / api.kv_keys(prefix): simple storage, in your database
   (16 KB per value, 1,000 keys);
 - api.config(key, default): a setting (the operator’s, otherwise the manifest’s default);
-- api.log(…) or print(…): your log; api.signal(summary, relevance, emotion): getting your attention
+- api.log(…) or print(…): your log; api.signal(summary, relevance): putting it in your queue, which you will read
   (into its queue, which you will read); api.emit(type, data);
 - api.http_get(url): the text of a page; api.http(url, method, headers, json, form, body…): any request,
   with its status and its headers (see forge_help reseau);
@@ -275,7 +275,7 @@ def action_readings_add(api, data):
     if city not in cities:
         api.kv_set("cities", (cities + [city])[-50:])
     if data["temperature"] <= -10:
-        api.signal("it is freezing hard in " + city, pertinence=0.4, emotion="surprised")
+        api.signal("it is freezing hard in " + city, pertinence=0.4)
     return {"ok": True, "message": "Reading added for " + city + "."}
 
 
@@ -331,8 +331,7 @@ def tick(api):
     day = time.strftime("%Y-%m-%d")
     if abs(change) >= api.config("threshold", 1.0) and api.kv_get("signalled", "") != day:
         api.kv_set("signalled", day)
-        api.signal("EUR/" + currency + ": " + str(change) + "%", pertinence=0.7,
-                   emotion="surprised" if change > 0 else "anxious")
+        api.signal("EUR/" + currency + ": " + str(change) + "%", pertinence=0.7)
     return {"currency": currency, "rate": rate, "change": change}
 
 

@@ -36,6 +36,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from mika.contracts import email as c
+from mika.contracts import identity as identity_c
 from mika.kernel.clock import DAY
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
@@ -43,6 +44,7 @@ from mika.kernel.prompt import SectionBody
 from mika.plugins.email import (
     EMAIL,
     FAILED,
+    GATHERED_TITLE,
     GONE,
     IMPORTANT,
     MENTION_FLOOR,
@@ -62,6 +64,7 @@ from mika.plugins.email import (
     name_of,
     params_of,
     task_mail,
+    untold,
 )
 from mika.ports.mail import AccountInfo, Draft, Mail, split_ref
 from mika.ports.preprocess import inert
@@ -238,10 +241,11 @@ def _mention_section(s: EmailState, frame: Frame, enrich: Mapping[str, Any]) -> 
     if not mails:
         return None
     texts = (enrich.get("mail") or {}).get("texts") or {}
+    urgent = any(m.urgent for m in mails)
     lines = [f"[{m.mail}] "
              f"{inert(texts.get(m.summary_ref) or phrase('email.mention.fallback', who=name_of(m.sender)))}"
              for m in mails]
-    return SectionBody("\n".join(lines), level=LEVEL, witness=True,
+    return SectionBody("\n".join(lines), level=LEVEL, witness=True, title=None if urgent else GATHERED_TITLE,
                        provenance=tuple(f"{MENTION_PROVENANCE}{m.mail}" for m in mails))
 
 
@@ -253,11 +257,15 @@ def _mails(s: EmailState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBod
     if not texts or not got.get("boxes"):
         return None
     several = len(accounts) > 1
+    ep, p = frame.episode, params_of(frame)
+    # à sa propriétaire, ce dont elle ne lui a pas encore parlé (ADR 0384) : un fait, elle en dispose
+    owner = ep is not None and bool(ep.target) and frame.get(identity_c.SPEAKS_AS_OWNER(ep.target))
     lines = []
     for m in _shown_unread(frame):
         text = texts.get(m.summary_ref)
         if text:
             flag = phrase("email.unread.important") if m.importance >= IMPORTANT else ""
+            flag += phrase("email.unread.untold") if owner and m.mail in s.mails and untold(s.mails[m.mail], p) else ""
             flag += phrase("email.unread.needs_reply") if m.needs_reply else ""
             box = f" [{inert(accounts[m.account].name, 60)}]" if several and m.account in accounts else ""
             lines.append(f"[{m.mail}]{box}{flag} {inert(text)}")

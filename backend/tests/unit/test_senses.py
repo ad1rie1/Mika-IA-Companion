@@ -4,8 +4,9 @@
   dans le prompt, montré à ses propriétaires seulement ; ce qu'il lui fait,
   c'est le tri qui le dit, parmi toutes ses émotions (le repli ne lui fait
   rien ressentir, ADR 0147) ;
-- un mail important, sa propriétaire présente : elle le lui dit — compté à
-  l'énoncé, le mail sous les yeux ; un silence, une initiative devancée, un
+- un mail urgent — son tri l'a lu et le dit —, sa propriétaire présente : elle
+  le lui dit aussitôt ; un mail important sans urgence va avec son prochain
+  message, ou se dit le soir avec ceux du jour (ADR 0384) — compté à l'énoncé, le mail sous les yeux ; un silence, une initiative devancée, un
   « finalement non » le laissent à dire, sans insister au-delà de deux essais
   (ADR 0044) ; écrire un mail attend un accord, puis part ;
 - dans ses flux, elle ne remarque que ce qui la touche ; le quarantième titre
@@ -125,7 +126,7 @@ def test_mails_are_noticed_cited_and_shown_to_owners_only(tmp_path):
     assert "ton dossier" not in stable  # jamais dans la zone stable
 
 
-def test_an_important_mail_is_mentioned_to_her_owner_once(tmp_path):
+def test_an_urgent_mail_is_mentioned_to_her_owner_once(tmp_path):
     box = FakeMail()
 
     async def scenario(kernel, llm, mail_, feeds):
@@ -205,7 +206,7 @@ def test_an_announcement_counts_as_a_try_only_when_it_really_was_one(ending, cou
     from mika.plugins.email import EmailState, Seen, _episode, _settled
 
     state = EmailState(mails=FrozenDict({"<m1@exemple.fr>": Seen(1, "Alice", "alice@exemple.fr", 0.9, False,
-                                                                   at_paris(2026, 9, 28, 14, 50), "r")}))
+                                                                   at_paris(2026, 9, 28, 14, 50), "r", urgent=True)}))
     s = initiative_ends((_episode, _settled), state, EmailParams(), email_c.MENTION, None, ending)
     m = s.mails["<m1@exemple.fr>"]
     assert m.mention_attempts == (2 if counts else 0) and not m.mentioned, why
@@ -281,6 +282,17 @@ class Flat(PersonaSimLLM):
         return await super().complete(req)
 
 
+class Touched(PersonaSimLLM):
+    """Le tri dit que le mail lui fait un petit quelque chose, comme presque chaque mail."""
+
+    async def complete(self, req):
+        if req.role == "triage":
+            self.calls.append(req)
+            return LLMResponse('{"importance": 0.9, "resume": "", "reponse": false, "emotion": "anxious", '
+                               '"intensite": 0.4}')
+        return await super().complete(req)
+
+
 def _signal_thoughts(r):
     return [e.data for e in r.of(attention_c.THOUGHT_BORN) if e.data.origin == attention_c.SIGNAL]
 
@@ -288,9 +300,10 @@ def _signal_thoughts(r):
 def test_a_mail_she_reads_for_someone_stays_a_task_unless_it_does_something_to_her(tmp_path):
     """La boîte professionnelle de quelqu'un, qu'elle lit pour l'aider : un mail important *pour lui* reste une
     tâche (noté, montré, annoncé) — il ne lui reste pas en tête. Onze de ses vingt-cinq pensées étaient des mails
-    de ce genre, puis des explorations, puis des souvenirs (audit du 2026-12-08, ADR 0366). Contrôles : le même
-    mail quand il l'inquiète ; le même dans sa propre boîte, où il lui reste en tête, sans couleur — « curieuse »
-    n'est plus posée d'office."""
+    de ce genre, puis des explorations, puis des souvenirs (audit du 2026-12-08, ADR 0366). Effleurée (0,2 à 0,4,
+    presque chaque mail), non plus (ADR 0384). Contrôles : le même mail quand il l'inquiète nettement — il lui reste
+    en tête à cette mesure, sans qu'elle enquête dessus ; le même dans sa propre boîte, où il lui reste en tête,
+    sans couleur — « curieuse » n'est plus posée d'office."""
     async def scenario(kernel, llm, mail_, feeds):
         await asyncio.sleep(15 * MINUTE / US)
 
@@ -305,12 +318,14 @@ def test_a_mail_she_reads_for_someone_stays_a_task_unless_it_does_something_to_h
     assert noticed.data.errand and noticed.data.importance == 0.9  # noté, et important pour lui
     assert "que Mika lit pour l'aider" in task.prompts("triage")[0].system_stable
     assert _signal_thoughts(task) == []
+    assert _signal_thoughts(after(tmp_path / "effleurée", Touched)) == []
     felt = after(tmp_path / "inquiète", Worried)
-    assert [t.emotion for t in _signal_thoughts(felt)] == ["anxious"]
+    assert [(t.emotion, t.intensity, t.errand) for t in _signal_thoughts(felt)] == [("anxious", 0.5, True)]
+    assert felt.of(goals_c.GOAL_OPENED) == []
     own = after(tmp_path / "la sienne", Flat, dataclasses.replace(DEFAULT_ACCOUNT, owner=SELF))
     assert not own.of(email_c.NOTICED)[0].data.errand
     assert "la sienne" in own.prompts("triage")[0].system_stable
-    assert [t.emotion for t in _signal_thoughts(own)] == [Emotion.THINKING.value]
+    assert [(t.emotion, t.errand) for t in _signal_thoughts(own)] == [(Emotion.THINKING.value, False)]
 
 
 def test_what_she_reads_for_someone_keeps_them_as_witness(tmp_path):
@@ -409,7 +424,7 @@ def test_what_a_mail_says_reaches_her_triage_cited(tmp_path):
     (call,) = [c for c in r.llm.calls if c.role == "triage"]
     # la forme de sa réponse est garantie quand le fournisseur le sait (ADR 0267) : les champs que dit sa consigne
     assert call.output_schema == TRIAGE_SCHEMA and set(TRIAGE_SCHEMA["required"]) == {
-        "importance", "resume", "reponse", "emotion", "intensite"}
+        "importance", "urgent", "resume", "reponse", "emotion", "intensite"}
     asked = call.messages[0].content
     head, body = asked.split("\n\n", 1)
     assert len(head.splitlines()) == 2 and "---" not in head  # « De : » et « Objet : », chacun sur sa ligne, inertes
@@ -507,6 +522,10 @@ def test_the_triage_says_what_a_mail_does_to_her_among_all_her_emotions():
                        '"intensite": 0.6}', guess)
     assert (told["importance"], told["emotion"], told["intensite"]) == (0.7, "angry", 0.6)
     assert read_triage('{"importance": 0.7, "emotion": "angry"}', guess)["emotion"] == ""
+    # l'urgence se lit, jamais ne se devine : ni d'un objet, ni d'une réponse à moitié lisible (ADR 0384)
+    assert guess["urgent"] is False and told["urgent"] is False
+    assert read_triage('{"importance": 0.7, "urgent": true}', guess)["urgent"] is True
+    assert read_triage('{"importance": 0.7, "urgent": "non"}', guess)["urgent"] is False
     assert read_triage("pas de JSON", guess) == guess
     system = triage_system("Nova", "Tu es Nova. PORTRAIT-CANARI")
     assert all(name in system for name in FELT_NAMES) and "in_love" not in system  # ADR 0363

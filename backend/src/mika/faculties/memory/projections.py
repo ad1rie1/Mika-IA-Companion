@@ -226,6 +226,7 @@ def create_views(sql: Sql, sfx: str) -> None:
                        greatest(o.c.secret, n.c.secret).label("secret"), o.c.superseded_at.label("changed_at"))
                 .select_from(o.join(n, n.c.id == o.c.superseded_by))
                 .where(o.c.status == c.SUPERSEDED_STATUS, o.c.about_self > 0, n.c.about_self > 0, n.c.status == c.ACTIVE_STATUS,
+                       n.c.refines == 0,  # préciser un goût n'est pas en changer (ADR 0382)
                        o.c.internal_only == 0, n.c.internal_only == 0))
     create_view(sql, f"{c.LIVED_VIEW}{sfx}",
                 select(*known, t.c.gist).where(t.c.kind == c.EPISODE_MEMORY, t.c.gist != "", held))
@@ -253,7 +254,7 @@ _ITEM_DEFAULTS: dict[str, Any] = {
     "informants": "[]", "about_self": 0, "shown_at": 0, "between_us": 0, "knowledge_kind": "claim", "holder": None,
     "constraints": "[]", "internal_only": 0, "superseded_by": None, "superseded_at": None, "as_of": None,
     "valid_until": None, "felt": "[]", "empathy": "[]", "until": None, "precision": "", "likelihood": None, "gist": "",
-    "veiled": "", "felt_from": None}
+    "veiled": "", "felt_from": None, "refines": 0}
 #: ce qu'on relit d'un élément pour le renforcer, le fondre ou le joindre
 _ROW_COLUMNS = ("about", "told_by", "heard_by", "informants", "sensitivity", "secret", "importance", "sources", "text",
                 "constraints", "internal_only", "felt", "empathy", "emotion", "between_us", "origin")
@@ -276,7 +277,7 @@ class Items:
 
     def apply(self, sql: Sql, events: Sequence[Any], sfx: str) -> None:
         t = items(sfx)
-        columns = (*ITEM_COLUMNS, "superseded_at", "fingerprint", "folded")
+        columns = (*ITEM_COLUMNS, "superseded_at", "refines", "fingerprint", "folded")
 
         def insert(row: dict[str, Any]) -> None:
             # « insérer ou remplacer » : toute la ligne, ``superseded_at`` compris (remis à rien, comme le faisait
@@ -323,7 +324,8 @@ class Items:
                 insert({"id": e.seq, "kind": c.BELIEF, "text": d.text.text or "", "about": keys_json(d.about),
                         "sensitivity": d.sensitivity, "importance": d.importance, "confidence": d.confidence,
                         "origin": d.origin, "source": d.source, "born_at": e.at, "touched_at": e.at,
-                        "status": c.ACTIVE_STATUS, "replaces": d.replaces, "sources": json.dumps(list(d.sources)),
+                        "status": c.ACTIVE_STATUS, "replaces": d.replaces, "refines": int(d.refines),
+                        "sources": json.dumps(list(d.sources)),
                         "told_by": keys_json(d.told_by), "heard_by": keys_json(d.heard_by), "secret": int(d.secret),
                         "informants": keys_json(informants_of(d.source, d.told_by)),
                         # 1 : ce qu'elle raconte d'elle, qui s'efface ; 2 : ce qui la définit (un goût, un avis), qui tient
@@ -799,7 +801,8 @@ class Told:
 # v20 : les tables déclarées pour les deux moteurs (ADR 0101) ; ``folded`` (le texte replié que cherche la console)
 # v21 : ``folded`` déplie les ligatures (ADR 0212)
 # v22 : un souvenir ou une croyance démenti par l'opératrice (``memory.retracted``, ADR 0230) : un statut d'avant
-MEMORY.projector(c.ITEMS_TABLE, version=22, tier=Tier.T0,
+# v23 : une croyance qui en précise une autre (``refines``) n'est pas un changement d'avis (ADR 0382)
+MEMORY.projector(c.ITEMS_TABLE, version=23, tier=Tier.T0,
                  types=[*c.ALL, rt.UTTERANCE, SUBJECT_FORGOTTEN])(Items)
 # v3 : l'échange garde tout le tour (``Utterance.answers``), pas seulement le dernier message d'une rafale
 # v4 : index (personne, instant) et (salon, instant) ; l'oublié ne revient pas (ADR 0059)

@@ -31,7 +31,7 @@ PYTHONPATH=src .venv/bin/python tools/<banc>/banc.py [modèle] [parallèle] [sor
   score sur 100, des scénarios réservés.
 - Chaque mesure tourne sur une copie figée du code (`--variante`, `--profil`, `--voix api:sonnet`).
 - `balises.py MESURE…` relit, sans appel au modèle, les balises d'émotion d'une mesure, et dit combien de réponses
-  « marquent » aux seuils du jour (ADR 0283). À refaire quand le modèle de sa voix change.
+  sont assez dures pour lui laisser un remords (ADR 0283, 0384). À refaire quand le modèle de sa voix change.
 
 ## Le banc de travail (ADR 0145)
 

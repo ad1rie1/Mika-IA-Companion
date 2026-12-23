@@ -70,12 +70,8 @@ KNOWN_SHOWN, OPINIONS_SHOWN = 15, 8
 # ── Ce que le modèle répond ─────────────────────────────────────────────────
 
 
-_TEXT = AliasChoices("texte", "text", "contenu")
-
-
 class XLu(Lenient):
-    texte: str = Field(min_length=3, max_length=500, validation_alias=_TEXT,
-                       description=phrase("memory.reread.fields.texte"))
+    texte: str = x.prose(500, description=phrase("memory.reread.fields.texte"))
     lecture: int = Field(description=phrase("memory.reread.fields.lecture"))
     genre: str | None = Field(default=None, description=phrase("memory.reread.fields.genre"))
     quand: str | None = Field(default=None, description=phrase("memory.extraction.fields.prevision_quand"))
@@ -84,8 +80,7 @@ class XLu(Lenient):
 
 
 class XMonde(Lenient):
-    texte: str = Field(min_length=3, max_length=300, validation_alias=_TEXT,
-                       description=phrase("memory.extraction.fields.event_text"))
+    texte: str = x.prose(x.MOMENT_LENGTH, description=phrase("memory.extraction.fields.event_text"))
     lecture: int = Field(description=phrase("memory.reread.fields.lecture"))
     quand: str = Field(min_length=4, max_length=40, description=phrase("memory.extraction.fields.date"))
     date_officielle: bool = Field(default=False, description=phrase("memory.extraction.fields.date_officielle"))
@@ -93,8 +88,7 @@ class XMonde(Lenient):
 
 
 class XAvis(Lenient):
-    texte: str = Field(min_length=3, max_length=400, validation_alias=_TEXT,
-                       description=phrase("memory.reread.fields.avis"))
+    texte: str = x.prose(x.SHORT_LENGTH, description=phrase("memory.reread.fields.avis"))
     remplace: int | None = Field(default=None, description=phrase("memory.reread.fields.avis_remplace"))
     lectures: list[int] = Field(default_factory=list, description=phrase("memory.reread.fields.lectures"))
 

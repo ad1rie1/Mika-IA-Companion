@@ -4,13 +4,15 @@ comblées ou déçues, remarquer qui lui manque, y repenser par moments.
 Les textes des pensées ne sont jamais inventés : ce qu'on lui a dit, entre
 guillemets, ce qu'elle croyait et ce qu'elle croit maintenant, le nom de
 quelqu'un qui lui manque. Une pensée née d'un échange porte ce que l'échange
-voulait dire, pas une réplique isolée : le moment le plus marquant et ce que la
-personne a dit autour — et, quand elle répondait à peine (« ouais », « bof »,
+voulait dire, pas une réplique isolée : parmi les messages d'où vient le souvenir
+qu'elle en garde (ADR 0384), le plus nourri de la personne, et ce qu'elle
+a dit autour — et, quand elle répondait à peine (« ouais », « bof »,
 « laisse tomber »), c'est cela qui reste (ADR 0053).
 """
 
 from __future__ import annotations
 
+import json
 import math
 from typing import Any
 
@@ -90,17 +92,21 @@ ALSO_SHOWN = 2
 ALSO_WORDS = 4
 
 
-def gist(frame: Frame, store: Any, q: Pending) -> tuple[str, list[tuple[int, str]]]:
-    """L'échange d'où naît la pensée : le message le plus marquant (``q.source``), et tous les messages de la
-    personne dans cet échange, dans l'ordre — (n°, texte). Un échange : ses messages et ceux de Mika avec elle,
+def gist(frame: Frame, store: Any, q: Pending) -> tuple[int, str, list[tuple[int, str]]]:
+    """L'échange d'où naît la pensée : le message marquant (son n°, son texte), et tous les messages de la personne
+    dans cet échange, dans l'ordre — (n°, texte). Le message marquant : ``q.source``, ou, parmi ceux d'où vient le
+    souvenir (``q.sources``), le plus nourri de la personne. Un échange : ses messages et ceux de Mika avec elle,
     depuis le dernier silence."""
     t = transcript_c.thread_table()
-    rows = store.query_mind(select(t.c.id, t.c.at, t.c.role, t.c.text, t.c.room).where(t.c.id == q.source))
+    rows = store.query_mind(select(t.c.id, t.c.at, t.c.role, t.c.text, t.c.room)
+                            .where(t.c.id.in_(sorted({q.source, *q.sources}))).order_by(t.c.id))
+    if q.sources:  # un souvenir se tire aussi de ce qu'elle a répondu : on cite la personne, jamais elle
+        rows = sorted((r for r in rows if r[2] == "user"), key=lambda r: -len(str(r[3] or "").split()))
     if not rows:
-        return "", []
-    marked_at, said, room = int(rows[0][1]), str(rows[0][3] or ""), rows[0][4]
+        return q.source, "", []
+    marked, marked_at, said, room = int(rows[0][0]), int(rows[0][1]), str(rows[0][3] or ""), rows[0][4]
     if not q.person:
-        return said, [(q.source, said)]
+        return marked, said, [(marked, said)]
     handles = list(frame.get(identity_c.HANDLES(q.person)) or (q.person,))
     rows = store.query_mind(
         select(t.c.id, t.c.at, t.c.role, t.c.text, t.c.room)
@@ -110,12 +116,12 @@ def gist(frame: Frame, store: Any, q: Pending) -> tuple[str, list[tuple[int, str
     segment: list[tuple[int, int, str, str]] = []
     for row in rows:
         if segment and row[1] - segment[-1][1] > GIST_GAP:
-            if any(r[0] == q.source for r in segment):
+            if any(r[0] == marked for r in segment):
                 break
             segment = []
         segment.append((int(row[0]), int(row[1]), str(row[2]), str(row[3] or "")))
     theirs = [(i, t) for i, _at, role, t in segment if role == "user" and t.strip()]
-    return said, theirs if any(i == q.source for i, _ in theirs) else [(q.source, said)]
+    return marked, said, theirs if any(i == marked for i, _ in theirs) else [(marked, said)]
 
 
 def mostly_curt(texts: list[str]) -> bool:
@@ -137,12 +143,12 @@ def _also(lines: list[tuple[int, str]]) -> str:
 
 def ripe(q: Pending, frame: Frame, p: Any) -> int:
     """Quand une pensée en attente peut naître : tout de suite, sauf celle d'un échange — quand la personne n'a plus
-    rien écrit depuis ``exchange_settle_us`` (la pensée naît de ce qui a le plus marqué, pas du premier message)."""
-    if q.origin == c.REVISION and frame.now - q.at > REVISION_FRESH_US:
-        return NEVER  # une révision d'il y a longtemps (rejouée par une reconstruction) ne naît plus
+    rien écrit depuis ``exchange_settle_us`` (relue en cours de route, la conversation peut encore changer de sens)."""
+    if q.origin in (c.REVISION, c.EXCHANGE) and frame.now - q.at > REVISION_FRESH_US:
+        return NEVER  # une révision, un échange d'il y a longtemps (rejoués par une reconstruction) ne naissent plus
     if q.origin != c.EXCHANGE or not q.person:
         return q.at
-    return max(q.at, identity_c.last_heard(frame, q.person)) + p.exchange_settle_us
+    return max(q.at, identity_c.last_heard(frame, q.person) + p.exchange_settle_us)
 
 
 #: jamais (une pensée en attente qui ne naîtra plus)
@@ -251,10 +257,25 @@ def _years_ago(frame: Frame, at: int) -> int:
     return today.year - then.year if (then.month, then.day) == (today.month, today.day) else 0
 
 
+def _lived(store: Any, pool: list[Known]) -> list[Known]:
+    """Parmi ses souvenirs, ceux qui peuvent lui revenir (ADR 0384) : d'abord ce qu'elle a vécu avec quelqu'un — né
+    d'une conversation, ou d'y avoir repensé — ; à défaut, ce dont le journal ne dit pas d'où il vient (son passé
+    d'avant). Jamais ce qu'elle n'a fait que lire (un titre de sa veille, un message reçu par un autre), repensé une
+    nuit : neuf pensées sur cinquante en étaient des copies."""
+    wanted = sorted({i for k in pool for i in k.sources})
+    if not wanted:
+        return pool
+    t = transcript_c.thread_table()
+    talked = {int(r[0]) for r in store.query_mind(select(t.c.id).where(t.c.id.in_(wanted)))}
+    rethought = {e.seq for e in store.get_events([i for i in wanted if i not in talked])
+                 if e.type == c.THOUGHT_BORN.name and json.loads(e.data).get("origin") != c.SIGNAL}
+    return [k for k in pool if {*k.sources} & (talked | rethought)] or [k for k in pool if not k.sources]
+
+
 def reminiscence(state: AttentionState, frame: Frame, store: Any, p: Any) -> Draft[Any] | None:
-    """Un souvenir qui lui revient de lui-même : ce qui s'est passé il y a un an jour pour jour d'abord, sinon l'un
-    de ses souvenirs qui comptent, sans raison. Un peu ancien, jamais un qui vient de revenir. Ses mots à elle, son
-    émotion d'alors (jugée à la relecture, jamais devinée) ; sa filiation le suit : il ne se redit que devant qui ses
+    """Un souvenir qui lui revient de lui-même, de ce qu'elle a vécu (``_lived``) : ce qui s'est passé il y a un an
+    jour pour jour d'abord, sinon l'un de ses souvenirs qui comptent, sans raison. Un peu ancien, jamais un qui vient
+    de revenir. Ses mots à elle, son émotion d'alors (jugée à la relecture, jamais devinée) ; sa filiation le suit : il ne se redit que devant qui ses
     sources le permettent. Il dit de quand il date (ADR 0364) : « personne ne m'a parlé depuis trois jours », revenu
     sans son âge, se lisait comme vrai ce soir."""
     if store is None:
@@ -264,7 +285,7 @@ def reminiscence(state: AttentionState, frame: Frame, store: Any, p: Any) -> Dra
                             .where(v.c.kind == memory_c.EPISODE_MEMORY, v.c.born_at <= frame.now - p.reminisce_min_age_us)
                             .order_by(v.c.importance.desc(), v.c.id.desc()).limit(REMINISCE_POOL))
     recent = {item for _t, item in state.reminisced}
-    pool = [k for k in knowns(rows, memory_c.KNOWN_COLUMNS) if k.id not in recent and k.text.strip()]
+    pool = _lived(store, [k for k in knowns(rows, memory_c.KNOWN_COLUMNS) if k.id not in recent and k.text.strip()])
     if not pool:
         return None
     years = {k.id: _years_ago(frame, k.born_at) for k in pool}
@@ -314,7 +335,7 @@ def alone_due(state: AttentionState, p: Any, frame: Frame | None = None) -> int 
 
 
 @ATTENTION.process("attention.watch", wake_on=[rt.PERCEPTION_RECEIVED, rt.UTTERANCE, rt.EPISODE_STARTED,
-                                               memory_c.BELIEVED, memory_c.PROMISE_NOTICED,
+                                               memory_c.REMEMBERED, memory_c.BELIEVED, memory_c.PROMISE_NOTICED,
                                                memory_c.PROMISE_RESOLVED, goals_c.GOAL_CLOSED,
                                                projects_c.OBJECTIVE_CLOSED, others_c.READ,
                                                *c.ALL, *body_c.ALL, *presence_c.ALL],
@@ -453,8 +474,8 @@ class Watch:
                                         emotion=q.emotion, intensity=q.intensity, origin=q.origin,
                                         about=(q.person,) if q.person else (), sensitivity=sens, source=q.source,
                                         dedupe_key=mark)
-        said, theirs = gist(frame, store, q) if store is not None else ("", [])
-        lines = [x for x in theirs if x[0] != q.source]
+        marked, said, theirs = gist(frame, store, q) if store is not None else (q.source, "", [])
+        lines = [x for x in theirs if x[0] != marked]
         if said and mostly_curt([t for _i, t in theirs]):
             # ce que l'échange voulait dire, pas une réplique isolée (sonde réelle du 2026-10-03 : « Sam m'a dit :
             # « laisse tomber » », d'où une réflexion qui cherchait ce qu'il fallait laisser tomber — il répondait à
@@ -470,7 +491,8 @@ class Watch:
         sens = int(Sensitivity.ANODYNE if q.public else Sensitivity.PERSONAL)
         return c.THOUGHT_BORN.draft(text=Content.of(text, level=sens), emotion=q.emotion, intensity=q.intensity,
                                     origin=q.origin, about=(q.person,) if q.person else (), sensitivity=sens,
-                                    source=q.source, sources=tuple(sorted({q.source, *(i for i, _ in theirs)})),
+                                    source=q.source,
+                                    sources=tuple(sorted({q.source, *q.sources, *(i for i, _ in theirs)})),
                                     dedupe_key=mark)
 
     def _broken_promise(self, q: Pending, frame: Frame, store: Any, mark: str) -> Draft[Any]:
@@ -487,7 +509,8 @@ class Watch:
 
     def _signals(self, state: AttentionState, frame: Frame, store: Any, p: Any) -> list[Draft[Any]]:
         """Remarquer ce que les sources signalent : l'émotion dosée par source,
-        l'habituation ; ce qui est assez pertinent devient une pensée."""
+        l'habituation ; ce qui est assez pertinent devient une pensée — et, de ce qu'elle lit pour quelqu'un,
+        seulement ce qui la touche nettement."""
         out: list[Draft[Any]] = []
         extra: list[Heard] = []
         batch = state.signals[:10]
@@ -499,21 +522,27 @@ class Watch:
                                        emotion=x.emotion, intensity=intensity, dedupe_key=f"remarqué:{x.seq}"))
             extra.append(Heard(frame.now, x.source, x.kind, intensity))
             text = texts.get(x.summary_ref)
-            # ce qu'elle lit pour quelqu'un (sa boîte, son compte) reste une tâche : il ne lui reste en tête que
-            # s'il lui a fait quelque chose, jamais par sa seule importance pour l'autre (ADR 0366)
-            hers = not x.errand or bool(x.emotion)
-            if text and hers and x.pertinence * weight >= p.signal_thought_from:
+            if x.errand:
+                # ce qu'elle lit pour quelqu'un (sa boîte, son compte) reste une tâche : il ne lui reste en tête que
+                # s'il l'a touchée nettement, à cette mesure, jamais par sa seule importance pour l'autre (ADR 0366) ;
+                # effleurée (0,2 à 0,4), presque chaque mail devenait une pensée (ADR 0384)
+                stays = bool(x.emotion) and x.intensity >= p.errand_thought_from
+                strength = x.intensity * weight
+            else:
+                stays = x.pertinence * weight >= p.signal_thought_from
+                strength = x.pertinence * weight * p.signal_thought_factor
+            if text and stays:
                 level = x.sensitivity
                 out.append(c.THOUGHT_BORN.draft(
                     # sans émotion dite par la source, la pensée reste sans couleur : « curieuse » d'office
                     # colorait son humeur de ce que personne n'avait jugé (ADR 0366)
                     text=Content.of(clipped(text, 240), level=level), emotion=x.emotion or Emotion.THINKING.value,
-                    intensity=round(min(p.signal_thought_max, x.pertinence * weight * p.signal_thought_factor), 3),
+                    intensity=round(min(p.signal_thought_max, strength), 3),
                     origin=c.SIGNAL, about=x.about, sensitivity=level, source=x.seq, bundle=x.bundle,
                     # lu pour quelqu'un : cette personne le sait déjà, la pensée la garde pour témoin (ADR 0374)
                     lineage=Lineage(requirements=(requirement(None, x.about, level, heard_by=x.read_for),))
                     if x.read_for else None,
-                    foreign=x.foreign, dedupe_key=f"pensée:signal:{x.seq}"))
+                    foreign=x.foreign, errand=x.errand, dedupe_key=f"pensée:signal:{x.seq}"))
         return out
 
     def _missing(self, state: AttentionState, frame: Frame, p: Any) -> list[Draft[Any]]:

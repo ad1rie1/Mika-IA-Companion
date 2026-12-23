@@ -33,6 +33,7 @@ from mika.kernel.codec import digest
 from mika.kernel.events import Content, Origin
 from mika.ports.llm import LLMResponse
 from mika.sim.clock import run_virtual
+from tests.fixtures.memory import retained
 from tests.fixtures.mika import at_paris, befriend, boot, build, connect, said
 from tests.fixtures.reading import Reads
 
@@ -83,10 +84,13 @@ def test_the_night_has_cycles_deep_first_dreams_later():
 
 
 class Script:
-    def __init__(self, tag="[EMOTION:happy:0.5]"):
+    def __init__(self, tag="[EMOTION:happy:0.5]", marks=None):
         self.tag = tag
+        self.marks = marks or {}  # ce que la relecture retient d'important (ADR 0384)
 
     def __call__(self, req):
+        if req.role == "extract" and self.marks:
+            return retained(req, self.marks)
         if req.role in ("extract", "profile", "compact"):
             return LLMResponse("{}")
         if req.role == "murmur":
@@ -191,7 +195,7 @@ def test_what_events_make_her_feel_replays_to_the_same_state(tmp_path):
 
 
 def test_a_charged_exchange_leaves_one_thought_that_eases_when_she_talks(tmp_path):
-    script = Script("[EMOTION:sad:0.85]")
+    script = Script("[EMOTION:sad:0.85]", {"mon chat est mort": ("sad", 4), "je suis dévastée": ("sad", 3)})
 
     async def scenario(kernel, script, out):
         await connect(kernel, "user_1", "Alice")
@@ -217,10 +221,10 @@ def test_a_charged_exchange_leaves_one_thought_that_eases_when_she_talks(tmp_pat
 
 def test_the_thought_of_an_exchange_is_born_of_what_marked_most_once_it_settles(tmp_path):
     """« bon ben voilà » (un peu lourd), puis « je crois que j'ai tout raté » (très lourd) : la pensée qui lui
-    reste naît quand l'échange s'est posé, et cite ce qui l'a le plus marquée — pas le premier message un peu
-    chargé (sonde réelle du 2026-10-02 : « Adrien m'a dit : « bon ben voilà » »). Pendant l'échange, rien n'est
-    encore né (contre-exemple : l'ancienne pensée naissait au premier message)."""
-    script = Script("[EMOTION:sad:0.55]")
+    reste naît quand l'échange s'est posé, et cite ce que sa relecture en a retenu de plus fort — pas le premier
+    message un peu chargé (sonde réelle du 2026-10-02 : « Adrien m'a dit : « bon ben voilà » »). Pendant l'échange,
+    rien n'est encore né (contre-exemple : l'ancienne pensée naissait au premier message)."""
+    script = Script("[EMOTION:sad:0.55]", {"bon ben voilà": ("sad", 3), "tout raté": ("sad", 4)})
 
     async def scenario(kernel, script, out):
         await connect(kernel, "user_1", "Alice")
@@ -242,7 +246,7 @@ def test_the_thought_of_an_exchange_is_born_of_what_marked_most_once_it_settles(
 
 
 def test_a_thought_about_alice_is_not_shown_to_bob(tmp_path):
-    script = Script("[EMOTION:sad:0.85]")
+    script = Script("[EMOTION:sad:0.85]", {"CANARI-PENSEE": ("sad", 3)})
 
     async def scenario(kernel, script, out):
         await connect(kernel, "user_1", "Alice")

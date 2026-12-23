@@ -30,8 +30,8 @@ BOXES = "boxes"
 
 def _email(e: Any, frame: Any, kernel: Any) -> list[Touch]:
     d, name = e.data, e.type.name
-    if name == email_p.POLL_ASKED.name:
-        return []
+    if name in (email_p.POLL_ASKED.name, email_p.ARRIVED.name, email_p.TOLD.name):
+        return []  # rien qu'un écran montre : ce qui est rangé se dit de sa base, ce qu'elle a dit est dans le chat
     ref = str(getattr(d, "mail", "") or "")
     box = str(getattr(d, "account", "") or "") or split_ref(ref)[0]
     out = [Touch(MAIL, BOXES, keys=_both(box))]

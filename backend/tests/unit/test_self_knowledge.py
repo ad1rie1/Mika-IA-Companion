@@ -171,6 +171,16 @@ async def test_the_prompt_says_tendencies_never_numbers_and_keeps_secret_changes
     assert _self_model(SelfState(), old, {"self_changes": []}) is None
 
 
+async def test_making_a_taste_more_precise_is_not_changing_her_mind():
+    db = Store()
+    (jazz,) = said_of_herself(db, JAZZ, "avis")
+    db.put(jazz, 5)
+    (more,) = said_of_herself(db, f"{JAZZ}, surtout le soir", "avis", remplace=5, known=(5,), complete=True)
+    db.put(more, 6, at=NOW - HOUR)
+    assert more.data.replaces == 5 and more.data.refines
+    assert await _changes(SelfState(), Room(), {"store": db}) == []
+
+
 # ── son estime n'en bouge pas ─────────────────────────────────────────────
 
 

@@ -9,7 +9,7 @@ Les petites apps qu'elle écrit, essaie et fait tourner, chacune dans un projet,
 | Adaptateur | `adapters/forge/` (l'hôte, sous bubblewrap ; une base par app : `bases.py` ; le coffre dans ses requêtes : `vault.py`) |
 | Domaine | `app/domains/forge/` (le coffre vu de ses apps : `vault.py`) |
 | Exemples | `examples/forge/veille_hn/`, `examples/forge/vitrine/` (ses écrans) |
-| Décisions | 0005, 0023, 0039, 0101, 0104, 0105, 0128, 0133, 0161, 0322, 0329, 0344 |
+| Décisions | 0005, 0023, 0039, 0101, 0104, 0105, 0128, 0133, 0161, 0322, 0329, 0344, 0384 |
 
 ## Les règles à ne pas casser
 
@@ -18,11 +18,18 @@ Les petites apps qu'elle écrit, essaie et fait tourner, chacune dans un projet,
 - **La confiance d'un opérateur vaut pour l'app** (ADR 0105) : une version qui touche des secrets sans validation, ou
   une promotion, est mise de côté et proposée (capacité `forge.install`) ; validée une fois, ses versions suivantes
   s'installent seules. Une app qui a des secrets ne sert en conversation que promue.
-- **Influence bornée** : ce qu'une app lui signale passe par l'attention, dosé, ou par sa file de signaux ; son
+- **Influence bornée** : ce qu'une app lui signale attend dans sa file ; une panne passe par l'attention, dosée ; son
   contexte est une section citée, en zone volatile, coupée en premier.
 - **Une preuve est un essai réussi** (`forge_test`, ADR 0161), jamais sa ligne de contexte ni un événement inventé.
 - **Une base par app**, que l'hôte interroge pour elle sous un utilisateur qui n'a de droits que sur elle (Mika :
   `forge_db_*`). L'app n'a ni mot de passe ni socket.
+
+## La file de signaux d'une app (ADR 0105, 0384)
+
+- Elle la lit par lots, en tâche silencieuse, sous un quota du jour, et conclut par `forge_signals_done` : ce qu'elle
+  dira à quelqu'un (`tell`), ce qu'elle note dans le carnet de l'app (`keep`, cité à la lecture suivante), ou rien.
+- **C'est un travail** : rien n'en devient une pensée, sauf ce qu'elle dit l'avoir touchée, et nettement. L'émotion
+  qu'une app déclare à `api.signal` reste au journal et ne compte pas.
 
 ## Ses outils et leurs accès (ADR 0133)
 

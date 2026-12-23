@@ -4,7 +4,8 @@
   d'autre ;
 - il est rangé même quand rien d'elle ne tourne (son ordonnanceur arrêté : endormie, elle n'en fait pas plus), sans
   qu'elle le remarque ;
-- sa relève, à son rythme, remarque chaque mail rangé une fois, une seule.
+- son arrivée se dit à son journal, sans rien du mail : c'est ce qui la fait lire aussitôt, éveillée (ADR 0384) ;
+- sa relève remarque chaque mail rangé une fois, une seule.
 
 Le serveur ne démarre son courrier en direct que s'il sert pour de bon (``serving``, que ``serve`` passe) : les autres
 tests qui règlent des boîtes ne joignent ainsi aucun serveur.
@@ -30,6 +31,7 @@ from mika.app.domains.mail.settings import MailSettings
 from mika.app.server import build
 from mika.contracts import email as email_c
 from mika.kernel.registry import ArbitrationPolicy
+from mika.plugins import email as email_p
 from mika.plugins.email import POLL_ASKED
 from mika.vocab.episodes import VOICE_ROLES
 from tests.fixtures.mail_servers import Imap, raw_mail, serve
@@ -99,7 +101,6 @@ def test_a_mail_that_arrives_reaches_whoever_sees_its_box_and_no_one_else(served
     assert {"topic": "mail", "boxes": ["pro"]} in his
     assert "Maquettes" not in str(his)  # jamais le contenu
     assert hers == []  # la boîte d'un autre n'existe pas pour elle, même dans un avis
-    assert noticed(live, ARRIVED) == 0  # rangé, pas remarqué : sa relève n'est pas venue
 
 
 def test_her_poll_notices_each_ranged_mail_once(served):
@@ -108,8 +109,7 @@ def test_her_poll_notices_each_ranged_mail_once(served):
     plug(client, live, port)
     Imap.deliver(raw_mail(9, "Maquettes", "Tu as vu les deux pistes ?"))
     eventually(lambda: kept(client, live, ARRIVED))
-    assert noticed(live, ARRIVED) == 0
-    # sa relève (demandée, comme « Relever » dans la console) : chacun une fois
+    # sa relève (l'arrivée l'a fait partir si elle est éveillée ; « Relever » la demande à toute heure) : chacun une fois
     append(client, live, [POLL_ASKED.draft(by="")], emitter="email")
     eventually(lambda: noticed(live, ARRIVED) == 1)
     Imap.deliver(raw_mail(10, "Encore", "Et la troisième ?"))
@@ -135,6 +135,9 @@ def test_a_mail_is_ranged_even_when_nothing_of_hers_runs(served):
     port_ = live.kernel.ports["mail"]
     assert ARRIVED in client.portal.call(port_.waiting)  # il attend son tri, à son réveil
     assert noticed(live, ARRIVED) == 0
+    # chaque arrivée est dite à son journal : la boîte et combien, rien du mail (ADR 0384)
+    arrivals = [e.data for e in journal(live, email_p.ARRIVED)]
+    assert [(a.account, a.count) for a in arrivals] == [("pro", 1)] * 2 and "Cette nuit" not in str(arrivals)
     boxes = client.get("/api/moi/mail/boxes").json()["boxes"]
     pro = next(b for b in boxes if b["key"] == "pro")
     assert pro["last_poll"] > 0 and not pro["error"]  # rangé : compté comme une relève

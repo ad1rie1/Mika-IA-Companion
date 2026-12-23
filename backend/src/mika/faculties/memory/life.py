@@ -100,11 +100,16 @@ def takes_up_moment(ev: c.LifeEvent, moment: str, said: str, names: Iterable[str
     return takes_up(moment, said, names) or (ev.festive and wishes(said))
 
 
-def same_task(a: str, b: str) -> bool:
+def same_task(a: str, b: str, names: Iterable[str] = ()) -> bool:
     """Deux phrases qui parlent de la même chose à faire (« lui rappeler de prendre rendez-vous chez le
-    dentiste » et « prendre rdv chez le dentiste ») : un mot du sujet en commun, hors du rappel, du jour et des
-    verbes de tous les jours."""
-    return bool((stems(a) - _TASK_STEMS) & (stems(b) - _TASK_STEMS))
+    dentiste » et « prendre rdv chez le dentiste ») : au moins la moitié des mots du sujet le plus court, hors du
+    rappel, du jour, des verbes de tous les jours — et des prénoms (``names``), qui disent pour qui, pas quoi. Un mot
+    croisé par hasard dans une longue phrase ne suffit pas (ADR 0382 : « secouer Sam : la porte coulissante »
+    avait pris la place de « construire pour Sam l'app Python »)."""
+    aside = _TASK_STEMS | {st for n in names if n for st in stems(n)}
+    mine, theirs = stems(a) - aside, stems(b) - aside
+    common = len(mine & theirs)
+    return common > 0 and 2 * common >= min(len(mine), len(theirs))
 
 
 def opens_at(ev: c.LifeEvent, frame: Frame, *, theirs: bool) -> int:
@@ -168,7 +173,8 @@ def moment_when(ev: c.LifeEvent, frame: Frame) -> str:
     return when_words(ev.when, frame, all_day=ev.all_day)
 
 
-def _names(frame: Frame, person: str) -> tuple[str, ...]:
+def names_between(frame: Frame, person: str) -> tuple[str, ...]:
+    """Les prénoms qui ne disent rien d'un sujet entre elles deux : le sien, celui de la personne."""
     return (frame.get(identity_c.IDENTITY(person)).name, self_c.name_of(frame.get(self_c.PERSONA)))
 
 
@@ -201,7 +207,7 @@ def _told_about(s: MemoryState, frame: Frame, ev: Any, ports: Any) -> list[Draft
     if not mine or store is None:
         return []
     texts = store.content([e.text_ref for e in mine if e.text_ref])
-    names = _names(frame, person)
+    names = names_between(frame, person)
     return [c.MOMENT_FOLLOWED.draft(event=e.id, by=person, thread=e.key, occurrence=e.when,
                                     dedupe_key=f"repris:{e.id}:{ev.seq}")
             for e in sorted(mine, key=lambda e: e.id)
@@ -251,7 +257,7 @@ class Follow:
         resolve, _ = identity_c.resolvers(frame.get)
         for seq, at, handle, said in rows:
             person = resolve(handle)
-            names = _names(frame, person)
+            names = names_between(frame, person)
             for e in moments:
                 if e.id in done or not _concerns(frame, e, person) or int(seq) < e.id or int(at) < opens[e.id]:
                     continue

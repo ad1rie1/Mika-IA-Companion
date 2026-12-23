@@ -130,12 +130,26 @@ def kind_of_genre(genre: str | None) -> str:
     return GENRES.get(fold(genre or "").strip(), ("", "claim"))[1]
 
 
+#: la longueur demandée d'un texte : un souvenir ou une croyance, une promesse ou un avis, un moment (en caractères)
+TEXT_LENGTH, SHORT_LENGTH, MOMENT_LENGTH = 600, 400, 300
+#: … et de combien de fois il peut la dépasser sans être refusé (ADR 0382) : le modèle ne compte pas ses caractères, et
+#: c'est le plus riche de la conversation qui débordait, écarté tout entier pour vingt caractères de trop
+LEEWAY = 3
+
+
+def prose(length: int, **more: Any) -> Any:
+    """Un texte écrit par le modèle : le schéma de l'outil lui demande ``length`` caractères, la lecture en accepte
+    ``LEEWAY`` fois plus — au-delà, ce n'est plus un élément, c'est une sortie déréglée."""
+    return Field(min_length=3, max_length=LEEWAY * length, validation_alias=_TEXT,
+                 json_schema_extra={"maxLength": length}, **more)
+
+
 # les noms des classes du schéma (``XSouvenir``, ``XCroyance``, ``XPromesse``, ``XTenue``, ``XEvenement``,
 # ``XPrevision``, ``XConstat``) et de leurs champs restent en français, à l'écart de la règle des identifiants
 # anglais : le schéma de l'outil les montre au modèle (``schema_of(Extraction)['$defs']`` les nomme), ils sont du
 # prompt. Ne pas les renommer.
 class _Item(Lenient):
-    texte: str = Field(min_length=3, max_length=600, validation_alias=_TEXT)
+    texte: str = prose(TEXT_LENGTH)
     sur_elle: bool = Field(default=False, description=phrase("memory.extraction.fields.sur_elle"))
     genre: str | None = Field(default=None, description=phrase("memory.extraction.fields.genre"))
     personnes: list[str] = Field(default_factory=list, description=phrase("memory.extraction.fields.personnes"))
@@ -200,6 +214,8 @@ class XCroyance(_Item):
     confiance: float = Field(default=0.7, ge=0.0, le=1.0)
     importance: int = Field(default=2, ge=1, le=4)
     remplace: int | None = None
+    complete: bool = Field(default=False, validation_alias=AliasChoices("complete", "complète"),
+                           description=phrase("memory.extraction.fields.complete"))
     point_de_vue: str | None = Field(default=None, description=phrase("memory.extraction.fields.point_de_vue"))
     sans_nom: str | None = Field(default=None, description=phrase("memory.extraction.fields.sans_nom"))
     relations: list[Relation] = Field(default_factory=list, description=phrase("memory.extraction.fields.relations"))
@@ -214,12 +230,12 @@ class XCroyance(_Item):
 
 
 class XPromesse(Lenient):
-    texte: str = Field(min_length=3, max_length=400, validation_alias=_TEXT,
-                       description=phrase("memory.extraction.fields.promise_text"))
+    texte: str = prose(SHORT_LENGTH, description=phrase("memory.extraction.fields.promise_text"))
     envers: str
     echeance: str | None = Field(default=None, validation_alias=AliasChoices("echeance", "échéance"),
                                  description=phrase("memory.extraction.fields.date"))
     travail: bool = Field(default=False, description=phrase("memory.extraction.fields.promise_work"))
+    sous_condition: bool = Field(default=False, description=phrase("memory.extraction.fields.promise_condition"))
     messages: list[int] = Field(default_factory=list)
 
     @field_validator("messages", mode="before")
@@ -238,8 +254,7 @@ class XAvisPersonne(Lenient):
     qu'on lui en raconte. Préliminaire ou forgé, le code en décide (la personne jugée a-t-elle parlé ici ?)."""
 
     personne: str = Field(min_length=1, max_length=120, description=phrase("memory.extraction.fields.avis_personne"))
-    texte: str = Field(min_length=3, max_length=400, validation_alias=_TEXT,
-                       description=phrase("memory.extraction.fields.avis_texte"))
+    texte: str = prose(SHORT_LENGTH, description=phrase("memory.extraction.fields.avis_texte"))
     messages: list[int] = Field(default_factory=list, description=phrase("memory.extraction.fields.messages"))
     remplace: int | None = Field(default=None, description=phrase("memory.extraction.fields.avis_remplace"))
     secret: bool = Field(default=False, description=phrase("memory.extraction.fields.secret"))
@@ -271,8 +286,7 @@ class XTenue(Lenient):
 
 
 class XEvenement(_Item):
-    texte: str = Field(min_length=3, max_length=300, validation_alias=_TEXT,
-                       description=phrase("memory.extraction.fields.event_text"))
+    texte: str = prose(MOMENT_LENGTH, description=phrase("memory.extraction.fields.event_text"))
     quand: str = Field(min_length=4, max_length=40, description=phrase("memory.extraction.fields.date"))
     en_cours: bool = Field(default=False, description=phrase("memory.extraction.fields.en_cours"))
     importance: int = Field(default=2, ge=1, le=4, description=phrase("memory.extraction.fields.event_importance"))
@@ -378,7 +392,7 @@ def system(name: str, persona: str) -> str:
     puis qui elle est (``persona``, sa persona rendue : ``self.portrayed``) — ce qu'elle garde d'elle-même se juge à
     ce qui est vrai d'elle, et ce qu'elle ressent à son caractère (ADR 0153)."""
     intro = phrase("self.portrayed.intro", name=name, persona=persona)
-    return phrase("memory.extraction.system", name=name) + "\n\n" + intro
+    return phrase("memory.extraction.system", name=name, length=TEXT_LENGTH) + "\n\n" + intro
 
 
 def parse(resp: LLMResponse) -> Extraction | None:

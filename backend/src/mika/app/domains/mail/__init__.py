@@ -64,6 +64,8 @@ MAIL = Domain(
         },
         "events": {
             "email.draft_asked": "Une réponse à un mail demandée", "email.noticed": "Un mail remarqué",
+            "email.arrived": "Du courrier arrivé dans une boîte",
+            "email.told": "Des mails dont elle a parlé en passant",
             "email.poll_asked": "Une relève demandée", "email.read": "Un mail lu", "email.sent": "Un mail envoyé",
             "email.wrote_elsewhere": "Quelqu'un a écrit un mail aux autres depuis son client (ni quoi ni à qui)",
         },

@@ -4,21 +4,25 @@
 - **Pensées** : ce qu'il en reste suit une demi-vie (``intensité ·
   ½^(Δ/demi-vie)``, lu à l'instant) ; en parler à la personne concernée la
   divise par deux ; une pensée trop faible s'éteint.
-- **Un échange qui marque** (une émotion déclarée forte, ou nettement
-  négative) laisse une pensée — une seule par personne à la fois : un
-  deuxième tour chargé avec la même personne ravive la pensée existante au
-  lieu d'en créer une autre, et il n'y a jamais plus de trois pensées nées
-  d'échanges en même temps (douze insultes ne font pas douze ruminations).
+- **Un échange qui marque** laisse une pensée : c'est la relecture de la
+  conversation qui en juge — un souvenir important, et qui lui fait quelque
+  chose (ADR 0384) —, pas l'émotion qu'elle déclarait en répondant. Une seule
+  par personne et par ton à la fois : un second moment de même ton avec la
+  même personne ravive la pensée existante au lieu d'en créer une autre, mais
+  une joie ne se fond pas dans une inquiétude ; et il n'y a jamais plus de
+  trois pensées nées d'échanges en même temps (douze insultes ne font pas
+  douze ruminations).
 - **Attentes** : écrire d'elle-même à quelqu'un fait attendre sa réponse
   (vingt minutes sur l'application, une heure par message — plus, quand elle
   a appris que cette personne met plus longtemps : ``others``) ; quelqu'un
   qui lui manque fait attendre son retour, qui la réjouit à la mesure de ce
   qu'a duré l'absence au regard de leur rythme (une simple envie de discuter
   n'attend que la réponse) ; une promesse datée fait attendre d'elle-même
-  qu'elle la tienne.
+  qu'elle la tienne. Une simple nouvelle (``agency.announces`` : un mail
+  arrivé, ce qu'une app a trouvé), sans question, n'attend rien.
 - **Inquiétude** : quelqu'un qui compte et qui n'avait pas l'air comme
   d'habitude (``others``) laisse une pensée — la même règle qu'un échange qui
-  marque : une par personne à la fois.
+  marque : une par personne et par ton à la fois.
 - **Des excuses** sincères (``self.touched``, une fois par jour, quand il y
   avait de quoi pardonner) : la pensée née d'un échange qui l'a blessée ou mise
   en colère s'allège aussitôt et s'apaise (la colère devient de la réflexion,
@@ -107,38 +111,29 @@ class AttentionParams(BaseModel):
     max_thoughts: Annotated[int, Knob(
         label="Pensées vivantes au plus", group="Pensées", lo=1, hi=30,
         help="Au-delà, les plus faibles s'effacent quand une nouvelle naît.")] = 8
-    # un échange qui marque — les deux seuils d'intensité se lisent sur l'échelle que sa voix emploie vraiment
-    # (ADR 0283 : au banc, sa balise reste entre 0,3 et 0,6, même blessée ou bouleversée ; à 0,75 et 0,5, aucune de
-    # ses réponses ne marquait). À remesurer quand le modèle de sa voix change : tools/banc_conversation/balises.py
-    marking_intensity: Annotated[float, Knob(
-        label="Intensité qui marque", group="Un échange qui marque", lo=0.0, hi=1.0, step=0.05,
-        help="Une réponse qu'elle donne avec une émotion déclarée au moins aussi intense laisse une pensée sur "
-             "la personne. Sa balise dépasse rarement 0,6 : plus haut, plus rien ne marque par l'intensité.")] = 0.6
-    marking_valence: Annotated[float, Knob(
-        label="Valence qui marque", group="Un échange qui marque", lo=-1.0, hi=0.0, step=0.05,
-        help="Une réponse dont l'émotion déclarée est au moins aussi négative (valence) marque aussi, dès "
-             "l'intensité minimale. Près de 0 : presque tout échange un peu tendu laisse une pensée.")] = -0.2
-    marking_min_intensity: Annotated[float, Knob(
-        label="Intensité minimale", group="Un échange qui marque", lo=0.0, hi=1.0, step=0.05,
-        help="Sous cette intensité déclarée, aucun échange ne marque, même négatif. Sa tristesse ou son "
-             "inquiétude en répondant se déclarent d'ordinaire à 0,4.")] = 0.4
+    # un échange qui marque : jugé en relisant la conversation (ADR 0384), plus sur sa balise d'émotion — sa voix la
+    # garde entre 0,3 et 0,6 quoi qu'il arrive (ADR 0283), quatre pensées sur cinquante venaient d'un échange
+    exchange_from: Annotated[float, Knob(
+        label="Un échange marque à partir de", group="Un échange qui marque", lo=0.0, hi=1.0, step=0.05,
+        help="En relisant une conversation, elle en garde des souvenirs, chacun avec son importance (0,45 : notable ; "
+             "0,7 : important ; 0,95 : marquant). Un souvenir au moins aussi important, et qui lui fait quelque "
+             "chose, lui reste aussi en tête.")] = 0.7
     birth_factor: Annotated[float, Knob(
         label="Force à la naissance", group="Un échange qui marque", lo=0.0, hi=1.0, step=0.05,
-        help="La pensée naît à cette fraction de l'intensité déclarée ; un nouvel échange marquant avec la même "
-             "personne la ravive jusque-là.")] = 0.7
+        help="La pensée naît à cette fraction de l'importance du souvenir ; un nouvel échange marquant, de même ton, "
+             "avec la même personne la ravive jusque-là.")] = 0.7
     exchange_spacing_us: Annotated[int, Knob(
         label="Espacement des échanges", group="Un échange qui marque", lo=MINUTE, hi=6 * HOUR,
-        help="Dans ce délai, un nouvel échange marquant avec la même personne ravive sa pensée au lieu d'en créer "
-             "une ; au-delà, lui reparler divise par deux ce qui la concerne.")] = 30 * MINUTE
+        help="Dans ce délai, un nouvel échange marquant de même ton avec la même personne ravive sa pensée au lieu "
+             "d'en créer une ; au-delà, lui reparler divise par deux ce qui la concerne.")] = 30 * MINUTE
     exchange_settle_us: Annotated[int, Knob(
         label="Laisser l'échange se poser", group="Un échange qui marque", lo=0, hi=2 * HOUR,
-        help="Une pensée née d'un échange naît quand la personne n'a plus rien écrit depuis ce délai, et du moment "
-             "le plus marquant de l'échange — pas du premier message un peu chargé (« bon ben voilà » plutôt que "
-             "« je crois que j'ai tout raté »).")] = 10 * MINUTE
+        help="Une pensée née d'un échange naît quand la personne n'a plus rien écrit depuis ce délai : si la "
+             "conversation continue, elle attend, et garde le moment le plus marquant.")] = 10 * MINUTE
     exchange_cap: Annotated[int, Knob(
         label="Pensées d'échanges à la fois", group="Un échange qui marque", lo=0, hi=10,
-        help="Jamais plus de pensées nées d'échanges en même temps (une par personne) : douze insultes ne font "
-             "pas douze ruminations.")] = 3
+        help="Jamais plus de pensées nées d'échanges en même temps (une par personne et par ton) : douze insultes ne "
+             "font pas douze ruminations.")] = 3
     apology_ease: Annotated[float, Knob(
         label="Des excuses : ce qu'il en reste", group="Un échange qui marque", lo=0.0, hi=1.0, step=0.05,
         help="Quand la personne s'excuse sincèrement (une fois par jour, s'il y avait de quoi pardonner), la pensée "
@@ -371,7 +366,12 @@ class AttentionParams(BaseModel):
     signal_thought_from: Annotated[float, Knob(
         label="Pensée née d'un signal dès", group="Signaux extérieurs", lo=0.0, hi=1.0, step=0.05,
         help="Un signal dont la pertinence (après habituation) atteint ce seuil devient une pensée : ce qu'elle a "
-             "lu ou vu lui reste en tête.")] = 0.6
+             "lu ou vu lui reste en tête. Pas ce qu'elle lit pour quelqu'un (ci-dessous).")] = 0.6
+    errand_thought_from: Annotated[float, Knob(
+        label="Lu pour quelqu'un : pensée dès", group="Signaux extérieurs", lo=0.0, hi=1.0, step=0.05,
+        help="Ce qu'elle lit pour quelqu'un (sa boîte, son compte, une veille qu'il lui a demandée) est du travail : "
+             "il ne lui reste en tête que s'il la touche au moins aussi fort (0,2 : à peine ; 0,5 : nettement ; 0,8 : "
+             "fortement), jamais par sa seule importance. Elle le dit et le retrouve quand même.")] = 0.5
     signal_thought_factor: Annotated[float, Knob(
         label="Force d'une pensée de signal", group="Signaux extérieurs", lo=0.0, hi=1.0, step=0.05,
         help="Son intensité : la pertinence retenue multipliée par ce facteur, dans la limite du plafond.")] = 0.7
@@ -461,6 +461,8 @@ class Thought:
     lineage: Lineage | None = None
     #: son texte vient d'ailleurs (``ThoughtBorn.foreign``) : cité, jamais comme ses mots
     foreign: bool = False
+    #: née de ce qu'elle lisait pour quelqu'un (``ThoughtBorn.errand``)
+    errand: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -480,7 +482,7 @@ class SignalHeard:
     at: int
     #: le résumé vient d'ailleurs (``Signal.foreign``)
     foreign: bool = True
-    #: lu pour quelqu'un (``Signal.errand``) : une pensée seulement s'il lui fait quelque chose (ADR 0366)
+    #: lu pour quelqu'un (``Signal.errand``) : une pensée seulement s'il la touche nettement (ADR 0366, 0384)
     errand: bool = False
     #: pour qui (``Signal.read_for``) : les témoins de la pensée qui en naît (ADR 0374)
     read_for: tuple[str, ...] = ()
@@ -516,6 +518,8 @@ class Pending:
     about: tuple[str, ...] = ()
     sensitivity: int = 2
     forgiven_at: int = 0  # des excuses l'ont apaisée avant qu'elle naisse (0 : non)
+    #: les messages d'où vient le souvenir d'un échange (``EXCHANGE``) : la pensée cite celui de la personne
+    sources: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -662,8 +666,11 @@ def derive(t: Temperament, overrides: Any = None) -> AttentionParams:
 # 17 : ce que la personne écrit aux autres, vu ailleurs (``Exchange.elsewhere_at``, ADR 0365)
 # 18 : un signal lu pour quelqu'un (``SignalHeard.errand``, ADR 0366)
 # 19 : … et pour qui (``SignalHeard.read_for``, ADR 0374)
+# 20 : un échange marque par ce que la relecture en retient, par personne et par ton ; une pensée née de ce qu'elle
+#      lisait pour quelqu'un le dit ; une simple nouvelle n'attend pas de réponse (ADR 0384)
 ATTENTION = Faculty("attention", state=AttentionState, init=lambda p: AttentionState(), params=AttentionParams,
-                    derive=derive, state_version=19)
+                    derive=derive, state_version=20,
+                    retired_params=("marking_intensity", "marking_valence", "marking_min_intensity"))
 #: les manques dont on retient la dernière pensée (les plus récents)
 MISSING_KEPT = 64
 #: les souvenirs revenus retenus (un même souvenir ne revient pas tant qu'il y est)
@@ -671,7 +678,7 @@ REMINISCED_KEPT = 60
 #: les écrans ouverts retenus au plus (des connexions jamais fermées : un transport qui ne le dit pas)
 SCREENS_KEPT = 64
 
-#: Les pensées nées d'une relation : une par personne à la fois, trois au plus.
+#: Les pensées nées d'une relation : une par personne et par ton à la fois, trois au plus.
 RELATIONAL = (c.EXCHANGE, c.CONCERN)
 #: un « bel échange » : une bonne nouvelle partagée (« j'ai eu le poste !! ») — la joie, l'enthousiasme, la fierté
 #: pour elle, le soulagement ; pas la tendresse d'un soir ordinaire (elle n'appelle pas un « j'y repensais »)
@@ -695,12 +702,6 @@ def _alive(s: AttentionState, now: int, p: AttentionParams) -> FrozenDict[int, T
     return FrozenDict({t.id: t for _, t in kept})
 
 
-def _marking(declared: Declared, p: AttentionParams) -> bool:
-    if declared.intensity < p.marking_min_intensity:
-        return False
-    return declared.intensity >= p.marking_intensity or A.valence(declared.emotion) <= p.marking_valence
-
-
 def expectation_key(kind: str, person: str, ref: int | None = None) -> str:
     """Une attente par personne (sa réponse, son retour) ; une par promesse."""
     return f"{kind}:{ref}" if kind == c.PROMISE else f"{kind}:{person}"
@@ -720,32 +721,67 @@ def _expect_return(s: AttentionState, person: str, since: int, cx: Any) -> Atten
 
 
 def _relational(s: AttentionState, person: str, emotion: str, intensity: float, source: int, origin: str, at: int,
-                p: AttentionParams, public: bool = False) -> AttentionState:
+                p: AttentionParams, public: bool = False, sources: tuple[int, ...] = ()) -> AttentionState:
     """Une pensée née d'une relation — un échange qui marque, une inquiétude :
-    une par personne à la fois (une nouvelle ravive celle qui est là), trois
-    au plus en même temps."""
+    une par personne et par ton à la fois (une nouvelle ravive celle qui est là),
+    trois au plus en même temps. Par ton : une inquiétude du soir absorbait la
+    bonne nouvelle d'après, qui ne laissait rien (ADR 0384)."""
+    dark = _dark(emotion)
+    if origin == c.EXCHANGE:
+        s, intensity = _overtakes(s, person, dark, intensity, at, p)
     alive = _alive(s, at, p)
     same = sorted((t for t in alive.values() if t.origin in RELATIONAL and person in t.about
-                   and at - t.touched_at < p.exchange_spacing_us), key=lambda t: t.id)
+                   and _dark(t.emotion) == dark and at - t.touched_at < p.exchange_spacing_us), key=lambda t: t.id)
     if same:
         t = same[0]
         stronger = max(current(t, at, p), intensity)
         return replace(s, thoughts=s.thoughts.set(t.id, replace(t, intensity=stronger, touched_at=at)))
-    waiting = next((q for q in s.pending if q.person == person and q.origin == origin), None)
+    waiting = next((q for q in s.pending if q.person == person and q.origin == origin and _dark(q.emotion) == dark),
+                   None)
     if waiting is not None:
         # l'échange ne s'est pas encore posé : la pensée naîtra de son moment le plus marquant
         if intensity <= waiting.intensity:
             return s
         stronger = replace(waiting, source=source, emotion=emotion, intensity=round(intensity, 3), at=at,
-                           public=public)
+                           public=public, sources=sources)
         return replace(s, pending=tuple(stronger if q is waiting else q for q in s.pending))
     born = sum(1 for t in alive.values() if t.origin in RELATIONAL)
     queued = sum(1 for q in s.pending if q.origin in RELATIONAL)
-    # une par personne parmi les pensées d'une relation : un remords ou un mensonge en attente ne la retient pas
-    if born + queued >= p.exchange_cap or any(q.person == person and q.origin in RELATIONAL for q in s.pending):
+    # une par personne et par ton parmi les pensées d'une relation : un remords ou un mensonge en attente ne la
+    # retient pas
+    if born + queued >= p.exchange_cap or any(q.person == person and q.origin in RELATIONAL
+                                              and _dark(q.emotion) == dark for q in s.pending):
         return s
     return replace(s, pending=(*s.pending, Pending(source, origin, person, emotion, round(intensity, 3), at,
-                                                   public=public)))
+                                                   public=public, sources=sources)))
+
+
+#: une inquiétude de cette conversation-là (relue peu après sa fin), pas celle d'un autre jour
+SAME_TALK_US = 3 * HOUR
+
+
+def _overtakes(s: AttentionState, person: str, dark: bool, intensity: float, at: int,
+               p: AttentionParams) -> tuple[AttentionState, float]:
+    """L'inquiétude née sur le moment (« Bea n'avait pas l'air comme d'habitude ») laisse la place à ce que la
+    relecture retient de la même conversation, quand le ton est le même : elle a lu tout l'échange. Une seule pensée,
+    pas moins forte — et c'est celle à laquelle elle peut repenser."""
+    def yields(origin: str, about: Collection[str], emotion: str, since: int) -> bool:
+        return origin == c.CONCERN and person in about and _dark(emotion) == dark and at - since < SAME_TALK_US
+
+    worried = [t for t in s.thoughts.values() if yields(t.origin, t.about, t.emotion, t.touched_at)]
+    waiting = [q for q in s.pending if yields(q.origin, (q.person or "",), q.emotion, q.at)]
+    if not worried and not waiting:
+        return s, intensity
+    thoughts = s.thoughts
+    for t in worried:
+        thoughts = thoughts.delete(t.id)
+    strongest = max([intensity, *(current(t, at, p) for t in worried), *(q.intensity for q in waiting)])
+    return replace(s, thoughts=thoughts, pending=tuple(q for q in s.pending if q not in waiting)), strongest
+
+
+def _dark(emotion: str) -> bool:
+    """Le ton d'une pensée : ce qui pèse (une valence négative), ou le reste."""
+    return A.valence(_emotion(emotion)) < 0
 
 
 # ── Réducteurs ────────────────────────────────────────────────────────────
@@ -839,24 +875,30 @@ def _uttered(s: AttentionState, e, cx) -> AttentionState:
     s = _ease(s, person, e.at, p)
     due = False
     tracked = 0
+    asked = d.annotation(expression_c.QUESTION_ANNOTATION) is not None
     if d.kind == Kind.INITIATIVE:
         reasons = s.openings.get(e.correlation, "").split(",")
         s = replace(s, openings=s.openings.delete(e.correlation))
         # dû (saluer, tenir parole) ou un simple encouragement : rien n'est attendu en retour — une salutation qui
         # apporte une nouvelle, ou qui relance, si (2026-10-19 : un « hello ! » et un récit ne comptaient pour rien)
         waiting = (s.exchanges.get(person) or Exchange()).initiatives > 0
-        due = owed(reasons, waiting=waiting) or bool(others_c.WELL_WISHES & set(reasons))
+        # … ni une simple nouvelle (ADR 0384) : informer n'est pas demander. Celle qui ne presse pas (une app) compte
+        # encore parmi ce qu'elle lui a écrit d'elle-même : des nouvelles sans fin à qui ne répond plus (2026-10-19)
+        told = agency_c.announces(reasons, asked=asked)
+        due = owed(reasons, waiting=waiting) or bool(others_c.WELL_WISHES & set(reasons)) \
+            or (told and not agency_c.WAITS_FOR_AN_ANSWER & set(reasons))
         if not due:
-            deadline = reply_deadline(cx, person, d.channel or "", e.at, p)
             # par messagerie, en privé, à quelqu'un devant aucun écran qui se tait sur ce qu'on y lit : si son
             # application dit ce qu'elle a lu, on saura quand elle l'aura vue
             if privacy.is_messaging(d.channel) and d.room is None and not watching(s, person):
                 tracked = e.seq
+        if not due and not told:
+            deadline = reply_deadline(cx, person, d.channel or "", e.at, p)
             s = replace(s, expectations=s.expectations.set(
                 expectation_key(c.REPLY, person), Expectation(c.REPLY, person, e.at, deadline, channel=d.channel or "",
                                                               seq=tracked)))
     if d.room is None:  # le fil privé avec la personne (un salon n'est pas une conversation à deux)
-        s = _wrote_to(s, person, e.at, asked=d.annotation(expression_c.QUESTION_ANNOTATION) is not None, due=due,
+        s = _wrote_to(s, person, e.at, asked=asked, due=due,
                       ordinary=d.kind == Kind.INITIATIVE and not due, reply=d.kind == Kind.REPLY, seq=tracked)
     if s.glad.get(person, (0, e.at))[1] < e.at - p.exchange_spacing_us:
         s = replace(s, glad=s.glad.delete(person))  # elle lui a reparlé depuis : l'envie s'est dite, ou est passée
@@ -869,11 +911,26 @@ def _uttered(s: AttentionState, e, cx) -> AttentionState:
             s = _remorse(s, person, d.reply_to or e.seq, e.at, p, round(felt, 3))
     if d.annotation(expression_c.LIE_ANNOTATION) is not None:
         s = _lied(s, person or d.target, e.seq, e.at, p)
-    if d.kind != Kind.REPLY or declared is None or not _marking(declared, p):
+    return s
+
+
+@ATTENTION.reducer(memory_c.REMEMBERED)
+def _marked(s: AttentionState, e, cx) -> AttentionState:
+    """Un échange qui marque (ADR 0384) : la relecture de la conversation en garde un souvenir important, et qui lui
+    fait quelque chose — il lui reste en tête. Un seul juge, qui a lu tout l'échange : sa balise d'émotion, réponse
+    par réponse, ne disait presque jamais rien. Un souvenir lu ailleurs, repensé la nuit ou né d'un mensonge n'en
+    est pas un."""
+    d = e.data
+    p = params(cx.params)
+    if not d.lived or d.lie or not d.sources or not d.emotion or d.importance < p.exchange_from:
         return s
-    # un échange qui marque : une pensée par personne à la fois
-    return _relational(s, person, declared.emotion.value, declared.intensity * p.birth_factor, d.reply_to or e.seq,
-                       c.EXCHANGE, e.at, p, public=d.room is not None)
+    person = d.told_by[0] if len(d.told_by) == 1 else d.heard_by[0] if len(d.heard_by) == 1 else ""
+    if not is_identifiable(person):
+        return s
+    # une attente qui n'est pas devenue pensée dans la journée ne le devient plus (une reconstruction les rejoue)
+    s = replace(s, pending=tuple(q for q in s.pending if q.origin != c.EXCHANGE or e.at - q.at <= REVISION_FRESH_US))
+    return _relational(s, person, d.emotion, d.importance * p.birth_factor, e.seq, c.EXCHANGE, e.at, p,
+                       public=len(d.heard_by) > 1, sources=tuple(d.sources))
 
 
 def reply_window(cx: Any, person: str, channel: str, p: AttentionParams) -> int:
@@ -1060,9 +1117,10 @@ def _worried(s: AttentionState, e, cx) -> AttentionState:
 
 @ATTENTION.reducer(memory_c.PROMISE_NOTICED)
 def _promised(s: AttentionState, e, cx) -> AttentionState:
-    """Une promesse datée : elle attend d'elle-même de la tenir."""
+    """Une promesse datée : elle attend d'elle-même de la tenir. Sous condition (« si le cargo bouge »), rien n'est
+    à attendre : elle n'a pas manqué à sa parole parce que rien n'est arrivé (ADR 0382)."""
     d = e.data
-    if d.due is None or not d.to:
+    if d.due is None or not d.to or d.conditional:
         return s
     p = params(cx.params)
     return _expect(s, c.PROMISE, d.to, e.at, d.due + p.promise_grace_us, ref=e.seq)
@@ -1086,8 +1144,11 @@ def _revised(s: AttentionState, e, cx) -> AttentionState:
     """Cesser de croire quelque chose coûte : une pensée de confusion — y compris revenir à ce qu'elle croyait
     (``memory.attested`` qui remplace la croyance d'après, ADR 0081). Changer d'avis elle-même sur ce qui la définit
     (« au fond, je préfère les lasagnes ») se ressent aussi, comme une réflexion ; une anecdote sur elle, rien. Revoir
-    son avis sur quelqu'un est une réflexion aussi, pas une confusion (ADR 0361)."""
+    son avis sur quelqu'un est une réflexion aussi, pas une confusion (ADR 0361). Apprendre la suite de ce qu'elle
+    croyait déjà (``refines``) n'est pas s'être trompée : rien (ADR 0382)."""
     d = e.data
+    if d.refines:
+        return s
     if d.replaces is None or (e.type.name == memory_c.ATTESTED.name and d.replaces == d.item):
         return s
     if d.about_self and not getattr(d, "durable", False):
@@ -1181,7 +1242,8 @@ def _born(s: AttentionState, e, cx) -> AttentionState:
     waited = next((q for q in s.pending if q.source == d.source and q.origin == d.origin), None)
     forgiven = waited.forgiven_at if waited is not None else 0
     thought = Thought(e.seq, d.text.ref or "", d.emotion, d.intensity, e.at, e.at, d.origin, tuple(d.about),
-                      d.sensitivity, d.bundle, d.source, forgiven_at=forgiven, lineage=d.lineage, foreign=d.foreign)
+                      d.sensitivity, d.bundle, d.source, forgiven_at=forgiven, lineage=d.lineage, foreign=d.foreign,
+                      errand=d.errand)
     s = replace(s, thoughts=_alive(replace(s, thoughts=s.thoughts.set(e.seq, thought)), e.at, p),
                 pending=tuple(q for q in s.pending if q.source != d.source or q.origin != d.origin))
     if d.origin == c.MISSING and d.about:
@@ -1367,7 +1429,7 @@ def _felt_ignored(s: AttentionState, person: str, source: int, at: int, p: Atten
 
 def readings(s: AttentionState, now: int, p: AttentionParams) -> tuple[c.ThoughtReading, ...]:
     out = [c.ThoughtReading(t.id, t.text_ref, t.emotion, round(current(t, now, p), 4), t.origin, t.about,
-                            t.sensitivity, t.born_at, t.bundle, t.lineage, t.foreign)
+                            t.sensitivity, t.born_at, t.bundle, t.lineage, t.foreign, t.errand)
            for t in s.thoughts.values() if current(t, now, p) >= p.fade_below]
     return tuple(sorted(out, key=lambda r: (-r.intensity, r.id)))
 

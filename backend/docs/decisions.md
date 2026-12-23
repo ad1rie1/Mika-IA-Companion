@@ -91,6 +91,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0371 — Une période se rappelle
 - 0365 — Ce qu'elle voit passer ailleurs peut la rendre jalouse
 - 0377 — Ce qui revient chez quelqu'un : une tendance tient à deux notes de deux jours
+- 0382 — Ce que la relecture garde ne perd rien, ne dément rien, ne reproche rien à tort
 
 ## Identité et divulgation
 
@@ -160,6 +161,7 @@ renvois : chaque « Révise » a son « Révisée par » (ou « Remplacée par �
 - 0283 — Ce qui la marque se lit sur l'échelle que sa voix emploie
 - 0363 — Tendre n'est pas amoureuse : l'amour a sa mesure, réglée par son tempérament, vue de la console seule
 - 0366 — Ce qu'elle lit pour quelqu'un reste une tâche ; sa fierté vient de ce qui compte
+- 0384 — Ce qui nourrit sa tête : ce qu'elle vit avec quelqu'un d'abord
 
 ## Buts, projets, Forge et atelier
 

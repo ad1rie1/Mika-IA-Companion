@@ -1,14 +1,16 @@
 """Contrat d'``attention`` : ce qui lui trotte dans la tête, et ce qu'elle attend.
 
-- une **pensée** naît d'un échange qui l'a marquée, d'une croyance qu'elle
+- une **pensée** naît d'un échange qui l'a marquée (ce que la relecture de la
+  conversation en a retenu d'important, ADR 0384), d'une croyance qu'elle
   doit réviser, du manque de quelqu'un à qui elle n'écrit pas (injoignable, ou
   qui ne répond plus — de plus en plus rarement à mesure que le silence dure,
   ADR 0058), ou d'avoir été dure avec une amie ; elle s'estompe (demi-vie),
   revient par moments, et s'allège quand elle en parle ;
 - une **attente** naît quand elle écrit d'elle-même à quelqu'un (une
-  réponse), quand quelqu'un lui manque (un retour, qui la réjouit à la mesure
-  de ce qu'a duré l'absence au regard de leur rythme), ou quand elle promet
-  quelque chose pour une date (sa parole : une attente envers elle-même) :
+  réponse — pas quand elle ne fait que l'informer, ADR 0384), quand quelqu'un
+  lui manque (un retour, qui la réjouit à la mesure de ce qu'a duré l'absence
+  au regard de leur rythme), ou quand elle promet quelque chose pour une date
+  (sa parole : une attente envers elle-même) :
   elle se comble ou se dément, et chacun en tire ce qui le concerne
   (l'humeur, l'estime, la retenue). Une promesse qui passe son échéance sans
   être tenue ne s'oublie pas en silence : elle le sait, et ça la travaille.
@@ -80,6 +82,8 @@ class ThoughtBorn(Payload):
     lineage: Lineage | None = None
     #: son texte vient d'ailleurs (le résumé d'un signal ``foreign``) : il se montre cité, jamais comme ses mots
     foreign: bool = False
+    #: née de ce qu'elle lisait pour quelqu'un (``Signal.errand``) : elle y pense, elle n'enquête pas dessus (ADR 0384)
+    errand: bool = False
 
     @model_validator(mode="after")
     def _inherited_subjects(self):
@@ -110,9 +114,9 @@ class Signal(Payload):
     #: se montre citée. Faux pour ce qu'elle se dit elle-même, écrit par le code (qu'un lien change, que c'est
     #: toujours elle qui écrit) : une pensée à elle, dite comme les autres.
     foreign: bool = True
-    #: elle le lit pour quelqu'un (la boîte, le compte d'une autre personne) : une tâche, pas sa vie — il ne devient
-    #: une pensée que s'il lui fait quelque chose (``emotion``), jamais par sa seule importance pour l'autre
-    #: (ADR 0366). Faux : ce qui lui arrive à elle (sa boîte, sa veille, ses apps, ses liens).
+    #: elle le lit pour quelqu'un (la boîte, le compte d'une autre personne, une veille qu'on lui a demandée) : une
+    #: tâche, pas sa vie — il ne devient une pensée que s'il la touche nettement (``intensity``), jamais par sa seule
+    #: importance pour l'autre (ADR 0366, 0384). Faux : ce qui lui arrive à elle (sa boîte, une panne de ses apps).
     errand: bool = False
     #: pour qui elle le lit : les personnes à qui est la boîte, le compte (leurs clés). Elles le savent déjà : la
     #: pensée qui en naît, et ce qu'elle en garde la nuit, les ont pour témoins (ADR 0374). Vide : ce qui lui arrive
@@ -257,6 +261,8 @@ class ThoughtReading:
     lineage: Lineage | None = None
     #: son texte vient d'ailleurs (``ThoughtBorn.foreign``) : cité, jamais comme ses mots
     foreign: bool = False
+    #: née de ce qu'elle lisait pour quelqu'un (``ThoughtBorn.errand``)
+    errand: bool = False
 
 
 @dataclass(frozen=True, slots=True)

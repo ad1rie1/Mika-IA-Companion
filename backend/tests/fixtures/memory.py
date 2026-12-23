@@ -8,7 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from types import SimpleNamespace
 from typing import Any
 
@@ -74,6 +74,24 @@ def token(prompt: str, name: str) -> str:
 def seq_of(prompt: str, needle: str) -> list[int]:
     """Les numéros des messages qui contiennent ``needle``."""
     return [int(m.group(1)) for m in re.finditer(r"^\[#(\d+)\] [^\n]*$", prompt, re.M) if needle in m.group(0)]
+
+
+def marking(text: str, marks: Mapping[str, tuple[str, int]]) -> dict[str, Any]:
+    """Ce que la relecture garde d'une conversation montrée (``text``), quand un test n'en attend que ce qui l'a
+    marquée : pour chaque message qui contient une clé de ``marks``, un souvenir de cette importance (1 à 4) qui lui
+    fait ressentir cette émotion (vide : rien)."""
+    body = text.split("Les messages :", 1)[-1]
+    found = [(seqs[0], emotion, importance) for needle, (emotion, importance) in marks.items()
+             if (seqs := seq_of(body, needle))]
+    return {"souvenirs": [{"texte": f"Un moment de ce soir me reste, le n° {n} de ceux qu'on a partagés.",
+                           "messages": [n], "mon_ressenti": {emotion: 0.6} if emotion else {},
+                           "importance": importance} for n, emotion, importance in found]}
+
+
+def retained(req: LLMRequest, marks: Mapping[str, tuple[str, int]]) -> LLMResponse:
+    """``marking``, en réponse d'un modèle scripté."""
+    args = marking(req.messages[-1].content, marks)
+    return LLMResponse("", tool_calls=(ToolCall("x", "record_memories", args),), stop="tool_use")
 
 
 def section(prompt: str, title: str) -> str:

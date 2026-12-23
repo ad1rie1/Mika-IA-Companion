@@ -159,7 +159,7 @@ class MemoryState:
 #: v20 : ce qu'un tiers lui a appris de dur sur quelqu'un (``hearsay``, ADR 0362).
 #: v21 : quand un moment a été noté (``LifeEvent.noted_at``, ADR 0364) ; ce qu'il restait d'une pensée digérée
 #: (``Reflection.strength``, ADR 0366).
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=21)
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=22)
 MEMORY.declare(*c.ALL)
 
 
@@ -570,7 +570,8 @@ def _promised(s: MemoryState, e, cx) -> MemoryState:
     if due is None:
         due, implicit = e.at + round(params(cx.params).promise_horizon_days * DAY), True
     promise = c.PendingPromise(e.seq, e.data.to, due, e.at, implicit, all_day=e.data.all_day and not implicit,
-                               work=e.data.work, text_ref=e.data.text.ref or "", sensitivity=e.data.sensitivity)
+                               work=e.data.work, text_ref=e.data.text.ref or "", sensitivity=e.data.sensitivity,
+                               conditional=e.data.conditional)
     return replace(s, items=s.items + 1, promises=s.promises.set(e.seq, promise))
 
 

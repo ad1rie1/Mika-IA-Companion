@@ -412,11 +412,11 @@ def test_after_a_conversation_she_shows_what_she_kept_and_forgetting_shows(tmp_p
     assert table(before["nobody"], "Ses souvenirs").rows == ()
     assert "Personne dans sa mémoire ne répond à « Zoé »" in text_of(before["nobody"])
 
-    # l'attention : la pensée née de l'échange, et ce qu'elle a remarqué (habituée au second titre)
+    # l'attention : la pensée née de l'échange — ce que la relecture en a retenu, pas sa balise (ADR 0384) —, et ce qu'elle a remarqué (habituée au second titre)
     thoughts = table(before["thoughts"], "Ce qui lui trotte dans la tête")
     assert any("CANARI-PENSEE" in t for t in column(thoughts, "pensée"))
     assert "un échange" in column(thoughts, "née de") and "Alice" in column(thoughts, "concerne")
-    assert "triste" in column(thoughts, "couleur") and all(isinstance(x, Swatch)
+    assert "amusée" in column(thoughts, "couleur") and all(isinstance(x, Swatch)
                                                            for x in raw_column(thoughts, "couleur"))
     assert all(isinstance(x, Meter) for x in raw_column(thoughts, "intensité"))
     assert any("volcans" in t for t in column(thoughts, "pensée")), "un signal assez pertinent devient une pensée"

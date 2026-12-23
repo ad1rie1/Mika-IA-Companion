@@ -13,9 +13,10 @@ journée-là** en conversation, jusqu'au soir : quelqu'un qu'elle ne voit qu'à
 19 h l'entend quand même (ADR 0052).
 
 **Laisser filer.** Une promesse que rien n'a réglée bien après son échéance
-s'abandonne (``memory.promises``) : rien ne reste dû pour toujours. Un rappel
-programmé ensuite pour la même chose la porte désormais : un rappel demandé
-existe une fois et une seule.
+s'abandonne (``memory.promises``) : rien ne reste dû pour toujours. Une promesse
+sous condition (« je te préviens si le cargo bouge ») s'éteint sans qu'elle ait
+manqué à sa parole : rien ne l'y a appelée (ADR 0382). Un rappel programmé
+ensuite pour la même chose la porte désormais : un rappel demandé existe une fois et une seule.
 
 Ce module dit quand une promesse se tient (``keep_window``, ``due_now``, ``due_today``, ``kept_too_early``), la tient
 d'elle-même (le proposant ``keep_promise``) et la règle (le processus ``memory.promises``, les rappels programmés
@@ -40,7 +41,7 @@ from mika.contracts import runtime as rt
 from mika.contracts import transcript as transcript_c
 from mika.faculties.memory import tables as tb
 from mika.faculties.memory.faculty import MEMORY, PROMISE_SUBJECT, Keeping, MemoryState, day_of
-from mika.faculties.memory.life import same_day, same_task
+from mika.faculties.memory.life import names_between, same_day, same_task
 from mika.faculties.memory.params import MemoryParams, params
 from mika.faculties.memory.tables import batches
 from mika.kernel.arbitration import Candidate
@@ -201,7 +202,8 @@ class LetGo:
         kept = [k for k in state.kept if k in state.promises]
         drafts = [c.PROMISE_RESOLVED.draft(promise=pid, status=c.HONORED, by=c.KEPT_BY,
                                            dedupe_key=f"promesse-tenue:{pid}") for pid in kept]
-        drafts += [c.PROMISE_RESOLVED.draft(promise=pid, status=c.DROPPED, by=c.EXPIRED_BY,
+        drafts += [c.PROMISE_RESOLVED.draft(promise=pid, status=c.DROPPED,
+                                            by=c.LAPSED_BY if state.promises[pid].conditional else c.EXPIRED_BY,
                                             dedupe_key=f"promesse-abandonnée:{pid}")
                    for at, pid in self._due(state, p) if at <= frame.now and pid not in kept]
         done = {d.data.promise for d in drafts}
@@ -224,5 +226,6 @@ class LetGo:
         texts = {int(i): said for chunk in batches(sorted({pr.id for pr in pending}))
                  for i, said in store.query_mind(select(t.c.id, t.c.text).where(t.c.id.in_(chunk)))}
         return sorted(pr.id for pr in pending if any(
-            r.owner == resolve(pr.to) and r.opened_at >= pr.at and same_task(texts.get(pr.id) or "", r.title)
+            r.owner == resolve(pr.to) and r.opened_at >= pr.at
+            and same_task(texts.get(pr.id) or "", r.title, names_between(frame, r.owner))
             and same_day(frame, None if pr.implicit_due else pr.due, r.due) for r in reminders))

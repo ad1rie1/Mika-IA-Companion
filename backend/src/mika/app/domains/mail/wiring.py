@@ -1,13 +1,15 @@
 """Le câblage du courrier (ADR 0027, 0166, 0238, 0308, 0310) : son client IMAP/SMTP, qui est le port ``mail`` du noyau
 (le courrier relevé, hors du journal) ; la connexion Microsoft de ses boîtes, scellée dans ses réglages ; et, quand le
-serveur sert pour de bon, le courrier en direct — ce qui arrive est rangé tout de suite, même quand elle dort. Le
-direct écoute sa base. Une fois le noyau construit, la fin de l'attente d'un code Microsoft se dit au direct
-(``bind``). Ses réglages donnent aux paramètres du plugin ``email`` ses boîtes : lesquelles sont décochées, à qui est
-chacune, avec qui elle est partagée, et les tableaux de ses canaux (``inputs``)."""
+serveur sert pour de bon, le courrier en direct — ce qui arrive est rangé tout de suite, même quand elle dort, et dit
+à son journal (``email.arrived``, ADR 0384) : éveillée, elle le lit aussitôt. Le direct écoute sa base. Une fois le
+noyau construit, la fin de l'attente d'un code Microsoft se dit au direct (``bind``). Ses réglages donnent aux
+paramètres du plugin ``email`` ses boîtes : lesquelles sont décochées, à qui est chacune, avec qui elle est partagée,
+et les tableaux de ses canaux (``inputs``)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from mika.adapters.mail import ImapSmtpMail, MailWatch
@@ -17,6 +19,8 @@ from mika.app.connections import ConnectionSettings
 from mika.app.domains.mail.live import signed
 from mika.app.domains.mail.settings import MailSettings
 from mika.app.wiring import Wiring
+from mika.kernel.events import Origin
+from mika.plugins.email import ARRIVED
 
 NAME = "mail"
 
@@ -52,8 +56,17 @@ def wire(w: Wiring) -> None:
 
 def bind(w: Wiring) -> None:
     """Une fois le noyau construit : la fin de l'attente d'un code Microsoft (connectée, refusée, échue) se dit au
-    direct — lu à l'appel : il naît après."""
-    w.parts[NAME].signin.on_state = lambda box: signed(w.live.changes, box)
+    direct — lu à l'appel : il naît après ; et ce que le courrier en direct range de neuf se dit à son journal."""
+    parts = w.parts[NAME]
+    parts.signin.on_state = lambda box: signed(w.live.changes, box)
+    if parts.watch is not None:
+        w.ports[NAME].on_arrival = partial(arrived, w.port.kernel.mind)
+
+
+async def arrived(mind: Any, box: str, count: int) -> None:
+    """Du courrier neuf vient d'être rangé par le direct : elle l'apprend, sa relève part (ADR 0384)."""
+    await mind.append([ARRIVED.draft(account=box, count=count)], emitter=ARRIVED.owner, correlation="email:direct",
+                      origin=Origin.EXTERNAL)
 
 
 def inputs(settings: Any) -> dict[str, dict[str, Any]]:

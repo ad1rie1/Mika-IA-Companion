@@ -96,6 +96,9 @@ HONORED = "honored"
 DROPPED = "dropped"
 #: qui règle une promesse restée sans nouvelles bien après son échéance
 EXPIRED_BY = "échéance"
+#: qui règle une promesse sous condition (``PromiseNoticed.conditional``) restée sans suite : ce qui l'aurait appelée
+#: n'est pas arrivé — ni tenue, ni « laissée filer » (ADR 0382)
+LAPSED_BY = "condition"
 #: qui règle une promesse qu'elle a tenue au moment dit, en le disant (une initiative ``KEEP_PROMISE``)
 KEPT_BY = "parole"
 #: qui règle une promesse qu'un rappel programmé (``goals``, l'outil ``goal_remind``) porte désormais : un rappel
@@ -185,6 +188,9 @@ class Remembered(Payload):
     gist: Content | None = None
     #: la même chose, racontée sans qu'on puisse reconnaître la personne (ADR 0091), comme ``Believed.veiled``
     veiled: Content | None = None
+    #: retenu en relisant une conversation qu'elle a eue — ni ce qu'elle a lu ailleurs (ADR 0120), ni ce qu'elle a
+    #: repensé : s'il compte, il lui reste aussi en tête (ADR 0384). Faux dans un journal d'avant : rien n'y renaît
+    lived: bool = False
 
     @model_validator(mode="after")
     def _inherited_subjects(self):
@@ -233,6 +239,9 @@ class Believed(Payload):
     origin: str = TOLD
     source: str | None = None
     replaces: int | None = None
+    #: celle qu'elle remplace reste vraie : la nouvelle la précise ou la complète. Rien n'a été démenti — ni confusion,
+    #: ni changement d'avis (ADR 0382)
+    refines: bool = False
     sources: tuple[int, ...] = ()
     #: les pièces jointes d'où il vient (leurs clés, ``contracts.attachments``, ADR 0106) — **en plus** de ses messages
     #: sources, et il peut y en avoir plusieurs : une photo, un document, un vocal qui le montre ou le dit
@@ -363,6 +372,8 @@ class Attested(Payload):
     #: une croyance que celle-ci remplace (la confirmer en la désignant comme remplacée la confirme) — ou, dite de
     #: nouveau après avoir été remplacée, celle qui l'avait remplacée (elle y revient, ADR 0081)
     replaces: int | None = None
+    #: … et que celle-ci précise ou complète, sans la démentir (``Believed.refines``)
+    refines: bool = False
     #: une croyance que ce témoignage conteste sans la remplacer (ADR 0081)
     contests: int | None = None
     first_hand: bool = False
@@ -488,6 +499,9 @@ class PromiseNoticed(Payload):
     #: la tenir demande un travail (fabriquer, chercher, suivre quelque chose), pas seulement un mot à dire : ``goals``
     #: le met en route (ADR 0104). Faux dans un journal plus ancien.
     work: bool = False
+    #: elle n'est à tenir que si quelque chose arrive (« je te préviens si le cargo bouge », « je lirai ton contrat
+    #: quand tu l'auras ») : jamais en retard, jamais manquée (ADR 0382). Faux dans un journal plus ancien.
+    conditional: bool = False
 
 
 class PromiseResolved(Payload):
@@ -731,6 +745,8 @@ class PendingPromise:
     work: bool = False
     text_ref: str = ""
     sensitivity: int = 2
+    #: à tenir seulement si quelque chose arrive (``PromiseNoticed.conditional``)
+    conditional: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1180,13 +1196,13 @@ LEDGER_COLUMNS = ("id", "kind", "text", "about", "sensitivity", "importance", "c
                   "emotion", "born_at", "touched_at", "recalled_at", "recalls", "status", "replaces", "recipient",
                   "due", "sources", "told_by", "heard_by", "secret", "informants", "about_self", "shown_at",
                   "between_us", "knowledge_kind", "holder", "constraints", "internal_only", "fingerprint",
-                  "superseded_by", "superseded_at", "as_of", "valid_until", "felt", "empathy", "until", "precision",
+                  "superseded_by", "superseded_at", "refines", "as_of", "valid_until", "felt", "empathy", "until", "precision",
                   "likelihood", "gist", "veiled", "felt_from", "folded")
 #: la borne d'une sorte d'élément et d'un statut (``souvenir``, ``superseded``…), clés indexées
 KIND_MAX = STATUS_MAX = 32
 _INTEGERS = frozenset({"id", "sensitivity", "born_at", "touched_at", "recalled_at", "recalls", "replaces", "due",
                        "secret", "about_self", "shown_at", "between_us", "internal_only", "superseded_by",
-                       "superseded_at", "as_of", "valid_until", "until", "felt_from", "item", "at", "was",
+                       "superseded_at", "refines", "as_of", "valid_until", "until", "felt_from", "item", "at", "was",
                        "changed_at"})
 _REALS = frozenset({"importance", "confidence", "likelihood", "intensity"})
 _KEYS = {"kind": KIND_MAX, "status": STATUS_MAX, "fingerprint": 64, "person": HANDLE_MAX, "handle": HANDLE_MAX}

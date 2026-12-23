@@ -1,15 +1,17 @@
 """Le plugin ``email`` : ses boîtes aux lettres.
 
-- **Relever** (éveillée, toutes les dix minutes, ou quand elle le veut : ADR 0247)
-  les dossiers relevés de chaque compte : chaque mail neuf est trié (un rôle utilitaire, borné par relevé ; à
+- **Relever** (éveillée, dès qu'un mail arrive, ADR 0384 ; à défaut toutes les dix
+  minutes, ou quand elle le veut : ADR 0247) les dossiers relevés de chaque
+  compte : chaque mail neuf est trié (un rôle utilitaire, borné par relevé ; à
   défaut, une heuristique), puis **remarqué** — un signal que l'attention dose
   et habitue. Le monde (les mails) reste dans le cache de l'adaptateur ; le
   journal ne garde que ce qu'elle en a remarqué. Un mail lu ailleurs (dans un
   autre client) ne lui sera plus signalé.
 - **Dire** à sa propriétaire, là où elle est, sinon sur sa messagerie
   (l'adresse en a les droits), qu'un mail important est arrivé (une preuve,
-  jamais une parole forcée). Le mail annoncé est l'objet de l'initiative : il a sa section, et
-  il n'est « signalé » qu'une fois **dit** — un silence, une initiative
+  jamais une parole forcée) : aussitôt si son tri l'a jugé urgent, sinon avec
+  son prochain message, ou le soir avec ceux du jour (ADR 0384). Le mail
+  annoncé est l'objet de l'initiative : il a sa section, et il n'est « signalé » qu'une fois **dit** — un silence, une initiative
   devancée, un « finalement non » le laissent à dire (ADR 0033, 0044).
 - **Lire** (outils) : lister, chercher, ouvrir — réservé à ses propriétaires **en
   privé** (jamais devant un salon, même si la propriétaire y parle), ou à
@@ -37,6 +39,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from typing import Annotated, Any, Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -49,7 +52,7 @@ from mika.contracts.identity import keeper as keeper
 from mika.contracts.identity import keeper_name as keeper_name
 from mika.contracts.identity import keepers as keepers
 from mika.contracts.identity import person_name
-from mika.kernel.clock import DAY, HOUR, MINUTE
+from mika.kernel.clock import DAY, HOUR, MINUTE, next_local
 from mika.kernel.events import Payload
 from mika.kernel.faculty import Faculty
 from mika.kernel.forms import Knob
@@ -89,10 +92,14 @@ WAITING, APPROVED, REFUSED, GONE, FAILED = "attend", "approuve", "refuse", "part
 MENTION_ARG = "mail_mention"
 #: la provenance d'un mail annoncé dans le prompt (``mail:<référence>``) : l'énoncé qui la porte l'a dit
 MENTION_PROVENANCE = "mail:"
-#: au plus tant de mails annoncés à la fois (les plus importants)
+#: au plus tant de mails urgents annoncés à la fois (les plus importants)
 MENTION_MAX = 3
+#: … et, le soir, tant de mails importants du jour dits ensemble (ADR 0384)
+GATHERED_MAX = 8
 #: le titre de la section qui montre les mails annoncés : la consigne de l'initiative y renvoie
 MENTION_TITLE = phrase("email.mention.title")
+#: … et celui des mails du jour qu'elle dit ensemble le soir (ADR 0384)
+GATHERED_TITLE = phrase("email.mention.gathered_title")
 #: ce qui reste au moins de cette section quand la place manque (elle est l'objet de l'initiative)
 MENTION_FLOOR = 500
 #: les initiatives d'annonce en cours dont on retient le départ
@@ -105,9 +112,9 @@ class EmailParams(BaseModel):
     # ADR 0308 : le courrier arrive de lui-même (le direct, ``adapters/mail/idle.py``) ; ce rythme est le sien
     poll_every_us: Annotated[int, Knob(
         label="Remarquer son courrier toutes les", group="Relevé", lo=MINUTE, hi=DAY,
-        help="Le courrier arrive de lui-même dans ses boîtes et se voit aussitôt, même quand elle dort. Éveillée, "
-             "elle le remarque à ce rythme : son tri le lit, elle peut t'en parler (endormie, elle le remarquera au "
-             "réveil). Sans boîte configurée, elle revérifie au plus toutes les heures.")] = 10 * MINUTE
+        help="Éveillée, elle lit chaque mail dès qu'il arrive (endormie, au réveil) ; ce rythme n'est qu'un filet : il "
+             "rattrape une arrivée que le direct aurait manquée. Sans boîte configurée, elle revérifie au plus toutes "
+             "les heures.")] = 10 * MINUTE
     per_poll: Annotated[int, Knob(
         label="Mails lus par relevé", group="Relevé", lo=1, hi=100,
         help="Au plus autant de nouveaux mails pris à chaque relevé (tous comptes confondus) ; les autres "
@@ -120,15 +127,21 @@ class EmailParams(BaseModel):
              "émotion.")] = 5
     mention_from: Annotated[float, Knob(
         label="Important à partir de", group="Le dire", lo=0.0, hi=1.0, step=0.05,
-        help="Un mail non lu dont l'importance atteint ce seuil est « important » : elle peut en parler d'elle-même "
-             "à une propriétaire, là où elle est, sinon sur sa messagerie.")] = 0.8
+        help="Un mail non lu dont l'importance atteint ce seuil est « important » : elle en parle d'elle-même à une "
+             "propriétaire, là où elle est, sinon sur sa messagerie — aussitôt si son tri l'a jugé urgent, sinon avec "
+             "son prochain message, ou le soir.")] = 0.8
+    gather_hour: Annotated[int, Knob(
+        label="Dire le reste du courrier à (heure)", group="Le dire", lo=0, hi=23,
+        help="Les mails importants mais pas urgents dont elle n'a pas encore parlé sont dits ensemble à cette heure "
+             "(la sienne) ; un mail arrivé après attend le lendemain, ou son prochain message.")] = 19
     mention_evidence: Annotated[float, Knob(
         label="Envie de le dire", group="Le dire", lo=0.0, hi=8.0, step=0.5,
         help="La preuve (log-odds) qu'un mail important apporte à une initiative envers une propriétaire (présente, "
              "sinon sur sa messagerie), face au seuil d'initiative (9) ; l'arbitrage la plafonne à 8.")] = 8.0
     mention_within_us: Annotated[int, Knob(
         label="Le dire dans les", group="Le dire", lo=10 * MINUTE, hi=2 * DAY,
-        help="Passé ce délai après son arrivée, un mail important ne se signale plus de lui-même.")] = 6 * HOUR
+        help="Passé ce délai après son arrivée (un mail urgent) ou après l'heure du soir (les autres), un mail "
+             "important ne se signale plus de lui-même.")] = 6 * HOUR
     mention_attempts: Annotated[int, Knob(
         label="Essais pour le dire", group="Le dire", lo=1, hi=5,
         help="Un mail n'est « signalé » qu'une fois dit. Une annonce à laquelle elle renonce (un silence choisi) "
@@ -213,6 +226,8 @@ class Seen:
     file_to: str = ""
     #: ce que son tri en a dit, seul (``MailNoticed.gist``) ; vide : rien
     gist_ref: str = ""
+    #: son tri l'a jugé urgent (ADR 0384) : dit aussitôt ; les autres, avec son prochain message ou le soir
+    urgent: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,6 +286,8 @@ class EmailState:
     sent: FrozenDict[str, SentSeen] = field(default_factory=FrozenDict)
     #: une relève demandée, depuis la console ou par elle (0 : aucune)
     poll_asked: int = 0
+    #: le dernier courrier arrivé que le direct a rangé (0 : aucun) : éveillée, elle le lit aussitôt (ADR 0384)
+    arrived: int = 0
     drafts: FrozenDict[int, DraftSeen] = field(default_factory=FrozenDict)
     asked: FrozenDict[str, AskSeen] = field(default_factory=FrozenDict)
     #: les tâches de rédaction déjà tentées, par mail
@@ -293,18 +310,36 @@ class PollAsked(Payload):
     by: str
 
 
+class MailArrived(Payload):
+    """Du courrier vient d'arriver dans une boîte (le direct, ADR 0308) : combien de mails neufs — ni de qui, ni à quel
+    propos, le monde reste dans l'adaptateur. Sa relève le lit aussitôt si elle est éveillée (ADR 0384)."""
+
+    account: str
+    count: int = 1
+
+
+class MailTold(Payload):
+    """Elle vient de parler à une propriétaire de mails importants qu'elle ne lui avait pas encore dits, sans que ce
+    soit l'objet de son message (une réponse, une initiative pour autre chose ; ADR 0384) : leurs références."""
+
+    mails: tuple[str, ...]
+
+
 #: v4 : un mail important n'est « signalé » qu'à l'énoncé qui l'annonce (il l'était au départ de l'initiative) ;
 #: les demandes de rédaction sont élaguées (elles ne l'étaient pas en v3)
 #: v5 : ``Seen.by_her`` (ADR 0175)
 #: v6 : une réponse partie remplit la demande d'en écrire une, et se garde sur son mail (``Seen.replied``, ADR 0188)
+#: v8 : l'urgence que dit le tri, le courrier arrivé en direct, ce dont elle a parlé en passant (ADR 0384)
 #: ``background_from`` (retiré le 2026-10-28) : les mails se taisaient en réponse quand le ton de la personne était
 #: lourd — une décision de comportement ; elle voit ce qui compte, et juge
-EMAIL = Faculty("email", state=EmailState, init=lambda p: EmailState(), params=EmailParams, state_version=7,
+EMAIL = Faculty("email", state=EmailState, init=lambda p: EmailState(), params=EmailParams, state_version=8,
                 retired_params=("background_from",))
 EMAIL.declare(*c.ALL)
 EMAIL.bundle(BUNDLE, phrase("email.bundle"))
 READ = EMAIL.event("read", MailRead)
 POLL_ASKED = EMAIL.event("poll_asked", PollAsked)
+ARRIVED = EMAIL.event("arrived", MailArrived)
+TOLD = EMAIL.event("told", MailTold)
 
 
 def params(p: EmailParams | None) -> EmailParams:
@@ -332,7 +367,7 @@ def _noticed(s: EmailState, e, cx) -> EmailState:
     mails = s.mails.set(d.mail, Seen(e.seq, d.sender, d.address, d.importance, d.needs_reply, e.at,
                                      d.summary.ref or "", account=d.account, folder=d.folder, triage=d.triage,
                                      alert=d.alert, file_to=d.file_to,
-                                     gist_ref=(d.gist.ref or "") if d.gist is not None else ""))
+                                     gist_ref=(d.gist.ref or "") if d.gist is not None else "", urgent=d.urgent))
     return replace(s, mails=_pruned(mails, KEEP, lambda kv: kv[1].seq))
 
 
@@ -364,6 +399,11 @@ def _poll_asked(s: EmailState, e, cx) -> EmailState:
     return replace(s, poll_asked=e.at)
 
 
+@EMAIL.reducer(ARRIVED)
+def _arrived(s: EmailState, e, cx) -> EmailState:
+    return replace(s, arrived=e.at)
+
+
 @EMAIL.reducer(c.DRAFT_ASKED)
 def _asked(s: EmailState, e, cx) -> EmailState:
     d = e.data
@@ -373,17 +413,27 @@ def _asked(s: EmailState, e, cx) -> EmailState:
                    attempts=s.attempts.delete(d.mail))
 
 
-def announceable(s: EmailState, now: int, p: EmailParams) -> tuple[str, ...]:
-    """Les mails qu'elle a envie d'annoncer à sa propriétaire : non lus, importants, arrivés depuis peu, pas
-    encore dits ni annoncés en vain trop souvent — les plus importants d'abord (une seule définition : la
-    preuve d'initiative et le compte des essais lisent la même). Seulement ceux de ses boîtes à elle, la
-    propriétaire : une boîte qui est à quelqu'un d'autre ne la regarde pas (ADR 0185)."""
-    fresh = [(k, m) for k, m in s.mails.items()
-             if not p.owners.get(m.account, "")
-             and not m.read and not m.mentioned and m.importance >= p.mention_from
-             and 0 <= now - m.at <= p.mention_within_us and m.mention_attempts < p.mention_attempts]
-    fresh.sort(key=lambda kv: (-kv[1].importance, -kv[1].at, kv[0]))
-    return tuple(k for k, _ in fresh[:MENTION_MAX])
+def untold(m: Seen, p: EmailParams) -> bool:
+    """Un mail important, non lu, dont elle n'a pas encore parlé à sa propriétaire. Seulement ceux de ses boîtes à
+    elle, la propriétaire : une boîte qui est à quelqu'un d'autre ne la regarde pas (ADR 0185)."""
+    return not p.owners.get(m.account, "") and not m.read and not m.mentioned and m.importance >= p.mention_from
+
+
+def tell_from(m: Seen, p: EmailParams, tz: ZoneInfo) -> int:
+    """À partir de quand elle prend la parole pour le dire (ADR 0384) : un mail urgent, dès son arrivée ; les autres,
+    au prochain soir (``gather_hour``) — d'ici là, ils vont avec son prochain message."""
+    return m.at if m.urgent else next_local(m.at, p.gather_hour, 0, tz)
+
+
+def announceable(s: EmailState, now: int, p: EmailParams, tz: ZoneInfo) -> tuple[str, ...]:
+    """Les mails pour lesquels elle prend la parole maintenant (``untold``, ``tell_from``), depuis peu, et pas
+    annoncés en vain trop souvent — les plus importants d'abord (une seule définition : la preuve d'initiative et le
+    compte des essais lisent la même). Les urgents seuls, s'il y en a ; sinon, le soir, ceux du jour ensemble."""
+    fresh = [(k, m) for k, m in s.mails.items() if untold(m, p) and m.mention_attempts < p.mention_attempts
+             and 0 <= now - tell_from(m, p, tz) <= p.mention_within_us]
+    urgent = [(k, m) for k, m in fresh if m.urgent]
+    fresh = sorted(urgent or fresh, key=lambda kv: (-kv[1].importance, -kv[1].at, kv[0]))
+    return tuple(k for k, _ in fresh[:MENTION_MAX if urgent else GATHERED_MAX])
 
 
 @EMAIL.reducer(rt.EPISODE_STARTED)
@@ -398,7 +448,7 @@ def _episode(s: EmailState, e, cx) -> EmailState:
         return replace(s, attempts=s.attempts.set(found[1], s.attempts.get(found[1], 0) + 1))
     if d.kind != Kind.INITIATIVE or c.MENTION not in d.reason.split(","):
         return s
-    openings = s.openings.set(e.correlation, (e.at, announceable(s, e.at, params(cx.params))))
+    openings = s.openings.set(e.correlation, (e.at, announceable(s, e.at, params(cx.params), cx.tz)))
     if len(openings) > OPENINGS_KEPT:  # des épisodes jamais réglés : les identifiants sont chronologiques
         openings = FrozenDict(sorted(openings.items())[-OPENINGS_KEPT:])
     return replace(s, openings=openings)
@@ -421,6 +471,17 @@ def _announced(s: EmailState, e, cx) -> EmailState:
     for ref in sorted(refs):
         m = mails.get(ref)
         if m is not None and not m.read and not m.mentioned:
+            mails = mails.set(ref, replace(m, mentioned=True))
+    return replace(s, mails=mails)
+
+
+@EMAIL.reducer(TOLD)
+def _told(s: EmailState, e, cx) -> EmailState:
+    """Elle en a parlé en passant : ils ne s'annoncent plus."""
+    mails = s.mails
+    for ref in e.data.mails:
+        m = mails.get(ref)
+        if m is not None and not m.mentioned:
             mails = mails.set(ref, replace(m, mentioned=True))
     return replace(s, mails=mails)
 
@@ -492,7 +553,7 @@ def _executed(s: EmailState, e, cx) -> EmailState:
 
 @EMAIL.fact(c.UNREAD)
 def _unread(s: EmailState, cx) -> tuple[c.MailView, ...]:
-    out = [c.MailView(k, m.sender, m.importance, m.needs_reply, m.at, m.summary_ref, m.account)
+    out = [c.MailView(k, m.sender, m.importance, m.needs_reply, m.at, m.summary_ref, m.account, m.urgent)
            for k, m in s.mails.items() if not m.read]
     return tuple(sorted(out, key=lambda v: (-v.importance, -v.at, v.mail)))
 
@@ -653,5 +714,6 @@ from mika.plugins.email import inspect as inspect  # noqa: E402
 from mika.plugins.email import keep as keep  # noqa: E402
 from mika.plugins.email import poll as poll  # noqa: E402
 from mika.plugins.email import tasks as tasks  # noqa: E402
+from mika.plugins.email import told as told  # noqa: E402
 from mika.plugins.email import tools as tools  # noqa: E402
 from mika.plugins.email import voice as voice  # noqa: E402

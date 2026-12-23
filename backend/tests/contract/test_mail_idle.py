@@ -143,6 +143,30 @@ def test_her_poll_takes_what_was_ranged_at_her_pace_and_loses_nothing(tmp_path, 
     asyncio.run(run())
 
 
+def test_what_is_ranged_new_is_told_to_who_asked_and_a_failure_to_tell_loses_nothing(tmp_path, imap):
+    """``on_arrival`` (ADR 0384) : la boîte et combien de mails neufs, une fois par rangement qui en apporte ; rien
+    quand rien n'est neuf. S'il échoue, le mail est rangé quand même et attend sa relève."""
+    async def run() -> None:
+        mail = mailbox(tmp_path, Boxes(pro=account(imap)))
+        told: list[tuple[str, int]] = []
+
+        async def on_arrival(box: str, count: int) -> None:
+            told.append((box, count))
+            if len(told) > 1:
+                raise RuntimeError("le journal est fermé")
+
+        mail.on_arrival = on_arrival
+        assert await mail.range_box("pro") and told == [("pro", 1)]
+        assert await mail.range_box("pro") and told == [("pro", 1)]  # rien de neuf : rien à dire
+        for uid in (10, 11):
+            Imap.boxes["INBOX"].add(raw_mail(uid, f"Mail {uid}", "Bonjour"), uid=uid)
+        assert await mail.range_box("pro") and told == [("pro", 1), ("pro", 2)]
+        assert len(mail.waiting()) == 3
+        mail.close()
+
+    asyncio.run(run())
+
+
 def test_a_mail_read_elsewhere_is_told_to_her_once_even_after_a_restart(tmp_path, imap):
     async def run() -> None:
         mail = mailbox(tmp_path, Boxes(pro=account(imap)))

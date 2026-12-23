@@ -23,6 +23,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from mika.contracts import attention as attention_c
 from mika.contracts import goals as goals_c
 from mika.contracts import memory as memory_c
 from mika.contracts import needs as needs_c
@@ -32,6 +33,7 @@ from mika.contracts import social as social_c
 from mika.faculties.memory import cues
 from mika.faculties.memory import extraction as x
 from mika.faculties.memory.life import same_task, wishes
+from mika.faculties.memory.params import MemoryParams
 from mika.faculties.needs import NeedsParams
 from mika.faculties.needs.matter import _lead, _their_moment
 from mika.faculties.others.initiative import _follow_up
@@ -156,6 +158,12 @@ def test_what_is_a_task_what_is_festive_and_what_counts():
     assert same_task("lui rappeler de prendre rendez-vous chez le dentiste mercredi", "prendre rdv chez le dentiste")
     assert not same_task("lui rappeler d'appeler sa mère mercredi", "prendre rdv chez le dentiste mercredi"), \
         "le même jour et le même verbe ne font pas la même chose à faire"
+    door = "secouer Sam : départ 8h45 pour la porte coulissante, avec la scie, le niveau et le café"
+    app = "construire pour Sam l'app pour apprendre le Python, avec un niveau par leçon"
+    assert not same_task(app, door, ["Sam", "Mika"]), "un mot croisé par hasard (« niveau ») ne suffit pas (ADR 0382)"
+    short = ("féliciter Adrien pour son permis", "appeler Adrien")
+    assert same_task(*short) and not same_task(*short, ["Adrien", "Mika"]), "un prénom dit pour qui, pas quoi"
+    assert same_task(app, "tester l'app Python avec Sam", ["Sam", "Mika"])
     # ce qui se fête, revient chaque année ou compte, c'est la relecture qui le dit : aucun mot ne le force (ADR 0153)
     assert cues.festive(ev("leur pendaison", a_feter=True)) and not cues.festive(ev("son anniversaire de 30 ans"))
     assert not cues.festive(ev("l'anniversaire de la mort de son père", a_feter=True)), "un deuil ne se fête pas"
@@ -293,6 +301,72 @@ def test_a_reminder_asked_for_exists_once_and_only_once(tmp_path, tool):
         assert promises == [] and len(reminders) == 1, "programmé ensuite, le rappel prend la place de la promesse"
         assert [(r.data.status, r.data.by) for r in resolved] == [(memory_c.DROPPED, memory_c.REMINDER_BY)]
     assert noted == [], "prendre rendez-vous est une chose à faire, pas un rendez-vous dont on prend des nouvelles"
+
+
+def test_a_reminder_takes_the_place_of_the_same_thing_only(tmp_path):
+    """Un rappel pour Adrien ne règle pas tout ce qu'elle a promis à Adrien (ADR 0382) : seulement la même chose."""
+    app = "construire pour Adrien l'app pour apprendre le Python"
+    cargo = "prévenir Adrien si le cargo se casse en deux"
+    door = "rappeler à Adrien de réparer la porte coulissante"
+
+    async def scenario(kernel):
+        await connect(kernel, "user_1", "Adrien")
+        commit = await kernel.mind.append([memory_c.PROMISE_NOTICED.draft(
+            text=Content.of(text, level=2), to="user_1", due=kernel.mind.clock.now() + 14 * DAY, implicit_due=True,
+            sensitivity=2) for text in (app, cargo, door)],
+            emitter="memory", correlation="genese:promesses", origin=Origin.GENESIS)
+        await kernel.mind.append([goals_c.GOAL_OPENED.draft(
+            kind=goals_c.REMINDER, authority=goals_c.USER, owner="user_1", about=("user_1",),
+            title=Content.of("secouer Adrien : départ 8h45 pour la porte coulissante", level=2),
+            due=kernel.mind.clock.now() + DAY)],
+            emitter="goals", correlation="genese:rappel", origin=Origin.GENESIS)
+        await asyncio.sleep(10 * MINUTE / US)
+        promised = dict(zip(commit.seqs, (app, cargo, door), strict=True))
+        return ([promised[i] for i in sorted(kernel.mind.root.slices["memory"].promises)],
+                [(promised[r.data.promise], r.data.by) for r in events(kernel, memory_c.PROMISE_RESOLVED.name)])
+
+    left, resolved = run(tmp_path, scenario, Script())
+    assert resolved == [(door, memory_c.REMINDER_BY)]
+    assert left == [app, cargo]
+
+
+# ── Une promesse sous condition n'est jamais manquée (ADR 0382) ───────────
+
+
+@pytest.mark.parametrize("conditional", [True, False])
+def test_a_promise_whose_condition_never_came_is_not_a_broken_word(tmp_path, conditional):
+    """« Je te préviens si le cargo se casse » : il ne s'est pas cassé. Passé l'horizon, elle s'éteint sans retard, sans
+    gêne, et sans que « tu laisses filer des promesses » en garde rien. Contre-exemple : une promesse
+    qu'elle pouvait tenir seule, elle, a filé."""
+
+    def extract(prompt):
+        if "cargo" not in _messages(prompt) or "Promesses en cours" in prompt:
+            return None
+        return {"promesses": [{"texte": "le prévenir si le cargo se casse en deux", "envers": token(prompt, "Sam"),
+                               "sous_condition": conditional, "messages": seq_of(prompt, "cargo")}]}
+
+    script = Script(lambda message, _req: "Je te préviens s'il se casse ! [EMOTION:happy:0.5]"
+                    if "cargo" in message else None, extract)
+
+    async def scenario(kernel):
+        await kernel.set_params("memory", MemoryParams(promise_horizon_days=1.0, promise_drop_days=0.5))
+        await connect(kernel, "user_1", "Sam")
+        await chat(kernel, "user_1", ["tu me diras pour le cargo ?", "allez j'y vais"])
+        await disconnect(kernel, "user_1")
+        await asyncio.sleep(2 * DAY / US)
+        missed = [e for e in events(kernel, attention_c.EXPECTATION_MISSED.name) if e.data.kind == attention_c.PROMISE]
+        slipped = [m for m in kernel.mind.root.slices["self"].record if m.domain == "promises"]
+        return (events(kernel, memory_c.PROMISE_NOTICED.name), missed, slipped,
+                [(r.data.status, r.data.by) for r in events(kernel, memory_c.PROMISE_RESOLVED.name)])
+
+    promised, missed, marks, resolved = run(tmp_path, scenario, script)
+    assert [e.data.conditional for e in promised] == [conditional]
+    if conditional:
+        assert missed == [] and marks == []
+        assert resolved == [(memory_c.DROPPED, memory_c.LAPSED_BY)]
+    else:
+        assert len(missed) == 1 and [m.outcome for m in marks] == ["slipped"]
+        assert resolved == [(memory_c.DROPPED, memory_c.EXPIRED_BY)]
 
 
 def test_an_appointment_he_has_is_a_moment_of_his_life(tmp_path):

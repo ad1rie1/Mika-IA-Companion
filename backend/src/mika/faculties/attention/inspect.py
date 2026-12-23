@@ -200,8 +200,8 @@ def _inspect_thoughts(s: AttentionState, frame: Frame, ctx: InspectContext) -> l
                          "ou être ravivée ; son état actuel est distinct de l’historique de sa naissance.")
     rules = Fields((
         ("demi-vie d'une pensée", f"{num_fr(p.half_life_us / HOUR)} h ; s'éteint sous {pct_fr(p.fade_below)}"),
-        ("un échange qui marque", f"émotion déclarée ≥ {pct_fr(p.marking_intensity)}, ou valence ≤ "
-                                  f"{num_fr(p.marking_valence, 2, signed=True)} ; au plus {p.exchange_cap} à la fois"),
+        ("un échange qui marque", f"à la relecture, un souvenir d'importance ≥ {pct_fr(p.exchange_from)} qui lui fait "
+                                  f"quelque chose ; au plus {p.exchange_cap} à la fois"),
         ("des excuses", f"ce qu'un échange blessant lui a laissé garde × {num_fr(p.apology_ease, 2)} de sa force, "
                         "et s'apaise"),
         ("y repenser", f"au plus toutes les {p.dwell_every_us // MINUTE} min, une pensée d'au moins "
@@ -277,6 +277,7 @@ def _inspect_noticed(s: AttentionState, frame: Frame, ctx: InspectContext) -> li
                         f"min, jamais sous {pct_fr(p.habituation_floor)}"),
         ("dosage", f"au plus {pct_fr(p.dose_cap)} d'émotion par source dans cette fenêtre"),
         ("une pensée naît d'un signal", f"à partir d'une pertinence retenue de {pct_fr(p.signal_thought_from)}"),
+        ("… lu pour quelqu'un", f"seulement s'il la touche, à partir de {pct_fr(p.errand_thought_from)}"),
     ), title="Comment elle remarque")
     blocks: list[Block] = [_recent(s, ctx)]
     if s.signals:

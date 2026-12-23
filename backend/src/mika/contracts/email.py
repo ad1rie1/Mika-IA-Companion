@@ -57,6 +57,9 @@ class MailNoticed(Signal):
     #: dossier (son nom sur le serveur ; le geste suit l'événement)
     alert: bool = False
     file_to: str = ""
+    #: son tri, en le lisant à l'arrivée, l'a jugé urgent (ADR 0384) : elle le dit aussitôt ; un mail important qui ne
+    #: l'est pas attend son prochain message, ou le soir. Seul le modèle le dit : le repli ne le devine jamais
+    urgent: bool = False
     #: ce que son tri en a dit, seul (``summary`` le porte derrière l'expéditeur et l'objet) : la ligne d'une liste le
     #: montre ; aucun sans tri, ni dans les journaux d'avant
     gist: Content | None = None
@@ -121,6 +124,8 @@ class MailView:
     at: int
     summary_ref: str
     account: str = ""
+    #: son tri l'a jugé urgent (ADR 0384)
+    urgent: bool = False
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,5 +1,7 @@
-"""Relever ses boîtes, trier ce qui arrive, et dire à sa propriétaire qu'un mail
-important est arrivé."""
+"""Relever ses boîtes, trier ce qui arrive, et dire à sa propriétaire qu'un mail important est arrivé.
+
+Le direct (``adapters/mail/idle.py``) dit quand du courrier arrive (``email.arrived``) : éveillée, elle le lit aussitôt.
+C'est cette lecture qui dit s'il est urgent, et donc quand elle en parle (ADR 0384)."""
 
 from __future__ import annotations
 
@@ -22,8 +24,10 @@ from mika.kernel.frame import Frame
 from mika.kernel.guards import floor
 from mika.kernel.state import FrozenDict
 from mika.plugins.email import (
+    ARRIVED,
     BUNDLE,
     EMAIL,
+    GATHERED_TITLE,
     MENTION_ARG,
     MENTION_TITLE,
     POLL_ASKED,
@@ -73,8 +77,8 @@ TRIAGE_BODY = 3000
 #: la forme de la réponse du tri, que le fournisseur garantit quand il le sait (ADR 0267) — celle que dit sa consigne
 #: (``email.triage.system``) ; avec des consignes de tri, où ranger et s'il faut prévenir (``email.triage.rules``).
 #: ``read_triage`` relit toujours du texte : un fournisseur qui ne garantit rien répond comme avant
-TRIAGE_FIELDS = {"importance": {"type": "number"}, "resume": {"type": "string"}, "reponse": {"type": "boolean"},
-                 **felt_schema()}
+TRIAGE_FIELDS = {"importance": {"type": "number"}, "urgent": {"type": "boolean"}, "resume": {"type": "string"},
+                 "reponse": {"type": "boolean"}, **felt_schema()}
 TRIAGE_SCHEMA = json_object(**TRIAGE_FIELDS)
 TRIAGE_RULED_SCHEMA = json_object(**TRIAGE_FIELDS, dossier={"type": "string"}, prevenir={"type": "boolean"})
 #: comment elle a quitté ses non-lus un mail que sa consigne a rangé (comme ``email_tidy``)
@@ -114,11 +118,12 @@ BEHIND_EVERY = 2 * MINUTE
 def heuristic(m: Any) -> dict[str, Any]:
     """Sans le modèle (un envoi en masse, un tri en panne ou retenu par le quota) : l'importance, devinée ; jamais une
     réponse attendue (ADR 0240 : un « ? » de pied de page ou « ne pas répondre » la faisaient deviner à tort), jamais
-    une émotion — ce qu'un mail lui fait, seul le modèle le dit (ADR 0147)."""
+    une urgence (ADR 0384 : « urgent » dans un objet ne le prouve pas), jamais une émotion — ce qu'un mail lui fait,
+    seul le modèle le dit (ADR 0147)."""
     low = f"{m.subject} {m.body[:500]}".lower()
     importance = 0.1 if m.bulk else 0.8 if any(w in low for w in ("urgent", "important", "asap")) else 0.45
     return {"importance": importance, "resume": "", "reponse": False, "emotion": "", "intensite": 0.0,
-            "dossier": "", "prevenir": False}
+            "dossier": "", "prevenir": False, "urgent": False}
 
 
 def read_triage(text: str, fallback: dict[str, Any]) -> dict[str, Any]:
@@ -138,10 +143,11 @@ def read_triage(text: str, fallback: dict[str, Any]) -> dict[str, Any]:
     emotion, intensity = named_feeling(data.get("emotion"), data.get("intensite"))
     return {"importance": importance, "resume": str(data.get("resume") or "")[:300],
             "reponse": bool(data.get("reponse")), "emotion": emotion, "intensite": intensity,
-            "dossier": str(data.get("dossier") or "")[:200], "prevenir": data.get("prevenir") is True}
+            "dossier": str(data.get("dossier") or "")[:200], "prevenir": data.get("prevenir") is True,
+            "urgent": data.get("urgent") is True}
 
 
-@EMAIL.process("email.poll", wake_on=[*body_c.ALL, POLL_ASKED], catch_up=CatchUp.ONCE,
+@EMAIL.process("email.poll", wake_on=[*body_c.ALL, POLL_ASKED, ARRIVED], catch_up=CatchUp.ONCE,
                max_quantum_s=1800, priority=70)
 class Poll:
     def __init__(self) -> None:
@@ -153,6 +159,8 @@ class Poll:
             return frame.now  # un opérateur l'a demandé : maintenant, même si elle dort
         if frame.get(body_c.SLEEP) is not body_c.SleepPhase.AWAKE:
             return None  # elle lira au réveil
+        if s.arrived > (last_run or 0):
+            return frame.now  # du courrier vient d'arriver : elle le lit tout de suite (ADR 0384)
         p = params_of(frame)
         # la cadence vit dans l'ordonnanceur : un relevé vide ne s'écrit pas (le monde n'est pas sa vie)
         every = max(p.poll_every_us, HOUR) if self.unconfigured else p.poll_every_us
@@ -218,7 +226,9 @@ class Poll:
             ruled = bool(rules) and how == c.TRIAGE_MODEL
             alert = ruled and triage["prevenir"]
             file_to = filed_into(triage["dossier"], folders, m.folder) if ruled else ""
-            importance = max(triage["importance"], p.mention_from) if alert else triage["importance"]
+            # ce qu'elle doit dire est important : une consigne le demande, ou ça ne peut pas attendre (ADR 0384)
+            urgent = bool(triage["urgent"])
+            importance = max(triage["importance"], p.mention_from) if alert or urgent else triage["importance"]
             if file_to:
                 moves.append((m.ref, file_to, alert))
             # l'expéditeur a choisi son nom et son objet : rendus inertes (ni titre de section, ni fin d'état
@@ -241,7 +251,7 @@ class Poll:
                 sensitivity=int(Sensitivity.PERSONAL), bundle=BUNDLE, mail=m.ref,
                 sender=m.sender[:200], address=m.address, importance=importance,
                 needs_reply=bool(triage["reponse"]) and not m.bulk, account=m.account, folder=m.folder,
-                triage=how, alert=alert, file_to=file_to, errand=not hers(accounts.get(m.account)),
+                triage=how, alert=alert, urgent=urgent, file_to=file_to, errand=not hers(accounts.get(m.account)),
                 # … et pour qui : cette personne le sait déjà (ADR 0374)
                 read_for=identity_c.persons_of(frame, getattr(accounts.get(m.account), "owner", "")),
                 gist=Content.of(inert(triage["resume"], 300), level=int(Sensitivity.PERSONAL)) if triage["resume"]
@@ -315,18 +325,22 @@ def _arrived(frame: Frame, at: int) -> str:
                reads=[presence_c.PRESENT, identity_c.OWNERS, identity_c.HANDLES, identity_c.REACHABLE,
                       identity_c.SPEAKS_AS_OWNER])
 def _mention(s: EmailState, frame: Frame) -> list[Candidate]:
-    """Un mail important arrivé depuis peu, pas encore dit : elle a envie de le dire à sa propriétaire, là où elle
-    est, sinon sur sa messagerie (prévenir, comme un rappel échu, va où la personne peut le lire). Les droits
-    tiennent à l'adresse qui parle (``SPEAKS_AS_OWNER``, comme le contenu qu'elle verra) : une adresse reliée à sa
-    propriétaire par simple recoupement ne reçoit pas l'annonce. L'initiative porte les mails qu'elle annonce : ce
-    sont eux, et eux seuls, qui seront signalés une fois dits."""
+    """Un mail urgent qui vient d'arriver, ou, le soir, ceux du jour qu'elle n'a pas encore dits (``announceable``,
+    ADR 0384) : elle a envie de le dire à sa propriétaire, là où elle est, sinon sur sa messagerie (prévenir, comme un
+    rappel échu, va où la personne peut le lire). Les droits tiennent à l'adresse qui parle (``SPEAKS_AS_OWNER``, comme
+    le contenu qu'elle verra) : une adresse reliée à sa propriétaire par simple recoupement ne reçoit pas l'annonce.
+    L'initiative porte les mails qu'elle annonce : ce sont eux, et eux seuls, qui seront signalés une fois dits."""
     p = params_of(frame)
-    fresh = announceable(s, frame.now, p)
+    fresh = announceable(s, frame.now, p, frame.env.tz_of(frame.root))
     if not fresh:
         return []
     several = len(fresh) > 1
     arrived = min(s.mails[k].at for k in fresh)
-    if frame.now - arrived <= FRESH_FOR:
+    if not s.mails[fresh[0]].urgent:  # le soir : ceux du jour, ensemble, sans rien qui presse
+        when = _arrived(frame, arrived)
+        brief = phrase("email.mention.gathered_many", when=when, title=GATHERED_TITLE) if several else \
+            phrase("email.mention.gathered_one", when=when, title=GATHERED_TITLE)
+    elif frame.now - arrived <= FRESH_FOR:
         brief = phrase("email.mention.fresh_many", title=MENTION_TITLE) if several else \
             phrase("email.mention.fresh_one", title=MENTION_TITLE)
     else:  # elle n'a pas pu le dire tout de suite : elle ne fait pas comme s'il arrivait
