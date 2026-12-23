@@ -93,6 +93,37 @@ def test_what_she_told_of_a_joined_belief_follows_the_one_kept():
     assert (5, ALICE, 2 * DAY, 2 * DAY) in told_rows(db)
 
 
+def test_a_rebuild_replays_what_she_told_and_its_join_in_one_batch():
+    """Une reconstruction applique des centaines d'événements d'un coup : la jointure n'y perd pas les récits du même
+    lot, et ce qui la suit s'écrit après elle."""
+    history = [event(says(ALICE, TOLD_IT, "memory:6"), 51, 2 * DAY),
+               event(mc.JOINED.draft(night="2026-10-08", pairs=((5, 6),)), 60, 3 * DAY),
+               event(says(ALICE, "Bonne nuit !", "memory:5"), 61, 4 * DAY)]
+    live, rebuilt = Store(), Store()
+    for db in (live, rebuilt):
+        ski(db, 5)
+        ski(db, 6)
+    for one in history:
+        Told().apply(live, [one], "")
+    Told().apply(rebuilt, history, "")
+    assert told_rows(rebuilt) == told_rows(live)
+    assert (5, ALICE, 4 * DAY, 2 * DAY) in told_rows(rebuilt)
+
+
+def test_a_join_keeps_the_last_telling_and_the_name_of_either():
+    """Elle avait montré l'une à Alice sans nommer personne, et raconté l'autre en nommant Léa : après la jointure,
+    Alice sait de qui il s'agit, et elle le lui a déjà raconté."""
+    db = Store()
+    ski(db, 5)
+    ski(db, 6)
+    Told().apply(db, [event(says(ALICE, "Ça va, et toi ?", "veiled:5"), 50, 4 * DAY)], "")
+    Told().apply(db, [event(says(ALICE, TOLD_IT, "memory:6"), 51, 2 * DAY)], "")
+    Told().apply(db, [event(mc.JOINED.draft(night="2026-10-08", pairs=((5, 6),)), 60, 5 * DAY)], "")
+    assert (5, ALICE, 4 * DAY, 2 * DAY) in told_rows(db)
+    t = tb.told()
+    assert db.query(select(t.c.veiled).where(t.c.item == 5, t.c.handle == ALICE)) == [(0,)]
+
+
 # ── ce que le rappel lui en dit ───────────────────────────────────────────
 
 

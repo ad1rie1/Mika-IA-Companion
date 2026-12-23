@@ -57,7 +57,7 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from sqlalchemy import delete, func, or_, select, update
@@ -779,7 +779,7 @@ class Told:
         sql.drop(told(sfx), told_lines(sfx))
 
     def apply(self, sql: Sql, events: Sequence[Any], sfx: str) -> None:
-        tt, tl, it = told(sfx), told_lines(sfx), items()
+        it = items()
         rows: list[tuple[int, str, int, int]] = []
         lines: list[tuple[int, str, int, int]] = []
         #: (élément, adresse) → la dernière fois que sa réponse l'a repris
@@ -787,14 +787,12 @@ class Told:
         for e in events:
             d = e.data
             if e.type.name == c.JOINED.name:
-                # ce qu'elle avait raconté de la jointe, elle l'a raconté de la gardée (lu, puis écrit : MariaDB
-                # n'insère pas dans une table ce qu'il y lit)
+                # d'abord ce qui précède la jointure dans ce lot : une reconstruction rejoue des centaines d'événements
+                # d'un coup, et la jointure lit la table
+                self._write(sql, sfx, rows, lines, spoken)
+                rows, lines, spoken = [], [], {}
                 for keep, drop in d.pairs:
-                    got = sql.query(select(tt.c.handle, tt.c.at, tt.c.veiled, tt.c.said_at).where(tt.c.item == drop))
-                    insert_ignore(sql, tt, [{"item": keep, "handle": h, "at": at, "veiled": v, "said_at": said}
-                                            for h, at, v, said in got])
-                    got = sql.query(select(tl.c.handle, tl.c.utterance, tl.c.at).where(tl.c.item == drop))
-                    insert_ignore(sql, tl, [{"item": keep, "handle": h, "utterance": u, "at": at} for h, u, at in got])
+                    self._join(sql, sfx, keep, drop)
                 continue
             if e.type.name in (c.BELIEVED.name, c.ATTESTED.name):
                 if d.origin == c.READ:
@@ -817,27 +815,50 @@ class Told:
             if said and shown:
                 texts = sql.query(select(it.c.id, it.c.text).where(it.c.id.in_(shown)))
                 spoken.update({(int(i), target): e.at for i, text in texts if retold(text or "", said)})
+        self._write(sql, sfx, rows, lines, spoken)
+
+    @staticmethod
+    def _write(sql: Sql, sfx: str, rows: Sequence[tuple[int, str, int, int]],
+               lines: Sequence[tuple[int, str, int, int]], spoken: Mapping[tuple[int, str], int]) -> None:
+        """Ce que des énoncés ont montré (``rows``), sans nom (``lines``), et ce qu'elle en a raconté (``spoken``)."""
+        tt, tl = told(sfx), told_lines(sfx)
         if lines:
             insert_ignore(sql, tl, [{"item": i, "handle": h, "utterance": u, "at": at} for i, h, u, at in lines])
-        if rows:
-            # la dernière fois qu'elle l'a dit ; nommé une fois, nommé pour de bon (le plus petit ``veiled``, celui
-            # de la table compris)
-            merged: dict[tuple[int, str], tuple[int, int]] = {}
-            for item, handle, at, v in rows:
-                was = merged.get((item, handle))
-                merged[(item, handle)] = (at, v if was is None else min(was[1], v))
-            for chunk in batches(sorted({item for item, _h in merged})):
-                for item, handle, v in sql.query(select(tt.c.item, tt.c.handle, tt.c.veiled)
-                                                 .where(tt.c.item.in_(chunk))):
-                    if (key := (int(item), str(handle))) in merged:
-                        merged[key] = (merged[key][0], min(merged[key][1], int(v)))
-            # « raconté » ne s'écrit que quand il vient d'avoir lieu : une ligne seulement montrée garde le sien
-            upsert(sql, tt, [{"item": i, "handle": h, "at": at, "veiled": v}
-                             for (i, h), (at, v) in merged.items() if (i, h) not in spoken],
-                   keys=["item", "handle"], update=["at", "veiled"])
-            upsert(sql, tt, [{"item": i, "handle": h, "at": at, "veiled": v, "said_at": spoken[(i, h)]}
-                             for (i, h), (at, v) in merged.items() if (i, h) in spoken],
-                   keys=["item", "handle"], update=["at", "veiled", "said_at"])
+        if not rows:
+            return
+        # la dernière fois qu'elle l'a dit ; nommé une fois, nommé pour de bon (le plus petit ``veiled``, celui de la
+        # table compris)
+        merged: dict[tuple[int, str], tuple[int, int]] = {}
+        for item, handle, at, v in rows:
+            was = merged.get((item, handle))
+            merged[(item, handle)] = (at, v if was is None else min(was[1], v))
+        for chunk in batches(sorted({item for item, _h in merged})):
+            for item, handle, v in sql.query(select(tt.c.item, tt.c.handle, tt.c.veiled).where(tt.c.item.in_(chunk))):
+                if (key := (int(item), str(handle))) in merged:
+                    merged[key] = (merged[key][0], min(merged[key][1], int(v)))
+        # « raconté » ne s'écrit que quand il vient d'avoir lieu : une ligne seulement montrée garde le sien
+        upsert(sql, tt, [{"item": i, "handle": h, "at": at, "veiled": v}
+                         for (i, h), (at, v) in merged.items() if (i, h) not in spoken],
+               keys=["item", "handle"], update=["at", "veiled"])
+        upsert(sql, tt, [{"item": i, "handle": h, "at": at, "veiled": v, "said_at": spoken[(i, h)]}
+                         for (i, h), (at, v) in merged.items() if (i, h) in spoken],
+               keys=["item", "handle"], update=["at", "veiled", "said_at"])
+
+    @staticmethod
+    def _join(sql: Sql, sfx: str, keep: int, drop: int) -> None:
+        """Ce qu'elle avait raconté de la jointe, elle l'a raconté de la gardée. Quand elle a parlé des deux à la même
+        adresse : la dernière fois de chacune, et nommé une fois, nommé pour de bon. Lu, puis écrit : MariaDB n'insère
+        pas dans une table ce qu'il y lit."""
+        tt, tl = told(sfx), told_lines(sfx)
+        both: dict[str, tuple[int, int, int]] = {}
+        for h, at, v, said in sql.query(select(tt.c.handle, tt.c.at, tt.c.veiled, tt.c.said_at)
+                                        .where(tt.c.item.in_((keep, drop))).order_by(tt.c.item, tt.c.handle)):
+            was = both.get(str(h), (0, 1, 0))
+            both[str(h)] = (max(was[0], int(at)), min(was[1], int(v)), max(was[2], int(said)))
+        upsert(sql, tt, [{"item": keep, "handle": h, "at": at, "veiled": v, "said_at": said}
+                         for h, (at, v, said) in both.items()], keys=["item", "handle"])
+        got = sql.query(select(tl.c.handle, tl.c.utterance, tl.c.at).where(tl.c.item == drop))
+        insert_ignore(sql, tl, [{"item": keep, "handle": h, "utterance": u, "at": at} for h, u, at in got])
 
     def forget(self, sql: Sql, subject: str, sfx: str) -> None:
         tt, tl = told(sfx), told_lines(sfx)
@@ -880,7 +901,8 @@ MEMORY.projector(c.CHUNKS_TABLE, version=5, tier=Tier.T0, types=[rt.UTTERANCE])(
 # v5 : les tables déclarées pour les deux moteurs (ADR 0101) ; la vue ``memory_retold`` naît avec elles
 # v6 : ce qu'elle a lu pour quelqu'un en conversation compte comme dit à qui l'a entendu (ADR 0110)
 # v7 : ``said_at``, la dernière fois que sa réponse l'a vraiment repris (ADR 0367)
-MEMORY.projector(c.TOLD_TABLE, version=7, tier=Tier.T0,
+# v8 : une jointure garde de chacune la dernière fois et le nommé, même rejouée dans le lot des énoncés qu'elle reprend
+MEMORY.projector(c.TOLD_TABLE, version=8, tier=Tier.T0,
                  types=[rt.UTTERANCE, c.JOINED, c.BELIEVED, c.ATTESTED])(Told)
 
 
