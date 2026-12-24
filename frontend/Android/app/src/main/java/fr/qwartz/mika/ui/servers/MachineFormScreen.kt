@@ -236,7 +236,7 @@ private fun FormBody(vm: MachineFormViewModel, ready: MachineFormReady, operator
                 SetDivider()
                 val via = ready.jumps.firstOrNull { it.id == d.jumpTo }
                 RouteRow(
-                    stringResource(R.string.sv_route_jump),
+                    stringResource(R.string.sv_form_route_jump),
                     if (d.jump && via != null) stringResource(R.string.sv_route_jump_by, ServersWords.clean(via.name)) else ready.jumps.joinToString(", ") { ServersWords.clean(it.name) },
                     d.jump, enabled = !fixed,
                 ) { v -> vm.edit { it.copy(jump = v, jumpTo = if (v && it.jumpTo <= 0) ready.jumps.firstOrNull()?.id ?: 0 else it.jumpTo) } }
@@ -246,6 +246,10 @@ private fun FormBody(vm: MachineFormViewModel, ready: MachineFormReady, operator
                         { v -> vm.edit { it.copy(jumpTo = v.toIntOrNull() ?: 0) } }, enabled = !fixed,
                     )
                 }
+            }
+            if (ready.relays.isNotEmpty()) {
+                SetDivider()
+                RelayRows(ready.relays, d.relayTo, d.relay, enabled = !fixed) { relay, on -> vm.edit { it.copy(relay = on, relayTo = relay) } }
             }
         }
         err(ServersForms.FIELD_ROUTES)?.let {

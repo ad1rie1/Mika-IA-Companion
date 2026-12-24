@@ -60,9 +60,25 @@ data class IdUser(val id: Int = 0, val user: String = "")
 @Serializable
 data class LevelLabel(val level: String = "", val label: String = "")
 
-/** Une route : `serveur`, ou `rebond:<machine>` ([via] : la machine du rebond). */
+/** Une route : `serveur`, `rebond:<machine>` ([via] : la machine du rebond), `relais:<relais>` ([via] : le relais). */
 @Serializable
 data class RouteInfo(val route: String = "serveur", val kind: String = "serveur", val label: String = "", val via: IdName? = null)
+
+/**
+ * Un de tes relais (« Mika relaie », ADR 0392) : on ne fait que le choisir comme route, il se règle dans la console.
+ * [seen] : son dernier branchement (0 : jamais) ; [networks] : les réseaux où il se trouve, d'après lui.
+ */
+@Serializable
+data class Relay(
+    val id: Int = 0,
+    val name: String = "",
+    val connected: Boolean = false,
+    val seen: Long = 0,
+    val networks: List<String> = emptyList(),
+)
+
+@Serializable
+data class RelaysList(val items: List<Relay> = emptyList())
 
 @Serializable
 data class HostKey(

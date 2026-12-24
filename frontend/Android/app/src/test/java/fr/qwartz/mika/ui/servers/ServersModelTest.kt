@@ -14,6 +14,8 @@ import fr.qwartz.mika.data.moi.servers.IdName
 import fr.qwartz.mika.data.moi.servers.Machine
 import fr.qwartz.mika.data.moi.servers.MachineCan
 import fr.qwartz.mika.data.moi.servers.MachineDetail
+import fr.qwartz.mika.data.moi.servers.Relay
+import fr.qwartz.mika.data.moi.servers.RelaysList
 import fr.qwartz.mika.data.moi.servers.RouteInfo
 import fr.qwartz.mika.data.moi.servers.ScreenHeader
 import fr.qwartz.mika.data.moi.servers.ScreenPage
@@ -118,6 +120,53 @@ class ServersModelTest {
         assertEquals("edit:3:routes", api.calls.first())
         assertEquals(listOf("serveur", "rebond:5"), (api.bodies.last()["routes"] as JsonArray).map { it.jsonPrimitive.content })
         assertEquals("la fiche se relit après le geste", "machine:3", api.calls[1])
+    }
+
+    @Test fun `un relais se choisit parmi les siens, et passe devant le serveur`() = runTest {
+        api.relays = RelaysList(listOf(Relay(id = 3, name = "Le bureau", connected = true), Relay(id = 5, name = "VPS")))
+        api.machines[3] = vps.copy(mine = true)
+        val vm = main.model { MachineViewModel(deps(), 3) }
+        vm.resume()
+        advanceUntilIdle()
+        assertEquals(listOf(3, 5), vm.relays.map { it.id })
+        vm.setRelay(3, on = true)
+        advanceUntilIdle()
+        assertEquals(listOf("relais:3", "serveur"), (api.bodies.last()["routes"] as JsonArray).map { it.jsonPrimitive.content })
+        // elle passe par lui : un autre prend sa place, l'éteindre ne laisse que le serveur
+        api.machines[3] = vps.copy(mine = true, routes = listOf(RouteInfo("relais:3", "relais", via = IdName(3, "Le bureau"))) + vps.routes)
+        vm.retry()
+        advanceUntilIdle()
+        vm.setRelay(5, on = true)
+        advanceUntilIdle()
+        assertEquals(listOf("relais:5", "serveur"), (api.bodies.last()["routes"] as JsonArray).map { it.jsonPrimitive.content })
+        vm.setRelay(3, on = false)
+        advanceUntilIdle()
+        assertEquals(listOf("serveur"), (api.bodies.last()["routes"] as JsonArray).map { it.jsonPrimitive.content })
+        // reçue d'une autre personne : ses relais ne se lisent même pas
+        api.machines[3] = vps.copy(mine = false, can = adminOnly)
+        api.calls.clear()
+        val admin = main.model { MachineViewModel(deps(), 3) }
+        admin.resume()
+        advanceUntilIdle()
+        assertTrue("relays" !in api.calls)
+    }
+
+    @Test fun `le formulaire offre ses relais, et illisibles il s'ouvre sans eux`() = runTest {
+        api.relays = RelaysList(listOf(Relay(id = 3, name = "Le bureau")))
+        api.machines[3] = vps.copy(mine = true)
+        val vm = main.model { MachineFormViewModel(deps()) }
+        vm.open(3)
+        advanceUntilIdle()
+        assertEquals(1, vm.ready.valueOrNull!!.relays.size)
+        vm.edit { it.copy(relay = true) }
+        vm.save()
+        advanceUntilIdle()
+        assertEquals(listOf("relais:3", "serveur"), (api.bodies.last()["routes"] as JsonArray).map { it.jsonPrimitive.content })
+        api.failOn["relays"] = MoiError(500, "illisible")
+        val other = main.model { MachineFormViewModel(deps()) }
+        other.open(3)
+        advanceUntilIdle()
+        assertTrue(other.ready.valueOrNull!!.relays.isEmpty())
     }
 
     @Test fun `une machine retirée ou plus partagée ferme sa fiche`() = runTest {

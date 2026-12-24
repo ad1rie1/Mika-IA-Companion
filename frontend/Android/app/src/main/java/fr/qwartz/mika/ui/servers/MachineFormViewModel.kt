@@ -14,6 +14,7 @@ import fr.qwartz.mika.data.moi.servers.FormProblem
 import fr.qwartz.mika.data.moi.servers.IdName
 import fr.qwartz.mika.data.moi.servers.MachineDetail
 import fr.qwartz.mika.data.moi.servers.MachineDraft
+import fr.qwartz.mika.data.moi.servers.Relay
 import fr.qwartz.mika.data.moi.servers.ServersApi
 import fr.qwartz.mika.data.moi.servers.ServersForms
 import fr.qwartz.mika.data.moi.servers.ServersWords
@@ -28,10 +29,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
-/** Ce que le formulaire lit avant de s'ouvrir : la machine qu'on modifie, par où rebondir, le réseau local. */
+/** Ce que le formulaire lit avant de s'ouvrir : la machine qu'on modifie, par où rebondir, tes relais, le réseau local. */
 data class MachineFormReady(
     val machine: MachineDetail?,
     val jumps: List<IdName>,
+    /** Les relais à choisir (ADR 0392) ; vide : la ligne n'apparaît pas. */
+    val relays: List<Relay>,
     /** Le réglage du réseau local (`reglages` → `local.mode`). */
     val localMode: String,
     /** Faux : en http hors du réseau local (pas de phrase de passe à une clé générée). */
@@ -96,6 +99,7 @@ class MachineFormViewModel(val deps: ServersDeps) : ViewModel() {
 
     private suspend fun read(id: Int) = coroutineScope {
         val settings = async { api.settings() }
+        val mine = async { api.relays() }
         var m: MachineDetail? = null
         val jumps: List<IdName>
         var secure = true
@@ -104,6 +108,7 @@ class MachineFormViewModel(val deps: ServersDeps) : ViewModel() {
                 is MoiApi.Result.Ok -> m = got.value
                 is MoiApi.Result.Failed -> {
                     settings.cancel()
+                    mine.cancel()
                     ready = Load.Failed(got.error)
                     return@coroutineScope
                 }
@@ -117,6 +122,7 @@ class MachineFormViewModel(val deps: ServersDeps) : ViewModel() {
                 }
                 is MoiApi.Result.Failed -> {
                     settings.cancel()
+                    mine.cancel()
                     ready = Load.Failed(got.error)
                     return@coroutineScope
                 }
@@ -124,11 +130,13 @@ class MachineFormViewModel(val deps: ServersDeps) : ViewModel() {
         }
         // le réglage du réseau local ne sert qu'à une phrase : une lecture qui tombe la tait
         val s = (settings.await() as? MoiApi.Result.Ok)?.value
-        val d = ServersForms.draftOf(m)
+        // des relais illisibles : la ligne n'apparaît pas, et celui qu'elle a reste
+        val relays = ServersForms.relaysFor(m, (mine.await() as? MoiApi.Result.Ok)?.value?.items.orEmpty())
+        val d = ServersForms.draftOf(m, relays)
         nextRow = d.accounts.size
         draft = d
         problem = null
-        ready = Load.Ready(MachineFormReady(m, jumps, s?.local?.mode ?: ServersForms.LOCAL_OPERATORS, s?.secure ?: secure))
+        ready = Load.Ready(MachineFormReady(m, jumps, relays, s?.local?.mode ?: ServersForms.LOCAL_OPERATORS, s?.secure ?: secure))
     }
 
     fun edit(change: (MachineDraft) -> MachineDraft) {
@@ -139,7 +147,8 @@ class MachineFormViewModel(val deps: ServersDeps) : ViewModel() {
             ServersForms.FIELD_NAME -> draft.name != before.name
             ServersForms.FIELD_HOST -> draft.host != before.host
             ServersForms.FIELD_PORT -> draft.port != before.port
-            ServersForms.FIELD_ROUTES -> draft.server != before.server || draft.jump != before.jump || draft.jumpTo != before.jumpTo
+            ServersForms.FIELD_ROUTES -> draft.server != before.server || draft.jump != before.jump || draft.jumpTo != before.jumpTo ||
+                draft.relay != before.relay || draft.relayTo != before.relayTo
             else -> draft.accounts != before.accounts
         }
         if (touched) problem = null

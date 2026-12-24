@@ -99,6 +99,8 @@ sealed interface TerminalIn {
         val account: IdUser = IdUser(),
         val route: String = "",
         val via: IdName? = null,
+        /** Le relais par où passe la session (ADR 0392). */
+        val relay: IdName? = null,
         val cols: Int = 0,
         val rows: Int = 0,
         @SerialName("host_key") val hostKey: HostKey? = null,

@@ -62,12 +62,15 @@ import fr.qwartz.mika.data.moi.servers.HostKeyStates
 import fr.qwartz.mika.data.moi.servers.MachineDetail
 import fr.qwartz.mika.data.moi.servers.MachineShare
 import fr.qwartz.mika.data.moi.servers.OpenedSession
+import fr.qwartz.mika.data.moi.servers.Relay
 import fr.qwartz.mika.data.moi.servers.ServerShares
+import fr.qwartz.mika.data.moi.servers.ServersForms
 import fr.qwartz.mika.data.moi.servers.ServersWords
 import fr.qwartz.mika.data.moi.servers.TerminalSession
 import fr.qwartz.mika.data.moi.vault.VaultKinds
 import fr.qwartz.mika.ui.Route
 import fr.qwartz.mika.ui.components.ConfirmDialog
+import fr.qwartz.mika.ui.components.PickField
 import fr.qwartz.mika.ui.components.SettingsPages
 import fr.qwartz.mika.ui.components.rememberNow
 import fr.qwartz.mika.ui.components.settingsPage
@@ -695,6 +698,36 @@ private fun RoutesGroup(vm: MachineViewModel, m: MachineDetail) {
                 enabled = m.can.address && !vm.busy,
             ) { vm.setRoute(route, it) }
         }
+        val relays = ServersForms.relaysFor(m, vm.relays)
+        val on = ServersForms.relayOf(m)
+        if (relays.isNotEmpty()) {
+            HorizontalDivider()
+            RelayRows(relays, on?.via?.id ?: relays.first().id, on != null, enabled = m.can.address && !vm.busy) { relay, v -> vm.setRelay(relay, v) }
+        } else if (on != null) {
+            HorizontalDivider()
+            RouteRow(stringResource(R.string.sv_route_relay_of, ServersWords.clean(on.via?.name.orEmpty())), "", on = true, enabled = false) {}
+        }
+    }
+}
+
+/**
+ * La route par un relais (ADR 0392) : on choisit lequel des siens, rien d'autre — il se règle dans la console. En choisir
+ * un, c'est vouloir passer par lui.
+ */
+@Composable
+internal fun RelayRows(relays: List<Relay>, chosen: Int, on: Boolean, enabled: Boolean, onChange: (Int, Boolean) -> Unit) {
+    val relay = relays.firstOrNull { it.id == chosen } ?: relays.first()
+    val says = ServersWords.relayWords(relay, System.currentTimeMillis())
+    RouteRow(
+        stringResource(R.string.sv_route_relay),
+        if (relays.size > 1) says else "${ServersWords.clean(relay.name)} · $says",
+        on, enabled,
+    ) { onChange(relay.id, it) }
+    if (relays.size > 1) {
+        PickField(
+            stringResource(R.string.sv_route_relay_pick), relays.map { it.id.toString() to ServersWords.relayName(it) }, relay.id.toString(),
+            { v -> v.toIntOrNull()?.let { onChange(it, true) } }, enabled = enabled,
+        )
     }
 }
 

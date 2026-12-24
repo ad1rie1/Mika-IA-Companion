@@ -281,7 +281,7 @@ class TerminalSession internal constructor(
                 _state.update { it.copy(phase = TerminalPhase.HOST_KEY, hostKey = f) }
             }
             is TerminalIn.Ready -> {
-                val via = f.via?.let { either("par rebond via ${ServersWords.clean(it.name)}", "via ${ServersWords.clean(it.name)} as jump host") } ?: either("par le serveur", "through the server")
+                val via = ServersWords.terminalWay(f)
                 log.add(ServersWords.sysLine(either("Connecté $via · clé d'hôte vérifiée · compte ${ServersWords.clean(f.account.user)}", "Connected $via · host key verified · account ${ServersWords.clean(f.account.user)}")))
                 _state.update { it.copy(phase = TerminalPhase.READY, ready = f, readyAt = clock(), mika = f.mika, hostKey = null) }
                 socket?.send(TerminalOut.entries())

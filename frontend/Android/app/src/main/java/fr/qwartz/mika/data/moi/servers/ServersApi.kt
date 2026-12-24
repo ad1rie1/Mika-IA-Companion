@@ -62,6 +62,9 @@ open class ServersApi(private val api: MoiApi) {
 
     open suspend fun settings(): MoiApi.Result<ServersSettings> = api.get("$PATH/reglages", reader = ServersSettings.serializer())
 
+    /** Tes relais (ADR 0392), pour en choisir un comme route d'une machine. */
+    open suspend fun relays(): MoiApi.Result<RelaysList> = api.get("$PATH/relais", reader = RelaysList.serializer())
+
     // ── Une machine ──
 
     open suspend fun createMachine(draft: JsonObject, key: String? = MoiApi.newKey()): MoiApi.Result<ServersDone> =

@@ -181,6 +181,43 @@ class ServersRulesTest {
         assertEquals("par le relais « La maison »", ServersWords.machineRoute(behind.routes))
     }
 
+    @Test fun `un relais choisi passe devant le serveur, un autre prend sa place, éteint il part`() {
+        val bureau = Relay(id = 3, name = "Le bureau", connected = true, networks = listOf("10.4.0.0/22"))
+        val away = Relay(id = 5, name = "VPS")
+        val d = ServersForms.draftOf(vps, listOf(bureau, away))
+        assertNull("offert, pas choisi : rien ne part", ServersForms.changeBody(vps, d))
+        assertEquals(listOf("relais:3", "serveur"), ServersForms.routesOf(d.copy(relay = true)))
+        val behind = vps.copy(routes = listOf(RouteInfo(route = "relais:3", kind = "relais", via = IdName(3, "Le bureau"))) + vps.routes)
+        val e = ServersForms.draftOf(behind, listOf(bureau, away))
+        assertTrue(e.relay && e.relayTo == 3)
+        assertNull(ServersForms.changeBody(behind, e))
+        assertEquals(listOf("relais:5", "serveur"), ServersForms.routesOf(e.copy(relayTo = 5)))
+        assertEquals(listOf("serveur"), ServersForms.routesOf(e.copy(relay = false)))
+        // une machine neuve : par le serveur, un relais offert
+        assertEquals(listOf("serveur"), ServersForms.routesOf(ServersForms.draftOf(null, listOf(bureau))))
+        assertEquals(listOf("relais:3"), ServersForms.routesOf(ServersForms.draftOf(null, listOf(bureau)).copy(server = false, relay = true)))
+    }
+
+    @Test fun `les relais ne s'offrent qu'à son propriétaire, et quand le sien y est`() {
+        val bureau = Relay(id = 3, name = "Le bureau")
+        val owned = vps.copy(mine = true, can = MachineCan(address = true))
+        assertEquals(listOf(bureau), ServersForms.relaysFor(owned, listOf(bureau)))
+        assertEquals(listOf(bureau), ServersForms.relaysFor(null, listOf(bureau)))
+        assertTrue(ServersForms.relaysFor(owned.copy(mine = false), listOf(bureau)).isEmpty())
+        assertTrue(ServersForms.relaysFor(owned.copy(routes = listOf(RouteInfo("relais:9", "relais", via = IdName(9, "Parti")))), listOf(bureau)).isEmpty())
+    }
+
+    @Test fun `où en est un relais, et par où passe un terminal`() {
+        val now = 1_766_500_000_000L
+        assertEquals("branché, sur 10.4.0.0/22", ServersWords.relayWords(Relay(connected = true, networks = listOf("10.4.0.0/22")), now))
+        assertEquals("jamais branché : rien ne passe par lui d'ici là", ServersWords.relayWords(Relay(), now))
+        assertTrue(ServersWords.relayWords(Relay(seen = now - 86_400_000L), now).startsWith("débranché, vu hier "))
+        assertEquals("VPS (débranché)", ServersWords.relayName(Relay(name = "VPS")))
+        assertEquals("par le serveur", ServersWords.terminalWay(TerminalIn.Ready()))
+        assertEquals("par le relais « Le bureau »", ServersWords.terminalWay(TerminalIn.Ready(relay = IdName(3, "Le bureau"))))
+        assertEquals("par rebond via nas", ServersWords.terminalWay(TerminalIn.Ready(via = IdName(5, "nas"))))
+    }
+
     @Test fun `l'adresse, le port, les routes et le niveau restent à son propriétaire`() {
         val admin = vps.copy(can = MachineCan(edit = true, accounts = true))
         val d = ServersForms.draftOf(admin).copy(name = "vps 2", host = "ailleurs.net", port = "2222", server = false, jump = true, jumpTo = 5, level = ServerLevels.ALONE)

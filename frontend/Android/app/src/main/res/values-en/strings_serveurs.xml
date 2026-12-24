@@ -195,9 +195,14 @@
     <string name="sv_route_server">Through Mika\'s server</string>
     <string name="sv_route_server_sub">the server connects to it directly</string>
     <string name="sv_route_jump">Through a jump via %1$s</string>
+    <string name="sv_form_route_jump">Through a jump host</string>
     <string name="sv_route_jump_sub">the server goes through %1$s to reach it</string>
     <string name="sv_route_via">via %1$s</string>
     <string name="sv_route_by_server">through the server</string>
+    <string name="sv_route_by_relay">through the relay “%1$s”</string>
+    <string name="sv_route_relay">Through a relay</string>
+    <string name="sv_route_relay_of">Through the relay “%1$s”</string>
+    <string name="sv_route_relay_pick">The relay</string>
     <string name="sv_mika_can">What Mika can do there</string>
     <string name="sv_owner_decides">Only the machine\'s owner sets this, and decides on her requests.</string>
     <string name="sv_sensitive">Sensitive commands</string>

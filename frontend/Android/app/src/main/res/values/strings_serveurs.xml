@@ -207,9 +207,14 @@
     <string name="sv_route_server">Par le serveur de Mika</string>
     <string name="sv_route_server_sub">le serveur s\'y connecte directement</string>
     <string name="sv_route_jump">Par rebond via %1$s</string>
+    <string name="sv_form_route_jump">Par un rebond</string>
     <string name="sv_route_jump_sub">le serveur passe par %1$s pour l\'atteindre</string>
     <string name="sv_route_via">via %1$s</string>
     <string name="sv_route_by_server">par le serveur</string>
+    <string name="sv_route_by_relay">par le relais « %1$s »</string>
+    <string name="sv_route_relay">Par un relais</string>
+    <string name="sv_route_relay_of">Par le relais « %1$s »</string>
+    <string name="sv_route_relay_pick">Le relais</string>
     <string name="sv_mika_can">Ce que Mika peut y faire</string>
     <string name="sv_owner_decides">Seul le propriétaire de la machine le règle, et décide de ses demandes.</string>
     <string name="sv_sensitive">Commandes sensibles</string>

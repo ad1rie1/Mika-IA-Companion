@@ -89,6 +89,13 @@ object ServersWords {
         return clean(route.label).ifBlank { either("par le serveur", "through the server") }
     }
 
+    /** Par où passe un terminal ouvert : le rebond, sinon le relais (ADR 0392), sinon le serveur. */
+    fun terminalWay(ready: TerminalIn.Ready): String {
+        ready.via?.let { return either("par rebond via ${clean(it.name)}", "via ${clean(it.name)} as jump host") }
+        ready.relay?.let { return either("par le relais « ${clean(it.name)} »", "through the relay “${clean(it.name)}”") }
+        return either("par le serveur", "through the server")
+    }
+
     /** La route d'une machine (sa première), comme l'en-tête de sa fiche la dit. */
     fun machineRoute(routes: List<RouteInfo>): String {
         val r = routes.firstOrNull() ?: return either("par le serveur", "through the server")
@@ -163,6 +170,20 @@ object ServersWords {
         val today = at(ms, zone).toLocalDate() == at(now, zone).toLocalDate()
         return if (today) hhmm(ms, zone) else "${dayWords(ms, now, zone)} ${hhmm(ms, zone)}"
     }
+
+    /** Où en est un relais : branché, sur quels réseaux ; sinon depuis quand on ne l'a pas vu. */
+    fun relayWords(r: Relay, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        if (r.connected) {
+            val nets = r.networks.take(3).joinToString(", ") { clean(it) }
+            return if (nets.isEmpty()) either("branché", "online") else either("branché, sur $nets", "online, on $nets")
+        }
+        if (r.seen <= 0) return either("jamais branché : rien ne passe par lui d'ici là", "never online: nothing goes through it until then")
+        val seen = "${dayWords(r.seen, now, zone)} ${hhmm(r.seen, zone)}"
+        return either("débranché, vu $seen : rien ne passe par lui tant qu'il n'est pas revenu", "offline, last seen $seen: nothing goes through it until it is back")
+    }
+
+    /** Un relais dans une liste à choisir. */
+    fun relayName(r: Relay): String = clean(r.name).let { if (r.connected) it else either("$it (débranché)", "$it (offline)") }
 
     /** Le dernier code de sortie d'une session fermée. */
     fun exitOf(open: Boolean, exits: List<Int>): Int? = if (open || exits.isEmpty()) null else exits.last()

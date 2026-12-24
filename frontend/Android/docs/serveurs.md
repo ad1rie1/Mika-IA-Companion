@@ -13,7 +13,7 @@ terminal SSH par le serveur de Mika (le bastion), ce qui s'y est passé, et ce q
 | Protocole | `backend/docs/protocole-moi/serveurs.md`, son terminal `backend/docs/protocole-moi/serveurs/terminal.md`, les clés SSH de `backend/docs/protocole-moi/coffre.md` |
 | Le web | `frontend/Web/docs/serveurs.md` |
 | Maquette | `maquette/ecrans/serveurs.js`, `maquette/ecrans/serveurs-terminal.js`, `maquette/ecrans/serveurs-ailleurs.js` |
-| Décisions | 0331, 0332, 0333, 0334 ; 0329 (le Coffre), 0308 (le direct), 0077 (rien d'ouvert en arrière-plan) |
+| Décisions | 0331, 0332, 0333, 0334, 0392 ; 0329 (le Coffre), 0308 (le direct), 0077 (rien d'ouvert en arrière-plan) |
 
 ## Les règles à ne pas casser
 
@@ -55,6 +55,9 @@ terminal SSH par le serveur de Mika (le bastion), ce qui s'y est passé, et ce q
   commandes sensibles, ses partages. ⋮ : Modifier, Partager, Ne plus la recevoir (une machine reçue), Retirer.
 - **Déclarer ou modifier** en plein écran : chaque compte prend une entrée du coffre (« Serveurs » d'abord), ou une
   clé générée sur place. Une adresse locale par la route serveur se dit selon le réglage du serveur.
+- **Par un relais** (« Mika relaie », ADR 0392), sur la fiche et dans le formulaire : on choisit lequel des siens, rien
+  d'autre — un opérateur les crée et les règle dans la console. Sans relais, la ligne n'apparaît pas. Un relais neuf
+  passe devant le serveur (`ServersForms.routesToSave`, comme le web) ; une route que l'écran ne montre pas reste.
 - **Une procédure** en page : ses commandes, le compte sur lequel elle partirait ; Valider (telle qu'on l'a lue),
   Valider et lancer, Lancer, son heure, Refuser une proposition de Mika.
 - **Le terminal** : la barre de touches de la maquette (Échap, Tab, Ctrl et Alt qui restent appuyés, `~ | / - :`, les

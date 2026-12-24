@@ -11,8 +11,10 @@ import fr.qwartz.mika.data.moi.MoiApi
 import fr.qwartz.mika.data.moi.servers.Command
 import fr.qwartz.mika.data.moi.servers.MachineDetail
 import fr.qwartz.mika.data.moi.servers.MachineShare
+import fr.qwartz.mika.data.moi.servers.Relay
 import fr.qwartz.mika.data.moi.servers.ServersApi
 import fr.qwartz.mika.data.moi.servers.ServersDone
+import fr.qwartz.mika.data.moi.servers.ServersForms
 import fr.qwartz.mika.data.moi.servers.ServersWords
 import fr.qwartz.mika.data.moi.vault.VaultPerson
 import fr.qwartz.mika.data.net.Topics
@@ -42,6 +44,9 @@ class MachineViewModel(val deps: ServersDeps, val id: Int) : ViewModel() {
         private set
     /** Ses dernières commandes ; `null` : en lecture. */
     var activity by mutableStateOf<List<Command>?>(null)
+        private set
+    /** Tes relais (ADR 0392), à choisir comme route ; vide : aucun, ou pas encore lus. */
+    var relays by mutableStateOf<List<Relay>>(emptyList())
         private set
     var busy by mutableStateOf(false)
         private set
@@ -102,6 +107,9 @@ class MachineViewModel(val deps: ServersDeps, val id: Int) : ViewModel() {
                     return@launch
                 }
             }
+            // tes relais, pour ses routes : une lecture qui tombe garde ceux d'avant
+            if (got.value.mine && got.value.can.address) (api.relays() as? MoiApi.Result.Ok)?.let { relays = it.value.items }
+            if (gen != generation) return@launch
             val acts = api.commands("", machine = id, limit = ACTIVITY)
             if (gen != generation) return@launch
             when (acts) {
@@ -177,7 +185,19 @@ class MachineViewModel(val deps: ServersDeps, val id: Int) : ViewModel() {
         val m = current() ?: return
         if (!m.can.address) return
         val now = m.routes.map { it.route }
-        val next = if (on) (now + route).distinct() else now - route
+        saveRoutes(now, if (on) (now + route).distinct() else now - route)
+    }
+
+    /** Le relais par où passer (ADR 0392), à la place de celui qu'elle avait ; [on] faux : plus aucun. */
+    fun setRelay(relay: Int, on: Boolean) {
+        val m = current() ?: return
+        if (!m.can.address) return
+        val now = m.routes.map { it.route }
+        val others = m.routes.filter { it.kind != ServersForms.ROUTE_RELAY }.map { it.route }
+        saveRoutes(now, ServersForms.routesToSave(m.routes, if (on) others + ServersForms.relayRoute(relay) else others, relayShown = true))
+    }
+
+    private fun saveRoutes(now: List<String>, next: List<String>) {
         if (next.isEmpty()) {
             say(ServersSaid.Res(R.string.sv_form_route_needed))
             return

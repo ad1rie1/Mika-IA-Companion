@@ -246,7 +246,7 @@ fun TerminalScreen(graph: AppGraph, route: Route.ServerTerminal) {
                 nav = BarNav.BACK,
                 subtitle = listOfNotNull(
                     (m?.name ?: t?.name)?.let(ServersWords::clean),
-                    state.ready?.let { r -> r.via?.let { stringResource(R.string.sv_route_via, ServersWords.clean(it.name)) } ?: stringResource(R.string.sv_route_by_server) },
+                    state.ready?.let { r -> r.via?.let { stringResource(R.string.sv_route_via, ServersWords.clean(it.name)) } ?: r.relay?.let { stringResource(R.string.sv_route_by_relay, ServersWords.clean(it.name)) } ?: stringResource(R.string.sv_route_by_server) },
                 ).joinToString(" · "),
                 onTitle = {
                     vm.loadMachines()

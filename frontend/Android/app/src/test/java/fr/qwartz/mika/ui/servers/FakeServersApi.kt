@@ -6,6 +6,7 @@ import fr.qwartz.mika.data.moi.servers.AccordsList
 import fr.qwartz.mika.data.moi.servers.CommandsPage
 import fr.qwartz.mika.data.moi.servers.MachineDetail
 import fr.qwartz.mika.data.moi.servers.MachineRef
+import fr.qwartz.mika.data.moi.servers.RelaysList
 import fr.qwartz.mika.data.moi.servers.ScreenPage
 import fr.qwartz.mika.data.moi.servers.ServersApi
 import fr.qwartz.mika.data.moi.servers.ServersDone
@@ -25,6 +26,7 @@ class FakeServersApi : ServersApi(MoiApi(OkHttpClient(), { null }, {})) {
     var summary = ServersSummary()
     val machines = HashMap<Int, MachineDetail>()
     var settings = ServersSettings()
+    var relays = RelaysList()
     var sessions = SessionsPage()
     val sheets = HashMap<Int, SessionSheet>()
     /** L'écran d'une session, page par page (l'`offset` demandé est le numéro de l'événement). */
@@ -72,6 +74,8 @@ class FakeServersApi : ServersApi(MoiApi(OkHttpClient(), { null }, {})) {
     override suspend fun accords(session: Int) = answer("accords:$session") { AccordsList() }
 
     override suspend fun settings() = answer("settings") { settings }
+
+    override suspend fun relays() = answer("relays") { relays }
 
     override suspend fun createMachine(draft: JsonObject, key: String?) =
         done("create:$key", draft) { ServersDone(machine = MachineRef(id = nextMachine, key = "nas", name = "NAS")) }

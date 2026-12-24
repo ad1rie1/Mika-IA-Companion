@@ -46,6 +46,10 @@ data class MachineDraft(
     val server: Boolean = true,
     val jump: Boolean = false,
     val jumpTo: Int = 0,
+    val relay: Boolean = false,
+    val relayTo: Int = 0,
+    /** Le formulaire offre un relais (ADR 0392) ; faux : celui qu'elle a reste tel quel. */
+    val relayShown: Boolean = false,
     val level: String = ServerLevels.KNOWS,
     /** Les routes qu'elle avait, celles que le formulaire ne montre pas comprises. */
     val had: List<RouteInfo> = emptyList(),
@@ -82,12 +86,31 @@ object ServersForms {
     const val ROUTE_SERVER = "serveur"
     const val ROUTE_JUMP = "rebond"
 
+    const val ROUTE_RELAY = "relais"
+
     fun jumpRoute(machine: Int): String = "$ROUTE_JUMP:$machine"
 
-    /** Le formulaire d'une machine : la sienne, ou une machine neuve (un compte vide, par le serveur, « La connaît »). */
-    fun draftOf(m: MachineDetail?): MachineDraft {
-        if (m == null) return MachineDraft()
+    fun relayRoute(relay: Int): String = "$ROUTE_RELAY:$relay"
+
+    /** Le relais d'une machine (sa première route qui en est un) ; `null` : aucun. */
+    fun relayOf(m: MachineDetail?): RouteInfo? = m?.routes?.firstOrNull { it.kind == ROUTE_RELAY }
+
+    /** Les relais à choisir pour une machine : les tiens, sur la tienne ; aucun si le sien n'y est pas (il reste). */
+    fun relaysFor(m: MachineDetail?, relays: List<Relay>): List<Relay> {
+        if (m != null && !(m.mine && m.can.address)) return emptyList()
+        val on = relayOf(m) ?: return relays
+        return if (relays.any { it.id == on.via?.id }) relays else emptyList()
+    }
+
+    /**
+     * Le formulaire d'une machine : la sienne, ou une machine neuve (un compte vide, par le serveur, « La connaît »).
+     * [relays] : les relais qu'il offre ([relaysFor]).
+     */
+    fun draftOf(m: MachineDetail?, relays: List<Relay> = emptyList()): MachineDraft {
+        val first = relays.firstOrNull()?.id ?: 0
+        if (m == null) return MachineDraft(relayTo = first, relayShown = relays.isNotEmpty())
         val jump = m.routes.firstOrNull { it.kind == ROUTE_JUMP }
+        val relay = relayOf(m)
         return MachineDraft(
             name = m.name,
             key = m.key,
@@ -101,6 +124,9 @@ object ServersForms {
             server = m.routes.any { it.kind == ROUTE_SERVER },
             jump = jump != null,
             jumpTo = jump?.via?.id ?: 0,
+            relay = relay != null,
+            relayTo = relay?.via?.id ?: first,
+            relayShown = relays.isNotEmpty(),
             level = m.level,
             had = m.routes,
         )
@@ -110,17 +136,29 @@ object ServersForms {
     fun jumpsOf(m: MachineDetail?, owned: List<Machine>): List<IdName> =
         (m?.jumps ?: owned.filter { it.mine }.map { IdName(it.id, it.name) }).filter { it.id != (m?.id ?: 0) }
 
-    /**
-     * Les routes à enregistrer : celles de la machine qui restent, dans leur ordre (la première sert d'abord), puis les
-     * neuves. Une route que le formulaire ne montre pas (un relais, ADR 0392) reste : l'enregistrer ne la retire jamais.
-     */
+    /** Les routes du formulaire, à enregistrer ([routesToSave]). */
     fun routesOf(d: MachineDraft): List<String> {
         val chosen = buildList {
             if (d.server) add(ROUTE_SERVER)
             if (d.jump && d.jumpTo > 0) add(jumpRoute(d.jumpTo))
+            if (d.relayShown && d.relay && d.relayTo > 0) add(relayRoute(d.relayTo))
         }
-        val had = d.had.filter { (it.kind != ROUTE_SERVER && it.kind != ROUTE_JUMP) || it.route in chosen }.map { it.route }
-        return had + chosen.filter { it !in had }
+        return routesToSave(d.had, chosen, d.relayShown)
+    }
+
+    /**
+     * Les routes à enregistrer, comme le web (`words.ts::routesToSave`) : celles de la machine qui restent, dans leur
+     * ordre (la première sert d'abord), puis les neuves. Un relais neuf (ADR 0392) passe devant le serveur : débranché, il
+     * lui cède la place, l'inverse n'arrive jamais. Une route que l'écran ne montre pas reste, l'enregistrer ne la retire
+     * jamais : un relais quand [relayShown] est faux, tout autre relais que le premier.
+     */
+    fun routesToSave(had: List<RouteInfo>, chosen: List<String>, relayShown: Boolean): List<String> {
+        val shown = if (relayShown) had.firstOrNull { it.kind == ROUTE_RELAY }?.route else null
+        val kept = had.filter { r -> !(r.kind == ROUTE_SERVER || r.kind == ROUTE_JUMP || r.route == shown) || r.route in chosen }.map { it.route }
+        val (relays, others) = chosen.filter { it !in kept }.partition { it.startsWith("$ROUTE_RELAY:") }
+        val out = kept + others
+        val server = out.indexOf(ROUTE_SERVER).takeIf { it >= 0 } ?: out.size
+        return out.take(server) + relays + out.drop(server)
     }
 
     /** Le port tapé ; vide : 22 ; `null` : pas un port. */
