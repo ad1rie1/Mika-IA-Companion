@@ -55,7 +55,8 @@ numéro sur quatre octets (grand-boutiste), puis 32 Kio au plus. Les numéros so
 | ← serveur | `stop {id}` | arrêter la mesure |
 
 `why` d'une connexion : `refused` (trop de connexions), `unknown_host`, `closed_port`, `timeout`, `unreachable`.
-`method` d'un hôte : `icmp`, `arp`, `tcp:<port>`.
+`method` d'un hôte : `icmp`, `arp`, `tcp:<port>`. `arp` : muet, il vient seulement de donner son adresse matérielle
+(`ms` vaut 0). Une adresse que le système connaissait d'avance ne prouve rien : le relais attend qu'il la redemande.
 
 | Code | Le serveur ferme parce que | Le programme |
 |---|---|---|

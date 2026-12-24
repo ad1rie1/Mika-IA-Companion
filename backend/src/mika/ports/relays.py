@@ -115,9 +115,9 @@ class OpenPort:
 @dataclass(frozen=True, slots=True)
 class Seen:
     """Un hôte mesuré : ce qu'on avait demandé (``host`` : un ping), son adresse, le nom que son réseau lui donne, son
-    adresse matérielle (le même réseau seulement), son temps de réponse moyen, combien de pings partis et revenus,
-    comment il a répondu (``icmp``, ``arp``, ``tcp:<port>``), ses ports ouverts (un scan) ; ``why`` : pourquoi rien
-    (``unknown_host``)."""
+    adresse matérielle (le même réseau seulement), son temps de réponse moyen (0 : pas mesuré), combien de pings partis
+    et revenus, comment il a répondu (``icmp``, ``arp``, ``tcp:<port>``), ses ports ouverts (un scan) ; ``why`` :
+    pourquoi rien (``unknown_host``)."""
 
     address: str
     host: str = ""

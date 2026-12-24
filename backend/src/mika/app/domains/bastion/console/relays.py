@@ -50,6 +50,7 @@ from mika.plugins.bastion.inspect_relays import (
     state_said,
     targets_said,
     through,
+    time_said,
 )
 from mika.plugins.bastion.measures import answered
 from mika.ports.bastion import HER
@@ -385,7 +386,7 @@ def _measure_tiles(r: Read, m: Measure, x: Relay, known: Mapping[str, Any]) -> l
 def _host(r: Read, h: Seen, m: Measure, known: Mapping[str, Any]) -> dict[str, Any]:
     mach = _machine_at(h, known)
     if m.kind == SCAN or h.received:
-        reply = ms_said(h.ms) + (f" · {h.received} sur {h.sent}" if h.sent and m.kind != SCAN else "")
+        reply = time_said(h) + (f" · {h.received} sur {h.sent}" if h.sent and m.kind != SCAN else "")
     else:
         reply = "nom introuvable" if h.why == "unknown_host" else "ne répond pas"
     return {"address": h.address or h.host, "name": h.name or (h.host if h.host != h.address and h.address else ""),

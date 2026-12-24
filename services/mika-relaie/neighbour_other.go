@@ -4,4 +4,4 @@ package main
 
 import "net/netip"
 
-func neighbour(netip.Addr) string { return "" }
+func neighbour(netip.Addr) (string, presence) { return "", unproven }

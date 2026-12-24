@@ -23,6 +23,18 @@ const (
 	bannerMax    = 200
 	hostsAtOnce  = 96
 	knocksAtOnce = 384
+	// le noyau attend cinq secondes avant de redemander une adresse matérielle déjà connue, puis la demande trois fois
+	neighbourWait = 10 * time.Second
+	neighbourPace = 250 * time.Millisecond
+)
+
+// presence : ce que prouve l'adresse matérielle d'une machine, du moins sûr au plus sûr.
+type presence int
+
+const (
+	unproven presence = iota // inconnue, ou apprise plus tôt : la machine a pu partir depuis
+	asking                   // connue, et le système la redemande en ce moment
+	proven                   // la machine vient de la donner
 )
 
 // knocks : les ports où frapper pour savoir si une machine qui ne répond pas au ping est là ; un refus suffit.
@@ -262,6 +274,18 @@ func expand(ctx context.Context, targets []string) []netip.Addr {
 	return out
 }
 
+// settled attend que le système ait fini de redemander l'adresse matérielle d'une machine : celle qu'il connaissait déjà
+// ne prouve rien tant qu'elle n'est pas redonnée.
+func settled(ctx context.Context, look func() (string, presence)) (string, presence) {
+	end := time.Now().Add(neighbourWait)
+	for {
+		mac, is := look()
+		if is != asking || time.Now().After(end) || !pause(ctx, neighbourPace) {
+			return mac, is
+		}
+	}
+}
+
 // scan cherche les machines présentes, puis leurs ports ouverts. Rend le nombre d'adresses essayées.
 func (p *prober) scan(ctx context.Context, targets []string, ports []int, emit func(hostResult)) int {
 	ips := expand(ctx, targets)
@@ -269,8 +293,11 @@ func (p *prober) scan(ctx context.Context, targets []string, ports []int, emit f
 	ports = ports[:min(len(ports), portsMax)]
 	each(ctx, ips, func(ip netip.Addr) {
 		took, method, ok := p.alive(ctx, ip, 2)
-		mac := neighbour(ip)
-		if !ok && mac != "" { // muette, mais elle a donné son adresse matérielle : elle est là
+		mac, is := neighbour(ip)
+		if !ok && is == asking {
+			mac, is = settled(ctx, func() (string, presence) { return neighbour(ip) })
+		}
+		if !ok && is == proven { // muette, mais elle vient de donner son adresse matérielle : elle est là
 			method, ok = "arp", true
 		}
 		single := len(ips) == 1 // une machine nommée exprès : ses ports se regardent même si elle se tait

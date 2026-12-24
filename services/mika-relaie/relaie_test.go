@@ -200,6 +200,27 @@ func TestPingAndScanAnswerFromHere(t *testing.T) {
 	_ = connect(t.Context(), target, "mkr_x", true, func() {})
 }
 
+// Une adresse connue d'avance se rejuge une fois que le système l'a redemandée, et une demande arrêtée n'attend plus.
+func TestAKnownAddressIsJudgedOnceAskedAgain(t *testing.T) {
+	for _, end := range []presence{proven, unproven} {
+		looks := 0
+		_, is := settled(t.Context(), func() (string, presence) {
+			if looks++; looks < 3 {
+				return "02:00:00:00:00:44", asking
+			}
+			return "02:00:00:00:00:44", end
+		})
+		if is != end || looks != 3 {
+			t.Errorf("%d au bout de %d regards, on attendait %d", is, looks, end)
+		}
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	if _, is := settled(ctx, func() (string, presence) { return "", asking }); is == proven {
+		t.Error("arrêtée, elle ne prouve rien")
+	}
+}
+
 func TestEndpointKeepsTheKeyOffPlainHTTP(t *testing.T) {
 	for in, want := range map[string]string{
 		"mika.exemple.fr":           "wss://mika.exemple.fr/api/relais",

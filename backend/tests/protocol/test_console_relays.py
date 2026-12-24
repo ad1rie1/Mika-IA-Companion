@@ -145,6 +145,17 @@ def test_what_a_device_says_of_itself_is_only_text(relais):
     assert "le relais s'est débranché" in page(c["client"], fiche("mesure", c["cut"].id))
 
 
+def test_a_mute_device_shows_no_time(relais):
+    """Un appareil muet n'a rien à chronométrer : « 0,0 ms » le ferait passer pour le plus rapide du réseau."""
+    c = relais
+    scan = c["store"].open_measure(MeasureDraft(c["parents"].id, SCAN, c["me"], ("192.168.7.0/24",), ports=(22,)))
+    c["store"].close_measure(scan.id, tried=254, seen=[
+        Seen("192.168.7.51", mac="02:00:00:00:00:51", method="arp"),
+        Seen("192.168.7.52", method="tcp:8080", ports=(OpenPort(8080),)), Seen("192.168.7.53", ms=0.4, method="icmp")])
+    text = page(c["client"], fiche("mesure", scan.id))
+    assert "vu, muet" in text and "répond" in text and "0,4 ms" in text and "0,0 ms" not in text
+
+
 def test_the_same_address_on_another_network_is_not_her_machine(relais):
     c = relais
     store = c["store"]

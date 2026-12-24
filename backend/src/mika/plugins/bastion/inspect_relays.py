@@ -75,6 +75,7 @@ from mika.ports.relays import (
     MeasureDraft,
     Relay,
     RelayChange,
+    Seen,
     ping_targets,
     ports_text,
     relays_of,
@@ -145,6 +146,12 @@ def ports_asked(m: Measure) -> str:
 def ms_said(ms: float) -> str:
     """Un temps de réponse : « 0,9 ms », « 38 ms »."""
     return (f"{ms:.1f}" if ms < 10 else f"{ms:.0f}").replace(".", ",") + " ms"
+
+
+def time_said(h: Seen) -> str:
+    """Le temps de réponse d'un hôte qui est là ; sans temps mesuré, comment on le sait : « vu, muet » (il n'a donné que
+    son adresse matérielle), « répond » (à un seul de ses ports)."""
+    return ms_said(h.ms) if h.ms else "vu, muet" if h.method == "arp" else "répond"
 
 
 def outcome_said(m: Measure) -> tuple[str, str]:
@@ -264,7 +271,7 @@ def _measure_hosts(s: BastionState, frame: Frame, ctx: InspectContext) -> list[B
         return [Note("Cette mesure n'est plus là (partie avec sa garde, ou avec son relais).", tone="warn")]
     rows = tuple(Row((Text(h.address or h.host, kind="mono"), Text(h.name or (h.host if h.host != h.address else "") or "—"),
                       Text(h.mac or "—", kind="mono"),
-                      ms_said(h.ms) if m.kind == SCAN or h.received else "ne répond pas",
+                      time_said(h) if m.kind == SCAN or h.received else "ne répond pas",
                       Text(", ".join(f"{p.port} {service(p.port)}".strip() for p in h.ports) or "—"))) for h in m.seen)
     return [Table((Column("adresse", role="title"), Column("nom"), Column("carte réseau"), Column("réponse"),
                    Column("ports ouverts")), rows, title=f"Ce qui a répondu ({answered(m)})",
@@ -408,4 +415,4 @@ def means(level: str, owner: str) -> str:
 
 __all__ = ["MEASURES_PAGE", "MEASURES_READ", "MEASURE_KIND", "NOT_PLUGGED", "RELAY_KIND", "RELAY_LEVELS", "STOPPED_SAID",
            "asked_said", "means", "measure_at", "ms_said", "outcome_said", "plugged_since", "ports_asked", "relay_at",
-           "state_said", "targets_said", "through"]
+           "state_said", "targets_said", "through", "time_said"]
