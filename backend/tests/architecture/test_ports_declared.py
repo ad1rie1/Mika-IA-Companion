@@ -102,6 +102,7 @@ IMPLEMENTATIONS: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {
     ("ports/bastion.py", "BastionHands"): (("app/domains/bastion/hands.py", "Hands"),),
     ("ports/bastion.py", "OpenSessions"): (("app/domains/bastion/sessions.py", "MemorySessions"),),
     ("ports/bastion.py", "BastionTerminals"): (("app/domains/bastion/api/terminal.py", "Terminals"),),
+    ("ports/exchanges.py", "ExchangesPort"): (("app/domains/bastion/exchanges.py", "Exchanges"),),
     ("ports/relays.py", "RelayRows"): (("adapters/bastion/relays.py", "RelayPart"),),
     ("ports/relays.py", "RelaysPort"): (("app/domains/bastion/relays.py", "Relays"),),
     ("ports/ssh.py", "Route"): (("adapters/ssh/routes.py", "ServerRoute"), ("adapters/ssh/routes.py", "JumpRoute"),

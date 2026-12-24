@@ -46,6 +46,7 @@ from mika.app.me.common import millis
 from mika.contracts import runtime as rt
 from mika.contracts.bastion import (
     CAPABILITIES,
+    EXCHANGE,
     GRANT_CHOICE,
     LOCAL_MODES,
     MEASURE,
@@ -78,7 +79,8 @@ PAGE_MAX = 200
 SCREEN_EVENTS_MAX, SCREEN_CHARS_MAX = 5000, 1_000_000
 #: ce que dit un accord, au plus (caractères)
 ACCORD_TEXT_MAX = 4000
-CAPABILITY_WORDS = {RUN: "Agir sur un serveur", SENSITIVE: "Commande sensible", MEASURE: "Mesure par un relais"}
+CAPABILITY_WORDS = {RUN: "Agir sur un serveur", SENSITIVE: "Commande sensible", MEASURE: "Mesure par un relais",
+                    EXCHANGE: "Échange par un relais"}
 
 
 def names_of(store: Any, ids: Iterable[int]) -> dict[int, str]:

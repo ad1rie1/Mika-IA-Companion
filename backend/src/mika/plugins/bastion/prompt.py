@@ -41,10 +41,12 @@ from mika.kernel.prompt import SectionBody
 from mika.kernel.state import FrozenDict
 from mika.plugins.bastion import BASTION, BastionState, Request
 from mika.plugins.bastion.cards import NAME_SHOWN, name_of
+from mika.plugins.bastion.exchange_words import mask_of
 from mika.plugins.bastion.measures import measure_words
 from mika.plugins.bastion.presence import presence
 from mika.plugins.bastion.tools import FLOOR, failed_words, masker_of, outcome_lines
 from mika.ports.bastion import USER_MAX
+from mika.ports.exchanges import HTTP, TALK
 from mika.ports.preprocess import cite, inert
 from mika.ports.relays import PING, SCAN
 from mika.vocab.episodes import CONVERSATIONAL, Kind, lent_point
@@ -91,7 +93,7 @@ async def _outcomes(s: BastionState, frame: Frame, ports: Mapping[str, Any]) -> 
     texts: dict[int, str] = {}
     for r in reqs:
         if r.relay:
-            names[r.proposal], texts[r.proposal] = measure_words(store, r, SHOWN_CHARS)
+            names[r.proposal], texts[r.proposal] = measure_words(store, r, SHOWN_CHARS, mask_of(ports, r.person))
             continue
         machine = store.machine(r.machine)
         names[r.proposal] = inert(machine.name, NAME_SHOWN) if machine is not None else "—"
@@ -117,6 +119,10 @@ def what_words(op: str, machine: str) -> str:
         return phrase("bastion.relays.section.ping", relay=machine)
     if op == SCAN:
         return phrase("bastion.relays.section.scan", relay=machine)
+    if op == HTTP:
+        return phrase("bastion.relays.section.http", relay=machine)
+    if op == TALK:
+        return phrase("bastion.relays.section.talk", relay=machine)
     return phrase("bastion.section.what_run", machine=machine)
 
 

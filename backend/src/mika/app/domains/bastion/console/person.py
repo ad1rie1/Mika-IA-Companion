@@ -23,7 +23,7 @@ from mika.app.handmade import Look
 from mika.app.handmade.person.common import Who
 from mika.app.handmade.rights import one_page
 from mika.contracts import runtime as rt
-from mika.contracts.bastion import MEASURE, OP_PROCEDURE, OP_READ, OP_WRITE, PROPOSE, decider_key
+from mika.contracts.bastion import BY_RELAY, OP_PROCEDURE, OP_READ, OP_WRITE, PROPOSE, decider_key
 from mika.inspector.pages.subjects import subject_url
 from mika.inspector.ui import UI, env
 from mika.plugins.bastion.inspect import PERIOD_US, READ_MAX, WHOSE, store_of
@@ -86,7 +86,7 @@ def serveurs(ui: UI, key: str, blocks: Sequence[Any], query: Mapping[str, str],
                 decider = decider_key(args) or q.owner
                 label = "attend " + ("ton accord" if decider == r.me else "son accord" if decider == person
                                      else f"l'accord de {r.short(decider)}")
-            what = (what_said(args) if q.capability == MEASURE else f"proposer « {args.get('name') or 'une procédure'} »" if q.capability == PROPOSE
+            what = (what_said(args) if q.capability in BY_RELAY else f"proposer « {args.get('name') or 'une procédure'} »" if q.capability == PROPOSE
                     else f"{OP_SAID[q.op]} {args.get('path') or ''}".strip() if q.op in (OP_READ, OP_WRITE)
                     else str(args.get("command") or OP_SAID.get(q.op, q.op)))
             facts = []
@@ -96,7 +96,7 @@ def serveurs(ui: UI, key: str, blocks: Sequence[Any], query: Mapping[str, str],
                 facts.append(("session", f"n° {q.session}"))
             if q.exit_status is not None:
                 facts.append(("code", str(q.exit_status)))
-            done.append({"at": q.at, "what": what, "code": q.capability not in (PROPOSE, MEASURE) and q.op not in (OP_READ, OP_WRITE),
+            done.append({"at": q.at, "what": what, "code": q.capability not in (PROPOSE, *BY_RELAY) and q.op not in (OP_READ, OP_WRITE),
                          "machine": r.machine(m) if m is not None else None, "tag": (label, tone),
                          "when": r.stamp(q.at), "facts": facts, "pending": q.status == rt.WAITING,
                          "href": r.approval_href(q.proposal) if q.status == rt.WAITING else "",

@@ -34,10 +34,10 @@ from mika.contracts import bastion as bastion_c
 from mika.contracts import identity as identity_c
 from mika.contracts import runtime as rt
 from mika.contracts.bastion import (
+    BY_RELAY,
     CAPABILITIES,
     CARDS,
     GRANT_CHOICE,
-    MEASURE,
     OP_PROCEDURE,
     OP_READ,
     OP_RUN,
@@ -507,7 +507,7 @@ async def _done(ev: Any, ports: Mapping[str, Any]) -> list[Any] | None:
     req = s.requests.get(ev.data.proposal)
     if req is None or req.capability not in CARDS:
         return None
-    if req.capability == MEASURE:  # un ping, un scan (ADR 0392) : ce qui a répondu est dans la base, pas ici
+    if req.capability in BY_RELAY:  # ce qui a répondu est dans la base, pas ici (ADR 0392, 0395)
         code, _, _ = str(ev.data.result or "").partition(" ")
         summary = measure_summary(store, req, bastion_c.result_of(ev.data.result or "").get("mesure", 0),
                                   bool(ev.data.ok), "" if ev.data.ok else code)

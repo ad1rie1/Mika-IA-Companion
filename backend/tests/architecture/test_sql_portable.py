@@ -34,6 +34,7 @@ EXEMPT = {
 ALLOWED = {
     ("adapters/forge/bases.py", "INSERT OR IGNORE"): "la traduction, vers SQLite seulement, d'un INSERT IGNORE "
                                                      "qu'une app a écrit pour MariaDB (portable, ADR 0105)",
+    ("plugins/bastion/exchange_words.py", "pragma"): "un en-tête d'une réponse HTTP, pas du SQL",
 }
 
 #: tout ``src`` (les révisions générées d'Alembic à part), sauf ``EXEMPT``

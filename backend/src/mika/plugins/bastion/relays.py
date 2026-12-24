@@ -1,5 +1,6 @@
 """Pinger et scanner par un relais (ADR 0392) : deux outils de la famille ``bastion``, et leur capacité
-(``bastion.measure``).
+(``bastion.measure``) ; et ce qu'ils partagent avec les échanges (``exchanges.py``, ADR 0395) : trouver le relais
+(``usable_relay``), proposer (``propose_through``), rendre ce qui est revenu (``came_back``).
 
 - **À qui** : un relais ne sert qu'à son propriétaire, reconnu, en tête-à-tête (``rights.relay_here``), à son niveau à
   elle : « La connaît » (elle sait qu'il existe), « Sur ton accord » (une carte par mesure), « Seule ». Une mesure
@@ -14,13 +15,13 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 from mika.contracts import runtime as rt
-from mika.contracts.bastion import MEASURE, PINNED, PROVENANCE
+from mika.contracts.bastion import EXCHANGE, MEASURE, PINNED, PROVENANCE
 from mika.kernel.events import Content
 from mika.kernel.faculty import REMOTE, ToolResult
 from mika.kernel.language import quoted
@@ -28,7 +29,15 @@ from mika.kernel.operate import Preview
 from mika.kernel.text import fold
 from mika.plugins.bastion import BASTION, BUNDLE, OWNER, Request, params_of
 from mika.plugins.bastion.cards import NAME_SHOWN, agent_lines, asker_words, granted_by, ports_of, request_of
-from mika.plugins.bastion.measures import measure_lines, ports_said, relay_name, what_said, why_words
+from mika.plugins.bastion.exchange_words import exchange_lines, mask_of
+from mika.plugins.bastion.measures import (
+    failed_words,
+    measure_lines,
+    ports_said,
+    relay_name,
+    what_said,
+    why_words,
+)
 from mika.plugins.bastion.rights import offered, relay_here, relay_now
 from mika.plugins.bastion.tools import (
     ACT_CALLS,
@@ -55,7 +64,7 @@ from mika.ports.bastion import (
     BastionError,
     agent_origin,
 )
-from mika.ports.preprocess import inert
+from mika.ports.preprocess import cite, inert
 from mika.ports.relays import (
     MEASURE_S,
     PING,
@@ -109,14 +118,28 @@ def preview_measure(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Previe
     if args.get("op") == SCAN:
         lines.append(phrase("bastion.relays.cards.ports", ports=ports_said(dict(args))))
     lines += agent_lines(args)
-    blocked = ""
+    return Preview("\n".join(lines), rt.call_digest(args, PINNED[MEASURE]), blocked_through(relay, args, frame))
+
+
+def blocked_through(relay: Relay | None, args: Mapping[str, Any], frame: Any) -> str:
+    """Ce qui empêcherait la demande de partir par ce relais, en mots ; vide : rien."""
     if relay is None:
-        blocked = phrase("bastion.relays.gone")
-    elif LEVEL_RANK.get(relay.level, 0) < LEVEL_RANK[ASK]:
-        blocked = phrase("bastion.relays.not_allowed")
-    elif rt.arg_int(args, rt.EXPIRES) and frame is not None and frame.now > rt.arg_int(args, rt.EXPIRES):
-        blocked = phrase("bastion.refused.expiree")
-    return Preview("\n".join(lines), rt.call_digest(args, PINNED[MEASURE]), blocked)
+        return phrase("bastion.relays.gone")
+    if LEVEL_RANK.get(relay.level, 0) < LEVEL_RANK[ASK]:
+        return phrase("bastion.relays.not_allowed")
+    if rt.arg_int(args, rt.EXPIRES) and frame is not None and frame.now > rt.arg_int(args, rt.EXPIRES):
+        return phrase("bastion.refused.expiree")
+    return ""
+
+
+def granted_through(args: Mapping[str, Any], relay: Relay, frame: Any) -> tuple[str, str] | None:
+    """(Ce qui l'accorde, qui) au moment de partir ; ``None`` : son niveau sur ce relais ne le permet plus."""
+    state = frame.state(OWNER)
+    how, by = granted_by(state, frame, args, request_of(state, args))
+    level = relay_now(rights_of(frame.env), relay, str(args.get("person") or ""), frame,
+                      close=closeness_of(frame.env, frame))
+    allowed = LEVEL_RANK.get(level, 0) >= LEVEL_RANK[ASK] if how else level == ALONE
+    return (how, by) if allowed else None
 
 
 @BASTION.capability("measure", description=phrase("bastion.relays.cards.capability"), preview=preview_measure,
@@ -131,13 +154,11 @@ async def measure(args: Mapping[str, Any], context: str, ports: Mapping[str, Any
     relay = relay_of_args(store, args)
     if relay is None:
         return False, GONE
-    how, by = granted_by(frame.state(OWNER), frame, args, request_of(frame.state(OWNER), args))
-    level = relay_now(rights_of(frame.env), relay, str(args.get("person") or ""), frame,
-                      close=closeness_of(frame.env, frame))
-    if not (LEVEL_RANK.get(level, 0) >= LEVEL_RANK[ASK] if how else level == ALONE):
+    grant = granted_through(args, relay, frame)
+    if grant is None:
         return False, NOT_ALLOWED
     try:
-        done = await relays.measure(draft_of(args, by=by, grant=how))
+        done = await relays.measure(draft_of(args, by=grant[1], grant=grant[0]))
     except BastionError:  # le relais vient de partir
         return False, GONE
     if done.refused and not done.seen:
@@ -168,44 +189,28 @@ def _find_relay(desk: Desk, wanted: str) -> tuple[Relay, str] | ToolResult:
         f"{quoted(inert(r.name, NAME_SHOWN))} ({r.key})" for r, _ in found[:8])))
 
 
-async def _propose_measure(desk: Desk, wanted: str, op: str, hosts: list[str], *, ports: str = "",
-                           count: int = PINGS) -> ToolResult:
-    """Juger la mesure, la proposer (une carte s'il le faut), et attendre ce qu'elle donne quand elle le peut."""
+async def propose_through(desk: Desk, relay: Relay, capability: str, call: Mapping[str, Any], *, approval: bool,
+                          title: Callable[[str], str], preview: Callable[..., Preview]) -> ToolResult:
+    """Proposer ce qui passe par ce relais (``call`` : ce qui est propre à sa capacité), sur une carte s'il le faut, et
+    attendre ce qu'il donne quand elle le peut. ``title`` : le titre de la carte, d'après qui la demande."""
     ctx, frame = desk.ctx, desk.frame
-    got = _find_relay(desk, wanted)
-    if isinstance(got, ToolResult):
-        return got
-    relay, level = got
     name = inert(relay.name, NAME_SHOWN)
-    if level not in (ASK, ALONE):
-        return refused(phrase("bastion.relays.knows_only", relay=name))
-    if not since_of(desk)(relay.id):
-        return refused(phrase("bastion.relays.failed", relay=name, why=why_words(RELAY_AWAY)))
-    try:
-        # rien de nommé : les réseaux où le relais se trouve
-        targets = ping_targets(hosts) if op == PING else scan_targets(hosts or list(relay.networks))
-        listed = scan_ports(ports) if op == SCAN else ()
-    except BastionError as exc:
-        return refused(phrase("bastion.tools.blocked", why=inert(str(exc), 200)))
-    approval = level != ALONE
     ep = frame.episode
     pro = ep is not None and ep.attrs.get("mode") == PRO_MODE
     agent = lent_point(ep.id if ep is not None else None)  # un agent à qui l'outil est prêté (ADR 0394)
     payload: dict[str, Any] = {
-        "relay": relay.id, "owner": relay.owner, "person": desk.person, "target": desk.target, "op": op,
-        "hosts": list(targets), "ports": list(listed), "count": int(count) if op == PING else 0,
-        "origin": agent_origin(agent) if agent else PRO if pro else CHAT, "request": f"{ctx.episode_id}:{ctx.call_key or ctx.call_id}"}
+        **call, "relay": relay.id, "owner": relay.owner, "person": desk.person, "target": desk.target,
+        "origin": agent_origin(agent) if agent else PRO if pro else CHAT,
+        "request": f"{ctx.episode_id}:{ctx.call_key or ctx.call_id}"}
     if approval:
         payload |= {"approval": "conversation", rt.DECIDER: desk.target, rt.EXPIRES: frame.now + params_of(frame).ask_us}
-    shown = preview_measure(payload, ctx.ports)
+    shown = preview(payload, ctx.ports)
     if shown.blocked:
         return refused(phrase("bastion.tools.blocked", why=inert(shown.blocked, 200)))
     payload["_apercu"] = shown.digest
-    title = phrase("bastion.relays.cards.title_ping", relay=name, who=asker_words(agent)) if op == PING \
-        else phrase("bastion.relays.cards.title_scan", relay=name, who=asker_words(agent))
     commit = await ctx.propose(rt.EFFECT_PROPOSED.draft(
-        capability=MEASURE, owner=OWNER, args_json=json.dumps(payload, ensure_ascii=False, sort_keys=True),
-        summary=Content.of(title[:400], level=int(Sensitivity.PERSONAL)),
+        capability=capability, owner=OWNER, args_json=json.dumps(payload, ensure_ascii=False, sort_keys=True),
+        summary=Content.of(title(asker_words(agent))[:400], level=int(Sensitivity.PERSONAL)),
         approval=approval, context=f"bastion-relais:{relay.id}", about=(desk.target,)))
     proposal = commit.seqs[-1]
     if not approval:
@@ -223,8 +228,44 @@ async def _propose_measure(desk: Desk, wanted: str, op: str, hosts: list[str], *
                       proof=True)
 
 
+def usable_relay(desk: Desk, wanted: str) -> tuple[Relay, str] | ToolResult:
+    """Le relais qu'elle nomme, s'il est branché et que son niveau lui permet de s'en servir."""
+    got = _find_relay(desk, wanted)
+    if isinstance(got, ToolResult):
+        return got
+    relay, level = got
+    name = inert(relay.name, NAME_SHOWN)
+    if level not in (ASK, ALONE):
+        return refused(phrase("bastion.relays.knows_only", relay=name))
+    if not since_of(desk)(relay.id):
+        return refused(phrase("bastion.relays.failed", relay=name, why=why_words(RELAY_AWAY)))
+    return relay, level
+
+
+async def _propose_measure(desk: Desk, wanted: str, op: str, hosts: list[str], *, ports: str = "",
+                           count: int = PINGS) -> ToolResult:
+    """Juger la mesure, puis la proposer."""
+    got = usable_relay(desk, wanted)
+    if isinstance(got, ToolResult):
+        return got
+    relay, level = got
+    try:
+        # rien de nommé : les réseaux où le relais se trouve
+        targets = ping_targets(hosts) if op == PING else scan_targets(hosts or list(relay.networks))
+        listed = scan_ports(ports) if op == SCAN else ()
+    except BastionError as exc:
+        return refused(phrase("bastion.tools.blocked", why=inert(str(exc), 200)))
+    name = inert(relay.name, NAME_SHOWN)
+    return await propose_through(
+        desk, relay, MEASURE, {"op": op, "hosts": list(targets), "ports": list(listed),
+                               "count": int(count) if op == PING else 0},
+        approval=level != ALONE, preview=preview_measure,
+        title=lambda who: phrase("bastion.relays.cards.title_ping", relay=name, who=who) if op == PING
+        else phrase("bastion.relays.cards.title_scan", relay=name, who=who))
+
+
 def came_back(desk: Desk, req: Request | None, relay: Relay) -> ToolResult:
-    """Ce qu'est devenue une mesure attendue dans la boucle : ce qu'elle a trouvé, ou pourquoi rien."""
+    """Ce qu'est devenu ce qui est passé par un relais, attendu dans la boucle : ce qui est revenu, ou pourquoi rien."""
     name = inert(relay.name, NAME_SHOWN)
     if req is None or req.status not in rt.FINAL:
         ep = desk.frame.episode
@@ -233,15 +274,20 @@ def came_back(desk: Desk, req: Request | None, relay: Relay) -> ToolResult:
         return ToolResult(content=said, proof=True)
     told = (f"{PROVENANCE}{req.proposal}",)
     found = desk.store.measure(req.measure) if req.measure else None
+    limit = params_of(desk.frame).shown_chars
     if req.status == rt.ANSWERED and found is not None:
-        lines = [phrase("bastion.relays.done", relay=name), *measure_lines(found, params_of(desk.frame).shown_chars)]
-        return ToolResult(content="\n".join(lines), proof=True, floor=FLOOR, provenance=told)
+        if req.capability == EXCHANGE:
+            lines = exchange_lines(found, limit, mask_of(desk.ctx.ports, desk.person))
+            content = phrase("bastion.relays.exchange.done", relay=name) + "\n" + cite("\n".join(lines), limit * 2)
+        else:
+            content = "\n".join([phrase("bastion.relays.done", relay=name), *measure_lines(found, limit)])
+        return ToolResult(content=content, proof=True, floor=FLOOR, provenance=told)
     if req.status == rt.EXPIRED:
         why = phrase("bastion.relays.expired", relay=name)
     elif req.status == rt.REFUSED:
         why = phrase("bastion.relays.refused", relay=name)
     else:
-        why = phrase("bastion.relays.failed", relay=name, why=why_words(req.why))
+        why = failed_words(name, req, found)
     return ToolResult(ok=False, content=why, provenance=told)
 
 
@@ -278,4 +324,5 @@ async def relay_scan(args: ScanArgs, ctx: Any) -> Any:
     return await _propose_measure(desk, args.relay, SCAN, args.targets, ports=args.ports)
 
 
-__all__ = ["came_back", "draft_of", "measure", "preview_measure", "relay_ping", "relay_scan"]
+__all__ = ["blocked_through", "came_back", "draft_of", "granted_through", "measure", "preview_measure",
+           "propose_through", "relay_of_args", "relay_ping", "relay_scan", "usable_relay"]

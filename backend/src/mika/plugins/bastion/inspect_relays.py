@@ -1,5 +1,5 @@
 """Ce que la console montre des relais (ADR 0392) : l'onglet « Relais » d'Outils › Serveurs, la fiche d'un relais et
-celle d'une mesure (un ping, un scan), et ce qu'un opérateur y fait. Leurs formes dessinées, la déclaration d'un relais
+celle d'une mesure (un ping, un scan, un échange), et ce qu'un opérateur y fait. Leurs formes dessinées, la déclaration d'un relais
 et son zip sont dans la console du domaine (``app/domains/bastion/console/relays.py``) ; ces vues en sont les données,
 telles que la console en MCP les sert aussi.
 
@@ -53,17 +53,25 @@ from mika.plugins.bastion.measures import answered
 from mika.ports.bastion import (
     ALONE,
     ASK,
+    CERTIFICATE,
     CUT,
     FAILED,
     INVISIBLE,
     KNOWS,
     NAME_MAX,
+    NEEDS_CARD,
+    NO_TLS,
+    NOT_HTTP,
+    OUTSIDE,
     PURPOSE_MAX,
+    REFERENCE_REFUSED,
     RELAY_AWAY,
     RELAY_BUSY,
     TOO_LONG,
+    UNREACHABLE,
     BastionError,
 )
+from mika.ports.exchanges import EXCHANGES, HTTP, Said, fingerprint_said
 from mika.ports.relays import (
     KIND_WORDS,
     PING,
@@ -93,6 +101,10 @@ NOT_PLUGGED = "Ce relais n'est pas branché : relance le programme sur sa machin
 STOPPED_SAID = {
     RELAY_AWAY: "le relais s'est débranché", RELAY_BUSY: "le relais fait déjà d'autres mesures",
     TOO_LONG: "arrêtée par le délai", CUT: "le serveur s'est arrêté", FAILED: "tombée en panne",
+    # un échange (ADR 0395)
+    UNREACHABLE: "l'appareil ne se joint pas", CERTIFICATE: "certificat non reconnu", NO_TLS: "pas de connexion chiffrée",
+    NOT_HTTP: "ne parle pas HTTP", OUTSIDE: "hors de ce réseau", NEEDS_CARD: "il fallait une carte",
+    REFERENCE_REFUSED: "une entrée du coffre refusée",
 }
 #: ce qu'on lit au plus des mesures d'un relais (``adapters/bastion/relays.py::MEASURES_MAX``), et une page
 MEASURES_READ, MEASURES_PAGE = 200, 10
@@ -134,7 +146,12 @@ def targets_said(m: Measure, shown: int = 3) -> str:
 
 
 def asked_said(m: Measure) -> str:
-    """« ping de nas.lan », « scan de 192.168.7.0/24 »."""
+    """« ping de nas.lan », « scan de 192.168.7.0/24 », « requête GET à http://… », « dialogue telnet avec switch.lan:23 »."""
+    if m.kind in EXCHANGES:
+        if m.asked is None:
+            return KIND_WORDS[m.kind].lower()
+        return f"requête {m.asked.method} à {targets_said(m)}" if m.kind == HTTP \
+            else f"dialogue {m.asked.protocol} avec {targets_said(m)}"
     return f"{KIND_WORDS.get(m.kind, m.kind).lower()} de {targets_said(m)}"
 
 
@@ -159,6 +176,13 @@ def outcome_said(m: Measure) -> tuple[str, str]:
     cours », ou pourquoi elle s'est arrêtée."""
     if not m.ended:
         return "en cours", "info"
+    if m.kind in EXCHANGES:
+        if m.refused:
+            return STOPPED_SAID.get(m.refused, STOPPED_SAID[FAILED]), "warn"
+        said = m.said or Said()
+        if said.status:
+            return f"réponse {said.status}", "" if said.status < 400 else "warn"
+        return ("a répondu", "") if said.size else ("n'a rien dit", "warn")
     n = answered(m)
     if m.refused and not n:
         return STOPPED_SAID.get(m.refused, STOPPED_SAID[FAILED]), "warn"
@@ -228,7 +252,7 @@ def _relay_search(s: BastionState, frame: Frame, ctx: InspectContext, text: str,
 
 
 @BASTION.inspect("mesures", title="Mesures", subject=RELAY_KIND, order=10,
-                 description="Les pings et les scans faits par ce relais, le plus récent d'abord.")
+                 description="Les pings, les scans et les échanges faits par ce relais, le plus récent d'abord.")
 def _relay_measures(s: BastionState, frame: Frame, ctx: InspectContext) -> list[Block]:
     store = store_of(ctx.ports)
     if (r := relay_at(store, ctx.subject)) is None:
@@ -263,12 +287,14 @@ def _measure_head(s: BastionState, frame: Frame, ctx: InspectContext, key: str) 
 
 
 @BASTION.inspect("hotes", title="Ce qui a répondu", subject=MEASURE_KIND, order=10,
-                 description="Chaque appareil qui a répondu. Son nom et ses bannières viennent de lui : rien ne les "
-                             "garantit.")
+                 description="Chaque appareil qui a répondu ; d'un échange, ce qui a été demandé et rendu. Ce qu'il dit "
+                             "vient de lui : rien ne le garantit.")
 def _measure_hosts(s: BastionState, frame: Frame, ctx: InspectContext) -> list[Block]:
     m = measure_at(store_of(ctx.ports), ctx.subject)
     if m is None:
         return [Note("Cette mesure n'est plus là (partie avec sa garde, ou avec son relais).", tone="warn")]
+    if m.kind in EXCHANGES:
+        return _exchange_blocks(m)
     rows = tuple(Row((Text(h.address or h.host, kind="mono"), Text(h.name or (h.host if h.host != h.address else "") or "—"),
                       Text(h.mac or "—", kind="mono"),
                       time_said(h) if m.kind == SCAN or h.received else "ne répond pas",
@@ -276,6 +302,27 @@ def _measure_hosts(s: BastionState, frame: Frame, ctx: InspectContext) -> list[B
     return [Table((Column("adresse", role="title"), Column("nom"), Column("carte réseau"), Column("réponse"),
                    Column("ports ouverts")), rows, title=f"Ce qui a répondu ({answered(m)})",
                   empty="rien n'a répondu" if m.ended else "la mesure est en cours")]
+
+
+def _exchange_blocks(m: Measure) -> list[Block]:
+    """Un échange : ce qui a été demandé, ce qui a été rendu, tels que la base les garde (masqués)."""
+    ask, said = m.asked, m.said
+    if ask is None or said is None:
+        return [Note("rien n'est revenu" if m.ended else "l'échange est en cours", tone="muted")]
+    rows: list[tuple[str, str]] = [("adresse jointe", said.address or "—")]
+    rows += [(f"en-tête envoyé, {k}", v) for k, v in ask.headers]
+    if ask.user:
+        rows.append(("identifiant", f"{ask.user} ({ask.auth})"))
+    if ask.body:
+        rows.append(("corps envoyé", ask.body))
+    if said.certificate:
+        rows.append(("certificat", fingerprint_said(said.certificate)))
+    rows += [(k, v) for k, v in said.headers]
+    rows += [("envoyé" if t.sent else "reçu", t.text) for t in said.turns]
+    if said.text:
+        rows.append(("réponse", said.text))
+    return [Table((Column("quoi", role="title"), Column("valeur")), tuple(Row((Text(k), Text(v, kind="mono"))) for k, v in rows),
+                  title="L'échange", empty="rien")]
 
 
 # ── ce qu'un opérateur y fait ──
@@ -400,15 +447,16 @@ def _drop(s: BastionState, frame: Frame, args: NoArgs, ctx: ActionContext) -> Do
 #: ce que chaque niveau veut dire d'un relais ; « accord » nomme qui accepte (``means``)
 LEVEL_MEANS = {
     INVISIBLE: "Elle ignore que ce relais existe.",
-    KNOWS: "Elle sait qu'il existe et s'il est branché ; elle n'y mesure rien.",
-    ALONE: "Elle pinge et scanne quand on le lui demande, sans carte.",
+    KNOWS: "Elle sait qu'il existe et s'il est branché ; elle n'y demande rien.",
+    ALONE: "Elle pinge, scanne et lit une page de ce réseau quand on le lui demande, sans carte. Ce qui envoie quelque "
+           "chose, ou part vers Internet, en prend une.",
 }
 
 
 def means(level: str, owner: str) -> str:
     """Un niveau, en une phrase ; ``owner`` : le prénom de celui à qui est le relais (« toi »)."""
     if level == ASK:
-        return "Chaque ping, chaque scan passe par une carte que " + (
+        return "Chaque ping, chaque scan, chaque requête passe par une carte que " + (
             "tu acceptes dans ton chat." if owner == "toi" else f"{owner} accepte dans son chat.")
     return LEVEL_MEANS.get(level, "")
 

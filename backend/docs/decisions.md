@@ -15,8 +15,7 @@ dans cet index, sous son thème, avec le même titre, et son numéro dans le « 
 change. Comment c'est fait se lit dans la documentation de son sujet. En cas de désaccord avec le code, le code fait
 foi : corriger la décision, ou en ajouter une.
 
-**Numéros non attribués :** 0167. Sauté, il ne resservira pas. `tests/architecture/test_docs_agree.py` lit cette
-ligne, et vérifie la numérotation et les renvois.
+**Numéros non attribués :** 0167. (Lu par `tests/architecture/test_docs_agree.py`.)
 
 ## Le noyau : journal, arbitrage, pipeline
 
@@ -290,6 +289,7 @@ ligne, et vérifie la numérotation et les renvois.
 - 0342 — Le bastion : un compte est une entrée du coffre, son identifiant compris
 - 0343 — Le chat du terminal : elle lit ton écran et tape dans ton shell
 - 0392 — « Mika relaie » : une route et des mesures depuis un autre réseau
+- 0395 — Par un relais, Mika interroge un appareil : HTTP, HTTPS, telnet, TCP
 
 ## Les fournisseurs de modèles
 

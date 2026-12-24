@@ -34,7 +34,8 @@ INTERNAL = re.compile(
     r"widget inconnu : .*|key_pattern sans .*|noun sans .*|la base « \{0\} » est déjà déclarée|"
     r"nom de table invalide : .*|chemin JSON invalide : .*|\{0\}\.\{1\} : valeur trop longue .*|"
     r"une route « \{0\} » dit par où elle passe|offre inconnue : .*|un nom de point : .*|point inconnu : .*|"
-    r"\{target, entry, prefix\}|le domaine « .* »|__inchangé__|Mika/2 \(.*\)|acceptée|expirée|ratée")
+    r"\{target, entry, prefix\}|le domaine « .* »|__inchangé__|Mika/2 \(.*\)|acceptée|expirée|ratée|"
+    r"⟦masqué⟧")
 
 
 @pytest.fixture(scope="module", autouse=True)

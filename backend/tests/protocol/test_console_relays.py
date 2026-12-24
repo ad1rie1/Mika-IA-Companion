@@ -26,7 +26,8 @@ from mika.app.domains.bastion import relay_kit
 from mika.app.domains.bastion.console import relay_pages
 from mika.contracts import identity as identity_c
 from mika.contracts import runtime as rt
-from mika.ports.bastion import ALONE, ASK, GRANT_CARD, HER, RELAY_AWAY, MachineDraft
+from mika.ports.bastion import ALONE, ASK, CERTIFICATE, GRANT_CARD, HER, RELAY_AWAY, MachineDraft
+from mika.ports.exchanges import HTTP, TALK, TCP, Said, Step, Turn, http_ask, talk_ask
 from mika.ports.relays import KEY_PREFIX, PING, SCAN, MeasureDraft, OpenPort, Seen
 from tests.fixtures.console_html import ConsoleHTML
 from tests.protocol.test_moi_mail import login, second_person
@@ -168,6 +169,34 @@ def test_a_running_measure_says_so_and_its_page_waits(relais):
     running = c["store"].open_measure(MeasureDraft(c["parents"].id, SCAN, c["me"], ("192.168.7.0/24",), ports=(22,)))
     text = page(c["client"], fiche("mesure", running.id))
     assert 'data-watch="en-cours"' in text and "En cours" in text and "Relancer" not in text
+
+
+def test_an_exchange_shows_what_came_back_and_is_never_run_again_from_here(relais):
+    """Une requête, un dialogue (ADR 0395) : la fiche dit la réponse, pas « Relancer » — la refaire serait la renvoyer."""
+    c = relais
+    store, mine = c["store"], c["parents"].id
+    asked = http_ask("http://192.168.7.20/admin?cle=1", "POST", body="a=1")
+    web = store.open_measure(MeasureDraft(mine, HTTP, HER, ("192.168.7.20:80",), person=c["lea"], granted_by=c["lea"],
+                                          grant=GRANT_CARD, asked=asked))
+    store.close_measure(web.id, said=Said("192.168.7.20", status=404, reason="<script>non", size=1_234,
+                                          text="<script>alert(2)</script>"))
+    refused_ = store.open_measure(MeasureDraft(mine, HTTP, HER, ("nas.lan:443",), person=c["lea"],
+                                               asked=http_ask("https://nas.lan/")))
+    store.close_measure(refused_.id, refused=CERTIFICATE, said=Said("192.168.7.20", certificate="ab" * 32))
+    talk = store.open_measure(MeasureDraft(mine, TALK, HER, ("switch.lan:9000",), person=c["lea"],
+                                           asked=talk_ask("switch.lan", 9000, TCP, [Step(send="x")])))
+    store.close_measure(talk.id, said=Said("192.168.7.2", turns=(Turn("x", sent=True), Turn("bonjour")), size=7))
+    raw = c["client"].get(fiche("mesure", web.id)).text
+    assert "<script>alert" not in raw and "<script>non" not in raw
+    text = page(c["client"], fiche("mesure", web.id))
+    assert "404" in text and "1 234" in text and "192.168.7.20" in text and re.search(r"accordé par\s*(<[^>]+>\s*)*Léa", text)
+    assert "certificat" in page(c["client"], fiche("mesure", refused_.id))
+    assert "switch.lan:9000" in page(c["client"], fiche("mesure", talk.id))
+    for m in (web, refused_, talk):
+        assert "bastion.mesurer_relais" not in page(c["client"], fiche("mesure", m.id))
+    store.relay_said(mine, hostname="PC-SALON", system="Windows", networks=("192.168.7.0/24",))
+    listed = page(c["client"], fiche("relais", mine))
+    assert "requête POST à 192.168.7.20:80" in listed and "dialogue tcp avec switch.lan:9000" in listed
 
 
 # ── déclarer, prendre son zip ──

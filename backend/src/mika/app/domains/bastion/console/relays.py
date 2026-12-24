@@ -54,6 +54,7 @@ from mika.plugins.bastion.inspect_relays import (
 )
 from mika.plugins.bastion.measures import answered
 from mika.ports.bastion import HER
+from mika.ports.exchanges import EXCHANGES
 from mika.ports.relays import KIND_WORDS, PINGS, PINGS_MAX, SCAN, Measure, Relay, Seen, ports_text, service
 
 LIST = f"{HOME}/relais"
@@ -273,7 +274,7 @@ def _zip_note(r: Read, x: Relay) -> dict[str, str]:
 def _measure_row(r: Read, m: Measure) -> dict[str, Any]:
     said, tone = outcome_said(m)
     return {"when": r.stamp(m.started), "href": measure_href(m), "who": r.who(m.who), "for": _for_whom(r, m),
-            "kind": KIND_WORDS.get(m.kind, m.kind).lower(), "targets": targets_said(m), "said": said, "tone": tone}
+            "asked": asked_said(m), "said": said, "tone": tone}
 
 
 def _for_whom(r: Read, m: Measure) -> str:
@@ -291,7 +292,7 @@ def _for_whom(r: Read, m: Measure) -> str:
 
 
 class MeasureFiche(Overview):
-    """La fiche d'un ping ou d'un scan : ses chiffres, ce qui a répondu, « Relancer »."""
+    """La fiche d'un ping, d'un scan (ses chiffres, ce qui a répondu, « Relancer ») ou d'un échange (sa réponse)."""
 
     slug = ""
     styles = STYLES
@@ -322,7 +323,7 @@ class MeasureFiche(Overview):
 
     def panel(self, ui: UI, key: str, query: Mapping[str, str], forms: Forms) -> Markup | None:
         got = self._of(ui, key)
-        if got is None or not got[1].ended:
+        if got is None or not got[1].ended or got[1].kind in EXCHANGES:  # un échange se redemande à elle
             return None
         _, m, x = got
         again = {"ou": ", ".join(m.targets), "ports": ports_text(m.ports)} if m.kind == SCAN else \
@@ -338,6 +339,9 @@ class MeasureFiche(Overview):
         r, m, x = got
         # par lui seulement : la même adresse locale, sur un autre réseau, est une autre machine
         known = {mach.host.casefold(): mach for mach in through(r.store, x)}
+        if m.kind in EXCHANGES:
+            return draw("fiches/mesure.html", tiles=_exchange_tiles(r, m), scan=False, rows=_exchange_row(m),
+                        pager=pages(query, 1)[1], running=not m.ended, relay=x.name, watch="" if m.ended else RUNNING)
         offset, pager = pages(query, len(m.seen))
         return draw("fiches/mesure.html", tiles=_measure_tiles(r, m, x, known), scan=m.kind == SCAN,
                     rows=[_host(r, h, m, known) for h in m.seen[offset:offset + PAGE]], pager=pager,
@@ -353,10 +357,33 @@ def _machine_at(h: Seen, known: Mapping[str, Any]) -> Any:
     return next((known[x.casefold()] for x in (h.address, h.host, h.name) if x and x.casefold() in known), None)
 
 
-def _measure_tiles(r: Read, m: Measure, x: Relay, known: Mapping[str, Any]) -> list[dict[str, str]]:
+def _lasted(r: Read, m: Measure) -> dict[str, str]:
     stopped = STOPPED_SAID.get(m.refused, "") if m.refused else "allé au bout"
-    lasted = {"label": "Durée", "value": span((m.ended or r.now) - m.started),
-              "sub": stopped if m.ended else "en cours", "href": "", "tone": "warn" if m.refused else ""}
+    return {"label": "Durée", "value": span((m.ended or r.now) - m.started),
+            "sub": stopped if m.ended else "en cours", "href": "", "tone": "warn" if m.refused else ""}
+
+
+def _exchange_tiles(r: Read, m: Measure) -> list[dict[str, str]]:
+    """Les chiffres d'un échange (ADR 0395) : sa réponse, ce qui en a été lu, sa durée."""
+    said, tone = outcome_said(m)
+    size = m.said.size if m.said is not None else 0
+    return [{"label": "Réponse", "value": said, "sub": m.said.reason if m.said is not None and m.said.status else "",
+             "href": "", "tone": "warn" if tone == "warn" else ""},
+            {"label": "Octets lus", "value": f"{size:,}".replace(",", " "),
+             "sub": "coupée : il en restait" if m.said is not None and m.said.cut else "", "href": "", "tone": ""},
+            _lasted(r, m)]
+
+
+def _exchange_row(m: Measure) -> list[dict[str, Any]]:
+    """L'appareil interrogé, s'il s'est joint."""
+    if m.said is None or not m.said.address:
+        return []
+    return [{"address": m.said.address, "name": targets_said(m), "mac": "", "reply": outcome_said(m)[0],
+             "silent": bool(m.refused), "ports": [], "machine": None}]
+
+
+def _measure_tiles(r: Read, m: Measure, x: Relay, known: Mapping[str, Any]) -> list[dict[str, str]]:
+    lasted = _lasted(r, m)
     n = answered(m)
     if m.kind != SCAN:
         back = [h for h in m.seen if h.received]

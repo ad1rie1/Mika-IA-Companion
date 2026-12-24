@@ -36,7 +36,7 @@
               <tr class="{{ 't-warn' if m.tone == 'warn' }}">
                 <td data-l="Quand"><a href="{{ m.href }}"><b>{{ m.when }}</b></a></td>
                 <td data-l="Qui">{{ sv.who(m.who) }}{% if m.for %}<small>{{ m.for }}</small>{% endif %}</td>
-                <td data-l="Quoi">{{ m.kind }} de {{ m.targets }}</td>
+                <td data-l="Quoi">{{ m.asked }}</td>
                 <td data-l="Réponse">{{ m.said }}</td>
               </tr>
             {% endfor %}

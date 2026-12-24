@@ -83,6 +83,7 @@ BASTION = Domain(
             # au plus 20 caractères : une ligne de la file « À valider »
             "bastion.run": "Agir sur un serveur", "bastion.sensitive": "Commande sensible",
             "bastion.propose": "Procédure proposée", "bastion.measure": "Mesure par un relais",
+            "bastion.exchange": "Échange par relais",
         },
         "owners": {
             "bastion": "Serveurs",
@@ -96,7 +97,8 @@ BASTION = Domain(
         "about": {
             "bastion": "voir les serveurs de la personne qui lui parle, y lancer une commande, lire ou écrire un "
                        "fichier, relire leur historique, proposer et lancer des procédures, pinger et scanner un réseau "
-                       "par un relais — sur l'accord du propriétaire ou seule selon le niveau, sans jamais voir un secret",
+                       "par un relais, y interroger un appareil — sur l'accord du propriétaire ou seule selon le "
+                       "niveau, sans jamais voir un secret",
         },
     },
 )

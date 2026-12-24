@@ -7,18 +7,19 @@ faut, sans jamais voir un secret. Le socle (la base, le client SSH, le masque, l
 
 | | |
 |---|---|
-| Plugin | `plugins/bastion/` (`rights.py` : droits ; `tools.py`, `terminal_tools.py` : ses outils ; `presence.py` : son fil ; `cards.py` : ses capacités, leurs cartes, qui a accordé ; `relays.py`, `measures.py` : un relais ; `actions.py` : ce que décide le propriétaire ; `schedule.py` : les procédures à leur heure ; `prompt.py` : ses sections ; `inspect*.py` : ses vues, l'opérateur) |
-| Contrat | `contracts/bastion.py` (`BastionRule`, `RIGHTS_SORT`, les capacités `bastion.run`, `bastion.sensitive`, `bastion.propose`, `bastion.measure`, `GRANT_CHOICE`, `OP_TYPE`, `decider_key`, les événements `bastion.acted`, `bastion.granted`, `bastion.scheduled`, `bastion.strand_bound`, `DONE_REASON`) |
-| Ports | `ports/bastion.py` (`BastionPort`, `BastionHands`, `Order`, `Outcome`, `OpenSessions`, `Screen`, `Typed`) |
+| Plugin | `plugins/bastion/` (`rights.py` : droits ; `tools.py`, `terminal_tools.py` : outils ; `presence.py` : son fil ; `cards.py` : ses capacités, leurs cartes, qui a accordé ; `relays.py`, `measures.py`, `exchanges.py` : un relais ; `actions.py` : ce que décide le propriétaire ; `schedule.py` : les procédures à leur heure ; `prompt.py` : ses sections ; `inspect*.py` : ses vues, l'opérateur) |
+| Contrat | `contracts/bastion.py` (`BastionRule`, `RIGHTS_SORT`, les capacités `bastion.run`, `bastion.sensitive`, `bastion.propose`, `bastion.measure`, `bastion.exchange`, `GRANT_CHOICE`, `OP_TYPE`, `decider_key`, les événements `bastion.acted`, `bastion.granted`, `bastion.scheduled`, `bastion.strand_bound`, `DONE_REASON`) |
+| Ports | `ports/bastion.py` (`BastionPort`, `BastionHands`, `Order`, `Outcome`, `OpenSessions`, `Screen`, `Typed`), `ports/exchanges.py` |
 | Domaine | `app/domains/bastion/` (`hands.py` : ses mains ; `sessions.py` : le registre des sessions ouvertes ; `port.py` : qui décide, « Accorder 30 min » ; `options.py` : ses réglages d'exploitation ; `settings.py` : les tableaux de la sorte `serveurs` ; `wiring.py` : câblage, entretien, ce que le plugin reçoit des réglages ; `console/` : Outils › Serveurs, `docs/console/outils/serveurs.md`) |
-| Décisions | 0165, 0311, 0316, 0331, 0332, 0333, 0334, 0342, 0343, 0344, 0392, 0394 |
+| Décisions | 0165, 0311, 0316, 0331, 0332, 0333, 0334, 0342, 0343, 0344, 0392, 0394, 0395 |
 
 Ses outils (le paquet `bastion`, en tête-à-tête) : `server_list` (ses machines, les sessions ouvertes de la personne
 où elle peut rebondir), `server_run` (une commande ; deux minutes par défaut, `background` pour une longue, relue
 ensuite dans l'historique), `server_read`, `server_write` et `server_edit` (SFTP), `server_procedure` (lancer une
 procédure validée), `server_propose` (proposer ou changer une procédure), `server_history` (l'historique d'une
 machine, cité par numéros). Dans le fil d'une machine (ADR 0343) : `terminal_read` (l'écran de la personne) et
-`terminal_type` (taper dans son shell). Par un relais de la personne (ADR 0392) : `relay_ping` et `relay_scan`.
+`terminal_type` (taper dans son shell). Par un relais de la personne (ADR 0392) : `relay_ping` et `relay_scan`,
+`relay_http` et `relay_talk` (ADR 0395 : une requête, un dialogue écrit d'avance).
 Les fichiers ont la forme commune (ADR 0344), et c'est l'exécutant, qui a le fichier entier, qui la fait :
 `server_read` découpe la plage demandée en lignes entières dans la place d'une sortie, en-tête compris (la session
 garde ce qu'elle a lu, jamais coupé au milieu) ; `server_edit` est une écriture qui porte ses retouches au lieu d'un
@@ -95,6 +96,10 @@ l'ancien gardé à côté. Un fragment cherché ne porte jamais une référence 
   qu'elle a trouvé est dans la base (`Request.measure`), le journal n'en garde qu'un résumé. Se connecter à travers un
   relais suit le niveau de la machine visée ; la carte dit alors par lequel on passe (`relay`, compté dans
   l'empreinte).
+- **Un échange par un relais** (ADR 0395, `exchanges.py`) se range comme une mesure, avec les mêmes règles. À « Seule »,
+  elle ne fait que lire, sur ce réseau : ce qui envoie, ou part vers Internet, prend une carte (`alone_may`). Une
+  référence au coffre en prend toujours une. Chaque ligne d'un dialogue dit qui parle (« ← », « → ») : un appareil n'en
+  écrit pas une à sa place.
 - **Un agent à qui ses outils sont prêtés** (ADR 0394, `docs/moteur/console.md`) se reconnaît à sa demande
   (`lent_point(Request.request)`), jamais à un champ de plus. L'appel attend la carte, qui le nomme (`asker_words`,
   `agent_lines`) ; la session garde `agent:<point>` (`agent_origin`) ; son « 30 min » n'est qu'à lui (`Grant.agent`).

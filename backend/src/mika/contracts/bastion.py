@@ -1208,11 +1208,15 @@ def difference(old: str, new: str, path: str, *, limit: int = DIFF_MAX) -> str:
 
 #: une commande (sur un accord, ou seule) ; la même quand elle touche une commande sensible — sa carte n'offre
 #: qu'Accorder ou Refuser ; proposer une procédure (écrite dans la base après le commit, sans accord : c'est une
-#: proposition, que le propriétaire valide) ; un ping ou un scan par un relais (ADR 0392)
+#: proposition, que le propriétaire valide) ; un ping ou un scan par un relais (ADR 0392) ; une requête ou un dialogue
+#: avec un appareil, par un relais (ADR 0395)
 RUN, SENSITIVE, PROPOSE, MEASURE = f"{OWNER}.run", f"{OWNER}.sensitive", f"{OWNER}.propose", f"{OWNER}.measure"
-CAPABILITIES = (RUN, SENSITIVE, PROPOSE, MEASURE)
+EXCHANGE = f"{OWNER}.exchange"
+CAPABILITIES = (RUN, SENSITIVE, PROPOSE, MEASURE, EXCHANGE)
+#: celles qui passent par un relais sans viser une machine déclarée
+BY_RELAY = (MEASURE, EXCHANGE)
 #: celles qu'une carte d'accord décide : seul le propriétaire de la machine (ADR 0331), ou du relais
-CARDS = (RUN, SENSITIVE, MEASURE)
+CARDS = (RUN, SENSITIVE, *BY_RELAY)
 #: ce qu'elle y fait : une commande, lire un fichier, l'écrire, lancer une procédure ; taper une commande dans le
 #: shell d'une personne, à son invite (ADR 0343 : ``bastion.run`` ou ``bastion.sensitive``, sur sa session tenue)
 OP_RUN, OP_READ, OP_WRITE, OP_PROCEDURE, OP_TYPE = "commande", "lire", "ecrire", "procedure", "taper"
@@ -1222,7 +1226,7 @@ _ACT_PINNED = ("machine", "op", "account", "command", "stdin", "path", "content"
                "via_session", "jump", "relay", "refs", "background", "timeout_s", "offset", "limit", "edits")
 PINNED = {RUN: _ACT_PINNED, SENSITIVE: _ACT_PINNED, PROPOSE: ("machine", "procedure", "name", "steps", "account",
                                                                 "daily_at", "why"),
-          MEASURE: ("relay", "op", "hosts", "ports", "count")}
+          MEASURE: ("relay", "op", "hosts", "ports", "count"), EXCHANGE: ("relay", "op", "ask", "refs")}
 #: l'autre décision d'une carte normale (la trame ``approval``) : « Accorder 30 min » — toute la machine, une
 #: demi-heure, jamais une commande sensible
 GRANT_CHOICE = GRANT_THIRTY

@@ -1,6 +1,6 @@
 """Sa part de la file « À valider » (ADR 0177, 0310, 0334) : ce que le bastion dit d'une demande — une commande sur une
 machine « Sur accord » (``bastion.run``), une commande sensible (``bastion.sensitive``), une procédure proposée
-(``bastion.propose``, dans l'historique : elle n'a pas de carte), un ping ou un scan par un relais (``bastion.measure``,
+(``bastion.propose``, dans l'historique : elle n'a pas de carte), un ping, un scan ou un échange par un relais (``bastion.measure``, ``bastion.exchange``,
 ADR 0392 : son propriétaire seul en décide).
 
 - **Qui décide** (``deciders``) : une carte du bastion ne se décide que par le propriétaire de la machine (ADR 0331) ;
@@ -23,7 +23,7 @@ from typing import Any
 from mika.app.domains.domain import QueuePart
 from mika.app.handmade.approval_sources import Concern, arg
 from mika.contracts import identity as identity_c
-from mika.contracts.bastion import MEASURE, OP_TYPE, PROPOSE, RUN, SENSITIVE, decider_key
+from mika.contracts.bastion import BY_RELAY, OP_TYPE, PROPOSE, RUN, SENSITIVE, decider_key
 from mika.inspector.pages.subjects import subject_url
 from mika.inspector.ui import UI
 from mika.plugins.bastion.inspect import KIND, SESSION_KIND, machine_key, name_of, store_of, viewer
@@ -110,8 +110,8 @@ def relay_concern(ui: UI, rest: str) -> Concern | None:
     return Concern("relais", f"{whose} · {relay.key}", relay.name, subject_url(RELAY_KIND, str(relay.id)))
 
 
-QUEUE = QueuePart(sources={RUN: sources, SENSITIVE: sources, PROPOSE: sources, MEASURE: sources},
-                  deciders={RUN: decider, SENSITIVE: decider, MEASURE: decider}, choices={RUN: choices},
+QUEUE = QueuePart(sources=dict.fromkeys((RUN, SENSITIVE, PROPOSE, *BY_RELAY), sources),
+                  deciders=dict.fromkeys((RUN, SENSITIVE, *BY_RELAY), decider), choices={RUN: choices},
                   contexts={"bastion": concern, "bastion-relais": relay_concern})
 
 __all__ = ["QUEUE", "choices", "concern", "decider", "relay_concern", "sources"]

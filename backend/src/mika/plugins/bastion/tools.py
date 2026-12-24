@@ -67,6 +67,7 @@ from mika.plugins.bastion.cards import (
     preview_propose,
     title_of,
 )
+from mika.plugins.bastion.excerpt import bounded
 from mika.plugins.bastion.rights import Here, accounts_for, here, offered, person_in_front, relay_here
 from mika.ports.bastion import (
     ALONE,
@@ -233,14 +234,6 @@ def _who(desk: Desk, who: str) -> str:
 
 def _when(frame: Frame, t: int) -> str:
     return local(t, frame.env.tz_of(frame.root)).strftime("%d/%m %H:%M") if t else "—"
-
-
-def bounded(text: str, limit: int) -> str:
-    """Le début et la fin d'un texte, au plus ``limit`` caractères ; ce qui est coupé est dit."""
-    if len(text) <= limit:
-        return text
-    head, tail = limit // 2, limit - limit // 2
-    return text[:head] + "\n" + phrase("bastion.tools.cut", n=len(text) - limit) + "\n" + text[-tail:]
 
 
 def _held_here(desk: Desk) -> list[Any]:
@@ -494,7 +487,14 @@ def _references(desk: Desk, machine: Machine, act: Act) -> tuple[list[list[Any]]
     (l'acte passe alors par une carte). Une entrée invisible, qu'elle connaît sans s'en servir, ou introuvable :
     refusé. Une entrée « Sur ton accord » qui n'est pas au propriétaire de la machine : refusé (seul le propriétaire
     d'une entrée accepte qu'elle s'en serve, ADR 0329)."""
-    keys = references("\n".join((act.command, act.stdin, act.content, *act.steps, *(e[1] for e in act.edits))))
+    return references_for(desk, machine.owner,
+                          "\n".join((act.command, act.stdin, act.content, *act.steps, *(e[1] for e in act.edits))))
+
+
+def references_for(desk: Desk, owner: str, text: str) -> tuple[list[list[Any]], bool] | ToolResult:
+    """Les références au coffre de ce texte, jugées pour la personne en face, vers une machine ou un relais de
+    ``owner`` (``_references`` le dit)."""
+    keys = references(text)
     if not keys:
         return [], False
     if desk.hands is None:
@@ -507,7 +507,7 @@ def _references(desk: Desk, machine: Machine, act: Act) -> tuple[list[list[Any]]
         if ref is None or not ref.entry or LEVEL_RANK.get(ref.level, 0) < LEVEL_RANK[ASK]:
             return refused(phrase("bastion.tools.act.reference", key=inert(key, 60)))
         if ref.level == ASK:
-            if ref.owner != machine.owner:
+            if ref.owner != owner:
                 return refused(phrase("bastion.tools.act.reference_owner", key=inert(key, 60)))
             ask = True
         pairs.append([key, ref.entry])

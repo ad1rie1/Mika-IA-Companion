@@ -4,7 +4,9 @@ Un petit programme à lancer sur une machine d'un autre réseau (la maison, un b
 lui-même au serveur de Mika et lui prête ce réseau :
 
 - **SSH** : tes machines de ce réseau se joignent depuis Serveurs, comme si le serveur de Mika y était ;
-- **ping** et **scan** : quels appareils répondent, quels ports sont ouverts, ce que dit chaque service.
+- **ping** et **scan** : quels appareils répondent, quels ports sont ouverts, ce que dit chaque service ;
+- **HTTP, HTTPS, telnet, TCP** : Mika interroge une box, une imprimante, un switch. Pour le programme, ce n'est qu'une
+  connexion de plus : le protocole se joue dans le serveur.
 
 Il se branche en sortie, par l'adresse habituelle de Mika : rien à ouvrir sur la box, rien n'écoute sur la machine. Il
 n'exécute aucune commande et ne lit aucun fichier, sauf sa configuration. Chaque geste qu'on lui demande s'écrit à
@@ -35,7 +37,7 @@ l'écran. Il atteint tout ce que sa machine atteint : ne le lance que là où tu
    .venv/bin/python -m mika --data data/v2 relais attacher <numéro du relais> <clé de la machine>
    ```
 
-Mika le voit alors. Elle pinge et scanne sur ton accord, sauf si tu règles autrement le niveau du relais ; elle se
+Mika le voit alors. Elle pinge, scanne et interroge un appareil sur ton accord, sauf si tu règles autrement le niveau du relais ; elle se
 connecte aux machines selon le niveau de chacune.
 
 | | |

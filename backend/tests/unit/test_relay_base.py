@@ -39,6 +39,7 @@ from mika.ports.bastion import (
 )
 from mika.ports.relays import (
     KIND_WORDS,
+    KINDS,
     PING,
     RELAYS_MAX,
     SCAN,
@@ -169,7 +170,7 @@ def test_what_is_asked_is_judged_before_leaving():
     assert ping_targets(["NAS.lan.", "nas.lan", " 192.168.7.1 "]) == ("nas.lan", "192.168.7.1")
     assert scan_targets(["192.168.7.5/24", "8.8.8.8", "nas.lan", ""]) == ("192.168.7.0/24", "8.8.8.8", "nas.lan")
     assert scan_ports("80, 22,8000-8002") == (22, 80, 8000, 8001, 8002) and scan_ports("") == tuple(SERVICES)
-    assert ports_text((22, 80, 8000, 8001, 8002)) == "22, 80, 8000-8002" and set(KIND_WORDS) == {PING, SCAN}
+    assert ports_text((22, 80, 8000, 8001, 8002)) == "22, 80, 8000-8002" and set(KIND_WORDS) == set(KINDS)
     for bad in ([], [" "], ["a b"], ["http://nas"], [f"h{i}" for i in range(65)]):
         with pytest.raises(BastionError):
             ping_targets(bad)

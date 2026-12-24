@@ -6,13 +6,16 @@ masque des secrets (``contracts/bastion.py::for_model``) — une donnée, jamais
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from mika.contracts import runtime as rt
 from mika.contracts.bastion import for_model
 from mika.kernel.text import clipped
 from mika.plugins.bastion import Request
+from mika.plugins.bastion.exchange_words import asked_words, exchange_lines, refusal_words, short_answer
 from mika.ports.bastion import FAILED, REFUSALS
+from mika.ports.exchanges import EXCHANGES, kept_ask
 from mika.ports.preprocess import inert
 from mika.ports.relays import PING, Measure, Seen, ports_text, service
 from mika.vocab.phrasebook import phrase
@@ -82,19 +85,29 @@ def relay_name(store: Any, relay: int) -> str:
     return inert(found.name, NAME_SHOWN) if found is not None else "—"
 
 
-def measure_words(store: Any, req: Request, limit: int) -> tuple[str, str]:
-    """(Le nom du relais, ce que sa mesure a donné ou pourquoi rien) : ce que sa section en dit."""
+def failed_words(name: str, req: Request, found: Measure | None) -> str:
+    """Pourquoi ce qui passait par un relais n'a pas abouti ; d'un échange, ce que l'appareil en a laissé voir."""
+    why = refusal_words(found) if found is not None and found.kind in EXCHANGES else ""
+    return phrase("bastion.relays.failed", relay=name, why=why or why_words(req.why))
+
+
+def measure_words(store: Any, req: Request, limit: int, mask: Callable[[str], str] = for_model) -> tuple[str, str]:
+    """(Le nom du relais, ce que sa mesure ou son échange a donné ou pourquoi rien) : ce que sa section en dit."""
     name = relay_name(store, req.relay)
     found = store.measure(req.measure) if req.measure else None
     if req.status == rt.ANSWERED and found is not None:
-        return name, "\n".join(measure_lines(found, limit))
+        return name, "\n".join(exchange_lines(found, limit, mask) if found.kind in EXCHANGES
+                               else measure_lines(found, limit))
     if req.status == rt.FAILED:
-        return name, phrase("bastion.relays.failed", relay=name, why=why_words(req.why))
+        return name, failed_words(name, req, found)
     return name, ""
 
 
 def what_said(args: dict[str, Any]) -> str:
-    """Ce qu'elle a demandé : « un ping de nas.lan », « un scan de 192.168.1.0/24 »."""
+    """Ce qu'elle a demandé : « un ping de nas.lan », « un scan de 192.168.1.0/24 », « une requête GET à http://… »."""
+    asked = kept_ask(args.get("ask"))
+    if asked is not None:
+        return asked_words(asked)
     hosts = inert(clipped(", ".join(str(h) for h in args.get("hosts") or ()), TARGETS_SHOWN), TARGETS_SHOWN)
     if args.get("op") == PING:
         return phrase("bastion.relays.what.ping", hosts=hosts)
@@ -105,6 +118,8 @@ def measure_summary(store: Any, req: Request, measure: int, ok: bool, refused: s
     """Ce qu'elle garde d'une mesure : ce qu'elle a demandé, par quel relais, combien ont répondu — jamais la liste."""
     what, name = what_said(rt.proposal_args(req.args_json)), relay_name(store, req.relay)
     found = store.measure(measure) if measure else None
+    if ok and found is not None and found.kind in EXCHANGES:
+        return phrase("bastion.relays.acted.exchange", relay=name, what=what, answer=short_answer(found))
     if ok and found is not None:
         return phrase("bastion.relays.acted.ok", relay=name, what=what, answered=answered(found))
     return phrase("bastion.relays.acted.failed", relay=name, what=what, why=why_words(refused))
@@ -114,5 +129,5 @@ def ports_said(args: dict[str, Any]) -> str:
     return clipped(ports_text([int(p) for p in args.get("ports") or ()]), 400)
 
 
-__all__ = ["answered", "measure_lines", "measure_summary", "measure_words", "ports_said", "relay_name", "what_said",
+__all__ = ["answered", "failed_words", "measure_lines", "measure_summary", "measure_words", "ports_said", "relay_name", "what_said",
            "why_words"]

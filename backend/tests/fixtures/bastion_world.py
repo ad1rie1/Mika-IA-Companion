@@ -25,6 +25,7 @@ from cryptography.fernet import Fernet
 
 from mika.adapters.bastion.store import BastionStore
 from mika.adapters.vault import VaultStore
+from mika.app.domains.bastion.exchanges import Exchanges
 from mika.app.domains.bastion.hands import Hands
 from mika.app.domains.bastion.relays import Relays
 from mika.app.domains.bastion.sessions import MemorySessions
@@ -264,7 +265,7 @@ def make(tmp_path: Path, clock: SimClock, client: Any, route: Callable[[bool], A
         tmp_path, script, clock=clock, arbitration=arbitration or ArbitrationPolicy(),
         access_tables=lambda: rights or Rights(),
         ports={"vault": vault, "bastion": store, "bastion_hands": hands, "bastion_sessions": sessions,
-               "bastion_relays": relays})
+               "bastion_relays": relays, "bastion_exchanges": Exchanges(store, vault, hands, relays)})
     return World(kernel, llm, script, store, vault, client, sessions, hands, relays, deliveries)
 
 

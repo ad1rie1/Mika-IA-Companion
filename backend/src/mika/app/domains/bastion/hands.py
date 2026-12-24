@@ -303,13 +303,14 @@ class Hands:
                     out.extend(self.vault.unseal_to_mask(a.entry))
         return out
 
-    def masker(self, machine: Machine, persons: Sequence[str] = ()) -> Callable[[str], str]:
+    def masker(self, machine: Machine | None, persons: Sequence[str] = ()) -> Callable[[str], str]:
         machines = [machine, *(m for m in (self.store.machine(jump_of(r)) for r in machine.routes if jump_of(r))
-                               if m is not None)]
-        forms = forms_of(self._hidden(*machines) + self._kept(machine.owner, *persons))
+                               if m is not None)] if machine is not None else []
+        owner = (machine.owner,) if machine is not None else ()
+        forms = forms_of(self._hidden(*machines) + self.kept_values(*owner, *persons))
         return lambda text: for_model(text, forms)
 
-    def _kept(self, *persons: str) -> list[str]:
+    def kept_values(self, *persons: str) -> list[str]:
         """Les valeurs du coffre de ces personnes (les leurs, et celles qu'on leur partage), pour le masque seulement :
         un fichier ou une sortie peut rendre un secret qu'une autre fois a écrit sur la machine."""
         out: list[str] = []
@@ -431,7 +432,7 @@ class Hands:
         if order.op == OP_TYPE:
             return await self._type(order, machine, account)
         refs = self._refs_now(frame, order, machine)
-        hide = self._hidden(machine) + self._kept(order.person, machine.owner)
+        hide = self._hidden(machine) + self.kept_values(order.person, machine.owner)
 
         async def on(conn: SshConnection, route: str) -> Outcome:
             return await self._session(order, machine, account, conn, route, hide, refs, ready)

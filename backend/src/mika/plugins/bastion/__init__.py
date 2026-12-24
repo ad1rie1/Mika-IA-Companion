@@ -113,7 +113,7 @@ class Request:
     session: int = 0
     command: int = 0
     exit_status: int | None = None
-    #: un ping ou un scan (ADR 0392) : par quel relais (``machine`` vaut 0), et la mesure faite
+    #: un ping, un scan (ADR 0392), un échange (ADR 0395) : par quel relais (``machine`` vaut 0), et la mesure faite
     relay: int = 0
     measure: int = 0
     #: raté : pourquoi (un code de ``ports/bastion.py::REFUSALS``, jamais une sortie)
@@ -234,7 +234,7 @@ def _proposed(s: BastionState, e: Any, cx: Any) -> BastionState:
                   approval=d.approval, expires=rt.arg_int(args, rt.EXPIRES),
                   status=rt.WAITING if d.approval else rt.APPROVED, procedure=rt.arg_int(args, "procedure"),
                   daily=bool(args.get("daily")), background=bool(args.get("background")), args_json=d.args_json,
-                  context=d.context, relay=rt.arg_int(args, "relay") if d.capability == bastion_c.MEASURE else 0)
+                  context=d.context, relay=rt.arg_int(args, "relay") if d.capability in bastion_c.BY_RELAY else 0)
     schedule = s.schedule
     daily = schedule.get(req.procedure) if req.daily else None
     if daily is not None:  # une procédure partie à son heure : la prochaine est demain
@@ -354,6 +354,7 @@ def _untold(s: BastionState, cx: Any, proposal: int) -> bool:
 
 from mika.plugins.bastion import actions as actions  # noqa: E402 — s'enregistrent sur BASTION
 from mika.plugins.bastion import cards as cards  # noqa: E402 — s'enregistrent sur BASTION
+from mika.plugins.bastion import exchanges as exchanges  # noqa: E402 — s'enregistrent sur BASTION
 from mika.plugins.bastion import inspect as inspect  # noqa: E402 — ses vues de la console
 from mika.plugins.bastion import inspect_relays as inspect_relays  # noqa: E402 — ses vues des relais
 from mika.plugins.bastion import presence as presence  # noqa: E402

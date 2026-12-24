@@ -4,7 +4,8 @@ des sessions ouvertes des personnes (``bastion_sessions`` : en mémoire, ``sessi
 siennes), ses mains (``bastion_hands`` : ``hands.py``, sur le coffre, câblé avant lui), le registre des terminaux
 ouverts (``bastion_terminals`` : ``api/terminal.py`` — ce que le propriétaire, un compte révoqué, un accès tombé ou
 l'arrêt du serveur ferment), les relais branchés (``bastion_relays`` : ``relays.py``, et leur porte
-``/api/relais``, ``relay_door.py`` — ADR 0392), et son entretien (``Upkeep`` : les sessions et les commandes gardées un an, les écrans 90 jours — ou ce
+``/api/relais``, ``relay_door.py`` — ADR 0392), ce qu'elle demande à un appareil à travers eux
+(``bastion_exchanges`` : ``exchanges.py``, ADR 0395), et son entretien (``Upkeep`` : les sessions et les commandes gardées un an, les écrans 90 jours — ou ce
 que l'opérateur a réglé, ``options.py::BastionOptions`` —, au démarrage puis toutes les six heures). Le direct écoute
 sa base (``w.watched``).
 
@@ -27,6 +28,7 @@ from typing import Any
 
 from mika.adapters.bastion.store import BastionStore
 from mika.app.domains.bastion.api.terminal import CLOSED_BY_SERVER, Terminals
+from mika.app.domains.bastion.exchanges import Exchanges
 from mika.app.domains.bastion.hands import Hands
 from mika.app.domains.bastion.relay_door import door
 from mika.app.domains.bastion.relays import Relays
@@ -43,6 +45,8 @@ NAME = "bastion"
 HANDS, SESSIONS, TERMINALS = "bastion_hands", "bastion_sessions", "bastion_terminals"
 #: les relais branchés (``ports/relays.py::RelaysPort``, ADR 0392)
 RELAYS = "bastion_relays"
+#: ce qu'elle demande à un appareil par un relais (``ports/exchanges.py::ExchangesPort``, ADR 0395)
+EXCHANGES = "bastion_exchanges"
 #: l'oubli dans ses tableaux de droits : un port que le noyau appelle après sa base (l'ordre des noms)
 TABLES = "bastion_tableaux"
 #: les sessions restées ouvertes qu'on ferme au démarrage, au plus
@@ -146,6 +150,7 @@ def wire(w: Wiring) -> None:
     relays = w.ports[RELAYS] = Relays(store, w.clock)
     relays.watch(store)  # une clé retirée ou changée ferme le fil de son relais
     hands = w.ports[HANDS] = Hands(store, w.ports["vault"], sessions, w.clock, her=w.her, relays=relays)
+    w.ports[EXCHANGES] = Exchanges(store, w.ports["vault"], hands, relays)
     follow = getattr(w.ports["vault"], "on_change", None)
     if follow is not None:  # un compte reprend l'identifiant de son entrée dès que le coffre l'écrit (ADR 0342)
         follow(lambda change: _vault_written(hands, change))

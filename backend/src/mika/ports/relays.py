@@ -1,13 +1,13 @@
 """Mika relaie (ADR 0392) : un programme posé sur une machine d'un autre réseau (``services/mika-relaie``), qui se
 branche de lui-même au serveur et lui prête trois gestes depuis ce réseau — ouvrir une connexion TCP (la route
-``relais:<numéro>`` d'une machine du bastion : des octets déjà chiffrés, ADR 0331), pinger, chercher les appareils et
-leurs ports ouverts.
+``relais:<numéro>`` d'une machine du bastion : des octets déjà chiffrés, ADR 0331 ; ou un échange de Mika avec un
+appareil, ``ports/exchanges.py``, ADR 0395), pinger, chercher les appareils et leurs ports ouverts.
 
 - **Un relais** (``Relay``) est à une personne : son nom, sa clé pour le code, à quoi il sert, le niveau de Mika
   dessus (les quatre d'une machine, ``ports/bastion.py::LEVELS`` ; « Sur ton accord » au départ), et ce qu'il a dit de
   lui à son dernier branchement (la machine, son système, ses réseaux). La base ne garde que l'empreinte de sa clé de
   branchement (``mkr_…``), jamais la clé.
-- **Une mesure** (``Measure``) : un ping ou un scan, qui l'a demandé, pour qui, par quel accord, ce qui a répondu.
+- **Une mesure** (``Measure``) : un ping, un scan ou un échange, qui l'a demandé, pour qui, par quel accord, ce qui a répondu.
   Tout s'inscrit, comme une session (ADR 0334).
 - **Ce qui se demande** se juge ici, avant de partir (``ping_targets``, ``scan_targets``, ``scan_ports``) : des
   adresses, des noms, des réseaux, bornés. Un réseau entier ne se balaie que s'il est privé : sur Internet, une
@@ -24,14 +24,15 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from mika.ports.bastion import ASK, BastionError, machine_host
+from mika.ports.exchanges import EXCHANGES, HTTP, TALK, Ask, Said
 from mika.ports.ssh import ROUTE_RELAY, ROUTE_SERVER, Route, Unreachable, route_name, route_of
 
 #: une clé de branchement : ce préfixe, puis 32 octets tirés (``adapters/web/gate.py::new_key``)
 KEY_PREFIX = "mkr_"
-#: les deux mesures
+#: les deux mesures, et les deux échanges rangés avec elles (``ports/exchanges.py``, ADR 0395)
 PING, SCAN = "ping", "scan"
-KINDS = (PING, SCAN)
-KIND_WORDS = {PING: "Ping", SCAN: "Scan"}
+KINDS = (PING, SCAN, *EXCHANGES)
+KIND_WORDS = {PING: "Ping", SCAN: "Scan", HTTP: "Requête", TALK: "Dialogue"}
 
 # ── les bornes ──────────────────────────────────────────────────────────────
 
@@ -134,7 +135,7 @@ class Seen:
 @dataclass(frozen=True, slots=True)
 class MeasureDraft:
     """Une mesure à faire, déjà jugée : quoi, qui la demande (une personne, elle), pour qui, sur quoi, et l'accord qui
-    la laisse partir (``ports/bastion.py::GRANTS``)."""
+    la laisse partir (``ports/bastion.py::GRANTS``) ; ``asked`` : ce qu'un échange demande, masqué (ADR 0395)."""
 
     relay: int
     kind: str
@@ -145,12 +146,14 @@ class MeasureDraft:
     person: str = ""
     granted_by: str = ""
     grant: str = ""
+    asked: Ask | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class Measure:
     """Une mesure rangée : la demande, son début, sa fin (0 : en cours), combien d'adresses essayées, ce qui a répondu ;
-    ``refused`` : pourquoi elle n'est pas allée au bout (``ports/bastion.py::REFUSALS``)."""
+    ``refused`` : pourquoi elle n'est pas allée au bout (``ports/bastion.py::REFUSALS``) ; ``asked``, ``said`` : ce
+    qu'un échange a demandé et ce qu'il a rendu, masqués (``None`` : un ping, un scan)."""
 
     id: int
     relay: int
@@ -166,6 +169,8 @@ class Measure:
     tried: int = 0
     seen: tuple[Seen, ...] = ()
     refused: str = ""
+    asked: Ask | None = None
+    said: Said | None = None
 
 
 # ── des règles pures ────────────────────────────────────────────────────────
@@ -313,7 +318,7 @@ class RelayRows(Protocol):
     def open_measure(self, draft: MeasureDraft) -> Measure: ...
 
     def close_measure(self, measure_id: int, *, seen: Sequence[Seen] = (), tried: int = 0,
-                      refused: str = "") -> Measure: ...
+                      refused: str = "", said: Said | None = None) -> Measure: ...
 
     def measure(self, measure_id: int) -> Measure | None: ...
 

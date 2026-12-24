@@ -759,9 +759,12 @@ BUSY, CANCELLED, NEEDS_CARD = "invite_occupee", "retiree", "carte_requise"
 #: le relais par où l'acte passait (ADR 0392) n'est pas branché ; une mesure n'a pas pu finir : le relais en fait déjà
 #: trop, ou le délai l'a arrêtée (ce qui avait répondu reste)
 RELAY_AWAY, RELAY_BUSY, TOO_LONG = "relais_absent", "relais_occupe", "delai"
+#: un échange par un relais (ADR 0395) : le certificat de l'appareil n'est pas reconnu, ou pas celui attendu ; il ne
+#: parle pas TLS, ou pas HTTP ; l'adresse jointe n'est pas de ce réseau (sans carte, elle n'y va pas)
+CERTIFICATE, NO_TLS, NOT_HTTP, OUTSIDE = "certificat", "tls", "pas_http", "hors_reseau"
 REFUSALS = (GONE, NO_ACCOUNT, HOST_KEY_UNKNOWN, HOST_KEY_CHANGED, ROUTE_REFUSED, UNREACHABLE, AUTH_FAILED,
             REFERENCE_REFUSED, NO_SSH, FILE_FAILED, CUT, FAILED, NOT_ALLOWED, NO_LOGIN, BUSY, CANCELLED, NEEDS_CARD,
-            RELAY_AWAY, RELAY_BUSY, TOO_LONG)
+            RELAY_AWAY, RELAY_BUSY, TOO_LONG, CERTIFICATE, NO_TLS, NOT_HTTP, OUTSIDE)
 
 
 class SessionCut(BastionError):
@@ -857,8 +860,9 @@ class BastionHands(Protocol):
         """L'acte, de bout en bout ; rien ne lève : un refus ou une panne est un ``Outcome`` sans ``ok``."""
         ...
 
-    def masker(self, machine: Machine, persons: Sequence[str] = ()) -> Callable[[str], str]:
-        """Ce que le modèle lira d'un texte venu de cette machine (``contracts/bastion.py::for_model``), relu
+    def masker(self, machine: Machine | None, persons: Sequence[str] = ()) -> Callable[[str], str]:
+        """Ce que le modèle lira d'un texte venu de cette machine (``contracts/bastion.py::for_model`` ; ``None`` : d'un
+        appareil qui n'est pas déclaré, joint par un relais), relu
         maintenant avec le coffre : les secrets de ses comptes, les valeurs du coffre de son propriétaire et de ces
         personnes (leurs anciennes versions comprises). Le masque posé à l'écriture ne suffit pas : une valeur gardée
         au coffre après coup, ou tapée par une personne, l'est ainsi à la lecture."""
@@ -1019,13 +1023,13 @@ class BastionTerminals(Protocol):
         ...
 
 
-__all__ = ["ADMIN", "AGENT", "ALONE", "ASK", "AUTH_FAILED", "BUSY", "CANCELLED", "CHANGED", "CHAT", "COMMAND_MAX",
+__all__ = ["ADMIN", "AGENT", "ALONE", "ASK", "AUTH_FAILED", "BUSY", "CANCELLED", "CERTIFICATE", "CHANGED", "CHAT", "COMMAND_MAX",
            "CONFIRMED", "CONNECT", "CUT", "ENDINGS", "DAY_US", "FAILED", "FILE_FAILED", "FORGOTTEN", "GONE", "GRANTS",
            "GRANT_CARD", "GRANT_PROCEDURE", "GRANT_THIRTY", "GRANT_TRUST", "HER", "HOST_KEY_CHANGED",
            "HOST_KEY_STATES", "HOST_KEY_UNKNOWN", "HOST_KEY_WORDS", "HOST_MAX", "INVISIBLE", "KEY_MAX",
            "KEY_PATTERN", "KNOWS", "LEVELS", "LEVEL_RANK", "LEVEL_WORDS", "NAME_MAX", "NEEDS_CARD",
-           "NOTE_MAX", "NOT_ALLOWED", "NO_ACCOUNT", "NO_LOGIN", "NO_SSH", "ON_SESSION", "ORIGINS",
-           "ORIGIN_MAX", "ORIGIN_WORDS", "OUTPUT_KEEP", "PATTERN_MAX", "PENDING", "PRO", "PROCEDURE", "PROCEDURE_STATES",
+           "NOTE_MAX", "NOT_ALLOWED", "NOT_HTTP", "NO_ACCOUNT", "NO_LOGIN", "NO_SSH", "NO_TLS", "ON_SESSION", "ORIGINS",
+           "ORIGIN_MAX", "ORIGIN_WORDS", "OUTPUT_KEEP", "OUTSIDE", "PATTERN_MAX", "PENDING", "PRO", "PROCEDURE", "PROCEDURE_STATES",
            "PROPOSED", "PURPOSE_MAX", "REASON_MAX", "REFERENCE_REFUSED", "REFUSALS", "REPLACED", "ROUTES_MAX",
            "ROUTE_REFUSED", "SCREENS_KEEP_US", "SCREEN_LINES_MAX", "SESSIONS_KEEP_US", "SHARES", "SHARE_RANK",
            "SOURCES", "SPOTTED", "STEPS_MAX", "TAGS_MAX", "TAG_MAX", "TERMINAL", "TYPE_WAIT_S", "UNREACHABLE",

@@ -19,8 +19,8 @@ s'y rangent masquées.
   l'a proposée et validée, son heure fixe ;
 - ``relays`` : un relais (ADR 0392) — à qui, sa clé pour le code, son nom, à quoi il sert, le niveau de Mika,
   l'empreinte de sa clé de branchement (jamais la clé), et ce qu'il a dit de lui à son dernier branchement ;
-- ``measures`` : un ping ou un scan par un relais — qui, pour qui, par quel accord, ses cibles, ses ports et ce qui a
-  répondu (des listes JSON).
+- ``measures`` : un ping, un scan ou un échange par un relais — qui, pour qui, par quel accord, ses cibles, ses ports
+  et ce qui a répondu (des listes JSON) ; d'un échange, ce qui a été demandé et rendu, masqués (ADR 0395).
 
 **Un numéro ne sert qu'une fois** (``numbered``) : une carte d'accord, une session reprise en rebond, l'écran d'une
 session citent une machine, un compte, une session, une procédure ou un relais par son numéro.
@@ -289,6 +289,9 @@ class MeasureRow(BastionBase):
     #: 0 : encore en cours
     ended: Mapped[int] = mapped_column(default=0)
     refused: Mapped[str] = mapped_column(Key(WORD), default="")
+    #: un échange (JSON) ; vides pour un ping, un scan
+    asked: Mapped[str] = mapped_column(LongText, default="", server_default="")
+    said: Mapped[str] = mapped_column(LongText, default="", server_default="")
 
 
 __all__ = ["ADDRESS", "ALGORITHM", "BANNER", "BASTION", "DIGEST", "FINGERPRINT", "PERSON", "RECORDING", "ROUTE", "WORD",

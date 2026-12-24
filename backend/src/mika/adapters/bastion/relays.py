@@ -2,9 +2,9 @@
 
 - **Un relais** est à une personne. Sa clé de branchement n'entre jamais ici : son empreinte seule, par laquelle on le
   retrouve quand il se branche. La remplacer (``rekey_relay``) périme l'ancienne.
-- **Une mesure** (un ping, un scan) s'ouvre avant de partir et se ferme avec ce qui a répondu ; ce qu'un relais rend
+- **Une mesure** (un ping, un scan, un échange) s'ouvre avant de partir et se ferme avec ce qui a répondu ; ce qu'un relais rend
   d'un appareil (son nom, la bannière d'un service) vient d'ailleurs : il n'en reste que des caractères imprimables,
-  bornés.
+  bornés. Un échange (ADR 0395) s'y range de même ; ce qu'il a demandé et rendu arrive déjà masqué.
 - **Retirer un relais** retire sa route des machines ; celle qui n'en avait pas d'autre reprend la route serveur, comme
   pour un rebond.
 
@@ -42,6 +42,7 @@ from mika.ports.bastion import (
     BastionError,
     person_key,
 )
+from mika.ports.exchanges import Said, ask_json, kept_ask, said_json, said_of
 from mika.ports.relays import (
     BANNER_MAX,
     HOSTNAME_MAX,
@@ -195,6 +196,7 @@ class RelayPart:
                      granted_by=actor_key(draft.granted_by) if draft.granted_by else "",
                      grant=draft.grant if draft.grant in GRANTS else "",
                      targets=json.dumps(list(draft.targets), ensure_ascii=False), ports=json.dumps(list(draft.ports)),
+                     asked=json.dumps(ask_json(draft.asked), ensure_ascii=False) if draft.asked is not None else "",
                      started=self._now())
             s.add(row)
             s.flush()
@@ -202,7 +204,7 @@ class RelayPart:
             return _measure(row)
 
     def close_measure(self, measure_id: int, *, seen: Sequence[Seen] = (), tried: int = 0,
-                      refused: str = "") -> Measure:
+                      refused: str = "", said: Said | None = None) -> Measure:
         with self._writing() as s:
             row = s.get(ME, int(measure_id))
             if row is None:
@@ -211,6 +213,8 @@ class RelayPart:
                 row.ended = max(self._now(), int(row.started))
             row.hosts = json.dumps([seen_json(h) for h in _clean(seen)], ensure_ascii=False)
             row.tried, row.refused = max(0, int(tried)), refused if refused in REFUSALS else ""
+            if said is not None:
+                row.said = json.dumps(said_json(said), ensure_ascii=False)
             s.flush()
             relay = s.get(R, row.relay)
             self._changed((), (relay.owner if relay is not None else "", row.who, row.person))
@@ -291,7 +295,16 @@ def _measure(r: MeasureRow) -> Measure:
     return Measure(r.id, r.relay, r.kind, r.who, tuple(str(t) for t in json_values(r.targets)),
                    tuple(int(p) for p in json_values(r.ports)), r.person or "", r.granted_by or "", r.grant or "",
                    int(r.started or 0), int(r.ended or 0), int(r.tried or 0),
-                   tuple(_seen(h) for h in json_values(r.hosts)), r.refused or "")
+                   tuple(_seen(h) for h in json_values(r.hosts)), r.refused or "", kept_ask(_object(r.asked)),
+                   said_of(_object(r.said)))
+
+
+def _object(text: str) -> Any:
+    """Ce qu'un échange a demandé ou rendu ; rien pour une mesure qui n'en est pas un."""
+    try:
+        return json.loads(text) if text else None
+    except ValueError:
+        return None
 
 
 __all__ = ["MEASURES_MAX", "RelayPart"]

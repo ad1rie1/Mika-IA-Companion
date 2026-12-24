@@ -2,16 +2,17 @@
 
 Un relais est un programme posé sur une machine d'un autre réseau (`services/mika-relaie/`, en Go). Il se branche de
 lui-même au serveur et lui prête trois gestes depuis ce réseau : ouvrir une connexion TCP (la route `relais:<n>` d'une
-machine du bastion), pinger, scanner. La décision : ADR 0392. Le lancer, le construire :
+machine du bastion, ou un échange de Mika avec un appareil), pinger, scanner. Les décisions : ADR 0392, et 0395 pour les
+échanges. Le lancer, le construire :
 `services/mika-relaie/README.md`. Le socle du bastion : `docs/moteur/bastion.md`.
 
 | | |
 |---|---|
-| Port | `ports/relays.py` : `Relay`, `Measure`, ce qui se demande (`ping_targets`, `scan_targets`, `scan_ports`), par où joindre une machine (`way_to`) |
+| Port | `ports/relays.py` : `Relay`, `Measure`, ce qui se demande (`ping_targets`, `scan_targets`, `scan_ports`), par où joindre une machine (`way_to`) ; `ports/exchanges.py` : un échange (`Ask`, `Said`), jugé (`http_ask`, `talk_ask`), ce qu'elle fait seule (`alone_may`) |
 | La base | `adapters/bastion/relays.py` (`RelayPart`, une part de `BastionStore`) : les relais, l'empreinte de leur clé, leurs mesures |
-| Le fil | `adapters/ssh/relay.py` : `RelayLink` (les trames), `RelayTransport` (une connexion, vue d'asyncio), `RelayRoute` |
-| Le domaine | `app/domains/bastion/relays.py` (qui est branché), `relay_door.py` (la porte `/api/relais`), `relay_kit.py` (le zip à télécharger), `cli.py` (`mika relais`), ses pages de console (`docs/console/outils/serveurs.md`) ; ce qu'une personne en voit : `docs/protocole-moi/serveurs/relais.md` |
-| Mika | `plugins/bastion/relays.py` (`relay_ping`, `relay_scan`, la capacité `bastion.measure`), `measures.py` (leurs mots), `inspect_relays.py` (ses vues, les gestes de l'opérateur) |
+| Le fil | `adapters/ssh/relay.py` : `RelayLink` (les trames), `RelayTransport` (une connexion, vue d'asyncio), `RelayRoute` ; `adapters/ssh/exchange.py` : TLS, HTTP et telnet sur cette connexion |
+| Le domaine | `app/domains/bastion/relays.py` (qui est branché), `relay_door.py` (la porte `/api/relais`), `relay_kit.py` (le zip à télécharger), `exchanges.py` (un échange, après le commit), `cli.py` (`mika relais`), ses pages de console (`docs/console/outils/serveurs.md`) ; ce qu'une personne en voit : `docs/protocole-moi/serveurs/relais.md` |
+| Mika | `plugins/bastion/relays.py` (`relay_ping`, `relay_scan`, la capacité `bastion.measure`), `exchanges.py` (`relay_http`, `relay_talk`, la capacité `bastion.exchange`), `measures.py` et `exchange_words.py` (leurs mots), `inspect_relays.py` (ses vues, les gestes de l'opérateur) |
 
 ## Les règles à ne pas casser
 
@@ -32,6 +33,12 @@ machine du bastion), pinger, scanner. La décision : ADR 0392. Le lancer, le con
   ouvertes se ferment au démarrage (`close_stale`).
 - **Ce qu'un relais rend n'est pas sûr** : caractères imprimables, bornés, à l'entrée de la base ; inertes et masqués
   quand elle les lit.
+- **Un échange se juge deux fois** (ADR 0395), quand elle le demande et au moment de partir. Sans carte, il ne fait que
+  lire, et l'adresse jointe, celle que dit `opened`, doit être de ce réseau : sinon la connexion se ferme avant le
+  premier octet. Un secret s'ouvre dans `app/domains/bastion/exchanges.py`, après cela.
+- **Un certificat refusé ne reçoit rien** : il est jugé pendant la poignée de main, la requête ne part qu'ensuite. Seule
+  son empreinte l'ouvre ; rien n'éteint la vérification.
+- **Une réponse a trois bornes** : ce qu'on en lit (décompressé compris), ce que la base en garde, ce qu'elle en voit.
 - **Le réseau local du serveur ne le concerne pas** : `local_ok` ne vaut que pour la route serveur.
 
 ## Le protocole

@@ -70,7 +70,9 @@ son entrée du coffre, jamais par une valeur ; ni mot de passe, ni clé, ni ce q
   jointes par lui (aucune ne se choisit d'ici), son niveau, le programme. Sous « ⋯ » : modifier son nom, un nouveau zip
   (l'ancien ne vaut plus), le retirer.
 - **Une mesure** : qui l'a demandée, sur l'accord de qui ; ce qui a répondu, et ses ports pour un scan. Une adresse déjà
-  déclarée porte la clé de sa machine, si elle passe par ce relais. « Relancer » en fait une autre.
+  déclarée porte la clé de sa machine, si elle passe par ce relais. « Relancer » en fait une autre. Une requête ou un
+  dialogue de Mika (ADR 0395) y a sa réponse en chiffres et l'adresse jointe, sans « Relancer » ; le texte échangé se
+  lit dans la vue (MCP).
 - **L'onglet « Serveurs » d'une personne** : ses machines, celles qu'on lui partage (« Retirer »), ce qu'elle fait
   pour elle sur 30 jours, ses dernières sessions (« Fermer la session »).
 
