@@ -23,6 +23,7 @@ from typing import Any
 
 from mika.contracts import runtime as rt
 from mika.kernel.events import Content
+from mika.kernel.faculty import WORKS
 from mika.kernel.language import COLON, either
 from mika.kernel.operate import Preview
 from mika.kernel.state import FrozenDict
@@ -85,7 +86,7 @@ def install_preview(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Previe
 
 
 @FORGE.capability("install", description="Installer une version d'une app mise de côté (après l'accord d'un "
-                  "opérateur).", preview=install_preview)
+                  "opérateur).", preview=install_preview, slots=WORKS)
 async def install(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]) -> tuple[bool, str]:
     port = ports.get("forge")
     app, print_ = str(args.get("app") or ""), str(args.get("version") or "")

@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict
 
 from mika.contracts import runtime as rt
 from mika.kernel.events import Draft
-from mika.kernel.faculty import CAPABILITY_LANE, Faculty
+from mika.kernel.faculty import CAPABILITY_LANE, SENDS, Faculty
 from mika.kernel.forms import Knob
 from mika.kernel.state import FrozenDict
 from mika.kernel.translate import localized
@@ -278,8 +278,15 @@ def _interrupted(ev: Any, ports: Mapping[str, Any], why: str = "") -> list[Draft
     return [rt.EFFECT_EXECUTED.draft(proposal=proposal, ok=False, result=_cut(why))]
 
 
+def _slots(ev: Any, ports: Mapping[str, Any]) -> str:
+    """Les places que prend la capacité qu'un événement fait exécuter : celles qu'elle déclare."""
+    lookup = ports.get("capabilities")
+    spec = lookup(ev.data.capability) if lookup is not None else None
+    return spec.slots if spec is not None else SENDS
+
+
 @RUNTIME.effect(rt.EFFECT_PROPOSED, lane=CAPABILITY_LANE, deadline_s=CAPABILITY_DEADLINE_S,
-                when=lambda d: not d.approval, on_interrupted=_interrupted)
+                when=lambda d: not d.approval, on_interrupted=_interrupted, slots=_slots)
 async def _auto(ev: Any, ports: Mapping[str, Any]) -> list[Any] | None:
     """Une proposition sans accord requis part tout de suite."""
     d = ev.data
@@ -289,7 +296,7 @@ async def _auto(ev: Any, ports: Mapping[str, Any]) -> list[Any] | None:
 
 
 @RUNTIME.effect(rt.EFFECT_RESOLVED, lane=CAPABILITY_LANE, deadline_s=CAPABILITY_DEADLINE_S,
-                when=lambda d: d.approved, on_interrupted=_interrupted)
+                when=lambda d: d.approved, on_interrupted=_interrupted, slots=_slots)
 async def _approved(ev: Any, ports: Mapping[str, Any]) -> list[Any] | None:
     d = ev.data
     if not d.approved:

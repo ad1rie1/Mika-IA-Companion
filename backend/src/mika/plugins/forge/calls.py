@@ -43,7 +43,7 @@ from mika.contracts.runtime import (
 from mika.kernel.arbitration import Candidate
 from mika.kernel.clock import HOUR, US
 from mika.kernel.events import Content
-from mika.kernel.faculty import ToolResult, Zone
+from mika.kernel.faculty import WORKS, ToolResult, Zone
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard, Superseded, floor
 from mika.kernel.language import quoted
@@ -157,7 +157,7 @@ def preview(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Preview:
     return Preview(text, call_digest(args), blocked)
 
 
-@FORGE.capability("call", description="Appeler un outil d'une app (après accord).", preview=preview)
+@FORGE.capability("call", description="Appeler un outil d'une app (après accord).", preview=preview, slots=WORKS)
 async def call(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]) -> tuple[bool, str]:
     port, frame_of = ports.get("forge"), ports.get("frame")
     name = str(args.get("app") or "")

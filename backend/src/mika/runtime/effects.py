@@ -18,6 +18,11 @@ supprimé, ses vues, sa copie de relecture) partent par la file ``capability`` :
 chacun dans sa tâche, en parallèle borné — une commande de deux minutes ne
 retient plus la réponse de quelqu'un. Chaque gestionnaire a son échéance.
 
+**Chacun a sa tâche, chaque sorte a ses places.** Les livraisons d'un
+destinataire forment une tâche : tant qu'elle court, les suivantes attendent
+derrière elle, et celles des autres partent. Les capacités prennent les places
+de leur sorte (``SLOTS``) : deux longues commandes SSH ne retiennent pas un mail.
+
 **Réessais datés.** Une livraison qui échoue (le gestionnaire lève, dépasse
 son échéance, ou le transport répond ``False``) est réessayée plus tard, avec
 un recul (5 s, 10 s, 20 s… jusqu'à dix minutes), jusqu'à ``max_attempts`` ;
@@ -48,7 +53,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import select, update
 
 from mika.kernel.events import Content, Draft, Event, Origin
-from mika.kernel.faculty import CAPABILITY_LANE, EffectSpec
+from mika.kernel.faculty import CAPABILITY_LANE, REMOTE, SENDS, WORKS, EffectSpec
 from mika.kernel.state import Root
 from mika.ports.journal import JournalOutbox
 from mika.ports.store import OutboxRow
@@ -63,8 +68,9 @@ STALE_AFTER_S = 600.0
 RETRY_BASE_S = 5.0
 RETRY_MAX_S = 600.0
 MAX_ATTEMPTS = 8
-#: capacités qui s'exécutent en même temps
-CAPABILITY_SLOTS = 2
+#: capacités qui s'exécutent en même temps, par sorte de places. Attendre une autre machine ne coûte rien ici ; un long
+#: travail d'ici prend de la mémoire et du disque.
+SLOTS: Mapping[str, int] = {SENDS: 2, WORKS: 2, REMOTE: 4}
 
 #: les états d'une ligne de la file, tels que ``_mark`` les écrit, en mots (au singulier, puis accordés au pluriel).
 #: « seen » : un échec qu'un opérateur a vu et laissé. « stale » : une parole qui n'a pas pu partir dans les dix
@@ -131,7 +137,7 @@ class EffectExecutor:
         stale_after_s: float = STALE_AFTER_S,
         retry_base_s: float = RETRY_BASE_S,
         retry_max_s: float = RETRY_MAX_S,
-        capability_slots: int = CAPABILITY_SLOTS,
+        slots: Mapping[str, int] = SLOTS,
     ) -> None:
         self.mind = mind
         self.ports = dict(ports or {})
@@ -141,11 +147,13 @@ class EffectExecutor:
         self.retry_max_us = int(retry_max_s * US)
         self._wake = asyncio.Event()
         self._stopping = False
-        self._cap_slots = asyncio.Semaphore(max(1, capability_slots))
+        self._slots = {kind: asyncio.Semaphore(max(1, n)) for kind, n in {**SLOTS, **slots}.items()}
         #: clé de ligne → instant de la prochaine tentative (une ligne qui a échoué attend son tour)
         self._next_try: dict[str, int] = {}
         #: les capacités en cours (une tâche par ligne)
         self._capabilities: dict[str, asyncio.Task[None]] = {}
+        #: les livraisons en cours (une tâche par destinataire) ; chacune rend le nombre de lignes closes
+        self._deliveries: dict[str, asyncio.Task[int]] = {}
         self._recovered = False
         self.executed = 0
         self.failed = 0
@@ -168,7 +176,7 @@ class EffectExecutor:
         clock = self.mind.clock
         while not self._stopping:
             self._wake.clear()
-            got = await acall(self.drain, label="file de sortie")
+            got = await acall(self._sweep, label="file de sortie")
             if self._stopping:
                 break
             due = self.next_attempt()
@@ -183,15 +191,20 @@ class EffectExecutor:
                 pass
 
     async def settle(self) -> None:
-        """Attend la fin des capacités en cours (tests, arrêt propre)."""
-        while self._capabilities:
-            await asyncio.gather(*list(self._capabilities.values()), return_exceptions=True)
+        """Attend la fin de ce qui est en cours, livraisons et capacités (tests, arrêt propre)."""
+        while tasks := self._running():
+            await asyncio.gather(*tasks, return_exceptions=True)
 
     async def cancel(self) -> None:
-        for t in list(self._capabilities.values()):
+        tasks = self._running()
+        for t in tasks:
             t.cancel()
-        await asyncio.gather(*list(self._capabilities.values()), return_exceptions=True)
+        await asyncio.gather(*tasks, return_exceptions=True)
         self._capabilities.clear()
+        self._deliveries.clear()
+
+    def _running(self) -> list[asyncio.Task[Any]]:
+        return [*self._deliveries.values(), *self._capabilities.values()]
 
     def next_attempt(self) -> int | None:
         """La prochaine tentative datée (une ligne qui a échoué), s'il y en a une."""
@@ -204,8 +217,20 @@ class EffectExecutor:
 
     # ── le tour de la file ──
     async def drain(self) -> int:
-        """Traite ce qui est dû : les livraisons tout de suite (dans l'ordre de chaque destinataire), les
-        capacités chacune dans sa tâche. Rend le nombre de lignes closes ou lancées."""
+        """Traite ce qui est dû et attend la fin des livraisons (pas des capacités : ``settle``). Rend le nombre
+        de livraisons closes et de capacités lancées."""
+        done = await self._sweep()
+        while self._deliveries:
+            done += sum(await asyncio.gather(*self._deliveries.values()))
+            done += await self._sweep()  # ce qui attendait derrière elles
+        return done
+
+    async def _sweep(self) -> int:
+        """Lance ce qui est dû, sans rien attendre : les livraisons (une tâche par destinataire, dans l'ordre), les
+        capacités (une tâche chacune). Rend le nombre de capacités lancées ; une tâche qui finit réveille la file.
+
+        De la lecture de la file au dernier lancement, rien n'attend : une livraison qui finirait entre les deux
+        repartirait d'une lecture périmée. Les lignes closes ici s'écrivent donc après."""
         if not self._recovered:
             self._recovered = True
             await self.recover()
@@ -213,45 +238,69 @@ class EffectExecutor:
         groups: dict[str, list[tuple[OutboxRow, EffectSpec, Event[Any]]]] = defaultdict(list)
         #: les destinataires dont une livraison attend son réessai : les suivantes attendent derrière elle
         waiting: set[str] = set()
-        done = 0
-        for row in self.mind.store.pending_outbox():
+        launched = 0
+        closed: list[tuple[str, str, str]] = []  # (ligne, état, pourquoi)
+        rows = self.mind.store.pending_outbox()
+        pending = {row.key for row in rows}  # une date dont la ligne n'attend plus ferait tourner la file à vide
+        self._next_try = {key: at for key, at in self._next_try.items() if key in pending}
+        for row in rows:
             if row.key in self._capabilities:
                 continue
             spec = self._spec(row)
             if spec is None:
-                await self._mark(row.key, "orphan", "aucun gestionnaire")
+                closed.append((row.key, "orphan", "aucun gestionnaire"))
                 continue
             due = self._next_try.get(row.key, 0) <= now
             if spec.lane == CAPABILITY_LANE and not due:
                 continue
             ev = call(self.load, row.seq, label=f"relecture de {row.effect}")
             if isinstance(ev, Failed):
-                await self._mark(row.key, "failed", f"illisible : {ev.error!r}"[:500])  # un poison, pas un blocage
+                closed.append((row.key, "failed", f"illisible : {ev.error!r}"[:500]))  # un poison, pas un blocage
                 self.failed += 1
                 continue
             if spec.lane == CAPABILITY_LANE:
                 self._launch(row, spec, ev)
-                done += 1
+                launched += 1
                 continue
             recipient = _recipient(row, ev)
-            if recipient in waiting or not due:
+            if not due:
                 waiting.add(recipient)
                 continue
+            if recipient in waiting or recipient in self._deliveries:
+                self._next_try.pop(row.key, None)  # elle part derrière une autre, dont la fin réveille la file
+                continue
             if ev.type.authored and now - ev.at > self.stale_after_us:
-                await self._mark(row.key, "stale", "trop tard : elle ne le dit plus")
-                self._next_try.pop(row.key, None)
+                closed.append((row.key, "stale", "trop tard : elle ne le dit plus"))
                 self.stale += 1
                 continue
             groups[recipient].append((row, spec, ev))
-        if groups:
-            counts = await asyncio.gather(*(self._deliver_in_order(items) for _, items in sorted(groups.items())))
-            done += sum(counts)
-        return done
+        for recipient, items in sorted(groups.items()):
+            self._deliver(recipient, items)
+        for key, status, why in closed:
+            await self._mark(key, status, why)
+        return launched
 
     def _spec(self, row: OutboxRow) -> EffectSpec | None:
         owner, type_name = row.effect.split(":", 1)
         specs = [s for s in self.mind.registry.effects.get(type_name, ()) if s.owner == owner]
         return specs[0] if specs else None
+
+    def _deliver(self, recipient: str, items: list[tuple[OutboxRow, EffectSpec, Event[Any]]]) -> None:
+        async def job() -> int:
+            try:
+                got = await acall(self._deliver_in_order, items, label=f"livraisons {recipient}")
+                if isinstance(got, Failed):  # un bogue d'ici, pas du gestionnaire : on repasse, sans tourner à vide
+                    for row, _, _ in items:
+                        self._put_off(row.key)
+                    return 0
+                return got
+            finally:
+                self._deliveries.pop(recipient, None)
+                self._wake.set()
+
+        for row, _, _ in items:
+            self._next_try.pop(row.key, None)
+        self._deliveries[recipient] = asyncio.create_task(job(), name=f"livraison:{recipient}")
 
     async def _deliver_in_order(self, items: list[tuple[OutboxRow, EffectSpec, Event[Any]]]) -> int:
         """Les livraisons d'un destinataire, dans l'ordre ; la première qui échoue retient les suivantes
@@ -265,9 +314,12 @@ class EffectExecutor:
         return done
 
     def _launch(self, row: OutboxRow, spec: EffectSpec, ev: Event[Any]) -> None:
+        kind = call(spec.slots, ev, self.ports, label=f"places de {row.effect}") if callable(spec.slots) else spec.slots
+        slots = self._slots[kind if kind in self._slots else SENDS]
+
         async def job() -> None:
             try:
-                async with self._cap_slots:
+                async with slots:
                     if spec.on_interrupted is not None:
                         await self._mark(row.key, "running", None)  # « en cours » : pas rejouée à l'aveugle
                     out = await self._run_handler(row, spec, ev)
@@ -281,6 +333,7 @@ class EffectExecutor:
                 self._capabilities.pop(row.key, None)
                 self._wake.set()
 
+        self._next_try.pop(row.key, None)
         self._capabilities[row.key] = asyncio.create_task(job(), name=f"capacité:{row.key}")
 
     async def _run_handler(self, row: OutboxRow, spec: EffectSpec, ev: Event[Any]) -> _Outcome:
@@ -311,13 +364,11 @@ class EffectExecutor:
     async def _close(self, row: OutboxRow, out: _Outcome) -> bool:
         """Clôt la ligne (``done``), ou la remet à plus tard avec un recul, ou l'abandonne (``failed``)."""
         if out.ok:
-            self._next_try.pop(row.key, None)
             await self._mark(row.key, "done", None)
             self.executed += 1
             return True
         if not out.retry:
             self.failed += 1
-            self._next_try.pop(row.key, None)
             await self._mark(row.key, "failed", out.error)
             return True  # close : rien ne reste derrière elle
         return await self._retry_later(row, out.error)
@@ -327,7 +378,6 @@ class EffectExecutor:
         self.failed += 1
         attempts = row.attempts + 1
         if attempts >= self.max_attempts:
-            self._next_try.pop(row.key, None)
             await self._mark(row.key, "failed", error)
             return True  # abandonnée, donc close : la suivante du même destinataire part
         self._next_try[row.key] = self.mind.clock.now() + min(
@@ -355,17 +405,23 @@ class EffectExecutor:
         if keyed and spec is not None:
             await acall(lambda: self.mind.append(keyed, emitter=spec.owner, correlation=f"effet:{row.seq}",
                                                  origin=Origin.KERNEL), label=f"journal d'interruption {row.effect}")
-        self._next_try.pop(row.key, None)
         await self._mark(row.key, "interrupted", (why or "interrompue")[:500])
         return True
 
+    def _put_off(self, key: str) -> None:
+        self._next_try[key] = self.mind.clock.now() + self.retry_base_us
+
     async def _mark(self, key: str, status: str, error: str | None) -> None:
+        """Écrit l'état d'une ligne. Un état qui n'a pas pu s'écrire laisse la ligne en attente : elle sera reprise un
+        peu plus tard, pas aussitôt (la fin d'une livraison réveille la file)."""
         if status == "running":
             await acall(lambda: self.mind.store.run_mind(
                 lambda sql: sql.execute(update(JournalOutbox).where(JournalOutbox.key == key).values(status="running"))),
                 label="file de sortie : en cours")
             return
-        await acall(lambda: self.mind.store.mark_outbox(key, status, error), label="file de sortie")
+        wrote = await acall(lambda: self.mind.store.mark_outbox(key, status, error), label="file de sortie")
+        if isinstance(wrote, Failed) and self._next_try.get(key, 0) <= self.mind.clock.now():
+            self._put_off(key)
 
     # ── au démarrage ──
     async def recover(self) -> int:

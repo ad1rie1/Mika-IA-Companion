@@ -107,7 +107,11 @@ après le commit. Le prompt et les outils : `docs/moteur/prompt.md` ; les modèl
 
 - La file de sortie a deux voies, `delivery` (la parole) et `capability` (un effet lent : la parole n'attend pas
   derrière un `git push`, ni derrière le dossier d'un projet qui s'efface). Une parole trop vieille ne part plus
-  (`stale`) ; une ligne abandonnée ne retient pas les suivantes.
+  (`stale`) ; une ligne abandonnée ne retient pas les suivantes. Les livraisons d'une personne partent dans l'ordre,
+  sans attendre celles d'une autre.
+- **Ce qui peut durer des minutes déclare ses places** (`slots=`, à la capacité ou à l'effet) : `WORKS` pour un long
+  travail d'ici (une commande en cage, un `git push`, un ménage), `REMOTE` pour ce qui attend une autre machine (SSH, un
+  scan, un service extérieur). Sans rien dire, il prend celles des envois courts, et un mail attendrait derrière lui.
 - Une capacité (`@f.capability(preview=…)`) part tout de suite ou après accord ; l'accord porte sur l'aperçu lu, et
   un aperçu changé le fait refuser (`runtime/decisions.py`).
 

@@ -106,7 +106,7 @@ from mika.faculties.projects.tool_common import gone_reply, running_project
 from mika.faculties.projects.tools import CONFLICTS_SHOWN, TAKE_BASE
 from mika.kernel.clock import MINUTE
 from mika.kernel.events import Content
-from mika.kernel.faculty import CAPABILITY_LANE, CatchUp, ToolResult
+from mika.kernel.faculty import CAPABILITY_LANE, WORKS, CatchUp, ToolResult
 from mika.kernel.figures import counted
 from mika.kernel.language import quoted
 from mika.kernel.operate import Preview
@@ -254,10 +254,10 @@ async def tidy_views(ev: Any, ports: Mapping[str, Any]) -> None:
 
 
 # un ménage du disque attend le verrou des vues et efface des dossiers entiers : jamais devant la parole
-PROJECTS.effect(LINKS_SET, lane=CAPABILITY_LANE)(tidy_views)
-PROJECTS.effect(ACCESS_SET, lane=CAPABILITY_LANE)(tidy_views)
-PROJECTS.effect(ARCHIVED, lane=CAPABILITY_LANE)(tidy_views)
-PROJECTS.effect(REFRAMED, lane=CAPABILITY_LANE, when=lambda d: d.set_owner)(tidy_views)
+PROJECTS.effect(LINKS_SET, lane=CAPABILITY_LANE, slots=WORKS)(tidy_views)
+PROJECTS.effect(ACCESS_SET, lane=CAPABILITY_LANE, slots=WORKS)(tidy_views)
+PROJECTS.effect(ARCHIVED, lane=CAPABILITY_LANE, slots=WORKS)(tidy_views)
+PROJECTS.effect(REFRAMED, lane=CAPABILITY_LANE, slots=WORKS, when=lambda d: d.set_owner)(tidy_views)
 
 #: le ménage des vues se rejoue à cet intervalle (ADR 0262)
 VIEWS_SWEEP_US = 15 * MINUTE
@@ -781,7 +781,7 @@ async def networked_preview(args: Mapping[str, Any], ports: Mapping[str, Any]) -
 
 @PROJECTS.capability(NETWORKED_CAPABILITY,
                      description="Lancer une commande avec le réseau dans l'atelier d'un projet.",
-                     preview=networked_preview)
+                     preview=networked_preview, slots=WORKS)
 async def networked(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]) -> tuple[bool, str]:
     port = ports.get("workshop")
     pid = effect_project(args, context)
@@ -912,7 +912,7 @@ async def pull_preview(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Pre
 
 @PROJECTS.capability(PUSH_CAPABILITY,
                      description="Envoyer l'atelier d'un projet vers son dépôt distant (git push).",
-                     preview=push_preview)
+                     preview=push_preview, slots=WORKS)
 async def push(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]) -> tuple[bool, str]:
     port = ports.get("workshop")
     pid = effect_project(args, context)
@@ -929,7 +929,7 @@ async def push(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]) 
 
 @PROJECTS.capability(PULL_CAPABILITY,
                      description="Récupérer l'histoire du dépôt distant dans l'atelier (en ligne droite).",
-                     preview=pull_preview)
+                     preview=pull_preview, slots=WORKS)
 async def pull(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]) -> tuple[bool, str]:
     port = ports.get("workshop")
     pid = effect_project(args, context)

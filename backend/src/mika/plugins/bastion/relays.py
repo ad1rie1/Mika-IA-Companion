@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from mika.contracts import runtime as rt
 from mika.contracts.bastion import MEASURE, PINNED, PROVENANCE
 from mika.kernel.events import Content
-from mika.kernel.faculty import ToolResult
+from mika.kernel.faculty import REMOTE, ToolResult
 from mika.kernel.language import quoted
 from mika.kernel.operate import Preview
 from mika.kernel.text import fold
@@ -119,7 +119,8 @@ def preview_measure(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Previe
     return Preview("\n".join(lines), rt.call_digest(args, PINNED[MEASURE]), blocked)
 
 
-@BASTION.capability("measure", description=phrase("bastion.relays.cards.capability"), preview=preview_measure)
+@BASTION.capability("measure", description=phrase("bastion.relays.cards.capability"), preview=preview_measure,
+                    slots=REMOTE)
 async def measure(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]) -> tuple[bool, str]:
     """Une mesure, relue au moment de partir : le relais, son niveau, l'accord. Rend son numéro (``mesure=<n>``), ou le
     code d'un refus — jamais ce qu'elle a trouvé."""

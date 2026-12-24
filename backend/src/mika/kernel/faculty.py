@@ -293,6 +293,14 @@ class ProjectorSpec:
 DELIVERY_LANE = "delivery"
 CAPABILITY_LANE = "capability"
 
+#: Les places de la voie ``capability`` : chaque sorte a les siennes, l'une n'attend jamais l'autre. Un envoi court (un
+#: mail, un message : le défaut), un long travail d'ici (une commande en cage, un ``git push``, un ménage du disque),
+#: ce qui attend une autre machine (une commande SSH, un scan, un service extérieur).
+SENDS = "sends"
+WORKS = "works"
+REMOTE = "remote"
+SLOT_KINDS: frozenset[str] = frozenset({SENDS, WORKS, REMOTE})
+
 #: La seule voie qu'un processus déclare : exclusive (un passage à la fois sur toute la voie, le travail
 #: de la nuit), tenue pour tout le passage. Avec ou sans elle, ses appels de modèle prennent la voie
 #: ``model`` de l'ordonnanceur.
@@ -312,7 +320,8 @@ class EffectSpec:
     why)`` : pour un effet qui ne se rejoue pas sans risque — la ligne est marquée « en cours » avant de partir,
     et si le processus meurt pendant (au démarrage suivant) ou si l'échéance la coupe, ce crochet décide :
     ``None`` la rejoue, des brouillons (l'échec dit, avec ``why`` : ce qui l'a coupée) la closent sans la
-    relancer."""
+    relancer. ``slots`` : la sorte de places qu'il prend (voie ``capability`` : ``SLOT_KINDS``), ou
+    ``slots(ev, ports)`` quand l'événement en décide."""
 
     owner: str
     type: EventType[Any]
@@ -321,6 +330,7 @@ class EffectSpec:
     deadline_s: float = 60.0
     when: Callable[[Any], bool] | None = None
     on_interrupted: Callable[..., Any] | None = None
+    slots: str | Callable[..., str] = SENDS
 
 
 @dataclass(frozen=True, slots=True)
@@ -471,6 +481,8 @@ class CapabilitySpec:
     #: se rejoue sans risque (lire, récupérer) : après un arrêt brutal pendant son exécution, elle repart
     #: seule ; sinon (un envoi, une commande réseau) son échec est dit et personne ne la relance en silence
     idempotent: bool = False
+    #: les places qu'elle prend (``SLOT_KINDS``) : ce qui peut durer des minutes ne prend pas celles des envois
+    slots: str = SENDS
 
 
 @dataclass(frozen=True, slots=True)
@@ -757,23 +769,24 @@ class Faculty(Generic[S, Pm]):
         return deco
 
     def capability(self, name: str, *, description: str, preview: Callable[..., Any] | None = None,
-                   idempotent: bool = False):
+                   idempotent: bool = False, slots: str = SENDS):
         """Un effet externe exécutable (voir ``CapabilitySpec``) ; le nom est
         préfixé par la faculté (``goals.networked``)."""
         full = name if "." in name else f"{self.name}.{name}"
 
         def deco(fn: Callable[..., Any]) -> Callable[..., Any]:
-            self.capabilities.append(CapabilitySpec(self.name, full, description, fn, preview, idempotent))
+            self.capabilities.append(CapabilitySpec(self.name, full, description, fn, preview, idempotent, slots))
             return fn
 
         return deco
 
     def effect(self, type_: EventType[Any], *, lane: str = DELIVERY_LANE, deadline_s: float = 60.0,
-               when: Callable[[Any], bool] | None = None, on_interrupted: Callable[..., Any] | None = None):
+               when: Callable[[Any], bool] | None = None, on_interrupted: Callable[..., Any] | None = None,
+               slots: str | Callable[..., str] = SENDS):
         """Un effet après commit (voir ``EffectSpec``). Un seul par (faculté, type d'événement)."""
 
         def deco(fn: Callable[..., Any]) -> Callable[..., Any]:
-            self.effects.append(EffectSpec(self.name, type_, fn, lane, deadline_s, when, on_interrupted))
+            self.effects.append(EffectSpec(self.name, type_, fn, lane, deadline_s, when, on_interrupted, slots))
             return fn
 
         return deco

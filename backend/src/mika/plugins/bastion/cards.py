@@ -50,6 +50,7 @@ from mika.contracts.bastion import (
     steps_digest,
 )
 from mika.kernel.events import Content
+from mika.kernel.faculty import REMOTE
 from mika.kernel.guards import Superseded
 from mika.kernel.operate import Preview
 from mika.plugins.bastion import BASTION, OWNER, BastionState, Request, granted
@@ -413,12 +414,13 @@ async def act(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]) -
                                    outcome.exit_status, outcome.background)
 
 
-@BASTION.capability("run", description=phrase("bastion.cards.run_capability"), preview=preview_act)
+@BASTION.capability("run", description=phrase("bastion.cards.run_capability"), preview=preview_act, slots=REMOTE)
 async def run(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]) -> tuple[bool, str]:
     return await act(args, context, ports)
 
 
-@BASTION.capability("sensitive", description=phrase("bastion.cards.sensitive_capability"), preview=preview_act)
+@BASTION.capability("sensitive", description=phrase("bastion.cards.sensitive_capability"), preview=preview_act,
+                    slots=REMOTE)
 async def run_sensitive(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]) -> tuple[bool, str]:
     return await act(args, context, ports)
 

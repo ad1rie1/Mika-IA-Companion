@@ -28,6 +28,7 @@ from mika.kernel.faculty import (
     DELIVERY_LANE,
     NIGHT_LANE,
     PROCESS_LANES,
+    SLOT_KINDS,
     ActionSpec,
     AppraisalSpec,
     CapabilitySpec,
@@ -258,6 +259,8 @@ class Registry:
                 problems.append(f"{s.owner} déclare deux effets sur {s.type.name} : un seul gestionnaire par type")
             if s.lane not in (DELIVERY_LANE, CAPABILITY_LANE):
                 problems.append(f"effet de {s.owner} sur {s.type.name} : file de sortie inconnue « {s.lane} »")
+            if not callable(s.slots) and s.slots not in SLOT_KINDS:
+                problems.append(f"effet de {s.owner} sur {s.type.name} : places inconnues « {s.slots} »")
             self.effects[s.type.name].append(s)
         self.capabilities: dict[str, CapabilitySpec] = {}
         for s in (s for f in facs for s in f.capabilities):
@@ -265,6 +268,8 @@ class Registry:
                 problems.append(f"capacité déclarée deux fois : {s.name}")
             if not s.name.startswith(f"{s.owner}."):
                 problems.append(f"capacité {s.name} hors de l'espace de {s.owner}")
+            if s.slots not in SLOT_KINDS:
+                problems.append(f"capacité {s.name} : places inconnues « {s.slots} »")
             self.capabilities[s.name] = s
         self._check_console(facs, problems)
 

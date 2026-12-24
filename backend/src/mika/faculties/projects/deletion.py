@@ -24,7 +24,7 @@ from mika.contracts import wakeup as wakeup_c
 from mika.faculties.projects import docs
 from mika.faculties.projects.atelier import tidy_views
 from mika.faculties.projects.faculty import DELETED, PROJECTS
-from mika.kernel.faculty import CAPABILITY_LANE
+from mika.kernel.faculty import CAPABILITY_LANE, WORKS
 from mika.kernel.operate import Erasure
 from mika.ports.shares import valid_id
 from mika.vocab.episodes import project_target
@@ -80,7 +80,7 @@ def _files(events: Iterable[Any]) -> list[str]:
     return sorted(out)
 
 
-@PROJECTS.effect(DELETED, lane=CAPABILITY_LANE, deadline_s=300.0)
+@PROJECTS.effect(DELETED, lane=CAPABILITY_LANE, slots=WORKS, deadline_s=300.0)
 async def _erased(ev: Any, ports: Mapping[str, Any]) -> None:
     """Après le commit : son atelier entier (son dossier, ses vues des autres, sa copie de relecture) et les octets
     des images de sa documentation s'effacent ; les projets qui le lisaient ne gardent aucune vue de lui (le ménage

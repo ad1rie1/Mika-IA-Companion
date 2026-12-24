@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import pytest
 from pydantic import BaseModel
 
 from mika.app import composition
@@ -34,7 +35,7 @@ from mika.kernel.builtin import LEASE, LEASE_ACQUIRED
 from mika.kernel.clock import MINUTE, US
 from mika.kernel.episode import EpisodePolicy, Outcome
 from mika.kernel.events import Content, Origin, Payload
-from mika.kernel.faculty import CAPABILITY_LANE, Faculty, ToolResult
+from mika.kernel.faculty import CAPABILITY_LANE, REMOTE, WORKS, Faculty, ToolResult
 from mika.kernel.guards import Guard
 from mika.kernel.registry import ArbitrationPolicy
 from mika.kernel.state import FrozenDict
@@ -97,6 +98,24 @@ SAY = OUT.event("out.say", Ping, public=True)
 BAD = OUT.event("out.bad", Ping, public=True)
 SAID: list[tuple[int, int, str | None]] = []
 FAILS: dict[int, int] = {}
+SLOWLY: dict[int, float] = {}
+TIDY = OUT.event("out.tidy", Ping, public=True)
+TIDIED: list[int] = []
+
+
+@pytest.fixture(autouse=True)
+def quick():
+    SLOWLY.clear()
+    TIDIED.clear()
+
+
+@OUT.effect(TIDY, lane=CAPABILITY_LANE, slots=WORKS, deadline_s=600.0)
+async def _tidy(ev, ports):
+    if not SLOWLY.pop(-1, None):  # la première fois échoue ; la seconde traîne
+        SLOWLY[-1] = 1.0
+        raise OSError("le disque hoquette")
+    await asyncio.sleep(60)
+    TIDIED.append(ev.data.n)
 
 
 @OUT.effect(SLOW, lane=CAPABILITY_LANE, deadline_s=600.0)
@@ -109,6 +128,7 @@ async def _say(ev, ports):
     if FAILS.get(ev.data.n, 0) > 0:
         FAILS[ev.data.n] -= 1
         raise ConnectionError("le transport hoquette")
+    await asyncio.sleep(SLOWLY.pop(ev.data.n, 0.0))
     SAID.append((ev.data.n, ports["frame"]().now, ev.data.target))
 
 
@@ -170,6 +190,86 @@ def test_a_failed_delivery_is_retried_at_a_date_and_keeps_its_recipients_order(t
     alice = next(at for n, at, _ in SAID if n == 1)
     assert (bob - t0) / US < 1, "Bob n'attend pas les hoquets d'Alice"
     assert 10 <= (alice - t0) / US <= 30, "deux reculs (5 s puis 10 s), pas un réessai à chaque événement"
+
+
+def test_a_slow_recipient_does_not_hold_the_others(tmp_path):
+    """L'envoi vers Alice traîne ; ce qu'on dit à Bob une seconde plus tard part quand même, et ce qu'on redit à Alice
+    attend son tour : chaque parole une fois, dans l'ordre de chacun."""
+    SAID.clear()
+    FAILS.clear()
+    SLOWLY[1] = 40.0
+    kernel, clock, _ = build_toy(tmp_path, [OUT, OTHER])
+
+    async def main():
+        await kernel.start()
+        t0 = clock.now()
+        await _emit(kernel, SAY, n=1, target="alice")
+        for i, who in enumerate(("bob", "alice", "bob"), 2):
+            await asyncio.sleep(1)
+            await _emit(kernel, SAY, n=i, target=who)
+        await asyncio.sleep(120)
+        await kernel.stop()
+        return t0
+
+    t0 = run_virtual(clock, main)
+    at = {n: (when - t0) / US for n, when, _ in SAID}
+    assert [n for n, _, _ in SAID] == [2, 4, 1, 3], "chaque parole une seule fois"
+    assert at[2] < 2 and at[4] < 4 and 40 <= at[1] <= at[3] < 42
+
+
+def test_a_retried_effect_does_not_spin_the_outbox_while_it_runs(tmp_path):
+    """Un effet lent réessayé tourne une minute : la file l'attend, elle ne se relit pas en boucle pendant ce temps."""
+    SAID.clear()
+    FAILS.clear()
+    FAILS[1] = 1
+    SLOWLY[1] = 60.0
+    kernel, clock, _ = build_toy(tmp_path, [OUT, OTHER])
+    store, reads = kernel.mind.store, []
+    pending = store.pending_outbox
+
+    def counted():
+        reads.append(clock.now())
+        return pending() if len(reads) < 200 else []  # en boucle : on l'arrête, et le test le dit
+
+    store.pending_outbox = counted
+
+    async def main():
+        await kernel.start()
+        await _emit(kernel, SAY, n=1, target="alice")
+        await _emit(kernel, TIDY, n=1)
+        await asyncio.sleep(180)
+        await kernel.stop()
+
+    run_virtual(clock, main)
+    assert [n for n, _, _ in SAID] == [1] and TIDIED == [1]
+    assert len(reads) < 20, "la file se relit en boucle"
+
+
+def test_long_commands_never_hold_a_short_send(tmp_path):
+    """Chaque sorte a ses places : quatre longues commandes ailleurs et deux longs travaux d'ici n'empêchent pas un
+    mail accepté de partir ; et une cinquième commande attend, elle, qu'une place se libère."""
+    RAN.clear()
+    clock = SimClock(START)
+    kernel, _, _ = build_toy(tmp_path, [CAP], clock=clock)
+
+    async def main():
+        await kernel.start()
+        t0 = clock.now()
+        await kernel.mind.append([*[_propose("cap.remote")] * 5, *[_propose("cap.work")] * 3], emitter="runtime",
+                                 correlation="t", origin=Origin.KERNEL)
+        await asyncio.sleep(1)
+        busy = (RAN.count("remote"), RAN.count("work"))
+        await kernel.mind.append([_propose("cap.send")], emitter="runtime", correlation="t", origin=Origin.KERNEL)
+        await asyncio.sleep(40)
+        done = [(e.at - t0) / US for e in events_of(kernel, rt.EFFECT_EXECUTED.name) if e.data.result == "parti"]
+        await asyncio.sleep(400)
+        await kernel.stop()
+        return busy, done
+
+    busy, done = run_virtual(clock, main)
+    assert busy == (4, 2)
+    assert len(done) == 1 and done[0] < 35, "l'envoi (30 s) est parti tout de suite"
+    assert (RAN.count("remote"), RAN.count("work"), RAN.count("send")) == (5, 3, 1)
 
 
 def test_a_line_given_up_does_not_hold_the_next_ones(tmp_path):
@@ -287,6 +387,20 @@ async def _send(args, context, ports):
     RAN.append("send")
     await asyncio.sleep(30)
     return True, "parti"
+
+
+@CAP.capability("remote", description="une commande sur une autre machine", slots=REMOTE)
+async def _remote(args, context, ports):
+    RAN.append("remote")
+    await asyncio.sleep(120)
+    return True, "là-bas"
+
+
+@CAP.capability("work", description="un long travail d'ici", slots=WORKS)
+async def _work(args, context, ports):
+    RAN.append("work")
+    await asyncio.sleep(120)
+    return True, "ici"
 
 
 @CAP.capability("fetch", description="récupérer quelque chose (rejouable)", idempotent=True)

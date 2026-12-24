@@ -48,7 +48,7 @@ from mika.kernel.arbitration import Candidate
 from mika.kernel.builtin import SUBJECT_FORGOTTEN
 from mika.kernel.clock import DAY, HOUR, US
 from mika.kernel.events import Content
-from mika.kernel.faculty import CatchUp, Faculty, ToolResult, Zone
+from mika.kernel.faculty import WORKS, CatchUp, Faculty, ToolResult, Zone
 from mika.kernel.forms import Knob
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard, Superseded, floor
@@ -382,7 +382,7 @@ async def preview(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Preview:
     return Preview(text, _digest(args, await port.fingerprint(person)), blocked)
 
 
-@BENCH.capability("network", description=phrase("bench.network.capability"), preview=preview)
+@BENCH.capability("network", description=phrase("bench.network.capability"), preview=preview, slots=WORKS)
 async def network(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]) -> tuple[bool, str]:
     """La commande, dans le réseau à part de l'atelier, sur l'établi même qu'on a accepté ; ce qu'elle a rendu reste
     dans l'établi. Au journal, sa seule ligne d'issue."""

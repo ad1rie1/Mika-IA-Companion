@@ -21,6 +21,7 @@ from typing import Any
 from mika.contracts import mcp as c
 from mika.contracts import runtime as rt
 from mika.kernel.events import Content
+from mika.kernel.faculty import REMOTE
 from mika.kernel.guards import Superseded
 from mika.kernel.language import either
 from mika.kernel.operate import Preview
@@ -56,7 +57,8 @@ def preview(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Preview:
     return Preview(text, digest, localized(blocked))
 
 
-@MCP.capability("call", description="Appeler un outil d'un service extérieur (après accord).", preview=preview)
+@MCP.capability("call", description="Appeler un outil d'un service extérieur (après accord).", preview=preview,
+                slots=REMOTE)
 async def call(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]) -> tuple[bool, str]:
     port = ports.get("mcp")
     if port is None:
