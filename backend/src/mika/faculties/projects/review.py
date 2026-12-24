@@ -83,7 +83,7 @@ from mika.faculties.projects.remote import propose_push
 from mika.faculties.projects.tool_common import RUNS
 from mika.kernel.clock import MINUTE
 from mika.kernel.events import Content, Draft, Payload
-from mika.kernel.faculty import CatchUp, ToolResult, Zone
+from mika.kernel.faculty import CAPABILITY_LANE, CatchUp, ToolResult, Zone
 from mika.kernel.frame import Frame
 from mika.kernel.language import COLON, quoted
 from mika.kernel.prompt import SectionBody
@@ -505,7 +505,8 @@ async def tidy_copy(ev: Any, ports: Mapping[str, Any]) -> None:
         await drop(pid)
 
 
-PROJECTS.effect(rt.EPISODE_ENDED, when=lambda d: d.kind == Kind.JOB and project_of(d.target) is not None)(tidy_copy)
+PROJECTS.effect(rt.EPISODE_ENDED, lane=CAPABILITY_LANE,
+                when=lambda d: d.kind == Kind.JOB and project_of(d.target) is not None)(tidy_copy)
 
 
 class Finding(BaseModel):

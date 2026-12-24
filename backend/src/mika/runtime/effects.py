@@ -13,9 +13,10 @@ dédoublonnés par ligne — une reprise ne les écrit pas deux fois.
 part par la file ``delivery`` : rapide, dans l'ordre de chaque destinataire
 (deux destinataires ne s'attendent pas, et une réponse ne double jamais celle
 d'avant pour la même personne). Les capacités (une commande réseau, un envoi
-de mail, un ``git push``) partent par la file ``capability`` : chacune dans sa
-tâche, en parallèle borné — une commande de deux minutes ne retient plus la
-réponse de quelqu'un. Chaque gestionnaire a son échéance.
+de mail, un ``git push``) et les longs ménages du disque (l'atelier d'un projet
+supprimé, ses vues, sa copie de relecture) partent par la file ``capability`` :
+chacun dans sa tâche, en parallèle borné — une commande de deux minutes ne
+retient plus la réponse de quelqu'un. Chaque gestionnaire a son échéance.
 
 **Réessais datés.** Une livraison qui échoue (le gestionnaire lève, dépasse
 son échéance, ou le transport répond ``False``) est réessayée plus tard, avec
@@ -322,12 +323,13 @@ class EffectExecutor:
         return await self._retry_later(row, out.error)
 
     async def _retry_later(self, row: OutboxRow, error: str) -> bool:
+        """La remet à plus tard, ou l'abandonne après ``max_attempts``. Rend ``True`` si la ligne est close."""
         self.failed += 1
         attempts = row.attempts + 1
         if attempts >= self.max_attempts:
             self._next_try.pop(row.key, None)
             await self._mark(row.key, "failed", error)
-            return False
+            return True  # abandonnée, donc close : la suivante du même destinataire part
         self._next_try[row.key] = self.mind.clock.now() + min(
             self.retry_max_us, self.retry_base_us * 2 ** min(attempts - 1, 20))
         await self._mark(row.key, "pending", error)

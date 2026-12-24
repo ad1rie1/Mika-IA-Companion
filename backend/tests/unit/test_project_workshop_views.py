@@ -26,12 +26,14 @@ from mika.contracts import shares as shares_c
 from mika.contracts import social as social_c
 from mika.faculties.projects import links
 from mika.faculties.projects.atelier import VIEWS_SWEEP_US, Views, no_view_words, tidy_views
+from mika.faculties.projects.deletion import _erased
 from mika.faculties.projects.faculty import LINKS_SET, PROJECTS, REFRAMED, written
 from mika.faculties.projects.inspect import GIVES_DOCS, GIVES_FILES, READS_TITLE, gives_words
 from mika.faculties.projects.prompt import VIEW_TREE_SHOWN, _links_section, _texts, _views
-from mika.kernel.clock import MINUTE
+from mika.faculties.projects.review import tidy_copy
+from mika.kernel.clock import MINUTE, US
 from mika.kernel.events import Origin
-from mika.kernel.faculty import ToolResult
+from mika.kernel.faculty import CAPABILITY_LANE, ToolResult
 from mika.kernel.frame import EpisodeRef, Frame
 from mika.ports.workshop import VIEW_ENTRY_MAX
 from mika.runtime.operations import perform
@@ -41,7 +43,7 @@ from mika.vocab.episodes import Kind, project_target
 from mika.vocab.phrasebook import phrase
 from mika.vocab.textedit import read_lines
 from tests.fixtures.atelier import Atelier
-from tests.fixtures.mika import befriend, connect
+from tests.fixtures.mika import befriend, connect, said
 from tests.unit import test_shares as shares
 from tests.unit.test_project_access import facing, set_access
 from tests.unit.test_project_links import WORLD, _line, _project, _read, _state
@@ -66,6 +68,12 @@ async def _pair(kernel) -> tuple[int, int]:
     await atelier.write(produit, "brouillon.md", "pas encore\n")
     await _link(kernel, connaitre, produit, nonce="l1")
     return produit, connaitre
+
+
+async def cleaned(kernel) -> None:
+    """Le ménage d'après le commit est passé (il part par la voie des effets lents, dans sa tâche)."""
+    await kernel.effects.drain()
+    await kernel.effects.settle()
 
 
 async def _link(kernel, reader: int, *targets: int, nonce: str) -> None:
@@ -421,7 +429,7 @@ def test_the_cleaning_follows_the_link_the_right_and_both_projects(tmp_path):
         atelier = kernel.ports["workshop"]
 
         async def posed() -> bool:
-            await kernel.effects.drain()
+            await cleaned(kernel)
             return (connaitre, produit) in atelier.views
 
         async def pose() -> None:
@@ -468,6 +476,41 @@ def test_the_cleaning_is_read_on_the_current_state_and_can_be_replayed(tmp_path)
     assert dropped == expected * 2 and (connaitre, (produit,)) in dropped  # chaque projet : ce qu'il garde maintenant
 
 
+def test_a_long_cleaning_never_holds_what_she_says(tmp_path):
+    """Le ménage des vues, celui de la copie relue et l'effacement d'un projet supprimé touchent le disque et
+    attendent un verrou : quelqu'un qui lui écrit pendant ce temps a sa réponse sans attendre leur fin."""
+    cleaning = {tidy_views, tidy_copy, _erased}
+    lanes = {(e.type.name, e.lane) for e in PROJECTS.effects if e.fn in cleaning}
+    assert len(lanes) == 6 and {lane for _, lane in lanes} == {CAPABILITY_LANE}
+
+    async def scenario(kernel, llm):
+        produit, connaitre = await _pair(kernel)
+        await cleaned(kernel)
+        atelier, clock, done = kernel.ports["workshop"], kernel.mind.clock, []
+        quick = atelier.drop_views
+
+        async def slow(reader, keep=()):
+            await asyncio.sleep(30)
+            await quick(reader, keep)
+            done.append(clock.now())
+
+        atelier.drop_views = slow
+        await _link(kernel, connaitre, nonce="l2")  # le lien est retiré : le ménage part
+        await asyncio.sleep(1)
+        asked = clock.now()
+        await (await kernel.perceive(said("user_1", "t'es là ?"))).reply
+        await asyncio.sleep(5)  # sa livraison, bien avant la fin du ménage
+        left = kernel.mind.store.query_mind(
+            "SELECT status FROM outbox WHERE effect='expression:episode.utterance' ORDER BY seq DESC LIMIT 1")
+        answered, held = clock.now() - asked, not done
+        await cleaned(kernel)
+        return left, answered, held, (connaitre, produit) in atelier.views
+
+    left, answered, held, still_there = live(tmp_path, scenario)
+    assert left == [("done",)] and held, f"sa réponse a attendu le ménage ({answered / US:.0f} s)"
+    assert not still_there
+
+
 def test_a_changed_for_whom_cleans_the_views(tmp_path):
     """Le projet lecteur change de « pour qui » : ce que ses liens donnent se juge pour son nouveau propriétaire, à
     qui rien ne partage le projet lu — sa vue part après le commit. Une autre retouche de son cadre ne met rien en
@@ -483,11 +526,11 @@ def test_a_changed_for_whom_cleans_the_views(tmp_path):
         produit, connaitre = await _pair(kernel)
         atelier = kernel.ports["workshop"]
         assert (await atelier.view(connaitre, produit, fresh=True)).sha
-        await kernel.effects.drain()
+        await cleaned(kernel)
         before = (connaitre, produit) in atelier.views
         await kernel.mind.append([REFRAMED.draft(project=connaitre, set_owner=True, owner=bea, about=(bea,))],
                                  emitter="projects", correlation="pour-qui", origin=Origin.KERNEL)
-        await kernel.effects.drain()
+        await cleaned(kernel)
         frame = kernel.mind.frame()
         s = frame.state("projects")
         return before, (connaitre, produit) in atelier.views, links.views(s, s.projects[connaitre],
@@ -537,11 +580,11 @@ def test_a_right_taken_back_by_closeness_leaves_no_view_behind(tmp_path):
             return links.views(s, s.projects[hers], links.world_of(frame))
 
         out = {"open": open_now(), "posed": bool((await atelier.view(hers, produit, fresh=True)).sha)}
-        await kernel.effects.drain()
+        await cleaned(kernel)
         await wait(20)  # le ménage repasse : le droit tient, la vue reste
         out["kept"] = (hers, produit) in atelier.views
         await befriend(kernel, bea, "acquaintance")  # elle n'est plus proche : un événement de sa vie sociale
-        await kernel.effects.drain()
+        await cleaned(kernel)
         out["closed"], out["still_there"] = open_now(), (hers, produit) in atelier.views
         await wait(20)  # au plus un intervalle plus tard
         out["after"] = (hers, produit) in atelier.views

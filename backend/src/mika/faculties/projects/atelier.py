@@ -106,7 +106,7 @@ from mika.faculties.projects.tool_common import gone_reply, running_project
 from mika.faculties.projects.tools import CONFLICTS_SHOWN, TAKE_BASE
 from mika.kernel.clock import MINUTE
 from mika.kernel.events import Content
-from mika.kernel.faculty import CatchUp, ToolResult
+from mika.kernel.faculty import CAPABILITY_LANE, CatchUp, ToolResult
 from mika.kernel.figures import counted
 from mika.kernel.language import quoted
 from mika.kernel.operate import Preview
@@ -253,10 +253,11 @@ async def tidy_views(ev: Any, ports: Mapping[str, Any]) -> None:
         await port.drop_views(p.id, keep=links.views(s, p, world))
 
 
-PROJECTS.effect(LINKS_SET)(tidy_views)
-PROJECTS.effect(ACCESS_SET)(tidy_views)
-PROJECTS.effect(ARCHIVED)(tidy_views)
-PROJECTS.effect(REFRAMED, when=lambda d: d.set_owner)(tidy_views)
+# un ménage du disque attend le verrou des vues et efface des dossiers entiers : jamais devant la parole
+PROJECTS.effect(LINKS_SET, lane=CAPABILITY_LANE)(tidy_views)
+PROJECTS.effect(ACCESS_SET, lane=CAPABILITY_LANE)(tidy_views)
+PROJECTS.effect(ARCHIVED, lane=CAPABILITY_LANE)(tidy_views)
+PROJECTS.effect(REFRAMED, lane=CAPABILITY_LANE, when=lambda d: d.set_owner)(tidy_views)
 
 #: le ménage des vues se rejoue à cet intervalle (ADR 0262)
 VIEWS_SWEEP_US = 15 * MINUTE

@@ -106,7 +106,8 @@ après le commit. Le prompt et les outils : `docs/moteur/prompt.md` ; les modèl
 ## Les effets (ADR 0040, 0054)
 
 - La file de sortie a deux voies, `delivery` (la parole) et `capability` (un effet lent : la parole n'attend pas
-  derrière un `git push`). Une parole trop vieille ne part plus (`stale`).
+  derrière un `git push`, ni derrière le dossier d'un projet qui s'efface). Une parole trop vieille ne part plus
+  (`stale`) ; une ligne abandonnée ne retient pas les suivantes.
 - Une capacité (`@f.capability(preview=…)`) part tout de suite ou après accord ; l'accord porte sur l'aperçu lu, et
   un aperçu changé le fait refuser (`runtime/decisions.py`).
 

@@ -288,7 +288,8 @@ class ProjectorSpec:
 
 
 #: Les deux files de sortie : la parole et ce qui se montre (rapide, dans l'ordre de chaque destinataire),
-#: les capacités (lentes — une commande réseau, un envoi — chacune à part, en parallèle borné).
+#: les capacités (lentes — une commande réseau, un envoi, un long ménage du disque — chacune à part, en parallèle
+#: borné).
 DELIVERY_LANE = "delivery"
 CAPABILITY_LANE = "capability"
 
@@ -304,7 +305,8 @@ PROCESS_LANES: frozenset[str] = frozenset({"", NIGHT_LANE})
 class EffectSpec:
     """Ce qu'un événement commis fait partir hors du journal, par la file de sortie.
 
-    ``lane`` : ``delivery`` (la parole, les changements d'état) ou ``capability`` (un effet lent sur le monde).
+    ``lane`` : ``delivery`` (la parole, les changements d'état) ou ``capability`` (un effet lent : sur le
+    monde, ou un long ménage du disque).
     ``deadline_s`` : au-delà, le gestionnaire est coupé et la ligne réessayée plus tard. ``when(charge)`` :
     pure ; faux, l'événement ne met rien en file (évite des lignes sans objet). ``on_interrupted(ev, ports,
     why)`` : pour un effet qui ne se rejoue pas sans risque — la ligne est marquée « en cours » avant de partir,

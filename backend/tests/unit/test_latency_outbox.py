@@ -172,6 +172,30 @@ def test_a_failed_delivery_is_retried_at_a_date_and_keeps_its_recipients_order(t
     assert 10 <= (alice - t0) / US <= 30, "deux reculs (5 s puis 10 s), pas un réessai à chaque événement"
 
 
+def test_a_line_given_up_does_not_hold_the_next_ones(tmp_path):
+    """Après ses huit tentatives, une livraison est abandonnée : celle d'après, pour la même personne, part aussitôt,
+    sans attendre qu'un autre événement réveille la file."""
+    SAID.clear()
+    FAILS.clear()
+    FAILS[1] = 10_000  # la première à Alice ne passera jamais
+    kernel, clock, _ = build_toy(tmp_path, [OUT, OTHER])
+
+    async def main():
+        await kernel.start()
+        t0 = clock.now()
+        await _emit(kernel, SAY, n=1, target="alice")
+        await _emit(kernel, SAY, n=2, target="alice")
+        await asyncio.sleep(3600)
+        rows = kernel.mind.store.query_mind("SELECT status FROM outbox WHERE effect='out:out.say' ORDER BY seq")
+        await kernel.stop()
+        return t0, rows
+
+    t0, rows = run_virtual(clock, main)
+    assert rows == [("failed",), ("done",)]
+    assert [n for n, _, _ in SAID] == [2]
+    assert (SAID[0][1] - t0) / US < 640, "elle part au moment de l'abandon (5 + 10 + … + 320 s)"
+
+
 def test_a_poisoned_effect_does_not_kill_the_outbox(tmp_path):
     """Un gestionnaire qui rend un compte rendu refusé (un bogue), une ligne dont l'événement ne se relit plus
     (un journal abîmé) : chacune est close en échec, la file continue — à chaque démarrage aussi."""
