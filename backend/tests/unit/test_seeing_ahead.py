@@ -26,6 +26,7 @@ from mika.faculties.goals.faculty import GoalsParams, GoalsState
 from mika.faculties.goals.tend import Seed
 from mika.faculties.memory import inspect as _views  # noqa: F401 — les vues de la mémoire, déclarées à l'import
 from mika.faculties.memory import likelihood as lk
+from mika.faculties.memory import timespan
 from mika.faculties.memory.conversation import Conversation, Line, Speaker
 from mika.faculties.memory.extraction import Extraction, XConstat, XEvenement
 from mika.faculties.memory.faculty import (
@@ -37,6 +38,7 @@ from mika.faculties.memory.faculty import (
     _to_check,
 )
 from mika.faculties.memory.kept import _drafts, _moved
+from mika.faculties.memory.life import moment_when
 from mika.faculties.memory.params import MemoryParams
 from mika.faculties.memory.recall import Moment, Recall, _ahead_moments, _moments
 from mika.faculties.memory.recall_sections import _ahead as ahead_section
@@ -386,6 +388,24 @@ def test_what_is_settled_is_not_asked_again():
     assert _cheer_window(later, FRAME, OthersParams()) is not None  # cet après-midi : « bonne chance » ce matin…
     cancelled = replace(later, outcome=mc.CANCELLED)
     assert _cheer_window(cancelled, FRAME, OthersParams()) is None  # …mais pas pour ce qui n'aura pas lieu
+
+
+@pytest.mark.parametrize(("outcome", "said"), [(mc.CANCELLED, "finalement annulé."), (mc.MOVED, "finalement reporté.")])
+@pytest.mark.parametrize("month", ["2026-11", "2026-10", "2026-09"])  # à venir, en cours, passé
+def test_a_period_called_off_is_said_so_neither_still_planned_nor_lived(month, outcome, said):
+    """« en novembre », annulé ou reporté d'avance : la ligne le dit — sans quoi elle le croit encore prévu, puis
+    demande comment ça s'est passé."""
+    span = timespan.parse(month, UTC)
+    move = mc.LifeEvent(id=8, about=(ALICE,), when=span.point, until=span.end, precision=span.precision, all_day=True,
+                        sensitivity=1, told_by=(ALICE,), text_ref="8.text", importance=0.8)
+    assert move.vague
+
+    def line(ev: mc.LifeEvent) -> str:
+        return _moment_line(Moment(ev, "Son déménagement", Verdict(True), "Son déménagement"), FRAME, close=True)
+
+    head = f"- {moment_when(move, FRAME)} : Son déménagement"
+    assert line(move).startswith(head) and "finalement" not in line(move)
+    assert line(replace(move, outcome=outcome)) == f"{head} — {said}"
 
 
 def test_a_shared_moment_once_lived_is_said_in_the_past():

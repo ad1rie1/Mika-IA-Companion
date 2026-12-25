@@ -259,19 +259,19 @@ def _moment_line(m: Moment, frame: Frame, close: bool) -> str:
         if close:
             return head + phrase("memory.life.ongoing_close")
         return head + phrase("memory.life.ongoing_ask")
+    when = moment_when(ev, frame)
+    if ev.outcome in (c.CANCELLED, c.MOVED):
+        # elle sait comment il a tourné (ADR 0086) : ni « alors, ça s'est passé comment ? », ni « bonne chance » —
+        # une période annulée d'avance aussi
+        outcome = phrase("memory.life.outcome.cancelled") if ev.outcome == c.CANCELLED else \
+            phrase("memory.life.outcome.moved")
+        return f"- {when}{COLON}{m.label}" + outcome
     if ev.vague:
         # « en novembre » : ni « jeudi », ni « comment ça s'est passé » tant que la période dure (ADR 0084)
-        when = moment_when(ev, frame)
         if ev.ends >= frame.now:
             return f"- {when}{COLON}{m.label}" + (phrase("memory.life.already_said") if m.mentioned else "")
         return f"- {when}{COLON}{m.label}" + (phrase("memory.life.past_close") if close and ev.importance >=
                                            c.IMPORTANT_MOMENT else phrase("memory.life.past"))
-    when = when_words(ev.when, frame, all_day=ev.all_day)
-    if ev.outcome in (c.CANCELLED, c.MOVED):
-        # elle sait comment il a tourné (ADR 0086) : ni « alors, ça s'est passé comment ? », ni « bonne chance »
-        outcome = phrase("memory.life.outcome.cancelled") if ev.outcome == c.CANCELLED else \
-            phrase("memory.life.outcome.moved")
-        return f"- {when}{COLON}{m.label}" + outcome
     if ev.festive:
         return _festive_line(m, frame, when)
     if ev.outcome == c.HAPPENED and not ev.followed_at:
