@@ -55,7 +55,8 @@ FORGE.bundle(TRIAGE_BUNDLE, phrase("forge.triage.bundle"))
 
 
 def told_to(frame: Frame, app: App) -> tuple[tuple[str, ...], int]:
-    """À qui elle dirait ce qu'une app trouve : la personne de son projet (à son niveau), sinon qui s'occupe d'elle."""
+    """À qui elle dirait ce qu'une app trouve : la personne de son projet, ou de celui d'où elle vient (à son niveau),
+    sinon — une app née sans projet — qui s'occupe d'elle."""
     about, level = concerns(frame, app)
     if about:
         return about, level

@@ -202,6 +202,7 @@ numéro dans le « Révisée par » des décisions qu'elle change. En cas de dé
 - 0341 — Un projet archivé se supprime, et tout ce qu'il gardait s'efface
 - 0344 — Ses outils de fichiers ont une seule forme : lire par lignes, retoucher en lot, chercher, dire une coupure
 - 0348 — Ses outils de projet : ranger sa documentation, plusieurs gestes du registre en un appel
+- 0396 — Une app suit son projet, et rallumée sans lui elle devient autonome
 
 ## Les sens et les plugins
 

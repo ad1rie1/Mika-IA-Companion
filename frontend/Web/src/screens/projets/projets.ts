@@ -621,7 +621,7 @@ class Projets implements TabHost {
     },
     projectArchive: async (d) => {
       const sheet = this.sheetOf(d.p);
-      if (!(await this.confirm({ title: tr("Archiver le projet ?"), text: tr`« ${sheet?.project.title ?? tr("Ce projet")} » ne travaillera plus et ne te demandera plus rien. Rien n'est effacé : il se désarchive depuis la grille des projets.`, ok: tr("Archiver") }))) return;
+      if (!(await this.confirm({ title: tr("Archiver le projet ?"), text: tr`« ${sheet?.project.title ?? tr("Ce projet")} » ne travaillera plus et ne te demandera plus rien ; ses apps s'arrêtent avec lui. Rien n'est effacé : il se désarchive depuis la grille des projets.`, ok: tr("Archiver") }))) return;
       void this.send(Number(d.p), { route: "archiver", body: {} }, sheet ? `project:${d.p}` : "top", () => this.go(route("projets")));
     },
     projectRestore: (d) => void this.send(Number(d.p), { route: "restaurer", body: {} }, "top", () => this.go(sheetRoute(Number(d.p)))),

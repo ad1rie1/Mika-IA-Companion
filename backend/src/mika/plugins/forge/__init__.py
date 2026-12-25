@@ -145,6 +145,15 @@ class App:
     #: le projet où elle vit (0 : aucun) — écrite pendant une de ses exécutions, ou désignée ; il porte sa
     #: réparation, ses trouvailles et ses demandes (ADR 0104)
     project: int = 0
+    #: son projet est archivé (ADR 0396) : elle s'est arrêtée avec lui ; ``resumes`` : elle tournait, et repart s'il est
+    #: rendu. Rallumée ou réécrite entre-temps, elle devient autonome : plus de projet
+    closed: bool = False
+    resumes: bool = False
+    #: ce qu'elle garde du projet archivé d'où elle vient : qui il concernait, à quel niveau, et la personne qui
+    #: l'avait confié (vide : un projet à elle) — ce qu'elle trouve se dit à cette personne
+    kin: tuple[str, ...] = ()
+    kin_level: int = 0
+    kin_owner: str = ""
     #: un opérateur a refusé la dernière version proposée : elle le sait (effacé à la version suivante)
     install_refused: bool = False
     #: ses services (ADR 0104) : (nom, rythme) ; leur dernier passage, leurs échecs de suite, et ceux que le
@@ -200,7 +209,7 @@ class ForgeState:
     #: les propositions d'installer une version mise de côté : proposition → app
     installs: FrozenDict[int, str] = field(default_factory=FrozenDict)
     #: ce qu'une app d'un projet vient de lui signaler et qui concerne quelqu'un, à lui dire (ADR 0105) : app → la
-    #: dernière trouvaille
+    #: dernière trouvaille ; ``<app>!`` → sa panne, que personne ne réparera (``BREAKAGE``)
     news: FrozenDict[str, News] = field(default_factory=FrozenDict)
     #: les initiatives parties pour dire une trouvaille : épisode → (départ, apps) — un essai qui ne dit rien compte
     openings: FrozenDict[str, tuple[int, tuple[str, ...]]] = field(default_factory=FrozenDict)
@@ -341,7 +350,8 @@ class AppAccessSet(Payload):
 #: v8 : les lignes d'accès d'une app sans projet (``App.access``, ADR 0134).
 #: v9 : la version prouvée et l'épisode qui l'a relancée (``App.proven``, ``App.revived_in`` : ADR 0161).
 #: v10 : le carnet de chaque app (``noted``, ADR 0384).
-FORGE = Faculty("forge", state=ForgeState, init=lambda p: ForgeState(), params=ForgeParams, state_version=10,
+#: v11 : une app suit l'archivage de son projet, et en garde la personne (``App.closed``, ``App.kin`` : ADR 0396).
+FORGE = Faculty("forge", state=ForgeState, init=lambda p: ForgeState(), params=ForgeParams, state_version=11,
                retired_params=("signal_spacing_us",))
 FORGE.bundle(BUNDLE, phrase("forge.bundle"))
 FORGE.declare(*c.ALL)
@@ -362,6 +372,48 @@ def params(p: ForgeParams | None) -> ForgeParams:
 # ── Réducteurs ────────────────────────────────────────────────────────────
 
 
+def _alone(app: App) -> App:
+    """Autonome (ADR 0396) : son projet archivé n'est plus le sien. Elle repart de ses lignes d'accès de départ — celles
+    d'avant son projet ne savaient rien de ce qu'elle y a gardé."""
+    return replace(app, project=0, closed=False, resumes=False, access=None, default_access=CLOSED_TOOLS)
+
+
+def _moved(app: App, project: int) -> App:
+    """Elle emménage dans un autre projet que le sien (0 ou le même : elle reste où elle est) : il dit désormais qui
+    elle concerne."""
+    if not project or project == app.project:
+        return app
+    return replace(app, project=project, closed=False, resumes=False, kin=(), kin_level=0, kin_owner="")
+
+
+@FORGE.reducer(projects_c.PROJECT_ARCHIVED, reads=[projects_c.LIVE])
+def _home_archived(s: ForgeState, e, cx) -> ForgeState:
+    """Son projet est archivé : ses apps s'arrêtent avec lui, et gardent qui il concernait (lu juste avant)."""
+    view = next((v for v in cx.facts.get(projects_c.LIVE) if v.id == e.data.project), None)
+    if view is None:
+        return s
+    kin = tuple(view.about) or ((view.owner,) if view.owner else ())
+    apps = s.apps
+    for name, app in s.apps.items():
+        if app.project == view.id and not app.closed:
+            apps = apps.set(name, replace(
+                app, enabled=False, closed=True, resumes=app.enabled, kin=kin,
+                kin_level=max(view.written, view.sensitivity) if kin else 0,
+                kin_owner=(view.owner or "") if view.authority == projects_c.USER else ""))
+    return replace(s, apps=apps) if apps is not s.apps else s
+
+
+@FORGE.reducer(projects_c.PROJECT_RESTORED)
+def _home_restored(s: ForgeState, e, cx) -> ForgeState:
+    """Son projet est rendu : celles qui tournaient repartent, sauf si un opérateur les a arrêtées."""
+    apps = s.apps
+    for name, app in s.apps.items():
+        if app.closed and app.project == e.data.project:
+            apps = apps.set(name, replace(app, closed=False, resumes=False,
+                                          enabled=app.resumes and not app.held and not app.broken))
+    return replace(s, apps=apps) if apps is not s.apps else s
+
+
 @FORGE.reducer(WRITTEN)
 def _written(s: ForgeState, e, cx) -> ForgeState:
     d = e.data
@@ -370,13 +422,11 @@ def _written(s: ForgeState, e, cx) -> ForgeState:
     if old is not None and old.version == d.version:  # la même version, relue : sa vie continue
         # une app d'avant les empreintes garde sa confiance pour la version qu'elle avait
         trusted = print_ if d.vouched or (not old.fingerprint and old.trusted == "") else old.trusted
-        return replace(s, apps=s.apps.set(d.app, replace(old, title=d.title, schedule=d.schedule, context=d.context,
-                                                         events=tuple(d.events), ui=d.ui, fingerprint=print_,
-                                                         trusted=trusted, project=d.project or old.project,
-                                                         services=tuple(d.services) or old.services,
-                                                         rules=tuple(d.signals) or old.rules,
-                                                         instructions=d.instructions if d.signals
-                                                         else old.instructions)))
+        return replace(s, apps=s.apps.set(d.app, _moved(replace(
+            old, title=d.title, schedule=d.schedule, context=d.context, events=tuple(d.events), ui=d.ui,
+            fingerprint=print_, trusted=trusted, services=tuple(d.services) or old.services,
+            rules=tuple(d.signals) or old.rules, instructions=d.instructions if d.signals else old.instructions),
+            d.project)))
     if d.vouched and app_installs(s, d.app):  # installée après accord : la proposition est réglée
         s = replace(s, installs=FrozenDict({k: v for k, v in s.installs.items() if v != d.app}))
     held = old.held if old is not None else False
@@ -386,7 +436,8 @@ def _written(s: ForgeState, e, cx) -> ForgeState:
               promoted=old.promoted if old is not None else False,
               signaled_at=old.signaled_at if old else 0, events=tuple(d.events), ui=d.ui, fingerprint=print_,
               trusted=print_ if d.vouched else (old.trusted if old else ""), written_in=e.correlation,
-              project=d.project or (old.project if old else 0), services=tuple(d.services),
+              project=old.project if old else 0, closed=old.closed if old else False, kin=old.kin if old else (),
+              kin_level=old.kin_level if old else 0, kin_owner=old.kin_owner if old else "", services=tuple(d.services),
               # un service gardé garde son dernier passage : la version suivante ne le relance pas aussitôt
               ran=FrozenDict({k: v for k, v in (old.ran if old else FrozenDict()).items()
                               if k in {name for name, _ in d.services}}),
@@ -396,7 +447,9 @@ def _written(s: ForgeState, e, cx) -> ForgeState:
               # ses lignes d'accès suivent l'app, pas sa version (ADR 0134) ; ce qui a été prouvé aussi (ADR 0161)
               access=old.access if old else None, default_access=old.default_access if old else CLOSED_TOOLS,
               proven=old.proven if old else 0)
-    return replace(s, apps=s.apps.set(d.app, app))
+    app = _moved(app, d.project)
+    # réécrite alors que son projet est archivé, et pour aucun autre : elle vit seule désormais (ADR 0396)
+    return replace(_mended(s, d.app), apps=s.apps.set(d.app, _alone(app) if app.closed else app))
 
 
 @FORGE.reducer(ACCESS_SET)
@@ -415,16 +468,21 @@ def _switched(s: ForgeState, e, cx) -> ForgeState:
     if app is None:
         return s
     if d.state == "erased":
+        s = _mended(s, d.app)
         return replace(s, apps=s.apps.delete(d.app), news=s.news.delete(d.app) if d.app in s.news else s.news)
     operator = e.origin == Origin.EXTERNAL  # une action d'opérateur (la console), pas elle
     if d.state == "broken" and d.service:  # un seul service s'arrête : les autres continuent
         return replace(s, apps=s.apps.set(d.app, replace(
             app, broken_services=app.broken_services.set(d.service, d.reason[:300]))))
+    if d.state == "enabled" and app.closed:  # rallumée sans son projet, archivé : elle devient autonome (ADR 0396)
+        app = _alone(app)
+    if d.state == "enabled":
+        s = _mended(s, d.app)
     # relancée après une panne : un essai réussi dans cet épisode prouve sa réparation (ADR 0161)
     revived = e.correlation if app.broken or app.broken_services else app.revived_in
     change = {"enabled": {"enabled": True, "broken": "", "failures": 0, "held": False,
                           "broken_services": FrozenDict(), "svc_failures": FrozenDict(), "revived_in": revived},
-              "disabled": {"enabled": False, "held": app.held or operator},
+              "disabled": {"enabled": False, "held": app.held or operator, "resumes": False},
               "broken": {"enabled": False, "broken": d.reason[:300]}, "promoted": {"promoted": True},
               "demoted": {"promoted": False},
               "trusted": {"trusted": d.fingerprint or app.fingerprint},
@@ -483,11 +541,34 @@ def _ticked(s: ForgeState, e, cx) -> ForgeState:
                                                            failures=0 if e.data.ok else app.failures + 1)))
 
 
+#: ce qui distingue, parmi ce qu'elle a à dire d'une app, sa panne de sa dernière trouvaille : l'une n'efface pas
+#: l'autre (``ForgeState.news``, sous ``<app>!``)
+BREAKAGE = "!"
+
+
+def app_of(key: str) -> str:
+    """L'app d'une trouvaille ou d'une panne à dire."""
+    return key.removesuffix(BREAKAGE)
+
+
 @FORGE.reducer(c.SIGNALED)
 def _signaled(s: ForgeState, e, cx) -> ForgeState:
-    """Un signal de l'app est passé jusqu'à son attention (une panne, ou ce qui l'a touchée en lisant sa file)."""
-    app = s.apps.get(e.data.app)
-    return replace(s, apps=s.apps.set(e.data.app, replace(app, signaled_at=e.at))) if app else s
+    """Un signal de l'app est passé jusqu'à son attention (une panne, ou ce qui l'a touchée en lisant sa file). Une
+    panne qui concerne quelqu'un — personne ne la réparera : son projet est en pause — est à lui dire (ADR 0396)."""
+    d = e.data
+    app = s.apps.get(d.app)
+    if app is None:
+        return s
+    s = replace(s, apps=s.apps.set(d.app, replace(app, signaled_at=e.at)))
+    if d.kind != c.APP_BROKEN or not d.about or not d.summary.ref:
+        return s
+    return replace(s, news=s.news.set(d.app + BREAKAGE, News(e.seq, e.at, tuple(d.about), int(d.sensitivity),
+                                                             d.summary.ref, 1.0)))
+
+
+def _mended(s: ForgeState, app: str) -> ForgeState:
+    """Relancée ou réécrite : sa panne n'est plus à dire."""
+    return replace(s, news=s.news.delete(app + BREAKAGE)) if app + BREAKAGE in s.news else s
 
 
 def rules_of(app: App) -> SignalRules:
@@ -659,14 +740,20 @@ def signal_draft(app: str, summary: str, pertinence: float, emotion: str, kind: 
 
 def concerns(frame: Frame, app: App | None) -> tuple[tuple[str, ...], int]:
     """Qui concerne ce qu'une app trouve : la personne pour qui son projet existe, au niveau du projet (ADR 0104) —
-    une pensée née d'une trouvaille peut alors la pousser à le lui dire ; une app sans projet : personne."""
-    if app is None or not app.project:
+    une pensée née d'une trouvaille peut alors la pousser à le lui dire ; son projet archivé, ou autonome depuis,
+    celle qu'il concernait (ADR 0396) ; une app née sans projet : personne."""
+    if app is None:
         return (), 0
-    p = next((v for v in frame.get(projects_c.LIVE) if v.id == app.project), None)
+    p = next((v for v in frame.get(projects_c.LIVE) if v.id == app.project), None) if app.project else None
     if p is None:
-        return (), 0
+        return app.kin, app.kin_level
     about = p.about or ((p.owner,) if p.owner else tuple(frame.get(identity_c.OWNERS)[:1]))
     return tuple(about), max(p.written, p.sensitivity) if about else 0
+
+
+def unattended(frame: Frame, app: App) -> bool:
+    """Son projet est en pause : si elle casse, personne ne la répare tant qu'il ne reprend pas (ADR 0396)."""
+    return bool(app.project) and frame.get(projects_c.STATUS(app.project)) == projects_c.PAUSED
 
 
 @FORGE.process("forge.tick", wake_on=[WRITTEN, SWITCHED, *body_c.ALL], catch_up=CatchUp.ONCE,
@@ -697,15 +784,15 @@ class Tick:
         drafts: list[Any] = [TICKED.draft(app=name, ok=r.ok, error=r.error[:300], duration_ms=r.duration_ms,
                                           service=service)]
         await ctx.emit(*drafts, *outcomes(name, app, [r], frame.now, p, concern=concerns(frame, app),
-                                          service=service))
+                                          service=service, tell=unattended(frame, app)))
 
 
 def outcomes(name: str, app: App, results: list[Any], now: int, p: ForgeParams, *, breaker: bool = True,
-             concern: tuple[tuple[str, ...], int] = ((), 0), service: str = "") -> list[Any]:
+             concern: tuple[tuple[str, ...], int] = ((), 0), service: str = "", tell: bool = False) -> list[Any]:
     """Ce qu'un ou plusieurs appels d'une app laissent : ses émissions, ses signaux — chacun dans sa file, qu'elle lira
     selon ce que l'app déclare (ADR 0105) —, le fait public qu'une app d'un projet a signalé (ADR 0280), et le
-    disjoncteur si les échecs s'accumulent (``breaker=False`` : une
-    action d'opérateur, qui n'est jamais comptée contre l'app)."""
+    disjoncteur si les échecs s'accumulent (``breaker=False`` : une action d'opérateur, qui n'est jamais comptée contre
+    l'app ; ``tell`` : sa panne est à dire à qui elle concerne, personne ne la réparera — ``unattended``)."""
     drafts: list[Any] = [EMITTED.draft(app=name, type=t, data=data) for r in results for t, data in r.emits]
     about, level = concern
     queued = [c.QUEUED.draft(app=name, summary=Content.of(said[:300], level=level), pertinence=pertinence,
@@ -718,16 +805,22 @@ def outcomes(name: str, app: App, results: list[Any], now: int, p: ForgeParams, 
         # reste ce qu'il est
         drafts.append(c.RAISED.draft(app=name))
     failed = [r for r in results if not r.ok]
+
+    def broken(said: str) -> Any:
+        if not tell or not about:
+            return signal_draft(name, said, 0.7, "frustrated", c.APP_BROKEN)
+        return signal_draft(name, phrase("forge.signal.unattended", said=said), 0.7, "frustrated", c.APP_BROKEN,
+                            about=about, sensitivity=level)
+
     if breaker and failed and service:  # un service : son disjoncteur à lui
         if app.svc_failures.get(service, 0) + 1 >= p.breaker:
             drafts.append(SWITCHED.draft(app=name, state="broken", reason=failed[-1].error, service=service))
-            drafts.append(signal_draft(name, phrase("forge.signal.service_broken", app=app.title, service=service,
-                                                    error=failed[-1].error[:150]), 0.7, "frustrated", c.APP_BROKEN))
+            drafts.append(broken(phrase("forge.signal.service_broken", app=app.title, service=service,
+                                        error=failed[-1].error[:150])))
         return drafts
     if breaker and failed and app.failures + 1 >= p.breaker:
         drafts.append(SWITCHED.draft(app=name, state="broken", reason=failed[-1].error))
-        drafts.append(signal_draft(name, phrase("forge.signal.broken", app=app.title, error=failed[-1].error[:150]),
-                                   0.7, "frustrated", c.APP_BROKEN))
+        drafts.append(broken(phrase("forge.signal.broken", app=app.title, error=failed[-1].error[:150])))
     return drafts
 
 
@@ -766,7 +859,8 @@ class Events:
         ok = all(r.ok for r in results)
         error = next((r.error for r in results if not r.ok), "")
         await ctx.emit(HANDLED.draft(app=name, upto=batch[len(results) - 1].seq, ok=ok, error=error[:300]),
-                       *outcomes(name, app, results, frame.now, p, concern=concerns(frame, app)))
+                       *outcomes(name, app, results, frame.now, p, concern=concerns(frame, app),
+                                 tell=unattended(frame, app)))
 
 
 @FORGE.process("forge.discover", wake_on=[], catch_up=CatchUp.ONCE, max_quantum_s=0, priority=90)
@@ -843,6 +937,8 @@ def stopped(app: App | None) -> str:
         return ""
     if app.held:
         return phrase("forge.tools.stopped.held")
+    if app.closed:
+        return phrase("forge.tools.stopped.closed")
     if app.broken:
         return phrase("forge.tools.stopped.broken", error=app.broken[:120])
     if not app.enabled:

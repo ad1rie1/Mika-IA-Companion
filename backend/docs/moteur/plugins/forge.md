@@ -9,7 +9,7 @@ Les petites apps qu'elle écrit, essaie et fait tourner, chacune dans un projet,
 | Adaptateur | `adapters/forge/` (l'hôte, sous bubblewrap ; une base par app : `bases.py` ; le coffre dans ses requêtes : `vault.py`) |
 | Domaine | `app/domains/forge/` (le coffre vu de ses apps : `vault.py`) |
 | Exemples | `examples/forge/veille_hn/`, `examples/forge/vitrine/` (ses écrans) |
-| Décisions | 0005, 0023, 0039, 0101, 0104, 0105, 0128, 0133, 0161, 0322, 0329, 0344, 0384 |
+| Décisions | 0005, 0023, 0039, 0101, 0104, 0105, 0128, 0133, 0161, 0322, 0329, 0344, 0384, 0396 |
 
 ## Les règles à ne pas casser
 
@@ -24,6 +24,22 @@ Les petites apps qu'elle écrit, essaie et fait tourner, chacune dans un projet,
 - **Une base par app**, que l'hôte interroge pour elle sous un utilisateur qui n'a de droits que sur elle (Mika :
   `forge_db_*`). L'app n'a ni mot de passe ni socket.
 
+## Une app suit son projet (ADR 0396)
+
+| Son projet est… | L'app… |
+|---|---|
+| actif | tourne ; en panne, son projet la répare (`projects.apps`) |
+| en pause | tourne encore ; en panne, elle le dit à la personne du projet (`unattended`) |
+| archivé | s'arrête avec lui (`App.closed`), et repart s'il est rendu |
+| archivé, et l'app est rallumée ou réécrite | devient autonome : sans projet, avec ses propres lignes d'accès |
+
+- **C'est la Forge qui lit le projet** (`projects.archived`, `projects.restored`), jamais l'inverse : le projet ne
+  sait rien de ses apps en s'archivant.
+- **Une app autonome garde la personne de son ancien projet** (`App.kin`) : ce qu'elle trouve se dit à elle, jamais au
+  premier propriétaire venu. Venue du projet qu'une personne avait confié, elle ne s'ouvre d'abord qu'à cette personne
+  et à Mika seule (`access.vital`).
+- Une app sans projet, autonome comprise, est réparée par une exploration (`faculties/goals/tend.py`).
+
 ## La file de signaux d'une app (ADR 0105, 0384)
 
 - Elle la lit par lots, en tâche silencieuse, sous un quota du jour, et conclut par `forge_signals_done` : ce qu'elle
@@ -36,7 +52,7 @@ Les petites apps qu'elle écrit, essaie et fait tourner, chacune dans un projet,
 - Écrire et régler ses apps (`forge_*`) : le minimum vital de la famille `forge`, toi et elle seule.
 - Les outils d'une app (`<app>_<outil>`, `<app>_pages`) suivent les lignes d'accès de son projet : « lecture » pour
   un outil qui le déclare (`lit: true`), « action » sinon (`app_level`). Sans projet, l'app a ses propres lignes,
-  nées de `APP_VITAL`.
+  nées de son minimum vital (`access.vital`).
 - Sur accord, l'appel est proposé (capacité `forge.call`) ; ce qu'il rend revient comme un contenu (`forge.answered`)
   et porte ce qu'elle en garde (`vocab.access.KEEP_FLOORS`, ADR 0128).
 

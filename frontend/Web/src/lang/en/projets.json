@@ -14,7 +14,7 @@
   "« {0} » n'est pas enregistrée : ton brouillon est gardé.": "“{0}” isn't saved: your draft is kept.",
   "« {0} » ne lira plus « {1} ».": "“{0}” will no longer read “{1}”.",
   "« {0} » ne s'imposera plus à elle. Elle reste lisible, retirée.": "“{0}” will no longer bind her. It stays readable, marked as withdrawn.",
-  "« {0} » ne travaillera plus et ne te demandera plus rien. Rien n'est effacé : il se désarchive depuis la grille des projets.": "“{0}” will stop working and stop asking you for anything. Nothing is erased: it can be unarchived from the project grid.",
+  "« {0} » ne travaillera plus et ne te demandera plus rien ; ses apps s'arrêtent avec lui. Rien n'est effacé : il se désarchive depuis la grille des projets.": "“{0}” will stop working and stop asking you for anything; its apps stop along with it. Nothing is erased: it can be unarchived from the project grid.",
   "« {0} » reste lisible, retiré. Pourquoi (facultatif)": "“{0}” stays readable, marked as removed. Why (optional)",
   "« {0} » s'efface pour de bon : son atelier, son dépôt local, sa documentation, ses tickets et ses textes. Son dépôt distant reste chez l'hôte. C'est sans retour.": "“{0}” is erased for good: its workshop, its local repository, its documentation, its tickets and its texts. Its remote repository stays at the host. There's no way back.",
   "« {0} » sera retirée de l'espace de documentation.{1}": "“{0}” will be removed from the documentation space.{1}",

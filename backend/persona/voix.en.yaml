@@ -3926,7 +3926,7 @@ projects:
     close:
       description: >-
         Close one of your own projects (not a project you were entrusted with): it has run its course, or you are
-        giving it up. Its folder and its history remain; an operator can restore it.
+        giving it up. Its apps stop along with it. Its folder and its history remain; an operator can restore it.
       label: Close a project of her own
       project: the number of your project
       ending: "done: it has run its course, you are finished with it; dropped: you are giving it up"
@@ -5341,6 +5341,7 @@ forge:
     touched: "Reading what my app “{app}” found: {text}"
     broken: "My app “{app}” no longer works: {error}"
     service_broken: "The service “{service}” of my app “{app}” no longer works: {error}"
+    unattended: "{said} — its project is paused: nobody is repairing it until it resumes"
   triage:
     bundle: read the signal queue of one of your apps and say what you are doing with it
     brief: >-
@@ -5388,6 +5389,9 @@ forge:
     alert_brief: >-
       Your app {apps} has just found something urgent for {who}: it can’t wait, even if your latest messages have gone
       unanswered.
+    broken_brief: >-
+      Your app {apps} is out of service, and its project is paused: nobody is repairing it. What it did for {who} is no
+      longer being done.
     title: WHAT YOUR APPS HAVE FOUND FOR THIS PERSON, NOT TOLD YET
     line: "- {text} ({ago} ago)"
   section:
@@ -5729,6 +5733,9 @@ forge:
       secrets: it has secrets that an operator has not validated yet
     stopped:
       held: an operator has stopped it
+      closed: >-
+        its project is archived, it stopped along with it (forge_command enable starts it again: it will then live
+        without a project)
       broken: >-
         it is out of service ({error}): repair it (forge_edit; if the failure came from elsewhere, forge_command
         enable)
@@ -5740,6 +5747,7 @@ forge:
       broken: "broken: {error}"
       active: active
       held: stopped by an operator
+      closed: stopped along with its project, archived
       stopped: stopped
       manifest_error: " — manifest: {error}"
       none: You don’t have any apps yet.
@@ -5881,6 +5889,9 @@ forge:
       label: Enable, stop or erase one of her apps
       held_enable: "An operator has stopped it: it is for them to start it again."
       done: Done.
+      on_its_own: >-
+        Its project is archived: from now on it lives on its own, without a project. You keep its tools, and what it
+        finds is told to the same person as before.
       no_rollback: >-
         No going back without an operator: {why}. Ask them for it from the console (“Version précédente”).
       rolled_back: Back to the previous version (now version {version}).

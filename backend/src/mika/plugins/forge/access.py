@@ -61,6 +61,7 @@ from mika.vocab.access import (
     NO,
     OWNER,
     OWNER_OK,
+    PERSON,
     SELF,
     ToolRule,
 )
@@ -97,13 +98,22 @@ APP_VITAL = (ToolRule(who=(OWNER,), read=ALONE, act=ALONE, keep="perso"),
              ToolRule(who=(SELF,), canal=(INTERNAL,), read=ALONE, act=ALONE, keep="perso"))
 
 
+def vital(app: App) -> tuple[ToolRule, ...]:
+    """Le minimum vital de cette app : ``APP_VITAL`` ; venue du projet qu'une personne avait confié, cette personne-là
+    et elle seule — ce qu'elle y a gardé n'est pas à qui s'occupe d'elle (ADR 0396)."""
+    if not app.kin_owner:
+        return APP_VITAL
+    hers, alone = APP_VITAL
+    return hers.model_copy(update={"who": (PERSON + app.kin_owner,)}), alone
+
+
 def app_lines(frame: Frame, app: App | None) -> tuple[tuple[Any, ...], Any]:
     """Les lignes d'accès qui valent pour une app (ADR 0133, 0134) : celles de son projet ; sans projet, les siennes
-    (ou son minimum vital) ; son projet archivé ou disparu, personne."""
+    (ou son minimum vital, ``vital``) ; son projet archivé ou disparu, personne."""
     if app is None:
         return (), projects_c.CLOSED
     if not app.project:
-        return (tuple(app.access), app.default_access) if app.access is not None else (APP_VITAL, CLOSED_TOOLS)
+        return (tuple(app.access), app.default_access) if app.access is not None else (vital(app), CLOSED_TOOLS)
     view = next((v for v in frame.get(projects_c.LIVE) if v.id == app.project), None)
     return (view.access, view.default_access) if view is not None else ((), projects_c.CLOSED)
 

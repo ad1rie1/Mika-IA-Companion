@@ -114,6 +114,7 @@ from mika.vocab.access import (
     KEEPS,
     NO,
     OWNER,
+    PERSON,
     POLICY_WORDS,
     Keep,
     ToolColumnsArgs,
@@ -161,6 +162,8 @@ def _state(app: App | None, info: AppInfo | None, port: Any) -> tuple[str, str]:
     """(état en toutes lettres, ton)."""
     if app is None:
         text, tone = "sur le disque, pas encore dans sa vie", "muted"
+    elif app.closed:
+        text, tone = "arrêtée avec son projet, archivé", "muted"
     elif app.broken:
         text, tone = f"cassée : {_clip(app.broken, 200)}", "danger"
     elif not app.enabled:
@@ -679,14 +682,15 @@ def _info(ctx: ActionContext, name: str) -> AppInfo:
     return info
 
 
-def _switch(state: str, message: str, *, vouch: bool = False):
+def _switch(state: str, message: str, *, vouch: bool = False, alone: str = ""):
+    """``alone`` : ce que ça dit d'une app dont le projet est archivé (ADR 0396)."""
     def act(s: ForgeState, frame: Frame, args: Any, ctx: ActionContext) -> Done:
         if ctx.subject not in s.apps:
             raise Refused("Cette app n'est pas (encore) dans sa vie : « Recharger » l'y fait entrer.")
         drafts = [SWITCHED.draft(app=ctx.subject, state=state, reason="opérateur")]
         if vouch:  # un opérateur qui promeut a lu la version qu'il promeut
             drafts.append(_vouch(s, ctx))
-        return Done(drafts=tuple(drafts), message=message)
+        return Done(drafts=tuple(drafts), message=alone if alone and s.apps[ctx.subject].closed else message)
 
     return act
 
@@ -726,9 +730,11 @@ def _distrust(s: ForgeState, frame: Frame, args: Any, ctx: ActionContext) -> Don
 
 
 FORGE.action("activer", title="Activer", args=NoArgs, emits=[SWITCHED], subject="app", order=10,
-             description="Elle tournera de nouveau à son agenda (le disjoncteur se referme).",
+             description="Elle tournera de nouveau à son agenda (le disjoncteur se referme). Si son projet est "
+                         "archivé, elle devient autonome : une app sans projet.",
              available=lambda s, frame, key: (a := _in_life(s, key)) is not None and (not a.enabled or bool(a.broken)),
-             )(_switch("enabled", "Activée : elle tournera à son agenda."))
+             )(_switch("enabled", "Activée : elle tournera à son agenda.",
+                       alone="Activée, sans projet : le sien est archivé. Ses accès se règlent désormais chez elle."))
 FORGE.action("arreter", title="Arrêter", args=NoArgs, emits=[SWITCHED], subject="app", order=11,
              description="Elle ne tourne plus (ses vues et réglages restent).",
              available=lambda s, frame, key: (a := _in_life(s, key)) is not None and a.enabled and not a.broken,
@@ -1119,6 +1125,16 @@ def who_label(who: Any, frame: Frame | None) -> str:
     return who_words(who, name)
 
 
+#: ce que devient une app dont le projet est archivé (ADR 0396)
+CLOSED_APP = "Il est archivé : elle s'est arrêtée avec lui, et l'activer la rend autonome, sans projet."
+
+
+def _vital_words(frame: Frame, app: App) -> str:
+    """À qui s'ouvre une app sans projet jamais réglée (``access.vital``)."""
+    return f"{who_label(PERSON + app.kin_owner, frame)}, à qui était son projet, et elle seule" if app.kin_owner \
+        else "toi et elle seule"
+
+
 @FORGE.inspect("acces", title="Accès", subject="app", order=35,
                description="Pour une app sans projet : qui peut se servir de ses outils, par où, quand, ce qu'elle "
                            "en fait et ce qu'elle en garde — des lignes lues de haut en bas, puis la ligne par "
@@ -1128,7 +1144,8 @@ def _tab_access(s: ForgeState, frame: Frame, ctx: InspectContext) -> list[Block]
     if app is None:
         return [Note("Cette app n'existe plus.", tone="muted")]
     if app.project:
-        return [Note(f"Cette app vit dans le projet n° {app.project} : ses accès sont ceux du projet.", tone="info"),
+        return [Note(f"Cette app vit dans le projet n° {app.project} : ses accès sont ceux du projet."
+                     + (f" {CLOSED_APP}" if app.closed else ""), tone="info"),
                 Fields((("ses accès", Ref.subject("project", str(app.project), f"projet n° {app.project}", "acces")),))]
     rows, default = app_lines(frame, app)
     shown = [Row((str(i), *_app_row(frame, a))) for i, a in enumerate((*rows, default), start=1)]
@@ -1140,8 +1157,8 @@ def _tab_access(s: ForgeState, frame: Frame, ctx: InspectContext) -> list[Block]
         ActionSlot("forge.acces", (), title="Enregistrer"),
     ]
     if app.access is None:
-        blocks.insert(0, Note("Jamais réglés : son minimum vital — toi et elle seule, sans demander, gardé comme un "
-                              "souvenir ; personne d'autre.", tone="info"))
+        blocks.insert(0, Note(f"Jamais réglés : son minimum vital — {_vital_words(frame, app)}, sans demander, gardé "
+                              "comme un souvenir ; personne d'autre.", tone="info"))
     return blocks
 
 
@@ -1223,6 +1240,6 @@ def _app_tables(s: ForgeState, frame: Frame, ctx: Any) -> list[RuleTable]:
         out.append(RuleTable(f"forge:{name}", f"L'app « {app.title or name} »", APP_COLUMNS,
                              tuple(_app_row(frame, a) for a in rows), _app_row(frame, default),
                              href=Ref.subject("app", name, app.title, "acces"), floors=APP_FLOORS,
-                             note="Jamais réglés : son minimum vital (toi et elle seule, sans demander)."
+                             note=f"Jamais réglés : son minimum vital ({_vital_words(frame, app)}, sans demander)."
                              if app.access is None else ""))
     return out

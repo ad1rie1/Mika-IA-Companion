@@ -34,7 +34,7 @@ class AppLine:
     app: App
     info: AppInfo
     reach: ScreenReach
-    #: elle est à elle (le projet est à elle ; une app sans projet, à qui s'occupe de Mika)
+    #: elle est à elle (le projet est à elle, ou l'était ; une app née sans projet, à qui s'occupe de Mika)
     mine: bool
     #: à qui elle est, quand ce n'est pas à elle (un prénom ; vide : on ne le dit pas)
     owner: str
@@ -83,8 +83,9 @@ def _line(frame: Any, ports: Any, name: str, app: App, me: Any, channel: str) ->
         # son projet ne se nomme qu'à qui le voit : une app ouverte n'ouvre pas son projet (relecture du 2026-11-28)
         shown = mine or reach(Scene(None, frame, state, world, audience, me.person), p).see  # type: ignore[arg-type]
         project: tuple[int, str] | None = (p.id, p.title_ref) if shown else None
-    else:
-        mine, owner_key, project = world.keeper(me.person), "", None
+    else:  # sans projet : à qui s'occupe de Mika, ou à la personne du projet d'où elle vient (ADR 0396)
+        owner_key, project = app.kin_owner, None
+        mine = me.person == owner_key if owner_key else world.keeper(me.person)
     owner = "" if mine or not owner_key else (identity_c.person_name(frame, owner_key) or "")
     return AppLine(name, app, info, got, mine, owner, project)
 

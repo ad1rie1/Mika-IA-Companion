@@ -206,7 +206,8 @@ async def forge_list(args: NoArgs, ctx: Any) -> Any:
         a = state.get(info.name)
         status = phrase("forge.tools.list.broken", error=a.broken) if a and a.broken else \
             phrase("forge.tools.list.active") if a is None or a.enabled else \
-            phrase("forge.tools.list.held") if a.held else phrase("forge.tools.list.stopped")
+            phrase("forge.tools.list.held") if a.held else \
+            phrase("forge.tools.list.closed") if a.closed else phrase("forge.tools.list.stopped")
         lines.append(phrase("forge.tools.list.line", app=info.name, version=info.version, title=info.title,
                             status=status,
                             error=phrase("forge.tools.list.manifest_error", error=info.error) if info.error else ""))
@@ -301,6 +302,12 @@ def home_of(ctx: Any, asked: int, current: int = 0) -> tuple[int, str]:
     return 0, ""
 
 
+def _on_its_own(app: App | None, project: int) -> str:
+    """Ce qu'elle apprend en rallumant ou en réécrivant une app dont le projet est archivé, sans l'installer dans un
+    autre : elle n'a plus de projet (ADR 0396). Vide sinon."""
+    return " " + phrase("forge.tools.command.on_its_own") if app is not None and app.closed and not project else ""
+
+
 def keeper_handle(frame: Frame) -> str:
     """Où montrer la carte d'accord d'une version mise de côté : la propriétaire qui lui parle, sinon la première
     qui s'occupe d'elle (une carte dans son chat, ADR 0064, 0104)."""
@@ -332,7 +339,8 @@ async def _save(ctx: Any, port: Any, name: str, manifest: str, code: str, asked_
         await ctx.propose(install_draft(name, print_, app, why, decider=keeper_handle(ctx.frame)))
         return _nothing(phrase("forge.tools.write.staged", why=why))
     await ctx.emit(_written_of(port.info(name), name, version, project))
-    return _nothing(phrase("forge.tools.write.done", version=version))  # la preuve viendra de son essai
+    # la preuve viendra de son essai
+    return _nothing(phrase("forge.tools.write.done", version=version) + _on_its_own(app, project))
 
 
 @FORGE.tool("forge_write", acts=True, description=phrase("forge.tools.write.description"),
@@ -682,13 +690,14 @@ async def forge_command(args: CommandArgs, ctx: Any) -> Any:
             if args.command == "enable" and app.held:
                 return ToolResult(ok=False, content=phrase("forge.tools.command.held_enable"))
             await ctx.emit(SWITCHED.draft(app=args.app, state=f"{args.command}d"))
-            return _nothing(phrase("forge.tools.command.done"))
+            return _nothing(phrase("forge.tools.command.done")
+                            + (_on_its_own(app, 0) if args.command == "enable" else ""))
         if args.command == "rollback":
             if why := guarded(app, ctx.ports, port.info(args.app)):
                 return ToolResult(ok=False, content=phrase("forge.tools.command.no_rollback", why=why))
             version = await port.rollback(args.app)
             await ctx.emit(_written_of(port.info(args.app), args.app, version))
-            return _nothing(phrase("forge.tools.command.rolled_back", version=version))
+            return _nothing(phrase("forge.tools.command.rolled_back", version=version) + _on_its_own(app, 0))
         if args.command == "erase":
             if app is not None and app.held:
                 # effacer emporterait `held` avec la tranche : réécrite, l'app repartirait d'elle-même

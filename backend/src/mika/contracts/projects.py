@@ -18,7 +18,8 @@ d'elle-même.
 
 Ce que d'autres facultés lisent : ``objective_closed`` (un ponctuel abouti ou
 bloqué, avec son mode — l'estime et l'attention ne réagissent qu'au mode
-``persona``), ``run_reported`` et les faits ``LIVE`` / ``STATUS``.
+``persona``), ``run_reported``, ``archived`` et ``restored`` (les apps qui y
+vivent le suivent, ADR 0396) et les faits ``LIVE`` / ``STATUS``.
 """
 
 from __future__ import annotations
@@ -308,13 +309,31 @@ class RunReported(Payload):
     read_about: tuple[str, ...] = ()
 
 
+class StateChanged(Payload):
+    """Pause, reprise, archivage, restauration. ``reason`` : pourquoi (une pause pour pannes le dit)."""
+
+    project: int
+    reason: str = ""
+    by: str = ""
+    #: elle clôt elle-même un projet à elle : ``done`` (il a fait son temps : un soulagement) ou ``dropped``
+    #: (elle y renonce : une mélancolie) ; vide : un opérateur, ou une panne
+    ending: str = ""
+    #: une pause pour pannes (``projects.tend``) : un projet à elle, elle le dira (ADR 0143)
+    broke: bool = False
+    owner: str | None = None
+    about: tuple[str, ...] = ()
+
+
 PROJECT_CREATED = event_type("projects.created", OWNER, ProjectCreated, public=True,
                              content=("title", "description", "request"), subjects=("owner", "about", "asked_by"))
 OBJECTIVE_CLOSED = event_type("projects.objective_closed", OWNER, ObjectiveClosed, public=True,
                               content=("title", "result"), subjects=("owner", "about", "read_about"))
 RUN_REPORTED = event_type("projects.run_reported", OWNER, RunReported, public=True, content=("summary", "need"),
                           subjects=("owner", "about", "read_about"))
-ALL = (PROJECT_CREATED, OBJECTIVE_CLOSED, RUN_REPORTED)
+#: archivé, puis rendu : ses apps s'arrêtent et repartent avec lui (ADR 0396)
+PROJECT_ARCHIVED = event_type("projects.archived", OWNER, StateChanged, public=True, subjects=("owner", "about"))
+PROJECT_RESTORED = event_type("projects.restored", OWNER, StateChanged, public=True, subjects=("owner", "about"))
+ALL = (PROJECT_CREATED, OBJECTIVE_CLOSED, RUN_REPORTED, PROJECT_ARCHIVED, PROJECT_RESTORED)
 
 
 @dataclass(frozen=True, slots=True)

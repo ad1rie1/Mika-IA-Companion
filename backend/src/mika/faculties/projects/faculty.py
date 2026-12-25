@@ -1159,21 +1159,6 @@ class Reframed(Payload):
     read_about: tuple[str, ...] = ()
 
 
-class StateChanged(Payload):
-    """Pause, reprise, archivage, restauration. ``reason`` : pourquoi (une pause pour pannes le dit)."""
-
-    project: int
-    reason: str = ""
-    by: str = ""
-    #: elle clôt elle-même un projet à elle : ``done`` (il a fait son temps : un soulagement) ou ``dropped``
-    #: (elle y renonce : une mélancolie) ; vide : un opérateur, ou une panne
-    ending: str = ""
-    #: une pause pour pannes (``projects.tend``) : un projet à elle, elle le dira (ADR 0143)
-    broke: bool = False
-    owner: str | None = None
-    about: tuple[str, ...] = ()
-
-
 class Nudged(Payload):
     """« Lancer maintenant » : la prochaine exécution n'attend ni l'agenda, ni l'espacement, ni la plage."""
 
@@ -1361,12 +1346,11 @@ OBJECTIVE_CHANGED = PROJECTS.event("objective_changed", ObjectiveChanged,
                                    subjects=("owner", "about", "by", INHERITED))
 REFRAMED = PROJECTS.event("reframed", Reframed, content=("title", "description"),
                           subjects=("owner", "about", "by", INHERITED))
-PAUSED = PROJECTS.event("paused", StateChanged, subjects=("owner", "about"))
-RESUMED = PROJECTS.event("resumed", StateChanged, subjects=("owner", "about"))
-ARCHIVED = PROJECTS.event("archived", StateChanged, subjects=("owner", "about"))
-RESTORED = PROJECTS.event("restored", StateChanged, subjects=("owner", "about"))
+PAUSED = PROJECTS.event("paused", c.StateChanged, subjects=("owner", "about"))
+RESUMED = PROJECTS.event("resumed", c.StateChanged, subjects=("owner", "about"))
+ARCHIVED, RESTORED = c.PROJECT_ARCHIVED, c.PROJECT_RESTORED
 #: un projet archivé supprimé (ADR 0341) : il sort de l'état, et les autres s'en détachent
-DELETED = PROJECTS.event("deleted", StateChanged, subjects=("owner", "about"))
+DELETED = PROJECTS.event("deleted", c.StateChanged, subjects=("owner", "about"))
 NUDGED = PROJECTS.event("nudged", Nudged, subjects=("owner", "about"))
 NOTED = PROJECTS.event("noted", Noted, content=("text",), subjects=("owner", "about", INHERITED))
 AMENDED = PROJECTS.event("amended", Amended, content=("instruction", "words"),
@@ -1992,7 +1976,7 @@ def _resumed(s: ProjectsState, e, cx) -> ProjectsState:
                            frame_silent=0))
 
 
-@PROJECTS.reducer(ARCHIVED)
+@PROJECTS.reducer(c.PROJECT_ARCHIVED)
 def _archived(s: ProjectsState, e, cx) -> ProjectsState:
     p = s.projects.get(e.data.project)
     if p is None or p.status == c.ARCHIVED:
@@ -2002,7 +1986,7 @@ def _archived(s: ProjectsState, e, cx) -> ProjectsState:
                            network=()))
 
 
-@PROJECTS.reducer(RESTORED)
+@PROJECTS.reducer(c.PROJECT_RESTORED)
 def _restored(s: ProjectsState, e, cx) -> ProjectsState:
     p = s.projects.get(e.data.project)
     if p is None or p.status != c.ARCHIVED:

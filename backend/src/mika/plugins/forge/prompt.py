@@ -37,11 +37,13 @@ from mika.kernel.language import quoted
 from mika.kernel.prompt import SectionBody
 from mika.kernel.state import FrozenDict
 from mika.plugins.forge import (
+    BREAKAGE,
     FORGE,
     App,
     ForgeParams,
     ForgeState,
     News,
+    app_of,
     concerns,
     has_secrets,
     params,
@@ -70,7 +72,8 @@ def news_for(s: ForgeState, person: str | None, now: int, p: ForgeParams, thresh
     if not person:
         return []
     return sorted(((k, n) for k, n in s.news.items()
-                   if k in s.apps and person in n.about and not n.told and n.attempts < p.news_attempts
+                   if (app := s.apps.get(app_of(k))) is not None and not app.closed  # son projet archivé : elle se tait
+                   and person in n.about and not n.told and n.attempts < p.news_attempts
                    and now - n.at <= p.news_within_us and n.pertinence >= threshold), key=lambda kn: kn[1].at)
 
 
@@ -115,7 +118,8 @@ def _news_told(s: ForgeState, e, cx) -> ForgeState:
         n = news.get(app)
         if n is not None and str(n.seq) == seq and not n.told:
             news = news.set(app, replace(n, told=True))
-            said = said.set(app, (*said.get(app, ()), (n.summary_ref, e.at, n.level))[-SAID_KEPT:])
+            name = app_of(app)
+            said = said.set(name, (*said.get(name, ()), (n.summary_ref, e.at, n.level))[-SAID_KEPT:])
     return replace(s, news=news, said=said) if news is not s.news else s
 
 
@@ -175,10 +179,12 @@ def _news(s: ForgeState, frame: Frame) -> list[Candidate]:
         address = _address(frame, person) if found else None
         if address is None:
             continue
-        apps = ", ".join(quoted(s.apps[k].title) for k, _ in found)
+        finds = [k for k, _ in found if not k.endswith(BREAKAGE)]
+        apps = ", ".join(quoted(s.apps[app_of(k)].title) for k in finds or [k for k, _ in found])
         who = identity_c.keeper_name(frame, person, quoted=True)
         urgent = any(n.urgent for _, n in found)
-        brief = phrase("forge.news.alert_brief", apps=apps, who=who) if urgent else \
+        brief = phrase("forge.news.broken_brief", apps=apps, who=who) if not finds else \
+            phrase("forge.news.alert_brief", apps=apps, who=who) if urgent else \
             phrase("forge.news.brief", apps=apps, who=who)
         out.append(Candidate(Kind.INITIATIVE, address, c.APP_ALERT if urgent else c.APP_NEWS, p.news_evidence,
                              resources=frozenset({floor(address)}), args=FrozenDict({"brief:forge": brief})))

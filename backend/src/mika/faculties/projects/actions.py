@@ -1100,9 +1100,9 @@ def _restorable(s: ProjectsState, frame: Frame, key: str) -> bool:
 
 @PROJECTS.action("archiver", title="Archiver", args=NoArgs, emits=[ARCHIVED], subject="project", order=90,
                  available=can_edit, danger=True,
-                 confirm="Archiver ce projet ? Il ne fera plus aucune exécution ; son dossier, son dépôt et son "
-                         "histoire restent, et on peut le restaurer.",
-                 description="Il ne travaille plus. Rien n'est effacé : on peut le restaurer.")
+                 confirm="Archiver ce projet ? Il ne fera plus aucune exécution et ses apps s'arrêtent avec lui ; son "
+                         "dossier, son dépôt et son histoire restent, et on peut le restaurer.",
+                 description="Il ne travaille plus, ses apps s'arrêtent. Rien n'est effacé : on peut le restaurer.")
 def _archive(s: ProjectsState, frame: Frame, args: NoArgs, ctx: ActionContext) -> Done:
     p = target_project(s, ctx)
     return Done(drafts=(ARCHIVED.draft(project=p.id, reason=localized("archivé par un opérateur"), by=ctx.by, owner=p.owner,

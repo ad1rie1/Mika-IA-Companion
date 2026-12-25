@@ -273,7 +273,7 @@
     <string name="proj_set_none_sub">Ce projet n\'a pas de réglage ouvert d\'ici.</string>
     <string name="proj_set_project">Le projet</string>
     <string name="proj_set_archive">Archiver le projet</string>
-    <string name="proj_set_archive_text">« %1$s » ne travaillera plus et ne te demandera plus rien. Rien n\'est effacé : il se désarchive depuis la liste des projets.</string>
+    <string name="proj_set_archive_text">« %1$s » ne travaillera plus et ne te demandera plus rien ; ses apps s\'arrêtent avec lui. Rien n\'est effacé : il se désarchive depuis la liste des projets.</string>
     <string name="proj_set_archive_ok">Archiver</string>
     <string name="proj_set_archive_hint">Archivé, un projet ne travaille plus et ne te demande plus rien ; rien n\'est effacé, et il se désarchive depuis la liste des projets.</string>
     <string name="proj_set_not_renamable">Un projet qu\'elle a ouvert d\'elle-même ne se renomme pas.</string>

@@ -251,7 +251,7 @@
     <string name="proj_set_none_sub">This project has no settings you can change from here.</string>
     <string name="proj_set_project">The project</string>
     <string name="proj_set_archive">Archive the project</string>
-    <string name="proj_set_archive_text">“%1$s” will stop working and will no longer ask you for anything. Nothing is erased: it can be unarchived from the project list.</string>
+    <string name="proj_set_archive_text">“%1$s” will stop working and will no longer ask you for anything; its apps stop along with it. Nothing is erased: it can be unarchived from the project list.</string>
     <string name="proj_set_archive_ok">Archive</string>
     <string name="proj_set_archive_hint">Once archived, a project stops working and no longer asks you for anything; nothing is erased, and it can be unarchived from the project list.</string>
     <string name="proj_set_not_renamable">A project she opened on her own can\'t be renamed.</string>
