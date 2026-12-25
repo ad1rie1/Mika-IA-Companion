@@ -9,7 +9,8 @@
   24 h dans la base), partager durablement (un partage, et la carte lui va comme à qui l'a) ; sans décision, la
   demande expire ;
 - ``vault_code`` : la note ``vault_code`` ; ``vault_store`` : une entrée rangée, sa valeur tirée par le serveur (un
-  nom qu'elle a déjà : refusé) ; ``vault_rotate`` : une entrée à elle renouvelée, l'ancienne valeur en version ;
+  nom qu'elle a déjà : refusé ; sans catégorie dite : les siennes, rien de rangé), dont elle se sert au moins sur
+  accord, où que ce soit (ADR 0399) ; ``vault_rotate`` : une entrée à elle renouvelée, l'ancienne valeur en version ;
 - **aucune valeur** (ni le mot de passe, ni les notes, ni la graine 2FA, ni un champ scellé, ni ce que le serveur a
   tiré) n'est dans le journal, dans ce que ses outils lui ont rendu, dans ses prompts, dans une carte d'accord, ni
   dans ses paramètres.
@@ -35,6 +36,7 @@ from mika.kernel.registry import ArbitrationPolicy
 from mika.ports.llm import LLMRequest, LLMResponse, ToolCall
 from mika.ports.vault import (
     ALONE,
+    ASK,
     ASKED,
     CARD_GIVEN,
     EDIT,
@@ -480,11 +482,56 @@ def test_storing_ranges_an_entry_whose_value_the_server_draws(tmp_path):
         return made, said_then, stored, value, notes, everything(w.kernel), tools_read(w.llm)
 
     made, said_then, stored, value, notes, journal, read = live(tmp_path, scenario)
-    assert stored is not None and stored.category == made["home"].id and stored.level is None
+    assert stored is not None and stored.category == made["home"].id and stored.level == ASK
     assert value.count("-") >= 3 and len(value) > 12
-    assert "C'est rangé" in said_then and "wi-fi-invites" in said_then
+    assert "C'est rangé" in said_then and "wi-fi-invites" in said_then and "sur son accord" in said_then
     assert [(n.kind, n.text, n.ref) for n in notes] == [(vault_c.NOTE_PASS, "Wi-Fi invités", f"e{stored.id}")]
     assert value not in journal and value not in read
+
+
+def test_what_she_stores_she_can_use_on_approval_wherever_it_goes(tmp_path):
+    """« Reset mon mot de passe et range-le » : pour le poser là où il sert, elle doit pouvoir se servir de l'entrée
+    qu'elle vient de ranger (ADR 0399) — hors catégorie, dans une catégorie « Le connaît » ou « Invisible ». Une
+    catégorie qui lui en laisse autant ou plus donne le sien, et le reste d'une catégorie invisible le reste."""
+    async def scenario(w: World):
+        made = seed(w.store)
+        w.store.add_category(LEA, "Serveurs maison", level=ASK)
+        w.store.add_category(LEA, "Jeux", level=ALONE)
+        out = {}
+        for n, place in enumerate(("Maison", "Banque et papiers", "Serveurs maison", "Jeux", "hors catégorie")):
+            w.script.calls = {f"entrée {n}": ("vault_store", {"name": f"Site {n}", "category": place})}
+            await ask(w, LEA, f"range l'entrée {n}")
+            entry = w.store.by_key(LEA, f"site-{n}")
+            out[place] = (entry.level, bool(entry.category), tool_said(w.llm))
+        w.script.calls = {"coffre": ("vault_search", {})}
+        await ask(w, LEA, "montre mon coffre")
+        return made, out, tool_said(w.llm), w.store.entry(made["bank"].id).level
+
+    _made, out, seen, bank = live(tmp_path, scenario)
+    assert {place: got[:2] for place, got in out.items()} == {
+        "Maison": (ASK, True), "Banque et papiers": (ASK, True), "Serveurs maison": (None, True), "Jeux": (None, True),
+        "hors catégorie": (ASK, False)}
+    for place, (_level, _filed, words) in out.items():
+        assert ("tu t'en sers seule" if place == "Jeux" else "tu t'en sers sur son accord") in words, place
+    assert "Site 1" in seen and "Banque Populaire" not in seen and bank is None
+
+
+def test_without_a_category_she_is_told_the_ones_there_are_and_nothing_is_stored(tmp_path):
+    """Une entrée ne finit pas hors catégorie faute d'avoir su (ADR 0399) : sans catégorie dite, ou d'un nom inconnu,
+    celles du coffre lui sont rendues ; un coffre qui n'en a pas range sans rien demander."""
+    async def scenario(w: World):
+        seed(w.store)
+        before = len(w.store.entries(LEA))
+        w.script.calls = {"range": ("vault_store", {"name": "Agent commercial"})}
+        await ask(w, LEA, "range un mot de passe pour mon agent commercial")
+        silent, after = tool_said(w.llm), len(w.store.entries(LEA))
+        w.script.calls = {"range": ("vault_store", {"name": "Agent commercial"})}
+        await ask(w, JULIEN, "range un mot de passe pour mon agent commercial")
+        return silent, before, after, w.store.by_key(JULIEN, "agent-commercial")
+
+    silent, before, after, bare = live(tmp_path, scenario)
+    assert "« Maison », « Banque et papiers »" in silent and "« hors catégorie »" in silent and before == after
+    assert bare is not None and bare.category == 0 and bare.level == ASK
 
 
 def test_renewing_draws_a_new_value_keeps_the_old_one_and_a_name_she_has_is_not_stored_twice(tmp_path):
@@ -516,7 +563,7 @@ def test_renewing_draws_a_new_value_keeps_the_old_one_and_a_name_she_has_is_not_
     made, twice, entries, theirs, said_then, notes, value, back, kept, journal, read = live(tmp_path, scenario)
     assert "déjà « Wi-Fi maison » (clé wifi)" in twice and "vault_rotate" in twice and entries == 3
     assert "à Julien" in theirs and kept == f"{MARK}-netflix"
-    assert "C'est renouvelé" in said_then
+    assert "C'est renouvelé" in said_then and "pas t'en servir" in said_then  # et le niveau de son choix ne bouge pas
     assert [(n.kind, n.text, n.ref) for n in notes] == [(vault_c.NOTE_PASS, "Wi-Fi maison", f"e{made['wifi'].id}")]
     assert value.count("-") >= 3 and MARK not in value and back == f"{MARK}-wifi"
     assert value not in journal and value not in read and MARK not in journal and MARK not in read

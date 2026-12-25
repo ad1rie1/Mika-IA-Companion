@@ -7,7 +7,8 @@
   refusé, rien ne part. Ce qui est passé revient au journal (``vault.passed`` : la carte, le nom de l'entrée en
   contenu), et sa parole l'emporte (la note ``vault``).
 - **Ranger** (``vault.store``) une entrée dont le serveur tire la valeur, dans le coffre de qui le lui demande : elle
-  ne la voit pas ; une fois rangée, elle la lui passe (``vault.stored``, puis ``vault.passed``).
+  ne la voit pas ; une fois rangée, elle la lui passe (``vault.stored``, puis ``vault.passed``). Elle s'en sert au
+  moins sur accord, où que ce soit rangé (``stored_level``, ADR 0399).
 - **Renouveler** (``vault.rotate``) une entrée de qui le lui demande : le serveur en tire la valeur neuve, l'ancienne
   va à ses versions (il peut la reprendre) ; elle ne voit ni l'une ni l'autre, et lui passe l'entrée
   (``vault.passed``).
@@ -43,8 +44,9 @@ from mika.plugins.vault.rights import has_account, reach
 from mika.ports.preprocess import inert
 from mika.ports.vault import (
     APP_PREFIX,
+    ASK,
     ASKED,
-    KNOWS,
+    LEVEL_RANK,
     LEVEL_WORDS,
     LINK_APP,
     LOGIN,
@@ -171,10 +173,17 @@ def preview_store(args: Mapping[str, Any], ports: Mapping[str, Any]) -> Preview:
     return Preview("\n".join(lines), rt.call_digest(args, PINNED[STORE]), blocked)
 
 
+def stored_level(category: Any) -> str | None:
+    """Le niveau d'une entrée qu'elle range (ADR 0399) : « Sur ton accord » à elle, pour qu'elle puisse poser le mot de
+    passe là où il sert ; celui de sa catégorie (``None``) s'il lui en laisse déjà autant."""
+    if category is not None and LEVEL_RANK.get(category.level, 0) >= LEVEL_RANK[ASK]:
+        return None
+    return ASK
+
+
 @VAULT.capability("store", description=phrase("vault.cards.store.capability"), preview=preview_store)
 async def store_entry(args: Mapping[str, Any], context: str, ports: Mapping[str, Any]) -> tuple[bool, str]:
-    """Ranger une entrée dont le serveur tire la valeur, dans le coffre de qui le demande ; hors catégorie, elle est
-    à « Le connaît » (elle l'a rangée : elle la connaît)."""
+    """Ranger une entrée dont le serveur tire la valeur, dans le coffre de qui le demande (``stored_level``)."""
     store, _frame = _ports(ports)
     if store is None:
         return False, phrase("vault.cards.gone")
@@ -184,7 +193,7 @@ async def store_entry(args: Mapping[str, Any], context: str, ports: Mapping[str,
         entry = store.create(str(args.get("owner") or ""), EntryDraft(
             name=str(args.get("name") or ""), kind=str(args.get("kind") or LOGIN), category=category,
             login=str(args.get("login") or ""), generate=recipe, sites=tuple(args.get("sites") or ()),
-            level=None if category else KNOWS), Act(SELF, VIA_CHAT))
+            level=stored_level(store.category(category) if category else None)), Act(SELF, VIA_CHAT))
     except (VaultError, TypeError, ValueError) as exc:
         return False, localized(str(exc))[:300]
     return True, f"entry={entry.id}"

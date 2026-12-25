@@ -5,8 +5,7 @@ heures). Le direct écoute sa base, qui dit ses écritures (``on_change``, ADR 0
 
 Ce que ses réglages donnent aux paramètres du plugin (``inputs``) : la durée d'une carte, rien d'autre — aucune entrée,
 aucune valeur (ADR 0311). Les catégories d'un coffre neuf (celles des réglages) se posent à sa première ouverture
-(``seed`` : l'API par personne l'appelle) ; une entrée que Mika range dans un coffre sans catégorie va hors catégorie,
-à « Le connaît ».
+(``seed`` : l'API par personne l'appelle) ; une entrée que Mika range dans un coffre sans catégorie va hors catégorie.
 """
 
 from __future__ import annotations

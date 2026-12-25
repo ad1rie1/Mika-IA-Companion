@@ -13,7 +13,7 @@ jamais voir une valeur. Le coffre lui-même (la base, les scellés, les versions
 | Domaine | `app/domains/vault/` (réglages, câblage et entretien ; `port.py` : les bulles du chat, qui accepte une demande, « Partager durablement » depuis la carte ; l'API par personne, ses partages, sa console : `console/`, son aperçu : `preview.py`) |
 | Console | `docs/console/outils.md` (§ Coffres) |
 | Protocole | `docs/protocole-chat/serveur.md` (§ `speech`, les notes `vault` et `vault_code`) ; `docs/protocole-moi.md` |
-| Décisions | 0311, 0316, 0329, 0332 |
+| Décisions | 0311, 0316, 0329, 0332, 0399 |
 
 ## Les règles à ne pas casser
 
@@ -58,10 +58,11 @@ jamais voir une valeur. Le coffre lui-même (la base, les scellés, les versions
 - `vault_code` : la note `vault_code` ; le serveur calcule le code quand la personne l'ouvre.
 - `vault_store` : une entrée neuve dans le coffre de qui le demande, sa valeur tirée par le serveur (`vault.store`,
   après le commit), puis passée. Un nom qu'une de ses entrées connues porte déjà est refusé : elle la renouvelle (une
-  entrée invisible ne se trahit pas).
+  entrée invisible ne se trahit pas). Sans catégorie dite, il rend celles du coffre et ne range rien ; l'entrée est au
+  moins « Sur ton accord », même dans une catégorie plus fermée (ADR 0399).
 - `vault_rotate` : une entrée à elle (un identifiant, une clé d'API), à sa demande comme ranger ; le serveur tire la
   valeur neuve, l'ancienne va aux versions (`vault.rotate`), puis l'entrée est passée. Pas le coffre d'un autre, même
-  partagé « modifier ».
+  partagé « modifier ». Son niveau ne change pas ; ranger et renouveler rendent ce qu'elle peut faire de l'entrée.
 - Offerts à qui est reconnu en tête-à-tête (`rights.offered`), sous le port `vault`.
 
 ## Ses capacités et leurs cartes (`cards.py`)

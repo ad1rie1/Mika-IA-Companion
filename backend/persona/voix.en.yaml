@@ -7008,13 +7008,18 @@ vault:
       description: >-
         Store a new entry in the vault of the person you are talking to, whose password the server generates (you do
         not see it): a name, its sites, its username, a category of their vault; characters (length, symbols) or a
-        passphrase (passphrase, words). Once it is stored, the card goes out with your message.
+        passphrase (passphrase, words). Once it is stored, the card goes out with your message. Storing changes
+        nothing where the password is used: setting it (on the site, in the app) is another step.
       label: Store a generated password in your vault
       done: >-
-        It is stored: “{name}” (key {key}), in {category}. The server drew the password; the card goes out with your
-        message, you do not see it.
+        It is stored: “{name}” (key {key}), in {category}; {level}. The server drew the password; the card goes out
+        with your message, you do not see it. Where it is used, nothing has changed: if it needs setting there, do it
+        if you can, otherwise tell them it is still to be done.
       sent: "It is being stored: “{name}”. The card will go out with your message."
       failed: "It could not be stored: {why}."
+      which_category: >-
+        Say which category (category), going by what the entry opens; the ones they have: {names} — or {outside} if none
+        fits. Nothing is stored.
       unknown_category: "No category “{name}” in their vault; the ones they have: {names}."
       bad_site: "A site cannot be read: {why}."
       exists: >-
@@ -7025,11 +7030,13 @@ vault:
         Renew the password (or the API key) of an entry in their own vault, when they ask you to: the server draws a
         new one (characters: length, symbols; or a passphrase: passphrase, words); the old one stays in its versions,
         they can bring it back. You see neither the one nor the other; once it is done, the card goes out with your
-        message. Remind them to change it on the site too.
+        message. Remind them to change it on the site too. If it is up to you to set it where it is used, first look at
+        what you can do with the entry (vault_search): if you cannot use it, say so before renewing.
       label: Renew a password in your vault
       done: >-
-        It is renewed: “{name}” has a new password, drawn by the server; the old one stays in its versions. The card
-        goes out with your message, you see neither the one nor the other: they need to change it on the site too.
+        It is renewed: “{name}” has a new password, drawn by the server; the old one stays in its versions; {level}.
+        The card goes out with your message, you see neither the one nor the other. Where it is used, it is still the
+        old one: set it if you can, otherwise they need to change it on the site too.
       sent: "It is being renewed: “{name}”. The card will go out with your message."
       failed: "It could not be renewed: {why}."
       not_yours: "“{name}” belongs to {owner}: it is up to them to renew it, from their vault."
@@ -7041,7 +7048,10 @@ vault:
       name: the name of the entry (“Home Wi-Fi”)
       sites: "the sites it is used on (edf.fr, *.edf.fr): its value will only ever go out to them"
       login: its username (a network name, an address, a user name)
-      category: "a category of their vault, by its name (nothing: no category)"
+      category: >-
+        a category of their vault, by its name, chosen by what the entry opens (the account of a site stays that of a
+        site, even hosted on one of their servers); “no category” if none fits; nothing: the tool tells you the ones
+        they have, without storing
       kind: login (a username and its password) or cle (an API key)
       passphrase: a passphrase (words) rather than characters
       length: the number of characters (8 to 128)

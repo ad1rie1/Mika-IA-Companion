@@ -13,7 +13,8 @@ jamais une valeur.
   durablement, ou une carte de 24 h. **Le code 2FA** (``vault_code``) : de même, la note ``vault_code``.
 - **Ranger** (``vault_store``) : une entrée neuve dans le coffre de qui le lui demande, dont le serveur tire la valeur
   (``vault.store``, après le commit) ; elle ne la voit pas, et la lui passe une fois rangée. Un nom qu'une de ses
-  entrées porte déjà ne se range pas une seconde fois : elle la renouvelle.
+  entrées porte déjà ne se range pas une seconde fois : elle la renouvelle. Sans catégorie dite, celles de son coffre
+  lui sont rendues et rien n'est rangé (ADR 0399). Ranger et renouveler disent ce qu'elle peut faire de l'entrée.
 - **Renouveler** (``vault_rotate``) : une de ses entrées (un identifiant, une clé d'API), à sa demande, comme ranger —
   le serveur tire la valeur neuve, l'ancienne va à ses versions (``vault.rotate``) ; elle n'en voit aucune, et lui
   passe l'entrée une fois faite.
@@ -46,6 +47,7 @@ from mika.plugins.vault.rights import Here, has_account, here, offered, person_i
 from mika.ports.preprocess import inert
 from mika.ports.vault import (
     CHARACTERS,
+    INVISIBLE,
     KEY,
     KIND_WORDS,
     LENGTH_MAX,
@@ -74,7 +76,7 @@ log = logging.getLogger("mika.vault")
 
 EPISODES = [Kind.REPLY]
 #: ses appels par épisode : chercher ; faire passer, le code ; ranger, renouveler
-SEARCH_CALLS, PASS_CALLS, STORE_CALLS = 4, 3, 2
+SEARCH_CALLS, PASS_CALLS, STORE_CALLS = 4, 3, 3
 #: les sortes d'entrées qu'elle renouvelle : celles dont la valeur est un mot de passe ou une clé tirés
 ROTATED_KINDS = (LOGIN, KEY)
 #: au plus tant d'entrées montrées d'une recherche
@@ -351,15 +353,25 @@ def _recipe(args: RecipeArgs) -> dict[str, Any]:
 
 
 def _category_named(store: Any, owner: str, wanted: str) -> Category | None | ToolResult:
-    """Une catégorie de son coffre par son nom ; rien de dit : aucune."""
-    if not wanted.strip():
-        return None
-    mine = store.categories(owner)
+    """Une catégorie de son coffre par son nom ; ``None`` : hors catégorie, dit en toutes lettres, ou un coffre qui n'en
+    a pas. Rien de dit : les siennes, pour qu'elle choisisse (ADR 0399)."""
+    mine, wanted, outside = store.categories(owner), wanted.strip(), phrase("vault.words.no_category")
     found = [c for c in mine if fold(c.name) == fold(wanted)]
     if len(found) == 1:
         return found[0]
+    if fold(wanted) == fold(outside) or not (wanted or mine):
+        return None
     names = ", ".join(quoted(inert(c.name, NAME_SHOWN)) for c in mine) or "—"
+    if not wanted:
+        return _refused(phrase("vault.tools.store.which_category", names=names, outside=quoted(outside)))
     return _refused(phrase("vault.tools.store.unknown_category", name=inert(wanted, NAME_SHOWN), names=names))
+
+
+def _use_words(desk: _Desk, entry: Entry | None) -> str:
+    """Ce qu'elle peut faire ici d'une entrée qui vient d'être rangée."""
+    h = here(desk.store, desk.rights, entry, desk.category(entry), desk.frame.audience, desk.kind,
+             close=desk.close) if entry is not None else None
+    return phrase(f"vault.words.level.{h.level if h is not None else INVISIBLE}")
 
 
 def _stored(frame: Frame, proposal: int) -> bool:
@@ -380,13 +392,13 @@ async def vault_store(args: StoreArgs, ctx: Any) -> Any:
         sites = list(sites_of(args.sites))
     except VaultError as exc:
         return _refused(phrase("vault.tools.store.bad_site", why=inert(localized(str(exc)), 200)))
-    category = _category_named(desk.store, desk.person, args.category)
-    if isinstance(category, ToolResult):
-        return category
     # un nom qu'une de ses entrées porte déjà (qu'elle connaît : une invisible ne se trahit pas) : la renouveler
     twin = next((h.entry for h in desk.visible() if h.owned and fold(h.entry.name) == fold(args.name.strip())), None)
     if twin is not None:
         return _refused(phrase("vault.tools.store.exists", name=_name(twin), key=twin.key))
+    category = _category_named(desk.store, desk.person, args.category)
+    if isinstance(category, ToolResult):
+        return category
     payload: dict[str, Any] = {"owner": desk.person, "name": args.name.strip(), "kind": KEY if args.kind == KEY
                                else LOGIN, "sites": sites, "login": args.login.strip(),
                                "category": category.id if category is not None else 0, "recipe": _recipe(args),
@@ -415,7 +427,8 @@ async def vault_store(args: StoreArgs, ctx: Any) -> Any:
     key = entry.key if entry is not None else ""
     where = inert(category.name, NAME_SHOWN) if category is not None else phrase("vault.words.no_category")
     return ToolResult(content=phrase("vault.tools.store.done", name=inert(args.name, NAME_SHOWN), key=key,
-                                     category=where), proof=True, attach=attach, floor=FLOOR)
+                                     category=where, level=_use_words(desk, entry)),
+                      proof=True, attach=attach, floor=FLOOR)
 
 
 # ── renouveler ────────────────────────────────────────────────────────────
@@ -459,7 +472,9 @@ async def vault_rotate(args: RotateArgs, ctx: Any) -> Any:
         return _refused(phrase("vault.tools.rotate.failed", why=inert(req.why, 300) or "—"))
     if proposal not in frame.state(OWNER).passes:
         return ToolResult(content=phrase("vault.tools.rotate.sent", name=_name(e)), proof=True, attach=attach)
-    return ToolResult(content=phrase("vault.tools.rotate.done", name=_name(e)), proof=True, attach=attach, floor=FLOOR)
+    return ToolResult(content=phrase("vault.tools.rotate.done", name=_name(e),
+                                     level=phrase(f"vault.words.level.{h.level}")),
+                      proof=True, attach=attach, floor=FLOOR)
 
 
 __all__ = ["EPISODES", "FLOOR", "ROTATED_KINDS", "SHOWN_MAX", "CodeArgs", "PassArgs", "RecipeArgs", "RotateArgs",

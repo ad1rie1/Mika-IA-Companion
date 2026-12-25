@@ -9529,12 +9529,16 @@ vault:
       description: >-
         Ranger une entrée neuve dans le coffre de la personne à qui tu parles, dont le serveur génère le mot de passe
         (tu ne le vois pas) : un nom, ses sites, son identifiant, une catégorie de son coffre ; des caractères (length,
-        symbols) ou une phrase de passe (passphrase, words). Une fois rangée, la carte part avec ton message.
+        symbols) ou une phrase de passe (passphrase, words). Une fois rangée, la carte part avec ton message. Ranger ne
+        change rien là où le mot de passe sert : le poser (sur le site, dans l'app) est une autre étape.
       label: Ranger un mot de passe généré dans ton coffre
-      # {name} : l'entrée ; {key} : sa clé pour le code ; {category} : sa catégorie
-      done: "C'est rangé : « {name} » (clé {key}), dans {category}. Le serveur a tiré le mot de passe ; la carte part avec ton message, tu ne le vois pas."
+      # {name} : l'entrée ; {key} : sa clé pour le code ; {category} : sa catégorie ; {level} : ce que tu peux en faire
+      # ici (vault.words.level.*)
+      done: "C'est rangé : « {name} » (clé {key}), dans {category} ; {level}. Le serveur a tiré le mot de passe ; la carte part avec ton message, tu ne le vois pas. Là où il sert, rien n'a changé : s'il faut l'y poser, fais-le si tu le peux, sinon dis-lui que ça reste à faire."
       sent: "C'est en train de se ranger : « {name} ». La carte partira avec ton message."
       failed: "Ça n'a pas pu se ranger : {why}."
+      # {names} : les catégories de son coffre ; {outside} : vault.words.no_category
+      which_category: "Dis dans quelle catégorie (category), d'après ce que l'entrée ouvre ; les siennes : {names} — ou {outside} si aucune ne va. Rien n'est rangé."
       # {name} : la catégorie demandée ; {names} : les siennes
       unknown_category: "Pas de catégorie « {name} » dans son coffre ; les siennes : {names}."
       bad_site: "Un site ne se lit pas : {why}."
@@ -9545,10 +9549,12 @@ vault:
         Renouveler le mot de passe (ou la clé d'API) d'une entrée de son coffre à elle, quand elle te le demande : le
         serveur en tire un neuf (des caractères : length, symbols ; ou une phrase de passe : passphrase, words) ;
         l'ancien reste dans ses versions, elle peut le reprendre. Tu ne vois ni l'un ni l'autre ; une fois fait, la
-        carte part avec ton message. Rappelle-lui de le changer aussi sur le site.
+        carte part avec ton message. Rappelle-lui de le changer aussi sur le site. Si c'est à toi de le poser là où il
+        sert, regarde avant ce que tu peux faire de l'entrée (vault_search) : si tu ne peux pas t'en servir, dis-le
+        avant de renouveler.
       label: Renouveler un mot de passe de ton coffre
-      # {name} : l'entrée
-      done: "C'est renouvelé : « {name} » a un mot de passe neuf, tiré par le serveur ; l'ancien reste dans ses versions. La carte part avec ton message, tu ne vois ni l'un ni l'autre : qu'elle le change aussi sur le site."
+      # {name} : l'entrée ; {level} : ce que tu peux en faire ici (vault.words.level.*)
+      done: "C'est renouvelé : « {name} » a un mot de passe neuf, tiré par le serveur ; l'ancien reste dans ses versions ; {level}. La carte part avec ton message, tu ne vois ni l'un ni l'autre. Là où il sert, c'est encore l'ancien : pose-le si tu le peux, sinon qu'elle le change aussi sur le site."
       sent: "C'est en train de se renouveler : « {name} ». La carte partira avec ton message."
       failed: "Ça n'a pas pu se renouveler : {why}."
       # {name} : l'entrée ; {owner} : à qui elle est
@@ -9563,7 +9569,7 @@ vault:
       name: le nom de l'entrée (« Wi-Fi maison »)
       sites: "les sites où elle sert (edf.fr, *.edf.fr) : sa valeur ne partira que vers eux"
       login: son identifiant (un nom de réseau, une adresse, un nom d'utilisateur)
-      category: "une catégorie de son coffre, par son nom (rien : hors catégorie)"
+      category: "une catégorie de son coffre, par son nom, choisie d'après ce que l'entrée ouvre (le compte d'un site reste celui d'un site, même hébergé sur un de ses serveurs) ; « hors catégorie » si aucune ne va ; rien : l'outil te dit les siennes, sans ranger"
       kind: "login (un identifiant et son mot de passe) ou cle (une clé d'API)"
       passphrase: une phrase de passe (des mots) plutôt que des caractères
       length: le nombre de caractères (8 à 128)
