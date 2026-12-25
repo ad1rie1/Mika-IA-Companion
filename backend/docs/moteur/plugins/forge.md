@@ -40,6 +40,17 @@ Les petites apps qu'elle écrit, essaie et fait tourner, chacune dans un projet,
   et à Mika seule (`access.vital`).
 - Une app sans projet, autonome comprise, est réparée par une exploration (`faculties/goals/tend.py`).
 
+## Ce qui l'arrête, et ce qui ne l'arrête pas (ADR 0398)
+
+- **Un bug, cinq fois de suite**, met l'app hors service (`outcomes`, `ForgeParams.breaker`). Un service planifié et
+  `on_event` ont chacun leur compte ; un service cassé n'arrête pas les autres.
+- **Un dehors en panne n'est pas un bug** (`http.outage` : rien ne répond, un 5xx, un 408, un 429) : rien ne se compte,
+  l'app continue d'essayer. S'il dure (`ForgeParams.outage_us`), elle est mise hors service, puis réessaie d'elle-même
+  (`PROBE_US`) et repart seule au premier succès. C'est la dernière requête de l'appel qui dit d'où vient l'échec.
+- **Écrire, revenir, vider, effacer attendent l'appel en cours** (`ForgeHost._settled`) : le tuer comptait contre elle.
+- **Revenir en arrière remonte** : une version née d'un retour sait d'où vient son code (`from`, dans `version.json`).
+- **Un résultat coupé dit qu'il l'est** (`calls.value_shown`), sinon une liste coupée se lit comme une liste entière.
+
 ## La file de signaux d'une app (ADR 0105, 0384)
 
 - Elle la lit par lots, en tâche silencieuse, sous un quota du jour, et conclut par `forge_signals_done` : ce qu'elle

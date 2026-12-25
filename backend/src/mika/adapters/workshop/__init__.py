@@ -717,10 +717,7 @@ class BwrapWorkshop:
         for source, at in read_only:  # après l'atelier : une vue se monte dedans, par-dessus son dossier vide
             args += cage.read_only(source, at)
         args += ["--chdir", str(root), "--"]
-        if self.prlimit and Path(self.prlimit).resolve().is_relative_to("/usr"):
-            n = self.limits.processes  # compté dans l'espace de la cage, pas parmi les fils de l'hôte
-            args += [self.prlimit, f"--nproc={n}:{n}", "--"]
-        return [*args, *argv]
+        return [*args, *cage.few(self.prlimit, self.limits.processes), *argv]
 
     def _isolated(self, inner: list[str]) -> list[str]:
         """``inner`` (la cage) dans un réseau à part : pasta, IPv4 seulement, aucun port relayé, une passerelle qui

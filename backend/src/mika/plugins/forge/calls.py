@@ -82,6 +82,16 @@ PROVENANCE = "forge-call:"
 EVIDENCE = 12.0
 
 
+def value_shown(value: Any) -> str:
+    """Ce qu'une app a rendu, tel qu'elle le lit : tout, ou ses ``ANSWER_KEPT`` premiers caractères, et il le dit (ADR
+    0398 : une liste coupée sans un mot se lisait comme une liste entière)."""
+    text = json.dumps(value, ensure_ascii=False, default=str)
+    if len(text) <= ANSWER_KEPT:
+        return text
+    cut = "\n" + phrase("forge.tools.call.cut", shown=ANSWER_KEPT, size=len(text))
+    return text[:ANSWER_KEPT - len(cut)] + cut
+
+
 def call_digest(args: Mapping[str, Any]) -> str:
     """L'empreinte de ce qui partirait : l'app, sa version, ce qu'elle appelle, ses arguments, qui décide."""
     return rt.call_digest(args, PINNED)
@@ -195,7 +205,7 @@ def came_back(ev: Any, s: ForgeState, frame: Frame, port: Any) -> list[Any] | No
     if r is None:
         text = phrase("forge.calls.lost") if ev.data.ok else ev.data.result
     else:
-        text = json.dumps(r.value, ensure_ascii=False, default=str) if r.ok else r.error
+        text = value_shown(r.value) if r.ok else r.error
     ok = ev.data.ok and (r is None or r.ok)
     # journalisé à la sensibilité de ce qu'elle en garde (ADR 0128) ; une demande d'avant, comme un souvenir
     level = KEEP_LEVELS.get(req.keep, int(Sensitivity.PERSONAL))

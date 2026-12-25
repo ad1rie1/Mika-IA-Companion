@@ -177,6 +177,7 @@ class DbArgs(BaseModel):
 class CommandArgs(BaseModel):
     app: str = Field(min_length=2, max_length=31)
     command: Literal["enable", "disable", "rollback", "erase", "reset_storage"]
+    version: int = Field(default=0, ge=0, description=phrase("forge.tools.command.version"))
 
 
 BUILD = [Kind.REPLY, *WORKING]
@@ -697,7 +698,7 @@ async def forge_command(args: CommandArgs, ctx: Any) -> Any:
         if args.command == "rollback":
             if why := guarded(app, ctx.ports, port.info(args.app)):
                 return ToolResult(ok=False, content=phrase("forge.tools.command.no_rollback", why=why))
-            version = await port.rollback(args.app)
+            version = await port.rollback(args.app, args.version)
             await ctx.emit(_written_of(port.info(args.app), args.app, version))
             return _nothing(phrase("forge.tools.command.rolled_back", version=version) + _on_its_own(app, 0))
         if args.command == "erase":

@@ -8,8 +8,6 @@
 
 from __future__ import annotations
 
-from types import SimpleNamespace
-
 from mika.contracts import forge as forge_c
 from mika.contracts import projects as c
 from mika.kernel.events import Content, Origin
@@ -28,6 +26,7 @@ from mika.plugins.forge import (
 from mika.plugins.forge.access import APP_VITAL, app_lines
 from mika.plugins.forge.prompt import _news
 from mika.plugins.forge.signals import told_to
+from mika.ports.forge import CallResult
 from mika.runtime.operations import perform
 from mika.vocab.access import ALONE, OWNER, PERSON, SELF
 from mika.vocab.phrasebook import phrase
@@ -124,7 +123,7 @@ def test_a_broken_app_whose_project_is_paused_is_told_to_its_person(tmp_path):
         pid = await opened(kernel)
         await say(kernel, "forge", app("veille", pid))
         out = {}
-        call = SimpleNamespace(ok=False, error="HTTP 503", emits=(), signals=())
+        call = CallResult(ok=False, error="KeyError: 'prix'")
         for status in (c.ACTIVE, c.PAUSED):
             frame = kernel.mind.frame()
             one = seen(kernel, "veille")

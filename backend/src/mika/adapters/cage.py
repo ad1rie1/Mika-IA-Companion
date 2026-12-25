@@ -25,6 +25,7 @@ import ipaddress
 import os
 import re
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 
 SYSTEM_DIRS = ("/usr", "/bin", "/sbin", "/lib", "/lib64")
@@ -40,8 +41,9 @@ UNREACHABLE = ("0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "169.254.0.0/16", "17
 RESOLVER = f"nameserver {NET_DNS}\noptions timeout:3 attempts:2\n"
 
 
-def system(network: str) -> list[str]:
-    """Les montages du système, en lecture (``network`` non vide : aussi les fichiers du réseau)."""
+def system(network: str, *, files: Sequence[str] = SYSTEM_FILES, tmp_bytes: int = 0) -> list[str]:
+    """Les montages du système, en lecture (``network`` non vide : aussi les fichiers du réseau) ; ``files`` : ce qu'elle
+    voit de ``/etc`` ; ``tmp_bytes`` : la taille de son ``/tmp``, en mémoire (0 : la moitié de celle de la machine)."""
     args: list[str] = []
     for d in SYSTEM_DIRS:
         p = Path(d)
@@ -49,11 +51,19 @@ def system(network: str) -> list[str]:
             args += ["--symlink", os.readlink(p), d]
         elif p.is_dir():
             args += ["--ro-bind", d, d]
-    args += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
-    for f in SYSTEM_FILES + (NETWORK_FILES if network else ()):
+    args += ["--proc", "/proc", "--dev", "/dev", *(["--size", str(tmp_bytes)] if tmp_bytes else []), "--tmpfs", "/tmp"]
+    for f in (*files, *(NETWORK_FILES if network else ())):
         if Path(f).exists():
             args += ["--ro-bind", f, f]
     return args
+
+
+def few(prlimit: str | None, processes: int) -> list[str]:
+    """Le début de la commande qui borne les processus (et les fils), comptés dans l'espace de la cage, pas parmi ceux
+    de l'hôte : à poser après ``--``. Rien sans ``prlimit`` du système."""
+    if not prlimit or not Path(prlimit).resolve().is_relative_to("/usr"):
+        return []
+    return [prlimit, f"--nproc={processes}:{processes}", "--"]
 
 
 def read_only(source: Path, at: Path) -> list[str]:

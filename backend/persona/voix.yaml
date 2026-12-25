@@ -7374,6 +7374,9 @@ forge:
     broken: "Mon app « {app} » ne marche plus : {error}"
     # un seul de ses services est arrêté (ADR 0104). {service} : son nom ; {error} : la dernière erreur
     service_broken: "Le service « {service} » de mon app « {app} » ne marche plus : {error}"
+    # pourquoi, quand c'est le dehors qui ne répond plus (ADR 0398). {hours} : depuis combien d'heures ; {error} : la
+    # dernière erreur
+    outage: "ce qu'elle interroge ne répond plus depuis {hours} h ({error}) ; elle réessaie toutes les heures"
     # la même panne, quand le projet de l'app est en pause (ADR 0396) : c'est à dire à la personne du projet.
     # {said} : broken ou service_broken
     unattended: "{said} — son projet est en pause : personne ne la répare tant qu'il ne reprend pas"
@@ -7593,8 +7596,9 @@ forge:
       - tools : tool_<nom>(api, args) — chacun devient un outil à toi, « <app>_<nom> » (et « <app>_pages » lit ses
         pages), en conversation devant qui s'occupe de toi ou au travail ; ses arguments déclarés (args) sont ce que
         tu pourras lui passer, vérifiés avant l'appel (forge_help outils).
-      - cinq battements ratés de suite arrêtent l'app (le disjoncteur) : attrape ce qui peut rater, note-le (api.log)
-        et rends quand même quelque chose, plutôt que de faire tomber le battement pour une broutille.
+      - cinq battements ratés de suite arrêtent l'app (le disjoncteur). Un site qui ne répond pas n'y compte pas,
+        sauf s'il reste en panne un jour entier : cette erreur-là, laisse-la sortir. Le reste, attrape-le, note-le
+        (api.log) et rends quand même quelque chose, plutôt que de faire tomber le battement pour une broutille.
       - une source peut te refuser : HTTP 429 (trop de demandes), 403, une page au lieu des données. Préfère une API
         ouverte et documentée à la page d'un site, note dans ton journal ce qui a répondu, et essaie-la depuis ici
         (forge_test) avant de bâtir dessus.
@@ -8003,6 +8007,7 @@ forge:
         Activer, arrêter, revenir à la version précédente (le code seulement : sa base garde ses données), effacer (à
         la corbeille, avec un export de sa base) ou vider sa base (reset_storage) d'une app.
       label: Activer, arrêter ou effacer une de ses apps
+      version: "rollback seulement : la version à remettre (0 ou rien : celle d'avant ; revenir encore remonte plus loin)"
       held_enable: "Un opérateur l'a arrêtée : c'est à lui de la relancer."
       done: C'est fait.
       # ajouté à la réponse quand son projet est archivé (ADR 0396)
@@ -8012,7 +8017,7 @@ forge:
       # {why} : forge.tools.guarded
       no_rollback: "Pas de retour en arrière sans un opérateur : {why}. Demande-le-lui depuis la console (« Version précédente »)."
       # {version} : la version désormais en place
-      rolled_back: Revenue à la version précédente (désormais version {version}).
+      rolled_back: Son code d'avant est remis (désormais version {version}).
       held_erase: "Un opérateur l'a arrêtée : c'est à lui de l'effacer."
       erased: Mise à la corbeille.
       # {count} : le nombre de lignes effacées (ses tables et son stockage clé/valeur)
@@ -8032,6 +8037,8 @@ forge:
       # l'outil accepte (« symbole (text), n (int, requis) »), ou no_args
       bad_args: "Arguments refusés, rien n'a été appelé : {errors}. Cet outil accepte : {accepted}."
       no_args: aucun argument
+      # à la fin d'un résultat trop long (ADR 0398). {shown} : ce qu'elle en lit ; {size} : ce qu'il faisait
+      cut: "(coupé : {shown} caractères sur {size}. La suite existe, tu ne la vois pas : demande moins à la fois.)"
       # {error} : l'erreur de l'outil (technique)
       failed: "L'outil a échoué : {error}"
       # {value} : ce que l'outil a rendu

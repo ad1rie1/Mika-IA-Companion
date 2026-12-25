@@ -15,7 +15,7 @@ d'après ce qu'elle fait, importé en fin de fichier dans l'ordre de ses inscrip
   retire. Une app qu'un opérateur a arrêtée le reste, même réécrite.
 - **Faire tourner** (ce module) : selon l'agenda de son manifeste, un tour à la fois, hors de son processus (l'hôte).
   Cinq échecs d'affilée ouvrent le disjoncteur : l'app s'arrête, et elle le **remarque** (« mon app ne marche
-  plus ») — ce qui peut devenir une envie de la réparer.
+  plus ») — ce qui peut devenir une envie de la réparer. Un dehors en panne n'y compte pas (ADR 0398).
 - **Influence bornée** : ce qu'une app veut lui signaler passe par l'attention (dosé, habitué, un signal par app toutes
   les dix minutes au plus) ou par sa file de signaux, qu'elle lit dans une tâche (``signals.py``) ; son contexte est
   une section **citée**, en zone volatile, coupée en premier, et ce qu'une app d'un projet trouve pour quelqu'un, elle
@@ -80,6 +80,10 @@ class ForgeParams(BaseModel):
         label="Échecs avant disjonction", group="Ses apps", lo=1, hi=50,
         help="Autant d'échecs d'affilée (battements, événements) et l'app est mise hors service ; elle le "
              "ressent et peut la réparer. Une action d'opérateur n'est jamais comptée.")] = 5
+    outage_us: Annotated[int, Knob(
+        label="Panne du dehors tolérée", group="Ses apps", lo=HOUR, hi=7 * DAY,
+        help="Quand un site ou une API ne répond plus, ce n'est pas un bug : l'app continue d'essayer. Si cela dure "
+             "plus longtemps, elle est mise hors service, réparée ou signalée, et réessaie une fois par heure.")] = DAY
     signal_calls_max: Annotated[int, Knob(
         label="Appels par jour, au plus, pour les signaux d'une app", group="Ses apps", lo=1, hi=200,
         help="Le quota qu'une app déclare (« signals: quota ») ne passe jamais ce plafond : chaque appel lit un lot "
@@ -115,6 +119,11 @@ class App:
     enabled: bool = True
     broken: str = ""
     failures: int = 0
+    #: les échecs de suite de ``on_event``, à part : un événement bien reçu n'efface pas les échecs du battement
+    event_failures: int = 0
+    #: ce qui échoue en ce moment parce que le dehors ne répond pas (ADR 0398) : son battement (``""``) ou un service →
+    #: (depuis quand, combien de fois). Hors service pour cela, elle réessaie d'elle-même (``PROBE_US``)
+    away: FrozenDict[str, tuple[int, int]] = field(default_factory=FrozenDict)
     promoted: bool = False
     #: arrêtée par un opérateur : elle le reste, même réécrite (seul un opérateur la relance)
     held: bool = False
@@ -297,6 +306,8 @@ class Handled(Payload):
     upto: int
     ok: bool
     error: str = ""
+    #: l'échec vient du dehors (ADR 0398) : il n'est pas compté
+    outside: bool = False
 
 
 class Switched(Payload):
@@ -308,8 +319,10 @@ class Switched(Payload):
     reason: str = ""
     #: ``trusted`` : l'empreinte de la version validée
     fingerprint: str = ""
-    #: ``broken`` d'un seul de ses services (les autres continuent, ADR 0104)
+    #: ``broken`` d'un seul de ses services (les autres continuent, ADR 0104), ou ``enabled`` : il répond de nouveau
     service: str = ""
+    #: ``broken`` parce que le dehors ne répond plus (ADR 0398) : elle réessaiera
+    outside: bool = False
 
 
 class Ticked(Payload):
@@ -319,6 +332,8 @@ class Ticked(Payload):
     duration_ms: int = 0
     #: le service qui a tourné (vide : le rythme principal, ``tick``)
     service: str = ""
+    #: l'échec vient du dehors, pas de l'app (ADR 0398)
+    outside: bool = False
 
 
 class Emitted(Payload):
@@ -352,7 +367,8 @@ class AppAccessSet(Payload):
 #: v9 : la version prouvée et l'épisode qui l'a relancée (``App.proven``, ``App.revived_in`` : ADR 0161).
 #: v10 : le carnet de chaque app (``noted``, ADR 0384).
 #: v11 : une app suit l'archivage de son projet, et en garde la personne (``App.closed``, ``App.kin`` : ADR 0396).
-FORGE = Faculty("forge", state=ForgeState, init=lambda p: ForgeState(), params=ForgeParams, state_version=11,
+#: v12 : les échecs de ``on_event`` à part, et ceux qui viennent du dehors (``App.away`` : ADR 0398).
+FORGE = Faculty("forge", state=ForgeState, init=lambda p: ForgeState(), params=ForgeParams, state_version=12,
                retired_params=("signal_spacing_us",))
 FORGE.bundle(BUNDLE, phrase("forge.bundle"))
 FORGE.declare(*c.ALL)
@@ -474,7 +490,14 @@ def _switched(s: ForgeState, e, cx) -> ForgeState:
     operator = e.origin == Origin.EXTERNAL  # une action d'opérateur (la console), pas elle
     if d.state == "broken" and d.service:  # un seul service s'arrête : les autres continuent
         return replace(s, apps=s.apps.set(d.app, replace(
-            app, broken_services=app.broken_services.set(d.service, d.reason[:300]))))
+            app, broken_services=app.broken_services.set(d.service, d.reason[:300]),
+            away=app.away if d.outside else app.away.delete(d.service))))
+    if d.state == "enabled" and d.service:  # un service répond de nouveau (ADR 0398) : lui seul repart
+        return replace(_mended(s, d.app), apps=s.apps.set(d.app, replace(
+            app, broken_services=app.broken_services.delete(d.service), svc_failures=app.svc_failures.delete(d.service),
+            away=app.away.delete(d.service))))
+    if d.state == "enabled" and app.closed and e.origin == Origin.PROCESS:
+        return s  # son dernier essai a abouti pendant qu'on archivait son projet : elle s'arrête quand même
     if d.state == "enabled" and app.closed:  # rallumée sans son projet, archivé : elle devient autonome (ADR 0396)
         app = _alone(app)
     if d.state == "enabled":
@@ -482,9 +505,11 @@ def _switched(s: ForgeState, e, cx) -> ForgeState:
     # relancée après une panne : un essai réussi dans cet épisode prouve sa réparation (ADR 0161)
     revived = e.correlation if app.broken or app.broken_services else app.revived_in
     change = {"enabled": {"enabled": True, "broken": "", "failures": 0, "held": False,
-                          "broken_services": FrozenDict(), "svc_failures": FrozenDict(), "revived_in": revived},
-              "disabled": {"enabled": False, "held": app.held or operator, "resumes": False},
-              "broken": {"enabled": False, "broken": d.reason[:300]}, "promoted": {"promoted": True},
+                          "broken_services": FrozenDict(), "svc_failures": FrozenDict(), "revived_in": revived,
+                          "event_failures": 0, "away": FrozenDict()},
+              "disabled": {"enabled": False, "held": app.held or operator, "resumes": False, "away": FrozenDict()},
+              "broken": {"enabled": False, "broken": d.reason[:300], "away": app.away if d.outside else FrozenDict()},
+              "promoted": {"promoted": True},
               "demoted": {"promoted": False},
               "trusted": {"trusted": d.fingerprint or app.fingerprint},
               # un opérateur lui retire sa confiance : plus de secrets, plus de promotion ; sa version suivante
@@ -528,18 +553,27 @@ def _credited(s: ForgeState, e, cx) -> ForgeState:
     return replace(s, apps=apps) if apps is not s.apps else s
 
 
+def _count(before: int, d: Any) -> int:
+    """Ses échecs de suite : le dehors en panne ne compte pas contre elle, et n'efface rien (ADR 0398)."""
+    return 0 if d.ok else before if d.outside else before + 1
+
+
 @FORGE.reducer(TICKED)
 def _ticked(s: ForgeState, e, cx) -> ForgeState:
-    app = s.apps.get(e.data.app)
+    d = e.data
+    app = s.apps.get(d.app)
     if app is None:
         return s
-    if e.data.service:
-        name = e.data.service
-        failures = 0 if e.data.ok else app.svc_failures.get(name, 0) + 1
-        return replace(s, apps=s.apps.set(e.data.app, replace(app, ran=app.ran.set(name, e.at),
-                                                               svc_failures=app.svc_failures.set(name, failures))))
-    return replace(s, apps=s.apps.set(e.data.app, replace(app, ticked_at=e.at,
-                                                           failures=0 if e.data.ok else app.failures + 1)))
+    away = app.away.delete(d.service)
+    if not d.ok and d.outside:
+        since, times = app.away.get(d.service, (e.at, 0))
+        away = app.away.set(d.service, (since, times + 1))
+    if d.service:
+        app = replace(app, away=away, ran=app.ran.set(d.service, e.at),
+                      svc_failures=app.svc_failures.set(d.service, _count(app.svc_failures.get(d.service, 0), d)))
+    else:
+        app = replace(app, away=away, ticked_at=e.at, failures=_count(app.failures, d))
+    return replace(s, apps=s.apps.set(d.app, app))
 
 
 #: ce qui distingue, parmi ce qu'elle a à dire d'une app, sa panne de sa dernière trouvaille : l'une n'efface pas
@@ -674,13 +708,18 @@ def _handled(s: ForgeState, e, cx) -> ForgeState:
     if app is None:
         return s
     inbox = tuple(x for x in app.inbox if x.seq > d.upto)
-    return replace(s, apps=s.apps.set(d.app, replace(app, inbox=inbox, failures=0 if d.ok else app.failures + 1)))
+    return replace(s, apps=s.apps.set(d.app, replace(app, inbox=inbox, event_failures=_count(app.event_failures, d))))
+
+
+def failing(app: App) -> int:
+    """Ses échecs de suite, du battement ou des événements : le plus près du disjoncteur."""
+    return max(app.failures, app.event_failures)
 
 
 @FORGE.fact(c.APPS)
 def _apps(s: ForgeState, cx) -> tuple[c.AppView, ...]:
     pending = set(s.installs.values())
-    return tuple(c.AppView(k, a.title, a.version, a.enabled, a.broken, a.failures, a.promoted, a.context, a.schedule,
+    return tuple(c.AppView(k, a.title, a.version, a.enabled, a.broken, failing(a), a.promoted, a.context, a.schedule,
                            project=a.project, held=a.held, pending=k in pending, refused=a.install_refused,
                            ticked_at=a.ticked_at, services=tuple(n for n, _ in a.services),
                            broken_services=tuple(sorted(a.broken_services.items())),
@@ -709,22 +748,30 @@ def timeout_of(info: AppInfo | None, method: str, p: ForgeParams) -> float:
     return declared or p.tick_timeout_s
 
 
+#: mise hors service parce que le dehors ne répondait plus, une app réessaie au plus à ce rythme
+PROBE_US = HOUR
+
+
 def due_runs(a: App, tz: Any) -> list[tuple[int, str]]:
     """Quand tournera chacun de ses services : (instant, service) — ``""`` pour le rythme principal (``tick``) ;
-    rien pour une app arrêtée ou cassée, ni pour un service que le disjoncteur a arrêté."""
-    if not a.enabled or a.broken:
+    rien pour une app arrêtée ou cassée, ni pour un service que le disjoncteur a arrêté — sauf si c'est le dehors qui
+    ne répondait plus : elle réessaie, à son rythme, une fois par ``PROBE_US`` au plus (ADR 0398)."""
+    if a.held or a.closed or not (a.enabled or a.broken):
         return []
     out: list[tuple[int, str]] = []
-    rule = schedule.read(a.schedule)
-    if rule.kind != "manual":
-        out.append((schedule.next_after(rule, a.ticked_at or a.since, tz), ""))
-    for name, every in a.services:
-        if name in a.broken_services:
-            continue
-        r = schedule.read(every)
-        if r.kind != "manual":
-            out.append((schedule.next_after(r, a.ran.get(name) or a.since, tz), name))
-    return [(t, n) for t, n in out if t is not None]
+
+    def add(name: str, every: str, last: int, stopped: bool) -> None:
+        rule = schedule.read(every)
+        if rule.kind == "manual" or (stopped and name not in a.away):
+            return
+        at = schedule.next_after(rule, last, tz)
+        if at is not None:
+            out.append((max(at, last + PROBE_US) if stopped else at, name))
+
+    add("", a.schedule, a.ticked_at or a.since, bool(a.broken))
+    for name, every in a.services if not a.broken else ():
+        add(name, every, a.ran.get(name) or a.since, name in a.broken_services)
+    return out
 
 
 def next_tick(a: App, tz: Any) -> int | None:
@@ -735,7 +782,7 @@ def next_tick(a: App, tz: Any) -> int | None:
 def signal_draft(app: str, summary: str, pertinence: float, emotion: str, kind: str = c.APP_SIGNAL, *,
                  intensity: float = 0.15, about: tuple[str, ...] = (), sensitivity: int = 0,
                  errand: bool = False) -> Any:
-    return c.SIGNALED.draft(source=f"forge:{app}", kind=kind, summary=Content.of(summary[:300], level=sensitivity),
+    return c.SIGNALED.draft(source=f"forge:{app}", kind=kind, summary=Content.of(summary[:400], level=sensitivity),
                             pertinence=pertinence, emotion=emotion, intensity=intensity if emotion else 0.0,
                             about=about, sensitivity=sensitivity, bundle=BUNDLE, app=app, errand=errand)
 
@@ -784,17 +831,24 @@ class Tick:
         if r.busy:
             return  # un autre appel tenait l'app : le passage reste dû, il se refera
         drafts: list[Any] = [TICKED.draft(app=name, ok=r.ok, error=r.error[:300], duration_ms=r.duration_ms,
-                                          service=service)]
+                                          service=service, outside=r.outside)]
+        if r.ok and (app.broken or service in app.broken_services):  # le dehors répond de nouveau (ADR 0398)
+            drafts.append(SWITCHED.draft(app=name, state="enabled", reason="rétablie", service=service))
         await ctx.emit(*drafts, *outcomes(name, app, [r], frame.now, p, concern=concerns(frame, app),
                                           service=service, tell=unattended(frame, app)))
 
 
 def outcomes(name: str, app: App, results: list[Any], now: int, p: ForgeParams, *, breaker: bool = True,
-             concern: tuple[tuple[str, ...], int] = ((), 0), service: str = "", tell: bool = False) -> list[Any]:
+             concern: tuple[tuple[str, ...], int] = ((), 0), service: str = "", tell: bool = False,
+             events: bool = False) -> list[Any]:
     """Ce qu'un ou plusieurs appels d'une app laissent : ses émissions, ses signaux — chacun dans sa file, qu'elle lira
     selon ce que l'app déclare (ADR 0105) —, le fait public qu'une app d'un projet a signalé (ADR 0280), et le
     disjoncteur si les échecs s'accumulent (``breaker=False`` : une action d'opérateur, qui n'est jamais comptée contre
-    l'app ; ``tell`` : sa panne est à dire à qui elle concerne, personne ne la réparera — ``unattended``)."""
+    l'app ; ``tell`` : sa panne est à dire à qui elle concerne, personne ne la réparera — ``unattended``).
+
+    Une panne du dehors (``CallResult.outside``) n'est pas un bug : l'app continue d'essayer, et ne se met hors service
+    que si cela dure (``ForgeParams.outage_us``, ADR 0398) ; ``events`` : des événements, qui ne se refont pas — le
+    dehors en panne n'y compte jamais."""
     drafts: list[Any] = [EMITTED.draft(app=name, type=t, data=data) for r in results for t, data in r.emits]
     about, level = concern
     queued = [c.QUEUED.draft(app=name, summary=Content.of(x.text, level=level), pertinence=x.pertinence,
@@ -815,15 +869,21 @@ def outcomes(name: str, app: App, results: list[Any], now: int, p: ForgeParams, 
         return signal_draft(name, phrase("forge.signal.unattended", said=said), 0.7, "frustrated", c.APP_BROKEN,
                             about=about, sensitivity=level)
 
-    if breaker and failed and service:  # un service : son disjoncteur à lui
-        if app.svc_failures.get(service, 0) + 1 >= p.breaker:
-            drafts.append(SWITCHED.draft(app=name, state="broken", reason=failed[-1].error, service=service))
-            drafts.append(broken(phrase("forge.signal.service_broken", app=app.title, service=service,
-                                        error=failed[-1].error[:150])))
+    if not breaker or not failed or app.broken or service in app.broken_services:  # déjà hors service : elle réessayait
         return drafts
-    if breaker and failed and app.failures + 1 >= p.breaker:
-        drafts.append(SWITCHED.draft(app=name, state="broken", reason=failed[-1].error))
-        drafts.append(broken(phrase("forge.signal.broken", app=app.title, error=failed[-1].error[:150])))
+    error, outside = failed[-1].error, all(r.outside for r in failed)
+    if outside:
+        since, times = app.away.get(service, (now, 0))
+        if events or times + 1 < p.breaker or now - since < p.outage_us:
+            return drafts
+        error = phrase("forge.signal.outage", hours=(now - since) // HOUR, error=error[:90])
+    elif (app.svc_failures.get(service, 0) if service else app.event_failures if events else app.failures) \
+            + 1 < p.breaker:
+        return drafts
+    drafts.append(SWITCHED.draft(app=name, state="broken", reason=error, service=service, outside=outside))
+    # un service a son disjoncteur à lui : les autres continuent
+    drafts.append(broken(phrase("forge.signal.service_broken", app=app.title, service=service, error=error[:200])
+                         if service else phrase("forge.signal.broken", app=app.title, error=error[:200])))
     return drafts
 
 
@@ -861,9 +921,11 @@ class Events:
             return
         ok = all(r.ok for r in results)
         error = next((r.error for r in results if not r.ok), "")
-        await ctx.emit(HANDLED.draft(app=name, upto=batch[len(results) - 1].seq, ok=ok, error=error[:300]),
+        outside = not ok and all(r.outside for r in results if not r.ok)
+        await ctx.emit(HANDLED.draft(app=name, upto=batch[len(results) - 1].seq, ok=ok, error=error[:300],
+                                     outside=outside),
                        *outcomes(name, app, results, frame.now, p, concern=concerns(frame, app),
-                                 tell=unattended(frame, app)))
+                                 tell=unattended(frame, app), events=True))
 
 
 @FORGE.process("forge.discover", wake_on=[], catch_up=CatchUp.ONCE, max_quantum_s=0, priority=90)

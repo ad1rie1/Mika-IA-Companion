@@ -654,5 +654,64 @@ def test_http_get_stops_at_the_call_deadline_not_per_read(monkeypatch):
             return _Answer([b"x"] * 1000)
 
     monkeypatch.setattr(httpx, "Client", Client)
-    with pytest.raises(RuntimeError, match="délai"):
+    with pytest.raises(TimeoutError, match="délai"):
         forge_http.real_http_get("https://lent.exemple.fr/", deadline=20.0)
+
+
+def test_going_back_goes_further_back_and_never_returns_to_what_was_left(tmp_path):
+    """Revenir deux fois redonnait la version qu'on venait de quitter (ADR 0398)."""
+    h = host(tmp_path, bwrap="")
+    for n in (1, 2, 3):
+        write(h, f"def view(api):\n    return {n}\n")
+    seen = []
+    for _ in range(2):
+        go(h.rollback("essai"))
+        seen.append(h.source("essai")[1].split("return ")[1].strip())
+    assert seen == ["2", "1"] and h.info("essai").version == 5
+    with pytest.raises(ForgeRefused, match="aucune version"):
+        go(h.rollback("essai"))
+    assert go(h.rollback("essai", 3)) == 6 and "return 3" in h.source("essai")[1]  # la version qu'on nomme
+    go(h.rollback("essai"))
+    assert "return 2" in h.source("essai")[1]  # et on repart de là
+    with pytest.raises(ForgeRefused, match="gardée"):
+        go(h.rollback("essai", 40))
+    h.shutdown()
+
+
+@needs_bwrap
+def test_writing_waits_for_the_call_in_progress(tmp_path):
+    """Une version écrite pendant un battement le tuait, et l'échec comptait contre l'app (ADR 0398)."""
+    h = host(tmp_path)
+    write(h, "import time\ndef tick(api):\n    api.log('parti')\n    time.sleep(1.5)\n    return 'fini'\n")
+    assert go(h.call("essai", "tick", timeout_s=20)).ok  # chaud : le délai qui suit est celui de l'appel
+
+    async def both():
+        running = asyncio.create_task(h.call("essai", "tick", timeout_s=20))
+        await asyncio.sleep(0.4)
+        waiting = asyncio.create_task(h.write("essai", MANIFEST, "def tick(api):\n    return 'neuf'\n"))
+        await asyncio.sleep(0.2)
+        behind = asyncio.create_task(h.call("essai", "tick", timeout_s=20))
+        return await running, await waiting, await behind
+
+    running, (version, _), behind = go(both())
+    assert running.ok and running.value == "fini" and version == 2
+    assert behind.busy or behind.value == "neuf"  # derrière l'écriture : à refaire, jamais un échec
+    assert go(h.call("essai", "tick", timeout_s=20)).value == "neuf"
+    h.shutdown()
+
+
+@needs_bwrap
+def test_the_cage_of_an_app_is_bounded_in_processes_and_in_memory_files(tmp_path):
+    h = host(tmp_path, limits=forge_adapter.Limits(processes=12, tmp_bytes=2 * 1024 * 1024))
+    write(h, "import time\nfrom concurrent.futures import ThreadPoolExecutor\n"
+             "def tick(api):\n    n, pool = 0, ThreadPoolExecutor(60)\n    try:\n        for _ in range(60):\n"
+             "            pool.submit(time.sleep, 1)\n            n += 1\n"
+             "    except RuntimeError:\n        pass\n    return n\n"
+             "def view(api):\n    try:\n        for i in range(8):\n            with open('/tmp/f%d' % i, 'wb') as f:\n"
+             "                f.write(b'x' * 1024 * 1024)\n    except OSError as exc:\n        return str(exc)\n"
+             "    return 'tout écrit'\n")
+    r = go(h.call("essai", "tick", timeout_s=20))
+    assert r.ok and 0 < r.value < 12
+    full = go(h.call("essai", "view", timeout_s=20))
+    assert full.ok and full.value != "tout écrit"
+    h.shutdown()

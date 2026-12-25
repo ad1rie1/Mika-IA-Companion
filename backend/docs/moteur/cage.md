@@ -8,7 +8,7 @@ bubblewrap.
 | Cage | `adapters/cage.py` (les lignes de commande, le réseau à part, `read_only`, `exec_lock`) |
 | Qui s'en sert | `adapters/workshop/` (et `adapters/bench/`, qui s'appuie sur lui), `adapters/forge/`, `adapters/mcp/stdio.py` |
 | Adresses | `adapters/addresses.py` |
-| Décisions | 0039, 0228, 0260, 0335 |
+| Décisions | 0039, 0228, 0260, 0335, 0398 |
 
 ## Les règles à ne pas casser
 
@@ -19,7 +19,8 @@ bubblewrap.
   lui-même (pousser, récupérer vers l'adresse réglée) passent par celui de l'hôte ; une app de la Forge n'en a
   jamais, l'hôte fait ses requêtes (`api.http`) ; un serveur MCP n'en a pas, ou un réseau à part si sa fiche le
   déclare (`McpServer.network`).
-- **Tout est borné** (mémoire, CPU, fichiers, sortie) ; un délai se tient en tuant le processus.
+- **Tout est borné** (mémoire, CPU, fichiers, sortie, processus : `few`) ; un délai se tient en tuant le processus. Le
+  `/tmp` d'une app est en mémoire, et borné lui aussi.
 - **Internet seulement, vérifié à chaque saut** (ADR 0228), pour ce que le modèle, une app ou un serveur MCP fait
   joindre : ni la machine ni le réseau local, même déguisés en
   IPv6. La règle d'`adapters/addresses.py` vaut aussi pour les flux et les serveurs que fait joindre `/api/moi`.

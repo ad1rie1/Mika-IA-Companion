@@ -16,7 +16,6 @@ l'état, les tours et les aides partagées, et ``calls.py`` pour demander un acc
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -292,8 +291,7 @@ def app_tool(name: str, tool: str) -> Any:
             await ctx.emit(*drafts)
         if not r.ok:
             return ToolResult(ok=False, content=phrase("forge.tools.call.failed", error=r.error[:500]))
-        return ToolResult(content=phrase("forge.tools.call.result",
-                                         value=json.dumps(r.value, ensure_ascii=False, default=str)[:3000]),
+        return ToolResult(content=phrase("forge.tools.call.result", value=calls.value_shown(r.value)),
                           floor=KEEP_FLOORS.get(keep, 0), unkept=keep == "rien")
 
     return handler
@@ -327,7 +325,7 @@ def app_pages(name: str) -> Any:
             return ToolResult(ok=False, content=blocks[0].text, proof=False)
         said = "".join(f"\n{n}" for n in notes)
         return ToolResult(content=phrase("forge.tools.pages.result", title=spec.label,
-                                         value=json.dumps(r.value, ensure_ascii=False, default=str)[:3000]) + said,
+                                         value=calls.value_shown(r.value)) + said,
                           proof=False, floor=KEEP_FLOORS.get(keep, 0), unkept=keep == "rien")
 
     return handler

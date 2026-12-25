@@ -64,7 +64,7 @@ import signal
 import subprocess
 import threading
 import time
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -82,6 +82,7 @@ from mika.adapters.forge.http import (
     body_of,
     checked_headers,
     has_header,
+    outage,
     real_http,
     shown_url,
     text_of,
@@ -136,7 +137,6 @@ MAX_LOGS = 500
 DB_TIMEOUT_S = 5.0
 #: les vues rendues gardées un instant (même app, version, fonction, paramètres, réglages)
 CACHE_MAX = 64
-_SYSTEM_DIRS = ("/usr", "/bin", "/sbin", "/lib", "/lib64")
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,6 +145,8 @@ class Limits:
     cpu_seconds: int = 600  # filet : la durée de vie d'un processus chaud (un service peut durer deux minutes)
     file_bytes: int = 10 * 1024 * 1024
     files: int = 64
+    processes: int = 64  # fils compris, comptés dans l'espace de la cage
+    tmp_bytes: int = 64 * 1024 * 1024  # son ``/tmp`` est en mémoire : sans borne, il prenait celle de la machine
     load_timeout_s: float = 5.0
 
 
@@ -203,6 +205,8 @@ class _Call:
     #: ses requêtes sur le réseau pendant cet appel (``HTTP_PER_CALL`` au plus), et celles qui ont échoué
     requests: int = 0
     failed: list[str] = field(default_factory=list)
+    #: sa dernière requête n'a pas eu de réponse, ou une panne d'en face (``http.outage``)
+    outside: bool = False
     #: il a écrit dans sa base : ses écrans ont pu changer (ADR 0322)
     wrote: bool = False
     #: la boucle du serveur, où le coffre décide (``ForgeHost._on_vault``) ; ``None`` : un appel fait hors d'elle
@@ -253,6 +257,10 @@ def image_kind(head: bytes) -> str:
     return ""
 
 
+#: le code d'une version, sur le disque
+SOURCES = ("manifest.yaml", "main.py")
+#: ce qu'une écriture attend au plus l'appel en cours (s) : au-delà du plus long délai qu'une app déclare (120 s)
+SETTLE_S = 130.0
 #: les problèmes d'une app vus hors de ses appels qu'on garde, au plus (ADR 0161)
 PROBLEMS_KEPT = 5
 #: les signaux qu'un appel peut émettre au plus (ils vont dans la file de l'app, ADR 0105)
@@ -274,6 +282,11 @@ def _said(exc: BaseException) -> str:
     return text.splitlines()[0][:300] if text else type(exc).__name__
 
 
+def _numbers(kept: Iterable[int]) -> str:
+    """Des numéros de version, du plus récent, les dix premiers."""
+    return ", ".join(str(n) for n in sorted(kept, reverse=True)[:10]) or "—"
+
+
 def fingerprint_of(manifest: str, code: str) -> str:
     """L'empreinte d'une version : son manifeste et son code, rien d'autre."""
     return hashlib.sha256(manifest.encode() + b"\x00" + code.encode()).hexdigest()[:16]
@@ -293,6 +306,7 @@ class ForgeHost:
         self.limits = limits
         self.bwrap = bwrap if bwrap is not None else which("bwrap")
         self.python = which("python3") or "/usr/bin/python3"
+        self.prlimit = which("prlimit")
         self._http_get = http_get
         #: un faux réseau entier (les essais) : (méthode, adresse, en-têtes, corps) → {status, headers, body, url}
         self._net = http
@@ -498,7 +512,9 @@ class ForgeHost:
         shutil.rmtree(self._stage_dir(app, fingerprint), ignore_errors=True)
         return version
 
-    async def write(self, app: str, manifest: str, code: str) -> tuple[int, list[str]]:
+    async def write(self, app: str, manifest: str, code: str, *, origin: int = 0) -> tuple[int, list[str]]:
+        """Installer cette version, après l'appel en cours s'il y en a un. ``origin`` : la version d'où vient ce code
+        (un retour en arrière)."""
         d = self._dir(app)
         self._check(manifest, code)
         if not (d / "main.py").exists():  # une app neuve : sa base naît avec elle
@@ -506,18 +522,7 @@ class ForgeHost:
                 await asyncio.get_running_loop().run_in_executor(None, self.bases.ensure, app)
             except (SqlRefused, SQLAlchemyError) as exc:
                 raise ForgeRefused(f"sa base ne se crée pas : {_said(exc)}") from None
-        version = self._version(app) + 1
-        if (d / "main.py").exists():
-            archive = d / "_versions" / str(version - 1)
-            archive.mkdir(parents=True, exist_ok=True)
-            for name in ("manifest.yaml", "main.py"):
-                if (d / name).exists():
-                    shutil.copy2(d / name, archive / name)
-        d.mkdir(parents=True, exist_ok=True)
-        (d / "manifest.yaml").write_text(manifest, encoding="utf-8")
-        (d / "main.py").write_text(code, encoding="utf-8")
-        (d / "version.json").write_text(json.dumps({"version": version}))
-        self._stop(app)  # la version suivante repart d'un processus neuf
+        version = await self._settled(app, functools.partial(self._replace, app, d, manifest, code, origin))
         self._forget(app)
         self._problems.pop(app, None)  # ce qui n'allait pas venait de la version d'avant
         # une borne dans son journal : ce qui précède vient d'une version d'avant (sonde du 2026-10-13 — une erreur
@@ -526,26 +531,82 @@ class ForgeHost:
         self._changed()
         return version, []
 
-    async def rollback(self, app: str) -> int:
+    async def rollback(self, app: str, version: int = 0) -> int:
+        """Remet le code d'avant celui en vigueur, comme une version de plus. Revenir encore remonte plus loin : la
+        version née d'un retour sait d'où vient son code (``from``), et on repart de là (ADR 0398)."""
         d = self._dir(app)
-        versions = sorted((int(p.name) for p in (d / "_versions").glob("*") if p.name.isdigit()), reverse=True)
-        if not versions:
-            raise ForgeRefused("aucune version précédente")
-        previous = d / "_versions" / str(versions[0])
-        manifest = (previous / "manifest.yaml").read_text(encoding="utf-8")
-        code = (previous / "main.py").read_text(encoding="utf-8")
-        version, _ = await self.write(app, manifest, code)
+        kept = {int(p.name): p for p in (d / "_versions").glob("*") if p.name.isdigit()}
+        if version and version not in kept:
+            raise ForgeRefused(f"cette version n'est pas gardée (celles qui le sont : {_numbers(kept)})")
+        current = self.source(app)
+        before = sorted((n for n in kept if n < self._origin(d, self._version(app))), reverse=True)
+        for number in (version,) if version else before:
+            source = self._archived(kept[number])
+            if source is not None and source != current:
+                new, _ = await self.write(app, *source, origin=self._origin(kept[number], number))
+                return new
+        raise ForgeRefused("aucune version précédente")
+
+    @staticmethod
+    def _archived(folder: Path) -> tuple[str, str] | None:
+        """Le manifeste et le code d'une version archivée (``None`` : incomplète)."""
+        try:
+            return tuple((folder / name).read_text(encoding="utf-8") for name in SOURCES)  # type: ignore[return-value]
+        except OSError:
+            return None
+
+    @staticmethod
+    def _origin(folder: Path, version: int) -> int:
+        """La version dont vient ce code : elle-même, ou celle où un retour l'a pris."""
+        try:
+            return int(json.loads((folder / "version.json").read_text()).get("from") or version)
+        except (OSError, ValueError, AttributeError):
+            return version
+
+    def _replace(self, app: str, d: Path, manifest: str, code: str, origin: int) -> int:
+        """Archiver la version en vigueur et poser la suivante ; son processus repartira du disque."""
+        version = self._version(app) + 1
+        if (d / "main.py").exists():
+            archive = d / "_versions" / str(version - 1)
+            archive.mkdir(parents=True, exist_ok=True)
+            for name in (*SOURCES, "version.json"):
+                if (d / name).exists():
+                    shutil.copy2(d / name, archive / name)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "manifest.yaml").write_text(manifest, encoding="utf-8")
+        (d / "main.py").write_text(code, encoding="utf-8")
+        (d / "version.json").write_text(json.dumps({"version": version, **({"from": origin} if origin else {})}))
+        self._stop(app)
         return version
+
+    async def _settled(self, app: str, change: Callable[[], Any]) -> Any:
+        """Changer une app une fois l'appel en cours fini (ADR 0398) : changée pendant, elle le tuait, et c'était un
+        échec de plus à son compte. Un appel est borné, l'attente aussi."""
+        def held() -> Any:
+            lock = self._lock(app)
+            if not lock.acquire(timeout=SETTLE_S):
+                raise ForgeRefused("l'app est occupée par un autre appel : réessaie plus tard")
+            try:
+                return change()
+            finally:
+                lock.release()
+
+        return await asyncio.get_running_loop().run_in_executor(None, held)
 
     async def erase(self, app: str) -> str:
         d = self._dir(app)
         if not d.exists():
             raise ForgeRefused("cette app n'existe pas")
-        self._stop(app)
         trash = self.root / "_corbeille"
         trash.mkdir(exist_ok=True)
-        target = trash / f"{app}-{self._version(app)}-{int(time.time())}"
-        shutil.move(str(d), str(target))
+
+        def bin_it() -> Path:
+            self._stop(app)
+            target = trash / f"{app}-{self._version(app)}-{int(time.time())}"
+            shutil.move(str(d), str(target))
+            return target
+
+        target = await self._settled(app, bin_it)
         self._forget(app)
         try:  # sa base : exportée à côté de son code, puis supprimée (recréée, l'app repartira de rien)
             await asyncio.get_running_loop().run_in_executor(None, self.bases.drop, app, target)
@@ -627,7 +688,7 @@ class ForgeHost:
         """Vide sa base (ses tables, ses vues, son stockage clé/valeur) ; rend combien de lignes il y avait."""
         self._dir(app)
         try:
-            n = await asyncio.get_running_loop().run_in_executor(None, self.bases.reset, app)
+            n = await self._settled(app, functools.partial(self.bases.reset, app))
         except (SqlRefused, SQLAlchemyError) as exc:
             raise ForgeRefused(_said(exc)) from None
         self._drop_cache(app)
@@ -720,20 +781,11 @@ class ForgeHost:
 
     def _command(self, app: str) -> list[str]:
         assert self.bwrap
-        # ``--disable-userns`` : aucun espace d'utilisateur imbriqué (ce qui tient la cage ne se refait pas dedans) ;
-        # il exige ``--unshare-user`` dit explicitement (``--unshare-all`` ne fait qu'essayer)
-        args = [self.bwrap, "--die-with-parent", "--new-session", "--unshare-all", "--unshare-user", "--disable-userns",
-                "--cap-drop", "ALL"]
-        for d in _SYSTEM_DIRS:
-            p = Path(d)
-            if p.is_symlink():
-                args += ["--symlink", os.readlink(p), d]
-            elif p.is_dir():
-                args += ["--ro-bind", d, d]
-        args += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
-                 "--ro-bind", str(self._dir(app).resolve()), "/app",
-                 "--ro-bind", str(WORKER.resolve()), "/runner/worker.py", "--chdir", "/tmp"]
-        return [*args, "--", self.python, "-I", "-S", "/runner/worker.py"]
+        args = [*cage.head(self.bwrap, ""), *cage.system("", files=(), tmp_bytes=self.limits.tmp_bytes),
+                "--ro-bind", str(self._dir(app).resolve()), "/app",
+                "--ro-bind", str(WORKER.resolve()), "/runner/worker.py", "--chdir", "/tmp", "--",
+                *cage.few(self.prlimit, self.limits.processes)]
+        return [*args, self.python, "-I", "-S", "/runner/worker.py"]
 
     def _start(self, app: str, info: AppInfo, call: _Call) -> _Worker | str:
         env = {"PATH": "/usr/bin:/bin", "HOME": "/tmp", "LANG": "C.UTF-8", "PYTHONIOENCODING": "utf-8",
@@ -842,7 +894,7 @@ class ForgeHost:
             return CallResult(ok, scrubbed(value, hide), masked(localized(error), hide)[:1000], killed,
                               int((time.monotonic() - started) * 1000), tuple(scrubbed(call.logs[-50:], hide)),
                               tuple(call.signals), tuple(call.emits), busy=busy, requests=call.requests,
-                              failed=tuple(scrubbed(call.failed[-20:], hide)))
+                              failed=tuple(scrubbed(call.failed[-20:], hide)), outside=not ok and call.outside)
 
         if not self.bwrap:
             return done(False, error="bubblewrap est absent : aucune app ne tourne sans isolation")
@@ -892,6 +944,9 @@ class ForgeHost:
         if not lock.acquire(timeout=max(0.0, timeout_s)):  # jamais une attente sans fin derrière un autre appel
             return done(False, error="l'app est occupée par un autre appel : réessaie plus tard", busy=True)
         try:
+            now = self.info(app)
+            if now is None or now.fingerprint != info.fingerprint:  # réécrite ou effacée pendant l'attente
+                return done(False, error="l'app vient de changer : réessaie", busy=True)
             return self._run_locked(app, info, method, args, timeout_s, max_result, call, done, user)
         finally:
             lock.release()
@@ -1226,6 +1281,7 @@ class ForgeHost:
                                 timeout_s=timeout_s, hop=sealed.hop if sealed is not None else None,
                                 https_only=sealed is not None)
         except Exception as exc:  # noqa: BLE001 — comptée, puis rendue à l'app telle quelle
+            call.outside = outage(exc)
             said = masked(f"{type(exc).__name__}: {str(exc)[:120]}", masks)
             self._failed(app, call, f"{method.upper()} {shown_url(url)} → {said}")
             if masks:  # ce qu'elle dit peut porter l'adresse ou un en-tête envoyés : masqué
@@ -1234,6 +1290,7 @@ class ForgeHost:
         raw = got.get("body", b"")
         raw = raw.encode() if isinstance(raw, str) else bytes(raw)
         status, shown = int(got.get("status", 200)), dict(got.get("headers") or {})
+        call.outside = outage(status)
         if masks:  # rien de ce qui revient ne porte une valeur partie (ADR 0329)
             raw, shown = masked_bytes(raw, masks), scrubbed(shown, masks)
             got["url"] = masked(str(got.get("url") or url), masks)

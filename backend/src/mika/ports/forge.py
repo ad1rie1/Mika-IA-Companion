@@ -384,6 +384,8 @@ class CallResult:
     #: rattrape tout « réussit » même quand rien n'a répondu (ADR 0161)
     requests: int = 0
     failed: tuple[str, ...] = ()
+    #: l'échec vient du dehors (rien ne répond, un 5xx, un 429), pas de l'app (ADR 0398)
+    outside: bool = False
 
 
 class ForgePort(Protocol):
@@ -407,7 +409,8 @@ class ForgePort(Protocol):
         Lève ``ForgeRefused`` sans rien changer si c'est refusé."""
         ...
 
-    async def rollback(self, app: str) -> int: ...
+    async def rollback(self, app: str, version: int = 0) -> int:
+        """Remettre le code d'avant (0), ou celui d'une version gardée, comme une version de plus : son numéro."""
 
     async def stage(self, app: str, manifest: str, code: str) -> str:
         """Relit une version **sans l'installer** (elle attend un accord) ; rend son empreinte. Lève

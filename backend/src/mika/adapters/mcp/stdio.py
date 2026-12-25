@@ -108,10 +108,7 @@ class Launcher:
             real = str(path.resolve())  # le vrai chemin : un lien ne mène pas ailleurs que ce qui a été déclaré
             args += ["--bind" if writable else "--ro-bind", real, real]
         args += ["--bind", str(home), str(home), "--chdir", str(home), "--"]
-        if box.prlimit and Path(box.prlimit).resolve().is_relative_to("/usr"):
-            n = self.limits.processes
-            args += [box.prlimit, f"--nproc={n}:{n}", "--"]
-        inner = [*args, exe, *spec.args]
+        inner = [*args, *cage.few(box.prlimit, self.limits.processes), exe, *spec.args]
         argv = cage.isolated(inner, pasta=str(box.pasta), ip=str(box.ip), sh=str(box.sh),
                              addresses=cage.host_addresses(str(box.ip))) if network else inner
         return argv, self.env(home, spec), home

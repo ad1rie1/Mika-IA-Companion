@@ -74,6 +74,7 @@ from mika.plugins.forge import (
     App,
     ForgeState,
     concerns,
+    failing,
     has_secrets,
     next_tick,
     outcomes,
@@ -252,7 +253,7 @@ def _about(name: str, app: App | None, info: AppInfo | None, port: Any, frame: F
             ("arrêtée par un opérateur", "oui" if app.held else "non"),
             ("en vigueur depuis", ctx.when(app.since) if app.since else "—"),
             ("dernier tour", _last_tick(name, ctx)),
-            ("échecs d'affilée", app.failures),
+            ("échecs d'affilée", failing(app)),
             ("événements en attente", len(app.inbox)),
             ("sa file de signaux", _queue_words(app, frame.now)),  # ADR 0105
             ("dernier signal", ctx.when(app.signaled_at) if app.signaled_at else "jamais"),
@@ -385,7 +386,7 @@ def _inspect(s: ForgeState, frame: Frame, ctx: InspectContext) -> list[Block]:
         version = app.version if app is not None else info.version if info is not None else 0
         rule = app.schedule if app is not None else info.schedule if info is not None else ""
         count, last = signals.get(name, (0, 0))
-        failures = f" ({plural(app.failures, 'échec', 'échecs')} d'affilée)" if app is not None and app.failures else ""
+        failures = f" ({plural(failing(app), 'échec', 'échecs')} d'affilée)" if app is not None and failing(app) else ""
         text, tone = _state(app, info, port)
         link = _app_ref(name)
         out.append(Row((link, _clip(title, 80), version, rule or "manual", Badge(text, tone),
@@ -764,8 +765,9 @@ async def _reload(s: ForgeState, frame: Frame, args: Any, ctx: ActionContext) ->
 
 
 @FORGE.action("revenir", title="Version précédente", args=NoArgs, emits=[WRITTEN], subject="app", order=30,
-              description="Remet la version archivée précédente (l'actuelle est archivée à son tour).",
-              confirm="Revenir à la version précédente de cette app ?")
+              description="Remet le code d'avant celui-ci, comme une nouvelle version. Revenir encore remonte plus "
+                          "loin.",
+              confirm="Remettre le code d'avant celui-ci ?")
 async def _rollback(s: ForgeState, frame: Frame, args: Any, ctx: ActionContext) -> Done:
     name = ctx.subject
     port = _port(ctx)
@@ -776,7 +778,7 @@ async def _rollback(s: ForgeState, frame: Frame, args: Any, ctx: ActionContext) 
     info = port.info(name)
     draft = written_draft(info, vouched=True) if info is not None else \
         WRITTEN.draft(app=name, version=version, title=name)
-    return Done(drafts=(draft,), message=f"Revenue à la version précédente (désormais version {version}).")
+    return Done(drafts=(draft,), message=f"Son code d'avant est remis (désormais version {version}).")
 
 
 @FORGE.action("vider", title="Vider sa base", args=NoArgs, emits=[SWITCHED], subject="app", order=40,

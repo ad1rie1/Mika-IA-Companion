@@ -99,6 +99,15 @@ def has_header(headers: Mapping[str, str], name: str) -> bool:
     return any(k.lower() == name for k in headers)
 
 
+def outage(got: int | BaseException) -> bool:
+    """Le dehors est-il en panne, plutôt que l'app en tort (ADR 0398) : rien ne répond (un nom qui ne se résout pas,
+    une connexion ou un délai), ou en face on dit sa propre panne (5xx) ou d'attendre (408, 429). Une adresse refusée,
+    un 401 ou un 404 sont à l'app."""
+    if isinstance(got, int):
+        return got >= 500 or got in (408, 429)
+    return isinstance(got, httpx.TransportError | OSError) or isinstance(got.__cause__, OSError)
+
+
 def real_http(method: str, url: str, *, headers: Mapping[str, str] | None = None, body: bytes | None = None,
               deadline: float | None = None, timeout_s: float | None = None,
               max_bytes: int = HTTP_MAX, hop: Callable[[str], None] | None = None,
@@ -123,7 +132,7 @@ def real_http(method: str, url: str, *, headers: Mapping[str, str] | None = None
     def left() -> float:
         remaining = end - time.monotonic()
         if remaining <= 0:
-            raise RuntimeError("délai dépassé")
+            raise TimeoutError("délai dépassé")
         return remaining
 
     sent = dict(headers or {})
