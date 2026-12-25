@@ -57,6 +57,8 @@ class SignalQueued(Payload):
     #: qui il concerne (la personne du projet où vit l'app), à son niveau
     about: tuple[str, ...] = ()
     sensitivity: int = 1
+    #: son lien, à part et entier (ADR 0398)
+    link: Content | None = None
 
 
 class AppRaised(Payload):
@@ -92,7 +94,7 @@ class AppAnswered(Payload):
 
 
 SIGNALED = event_type("forge.signaled", OWNER, AppSignaled, public=True, content=("summary",))
-QUEUED = event_type("forge.queued", OWNER, SignalQueued, content=("summary",), subjects=("about",))
+QUEUED = event_type("forge.queued", OWNER, SignalQueued, content=("summary", "link"), subjects=("about",))
 JUDGED = event_type("forge.judged", OWNER, SignalsJudged, content=("tell", "keep"), subjects=("about",))
 ANSWERED = event_type("forge.answered", OWNER, AppAnswered, content=("text",), subjects=("about",))
 RAISED = event_type("forge.raised", OWNER, AppRaised, public=True)

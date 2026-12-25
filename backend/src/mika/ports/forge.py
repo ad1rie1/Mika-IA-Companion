@@ -26,7 +26,7 @@ import functools
 import json
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, NamedTuple, Protocol
 
 from mika.kernel.forms import FormField
 from mika.kernel.translate import localized
@@ -357,6 +357,15 @@ class StagedVersion:
     domains: tuple[str, ...] = ()
 
 
+class Signaled(NamedTuple):
+    """Un signal d'une app (``api.signal``) : son texte, court ; son lien, à part et entier (ADR 0398)."""
+
+    text: str
+    pertinence: float = 0.3
+    emotion: str = ""
+    link: str = ""
+
+
 @dataclass(frozen=True, slots=True)
 class CallResult:
     ok: bool
@@ -365,8 +374,8 @@ class CallResult:
     killed: bool = False  # tuée à son délai, ou morte (mémoire, CPU)
     duration_ms: int = 0
     logs: tuple[str, ...] = ()
-    #: ce que l'app a voulu signaler : (résumé, pertinence, émotion)
-    signals: tuple[tuple[str, float, str], ...] = ()
+    #: ce que l'app a voulu signaler
+    signals: tuple[Signaled, ...] = ()
     #: ce qu'elle a émis : (type, données JSON)
     emits: tuple[tuple[str, str], ...] = field(default_factory=tuple)
     #: pas appelée : un autre appel tenait l'app — ce n'est pas un échec de l'app, il se refait

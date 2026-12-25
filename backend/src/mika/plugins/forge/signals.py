@@ -124,7 +124,7 @@ async def _signal_texts(s: ForgeState, frame: Frame, ports: Mapping[str, Any]) -
     """Les textes du lot, de ce qu'elle a dit et noté de cette app, et des consignes de son projet."""
     store = ports.get("store")
     name, app, batch = _batch(s, frame)
-    refs = [q.summary_ref for q in batch if q.summary_ref]
+    refs = [ref for q in batch for ref in (q.summary_ref, q.link_ref) if ref]
     last = s.news.get(name) if name else None
     if last is not None and last.summary_ref:
         refs.append(last.summary_ref)
@@ -148,6 +148,7 @@ def _signals_section(s: ForgeState, frame: Frame, enrich: Mapping[str, Any]) -> 
     texts = (enrich.get("signals") or {}).get("texts") or {}
     lines = [phrase("forge.triage.line", n=i, ago=ago_words(frame.now - q.at),
                     pertinence=figure(q.pertinence), text=texts.get(q.summary_ref, "…"))
+             + (phrase("forge.triage.link", link=texts[q.link_ref]) if texts.get(q.link_ref) else "")
              for i, q in enumerate(batch, start=1)]
     rest = len(app.queue) - len(batch)
     if rest > 0:

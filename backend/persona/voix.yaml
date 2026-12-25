@@ -7394,6 +7394,8 @@ forge:
     # un signal du lot. {n} : son numéro ; {ago} : timespan.ago ; {pertinence} : « 0,7 » ;
     # {text} : ce que l'app a signalé
     line: "{n}. (il y a {ago}, pertinence {pertinence}) {text}"
+    # le lien d'un signal, à la suite de sa ligne (ADR 0398). {link} : l'adresse entière
+    link: " — son lien : {link}"
     # {count} : combien attendent encore après ce lot
     rest: "({count} autre(s) attendent dans la file : tu les liras à une prochaine lecture.)"
     # {count} : combien sont partis sans être lus, faute de place
@@ -7416,7 +7418,7 @@ forge:
       tes mots, que tu lui diras ensuite toi-même), ce que tu notes dans le carnet de l'app (keep), ou rien (les deux
       vides). Le lot quitte la file.
     label: Trier ce que ses apps lui signalent
-    tell: "ce que tu diras à la personne qu'il concerne, avec tes mots (vide : rien à dire)"
+    tell: "ce que tu diras à la personne qu'il concerne, avec tes mots — recopies-y le lien d'un signal s'il peut lui servir, tu ne le reverras pas (vide : rien à dire)"
     keep: "ce que tu notes dans le carnet de l'app, que tu reliras à la prochaine lecture de sa file (vide : rien)"
     urgent: >-
       vrai seulement si ce que tu diras ne peut pas attendre une réponse : quelque chose qui touche la personne de
@@ -7583,8 +7585,8 @@ forge:
       - garder : api.kv_set et api.kv_get (16 Ko par valeur), ou ta base (forge_help base).
       - context(api), avec context: true dans le manifeste : une ligne que tu retrouves en conversation (« TES APPS »),
         500 caractères au plus.
-      - api.signal(résumé, pertinence, émotion) : te prévenir. Chaque signal va dans la file de l'app (20 par appel au
-        plus) ; tu la lis ensuite, par lots, sous un quota par jour, et tu décides de chaque lot : le dire toi-même à la
+      - api.signal(résumé, pertinence, url=adresse) : te prévenir, en 300 caractères ; son lien à part, gardé entier.
+        Chaque signal va dans la file de l'app (20 par appel au plus) ; tu la lis ensuite, par lots, sous un quota par jour, et tu décides de chaque lot : le dire toi-même à la
         personne que son projet concerne (tu lui écris comme d'habitude : pas besoin d'un mail ni d'une
         notification), le garder en tête, ou rien. Le manifeste règle la file : signals: {queue, per_call, quota,
         instructions} (forge_help manifeste). Réserve-le à ce qui compte : un seuil franchi, une nouveauté.

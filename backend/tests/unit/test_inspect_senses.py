@@ -61,7 +61,7 @@ from mika.plugins.email.inspect import mail_key
 from mika.plugins.forge import WRITTEN, App
 from mika.plugins.forge.inspect import _facts, _queue_words
 from mika.ports.feeds import Entry
-from mika.ports.forge import CallResult
+from mika.ports.forge import CallResult, Signaled
 from mika.ports.llm import LLMResponse
 from mika.ports.mail import Mail
 from mika.runtime.inspection import Inspection
@@ -750,7 +750,7 @@ def test_the_forge_views_show_each_app_its_code_logs_and_life_without_running_it
 def test_the_fiche_of_an_app_says_its_numbers_in_french_and_agreed():
     """La fiche d'une app : la pertinence d'un signal (de 0 à 1) se dit en pourcentage, comme les autres pertinences
     de la console, et les comptes de sa file s'accordent (« 1 lecture », « 2 partis sans être lus »), sans « (s) »."""
-    call = CallResult(ok=True, signals=(("le café est en promo", 0.8, "happy"), ("rien de neuf", 0.05, "")))
+    call = CallResult(ok=True, signals=(Signaled("le café est en promo", 0.8, "happy"), Signaled("rien de neuf", 0.05)))
     assert dict(_facts(call, sent=True).pairs)["signaux (dans sa file)"] == \
         "le café est en promo (80\u202f%); rien de neuf (5\u202f%)"  # et non « (0.8) »
     now = 3 * DAY

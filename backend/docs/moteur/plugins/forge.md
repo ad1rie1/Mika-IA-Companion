@@ -9,7 +9,7 @@ Les petites apps qu'elle écrit, essaie et fait tourner, chacune dans un projet,
 | Adaptateur | `adapters/forge/` (l'hôte, sous bubblewrap ; une base par app : `bases.py` ; le coffre dans ses requêtes : `vault.py`) |
 | Domaine | `app/domains/forge/` (le coffre vu de ses apps : `vault.py`) |
 | Exemples | `examples/forge/veille_hn/`, `examples/forge/vitrine/` (ses écrans) |
-| Décisions | 0005, 0023, 0039, 0101, 0104, 0105, 0128, 0133, 0161, 0322, 0329, 0344, 0384, 0396 |
+| Décisions | 0005, 0023, 0039, 0101, 0104, 0105, 0128, 0133, 0161, 0322, 0329, 0344, 0384, 0396, 0398 |
 
 ## Les règles à ne pas casser
 
@@ -46,6 +46,8 @@ Les petites apps qu'elle écrit, essaie et fait tourner, chacune dans un projet,
   dira à quelqu'un (`tell`), ce qu'elle note dans le carnet de l'app (`keep`, cité à la lecture suivante), ou rien.
 - **C'est un travail** : rien n'en devient une pensée, sauf ce qu'elle dit l'avoir touchée, et nettement. L'émotion
   qu'une app déclare à `api.signal` reste au journal et ne compte pas.
+- **Le lien d'un signal est à part** (`api.signal(…, url=…)`, `adapters/forge/signals.py`, ADR 0398) : entier, ou
+  retiré avec un mot dans le journal de l'app. Le texte seul est borné.
 
 ## Ses outils et leurs accès (ADR 0133)
 

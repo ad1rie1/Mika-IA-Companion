@@ -187,7 +187,7 @@ def passage(api):
         api.emit("pepite", {"titre": meilleure["titre"], "score": meilleure["score"], "url": meilleure["url"],
                             "sujet": meilleure["sujet"]})
         if reglage(api, "prevenir", False):
-            api.signal(f"Un truc à voir sur HN : {meilleure['titre'][:120]}", pertinence=0.6, emotion="curious")
+            api.signal(f"Un truc à voir sur HN : {meilleure['titre'][:120]}", pertinence=0.6, url=meilleure["url"])
     return nouvelles, doublons
 
 

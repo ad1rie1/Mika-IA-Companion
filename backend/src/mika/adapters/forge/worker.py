@@ -88,8 +88,9 @@ class Api:
     def emit(self, type, data=None):
         host("emit", type=str(type), data=data)
 
-    def signal(self, summary, pertinence=0.3, emotion=""):
-        host("signal", summary=str(summary), pertinence=float(pertinence), emotion=str(emotion))
+    def signal(self, summary, pertinence=0.3, emotion="", url=""):
+        """Un mot dans sa file, que Mika lira : 300 caractères au plus ; ``url`` : son lien, gardé entier, à part."""
+        host("signal", summary=str(summary), pertinence=float(pertinence), emotion=str(emotion), url=str(url or ""))
 
     def http_get(self, url, headers=None, auth=None):
         """Le texte d'une page ou d'une API ; une erreur HTTP lève une exception."""

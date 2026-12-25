@@ -444,3 +444,4 @@ numéro dans le « Révisée par » des décisions qu'elle change. En cas de dé
 - 0135 — Les correctifs de l'audit du 26 octobre (d'équerre, hors CI)
 - 0266 — Les correctifs de texte de l'audit des contextes du 20 novembre
 - 0314 — Un nom privé ne se lit pas d'un autre module
+- 0398 — Les correctifs de l'audit de la Forge du 25 décembre

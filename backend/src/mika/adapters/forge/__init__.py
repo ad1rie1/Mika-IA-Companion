@@ -87,6 +87,7 @@ from mika.adapters.forge.http import (
     text_of,
 )
 from mika.adapters.forge.manifest import HANDLERS, coherence, lint, read_manifest, signatures
+from mika.adapters.forge.signals import read_signal
 from mika.adapters.forge.vault import (
     basic,
     credentials_ref,
@@ -109,6 +110,7 @@ from mika.ports.forge import (
     AppTool,
     CallResult,
     ForgeRefused,
+    Signaled,
     SignalRules,
     StagedVersion,
     config_form,
@@ -192,7 +194,7 @@ class _Worker:
 @dataclass(slots=True)
 class _Call:
     logs: list[str] = field(default_factory=list)
-    signals: list[tuple[str, float, str]] = field(default_factory=list)
+    signals: list[Signaled] = field(default_factory=list)
     emits: list[tuple[str, str]] = field(default_factory=list)
     #: l'échéance de l'appel (``time.monotonic``) : un service ne la dépasse pas
     deadline: float = 0.0
@@ -1003,8 +1005,13 @@ class ForgeHost:
         if name == "signal":  # dans la file de l'app (ADR 0105) : bornée par ce qu'elle déclare, pas ici
             if len(call.signals) >= SIGNALS_PER_CALL:
                 raise ValueError(f"trop de signaux pour un appel ({SIGNALS_PER_CALL})")
-            call.signals.append((str(p.get("summary") or "")[:300], max(0.0, min(1.0, float(p.get("pertinence") or 0))),
-                                 str(p.get("emotion") or "")[:20]))
+            text, link, lost = read_signal(str(p.get("summary") or ""), str(p.get("url") or ""))
+            if lost:  # l'app ne perd rien sans le savoir (ADR 0398)
+                line = f"api.signal{COLON}{lost}"
+                call.logs.append(line)
+                self._log(app, line)
+            call.signals.append(Signaled(text, max(0.0, min(1.0, float(p.get("pertinence") or 0))),
+                                         str(p.get("emotion") or "")[:20], link))
             return True
         if name == "http_get":  # la forme simple : le texte, une erreur HTTP lève une exception
             url = str(p.get("url") or "")

@@ -163,7 +163,7 @@ def context(api):
     first = go(h.call("essai", "tick"))
     second = go(h.call("essai", "tick"))
     assert first.ok and second.ok and second.value["n"] == 2 and second.value["seuil"] == 3
-    assert second.signals == (("le café a baissé", 0.6, "happy"),) and second.emits == (("prix", '{"n": 2}'),)
+    assert second.signals == (("le café a baissé", 0.6, "happy", ""),) and second.emits == (("prix", '{"n": 2}'),)
     assert "tour 2" in second.logs and h.logs("essai")[-1] == "tour 2"
     assert fetched == ["https://api.exemple.fr/prix"] * 2
     write(h, 'def tick(api):\n    return api.http_get("http://169.254.169.254/latest")\n')

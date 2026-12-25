@@ -84,6 +84,7 @@ from mika.kernel.events import Content, Origin
 from mika.plugins.forge import WRITTEN, outcomes, signal_draft
 from mika.plugins.forge import params as forge_params
 from mika.plugins.wakeup import DONE as WAKE_DONE
+from mika.ports.forge import Signaled
 from mika.runtime.operations import perform
 from mika.vocab.access import OWNER
 from mika.vocab.episodes import Kind, project_target
@@ -726,7 +727,7 @@ def test_a_signal_an_app_queues_wakes_the_objective_that_listens_without_waiting
                                                     signals=(20, 5, 60))],
                                      emitter="forge", correlation="genese", origin=Origin.GENESIS)
         frame = kernel.mind.frame()
-        call = SimpleNamespace(ok=True, error="", emits=(), signals=(("le site répond 503", 0.9, ""),) * 3)
+        call = SimpleNamespace(ok=True, error="", emits=(), signals=(Signaled("le site répond 503", 0.9),) * 3)
         for name in ("libre", "veille", "veille"):
             app = frame.state("forge").apps[name]
             drafts = outcomes(name, app, [call], frame.now, forge_params(frame.env.params_of("forge", frame.root)))

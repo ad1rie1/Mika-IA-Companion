@@ -43,8 +43,8 @@ The code (main.py, standard library only; the network goes through api):
 - api.kv_get(key, default) / api.kv_set / api.kv_delete / api.kv_keys(prefix): simple storage, in your database
   (16 KB per value, 1,000 keys);
 - api.config(key, default): a setting (the operator’s, otherwise the manifest’s default);
-- api.log(…) or print(…): your log; api.signal(summary, relevance): putting it in your queue, which you will read
-  (into its queue, which you will read); api.emit(type, data);
+- api.log(…) or print(…): your log; api.signal(summary, relevance, url=address): putting it in its queue, which
+  you will read (300 characters at most; the link apart, kept whole); api.emit(type, data);
 - api.http_get(url): the text of a page; api.http(url, method, headers, json, form, body…): any request,
   with its status and its headers (see forge_help reseau);
 - api.password(key), api.totp(key), api.credentials(key), api.login(key): a password from the vault, without ever

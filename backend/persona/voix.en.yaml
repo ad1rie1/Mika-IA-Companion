@@ -5352,6 +5352,7 @@ forge:
     instructions: "What your app asks you to do with them: {instructions}"
     title: WHAT YOUR APP HAS PUT IN ITS QUEUE
     line: "{n}. ({ago} ago, relevance {pertinence}) {text}"
+    link: " — its link: {link}"
     rest: >-
       ({count} {count#other is|others are} waiting in the queue: you will read {count#it|them} at a later reading.)
     dropped: "({count} {count#signal was|signals were} dropped without being read: the queue was full.)"
@@ -5371,7 +5372,7 @@ forge:
       (tell: your words, which you will then tell them yourself), what you note in the app’s notebook (keep), or
       nothing (both empty). The batch leaves the queue.
     label: Sort what her apps signal to her
-    tell: "what you will say to the person it concerns, in your own words (empty: nothing to say)"
+    tell: "what you will say to the person it concerns, in your own words — copy a signal’s link into it if it can help them, you will not see it again (empty: nothing to say)"
     keep: "what you note in the app’s notebook, to be read again next time you read its queue (empty: nothing)"
     urgent: >-
       true only if what you will say can’t wait for a reply: something that touches the person closely, now (a danger,
@@ -5513,8 +5514,8 @@ forge:
       - keeping: api.kv_set and api.kv_get (16 KB per value), or your database (forge_help base).
       - context(api), with context: true in the manifest: a line you find again in conversation (“YOUR APPS”),
         500 characters at most.
-      - api.signal(summary, relevance, emotion): letting you know. Each signal goes into the app’s queue (20 per call at
-        most); you then read it, in batches, under a daily quota, and you decide about each batch: tell it yourself to the
+      - api.signal(summary, relevance, url=address): letting you know, in 300 characters; its link apart, kept whole.
+        Each signal goes into the app’s queue (20 per call at most); you then read it, in batches, under a daily quota, and you decide about each batch: tell it yourself to the
         person its project concerns (you write to them as usual: no need for an email or a
         notification), keep it in mind, or nothing. The manifest sets up the queue: signals: {queue, per_call, quota,
         instructions} (forge_help manifeste). Reserve it for what matters: a threshold crossed, something new.

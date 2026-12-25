@@ -33,9 +33,9 @@ from pydantic import BaseModel, Field
 from mika.contracts import identity as identity_c
 from mika.contracts import projects as projects_c
 from mika.kernel.faculty import ToolResult
-from mika.kernel.figures import size_text
+from mika.kernel.figures import figure, size_text
 from mika.kernel.frame import Frame
-from mika.kernel.language import COLON
+from mika.kernel.language import COLON, SEMICOLON, quoted
 from mika.kernel.translate import localized
 from mika.plugins.forge import (
     BUNDLE,
@@ -508,7 +508,9 @@ def _tested(r: Any, verdict: str = "", *, invalid: bool = False, fate: str = "",
         if len(r.logs) > TEST_LOGS_SHOWN else phrase("forge.tools.test.logs")
     failed = tuple(getattr(r, "failed", ()) or ())
     requests = int(getattr(r, "requests", 0) or 0)
-    extra = ("\n" + phrase("forge.tools.test.signals", signals=list(r.signals)) if r.signals else "") + \
+    said = SEMICOLON.join(f"{quoted(x.text)} ({figure(x.pertinence)})" + (f" — {x.link}" if x.link else "")
+                          for x in r.signals)
+    extra = ("\n" + phrase("forge.tools.test.signals", signals=said) if said else "") + \
         (f"\n{fate}" if fate else "") + \
         ("\n" + phrase("forge.tools.test.http_failed", count=len(failed), total=max(requests, len(failed)),
                        lines="\n".join(failed[:5])) if failed else "") + \

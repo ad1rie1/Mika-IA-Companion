@@ -53,7 +53,7 @@ class Api:
     def emit(self, type, data=None):
         self.emitted.append((type, data))
 
-    def signal(self, summary, pertinence=0.3, emotion=""):
+    def signal(self, summary, pertinence=0.3, emotion="", url=""):
         self.signals.append(summary)
 
     def http_get(self, url):

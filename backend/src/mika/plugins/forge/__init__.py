@@ -185,6 +185,7 @@ class Queued:
     summary_ref: str
     pertinence: float
     level: int = 0
+    link_ref: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -585,7 +586,8 @@ def _queued(s: ForgeState, e, cx) -> ForgeState:
     app = s.apps.get(d.app)
     if app is None:
         return s
-    queue = (*app.queue, Queued(e.seq, e.at, d.summary.ref or "", float(d.pertinence), int(d.sensitivity)))
+    queue = (*app.queue, Queued(e.seq, e.at, d.summary.ref or "", float(d.pertinence), int(d.sensitivity),
+                                (d.link.ref or "") if d.link is not None else ""))
     size = rules_of(app).queue
     dropped = max(0, len(queue) - size)
     return replace(s, apps=s.apps.set(d.app, replace(app, queue=queue[dropped:], dropped=app.dropped + dropped,
@@ -795,9 +797,10 @@ def outcomes(name: str, app: App, results: list[Any], now: int, p: ForgeParams, 
     l'app ; ``tell`` : sa panne est à dire à qui elle concerne, personne ne la réparera — ``unattended``)."""
     drafts: list[Any] = [EMITTED.draft(app=name, type=t, data=data) for r in results for t, data in r.emits]
     about, level = concern
-    queued = [c.QUEUED.draft(app=name, summary=Content.of(said[:300], level=level), pertinence=pertinence,
-                             emotion=emotion, about=about, sensitivity=level)
-              for said, pertinence, emotion in (sig for r in results for sig in r.signals)]
+    queued = [c.QUEUED.draft(app=name, summary=Content.of(x.text, level=level), pertinence=x.pertinence,
+                             emotion=x.emotion, about=about, sensitivity=level,
+                             link=Content.of(x.link, level=level) if x.link else None)
+              for r in results for x in r.signals]
     drafts += queued
     if queued and app.project:
         # une app d'un projet a signalé : le fait public, sans le texte (ADR 0280) — ce qu'attend l'objectif de son

@@ -896,7 +896,8 @@ def _facts(r: CallResult, *, sent: bool = False) -> Fields:
                                      ("durée", f"{r.duration_ms} ms"), ("tuée", "oui" if r.killed else "non")]
     if r.signals:
         pairs.append(("signaux (dans sa file)" if sent else "signaux (non journalisés)",
-                      "; ".join(f"{t} ({pct_fr(p)})" for t, p, _ in r.signals)))
+                      "; ".join(f"{x.text} ({pct_fr(x.pertinence)})" + (f" — {x.link}" if x.link else "")
+                                for x in r.signals)))
     if r.emits:
         pairs.append(("émissions (journalisées)" if sent else "émissions (non journalisées)",
                       "; ".join(t for t, _ in r.emits)))
