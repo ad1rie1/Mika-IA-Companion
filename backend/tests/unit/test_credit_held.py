@@ -10,14 +10,17 @@ from types import SimpleNamespace
 from typing import Any
 
 import anthropic
+import httpx
 import pytest
 
 from mika.adapters.llm.claude import ClaudeBackend
+from mika.adapters.llm.claude_code import ClaudeCodeBackend, ClaudeCodeError, ClaudeCodeSignedOut, _Run
+from mika.adapters.llm.codex import _failure
 from mika.adapters.llm.config import LiveGateway
-from mika.adapters.llm.gateway import CREDIT_RECHECK_US, CreditHeld, Gateway
+from mika.adapters.llm.gateway import ACCOUNT_RECHECK_US, CreditHeld, Gateway, SignedOutHeld
 from mika.kernel.clock import MINUTE, ManualClock
 from mika.kernel.episode import Outcome
-from mika.ports.llm import Held, LLMRequest, LLMResponse, Message, OutOfCredit
+from mika.ports.llm import Held, LLMRequest, LLMResponse, Message, OutOfCredit, SignedOut
 from mika.runtime import health
 from mika.runtime.pipeline import _failed
 from tests.contract.test_llm_backends import FakeAnthropic, bad_request, claude_reply, text
@@ -100,13 +103,13 @@ async def test_the_gateway_holds_the_background_of_a_provider_without_credit_the
         await gateway.call(ask("reply", 0))
     assert len(fake.create.calls) == 2
     # la retenue finie, l'appel de fond suivant resonde : refusé, il la réarme
-    clock.advance(CREDIT_RECHECK_US)
+    clock.advance(ACCOUNT_RECHECK_US)
     assert gateway.held("match", 2) == "" and gateway.out_of_credit() == [("api", 0)]
     with pytest.raises(CreditHeld):
         await gateway.call(ask(n=50))
     assert len(fake.create.calls) == 3 and gateway.held("match", 2) == "crédit épuisé"
     # le crédit rechargé : le premier appel qui passe lève tout
-    clock.advance(CREDIT_RECHECK_US)
+    clock.advance(ACCOUNT_RECHECK_US)
     assert (await gateway.call(ask(n=51))).text == "revenue"
     assert gateway.out_of_credit() == [] and gateway.holding() == [] and gateway.held("match", 2) == ""
     outcomes = [t.outcome for t in gateway.traces]
@@ -181,3 +184,71 @@ async def test_a_refusal_made_in_advance_is_not_a_failure_of_its_provider():
     assert live.failing_backends(clock.now(), health.FAILING_WINDOW_US) == []
     check = llm_check(live, clock)
     assert check.state == health.DEGRADED and check.summary.startswith("appels de fond retenus : « cc »")
+
+
+# ── un compte déconnecté retient le fond de même (ADR 0397) ──
+
+#: ce que la CLI a répondu le 2026-12-06, à chaque exécution d'un projet, mis en pause au bout de trois
+EXPIRED = "Failed to authenticate: OAuth session expired and could not be refreshed"
+
+
+@pytest.mark.parametrize(("said", "signed_out"), [
+    (EXPIRED, True), ("Not logged in · Please run /login", True), ("Invalid API key · Please run /login", True),
+    ("API Error: 529 Overloaded", False), ("error_during_execution", False)])
+def test_claude_code_tells_a_lost_session_from_a_failure(said: str, signed_out: bool, monkeypatch):
+    cli = ClaudeCodeBackend("sonnet", relay=None, relay_base=lambda: "")
+    monkeypatch.setattr(cli, "_schedule_stop", lambda call_id: None)
+    with pytest.raises(ClaudeCodeError) as got:
+        cli._ended("reply-0#0", _Run(session=None), "result", {"is_error": True, "result": said})
+    assert isinstance(got.value, SignedOut) is signed_out
+    assert said in str(got.value)  # la cause d'origine se lit toujours
+
+
+def test_codex_tells_a_lost_session():
+    assert isinstance(_failure({"codexErrorInfo": "unauthorized"}), SignedOut)
+    assert not isinstance(_failure({"codexErrorInfo": "serverOverloaded"}), SignedOut)
+
+
+async def test_the_api_refusing_its_key_is_a_signed_out_account():
+    refused = anthropic.AuthenticationError("invalid x-api-key", body=None, response=httpx.Response(
+        401, request=httpx.Request("POST", "https://api.anthropic.com")))
+    with pytest.raises(SignedOut):
+        await ClaudeBackend("k", "claude-sonnet-4-6", client=FakeAnthropic(refused), name="api").complete(ask())
+
+
+async def test_a_lost_session_holds_the_background_and_health_says_how_to_come_back():
+    """Le cas du 2026-12-06 : trois essais d'une seconde mettaient un projet en pause jusqu'à ce qu'on le reprenne. Le
+    refus se rend en retenue : l'épisode est devancé, le projet ne le compte pas, et le fond repart seul."""
+    clock = ManualClock(0)
+    cc = Scripted("cc", ClaudeCodeSignedOut(EXPIRED), ClaudeCodeSignedOut(EXPIRED), LLMResponse("revenue"))
+    live = served(clock, {"cc": cc}, {"reply": "cc", "match": "cc", "extract": "cc"})
+    with pytest.raises(SignedOutHeld) as first:
+        await live.call(ask())
+    assert _failed(first.value) is Outcome.PREEMPTED
+    assert live.held("match", 2) == "compte déconnecté" and live.held("reply", 0) == ""
+    assert live.signed_out() == [("cc", 0)] and live.out_of_credit() == []
+    clock.advance(10 * MINUTE)
+    with pytest.raises(SignedOutHeld):
+        await live.call(ask(n=1))
+    assert len(cc.outcomes) == 2  # rien n'est parti
+    check = llm_check(live, clock)
+    assert check.state == health.DEGRADED
+    assert check.summary.startswith("« cc » n'est plus connecté depuis 10 min (session expirée, ou clé refusée)")
+    assert "mika claude-code login" in check.summary
+    with pytest.raises(ClaudeCodeSignedOut):  # la conversation essaie toujours, et son échec se voit
+        await live.call(ask("extract", 0))
+    clock.advance(ACCOUNT_RECHECK_US)
+    assert (await live.call(ask(n=2))).text == "revenue"
+    assert live.signed_out() == [] and live.held("match", 2) == "" and llm_check(live, clock).state == health.OK
+
+
+async def test_a_new_reason_starts_its_own_clock():
+    clock = ManualClock(0)
+    api = Scripted("api", OutOfCredit("vide"), ClaudeCodeSignedOut(EXPIRED))
+    gateway = Gateway({"api": api}, {"reply": "api", "match": "api"}, clock=clock)
+    with pytest.raises(CreditHeld):
+        await gateway.call(ask())
+    clock.advance(ACCOUNT_RECHECK_US)
+    with pytest.raises(SignedOutHeld):
+        await gateway.call(ask(n=1))
+    assert gateway.out_of_credit() == [] and gateway.signed_out() == [("api", ACCOUNT_RECHECK_US)]

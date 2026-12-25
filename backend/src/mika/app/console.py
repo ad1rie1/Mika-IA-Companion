@@ -226,7 +226,7 @@ VETO_LABELS: dict[str, str] = _named("vetoes", {
     "composing": "La personne est en train de lui écrire",
     "not_reachable": "La personne n'est pas là, à une heure où elle n'écrit pas d'habitude",
     # ADR 0127, 0325
-    "held": "Son fournisseur retient les appels de fond (quota de l'abonnement entamé, ou crédit épuisé)",
+    "held": "Son fournisseur retient les appels de fond (quota entamé, crédit épuisé, ou compte déconnecté)",
     # ADR 0306
     "busy": "On l'attend, mais ce dont elle a besoin est pris : elle s'y met dès que c'est libre",
     "retry": "On l'attend ; son essai vient d'échouer : elle réessaie dans une minute",

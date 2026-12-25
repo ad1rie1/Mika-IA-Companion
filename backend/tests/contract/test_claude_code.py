@@ -38,7 +38,13 @@ from starlette.applications import Starlette
 from starlette.routing import Mount
 
 from mika.adapters.llm import claude_code
-from mika.adapters.llm.claude_code import ClaudeCodeBackend, ClaudeCodeError, QuotaHeld, opens_socket
+from mika.adapters.llm.claude_code import (
+    ClaudeCodeBackend,
+    ClaudeCodeError,
+    ClaudeCodeSignedOut,
+    QuotaHeld,
+    opens_socket,
+)
 from mika.adapters.llm.gateway import Gateway
 from mika.adapters.mcp.protocol import Tool
 from mika.adapters.mcp.relay import PREFIX, Relay
@@ -321,13 +327,13 @@ async def test_a_cli_that_is_not_logged_in_fails_and_the_gateway_propagates_the_
     async with serving(relay) as base:
         be = backend(relay, base, cli, tmp_path)
         req = LLMRequest(role="reply", call_id="ep-4#0", system_stable=scenario(fail="Not logged in · Please run /login"),
-                         messages=(Message("user", "x"),))
-        with pytest.raises(ClaudeCodeError, match="Not logged in"):
+                         messages=(Message("user", "x"),), priority=0)
+        with pytest.raises(ClaudeCodeSignedOut, match="Not logged in"):
             await be.complete(req)
         gateway = Gateway({"cc": be, "spare": Spare()}, {"reply": "cc"}, clock=ManualClock(0))
-        with pytest.raises(ClaudeCodeError):
+        with pytest.raises(ClaudeCodeSignedOut):
             await gateway.call(req)
-    assert [(t.backend, t.outcome) for t in gateway.traces] == [("cc", "error:ClaudeCodeError")]
+    assert [(t.backend, t.outcome) for t in gateway.traces] == [("cc", "error:ClaudeCodeSignedOut")]
 
 
 async def test_an_answer_past_its_output_cap_is_a_truncated_answer_not_an_outage(tmp_path, cli):

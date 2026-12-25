@@ -1,19 +1,15 @@
 # Les décisions de Mika
 
-Chaque décision d'architecture a son fichier, `docs/decisions/NNNN.md` : ce qui a été décidé, et pourquoi. Le code et
-la documentation les citent par leur numéro (« ADR 0050 ») : ouvrir ce fichier, sans lire cette page. Elle est leur
-index, le titre de chacune par thème, pour trouver celles d'un sujet avant d'y toucher. Les ADR complets d'avant leur
-compilation restent dans l'historique git, sous `backendv2/docs/adr/`.
+Chaque décision a son fichier, `docs/decisions/NNNN.md` : ce qui a été décidé, et pourquoi. Le code et la doc les citent
+par leur numéro (« ADR 0050 ») : ouvrir ce fichier, sans lire cette page. Elle est leur index par thème, pour trouver
+celles d'un sujet avant d'y toucher. Les ADR complets d'avant leur compilation sont dans git, `backendv2/docs/adr/`.
 
-**Lire une décision.** Ses puces disent la décision au présent. « Révise » nomme les décisions qu'elle a changées ;
-« Révisée par », celles qui l'ont changée après elle : la plus récente fait foi. Une décision « remplacée » ne vaut
-plus que par ce qu'en garde son remplaçant.
+**Lire.** Ses puces disent la décision au présent. « Révise » nomme celles qu'elle a changées, « Révisée par » celles
+qui l'ont changée : la plus récente fait foi. « Remplacée », elle ne vaut que par ce qu'en garde son remplaçant.
 
-**Ajouter une décision.** Un fichier au numéro suivant (un numéro ne sert jamais deux fois), sous la même forme : un
-titre `# NNNN — Titre`, cinq puces au plus, une phrase *Pourquoi*, la ligne *Révise…* s'il y a lieu ; puis sa ligne
-dans cet index, sous son thème, avec le même titre, et son numéro dans le « Révisée par » des décisions qu'elle
-change. Comment c'est fait se lit dans la documentation de son sujet. En cas de désaccord avec le code, le code fait
-foi : corriger la décision, ou en ajouter une.
+**Ajouter.** Un fichier au numéro suivant (jamais deux fois le même) : un titre `# NNNN — Titre`, cinq puces au plus,
+une phrase *Pourquoi*, la ligne *Révise…* s'il y a lieu ; puis sa ligne ici, sous son thème, au même titre, et son
+numéro dans le « Révisée par » des décisions qu'elle change. En cas de désaccord, le code fait foi : corriger.
 
 **Numéros non attribués :** 0167. (Lu par `tests/architecture/test_docs_agree.py`.)
 
@@ -305,6 +301,7 @@ foi : corriger la décision, ou en ajouter une.
 - 0267 — La couche des modèles suit l'API d'aujourd'hui
 - 0285 — L'effort se demande par appel : le rôle d'abord, la fiche à défaut
 - 0325 — Un crédit épuisé retient le fond, et la santé lit tous les rôles
+- 0397 — Un compte déconnecté retient le fond, comme un crédit épuisé
 - 0378 — ChatGPT comme moteur, par Codex (son login, ses outils par stdio, dans la cage)
 
 ## Sa voix, sa persona, la genèse

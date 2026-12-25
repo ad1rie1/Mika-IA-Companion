@@ -109,7 +109,7 @@ from mika.adapters.llm.cli_session import (
 from mika.adapters.mcp.protocol import Outcome, Tool
 from mika.adapters.mcp.relay import Pending, Relay, RelaySession
 from mika.kernel.language import COLON
-from mika.ports.llm import Held, LLMRequest, LLMResponse, ToolCall, Usage, checked_effort
+from mika.ports.llm import Held, LLMRequest, LLMResponse, SignedOut, ToolCall, Usage, checked_effort
 
 log = logging.getLogger("mika.llm.claude_code")
 
@@ -205,12 +205,28 @@ def purge_stale(work_dir: Path, *, now: float | None = None) -> int:
 OUTPUT_CAPPED = re.compile(r"exceeded the \d+ output token maximum", re.IGNORECASE)
 
 
+#: ce que la CLI répond quand son compte n'est plus connecté : « Failed to authenticate: OAuth session expired and
+#: could not be refreshed », « Not logged in · Please run /login », « Invalid API key · Please run /login »
+SIGNED_OUT = re.compile(r"failed to authenticate|not logged in|invalid api key|please run /login", re.IGNORECASE)
+
+
 class ClaudeCodeError(RuntimeError):
     """La CLI a échoué (non connectée, absente, erreur en cours de tour)."""
 
 
 class QuotaHeld(ClaudeCodeError, Held):
     """Appel de fond refusé : l'abonnement est trop entamé (un ``Held`` : rien n'a été tenté, ADR 0127)."""
+
+
+class ClaudeCodeSignedOut(ClaudeCodeError, SignedOut):
+    """La session de la CLI a expiré, ou sa clé n'est plus acceptée : la passerelle retient le fond (ADR 0397)."""
+
+
+def _cli_error(said: str) -> ClaudeCodeError:
+    """Ce que dit la CLI en échec, reconnu : un compte déconnecté, ou une panne."""
+    if SIGNED_OUT.search(said):
+        return ClaudeCodeSignedOut(f"Claude Code n'est plus connecté : reconnecte-le (« mika claude-code login ») — {said}")
+    return ClaudeCodeError(said)
 
 
 @dataclass(slots=True)
@@ -548,7 +564,7 @@ class ClaudeCodeBackend:
     def _ended(self, call_id: str, run: _Run, kind: str, value: Any, texts: Sequence[str] = ()) -> LLMResponse:
         self._schedule_stop(call_id)
         if kind == "exit":
-            raise ClaudeCodeError(f"la CLI s'est arrêtée sans réponse (code {value}) : {run.stderr[-300:]}".strip())
+            raise _cli_error(f"la CLI s'est arrêtée sans réponse (code {value}) : {run.stderr[-300:]}".strip())
         if kind == "mcp":
             raise ClaudeCodeError(f"la CLI n'a pas pu joindre ses outils ({value}) : elle aurait répondu "
                                   "sans ses mains")
@@ -563,7 +579,7 @@ class ClaudeCodeBackend:
                 # pas une session entière à rejouer
                 return LLMResponse(answer(texts, ""), stop="max_tokens", model=run.model or self.model,
                                    truncated_tool_call=bool(run.announced))
-            raise ClaudeCodeError(f"la CLI a échoué : {detail}")
+            raise _cli_error(f"la CLI a échoué : {detail}")
         stop = {"max_tokens": "max_tokens", "refusal": "refusal"}.get(str(d.get("stop_reason") or ""), "end")
         models = list((d.get("modelUsage") or {}).keys())
         model = run.model or (models[0] if models else self.model)

@@ -209,7 +209,7 @@ def _llm(kernel: Kernel) -> Check:
     """Peut-elle répondre, et sa vie de fond passe-t-elle ? Un modèle doit servir « répondre » (un fournisseur déclaré
     sans ce rôle ne suffit pas), et ce fournisseur doit répondre : des réponses qui échouent toutes depuis un moment,
     c'est une panne, même si la configuration est juste (un Ollama arrêté, une clé révoquée). Puis, même quand
-    personne ne lui a écrit : un compte sans crédit (ADR 0325), un quota qui retient le fond (ADR 0127), un
+    personne ne lui a écrit : un compte déconnecté (ADR 0397) ou sans crédit (ADR 0325), un quota qui retient le fond (ADR 0127), un
     fournisseur dont tous les appels échouent, quel que soit le rôle (ADR 0325)."""
     gateway = kernel.deps.gateway
     configured = getattr(gateway, "configured", gateway is not None)
@@ -220,12 +220,15 @@ def _llm(kernel: Kernel) -> Check:
     serving = getattr(gateway, "serving", None)
     speaker = _asked(serving, REPLY_ROLE, label="fournisseur de « répondre »") or ""
     broke = dict(_asked(getattr(gateway, "out_of_credit", None), label="crédit des modèles") or ())
+    out = dict(_asked(getattr(gateway, "signed_out", None), label="connexion des modèles") or ())
     got = _asked(getattr(gateway, "failing", None), REPLY_ROLE, now, FAILING_WINDOW_US, label="santé des modèles")
-    if got and got[0] not in broke:
+    if got and got[0] not in broke and got[0] not in out:
         backend, since, cause = got
         return Check("llm", DEGRADED, f"le fournisseur « {backend} » ne répond pas ({cause}) depuis "
                                       f"{_span(now - since)} : ses réponses échouent",
                      (f"dernières réponses en échec depuis {_span(now - since)}",))
+    if out:
+        return _signed_out(out, speaker, now)
     if broke:
         return _no_credit(broke, speaker, now)
     got = _asked(getattr(gateway, "holding", None), label="retenue des modèles")
@@ -262,6 +265,19 @@ def _no_credit(broke: dict[str, int], speaker: str, now: int) -> Check:
                                   "temps, et tout repart au premier appel qui passe",
                  tuple(f"{n} : crédit épuisé depuis {_span(now - s)}, appels de fond retenus, la conversation essaie "
                        "toujours" for n, s in sorted(broke.items())))
+
+
+def _signed_out(out: dict[str, int], speaker: str, now: int) -> Check:
+    """Un compte qui n'est plus connecté (ADR 0397) : chez qui, depuis quand, comment y revenir."""
+    name, since = min(out.items(), key=lambda kv: (kv[1], kv[0]))
+    voice = "elle ne peut plus répondre, et ses appels de fond sont retenus" if name == speaker else \
+        f"ses appels de fond y sont retenus (elle répond{_by(speaker)}, mais ne fait plus ce qu'il sert)"
+    return Check("llm", DEGRADED, f"« {name} » n'est plus connecté depuis {_span(now - since)} (session expirée, ou clé "
+                                  f"refusée) : {voice} — reconnecte-le (« mika claude-code login », « mika codex login "
+                                  "», ou une nouvelle clé dans Réglages › Modèles de texte › Fournisseurs) ; elle le "
+                                  "resonde d'elle-même, et tout repart au premier appel qui passe",
+                 tuple(f"{n} : compte déconnecté depuis {_span(now - s)}, appels de fond retenus, la conversation "
+                       "essaie toujours" for n, s in sorted(out.items())))
 
 
 def _provider_down(down: list[tuple[str, int, str, int]], speaker: str, now: int) -> Check:

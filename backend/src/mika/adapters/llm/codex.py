@@ -80,6 +80,7 @@ from mika.ports.llm import (
     Held,
     LLMRequest,
     LLMResponse,
+    SignedOut,
     ToolCall,
     ToolDecl,
     Usage,
@@ -148,6 +149,10 @@ class CodexError(RuntimeError):
 
 class CodexQuotaReached(CodexError):
     """L'abonnement ChatGPT a atteint sa limite d'usage : l'appel a été tenté et refusé."""
+
+
+class CodexSignedOut(CodexError, SignedOut):
+    """Codex n'est pas connecté, ou sa session a expiré : la passerelle retient le fond (ADR 0397)."""
 
 
 class CodexQuotaHeld(CodexError, Held):
@@ -386,7 +391,7 @@ class CodexBackend:
         await self._spawn(run)
         account = await self._request(run, "account/read", {})
         if isinstance(account, Mapping) and account.get("account") is None and account.get("requiresOpenaiAuth"):
-            raise CodexError("Codex n'est pas connecté dans son dossier : lance « mika codex login »")
+            raise CodexSignedOut("Codex n'est pas connecté dans son dossier : lance « mika codex login »")
         started = await self._request(run, "thread/start", self.thread_params(req, cwd))
         thread = started.get("thread") if isinstance(started, Mapping) else None
         run.thread = str(thread.get("id") or "") if isinstance(thread, Mapping) else ""
@@ -809,7 +814,7 @@ def _failure(error: Mapping[str, Any]) -> CodexError:
     if code == "usageLimitExceeded":
         return CodexQuotaReached(f"l'abonnement ChatGPT a atteint sa limite d'usage : {message}".rstrip(" :"))
     if code == "unauthorized":
-        return CodexError("Codex n'est pas connecté, ou sa session a expiré : lance « mika codex login »")
+        return CodexSignedOut("Codex n'est pas connecté, ou sa session a expiré : lance « mika codex login »")
     if code == "contextWindowExceeded":
         return CodexError(f"le fil dépasse la fenêtre du modèle : {message}".rstrip(" :"))
     return CodexError(f"Codex a échoué ({code or 'erreur'}) : {message}".rstrip(" :"))

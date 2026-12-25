@@ -15,10 +15,10 @@ from types import SimpleNamespace
 import pytest
 
 from mika.adapters.listing import ListingFailed
-from mika.adapters.llm.claude_code import ClaudeCodeError
-from mika.adapters.llm.codex import CodexError, CodexQuotaReached
+from mika.adapters.llm.claude_code import ClaudeCodeError, ClaudeCodeSignedOut
+from mika.adapters.llm.codex import CodexError, CodexQuotaReached, CodexSignedOut
 from mika.adapters.llm.config import BackendSpec, LLMConfig
-from mika.adapters.llm.gateway import CreditHeld, UnconfiguredRole
+from mika.adapters.llm.gateway import CreditHeld, SignedOutHeld, UnconfiguredRole
 from mika.adapters.mail.imap import ImapError
 from mika.adapters.store_sql.store import StoreSealed
 from mika.app import console
@@ -48,7 +48,7 @@ from mika.kernel.inspect import (
 from mika.kernel.registry import Registry
 from mika.ports.agenda import AgendaError
 from mika.ports.errors import OUTSIDE, describe_error
-from mika.ports.llm import MissingPersona, OutOfCredit
+from mika.ports.llm import MissingPersona, OutOfCredit, SignedOut
 from mika.runtime.state import RUNTIME
 from mika.vocab.episodes import OUTCOME_WORDS, Kind, Role, outcome_words
 
@@ -123,7 +123,8 @@ def test_the_kernel_alone_knows_no_adapter_failure():
 
 def test_outside_names_real_failures_of_the_adapters_and_ports():
     raised = (UnconfiguredRole, MissingPersona, OutOfCredit, CreditHeld, StoreSealed, ListingFailed, ClaudeCodeError,
-              CodexError, CodexQuotaReached, ImapError, AgendaError)
+              CodexError, CodexQuotaReached, ImapError, AgendaError, SignedOut, SignedOutHeld, ClaudeCodeSignedOut,
+              CodexSignedOut)
     assert {kind.__name__ for kind in raised} == set(OUTSIDE)
     assert describe_error(UnconfiguredRole("reply")) == \
         "aucun modèle configuré : aucun modèle associé au rôle « reply »"

@@ -543,6 +543,10 @@ class LiveGateway:
         """Les fournisseurs à court de crédit (``Gateway.out_of_credit``, ADR 0325)."""
         return self._inner.out_of_credit() if self._inner is not None else []
 
+    def signed_out(self) -> list[tuple[str, int]]:
+        """Les fournisseurs dont le compte n'est plus connecté (``Gateway.signed_out``, ADR 0397)."""
+        return self._inner.signed_out() if self._inner is not None else []
+
     def failing(self, role: str, now: int, window_us: int) -> tuple[str, int, str] | None:
         """Le fournisseur de ce rôle ne répond plus : ses derniers appels (dans ``window_us``) ont tous échoué,
         sans un succès depuis. Rend ``(fournisseur, depuis quand, cause)`` — la cause en mots —, ou ``None``

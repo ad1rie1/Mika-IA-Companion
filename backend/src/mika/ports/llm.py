@@ -177,11 +177,18 @@ class Held(RuntimeError):
     ``preempted`` — le premier plan passe devant —, jamais en panne (ADR 0127)."""
 
 
-class OutOfCredit(RuntimeError):
-    """Le fournisseur refuse tout appel : le crédit prépayé du compte est épuisé (l'API d'Anthropic : 400 « Your
-    credit balance is too low »). Rien ne passera avant qu'on le recharge, et aucune heure de retour n'est connue : la
-    passerelle retient alors les appels de fond de ce fournisseur et les rend en ``Held``, la conversation essaie
-    toujours (ADR 0325)."""
+class AccountRefused(RuntimeError):
+    """Le fournisseur refuse tout appel de ce compte, et rien ne passera avant que quelqu'un y touche ; aucune heure de
+    retour n'est connue. La passerelle retient alors les appels de fond de ce fournisseur et les rend en ``Held``, la
+    conversation essaie toujours (ADR 0325, 0397)."""
+
+
+class OutOfCredit(AccountRefused):
+    """Le crédit prépayé du compte est épuisé (l'API d'Anthropic : 400 « Your credit balance is too low »)."""
+
+
+class SignedOut(AccountRefused):
+    """Le compte n'est plus connecté : la session de la CLI a expiré, ou la clé d'API n'est plus acceptée (ADR 0397)."""
 
 
 class LLMBackend(Protocol):
@@ -201,8 +208,8 @@ class LLMBackend(Protocol):
     vivante qui attend ces résultats : seuls les nouveaux résultats sont mesurés
     contre le budget — ``_carried``, adapters/llm/gateway.py) et ``async aclose()``
     (arrêter ce qu'il tient encore, les CLI de Claude Code : ``LiveGateway.aclose``,
-    à l'arrêt du serveur). Un compte sans crédit se dit en levant ``OutOfCredit`` :
-    la passerelle retient alors son fond (ADR 0325)."""
+    à l'arrêt du serveur). Un compte sans crédit se dit en levant ``OutOfCredit``,
+    un compte déconnecté en levant ``SignedOut`` : la passerelle retient alors son fond (ADR 0325, 0397)."""
 
     name: str
 
@@ -248,6 +255,10 @@ class LLMGateway(Protocol):
     def out_of_credit(self) -> list[tuple[str, int]]:
         """Les fournisseurs à court de crédit (``OutOfCredit``, ADR 0325) : (fournisseur, depuis quand), du premier
         refus jusqu'à un appel réussi — même quand un appel de fond est sur le point de le resonder."""
+        ...
+
+    def signed_out(self) -> list[tuple[str, int]]:
+        """Les fournisseurs dont le compte n'est plus connecté (``SignedOut``, ADR 0397), comme ``out_of_credit``."""
         ...
 
     def output_tokens(self, req: LLMRequest) -> int:

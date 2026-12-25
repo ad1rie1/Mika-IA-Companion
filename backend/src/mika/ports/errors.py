@@ -22,11 +22,15 @@ OUTSIDE: Mapping[str, str] = MappingProxyType(spoken({
     "MissingPersona": "persona manquante",  # ports/llm.py
     "OutOfCredit": "crédit épuisé",  # ports/llm.py
     "CreditHeld": "appel de fond retenu",  # adapters/llm/gateway.py
+    "SignedOut": "compte déconnecté",  # ports/llm.py
+    "SignedOutHeld": "appel de fond retenu",  # adapters/llm/gateway.py
     "StoreSealed": "magasin fermé",  # adapters/store_sql/store.py
     "ListingFailed": "liste indisponible",  # adapters/listing.py
     "ClaudeCodeError": "erreur de Claude Code",  # adapters/llm/claude_code.py
+    "ClaudeCodeSignedOut": "compte déconnecté",  # adapters/llm/claude_code.py
     "CodexError": "erreur de Codex",  # adapters/llm/codex.py
     "CodexQuotaReached": "limite de l'abonnement ChatGPT atteinte",  # adapters/llm/codex.py
+    "CodexSignedOut": "compte déconnecté",  # adapters/llm/codex.py
     "ImapError": "erreur du serveur de courrier",  # adapters/mail/imap.py
     "AgendaError": "erreur d'un agenda",  # ports/agenda.py
 }))

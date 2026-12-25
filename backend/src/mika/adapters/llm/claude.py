@@ -47,7 +47,8 @@ Contrat :
   deux : la passerelle borne déjà l'appel et journalise ses échecs ;
 - un 400 « Your credit balance is too low » (le crédit prépayé du compte est
   épuisé) → ``OutOfCredit``, l'erreur du SDK en cause : la passerelle retient
-  alors le fond de ce fournisseur (ADR 0325) ;
+  alors le fond de ce fournisseur (ADR 0325) ; un 401 (la clé n'est plus acceptée)
+  → ``SignedOut``, de même (ADR 0397) ;
 - outils à la demande (``ToolDecl.deferred``) : ``defer_loading`` et l'outil de
   recherche d'outils (BM25) ; le point de cache des outils ne va jamais sur un
   outil différé (400) ; les blocs de la recherche (``server_tool_use``,
@@ -71,6 +72,7 @@ from mika.ports.llm import (
     LLMResponse,
     Message,
     OutOfCredit,
+    SignedOut,
     ToolCall,
     Usage,
     checked_effort,
@@ -316,6 +318,9 @@ class ClaudeBackend:
                 # rien ne passera avant qu'on recharge le compte : la passerelle le reconnaît et retient le fond
                 raise OutOfCredit(f"le compte Anthropic de « {self.name} » n'a plus de crédit — recharge-le (console "
                                   "Anthropic, Plans & Billing)") from exc
+            if getattr(exc, "status_code", None) == 401:
+                raise SignedOut(f"l'API d'Anthropic n'accepte plus la clé de « {self.name} » : donne-lui-en une autre "
+                                "(Réglages › Modèles de texte › Fournisseurs)") from exc
             raise
         return self._read(parts)
 
