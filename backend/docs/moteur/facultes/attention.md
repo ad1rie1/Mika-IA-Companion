@@ -7,7 +7,7 @@ Les signaux remarqués (habituation, dosage), ses pensées, ce qu'elle attend de
 | Faculté | `faculties/attention/` |
 | Contrat | `contracts/attention.py` |
 | Outil | `attention_thoughts` |
-| Décisions | 0043, 0046, 0053, 0058, 0076, 0086, 0098, 0100, 0150, 0154, 0364, 0365, 0366, 0374, 0384, 0388, 0393 |
+| Décisions | 0043, 0046, 0053, 0058, 0076, 0086, 0098, 0100, 0150, 0154, 0364, 0365, 0366, 0374, 0384, 0388, 0393, 0401 |
 
 ## Les règles à ne pas casser
 

@@ -63,11 +63,15 @@ def _marked(s: SelfState, domain: str, ref: int) -> bool:
     return any(m.domain == domain and m.ref == ref for m in s.record)
 
 
-@SELF.reducer(attention_c.EXPECTATION_MISSED)
+@SELF.reducer(attention_c.EXPECTATION_MISSED, reads=[memory_c.PROMISES_TO])
 def _promise_late(s: SelfState, e, cx) -> SelfState:
-    """Sa parole pas tenue à temps : une promesse en retard est une promesse qui a glissé, même tenue ensuite."""
+    """Sa parole pas tenue à temps : une promesse en retard est une promesse qui a glissé, même tenue ensuite. Sans
+    date dite, elle n'a pas de retard : l'échéance est celle du code (l'horizon d'une promesse vague), et seul son
+    abandon compte (ADR 0401)."""
     d = e.data
     if d.kind != attention_c.PROMISE or d.ref is None or _marked(s, PROMISES, d.ref):
+        return s
+    if any(pr.id == d.ref and pr.implicit_due for pr in cx.facts.get(memory_c.PROMISES_TO(d.person)) or ()):
         return s
     return _mark(s, Mark(e.at, PROMISES, SLIPPED, ref=d.ref))
 

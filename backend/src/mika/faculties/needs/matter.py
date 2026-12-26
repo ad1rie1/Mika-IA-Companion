@@ -27,6 +27,7 @@ from mika.faculties.needs.faculty import (
     NeedsState,
     company_share,
     concerned_people,
+    reading,
 )
 from mika.faculties.needs.params import NeedsParams, params
 from mika.kernel.arbitration import Anyone, Candidate, Modulation, RowView
@@ -170,6 +171,12 @@ def urges(r: c.NeedsReading, p: NeedsParams) -> tuple[float, float]:
     """(envie de compagnie, envie de s'exprimer), en preuves d'initiative."""
     return (_above(r.social, p.social_floor, p.social_evidence, p.full),
             _above(r.expression, p.expression_floor, p.expression_evidence, p.full))
+
+
+@NEEDS.fact(c.WANTS_COMPANY)
+def _wants_company(s: NeedsState, cx) -> float:
+    p = params(cx.params)
+    return _above(reading(s, cx.now, p).social, p.social_floor, 1.0, p.full)
 
 
 @NEEDS.propose(kinds=[Kind.INITIATIVE], reasons={c.NEED_SOCIAL: (0.0, 6.0), c.NEED_EXPRESSION: (0.0, 3.0)},

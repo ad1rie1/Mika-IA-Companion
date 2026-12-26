@@ -221,7 +221,8 @@ class GoalsParams(BaseModel):
     share_evidence: Annotated[float, Knob(
         label="Envie de raconter", group="Raconter", lo=0.0, hi=10.0, step=0.5,
         help="La preuve (log-odds) de l'initiative de le raconter, face au seuil d'initiative (9) ; "
-             "l'arbitrage la plafonne à 10.")] = 10.0
+             "l'arbitrage la plafonne à 10. Entière pour ce que quelqu'un attendait d'elle ; ce qu'elle a fouillé par "
+             "curiosité n'en garde que la part de son envie de compagnie.")] = 10.0
     share_attempts: Annotated[int, Knob(
         label="Tentatives de raconter", group="Raconter", lo=1, hi=10,
         help="Après autant de tentatives qui n'ont pas abouti, elle n'essaie plus.")] = 2

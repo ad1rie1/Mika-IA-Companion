@@ -67,6 +67,9 @@ class NeedsReading:
 
 
 NEEDS = FactKey("needs.needs", type=NeedsReading, time_varying=True)
+#: Son envie d'aller vers quelqu'un, de 0 (aucune : on vient de lui parler) à 1 (pleine) : la part de son besoin de
+#: compagnie qui pousse à prendre la parole.
+WANTS_COMPANY = FactKey("needs.wants_company", type=float, time_varying=True)
 
 #: Les sortes de matière (de quoi parler quand c'est l'envie de compagnie qui la pousse).
 THOUGHT_MATTER = "thought"  # une pensée qui la travaille (un titre lu, un but où elle bloque…)

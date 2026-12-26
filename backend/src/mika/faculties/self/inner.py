@@ -49,7 +49,7 @@ from mika.ports.llm import LLMRequest, LLMResponse, Message, ToolDecl
 from mika.vocab import affect as A
 from mika.vocab.circadian import day_fr
 from mika.vocab.knowledge import Known
-from mika.vocab.lineage import Lineage, Restriction, merged, subjects
+from mika.vocab.lineage import Lineage, Restriction, confided, merged, subjects
 from mika.vocab.people import mentions
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity, closeness_rank
@@ -77,8 +77,9 @@ def _narrated(s: SelfState, e, cx) -> SelfState:
 
 @SELF.reducer(*memory_c.WITHDRAWING)
 def _sources_withdrawn(s: SelfState, e, cx) -> SelfState:
-    """Il suit ses sources (ADR 0082) : l'une devenue secrète le fait taire jusqu'à sa réécriture ; un souvenir démenti
-    ou remplacé le fait réécrire. Une note sur elle qui change, non : c'est lui qui l'a souvent changée, et il se
+    """Il suit ses sources (ADR 0082) : l'une devenue secrète le fait taire jusqu'à sa réécriture ; devenue une
+    confidence, il se réécrit, et ne revient d'ici là qu'à qui la lui a dite (ADR 0401) ; un souvenir démenti ou
+    remplacé le fait réécrire. Une note sur elle qui change, non : c'est lui qui l'a souvent changée, et il se
     réécrit déjà quand elle change d'avis."""
     gone = memory_c.withdrawals(e.type.name, e.data, e.seq)
     if not gone or s.inner.lineage is None:
@@ -87,7 +88,10 @@ def _sources_withdrawn(s: SelfState, e, cx) -> SelfState:
     changed = {w.item for w in gone if w.reason in (memory_c.SUPERSEDED, memory_c.CONTESTED)} & {*s.inner.sources}
     if not private and not changed:
         return s
-    return replace(s, inner=replace(s.inner, stale=True, masked=s.inner.masked or bool(private)))
+    secret = {w.item for w in gone if w.reason == memory_c.SECRET} & private
+    lineage = None if secret else confided(s.inner.lineage, private)
+    return replace(s, inner=replace(s.inner, stale=True, masked=s.inner.masked or lineage is None,
+                                    lineage=lineage or s.inner.lineage))
 
 
 @SELF.reducer(SUBJECT_FORGOTTEN)

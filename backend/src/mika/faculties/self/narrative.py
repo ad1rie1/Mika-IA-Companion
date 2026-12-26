@@ -24,6 +24,7 @@ from mika.faculties.self.faculty import SELF, SelfState
 from mika.faculties.self.lines import KNOWN_LINES, change_lineage, passion_lines
 from mika.faculties.self.params import SelfParams, params
 from mika.faculties.self.persona import persona_for
+from mika.faculties.self.records import Dream
 from mika.kernel.builtin import SUBJECT_FORGOTTEN
 from mika.kernel.clock import HOUR
 from mika.kernel.events import Content, VoiceProvenance
@@ -34,7 +35,7 @@ from mika.ports.llm import LLMRequest, Message
 from mika.vocab import affect as A
 from mika.vocab.episodes import CONVERSATIONAL
 from mika.vocab.knowledge import Known, knowns
-from mika.vocab.lineage import Lineage, admits, subjects, without_whom
+from mika.vocab.lineage import Lineage, admits, confided, subjects, without_whom
 from mika.vocab.people import mentions
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import PUBLIC_FLOOR, Sensitivity
@@ -71,10 +72,11 @@ def _narrated(s: SelfState, e, cx) -> SelfState:
 
 @SELF.reducer(*memory_c.WITHDRAWING)
 def _sources_withdrawn(s: SelfState, e, cx) -> SelfState:
-    """Ce qu'elle a écrit à partir de ce qu'elle sait suit ses sources (ADR 0082) : un souvenir devenu secret (ou une
-    confidence : un sujet délicat, ADR 0099) fait taire le récit (jusqu'à sa réécriture), le rêve et la version intime
-    du journal qui le reprenaient ; remplacé,
-    contesté, joint, il fait réécrire le récit — un rêve, une journée écrite, restent ce qu'ils étaient."""
+    """Ce qu'elle a écrit à partir de ce qu'elle sait suit ses sources (ADR 0082) : un souvenir devenu secret fait
+    taire le récit (jusqu'à sa réécriture), le rêve et la version intime du journal qui le reprenaient ; devenu une
+    confidence (un sujet délicat, ADR 0099), il fait taire le récit de tous, et ferme le rêve et le journal à qui ne
+    la tient pas de sa bouche — pas à qui la lui a dite (ADR 0401) ; remplacé, contesté, joint, il fait réécrire le
+    récit — un rêve, une journée écrite, restent ce qu'ils étaient."""
     gone = memory_c.withdrawals(e.type.name, e.data, e.seq)
     if not gone:
         return s
@@ -85,16 +87,24 @@ def _sources_withdrawn(s: SelfState, e, cx) -> SelfState:
         s = replace(s, narrative_stale=True, narrative_masked=s.narrative_masked or bool(set(s.narrative_sources) & private))
     if not private:
         return s
+    secret = {w.item for w in gone if w.reason == memory_c.SECRET}
 
-    def touched(lineage) -> bool:
-        return lineage is not None and bool(set(lineage.sources) & private)
+    def after(text):
+        """Un rêve, un journal, une fois ses sources devenues privées."""
+        if text.lineage is None or not {*text.lineage.sources} & private:
+            return text
+        closed = None if {*text.lineage.sources} & secret else confided(text.lineage, private)
+        if closed is None:
+            return replace(text, masked=True)
+        if isinstance(text, Dream):
+            return replace(text, lineage=closed, sensitivity=max(text.sensitivity, int(Sensitivity.CONFIDENCE)))
+        return replace(text, lineage=closed)
 
-    dreams = tuple(replace(d, masked=True) if touched(d.lineage) else d for d in s.dreams)
     journals = s.journals
     for day, j in s.journals.items():
-        if touched(j.lineage):
-            journals = journals.set(day, replace(j, masked=True))
-    return replace(s, dreams=dreams, journals=journals)
+        if (now := after(j)) is not j:
+            journals = journals.set(day, now)
+    return replace(s, dreams=tuple(after(d) for d in s.dreams), journals=journals)
 
 
 @SELF.reducer(SUBJECT_FORGOTTEN)

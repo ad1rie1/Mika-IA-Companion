@@ -244,7 +244,8 @@ class Seed:
     def _owed(self, s: GoalsState, frame: Frame) -> memory_c.PendingPromise | None:
         """Une promesse de travail faite à qui s'occupe d'elle et que rien n'a mise en route — ni exploration
         vivante, ni close depuis : la plus ancienne d'abord (ADR 0104). Une promesse à une amie reste une promesse
-        (elle la tient en le lui disant), pas un travail qu'on lui donne."""
+        (elle la tient en le lui disant), pas un travail qu'on lui donne. Une promesse sous condition (« une fois que
+        tu m'auras donné le domaine ») n'a rien à mettre en route : ce qu'elle attend n'est pas arrivé (ADR 0401)."""
         busy = _live_sources(s, frame.now)
         owed: dict[int, memory_c.PendingPromise] = {}
         # un projet à elle, ouvert pour cette personne peu avant que la promesse soit relevée : le travail est déjà
@@ -254,7 +255,7 @@ class Seed:
             for pr in frame.get(memory_c.PROMISES_TO(owner)) or ():
                 source = f"{PROMISE_SOURCE}{pr.id}"
                 underway = any(owner in about and 0 <= pr.at - at <= DAY for at, about in started)
-                if pr.work and pr.text_ref and pr.id not in self.unreadable and source not in busy \
+                if pr.work and not pr.conditional and pr.text_ref and pr.id not in self.unreadable and source not in busy \
                         and source not in s.explored and not underway:
                     owed[pr.id] = pr
         return min(owed.values(), key=lambda pr: (pr.at, pr.id), default=None)

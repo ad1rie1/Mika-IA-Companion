@@ -14,7 +14,9 @@ rappel à l'heure, raconter ce qu'elle a mené à bout.
   propriétaire ; à la propriétaire tout, à une proche l'essentiel, à une amie
   une simple mention ; à personne d'autre (``contracts.social.retelling``,
   l'échelle commune aux buts et aux projets ; l'adresse :
-  ``contracts.identity.reach_now``). Une inquiétude pour quelqu'un n'est
+  ``contracts.identity.reach_now``). Ce qu'elle a fouillé par curiosité ne
+  la fait pas écrire à lui seul : il pèse à la mesure de son envie de
+  compagnie, une trouvaille à la fois (ADR 0401). Une inquiétude pour quelqu'un n'est
   pas une bonne nouvelle : à cette personne-là, elle prend de ses nouvelles. La
   consigne ne renvoie à aucune section (le murmure qui précède l'entend aussi)
   et ne dit rien du contenu.
@@ -28,6 +30,7 @@ from typing import Any
 from mika.contracts import body as body_c
 from mika.contracts import goals as c
 from mika.contracts import identity as identity_c
+from mika.contracts import needs as needs_c
 from mika.contracts import others as others_c
 from mika.contracts import presence as presence_c
 from mika.contracts import social as social_c
@@ -233,13 +236,26 @@ def worry_due(g: Goal, person: str, frame: Frame, p: GoalsParams) -> bool:
     return frame.now >= max(heard + p.share_worry_after_us, frame.get(others_c.CHECK_IN_AT(person)))
 
 
+def curiosity(g: Goal) -> bool:
+    """Née de sa curiosité : personne n'attend de l'entendre."""
+    return c.curious(g.kind, g.authority, g.origin)
+
+
+def share_push(g: Goal, frame: Frame, p: GoalsParams) -> float:
+    """Ce qui la pousse à raconter ce but : tout, pour ce que quelqu'un attendait d'elle ; pour ce qu'elle a fouillé
+    par curiosité, la part que vaut son envie d'aller vers quelqu'un (ADR 0401). Une lecture finie suffisait à la
+    faire écrire : depuis Noël, elle ne prenait plus la parole que pour en raconter une."""
+    return p.share_evidence * (frame.get(needs_c.WANTS_COMPANY) if curiosity(g) else 1.0)
+
+
 @GOALS.propose(kinds=[Kind.INITIATIVE], reasons={c.SHARE: (0.0, 10.0)},
                reads=[identity_c.OWNERS, identity_c.IS_OWNER, social_c.CLOSENESS, identity_c.HANDLES,
                       identity_c.REACHABLE, presence_c.PRESENT, identity_c.IDENTITY, transcript_c.LAST_FROM,
-                      transcript_c.LAST_TO, others_c.CHECK_IN_AT])
+                      transcript_c.LAST_TO, others_c.CHECK_IN_AT, needs_c.WANTS_COMPANY])
 def _share(s: GoalsState, frame: Frame) -> list[Candidate]:
     p = params(frame.env.params_of("goals", frame.root))
     out = []
+    finds: dict[str, tuple[tuple[float, int], Candidate]] = {}  # par adresse, sa trouvaille la plus notable
     for g in sorted(s.goals.values(), key=lambda g: g.id):
         if g.status != c.ACHIEVED or g.kind == c.REMINDER or g.shared or g.share_attempts >= p.share_attempts:
             continue
@@ -253,9 +269,16 @@ def _share(s: GoalsState, frame: Frame) -> list[Candidate]:
         person, address, level = chosen
         if worry_of(g, person) and not worry_due(g, person, frame, p):
             continue
-        brief = share_brief(g, person, address, frame)
-        out.append(Candidate(
-            Kind.INITIATIVE, address, c.SHARE, p.share_evidence, resources=frozenset({floor(address)}),
+        push = share_push(g, frame, p)
+        if push <= 0:
+            continue
+        told = Candidate(
+            Kind.INITIATIVE, address, c.SHARE, round(push, 4), resources=frozenset({floor(address)}),
             guards=(_still(g.id, (c.ACHIEVED,)),),
-            args=FrozenDict({"brief:goals": brief, "subject": goal_target(g.id), "share": level})))
-    return out
+            args=FrozenDict({"brief:goals": share_brief(g, person, address, frame), "subject": goal_target(g.id),
+                             "share": level}))
+        if not curiosity(g):
+            out.append(told)
+        elif address not in finds or (g.notable, g.id) > finds[address][0]:
+            finds[address] = ((g.notable, g.id), told)  # deux lectures ne poussent pas deux fois
+    return [*out, *(told for _rank, told in finds.values())]

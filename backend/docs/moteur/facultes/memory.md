@@ -10,7 +10,7 @@ peut entendre.
 | Contrat | `contracts/memory.py` : ses événements, tous publics ; ses vues ; ses mots |
 | Porte commune | `vocab/knowledge.py`, `vocab/privacy.py` (`admissible`), `vocab/lineage.py` (`admits`) |
 | Outils | `memory_search` (avec `ressenti`), `memory_promise_done` |
-| Décisions | 0010, 0043–0055, 0074–0087, 0091, 0092, 0099, 0102, 0107, 0110, 0111, 0127, 0128, 0153, 0224, 0230, 0314, 0315, 0357, 0360, 0361, 0362, 0364, 0366, 0367, 0370, 0371, 0374, 0384, 0385, 0386, 0387, 0388 |
+| Décisions | 0010, 0043–0055, 0074–0087, 0091, 0092, 0099, 0102, 0107, 0110, 0111, 0127, 0128, 0153, 0224, 0230, 0314, 0315, 0357, 0360, 0361, 0362, 0364, 0366, 0367, 0370, 0371, 0374, 0384, 0385, 0386, 0387, 0388, 0401 |
 
 ## Les règles à ne pas casser
 
@@ -52,7 +52,8 @@ peut entendre.
 - La personne qu'une clé désigne maintenant, et celle qu'une mention désigne présumément, se lisent par
   `contracts.identity.resolvers`.
 - Ce qui touche un sujet délicat d'une personne devient une confidence, pour toutes les facultés (`memory.delicate`) :
-  à l'arrivée d'un élément, quand son portrait change, et quand le registre lui relie une clé de plus (ADR 0351).
+  à l'arrivée d'un élément, quand son portrait change, et quand le registre lui relie une clé de plus (ADR 0351) ; ce
+  qui en était tiré se ferme aux autres, pas à qui le lui a dit (`vocab.lineage.confided`, ADR 0401).
 - **Nommer exige un lien** (ADR 0092) : la vie de quelqu'un ne se dit nommément, au-delà de l'anodin, qu'à qui a un
   lien déclaré par la personne ou était là. Compte comme raconté ce que sa réponse a repris, pas ce que montrait son
   prompt.

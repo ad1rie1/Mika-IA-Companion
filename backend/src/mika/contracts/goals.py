@@ -98,13 +98,18 @@ CURIOSITIES = frozenset({FROM_SIGNAL, FROM_INTEREST, FROM_TALK, FROM_CHECK})
 ORDINARY_BELOW = 0.5
 
 
+def curious(kind: str, authority: str, origin: str) -> bool:
+    """Une exploration à elle, née de sa curiosité : personne ne l'attend."""
+    return kind == EXPLORATION and authority == SELF and origin in CURIOSITIES
+
+
 def routine(kind: str, authority: str, origin: str, notable: float) -> bool:
     """Une curiosité ordinaire : une exploration à elle, née de sa curiosité, dont elle juge elle-même le résultat
     ordinaire (ADR 0366). La mener au bout n'est pas un exploit : ni fierté, ni estime, ni « elle mène ses buts au
     bout » — sa veille de tous les jours la rendait fière et sûre d'elle en permanence. Ce que quelqu'un attendait
     d'elle (une demande, une promesse, une app à réparer), ou ce qu'elle-même trouve notable, reste une réussite.
     Un journal d'avant n'a pas l'origine : une réussite, comme avant."""
-    return kind == EXPLORATION and authority == SELF and origin in CURIOSITIES and notable < ORDINARY_BELOW
+    return curious(kind, authority, origin) and notable < ORDINARY_BELOW
 
 
 CLOSED_STATUSES = (ACHIEVED, STUCK, ABANDONED, FAILED, CANCELLED)

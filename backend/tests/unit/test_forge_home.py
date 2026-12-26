@@ -172,19 +172,21 @@ def test_a_run_is_told_what_it_lacks(tmp_path):
 # ── Une intention ne se perd plus (L2) ────────────────────────────────────
 
 
-@pytest.mark.parametrize("who,operator,work,opened,started", [
-    ("Adrien", True, True, True, False),  # sa propriétaire, un travail : mis en route
-    ("Bea", False, True, False, False),  # une amie : une promesse, pas un travail qu'on lui donne
-    ("Adrien", True, False, False, False),  # un mot à dire n'est pas un travail
-    ("Adrien", True, True, False, True),  # elle a déjà ouvert un projet pour lui : le travail est en route
+@pytest.mark.parametrize("who,operator,work,opened,started,waits", [
+    ("Adrien", True, True, True, False, False),  # sa propriétaire, un travail : mis en route
+    ("Bea", False, True, False, False, False),  # une amie : une promesse, pas un travail qu'on lui donne
+    ("Adrien", True, False, False, False, False),  # un mot à dire n'est pas un travail
+    ("Adrien", True, True, False, True, False),  # elle a déjà ouvert un projet pour lui : le travail est en route
+    # « une fois que tu m'auras donné le domaine » : rien à mettre en route tant qu'il ne l'a pas donné (ADR 0401)
+    ("Adrien", True, True, False, False, True),
 ])
-def test_a_work_promise_to_her_owner_sets_out_with_the_forge(tmp_path, who, operator, work, opened, started):
+def test_a_work_promise_to_her_owner_sets_out_with_the_forge(tmp_path, who, operator, work, opened, started, waits):
     def extract(prompt):
         said = prompt.split("Les messages :", 1)[-1]
         if "bourse" not in said or "Promesses en cours" in prompt:
             return None
         return {"promesses": [{"texte": "me monter un petit outil pour suivre la bourse", "envers": token(prompt, who),
-                               "travail": work, "messages": seq_of(prompt, "bourse")}]}
+                               "travail": work, "sous_condition": waits, "messages": seq_of(prompt, "bourse")}]}
 
     def reply(message, req):
         if "bourse" in message and started and not any(m.role == "tool" for m in req.messages):

@@ -92,7 +92,7 @@ from mika.vocab import affect as A
 from mika.vocab import causes, privacy
 from mika.vocab.affect import Appraisal, Declared, Emotion
 from mika.vocab.episodes import Kind
-from mika.vocab.lineage import Lineage
+from mika.vocab.lineage import Lineage, confided
 from mika.vocab.people import is_identifiable, key_concerns
 from mika.vocab.phrasebook import phrase
 from mika.vocab.temperament import Temperament, around, shift
@@ -670,7 +670,8 @@ def derive(t: Temperament, overrides: Any = None) -> AttentionParams:
 #      lisait pour quelqu'un le dit ; une simple nouvelle n'attend pas de réponse (ADR 0384)
 ATTENTION = Faculty("attention", state=AttentionState, init=lambda p: AttentionState(), params=AttentionParams,
                     # 21 : ce que lui fait un silence, le modèle le dit (``silence_felt``, ADR 0393)
-                    derive=derive, state_version=21,
+                    # 22 : une source devenue une confidence laisse la pensée, fermée aux autres (ADR 0401)
+                    derive=derive, state_version=22,
                     retired_params=("marking_intensity", "marking_valence", "marking_min_intensity",
                                     "unanswered_felt", "unanswered_intensity"))
 #: les manques dont on retient la dernière pensée (les plus récents)
@@ -1173,18 +1174,23 @@ REVISION_FRESH_US = DAY
 def _sources_withdrawn(s: AttentionState, e, cx) -> AttentionState:
     """Une pensée née de ce qu'elle sait s'oublie quand une de ses sources devient secrète : « je croyais que… »
     recopiait les deux croyances, et un secret déclaré après coup ne doit plus traîner dans sa tête, prêt à se dire
-    (ADR 0082). Remplacée, contestée, une source laisse la pensée : c'est son histoire."""
-    gone = {w.item for w in memory_c.withdrawals(e.type.name, e.data, e.seq)
+    (ADR 0082). Devenue une confidence (un sujet délicat), elle la garde en tête : la pensée ne se dit plus qu'à qui
+    la lui a dite (ADR 0401) — ce qui compte le plus pour lui s'effaçait de sa tête. Remplacée, contestée, une source
+    laisse la pensée : c'est son histoire."""
+    gone = {w.item: w.reason for w in memory_c.withdrawals(e.type.name, e.data, e.seq)
             if w.reason in memory_c.PRIVATE_REASONS}
     if not gone:
         return s
-    doomed = [i for i, t in s.thoughts.items() if t.lineage is not None and set(t.lineage.sources) & gone]
-    if not doomed:
-        return s
     thoughts = s.thoughts
-    for i in doomed:
-        thoughts = thoughts.delete(i)
-    return replace(s, thoughts=thoughts)
+    for i, t in s.thoughts.items():
+        touched = {*t.lineage.sources} & {*gone} if t.lineage is not None else set()
+        if not touched:
+            continue
+        secret = any(gone[item] == memory_c.SECRET for item in touched)
+        lineage = None if secret else confided(t.lineage, touched)
+        thoughts = thoughts.delete(i) if lineage is None else thoughts.set(i, replace(
+            t, lineage=lineage, sensitivity=max(t.sensitivity, int(privacy.Sensitivity.CONFIDENCE))))
+    return s if thoughts is s.thoughts else replace(s, thoughts=thoughts)
 
 
 @ATTENTION.reducer(goals_c.GOAL_CLOSED)

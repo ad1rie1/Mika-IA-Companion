@@ -27,6 +27,7 @@ from mika.contracts import attention as attention_c
 from mika.contracts import body as body_c
 from mika.contracts import goals as goals_c
 from mika.contracts import identity as identity_c
+from mika.contracts import needs as needs_c
 from mika.contracts import projects as projects_c
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as self_c
@@ -34,6 +35,7 @@ from mika.faculties.expression import ExpressionParams
 from mika.faculties.goals.faculty import Goal, GoalsParams, GoalsState, _set
 from mika.faculties.goals.prompt import _step_exchange, _step_life
 from mika.faculties.goals.tend import Seed, inherited, jitter_min
+from mika.faculties.goals.work import _share
 from mika.faculties.needs import NeedsParams
 from mika.kernel import schedule
 from mika.kernel.clock import DAY, HOUR, MINUTE, US, local
@@ -235,6 +237,61 @@ def test_a_friend_hears_a_mention_and_a_stranger_nothing(tmp_path):
     to_bea = [text.split("AS REPENSÉ ---\n", 1)[1].split("\n---", 1)[0].strip() for who, text in shares if who == "user_2"]
     assert to_bea == ["quelque chose qui te tenait à cœur"]  # une amie : une mention, pas le détail
     assert not [who for who, _ in shares if who == "user_3"]  # une inconnue : rien
+
+
+# ── Une curiosité ne la fait pas écrire à elle seule (ADR 0401) ───────────
+
+
+def _proposed(monkeypatch, company, *goals):
+    """Ce que ses buts aboutis poussent à raconter à Adrien, selon son envie d'aller vers quelqu'un."""
+    monkeypatch.setattr("mika.faculties.goals.work.confidant", lambda g, frame: ("user_1", "user_1", "full"))
+    frame = SimpleNamespace(now=DAY, root=None, env=SimpleNamespace(params_of=lambda _n, _r: GoalsParams()),
+                            get=lambda key: {needs_c.WANTS_COMPANY.name: company}[key.name])
+    s = GoalsState()
+    for i, (origin, notable) in enumerate(goals, 1):
+        s = _set(s, Goal(i, goals_c.EXPLORATION, goals_c.SELF, "t", 0, bundles=("rss",), status=goals_c.ACHIEVED, origin=origin,
+                         notable=notable, closed_at=DAY - HOUR))
+    return [(x.args["subject"], x.evidence) for x in _share(s, frame)]
+
+
+def test_a_reading_weighs_what_her_wish_for_company_weighs(monkeypatch):
+    full = GoalsParams().share_evidence
+    reading, checked, promised = goals_c.FROM_INTEREST, goals_c.FROM_CHECK, goals_c.FROM_PROMISE
+    assert _proposed(monkeypatch, 0.0, (reading, 0.9)) == []  # on vient de se parler : elle la garde
+    assert _proposed(monkeypatch, 0.5, (reading, 0.9)) == [(goal_target(1), full / 2)]
+    assert _proposed(monkeypatch, 1.0, (checked, 0.6)) == [(goal_target(1), full)]
+    # deux lectures finies ne poussent pas deux fois : la plus notable
+    assert _proposed(monkeypatch, 0.5, (reading, 0.6), (checked, 0.9), (reading, 0.7)) == [(goal_target(2), full / 2)]
+    # contre-exemple : ce que quelqu'un attendait d'elle se dit sans attendre l'envie
+    assert _proposed(monkeypatch, 0.0, (promised, 0.6)) == [(goal_target(1), full)]
+
+
+def test_a_reading_waits_until_she_misses_him(tmp_path):
+    """Les papillons de Budapest, finis une heure après qu'ils se sont parlé : elle ne lui écrit pas aussitôt pour ça.
+    Elle le raconte plus tard, quand elle a envie de sa compagnie."""
+    async def scenario(kernel, llm):
+        await kernel.set_params("expression", ExpressionParams(murmur_adrift=0.0))
+        await connect(kernel, "user_1", "Adrien", operator=True)
+        for text in ("je mange et je file au boulot", "bon j'y vais"):
+            await (await kernel.perceive(said("user_1", text))).reply
+        await asyncio.sleep(HOUR / US)
+        opened = await kernel.mind.append([goals_c.GOAL_OPENED.draft(
+            kind=goals_c.EXPLORATION, authority=goals_c.SELF, title=Content.of("Fouiller du côté des papillons"),
+            bundles=("goals", "rss"), source="interest:papillons", sensitivity=0, desire=0.5,
+            origin=goals_c.FROM_INTEREST)], emitter="goals", correlation="genese", origin=Origin.GENESIS)
+        gid = opened.seqs[-1]
+        done = await kernel.mind.append([goals_c.GOAL_CLOSED.draft(
+            goal=gid, status=goals_c.ACHIEVED, kind=goals_c.EXPLORATION, authority=goals_c.SELF,
+            title=Content.of("Fouiller du côté des papillons"), result=Content.of("1,7 million de papillons."),
+            notable=0.8, source="interest:papillons", origin=goals_c.FROM_INTEREST)],
+            emitter="goals", correlation="genese", origin=Origin.GENESIS)
+        await asyncio.sleep(8 * HOUR / US)
+        return next(e.at for e in events(kernel) if e.seq == done.seqs[-1])
+
+    r = run(tmp_path, scenario, start=at_paris(2026, 9, 28, 10, 0))
+    first = next(e for e in r.of(rt.EPISODE_STARTED) if e.data.kind == "INITIATIVE" and e.at >= r.result)
+    assert first.at - r.result >= 30 * MINUTE  # elle partait à la minute même, sans autre raison
+    assert {goals_c.SHARE, needs_c.NEED_SOCIAL} <= set(first.data.reason.split(","))
 
 
 # ── « Fini » sans preuve ──────────────────────────────────────────────────

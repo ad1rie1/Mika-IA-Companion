@@ -8,7 +8,7 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
 | Faculté | `faculties/goals/` |
 | Contrat | `contracts/goals.py` (les sortes, les autorités) |
 | Outils | `report_step` (clôt la boucle), `goal_*` |
-| Décisions | 0020, 0030, 0043, 0047, 0053, 0054, 0089, 0094, 0096, 0097, 0150, 0160, 0366, 0384 |
+| Décisions | 0020, 0030, 0043, 0047, 0053, 0054, 0089, 0094, 0096, 0097, 0150, 0160, 0366, 0384, 0401 |
 
 ## Les règles à ne pas casser
 
@@ -16,6 +16,8 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
 - **Un but garde la filiation de la pensée d'où il est né** (`faculties/goals/faculty.py`, `audible`).
 - **Une rêverie n'est jamais une nouvelle** : elle se vit d'un trait, se dissipe sans affect, naît de ce qu'on lui a
   dit, en nombre borné par jour.
+- **Une curiosité menée au bout ne la fait pas écrire à elle seule** (ADR 0401) : elle pousse à la mesure de son envie
+  de compagnie (`needs.wants_company`), une trouvaille à la fois. Ce que quelqu'un attendait se dit sans attendre.
 - **Une réflexion ne « bloque » jamais** : elle tient en une séance et apaise quand elle est menée au bout, sans être
   un exploit.
 - **Une curiosité ordinaire menée au bout n'est pas un exploit non plus** (ADR 0366) : une exploration à elle,
@@ -26,6 +28,8 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
 
 - Une pensée qui la préoccupe ou l'intrigue fait entreprendre à son intensité ; une autre couleur, à une part. Née de
   ce qu'elle lisait pour quelqu'un (`errand`), elle n'ouvre pas d'exploration (ADR 0384).
+- Une promesse de travail à sa propriétaire ouvre une exploration ; sous condition, non : ce qu'elle attend n'est pas
+  arrivé (ADR 0401).
 - Ce qu'elle explore suit la vivacité de ses intérêts. Sans flux ni web, un centre d'intérêt n'ouvre rien (le web
   compte par le fait `web.available`).
 - Ce qu'elle a pensé de ce qu'une amie lui a confié se dit en prenant de ses nouvelles, pas juste après.

@@ -11,7 +11,7 @@ qui l'ont changée : la plus récente fait foi. « Remplacée », elle ne vaut q
 une phrase *Pourquoi*, la ligne *Révise…* s'il y a lieu ; puis sa ligne ici, sous son thème, au même titre, et son
 numéro dans le « Révisée par » des décisions qu'elle change.
 
-**Numéros non attribués :** 0167. (Lu par `tests/architecture/test_docs_agree.py`.)
+**Numéros non attribués :** 0167.
 
 ## Le noyau : journal, arbitrage, pipeline
 
@@ -162,6 +162,7 @@ numéro dans le « Révisée par » des décisions qu'elle change.
 - 0363 — Tendre n'est pas amoureuse : l'amour a sa mesure, réglée par son tempérament, vue de la console seule
 - 0366 — Ce qu'elle lit pour quelqu'un reste une tâche ; sa fierté vient de ce qui compte
 - 0384 — Ce qui nourrit sa tête : ce qu'elle vit avec quelqu'un d'abord
+- 0401 — Elle écrit par envie
 
 ## Buts, projets, Forge et atelier
 

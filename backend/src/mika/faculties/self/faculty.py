@@ -108,7 +108,9 @@ class SelfState:
 #: v16 : un rêve garde les moments dont il est fait (ADR 0390)
 #: v17 : son récit intime, et ce qu'elle y revoit d'elle ; un avis né d'une lecture ne compte plus comme ce qui la
 #: définit (ADR 0391)
-SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=17,
+#: v18 : une source devenue une confidence ferme le rêve, le journal et le récit intime aux autres, pas à qui la lui a
+#: dite ; une promesse sans date n'est jamais en retard (ADR 0401)
+SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=18,
                retired_params=("achieved_knock",))
 SELF.declare(c.PERSONA_REVISED, c.NARRATED, c.INNER_NARRATED, c.RECONSIDERED, c.JOURNALED, c.DREAMT, c.WOKE_WITH,
              c.TOUCHED, c.INTEREST_BORN, c.REFLECTED, c.CHARACTER_WRITTEN)

@@ -14,7 +14,7 @@ Fonctions pures (le verdict lui-même : ``vocab.privacy.admissible``).
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 
 from mika.kernel.events import Payload
 from mika.kernel.frame import Audience
@@ -131,6 +131,25 @@ def known_to(lineage: Lineage, about: Sequence[str], interlocutor: str, *,
             return False
         covered |= {k for r in theirs for k in _canon((*r.about, *r.told_by), resolve)}
     return set(_canon(tuple(about), resolve)) <= covered
+
+
+def confided(lineage: Lineage | None, items: Collection[int]) -> Lineage | None:
+    """La filiation d'un texte dont ces sources sont devenues des confidences après coup (un sujet délicat de la
+    personne, ADR 0099) : leurs exigences montent d'autant, comme s'il s'écrivait maintenant (ADR 0401). Qui les lui a
+    dites l'entend encore, une amie qui ne sait rien ne l'entend plus. ``None`` : une de ces sources n'a pas
+    d'exigence à elle, on ne sait pas devant qui la redire — l'appelant se tait."""
+    if lineage is None:
+        return None
+    touched = {*items} & {*lineage.sources}
+    if touched - {req.item for req in lineage.requirements}:
+        return None
+
+    def raised(r: Restriction) -> Restriction:
+        return r.model_copy(update={"sensitivity": max(r.sensitivity, int(Sensitivity.CONFIDENCE))})
+
+    return lineage.model_copy(update={"requirements": tuple(
+        req.model_copy(update={"any_of": tuple(raised(r) for r in req.any_of)}) if req.item in touched else req
+        for req in lineage.requirements)})
 
 
 def without_whom(lineage: Lineage, ceiling: int) -> bool:

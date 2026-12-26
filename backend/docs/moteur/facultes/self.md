@@ -10,7 +10,7 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
 | Tempérament | `vocab/temperament.py` (la matrice, `PROFILES`) |
 | Persona | `persona/mika.yaml` ; ses phrases dans `persona/voix.yaml` |
 | Outil | `self_journal` |
-| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374, 0390, 0391 |
+| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374, 0390, 0391, 0401 |
 
 ## Les règles à ne pas casser
 
@@ -52,7 +52,8 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
   dirait plus pareil, et pourquoi (`self.reconsidered`) ; sa mémoire la note. Ses centres d'intérêt vivent
   (`self.interests`) : d'autres naissent la nuit de ses pistes, jugés par le modèle et bornés par le code.
 - Son journal a une version « à raconter », la seule montrée à qui n'en est pas le seul concerné ni ne sait déjà
-  tout ce qu'il reprend (ADR 0372, `vocab.lineage.known_to` ; ce qu'elle a lu pour lui en est, ADR 0374) ;
+  tout ce qu'il reprend (ADR 0372, `vocab.lineage.known_to` ; ce qu'elle a lu pour lui en est, ADR 0374 ;
+  un sujet devenu délicat le ferme aux autres, pas à qui le lui a dit, ADR 0401) ;
   `self_journal` la
   relit, jamais devant une inconnue ni dans un salon. Le modèle dit lui-même ce que chaque
   rêve lui laisse (`[RÊVE: …]`) ; la couleur se pose au réveil (`self.woke_with`). Un moment déjà rêvé ne revient pas

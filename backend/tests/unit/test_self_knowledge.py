@@ -42,12 +42,13 @@ def event(et, at: int = NOW, **data) -> NS:
     return NS(type=et, data=et.payload(**data), at=at, seq=1)
 
 
-def apply(s: SelfState, *events: NS) -> SelfState:
+def apply(s: SelfState, *events: NS, pending: tuple[mc.PendingPromise, ...] = ()) -> SelfState:
+    cx = NS(facts=NS(get=lambda _key: pending))
     reducers = {mc.PROMISE_RESOLVED.name: _promise_resolved, attention_c.EXPECTATION_MISSED.name: _promise_late,
                 goals_c.GOAL_CLOSED.name: _goal_finished, projects_c.OBJECTIVE_CLOSED.name: _objective_finished,
                 mc.RESOLVED.name: _foreseen}
     for e in events:
-        s = reducers[e.type.name](s, e, None)
+        s = reducers[e.type.name](s, e, cx)
     return s
 
 
@@ -90,6 +91,23 @@ def test_a_late_promise_kept_afterwards_is_not_kept_on_time():
     renounced = event(mc.PROMISE_RESOLVED, promise=9, status=mc.DROPPED, by="consolidation")
     carried = event(mc.PROMISE_RESOLVED, promise=10, status=mc.DROPPED, by=mc.REMINDER_BY)
     assert apply(SelfState(), renounced, carried).record == ()  # la personne y renonce, un rappel la porte : rien
+
+
+def test_a_promise_without_a_date_is_never_late_only_let_go():
+    """« Je te préviens si le Miro G se casse » : personne n'a dit pour quand, l'échéance est l'horizon du code. Un rappel
+    l'a portée ensuite ; le retard, lui, restait, et son prompt disait « tu laisses filer des promesses »."""
+    def promise(i: int, implicit: bool) -> mc.PendingPromise:
+        return mc.PendingPromise(i, "user_2", NOW - DAY, NOW - 15 * DAY, implicit_due=implicit)
+
+    def late(i: int) -> NS:
+        return event(attention_c.EXPECTATION_MISSED, kind=attention_c.PROMISE, person="user_2", since=NOW - DAY, ref=i)
+
+    carried = event(mc.PROMISE_RESOLVED, promise=3, status=mc.DROPPED, by=mc.REMINDER_BY)
+    assert apply(SelfState(), late(3), carried, pending=(promise(3, True),)).record == ()
+    # abandonnée sans avoir été tenue : elle l'a laissée filer, une fois
+    assert [m.outcome for m in apply(SelfState(), late(3), lapsed(3), pending=(promise(3, True),)).record] == ["slipped"]
+    # contre-exemple : une date dite et passée est un retard
+    assert [m.outcome for m in apply(SelfState(), late(3), carried, pending=(promise(3, False),)).record] == ["slipped"]
 
 
 # ── mener au bout ─────────────────────────────────────────────────────────
