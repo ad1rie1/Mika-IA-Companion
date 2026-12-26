@@ -9,7 +9,7 @@ qui l'ont changée : la plus récente fait foi. « Remplacée », elle ne vaut q
 
 **Ajouter.** Un fichier au numéro suivant (jamais deux fois le même) : un titre `# NNNN — Titre`, cinq puces au plus,
 une phrase *Pourquoi*, la ligne *Révise…* s'il y a lieu ; puis sa ligne ici, sous son thème, au même titre, et son
-numéro dans le « Révisée par » des décisions qu'elle change. En cas de désaccord, le code fait foi : corriger.
+numéro dans le « Révisée par » des décisions qu'elle change.
 
 **Numéros non attribués :** 0167. (Lu par `tests/architecture/test_docs_agree.py`.)
 
@@ -115,6 +115,7 @@ numéro dans le « Révisée par » des décisions qu'elle change. En cas de dé
 - 0357 — Un lien entre deux personnes se dit par la croyance qui le porte, et lui revient dès qu'on nomme l'une d'elles
 - 0358 — L'entourage se montre par la croyance qui dit le lien : une entrée par phrase
 - 0359 — La fiche d'une personne qu'elle connaît est celle de l'annuaire : sa mémoire, son entourage, ses clés
+- 0400 — Le juge des rapprochements lit sa mémoire
 - 0316 — Les droits d'une ressource sont à son propriétaire
 - 0326 — En groupe, elle esquive comme entre amis
 

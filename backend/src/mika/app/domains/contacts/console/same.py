@@ -192,7 +192,7 @@ def candidates(look: Look, acc: Accounts, port: Any, store: Any, known: Known, q
     groups: list[tuple[str, list[Candidate]]] = []
     if port is not None:
         near: list[ContactLine] = []
-        for x in safely(lambda: port.suggestions(200), "rapprochements", []) or ():
+        for x in safely(lambda: port.suggestions(200, waiting=True), "rapprochements", []) or ():
             if known.sheet.id in (x.a.id, x.b.id):
                 other = x.b if x.a.id == known.sheet.id else x.a
                 sheet = safely(lambda o=other: port.sheet(o.id), "fiche d'un rapprochement")

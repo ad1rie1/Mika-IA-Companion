@@ -6,7 +6,8 @@
   personne, à partir de tout ce que l'annuaire sait d'elles. Ce dont il est sûr se fait seul : il les réunit
   (``ContactsPort.unite``, comme une preuve : jamais deux fiches qu'une opératrice a séparées, ni reliées à deux
   personnes différentes, ni un nom raconté face à quelqu'un qui lui parle), ou les sait deux et ne te les propose
-  plus. Ce dont il n'est pas sûr t'attend dans À valider › Rapprochements, avec son avis en ses mots.
+  plus. Ce dont il n'est pas sûr t'attend dans À valider › Rapprochements, avec son avis en ses mots — sauf un prénom
+  seul que rien ne rattache : il attend un indice, sans qu'on te le demande (ADR 0400).
 - **Qui il juge** (``ContactsPort.likenesses``) : les paires des suggestions (le même nom, une initiale, un prénom
   seul) et celles qui ont un mot rare de leurs noms en commun, quelle que soit sa forme — « Kévin Derval » et « Kévin
   DERVAL-EXT », « Thomas PERRIN » et « perrin thomas » : rien n'est retiré des noms, c'est la rareté d'un mot
@@ -16,10 +17,14 @@
   d'abord (un nouveau moyen de communication trouve vite sa fiche). Le juge voit de chacune ses noms, son organisation,
   son poste, ses identifiants (ses adresses et ses numéros en clair ; de Teams, seulement la sorte de compte : de son
   organisation, invité anonyme d'une réunion, personnel), où et quand elle la voit, les conversations Teams où elle
-  écrit, l'objet de ses derniers mails, les groupes du téléphone, qui l'a racontée, la personne qui lui est reliée. Il
-  rend qui est qui : des personnes (des numéros de fiches, sûres ou non, et pourquoi) et les fiches qu'il sait
-  différentes. Sa consigne est dans ``persona/voix.yaml`` (``contacts.match``) ; sa réponse est relue strictement
-  (``parse``) — illisible, rien ne change et le groupe attend que ses fiches changent.
+  écrit, l'objet de ses derniers mails, les groupes du téléphone, qui l'a racontée, la personne qui lui est reliée, et
+  quelques souvenirs que sa mémoire en garde (``recalled``, ADR 0400). Il rend qui est qui : des personnes (les fiches
+  qu'il réunit sans doute raisonnable), les paires dont il doute, et celles qu'il sait différentes — un doute ne porte
+  que sur sa paire, jamais sur tout le groupe. Sa consigne est dans ``persona/voix.yaml`` (``contacts.match``) ; sa
+  réponse est relue strictement (``parse``) — illisible, rien ne change et le groupe attend que ses fiches changent.
+- **Ses souvenirs l'aident, ils ne se répètent pas** : jamais un secret, ni ce qu'elle garde pour elle, ni son avis à
+  elle, ni rien d'une fiche reliée à quelqu'un qui lui parle ; et une raison qui en cite un ne se garde pas
+  (``discreet``). Un avis incertain se refait quand sa mémoire en apprend sur l'une des deux fiches (``RETHINK``).
 - **Combien** : au plus ``match_per_run`` appels par passage et ``match_calls_per_day`` en vingt-quatre heures (les
   appels se comptent dans l'annuaire, ``judge_calls``) ; un appel qui échoue (une panne, un quota retenu) n'est pas
   compté, le passage suivant reprend. Un passage toutes les heures, et peu après un message remarqué.
@@ -30,22 +35,26 @@ from __future__ import annotations
 import json
 import logging
 import re
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from typing import Any
 
 from mika.contracts import email as email_c
 from mika.contracts import identity as identity_c
+from mika.contracts import memory as memory_c
 from mika.contracts import phone as phone_c
 from mika.contracts import self_ as self_c
+from mika.contracts import social as social_c
 from mika.contracts import teams as teams_c
 from mika.kernel.clock import DAY, HOUR, MINUTE
 from mika.kernel.faculty import CatchUp
 from mika.kernel.frame import Frame
 from mika.kernel.language import SEMICOLON, quoted
 from mika.plugins.contacts import CONTACTS, ContactsState, params
+from mika.plugins.contacts.ingest import confided
 from mika.plugins.contacts.inspect import account_name, app_word, name_of
 from mika.plugins.contacts.portrait import teams_place
+from mika.plugins.contacts.tools import MEMORY_KINDS, memory_keys
 from mika.ports.contacts import (
     APART,
     EMAIL,
@@ -65,8 +74,11 @@ from mika.ports.contacts import (
     pair_basis,
 )
 from mika.ports.llm import LLMRequest, Message, json_object
+from mika.ports.paging import fold_text
 from mika.ports.preprocess import inert
 from mika.vocab.access import SELF
+from mika.vocab.knowledge import Known, known_of
+from mika.vocab.people import is_known_only
 from mika.vocab.phrasebook import phrase
 
 log = logging.getLogger("mika.contacts.match")
@@ -85,21 +97,31 @@ GROUP_MAX = 8
 #: ce qu'il voit d'une fiche, au plus : ses autres noms, ses conversations Teams, l'objet de ses derniers mails, les
 #: groupes du téléphone
 NAMES_SHOWN, CONVERSATIONS, SUBJECTS, GROUPS = 4, 4, 2, 3
+#: ce que sa mémoire garde d'une fiche (ADR 0400) : au plus tant de souvenirs, pris parmi tant, chacun coupé à tant de
+#: caractères
+MEMORIES, MEMORIES_SCANNED, MEMORY_MAX = 6, 60, 240
+#: un avis incertain se refait quand sa mémoire en a appris sur l'une des deux fiches — pas plus souvent que cela : une
+#: personne dont on lui parle tous les jours ne se rejuge pas à chaque souvenir
+RETHINK = DAY
+#: tant de mots de suite repris d'un souvenir : sa raison le cite
+QUOTED = 5
 #: la sortie d'un appel, au plus (jetons) : huit fiches, leurs personnes et les paires dites deux, chacune sa raison
 #: courte — une réponse coupée ne se lit pas, et son groupe attendrait que ses fiches changent
 OUTPUT_MAX = 4000
 #: la forme de la réponse, que le fournisseur garantit quand il le sait (ADR 0267) ; ``parse`` relit toujours du texte
 _CARDS = {"type": "array", "items": {"type": "integer"}}
-PERSON_SCHEMA = json_object(fiches=_CARDS, sure={"type": "boolean"}, raison={"type": "string"})
-APART_SCHEMA = json_object(fiches=_CARDS, raison={"type": "string"})
+PERSON_SCHEMA = PAIR_SCHEMA = json_object(fiches=_CARDS, raison={"type": "string"})
 MATCH_SCHEMA = json_object(personnes={"type": "array", "items": PERSON_SCHEMA},
-                           differentes={"type": "array", "items": APART_SCHEMA})
+                           peut_etre={"type": "array", "items": PAIR_SCHEMA},
+                           differentes={"type": "array", "items": PAIR_SCHEMA})
 _JSON = re.compile(r"\{.*\}", re.S)
+_WORDS = re.compile(r"\w+")
 
 
 @dataclass(frozen=True, slots=True)
 class Group:
-    """Une personne selon le juge : les numéros de ses fiches (de 1 au nombre de fiches), s'il en est sûr, pourquoi."""
+    """Une personne selon le juge : les numéros de ses fiches (de 1 au nombre de fiches), pourquoi. ``sure`` : il n'a
+    rien dit qui le contredise — ses fiches ne se réunissent que là."""
 
     cards: tuple[int, ...]
     sure: bool
@@ -109,10 +131,11 @@ class Group:
 @dataclass(frozen=True, slots=True)
 class Verdict:
     """Ce que le juge rend d'un groupe : qui est qui (``people``), et les paires de fiches (numéros, la plus petite
-    d'abord) qu'il sait deux personnes, avec pourquoi (``apart``)."""
+    d'abord) qu'il sait deux personnes (``apart``) ou dont il doute (``maybe``, ADR 0400), avec pourquoi."""
 
     people: tuple[Group, ...]
     apart: tuple[tuple[int, int, str], ...] = ()
+    maybe: tuple[tuple[int, int, str], ...] = ()
 
 
 def _reason(value: object) -> str:
@@ -130,12 +153,23 @@ def _cards(value: object, count: int) -> list[int]:
     return out
 
 
+def _pairs(value: object, count: int) -> dict[tuple[int, int], str]:
+    """Des paires de deux fiches distinctes (la plus petite d'abord), chacune sa raison ; le reste tombe."""
+    out: dict[tuple[int, int], str] = {}
+    for item in value if isinstance(value, list) else ():
+        cards = _cards(item.get("fiches"), count) if isinstance(item, dict) else []
+        if len(cards) == 2:
+            out.setdefault((min(cards), max(cards)), _reason(item.get("raison")))
+    return out
+
+
 def parse(text: str, count: int) -> Verdict | None:
     """La réponse du juge, relue strictement : un objet JSON dont « personnes » est une liste ; chaque personne, des
-    numéros de fiches (de 1 à ``count``), « sure » vrai ou non, une raison — une fiche déjà placée ne compte qu'à sa
-    première personne ; « differentes », des paires de deux fiches distinctes. Une paire dite à la fois la même
-    personne et deux rend cette personne incertaine. ``None`` : rien de lisible (pas de JSON, pas de liste, aucune
-    personne qui tienne)."""
+    numéros de fiches (de 1 à ``count``), une raison — une fiche déjà placée ne compte qu'à sa première personne ;
+    « peut_etre » et « differentes », des paires de deux fiches distinctes. Une paire dite à la fois la même personne et
+    douteuse, ou deux, rend cette personne incertaine, comme un « sure » faux qu'il ajouterait de lui-même ; une paire
+    dite douteuse et deux est douteuse. ``None`` : rien de lisible (pas de JSON, pas de liste, aucune personne qui
+    tienne)."""
     found = _JSON.search(text or "")
     if not found:
         return None
@@ -155,37 +189,41 @@ def parse(text: str, count: int) -> Verdict | None:
         if not cards:
             continue
         placed.update(cards)
-        people.append(Group(tuple(cards), item.get("sure") is True, _reason(item.get("raison"))))
+        people.append(Group(tuple(cards), item.get("sure", True) is True, _reason(item.get("raison"))))
     if not people:
         return None
-    apart: dict[tuple[int, int], str] = {}
-    listed = data.get("differentes")
-    for item in listed if isinstance(listed, list) else ():
-        if not isinstance(item, dict):
-            continue
-        cards = _cards(item.get("fiches"), count)
-        if len(cards) == 2:
-            apart.setdefault((min(cards), max(cards)), _reason(item.get("raison")))
-    # dites à la fois la même personne et deux : il n'en est pas sûr
+    maybe = _pairs(data.get("peut_etre"), count)
+    apart = {pair: why for pair, why in _pairs(data.get("differentes"), count).items() if pair not in maybe}
+    # dites à la fois la même personne, et deux ou douteuses : il n'en est pas sûr
     for i, g in enumerate(people):
         inside = {(a, b) for a in g.cards for b in g.cards if a < b}
-        if inside & set(apart):
-            people[i] = Group(g.cards, False, g.reason)
+        if inside & (set(apart) | set(maybe)):
+            people[i] = replace(g, sure=False)
             for pair in inside:
                 apart.pop(pair, None)
-    return Verdict(tuple(people), tuple((a, b, why) for (a, b), why in sorted(apart.items())))
+                maybe.pop(pair, None)
+    return Verdict(tuple(people), tuple((a, b, why) for (a, b), why in sorted(apart.items())),
+                   tuple((a, b, why) for (a, b), why in sorted(maybe.items())))
 
 
 def verdicts(order: Sequence[int], verdict: Verdict | None, bases: Mapping[int, str], now: int,
              call_id: str) -> list[Judgement]:
     """Ce que le juge dit de chaque paire du groupe (``order`` : les fiches, dans l'ordre de leurs numéros) : la même
-    personne (sûre ou non) quand il les met ensemble ; deux, sûrement, quand il le dit ; deux, sans en être sûr,
-    quand il les met à part sans rien dire. Rien de lisible : un avis vide, qui attend que les fiches changent."""
+    personne quand il les met ensemble ; la même, sans en être sûr, quand il en doute — le doute vaut alors entre les
+    deux personnes entières : ce qu'il a réuni d'un côté n'a qu'une réponse à attendre ; deux, sûrement, quand il le
+    dit ; deux, sans en être sûr, quand il les met à part sans rien dire. Rien de lisible : un avis vide, qui attend
+    que les fiches changent."""
     where: dict[int, Group] = {}
     for g in verdict.people if verdict is not None else ():
         for n in g.cards:
             where[n] = g
     apart = {(a, b): why for a, b, why in (verdict.apart if verdict is not None else ())}
+
+    def side(n: int) -> tuple[int, ...]:
+        """La personne d'une fiche, ou la fiche elle-même s'il ne l'a placée nulle part."""
+        return where[n].cards if n in where else (n,)
+
+    maybe = {frozenset((side(a), side(b))): why for a, b, why in (verdict.maybe if verdict is not None else ())}
     out = []
     for i in range(1, len(order) + 1):
         for j in range(i + 1, len(order) + 1):
@@ -196,11 +234,57 @@ def verdicts(order: Sequence[int], verdict: Verdict | None, bases: Mapping[int, 
             elif where.get(i) is not None and where.get(i) is where.get(j):
                 g = where[i]
                 out.append(Judgement(a, b, SAME, g.sure, g.reason, basis, now, call_id))
+            elif (both := frozenset((side(i), side(j)))) in maybe:
+                out.append(Judgement(a, b, SAME, False, maybe[both], basis, now, call_id))
             elif (i, j) in apart:
                 out.append(Judgement(a, b, APART, True, apart[(i, j)], basis, now, call_id))
             else:
                 out.append(Judgement(a, b, APART, False, "", basis, now, call_id))
     return out
+
+
+def recalled(ctx: Any, sheet: ContactSheet) -> tuple[Known, ...]:
+    """Ce que sa mémoire garde de cette fiche et que le juge peut voir (ADR 0400), du plus récent au plus ancien : ses
+    souvenirs et ses croyances encore tenus, d'abord ce qui dit un lien de la personne, puis les plus importants. La
+    même règle que pour faire connaître quelqu'un (``ingest.confided``) : seulement ce qu'on lui a confié, jamais un
+    secret, ni ce qu'elle garde pour elle, ni ce que ses sources restreignent ; ni son avis à elle. Rien d'une fiche
+    reliée à quelqu'un qui lui parle : sa vie n'est pas un indice."""
+    journal, get = ctx.ports.get("store"), ctx.frame.get
+    if journal is None or sheet.person:
+        return ()
+    keys, _people = memory_keys(journal, get, sheet, owner=True)
+    if not keys or any(not is_known_only(get(identity_c.KNOWN(k)) or k) for k in keys if is_known_only(k)):
+        return ()
+    v = memory_c.KNOWLEDGE
+    rows = [dict(zip(memory_c.KNOWN_COLUMNS, r, strict=True)) for r in journal.query_mind(
+        memory_c.select_known().where(v.c.status == memory_c.ACTIVE_STATUS, v.c.kind.in_(MEMORY_KINDS),
+                                      memory_c.not_own(v.c.origin), memory_c.concerning(v, keys))
+        .order_by(v.c.importance.desc(), v.c.born_at.desc(), v.c.id.desc()).limit(MEMORIES_SCANNED))]
+    found = [k for r in rows if confided(r["secret"], r["internal_only"], r["constraints"])
+             and (k := known_of(r)).told_by and k.text.strip()]
+    if len(found) > MEMORIES:
+        tied = {int(i) for (i,) in journal.query_mind(social_c.link_items(keys))}
+        found.sort(key=lambda k: k.id not in tied)
+    return tuple(sorted(found[:MEMORIES], key=lambda k: (-k.born_at, -k.id)))
+
+
+def quotes(reason: str, texts: Iterable[str]) -> bool:
+    """Cette raison reprend-elle ``QUOTED`` mots de suite d'un de ces textes ?"""
+    def runs(text: str) -> set[tuple[str, ...]]:
+        words = _WORDS.findall(fold_text(text))
+        return {tuple(words[i:i + QUOTED]) for i in range(len(words) - QUOTED + 1)}
+    said = runs(reason)
+    return bool(said) and any(said & runs(text) for text in texts)
+
+
+def discreet(verdict: Verdict, texts: Sequence[str]) -> Verdict:
+    """Ce qu'il rend, sans rien citer des souvenirs qu'il a vus (``texts``) : une raison se garde dans l'annuaire, où
+    l'oubli d'un souvenir ne va pas la chercher. Celle qui en cite un se dit d'un mot."""
+    def said(why: str) -> str:
+        return phrase("contacts.match.from_memory") if quotes(why, texts) else why
+    return Verdict(tuple(replace(g, reason=said(g.reason)) for g in verdict.people),
+                   tuple((a, b, said(why)) for a, b, why in verdict.apart),
+                   tuple((a, b, said(why)) for a, b, why in verdict.maybe))
 
 
 def system(name: str) -> str:
@@ -225,9 +309,10 @@ def teams_word(value: str) -> str:
     return phrase("contacts.match.teams.other")
 
 
-def card(ctx: Any, frame: Frame, n: int, sheet: ContactSheet, her: str) -> str:
+def card(ctx: Any, frame: Frame, n: int, sheet: ContactSheet, her: str, kept: Sequence[Known] = ()) -> str:
     """Ce que le juge voit d'une fiche : ses noms, son organisation et son poste, ses identifiants, où et quand elle la
-    voit, où elle écrit, qui l'a racontée, la personne qui lui est reliée — ce qui vient d'ailleurs, inerte."""
+    voit, où elle écrit, qui l'a racontée, ce que sa mémoire en garde (``kept`` : ``recalled``), la personne qui lui
+    est reliée — ce qui vient d'ailleurs, inerte."""
     lines = [phrase("contacts.match.card", n=n, name=inert(sheet.name, 80))]
     others = [x for x in sheet.names if x != sheet.name][:NAMES_SHOWN]
     if others:
@@ -288,6 +373,7 @@ def card(ctx: Any, frame: Frame, n: int, sheet: ContactSheet, her: str) -> str:
     if groups:
         lines.append(phrase("contacts.match.groups", titles=SEMICOLON.join(
             quoted(inert(x, 80)) for x in list(dict.fromkeys(groups))[:GROUPS])))
+    lines += [phrase("contacts.match.memory", day=day(frame, k.born_at), text=inert(k.text, MEMORY_MAX)) for k in kept]
     if sheet.person:
         lines.append(phrase("contacts.match.linked", who=inert(name_of(frame, sheet.person), 80), name=her))
     if own:
@@ -295,10 +381,13 @@ def card(ctx: Any, frame: Frame, n: int, sheet: ContactSheet, her: str) -> str:
     return "\n".join(lines)
 
 
-def ask(ctx: Any, frame: Frame, sheets: Sequence[ContactSheet], her: str) -> str:
-    """Le message du juge : les fiches du groupe, numérotées dans cet ordre."""
+def ask(ctx: Any, frame: Frame, sheets: Sequence[ContactSheet], her: str,
+        kept: Mapping[int, Sequence[Known]] | None = None) -> str:
+    """Le message du juge : les fiches du groupe, numérotées dans cet ordre, avec ce que sa mémoire garde de chacune
+    (``kept``, par fiche)."""
     return phrase("contacts.match.ask", count=len(sheets),
-                  cards="\n\n".join(card(ctx, frame, n, x, her) for n, x in enumerate(sheets, 1)))
+                  cards="\n\n".join(card(ctx, frame, n, x, her, (kept or {}).get(x.id, ()))
+                                    for n, x in enumerate(sheets, 1)))
 
 
 def groups(due: Sequence[Likeness], likes: Sequence[Likeness]) -> list[list[int]]:
@@ -335,8 +424,8 @@ def groups(due: Sequence[Likeness], likes: Sequence[Likeness]) -> list[list[int]
 
 @CONTACTS.process("contacts.match", wake_on=[teams_c.NOTICED, email_c.NOTICED, phone_c.RECEIVED,
                                                identity_c.NAME_BOUND],
-                  reads=[identity_c.IDENTITY, self_c.PERSONA], catch_up=CatchUp.ONCE, max_quantum_s=1800, priority=96,
-                  deadline_s=1800)
+                  reads=[identity_c.IDENTITY, identity_c.KNOWN, identity_c.KEYS, self_c.PERSONA],
+                  catch_up=CatchUp.ONCE, max_quantum_s=1800, priority=96, deadline_s=1800)
 class Matching:
     def __init__(self) -> None:
         #: les messages remarqués au début du dernier passage (``None`` : pas encore passé)
@@ -379,8 +468,22 @@ class Matching:
             return
         bases = store.bases({c for x in likes for c in (x.a, x.b)})
         said = {(j.a, j.b): j for j in store.judgements([(x.a, x.b) for x in likes])}
+        kept: dict[int, tuple[Known, ...]] = {}
+
+        def memories(cid: int) -> tuple[Known, ...]:
+            """Ce que sa mémoire garde de cette fiche, lu une fois par passage."""
+            if cid not in kept:
+                sheet = store.sheet(cid)
+                kept[cid] = recalled(ctx, sheet) if sheet is not None else ()
+            return kept[cid]
+
+        def learned(j: Judgement) -> bool:
+            """Un avis incertain, et du nouveau dans sa mémoire depuis : l'indice qu'il attendait, peut-être."""
+            return not j.sure and now - j.at >= RETHINK \
+                and any(k.born_at > j.at for c in (j.a, j.b) for k in memories(c))
+
         due = [x for x in likes if (j := said.get((x.a, x.b))) is None
-               or j.basis != pair_basis(bases.get(x.a, ""), bases.get(x.b, ""))]
+               or j.basis != pair_basis(bases.get(x.a, ""), bases.get(x.b, "")) or learned(j)]
         if not due:
             return
         held = getattr(ctx.llm, "held", None)
@@ -403,9 +506,10 @@ class Matching:
                 continue
             order = [x.id for x in sheets]
             mine = store.bases(order)  # ce qu'il voit, avant qu'il n'en réunisse
+            seen = {c: memories(c) for c in order}
             request = LLMRequest(role=ROLE, call_id=f"{ctx.run_id}#match:{order[0]}",
                                  system_stable=system(her),
-                                 messages=(Message("user", ask(ctx, ctx.frame, sheets, her)),),
+                                 messages=(Message("user", ask(ctx, ctx.frame, sheets, her, seen)),),
                                  max_tokens=OUTPUT_MAX, lane="background", priority=3, output_schema=MATCH_SCHEMA)
             response = await ctx.ask(request)
             if response is None:
@@ -415,6 +519,8 @@ class Matching:
             if verdict is None:
                 log.warning("réponse illisible du juge sur les fiches %s : rien ne change (%s)", order,
                             request.call_id)
+            else:
+                verdict = discreet(verdict, [k.text for got in seen.values() for k in got])
             store.judged(JudgeCall(now, request.call_id, len(order), ok=verdict is not None),
                          verdicts(order, verdict, mine, now, request.call_id))
             if verdict is None:
@@ -432,5 +538,5 @@ class Matching:
                     keep = store.unite(keep, other, reason=g.reason, call_id=request.call_id) or keep
 
 
-__all__ = ["MATCH_SCHEMA", "ROLE", "Group", "Matching", "Verdict", "ask", "card", "groups", "parse", "system",
-           "verdicts"]
+__all__ = ["MATCH_SCHEMA", "ROLE", "Group", "Matching", "Verdict", "ask", "card", "discreet", "groups", "parse",
+           "quotes", "recalled", "system", "verdicts"]

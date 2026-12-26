@@ -288,7 +288,7 @@ class PersonaSimLLM:
         if req.role == "portrait":  # ce qu'elle sait d'un contact (ADR 0298) : la doublure n'en tire rien
             return self._out(req, '{"faits": []}')
         if req.role == "match":  # le juge des rapprochements (ADR 0304) : la doublure ne tranche rien
-            return self._out(req, '{"personnes": [], "differentes": []}')
+            return self._out(req, '{"personnes": [], "peut_etre": [], "differentes": []}')
         if req.role == "triage" and "urgent" in req.messages[-1].content.lower():
             # la doublure lit ce qui presse (ADR 0384) ; le reste n'a rien de lisible : le repli juge
             return self._out(req, '{"importance": 0.8, "urgent": true, "resume": "", "reponse": false, '

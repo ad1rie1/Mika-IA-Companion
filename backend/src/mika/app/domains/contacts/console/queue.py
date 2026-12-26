@@ -34,8 +34,8 @@ MATCHES_MAX = 200
 REASONS = RULE_WORDS
 #: ce que dit la file de chaque rapprochement (ADR 0304)
 MATCH_RULE = ("Ce qu'un identifiant prouve (la même adresse, le même compte) se réunit d'office, et ce dont le juge "
-              "est sûr aussi — il ne réunit jamais deux fiches que tu as séparées ; ce qui reste ici, il n'en est pas "
-              "sûr.")
+              "est sûr aussi — il ne réunit jamais deux fiches que tu as séparées ; un prénom seul que rien ne rattache "
+              "attend un indice ; ce qui reste ici, il n'en est pas sûr.")
 #: les vues d'où ils viennent : (propriétaire, vue) — les noms à relier de l'identité ; celle des rapprochements de
 #: l'annuaire, que la file lit par le port mais que la console en MCP sert en texte (ADR 0304)
 NAMES_VIEW, MATCHES_VIEW = ("identity", "noms"), ("contacts", "rapprochements")

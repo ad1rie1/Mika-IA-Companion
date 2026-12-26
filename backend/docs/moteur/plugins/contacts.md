@@ -11,7 +11,7 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
 | Adaptateur | `adapters/contacts/` (`contacts.db`) |
 | Domaine | `app/domains/contacts/` (`api.py` : l'API par personne ; `console/` : ses pages dessinées) |
 | Protocole | `docs/protocole-moi.md` (§ 12) ; la console : `docs/console-carte.md` |
-| Décisions | 0298, 0303, 0304, 0345, 0351, 0355, 0356, 0357, 0359 |
+| Décisions | 0298, 0303, 0304, 0345, 0351, 0355, 0356, 0357, 0359, 0400 |
 
 ## Les règles à ne pas casser
 
@@ -136,14 +136,18 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
   (`memory_search` les retrouve). « Rien compris » ne se dit que sans fait ni souvenir.
 - `email_contacts` reste : quand elle travaille seule, c'est par lui qu'elle trouve une adresse.
 
-## Le juge des rapprochements (ADR 0304)
+## Le juge des rapprochements (ADR 0304, 0400)
 
 - Le processus `contacts.match` (rôle `match`) soumet les fiches qui pourraient être la même personne sans identifiant
   qui le prouve (`ContactsPort.likenesses`) : les suggestions, et les noms qui partagent des mots rares. Jamais deux
   fiches écartées, reliées à deux personnes différentes, ni un nom raconté face à quelqu'un qui lui parle ; et il
   ne réunit jamais à quelqu'un qui lui parle une fiche faite seulement de clés de sa mémoire (ADR 0355).
-- Il voit de chaque fiche ce que l'annuaire en sait, jamais son identifiant Teams. Sa réponse (`MATCH_SCHEMA`) est
-  relue strictement ; sa consigne est `contacts.match` dans `persona/voix.yaml`.
+- Il voit de chaque fiche ce que l'annuaire en sait, jamais son identifiant Teams, et quelques souvenirs
+  (`recalled`) : la même règle que pour présenter quelqu'un (`ingest.confided`), et rien d'une fiche reliée à
+  quelqu'un qui lui parle. Sa raison n'en cite aucun (`discreet` remplace celle qui le fait). Sa réponse
+  (`MATCH_SCHEMA`) est relue strictement ; sa consigne est `contacts.match` dans `persona/voix.yaml`.
+- Il doute paire par paire (`peut_etre`) : une fiche douteuse n'empêche pas les autres d'être réunies, et le doute
+  vaut entre les deux personnes entières. Une contradiction rend la personne incertaine : rien ne se réunit.
 - Sûr de la même personne : réunies d'office (`ContactsPort.unite`), défait en détachant ses identifiants. Entre
   deux personnes qu'elle connaît seulement, l'identité les relie alors aussi, et « Détacher » défait les deux (ADR
   0355). Sûr de deux : plus proposées. Sinon, dans À valider › Rapprochements avec son avis. Sûr veut dire sans doute raisonnable,
@@ -151,6 +155,10 @@ et les organisations. Elle en tire aussi, de ce qu'elle lit, ce qu'elle sait de 
 - Un avis vaut sur l'empreinte des deux fiches et sur la version de la consigne (`JUDGE_RULE`, ADR 0345) : une fiche
   qui change, ou une consigne revue, se rejuge. Les appels sont plafonnés, et le juge se coupe par un paramètre
   (`matching`).
+- Un avis incertain se refait aussi quand sa mémoire apprend quelque chose de l'une des deux fiches, une fois par
+  jour au plus (`RETHINK`). Un prénom seul à qui il n'a trouvé personne attend cet indice hors de la file :
+  `suggestions()` le tait, `suggestions(waiting=True)` le rend (`Suggestion.waits`), pour la vue de la console en
+  MCP et « C'est la même personne que… ».
 
 ## L'oubli
 

@@ -8,7 +8,7 @@ de la machine, les identités à confirmer, les rapprochements. Ses onglets en s
 | Adresses | `/admin/approbations/en_attente` (Tout ce qui attend), `courriers`, `teams`, `identites`, `rapprochements`, `historique` ; la demande ouverte `?demande=`, un élément `?element=<sorte>:<clé>` ; `POST /admin/approbations` |
 | Dessin | « Tout » et l'historique : `inspector/pages/approvals.py`, `app/handmade/tabs/approvals.py` ; les onglets : `app/handmade/waiting.py` (les identités) et la part de chaque domaine (`queue.py` dans `app/domains/mail/console/`, `teams/`, `contacts/`…) ; la source d'une demande : `app/handmade/approval_sources.py` |
 | Moteur | `docs/moteur/noyau.md` (les effets), `docs/moteur/facultes/identity.md`, `docs/moteur/plugins/contacts.md` |
-| Décisions | 0048, 0177, 0180, 0298, 0304, 0309, 0329 |
+| Décisions | 0048, 0177, 0180, 0298, 0304, 0309, 0329, 0400 |
 
 ## Les règles à ne pas casser
 
@@ -45,11 +45,13 @@ de la machine, les identités à confirmer, les rapprochements. Ses onglets en s
   leurs actions déjà orientées (s'en porter garant, la démentir ; relier ; « C'est elle ») ou en boutons (« Ce n'est
   pas elle »). Chacune ramène à la file.
 
-## Rapprochements (ADR 0298, 0304)
+## Rapprochements (ADR 0298, 0304, 0400)
 
 - Deux fiches de l'annuaire au même nom sans identifiant commun (`ContactsPort.suggestions`), côte à côte, et pourquoi
   elles se ressemblent, avec l'avis du juge quand il en a un (ce dont il est sûr s'est fait d'office) : « La même
   personne : réunir » (`contacts.rapprocher`) ou « Deux personnes différentes » (`contacts.ecarter`).
+- Un prénom seul à qui le juge n'a trouvé personne n'y est pas : il attend un indice. On le réunit quand même depuis
+  sa fiche, par « C'est la même personne que… ».
 - Une personne dont on lui a parlé que porte quelqu'un qui lui parle (`waiting_names`) : « La même personne :
   relier… » (sa fiche, « C'est la personne dont on lui a parlé » pré-rempli ; l'événement `identity.name_bound`, et la
   collecte relie la fiche du nom) ou « Deux personnes différentes » (`identity.ecarter_nom`).

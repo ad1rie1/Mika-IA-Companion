@@ -9,6 +9,10 @@ cache de Teams et un faux modèle (aucun appel réel).
 - **ce qu'il en fait** : sûr de la même personne, il les réunit (gardé, défaisable) ; sûr de deux, elles ne sont plus
   proposées (sans empêcher une preuve de les réunir plus tard) ; sinon elles t'attendent avec son avis. Un avis ne vaut
   que sur ce qu'il a vu : une fiche qui change se rejuge ;
+- **un doute ne porte que sur sa paire** (ADR 0400) : une fiche douteuse n'empêche pas les autres d'être réunies ;
+- **il lit sa mémoire** (ADR 0400) : quelques souvenirs de chaque fiche, jamais un secret, ni ce qu'elle garde pour elle,
+  ni la vie de quelqu'un qui lui parle ; il n'en cite aucun, et un avis incertain se refait quand elle en apprend ;
+- **un prénom seul que rien ne rattache** attend un indice : la file ne le demande pas (ADR 0400) ;
 - **sa réponse** est relue strictement : illisible, rien ne change et le groupe n'est pas redemandé tant que ses
   fiches ne changent pas ; une panne n'est pas comptée ; des plafonds par passage et par jour ;
 - **ce qu'il voit d'une fiche** : ses noms, son organisation, ses adresses, la sorte de son compte Teams (jamais son
@@ -29,6 +33,7 @@ from mika.adapters.contacts import ContactsStore
 from mika.adapters.teams import TeamsAccount, TeamsConfig, TeamsStore
 from mika.adapters.teams.store import same_person
 from mika.contracts import identity as identity_c
+from mika.contracts import memory as memory_c
 from mika.contracts import self_ as self_c
 from mika.inspector.text import render
 from mika.kernel.inspect import InspectContext
@@ -38,11 +43,14 @@ from mika.plugins.contacts.matching import (
     EVERY,
     GROUP_MAX,
     MATCH_SCHEMA,
+    MEMORIES,
+    RETHINK,
     ROLE,
     Matching,
     Verdict,
     groups,
     parse,
+    quotes,
     verdicts,
 )
 from mika.ports import contacts as contacts_port
@@ -65,7 +73,9 @@ from mika.ports.contacts import (
 )
 from mika.ports.llm import LLMResponse
 from mika.ports.teams import InboxBatch, InboxConversation, InboxMessage
+from mika.vocab.phrasebook import phrase
 from tests.fixtures import backend
+from tests.unit.test_contacts_lookup_memory import Mind
 
 NOW = 1_790_000_000_000_000
 DAY = 86_400_000_000
@@ -78,7 +88,7 @@ MEETING = "19:meeting_oriel@thread.v2"
 
 class Frame:
     def __init__(self, world: World) -> None:
-        self.now, self.root = world.now, None
+        self.now, self.root, self.bound = world.now, None, world.bound
         self.env = SimpleNamespace(params_of=lambda name, root: world.params if name == CONTACTS.name else None)
 
     def get(self, key):
@@ -86,6 +96,10 @@ class Frame:
             return SimpleNamespace(name="Mika")
         if getattr(key, "family", None) is identity_c.IDENTITY:
             return SimpleNamespace(name={ADRIEN: "Adrien"}.get(key.arg, ""))
+        if getattr(key, "family", None) is identity_c.KNOWN:
+            return self.bound.get(key.arg, key.arg)
+        if getattr(key, "family", None) is identity_c.KEYS:
+            return (key.arg,)
         return None
 
     def local(self, t: int | None = None) -> datetime:
@@ -128,9 +142,13 @@ class World:
                                 tmp / "teams.db", now=lambda: self.now)
         self.model = Model()
         self.process = Matching()
+        self.mind = Mind(tmp)
+        #: ce que l'identité a relié : une clé de sa mémoire → sa personne
+        self.bound: dict[str, str] = {}
 
     def run(self) -> None:
-        ctx = SimpleNamespace(state=ContactsState(), ports={"contacts": self.contacts, "teams": self.teams},
+        ctx = SimpleNamespace(state=ContactsState(),
+                              ports={"contacts": self.contacts, "teams": self.teams, "store": self.mind},
                               frame=Frame(self), now=self.now, llm=self.model, run_id="run", ask=self.model.ask)
         asyncio.run(self.process.run(ctx))
 
@@ -163,8 +181,19 @@ def world(tmp_path):
     found.teams.close()
 
 
-def person(cards_: list[int], sure: bool, why: str = "") -> dict:
-    return {"fiches": cards_, "sure": sure, "raison": why}
+def of(cards_: list[int], why: str = "") -> dict:
+    """Des fiches et une raison : une personne, une paire douteuse, ou deux personnes."""
+    return {"fiches": cards_, "raison": why}
+
+
+def said(*people: dict, maybe: tuple[dict, ...] = (), apart: tuple[dict, ...] = ()) -> str:
+    """La réponse du juge."""
+    return json.dumps({"personnes": list(people), "peut_etre": list(maybe), "differentes": list(apart)})
+
+
+def doubt(why: str = "") -> str:
+    """Sa réponse sur deux fiches dont il doute."""
+    return said(of([1]), of([2]), maybe=(of([1, 2], why),))
 
 
 # ── un identifiant Teams, une forme ──
@@ -241,9 +270,8 @@ def romain(world) -> tuple[int, int]:
 def test_what_the_judge_is_sure_of_is_united_at_once_and_kept(world):
     org, guest = romain(world)
     assert world.pairs() == {frozenset(("Romain LORME", "Romain Lorme"))}
-    world.model.answer = lambda r: json.dumps({"personnes": [person(sorted(n for ns in cards(r).values() for n in ns),
-                                                                     True, "Même nom, invité d'une réunion Oriel.")],
-                                               "differentes": []})
+    world.model.answer = lambda r: said(of(sorted(n for ns in cards(r).values() for n in ns),
+                                           "Même nom, invité d'une réunion Oriel."))
     world.run()
     (request,) = world.model.asked
     assert request.role == ROLE and request.output_schema == MATCH_SCHEMA and "Mika" in request.system_stable
@@ -268,9 +296,7 @@ def test_what_the_judge_is_sure_of_is_united_at_once_and_kept(world):
 def test_what_the_judge_doubts_waits_for_you_with_its_words(world):
     told = world.told("name:p:kevin derval", "Kévin Derval")
     teams = world.teams_seen(KEVIN, "Kévin DERVAL-EXT")
-    world.model.answer = lambda r: json.dumps({"personnes": [person([1, 2], False, "Le même nom de famille ; rien "
-                                                                                   "d'autre ne le recoupe.")],
-                                               "differentes": []})
+    world.model.answer = doubt("Le même nom de famille ; rien d'autre ne le recoupe.")
     world.run()
     (x,) = world.contacts.suggestions()
     assert {x.a.id, x.b.id} == {told, teams} and x.reason == "words" and x.verdict == SAME
@@ -288,8 +314,7 @@ def test_what_the_judge_doubts_waits_for_you_with_its_words(world):
 def test_two_people_the_judge_knows_apart_are_no_longer_proposed_but_a_proof_still_unites_them(world):
     a, b = world.teams_seen("8:orgid:p1", "Pascal Martin"), world.mail_seen("pascal@beta.fr", "Pascal Martin")
     assert world.pairs() == {frozenset(("Pascal Martin",))}
-    world.model.answer = json.dumps({"personnes": [person([1], True), person([2], True)],
-                                     "differentes": [{"fiches": [2, 1], "raison": "Deux entreprises."}]})
+    world.model.answer = said(of([1]), of([2]), apart=(of([2, 1], "Deux entreprises."),))
     world.run()
     assert world.contacts.suggestions() == []
     (j,) = world.contacts.judgements()
@@ -318,7 +343,7 @@ def test_the_judge_keeps_to_its_caps_and_can_be_turned_off(world):
     for surname in ("Martin", "Roy", "Morel"):
         world.teams_seen(f"8:orgid:{surname}", f"Paul {surname}")
         world.mail_seen(f"paul@{surname.lower()}.fr", f"Paul {surname}")
-    world.model.answer = json.dumps({"personnes": [person([1, 2], False)], "differentes": []})
+    world.model.answer = doubt()
     world.params = ContactsParams(match_per_run=2, match_calls_per_day=2)
     world.run()
     assert len(world.model.asked) == 2
@@ -344,7 +369,13 @@ def test_the_answer_is_read_strictly():
     assert got.people[0].cards == (1, 2) and got.people[0].sure and got.people[0].reason == "même compte"
     assert got.people[1].cards == (3,) and not got.people[1].sure  # « oui » n'est pas vrai ; 2 était déjà placée
     assert got.apart == ((1, 3, ""),)
-    # la même personne et deux à la fois : il n'en est pas sûr
+    # une personne qu'il réunit est sûre, sauf s'il se dédit : « sure » faux, la même paire deux ou douteuse à la fois
+    assert parse(said(of([1, 2])), 2).people[0].sure
+    hesitant = parse(said(of([1, 2]), of([3]), maybe=(of([2, 1]), of([1, 3], "peut-être"))), 3)
+    assert not hesitant.people[0].sure and hesitant.maybe == ((1, 3, "peut-être"),)
+    # douteuse et deux à la fois : douteuse ; une paire est de deux fiches
+    both = parse(said(of([1]), of([2]), maybe=(of([1, 2]), of([1]), of([1, 1])), apart=(of([1, 2]),)), 2)
+    assert both.maybe == ((1, 2, ""),) and both.apart == ()
     torn = parse('{"personnes": [{"fiches": [1, 2], "sure": true}], "differentes": [{"fiches": [1, 2]}]}', 2)
     assert not torn.people[0].sure and torn.apart == ()
     long = parse(json.dumps({"personnes": [{"fiches": [1], "sure": True, "raison": "x" * 900}]}), 1)
@@ -353,12 +384,16 @@ def test_the_answer_is_read_strictly():
 
 def test_each_pair_of_a_group_gets_its_verdict():
     order, bases = [7, 3, 5], {7: "a", 3: "b", 5: "c"}
-    got = {(j.a, j.b): j for j in verdicts(order, parse(json.dumps(
-        {"personnes": [person([1, 2], True, "oui")], "differentes": []}), 3), bases, NOW, "c1")}
+    got = {(j.a, j.b): j for j in verdicts(order, parse(said(of([1, 2], "oui")), 3), bases, NOW, "c1")}
     assert (got[(3, 7)].verdict, got[(3, 7)].sure, got[(3, 7)].reason) == (SAME, True, "oui")
     assert (got[(5, 7)].verdict, got[(5, 7)].sure) == (APART, False) and got[(3, 5)].verdict == APART
     assert got[(3, 7)].basis == pair_basis("a", "b")
     assert {j.verdict for j in verdicts(order, None, bases, NOW, "c1")} == {""}
+    # un doute sur une fiche d'une personne vaut pour toute la personne, et laisse sûre la réunion des autres
+    split = {(j.a, j.b): j for j in verdicts(order, parse(said(of([1, 2], "oui"), of([3]), maybe=(of([1, 3], "hum"),)),
+                                                          3), bases, NOW, "c1")}
+    assert split[(3, 7)].sure and [(split[p].verdict, split[p].sure, split[p].reason) for p in ((5, 7), (3, 5))] == \
+        [(SAME, False, "hum")] * 2
 
 
 def test_a_verdict_only_holds_for_what_the_judge_saw(world):
@@ -384,7 +419,7 @@ def test_a_verdict_only_holds_under_the_rule_that_gave_it(world, monkeypatch):
     monkeypatch.setattr(contacts_port, "JUDGE_RULE", contacts_port.JUDGE_RULE + 1)
     (x,) = world.contacts.suggestions()
     assert x.verdict == ""  # pas encore rejugée
-    world.model.answer = json.dumps({"personnes": [person([1, 2], True, "Même nom, même entourage.")]})
+    world.model.answer = said(of([1, 2], "Même nom, même entourage."))
     world.now += 2 * EVERY
     world.run()
     assert len(world.model.asked) == 1 and world.contacts.contact_of(EMAIL, "pascal@beta.fr") in (a, b)
@@ -395,22 +430,25 @@ def test_the_console_view_says_what_waits_what_was_united_and_what_is_apart(worl
     romain(world)
     world.teams_seen("8:orgid:p1", "Pascal Martin"), world.mail_seen("pascal@beta.fr", "Pascal Martin")
     world.teams_seen("8:orgid:j1", "Julie Roy"), world.mail_seen("julie@roy.fr", "Julie Roy")
+    world.told("name:p:boris", "Boris"), world.mail_seen("boris@valle.test", "Boris Valle")
 
     def answer(r):
         names = cards(r)
         if "Romain LORME" in names:
-            return json.dumps({"personnes": [person([1, 2], True, "Le même, invité d'Oriel.")], "differentes": []})
+            return said(of([1, 2], "Le même, invité d'Oriel."))
         if "Pascal Martin" in names:
-            return json.dumps({"personnes": [person([1], True), person([2], True)],
-                               "differentes": [{"fiches": [1, 2], "raison": "Deux entreprises."}]})
-        return json.dumps({"personnes": [person([1, 2], False, "Rien ne le recoupe.")], "differentes": []})
+            return said(of([1]), of([2]), apart=(of([1, 2], "Deux entreprises."),))
+        if "Boris" in names:
+            return said(of([1]), of([2]))
+        return doubt("Rien ne le recoupe.")
 
     world.model.answer = answer
     world.run()
     blocks = _matches(ContactsState(), Frame(world), InspectContext(store=None, ports={"contacts": world.contacts}))
     text = render(blocks, str, NOW)
     assert "à valider : 1" in text and "réunies d'office : 1" in text and "dites deux personnes : 1" in text
-    assert "appels du juge en 24 h : 3 / 40" in text
+    assert "appels du juge en 24 h : 4 / 40" in text and "en attente d'un indice : 1" in text
+    assert "Boris Valle" in text.partition("## En attente d'un indice")[2]
     assert "la même personne, sans en être sûr" in text and "Rien ne le recoupe." in text
     assert "Le même, invité d'Oriel." in text and "Deux entreprises." in text
 
@@ -424,6 +462,144 @@ def test_a_group_always_holds_the_pair_that_opened_it():
     assert groups([], likes) == []  # rien à juger : aucun appel
 
 
+# ── un doute, sa mémoire, un prénom seul (ADR 0400) ──
+
+HUGO = "name:aaaaaaaaaaaaaaaa:hugo"
+
+
+def test_a_doubtful_card_does_not_hold_back_the_two_that_are_certain(world):
+    """Le 26 décembre 2026 : deux fiches au même nom complet dans la même entreprise attendaient — un contact du
+    téléphone au nom voisin suffisait à rendre incertain tout le groupe."""
+    full, short = world.mail_seen("oriane.maillard@nordis.test", "Oriane Maillard"), \
+        world.mail_seen("om@nordis.test", "Oriane MAILLARD")
+    near = world.mail_seen("oriane83@webmail.test", "Maiyar Oriane Maillard")
+
+    def answer(r):
+        found = cards(r)
+        if len([n for ns in found.values() for n in ns]) == 2:  # la fiche réunie et la douteuse, au passage suivant
+            return doubt("Un nom voisin.")
+        same = [found["Oriane Maillard"][0], found["Oriane MAILLARD"][0]]
+        other = found["Maiyar Oriane Maillard"]
+        return said(of(same, "Le même nom, la même entreprise."), of(other),
+                    maybe=(of([same[0], other[0]], "Un nom voisin."),))
+
+    world.model.answer = answer
+    world.run()
+    kept = world.contacts.contact_of(EMAIL, "om@nordis.test")
+    assert kept == world.contacts.contact_of(EMAIL, "oriane.maillard@nordis.test") and kept in (full, short)
+    world.now += 2 * EVERY
+    world.run()
+    (x,) = world.contacts.suggestions()  # une seule question, pas une par fiche
+    assert {x.a.id, x.b.id} == {kept, near} and x.why == "Un nom voisin."
+
+
+def test_the_judge_reads_what_her_memory_keeps_of_a_card(world):
+    """« Hugo », dont on lui a parlé une fois, est celui qui a transféré un mail : seule sa mémoire le dit."""
+    told, mail = world.told(HUGO, "Hugo"), world.mail_seen("hugo@corvo.test", "Hugo Corvo")
+    world.mind.add((HUGO, ADRIEN), (ADRIEN,), "Hugo lui a prêté sa perceuse.", born=NOW - DAY)
+    world.model.answer = said(of([1, 2], "Ce qu'elle en a retenu va avec ses mails."))
+    world.run()
+    text = world.model.asked[0].messages[0].content
+    line = phrase("contacts.match.memory", day=phrase("contacts.match.day", day="20", month="09", year=2026),
+                  text="Hugo lui a prêté sa perceuse.")
+    assert line in text and HUGO not in text and text.count("souvenir du") == 1
+    assert world.contacts.contact_of(TOLD_NAME, HUGO) == world.contacts.contact_of(EMAIL, "hugo@corvo.test")
+    assert world.contacts.contact_of(TOLD_NAME, HUGO) in (told, mail)
+
+
+def test_the_judge_never_sees_a_secret_nor_her_own_opinion_nor_the_life_of_who_talks_to_her(world):
+    world.told(HUGO, "Hugo"), world.mail_seen("hugo@corvo.test", "Hugo Corvo")
+    mind = world.mind
+    mind.add((HUGO,), (ADRIEN,), "Hugo a perdu au jeu.", secret=1)
+    mind.add((HUGO,), (ADRIEN,), "Je le trouve pesant.", internal_only=1)
+    mind.add((HUGO,), (), "Elle y a repensé la nuit.")  # personne ne le lui a confié
+    mind.add((HUGO,), (ADRIEN,), "Hugo habitait Lyon.", status=memory_c.SUPERSEDED_STATUS)
+    mind.add((HUGO,), (ADRIEN,), "Rappeler Hugo.", kind=memory_c.PROMISE)
+    world.model.answer = said(of([1]), of([2]))
+    world.run()
+    assert "souvenir du" not in world.model.asked[0].messages[0].content
+    # une clé que l'identité a reliée à quelqu'un qui lui parle : sa vie n'est pas un indice
+    mind.add((HUGO,), (ADRIEN,), "Hugo apprend le piano.")
+    world.bound[HUGO] = ADRIEN
+    world.mail_seen("h.corvo@corvo.test", "Hugo Corvo")
+    world.now += 2 * EVERY
+    world.run()
+    assert len(world.model.asked) == 2 and "piano" not in world.model.asked[1].messages[0].content
+
+
+def test_the_judge_sees_a_few_memories_the_most_important_first_chosen(world):
+    world.told(HUGO, "Hugo"), world.mail_seen("hugo@corvo.test", "Hugo Corvo")
+    for i in range(MEMORIES + 3):
+        world.mind.add((HUGO,), (ADRIEN,), f"Souvenir {i}.", importance=0.1 * i, born=NOW - i * DAY)
+    world.model.answer = said(of([1]), of([2]))
+    world.run()
+    shown = [int(n) for n in re.findall(r"Souvenir (\d+)\.", world.model.asked[0].messages[0].content)]
+    assert shown == list(range(3, MEMORIES + 3))  # les plus importants, du plus récent au plus ancien
+
+
+def test_a_first_name_nothing_ties_waits_for_a_clue_without_asking_you(world):
+    told, mail = world.told(HUGO, "Hugo"), world.mail_seen("hugo@corvo.test", "Hugo Corvo")
+    assert world.pairs() == {frozenset(("Hugo", "Hugo Corvo"))}  # pas encore jugée (ou le juge est coupé) : proposée
+    world.model.answer = said(of([1]), of([2]))
+    world.run()
+    assert world.contacts.suggestions() == []
+    (x,) = world.contacts.suggestions(waiting=True)
+    assert x.waits and {x.a.id, x.b.id} == {told, mail}
+    # le même nom complet, lui, se demande toujours
+    world.teams_seen("8:orgid:p1", "Pascal Martin"), world.mail_seen("pascal@beta.fr", "Pascal Martin")
+    world.now += 2 * EVERY
+    world.run()
+    (y,) = world.contacts.suggestions()
+    assert y.a.name == y.b.name == "Pascal Martin" and y.verdict == APART and not y.waits
+
+
+def test_a_doubtful_verdict_is_judged_again_when_her_memory_learns_something(world):
+    world.told(HUGO, "Hugo"), world.mail_seen("hugo@corvo.test", "Hugo Corvo")
+    world.mind.add((HUGO,), (ADRIEN,), "Hugo est passé.", born=NOW - DAY)
+    world.model.answer = said(of([1]), of([2]))
+    world.run()
+    world.now += RETHINK + EVERY
+    world.run()
+    assert len(world.model.asked) == 1  # rien de neuf dans sa mémoire
+    world.mind.add((HUGO,), (ADRIEN,), "Hugo travaille chez Corvo.", born=world.now)
+    world.now += EVERY
+    world.model.answer = doubt("Le même employeur, peut-être.")
+    world.run()
+    assert len(world.model.asked) == 2 and "chez Corvo" in world.model.asked[1].messages[0].content
+    (x,) = world.contacts.suggestions()
+    assert x.verdict == SAME and not x.waits  # un indice : cette fois, elle t'est demandée
+    # une personne dont on parle tous les jours ne se rejuge pas à chaque souvenir
+    world.mind.add((HUGO,), (ADRIEN,), "Hugo a appelé.", born=world.now + 1)
+    world.now += 2 * EVERY
+    world.run()
+    assert len(world.model.asked) == 2
+    world.now += RETHINK
+    world.run()
+    assert len(world.model.asked) == 3
+
+
+def test_a_sure_verdict_does_not_move_with_her_memory(world):
+    world.told(HUGO, "Hugo"), world.mail_seen("hugo@corvo.test", "Hugo Corvo")
+    world.model.answer = said(of([1]), of([2]), apart=(of([1, 2], "Deux métiers."),))
+    world.run()
+    world.mind.add((HUGO,), (ADRIEN,), "Hugo est passé.", born=world.now + 1)
+    world.now += 3 * RETHINK
+    world.run()
+    assert len(world.model.asked) == 1 and world.contacts.suggestions(waiting=True) == []
+
+
+def test_a_reason_never_keeps_the_words_of_a_memory(world):
+    world.told(HUGO, "Hugo"), world.mail_seen("hugo@corvo.test", "Hugo Corvo")
+    world.mind.add((HUGO,), (ADRIEN,), "Hugo va se séparer de sa femme au printemps.")
+    world.model.answer = doubt("On dit qu'il va se séparer de sa femme, et ses mails aussi.")
+    world.run()
+    (x,) = world.contacts.suggestions()
+    assert x.why == phrase("contacts.match.from_memory")
+    assert not any("femme" in j.reason for j in world.contacts.judgements())
+    assert quotes("il VA se separer de sa femme", ["Hugo va se séparer de sa femme."])
+    assert not quotes("Le même employeur.", ["Hugo travaille chez Corvo."]) and not quotes("", [""])
+
+
 # ── ce que la relecture a montré ──
 
 
@@ -432,8 +608,7 @@ def test_a_told_name_never_reaches_someone_who_talks_to_her_through_another_card
     world.contacts.link(linked, "user_2")
     told = world.told("name:p:lea morel", "Léa Morel")
     middle = world.teams_seen("8:orgid:lea", "Léa Morel")  # la plus récente : elle ouvre le groupe des trois
-    world.model.answer = lambda r: json.dumps({"personnes": [person([1, 2, 3], True, "Le même nom partout.")],
-                                               "differentes": []})
+    world.model.answer = said(of([1, 2, 3], "Le même nom partout."))
     world.run()
     assert len(cards(world.model.asked[0]).get("Léa Morel", [])) == 3
     # quel que soit l'ordre des réunions, le nom raconté ne finit jamais sur une fiche reliée à quelqu'un qui lui parle
@@ -455,7 +630,7 @@ def test_forgetting_someone_takes_the_judges_words_that_name_them(world):
 
 def test_detaching_what_the_judge_united_takes_its_trace(world):
     org, _guest = romain(world)
-    world.model.answer = lambda r: json.dumps({"personnes": [person([1, 2], True, "Le même.")], "differentes": []})
+    world.model.answer = said(of([1, 2], "Le même."))
     world.run()
     (joined,) = world.contacts.joined()
     sheet = world.contacts.sheet(joined.keep)
@@ -470,13 +645,13 @@ def test_a_card_that_changed_during_the_call_is_not_united(world):
     def answer(r):  # pendant l'appel, une preuve change la fiche de l'invité
         world.contacts.observe_now([Observation(PHONE, "06 11 22 33 44", TEAMS, "equipe", "Romain Lorme", 0, NOW,
                                                 NOW, joins=(TEAMS_ID, VISITOR))])
-        return json.dumps({"personnes": [person([1, 2], True, "Le même.")], "differentes": []})
+        return said(of([1, 2], "Le même."))
 
     world.model.answer = answer
     world.run()
     assert world.contacts.joined() == [] and world.contacts.contact_of(TEAMS_ID, VISITOR) == guest
     world.now += 2 * EVERY
-    world.model.answer = json.dumps({"personnes": [person([1, 2], False, "Peut-être.")], "differentes": []})
+    world.model.answer = doubt("Peut-être.")
     world.run()
     assert len(world.model.asked) == 2  # son avis s'est refait sur ce qu'elle est devenue
 
@@ -485,7 +660,7 @@ def test_a_card_she_cannot_show_waits_without_a_call(world):
     world.told("name:p:lea morel", "Léa Morel")
     world.teams_seen("8:orgid:lea", "Léa Morel")
     world.contacts.reset_source(TOLD)  # plus rien de vu du nom raconté, le temps d'une relecture
-    world.model.answer = json.dumps({"personnes": [person([1, 2], True)], "differentes": []})
+    world.model.answer = said(of([1, 2]))
     world.run()
     world.now += 2 * EVERY
     world.run()

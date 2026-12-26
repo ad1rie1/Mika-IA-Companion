@@ -804,7 +804,7 @@ class ContactsStore:
             got[1 if kind == TOLD_NAME else 2].append(str(value))
         return [Held(cid, person, tuple(told), tuple(phone)) for cid, (person, told, phone) in found.items()]
 
-    def suggestions(self, limit: int = 50) -> list[Suggestion]:
+    def suggestions(self, limit: int = 50, *, waiting: bool = False) -> list[Suggestion]:
         with self._lock, self._session() as s:
             people = self._people(s)
             rules = rule_pairs(people.rows, people.informal)
@@ -822,11 +822,15 @@ class ContactsStore:
                 continue  # le juge les sait deux : elles ne t'attendent plus
             if j is None and reason == "words":
                 continue
+            # un prénom seul que rien ne rattache : aucune réponse à te demander, il attend un indice (ADR 0400)
+            waits = reason == "first_name" and j is not None and j.verdict == APART
+            if waits and not waiting:
+                continue
             # ce que le juge croit la même personne d'abord, puis ce qu'il n'a pas vu, puis ce qu'il croit deux
             order = 0 if j is not None and j.verdict == SAME else 2 if j is not None else 1
             found.append(((order, rank.get(reason, 4), a, b), Suggestion(
                 people.refs[a], people.refs[b], reason, verdict=j.verdict if j is not None else "",
-                why=j.reason if j is not None else "")))
+                why=j.reason if j is not None else "", waits=waits)))
         found.sort(key=lambda kv: kv[0])
         return [x for _, x in found[:max(1, limit)]]
 

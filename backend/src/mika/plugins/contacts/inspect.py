@@ -427,12 +427,14 @@ def verdict_words(verdict: str, sure: bool) -> str:
 # console de Mika en MCP (outil « vue », clé « contacts/rapprochements »)
 @CONTACTS.inspect("rapprochements", title="Rapprochements de l'annuaire", section="personnes", hidden=True,
                   description="Les fiches qui pourraient être la même personne : celles qui t'attendent, avec l'avis "
-                              "du juge (le rôle « match »), ce qu'il a réuni d'office et ce qu'il sait deux personnes.")
+                              "du juge (le rôle « match »), ce qu'il a réuni d'office, ce qu'il sait deux personnes "
+                              "et les prénoms seuls qui attendent un indice.")
 def _matches(s: ContactsState, frame: Frame, ctx: InspectContext) -> list[Block]:
     port = ctx.ports.get("contacts")
     if port is None:
         return [Note(NO_PORT, tone="muted")]
-    waiting = port.suggestions(200)
+    every = port.suggestions(400, waiting=True)
+    waiting, clueless = [x for x in every if not x.waits], [x for x in every if x.waits]
     page, pager = paginate(waiting, ctx.pager(size=PAGE))
     rows = tuple(Row((contact_ref(x.a.id, x.a.name), contact_ref(x.b.id, x.b.name), RULE_WORDS.get(x.reason, x.reason),
                       verdict_words(x.verdict, False) if x.verdict else "pas encore jugée", x.why or "—"))
@@ -453,7 +455,7 @@ def _matches(s: ContactsState, frame: Frame, ctx: InspectContext) -> list[Block]
     p = params(frame.env.params_of(CONTACTS.name, frame.root))
     return [
         Stats((Stat("à valider", len(waiting)), Stat("réunies d'office", len(joined)),
-               Stat("dites deux personnes", len(apart)),
+               Stat("dites deux personnes", len(apart)), Stat("en attente d'un indice", len(clueless)),
                Stat("appels du juge en 24 h", f"{len(today)} / {p.match_calls_per_day}"))),
         Table(("fiche", "et la fiche", "pourquoi", "le juge", "ce qu'il en dit"), rows, title="À valider",
               pager=pager, empty="aucune fiche n'en rappelle une autre"),
@@ -465,9 +467,14 @@ def _matches(s: ContactsState, frame: Frame, ctx: InspectContext) -> list[Block]
               tuple(Row((When(j.at), contact_ref(j.a, names[j.a]), contact_ref(j.b, names[j.b]), j.reason or "—"))
                     for j in apart[:PAGE]),
               title="Dites deux personnes par le juge", empty="rien encore"),
+        Table(("fiche", "et la fiche", "pourquoi"),
+              tuple(Row((contact_ref(x.a.id, x.a.name), contact_ref(x.b.id, x.b.name),
+                         RULE_WORDS.get(x.reason, x.reason))) for x in clueless[:PAGE]),
+              title="En attente d'un indice", empty="aucun prénom seul n'attend"),
         Note("Ce qu'un identifiant prouve se réunit d'office ; ce dont le juge est sûr aussi, et se défait en "
              "détachant ses identifiants (« Détacher » sur la fiche gardée). Le juge ne réunit jamais deux fiches que tu as séparées, ni reliées à "
-             "deux personnes différentes. " + ("" if p.matching else "Le juge est coupé (Réglages › Paramètres "
+             "deux personnes différentes. Un prénom seul que rien ne rattache ne t'est pas demandé : il se rejuge quand "
+             "sa mémoire en apprend. " + ("" if p.matching else "Le juge est coupé (Réglages › Paramètres "
                                                                       "avancés › contacts)."), tone="muted"),
     ]
 

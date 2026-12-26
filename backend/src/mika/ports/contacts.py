@@ -511,6 +511,8 @@ class Suggestion:
     #: mots — jamais sûr ici : ce qui l'est s'est fait d'office
     verdict: str = ""
     why: str = ""
+    #: un prénom seul que le juge n'a rattaché à personne (ADR 0400) : il attend un indice, la file ne le demande pas
+    waits: bool = False
 
 
 # ── le juge des rapprochements (ADR 0304) ──
@@ -585,8 +587,9 @@ class JudgeCall:
 
 
 #: la version de la consigne du juge (``contacts.match`` dans ``persona/voix.yaml``) : à monter quand elle change ce
-#: qu'il tranche — ses avis se refont alors, chacun sous la consigne qui l'a rendu (ADR 0345)
-JUDGE_RULE = 2
+#: qu'il tranche — ses avis se refont alors, chacun sous la consigne qui l'a rendu (ADR 0345) ; 3 : il lit sa mémoire,
+#: et dit de quoi il doute paire par paire (ADR 0400)
+JUDGE_RULE = 3
 
 
 def pair_basis(a: str, b: str) -> str:
@@ -751,12 +754,13 @@ class ContactsPort(Protocol):
         réunit (ADR 0355)."""
         ...
 
-    def suggestions(self, limit: int = 50) -> list[Suggestion]:
+    def suggestions(self, limit: int = 50, *, waiting: bool = False) -> list[Suggestion]:
         """Les personnes qui se ressemblent par le nom (le même nom complet, ou une initiale et le même nom), sans
         identifiant commun, ni écartées (``dismiss``), ni reliées à deux personnes différentes — moins celles que le
         juge a mises à part sûrement, plus celles qu'il croit la même personne sans en être sûr (ADR 0304), avec ce
         qu'il en dit, celles-là d'abord. Un avis ne vaut que sur ce qu'il a vu : une fiche qui a changé depuis ne le
-        porte plus."""
+        porte plus. Un prénom seul qu'il n'a rattaché à personne attend un indice (ADR 0400) : il n'est rendu qu'avec
+        ``waiting``, et le dit (``Suggestion.waits``)."""
         ...
 
     # ── le juge des rapprochements (ADR 0304) ──
