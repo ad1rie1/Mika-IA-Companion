@@ -160,6 +160,15 @@ class ChatTrayTest {
         assertNull(ChatTray.stillAcceptable(views(rm).single(), views(rm)))
     }
 
+    @Test fun `Tout accepter ne prend jamais un geste dans ton navigateur (ADR 0402)`() {
+        val fill = ApprovalCard(940, "Dans ton navigateur, sur boutique.fr", "1. Écrire « 42 » dans « Pointure »", "ee55", expiresAt = now + 10 * 60_000, capability = "browser.act", choices = listOf("trente"))
+        val pay = ApprovalCard(941, "Dans ton navigateur, sur boutique.fr", "1. Cliquer sur « Payer »", "ff66", expiresAt = now + 10 * 60_000, capability = "browser.sensitive")
+        val all = views(meteo, fill, pay)
+        assertEquals(listOf(905L, 940L, 941L), ChatTray.build(all, null, null, null, now).accords.map { it.id })
+        assertEquals(listOf(905L), ChatTray.acceptAllTargets(all).map { it.id })
+        assertNull(ChatTray.stillAcceptable(views(fill).single(), views(fill)))
+    }
+
     @Test fun `au moment de partir, une carte qui a changé ou disparu reste à la personne`() {
         val shown = views(meteo).single()
         assertEquals(905L, ChatTray.stillAcceptable(shown, views(meteo))?.id)

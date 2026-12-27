@@ -1,8 +1,8 @@
 {
   "name": "mika-navigateur-extension",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Extension de navigateur : Mika ouvre et lit des pages dans ton Chrome, sur les sites que tu lui permets.",
+  "description": "Extension de navigateur : Mika ouvre et lit des pages dans ton Chrome, y remplit et y clique sur ton accord, sur les sites que tu lui permets.",
   "scripts": {
     "test": "node --test tests/*.test.js"
   }

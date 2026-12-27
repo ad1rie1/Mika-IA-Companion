@@ -178,7 +178,7 @@ ordre (`app/composition.py`) :
 | `vault` | Le coffre de mots de passe : ce qu'elle en connaît, faire passer une entrée ou un code 2FA, ranger un mot de passe généré, les accords — sans jamais voir une valeur | `docs/moteur/plugins/vault.md` |
 | `bastion` | Les machines de chacun : les connaître à son niveau, y lancer une commande, lire ou écrire un fichier, rebondir sur une session ouverte, proposer des procédures, pinger et scanner par un relais — sur l'accord du propriétaire, sans jamais voir un secret | `docs/moteur/plugins/bastion.md` |
 | `bench` | Son établi : un dossier en cage par personne où elle pose une pièce reçue (un mail, le chat) et l'ouvre elle-même ; le réseau sur la carte de la personne | `docs/moteur/plugins/bench.md` |
-| `browser` | Des pages ouvertes et lues dans le Chrome de la personne, avec ses connexions, sur les sites qu'elle a permis | `docs/moteur/plugins/browser.md` |
+| `browser` | Des pages ouvertes, lues et remplies sur accord dans le Chrome de la personne, avec ses connexions, sur les sites qu'elle a permis | `docs/moteur/plugins/browser.md` |
 
 Les tableaux de ses canaux (par où arrive une demande, ce qu'il laisse passer, comment ça part de tes comptes) ne
 sont pas un plugin : `docs/moteur/canaux.md`.

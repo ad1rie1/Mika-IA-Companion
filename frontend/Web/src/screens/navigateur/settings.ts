@@ -47,7 +47,7 @@ function sitesRow(s: BrowserState): string {
     .map((x) => `<span class="chip">${h(x)}<button type="button" data-act="browser-site-remove" data-host="${h(x)}" title="${tr`Retirer`}" aria-label="${tr`Retirer ${h(x)}`}">${ico("x", "xs")}</button></span>`)
     .join("");
   const value = all
-    ? `<p class="small muted">${tr`Ta banque, tes mails et tout site où tu es connecté compris. Elle ne fait qu'ouvrir et lire.`}</p>`
+    ? `<p class="small muted">${tr`Ta banque, tes mails et tout site où tu es connecté compris. Elle y lit seule ; pour remplir ou cliquer, elle attend ton accord.`}</p>`
     : `${list ? `<div class="chips">${list}</div>` : `<p class="small muted">${tr`Aucun encore : elle ne peut rien ouvrir.`}</p>`}
       <div class="bw-add"><input data-site-new placeholder="${tr`exemple.fr`}" aria-label="${tr`Un site à permettre`}" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn" type="button" data-act="browser-site-add">${ico("plus", "sm")}${tr`Ajouter`}</button></div>`;
   return row(
@@ -80,7 +80,7 @@ function extensionRow(s: BrowserState): string {
 export function browserView(s: BrowserState, now: number): string {
   const address = serverAddress();
   return `<div class="set-page">
-    <p class="lede">${tr`Mika peut ouvrir et lire des pages dans ton Chrome, avec tes connexions, quand tu le lui demandes. Un contrôle « je ne suis pas un robot » ou un mot de passe à taper restent à toi : elle s'arrête, te le dit, et tu peux prendre la main d'ici ou du Chat, même loin de ton ordinateur.`}</p>
+    <p class="lede">${tr`Mika peut ouvrir et lire des pages dans ton Chrome, avec tes connexions, quand tu le lui demandes. Pour y remplir ou y cliquer, elle attend ton accord, sur une carte du Chat. Un contrôle « je ne suis pas un robot » ou un mot de passe à taper restent à toi : elle s'arrête, te le dit, et tu peux prendre la main d'ici ou du Chat, même loin de ton ordinateur.`}</p>
     ${s.plugged ? "" : `<div class="info-line small">${ico("info", "sm")}<span>${tr`Le navigateur n'est pas branché sur ce serveur.`}</span></div>`}
     ${s.owner ? "" : `<div class="info-line small">${ico("info", "sm")}<span>${tr`Mika ne se sert d'un navigateur qu'avec ses propriétaires. Un opérateur peut te l'ouvrir, dans les droits de la console.`}</span></div>`}
     ${stateCard(s, now)}

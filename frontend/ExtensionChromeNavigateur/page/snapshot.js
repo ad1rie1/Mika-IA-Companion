@@ -90,11 +90,17 @@
       .map((e) => e.innerText || e.textContent).join(" ");
   }
 
+  /** Le texte d'une étiquette, sans les choix de la liste qu'elle entoure. */
+  function worded(label) {
+    return Array.from(label.querySelectorAll("select")).reduce((text, s) => text.replace(flat(s.innerText, 20000), " "),
+      flat(label.innerText, 20000));
+  }
+
   function labelOf(el, limit) {
     const own = flat(el.getAttribute("aria-label"), limit) || flat(byIds(el.getAttribute("aria-labelledby")), limit);
     if (own) return own;
     if (el.labels && el.labels.length) {
-      const text = flat(Array.from(el.labels).map((l) => l.innerText).join(" "), limit);
+      const text = flat(Array.from(el.labels).map(worded).join(" "), limit);
       if (text) return text;
     }
     if (el.tagName === "INPUT" && /^(submit|button|reset)$/.test(el.type)) return flat(el.value || el.type, limit);
@@ -240,7 +246,11 @@
       .test(document.title + " " + said)) return "captcha";
     const asks = Array.from(document.querySelectorAll("input[type=password],input[autocomplete~=username],input[type=email]"))
       .filter((i) => big(i, 20, 8));
-    const password = asks.some((i) => i.type === "password");
+    // un mot de passe au milieu d'un vrai formulaire (une inscription) n'arrête pas la page : une connexion n'a guère
+    // qu'un identifiant à côté
+    const others = Array.from(document.querySelectorAll("input:not([type=password],[type=hidden],[type=checkbox],[type=radio],"
+      + "[type=submit],[type=button],[type=search]),textarea,select")).filter((i) => big(i, 20, 8));
+    const password = others.length <= 2 && asks.some((i) => i.type === "password");
     const place = /(log-?in|sign-?in|connexion|authenti|identifi|\/auth\b|\/sso\b|account.*(begin|session))/i.test(location.href);
     return asks.length && ((password && short) || (place && (password || short))) ? "login" : "";
   }
@@ -315,5 +325,7 @@
     return { ready: document.readyState, size: document.body ? document.body.innerText.length : 0 };
   }
 
-  root.MikaPage = { read: read, link: link, measure: measure };
+  root.MikaPage = { read: read, link: link, measure: measure,
+    // ce que lit `act.js`, dans le même monde isolé
+    parts: { refs: refs, kindOf: kindOf, labelOf: labelOf, secret: secret, checked: checked, flat: flat, plain: plain, big: big } };
 })(globalThis);

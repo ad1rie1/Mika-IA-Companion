@@ -1,11 +1,13 @@
 /*
  * Le service d'arrière-plan de « Mika · Navigateur » (ADR 0402). Il se branche à Mika par une WebSocket (la clé dans le
  * premier message, jamais dans l'adresse) et fait ce qu'elle demande dans le navigateur de la personne : ouvrir une
- * page, la lire, fermer un onglet. Protocole : `backend/docs/moteur/navigateur.md`.
+ * page, la lire, y remplir et y cliquer, fermer un onglet. Protocole : `backend/docs/moteur/navigateur.md`.
  *
  * - **Ses sites** : la personne les règle chez Mika, qui les dit en se branchant ; débranchée, elle ne va nulle part.
  *   Chaque demande le vérifie, avant et après : une page peut mener ailleurs.
  * - **Ses onglets seulement** : ceux qu'elle a ouverts, et ceux que la personne lui prête, dans un groupe à son nom.
+ * - **Remplir et cliquer** se fait en deux temps : dire ce que ça toucherait, puis le faire si la page n'a pas changé.
+ *   Qui l'accorde, et quand, se décide chez Mika.
  * - **La main de la personne** : elle voit un de ces onglets depuis Mika et y fait ses gestes, pour passer elle-même un
  *   contrôle ou se connecter. Mika ne peut pas le demander. Chrome l'affiche tant que ça dure, avec de quoi l'annuler.
  * - **Coupée**, elle ne fait plus rien ici ; elle le sait.
@@ -30,6 +32,8 @@ const LOAD_MS = 25000, SETTLE_MS = 6000, STEP_MS = 400;
  * les minuteries d'une page qu'une fois par seconde. */
 const STILL = 3, STILL_SHORT = 5, SHORT = 200;
 const LOG_MAX = 40, TABS_MAX = 20;
+/** Un clic qui ne rend pas la main (ms) : la page attend une réponse dans une boîte de dialogue. */
+const PRESS_MS = 8000;
 
 // ── ce qui se garde ──────────────────────────────────────────────────────────
 
@@ -110,6 +114,7 @@ async function plug(again) {
   const { base, key, paused } = await settings();
   const at = S.server(base);
   if (!key || at.error || (await session()).yielded || link.ws || link.timer) return;
+  unwanted.clear(); // les numéros des demandes repartent de un
   const ws = new WebSocket(S.socket(at.origin));
   link.ws = ws;
   ws.onopen = () => {
@@ -158,30 +163,41 @@ function heard(ws, raw) {
     link.sites = S.rules(said);
   } else if (said.type === "hand") {
     // un geste fait sur l'onglet d'avant ne tombe pas dans celui qui vient de s'ouvrir
-    if (said.tab === hand.tab) for (const e of Array.isArray(said.events) ? said.events : []) act(e);
+    if (said.tab === hand.tab) for (const e of Array.isArray(said.events) ? said.events : []) gesture(e);
   } else if (said.type === "seen") {
     seen(Number(said.seq));
   } else if (said.type === "go") {
     go(said.how).catch(() => { /* rien derrière */ });
+  } else if (said.type === "drop") {
+    unwanted.add(said.id);
   } else if (said.type === "do") {
-    perform(String(said.action), said.args || {}).catch((err) => {
+    perform(String(said.action), said.args || {}, () => link.ws === ws && !unwanted.has(said.id)).catch((err) => {
       console.warn("Mika · Navigateur :", err);
       return { ok: false, why: "unreadable" };
-    }).then((got) => { if (link.ws === ws) say(Object.assign({ type: "done", id: said.id }, got)); });
+    }).then((got) => {
+      unwanted.delete(said.id);
+      if (link.ws === ws) say(Object.assign({ type: "done", id: said.id }, got));
+    });
   }
 }
 
 // ── ce qu'elle demande ───────────────────────────────────────────────────────
 
+/** Les demandes que plus personne n'attend. */
+const unwanted = new Set();
+
 const no = (why, host, tab) => ({ ok: false, why: why, host: host || "", tab: tab || 0 });
 
-async function perform(action, args) {
+/** `wanted` : quelqu'un attend encore la réponse. */
+async function perform(action, args, wanted) {
   if ((await settings()).paused) return no("paused");
   switch (action) {
     case "tabs": return listTabs();
     case "open": return openPage(args);
     case "read": return readTab(Number(args.tab), args);
     case "close": return closeTab(Number(args.tab));
+    case "describe": return describe(Number(args.tab), args);
+    case "act": return act(Number(args.tab), args, wanted);
     case "hold": return hold(Number(args.tab));
     case "release": return release();
     default: return no("unreadable");
@@ -213,7 +229,7 @@ async function listTabs() {
 }
 
 async function inPage(id, name, args) {
-  await chrome.scripting.executeScript({ target: { tabId: id }, files: ["page/snapshot.js"] });
+  await chrome.scripting.executeScript({ target: { tabId: id }, files: ["page/snapshot.js", "page/act.js"] });
   const [got] = await chrome.scripting.executeScript({ target: { tabId: id }, args: [name, args || {}],
     func: (n, a) => globalThis.MikaPage[n](a) });
   return got && got.result;
@@ -328,6 +344,63 @@ async function readTab(id, args, what) {
   await stopped(id, page.wall);
   await note(what || "read", S.hostOf(page.url), page.title);
   return { ok: true, page: Object.assign(page, { tab: id, lent: got.lent }) };
+}
+
+// ── remplir et cliquer ───────────────────────────────────────────────────────
+
+/** Un onglet à elle, sur un site où elle peut agir, que la personne ne tient pas ; sinon le refus. */
+async function workable(id) {
+  const got = await mine(id);
+  if (!got) return no("tab");
+  if (hand.tab === id) return no("held");
+  const host = S.hostOf(got.tab.url), bar = await barred(host);
+  return bar ? away(id, bar, host) : { ok: true, host: host, title: got.tab.title };
+}
+
+/** Ce que des gestes toucheraient, sans rien toucher ; une page qui demande un contrôle ou une connexion se lit plutôt. */
+async function describe(id, args) {
+  const at = await workable(id);
+  if (!at.ok) return at;
+  const plan = await inPage(id, "describe", { steps: args.steps });
+  if (!plan) return no("unreadable");
+  if (plan.wall) return readTab(id, { max: args.max });
+  if (plan.why) return Object.assign(no(plan.why, at.host, id), { step: plan.step });
+  if (S.hostOf(plan.url) !== at.host) return no("changed", at.host, id);
+  return { ok: true, tab: id, plan: { ...plan, tab: id } };
+}
+
+/** Les onglets où un clic à elle vient de partir → l'onglet qu'il a ouvert (0 : aucun). */
+const pressing = new Map();
+
+/** Les gestes accordés, si la page est encore celle qui a été décrite. `tab` : celui où ça mène. */
+async function act(id, args, wanted) {
+  const at = await workable(id);
+  if (!at.ok) return at;
+  if (!wanted()) return no("late");
+  const steps = args.steps || [];
+  const ready = await inPage(id, "fulfil", { token: args.token, steps: steps });
+  if (!ready || !ready.ok) return Object.assign(no((ready && ready.why) || "unreadable", at.host, id), { step: ready && ready.step });
+  if (!ready.press) {
+    await note("act", at.host, at.title);
+    return { ok: true, tab: id };
+  }
+  // l'onglet a pu être pris, ou la demande abandonnée, pendant qu'on remplissait : le clic ne part pas
+  if (!wanted() || hand.tab === id) return no("partly", at.host, id);
+  pressing.set(id, 0);
+  try {
+    const pressed = await Promise.race([
+      inPage(id, "press", steps[steps.length - 1]).catch(() => ({ ok: true })), // la page est partie avec le clic
+      pause(PRESS_MS).then(() => ({ why: "dialog" })),
+    ]);
+    if (!pressed || pressed.why) return no((pressed && pressed.why) || "unreadable", at.host, id);
+    await note("act", at.host, at.title);
+    await arrived(id);
+    const next = pressing.get(id);
+    if (next) await arrived(next);
+    return { ok: true, tab: next || id };
+  } finally {
+    pressing.delete(id);
+  }
 }
 
 /** Son onglet est sur un site où elle ne va pas (une connexion ailleurs, souvent) : la personne peut y prendre la main. */
@@ -480,7 +553,7 @@ async function sayHolding() {
   if (tab && hand.tab === id) say({ type: "holding", tab: id, url: tab.url, title: tab.title, tabs: tabs });
 }
 
-function act(e) {
+function gesture(e) {
   const asked = hand.tab && e ? H.command(e) : null;
   if (asked) order(hand.tab, asked[0], asked[1]).catch(() => { /* la page change */ });
 }
@@ -521,13 +594,17 @@ async function stoppedShort(id) {
   if (hand.tab === id) await dropped("failed");
 }
 
-/** Un onglet ouvert depuis celui qu'elle tient (une fenêtre de connexion) : la main passe dessus. */
-async function opened(tab) {
-  if (!hand.tab || tab.openerTabId !== hand.tab) return;
-  const from = hand.tab;
-  await take(tab.id, false);
-  hand.from.set(tab.id, from);
-  await inTurn(() => grasp(tab.id));
+/** Un onglet ouvert depuis un des siens : par un clic à elle, il est à elle ; depuis celui que la personne tient (une
+ * fenêtre de connexion), la main passe dessus. */
+async function opened(id, from) {
+  if (!from || !(pressing.has(from) || from === hand.tab)) return;
+  await take(id, false);
+  if (pressing.has(from)) {
+    pressing.set(from, id);
+    return;
+  }
+  hand.from.set(id, from);
+  await inTurn(() => grasp(id));
 }
 
 /** Un onglet se ferme : la main revient à celui qui l'avait ouvert, sinon elle est perdue. */
@@ -595,7 +672,10 @@ chrome.runtime.onMessage.addListener((said, from, answer) => {
 
 // ── ce qui réveille le service ───────────────────────────────────────────────
 
-chrome.tabs.onCreated.addListener((tab) => { opened(tab).catch(() => { /* fermé aussitôt */ }); });
+// `openerTabId` nomme souvent l'onglet affiché, pas celui qui en ouvre un autre : seul `webNavigation` le dit
+chrome.webNavigation.onCreatedNavigationTarget.addListener((said) => {
+  opened(said.tabId, said.sourceTabId).catch(() => { /* fermé aussitôt */ });
+});
 chrome.tabs.onUpdated.addListener((id, now) => {
   if (id === hand.tab && (now.url || now.title || now.status === "complete")) sayHolding().catch(() => { /* rien */ });
   if (now.status !== "complete") return;

@@ -25,6 +25,7 @@ import { read, write } from "../../shared/storage";
 import { $, on } from "../../shell/dom";
 import { readAgendaCards, type AgendaCardData } from "../agenda/chat";
 import { isVaultCapability } from "../coffre/chat";
+import { isBrowserCapability } from "../navigateur/card";
 import { isBastionCapability } from "../serveurs/chat";
 import { accordToggle, approvalsMarkup, cardKinds, elsewhere, type ApprovalNote, type CardKind } from "./markup";
 
@@ -52,8 +53,8 @@ export class ApprovalCards {
   private cardKinds = new Map<number, CardKind>();
   /** Sur un téléphone, les cartes-liens (Mail, Teams) dépliées sous leur ligne. */
   private linksOpen = false;
-  /** Ce qu'on a choisi pour chaque carte en attente de sa réponse (accepter, refuser, partager durablement). */
-  private readonly decided = new Map<number, ApprovalDecision>();
+  /** Ce qu'on a choisi pour chaque carte en attente de sa réponse (accepter, refuser, partager durablement), et sa sorte. */
+  private readonly decided = new Map<number, { decision: ApprovalDecision; capability: string }>();
   /** Les cartes d'un ajout à l'agenda : l'événement qu'elles ajouteraient (ADR 0309), lu à part. */
   private agendaCards = new Map<number, AgendaCardData>();
 
@@ -99,9 +100,9 @@ export class ApprovalCards {
     const result = approvalResult(data);
     if (!result) return;
     this.approvals = withResult(this.approvals, result.id);
-    const decision = this.decided.get(result.id);
+    const { decision, capability } = this.decided.get(result.id) ?? {};
     this.decided.delete(result.id);
-    this.noteApproval(resultMessageFor(result.status, decision), isDecisionTaken(result.status));
+    this.noteApproval(resultMessageFor(result.status, decision, Date.now(), capability), isDecisionTaken(result.status));
     this.paintApprovals();
   }
 
@@ -117,7 +118,7 @@ export class ApprovalCards {
       this.paintApprovals();
       return;
     }
-    this.decided.set(id, decision);
+    this.decided.set(id, { decision, capability: this.cardKinds.get(id)?.capability ?? "" });
     this.approvals = withDecisionSent(this.approvals, id);
     this.paintApprovals();
   }
@@ -127,10 +128,12 @@ export class ApprovalCards {
     if (!this.autoAccept || !this.ws) return;
     // un brouillon de mail ou une réponse Teams se décide là où il partira (ADR 0191) : jamais accepté d'office ici ;
     // une carte du coffre (ADR 0329 : un mot de passe qui part, une app qui s'en sert) non plus — seul son
-    // propriétaire décide, carte par carte ; une commande sur une machine (ADR 0333) non plus
+    // propriétaire décide, carte par carte ; une commande sur une machine (ADR 0333), un geste dans son navigateur
+    // (ADR 0402) non plus
     const here = { ...this.approvals, cards: this.approvals.cards.filter((c) => {
       const capability = this.cardKinds.get(c.id)?.capability;
-      return !elsewhere(this.cardKinds.get(c.id)) && !isVaultCapability(capability) && !isBastionCapability(capability);
+      return !elsewhere(this.cardKinds.get(c.id)) && !isVaultCapability(capability) && !isBastionCapability(capability)
+        && !isBrowserCapability(capability);
     }) };
     const frame = autoAcceptFrame(here, Date.now(), this.autoAccepted);
     if (!frame || !this.ws.sendApproval(frame)) return;

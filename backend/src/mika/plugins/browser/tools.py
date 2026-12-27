@@ -1,6 +1,6 @@
 """Ce qu'elle lit dans le navigateur de la personne (ADR 0402) : ses onglets, une adresse, un lien, une page.
 
-Suivre un lien, c'est ouvrir son adresse : aucun clic, aucun script de la page ne part d'ici. Une adresse est toujours
+Suivre un lien, c'est ouvrir son adresse : aucun clic ne part d'ici (``acts``). Une adresse est toujours
 en https, sur un site que la personne a permis (Paramètres › Navigateur) — le serveur et l'extension le vérifient. Une
 page qui demande un contrôle ou une connexion s'arrête là : c'est à la personne, qui peut y prendre la main à distance.
 """
@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from mika.contracts import browser as c
 from mika.kernel.faculty import ToolResult
-from mika.plugins.browser import BROWSER, params_of
+from mika.plugins.browser import BROWSER, BrowserState, params_of
 from mika.ports.browser import ADDRESS, CLOSE, OPEN, READ, SITE, TABS, TITLE_MAX, URL_MAX, Answer, Page, Tab
 from mika.ports.preprocess import cite, inert
 from mika.vocab.access import KEEP_FLOORS
@@ -23,7 +23,8 @@ from mika.vocab.phrasebook import phrase
 from mika.vocab.rights import here_allowed
 
 LIST_TABS, OPEN_PAGE, READ_PAGE, CLOSE_TAB = "browser_tabs", "browser_open", "browser_read", "browser_close"
-EPISODES = [Kind.REPLY]
+#: quand elle parle à la personne ; une initiative, seulement pour la suite de ses gestes (``in_talk``)
+EPISODES = [Kind.REPLY, Kind.INITIATIVE]
 #: ce qu'on tire d'une page de son navigateur ne se dit jamais en dessous d'une confidence : elle y est connectée
 FLOOR = KEEP_FLOORS["prive"]
 #: une adresse telle qu'on la lui montre, au plus
@@ -34,6 +35,18 @@ SHOWN_SITES = 60
 
 def refused(text: str) -> ToolResult:
     return ToolResult(ok=False, content=text)
+
+
+def in_talk(audience: Any, kind: str, frame: Any = None) -> bool:
+    """En réponse à la personne ; d'elle-même, seulement quand elle lui dit ce qu'ont donné des gestes accordés
+    (``ToolSpec.here``) : elle relit la page et continue ce qu'on lui a demandé, jamais une visite de son cru."""
+    if kind != Kind.INITIATIVE:
+        return True
+    person = getattr(audience, "person", "") or ""
+    if frame is None or not person:
+        return False
+    s: BrowserState = frame.state(c.OWNER)
+    return any(r.person == person and r.owed(frame.now) for r in s.requests.values())
 
 
 def desk(ctx: Any, tool: str, acts: bool = False) -> tuple[Any, str] | ToolResult:
@@ -124,7 +137,7 @@ class CloseArgs(BaseModel):
 
 @BROWSER.tool(LIST_TABS, description=phrase("browser.tools.tabs.description"),
               label=phrase("browser.tools.tabs.label"), args=TabsArgs, bundle=c.BUNDLE, episodes=EPISODES,
-              owner_only=True, outside=True)
+              owner_only=True, outside=True, here=in_talk)
 async def browser_tabs(args: TabsArgs, ctx: Any) -> Any:
     got = desk(ctx, LIST_TABS)
     if isinstance(got, ToolResult):
@@ -145,7 +158,7 @@ async def browser_tabs(args: TabsArgs, ctx: Any) -> Any:
 
 @BROWSER.tool(OPEN_PAGE, description=phrase("browser.tools.open.description"),
               label=phrase("browser.tools.open.label"), args=OpenArgs, bundle=c.BUNDLE, episodes=EPISODES,
-              owner_only=True, outside=True)
+              owner_only=True, outside=True, here=in_talk)
 async def browser_open(args: OpenArgs, ctx: Any) -> Any:
     got = desk(ctx, OPEN_PAGE)
     if isinstance(got, ToolResult):
@@ -164,7 +177,7 @@ async def browser_open(args: OpenArgs, ctx: Any) -> Any:
 
 @BROWSER.tool(READ_PAGE, description=phrase("browser.tools.read.description"),
               label=phrase("browser.tools.read.label"), args=ReadArgs, bundle=c.BUNDLE, episodes=EPISODES,
-              owner_only=True, outside=True)
+              owner_only=True, outside=True, here=in_talk)
 async def browser_read(args: ReadArgs, ctx: Any) -> Any:
     got = desk(ctx, READ_PAGE)
     if isinstance(got, ToolResult):
@@ -177,7 +190,7 @@ async def browser_read(args: ReadArgs, ctx: Any) -> Any:
 
 @BROWSER.tool(CLOSE_TAB, description=phrase("browser.tools.close.description"),
               label=phrase("browser.tools.close.label"), args=CloseArgs, bundle=c.BUNDLE, episodes=EPISODES,
-              owner_only=True)
+              owner_only=True, here=in_talk)
 async def browser_close(args: CloseArgs, ctx: Any) -> Any:
     got = desk(ctx, CLOSE_TAB)
     if isinstance(got, ToolResult):

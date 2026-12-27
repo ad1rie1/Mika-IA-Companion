@@ -63,7 +63,7 @@ BORNE_MEM=5G BORNE_TEMPS=40m ../../scripts/borne.sh ./gradlew --no-daemon testDe
 |---|---|
 | La socket et les trames | `FrameCodecTest`, `MikaSocketTest`, `OkHttpWsTransportTest` (`FakeWsTransport`), `OutboxPolicyTest`, `StrandFramesTest`, `ServerBaseTest`, `BearerInterceptorTest`, `Base64AndFrameWriterTest`, `TimestampTest` |
 | Le fil | `ChatSyncTest` (dont tes pièces qui apprennent de quoi se reprendre), `ChatEngineTest`, `StrandsTest`, `StrandSyncTest`, `WorkLogTest`, `ChatItemsTest`, `BubbleContentTest`, `InlineMarkupTest`, `ProMarkdownTest` |
-| Le chat à l'écran | `ChatTrayTest` (ce qui se décide ici ou ailleurs, les brouillons comptés une fois, « Tout accepter »), `ApprovalsTest`, `MapNotesTest`, `LookedNoteTest`, `SearchRulesTest`, `ExchangedFilesTest`, `AppForegroundTest` et `BackStackTest` (la conversation à l'écran ou non), `ChatCueTest` |
+| Le chat à l'écran | `ChatTrayTest` (ce qui se décide ici ou ailleurs, les brouillons comptés une fois, « Tout accepter », jamais un geste dans le navigateur), `ApprovalsTest`, `MapNotesTest`, `LookedNoteTest`, `SearchRulesTest`, `ExchangedFilesTest`, `AppForegroundTest` et `BackStackTest` (la conversation à l'écran ou non), `ChatCueTest` |
 | Les fichiers, le partage | `AttachmentPolicyTest`, `ImagePlanTest`, `OutboxFilesTest`, `ComposerDraftTest`, `MikaFileRefsTest`, `ShareInboxTest`, `ShareParserTest` |
 | La session | `AuthRepositoryTest` (une fermeture qui va au bout et rend le jeton), `AuthApiTest`, `AuthErrorsTest`, `TokenVaultTest`, `MeRepositoryTest` (rien de la session d'avant), `MoiApiTest`, `RedactTest` |
 | « Ce qu'elle fait » | `InnerStateReducerTest`, `MindLabelsTest`, `StatusLineTest`, `MindCardsTest` |

@@ -222,9 +222,13 @@ export function resultMessage(status: unknown): string {
 const THIRTY_MIN_MS = 30 * 60_000;
 
 /** Le sort d'une décision, selon ce qu'on a choisi : un partage durable accepté (`share`, ADR 0329) le dit ainsi ;
- *  « Accorder 30 min » (`trente`, ADR 0333) dit jusqu'à quand, compté de la réponse du serveur (`now`). */
-export function resultMessageFor(status: unknown, decision: ApprovalDecision | undefined, now = Date.now()): string {
+ *  « Accorder 30 min » (`trente`, ADR 0333) dit jusqu'à quand, compté de la réponse du serveur (`now`), et où : une
+ *  machine, ou un site de son navigateur (`capability`, ADR 0402). */
+export function resultMessageFor(status: unknown, decision: ApprovalDecision | undefined, now = Date.now(), capability = ""): string {
   if (status === "approved" && decision === "share") return tr("Partagé durablement — l'entrée est dans son Coffre, pour s'en servir.");
+  if (status === "approved" && decision === "trente" && capability.startsWith("browser.")) {
+    return tr`Accordé pour 30 min sur ce site, jusqu'à ${clock(now + THIRTY_MIN_MS)} : ses gestes y passent sans carte, sauf payer, envoyer, publier, supprimer ou s'engager.`;
+  }
   if (status === "approved" && decision === "trente") {
     return tr`Accordé pour 30 min sur cette machine, jusqu'à ${clock(now + THIRTY_MIN_MS)} : ses commandes passent sans carte, sauf les commandes sensibles.`;
   }

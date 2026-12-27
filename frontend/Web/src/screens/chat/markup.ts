@@ -7,6 +7,7 @@
 import { many, tr } from "../../lang/tr";
 import type { AgendaCardData } from "../agenda/chat";
 import { isVaultCapability, vaultApprovalCard } from "../coffre/chat";
+import { browserApprovalCard, isBrowserCapability } from "../navigateur/card";
 import { bastionApprovalCard, isBastionCapability } from "../serveurs/chat";
 import { parseBlocks, parseInline } from "../../ui/inlineMarkup";
 import { renderProMarkdown } from "../../ui/proMarkdown";
@@ -528,6 +529,7 @@ export function approvalsMarkup(
       : event ? agendaApprovalCard(state, card, now, opts.open.has(card.id), event)
         : isVaultCapability(capability) ? vaultApprovalCard(state, card, now, opts.open.has(card.id), capability ?? "",
           24, opts.kinds?.get(card.id)?.choices ?? [])
+          : isBrowserCapability(capability) ? browserApprovalCard(state, card, now, capability ?? "", opts.kinds?.get(card.id)?.choices ?? [])
           : isBastionCapability(capability) ? bastionApprovalCard(state, card, now, opts.open.has(card.id), capability ?? "", opts.kinds?.get(card.id)?.choices ?? [],
             opts.kinds?.get(card.id)?.op ?? "")
             : approvalCard(state, card, now, opts.open.has(card.id)));

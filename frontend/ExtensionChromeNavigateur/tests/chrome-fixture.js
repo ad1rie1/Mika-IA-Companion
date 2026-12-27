@@ -100,6 +100,7 @@ async function mika(accepts, allowed) {
   await new Promise((resolve) => { server.listen(0, "127.0.0.1", resolve); });
   return {
     server: server, got: got, pictures: pictures, say: (frame) => send(socket, 1, Buffer.from(JSON.stringify(frame))), origin: "http://127.0.0.1:" + server.address().port,
+    ids: () => Array.from(waiting.keys()),
     ask: (action, args) => new Promise((resolve) => {
       last += 1;
       waiting.set(last, resolve);
@@ -109,8 +110,8 @@ async function mika(accepts, allowed) {
 }
 
 /** Un Chrome jetable, sans écran, avec l'extension chargée ; `granted` : les seuls sites que Chrome lui laisse (la
- * personne peut restreindre une extension dans les réglages de Chrome). */
-async function chrome(dir, port, granted) {
+ * personne peut restreindre une extension dans les réglages de Chrome) ; `flags` : d'autres options de Chrome. */
+async function chrome(dir, port, granted, flags) {
   const copy = path.join(dir, "extension");
   fs.cpSync(ROOT, copy, { recursive: true, filter: (from) => !/(^|\/)(tests|node_modules)$/.test(from) });
   const manifest = JSON.parse(fs.readFileSync(path.join(copy, "manifest.json"), "utf8"));
@@ -119,7 +120,7 @@ async function chrome(dir, port, granted) {
   const child = spawn(CHROME, ["--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-gpu",
     "--user-data-dir=" + path.join(dir, "profil"), "--remote-debugging-pipe", "--enable-unsafe-extension-debugging",
     "--ignore-certificate-errors", "--host-resolver-rules=MAP *.test:443 127.0.0.1:" + port + ", MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
-    "--disable-background-networking", "--disable-component-update", "--disable-sync", "about:blank"],
+    "--disable-background-networking", "--disable-component-update", "--disable-sync", ...(flags || []), "about:blank"],
   { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
   const waiting = new Map();
   let last = 0, held = "";

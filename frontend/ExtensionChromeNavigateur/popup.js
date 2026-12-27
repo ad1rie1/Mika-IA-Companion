@@ -47,6 +47,7 @@ function did(what) {
   switch (what) {
     case "open": return either("ouvert", "opened");
     case "read": return either("lu", "read");
+    case "act": return either("rempli ou cliqué", "filled in or clicked");
     case "close": return either("fermé", "closed");
     default: return what;
   }

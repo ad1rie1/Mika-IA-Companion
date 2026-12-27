@@ -39,11 +39,19 @@
 .bw-type { display: none; align-items: center; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--border); flex: none; }
 .bw-type input { flex: 1; min-width: 0; }
 
+/* La carte de ce qu'elle voudrait faire dans une page : ce qu'elle remplirait se lit d'emblée. */
+.bw-ap { border-color: var(--mika-line); }
+.bw-ap.sensitive { border-color: var(--warn); }
+.bw-ap .ap-line > .ico { color: var(--mika); }
+.bw-ap.sensitive .ap-line > .ico { color: var(--warn); }
+.bw-ap .ap-raw { max-height: 220px; margin-bottom: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
 /* Au doigt : le champ qui écrit dans la page, et de quoi la faire défiler. */
 @media (pointer: coarse) {
   .bw-type, .bw-scroll { display: flex; }
 }
 @media (max-width: 760px) {
+  .bw-ap .ap-raw { max-height: none; } /* la bande des cartes défile déjà */
   .modal-scrim:has(> .bw-hand) { padding: 0; }
   .modal.bw-hand { width: 100vw; height: 100dvh; border-radius: 0; }
   .bw-bar { padding: 6px 12px; }

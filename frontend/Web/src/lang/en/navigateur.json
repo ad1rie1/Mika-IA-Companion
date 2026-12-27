@@ -27,7 +27,7 @@
   "Mika n'a pas le droit d'aller sur {0}": "Mika isn't allowed to go to {0}",
   "Mika ne se sert d'un navigateur qu'avec ses propriétaires. Un opérateur peut te l'ouvrir, dans les droits de la console.": "Mika only uses a browser with her owners. An operator can open it to you, in the console's rights.",
   "Mika ne voit pas ce que tu fais ici, et rien n'en est gardé.": "Mika doesn't see what you do here, and nothing of it is kept.",
-  "Mika peut ouvrir et lire des pages dans ton Chrome, avec tes connexions, quand tu le lui demandes. Un contrôle « je ne suis pas un robot » ou un mot de passe à taper restent à toi : elle s'arrête, te le dit, et tu peux prendre la main d'ici ou du Chat, même loin de ton ordinateur.": "Mika can open and read pages in your Chrome, signed in as you, when you ask her to. An “I'm not a robot” check or a password to type stays yours: she stops, tells you, and you can take over from here or from the Chat, even away from your computer.",
+  "Mika peut ouvrir et lire des pages dans ton Chrome, avec tes connexions, quand tu le lui demandes. Pour y remplir ou y cliquer, elle attend ton accord, sur une carte du Chat. Un contrôle « je ne suis pas un robot » ou un mot de passe à taper restent à toi : elle s'arrête, te le dit, et tu peux prendre la main d'ici ou du Chat, même loin de ton ordinateur.": "Mika can open and read pages in your Chrome, signed in as you, when you ask her to. To fill something in or click there, she waits for your go-ahead, on a card in the Chat. An “I'm not a robot” check or a password to type stays yours: she stops, tells you, and you can take over from here or from the Chat, even away from your computer.",
   "Monter dans la page": "Scroll the page up",
   "Montrée une fois à sa création ; seule son empreinte est gardée. Un seul navigateur à la fois : le dernier branché garde la place.": "Shown once when created; only its fingerprint is kept. One browser at a time: the last one connected keeps the place.",
   "Navigateur": "Browser",
@@ -41,7 +41,7 @@
   "Rendre la main": "Hand back",
   "Reprendre la main": "Take over again",
   "Seulement ceux-ci": "Only these",
-  "Ta banque, tes mails et tout site où tu es connecté compris. Elle ne fait qu'ouvrir et lire.": "Including your bank, your mail and any site you are signed in to. She only opens and reads.",
+  "Ta banque, tes mails et tout site où tu es connecté compris. Elle y lit seule ; pour remplir ou cliquer, elle attend ton accord.": "Including your bank, your mail and any site you are signed in to. She reads there on her own; to fill something in or click, she waits for your go-ahead.",
   "Ta session est finie : reconnecte-toi.": "Your session has ended: sign in again.",
   "Tes sites": "Your sites",
   "Ton navigateur": "Your browser",
@@ -59,5 +59,8 @@
   "{0}, branché {1}.": "{0}, connected {1}.",
   "« Annuler » a été cliqué dans Chrome : l'onglet ne se montre plus.": "“Cancel” was clicked in Chrome: the tab is no longer shown.",
   "à brancher": "not set up yet",
-  "Écrire dans la page": "Write in the page"
+  "Écrire dans la page": "Write in the page",
+  "ce geste passe toujours par ta carte": "this one always goes through your card",
+  "Ses gestes sur ce site passent sans carte pendant 30 min, sauf payer, envoyer, publier, supprimer ou s'engager": "What she does on this site goes without a card for 30 min, except paying, sending, publishing, deleting or committing you",
+  "Accordé pour 30 min sur ce site, jusqu'à {0} : ses gestes y passent sans carte, sauf payer, envoyer, publier, supprimer ou s'engager.": "Granted for 30 min on this site, until {0}: what she does there goes without a card, except paying, sending, publishing, deleting or committing you."
 }

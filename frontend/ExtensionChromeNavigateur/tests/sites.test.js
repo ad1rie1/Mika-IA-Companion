@@ -63,7 +63,7 @@ test("les deux langues ont les mêmes textes fixes, et le manifeste ne demande q
   const html = fs.readFileSync(path.join(root, "popup.html"), "utf8").replace(/^<html lang="fr">$/m, "");
   assert.equal((html.match(/lang="fr"/g) || []).length, (html.match(/lang="en"/g) || []).length);
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
-  assert.deepEqual(manifest.permissions, ["alarms", "debugger", "notifications", "scripting", "storage", "tabGroups"]);
+  assert.deepEqual(manifest.permissions, ["alarms", "debugger", "notifications", "scripting", "storage", "tabGroups", "webNavigation"]);
   assert.deepEqual(manifest.host_permissions, ["https://*/*"]);
   assert.equal(manifest.incognito, "not_allowed");
 });

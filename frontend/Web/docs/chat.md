@@ -65,6 +65,9 @@ opératrice, le mode pro en plus. C'est l'écran d'accueil (`#chat`).
 - **La fenêtre « Prendre la main »** (`screens/navigateur/window.ts` ; ce qui se calcule, dans `hand.ts`) dessine
   l'onglet et y porte la souris, le doigt et le clavier. Une image ne s'affiche que si son onglet est celui qu'on tient,
   et les gestes le nomment : un clic ne tombe jamais dans la page d'avant. La fermer rend la main.
+- **Ce qu'elle voudrait y faire** (`browser.act`, `browser.sensitive`) : la page, chaque geste et chaque valeur, dépliés
+  d'emblée — c'est ça qu'on accorde (`screens/navigateur/card.ts`). « Accorder 30 min » (`trente`) seulement si la carte
+  le propose, jamais pour ce qui engage ; « Tout accepter » n'en prend aucune.
 - « C'est fait, dis-le à Mika » envoie un message ordinaire dans le fil ; il n'existe que depuis le Chat.
 
 ## Les fichiers (ADR 0312)

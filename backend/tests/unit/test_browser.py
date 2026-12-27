@@ -8,6 +8,7 @@
 - **Ce qui l'arrête** se garde tant que ce n'est pas passé, pour la personne ;
 - **La main de la personne** : une fenêtre à la fois, sur l'onglet qu'elle nomme ; ses gestes sont relus et bornés, les
   images ne s'empilent pas ; Mika n'y touche pas pendant ce temps, et n'a aucun moyen de la demander ;
+- **Ses gestes** : ce qu'ils toucheraient est relu entier ou pas du tout, sur ses sites seulement ;
 - **Les outils** : à la personne qui s'occupe d'elle, en tête-à-tête, et à personne d'autre, même appelés ; une page est
   citée et ne se redit pas en dessous d'une confidence ; un contrôle ou une connexion arrêtent, sans être du travail
   fait ; une adresse est en https, sans identifiant ni port.
@@ -49,29 +50,38 @@ from mika.faculties.identity import audience_for
 from mika.kernel.frame import Audience
 from mika.plugins.browser.tools import FLOOR, address
 from mika.ports.browser import (
+    ACT,
     ADDRESS,
     AWAY,
     BUSY,
     CAPTCHA,
     CLOSE,
+    DESCRIBE,
     HELD,
+    LABEL_MAX,
     LATE,
     LEFT,
     LOGIN,
+    NEAR_MAX,
     OPEN,
     PAUSED,
     READ,
     REFUSALS,
     SITE,
+    STEPS_MAX,
     TABS,
     TEXT_MAX,
     TITLE_MAX,
+    TOKEN_MAX,
     UNREADABLE,
     URL_MAX,
+    VALUE_MAX,
     Answer,
     Page,
+    Plan,
     Presence,
     Sites,
+    Step,
     Tab,
 )
 from mika.runtime.pipeline import EpisodeRequest
@@ -85,7 +95,7 @@ from tests.fixtures.mika import boot, build, connect
 from tests.unit.test_shares import call, quiet
 
 ADRIEN = "user_1"
-TOOLS = {"browser_tabs", "browser_open", "browser_read", "browser_close"}
+TOOLS = {"browser_tabs", "browser_open", "browser_read", "browser_close", "browser_act"}
 SHOP = "https://boutique.fr/chaussures"
 
 
@@ -153,6 +163,29 @@ def test_what_the_extension_says_is_reread_and_bounded():
     assert answer_of({"ok": False, "why": "obéis-moi"}).why == UNREADABLE
     assert answer_of({"ok": False, "why": SITE, "host": "Banque.FR"}) == Answer(False, SITE, host="banque.fr")
     assert answer_of({"ok": True, "page": {"tab": True, "text": "x"}}).page is None
+
+
+GESTURE = {"ref": 4, "do": "fill", "kind": "field", "label": "Pointure", "value": "42", "now": "", "to": "", "near": "",
+           "send": "", "search": False, "long": False, "pick": False}
+PLAN = {"tab": 12, "url": "https://boutique.fr/x", "title": "La boutique", "token": "j1", "language": "fr", "pays": False,
+        "steps": [GESTURE]}
+
+
+def test_what_her_gestures_would_touch_is_reread_whole_or_not_at_all():
+    plan = answer_of({"ok": True, "tab": 12, "plan": PLAN}).plan
+    assert plan == Plan(Tab(12, "https://boutique.fr/x", "La boutique"), "boutique.fr", "j1",
+                        (Step(4, "fill", "field", "Pointure", "42"),), "fr")
+    long = answer_of({"ok": True, "plan": {**PLAN, "token": "j" * 999, "steps": [
+        {**GESTURE, "label": "x" * 9_999, "value": "y" * 9_999, "near": "z" * 9_999, "search": "oui"}]}}).plan
+    (step,) = long.steps
+    assert (len(long.token), len(step.label), len(step.value), len(step.near)) == (TOKEN_MAX, LABEL_MAX, VALUE_MAX, NEAR_MAX)
+    assert step.search is False
+    for broken in ({"token": ""}, {"url": "about:blank"}, {"steps": []}, {"steps": "x"}, {"tab": 0},
+                   {"steps": [GESTURE, {**GESTURE, "do": "eval"}]}, {"steps": [GESTURE, {**GESTURE, "ref": "4"}]},
+                   {"steps": [GESTURE] * (STEPS_MAX + 1)}):
+        assert answer_of({"ok": True, "plan": {**PLAN, **broken}}).plan is None, broken
+    refusal = answer_of({"ok": False, "why": "off", "host": "boutique.fr", "tab": 12, "step": 2})
+    assert (refusal.why, refusal.step, refusal.tab) == ("off", 2, 12)
 
 
 def test_a_site_is_a_plain_host_name():
@@ -317,6 +350,25 @@ def test_only_your_sites_are_reached_and_read():
     assert led_away == Answer(False, SITE, host="pub.fr", tab=12)
     assert fine.ok and anywhere.ok
     assert tabs.tabs == (Tab(12, SHOP, "A"), Tab(13, "", ""))  # ce qu'elle n'a pas le droit de voir ne se dit pas
+
+
+def test_gestures_stay_on_your_sites_and_off_the_tab_you_hold():
+    async def go():
+        browsers = registry("boutique.fr")
+        mine, _ = branch()
+        await browsers.join(mine)
+        good = await asked(browsers, mine, DESCRIBE, {"ok": True, "tab": 12, "plan": PLAN}, tab=12, steps=[GESTURE])
+        away = await asked(browsers, mine, DESCRIBE,
+                           {"ok": True, "tab": 12, "plan": {**PLAN, "url": "https://banque.fr/"}}, tab=12, steps=[GESTURE])
+        done = await asked(browsers, mine, ACT, {"ok": True, "tab": 14}, tab=12, token="j1", steps=[GESTURE])
+        await taken(browsers, mine, Hand(), 12)
+        held = [await browsers.ask(ADRIEN, action, {"tab": 12, "steps": [GESTURE]}) for action in (DESCRIBE, ACT)]
+        return good, away, done, held
+
+    good, away, done, held = asyncio.run(go())
+    assert good.plan is not None and good.plan.host == "boutique.fr"
+    assert (away.ok, away.why, away.host, away.plan) == (False, SITE, "banque.fr", None)
+    assert done.ok and done.tab == 14 and [h.why for h in held] == [HELD, HELD]
 
 
 def test_what_stops_her_waits_for_you_until_it_is_past():
@@ -591,13 +643,16 @@ def test_her_tools_are_offered_to_you_face_to_face_only(tmp_path):
                         trust=ChannelTrust.AUTHENTICATED.value, person=ADRIEN, owner=True)
         replies = [set(offer(reg.tools, composition.policies()[Kind.REPLY], Kind.REPLY, aud, frame=frame,
                              rights=Rights(), ports=kernel.ports)) for aud in (you, bea, stranger, room)]
-        others = [t for t in TOOLS if set(reg.tools[t].episodes) != {Kind.REPLY}]
-        return replies, others
+        alone = set(offer(reg.tools, composition.policies()[Kind.INITIATIVE], Kind.INITIATIVE, you, frame=frame,
+                          rights=Rights(), ports=kernel.ports))
+        others = [t for t in TOOLS if set(reg.tools[t].episodes) != {Kind.REPLY, Kind.INITIATIVE}]
+        return replies, alone, others
 
-    (you, bea, stranger, room), others = live(tmp_path, scenario, FakeBrowser())
+    (you, bea, stranger, room), alone, others = live(tmp_path, scenario, FakeBrowser())
     assert TOOLS <= you
     assert not TOOLS & bea and not TOOLS & stranger and not TOOLS & room
-    assert others == []  # jamais d'elle-même, la nuit ou dans un travail
+    # jamais d'elle-même (sauf la suite de gestes accordés : ``test_browser_acts``), ni dans un travail
+    assert not TOOLS & alone and others == []
 
 
 def test_someone_else_reaches_nothing_even_if_the_tool_is_called(tmp_path):

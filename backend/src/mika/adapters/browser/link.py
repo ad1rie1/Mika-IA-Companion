@@ -19,18 +19,26 @@ from urllib.parse import urlsplit
 from mika.ports.browser import (
     AWAY,
     BUSY,
+    GESTURES,
     HOST_MAX,
+    LABEL_MAX,
     LATE,
     LEFT,
+    NEAR_MAX,
     REFUSALS,
+    STEPS_MAX,
     TABS_MAX,
     TEXT_MAX,
     TITLE_MAX,
+    TOKEN_MAX,
     UNREADABLE,
     URL_MAX,
+    VALUE_MAX,
     WALLS,
     Answer,
     Page,
+    Plan,
+    Step,
     Tab,
 )
 
@@ -95,15 +103,37 @@ def page_of(raw: Any) -> Page | None:
                 count_of(found) if isinstance(found, int) and not isinstance(found, bool) and found >= 0 else -1)
 
 
+def step_of(raw: Any) -> Step | None:
+    if not isinstance(raw, dict) or not count_of(raw.get("ref")) or raw.get("do") not in GESTURES:
+        return None
+    return Step(count_of(raw.get("ref")), raw["do"], text_of(raw.get("kind"), 20), text_of(raw.get("label"), LABEL_MAX),
+                text_of(raw.get("value"), VALUE_MAX), text_of(raw.get("now"), LABEL_MAX),
+                text_of(raw.get("to"), URL_MAX), text_of(raw.get("near"), NEAR_MAX), text_of(raw.get("send"), LABEL_MAX),
+                raw.get("search") is True, raw.get("long") is True, raw.get("pick") is True)
+
+
+def plan_of(raw: Any) -> Plan | None:
+    """Ce que des gestes toucheraient ; ``None`` si un seul ne se lit pas : on n'accorde pas la moitié d'un plan."""
+    if not isinstance(raw, dict):
+        return None
+    tab, token = tab_of(raw), text_of(raw.get("token"), TOKEN_MAX)
+    said = raw.get("steps") if isinstance(raw.get("steps"), list) else []
+    steps = tuple(s for s in map(step_of, said[:STEPS_MAX]) if s is not None)
+    host = host_in(tab.url) if tab is not None else ""
+    if tab is None or not host or not token or not steps or len(steps) != len(said):
+        return None
+    return Plan(tab, host, token, steps, text_of(raw.get("language"), 35), raw.get("pays") is True)
+
+
 def answer_of(raw: Mapping[str, Any]) -> Answer:
     """La réponse à une demande, relue champ par champ."""
-    host = host_of(raw.get("host"))
+    host, tab = host_of(raw.get("host")), count_of(raw.get("tab"))
     if raw.get("ok") is not True:
         why = raw.get("why")
-        return Answer(False, why if why in REFUSALS else UNREADABLE, page=page_of(raw.get("page")), host=host,
-                      tab=count_of(raw.get("tab")))
+        return Answer(False, why if why in REFUSALS else UNREADABLE, page=page_of(raw.get("page")), host=host, tab=tab,
+                      step=count_of(raw.get("step"), STEPS_MAX))
     tabs = raw.get("tabs") if isinstance(raw.get("tabs"), list) else []
-    return Answer(True, page=page_of(raw.get("page")), host=host,
+    return Answer(True, page=page_of(raw.get("page")), host=host, tab=tab, plan=plan_of(raw.get("plan")),
                   tabs=tuple(t for t in map(tab_of, tabs[:TABS_MAX]) if t is not None))
 
 
@@ -188,4 +218,4 @@ class BrowserLink:
 
 
 __all__ = ["ASKS_MAX", "FRAME_MAX", "IMAGE_MAX", "PING_S", "BrowserFault", "BrowserLink", "answer_of", "count_of",
-           "host_in", "host_of", "tab_of", "text_of"]
+           "host_in", "host_of", "plan_of", "tab_of", "text_of"]

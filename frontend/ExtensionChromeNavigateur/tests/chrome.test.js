@@ -87,7 +87,7 @@ test("dans un vrai Chrome", { skip: !ready && "ni Chrome ni openssl", timeout: 1
     await type("mkn_bonne-cle");
     await plugged();
     const hello = her.got.filter((m) => m.type === "hello").pop();
-    assert.equal(hello.version, "0.1.0");
+    assert.equal(hello.version, require("../package.json").version);
     assert.match(hello.browser, /\d/);
     await F.until(async () => (await browser.popup("document.getElementById('pill').textContent")) === "branchée", "la pastille");
     assert.equal(await browser.popup("document.getElementById('key').value"), "");

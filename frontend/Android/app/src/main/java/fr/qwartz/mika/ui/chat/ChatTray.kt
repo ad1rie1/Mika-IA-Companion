@@ -173,14 +173,16 @@ object ChatTray {
 
     /**
      * Ce qu'il prend : chaque accord que « Accepter » permettrait (ni bloqué, ni expiré, ni hors ligne…), jamais un
-     * brouillon, jamais une carte du coffre (ADR 0329) ni du bastion (ADR 0333) : passer un mot de passe à quelqu'un,
-     * accepter une app sur une entrée, lancer une commande sur une machine, se décide carte par carte.
+     * brouillon, jamais une carte du coffre (ADR 0329), du bastion (ADR 0333) ni du navigateur (ADR 0402) : passer un mot
+     * de passe à quelqu'un, accepter une app sur une entrée, lancer une commande sur une machine, remplir une page avec
+     * tes connexions, se décide carte par carte.
      */
     fun acceptAllTargets(views: List<ApprovalView>): List<ApprovalView> =
         views.filter { place(it) == null && it.canAccept && !oneByOne(it) }
 
-    /** Les cartes qui ne se décident qu'une à une : le coffre, le bastion. */
-    fun oneByOne(view: ApprovalView): Boolean = view.capability in VAULT_CAPABILITIES || view.capability in BASTION_CAPABILITIES
+    /** Les cartes qui ne se décident qu'une à une : le coffre, le bastion, le navigateur. */
+    fun oneByOne(view: ApprovalView): Boolean =
+        view.capability in VAULT_CAPABILITIES || view.capability in BASTION_CAPABILITIES || view.capability in BROWSER_CAPABILITIES
 
     /**
      * Au moment de l'envoyer, la carte telle qu'elle est maintenant, si elle est encore celle qu'on a vue (même
@@ -190,6 +192,9 @@ object ChatTray {
         now.firstOrNull { it.id == target.id }?.takeIf {
             it.digest == target.digest && it.canAccept && place(it) == null && !oneByOne(it)
         }
+
+    /** Ce que Mika ferait dans une page de ton navigateur (`browser.act`, et `browser.sensitive` pour ce qui engage). */
+    private val BROWSER_CAPABILITIES = setOf("browser.act", "browser.sensitive")
 
     private val NO_SUBJECT = either("(sans objet)", "(no subject)")
     private val NO_TITLE = either("Une discussion", "A chat")

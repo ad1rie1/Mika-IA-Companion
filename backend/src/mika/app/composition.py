@@ -178,10 +178,10 @@ READING = (
     "goals", "projects", "wake_reports", "drafts", "teams_drafts", "phone_offers",
     # ce qui est en cours avec la personne en face : ce que ses apps et ses services ont rendu, ce qu'elle a fait sur
     # ses machines (ADR 0333) et le terminal du fil de l'une (ADR 0343), ses commandes avec le réseau dans son établi
-    # (ADR 0335), ses dessins, ce qu'elle lui a envoyé, ce qu'elle a proposé dans ses agendas (ADR 0309), ce qu'elle
-    # lui a promis
-    "app_calls", "services", "servers", "terminal", "bench_network", "dessins", "sent_files", "agenda_writes",
-    "promises",
+    # (ADR 0335), ses gestes dans son navigateur (ADR 0402), ses dessins, ce qu'elle lui a envoyé, ce qu'elle a
+    # proposé dans ses agendas (ADR 0309), ce qu'elle lui a promis
+    "app_calls", "services", "servers", "terminal", "bench_network", "browser_acts", "dessins", "sent_files",
+    "agenda_writes", "promises",
     # la personne en face : qui, ce qui vous lie, ce qu'elle en sait, sa vie, sa journée — ce qu'elle n'en sait pas
     # encore, puis ce que disent ses agendas (ADR 0309) —, les gens qu'on nomme
     "who", "crossed", "register", "stance", "about_person", "life", "their_day", "agenda_day", "acquainted",
@@ -232,7 +232,7 @@ def policies() -> dict[str, EpisodePolicy]:
                                        brief=initiative_brief, max_tokens=600, deadline_s=180.0,
                                        tool_bundles=frozenset({"memory", "identity", "rss", "forge_apps", "self",
                                                                "attention", "social", "shares", "attachments",
-                                                               "imaging", "agenda", EXTERNAL}),
+                                                               "imaging", "agenda", "browser", EXTERNAL}),
                                        core_bundles=INITIATIVE_IN_HAND),
         # un pas de travail : sa voix (compacte), pour elle seule — ni fil, ni livraison ; le verdict fait l'affect
         Kind.STEP: EpisodePolicy(kind=Kind.STEP, role=Role.STEP, priority=2, lane="background",

@@ -29,8 +29,10 @@ from mika.adapters.browser.link import (
     tab_of,
 )
 from mika.ports.browser import (
+    ACT,
     AWAY,
     CLOSE,
+    DESCRIBE,
     HELD,
     LEFT,
     OPEN,
@@ -52,10 +54,10 @@ from mika.vocab.access import PERSON
 #: local, l'arrêt
 UNKNOWN, REPLACED, INSECURE, GOING = 4401, 4409, 4403, 1001
 #: ce qu'elle peut demander ; prendre et rendre la main n'en est pas
-ACTIONS = (TABS, OPEN, READ, CLOSE)
+ACTIONS = (TABS, OPEN, READ, CLOSE, DESCRIBE, ACT)
 HOLD, RELEASE = "hold", "release"
-#: ce qu'on attend d'une réponse (s) : ouvrir laisse à la page le temps de se charger
-WAIT_S = {OPEN: 45.0, READ: 20.0}
+#: ce qu'on attend d'une réponse (s) : ouvrir laisse à la page le temps de se charger, agir celui de réagir
+WAIT_S = {OPEN: 45.0, READ: 20.0, ACT: 60.0}
 WAIT_DEFAULT_S = 15.0
 #: ce qui l'arrête, au plus, par personne ; les plus anciens tombent
 STUCK_MAX = 10
@@ -204,8 +206,9 @@ class Browsers:
         """Sa réponse, sans rien d'un site pas permis : une page qui a mené ailleurs, un onglet où la personne est
         allée."""
         sites = self.sites(person)
-        if got.page is not None and not sites.covers(host_in(got.page.tab.url)):
-            return Answer(False, SITE, host=host_in(got.page.tab.url), tab=got.page.tab.tab)
+        seen = got.page.tab if got.page is not None else got.plan.tab if got.plan is not None else None
+        if seen is not None and not sites.covers(host_in(seen.url)):
+            return Answer(False, SITE, host=host_in(seen.url), tab=seen.tab)
         return replace(got, tabs=tuple(t if sites.covers(host_in(t.url)) else Tab(t.tab, "", "", t.lent)
                                        for t in got.tabs))
 
