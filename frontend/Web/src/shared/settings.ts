@@ -14,12 +14,13 @@
  */
 import { clauses, labelled, tr } from "../lang/tr";
 import { ApiError } from "../api/moi";
+import { API_BASE } from "../network/api";
 import { $, $$, h } from "../shell/dom";
-import { toast } from "../shell/float";
+import { openModal, toast } from "../shell/float";
 import { ico } from "../shell/icons";
 import type { PaletteEntry } from "../shell/palette";
 import type { Shell } from "../shell/shell";
-import { failureText, type Cached, type CachedMap } from "./kit";
+import { copyText, failureText, type Cached, type CachedMap } from "./kit";
 
 // ── Les pièces ───────────────────────────────────────────────────────
 
@@ -89,6 +90,27 @@ export function subTabs(page: string, list: readonly (readonly [string, string])
   return `<nav class="sub-seg" data-souspage="${h(page)}">${list
     .map(([k, l]) => `<button type="button" data-sousv="${h(k)}" aria-pressed="${k === active}">${h(l)}</button>`)
     .join("")}</nav>`;
+}
+
+/** L'adresse qu'une extension du navigateur doit joindre : celle de l'API, ou celle de cette page quand le client est
+ * construit sans adresse (`VITE_BACKEND_ORIGIN` vide, en service : il parle alors à l'adresse de sa page). */
+export function serverAddress(): string {
+  return API_BASE || location.origin;
+}
+
+/** La clé neuve d'une extension, montrée cette fois seulement ; `intro` dit de laquelle. */
+export function showKeyOnce(fresh: string, intro: string): void {
+  const el = openModal({
+    title: tr("Ta clé neuve"),
+    size: "narrow",
+    body: `<div class="stack"><p>${h(intro)}</p>
+      <div class="row key-once"><code class="key">${h(fresh)}</code><button class="btn sm" type="button" data-copy-key>${ico("copy", "sm")}${tr`Copier`}</button></div>
+      <div class="info-line small warn-line">${ico("alert", "sm")}<span>${tr`Elle ne sera plus montrée : colle-la maintenant dans la fenêtre de l'extension. L'ancienne ne vaut plus.`}</span></div></div>`,
+    foot: `<span class="grow"></span><button class="btn primary" type="button" data-close>${tr`C'est collé`}</button>`,
+  });
+  el.querySelector("[data-copy-key]")?.addEventListener("click", async () => {
+    toast((await copyText(fresh)) ? tr("Clé copiée.") : tr("Copie refusée : sélectionne-la à la main."), { ico: "copy" });
+  });
 }
 
 export function backLink(href: string, label: string): string {

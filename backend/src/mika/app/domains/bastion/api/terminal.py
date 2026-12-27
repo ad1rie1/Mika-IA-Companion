@@ -59,9 +59,8 @@ from starlette.routing import WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from mika.adapters.ssh.recorder import Recorder, typed_marker
-from mika.adapters.web.accounts import CLIENT_MOBILE, CREDENTIAL_CHECK_S
+from mika.adapters.web.accounts import CREDENTIAL_CHECK_S
 from mika.adapters.web.hub import WS_UNAUTHORIZED
-from mika.adapters.web.session import SESSION_COOKIE, native_token
 from mika.app.domains.bastion.api.read import accord_json, names_of
 from mika.app.domains.bastion.api.screen import (
     PROMPT_QUIET_S,
@@ -80,6 +79,7 @@ from mika.app.domains.bastion.reach import access_of, local_ok, name_of, person_
 from mika.app.domains.vault.reach import INSECURE, INSECURE_SAID, can_use, secure_transport
 from mika.app.domains.vault.reach import access_of as entry_access
 from mika.app.me.api import PREFIX, Call, MeApiBase, me_of
+from mika.app.me.sockets import Credential, account_of
 from mika.contracts import runtime as rt
 from mika.contracts.bastion import CAPABILITIES, OWNER, REACH_ALL, REACH_PRIVATE, StreamMask, masked
 from mika.plugins.bastion.presence import strand_for
@@ -402,8 +402,7 @@ class Terminal:
         self.me = person_key(self.call.me.person)
         # ce qui l'a ouvert, revérifié tant qu'il vit (``lost``) : son jeton, sinon sa session web
         self.accounts = api.accounts
-        self._token = native_token(websocket.headers) if token_id else ""
-        self._cookie = "" if token_id else str(websocket.cookies.get(SESSION_COOKIE) or "")
+        self.credential = Credential.of(websocket, account, token_id)
         ports = self.kernel.ports
         self.store = ports.get("bastion")
         self.hands = ports.get("bastion_hands")
@@ -1109,7 +1108,7 @@ class Terminal:
         if not self.session or self._closing is not None:
             return ""
         try:
-            if credentials and not self._signed_in():
+            if credentials and not self.credential.holds(self.accounts):
                 return CLOSED_TOKEN if self.token_id else CLOSED_SIGNED_OUT
             machine = self.store.machine(self.machine_id)
             if machine is None:
@@ -1129,14 +1128,6 @@ class Terminal:
         except Exception as exc:  # noqa: BLE001 — une base illisible ne ferme personne : on revérifiera
             log.info("bastion : le terminal %s n'a pas pu être revérifié : %r", self.session, exc)
         return ""
-
-    def _signed_in(self) -> bool:
-        """Ce qui l'a ouvert vaut-il encore : son jeton (pas révoqué), sinon sa session web (ni finie ni effacée)."""
-        if self.token_id:
-            found = self.accounts.token(self._token)
-            return found is not None and found[1] == self.token_id
-        account = self.accounts.session(self._cookie)
-        return account is not None and account.id == self.account_id
 
     def _usable(self, machine: Machine, account: int) -> bool:
         """Elle a encore la machine (la sienne, ou partagée) et ce compte-là parmi les siens."""
@@ -1226,22 +1217,6 @@ class Terminal:
             self._done.set()
 
 
-async def _account_of(websocket: WebSocket, api: MeApiBase) -> tuple[Any, int] | None:
-    """Le compte d'un terminal et son jeton (0 : une session web) : le jeton d'un téléphone (sans ``Origin``), sinon
-    la session d'une origine du client web — un cookie sans ``Origin`` ne vient pas d'un navigateur, il ne vaut
-    rien ; ``None`` : personne."""
-    token = native_token(websocket.headers)
-    if token:
-        found = await api.accounts.use_token(token)
-        if found is None or api.accounts.token_client(found[1]) != CLIENT_MOBILE:
-            return None
-        return found
-    if websocket.headers.get("origin") is None:
-        return None
-    account = api.accounts.session(websocket.cookies.get(SESSION_COOKIE))
-    return (account, 0) if account is not None else None
-
-
 def route(api: MeApiBase) -> WebSocketRoute:
     """La route du terminal : une origine étrangère, fermée (1008) ; personne (un cookie sans ``Origin`` compris),
     fermée (4401, comme ``/ws``) ; en http hors du réseau local, refusée (403 ``insecure_transport``)."""
@@ -1251,7 +1226,7 @@ def route(api: MeApiBase) -> WebSocketRoute:
         if origin is not None and origin not in api.origins:
             await websocket.close(code=1008)
             return
-        found = await _account_of(websocket, api)
+        found = await account_of(websocket, api)
         if found is None:
             await websocket.accept()
             await websocket.close(code=WS_UNAUTHORIZED)

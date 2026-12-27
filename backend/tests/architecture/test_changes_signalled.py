@@ -90,6 +90,9 @@ NOT_STORES = {
                                                  "qu'une app écrit dans sa base, il le dit une fois l'appel fini "
                                                  "(``on_write``, que ``app/domains/forge/wiring.py`` mène au direct, "
                                                  "ADR 0322) — il n'écrit aucune base lui-même : ses apps, si",
+    ("adapters/browser/__init__.py", "Browsers"): "il dit qu'un navigateur se branche, se coupe, ou ce qui y arrête Mika "
+                                                  "(``app/domains/browser/wiring.py``, ADR 0402) : une présence en "
+                                                  "mémoire, il n'écrit aucune base",
 }
 
 

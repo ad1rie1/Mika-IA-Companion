@@ -36,6 +36,7 @@ export const TOPICS = [
   "apps",
   "coffre",
   "serveurs",
+  "navigateur",
 ] as const;
 
 export type Topic = (typeof TOPICS)[number];

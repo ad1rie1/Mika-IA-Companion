@@ -14,7 +14,7 @@ fiche et le code ne disent pas la même chose, le code fait foi.
 | Le cadre | `app/me/` (`api.py` : qui demande, les refus, la déclaration d'une route ; `assembly.py` : `MeApi`) |
 | Les routes d'un domaine | le `api.py` (ou le paquet `api/`) de son dossier, `app/domains/<nom>/` |
 | Le direct | `app/me/changes.py`, ses sujets dans `ports/changes.py` |
-| Décisions | 0187, 0188, 0189, 0190, 0191, 0192, 0200, 0235, 0307, 0308, 0322, 0329, 0331 |
+| Décisions | 0187, 0188, 0189, 0190, 0191, 0192, 0200, 0235, 0307, 0308, 0322, 0329, 0331, 0402 |
 
 ## 1. Qui demande
 
@@ -129,10 +129,11 @@ quittée depuis peu (`here` faux).
 | `agenda` | `calendars` | `…/agenda/calendars`, la période affichée (si elle montre un de ces agendas), l'événement ouvert, `…/agenda/invitations`, `…/agenda/proposals`, `…/agenda/accounts` ; sans clé, tout l'agenda |
 | `projects` | `projects` | `…/projets`, « À faire », « Accords », la fiche ouverte si elle est nommée (et ses onglets) |
 | `trips` | — | `…/voyages`, le voyage ouvert |
-| `settings` | — | `…/apparence` (§ 2), boîtes, comptes Teams, services, partages, droits (§ 6 à 9) |
+| `settings` | — | `…/apparence` (§ 2), boîtes, comptes Teams, services, partages, droits (§ 6 à 9), la clé de ton navigateur (§ 18) |
 | `apps` | `apps` | `…/apps`, l'écran ouvert si son app est nommée (§ 15) ; sans clé, la liste des apps |
 | `coffre` | `entries` | `…/coffre`, la liste affichée, l'entrée ouverte et son onglet si elle est nommée (des numéros), une carte reçue ouverte (§ 16) ; sans clé, tout le coffre |
 | `serveurs` | `machines` | `…/serveurs`, la machine ouverte et son onglet si elle est nommée (des numéros), « Mes sessions », les accords (§ 17) ; sans clé, tout le domaine |
+| `navigateur` | — | `…/navigateur` (§ 18) |
 
 - **Seulement ce que tu peux voir**, par les mêmes règles que ces routes : une boîte, une conversation ou un projet
   d'une autre personne n'y paraît jamais, même sans son contenu.
@@ -168,3 +169,4 @@ quittée depuis peu (`here` faux).
 | 15 | Apps | Les apps de la Forge qui ont des écrans : celles que tu ouvres, un écran rendu pour toi, un geste, ses images | `docs/protocole-moi/apps.md` |
 | 16 | Coffre | Tes mots de passe, clés d'API, notes sécurisées et clés SSH, sans aucune valeur ; révéler, copier, le code 2FA ; écrire, les catégories, les partages, les cartes du chat, l'historique, générer, la santé, l'import | `docs/protocole-moi/coffre.md` |
 | 17 | Serveurs | Tes machines et celles qu'on te partage, leurs comptes (sans secret), leur clé d'hôte, les commandes sensibles, les procédures, les sessions et leurs écrans, les demandes d'accord de Mika ; le terminal web (une sous-fiche) | `docs/protocole-moi/serveurs.md` |
+| 18 | Navigateur | Ton Chrome branché à Mika : où elle peut aller, ce qui l'arrête, la main à distance, la clé et l'extension | `docs/protocole-moi/navigateur.md` |

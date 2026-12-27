@@ -16,6 +16,7 @@ from __future__ import annotations
 from mika.app.domains.agenda import AGENDA
 from mika.app.domains.bastion import BASTION
 from mika.app.domains.bench import BENCH
+from mika.app.domains.browser import BROWSER
 from mika.app.domains.contacts import CONTACTS
 from mika.app.domains.domain import (
     AccountsPart,
@@ -54,4 +55,4 @@ __all__ = ["DOMAINS", "AccountsPart", "Base", "ConsolePart", "Domain", "LivePart
 #: l'agenda (sa base se copie après les leurs) et avant la Forge, qui se servira de son port (ADR 0329) ; le bastion
 #: juste après le coffre, dont il lit les secrets (ADR 0332)
 DOMAINS: tuple[Domain, ...] = (IMAGING, MAPS, TOOLS, BENCH, MAIL, SENSES, TEAMS, PHONE, WAKEUP, CONTACTS, AGENDA,
-                               VAULT, BASTION, FORGE, PROJECTS)
+                               VAULT, BASTION, BROWSER, FORGE, PROJECTS)

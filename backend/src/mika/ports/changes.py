@@ -14,7 +14,8 @@ les traduit en sujets du contrat, et la boîte d'envoi réveille aussi la connex
 le contrat. Les apps de la Forge (ADR 0322) disent le leur (``APPS`` : une app a écrit dans sa base, l'hôte le dit
 une fois l'appel fini). Le coffre (ADR 0329) dit le sien (``VAULT`` : les personnes que l'écriture concerne — le
 propriétaire, et qui y gagne ou y perd un accès —, les entrées touchées par leur numéro). Le bastion (ADR 0331) dit
-le sien (``SERVERS`` : les personnes que l'écriture concerne, les machines touchées par leur numéro).
+le sien (``SERVERS`` : les personnes que l'écriture concerne, les machines touchées par leur numéro). Le navigateur
+d'une personne (ADR 0402) dit ``BROWSER``, à elle seule : branché, coupé, ce qui y arrête Mika, ses sites.
 
 Les clés de certains sujets sont des numéros (``NUMBERED`` : un projet, une entrée du coffre, une machine) : la trame
 les dit en nombres.
@@ -43,8 +44,9 @@ SETTINGS = "settings"
 APPS = "apps"
 VAULT = "coffre"
 SERVERS = "serveurs"
+BROWSER = "navigateur"
 TOPICS = (ME, MAIL, MAIL_DRAFTS, MAIL_WORK, TEAMS, TEAMS_REPLIES, TEAMS_WORK, PHONE, PHONE_POSITION, PHONE_PHONES,
-          CONTACTS, AGENDA, PROJECTS, TRIPS, SETTINGS, APPS, VAULT, SERVERS)
+          CONTACTS, AGENDA, PROJECTS, TRIPS, SETTINGS, APPS, VAULT, SERVERS, BROWSER)
 #: la clé de chaque sujet qui en a une : ce qu'elle nomme (les autres disent tout leur domaine)
 KEYS = {MAIL: "boxes", MAIL_DRAFTS: "boxes", MAIL_WORK: "refs", TEAMS: "conversations", TEAMS_WORK: "conversations",
         PHONE: "conversations", AGENDA: "calendars", PROJECTS: "projects", APPS: "apps", VAULT: "entries",

@@ -186,4 +186,5 @@ Sans ce fichier, la page dit qu'elle n'est pas encore déposée (`GET /api/moi/p
 
 L'extension de Teams, elle, ne se dépose pas (ADR 0246) : le serveur la zippe à la demande depuis
 `/opt/mika/frontend/ExtensionChromeTeams`, le dossier du dépôt à côté de lui, que l'utilisateur `mika` doit pouvoir lire. Elle
-suit donc chaque mise à jour du code ; Paramètres › Teams › L'extension la propose (`GET /api/moi/teams/extension`).
+suit donc chaque mise à jour du code ; Paramètres › Teams › L'extension la propose (`GET /api/moi/teams/extension`). Celle du navigateur
+(`/opt/mika/frontend/ExtensionChromeNavigateur`, ADR 0402) aussi, dans Paramètres › Navigateur.

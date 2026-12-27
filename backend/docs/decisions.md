@@ -1,13 +1,13 @@
 # Les décisions de Mika
 
 Chaque décision a son fichier, `docs/decisions/NNNN.md` : ce qui a été décidé, et pourquoi. Le code et la doc les citent
-par leur numéro (« ADR 0050 ») : ouvrir ce fichier, sans lire cette page. Elle est leur index par thème, pour trouver
-celles d'un sujet avant d'y toucher. Les ADR complets d'avant leur compilation sont dans git, `backendv2/docs/adr/`.
+par leur numéro (« ADR 0050 ») : ouvrir ce fichier, sans lire cette page. Elle est leur index par thème, à lire avant de
+toucher un sujet. Les ADR d'avant leur compilation sont dans git, `backendv2/docs/adr/`.
 
-**Lire.** Ses puces disent la décision au présent. « Révise » nomme celles qu'elle a changées, « Révisée par » celles
-qui l'ont changée : la plus récente fait foi. « Remplacée », elle ne vaut que par ce qu'en garde son remplaçant.
+**Lire.** Ses puces disent la décision au présent. « Révise » nomme celles qu'elle change, « Révisée par » celles qui la
+changent : la plus récente fait foi. « Remplacée », elle ne vaut que par ce qu'en garde son remplaçant.
 
-**Ajouter.** Un fichier au numéro suivant (jamais deux fois le même) : un titre `# NNNN — Titre`, cinq puces au plus,
+**Ajouter.** Un fichier au numéro suivant : un titre `# NNNN — Titre`, cinq puces au plus,
 une phrase *Pourquoi*, la ligne *Révise…* s'il y a lieu ; puis sa ligne ici, sous son thème, au même titre, et son
 numéro dans le « Révisée par » des décisions qu'elle change.
 
@@ -290,6 +290,7 @@ numéro dans le « Révisée par » des décisions qu'elle change.
 - 0343 — Le chat du terminal : elle lit ton écran et tape dans ton shell
 - 0392 — « Mika relaie » : une route et des mesures depuis un autre réseau
 - 0395 — Par un relais, Mika interroge un appareil : HTTP, HTTPS, telnet, TCP
+- 0402 — Elle navigue dans le vrai Chrome de la personne
 
 ## Les fournisseurs de modèles
 

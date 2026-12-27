@@ -2,7 +2,7 @@
 
 Ce fichier guide Claude Code dans ce dépôt : comment y travailler, et où trouver le reste. Mika est une compagne IA.
 Le dépôt contient son moteur psychologique (`backend/`, paquet Python `mika`) et ses clients : le web, Android et
-une extension Teams.
+deux extensions de navigateur.
 
 **Les références** — elles font foi, pas ce fichier. La doc se lit par **cartes** et par **fiches** (ADR 0320) : on
 lit la carte, courte, en entier ; puis la seule fiche du sujet qu'on touche ; puis les décisions qu'elle cite. On ne
@@ -21,7 +21,8 @@ lit pas un dossier de fiches « au cas où ».
   `console/`) ;
 - `.claude/rules/console.md` : les règles du thème et de la disposition de la console (ADR 0176), chargées dès qu'on
   touche un de ses fichiers ;
-- `frontend/Web/README.md`, `frontend/Android/README.md`, `frontend/ExtensionChromeTeams/README.md`, `frontend/Assets/README.md`.
+- `frontend/Web/README.md`, `frontend/Android/README.md`, `frontend/ExtensionChromeTeams/README.md`,
+  `frontend/ExtensionChromeNavigateur/README.md`, `frontend/Assets/README.md`.
 
 En cas de désaccord entre une doc et le code, le code fait foi : corriger la doc.
 
@@ -35,6 +36,7 @@ En cas de désaccord entre une doc et le code, le code fait foi : corriger la do
 | `frontend/Web/` | Le client web de tous les jours (Vite, TypeScript, ADR 0187) : chat et mode pro, Projets, Apps (les écrans des apps de la Forge), Mail, Teams, Agenda, Contacts, Carte, Téléphone, Outils, Paramètres, pour chaque personne qui a un compte, sur l'API par personne (`/api/moi`, `backend/docs/protocole-moi.md`). `maquette/` est la maquette validée. Commencer par son `README.md`. |
 | `frontend/Android/` | L'app Android (Kotlin, Compose, paquet `fr.qwartz.mika`) : le chat, puis par un tiroir ce que fait le client web (ADR 0235), sur la même API par personne. Commencer par son `README.md` ; `maquette/` est la maquette validée. Côté serveur, voir les ADR 0062, 0067, 0077 et 0235. |
 | `frontend/ExtensionChromeTeams/` | Extension Chrome MV3 « Mika · Teams » (JS sans build). Elle lit ce que Teams web reçoit déjà et pose dans Teams ce que Mika a écrit (ADR 0069). Tests : `npm test`. |
+| `frontend/ExtensionChromeNavigateur/` | Extension Chrome MV3 « Mika · Navigateur » (JS sans build) : Mika ouvre et lit des pages dans le vrai Chrome de la personne, qui y prend la main à distance (ADR 0402). Tests : `npm test`. |
 | `frontend/Assets/` | L'art des clients (ADR 0319) : les modèles VRM (`models/`, la VRM achetée n'est jamais versionnée), l'atelier d'animation et ses mouvements, la mocap, les scripts Blender des portraits. Commencer par son `README.md`. |
 | `README.md`, `discover/`, `getting-started.md` | La vitrine du dépôt, en anglais. Son pendant français, page pour page : `README.fr.md`, `decouvrir/`, `demarrer.md`. Les deux changent ensemble. |
 | `scripts/ai_pipeline/` | Des agents auditent le dépôt, ouvrent des issues et les corrigent en PR, sur `backend/` et les clients. |
@@ -237,4 +239,4 @@ fiche, ses parts) : `backend/docs/moteur/ecrire-un-domaine.md`.
   portraits pré-rendus en repli), puis par le tiroir Projets (ADR 0296), Apps (ADR 0322), Mail, Teams, Carte (MapLibre),
   Téléphone, Outils et Paramètres (ADR 0235). Lire son `README.md` ; les icônes et le style de la carte se tirent de la maquette et
   du web par `frontend/Android/tools/icones.py` et `frontend/Android/tools/carte_style.mjs` (`--check`).
-- **Extension** (`frontend/ExtensionChromeTeams/`) : lire son `README.md`.
+- **Extensions** (`frontend/ExtensionChromeTeams/`, `frontend/ExtensionChromeNavigateur/`) : lire leur `README.md`.

@@ -182,6 +182,20 @@ export class ChatComposer {
     if (sent) this.host.showTyping();
   }
 
+  /** Dire une phrase dans la conversation qu'on a sous les yeux, sans toucher à ce qui est en train de s'écrire (un
+   *  bouton : « C'est fait, dis-le à Mika »). */
+  say(text: string): void {
+    if (!this.ws) return;
+    const cid = nextClientMsgId();
+    const mode: ChatMode = this.proMode ? "pro" : "";
+    const pro = proMode(mode);
+    const strand = pro ? this.host.activeStrand() : undefined;
+    this.host.addMessage(text, { cid, status: "pending", mode: pro, strand });
+    const sent = this.ws.sendChat(text, cid, mode, strand);
+    if (strand) this.host.noteOpener(strand, text);
+    if (sent) this.host.showTyping();
+  }
+
   private clearInput(input: HTMLTextAreaElement): void {
     input.value = "";
     this.resizeInput(input);

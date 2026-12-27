@@ -48,6 +48,7 @@ from mika.plugins.agenda import AGENDA
 from mika.plugins.bastion import BASTION
 from mika.plugins.bastion.presence import terminal_scope
 from mika.plugins.bench import BENCH
+from mika.plugins.browser import BROWSER
 from mika.plugins.camera import CAMERA
 from mika.plugins.contacts import CONTACTS
 from mika.plugins.email import EMAIL
@@ -76,7 +77,7 @@ def faculties() -> list[Faculty[Any, Any]]:
     """Les facultés de Mika, puis ses plugins (M7)."""
     return [PRESENCE, IDENTITY, TRANSCRIPT, MEMORY, BODY, AFFECT, NEEDS, OTHERS, ATTENTION, SELF, EXPRESSION, SOCIAL,
             AGENCY, GOALS, PROJECTS, SHARES, ATTACHMENTS, EMAIL, RSS, CAMERA, FORGE, SENSORS, IMAGING, MCP, WEB,
-            WAKEUP, TEAMS, LOCATION, PHONE, TRIPS, CONTACTS, AGENDA, VAULT, BASTION, BENCH]
+            WAKEUP, TEAMS, LOCATION, PHONE, TRIPS, CONTACTS, AGENDA, VAULT, BASTION, BENCH, BROWSER]
 
 
 def _reply_guard(frame: Frame, target: str | None, audience: Audience | None) -> Guard | None:
@@ -225,7 +226,7 @@ def policies() -> dict[str, EpisodePolicy]:
                                                           "camera", "forge", "forge_apps", "self", "attention",
                                                           "social", "shares", "attachments", "imaging", "teams",
                                                           "location", "phone", "trips", "contacts", "agenda",
-                                                          "vault", "bastion", "bench", EXTERNAL}),
+                                                          "vault", "bastion", "bench", "browser", EXTERNAL}),
                                   core_bundles=REPLY_IN_HAND),
         Kind.INITIATIVE: EpisodePolicy(kind=Kind.INITIATIVE, role=Role.INITIATIVE, priority=1, lane="conversation",
                                        brief=initiative_brief, max_tokens=600, deadline_s=180.0,

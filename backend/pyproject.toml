@@ -178,6 +178,7 @@ modules = [
     "mika.plugins.vault",
     "mika.plugins.bastion",
     "mika.plugins.bench",
+    "mika.plugins.browser",
 ]
 
 [[tool.importlinter.contracts]]

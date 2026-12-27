@@ -1,0 +1,10 @@
+{
+  "Clé neuve : colle-la dans l'extension (elle ne sera plus montrée).": "New key: paste it into the extension (it will not be shown again).",
+  "Clé retirée : ton navigateur est débranché jusqu'à une clé neuve.": "Key removed: your browser is disconnected until there is a new key.",
+  "Le navigateur (ouvrir et lire des pages dans le Chrome de la personne)": "The browser (opening and reading pages in the person’s Chrome)",
+  "Navigateur": "Browser",
+  "Ton extension n'avait pas de clé.": "Your extension had no key.",
+  "Une liste de {0} sites au plus.": "A list of {0} sites at most.",
+  "{0} est permis.": "{0} is allowed.",
+  "« {0} » n'est pas un site (« exemple.fr »).": "“{0}” is not a site (“example.com”)."
+}

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mika · Navigateur</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<!-- Chaque texte est là dans les deux langues ; `popup.css` ne montre que celle de la page (`<html lang>`), que
+     `popup.js` règle sur celle de Mika. -->
+<body>
+  <main>
+    <header>
+      <h1>Mika · Navigateur</h1>
+      <span id="pill" class="pill">…</span>
+    </header>
+    <p id="error" class="error" hidden></p>
+
+    <section class="card" id="here" hidden>
+      <h2><span lang="fr">Cette page</span><span lang="en">This page</span></h2>
+      <p id="hereState" class="note"></p>
+      <div class="row">
+        <button id="lend"><span lang="fr">Lui prêter cet onglet</span><span lang="en">Lend her this tab</span></button>
+        <button id="takeBack"><span lang="fr">Reprendre cet onglet</span><span lang="en">Take this tab back</span></button>
+      </div>
+    </section>
+
+    <section class="card">
+      <label class="switch">
+        <input type="checkbox" id="paused">
+        <span lang="fr">Couper Mika — elle ne peut plus rien ouvrir ni lire ici</span>
+        <span lang="en">Cut Mika off — she can no longer open or read anything here</span>
+      </label>
+    </section>
+
+    <section class="card" id="tabsCard">
+      <div class="row spread">
+        <h2><span lang="fr">Ses onglets</span><span lang="en">Her tabs</span></h2>
+        <button id="closeAll" class="small"><span lang="fr">Tout fermer</span><span lang="en">Close all</span></button>
+      </div>
+      <ul id="tabs" class="list"></ul>
+      <p id="tabsEmpty" class="note"><span lang="fr">Aucun.</span><span lang="en">None.</span></p>
+    </section>
+
+    <section class="card">
+      <h2><span lang="fr">Où elle peut aller</span><span lang="en">Where she can go</span></h2>
+      <p id="sites" class="sites"></p>
+      <p class="note">
+        <span lang="fr">Ça se règle dans le client web de Mika : Paramètres › Navigateur.</span>
+        <span lang="en">This is set in Mika’s web client: Settings › Browser.</span>
+      </p>
+    </section>
+
+    <details class="card" id="connection">
+      <summary><span lang="fr">Connexion à Mika</span><span lang="en">Connection to Mika</span></summary>
+      <label><span lang="fr">Adresse du serveur</span><span lang="en">Server address</span>
+        <input type="url" id="base" placeholder="https://mika.exemple.fr" spellcheck="false">
+        <small lang="fr">En <code>https://</code>, ou en <code>http://</code> sur ton réseau local seulement.</small>
+        <small lang="en">In <code>https://</code>, or in <code>http://</code> on your local network only.</small>
+      </label>
+      <label><span lang="fr">Clé du navigateur</span><span lang="en">Browser key</span>
+        <input type="password" id="key" autocomplete="off" spellcheck="false">
+        <small lang="fr">Dans le client web de Mika : Paramètres › Navigateur › Nouvelle clé. Elle commence par
+          <code>mkn_</code>.</small>
+        <small lang="en">In Mika’s web client: Settings › Browser › New key. It starts with <code>mkn_</code>.</small>
+      </label>
+      <div class="row">
+        <button id="save" class="primary"><span lang="fr">Enregistrer</span><span lang="en">Save</span></button>
+        <button id="plug"><span lang="fr">Se rebrancher</span><span lang="en">Reconnect</span></button>
+        <span id="saved" class="note"></span>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary><span lang="fr">Ce qu'elle a fait ici</span><span lang="en">What she did here</span></summary>
+      <ol id="log" class="log"></ol>
+      <p id="logEmpty" class="note"><span lang="fr">Rien depuis que Chrome est ouvert.</span><span lang="en">Nothing
+        since Chrome was opened.</span></p>
+    </details>
+  </main>
+  <script src="lib/language.js"></script>
+  <script src="lib/sites.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

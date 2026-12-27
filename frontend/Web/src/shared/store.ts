@@ -6,6 +6,7 @@
  * (`followChanges`) : la prochaine lecture d'un écran repart du serveur.
  */
 import { fetchAccounts, fetchAgendaRights, fetchCalendars } from "../api/agenda";
+import { fetchBrowser } from "../api/browser";
 import { fetchMe } from "../api/me";
 import { fetchServices } from "../api/mcp";
 import { fetchPhones, fetchPosition } from "../api/phone";
@@ -33,6 +34,8 @@ export const boxes = shared(new Cached(fetchBoxes, 15_000));
 export const boxSettings = shared(new CachedMap(fetchBox, 10_000));
 export const teamsAccounts = shared(new Cached(fetchTeamsAccounts, 15_000));
 export const teamsSettings = shared(new CachedMap(fetchTeamsAccount, 10_000));
+/** Son navigateur (ADR 0402), ses sites, ce qui y arrête Mika : Paramètres › Navigateur, et les cartes du Chat. */
+export const browser = shared(new Cached(fetchBrowser, 10_000));
 export const phones = shared(new Cached(fetchPhones, 15_000));
 export const position = shared(new Cached(fetchPosition, 15_000));
 export const services = shared(new Cached(fetchServices, 10_000));
@@ -62,6 +65,7 @@ export const STALE_ON: Readonly<Partial<Record<Topic, readonly Copy[]>>> = {
   settings: [boxes, boxSettings, teamsAccounts, teamsSettings, services, shares, people, rights],
   agenda: [agendaCalendars, agendaAccounts, agendaRights, shares],
   serveurs: [serversSettings],
+  navigateur: [browser],
   coffre: [serversSettings],
 };
 

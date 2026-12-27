@@ -10,7 +10,7 @@ opératrice, le mode pro en plus. C'est l'écran d'accueil (`#chat`).
 | API | `src/api/chat.ts` (les fichiers de la conversation) |
 | Protocole | `backend/docs/protocole-chat.md` ; les fichiers : `backend/docs/protocole-moi/fichiers-du-chat.md` |
 | Maquette | `maquette/ecrans/chat.js`, `maquette/ecrans/chat-fichiers.js` |
-| Décisions | 0064, 0112, 0113, 0116, 0119, 0164, 0170, 0187, 0191, 0196, 0215, 0309, 0312, 0319 |
+| Décisions | 0064, 0112, 0113, 0116, 0119, 0164, 0170, 0187, 0191, 0196, 0215, 0309, 0312, 0319, 0402 |
 
 ## Les règles à ne pas casser
 
@@ -57,6 +57,15 @@ opératrice, le mode pro en plus. C'est l'écran d'accueil (`#chat`).
   l'accepte jamais d'office (`screens/serveurs/chat.ts`, `docs/serveurs.md`).
 - Sur un téléphone, plusieurs liens se replient sous une ligne qui les déplie, et la bande des cartes défile au-delà
   d'une hauteur : le fil reste lisible.
+
+## Ce qui l'arrête dans ton navigateur (ADR 0402)
+
+- Une carte au-dessus du champ, avant ses demandes d'accord : « Prendre la main » pour un contrôle ou une connexion,
+  « Autoriser » pour un site pas permis. Les mêmes sont dans Paramètres › Navigateur (`screens/navigateur/stuck.ts`).
+- **La fenêtre « Prendre la main »** (`screens/navigateur/window.ts` ; ce qui se calcule, dans `hand.ts`) dessine
+  l'onglet et y porte la souris, le doigt et le clavier. Une image ne s'affiche que si son onglet est celui qu'on tient,
+  et les gestes le nomment : un clic ne tombe jamais dans la page d'avant. La fermer rend la main.
+- « C'est fait, dis-le à Mika » envoie un message ordinaire dans le fil ; il n'existe que depuis le Chat.
 
 ## Les fichiers (ADR 0312)
 

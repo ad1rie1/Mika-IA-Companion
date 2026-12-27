@@ -149,6 +149,8 @@ GESTURES: dict[str, str] = {
     "moi.serveur_cle_hote": "Clé d'hôte d'un serveur confirmée ou oubliée",
     "moi.serveur_sensibles": "Commandes sensibles d'un serveur réglées",
     "moi.serveur_partage": "Partage d'un serveur modifié", "moi.serveur_session": "Session d'un serveur fermée",
+    "moi.navigateur_cle": "Clé du navigateur créée", "moi.navigateur_cle_retiree": "Clé du navigateur retirée",
+    "moi.navigateur_sites": "Sites du navigateur réglés", "moi.navigateur_main": "Main prise sur le navigateur",
 }
 #: les familles de gestes que la console et la ligne de commande nomment par une partie de leur clé
 #: (« console.reglages.<section> », « console.parametres.<faculté> ») ; l'oubli à part (« …oublier.<sorte> »)

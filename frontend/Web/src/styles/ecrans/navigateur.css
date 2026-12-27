@@ -1,0 +1,56 @@
+/* Son navigateur (ADR 0402) : ce qui y arrête Mika (navigateur/stuck.ts), où elle peut aller (navigateur/settings.ts), et
+   l'onglet dont on prend la main (navigateur/window.ts). */
+
+.bw-zone { display: flex; flex-direction: column; gap: 6px; }
+.bw-zone:not([hidden]) + .ap-zone:not([hidden]) { margin-top: 6px; }
+.bw-list { display: flex; flex-direction: column; gap: 6px; }
+.bw-stuck .ap-main b { overflow-wrap: anywhere; }
+
+/* Où elle peut aller */
+.bw-sites { display: flex; flex-direction: column; gap: 10px; min-width: 0; width: 100%; }
+.bw-sites .seg { align-self: flex-start; }
+.bw-sites .chip { padding-left: 9px; }
+.bw-sites .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.bw-add { display: flex; gap: 8px; max-width: 420px; }
+.bw-add input { flex: 1; min-width: 0; }
+
+/* La fenêtre */
+.modal.bw-hand { width: min(1240px, calc(100vw - 32px)); height: min(90vh, 900px); max-height: none; }
+.bw-hand .modal-body { display: flex; flex-direction: column; flex: 1; padding: 0; overflow: hidden; }
+.bw-bar { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 18px; border-bottom: 1px solid var(--border); flex: none; }
+.bw-site { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; font-size: 13px; }
+.bw-site .ico { color: var(--muted); flex: none; }
+.bw-site b { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bw-site span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.bw-bar select { max-width: 260px; }
+/* le fond d'une page est le sien, clair ou sombre : autour, un gris neutre */
+.bw-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--tint); touch-action: none; user-select: none; }
+.bw-stage canvas { position: absolute; background: #fff; box-shadow: 0 0 0 1px var(--border); cursor: default; }
+.bw-stage canvas:not([width]) { visibility: hidden; }
+/* le clavier d'un ordinateur : là, sans se voir */
+.bw-keys { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; pointer-events: none; }
+.bw-stage:has(.bw-keys:focus) canvas { outline: 2px solid var(--accent); outline-offset: -2px; }
+.bw-scroll { position: absolute; right: 10px; bottom: 10px; display: none; flex-direction: column; gap: 6px; }
+.bw-scroll .btn { width: 40px; height: 40px; background: var(--raised); border: 1px solid var(--border-strong); }
+.bw-over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px;
+  text-align: center; background: color-mix(in srgb, var(--raised) 88%, transparent); }
+.bw-over[hidden] { display: none; }
+.bw-over p { max-width: 52ch; }
+.bw-type { display: none; align-items: center; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--border); flex: none; }
+.bw-type input { flex: 1; min-width: 0; }
+
+/* Au doigt : le champ qui écrit dans la page, et de quoi la faire défiler. */
+@media (pointer: coarse) {
+  .bw-type, .bw-scroll { display: flex; }
+}
+@media (max-width: 760px) {
+  .modal-scrim:has(> .bw-hand) { padding: 0; }
+  .modal.bw-hand { width: 100vw; height: 100dvh; border-radius: 0; }
+  .bw-bar { padding: 6px 12px; }
+  .bw-type { flex-wrap: wrap; }
+  .bw-type input { flex: 1 1 calc(100% - 44px); }
+  .bw-type .btn:not(.icon) { flex: 1; justify-content: center; }
+  .bw-hand .modal-foot { flex-wrap: wrap; justify-content: flex-end; }
+  .bw-hand .modal-foot .grow { flex-basis: 100%; }
+  .bw-stuck .ap-line { flex-wrap: wrap; }
+}

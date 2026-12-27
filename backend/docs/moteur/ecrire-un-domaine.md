@@ -66,7 +66,7 @@ Le cadre ne lit que ses parts, et ses parts importent le reste. Chaque sorte a s
 | Ce qu'une personne voit et peut faire du domaine : la base de son API, de ses partages et du direct | `reach.py` |
 | Un pont : ce qu'`app` lit chez une faculté ou un plugin pour qui ne peut pas l'importer | d'après ce qu'il lit (`app/domains/agenda/her.py`) |
 | Un point MCP que sert le serveur | `<quoi>_mcp.py` |
-| Un téléchargement pour un client | d'après ce qu'il sert (`app/domains/teams/extension.py`) |
+| Un téléchargement pour un client | d'après ce qu'il sert (`app/domains/teams/extension.py` ; un dossier du dépôt servi en zip : `app/extension.py`) |
 | Les données fictives de l'aperçu | `preview.py` |
 
 ## En ajouter un

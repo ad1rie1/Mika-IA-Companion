@@ -8,7 +8,6 @@
  * `withoutRule`, `ruleUpdate`), les mêmes que pour une boîte (`../mail/settings.ts`).
  */
 import { many, tr } from "../../lang/tr";
-import { API_BASE } from "../../network/api";
 import { ApiError } from "../../api/moi";
 import {
   EXTENSION_URL,
@@ -22,7 +21,7 @@ import {
 import { h } from "../../shell/dom";
 import { closeModal, openModal, toast } from "../../shell/float";
 import { ico } from "../../shell/icons";
-import { area, backLink, readForm, row, section, showRefusal, subTabs, text, toggle } from "../../shared/settings";
+import { area, backLink, readForm, row, section, serverAddress, showKeyOnce, showRefusal, subTabs, text, toggle } from "../../shared/settings";
 import { ago, confirmModal, copyText, dateWords, failureText, newNonce, toastFailure } from "../../shared/kit";
 import type { Host, Page } from "../../shared/settings";
 import * as store from "../../shared/store";
@@ -87,12 +86,6 @@ function listView(now: number): string {
 
 // ── La fiche ─────────────────────────────────────────────────────────
 
-/** L'adresse que l'extension doit joindre : celle de l'API, ou celle de cette page quand le client est construit sans
- * adresse (`VITE_BACKEND_ORIGIN` vide, en service : il parle alors à l'adresse de sa page). */
-function server(): string {
-  return API_BASE || location.origin;
-}
-
 /** Le zip de l'extension (ADR 0246), tel que le serveur l'a à côté de lui ; sinon, à qui le demander. */
 function extensionDownload(): string {
   const ext = store.teamsAccounts.value?.extension;
@@ -145,7 +138,7 @@ function ficheView(key: string, host: Host, item: string | null, now: number): s
   const extension = section(
     tr("Brancher l'extension"),
     keyRow(key, a, now) +
-      row(tr("L'adresse de Mika"), tr("À coller dans la fenêtre de l'extension, avec ta clé."), `<code class="key">${h(server())}</code><button class="btn xs ghost" type="button" data-act="copy" data-copy="${h(server())}">${ico("copy", "xs")}${tr`Copier`}</button>`) +
+      row(tr("L'adresse de Mika"), tr("À coller dans la fenêtre de l'extension, avec ta clé."), `<code class="key">${h(serverAddress())}</code><button class="btn xs ghost" type="button" data-act="copy" data-copy="${h(serverAddress())}">${ico("copy", "xs")}${tr`Copier`}</button>`) +
       row(tr("L'extension"), tr("Chrome, Edge ou Chromium : télécharge-la et décompresse-la ; dans chrome://extensions, le mode développeur, puis « Charger l'extension non empaquetée » sur le dossier mika-teams. Colle l'adresse et ta clé dans sa fenêtre, Enregistrer et Tester. Un Teams par navigateur (ou par profil). Pour la mettre à jour : la décompresser par-dessus, puis la recharger."), extensionDownload()),
     sub("extension"),
   );
@@ -154,20 +147,6 @@ function ficheView(key: string, host: Host, item: string | null, now: number): s
 }
 
 // ── Les gestes ───────────────────────────────────────────────────────
-
-function keyModal(fresh: string): void {
-  const el = openModal({
-    title: tr("Ta clé neuve"),
-    size: "narrow",
-    body: `<div class="stack"><p>${tr`La clé de l'extension de ce compte, montrée cette fois seulement :`}</p>
-      <div class="row key-once"><code class="key">${h(fresh)}</code><button class="btn sm" type="button" data-copy-key>${ico("copy", "sm")}${tr`Copier`}</button></div>
-      <div class="info-line small warn-line">${ico("alert", "sm")}<span>${tr`Elle ne sera plus montrée : colle-la maintenant dans la fenêtre de l'extension. L'ancienne ne vaut plus.`}</span></div></div>`,
-    foot: `<span class="grow"></span><button class="btn primary" type="button" data-close>${tr`C'est collé`}</button>`,
-  });
-  el.querySelector("[data-copy-key]")?.addEventListener("click", async () => {
-    toast((await copyText(fresh)) ? tr("Clé copiée.") : tr("Copie refusée : sélectionne-la à la main."), { ico: "copy" });
-  });
-}
 
 async function newKey(key: string, host: Host): Promise<void> {
   const a = own().find((x) => x.key === key);
@@ -181,7 +160,7 @@ async function newKey(key: string, host: Host): Promise<void> {
   }
   try {
     const done = await newExtensionKey(key);
-    keyModal(done.key);
+    showKeyOnce(done.key, tr("La clé de l'extension de ce compte, montrée cette fois seulement :"));
     await host.reload(store.teamsAccounts, store.teamsSettings);
   } catch (err) {
     toastFailure(err);

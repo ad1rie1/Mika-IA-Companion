@@ -25,7 +25,8 @@ from starlette.responses import Response
 from starlette.routing import Route
 
 from mika.app.domains.teams import account_settings
-from mika.app.domains.teams.extension import download, version_of
+from mika.app.domains.teams.extension import download
+from mika.app.extension import version_of
 from mika.app.me.api import PREFIX, Call, Denied, MeApiBase, done, form, missing
 from mika.app.me.common import allows, held_by, millis, only_owner, opened, snippet, work_of
 from mika.kernel.words import words

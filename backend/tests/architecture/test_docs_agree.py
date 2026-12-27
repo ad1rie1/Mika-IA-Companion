@@ -49,9 +49,11 @@ ARCHITECTURE = ROOT / "ARCHITECTURE.md"
 COMMANDS = ROOT / "docs" / "moteur" / "commandes.md"
 #: la doc qui décrit le présent ; les décisions racontent aussi ce qui a été retiré, elles ne sont pas lues pour leurs
 #: chemins
-WEB, ANDROID, EXTENSION = (REPO / "frontend" / name for name in ("Web", "Android", "ExtensionChromeTeams"))
+WEB, ANDROID, EXTENSION, BROWSER = (REPO / "frontend" / name for name in (
+    "Web", "Android", "ExtensionChromeTeams", "ExtensionChromeNavigateur"))
 #: chaque client, et d'où se lisent ses chemins écrits courts (« `screens/chat/` », « `app/src/main/…` »)
-CLIENTS = {WEB: (WEB, WEB / "src"), ANDROID: (ANDROID,), EXTENSION: (EXTENSION,)}
+CLIENTS = {WEB: (WEB, WEB / "src"), ANDROID: (ANDROID,), EXTENSION: (EXTENSION,),
+           BROWSER: (BROWSER,)}
 DOCS = (ARCHITECTURE, ROOT / "README.md", ROOT / "deploy" / "README.md", REPO / "CLAUDE.md",
         *sorted(path for path in (ROOT / "docs").rglob("*.md") if path != DECISIONS and FOLDER not in path.parents),
         *sorted((ROOT / "deploy" / "docs").rglob("*.md")),

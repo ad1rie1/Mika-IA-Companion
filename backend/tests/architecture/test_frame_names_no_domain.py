@@ -105,6 +105,7 @@ PACKAGES: dict[str, tuple[str, ...]] = {
     "projects": ("faculties.projects", "contracts.projects", "adapters.workshop", "ports.workshop"),
     "imaging": ("plugins.imaging", "adapters.imaging", "contracts.imaging", "ports.imaging"),
     "bench": ("plugins.bench", "adapters.bench", "contracts.bench", "ports.bench"),
+    "browser": ("plugins.browser", "adapters.browser", "contracts.browser", "ports.browser"),
 }
 
 #: ce qui loge dans le paquet d'un domaine sans être à lui : le nommer, ce n'est pas nommer le domaine

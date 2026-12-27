@@ -38,7 +38,7 @@ Teams**.
 
 Le zip emporte les fichiers du dossier tels qu'ils sont, sauf `tests/`, `node_modules/`, `package.json`,
 `package-lock.json`, ce `README.md` et ses fiches `docs/` (`LEFT_OUT`,
-`backend/src/mika/app/domains/teams/extension.py`) : un fichier qu'elle charge se range ailleurs.
+`backend/src/mika/app/extension.py`) : un fichier qu'elle charge se range ailleurs.
 
 ## Brancher sur Mika
 

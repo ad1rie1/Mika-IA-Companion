@@ -93,6 +93,7 @@ Les autres gardes (`tests/architecture/`) : `docs/moteur/gardes.md`.
 | La cage | Bubblewrap pour l'atelier, l'établi, la Forge et les serveurs MCP ; Internet seulement | `docs/moteur/cage.md` |
 | Le bastion SSH | Les routes, le client SSH, la clé d'hôte, le masque, les commandes sensibles, l'enregistreur, la base `bastion`, le terminal web et le direct | `docs/moteur/bastion.md` |
 | Les relais | « Mika relaie », un programme posé sur un autre réseau : la route `relais:<n>`, les pings et les scans, son protocole | `docs/moteur/relais.md` |
+| Le navigateur | L'extension du Chrome d'une personne : sa porte, sa clé, la main à distance, son protocole | `docs/moteur/navigateur.md` |
 | La console | `/admin/` : ce que déclarent les facultés, les pages dessinées, les réglages, la console en MCP | `docs/moteur/console.md` |
 | Les droits | Qui peut quoi : un moteur de lignes, deux portes, un plafond ; les tableaux des canaux | `docs/moteur/droits.md`, `docs/moteur/canaux.md` |
 | Sa voix | `persona/voix.yaml`, ses clés, ce qui reste en dur exprès | `docs/moteur/voix.md` |
@@ -154,7 +155,7 @@ n'émettent aucun événement. `projects` a une fiche d'entrée et une fiche par
 Même forme que les facultés, confiance restreinte : des signaux, des preuves, des sections en zone volatile où ce
 qui vient du dehors est cité (ADR 0022, gardé par `test_composition`). Un plugin ne lui fait jamais dire un texte :
 il peut proposer une initiative due, que l'arbitre juge comme les autres et qu'elle compose elle-même. Leur monde
-vit hors du journal, sauf `location`, `phone` et `trips`, qui y sont en contenus. Dix-huit sont composés, dans cet
+vit hors du journal, sauf `location`, `phone` et `trips`, qui y sont en contenus. Dix-neuf sont composés, dans cet
 ordre (`app/composition.py`) :
 
 | Plugin | Ce qu'il apporte | Fiche |
@@ -177,6 +178,7 @@ ordre (`app/composition.py`) :
 | `vault` | Le coffre de mots de passe : ce qu'elle en connaît, faire passer une entrée ou un code 2FA, ranger un mot de passe généré, les accords — sans jamais voir une valeur | `docs/moteur/plugins/vault.md` |
 | `bastion` | Les machines de chacun : les connaître à son niveau, y lancer une commande, lire ou écrire un fichier, rebondir sur une session ouverte, proposer des procédures, pinger et scanner par un relais — sur l'accord du propriétaire, sans jamais voir un secret | `docs/moteur/plugins/bastion.md` |
 | `bench` | Son établi : un dossier en cage par personne où elle pose une pièce reçue (un mail, le chat) et l'ouvre elle-même ; le réseau sur la carte de la personne | `docs/moteur/plugins/bench.md` |
+| `browser` | Des pages ouvertes et lues dans le Chrome de la personne, avec ses connexions, sur les sites qu'elle a permis | `docs/moteur/plugins/browser.md` |
 
 Les tableaux de ses canaux (par où arrive une demande, ce qu'il laisse passer, comment ça part de tes comptes) ne
 sont pas un plugin : `docs/moteur/canaux.md`.

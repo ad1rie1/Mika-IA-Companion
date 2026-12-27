@@ -1,15 +1,15 @@
 /**
  * L'écran « Paramètres » (ADR 0187) : ce que la personne connectée règle pour elle-même — son compte, ses boîtes, ses
- * comptes Teams, ses téléphones, ses partages et ses services MCP —, par l'API par personne (`protocole-moi.md`
+ * comptes Teams, ses téléphones, son navigateur, ses partages et ses services MCP —, par l'API par personne (`protocole-moi.md`
  * § 5, 7, 8 ; `app/me/sharing.py`). La forme : `maquette/ecrans/parametres.js`. Chaque onglet est une page : Compte
  * et Partages ici (`account.ts`, `shares.ts`), les autres dans l'écran de leur domaine (`../mail/settings.ts`,
  * `../teams/settings.ts`, `../agenda/settings.ts`, `../telephone/settings.ts`, `../outils/settings.ts`,
- * `../serveurs/settings.ts`), toutes
+ * `../navigateur/settings.ts`, `../serveurs/settings.ts`), toutes
  * dessinées avec le kit de `shared/settings.ts` ; ici, la lecture, le dessin, la barre d'enregistrement, les
  * sous-onglets et les routes d'action (`#parametres/mcp/+brancher` : l'onglet, puis la fenêtre que son bouton ouvre).
  *
  * Le direct (ADR 0308, `protocole-moi.md` § 2 bis) relit la page ouverte : `settings` (boîtes, comptes Teams,
- * services, partages, droits), `me` (ton compte), `phone.phones`, et `mail` et `teams` (l'état d'une boîte, le dernier
+ * navigateur, services, partages, droits), `me` (ton compte), `phone.phones`, et `mail` et `teams` (l'état d'une boîte, le dernier
  * lot d'une extension), `serveurs` et `coffre` (les clés SSH de Paramètres › Serveurs) — sauf sous une saisie pas encore enregistrée, comme après un geste. L'écran au second plan, ou
  * l'onglet caché, se relit à son retour. Seule la connexion Microsoft d'une boîte relit encore à son rythme : elle
  * attend Microsoft, que rien du journal ne dit (`../mail/settings.ts::watchSignin`).
@@ -28,6 +28,7 @@ import { ages } from "../../shell/ages";
 import { CachedMap, errorBlock, loadingBlock, type Cached } from "../../shared/kit";
 import { formOf, SaveBar, type Host, type Page } from "../../shared/settings";
 import { mailPage } from "../mail/settings";
+import { browserPage } from "../navigateur/settings";
 import { mcpPage } from "../outils/settings";
 import { phonesPage } from "../telephone/settings";
 import { serversPage } from "../serveurs/settings";
@@ -37,7 +38,7 @@ import { teamsPage } from "../teams/settings";
 const ID = "parametres";
 /** Les pages qu'il montre, dans l'ordre de ses onglets : la liste est écrite ici, chacune importée de l'écran de son
  *  domaine (Compte et Partages sont à lui). */
-const PAGES: Page[] = [accountPage, mailPage, teamsPage, agendasPage, phonesPage, sharesPage, mcpPage, serversPage];
+const PAGES: Page[] = [accountPage, mailPage, teamsPage, agendasPage, phonesPage, browserPage, sharesPage, mcpPage, serversPage];
 /**
  * Les routes d'action, par onglet : `#parametres/<onglet>/+<geste>` ouvre l'onglet, puis la fenêtre que son bouton
  * ouvre (son `data-act`), sur le sous-onglet qui le porte — ce qu'un bouton d'un autre écran ou la palette promet, le
@@ -62,12 +63,13 @@ const TABS = [
   { id: "teams", title: tr("Teams") },
   { id: "agendas", title: tr("Agendas") },
   { id: "telephones", title: tr("Téléphones") },
+  { id: "navigateur", title: tr("Navigateur") },
   { id: "partages", title: tr("Partages") },
   { id: "mcp", title: tr("Services MCP") },
   { id: "serveurs", title: tr("Serveurs") },
 ];
 /** Ce que le direct fait relire à la page ouverte (ses lectures, toutes). */
-const FOLLOWED: readonly Topic[] = ["settings", "me", "phone.phones", "mail", "teams", "agenda", "serveurs", "coffre"];
+const FOLLOWED: readonly Topic[] = ["settings", "me", "phone.phones", "mail", "teams", "agenda", "serveurs", "coffre", "navigateur"];
 
 class ParametresScreen {
   private body: HTMLElement | null = null;

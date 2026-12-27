@@ -48,6 +48,7 @@ IMPLEMENTATIONS: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {
     ("ports/agenda.py", "CalendarProvider"): (("adapters/agenda/system.py", "SystemProvider"),
                                               ("adapters/agenda/google.py", "GoogleProvider"),
                                               ("adapters/agenda/graph.py", "MicrosoftProvider")),
+    ("ports/browser.py", "BrowserPort"): (("adapters/browser/__init__.py", "Browsers"),),
     ("ports/camera.py", "CameraPort"): (("adapters/camera/__init__.py", "CameraBuffer"),),
     ("ports/contacts.py", "ContactsPort"): (("adapters/contacts/store.py", "ContactsStore"),),
     ("ports/delivery.py", "DeliveryPort"): (

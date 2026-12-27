@@ -173,6 +173,9 @@ et lance `python -m mika account <nom> --operator`. Le terminal demande le mot d
   › Teams ; ou `python -m mika teams key`) et colle-la dans
   l'extension. Ses réponses sont posées dans Teams pour que tu les envoies, ou
   partent après ton accord, ou seules — selon le mode (ADR 0069).
+- **Lui prêter ton navigateur** : l'extension de `frontend/ExtensionChromeNavigateur/`,
+  puis sa clé et les sites où Mika peut aller dans Paramètres › Navigateur du
+  client web. Une page qui l'arrête se débloque de là, même à distance (ADR 0402).
 - **L'accueil de la console** (`/admin/`) dit ce qui attend ton attention ;
   « Pourquoi a-t-elle dit ça ? » s'ouvre depuis chacune de ses paroles. La carte
   de la console est dans `docs/console-carte.md`.

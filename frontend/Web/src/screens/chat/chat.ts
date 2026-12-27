@@ -68,6 +68,7 @@ import type { Account, ScreenContext, ScreenDef, Shell } from "../../shell/shell
 import { SPEECH_TAIL_S, speechSeconds, UTTERANCE_GAP_S } from "../../mika/avatar/utterance";
 import type { MikaCue, MikaSnapshot, MikaStore } from "../../mika/store";
 import { facetHtml, facetsOf, messageFace, promiseHtml, statusLine, type LinkState } from "../../mika/view";
+import { BrowserCards } from "../navigateur/chat";
 import { ApprovalCards } from "./approvals";
 import { ACCEPTED_TYPES, ChatComposer, MAX_MESSAGE_CHARS } from "./composer";
 import { mergeOlder, mergeSeam, oldestLoaded, UNBOUNDED } from "./older";
@@ -156,6 +157,7 @@ export class ChatScreen {
   private readonly cacheKey: string;
 
   private readonly approvalCards: ApprovalCards;
+  private readonly browserCards: BrowserCards;
   private readonly strands: WorkStrands;
   private readonly composer: ChatComposer;
 
@@ -273,6 +275,7 @@ export class ChatScreen {
         });
       },
     });
+    this.browserCards = new BrowserCards(() => this.body, (text) => this.composer.say(text), () => this.shell.ctx?.screen === "chat");
     this.restore();
     store.subscribe((snap) => this.paintMika(snap));
     onTheme((dark) => this.minis.theme(dark));
@@ -831,7 +834,7 @@ export class ChatScreen {
   private ordinarySkeleton(): string {
     return `<div class="chat-split"><div class="chat-wrap"><div class="chat-col">
         <div class="chat-scroll" data-scroll><div class="chat-thread" data-thread></div></div>
-        <div class="chat-dock"><div class="ap-zone" data-approvals hidden></div>${composerMarkup({ pro: false, operator: this.operator, auto: this.approvalCards.autoAccept }, MAX_MESSAGE_CHARS, ACCEPTED_TYPES)}</div>
+        <div class="chat-dock"><div class="bw-zone" data-browser-stuck hidden></div><div class="ap-zone" data-approvals hidden></div>${composerMarkup({ pro: false, operator: this.operator, auto: this.approvalCards.autoAccept }, MAX_MESSAGE_CHARS, ACCEPTED_TYPES)}</div>
       </div></div>
       <aside class="chat-mika" aria-label="${tr`Mika`}">
         <div class="cm-scene" data-mika-scene></div>
@@ -846,7 +849,7 @@ export class ChatScreen {
         <section class="pane chat-pro">
           <div class="pane-head strand-head" data-strand-head></div>
           <div class="chat-scroll" data-scroll><div class="chat-thread wide" data-thread></div></div>
-          <div class="chat-dock wide"><div class="ap-zone" data-approvals hidden></div>${composerMarkup({ pro: true, operator: this.operator, auto: this.approvalCards.autoAccept }, MAX_MESSAGE_CHARS, ACCEPTED_TYPES)}</div>
+          <div class="chat-dock wide"><div class="bw-zone" data-browser-stuck hidden></div><div class="ap-zone" data-approvals hidden></div>${composerMarkup({ pro: true, operator: this.operator, auto: this.approvalCards.autoAccept }, MAX_MESSAGE_CHARS, ACCEPTED_TYPES)}</div>
         </section></div>`;
   }
 
@@ -867,6 +870,7 @@ export class ChatScreen {
       this.strands.paintStrands();
       this.paintMika(this.store.current);
       this.approvalCards.paintApprovals();
+      this.browserCards.paint(true);
       this.followBottom();
       this.watchDock();
       this.paintThread(true);
@@ -876,6 +880,7 @@ export class ChatScreen {
       return;
     }
     this.paintThread();
+    this.browserCards.paint();
     this.composer.applyDraft();
     this.applyShow();
     this.placeToasts();
@@ -1166,6 +1171,7 @@ export class ChatScreen {
       if ((e.target as HTMLElement).matches("[data-chat-input]")) this.store.cue({ kind: "listen" });
     });
     this.approvalCards.mount(section);
+    this.browserCards.mount(section);
     this.vault.mount(section);
     this.strands.mount(section);
     // les dépliants restent comme on les a laissés d'un rendu à l'autre (`toggle` ne remonte pas : on le capte)
