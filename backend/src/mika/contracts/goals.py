@@ -131,6 +131,8 @@ WORK = "work"
 REMIND = "remind"
 #: raconter ce qu'elle a mené à bout (INITIATIVE vers qui elle fait confiance)
 SHARE = "share"
+DISCOVERY = "discovery"
+SHARES = frozenset({SHARE, DISCOVERY})
 #: décalage : trop de pas dans l'heure
 STEP_CAP = "step_cap"
 

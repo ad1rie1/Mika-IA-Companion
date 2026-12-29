@@ -577,13 +577,12 @@ def hesitation_span(n: int, p: AgencyParams) -> int:
 
 
 def crossed_motive(reasons: Any) -> str | None:
-    """Pourquoi elle allait lui écrire, en mots : le premier motif de ``c.CROSSED_MOTIVES`` parmi les raisons de
-    l'initiative (``agency.crossed.motive``), ou ``None`` (il est tu)."""
+    """Sans les poids de la décision, ne pas inventer une raison dominante entre deux élans."""
     words = family("agency.crossed.motive")
-    for code in c.CROSSED_MOTIVES:
-        if code in reasons:
-            return words[code]
-    return None
+    motives = set(reasons) - c.CARRIERS - c.TALK_SUPPORT
+    specific = motives - {needs_c.NEED_SOCIAL, needs_c.NEED_EXPRESSION}
+    choices = specific or motives
+    return words.get(next(iter(choices))) if len(choices) == 1 else None
 
 
 @AGENCY.section("crossed", zone=Zone.VOLATILE, episodes=[Kind.REPLY], trim_rank=50)
@@ -695,7 +694,7 @@ def motives(frame: Frame, req: Any) -> list[str]:
     ce que sa faculté a apporté de preuves à la ligne choisie."""
     ep = frame.episode
     args = ep.attrs.get("args") if ep is not None else None
-    reasons = tuple(ep.attrs.get("reasons") or ()) if ep is not None else ()
+    reasons, subject = c.reasons_and_subject(ep.attrs if ep else {})
     target = ep.target if ep is not None else None
     weights, firm = _weights(req)
     # (tenir parole ou prévenir, poids, ordre, consigne)
@@ -706,7 +705,7 @@ def motives(frame: Frame, req: Any) -> list[str]:
             if str(key).startswith("brief:") and value:
                 found.append((owner in firm, weights.get(owner, 0.0), i, str(value)))
     # La section « matter » s'efface avec l'envie dès que la ligne a déjà son sujet.
-    focused = c.has_topic((args or {}).get("subject"), reasons)
+    focused = c.has_topic(subject, reasons)
     urge = None if focused else _urge(frame, target, reasons)
     extras = ((_overflow(frame, reasons), affect_c.OWNER), (urge, needs_c.OWNER))
     for i, (extra, owner) in enumerate(extras, start=len(found)):
@@ -743,7 +742,7 @@ def brief(frame: Frame, req: Any) -> str:
     répondu, ce qui est resté sans réponse, dit comme un fait (ADR 0154) — ou,
     si c'est une relance, seulement l'envie de prendre de ses nouvelles."""
     ep = frame.episode
-    reasons = tuple(ep.attrs.get("reasons") or ()) if ep is not None else ()
+    reasons, subject = c.reasons_and_subject(ep.attrs if ep else {})
     target = ep.target if ep is not None else None
     # elle prend de ses nouvelles : ce qui la poussait (une nouvelle, un récit, l'envie de parler) se tait
     checking = bool(target) and _checking_in(frame, target, reasons)
@@ -756,8 +755,10 @@ def brief(frame: Frame, req: Any) -> str:
     why = "\n".join(lines)
     opening = phrase("agency.brief.opening_to", who=_name(frame, frame.get(identity_c.PERSON(target)))) \
         if target and is_identifiable(target) else phrase("agency.brief.opening")
+    free = not checking and c.voluntary_talk(reasons, subject)
+    choice = phrase("agency.brief.timing") if free else phrase("agency.brief.silence")
     return (f"{opening}\n{phrase('agency.brief.pushing')}\n{why}\n"
-            f"{phrase('expression.answer.before_asking')}\n{phrase('agency.brief.silence')}")
+            f"{phrase('expression.answer.before_asking')}\n{choice}")
 
 
 def task_brief(frame: Frame, req: Any) -> str:

@@ -24,6 +24,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from mika.contracts import agency as agency_c
 from mika.contracts import goals as c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
@@ -33,7 +34,7 @@ from mika.contracts import transcript as transcript_c
 from mika.faculties.goals import evolution
 from mika.faculties.goals.faculty import GOALS, Goal, GoalsState, audible, live, musing, params, status
 from mika.faculties.goals.tools import by_reflecting, date_time, titled
-from mika.faculties.goals.work import worry_of
+from mika.faculties.goals.work import curiosity, worry_of
 from mika.kernel.clock import DAY, HOUR, MINUTE, local
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
@@ -61,7 +62,8 @@ def _subject(frame: Frame) -> int | None:
     ep = frame.episode
     if ep is None:
         return None
-    return goal_of(ep.target) or goal_of(ep.attrs.get("subject"))
+    _, subject = agency_c.reasons_and_subject(ep.attrs)
+    return goal_of(ep.target) or goal_of(subject)
 
 
 def _refs(g: Goal) -> list[str]:
@@ -71,10 +73,13 @@ def _refs(g: Goal) -> list[str]:
                         *deposits) if r]
 
 
-def _recent(s: GoalsState, now: int) -> list[Goal]:
-    """Les buts vivants, et ceux menés à bout depuis moins d'un jour."""
-    out = [g for g in s.goals.values() if live(g, now)
-           or (g.status == c.ACHIEVED and g.kind != c.REMINDER and now - g.closed_at < DAY)]
+def _recent(s: GoalsState, frame: Frame) -> list[Goal]:
+    """En initiative, une découverte achevée n'entre que par le sujet choisi, jamais par l'arrière-plan."""
+    initiative = frame.episode is not None and frame.episode.kind == Kind.INITIATIVE
+    subject = _subject(frame) if initiative else None
+    out = [g for g in s.goals.values() if g.shareable and g.id != subject and (
+        live(g, frame.now) or (g.status == c.ACHIEVED and g.kind != c.REMINDER and frame.now - g.closed_at < DAY
+                              and (not initiative or not curiosity(g) or musing(g))))]
     return sorted(out, key=lambda g: g.id)
 
 
@@ -85,11 +90,11 @@ async def _texts(s: GoalsState, frame: Frame, ports: Mapping[str, Any]) -> dict[
         return None
     ids = set()
     subject = _subject(frame)
-    if subject is not None:
+    if subject is not None and subject in s.goals and s.goals[subject].shareable:
         ids.add(subject)
     ep = frame.episode
     if ep is not None and ep.kind in CONVERSATIONAL:
-        ids |= {g.id for g in _recent(s, frame.now)[-SHOWN * 2:]}
+        ids |= {g.id for g in _recent(s, frame)[-SHOWN * 2:]}
     refs = [r for gid in sorted(ids) if gid in s.goals for r in _refs(s.goals[gid])]
     g = s.goals.get(subject) if subject is not None and ep is not None and ep.kind == Kind.STEP else None
     view = evolution.interest(g, frame) if g is not None else None
@@ -457,7 +462,7 @@ def _subject_section(s: GoalsState, frame: Frame, enrich: Mapping[str, Any]) -> 
     """Le rappel à dire, ou ce qu'elle a mené à bout — à la mesure du lien."""
     gid = _subject(frame)
     g = s.goals.get(gid) if gid is not None else None
-    if g is None:
+    if g is None or not g.shareable:
         return None
     texts: Mapping[str, str] = (enrich.get("goals") or {}).get("texts") or {}
     title = titled(g, texts)[0] or None
@@ -502,7 +507,7 @@ def _live_section(s: GoalsState, frame: Frame, enrich: Mapping[str, Any]) -> Sec
     lines, level, witness, theirs = [], 0, False, False
     mused: dict[str, int] = {}  # une rêverie finie, par son titre : où est sa ligne
     tz = frame.env.tz_of(frame.root)
-    for g in _recent(s, frame.now)[-SHOWN * 2:]:
+    for g in _recent(s, frame)[-SHOWN * 2:]:
         title = titled(g, texts)[0]
         if not title or not audible(g, person, frame):
             continue

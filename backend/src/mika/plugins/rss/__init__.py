@@ -99,13 +99,7 @@ class RssParams(BaseModel):
         label="Envie de le lui montrer", group="Penser à ses amies", lo=0.0, hi=3.0, step=0.5,
         help="La preuve (log-odds) qu'un titre qui lui a fait penser à une amie apporte à une initiative vers elle "
              "(là où elle est, sinon sur sa messagerie à une heure où elle écrit d'habitude), face au seuil "
-             "d'initiative (9) : seule, presque rien — elle penche une initiative que l'envie de compagnie pousse "
-             "déjà. L'arbitrage la plafonne à 3.")] = 2.0
-    friend_social_from: Annotated[float, Knob(
-        label="Seulement quand l'envie de compagnie atteint", group="Penser à ses amies", lo=0.0, hi=1.0,
-        step=0.05,
-        help="En dessous de ce besoin de compagnie, un titre pensé pour une amie ne lui donne aucune envie de lui "
-             "écrire (il passe tout de même en tête de ses flux quand elle lui écrit pour autre chose).")] = 0.35
+             "d'initiative (9). Sa pertinence détermine sa part quand elle a déjà envie de parler.")] = 2.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,7 +125,8 @@ class RssState:
 #: v2 : ce qu'elle a déjà dit d'un titre, et à qui (``told``) — sans perte : les énoncés d'avant ne portaient
 #: aucune provenance ``rss:``
 #: v3 : les titres qui lui ont fait penser à une amie (``thought_of``) — sans perte : aucun avant
-RSS = Faculty("rss", state=RssState, init=lambda p: RssState(), params=RssParams, state_version=3)
+RSS = Faculty("rss", state=RssState, init=lambda p: RssState(), params=RssParams, state_version=3,
+              retired_params=("friend_social_from",))
 RSS.bundle(BUNDLE, phrase("rss.bundle"))
 RSS.declare(*c.ALL)
 
@@ -390,24 +385,26 @@ def _address(frame: Frame, person: str) -> str | None:
 
 
 @RSS.propose(kinds=[Kind.INITIATIVE], reasons={c.FOR_FRIEND: (0.0, 3.0)},
-             reads=[c.FOR_PERSON, needs_c.NEEDS, others_c.HOURS, identity_c.HANDLES, identity_c.REACHABLE,
+             reads=[c.FOR_PERSON, needs_c.TALK_DRIVE, others_c.HOURS, identity_c.HANDLES, identity_c.REACHABLE,
                     presence_c.PRESENT, transcript_c.LAST_FROM])
 def _to_show(s: RssState, frame: Frame) -> list[Candidate]:
     """Un titre qui lui a fait penser à une amie, encore une nouvelle et pas encore dit : une petite envie de le lui
-    montrer, seulement quand l'envie de compagnie est déjà là — seule, elle ne la fait pas écrire. Si la personne
+    montrer, seulement quand l'envie de parler est déjà là — seule, elle ne la fait pas écrire. Si la personne
     écrit entre-temps, on lui répond : l'initiative est devancée."""
     p = params(frame.env.params_of("rss", frame.root))
-    if not s.thought_of or p.friend_evidence <= 0 or frame.get(needs_c.NEEDS).social < p.friend_social_from:
+    if not s.thought_of or p.friend_evidence <= 0 or not frame.get(needs_c.TALK_DRIVE).fraction:
         return []
     out: list[Candidate] = []
     for person in sorted({who for by in s.thought_of.values() for who in by}):
-        if not any(frame.now - h.at <= p.fresh_for_us and person not in s.told.get(h.entry, FrozenDict())
-                   for h in frame.get(c.FOR_PERSON(person))):
+        relevance = max((h.pertinence for h in frame.get(c.FOR_PERSON(person))
+                         if frame.now - h.at <= p.fresh_for_us and person not in s.told.get(h.entry, FrozenDict())),
+                        default=0.0)
+        if relevance <= 0:
             continue
         address = _address(frame, person)
         if address is None:
             continue
-        out.append(Candidate(Kind.INITIATIVE, address, c.FOR_FRIEND, p.friend_evidence,
+        out.append(Candidate(Kind.INITIATIVE, address, c.FOR_FRIEND, p.friend_evidence * min(1.0, relevance),
                              resources=frozenset({floor(address)}),
                              guards=(identity_c.heard_since_guard(frame, person),)))
     return out

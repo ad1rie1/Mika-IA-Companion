@@ -6,7 +6,7 @@ La compagnie, s'exprimer, apprendre ; le vide ressenti quand plus rien ne se pas
 |---|---|
 | Faculté | `faculties/needs/` |
 | Contrat | `contracts/needs.py` |
-| Décisions | 0047, 0094, 0098, 0150, 0160, 0360, 0401 |
+| Décisions | 0047, 0094, 0098, 0150, 0160, 0360, 0401, 0418 |
 
 ## Les règles à ne pas casser
 
@@ -19,10 +19,13 @@ La compagnie, s'exprimer, apprendre ; le vide ressenti quand plus rien ne se pas
   indépendante de la personne. Voir [le soi](self.md).
 - **Une séance de travail l'occupe** : pas de vide tant qu'elle dure. La solitude se compte depuis que personne ne
   lui a parlé.
-- **La matière d'une initiative est la personne d'abord**, jamais une rêverie. Un moment qu'elle a raconté elle-même
-  en est une, celui d'un proche compris (ADR 0360) ; jamais ce qu'un tiers en a dit.
+- **Les sujets admissibles sont comparés ensemble** (ADR 0418). Leur force est pondérée par la part de
+  compagnie ou d’expression dans les envies du moment. La proximité dans le temps départage les ex æquo.
+  Une rêverie reste exclue. Un moment raconté par la personne peut concerner un proche (ADR 0360).
+  Une confidence d’un tiers reste exclue.
   Une suggestion personnelle reste disponible tant que ses mots n'ont pas été repris dans une initiative visible
   (`needs.matter_mentioned`, ADR 0404).
-- **Son envie d'aller vers quelqu'un est un fait** (`needs.wants_company`, de 0 à 1) : ce qui ne presse pas, une lecture
-  à raconter, pèse à sa mesure (ADR 0401).
+- **Le fait `needs.talk_drive`** donne les contributions de la compagnie et de l’expression, et leur
+  somme rapportée à la capacité configurée. Une découverte en tient déjà compte dans `goals`.
+  Elle ne rejoint jamais la liste des réalisations à proposer une seconde fois.
 - Les retrouvailles après un vide (`needs.reunited`) se ressentent au cran de leur lien.

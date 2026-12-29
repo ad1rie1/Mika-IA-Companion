@@ -8,7 +8,7 @@ budget ; puis une seule boucle d'outils, que la même porte offre partout.
 | Composeur | `kernel/prompt.py` (`Composer`, `ChatPrompt`, `Fragment`, `cited`, `neutral`) |
 | Ordre de lecture | `app/composition.py` (`READING`) |
 | Outils | `runtime/tools.py` (la boucle), `runtime/tool_offer.py` (`offer`, `judge`, `deferred`) |
-| Décisions | 0022, 0041, 0054, 0122, 0123, 0128, 0151, 0154, 0198, 0239, 0263, 0336, 0346 |
+| Décisions | 0022, 0041, 0054, 0122, 0123, 0128, 0151, 0154, 0198, 0239, 0263, 0336, 0346, 0418 |
 
 ## Les règles à ne pas casser
 
@@ -30,8 +30,9 @@ budget ; puis une seule boucle d'outils, que la même porte offre partout.
   ADR 0414). Ce fragment indivisible tombe avant les souvenirs si la place manque.
 - Lors d'une conversation libre avec sa propriétaire authentifiée, `motivations` peut présenter les
   raisons encore pertinentes avec leur ancienneté dans un seul fragment. Les références retenues permettent de revérifier
-  chaque motivation pendant la rédaction et jusqu'à l'envoi (ADR 0416).
-- Dans la même situation, `aspirations` peut offrir un fragment distinct, choisi par Mika pour cette
+  chaque motivation pendant la rédaction et jusqu'à l'envoi (ADR 0416). Cela vaut aussi pour les reprises
+  de contact libres et les découvertes. Seules les références conservées voyagent avec la réaction (ADR 0418).
+- En conversation sans sujet imposé, `aspirations` peut offrir un fragment distinct, choisi par Mika pour cette
   conversation. La garde vérifie sa version et ses droits jusqu’à l’envoi. Seule une parole visible qui
   a gardé ce fragment épuise cette occasion de partager (ADR 0417).
 - Sur une réponse ou une initiative, la provenance des fragments conservés protège le tour pendant

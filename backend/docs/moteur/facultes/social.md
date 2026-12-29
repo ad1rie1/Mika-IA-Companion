@@ -7,7 +7,7 @@ Les rythmes de contact, les profils, la proximité, la réciprocité ; saluer, r
 | Faculté | `faculties/social/` |
 | Contrat | `contracts/social.py` (`social.closeness`, `CIRCLE`, `KNOWN`, `TIES`, `WEIGHT`, `ByCloseness`) |
 | Outil | `social_about` |
-| Décisions | 0013, 0018, 0035, 0055, 0058, 0094, 0137, 0150, 0153, 0154, 0263, 0357, 0363, 0377 |
+| Décisions | 0013, 0018, 0035, 0055, 0058, 0094, 0137, 0150, 0153, 0154, 0263, 0357, 0363, 0377, 0418 |
 
 ## Les règles à ne pas casser
 
@@ -35,6 +35,10 @@ Les rythmes de contact, les profils, la proximité, la réciprocité ; saluer, r
 - **Ses gestes suivent le lien** par des tables par proximité (ADR 0150) ; une rancune fait reculer l'ordinaire, sans
   veto.
 - **« CE QUI VOUS LIE » dit le lien, une seule fois, jamais la conduite qui irait avec** (ADR 0154).
+
+- Quand elle écrit presque toujours la première, la même retenue concerne la compagnie, l’expression,
+  les discussions, les reprises de contact et les découvertes. Les besoins qui accompagnent un service
+  attendu ne transmettent pas cette retenue (ADR 0418).
 
 ## Le lien
 

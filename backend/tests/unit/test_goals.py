@@ -23,6 +23,7 @@ import pytest
 
 from mika.adapters.workshop import BwrapWorkshop
 from mika.app.mindport import KernelPort
+from mika.contracts import agency as agency_c
 from mika.contracts import attention as attention_c
 from mika.contracts import body as body_c
 from mika.contracts import goals as goals_c
@@ -31,9 +32,10 @@ from mika.contracts import needs as needs_c
 from mika.contracts import projects as projects_c
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as self_c
+from mika.faculties.agency import AgencyParams
 from mika.faculties.expression import ExpressionParams
-from mika.faculties.goals.faculty import Goal, GoalsParams, GoalsState, _set
-from mika.faculties.goals.prompt import _step_exchange, _step_life
+from mika.faculties.goals.faculty import Goal, GoalsParams, GoalsState, _closed, _set
+from mika.faculties.goals.prompt import _recent, _step_exchange, _step_life, _subject_section
 from mika.faculties.goals.tend import Seed, inherited, jitter_min
 from mika.faculties.goals.work import _share
 from mika.faculties.needs import NeedsParams
@@ -47,7 +49,7 @@ from mika.runtime.effects import with_content
 from mika.sim.clock import SimClock, run_virtual
 from mika.sim.llm.persona import PersonaSimLLM, _section
 from mika.sim.outside import FakeFeeds
-from mika.vocab.episodes import goal_of, goal_target
+from mika.vocab.episodes import Kind, goal_of, goal_target
 from mika.vocab.phrasebook import phrase
 from tests.fixtures.endings import ENDINGS, facts, initiative_ends
 from tests.fixtures.mika import PARIS, at_paris, befriend, boot, build, connect, disconnect, said
@@ -246,7 +248,7 @@ def _proposed(monkeypatch, company, *goals):
     """Ce que ses buts aboutis poussent à raconter à Adrien, selon son envie d'aller vers quelqu'un."""
     monkeypatch.setattr("mika.faculties.goals.work.confidant", lambda g, frame: ("user_1", "user_1", "full"))
     frame = SimpleNamespace(now=DAY, root=None, env=SimpleNamespace(params_of=lambda _n, _r: GoalsParams()),
-                            get=lambda key: {needs_c.WANTS_COMPANY.name: company}[key.name])
+                            get=lambda key: {needs_c.TALK_DRIVE.name: needs_c.TalkDrive(6 * company, 3 * company, 9)}[key.name])
     s = GoalsState()
     for i, (origin, notable) in enumerate(goals, 1):
         s = _set(s, Goal(i, goals_c.EXPLORATION, goals_c.SELF, "t", 0, bundles=("rss",), status=goals_c.ACHIEVED, origin=origin,
@@ -256,11 +258,13 @@ def _proposed(monkeypatch, company, *goals):
         gid = goal_of(candidate.args["subject"])
         assert gid in s.goals
         included = needs_c.NEED_SOCIAL in candidate.includes_any
+        assert included == (needs_c.NEED_EXPRESSION in candidate.includes_any)
+        assert included == (candidate.reason == goals_c.DISCOVERY)
         assert included == (s.goals[gid].origin in goals_c.CURIOSITIES)
     return [(x.args["subject"], x.evidence) for x in candidates]
 
 
-def test_a_reading_weighs_what_her_wish_for_company_weighs(monkeypatch):
+def test_a_reading_weighs_what_her_talk_drive_weighs(monkeypatch):
     full = GoalsParams().share_evidence
     reading, checked, promised = goals_c.FROM_INTEREST, goals_c.FROM_CHECK, goals_c.FROM_PROMISE
     assert _proposed(monkeypatch, 0.0, (reading, 0.9)) == []  # on vient de se parler : elle la garde
@@ -272,11 +276,43 @@ def test_a_reading_weighs_what_her_wish_for_company_weighs(monkeypatch):
     assert _proposed(monkeypatch, 0.0, (promised, 0.6)) == [(goal_target(1), full)]
 
 
-def test_a_reading_waits_until_she_misses_him(tmp_path):
+def test_a_declined_discovery_is_not_offered_even_with_full_expression(monkeypatch):
+    p = GoalsParams()
+    monkeypatch.setattr("mika.faculties.goals.work.confidant", lambda g, frame: ("user_1", "user_1", "full"))
+    frame = SimpleNamespace(now=DAY, root=None, env=SimpleNamespace(params_of=lambda *_: p),
+                            get=lambda key: {needs_c.TALK_DRIVE: needs_c.TalkDrive(0, 3, 9)}[key])
+    goal = Goal(1, goals_c.EXPLORATION, goals_c.SELF, "t", 0, bundles=("rss",), origin=goals_c.FROM_INTEREST)
+
+    def closing(readings):
+        d = goals_c.GoalClosed(goal=1, title=Content.of("Le café"), status=goals_c.ACHIEVED, notable=0.9,
+                               origin=goal.origin, kind=goal.kind, authority=goal.authority, readings=readings)
+        s = _closed(_set(GoalsState(), goal), SimpleNamespace(data=d, at=DAY), None)
+        frame.episode = SimpleNamespace(kind=Kind.INITIATIVE, target="user_1", attrs={})
+        assert not _recent(s, frame)
+        if readings == ():
+            frame.episode.attrs["subject"] = goal_target(1)
+            assert not _subject_section(s, frame, {"goals": {"texts": {"t": "Le café"}}})
+        frame.episode.kind = Kind.REPLY
+        assert bool(_recent(s, frame)) == (readings != ())
+        return _share(s, frame)
+
+    assert not closing(())
+    for proofs in (((2, 1),), None):  # preuve et ancien journal
+        candidate, = closing(proofs)
+        assert candidate.reason == goals_c.DISCOVERY
+        assert candidate.evidence == round(p.share_evidence / 3, 4)
+
+
+@pytest.mark.parametrize("waiting", [False, True])
+def test_a_reading_waits_for_the_drive_and_respects_the_unanswered_question(tmp_path, waiting):
     """Les papillons de Budapest, finis une heure après qu'ils se sont parlé : elle ne lui écrit pas aussitôt pour ça.
     Elle le raconte plus tard, quand elle a envie de sa compagnie."""
     async def scenario(kernel, llm):
         await kernel.set_params("expression", ExpressionParams(murmur_adrift=0.0))
+        if not waiting:
+            await kernel.set_params("agency", AgencyParams(quiet_after_question_us=2 * HOUR))
+        # Isoler la découverte : un autre but ouvert sur leur échange aurait priorité pour la personne.
+        await kernel.set_params("goals", GoalsParams(live_self_max=0))
         await connect(kernel, "user_1", "Adrien", operator=True)
         for text in ("je mange et je file au boulot", "bon j'y vais"):
             await (await kernel.perceive(said("user_1", text))).reply
@@ -292,15 +328,24 @@ def test_a_reading_waits_until_she_misses_him(tmp_path):
             notable=0.8, source="interest:papillons", origin=goals_c.FROM_INTEREST)],
             emitter="goals", correlation="genese", origin=Origin.GENESIS)
         await asyncio.sleep(8 * HOUR / US)
-        return next(e.at for e in events(kernel) if e.seq == done.seqs[-1])
+        frame = kernel.mind.frame()
+        assert not frame.state("needs").done
+        row, = (r for r in kernel.arbiter.rows(frame, record=False) if r.kind == "INITIATIVE" and r.target == "user_1")
+        return next(e.at for e in events(kernel) if e.seq == done.seqs[-1]), row
 
     r = run(tmp_path, scenario, start=at_paris(2026, 9, 28, 10, 0))
-    first = next(e for e in r.of(rt.EPISODE_STARTED) if e.data.kind == "INITIATIVE" and e.at >= r.result)
-    assert first.at - r.result >= 30 * MINUTE  # elle partait à la minute même, sans autre raison
+    at, row = r.result
+    attempts = [e for e in r.of(rt.EPISODE_STARTED) if e.data.kind == "INITIATIVE" and e.at >= at]
+    if waiting:
+        assert not attempts and ("agency", agency_c.AWAITING_REPLY) in row.vetoes
+        assert any(reason == goals_c.DISCOVERY for _, reason, _ in row.parts)
+        return
+    first = attempts[0]
+    assert first.at - at >= 30 * MINUTE
     reasons = set(first.data.reason.split(","))
-    assert goals_c.SHARE in reasons and needs_c.NEED_SOCIAL not in reasons  # déjà dans le poids de la découverte
-    assert first.data.subject == goal_target(next(e.data.goal for e in r.of(goals_c.GOAL_CLOSED)
-                                                 if e.at == r.result))
+    assert goals_c.DISCOVERY in reasons and not {needs_c.NEED_SOCIAL, needs_c.NEED_EXPRESSION} & reasons
+    assert first.data.subject == goal_target(next(e.data.goal for e in r.of(goals_c.GOAL_CLOSED) if e.at == at))
+
 
 
 # ── « Fini » sans preuve ──────────────────────────────────────────────────
@@ -808,7 +853,8 @@ def test_a_refused_done_is_not_a_verdict_and_the_step_can_still_conclude(tmp_pat
 # ── Ce qui compte comme un essai (BUG-8, ADR 0044) ────────────────────────
 
 @pytest.mark.parametrize("ending,counts,why", ENDINGS)
-def test_telling_what_she_finished_counts_only_real_tries(ending, counts, why):
+@pytest.mark.parametrize("reason", [goals_c.SHARE, goals_c.DISCOVERY])
+def test_telling_what_she_finished_counts_only_real_tries(ending, counts, why, reason):
     """Deux récits devancés (la personne écrit pendant qu'elle compose : le cas courant quand elle est active)
     laissent le récit à faire ; deux silences choisis, non (``share_attempts`` = 2)."""
     from mika.faculties.goals.faculty import Goal, GoalsState, _ended, _set, _started
@@ -816,13 +862,14 @@ def test_telling_what_she_finished_counts_only_real_tries(ending, counts, why):
     p = GoalsParams()
     done = Goal(id=1, kind=goals_c.EXPLORATION, authority=goals_c.SELF, title_ref="t", opened_at=0,
                 status=goals_c.ACHIEVED, notable=0.9, owner="user_1")
-    s = initiative_ends((_started, _ended), _set(GoalsState(), done), p, goals_c.SHARE, goal_target(1), ending)
+    s = initiative_ends((_started, _ended), _set(GoalsState(), done), p, reason, goal_target(1), ending)
     attempts = s.goals[1].share_attempts
     assert attempts == (2 if counts else 0), why
     assert (attempts >= p.share_attempts) is counts  # plus proposable / toujours proposable
 
 
-def test_a_follow_up_to_someone_who_does_not_answer_keeps_what_she_finished_for_later():
+@pytest.mark.parametrize("reason", [goals_c.SHARE, goals_c.DISCOVERY])
+def test_a_follow_up_to_someone_who_does_not_answer_keeps_what_she_finished_for_later(reason):
     """Elle relance qui ne lui répond plus : la relance prend de ses nouvelles et ne raconte pas ce qu'elle a fini —
     qui reste à raconter, une fois qu'il aura répondu (2026-10-19). Vers qui lui répond, le raconter le consomme."""
     from mika.faculties.goals.faculty import Goal, GoalsState, _set, _started, _uttered
@@ -834,7 +881,7 @@ def test_a_follow_up_to_someone_who_does_not_answer_keeps_what_she_finished_for_
         cx = SimpleNamespace(params=GoalsParams(), facts=facts(0, unanswered=unanswered))
         at = at_paris(2026, 9, 28, 15, 0)
         s = _started(_set(GoalsState(), done), SimpleNamespace(correlation="c", at=at, data=rt.EpisodeStarted(
-            kind="INITIATIVE", target="user_1", reason=f"{goals_c.SHARE},need_social", subject=goal_target(1))), cx)
+            kind="INITIATIVE", target="user_1", reason=f"{reason},need_social", subject=goal_target(1))), cx)
         s = _uttered(s, SimpleNamespace(correlation="c", at=at + 40 * US, data=None), cx)
         return s.goals[1].shared
 

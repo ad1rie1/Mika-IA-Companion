@@ -32,7 +32,7 @@ from mika.faculties.memory.faculty import (
 )
 from mika.faculties.memory.hearing import items_by_id
 from mika.faculties.memory.hindsight import revised
-from mika.faculties.self import SelfState
+from mika.faculties.self import SelfState, motivations
 from mika.faculties.self.inner import (
     Confide,
     Observation,
@@ -505,11 +505,11 @@ def test_her_experiment_is_erasable_and_survives_replay_without_plaintext_in_the
             before = mind.frame().state("self").inner
             assert before.trial_ref and before.trial_id
             assert before.trials[0].shift == -0.65
-            mod = next(m for m in mind.registry.modulators if m.fn is recall._inclination)
+            mod = next(m for m in mind.registry.modulators if m.fn is motivations._inclination)
             frame = mind.frame()
-            memory = frame.state("memory")
+            current = frame.state("self")
 
-            def weight(reason="need_social", target=who, subject=None, state=memory, veto=False):
+            def weight(reason="need_social", target=who, subject=None, state=current, veto=False):
                 def modulate(view):
                     assert view.subject == subject
                     result = [(mod.owner, mod.fn(state, frame, view))]
@@ -523,7 +523,7 @@ def test_her_experiment_is_erasable_and_survives_replay_without_plaintext_in_the
                 return row
 
             assert weight().shift == -0.65
-            assert weight().hazard < weight(state=replace(memory, feedback=memory.feedback[:1])).hazard
+            assert weight().hazard < weight(state=replace(current, inner=replace(before, trials=()))).hazard
             assert weight(subject="moment:123").shift == weight(target="user_2").shift == 0
             assert weight(next(iter(agency_c.OWED))).shift == weight("need_expression").shift == 0
             assert weight(veto=True).hazard == 0
@@ -543,7 +543,7 @@ def test_her_experiment_is_erasable_and_survives_replay_without_plaintext_in_the
             if retract:
                 assert report.outcome == Outcome.SUPERSEDED and report.utterance_seq is None
                 assert not mind.frame().get(c.TRIAL_FOR(who))
-                assert weight(state=mind.frame().state("memory")).shift == 0
+                assert weight(state=mind.frame().state("self")).shift == 0
             else:
                 assert report.outcome == Outcome.DONE
                 sent = mind.decode(mind.store.latest([rt.UTTERANCE.name], 1)[0])

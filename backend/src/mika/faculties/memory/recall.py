@@ -83,7 +83,15 @@ from mika.contracts import transcript as transcript_c
 from mika.faculties.memory import tables as tb
 from mika.faculties.memory.cues import same_moment
 from mika.faculties.memory.delicate import sensitivity_of
-from mika.faculties.memory.faculty import MEMORY, Feedback, MemoryState, initiative_scopes, over
+from mika.faculties.memory.faculty import (
+    MEMORY,
+    Feedback,
+    MemoryState,
+    by_motive,
+    initiative_scopes,
+    over,
+    trial_proofs,
+)
 from mika.faculties.memory.hearing import (
     canon,
     felt_here,
@@ -132,7 +140,6 @@ from mika.faculties.memory.salience import (
 from mika.faculties.memory.speakers import mention_scope, scope_of
 from mika.faculties.memory.tables import ITEM_COLUMNS, handle_key, item_columns
 from mika.faculties.memory.veiled import Candidate, Veiled, asks_news, choose
-from mika.kernel.arbitration import Modulation, RowView
 from mika.kernel.clock import DAY, HOUR, MINUTE
 from mika.kernel.frame import Audience, Frame
 from mika.kernel.language import english, quoted
@@ -825,7 +832,7 @@ async def _comparable(s: MemoryState, frame: Frame, ports: Mapping[str, Any], pe
     for key, ev in events.items():
         if key == current or ev.ongoing != now.ongoing:
             continue
-        eligible = _by_motive(notes, reasons, f"{c.MOMENT_SUBJECT}{key}")
+        eligible = by_motive(notes, reasons, f"{c.MOMENT_SUBJECT}{key}")
         if eligible:
             candidates[ev.id] = {f.reaction for f in eligible}
     if not candidates:
@@ -866,67 +873,13 @@ def _private_notes(s: MemoryState, frame: Frame) -> tuple[Feedback, ...]:
     return tuple(f for f in reversed(s.feedback) if f.person == person)
 
 
-def _by_motive(notes: tuple[Feedback, ...], reasons: Sequence[str], subject: str | None) -> tuple[Feedback, ...]:
-    scopes = set(initiative_scopes(reasons, subject))
-    matched = tuple(f for f in notes if not scopes.isdisjoint(f.scopes))
-    if not matched or any(reason in agency_c.FOCUS for reason in reasons):
-        return matched
-    # Avant 0411, l'envie de bavarder pouvait être inscrite à côté de la véritable intention.
-    focused = set(initiative_scopes(agency_c.FOR_THEM, subject))
-    return tuple(f for f in matched if focused.isdisjoint(f.scopes))
-
-
-def _proofs(trial: self_c.TrialRef, notes: tuple[Feedback, ...]) -> tuple[Feedback, ...]:
-    """Les notes sont de la plus récente à la plus ancienne. Une seule preuve par souvenir."""
-    ids = {i for i, _ in trial.observations}
-    latest = {f.item: f for f in reversed(notes) if f.item in ids}
-    if len(ids) != 2 or len(trial.observations) != 2 or latest.keys() != ids or not all(
-            trial.matches(f.item, f.at, f.reaction) for f in latest.values()):
-        return ()
-    return tuple(latest.values())
-
-
-@MEMORY.modulate(kinds=[Kind.INITIATIVE], reads=[identity_c.PERSON, identity_c.SPEAKS_AS_OWNER,
-                 identity_c.IDENTITY, identity_c.DISCLOSURE, identity_c.PRESUMED, self_c.TRIAL_FOR])
-def _inclination(s: MemoryState, frame: Frame, row: RowView) -> Modulation:
-    """L'élan qu'elle a exprimé elle-même, uniquement pour une envie déjà présente, de même motif et même sujet."""
-    if (not s.feedback or row.awaited or row.evidence <= 0 or not is_identifiable(row.target)
-            or (agency_c.NOT_SPEAKING_UP | agency_c.INFORMS).intersection(row.reasons)):
-        return Modulation()
-    person = frame.get(identity_c.PERSON(row.target))
-    trials = frame.get(self_c.TRIAL_FOR(person)) if person else ()
-    if not trials or not frame.get(identity_c.SPEAKS_AS_OWNER(row.target)):
-        return Modulation()
-    channel = frame.get(identity_c.IDENTITY(row.target)).channel
-    rights = frame.get(identity_c.DISCLOSURE((row.target, channel, False)))
-    if not rights.own_file or rights.level < Sensitivity.PERSONAL:
-        return Modulation()
-    if key := c.moment_of(row.subject):
-        ev = next((v for v in s.events.values() if v.key == key), None)
-        if not ev or ev.guidance_source or not c.can_raise(ev, person):
-            return Modulation()
-    notes = tuple(f for f in reversed(s.feedback) if f.person == person)
-    resolve, presumed = identity_c.resolvers(frame.get)
-    audience = Audience(persons=(person,), person=person, channel=channel, public=False, private_ok=True,
-                        level=rights.level, witness_level=rights.witness_level, untied_level=rights.untied_level)
-    for trial in trials:
-        proofs = _proofs(trial, notes)
-        if not proofs or not trial.allowed(person, audience, resolve, presumed):
-            continue
-        if any(not f.requested for f in _by_motive(proofs, row.reasons, row.subject)):
-            return Modulation(shift=trial.shift)
-    return Modulation()
-
-
 def _matching(s: MemoryState, frame: Frame, notes: tuple[Feedback, ...] | None = None) -> tuple[Feedback, ...]:
     """Fil et motif identiques. Une réponse ordinaire reste guidée par la conversation."""
     if notes is None:
         notes = _private_notes(s, frame)
     if not notes or frame.episode.kind == Kind.REPLY:
         return notes
-    attrs = frame.episode.attrs
-    reasons = attrs.get("reasons") or (attrs.get("reason") or "").split(",")
-    return _by_motive(notes, reasons, attrs.get("subject"))
+    return by_motive(notes, *agency_c.reasons_and_subject(frame.episode.attrs))
 
 
 async def feedback_for(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> tuple[Feedback, ...]:
@@ -936,14 +889,14 @@ async def feedback_for(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -
     ep = frame.episode
     if not ep or ep.kind != Kind.INITIATIVE or ports.get("store") is None:
         return exact
-    current = c.moment_of(ep.attrs.get("subject"))
+    reasons, subject = agency_c.reasons_and_subject(ep.attrs)
+    current = c.moment_of(subject)
     if not current:
         return exact
     others = tuple(f for f in notes if f.scopes and f not in exact)
     if not others:
         return exact
-    reasons = ep.attrs.get("reasons") or (ep.attrs.get("reason") or "").split(",")
-    if not initiative_scopes(reasons, ep.attrs.get("subject")):
+    if not initiative_scopes(reasons, subject):
         return exact
     similar = await _comparable(s, frame, ports, others[0].person, current, reasons, others)
     return exact + tuple(f for f in others if f.reaction in similar)
@@ -1014,7 +967,7 @@ def _trial(s: MemoryState, frame: Frame, store: Any, out: Recall) -> None:
 
 def _show_trial(trial: self_c.TrialRef, notes: tuple[Feedback, ...], person: str, frame: Frame,
                 store: Any, out: Recall) -> bool:
-    sources = _proofs(trial, notes)
+    sources = trial_proofs(trial, notes)
     if not sources:
         return False
     ids = {f.item for f in sources}

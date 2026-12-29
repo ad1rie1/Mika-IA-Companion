@@ -741,7 +741,7 @@ def _episode_kind(d: rt.EpisodeStarted) -> str:
     reasons = str(d.reason).split(",")
     if c.REMIND in reasons:
         return "dire le rappel"
-    if c.SHARE in reasons:
+    if not c.SHARES.isdisjoint(reasons):
         return "raconter"
     return kind.lower()
 

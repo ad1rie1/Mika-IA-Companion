@@ -8,18 +8,21 @@ se raviser. Elle module les candidats que juge l'arbitre.
 | Faculté | `faculties/agency/` |
 | Contrat | `contracts/agency.py` (les motifs, déclarés une fois) |
 | Garde | `tests/architecture/test_initiative_reasons_are_classed.py` |
-| Décisions | 0033, 0044, 0047, 0048, 0054, 0058, 0094, 0115, 0118, 0150, 0154, 0405 |
+| Décisions | 0033, 0044, 0047, 0048, 0054, 0058, 0094, 0115, 0118, 0150, 0154, 0405, 0418 |
 
 ## Les règles à ne pas casser
 
-- **Une expérience peut nuancer une envie déjà présente** (ADR 0415). Avant le tirage, la mémoire peut
-  apporter l'élan ou la réserve que Mika a exprimé dans un essai encore fondé. Seuls un motif et un sujet
+- **Une expérience peut nuancer une envie déjà présente** (ADR 0415, 0418). Avant le tirage, la mémoire
+  vérifie les preuves de l’essai. Le soi choisit le dernier essai autorisé, même neutre. Seuls un motif et un sujet
   identiques à ceux d'un geste spontané comptent ici. Une simple ressemblance reste du ressort du rappel.
   La nuance est facultative, sans cumul, sans création d'initiative et sans pouvoir lever un veto.
 - **Une conversation libre peut lui faire envie et la faire hésiter** (ADR 0416). Pour les seuls besoins
-  présents dans cette proposition, le soi oppose le plus fort élan à la plus forte réserve après
-  atténuation. Le décalage est borné par la preuve déjà présente et par une unité. Un sujet fixé,
-  une situation suggérée par les besoins, une relance ou une demande attendue écartent cette influence.
+  présents dans cette proposition, le soi compare leurs motivations atténuées et l’essai pertinent.
+  Le plus fort élan moins la plus forte réserve, borné par la preuve et par une unité, compte une fois.
+  Une reprise de contact libre et une découverte personnelle peuvent y participer. Une situation
+  suggérée, une relance et un service attendu écartent les motivations générales.
+  Dans une conversation libre ou pour partager une découverte, elle peut préférer attendre même si
+  elle a quelque chose à raconter. Elle juge le moment selon ses envies et les échanges réels.
   Quand les deux besoins sont présents, la consigne les nomme ensemble. Une aspiration peut alimenter
   la conversation après le tirage sans ajouter de poids, de droit à parler ni de sujet imposé (ADR 0417).
 
@@ -42,6 +45,7 @@ se raviser. Elle module les candidats que juge l'arbitre.
 
 - Ce qui est dû (`OWED`) et ce qui prévient (`INFORMS`) passent la rancune ; une seule prise de nouvelles longtemps
   après (`ONCE_MORE`) ; pas d'écrit à quelqu'un d'absent pendant sa nuit (`NOT_REACHABLE`).
-- « J'allais justement t'écrire » (`CROSSED_MOTIVES`) : un message arrive pendant qu'une initiative ordinaire vers son
-  adresse est en cours ; la réponse le sait, et l'initiative supplantée ne part jamais après coup.
+- Si les messages se croisent, la réponse le sait et l’initiative supplantée ne part jamais après coup.
+  Une raison précise se dit si elle est identifiable sans ambiguïté. Les besoins qui la soutiennent
+  ne la remplacent pas.
 - Ce qu'une app trouve attend sa réponse, sauf l'urgent (`forge.APP_ALERT`).

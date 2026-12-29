@@ -1,6 +1,6 @@
 """De quoi parler : la matière d'une initiative qu'elle pousse seule (``matter``, le fait ``needs.matter``, que lit
-aussi ``expression``), lue dans les faits publics — ce qui concerne la personne d'abord, ses choses à elle ensuite,
-jamais déjà dite ; les envies qui la poussent à prendre la parole (``urges``) et ce qu'elles pèsent selon qui est là
+aussi ``expression``), lue dans les faits publics selon leur importance et ses envies, jamais déjà dite.
+Les envies qui la poussent à prendre la parole (``urges``) et ce qu'elles pèsent selon qui est là
 et ce qu'il y a à dire ; ce que son prompt lui en montre (la section ``matter``)."""
 
 from __future__ import annotations
@@ -82,66 +82,60 @@ def _their_dream(d: Any, person: str, used: Mapping[str, int]) -> bool:
 
 
 def matter(s: NeedsState, person: str, now: int, p: NeedsParams, thoughts: Any, goals: Any,
-           projects: Any, moments: Any = (), hard: bool = False, dream: Any = None) -> c.Matter | None:
-    """Ce dont elle pourrait parler à cette personne — jamais inventé, jamais déjà dit dans une initiative. **Ce
-    qui la concerne d'abord** : une pensée sur elle (une inquiétude, ce qu'elles ont vécu), puis **ce qui pèse le
-    plus dans sa vie** parmi un moment de sa vie (bientôt, ou tout juste passé) et ce qu'elle lui a raconté — à
-    poids égal, le moment (il a son heure) —, puis un rêve d'elle cette nuit (``dream``, ``self.dream_residue``) ;
-    **ses choses à elle ensuite** : une pensée anodine à partager, ce qu'elle a fini, ce sur quoi elle est (jamais
-    une rêverie : rien de neuf n'est arrivé). Un humain écrit à une amie pour elle avant d'écrire pour lui
-    (HUM-10) — et part de ce qui pèse, pas du prochain rendez-vous banal (sonde réelle du 2026-10-03 : « un mot
-    pour l'encourager » pour le dentiste, le soir où son chat était au plus mal). Ce qui se fête n'en est pas une
-    (ses vœux, le jour même, sont une raison à part), ni une date qui revient chaque année (la date d'un deuil ne
-    se met pas sur la table d'elle-même) ; quand quelque chose de grave la touche ces jours-ci (``hard``), un
-    moment ordinaire non plus, ni un rêve."""
+           projects: Any, moments: Any = (), hard: bool = False, dream: Any = None,
+           drive: c.TalkDrive | None = None) -> c.Matter | None:
+    """Comparer toutes les matières admissibles selon leur force et ce qu'elle a envie de faire.
+    À poids égal, départager par proximité dans le temps puis par référence stable."""
     used = s.used
-    live = [t for t in thoughts if t.intensity >= p.matter_thought_from and t.text_ref and t.text_ref not in used]
-    for t in live:
-        if t.about == (person,) and t.origin in WITH_THEM:
-            return c.Matter(c.THOUGHT_MATTER, t.text_ref, t.born_at, tuple(t.about), t.sensitivity,
-                            external=t.foreign, lineage=getattr(t, "lineage", None))
-    weighed: list[tuple[tuple[float, int, int, str], c.Matter]] = []
+    weighed: list[tuple[tuple[float, int, str], c.Matter]] = []
+
+    def consider(item: c.Matter, strength: float, *, together: bool = False) -> None:
+        total = drive.social + drive.expression if drive else 0
+        fit = (drive.social if together else drive.expression) / total if drive and total else 0
+        weighed.append(((-strength * (1 + fit), abs(now - item.at), item.ref), item))
+
+    for t in thoughts:
+        if t.intensity < p.matter_thought_from or not t.text_ref or t.text_ref in used:
+            continue
+        together = t.about == (person,) and t.origin in WITH_THEM
+        if together or (not t.about and t.origin in SHAREABLE and t.sensitivity <= Sensitivity.ANODYNE):
+            consider(c.Matter(c.THOUGHT_MATTER, t.text_ref, t.born_at, tuple(t.about), t.sensitivity,
+                              external=t.foreign, lineage=getattr(t, "lineage", None)),
+                     t.intensity, together=together)
     for m in moments:
-        weight = m.importance
-        if m.festive or m.yearly or (hard and weight < memory_c.IMPORTANT_MOMENT):
+        if m.festive or m.yearly or (hard and m.importance < memory_c.IMPORTANT_MOMENT):
             continue
         occurrence = f"{memory_c.MOMENT_SUBJECT}{m.key}:{m.when}"
         if _their_moment(m, person, now, p) and m.text_ref not in used and occurrence not in used:
-            weighed.append(((-weight, 0, abs(now - m.when), m.text_ref),
-                            c.Matter(c.MOMENT_MATTER, m.text_ref, m.when, tuple(m.about), m.sensitivity,
-                                     ongoing=m.ongoing, key=occurrence)))
-    for t in s.told.get(person, ()):
-        if now - t.at <= p.matter_told_us and t.ref not in used:
-            weighed.append(((-t.importance, 1, now - t.at, t.ref),
-                            c.Matter(c.TOLD_MATTER, t.ref, t.at, (person,), t.sensitivity)))
-    if weighed:
-        return min(weighed, key=lambda w: w[0])[1]
+            consider(c.Matter(c.MOMENT_MATTER, m.text_ref, m.when, tuple(m.about), m.sensitivity,
+                              ongoing=m.ongoing, key=occurrence), m.importance, together=True)
+    for told in s.told.get(person, ()):
+        if now - told.at <= p.matter_told_us and told.ref not in used:
+            consider(c.Matter(c.TOLD_MATTER, told.ref, told.at, (person,), told.sensitivity),
+                     told.importance, together=True)
     if not hard and _their_dream(dream, person, used):
-        # sa propre voix, rêvée de ce qu'elle a vécu avec elle : rien à citer ; son heure se dit « cette nuit »
-        return c.Matter(c.DREAM_MATTER, dream.text_ref, now, (person,), dream.sensitivity,
-                        lineage=getattr(dream, "lineage", None))
-    for t in live:
-        if not t.about and t.origin in SHAREABLE and t.sensitivity <= Sensitivity.ANODYNE:
-            return c.Matter(c.THOUGHT_MATTER, t.text_ref, t.born_at, (), t.sensitivity,
-                            external=t.foreign, lineage=getattr(t, "lineage", None))
-    for d in reversed(s.done):
+        consider(c.Matter(c.DREAM_MATTER, dream.text_ref, now, (person,), dream.sensitivity,
+                          lineage=getattr(dream, "lineage", None)), dream.vividness, together=True)
+    for d in s.done:
         if now - d.at <= p.matter_done_us and _for(person, d.about, d.sensitivity) and d.ref not in used:
-            return c.Matter(c.DONE_MATTER, d.ref, d.at, d.about, d.sensitivity)
+            consider(c.Matter(c.DONE_MATTER, d.ref, d.at, d.about, d.sensitivity), d.importance)
     for g in goals:
-        if g.status == goals_c.ACTIVE and g.steps >= 1 and g.kind != goals_c.REMINDER and g.title_ref \
-                and not g.musing and g.title_ref not in used \
-                and _for(person, concerned_people(g.owner, g.about), g.sensitivity):
-            return c.Matter(c.WORKING_MATTER, g.title_ref, g.opened_at, concerned_people(g.owner, g.about), g.sensitivity)
+        about = concerned_people(g.owner, g.about)
+        if (g.status == goals_c.ACTIVE and g.steps >= 1 and g.kind != goals_c.REMINDER and g.title_ref
+                and not g.musing and g.title_ref not in used and _for(person, about, g.sensitivity)):
+            progress = min(1.0, g.steps / max(1, g.max_steps))
+            consider(c.Matter(c.WORKING_MATTER, g.title_ref, g.opened_at, about, g.sensitivity), progress)
     for pr in projects:
-        if pr.mode == projects_c.PERSONA and pr.status == projects_c.ACTIVE and pr.title_ref \
-                and pr.title_ref not in used and pr.last_run_at and now - pr.last_run_at <= p.matter_done_us \
-                and _for(person, concerned_people(pr.owner, pr.about), pr.sensitivity):
-            return c.Matter(c.WORKING_MATTER, pr.title_ref, pr.last_run_at, concerned_people(pr.owner, pr.about),
-                            pr.sensitivity)
-    return None
+        about = concerned_people(pr.owner, pr.about)
+        if (pr.mode == projects_c.PERSONA and pr.status == projects_c.ACTIVE and pr.title_ref
+                and pr.title_ref not in used and pr.last_run_at and now - pr.last_run_at <= p.matter_done_us
+                and _for(person, about, pr.sensitivity)):
+            freshness = 1 - (now - pr.last_run_at) / max(1, p.matter_done_us)
+            consider(c.Matter(c.WORKING_MATTER, pr.title_ref, pr.last_run_at, about, pr.sensitivity), freshness)
+    return min(weighed, key=lambda w: w[0])[1] if weighed else None
 
 
-@NEEDS.fact(c.MATTER, reads=[identity_c.PERSON, attention_c.THOUGHTS, goals_c.LIVE, projects_c.LIVE,
+@NEEDS.fact(c.MATTER, reads=[c.TALK_DRIVE, identity_c.PERSON, attention_c.THOUGHTS, goals_c.LIVE, projects_c.LIVE,
                              memory_c.LIFE_EVENTS, memory_c.HARD_TIMES, self_c.DREAM_RESIDUE])
 def _matter(s: NeedsState, cx, handle: str) -> c.Matter | None:
     if not is_identifiable(handle):
@@ -150,7 +144,8 @@ def _matter(s: NeedsState, cx, handle: str) -> c.Matter | None:
     return matter(s, person, cx.now, params(cx.params), cx.facts.get(attention_c.THOUGHTS),
                   cx.facts.get(goals_c.LIVE), cx.facts.get(projects_c.LIVE),
                   cx.facts.get(memory_c.LIFE_EVENTS(person)) or (),
-                  hard=cx.facts.get(memory_c.HARD_TIMES(person)) > 0, dream=cx.facts.get(self_c.DREAM_RESIDUE))
+                  hard=cx.facts.get(memory_c.HARD_TIMES(person)) > 0, dream=cx.facts.get(self_c.DREAM_RESIDUE),
+                  drive=cx.facts.get(c.TALK_DRIVE))
 
 
 # ── Prendre la parole ─────────────────────────────────────────────────────
@@ -166,19 +161,19 @@ def urges(r: c.NeedsReading, p: NeedsParams) -> tuple[float, float]:
             _above(r.expression, p.expression_floor, p.expression_evidence, p.full))
 
 
-@NEEDS.fact(c.WANTS_COMPANY)
-def _wants_company(s: NeedsState, cx) -> float:
+@NEEDS.fact(c.TALK_DRIVE)
+def _talk_drive(s: NeedsState, cx) -> c.TalkDrive:
     p = params(cx.params)
-    return _above(reading(s, cx.now, p).social, p.social_floor, 1.0, p.full)
+    return c.TalkDrive(*urges(reading(s, cx.now, p), p), p.social_evidence + p.expression_evidence)
 
 
 @NEEDS.propose(kinds=[Kind.INITIATIVE], reasons={c.NEED_SOCIAL: (0.0, 6.0), c.NEED_EXPRESSION: (0.0, 3.0)},
-               reads=[c.NEEDS])
+               reads=[c.TALK_DRIVE])
 def _urges(s: NeedsState, frame: Frame) -> list[Candidate]:
     """Envie de compagnie, envie de dire : vers quiconque peut l'entendre (de
     quoi parler se décide par personne : ``_matterless``)."""
-    p = params(frame.env.params_of("needs", frame.root))
-    social, expression = urges(frame.get(c.NEEDS), p)
+    drive = frame.get(c.TALK_DRIVE)
+    social, expression = drive.social, drive.expression
     out = []
     if social > 0:
         out.append(Candidate(Kind.INITIATIVE, Anyone.ANY, c.NEED_SOCIAL, social))
@@ -187,7 +182,7 @@ def _urges(s: NeedsState, frame: Frame) -> list[Candidate]:
     return out
 
 
-@NEEDS.modulate(kinds=[Kind.INITIATIVE], reads=[c.NEEDS, presence_c.PRESENT, identity_c.PERSON, social_c.CLOSENESS,
+@NEEDS.modulate(kinds=[Kind.INITIATIVE], reads=[c.TALK_DRIVE, presence_c.PRESENT, identity_c.PERSON, social_c.CLOSENESS,
                                                 social_c.WEIGHT, affect_c.HOSTILITY])
 def _toward(s: NeedsState, frame: Frame, row: RowView) -> Modulation:
     """L'envie de compagnie penche vers qui la comblerait (``company_share``) : entre ceux qui sont là, vers sa
@@ -198,14 +193,14 @@ def _toward(s: NeedsState, frame: Frame, row: RowView) -> Modulation:
     if row.target in (Anyone.ANY, Anyone.NONE) or c.NEED_SOCIAL not in row.reasons:
         return Modulation()
     p = params(frame.env.params_of("needs", frame.root))
-    social, _expression = urges(frame.get(c.NEEDS), p)
+    social = frame.get(c.TALK_DRIVE).social
     share = company_share(frame.get, row.target, p)
     best = max([share, *(company_share(frame.get, h, p) for h in frame.get(presence_c.PRESENT) if is_identifiable(h))])
     shift = social * (share - min(1.0, best))
     return Modulation(shift=shift) if abs(shift) > 1e-9 else Modulation()
 
 
-@NEEDS.modulate(kinds=[Kind.INITIATIVE], reads=[c.NEEDS, c.MATTER])
+@NEEDS.modulate(kinds=[Kind.INITIATIVE], reads=[c.TALK_DRIVE, c.MATTER])
 def _matterless(s: NeedsState, frame: Frame, row: RowView) -> Modulation:
     """Une initiative que seules les envies poussent, sans rien de concret à
     dire à cette personne : on n'écrit pas « pour rien » — sa preuve ne garde
@@ -218,7 +213,9 @@ def _matterless(s: NeedsState, frame: Frame, row: RowView) -> Modulation:
     if frame.get(c.MATTER(row.target)) is not None:
         return Modulation()
     p = params(frame.env.params_of("needs", frame.root))
-    social, expression = urges(frame.get(c.NEEDS), p)
+    drive = frame.get(c.TALK_DRIVE)
+    social = drive.social if c.NEED_SOCIAL in row.reasons else 0
+    expression = drive.expression if c.NEED_EXPRESSION in row.reasons else 0
     cut = (social + expression) * (1.0 - p.matterless_factor)
     return Modulation(shift=-cut) if cut > 0 else Modulation()
 
@@ -234,10 +231,10 @@ def _wanted(frame: Frame) -> c.Matter | None:
     ep = frame.episode
     if ep is None or ep.kind != Kind.INITIATIVE or not ep.target:
         return None
-    reasons = set(ep.attrs.get("reasons") or ())
-    if agency_c.has_topic((ep.attrs.get("args") or {}).get("subject"), reasons):
+    reasons, subject = agency_c.reasons_and_subject(ep.attrs)
+    if agency_c.has_topic(subject, reasons):
         return None  # le sujet choisi a sa propre section
-    if not (URGES | {social_c.CHAT}) & reasons:
+    if agency_c.TALK_NEEDS.keys().isdisjoint(reasons):
         return None
     if is_identifiable(ep.target) and agency_c.checking_in(
             reasons, frame.get(attention_c.AWAITING(frame.get(identity_c.PERSON(ep.target)))).initiatives):

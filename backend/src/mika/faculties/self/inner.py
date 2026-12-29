@@ -161,6 +161,7 @@ class Observation:
     reaction: int = 0
     unseen: bool | None = None
     aspiration_shown: int = 0
+    motivations_shown: tuple[int, ...] = ()
 
     def fresh(self, since: int) -> bool:
         return self.at > since if self.unseen is None else self.unseen
@@ -176,6 +177,7 @@ class Matter:
     pending_feedback: tuple[int, ...] = ()
     recent_personal: dict[int, int] = field(default_factory=dict)  # numéro du souvenir → jour local vécu
     motivations: list[str] = field(default_factory=list)
+    reviewed: dict[int, str] = field(default_factory=dict)  # version relue → besoin
     workshop: Workshop = field(default_factory=Workshop)
     felt: list[str] = field(default_factory=list)
     notes: list[Known] = field(default_factory=list)
@@ -237,8 +239,10 @@ def gather(frame: Frame, store: Any, s: SelfState, p: SelfParams, keeper: str) -
     # Une reprise tardive peut éclairer un souvenir déjà relu, sorti depuis de la fenêtre ordinaire.
     familiar = {*inner.sources, *(i for t in inner.trials for i, _ in t.observations)}
     aims = {i for a in inner.aspirations if a.active(frame.now) for i in (a.id, *a.previous)}
+    wishes = {v.id for v in inner.motivations if v.remaining(frame.now)}
     pending = {f.item for f in feedback if _unseen(f, inner) and
-               (f.item in familiar or f.entry in inner.pending_feedback or f.aspiration_shown in aims)}
+               (f.item in familiar or f.entry in inner.pending_feedback or f.aspiration_shown in aims
+                or not wishes.isdisjoint(f.motivations_shown))}
     recovered = _recover(pending, told, keeper, store)
     notes_seen, remaining = _observations([*told, *recovered], keeper, feedback, store, inner)
     told.extend(k for k in recovered if any(o.item == k.id for o in notes_seen))
@@ -275,7 +279,8 @@ def _recover(ids: set[int], told: Sequence[Known], keeper: str, store: Any) -> l
 
 def _observation(f: memory_c.ReactionRef, text: str, inner: Inner) -> Observation:
     return Observation(f.item, f.at, phrase("memory.recall.requested", text=text) if f.requested else text,
-                       f.trial_shown, f.reaction, _unseen(f, inner) if f.entry else None, f.aspiration_shown)
+                       f.trial_shown, f.reaction, _unseen(f, inner) if f.entry else None, f.aspiration_shown,
+                       f.motivations_shown)
 
 
 def _observations(told: Sequence[Known], keeper: str, feedback: Sequence[memory_c.ReactionRef], store: Any,
@@ -313,7 +318,9 @@ def inner_changes(s: SelfState, frame: Frame, p: SelfParams) -> float:
     if (keeper := keeper_of(frame)) and (not o.keeper or o.keeper == keeper):
         feedback = frame.get(memory_c.FEEDBACK_TO(keeper))
         aims = {i for a in o.aspirations if a.active(frame.now) for i in (a.id, *a.previous)}
-        changes += sum(1 for f in feedback if (f.item in o.sources or f.aspiration_shown in aims) and _unseen(f, o))
+        wishes = {v.id for v in o.motivations if v.remaining(frame.now)}
+        changes += sum(1 for f in feedback if _unseen(f, o) and (
+            f.item in o.sources or f.aspiration_shown in aims or not wishes.isdisjoint(f.motivations_shown)))
         # Deux expériences à confronter peuvent compter avant même d'avoir accumulé un lot de souvenirs.
         if len({f.item for f in feedback}) >= 2 and any(_unseen(f, o) for f in feedback):
             changes = max(changes, 1.0)
@@ -337,16 +344,22 @@ def prompt_of(m: Matter, frame: Frame, previous: str | None, reflection: str | N
     for f in m.feedback:
         lines.append(phrase("self.inner.feedback", id=f.item, age=memory_c.age_words(f.at, frame.now),
                             text=quoted(neutral(f.text))))
-        if trial and trial_id and f.fresh(since) and f.trial_shown == trial_id:
-            lines.append(phrase("self.inner.after_trial", id=f.item))
+        if f.fresh(since):
+            if trial and trial_id and f.trial_shown == trial_id:
+                lines.append(phrase("self.inner.after_trial", id=f.item))
+            # Deux retours distincts peuvent avoir renforcé le même souvenir. Annoter la bonne réaction.
+            for version in f.motivations_shown:
+                if need := m.reviewed.get(version):
+                    lines.append(phrase("self.inner.after_wish", need=need, id=f.item))
     if since:
         recent = _fresh(m, since)
         fresh = ", ".join(f"#{k.id}" for k in m.told if k.id in recent)
         lines += [phrase("self.inner.fresh", ids=fresh) if fresh else phrase("self.inner.no_fresh"), ""]
     lines.extend(m.workshop.lines)
+    lines.extend(m.motivations)
     if m.recent_personal:
         ids = ", ".join(f"#{i}" for i in m.recent_personal)
-        lines += [*m.motivations, phrase("self.inner.new_moments", ids=ids), ""]
+        lines += [phrase("self.inner.new_moments", ids=ids), ""]
     lines += around(changes=m.changes, passions=m.passions, knows=m.knows, lived=m.lived, felt=m.felt,
                     opinions=[k.text for k in m.opinions])
     if m.notes:
@@ -572,19 +585,23 @@ def _still_personal(sources: tuple[int, ...], lineage: Lineage, keeper: str, m: 
 
 
 def _weigh(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, budget: int) -> None:
-    """Un nouveau moment à deux permet de repenser ses envies. Une simple relecture ne les prolonge pas."""
-    if not m.recent_personal or inner.keeper != keeper:
+    """Seule la version effectivement montrée reçoit le retour, sans le confondre avec une approbation."""
+    if inner.keeper != keeper:
         return
     # Une succession de révisions ne doit pas rattacher chaque nouveau récit à toute sa vie.
     # Au-delà d'une fenêtre supplémentaire de sources, on laisse les mots de côté avec leurs droits.
     limit = len(m.lineage.sources) + budget
     for v in inner.motivations:
+        replies = [f for f in m.feedback if f.fresh(inner.at) and v.id in f.motivations_shown]
+        if not (m.recent_personal or replies):
+            continue
         left = v.remaining(frame.now)
         if not left or not _still_personal(v.motive.sources, v.lineage, keeper, m, store, frame, limit):
             continue
         if text := store.content([v.ref]).get(v.ref):
             m.motivations.append(phrase("self.inner.previous_wish", need=v.motive.need, text=quoted(neutral(text)),
                                         pull=round(v.motive.pull * left, 2), restraint=round(v.motive.restraint * left, 2)))
+            m.reviewed[v.id] = v.motive.need
             m.lineage = merged(m.lineage, v.lineage)
             m.through = tuple(dict.fromkeys((*m.through, *v.about)))
 
@@ -612,8 +629,13 @@ def _workshop(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, bu
         m.workshop.lines.append(phrase("self.inner.full"))
 
 
-def _motivation(note: Wish | None, m: Matter, frame: Frame, keeper: str) -> tuple[c.Motivation | None, Content | None]:
-    if not note or set(note.souvenirs).isdisjoint(m.recent_personal):
+def _motivation(note: Wish | None, m: Matter, frame: Frame, keeper: str,
+                since: int) -> tuple[c.Motivation | None, Content | None]:
+    if not note:
+        return None, None
+    replies = {f.item for f in m.feedback if f.fresh(since)
+               and any(m.reviewed.get(version) == note.besoin for version in f.motivations_shown)}
+    if set(note.souvenirs).isdisjoint(set(m.recent_personal) | replies):
         return None, None
     if not set(note.souvenirs) <= {k.id for k in m.told if _personal(k, keeper)}:
         return None, None
@@ -750,7 +772,7 @@ class Confide:
                                 model=response.model)
         reflection, sources = _reflection(story.recul, m, state.inner, frame, keeper)
         trial, observations = _trial(story.essai, m, state.inner, frame, keeper)
-        motivation, feeling = _motivation(story.motivation, m, frame, keeper)
+        motivation, feeling = _motivation(story.motivation, m, frame, keeper, state.inner.at)
         work = m.workshop.develop(story.aspiration, m.recent_personal, set(personal),
                                   [*known_names(frame), frame.get(identity_c.IDENTITY(keeper)).name])
         kept = _retained(state.inner, keeper, frame, reviewed, story.abandonner_essai, observations, m.feedback)

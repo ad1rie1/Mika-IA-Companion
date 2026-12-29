@@ -28,12 +28,10 @@ change rien de tel.
 
 **Pas de prise de parole dans le vide** : l'envie de compagnie ne dit pas
 *de quoi* parler. Une initiative qu'elle pousse seule a besoin d'une matière
-concrète, lue dans les faits publics ; ce qui concerne la personne passe
-d'abord (une pensée sur elle, ce qui se passe dans sa vie, ce qu'elle lui a
-raconté de plus important, un rêve d'elle cette nuit), ses choses à elle
-ensuite (ce qu'elle a fini, ce sur quoi elle est — jamais une rêverie : rien
-de neuf n'est arrivé). Une matière déjà dite dans une initiative ne resert
-pas. Sans matière, sa preuve est nettement plus faible.
+concrète. La force des sujets admissibles et les envies du moment orientent
+le choix entre la vie de la personne et ses propres réalisations (ADR 0418).
+Une rêverie ou une matière déjà dite ne resert pas. Sans matière, sa preuve
+est nettement plus faible.
 
 Carte des modules (le sens de leurs imports : ``params`` ← ``faculty`` ← ``matter`` ; ``empty`` lit ``faculty`` et
 ``params``) :

@@ -15,8 +15,8 @@ rappel à l'heure, raconter ce qu'elle a mené à bout.
   une simple mention ; à personne d'autre (``contracts.social.retelling``,
   l'échelle commune aux buts et aux projets ; l'adresse :
   ``contracts.identity.reach_now``). Ce qu'elle a fouillé par curiosité ne
-  la fait pas écrire à lui seul : il pèse à la mesure de son envie de
-  compagnie, une trouvaille à la fois (ADR 0401). Une inquiétude pour quelqu'un n'est
+  la fait pas écrire à lui seul. Il suit ses envies de compagnie et
+  d’expression, une trouvaille à la fois (ADR 0418). Une inquiétude pour quelqu'un n'est
   pas une bonne nouvelle : à cette personne-là, elle prend de ses nouvelles. La
   consigne ne renvoie à aucune section (le murmure qui précède l'entend aussi)
   et ne dit rien du contenu.
@@ -251,19 +251,10 @@ def curiosity(g: Goal) -> bool:
     return c.curious(g.kind, g.authority, g.origin)
 
 
-def share_push(g: Goal, frame: Frame, p: GoalsParams) -> tuple[float, frozenset[str]]:
-    """Ce qui la pousse à raconter ce but : tout, pour ce que quelqu'un attendait d'elle ; pour ce qu'elle a fouillé
-    par curiosité, la part que vaut son envie d'aller vers quelqu'un (ADR 0401). Une lecture finie suffisait à la
-    faire écrire : depuis Noël, elle ne prenait plus la parole que pour en raconter une."""
-    if curiosity(g):
-        return p.share_evidence * frame.get(needs_c.WANTS_COMPANY), frozenset({needs_c.NEED_SOCIAL})
-    return p.share_evidence, frozenset()
-
-
-@GOALS.propose(kinds=[Kind.INITIATIVE], reasons={c.SHARE: (0.0, 10.0)},
+@GOALS.propose(kinds=[Kind.INITIATIVE], reasons={c.SHARE: (0.0, 10.0), c.DISCOVERY: (0.0, 10.0)},
                reads=[identity_c.OWNERS, identity_c.IS_OWNER, social_c.CLOSENESS, identity_c.HANDLES,
                       identity_c.REACHABLE, presence_c.PRESENT, identity_c.IDENTITY, transcript_c.LAST_FROM,
-                      transcript_c.LAST_TO, others_c.CHECK_IN_AT, needs_c.WANTS_COMPANY])
+                      transcript_c.LAST_TO, others_c.CHECK_IN_AT, needs_c.TALK_DRIVE])
 def _share(s: GoalsState, frame: Frame) -> list[Candidate]:
     p = params(frame.env.params_of("goals", frame.root))
     out = []
@@ -271,7 +262,7 @@ def _share(s: GoalsState, frame: Frame) -> list[Candidate]:
     for g in sorted(s.goals.values(), key=lambda g: g.id):
         if g.status != c.ACHIEVED or g.kind == c.REMINDER or g.shared or g.share_attempts >= p.share_attempts:
             continue
-        if g.notable < p.share_notable_from or frame.now - g.closed_at > p.share_within_us:
+        if not g.shareable or g.notable < p.share_notable_from or frame.now - g.closed_at > p.share_within_us:
             continue
         if musing(g):  # une rêverie n'est pas une nouvelle : rien de neuf n'est arrivé
             continue
@@ -282,17 +273,18 @@ def _share(s: GoalsState, frame: Frame) -> list[Candidate]:
         worry = worry_of(g, person)
         if worry and not worry_due(g, person, frame, p):
             continue
-        push, included = share_push(g, frame, p)
+        discovery = curiosity(g)
+        push = p.share_evidence * (frame.get(needs_c.TALK_DRIVE).fraction if discovery else 1.0)
         if push <= 0:
             continue
         told = Candidate(
-            Kind.INITIATIVE, address, c.SHARE, round(push, 4), resources=frozenset({floor(address)}),
-            includes_any=included,
+            Kind.INITIATIVE, address, c.DISCOVERY if discovery else c.SHARE, round(push, 4), resources=frozenset({floor(address)}),
+            includes_any=frozenset({needs_c.NEED_SOCIAL, needs_c.NEED_EXPRESSION}) if discovery else frozenset(),
             accompanies=others_c.CHECK_IN if worry else "",
             guards=(_still(g.id, (c.ACHIEVED,)),),
             args=FrozenDict({"brief:goals": share_brief(g, person, address, frame), "subject": goal_target(g.id),
                              "share": level}))
-        if not curiosity(g):
+        if not discovery:
             out.append(told)
         elif address not in finds or (g.notable, g.id) > finds[address][0]:
             finds[address] = ((g.notable, g.id), told)  # deux lectures ne poussent pas deux fois

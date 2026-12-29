@@ -125,6 +125,16 @@ async def test_a_promised_question_can_teach_a_later_follow_up_after_the_calenda
     db.conn.close()
 
 
+@pytest.mark.parametrize("versions", [(0,), (3,), (-1,), (1, 1), (1, 2, 3)])
+def test_an_invalid_motivation_reference_cannot_credit_a_reaction(versions):
+    speakers = (PERSON,)
+    draft = c.REMEMBERED.draft(text=Content(ref="mem"), lesson=Content(ref="note"), exchange=(3, 4),
+                               about=speakers, told_by=speakers, heard_by=speakers, lived=True, sources=(3, 4),
+                               motivations_shown=versions)
+    note, = faculty._feedback(MemoryState(), event(draft, 5), None).feedback
+    assert not note.motivations_shown
+
+
 def test_feedback_is_scoped_to_the_permitted_memory_and_withdrawn_with_it():
     speakers = (PERSON,)
     draft = c.REMEMBERED.draft(text=Content(ref="mem"), lesson=Content(ref="note"), exchange=(2, 3),
@@ -265,7 +275,8 @@ def test_delayed_initiatives_and_opposite_reactions_share_a_memory_but_keep_thei
                 voice = VoiceProvenance(call_id="x", persona_hash="", role="initiative", model="m")
                 await mind.append([rt.EPISODE_STARTED.draft(kind=Kind.INITIATIVE, target=PERSON, reason=reason,
                                                              subject=subject)], **stamp)
-                shown = (c.provenance_of(1, c.TRIAL_PROVENANCE), c.provenance_of(2, self_c.ASPIRATION_PROVENANCE))
+                shown = (c.provenance_of(1, c.TRIAL_PROVENANCE), c.provenance_of(2, self_c.ASPIRATION_PROVENANCE),
+                         c.provenance_of(4, self_c.MOTIVATION_PROVENANCE), c.provenance_of(3, self_c.MOTIVATION_PROVENANCE))
                 await mind.append([rt.UTTERANCE.draft(kind=Kind.INITIATIVE, text=Content.of(ACTION), target=PERSON,
                                                        provenance=shown if n else (),
                                                        channel="web", voice=voice)], **stamp)
@@ -279,6 +290,7 @@ def test_delayed_initiatives_and_opposite_reactions_share_a_memory_but_keep_thei
             assert not first.trial_shown and second.trial_shown == 1
             assert [r.trial_shown for r in mind.frame().get(c.FEEDBACK_TO(PERSON))] == [0, 1]
             assert [r.aspiration_shown for r in mind.frame().get(c.FEEDBACK_TO(PERSON))] == [0, 2]
+            assert [r.motivations_shown for r in mind.frame().get(c.FEEDBACK_TO(PERSON))] == [(), (3, 4)]
             assert first.item == first.entry == second.item < second.entry and first.at < second.at
             assert [b for a, b in seen] == [first.reaction, second.reaction]
             assert first.scopes == second.scopes == faculty.initiative_scopes([reason], subject)

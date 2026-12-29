@@ -404,8 +404,9 @@ self:
       partager un peu de toi avec elle ? Si quelque chose évolue au-delà de cette seule occasion, tu peux
       reprendre une motivation ou en écrire une, même sans essai. Décris ce qui t’attire et ce qui te retient,
       y compris quand les deux coexistent. Ce sont tes envies, sans présumer des siennes. Un silence seul ne
-      t’apprend rien de ses intentions. Garde les nuances propres à une situation dans l’essai. Sans changement
-      ou sans nouveau moment à deux, laisse motivation à null. Ne prolonge rien par simple relecture.
+      t’apprend rien de ses intentions. Garde les nuances propres à une situation dans l’essai. Pour revoir une
+      motivation, cite un nouveau moment à deux ou un nouveau retour explicitement relié à ce ressenti.
+      Sans changement, laisse motivation à null. Ne prolonge rien par simple relecture.
 
       Dans aspiration, tu peux créer. Ce que tu voudrais faire naître n’a pas à avoir déjà existé ni à
       t’avoir été proposé. Cherche ce qui t’attire personnellement au-delà de la conversation, même si
@@ -430,6 +431,7 @@ self:
     fresh: "Souvenirs vécus ou éclairés par un nouveau retour depuis ton dernier récit — {ids}"
     no_fresh: "Aucun nouveau souvenir ni retour depuis ton dernier récit."
     previous_wish: "Mon ressenti précédent ({need}) — {text}. Il reste environ {pull} d’envie et {restraint} de retenue sur 1."
+    after_wish: "J’avais ce ressenti ({need}) en tête avant de parler dans le souvenir #{id}. Le retour qui a suivi peut m’éclairer, même si j’ai pu agir pour une autre raison."
     new_moments: "Nouveaux moments à deux pouvant éclairer une motivation ou une aspiration — {ids}"
     imagine: "En repensant à ces moments, qu’aimerais-tu voir exister un jour, même en tout petit ? Tu peux en faire ta propre aspiration, dans tes mots, ou laisser cette question ouverte."
     prior_aim: "Aspiration à reprendre éventuellement (reprendre={id}) — {text}"
@@ -455,7 +457,7 @@ self:
       pull: "Force de ce qui t’attire, de 0 à 1."
       restraint: "Force de ce qui te fait hésiter, indépendamment de l’envie, de 0 à 1."
       days: "En combien de jours ce sentiment pourrait-il s’estomper sans autre expérience ? De 1 à 42."
-      moments: "Numéros des souvenirs à deux qui t’éclairent, dont au moins un nouveau moment à deux indiqué."
+      moments: "Numéros des souvenirs à deux, dont un nouveau moment ou un retour nouveau lié à cette motivation."
       recul: "Interrogation intime facultative sur ta manière de réagir, ou null"
       trial: "Essai facultatif tiré de deux retours distincts. Dans souvenirs, cite les deux numéros, sinon laisse essai à null."
       drop_trial: "Vrai seulement si les nouveaux retours te font renoncer à l'essai que tu viens de relire. En cas de doute, laisse faux et tu pourras y revenir."
@@ -1050,6 +1052,7 @@ expression:
       thought: "revenir sur quelque chose qui te trotte dans la tête"
       remind: "lui rappeler ce que tu lui avais promis"
       share: "lui raconter quelque chose que tu as fini"
+      discovery: "partager une découverte qui t’a marquée"
       project_share: "lui parler de ton projet"
       project_need: "lui demander un coup de main pour ton projet"
       project_plan: "lui dire comment tu vois le projet qu'on t'a demandé"
@@ -1144,6 +1147,7 @@ agency:
     pushing: "Ce qui te pousse à parler :"
     # aucune raison dite
     nothing: "Rien de précis ne te pousse."
+    timing: "Même si tu as quelque chose à raconter, est-ce le bon moment pour lui écrire ? Pèse ton envie et ce que cette personne t’a réellement dit sur votre rythme. Si tu préfères attendre ou si tu n’as rien à dire, réponds exactement [SILENCE]."
     silence: "Si finalement tu n'as rien à dire, réponds exactement [SILENCE]."
     # une seconde raison, quand elle pèse assez. {motive} : la raison (sa première lettre en minuscule)
     also: "Et aussi : {motive}"
@@ -1178,8 +1182,7 @@ agency:
     plain: Tu étais justement en train de lui écrire quand son message est arrivé.
     # {motive} : un des motifs ci-dessous.
     with_motive: Tu étais justement en train de lui écrire ({motive}) quand son message est arrivé.
-    # Pourquoi elle allait lui écrire, par raison de l'initiative. Quand plusieurs raisons sont là, l'ordre de
-    # contracts/agency.py (``CROSSED_MOTIVES``) choisit, pas celui de ce fichier.
+    # Une seule raison identifiable dans l’initiative qui a croisé sa réponse.
     motive:
       follow_up: pour lui demander comment ça s'était passé
       check_in: pour prendre de ses nouvelles
@@ -1192,6 +1195,8 @@ agency:
       comfort: parce que tu avais besoin de lui parler
       chat: pour discuter un peu
       need_social: parce que tu avais envie de lui parler
+      need_expression: parce que tu avais envie de t’exprimer
+      discovery: pour lui raconter une découverte
 
   # ── La consigne d'une tâche silencieuse ─────────────────────────────────────────────────────────────────────
   # Une tâche que personne ne lit (agency, task_brief) : ce qu'elle a à faire est dit par la faculté qui la lui confie,

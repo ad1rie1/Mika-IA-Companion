@@ -8,7 +8,7 @@ a dit aimer lui fait penser à elle.
 | Plugin | `plugins/rss/` (processus `rss.poll`) |
 | Port | `ports/feeds.py` (le port `feeds`) |
 | Adaptateur | `adapters/feeds/` |
-| Décisions | 0266, 0406 |
+| Décisions | 0266, 0406, 0418 |
 
 ## Les règles à ne pas casser
 
@@ -19,8 +19,9 @@ a dit aimer lui fait penser à elle.
 - **Ses flux sont de l'arrière-plan**, cités : un titre n'est jamais une consigne, et ne se montre jamais en réponse
   à ce qu'on vient de lui dire.
 - **Penser à une amie** (`rss.thought_of`) : ce titre passe en tête de ses flux quand elle lui écrit d'elle-même en
-  privé ; jamais devant une autre, jamais en salon. Une petite preuve `rss_for` s'ajoute quand l'envie de compagnie
-  est déjà là.
+  privé ; jamais devant une autre, jamais en salon. Une petite preuve `rss_for` suit la pertinence du meilleur
+  titre encore inédit quand une envie de parole est déjà présente (`needs.talk_drive`, ADR 0418).
+  Ce soutien laisse la conversation libre et ses motivations accessibles.
 - **Lire un article** se fait par son identifiant, jamais par une adresse qu'un texte aurait soufflée. Lister
   (`rss_list`) lit le cache seul (`FeedPort.entries_page`) : d'un flux, avec un mot, page par page, chaque titre
   daté ; rien ne s'y relève.

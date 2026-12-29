@@ -236,6 +236,7 @@ class Remembered(Payload):
     #: Numéro du récit dont l'essai figurait dans le contexte de cette intervention.
     trial_shown: int = 0
     aspiration_shown: int = 0
+    motivations_shown: tuple[int, ...] = ()
 
     @model_validator(mode="after")
     def _inherited_subjects(self):
@@ -374,6 +375,7 @@ class Reinforced(Payload):
     scopes: tuple[int, ...] = ()
     trial_shown: int = 0
     aspiration_shown: int = 0
+    motivations_shown: tuple[int, ...] = ()
     #: les pensées restées fortes une nuit qui viennent de ce souvenir (ADR 0388) : y avoir repensé le renforce ; vide,
     #: c'est qu'on le lui a redit
     thoughts: tuple[int, ...] = ()
@@ -846,6 +848,7 @@ class ReactionRef:
     reaction: int = 0  # l'expérience, dans l'ordre de la conversation
     entry: int = 0  # son inscription, parfois après une reprise
     aspiration_shown: int = 0
+    motivations_shown: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -1112,6 +1115,7 @@ WITHDRAWAL_SEQ = FactKey("memory.withdrawal_seq", type=int)
 #: La file peut aussi changer pendant la relecture d'un passage.
 DEFERRED_SEQ = FactKey("memory.deferred_seq", type=int)
 #: Références (ReactionRef) à recouper avec les souvenirs déjà admis du récit intime.
+TRIED = FactFamily("memory.tried", arg=tuple, type=tuple)
 FEEDBACK_TO = FactFamily("memory.feedback_to", arg=str, type=tuple)
 #: Les promesses en cours envers une personne.
 PROMISES_TO = FactFamily("memory.promises_to", arg=str, type=tuple)

@@ -1,10 +1,9 @@
-"""Écrire pour une raison, et pour la personne d'abord (ADR 0047, HUM-10) ; ce qu'on ne remet pas à plus tard
+"""Écrire pour une raison, selon les besoins et la matière (ADR 0047, HUM-10) ; ce qu'on ne remet pas à plus tard
 (restes de l'ADR 0044), par ses intentions.
 
 - une initiative dit sa raison la plus forte, et au plus une seconde (« et aussi ») — jamais trois consignes côte à
   côte ; ce qui est dû ou prévient ne se tait jamais au profit d'une autre ;
-- de quoi parler : ce qui concerne la personne passe avant ses choses à elle (le moment de sa vie avant son projet
-  fini), ce qu'elle lui a raconté de plus important avant le plus récent, et une matière dite ne resert pas ;
+- la force et les envies orientent la matière, et une matière dite ne resert pas ;
 - elle ne se ravise pas de tenir parole ni de prévenir (le murmure peut y penser, jamais « pas maintenant ») ;
 - prévenir d'un mail important ne subit pas l'allongement de sa période réfractaire par les initiatives restées
   sans réponse, ni de s'être ravisée de lui écrire pour autre chose — la période de base, si.
@@ -23,17 +22,22 @@ from mika.contracts import attention as attention_c
 from mika.contracts import email as email_c
 from mika.contracts import expression as expression_c
 from mika.contracts import goals as goals_c
+from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import needs as needs_c
+from mika.contracts import rss as rss_c
 from mika.contracts import runtime as rt
 from mika.contracts import social as social_c
-from mika.faculties.agency import brief, restraint
+from mika.faculties.agency import brief, crossed_motive, restraint
 from mika.faculties.expression import murmur
-from mika.faculties.needs.matter import _matter_section
+from mika.faculties.needs.faculty import Done, NeedsState, Told
+from mika.faculties.needs.matter import _matter_section, matter
+from mika.faculties.needs.params import NeedsParams
 from mika.kernel.clock import DAY, HOUR, MINUTE, US
 from mika.kernel.events import Content, Origin, VoiceProvenance
 from mika.kernel.frame import Audience, EpisodeRef, Frame
 from mika.kernel.state import FrozenDict
+from mika.plugins.rss import RssParams, RssState, Seen, _to_show
 from mika.ports.llm import LLMResponse
 from mika.sim.clock import run_virtual
 from mika.vocab.episodes import Kind
@@ -83,6 +87,7 @@ def test_when_both_needs_are_present_the_brief_keeps_both(tmp_path):
 
     text = run(tmp_path, scenario)
     assert "sa compagnie" in text and "partager quelque chose de toi" in text
+    assert "est-ce le bon moment" in text and "[SILENCE]" in text
 
 
 def test_an_initiative_says_its_strongest_reason_and_at_most_a_second(tmp_path):
@@ -106,11 +111,12 @@ def test_an_initiative_says_its_strongest_reason_and_at_most_a_second(tmp_path):
     assert f"- {comfort}" in many and "- Et aussi : tu as fini" in many  # la plus forte, puis une seconde
     assert "déborde" not in many and "envie de compagnie" not in many  # pas trois consignes côte à côte
     assert remind in owed and "Et aussi : un mail important" in owed  # ce qui est dû ou prévient se dit toujours
+    assert "est-ce le bon moment" not in owed
     assert comfort not in owed
     assert comfort in lone and "Et aussi" not in lone  # une envie bien plus faible ne s'ajoute pas
 
 
-# ── De quoi parler : la personne d'abord ──────────────────────────────────
+# ── De quoi parler selon ses envies ──────────────────────────────────
 
 
 async def _her_finished_exploration(kernel):
@@ -130,20 +136,72 @@ async def _believed(kernel, text: str, importance: float, n: int):
                              emitter="memory", correlation=f"croyance{n}", origin=Origin.GENESIS)
 
 
-def test_her_friends_life_comes_before_her_own_finished_thing(tmp_path):
+def test_decision_is_read_the_same_way_by_the_brief_memory_and_personal_motivations():
+    selection = {"reasons": (goals_c.DISCOVERY, social_c.CHAT), "args": {"subject": "goal:7"}}
+    event = {"reason": "discovery,chat", "subject": "goal:7"}
+    choice = agency_c.reasons_and_subject(selection)
+    assert agency_c.reasons_and_subject(event) == choice
+    assert agency_c.voluntary_talk(*choice)
+    assert not agency_c.voluntary_talk(choice[0], None)
+    assert not agency_c.voluntary_talk((*choice[0], goals_c.REMIND), choice[1])
+    assert not agency_c.voluntary_talk((social_c.CHAT,), choice[1])
+
+
+def test_crossed_messages_only_name_an_unambiguous_reason():
+    both = [needs_c.NEED_EXPRESSION, needs_c.NEED_SOCIAL]
+    assert crossed_motive(both) is crossed_motive(reversed(both)) is None
+    assert crossed_motive([social_c.CHAT, social_c.RECONTACT, *both]) is None
+    assert crossed_motive([*both, social_c.CHAT]) == crossed_motive([social_c.CHAT])
+    assert crossed_motive([goals_c.DISCOVERY, *both]) == "pour lui raconter une découverte"
+
+
+def test_an_article_supports_either_drive_once_and_does_not_create_one(monkeypatch):
+    p = RssParams()
+    monkeypatch.setattr("mika.plugins.rss._address", lambda *_: "ext_1")
+    titles = tuple(rss_c.Headline(str(i), "rss", relevance, DAY, "ref")
+                   for i, relevance in enumerate((0.2, 0.75, 0.4)))
+    seen = FrozenDict({"ext_1": Seen(1, "rss", 0.2, DAY, "ref")})
+    state = RssState(thought_of=FrozenDict({h.entry: seen for h in titles}))
+
+    def proposals(social, expression, now=DAY):
+        values = {needs_c.TALK_DRIVE: needs_c.TalkDrive(social, expression, 9),
+                  identity_c.HANDLES("ext_1"): ("ext_1",), rss_c.FOR_PERSON("ext_1"): titles}
+        frame = SimpleNamespace(now=now, root=None, env=SimpleNamespace(params_of=lambda *_: p), get=values.__getitem__)
+        return _to_show(state, frame)
+
+    assert not proposals(0, 0) and not proposals(6, 3, DAY + p.fresh_for_us + 1)
+    for drives in ((0, 3), (6, 0), (6, 3)):
+        candidate, = proposals(*drives)
+        assert candidate.reason == rss_c.FOR_FRIEND and candidate.evidence == 0.75 * p.friend_evidence
+
+
+def test_matter_can_tilt_either_way_with_the_same_memories():
+    def chosen(social, expression, strength=0.6):
+        told = Told("elle", MONDAY_10H, importance=strength)
+        state = NeedsState(told=FrozenDict({"ext_1": (told,)}), done=(Done("moi", MONDAY_10H, importance=0.6),))
+        return matter(state, "ext_1", MONDAY_10H, NeedsParams(), (), (), (),
+                      drive=needs_c.TalkDrive(social, expression, 9)).ref
+
+    assert chosen(5, 1) == "elle"
+    assert chosen(1, 3) == "moi"
+    assert chosen(5, 1, 0.1) == "moi"
+    assert chosen(2, 3, 0.95) == "elle"
+
+
+def test_an_important_interview_outweighs_an_ordinary_finished_thing(tmp_path):
     async def scenario(kernel):
         await befriend(kernel, "ext_1", social_c.FRIEND)
         await _her_finished_exploration(kernel)
         mine = kernel.mind.frame().get(needs_c.MATTER("ext_1"))
         await kernel.mind.append([memory_c.EVENT_NOTED.draft(
             text=Content.of("son entretien chez Ubisoft", level=2), when=kernel.mind.clock.now() + DAY,
-            about=("ext_1",), told_by=("ext_1",))], emitter="memory", correlation="moment", origin=Origin.GENESIS)
+            about=("ext_1",), told_by=("ext_1",), importance=0.9)], emitter="memory", correlation="moment", origin=Origin.GENESIS)
         theirs = kernel.mind.frame().get(needs_c.MATTER("ext_1"))
         return mine, theirs
 
     mine, theirs = run(tmp_path, scenario)
     assert mine is not None and mine.kind == needs_c.DONE_MATTER  # contre-exemple : rien sur elle, son projet
-    assert theirs is not None and theirs.kind == needs_c.MOMENT_MATTER  # sa vie à elle d'abord
+    assert theirs is not None and theirs.kind == needs_c.MOMENT_MATTER
 
 
 def test_what_a_third_told_of_her_life_is_never_a_matter_with_her(tmp_path):

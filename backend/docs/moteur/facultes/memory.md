@@ -10,7 +10,7 @@ peut entendre.
 | Contrat | `contracts/memory.py` : ses événements, tous publics ; ses vues ; ses mots |
 | Porte commune | `vocab/knowledge.py`, `vocab/privacy.py` (`admissible`), `vocab/lineage.py` (`admits`) |
 | Outils | `memory_search` (avec `ressenti`), `memory_promise_done` |
-| Décisions | 0010, 0043–0055, 0074–0087, 0091, 0092, 0099, 0102, 0107, 0110, 0111, 0127, 0128, 0153, 0224, 0230, 0314, 0315, 0357, 0360, 0361, 0362, 0364, 0366, 0367, 0370, 0371, 0374, 0384, 0385, 0386, 0387, 0388, 0401, 0407, 0409, 0410 |
+| Décisions | 0010, 0043–0055, 0074–0087, 0091, 0092, 0099, 0102, 0107, 0110, 0111, 0127, 0128, 0153, 0224, 0230, 0314, 0315, 0357, 0360, 0361, 0362, 0364, 0366, 0367, 0370, 0371, 0374, 0384, 0385, 0386, 0387, 0388, 0401, 0407, 0409, 0410, 0418 |
 
 ## Les règles à ne pas casser
 
@@ -39,6 +39,9 @@ peut entendre.
 - Une réaction explicite à une parole de Mika porte aussi la référence de l’aspiration éventuellement
   montrée pendant sa rédaction. Le récit intime peut ainsi retrouver ce fil sans déduire du seul
   contexte que la conversation portait dessus (ADR 0417).
+- `motivations_shown` conserve au plus deux numéros de versions présents dans les fragments retenus
+  du message de Mika. Une réaction explicite les transporte même quand elle renforce un souvenir existant.
+  `memory.tried` donne au soi les essais dont les deux preuves et le motif sont encore valides (ADR 0418).
 - Le fragment privé qui présente l'essai cite son récit d'origine. Une réaction à la parole qui a vu ce
   fragment en garde le numéro, même si elle renforce un souvenir existant. Ce lien revient à la réflexion
   de Mika tant que les deux sources de l'essai sont encore admises (ADR 0414).

@@ -17,8 +17,9 @@ personne répond, qui écrit la première) — jamais redit dans une faculté.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from typing import Any
 
 from mika.contracts import affect as affect_c
 from mika.contracts import agenda as agenda_c
@@ -41,6 +42,7 @@ from mika.contracts import vault as vault_c
 from mika.contracts import wakeup as wakeup_c
 from mika.kernel.episode import Outcome
 from mika.kernel.facts import FactFamily, FactKey
+from mika.vocab.episodes import goal_of
 
 OWNER = "agency"
 
@@ -67,6 +69,30 @@ NOT_REACHABLE = "not_reachable"
 SECOND_THOUGHTS = "second_thoughts"
 #: Ces propositions portent seulement des gardes. Elles ne motivent jamais une initiative.
 CARRIERS = frozenset({social_c.PRESENT_PERSON, SECOND_THOUGHTS})
+
+#: Les différents motifs d’une conversation libre et le besoin qu’ils expriment.
+TALK_NEEDS = {needs_c.NEED_SOCIAL: needs_c.SOCIAL, social_c.CHAT: needs_c.SOCIAL,
+              social_c.RECONTACT: needs_c.SOCIAL, needs_c.NEED_EXPRESSION: needs_c.EXPRESSION}
+#: Un titre en arrière-plan peut accompagner la conversation sans lui imposer un sujet.
+TALK_SUPPORT = frozenset({rss_c.FOR_FRIEND})
+
+
+def reasons_and_subject(attrs: Mapping[str, Any]) -> tuple[tuple[str, ...], str | None]:
+    """Lire le même choix depuis une proposition ou un épisode déjà inscrit."""
+    reasons = attrs.get("reasons") or attrs.get("reason") or ()
+    if isinstance(reasons, str):
+        reasons = reasons.split(",")
+    subject = attrs.get("subject") or (attrs.get("args") or {}).get("subject")
+    return tuple(filter(None, reasons)), subject
+
+
+def voluntary_talk(reasons: Iterable[str], subject: str | None) -> bool:
+    """L'envie de converser ou une découverte personnelle, sans autre raison déterminante."""
+    motives = set(reasons) - CARRIERS - TALK_SUPPORT
+    if goals_c.DISCOVERY in motives:
+        return (goal_of(subject) or 0) > 0 and motives - {goals_c.DISCOVERY} <= TALK_NEEDS.keys()
+    return not subject and bool(motives) and motives <= TALK_NEEDS.keys()
+
 
 #: Ce qui est **dû** : tenir parole — dire à l'heure dite le rappel qu'on lui a demandé, faire au moment dit ce
 #: qu'elle avait promis (« je te demanderai jeudi soir comment ça s'est passé », ``memory.KEEP_PROMISE``). Ce
@@ -172,15 +198,6 @@ def checking_in(reasons: Iterable[str], unanswered: int) -> bool:
     et ne lui apporte rien de nouveau ; ce qui la poussait (une nouvelle, un récit) attend qu'il ait répondu — sur le
     portable, ses relances n'étaient qu'une suite d'actualités (2026-10-19)."""
     return unanswered > 0 and not (OWED | (INFORMS - WAITS_FOR_AN_ANSWER)) & set(reasons)
-#: Pourquoi elle était en train d'écrire à quelqu'un quand son message est arrivé (« j'allais justement
-#: t'écrire ! ») : la réponse qui suit le sait — le premier motif de cette liste présent parmi les raisons de
-#: l'initiative, dit avec les mots de ``agency.crossed.motive`` (persona/voix.yaml, ADR 0071). Une raison absente
-#: de la liste est tue : la ligne dit seulement qu'elle allait lui écrire.
-CROSSED_MOTIVES: tuple[str, ...] = (
-    others_c.FOLLOW_UP, others_c.CHECK_IN, others_c.CHECK_IN_HEARD, others_c.CELEBRATE, others_c.CHEER,
-    attention_c.THOUGHT,
-    social_c.RECONTACT, social_c.REKINDLE, social_c.COMFORT, social_c.CHAT, needs_c.NEED_SOCIAL,
-)
 
 #: Après tant d'initiatives restées sans réponse vers quelqu'un, plus rien vers cette personne tant qu'elle n'a pas
 #: écrit (ADR 0033) : elle ne peut plus lui écrire — ce qui lui reste, c'est d'y penser (``attention``). C'est la
@@ -202,7 +219,7 @@ ONCE_MORE = frozenset({social_c.REKINDLE})
 #: autonome, elle choisit son moment comme pour toute prise de parole — ce n'est ni un dû ni une alerte.
 ORDINARY = frozenset({social_c.PRESENT_PERSON, social_c.RECONTACT, social_c.COMFORT, social_c.CHAT,
                       needs_c.NEED_SOCIAL, needs_c.NEED_EXPRESSION, affect_c.MOOD_OVERFLOW, rss_c.FOR_FRIEND,
-                      projects_c.PLAN, SECOND_THOUGHTS})
+                      projects_c.PLAN, goals_c.DISCOVERY, SECOND_THOUGHTS})
 
 #: Les fins d'une initiative qui ne sont pas un **essai** : elle a été devancée (la personne a écrit pendant
 #: qu'elle composait), interrompue, annulée — elle n'a pas eu lieu. (Un murmure sans suite non plus : elle s'est

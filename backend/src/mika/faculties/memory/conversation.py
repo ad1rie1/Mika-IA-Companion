@@ -74,6 +74,7 @@ class Line:
     decision: bool = True
     trial_shown: int = 0
     aspiration_shown: int = 0
+    motivations_shown: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

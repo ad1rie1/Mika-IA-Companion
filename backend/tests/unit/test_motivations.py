@@ -11,8 +11,10 @@ import pytest
 from mika.app.composition import _feedback_guard, arbitration
 from mika.contracts import agency as agency_c
 from mika.contracts import attention as attention_c
+from mika.contracts import goals as goals_c
 from mika.contracts import memory as mc
 from mika.contracts import needs as needs_c
+from mika.contracts import rss as rss_c
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as c
 from mika.contracts import social as social_c
@@ -28,7 +30,7 @@ from mika.kernel.events import Content, Origin
 from mika.ports.llm import LLMResponse, ToolCall
 from mika.runtime.pipeline import EpisodeRequest
 from mika.sim.clock import run_virtual
-from mika.vocab.episodes import Kind
+from mika.vocab.episodes import Kind, goal_target
 from tests.fixtures.memory import event
 from tests.fixtures.mika import at_paris, befriend, boot, build, connect
 from tests.unit.test_inner_story import Experience, her_life, private, remember, tell
@@ -47,6 +49,8 @@ class Together(Experience):
     waiting = 0
     matter = None
     active = ()
+    trials = ()
+    drive = needs_c.TalkDrive(0, 0, 9)
 
     def __init__(self):
         super().__init__()
@@ -64,6 +68,10 @@ class Together(Experience):
             return attention_c.AwaitingReading(key.arg, initiatives=self.waiting)
         if key.name == "needs.matter":
             return self.matter
+        if key == needs_c.TALK_DRIVE:
+            return self.drive
+        if key.name == mc.TRIED.name:
+            return self.trials
         if key == c.MOTIVATIONS_FOR(INES):
             return self.active
         return super().get(key)
@@ -97,6 +105,66 @@ async def test_only_new_firsthand_experience_can_change_her_mind():
     frame.now += 7 * DAY
     assert not _active(state, frame, INES) and _active(revised, frame, INES) == (changed,)
     assert not _active(revised, frame, ALICE)
+
+
+async def test_only_a_new_reply_to_this_version_can_revisit_the_same_need_without_a_new_moment():
+    frame, db = Together(), her_life()
+    remember(db, 13, "On a parlé toute la soirée.", INES)
+    prior, _ = await tell(frame, db, SelfState(), 14, motivation=wish(13, jours=42))
+    frame.now += 20 * DAY
+    frame.add(db, 13, 16, HOUR, "Elle aurait aimé du calme.")
+    frame.feedback[0] = replace(frame.feedback[0], motivations_shown=(14,))
+    revised, prompt = await tell(frame, db, prior, 17, motivation=wish(13, envie=0.1, retenue=0.9))
+    assert FEELING in prompt and "avant de parler dans le souvenir #13" in prompt
+    current, = revised.inner.motivations
+    assert current.id == 17 and current.motive.restraint == 0.9
+    wrong, _ = await tell(frame, db, prior, 18, motivation=wish(13, besoin="expression"))
+    assert wrong.inner.motivations == prior.inner.motivations
+    repeat, prompt = await tell(frame, db, revised, 19, motivation=wish(13))
+    assert FEELING not in prompt and repeat.inner.motivations == (current,)
+    frame.now += DAY
+    frame.add(db, 13, 21, HOUR, "Un autre retour sur l’ancienne version.")
+    frame.feedback[-1] = replace(frame.feedback[-1], motivations_shown=(14,))
+    late, prompt = await tell(frame, db, revised, 22, motivation=wish(13))
+    assert FEELING not in prompt and late.inner.motivations == (current,)
+
+
+async def test_two_reactions_on_one_memory_only_label_the_intervention_that_saw_a_motivation():
+    frame, db = Together(), her_life()
+    remember(db, 13, "On a parlé toute la soirée.", INES)
+    prior, _ = await tell(frame, db, SelfState(), 14, motivation=wish(13))
+    frame.now += DAY
+    frame.add(db, 13, 16, 2 * HOUR, "Le premier message a fait plaisir.")
+    frame.feedback[0] = replace(frame.feedback[0], motivations_shown=(14,))
+    frame.add(db, 13, 18, HOUR, "Le deuxième a interrompu son travail.")
+    _, prompt = await tell(frame, db, prior, 19)
+    link = "avant de parler dans le souvenir #13"
+    assert prompt.count(link) == 1
+    assert prompt.index("Le premier message") < prompt.index(link) < prompt.index("Le deuxième")
+
+
+async def test_same_memory_does_not_vote_twice_through_an_experiment_and_a_motivation():
+    frame, db = Together(), her_life()
+    remember(db, 13, "On a parlé toute la soirée.", INES)
+    remember(db, 15, "On a repris le lendemain.", INES)
+    state, _ = await tell(frame, db, SelfState(), 16, motivation=wish(13, retenue=0))
+    wish_ref, = state.inner.motivations
+    trial = c.TrialRef(16, "test", ((13, 1), (15, 2)), (), wish_ref.lineage, wish_ref.about, shift=0.65)
+    row = RowView(Kind.INITIATIVE, INES, 3, (social_c.CHAT,))
+    frame.trials = (16,)
+
+    def shift(*trials):
+        return _inclination(replace(state, inner=replace(state.inner, trials=trials)), frame, row).shift
+
+    assert shift(trial) == shift() == 0.8
+    assert shift(replace(trial, shift=-0.65)) == pytest.approx(0.15)
+    frame.trials = (17, 16)
+    assert shift(replace(trial, id=17, shift=0), replace(trial, shift=-0.65)) == 0.8
+    frame.waiting = 1
+    assert shift(trial) == 0
+    frame.waiting = 0
+    frame.trials = ()
+    assert shift(replace(trial, shift=-0.65)) == 0.8
 
 
 async def test_old_motivation_is_reviewed_with_all_its_rights_or_left_alone():
@@ -140,7 +208,22 @@ async def test_competing_motives_reach_the_same_free_choice_and_keep_their_own_l
 
     both = (needs_c.NEED_SOCIAL, needs_c.NEED_EXPRESSION, social_c.PRESENT_PERSON)
     assert shift() == pytest.approx(0.6 * 12 / 14)
-    assert shift(reasons=(social_c.CHAT,)) == shift()
+    assert shift(reasons=(social_c.CHAT,)) == shift(reasons=(social_c.RECONTACT,)) == shift()
+    assert shift(reasons=(*both, rss_c.FOR_FRIEND)) == shift(reasons=both)
+    discovery = dict(reasons=(goals_c.DISCOVERY,), subject=goal_target(700))
+    frame.drive = needs_c.TalkDrive(0, 3, 9)
+    assert shift(**discovery) == pytest.approx(-0.8)
+    frame.episode.attrs.update(discovery)
+    assert await _feelings(state, frame, {"store": db}) == ((16, state.inner.at, OTHER),)
+    frame.drive = needs_c.TalkDrive(4, 3, 9)
+    assert shift(**discovery) == shift(reasons=both)
+    assert shift(reasons=(goals_c.DISCOVERY,), subject="moment:700") == 0
+    assert shift(reasons=(goals_c.SHARE,), subject=goal_target(700)) == 0
+    frame.waiting = 1
+    assert shift(**discovery) == shift(reasons=(social_c.RECONTACT,)) == 0
+    assert not await _feelings(state, frame, {"store": db})
+    frame.waiting = 0
+    frame.episode.attrs.pop("subject")
     assert shift(reasons=(needs_c.NEED_EXPRESSION,)) == pytest.approx(-0.8)
     assert shift(reasons=both) == pytest.approx(0.8 * 12 / 14 - 0.9)
     assert shift(evidence=0.1) == pytest.approx(shift() / 10)

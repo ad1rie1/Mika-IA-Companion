@@ -1,4 +1,4 @@
-"""Ce qui la pousse ou la retient, et ce qu’elle choisit de confier en conversation libre (ADR 0416–0417)."""
+"""Ce qui la pousse ou la retient, et ce qu’elle choisit de confier en conversation libre (ADR 0416–0418)."""
 
 from __future__ import annotations
 
@@ -7,11 +7,11 @@ from typing import Any
 
 from mika.contracts import agency as agency_c
 from mika.contracts import attention as attention_c
+from mika.contracts import goals as goals_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import needs as needs_c
 from mika.contracts import self_ as c
-from mika.contracts import social as social_c
 from mika.faculties.self.faculty import SELF, SelfState
 from mika.kernel.arbitration import Modulation, RowView
 from mika.kernel.faculty import Zone
@@ -23,9 +23,8 @@ from mika.vocab.people import is_identifiable
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
 
-_NEEDS = {needs_c.NEED_SOCIAL: needs_c.SOCIAL, social_c.CHAT: needs_c.SOCIAL,
-          needs_c.NEED_EXPRESSION: needs_c.EXPRESSION}
-_READS = (identity_c.PERSON, identity_c.PRESUMED, identity_c.SPEAKS_AS_OWNER, attention_c.AWAITING, needs_c.MATTER)
+_READS = (identity_c.PERSON, identity_c.PRESUMED, identity_c.SPEAKS_AS_OWNER, attention_c.AWAITING,
+          needs_c.MATTER, needs_c.TALK_DRIVE)
 
 
 @SELF.fact(c.MOTIVATIONS_FOR)
@@ -34,19 +33,27 @@ def _active(s: SelfState, cx, person: str) -> tuple[c.MotivationRef, ...]:
 
 
 def _free(s: SelfState, frame: Frame, target: str, reasons: Sequence[str], subject: str | None,
-          audience: Audience) -> set[str]:
-    """Les besoins généraux accompagnent aussi les sujets imposés. Seule une conversation libre les suit ici."""
-    motives = set(reasons) - agency_c.CARRIERS
+          audience: Audience, *, discoveries: bool = True) -> set[str]:
+    """Les besoins libres et ceux déjà inclus dans une découverte personnelle. Aucun sujet imposé."""
+    discovery = goals_c.DISCOVERY in reasons
+    if (discovery and not discoveries) or not agency_c.voluntary_talk(reasons, subject):
+        return set()
     person = s.inner.keeper
-    if (subject or not motives or not motives <= _NEEDS.keys() or not person or audience.person != person
+    if (not person or audience.person != person
             or frame.get(identity_c.PERSON(target)) != person or not frame.get(identity_c.SPEAKS_AS_OWNER(target))
             or frame.get(attention_c.AWAITING(person)).initiatives):
         return set()
-    # Une situation peut aussi venir de la suggestion de « needs », sans sujet explicite dans la ligne.
+    needs = {agency_c.TALK_NEEDS[r] for r in reasons if r in agency_c.TALK_NEEDS}
+    if discovery:
+        drive = frame.get(needs_c.TALK_DRIVE)
+        if drive.social > 0:
+            needs.add(needs_c.SOCIAL)
+        if drive.expression > 0:
+            needs.add(needs_c.EXPRESSION)
+        return needs
+    # Une situation peut venir de la suggestion de « needs », sans sujet explicite dans la ligne.
     matter = frame.get(needs_c.MATTER(target))
-    if matter is not None and matter.kind == needs_c.MOMENT_MATTER:
-        return set()
-    return {_NEEDS[reason] for reason in motives}
+    return set() if matter is not None and matter.kind == needs_c.MOMENT_MATTER else needs
 
 
 def _relevant(s: SelfState, frame: Frame, needs: set[str], audience: Audience) -> tuple[c.MotivationRef, ...]:
@@ -58,22 +65,32 @@ def _relevant(s: SelfState, frame: Frame, needs: set[str], audience: Audience) -
                  and v.allowed(person, audience, resolve, presumed))
 
 
-@SELF.modulate(kinds=[Kind.INITIATIVE], reads=[*_READS, identity_c.IDENTITY, identity_c.DISCLOSURE])
+@SELF.modulate(kinds=[Kind.INITIATIVE], reads=[*_READS, identity_c.IDENTITY, identity_c.DISCLOSURE, memory_c.TRIED])
 def _inclination(s: SelfState, frame: Frame, row: RowView) -> Modulation:
-    if not s.inner.motivations or row.awaited or row.evidence <= 0 or not is_identifiable(row.target):
+    """Un seul arbitrage du vécu, même si un souvenir a nourri plusieurs envies et un essai."""
+    inner = s.inner
+    if (not (inner.trials or inner.motivations) or row.awaited or row.evidence <= 0 or not is_identifiable(row.target)
+            or (agency_c.NOT_SPEAKING_UP | agency_c.INFORMS).intersection(row.reasons)):
+        return Modulation()
+    person = frame.get(identity_c.PERSON(row.target))
+    if not person or person != inner.keeper or not frame.get(identity_c.SPEAKS_AS_OWNER(row.target)):
         return Modulation()
     channel = frame.get(identity_c.IDENTITY(row.target)).channel
     rights = frame.get(identity_c.DISCLOSURE((row.target, channel, False)))
-    person = frame.get(identity_c.PERSON(row.target))
-    audience = Audience(persons=(row.target,), person=person, channel=channel, public=False, private_ok=rights.own_file,
-                        level=rights.level, witness_level=rights.witness_level, untied_level=rights.untied_level)
-    needs = _free(s, frame, row.target, row.reasons, row.subject, audience)
-    wishes = _relevant(s, frame, needs, audience)
-    if not wishes:
+    if not rights.own_file or rights.level < Sensitivity.PERSONAL:
         return Modulation()
-    # Compagnie et expression peuvent venir du même vécu. Un seul élan et une seule réserve pèsent à la fois.
-    pull = max(v.motive.pull * v.remaining(frame.now) for v in wishes)
-    restraint = max(v.motive.restraint * v.remaining(frame.now) for v in wishes)
+    audience = Audience(persons=(row.target,), person=person, channel=channel, public=False, private_ok=True,
+                        level=rights.level, witness_level=rights.witness_level, untied_level=rights.untied_level)
+    trial = 0.0
+    if inner.trials and not frame.get(attention_c.AWAITING(person)).initiatives:
+        matched = frame.get(memory_c.TRIED((person, tuple(row.reasons), row.subject)))
+        resolve, presumed = identity_c.resolvers(frame.get)
+        # Un essai récent, même neutre, remplace le précédent sur le même sujet.
+        trial = next((t.shift for t in inner.trials if t.id in matched and t.allowed(person, audience, resolve, presumed)), 0.0)
+    needs = _free(s, frame, row.target, row.reasons, row.subject, audience) if inner.motivations else set()
+    wishes = _relevant(s, frame, needs, audience)
+    pull = max([0.0, trial, *(v.motive.pull * v.remaining(frame.now) for v in wishes)])
+    restraint = max([0.0, -trial, *(v.motive.restraint * v.remaining(frame.now) for v in wishes)])
     return Modulation(shift=(pull - restraint) * min(1.0, row.evidence))
 
 
@@ -84,13 +101,12 @@ def _private_initiative(s: SelfState, frame: Frame) -> bool:
                 and not any(ep.attrs.get(k) for k in ("room", "mode", "strand")))
 
 
-def _conversation(s: SelfState, frame: Frame) -> set[str]:
+def _conversation(s: SelfState, frame: Frame, *, discoveries: bool = False) -> set[str]:
     ep = frame.episode
     if not ep or not ep.target or not frame.audience or not _private_initiative(s, frame):
         return set()
-    reasons = ep.attrs.get("reasons") or (ep.attrs.get("reason") or "").split(",")
-    subject = ep.attrs.get("subject") or (ep.attrs.get("args") or {}).get("subject")
-    return _free(s, frame, ep.target, reasons, subject, frame.audience)
+    reasons, subject = agency_c.reasons_and_subject(ep.attrs)
+    return _free(s, frame, ep.target, reasons, subject, frame.audience, discoveries=discoveries)
 
 
 @SELF.enricher("motivations", episodes=[Kind.INITIATIVE], deadline_ms=300, reads=_READS)
@@ -98,7 +114,7 @@ async def _feelings(s: SelfState, frame: Frame, ports: Mapping[str, Any]) -> tup
     store = ports.get("store")
     if not s.inner.motivations or store is None or not frame.audience:
         return ()
-    wishes = _relevant(s, frame, _conversation(s, frame), frame.audience)
+    wishes = _relevant(s, frame, _conversation(s, frame, discoveries=True), frame.audience)
     if not wishes:
         return ()
     texts = store.content([v.ref for v in wishes])

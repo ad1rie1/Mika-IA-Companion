@@ -43,6 +43,7 @@ class Done:
     at: int
     about: tuple[str, ...] = ()
     sensitivity: int = 1
+    importance: float = 0.5
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,8 +103,9 @@ class NeedsState:
 #: v8 : plus d'occupation dans sa chambre — le monde est retiré (ADR 0319) : ni ``occupied`` ni ``nourished``,
 #: reconstruite depuis la genèse ; ses trois réglages sont retirés
 #: v9 : les services ne comblent plus la solitude et la pause suspend ses deux repères (ADR 0405).
+#: v10 : poids des réalisations et chemin unique des découvertes (ADR 0418).
 NEEDS = Faculty("needs", state=NeedsState, init=lambda p: NeedsState(), params=NeedsParams, derive=derive,
-                state_version=9, retired_params=("occupied_expression", "occupied_curiosity", "occupied_full_us"))
+                state_version=10, retired_params=("occupied_expression", "occupied_curiosity", "occupied_full_us"))
 NEEDS.declare(*c.ALL)
 
 #: Ce qui l'absorbe, sans vide : les séances où elle travaille dans son mode à elle (une exécution impersonnelle
@@ -206,8 +208,10 @@ def _goal_closed(s: NeedsState, e, cx) -> NeedsState:
     if d.status != goals_c.ACHIEVED or d.kind == goals_c.REMINDER:
         return s
     # une rêverie n'est pas « ce qu'elle a fini » : rien de neuf n'est arrivé, il n'y a rien à raconter (HUM-3)
-    if d.title.ref and d.reason not in goals_c.MUSINGS:
-        done = Done(d.title.ref, e.at, concerned_people(d.owner, d.about), d.sensitivity)
+    # La découverte passe par goals, qui connaît l'accord, les preuves et les tentatives de partage.
+    if (d.title.ref and d.reason not in goals_c.MUSINGS and d.readings != ()
+            and not goals_c.curious(d.kind, d.authority, d.origin)):
+        done = Done(d.title.ref, e.at, concerned_people(d.owner, d.about), d.sensitivity, d.notable)
         s = replace(s, done=(*s.done, done)[-DONE_KEPT:])
     if d.kind != goals_c.EXPLORATION:
         return s

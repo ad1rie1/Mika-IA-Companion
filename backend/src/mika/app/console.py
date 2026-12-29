@@ -209,7 +209,7 @@ REASON_LABELS: dict[str, str] = _named("reasons", {
     "need_social": "Envie de compagnie", "check_in": "Prendre des nouvelles", "check_in_heard": "Prendre des nouvelles (on lui a appris quelque chose de dur)", "follow_up": "Demander comment ça s'est passé", "thought": "Une pensée à partager",
     "greeting": "Saluer", "present": "Quelqu'un de présent", "chat": "Envie de bavarder",
     "comfort": "Réconforter", "recontact": "Reprendre contact après un silence", "work": "Avancer sur un but",
-    "remind": "Rappeler ce qu'on lui a demandé", "share": "Partager où en est un but",
+    "remind": "Rappeler ce qu'on lui a demandé", "share": "Partager où en est un but", "discovery": "Raconter une découverte",
     "second_thoughts": "Elle s'est ravisée",
     "keep_promise": "Tenir une promesse au moment dit", "cheer": "Encourager avant un moment important",
     "celebrate": "Souhaiter ce qui se fête (un anniversaire), le jour même",

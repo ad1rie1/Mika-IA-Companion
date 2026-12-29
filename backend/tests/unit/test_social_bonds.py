@@ -17,8 +17,10 @@ import asyncio
 import pytest
 
 from mika.contracts import attention as attention_c
+from mika.contracts import goals as goals_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
+from mika.contracts import needs as needs_c
 from mika.contracts import runtime as rt
 from mika.contracts import social as social_c
 from mika.faculties.identity.prompt import calendar_words
@@ -104,7 +106,10 @@ def test_she_notices_when_she_always_writes_first_and_her_reaching_out_slows_dow
         frame = kernel.mind.frame()
         state = frame.state("social")
         modulation = {reason: _one_sided(state, frame, RowView("INITIATIVE", "ext_1", 5.0, (reason,)))
-                      for reason in (social_c.CHAT, social_c.RECONTACT, attention_c.THOUGHT, "remind")}
+                      for reason in (social_c.CHAT, social_c.RECONTACT, attention_c.THOUGHT, "remind",
+                                     goals_c.DISCOVERY, needs_c.NEED_EXPRESSION, needs_c.NEED_SOCIAL)}
+        protected = RowView("INITIATIVE", "ext_1", 5.0, ("remind", needs_c.NEED_SOCIAL))
+        assert not _one_sided(state, frame, protected).shift
         other = _one_sided(state, frame, RowView("INITIATIVE", "ext_2", 5.0, (social_c.CHAT,)))
         thoughts = events(kernel, attention_c.THOUGHT_BORN.name)
         texts = kernel.mind.store.content([t.data.text.ref for t in thoughts])
@@ -117,7 +122,8 @@ def test_she_notices_when_she_always_writes_first_and_her_reaching_out_slows_dow
     assert one.one_sided and one.her_starts >= 5 and one.their_starts == 0
     assert not both.one_sided and both.their_starts >= 3  # contrôle : une amie qui écrit autant qu'elle
     assert modulation[social_c.CHAT].shift < 0 and modulation[social_c.RECONTACT].shift < 0
-    assert modulation[attention_c.THOUGHT].shift < 0
+    for reason in (attention_c.THOUGHT, goals_c.DISCOVERY, needs_c.NEED_EXPRESSION, needs_c.NEED_SOCIAL):
+        assert modulation[reason].shift == modulation[social_c.CHAT].shift
     assert modulation["remind"].shift == 0 and modulation["remind"].veto is None  # un rappel promis se dit
     assert other.shift == 0
     assert [e.data.about for e in noticed] == [("ext_1",)]  # une fois, pour elle seule

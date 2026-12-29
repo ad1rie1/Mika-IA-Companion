@@ -2,9 +2,7 @@
 
 Archives `backendv2/docs/adr/`.
 
-Renvois réciproques. La dernière révision fait foi.
-
-Par thème, `# NNNN — Titre`, cinq puces maximum et *Pourquoi*.
+La dernière révision fait foi. Cinq puces et *Pourquoi*.
 
 **Numéros non attribués :** 0167.
 
@@ -172,6 +170,7 @@ Par thème, `# NNNN — Titre`, cinq puces maximum et *Pourquoi*.
 - 0415 — Garder le fil des essais personnels
 - 0416 — Des envies qui évoluent
 - 0417 — Aspirations libres
+- 0418 — Ce qui pèse dans une initiative
 
 ## Buts, projets, Forge et atelier
 

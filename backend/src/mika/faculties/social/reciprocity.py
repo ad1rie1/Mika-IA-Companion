@@ -24,7 +24,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from mika.contracts import agency as agency_c
 from mika.contracts import attention as attention_c
+from mika.contracts import goals as goals_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import runtime as rt
@@ -42,7 +44,7 @@ from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
 
 #: Les élans qui s'espacent quand c'est toujours elle qui écrit.
-DAMPENED = frozenset({c.RECONTACT, c.CHAT, attention_c.THOUGHT})
+DAMPENED = frozenset({*agency_c.TALK_NEEDS, *agency_c.TALK_SUPPORT, goals_c.DISCOVERY, attention_c.THOUGHT})
 #: Ce qu'elle en ressent, sur le moment : un pincement, pas une peine.
 LONELINESS = 0.1
 #: La pertinence du signal pour son attention (assez pour qu'une pensée en naisse).
@@ -106,7 +108,10 @@ def _one_sided(s: SocialState, frame: Frame, row: RowView) -> Modulation:
     cette personne s'espacent (pas un rappel promis, ni une inquiétude)."""
     if row.target in ("any", "none") or not is_identifiable(row.target):
         return Modulation()
-    if not DAMPENED & set(row.reasons):
+    motives = set(row.reasons) - agency_c.CARRIERS
+    if row.awaited or not motives or not motives <= DAMPENED:
+        return Modulation()
+    if row.subject and not {goals_c.DISCOVERY, attention_c.THOUGHT} & motives:
         return Modulation()
     person = frame.get(identity_c.PERSON(row.target))
     if not frame.get(c.CONTACT(person)).one_sided:

@@ -224,7 +224,7 @@ class GoalsParams(BaseModel):
         label="Envie de raconter", group="Raconter", lo=0.0, hi=10.0, step=0.5,
         help="La preuve (log-odds) de l'initiative de le raconter, face au seuil d'initiative (9) ; "
              "l'arbitrage la plafonne à 10. Entière pour ce que quelqu'un attendait d'elle ; ce qu'elle a fouillé par "
-             "curiosité n'en garde que la part de son envie de compagnie.")] = 10.0
+             "curiosité suit ses envies de compagnie et d’expression.")] = 10.0
     share_attempts: Annotated[int, Knob(
         label="Tentatives de raconter", group="Raconter", lo=1, hi=10,
         help="Après autant de tentatives qui n'ont pas abouti, elle n'essaie plus.")] = 2
@@ -330,6 +330,7 @@ class Goal:
     closed_at: int = 0
     notable: float = 0.0
     result_ref: str = ""
+    shareable: bool = True
     shared: bool = False
     share_attempts: int = 0
     #: une exploration : ce qui l'a fait naître (``exchange``, ``revision``, ``signal``, ``interest``) et quand
@@ -428,8 +429,9 @@ def curious_today(s: GoalsState, day: str, local_date: Any) -> int:
 #: v6 : un rappel dit a sa référence dans l'énoncé visible (ADR 0405).
 #: v7 : une lecture réussie au cours de l'exploration, même dans une séance antérieure (ADR 0406).
 #: v8 : le dernier bilan appartient à l'intérêt et les preuves de travail sont libérées à la clôture.
+#: v9 : refus de partager une découverte conservé à la clôture (ADR 0418).
 GOALS = Faculty("goals", state=GoalsState, init=lambda p: GoalsState(), params=GoalsParams, derive=derive,
-                state_version=8,
+                state_version=9,
                 # les réglages des projets, quand ils étaient des buts (ADR 0031) : d'anciens journaux les portent
                 retired_params=("project_spacing_us", "project_steps", "project_evidence"))
 GOALS.declare(*c.ALL)
@@ -726,7 +728,7 @@ def _started(s: GoalsState, e, cx) -> GoalsState:
     if d.kind != Kind.INITIATIVE or gid is None or gid not in s.goals:
         return s
     reasons = d.reason.split(",")
-    purpose = "remind" if c.REMIND in reasons else "share" if c.SHARE in reasons else ""
+    purpose = "remind" if c.REMIND in reasons else "share" if not c.SHARES.isdisjoint(reasons) else ""
     if not purpose:
         return s
     if purpose == "share" and d.target and agency_c.checking_in(
@@ -994,6 +996,7 @@ def _closed(s: GoalsState, e, cx) -> GoalsState:
     if g is None or g.status in c.CLOSED_STATUSES:
         return s
     g = replace(g, status=d.status, closed_at=e.at, notable=d.notable, paused_at=0, readings=(),
+                shareable=d.readings != (),
                 result_ref=d.result.ref or "" if d.result is not None else "")
     s = _set(s, g)
     if g.source:

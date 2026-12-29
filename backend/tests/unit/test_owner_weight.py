@@ -81,10 +81,10 @@ def test_the_wish_for_company_leans_toward_who_would_fill_it():
     à égalité ; mais seule avec une inconnue silencieuse, elle finit quand même par lui parler (une tendance, jamais
     un interdit : la journée vide, S06)."""
     p = NeedsParams()
-    needs = needs_c.NeedsReading(social=1.0, expression=0.0, curiosity=0.0, idle_since=0)
+    needs = needs_c.TalkDrive(p.social_evidence, 0, p.social_evidence + p.expression_evidence)
 
     def shift(target, present, reasons=(needs_c.NEED_SOCIAL,)):
-        get = facts({("needs.needs", None): needs, ("presence.present", None): present})
+        get = facts({(needs_c.TALK_DRIVE.name, None): needs, ("presence.present", None): present})
         frame = NS(get=get, env=NS(params_of=lambda *_: p), root=None)
         return _toward(None, frame, RowView("INITIATIVE", target, 5.0, reasons)).shift
 

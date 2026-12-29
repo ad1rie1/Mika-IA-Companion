@@ -8,7 +8,7 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
 | Faculté | `faculties/goals/` |
 | Contrat | `contracts/goals.py` (les sortes, les autorités) |
 | Outils | `report_step` (clôt la boucle), `goal_*` |
-| Décisions | 0020, 0030, 0043, 0047, 0053, 0054, 0089, 0094, 0096, 0097, 0150, 0160, 0366, 0384, 0401, 0405, 0406, 0407, 0408, 0409, 0410 |
+| Décisions | 0020, 0030, 0043, 0047, 0053, 0054, 0089, 0094, 0096, 0097, 0150, 0160, 0366, 0384, 0401, 0405, 0406, 0407, 0408, 0409, 0410, 0418 |
 
 ## Les règles à ne pas casser
 
@@ -19,8 +19,11 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
 - **Un but garde la filiation de la pensée d'où il est né** (`faculties/goals/faculty.py`, `audible`).
 - **Une rêverie n'est jamais une nouvelle** : elle se vit d'un trait, se dissipe sans affect, naît de ce qu'on lui a
   dit, en nombre borné par jour.
-- **Une curiosité menée au bout ne la fait pas écrire à elle seule** (ADR 0401) : elle pousse à la mesure de son envie
-  de compagnie (`needs.wants_company`), une trouvaille à la fois. Ce que quelqu'un attendait se dit sans attendre.
+- **Une découverte personnelle** (`discovery`, ADR 0418) suit la part active des deux besoins de parole
+  (`needs.talk_drive`). Le noyau ne les rajoute pas. Par adresse, seule la découverte admissible la
+  plus notable est proposée. En initiative, une découverte terminée sort aussi de la liste de fond.
+  Un bilan explicitement écarté reste absent des deux sections de conversation.
+  Les résultats attendus et les anciens partages gardent leur motif `share` et leurs règles de suivi.
 - **Une réflexion ne « bloque » jamais** : elle tient en une séance et apaise quand elle est menée au bout, sans être
   un exploit.
 - **Une curiosité ordinaire menée au bout n'est pas un exploit non plus** (ADR 0366) : une exploration à elle,

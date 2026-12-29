@@ -10,7 +10,7 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
 | Tempérament | `vocab/temperament.py` (la matrice, `PROFILES`) |
 | Persona | `persona/mika.yaml` ; ses phrases dans `persona/voix.yaml` |
 | Outil | `self_journal` |
-| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374, 0390, 0391, 0401, 0406, 0407, 0408, 0409, 0410, 0413–0417 |
+| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374, 0390, 0391, 0401, 0406, 0407, 0408, 0409, 0410, 0413–0418 |
 
 ## Les règles à ne pas casser
 
@@ -94,14 +94,16 @@ La date du retour situe le geste. Son inscription et les retours encore en atten
 diversité des souvenirs. Plusieurs pistes peuvent rester ouvertes, chacune avec ses restrictions d'origine.
 Un changement de sujet les laisse en sommeil. Si Mika en relit une et ses deux preuves, elle peut la
 réviser ou y renoncer explicitement. Les retraits et l'oubli atteignent aussi les pistes en sommeil.
-Mika peut indiquer si cet essai change son envie de parler dans les mêmes circonstances. La mémoire lit
-cette nuance lors de l'arbitrage. Si l'essai porte sur la formulation ou dépend du contexte, elle peut
+Mika peut indiquer si cet essai change son envie de parler dans les mêmes circonstances. La mémoire
+contrôle encore les preuves. Le soi pèse cette nuance avec les motivations admissibles (ADR 0418). Si l'essai porte sur la formulation ou dépend du contexte, elle peut
 laisser cette nuance neutre.
 
 ## Ses motivations dans une relation (ADR 0416)
 
 Le même appel peut décrire ce qui évolue dans son envie de compagnie ou de partager un peu d'elle.
-Chaque changement cite un nouveau souvenir à deux, actif et sans confidence, parmi les moments présentés.
+La création cite un nouveau souvenir à deux, actif et sans confidence, parmi les moments présentés.
+Une révision peut aussi citer un retour explicite inédit associé à la version encore active du même
+besoin. Un retour tardif à une version remplacée ne rouvre pas sa remplaçante à lui seul (ADR 0418).
 Le récit peut reprendre une motivation encore vivante, avec ses droits d'origine. Les références héritées
 des motivations tiennent dans une fenêtre supplémentaire de souvenirs. Si cette place manque, le récit
 écarte la relecture entière et conserve les droits du texte précédent. Même si la voix hésite

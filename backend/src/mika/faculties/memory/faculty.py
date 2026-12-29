@@ -95,6 +95,7 @@ class Feedback:
     requested: bool = False
     trial_shown: int = 0
     aspiration_shown: int = 0
+    motivations_shown: tuple[int, ...] = ()
 
 
 def initiative_scopes(reasons: Collection[str], subject: str | None) -> tuple[int, ...]:
@@ -196,7 +197,8 @@ class MemoryState:
 #: v30 : sujet effectivement abordé par l'initiative qui a reçu un retour (ADR 0413).
 #: v31 : l'essai effectivement montré lors du choix qui a reçu une réaction (ADR 0414).
 #: v32 : aspiration présente au moment du choix (ADR 0417).
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=32,
+#: v33 : versions des motivations lues avant la parole (ADR 0418).
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=33,
                  retired_params=("night_merge_similarity", "night_max_merges"))
 MEMORY.declare(*c.ALL)
 
@@ -557,7 +559,9 @@ def _feedback(s: MemoryState, e, cx) -> MemoryState:
         scopes = initiative_scopes((others_c.FOLLOW_UP,), f"{c.MOMENT_SUBJECT}{moment.key}")
     note = Feedback(e.seq, item, d.about[0], reaction, d.lesson.ref, d.reaction_at or e.at, scopes,
                     moment.id if moment else 0, requested, d.trial_shown if 0 < d.trial_shown < action else 0,
-                    d.aspiration_shown if 0 < d.aspiration_shown < action else 0)
+                    d.aspiration_shown if 0 < d.aspiration_shown < action else 0,
+                    d.motivations_shown if len(d.motivations_shown) == len(set(d.motivations_shown)) <= 2
+                    and all(0 < i < action for i in d.motivations_shown) else ())
     # Une reprise tardive conserve la place de l'expérience, même après un redémarrage.
     notes = sorted((*s.feedback, note), key=lambda f: f.reaction)
     return replace(s, feedback=tuple(notes[-FEEDBACK_KEPT:]))
@@ -694,10 +698,45 @@ def _resolved(s: MemoryState, e, cx) -> MemoryState:
                    kept=tuple(k for k in s.kept if k != promise))
 
 
+def by_motive(notes: tuple[Feedback, ...], reasons: Collection[str], subject: str | None) -> tuple[Feedback, ...]:
+    scopes = set(initiative_scopes(reasons, subject))
+    matched = tuple(f for f in notes if not scopes.isdisjoint(f.scopes))
+    if not matched or any(reason in agency_c.FOCUS for reason in reasons):
+        return matched
+    # Avant 0411, l'envie de bavarder pouvait être inscrite à côté de la véritable intention.
+    focused = set(initiative_scopes(agency_c.FOR_THEM, subject))
+    return tuple(f for f in matched if focused.isdisjoint(f.scopes))
+
+
+def trial_proofs(trial: self_c.TrialRef, notes: tuple[Feedback, ...]) -> tuple[Feedback, ...]:
+    """Les notes sont de la plus récente à la plus ancienne. Une seule preuve par souvenir."""
+    ids = {i for i, _ in trial.observations}
+    latest = {f.item: f for f in reversed(notes) if f.item in ids}
+    if len(ids) != 2 or len(trial.observations) != 2 or latest.keys() != ids or not all(
+            trial.matches(f.item, f.at, f.reaction) for f in latest.values()):
+        return ()
+    return tuple(latest.values())
+
+
+@MEMORY.fact(c.TRIED, reads=[self_c.TRIAL_FOR])
+def _tried(s: MemoryState, cx, query: tuple[str, tuple[str, ...], str | None]) -> tuple[int, ...]:
+    """Essais encore étayés pour ce motif précis. Le choix et les droits restent à self."""
+    person, reasons, subject = query
+    if not s.feedback:
+        return ()
+    if key := c.moment_of(subject):
+        ev = next((v for v in s.events.values() if v.key == key), None)
+        if not ev or ev.guidance_source or not c.can_raise(ev, person):
+            return ()
+    notes = tuple(f for f in reversed(s.feedback) if f.person == person)
+    return tuple(t.id for t in cx.facts.get(self_c.TRIAL_FOR(person))
+                 if any(not f.requested for f in by_motive(trial_proofs(t, notes), reasons, subject)))
+
+
 @MEMORY.fact(c.FEEDBACK_TO)
 def _feedback_to(s: MemoryState, cx, person: str) -> tuple[c.ReactionRef, ...]:
     return tuple(c.ReactionRef(f.item, f.at, f.ref, f.requested, f.trial_shown, f.reaction, f.entry,
-                               f.aspiration_shown)
+                               f.aspiration_shown, f.motivations_shown)
                  for f in s.feedback if f.person == person)
 
 
