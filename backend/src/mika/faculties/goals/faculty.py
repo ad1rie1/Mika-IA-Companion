@@ -12,9 +12,8 @@
 - **Devenue un projet** (``projects.created`` qui en vient), une exploration se
   clôt sans émotion : elle continue là-bas.
 - **L'envie** d'une exploration s'use (demi-vie de six heures).
-- **Une curiosité** (un centre d'intérêt, un sujet) menée à bout garde ce
-  qu'elle en a retenu — la dernière fois seulement : quand elle y revient,
-  elle repart de là, pas d'une page blanche.
+- **Une curiosité** retrouve son dernier bilan dans le centre d'intérêt qui
+  l'a fait naître. Les buts gardent les dates nécessaires à l'espacement.
 - **Un rappel** qui n'a pas pu être dit est retenté, espacé (5 min × n), au
   plus trois fois.
 - **Suspendu** par un opérateur (``goals.paused``), un but est figé : aucun
@@ -34,7 +33,9 @@ from mika.contracts import agency as agency_c
 from mika.contracts import attention as attention_c
 from mika.contracts import goals as c
 from mika.contracts import identity as identity_c
+from mika.contracts import mcp as mcp_c
 from mika.contracts import projects as projects_c
+from mika.contracts import rss as rss_c
 from mika.contracts import runtime as rt
 from mika.kernel.clock import DAY, HOUR, MINUTE
 from mika.kernel.events import Content, Payload
@@ -46,6 +47,7 @@ from mika.kernel.translate import localized
 from mika.vocab import causes
 from mika.vocab.affect import Appraisal, Emotion
 from mika.vocab.episodes import Kind, goal_of, goal_target
+from mika.vocab.interests import INTEREST_SOURCE, reading_key
 from mika.vocab.lineage import Lineage, admits
 from mika.vocab.privacy import hearable
 from mika.vocab.temperament import Temperament, around, shift
@@ -299,6 +301,8 @@ class Goal:
     unproven: int = 0
     failures: int = 0
     evidence: int = 0
+    #: Lectures de cette recherche (événement, empreinte de la source). Une liste de titres ne suffit pas.
+    readings: tuple[tuple[int, int], ...] = ()
     last_step_at: int = 0
     waiting_until: int = 0
     waiting_since: int = 0
@@ -357,10 +361,6 @@ class GoalsState:
     closed_sources: FrozenDict[str, int] = field(default_factory=FrozenDict)
     #: centre d'intérêt → dernière exploration
     explored: FrozenDict[str, int] = field(default_factory=FrozenDict)
-    #: curiosité (un centre d'intérêt, un sujet) → ce qu'elle en a retenu la dernière fois : (close le, référence du
-    #: résultat, sensibilité). Seule une exploration menée à bout l'écrit : une rêverie dissipée n'efface pas la
-    #: précédente
-    kept_from: FrozenDict[str, tuple[int, str, int]] = field(default_factory=FrozenDict)
     #: proposition d'effet → but
     proposals: FrozenDict[int, int] = field(default_factory=FrozenDict)
     #: la dernière fois qu'elle a entrepris quelque chose d'elle-même
@@ -393,8 +393,15 @@ def musing(g: Goal) -> bool:
     return g.origin in c.MUSING_ORIGINS and not set(g.bundles) - INNER_BUNDLES
 
 
+def personal_research(g: Goal) -> bool:
+    """Un intérêt qu'elle explore pour elle-même, sans demande ni confidence à l'origine de ce but."""
+    return (g.origin == c.FROM_INTEREST and g.kind == c.EXPLORATION and g.authority == c.SELF
+            and g.status not in c.CLOSED_STATUSES and not musing(g)
+            and not (g.owner or g.sensitivity or g.lineage))
+
+
 #: les sources d'une curiosité (un centre d'intérêt, un sujet de conversation) : ce qu'elle a déjà exploré
-CURIOSITY_SOURCES = ("interest:", "talk:")
+CURIOSITY_SOURCES = (INTEREST_SOURCE, "talk:")
 #: une vérification (ADR 0086) : sa source, « check:<fil du moment> » ; elles se comptent sur sept jours
 CHECK_SOURCE = "check:"
 #: une promesse de travail mise en route (ADR 0104) : une fois, jamais deux — gardée dans ``explored`` sans échéance
@@ -415,21 +422,14 @@ def curious_today(s: GoalsState, day: str, local_date: Any) -> int:
                and local_date(at) == day)
 
 
-def kept_before(s: GoalsState, g: Goal) -> tuple[int, str, int] | None:
-    """Ce qu'elle avait retenu la dernière fois qu'elle a exploré la même curiosité que ce but (un centre d'intérêt,
-    un sujet) : (close le, référence, sensibilité). Rien pour un autre but, ni une fois celui-ci clos (ce serait le
-    sien)."""
-    if g.status in c.CLOSED_STATUSES or not g.source.startswith(CURIOSITY_SOURCES):
-        return None
-    return s.kept_from.get(g.source)
-
-
 #: v3 : un rappel, un récit devancés, interrompus ou dont elle s'est ravisée ne comptent plus comme essais.
-#: v4 : ce qu'elle a retenu de sa dernière exploration d'une même curiosité (``kept_from``).
+#: v4 : ce qu'elle a retenu de sa dernière exploration d'une même curiosité.
 #: v5 : un but garde la filiation de la pensée d'où il est né (ADR 0097).
 #: v6 : un rappel dit a sa référence dans l'énoncé visible (ADR 0405).
+#: v7 : une lecture réussie au cours de l'exploration, même dans une séance antérieure (ADR 0406).
+#: v8 : le dernier bilan appartient à l'intérêt et les preuves de travail sont libérées à la clôture.
 GOALS = Faculty("goals", state=GoalsState, init=lambda p: GoalsState(), params=GoalsParams, derive=derive,
-                state_version=6,
+                state_version=8,
                 # les réglages des projets, quand ils étaient des buts (ADR 0031) : d'anciens journaux les portent
                 retired_params=("project_spacing_us", "project_steps", "project_evidence"))
 GOALS.declare(*c.ALL)
@@ -686,9 +686,7 @@ def _prune(s: GoalsState, now: int) -> GoalsState:
     # une vérification ne compte que sur sa semaine ; un moment déjà vérifié ne se revérifie pas avant qu'il sorte de
     # ce qu'elle voudrait vérifier (quelques jours)
     explored = FrozenDict({k: v for k, v in explored.items() if not k.startswith(CHECK_SOURCE) or now - v <= 14 * DAY})
-    # ce qu'elle en a retenu suit la même règle
-    kept = FrozenDict({k: v for k, v in s.kept_from.items() if not k.startswith("talk:") or now - v[0] <= 15 * DAY})
-    return replace(s, goals=goals, closed_sources=sources, proposals=proposals, explored=explored, kept_from=kept)
+    return replace(s, goals=goals, closed_sources=sources, proposals=proposals, explored=explored)
 
 
 # ── Réducteurs ────────────────────────────────────────────────────────────
@@ -781,6 +779,27 @@ def _ended(s: GoalsState, e, cx) -> GoalsState:
     if run.purpose == "share" and not g.shared and agency_c.tried(outcome, run.started, renounced):
         return _set(s, replace(g, share_attempts=g.share_attempts + 1))
     return s
+
+
+@GOALS.reducer(rss_c.READ, mcp_c.CONSULTED)
+def _read_for_herself(s: GoalsState, e, cx) -> GoalsState:
+    """Seules les lectures du pas en cours peuvent appuyer le bilan de ce but, même au pas suivant."""
+    run = s.running.get(e.correlation)
+    if run is None or run.purpose != "step":
+        return s
+    g, d = s.goals.get(run.goal), e.data
+    if d.goal is not None and d.goal != run.goal:
+        return s
+    if g is None or not personal_research(g) or d.asked_by or not d.ref or not d.excerpt or not d.excerpt.ref:
+        return s
+    article = e.type == rss_c.READ and d.depth == "article"
+    page = e.type == mcp_c.CONSULTED and d.depth == "page" and d.source == "mcp:web" and d.ref.startswith("read:")
+    if not (article or page):
+        return s
+    key = reading_key(d.source, d.ref, d.document)
+    if any(old == key for _, old in g.readings):
+        return s
+    return _set(s, replace(g, readings=(*g.readings, (e.seq, key))[-8:]))
 
 
 @GOALS.reducer(c.STEP_REPORTED)
@@ -974,14 +993,11 @@ def _closed(s: GoalsState, e, cx) -> GoalsState:
     g = s.goals.get(d.goal)
     if g is None or g.status in c.CLOSED_STATUSES:
         return s
-    g = replace(g, status=d.status, closed_at=e.at, notable=d.notable, paused_at=0,
+    g = replace(g, status=d.status, closed_at=e.at, notable=d.notable, paused_at=0, readings=(),
                 result_ref=d.result.ref or "" if d.result is not None else "")
     s = _set(s, g)
     if g.source:
         s = replace(s, closed_sources=s.closed_sources.set(subject_key(g.source, g.about), e.at))
-    if d.status == c.ACHIEVED and g.result_ref and g.source.startswith(CURIOSITY_SOURCES):
-        # la prochaine fois qu'elle y reviendra, elle partira de là
-        s = replace(s, kept_from=s.kept_from.set(g.source, (e.at, g.result_ref, g.sensitivity)))
     if d.status == c.STUCK and g.authority == c.SELF:
         s = replace(s, self_stuck_at=e.at)
     return _prune(s, e.at)

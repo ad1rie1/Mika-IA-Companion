@@ -11,6 +11,7 @@
       <p class="hm-subnav-title">Qui elle devient</p>
       <a href="#devenir-sait">Ce qu'elle sait d'elle <span class="hm-count">{{ told }}/{{ knowing | length }}</span></a>
       <a href="#devenir-passions">Ce qui la passionne <span class="hm-count">{{ t_passions.count or 0 }}</span></a>
+      <a href="#devenir-gouts">Comment ses goûts évoluent <span class="hm-count">{{ t_path.count if t_path else 0 }}</span></a>
       <a href="#devenir-definit">Ce qui la définit <span class="hm-count">{{ t_defining.count or 0 }}</span></a>
       <a href="#devenir-avis">Ses changements d'avis <span class="hm-count">{{ t_changes.count or 0 }}</span></a>
     </nav>
@@ -48,6 +49,25 @@
         {% else %}{{ tab.empty(t_passions.empty) }}{% endif %}
         {{ tab.pager(t_passions) }}
         {% if leads %}<h3 class="now-subhead">Ses pistes</h3>{{ vie.facts(leads, "vie-facts") }}{% endif %}
+      </section>
+
+      <section id="devenir-gouts" data-pane class="now-card vie-pane" aria-labelledby="devenir-gouts-title">
+        <header class="now-card-head"><h2 id="devenir-gouts-title">Comment ses goûts évoluent</h2><p>les six dernières étapes de chaque intérêt, de la plus récente à la plus ancienne</p></header>
+        {% if path %}
+        <ul class="vie-notes" role="list">
+          {% for step in path %}
+          <li>
+            <p class="vie-passion-head"><span class="vie-passion-name">{{ tab.cell(step.subject) }}</span><span class="now-tag">{{ step.direction }}</span></p>
+            <p>{{ tab.cell(step.result) }}</p>
+            {% if step.question and step.question != "—" %}<p><span class="now-muted">Question</span> · {{ step.question }}</p>{% endif %}
+            {% if step.hypothesis and step.hypothesis != "—" %}<p><span class="now-muted">Hypothèse</span> · {{ step.hypothesis }}</p>{% endif %}
+            {% if step.taste and step.taste != "—" %}<p><span class="now-muted">Goût</span> · {{ step.taste }}</p>{% endif %}
+            <p class="vie-meta"><span class="vie-when">{{ tab.cell(step.when) }}</span><span>Dernière lecture {{ tab.cell(step.read) }}</span></p>
+          </li>
+          {% endfor %}
+        </ul>
+        {{ tab.pager(t_path) }}
+        {% else %}{{ tab.empty("Mika n’a encore noté aucune observation après une lecture personnelle.") }}{% endif %}
       </section>
 
       <section id="devenir-definit" data-pane class="now-card vie-pane" aria-labelledby="devenir-definit-title">

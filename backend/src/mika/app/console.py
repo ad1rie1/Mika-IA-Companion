@@ -402,7 +402,7 @@ ENRICHER_LABELS: dict[str, str] = _named("enrichers", {
     "own_words": "Ses derniers messages", "own_openings": "Ses dernières entrées en matière",
     "profile_text": "Ce qu'elle sait de la personne", "between_us": "Ce qui n'est qu'entre elle et la personne",
     "narrative": "Qui elle est devenue (récit de soi)", "self_changes": "Ses changements d'avis récents",
-    "passions": "Ses intérêts vécus", "night": "Sa nuit (son fil d'hier, son rêve)",
+    "passions": "Ses centres d'intérêt et ses goûts", "night": "Sa nuit (son fil d'hier, son rêve)",
     "thoughts": "Ce qui lui trotte dans la tête", "matter": "Ce dont elle pourrait parler",
     "learned": "Ce qu'elle a appris en lisant", "goals": "Ses buts en cours",
     "goals_context": "D'où vient le but, et la vie de la personne",

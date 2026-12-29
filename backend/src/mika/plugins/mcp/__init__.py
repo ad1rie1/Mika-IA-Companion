@@ -68,7 +68,8 @@ from mika.vocab.access import ALONE, KEEP_FLOORS, KINDS_OF, NO
 # où elle s'en servirait, qui une ligne désigne, quand elle vaut : la règle partagée (ADR 0131, 0133)
 from mika.vocab.access import moment as moment
 from mika.vocab.access import situation as situation
-from mika.vocab.episodes import CONVERSATIONAL, WORKING, is_work_target, waits_for_card
+from mika.vocab.episodes import CONVERSATIONAL, WORKING, Kind, goal_of, is_work_target, waits_for_card
+from mika.vocab.interests import document_key
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
 from mika.vocab.rights import Rights, grants_of, rights_of, tool_allowance
@@ -349,10 +350,13 @@ async def _call(t: Any, args: ExternalArgs, ctx: Any, keep: str) -> ToolResult:
     # garde pas ; ce qu'elle a lu porte son nom, et la nuit n'en retient que les nouvelles et les faits publics
     asked_by = (ep.target or "") if ep is not None and ep.kind in CONVERSATIONAL else ""
     reads_world = keep == "public" and t.nature == "lecture"
-    if reads_world and ep is not None and text and (ep.kind in WORKING or asked_by):
+    if reads_world and ep is not None and visible(text).strip() and (ep.kind in WORKING or asked_by):
         sought = inert(json.dumps(data, ensure_ascii=False, sort_keys=True), 200)
+        goal = goal_of(ep.target) if ep.kind == Kind.STEP else None
+        document = document_key(str(data.get("url") or "")) if goal and t.server == "web" and t.remote == "read" else 0
         await ctx.emit(c.CONSULTED.draft(
             source=f"mcp:{t.server}"[:200],
+            document=document, goal=goal or 0,
             ref=f"{t.remote}:{call_digest({'server': t.server, 'remote': t.remote, 'args': data})}",
             title=Content.of(inert(t.remote if asked_by else f"{t.remote} {sought}", 250),
                              level=int(Sensitivity.ANODYNE)),

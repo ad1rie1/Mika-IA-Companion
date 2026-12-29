@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from mika.vocab.interests import Exploration
 from mika.vocab.lineage import Lineage
 
 # ce qu'elle a fait (``Deed.what``)
@@ -141,8 +142,11 @@ class Interest:
     glow_at: int = 0
     fed_at: int = 0
     feeds: int = 0
+    path: tuple[Exploration, ...] = ()
     touched_day: str = ""
     touched: float = 0.0
+    born_seq: int = 0
+    initial: tuple[int, str] | None = None
 
 
 @dataclass(frozen=True, slots=True)

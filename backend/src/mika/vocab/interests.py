@@ -11,11 +11,15 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from urllib.parse import parse_qsl, urlsplit
 
+from mika.kernel.clock import DAY
+from mika.kernel.codec import h64
 from mika.kernel.language import english
 from mika.vocab.words import STOPWORDS, fold, stems
 
 PERSONA, LIVED = "persona", "lived"
+INTEREST_SOURCE = "interest:"
 VIVID, PRESENT, ASLEEP = "vivid", "present", "asleep"
 #: ce que pèse un intérêt dans ce qu'elle choisit d'explorer, selon son niveau
 EXPLORE_WEIGHT = {VIVID: 2.0, PRESENT: 1.0, ASLEEP: 0.25}
@@ -28,6 +32,58 @@ STOP = frozenset({"surtout", "mais", "sans", "avec", "pour", "dans", "tout", "to
                   "cette", "plus", "moins", "comme", "leur", "leurs", "notre", "votre", "seul", "sujet", "devient",
                   "google", "hardcore", "consommatrice"})
 _WORD = re.compile(r"[a-z]{4,}")
+
+
+def document_key(url: str) -> int:
+    """Un article, même ouvert depuis le Web ou lu par morceaux. Ne conserve pas son adresse."""
+    try:
+        parts = urlsplit(url.strip())
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        return 0
+    if not host or parts.scheme not in {"https", "http"}:
+        return 0
+    if port == (443 if parts.scheme == "https" else 80):
+        port = None
+    # Les paramètres de contenu (numéro de page, identifiant…) distinguent deux articles.
+    query = tuple((k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
+                  if not k.lower().startswith("utm_") and k.lower() not in {"fbclid", "gclid"})
+    return h64("document", host, port, parts.path or "/", query)
+
+
+def reading_key(source: str, ref: str, document: int = 0) -> int:
+    """Les anciennes lectures et celles sans lien gardent leur identifiant de source."""
+    return document or h64(source, ref)
+
+
+@dataclass(frozen=True, slots=True)
+class Exploration:
+    """Une étape vérifiable du cheminement. Les textes restent dans le journal effaçable."""
+
+    goal: int
+    at: int
+    day: str
+    result_ref: str
+    direction: str
+    readings: tuple[tuple[int, int], ...]
+    question_ref: str = ""
+    hypothesis_ref: str = ""
+    taste_ref: str = ""
+    taste_day: str = ""
+    confirmed: bool = False
+    change: str = ""
+
+    def weight(self, now: int) -> float:
+        """Pondère seulement les choix déjà possibles. Une piste oubliée perd son avantage."""
+        age = now - self.at
+        if self.direction == "pause" and age < 14 * DAY:
+            return 0.0
+        if self.direction == "drop" and age < 60 * DAY:
+            return 0.0
+        return 2.0 if self.open_question(now) else 1.0
+
+    def open_question(self, now: int) -> bool:
+        return self.direction == "pursue" and bool(self.question_ref) and 0 <= now - self.at < 21 * DAY
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +100,20 @@ class InterestView:
     detail_ref: str = ""
     about: tuple[str, ...] = ()
     born_at: int = 0
+    latest: Exploration | None = None
+    #: Le dernier résultat avant son premier bilan personnel. Un bilan prend définitivement le relais.
+    initial: tuple[int, str] | None = None
+    #: Poids de la suite à cet instant. À zéro elle laisse le sujet reposer, même s'il est encore vif.
+    follow: float = 1.0
+    born_seq: int = 0
+
+    @property
+    def source(self) -> str:
+        return f"{INTEREST_SOURCE}{self.key}"
+
+    @property
+    def previous(self) -> tuple[int, str] | None:
+        return (self.latest.at, self.latest.result_ref) if self.latest else self.initial
 
 
 def subject_of(interest: str) -> str:

@@ -21,7 +21,7 @@ from mika.contracts import self_ as c
 from mika.contracts import social as social_c
 from mika.faculties.self.company import already_knows, listener
 from mika.faculties.self.faculty import SELF, SelfState
-from mika.faculties.self.lines import KNOWN_LINES, change_lineage, passion_lines
+from mika.faculties.self.lines import KNOWN_LINES, change_lineage, interest_labels, passion_lines
 from mika.faculties.self.params import SelfParams, params
 from mika.faculties.self.persona import persona_for
 from mika.faculties.self.records import Dream
@@ -274,9 +274,7 @@ def lived_through(frame: Frame, lived: Iterable[tuple[Known, str]]) -> tuple[lis
 def what_she_knows(frame: Frame, store: Any) -> tuple[list[str], list[str]]:
     """Ce qui la passionne, ce qu'elle sait d'elle : en mots."""
     views = frame.get(c.INTERESTS)
-    refs = {i.key: i.label_ref for i in views if not i.line and i.label_ref}
-    texts = store.content(list(refs.values())) if refs else {}
-    return passion_lines(views, {k: texts[r] for k, r in refs.items() if texts.get(r)}), \
+    return passion_lines(views, interest_labels(views, store)), \
         [KNOWN_LINES[k]() for k in frame.get(c.KNOWS) if k in KNOWN_LINES]
 
 

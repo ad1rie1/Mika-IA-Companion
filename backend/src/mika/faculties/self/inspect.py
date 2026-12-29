@@ -382,12 +382,18 @@ def _defining(frame: Frame, ctx: InspectContext) -> Table:
 
 
 LEVEL_FR = {VIVID: ("vif", "ok"), PRESENT: ("présent", ""), ASLEEP: ("endormi", "muted")}
+PATH_FR = {"pursue": "à creuser", "settle": "éclairci", "pause": "en pause", "drop": "piste abandonnée"}
+TASTE_FR = {"try": "première impression", "confirm": "confirmé", "revise": "avis révisé", "withdraw": "retiré"}
 
 
 def _passions(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
     p = _p(frame)
-    texts = ctx.store.content([i.label_ref for i in s.interests.values() if i.label_ref])
+    refs = [i.label_ref for i in s.interests.values() if i.label_ref]
+    refs += [r for i in s.interests.values() for step in i.path
+             for r in (step.result_ref, step.question_ref, step.hypothesis_ref, step.taste_ref) if r]
+    texts = ctx.store.content(list(dict.fromkeys(refs)))
     rows: list[tuple[Cell, ...]] = []
+    path: list[tuple[Cell, ...]] = []
     for i in sorted(s.interests.values(), key=lambda i: (-glow(i, frame.now, p), i.key)):
         g = glow(i, frame.now, p)
         word, tone = LEVEL_FR[level(g, p)]
@@ -395,6 +401,19 @@ def _passions(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
         origin = "sa persona" if i.origin == PERSONA else f"née le {frame.local(i.born_at):%d/%m}"
         rows.append((Text(clipped(label, CLAMP)), origin, Badge(word, tone=tone), Meter(g, pct_fr(g)),
                      When(i.fed_at) if i.fed_at else "jamais", str(i.feeds)))
+        for step in reversed(i.path):
+            disposition = PATH_FR[step.direction]
+            if step.direction == "pursue" and not step.open_question(frame.now):
+                disposition = "question passée"
+            change = TASTE_FR.get(step.change, "")
+            if step.taste_ref:
+                change = change or ("confirmé" if step.confirmed else "à éprouver")
+                change += " · " + (texts.get(step.taste_ref) or FORGOTTEN)
+            read = step.readings[-1][0]
+            path.append((Text(label), When(step.at), Ref("event", str(read), f"#{read}"),
+                         Text(clipped(texts.get(step.result_ref) or FORGOTTEN, CLAMP)),
+                         disposition, Text(texts.get(step.question_ref) or "—"), Text(texts.get(step.hypothesis_ref) or "—"),
+                         Text(change or "—")))
     table = Table((Column("sujet"), Column("d'où"), Column("niveau"), Column("vivacité"), Column("nourri"),
                    Column("fois")), tuple(rows), title="Ce qui la passionne",
                   empty="Aucun centre d'intérêt : sa persona n'en a pas encore.")
@@ -404,7 +423,12 @@ def _passions(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
         ("dernière réflexion", s.reflected_night or "jamais"),
         ("dernière naissance", When(s.last_birth_at) if s.last_birth_at else "jamais"),
     ), title="Ses pistes")
-    return [table, leads]
+    if not path:
+        return [table, leads]
+    history = Table((Column("sujet"), Column("quand"), Column("dernière lecture"), Column("observation"), Column("suite"),
+                     Column("question"), Column("hypothèse"), Column("goût")), tuple(path),
+                    title="Comment ses goûts évoluent")
+    return [table, history, leads]
 
 
 @SELF.inspect("devenir", title="Qui elle devient", section="vie", order=55,

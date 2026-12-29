@@ -65,6 +65,7 @@ EVENT_ORIGINS: dict[str, str] = {
 #: les champs de contenu d'un événement (``EventType.content_fields``), tels que la page d'un événement les titre ;
 #: un champ sans libellé garde son nom
 CONTENT_FIELDS: dict[str, str] = {
+    "question": "la question", "hypothesis": "l'hypothèse", "preference": "la préférence",
     "text": "le texte", "summary": "le résumé", "title": "le titre", "note": "la note", "name": "le nom",
     "instruction": "la consigne", "instructions": "les consignes", "description": "la description",
     "details": "les précisions", "detail": "le détail", "result": "le résultat", "label": "le libellé",

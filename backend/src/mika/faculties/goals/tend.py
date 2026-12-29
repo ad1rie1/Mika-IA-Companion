@@ -313,15 +313,17 @@ class Seed:
         busy = _live_sources(s, frame.now)
         options: list[tuple[float, InterestView]] = []
         for interest in frame.get(self_c.INTERESTS):
-            source = f"interest:{interest.key}"
+            source = interest.source
             last = s.explored.get(source, 0)
             if source in busy or (last and frame.now - last < p.interest_rest_us):
+                continue
+            if not interest.follow:
                 continue
             # ce qu'elle a délaissé l'attire davantage (jamais exploré : comme une semaine), sans ordre fixe — un
             # tourniquet sur la liste de sa persona, un sujet par jour dans l'ordre, se reconnaît (sonde du 2026-10-02)
             # ; ce qui la passionne en ce moment, deux fois plus, ce qui s'est endormi, quatre fois moins (ADR 0089)
             idle_days = (frame.now - last) / DAY if last else 7.0
-            options.append(((1.0 + min(7.0, idle_days)) * EXPLORE_WEIGHT[interest.level], interest))
+            options.append(((1.0 + min(7.0, idle_days)) * EXPLORE_WEIGHT[interest.level] * interest.follow, interest))
         if not options:
             return None
         hour = frame.local().replace(minute=0, second=0, microsecond=0).isoformat()
@@ -439,7 +441,7 @@ class Seed:
         if not interest:
             self.idle_until = frame.now + HOUR  # rien à rêvasser : elle ne recherche pas à chaque événement
             return
-        source = f"interest:{view.key}"
+        source = view.source
         day = frame.local().date().isoformat()
         # avec ses flux ou le web, elle va voir ce qu'il y a de neuf ; sans, elle rêvasse (et rien ne se raconte comme
         # une nouvelle : il n'y a rien de nouveau)

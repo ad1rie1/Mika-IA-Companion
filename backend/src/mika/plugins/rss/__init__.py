@@ -56,10 +56,10 @@ from mika.kernel.guards import floor
 from mika.kernel.prompt import SectionBody
 from mika.kernel.state import FrozenDict
 from mika.ports.feeds import feed_name, tokenless
-from mika.ports.preprocess import cite, inert
+from mika.ports.preprocess import cite, inert, visible
 from mika.vocab.days import when_fr
-from mika.vocab.episodes import CONVERSATIONAL, WORKING, Kind
-from mika.vocab.interests import NOTICE_WEIGHT, matches, pertinence, topic_words
+from mika.vocab.episodes import CONVERSATIONAL, WORKING, Kind, goal_of
+from mika.vocab.interests import NOTICE_WEIGHT, document_key, matches, pertinence, topic_words
 from mika.vocab.people import is_identifiable
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
@@ -206,7 +206,7 @@ def _for_person(s: RssState, cx, person: str) -> tuple[c.Headline, ...]:
 def interest_words(frame: Frame, store: Any) -> tuple[dict[str, float], dict[str, frozenset[str]]]:
     """Ses mots, chacun de ce que pèse le plus vif des centres d'intérêt d'où il vient — un intérêt endormi la
     touche moins, un intérêt né de ce qu'elle a vécu ajoute les siens — et les mots de chacun (ADR 0089)."""
-    views = frame.get(self_c.INTERESTS)
+    views = [i for i in frame.get(self_c.INTERESTS) if i.follow]
     refs = [i.label_ref for i in views if not i.line and i.label_ref]
     texts = store.content(refs) if store is not None and refs else {}
     weights: dict[str, float] = {}
@@ -468,19 +468,24 @@ async def rss_read(args: ReadArgs, ctx: Any) -> Any:
     e = await port.entry(args.entry.strip())
     if e is None:
         return ToolResult(ok=False, content=phrase("rss.tools.read.unknown"))
-    text = await port.article(e.id) or e.summary
+    article = visible(await port.article(e.id) or "").strip()
+    text = article or visible(e.summary or "").strip()
     if not text:
         return ToolResult(ok=False, content=phrase("rss.tools.read.unreadable"))
     # ce qu'elle a lu, gardé (borné, inerte) pour que la nuit en garde ce qui compte (ADR 0085) ; en conversation,
     # lu pour quelqu'un, qui en est le sujet (ADR 0110)
     ep = ctx.frame.episode
+    asked_by = (ep.target or "")[:200] if ep is not None and ep.kind in CONVERSATIONAL else ""
+    goal = goal_of(ep.target) if ep is not None and ep.kind == Kind.STEP else None
     await ctx.emit(c.READ.draft(
         source=f"rss:{inert(feed_name(e.feed), 120)}"[:200], ref=e.id, title=Content.of(inert(e.title, 250), level=0),
-        excerpt=Content.of(inert(text, ARTICLE_EXCERPT), level=0), depth="article",
-        asked_by=(ep.target or "")[:200] if ep is not None and ep.kind in CONVERSATIONAL else ""))
-    return (phrase("rss.tools.read.data") + "\n"
-            + phrase("rss.headline", title=inert(e.title, 250), feed=inert(feed_name(e.feed), 120))
-            + f"\n{cite(text, 6000)}")
+        excerpt=Content.of(inert(text, ARTICLE_EXCERPT), level=0), depth="article" if article else "headline",
+        asked_by=asked_by, goal=goal or 0, document=document_key(e.link) if article and goal else 0))
+    headline = phrase("rss.headline", title=inert(e.title, 250), feed=inert(feed_name(e.feed), 120))
+    body = f"\n{headline}\n{cite(text, 6000)}"
+    if not article:
+        return ToolResult(content=phrase("rss.tools.read.summary_only") + body, proof=False)
+    return phrase("rss.tools.read.data") + body
 
 
 def _may_read(frame: Frame) -> bool:

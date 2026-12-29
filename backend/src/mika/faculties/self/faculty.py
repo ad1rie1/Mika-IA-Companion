@@ -110,7 +110,9 @@ class SelfState:
 #: définit (ADR 0391)
 #: v18 : une source devenue une confidence ferme le rêve, le journal et le récit intime aux autres, pas à qui la lui a
 #: dite ; une promesse sans date n'est jamais en retard (ADR 0401)
-SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=18,
+#: v19 : le cheminement d'un intérêt, rattaché aux explorations accomplies (ADR 0406).
+#: v20 : un bilan antérieur sans étape reste chez son intérêt tant qu'il n'a pas encore de cheminement.
+SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=20,
                retired_params=("achieved_knock",))
 SELF.declare(c.PERSONA_REVISED, c.NARRATED, c.INNER_NARRATED, c.RECONSIDERED, c.JOURNALED, c.DREAMT, c.WOKE_WITH,
              c.TOUCHED, c.INTEREST_BORN, c.REFLECTED, c.CHARACTER_WRITTEN)

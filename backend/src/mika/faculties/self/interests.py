@@ -44,8 +44,7 @@ log = logging.getLogger(__name__)
 LEADS_KEPT = 40
 #: les sortes de pistes
 TALK, READING, FOUND = "talk", "reading", "found"
-#: la source d'une exploration née d'un centre d'intérêt (``goals``), et celle d'un intérêt vécu
-INTEREST_SOURCE = "interest:"
+#: la clé d'un intérêt vécu
 LIVED_PREFIX = "lived:"
 #: ce qu'un sujet né peut faire de mots, de caractères ; ce qu'elle en dit
 SUBJECT_WORDS, SUBJECT_CHARS, DETAIL_CHARS = 8, 60, 240
@@ -73,7 +72,7 @@ def alive(i: Interest, now: int, p: SelfParams) -> bool:
 
 def _feed(s: SelfState, key: str, amount: float, at: int, p: SelfParams) -> SelfState:
     i = s.interests.get(key)
-    if i is None or amount <= 0:
+    if i is None or amount <= 0 or (i.path and not i.path[-1].weight(at)):
         return s
     fed = replace(i, glow=round(min(1.0, glow(i, at, p) + amount), 6), glow_at=at, fed_at=at, feeds=i.feeds + 1)
     return replace(s, interests=s.interests.set(key, fed))
@@ -85,11 +84,6 @@ def _lead(s: SelfState, lead: Lead) -> SelfState:
     if lead.key and any(other.key == lead.key for other in s.leads):
         return s  # le même article relu (une page qui ne charge pas, rouverte) : une piste, pas quatre
     return replace(s, leads=(*s.leads, lead)[-LEADS_KEPT:])
-
-
-def key_of_source(source: str) -> str | None:
-    """La clé d'intérêt d'une exploration (``interest:<ligne>``, ``interest:lived:<nuit>``)."""
-    return source[len(INTEREST_SOURCE):] if source.startswith(INTEREST_SOURCE) else None
 
 
 # ── Ce qui les nourrit ────────────────────────────────────────────────────
@@ -104,25 +98,80 @@ def _persona_interests(s: SelfState, e, cx) -> SelfState:
     interests = FrozenDict((k, i) for k, i in s.interests.items() if i.origin != v.PERSONA or k in lines)
     for line in lines:
         if line not in interests:
-            interests = interests.set(line, Interest(line, v.PERSONA, line=line, born_at=e.at, glow=p.persona_glow,
-                                                     glow_at=e.at))
+            interests = interests.set(line, Interest(line, v.PERSONA, line=line, born_at=e.at, born_seq=e.seq,
+                                                     glow=p.persona_glow, glow_at=e.at))
     return replace(s, interests=interests)
 
 
-@SELF.reducer(goals_c.GOAL_CLOSED)
+def _advance(i: Interest, e: Any, cx: Any) -> Interest:
+    """Un résultat, une étape. Seul un second jour peut confirmer un penchant, jamais une rêverie."""
+    d = e.data
+    if (d.direction not in {"pursue", "settle", "pause", "drop"} or not d.result or not d.result.ref or not d.readings
+            or d.reason in goals_c.MUSINGS or (i.path and d.goal <= i.path[-1].goal)):
+        return i
+    last = i.path[-1] if i.path else None
+    if d.previous_goal != (last.goal if last else 0):
+        return i  # l'intérêt a changé ou a été retiré puis réintroduit pendant la séance
+    question = d.question.ref if d.direction == "pursue" and d.question else ""
+    if d.direction == "pursue" and not question:
+        return i
+    day = day_of(cx, e.at)
+    taste = last.taste_ref if last else ""
+    since = last.taste_day if last else ""
+    confirmed = bool(last and last.confirmed)
+    change = ""
+    if d.taste_change == "try" and d.preference and d.preference.ref:
+        change = "revise" if taste else "try"
+        taste, since, confirmed = d.preference.ref, day, False
+    elif d.taste_change == "confirm" and taste and day > since and not confirmed:
+        already_read = {key for step in i.path for _, key in step.readings}
+        if any(key not in already_read for _, key in d.readings):
+            confirmed, change = True, "confirm"
+    elif d.taste_change == "withdraw" and taste:
+        taste, since, confirmed, change = "", "", False, "withdraw"
+    step = v.Exploration(goal=d.goal, at=e.at, day=day, result_ref=d.result.ref, direction=d.direction,
+                         readings=d.readings,
+                         question_ref=question, hypothesis_ref=d.hypothesis.ref if question and d.hypothesis else "",
+                         taste_ref=taste, taste_day=since, confirmed=confirmed, change=change)
+    return replace(i, initial=None, path=(*i.path, step)[-6:])
+
+
+@SELF.reducer(goals_c.GOAL_CLOSED, reads=[body_c.RHYTHM])
 def _explored(s: SelfState, e, cx) -> SelfState:
-    """Explorer un centre d'intérêt l'avive (une rêverie aussi : elle y a pensé) ; ce qu'elle y a trouvé, ce qu'elle
-    a médité de ce qu'on lui a raconté, deviennent des pistes."""
+    """Un intérêt garde sa propre suite. Les explorations encore sans intérêt et les échanges alimentent les pistes."""
     d, p = e.data, params(cx.params)
     if d.status != goals_c.ACHIEVED:
         return s
-    key = key_of_source(d.source)
-    if key is not None:
-        s = _feed(s, key, p.explored_feed, e.at, p)
-    if d.result is None or not d.result.ref:
+    if d.source.startswith(v.INTEREST_SOURCE):
+        if d.readings == ():
+            return s
+        key = d.source.removeprefix(v.INTEREST_SOURCE)
+        interest = s.interests.get(key)
+        if (interest is None or d.goal <= 0 or d.goal < interest.born_seq or d.owner or d.sensitivity
+                or tuple(d.about) != interest.about):
+            return s
+        # Seuls les anciens résumés peuvent ne pas avoir d'origine, de sorte ou d'autorité.
+        if ((d.direction or d.authority) and d.authority != goals_c.SELF
+                or (d.direction or d.kind) and d.kind != goals_c.EXPLORATION
+                or (d.direction or d.origin) and d.origin != goals_c.FROM_INTEREST):
+            return s
+        if d.direction:
+            advanced = _advance(interest, e, cx)
+            if advanced is interest:
+                return s
+            # Cette observation et ses lectures sont déjà rattachées. La nuit ne les recompte pas.
+            used = {str(read) for _, read in d.readings}
+            s = replace(s, interests=s.interests.set(key, advanced),
+                        leads=tuple(lead for lead in s.leads if lead.key not in used))
+        elif not interest.path and d.reason not in goals_c.MUSINGS and d.result and d.result.ref:
+            # En rejouant un ancien journal, le résumé seul ne crée jamais de goût ni de preuve.
+            s = replace(s, interests=s.interests.set(key, replace(interest, initial=(e.at, d.result.ref))))
+        if d.direction in {"pause", "drop"}:
+            return s
+        return _feed(s, key, p.explored_feed, e.at, p)
+    if d.result is None or not d.result.ref or d.authority == goals_c.USER or d.origin == goals_c.FROM_PROMISE:
         return s
-    kind = TALK if d.source.startswith("talk:") else (FOUND if key is not None or d.kind == goals_c.EXPLORATION
-                                                     else None)
+    kind = TALK if d.source.startswith("talk:") else (FOUND if d.kind == goals_c.EXPLORATION else None)
     if kind is None:
         return s
     return _lead(s, Lead(e.seq, e.at, kind, d.result.ref, tuple(d.about or ((d.owner,) if d.owner else ())),
@@ -149,13 +198,25 @@ def _noticed(s: SelfState, e, cx) -> SelfState:
     return s
 
 
-@SELF.reducer(rss_c.READ)
+@SELF.reducer(rss_c.READ, reads=[goals_c.LIVE])
 def _read(s: SelfState, e, cx) -> SelfState:
     """Un article qu'elle a ouvert est une piste (un titre survolé, non)."""
     d = e.data
-    if d.depth == "headline" or not d.title.ref:
+    if d.asked_by or d.depth != "article" or not d.title.ref or not d.ref:
         return s
-    return _lead(s, Lead(e.seq, e.at, READING, d.title.ref, key=f"{d.source}|{d.ref}" if d.ref else ""))
+    if d.goal is not None:
+        # Un projet, un réveil ou une commande ne crée pas un goût personnel. Pour un intérêt déjà
+        # constitué, attendre le bilan au lieu de créer une piste pendant une séance encore ouverte.
+        if not d.goal:
+            return s
+        goal = next((g for g in cx.facts.get(goals_c.LIVE) if g.id == d.goal), None)
+        if (goal is None or goal.authority != goals_c.SELF or goal.kind != goals_c.EXPLORATION
+                or goal.owner or goal.sensitivity or goal.origin != goals_c.FROM_SIGNAL):
+            return s
+    key = v.reading_key(d.source, d.ref, d.document)
+    if any(read == key for i in s.interests.values() for step in i.path for _, read in step.readings):
+        return s
+    return _lead(s, Lead(e.seq, e.at, READING, d.title.ref, key=str(key)))
 
 
 @SELF.reducer(c.INTEREST_BORN)
@@ -163,7 +224,7 @@ def _born(s: SelfState, e, cx) -> SelfState:
     p, d = params(cx.params), e.data
     key = f"{LIVED_PREFIX}{d.night}"
     born = Interest(key, v.LIVED, label_ref=d.label.ref or "", detail_ref=d.detail.ref or "" if d.detail else "",
-                    about=tuple(d.about), born_at=e.at, glow=p.born_glow, glow_at=e.at, fed_at=e.at)
+                    about=tuple(d.about), born_at=e.at, born_seq=e.seq, glow=p.born_glow, glow_at=e.at, fed_at=e.at)
     return replace(s, interests=s.interests.set(key, born), last_birth_at=e.at)
 
 
@@ -196,7 +257,9 @@ def _forgotten(s: SelfState, e, cx) -> SelfState:
 def _interests(s: SelfState, cx) -> tuple[v.InterestView, ...]:
     p = params(cx.params)
     live = [(glow(i, cx.now, p), i) for i in s.interests.values() if alive(i, cx.now, p)]
-    return tuple(v.InterestView(i.key, i.origin, level(g, p), i.line, i.label_ref, i.detail_ref, i.about, i.born_at)
+    return tuple(v.InterestView(i.key, i.origin, level(g, p), i.line, i.label_ref, i.detail_ref, i.about, i.born_at,
+                                latest=i.path[-1] if i.path else None, initial=i.initial,
+                                follow=i.path[-1].weight(cx.now) if i.path else 1.0, born_seq=i.born_seq)
                  for g, i in sorted(live, key=lambda gi: (-gi[0], gi[1].key)))
 
 

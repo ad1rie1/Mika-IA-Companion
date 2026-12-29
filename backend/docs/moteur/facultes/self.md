@@ -10,7 +10,7 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
 | Tempérament | `vocab/temperament.py` (la matrice, `PROFILES`) |
 | Persona | `persona/mika.yaml` ; ses phrases dans `persona/voix.yaml` |
 | Outil | `self_journal` |
-| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374, 0390, 0391, 0401 |
+| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374, 0390, 0391, 0401, 0406 |
 
 ## Les règles à ne pas casser
 
@@ -41,6 +41,14 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
   ses sujets.
 
 ## Estime, récit, intérêts, nuits (ADR 0087–0090, 0226)
+
+- Chaque intérêt peut garder six étapes de recherche (`Interest.path`, ADR 0406). Les observations et les
+  changements de goût se relisent dans « Qui elle devient ». Le premier bilan documenté remplace le résumé
+  repris d'un ancien journal. Une étape et ses lectures ne sont pas proposées à nouveau aux réflexions de la nuit.
+  Un article lu pour un travail commandé reste hors de ces pistes. Dans une recherche née d'un signal public,
+  la lecture peut donner une piste nouvelle, alors qu'un intérêt déjà constitué attend son propre bilan.
+  Seul un goût confirmé peut lui revenir quand on l'interroge en privé sur le sujet. L'oubli d'une personne
+  retire avec l'intérêt ce qui en est né. Aucun de ces textes ne modifie les traits de sa persona.
 
 - Une estime qui a des causes (`self.touched`). Ce qu'elle sait d'elle (`self.knows`) : tenir parole, mener au bout,
   voir venir, dit en mots ; l'estime n'en bouge pas. Une réflexion (ADR 0096) ou une curiosité ordinaire

@@ -435,8 +435,7 @@ def _passion(line: Line) -> dict[str, Any]:
 
 
 def devenir(got: Got) -> Markup | None:
-    """Qui elle devient : en sous-onglets, ce qu'elle sait d'elle, ce qui la passionne, ce qui la définit, ses
-    changements d'avis."""
+    """Ses connaissances sur elle-même, ses passions, leur évolution, ses traits et ses changements d'avis."""
     knowing, passions = got.table("Tenir parole"), got.table("Ce qui la passionne")
     changes, defining = got.table("Ses changements d'avis"), got.table("Ses goûts")
     if knowing is None or passions is None or changes is None or defining is None:
@@ -447,6 +446,11 @@ def devenir(got: Got) -> Markup | None:
         t_passions=anchored(passions, "devenir-passions"),
         passions=[_passion(x) for x in got.lines("Ce qui la passionne")],
         leads=(got.fields("Ses pistes") or {}).get("pairs", []),
+        t_path=anchored(got.table("Comment ses goûts évoluent"), "devenir-gouts"), path=[
+            {"subject": x.get("sujet"), "when": x.get("quand"), "read": x.get("dernière lecture"),
+             "result": x.get("observation"), "direction": x.text("suite"), "question": x.text("question"),
+             "hypothesis": x.text("hypothèse"), "taste": x.text("goût")}
+            for x in got.lines("Comment ses goûts évoluent")],
         t_changes=anchored(changes, "devenir-avis"), changes=[
             {"was": x.get("avant"), "now": x.get("maintenant"), "kind": x.text("sorte"), "when": x.get("quand")}
             for x in got.lines("Ses changements d'avis")],

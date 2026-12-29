@@ -164,6 +164,7 @@ numéro dans le « Révisée par » des décisions qu'elle change.
 - 0384 — Ce qui nourrit sa tête : ce qu'elle vit avec quelqu'un d'abord
 - 0401 — Elle écrit par envie
 - 0405 — Une intention commune
+- 0406 — Comment ses goûts évoluent
 
 ## Buts, projets, Forge et atelier
 

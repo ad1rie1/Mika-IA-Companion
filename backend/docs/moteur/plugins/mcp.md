@@ -10,10 +10,13 @@ qu'est chaque outil pour elle ; rien ici ne parle à un serveur : le port `mcp` 
 | Adaptateur | `adapters/mcp/` (`config.py` : `McpServer` ; `stdio.py`, sous bubblewrap ; `system.py`) |
 | Domaine | `app/domains/tools/` (ce qu'un service prend dans le coffre : `vault.py`) |
 | Protocole | `docs/protocole-moi.md` (§ 8) |
-| Décisions | 0064, 0128, 0129, 0131, 0163, 0165, 0211, 0255, 0329, 0347 |
+| Décisions | 0064, 0128, 0129, 0131, 0163, 0165, 0211, 0255, 0329, 0347, 0406 |
 
 ## Les règles à ne pas casser
 
+- Une consultation `web.read` pendant une exploration porte une référence de document commune aux extraits
+  et au lien du flux. Elle sert à compter les lectures distinctes. La référence de l'appel conserve séparément
+  ses arguments, notamment la position de lecture (ADR 0406).
 - **Servis tels qu'approuvés, un par un, avec leur empreinte** : un outil nouveau ou changé ne sert que sur un choix
   (`decide`) ; un outil changé est suspendu.
 - **Qui peut quoi** : des lignes d'accès lues de haut en bas, comme un pare-feu, puis une ligne par défaut

@@ -455,6 +455,10 @@ class Reading(Payload):
     excerpt: Content | None = None
     depth: Literal["headline", "article", "page"] = "headline"
     asked_by: str = ""
+    #: Même document pour plusieurs extraits ou plusieurs accès à la même page (ADR 0406).
+    document: int = 0
+    #: But qui a motivé cette lecture. Zéro hors séance de but, absent dans les anciens journaux.
+    goal: int | None = None
 
 
 class Relayed(Payload):

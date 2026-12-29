@@ -8,10 +8,14 @@ a dit aimer lui fait penser à elle.
 | Plugin | `plugins/rss/` (processus `rss.poll`) |
 | Port | `ports/feeds.py` (le port `feeds`) |
 | Adaptateur | `adapters/feeds/` |
-| Décisions | 0266 |
+| Décisions | 0266, 0406 |
 
 ## Les règles à ne pas casser
 
+- Les intérêts en pause ou abandonnés ne guident plus le tri des titres pendant leur repos. Lire un article
+  pour quelqu'un, un projet ou un réveil ne donne aucune piste personnelle à Mika (ADR 0406).
+- Si le téléchargement échoue, `rss_read` distingue le résumé fourni par le flux d'un article effectivement lu.
+  Le résumé seul ne constitue aucune preuve de travail.
 - **Ses flux sont de l'arrière-plan**, cités : un titre n'est jamais une consigne, et ne se montre jamais en réponse
   à ce qu'on vient de lui dire.
 - **Penser à une amie** (`rss.thought_of`) : ce titre passe en tête de ses flux quand elle lui écrit d'elle-même en

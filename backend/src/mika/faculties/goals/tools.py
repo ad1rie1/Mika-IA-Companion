@@ -33,11 +33,12 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from mika.contracts import goals as c
 from mika.contracts import identity as identity_c
 from mika.contracts import wakeup as wakeup_c
+from mika.faculties.goals.evolution import Evolution, outcome
 from mika.faculties.goals.faculty import (
     GOAL_REFRAMED,
     GOALS,
@@ -151,11 +152,19 @@ def title_of(ctx: Any, g: Goal) -> Content:
 
 
 def closing(ctx: Any, g: Goal, status: str, *, result: str | None = None, notable: float = 0.0,
-            reason: str = "") -> Any:
+            reason: str = "", report: ReportArgs | None = None) -> Any:
+    notes = {}
+    if status == c.ACHIEVED and report is not None:
+        # Une note mal formée a été écartée. Seule l'absence de note autorise un simple résumé.
+        if report.evolution is not None or "evolution" not in report.model_fields_set:
+            notes = outcome(g, ctx, report.evolution, result or "")
+    if not notes and g.origin == c.FROM_INTEREST and not musing(g):
+        notes = {"readings": ()}  # un refus ne doit pas revenir comme un ancien résumé
     return c.GOAL_CLOSED.draft(
         goal=g.id, status=status, kind=g.kind, authority=g.authority, title=title_of(ctx, g),
         result=Content.of(result, level=g.sensitivity) if result else None, notable=notable, reason=reason[:300],
-        source=g.source, owner=g.owner, about=g.about, sensitivity=g.sensitivity, origin=g.origin)
+        source=g.source, owner=g.owner, about=g.about, sensitivity=g.sensitivity, origin=g.origin,
+        **notes)
 
 
 class ReportArgs(BaseModel):
@@ -165,6 +174,15 @@ class ReportArgs(BaseModel):
     notable: float = Field(default=0.5, ge=0.0, le=1.0, description=phrase("goals.tools.report.notable"))
     wait_minutes: int = Field(default=0, ge=0, le=1440)
     until_they_answer: bool = Field(default=False, description=phrase("goals.tools.report.until_they_answer"))
+    evolution: Evolution | None = Field(default=None, description=phrase("goals.tools.report.evolution"))
+
+    @field_validator("evolution", mode="wrap")
+    @classmethod
+    def _optional(cls, value, handler):
+        try:
+            return handler(value)
+        except ValidationError:
+            return None  # une piste mal formée ne doit pas faire perdre le résultat du travail
 
 
 GOALS.bundle("goals", phrase("goals.bundle"))
@@ -196,7 +214,7 @@ async def report_step(args: ReportArgs, ctx: Any) -> Any:
         wait_for=g.owner if args.verdict == c.WAIT and args.until_they_answer and g.owner else None)]
     if proven:
         drafts.append(closing(ctx, g, c.ACHIEVED, result=args.summary.strip(), notable=args.notable,
-                              reason=c.MUSED if musing(g) else ""))
+                              reason=c.MUSED if musing(g) else "", report=args))
     elif args.verdict == c.BLOCKED and by_reflecting(g):
         # rêvasser, repenser à ce qu'on lui a confié : ça ne se rate pas — elle en reste là, sans « je bloque »
         drafts.append(closing(ctx, g, c.ABANDONED, reason=c.DISSIPATED if musing(g) else c.LET_GO))

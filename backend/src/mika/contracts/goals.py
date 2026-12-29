@@ -210,13 +210,23 @@ class GoalClosed(Payload):
     sensitivity: int = 1
     #: d'où il venait (``FROM_*``) ; vide dans un journal d'avant (``reflective`` lit alors la source)
     origin: str = ""
+    #: Seulement à l'issue d'une exploration personnelle prouvée (ADR 0406).
+    direction: str = ""
+    previous_goal: int = 0
+    #: Absent dans un ancien journal. Une liste vide signifie que la reprise de cette recherche a été écartée.
+    readings: tuple[tuple[int, int], ...] | None = None
+    question: Content | None = None
+    hypothesis: Content | None = None
+    taste_change: str = ""
+    preference: Content | None = None
 
 
 GOAL_OPENED = event_type("goals.opened", OWNER, GoalOpened, public=True, content=("title", "details"),
                          subjects=("owner", "about"))
 STEP_REPORTED = event_type("goals.step_reported", OWNER, StepReported, public=True, content=("summary",),
                            subjects=("owner", "about"))
-GOAL_CLOSED = event_type("goals.closed", OWNER, GoalClosed, public=True, content=("title", "result"),
+GOAL_CLOSED = event_type("goals.closed", OWNER, GoalClosed, public=True,
+                         content=("title", "result", "question", "hypothesis", "preference"),
                          subjects=("owner", "about"))
 ALL = (GOAL_OPENED, STEP_REPORTED, GOAL_CLOSED)
 

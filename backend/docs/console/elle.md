@@ -33,7 +33,9 @@ quoi pense-t-elle, que retient-elle. Deux pages seules et trois destinations.
   ne peut pas naître, elle dit ce que permet son tempérament (« sa propriétaire seulement »). Besoins (`needs`),
   Sommeil et rythme (`rythme`).
 - Estime et récit (`soi`), Qui elle devient (`devenir`) : en sous-onglets, son estime, son récit, sa persona, son
-  tempérament par famille, ce qui la passionne, ses changements d'avis.
+  tempérament par famille, ce qui la passionne, ses changements d'avis. Dans « Qui elle devient », l'onglet
+  « Comment ses goûts évoluent » montre ses observations, ses questions, ses hypothèses et ses changements
+  de goût par centre d'intérêt. Le numéro de la dernière lecture mène à l'événement correspondant.
 
 ## Pensées et nuits (`app/handmade/tabs/thoughts.py`)
 

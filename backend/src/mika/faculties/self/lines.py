@@ -27,13 +27,20 @@ KNOWN_LINES: dict[str, Callable[[], str]] = {
 PASSIONS_SHOWN = 2
 
 
+def interest_labels(views: Sequence[InterestView], store: Any) -> dict[str, str]:
+    """Les sujets des intérêts vécus. Leur texte disparaît avec la personne qui les a inspirés."""
+    refs = {i.key: i.label_ref for i in views if not i.line and i.label_ref}
+    texts = store.content(list(refs.values())) if store is not None and refs else {}
+    return {k: texts[r] for k, r in refs.items() if texts.get(r)}
+
+
 def passion_lines(views: Sequence[InterestView], labels: Mapping[str, str]) -> list[str]:
     """Ce qui la passionne en ce moment, et ce de sa persona qui l'intéresse moins qu'avant — en mots."""
     def subject(i: InterestView) -> str:
         return subject_of(i.line) if i.line else labels.get(i.key, "")
 
-    vivid = [x for x in (subject(i) for i in views if i.level == VIVID) if x][:PASSIONS_SHOWN]
-    asleep = [x for x in (subject(i) for i in views if i.level == ASLEEP and i.origin == PERSONA) if x][
+    vivid = [x for x in (subject(i) for i in views if i.level == VIVID and i.follow) if x][:PASSIONS_SHOWN]
+    asleep = [x for x in (subject(i) for i in views if i.follow and i.level == ASLEEP and i.origin == PERSONA) if x][
         :PASSIONS_SHOWN]
     lines = [phrase("self.knows.passion", subjects=", ".join(vivid))] if vivid else []
     return lines + ([phrase("self.knows.asleep", subjects=", ".join(asleep))] if asleep else [])

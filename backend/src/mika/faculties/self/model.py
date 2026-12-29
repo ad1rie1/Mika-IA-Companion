@@ -19,15 +19,18 @@ from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import projects as projects_c
 from mika.contracts import self_ as c
+from mika.contracts import transcript as transcript_c
 from mika.faculties.self.faculty import SELF, SelfState
-from mika.faculties.self.lines import KNOWN_LINES, change_lineage, passion_lines
+from mika.faculties.self.lines import KNOWN_LINES, change_lineage, interest_labels, passion_lines
 from mika.faculties.self.params import SelfParams, params
 from mika.faculties.self.records import Mark
 from mika.kernel.clock import DAY
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
+from mika.kernel.language import quoted
 from mika.kernel.prompt import SectionBody
-from mika.vocab.episodes import CONVERSATIONAL
+from mika.vocab.episodes import CONVERSATIONAL, Kind
+from mika.vocab.interests import ASLEEP, InterestView, same_topic, subject_of
 from mika.vocab.lineage import admits
 from mika.vocab.phrasebook import phrase
 
@@ -180,15 +183,43 @@ async def _changes(s: SelfState, frame: Frame, ports: Mapping[str, Any]) -> list
     return out[:CHANGES_SHOWN]
 
 
-
-
 @SELF.enricher("passions", episodes=CONVERSATIONAL, deadline_ms=300, reads=[c.INTERESTS])
-async def _passions(s: SelfState, frame: Frame, ports: Mapping[str, Any]) -> dict[str, str]:
-    """Le sujet de ses intérêts vécus (dits par elle, dicibles à tous ; ADR 0089)."""
+async def _passions(s: SelfState, frame: Frame, ports: Mapping[str, Any]) -> list[str]:
+    """Quand elle peut préciser son goût, le sujet ne revient pas une seconde fois dans la liste générale."""
     store = ports.get("store")
-    refs = {i.key: i.label_ref for i in frame.get(c.INTERESTS) if not i.line and i.label_ref}
-    texts = store.content(list(refs.values())) if store is not None and refs else {}
-    return {k: texts[r] for k, r in refs.items() if texts.get(r)}
+    views = frame.get(c.INTERESTS)
+    labels = interest_labels(views, store)
+    if taste := _taste(views, labels, frame, store):
+        key, line = taste
+        return [*passion_lines([i for i in views if i.key != key], labels), line]
+    return passion_lines(views, labels)
+
+
+def _taste(views: Sequence[InterestView], labels: Mapping[str, str], frame: Frame, store: Any) -> tuple[str, str] | None:
+    """Un goût confirmé en réponse à qui aborde précisément le sujet. Aucun envoi spontané."""
+    ep, audience = frame.episode, frame.audience
+    if (ep is None or ep.kind != Kind.REPLY or not ep.target or not ep.attrs.get("reply_to")
+            or not audience or audience.public or audience.room or ep.attrs.get("room")
+            or not audience.private_ok or store is None):
+        return None
+    options = [i for i in views if i.follow and i.latest and i.latest.confirmed and i.level != ASLEEP
+               and (not i.about or set(i.about) == {audience.person})]
+    if not options:
+        return None
+    t = transcript_c.thread_table()
+    rows = store.query_mind(select(t.c.text).where(t.c.id == ep.attrs["reply_to"], t.c.person == ep.target,
+                                                   t.c.role == "user", t.c.room.is_(None), t.c.mode.is_(None)))
+    message = next((str(r[0] or "") for r in rows), "")
+    matched = [(subject_of(i.line or labels.get(i.key, "")), i) for i in options]
+    chosen = [(label, i) for label, i in matched if label and same_topic(label, message)]
+    if len(chosen) != 1:
+        return None
+    label, interest = chosen[0]
+    ref = interest.latest.taste_ref
+    taste = store.content([ref]).get(ref)
+    if taste:
+        return interest.key, phrase("self.knows.learned_preference", subject=quoted(label), text=quoted(taste))
+    return None
 
 
 @SELF.section("self_model", zone=Zone.VOLATILE, episodes=CONVERSATIONAL, trim_rank=55,
@@ -196,7 +227,8 @@ async def _passions(s: SelfState, frame: Frame, ports: Mapping[str, Any]) -> dic
               reads=[c.KNOWS, c.INTERESTS, identity_c.PERSON, identity_c.PRESUMED])
 def _self_model(s: SelfState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBody | None:
     lines = [KNOWN_LINES[code]() for code in frame.get(c.KNOWS) if code in KNOWN_LINES]
-    lines += passion_lines(frame.get(c.INTERESTS), enrich.get("passions") or {})
+    passions = enrich.get("passions")
+    lines += passions if passions is not None else passion_lines(frame.get(c.INTERESTS), {})
     changes: list[Change] = enrich.get("self_changes") or []
     lines += [phrase("self.knows.changed", was=ch.was_text, now=ch.text) for ch in changes]
     if not lines:

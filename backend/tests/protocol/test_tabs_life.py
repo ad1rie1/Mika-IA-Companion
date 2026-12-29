@@ -17,12 +17,15 @@ from markupsafe import Markup
 from mika.app.handmade import unit
 from mika.app.handmade.tabs import FOLDED, Got, Line, anchored, life
 from mika.contracts import body
+from mika.contracts import goals as goals_c
+from mika.contracts import rss as rss_c
 from mika.contracts import self_ as self_c
 from mika.faculties.affect import inspect as affect_view
 from mika.faculties.body import inspect as body_view
 from mika.faculties.self.params import params as self_params
 from mika.inspector import render
 from mika.inspector.ui import env
+from mika.kernel.events import Content
 from mika.kernel.inspect import Badge, Fields, Row, Table, When, pct_fr
 from mika.vocab import temperament as T
 from tests.protocol.test_console_diagnostics import stop
@@ -286,6 +289,29 @@ def test_who_she_becomes_in_subtabs(world):  # noqa: F811
     passions = _between(page, 'id="devenir-passions"', "</section>")
     interests = live.kernel.mind.frame().get(self_c.PERSONA).interests
     assert passions.count('class="vie-passion-head"') == len(interests) and "jamais nourrie" in passions
+    assert 'href="#devenir-gouts"' in nav and "aucune observation" in page
+
+
+def test_her_tastes_show_observation_question_hypothesis_and_source(world):  # noqa: F811
+    client, live, _ = world
+    bootstrap(client)
+    stop(client, live.kernel)
+    topic = live.kernel.mind.frame().get(self_c.PERSONA).interests[0]
+    read = rss_c.READ.draft(source="rss:dessin", ref="plume", depth="article",
+                            title=Content.of("Le trait"), excerpt=Content.of("Les plumes"))
+    seq = append(client, live.kernel, [read], "rss").seqs[-1]
+    step = goals_c.GOAL_CLOSED.draft(goal=42, status=goals_c.ACHIEVED, kind=goals_c.EXPLORATION,
+        title=Content.of(topic), authority=goals_c.SELF, source=f"interest:{topic}", origin=goals_c.FROM_INTEREST,
+        sensitivity=0, direction="pursue", readings=((seq, 123),), result=Content.of("Le papier absorbe vite."),
+        question=Content.of("Et le papier satiné ?"), hypothesis=Content.of("Le grain compte."),
+        taste_change="try", preference=Content.of("Je préfère le trait fin."))
+    append(client, live.kernel, [step], "goals")
+    pane = _between(drawn(client, "/admin/vie/devenir"), 'id="devenir-gouts"', "</section>")
+    words = _words(pane)
+    assert "à creuser" in words and "Le papier absorbe vite." in words
+    assert "Et le papier satiné ?" in words and "Le grain compte." in words
+    assert "première impression" in words and "Je préfère le trait fin." in words
+    assert f"#{seq}" in words and "href=" in pane
 
 
 def test_a_list_in_a_subtab_pages_back_to_it():

@@ -27,9 +27,11 @@ from sqlalchemy import select
 from mika.contracts import goals as c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
+from mika.contracts import self_ as self_c
 from mika.contracts import social as social_c
 from mika.contracts import transcript as transcript_c
-from mika.faculties.goals.faculty import GOALS, Goal, GoalsState, audible, kept_before, live, musing, status
+from mika.faculties.goals import evolution
+from mika.faculties.goals.faculty import GOALS, Goal, GoalsState, audible, live, musing, status
 from mika.faculties.goals.tools import by_reflecting, date_time, titled
 from mika.faculties.goals.work import worry_of
 from mika.kernel.clock import DAY, HOUR, MINUTE, local
@@ -40,6 +42,7 @@ from mika.kernel.prompt import SectionBody, cited
 from mika.kernel.text import clipped
 from mika.vocab.days import when_fr
 from mika.vocab.episodes import CONVERSATIONAL, Kind, goal_of, goal_target
+from mika.vocab.interests import InterestView
 from mika.vocab.knowledge import knowns, lineage_of
 from mika.vocab.lineage import Lineage, admits
 from mika.vocab.phrasebook import family, phrase
@@ -75,7 +78,7 @@ def _recent(s: GoalsState, now: int) -> list[Goal]:
     return sorted(out, key=lambda g: g.id)
 
 
-@GOALS.enricher("goals", episodes=[Kind.STEP, *CONVERSATIONAL], deadline_ms=1500)
+@GOALS.enricher("goals", episodes=[Kind.STEP, *CONVERSATIONAL], deadline_ms=1500, reads=[self_c.INTERESTS])
 async def _texts(s: GoalsState, frame: Frame, ports: Mapping[str, Any]) -> dict[str, Any] | None:
     store = ports.get("store")
     if store is None:
@@ -88,12 +91,17 @@ async def _texts(s: GoalsState, frame: Frame, ports: Mapping[str, Any]) -> dict[
     if ep is not None and ep.kind in CONVERSATIONAL:
         ids |= {g.id for g in _recent(s, frame.now)[-SHOWN * 2:]}
     refs = [r for gid in sorted(ids) if gid in s.goals for r in _refs(s.goals[gid])]
-    # une curiosité qu'elle a déjà explorée : ce qu'elle en avait retenu la dernière fois
     g = s.goals.get(subject) if subject is not None and ep is not None and ep.kind == Kind.STEP else None
-    before = kept_before(s, g) if g is not None else None
-    if before is not None:
-        refs.append(before[1])
-    return {"texts": store.content(refs) if refs else {}}
+    view = evolution.interest(g, frame) if g is not None else None
+    if view and view.previous:
+        refs.append(view.previous[1])
+        if last := view.latest:
+            if last.taste_ref:
+                refs.append(last.taste_ref)
+            if last.open_question(frame.now):
+                refs.extend(r for r in (last.question_ref, last.hypothesis_ref) if r)
+    texts = store.content(refs) if refs else {}
+    return {"texts": texts, "evolution": _continuation(view, frame, texts) if view else []}
 
 
 def _who(frame: Frame, key: str | None) -> str:
@@ -147,20 +155,27 @@ def when_words(at: int, now: int, frame: Frame) -> str:
     return phrase("expression.when.days_ago", days=days)
 
 
-def _last_time(before: tuple[int, str, int] | None, frame: Frame, texts: Mapping[str, str]) -> str:
-    """Ce qu'elle avait retenu la dernière fois qu'elle a exploré la même curiosité : elle repart de là, pas d'une
-    page blanche (vide : jamais, ou oublié avec la personne qu'il concernait)."""
-    text = texts.get(before[1], "") if before is not None else ""
-    if before is None or not text:
-        return ""
-    return phrase("goals.step.last_time", when=when_words(before[0], frame.now, frame),
-                  kept=clipped(text, KEPT_SHOWN))
+def _continuation(view: InterestView, frame: Frame, texts: Mapping[str, str]) -> list[str]:
+    """Un seul bilan daté, celui de l'étape qui porte la question et l'hypothèse."""
+    last, before = view.latest, view.previous
+    lines = [phrase("goals.step.evolution", previous=last.goal if last else 0)]
+    if before and (text := texts.get(before[1])):
+        lines.append(phrase("goals.step.last_time", when=when_words(before[0], frame.now, frame),
+                            kept=clipped(text, KEPT_SHOWN)))
+    if last is None:
+        return lines
+    if last.open_question(frame.now) and texts.get(last.question_ref):
+        lines.append(phrase("goals.step.question", text=quoted(texts[last.question_ref])))
+        if texts.get(last.hypothesis_ref):
+            lines.append(phrase("goals.step.hypothesis", text=quoted(texts[last.hypothesis_ref])))
+    if taste := texts.get(last.taste_ref):
+        lines.append(phrase("goals.step.preference", text=quoted(taste)) if last.confirmed
+                     else phrase("goals.step.leaning", text=quoted(taste)))
+    return lines
 
 
-def _what(g: Goal, frame: Frame, texts: Mapping[str, str],
-          before: tuple[int, str, int] | None = None) -> list[str]:
-    """Ce à quoi elle travaille, en mots à elle : d'où ça vient et ce qu'elle peut en faire — et, pour une curiosité
-    qu'elle a déjà explorée, ce qu'elle en avait retenu."""
+def _what(g: Goal, frame: Frame, texts: Mapping[str, str]) -> list[str]:
+    """Ce à quoi elle travaille, en mots à elle, d'où ça vient et ce qu'elle peut en faire."""
     title = titled(g, texts)[0] or phrase("goals.step.no_title")
     lines = [phrase("goals.step.goal", title=title)]
     person = g.owner or (g.about[0] if g.about else None)
@@ -196,9 +211,6 @@ def _what(g: Goal, frame: Frame, texts: Mapping[str, str],
         lines.append(phrase("goals.step.promised", who=who, when=when, quoted=below))
     elif g.origin == c.FROM_INTEREST:
         lines.append(phrase("goals.step.interest"))
-    last = _last_time(before, frame, texts)
-    if last:
-        lines.append(last)
     return lines
 
 
@@ -211,10 +223,8 @@ def _step(s: GoalsState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBody
         return None
     data = enrich.get("goals") or {}
     texts: Mapping[str, str] = data.get("texts") or {}
-    before = kept_before(s, g)
-    lines = _what(g, frame, texts, before)
-    # ce qu'elle avait retenu la dernière fois a sa propre sensibilité : la section prend la plus haute
-    level = max(g.sensitivity, before[2]) if before is not None and texts.get(before[1]) else g.sensitivity
+    lines = _what(g, frame, texts)
+    lines.extend(data.get("evolution") or ())
     if g.kind != c.EXPLORATION and g.details_ref and texts.get(g.details_ref):
         lines.append(phrase("goals.step.frame", details=texts[g.details_ref]))
     instructions = [texts[r] for r in g.instructions if texts.get(r)]
@@ -237,7 +247,7 @@ def _step(s: GoalsState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBody
     if notes:
         lines.append(phrase("goals.step.notebook") + "\n" + "\n".join(f"- {n}" for n in notes[-3:]))
     lines.append(phrase("goals.step.rules"))
-    return SectionBody("\n".join(lines), level=level, provenance=(goal_target(g.id),))
+    return SectionBody("\n".join(lines), level=g.sensitivity, provenance=(goal_target(g.id),))
 
 
 #: ce qui a fait naître une exploration est la matière même de la séance : cité, coupé en premier, mais jamais
