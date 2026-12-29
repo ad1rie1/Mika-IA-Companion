@@ -77,7 +77,7 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
   rêve lui laisse (`[RÊVE: …]`) ; la couleur se pose au réveil (`self.woke_with`). Un moment déjà rêvé ne revient pas
   de sitôt (ADR 0390).
 
-## Un essai dans une relation (ADR 0413, 0414)
+## Les essais dans une relation (ADR 0413, 0414, 0415)
 
 Deux réactions explicites sur des souvenirs distincts peuvent justifier de reprendre le récit intime.
 Quand la personne avait demandé des nouvelles, ce contexte accompagne aussi le retour dans le récit.
@@ -88,6 +88,15 @@ Mika peut préciser quel indice changerait son choix. Si une réaction concerne 
 avait cette piste sous les yeux, elle en retrouve la trace à la prochaine réflexion autorisée. Elle peut
 confronter l'un des deux retours récents à un retour plus ancien déjà cité par cet essai, tant que les deux
 sources d'origine restent accessibles. Avoir envisagé un geste ne prouve pas qu'elle l'a accompli.
+
+La date du retour situe le geste. Son inscription et les retours encore en attente indiquent ce qui reste
+à examiner, même après une reprise tardive. Le récit privilégie les réactions liées aux essais, puis la
+diversité des souvenirs. Plusieurs pistes peuvent rester ouvertes, chacune avec ses restrictions d'origine.
+Un changement de sujet les laisse en sommeil. Si Mika en relit une et ses deux preuves, elle peut la
+réviser ou y renoncer explicitement. Les retraits et l'oubli atteignent aussi les pistes en sommeil.
+Mika peut indiquer si cet essai change son envie de parler dans les mêmes circonstances. La mémoire lit
+cette nuance lors de l'arbitrage. Si l'essai porte sur la formulation ou dépend du contexte, elle peut
+laisser cette nuance neutre.
 
 ## Où le code influence encore son jugement (ADR 0408, 0409, 0410)
 

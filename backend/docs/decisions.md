@@ -2,10 +2,9 @@
 
 Archives dans `backendv2/docs/adr/`.
 
-« Révise » et « Révisée par » relient les versions. La dernière fait foi.
+Les révisions se citent mutuellement. La dernière fait foi.
 
-**Ajouter.** Numéro suivant, `# NNNN — Titre`, cinq puces maximum, une phrase *Pourquoi*, renvois réciproques.
-Classer ici par thème.
+Par thème, numéro suivant, `# NNNN — Titre`, cinq puces au plus et une phrase *Pourquoi*.
 
 **Numéros non attribués :** 0167.
 
@@ -170,6 +169,7 @@ Classer ici par thème.
 - 0412 — Retrouver la bonne occasion
 - 0413 — Éprouver sa manière de prendre des nouvelles
 - 0414 — Confronter un essai à la situation
+- 0415 — Garder le fil des essais personnels
 
 ## Buts, projets, Forge et atelier
 

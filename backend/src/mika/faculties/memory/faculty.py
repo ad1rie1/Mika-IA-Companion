@@ -693,7 +693,8 @@ def _resolved(s: MemoryState, e, cx) -> MemoryState:
 
 @MEMORY.fact(c.FEEDBACK_TO)
 def _feedback_to(s: MemoryState, cx, person: str) -> tuple[c.ReactionRef, ...]:
-    return tuple(c.ReactionRef(f.item, f.at, f.ref, f.requested, f.trial_shown) for f in s.feedback if f.person == person)
+    return tuple(c.ReactionRef(f.item, f.at, f.ref, f.requested, f.trial_shown, f.reaction, f.entry)
+                 for f in s.feedback if f.person == person)
 
 
 @MEMORY.fact(c.CHECKPOINT)

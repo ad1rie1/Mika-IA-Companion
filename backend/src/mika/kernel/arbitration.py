@@ -76,6 +76,8 @@ class RowView:
     strongest: float = 0.0
     #: quelqu'un attend ce que la ligne produira (ADR 0306) : ce n'est pas une envie à elle
     awaited: bool = False
+    #: Le même sujet que recevra l'épisode si cette ligne est retenue.
+    subject: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,7 +187,11 @@ def pool(
         evidence = sum(p[2] for p in ps)
         strongest = max((c.evidence for c in cands), default=0.0)
         awaited = any(c.awaited for c in cands)
-        view = RowView(kind, target, evidence, tuple(sorted({p[1] for p in ps})), strongest, awaited)
+        # Un épisode porte sur un seul sujet. Le modulateur et l'appel doivent voir le même.
+        subjects = [c for c in cands if c.args.get("subject")]
+        chosen = max(subjects, key=lambda c: (c.evidence, str(c.args["subject"]))) if subjects else None
+        view = RowView(kind, target, evidence, tuple(sorted({p[1] for p in ps})), strongest, awaited,
+                       str(chosen.args["subject"]) if chosen else None)
         shift = 0.0
         by_owner: dict[str, float] = {}
         vetoes: list[tuple[str, str]] = []
@@ -203,10 +209,6 @@ def pool(
         hazard = 0.0 if vetoes else rate * sigmoid(score)
         resources: frozenset[str] = frozenset().union(*(c.resources for c in cands)) if cands else frozenset()
         guards = tuple(g for c in cands for g in c.guards)
-        # un épisode porte sur un seul sujet : quand plusieurs candidats en ont un (deux buts, un projet,
-        # sur la même adresse), seuls les arguments du plus fort passent ; les autres reviendront
-        subjects = [c for c in cands if c.args.get("subject")]
-        chosen = max(subjects, key=lambda c: (c.evidence, str(c.args["subject"]))) if subjects else None
         args: dict[str, Any] = {}
         for c in cands:
             if c is chosen or not c.args.get("subject"):

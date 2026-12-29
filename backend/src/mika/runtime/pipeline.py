@@ -74,7 +74,7 @@ from mika.kernel.episode import EpisodeMode, EpisodePolicy, EpisodeScope, Outcom
 from mika.kernel.events import Content, Origin, VoiceProvenance
 from mika.kernel.facts import FactView
 from mika.kernel.frame import CLOSED, Audience, EpisodeRef, Frame
-from mika.kernel.guards import Guard, Superseded, combine, floor
+from mika.kernel.guards import Guard, Superseded, check, combine, floor
 from mika.kernel.prompt import Budget, ChatPrompt, Composer, ComposeTrace, SectionBody
 from mika.kernel.slots import PREEMPTED
 from mika.kernel.state import FrozenDict, Root
@@ -461,6 +461,15 @@ class EpisodeRunner:
                     # sans rôle, pas de modèle : l'épisode composé (sa trace le dit) se règle là
                     await self._settle(ep, Outcome.DONE)
                     return
+                if policy.provenance_guard:
+                    extra = policy.provenance_guard(frame, composed.trace.provenance)
+                    if extra:
+                        # Un retrait a déjà pu survenir pendant l'enrichissement. La même garde protège ensuite
+                        # l'appel en vol, ses éventuels préludes et l'écriture atomique de l'énoncé.
+                        if failure := check(extra, holder=eid, basis_view=frame.view, head_view=mind.frame().view):
+                            raise failure
+                        guard = combine(guard, extra)
+                        mind.track(eid, guard, start.root, eid, on_supersede)
 
                 def author_draft(flow: str, text: str, about: str) -> Awaitable[str]:
                     return self.second.author_draft(ep.seen, ep.deadline, eid, llm_req, flow, text, about)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from mika.contracts.self_ import TrialRef
 from mika.vocab.interests import Exploration
 from mika.vocab.lineage import Lineage
 
@@ -55,9 +56,21 @@ class Inner:
     interests: tuple[tuple[str, str], ...] = ()
     reflection_ref: str = ""
     reflection_sources: tuple[int, ...] = ()
-    trial_ref: str = ""
-    trial_id: int = 0
-    observations: tuple[tuple[int, int], ...] = ()
+    trials: tuple[TrialRef, ...] = ()
+    feedback_through: int | None = None
+    pending_feedback: tuple[int, ...] = ()
+
+    @property
+    def trial_ref(self) -> str:
+        return self.trials[0].ref if self.trials else ""
+
+    @property
+    def trial_id(self) -> int:
+        return self.trials[0].id if self.trials else 0
+
+    @property
+    def observations(self) -> tuple[tuple[int, int], ...]:
+        return self.trials[0].observations if self.trials else ()
 
 
 @dataclass(frozen=True, slots=True)

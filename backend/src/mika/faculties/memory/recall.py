@@ -132,6 +132,7 @@ from mika.faculties.memory.salience import (
 from mika.faculties.memory.speakers import mention_scope, scope_of
 from mika.faculties.memory.tables import ITEM_COLUMNS, handle_key, item_columns
 from mika.faculties.memory.veiled import Candidate, Veiled, asks_news, choose
+from mika.kernel.arbitration import Modulation, RowView
 from mika.kernel.clock import DAY, HOUR, MINUTE
 from mika.kernel.frame import Audience, Frame
 from mika.kernel.language import english, quoted
@@ -141,7 +142,6 @@ from mika.vocab import affect as A
 from mika.vocab.days import when_fr, window_of
 from mika.vocab.episodes import CONVERSATIONAL, Kind
 from mika.vocab.interests import CURIOSITY, asked_subject
-from mika.vocab.lineage import admits, known_to, subjects
 from mika.vocab.people import is_identifiable, named_label, phone_label
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
@@ -876,6 +876,48 @@ def _by_motive(notes: tuple[Feedback, ...], reasons: Sequence[str], subject: str
     return tuple(f for f in matched if focused.isdisjoint(f.scopes))
 
 
+def _proofs(trial: self_c.TrialRef, notes: tuple[Feedback, ...]) -> tuple[Feedback, ...]:
+    """Les notes sont de la plus récente à la plus ancienne. Une seule preuve par souvenir."""
+    ids = {i for i, _ in trial.observations}
+    latest = {f.item: f for f in reversed(notes) if f.item in ids}
+    if len(ids) != 2 or len(trial.observations) != 2 or latest.keys() != ids or not all(
+            trial.matches(f.item, f.at, f.reaction) for f in latest.values()):
+        return ()
+    return tuple(latest.values())
+
+
+@MEMORY.modulate(kinds=[Kind.INITIATIVE], reads=[identity_c.PERSON, identity_c.SPEAKS_AS_OWNER,
+                 identity_c.IDENTITY, identity_c.DISCLOSURE, identity_c.PRESUMED, self_c.TRIAL_FOR])
+def _inclination(s: MemoryState, frame: Frame, row: RowView) -> Modulation:
+    """L'élan qu'elle a exprimé elle-même, uniquement pour une envie déjà présente, de même motif et même sujet."""
+    if (not s.feedback or row.awaited or row.evidence <= 0 or not is_identifiable(row.target)
+            or (agency_c.NOT_SPEAKING_UP | agency_c.INFORMS).intersection(row.reasons)):
+        return Modulation()
+    person = frame.get(identity_c.PERSON(row.target))
+    trials = frame.get(self_c.TRIAL_FOR(person)) if person else ()
+    if not trials or not frame.get(identity_c.SPEAKS_AS_OWNER(row.target)):
+        return Modulation()
+    channel = frame.get(identity_c.IDENTITY(row.target)).channel
+    rights = frame.get(identity_c.DISCLOSURE((row.target, channel, False)))
+    if not rights.own_file or rights.level < Sensitivity.PERSONAL:
+        return Modulation()
+    if key := c.moment_of(row.subject):
+        ev = next((v for v in s.events.values() if v.key == key), None)
+        if not ev or ev.guidance_source or not c.can_raise(ev, person):
+            return Modulation()
+    notes = tuple(f for f in reversed(s.feedback) if f.person == person)
+    resolve, presumed = identity_c.resolvers(frame.get)
+    audience = Audience(persons=(person,), person=person, channel=channel, public=False, private_ok=True,
+                        level=rights.level, witness_level=rights.witness_level, untied_level=rights.untied_level)
+    for trial in trials:
+        proofs = _proofs(trial, notes)
+        if not proofs or not trial.allowed(person, audience, resolve, presumed):
+            continue
+        if any(not f.requested for f in _by_motive(proofs, row.reasons, row.subject)):
+            return Modulation(shift=trial.shift)
+    return Modulation()
+
+
 def _matching(s: MemoryState, frame: Frame, notes: tuple[Feedback, ...] | None = None) -> tuple[Feedback, ...]:
     """Fil et motif identiques. Une réponse ordinaire reste guidée par la conversation."""
     if notes is None:
@@ -960,39 +1002,40 @@ def _trial(s: MemoryState, frame: Frame, store: Any, out: Recall) -> None:
     if not notes or frame.audience.level < Sensitivity.PERSONAL or not any(r.reactions for r in out.memories):
         return
     person = notes[0].person
-    trial = frame.get(self_c.TRIAL_FOR(person))
-    if not trial:
-        return
-    ref, observations, lineage, trial_id = trial
     resolve, presumed = identity_c.resolvers(frame.get)
     if person not in {resolve(owner) for owner in frame.get(identity_c.OWNERS)}:
         return
-    if not (known_to(lineage, subjects(lineage), person, resolve=resolve)
-            and admits(lineage, person, frame.audience, resolve=resolve, presumed=presumed).ok):
-        return
-    ids = {i for i, _ in observations}
-    # Un souvenir peut recevoir plusieurs retours. Comparer le dernier de chacun des deux, même si
-    # les deux plus récents du fil portaient sur le même souvenir.
-    latest = {f.item: f for f in reversed(notes) if f.item in ids}
-    if len(ids) != 2 or len(observations) != 2 or {(i, f.at) for i, f in latest.items()} != set(observations):
-        return
-    sources = latest.values()
+    for trial in frame.get(self_c.TRIAL_FOR(person)):
+        if not trial.allowed(person, frame.audience, resolve, presumed):
+            continue
+        if _show_trial(trial, notes, person, frame, store, out):
+            break
+
+
+def _show_trial(trial: self_c.TrialRef, notes: tuple[Feedback, ...], person: str, frame: Frame,
+                store: Any, out: Recall) -> bool:
+    sources = _proofs(trial, notes)
+    if not sources:
+        return False
+    ids = {f.item for f in sources}
     evidence = {f.reaction for f in sources}
     pos = next((i for i, r in enumerate(out.memories)
                 if any(f.item == r.item.id and f.reaction in r.reactions for f in sources)), None)
     if pos is None:
-        return
+        return False
     memo: dict[str, str] = {}
     items = items_by_id(store, sorted(ids))
     if items.keys() != ids or not all(_allowed(it, verdict_of(frame, it, person, frame.audience, memo, store), person)
                                      for it in items.values()):
-        return
-    texts = store.content([ref, *(f.ref for f in sources)])
-    if texts.get(ref) and all(texts.get(f.ref) for f in sources):
+        return False
+    texts = store.content([trial.ref, *(f.ref for f in sources)])
+    if texts.get(trial.ref) and all(texts.get(f.ref) for f in sources):
         r = out.memories[pos]
         reactions = r.reactions if r.initiative else tuple(sorted(set(r.reactions) | evidence))
-        out.memories[pos] = replace(r, trial=quoted(neutral(texts[ref])), reactions=reactions,
-                                    trial_id=trial_id, trial_reactions=tuple(sorted(evidence)))
+        out.memories[pos] = replace(r, trial=quoted(neutral(texts[trial.ref])), reactions=reactions,
+                                    trial_id=trial.id, trial_reactions=tuple(sorted(evidence)))
+        return True
+    return False
 
 
 def told_here(frame: Frame, store: Any, recall: Recall) -> dict[int, int]:

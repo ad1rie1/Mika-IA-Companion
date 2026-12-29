@@ -34,6 +34,7 @@ l'écrit en dur (``name_of``).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -44,9 +45,11 @@ from mika.kernel.codec import digest
 from mika.kernel.events import Content, Payload, VoiceProvenance, event_type
 from mika.kernel.facts import FactFamily, FactKey
 from mika.kernel.forms import Knob
+from mika.kernel.frame import Audience
 from mika.kernel.language import either
 from mika.vocab import reading
-from mika.vocab.lineage import Lineage, subjects
+from mika.vocab.lineage import Lineage, admits, known_to, subjects
+from mika.vocab.privacy import Sensitivity
 from mika.vocab.temperament import Temperament
 
 OWNER = "self"
@@ -256,6 +259,11 @@ class InnerNarrated(Payload):
     #: Une hypothèse sur sa façon de réagir, à éprouver devant la même personne (ADR 0413).
     trial: Content | None = None
     observations: tuple[tuple[int, int], ...] = ()  # souvenir, date du retour
+    trial_reactions: tuple[int, ...] = ()  # messages exacts, dans l'ordre des observations
+    trial_shift: float = Field(default=0.0, ge=-1, le=1, allow_inf_nan=False)
+    keep_trials: tuple[int, ...] | None = None  # essais antérieurs gardés avec leurs droits (None avant 0415)
+    feedback_through: int | None = None  # dernière inscription visible à la préparation du récit
+    pending_feedback: tuple[int, ...] = ()  # inscriptions encore à examiner
     knows: tuple[str, ...] = ()
     interests: tuple[tuple[str, str], ...] = ()
 
@@ -432,6 +440,37 @@ CHARACTER = FactKey("self.character", type=str)
 #: sa description et ce qui est vrai d'elle — toutes deux avec son caractère, sa langue, sa nature et la règle de sa
 #: vie) : ce que lit un appel qui écrit pour elle ou sur elle hors d'une conversation (ADR 0152)
 PORTRAYED = FactFamily("self.portrayed", arg=str, type=str)
+
+
+@dataclass(frozen=True, slots=True)
+class TrialRef:
+    """Un essai reste lié au récit qui l'a produit, y compris quand il sort du récit en cours."""
+
+    id: int
+    ref: str
+    observations: tuple[tuple[int, int], ...]
+    reactions: tuple[int, ...]
+    lineage: Lineage
+    about: tuple[str, ...]
+    shift: float = 0.0
+
+    def allowed(self, person: str, audience: Audience, resolve: Callable[[str], str],
+                presumed: Callable[[str], str]) -> bool:
+        """Même exigence sur la filiation d'origine à l'arbitrage, au rappel et à l'envoi."""
+        return (audience.private_ok and not audience.public and not audience.room and audience.person == person
+                and audience.level >= Sensitivity.PERSONAL
+                and len(self.observations) == len({i for i, _ in self.observations}) == 2
+                and all(i in self.lineage.sources for i, _ in self.observations)
+                and known_to(self.lineage, subjects(self.lineage), person, resolve=resolve)
+                and admits(self.lineage, person, audience, resolve=resolve, presumed=presumed).ok)
+
+    def matches(self, item: int, at: int, reaction: int) -> bool:
+        if not self.reactions:
+            return (item, at) in self.observations
+        return any(pair == (item, at) and seq == reaction
+                   for pair, seq in zip(self.observations, self.reactions, strict=False))
+
+
 TRIAL_FOR = FactFamily("self.trial_for", arg=str, type=tuple)
 #: L'estime de soi, dans [0,05 ; 0,95] : lente, revenant vers 0,5 (demi-vie de trois jours).
 ESTEEM = FactKey("self.esteem", type=float, time_varying=True)

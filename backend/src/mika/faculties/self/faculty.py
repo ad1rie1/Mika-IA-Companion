@@ -119,7 +119,8 @@ class SelfState:
 #: v25 : le démenti masque le récit et une lecture de retrait garde son identité (ADR 0411).
 #: v26 : essai personnel confronté à des retours distincts (ADR 0413).
 #: v27 : origine de l'essai conservée si le récit est réécrit (ADR 0414).
-SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=27,
+#: v28 : sources de l'essai indépendantes du dernier récit, retours examinés et en attente (ADR 0415).
+SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=28,
                retired_params=("achieved_knock",))
 SELF.declare(c.PERSONA_REVISED, c.NARRATED, c.INNER_NARRATED, c.RECONSIDERED, c.JOURNALED, c.DREAMT, c.WOKE_WITH,
              c.TOUCHED, c.INTEREST_BORN, c.REFLECTED, c.CHARACTER_WRITTEN)

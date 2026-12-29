@@ -240,6 +240,8 @@ self:
     fields:
       recul: "Optional private question about your own reactions, or null"
       trial: "Optional experiment based on two distinct reactions. Cite both numbers in souvenirs, otherwise leave essai null."
+      drop_trial: "True only if the new feedback makes you abandon the experiment you just reread. If unsure, leave false so you can revisit it."
+      inclination: "If the same occasion arises, how inclined are you to start the conversation? From −1 (reluctant) to +1 (eager). Keep 0 if unsure, if it depends on circumstances or if only your wording would change."
       tendency: "What I think I notice about the way I act with this person, in one short sentence."
       cue: "A question for myself about a concrete sign I could notice before choosing. Leave empty if unsupported."
       attempt: "What I would like to try and what could change my mind, in one short sentence."
@@ -1559,6 +1561,11 @@ memory:
       Each person in the conversation is marked with a token: “Alice [P1]”. Two people can have the same first name;
       the token, though, is unique.
 
+
+      In a private exchange, distinguish what someone tells you about themselves from what they tell you about
+      the effect of something {name} did. Both can matter. A belief about their preferences leaves out what happened
+      on this particular occasion. If the link is explicit, also keep the experience in a memory with its “retour”,
+      even if they had asked for it. Draw no conclusions from politeness, silence or a confidence.
 
       What you can retain:
 

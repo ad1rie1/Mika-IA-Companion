@@ -841,6 +841,8 @@ class ReactionRef:
     ref: str
     requested: bool = False
     trial_shown: int = 0
+    reaction: int = 0  # l'expérience, dans l'ordre de la conversation
+    entry: int = 0  # son inscription, parfois après une reprise
 
 
 @dataclass(frozen=True, slots=True)

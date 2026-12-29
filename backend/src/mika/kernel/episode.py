@@ -105,6 +105,8 @@ class EpisodePolicy:
     brief: Brief | None = None
     phases: frozenset[Phase] = ALL_PHASES
     review: Review | None = None
+    #: Garde supplémentaire des seuls fragments qui ont tenu dans le prompt.
+    provenance_guard: Callable[[Frame, tuple[str, ...]], Guard | None] | None = None
 
 
 @dataclass(frozen=True, slots=True)

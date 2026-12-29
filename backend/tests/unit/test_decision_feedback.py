@@ -108,7 +108,8 @@ async def test_a_promised_question_can_teach_a_later_follow_up_after_the_calenda
     state = faculty._feedback(state, db.put(reaction, 6, frame.now - 6 * DAY), None)
     note, = state.feedback
     assert note.requested and note.moment == 2
-    assert faculty._feedback_to(state, None, PERSON) == (c.ReactionRef(6, note.at, "note", requested=True),)
+    assert faculty._feedback_to(state, None, PERSON) == (c.ReactionRef(6, note.at, "note", requested=True,
+                                                                      reaction=5, entry=6),)
     assert note.scopes == faculty.initiative_scopes([others_c.FOLLOW_UP], "moment:2")
     current = c.EVENT_NOTED.draft(text=Content.of(title), when=frame.now, about=speakers, told_by=speakers)
     state = faculty._noted(state, db.put(current, 7, frame.now), NS(params=None))

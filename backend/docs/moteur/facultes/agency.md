@@ -12,6 +12,11 @@ se raviser. Elle module les candidats que juge l'arbitre.
 
 ## Les règles à ne pas casser
 
+- **Une expérience peut nuancer une envie déjà présente** (ADR 0415). Avant le tirage, la mémoire peut
+  apporter l'élan ou la réserve que Mika a exprimé dans un essai encore fondé. Seuls un motif et un sujet
+  identiques à ceux d'un geste spontané comptent ici. Une simple ressemblance reste du ressort du rappel.
+  La nuance est facultative, sans cumul, sans création d'initiative et sans pouvoir lever un veto.
+
 - **Un sujet par initiative.** `FOCUS` départage les sujets avant le cumul. À l'énoncé, l'attention, les besoins,
   l'affect, le lien et l'apprentissage des délais lisent `INTENT` pour la même corrélation.
 - **Un engagement daté reste dû** si le contexte a perdu sa référence ou si le texte final ne reprend aucun

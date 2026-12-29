@@ -51,7 +51,7 @@ from mika.kernel.prompt import neutral, visible
 from mika.ports.llm import LLMRequest, LLMResponse, Message, ToolDecl
 from mika.vocab import affect as A
 from mika.vocab.circadian import day_fr
-from mika.vocab.knowledge import Known, lineage_of
+from mika.vocab.knowledge import Known, knowns, lineage_of
 from mika.vocab.lineage import Lineage, Restriction, confided, merged, subjects
 from mika.vocab.people import mentions
 from mika.vocab.phrasebook import phrase
@@ -64,6 +64,7 @@ TOOL_NAME = "record_story"
 NOTES_SHOWN, OPINIONS_SHOWN, REVISIONS = 12, 3, 2
 #: la longueur gardée du récit, et d'une note revue
 STORY_CHARS, NOTE_CHARS = 2000, 400
+TRIALS_KEPT = 4
 
 
 # ── L'état ────────────────────────────────────────────────────────────────
@@ -72,28 +73,30 @@ STORY_CHARS, NOTE_CHARS = 2000, 400
 @SELF.reducer(c.INNER_NARRATED)
 def _narrated(s: SelfState, e, cx) -> SelfState:
     d = e.data
-    # Une réécriture indépendante sans retour nouveau conserve la même référence, sans recopier la note.
-    trial_ref = d.trial.ref if d.trial else ""
-    trial_id = e.seq if trial_ref else 0
-    if (not d.trial and d.observations and d.observations == s.inner.observations and d.lineage == s.inner.lineage
-            and d.keeper == s.inner.keeper and not s.inner.stale and not s.inner.masked):
-        trial_ref = s.inner.trial_ref
-        trial_id = s.inner.trial_id
+    trials = ()
+    if d.keeper == s.inner.keeper:
+        if d.keep_trials is not None:
+            # Aucune référence arbitraire : l'essai doit encore exister dans le même cercle.
+            trials = tuple(t for t in s.inner.trials if t.id in d.keep_trials)
+        elif (not d.trial and d.observations and d.observations == s.inner.observations
+              and d.lineage == s.inner.lineage and not s.inner.stale and not s.inner.masked):
+            trials = s.inner.trials  # rejeu des récits 0413–0414
+    if d.trial and d.trial.ref:
+        new = c.TrialRef(e.seq, d.trial.ref, d.observations, d.trial_reactions, d.lineage, d.about, d.trial_shift)
+        trials = (new, *trials)[:TRIALS_KEPT]
     return replace(s, inner=Inner(
         text_ref=d.text.ref or "", at=e.at, keeper=d.keeper, about=d.about, lineage=d.lineage, sources=d.sources,
         souvenirs=s.souvenirs, self_beliefs=s.self_beliefs, changes=s.changes, revised=s.revised, lived=s.lived,
         knows=d.knows, interests=d.interests, reflection_ref=d.reflection.ref if d.reflection else "",
-        reflection_sources=d.reflection_sources, trial_ref=trial_ref or "", observations=d.observations,
-        trial_id=trial_id))
+        reflection_sources=d.reflection_sources, trials=trials, feedback_through=d.feedback_through,
+        pending_feedback=d.pending_feedback))
 
 
 @SELF.fact(c.TRIAL_FOR)
-def _trial_for(s: SelfState, cx, person: str) -> tuple:
+def _trial_for(s: SelfState, cx, person: str) -> tuple[c.TrialRef, ...]:
     """Les références seules. Le rappel contrôle les droits et la pertinence avant toute lecture."""
     i = s.inner
-    if not i.trial_ref or i.stale or i.masked or i.keeper != person or not i.lineage:
-        return ()
-    return i.trial_ref, i.observations, i.lineage, i.trial_id
+    return i.trials if i.keeper == person else ()
 
 
 @SELF.reducer(*memory_c.WITHDRAWING)
@@ -103,6 +106,10 @@ def _sources_withdrawn(s: SelfState, e, cx) -> SelfState:
     un remplacement le fait réécrire. Une note sur elle qui change, non : c'est lui qui l'a souvent changée, et il se
     réécrit déjà quand elle change d'avis."""
     gone = memory_c.withdrawals(e.type.name, e.data, e.seq)
+    if gone and s.inner.trials:
+        removed = {w.item for w in gone}
+        trials = tuple(t for t in s.inner.trials if removed.isdisjoint(t.lineage.sources))
+        s = replace(s, inner=replace(s.inner, trials=trials))
     if not gone or s.inner.lineage is None:
         return s
     private = {w.item for w in gone if w.reason in memory_c.PRIVATE_REASONS} & {*s.inner.lineage.sources}
@@ -120,6 +127,9 @@ def _sources_withdrawn(s: SelfState, e, cx) -> SelfState:
 @SELF.reducer(SUBJECT_FORGOTTEN)
 def _forgot_someone(s: SelfState, e, cx) -> SelfState:
     """Oublier quelqu'un qui y est : il se tait, et se réécrit sans lui."""
+    trials = tuple(t for t in s.inner.trials if e.data.subject not in t.about and e.data.subject != s.inner.keeper)
+    if trials != s.inner.trials:
+        s = replace(s, inner=replace(s.inner, trials=trials))
     if e.data.subject not in s.inner.about:
         return s
     return replace(s, inner=replace(s.inner, stale=True, masked=True,
@@ -135,6 +145,11 @@ class Observation:
     at: int
     text: str
     trial_shown: int = 0
+    reaction: int = 0
+    unseen: bool | None = None
+
+    def fresh(self, since: int) -> bool:
+        return self.at > since if self.unseen is None else self.unseen
 
 
 @dataclass
@@ -143,6 +158,8 @@ class Matter:
 
     told: list[Known] = field(default_factory=list)
     feedback: list[Observation] = field(default_factory=list)
+    feedback_through: int = 0
+    pending_feedback: tuple[int, ...] = ()
     felt: list[str] = field(default_factory=list)
     notes: list[Known] = field(default_factory=list)
     opinions: list[Known] = field(default_factory=list)
@@ -198,26 +215,74 @@ def gather(frame: Frame, store: Any, s: SelfState, p: SelfParams, keeper: str) -
     defining = [k for k in notes(store, memory_c.DEFINES) if mine(k)][:NOTES_SHOWN]
     opinions = [k for k in notes(store, memory_c.FROM_READING) if mine(k)][:OPINIONS_SHOWN]
     passions, knows = what_she_knows(frame, store)
-    return Matter(told=told, feedback=_observations(told, keeper, frame, store),
+    feedback = frame.get(memory_c.FEEDBACK_TO(keeper))
+    inner = s.inner if s.inner.keeper == keeper else Inner()
+    # Une reprise tardive peut éclairer un souvenir déjà relu, sorti depuis de la fenêtre ordinaire.
+    familiar = {*inner.sources, *(i for t in inner.trials for i, _ in t.observations)}
+    pending = {f.item for f in feedback if _unseen(f, inner) and
+               (f.item in familiar or f.entry in inner.pending_feedback)}
+    recovered = _recover(pending, told, keeper, store)
+    notes_seen, remaining = _observations([*told, *recovered], keeper, feedback, store, inner)
+    told.extend(k for k in recovered if any(o.item == k.id for o in notes_seen))
+    return Matter(told=told, feedback=notes_seen, pending_feedback=remaining,
+                  feedback_through=max((f.entry for f in feedback), default=0),
                   felt=felt_lines((k for k in rows if not mine(k)), frame), notes=defining,
                   opinions=opinions, changes=[(was, now) for was, now, _ in changed], lived=brief, knows=knows,
                   passions=passions, through=through,
                   lineage=merged(*(k.lineage for k in (*told, *defining, *opinions)), *(x[2] for x in changed)))
 
 
-def _observations(told: Sequence[Known], keeper: str, frame: Frame, store: Any, *,
-                  only: tuple[tuple[int, int], ...] = ()) -> list[Observation]:
-    """Le récit intime ne découvre ni souvenir ni personne à travers une interprétation."""
-    allowed = {k.id for k in told if k.about == k.heard_by == k.told_by == (keeper,) and not k.secret
-               and k.sensitivity < Sensitivity.CONFIDENCE and k.status == memory_c.ACTIVE_STATUS
-               and k.lineage == lineage_of(k.id, k.about, k.sensitivity, told_by=k.told_by, heard_by=k.heard_by)}
-    if not allowed:
+def _unseen(f: memory_c.ReactionRef, inner: Inner) -> bool:
+    if not f.entry or inner.feedback_through is None:
+        return f.at > inner.at
+    return f.entry > inner.feedback_through or f.entry in inner.pending_feedback
+
+
+def _personal(k: Known, keeper: str) -> bool:
+    return (k.kind == memory_c.EPISODE_MEMORY and k.origin != memory_c.LIED and k.status == memory_c.ACTIVE_STATUS
+            and k.about == k.heard_by == k.told_by == (keeper,) and not k.secret
+            and k.sensitivity < Sensitivity.CONFIDENCE
+            and k.lineage == lineage_of(k.id, k.about, k.sensitivity, told_by=k.told_by, heard_by=k.heard_by))
+
+
+def _recover(ids: set[int], told: Sequence[Known], keeper: str, store: Any) -> list[Known]:
+    """Seulement les sources déjà connues, relues avec leurs droits actuels."""
+    missing = ids - {k.id for k in told}
+    if not missing:
         return []
-    notes = [f for f in frame.get(memory_c.FEEDBACK_TO(keeper))
-             if f.item in allowed and (not only or (f.item, f.at) in only)][-2:]
+    v = memory_c.KNOWLEDGE
+    rows = store.query_mind(memory_c.select_known().where(v.c.id.in_(sorted(missing))).order_by(v.c.id))
+    return [k for k in knowns(rows, memory_c.KNOWN_COLUMNS) if _personal(k, keeper)]
+
+
+def _observation(f: memory_c.ReactionRef, text: str, inner: Inner) -> Observation:
+    return Observation(f.item, f.at, phrase("memory.recall.requested", text=text) if f.requested else text,
+                       f.trial_shown, f.reaction, _unseen(f, inner) if f.entry else None)
+
+
+def _observations(told: Sequence[Known], keeper: str, feedback: Sequence[memory_c.ReactionRef], store: Any,
+                  inner: Inner) -> tuple[list[Observation], tuple[int, ...]]:
+    """D'abord le retour d'une intervention qui a vu un essai, puis deux souvenirs distincts au total."""
+    allowed = {k.id for k in told if _personal(k, keeper)}
+    notes = [f for f in feedback if f.item in allowed]
     texts = store.content([f.ref for f in notes]) if notes else {}
-    return [Observation(f.item, f.at, phrase("memory.recall.requested", text=text) if f.requested else text, f.trial_shown)
-            for f in notes if (text := texts.get(f.ref))]
+    notes = [f for f in notes if texts.get(f.ref)]
+    trials = {t.id for t in inner.trials}
+    # Un seul essai est relu à la fois. Un retour destiné à un autre attend sa propre comparaison.
+    fresh = [f for f in reversed(notes) if _unseen(f, inner)]
+    focus = next((f.trial_shown for f in fresh if f.trial_shown in trials), None)
+    ranked = [f for f in fresh if f.trial_shown == focus]
+    ranked.extend(f for f in fresh if f.trial_shown not in trials)
+    ranked.extend(f for f in reversed(notes) if not _unseen(f, inner))
+    chosen = {}
+    for f in ranked:
+        chosen.setdefault(f.item, f)
+        if len(chosen) == 2:
+            break
+    # Deux impressions contraires sur un seul souvenir se relisent aussi, sans constituer deux expériences.
+    selected = list(chosen.values()) if len(chosen) == 2 else ranked[:2]
+    pending = tuple(f.entry for f in notes if f.entry and _unseen(f, inner) and f not in selected)
+    return [_observation(f, texts[f.ref], inner) for f in notes if f in selected], pending
 
 
 def inner_changes(s: SelfState, frame: Frame, p: SelfParams) -> float:
@@ -229,16 +294,16 @@ def inner_changes(s: SelfState, frame: Frame, p: SelfParams) -> float:
     # Un souvenir neuf compte déjà. Seule une réaction ultérieure sur une source du récit peut s'y ajouter.
     if (keeper := keeper_of(frame)) and (not o.keeper or o.keeper == keeper):
         feedback = frame.get(memory_c.FEEDBACK_TO(keeper))
-        changes += sum(1 for f in feedback if f.item in o.sources and f.at > o.at)
+        changes += sum(1 for f in feedback if f.item in o.sources and _unseen(f, o))
         # Deux expériences à confronter peuvent compter avant même d'avoir accumulé un lot de souvenirs.
-        if len({f.item for f in feedback}) >= 2 and any(f.at > o.at for f in feedback):
+        if len({f.item for f in feedback}) >= 2 and any(_unseen(f, o) for f in feedback):
             changes = max(changes, 1.0)
     return changes
 
 
 def _fresh(m: Matter, since: int) -> set[int]:
     """Les mêmes preuves pour le texte montré et pour la question qui en revient."""
-    return {k.id for k in m.told if k.born_at > since} | {f.item for f in m.feedback if f.at > since}
+    return {k.id for k in m.told if k.born_at > since} | {f.item for f in m.feedback if f.fresh(since)}
 
 
 def prompt_of(m: Matter, frame: Frame, previous: str | None, reflection: str | None = None,
@@ -253,7 +318,7 @@ def prompt_of(m: Matter, frame: Frame, previous: str | None, reflection: str | N
     for f in m.feedback:
         lines.append(phrase("self.inner.feedback", id=f.item, age=memory_c.age_words(f.at, frame.now),
                             text=quoted(neutral(f.text))))
-        if trial and trial_id and f.at > since and f.trial_shown == trial_id:
+        if trial and trial_id and f.fresh(since) and f.trial_shown == trial_id:
             lines.append(phrase("self.inner.after_trial", id=f.item))
     if since:
         recent = _fresh(m, since)
@@ -313,12 +378,22 @@ class Trial(BaseModel):
     tendance: str = Field(min_length=1, max_length=280, description=phrase("self.inner.fields.tendency"))
     repere: str = Field(default="", max_length=220, description=phrase("self.inner.fields.cue"))
     tentative: str = Field(min_length=1, max_length=280, description=phrase("self.inner.fields.attempt"))
+    elan: float = Field(default=0.0, ge=-1, le=1, description=phrase("self.inner.fields.inclination"))
     souvenirs: list[Annotated[int, Field(strict=True, gt=0)]] = Field(min_length=2, max_length=2)
+
+    @field_validator("elan", mode="before")
+    @classmethod
+    def _inclination(cls, value: Any) -> float:
+        # Une nuance facultative illisible ne fait perdre ni l'essai ni son récit.
+        if isinstance(value, bool) or not isinstance(value, int | float) or not -1 <= value <= 1:
+            return 0.0
+        return float(value)
 
 
 class Story(BaseModel):
     recit: str = Field(description=phrase("self.inner.fields.recit"))
     recul: Reflection | None = Field(default=None, description=phrase("self.inner.fields.recul"))
+    abandonner_essai: bool = Field(default=False, description=phrase("self.inner.fields.drop_trial"))
     essai: Trial | None = Field(default=None, description=phrase("self.inner.fields.trial"))
     revisions: list[XRevision] = Field(default_factory=list, description=phrase("self.inner.fields.revisions"))
 
@@ -346,7 +421,8 @@ def parse(response: LLMResponse) -> Story:
         trial = Trial.model_validate(raw["essai"]) if raw.get("essai") is not None else None
     except ValidationError:
         trial = None
-    return Story(recit=str(raw.get("recit") or ""), revisions=revisions, recul=reflection, essai=trial)
+    return Story(recit=str(raw.get("recit") or ""), revisions=revisions, recul=reflection, essai=trial,
+                 abandonner_essai=raw.get("abandonner_essai") is True and raw.get("essai") is None)
 
 
 def strangers(frame: Frame, m: Matter, keeper: str) -> list[str]:
@@ -403,18 +479,19 @@ def _reflection(note: Reflection | None, m: Matter, inner: Inner, frame: Frame,
 def _trial(note: Trial | None, m: Matter, inner: Inner, frame: Frame,
            keeper: str) -> tuple[Content | None, tuple[tuple[int, int], ...]]:
     """Deux souvenirs distincts éclairés par des retours montrés. Une question seule ne fait pas une preuve."""
-    if not any(f.at > inner.at for f in m.feedback):
-        keep = (inner.trial_ref and inner.keeper == keeper and inner.lineage == m.lineage
-                and not inner.masked and not inner.stale
-                and set(inner.observations) <= {(f.item, f.at) for f in m.feedback})
-        return None, inner.observations if keep else ()
     if not note:
         return None, ()
     ids = set(note.souvenirs)
     if len(ids) != 2 or not ids <= {k.id for k in m.told}:
         return None, ()
     observations = tuple((f.item, f.at) for f in m.feedback if f.item in ids)
-    if len(observations) != 2 or {i for i, _ in observations} != ids or not any(at > inner.at for _, at in observations):
+    if len(observations) != 2 or {i for i, _ in observations} != ids or not any(
+            f.fresh(inner.at) for f in m.feedback if f.item in ids):
+        return None, ()
+    # Une reprise tardive est bien une découverte. Si une réaction ultérieure éclaire déjà le même souvenir,
+    # cette découverte peut nourrir le récit sans remplacer l'essai par une version déjà dépassée.
+    latest = {f.item: f.reaction for f in frame.get(memory_c.FEEDBACK_TO(keeper))}
+    if any(f.item in ids and f.reaction and f.reaction != latest.get(f.item) for f in m.feedback):
         return None, ()
     names = [*known_names(frame), frame.get(identity_c.IDENTITY(keeper)).name]
     fields = (note.tendance, note.repere, note.tentative) if note.repere else (note.tendance, note.tentative)
@@ -435,6 +512,61 @@ def _reread(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame) -> t
     texts = store.content(refs)
     previous = texts.get(inner.text_ref)
     return previous, texts.get(inner.reflection_ref) if previous and len(refs) > 1 else None
+
+
+def _revisit(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame) -> tuple[c.TrialRef | None, str | None]:
+    """Un seul essai à la fois, ses deux preuves d'origine et au plus deux retours à leur confronter."""
+    fresh = [f for f in m.feedback if f.fresh(inner.at)]
+    if not fresh or not inner.trials or inner.keeper != keeper:
+        return None, None
+    feedback = frame.get(memory_c.FEEDBACK_TO(keeper))
+
+    def relevance(t: c.TrialRef) -> tuple[bool, bool]:
+        return (any(f.trial_shown == t.id for f in fresh),
+                any(f.item == i for f in fresh for i, _ in t.observations))
+
+    for trial in sorted(inner.trials, key=relevance, reverse=True):
+        if not shared_with(trial.lineage, keeper, frame):
+            continue
+        ids = {i for i, _ in trial.observations}
+        notes = [f for f in feedback if trial.matches(f.item, f.at, f.reaction)]
+        if len(ids) != 2 or len(notes) != 2 or {f.item for f in notes} != ids:
+            continue
+        recovered = _recover(ids, m.told, keeper, store)
+        if not ids <= {k.id for k in (*m.told, *recovered) if _personal(k, keeper)}:
+            continue
+        texts = store.content([trial.ref, *(f.ref for f in notes)])
+        if not texts.get(trial.ref) or not all(texts.get(f.ref) for f in notes):
+            continue
+        # Le nouveau récit qui relit un essai hérite aussi de ses restrictions et de ses sujets d'oubli.
+        m.told.extend(recovered)
+        m.lineage = merged(m.lineage, trial.lineage)
+        m.through = tuple(dict.fromkeys((*m.through, *trial.about)))
+        latest = {f.item: _observation(f, texts[f.ref], inner) for f in notes}
+        latest.update((f.item, f) for f in m.feedback)
+        m.feedback = sorted(latest.values(), key=lambda f: (f.at, f.reaction))
+        return trial, texts[trial.ref]
+    return None, None
+
+
+def _retained(inner: Inner, keeper: str, frame: Frame, prior: c.TrialRef | None, drop: bool,
+              observations: tuple[tuple[int, int], ...], feedback: Sequence[Observation]) -> tuple[int, ...]:
+    """Une absence de proposition ne vaut pas abandon. Une révision remplace seulement ce qu'elle réexamine."""
+    if inner.keeper != keeper or not inner.trials:
+        return ()
+    notes = frame.get(memory_c.FEEDBACK_TO(keeper))
+    cited = {i for i, _ in observations}
+    kept = []
+    for trial in inner.trials:
+        ids = {i for i, _ in trial.observations}
+        if not ids <= {f.item for f in notes if trial.matches(f.item, f.at, f.reaction)}:
+            continue
+        if ids == cited:
+            continue
+        if prior == trial and (drop or ids & cited or any(f.item in cited and f.trial_shown == trial.id for f in feedback)):
+            continue
+        kept.append(trial.id)
+    return tuple(kept)
 
 
 # ── Quand elle l'écrit ────────────────────────────────────────────────────
@@ -468,20 +600,9 @@ class Confide:
             self.retry_at = frame.now + p.narrative_every_us  # rien que le récit de tous ne dise déjà
             return
         previous, question = _reread(state.inner, keeper, m, store, frame)
-        trial_ref = state.inner.trial_ref
-        prior = None
-        sources = state.inner.observations
-        if previous and trial_ref and sources:
-            valid = _observations(m.told, keeper, frame, store, only=sources)
-            if tuple((f.item, f.at) for f in valid) == sources:
-                # L'un des deux retours récents peut éclairer le choix en le confrontant à un plus ancien.
-                # Un même souvenir ne désigne qu'une réaction à la fois, la plus récente déjà montrée.
-                latest = {f.item: f for f in (*valid, *m.feedback)}
-                m.feedback = sorted(latest.values(), key=lambda f: f.at)
-                if any(f.at > state.inner.at for f in m.feedback):
-                    prior = store.content([trial_ref]).get(trial_ref)
+        reviewed, prior = _revisit(state.inner, keeper, m, store, frame)
         persona = persona_for(frame, "full")
-        prompt = prompt_of(m, frame, previous, question, state.inner.at, prior, state.inner.trial_id)
+        prompt = prompt_of(m, frame, previous, question, state.inner.at, prior, reviewed.id if reviewed else 0)
         request = LLMRequest(role="narrative", call_id=f"{ctx.run_id}#0", persona=persona,
                              system_stable=f"{persona.text}\n\n{phrase('self.inner.system')}",
                              messages=(Message("user", prompt),),
@@ -499,10 +620,14 @@ class Confide:
                                 model=response.model)
         reflection, sources = _reflection(story.recul, m, state.inner, frame, keeper)
         trial, observations = _trial(story.essai, m, state.inner, frame, keeper)
+        kept = _retained(state.inner, keeper, frame, reviewed, story.abandonner_essai, observations, m.feedback)
+        reactions = tuple(f.reaction for f in m.feedback if (f.item, f.at) in observations)
         await record_story(ctx,
             c.INNER_NARRATED.draft(
                 reflection=reflection, reflection_sources=sources,
-                trial=trial, observations=observations,
+                trial=trial, observations=observations, trial_reactions=reactions if all(reactions) else (),
+                trial_shift=story.essai.elan if trial and story.essai else 0.0,
+                keep_trials=kept, feedback_through=m.feedback_through, pending_feedback=m.pending_feedback,
                 text=Content.of(text, level=int(Sensitivity.PERSONAL)), voice=voice, keeper=keeper,
                 souvenirs=state.souvenirs, about=(*m.through, keeper) if reflection else m.through,
                 lineage=m.lineage, sources=tuple(k.id for k in m.told),

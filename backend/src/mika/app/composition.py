@@ -15,6 +15,7 @@ from mika.app.paths import PERSONA
 from mika.contracts import agency as agency_c
 from mika.contracts import body as body_c
 from mika.contracts import identity as identity_c
+from mika.contracts import memory as memory_c
 from mika.contracts import presence as presence_c
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as self_c
@@ -42,6 +43,7 @@ from mika.faculties.social import SOCIAL
 from mika.faculties.transcript import TRANSCRIPT, asked_effort
 from mika.kernel.episode import EpisodeMode, EpisodePolicy, EpisodeScope
 from mika.kernel.events import Origin
+from mika.kernel.facts import FactView
 from mika.kernel.faculty import Faculty
 from mika.kernel.frame import Audience, Frame
 from mika.kernel.guards import Guard
@@ -88,6 +90,36 @@ def _reply_guard(frame: Frame, target: str | None, audience: Audience | None) ->
     if not target or audience is None:
         return None
     return Guard("divulgation", reads=(identity_c.DISCLOSURE((target, audience.channel, audience.public)),))
+
+
+def _feedback_guard(frame: Frame, provenance: tuple[str, ...]) -> Guard | None:
+    """Un retour retiré, un essai révisé ou une de ses preuves dépassée invalide ce qui en a été composé."""
+    reactions = {i for p in provenance if (i := memory_c.cited_item(p, memory_c.FEEDBACK_PROVENANCE))}
+    trials = {i for p in provenance if (i := memory_c.cited_item(p, memory_c.TRIAL_PROVENANCE))}
+    if not reactions and not trials:
+        return None
+    person = frame.audience.person
+    target, audience = frame.episode.target, frame.audience
+    trial = next((t for t in frame.get(self_c.TRIAL_FOR(person)) if t.id in trials), None) if trials else None
+    disclosure = identity_c.DISCLOSURE((target, audience.channel, audience.public))
+
+    def valid(view: FactView) -> bool:
+        notes = view.get(memory_c.FEEDBACK_TO(person))
+        if view.get(identity_c.PERSON(target)) != person or not reactions <= {f.reaction for f in notes}:
+            return False
+        if not trials:
+            return True
+        if not trial or trials != {trial.id} or trial not in view.get(self_c.TRIAL_FOR(person)):
+            return False
+        resolve, presumed = identity_c.resolvers(view.get)
+        if (person not in {resolve(owner) for owner in view.get(identity_c.OWNERS)}
+                or not trial.allowed(person, audience, resolve, presumed)):
+            return False
+        latest = {f.item: f for f in notes}
+        return all((f := latest.get(item)) and f.reaction in reactions and trial.matches(item, f.at, f.reaction)
+                   for item, _ in trial.observations)
+
+    return Guard("retours relus", reads=(disclosure,), predicate=valid)
 
 
 def _reply_wait(frame: Frame, seq: int) -> int | None:
@@ -223,7 +255,7 @@ READING = (
 def policies() -> dict[str, EpisodePolicy]:
     return {
         Kind.REPLY: EpisodePolicy(kind=Kind.REPLY, role=Role.REPLY, priority=0, lane="conversation",
-                                  guard=_reply_guard, max_tokens=1024, deadline_s=180.0,
+                                  guard=_reply_guard, provenance_guard=_feedback_guard, max_tokens=1024, deadline_s=180.0,
                                   tool_bundles=frozenset({"memory", "identity", "goals", "projects", "email", "rss",
                                                           "camera", "forge", "forge_apps", "self", "attention",
                                                           "social", "shares", "attachments", "imaging", "teams",
@@ -232,6 +264,7 @@ def policies() -> dict[str, EpisodePolicy]:
                                   core_bundles=REPLY_IN_HAND),
         Kind.INITIATIVE: EpisodePolicy(kind=Kind.INITIATIVE, role=Role.INITIATIVE, priority=1, lane="conversation",
                                        brief=initiative_brief, guard=initiative_guard, review=review_initiative,
+                                       provenance_guard=_feedback_guard,
                                        max_tokens=600, deadline_s=180.0,
                                        tool_bundles=frozenset({"memory", "identity", "rss", "forge_apps", "self",
                                                                "attention", "social", "shares", "attachments",

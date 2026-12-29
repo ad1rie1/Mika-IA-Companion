@@ -15,6 +15,8 @@ from types import SimpleNamespace as NS
 
 import pytest
 
+from mika.app.composition import arbitration
+from mika.contracts import agency as agency_c
 from mika.contracts import memory as mc
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as c
@@ -51,9 +53,12 @@ from mika.faculties.self.inner import (
 from mika.faculties.self.narrative import _said_of_herself, story_ref
 from mika.faculties.self.narrative import gather as gather_for_all
 from mika.faculties.self.records import Inner
+from mika.kernel.arbitration import Candidate, Modulation, pool
 from mika.kernel.clock import DAY, HOUR, MINUTE, US
+from mika.kernel.episode import Outcome
 from mika.kernel.events import Content, Origin, VoiceProvenance
 from mika.kernel.frame import Audience
+from mika.kernel.state import FrozenDict
 from mika.ports.llm import LLMResponse, ToolCall
 from mika.runtime.pipeline import EpisodeRequest
 from mika.sim.clock import run_virtual
@@ -455,20 +460,27 @@ def test_a_recent_reaction_can_change_her_mind_once_even_when_the_memory_is_old(
     assert not _reflection(note, m, later, frame, INES)[1]
 
 
-def test_her_experiment_is_erasable_and_survives_replay_without_plaintext_in_the_log(tmp_path):
+@pytest.mark.parametrize("kind", [Kind.INITIATIVE, Kind.REPLY])
+@pytest.mark.parametrize("retract", [False, True])
+def test_her_experiment_is_erasable_and_survives_replay_without_plaintext_in_the_log(tmp_path, retract, kind):
     who = "user_1"
     ids = []
     tendency = "Je m'empresse de trouver une solution."
     attempt = "Je pourrais laisser plus de place à l'hésitation."
     cue = "Est-ce qu'on m'a demandé de l'aide ?"
     choices = []
+    writing = asyncio.Event()
+    release = asyncio.Event()
 
-    def respond(req):
+    async def respond(req):
         if req.role == "narrative" and req.tools:
-            trial = dict(tendance=tendency, tentative=attempt, repere=cue, souvenirs=ids)
+            trial = dict(tendance=tendency, tentative=attempt, repere=cue, souvenirs=ids, elan=-0.65)
             return LLMResponse("", tool_calls=(ToolCall("1", "record_story", dict(recit="Mon récit.", essai=trial)),))
-        if req.role == "initiative":
+        if req.role in ("initiative", "reply"):
             choices.append("\n".join(m.content for m in req.messages))
+            if cue in choices[-1]:
+                writing.set()
+                await release.wait()
             return LLMResponse("Je pense à toi.")
         return LLMResponse("Une journée.")
 
@@ -492,15 +504,53 @@ def test_her_experiment_is_erasable_and_survives_replay_without_plaintext_in_the
             await asyncio.sleep(10 * MINUTE / US)
             before = mind.frame().state("self").inner
             assert before.trial_ref and before.trial_id
+            assert before.trials[0].shift == -0.65
+            mod = next(m for m in mind.registry.modulators if m.fn is recall._inclination)
+            frame = mind.frame()
+            memory = frame.state("memory")
+
+            def weight(reason="need_social", target=who, subject=None, state=memory, veto=False):
+                def modulate(view):
+                    assert view.subject == subject
+                    result = [(mod.owner, mod.fn(state, frame, view))]
+                    if veto:
+                        result.append(("location", Modulation(veto="en route")))
+                    return result
+
+                args = FrozenDict({"subject": subject}) if subject else FrozenDict()
+                row, = pool([("needs", Candidate(Kind.INITIATIVE, target, reason, 4, args=args))],
+                            arbitration(), modulate)
+                return row
+
+            assert weight().shift == -0.65
+            assert weight().hazard < weight(state=replace(memory, feedback=memory.feedback[:1])).hazard
+            assert weight(subject="moment:123").shift == weight(target="user_2").shift == 0
+            assert weight(next(iter(agency_c.OWED))).shift == weight("need_expression").shift == 0
+            assert weight(veto=True).hazard == 0
             assert attempt in mind.store.content([before.trial_ref])[before.trial_ref]
             assert all(tendency not in e.data and attempt not in e.data and cue not in e.data for e in mind.store.read())
-            await kernel.lanes.submit(EpisodeRequest(kind=Kind.INITIATIVE, target=who, reason="need_social"))
+            pending = kernel.lanes.submit(EpisodeRequest(kind=kind, target=who, reason="need_social"))
+            await asyncio.wait_for(writing.wait(), 30)
             assert choices[-1].count(cue) == choices[-1].count(attempt) == 1
-            assert choices[-1].index("AVANT DE PRENDRE LA PAROLE") < choices[-1].index(cue)
-            sent = mind.decode(mind.store.latest([rt.UTTERANCE.name], 1)[0])
-            assert mc.provenance_of(before.trial_id, mc.TRIAL_PROVENANCE) in sent.data.provenance
+            if kind == Kind.INITIATIVE:
+                assert choices[-1].index("AVANT DE PRENDRE LA PAROLE") < choices[-1].index(cue)
+            else:
+                assert "AVANT DE PRENDRE LA PAROLE" not in choices[-1]
+            await mind.append([mc.RETRACTED.draft(item=ids[0] if retract else 99999)], emitter="memory",
+                              correlation="correction", origin=Origin.GENESIS)
+            release.set()
+            report = await pending
+            if retract:
+                assert report.outcome == Outcome.SUPERSEDED and report.utterance_seq is None
+                assert not mind.frame().get(c.TRIAL_FOR(who))
+                assert weight(state=mind.frame().state("memory")).shift == 0
+            else:
+                assert report.outcome == Outcome.DONE
+                sent = mind.decode(mind.store.latest([rt.UTTERANCE.name], 1)[0])
+                assert mc.provenance_of(before.trial_id, mc.TRIAL_PROVENANCE) in sent.data.provenance
+            saved = mind.frame().state("self").inner
             await mind.rebuild(["self", "memory"])
-            assert mind.frame().state("self").inner == before
+            assert mind.frame().state("self").inner == saved
             await kernel.forget(who)
             assert not mind.store.content([before.trial_ref]).get(before.trial_ref)
             assert not mind.frame().get(c.TRIAL_FOR(who))
@@ -558,7 +608,11 @@ async def test_two_reactions_allow_a_private_experiment_only_alongside_a_relevan
     preserved = _narrated(state, NS(data=second, at=NOW + HOUR, seq=21), None).inner
     assert preserved.trial_ref == "essai" and preserved.trial_id == 20
     stripped = second.model_copy(update={"lineage": Lineage()})
-    assert not _narrated(state, NS(data=stripped, at=NOW + HOUR), None).inner.trial_ref
+    carried = _narrated(state, NS(data=stripped, at=NOW + HOUR), None).inner
+    assert carried.trials == state.inner.trials and carried.trials[0].lineage == first.lineage
+    # Une réécriture ancienne dépourvue de filiation ne pouvait pas garder la référence.
+    legacy = stripped.model_copy(update={"keep_trials": None, "observations": first.observations})
+    assert not _narrated(state, NS(data=legacy, at=NOW + HOUR), None).inner.trial_ref
     memory = MemoryState(feedback=tuple(Feedback(i, i, INES, i - 1, ref, at, ()) for i, at, ref in observations))
     item = items_by_id(db, [18])[18]
 
@@ -608,8 +662,8 @@ async def test_only_a_reaction_to_a_message_that_saw_the_experiment_can_evaluate
 
     frame = Revisit()
     m = gather(frame, db, SelfState(), P, INES)
-    inner = Inner("r", NOW - 2 * HOUR, INES, (INES,), m.lineage, (13, 18), trial_ref="p", trial_id=20,
-                  observations=((13, NOW - DAY), (18, NOW - 3 * HOUR)))
+    trial_ref = c.TrialRef(20, "p", ((13, NOW - DAY), (18, NOW - 3 * HOUR)), (), m.lineage, (INES,))
+    inner = Inner("r", NOW - 2 * HOUR, INES, (INES,), m.lineage, (13, 18), trials=(trial_ref,))
 
     async def reread():
         voice, (next_story,) = await write(told("Je l'ai revue."), frame=frame, db=db, state=SelfState(inner=inner))
@@ -667,3 +721,156 @@ def test_an_experiment_compares_only_the_selected_occurrence_and_fits_or_falls_a
     frame.audience = private(INES)
     result.memories = [replace(line, initiative=False)]
     assert recall_sections._own_choice(None, frame, enrich) is None
+
+
+class Experience(Close):
+    def __init__(self):
+        super().__init__()
+        self.feedback = []
+
+    def get(self, key):
+        if key == mc.FEEDBACK_TO(INES):
+            return tuple(self.feedback)
+        return super().get(key)
+
+    def add(self, db, item, entry, age, text, trial=0, reaction=None):
+        db.texts[f"f{entry}"] = text
+        self.feedback.append(mc.ReactionRef(item, self.now - age, f"f{entry}", trial_shown=trial,
+                                            reaction=reaction or entry - 1, entry=entry))
+        self.feedback.sort(key=lambda f: f.reaction)
+
+
+def experiment(ids):
+    return dict(tendance="J'ai proposé mon aide trop vite.", tentative="Je pourrais écouter davantage.", souvenirs=ids)
+
+
+async def tell(frame, db, state, seq, **kw):
+    response = LLMResponse("", tool_calls=(ToolCall("1", "record_story", dict(recit="Mon récit.", **kw)),))
+    voice, (result,) = await write(response, frame=frame, db=db, state=state)
+    data = result.data
+    refs = {}
+    for key in ("text", "trial"):
+        if content := getattr(data, key):
+            ref = f"{seq}.{key}"
+            db.texts[ref] = content.text
+            refs[key] = Content(ref=ref)
+    e = NS(data=data.model_copy(update=refs), at=frame.now, seq=seq)
+    return _narrated(state, e, None), voice.requests[0].messages[0].content
+
+
+async def test_two_reactions_on_one_memory_do_not_hide_another_or_overwrite_a_later_reaction():
+    frame, db = Experience(), her_life()
+    remember(db, 13, "J'ai donné un conseil.", INES)
+    remember(db, 18, "J'ai parlé d'un autre projet.", INES)
+    frame.add(db, 13, 14, DAY, "Trop tôt.")
+    frame.add(db, 18, 19, HOUR, "Pas assez précis.")
+    frame.add(db, 18, 21, HOUR, "Cela a aidé.")
+    state, prompt = await tell(frame, db, SelfState(), 22, essai=experiment([13, 18]))
+    assert "Trop tôt." in prompt and "Cela a aidé." in prompt and "Pas assez précis." not in prompt
+    first, = state.inner.trials
+    assert first.reactions == (13, 20) and not first.matches(18, frame.now - HOUR, 18)
+    assert state.inner.pending_feedback == (19,)
+    assert inner_changes(state, frame, P) >= 1
+    frame.now += DAY
+    next_state, prompt = await tell(frame, db, state, 23, essai=experiment([13, 18]))
+    assert "Pas assez précis." in prompt and not next_state.inner.pending_feedback
+    assert next_state.inner.trials == (first,)
+    assert inner_changes(next_state, frame, P) == 0
+    db.conn.close()
+
+
+async def test_an_entry_written_after_the_story_counts_once_even_if_the_message_is_older():
+    frame, db = Experience(), her_life()
+    remember(db, 13, "J'ai proposé un calendrier.", INES)
+    frame.add(db, 13, 15, DAY, "Elle a accepté.")
+    state, _ = await tell(frame, db, SelfState(), 16)
+    frame.now += DAY
+    frame.add(db, 13, 19, DAY + HOUR, "Le rythme lui a pesé.", reaction=12)
+    assert inner_changes(state, frame, P) == 1
+    state, prompt = await tell(frame, db, state, 20, recul={"piste": DOUBT, "souvenirs": [13]})
+    assert "Le rythme lui a pesé." in prompt and state.inner.reflection_sources == (13,)
+    assert inner_changes(state, frame, P) == 0
+    db.conn.close()
+
+
+async def test_her_experiment_survives_three_months_of_story_changes_until_examined_or_revoked():
+    frame, db = Experience(), her_life()
+    remember(db, 13, "Une proposition trop rapide.", INES)
+    remember(db, 18, "Une offre bienvenue.", INES)
+    frame.add(db, 13, 14, DAY, "Elle a décliné.")
+    frame.add(db, 18, 19, HOUR, "Elle a accepté.")
+    state, _ = await tell(frame, db, SelfState(), 20, essai=experiment([13, 18]))
+    original, = state.inner.trials
+    for day in range(1, 90):
+        frame.now += DAY
+        remember(db, 100 + day, f"Une sortie le jour {day}.", INES, at=frame.now)
+        state, prompt = await tell(frame, db, state, 200 + day)
+        assert state.inner.trials == (original,) and db.texts[original.ref] not in prompt
+    assert 13 not in state.inner.sources and 18 not in state.inner.sources
+    assert not _sources_withdrawn(state, event(mc.RETRACTED.draft(item=13), 290), None).inner.trials
+    assert not _forgot_someone(state, NS(data=NS(subject=INES)), None).inner.trials
+    frame.now += DAY
+    for i in (301, 304, 307):
+        remember(db, i, f"Un échange à propos de {i}.", INES, at=frame.now - HOUR)
+        frame.add(db, i, i + 1, (310 - i) * MINUTE, f"Retour {i}.", trial=20 if i == 301 else 0)
+    revised, prompt = await tell(frame, db, state, 310, essai=experiment([13, 301]))
+    assert db.texts[original.ref] in prompt and "Le nouveau retour est celui du souvenir #301" in prompt
+    assert "Retour 307." in prompt and revised.inner.pending_feedback == (305,)
+    replacement, = revised.inner.trials
+    assert replacement.id == 310 and replacement.reactions == (13, 301)
+    assert set(original.lineage.sources) <= set(replacement.lineage.sources)
+    for proposal in (None, {}, experiment([13, 18])):
+        kept, _ = await tell(frame, db, state, 311, essai=proposal)
+        assert kept.inner.trials == (original,)
+    dropped, _ = await tell(frame, db, state, 312, abandonner_essai=True)
+    assert not dropped.inner.trials
+    db.texts.pop("f14")
+    unavailable, prompt = await tell(frame, db, state, 313, abandonner_essai=True)
+    assert db.texts[original.ref] not in prompt and unavailable.inner.trials == (original,)
+    db.conn.close()
+
+
+async def test_two_independent_experiments_coexist_and_only_the_relevant_one_returns():
+    frame, db = Experience(), her_life()
+    for i in (13, 16):
+        remember(db, i, f"Un conseil {i}.", INES)
+        frame.add(db, i, i + 1, HOUR, f"Accueil {i}.")
+    state, _ = await tell(frame, db, SelfState(), 20, essai=experiment([13, 16]) | {"elan": 0.4})
+    frame.now += DAY
+    for i in (23, 26):
+        remember(db, i, f"Un dessin {i}.", INES, at=frame.now - HOUR)
+        frame.add(db, i, i + 1, HOUR, f"Impression {i}.")
+    state, _ = await tell(frame, db, state, 30, essai=experiment([23, 26]) | {"elan": "oui"})
+    assert [(t.id, t.shift) for t in state.inner.trials] == [(30, 0), (20, 0.4)]
+    memory = MemoryState(feedback=tuple(Feedback(f.entry, f.item, INES, f.reaction, f.ref, f.at, ())
+                                        for f in frame.feedback))
+
+    class Hearing(Close):
+        def get(self, key):
+            if key == c.TRIAL_FOR(INES):
+                return _trial_for(state, None, INES)
+            return super().get(key)
+
+    listener = Hearing(audience=replace(private(INES), person=INES))
+    listener.episode.target = INES
+    for item, expected in ((13, 20), (26, 30)):
+        moment = items_by_id(db, [item])[item]
+        out = recall.Recall(memories=[recall.Recalled(moment, Verdict(True), "une occasion", reactions=(item,))])
+        recall._trial(memory, listener, db, out)
+        assert out.memories[0].trial_id == expected
+    # Une source du second essai disparaît. Le premier garde sa filiation et reste utilisable.
+    withdrawn = _sources_withdrawn(state, event(mc.RETRACTED.draft(item=26), 31), None)
+    assert [t.id for t in _trial_for(withdrawn, None, INES)] == [20]
+    assert not _trial_for(withdrawn, None, ALICE)
+    frame.now += DAY
+    for item, origin in ((33, 30), (36, 20)):
+        remember(db, item, f"Une suite {item}.", INES, at=frame.now - HOUR)
+        frame.add(db, item, item + 1, HOUR, f"Un retour {item}.", trial=origin)
+    current, first = await tell(frame, db, state, 40)
+    assert "Le nouveau retour est celui du souvenir #36" in first and "Un retour 33." not in first
+    assert current.inner.pending_feedback == (34,)
+    frame.now += DAY
+    final, second = await tell(frame, db, current, 41)
+    assert "Le nouveau retour est celui du souvenir #33" in second and not final.inner.pending_feedback
+    assert inner_changes(final, frame, P) == 0
+    db.conn.close()

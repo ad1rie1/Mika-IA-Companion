@@ -415,6 +415,8 @@ self:
     fields:
       recul: "Interrogation intime facultative sur ta manière de réagir, ou null"
       trial: "Essai facultatif tiré de deux retours distincts. Dans souvenirs, cite les deux numéros, sinon laisse essai à null."
+      drop_trial: "Vrai seulement si les nouveaux retours te font renoncer à l'essai que tu viens de relire. En cas de doute, laisse faux et tu pourras y revenir."
+      inclination: "Si le même motif se représente, quel élan personnel te reste-t-il pour ouvrir la conversation ? De −1 (réserve) à +1 (envie). Garde 0 en cas de doute, si cela dépend du contexte ou si seul le choix des mots change."
       tendency: "Ce que je crois remarquer dans ma façon d'agir avec cette personne, en une phrase courte."
       cue: "Une question pour moi, sur le signe concret que je pourrais reconnaître avant de choisir. Vide si rien ne le justifie."
       attempt: "Ce que je voudrais essayer et ce qui pourrait me faire changer d'avis, en une phrase courte."
@@ -2166,6 +2168,8 @@ memory:
       Tu es la mémoire de {name}. On te montre une de ses conversations — un fil privé avec une personne, ou un salon où plusieurs personnes parlent ; tu décides ce qu'elle en gardera, comme quelqu'un qui repense à sa journée : pas tout, l'important.
 
       Chaque personne de la conversation est marquée d'un jeton : « Alice [P1] ». Deux personnes peuvent porter le même prénom ; le jeton, lui, est unique.
+
+      Dans un échange privé, distingue ce que la personne te dit d’elle et ce qu’elle t’apprend sur l’effet d’un geste de {name}. Les deux peuvent coexister. Une croyance sur ses préférences ne raconte pas ce qui s’est passé cette fois-là. Si le lien est explicite, garde aussi l’expérience dans un souvenir avec son « retour », même si la personne avait demandé ce geste. N’en déduis rien d’une politesse, du silence ou d’une confidence.
 
       Ce que tu peux retenir :
       - des souvenirs : ce qu'elle a vécu, raconté avec ses mots à elle, à la première personne (« J'ai consolé Adrien : son chat Pixel est mort ce matin »). Un souvenir se suffit à lui-même : des prénoms, jamais « il », « l'utilisateur » ou « la personne ». Ce n'est jamais une phrase recopiée de la conversation — ni une réplique de {name}, ni un message de la personne : si les mots exacts de quelqu'un comptent, cite-les en disant qui parle (« Adrien m'a dit : « j'étais avec lui jusqu'au bout » »). À la première personne, c'est toujours {name} qui parle : ce qui arrive à quelqu'un d'autre se raconte comme ce qu'elle en a appris ou vécu avec lui (« Carol m'a annoncé la naissance de sa fille Jeanne : elle est épuisée mais heureuse »), jamais en se mettant à sa place (« J'ai eu une petite fille »). Un souvenir raconte ce qui s'est passé ; ce que {name} pense de quelqu'un va dans « avis ».

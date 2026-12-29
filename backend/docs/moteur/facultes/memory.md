@@ -39,9 +39,16 @@ peut entendre.
 - Le fragment privé qui présente l'essai cite son récit d'origine. Une réaction à la parole qui a vu ce
   fragment en garde le numéro, même si elle renforce un souvenir existant. Ce lien revient à la réflexion
   de Mika tant que les deux sources de l'essai sont encore admises (ADR 0414).
+  L'inscription et le message d'origine distinguent une reprise tardive d'une réaction nouvelle.
+  Le rappel vérifie la dernière réaction de chaque souvenir et cherche parmi les essais encore admis
+  jusqu'à en trouver un pertinent (ADR 0415).
+  L'arbitrage utilise le même contrôle des deux preuves. Il ne lit aucun texte et s'en tient au motif et au
+  sujet exacts. L'élan facultatif est une valeur numérique du journal. Les mots de l'essai restent effaçables.
 
 - Dans un fil privé, la relecture peut proposer une hypothèse sur l'effet d'une intervention. La réaction entière
   et les deux numéros sont vérifiés. La dernière intervention peut servir de contexte à la fenêtre suivante.
+  Une même remarque peut éclairer à la fois une préférence et l'effet d'un geste précis. Seul un retour
+  explicite rattaché à ce geste dans un souvenir peut nourrir un essai.
   Les échanges relayés, professionnels ou secrets restent exclus. Un renforcement peut ajouter une observation
   différente. Des réactions distinctes restent identifiables même avec un résumé commun dans une seule
   extraction. Les 64 références récentes suivent l'ordre des réactions. Leur texte reste effaçable.
