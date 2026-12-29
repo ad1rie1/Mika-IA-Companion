@@ -70,6 +70,8 @@ class Line:
     #: part pour juger ce qu'elle-même ressent de ce qui s'est dit (ADR 0107)
     felt: tuple[tuple[str, float], ...] = ()
     work: bool = False
+    scopes: tuple[int, ...] = ()
+    decision: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +85,8 @@ class Conversation:
     room: str | None = None
     relayed: str = ""
     heading: str = ""
+    #: Contexte seul, hors des messages à traiter et du point de reprise.
+    previous: Line | None = None
 
     @property
     def persons(self) -> tuple[str, ...]:
@@ -150,6 +154,10 @@ def render(conv: Conversation, *, now: datetime, beliefs: Sequence[tuple[int, st
     if passed:
         out += ["", phrase("memory.extraction.render.passed")] + [
             f"[#{i}] ({whom}) {text}" for i, whom, text in passed]
+    if prev := conv.previous:
+        moment = datetime.fromtimestamp(prev.at / 1e6, now.tzinfo)
+        out += ["", phrase("memory.extraction.render.previous"),
+                f"[#{prev.seq}] {moment:%Y-%m-%d %H:%M} {prev.speaker}{COLON}{prev.text}"]
     out += ["", phrase("memory.extraction.render.messages")]
     day: date | None = None
     for ln in conv.lines:

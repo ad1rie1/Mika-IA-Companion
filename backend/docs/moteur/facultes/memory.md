@@ -10,7 +10,7 @@ peut entendre.
 | Contrat | `contracts/memory.py` : ses événements, tous publics ; ses vues ; ses mots |
 | Porte commune | `vocab/knowledge.py`, `vocab/privacy.py` (`admissible`), `vocab/lineage.py` (`admits`) |
 | Outils | `memory_search` (avec `ressenti`), `memory_promise_done` |
-| Décisions | 0010, 0043–0055, 0074–0087, 0091, 0092, 0099, 0102, 0107, 0110, 0111, 0127, 0128, 0153, 0224, 0230, 0314, 0315, 0357, 0360, 0361, 0362, 0364, 0366, 0367, 0370, 0371, 0374, 0384, 0385, 0386, 0387, 0388, 0401, 0407, 0409 |
+| Décisions | 0010, 0043–0055, 0074–0087, 0091, 0092, 0099, 0102, 0107, 0110, 0111, 0127, 0128, 0153, 0224, 0230, 0314, 0315, 0357, 0360, 0361, 0362, 0364, 0366, 0367, 0370, 0371, 0374, 0384, 0385, 0386, 0387, 0388, 0401, 0407, 0409, 0410 |
 
 ## Les règles à ne pas casser
 
@@ -30,13 +30,16 @@ peut entendre.
   témoin qui se corrige remplacent une croyance ; une source moins sûre conteste seulement. Celle qui en précise une
   autre (`refines`) la remplace sans la démentir : ni confusion, ni doute, ni changement d'avis (ADR 0382).
 
-## La consolidation (ADR 0111, 0153, 0224, 0409)
+## La consolidation (ADR 0111, 0153, 0224, 0409, 0410)
 
-- Dans une même fenêtre privée, un souvenir peut inclure une hypothèse sur l'effet de sa réponse.
-  La réaction complète sert à vérifier la citation. Seuls ses numéros de source et la piste l'accompagnent.
-  Les échanges relayés, professionnels ou secrets en sont exclus. L'état conserve les références récentes,
-  sans le texte. Seul un souvenir déjà retenu pour la réponse à cette même personne peut ramener la piste.
-  Une rétractation ou un oubli retire aussi la référence.
+- Dans un fil privé, la relecture peut proposer une hypothèse sur l'effet d'une intervention. La réaction entière
+  et les deux numéros sont vérifiés. La dernière intervention peut servir de contexte à la fenêtre suivante.
+  Les échanges relayés, professionnels ou secrets restent exclus. Un renforcement peut ajouter une observation
+  différente. Les 64 références récentes suivent l'ordre des réactions. Leur texte reste effaçable.
+- Le rappel et la recherche volontaire rattachent jusqu'à deux observations aux souvenirs autorisés pour la
+  même personne. Une initiative privilégie les souvenirs récents du même motif et du même sujet dans son budget
+  habituel, sauf engagement dû ou annonce. La provenance du fragment cite chaque réaction montrée.
+  Une rétractation du souvenir ou un oubli retire aussi les références.
 
 - **Un souvenir dit s'il a été vécu** (`Remembered.lived`) : dit dans une conversation, pas lu ailleurs. L'attention
   s'en sert : c'est la relecture qui dit ce qui lui reste d'un échange (ADR 0384).

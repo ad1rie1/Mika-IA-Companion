@@ -24,13 +24,13 @@ from mika.faculties.memory.life import followed_lately, happens_today, moment_wh
 from mika.faculties.memory.likelihood import cautious, likely_words, nature_of
 from mika.faculties.memory.lines import knowledge_label, when_words
 from mika.faculties.memory.params import params
-from mika.faculties.memory.recall import OWNER, Moment, Recall, Recalled
+from mika.faculties.memory.recall import OWNER, Moment, Recall, Recalled, lesson_words
 from mika.faculties.memory.salience import Item
 from mika.kernel.clock import DAY
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
-from mika.kernel.language import COLON, quoted
-from mika.kernel.prompt import Fragment, SectionBody, neutral
+from mika.kernel.language import COLON
+from mika.kernel.prompt import Fragment, SectionBody
 from mika.vocab.episodes import CONVERSATIONAL, Kind
 from mika.vocab.people import clean_tokens, read_source
 from mika.vocab.phrasebook import family, phrase
@@ -88,7 +88,7 @@ def _plain_lines(recalled: list[Recalled], now: int, *, beliefs: bool,
             lines.append(f"- {c.age_words(r.item.born_at, now)}{COLON}{clean_tokens(r.label)}"
                          + (f" ({r.faded})" if r.faded else ""))
             if r.lesson:
-                lines[-1] += " " + phrase("memory.recall.lesson", text=quoted(neutral(r.lesson)))
+                lines[-1] += " " + lesson_words(r.lesson, initiative=r.initiative)
     return lines
 
 
@@ -108,15 +108,18 @@ def _body(recall: Recall, frame: Frame, *, witness: bool) -> SectionBody | None:
             parts.append(Fragment(heading, heading=True))
             # ce qui lui revient se redit même quand le fil le montre encore (ADR 0263 ne vaut que pour ce qu'elle a
             # dit d'elle et ce qui vous lie) : ce qu'elle a sous les yeux est ce que son usage renforce
-            parts.extend(Fragment(line, tuple(c.provenance_of(i) for i in (r.evidence or (r.item.id,)))) for r, line in zip(
-                bucket, _lines(bucket, frame.now, beliefs=belief, names=names, told=recall.told), strict=True))
+            lines = _lines(bucket, frame.now, beliefs=belief, names=names, told=recall.told)
+            for r, line in zip(bucket, lines, strict=True):
+                sources = tuple(c.provenance_of(i) for i in (r.evidence or (r.item.id,)))
+                effects = tuple(c.provenance_of(i, c.FEEDBACK_PROVENANCE) for i in r.reactions)
+                parts.append(Fragment(line, sources + effects))
     if hidden:
         # sonde réelle du 2026-10-02 : sans cette ligne, interrogée là-dessus, elle mentait (« il ne m'a rien dit »)
         parts.append(Fragment(phrase("memory.recall.unsaid"), heading=True))
         parts.extend(Fragment(line) for line in [*hidden, phrase("memory.recall.unsaid_advice")])
     shown = memories + beliefs  # ce qu'on lui a confié porte son étiquette (``memory.tag``), ligne par ligne
     return SectionBody("\n".join(f.text for f in parts), level=max((r.verdict.level for r in shown), default=0),
-                       provenance=tuple(c.provenance_of(i) for r in shown for i in (r.evidence or (r.item.id,))), witness=witness,
+                       provenance=tuple(source for part in parts for source in part.provenance), witness=witness,
                        tied=any(r.verdict.tied for r in shown),
                        fragments=tuple(parts))
 

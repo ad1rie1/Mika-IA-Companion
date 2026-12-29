@@ -231,6 +231,8 @@ class Remembered(Payload):
     #: Une réponse et la réaction citée en retour. La piste reste dans le contenu effaçable du souvenir.
     exchange: tuple[int, int] | None = None
     lesson: Content | None = None
+    reaction_at: int = 0
+    scopes: tuple[int, ...] = ()
 
     @model_validator(mode="after")
     def _inherited_subjects(self):
@@ -362,6 +364,11 @@ class Reinforced(Payload):
     remplace une croyance contredite par celle qu'on renforce."""
 
     item: int
+    #: Une nouvelle expérience peut contredire la première, même quand les mots du souvenir sont identiques.
+    exchange: tuple[int, int] | None = None
+    lesson: Content | None = None
+    reaction_at: int = 0
+    scopes: tuple[int, ...] = ()
     #: les pensées restées fortes une nuit qui viennent de ce souvenir (ADR 0388) : y avoir repensé le renforce ; vide,
     #: c'est qu'on le lui a redit
     thoughts: tuple[int, ...] = ()
@@ -767,7 +774,8 @@ REMEMBERED = event_type("memory.remembered", OWNER, Remembered, public=True, con
                         subjects=_SUBJECTS)
 BELIEVED = event_type("memory.believed", OWNER, Believed, public=True, content=("text", "veiled"),
                       subjects=(*_SUBJECTS, "holder"))
-REINFORCED = event_type("memory.reinforced", OWNER, Reinforced, public=True)
+REINFORCED = event_type("memory.reinforced", OWNER, Reinforced, public=True, content=("lesson",),
+                        subjects=_SUBJECTS)
 PROMISE_NOTICED = event_type("memory.promise_noticed", OWNER, PromiseNoticed, public=True, content=("text",),
                              subjects=("to",))
 PROMISE_RESOLVED = event_type("memory.promise_resolved", OWNER, PromiseResolved, public=True)
@@ -1048,6 +1056,8 @@ WITHDRAWING = (BELIEVED, ATTESTED, REINFORCED, EVENT_NOTED, JOINED, NIGHT_SORTED
 
 #: Le dernier message relu par la consolidation.
 CHECKPOINT = FactKey("memory.checkpoint", type=int)
+#: Références (souvenir, date de réaction, piste) à recouper avec les souvenirs déjà admis du récit intime.
+FEEDBACK_TO = FactFamily("memory.feedback_to", arg=str, type=tuple)
 #: Les promesses en cours envers une personne.
 PROMISES_TO = FactFamily("memory.promises_to", arg=str, type=tuple)
 #: Les moments de la vie d'une personne qu'elle a notés — à venir, et passés
@@ -1193,6 +1203,8 @@ RETOLD_VIEW = "memory_retold"
 PROVENANCE = "memory:"
 CHUNK_PROVENANCE = "chunk:"
 VEILED_PROVENANCE = "veiled:"
+#: Réaction dont l'interprétation accompagnait le souvenir dans le fragment effectivement montré.
+FEEDBACK_PROVENANCE = "feedback:"
 
 
 def provenance_of(item: int, prefix: str = PROVENANCE) -> str:

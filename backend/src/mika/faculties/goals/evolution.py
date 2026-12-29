@@ -32,17 +32,18 @@ class Evolution(BaseModel):
     hope: str = Field(default="", max_length=160)
     lesson: str = Field(default="", max_length=200)
     retract_lesson: bool = Field(default=False, strict=True)
+    revisit: bool = Field(default=False, strict=True)
     horizon_days: int | None = Field(default=None, ge=1, le=90, strict=True)
     pull: float | None = Field(default=None, ge=0.25, le=2, strict=True, allow_inf_nan=False)
 
-    @field_validator("reflection", "hope", "lesson", "retract_lesson", "horizon_days", "pull", mode="wrap")
+    @field_validator("reflection", "hope", "lesson", "retract_lesson", "revisit", "horizon_days", "pull", mode="wrap")
     @classmethod
     def _optional(cls, value, handler, info):
         """Une estimation illisible ne change ni la direction choisie ni le sort du goût."""
         try:
             return handler(value)
         except ValidationError:
-            if info.field_name == "retract_lesson":
+            if info.field_name in {"retract_lesson", "revisit"}:
                 return False
             return None if info.field_name in {"horizon_days", "pull"} else ""
 
@@ -115,7 +116,8 @@ def outcome(g: Goal, ctx: Any, update: Evolution | None, result: str) -> dict[st
     if last:
         store = ctx.ports.get("store")
         refs = [last.result_ref]
-        review = update.lesson and not update.retract_lesson and last.tested_by(frame.now, g.readings, view.documents)
+        review = update.lesson and not update.retract_lesson and last.tested_by(
+            frame.now, g.readings, view.documents, revisit=update.revisit)
         if review:
             refs.extend((last.hope_ref, last.question_ref))
         if last.taste_ref and change in {"try", "confirm"}:
@@ -123,8 +125,13 @@ def outcome(g: Goal, ctx: Any, update: Evolution | None, result: str) -> dict[st
         previous = store.content(refs) if store else {}
         if review and previous.get(last.hope_ref) and previous.get(last.question_ref):
             lesson = personal_note(update.lesson)
-        if not previous.get(last.result_ref) or same_words(previous[last.result_ref], result):
-            return {}  # un bilan répété ne constitue pas un second essai
+        if not previous.get(last.result_ref):
+            return {}
+        if same_words(previous[last.result_ref], result):
+            # Elle peut se dédire sans faire passer ce résultat pour un nouvel essai.
+            if update.retract_lesson and view.review:
+                return dict(previous_goal=last.goal, readings=g.readings, retract_lesson=True)
+            return {}
         if last.taste_ref and change in {"try", "confirm"}:
             saved = previous.get(last.taste_ref, "")
             if not saved:
@@ -135,6 +142,7 @@ def outcome(g: Goal, ctx: Any, update: Evolution | None, result: str) -> dict[st
                 change, preference = "", ""  # redire le même goût ne le fait pas redevenir provisoire
     return dict(direction=direction, previous_goal=update.previous_goal, readings=g.readings,
                 hope=hope, lesson=lesson, retract_lesson=update.retract_lesson,
+                revisit=bool(lesson and update.revisit and last and last.past_hope(frame.now)),
                 reflection=Content.of(reflection) if reflection else None,
                 horizon_days=update.horizon_days if direction != "settle" else None,
                 pull=(update.pull or 1.0) if direction == "pursue" else None,

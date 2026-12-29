@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
-from datetime import datetime
+from datetime import UTC, datetime
 from types import SimpleNamespace as NS
 
 import pytest
@@ -780,3 +780,50 @@ def test_from_two_real_feed_reads_to_one_relevant_private_answer(tmp_path):
     assert HOPE in prompts[1] and all(HOPE not in reply and LESSON not in reply for reply in r.result)
     assert TASTE not in r.result[-2] and TASTE in r.result[-1]
     assert QUESTION not in r.result[-1] and GUESS not in r.result[-1]
+
+
+def test_a_short_hope_can_be_tested_once_after_rest_only_if_she_chooses_to_revisit_it():
+    state = _read(persona(DRAWING), 10, 0, hope=Content(ref="hope"), horizon_days=2, pull=2)
+    goals = GoalsState(explored=FrozenDict({SOURCE: T0}))
+    data = {"hope": HOPE, "10.result": "Premier essai", "10.question": QUESTION,
+            "11.result": "Autre essai", "lesson": LESSON}
+
+    def choose(day):
+        now = T0 + day * DAY
+        facts = {"self.interests": _interests(state, cx(now)), "social.circle": ()}
+        frame = NS(now=now, get=lambda k: facts[k.name], local=lambda: datetime(2026, 9, 1))
+        frame.env, frame.root = NS(tz_of=lambda _: UTC), None
+        return frame, Seed()._interest(goals, frame, GoalsParams())
+
+    assert not choose(2)[1]
+    frame, view = choose(3)
+    assert view and view.follow == 1 and not view.latest.open_question(frame.now)
+    shown = str(_continuation(view, frame, data))
+    assert HOPE in shown and QUESTION not in shown and "revisit" in shown
+    for ref in ("10.result", "10.question", "hope"):
+        assert HOPE not in str(_continuation(view, frame, {**data, ref: ""}))
+
+    ctx = NS(frame=frame, ports={"store": NS(content=lambda refs: data)})
+    g = Goal(11, goals_c.EXPLORATION, goals_c.SELF, "t", frame.now, source=SOURCE, bundles=("rss",),
+             origin=goals_c.FROM_INTEREST, sensitivity=0, readings=((12, 11),))
+    for value in (False, "true", True):
+        update = ReportArgs(verdict="done", summary=data["11.result"], evolution=dict(
+            previous_goal=10, direction="settle", lesson=LESSON, revisit=value, shareable=True))
+        saved = outcome(g, ctx, update.evolution, update.summary)
+        assert bool(saved["lesson"]) == saved["revisit"] == (value is True)
+    assert not outcome(replace(g, readings=((12, 10),)), ctx, update.evolution, update.summary)["lesson"]
+    learned = _read(state, 11, 3, direction="settle", lesson=Content(ref="lesson"), revisit=True)
+    view, = _interests(learned, cx(frame.now))
+    assert view.review and view.follow == 1 and LESSON in str(_continuation(view, frame, data))
+    assert HOPE not in str(_continuation(_interests(_read(state, 11, 3), cx(frame.now))[0], frame, data))
+
+    # Un bilan identique peut retirer la piste sans faire avancer le parcours ni raviver l'intérêt.
+    facts = {"self.interests": (view,), "social.circle": ()}
+    ctx.frame.get = lambda k: facts[k.name]
+    withdraw = update.evolution.model_copy(update={"previous_goal": 11, "retract_lesson": True})
+    saved = outcome(replace(g, id=12), ctx, withdraw, data["11.result"])
+    assert saved == dict(previous_goal=11, readings=g.readings, retract_lesson=True)
+    after = _read(learned, 12, 4, direction="", previous=11, readings=g.readings, retract_lesson=True)
+    assert not _interests(after, cx(frame.now + DAY))[0].review
+    assert len(after.interests[DRAWING].path) == 2
+    assert after.interests[DRAWING].feeds == learned.interests[DRAWING].feeds

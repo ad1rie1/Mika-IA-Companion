@@ -138,7 +138,8 @@ def _advance(i: Interest, e: Any, cx: Any) -> Interest:
         taste, since, confirmed, change = "", "", False, "withdraw"
         documents = ()
     lesson = ""
-    if d.lesson and not d.retract_lesson and last and last.tested_by(e.at, d.readings, _documents(i.path)):
+    if d.lesson and not d.retract_lesson and last and last.tested_by(
+            e.at, d.readings, _documents(i.path), revisit=d.revisit):
         lesson = d.lesson.ref or ""
     step = v.Exploration(goal=d.goal, at=e.at, day=day, result_ref=d.result.ref, direction=d.direction,
                          readings=d.readings,
@@ -171,6 +172,13 @@ def _explored(s: SelfState, e, cx) -> SelfState:
                 or (d.direction or d.kind) and d.kind != goals_c.EXPLORATION
                 or (d.direction or d.origin) and d.origin != goals_c.FROM_INTEREST):
             return s
+        if d.retract_lesson and not d.direction:
+            if (not d.readings or d.authority != goals_c.SELF or d.reason in goals_c.MUSINGS
+                    or not _review(interest.path) or not d.goal > d.previous_goal == interest.path[-1].goal):
+                return s
+            last = replace(interest.path[-1], lesson_ref="", retract_lesson=True)
+            changed = replace(interest, path=(*interest.path[:-1], last))
+            return replace(s, interests=s.interests.set(key, changed))
         if d.direction:
             advanced = _advance(interest, e, cx)
             if advanced is interest:

@@ -50,7 +50,7 @@ from mika.kernel.prompt import neutral, visible
 from mika.ports.llm import LLMRequest, LLMResponse, Message, ToolDecl
 from mika.vocab import affect as A
 from mika.vocab.circadian import day_fr
-from mika.vocab.knowledge import Known
+from mika.vocab.knowledge import Known, lineage_of
 from mika.vocab.lineage import Lineage, Restriction, confided, merged, subjects
 from mika.vocab.people import mentions
 from mika.vocab.phrasebook import phrase
@@ -114,6 +114,7 @@ class Matter:
     """Ce que verrait son prochain récit intime."""
 
     told: list[Known] = field(default_factory=list)
+    feedback: list[tuple[int, int, str]] = field(default_factory=list)
     felt: list[str] = field(default_factory=list)
     notes: list[Known] = field(default_factory=list)
     opinions: list[Known] = field(default_factory=list)
@@ -169,10 +170,23 @@ def gather(frame: Frame, store: Any, s: SelfState, p: SelfParams, keeper: str) -
     defining = [k for k in notes(store, memory_c.DEFINES) if mine(k)][:NOTES_SHOWN]
     opinions = [k for k in notes(store, memory_c.FROM_READING) if mine(k)][:OPINIONS_SHOWN]
     passions, knows = what_she_knows(frame, store)
-    return Matter(told=told, felt=felt_lines((k for k in rows if not mine(k)), frame), notes=defining,
+    return Matter(told=told, feedback=_observations(told, keeper, frame, store),
+                  felt=felt_lines((k for k in rows if not mine(k)), frame), notes=defining,
                   opinions=opinions, changes=[(was, now) for was, now, _ in changed], lived=brief, knows=knows,
                   passions=passions, through=through,
                   lineage=merged(*(k.lineage for k in (*told, *defining, *opinions)), *(x[2] for x in changed)))
+
+
+def _observations(told: Sequence[Known], keeper: str, frame: Frame, store: Any) -> list[tuple[int, int, str]]:
+    """Le récit intime ne découvre ni souvenir ni personne à travers une interprétation."""
+    allowed = {k.id for k in told if k.about == k.heard_by == k.told_by == (keeper,) and not k.secret
+               and k.sensitivity < Sensitivity.CONFIDENCE and k.status == memory_c.ACTIVE_STATUS
+               and k.lineage == lineage_of(k.id, k.about, k.sensitivity, told_by=k.told_by, heard_by=k.heard_by)}
+    if not allowed:
+        return []
+    notes = [(i, at, ref) for i, at, ref in frame.get(memory_c.FEEDBACK_TO(keeper)) if i in allowed][-2:]
+    texts = store.content([ref for _, _, ref in notes]) if notes else {}
+    return [(i, at, texts[ref]) for i, at, ref in notes if texts.get(ref)]
 
 
 def inner_changes(s: SelfState, frame: Frame, p: SelfParams) -> float:
@@ -190,6 +204,9 @@ def prompt_of(m: Matter, frame: Frame, previous: str | None, reflection: str | N
         lines += [phrase("self.inner.reflection", text=quoted(neutral(reflection))), ""]
     if m.told:
         lines += [phrase("self.inner.lived"), *(_moment(k, frame) for k in m.told), ""]
+    for item, at, text in m.feedback:
+        lines.append(phrase("self.inner.feedback", id=item, age=memory_c.age_words(at, frame.now),
+                            text=quoted(neutral(text))))
     if since:
         fresh = ", ".join(f"#{k.id}" for k in m.told if k.born_at > since)
         lines += [phrase("self.inner.fresh", ids=fresh) if fresh else phrase("self.inner.no_fresh"), ""]

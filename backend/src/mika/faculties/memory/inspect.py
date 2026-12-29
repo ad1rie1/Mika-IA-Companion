@@ -29,7 +29,7 @@ from mika.contracts import identity as identity_c
 from mika.contracts import memory as c
 from mika.faculties.memory import likelihood as lk
 from mika.faculties.memory import tables as tb
-from mika.faculties.memory.faculty import MEMORY, PENDING_CAP, MemoryState, occurrence
+from mika.faculties.memory.faculty import MEMORY, PENDING_CAP, Feedback, MemoryState, occurrence
 from mika.faculties.memory.hearing import names_of
 from mika.faculties.memory.life_archive import decode
 from mika.faculties.memory.params import MemoryParams, params
@@ -272,7 +272,7 @@ def _meter(value: float | None) -> Cell:
     return None if value is None else Meter(value, pct_fr(value))
 
 
-def _detail(k: KeptLine, frame: Frame, names: dict[str, str]) -> tuple[Block, ...]:
+def _detail(k: KeptLine, frame: Frame, names: dict[str, str], feedback: tuple[Feedback, ...]) -> tuple[Block, ...]:
     item = k.item
     pairs: list[tuple[str, Cell]] = [("sorte", KIND_FR.get(item.kind, item.kind))]
     pairs += [("concerne", _person_ref(frame, a, names)) for a in item.about] or [("concerne", "personne")]
@@ -316,6 +316,11 @@ def _detail(k: KeptLine, frame: Frame, names: dict[str, str]) -> tuple[Block, ..
     if item.emotion and item.kind != c.EPISODE_MEMORY:
         pairs.append(("émotion", emotion_cell(item.emotion)))
     pairs += [("vient du message", Ref("event", str(s), f"message n° {s}")) for s in k.sources[:SOURCES_SHOWN]]
+    for note in feedback:
+        if note.item == item.id:
+            pairs.append(("réaction", Ref("event", str(note.reaction), f"message n° {note.reaction}")))
+            label = "interprétation liée à une initiative" if note.scopes else "interprétation"
+            pairs.append((label, Ref("event", str(note.entry), f"événement n° {note.entry}")))
     if len(k.sources) > SOURCES_SHOWN:
         pairs.append(("et encore", f"{len(k.sources) - SOURCES_SHOWN} autres messages"))
     if not k.sources:
@@ -334,6 +339,7 @@ class Listing:
     statuses: tuple[tuple[str, str], ...]
     columns: tuple[Column, ...]
     cells: Callable[[KeptLine, Frame, dict[str, str], MemoryParams], tuple[Cell, ...]]
+    feedback: tuple[Feedback, ...] = ()
 
 
 def _episode_memory(k: KeptLine, frame: Frame, names: dict[str, str], p: MemoryParams) -> tuple[Cell, ...]:
@@ -431,7 +437,7 @@ def _rows(listing: Listing, kept: Sequence[KeptLine], frame: Frame) -> tuple[Row
     names = names_of(frame, {a for k in kept for a in (*k.item.about, *k.item.told_by, *k.item.heard_by)}
                      | {k.item.source for k in kept if k.item.source})
     # estompée : une ligne que l'oubli a vidée, ou un élément d'avant (remplacé, fondu, joint, démenti)
-    return tuple(Row(listing.cells(k, frame, names, p), detail=_detail(k, frame, names), href=_n(k),
+    return tuple(Row(listing.cells(k, frame, names, p), detail=_detail(k, frame, names, listing.feedback), href=_n(k),
                      tone="muted" if not k.item.text or k.item.status in c.FORMER_STATUSES else "") for k in kept)
 
 
@@ -469,7 +475,7 @@ def _params(listing: Listing) -> list[Param]:
                 description="Ce qu'elle retient de ses échanges. Cherche un souvenir ou une personne, puis "
                             "ouvre ses détails pour lire le texte entier et retrouver les messages d'origine.")
 def _memories(s: MemoryState, frame: Frame, ctx: InspectContext) -> list[Block]:
-    return _list(EPISODE_MEMORIES, frame, ctx)
+    return _list(replace(EPISODE_MEMORIES, feedback=s.feedback), frame, ctx)
 
 
 @MEMORY.inspect("croyances", title="Croyances", section="memoire", order=20, params=_params(BELIEFS),

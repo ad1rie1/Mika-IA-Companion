@@ -221,6 +221,7 @@ class GoalClosed(Payload):
     hope: Content | None = None
     lesson: Content | None = None
     retract_lesson: bool = False
+    revisit: bool = False
     horizon_days: int | None = Field(default=None, ge=1, le=90, strict=True)
     pull: float | None = Field(default=None, ge=0.25, le=2, strict=True, allow_inf_nan=False)
     #: Absent dans un ancien journal. Une liste vide signifie que la reprise de cette recherche a été écartée.

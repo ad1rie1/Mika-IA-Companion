@@ -82,7 +82,7 @@ from mika.contracts import transcript as transcript_c
 from mika.faculties.memory import tables as tb
 from mika.faculties.memory.cues import same_moment
 from mika.faculties.memory.delicate import sensitivity_of
-from mika.faculties.memory.faculty import MEMORY, MemoryState, over
+from mika.faculties.memory.faculty import MEMORY, Feedback, MemoryState, initiative_scopes, over
 from mika.faculties.memory.hearing import (
     canon,
     felt_here,
@@ -132,7 +132,8 @@ from mika.faculties.memory.tables import ITEM_COLUMNS, handle_key, item_columns
 from mika.faculties.memory.veiled import Candidate, Veiled, asks_news, choose
 from mika.kernel.clock import DAY, HOUR, MINUTE
 from mika.kernel.frame import Audience, Frame
-from mika.kernel.language import english
+from mika.kernel.language import english, quoted
+from mika.kernel.prompt import neutral
 from mika.ports.sql import alias_of
 from mika.vocab import affect as A
 from mika.vocab.days import when_fr, window_of
@@ -169,6 +170,8 @@ LEXICAL_BONUS = 0.35
 RECENT_EXCHANGE_US = 10 * MINUTE
 #: au premier mot d'une conversation, ce qui la concerne, cherché parmi au plus tant d'éléments récents
 _THEIR_LIFE_POOL = 40
+#: Garder de quoi confronter deux expériences, sans évincer les autres sujets de sa vie.
+_FEEDBACK_SHOWN = 2
 #: on lui demande comment on l'appelle, son surnom, leur blague (replié) : ce qui n'appartient qu'à eux revient
 _ABOUT_US = re.compile(r"\b(?:nick\s?names?|pet names?|what (?:do|did|should) (?:i|you|we) call|"
                        r"our (?:joke|inside joke|running joke|thing|bit|expression)|surnoms?|petits? noms?|comment (?:est-ce qu'?|est ce qu'?)?(?:(?:je|j'|j) "
@@ -197,6 +200,8 @@ class Recalled:
     #: ce qu'il en reste, en mots (``lines.faded``, ADR 0370) : « » tant que c'est net
     faded: str = ""
     lesson: str = ""
+    initiative: bool = False
+    reactions: tuple[int, ...] = ()
 
 
 def _add_recalled(bucket: list[Recalled], recalled: Recalled, cap: int) -> None:
@@ -781,27 +786,65 @@ async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Rec
     return out
 
 
-def _feedback(s: MemoryState, frame: Frame, store: Any, out: Recall) -> None:
-    """Uniquement à la suite d'un souvenir déjà admis, dans la même conversation privée."""
+def _matching(s: MemoryState, frame: Frame) -> tuple[Feedback, ...]:
+    """Une initiative ne retrouve que les effets de ses propres motifs, sur le même sujet."""
     ep, aud = frame.episode, frame.audience
-    if (not ep or ep.kind != Kind.REPLY or not ep.target or not aud or not aud.private_ok or aud.public or aud.room
+    if (not s.feedback or not ep or ep.kind not in (Kind.REPLY, Kind.INITIATIVE) or not ep.target
+            or not aud or not aud.private_ok or aud.public or aud.room
             or any(ep.attrs.get(k) for k in ("room", "mode", "strand"))):
-        return
+        return ()
     person = frame.get(identity_c.PERSON(ep.target))
     if not is_identifiable(person) or person != aud.person:
-        return
-    eligible = {r.item.id: i for i, r in enumerate(out.memories)
-                if r.verdict.ok and not r.verdict.witness and not r.verdict.secret and not r.evidence
-                and r.item.about == r.item.told_by == r.item.heard_by == (person,)
-                and not r.item.constraints and not r.item.secret and not r.item.internal_only
-                and r.item.sensitivity < Sensitivity.CONFIDENCE}
-    notes = [f for f in reversed(s.feedback) if f.person == person and f.item in eligible][:2]
-    if notes:
-        texts = store.content([f.ref for f in notes])
-        for note in notes:
-            if lesson := texts.get(note.ref):
-                index = eligible[note.item]
-                out.memories[index] = replace(out.memories[index], lesson=lesson)
+        return ()
+    scopes: set[int] = set()
+    if ep.kind == Kind.INITIATIVE:
+        reasons = ep.attrs.get("reasons") or (ep.attrs.get("reason") or "").split(",")
+        scopes.update(initiative_scopes(reasons, ep.attrs.get("subject")))
+    return tuple(f for f in reversed(s.feedback) if f.person == person
+                 and (ep.kind == Kind.REPLY or scopes.intersection(f.scopes)))
+
+
+def _allowed(item: Item, verdict: Verdict, person: str) -> bool:
+    return (verdict.ok and not verdict.witness and not verdict.secret
+            and item.status == c.ACTIVE_STATUS and item.kind == c.EPISODE_MEMORY
+            and item.about == item.told_by == item.heard_by == (person,)
+            and not item.constraints and not item.secret and not item.internal_only
+            and item.sensitivity < Sensitivity.CONFIDENCE)
+
+
+def lessons(s: MemoryState, frame: Frame, store: Any,
+            pairs: Sequence[tuple[Item, Verdict]]) -> dict[int, tuple[str, tuple[int, ...]]]:
+    """Deux observations au plus, après le verdict, dans l'ordre vécu même sur un seul souvenir."""
+    eligible = {item.id: (item, v) for item, v in pairs}
+    notes = [f for f in _matching(s, frame)
+             if f.item in eligible and _allowed(*eligible[f.item], f.person)][:_FEEDBACK_SHOWN]
+    if not notes:
+        return {}
+    texts = store.content([f.ref for f in notes])
+    grouped: dict[int, list[tuple[str, int]]] = {}
+    for note in reversed(notes):
+        if text := texts.get(note.ref):
+            # Le souvenir porte la date du premier jour. Un renforcement peut être bien plus récent.
+            if note.entry != note.item or any(n.item == note.item and n != note for n in notes):
+                text = phrase("memory.recall.observed", age=c.age_words(note.at, frame.now), text=text)
+            grouped.setdefault(note.item, []).append((text, note.reaction))
+    return {item: (" / ".join(text for text, _ in lines), tuple(seq for _, seq in lines))
+            for item, lines in grouped.items()}
+
+
+def lesson_words(text: str, *, initiative: bool) -> str:
+    words = quoted(neutral(text))
+    if initiative:
+        return phrase("memory.recall.before_contact", text=words)
+    return phrase("memory.recall.lesson", text=words)
+
+
+def _feedback(s: MemoryState, frame: Frame, store: Any, out: Recall) -> None:
+    notes = lessons(s, frame, store, [(r.item, r.verdict) for r in out.memories if not r.evidence])
+    for i, r in enumerate(out.memories):
+        if not r.evidence and r.item.id in notes:
+            text, reactions = notes[r.item.id]
+            out.memories[i] = replace(r, lesson=text, reactions=reactions, initiative=frame.episode.kind == Kind.INITIATIVE)
 
 
 def told_here(frame: Frame, store: Any, recall: Recall) -> dict[int, int]:
@@ -894,7 +937,8 @@ async def _gathered(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> R
     if not is_reply or (phatic(query) and not context.strip() and not named):
         # le premier mot d'une conversation (« salut ! »), ou elle qui écrit d'elle-même : ce qui se passe dans sa
         # vie à elle — pas les mots d'une consigne ni d'une politesse, qui ne désignent rien
-        _their_life(out, frame, store, person, aud, p, memo, bonds)
+        matches = _matching(s, frame) if ep.kind == Kind.INITIATIVE else ()
+        _their_life(out, frame, store, person, aud, p, memo, bonds, matches)
         out.veiled = choose(frame, store, told_news, person, aud, p)
         if not dated:
             return out
@@ -1050,7 +1094,7 @@ def _last_talk(frame: Frame, person: str) -> str:
 
 
 def _their_life(out: Recall, frame: Frame, store: Any, person: str, aud: Audience, p: MemoryParams,
-                memo: dict[str, str], bonds: dict[str, float]) -> None:
+                memo: dict[str, str], bonds: dict[str, float], matches: tuple[Feedback, ...] = ()) -> None:
     """Ce que la personne lui a raconté de sa vie ces derniers jours — de première main (jamais ce qu'un tiers a
     dit d'elle), sa fiche (seulement si elle est ouverte) —, les plus importants et les plus frais d'abord : au
     premier « salut » de la semaine, « et Moustache, il va mieux ? » lui vient."""
@@ -1064,8 +1108,15 @@ def _their_life(out: Recall, frame: Frame, store: Any, person: str, aud: Audienc
                                    about_any(keys))
                             .order_by(t.c.importance.desc(), t.c.id.desc()).limit(_THEIR_LIFE_POOL))
     picked: list[tuple[float, Item, Verdict]] = []
-    for row in rows:
-        item = Item.of(dict(zip(ITEM_COLUMNS, row, strict=True)))
+    items = [Item.of(dict(zip(ITEM_COLUMNS, row, strict=True))) for row in rows]
+    # Un retour récent peut renforcer un souvenir très ancien, hors du lot courant. Même verdict et même budget.
+    recent = {f.item for f in matches if f.at >= since}
+    missing = recent.difference(item.id for item in items)
+    if missing:
+        items.extend(it for it in items_by_id(store, sorted(missing)).values()
+                     if it.status == c.ACTIVE_STATUS and it.kind == c.EPISODE_MEMORY)
+    relevant = set()
+    for item in items:
         if set(canon(frame, item.told_by, memo)) - {person} or item.origin == c.LIED or item.origin in c.OWN:
             # de première main seulement ; un mensonge qu'elle lui a dit, son avis sur lui, ne sont pas sa vie à lui
             # (ADR 0361)
@@ -1074,8 +1125,14 @@ def _their_life(out: Recall, frame: Frame, store: Any, person: str, aud: Audienc
         if not verdict.ok:
             continue
         bond = bond_of(frame, canon(frame, item.about, memo), bonds) if item.kind == c.EPISODE_MEMORY else 0.0
+        if item.id in recent and _allowed(item, verdict, person):
+            relevant.add(item.id)
+        elif item.id in missing:
+            continue
         picked.append((item.importance * min(1.0, salience(item, frame.now, p, bond)), item, verdict))
-    picked.sort(key=lambda x: (-x[0], -x[1].id))
+    latest = [f for f in matches if f.item in relevant and f.at >= since][:_FEEDBACK_SHOWN]
+    priority = {f.item: f.reaction for f in reversed(latest)}
+    picked.sort(key=lambda x: (-priority.get(x[1].id, 0), -x[0], -x[1].id))
     taken = {r.item.id for r in (*out.memories, *out.beliefs)}
     picked = [x for x in picked if x[1].id not in taken]
     names = {**out.names, **names_of(frame, {o for _, it, v in picked for o in (*v.others, *it.about)})}

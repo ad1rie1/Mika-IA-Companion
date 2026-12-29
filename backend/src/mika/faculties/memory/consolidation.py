@@ -38,7 +38,7 @@ from mika.contracts import transcript as transcript_c
 from mika.faculties.memory import extraction as x
 from mika.faculties.memory import tables as tb
 from mika.faculties.memory.conversation import Conversation, Line, Piece, Speaker
-from mika.faculties.memory.faculty import MEMORY, MemoryState
+from mika.faculties.memory.faculty import MEMORY, MemoryState, initiative_scopes
 from mika.faculties.memory.kept import kept_from
 from mika.faculties.memory.params import MemoryParams, params
 from mika.faculties.memory.shown import extract_request, shown_of
@@ -53,6 +53,7 @@ from mika.kernel.prompt import PromptBudgetError
 from mika.ports.llm_budget import fit_by_halving, fits_context
 from mika.ports.shares import valid_id
 from mika.vocab.affect import Declared
+from mika.vocab.episodes import Kind
 from mika.vocab.people import clean_display_name, fold, is_identifiable
 from mika.vocab.words import WORD
 
@@ -76,7 +77,7 @@ class Consolidate:
         self.outages = 0
         #: ce qu'une conversation a déjà donné pendant un passage qu'une panne a interrompu : on ne repaie pas
         #: l'appel (clé : la conversation et ses messages)
-        self.extracted: dict[tuple[str, tuple[int, ...]], tuple[x.Extraction, str, str, str]] = {}
+        self.extracted: dict[tuple[str, int, tuple[int, ...]], tuple[x.Extraction, str, str, str]] = {}
         #: les salons où chaque adresse a été vue, et jusqu'où le fil en a été lu : chaque passage ne relit que la
         #: suite (ADR 0075 ; tout relire parcourait chaque message de salon depuis la genèse)
         self.seen_rooms: dict[str, set[str]] = {}
@@ -139,6 +140,7 @@ class Consolidate:
         model, last_call = "", f"{ctx.run_id}#0"
         system = x.system(her, frame.get(self_c.PORTRAYED("compact"))) if tasks else ""
         for n, (conv, attempts) in enumerate(tasks):
+            conv = replace(conv, previous=_previous(frame, store, conv, her))
             people = People.of(conv.speakers, directory, her, scope=conv.key, near=_near(conv, rooms))
             labels = {speaker.person: speaker.label for speaker in conv.speakers}
             shown = await shown_of(frame, store, state, vectors, conv, people, directory, p)
@@ -146,6 +148,11 @@ class Consolidate:
             # Une ancienne liste de situations ne doit pas rendre une paire courte illisible.
             request, times = fit_by_halving(ctx.llm, partial(extract_request, conv, frame, state, shown, system=system,
                                                              her=her, call_id=f"{ctx.run_id}#{n}", priority=2))
+            if conv.previous and not fits_context(ctx.llm, request):
+                conv = replace(conv, previous=None)
+                request, times = fit_by_halving(ctx.llm, partial(extract_request, conv, frame, state, shown,
+                                                                 system=system, her=her,
+                                                                 call_id=f"{ctx.run_id}#{n}", priority=2))
             shown = shown.shrunk(times)
             retry_size = max(2, p.max_window // (2 ** min(8, attempts // max(1, p.max_attempts))))
             if (not fits_context(ctx.llm, request) or len(conv.lines) > retry_size) and len(conv.lines) > 1:
@@ -157,7 +164,8 @@ class Consolidate:
                                   (replace(conv, lines=conv.lines[middle:]), attempts)])
                     continue
             extraction, raw, reason = None, "", c.INVALID_OUTPUT
-            cached = self.extracted.get((conv.key, conv.seqs))
+            key = conv.key, conv.previous.seq if conv.previous else 0, conv.seqs
+            cached = self.extracted.get(key)
             if cached is not None:
                 extraction, raw, model, last_call = cached
             else:
@@ -181,7 +189,7 @@ class Consolidate:
                         return
                     log.warning("consolidation %s : %s, passage mis en file de reprise", conv.seqs[0], reason)
                 if extraction is not None:
-                    self.extracted[(conv.key, conv.seqs)] = (extraction, raw, model, last_call)
+                    self.extracted[key] = (extraction, raw, model, last_call)
             if extraction is None or extraction.issues:
                 failed = True
                 halfway = extraction is not None
@@ -266,6 +274,29 @@ def people_directory(frame: Frame, store: Any) -> dict[str, tuple[str, ...]]:
     return {k: tuple(sorted(v)) for k, v in found.items()}
 
 
+def _previous(frame: Frame, store: Any, conv: Conversation, her: str) -> Line | None:
+    """Raccord entre deux fenêtres. Lire le dernier message avant de vérifier son rôle évite de sauter un tour."""
+    first = conv.lines[0]
+    if (conv.room or conv.relayed or not first.person or not is_identifiable(first.person)
+            or first.work or first.pieces or first.unkept or first.floor or first.aside):
+        return None
+    t = transcript_c.thread_table()
+    rows = store.query_mind(select(t.c.id, t.c.at, t.c.role, t.c.text, t.c.mode, t.c.strand)
+                            .where(t.c.id < first.seq, t.c.room.is_(None),
+                                   t.c.person.in_(identity_c.own_keys(frame.get, first.person)))
+                            .order_by(t.c.id.desc()).limit(1))
+    if not rows:
+        return None
+    seq, at, role, text, mode, strand = rows[0]
+    if role != "assistant" or mode or strand or not text:
+        return None
+    line = Line(int(seq), int(at), her, text, decision=False)
+    prev, = _her_lines(store, replace(conv, lines=(line,))).lines
+    if not prev.decision or prev.unkept or prev.floor or prev.lie or prev.veiled:
+        return None
+    return prev
+
+
 def _her_lines(store: Any, conv: Conversation) -> Conversation:
     """Ce que ses répliques disent d'elles-mêmes, lu dans leurs annotations :
 
@@ -279,7 +310,20 @@ def _her_lines(store: Any, conv: Conversation) -> Conversation:
     mine = [ln.seq for ln in conv.lines if ln.person is None]
     if not mine:
         return conv
-    said = {e.seq: json.loads(e.data) for e in store.get_events(mine) if e.type == rt.UTTERANCE.name}
+    events = {e.seq: e for e in store.get_events(mine) if e.type == rt.UTTERANCE.name}
+    said = {seq: json.loads(e.data) for seq, e in events.items()}
+    decisions = {seq for seq, d in said.items() if d.get("kind") in (Kind.REPLY, Kind.INITIATIVE)
+                 and d.get("visible", True) and not any(d.get(k) for k in ("room", "mode", "strand", "attachments"))}
+    sent = {seq: events[seq].correlation for seq in decisions if said[seq]["kind"] == Kind.INITIATIVE
+            and events[seq].correlation}
+    scopes = {}
+    if sent:
+        starts = {e.correlation: json.loads(e.data) for e in store.latest(
+            [rt.EPISODE_STARTED.name], len(sent), correlations=set(sent.values()))}
+        for seq, corr in sent.items():
+            start = starts.get(corr, {})
+            if start.get("kind") == Kind.INITIATIVE and start.get("target") == said[seq].get("target"):
+                scopes[seq] = initiative_scopes(start.get("reason", "").split(","), start.get("subject"))
 
     def note(d: Mapping[str, Any], key: str) -> str | None:
         return next((str(v) for k, v in d.get("annotations") or () if k == key), None)
@@ -303,12 +347,11 @@ def _her_lines(store: Any, conv: Conversation) -> Conversation:
             if d.get("unkept"):
                 unkept.add(int(s))
             floors[int(s)] = max(floors.get(int(s), 0), floor)
-    if not lied and not veiled and not felt and not unkept and not floors:
-        return conv
     return replace(conv, lines=tuple(
         replace(ln, lie=ln.seq in lied, veiled=ln.seq in veiled, felt=felt.get(ln.seq, ()),
+                scopes=scopes.get(ln.seq, ()), decision=ln.seq in decisions,
                 unkept=ln.seq in unkept, floor=floors.get(ln.seq, 0))
-        if ln.person is None and ln.seq in said
+        if ln.person is None
         else replace(ln, unkept=ln.seq in unkept, floor=floors.get(ln.seq, 0))
         if ln.seq in unkept or ln.seq in floors else ln for ln in conv.lines))
 

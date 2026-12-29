@@ -32,6 +32,7 @@ from mika.faculties.memory import likelihood as lk
 from mika.faculties.memory import tables as tb
 from mika.faculties.memory.conversation import Conversation, Line, pieces_of
 from mika.faculties.memory.faculty import MemoryState, day_of, occurrence
+from mika.faculties.memory.hearing import items_by_id
 from mika.faculties.memory.life import resolution, same_day, same_task
 from mika.faculties.memory.life_archive import for_people
 from mika.faculties.memory.params import MemoryParams
@@ -290,6 +291,12 @@ async def _drafts(ex: x.Extraction, frame: Frame, state: MemoryState, store: Any
     ``known`` : les croyances déjà connues montrées à la relecture ; ``promises`` : ses promesses en cours ;
     ``moments``, ``passed`` et ``foreseen`` : les moments à venir, les moments passés et les prévisions passées
     qu'on lui a montrés ; ``views`` et ``judged`` : ses avis montrés, la personne que chacun juge et s'il est fermé."""
+    if prev := conv.previous:
+        # Une citation du seul contexte ne doit jamais profiter du repli « toute la conversation ».
+        ex = ex.model_copy(update={
+            key: [item for item in getattr(ex, key) if prev.seq not in item.messages
+                  or (key == "souvenirs" and not item.sur_elle and conv.lines[0].seq in item.messages)]
+            for key in ("souvenirs", "croyances", "promesses", "evenements", "previsions", "constats", "avis")})
     judged = judged or {}
     k = KeepContext.of(ex, frame, store, conv, people,
                        [(w, t) for i, w, t in views if judged.get(i, ("", True))[1]])
@@ -317,20 +324,24 @@ def _feedback(k: KeepContext, s: x.XSouvenir, sources: tuple[int, ...], about: t
             or s.secret or s.sur_elle or s.pieces or sensitivity >= Sensitivity.CONFIDENCE):
         return {}
     pair = note.action, note.reaction
-    if (note.action >= note.reaction or not set(pair) <= set(s.messages) <= set(sources)
+    bridge = conv.previous if conv.previous and conv.previous.seq == note.action else None
+    cited = (bridge.seq, *sources) if bridge else sources
+    lines = (bridge, *conv.lines) if bridge else conv.lines
+    if (note.action >= note.reaction or not set(pair) <= set(s.messages) <= set(cited)
             or any(ln.work or ln.unkept or ln.floor or ln.lie or ln.veiled or ln.aside or ln.pieces
-                   for ln in conv.lines if ln.seq in sources)):
+                   for ln in lines if ln.seq in cited)):
         return {}
-    action, reaction = k.lines[note.action], k.lines[note.reaction]
-    if (action.person is not None or reaction.person != about[0] or not action.text.strip()
-            or conv.seqs.index(note.reaction) != conv.seqs.index(note.action) + 1
+    action, reaction = bridge or k.lines[note.action], k.lines[note.reaction]
+    if (not action.decision or action.person is not None or reaction.person != about[0] or not action.text.strip()
+            or lines.index(reaction) != lines.index(action) + 1
             or not reaction.text.strip() or reaction.text.split() != note.extrait.split()):
         return {}
     text = " ".join(untagged(visible(note.piste)).split())
     if (not text or k.people.names_someone(text) or clean_tokens(text) != text or k.echoes_secret(text)
             or same_words(text, reaction.text) or same_words(text, action.text)):
         return {}
-    return {"exchange": pair, "lesson": Content.of(text, level=max(sensitivity, int(Sensitivity.PERSONAL)))}
+    return {"exchange": pair, "reaction_at": reaction.at, "scopes": action.scopes,
+            "lesson": Content.of(text, level=max(sensitivity, int(Sensitivity.PERSONAL)))}
 
 
 def _memories(k: KeepContext, known_ids: set[int], p: MemoryParams, call_id: str) -> list[Draft[Any]]:
@@ -373,9 +384,18 @@ def _memories(k: KeepContext, known_ids: set[int], p: MemoryParams, call_id: str
                                sensitivity=int(Sensitivity.CONFIDENCE), secret=True),) if judged else ()
         twin = twin_of(k.store, text, c.EPISODE_MEMORY, about, told_by=told_by, heard_by=k.heard)
         pieces = pieces_of(s.pieces, s.messages, k.lines)
+        effect = _feedback(k, s, sources, about, sens) if not secret and not judged else {}
+        if effect and twin is not None:
+            prior = items_by_id(k.store, [twin]).get(twin)
+            if (not prior or prior.secret or prior.constraints or prior.internal_only
+                    or prior.sensitivity >= Sensitivity.CONFIDENCE or prior.origin == c.LIED):
+                effect = {}
+        if effect and effect["exchange"][0] not in sources:
+            sources = (effect["exchange"][0], *sources)
         if twin is not None:
             drafts.append(c.REINFORCED.draft(item=twin, sources=sources, sensitivity=sens, about=about,
-                                             told_by=told_by, heard_by=k.heard, **c.sealed(secret), pieces=pieces))
+                                             told_by=told_by, heard_by=k.heard, **c.sealed(secret), pieces=pieces,
+                                             **effect))
             continue
         # sans nom : seulement ce qui concerne quelqu'un d'autre, ni secret, ni recopié de sa bouche (ADR 0091)
         veiled = _veiled(s.sans_nom, people, s.texte) if about and not secret and not judged and text == s.texte \
@@ -388,8 +408,7 @@ def _memories(k: KeepContext, known_ids: set[int], p: MemoryParams, call_id: str
             emotion=dominant(empathy), felt=felt, empathy=empathy, sources=sources, call_id=call_id,
             told_by=told_by, heard_by=k.heard, constraints=closed,
             **c.sealed(secret), veiled=Content.of(veiled, level=sens) if veiled else None, pieces=pieces,
-            lived=not conv.relayed,
-            **(_feedback(k, s, sources, about, sens) if not secret and not judged else {})))
+            lived=not conv.relayed, **effect))
     return drafts
 
 

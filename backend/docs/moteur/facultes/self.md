@@ -10,7 +10,7 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
 | Tempérament | `vocab/temperament.py` (la matrice, `PROFILES`) |
 | Persona | `persona/mika.yaml` ; ses phrases dans `persona/voix.yaml` |
 | Outil | `self_journal` |
-| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374, 0390, 0391, 0401, 0406, 0407, 0408, 0409 |
+| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374, 0390, 0391, 0401, 0406, 0407, 0408, 0409, 0410 |
 
 ## Les règles à ne pas casser
 
@@ -61,7 +61,9 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
   prend sa place dans son prompt devant qui sait déjà tout ce qu'il reprend (`company.py`, la même règle que son
   journal), et que les clients ne montrent jamais. En l'écrivant, elle dit celle de ses notes sur elle qu'elle ne
   dirait plus pareil, et pourquoi (`self.reconsidered`). Sa mémoire la note. Une interrogation provisoire sur ses
-  réactions peut aussi revenir au récit intime suivant avec ses sources (ADR 0408). Elle reste hors des
+  réactions peut aussi revenir au récit intime suivant avec ses sources (ADR 0408). Pour les souvenirs déjà
+  retenus avec sa propriétaire, Mika peut y confronter deux interprétations de ses propres gestes avec elle
+  (ADR 0410). La question issue du récit reste hors des
   conversations et disparaît si Mika ne la renouvelle pas sur un vécu récent. Ses centres d'intérêt vivent
   (`self.interests`) : d'autres naissent la nuit de ses pistes, jugés par le modèle et bornés par le code.
 - Son journal a une version « à raconter », la seule montrée à qui n'en est pas le seul concerné ni ne sait déjà
@@ -72,7 +74,7 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
   rêve lui laisse (`[RÊVE: …]`) ; la couleur se pose au réveil (`self.woke_with`). Un moment déjà rêvé ne revient pas
   de sitôt (ADR 0390).
 
-## Où le code influence encore son jugement (ADR 0408, 0409)
+## Où le code influence encore son jugement (ADR 0408, 0409, 0410)
 
 | Mécanisme | Ce qu'il règle | Limite à surveiller |
 |---|---|---|

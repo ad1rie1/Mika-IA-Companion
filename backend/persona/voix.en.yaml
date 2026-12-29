@@ -237,6 +237,7 @@ self:
       souvenirs: the numbers (#) of the memories that made you change, at least one
       precise: true if the note is still true and you are making it more precise; false if you no longer think it
     lived: "What you have lived, from the most striking to the least:"
+    feedback: "For memory #{id}, {age}, this was my impression of how my choice landed — {text}. What might qualify that impression?"
     moment: "[#{id}] {day}: {text}"
     moment_felt: "[#{id}] {day}: {text} (you felt {feeling})"
     notes: "Your notes about yourself:"
@@ -1843,6 +1844,7 @@ memory:
       forecast: "on {when}: {text} (a prediction: did it come true?)"
       passed: >-
         Past moments for which you don’t know yet how they turned out (if the person says so, give it in “constats”):
+      previous: "My last message was already processed. Cite it only alongside the first new message in a memory of explicit feedback on it (messages and retour). Elapsed time proves no connection."
       messages: "The messages:"
       day: — {day} —
       aside: " (between them)"
@@ -1996,6 +1998,8 @@ memory:
     shared_title: WHAT YOU TWO HAVE LIVED WITH OTHERS
     souvenirs: "Memories:"
     lesson: "My impression of how my reply landed that time, open to reconsideration today — {text}"
+    observed: "{age} — {text}"
+    before_contact: "On a similar occasion I read the reaction this way — {text}. What has changed? I can approach this differently or let this occasion pass."
     beliefs: "What you know (your notes):"
     nature:
       claim: reported statement
@@ -2474,6 +2478,8 @@ goals:
     earlier: "Earlier, on {day}, I noted {kept} and wondered {question}"
     reflection: "A tentative thought about my approach, open to question — {text}"
     hope: "What I hoped to gain by continuing — {text}"
+    past_hope: "My question from {day} has expired. I hoped for {text}. If this expectation is relevant to your new reading, you may revisit it with revisit=true and lesson without reopening the question."
+    rest_until: "With the current rest period, the earliest I can spontaneously choose this topic again is {date}."
     trial: "Result of the attempt on {day} — {result}"
     review: "Before the attempt on {day}, I hoped for {hope}. What I took from it, open to revision — {lesson}"
     unverified: "I read about an experience. I cannot claim it as my own."

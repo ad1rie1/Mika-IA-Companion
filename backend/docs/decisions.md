@@ -165,6 +165,7 @@ nécessaire, la ligne *Révise…*. Reporter le titre sous son thème ici et com
 - 0407 — Du souvenir d’une impression à un goût confirmé
 - 0408 — Mika peut réexaminer sa démarche et sa façon de réagir
 - 0409 — Apprendre des effets de ses choix
+- 0410 — Réexaminer un choix avant de le refaire
 
 ## Buts, projets, Forge et atelier
 

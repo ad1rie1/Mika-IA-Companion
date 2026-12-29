@@ -31,7 +31,7 @@ from mika.contracts import self_ as self_c
 from mika.contracts import social as social_c
 from mika.contracts import transcript as transcript_c
 from mika.faculties.goals import evolution
-from mika.faculties.goals.faculty import GOALS, Goal, GoalsState, audible, live, musing, status
+from mika.faculties.goals.faculty import GOALS, Goal, GoalsState, audible, live, musing, params, status
 from mika.faculties.goals.tools import by_reflecting, date_time, titled
 from mika.faculties.goals.work import worry_of
 from mika.kernel.clock import DAY, HOUR, MINUTE, local
@@ -100,12 +100,19 @@ async def _texts(s: GoalsState, frame: Frame, ports: Mapping[str, Any]) -> dict[
             if view.review:
                 prior, trial = view.review
                 refs.extend((prior.hope_ref, prior.result_ref, trial.result_ref, trial.lesson_ref))
+            if last.past_hope(frame.now):
+                refs.extend((last.question_ref, last.hope_ref))
             if last.open_question(frame.now):
                 refs.extend(r for r in (last.question_ref, last.hypothesis_ref, last.hope_ref) if r)
                 for step in view.earlier:
                     refs.extend((step.result_ref, step.question_ref))
     texts = store.content(refs) if refs else {}
-    return {"texts": texts, "evolution": _continuation(view, frame, texts) if view else []}
+    lines = _continuation(view, frame, texts) if view else []
+    if view and g:
+        earliest = g.opened_at + params(frame.env.params_of("goals", frame.root)).interest_rest_us
+        if earliest > frame.now:
+            lines.append(phrase("goals.step.rest_until", date=f"{frame.local(earliest):%Y-%m-%d %H:%M}"))
+    return {"texts": texts, "evolution": lines}
 
 
 def _who(frame: Frame, key: str | None) -> str:
@@ -182,6 +189,9 @@ def _continuation(view: InterestView, frame: Frame, texts: Mapping[str, str]) ->
             lines.append(phrase("goals.step.hope", text=quoted(neutral(hope))))
         if texts.get(last.hypothesis_ref):
             lines.append(phrase("goals.step.hypothesis", text=quoted(texts[last.hypothesis_ref])))
+    elif (last.past_hope(frame.now) and texts.get(last.result_ref) and texts.get(last.question_ref)
+          and (hope := texts.get(last.hope_ref))):
+        lines.append(phrase("goals.step.past_hope", day=last.day, text=quoted(neutral(hope))))
     if (reflection := texts.get(last.reflection_ref)) and texts.get(last.result_ref):
         lines.append(phrase("goals.step.reflection", text=quoted(neutral(reflection))))
     if view.review:

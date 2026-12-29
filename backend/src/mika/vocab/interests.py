@@ -99,9 +99,15 @@ class Exploration:
             return 1.0 if self.repeated_question else 2.0
         return 1.0 + (self.pull - 1.0) * (1.0 - age / self.horizon)
 
-    def tested_by(self, now: int, readings: tuple[tuple[int, int], ...], known: tuple[int, ...]) -> bool:
-        """L'attente peut être confrontée à une source nouvelle dans ce parcours."""
-        return (bool(self.hope_ref) and self.open_question(now)
+    def past_hope(self, now: int) -> bool:
+        """Seul l'essai immédiatement suivant pourra encore examiner cette attente."""
+        return (self.direction == "pursue" and bool(self.question_ref and self.hope_ref and self.result_ref)
+                and now >= self.at + self.horizon)
+
+    def tested_by(self, now: int, readings: tuple[tuple[int, int], ...], known: tuple[int, ...],
+                  *, revisit: bool = False) -> bool:
+        """La revisite d'une attente passée exige le même contrôle de la nouveauté du document."""
+        return (bool(self.hope_ref) and (self.open_question(now) or (revisit and self.past_hope(now)))
                 and any(key and key not in known for _, key in readings))
 
     def open_question(self, now: int) -> bool:

@@ -415,6 +415,7 @@ self:
     # suivi de ses souvenirs, du plus marquant au moins marquant
     lived: "Ce que tu as vécu, du plus marquant au moins marquant :"
     # un souvenir. {id} : son numéro ; {day} : « lundi 28 septembre » ; {text} : le souvenir
+    feedback: "Pour le souvenir #{id}, {age}, j’ai compris ainsi l’effet de mon choix — {text}. Qu’est-ce qui pourrait nuancer cette impression ?"
     moment: "[#{id}] {day} : {text}"
     # le même, avec ce qu'il lui a fait. {feeling} : « triste »
     moment_felt: "[#{id}] {day} : {text} (tu t'es sentie {feeling})"
@@ -2385,6 +2386,7 @@ memory:
       # chacun) : si la personne dit comment l'un a tourné, la relecture le donne dans « constats » (ADR 0086).
       passed: "Moments passés dont tu ne sais pas encore comment ils ont tourné (si la personne le dit, donne-le dans « constats ») :"
       # L'en-tête des messages.
+      previous: "Ma dernière intervention est déjà traitée. Cite-la uniquement avec le premier message nouveau dans le souvenir d’un retour explicite sur cette intervention (messages et retour). Le temps passé ne prouve aucun lien."
       messages: "Les messages :"
       # Un changement de jour dans les messages. {day} : circadian.date.day.
       day: — {day} —
@@ -2590,6 +2592,8 @@ memory:
     # L'en-tête de ses souvenirs (une ligne « - quand : souvenir » chacun).
     souvenirs: "Des souvenirs :"
     lesson: "Mon interprétation de l’effet de ma réponse cette fois-là, à reconsidérer aujourd’hui — {text}"
+    observed: "{age} — {text}"
+    before_contact: "Lors d’une initiative semblable, j’ai interprété ainsi la réaction reçue — {text}. Qu’est-ce qui a changé ? Je peux écrire autrement ou laisser passer cette occasion."
     # L'en-tête de ce qu'elle sait (une ligne « - croyance (comment elle le sait) » chacune).
     beliefs: "Ce que tu sais (tes notes) :"
     nature:
@@ -3516,6 +3520,8 @@ goals:
     earlier: "Le {day}, j’avais retenu {kept} et je me demandais {question}"
     reflection: "Une impression sur ma démarche, à réexaminer — {text}"
     hope: "Ce que j’espérais gagner en continuant — {text}"
+    past_hope: "Ma question du {day} a expiré. J’espérais {text}. Si cette attente reste pertinente pour ta nouvelle lecture, tu peux la réexaminer avec revisit=true et lesson, sans rouvrir la question."
+    rest_until: "Avec le délai de repos actuel, je pourrai choisir à nouveau ce sujet spontanément au plus tôt le {date}."
     trial: "Résultat de l’essai du {day} — {result}"
     review: "Avant l’essai du {day}, j’espérais {hope}. Ce que j’en ai retiré, à réexaminer — {lesson}"
     unverified: "J’ai lu le récit d’une expérience. Je ne peux pas me l’attribuer."

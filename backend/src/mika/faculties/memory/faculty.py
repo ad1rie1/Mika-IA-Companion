@@ -35,6 +35,7 @@ from mika.contracts import social as social_c
 from mika.faculties.memory.params import MemoryParams, params
 from mika.kernel.builtin import SUBJECT_FORGOTTEN
 from mika.kernel.clock import DAY, HOUR, instant, local
+from mika.kernel.codec import h64
 from mika.kernel.faculty import Faculty
 from mika.kernel.state import FrozenDict
 from mika.vocab import causes
@@ -83,10 +84,20 @@ class Reconsideration:
 
 @dataclass(frozen=True, slots=True)
 class Feedback:
+    entry: int
     item: int
     person: str
     reaction: int
     ref: str
+    at: int
+    scopes: tuple[int, ...]
+
+
+def initiative_scopes(reasons: Collection[str], subject: str | None) -> tuple[int, ...]:
+    """Même motif autour du même sujet. Un envoi dû ou une annonce reste indépendant de ces interprétations."""
+    if not reasons or (agency_c.OWED | agency_c.INFORMS).intersection(reasons):
+        return ()
+    return tuple(sorted({h64("initiative", reason, subject or "") for reason in reasons if reason}))
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,8 +182,8 @@ class MemoryState:
 #: v24 : ce qu'elle a revu d'elle-même, à noter (``reconsidered``, ADR 0391).
 #: v25 : une promesse datée tenue d'initiative garde sa référence dans l'énoncé (ADR 0405).
 #: ``night_merge_similarity``, ``night_max_merges`` : la nuit ne fond plus un souvenir dans un autre (ADR 0386)
-#: v26 : les retours attachés aux souvenirs (ADR 0409).
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=26,
+#: v27 : date et motif des retours, y compris les renforcements (ADR 0410).
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=27,
                  retired_params=("night_merge_similarity", "night_max_merges"))
 MEMORY.declare(*c.ALL)
 
@@ -499,19 +510,24 @@ def _life_recalled(s: MemoryState, e, cx) -> MemoryState:
     return replace(s, events=life_cache(events, frozenset(item.id for item in e.data.items)), life_refreshed_at=e.at if e.data.daily else s.life_refreshed_at)
 
 
-@MEMORY.reducer(c.REMEMBERED)
+@MEMORY.reducer(c.REMEMBERED, c.REINFORCED)
 def _feedback(s: MemoryState, e, cx) -> MemoryState:
     d = e.data
-    if (not d.lesson or not d.lesson.ref or not d.exchange or not d.lived or d.secret or d.lie or d.pieces
-            or d.constraints or d.internal_only or d.sensitivity >= Sensitivity.CONFIDENCE
+    if isinstance(d, c.Remembered) and (not d.lived or d.lie or d.constraints or d.internal_only):
+        return s
+    if (not d.lesson or not d.lesson.ref or not d.exchange or d.secret or d.pieces
+            or d.sensitivity is None or d.sensitivity >= Sensitivity.CONFIDENCE
             or len(d.about) != 1 or d.about != d.told_by or d.about != d.heard_by or not is_identifiable(d.about[0])):
         return s
     action, reaction = d.exchange
     if (not 0 < action < reaction < e.seq or not set(d.exchange) <= set(d.sources)
             or any(f.reaction == reaction for f in s.feedback)):
         return s
-    note = Feedback(e.seq, d.about[0], reaction, d.lesson.ref)
-    return replace(s, feedback=(*s.feedback, note)[-FEEDBACK_KEPT:])
+    item = d.item if isinstance(d, c.Reinforced) else e.seq
+    note = Feedback(e.seq, item, d.about[0], reaction, d.lesson.ref, d.reaction_at or e.at, d.scopes)
+    # Une reprise tardive conserve la place de l'expérience, même après un redémarrage.
+    notes = sorted((*s.feedback, note), key=lambda f: f.reaction)
+    return replace(s, feedback=tuple(notes[-FEEDBACK_KEPT:]))
 
 
 @MEMORY.reducer(*c.WITHDRAWING)
@@ -643,6 +659,11 @@ def _resolved(s: MemoryState, e, cx) -> MemoryState:
     promise = e.data.promise
     return replace(s, promises=s.promises.delete(promise), tries=s.tries.delete(promise),
                    kept=tuple(k for k in s.kept if k != promise))
+
+
+@MEMORY.fact(c.FEEDBACK_TO)
+def _feedback_to(s: MemoryState, cx, person: str) -> tuple[tuple[int, int, str], ...]:
+    return tuple((f.item, f.at, f.ref) for f in s.feedback if f.person == person)
 
 
 @MEMORY.fact(c.CHECKPOINT)

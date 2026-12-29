@@ -390,7 +390,8 @@ def _passions(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
     p = _p(frame)
     refs = [i.label_ref for i in s.interests.values() if i.label_ref]
     refs += [r for i in s.interests.values() for step in i.path
-             for r in (step.result_ref, step.question_ref, step.hypothesis_ref, step.taste_ref, step.reflection_ref) if r]
+             for r in (step.result_ref, step.question_ref, step.hypothesis_ref, step.taste_ref, step.reflection_ref,
+                       step.hope_ref, step.lesson_ref) if r]
     texts = ctx.store.content(list(dict.fromkeys(refs)))
     rows: list[tuple[Cell, ...]] = []
     path: list[tuple[Cell, ...]] = []
@@ -413,11 +414,18 @@ def _passions(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
             if step.taste_ref:
                 change = change or ("confirmé" if step.confirmed else "à éprouver")
                 change += " · " + (texts.get(step.taste_ref) or FORGOTTEN)
+            notes = [texts[step.reflection_ref]] if texts.get(step.reflection_ref) else []
+            if hope := texts.get(step.hope_ref):
+                notes.append("Attente · " + hope)
+            if step.retract_lesson:
+                notes.append("Interprétation retirée")
+            elif lesson := texts.get(step.lesson_ref):
+                notes.append("Interprétation · " + lesson)
             read = step.readings[-1][0]
             path.append((Text(label), When(step.at), Ref("event", str(read), f"#{read}"),
                          Text(clipped(texts.get(step.result_ref) or FORGOTTEN, CLAMP)),
                          disposition, Text(texts.get(step.question_ref) or "—"), Text(texts.get(step.hypothesis_ref) or "—"),
-                         Text(texts.get(step.reflection_ref) or "—"), Text(change or "—")))
+                         Text("\n".join(notes) or "—"), Text(change or "—")))
     table = Table((Column("sujet"), Column("d'où"), Column("niveau"), Column("vivacité"), Column("nourri"),
                    Column("fois")), tuple(rows), title="Ce qui la passionne",
                   empty="Aucun centre d'intérêt : sa persona n'en a pas encore.")
