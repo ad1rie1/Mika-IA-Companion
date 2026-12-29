@@ -393,15 +393,24 @@ self:
 
       Si une question te paraît féconde, exprime en une phrase courte ce qui te fait hésiter. Dans cette note intime, ne nomme personne, même si tu as écrit son nom dans le récit. Cite les numéros des souvenirs qui motivent cette question, dont un moment nouveau ou éclairé par une réaction récente. Garde la question à part du récit et des révisions.
 
+      Quand deux retours sur tes choix t'éclairent l'un l'autre, tu peux proposer un essai. Quelle tendance
+      reconnais-tu chez toi dans cette relation ? Que voudrais-tu tenter ou observer une autre fois, selon le contexte ?
+      Cite les deux souvenirs associés aux retours. Au moins un retour doit être nouveau. Aucun nom, ordre ni
+      réplique prête à l'emploi. Si le rapprochement te semble fragile ou sans rapport, laisse essai à null.
+
       Réponds uniquement en appelant l'outil record_story.
     # la description de l'outil record_story
     tool: Enregistre ton récit de toi, et ce que tu ne dirais plus pareil.
     # les descriptions de ses champs (self/inner.py)
     reflection: "Je m’interrogeais sur ma façon de réagir, sans certitude — {text}"
+    previous_trial: "J’avais envisagé ceci — {text}. Qu’est-ce que les nouveaux retours changent ? Envisager cet essai ne prouve pas que je l’ai fait."
     fresh: "Souvenirs vécus ou éclairés par un nouveau retour depuis ton dernier récit — {ids}"
     no_fresh: "Aucun nouveau souvenir ni retour depuis ton dernier récit."
     fields:
       recul: "Interrogation intime facultative sur ta manière de réagir, ou null"
+      trial: "Essai facultatif tiré de deux retours distincts. Dans souvenirs, cite les deux numéros, sinon laisse essai à null."
+      tendency: "Ce que je crois remarquer dans ma façon d'agir avec cette personne, en une phrase courte."
+      attempt: "Ce que je voudrais essayer et ce qui pourrait me faire changer d'avis, en une phrase courte."
       piste: "Une impression et ce que tu te demandes à son sujet, avec tes mots, sans nom ni consigne"
       causes: "Numéros des souvenirs à l’origine de cette question, dont un nouveau ou éclairé par un nouveau retour"
       recit: le récit, huit phrases au plus, à la première personne
@@ -949,6 +958,10 @@ expression:
     questions: "tes trois derniers messages se terminaient tous par une question"
     # {found} : ce qu'elle a remarqué (ci-dessus), séparé par « ; »
     reread: "En te relisant, tu remarques — pour toi seule, tu n'en parles pas : {found}."
+    refrain: >-
+      en lui écrivant de toi-même, tu as déjà repris mot pour mot {text}. Tu peux varier ta manière d’entrer en
+      contact en gardant ton intention. En tenant une promesse, la priorité reste sa demande exacte, la personne
+      concernée et le sens de ta question. La simplicité suffit
     # on ne lui a répondu qu'un bonjour à sa question. {question} : sa question
     asked: "Tu viens de lui demander « {question} », et son bonjour n'y répond pas encore."
 
@@ -2072,6 +2085,8 @@ others:
     follow_up: >-
       {who} t'avait parlé de quelque chose de prévu. L'heure est passée et tu aimerais savoir où ça en est.
       Si la personne t'a déjà donné des nouvelles ou préfère ne pas en parler, respecte ça.
+      Demande-toi si le temps seul pourrait changer ton choix. Si tu préfères attendre une nouvelle information
+      sur ce moment avant de le reconsidérer, réponds exactement [SILENCE] [WAIT]. Pour hésiter seulement, [SILENCE] suffit.
     # Le jour d'un anniversaire, d'un mariage annoncé.
     celebrate: "Aujourd'hui, c'est un jour qui se fête pour {who} (tu le vois dans « CE QUI SE PASSE DANS SA VIE »)."
     # Le même, quand c'est un proche qu'elle a raconté qui le fête (ADR 0360 : l'anniversaire de son fils).
@@ -2599,6 +2614,8 @@ memory:
     lesson: "Mon interprétation de l’effet de ma réponse cette fois-là, à reconsidérer aujourd’hui — {text}"
     observed: "{age} — {text}"
     before_contact: "À une autre occasion, j’ai interprété ainsi la réaction reçue — {text}. En quoi les circonstances et ce qu’on me demande aujourd’hui sont-ils comparables ou différents ? Je peux écarter cette impression, écrire autrement ou garder le silence."
+    trial: "À partir de deux retours, je me demandais si je pouvais faire autrement — {text}. Ce que cette personne me dit maintenant peut me faire revoir cet essai."
+    requested: "Cette fois-là, la personne m’avait expressément demandé des nouvelles. {text}"
     # L'en-tête de ce qu'elle sait (une ligne « - croyance (comment elle le sait) » chacune).
     beliefs: "Ce que tu sais (tes notes) :"
     nature:

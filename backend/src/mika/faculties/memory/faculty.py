@@ -91,6 +91,8 @@ class Feedback:
     ref: str
     at: int
     scopes: tuple[int, ...]
+    moment: int = 0
+    requested: bool = False
 
 
 def initiative_scopes(reasons: Collection[str], subject: str | None) -> tuple[int, ...]:
@@ -189,7 +191,8 @@ class MemoryState:
 #: v27 : date et motif des retours, y compris les renforcements (ADR 0410).
 #: v28 : dernier retrait d'une source, pour les reprises et les récits en cours (ADR 0411).
 #: v29 : dernière consigne de suivi par occurrence (ADR 0412).
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=29,
+#: v30 : sujet effectivement abordé par l'initiative qui a reçu un retour (ADR 0413).
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=30,
                  retired_params=("night_merge_similarity", "night_max_merges"))
 MEMORY.declare(*c.ALL)
 
@@ -334,7 +337,7 @@ def _followed(s: MemoryState, e, cx) -> MemoryState:
         ev = s.events.get(head) if head is not None else None
         if ev is None or (d.occurrence and ev.when != d.occurrence and not ev.yearly):
             return s
-    return replace(s, events=s.events.set(ev.id, replace(ev, followed_at=e.at)))
+    return replace(s, events=s.events.set(ev.id, replace(ev, followed_at=e.at, followed_action=d.action)))
 
 
 def thread_of(s: MemoryState, item: int) -> int:
@@ -539,7 +542,17 @@ def _feedback(s: MemoryState, e, cx) -> MemoryState:
             or any(f.reaction == reaction for f in s.feedback)):
         return s
     item = d.item if isinstance(d, c.Reinforced) else e.seq
-    note = Feedback(e.seq, item, d.about[0], reaction, d.lesson.ref, d.reaction_at or e.at, d.scopes)
+    # Une question demandée peut avoir été posée au titre d'une promesse. Son effet peut éclairer un
+    # suivi ultérieur, sans jamais soumettre l'engagement lui-même à ce rapprochement.
+    moments = [ev for ev in s.events.values() if ev.followed_action == action and not ev.secret
+               and ev.told_by == ev.about == d.about and ev.sensitivity < Sensitivity.CONFIDENCE]
+    moment = moments[0] if len(moments) == 1 else None
+    scopes = d.scopes
+    requested = bool(moment and 0 < moment.guidance_source < action and not moment.wait_for_news)
+    if moment and not scopes and requested:
+        scopes = initiative_scopes((others_c.FOLLOW_UP,), f"{c.MOMENT_SUBJECT}{moment.key}")
+    note = Feedback(e.seq, item, d.about[0], reaction, d.lesson.ref, d.reaction_at or e.at, scopes,
+                    moment.id if moment else 0, requested)
     # Une reprise tardive conserve la place de l'expérience, même après un redémarrage.
     notes = sorted((*s.feedback, note), key=lambda f: f.reaction)
     return replace(s, feedback=tuple(notes[-FEEDBACK_KEPT:]))
@@ -677,8 +690,8 @@ def _resolved(s: MemoryState, e, cx) -> MemoryState:
 
 
 @MEMORY.fact(c.FEEDBACK_TO)
-def _feedback_to(s: MemoryState, cx, person: str) -> tuple[tuple[int, int, str], ...]:
-    return tuple((f.item, f.at, f.ref) for f in s.feedback if f.person == person)
+def _feedback_to(s: MemoryState, cx, person: str) -> tuple[c.ReactionRef, ...]:
+    return tuple(c.ReactionRef(f.item, f.at, f.ref, f.requested) for f in s.feedback if f.person == person)
 
 
 @MEMORY.fact(c.CHECKPOINT)
@@ -730,7 +743,7 @@ def occurrence(ev: c.LifeEvent, now: int, tz: ZoneInfo, p: MemoryParams) -> c.Li
         at = instant(moment)
         if at > ev.when and now <= at + keep:
             return replace(ev, when=at, followed_at=ev.followed_at if ev.followed_at >= day_of(at, tz) else 0,
-                           wait_for_news=False, guidance_source=0)
+                           wait_for_news=False, guidance_source=0, followed_action=0)
     return ev
 
 

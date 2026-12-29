@@ -77,7 +77,7 @@ def test_old_moments_replay_unchanged():
     # une ligne de l'archive d'avant, sans les champs nouveaux, se relit à l'identique
     raw = json.dumps({k: v for k, v in asdict(ev).items()
                       if k not in ("until", "precision", "scope", "shared", "official", "likelihood",
-                                   "wait_for_news", "guidance_source")})
+                                   "wait_for_news", "guidance_source", "followed_action")})
     assert decode(raw) == ev
 
 

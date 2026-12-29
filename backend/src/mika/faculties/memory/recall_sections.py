@@ -89,6 +89,8 @@ def _plain_lines(recalled: list[Recalled], now: int, *, beliefs: bool,
                          + (f" ({r.faded})" if r.faded else ""))
             if r.lesson:
                 lines[-1] += " " + lesson_words(r.lesson, initiative=r.initiative)
+                if r.trial:
+                    lines[-1] += " " + phrase("memory.recall.trial", text=r.trial)
     return lines
 
 

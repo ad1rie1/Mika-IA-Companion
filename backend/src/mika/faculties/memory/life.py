@@ -64,6 +64,7 @@ from mika.kernel.frame import Frame
 from mika.kernel.language import english
 from mika.vocab.affect import facets_valence
 from mika.vocab.days import mentioned_days
+from mika.vocab.episodes import Kind
 from mika.vocab.people import is_identifiable
 from mika.vocab.words import fold, stems, takes_up
 
@@ -276,14 +277,14 @@ class Follow:
             return
         since = min(opens[e.id] for e in moments)
         t = transcript_c.thread_table()
-        rows = store.query_mind(select(t.c.id, t.c.at, t.c.person, t.c.text)
+        rows = store.query_mind(select(t.c.id, t.c.at, t.c.person, t.c.text, t.c.kind)
                                 .where(t.c.role == "assistant", t.c.id > self.upto, t.c.id <= head, t.c.at >= since)
                                 .order_by(t.c.id))
         texts = store.content([e.text_ref for e in moments if e.text_ref])
         drafts: list[Draft[Any]] = []
         done: set[int] = set()
         resolve, _ = identity_c.resolvers(frame.get)
-        for seq, at, handle, said in rows:
+        for seq, at, handle, said, kind in rows:
             person = resolve(handle)
             names = names_between(frame, person)
             mine = [e for e in moments if _concerns(frame, e, person) and int(seq) >= e.id and int(at) >= opens[e.id]]
@@ -292,6 +293,7 @@ class Follow:
                     continue
                 done.add(e.id)
                 drafts.append(c.MOMENT_FOLLOWED.draft(event=e.id, thread=e.key, occurrence=e.when,
+                                                      action=int(seq) if kind == Kind.INITIATIVE else 0,
                                                       dedupe_key=f"repris:{e.id}:{seq}"))
         self.upto = head
         if drafts:

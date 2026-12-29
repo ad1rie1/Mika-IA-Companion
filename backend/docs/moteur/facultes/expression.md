@@ -11,6 +11,10 @@ ce qu'elle se répète, la seconde passe de l'autrice, le murmure et la livraiso
 
 ## Les règles à ne pas casser
 
+- Les initiatives privées se comparent aussi entre elles sur le fil autorisé. Les réponses intermédiaires
+  ne masquent plus une formulation revenue à l'identique. La remarque suit les habitudes jusque dans la
+  seconde passe sans imposer de formulation (ADR 0413).
+
 - **Les balises ne partent jamais vers la personne** : l'émotion en facettes (`[EMOTION: sad 0.6, love 0.3]`), la
   lecture de la personne (`[EN_FACE: …]`), la marque de mensonge (`[MENSONGE: …]`, qui ne garde que la place du
   passage faux).

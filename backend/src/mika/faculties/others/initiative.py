@@ -27,6 +27,7 @@ from mika.contracts import social as social_c
 from mika.contracts import transcript as transcript_c
 from mika.faculties.others.faculty import (
     OTHERS,
+    Occasion,
     OthersParams,
     OthersState,
     band_of,
@@ -322,6 +323,7 @@ def _follow_up(s: OthersState, frame: Frame) -> list[Candidate]:
         hard = _hard(frame, person)
         due = [ev for ev in frame.get(memory_c.LIFE_EVENTS(person))
                if not ev.ongoing and memory_c.can_raise(ev, person)
+               and s.waiting.get(ev.key) != Occasion.follow_up(person, ev)
                and not (hard and _minor(ev)) and (ev.festive or not ev.yearly)
                and s.spoke.get(ev.key, 0) < (_day_start(ev.when, frame) if ev.festive else ev.when)
                and (last <= ev.when or (not _minor(ev) and not ev.festive and ev.noted_at <= ev.when

@@ -220,13 +220,22 @@ self:
 
       If a question feels worth keeping, express your uncertainty in one short sentence. In this private note, name no one, even if you wrote their name in your account. Cite the numbers of the memories behind your question, including a new experience or one that a recent reaction sheds light on. Keep this question separate from the account and revisions.
 
+      When two reactions to your choices shed light on each other, you can suggest an experiment. What tendency
+      do you notice in your own behaviour in this relationship? What would you like to try or observe next time,
+      depending on the circumstances? Cite the two memories associated with the reactions. At least one reaction
+      must be new. No names, orders or scripts. If the connection seems weak or unrelated, leave essai null.
+
       Reply only by calling the record_story tool.
     tool: Records your story of yourself, and what you would no longer put the same way.
     reflection: "A question I had about my own reactions, still open — {text}"
+    previous_trial: "I had considered this — {text}. What does the new feedback change? Considering an experiment does not mean I tried it."
     fresh: "Memories with a new experience or new feedback since your last account — {ids}"
     no_fresh: "No new memories or feedback since your last account."
     fields:
       recul: "Optional private question about your own reactions, or null"
+      trial: "Optional experiment based on two distinct reactions. Cite both numbers in souvenirs, otherwise leave essai null."
+      tendency: "What I think I notice about the way I act with this person, in one short sentence."
+      attempt: "What I would like to try and what could change my mind, in one short sentence."
       piste: "A tentative observation and what you wonder about it, in your own words, with no names or instructions"
       causes: "Numbers of memories behind this question, including one with a new experience or new feedback"
       recit: the story, eight sentences at most, in the first person
@@ -800,6 +809,10 @@ expression:
     told: "you have already told them “{said}”: they know it"
     questions: your last three messages all ended with a question
     reread: "Reading yourself back, you notice — for you alone, you don’t talk about it: {found}."
+    refrain: >-
+      when reaching out to this person, you have already repeated {text} word for word. You can vary how you
+      start the conversation while keeping your intention. When keeping a promise, stay faithful to their exact
+      request, the person concerned and the meaning of your question. Keeping it simple is enough
     asked: You have just asked them “{question}”, and their hello doesn’t answer it yet.
 
   # ── Le murmure ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -1492,6 +1505,8 @@ others:
     follow_up: >-
       {who} told you about something they had planned. The time has passed and you wonder how things are going.
       If they already gave you an update or would prefer to leave it there, respect that.
+      Consider whether time alone could change your mind. If you would rather wait for new information about
+      this event before considering it again, reply exactly [SILENCE] [WAIT]. For a passing hesitation, [SILENCE] is enough.
     celebrate: Today is a day to celebrate for {who} (you can see it in “WHAT IS GOING ON IN THEIR LIFE”).
     celebrate_close: >-
       Today, there is something to celebrate in the life of {who} (you can see it in “WHAT IS GOING ON IN THEIR
@@ -2005,6 +2020,8 @@ memory:
     lesson: "My impression of how my reply landed that time, open to reconsideration today — {text}"
     observed: "{age} — {text}"
     before_contact: "On another occasion I read the reaction this way — {text}. How do the circumstances and what I am being asked today compare? I can set this impression aside, approach this differently or stay quiet."
+    trial: "Two reactions made me wonder about trying a different approach — {text}. What this person tells me now could change my mind."
+    requested: "On that occasion, they had explicitly asked me to check in. {text}"
     beliefs: "What you know (your notes):"
     nature:
       claim: reported statement

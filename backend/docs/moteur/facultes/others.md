@@ -36,6 +36,8 @@ l'inquiétude, et les motifs d'initiative qui en naissent.
   garde son fil et vérifie que le moment reste d'actualité avant l'envoi (ADR 0404).
   Une personne qui veut reprendre elle-même le sujet peut le préciser après l'annonce, puis changer d'avis.
   La mémoire porte la consigne sur cette seule occurrence (ADR 0412).
+  Mika peut aussi décider d'attendre du nouveau. Seule la version du moment qu'elle examinait est écartée
+  du suivi. Elle peut encore se raviser après une abstention ordinaire (ADR 0413).
 - Ses attentions suivent des tables par proximité (`social.ByCloseness`, ADR 0150) : une amie entière, une
   connaissance un peu, une inconnue rien.
 - Un au revoir se reconnaît à sa forme, à l'arrivée du message (`others.farewell`). Trois réponses d'un mot : faire

@@ -67,6 +67,8 @@ après le commit. Le prompt et les outils : `docs/moteur/prompt.md` ; les modèl
   relecture facultative (`EpisodePolicy.review`), prélude, commit gardé et règlement.
   Les politiques sont dans `app/composition.py::policies()`, les types dans `vocab/episodes.py`.
 - Jamais un silence déguisé ni la redite de son dernier message, sauf avec un fichier (`runtime/reply_text.py`).
+- Lors d'une abstention, la réponse exacte `[SILENCE] [WAIT]` signale un choix d'attendre du nouveau.
+  La faculté qui suit le sujet décide de la portée de cette indication (ADR 0413).
 - **Une réponse à un geste** (`Kernel.gesture`, ADR 0369) : une caresse ouvre une réponse sans message, au premier
   plan, où elle peut se taire. Endormie, elle ne la sent pas : rien au journal (`feels_gesture`). Pas deux fois de suite
   (`gesture_quiet_s`), ni quand la personne écrit (`answers_gesture`). Elle prend le tour de la personne dans les voies :

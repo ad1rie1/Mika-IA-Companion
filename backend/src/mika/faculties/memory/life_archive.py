@@ -101,7 +101,7 @@ class LifeArchive:
                         continue  # tranché une fois pour toutes (ADR 0086)
                     item = replace(item, outcome=d.outcome, resolved_at=e.at)
                 elif e.type.name == c.MOMENT_FOLLOWED.name:
-                    item = replace(item, followed_at=e.at)
+                    item = replace(item, followed_at=e.at, followed_action=d.action)
                 elif e.type.name == c.MOMENT_GUIDED.name:
                     item = item.guided(d)
                 else:
@@ -122,9 +122,17 @@ class LifeArchive:
 # vraisemblance (ADR 0084). v5 : comment il a tourné (``outcome``, ADR 0086). v6 : la table déclarée pour les deux
 # moteurs (ADR 0101) ; le jour de l'année calculé ici, en UTC. v7 : quand il a été noté (``noted_at``, ADR 0364). v8 :
 # un secret levé (ADR 0385). v9 : consigne de suivi de cette occurrence (ADR 0412).
-MEMORY.projector(c.LIFE_TABLE, version=9, tier=Tier.T0,
+# v10 : numéro de l'initiative qui en a parlé (ADR 0413).
+MEMORY.projector(c.LIFE_TABLE, version=10, tier=Tier.T0,
                  types=[c.EVENT_NOTED, c.MOMENT_FOLLOWED, c.MOMENT_GUIDED, c.SITUATION_ENDED, c.RESOLVED,
                         c.UNSEALED])(LifeArchive)
+
+
+def by_ids(store, ids: set[int]) -> list[c.LifeEvent]:
+    """Les seuls moments désignés par les retours encore pertinents. Un numéro remplacé disparaît."""
+    t = life()
+    return [decode(raw) for (raw,) in store.query_mind(
+        select(t.c.payload).where(t.c.id.in_(sorted(ids))).order_by(t.c.id))] if ids else []
 
 
 def for_people(store, people, limit=256):

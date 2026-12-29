@@ -19,7 +19,8 @@ from mika.faculties.expression.faculty import EXPRESSION, ExpressionState, param
 from mika.kernel.clock import HOUR, MINUTE
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
-from mika.kernel.language import SEMICOLON, also, either
+from mika.kernel.language import SEMICOLON, also, either, quoted
+from mika.kernel.prompt import neutral
 from mika.vocab.episodes import CONVERSATIONAL, Kind
 from mika.vocab.phrasebook import phrase
 from mika.vocab.tag import SILENCE_TOKEN, strip_prosody
@@ -217,6 +218,20 @@ class Openings:
     said: tuple[str, ...] = ()
     #: la conversation en cours a commencé après un silence et elle n'y a encore rien dit : sa réponse l'ouvre
     opens: bool = False
+    refrain: str = ""
+
+
+def _refrain(messages: Sequence[str]) -> str:
+    """La dernière formulation déjà revenue dans ses initiatives. Un salut seul ne suffit pas."""
+    seen = set()
+    for text in messages:
+        words = tuple(_words(text))
+        if len(words) < 4 or SILENCE_TOKEN in text:
+            continue
+        if words in seen:
+            return quoted(neutral(" ".join(strip_prosody(text).split())[:SAID_OF_HERSELF_MAX]))
+        seen.add(words)
+    return ""
 
 
 @EXPRESSION.enricher("own_openings", episodes=CONVERSATIONAL, deadline_ms=300, reads=[identity_c.THREAD])
@@ -230,7 +245,7 @@ async def _own_openings(s: ExpressionState, frame: Frame, ports: Mapping[str, An
         return None
     gap = params(frame.env.params_of("expression", frame.root)).opening_gap_us
     t = transcript_c.thread_table()
-    window = store.query_mind(select(t.c.id, t.c.at, t.c.role).where(*_thread_of(t, frame))
+    window = store.query_mind(select(t.c.id, t.c.at, t.c.role, t.c.kind, t.c.mode).where(*_thread_of(t, frame))
                               .order_by(t.c.id.desc()).limit(OPENINGS_SCAN))
     # chaque silence d'au moins ``gap`` ouvre une conversation (numérotée dans l'ordre), le tout début du fil aussi
     # quand on l'a relu en entier ; sinon, ce qui précède le premier silence relu a commencé avant la fenêtre et ne
@@ -240,7 +255,7 @@ async def _own_openings(s: ExpressionState, frame: Frame, ports: Mapping[str, An
     whole = len(window) < OPENINGS_SCAN
     conv, prev = 0, None
     first: dict[int, int] = {}
-    for mid, at, role in reversed(window):
+    for mid, at, role, _, _ in reversed(window):
         if (prev is None and whole) or (prev is not None and int(at) - prev >= gap):
             conv += 1
         prev = int(at)
@@ -250,11 +265,20 @@ async def _own_openings(s: ExpressionState, frame: Frame, ports: Mapping[str, An
     # y a parlé
     convs = [n for n in range(conv, 0, -1) if n in first or n == conv][:4]
     wanted = [first[n] for n in convs if n in first]
+    # Les réponses ordinaires peuvent séparer deux initiatives de plusieurs jours, voire masquer les deux.
+    initiatives = []
+    aud = frame.audience
+    if (aud and ep.kind == Kind.INITIATIVE and aud.private_ok and not aud.public and not aud.room
+            and not any(ep.attrs.get(k) for k in ("room", "mode", "strand"))):
+        initiatives = [int(mid) for mid, _, role, kind, mode in window
+                       if role == "assistant" and kind == Kind.INITIATIVE and not mode][:HABIT_WINDOW]
+        wanted.extend(initiatives)
     texts = {int(i): str(x) for i, x in store.query_mind(select(t.c.id, t.c.text).where(t.c.id.in_(wanted)))} \
         if wanted else {}
     rows = [texts.get(first[n]) if n in first else None for n in convs]
     said = tuple(x for x in reversed(rows) if x is not None)[-3:]
-    return Openings(said=said, opens=bool(rows) and rows[0] is None)
+    return Openings(said=said, opens=bool(rows) and rows[0] is None,
+                    refrain=_refrain([texts[i] for i in initiatives if i in texts]))
 
 
 @EXPRESSION.enricher("last_heard", episodes=[Kind.REPLY], deadline_ms=300)
@@ -302,6 +326,8 @@ def _habits(s: ExpressionState, frame: Frame, enrich: Mapping[str, Any]) -> str 
     opened = openings.said if opening else ()
     said = enrich.get("own_words") or ()
     found = repeats(said, frame.now, opened)
+    if openings.refrain and ep is not None and ep.kind == Kind.INITIATIVE:
+        found.append(phrase("expression.habits.refrain", text=openings.refrain))
     told = said_of_herself(said, frame.now)
     if told:
         found = [*found, phrase("expression.habits.told", said=told)]

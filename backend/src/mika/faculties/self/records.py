@@ -55,6 +55,8 @@ class Inner:
     interests: tuple[tuple[str, str], ...] = ()
     reflection_ref: str = ""
     reflection_sources: tuple[int, ...] = ()
+    trial_ref: str = ""
+    observations: tuple[tuple[int, int], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

@@ -72,11 +72,25 @@ STORY_CHARS, NOTE_CHARS = 2000, 400
 @SELF.reducer(c.INNER_NARRATED)
 def _narrated(s: SelfState, e, cx) -> SelfState:
     d = e.data
+    # Une réécriture indépendante sans retour nouveau conserve la même référence, sans recopier la note.
+    trial_ref = d.trial.ref if d.trial else ""
+    if (not d.trial and d.observations and d.observations == s.inner.observations and d.lineage == s.inner.lineage
+            and d.keeper == s.inner.keeper and not s.inner.stale and not s.inner.masked):
+        trial_ref = s.inner.trial_ref
     return replace(s, inner=Inner(
         text_ref=d.text.ref or "", at=e.at, keeper=d.keeper, about=d.about, lineage=d.lineage, sources=d.sources,
         souvenirs=s.souvenirs, self_beliefs=s.self_beliefs, changes=s.changes, revised=s.revised, lived=s.lived,
         knows=d.knows, interests=d.interests, reflection_ref=d.reflection.ref if d.reflection else "",
-        reflection_sources=d.reflection_sources))
+        reflection_sources=d.reflection_sources, trial_ref=trial_ref or "", observations=d.observations))
+
+
+@SELF.fact(c.TRIAL_FOR)
+def _trial_for(s: SelfState, cx, person: str) -> tuple:
+    """Les références seules. Le rappel contrôle les droits et la pertinence avant toute lecture."""
+    i = s.inner
+    if not i.trial_ref or i.stale or i.masked or i.keeper != person or not i.lineage:
+        return ()
+    return i.trial_ref, i.observations, i.lineage
 
 
 @SELF.reducer(*memory_c.WITHDRAWING)
@@ -187,9 +201,10 @@ def _observations(told: Sequence[Known], keeper: str, frame: Frame, store: Any) 
                and k.lineage == lineage_of(k.id, k.about, k.sensitivity, told_by=k.told_by, heard_by=k.heard_by)}
     if not allowed:
         return []
-    notes = [(i, at, ref) for i, at, ref in frame.get(memory_c.FEEDBACK_TO(keeper)) if i in allowed][-2:]
-    texts = store.content([ref for _, _, ref in notes]) if notes else {}
-    return [(i, at, texts[ref]) for i, at, ref in notes if texts.get(ref)]
+    notes = [f for f in frame.get(memory_c.FEEDBACK_TO(keeper)) if f.item in allowed][-2:]
+    texts = store.content([f.ref for f in notes]) if notes else {}
+    return [(f.item, f.at, phrase("memory.recall.requested", text=text) if f.requested else text)
+            for f in notes if (text := texts.get(f.ref))]
 
 
 def inner_changes(s: SelfState, frame: Frame, p: SelfParams) -> float:
@@ -199,9 +214,12 @@ def inner_changes(s: SelfState, frame: Frame, p: SelfParams) -> float:
     changes = changes_since(s, frame, p, Since(o.at, o.souvenirs, o.self_beliefs, o.changes + s.revised - o.revised,
                                                o.lived, o.knows, o.interests))
     # Un souvenir neuf compte déjà. Seule une réaction ultérieure sur une source du récit peut s'y ajouter.
-    if o.sources and o.keeper and o.keeper == keeper_of(frame):
-        changes += sum(1 for item, at, _ in frame.get(memory_c.FEEDBACK_TO(o.keeper))
-                       if item in o.sources and at > o.at)
+    if (keeper := keeper_of(frame)) and (not o.keeper or o.keeper == keeper):
+        feedback = frame.get(memory_c.FEEDBACK_TO(keeper))
+        changes += sum(1 for f in feedback if f.item in o.sources and f.at > o.at)
+        # Deux expériences à confronter peuvent compter avant même d'avoir accumulé un lot de souvenirs.
+        if len({f.item for f in feedback}) >= 2 and any(f.at > o.at for f in feedback):
+            changes = max(changes, 1.0)
     return changes
 
 
@@ -211,10 +229,12 @@ def _fresh(m: Matter, since: int) -> set[int]:
 
 
 def prompt_of(m: Matter, frame: Frame, previous: str | None, reflection: str | None = None,
-              since: int = 0) -> str:
+              since: int = 0, trial: str | None = None) -> str:
     lines = [phrase("self.narrative.previous", previous=previous), ""] if previous else []
     if reflection:
         lines += [phrase("self.inner.reflection", text=quoted(neutral(reflection))), ""]
+    if trial:
+        lines += [phrase("self.inner.previous_trial", text=quoted(neutral(trial))), ""]
     if m.told:
         lines += [phrase("self.inner.lived"), *(_moment(k, frame) for k in m.told), ""]
     for item, at, text in m.feedback:
@@ -274,9 +294,16 @@ class Reflection(BaseModel):
         min_length=1, max_length=6, description=phrase("self.inner.fields.causes"))
 
 
+class Trial(BaseModel):
+    tendance: str = Field(min_length=1, max_length=280, description=phrase("self.inner.fields.tendency"))
+    tentative: str = Field(min_length=1, max_length=280, description=phrase("self.inner.fields.attempt"))
+    souvenirs: list[Annotated[int, Field(strict=True, gt=0)]] = Field(min_length=2, max_length=2)
+
+
 class Story(BaseModel):
     recit: str = Field(description=phrase("self.inner.fields.recit"))
     recul: Reflection | None = Field(default=None, description=phrase("self.inner.fields.recul"))
+    essai: Trial | None = Field(default=None, description=phrase("self.inner.fields.trial"))
     revisions: list[XRevision] = Field(default_factory=list, description=phrase("self.inner.fields.revisions"))
 
 
@@ -299,7 +326,11 @@ def parse(response: LLMResponse) -> Story:
         reflection = Reflection.model_validate(raw["recul"]) if raw.get("recul") is not None else None
     except ValidationError:
         reflection = None
-    return Story(recit=str(raw.get("recit") or ""), revisions=revisions, recul=reflection)
+    try:
+        trial = Trial.model_validate(raw["essai"]) if raw.get("essai") is not None else None
+    except ValidationError:
+        trial = None
+    return Story(recit=str(raw.get("recit") or ""), revisions=revisions, recul=reflection, essai=trial)
 
 
 def strangers(frame: Frame, m: Matter, keeper: str) -> list[str]:
@@ -353,6 +384,27 @@ def _reflection(note: Reflection | None, m: Matter, inner: Inner, frame: Frame,
     return Content.of(text, level=level), sources
 
 
+def _trial(note: Trial | None, m: Matter, inner: Inner, frame: Frame,
+           keeper: str) -> tuple[Content | None, tuple[tuple[int, int], ...]]:
+    """Deux souvenirs distincts éclairés par des retours montrés. Une question seule ne fait pas une preuve."""
+    observations = tuple((item, at) for item, at, _ in m.feedback)
+    ids = {i for i, _ in observations}
+    if len(ids) != 2 or not ids <= {k.id for k in m.told}:
+        return None, ()
+    if not any(at > inner.at for _, at in observations):
+        keep = (inner.trial_ref and inner.keeper == keeper and observations == inner.observations
+                and inner.lineage == m.lineage
+                and not inner.masked and not inner.stale)
+        return None, observations if keep else ()
+    if not note or set(note.souvenirs) != ids:
+        return None, ()
+    names = [*known_names(frame), frame.get(identity_c.IDENTITY(keeper)).name]
+    parts = [" ".join(untagged(visible(t)).split()) for t in (note.tendance, note.tentative)]
+    if not all(parts) or mentions(" ".join(parts), names) or same_words(*parts):
+        return None, ()
+    return Content.of(" ".join(parts), level=int(Sensitivity.PERSONAL)), observations
+
+
 def _reread(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame) -> tuple[str | None, str | None]:
     """La question ne revient qu'avec les souvenirs auxquels elle se rapporte, dans le même cadre intime."""
     if (inner.stale or inner.masked or inner.keeper != keeper or not inner.text_ref
@@ -397,10 +449,18 @@ class Confide:
             self.retry_at = frame.now + p.narrative_every_us  # rien que le récit de tous ne dise déjà
             return
         previous, question = _reread(state.inner, keeper, m, store, frame)
+        trial_ref = state.inner.trial_ref
+        prior = None
+        if previous and trial_ref and any(at > state.inner.at for _, at, _ in m.feedback):
+            sources = {i for i, _ in state.inner.observations}
+            told = [k for k in m.told if k.id in sources]
+            valid = {(i, at) for i, at, _ in _observations(told, keeper, frame, store)}
+            if state.inner.observations and set(state.inner.observations) <= valid:
+                prior = store.content([trial_ref]).get(trial_ref)
         persona = persona_for(frame, "full")
         request = LLMRequest(role="narrative", call_id=f"{ctx.run_id}#0", persona=persona,
                              system_stable=f"{persona.text}\n\n{phrase('self.inner.system')}",
-                             messages=(Message("user", prompt_of(m, frame, previous, question, state.inner.at)),),
+                             messages=(Message("user", prompt_of(m, frame, previous, question, state.inner.at, prior)),),
                              tools=(tool(),),
                              max_tokens=1500, lane="background", priority=4)
         response = await ctx.llm.call(request)
@@ -414,9 +474,11 @@ class Confide:
         voice = VoiceProvenance(call_id=request.call_id, persona_hash=persona.hash, role="narrative",
                                 model=response.model)
         reflection, sources = _reflection(story.recul, m, state.inner, frame, keeper)
+        trial, observations = _trial(story.essai, m, state.inner, frame, keeper)
         await record_story(ctx,
             c.INNER_NARRATED.draft(
                 reflection=reflection, reflection_sources=sources,
+                trial=trial, observations=observations,
                 text=Content.of(text, level=int(Sensitivity.PERSONAL)), voice=voice, keeper=keeper,
                 souvenirs=state.souvenirs, about=(*m.through, keeper) if reflection else m.through,
                 lineage=m.lineage, sources=tuple(k.id for k in m.told),

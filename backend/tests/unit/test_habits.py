@@ -13,12 +13,13 @@ from sqlalchemy import insert
 from mika.contracts import identity as identity_c
 from mika.contracts import transcript as transcript_c
 from mika.faculties.expression import pending_question, repeats, said_of_herself
-from mika.faculties.expression.habits import _own_openings, _own_words
+from mika.faculties.expression.habits import _habits, _own_openings, _own_words
 from mika.faculties.transcript import Thread
 from mika.kernel.clock import HOUR, MINUTE
 from mika.ports.llm import LLMResponse
 from mika.ports.paging import fold_text
 from mika.sim.clock import run_virtual
+from mika.vocab.episodes import Kind
 from mika.vocab.phrasebook import phrase
 from tests.fixtures.mika import at_paris, boot, build, connect, said
 from tests.fixtures.sqldb import SqlDB
@@ -345,7 +346,7 @@ def test_her_repetitions_are_counted_on_every_address_her_history_rereads():
     facts = {identity_c.THREAD("ext_5"): ("ext_5", "user_1")}
 
     def frame(private_ok: bool) -> NS:
-        return NS(episode=NS(target="ext_5", attrs={}), audience=NS(private_ok=private_ok),
+        return NS(episode=NS(kind=Kind.REPLY, target="ext_5", attrs={}), audience=NS(private_ok=private_ok),
                   get=lambda ref: facts[ref], env=NS(params_of=lambda *a: None), root=None)
 
     opened = asyncio.run(_own_openings(None, frame(True), {"store": db}))
@@ -354,3 +355,37 @@ def test_her_repetitions_are_counted_on_every_address_her_history_rereads():
     closed = asyncio.run(_own_openings(None, frame(False), {"store": db}))
     assert closed.said == () and closed.opens
     assert asyncio.run(_own_words(None, frame(False), {"store": db})) == ()
+
+
+async def test_two_initiatives_can_echo_across_many_replies_only_on_the_right_thread():
+    db = SqlDB()
+    Thread().create(db, "")
+    text = "Est-ce que ton projet avance comme prévu ?"
+    ep = NS(target="user_1", kind=Kind.INITIATIVE, attrs={})
+    frame = NS(episode=ep, audience=NS(private_ok=True, public=False, room=None),
+               get=lambda ref: ("user_1",), env=NS(params_of=lambda *a: None), root=None, now=9 * HOUR)
+
+    def say(i, kind=Kind.INITIATIVE, words=text, **kw):
+        db.execute(insert(transcript_c.thread_table()), [
+            dict(id=i, at=i * M, role="assistant", person="user_1", text=words, kind=kind) | kw])
+
+    async def marked():
+        return await _own_openings(None, frame, {"store": db})
+
+    say(1)
+    say(2, person="user_2")
+    say(3, room="café")
+    say(4, strand="travail")
+    say(5, mode="pro")
+    for i in range(6, 14):
+        say(i, Kind.REPLY)
+    assert not (await marked()).refrain
+    say(14, words=text.upper())
+    opened = await marked()
+    assert text in opened.refrain
+    assert text in _habits(None, frame, {"own_openings": opened})
+    frame.audience.private_ok = False
+    assert not (await marked()).refrain
+    frame.audience.private_ok = True
+    ep.kind = Kind.REPLY
+    assert not (await marked()).refrain

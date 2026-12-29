@@ -1,11 +1,11 @@
 # Les décisions de Mika
 
-Index par thème. L'ADR 0050 se lit dans `docs/decisions/0050.md`. Archives git dans `backendv2/docs/adr/`.
+Voir `docs/decisions/0050.md`. Archives dans `backendv2/docs/adr/`.
 
-**Lire.** « Révise » et « Révisée par » relient les versions. La plus récente fait foi.
+« Révise » et « Révisée par » relient les versions. La dernière fait foi.
 
-**Ajouter.** Numéro suivant, `# NNNN — Titre`, cinq puces au plus, une phrase *Pourquoi*, renvois réciproques
-si révision. Reporter le titre sous son thème ici.
+**Ajouter.** Numéro suivant, `# NNNN — Titre`, cinq puces maximum, une phrase *Pourquoi*, renvois réciproques.
+Classer ici par thème.
 
 **Numéros non attribués :** 0167.
 
@@ -168,6 +168,7 @@ si révision. Reporter le titre sous son thème ici.
 - 0410 — Réexaminer un choix avant de le refaire
 - 0411 — Reprendre sans réapprendre
 - 0412 — Retrouver la bonne occasion
+- 0413 — Éprouver sa manière de prendre des nouvelles
 
 ## Buts, projets, Forge et atelier
 

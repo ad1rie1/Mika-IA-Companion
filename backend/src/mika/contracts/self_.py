@@ -253,6 +253,9 @@ class InnerNarrated(Payload):
     #: Une interrogation à reprendre au prochain récit, liée à des souvenirs montrés (ADR 0408).
     reflection: Content | None = None
     reflection_sources: tuple[int, ...] = ()
+    #: Une hypothèse sur sa façon de réagir, à éprouver devant la même personne (ADR 0413).
+    trial: Content | None = None
+    observations: tuple[tuple[int, int], ...] = ()  # souvenir, date du retour
     knows: tuple[str, ...] = ()
     interests: tuple[tuple[str, str], ...] = ()
 
@@ -412,7 +415,7 @@ DREAMT = event_type("self.dreamt", OWNER, Dreamt, public=True, content=("text",)
 NARRATED = event_type("self.narrated", OWNER, Narrated, public=True, content=("text",), subjects=("about",),
                       authored=True)
 INNER_NARRATED = event_type("self.inner_narrated", OWNER, InnerNarrated, public=True,
-                            content=("text", "reflection"), subjects=("about",), authored=True)
+                            content=("text", "reflection", "trial"), subjects=("about",), authored=True)
 RECONSIDERED = event_type("self.reconsidered", OWNER, Reconsidered, public=True, content=("text",),
                           subjects=("about", "told_by"), authored=True)
 WOKE_WITH = event_type("self.woke_with", OWNER, WokeWith, public=True)
@@ -429,6 +432,7 @@ CHARACTER = FactKey("self.character", type=str)
 #: sa description et ce qui est vrai d'elle — toutes deux avec son caractère, sa langue, sa nature et la règle de sa
 #: vie) : ce que lit un appel qui écrit pour elle ou sur elle hors d'une conversation (ADR 0152)
 PORTRAYED = FactFamily("self.portrayed", arg=str, type=str)
+TRIAL_FOR = FactFamily("self.trial_for", arg=str, type=tuple)
 #: L'estime de soi, dans [0,05 ; 0,95] : lente, revenant vers 0,5 (demi-vie de trois jours).
 ESTEEM = FactKey("self.esteem", type=float, time_varying=True)
 #: Ce qu'elle sait d'elle (ADR 0088) : des tendances tirées de ses réussites et de ses ratés récents — des codes

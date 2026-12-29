@@ -25,10 +25,11 @@ from mika.faculties.memory.inspect import KeptLine, _detail
 from mika.faculties.memory.params import MemoryParams
 from mika.faculties.memory.projections import Chunks, Items
 from mika.faculties.memory.speakers import People
+from mika.faculties.others.initiative import _follow_up
 from mika.faculties.self import inner
 from mika.faculties.transcript.faculty import TranscriptParams
 from mika.kernel.arbitration import Row
-from mika.kernel.clock import DAY, MINUTE
+from mika.kernel.clock import DAY, HOUR, MINUTE
 from mika.kernel.codec import h64
 from mika.kernel.events import Content, Origin, VoiceProvenance
 from mika.kernel.frame import Audience, EpisodeRef
@@ -41,7 +42,7 @@ from mika.vocab.episodes import PRO, Kind
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Verdict
 from tests.fixtures.memory import SIX, Script, chat, event, seq_of
-from tests.fixtures.mika import befriend, boot, build, connect
+from tests.fixtures.mika import at_paris, befriend, boot, build, connect
 from tests.fixtures.sqldb import SqlDB
 from tests.unit.test_memory_privacy import tie
 
@@ -89,6 +90,37 @@ async def test_proof_is_optional_and_cannot_distort_the_memory(changes, line, th
         assert (d.lesson.text if d.lesson else None) == (LESSON if valid else None)
     finally:
         db.conn.close()
+
+
+async def test_a_promised_question_can_teach_a_later_follow_up_after_the_calendar_has_moved_on():
+    from tests.unit.test_knowledge_coherence import Frame, Store
+
+    db, frame = Store(), Frame(Audience(private_ok=True, public=False, person=PERSON, level=2))
+    speakers = (PERSON,)
+    title = "Son entretien à la librairie"
+    draft = c.EVENT_NOTED.draft(text=Content.of(title), when=frame.now - 6 * DAY,
+                                about=speakers, told_by=speakers, guidance_source=1)
+    state = faculty._noted(MemoryState(), db.put(draft, 2, frame.now - 7 * DAY), NS(params=None))
+    taken = c.MOMENT_FOLLOWED.draft(event=2, thread=2, occurrence=draft.data.when, action=3)
+    state = faculty._followed(state, db.put(taken, 4, frame.now - 6 * DAY), None)
+    reaction = c.REMEMBERED.draft(text=Content.of(MEMORY), lesson=Content(ref="note"), exchange=(3, 5),
+                                  about=speakers, told_by=speakers, heard_by=speakers, lived=True, sources=(3, 5))
+    state = faculty._feedback(state, db.put(reaction, 6, frame.now - 6 * DAY), None)
+    note, = state.feedback
+    assert note.requested and note.moment == 2
+    assert faculty._feedback_to(state, None, PERSON) == (c.ReactionRef(6, note.at, "note", requested=True),)
+    assert note.scopes == faculty.initiative_scopes([others_c.FOLLOW_UP], "moment:2")
+    current = c.EVENT_NOTED.draft(text=Content.of(title), when=frame.now, about=speakers, told_by=speakers)
+    state = faculty._noted(state, db.put(current, 7, frame.now), NS(params=None))
+    assert 2 not in state.events
+    frame.episode = NS(kind=Kind.INITIATIVE, target=PERSON, attrs=dict(subject="moment:7", reason=others_c.FOLLOW_UP))
+    assert await recall.feedback_for(state, frame, {"store": db}) == (note,)
+    frame.episode.attrs["reason"] = next(iter(agency_c.OWED))
+    assert not await recall.feedback_for(state, frame, {"store": db})
+    frame.episode.attrs["reason"] = others_c.FOLLOW_UP
+    assert not await recall.feedback_for(replace(state, feedback=(replace(note, at=frame.now - 40 * DAY),)),
+                                         frame, {"store": db})
+    db.conn.close()
 
 
 def test_feedback_is_scoped_to_the_permitted_memory_and_withdrawn_with_it():
@@ -303,6 +335,50 @@ def test_delayed_initiatives_and_opposite_reactions_share_a_memory_but_keep_thei
             await mind.rebuild(["memory"])
             assert not mind.frame().state("memory").feedback
             assert not any(mind.store.content([first.ref, second.ref]).values())
+        finally:
+            await kernel.stop()
+
+    run_virtual(clock, main)
+
+
+@pytest.mark.parametrize("reply,waiting", [("[SILENCE]", False), ("[SILENCE] [WAIT]", True)])
+def test_she_can_choose_to_wait_for_new_evidence_about_just_this_event(tmp_path, reply, waiting):
+    kernel, clock, _, _ = build(tmp_path, lambda req: LLMResponse(reply), start=at_paris(2026, 10, 5, 14))
+
+    async def main():
+        await boot(kernel)
+        mind = kernel.mind
+        try:
+            await connect(kernel, PERSON, "Alice")
+            await befriend(kernel, PERSON)
+            await chat(kernel, PERSON, ["Bonjour"])
+            when = clock.now() + HOUR
+            draft = c.EVENT_NOTED.draft(text=Content.of("Son entretien"), when=when, importance=0.8,
+                                       about=(PERSON,), told_by=(PERSON,))
+            result = await mind.append([draft], emitter="memory", correlation="test", origin=Origin.GENESIS)
+            thread, = result.seqs
+
+            def available():
+                frame = mind.frame(now=when + 4 * HOUR)
+                return _follow_up(frame.state("others"), frame)
+
+            offer, = available()
+            await kernel.lanes.submit(EpisodeRequest(kind=Kind.INITIATIVE, target=PERSON, reason=others_c.FOLLOW_UP,
+                                                     subject=offer.args["subject"]))
+            await asyncio.sleep(10)
+            assert bool(available()) != waiting
+            ev = mind.frame().state("memory").events[thread]
+            assert not ev.followed_at and not ev.wait_for_news and not ev.outcome
+            before = mind.frame().state("others")
+            assert not before.moments and not before.spoke
+            await mind.rebuild(["others"])
+            assert mind.frame().state("others") == before
+            update = c.MOMENT_GUIDED.draft(event=thread, thread=thread, by=PERSON, occurrence=when,
+                                          source=thread + 1, wait_for_news=False)
+            await mind.append([update], emitter="memory", correlation="changement", origin=Origin.GENESIS)
+            assert available()
+            await kernel.forget(PERSON)
+            assert not mind.frame().state("others").waiting
         finally:
             await kernel.stop()
 

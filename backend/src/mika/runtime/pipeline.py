@@ -506,7 +506,8 @@ class EpisodeRunner:
                     text = first_paragraphs(text, policy.max_paragraphs)
                 if not text.strip() or is_silence(text):
                     outcome, detail = self._unspoken(ep, loop, tools)
-                    await self._settle(ep, outcome, detail=detail)
+                    wait = outcome == Outcome.ABSTAINED and loop.text.strip() == "[SILENCE] [WAIT]"
+                    await self._settle(ep, outcome, detail=detail, wait_for_change=wait)
                     return
                 # la seconde passe : le texte seul, rendu naturel au vu du fil, sans rien y ajouter ; ses balises
                 # restent celles du premier jet (ce qu'elle ressent ne change pas), et ses outils ne se refont pas —
@@ -942,7 +943,7 @@ class EpisodeRunner:
         return text, annotations
 
     async def _settle(self, ep: _Live, outcome: Outcome, failure: Superseded | None = None,
-                      detail: str = "") -> None:
+                      detail: str = "", *, wait_for_change: bool = False) -> None:
         """Le règlement, une fois et une seule : ``episode.ended`` — avec, pour une réponse, les messages
         qu'il laisse sans réponse pour de bon (``unanswered``)."""
         if ep.settled:
@@ -959,7 +960,7 @@ class EpisodeRunner:
             kind=req.kind, outcome=outcome.value, target=req.target, reply_to=req.reply_to,
             detail=detail or (failure.reason if failure else ""),
             guard=failure.guard if failure else None, changed=failure.changed if failure else (),
-            unanswered=unanswered,
+            unanswered=unanswered, wait_for_change=wait_for_change,
         )
         await acall(
             lambda: self.mind.append([draft], emitter="runtime", correlation=ep.id, origin=Origin.KERNEL),

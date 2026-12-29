@@ -170,6 +170,8 @@ class Utterance(Payload):
 class EpisodeEnded(Payload):
     kind: str
     outcome: str
+    #: L'autrice a explicitement choisi de ne réexaminer ce sujet qu'avec un élément nouveau.
+    wait_for_change: bool = False
     target: str | None = None
     reply_to: int | None = None
     detail: str = ""

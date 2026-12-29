@@ -664,6 +664,8 @@ class MomentFollowed(Payload):
     #: (la personne l'a dit elle-même) garde le suivi ; déplacé à une autre date, non (0 : un journal d'avant)
     thread: int = 0
     occurrence: int = 0
+    #: Initiative qui en a effectivement parlé, même si elle tenait une promesse.
+    action: int = 0
 
 
 class SituationEnded(Payload):
@@ -828,6 +830,16 @@ ALL = (REMEMBERED, BELIEVED, REINFORCED, PROMISE_NOTICED, PROMISE_RESOLVED, EVEN
 
 
 @dataclass(frozen=True, slots=True)
+class ReactionRef:
+    """Un retour à relire avec le souvenir qui l'a porté. Une demande attestée éclaire le contexte du geste."""
+
+    item: int
+    at: int
+    ref: str
+    requested: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class PendingPromise:
     id: int
     to: str
@@ -896,6 +908,7 @@ class LifeEvent:
     noted_at: int = 0
     wait_for_news: bool = False
     guidance_source: int = 0
+    followed_action: int = 0
 
     def guided(self, d: MomentGuided) -> LifeEvent:
         """Même décision dans la tranche et l'archive, y compris si un ancien passage est consolidé en retard."""
@@ -975,6 +988,7 @@ def life_event_of(seq: int, d: EventNoted, *, followed_at: int = 0, ended_at: in
     return LifeEvent(seq, tuple(d.about), d.when, d.all_day, d.sensitivity, tuple(d.told_by), d.text.ref or "",
                      wait_for_news=previous.wait_for_news if keep else d.wait_for_news,
                      guidance_source=previous.guidance_source if keep else d.guidance_source,
+                     followed_action=previous.followed_action if previous and followed_at and previous.when == d.when else 0,
                      secret=d.secret, followed_at=followed_at, ongoing=d.ongoing, importance=d.importance,
                      festive=d.festive, ended_at=ended_at, yearly=d.yearly and not d.ongoing, thread=thread,
                      recurs=d.recurs or 0, felt=tuple(d.felt), empathy=tuple(d.empathy), until=d.until or 0,
@@ -1088,7 +1102,7 @@ CHECKPOINT = FactKey("memory.checkpoint", type=int)
 WITHDRAWAL_SEQ = FactKey("memory.withdrawal_seq", type=int)
 #: La file peut aussi changer pendant la relecture d'un passage.
 DEFERRED_SEQ = FactKey("memory.deferred_seq", type=int)
-#: Références (souvenir, date de réaction, piste) à recouper avec les souvenirs déjà admis du récit intime.
+#: Références (ReactionRef) à recouper avec les souvenirs déjà admis du récit intime.
 FEEDBACK_TO = FactFamily("memory.feedback_to", arg=str, type=tuple)
 #: Les promesses en cours envers une personne.
 PROMISES_TO = FactFamily("memory.promises_to", arg=str, type=tuple)

@@ -101,6 +101,7 @@ from mika.faculties.memory.life import (
     still_followed,
     takes_up_moment,
 )
+from mika.faculties.memory.life_archive import by_ids
 from mika.faculties.memory.lines import (
     concerned_name,
     contested_line,
@@ -140,6 +141,7 @@ from mika.vocab import affect as A
 from mika.vocab.days import when_fr, window_of
 from mika.vocab.episodes import CONVERSATIONAL, Kind
 from mika.vocab.interests import CURIOSITY, asked_subject
+from mika.vocab.lineage import admits, known_to, subjects
 from mika.vocab.people import is_identifiable, named_label, phone_label
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
@@ -201,6 +203,7 @@ class Recalled:
     #: ce qu'il en reste, en mots (``lines.faded``, ADR 0370) : « » tant que c'est net
     faded: str = ""
     lesson: str = ""
+    trial: str = ""
     initiative: bool = False
     reactions: tuple[int, ...] = ()
 
@@ -778,7 +781,7 @@ def bond_of(frame: Frame, keys: Sequence[str], memo: dict[str, float]) -> float:
 @MEMORY.enricher("recall", episodes=CONVERSATIONAL, deadline_ms=2500,
                  reads=[identity_c.PERSON, identity_c.PRESUMED, identity_c.IDENTITY, identity_c.HANDLES,
                         identity_c.KEYS, identity_c.KNOWN, identity_c.OWNERS, social_c.CIRCLE, c.PROMISES_TO,
-                        c.LIFE_EVENTS, c.AHEAD,
+                        c.LIFE_EVENTS, c.AHEAD, self_c.TRIAL_FOR,
                         c.HARD_TIMES, c.DISTRESSED, affect_c.MOOD, affect_c.BOND, social_c.CLOSENESS,
                         social_c.CONTACT])
 async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Recall | None:
@@ -788,6 +791,7 @@ async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Rec
         out.told = told_here(frame, ports.get("store"), out)
         if matches and out.memories:
             _feedback(s, frame, ports["store"], out, matches)
+            _trial(s, frame, ports["store"], out)
     return out
 
 
@@ -805,6 +809,16 @@ async def _comparable(s: MemoryState, frame: Frame, ports: Mapping[str, Any], pe
     now = events.get(current)
     if not now or not c.can_raise(now, person):
         return set()
+    # La durée de suivi et celle du rappel sont indépendantes. Ne recharge ni la vie entière, ni
+    # le calendrier de l'arbitre. Seule la comparaison a besoin de ces anciens intitulés.
+    missing = [f for f in notes if f.moment and f.moment not in s.events]
+    if missing:
+        p = params(frame.env.params_of("memory", frame.root))
+        since = frame.now - round(p.person_recall_days * DAY)
+        for ev in by_ids(store, {f.moment for f in missing if f.at >= since}):
+            if (ev.about == ev.told_by == (person,) and not ev.secret and ev.sensitivity < Sensitivity.CONFIDENCE
+                    and ev.text_ref and ev.outcome not in (c.CANCELLED, c.MOVED)):
+                events.setdefault(ev.key, ev)
     candidates = {}
     for key, ev in events.items():
         if key == current or ev.ongoing != now.ongoing:
@@ -911,6 +925,8 @@ def lessons(matches: tuple[Feedback, ...], frame: Frame, store: Any,
     grouped: dict[int, list[tuple[str, int]]] = {}
     for note in sorted(notes, key=lambda f: f.reaction):
         if text := texts.get(note.ref):
+            if note.requested and frame.episode.kind == Kind.INITIATIVE:
+                text = phrase("memory.recall.requested", text=text)
             # Le souvenir porte la date du premier jour. Un renforcement peut être bien plus récent.
             if note.entry != note.item or any(n.item == note.item and n != note for n in notes):
                 text = phrase("memory.recall.observed", age=c.age_words(note.at, frame.now), text=text)
@@ -934,6 +950,41 @@ def _feedback(s: MemoryState, frame: Frame, store: Any, out: Recall, matches: tu
         if not r.evidence and r.item.id in notes:
             text, reactions = notes[r.item.id]
             out.memories[i] = replace(r, lesson=text, reactions=reactions, initiative=frame.episode.kind == Kind.INITIATIVE)
+
+
+def _trial(s: MemoryState, frame: Frame, store: Any, out: Recall) -> None:
+    """Un essai n'ouvre aucun souvenir. Il éclaire un retour déjà admis, si les deux preuves restent valides."""
+    notes = _private_notes(s, frame)
+    if not notes or not any(r.reactions for r in out.memories):
+        return
+    person = notes[0].person
+    trial = frame.get(self_c.TRIAL_FOR(person))
+    if not trial:
+        return
+    ref, observations, lineage = trial
+    resolve, presumed = identity_c.resolvers(frame.get)
+    if person not in {resolve(owner) for owner in frame.get(identity_c.OWNERS)}:
+        return
+    if not (known_to(lineage, subjects(lineage), person, resolve=resolve)
+            and admits(lineage, person, frame.audience, resolve=resolve, presumed=presumed).ok):
+        return
+    ids = {i for i, _ in observations}
+    sources = [f for f in notes if f.item in ids][:2]
+    if len(ids) != 2 or tuple((f.item, f.at) for f in reversed(sources)) != observations:
+        return
+    pos = next((i for i, r in enumerate(out.memories) if r.item.id in ids and r.reactions), None)
+    if pos is None:
+        return
+    memo: dict[str, str] = {}
+    items = items_by_id(store, sorted(ids))
+    if items.keys() != ids or not all(_allowed(it, verdict_of(frame, it, person, frame.audience, memo, store), person)
+                                     for it in items.values()):
+        return
+    texts = store.content([ref, *(f.ref for f in sources)])
+    if texts.get(ref) and all(texts.get(f.ref) for f in sources):
+        r = out.memories[pos]
+        reactions = tuple(sorted(set(r.reactions) | {f.reaction for f in sources}))
+        out.memories[pos] = replace(r, trial=quoted(neutral(texts[ref])), reactions=reactions)
 
 
 def told_here(frame: Frame, store: Any, recall: Recall) -> dict[int, int]:

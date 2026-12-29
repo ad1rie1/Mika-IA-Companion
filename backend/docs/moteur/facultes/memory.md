@@ -30,7 +30,12 @@ peut entendre.
   témoin qui se corrige remplacent une croyance ; une source moins sûre conteste seulement. Celle qui en précise une
   autre (`refines`) la remplace sans la démentir : ni confusion, ni doute, ni changement d'avis (ADR 0382).
 
-## La consolidation (ADR 0111, 0153, 0224, 0409, 0410, 0411)
+## La consolidation (ADR 0111, 0153, 0224, 0409, 0410, 0411, 0413)
+
+- Un retour sur une prise de nouvelles peut retrouver l'initiative qui a effectivement abordé le moment,
+  même pour tenir une promesse. Son numéro permet de comparer un ancien intitulé autorisé hors du calendrier.
+  Une hypothèse du récit intime ne revient qu'avec un retour pertinent. Les deux souvenirs dont elle dépend,
+  leurs interprétations et les autorisations du récit doivent toujours être présents.
 
 - Dans un fil privé, la relecture peut proposer une hypothèse sur l'effet d'une intervention. La réaction entière
   et les deux numéros sont vérifiés. La dernière intervention peut servir de contexte à la fenêtre suivante.
