@@ -137,7 +137,9 @@ def _advance(i: Interest, e: Any, cx: Any) -> Interest:
                          readings=d.readings,
                          question_ref=question, hypothesis_ref=d.hypothesis.ref if question and d.hypothesis else "",
                          taste_ref=taste, taste_day=since, confirmed=confirmed, change=change,
-                         repeated_question=bool(question and d.repeated_question), taste_documents=documents)
+                         repeated_question=bool(question and d.repeated_question), taste_documents=documents,
+                         reflection_ref=d.reflection.ref if d.reflection else "",
+                         horizon_days=d.horizon_days, pull=d.pull)
     return replace(i, initial=None, path=(*i.path, step)[-6:])
 
 
@@ -258,12 +260,22 @@ def _forgotten(s: SelfState, e, cx) -> SelfState:
                    interests=FrozenDict((k, i) for k, i in s.interests.items() if person not in i.about))
 
 
+def _earlier(path: tuple[v.Exploration, ...]) -> tuple[v.Exploration, ...]:
+    """Au plus deux essais qui ont mené à la question actuelle, sans rouvrir une piste close."""
+    if not path or path[-1].direction != "pursue":
+        return ()
+    start = len(path) - 1
+    while start > max(0, len(path) - 3) and path[start - 1].open_question(path[start].at):
+        start -= 1
+    return path[start:-1]
+
+
 @SELF.fact(c.INTERESTS)
 def _interests(s: SelfState, cx) -> tuple[v.InterestView, ...]:
     p = params(cx.params)
     live = [(glow(i, cx.now, p), i) for i in s.interests.values() if alive(i, cx.now, p)]
     return tuple(v.InterestView(i.key, i.origin, level(g, p), i.line, i.label_ref, i.detail_ref, i.about, i.born_at,
-                                latest=i.path[-1] if i.path else None, initial=i.initial,
+                                latest=i.path[-1] if i.path else None, initial=i.initial, earlier=_earlier(i.path),
                                 follow=i.path[-1].weight(cx.now) if i.path else 1.0, born_seq=i.born_seq)
                  for g, i in sorted(live, key=lambda gi: (-gi[0], gi[1].key)))
 

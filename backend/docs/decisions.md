@@ -1,14 +1,12 @@
 # Les décisions de Mika
 
-Index par thème. Ouvrir `docs/decisions/0050.md` pour l'ADR 0050. Les anciens textes sont dans git,
-`backendv2/docs/adr/`.
+Index par thème. L'ADR 0050 se lit dans `docs/decisions/0050.md`. Archives git dans `backendv2/docs/adr/`.
 
 **Lire.** Les puces disent la décision au présent. « Révise » et « Révisée par » relient les versions.
-La plus récente fait foi. D'une décision « Remplacée » seul vaut ce que sa remplaçante garde.
+La plus récente fait foi. D'une décision remplacée, seul vaut ce que la suivante garde.
 
-**Ajouter.** Un fichier au numéro suivant : un titre `# NNNN — Titre`, cinq puces au plus,
-une phrase *Pourquoi*, la ligne *Révise…* s'il y a lieu ; puis sa ligne ici, sous son thème, au même titre, et son
-numéro dans le « Révisée par » des décisions qu'elle change.
+**Ajouter.** Au numéro suivant, écrire `# NNNN — Titre`, cinq puces au plus, une phrase *Pourquoi* et, si
+nécessaire, la ligne *Révise…*. Reporter le titre sous son thème ici et compléter les renvois « Révisée par ».
 
 **Numéros non attribués :** 0167.
 
@@ -166,6 +164,7 @@ numéro dans le « Révisée par » des décisions qu'elle change.
 - 0405 — Une intention commune
 - 0406 — Comment ses goûts évoluent
 - 0407 — Du souvenir d’une impression à un goût confirmé
+- 0408 — Mika peut réexaminer sa démarche et sa façon de réagir
 
 ## Buts, projets, Forge et atelier
 

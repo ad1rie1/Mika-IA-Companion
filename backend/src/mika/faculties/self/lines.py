@@ -63,7 +63,7 @@ def journey(s: SelfState, since: int, *, until: int | None = None) -> list[tuple
             key = "confirmed"
         elif last.change in ("withdraw", "revise") or last.direction in ("pause", "drop"):
             key = "reconsidered"
-        elif len(path) >= 2 and last.day != path[-2].day and not last.repeated_question:
+        elif len(path) >= 2 and last.day != path[-2].day:
             key = "returned"
         else:
             continue

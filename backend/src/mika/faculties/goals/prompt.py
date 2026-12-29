@@ -38,7 +38,7 @@ from mika.kernel.clock import DAY, HOUR, MINUTE, local
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
 from mika.kernel.language import quoted
-from mika.kernel.prompt import SectionBody, cited
+from mika.kernel.prompt import SectionBody, cited, neutral
 from mika.kernel.text import clipped
 from mika.vocab.days import when_fr
 from mika.vocab.episodes import CONVERSATIONAL, Kind, goal_of, goal_target
@@ -96,10 +96,11 @@ async def _texts(s: GoalsState, frame: Frame, ports: Mapping[str, Any]) -> dict[
     if view and view.previous:
         refs.append(view.previous[1])
         if last := view.latest:
-            if last.taste_ref:
-                refs.append(last.taste_ref)
+            refs.extend(r for r in (last.taste_ref, last.reflection_ref) if r)
             if last.open_question(frame.now):
                 refs.extend(r for r in (last.question_ref, last.hypothesis_ref) if r)
+                for step in view.earlier:
+                    refs.extend((step.result_ref, step.question_ref))
     texts = store.content(refs) if refs else {}
     return {"texts": texts, "evolution": _continuation(view, frame, texts) if view else []}
 
@@ -156,9 +157,14 @@ def when_words(at: int, now: int, frame: Frame) -> str:
 
 
 def _continuation(view: InterestView, frame: Frame, texts: Mapping[str, str]) -> list[str]:
-    """Un seul bilan daté, celui de l'étape qui porte la question et l'hypothèse."""
+    """Elle peut comparer ses essais, sans reprendre les anciennes hypothèses comme des faits."""
     last, before = view.latest, view.previous
     lines = [phrase("goals.step.evolution", previous=last.goal if last else 0)]
+    if last and last.open_question(frame.now):
+        for step in view.earlier:
+            if (result := texts.get(step.result_ref)) and (question := texts.get(step.question_ref)):
+                lines.append(phrase("goals.step.earlier", day=step.day, kept=quoted(neutral(clipped(result, 160))),
+                                    question=quoted(neutral(question))))
     if before and (text := texts.get(before[1])):
         lines.append(phrase("goals.step.last_time", when=when_words(before[0], frame.now, frame),
                             kept=clipped(text, KEPT_SHOWN)))
@@ -166,13 +172,13 @@ def _continuation(view: InterestView, frame: Frame, texts: Mapping[str, str]) ->
         return lines
     if last.open_question(frame.now) and texts.get(last.question_ref):
         lines.append(phrase("goals.step.question", text=quoted(texts[last.question_ref])))
-        if last.repeated_question:
-            lines.append(phrase("goals.step.new_angle"))
         if texts.get(last.hypothesis_ref):
             lines.append(phrase("goals.step.hypothesis", text=quoted(texts[last.hypothesis_ref])))
+    if (reflection := texts.get(last.reflection_ref)) and texts.get(last.result_ref):
+        lines.append(phrase("goals.step.reflection", text=quoted(neutral(reflection))))
     if taste := texts.get(last.taste_ref):
         lines.append(phrase("goals.step.preference", text=quoted(taste)) if last.confirmed
-                     else phrase("goals.step.leaning", text=quoted(taste)))
+                     else phrase("goals.step.leaning", day=last.taste_day, text=quoted(taste)))
     return lines
 
 

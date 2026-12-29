@@ -10,7 +10,7 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
 | Tempérament | `vocab/temperament.py` (la matrice, `PROFILES`) |
 | Persona | `persona/mika.yaml` ; ses phrases dans `persona/voix.yaml` |
 | Outil | `self_journal` |
-| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374, 0390, 0391, 0401, 0406, 0407 |
+| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374, 0390, 0391, 0401, 0406, 0407, 0408 |
 
 ## Les règles à ne pas casser
 
@@ -47,8 +47,8 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
   repris d'un ancien journal. Une étape et ses lectures ne sont pas proposées à nouveau aux réflexions de la nuit.
   Un article lu pour un travail commandé reste hors de ces pistes. Dans une recherche née d'un signal public,
   la lecture peut donner une piste nouvelle, alors qu'un intérêt déjà constitué attend son propre bilan.
-  En privé, une question sur ses goûts rappelle un goût confirmé. Si on lui demande ce qui l'intrigue, elle
-  peut reprendre une question récente sur le sujet, sans son hypothèse (ADR 0407). Son récit public peut
+  En privé, sur un sujet explicite, elle peut retrouver ensemble son goût confirmé et sa question
+  ouverte, sans les hypothèses ni ses réflexions de méthode (ADR 0407, 0408). Son récit public peut
   évoquer les inflexions de ses lectures sur les sujets de sa persona, sans citer ses notes. Son journal
   reprend les changements du jour sans décompter les jours de silence. L'oubli d'une personne
   retire avec l'intérêt ce qui en est né. Aucun de ces textes ne modifie les traits de sa persona.
@@ -60,7 +60,9 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
   (`narrative.py`), où personne n'est ; l'intime (`inner.py`), fait de ce qu'elle a vécu avec sa propriétaire, qui
   prend sa place dans son prompt devant qui sait déjà tout ce qu'il reprend (`company.py`, la même règle que son
   journal), et que les clients ne montrent jamais. En l'écrivant, elle dit celle de ses notes sur elle qu'elle ne
-  dirait plus pareil, et pourquoi (`self.reconsidered`) ; sa mémoire la note. Ses centres d'intérêt vivent
+  dirait plus pareil, et pourquoi (`self.reconsidered`). Sa mémoire la note. Une interrogation provisoire sur ses
+  réactions peut aussi revenir au récit intime suivant avec ses sources (ADR 0408). Elle reste hors des
+  conversations et disparaît si Mika ne la renouvelle pas sur un vécu récent. Ses centres d'intérêt vivent
   (`self.interests`) : d'autres naissent la nuit de ses pistes, jugés par le modèle et bornés par le code.
 - Son journal a une version « à raconter », la seule montrée à qui n'en est pas le seul concerné ni ne sait déjà
   tout ce qu'il reprend (ADR 0372, `vocab.lineage.known_to` ; ce qu'elle a lu pour lui en est, ADR 0374 ;
@@ -69,3 +71,16 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
   relit, jamais devant une inconnue ni dans un salon. Le modèle dit lui-même ce que chaque
   rêve lui laisse (`[RÊVE: …]`) ; la couleur se pose au réveil (`self.woke_with`). Un moment déjà rêvé ne revient pas
   de sitôt (ADR 0390).
+
+## Où le code influence encore son jugement (ADR 0408)
+
+| Mécanisme | Ce qu'il règle | Limite à surveiller |
+|---|---|---|
+| Choix du sujet dans `faculties/self/model.py` | En privé, un sujet explicite ou deux thèmes de sa persona sans personne associée. La question et le goût restent distincts. | Les mots communs et quelques tournures reconnues peuvent manquer une allusion ou confondre deux sujets. |
+| Rappel de ses propos dans `faculties/memory/recall.py` | Le vocabulaire de la demande et les plongements servent à retrouver ses mots. | Mesurer sur des paraphrases les oublis et les rappels hors sujet. Une déclaration rappelée reste une impression. |
+| Expérience personnelle dans `faculties/goals/evolution.py` | Écarte certaines formulations qui lui attribuent l'expérience physique d'un auteur. | Des formulations inédites peuvent passer. Distinguer une source lue d'une action effectuée reste indispensable. |
+| Naissance et tirage des intérêts dans `faculties/self/interests.py` et `faculties/goals/tend.py` | La fréquence, le repos et les budgets bornent les occasions d'explorer. | Une envie courte peut s'estomper avant la prochaine occasion. Une lecture fréquente ne mesure pas sa satisfaction. |
+| Récit intime dans `faculties/self/inner.py` | Le vécu récent permet de remettre un doute en perspective. | Les numéros attestent la présence des souvenirs. La pertinence de leur lien et les conséquences de la réaction restent à apprécier. |
+| Suivi dans `faculties/memory/life.py` et `faculties/others/initiative.py` | Des délais et l'ancienneté du dernier échange déterminent quelles prises de nouvelles peuvent concourir. | L'écoulement du temps ne dit ni comment une situation s'est terminée ni si une relance serait bienvenue. |
+| Silence et répétitions dans `faculties/attention/silence.py` et `faculties/expression/habits.py` | Le code constate une attente sans réponse ou relève une habitude de formulation. | Le sens d'un silence et l'intérêt de poser une nouvelle question relèvent du modèle. |
+| Trajets dans `plugins/location/__init__.py` | Le partage autorisé et la fraîcheur des indices bornent le contexte accessible (ADR 0403). | Une position seule ne prouve aucune arrivée. Ces contrôles ne doivent pas devenir des préférences apprises. |

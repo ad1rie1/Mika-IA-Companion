@@ -76,17 +76,28 @@ class Exploration:
     #: Empreintes des documents à l'origine du goût, même après la sortie de l'étape de l'historique.
     taste_documents: tuple[int, ...] = ()
 
+    reflection_ref: str = ""
+    horizon_days: int | None = None
+    pull: float | None = None
+
+    @property
+    def horizon(self) -> int:
+        """Sans durée explicite, conserve les délais des anciens bilans."""
+        return (self.horizon_days or {"pause": 14, "drop": 60}.get(self.direction, 21)) * DAY
+
     def weight(self, now: int) -> float:
-        """Pondère seulement les choix déjà possibles. Une piste oubliée perd son avantage."""
+        """Son envie infléchit le tirage existant puis revient progressivement au poids ordinaire."""
         age = now - self.at
-        if self.direction == "pause" and age < 14 * DAY:
+        if self.direction in {"pause", "drop"} and age < self.horizon:
             return 0.0
-        if self.direction == "drop" and age < 60 * DAY:
-            return 0.0
-        return 2.0 if self.open_question(now) and not self.repeated_question else 1.0
+        if not self.open_question(now):
+            return 1.0
+        if self.pull is None:  # rejouer les anciens bilans à l'identique
+            return 1.0 if self.repeated_question else 2.0
+        return 1.0 + (self.pull - 1.0) * (1.0 - age / self.horizon)
 
     def open_question(self, now: int) -> bool:
-        return self.direction == "pursue" and bool(self.question_ref) and 0 <= now - self.at < 21 * DAY
+        return self.direction == "pursue" and bool(self.question_ref) and 0 <= now - self.at < self.horizon
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +120,7 @@ class InterestView:
     #: Poids de la suite à cet instant. À zéro elle laisse le sujet reposer, même s'il est encore vif.
     follow: float = 1.0
     born_seq: int = 0
+    earlier: tuple[Exploration, ...] = ()
 
     @property
     def source(self) -> str:

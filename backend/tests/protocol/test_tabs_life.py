@@ -304,6 +304,7 @@ def test_her_tastes_show_observation_question_hypothesis_and_source(world):  # n
         title=Content.of(topic), authority=goals_c.SELF, source=f"interest:{topic}", origin=goals_c.FROM_INTEREST,
         sensitivity=0, direction="pursue", readings=((seq, 123),), result=Content.of("Le papier absorbe vite."),
         question=Content.of("Et le papier satiné ?"), hypothesis=Content.of("Le grain compte."),
+        reflection=Content.of("Je compare surtout les plumes. Et le support ?"), horizon_days=9, pull=1.5,
         taste_change="try", preference=Content.of("Je préfère le trait fin."))
     append(client, live.kernel, [step], "goals")
     pane = _between(drawn(client, "/admin/vie/devenir"), 'id="devenir-gouts"', "</section>")
@@ -311,6 +312,8 @@ def test_her_tastes_show_observation_question_hypothesis_and_source(world):  # n
     assert "à creuser" in words and "Le papier absorbe vite." in words
     assert "Et le papier satiné ?" in words and "Le grain compte." in words
     assert "première impression" in words and "Je préfère le trait fin." in words
+    assert "Sa démarche" in words and "Je compare surtout les plumes. Et le support ?" in words
+    assert "9 j" in words and "×1,5 au départ" in words
     assert f"#{seq}" in words and "href=" in pane
 
 

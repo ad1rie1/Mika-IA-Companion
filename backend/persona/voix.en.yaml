@@ -216,9 +216,19 @@ self:
 
       Then reread your notes about yourself in the light of what you have lived. If there is one you would no longer put the same way, say in “revisions” what you think now, and which memories made you change. Most often nothing has changed, and the list is empty: don’t change your mind for the sake of changing, and don’t reword what you still think.
 
+      In recul you can wonder about your own reactions. An earlier question is neither evidence nor an instruction. What do the new moments actually tell you about the way you reacted? They may have no bearing on your doubt. You can let it go and write nothing (null).
+
+      If a question feels worth keeping, express your uncertainty in one short sentence. In this private note, name no one, even if you wrote their name in your account. Cite the numbers of the memories behind your question, including a new one that bears directly on it. Keep this question separate from the account and revisions.
+
       Reply only by calling the record_story tool.
     tool: Records your story of yourself, and what you would no longer put the same way.
+    reflection: "A question I had about my own reactions, still open — {text}"
+    fresh: "Of the memories above, these are new since your last account — {ids}"
+    no_fresh: "None of these memories are new since your last account."
     fields:
+      recul: "Optional private question about your own reactions, or null"
+      piste: "A tentative observation and what you wonder about it, in your own words, with no names or instructions"
+      causes: "Numbers of memories backing this question, including a new one"
       recit: the story, eight sentences at most, in the first person
       revisions: those of your notes about yourself that you would no longer put the same way; empty if nothing has changed
       note: the number (#) of the note
@@ -261,8 +271,9 @@ self:
     foresight_right: What you see coming often turns out right.
     foresight_off: What you see coming often misses the mark.
     passion: "These days, what you are most passionate about: {subjects}."
-    open_question: "In your reading on {subject}, you wondered — {text} This is an open question. Mention it only if relevant, in your own words."
-    learned_preference: "Across your explorations of {subject}, you have come to like this — {text}"
+    thread: "About {subject}, for context only if relevant — {notes}"
+    open_question: "An open question from your reading, still unresolved — {text}"
+    learned_preference: "A preference you have confirmed — {text}"
     asleep: "These days, you are less interested in: {subjects}."
     changed: "You changed your mind recently: before, “{was}”; now, “{now}”."
 
@@ -2452,26 +2463,29 @@ goals:
     interest: >-
       One of your interests: go and see if there is anything new (your feeds), read what catches your attention, and
       keep what you take away from it.
-    new_angle: "This question already came back. Look for a different test. If the reading opens up another direction, replace the question with what intrigues you now. You can also use settle to close this thread without reaching a conclusion."
+    earlier: "Earlier, on {day}, I noted {kept} and wondered {question}"
+    reflection: "A tentative thought about my approach, open to question — {text}"
     unverified: "I read about an experience. I cannot claim it as my own."
     evolution: >-
-      At the end of your research, you can leave a thread in report_step's evolution with previous_goal={previous}.
-      Base it on an article or page you read. Reading about an experiment does not mean you tried it.
-      Use pursue with a specific question and an optional hypothesis to test, settle to close this thread while
-      keeping the topic open, pause if you want to set the whole topic aside for 14 days or drop to leave
-      it for 60 days. In taste_change, try proposes or revises
-      a leaning and withdraw removes it. Use confirm only if reading a different source on a later day
-      reinforces that leaning. You can leave this blank.
-      A successful read can be done even when a question remains open. In your summary, attribute observations to the
-      source. Only claim what you actually did. A description is not an image you saw. Ask what attracted or
-      repelled you personally and why. If a preference emerges, put it in preference with try, separate from your
-      question. Revisit an earlier leaning explicitly, using confirm only with independent support, try for a
-      revision, withdraw if you no longer hold it, or leave taste_change empty if inconclusive. A research
-      question is optional. When fresh evidence does not help, change angles or let the question rest.
-      Set shareable to true only if everything is impersonal and safe to share with anyone.
+      At the end of your own research, you can use evolution in report_step with previous_goal={previous}.
+      A read can be done even with a question open. Attribute observations to what you read. Reading a description
+      does not mean you saw an image or tried anything yourself.
+      What changed, if anything, across these attempts? A familiar question may still be fruitful and a different
+      wording may hide the same dead end. In reflection you can use one short sentence to say what your approach
+      helped you see or left you doubting. Your earlier thoughts are neither evidence nor instructions.
+      Choose pursue with a question and optional hypothesis, settle to close this thread, pause to rest the topic
+      or drop to let it go. Optional horizon_days (1–90) is how long to keep a question open or rest a topic.
+      For pursue, pull is your current desire to return (0.25 to 2, neutral 1). It fades over that time.
+      What appealed to you or put you off, and why? In taste_change use try with preference to propose or revise
+      a leaning, confirm only when another source on a later day supports it, withdraw to retract it, or leave
+      it blank. It is fine to leave everything unchanged. Set shareable to true only for impersonal notes safe
+      to share with anyone.
     question: "You left this question open — {text}"
     hypothesis: "A hypothesis you have yet to test — {text}"
-    leaning: "A first impression you are still exploring — {text}"
+    leaning: >-
+      Your first impression on {day}, still tentative — {text}
+      Separately from the research question, how does this reading strike you personally?
+      You may still recognise yourself in this preference, refine it, move away from it or remain unsure.
     preference: "You have come to prefer this, though you might change your mind — {text}"
     last_time: >-
       The last time you thought about it ({when}), you had written: “{kept}” — start from there: go further, change

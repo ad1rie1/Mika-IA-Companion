@@ -250,6 +250,9 @@ class InnerNarrated(Payload):
     sources: tuple[int, ...] = ()
     #: ses notes sur elle qu'elle a relues en l'écrivant : sans ``self.reconsidered`` à côté, rien n'y a changé
     reviewed: tuple[int, ...] = ()
+    #: Une interrogation à reprendre au prochain récit, liée à des souvenirs montrés (ADR 0408).
+    reflection: Content | None = None
+    reflection_sources: tuple[int, ...] = ()
     knows: tuple[str, ...] = ()
     interests: tuple[tuple[str, str], ...] = ()
 
@@ -408,8 +411,8 @@ DREAMT = event_type("self.dreamt", OWNER, Dreamt, public=True, content=("text",)
                     authored=True)
 NARRATED = event_type("self.narrated", OWNER, Narrated, public=True, content=("text",), subjects=("about",),
                       authored=True)
-INNER_NARRATED = event_type("self.inner_narrated", OWNER, InnerNarrated, public=True, content=("text",),
-                            subjects=("about",), authored=True)
+INNER_NARRATED = event_type("self.inner_narrated", OWNER, InnerNarrated, public=True,
+                            content=("text", "reflection"), subjects=("about",), authored=True)
 RECONSIDERED = event_type("self.reconsidered", OWNER, Reconsidered, public=True, content=("text",),
                           subjects=("about", "told_by"), authored=True)
 WOKE_WITH = event_type("self.woke_with", OWNER, WokeWith, public=True)

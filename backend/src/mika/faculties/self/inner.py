@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
@@ -45,6 +45,8 @@ from mika.kernel.clock import HOUR
 from mika.kernel.events import Content, Draft, VoiceProvenance
 from mika.kernel.faculty import CatchUp, schema_of
 from mika.kernel.frame import Frame
+from mika.kernel.language import quoted
+from mika.kernel.prompt import neutral, visible
 from mika.ports.llm import LLMRequest, LLMResponse, Message, ToolDecl
 from mika.vocab import affect as A
 from mika.vocab.circadian import day_fr
@@ -72,7 +74,8 @@ def _narrated(s: SelfState, e, cx) -> SelfState:
     return replace(s, inner=Inner(
         text_ref=d.text.ref or "", at=e.at, keeper=d.keeper, about=d.about, lineage=d.lineage, sources=d.sources,
         souvenirs=s.souvenirs, self_beliefs=s.self_beliefs, changes=s.changes, revised=s.revised, lived=s.lived,
-        knows=d.knows, interests=d.interests))
+        knows=d.knows, interests=d.interests, reflection_ref=d.reflection.ref if d.reflection else "",
+        reflection_sources=d.reflection_sources))
 
 
 @SELF.reducer(*memory_c.WITHDRAWING)
@@ -180,10 +183,16 @@ def inner_changes(s: SelfState, frame: Frame, p: SelfParams) -> float:
                                             o.lived, o.knows, o.interests))
 
 
-def prompt_of(m: Matter, frame: Frame, previous: str | None) -> str:
+def prompt_of(m: Matter, frame: Frame, previous: str | None, reflection: str | None = None,
+              since: int = 0) -> str:
     lines = [phrase("self.narrative.previous", previous=previous), ""] if previous else []
+    if reflection:
+        lines += [phrase("self.inner.reflection", text=quoted(neutral(reflection))), ""]
     if m.told:
         lines += [phrase("self.inner.lived"), *(_moment(k, frame) for k in m.told), ""]
+    if since:
+        fresh = ", ".join(f"#{k.id}" for k in m.told if k.born_at > since)
+        lines += [phrase("self.inner.fresh", ids=fresh) if fresh else phrase("self.inner.no_fresh"), ""]
     lines += around(changes=m.changes, passions=m.passions, knows=m.knows, lived=m.lived, felt=m.felt,
                     opinions=[k.text for k in m.opinions])
     if m.notes:
@@ -228,8 +237,15 @@ class XRevision(BaseModel):
         return [n for n in map(_number, value if isinstance(value, list) else [value]) if n is not None]
 
 
+class Reflection(BaseModel):
+    piste: str = Field(max_length=280, description=phrase("self.inner.fields.piste"))
+    souvenirs: list[Annotated[int, Field(strict=True, gt=0)]] = Field(
+        min_length=1, max_length=6, description=phrase("self.inner.fields.causes"))
+
+
 class Story(BaseModel):
     recit: str = Field(description=phrase("self.inner.fields.recit"))
+    recul: Reflection | None = Field(default=None, description=phrase("self.inner.fields.recul"))
     revisions: list[XRevision] = Field(default_factory=list, description=phrase("self.inner.fields.revisions"))
 
 
@@ -248,7 +264,11 @@ def parse(response: LLMResponse) -> Story:
             revisions.append(XRevision.model_validate(item))
         except ValidationError:
             continue
-    return Story(recit=str(raw.get("recit") or ""), revisions=revisions)
+    try:
+        reflection = Reflection.model_validate(raw["recul"]) if raw.get("recul") is not None else None
+    except ValidationError:
+        reflection = None
+    return Story(recit=str(raw.get("recit") or ""), revisions=revisions, recul=reflection)
 
 
 def strangers(frame: Frame, m: Matter, keeper: str) -> list[str]:
@@ -286,6 +306,35 @@ def reconsidered(revisions: Iterable[XRevision], m: Matter, frame: Frame, keeper
     return out
 
 
+def _reflection(note: Reflection | None, m: Matter, inner: Inner, frame: Frame,
+                keeper: str) -> tuple[Content | None, tuple[int, ...]]:
+    """Elle peut se poser une question, sans que la relire suffise à l'entretenir."""
+    if not note:
+        return None, ()
+    shown = {k.id: k for k in m.told}
+    sources = tuple(dict.fromkeys(note.souvenirs))
+    if not set(sources) <= shown.keys() or not any(shown[i].born_at > inner.at for i in sources):
+        return None, ()
+    text = " ".join(untagged(visible(note.piste)).split())
+    if not text or mentions(text, [*known_names(frame), frame.get(identity_c.IDENTITY(keeper)).name]):
+        return None, ()
+    level = max(int(Sensitivity.PERSONAL), *(shown[i].sensitivity for i in sources))
+    return Content.of(text, level=level), sources
+
+
+def _reread(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame) -> tuple[str | None, str | None]:
+    """La question ne revient qu'avec les souvenirs auxquels elle se rapporte, dans le même cadre intime."""
+    if (inner.stale or inner.masked or inner.keeper != keeper or not inner.text_ref
+            or inner.lineage is None or not shared_with(inner.lineage, keeper, frame)):
+        return None, None
+    refs = [inner.text_ref]
+    if inner.reflection_ref and inner.reflection_sources and set(inner.reflection_sources) <= {k.id for k in m.told}:
+        refs.append(inner.reflection_ref)
+    texts = store.content(refs)
+    previous = texts.get(inner.text_ref)
+    return previous, texts.get(inner.reflection_ref) if previous and len(refs) > 1 else None
+
+
 # ── Quand elle l'écrit ────────────────────────────────────────────────────
 
 
@@ -316,12 +365,12 @@ class Confide:
         if not m.shared:
             self.retry_at = frame.now + p.narrative_every_us  # rien que le récit de tous ne dise déjà
             return
-        ref = state.inner.text_ref if not state.inner.stale else ""
-        previous = store.content([ref]).get(ref) if ref else None
+        previous, question = _reread(state.inner, keeper, m, store, frame)
         persona = persona_for(frame, "full")
         request = LLMRequest(role="narrative", call_id=f"{ctx.run_id}#0", persona=persona,
                              system_stable=f"{persona.text}\n\n{phrase('self.inner.system')}",
-                             messages=(Message("user", prompt_of(m, frame, previous)),), tools=(tool(),),
+                             messages=(Message("user", prompt_of(m, frame, previous, question, state.inner.at)),),
+                             tools=(tool(),),
                              max_tokens=1500, lane="background", priority=4)
         response = await ctx.llm.call(request)
         story = parse(response)
@@ -333,10 +382,13 @@ class Confide:
         self.retry_at = 0
         voice = VoiceProvenance(call_id=request.call_id, persona_hash=persona.hash, role="narrative",
                                 model=response.model)
+        reflection, sources = _reflection(story.recul, m, state.inner, frame, keeper)
         await ctx.emit(
             c.INNER_NARRATED.draft(
+                reflection=reflection, reflection_sources=sources,
                 text=Content.of(text, level=int(Sensitivity.PERSONAL)), voice=voice, keeper=keeper,
-                souvenirs=state.souvenirs, about=m.through, lineage=m.lineage, sources=tuple(k.id for k in m.told),
+                souvenirs=state.souvenirs, about=(*m.through, keeper) if reflection else m.through,
+                lineage=m.lineage, sources=tuple(k.id for k in m.told),
                 reviewed=tuple(k.id for k in m.notes), knows=tuple(frame.get(c.KNOWS)),
                 interests=tuple((i.key, i.level) for i in frame.get(c.INTERESTS))),
             *reconsidered(story.revisions, m, frame, keeper, voice))

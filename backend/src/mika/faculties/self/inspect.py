@@ -390,7 +390,7 @@ def _passions(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
     p = _p(frame)
     refs = [i.label_ref for i in s.interests.values() if i.label_ref]
     refs += [r for i in s.interests.values() for step in i.path
-             for r in (step.result_ref, step.question_ref, step.hypothesis_ref, step.taste_ref) if r]
+             for r in (step.result_ref, step.question_ref, step.hypothesis_ref, step.taste_ref, step.reflection_ref) if r]
     texts = ctx.store.content(list(dict.fromkeys(refs)))
     rows: list[tuple[Cell, ...]] = []
     path: list[tuple[Cell, ...]] = []
@@ -405,6 +405,10 @@ def _passions(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
             disposition = PATH_FR[step.direction]
             if step.direction == "pursue" and not step.open_question(frame.now):
                 disposition = "question passée"
+            if step.horizon_days:
+                disposition += f" · {step.horizon_days} j"
+            if step.pull is not None:
+                disposition += f" · ×{step.pull:g} au départ".replace(".", ",")
             change = TASTE_FR.get(step.change, "")
             if step.taste_ref:
                 change = change or ("confirmé" if step.confirmed else "à éprouver")
@@ -413,7 +417,7 @@ def _passions(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
             path.append((Text(label), When(step.at), Ref("event", str(read), f"#{read}"),
                          Text(clipped(texts.get(step.result_ref) or FORGOTTEN, CLAMP)),
                          disposition, Text(texts.get(step.question_ref) or "—"), Text(texts.get(step.hypothesis_ref) or "—"),
-                         Text(change or "—")))
+                         Text(texts.get(step.reflection_ref) or "—"), Text(change or "—")))
     table = Table((Column("sujet"), Column("d'où"), Column("niveau"), Column("vivacité"), Column("nourri"),
                    Column("fois")), tuple(rows), title="Ce qui la passionne",
                   empty="Aucun centre d'intérêt : sa persona n'en a pas encore.")
@@ -426,7 +430,7 @@ def _passions(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
     if not path:
         return [table, leads]
     history = Table((Column("sujet"), Column("quand"), Column("dernière lecture"), Column("observation"), Column("suite"),
-                     Column("question"), Column("hypothèse"), Column("goût")), tuple(path),
+                     Column("question"), Column("hypothèse"), Column("recul"), Column("goût")), tuple(path),
                     title="Comment ses goûts évoluent")
     return [table, history, leads]
 

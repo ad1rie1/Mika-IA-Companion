@@ -51,6 +51,7 @@ QUESTION = "Quelle encre garde un trait fin sur papier recyclé ?"
 GUESS = "Le papier lisse devrait moins absorber."
 TASTE = "Je préfère le trait fin à la plume."
 SOURCE = f"interest:{DRAWING}"
+REFLECTION = "Je compare surtout des plumes. Est-ce le support qui me trompe ?"
 
 
 def _read(state, goal, days, *, direction="pursue", change="", previous=None, **kw):
@@ -209,7 +210,7 @@ def test_a_resting_interest_is_not_promoted_by_her_old_passions_or_feeds(directi
 
 
 @pytest.mark.asyncio
-async def test_only_a_confirmed_taste_returns_when_asked_in_private():
+async def test_only_confirmed_tastes_can_accompany_a_still_open_question_in_private():
     s = _read(persona(DRAWING), 10, 0, change="try")
     confirmed = _read(s, 22, 4, change="confirm")
     ep = EpisodeRef("reply", Kind.REPLY, "user_1", attrs=FrozenDict({"reply_to": 42}))
@@ -219,12 +220,14 @@ async def test_only_a_confirmed_taste_returns_when_asked_in_private():
                query_mind=lambda _: [("Et le dessin, tu aimes toujours ça ?",)])
 
     async def heard(state, audience=private, episode=ep):
-        frame = NS(episode=episode, audience=audience, get=lambda _: _interests(state, cx(T0 + 5 * DAY)))
+        frame = NS(now=T0 + 5 * DAY, episode=episode, audience=audience, get=lambda _: _interests(state, cx(T0 + 5 * DAY)))
         return "\n".join(await conversation_interests(state, frame, {"store": store}))
 
     assert TASTE not in await heard(s)
     said = await heard(confirmed)
-    assert TASTE in said and QUESTION not in said and GUESS not in said
+    assert TASTE in said and QUESTION in said and GUESS not in said
+    store.query_mind = lambda _: [("Le dessin et toi, vous en êtes où ?",)]
+    assert await heard(confirmed) == said
     assert said.count(DRAWING) == 1
     assert TASTE not in await heard(confirmed, replace(private, room="café"))
     assert TASTE not in await heard(confirmed, replace(private, private_ok=False))
@@ -333,14 +336,16 @@ def test_optional_notes_are_private_by_default_and_cannot_name_someone():
     assert outcome(goal, ctx, allowed, args.summary)["question"].text == QUESTION
     assert not outcome(goal, ctx, allowed, "Adrien peint à la plume")
     assert not outcome(goal, ctx, allowed.model_copy(update={"question": "Et Adrien ?"}), "article")
+    for text in ("Que pense Adrien de mon approche ?", "Et Ad\u200brien ?", "J’ai peint avec mes pinceaux."):
+        assert not outcome(goal, ctx, allowed.model_copy(update={"reflection": text}), "article")
     assert not outcome(replace(goal, bundles=("goals",)), ctx, allowed, "article")
     assert not outcome(replace(goal, sensitivity=2), ctx, allowed, "article")
     assert ReportArgs(verdict="done", summary="ok", evolution={"direction": "jamais"}).evolution is None
     assert ReportArgs(verdict="done", summary="ok", evolution={"direction": "settle", "shareable": "yes"}).evolution is None
 
 
-def test_stalled_question_loses_priority_then_pauses_but_a_new_angle_keeps_it_alive():
-    def next_step(state, days, question):
+def test_the_same_history_can_lead_to_different_choices_even_with_the_same_question():
+    def next_step(state, days, **choice):
         now = T0 + days * DAY
         views = _interests(state, cx(now))
         last = views[0].latest
@@ -350,24 +355,57 @@ def test_stalled_question_loses_priority_then_pauses_but_a_new_angle_keeps_it_al
         g = Goal(20 + days, goals_c.EXPLORATION, goals_c.SELF, "t", now, source=SOURCE, bundles=("rss",),
                  origin=goals_c.FROM_INTEREST, sensitivity=0, readings=((100 + days, 110 + days),))
         notes = ReportArgs(verdict="done", summary=f"Trait {days}", evolution=dict(
-            previous_goal=last.goal, direction="pursue", question=question, hypothesis=GUESS, shareable=True))
+            previous_goal=last.goal, question=QUESTION, hypothesis=GUESS, shareable=True, **choice))
         return outcome(g, ctx, notes.evolution, notes.summary)
 
     first = _read(persona(DRAWING), 10, 0)
-    repeated = next_step(first, 4, QUESTION.upper())
-    assert repeated["repeated_question"] and repeated["direction"] == "pursue"
-    second = _read(first, 24, 4, repeated_question=True)
-    view, = _interests(second, cx(T0 + 5 * DAY))
-    assert view.follow == 1
-    prompt = _continuation(view, NS(now=T0 + 5 * DAY), {"24.question": QUESTION})
-    assert any("autre moyen" in line and "settle" in line for line in prompt)
-    assert any("14 jours" in line and "60 jours" in line for line in prompt)
-    revived = next_step(second, 25, QUESTION)
-    assert revived["direction"] == "pursue" and not revived["repeated_question"]
-    pause = next_step(second, 8, QUESTION)
-    assert pause["direction"] == "pause" and not pause["question"] and not pause["hypothesis"]
-    alternate = next_step(second, 8, "Quelle couleur ressort sur du papier noir ?")
-    assert alternate["direction"] == "pursue" and not alternate["repeated_question"]
+    second = _read(first, 24, 4, repeated_question=True)  # y compris en reprenant un ancien journal
+    same = next_step(second, 8, direction="pursue", reflection=REFLECTION, pull=1.6, horizon_days=10)
+    assert same["direction"] == "pursue" and same["question"].text == QUESTION
+    assert same["reflection"].text == REFLECTION and same["pull"] == 1.6 and same["horizon_days"] == 10
+    assert next_step(second, 8, direction="pursue")["pull"] == 1
+    for direction in ("settle", "pause", "drop"):
+        end = next_step(second, 8, direction=direction, horizon_days=3, pull=2)
+        assert end["direction"] == direction and not end["question"] and not end["hypothesis"]
+        assert end["pull"] is None and end["horizon_days"] == (None if direction == "settle" else 3)
+
+
+@pytest.mark.parametrize("pull", [0.25, 1, 1.8, 2])
+def test_her_motivation_fades_toward_neutral_over_her_chosen_horizon(pull):
+    state = _read(persona(DRAWING), 10, 0, pull=pull, horizon_days=10)
+    assert _interests(state, cx(T0))[0].follow == pull
+    assert _interests(state, cx(T0 + 5 * DAY))[0].follow == pytest.approx((1 + pull) / 2)
+    last = _interests(state, cx(T0))[0].latest
+    assert last.open_question(T0 + 10 * DAY - 1) and not last.open_question(T0 + 10 * DAY)
+    assert last.weight(T0 + 10 * DAY) == 1
+    for direction in ("pause", "drop"):
+        resting = _read(state, 20, 2, direction=direction, horizon_days=4)
+        assert _interests(resting, cx(T0 + 6 * DAY - 1))[0].follow == 0
+        assert _interests(resting, cx(T0 + 6 * DAY))[0].follow == 1
+
+
+@pytest.mark.parametrize(("pull", "days"), [(True, True), (2.1, 91), (0, 0), (float("nan"), 1.5), ("1", "3")])
+def test_a_malformed_estimate_cannot_force_a_decision_or_cancel_a_valid_report(pull, days):
+    args = ReportArgs(verdict="done", summary="lu", evolution=dict(
+        direction="pursue", question=QUESTION, shareable=True, pull=pull, horizon_days=days, reflection="x" * 241))
+    assert args.evolution.question == QUESTION and args.evolution.reflection == ""
+    assert args.evolution.pull is None and args.evolution.horizon_days is None
+
+
+def test_she_can_compare_attempts_without_reopening_a_closed_thread():
+    state = persona(DRAWING)
+    now = T0 + 5 * DAY
+    for goal in range(10, 14):
+        state = _read(state, goal, goal - 10)
+    view, = _interests(state, cx(now))
+    assert [s.goal for s in view.earlier] == [11, 12]
+    texts = {"11.question": QUESTION, "11.result": "Encres aqueuses", "12.question": "Quel papier pour ce trait ?",
+             "12.result": "Le grain absorbe tout", "12.hypothesis": "Ancienne supposition", "13.question": QUESTION}
+    prompt = "\n".join(_continuation(view, NS(now=now), texts))
+    assert "Encres aqueuses" in prompt and "Le grain absorbe tout" in prompt and "Quel papier" in prompt
+    assert "Ancienne supposition" not in prompt and "autre moyen" not in prompt
+    resumed = _read(_read(state, 14, 4, direction="settle"), 15, 5)
+    assert not _interests(resumed, cx(now))[0].earlier
 
 
 @pytest.mark.parametrize("invented", ["Pour comparer mes pots de menthe, il faudra peser chaque pot.",
@@ -402,11 +440,24 @@ async def test_only_a_relevant_private_question_can_reopen_curiosity():
     msg = "Côté dessin, il y a un truc qui t’intrigue ?"
     answer = await shown(msg)
     assert QUESTION in answer and TASTE not in answer and GUESS not in answer
-    second = replace(first.interests[DRAWING], key="La lecture", line="La lecture")
+    other_question = "Comment une dernière phrase change-t-elle une fin ?"
+    data["11.question"] = other_question
+    drawing = first.interests[DRAWING]
+    second = replace(drawing, key="La lecture", line="La lecture",
+                     path=(replace(drawing.path[-1], goal=11, question_ref="11.question"),))
     both = replace(first, interests=first.interests.set(second.key, second))
-    assert QUESTION in await shown("Côté dessin, qu’est-ce qui t’intrigue dans tes lectures ?", state=both)
-    assert QUESTION not in await shown("Qu’est-ce qui t’intrigue en dessin et en lecture ?", state=both)
-    for other in ("Ça va ?", "Tu aimes le dessin ?", "Le dessin de ma fille est prêt.", "Ce dessin m’intrigue."):
+    direct = await shown("Côté dessin, qu’est-ce qui t’intrigue dans tes lectures ?", state=both)
+    assert QUESTION in direct and other_question not in direct
+    for message in ("Côté dessin, tu en es où de tes lectures ?", "Qu’est-ce qui t’intrigue en dessin et en lecture ?"):
+        topics = await shown(message, state=both)
+        assert QUESTION in topics and other_question in topics and TASTE not in topics and GUESS not in topics
+        for personal in (replace(second, about=("user_1",)), replace(second, origin="lived")):
+            linked = replace(first, interests=first.interests.set(second.key, personal))
+            ambiguous = await shown(message, state=linked)
+            assert QUESTION not in ambiguous and other_question not in ambiguous
+        assert QUESTION not in await shown(message, state=both, audience=replace(private, room="café"))
+    assert await shown("Et toi, tu en es où côté dessin ?") == answer
+    for other in ("Ça va ?", "Le dessin de ma fille est prêt.", "Ce dessin m’intrigue."):
         assert QUESTION not in await shown(other)
     for audience in (replace(private, room="café"), replace(private, private_ok=False), replace(private, public=True)):
         assert QUESTION not in await shown(msg, audience=audience)
@@ -497,7 +548,8 @@ def test_a_proven_reading_survives_the_journal_and_guides_the_next_exploration(t
         await kernel.mind.rebuild(["self", "goals"])
         args = ReportArgs(verdict="done", summary="Le grain laisse fuser les traits.",
                           evolution=dict(shareable=True, direction="pursue", question=QUESTION,
-                                         hypothesis=GUESS, taste_change="try", preference=TASTE))
+                                         hypothesis=GUESS, taste_change="try", preference=TASTE,
+                                         reflection=REFLECTION, horizon_days=17, pull=1.5))
         attempt = await open_goal()
         loaded = await _texts(attempt.frame.state("goals"), attempt.frame, kernel.ports)
         assert "Note réservée" not in str(loaded) and "Bilan invalide" not in str(loaded)
@@ -521,9 +573,11 @@ def test_a_proven_reading_survives_the_journal_and_guides_the_next_exploration(t
         frame = following.frame
         loaded = await _texts(frame.state("goals"), frame, kernel.ports)
         prompt = "\n".join(loaded["evolution"])
-        assert prompt.count(args.summary) == 1
+        assert prompt.count(args.summary) == 1 and prompt.count(REFLECTION) == 1
+        assert first.pull == 1.5 and first.horizon_days == 17 and first.reflection_ref
         assert "Autre lecture" not in prompt and "premier dessin" not in prompt
         assert QUESTION in prompt and GUESS in prompt and TASTE in prompt
+        assert first.taste_day in prompt
         assert f"previous_goal={first.goal}" in prompt
         table = _passions(frame.state("self"), frame, NS(store=kernel.mind.store))[1]
         assert table.rows[0][5].text == QUESTION and TASTE in table.rows[0][-1].text
@@ -539,7 +593,7 @@ def test_a_proven_reading_survives_the_journal_and_guides_the_next_exploration(t
                                  origin=Origin.GENESIS)
         reintroduced = (await open_goal()).frame
         loaded = await _texts(reintroduced.state("goals"), reintroduced, kernel.ports)
-        assert all(text not in str(loaded) for text in (args.summary, TASTE, QUESTION, GUESS))
+        assert all(text not in str(loaded) for text in (args.summary, TASTE, QUESTION, GUESS, REFLECTION))
         assert "previous_goal=0" in "\n".join(loaded["evolution"])
 
     run(tmp_path, scenario, start=T0)
@@ -578,13 +632,16 @@ def test_cold_restart_keeps_taste_and_erasure_survives_a_second_restart(tmp_path
                     ctx.calls = (("rss_read", True),)
                     await report_step(ReportArgs(verdict="done", summary="Le grain absorbe l'encre.",
                         evolution=dict(shareable=True, direction="pursue", question=QUESTION,
-                                       hypothesis=GUESS, taste_change="try", preference=TASTE)), ctx)
+                                       hypothesis=GUESS, taste_change="try", preference=TASTE,
+                                       reflection=REFLECTION, horizon_days=9, pull=0.4)), ctx)
                     last, = mind.frame().state("self").interests[key].path
-                    refs.extend([last.result_ref, last.question_ref, last.hypothesis_ref, last.taste_ref])
+                    refs.extend([last.result_ref, last.question_ref, last.hypothesis_ref, last.taste_ref, last.reflection_ref])
                     assert all(refs)
                 elif n == 1:
                     last, = mind.frame().state("self").interests[key].path
                     assert mind.store.content(refs)[last.taste_ref] == TASTE
+                    assert mind.store.content(refs)[last.reflection_ref] == REFLECTION
+                    assert last.horizon_days == 9 and last.pull == 0.4
                     await kernel.forget("user_2")
                 else:
                     await mind.rebuild(["goals", "self"])

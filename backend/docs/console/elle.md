@@ -34,8 +34,9 @@ quoi pense-t-elle, que retient-elle. Deux pages seules et trois destinations.
   Sommeil et rythme (`rythme`).
 - Estime et récit (`soi`), Qui elle devient (`devenir`) : en sous-onglets, son estime, son récit, sa persona, son
   tempérament par famille, ce qui la passionne, ses changements d'avis. Dans « Qui elle devient », l'onglet
-  « Comment ses goûts évoluent » montre ses observations, ses questions, ses hypothèses et ses changements
-  de goût par centre d'intérêt. Le numéro de la dernière lecture mène à l'événement correspondant.
+  « Comment ses goûts évoluent » montre par centre d'intérêt ses observations, ses questions, ses hypothèses,
+  ses réflexions sur sa démarche et ses changements de goût. La suite indique la durée choisie et le poids
+  initial de son envie de poursuivre, quand ils sont connus. Le numéro de la dernière lecture mène à son événement.
 
 ## Pensées et nuits (`app/handmade/tabs/thoughts.py`)
 

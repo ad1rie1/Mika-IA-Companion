@@ -449,7 +449,7 @@ def devenir(got: Got) -> Markup | None:
         t_path=anchored(got.table("Comment ses goûts évoluent"), "devenir-gouts"), path=[
             {"subject": x.get("sujet"), "when": x.get("quand"), "read": x.get("dernière lecture"),
              "result": x.get("observation"), "direction": x.text("suite"), "question": x.text("question"),
-             "hypothesis": x.text("hypothèse"), "taste": x.text("goût")}
+             "hypothesis": x.text("hypothèse"), "reflection": x.text("recul"), "taste": x.text("goût")}
             for x in got.lines("Comment ses goûts évoluent")],
         t_changes=anchored(changes, "devenir-avis"), changes=[
             {"was": x.get("avant"), "now": x.get("maintenant"), "kind": x.text("sorte"), "when": x.get("quand")}

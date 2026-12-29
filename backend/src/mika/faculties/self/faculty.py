@@ -114,7 +114,7 @@ class SelfState:
 #: v20 : un bilan antérieur sans étape reste chez son intérêt tant qu'il n'a pas encore de cheminement.
 #: v21 : une question répétée perd son avantage et demande une autre piste (ADR 0407).
 #: v22 : les sources du penchant restent identifiables pendant toute sa vie.
-SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=22,
+SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=23,
                retired_params=("achieved_knock",))
 SELF.declare(c.PERSONA_REVISED, c.NARRATED, c.INNER_NARRATED, c.RECONSIDERED, c.JOURNALED, c.DREAMT, c.WOKE_WITH,
              c.TOUCHED, c.INTEREST_BORN, c.REFLECTED, c.CHARACTER_WRITTEN)

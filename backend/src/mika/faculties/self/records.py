@@ -53,6 +53,8 @@ class Inner:
     lived: int = 0
     knows: tuple[str, ...] = ()
     interests: tuple[tuple[str, str], ...] = ()
+    reflection_ref: str = ""
+    reflection_sources: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

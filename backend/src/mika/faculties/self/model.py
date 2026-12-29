@@ -21,7 +21,13 @@ from mika.contracts import projects as projects_c
 from mika.contracts import self_ as c
 from mika.contracts import transcript as transcript_c
 from mika.faculties.self.faculty import SELF, SelfState
-from mika.faculties.self.lines import KNOWN_LINES, change_lineage, interest_labels, passion_lines
+from mika.faculties.self.lines import (
+    KNOWN_LINES,
+    PASSIONS_SHOWN,
+    change_lineage,
+    interest_labels,
+    passion_lines,
+)
 from mika.faculties.self.params import SelfParams, params
 from mika.faculties.self.records import Mark
 from mika.kernel.clock import DAY
@@ -30,10 +36,10 @@ from mika.kernel.frame import Frame
 from mika.kernel.language import quoted
 from mika.kernel.prompt import SectionBody
 from mika.vocab.episodes import CONVERSATIONAL, Kind
-from mika.vocab.interests import ASLEEP, CURIOSITY, InterestView, asked_subject, same_topic, subject_of
+from mika.vocab.interests import ASLEEP, PERSONA, InterestView, asked_subject, same_topic, subject_of
 from mika.vocab.lineage import admits
 from mika.vocab.phrasebook import phrase
-from mika.vocab.words import addresses_her, stems
+from mika.vocab.words import addresses_her
 
 #: ses marques gardées : au plus tant, et pas plus vieilles que tant de jours
 RECORD_KEPT = 400
@@ -186,47 +192,57 @@ async def _changes(s: SelfState, frame: Frame, ports: Mapping[str, Any]) -> list
 
 @SELF.enricher("passions", episodes=CONVERSATIONAL, deadline_ms=300, reads=[c.INTERESTS])
 async def _passions(s: SelfState, frame: Frame, ports: Mapping[str, Any]) -> list[str]:
-    """Quand elle peut préciser son goût, le sujet ne revient pas une seconde fois dans la liste générale."""
+    """Chaque sujet détaillé ne revient pas une seconde fois dans la liste générale."""
     store = ports.get("store")
     views = frame.get(c.INTERESTS)
     labels = interest_labels(views, store)
-    if thread := _thread(views, labels, frame, store):
-        key, line = thread
-        return [*passion_lines([i for i in views if i.key != key], labels), line]
-    return passion_lines(views, labels)
+    threads = _threads(views, labels, frame, store)
+    return [*passion_lines([i for i in views if i.key not in threads], labels), *threads.values()]
 
 
-def _thread(views: Sequence[InterestView], labels: Mapping[str, str], frame: Frame, store: Any) -> tuple[str, str] | None:
-    """Un seul sujet explicite en privé. La question reste une question, sans l’hypothèse ni les notes."""
+def _threads(views: Sequence[InterestView], labels: Mapping[str, str], frame: Frame, store: Any) -> dict[str, str]:
+    """Les mots du message retrouvent des sujets. Elle juge de leur pertinence, y compris en cas d'ambiguïté."""
     ep, audience = frame.episode, frame.audience
     if (ep is None or ep.kind != Kind.REPLY or not ep.target or not ep.attrs.get("reply_to")
             or not audience or audience.public or audience.room or ep.attrs.get("room")
             or not audience.private_ok or store is None):
-        return None
+        return {}
     options = [i for i in views if i.follow and i.latest and i.level != ASLEEP
                and (not i.about or set(i.about) == {audience.person})]
     if not options:
-        return None
+        return {}
     t = transcript_c.thread_table()
     rows = store.query_mind(select(t.c.text).where(t.c.id == ep.attrs["reply_to"], t.c.person == ep.target,
                                                    t.c.role == "user", t.c.room.is_(None), t.c.mode.is_(None)))
     message = next((str(r[0] or "") for r in rows), "")
     if not addresses_her(message):
-        return None
+        return {}
     subject = asked_subject(message)
     matched = [(subject_of(i.line or labels.get(i.key, "")), i) for i in options]
     chosen = [(label, i) for label, i in matched if label and same_topic(label, subject)]
-    if len(chosen) != 1:
-        return None
-    label, interest = chosen[0]
-    last = interest.latest
-    asking = stems(message) & CURIOSITY
-    if asking and last.open_question(frame.now) and not last.repeated_question:
-        if question := store.content([last.question_ref]).get(last.question_ref):
-            return interest.key, phrase("self.knows.open_question", subject=quoted(label), text=quoted(question))
-    if last.confirmed and last.taste_ref and (taste := store.content([last.taste_ref]).get(last.taste_ref)):
-        return interest.key, phrase("self.knows.learned_preference", subject=quoted(label), text=quoted(taste))
-    return None
+    if not chosen or len(chosen) > PASSIONS_SHOWN:
+        return {}
+    if len(chosen) > 1 and any(i.about or i.origin != PERSONA for _, i in chosen):
+        return {}  # devant une ambiguïté, seuls les sujets de sa persona peuvent se côtoyer
+    refs = []
+    for _, interest in chosen:
+        last = interest.latest
+        if last.confirmed and last.taste_ref:
+            refs.append(last.taste_ref)
+        if last.open_question(frame.now):
+            refs.append(last.question_ref)
+    texts = store.content(refs) if refs else {}
+    threads = {}
+    for label, interest in chosen:
+        last = interest.latest
+        lines = []
+        if last.confirmed and (taste := texts.get(last.taste_ref)):
+            lines.append(phrase("self.knows.learned_preference", text=quoted(taste)))
+        if last.open_question(frame.now) and (question := texts.get(last.question_ref)):
+            lines.append(phrase("self.knows.open_question", text=quoted(question)))
+        if lines:
+            threads[interest.key] = phrase("self.knows.thread", subject=quoted(label), notes=" ".join(lines))
+    return threads
 
 
 @SELF.section("self_model", zone=Zone.VOLATILE, episodes=CONVERSATIONAL, trim_rank=55,

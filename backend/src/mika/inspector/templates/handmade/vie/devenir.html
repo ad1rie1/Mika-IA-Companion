@@ -61,6 +61,7 @@
             <p>{{ tab.cell(step.result) }}</p>
             {% if step.question and step.question != "—" %}<p><span class="now-muted">Question</span> · {{ step.question }}</p>{% endif %}
             {% if step.hypothesis and step.hypothesis != "—" %}<p><span class="now-muted">Hypothèse</span> · {{ step.hypothesis }}</p>{% endif %}
+            {% if step.reflection and step.reflection != "—" %}<p><span class="now-muted">Sa démarche</span> · {{ step.reflection }}</p>{% endif %}
             {% if step.taste and step.taste != "—" %}<p><span class="now-muted">Goût</span> · {{ step.taste }}</p>{% endif %}
             <p class="vie-meta"><span class="vie-when">{{ tab.cell(step.when) }}</span><span>Dernière lecture {{ tab.cell(step.read) }}</span></p>
           </li>

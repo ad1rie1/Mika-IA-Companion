@@ -13,6 +13,8 @@ import asyncio
 from dataclasses import replace
 from types import SimpleNamespace as NS
 
+import pytest
+
 from mika.contracts import memory as mc
 from mika.contracts import self_ as c
 from mika.contracts import social as social_c
@@ -55,6 +57,7 @@ BODY = "Inès m'a dit qu'elle me fabrique une marionnette à moi"
 GRIEF = "CANARI-ALICE le divorce d'Alice"
 ALONE = "Je préfère qu'on me laisse seule quand ça ne va pas"
 NEWS = "Je trouve cette loi sur les données mal écrite"
+DOUBT = "Je me suis emballée. Ai-je pris une intention pour une promesse ?"
 
 
 class Close(Her):
@@ -263,20 +266,22 @@ class Voice:
         return self.response
 
 
-async def write(response: LLMResponse, *, frame=None, db: Store | None = None) -> tuple[Voice, list]:
+async def write(response: LLMResponse, *, frame=None, db: Store | None = None,
+                state: SelfState | None = None) -> tuple[Voice, list]:
     emitted: list = []
 
     async def emit(*drafts):
         emitted.extend(drafts)
 
     voice = Voice(response)
-    await Confide().run(NS(frame=frame or Close(), state=SelfState(), ports={"store": db or her_life()}, llm=voice,
+    await Confide().run(NS(frame=frame or Close(), state=state or SelfState(), ports={"store": db or her_life()}, llm=voice,
                            run_id="r", emit=emit))
     return voice, emitted
 
 
-def told(recit: str, *revisions: dict) -> LLMResponse:
-    return LLMResponse("", tool_calls=(ToolCall("1", "record_story", {"recit": recit, "revisions": list(revisions)}),))
+def told(recit: str, *revisions: dict, recul=None) -> LLMResponse:
+    args = {"recit": recit, "revisions": list(revisions), "recul": recul}
+    return LLMResponse("", tool_calls=(ToolCall("1", "record_story", args),))
 
 
 async def test_one_call_writes_the_story_and_what_she_would_no_longer_say():
@@ -288,6 +293,49 @@ async def test_one_call_writes_the_story_and_what_she_would_no_longer_say():
     assert story.type is c.INNER_NARRATED and "EMOTION" not in story.data.text.text
     assert story.data.keeper == INES and story.data.reviewed == (5,) and story.data.sources == (10, 12)
     assert change.type is c.RECONSIDERED and change.data.item == 5 and not change.data.refines
+
+
+@pytest.mark.parametrize("recul", [
+    None, "mal formé", {"piste": DOUBT, "souvenirs": []}, {"piste": DOUBT, "souvenirs": [True]},
+    {"piste": DOUBT, "souvenirs": [10, 999]}, {"piste": DOUBT, "souvenirs": [11]},  # confidence non montrée
+    {"piste": DOUBT, "souvenirs": [5]},  # une note sur elle ne suffit pas
+    {"piste": "Je pense à Inès.", "souvenirs": [10]}, {"piste": " ", "souvenirs": [10]},
+    {"piste": "x" * 281, "souvenirs": [10]}, {"piste": "Et In\u200bès ?", "souvenirs": [10]},
+])
+async def test_no_reflection_is_required_and_an_invalid_one_leaves_the_story_and_revision_intact(recul):
+    voice, (story, change) = await write(told("Mon récit.", {"note": 5, "maintenant": "Je doute.",
+                                                             "souvenirs": [10]}, recul=recul))
+    assert len(voice.requests) == 1 and story.data.text.text == "Mon récit."
+    assert story.data.reflection is None and not story.data.reflection_sources
+    assert change.type is c.RECONSIDERED
+
+
+async def test_a_question_is_reconsidered_in_private_and_only_new_experience_can_renew_it():
+    db = her_life()
+    response = told("Mon récit.", recul={"piste": DOUBT, "souvenirs": [10, 10]})
+    voice, (story,) = await write(response, db=db)
+    assert len(voice.requests) == 1 and story.data.reflection.text == DOUBT
+    assert story.data.reflection_sources == (10,) and story.data.reflection.level >= Sensitivity.PERSONAL
+    db.texts.update({"r": "Mon récit.", "q": DOUBT})
+    saved = story.data.model_copy(update={"text": Content(ref="r"), "reflection": Content(ref="q")})
+    state = _narrated(SelfState(), NS(data=saved, at=NOW - HOUR), None)
+    for result in (told("Sans recul."), response):
+        voice, (next_story,) = await write(result, db=db, state=state)
+        prompt = voice.requests[0].messages[0].content
+        assert prompt.count(DOUBT) == 1 and "Mon récit." in prompt
+        assert next_story.data.reflection is None and not next_story.data.reflection_sources
+    remember(db, 101, "On m'a dit que c'était encore une idée.", INES, at=NOW - MINUTE)
+    new = "Est-ce le plaisir de me projeter qui m'emballe ?"
+    voice, (changed,) = await write(told("La suite.", recul={"piste": new, "souvenirs": [10, 101]}), db=db, state=state)
+    prompt = voice.requests[0].messages[0].content
+    assert DOUBT in prompt and "dernier récit — #101" in prompt
+    assert changed.data.reflection.text == new and changed.data.reflection_sources == (10, 101)
+    for inner in (replace(state.inner, keeper=ALICE), replace(state.inner, masked=True),
+                  replace(state.inner, reflection_sources=(999,)), replace(state.inner, stale=True),
+                  _forgot_someone(state, NS(data=NS(subject=INES)), None).inner,
+                  _sources_withdrawn(state, event(mc.RETRACTED.draft(item=10), 104), None).inner):
+        voice, _ = await write(told("Suite"), db=db, state=replace(state, inner=inner))
+        assert DOUBT not in voice.requests[0].messages[0].content
 
 
 async def test_no_call_when_the_story_for_everyone_already_says_it_all():
@@ -317,7 +365,8 @@ def test_what_someone_does_for_her_changes_who_she_says_she_is(tmp_path):
             note = next(ln for ln in req.messages[-1].content.splitlines() if ln.endswith(ALONE)).split("]")[0].strip("[#")
             cause = next(ln for ln in req.messages[-1].content.splitlines() if "marionnette" in ln).split("]")[0].strip("[#")
             return told("RÉCIT-INTIME je m'imagine tenir debout.",
-                        {"note": int(note), "maintenant": "J'aime qu'on reste avec moi.", "souvenirs": [int(cause)]})
+                        {"note": int(note), "maintenant": "J'aime qu'on reste avec moi.", "souvenirs": [int(cause)]},
+                        recul={"piste": DOUBT, "souvenirs": [int(cause)]})
         if req.role == "narrative":
             return LLMResponse("RÉCIT-DE-TOUS je suis quelqu'un qui écoute.")
         if req.role in ("extract", "profile", "compact"):
@@ -349,10 +398,17 @@ def test_what_someone_does_for_her_changes_who_she_says_she_is(tmp_path):
                 await asyncio.sleep(3 * MINUTE / US)
                 seen[person] = "\n".join(repr(r) for r in llm.calls[before:] if r.role == "reply")
             changes.extend(kernel.mind.store.query_mind(f"SELECT was_text, text, secret FROM {mc.SELF_CHANGES_VIEW}"))
+            inner = kernel.mind.frame().state("self").inner
+            assert kernel.mind.store.content([inner.reflection_ref])[inner.reflection_ref] == DOUBT
+            await kernel.mind.rebuild(["self"])
+            assert kernel.mind.frame().state("self").inner == inner
+            await kernel.forget("user_1")
+            assert not kernel.mind.store.content([inner.reflection_ref]).get(inner.reflection_ref)
         finally:
             await kernel.stop()
 
     run_virtual(clock, main)
+    assert all(DOUBT not in prompt for prompt in seen.values())
     assert "RÉCIT-INTIME" in seen["user_1"] and "RÉCIT-DE-TOUS" not in seen["user_1"]
     assert "RÉCIT-DE-TOUS" in seen["user_2"] and "RÉCIT-INTIME" not in seen["user_2"]
     assert [tuple(row) for row in changes] == [(ALONE, "J'aime qu'on reste avec moi.", 0)]
