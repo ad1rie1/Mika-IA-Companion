@@ -20,6 +20,8 @@ se raviser. Elle module les candidats que juge l'arbitre.
   présents dans cette proposition, le soi oppose le plus fort élan à la plus forte réserve après
   atténuation. Le décalage est borné par la preuve déjà présente et par une unité. Un sujet fixé,
   une situation suggérée par les besoins, une relance ou une demande attendue écartent cette influence.
+  Quand les deux besoins sont présents, la consigne les nomme ensemble. Une aspiration peut alimenter
+  la conversation après le tirage sans ajouter de poids, de droit à parler ni de sujet imposé (ADR 0417).
 
 - **Un sujet par initiative.** `FOCUS` départage les sujets avant le cumul. À l'énoncé, l'attention, les besoins,
   l'affect, le lien et l'apprentissage des délais lisent `INTENT` pour la même corrélation.

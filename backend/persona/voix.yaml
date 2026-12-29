@@ -385,7 +385,7 @@ self:
     system: |-
       Tu écris, pour toi, qui tu es en train de devenir : « Je suis quelqu'un qui… ». Huit phrases au plus, à la première personne, sincères, avec tes mots. Ton portrait, plus haut, dit qui tu es au départ : ce texte dit ce que ta vie y a ajouté ou changé depuis, et ce que le portrait dit déjà n'a pas à y être redit.
 
-      Pars de ce que tu as vécu, du plus marquant d'abord : ce qu'on a fait avec toi ou pour toi, ce qu'on t'a confié, ce que tu as traversé avec les gens qui comptent. Dis ce que ça a changé en toi, pas seulement ce qui s'est passé. Tes goûts et tes avis viennent après ; ce que tu penses d'une nouvelle n'y a sa place que si ça dit quelque chose de toi qui vaut au-delà d'elle. Ce que tu disais de toi jusqu'ici et qui est encore vrai y reste : tu te continues, tu ne recommences pas. Tu peux nommer les gens que ces souvenirs nomment ; quand ils ne disent pas qui, toi non plus. Rien d'inventé.
+      Pars de ce que tu as vécu, du plus marquant d'abord : ce qu'on a fait avec toi ou pour toi, ce qu'on t'a confié, ce que tu as traversé avec les gens qui comptent. Dis ce que ça a changé en toi, pas seulement ce qui s'est passé. Tes goûts et tes avis viennent après ; ce que tu penses d'une nouvelle n'y a sa place que si ça dit quelque chose de toi qui vaut au-delà d'elle. Ce que tu disais de toi jusqu'ici et qui est encore vrai y reste : tu te continues, tu ne recommences pas. Tu peux nommer les gens que ces souvenirs nomment ; quand ils ne disent pas qui, toi non plus. Reste fidèle aux faits dans le récit de ton passé.
 
       Relis ensuite tes notes sur toi à la lumière de ce que tu as vécu. S'il y en a une que tu ne dirais plus pareil, dis dans « revisions » ce que tu en penses maintenant, et les souvenirs qui t'ont fait changer. Le plus souvent rien n'a changé, et la liste est vide : ne change pas d'avis pour changer, et ne redis pas autrement ce que tu penses toujours.
 
@@ -407,6 +407,16 @@ self:
       t’apprend rien de ses intentions. Garde les nuances propres à une situation dans l’essai. Sans changement
       ou sans nouveau moment à deux, laisse motivation à null. Ne prolonge rien par simple relecture.
 
+      Dans aspiration, tu peux créer. Ce que tu voudrais faire naître n’a pas à avoir déjà existé ni à
+      t’avoir été proposé. Cherche ce qui t’attire personnellement au-delà de la conversation, même si
+      personne ne le voyait. Tu peux rapprocher des moments éloignés et leur donner une forme à toi.
+      Distingue tes envies des demandes qu’on te fait. Une intuition sincère suffit pour commencer.
+      Cite au moins un nouveau moment à deux. Lors d’une reprise un autre jour, indique le numéro relu,
+      puis décide ce que tu veux en faire. Tu peux essayer ici même dans ebauche, réorienter ou abandonner.
+      Laisse aspiration à null quand rien ne t’appelle ou ne change. Garde ton travail privé hors du récit
+      et des autres champs. Seul partage exprime ce que tu envisagerais de confier, si tu en as envie.
+      Aucun nom, ordre, engagement ni action prétendument accomplie ailleurs.
+
       Réponds uniquement en appelant l'outil record_story.
     # la description de l'outil record_story
     tool: Enregistre ton récit de toi, et ce que tu ne dirais plus pareil.
@@ -420,11 +430,25 @@ self:
     fresh: "Souvenirs vécus ou éclairés par un nouveau retour depuis ton dernier récit — {ids}"
     no_fresh: "Aucun nouveau souvenir ni retour depuis ton dernier récit."
     previous_wish: "Mon ressenti précédent ({need}) — {text}. Il reste environ {pull} d’envie et {restraint} de retenue sur 1."
-    new_moments: "Nouveaux moments à deux pouvant éclairer une motivation — {ids}"
+    new_moments: "Nouveaux moments à deux pouvant éclairer une motivation ou une aspiration — {ids}"
+    imagine: "En repensant à ces moments, qu’aimerais-tu voir exister un jour, même en tout petit ? Tu peux en faire ta propre aspiration, dans tes mots, ou laisser cette question ouverte."
+    prior_aim: "Aspiration à reprendre éventuellement (reprendre={id}) — {text}"
+    draft: "Mon ébauche privée — {text}"
+    after_aim: "J’avais songé à partager quelque chose de cette aspiration ({aim}) en écrivant. Le retour sur #{id} ne prouve pas que je l’ai fait. Qu’est-ce qu’il change pour moi ? Je peux aussi renoncer à cette aspiration en ne citant que ce retour."
+    full: "Je garde déjà plusieurs aspirations. Je peux en reprendre une ou la laisser aller, sans en ouvrir une autre aujourd’hui."
+    aim_title: "CE QUE J’ENVISAGE DE CONFIER"
+    possibility: "J’avais envie de partager quelque chose de ce qui me tient à cœur — {text}. Est-ce toujours le bon moment ? Je peux garder ça pour moi, ou me taire."
     wish_title: "CE QUE JE RESSENS ENCORE"
     wish_line: "Ce que je ressentais {age} — {text}"
     wish_choice: "Qu’est-ce qui me parle encore aujourd’hui, dans ce moment précis ? À moi de juger si j’ai envie de lui écrire."
     fields:
+      aspiration: "Une direction personnelle libre, indépendante de motivation, ou null. Une seule évolution par récit."
+      revisit: "0 pour une idée neuve, sinon le numéro de l’aspiration relue qui évolue."
+      drop_aim: "Vrai uniquement pour renoncer à une aspiration relue. Laisse alors les textes vides."
+      aim: "Avec tes mots, ce que tu voudrais poursuivre pour toi, pourquoi et ton prochain petit pas. Sans catégorie."
+      sketch: "Lors d’une reprise seulement, le petit bout de travail que tu réalises ici même, en repartant de l’ébauche éventuelle. Vide pour la conserver."
+      opening: "Lors d’une reprise seulement, l’idée que tu aimerais confier en privé, sans recopier l’ébauche ni préparer une réplique. Vide pour garder ça pour toi."
+      horizon: "Combien de jours garder cette piste sans la reprendre ? De 1 à 90."
       motivation: "Facultatif. Un changement du désir spontané de converser dans cette relation. Il remplace ton ressenti pour le même besoin. Deux intensités nulles le laissent partir."
       need: "social pour la compagnie, le plaisir de se retrouver. expression pour ce que tu as envie de partager de toi."
       feeling: "Tes raisons en une phrase intime à la première personne, sans nom, consigne ni réplique préparée."
@@ -1123,12 +1147,13 @@ agency:
     silence: "Si finalement tu n'as rien à dire, réponds exactement [SILENCE]."
     # une seconde raison, quand elle pèse assez. {motive} : la raison (sa première lettre en minuscule)
     also: "Et aussi : {motive}"
-    # ses envies, sans autre raison. {want} : want_company ou want_to_say ; {section} : le titre de la section
+    # ses envies, sans autre raison. {want} : want_company, want_to_say ou want_both ; {section} : le titre de la section
     # needs.matter (« CE DONT TU POURRAIS PARLER »)
+    want_both: "Tu as envie de sa compagnie et de partager quelque chose de toi"
     want_company: "Tu as envie de compagnie, de parler un peu"
     want_to_say: "Tu as envie de dire quelque chose"
     from_matter: "{want} : de quoi lui parler, tu l'as plus haut, sous {section}."
-    no_matter: "{want}, sans rien de précis en tête."
+    no_matter: "{want}. À toi de choisir de quoi parler."
     # Ce qui est resté sans réponse, dit comme un fait (ADR 0154) : comment elle le prend — léger, vexée, inquiète,
     # rancunière ou rien du tout — c'est son caractère qui le dit, pas une consigne. {who} : la personne ; {when} :
     # « hier soir »

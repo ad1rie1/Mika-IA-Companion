@@ -75,6 +75,16 @@ def _brief(frame: Frame, target: str, parts, args) -> str:
     return brief(framed, SimpleNamespace(selected=SimpleNamespace(parts=tuple(parts))))
 
 
+def test_when_both_needs_are_present_the_brief_keeps_both(tmp_path):
+    async def scenario(kernel):
+        await befriend(kernel, "ext_1", social_c.FRIEND)
+        parts = [("needs", needs_c.NEED_EXPRESSION, 3.0), ("needs", needs_c.NEED_SOCIAL, 1.0)]
+        return _brief(kernel.mind.frame(), "ext_1", parts, {})
+
+    text = run(tmp_path, scenario)
+    assert "sa compagnie" in text and "partager quelque chose de toi" in text
+
+
 def test_an_initiative_says_its_strongest_reason_and_at_most_a_second(tmp_path):
     comfort, share = "Tu ne vas pas très bien : tu as envie de lui parler.", "Tu as fini quelque chose : raconte-le."
     remind, mail = "C'est l'heure de son rappel.", "Un mail important vient d'arriver pour elle."

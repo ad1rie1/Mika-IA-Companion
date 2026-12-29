@@ -359,6 +359,7 @@ def _feedback(k: KeepContext, s: x.XSouvenir, sources: tuple[int, ...], about: t
         return {}
     return {"exchange": pair, "reaction_at": reaction.at, "scopes": action.scopes,
             "trial_shown": action.trial_shown,
+            "aspiration_shown": action.aspiration_shown,
             "lesson": Content.of(text, level=max(sensitivity, int(Sensitivity.PERSONAL)))}
 
 

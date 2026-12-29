@@ -94,6 +94,7 @@ class Feedback:
     moment: int = 0
     requested: bool = False
     trial_shown: int = 0
+    aspiration_shown: int = 0
 
 
 def initiative_scopes(reasons: Collection[str], subject: str | None) -> tuple[int, ...]:
@@ -194,7 +195,8 @@ class MemoryState:
 #: v29 : dernière consigne de suivi par occurrence (ADR 0412).
 #: v30 : sujet effectivement abordé par l'initiative qui a reçu un retour (ADR 0413).
 #: v31 : l'essai effectivement montré lors du choix qui a reçu une réaction (ADR 0414).
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=31,
+#: v32 : aspiration présente au moment du choix (ADR 0417).
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=32,
                  retired_params=("night_merge_similarity", "night_max_merges"))
 MEMORY.declare(*c.ALL)
 
@@ -554,7 +556,8 @@ def _feedback(s: MemoryState, e, cx) -> MemoryState:
     if moment and not scopes and requested:
         scopes = initiative_scopes((others_c.FOLLOW_UP,), f"{c.MOMENT_SUBJECT}{moment.key}")
     note = Feedback(e.seq, item, d.about[0], reaction, d.lesson.ref, d.reaction_at or e.at, scopes,
-                    moment.id if moment else 0, requested, d.trial_shown if 0 < d.trial_shown < action else 0)
+                    moment.id if moment else 0, requested, d.trial_shown if 0 < d.trial_shown < action else 0,
+                    d.aspiration_shown if 0 < d.aspiration_shown < action else 0)
     # Une reprise tardive conserve la place de l'expérience, même après un redémarrage.
     notes = sorted((*s.feedback, note), key=lambda f: f.reaction)
     return replace(s, feedback=tuple(notes[-FEEDBACK_KEPT:]))
@@ -693,7 +696,8 @@ def _resolved(s: MemoryState, e, cx) -> MemoryState:
 
 @MEMORY.fact(c.FEEDBACK_TO)
 def _feedback_to(s: MemoryState, cx, person: str) -> tuple[c.ReactionRef, ...]:
-    return tuple(c.ReactionRef(f.item, f.at, f.ref, f.requested, f.trial_shown, f.reaction, f.entry)
+    return tuple(c.ReactionRef(f.item, f.at, f.ref, f.requested, f.trial_shown, f.reaction, f.entry,
+                               f.aspiration_shown)
                  for f in s.feedback if f.person == person)
 
 

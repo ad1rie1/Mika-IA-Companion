@@ -14,6 +14,7 @@ from mika.contracts import agency as agency_c
 from mika.contracts import memory as c
 from mika.contracts import others as others_c
 from mika.contracts import runtime as rt
+from mika.contracts import self_ as self_c
 from mika.contracts import social as social_c
 from mika.faculties.expression.faculty import ExpressionParams
 from mika.faculties.memory import faculty, kept, recall, recall_sections, tools
@@ -264,8 +265,9 @@ def test_delayed_initiatives_and_opposite_reactions_share_a_memory_but_keep_thei
                 voice = VoiceProvenance(call_id="x", persona_hash="", role="initiative", model="m")
                 await mind.append([rt.EPISODE_STARTED.draft(kind=Kind.INITIATIVE, target=PERSON, reason=reason,
                                                              subject=subject)], **stamp)
+                shown = (c.provenance_of(1, c.TRIAL_PROVENANCE), c.provenance_of(2, self_c.ASPIRATION_PROVENANCE))
                 await mind.append([rt.UTTERANCE.draft(kind=Kind.INITIATIVE, text=Content.of(ACTION), target=PERSON,
-                                                       provenance=(c.provenance_of(1, c.TRIAL_PROVENANCE),) if n else (),
+                                                       provenance=shown if n else (),
                                                        channel="web", voice=voice)], **stamp)
                 await mind.append([rt.EPISODE_ENDED.draft(kind=Kind.INITIATIVE, outcome="done", target=PERSON)], **stamp)
                 await asyncio.sleep(12 * 60)
@@ -276,6 +278,7 @@ def test_delayed_initiatives_and_opposite_reactions_share_a_memory_but_keep_thei
             first, second = mind.frame().state("memory").feedback
             assert not first.trial_shown and second.trial_shown == 1
             assert [r.trial_shown for r in mind.frame().get(c.FEEDBACK_TO(PERSON))] == [0, 1]
+            assert [r.aspiration_shown for r in mind.frame().get(c.FEEDBACK_TO(PERSON))] == [0, 2]
             assert first.item == first.entry == second.item < second.entry and first.at < second.at
             assert [b for a, b in seen] == [first.reaction, second.reaction]
             assert first.scopes == second.scopes == faculty.initiative_scopes([reason], subject)

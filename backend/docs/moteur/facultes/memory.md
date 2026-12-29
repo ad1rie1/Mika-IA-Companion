@@ -36,6 +36,9 @@ peut entendre.
   même pour tenir une promesse. Son numéro permet de comparer un ancien intitulé autorisé hors du calendrier.
   Une hypothèse du récit intime ne revient qu'avec un retour pertinent. Les deux souvenirs dont elle dépend,
   leurs interprétations et les autorisations du récit doivent toujours être présents.
+- Une réaction explicite à une parole de Mika porte aussi la référence de l’aspiration éventuellement
+  montrée pendant sa rédaction. Le récit intime peut ainsi retrouver ce fil sans déduire du seul
+  contexte que la conversation portait dessus (ADR 0417).
 - Le fragment privé qui présente l'essai cite son récit d'origine. Une réaction à la parole qui a vu ce
   fragment en garde le numéro, même si elle renforce un souvenir existant. Ce lien revient à la réflexion
   de Mika tant que les deux sources de l'essai sont encore admises (ADR 0414).

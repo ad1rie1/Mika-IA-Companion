@@ -93,11 +93,12 @@ def _reply_guard(frame: Frame, target: str | None, audience: Audience | None) ->
 
 
 def _feedback_guard(frame: Frame, provenance: tuple[str, ...]) -> Guard | None:
-    """Un retour retiré, un essai révisé ou une motivation éteinte invalide ce qui en a été composé."""
+    """Un retour retiré ou une piste intime qui cesse d’être disponible invalide la parole en cours."""
     reactions = {i for p in provenance if (i := memory_c.cited_item(p, memory_c.FEEDBACK_PROVENANCE))}
     trials = {i for p in provenance if (i := memory_c.cited_item(p, memory_c.TRIAL_PROVENANCE))}
     wishes = {i for p in provenance if (i := memory_c.cited_item(p, self_c.MOTIVATION_PROVENANCE))}
-    if not reactions and not trials and not wishes:
+    aims = {i for p in provenance if (i := memory_c.cited_item(p, self_c.ASPIRATION_PROVENANCE))}
+    if not reactions and not trials and not wishes and not aims:
         return None
     person = frame.audience.person
     target, audience = frame.episode.target, frame.audience
@@ -108,11 +109,15 @@ def _feedback_guard(frame: Frame, provenance: tuple[str, ...]) -> Guard | None:
         notes = view.get(memory_c.FEEDBACK_TO(person))
         if view.get(identity_c.PERSON(target)) != person or not reactions <= {f.reaction for f in notes}:
             return False
-        if wishes:
+        if wishes or aims:
             if not view.get(identity_c.SPEAKS_AS_OWNER(target)):
                 return False
             resolve, presumed = identity_c.resolvers(view.get)
-            active = view.get(self_c.MOTIVATIONS_FOR(person))
+            if aims:
+                available = view.get(self_c.ASPIRATIONS_FOR(person))
+                if not aims <= {v.id for v in available if v.allowed(person, audience, resolve, presumed)}:
+                    return False
+            active = view.get(self_c.MOTIVATIONS_FOR(person)) if wishes else ()
             if not wishes <= {v.id for v in active if v.allowed(person, audience, resolve, presumed)}:
                 return False
         if not trials:
@@ -256,7 +261,7 @@ READING = (
     # l'invitation dont elle prépare la réponse (ADR 0309)
     "agenda_invitation",
     # sa parole : ce qu'elle se répète, l'essai qu'elle envisage, puis sa réponse
-    "journey", "habits", "motivations", "own_choice", "answer",
+    "journey", "habits", "motivations", "aspirations", "own_choice", "answer",
 )
 
 

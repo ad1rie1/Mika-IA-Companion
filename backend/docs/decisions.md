@@ -2,9 +2,9 @@
 
 Archives `backendv2/docs/adr/`.
 
-Les révisions se citent mutuellement. La dernière fait foi.
+Renvois réciproques. La dernière révision fait foi.
 
-Par thème, numéro suivant, `# NNNN — Titre`, cinq puces au plus et une phrase *Pourquoi*.
+Par thème, `# NNNN — Titre`, cinq puces maximum et *Pourquoi*.
 
 **Numéros non attribués :** 0167.
 
@@ -171,6 +171,7 @@ Par thème, numéro suivant, `# NNNN — Titre`, cinq puces au plus et une phras
 - 0414 — Confronter un essai à la situation
 - 0415 — Garder le fil des essais personnels
 - 0416 — Des envies qui évoluent
+- 0417 — Aspirations libres
 
 ## Buts, projets, Forge et atelier
 

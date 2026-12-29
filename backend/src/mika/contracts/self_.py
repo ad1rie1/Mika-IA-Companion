@@ -247,6 +247,16 @@ class Motivation(Payload):
     sources: tuple[int, ...] = Field(min_length=1, max_length=6)
 
 
+class Aspiration(Payload):
+    """Le fil d'une aspiration, sans ses mots ni ceux de son travail privé (ADR 0417)."""
+
+    revisits: int = Field(ge=0)
+    day: int = Field(gt=0)
+    days: int = Field(ge=1, le=90)
+    sources: tuple[int, ...] = Field(min_length=1, max_length=6)
+    drop: bool = False
+
+
 class InnerNarrated(Payload):
     """Son récit intime (ADR 0391) : qui elle devient, écrit à partir de tout ce qu'elle a vécu avec la personne qui
     compte le plus pour elle — et, de ce qu'elle a vécu avec d'autres, seulement ce que ça lui a fait. Il ne se redit
@@ -277,6 +287,10 @@ class InnerNarrated(Payload):
     pending_feedback: tuple[int, ...] = ()  # inscriptions encore à examiner
     motivation: Motivation | None = None
     feeling: Content | None = None
+    aspiration: Aspiration | None = None
+    aim: Content | None = None
+    sketch: Content | None = None
+    opening: Content | None = None
     knows: tuple[str, ...] = ()
     interests: tuple[tuple[str, str], ...] = ()
 
@@ -436,7 +450,8 @@ DREAMT = event_type("self.dreamt", OWNER, Dreamt, public=True, content=("text",)
 NARRATED = event_type("self.narrated", OWNER, Narrated, public=True, content=("text",), subjects=("about",),
                       authored=True)
 INNER_NARRATED = event_type("self.inner_narrated", OWNER, InnerNarrated, public=True,
-                            content=("text", "reflection", "trial", "feeling"), subjects=("about",), authored=True)
+                            content=("text", "reflection", "trial", "feeling", "aim", "sketch", "opening"),
+                            subjects=("about",), authored=True)
 RECONSIDERED = event_type("self.reconsidered", OWNER, Reconsidered, public=True, content=("text",),
                           subjects=("about", "told_by"), authored=True)
 WOKE_WITH = event_type("self.woke_with", OWNER, WokeWith, public=True)
@@ -484,6 +499,33 @@ class MotivationRef:
 
 MOTIVATIONS_FOR = FactFamily("self.motivations_for", arg=str, type=tuple, time_varying=True)
 MOTIVATION_PROVENANCE = "motivation:"
+
+
+@dataclass(frozen=True, slots=True)
+class AspirationRef:
+    """La dernière version. Les anciennes références relient un retour tardif à ce même fil."""
+
+    id: int
+    ref: str
+    sketch: str
+    opening: str
+    at: int
+    aim: Aspiration
+    lineage: Lineage
+    about: tuple[str, ...]
+    previous: tuple[int, ...] = ()
+
+    def active(self, now: int) -> bool:
+        return now < self.at + self.aim.days * DAY
+
+    def allowed(self, person: str, audience: Audience, resolve: Callable[[str], str],
+                presumed: Callable[[str], str]) -> bool:
+        return (bool(self.previous and self.opening) and set(self.aim.sources).issubset(self.lineage.sources)
+                and _private(self.lineage, person, audience, resolve, presumed))
+
+
+ASPIRATIONS_FOR = FactFamily("self.aspirations_for", arg=str, type=tuple, time_varying=True)
+ASPIRATION_PROVENANCE = "aspiration:"
 
 
 @dataclass(frozen=True, slots=True)

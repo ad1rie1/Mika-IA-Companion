@@ -31,6 +31,9 @@ budget ; puis une seule boucle d'outils, que la même porte offre partout.
 - Lors d'une conversation libre avec sa propriétaire authentifiée, `motivations` peut présenter les
   raisons encore pertinentes avec leur ancienneté dans un seul fragment. Les références retenues permettent de revérifier
   chaque motivation pendant la rédaction et jusqu'à l'envoi (ADR 0416).
+- Dans la même situation, `aspirations` peut offrir un fragment distinct, choisi par Mika pour cette
+  conversation. La garde vérifie sa version et ses droits jusqu’à l’envoi. Seule une parole visible qui
+  a gardé ce fragment épuise cette occasion de partager (ADR 0417).
 - Sur une réponse ou une initiative, la provenance des fragments conservés protège le tour pendant
   la rédaction et à la publication. Le retrait d'un retour montré ou d'une preuve de l'essai
   supplante le message en préparation (ADR 0415).

@@ -235,6 +235,7 @@ class Remembered(Payload):
     scopes: tuple[int, ...] = ()
     #: Numéro du récit dont l'essai figurait dans le contexte de cette intervention.
     trial_shown: int = 0
+    aspiration_shown: int = 0
 
     @model_validator(mode="after")
     def _inherited_subjects(self):
@@ -372,6 +373,7 @@ class Reinforced(Payload):
     reaction_at: int = 0
     scopes: tuple[int, ...] = ()
     trial_shown: int = 0
+    aspiration_shown: int = 0
     #: les pensées restées fortes une nuit qui viennent de ce souvenir (ADR 0388) : y avoir repensé le renforce ; vide,
     #: c'est qu'on le lui a redit
     thoughts: tuple[int, ...] = ()
@@ -843,6 +845,7 @@ class ReactionRef:
     trial_shown: int = 0
     reaction: int = 0  # l'expérience, dans l'ordre de la conversation
     entry: int = 0  # son inscription, parfois après une reprise
+    aspiration_shown: int = 0
 
 
 @dataclass(frozen=True, slots=True)

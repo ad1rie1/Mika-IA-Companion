@@ -10,7 +10,7 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
 | Tempérament | `vocab/temperament.py` (la matrice, `PROFILES`) |
 | Persona | `persona/mika.yaml` ; ses phrases dans `persona/voix.yaml` |
 | Outil | `self_journal` |
-| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374, 0390, 0391, 0401, 0406, 0407, 0408, 0409, 0410 |
+| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374, 0390, 0391, 0401, 0406, 0407, 0408, 0409, 0410, 0413–0417 |
 
 ## Les règles à ne pas casser
 
@@ -111,6 +111,22 @@ Dans `faculties/self/motivations.py`, chaque ressenti s'atténue sur la durée c
 absent ou invalide laisse vieillir la version précédente. Deux intensités nulles sur un nouveau vécu
 l'abandonnent. L'oubli et le retrait des sources valent aussi pour les ressentis des récits précédents.
 Le fait `self.motivations_for` ne livre que des références encore actives. Les mots restent privés.
+
+## Ses aspirations (ADR 0417)
+
+Dans `faculties/self/aspirations.py`, une aspiration est un fil libre. Elle naît d’un moment récent à deux
+et peut changer de forme ou s’éteindre. Pour la faire avancer, la voix doit reprendre une version
+effectivement relue et citer une expérience d’un jour local ultérieur. Une ébauche privée peut se construire
+au fil des reprises. Un abandon explicite termine le fil. L’absence de proposition le laisse vieillir.
+Le récit hérite des personnes et des restrictions des travaux relus. Au-delà du budget de sources,
+il les laisse de côté. Le retrait d’une source atteint toutes les reprises qui en dépendent.
+
+Le fait `self.aspirations_for` livre les références actives du même cercle. L’envie de confier quelque chose
+se rédige à part. Le composeur ne va chercher que ces quelques mots, jamais l’ébauche. Un retour relié à
+la version montrée ou à une version récente du même fil peut éclairer sa prochaine réflexion. À lui seul,
+ce retour permet un abandon explicite. Le filtre de copie intégrale protège l’ébauche contre une reprise
+littérale dans un autre champ. Il ne garantit pas la détection des paraphrases. Les numéros
+attestent les occasions et les sources. C’est la voix qui juge le lien, la nouveauté et l’intérêt du projet.
 
 ## Où le code influence encore son jugement (ADR 0408, 0409, 0410)
 

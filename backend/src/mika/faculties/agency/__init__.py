@@ -660,7 +660,10 @@ def _urge(frame: Frame, target: str | None, reasons: Any) -> str | None:
     if not {needs_c.NEED_SOCIAL, needs_c.NEED_EXPRESSION} & set(reasons):
         return None
     social = needs_c.NEED_SOCIAL in reasons
-    want = phrase("agency.brief.want_company") if social else phrase("agency.brief.want_to_say")
+    if social and needs_c.NEED_EXPRESSION in reasons:
+        want = phrase("agency.brief.want_both")
+    else:
+        want = phrase("agency.brief.want_company") if social else phrase("agency.brief.want_to_say")
     matter = frame.get(needs_c.MATTER(target)) if target else None
     if matter is not None:
         # la section où elle la trouve, sous son titre (``needs``)
