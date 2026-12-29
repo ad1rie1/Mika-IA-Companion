@@ -14,6 +14,9 @@ La compagnie, s'exprimer, apprendre ; le vide ressenti quand plus rien ne se pas
   propriétaire ; l'envie de compagnie penche vers qui la comblerait parmi ceux qui sont là.
   Prévenir ou rendre un service satisfait le besoin de s'exprimer et laisse la solitude intacte (ADR 0405).
   Avec `absence_paused`, le temps hors ligne suspend ensemble les besoins, l'inactivité et la solitude.
+- **Le vécu avec sa propriétaire peut infléchir une conversation libre** (ADR 0416). Le soi nuance
+  les envies de compagnie et d'expression présentes au tirage, en gardant la mesure du besoin général
+  indépendante de la personne. Voir [le soi](self.md).
 - **Une séance de travail l'occupe** : pas de vide tant qu'elle dure. La solitude se compte depuis que personne ne
   lui a parlé.
 - **La matière d'une initiative est la personne d'abord**, jamais une rêverie. Un moment qu'elle a raconté elle-même

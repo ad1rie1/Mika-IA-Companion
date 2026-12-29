@@ -28,6 +28,9 @@ budget ; puis une seule boucle d'outils, que la même porte offre partout.
 - Ce que le fil montre déjà ne se redit pas (`Fragment.covered_by`, ADR 0263).
 - En initiative privée, l'essai lié au souvenir peut revenir juste avant le choix de parler (`own_choice`,
   ADR 0414). Ce fragment indivisible tombe avant les souvenirs si la place manque.
+- Lors d'une conversation libre avec sa propriétaire authentifiée, `motivations` peut présenter les
+  raisons encore pertinentes avec leur ancienneté dans un seul fragment. Les références retenues permettent de revérifier
+  chaque motivation pendant la rédaction et jusqu'à l'envoi (ADR 0416).
 - Sur une réponse ou une initiative, la provenance des fragments conservés protège le tour pendant
   la rédaction et à la publication. Le retrait d'un retour montré ou d'une preuve de l'essai
   supplante le message en préparation (ADR 0415).

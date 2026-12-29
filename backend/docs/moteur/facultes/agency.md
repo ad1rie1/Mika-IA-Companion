@@ -16,6 +16,10 @@ se raviser. Elle module les candidats que juge l'arbitre.
   apporter l'élan ou la réserve que Mika a exprimé dans un essai encore fondé. Seuls un motif et un sujet
   identiques à ceux d'un geste spontané comptent ici. Une simple ressemblance reste du ressort du rappel.
   La nuance est facultative, sans cumul, sans création d'initiative et sans pouvoir lever un veto.
+- **Une conversation libre peut lui faire envie et la faire hésiter** (ADR 0416). Pour les seuls besoins
+  présents dans cette proposition, le soi oppose le plus fort élan à la plus forte réserve après
+  atténuation. Le décalage est borné par la preuve déjà présente et par une unité. Un sujet fixé,
+  une situation suggérée par les besoins, une relance ou une demande attendue écartent cette influence.
 
 - **Un sujet par initiative.** `FOCUS` départage les sujets avant le cumul. À l'énoncé, l'attention, les besoins,
   l'affect, le lien et l'apprentissage des délais lisent `INTENT` pour la même corrélation.

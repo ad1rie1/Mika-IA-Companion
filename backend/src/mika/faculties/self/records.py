@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from mika.contracts.self_ import TrialRef
+from mika.contracts.self_ import MotivationRef, TrialRef
 from mika.vocab.interests import Exploration
 from mika.vocab.lineage import Lineage
 
@@ -57,6 +57,7 @@ class Inner:
     reflection_ref: str = ""
     reflection_sources: tuple[int, ...] = ()
     trials: tuple[TrialRef, ...] = ()
+    motivations: tuple[MotivationRef, ...] = ()
     feedback_through: int | None = None
     pending_feedback: tuple[int, ...] = ()
 

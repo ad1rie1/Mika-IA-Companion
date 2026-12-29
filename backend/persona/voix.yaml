@@ -400,6 +400,13 @@ self:
       Cite les deux souvenirs associés aux retours. Au moins un retour doit être nouveau. Aucun nom, ordre ni
       réplique prête à l'emploi. Si le rapprochement te semble fragile ou sans rapport, laisse essai à null.
 
+      Qu’est-ce que les nouveaux moments à deux changent dans ton envie de retrouver cette personne ou de
+      partager un peu de toi avec elle ? Si quelque chose évolue au-delà de cette seule occasion, tu peux
+      reprendre une motivation ou en écrire une, même sans essai. Décris ce qui t’attire et ce qui te retient,
+      y compris quand les deux coexistent. Ce sont tes envies, sans présumer des siennes. Un silence seul ne
+      t’apprend rien de ses intentions. Garde les nuances propres à une situation dans l’essai. Sans changement
+      ou sans nouveau moment à deux, laisse motivation à null. Ne prolonge rien par simple relecture.
+
       Réponds uniquement en appelant l'outil record_story.
     # la description de l'outil record_story
     tool: Enregistre ton récit de toi, et ce que tu ne dirais plus pareil.
@@ -412,7 +419,19 @@ self:
       je cite le souvenir #{id} et celui dont il éclaire ou nuance la leçon. Je peux aussi laisser tomber cette piste.
     fresh: "Souvenirs vécus ou éclairés par un nouveau retour depuis ton dernier récit — {ids}"
     no_fresh: "Aucun nouveau souvenir ni retour depuis ton dernier récit."
+    previous_wish: "Mon ressenti précédent ({need}) — {text}. Il reste environ {pull} d’envie et {restraint} de retenue sur 1."
+    new_moments: "Nouveaux moments à deux pouvant éclairer une motivation — {ids}"
+    wish_title: "CE QUE JE RESSENS ENCORE"
+    wish_line: "Ce que je ressentais {age} — {text}"
+    wish_choice: "Qu’est-ce qui me parle encore aujourd’hui, dans ce moment précis ? À moi de juger si j’ai envie de lui écrire."
     fields:
+      motivation: "Facultatif. Un changement du désir spontané de converser dans cette relation. Il remplace ton ressenti pour le même besoin. Deux intensités nulles le laissent partir."
+      need: "social pour la compagnie, le plaisir de se retrouver. expression pour ce que tu as envie de partager de toi."
+      feeling: "Tes raisons en une phrase intime à la première personne, sans nom, consigne ni réplique préparée."
+      pull: "Force de ce qui t’attire, de 0 à 1."
+      restraint: "Force de ce qui te fait hésiter, indépendamment de l’envie, de 0 à 1."
+      days: "En combien de jours ce sentiment pourrait-il s’estomper sans autre expérience ? De 1 à 42."
+      moments: "Numéros des souvenirs à deux qui t’éclairent, dont au moins un nouveau moment à deux indiqué."
       recul: "Interrogation intime facultative sur ta manière de réagir, ou null"
       trial: "Essai facultatif tiré de deux retours distincts. Dans souvenirs, cite les deux numéros, sinon laisse essai à null."
       drop_trial: "Vrai seulement si les nouveaux retours te font renoncer à l'essai que tu viens de relire. En cas de doute, laisse faux et tu pourras y revenir."

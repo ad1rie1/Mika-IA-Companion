@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
@@ -84,12 +84,18 @@ def _narrated(s: SelfState, e, cx) -> SelfState:
     if d.trial and d.trial.ref:
         new = c.TrialRef(e.seq, d.trial.ref, d.observations, d.trial_reactions, d.lineage, d.about, d.trial_shift)
         trials = (new, *trials)[:TRIALS_KEPT]
+    motivations = tuple(v for v in s.inner.motivations if d.keeper == s.inner.keeper and v.remaining(e.at))
+    if (motive := d.motivation) and d.feeling and d.feeling.ref and set(motive.sources).issubset(d.sources):
+        motivations = tuple(v for v in motivations if v.motive.need != motive.need)
+        if motive.pull or motive.restraint:
+            current = c.MotivationRef(e.seq, d.feeling.ref, e.at, motive, d.lineage, d.about)
+            motivations = (current, *motivations)
     return replace(s, inner=Inner(
         text_ref=d.text.ref or "", at=e.at, keeper=d.keeper, about=d.about, lineage=d.lineage, sources=d.sources,
         souvenirs=s.souvenirs, self_beliefs=s.self_beliefs, changes=s.changes, revised=s.revised, lived=s.lived,
         knows=d.knows, interests=d.interests, reflection_ref=d.reflection.ref if d.reflection else "",
         reflection_sources=d.reflection_sources, trials=trials, feedback_through=d.feedback_through,
-        pending_feedback=d.pending_feedback))
+        pending_feedback=d.pending_feedback, motivations=motivations))
 
 
 @SELF.fact(c.TRIAL_FOR)
@@ -106,10 +112,11 @@ def _sources_withdrawn(s: SelfState, e, cx) -> SelfState:
     un remplacement le fait réécrire. Une note sur elle qui change, non : c'est lui qui l'a souvent changée, et il se
     réécrit déjà quand elle change d'avis."""
     gone = memory_c.withdrawals(e.type.name, e.data, e.seq)
-    if gone and s.inner.trials:
+    if gone and (s.inner.trials or s.inner.motivations):
         removed = {w.item for w in gone}
         trials = tuple(t for t in s.inner.trials if removed.isdisjoint(t.lineage.sources))
-        s = replace(s, inner=replace(s.inner, trials=trials))
+        motivations = tuple(v for v in s.inner.motivations if removed.isdisjoint(v.lineage.sources))
+        s = replace(s, inner=replace(s.inner, trials=trials, motivations=motivations))
     if not gone or s.inner.lineage is None:
         return s
     private = {w.item for w in gone if w.reason in memory_c.PRIVATE_REASONS} & {*s.inner.lineage.sources}
@@ -128,8 +135,10 @@ def _sources_withdrawn(s: SelfState, e, cx) -> SelfState:
 def _forgot_someone(s: SelfState, e, cx) -> SelfState:
     """Oublier quelqu'un qui y est : il se tait, et se réécrit sans lui."""
     trials = tuple(t for t in s.inner.trials if e.data.subject not in t.about and e.data.subject != s.inner.keeper)
-    if trials != s.inner.trials:
-        s = replace(s, inner=replace(s.inner, trials=trials))
+    motivations = tuple(v for v in s.inner.motivations
+                        if e.data.subject not in v.about and e.data.subject != s.inner.keeper)
+    if trials != s.inner.trials or motivations != s.inner.motivations:
+        s = replace(s, inner=replace(s.inner, trials=trials, motivations=motivations))
     if e.data.subject not in s.inner.about:
         return s
     return replace(s, inner=replace(s.inner, stale=True, masked=True,
@@ -160,6 +169,8 @@ class Matter:
     feedback: list[Observation] = field(default_factory=list)
     feedback_through: int = 0
     pending_feedback: tuple[int, ...] = ()
+    recent_personal: tuple[int, ...] = ()
+    motivations: list[str] = field(default_factory=list)
     felt: list[str] = field(default_factory=list)
     notes: list[Known] = field(default_factory=list)
     opinions: list[Known] = field(default_factory=list)
@@ -324,6 +335,9 @@ def prompt_of(m: Matter, frame: Frame, previous: str | None, reflection: str | N
         recent = _fresh(m, since)
         fresh = ", ".join(f"#{k.id}" for k in m.told if k.id in recent)
         lines += [phrase("self.inner.fresh", ids=fresh) if fresh else phrase("self.inner.no_fresh"), ""]
+    if m.recent_personal:
+        ids = ", ".join(f"#{i}" for i in m.recent_personal)
+        lines += [*m.motivations, phrase("self.inner.new_moments", ids=ids), ""]
     lines += around(changes=m.changes, passions=m.passions, knows=m.knows, lived=m.lived, felt=m.felt,
                     opinions=[k.text for k in m.opinions])
     if m.notes:
@@ -390,11 +404,23 @@ class Trial(BaseModel):
         return float(value)
 
 
+class Wish(BaseModel):
+    model_config = ConfigDict(strict=True)
+    besoin: Literal["social", "expression"] = Field(description=phrase("self.inner.fields.need"))
+    ressenti: str = Field(min_length=1, max_length=280, description=phrase("self.inner.fields.feeling"))
+    envie: float = Field(ge=0, le=1, allow_inf_nan=False, description=phrase("self.inner.fields.pull"))
+    retenue: float = Field(ge=0, le=1, allow_inf_nan=False, description=phrase("self.inner.fields.restraint"))
+    jours: int = Field(ge=1, le=42, description=phrase("self.inner.fields.days"))
+    souvenirs: list[Annotated[int, Field(gt=0)]] = Field(min_length=1, max_length=6,
+                                                         description=phrase("self.inner.fields.moments"))
+
+
 class Story(BaseModel):
     recit: str = Field(description=phrase("self.inner.fields.recit"))
     recul: Reflection | None = Field(default=None, description=phrase("self.inner.fields.recul"))
     abandonner_essai: bool = Field(default=False, description=phrase("self.inner.fields.drop_trial"))
     essai: Trial | None = Field(default=None, description=phrase("self.inner.fields.trial"))
+    motivation: Wish | None = Field(default=None, description=phrase("self.inner.fields.motivation"))
     revisions: list[XRevision] = Field(default_factory=list, description=phrase("self.inner.fields.revisions"))
 
 
@@ -421,7 +447,11 @@ def parse(response: LLMResponse) -> Story:
         trial = Trial.model_validate(raw["essai"]) if raw.get("essai") is not None else None
     except ValidationError:
         trial = None
-    return Story(recit=str(raw.get("recit") or ""), revisions=revisions, recul=reflection, essai=trial,
+    try:
+        wish = Wish.model_validate(raw["motivation"]) if raw.get("motivation") is not None else None
+    except ValidationError:
+        wish = None
+    return Story(recit=str(raw.get("recit") or ""), revisions=revisions, recul=reflection, essai=trial, motivation=wish,
                  abandonner_essai=raw.get("abandonner_essai") is True and raw.get("essai") is None)
 
 
@@ -499,6 +529,44 @@ def _trial(note: Trial | None, m: Matter, inner: Inner, frame: Frame,
     if not all(parts) or mentions(" ".join(parts), names) or same_words(parts[0], parts[-1]):
         return None, ()
     return Content.of(" ".join(parts), level=int(Sensitivity.PERSONAL)), observations
+
+
+def _weigh(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, budget: int) -> None:
+    """Un nouveau moment à deux permet de repenser ses envies. Une simple relecture ne les prolonge pas."""
+    m.recent_personal = tuple(k.id for k in m.told if inner.at < k.born_at <= frame.now and _personal(k, keeper))
+    if not m.recent_personal or inner.keeper != keeper:
+        return
+    # Une succession de révisions ne doit pas rattacher chaque nouveau récit à toute sa vie.
+    # Au-delà d'une fenêtre supplémentaire de sources, on laisse les mots de côté avec leurs droits.
+    limit = len(m.lineage.sources) + budget
+    for v in inner.motivations:
+        left = v.remaining(frame.now)
+        if not left or len(set(m.lineage.sources).union(v.lineage.sources)) > limit:
+            continue
+        if not shared_with(v.lineage, keeper, frame):
+            continue
+        ids = set(v.motive.sources)
+        recovered = _recover(ids, m.told, keeper, store)
+        if not ids <= {k.id for k in (*m.told, *recovered) if _personal(k, keeper)}:
+            continue
+        if text := store.content([v.ref]).get(v.ref):
+            m.motivations.append(phrase("self.inner.previous_wish", need=v.motive.need, text=quoted(neutral(text)),
+                                        pull=round(v.motive.pull * left, 2), restraint=round(v.motive.restraint * left, 2)))
+            m.lineage = merged(m.lineage, v.lineage)
+            m.through = tuple(dict.fromkeys((*m.through, *v.about)))
+
+
+def _motivation(note: Wish | None, m: Matter, frame: Frame, keeper: str) -> tuple[c.Motivation | None, Content | None]:
+    if not note or set(note.souvenirs).isdisjoint(m.recent_personal):
+        return None, None
+    if not set(note.souvenirs) <= {k.id for k in m.told if _personal(k, keeper)}:
+        return None, None
+    text = " ".join(untagged(visible(note.ressenti)).split())
+    if not text or mentions(text, [*known_names(frame), frame.get(identity_c.IDENTITY(keeper)).name]):
+        return None, None
+    motive = c.Motivation(need=note.besoin, pull=note.envie, restraint=note.retenue, days=note.jours,
+                          sources=tuple(dict.fromkeys(note.souvenirs)))
+    return motive, Content.of(text, level=int(Sensitivity.PERSONAL))
 
 
 def _reread(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame) -> tuple[str | None, str | None]:
@@ -601,13 +669,14 @@ class Confide:
             return
         previous, question = _reread(state.inner, keeper, m, store, frame)
         reviewed, prior = _revisit(state.inner, keeper, m, store, frame)
+        _weigh(state.inner, keeper, m, store, frame, p.narrative_max_souvenirs)
         persona = persona_for(frame, "full")
         prompt = prompt_of(m, frame, previous, question, state.inner.at, prior, reviewed.id if reviewed else 0)
         request = LLMRequest(role="narrative", call_id=f"{ctx.run_id}#0", persona=persona,
                              system_stable=f"{persona.text}\n\n{phrase('self.inner.system')}",
                              messages=(Message("user", prompt),),
                              tools=(tool(),),
-                             max_tokens=1500, lane="background", priority=4)
+                             max_tokens=1750, lane="background", priority=4)
         response = await ctx.llm.call(request)
         story = parse(response)
         text = untagged(story.recit)[:STORY_CHARS]
@@ -620,11 +689,13 @@ class Confide:
                                 model=response.model)
         reflection, sources = _reflection(story.recul, m, state.inner, frame, keeper)
         trial, observations = _trial(story.essai, m, state.inner, frame, keeper)
+        motivation, feeling = _motivation(story.motivation, m, frame, keeper)
         kept = _retained(state.inner, keeper, frame, reviewed, story.abandonner_essai, observations, m.feedback)
         reactions = tuple(f.reaction for f in m.feedback if (f.item, f.at) in observations)
         await record_story(ctx,
             c.INNER_NARRATED.draft(
                 reflection=reflection, reflection_sources=sources,
+                motivation=motivation, feeling=feeling,
                 trial=trial, observations=observations, trial_reactions=reactions if all(reactions) else (),
                 trial_shift=story.essai.elan if trial and story.essai else 0.0,
                 keep_trials=kept, feedback_through=m.feedback_through, pending_feedback=m.pending_feedback,

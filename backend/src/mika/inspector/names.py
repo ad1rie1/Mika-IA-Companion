@@ -68,6 +68,7 @@ CONTENT_FIELDS: dict[str, str] = {
     "question": "la question", "hypothesis": "l'hypothèse", "preference": "la préférence",
     "reflection": "sa réflexion", "hope": "son attente", "lesson": "ce qu'elle en retire",
     "trial": "ce qu'elle aimerait essayer",
+    "feeling": "ce qui l’attire et la retient",
     "text": "le texte", "summary": "le résumé", "title": "le titre", "note": "la note", "name": "le nom",
     "instruction": "la consigne", "instructions": "les consignes", "description": "la description",
     "details": "les précisions", "detail": "le détail", "result": "le résultat", "label": "le libellé",

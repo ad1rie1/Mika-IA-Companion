@@ -41,6 +41,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from mika.kernel.clock import DAY
 from mika.kernel.codec import digest
 from mika.kernel.events import Content, Payload, VoiceProvenance, event_type
 from mika.kernel.facts import FactFamily, FactKey
@@ -236,6 +237,16 @@ class Narrated(Payload):
     interests: tuple[tuple[str, str], ...] = ()
 
 
+class Motivation(Payload):
+    """Les deux versants d'une même envie, estimés ensemble par sa voix."""
+
+    need: Literal["social", "expression"]
+    pull: float = Field(ge=0, le=1, allow_inf_nan=False)
+    restraint: float = Field(ge=0, le=1, allow_inf_nan=False)
+    days: int = Field(ge=1, le=42)
+    sources: tuple[int, ...] = Field(min_length=1, max_length=6)
+
+
 class InnerNarrated(Payload):
     """Son récit intime (ADR 0391) : qui elle devient, écrit à partir de tout ce qu'elle a vécu avec la personne qui
     compte le plus pour elle — et, de ce qu'elle a vécu avec d'autres, seulement ce que ça lui a fait. Il ne se redit
@@ -264,6 +275,8 @@ class InnerNarrated(Payload):
     keep_trials: tuple[int, ...] | None = None  # essais antérieurs gardés avec leurs droits (None avant 0415)
     feedback_through: int | None = None  # dernière inscription visible à la préparation du récit
     pending_feedback: tuple[int, ...] = ()  # inscriptions encore à examiner
+    motivation: Motivation | None = None
+    feeling: Content | None = None
     knows: tuple[str, ...] = ()
     interests: tuple[tuple[str, str], ...] = ()
 
@@ -423,7 +436,7 @@ DREAMT = event_type("self.dreamt", OWNER, Dreamt, public=True, content=("text",)
 NARRATED = event_type("self.narrated", OWNER, Narrated, public=True, content=("text",), subjects=("about",),
                       authored=True)
 INNER_NARRATED = event_type("self.inner_narrated", OWNER, InnerNarrated, public=True,
-                            content=("text", "reflection", "trial"), subjects=("about",), authored=True)
+                            content=("text", "reflection", "trial", "feeling"), subjects=("about",), authored=True)
 RECONSIDERED = event_type("self.reconsidered", OWNER, Reconsidered, public=True, content=("text",),
                           subjects=("about", "told_by"), authored=True)
 WOKE_WITH = event_type("self.woke_with", OWNER, WokeWith, public=True)
@@ -442,6 +455,37 @@ CHARACTER = FactKey("self.character", type=str)
 PORTRAYED = FactFamily("self.portrayed", arg=str, type=str)
 
 
+def _private(lineage: Lineage, person: str, audience: Audience, resolve: Callable[[str], str],
+             presumed: Callable[[str], str]) -> bool:
+    return (audience.private_ok and not audience.public and not audience.room and audience.person == person
+            and audience.level >= Sensitivity.PERSONAL
+            and known_to(lineage, subjects(lineage), person, resolve=resolve)
+            and admits(lineage, person, audience, resolve=resolve, presumed=presumed).ok)
+
+
+@dataclass(frozen=True, slots=True)
+class MotivationRef:
+    id: int
+    ref: str
+    at: int
+    motive: Motivation
+    lineage: Lineage
+    about: tuple[str, ...]
+
+    def remaining(self, now: int) -> float:
+        """Relire ces mots ne remet jamais leur âge à zéro."""
+        return max(0.0, 1.0 - max(0, now - self.at) / (self.motive.days * DAY))
+
+    def allowed(self, person: str, audience: Audience, resolve: Callable[[str], str],
+                presumed: Callable[[str], str]) -> bool:
+        return (set(self.motive.sources).issubset(self.lineage.sources)
+                and _private(self.lineage, person, audience, resolve, presumed))
+
+
+MOTIVATIONS_FOR = FactFamily("self.motivations_for", arg=str, type=tuple, time_varying=True)
+MOTIVATION_PROVENANCE = "motivation:"
+
+
 @dataclass(frozen=True, slots=True)
 class TrialRef:
     """Un essai reste lié au récit qui l'a produit, y compris quand il sort du récit en cours."""
@@ -457,12 +501,9 @@ class TrialRef:
     def allowed(self, person: str, audience: Audience, resolve: Callable[[str], str],
                 presumed: Callable[[str], str]) -> bool:
         """Même exigence sur la filiation d'origine à l'arbitrage, au rappel et à l'envoi."""
-        return (audience.private_ok and not audience.public and not audience.room and audience.person == person
-                and audience.level >= Sensitivity.PERSONAL
-                and len(self.observations) == len({i for i, _ in self.observations}) == 2
+        return (len(self.observations) == len({i for i, _ in self.observations}) == 2
                 and all(i in self.lineage.sources for i, _ in self.observations)
-                and known_to(self.lineage, subjects(self.lineage), person, resolve=resolve)
-                and admits(self.lineage, person, audience, resolve=resolve, presumed=presumed).ok)
+                and _private(self.lineage, person, audience, resolve, presumed))
 
     def matches(self, item: int, at: int, reaction: int) -> bool:
         if not self.reactions:

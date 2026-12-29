@@ -14,6 +14,7 @@ Carte des modules (l'ordre de ses sections dans le prompt est celui de la compos
 - ``inner`` : son récit intime, à partir de ce qu'elle a vécu avec la personne qui compte le plus pour elle, et ce
   qu'elle y revoit d'elle (ADR 0391) ;
 - ``company`` : devant qui ce qu'elle a écrit pour elle peut lui revenir (son journal, son récit intime) ;
+- ``motivations`` : ce que le vécu change à ses envies de compagnie et d'expression (ADR 0416) ;
 - ``character`` : son caractère, écrit par le modèle d'après sa matrice et à côté de son portrait — un bloc de sa
   persona, partout où elle est injectée (ADR 0139, 0152) ;
 - ``esteem`` : l'estime, ce que les autres lui disent d'elle, ses actes (section ``self_state``) ;
@@ -34,6 +35,7 @@ from __future__ import annotations
 # isort: off
 from mika.faculties.self import narrative as _narrative  # noqa: F401
 from mika.faculties.self import inner as _inner  # noqa: F401
+from mika.faculties.self import motivations as _motivations  # noqa: F401
 from mika.faculties.self import character as _character  # noqa: F401
 from mika.faculties.self import esteem as _esteem  # noqa: F401
 from mika.faculties.self import model as _model  # noqa: F401

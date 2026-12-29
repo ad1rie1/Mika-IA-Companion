@@ -120,7 +120,8 @@ class SelfState:
 #: v26 : essai personnel confronté à des retours distincts (ADR 0413).
 #: v27 : origine de l'essai conservée si le récit est réécrit (ADR 0414).
 #: v28 : sources de l'essai indépendantes du dernier récit, retours examinés et en attente (ADR 0415).
-SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=28,
+#: v29 : élans et réserves tirés du vécu avec sa propriétaire (ADR 0416).
+SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=29,
                retired_params=("achieved_knock",))
 SELF.declare(c.PERSONA_REVISED, c.NARRATED, c.INNER_NARRATED, c.RECONSIDERED, c.JOURNALED, c.DREAMT, c.WOKE_WITH,
              c.TOUCHED, c.INTEREST_BORN, c.REFLECTED, c.CHARACTER_WRITTEN)

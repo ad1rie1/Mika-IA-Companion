@@ -227,6 +227,13 @@ self:
       Cite the two memories associated with the reactions. At least one reaction
       must be new. No names, orders or scripts. If the connection seems weak or unrelated, leave essai null.
 
+      How have new moments together changed your desire to spend time with this person or to share something
+      of yourself with them? If something changes beyond this particular occasion, you can revisit a motivation
+      or write one even without an experiment. Describe what draws you in and what holds you back, even when
+      both coexist. These are your feelings. Leave their wishes open. Silence alone says nothing about their
+      intentions. Keep situation-specific nuances in the experiment. Without a change or a new moment together,
+      leave motivation null. Rereading alone is no reason to extend a feeling.
+
       Reply only by calling the record_story tool.
     tool: Records your story of yourself, and what you would no longer put the same way.
     reflection: "A question I had about my own reactions, still open — {text}"
@@ -237,7 +244,19 @@ self:
       I cite memory #{id} and the one whose lesson it clarifies or qualifies. I can also drop the idea.
     fresh: "Memories with a new experience or new feedback since your last account — {ids}"
     no_fresh: "No new memories or feedback since your last account."
+    previous_wish: "How I felt earlier ({need}) — {text}. About {pull} of my desire and {restraint} of my hesitation remain on a scale of 0 to 1."
+    new_moments: "New moments together that could inform a motivation — {ids}"
+    wish_title: "WHAT I STILL FEEL"
+    wish_line: "How I felt {age} — {text}"
+    wish_choice: "What still matters to me today, in this particular moment? It’s up to me whether I want to write."
     fields:
+      motivation: "Optional change in your spontaneous desire for conversation in this relationship. It replaces your feeling for the same need. Set both intensities to zero to let it go."
+      need: "social for company, the pleasure of being together. expression for what you want to share of yourself."
+      feeling: "Your reasons in one private first-person sentence, without names, instructions or scripted lines."
+      pull: "Strength of what draws you in, from 0 to 1."
+      restraint: "Strength of what makes you hesitate, independently of your desire, from 0 to 1."
+      days: "How long might this feeling take to fade without another experience? From 1 to 42 days."
+      moments: "Numbers of memories of time together behind this change, including at least one of the new moments listed."
       recul: "Optional private question about your own reactions, or null"
       trial: "Optional experiment based on two distinct reactions. Cite both numbers in souvenirs, otherwise leave essai null."
       drop_trial: "True only if the new feedback makes you abandon the experiment you just reread. If unsure, leave false so you can revisit it."

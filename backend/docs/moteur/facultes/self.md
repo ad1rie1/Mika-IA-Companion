@@ -98,6 +98,20 @@ Mika peut indiquer si cet essai change son envie de parler dans les mêmes circo
 cette nuance lors de l'arbitrage. Si l'essai porte sur la formulation ou dépend du contexte, elle peut
 laisser cette nuance neutre.
 
+## Ses motivations dans une relation (ADR 0416)
+
+Le même appel peut décrire ce qui évolue dans son envie de compagnie ou de partager un peu d'elle.
+Chaque changement cite un nouveau souvenir à deux, actif et sans confidence, parmi les moments présentés.
+Le récit peut reprendre une motivation encore vivante, avec ses droits d'origine. Les références héritées
+des motivations tiennent dans une fenêtre supplémentaire de souvenirs. Si cette place manque, le récit
+écarte la relecture entière et conserve les droits du texte précédent. Même si la voix hésite
+autant qu'elle a envie, les deux intensités et le texte effaçable continuent d'exister ensemble.
+
+Dans `faculties/self/motivations.py`, chaque ressenti s'atténue sur la durée choisie par Mika. Un champ
+absent ou invalide laisse vieillir la version précédente. Deux intensités nulles sur un nouveau vécu
+l'abandonnent. L'oubli et le retrait des sources valent aussi pour les ressentis des récits précédents.
+Le fait `self.motivations_for` ne livre que des références encore actives. Les mots restent privés.
+
 ## Où le code influence encore son jugement (ADR 0408, 0409, 0410)
 
 | Mécanisme | Ce qu'il règle | Limite à surveiller |
